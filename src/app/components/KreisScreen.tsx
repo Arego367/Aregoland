@@ -79,6 +79,7 @@ import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { readDeclinedAnswersOnTheirWay } from "@/app/lib/sending-read";
 import { loadPersistedChats, CHATS_CHANGED_EVENT, type PersistedChat } from "@/app/lib/chats";
 import { loadGroupMeta, loadGroupMembers, subscribeGroupMembersChanged } from "@/app/lib/menschen-group-members";
+import { groupMembershipEnded, membershipEndedSentence } from "@/app/lib/group-membership-ended";
 import { dismissDoneGroupInvitation, dismissGroupInvitation, doneInvitationLine, groupAdmission, heldInvitationLine, loadDoneGroupInvitations, loadHeldGroupCreations, loadHeldGroupInvitations, HELD_GROUP_CREATIONS_EVENT, HELD_GROUP_INVITATIONS_EVENT } from "@/app/lib/group-guardian-admission";
 import { groupInviteStatus, GROUP_INVITE_STATUS_EVENT } from "@/app/lib/group-invite-status";
 import { dropUncheckableInvitation, loadUncheckableInvitations, UNCHECKABLE_INVITES_EVENT } from "@/app/lib/group-invite-uncheckable";
@@ -672,6 +673,12 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const allGroups = useMemo(
     () => [...snapshot.groupChats].sort((a, b) => b.sortKey - a.sortKey),
     [snapshot],
+  );
+  // 0.1.78: the groups I was taken out of. Read with the snapshot, which
+  // re-reads on every group change — the state arrives from outside.
+  const endedGroupIds = useMemo(
+    () => new Set(allGroups.filter((c) => groupMembershipEnded(c.id, identity?.deviceId)).map((c) => c.id)),
+    [allGroups, identity],
   );
 
 
@@ -1476,6 +1483,20 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               Eintrag bleibt liegen, und das ist Absicht. */}
           <LiveRegion tone="polite" className="space-y-2">
             {allGroups.map((chat) => {
+              // 0.1.78: ONE row per group above the list, and the membership
+              // sentence wins — both answer „what is the matter with this
+              // group", and only this one carries the reason. No button: what
+              // the person can do, the sentence says; the way to remove the
+              // group stays the one it always was (11.26, **P9**). Damped, not
+              // danger: nothing failed, nothing is running out (**P13**).
+              if (endedGroupIds.has(chat.id)) {
+                return (
+                  <div key={chat.id} className="rounded-2xl bg-surface-2 border border-line px-4 py-3">
+                    <p className="text-sm font-medium text-fg truncate">{chat.name}</p>
+                    <p className="text-xs text-fg-muted mt-0.5">{membershipEndedSentence(t)}</p>
+                  </div>
+                );
+              }
               const stand = groupInviteStatus(chat.id);
               if (stand !== "on-the-way" && stand !== "stopped" && stand !== "lost") return null;
               const ruhig = stand === "on-the-way";
@@ -1823,6 +1844,11 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   announceCostItem(kind, item, memberDevicesWithMe);
                 const visible = visibleGroupAreas(chat.id, activity);
                 const hideArea = (area: GroupAreaKey) => setGroupAreaHidden(chat.id, area, true);
+                // 0.1.78: what leaves the device is gone, what only concerns
+                // this device stays. Gone, not greyed — the sentence above the
+                // list explains their absence once.
+                const ended = endedGroupIds.has(chat.id);
+                const contribute = canContribute && !ended;
                 const sections: ReactNode[] = [];
                 for (const area of visible) {
                   if (area === "events") {
@@ -1831,7 +1857,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                         rows={content.events.items.map((item) => <CircleEventRow key={item.key} item={item} onOpen={() => onOpenCalendar({ kind: "event", eventId: item.eventId, date: item.date })} />)}
                         moreCount={content.events.more} onOpenMore={() => onOpenCalendar(content.events.moreDate ? { kind: "day", date: content.events.moreDate } : undefined)}
                         addLabel={t("kreis.childAddEventShort")} addAria={t("kreis.groupAddEventAria", { name: chat.name })}
-                        onAdd={() => setAssignTarget({ chat, kind: "event" })} onHide={() => hideArea("events")} groupName={chat.name} />,
+                        onAdd={ended ? undefined : () => setAssignTarget({ chat, kind: "event" })} onHide={() => hideArea("events")} groupName={chat.name} />,
                     );
                   } else if (area === "tasks") {
                     sections.push(
@@ -1839,7 +1865,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                         rows={content.tasks.items.map((item) => <CircleTaskRow key={item.key} item={item} onOpen={() => onOpenCalendar({ kind: "task", taskId: item.taskId, date: item.dueDate || undefined })} />)}
                         moreCount={content.tasks.more} onOpenMore={() => onOpenCalendar(content.tasks.moreDate ? { kind: "day", date: content.tasks.moreDate } : undefined)}
                         addLabel={t("kreis.childAddTaskShort")} addAria={t("kreis.groupAddTaskAria", { name: chat.name })}
-                        onAdd={() => setAssignTarget({ chat, kind: "task" })} onHide={() => hideArea("tasks")} groupName={chat.name} />,
+                        onAdd={ended ? undefined : () => setAssignTarget({ chat, kind: "task" })} onHide={() => hideArea("tasks")} groupName={chat.name} />,
                     );
                   } else if (area === "lists") {
                     sections.push(
@@ -1847,33 +1873,33 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                         rows={content.lists.items.map((l) => <CircleListRow key={l.id} list={l} onOpen={() => onOpenCalendar({ kind: "list", listId: l.id })} />)}
                         moreCount={content.lists.more} onOpenMore={() => onOpenCalendar()}
                         addLabel={t("kreis.childAddListShort")} addAria={t("kreis.groupAddListAria", { name: chat.name })}
-                        onAdd={() => setAssignTarget({ chat, kind: "list" })} onHide={() => hideArea("lists")} groupName={chat.name} />,
+                        onAdd={ended ? undefined : () => setAssignTarget({ chat, kind: "list" })} onHide={() => hideArea("lists")} groupName={chat.name} />,
                     );
                   } else if (area === "moments") {
                     sections.push(
                       <GroupMomentsSection key="moments" moments={gMoments} likesBlocked={snapshot.likesBlocked}
                         onOpenMoment={(m) => setMomentView(m)}
-                        canShare={canContribute} onShare={() => setComposeGroup(chat)}
+                        canShare={contribute} onShare={() => setComposeGroup(chat)}
                         onHide={() => hideArea("moments")} groupName={chat.name} />,
                     );
                   } else if (area === "pinboard") {
                     sections.push(
                       <GroupPinboardSection key="pinboard" entries={loadPinboardEntries(chat.id)} myDeviceId={identity?.deviceId ?? ""}
-                        canAdd={canContribute} onAdd={() => setComposePinboard(chat)} onRemove={removePinboard}
+                        canAdd={contribute} onAdd={() => setComposePinboard(chat)} onRemove={ended ? undefined : removePinboard}
                         onHide={() => hideArea("pinboard")} groupName={chat.name} />,
                     );
                   } else if (area === "bring") {
                     sections.push(
                       <GroupBringSection key="bring" lists={loadBringLists(chat.id)}
                         myDeviceId={identity?.deviceId ?? ""} myName={ownShareableName()}
-                        canAdd={canContribute} onCreate={() => setComposeBring(chat)} onAnnounce={announceBring}
+                        canAdd={contribute} readOnly={ended} onCreate={() => setComposeBring(chat)} onAnnounce={announceBring}
                         onHide={() => hideArea("bring")} groupName={chat.name} />,
                     );
                   } else if (area === "polls") {
                     sections.push(
                       <GroupPollSection key="polls" polls={loadPolls(chat.id)}
                         myDeviceId={identity?.deviceId ?? ""} myName={ownShareableName()}
-                        canAdd={canContribute} onCreate={() => setComposePoll(chat)} onAnnounce={announcePollTo}
+                        canAdd={contribute} readOnly={ended} onCreate={() => setComposePoll(chat)} onAnnounce={announcePollTo}
                         onHide={() => hideArea("polls")} groupName={chat.name} />,
                     );
                   } else if (area === "timetable") {
@@ -1881,13 +1907,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       <GroupTimetableSection key="timetable" groupId={chat.id} groupName={chat.name}
                         myDeviceId={identity?.deviceId ?? ""} memberDeviceIds={memberDevicesWithMe}
                         plans={loadTimetablePlans(chat.id)}
-                        canEdit={canContribute} onAnnounce={announceTimetableTo}
+                        canEdit={contribute} onAnnounce={announceTimetableTo}
                         onHide={() => hideArea("timetable")} />,
                     );
                   } else if (area === "budget") {
                     sections.push(
                       <GroupBudgetSection key="budget" groupId={chat.id}
-                        myDeviceId={identity?.deviceId ?? ""}
+                        myDeviceId={identity?.deviceId ?? ""} readOnly={ended}
                         onConfigure={() => setBudgetConfigTarget({ groupId: chat.id, groupName: chat.name })}
                         onSpend={() => setBudgetSpendTarget({ groupId: chat.id, groupName: chat.name })}
                         onOpenLedger={() => setBudgetLedgerTarget({ groupId: chat.id, groupName: chat.name })}
@@ -1898,7 +1924,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     sections.push(
                       <GroupCostSection key="costs" groupId={chat.id}
                         myDeviceId={identity?.deviceId ?? ""} myName={ownShareableName()}
-                        canAdd={canContribute} onCreate={() => setComposeCost(chat)} onAnnounce={announceCostTo}
+                        canAdd={contribute} readOnly={ended} onCreate={() => setComposeCost(chat)} onAnnounce={announceCostTo}
                         onHide={() => hideArea("costs")} groupName={chat.name} />,
                     );
                   }
@@ -1919,7 +1945,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       isOpen={groupOpen[chat.id] ?? false}
                       onToggle={() => setGroupOpen((s) => ({ ...s, [chat.id]: !s[chat.id] }))}
                       onOpenChat={() => onOpenGroupChat(chat)}
-                      onCall={(mediaType) => startGroupCallForGroup(chat, mediaType)}
+                      onCall={ended ? undefined : (mediaType) => startGroupCallForGroup(chat, mediaType)}
                       areas={<>
                         {/* Die Absage zum Gruppen-Anruf steht an DIESER Gruppe.
                             Der Bereich steht immer (1745), sonst bleibt sie stumm. */}
@@ -2080,6 +2106,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           // Live-Stand aus dem Snapshot — Herzen/Kommentare aktualisieren im offenen Sheet.
           const live = snapshot.moments.find((m) => m.id === momentView.id) ?? momentView;
           const myHeart = identity ? activeHearts(live).some((h) => h.deviceId === identity.deviceId) : false;
+          // 0.1.78: a moment of a group I was taken out of reads; heart,
+          // comment, revoking and moderating would all go out — they are gone.
+          const momentGroupEnded = !!live.groupId && endedGroupIds.has(live.groupId);
           // Vom Gründer entfernt (1323): der Verfasser behält die Stelle, sieht
           // aber nur noch WER — der Grund bleibt beim Gründer (P11). Kein Herz,
           // keine Kommentare, kein Zurückziehen; nur das eigene Wegräumen.
@@ -2134,7 +2163,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                  Fläche aus der Icon-Palette, die bewegt sich nicht mit dem
                  Erscheinungsbild. Gefülltes Symbol + `aria-pressed` tragen den
                  Zustand zusätzlich ohne Farbe. */}
-            {!snapshot.likesBlocked && identity && (
+            {!snapshot.likesBlocked && identity && !momentGroupEnded && (
               <Button
                 variant={myHeart ? "soft" : "secondary"}
                 size="sm"
@@ -2163,12 +2192,12 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   </div>
                 </div>
               ))}
-              {identity && <MomentCommentInput onSend={(text) => commentMoment(live, text)} />}
+              {identity && !momentGroupEnded && <MomentCommentInput onSend={(text) => commentMoment(live, text)} />}
               {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
               <InlineError>{momentError?.where === `comment:${live.id}` ? momentError.text : null}</InlineError>
             </div>
 
-            {ownDeviceIds.has(live.authorDeviceId) && (
+            {ownDeviceIds.has(live.authorDeviceId) && !momentGroupEnded && (
               <ActionRow
                 icon={<Heart size={18} aria-hidden="true" />}
                 iconTone="danger"
@@ -2186,7 +2215,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             {/* Moderation (1323): dieselbe Stelle wie das eigene „Zurückziehen",
                 nur für den Gründer/Admin am FREMDEN Moment. Rückfrage davor —
                 kein Entfernen mit einem Tipp (wie im Haus beim Raum-Löschen). */}
-            {canModerateMoment(live) && (
+            {canModerateMoment(live) && !momentGroupEnded && (
               <ActionRow
                 icon={<Trash2 size={18} aria-hidden="true" />}
                 iconTone="danger"
@@ -2366,6 +2395,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           onClose={() => setAreaManagerGroup(null)}
           onOpenMembers={() => { const id = areaManagerGroup.id; setAreaManagerGroup(null); onOpenGroupProfile(id); }}
           onRemoveGroup={() => { const id = areaManagerGroup.id; setAreaManagerGroup(null); onRemoveGroup(id); }}
+          membershipEnded={endedGroupIds.has(areaManagerGroup.id)}
         />
       )}
       {identity && composePinboard && (
@@ -3016,7 +3046,8 @@ function GroupAreaExtras({ title, icon, rows, moreCount, onOpenMore, addLabel, a
   onOpenMore: () => void;
   addLabel: string;
   addAria: string;
-  onAdd: () => void;
+  /** Absent when I am no longer a member of the group (0.1.78). */
+  onAdd?: () => void;
   onHide: () => void;
   groupName: string;
 }) {
@@ -3043,7 +3074,7 @@ function GroupAreaExtras({ title, icon, rows, moreCount, onOpenMore, addLabel, a
           {t("kreis.childSharedMore", { count: moreCount })}
         </Button>
       )}
-      <AddEntryButton size="sm" label={addLabel} ariaLabel={addAria} onClick={onAdd} />
+      {onAdd && <AddEntryButton size="sm" label={addLabel} ariaLabel={addAria} onClick={onAdd} />}
     </div>
   );
 }
@@ -3114,7 +3145,8 @@ function GroupPinboardSection({ entries, myDeviceId, canAdd, onAdd, onRemove, on
   myDeviceId: string;
   canAdd: boolean;
   onAdd: () => void;
-  onRemove: (id: string) => void;
+  /** Absent when I am no longer a member — removing goes out to the others (0.1.78). */
+  onRemove?: (id: string) => void;
   onHide: () => void;
   groupName: string;
 }) {
@@ -3156,7 +3188,7 @@ function GroupPinboardSection({ entries, myDeviceId, canAdd, onAdd, onRemove, on
               {e.photoId && <PinboardPhoto photoId={e.photoId} groupId={e.groupId} />}
               <div className="mt-1 flex items-center justify-between gap-2">
                 <span className="text-[11px] text-fg-muted truncate">{resolveMemberName(e.authorDeviceId, myDeviceId)}</span>
-                {e.authorDeviceId === myDeviceId && (
+                {e.authorDeviceId === myDeviceId && onRemove && (
                   <button
                     type="button"
                     onClick={() => onRemove(e.id)}
@@ -3271,15 +3303,17 @@ function PinboardComposeSheet({ group, identity, memberDeviceIds, onClose }: {
 }
 
 /** Eine „Wer bringt was"-Liste mit beanspruchbaren Posten (11.19). */
-function BringListCard({ list, myDeviceId, myName, onAnnounce }: {
+function BringListCard({ list, myDeviceId, myName, onAnnounce, readOnly }: {
   list: BringList;
   myDeviceId: string;
   myName: ShareableName;
   onAnnounce: (l: BringList | null) => void;
+  /** 0.1.78: no longer a member — the list reads, nothing on it sends. */
+  readOnly?: boolean;
 }) {
   const { t } = useTranslation();
   const [newItem, setNewItem] = useState("");
-  const isOwner = list.createdBy === myDeviceId;
+  const isOwner = list.createdBy === myDeviceId && !readOnly;
   const claim = (itemId: string, on: boolean) =>
     onAnnounce(setBringClaim(list.id, itemId, on ? { deviceId: myDeviceId, name: myName } : null));
   const addItem = () => {
@@ -3315,7 +3349,9 @@ function BringListCard({ list, myDeviceId, myName, onAnnounce }: {
                   <span className="text-xs text-fg-muted"> · {resolveMemberName(it.claimedByDeviceId, myDeviceId)}</span>
                 )}
               </span>
-              {!claimed ? (
+              {readOnly ? (
+                claimed && <Check size={16} className="shrink-0 text-accent" aria-label={t("kreis.bringClaimedAria", { name: it.claimedByDeviceId ? resolveMemberName(it.claimedByDeviceId, myDeviceId) : "" })} />
+              ) : !claimed ? (
                 /* Echte Neben-Aktion an der Zeile → grauer Standard-Knopf
                    (0.1.7). Vorher Akzent-Schrift, die erst beim Überfahren eine
                    Fläche bekam — auf dem Handy also nie. */
@@ -3347,6 +3383,7 @@ function BringListCard({ list, myDeviceId, myName, onAnnounce }: {
           );
         })}
       </ul>
+      {!readOnly && (
       <div className="mt-1.5 flex gap-1.5">
         <TextField
           value={newItem}
@@ -3367,16 +3404,19 @@ function BringListCard({ list, myDeviceId, myName, onAnnounce }: {
           <Plus size={16} aria-hidden="true" />
         </button>
       </div>
+      )}
     </div>
   );
 }
 
 /** Der „Wer bringt was"-Bereich einer Gruppe (11.19). */
-function GroupBringSection({ lists, myDeviceId, myName, canAdd, onCreate, onAnnounce, onHide, groupName }: {
+function GroupBringSection({ lists, myDeviceId, myName, canAdd, readOnly, onCreate, onAnnounce, onHide, groupName }: {
   lists: BringList[];
   myDeviceId: string;
   myName: ShareableName;
   canAdd: boolean;
+  /** 0.1.78: no longer a member of this group. */
+  readOnly?: boolean;
   onCreate: () => void;
   onAnnounce: (l: BringList | null) => void;
   onHide: () => void;
@@ -3403,7 +3443,7 @@ function GroupBringSection({ lists, myDeviceId, myName, canAdd, onCreate, onAnno
       ) : (
         <div className="space-y-2">
           {lists.map((l) => (
-            <BringListCard key={l.id} list={l} myDeviceId={myDeviceId} myName={myName} onAnnounce={onAnnounce} />
+            <BringListCard key={l.id} list={l} myDeviceId={myDeviceId} myName={myName} onAnnounce={onAnnounce} readOnly={readOnly} />
           ))}
         </div>
       )}
@@ -3469,15 +3509,17 @@ function BringComposeSheet({ group, identity, memberDeviceIds, onClose }: {
 }
 
 /** Eine Abstimmungs-Karte (Baustein 0.1.23): Frage, Optionen mit Anteils-Balken. */
-function PollCard({ poll, myDeviceId, myName, onAnnounce }: {
+function PollCard({ poll, myDeviceId, myName, onAnnounce, readOnly }: {
   poll: Poll;
   myDeviceId: string;
   myName: ShareableName;
   onAnnounce: (p: Poll | null) => void;
+  /** 0.1.78: no longer a member — the result reads, voting is gone. */
+  readOnly?: boolean;
 }) {
   const { t } = useTranslation();
   const [showVoters, setShowVoters] = useState(false);
-  const isOwner = poll.createdBy === myDeviceId;
+  const isOwner = poll.createdBy === myDeviceId && !readOnly;
   const closed = isPollClosed(poll);
   const myChoice = myPollChoice(poll, myDeviceId);
   const voterTotal = pollVoterCount(poll);
@@ -3526,7 +3568,7 @@ function PollCard({ poll, myDeviceId, myName, onAnnounce }: {
               <ProgressBar className="mt-1" value={share} label={shareLabel} />
             </>
           );
-          if (closed) return <div key={o.id} className="px-2.5 py-1.5 rounded-lg border border-line">{inner}</div>;
+          if (closed || readOnly) return <div key={o.id} className="px-2.5 py-1.5 rounded-lg border border-line">{inner}</div>;
           return (
             <button
               key={o.id}
@@ -3572,11 +3614,13 @@ function PollCard({ poll, myDeviceId, myName, onAnnounce }: {
 }
 
 /** Der Abstimmungs-Bereich einer Gruppe (11.21). */
-function GroupPollSection({ polls, myDeviceId, myName, canAdd, onCreate, onAnnounce, onHide, groupName }: {
+function GroupPollSection({ polls, myDeviceId, myName, canAdd, readOnly, onCreate, onAnnounce, onHide, groupName }: {
   polls: Poll[];
   myDeviceId: string;
   myName: ShareableName;
   canAdd: boolean;
+  /** 0.1.78: no longer a member of this group. */
+  readOnly?: boolean;
   onCreate: () => void;
   onAnnounce: (p: Poll | null) => void;
   onHide: () => void;
@@ -3603,7 +3647,7 @@ function GroupPollSection({ polls, myDeviceId, myName, canAdd, onCreate, onAnnou
       ) : (
         <div className="space-y-2">
           {polls.map((p) => (
-            <PollCard key={p.id} poll={p} myDeviceId={myDeviceId} myName={myName} onAnnounce={onAnnounce} />
+            <PollCard key={p.id} poll={p} myDeviceId={myDeviceId} myName={myName} onAnnounce={onAnnounce} readOnly={readOnly} />
           ))}
         </div>
       )}
@@ -3722,11 +3766,13 @@ function CostReceipt({ receiptId, groupId }: { receiptId: string; groupId: strin
 }
 
 /** Der Kosten-teilen-Bereich einer Gruppe (11.22, Baustein 0.1.24). */
-function GroupCostSection({ groupId, myDeviceId, canAdd, onCreate, onAnnounce, onHide, groupName }: {
+function GroupCostSection({ groupId, myDeviceId, canAdd, readOnly, onCreate, onAnnounce, onHide, groupName }: {
   groupId: string;
   myDeviceId: string;
   myName: ShareableName;
   canAdd: boolean;
+  /** 0.1.78: no longer a member — expenses and debts read, nothing settles. */
+  readOnly?: boolean;
   onCreate: () => void;
   onAnnounce: (kind: "expense" | "settlement", item: Expense | import("@/app/lib/cost-split").Settlement | null) => void;
   onHide: () => void;
@@ -3775,7 +3821,7 @@ function GroupCostSection({ groupId, myDeviceId, canAdd, onCreate, onAnnounce, o
                 <span className="text-xs text-fg-muted"> · {resolveMemberName(e.payerDeviceId, myDeviceId)}</span>
               </span>
               <span className="shrink-0 text-sm font-semibold text-fg tabular-nums">{formatCents(e.amountCents)}</span>
-              {e.createdBy === myDeviceId && (
+              {e.createdBy === myDeviceId && !readOnly && (
                 <button
                   type="button"
                   onClick={() => onAnnounce("expense", removeExpense(e.id))}
@@ -3799,6 +3845,11 @@ function GroupCostSection({ groupId, myDeviceId, canAdd, onCreate, onAnnounce, o
               const toName = resolveMemberName(d.toDeviceId, myDeviceId);
               const title = `${fromName} → ${toName}: ${formatCents(d.amountCents)}`;
               const pending = claimed.find((s) => s.fromDeviceId === d.fromDeviceId && s.toDeviceId === d.toDeviceId);
+              if (readOnly) {
+                return (
+                  <div key={`${d.fromDeviceId}-${d.toDeviceId}`} className="py-2 text-sm text-fg">{title}</div>
+                );
+              }
               if (d.fromDeviceId === myDeviceId) {
                 if (pending) {
                   return (
@@ -3924,9 +3975,11 @@ function AssignMembersSheet({ target, members, onClose, onConfirm }: {
  * Zeilen-Liste, `formatCents` rechts. Oben das EIGENE Budget (nur ich darf es
  * einstellen und bebuchen), darunter die Übersicht der anderen Mitglieder.
  */
-function GroupBudgetSection({ groupId, myDeviceId, onConfigure, onSpend, onOpenLedger, onRemove, onHide, groupName }: {
+function GroupBudgetSection({ groupId, myDeviceId, readOnly, onConfigure, onSpend, onOpenLedger, onRemove, onHide, groupName }: {
   groupId: string;
   myDeviceId: string;
+  /** 0.1.78: no longer a member — the budget reads, nothing is booked. */
+  readOnly?: boolean;
   onConfigure: () => void;
   onSpend: () => void;
   onOpenLedger: () => void;
@@ -3961,7 +4014,7 @@ function GroupBudgetSection({ groupId, myDeviceId, onConfigure, onSpend, onOpenL
       {!mine ? (
         <>
           <p className="text-xs text-fg-muted">{t("kreis.budgetEmpty")}</p>
-          <AddEntryButton className="mt-2" onClick={onConfigure} label={t("kreis.budgetSetUp")} />
+          {!readOnly && <AddEntryButton className="mt-2" onClick={onConfigure} label={t("kreis.budgetSetUp")} />}
         </>
       ) : (
         <>
@@ -3985,7 +4038,7 @@ function GroupBudgetSection({ groupId, myDeviceId, onConfigure, onSpend, onOpenL
                   <span className={`shrink-0 tabular-nums ${e.kind === "credit" ? "text-icon-green" : "text-fg-muted"}`}>
                     {e.kind === "credit" ? "+" : "−"}{formatCents(e.amountCents)}
                   </span>
-                  {e.kind === "expense" && (
+                  {e.kind === "expense" && !readOnly && (
                     <button
                       type="button"
                       onClick={() => onRemove(e)}
@@ -4010,6 +4063,7 @@ function GroupBudgetSection({ groupId, myDeviceId, onConfigure, onSpend, onOpenL
             </button>
           )}
 
+          {!readOnly && (<>
           <AddEntryButton className="mt-2" onClick={onSpend} label={t("kreis.budgetAddExpense")} />
           <button
             type="button"
@@ -4018,6 +4072,7 @@ function GroupBudgetSection({ groupId, myDeviceId, onConfigure, onSpend, onOpenL
           >
             {t("kreis.budgetChangeAria")}
           </button>
+          </>)}
         </>
       )}
 
@@ -4419,7 +4474,7 @@ function ExpenseComposeSheet({ group, identity, members, memberDeviceIds, onClos
  * nur mit einem Griff davor. Die Reihenfolge gilt sofort für die Bereiche der
  * Gruppen-Karte (`visibleGroupAreas`) und nur für mich.
  */
-function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onOpenMembers, onRemoveGroup }: {
+function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onOpenMembers, onRemoveGroup, membershipEnded }: {
   group: PersistedChat;
   identity: UserIdentity;
   /** Alle Mitglieder-Geräte (für den geteilten Fanout; eigenes Gerät wird übersprungen). */
@@ -4429,6 +4484,12 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onOp
   onOpenMembers: () => void;
   /** „Gruppe entfernen" — bestätigt. Das Blatt schließt der Aufrufer. */
   onRemoveGroup: () => void;
+  /**
+   * 0.1.78: I am no longer a member. The SHARED switches go (they would go
+   * out to the others); hiding and sorting for myself stay, and so does
+   * removing the group — without the sentence about the others being told.
+   */
+  membershipEnded?: boolean;
 }) {
   const { t } = useTranslation();
   const [rev, setRev] = useState(0);
@@ -4533,7 +4594,7 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onOp
                 desc={a.desc}
                 enabled={enabled.has(a.key)}
                 hidden={hidden.has(a.key)}
-                onToggle={(on) => toggle(a.key, on)}
+                onToggle={membershipEnded ? undefined : (on) => toggle(a.key, on)}
                 onUnhide={() => unhide(a.key)}
               />
             ))}
@@ -4561,7 +4622,7 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onOp
           {t("kreis.groupRemoveTitle", { name: group.name })}
         </AlertDialogTitle>
         <AlertDialogDescription className="text-sm text-fg-muted mt-2">
-          {t("kreis.groupRemoveDesc")}
+          {membershipEnded ? t("kreis.groupRemoveDescEnded") : t("kreis.groupRemoveDesc")}
         </AlertDialogDescription>
         <div className="flex gap-2 mt-6">
           <AlertDialogCancel asChild>
@@ -4592,7 +4653,8 @@ function GroupAreaRow({ area, label, desc, enabled, hidden, onToggle, onUnhide }
   desc: string;
   enabled: boolean;
   hidden: boolean;
-  onToggle: (on: boolean) => void;
+  /** Absent when the shared switch is gone (0.1.78) — the row keeps its name. */
+  onToggle?: (on: boolean) => void;
   onUnhide: () => void;
 }) {
   const { t } = useTranslation();
@@ -4612,7 +4674,14 @@ function GroupAreaRow({ area, label, desc, enabled, hidden, onToggle, onUnhide }
         <GripVertical size={18} aria-hidden="true" />
       </button>
       <div className="flex-1 min-w-0">
-        <SettingRow title={label} description={desc} checked={enabled} onChange={onToggle} />
+        {onToggle ? (
+          <SettingRow title={label} description={desc} checked={enabled} onChange={onToggle} />
+        ) : (
+          <div className="min-w-0">
+            <div className="text-sm font-medium text-fg">{label}</div>
+            <div className="text-xs text-fg-muted mt-0.5 leading-snug">{desc}</div>
+          </div>
+        )}
         {hidden && (
           /* Leichte Aktion → `ghost` (0.1.7), nicht Akzent-Schrift ohne Fläche. */
           <Button variant="ghost" size="sm" onClick={onUnhide} className="mb-2">
@@ -4774,7 +4843,8 @@ function GroupCard({ chat, isOpen, onToggle, onOpenChat, onCall, areas }: {
   isOpen: boolean;
   onToggle: () => void;
   onOpenChat: () => void;
-  onCall: (mediaType: "audio" | "video") => void;
+  /** Absent when I am no longer a member (0.1.78) — then call and video are gone. */
+  onCall?: (mediaType: "audio" | "video") => void;
   /** Die sichtbaren Bereiche dieser Gruppe (bereits geordnet + gefiltert). */
   areas: ReactNode;
 }) {
@@ -4818,6 +4888,7 @@ function GroupCard({ chat, isOpen, onToggle, onOpenChat, onCall, areas }: {
         >
           <MessageCircle size={16} aria-hidden="true" /> {t("kreis.groupOpenChat")}
         </button>
+        {onCall && (<>
         <button
           type="button"
           onClick={() => onCall("audio")}
@@ -4834,6 +4905,7 @@ function GroupCard({ chat, isOpen, onToggle, onOpenChat, onCall, areas }: {
         >
           <Video size={16} aria-hidden="true" />
         </button>
+        </>)}
       </div>
       {areas}
     </CollapsibleSection>

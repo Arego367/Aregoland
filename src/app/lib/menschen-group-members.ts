@@ -114,6 +114,17 @@ export interface GroupMeta {
    * es ihn nachziehen muss. Jedes Gerät zieht dabei nur seine EIGENEN Daten um.
    */
   movedFrom?: string;
+  /**
+   * Set when somebody with the right to do so took ME out of this group
+   * (`0 App Module.md` 0.1.78). It travels with the group to my other devices
+   * (pot `group`), so every one of them knows it, not only the one the
+   * `member_removed` reached. On its own it means nothing: the state holds only
+   * while I am also missing from the member list (`group-membership-ended.ts`).
+   * The mark is what tells that apart from the other way to be missing — my own
+   * entry naming a device that left my account (`group-ownership.ts`,
+   * `device-gone`), where nobody removed anybody.
+   */
+  membershipEndedAt?: string;
 }
 
 export const MEMBERS_KEY = localKey("aregoland_group_members", { travels: "pot", pot: "group" });
@@ -410,13 +421,33 @@ export function saveGroupMeta(meta: GroupMeta): void {
   // noch, ist sie bei mir weg — auf allen meinen Geräten, so sagt es
   // `group-teardown.ts` zu. Der Draht baut sie nicht wieder auf.
   if (!all[meta.id] && groupRemovedByMe(meta.id)) return;
+  // 0.1.78: the end of my membership survives a rebuild from the wire the same
+  // way the founder binding does — `meta_updated` builds its meta from name and
+  // picture and would drop it. Only a writer that names the field changes it
+  // ({@link setGroupMembershipEnded}).
+  const withMark = "membershipEndedAt" in meta
+    ? meta
+    : { ...meta, membershipEndedAt: all[meta.id]?.membershipEndedAt };
   all[meta.id] = {
-    ...keepFounderBinding(all[meta.id], meta),
+    ...keepFounderBinding(all[meta.id], withMark),
     updatedAt: new Date().toISOString(),
   };
   writeAllMeta(all);
   dispatchChanged(meta.id);
   broadcastGroup(meta.id);
+}
+
+/**
+ * Mark or unmark „I am no longer a member of this group" (0.1.78). Goes through
+ * {@link saveGroupMeta}, so the mark reaches my other devices with the group.
+ * Returns whether something changed.
+ */
+export function setGroupMembershipEnded(groupId: string, ended: boolean): boolean {
+  const meta = loadGroupMeta(groupId);
+  if (!meta) return false;
+  if (!!meta.membershipEndedAt === ended) return false;
+  saveGroupMeta({ ...meta, membershipEndedAt: ended ? new Date().toISOString() : undefined });
+  return true;
 }
 
 export function deleteGroupMeta(groupId: string): void {

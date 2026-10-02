@@ -408,10 +408,11 @@ const ohneKommentare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[
       return !!attr && ts.isJsxAttribute(attr) && attr.name.getText() === "actions";
     });
     const resent = [];
-    const eintraege = (zustand, weg) => menu.text ? drive(menu.text, {
+    const eintraege = (zustand, weg, ausgetreten = false) => menu.text ? drive(menu.text, {
       sendingStateOf: () => zustand,
       msg: { id: "f-weg" },
       sending: { bytesGone: new Set(weg ? ["f-weg"] : []) },
+      membershipEnded: ausgetreten,
       t: (k) => k,
       AlertCircle: "AlertCircle",
       RotateCw: "RotateCw",
@@ -428,6 +429,16 @@ const ohneKommentare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[
     ok(Array.isArray(ohneBytes) && ohneBytes.length === 1 && ohneBytes[0].id === "resend-bytes-gone" && ohneBytes[0].disabled === true,
        "7d: a file whose bytes are gone shows the locked reason INSTEAD of „Erneut senden\" — the switch decides first");
     ok(Array.isArray(unterwegs) && unterwegs.length === 0, "7d: a message still in delivery gets neither entry");
+    // 7m (2759, card 0.1.78): taken out of the group, „Erneut senden" is
+    // LOCKED, not missing, and carries the first sentence verbatim — whether
+    // or not the bytes are still here (nothing would leave the device anyway).
+    const ausgetreten = eintraege("not-delivered", false, true);
+    ok(Array.isArray(ausgetreten) && ausgetreten.length === 1 && ausgetreten[0].disabled === true
+       && ausgetreten[0].disabledLabel === "kreis.membershipEnded" && !ausgetreten[0].onClick,
+       "7m: no longer a member — „Erneut senden\" is not locked with the membership sentence");
+    const ausgetretenOhneBytes = eintraege("not-delivered", true, true);
+    ok(Array.isArray(ausgetretenOhneBytes) && ausgetretenOhneBytes[0]?.disabledLabel === "kreis.membershipEnded",
+       "7m: no longer a member — the membership sentence does not win over the bytes-gone reason (nothing would leave the device either way)");
   }
 
   const erneutOk = await import("../src/app/lib/sending-resend.ts").then((m) => m.resendChatSending("t-x", jetzt));

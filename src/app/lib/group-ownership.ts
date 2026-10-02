@@ -71,7 +71,7 @@
  * auf eine gebundene Kennung, der den Anker nachrüstet (11.36).
  */
 import { founderAnchorOf, isMyBoundGroup } from "@/app/lib/group-founder-binding";
-import { loadGroupMembers, type GroupMember } from "@/app/lib/menschen-group-members";
+import { loadGroupMembers, loadGroupMeta, type GroupMember } from "@/app/lib/menschen-group-members";
 import { isSenderProvenByActorProof } from "@/app/lib/task-invitations";
 
 /**
@@ -149,7 +149,12 @@ export async function groupOwnership(
   // Eine leere Liste ist kein solcher Fall: dort ist nichts unklar, dort ist
   // nichts da (eine Gruppe ohne Mitglieder hat keine Gründerin, die ich sein
   // könnte).
-  if (members.length > 0 && !iAmInList(members, myDeviceId)) {
+  //
+  // 0.1.78: missing because somebody TOOK ME OUT is the other way to be missing,
+  // and there nothing is unclear — the group belongs to someone else and says
+  // so in its own sentence (`group-membership-ended.ts`). The list is not read
+  // a second time: the condition above already says I am not in it.
+  if (members.length > 0 && !iAmInList(members, myDeviceId) && !loadGroupMeta(groupId)?.membershipEndedAt) {
     return { mine: false, reason: "device-gone" };
   }
   return { mine: false, reason: "someone-else" };

@@ -24,6 +24,9 @@ import {
 import { groupOwnership, type GroupOwnership } from "@/app/lib/group-ownership";
 import { getGroupSettings, setGroupSettings } from "@/app/lib/menschen-groups";
 import { removeGroupForMe } from "@/app/lib/group-teardown";
+import { membershipEndedSentence } from "@/app/lib/group-membership-ended";
+import { useGroupMembershipEnded } from "@/app/hooks/use-group-membership-ended";
+import LiveRegion from "./LiveRegion";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import { resolvePeerName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import Button from "@/app/components/Button";
@@ -130,6 +133,10 @@ export default function GroupProfileScreen({
   // 11.11: System-Gruppe (Safe-Space Kind + Verwalter) — Mitglieder folgen der
   // Verwalter-Beziehung; Umbenennen/Hinzufügen/Entfernen/Verlassen sind gesperrt.
   const isSystem = !!meta?.system;
+  // 0.1.78: taken out of this group. Call and video go, the one sentence stands
+  // at the top of the members, and leaving becomes removing — there is nothing
+  // left to leave, and nobody left to tell.
+  const membershipEnded = useGroupMembershipEnded(groupId, myDeviceId);
 
   const handleSaveName = useCallback(() => {
     const trimmed = draftName.trim();
@@ -290,6 +297,7 @@ export default function GroupProfileScreen({
               <MessageCircle size={22} aria-hidden="true" />
               <span className="text-xs">{t("groupProfile.chat")}</span>
             </Button>
+            {!membershipEnded && (<>
             <Button
               variant="secondary"
               onClick={() => setCallError(onStartCall("audio", setCallError))}
@@ -310,6 +318,7 @@ export default function GroupProfileScreen({
               <Video size={22} aria-hidden="true" />
               <span className="text-xs">{t("groupProfile.video")}</span>
             </Button>
+            </>)}
           </div>
           {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
           <InlineError id="gruppen-anruf-absage">{callError}</InlineError>
@@ -343,6 +352,13 @@ export default function GroupProfileScreen({
               </Button>
             )}
           </header>
+          {/* 0.1.78: once, at the top, where „Mitglied hinzufügen" sits. The
+              state arrives while the person may already be here, so the region
+              stands always and is empty otherwise (0.1.13). Damped line, no
+              box, no colour (**P13**). */}
+          <LiveRegion tone="polite" className="mb-2">
+            {membershipEnded && <p className="text-xs text-fg-muted">{membershipEndedSentence(t)}</p>}
+          </LiveRegion>
           {/* **P14**: Der Grund steht dort, wo es nicht ging. Diese Gruppe trägt
               eine Kennung der alten Sorte (ohne Gründer-Anker), und MEIN eigener
               Mitglieds-Eintrag darin nennt ein Gerät, das nicht mehr zum Konto
@@ -448,7 +464,7 @@ export default function GroupProfileScreen({
         <section className="px-4 py-4">
           <Button variant="soft" tone="danger" block onClick={() => setLeaveConfirm(true)}>
             <LogOut size={16} aria-hidden="true" />
-            {t("groupProfile.leaveGroup")}
+            {membershipEnded ? t("kreis.groupRemove") : t("groupProfile.leaveGroup")}
           </Button>
         </section>
         )}
@@ -500,9 +516,11 @@ export default function GroupProfileScreen({
 
       {/* Gruppe verlassen — Confirm */}
       <CenteredAlertDialog open={leaveConfirm} onOpenChange={setLeaveConfirm} size="md">
-        <AlertDialogTitle className="text-lg font-bold">{t("groupProfile.leaveGroupTitle")}</AlertDialogTitle>
+        <AlertDialogTitle className="text-lg font-bold">
+          {membershipEnded ? t("kreis.groupRemoveTitle", { name: meta.name }) : t("groupProfile.leaveGroupTitle")}
+        </AlertDialogTitle>
         <AlertDialogDescription className="text-sm text-fg-muted mt-2">
-          {t("groupProfile.leaveGroupDesc")}
+          {membershipEnded ? t("groupProfile.leaveGroupDescEnded") : t("groupProfile.leaveGroupDesc")}
         </AlertDialogDescription>
         <div className="flex gap-2 mt-6">
           <AlertDialogCancel asChild>
@@ -513,7 +531,7 @@ export default function GroupProfileScreen({
           <AlertDialogAction asChild>
             <Button variant="danger" onClick={handleLeave} className="flex-1">
               <LogOut size={16} aria-hidden="true" />
-              {t("groupProfile.leaveGroup")}
+              {membershipEnded ? t("kreis.groupRemove") : t("groupProfile.leaveGroup")}
             </Button>
           </AlertDialogAction>
         </div>

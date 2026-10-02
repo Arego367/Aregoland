@@ -234,6 +234,8 @@ import {
   type WakeupRouting,
 } from "@/app/lib/delivery-wake";
 import i18n from "@/i18n/i18n";
+import { showAppToast } from "@/app/lib/app-toast";
+import { groupMembershipEnded, isMyGroupEntry, noteGroupMembershipEnded } from "@/app/lib/group-membership-ended";
 
 /**
  * Die Bytes eines wartenden Datei-Eintrags fürs Nachsenden (879).
@@ -3693,6 +3695,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // Self-Add-Ereignis an ein frisch hinzugefügtes Mitglied wird hier ohne
         // bekannten Owner verworfen und kommt mit dem nächsten Gruppen-Bootstrap.
         if (!senderPrivileged) return notYetFiled(TIMELINE_NOT_ALLOWED_WHY);
+        // 0.1.78: was I out of this group, and is this me being taken back in?
+        const wasEnded = groupMembershipEnded(evt.groupId, me.deviceId);
         addGroupMember(evt.groupId, {
           deviceId: evt.member.deviceId,
           displayName: evt.member.displayName,
@@ -3704,6 +3708,16 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // Rolle geben, die sonst niemand hätte vergeben können.
           role: 'member',
         });
+        // 0.1.78: one toast, once, and only now — the app is open, the event
+        // came from elsewhere, and for a sighted person it is the only thing
+        // that makes the quietly returning composer readable. Nobody who was
+        // away gets it later: no row, no badge, no catching up.
+        if (wasEnded && !groupMembershipEnded(evt.groupId, me.deviceId)) {
+          showAppToast({
+            text: i18n.t('kreis.membershipBack', { name: loadGroupMeta(evt.groupId)?.name ?? '' }),
+            type: 'info',
+          });
+        }
       } else if (evt.action === 'left' && evt.memberDeviceId) {
         // Selbst-Austritt: man darf ausschließlich sich selbst austragen (exakt).
         if (evt.memberDeviceId !== evt.senderDeviceId) return neverFiled(TIMELINE_LEFT_FOR_OTHER_WHY);
@@ -3720,6 +3734,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (!senderPrivileged) return notYetFiled(TIMELINE_NOT_ALLOWED_WHY);
         const targetRole = members.find((m) => m.deviceId === evt.memberDeviceId)?.role;
         if (targetRole === 'owner') return neverFiled(TIMELINE_OWNER_PROTECTED_WHY);
+        // 0.1.78: it is ME who is taken out. The mark goes on first, so the one
+        // state my other devices receive carries both — the mark and the list
+        // without me (`group-membership-ended.ts`).
+        if (isMyGroupEntry(evt.memberDeviceId, me.deviceId)) noteGroupMembershipEnded(evt.groupId);
         removeGroupMember(evt.groupId, evt.memberDeviceId);
       } else if (evt.action === 'meta_updated' && evt.groupMeta) {
         if (!senderPrivileged) return notYetFiled(TIMELINE_NOT_ALLOWED_WHY);

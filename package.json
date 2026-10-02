@@ -63,6 +63,7 @@
     "test:group-areas": "tsx tests/group-areas.smoke.mjs",
     "test:group-teardown": "tsx tests/group-teardown.smoke.mjs",
     "test:group-leave-fanout": "tsx tests/group-leave-fanout.smoke.mjs",
+    "test:group-membership-ended": "tsx tests/group-membership-ended.smoke.mjs",
     "test:group-leave-fanout-ui": "playwright test tests/group-leave-fanout-ui.spec.ts",
     "test:group-leave-fanout-wire": "playwright test tests/group-leave-fanout-wire.spec.ts",
     "test:group-invite-wire": "playwright test tests/group-invite-wire.spec.ts",

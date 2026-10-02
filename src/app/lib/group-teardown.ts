@@ -27,6 +27,7 @@
 import { dropGroupInviteResult } from "@/app/lib/group-invite-status";
 import { clearRefusedGroupMove, clearRefusedGroupMoveByAnnounced } from "@/app/lib/group-move-refused";
 import { leaveGroup, setGroupTeardownHook } from "@/app/lib/menschen-group-members";
+import { groupMembershipEnded } from "@/app/lib/group-membership-ended";
 import { clearChatLocal, removePersistedChat, removeGroupPendingLocal } from "@/app/lib/chats";
 import { setChatMuted } from "@/app/lib/chat-mute";
 import { removeCallLogEntriesFor, clearCallsSeenFor } from "@/app/lib/calls";
@@ -169,7 +170,12 @@ export function removeGroupForMe(groupId: string, announceLeft?: () => void): vo
   if (!groupId) return;
   // Der Austritt darf nicht daran scheitern, dass der Fanout stolpert: sonst
   // stünde die Gruppe weiter da, obwohl der Mensch sie weghaben wollte.
-  try { announceLeft?.(); } catch { /* best-effort, wie jeder P2P-Versand */ }
+  // 0.1.78: whoever was already taken out has nobody left to tell — the others
+  // accept nothing from a non-member, and in this state what leaves the device
+  // is gone. Asked BEFORE `leaveGroup`, which takes the list and the mark.
+  if (!groupMembershipEnded(groupId)) {
+    try { announceLeft?.(); } catch { /* best-effort, wie jeder P2P-Versand */ }
+  }
   // Stammdaten: Mitglieder + Meta (die Lösch-Notiz der Meta nimmt die Gruppe
   // auf allen meinen Geräten weg) + noch wartende Gruppen-Events.
   leaveGroup(groupId);

@@ -29,6 +29,8 @@ import InlineError from "@/app/components/InlineError";
 import LiveRegion from "@/app/components/LiveRegion";
 import SendingSign from "@/app/components/SendingSign";
 import { useSendingRead } from "@/app/hooks/use-sending-state";
+import { useGroupMembershipEnded } from "@/app/hooks/use-group-membership-ended";
+import { membershipEndedSentence } from "@/app/lib/group-membership-ended";
 import { readChatSendingStates, type ChatSendingStates } from "@/app/lib/sending-read";
 import { resendChatSending } from "@/app/lib/sending-resend";
 import type { SendingState } from "@/app/lib/sending-state";
@@ -857,6 +859,12 @@ export default function ChatScreen({
     return () => window.removeEventListener('aregoland-group-members-changed', refresh);
   }, [isGroup, chatId]);
 
+  // 0.1.78: taken out of this group. What leaves the device is gone — the
+  // composer, reply, edit, „für alle löschen" — and the one sentence stands in
+  // the composer's place. Reading, copying and deleting locally stay.
+  const membershipEnded = useGroupMembershipEnded(isGroup ? chatId : null);
+  const lockLine = membershipEnded ? membershipEndedSentence(t) : (chatLockReason ?? null);
+
   // Forgejo #98: Der Absender-Name über einer Gruppen-Blase wird beim RENDERN
   // aufgelöst statt aus dem beim Empfang eingefrorenen `senderLabel` gelesen.
   // Zwei Gründe: (1) Alt-Nachrichten tragen dort noch die rohe Geräte-ID, weil
@@ -1226,7 +1234,7 @@ export default function ChatScreen({
 
   const startCall = useCallback(async (type: CallType) => {
     setCallError(null);
-    if (chatLockReason) {
+    if (lockLine) {
       setCallError(t('chat.call.errLocked'));
       return;
     }
@@ -1269,7 +1277,7 @@ export default function ChatScreen({
     // Der Orchestrator fächert selbst über alle Geräte des Kontakts auf und sendet
     // pro Ziel-Room (sendForRoom im Konstruktor).
     await cm.startCall(type);
-  }, [p2pStatus, p2pError, chatLockReason, cm, pickReadyTargetRoom, t, onStartGroupCall]);
+  }, [p2pStatus, p2pError, lockLine, cm, pickReadyTargetRoom, t, onStartGroupCall]);
 
   const acceptCall = useCallback(async () => {
     // 786: Annehmen ist der letzte Schritt, an dem der Schalter noch greifen kann.
@@ -1657,7 +1665,7 @@ export default function ChatScreen({
   // bis die Verbindung steht. Der woken Empfänger reconnectet, der vorgemerkte
   // Offer geht dann automatisch raus (Effekt unten). Wecken läuft best-effort.
   const initiateCall = useCallback((type: CallType) => {
-    if (chatLockReason) {
+    if (lockLine) {
       setCallError(t('chat.call.errLocked'));
       return;
     }
@@ -1791,7 +1799,7 @@ export default function ChatScreen({
         endOutgoingDialing(true);
       }
     }, 20_000);
-  }, [chatLockReason, isGroup, chatId, startCall, endOutgoingDialing, connectCallRoom, pickReadyTargetRoom, listenDownReason, t]);
+  }, [lockLine, isGroup, chatId, startCall, endOutgoingDialing, connectCallRoom, pickReadyTargetRoom, listenDownReason, t]);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -2776,6 +2784,18 @@ export default function ChatScreen({
               actions={[
                 ...(sendingStateOf(msg) !== 'not-delivered'
                   ? []
+                  : membershipEnded
+                    // 0.1.78: locked, not missing — an entry that does nothing
+                    // when tapped is a „geht nicht" without a reason. It carries
+                    // the FIRST sentence verbatim; the way out stands once, in
+                    // the composer's place, not at every single message.
+                    ? [{
+                        id: 'resend-membership-ended',
+                        label: t('chat.actions.resend'),
+                        disabledLabel: t('kreis.membershipEnded'),
+                        disabled: true,
+                        icon: AlertCircle,
+                      }]
                   : sending.bytesGone.has(msg.id)
                     // Die eine Ausnahme: die Bytes der Datei sind auf DIESEM Gerät
                     // weg, „Erneut senden" hätte nichts zu senden. Der Grund steht
@@ -2798,7 +2818,9 @@ export default function ChatScreen({
                         // sobald die neue Frist im Auftrag steht (0.1.68).
                         onClick: () => { void resendChatSending(msg.id); },
                       }]),
-                { id: 'reply', label: t('chat.actions.reply'), icon: Reply, onClick: () => handleReply(msg) },
+                ...(membershipEnded
+                  ? []
+                  : [{ id: 'reply', label: t('chat.actions.reply'), icon: Reply, onClick: () => handleReply(msg) }]),
                 ...(msg.type !== 'image' && !isVoiceMessage(msg) && !!msg.text
                   ? [{
                       id: 'copy',
@@ -2816,7 +2838,7 @@ export default function ChatScreen({
                       },
                     }]
                   : []),
-                ...(msg.sender === 'me'
+                ...(msg.sender === 'me' && !membershipEnded
                   ? [{ id: 'edit', label: t('chat.actions.edit'), icon: Pencil, onClick: () => handleEdit(msg) }]
                   : []),
                 // Löschen flach statt seitlichem Untermenü — Flyouts werden auf
@@ -2830,13 +2852,15 @@ export default function ChatScreen({
                   separatorBefore: true,
                   onClick: () => handleDeleteMessage(msg.id),
                 },
-                {
-                  id: 'delete-both',
-                  label: t('chat.actions.deleteForBoth'),
-                  icon: Trash2,
-                  danger: true,
-                  onClick: () => handleDeleteForBoth(msg.id),
-                },
+                ...(membershipEnded
+                  ? []
+                  : [{
+                      id: 'delete-both',
+                      label: t('chat.actions.deleteForBoth'),
+                      icon: Trash2,
+                      danger: true,
+                      onClick: () => handleDeleteForBoth(msg.id),
+                    }]),
               ]}
             >
                 {/* pointer-coarse: Long-Press öffnet das Aktionsmenü — die native
@@ -2911,16 +2935,19 @@ export default function ChatScreen({
 
       {/* Input Area */}
       <div className="bg-background border-t border-line sticky bottom-0 z-20">
+        {/* 0.1.78: the lock line arrives from outside while the person may
+            already be here (removed from the group; the contact request still
+            open), so its region stands in EVERY branch and is empty while the
+            composer is live (0.1.13, 0.1.64). Damped text, no box, no icon. */}
+        <LiveRegion tone="polite" className="p-4 text-center">
+          {!isBlocked(chatId) && lockLine && <p className="text-fg-muted text-sm">{lockLine}</p>}
+        </LiveRegion>
         {isBlocked(chatId) ? (
           <div className="p-4 text-center flex items-center justify-center gap-2">
             <Ban size={16} className="text-warning" aria-hidden="true" />
             <p className="text-warning text-sm font-medium">{t('chat.blockedBanner')}</p>
           </div>
-        ) : chatLockReason ? (
-          <div className="p-4 text-center">
-            <p className="text-fg-muted text-sm">{chatLockReason}</p>
-          </div>
-        ) : (
+        ) : lockLine ? null : (
         <>
         <AnimatePresence>
           {replyTo && (
