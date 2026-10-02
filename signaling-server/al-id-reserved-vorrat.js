@@ -418,7 +418,7 @@ export const AL_ID_VORRAT_GATTUNG = [
   'PINTURA', 'PITTURA', 'SCHILDEREN', 'SLIKARSTVO', 'TAPYBA', 'ZOGRAFIKI',
 ];
 
-// ── 1703: die vier AL-IDs der Demo-Familie ─────────────────────────────────
+// ── 1703: die vier AL-IDs der Demo-Familie (2736an: und die Leute auf dev) ─────────────────────────────────
 //
 // Der Demo-Modus (`0 App Module.md` 0.59) zeigt Familie Wilkat, und aus seinen
 // Bildschirmfotos entstehen Videos, die nach außen gehen. Die AL-IDs darin
@@ -446,6 +446,41 @@ export const AL_ID_VORRAT_DEMO = [
   '1017M',   // Karin Wilkat
   '102J8',   // Emma Wilkat
   '103RQ',   // Mia Wilkat
+  // 2736an — die 32 Leute auf dev (`src/demo/demo-stadt.ts`). Sie laufen nur
+  // auf dev, aber aus ihren Bildern entstehen Videos, die nach außen gehen —
+  // derselbe Grund wie oben. 36 von 300 000, Prüfung 10b wird rot ab 1000.
+  '12XM7',   // Jonas Brandt
+  '185PX',   // Leonie Brandt
+  '1Q8R1',   // Paul Brandt
+  '15X1C',   // Ella Brandt
+  '1B70G',   // Elif Yılmaz
+  '119K6',   // Kerem Yılmaz
+  '107VF',   // Defne Yılmaz
+  '1C272',   // Marie Schubert
+  '1QV09',   // Ben Hartmann
+  '122ZA',   // Sofia Russo
+  '17743',   // Hannah Krüger
+  '18CZ6',   // Felix Neumann
+  '1N5B9',   // Anja Vogel
+  '1YH59',   // Lukas Becker
+  '12BE2',   // Gisela Lorenz
+  '1A3D1',   // Werner Lorenz
+  '141CM',   // Sabrina Kaiser
+  '1NZ87',   // Finn Kaiser
+  '105KH',   // Petra Schulz
+  '1ZP04',   // Ingrid Albers
+  '12D2T',   // Karl-Heinz Otto
+  '10HE7',   // Mehmet Arslan
+  '1ZN13',   // Ursula Franke
+  '1E2P5',   // Nina Weber
+  '13SM9',   // Sven Weber
+  '11XJ7',   // Julia Koch
+  '19S1R',   // Amir Haddad
+  '1S821',   // Tim Richter
+  '102JK',   // Sarah Wagner
+  '13R7M',   // Jan Meier
+  '1948R',   // Laura Fischer
+  '1AE85',   // Noah Schmitt
 ];
 
 /**

@@ -41,8 +41,13 @@ export interface DemoGeraet {
   lastSeenDaysAgo: number;
 }
 
-export interface DemoMensch {
-  id: SichtId;
+/**
+ * Ein Mensch der Demo, gleich aus welcher Welt — Familie Wilkat hier, die
+ * Leute aus `demo-stadt.ts` auf dev (2736an). Was ein Mensch IST, steht einmal;
+ * was nur Familie Wilkat hat (ihre drei Gruppen), steht bei `DemoMensch`.
+ */
+export interface DemoPerson {
+  id: string;
   firstName: string;
   lastName: string;
   birthday: string;
@@ -67,7 +72,7 @@ export interface DemoMensch {
    * plus `guardians` in der eigenen Identität — ohne beides gäbe es die
    * Kind-Sicht im Kreis gar nicht.
    */
-  verwalter: SichtId[];
+  verwalter: string[];
   /**
    * Die Geräte aus dem Abschnitt „Geräte" — in der Reihenfolge des
    * Datenblatts, das erste ist das Hauptgerät.
@@ -80,8 +85,6 @@ export interface DemoMensch {
    * bleibt die Liste wieder leer.
    */
   geraete: DemoGeraet[];
-  /** In welchen Gruppen die Person Mitglied ist (Datenblatt, „Gruppen"). */
-  gruppen: GruppenId[];
   /**
    * Taschengeld und Belohnungs-Punkte (Datenblatt) — `null` für Erwachsene.
    *
@@ -98,6 +101,14 @@ export interface DemoMensch {
   taschengeld: { wochenCent: number; gutschriften: number; ausgabeCent: number } | null;
   /** Belohnungs-Punkte (Datenblatt) — `null` für Erwachsene. */
   belohnung: number | null;
+}
+
+/** Ein Mensch aus Familie Wilkat — die vier Sichten des Datenblatts. */
+export interface DemoMensch extends DemoPerson {
+  id: SichtId;
+  verwalter: SichtId[];
+  /** In welchen Gruppen die Person Mitglied ist (Datenblatt, „Gruppen"). */
+  gruppen: GruppenId[];
 }
 
 /** Die drei Gruppen des Datenblatts. */
@@ -185,4 +196,4 @@ export function menschZuSicht(sicht: string): DemoMensch | null {
   return MENSCHEN.find((m) => m.id === sicht) ?? null;
 }
 
-export const voll = (m: DemoMensch): string => `${m.firstName} ${m.lastName}`;
+export const voll = (m: DemoPerson): string => `${m.firstName} ${m.lastName}`;

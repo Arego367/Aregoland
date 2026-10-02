@@ -541,6 +541,53 @@ test('Jede Sicht startet als der Mensch, den sie nennt', async ({ page }) => {
   }
 });
 
+test('Die Leute auf dev starten als der Mensch, den sie nennen', async ({ context }) => {
+  // Eine Sicht lädt in rund einer Sekunde; 32 davon passen nicht in die
+  // üblichen 30 s eines Falls.
+  test.setTimeout(5 * 60_000);
+  /**
+   * 2736an: 32 erfundene Menschen auf dev (`src/demo/demo-stadt.ts`), jeder
+   * eine Sicht wie die Wilkats. Der Prüfstand läuft auf `http://127.0.0.1` —
+   * dort gibt es diese Welt (`stadtFreigegeben`); dass es sie auf der echten
+   * App NICHT gibt, hält `tests/demo-stadt.smoke.mjs`.
+   *
+   * ALLE, nicht eine Stichprobe: jede Sicht legt ihre Welt anders an (ein Kind
+   * mit Sperre, einer mit Taschengeld, einer, der fremde Leute in einem Termin
+   * trifft), und eine Sicht, die beim Anlegen stolpert, zeigt den Abbruch statt
+   * eines Kontos. Die Kennungen kommen aus der Quelle selbst, nicht aus einer
+   * Liste hier — dieselbe Regel wie bei den vier Sichten darüber. Geprüft wird
+   * wieder gegen den ANGEFORDERTEN Wert (der Name beginnt mit der Kennung)
+   * und dass der Mensch in mindestens einem Kreis steht — keiner ist allein.
+   *
+   * JEDE SICHT IN EINEM EIGENEN TAB: im selben Tab brach Chromium nach rund 25
+   * vollen Starts der App mit `net::ERR_INSUFFICIENT_RESOURCES` ab (gemessen
+   * zweimal, bei `nina` und bei `amir` — einzeln starten beide sauber). Das ist
+   * der Browser, nicht die Demo.
+   */
+  const quelle = readFileSync(new URL('../src/demo/demo-stadt.ts', import.meta.url), 'utf8');
+  const leute = [...quelle.matchAll(/(?:erwachsen|kind)\("([a-z]+)"/g)].map((m) => m[1]);
+  expect(leute.length, 'die Quelle nennt ihre Leute').toBeGreaterThanOrEqual(20);
+  for (const id of leute) {
+    const page = await context.newPage();
+    await page.goto(`/?demo=${id}`);
+    const name = await warteAufKonto(page);
+    expect(
+      (name ?? '').toLowerCase().replace(/[^a-z]/g, '').startsWith(id),
+      `die Sicht „${id}" zeigt ${name}`,
+    ).toBe(true);
+    const kreise = await page.evaluate(() => {
+      try {
+        return (JSON.parse(localStorage.getItem('aregoland_chats') || '[]') as { isGroup?: boolean }[])
+          .filter((c) => c.isGroup).length;
+      } catch {
+        return 0;
+      }
+    });
+    expect(kreise, `„${id}" steht in keinem Kreis`).toBeGreaterThan(0);
+    await page.close();
+  }
+});
+
 test('Der frische Start legt sein Konto in der Demo an — nicht im echten', async ({ page }) => {
   /**
    * DIE SCHARFE VERFASSUNG, nicht die harmlose. Ohne `aregoland_identity` legt

@@ -33,6 +33,12 @@
  * des Kreises, nicht an einer Gruppe — sie sind darum gesetzt, aber nicht als
  * Bereich der Gruppe.
  *
+ * ── ZWEI WELTEN, EINE WERKBANK (2736an) ────────────────────────────────────
+ *
+ * `makeGroup`, `event`, `task`, die Zeit-Helfer und die beiden Kassen sind
+ * exportiert: die Leute auf dev (`demo-stadt-seed.ts`) legen ihren Kreis mit
+ * genau diesen an. Wer hier eine Form ändert, ändert sie für beide Welten —
+ * so ist es gewollt; eine zweite Fassung liefe beim nächsten Feld daneben.
  */
 
 import { generateGroupId } from "@/app/lib/menschen-group-members";
@@ -62,7 +68,7 @@ export interface DemoPeople {
 }
 
 /** Ein Mensch in einer Gruppe: Kennung und Anzeigename. */
-interface Member {
+export interface Member {
   deviceId: string;
   displayName: string;
 }
@@ -104,41 +110,41 @@ const HARZ_OTHERS = ["Tobias Grabowski", "Lena Barth", "Deniz Kaya"] as const;
 // (`new Date().toISOString().slice(0, 10)`). Ein eigener, örtlicher Kalender
 // daneben liefe an der Tagesgrenze auseinander.
 
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 
 /** Aus einer Liste mit „geht mich nichts an"-Löchern die echten Einträge. */
-function nurEchte(
+export function nurEchte(
   eintraege: (Record<string, unknown> | null)[],
 ): Record<string, unknown>[] {
   return eintraege.filter((e): e is Record<string, unknown> => e !== null);
 }
 
 /** `YYYY-MM-DD` eines Zeitpunkts. */
-function day(at: number): string {
+export function day(at: number): string {
   return new Date(at).toISOString().slice(0, 10);
 }
 
 /** Heute, 0 Uhr UTC. */
-function todayStart(): number {
+export function todayStart(): number {
   return Date.parse(`${day(Date.now())}T00:00:00.000Z`);
 }
 
 /** Der nächste Wochentag (0 = So … 6 = Sa) ab heute, heute eingeschlossen. */
-function nextWeekday(weekday: number): number {
+export function nextWeekday(weekday: number): number {
   const start = todayStart();
   const diff = (weekday - new Date(start).getUTCDay() + 7) % 7;
   return start + diff * DAY_MS;
 }
 
 /** Der letzte Wochentag bis heute, heute eingeschlossen. */
-function lastWeekday(weekday: number): number {
+export function lastWeekday(weekday: number): number {
   const start = todayStart();
   const diff = (new Date(start).getUTCDay() - weekday + 7) % 7;
   return start - diff * DAY_MS;
 }
 
-const iso = (at: number) => new Date(at).toISOString();
-const daysAgo = (n: number) => iso(Date.now() - n * DAY_MS);
+export const iso = (at: number) => new Date(at).toISOString();
+export const daysAgo = (n: number) => iso(Date.now() - n * DAY_MS);
 
 // ── Gruppen ────────────────────────────────────────────────────────────────
 
@@ -155,7 +161,7 @@ const daysAgo = (n: number) => iso(Date.now() - n * DAY_MS);
  * (`moveGroupContentLocal`). Das ist der echte Weg der App; eine von Hand
  * gebaute gebundene Kennung wäre eine erfundene Ableitung.
  */
-function makeGroup(
+export function makeGroup(
   name: string,
   members: Member[],
   areas: string[],
@@ -190,7 +196,7 @@ function makeGroup(
 }
 
 /** Ein Termin, wie ihn `aregoland_calendar_events` trägt. */
-function event(
+export function event(
   title: string,
   at: number,
   startTime: string,
@@ -222,7 +228,7 @@ function event(
 }
 
 /** Eine Aufgabe bzw. ein Listen-Eintrag. */
-function task(
+export function task(
   title: string,
   members: Member[] | null,
   opts: {
@@ -597,7 +603,7 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
  * Die Ausgabe trägt keinen Zweck: das Datenblatt nennt keinen, und ein
  * erfundener wäre genau das, was hier nicht sein soll.
  */
-function seedPocketMoney(
+export function seedPocketMoney(
   plan: { childId: string; wochenCent: number; gutschriften: number; ausgabeCent: number }[],
   guardian: string,
 ): void {
@@ -644,7 +650,7 @@ function seedPocketMoney(
  * gesetzt. Wofür der Punkt vergeben wurde, sagt das Datenblatt nicht, also
  * bleibt `taskTitle` leer statt erfunden.
  */
-function seedRewards(plan: { childId: string; punkte: number }[], guardian: string): void {
+export function seedRewards(plan: { childId: string; punkte: number }[], guardian: string): void {
   const awards: Record<string, unknown>[] = [];
   // Die Tage liegen mit Lücken, nicht am Stück — und das ist Absicht. Die
   // App rechnet daraus eine TAGES-Serie („lückenlose Kette bis heute oder

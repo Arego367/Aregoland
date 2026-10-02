@@ -54,6 +54,7 @@
  */
 import { SCREEN_CHUNKS } from "@/app/screen-chunks";
 import { MENSCHEN, SICHT_NEU, voll } from "./demo-menschen";
+import { STADT_MENSCHEN, stadtFreigegeben } from "./demo-stadt";
 
 /** Woran das einbettende Fenster diese Nachricht erkennt. */
 export const STELLE_TYP = "aregoland-demo-stelle";
@@ -191,6 +192,9 @@ export function startDemoStelleMeldung(): void {
     fassung: SICHTEN_FASSUNG,
     sichten: [
       ...MENSCHEN.map((m) => ({ id: m.id as string, name: voll(m) })),
+      // Die Leute auf dev (2736an) — nur, wo es sie gibt; sonst nennte die
+      // Liste Sichten, die beim Aufruf bei Aras landen.
+      ...(stadtFreigegeben() ? STADT_MENSCHEN.map((m) => ({ id: m.id, name: voll(m) })) : []),
       { id: SICHT_NEU, name: null },
     ],
   };

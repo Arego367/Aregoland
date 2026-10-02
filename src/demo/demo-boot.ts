@@ -27,6 +27,7 @@
 import { installDemoIsolation } from "./demo-isolation";
 import { startDemoStelleMeldung } from "./demo-stelle";
 import { MENSCHEN, SICHT_NEU, type SichtId } from "./demo-menschen";
+import { stadtFreigegeben, stadtMensch } from "./demo-stadt";
 
 /** Der Parameter, an dem der Einstieg die Demo erkennt. */
 export const DEMO_MARKER = "demo";
@@ -43,11 +44,24 @@ export const DEMO_MARKER = "demo";
  * auf Aras zurück: Der Parameter kommt aus einer Adresszeile, und wer sich
  * vertippt, soll die Demo sehen und nicht einen Fehler. Welche Sichten es gibt,
  * steht in `demo-menschen.ts` — hier wird nichts aufgezählt.
+ *
+ * DIE LEUTE AUF DEV (2736an, `demo-stadt.ts`) sind eine zweite Welt mit eigenen
+ * Kennungen: `?demo=jonas` startet als Jonas Brandt — aber nur, wo es diese
+ * Welt gibt (`stadtFreigegeben`). Auf der echten App ist `jonas` ein
+ * unbekannter Wert wie jeder andere und landet bei Aras.
  */
-export function sichtAus(suche: string): SichtId | typeof SICHT_NEU {
+export type StadtSicht = `stadt:${string}`;
+
+export function sichtAus(
+  suche: string,
+  stadt: boolean = stadtFreigegeben(),
+): SichtId | typeof SICHT_NEU | StadtSicht {
   const wert = (new URLSearchParams(suche).get(DEMO_MARKER) ?? "").toLowerCase();
   if (wert === SICHT_NEU) return SICHT_NEU;
-  return MENSCHEN.find((m) => m.id === wert)?.id ?? "aras";
+  const wilkat = MENSCHEN.find((m) => m.id === wert)?.id;
+  if (wilkat) return wilkat;
+  if (stadt && stadtMensch(wert)) return `stadt:${wert}`;
+  return "aras";
 }
 
 /**
@@ -219,9 +233,12 @@ export async function startDemoMode(): Promise<boolean> {
     // die SPRACHWAHL — die gehört zwar auch zum ersten Start, ist aber nicht
     // das, wonach gefragt wurde, und ohne sie stünde die Demo in rohen
     // Textschlüsseln da.
-    if (sicht !== SICHT_NEU) {
+    if (sicht.startsWith("stadt:")) {
+      const { seedStadt } = await import("./demo-stadt-seed");
+      await seedStadt(sicht.slice("stadt:".length));
+    } else if (sicht !== SICHT_NEU) {
       const { seedDemoAccount } = await import("./demo-data");
-      await seedDemoAccount(sicht);
+      await seedDemoAccount(sicht as SichtId);
     }
   } catch (reason) {
     // Hier kann nichts mehr nach außen gehen — die Trennung steht ja. Trotzdem

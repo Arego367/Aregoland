@@ -4,21 +4,11 @@ import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
 import LiveRegion from "./LiveRegion";
 import { BannerEntry } from "./BannerRow";
+import { isPlaygroundHost } from "@/app/lib/playground-host";
 
 /** The real app — where the playground's way out leads. */
 const REAL_APP_URL = "https://app.aregoland.eu/";
 
-/**
- * Is this the playground? dev.aregoland.eu/.de/.com serve the dev bundle
- * (deploy/nginx/aregoland.conf). The bundle is the same code on dev and live,
- * so the bundle itself cannot know; the host can, and synchronously — the
- * notice stands from the first paint instead of jumping in while someone reads
- * (0.1.79). `/version` says the same (`channel: "test"`) but only after a
- * network round trip.
- */
-export function isPlaygroundHost(host: string = typeof location !== "undefined" ? location.hostname : ""): boolean {
-  return /^dev\.aregoland\.(eu|de|com)$/.test(host);
-}
 
 /**
  * The playground notice (cover sheet 2650q, designer 2650av): on dev, every

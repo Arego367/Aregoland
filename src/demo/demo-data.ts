@@ -35,7 +35,7 @@
  */
 
 import { deriveDeviceIdFromJwk, exportKeyPairAsJWK, generateIdentityKeyPair } from "@/app/auth/crypto";
-import { MENSCHEN, voll, type SichtId } from "./demo-menschen";
+import { MENSCHEN, voll, type DemoPerson, type SichtId } from "./demo-menschen";
 import { generateEudiHashCandidate } from "@/app/auth/identity";
 import { writeLocal, writeLocalList } from "@/app/lib/local-store";
 import { AL_ID_KEY, EUDI_HASH_KEY, ELECTED_MAIN_DEVICE_KEY, IDENTITY_STORAGE_KEY, OWN_DEVICE_NAME_KEY } from "@/app/auth/identity";
@@ -95,10 +95,31 @@ function germanDate(iso: string): string {
  * liegt und keine Grenze kennt.
  */
 export async function seedDemoAccount(sicht: SichtId): Promise<void> {
-  const now = new Date().toISOString();
   const ich = MENSCHEN.find((m) => m.id === sicht);
   if (!ich) throw new Error(`demo_unbekannte_sicht:${sicht}`);
   const andere = MENSCHEN.filter((m) => m.id !== ich.id);
+  const kennung = await seedKontakte(ich, andere, await seedIch(ich));
+
+  // ── Der Kreis ─────────────────────────────────────────────────────────────
+  await seedDemoKreis({
+    sicht: ich.id,
+    aras: kennung.aras,
+    karin: kennung.karin,
+    emma: kennung.emma,
+    mia: kennung.mia,
+  });
+}
+
+/**
+ * MICH SELBST anlegen — Identität, Stufe, Profil, Geräte — und die Kennung
+ * dieses Geräts zurückgeben.
+ *
+ * Eine eigene Funktion, weil zwei Welten sie brauchen (2736an): Familie Wilkat
+ * und die Leute aus `demo-stadt.ts`. Ein Mensch wird nur auf EINE Art angelegt;
+ * eine zweite Fassung liefe beim nächsten Speicher-Schlüssel daneben.
+ */
+export async function seedIch(ich: DemoPerson): Promise<string> {
+  const now = new Date().toISOString();
 
   // ── Ich selbst ─────────────────────────────────────────────────────────────
   //
@@ -231,7 +252,24 @@ export async function seedDemoAccount(sicht: SichtId): Promise<void> {
     );
   }
 
-  // ── Die anderen drei ───────────────────────────────────────────────────────
+  writeLocal(DEVICE_LAST_SEEN_KEY, JSON.stringify(lastSeen));
+  return self.deviceId;
+}
+
+/**
+ * Meine Kontakte anlegen — wer verwaltet wen, wer im Kind-Verzeichnis steht,
+ * die Freigabe-Liste eines Kindes — und die Kennung jedes Menschen zurückgeben,
+ * meine eingeschlossen. Wer `andere` sind, entscheidet die Welt: bei Familie
+ * Wilkat die anderen drei, in `demo-stadt.ts` die, mit denen ich etwas teile.
+ */
+export async function seedKontakte(
+  ich: DemoPerson,
+  andere: DemoPerson[],
+  selfId: string,
+): Promise<Record<string, string>> {
+  const binKind = ich.verwalter.length > 0;
+
+  // ── Die anderen ────────────────────────────────────────────────────────────
   const contacts: unknown[] = [];
   const sharedProfiles: Record<string, unknown> = {};
   const notes: Record<string, unknown> = {};
@@ -241,8 +279,7 @@ export async function seedDemoAccount(sicht: SichtId): Promise<void> {
   // Die Kreis-Inhalte brauchen dieselben Kennungen — eine Gruppe ordnet ihre
   // Termine und Aufgaben über die Geräte ihrer Mitglieder zu, nicht über ein
   // Feld. Darum werden sie hier eingesammelt statt ein zweites Mal erzeugt.
-  const kennung: Record<SichtId, string> = { aras: "", karin: "", emma: "", mia: "" };
-  kennung[ich.id] = self.deviceId;
+  const kennung: Record<string, string> = { [ich.id]: selfId };
 
   for (const person of andere) {
     const keys = await createKeys();
@@ -337,14 +374,5 @@ export async function seedDemoAccount(sicht: SichtId): Promise<void> {
   writeLocalList(LINKED_CHILDREN_KEY, linkedChildren);
   writeLocal(CHILD_PROFILES_KEY, JSON.stringify(childProfiles));
   writeLocal(PEER_DEVICE_NAMES_KEY, JSON.stringify(peerDeviceNames));
-  writeLocal(DEVICE_LAST_SEEN_KEY, JSON.stringify(lastSeen));
-
-  // ── Der Kreis ─────────────────────────────────────────────────────────────
-  await seedDemoKreis({
-    sicht: ich.id,
-    aras: kennung.aras,
-    karin: kennung.karin,
-    emma: kennung.emma,
-    mia: kennung.mia,
-  });
+  return kennung;
 }
