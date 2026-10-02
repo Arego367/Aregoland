@@ -364,9 +364,15 @@ export type TextFieldPlainProps = TextFieldBaseProps & TextFieldLabelProps & Tex
 const SHELL_BASE =
   "flex items-stretch w-full rounded-xl border bg-surface overflow-hidden transition-colors focus-within:ring-2 focus-within:ring-accent";
 
-/** Feld-Fläche: trägt selbst Höhe und Innenabstand, damit die Hülle randlos bleibt. */
+/**
+ * Feld-Fläche: trägt selbst Höhe und Innenabstand, damit die Hülle randlos bleibt.
+ * `w-0`: ein `<input>` bringt sonst seine eigene Breite mit (rund 20 Zeichen),
+ * und die zählt als Mindestbreite des ganzen Feldes — `min-w-0` hilft dagegen
+ * nicht. Zwei Uhrzeit-Felder, die sich auf dem Handy eine Zeile teilen sollen,
+ * brachen daran untereinander um (2842). Die Breite kommt allein aus `flex-1`.
+ */
 const CONTROL_BASE =
-  "flex-1 min-w-0 bg-transparent text-fg placeholder:text-fg-muted focus:outline-none disabled:cursor-not-allowed";
+  "flex-1 w-0 min-w-0 bg-transparent text-fg placeholder:text-fg-muted focus:outline-none disabled:cursor-not-allowed";
 
 /**
  * Knopf im Feld — Größe, Ring und Verhalten, aber OHNE Schriftfarbe. Wer zwei

@@ -40,6 +40,10 @@ export interface MountOptions {
 export async function mountEventForm(opts: MountOptions = {}): Promise<void> {
   saved = null;
   await i18n.changeLanguage('de');
+  // Die Reihen-Messung (`event-time-row.spec.ts`) braucht das Stylesheet der
+  // App schon beim Rendern — es kommt sonst womöglich erst danach (2789).
+  await import('@/styles/index.css');
+  await document.fonts.ready;
 
   // Speicher auf einen bekannten Stand bringen — sonst hängt das Ergebnis an
   // dem, was ein früherer Testlauf liegen ließ.

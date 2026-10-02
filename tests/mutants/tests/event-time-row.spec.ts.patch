@@ -1,0 +1,11 @@
+--- a/src/app/components/TextFieldCore.tsx
++++ b/src/app/components/TextFieldCore.tsx
+@@ -372,7 +372,7 @@
+  * brachen daran untereinander um (2842). Die Breite kommt allein aus `flex-1`.
+  */
+ const CONTROL_BASE =
+-  "flex-1 w-0 min-w-0 bg-transparent text-fg placeholder:text-fg-muted focus:outline-none disabled:cursor-not-allowed";
++  "flex-1 min-w-0 bg-transparent text-fg placeholder:text-fg-muted focus:outline-none disabled:cursor-not-allowed"; // mutant 2842: the input keeps its own browser width
+ 
+ /**
+  * Knopf im Feld — Größe, Ring und Verhalten, aber OHNE Schriftfarbe. Wer zwei
