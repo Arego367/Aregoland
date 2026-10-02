@@ -1,0 +1,57 @@
+import { test, expect, type Page } from '@playwright/test';
+
+/**
+ * „Keine Farbe" ist eine eigene Wahl neben den Farb-Flecken (5.40, 2847).
+ *
+ * Bis 2847 fiel die leere Farbe einer neuen Aufgabe in der Farb-Auswahl auf
+ * Blau zurueck (`toPaletteTone("")`) — Blau stand gewaehlt UND „Keine Farbe"
+ * gedrueckt, zwei Wahlen in einer Einzel-Wahl. Gemessen wird am echten
+ * Editor, was Sprachausgabe und Auge lesen: `aria-checked` der Flecken und
+ * `aria-pressed` des Knopfs.
+ *
+ * Faelle: `task-color-none.mount.ts`.
+ */
+
+const MOUNT = '/tests/task-color-none.mount.ts';
+
+interface MountModule {
+  mountCase: (caseId: string, dark: boolean) => Promise<void>;
+}
+
+async function mount(page: Page, fall: string): Promise<void> {
+  await page.goto('/');
+  await page.evaluate(
+    async ({ modul, id }) => {
+      const m = (await import(modul)) as MountModule;
+      await m.mountCase(id, false);
+    },
+    { modul: MOUNT, id: fall },
+  );
+  await expect(page.getByRole('radiogroup', { name: 'Farbe (optional)' })).toBeVisible({ timeout: 10_000 });
+}
+
+const gruppe = (page: Page) => page.getByRole('radiogroup', { name: 'Farbe (optional)' });
+const keineFarbe = (page: Page) => page.getByRole('button', { name: 'Keine Farbe' });
+
+test('Neue Aufgabe: nur „Keine Farbe" gewaehlt, kein Fleck', async ({ page }) => {
+  await mount(page, 'neu');
+  await expect(gruppe(page).locator('[role="radio"][aria-checked="true"]')).toHaveCount(0);
+  await expect(keineFarbe(page)).toHaveAttribute('aria-pressed', 'true');
+  // Die Gruppe bleibt mit der Tastatur erreichbar: der erste Fleck ist tabbar.
+  await expect(gruppe(page).locator('[role="radio"][tabindex="0"]')).toHaveCount(1);
+
+  await gruppe(page).getByRole('radio', { name: 'Blau', exact: true }).click();
+  await expect(gruppe(page).getByRole('radio', { name: 'Blau', exact: true })).toHaveAttribute('aria-checked', 'true');
+  await expect(keineFarbe(page)).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('Aufgabe mit Farbe: „Keine Farbe" nimmt den Fleck zurueck', async ({ page }) => {
+  await mount(page, 'gruen');
+  await expect(gruppe(page).locator('[role="radio"][aria-checked="true"]')).toHaveCount(1);
+  await expect(gruppe(page).getByRole('radio', { name: 'Grün', exact: true })).toHaveAttribute('aria-checked', 'true');
+  await expect(keineFarbe(page)).toHaveAttribute('aria-pressed', 'false');
+
+  await keineFarbe(page).click();
+  await expect(gruppe(page).locator('[role="radio"][aria-checked="true"]')).toHaveCount(0);
+  await expect(keineFarbe(page)).toHaveAttribute('aria-pressed', 'true');
+});

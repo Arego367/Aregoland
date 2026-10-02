@@ -814,8 +814,12 @@ export default function TaskEditorModal({
               Aufgabe nur gelesen werden darf. */}
           <fieldset disabled={readOnly} className="contents">
             <div className="flex flex-col gap-2">
-              <ColorPicker
-                value={toPaletteTone(color)}
+              {/* Leer = „Keine Farbe": dann ist KEIN Fleck gewählt (2847) —
+                  `toPaletteTone("")` fiele auf Blau zurück, und die Gruppe
+                  zeigte zwei Wahlen zugleich. Ein Wert außerhalb des Satzes
+                  lässt die Auswahl leer und den ersten Fleck tabbar. */}
+              <ColorPicker<string>
+                value={color === "" ? "" : toPaletteTone(color)}
                 onChange={setColor}
                 ariaLabel={t("day.editorColor")}
               />
