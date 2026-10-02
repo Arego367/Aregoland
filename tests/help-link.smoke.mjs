@@ -229,6 +229,19 @@ for (const p of sources) {
     const file = prop(tag, "file");
     const section = prop(tag, "section");
     const spread = /\{\s*\.\.\./.test(tag);
+    // 2729ap — THE ONE NAMED EXCEPTION. A support answer links to the manual
+    // section it was written from: the target comes from CC (the agent's chosen
+    // Bedienung heading), so it cannot stand literally here. It is no address
+    // and never runs into nothing — a heading the bundled manual lacks opens the
+    // file at the top, an unknown file the chapter list. Only exactly this
+    // source and exactly the answer's field are let through.
+    if (rel === path.join("src", "app", "components", "SupportWindowTab.tsx")) {
+      warnPoint(
+        /file=\{ticket\.answer\.section\.file\}/.test(tag) && /section=\{ticket\.answer\.section\.heading\}/.test(tag),
+        `${rel}: the support window's help link takes its target only from the answer's manual section (2729ap)`,
+      );
+      continue;
+    }
     warnPoint(
       !spread && file.value != null,
       `${rel}: Hilfe-Verweis nennt seine Datei wörtlich (sonst ist er nicht statisch prüfbar)`,

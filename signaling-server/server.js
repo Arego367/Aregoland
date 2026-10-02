@@ -3247,6 +3247,8 @@ async function initDb() {
   // The receipt clears the answer and marks the row; the bare row (ticket,
   // AL-ID, time) goes 24 h after the ticket — as long as the cap needs it.
   try { db.run(`ALTER TABLE support_tickets ADD COLUMN acked_at INTEGER`); } catch {}
+  // 2729ap — the manual place an answer links to (JSON {file, heading}), cleared with the answer.
+  try { db.run(`ALTER TABLE support_tickets ADD COLUMN reply_section TEXT`); } catch {}
   // 2729aa — numbers for the support routine, with NO identity: per UTC day the
   // count of tickets and the most one AL-ID sent that day. Kept 90 days.
   db.run(`
@@ -20597,13 +20599,14 @@ const server = createServer(async (req, res) => {
     try { payload = JSON.parse(await readBody(req, 16 * 1024)); } catch { return reply(400, { error: 'invalid_json' }); }
     const read = readSupportReply(payload);
     if (!read.ok) return reply(400, { error: read.error });
-    const { ticket, text, video } = read.value;
+    const { ticket, text, video, section } = read.value;
     const row = db.exec(`SELECT al_id, answered_at FROM support_tickets WHERE ticket = ?`, [ticket]);
     if (!row.length || !row[0].values.length) return reply(404, { error: 'ticket_unknown' });
     const [alId, answered] = row[0].values[0];
     if (answered !== null) return reply(409, { error: 'already_answered' });
     const answeredAt = Date.now();
-    db.run(`UPDATE support_tickets SET reply_text = ?, reply_video = ?, answered_at = ? WHERE ticket = ?`, [text, video, answeredAt, ticket]);
+    db.run(`UPDATE support_tickets SET reply_text = ?, reply_video = ?, reply_section = ?, answered_at = ? WHERE ticket = ?`,
+      [text, video, section ? JSON.stringify(section) : null, answeredAt, ticket]);
     const frame = JSON.stringify({ type: 'support_reply', ticket, text, video, answered_at: answeredAt });
     let delivered = false;
     const devices = db.exec(`SELECT device_id FROM al_id_registry WHERE al_id = ? AND kind = 'person'`, [alId]);
@@ -20644,9 +20647,13 @@ const server = createServer(async (req, res) => {
     if (!alId) return reply(200, { answers: [] });
     if (req.method === 'GET' && req.url === '/support/answers') {
       const rows = db.exec(
-        `SELECT ticket, reply_text, reply_video, answered_at FROM support_tickets
+        `SELECT ticket, reply_text, reply_video, reply_section, answered_at FROM support_tickets
           WHERE al_id = ? AND reply_text IS NOT NULL ORDER BY answered_at`, [alId]);
-      const answers = (rows[0]?.values ?? []).map(([ticket, text, video, answeredAt]) => ({ ticket, text, video, answered_at: answeredAt }));
+      const answers = (rows[0]?.values ?? []).map(([ticket, text, video, section, answeredAt]) => {
+        let s = null;
+        try { s = section ? JSON.parse(section) : null; } catch { s = null; }
+        return { ticket, text, video, section: s, answered_at: answeredAt };
+      });
       return reply(200, { answers });
     }
     if (req.method === 'POST' && req.url === '/support/answers/ack') {
@@ -20655,7 +20662,7 @@ const server = createServer(async (req, res) => {
       const tickets = Array.isArray(payload?.tickets) ? payload.tickets.filter(isTicketId).slice(0, 50) : [];
       // The answer goes; the bare row stays until the 24 h of the daily cap are over.
       for (const t of tickets) {
-        db.run(`UPDATE support_tickets SET reply_text = NULL, reply_video = NULL, acked_at = ?
+        db.run(`UPDATE support_tickets SET reply_text = NULL, reply_video = NULL, reply_section = NULL, acked_at = ?
                  WHERE ticket = ? AND al_id = ? AND reply_text IS NOT NULL`, [Date.now(), t, alId]);
       }
       return reply(200, { ok: true });

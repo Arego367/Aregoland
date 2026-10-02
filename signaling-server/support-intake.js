@@ -127,7 +127,20 @@ export function readSupportReply(payload) {
     if (!u || u.protocol !== 'https:' || String(payload.video).length > VIDEO_URL_MAX) return { ok: false, error: 'video_invalid' };
     video = u.toString();
   }
-  return { ok: true, value: { ticket: payload.ticket, text, video } };
+  // 2729ap — the manual place the answer links to in the app: a file name of
+  // the Bedienung and a heading, plain text. Anything else is refused, never
+  // passed on — the app turns it into its own help link, not into an address.
+  let section = null;
+  if (payload.section !== undefined && payload.section !== null) {
+    const s = payload.section;
+    const file = typeof s?.file === 'string' ? s.file : '';
+    const heading = typeof s?.heading === 'string' ? s.heading : '';
+    if (!/^[\p{L}\p{N} _-]{1,80}\.md$/u.test(file) || !heading.trim() || heading.length > 160 || /[\n\r<>]/.test(heading)) {
+      return { ok: false, error: 'section_invalid' };
+    }
+    section = { file, heading: heading.trim() };
+  }
+  return { ok: true, value: { ticket: payload.ticket, text, video, section } };
 }
 
 /** `Authorization: Bearer <token>` against the configured token, in constant time. */

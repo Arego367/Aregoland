@@ -39,6 +39,8 @@ export interface SupportAnswer {
   text: string;
   video: string | null;
   answeredAt: number;
+  /** 2729ap — the manual place the answer came from; the window opens it (help link, 0.1.34). */
+  section?: { file: string; heading: string } | null;
 }
 
 export interface SupportTicket {
@@ -83,7 +85,11 @@ export function readAnswers(raw: unknown): Array<{ ticket: string } & SupportAns
     if (typeof x.ticket !== "string" || !/^[0-9a-f]{32}$/.test(x.ticket)) continue;
     if (typeof x.text !== "string" || !x.text.trim()) continue;
     const video = typeof x.video === "string" && x.video.startsWith("https://") ? x.video : null;
-    out.push({ ticket: x.ticket, text: x.text, video, answeredAt: typeof x.answered_at === "number" ? x.answered_at : Date.now() });
+    const s = x.section as { file?: unknown; heading?: unknown } | null | undefined;
+    const section = s && typeof s.file === "string" && /^[\p{L}\p{N} _-]{1,80}\.md$/u.test(s.file) && typeof s.heading === "string" && s.heading.trim() && s.heading.length <= 160
+      ? { file: s.file, heading: s.heading.trim() }
+      : null;
+    out.push({ ticket: x.ticket, text: x.text, video, section, answeredAt: typeof x.answered_at === "number" ? x.answered_at : Date.now() });
   }
   return out;
 }
@@ -93,7 +99,7 @@ export function mergeAnswers(list: SupportTicket[], answers: Array<{ ticket: str
   const next = list.map((t) => ({ ...t }));
   let neu = 0;
   for (const a of answers) {
-    const answer: SupportAnswer = { text: a.text, video: a.video, answeredAt: a.answeredAt };
+    const answer: SupportAnswer = { text: a.text, video: a.video, section: a.section ?? null, answeredAt: a.answeredAt };
     const hit = next.find((t) => t.ticket === a.ticket);
     if (hit) {
       if (!hit.answer) neu++;

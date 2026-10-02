@@ -247,7 +247,7 @@ try {
     eq((await handOver({ ticket: 'f'.repeat(32), text: 'x' })).status, 404, 'unknown ticket');
   });
   await check('a reply is stored and pushed to the person\'s proven session', async () => {
-    const r = await handOver({ ticket: firstTicket, text: 'So geht das: …', video: 'https://videos.example/1' });
+    const r = await handOver({ ticket: firstTicket, text: 'So geht das: …', video: 'https://videos.example/1', section: { file: '2 Mein Konto Bedienung.md', heading: 'Profilbild ändern' } });
     eq(r.status, 200, 'status');
     eq((await r.json()).delivered, true, 'pushed');
     await new Promise((res) => setTimeout(res, 300));
@@ -255,6 +255,14 @@ try {
     truthy(f && f.ticket === firstTicket && f.text === 'So geht das: …' && f.video === 'https://videos.example/1', `frame: ${JSON.stringify(f)}`);
     truthy(!frames[b.id].some((x) => x.type === 'support_reply'), 'the other person got the frame');
   });
+  await check('a reply may name its manual place, only as a file and a heading (2729ap)', async () => {
+    eq((await handOver({ ticket: firstTicket, text: 'x', section: { file: 'https://evil.example', heading: 'h' } })).status, 400, 'an address as file');
+    eq((await handOver({ ticket: firstTicket, text: 'x', section: { file: '2 Mein Konto Bedienung.md', heading: '<b>' } })).status, 400, 'markup as heading');
+    const r = await answers(a);
+    eq(r.answers?.[0]?.section?.file, '2 Mein Konto Bedienung.md', 'section listed');
+    eq(r.answers?.[0]?.section?.heading, 'Profilbild ändern', 'heading listed');
+  });
+
   await check('a ticket gets one reply', async () => {
     eq((await handOver({ ticket: firstTicket, text: 'zweite' })).status, 409, 'second reply');
   });

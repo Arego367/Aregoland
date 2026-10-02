@@ -6090,6 +6090,7 @@
     "supportWindowConfirmation": "Danke, deine Nachricht ist bei uns angekommen.",
     "supportWindowAgentName": "Aregoland-KI",
     "supportWindowVideo": "Video dazu ansehen",
+    "supportWindowManual": "In der Bedienung ansehen",
     "supportWindowAskedElsewhere": "Auf einem anderen Gerät gefragt",
     "supportWindowAnswerToast": "Neue Antwort vom Support",
     "supportWindowTooLong": "Die Nachricht ist zu lang — höchstens {{max}} Zeichen.",

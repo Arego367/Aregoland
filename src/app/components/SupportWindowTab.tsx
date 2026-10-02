@@ -26,6 +26,7 @@ import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
 import ContentLink from "./ContentLink";
+import HelpLink from "./HelpLink";
 import InlineError from "./InlineError";
 import NoticeBox from "./NoticeBox";
 import SettingsCard from "./SettingsCard";
@@ -48,6 +49,14 @@ interface SentMessage {
   id: number;
   text: string;
 }
+
+/**
+ * The help link's own switch is not needed here: the window already sits inside
+ * the Hilfe screen, which follows the help target's event into the manual
+ * (HelpScreen). Calling its `onOpenHelp` (back to the Hilfe list) after that
+ * would undo the jump.
+ */
+const NICHTS = () => {};
 
 const FAILURE_KEY: Record<Exclude<SupportSendFailure, "too-long">, string> = {
   "rate-limited": "help.supportWindowRateLimited",
@@ -126,6 +135,18 @@ export default function SupportWindowTab({ onBack, onOpenProfile, onOpenQRCode, 
                   <p className="text-sm whitespace-pre-wrap break-words">{ticket.answer.text}</p>
                   {/* 2729z — the how-to video of the answer's section, chosen by CC from
                       the list, never by the model; through the one link block (0.1.43). */}
+                  {/* 2729ap — Aras: straight to the asked place in the app's manual. The
+                      target is the section the answer came from (CC, plain text);
+                      a heading the bundled manual lacks opens the file at the top. */}
+                  {ticket.answer.section && (
+                    <HelpLink
+                      file={ticket.answer.section.file}
+                      section={ticket.answer.section.heading}
+                      label={t("help.supportWindowManual")}
+                      onOpenHelp={NICHTS}
+                      className="mt-2"
+                    />
+                  )}
                   {ticket.answer.video && (
                     <ContentLink href={ticket.answer.video} className="mt-2 inline-block text-sm text-accent underline" blockedClassName="mt-2 inline-block text-sm text-fg-muted">
                       {t("help.supportWindowVideo")}
