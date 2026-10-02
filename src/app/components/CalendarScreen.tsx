@@ -711,7 +711,7 @@ function DraggableEventPill({ event, dateStr, compact, onSelectEvent, topPx, hei
       {...(enableDrag ? handleProps : {})}
       onClick={() => onSelectEvent(event)}
       aria-label={withdrawal ? withdrawnPillLabel(t, { title: event.title, withdrawal }) : undefined}
-      className={`absolute flex flex-col justify-start ${compact ? "px-1" : "px-1.5"} py-0.5 text-start text-fg ${withdrawal ? WITHDRAWN_PILL_BG : colorBgClass(event.color)} rounded-md overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-fg/70 ${enableDrag ? "touch-none" : ""}`}
+      className={`absolute flex flex-col justify-start ${compact ? "px-1" : "px-1.5"} py-0.5 text-start ${withdrawal ? `text-fg ${WITHDRAWN_PILL_BG}` : `text-white ${colorBgClass(event.color)}`} rounded-md overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-fg/70 ${enableDrag ? "touch-none" : ""}`}
       style={{
         top: topPx, height: heightPx, insetInlineStart: `${leftPct}%`, width: `calc(${widthPct}% - 2px)`,
         zIndex: 2, opacity: isDragging ? 0.4 : 1,
@@ -4428,7 +4428,7 @@ function MonthView({
                     return (
                       <div
                         key={displayKey(ev)}
-                        className={`${colorBgClass(ev.color)} rounded px-1 h-4 truncate text-[11px] leading-none font-semibold text-fg flex items-center gap-1 min-w-0 ${isDoneTask ? "opacity-60" : ""}`}
+                        className={`${colorBgClass(ev.color)} rounded px-1 h-4 truncate text-[11px] leading-none font-semibold text-white flex items-center gap-1 min-w-0 ${isDoneTask ? "opacity-60" : ""}`}
                        
                         title={childName ? t('calendar.roomTaskChildTitle', { name: childName, title: ev.title }) : undefined}
                       >
@@ -4637,7 +4637,7 @@ function DaysView({
                         // die Spanne durch — nur an ihrem echten Anfang und Ende
                         // ist die Kante rund, dazwischen stößt sie an die
                         // Nachbarspalte an.
-                        className={`w-full text-start px-1.5 py-0.5 rounded text-[10px] font-semibold text-fg truncate ${colorBgClass(ev.color)} mb-0.5 flex items-center gap-1 min-w-0 ${isDoneTask ? "opacity-60" : ""} ${ev.segment && !ev.segment.startsHere ? "rounded-s-none" : ""} ${ev.segment && !ev.segment.endsHere ? "rounded-e-none" : ""}`}
+                        className={`w-full text-start px-1.5 py-0.5 rounded text-[10px] font-semibold text-white truncate ${colorBgClass(ev.color)} mb-0.5 flex items-center gap-1 min-w-0 ${isDoneTask ? "opacity-60" : ""} ${ev.segment && !ev.segment.startsHere ? "rounded-s-none" : ""} ${ev.segment && !ev.segment.endsHere ? "rounded-e-none" : ""}`}
                        
                         title={childName ? t('calendar.roomTaskChildTitle', { name: childName, title: ev.title }) : undefined}
                         aria-label={isDoneTask ? t('calendar.doneTaskAria', { title: ev.title }) : undefined}
