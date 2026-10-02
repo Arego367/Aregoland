@@ -47,6 +47,7 @@ const {
   activeRestoreFilter,
   beginRestoreChoice,
   completeRestore,
+  answerEndsFetch,
   filterDropsEntry,
   heldBackGroupIds,
   heldBackRows,
@@ -238,7 +239,11 @@ ok(
   "ein Sender auf altem Stand bekommt die weiteste Grenze, nie eine engere",
   wire.minChangedAtMs === LATER - 90 * DAY && !drops({ ...wire, minChangedAtByGroup: undefined }, "diary_entry", LATER - 60 * DAY),
 );
+ok("die Anfrage trägt den Stempel des Holens (2780)", typeof wire.ask === "string" && !activeRestoreFilter().ask);
+ok("… nur die gefragte Antwort beendet das Holen", answerEndsFetch(wire.ask, false) && !answerEndsFetch(null, true) && !answerEndsFetch("anderes", true));
+ok("… ein Sender auf altem Stand: nur mit einem Voll-Stand", answerEndsFetch(undefined, true) && !answerEndsFetch(undefined, false));
 completeRestore();
+ok("… danach ohne Holen endet jede Antwort", answerEndsFetch(null, false));
 ok("angekommen → die Zeile steht mit ihrem neuen Alter", heldBackRows().find((r) => r.id === "diary")?.state === "older");
 
 ok("nie enger: 7 Tage ändern am Kalender nichts", widenRestoreChoice(["calendar"], 7, LATER));
@@ -249,6 +254,10 @@ widenRestoreChoice(["circles", "diary", "calendar", "people", "chats", "tasks", 
 ok("alles geholt → die Zeilen sind unterwegs", heldBackRows().every((r) => r.state === "fetching"));
 ok("… und der Rückweg hat keine Zeile mehr", heldBackGroupIds().length === 0);
 ok("… die Kanal-Grenze fällt mit den Chats", restoreHistoryFloor() === null);
+ok("… nichts mehr festgehalten, die Anfrage trägt trotzdem den Stempel", (() => {
+  const w = requestRestoreFilter();
+  return typeof w?.ask === "string" && activeRestoreFilter() === null;
+})());
 completeRestore();
 ok("angekommen → der Ort ist weg", heldBackRows().length === 0);
 ok("… und der Empfänger hält nichts mehr fest", activeRestoreFilter() === null);

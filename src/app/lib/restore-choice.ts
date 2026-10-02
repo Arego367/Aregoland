@@ -146,6 +146,12 @@ export interface RestoreFilter {
    * ({@link requestRestoreFilter}) and the receiver decides per row.
    */
   minChangedAtByGroup?: Record<string, number | null>;
+  /**
+   * The fetch of the way back this request belongs to ({@link RestoreChoice.fetchAsk}).
+   * The sender echoes it as `answers` on its state answer; only that answer ends
+   * the fetch ({@link answerEndsFetch}).
+   */
+  ask?: string;
 }
 
 /** Woher ein Eintrag kommt — daran hängt, ob der Zeitraum gilt. */
@@ -170,6 +176,11 @@ export interface RestoreChoice {
    * state answer of a device has been taken over completely ({@link completeRestore}).
    */
   fetching?: string[];
+  /**
+   * 2780: the stamp of this fetch — new with every widening. An answer that was
+   * already on its way when „Zurückholen“ was pressed does not carry it.
+   */
+  fetchAsk?: string;
 }
 
 /** A period in days (`null` = everything) and the bound it was fixed at. */
@@ -396,6 +407,7 @@ export function loadRestoreChoice(): RestoreChoice | null {
       ...(Array.isArray(parsed.fetching)
         ? { fetching: parsed.fetching.filter((g: unknown) => typeof g === "string") }
         : {}),
+      ...(typeof parsed.fetchAsk === "string" ? { fetchAsk: parsed.fetchAsk } : {}),
     };
   } catch {
     return null;
@@ -454,12 +466,31 @@ export function completeRestore(): void {
   // 2757: what was chosen on the way back has arrived — its rows stop saying
   // „wird geholt". If this write fails they keep saying it until the next answer.
   const choice = loadRestoreChoice();
-  if (choice?.fetching?.length) {
-    writeRaw(CHOICE_KEY, JSON.stringify({ ...choice, fetching: undefined }));
+  if (choice?.fetching?.length || choice?.fetchAsk) {
+    writeRaw(CHOICE_KEY, JSON.stringify({ ...choice, fetching: undefined, fetchAsk: undefined }));
   }
   writeRaw(PHASE_KEY, "done");
   writeRaw(OFFERS_KEY, null);
   announce();
+}
+
+/**
+ * 2780: may this state answer end the fetch of the way back? Only the answer to
+ * a request that carried the stamp of the fetch — one already on its way when
+ * „Zurückholen“ was pressed was filtered against the old choice, or is a delta
+ * from an old watermark, and does not bring the widened rows. Ending on it would
+ * clear „wird geholt“ and set the watermark the way back just dropped: the place
+ * looks finished and nothing arrives (**P16**).
+ *
+ * `answers` as the sender echoed it: `null` = a sender on this state whose
+ * request carried no stamp; missing = a sender on an older state that cannot
+ * echo — from it a full answer is the most it can say, as before 2780.
+ */
+export function answerEndsFetch(answers: string | null | undefined, full: boolean): boolean {
+  const ask = choiceInForce()?.fetchAsk;
+  if (!ask) return true;
+  if (answers === undefined) return full;
+  return answers === ask;
 }
 
 /**
@@ -608,6 +639,7 @@ export function widenRestoreChoice(groups: string[], days: number | null, nowMs:
     groups: [...ticked],
     widened,
     fetching: [...fetching],
+    fetchAsk: crypto.randomUUID(),
   };
   if (!writeRaw(CHOICE_KEY, JSON.stringify(next))) { announce(); return false; }
   // Chats fetched again: the bound for house channels widens with them, never narrows.
@@ -630,7 +662,10 @@ export function widenRestoreChoice(groups: string[], days: number | null, nowMs:
  */
 export function requestRestoreFilter(): RestoreFilter | null {
   if (getRestorePhase() !== "chosen") return null;
-  const filter = activeRestoreFilter();
+  const ask = loadRestoreChoice()?.fetchAsk;
+  const own = activeRestoreFilter();
+  // Even a choice that holds nothing back any more carries the stamp of its fetch.
+  const filter = ask ? { ...own, ask } : own;
   if (!filter?.minChangedAtByGroup) return filter;
   // A sender on an older state reads only `minChangedAtMs` and applies it to
   // every row — so it carries the widest bound, and the receiver decides per row.

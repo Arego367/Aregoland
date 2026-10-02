@@ -66,6 +66,7 @@ import { getOwnDeviceName } from "@/app/auth/identity";
 import { logDiag } from "@/app/lib/diagnostics";
 import {
   activeRestoreFilter,
+  answerEndsFetch,
   completeRestore,
   getRestorePhase,
   filterDropsEntry,
@@ -1317,6 +1318,12 @@ async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<
     logDiag("sync", "state ← device unvollständig", `${missed} nicht übernommen, Merker bleibt`);
     return;
   }
+  // 2780: an answer that was on its way before „Zurückholen“ neither ends the
+  // fetch nor sets the watermark the way back dropped — the asked one is still coming.
+  if (fromDevice && !answerEndsFetch(event.answers, event.full === true)) {
+    logDiag("sync", "state ← device vor dem Holen", "Merker bleibt, Holen läuft weiter");
+    return;
+  }
   if (typeof event.maxSeq === "number" && fromDeviceId && fromDevice) {
     const map = loadPeerSeq();
     if (!(map[fromDeviceId] >= event.maxSeq)) {
@@ -1405,6 +1412,8 @@ export function initSyncEngine(): void {
         const since = typeof event.since === "number" ? event.since : null;
         const reply = buildStateSince(since, event.restore ?? null);
         reply.origin = getOwnDeviceName();
+        // 2780: which fetch this answers — `null` says „asked without a stamp“.
+        reply.answers = typeof event.restore?.ask === "string" ? event.restore.ask : null;
         logDiag("sync", "state → device", `${reply.full ? "voll" : "delta"} seit=${since ?? "nie"}`);
         // Gezielte Antwort NUR an den Frager — ein Delta ist relativ zu SEINEM Stand.
         sync.sendEventTo(fromDeviceId, reply);

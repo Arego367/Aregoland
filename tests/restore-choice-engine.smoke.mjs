@@ -51,7 +51,8 @@ globalThis.location = { protocol: "https:", host: "localhost", hostname: "localh
 
 const { registerSyncPot, applySyncState, buildFullState, buildRestoreOffer, syncUpsert } =
   await import("../src/app/lib/sync-engine.ts");
-const { beginRestoreChoice, saveRestoreChoice, activeRestoreFilter, completeRestore, getRestorePhase } =
+const { beginRestoreChoice, saveRestoreChoice, activeRestoreFilter, completeRestore, getRestorePhase,
+  widenRestoreChoice, requestRestoreFilter, heldBackRows } =
   await import("../src/app/lib/restore-choice.ts");
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -234,6 +235,42 @@ completeRestore();
   ok("Gegenprobe: was nach der Wahl geändert wurde, zählt als neu", after.changedAt?.recipe?.r4199 > NOW);
   alte.length = 0;
   viele.length = 0;
+}
+
+// ── 2d) An answer already on its way when „Zurückholen" is pressed (2780) ──
+// It was asked before the way back: a delta from the old watermark, or a full
+// state filtered against the old choice. It does not bring the widened row.
+// Ending the fetch on it would clear „wird geholt" and set the watermark the
+// way back just dropped — the place looks finished, nothing arrives.
+{
+  const seqOf = (peer) => JSON.parse(store.get("aregoland_sync_peer_seq") ?? "{}")[peer];
+  beginRestoreChoice();
+  saveRestoreChoice(["people", "chats", "calendar", "tasks", "money", "cloud", "circles", "other"], null, NOW);
+  completeRestore();
+  store.delete("aregoland_sync_peer_seq");
+  ok("Aufbau: Holen fürs Tagebuch", widenRestoreChoice(["diary"], null, NOW + DAY));
+  const ask = requestRestoreFilter()?.ask;
+  ok("die Anfrage trägt den Stempel dieses Holens", typeof ask === "string" && ask.length > 0);
+  const fetching = () => heldBackRows().find((r) => r.id === "diary")?.state === "fetching";
+  const empty = { pots: {}, ts: iso(NOW) };
+  await applySyncState({ type: "sync_state", full: false, maxSeq: 120, answers: null, ...empty }, "handy-3");
+  ok("Delta von vorher: „wird geholt“ bleibt", fetching() && getRestorePhase() === "chosen");
+  ok("… und der Merker bleibt fallen gelassen", seqOf("handy-3") === undefined);
+  await applySyncState({ type: "sync_state", full: true, maxSeq: 121, answers: null, ...empty }, "handy-3");
+  ok("Voll-Stand gegen die alte Wahl: bleibt auch", fetching() && seqOf("handy-3") === undefined);
+  await applySyncState({ type: "sync_state", full: true, maxSeq: 122, answers: "ein-anderes-holen", ...empty }, "handy-3");
+  ok("Antwort auf ein früheres Holen: bleibt auch", fetching());
+  await applySyncState({ type: "sync_state", full: false, maxSeq: 123, ...empty }, "handy-4");
+  ok("Delta eines Geschwisters auf altem Stand: bleibt auch", fetching() && seqOf("handy-4") === undefined);
+  await applySyncState({ type: "sync_state", full: true, maxSeq: 124, answers: ask, ...empty }, "handy-3");
+  ok("die gefragte Antwort beendet das Holen", !fetching() && getRestorePhase() === "done");
+  ok("… und setzt den Merker", seqOf("handy-3") === 124);
+  ok("… danach trägt keine Anfrage mehr einen Stempel", requestRestoreFilter() === null);
+
+  widenRestoreChoice(["world"], null, NOW + 2 * DAY);
+  ok("Aufbau: noch ein Holen", heldBackRows().find((r) => r.id === "world")?.state === "fetching");
+  await applySyncState({ type: "sync_state", full: true, maxSeq: 125, ...empty }, "handy-4");
+  ok("Voll-Stand eines Geschwisters auf altem Stand beendet es wie vor 2780", getRestorePhase() === "done");
 }
 
 // ── 3) Das Angebot: Mengen, keine Inhalte ─────────────────────────────────

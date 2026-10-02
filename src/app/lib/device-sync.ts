@@ -156,6 +156,11 @@ export interface SyncStateEvent {
   removes?: Record<string, { id: string; at: number }[]>;
   tombstones?: TombstoneBundle;
   origin?: string;
+  /**
+   * 2780: the stamp of the fetch this answers (`restore.ask` of the request);
+   * `null` = the request carried none. Missing from senders on an older state.
+   */
+  answers?: string | null;
   ts: string;
 }
 
