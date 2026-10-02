@@ -725,13 +725,14 @@ function draht(sendResult, acked) {
    * Drive the function `fn` (cut from `pfad`) once. Every free name that is not
    * a global is an `anything`; the door names are recorders.
    */
-  const fahre = async (pfad, fn, namen) => {
+  const fahre = async (pfad, fn, namen, vorbedingungen = {}) => {
     const log = [];
     const tuer = [];
     const eigene = Object.fromEntries(namen.map((n) => [n, (kind, anfrage) => {
       tuer.push({ kind, anfrage });
       return anything("tuerErgebnis", log);
     }]));
+    Object.assign(eigene, vorbedingungen);
     eigene.Array = ArrayInDrive;
     const scope = new Proxy(eigene, {
       has: (t, k) => typeof k === "string" && (k in t || !(k in globalThis)),
@@ -752,7 +753,12 @@ function draht(sendResult, acked) {
     // `revoke: true` an ihrer Einladung — sie weichen in der Haltbarkeit ab
     // (Beziehung gemessen in `delivery-pipeline.smoke.mjs`, Abschnitt 7).
     { pfad: "src/app/hooks/use-calendar-sync-outbox.ts", sorten: ["calendar", "calendar-revoke", "task", "task-list", "task-revoke", "task-list-revoke", "group-area", "group-moment"] },
-    { pfad: "src/app/App.tsx", sorten: ["group-message", "group-file", "group-timeline"] },
+    // 2816: a stand-in is truthy, so a guard that STOPS on true stops every
+    // drive. `groupMembershipEnded` (2786e) is such a guard in front of the
+    // circle text and file — the drive states the ordinary case (still in the
+    // circle), and the counter-probe below measures that the guard is real.
+    { pfad: "src/app/App.tsx", sorten: ["group-message", "group-file", "group-timeline"],
+      vorbedingungen: { groupMembershipEnded: () => false } },
   ];
 
   const revokeGefahren = [];
@@ -769,8 +775,15 @@ function draht(sendResult, acked) {
         let fn = c.parent;
         while (fn && !(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn) || ts.isFunctionDeclaration(fn))) fn = fn.parent;
         if (!fn) continue;
-        const lauf = await fahre(stelle.pfad, fn, namen);
+        const lauf = await fahre(stelle.pfad, fn, namen, stelle.vorbedingungen);
         gefahren.push({ zeile: lineOf(c), ...lauf });
+        // Counter-probe for a precondition: turned around, the handler must
+        // NOT reach the door — otherwise the precondition would say nothing.
+        if (stelle.vorbedingungen?.groupMembershipEnded && /groupMembershipEnded\(/.test(fn.getText())) {
+          const aus = await fahre(stelle.pfad, fn, namen, { ...stelle.vorbedingungen, groupMembershipEnded: () => true });
+          ok(!aus.tuer.some((x) => x.kind === kind) && aus.vorbei.length === 0,
+             `${stelle.pfad}: Gegenprobe — aus dem Kreis genommen geht '${kind}' nicht hinaus (line ${lineOf(c)})`);
+        }
         if (kind === "group-moment") revokeGefahren.push(...lauf.tuer.filter((x) => x.kind === kind));
       }
       const nicht = gefahren.filter((g) => !g.tuer.some((x) => x.kind === kind));
@@ -793,7 +806,7 @@ function draht(sendResult, acked) {
       && !findAll(n, (c) => ts.isCallExpression(c) && namen.includes(calleeName(c) ?? "")).length);
     let gesehen = null;
     for (const kandidat of ohneTuer) {
-      const lauf = await fahre(stelle.pfad, kandidat, namen);
+      const lauf = await fahre(stelle.pfad, kandidat, namen, stelle.vorbedingungen);
       if (lauf.vorbei.length) { gesehen = `line ${lineOf(kandidat)}: ${[...new Set(lauf.vorbei)].join(", ")}`; break; }
     }
     ok(!!gesehen, `${stelle.pfad}: counter-probe: a direct send is seen by the drive (${gesehen ?? `none of ${ohneTuer.length} door-less senders`})`);
