@@ -18,7 +18,10 @@ import { isCrisisQuery } from "@/app/lib/crisis-help";
 import { AddContactScreen } from "./AddContactScreen";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { isChildLocked } from "@/app/lib/child-lock";
-import { loadMenschenEntries, type MenschenEntry, type MenschenLastActivity } from "@/app/lib/menschen";
+import { loadMenschenEntries, guardianBitteEntry, sortMenschenEntries, type MenschenEntry, type MenschenLastActivity } from "@/app/lib/menschen";
+import { useGuardianBitten } from "@/app/hooks/use-guardian-bitten";
+import GuardianBitteStateLine from "./GuardianBitteStateLine";
+import GuardianBitteSheet from "./GuardianBitteSheet";
 import { getRoomFloatingSettings, loadHiddenCallingMemberIds } from "@/app/lib/menschen-rooms";
 import { loadHiddenCallingGroupIds } from "@/app/lib/menschen-groups";
 import { searchMenschen, totalHits, type MessageHit, type CallHit } from "@/app/lib/menschen-search";
@@ -238,6 +241,11 @@ export default function MenschenScreen({
   // ContactDetailModal (1201), Gruppe öffnet Gruppen-Profil (1188), Raum
   // öffnet das Raum-Profil (4.6). Fällt sonst auf den Select-Pfad zurück.
   const onAvatarTap = useCallback((entry: MenschenEntry) => {
+    // 2758: Die Zeile einer Bitte an die Verwalter öffnet ihr Blatt (0.1.73).
+    if (entry.guardianBitte) {
+      setBitteSheetId(entry.id);
+      return;
+    }
     // 343a: Kontakt-Anfrage-Einträge öffnen immer den Antwort-Dialog.
     if (entry.contactRequest && onOpenContactRequest) {
       onOpenContactRequest(entry);
@@ -268,7 +276,27 @@ export default function MenschenScreen({
     onSelectEntry?.(entry);
   }, [onOpenGroupProfile, onOpenContactDetail, onOpenRoomProfile, onOpenContactRequest, onOpenContactShare, onOpenPendingShare, onSelectEntry]);
   const { t } = useTranslation();
-  const [entries, setEntries] = useState<MenschenEntry[]>([]);
+  const [listEntries, setEntries] = useState<MenschenEntry[]>([]);
+  // 2758 (0.1.74 → 0.1.73): Die Kontakt-Bitten eines Kindes an seine
+  // Verwalter stehen als Zeile des gescannten Menschen — der Ort, zu dem es von
+  // selbst zurückkommt. Hinzugefügt NACH dem Kind-Filter der Liste (der ließe
+  // nur freigegebene Kontakte stehen), und nur, wo der Mensch noch keine Zeile
+  // hat: ist er da, hat die Sache selbst die Bitte ersetzt.
+  const contactBitten = useGuardianBitten("contact");
+  const entries = useMemo(() => {
+    if (contactBitten.length === 0) return listEntries;
+    const have = new Set(listEntries.map((e) => e.id));
+    const extra = contactBitten
+      .filter((o) => !have.has(o.bitte.deviceId))
+      .map((o) => guardianBitteEntry(o.bitte));
+    return extra.length ? sortMenschenEntries([...listEntries, ...extra]) : listEntries;
+  }, [listEntries, contactBitten]);
+  const bitteSigns = useMemo(() => new Map(contactBitten.map((o) => [o.bitte.deviceId, o.sign])), [contactBitten]);
+  const [bitteSheetId, setBitteSheetId] = useState<string | null>(null);
+  const bitteSheet = useMemo(
+    () => contactBitten.find((o) => o.bitte.deviceId === bitteSheetId) ?? null,
+    [contactBitten, bitteSheetId],
+  );
   // 1021i: Mitglieder von Räumen mit hideCallButtons → Anruf-Knöpfe in der Liste verbergen.
   const [hiddenCallIds, setHiddenCallIds] = useState<Set<string>>(() => new Set());
   // 1021t: Gruppen mit hideCallButtons → Anruf-Knöpfe der Gruppe in der Liste verbergen.
@@ -493,6 +521,9 @@ export default function MenschenScreen({
                   // 343a: Eingehende Kontakt-Anfrage — eigener Marker, hat Vorrang
                   // vor der „Unbekannt"-Markierung.
                   const isRequest = entry.contactRequest === true;
+                  // 2758 (0.1.74): eigene Bitte an die Verwalter — kein Streifen,
+                  // keine getönte Zeile: sie will nichts von mir (**P13**).
+                  const isBitte = entry.guardianBitte === true;
                   // 343b: Empfehlung — eigener Marker, hat Vorrang vor „Unbekannt",
                   // aber eine echte Anfrage (isRequest) geht vor.
                   const isShare = !isRequest && entry.contactShare === true;
@@ -501,7 +532,7 @@ export default function MenschenScreen({
                   const isPendingShare = !isRequest && !isShare && entry.pendingShare === true;
                   // 1146b: Fremd-Markierung — Person-Einträge, deren Aregoland-ID
                   // nicht in den Kontakten steht. Gruppen/Räume sind nie „unbekannt".
-                  const isUnknown = !isRequest && !isShare && !isPendingShare && entry.kind === "person" && !contactIds.has(entry.id);
+                  const isUnknown = !isRequest && !isShare && !isPendingShare && !isBitte && entry.kind === "person" && !contactIds.has(entry.id);
                   // 1201: Ungelesen/Verpasst-Markierung (Card 4.2). Rote 4px-
                   // Akzent-Linie + dezent roter Hintergrund + Counter-Badge.
                   // Rot gewinnt gegenüber Orange (Fremd-Markierung) wenn beides
@@ -549,7 +580,7 @@ export default function MenschenScreen({
                         <button
                           type="button"
                           onClick={(e) => { e.stopPropagation(); onAvatarTap(entry); }}
-                          aria-label={t("menschen.openProfile", { name: entry.name })}
+                          aria-label={isBitte ? t("childLock.bitteOpenAria", { name: entry.name }) : t("menschen.openProfile", { name: entry.name })}
                           className={`w-12 h-12 rounded-full overflow-hidden ${avatarSurface} flex items-center justify-center border-2 border-transparent hover:border-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
                         >
                           {entry.avatar ? (
@@ -605,8 +636,8 @@ export default function MenschenScreen({
                            343a: Bei Kontakt-Anfragen öffnet er stattdessen den Antwort-Dialog. */}
                       <button
                         type="button"
-                        onClick={() => (isRequest || isShare || isPendingShare ? onAvatarTap(entry) : onSelectEntry?.(entry))}
-                        aria-label={isRequest ? t("menschen.contactRequestOpen", { name: entry.name }) : isShare ? t("menschen.contactShareOpen", { name: entry.name }) : isPendingShare ? t("menschen.pendingShareOpen", { name: entry.name }) : t("menschen.openChat", { name: entry.name })}
+                        onClick={() => (isRequest || isShare || isPendingShare || isBitte ? onAvatarTap(entry) : onSelectEntry?.(entry))}
+                        aria-label={isBitte ? t("childLock.bitteOpenAria", { name: entry.name }) : isRequest ? t("menschen.contactRequestOpen", { name: entry.name }) : isShare ? t("menschen.contactShareOpen", { name: entry.name }) : isPendingShare ? t("menschen.pendingShareOpen", { name: entry.name }) : t("menschen.openChat", { name: entry.name })}
                         className="flex-1 min-w-0 text-start rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                       >
                         <div className="flex items-center gap-2">
@@ -624,9 +655,16 @@ export default function MenschenScreen({
                           {isUnknown && (
                             <Badge tone="warning" className="shrink-0">{t("menschen.unknownLabel")}</Badge>
                           )}
+                          {/* 2758: „Verwalter gefragt" statt „Angefragt" —
+                              gefragt wurde nicht der Mensch, sondern der
+                              Verwalter. Das Wort macht die Zustands-Zeile
+                              darunter erst wahr. */}
+                          {isBitte && (
+                            <Badge tone="neutral" className="shrink-0">{t("spaces.joinWaitingGuardian")}</Badge>
+                          )}
                         </div>
                         <div className="text-sm text-fg-muted truncate flex items-center">
-                          {entry.lastActivity ? <ActivityLine activity={entry.lastActivity} t={t} undelivered={entry.kind === "person" && isUndelivered(entry.id)} /> : <span className="text-fg-muted">—</span>}
+                          {isBitte ? <GuardianBitteStateLine sign={bitteSigns.get(entry.id) ?? null} size="sm" /> : entry.lastActivity ? <ActivityLine activity={entry.lastActivity} t={t} undelivered={entry.kind === "person" && isUndelivered(entry.id)} /> : <span className="text-fg-muted">—</span>}
                         </div>
                       </button>
 
@@ -671,6 +709,10 @@ export default function MenschenScreen({
                           <Share2 size={16} aria-hidden="true" />
                           <span className="max-[420px]:hidden">{t("menschen.pendingShareView")}</span>
                         </Button>
+                      ) : isBitte ? (
+                        /* 2758: kein Knopf an der Zeile — es gibt kein X, also
+                           kein „nochmal fragen"; der Weg hinaus steht im Blatt. */
+                        null
                       ) : isUnknown ? (
                         <Button
                           variant="soft"
@@ -724,6 +766,8 @@ export default function MenschenScreen({
           </>
         )}
       </div>
+
+      <GuardianBitteSheet open={bitteSheet} onClose={() => setBitteSheetId(null)} />
 
       {/* 1143b/358c: Plus-Button → AddContactScreen (Vollbild-Seite). Auf Kind-Konten
           ist der Button disabled — defensiver Child-Lock-Check zusätzlich im Screen selbst, vgl. 4.9 */}
@@ -849,7 +893,7 @@ function EntryHitRow({ entry, query, t, onSelect }: { entry: MenschenEntry; quer
       tabIndex={0}
       onClick={() => onSelect?.(entry)}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect?.(entry); } }}
-      aria-label={entry.contactRequest ? t("menschen.contactRequestOpen", { name: entry.name }) : entry.contactShare ? t("menschen.contactShareOpen", { name: entry.name }) : entry.pendingShare ? t("menschen.pendingShareOpen", { name: entry.name }) : entry.kind === "room" ? t("menschen.openSpace", { name: entry.name }) : t("menschen.openProfile", { name: entry.name })}
+      aria-label={entry.guardianBitte ? t("childLock.bitteOpenAria", { name: entry.name }) : entry.contactRequest ? t("menschen.contactRequestOpen", { name: entry.name }) : entry.contactShare ? t("menschen.contactShareOpen", { name: entry.name }) : entry.pendingShare ? t("menschen.pendingShareOpen", { name: entry.name }) : entry.kind === "room" ? t("menschen.openSpace", { name: entry.name }) : t("menschen.openProfile", { name: entry.name })}
       className="flex items-center gap-3 px-4 py-2.5 hover:bg-surface active:bg-surface cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
     >
       <div className="relative shrink-0">

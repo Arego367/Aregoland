@@ -14,7 +14,7 @@ import { loadFloatingRoomEntries } from "@/app/lib/menschen-rooms";
 import { loadSharedContactProfiles, loadDeletedAccountContacts } from "@/app/lib/shared-contact-profiles";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { loadContactRequests } from "@/app/lib/contact-requests";
-import { localContactNickname, resolveContactRequestName, resolveSenderDisplayName } from "@/app/lib/app-helpers";
+import { localContactNickname, resolveContactRequestName, resolveSenderDisplayName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { loadContactShares } from "@/app/lib/contact-shares";
 import { loadPendingShares } from "@/app/lib/share-consent";
 import { buildPersonIndex, type PersonIndex } from "@/app/lib/person-identity";
@@ -60,6 +60,31 @@ export interface MenschenEntry {
   contactShare?: boolean;
   /** 864: Absender hat ≥1 offene Freigabe an dich (Liste/Aufgabe/… — noch nicht angenommen). */
   pendingShare?: boolean;
+  /**
+   * 2758 (0.1.74): the row stands for a child's contact-scan Bitte to its
+   * guardians — the person has no row otherwise. Built by the screen from
+   * `guardian-bitten.ts` ({@link guardianBitteEntry}), never by this file's
+   * list, so the child-lock filter does not take it away.
+   */
+  guardianBitte?: boolean;
+}
+
+/**
+ * 2758 (0.1.74 → 0.1.73): the Menschen row of a child's contact-scan Bitte.
+ * It sorts by the moment the child asked, like any activity.
+ */
+export function guardianBitteEntry(b: { deviceId: string; displayName: string; askedAt: number }): MenschenEntry {
+  return {
+    id: b.deviceId,
+    kind: "person",
+    avatar: "",
+    name: resolvePeerLabel(b.deviceId, b.displayName),
+    unreadCount: 0,
+    missedCallCount: 0,
+    lastCallAt: 0,
+    lastActivity: { type: "message", timestamp: b.askedAt },
+    guardianBitte: true,
+  };
 }
 
 function chatToEntry(chat: PersistedChat): MenschenEntry {

@@ -1,7 +1,10 @@
 import { useCallback, useState } from "react";
 import { Info, Check } from "lucide-react";
 import { FSK_LEVELS, GUARDIAN_FSK_LEVELS, loadFsk, type FskLevel } from "@/app/auth/fsk";
-import { requestFskApproval, guardianAskReasonKey } from "@/app/lib/parent-inbox";
+import { guardianAskReasonKey } from "@/app/lib/parent-inbox";
+import { askGuardiansForLevel } from "@/app/lib/guardian-bitte-state";
+import { useGuardianBitten } from "@/app/hooks/use-guardian-bitten";
+import GuardianBitteStateLine from "./GuardianBitteStateLine";
 
 /** Ab dieser Stufe entscheidet das Kind selbst (`isChildSelfDetermined`, 12). */
 const SELF_DETERMINATION_LEVEL = 12;
@@ -87,8 +90,13 @@ export default function FskLevelChoice({ t, onDone, continueLabel, withHeading =
   const [level, setLevel] = useState<FskLevel>(() => loadFsk()?.level ?? 0);
   const [busy, setBusy] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
-  /** Die Stufe, um die gerade gebeten wurde — `null`, solange keine offen ist. */
-  const [asked, setAsked] = useState<number | null>(null);
+  /**
+   * 2758 (0.1.74): Die stehende Stufen-Bitte. Bis dahin hing sie an `useState`
+   * und war nach einem Neuladen weg, während die Bitte weiterlief. Es steht
+   * immer nur eine da, die jüngste — noch einmal fragen ersetzt sie, und das
+   * ist auch der Weg hinaus (kein eigenes „zurückziehen" hier).
+   */
+  const asked = useGuardianBitten("level")[0] ?? null;
 
   // 1714w: Für ein betreutes Kind unter 12 endet die eigene Wahl bei der Stufe
   // darunter — darüber wird gebeten. Angeboten wird trotzdem ALLES, was der
@@ -133,9 +141,8 @@ export default function FskLevelChoice({ t, onDone, continueLabel, withHeading =
         // 2158: „Deine Verwalter wurden gefragt … du musst nichts weiter tun"
         // nur, wenn die Bitte wirklich wartet. Liegt sie nirgends, steht der
         // Grund an derselben Stelle wie jede andere Absage dieser Wahl.
-        const askReason = guardianAskReasonKey(requestFskApproval(level));
+        const askReason = guardianAskReasonKey(askGuardiansForLevel(level));
         if (askReason) { setErrorCode(askReason); return; }
-        setAsked(level);
         return;
       }
       const res = await setOwnFskLevel(identity, level);
@@ -162,7 +169,7 @@ export default function FskLevelChoice({ t, onDone, continueLabel, withHeading =
       <RadioCardGroup
         options={options}
         value={String(level)}
-        onChange={(v) => { setLevel(Number(v) as FskLevel); setErrorCode(null); setAsked(null); }}
+        onChange={(v) => { setLevel(Number(v) as FskLevel); setErrorCode(null); }}
         ariaLabel={t("settings.fskChoiceAria")}
         disabled={busy}
       />
@@ -178,14 +185,20 @@ export default function FskLevelChoice({ t, onDone, continueLabel, withHeading =
 
       {/* Nach dem Bitten: eine ruhige Bestätigung, kein Dialog, der etwas
           verlangt. Der letzte Satz ist der wichtige — das Kind soll wissen, dass
-          jetzt nichts weiter zu tun ist (Entwurf des Designers). */}
+          jetzt nichts weiter zu tun ist (Entwurf des Designers).
+          2758 (0.1.74): Sie bleibt stehen, auch nach einem Neuladen, und trägt
+          als letzte Zeile den Zustand. Kein Schildchen — die Überschrift der
+          Box trägt die Sorte. Ob die Bitte angekommen ist, sagt nur diese
+          Zeile; der Satz „Sie sehen deine Frage …" behauptete es, bevor es
+          stimmte, und ist weg. */}
       {/* Ansage-Bereich steht vorher schon da (0.1.64): die Bestätigung kommt nach dem
           Bitten — sonst bliebe sie stumm. */}
       <LiveRegion tone="polite">
-        {asked !== null && (
+        {guardianAsks && asked !== null && (
           <NoticeBox tone="accent" icon={<Check size={20} aria-hidden="true" />}>
             <p className="font-medium">{t("settings.fskChoiceAsked")}</p>
-            <p className="mt-1">{t("settings.fskChoiceAskedBody", { level: asked })}</p>
+            <p className="mt-1">{t("settings.fskChoiceAskedBody")}</p>
+            <GuardianBitteStateLine sign={asked.sign} className="mt-2" />
           </NoticeBox>
         )}
       </LiveRegion>

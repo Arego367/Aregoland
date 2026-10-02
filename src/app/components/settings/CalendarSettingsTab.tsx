@@ -32,6 +32,9 @@ import SettingRow from "../SettingRow";
 import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
 import GuardianHiddenSpacesNotice from "../GuardianHiddenSpacesNotice";
+import GuardianBitteStateLine from "../GuardianBitteStateLine";
+import { useGuardianBitten } from "@/app/hooks/use-guardian-bitten";
+import { withdrawGuardianBitteAt } from "@/app/lib/guardian-bitte-state";
 import NumberField from "../NumberField";
 import ColorPicker from "../ColorPicker";
 import { PALETTE_SOLID_CLASS, toPaletteTone } from "@/app/lib/palette-color";
@@ -113,6 +116,11 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
   // Ereignissen wie `spaceFilter`, darum an ihm neu gerechnet.
   const hiddenSpaceCount = useMemo(() => loadHiddenGuardianSpaces().length, [spaceFilter]);
   const [subscriptions, setSubscriptions] = useState<CalendarSubscription[]>(() => loadSubscriptions());
+  // 2758 (0.1.74): Die Kalender-Bitten eines Kindes an seine Verwalter — sie
+  // leben hier, wo ein freigegebenes Abo lebt und beendet wird, nicht am
+  // Haus-Treffer, an dem gefragt wurde (der ist eine Tür).
+  const calendarBitten = useGuardianBitten("calendar");
+  const [bitteWithdrawFailed, setBitteWithdrawFailed] = useState<string | null>(null);
   const [layerColorPickerId, setLayerColorPickerId] = useState<string | null>(null);
   const [dayCollapseDefault, setDayCollapseDefault] = useState<DayCollapseDefault>(() => loadDayCollapseDefault());
   const [widgetFilter, setWidgetFilter] = useState<DayWidgetFilter>(() => loadDayWidgetFilter());
@@ -412,7 +420,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                   Filters, steht er allein — „Keine Haus-Termine" wäre dann das
                   Gegenteil der Wahrheit (P16). */}
               <GuardianHiddenSpacesNotice />
-              {layers.length === 0 && subscriptions.length === 0 ? (
+              {layers.length === 0 && subscriptions.length === 0 && calendarBitten.length === 0 ? (
                 hiddenSpaceCount === 0 && <p className="text-xs text-fg-muted italic">{t('calendarSettings.spaceLayersEmpty')}</p>
               ) : (
                 <div className="space-y-3">
@@ -468,6 +476,49 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                           );
                         })}
                       </SettingsCard>
+                    </div>
+                  )}
+                  {/* 2758 (0.1.74): Die Gruppen-Überschrift trägt die Sorte, das
+                      Schildchen entfällt (0.1.59). Kein Farbpunkt und kein
+                      Schalter — es gibt noch nichts einzufärben und nichts
+                      auszublenden; an ihrer Stelle der Rückweg (**P5**). */}
+                  {calendarBitten.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-bold text-fg-muted uppercase tracking-wider">{t('spaces.joinWaitingGuardian')}</div>
+                      <SettingsCard padding="none" className="divide-y divide-line">
+                        {calendarBitten.map(({ bitte, sign }) => (
+                          <div key={bitte.spaceId} className="p-3 space-y-2">
+                            <div className="flex items-center gap-3">
+                              <div className="flex-1 min-w-0">
+                                <div className="text-sm font-medium text-fg truncate">{bitte.spaceName}</div>
+                                <GuardianBitteStateLine sign={sign} className="mt-0.5" />
+                              </div>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                className="shrink-0"
+                                aria-label={t('childLock.bitteWithdrawAria', { name: bitte.spaceName })}
+                                onClick={() => setBitteWithdrawFailed(withdrawGuardianBitteAt(bitte) ? null : bitte.spaceId)}
+                              >
+                                <Trash2 size={14} aria-hidden="true" />
+                                {t('childLock.bitteWithdraw')}
+                              </Button>
+                            </div>
+                            {bitteWithdrawFailed === bitte.spaceId && (
+                              <p role="alert" className="text-xs text-danger">{t('childLock.bitteWithdrawFailed')}</p>
+                            )}
+                          </div>
+                        ))}
+                      </SettingsCard>
+                    </div>
+                  )}
+                  {/* 2758: Steht eine Bitte darüber, gehört der Leer-Satz an die
+                      Abo-Gruppe — „Keine Haus-Termine" sagte sonst das Gegenteil
+                      der Wahrheit (**P16**). */}
+                  {subscriptions.length === 0 && calendarBitten.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-bold text-fg-muted uppercase tracking-wider">{t('calendar.subscribedLayers')}</div>
+                      <p className="text-xs text-fg-muted italic">{t('calendar.subscribedEmpty')}</p>
                     </div>
                   )}
                   {subscriptions.length > 0 && (

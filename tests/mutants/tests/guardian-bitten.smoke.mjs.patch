@@ -1,0 +1,10 @@
+--- a/src/app/lib/guardian-bitten.ts
++++ b/src/app/lib/guardian-bitten.ts
+@@ -158,6 +158,7 @@
+  * Bitte finds no record and changes nothing.
+  */
+ export function noteGuardianBitteReached(relayId: string): void {
++  return;
+   const list = loadGuardianBitten();
+   if (!list.some((b) => b.relayId === relayId && !b.reached)) return;
+   save(list.map((b) => (b.relayId === relayId ? { ...b, reached: true as const } : b)));

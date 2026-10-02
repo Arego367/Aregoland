@@ -61,7 +61,7 @@ const INBOX_KEY = localKey("aregoland_parent_inbox", {
 });
 
 /** Längen-Grenzen der Bridge-Felder. Bis 812 kürzte der Server sie — er sieht sie jetzt nicht mehr. */
-const MAX_ID_LEN = 64;
+export const MAX_ID_LEN = 64;
 const MAX_NAME_LEN = 80;
 const MAX_PROVIDER_LEN = 32;
 /**

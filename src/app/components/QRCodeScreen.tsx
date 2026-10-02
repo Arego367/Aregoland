@@ -32,7 +32,8 @@ import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { provenAccountAnchor } from "@/app/lib/account-key-cert";
 import { requestGuardianLink } from "@/app/lib/fsk-actions";
-import { requestContactApproval, guardianAskReasonKey } from "@/app/lib/parent-inbox";
+import { guardianAskReasonKey } from "@/app/lib/parent-inbox";
+import { askGuardiansForContact } from "@/app/lib/guardian-bitte-state";
 import { useLinksAllowed } from "@/app/hooks/use-links-allowed";
 import { linkBlockedHintKey } from "@/app/lib/allow-links";
 import { useLinkSafetyCheck } from "@/app/hooks/use-link-safety";
@@ -370,10 +371,13 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
       // und der Code bleibt UNverbraucht: der Satz bittet das Kind, noch einmal
       // zu fragen, und mit einem verbrauchten Code endete das an „Code schon
       // benutzt". Verbraucht hat ihn ja auch nichts.
-      const askReason = guardianAskReasonKey(requestContactApproval({
+      // 2758 (0.1.74): Die Bitte lebt danach in Menschen, als Zeile dieses
+      // Menschen — dieses Ergebnis hier ist nur die Tür.
+      const askReason = guardianAskReasonKey(askGuardiansForContact({
         fromDeviceId: p.deviceId,
         fromDisplayName: wireName(p.displayName),
         fromPublicKeyJwk: p.publicKeyJwk,
+        ...(p.al_id ? { alId: p.al_id } : {}),
       }));
       if (askReason) {
         setScanError(t(askReason));

@@ -117,8 +117,11 @@
  * four repetitions of a sign-on frame would count as its own occasion (measured
  * 1824h: the same message three times in 14 s).
  *
- * The receipt serves this queue alone: it is displayed nowhere (**P9**,
- * **P16**), and it goes out exactly once.
+ * The receipt goes out exactly once. Since 2758 (0.1.74) it is also what the
+ * child sees about its own Bitte — folded to „one guardian device has it" and
+ * nothing more ({@link currentGuardianRelay}, `guardian-bitten.ts`): not which
+ * device, not how many, not when (**P9**). The fill level of `deliveredTo`
+ * stays in here.
  *
  * **No upper bound — the amount is structurally limited.** As with 483h there is
  * neither a count nor an age cap; the growth brake is the dedupe key
@@ -151,6 +154,7 @@ import { guardianRecipients, guardianRelayPayloadFits, sealForRecipients } from 
 import { logGuardianOut, relayKind } from "@/app/lib/guardian-bridge-diag";
 import type { ExpiryRule } from "@/app/lib/delivery-pipeline";
 import { loadSpaceJoinWishes } from "@/app/lib/space-join-guardian";
+import { noteGuardianBitteReached, withdrawnGuardianBitte } from "@/app/lib/guardian-bitten";
 import { loadFskLevel } from "@/app/lib/child-lock";
 import { groupAdmission, heldGroupCreation, isGroupAdmittedByGuardian } from "@/app/lib/group-guardian-admission";
 
@@ -492,6 +496,19 @@ export function relayObjectGone(payload: Record<string, unknown>): boolean {
       if (!requestId) return false;
       return heldGroupCreation(requestId) === null;
     }
+    // 2758 (0.1.74): the calendar subscription and the contact scan have a
+    // record of their own now (`guardian-bitten.ts`), and the child can take
+    // them back at their place. Gone is exactly that: the record stands and is
+    // WITHDRAWN. A missing record is kept, for the reason the Haus join gives
+    // above — it is also „the store did not take it".
+    case "calendar_subscription_request": {
+      const spaceId = String(payload.space_id ?? "");
+      return !!spaceId && withdrawnGuardianBitte(`calendar:${spaceId}`);
+    }
+    case "contact_scan_request": {
+      const deviceId = String(payload.from_device_id ?? "");
+      return !!deviceId && withdrawnGuardianBitte(`contact:${deviceId}`);
+    }
     // Die übrigen behalten — jede mit ihrem Grund:
     //
     //  - `child_request_decision`, `child_calendar_subscription`,
@@ -500,13 +517,6 @@ export function relayObjectGone(payload: Record<string, unknown>): boolean {
     //    Verwalter soll es erfahren, auch wenn das Kind es inzwischen wieder
     //    rückgängig gemacht hat (**R2** — Sichtbarkeit ist die Sache des
     //    Kindes UND des Verwalters, nicht unsere).
-    //  - `calendar_subscription_request`: eine Bitte, aber ihr Gegenstand liegt
-    //    NICHT auf diesem Gerät — das Kind führt für das Abo keinen eigenen
-    //    Wunsch-Speicher (anders als beim Haus-Beitritt). Ablesbar wäre das
-    //    Wegfallen erst mit einem solchen Speicher; geraten wird es nicht.
-    //  - `contact_scan_request`: dasselbe. Der gescannte Mensch liegt zwar auf
-    //    dem Gerät, aber ob er noch „gemeint" ist, steht nirgends — und ein
-    //    falsches Ja nähme dem Kind genau die Bitte, die es vor Ort gestellt hat.
     //  - `stranger_request` (1885): a REQUEST, and its object does fall away —
     //    when the guardian has decided about this stranger. Only that decision
     //    is not readable here: it is made on the GUARDIAN device, and what comes
@@ -1390,7 +1400,12 @@ function markDelivered(relayId: string, deviceId: string): boolean {
   // Brett mit. Liegt der Stand nirgends, bleibt der Eintrag als nicht
   // zugestellt stehen: das Gerät wird beim nächsten Anlass erneut bedient und
   // quittiert erneut — der sichere Zustand.
-  return saveItems(items) !== "nowhere";
+  if (saveItems(items) === "nowhere") return false;
+  // 2758 (0.1.74): the child's own record learns the fold — one guardian device
+  // has it. Kept there because this entry goes once EVERY device has it, and
+  // the Haken must not go with it.
+  noteGuardianBitteReached(relayId);
+  return true;
 }
 
 /**
@@ -1439,6 +1454,24 @@ function removeIfComplete(relayId: string, deviceIds: string[]): void {
   logGuardianOut(relayKind(item.payload), "done", `${deviceIds.length} Geräte`);
   saveItems(items.filter((i) => i.relayId !== relayId));
   awaitingAck.delete(relayId);
+}
+
+/**
+ * 2758 (0.1.74) — the entry that stands under this dedupe key now: its state
+ * identifier, and whether a guardian device has acknowledged it. Nothing about
+ * which device or how many leaves this function (**P9**) — the fold is „one is
+ * enough".
+ */
+export function currentGuardianRelay(payload: Record<string, unknown>): { relayId: string; reached: boolean } | null {
+  const key = relayKey(payload);
+  const item = key ? loadItems().find((i) => i.key === key) : undefined;
+  return item ? { relayId: item.relayId, reached: item.deliveredTo.length > 0 } : null;
+}
+
+/** 2758: is this exact state of an entry still waiting in the queue? */
+export function guardianRelayWaiting(relayId: string): { reached: boolean } | null {
+  const item = loadItems().find((i) => i.relayId === relayId);
+  return item ? { reached: item.deliveredTo.length > 0 } : null;
 }
 
 /** Nur für Tests/Diagnose: was wartet gerade? */

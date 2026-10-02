@@ -88,7 +88,9 @@ import { setSpaceBan, listSpaceBansForSpace, revokeSpaceBan, type SpaceBan } fro
 import { listSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type SpaceNode } from "@/app/lib/space-nodes";
 import { toDateStr, parseDate } from "@/app/lib/calendar-grid";
 import { PAY_ENFORCEMENT_ENABLED, PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
-import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged, isChildCalendarSubscribeRequiresApproval, requestChildCalendarSubscription } from "@/app/lib/calendar-subscriptions";
+import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged, isChildCalendarSubscribeRequiresApproval } from "@/app/lib/calendar-subscriptions";
+import { askGuardiansForCalendar } from "@/app/lib/guardian-bitte-state";
+import { useGuardianBitten } from "@/app/hooks/use-guardian-bitten";
 import { SeenSet, SpaceVersionStore, BACKFILL_MAX, buildDigest, computeBackfill, computeGapAnswer, gapStillMissing, BACKFILL_END_TYPE, mergeGapReport, heldIdSet, somethingArrivedSince, parseHaveSketch, parseWantFrom, gapWantFrom, DigestTrigger, DIGEST_FOLLOWUP_MS, DIGEST_MAX_ROUNDS, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, GossipForwardGate, sanitizeOriginPeerId, type SpaceVersionMeta } from "@/app/lib/gossip";
 import { restoreHistoryFloor } from "@/app/lib/restore-choice";
 import QrCodeTile from "./QrCodeTile";
@@ -1552,9 +1554,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     window.addEventListener(CHAT_STORAGE_STATE_EVENT, lesen);
     return () => window.removeEventListener(CHAT_STORAGE_STATE_EVENT, lesen);
   }, [openChannel]);
-  // Die Kalender-Bitte an die Verwalter hinterlässt an der Kachel nichts —
-  // darum beschriftet sich ihr Knopf um und bleibt so (0.1.56).
-  const [calendarRequested, setCalendarRequested] = useState<Set<string>>(new Set());
+  // 2758 (0.1.74): Die Kalender-Bitte an die Verwalter lebt in den
+  // Kalender-Einstellungen. Der Haus-Treffer ist nur die Tür: dort weicht der
+  // Knopf dem Schildchen „Verwalter gefragt" — auch nach einem Neuladen, denn
+  // die Bitte steht im Speicher, nicht in `useState`.
+  const calendarBitten = useGuardianBitten("calendar");
+  const calendarRequested = useMemo(() => new Set(calendarBitten.map((o) => o.bitte.spaceId)), [calendarBitten]);
   // Eine gestellte Termin-Anfrage liegt beim Moderator, nicht in der eigenen
   // Ansicht — das Blatt bleibt darum offen und trägt die Bestätigung (0.1.56).
   const [bookingRequestDone, setBookingRequestDone] = useState(false);
@@ -8889,24 +8894,27 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           >
                             <Calendar size={10}  aria-hidden="true" /> {t('calendar.unsubscribeCalendar')}
                           </Button>
+                        ) : isChildCalendarSubscribeRequiresApproval() && calendarRequested.has(ps.space_id) ? (
+                          // Die Tür behält nur, was eine Tür behält: dass die
+                          // Bitte raus ist — kein Zeichen, kein zweites Fragen.
+                          // Das Zeichen steht einmal, an ihrem Platz (0.1.59).
+                          <Badge tone="warning">{t('spaces.joinWaitingGuardian')}</Badge>
                         ) : isChildCalendarSubscribeRequiresApproval() ? (
                           <Button
                             variant="soft"
                             tone="accent"
                             size="sm"
-                            disabled={calendarRequested.has(ps.space_id)}
                             onClick={() => {
                               setDiscoverError(null);
-                              // 2158: „Anfrage geschickt" nur, wenn sie wirklich
-                              // wartet — sonst steht der Grund an der Kachel.
-                              const askReason = guardianAskReasonKey(requestChildCalendarSubscription({ id: ps.space_id, name: ps.name }));
-                              if (askReason) { setDiscoverError({ spaceId: ps.space_id, text: t(askReason) }); return; }
-                              setCalendarRequested(prev => new Set([...prev, ps.space_id]));
+                              // 2158: Liegt die Bitte nirgends, steht der Grund an
+                              // der Kachel.
+                              const askReason = guardianAskReasonKey(askGuardiansForCalendar({ id: ps.space_id, name: ps.name }));
+                              if (askReason) setDiscoverError({ spaceId: ps.space_id, text: t(askReason) });
                             }}
                             className="text-[10px] font-bold"
                           >
                             <Calendar size={10}  aria-hidden="true" />
-                            {calendarRequested.has(ps.space_id) ? t('calendar.subscribeRequested') : t('calendar.requestCalendar')}
+                            {t('calendar.requestCalendar')}
                           </Button>
                         ) : (
                           <Button
