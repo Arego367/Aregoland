@@ -21,13 +21,25 @@
 // (`support_tickets`) for the delivery. Since 2729bb the issue also names the
 // AL-ID (Aras: he must see who wrote) — it still never reaches a model prompt.
 //
+// ATTACHMENTS (2729bc): images and PDFs, checked by their bytes and with the
+// image metadata taken out (support-attachment.js), uploaded as attachments of
+// the same issue. The body names how many and which types; a file name from
+// the device never travels (it can name a person or carry text) — each file is
+// called `anhang-<n>.<type>`.
+//
 // THE TITLE IS FIXED. A title is what the board shows in every overview; a
 // user-chosen one would put user text in front of every seat that lists tasks.
 
+import { ANHANG_ANZAHL_MAX, ANHANG_DATEI_MAX, ANHANG_SUMME_MAX, anhangPruefen } from './support-attachment.js';
+
 export const SUPPORT_TEXT_MAX = 4000;
 export const SUPPORT_ISSUE_TITLE = 'Support-Anliegen';
-/** The body a POST may carry — the text plus three short fields, generously. */
-export const SUPPORT_BODY_MAX_BYTES = 24 * 1024;
+/**
+ * The body a POST may carry — the text, three short fields and since 2729bc
+ * the attachments as base64 (25 MB → ≈ 33.4 MiB), generously. nginx's wall for
+ * this path stands above it (40m, deploy/nginx/snippets/aregoland-api-locations.conf).
+ */
+export const SUPPORT_BODY_MAX_BYTES = 36 * 1024 * 1024;
 
 // Brakes. Per proven device: a few in a row, a ceiling per day. Per address: a
 // ceiling per hour (several devices behind one address). Over all: a ceiling
@@ -66,6 +78,8 @@ export function readSupportPayload(payload) {
   const text = raw.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim();
   if (!text) return { ok: false, error: 'text_empty' };
   if (text.length > SUPPORT_TEXT_MAX) return { ok: false, error: 'text_too_long' };
+  const files = readAttachments(payload.attachments);
+  if (!files.ok) return files;
   return {
     ok: true,
     value: {
@@ -73,8 +87,34 @@ export function readSupportPayload(payload) {
       version: shortField(payload.version),
       platform: shortField(payload.platform),
       locale: shortField(payload.locale),
+      attachments: files.value,
     },
   };
+}
+
+/**
+ * `attachments: [{ data: <base64> }, …]` into checked files — all of them or a
+ * refusal: one bad file refuses the message before any issue exists, so a
+ * person never gets „angekommen" for half of what they sent.
+ */
+function readAttachments(raw) {
+  if (raw === undefined || raw === null) return { ok: true, value: [] };
+  if (!Array.isArray(raw)) return { ok: false, error: 'invalid_json' };
+  if (raw.length > ANHANG_ANZAHL_MAX) return { ok: false, error: 'attachments_too_many' };
+  const value = [];
+  let sum = 0;
+  for (const item of raw) {
+    const data = typeof item?.data === 'string' ? item.data : '';
+    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(data)) return { ok: false, error: 'attachment_broken' };
+    // Size before decoding: a 10-MB file is ≤ 13 981 016 base64 characters.
+    if (data.length > Math.ceil(ANHANG_DATEI_MAX / 3) * 4) return { ok: false, error: 'attachment_too_large' };
+    const checked = anhangPruefen(Buffer.from(data, 'base64'));
+    if (!checked.ok) return checked;
+    sum += checked.buf.length;
+    if (sum > ANHANG_SUMME_MAX) return { ok: false, error: 'attachments_too_large' };
+    value.push({ buf: checked.buf, mime: checked.mime, name: `anhang-${value.length + 1}.${checked.endung}` });
+  }
+  return { ok: true, value };
 }
 
 /** A fence no line of the text can close early. */
@@ -88,7 +128,7 @@ export function fenceFor(text) {
  * out by its fence (`text` as the info string), so the footer never reaches
  * the classifier.
  */
-export function supportIssueBody({ text, version, platform, locale, ticket, alId }) {
+export function supportIssueBody({ text, version, platform, locale, ticket, alId, attachments }) {
   const f = fenceFor(text);
   const meta = [
     `App: ${version || '?'}`,
@@ -99,7 +139,11 @@ export function supportIssueBody({ text, version, platform, locale, ticket, alId
   // comes from the proven session (the caller of `supportIssueBody` passes
   // it), never from the body, and stands after the text like meta and ticket.
   const al = typeof alId === 'string' && /^[A-Za-z0-9-]{3,40}$/.test(alId) ? `AL-ID: ${alId}\n` : '';
-  return `${f}text\n${text}\n${f}\n\n${meta}\n${ticket ? `Ticket: ${ticket}\n` : ''}${al}`;
+  // 2729bc — how many files belong to it, so a missing upload is visible.
+  const files = Array.isArray(attachments) && attachments.length
+    ? `Anhänge: ${attachments.length} (${attachments.map(a => a.name).join(', ')})\n`
+    : '';
+  return `${f}text\n${text}\n${f}\n\n${meta}\n${ticket ? `Ticket: ${ticket}\n` : ''}${al}${files}`;
 }
 
 /** A fresh ticket id: 128 random bits, hex — unguessable, names nobody. */

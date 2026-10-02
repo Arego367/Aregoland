@@ -48,6 +48,8 @@ export interface SupportTicket {
   /** `null` when the question was asked on another device of the same person. */
   text: string | null;
   sentAt: number;
+  /** 2729bc — the file names this device sent with it (the server never sees them; they stay here). */
+  files?: string[];
   answer?: SupportAnswer;
 }
 
@@ -71,8 +73,8 @@ function save(list: SupportTicket[]): void {
 }
 
 /** A message went out and has its ticket. */
-export function recordSupportTicket(ticket: string, text: string): void {
-  save([...loadSupportTickets(), { ticket, text, sentAt: Date.now() }]);
+export function recordSupportTicket(ticket: string, text: string, files: string[] = []): void {
+  save([...loadSupportTickets(), { ticket, text, sentAt: Date.now(), ...(files.length ? { files } : {}) }]);
 }
 
 /** The server's answer entries as answers — exported so the reading can be checked without a network. */

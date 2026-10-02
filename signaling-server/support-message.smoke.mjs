@@ -11,6 +11,9 @@
 //   * 2729x: the answer carries a ticket, the issue the ticket (and since 2729bb the session's AL-ID, never a body field); a
 //     reply handed over by CC (own token) is pushed to the person's proven session,
 //     listed only for that person's AL-ID, deleted by its receipt;
+//   * 2729bc: images and PDFs travel as attachments of the issue — typed by their
+//     bytes, image metadata out, file names never; a wrong type, a too large file
+//     or too much in sum refuses the message before any issue exists;
 //   * every OLD /support* path still answers 410.
 //
 // Runs in the deploy gate by itself: Phase 1b collects every
@@ -24,6 +27,7 @@ import { makeIdentity, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 import { SUPPORT_ISSUE_TITLE, SUPPORT_TEXT_MAX, createSupportIssue, fenceFor, supportIssueBody } from './support-intake.js';
+import { ANHANG_DATEI_MAX, anhangPruefen, anhangTyp } from './support-attachment.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('support-message-smoke.db');
@@ -51,12 +55,21 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
 
 // ── The fake Forgejo ───────────────────────────────────────────────────────
 const received = [];
+const assets = [];
 let forgejoStatus = 201;
+let assetStatus = 201;
 const forgejo = createServer((req, res) => {
-  let raw = '';
-  req.on('data', (c) => { raw += c; });
+  const chunks = [];
+  req.on('data', (c) => { chunks.push(c); });
   req.on('end', () => {
-    received.push({ method: req.method, url: req.url, auth: req.headers.authorization, raw });
+    const buf = Buffer.concat(chunks);
+    if (req.url.includes('/assets')) {
+      assets.push({ url: req.url, auth: req.headers.authorization, buf });
+      res.writeHead(assetStatus, { 'Content-Type': 'application/json' });
+      res.end('{}');
+      return;
+    }
+    received.push({ method: req.method, url: req.url, auth: req.headers.authorization, raw: buf.toString('utf8') });
     res.writeHead(forgejoStatus, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ number: received.length }));
   });
@@ -78,6 +91,52 @@ await check('without a token no issue is attempted', async () => {
   const r = await createSupportIssue({ base: 'http://x', repo: REPO, token: '', fields: { text: 'x' }, fetchFn: async () => { called = true; } });
   eq(r.error, 'support_not_configured', 'error');
   eq(called, false, 'fetch called');
+});
+
+
+// ── 2729bc: the attachment check, on hand-built files ──────────────────────
+const seg = (marker, body) => { const b = Buffer.from(body); const h = Buffer.from([0xff, marker, 0, 0]); h.writeUInt16BE(b.length + 2, 2); return Buffer.concat([h, b]); };
+const JPEG = Buffer.concat([
+  Buffer.from([0xff, 0xd8]),
+  seg(0xe0, 'JFIF\0\x01\x01'),
+  seg(0xe1, 'Exif\0\0GPS 52.52 13.40 Pixel 7'),
+  seg(0xfe, 'Kommentar'),
+  seg(0xdb, 'QQ'),
+  Buffer.from([0xff, 0xda, 0, 4, 1, 2]), Buffer.from('BILDDATEN'), Buffer.from([0xff, 0xd9]),
+]);
+const chunk = (type, body) => { const b = Buffer.from(body); const h = Buffer.alloc(8); h.writeUInt32BE(b.length, 0); h.write(type, 4, 'latin1'); return Buffer.concat([h, b, Buffer.alloc(4)]); };
+const PNG = Buffer.concat([
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  chunk('IHDR', Buffer.alloc(13)), chunk('tEXt', 'GPS\0x52.52'), chunk('eXIf', 'MM\0*'), chunk('IDAT', 'PIXEL'), chunk('IEND', ''),
+]);
+const riff = (type, body) => { const b = Buffer.from(body); const h = Buffer.alloc(8); h.write(type, 0, 'latin1'); h.writeUInt32LE(b.length, 4); return Buffer.concat([h, b, b.length % 2 ? Buffer.alloc(1) : Buffer.alloc(0)]); };
+const webpOf = (...parts) => { const body = Buffer.concat(parts); const h = Buffer.alloc(12); h.write('RIFF', 0, 'latin1'); h.writeUInt32LE(body.length + 4, 4); h.write('WEBP', 8, 'latin1'); return Buffer.concat([h, body]); };
+const WEBP = webpOf(riff('VP8X', Buffer.from([0x0c, 0, 0, 0, 0, 0, 0, 0, 0, 0])), riff('EXIF', 'GPS52'), riff('VP8 ', 'PIXL'));
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj << >> endobj\n%%EOF\n');
+
+await check('attachments are typed by their bytes, not their name (2729bc)', async () => {
+  eq(anhangTyp(JPEG)?.mime, 'image/jpeg', 'jpeg');
+  eq(anhangTyp(PNG)?.mime, 'image/png', 'png');
+  eq(anhangTyp(WEBP)?.mime, 'image/webp', 'webp');
+  eq(anhangTyp(PDF)?.mime, 'application/pdf', 'pdf');
+  eq(anhangTyp(Buffer.from('MZ\x90\0 this is a program')), null, 'an executable');
+  eq(anhangTyp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')), null, 'svg (it can carry script)');
+  eq(anhangPruefen(Buffer.from('GIF89a..........')).error, 'attachment_type', 'gif refused');
+  eq(anhangPruefen(Buffer.alloc(0)).error, 'attachment_empty', 'empty');
+  eq(anhangPruefen(Buffer.concat([PDF, Buffer.alloc(ANHANG_DATEI_MAX)])).error, 'attachment_too_large', 'over 10 MB');
+});
+await check('image metadata goes, the picture stays (2729bc)', async () => {
+  const j = anhangPruefen(JPEG);
+  truthy(j.ok && !j.buf.includes('Exif') && !j.buf.includes('GPS') && !j.buf.includes('Kommentar'), 'jpeg exif/comment left');
+  truthy(j.buf.includes('JFIF') && j.buf.includes('BILDDATEN') && j.buf.includes(Buffer.from([0xff, 0xdb])), 'jpeg picture parts lost');
+  const p = anhangPruefen(PNG);
+  truthy(p.ok && !p.buf.includes('GPS') && !p.buf.includes('eXIf') && p.buf.includes('IHDR') && p.buf.includes('PIXEL') && p.buf.includes('IEND'), 'png');
+  const w = anhangPruefen(WEBP);
+  truthy(w.ok && !w.buf.includes('GPS52') && w.buf.includes('PIXL'), 'webp exif left or picture lost');
+  eq(w.buf.readUInt32LE(4), w.buf.length - 8, 'webp RIFF size follows');
+  eq(w.buf[20] & 0x0c, 0, 'webp VP8X metadata flags cleared');
+  truthy(anhangPruefen(PDF).buf.equals(PDF), 'a pdf stays as it is');
+  eq(anhangPruefen(Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0xff, 0xff, 1, 2, 3, 4, 5, 6])).error, 'attachment_broken', 'a cut jpeg');
 });
 
 // ── Against the real server ────────────────────────────────────────────────
@@ -183,25 +242,53 @@ try {
     truthy(issue.body.includes(`\nTicket: ${firstTicket}\n`), 'the ticket line is missing in the issue');
   });
 
-  await check('images are not taken: image fields in the body never reach the issue (2729af)', async () => {
+  const b64 = (buf) => buf.toString('base64');
+  await check('a wrong type, a too large file, too much in sum: 400, no issue (2729bc)', async () => {
     const before = received.length;
-    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk';
-    const r = await send(a, {
-      text: 'mit Bild',
-      image: png,
-      screenshots: [{ name: 'x.png', dataBase64: png }],
-      attachments: [{ name: 'y.png', dataBase64: png }],
-    }, '10.0.0.6');
-    eq(r.status, 200, 'status');
-    eq(received.length, before + 1, 'one issue');
-    const got = received.at(-1);
-    truthy(!got.raw.includes(png) && !got.raw.includes('x.png') && !got.raw.includes('y.png'), 'image data reached Forgejo');
-    truthy(JSON.parse(got.raw).body.startsWith('```text\nmit Bild\n```'), 'the text alone stands in the issue');
+    let r = await send(a, { text: 'mit Programm', attachments: [{ data: b64(PDF) }, { data: b64(Buffer.from('MZ\x90\0 program........')) }] }, '10.0.0.6');
+    eq(r.status, 400, 'type status');
+    eq((await r.json()).error, 'attachment_type', 'type error');
+    r = await send(a, { text: 'zu groß', attachments: [{ data: b64(Buffer.concat([PDF, Buffer.alloc(ANHANG_DATEI_MAX)])) }] }, '10.0.0.6');
+    eq(r.status, 400, 'size status');
+    eq((await r.json()).error, 'attachment_too_large', 'size error');
+    // 3 × 8.8 MiB: each file fine, the sum over 25 MiB, the body under Node's wall.
+    const fast9 = b64(Buffer.concat([PDF, Buffer.alloc(Math.round(8.8 * 1024 * 1024))]));
+    r = await send(a, { text: 'zu viel', attachments: [{ data: fast9 }, { data: fast9 }, { data: fast9 }] }, '10.0.0.6');
+    eq(r.status, 400, 'sum status');
+    eq((await r.json()).error, 'attachments_too_large', 'sum error');
+    // Over Node's wall the body is not even read to the end — the same refusal.
+    const neun = b64(Buffer.concat([PDF, Buffer.alloc(9 * 1024 * 1024)]));
+    r = await send(a, { text: 'viel zu viel', attachments: [{ data: neun }, { data: neun }, { data: neun }] }, '10.0.0.6');
+    eq(r.status, 413, 'wall status');
+    eq((await r.json()).error, 'attachments_too_large', 'wall error');
+    r = await send(a, { text: 'kein base64', attachments: [{ data: '<<nicht>>' }] }, '10.0.0.6');
+    eq((await r.json()).error, 'attachment_broken', 'not base64');
+    eq(received.length, before, 'no issue for a refused message');
+    eq(assets.length, 0, 'no upload for a refused message');
   });
-
+  await check('images and a PDF travel as attachments of the issue, metadata out, names never (2729bc)', async () => {
+    const before = received.length;
+    const r = await send(a, {
+      text: 'mit Bildern',
+      attachments: [{ data: b64(JPEG), name: 'Max-Mustermann-Ausweis.jpg' }, { data: b64(PNG) }, { data: b64(WEBP) }, { data: b64(PDF) }],
+      image: 'ignored',
+    }, '10.0.0.7');
+    eq(r.status, 200, 'status');
+    eq((await r.json()).attachmentsMissing, 0, 'nothing missing');
+    eq(received.length, before + 1, 'one issue');
+    const issue = JSON.parse(received.at(-1).raw);
+    truthy(issue.body.includes('\nAnhänge: 4 (anhang-1.jpg, anhang-2.png, anhang-3.webp, anhang-4.pdf)\n'), `the attachment line: ${issue.body}`);
+    truthy(!issue.body.includes(b64(JPEG)), 'file data in the issue body');
+    eq(assets.length, 4, 'four uploads');
+    const n = before + 1;
+    truthy(assets.every((x, i) => x.url.startsWith(`/api/v1/repos/${REPO}/issues/${n}/assets?name=anhang-${i + 1}.`) && x.auth === `token ${TOKEN}`), `upload urls: ${assets.map(x => x.url)}`);
+    truthy(!assets.some((x) => x.buf.includes('Mustermann')), 'the device file name reached Forgejo');
+    truthy(!assets[0].buf.includes('Exif') && !assets[0].buf.includes('GPS') && assets[0].buf.includes('BILDDATEN'), 'the uploaded jpeg kept its metadata');
+    truthy(assets[3].buf.includes('%PDF-1.4'), 'the pdf arrived');
+  });
   await check('the daily ticket cap per AL-ID: the 4th is 429 ticket_daily_limit and makes no issue', async () => {
-    const before = received.length; // 1 from above
-    // two stand already (the first message and the one with images)
+    const before = received.length;
+    // two stand already (the first message and the one with attachments)
     eq((await send(a, { text: 'n0' }, '10.0.1.0')).status, 200, 'message 3');
     const r = await send(a, { text: 'zu viel' }, '10.0.1.9');
     eq(r.status, 429, 'status');
@@ -218,6 +305,14 @@ try {
     forgejoStatus = 201;
     const r = await send(b, { text: 'jetzt' }, '10.0.2.9');
     eq(r.status, 200, 'after the outage the device still has its slots');
+  });
+
+  await check('an attachment that does not reach Forgejo: the message stands, the app hears how many are missing (2729bc)', async () => {
+    assetStatus = 500;
+    const r = await send(b, { text: 'Bild geht schief', attachments: [{ data: b64(PNG) }] }, '10.0.2.10');
+    assetStatus = 201;
+    eq(r.status, 200, 'status');
+    eq((await r.json()).attachmentsMissing, 1, 'missing count');
   });
 
   await check('the address brake bites after 10 per hour', async () => {

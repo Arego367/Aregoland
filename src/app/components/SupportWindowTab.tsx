@@ -19,9 +19,16 @@
  * once) and stands under the message as a card „Aregoland-KI". The tickets and
  * answers live on this device (support-tickets.ts); opening the window fetches
  * what is waiting. Still no draft is kept.
+ *
+ * SINCE 2729bc IT TAKES FILES (Aras 2729bj): images and PDFs, 10 MB each, 25 MB
+ * together. The picker is the hand-built `<label>` shape 0.1.49 leaves for a
+ * hidden file input — here a hidden input behind a secondary `Button`, the
+ * same as the proof upload in the room tasks. A file that may not go is
+ * refused when chosen, before anything is read; the server checks again by the
+ * bytes. The name of a file stays on this device.
  */
 import { useEffect, useRef, useState } from "react";
-import { Check, Info, Send } from "lucide-react";
+import { Check, Info, Paperclip, Send, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
@@ -31,7 +38,9 @@ import InlineError from "./InlineError";
 import NoticeBox from "./NoticeBox";
 import SettingsCard from "./SettingsCard";
 import TextField from "./TextField";
-import { SUPPORT_TEXT_MAX, sendSupportMessage, type SupportSendFailure } from "@/app/lib/support-message";
+import {
+  SUPPORT_FILE_TYPES, SUPPORT_TEXT_MAX, checkSupportFiles, sendSupportMessage, type SupportSendFailure,
+} from "@/app/lib/support-message";
 import {
   SUPPORT_TICKETS_EVENT, fetchSupportAnswers, loadSupportTickets, recordSupportTicket, type SupportTicket,
 } from "@/app/lib/support-tickets";
@@ -48,6 +57,7 @@ interface SupportWindowTabProps {
 interface SentMessage {
   id: number;
   text: string;
+  files: string[];
 }
 
 /**
@@ -65,7 +75,25 @@ const FAILURE_KEY: Record<Exclude<SupportSendFailure, "too-long">, string> = {
   "no-session": "help.supportWindowNoSession",
   offline: "help.supportWindowOffline",
   unavailable: "help.supportWindowUnavailable",
+  "file-type": "help.supportWindowFileType",
+  "file-too-large": "help.supportWindowFileTooLarge",
+  "files-too-large": "help.supportWindowFilesTooLarge",
+  "file-broken": "help.supportWindowFileBroken",
 };
+
+/** The file names under a message — the person's own record of what went with it. */
+function FileNames({ names }: { names: string[] }) {
+  return (
+    <ul className="mt-2 space-y-1">
+      {names.map((name, i) => (
+        <li key={`${i}-${name}`} className="flex items-center gap-1.5 text-xs text-fg-muted min-w-0">
+          <Paperclip size={12} aria-hidden="true" className="shrink-0" />
+          <span className="truncate">{name}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export default function SupportWindowTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: SupportWindowTabProps) {
   const { t, i18n } = useTranslation();
@@ -91,25 +119,51 @@ export default function SupportWindowTab({ onBack, onOpenProfile, onOpenQRCode, 
   }, [tickets.length, antworten, sent.length]);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<SupportSendFailure | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const [filesMissing, setFilesMissing] = useState(0);
+  const filePicker = useRef<HTMLInputElement | null>(null);
 
   const tooLong = text.trim().length > SUPPORT_TEXT_MAX;
   const fieldError = tooLong || failure === "too-long" ? t("help.supportWindowTooLong", { max: SUPPORT_TEXT_MAX }) : undefined;
-  const buttonError = failure && failure !== "too-long" ? t(FAILURE_KEY[failure]) : null;
+  const buttonError = failure && failure !== "too-long"
+    ? t(FAILURE_KEY[failure])
+    : filesMissing ? t("help.supportWindowFilesMissing", { count: filesMissing }) : null;
+
+  const addFiles = (chosen: FileList | null) => {
+    if (!chosen?.length) return;
+    const next = [...files, ...Array.from(chosen)];
+    const refused = checkSupportFiles(next);
+    setFilesMissing(0);
+    if (refused) {
+      setFailure(refused);
+      return;
+    }
+    setFailure(null);
+    setFiles(next);
+  };
+  const removeFile = (index: number) => {
+    setFiles((prev) => prev.filter((_, i) => i !== index));
+    if (failure?.startsWith("file")) setFailure(null);
+  };
 
   const submit = async () => {
     const message = text.trim();
     if (!message || tooLong || sending) return;
     setFailure(null);
+    setFilesMissing(0);
     setSending(true);
-    const result = await sendSupportMessage(message, i18n.language || "de");
+    const result = await sendSupportMessage(message, i18n.language || "de", files);
     setSending(false);
     if (!result.ok) {
       // The text stays in the field — nothing typed is lost on a refusal.
       setFailure(result.reason);
       return;
     }
-    if (result.ticket) recordSupportTicket(result.ticket, message);
-    else setSent((prev) => [...prev, { id: prev.length, text: message }]);
+    const names = files.map((f) => f.name);
+    if (result.ticket) recordSupportTicket(result.ticket, message, names);
+    else setSent((prev) => [...prev, { id: prev.length, text: message, files: names }]);
+    setFilesMissing(result.filesMissing);
+    setFiles([]);
     setText("");
   };
 
@@ -135,6 +189,7 @@ export default function SupportWindowTab({ onBack, onOpenProfile, onOpenQRCode, 
                 <p className="text-sm whitespace-pre-wrap break-words">
                   {ticket.text ?? t("help.supportWindowAskedElsewhere")}
                 </p>
+                {ticket.files?.length ? <FileNames names={ticket.files} /> : null}
               </SettingsCard>
               <NoticeBox tone="accent" icon={<Check size={14} />} className="me-10">
                 {t("help.supportWindowConfirmation")}
@@ -170,6 +225,7 @@ export default function SupportWindowTab({ onBack, onOpenProfile, onOpenQRCode, 
             <div key={`sent-${m.id}`} className="space-y-3">
               <SettingsCard padding="sm" highlighted className="ms-10">
                 <p className="text-sm whitespace-pre-wrap break-words">{m.text}</p>
+                {m.files.length ? <FileNames names={m.files} /> : null}
               </SettingsCard>
               <NoticeBox tone="accent" icon={<Check size={14} />} className="me-10">
                 {t("help.supportWindowConfirmation")}
@@ -195,6 +251,42 @@ export default function SupportWindowTab({ onBack, onOpenProfile, onOpenQRCode, 
             error={fieldError}
             disabled={sending}
           />
+          {files.length > 0 && (
+            <ul className="space-y-1" aria-label={t("help.supportWindowAttach")}>
+              {files.map((f, i) => (
+                <li key={`${i}-${f.name}`} className="flex items-center gap-2 text-sm min-w-0">
+                  <Paperclip size={14} aria-hidden="true" className="shrink-0 text-fg-muted" />
+                  <span className="truncate flex-1">{f.name}</span>
+                  <span className="text-xs text-fg-muted shrink-0">{(f.size / (1024 * 1024)).toLocaleString(i18n.language || "de", { maximumFractionDigits: 1 })} MB</span>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => removeFile(i)}
+                    disabled={sending}
+                    aria-label={t("help.supportWindowRemoveFile", { name: f.name })}
+                  >
+                    <X size={16} aria-hidden="true" />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <input
+            ref={filePicker}
+            type="file"
+            multiple
+            accept={SUPPORT_FILE_TYPES.join(",")}
+            className="hidden"
+            onChange={(e) => {
+              addFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
+          <Button variant="secondary" block onClick={() => filePicker.current?.click()} disabled={sending} aria-describedby="support-window-attach-hint">
+            <Paperclip size={16} aria-hidden="true" />
+            {t("help.supportWindowAttach")}
+          </Button>
+          <p id="support-window-attach-hint" className="text-xs text-fg-muted">{t("help.supportWindowAttachHint")}</p>
           <Button
             variant="primary"
             block

@@ -153,6 +153,7 @@ import {
   SUPPORT_BODY_MAX_BYTES, SUPPORT_LIMITS, SUPPORT_TICKET_LIMITS, SUPPORT_TICKET_RETENTION_MS,
   bearerMatches, createSupportIssue, isTicketId, newTicketId, readSupportPayload, readSupportReply,
 } from './support-intake.js';
+import { anhangHochladen } from './support-attachment.js';
 
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -20503,10 +20504,11 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /support/message — the support window (2729) ───────────────────
-  // One message in, one issue in the private support repo out, `{ ok: true }`
-  // back. No reply ever comes through here, no ticket number goes to the app:
-  // the app shows one fixed sentence. What the issue carries and why:
-  // support-intake.js.
+  // One message in, one issue in the private support repo out, `{ ok: true,
+  // ticket }` back — the reply comes later under the ticket (2729x). Since
+  // 2729bc the message may carry images and PDFs; they are checked before the
+  // issue exists and uploaded to it after. What the issue carries and why:
+  // support-intake.js, support-attachment.js.
   //
   // WHO MAY SEND: an app with a proven identity (the `x-session-token` of a
   // signed WS login). The device id only keys the brake — it is not written
@@ -20524,7 +20526,7 @@ const server = createServer(async (req, res) => {
     try {
       raw = await readBody(req, SUPPORT_BODY_MAX_BYTES);
     } catch (e) {
-      return reply(e?.code === 'body_too_large' ? 413 : 400, { error: e?.code === 'body_too_large' ? 'text_too_long' : 'invalid_json' });
+      return reply(e?.code === 'body_too_large' ? 413 : 400, { error: e?.code === 'body_too_large' ? 'attachments_too_large' : 'invalid_json' });
     }
     let payload;
     try { payload = JSON.parse(raw); } catch { return reply(400, { error: 'invalid_json' }); }
@@ -20562,12 +20564,25 @@ const server = createServer(async (req, res) => {
       repo: SUPPORT_INTAKE_REPO,
       token: SUPPORT_INTAKE_TOKEN,
       fields: { ...read.value, ticket, alId },
+      timeoutMs: 30_000,
     });
     if (!made.ok) {
       for (const s of slots) s.release();
       console.warn(`[support] issue not created: ${made.error}`);
       return reply(502, { error: made.error });
     }
+    // 2729bc — the files go as attachments of the same issue, one by one. The
+    // body already names them, so one that did not come through is visible to
+    // Aras; the app hears how many are missing and says so.
+    let attachmentsMissing = 0;
+    for (const file of read.value.attachments) {
+      const up = made.number === null ? { ok: false } : await anhangHochladen({
+        base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: SUPPORT_INTAKE_TOKEN,
+        issue: made.number, buf: file.buf, mime: file.mime, name: file.name,
+      });
+      if (!up.ok) attachmentsMissing++;
+    }
+    if (attachmentsMissing) console.warn(`[support] issue #${made.number ?? '?'}: ${attachmentsMissing} attachment(s) not stored`);
     try {
       db.run(`INSERT INTO support_tickets (ticket, al_id, created_at) VALUES (?, ?, ?)`, [ticket, alId, Date.now()]);
       // 2729aa — the day's numbers, without the AL-ID: how many, and the most from one person today.
@@ -20581,7 +20596,7 @@ const server = createServer(async (req, res) => {
       console.error(`[support] ticket row not stored for issue #${made.number ?? '?'}: ${e?.message || e}`);
     }
     console.log(`[support] issue #${made.number ?? '?'} created`);
-    return reply(200, { ok: true, ticket });
+    return reply(200, { ok: true, ticket, attachmentsMissing });
   }
 
   // ── POST /admin/support-reply — CC hands over a released reply (2729x) ───

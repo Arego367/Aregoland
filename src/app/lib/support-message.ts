@@ -11,7 +11,8 @@
  * server binds the ticket to the AL-ID of the proven session — nothing in this
  * request names the person.
  *
- * WHAT TRAVELS: the text, the shell's version plus the bundle's commit and the system (`getEditionInfo`;
+ * WHAT TRAVELS: the text, since 2729bc its attachments (images, PDF — the bytes
+ * only, base64; the file name stays on the device), the shell's version plus the bundle's commit and the system (`getEditionInfo`;
  * `web` where there is no shell) and the interface language. The session token
  * goes as a header — the server needs it to know an app with an identity
  * sends, and keys its brake on it; it writes none of it into the issue.
@@ -34,6 +35,16 @@ const BASE = (import.meta as { env?: Record<string, string | undefined> }).env?.
 export const SUPPORT_TEXT_MAX = 4000;
 
 /**
+ * 2729bc — what the window takes as attachments, mirrored from
+ * signaling-server/support-attachment.js (the server decides by the bytes; this
+ * only spares a person the upload of something that would be refused).
+ */
+export const SUPPORT_FILE_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const;
+export const SUPPORT_FILE_MAX = 10 * 1024 * 1024;
+export const SUPPORT_FILES_SUM_MAX = 25 * 1024 * 1024;
+export const SUPPORT_FILES_MAX = 10;
+
+/**
  * Why a message did not arrive — each with its own sentence in the window
  * (0.1.56: the refusal says who can resolve it).
  *   `too-long`    — the input (the field says it);
@@ -42,16 +53,47 @@ export const SUPPORT_TEXT_MAX = 4000;
  *   `open-limit`  — ten tickets still waiting for an answer;
  *   `no-session`  — the app is not connected to the server yet;
  *   `offline`     — no network to the server;
- *   `unavailable` — it is on us (support not set up, Forgejo down, 5xx).
+ *   `unavailable` — it is on us (support not set up, Forgejo down, 5xx);
+ *   `file-type`   — an attachment is no image or PDF (2729bc);
+ *   `file-too-large` — one attachment over 10 MB;
+ *   `files-too-large` — all attachments together over 25 MB, or more than ten;
+ *   `file-broken` — an attachment could not be read.
  */
-export type SupportSendFailure = "too-long" | "rate-limited" | "daily-limit" | "open-limit" | "no-session" | "offline" | "unavailable";
-export type SupportSendResult = { ok: true; ticket: string | null } | { ok: false; reason: SupportSendFailure };
+export type SupportSendFailure =
+  | "too-long" | "rate-limited" | "daily-limit" | "open-limit" | "no-session" | "offline" | "unavailable"
+  | "file-type" | "file-too-large" | "files-too-large" | "file-broken";
+/** `filesMissing`: attachments the server could not store — the message itself arrived. */
+export type SupportSendResult = { ok: true; ticket: string | null; filesMissing: number } | { ok: false; reason: SupportSendFailure };
+
+/** Which attachments may not go — checked before anything is read or sent. */
+export function checkSupportFiles(files: ReadonlyArray<{ type: string; size: number }>): SupportSendFailure | null {
+  if (files.length > SUPPORT_FILES_MAX) return "files-too-large";
+  if (files.some((f) => !(SUPPORT_FILE_TYPES as readonly string[]).includes(f.type))) return "file-type";
+  if (files.some((f) => f.size > SUPPORT_FILE_MAX)) return "file-too-large";
+  if (files.reduce((sum, f) => sum + f.size, 0) > SUPPORT_FILES_SUM_MAX) return "files-too-large";
+  return null;
+}
+
+async function base64Of(file: Blob): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
 
 /** The server's answer as a result — exported so the mapping can be checked without a network. */
-export function supportResultFromResponse(status: number, error: unknown, ticket?: unknown): SupportSendResult {
+export function supportResultFromResponse(status: number, error: unknown, ticket?: unknown, missing?: unknown): SupportSendResult {
   if (status >= 200 && status < 300) {
-    return { ok: true, ticket: typeof ticket === "string" && /^[0-9a-f]{32}$/.test(ticket) ? ticket : null };
+    return {
+      ok: true,
+      ticket: typeof ticket === "string" && /^[0-9a-f]{32}$/.test(ticket) ? ticket : null,
+      filesMissing: typeof missing === "number" && Number.isInteger(missing) && missing > 0 ? missing : 0,
+    };
   }
+  if (error === "attachment_type") return { ok: false, reason: "file-type" };
+  if (error === "attachment_too_large") return { ok: false, reason: "file-too-large" };
+  if (error === "attachments_too_large" || error === "attachments_too_many") return { ok: false, reason: "files-too-large" };
+  if (error === "attachment_broken" || error === "attachment_empty") return { ok: false, reason: "file-broken" };
   if (error === "text_too_long" || status === 413) return { ok: false, reason: "too-long" };
   if (error === "ticket_daily_limit") return { ok: false, reason: "daily-limit" };
   if (error === "ticket_open_limit") return { ok: false, reason: "open-limit" };
@@ -61,10 +103,18 @@ export function supportResultFromResponse(status: number, error: unknown, ticket
   return { ok: false, reason: "unavailable" };
 }
 
-export async function sendSupportMessage(text: string, locale: string): Promise<SupportSendResult> {
+export async function sendSupportMessage(text: string, locale: string, files: ReadonlyArray<File> = []): Promise<SupportSendResult> {
   const token = getSessionToken();
   if (!token) return { ok: false, reason: "no-session" };
   if (text.trim().length > SUPPORT_TEXT_MAX) return { ok: false, reason: "too-long" };
+  const refused = checkSupportFiles(files);
+  if (refused) return { ok: false, reason: refused };
+  let attachments: Array<{ data: string }>;
+  try {
+    attachments = await Promise.all(files.map(async (f) => ({ data: await base64Of(f) })));
+  } catch {
+    return { ok: false, reason: "file-broken" };
+  }
   const edition = await getEditionInfo().catch(() => null);
   let res: Response;
   try {
@@ -78,12 +128,14 @@ export async function sendSupportMessage(text: string, locale: string): Promise<
         version: [edition?.version, typeof __GIT_HASH__ === "string" ? __GIT_HASH__ : ""].filter(Boolean).join("+"),
         platform: edition?.system ?? (edition ? "" : "web"),
         locale,
+        ...(attachments.length ? { attachments } : {}),
       }),
-      signal: AbortSignal.timeout(30_000),
+      // Up to 25 MB on a slow line takes its time.
+      signal: AbortSignal.timeout(attachments.length ? 180_000 : 30_000),
     });
   } catch {
     return { ok: false, reason: "offline" };
   }
-  const body = (await res.json().catch(() => null)) as { error?: unknown; ticket?: unknown } | null;
-  return supportResultFromResponse(res.status, body?.error, body?.ticket);
+  const body = (await res.json().catch(() => null)) as { error?: unknown; ticket?: unknown; attachmentsMissing?: unknown } | null;
+  return supportResultFromResponse(res.status, body?.error, body?.ticket, body?.attachmentsMissing);
 }
