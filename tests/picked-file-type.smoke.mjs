@@ -92,7 +92,7 @@ assert.match(attachInput, /accept="[^"]*video\/\*/, "chat attach input does not 
     readAsDataURL(f) { this.result = `data:${f.type};base64,AA`; queueMicrotask(() => this.onload?.()); }
   }
   const scope = {
-    ...(await importsFor(KREIS, ["withPickedFileMime"])),
+    ...(await importsFor(KREIS, ["withPickedFileMime", "MOMENT_VIDEO_MAX_BYTES"])),
     FileReader: FakeReader,
     setMediaError: () => {}, setBusy: () => {}, setPhoto: () => {},
     setVideo: spy("setVideo", () => {}, log),

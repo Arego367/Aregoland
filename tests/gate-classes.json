@@ -509,6 +509,7 @@
     "tests/moment-moderation-founder.spec.ts": {"gate":"warn","needs":"browser"},
     "tests/moment-moderation.smoke.mjs": {"gate":"block","needs":"none","blob":"1231f90384ed86a3ac6af8cddea376a9533b556c"},
     "tests/moment-storage-full.smoke.mjs": {"gate":"block","needs":"none","blob":"896a5550680e9e9621f2189025ca44a582d6de01"},
+    "tests/moment-video-limit.smoke.mjs": {"gate":"warn","needs":"none"},
     "tests/moments.smoke.mjs": {"gate":"block","needs":"none","blob":"0b38f64e6a12a9aa20ba7aa545fd3f70874974f5"},
     "tests/money-donation-fsk.spec.ts": {"gate":"block","needs":"browser","blob":"645b135bef2c83eb3d332526930a026ffeee40d5"},
     "tests/motion.spec.ts": {"gate":"warn","needs":"browser"},

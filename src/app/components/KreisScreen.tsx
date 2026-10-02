@@ -232,7 +232,7 @@ import {
   type Moment,
 } from "@/app/lib/moments";
 import { withPickedFileMime } from "@/app/lib/picked-file-type";
-import { MOMENT_MEDIA_STORED_EVENT } from "@/app/lib/moment-media";
+import { MOMENT_MEDIA_STORED_EVENT, MOMENT_VIDEO_MAX_BYTES } from "@/app/lib/moment-media";
 import type { MomentRevokeMessage } from "@/app/lib/p2p-manager";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { areChildRoomLikesBlocked, isChildLocked } from "@/app/lib/child-lock";
@@ -5355,9 +5355,14 @@ function MomentComposeSheet({
     // „Foto" — the MIME is resolved from the extension first, and the data URL
     // then says `data:video/…`, which is what `mediaKind` is read from.
     const file = withPickedFileMime(picked);
-if (file.type.startsWith("video/")) {
-  setBusy(true);
-  try {
+    if (file.type.startsWith("video/")) {
+      // 11.9: hard limit 3 MB — checked on the size before a single byte is read.
+      if (file.size > MOMENT_VIDEO_MAX_BYTES) {
+        setMediaError(t("kreis.videoTooBig"));
+        return;
+      }
+      setBusy(true);
+      try {
         const dataUrl = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(String(reader.result));
