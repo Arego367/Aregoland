@@ -22,6 +22,7 @@ import { writeLocal, localKey } from "@/app/lib/local-store";
 // sonst geschlossen (1628, gleiche Lage wie beim Vertrauens-Zwischenspeicher
 // weiter unten). Gelesen wird trotzdem an genau EINER Stelle.
 import { isGuardianAnchored } from "@/app/lib/guardian-anchors-read";
+import { noteClaimedGuardians, clearDroppedGuardians } from "@/app/lib/guardian-drop-note";
 import { IDENTITY_STORAGE_KEY as STORAGE_KEY } from "@/app/auth/identity";
 
 export const IDENTITY_STORAGE_KEY = localKey("aregoland_identity", {
@@ -1764,6 +1765,11 @@ function applyRecoverState(hash: string, existing: RecoverFoundResult, identity:
     else if (!Array.isArray(stored.guardians)) stored.guardians = [];
     writeLocal(STORAGE_KEY, JSON.stringify(stored));
   }
+  // 1725 (Karte 0.1.91): der zweite Eingang in denselben Zustand — was hier
+  // mangels Anker nicht übernommen wurde, erfährt das Kind auf der Karte
+  // „Deine Familie" (`guardian-drop-note.ts`).
+  if (existing.isChild) noteClaimedGuardians(existing.guardianIds);
+  else clearDroppedGuardians();
   const recoveredVerified = existing.fskLevel > 0;
   const fskStatus: FskStatus = {
     level: existing.fskLevel as FskStatus['level'],

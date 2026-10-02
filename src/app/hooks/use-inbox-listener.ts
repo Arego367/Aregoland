@@ -13,6 +13,8 @@ import {
   resetIdentityProofState,
 } from "@/app/lib/identity-proof-state";
 import { isGuardianAnchored, addGuardianAnchor, initGuardianAnchorSync } from "@/app/lib/guardian-anchors";
+import { noteClaimedGuardians, clearDroppedGuardians } from "@/app/lib/guardian-drop-note";
+import { initGuardianDropRepair } from "@/app/lib/guardian-drop";
 import { initRemovedDeviceSync } from "@/app/lib/removed-devices";
 import { initSuspendedDeviceSync } from "@/app/lib/suspended-devices";
 import { initDeliveryQueueSync, pruneIntros } from "@/app/lib/delivery-queue";
@@ -264,6 +266,9 @@ export function useInboxListener(args: InboxListenerArgs) {
     // gescannt hat, den bezeugten Anker vom Erstgerät P2P lernt, muss der Satz als
     // Sync-Topf laufen. Idempotent (registerJsonArrayPot überschreibt denselben Topf).
     initGuardianAnchorSync();
+    // 1725 (Karte 0.1.91): Kommt der Anker eines verworfenen Verwalters nach —
+    // Abgleich vom Zweitgerät oder erneuter Scan —, ist er sofort wieder da.
+    initGuardianDropRepair();
     // 1029: Dito für die Notiz „ein Gerät wurde aus dem Konto entfernt" — sie
     // soll auf ALLEN verbleibenden Geräten stehen, nicht nur auf dem, an dem
     // jemand das Entfernen ausgelöst hat (S6).
@@ -1352,6 +1357,14 @@ export function useInboxListener(args: InboxListenerArgs) {
               if (typeof parentId === 'string' && parentId) clearPendingChildLink(parentId);
             }
           }
+          // 1725 (Karte 0.1.91): Festhalten, WELCHE der genannten Verwalter dieses
+          // Gerät mangels Anker nicht übernommen hat — die Karte „Deine Familie"
+          // sagt es dem Kind statt „Noch keine Verwalter verknüpft.". Diese
+          // bewiesene Antwort ersetzt den Vermerk ganz: was jetzt bezeugt ist oder
+          // nicht mehr genannt wird, ist damit weg. Fehlt `is_child` (Nachweis
+          // fehlgeschlagen), bleibt er unberührt — wie alles andere hier.
+          if (msg.is_child === true && Array.isArray(msg.guardians)) noteClaimedGuardians(msg.guardians);
+          else if (msg.is_child === false) clearDroppedGuardians();
 
           // Synchroner Erst-Lauf der Familien-Kontakt-Anlage (Schlüssel aus
           // früheren Sitzungen). Der zweite Lauf nach dem `msg.keys`-Lernen oben

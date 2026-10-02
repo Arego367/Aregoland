@@ -37,6 +37,7 @@ import { resolveKnownSenderName, ownShareableName } from "@/app/lib/app-helpers"
 import { guardianName } from "@/app/lib/guardian-name";
 import { approveContactForChild } from "@/app/lib/contact-grants";
 import { isGuardianAnchored } from "@/app/lib/guardian-anchors";
+import { forgetDroppedGuardian } from "@/app/lib/guardian-drop-note";
 import { relockAfterGuardianLoss, loadFsk, saveFsk } from "@/app/auth/fsk";
 import { clearPendingChildLink } from "@/app/lib/child-link-pending";
 import { ensureChildAccountAnchor } from "@/app/lib/fsk-actions";
@@ -760,6 +761,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // („es gibt nur einen — dann war er es") liefe ins Leere.
       const wer = guardianWho(msg.parent_id);
       removeVerwalter(msg.parent_id);
+      // 1725: Gelöst ist gelöst — auch ein hier nur vermerkter Verwalter.
+      forgetDroppedGuardian(msg.parent_id);
       // 1353j: Die wartenden Bitten werden hier BEWUSST NICHT geräumt, obwohl der
       // Server sie nach einem Lösen abweist (`link_request_spent`). `child_unlinked`
       // ist unauthentifiziert (siehe direkt darunter) — ein gefälschter Push

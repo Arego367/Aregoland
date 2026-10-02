@@ -289,6 +289,8 @@
     "childrenSummary_one": "{{count}} Kind",
     "childrenSummary_other": "{{count}} Kinder",
     "guardiansEmpty": "Noch keine Verwalter verknüpft.",
+    "guardianDroppedTitle": "Dein Verwalter fehlt auf diesem Gerät",
+    "guardianDroppedText": "Du hast einen Verwalter — dieses Gerät kann gerade nicht sicher sagen, wer er ist. Darum steht hier keiner. Bitte ihn, dir seinen Code noch einmal zu zeigen, und tippe darunter auf „Elternteil verknüpfen“ — dann ist er wieder da.",
     "linkGuardian": "Elternteil verknüpfen",
     "childManage": "Verwalten",
     "addChild": "Kind hinzufügen",

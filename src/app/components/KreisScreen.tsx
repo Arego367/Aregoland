@@ -32,6 +32,7 @@ import {
   ShieldCheck,
   ShoppingCart,
   Trash2,
+  Unlink,
   UserCog,
   UsersRound,
   Wallet,
@@ -87,6 +88,8 @@ import { refusedGroupMoveFor, refusedGroupMoveLine, GROUP_MOVE_REFUSED_EVENT } f
 import { GROUP_EVENT_PENDING_EVENT } from "@/app/lib/group-event-pending";
 import { withdrawGroupCreation } from "@/app/lib/group-create-request";
 import { guardianName } from "@/app/lib/guardian-name";
+import { GUARDIAN_DROP_NOTE_EVENT } from "@/app/lib/guardian-drop-note";
+import { isGuardianDropShown } from "@/app/lib/guardian-drop";
 import { loadInbox as loadProposalInbox } from "@/app/lib/calendar-proposals";
 import { CHILD_ALIAS_MEMORY_EVENT } from "@/app/lib/child-alias-memory-sync";
 import {
@@ -451,6 +454,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     // steht — nur, ob ihr mitgereister Text dabei auf dem Schirm landet.
     childLocked: isChildLocked(),
     guardians: isChildAccount() ? getVerwalter() : [],
+    // 1725 (Karte 0.1.91): Dieses Gerät hat einen Verwalter, den der Server
+    // nennt, mangels Anker nicht übernommen. Nur eine Auskunft — sie schaltet
+    // nichts frei und gilt nur, solange die Liste leer ist.
+    guardianDropped: isGuardianDropShown(),
   });
   const [snapshot, setSnapshot] = useState(loadSnapshot);
   const { personIndex, deliveryIndex } = snapshot;
@@ -470,6 +477,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     // Ohne diesen Draht bliebe ein frisch freigeschaltetes „Gruppe erstellen"
     // bis zum nächsten App-Start weg (und eine zurückgenommene Stufe stehen).
     window.addEventListener(FSK_UPDATED_EVENT, refresh);
+    // 1725: Der Vermerk „Verwalter verworfen" kommt und geht mitten in der
+    // Sitzung (Anmeldung, nachgereichter Anker) — die Karte geht mit.
+    window.addEventListener(GUARDIAN_DROP_NOTE_EVENT, refresh);
     window.addEventListener(HELD_GROUP_CREATIONS_EVENT, refresh);
     // 1950: Eine wartende Einladung und der Stand der eigenen — beide wechseln,
     // während der Mensch schon hier steht (eine Einladung kommt an, ein Flush
@@ -507,6 +517,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener(CHILD_ALIAS_MEMORY_EVENT, refresh);
       window.removeEventListener("aregoland-group-members-changed", refresh);
       window.removeEventListener(FSK_UPDATED_EVENT, refresh);
+      window.removeEventListener(GUARDIAN_DROP_NOTE_EVENT, refresh);
       window.removeEventListener(HELD_GROUP_CREATIONS_EVENT, refresh);
       window.removeEventListener(HELD_GROUP_INVITATIONS_EVENT, refresh);
       window.removeEventListener(UNCHECKABLE_INVITES_EVENT, refresh);
@@ -1975,9 +1986,27 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               onToggle={() => setKinderOpen((v) => !v)}
             >
               <div className="p-4 space-y-3">
-                <p className="text-xs text-fg-muted">{t("kreis.childGuardiansHint")}</p>
+                {/* 1725 (Karte 0.1.91): Hat dieses Gerät einen Verwalter mangels
+                    Anker verworfen, steht hier der Grund und der Weg — an Stelle
+                    von „Noch keine Verwalter verknüpft.", nicht zusätzlich. Der
+                    Ansage-Bereich steht immer (0.1.64): die Karte erscheint und
+                    geht mitten in der Sitzung. Kein Knopf: der Weg ist
+                    „Elternteil verknüpfen" direkt darunter, der Text nennt ihn. */}
+                <LiveRegion tone="polite">
+                  {snapshot.guardianDropped && (
+                    <StatusCard
+                      tone="warning"
+                      icon={<Unlink size={18} />}
+                      title={t("kreis.guardianDroppedTitle")}
+                      description={t("kreis.guardianDroppedText")}
+                    />
+                  )}
+                </LiveRegion>
+                {!snapshot.guardianDropped && (
+                  <p className="text-xs text-fg-muted">{t("kreis.childGuardiansHint")}</p>
+                )}
                 {snapshot.guardians.length === 0 ? (
-                  <p className="text-xs text-fg-muted">{t("kreis.guardiansEmpty")}</p>
+                  !snapshot.guardianDropped && <p className="text-xs text-fg-muted">{t("kreis.guardiansEmpty")}</p>
                 ) : (
                   <div className="space-y-1">
                     {snapshot.guardians.map((gid) => (

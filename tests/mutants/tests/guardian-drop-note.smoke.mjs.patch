@@ -1,0 +1,11 @@
+--- a/src/app/auth/identity.ts
++++ b/src/app/auth/identity.ts
+@@ -1768,7 +1768,7 @@
+   // 1725 (Karte 0.1.91): der zweite Eingang in denselben Zustand — was hier
+   // mangels Anker nicht übernommen wurde, erfährt das Kind auf der Karte
+   // „Deine Familie" (`guardian-drop-note.ts`).
+-  if (existing.isChild) noteClaimedGuardians(existing.guardianIds);
++  if (existing.isChild) noteClaimedGuardians([]);
+   else clearDroppedGuardians();
+   const recoveredVerified = existing.fskLevel > 0;
+   const fskStatus: FskStatus = {
