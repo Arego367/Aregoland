@@ -38,7 +38,9 @@ interface SelectFieldProps<V extends string | number> {
   value: V | null;
   onChange: (value: V) => void;
   options: SelectOption<V>[];
-  /** Screenreader-Name — Pflicht, wenn keine sichtbare Beschriftung per `ariaLabelledBy` hängt. */
+  /** Sichtbare Beschriftung über dem Feld — dieselbe wie am Eingabefeld (0.1.37), per `<label htmlFor>` verbunden. */
+  label?: string;
+  /** Screenreader-Name — Pflicht, wenn weder `label` noch eine Beschriftung per `ariaLabelledBy` hängt. */
   ariaLabel?: string;
   /** Id der sichtbaren Beschriftung (statt `ariaLabel`). */
   ariaLabelledBy?: string;
@@ -111,6 +113,7 @@ export default function SelectField<V extends string | number>({
   value,
   onChange,
   options,
+  label,
   ariaLabel,
   ariaLabelledBy,
   id,
@@ -141,6 +144,11 @@ export default function SelectField<V extends string | number>({
 
   return (
     <>
+      {label && (
+        <label htmlFor={triggerId} className="block mb-1.5 text-sm font-medium text-fg">
+          {label}
+        </label>
+      )}
       <button
         ref={setAnchor}
         id={triggerId}

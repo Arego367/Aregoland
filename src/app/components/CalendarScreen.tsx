@@ -5572,11 +5572,9 @@ export function EventFormModal({
             der Nutzer in den Kalender-Einstellungen an, „Eigene Dauer…" stellt
             nur diesen einen Termin frei ein. */}
         <div className="mb-4">
-          <label htmlFor="event-duration" className="text-xs text-fg-muted font-bold mb-1 block">
-            {t('calendar.duration')}
-          </label>
           <SelectField
             id="event-duration"
+            label={t('calendar.duration')}
             value={durationFieldValue}
             onChange={pickDurationOption}
             options={durationFieldOptions}
