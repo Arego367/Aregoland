@@ -8,10 +8,15 @@
 #
 # WHAT IT DOES: packs `forgejo-data` into `forgejo-backup-<time>.tar.gz` in the
 # backup folder on the data volume — with `forgejo.db` as a consistent snapshot
-# instead of the live file (2366, see `cmd_sichern`). CC pulls every package the same morning,
-# encrypts it into the bucket and deletes it here once the copy is confirmed
-# (`bin/forgejo-archive.mjs` on CC) — so normally at most one lies here.
-# RETENTION_DAYS is the fallback for when that pull stops.
+# instead of the live file (2366, see `cmd_sichern`). At 03:20 `forgejo-offsite` (CC's
+# deploy/hosts/) encrypts the newest package into the bucket; the morning
+# routine „Forgejo-Sicherung" deletes every package here that the bucket holds
+# complete (`cc-action backup-delete`, 2851h) — so normally none lies here by day.
+#
+# PACKAGES HAVE NO PERIOD HERE (2851h, Aras 03.10.2026: „keine Frist"): one the
+# bucket does not hold stays, and the routine reports it to Aras every morning
+# — a period would delete the only copy. RETENTION_DAYS reaches everything
+# else in the folder (a killed run's snapshot or partial, a hand backup).
 #
 # COMMANDS
 #   forgejo-backup.sh [sichern]    clean up, snapshot forgejo.db, then pack (what cron does)
@@ -107,10 +112,32 @@ remove_expired_in() {
 }
 # <<< place-period
 
+# A package as this script names it — the one thing the period does not reach (2851h).
+PACKAGE_PATTERN='forgejo-backup-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].tar.gz'
+
+# NUL-separated: what `expired_in` gives, without the packages.
+expired_but_packages_in() {
+  local entry
+  while IFS= read -r -d '' entry; do
+    case "${entry##*/}" in $PACKAGE_PATTERN) continue ;; esac
+    printf '%s\0' "$entry"
+  done < <(expired_in "$1" "$2")
+}
+
+# `remove_expired_in`, with the packages left out — the same bolt, the same delete.
 cmd_aufraeumen() {
   [ -d "$BACKUP_DIR" ] || return 0
-  remove_expired_in "$BACKUP_DIR" "$(( RETENTION_DAYS * 86400 - CLEANUP_LEAD_MIN * 60 ))" || return 1
-  [ "$REMOVED" -eq 0 ] || log "$REMOVED expired entr(y/ies) removed (period $RETENTION_DAYS days, lead $CLEANUP_LEAD_MIN min)"
+  local entry
+  REMOVED=0
+  if ! backup_place_is_safe "$BACKUP_DIR"; then
+    log "ERROR: '$BACKUP_DIR' is not an unambiguous backup folder — nothing deleted"
+    return 1
+  fi
+  while IFS= read -r -d '' entry; do
+    case "$entry" in "$BACKUP_DIR"/*/*) continue ;; "$BACKUP_DIR"/?*) ;; *) continue ;; esac
+    rm -rf --one-file-system -- "$entry" && REMOVED=$((REMOVED + 1)) && log "expired, removed: ${entry##*/}"
+  done < <(expired_but_packages_in "$BACKUP_DIR" "$(( RETENTION_DAYS * 86400 - CLEANUP_LEAD_MIN * 60 ))")
+  [ "$REMOVED" -eq 0 ] || log "$REMOVED expired entr(y/ies) removed (period $RETENTION_DAYS days, lead $CLEANUP_LEAD_MIN min; packages have none)"
 }
 
 cmd_pruefen() {
@@ -119,12 +146,12 @@ cmd_pruefen() {
     return 1
   fi
   local late
-  late=$(expired_in "$BACKUP_DIR" "$(( RETENTION_DAYS * 86400 ))" | tr -cd '\0' | wc -c)
+  late=$(expired_but_packages_in "$BACKUP_DIR" "$(( RETENTION_DAYS * 86400 ))" | tr -cd '\0' | wc -c)
   if [ "$late" -gt 0 ]; then
     echo "ERROR: $late entr(y/ies) in $BACKUP_DIR older than $RETENTION_DAYS days — cleanup does not bite (R6)"
     return 1
   fi
-  echo "ok: nothing in $BACKUP_DIR older than $RETENTION_DAYS days"
+  echo "ok: nothing in $BACKUP_DIR older than $RETENTION_DAYS days (packages have no period)"
 }
 
 cmd_sichern() {

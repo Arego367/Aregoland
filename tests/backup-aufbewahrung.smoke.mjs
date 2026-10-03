@@ -109,7 +109,10 @@ const SEITEN = [
     name: "forgejo-backup.sh (Forgejo-Pakete auf dem Bau-Server)",
     skript: path.join(root, "deploy/forgejo-backup.sh"),
     ordner: path.join(arbeit, "forgejo-backups"),
-    datei: (i) => `forgejo-backup-2026-01-0${i % 10}_03${String(i).padStart(4, "0")}.tar.gz`,
+    // Its packages have no period since 2851h (pinned in 10.); the period
+    // holds for what else lies there — a killed run's partial, for one.
+    datei: (i) => `.forgejo-backup-2026-01-0${i % 10}_03${String(i).padStart(4, "0")}.tar.gz.partial`,
+    paket: (i) => `forgejo-backup-2026-01-0${i % 10}_03${String(i).padStart(4, "0")}.tar.gz`,
     // Its own period is 14 days; set to 7 here so the same edges apply — the
     // arithmetic is the same text in all three scripts (point 8).
     umgebung: (o) => ({ FORGEJO_BACKUP_DIR: o, FORGEJO_BACKUP_DAYS: String(FRIST_TAGE) }),
@@ -284,6 +287,32 @@ for (const seite of SEITEN) {
   ruf(seite, "aufraeumen", "rel", arbeit);
   ok(existsSync(path.join(rel, "alt.cms")), "relativer Pfad: nichts gelöscht");
   rmSync(rel, { recursive: true, force: true });
+}
+
+// ── 10. A Forgejo package has no period (2851h) ─────────────────────────────
+// Aras, 03.10.2026: the packages live in the bucket; the morning routine
+// deletes each one the bucket holds complete (CC, `cc-action backup-delete`).
+// One the bucket lacks stays and is reported — a period here would delete the
+// only copy. So: a package far past the period stays, `pruefen` is quiet
+// about it, and what lies beside it past the period still goes.
+{
+  const seite = SEITEN.find((s) => s.paket);
+  console.log(`\n── ${seite.name}: packages`);
+  rmSync(seite.ordner, { recursive: true, force: true });
+  mkdirSync(seite.ordner, { recursive: true });
+  const alt = FRIST_S * 3;
+  const paket = lege(seite, seite.paket(1), alt);
+  const partial = lege(seite, seite.datei(2), alt);
+  const fremd = lege(seite, "hand-sicherung.tar.gz", alt);
+  const r = ruf(seite, "aufraeumen");
+  const nach = dumm(seite);
+  ok(r.rc === 0 && nach.has(paket), `Paket weit über der Frist bleibt (Ausgang ${r.rc})`);
+  ok(!nach.has(partial) && !nach.has(fremd), "daneben über der Frist: Partial und fremder Name gehen weiter weg");
+  const p = ruf(seite, "pruefen");
+  ok(p.rc === 0 && !LEISE.test(p.text), `Prüflauf schweigt zum Paket über der Frist (Ausgang ${p.rc}: ${p.text.trim()})`);
+  lege(seite, "noch-ein-fremder.tar", FRIST_S + 60);
+  const p2 = ruf(seite, "pruefen");
+  ok(p2.rc !== 0 && ZU_ALT.test(p2.text), `… und schlägt weiter an, wenn daneben etwas über der Frist liegt (Ausgang ${p2.rc})`);
 }
 
 // ── 7b. The guard itself, as a pure predicate ───────────────────────────────
