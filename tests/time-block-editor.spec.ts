@@ -179,7 +179,7 @@ test('Unterbrechung mit neuem Block füllen — er reist mit demselben Speichern
 
   // Die Anlege-Form steht INNERHALB des Eintrags; ihr Name-Feld ist das mit
   // dem Beispieltext „z.B. Urlaub" (das andere „Name" gehört dem Block selbst).
-  await page.getByPlaceholder('z.B. Urlaub').fill('Sommerurlaub');
+  await page.getByPlaceholder('z. B. Urlaub').fill('Sommerurlaub');
   await page.getByRole('button', { name: 'Block anlegen' }).click();
 
   // Danach steht der frisch angelegte Block im Feld.
