@@ -10,8 +10,8 @@
 # backup folder on the data volume — with `forgejo.db` as a consistent snapshot
 # instead of the live file (2366, see `cmd_sichern`). At 03:20 `forgejo-offsite` (CC's
 # deploy/hosts/) encrypts the newest package into the bucket; the morning
-# routine „Forgejo-Sicherung" moves every package here that the bucket holds
-# complete into the Datenmülltonne (`cc-action backup-in-tonne`, 2851k) — never a delete.
+# routine „Forgejo-Sicherung" deletes every package here that the bucket holds
+# complete (`cc-action backup-delete`, 2851h) — so normally none lies here by day.
 #
 # PACKAGES HAVE NO PERIOD HERE (2851h, Aras 03.10.2026: „keine Frist"): one the
 # bucket does not hold stays, and the routine reports it to Aras every morning

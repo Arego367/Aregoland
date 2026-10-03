@@ -291,7 +291,7 @@ for (const seite of SEITEN) {
 
 // ── 10. A Forgejo package has no period (2851h) ─────────────────────────────
 // Aras, 03.10.2026: the packages live in the bucket; the morning routine
-// moves each one the bucket holds complete into the Datenmülltonne (CC, `cc-action backup-in-tonne`).
+// deletes each one the bucket holds complete (CC, `cc-action backup-delete`).
 // One the bucket lacks stays and is reported — a period here would delete the
 // only copy. So: a package far past the period stays, `pruefen` is quiet
 // about it, and what lies beside it past the period still goes.
