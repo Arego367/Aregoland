@@ -31,7 +31,7 @@ async function openWindow(page: Page, level: number) {
     const m = await import('/tests/dev-phase-window.mount.ts');
     await m.mountDevPhaseWindow(lvl);
   }, level);
-  const dialog = page.getByRole('dialog', { name: 'Zurzeit kostet nichts' });
+  const dialog = page.getByRole('dialog', { name: 'Zurzeit kostet es nichts' });
   // Anker vor jedem „steht nicht da": ohne ihn wäre jede Abwesenheit an einem
   // noch leeren Schirm trivial wahr.
   await expect(dialog, 'das Fenster muss mit seinem Titel stehen').toBeVisible();
