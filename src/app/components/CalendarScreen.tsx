@@ -160,6 +160,7 @@ import {
 } from "@/app/lib/calendar-proposals";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 import { CALENDAR_EVENTS_KEY as STORAGE_KEY } from "@/app/lib/calendar-events-store";
+import { compactWeekdays } from "@/app/lib/weekday-summary";
 
 // ── Persistence ──────────────────────────────────────────────────────────────
 
@@ -1538,7 +1539,8 @@ export default function CalendarScreen({
   const daysConfigSummary = useMemo(() => {
     const parts = [t('calendar.daysCountSummary', { count: daysConfig.count })];
     if (daysConfig.count > 1) {
-      parts.push(daysConfig.selectedDays.map((i) => WEEKDAYS_SHORT[i]).join(', '));
+      // Kurz gesagt (2840 C): „täglich“, „Mo–Fr“ — der Titel daneben behält Vorrang.
+      parts.push(compactWeekdays(daysConfig.selectedDays, WEEKDAYS_SHORT, t('calendar.daysEveryDay')));
     }
     if (daysConfig.startHour !== 0 || daysConfig.endHour !== 24) {
       parts.push(

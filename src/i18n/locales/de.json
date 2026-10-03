@@ -3589,6 +3589,7 @@
     "daysCountSummary_one": "{{count}} Tag",
     "daysWhich": "Welche Tage?",
     "daysWhichSummary": "{{count}} von {{total}} Tagen gewählt",
+    "daysEveryDay": "täglich",
     "daysHours": "Sichtbare Stunden",
     "daysViewSettings": "Ansicht einstellen",
     "daysHoursReset": "Ganzer Tag (0–24 Uhr)",

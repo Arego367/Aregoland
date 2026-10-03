@@ -197,7 +197,11 @@ function SectionRowContent({
       {leading && (
         <div className={variant === "slim" ? "text-fg-muted shrink-0" : "shrink-0"}>{leading}</div>
       )}
-      <div className="flex-1 min-w-0">
+      {/* `inline`: der Titel nimmt seine volle Breite (flex-auto), die
+          Zusammenfassung daneben gibt zuerst nach (shrink-[1000]) — zugeklappt
+          weicht der Stand, nie der Titel (2840). Erst wenn der Stand ganz weg
+          ist, kürzt der Titel selbst. */}
+      <div className={variant === "inline" ? "flex-auto min-w-0" : "flex-1 min-w-0"}>
         {/* Reiner Text bekommt den Titel-Stil; fertig gebauter Inhalt bringt
             sein Aussehen selbst mit (dann ist `ariaLabel` Pflicht). */}
         {typeof title === "string" ? <div className={titleClass}>{title}</div> : title}
@@ -287,7 +291,7 @@ export default function CollapsibleSection({
               eingestellt ist. `aria-hidden` nicht: die Sprachausgabe liest ihn
               als Teil des Kopfes mit. */}
           {summary && variant === "inline" && (
-            <span className="text-xs text-fg-muted truncate shrink-0">{summary}</span>
+            <span className="text-xs text-fg-muted truncate min-w-0 shrink-[1000]">{summary}</span>
           )}
           <ChevronDown size={CHEVRON_SIZE[variant]} className={chevronClass} aria-hidden="true" />
         </button>
