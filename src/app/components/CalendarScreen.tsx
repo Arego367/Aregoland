@@ -4883,7 +4883,7 @@ function colorLabelSummary(
   if (label) return label;
   if (color.startsWith("#")) return color;
   const found = COLORS.find((c) => c.id === color);
-  return found ? found.id.charAt(0).toUpperCase() + found.id.slice(1) : t('calendar.color');
+  return found ? t(found.nameKey) : t('calendar.color');
 }
 
 // ── Pill Section Component ──────────────────────────────────────────────────
