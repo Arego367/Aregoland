@@ -286,6 +286,15 @@ jobs:
               # 400 stay.
               ERG_ORDNER=/root/.aregoland-gate-results
               mkdir -p "$ERG_ORDNER"
+              # 2869 — the lander lands only what land-gate.yml tested green on
+              # EXACTLY this commit, and the landing is a fast-forward. Then this
+              # run would test the same tree a second time on the one runner;
+              # it says so and goes on to deploy. A commit without the mark (a
+              # hand push) is tested in full, as before.
+              if [ -f "$ERG_ORDNER/$STAND.land-green" ]; then
+                echo "[land-gate] $STAND was tested green before it landed: $(cat "$ERG_ORDNER/$STAND.land-green") — not tested a second time (2869)."
+                exit 0
+              fi
               ERG="$ERG_ORDNER/$STAND.jsonl"
               : > "$ERG"
               rc=0
