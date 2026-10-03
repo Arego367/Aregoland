@@ -3254,13 +3254,14 @@ export default function CalendarScreen({
                                     prev.includes(lbl.id) ? prev.filter((x) => x !== lbl.id) : [...prev, lbl.id]
                                   )
                                 }
-                                className={`text-[11px] px-2 py-1 rounded-full border transition-colors ${
+                                aria-pressed={active}
+                                className={`inline-flex items-center min-h-[44px] min-w-[44px] text-[11px] px-3 rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
                                   active
                                     ? "bg-accent-soft border-accent/50 text-accent"
                                     : "bg-surface border-line text-fg-muted hover:text-fg"
                                 }`}
                               >
-                                <span className="inline-block w-2 h-2 rounded-full me-1.5 align-middle" style={{ backgroundColor: lbl.color }} />
+                                <span aria-hidden="true" className="inline-block w-2 h-2 rounded-full me-1.5 shrink-0" style={{ backgroundColor: lbl.color }} />
                                 {lbl.name}
                               </button>
                             );
@@ -3282,7 +3283,8 @@ export default function CalendarScreen({
                                     prev.includes(c.deviceId) ? prev.filter((x) => x !== c.deviceId) : [...prev, c.deviceId]
                                   )
                                 }
-                                className={`text-[11px] px-2 py-1 rounded-full border transition-colors ${
+                                aria-pressed={active}
+                                className={`inline-flex items-center min-h-[44px] min-w-[44px] text-[11px] px-3 rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
                                   active
                                     ? "bg-accent-soft border-accent/50 text-accent"
                                     : "bg-surface border-line text-fg-muted hover:text-fg"
@@ -5658,13 +5660,14 @@ export function EventFormModal({
                     />
                   </>
                 )}
-                <button
+                <Button
+                  variant="ghost"
+                  size="icon"
                   onClick={() => setEventReminders(prev => prev.filter((_, i) => i !== idx))}
                   aria-label={t('common.delete')}
-                  className="p-1.5 rounded-full hover:bg-surface text-fg-muted hover:text-danger shrink-0"
                 >
                   <X size={14} aria-hidden="true" />
-                </button>
+                </Button>
               </div>
             ))}
           </div>
@@ -7876,11 +7879,11 @@ export function TimeBlockEditor({
                         className="w-24 shrink-0"
                       />
                     )}
-                    <button onClick={() => setAddReminders(prev => prev.filter((_, i) => i !== idx))}
-                      aria-label={t('common.delete')}
-                      className="p-1.5 rounded-full hover:bg-surface text-fg-muted hover:text-danger">
+                    <Button variant="ghost" size="icon"
+                      onClick={() => setAddReminders(prev => prev.filter((_, i) => i !== idx))}
+                      aria-label={t('common.delete')}>
                       <X size={14} aria-hidden="true" />
-                    </button>
+                    </Button>
                   </div>
                 ))}
                 <Button
@@ -7896,7 +7899,7 @@ export function TimeBlockEditor({
 
           <button onClick={() => { addBlock(); closeForm(); }}
             disabled={!addName.trim() || addDays.length === 0}
-            className="w-full py-2 rounded-xl bg-surface-2 hover:bg-surface-2 disabled:opacity-40 disabled:cursor-not-allowed text-fg text-sm font-bold transition-colors">
+            className="w-full min-h-[44px] py-2 rounded-xl bg-surface-2 hover:bg-surface-2 disabled:opacity-40 disabled:cursor-not-allowed text-fg text-sm font-bold transition-colors">
             + {t('calendar.addTimeBlock')}
           </button>
         </SettingsCard>
@@ -8116,17 +8119,19 @@ function BirthdayInlineForm({
                   className="w-24 shrink-0"
                 />
               )}
-              <button onClick={() => setReminders(prev => prev.filter((_, i) => i !== idx))} aria-label={t('common.delete')} className="p-1.5 rounded-full hover:bg-surface text-fg-muted hover:text-danger">
+              <Button variant="ghost" size="icon" onClick={() => setReminders(prev => prev.filter((_, i) => i !== idx))} aria-label={t('common.delete')}>
                 <X size={14} aria-hidden="true" />
-              </button>
+              </Button>
             </div>
           ))}
-          <button
+          <Button
             onClick={() => setReminders(prev => [...prev, { preset: '1day' }])}
-            className="text-xs text-icon-pink hover:text-icon-pink font-medium"
+            variant="ghost"
+            size="sm"
+            className="text-xs font-medium"
           >
             + {t('calendar.bdAddReminder')}
-          </button>
+          </Button>
         </div>
       </div>
 
