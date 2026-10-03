@@ -765,7 +765,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                                 <span key={catId} className="text-xs bg-accent-soft text-accent px-2 py-0.5 rounded-md">{tab.label}</span>
                               ) : null;
                             })}
-                            <button onClick={() => setCatPickerKey(key)} className="text-xs text-fg-muted hover:text-fg ms-1">{t('common.edit')}</button>
+                            <Button variant="ghost" size="sm" onClick={() => setCatPickerKey(key)} className="ms-1">{t('common.edit')}</Button>
                           </>
                         )}
                       </div>
