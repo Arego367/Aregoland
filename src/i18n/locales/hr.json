@@ -4596,7 +4596,7 @@
     "desktopUpdateBannerDismissAria": "Zatvori napomenu"
   },
   "groupCall": {
-    "tooMany": "Pozivi su mogući do {{max}} sudionika — ova grupa je veća.",
+    "tooMany": "Pozivi su mogući do {{max}} sudionika, uključujući tebe — ova grupa je veća.",
     "callsDisabled": "Pozivi su kod tebe isključeni.",
     "fallbackName": "Grupa"
   },

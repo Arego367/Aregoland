@@ -4596,7 +4596,7 @@
     "desktopUpdateBannerDismissAria": "Stäng meddelandet"
   },
   "groupCall": {
-    "tooMany": "Samtal går upp till {{max}} deltagare — den här gruppen är större.",
+    "tooMany": "Samtal går upp till {{max}} deltagare, du själv inräknad — den här gruppen är större.",
     "callsDisabled": "Samtal är avstängda hos dig.",
     "fallbackName": "Grupp"
   },

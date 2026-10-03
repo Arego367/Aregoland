@@ -4604,7 +4604,7 @@
     "desktopUpdateBannerDismissAria": "Fermer l'avis"
   },
   "groupCall": {
-    "tooMany": "Les appels vont jusqu'à {{max}} participants — cette réunion est plus grande.",
+    "tooMany": "Les appels vont jusqu'à {{max}} participants, toi compris — cette réunion est plus grande.",
     "callsDisabled": "Les appels sont désactivés chez toi.",
     "fallbackName": "Groupe"
   },

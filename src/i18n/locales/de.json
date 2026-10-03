@@ -6787,7 +6787,7 @@
     "desktopUpdateBannerDismissAria": "Hinweis schließen"
   },
   "groupCall": {
-    "tooMany": "Anrufe gehen bis {{max}} Teilnehmer — diese Runde ist größer.",
+    "tooMany": "Anrufe gehen bis {{max}} Teilnehmer, du eingeschlossen — diese Runde ist größer.",
     "busy": "Es läuft schon ein Anruf. Beende ihn zuerst, dann geht der neue.",
     "callsDisabled": "Anrufe sind bei dir ausgeschaltet.",
     "fallbackName": "Gruppe"

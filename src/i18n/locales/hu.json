@@ -4604,7 +4604,7 @@
     "desktopUpdateBannerDismissAria": "Megjegyzés bezárása"
   },
   "groupCall": {
-    "tooMany": "A hívások legfeljebb {{max}} résztvevőig működnek — ez a társaság ennél nagyobb.",
+    "tooMany": "A hívások legfeljebb {{max}} résztvevőig (veled együtt) működnek — ez a társaság ennél nagyobb.",
     "callsDisabled": "Nálad ki vannak kapcsolva a hívások.",
     "fallbackName": "Csoport"
   },

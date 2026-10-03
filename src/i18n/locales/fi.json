@@ -4604,7 +4604,7 @@
     "desktopUpdateBannerDismissAria": "Sulje ilmoitus"
   },
   "groupCall": {
-    "tooMany": "Puhelut toimivat enintään {{max}} osallistujalle — tämä ryhmä on suurempi.",
+    "tooMany": "Puhelut toimivat enintään {{max}} osallistujalle, sinä mukaan lukien — tämä ryhmä on suurempi.",
     "callsDisabled": "Puhelut on sinulla pois päältä.",
     "fallbackName": "Ryhmä"
   },

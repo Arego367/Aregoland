@@ -4604,7 +4604,7 @@
     "desktopUpdateBannerDismissAria": "إغلاق التنبيه"
   },
   "groupCall": {
-    "tooMany": "المكالمات تدعم حتى {{max}} مشارك — وهذه المجموعة أكبر.",
+    "tooMany": "المكالمات تدعم حتى {{max}} مشارك، بمن فيهم أنت — وهذه المجموعة أكبر.",
     "callsDisabled": "المكالمات مُعطَّلة عندك.",
     "fallbackName": "مجموعة"
   },

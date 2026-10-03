@@ -4596,7 +4596,7 @@
     "desktopUpdateBannerDismissAria": "Zavrieť upozornenie"
   },
   "groupCall": {
-    "tooMany": "Hovory podporujú najviac {{max}} účastníkov — táto skupina je väčšia.",
+    "tooMany": "Hovory podporujú najviac {{max}} účastníkov vrátane teba — táto skupina je väčšia.",
     "callsDisabled": "Hovory máš vypnuté.",
     "fallbackName": "Skupina"
   },

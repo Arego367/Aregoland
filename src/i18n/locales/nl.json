@@ -4596,7 +4596,7 @@
     "desktopUpdateBannerDismissAria": "Melding sluiten"
   },
   "groupCall": {
-    "tooMany": "Oproepen gaan tot {{max}} deelnemers — deze groep is groter.",
+    "tooMany": "Oproepen gaan tot {{max}} deelnemers, jij inbegrepen — deze groep is groter.",
     "callsDisabled": "Oproepen staan bij jou uit.",
     "fallbackName": "Groep"
   },

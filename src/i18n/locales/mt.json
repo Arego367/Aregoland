@@ -4604,7 +4604,7 @@
     "desktopUpdateBannerDismissAria": "Agħlaq l-avviż"
   },
   "groupCall": {
-    "tooMany": "Is-sejħiet jaħdmu sa {{max}} parteċipanti — dan il-grupp huwa akbar.",
+    "tooMany": "Is-sejħiet jaħdmu sa {{max}} parteċipanti, inkluż int — dan il-grupp huwa akbar.",
     "callsDisabled": "Is-sejħiet huma mitfija għalik.",
     "fallbackName": "Grupp"
   },

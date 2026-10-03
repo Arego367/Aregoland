@@ -4596,7 +4596,7 @@
     "desktopUpdateBannerDismissAria": "Zapri obvestilo"
   },
   "groupCall": {
-    "tooMany": "Klici omogočajo do {{max}} udeležencev — ta klic je večji.",
+    "tooMany": "Klici omogočajo do {{max}} udeležencev, vključno s tabo — ta klic je večji.",
     "callsDisabled": "Klici so pri tebi izklopljeni.",
     "fallbackName": "Skupina"
   },

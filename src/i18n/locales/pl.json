@@ -4596,7 +4596,7 @@
     "desktopUpdateBannerDismissAria": "Zamknij komunikat"
   },
   "groupCall": {
-    "tooMany": "Rozmowy obsługują do {{max}} uczestników — ta grupa jest większa.",
+    "tooMany": "Rozmowy obsługują do {{max}} uczestników, łącznie z tobą — ta grupa jest większa.",
     "callsDisabled": "Rozmowy są u Ciebie wyłączone.",
     "fallbackName": "Grupa"
   },

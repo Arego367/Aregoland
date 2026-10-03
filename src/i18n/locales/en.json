@@ -4662,7 +4662,7 @@
     "desktopUpdateBannerDismissAria": "Close notice"
   },
   "groupCall": {
-    "tooMany": "Calls work with up to {{max}} participants — this circle is bigger.",
+    "tooMany": "Calls work with up to {{max}} participants, including you — this circle is bigger.",
     "callsDisabled": "Calls are turned off for you.",
     "fallbackName": "Group"
   },

@@ -4604,7 +4604,7 @@
     "desktopUpdateBannerDismissAria": "Fechar aviso"
   },
   "groupCall": {
-    "tooMany": "As chamadas vão até {{max}} participantes — este grupo é maior.",
+    "tooMany": "As chamadas vão até {{max}} participantes, incluindo você — este grupo é maior.",
     "callsDisabled": "As chamadas estão desligadas para ti.",
     "fallbackName": "Grupo"
   },

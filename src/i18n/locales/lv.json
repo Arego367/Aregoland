@@ -4599,7 +4599,7 @@
     "desktopUpdateBannerDismissAria": "Aizvērt paziņojumu"
   },
   "groupCall": {
-    "tooMany": "Zvani ir iespējami līdz {{max}} dalībniekiem — šī grupa ir lielāka.",
+    "tooMany": "Zvani ir iespējami līdz {{max}} dalībniekiem, ieskaitot tevi — šī grupa ir lielāka.",
     "callsDisabled": "Zvani tev ir izslēgti.",
     "fallbackName": "Grupa"
   },

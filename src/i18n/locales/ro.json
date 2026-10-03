@@ -5256,7 +5256,7 @@
     "desktopUpdateBannerDismissAria": "Închide mesajul"
   },
   "groupCall": {
-    "tooMany": "Apelurile merg până la {{max}} participanți — acest grup este mai mare.",
+    "tooMany": "Apelurile merg până la {{max}} participanți, inclusiv tu — acest grup este mai mare.",
     "callsDisabled": "Apelurile sunt dezactivate la tine.",
     "fallbackName": "Grup"
   },
