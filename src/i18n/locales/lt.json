@@ -282,7 +282,7 @@
     "weekdayShort4": "Kt",
     "weekdayShort5": "Pn",
     "weekdayShort6": "Št",
-    "pocketPayoutWaiting": "Išmokėta {{amount}} — laukiama {{name}} patvirtinimo",
+    "pocketPayoutWaiting": "Išmokėta {{amount}} — laukiama, kol {{name}} patvirtins",
     "pocketPayoutConfirmQ": "Gavote {{amount}}?",
     "pocketReceived": "Gauta",
     "pocketCashRequest": "Nori {{amount}} grynaisiais",

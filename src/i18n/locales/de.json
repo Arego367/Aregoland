@@ -520,7 +520,7 @@
     "weekdayShort4": "Do",
     "weekdayShort5": "Fr",
     "weekdayShort6": "Sa",
-    "pocketPayoutWaiting": "{{amount}} ausgezahlt — wartet auf {{name}}s Bestätigung",
+    "pocketPayoutWaiting": "{{amount}} ausgezahlt — wartet auf die Bestätigung von {{name}}",
     "pocketPayoutConfirmQ": "{{amount}} bekommen?",
     "pocketReceived": "Erhalten",
     "pocketCashRequest": "Möchte {{amount}} in bar",

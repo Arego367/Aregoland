@@ -282,7 +282,7 @@
     "weekdayShort4": "Ce",
     "weekdayShort5": "Pk",
     "weekdayShort6": "Se",
-    "pocketPayoutWaiting": "{{amount}} izmaksāti — gaida {{name}} apstiprinājumu",
+    "pocketPayoutWaiting": "{{amount}} izmaksāti — gaida, kad {{name}} apstiprinās",
     "pocketPayoutConfirmQ": "Saņēmi {{amount}}?",
     "pocketReceived": "Saņemts",
     "pocketCashRequest": "Vēlas {{amount}} skaidrā naudā",

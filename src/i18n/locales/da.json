@@ -282,7 +282,7 @@
     "weekdayShort4": "Tor",
     "weekdayShort5": "Fre",
     "weekdayShort6": "Lør",
-    "pocketPayoutWaiting": "{{amount}} udbetalt — venter på {{name}}s bekræftelse",
+    "pocketPayoutWaiting": "{{amount}} udbetalt — venter på bekræftelse fra {{name}}",
     "pocketPayoutConfirmQ": "Fået {{amount}}?",
     "pocketReceived": "Modtaget",
     "pocketCashRequest": "Vil gerne have {{amount}} kontant",
