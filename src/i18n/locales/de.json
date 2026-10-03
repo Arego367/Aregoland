@@ -4171,8 +4171,8 @@
     "delete": "Löschen",
     "download": "Herunterladen",
     "create": "Anlegen",
-    "confirmDeleteFolder": "Soll der Ordner \"{{name}}\" mit allem Inhalt gelöscht werden?",
-    "confirmDeleteFile": "Soll die Datei \"{{name}}\" in den Papierkorb verschoben werden?",
+    "confirmDeleteFolder": "Soll der Ordner „{{name}}“ mit allem Inhalt gelöscht werden?",
+    "confirmDeleteFile": "Soll die Datei „{{name}}“ in den Papierkorb verschoben werden?",
     "stats": {
       "title": "Wolke-Statistik",
       "desc": "Wie viel liegt in deiner Wolke und welche Art von Dateien.",
@@ -4203,7 +4203,7 @@
       "restoreFolderGone": "Der ursprüngliche Ordner gibt es nicht mehr — diese Datei kann nicht zurückgeholt werden.",
       "purge": "Endgültig löschen",
       "purgeAria": "{{name}} endgültig löschen",
-      "confirmPurge": "Soll \"{{name}}\" endgültig gelöscht werden? Diese Aktion kann nicht rückgängig gemacht werden.",
+      "confirmPurge": "Soll „{{name}}“ endgültig gelöscht werden? Diese Aktion kann nicht rückgängig gemacht werden.",
       "purgeFailed": "Endgültig löschen fehlgeschlagen.",
       "emptyAll": "Alles endgültig löschen",
       "confirmEmptyAll": "Sollen alle Dateien im Papierkorb endgültig gelöscht werden? Diese Aktion kann nicht rückgängig gemacht werden.",
@@ -4519,8 +4519,8 @@
     "delete": "Löschen",
     "download": "Herunterladen",
     "create": "Anlegen",
-    "confirmDeleteFolder": "Soll der Ordner \"{{name}}\" mit allem Inhalt gelöscht werden?",
-    "confirmDeleteFile": "Soll die Datei \"{{name}}\" in den Papierkorb verschoben werden?",
+    "confirmDeleteFolder": "Soll der Ordner „{{name}}“ mit allem Inhalt gelöscht werden?",
+    "confirmDeleteFile": "Soll die Datei „{{name}}“ in den Papierkorb verschoben werden?",
     "trash": {
       "title": "Papierkorb",
       "openAria": "Papierkorb des Hauses öffnen",
@@ -4535,7 +4535,7 @@
       "restoreFolderGone": "Der ursprüngliche Ordner gibt es nicht mehr — diese Datei kann nicht zurückgeholt werden.",
       "purge": "Endgültig löschen",
       "purgeAria": "{{name}} endgültig löschen",
-      "confirmPurge": "Soll \"{{name}}\" endgültig aus dem Haus gelöscht werden? Diese Aktion kann nicht rückgängig gemacht werden.",
+      "confirmPurge": "Soll „{{name}}“ endgültig aus dem Haus gelöscht werden? Diese Aktion kann nicht rückgängig gemacht werden.",
       "purgeFailed": "Endgültig löschen fehlgeschlagen.",
       "emptyAll": "Alles endgültig löschen",
       "confirmEmptyAll": "Sollen alle Dateien im Haus-Papierkorb endgültig gelöscht werden? Diese Aktion kann nicht rückgängig gemacht werden.",
@@ -5359,7 +5359,7 @@
     "reactRestricted": "Nur bestimmte Rollen dürfen hier reagieren.",
     "recording": "Aufnahme läuft...",
     "noMentionResults": "Kein Mitglied gefunden",
-    "largeFileWarning": "\"{{name}}\" ist {{size}} MB groß. Das kann etwas dauern.",
+    "largeFileWarning": "„{{name}}“ ist {{size}} MB groß. Das kann etwas dauern.",
     "sendAnyway": "Trotzdem senden",
     "loadFile": "Datei laden",
     "continueFile": "Weiter laden",
@@ -5372,7 +5372,7 @@
     "networkHelperDesc": "Du hilfst als Netzwerk-Helfer, Nachrichten und Calls im Haus stabil zu verteilen.",
     "useMobileData": "Mobile Daten nutzen",
     "useMobileDataDesc": "Auch mit mobilen Daten als Netzwerk-Helfer aktiv sein",
-    "mobileDataDetected": "Du bist mit mobilen Daten verbunden. Netzwerk-Helfer wurde deaktiviert um dein Datenvolumen zu schonen. Aktiviere \"Mobile Daten nutzen\" wenn du eine Flat hast.",
+    "mobileDataDetected": "Du bist mit mobilen Daten verbunden. Netzwerk-Helfer wurde deaktiviert, um dein Datenvolumen zu schonen. Aktiviere „Mobile Daten nutzen“, wenn du eine Flat hast.",
     "createSpaceInfo": "Aregoland speichert keine Nachrichten, Dateien oder Anrufe. Von jedem Haus kennt der Server seine Kennung, seinen Gründer und den Stand seines Abos. Steht ein Haus in der Suche, kommen Name, Beschreibung, Sprache, Schlagwörter und Mitgliederzahl dazu; dieser Eintrag und Einladungscodes werden nach Inaktivität automatisch gelöscht. Alles andere läuft direkt zwischen euren Geräten. Netzwerk-Helfer in deinem Haus teilen ihre Bandbreite — je mehr dabei sind, desto schneller und stabiler wird alles.",
     "createSpacePremiumHint": "Häuser sind Premium: 1 € pro Monat pro Haus. Die ersten 7 Tage sind gratis — danach lädst du in den Haus-Einstellungen 1 € auf. Ohne Aufladung läuft eine Karenz von 7 Tagen, dann wird das Haus gesperrt und 30 Tage später gelöscht.",
     "createSpaceMenuHint": "Wähle eine Vorlage oder erstelle ein eigenes Haus.",
@@ -6162,7 +6162,7 @@
       },
       {
         "q": "Was passiert mit meinen Nachrichten, wenn ich sie lösche?",
-        "a": "Beim Löschen \"Für beide\" wird ein verschlüsseltes Delete-Signal an das Gerät des Empfängers gesendet. Dort wird die Nachricht aus dem lokalen Speicher entfernt. Wenn der Empfänger offline ist, kommt das Signal erst an, sobald beide Geräte gleichzeitig online sind. Bis dahin bleibt die Nachricht auf dem Empfänger-Gerät."
+        "a": "Beim Löschen „Für beide“ wird ein verschlüsseltes Delete-Signal an das Gerät des Empfängers gesendet. Dort wird die Nachricht aus dem lokalen Speicher entfernt. Wenn der Empfänger offline ist, kommt das Signal erst an, sobald beide Geräte gleichzeitig online sind. Bis dahin bleibt die Nachricht auf dem Empfänger-Gerät."
       },
       {
         "q": "Was ist, wenn mein Handy geklaut wird?",
