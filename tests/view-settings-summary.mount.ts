@@ -51,6 +51,18 @@ export async function mountViewSettings(width: number, rows: { title: string; su
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(null))));
 }
 
+/**
+ * Cut = the laid-out text is wider than its box. Measured on the text itself
+ * (a Range), not with scrollWidth: scrollWidth is rounded to whole pixels and
+ * missed a title shrunk by a fraction of a pixel — enough for the browser to
+ * draw „Ansicht einstell…" (2840n).
+ */
+function cut(el: HTMLElement): boolean {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  return range.getBoundingClientRect().width > el.getBoundingClientRect().width + 0.01;
+}
+
 /** Per row: is the title cut, is the summary cut, does anything leave the button. */
 export function measure(): { titleCut: boolean; summaryCut: boolean; summaryWidth: number; overflow: boolean }[] {
   const host = document.getElementById(HOST_ID)!;
@@ -64,8 +76,8 @@ export function measure(): { titleCut: boolean; summaryCut: boolean; summaryWidt
       return r.left < b.left - 0.5 || r.right > b.right + 0.5;
     });
     return {
-      titleCut: title.scrollWidth > title.clientWidth,
-      summaryCut: summary.scrollWidth > summary.clientWidth,
+      titleCut: cut(title),
+      summaryCut: cut(summary),
       summaryWidth: summary.getBoundingClientRect().width,
       overflow,
     };

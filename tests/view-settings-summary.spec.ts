@@ -42,12 +42,15 @@ for (const width of [360, 390]) {
   });
 
   test(`${width} px: ein zu langer Stand kürzt sich selbst, nicht den Titel`, async ({ page }) => {
-    const [r] = await mount(page, width, [
+    const rows = await mount(page, width, [
+      { title: TITLE, summary: '3 Tage · Mo, Di, Do–Sa · 08:00–20:00' },
       { title: TITLE, summary: '3 Tage · Mo, Di, Do, Fr, Sa · 08:00–20:00' },
     ]);
-    expect(r.titleCut).toBe(false);
-    expect(r.summaryCut).toBe(true);
-    expect(r.overflow).toBe(false);
+    for (const r of rows) {
+      expect(r.titleCut).toBe(false);
+      expect(r.summaryCut).toBe(true);
+      expect(r.overflow).toBe(false);
+    }
   });
 }
 

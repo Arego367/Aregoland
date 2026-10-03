@@ -185,23 +185,28 @@ function SectionRowContent({
   title,
   titleClass,
   subtitle,
+  summaryBeside = false,
 }: {
   variant: SectionVariant;
   leading?: ReactNode;
   title: ReactNode;
   titleClass: string;
   subtitle?: string;
+  /** `inline` mit `summary`: der Titel nimmt nur seine eigene Breite, den Rest bekommt der Stand. */
+  summaryBeside?: boolean;
 }) {
   return (
     <>
       {leading && (
         <div className={variant === "slim" ? "text-fg-muted shrink-0" : "shrink-0"}>{leading}</div>
       )}
-      {/* `inline`: der Titel nimmt seine volle Breite (flex-auto), die
-          Zusammenfassung daneben gibt zuerst nach (shrink-[1000]) — zugeklappt
-          weicht der Stand, nie der Titel (2840). Erst wenn der Stand ganz weg
-          ist, kürzt der Titel selbst. */}
-      <div className={variant === "inline" ? "flex-auto min-w-0" : "flex-1 min-w-0"}>
+      {/* Mit Stand daneben: der Titel steht auf seiner eigenen Breite (flex
+          0 1 auto), der Stand bekommt nur den REST (flex-1, Basis 0) — zugeklappt
+          weicht der Stand, nie der Titel (2840). Erst wenn für den Stand nichts
+          mehr bleibt, kürzt der Titel selbst. Eine Gewichtung über
+          `shrink-[1000]` reichte nicht: der Titel gab dabei Bruchteile eines
+          Pixels ab, und schon das zeichnet „Ansicht einstell…" (2840n). */}
+      <div className={summaryBeside ? "min-w-0" : "flex-1 min-w-0"}>
         {/* Reiner Text bekommt den Titel-Stil; fertig gebauter Inhalt bringt
             sein Aussehen selbst mit (dann ist `ariaLabel` Pflicht). */}
         {typeof title === "string" ? <div className={titleClass}>{title}</div> : title}
@@ -253,7 +258,7 @@ export default function CollapsibleSection({
 
   const chevronClass =
     variant === "slim" || variant === "inline"
-      ? `transition-all ${isOpen ? "rotate-180 text-accent" : "text-fg-muted"}`
+      ? `transition-all shrink-0 ${isOpen ? "rotate-180 text-accent" : "text-fg-muted"}`
       : `text-fg-muted transition-transform shrink-0 ${isOpen ? "rotate-180" : ""}`;
 
   const showInnerBorder = variant === "card";
@@ -286,12 +291,13 @@ export default function CollapsibleSection({
             title={title}
             titleClass={titleClass}
             subtitle={subtitle}
+            summaryBeside={!!summary && variant === "inline"}
           />
           {/* Stand als TEXT, nicht nur farbig (0.3) — zugeklappt sichtbar, was
               eingestellt ist. `aria-hidden` nicht: die Sprachausgabe liest ihn
               als Teil des Kopfes mit. */}
           {summary && variant === "inline" && (
-            <span className="text-xs text-fg-muted truncate min-w-0 shrink-[1000]">{summary}</span>
+            <span className="flex-1 min-w-0 text-xs text-fg-muted truncate text-end">{summary}</span>
           )}
           <ChevronDown size={CHEVRON_SIZE[variant]} className={chevronClass} aria-hidden="true" />
         </button>
