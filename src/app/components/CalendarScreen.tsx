@@ -6234,14 +6234,13 @@ export function EventDetailModal({
         {/* Color bar */}
         <div className={`w-full h-1.5 rounded-full ${colorBgClass(event.color)} mb-4`} />
 
-        <h2 className="text-xl font-bold text-fg mb-1 flex items-center gap-2">
-          {event.title}
-          {event.shielded && (
-            <span title={t('calendar.shieldedHint')}>
-              <EyeOff size={14} className="text-icon-violet shrink-0" />
-            </span>
-          )}
-        </h2>
+        <h2 className="text-xl font-bold text-fg mb-1">{event.title}</h2>
+        {event.shielded && (
+          <p className="flex items-center gap-1.5 text-xs text-icon-violet mb-1">
+            <EyeOff size={14} className="shrink-0" aria-hidden="true" />
+            {t('calendar.shieldedBadge')}
+          </p>
+        )}
         <p className="text-sm text-fg-muted mb-4">
           {dateObj.getDate()}. {MONTHS[dateObj.getMonth()]} {dateObj.getFullYear()}
           {event.duration !== "allday" && ` | ${t('calendar.atTime', { time: event.startTime })}`}

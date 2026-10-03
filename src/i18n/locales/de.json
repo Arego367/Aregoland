@@ -3502,7 +3502,7 @@
     "rsvpMaybe2": "Vielleicht",
     "shieldedToggle": "Nur als „belegt“ zeigen",
     "shieldedDesc": "Andere sehen nur, dass die Zeit belegt ist — nicht Titel, Ort oder Notiz. Verschickt wird der Termin trotzdem an alle, die du einlädst.",
-    "shieldedHint": "Zeigt anderen nur, dass die Zeit belegt ist.",
+    "shieldedBadge": "Nur als „belegt“ gezeigt",
     "shieldedRecipientsTitle": "Wer darf den Inhalt sehen?",
     "shieldedRecipientsDesc": "Ausgewählte sehen Titel und Ort. Alle anderen Eingeladenen bekommen den Termin als „Geblockt HH:MM–HH:MM“.",
     "shieldedRecipientsAllBlocked": "Niemand ausgewählt — alle Eingeladenen sehen nur „Geblockt“.",
