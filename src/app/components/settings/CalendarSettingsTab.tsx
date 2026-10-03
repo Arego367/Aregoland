@@ -81,6 +81,7 @@ import { loadCalendarSpaceFilter, filterBySpaceFilter, loadHiddenGuardianSpaces 
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import type { CalendarEvent, CalendarLayer } from "@/app/types";
 import { writeLocal } from "@/app/lib/local-store";
+import LiveRegion from "@/app/components/LiveRegion";
 import { CALENDAR_EVENTS_KEY as CAL_EVENTS_KEY } from "@/app/lib/calendar-events-store";
 
 const LAYERS_KEY = "aregoland_calendar_layers";
@@ -504,9 +505,12 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                                 {t('childLock.bitteWithdraw')}
                               </Button>
                             </div>
-                            {bitteWithdrawFailed === bitte.spaceId && (
-                              <p role="alert" className="text-xs text-danger">{t('childLock.bitteWithdrawFailed')}</p>
-                            )}
+                            {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
+                            <LiveRegion tone="assertive">
+                              {bitteWithdrawFailed === bitte.spaceId && (
+                                <p className="text-xs text-danger">{t('childLock.bitteWithdrawFailed')}</p>
+                              )}
+                            </LiveRegion>
                           </div>
                         ))}
                       </SettingsCard>

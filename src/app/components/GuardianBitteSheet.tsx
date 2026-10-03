@@ -5,6 +5,7 @@ import { CenteredAlertDialog, AlertDialogTitle } from "@/app/components/ui/AppDi
 import Badge from "./Badge";
 import Button from "./Button";
 import GuardianBitteStateLine from "./GuardianBitteStateLine";
+import LiveRegion from "./LiveRegion";
 import { resolvePeerLabel, resolveContactAlId } from "@/app/lib/app-helpers";
 import { withdrawGuardianBitteAt, type OpenGuardianBitte } from "@/app/lib/guardian-bitte-state";
 import type { ContactBitte } from "@/app/lib/guardian-bitten";
@@ -74,7 +75,10 @@ export default function GuardianBitteSheet({ open, onClose }: {
                 {t("childLock.bitteWithdraw")}
               </Button>
               <p className="text-xs text-fg-muted leading-relaxed">{t("childLock.bitteWithdrawSentence")}</p>
-              {failed && <p role="alert" className="text-xs text-danger">{t("childLock.bitteWithdrawFailed")}</p>}
+              {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
+              <LiveRegion tone="assertive">
+                {failed && <p className="text-xs text-danger">{t("childLock.bitteWithdrawFailed")}</p>}
+              </LiveRegion>
               <Button variant="ghost" block onClick={close}>{t("common.close")}</Button>
             </div>
           </div>

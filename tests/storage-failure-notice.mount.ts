@@ -121,6 +121,12 @@ async function warteBisGelegt(erwarteKarte: boolean): Promise<void> {
  * verworfen, 1445).
  */
 export async function messen(betroffen: boolean): Promise<Befund> {
+  // 2870: the button's 44×44 is measured — without the app stylesheet it is not
+  // there yet, and under load it often is not (the same race as
+  // `support-window-scroll.mount.ts`). The same module the app imports.
+  await import('@/styles/index.css');
+  await document.fonts.ready;
+  await new Promise(resolve => requestAnimationFrame(() => resolve(null)));
   await abraeumen();
 
   resetLocalWriteState();
