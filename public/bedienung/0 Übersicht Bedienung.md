@@ -28,7 +28,7 @@ Die Bedienung ist 1:1 nach den Modulen aufgebaut (Nummerierung wie `1 Contents M
 | `5 Alltag Bedienung.md` | Termine, Aufgaben, Listen, Geburtstage, Stundenplan, Zeitblöcke |
 | `6 Haus Bedienung.md` | Haus mit Räumen und Kanälen — Familie, Schule, Verein, Gemeinde, Firma |
 | `10 Wolke Bedienung.md` | Eigene Wolke + Backup + Datenspeicher-Übersicht + Foto-Backup + Papierkorb + Versionierung — Aregoland verkauft keinen Speicher |
-| `11 Kreis Bedienung.md` | Selbst angelegte Gruppen — Gruppen-Chat/Anruf, Bereiche an/aus, gemeinsame Termine/Aufgaben/Listen, Momente, Pinnwand, Abstimmungen, Kosten teilen, Wer bringt was, Frei-Betrag; **Familie als automatische Gruppe** + Taschengeld |
+| `11 Kreis Bedienung.md` | Selbst angelegte Gruppen — Gruppen-Chat/Anruf, Bereiche an/aus, gemeinsame Termine/Aufgaben/Listen, Momente, Pinnwand, Abstimmungen, Kosten teilen, Wer bringt was, Frei-Betrag; Kinder-Bereich + Taschengeld |
 | `12 Tagebuch Bedienung.md` | Privates Tagebuch — schreiben, Stimmung, Anhänge, Rückblick „An diesem Tag", eigene tägliche Fragen |
 
 Das Modul **Welt** (7) ist als eigener Bildschirm gebaut und über die Dashboard-Kachel erreichbar — kein bloßer Platzhalter. Inhaltlich zeigt es bisher Beispiel-Inhalte. Seine eigene Bedienung bekommt es noch.

@@ -8,7 +8,7 @@ Eine Kreis-Gruppe ist **mehr als ein Chat**. Zu jeder Gruppe gehören — wenn d
 
 Es gibt **keine vorgegebene Sortierung** in Familie und Freunde. Du legst an, was du brauchst.
 
-Eine Gruppe entsteht nicht: die **Familie**. Sobald du ein Kind verknüpfst, ist sie automatisch da.
+Auch eine **Familien-Gruppe** entsteht nicht von selbst. Willst du mit deinen Kindern schreiben, legst du eine ganz normale Gruppe an und wählst die Leute selbst aus — auch Oma oder einen neuen Partner.
 
 ## Was kann ich damit machen?
 
@@ -32,7 +32,9 @@ Auf dem Startbildschirm die **Kreis-Kachel** antippen. Du siehst deine Gruppen a
 
 ### Eine Gruppe anlegen
 
-Oben rechts auf die **drei Punkte** → **Gruppe erstellen**. Wähle die Leute aus. Weiter unten steht die Liste **Bereiche** — dort hakst du an, was die Gruppe können soll. **Standardmäßig ist alles aus**; du schaltest nur ein, was ihr wirklich braucht.
+Oben rechts auf die **drei Punkte** → **Gruppe erstellen**. Gib ihr einen Namen und wähle die Leute aus — fertig. **Standardmäßig sind alle Bereiche aus**; was ihr braucht, schaltest du danach in der Gruppe unter **Gruppe verwalten** ein. Erst dort siehst du die Gruppe vor dir und merkst, was ihr wirklich nutzt.
+
+Bist du **unter 12** und hast einen Verwalter, heißt der Knopf **Um Erlaubnis fragen**: die Gruppe entsteht erst, wenn dein Verwalter Ja sagt. Bis dahin bekommt niemand eine Einladung, und im Kreis steht deine Bitte als wartende Zeile — du kannst sie dort auch zurückziehen.
 
 Gruppen anlegen geht **nur hier im Kreis**. Bestehende Gruppen siehst du weiterhin auch in Menschen.
 
@@ -44,9 +46,9 @@ Jede Gruppe zeigt nur die Bereiche, die zu ihr passen. Drei Regeln:
 2. **Von selbst** — ein Bereich taucht automatisch auf, sobald etwas drin liegt. Pinnt jemand etwas an, ist die Pinnwand da, auch wenn sie niemand eingeschaltet hat.
 3. **Leer bleibt weg** — leere, nicht eingeschaltete Bereiche siehst du gar nicht. Das hält die Karte aufgeräumt.
 
-Unter den Bereichen findest du **Bereiche verwalten**: dort schaltest du jeden Bereich an oder aus.
+Unter den Bereichen findest du **Gruppe verwalten**: ganz oben die **Mitglieder**, darunter schaltest du jeden Bereich an oder aus und ziehst ihn am Griff in deine Reihenfolge, ganz unten steht **Gruppe entfernen**. Die Schalter wirken sofort — speichern musst du nichts.
 
-Im Kopf jedes Bereichs sitzt ein **durchgestrichenes Auge** — damit blendest du ihn **nur für dich** aus. Die anderen sehen ihn weiter. Über **Bereiche verwalten** holst du ihn zurück.
+Im Kopf jedes Bereichs sitzt ein **durchgestrichenes Auge** — damit blendest du ihn **nur für dich** aus. Die anderen sehen ihn weiter. Über **Gruppe verwalten** holst du ihn zurück.
 
 Der Unterschied ist wichtig: **Einschalten gilt für die Gruppe, Ausblenden nur für dich.**
 
@@ -96,7 +98,7 @@ Wenn zwei gleichzeitig **verschiedene** Posten nehmen, überleben beide — da g
 
 ### Frei-Betrag (Budget)
 
-Für das Bild „wir sind ein Paar und jeder hat 200 € im Monat frei". Unter **Bereiche verwalten** → **Budget** einschalten.
+Für das Bild „wir sind ein Paar und jeder hat 200 € im Monat frei". Unter **Gruppe verwalten** → **Budget** einschalten.
 
 **Frei-Betrag einrichten**: Betrag, **monatlich oder wöchentlich**, und an welchem Tag. Ab dann wächst dein Betrag von selbst nach. Mit **+ Ausgabe** buchst du ab, was du ausgegeben hast — oben steht immer, was dir noch bleibt. Eine falsch eingetippte Ausgabe nimmst du mit dem **X** zurück.
 
@@ -112,15 +114,13 @@ Oben in der aufgeklappten Gruppe **Anruf** oder **Video**. Es klingelt bei allen
 
 ### Die Familie
 
-Die Familie ist eine **ganz normale Gruppe** — mit einem Unterschied: **du legst sie nicht an**. Sobald du ein Kind verknüpfst, ist sie da, und **jedes weitere verknüpfte Kind erscheint automatisch** darin. Als Verwalter kannst du zusätzlich noch jemanden einladen.
+Eine Familien-Gruppe legst du an **wie jede andere Gruppe** — sie entsteht nicht von selbst, auch nicht beim Verknüpfen eines Kindes. Du wählst die Leute frei aus. Sie kann alles, was jede Gruppe kann: gemeinsamer Chat, Momente, Termine, Aufgaben, Listen, Anruf und alle Bereiche.
 
-Sie kann alles, was jede Gruppe kann: gemeinsamer Chat, Momente, Termine, Aufgaben, Listen, Anruf — und die Bereiche Pinnwand, Abstimmung, Kosten, Wer bringt was, Budget.
-
-Ganz unten in der Familien-Karte steht der Bereich **Kinder**: je Kind eine Zeile mit dem **Taschengeld** und dem Knopf **Verwalten** (Kind-Profil, Altersfreigabe, Kontakt-Freigaben, Geräte).
+Hast du ein Kind verknüpft, steht im Kreis zusätzlich der Bereich **Kinder**: je Kind eine Zeile mit dem **Taschengeld** und dem Knopf **Verwalten** (Kind-Profil, Altersfreigabe, Kontakt-Freigaben, Geräte). Darunter führt **Familie & Kinder** zur Übersicht mit offenen Anfragen, Zustimmungen und Verlauf.
 
 **Kind hinzufügen** sitzt oben in den drei Punkten.
 
-Willst du mit einem Kind **allein** reden, tippst du es in **Menschen** an — dort hat jedes Kind seinen normalen 1:1-Chat. Im Kreis gibt es dafür bewusst keinen extra Knopf: die Familien-Karte ist der gemeinsame Ort, nicht der private.
+Willst du mit einem Kind **allein** reden, tippst du es in **Menschen** an — dort hat jedes Kind seinen normalen 1:1-Chat. Gemeinsam redet ihr in einer Gruppe, die du dafür anlegst.
 
 ### Taschengeld
 
@@ -134,23 +134,23 @@ Bargeld läuft über beide Seiten, wie eine Quittung: Das Kind fragt an → der 
 
 ## Wichtig zu wissen
 
-* **Nichts liegt auf einem Server.** Momente, Pinnwand, Abstimmungen, Kosten, Wer-bringt-was, Budget, Taschengeld und die Familie reisen **direkt von Gerät zu Gerät**, nur an die Mitglieder der jeweiligen Gruppe. Der Server hebt nichts auf und führt auch keine Liste darüber.
+* **Nichts liegt auf einem Server.** Momente, Pinnwand, Abstimmungen, Kosten, Wer-bringt-was, Budget und Taschengeld reisen **direkt von Gerät zu Gerät**, nur an die Mitglieder der jeweiligen Gruppe. Der Server hebt nichts auf und führt auch keine Liste darüber.
 * **Geteiltes musst du erst annehmen.** Teilt dir jemand etwas — eine Liste, „Wer bringt was", eine Abstimmung, eine Pinnwand, Kosten oder ein Budget —, taucht es bei dir erst auf, nachdem du **„Annehmen"** getippt hast (mehr in **Menschen → Wenn jemand etwas mit dir teilt**). **Ausnahme:** was dein eigener Verwalter mit dir (Kind) teilt, kommt sofort.
 * **Ist jemand gerade aus, wartet die Nachricht bei dir** und geht raus, sobald er wieder da ist. Du musst nichts noch einmal antippen.
 * **Kosten teilen, Budget und Taschengeld bewegen kein Geld.** Es sind Notizbücher — überweisen und bar geben müsst ihr wie bisher selbst.
 * **Momente sind nie öffentlich.** Sie gehen nur an die Gruppe — es gibt keinen Weg, sie in die Welt zu stellen.
 * **Nur echte Mitglieder können etwas eintragen.** Wer nicht in der Gruppe ist, kommt an nichts heran; das prüft jedes Gerät selbst beim Empfang.
-* **Ein Kind mit getrennten Eltern** hat **zwei Familien-Karten** — eine je Haushalt, benannt nach dem Elternteil („Familie von …"). Die beiden Haushalte sehen sich **nicht**: nicht die Momente, nicht die Namen, nicht die Reaktionen. Geteilt wird je Familie getrennt.
-* **Wird es mit Patchwork komplizierter**, nutzt dafür einfach normale Gruppen — die können dasselbe.
+* **Getrennte Eltern oder Patchwork:** jede Gruppe sieht nur, was in ihr geteilt wird. Legt jeder Haushalt seine eigene Gruppe an, sehen sich die beiden Haushalte **nicht** — weder die Momente noch die Reaktionen.
+* **Frühere Familien-Karten bleiben** — sie sind jetzt ganz normale Gruppen, mit allem, was schon drin war.
 * **Pro Kind sind höchstens 2 Verwalter** möglich. Wer sonst mitreden soll, kommt in eine normale Gruppe.
-* **Bei aktiver Kind-Sperre** kann ein Kind trotzdem in der Familien-Karte einen Moment teilen — die Familie ist die engste und sicherste Runde. Neue Gruppen anlegen kann es dann nicht.
+* **Ein Kind unter 12 mit Verwalter** legt keine Gruppe allein an — es fragt um Erlaubnis, und die Gruppe entsteht erst mit dem Ja des Verwalters.
 * **Herzen bei Kindern** sind ausgeblendet, bis der Verwalter „Gefällt-mir" freischaltet.
 * **Momente kannst du in deine eigene Wolke sichern** (Kategorie „Kreis") — verschlüsselt, in deinen eigenen Speicher, nicht zu uns.
 
 ## Häufige Fragen
 
 **Warum sehe ich in einer Gruppe fast nichts?**
-Weil standardmäßig alle Bereiche aus sind. Tippe **Bereiche verwalten** an und schalte ein, was ihr braucht. Oder fang einfach an — sobald etwas drin liegt, taucht der Bereich von selbst auf.
+Weil standardmäßig alle Bereiche aus sind. Tippe **Gruppe verwalten** an und schalte ein, was ihr braucht. Oder fang einfach an — sobald etwas drin liegt, taucht der Bereich von selbst auf.
 
 **Ich habe einen Bereich ausgeblendet — sehen die anderen ihn jetzt auch nicht mehr?**
 Doch. Ausblenden gilt nur für dich. Nur das **Einschalten** wirkt für die ganze Gruppe.
@@ -162,13 +162,13 @@ Nein. Es merkt sich nur, wer wem was schuldet. Bezahlen müsst ihr wie bisher se
 Damit nichts als bezahlt gilt, was nie ankam. Der Schuldner meldet, der Gläubiger bestätigt — beide Seiten sind sich einig. Dasselbe Prinzip wie beim Taschengeld.
 
 **Wo ist der Direkt-Chat mit meinem Kind hin?**
-Nach **Menschen**. Dein Kind ist dort ein ganz normaler Kontakt mit eigenem 1:1-Chat. Im Kreis redet die Familie gemeinsam.
+Nach **Menschen**. Dein Kind ist dort ein ganz normaler Kontakt mit eigenem 1:1-Chat. Gemeinsam redet ihr im Kreis in einer Gruppe, die du anlegst.
 
 **Muss ich die Familien-Gruppe anlegen?**
-Nein. Sie entsteht automatisch beim Verknüpfen des ersten Kindes, und jedes weitere Kind erscheint von selbst darin.
+Ja — sie entsteht nicht von selbst. Leg eine ganz normale Gruppe an und wähl aus, wer dazugehört. Deine alte Familien-Karte bleibt als normale Gruppe erhalten.
 
 **Wir sind getrennte Eltern — sieht der andere Elternteil, was mein Kind mir schickt?**
-Nein. Jeder Haushalt hat seine eigene Familien-Karte, und was dort geteilt wird, bleibt dort. Die beiden Haushalte sehen einander überhaupt nicht.
+Nur, wenn er in derselben Gruppe ist. Was in einer Gruppe geteilt wird, sehen nur ihre Mitglieder. Legt jeder Haushalt seine eigene Gruppe an, sehen sich die beiden nicht.
 
 **Kann jemand mein Budget verändern?**
 Nein. Jeder kann nur sein eigenes einrichten und bebuchen. Fremde Budgets sind nur zum Ansehen — das prüft dein Gerät bei jedem Empfang.
