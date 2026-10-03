@@ -2058,10 +2058,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     Seit 609cm die Settings-„Familie"-Zeile entfiel, war dies für
                     ein Kind sonst nicht mehr erreichbar (Support #84). */}
                 <AddEntryButton className="mt-2" onClick={onLinkGuardian} label={t("kreis.linkGuardian")} />
-                {/* Gemeinsame Termine/Aufgaben/Listen und Momente laufen über eine
-                    ganz normale Gruppe (Aras 1039b) — es gibt keine automatisch
-                    gebildete Familien-Gruppe mehr. */}
-                <p className="text-xs text-fg-muted">{t("kreis.childFamilyHint")}</p>
                 {identity && (
                   <div className="rounded-2xl bg-surface-2 border border-line overflow-hidden">
                     <PocketMoneySection
@@ -2076,6 +2072,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     <FamilyRewardBlock childId={identity.deviceId} childName={ownDisplayName()} />
                   </div>
                 )}
+                {/* Gemeinsame Termine/Aufgaben/Listen und Momente laufen über eine
+                    ganz normale Gruppe (Aras 1039b) — es gibt keine automatisch
+                    gebildete Familien-Gruppe mehr. Steht unter dem Taschengeld (Karte 11.10). */}
+                <p className="text-xs text-fg-muted">{t("kreis.childFamilyHint")}</p>
               </div>
             </CollapsibleSection>
           ) : snapshot.children.length > 0 ? (
