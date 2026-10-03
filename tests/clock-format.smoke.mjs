@@ -12,9 +12,11 @@
 //
 // Läuft als:  npx tsx tests/clock-format.smoke.mjs
 
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import i18n from "../src/i18n/i18n.ts";
 import {
-  appLocale, clockStamp, formatClock, formatClockStamp, parseClockStamp,
+  appLocale, clockStamp, formatClock, formatClockStamp, formatDateTime, parseClockStamp,
 } from "../src/app/lib/clock-format.ts";
 
 let pass = 0;
@@ -57,6 +59,8 @@ await i18n.changeLanguage("en");
 eq(plain(formatClock(late)), "11:50 PM", "en Uhrzeit");
 eq(plain(formatClockStamp("23:50")), "11:50 PM", "en Stempel");
 eq(plain(formatClockStamp("07:05")), "07:05 AM", "en früh");
+ok(/PM/.test(formatDateTime(late, { dateStyle: "short", timeStyle: "short" })),
+  "en Datum+Uhrzeit (Sicherheitsstatus, Update-Pflicht) folgt der App-Sprache");
 
 // ── Unlesbares bleibt, wie es steht ───────────────────────────────────────────
 eq(formatClockStamp(""), "", "leer");
@@ -65,6 +69,22 @@ eq(formatClockStamp("۲۳:۰۵"), "۲۳:۰۵", "fremde Ziffern unverändert");
 eq(parseClockStamp("25:00"), null, "Stunde 25");
 eq(parseClockStamp("13:00 PM"), null, "13 PM");
 eq(parseClockStamp("10:75"), null, "Minute 75");
+
+// ── Kein fest verdrahtetes deutsches Datum mehr (2887d) ───────────────────────
+// Ein `toLocale…String("de-DE")` schreibt Datum oder Uhrzeit unter jeder
+// App-Sprache deutsch. Einzige Ausnahme: die öffentliche Space-Seite
+// (PublicSpace.tsx) — sie hat keine Übersetzung, ihr ganzer Text ist deutsch,
+// das Datum folgt dem Text.
+const HARD_DE = /toLocale(?:Date|Time)?String\(\s*["']de-DE["']/;
+const HARD_DE_OK = new Set(["src/app/components/PublicSpace.tsx"]);
+const walk = (dir) => readdirSync(dir).flatMap((n) => {
+  const p = join(dir, n);
+  return statSync(p).isDirectory() ? walk(p) : /\.(ts|tsx)$/.test(n) ? [p] : [];
+});
+for (const file of walk("src/app")) {
+  if (HARD_DE_OK.has(file)) continue;
+  ok(!HARD_DE.test(readFileSync(file, "utf8")), `fest „de-DE" in ${file}`);
+}
 
 console.log(`clock-format: ${pass} ok, ${fail} fehlgeschlagen`);
 if (fail > 0) process.exit(1);

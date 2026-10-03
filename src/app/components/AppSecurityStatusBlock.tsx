@@ -24,6 +24,7 @@ import { useTranslation } from "@/i18n/react";
 import { serverHost } from "@/app/lib/server-base";
 import { CheckCircle2, ShieldCheck, ShieldAlert, Smartphone, Globe, RefreshCw, Package } from "lucide-react";
 import { useVersionSync } from "@/app/lib/version-sync";
+import { formatDateTime } from "@/app/lib/clock-format";
 import { getBundleIntegrityStatus, getLocalBundleCommit } from "@/app/lib/bundle-integrity";
 import { getShellInfo } from "@/app/lib/native/bridge";
 import { getEditionInfo, formatEdition } from "@/app/lib/edition-version";
@@ -35,7 +36,7 @@ declare const __GIT_HASH__: string;
 declare const __BUILD_DATE__: string;
 
 export function AppSecurityStatusBlock() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const version = useVersionSync();
   const [bundleStatus, setBundleStatus] = useState(getBundleIntegrityStatus());
 
@@ -72,12 +73,11 @@ export function AppSecurityStatusBlock() {
   const lastSync = useMemo(() => {
     if (!version.buildTime) return null;
     try {
-      const d = new Date(version.buildTime);
-      return d.toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
+      return formatDateTime(version.buildTime, { dateStyle: "short", timeStyle: "short" });
     } catch {
       return null;
     }
-  }, [version.buildTime]);
+  }, [version.buildTime, i18n.language]);
 
   return (
     <div

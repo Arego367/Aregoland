@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Download, RefreshCw } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { useVersionSync } from "@/app/lib/version-sync";
+import { formatDateTime } from "@/app/lib/clock-format";
 import Button from "./Button";
 
 /**
@@ -32,7 +33,7 @@ export default function UpdateRequiredScreen() {
   const sub = buildTime
     ? t("version.updateRequiredServerInfo", {
         channel: channel ?? "?",
-        buildTime: new Date(buildTime).toLocaleString("de-DE"),
+        buildTime: formatDateTime(buildTime),
       })
     : null;
 
