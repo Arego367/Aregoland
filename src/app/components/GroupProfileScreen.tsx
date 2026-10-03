@@ -291,6 +291,16 @@ export default function GroupProfileScreen({
             {t("groupProfile.memberCount", { count: members.length, n: members.length })}
           </p>
 
+          {/* 0.1.78: the one sentence, once, at the very top — directly under
+              the name and the member count, above the „Mitglieder" heading
+              (draft „Kein-Mitglied-mehr-2020"). The state arrives while the
+              person may already be here, so the region stands always and is
+              empty otherwise (0.1.13). Damped line, no box, no colour
+              (**P13**), no button. */}
+          <LiveRegion tone="polite" className="mt-3">
+            {membershipEnded && <p className="text-xs text-fg-muted">{membershipEndedSentence(t)}</p>}
+          </LiveRegion>
+
           {/* Action-Buttons */}
           <div className="mt-6 flex items-center gap-3">
             <Button onClick={onStartChat} className="flex-col gap-1 p-3 rounded-2xl min-w-[72px] h-auto font-medium">
@@ -352,13 +362,6 @@ export default function GroupProfileScreen({
               </Button>
             )}
           </header>
-          {/* 0.1.78: once, at the top, where „Mitglied hinzufügen" sits. The
-              state arrives while the person may already be here, so the region
-              stands always and is empty otherwise (0.1.13). Damped line, no
-              box, no colour (**P13**). */}
-          <LiveRegion tone="polite" className="mb-2">
-            {membershipEnded && <p className="text-xs text-fg-muted">{membershipEndedSentence(t)}</p>}
-          </LiveRegion>
           {/* **P14**: Der Grund steht dort, wo es nicht ging. Diese Gruppe trägt
               eine Kennung der alten Sorte (ohne Gründer-Anker), und MEIN eigener
               Mitglieds-Eintrag darin nennt ein Gerät, das nicht mehr zum Konto
