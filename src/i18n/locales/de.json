@@ -4277,10 +4277,10 @@
       "deleteAria": "Version vom {{date}} endgültig löschen",
       "confirmDelete": "Diese alte Version endgültig löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
       "retentionLegend": "Wie lange werden Versionen behalten?",
-      "retentionSourceDefault": "Diese Datei folgt dem Wolke-Default.",
+      "retentionSourceDefault": "Diese Datei folgt der Standardregel der Wolke.",
       "retentionSourceFile": "Für diese Datei ist eine eigene Regel gesetzt.",
       "overrideToggle": "Für diese Datei eigene Regel setzen",
-      "overrideHint": "Wenn aus, gilt der Wolke-Default (siehe Wolke-Einstellungen).",
+      "overrideHint": "Wenn aus, gilt die Standardregel der Wolke (siehe Einstellungen der Wolke).",
       "modeLabel": "Regel",
       "modeAll": "Alle behalten",
       "modeCount": "Letzte N Versionen behalten",
@@ -4290,7 +4290,7 @@
       "applyRetention": "Regel speichern",
       "settings": {
         "heading": "Versionen — Standardregel",
-        "description": "Wenn du eine Datei neu hochlädst, wird die alte Version automatisch behalten. Hier wählst du, wie lange. Pro Datei kannst du die Regel im Versionen-Sheet überschreiben.",
+        "description": "Wenn du eine Datei neu hochlädst, wird die alte Version automatisch behalten. Hier wählst du, wie lange. Pro Datei kannst du die Regel im Versionen-Fenster überschreiben.",
         "save": "Speichern",
         "saved": "Gespeichert.",
         "invalidValue": "Bitte eine ganze Zahl größer als 0 eingeben."
