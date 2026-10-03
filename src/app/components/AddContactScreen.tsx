@@ -455,10 +455,6 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
           <p className={`text-sm text-fg-muted mt-1 break-all ${success.alId ? 'font-mono' : ''}`}>{success.alId ?? t('profile.alIdUnknown')}</p>
         </div>
         <p className="text-sm text-fg-muted">{t('addContact.contactAdded')}</p>
-        <div className="flex items-center gap-2 bg-accent-soft border border-accent/30 rounded-xl px-4 py-2">
-          <ShieldCheck size={14} className="text-accent" />
-          <span className="text-xs text-accent">{t('addContact.p2pReady')}</span>
-        </div>
         {/* Ansage-Bereich steht vorher schon da (0.1.64): die Warnung kommt erst nach
             dem Handshake — sonst bliebe sie stumm. */}
         <LiveRegion tone="polite">

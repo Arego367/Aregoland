@@ -768,7 +768,6 @@
     "enterShortCode": "Saisir le code à 6 chiffres — reçu par SMS, téléphone ou messagerie",
     "checking": "Vérification...",
     "registerFirst": "Veuillez d'abord vous inscrire.",
-    "p2pReady": "Chiffrement P2P prêt",
     "addContact": "Ajouter un contact",
     "scanQRHint": "Scanne le code QR (ou le code court) de l'autre personne",
     "scanQrButton": "Scanner le code QR",

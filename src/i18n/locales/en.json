@@ -803,7 +803,6 @@
     "enterShortCode": "Enter 6-digit code — received via SMS, phone or messenger",
     "checking": "Checking...",
     "registerFirst": "Please register first.",
-    "p2pReady": "P2P encryption ready",
     "addContact": "Add contact",
     "scanQRHint": "Scan the other person's QR code (or short code)",
     "scanQrButton": "Scan QR code",
