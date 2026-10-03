@@ -70,7 +70,7 @@ const ProfileAvatar = forwardRef<HTMLButtonElement, ProfileAvatarProps>(
           {avatar.avatarBase64 ? (
             <img src={avatar.avatarBase64} alt="" className="w-full h-full object-cover" />
           ) : (
-            <span className="text-sm font-bold text-fg select-none" aria-hidden="true">{avatar.initials}</span>
+            <span className="text-sm font-bold select-none" aria-hidden="true">{avatar.initials}</span>
           )}
         </span>
       </button>
