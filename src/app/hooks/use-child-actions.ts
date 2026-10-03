@@ -753,7 +753,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       purgePersonLocally(msg.child_id, { meDeviceId: meinGeraet, zusaetzlicheIds: kindGeraete });
       window.dispatchEvent(new CustomEvent('aregoland-family-refresh'));
       window.dispatchEvent(new CustomEvent('aregoland-contacts-changed'));
-      showFlashToast('Kind wurde aus deiner Familie entfernt.', 'blue');
+      showFlashToast(i18n.t('guardianNotice.aboutChild.removed'), 'blue');
       return;
     }
     if (msg.parent_id) {
@@ -872,7 +872,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       console.warn('[1301e] child_fsk_upgraded nennt kein eigenes Kind — verworfen');
       return;
     }
-    showFlashToast(`Dein Kind hat sich auf FSK ${msg.new_fsk} hochgestuft.`, 'blue', { durationMs: 5000 });
+    showFlashToast(i18n.t('guardianNotice.aboutChild.fskUpgraded', { fsk: msg.new_fsk }), 'blue', { durationMs: 5000 });
   };
 
   // Kind: Vollständiges Profil-Sync vom Verwalter
@@ -1055,10 +1055,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // Bewusst KEIN früher Ausstieg beim AL-ID-Zweig: käme je eine Nachricht mit
     // AL-ID UND Profil-Feldern, gingen die Felder sonst still verloren.
     if (neueAlId) {
-      showFlashToast(`${wer} hat jetzt die AL-ID ${neueAlId}.`, 'blue', { durationMs: 6000 });
+      showFlashToast(i18n.t('guardianNotice.aboutChild.newAlId', { name: wer, alId: neueAlId }), 'blue', { durationMs: 6000 });
       return;
     }
-    showFlashToast('Dein Kind hat sein Profil bearbeitet.', 'blue');
+    showFlashToast(i18n.t('guardianNotice.aboutChild.profileEdited'), 'blue');
   };
 
   // Kind: FSK 18 — Loslösung vom Verwalter
@@ -1085,7 +1085,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         clearChildGuardianState();
         window.dispatchEvent(new Event('aregoland-profile-updated'));
       } catch {}
-      showFlashToast('Du bist jetzt volljährig — dein Konto ist eigenständig!', 'green', { durationMs: 6000 });
+      showFlashToast(i18n.t('guardianNotice.becameAdult'), 'green', { durationMs: 6000 });
     } else {
       // Verwalter: Kind aus linkedChildren entfernen (368i: lokal + an die eigenen
       // Geräte broadcasten, damit das Profil auf allen Geräten verschwindet).
@@ -1441,7 +1441,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       preview: kind === 'message' && typeof msg.preview === 'string' ? msg.preview : undefined,
     });
     showFlashToast(
-      `Jemand möchte ${getChildDisplayName(childId)} erreichen — zum Prüfen antippen.`,
+      i18n.t('guardianNotice.aboutChild.strangerRequest', { name: getChildDisplayName(childId) }),
       'orange',
       { durationMs: 5000, onClick: openFamily },
     );
@@ -1478,7 +1478,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       initiatedByChild: true,
     });
     showFlashToast(
-      `${getChildDisplayName(childId)} möchte jemanden als Kontakt behalten — zum Prüfen antippen.`,
+      i18n.t('guardianNotice.aboutChild.keepContactRequest', { name: getChildDisplayName(childId) }),
       'orange',
       { durationMs: 5000, onClick: openFamily },
     );
@@ -1506,13 +1506,15 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     addChildDecisionNotice({ childId, fromDeviceId: fromId, fromDisplayName: fromName, decision });
 
     const childName = getChildDisplayName(childId);
-    const verb = decision === 'accepted' ? 'angenommen' : decision === 'blocked' ? 'blockiert' : 'abgelehnt';
-    const text = `${childName} hat die Anfrage von ${fromName} ${verb}.`;
+    const textKey = decision === 'accepted' ? 'guardianNotice.aboutChild.decisionAccepted'
+      : decision === 'blocked' ? 'guardianNotice.aboutChild.decisionBlocked'
+      : 'guardianNotice.aboutChild.decisionRejected';
+    const text = i18n.t(textKey, { name: childName, from: fromName });
     showFlashToast(text, decision === 'accepted' ? 'green' : 'orange', { durationMs: 5000 });
     // 873i: Familien-Meldung folgt jetzt Master + Kategorie „Familie" + Ruhezeit
     // (vorher nur der Master-Schalter).
     if (decideNotif('family').show) {
-      postAppNotification('Entscheidung deines Kindes', {
+      postAppNotification(i18n.t('guardianNotice.aboutChild.decisionTitle'), {
         body: text,
         icon: '/favicon.ico',
         tag: `aregoland-child-decision-${childId}-${fromId}-${decision}`,
@@ -1540,14 +1542,15 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     addChildCalendarNotice({ childId, spaceId, spaceName, action });
 
     const childName = getChildDisplayName(childId);
-    const roomLabel = spaceName || 'einen Raum';
-    const verb = action === 'subscribed' ? 'abonniert' : 'nicht mehr abonniert';
-    const text = `${childName} hat den Kalender von „${roomLabel}" ${verb}.`;
+    const textKey = action === 'subscribed'
+      ? (spaceName ? 'guardianNotice.aboutChild.calendarSubscribed' : 'guardianNotice.aboutChild.calendarSubscribedUnnamed')
+      : (spaceName ? 'guardianNotice.aboutChild.calendarUnsubscribed' : 'guardianNotice.aboutChild.calendarUnsubscribedUnnamed');
+    const text = i18n.t(textKey, { name: childName, room: spaceName });
     showFlashToast(text, 'blue', { durationMs: 5000 });
     // 873i: Familien-Meldung folgt jetzt Master + Kategorie „Familie" + Ruhezeit
     // (vorher nur der Master-Schalter).
     if (decideNotif('family').show) {
-      postAppNotification('Kalender-Abo deines Kindes', {
+      postAppNotification(i18n.t('guardianNotice.aboutChild.calendarTitle'), {
         body: text,
         icon: '/favicon.ico',
         tag: `aregoland-child-calendar-${childId}-${spaceId}`,
@@ -1575,12 +1578,12 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     addChildCloudNotice({ childId, provider, label });
 
     const childName = getChildDisplayName(childId);
-    const text = `${childName} hat einen Cloud-Speicher-Dienst hinzugefügt.`;
+    const text = i18n.t('guardianNotice.aboutChild.cloudAdded', { name: childName });
     showFlashToast(text, 'blue', { durationMs: 5000 });
     // 873i: Familien-Meldung folgt jetzt Master + Kategorie „Familie" + Ruhezeit
     // (vorher nur der Master-Schalter).
     if (decideNotif('family').show) {
-      postAppNotification('Cloud-Dienst deines Kindes', {
+      postAppNotification(i18n.t('guardianNotice.aboutChild.cloudTitle'), {
         body: text,
         icon: '/favicon.ico',
         tag: `aregoland-child-cloud-${childId}-${provider}`,
@@ -1605,7 +1608,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const spaceName = typeof msg.space_name === 'string' && msg.space_name ? msg.space_name : '';
     addPendingChildCalendarRequest({ childId, spaceId, spaceName });
     showFlashToast(
-      `${getChildDisplayName(childId)} möchte einen Kalender abonnieren — zum Prüfen antippen.`,
+      i18n.t('guardianNotice.aboutChild.calendarRequest', { name: getChildDisplayName(childId) }),
       'orange',
       { durationMs: 5000, onClick: openFamily },
     );
@@ -1635,7 +1638,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const bundle = msg.bundle && typeof msg.bundle === 'object' ? msg.bundle : undefined;
     addPendingChildSpaceJoinRequest({ childId, spaceId, spaceName, gruenderId, sealed, bundle });
     showFlashToast(
-      `${getChildDisplayName(childId)} möchte einem Haus beitreten — zum Prüfen antippen.`,
+      i18n.t('guardianNotice.aboutChild.spaceJoinRequest', { name: getChildDisplayName(childId) }),
       'orange',
       { durationMs: 5000, onClick: openFamily },
     );
@@ -1660,7 +1663,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // dieser Weg trägt; dann entsteht auch kein Toast.
     if (!addPendingChildFskRequest({ childId, level })) return false;
     showFlashToast(
-      `${getChildDisplayName(childId)} möchte auf Stufe ${level} — zum Prüfen antippen.`,
+      i18n.t('guardianNotice.aboutChild.fskRequest', { name: getChildDisplayName(childId), level }),
       'orange',
       { durationMs: 5000, onClick: openFamily },
     );
@@ -1691,7 +1694,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       members: msg.members,
     });
     showFlashToast(
-      `${getChildDisplayName(childId)} wurde in eine Gruppe eingeladen — zum Prüfen antippen.`,
+      i18n.t('guardianNotice.aboutChild.groupInviteRequest', { name: getChildDisplayName(childId) }),
       'orange',
       { durationMs: 5000, onClick: openFamily },
     );
@@ -1711,7 +1714,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!childId || !requestId || !groupName || !isMyChild(childId)) return false;
     if (!addPendingChildGroupCreateRequest({ childId, requestId, groupName, members: msg.members })) return false;
     showFlashToast(
-      `${getChildDisplayName(childId)} möchte eine Gruppe anlegen — zum Prüfen antippen.`,
+      i18n.t('guardianNotice.aboutChild.groupCreateRequest', { name: getChildDisplayName(childId) }),
       'orange',
       { durationMs: 5000, onClick: openFamily },
     );
