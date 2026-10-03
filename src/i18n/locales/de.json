@@ -1899,7 +1899,7 @@
     "unknownPolicy": "Nachrichten und Anrufe von Unbekannten",
     "unknownPolicyDesc": "Was passiert, wenn jemand schreibt oder anruft, der nicht in deinen Kontakten steht?",
     "unknownPolicyBlock": "Blockieren",
-    "unknownPolicyBlockDesc": "Pakete von Unbekannten werden sofort verworfen — kein Eintrag in der Liste, kein Sound, kein Klingeln.",
+    "unknownPolicyBlockDesc": "Nachrichten und Anrufe von Unbekannten werden sofort verworfen — kein Eintrag in der Liste, kein Sound, kein Klingeln.",
     "unknownPolicyAllow": "Erlauben",
     "unknownPolicyAllowDesc": "Unbekannte erscheinen direkt in deiner Menschen-Liste, deutlich als „Unbekannt“ markiert — du kannst sie blockieren oder zum Kontakt machen.",
     "contactRequestPolicyAllow": "Anfragen erlauben",
