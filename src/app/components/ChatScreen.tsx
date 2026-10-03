@@ -614,6 +614,14 @@ const isPairRoom = (roomId: string) => roomId.includes(':');
 const EMPTY_SENDING_STATES: ChatSendingStates = { states: new Map(), bytesGone: new Set(), nextChangeAt: null };
 
 
+// Gleiche Initialen wie in der Menschen-Liste (MenschenScreen.getInitials).
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  const first = (parts[0]?.[0] ?? "").toUpperCase();
+  const second = (parts[1]?.[0] ?? parts[0]?.[1] ?? "").toUpperCase();
+  return first + second;
+}
+
 export default function ChatScreen({
   chatId, chatName, chatAvatar, isGroup, roomId, onBack, onDeleteContact, onLastMessage, onStartGroupCall,
   chatLockReason, p2pStatus, p2pError, sendP2PMessage, sendP2PFile,
@@ -2385,8 +2393,15 @@ export default function ChatScreen({
           >
             {/* 32 px wie der Avatar-als-Titel in der Verwalter-Ansicht — im Kopf
                 teilen sich Kontakt-Avatar, Name und vier Knöpfe rechts den Platz. */}
-            <div className="w-8 h-8 rounded-full overflow-hidden border border-line shrink-0">
-              <ImageWithFallback src={displayAvatar} alt="" className="w-full h-full object-cover" />
+            {/* 2819: Ohne Bild der gleiche Initialen-Kreis wie in der Menschen-Liste
+                (4.2: der Avatar ist überall derselbe) — ein leeres src zeigte sonst
+                das Kaputt-Bild-Symbol. */}
+            <div className={`w-8 h-8 rounded-full overflow-hidden border border-line shrink-0 ${displayAvatar ? '' : 'bg-icon-blue-solid text-white flex items-center justify-center'}`}>
+              {displayAvatar ? (
+                <ImageWithFallback src={displayAvatar} alt="" className="w-full h-full object-cover" />
+              ) : (
+                <span className="text-xs font-bold select-none" aria-hidden="true">{getInitials(displayName)}</span>
+              )}
             </div>
             <div className="min-w-0">
               {/* Der Kontakt-Name IST der Titel des Kopfs — darum das <h1> hier
