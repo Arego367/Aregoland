@@ -242,6 +242,8 @@ const empfange = baue(empfangsQuelle, {
   hasLocalRowFor: helfer.hasLocalRowFor,
   ...(await import("../src/app/lib/group-invite-uncheckable.ts")),
   ...(await import("../src/app/lib/diagnostics.ts")),
+  // 2820a: the handler stamps receipts with the device clock (`clockStamp`).
+  ...(await import("../src/app/lib/clock-format.ts")),
   setToast: () => {}, setChatListVersion: () => {},
 });
 buehne(typeof empfange === "function", "…und gebaut werden");

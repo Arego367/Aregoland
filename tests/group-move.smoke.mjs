@@ -881,6 +881,8 @@ const empfangsBausteine = {
   hasLocalRowFor: (await import("../src/app/lib/app-helpers.ts")).hasLocalRowFor,
   ...(await import("../src/app/lib/group-invite-uncheckable.ts")),
   ...(await import("../src/app/lib/diagnostics.ts")),
+  // 2820a: the handler stamps receipts with the device clock (`clockStamp`).
+  ...(await import("../src/app/lib/clock-format.ts")),
 };
 delete empfangsBausteine.default;
 const empfangeGruppenEreignis = new Function(

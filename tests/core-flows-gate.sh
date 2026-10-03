@@ -66,6 +66,16 @@
 #      that did not parse, and its green criterion (`tsc --noEmit`) never looked
 #      at the test file; Playwright counts one parse error as a global error.
 #      The cause went to cover sheet 2263 (Junior publishing boundary).
+#   3. 02./03.10.2026, cover sheet 2869 — delivery stood from the last green
+#      deploy a3ef9f5c (run 7584, 02.10. 21:13Z) until the repair; every
+#      gate run from b9b90786 (7587) to 2dbe736e (7697) red. Two causes in a
+#      row: b9b90786 left two sends past the door (delivery-pipeline-wired,
+#      repaired later on main), and c6a705be (2820a) put `clockStamp()` into
+#      the group_event handler while the four tests that cut that handler out
+#      (group-guardian-admission, group-invite-delivery, group-invite-refusal
+#      with its receiver, group-move) never got clock-format.ts into their
+#      scope — a ReferenceError, not a behaviour change. Third entry: the
+#      building form goes to Aras (step to ceo on 2869), no new bolt here.
 #
 # SINCE 1577 THE MAJOR IS THE SAME AS IN PRODUCTION, AND SINCE 2009 THE BUILD
 # LINEAGE TOO. That is not a promise rotting here in a comment: in Phase 0
