@@ -455,7 +455,9 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
               )}
               <div className="flex items-center gap-2 text-fg-muted text-sm flex-wrap justify-center mt-2">
                 {(contact.categories || []).map(catId => {
-                  const label = categoryTabs.find(t => t.id === catId)?.label ?? catId;
+                  // 2822: Standard-Kategorien ohne eigenen Reiter über i18n, nicht als rohe ID.
+                  const label = categoryTabs.find(t => t.id === catId)?.label
+                    ?? t(`menschen.categories.${catId}`, { defaultValue: catId });
                   return <Badge key={catId} tone="accent">{label}</Badge>;
                 })}
               </div>
