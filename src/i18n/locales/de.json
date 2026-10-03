@@ -3986,9 +3986,9 @@
     "editListAria": "Liste {{name}} bearbeiten",
     "editLabel": "Bearbeiten",
     "emptyStateTitle": "Welt ist deine Werkstatt",
-    "emptyStateBody": "Lege deinen ersten Filter oder deine erste Liste an, um Inhalte zu sammeln. Welt zeigt nur, was du selbst eingeladen hast — kein Algorithmus.",
+    "emptyStateBody": "Lege deinen ersten Filter oder deine erste Liste an, um Inhalte zu sammeln. Welt zeigt nur, was du selbst ausgewählt hast — kein Algorithmus.",
     "emptyStateButton": "Anlegen",
-    "createDialogTitle": "Was möchtest du anlegen?",
+    "createDialogTitle": "Was möchtest du anlegen — Filter oder Liste?",
     "createDialogIntro": "Filter sucht Aregoland automatisch in allen Inhalten — Listen füllst du selbst, Stück für Stück.",
     "createFilterTitle": "Filter",
     "createFilterDesc": "Aregoland filtert aus allen Inhalten nach deinen Vorgaben (z. B. ZDF heute, Markus Lanz).",
@@ -4005,7 +4005,7 @@
     "filterSubtitleShows_other": "{{count}} Sendungen",
     "forLater": {
       "title": "Für später",
-      "empty": "noch leer — du kannst Inhalte mit ‚Für später' sammeln"
+      "empty": "Noch leer — sammle Inhalte mit Für später"
     },
     "myHouses": {
       "title": "Meine Häuser",
