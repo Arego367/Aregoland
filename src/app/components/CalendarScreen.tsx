@@ -8517,7 +8517,7 @@ function ConflictModal({
             <AlertTriangle size={18} />
             {t('calendar.conflictModalTitle')}
           </h2>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Schliessen"><X size={18} aria-hidden="true" /></Button>
+          <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('common.close')}><X size={18} aria-hidden="true" /></Button>
         </div>
 
         {altProposals.length > 0 && (

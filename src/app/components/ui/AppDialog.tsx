@@ -55,6 +55,7 @@ import * as React from 'react';
 import { X as XIcon } from 'lucide-react';
 import { createPortal } from 'react-dom';
 
+import { useTranslation } from '@/i18n/react';
 import { cn } from './utils';
 import {
   composeHandlers,
@@ -554,6 +555,7 @@ export function FullScreenDialog(props: FullScreenDialogProps): JSX.Element {
     className,
     children,
   } = props;
+  const { t } = useTranslation();
 
   const bodyPad =
     padding === 'none'
@@ -588,7 +590,7 @@ export function FullScreenDialog(props: FullScreenDialogProps): JSX.Element {
           <button
             type="button"
             onClick={onClose}
-            aria-label="Schliessen"
+            aria-label={t('common.close')}
             className="min-h-[44px] min-w-[44px] -ms-2 flex items-center justify-center rounded-full text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <XIcon size={20} aria-hidden="true" />
