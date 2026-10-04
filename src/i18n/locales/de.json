@@ -4027,7 +4027,7 @@
     "listEditorDeleteConfirmTitle": "Liste löschen?",
     "listEditorDeleteConfirmBody": "„{{name}}“ wird auf allen verknüpften Geräten gelöscht. Die enthaltenen Inhalte bleiben erhalten.",
     "fieldName": "Name",
-    "fieldNamePlaceholder": "z. B. Tagesschau, Politische Talks, Nature-Doku",
+    "fieldNamePlaceholder": "z. B. Tagesschau, Politische Talks, Natur-Doku",
     "fieldNameBuiltinHint": "Die Für-später-Liste ist eingebaut und kann nicht umbenannt werden.",
     "fieldListNamePlaceholder": "z. B. Filme für Sonntag, Kinderbücher",
     "fieldIcon": "Icon",
