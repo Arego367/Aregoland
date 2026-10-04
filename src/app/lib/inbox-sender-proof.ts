@@ -201,6 +201,10 @@ export const INBOX_SENDER_PROOF = {
     why: 'Die eigene AL-ID kommt aus der nachgewiesenen /whoami-Antwort, nicht aus dem Rahmen — sonst schiebt ein Fremder sie ins eigene Profil und in den QR-Code.',
     where: 'askAccountTruth (account-truth.ts) im Zweig, wie der gleichlautende Teilweg im auth_ok (1301b)',
   },
+  support_reply: {
+    kind: 'none',
+    why: 'Reiner Weckruf (2729x): der Zweig liest vom Rahmen nichts, er holt die Antworten mit der eigenen Sitzung dieses Geräts ab. Ein gefälschter Rahmen kostet eine Anfrage; kommt keine neue Antwort zurück, erscheint auch nichts.',
+  },
   cloud_device_mode_changed: {
     kind: 'none',
     why: 'Reiner Weckruf: der Empfänger (CloudDeviceBackupTab) hängt ein refresh() an das Ereignis und liest das detail gar nicht. Seit 1301e reist darum kein Wert mehr mit; ein gefälschter Rahmen kostet eine Anfrage und zeigt danach die Server-Wahrheit.',
