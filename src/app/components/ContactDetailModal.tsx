@@ -512,14 +512,14 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                 <button
                   onClick={() => { if (onStartChat) { onStartChat(contact); onClose(); } }}
                   className="flex flex-col items-center gap-2 group"
-                  title="Nachricht"
+                  title={t('contactDetail.message')}
                 >
                   {/* Glyph auf voll-deckender Fläche trägt deren Aufschrift-Farbe
                       (0.1.2): Palette-Kachel = weiss, Akzent = `accent-fg`. */}
                   <div className={`w-12 h-12 ${isGroup ? 'bg-icon-indigo-solid text-white shadow-icon-indigo/30' : 'bg-accent text-accent-fg shadow-accent/30'} rounded-full flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform`}>
                     <MessageCircle size={24} aria-hidden="true" />
                   </div>
-                  <span className="text-xs text-fg-muted font-medium">{t('chatList.title')}</span>
+                  <span className="text-xs text-fg-muted font-medium">{t('contactDetail.message')}</span>
                 </button>
 
                 <button
