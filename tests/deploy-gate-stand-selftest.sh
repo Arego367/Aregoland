@@ -78,8 +78,9 @@ if len(pruef) != 1:
     sys.exit(1)
 pruef = pruef[0]
 zeilen = code(pruef["run"])
-if not any("core-flows-gate.sh" in l for l in zeilen):
-    nein("Schritt `gate` ruft tests/core-flows-gate.sh nicht — falscher Schritt markiert")
+# 2869as — the gate step checks only build and start since 04.10.2026.
+if not any("build-start-check.sh" in l for l in zeilen):
+    nein("Schritt `gate` ruft scripts/build-start-check.sh nicht — falscher Schritt markiert")
 else:
     ok("Schritt `gate` ist der Schritt, der das Gate faehrt")
 

@@ -139,6 +139,13 @@ jobs:
   # Workflows per SSH auf dem Server (Node und Playwright-Browser da; den
   # Vite-Dienst startet Playwright selbst, auf einem eigenen abgeleiteten Port).
   #
+  # SEIT 2869as (04.10.2026, Aras 2869aq/2608) LAEUFT HIER KEIN TEST-SKRIPT
+  # MEHR: der Job heisst weiter `core-flows-gate` (der Deploy haengt daran und
+  # deploy-watchdog.py kennt den Namen), prueft aber nur noch, ob der Stand
+  # BAUT UND STARTET (scripts/build-start-check.sh). Was davor ueber die
+  # kuratierte Liste steht, ist Geschichte; ob eine Aenderung stimmt, liest der
+  # Tuersteher selbst, bevor sie auf main kommt.
+  #
   # Welchen Stand es prueft, loest das Gate selbst auf (Aufgabe 1909, siehe Kopf):
   # `origin/main` nach dem Fetch, unter dem Bau-Lock. Genau dieser Commit ist die
   # Job-Ausgabe `stand`, und nur er wird im Job `deploy` ausgeliefert.
@@ -286,33 +293,22 @@ jobs:
               # 400 stay.
               ERG_ORDNER=/root/.aregoland-gate-results
               mkdir -p "$ERG_ORDNER"
-              # 2869 — the lander lands only what land-gate.yml tested green on
-              # EXACTLY this commit, and the landing is a fast-forward. Then this
-              # run would test the same tree a second time on the one runner;
-              # it says so and goes on to deploy. A commit without the mark (a
-              # hand push) is tested in full, as before.
+              # 2869 — the Türsteher lands only what land-gate.yml built and
+              # started green on EXACTLY this commit, and the landing is a
+              # fast-forward. Then it is not built a second time here.
               if [ -f "$ERG_ORDNER/$STAND.land-green" ]; then
-                echo "[land-gate] $STAND was tested green before it landed: $(cat "$ERG_ORDNER/$STAND.land-green") — not tested a second time (2869)."
+                echo "[land-gate] $STAND was built and started green before it landed: $(cat "$ERG_ORDNER/$STAND.land-green") — not checked a second time (2869)."
                 exit 0
               fi
-              ERG="$ERG_ORDNER/$STAND.jsonl"
-              : > "$ERG"
               rc=0
-              # 2563aq: the specs that only warn run after the delivery (job
-              # gate-after-delivery); the gate writes them to this list.
-              GATE_PHASE2_WARN=nachher GATE_PHASE2_NACHHER_DATEI="$ERG_ORDNER/$STAND.phase2-nachher" \
-                GATE_ERGEBNIS_DATEI="$ERG" timeout -k 60s 3600s bash tests/core-flows-gate.sh || rc=$?
+              # 2869as — ONLY BUILD AND START (Aras 2869aq, 2608). Until
+              # 04.10.2026 this ran tests/core-flows-gate.sh (~600 scripts,
+              # ~22-51 min); no test script runs automatically any more. A
+              # commit without the land mark (a hand push) gets this check.
+              timeout -k 30s 1200s bash scripts/build-start-check.sh || rc=$?
               if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
-                echo "[gate-timeout] gate ran over 3600s without ending and was aborted."
-                echo "[gate-timeout] This is NOT a red test — something hung."
-                echo "[gate-timeout] The build lock is free again; just trigger it again."
+                echo "[build-start] ran over 1200s and was aborted — NOT a red build, something hung."
               fi
-              # 2457e: the red half of a promotion — every green warning run
-              # with a named mutant, run once more on its mutant. Never changes
-              # the verdict; the probe takes each patch back itself, and the
-              # deploy job resets the checkout to the tested state anyway.
-              # 2563aq: the mutant probe runs after the delivery too (job
-              # gate-after-delivery), behind the warn specs — it stops nothing.
               ls -1t "$ERG_ORDNER" | tail -n +801 | sed "s|^|$ERG_ORDNER/|" | xargs -r rm -f
               exit $rc
             ' 2>&1 | tee /tmp/core-flows-gate.log || rc=$?
@@ -1176,93 +1172,9 @@ jobs:
   # `dist-*/build-run.txt`; der Deploy-Waechter erkennt ihn an diesem Job-Namen
   # und fuehrt ihn als Hand-Weg statt als „ohne gruenes Gate" (Aufgabe 1284c).
   # Wer den Job umbenennt, muss `JOB_HAND` in deploy-watchdog.py mitziehen.
-  # 2563aq — WHAT ONLY WARNS RUNS AFTER THE DELIVERY. Phase 2's warn specs
-  # (the gate wrote them to <state>.phase2-nachher) and the mutant probe: neither
-  # can stop a delivery (A28), and measured 26.09.2026 they were 18 + 8 minutes
-  # of the gate's 51. Same tested state, same build lock, same result file; the
-  # probe stays last, because CC reads a state once its probe file stands. Runs
-  # whether the deploy went or not — the results are evidence either way — and
-  # never turns the run red. Dropped before it starts when a newer state already
-  # superseded it (2563bk: it held the one runner ~20 min in front of the next
-  # push's gate), within a 6-h bound — scripts/gate-after-delivery.sh.
-  gate-after-delivery:
-    needs: [core-flows-gate, deploy]
-    if: always() && needs.core-flows-gate.result == 'success' && needs.core-flows-gate.outputs.stand != ''
-    runs-on: ubuntu-latest
-    steps:
-      - name: Setup SSH
-        run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          # Host-Key robust holen — leere known_hosts (Netz-Hänger) sonst
-          # sofortiges "Host key verification failed" ohne Ausgabe (Fehler #34).
-          keyscan_ok=""
-          for i in 1 2 3 4 5; do
-            ssh-keyscan -p 1612 ${{ secrets.BUILD_HOST }} > /tmp/ssh_keyscan.out 2>/dev/null || true
-            if [ -s /tmp/ssh_keyscan.out ]; then cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
-            echo "[setup-ssh] ssh-keyscan attempt $i without result — retrying in 3s…"; sleep 3
-          done
-          [ -n "$keyscan_ok" ] || { echo "[setup-ssh] host key not retrievable after 5 attempts — aborting instead of a silent SSH error."; exit 1; }
-
-          # ~/.ssh/dssh — SSH mit Wiederholung gegen den Einbruchs-Flood auf
-          # Port 1612. Volle Begruendung und die Messwerte stehen im gleichnamigen
-          # Schritt des Jobs `deploy` weiter unten; hier dieselbe Hilfe, damit ein
-          # weggeworfener Verbindungsversuch nicht das ganze Gate rot faerbt.
-          cat > ~/.ssh/dssh <<'DSSH'
-          #!/bin/bash
-          tries="${DSSH_TRIES:-5}"
-          log=$(mktemp)
-          attempt=1
-          while :; do
-            : > "$log"
-            ssh -E "$log" -i "$HOME/.ssh/deploy_key" -p 1612 \
-                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 "$@"
-            rc=$?
-            # Nur 255 ist ein SSH-eigener Fehler. Jeder andere Ausgang gehoert dem
-            # entfernten Kommando und wird unveraendert durchgereicht.
-            [ "$rc" -ne 255 ] && break
-            [ "$attempt" -ge "$tries" ] && break
-            # Nur wiederholen, wenn die Verbindung nachweislich VOR der Anmeldung
-            # starb — dann kann drueben nichts gelaufen sein und nichts doppelt
-            # passieren. Ein Abbruch MITTEN in der Sitzung bleibt bewusst rot.
-            grep -qE 'kex_exchange_identification|banner exchange|Connection refused|Connection timed out|Operation timed out|No route to host|Network is unreachable|Host is down' "$log" || break
-            case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
-            echo "[dssh] connection refused before authentication (attempt $attempt/$tries) — retrying in ${w}s…" >&2
-            sed 's/^/[dssh]   /' "$log" >&2
-            sleep "$w"
-            attempt=$((attempt + 1))
-          done
-          cat "$log" >&2
-          rm -f "$log"
-          exit "$rc"
-          DSSH
-          chmod +x ~/.ssh/dssh
-
-      # Laeuft auf dem BAU-Server. Die Tests brauchen die ausgelieferte App nicht:
-      # Playwright faehrt seinen eigenen Vite-Dienst hoch, der Zwei-Kontext-Anruf
-      # seinen eigenen Signaling-Unterprozess. Voraussetzung war, dass keine
-      # Pruefung mehr an der Rechenleistung haengt — vier taten das und sind
-      # gehaertet (Tap-Ziel-Messungen warten jetzt auf CSS und Animation,
-      # `tests/stable-box.ts`; die Zeit-Schwellen in signal-qa sind entschaerft).
-      - name: Warn specs and mutant probe on the build server
-        env:
-          STAND: ${{ needs.core-flows-gate.outputs.stand }}
-        run: |
-          ~/.ssh/dssh \
-            ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} "STAND=$STAND bash -s" <<'NACHHER' || true
-          exec 9>/root/.aregoland-build.lock
-          echo "[build-lock] waiting for the shared build lock…"
-          flock -w 5400 9 || { echo "[build-lock] lock not obtained after 5400s — the warn specs and the probe of $STAND do not run."; exit 0; }
-          { echo "[build-lock] Holder: deploy.yml gate-after-delivery, since $(date -Is), pid $$"; } > /root/.aregoland-build.owner || true
-          cd /root/Aregoland || exit 0
-          timeout 300 git fetch origin main || true
-          timeout 300 git reset --hard "$STAND" || { echo "[after-delivery] $STAND not reachable — nothing run."; exit 0; }
-          # 2563bk: dropped when superseded (a newer state is queued), unless no
-          # job has run for 6 h — scripts/gate-after-delivery.sh decides and says why.
-          bash scripts/gate-after-delivery.sh "$STAND" || true
-          exit 0
-          NACHHER
+  # 2869as — the job `gate-after-delivery` (warn specs and the mutant probe
+  # after every delivery) is gone: no test script runs automatically any more
+  # (Aras 2869aq, 2608). scripts/gate-after-delivery.sh stays for a run by hand.
 
   deploy-manual:
     if: github.event_name == 'workflow_dispatch'

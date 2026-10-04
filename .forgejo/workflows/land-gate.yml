@@ -1,24 +1,23 @@
 name: Land gate (one commit before it lands)
 # Live test 2869r: this line came onto main through the Türsteher.
 
-# Cover sheet 2869 (Aras 2869j) — THE GATE BEFORE MAIN.
+# Cover sheet 2869 — THE ONE CHECK BEFORE MAIN.
 #
-# Until 2869 a change landed on main first and deploy.yml ran the core flow
-# gate afterwards; three times a red change stood on main and delivery stopped
-# for everyone (the A20 count in tests/core-flows-gate.sh). Since 2869 one seat
-# lands, the lander (CC, server/lander.ts): it sits each closed change on the
-# current main, pushes that exact commit to `land/<n>` and starts THIS run for
-# it. Only when this run is green does CC let the lander land that commit —
-# fast-forward, so main becomes exactly what was tested here.
+# Since 2869 one seat lands app work on main: the Türsteher (CC,
+# server/lander.ts). It reads each closed change itself — its diff and the
+# cards it touches — and decides green or red (Doku/Agents/Lander.md). What
+# runs here is only what a reading cannot see: does exactly that commit, sat on
+# the current main, BUILD and START (scripts/build-start-check.sh: pnpm build,
+# the signaling server answers /api/health). Only when this run is green may
+# CC land that commit — fast-forward, so main becomes exactly what was built.
 #
-# NO NEW CHECK. This runs tests/core-flows-gate.sh — the same script, the same
-# build server, the same lock, the same environment as the gate in deploy.yml.
-# What it adds is only WHICH commit: the input, not origin/main.
+# NO TEST SCRIPTS (Aras 2869f/j/aq, 2608). Until 04.10.2026 this ran
+# tests/core-flows-gate.sh, about 600 scripts, ~22 min per change: with 39
+# changes waiting that was 14 hours for the queue alone. That is gone.
 #
-# NO DEPLOY, NO ISSUE. A red run here reaches nobody by Forgejo: the lander
-# reads it and gives the change back to whoever built it. A green run leaves a
-# mark on the build server (`<commit>.land-green`) that deploy.yml's gate reads:
-# when exactly that commit lands, it is not tested a second time.
+# NO DEPLOY, NO ISSUE. A red run reaches nobody by Forgejo: the Türsteher reads
+# it and gives the change back. A green run leaves `<commit>.land-green` on the
+# build server; deploy.yml's gate job does not build that commit a second time.
 
 on:
   workflow_dispatch:
@@ -119,15 +118,13 @@ jobs:
           timeout 300 git reset --hard "$COMMIT"
           ERG_ORDNER=/root/.aregoland-gate-results
           mkdir -p "$ERG_ORDNER"
-          ERG="$ERG_ORDNER/$COMMIT.jsonl"
           GRUEN="${ERG_ORDNER:?}/${COMMIT:?}.land-green"
-          : > "$ERG"
           rm -f -- "${GRUEN:?}"
           rc=0
-          GATE_PHASE2_WARN=nachher GATE_PHASE2_NACHHER_DATEI="$ERG_ORDNER/$COMMIT.phase2-nachher" \
-            GATE_ERGEBNIS_DATEI="$ERG" timeout -k 60s 3600s bash tests/core-flows-gate.sh || rc=$?
+          # 2869as — only build and start (Aras 2869aq): no test scripts here.
+          timeout -k 30s 1200s bash scripts/build-start-check.sh || rc=$?
           if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
-            echo "[gate-timeout] gate ran over 3600s and was aborted — NOT a red test, something hung."
+            echo "[build-start] ran over 1200s and was aborted — NOT a red build, something hung."
           fi
           if [ $rc -eq 0 ]; then
             printf '%s\n' "$RUN_URL" > "$GRUEN"

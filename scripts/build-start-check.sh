@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+#
+# BUILD AND START — the one check before main (cover sheet 2869, Aras 2869aq).
+#
+# Not a test. It answers two questions about exactly the checked-out commit:
+# does the app build, and does the signaling server start and answer. Nothing
+# about behaviour: whether a change does what it should is the Türsteher's own
+# reading of its diff and the cards it touches (Doku/Agents/Lander.md). Aras
+# (2869f/j, 2608): no script wall before main — tests/core-flows-gate.sh and
+# its ~600 scripts no longer run on the landing path.
+#
+# Called by .forgejo/workflows/land-gate.yml (on the candidate, before it may
+# land) and by deploy.yml's gate job (on main). Exit 0 = builds and starts.
+#
+#   bash scripts/build-start-check.sh
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 2
+start=$(date +%s)
+schritt() { echo "[build-start] $*"; }
+
+schritt "build: pnpm build (generate, tsc --noEmit, vite build)"
+if ! pnpm build > /tmp/build-start-build.log 2>&1; then
+  schritt "RED — the app does not build. Its last lines:"
+  tail -n 40 /tmp/build-start-build.log
+  exit 1
+fi
+schritt "build green ($(( $(date +%s) - start )) s)"
+
+# The signaling server on a free port, with throwaway data — it must come up
+# and answer /api/health. Its real data and port are never touched.
+DATEN=$(mktemp -d "${TMPDIR:-/tmp}/build-start-XXXXXX")
+PORT=$(node -e 'const s=require("net").createServer();s.listen(0,()=>{console.log(s.address().port);s.close()})')
+schritt "start: signaling server on port $PORT (data in $DATEN)"
+( cd signaling-server && PORT="$PORT" DB_PATH="$DATEN/spaces.db" VERSION_DATA_DIR="$DATEN" \
+    exec node server.js ) > "$DATEN/server.log" 2>&1 &
+PID=$!
+ok=0
+for _ in $(seq 1 60); do
+  if ! kill -0 "$PID" 2>/dev/null; then break; fi
+  if curl -fsS -m 2 "http://127.0.0.1:$PORT/api/health" > /dev/null 2>&1; then ok=1; break; fi
+  sleep 0.5
+done
+kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null
+if [ "$ok" != 1 ]; then
+  schritt "RED — the signaling server did not answer /api/health within 30 s. Its last lines:"
+  tail -n 40 "$DATEN/server.log"
+  rm -rf -- "${DATEN:?}"
+  exit 1
+fi
+rm -rf -- "${DATEN:?}"
+schritt "GREEN — builds and starts ($(( $(date +%s) - start )) s)"
