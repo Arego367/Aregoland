@@ -169,6 +169,9 @@ const A = getNestByteTransport();
 const Ctor = Object.getPrototypeOf(A).constructor;
 function wire(t, me) {
   t.ownDeviceId = me; t.material = material; t.materialSecret = null; t.stopped = false;
+  // Seit 2916f holt der Transport sein Material bei JEDER Nutzung (Rotation);
+  // ohne Konto im Test liefert die Naht das feste Test-Material.
+  t.ensureMaterial = async () => t.material;
   t.getEndpoints = () => []; // KEIN Nest
   t.mesh = {
     reachablePeerIds: () => [...reach[me]],
@@ -601,6 +604,24 @@ link(true);
   const out = `${run.stdout ?? ""}${run.stderr ?? ""}`;
   for (const line of out.split("\n").filter((l) => /^[✓✗] |^\s*WARN-POINT/.test(l))) console.log("  " + line.trim());
   ok("Speicher nicht lesbar: `tests/storage-unreadable.smoke.mjs` grün", run.status === 0 && /alles grün/.test(out));
+}
+
+// ── Schlüssel-Rotation (2916f): nach dem Wechsel des Konto-Geheimnisses liest
+//    der Transport noch, was ein Geschwister mit dem ALTEN Schlüssel schickt —
+//    vorher fielen solche Rahmen still weg, bis zum Neustart.
+{
+  const { encryptString } = await import("../src/app/lib/nest/nest-byte-crypto.ts");
+  const rotated = await deriveNestByteMaterial("e".repeat(64), "secret-1830-neu");
+  const foreign = await deriveNestByteMaterial("e".repeat(64), "fremd");
+  const R = new Ctor();
+  R.material = rotated; R.prevMaterial = material;
+  R.ensureMaterial = async () => R.material;
+  const oldFrame = await encryptString(material.key, "alt");
+  const newFrame = await encryptString(rotated.key, "neu");
+  const strange = await encryptString(foreign.key, "fremd");
+  ok("Rotation: Rahmen mit dem neuen Schlüssel gelesen", (await R.decryptFrame(newFrame.iv, newFrame.ct)) === "neu");
+  ok("Rotation: Rahmen mit dem alten Schlüssel noch gelesen (Schonfrist)", (await R.decryptFrame(oldFrame.iv, oldFrame.ct)) === "alt");
+  ok("Rotation: fremder Schlüssel bleibt draußen", (await R.decryptFrame(strange.iv, strange.ct)) === null);
 }
 
 clearInterval(keep);

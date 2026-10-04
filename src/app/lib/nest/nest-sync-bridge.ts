@@ -18,7 +18,7 @@
  *    wenn sie sich nie gleichzeitig mit dem Ursprungs-Gerät treffen.
  *
  * Krypto: dasselbe HKDF-Material wie der Byte-Transport (Konto-Geheimnis, 662)
- * — Bearer-Token als Ausweis, Bodies AES-GCM (iv||ct+tag). Das Nest ist ein
+ * — je Anfrage unterschrieben (`nest-auth.ts`, 2916f), Bodies AES-GCM (iv||ct+tag). Das Nest ist ein
  * vertrautes Konto-Gerät und entschlüsselt selbst; Nutzer-DATEN verlassen es
  * nie im Klartext.
  *
@@ -37,6 +37,7 @@ import { getNestByteTransport, type NestDeviceEndpoint } from "@/app/lib/nest/ne
 import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
 import { isTauri } from "@/app/lib/tauri-bridge";
 import { logDiag } from "@/app/lib/diagnostics";
+import { nestFetch } from "@/app/lib/nest/nest-auth";
 import { writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
 
 /** Pro Endpunkt: bis zu welcher LOKALEN Engine-Sequenz wurde gepusht. */
@@ -156,15 +157,14 @@ class NestSyncBridge {
       if (since !== maxSeq) { pushed[ep.url] = maxSeq; saveMarker(PUSHED_KEY, pushed); }
       return;
     }
+    const authToken = this.material.authToken;
     const body = await this.encryptJson({ changes });
-    const res = await fetch(ep.url.replace(/\/+$/, "") + "/nest/sync/push", {
+    // Unterschrieben je Anfrage (2916f) — das Token selbst geht nicht mit.
+    const res = await nestFetch(ep.url.replace(/\/+$/, "") + "/nest/sync/push", {
       method: "POST",
-      headers: {
-        "Authorization": `Bearer ${this.material.authToken}`,
-        "Content-Type": "application/octet-stream",
-      },
+      headers: { "Content-Type": "application/octet-stream" },
       body: body as BodyInit,
-    });
+    }, authToken);
     if (!res.ok) {
       logDiag("sync", "nest push failed", `status=${res.status}`);
       return;
@@ -187,9 +187,10 @@ class NestSyncBridge {
     if (!this.material) return;
     const pulled = loadMarker(PULLED_KEY);
     const since = Number.isFinite(pulled[ep.url]) ? pulled[ep.url] : 0;
-    const res = await fetch(
+    const res = await nestFetch(
       ep.url.replace(/\/+$/, "") + "/nest/sync/pull?since=" + encodeURIComponent(String(since)),
-      { headers: { "Authorization": `Bearer ${this.material.authToken}` } },
+      {},
+      this.material.authToken,
     );
     if (!res.ok) {
       logDiag("sync", "nest pull failed", `status=${res.status}`);

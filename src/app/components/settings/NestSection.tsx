@@ -63,6 +63,7 @@ import CollapsibleSection from "../CollapsibleSection";
 import SectionTile, { type SectionTileTone } from "../SectionTile";
 import StatusCard, { type StatusTone } from "../StatusCard";
 import NoticeBox from "../NoticeBox";
+import StorageFailureNotice from "../StorageFailureNotice";
 import LiveRegion from "../LiveRegion";
 import Button from "../Button";
 import ActionRow from "../ActionRow";
@@ -515,6 +516,14 @@ function NestStorageDevicesCard({ t }: { t: TFn }) {
 
   return (
     <>
+      {/* 2916f: Adresse oder Warteschlange konnten auf diesem Gerät nicht
+          abgelegt werden (Speicher voll/gesperrt) — das sagt die Karte, statt
+          dass die Adresse beim nächsten Öffnen still fehlt. */}
+      <StorageFailureNotice
+        keys={["aregoland_nest_endpoints", "aregoland_nest_upload_queue"]}
+        title={t("settings.nestStorageFullTitle")}
+        fullBody={t("settings.nestStorageFullBody")}
+      />
       {endpoints.map((ep) => (
         <NestStorageDeviceCard
           key={ep.url}

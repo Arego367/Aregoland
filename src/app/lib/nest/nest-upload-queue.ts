@@ -14,7 +14,7 @@
  * anderer Halter bestätigt hat), fällt der Eintrag weg.
  */
 
-import { localKey, writeLocal } from "@/app/lib/local-store";
+import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 import type { NestFullInfo } from "@/app/lib/nest/nest-piece-client";
 
 const QUEUE_KEY = localKey("aregoland_nest_upload_queue", {
@@ -58,7 +58,7 @@ export interface NestQueueItem {
 export function loadNestQueue(): NestQueueItem[] {
   if (typeof localStorage === "undefined") return [];
   try {
-    const arr = JSON.parse(localStorage.getItem(QUEUE_KEY) ?? "[]");
+    const arr = JSON.parse(readLocal(QUEUE_KEY) ?? "[]");
     return Array.isArray(arr) ? arr.filter((i) => i && typeof i.hash === "string" && i.targets) : [];
   } catch {
     return [];

@@ -18,6 +18,8 @@
 //   8. Ein Inhalt über NEST_BYTE_MAX_BYTES wird am Stück verweigert (413
 //      use_ranges), in Stücken ausgeliefert.
 //   9. Ein offener Upload ohne Bewegung verfällt nach 7 Tagen.
+//  10. Unterschrift je Anfrage (2916f): gilt nur für Methode+Pfad+Zeit; eine
+//      falsche Uhr bekommt die Nest-Zeit und zählt nicht als Rate-Versuch.
 
 import assert from 'node:assert';
 import { once } from 'node:events';
@@ -235,6 +237,25 @@ async function main() {
   const past = await fetch(`${base}/nest/object/${sha(fileA)}?offset=${fileA.length}&length=10`, { headers: auth });
   assert.strictEqual(past.status, 416, 'Stück hinter dem Ende → 416');
   console.log('  ok  8. am Stück 413 use_ranges, Stücke gehen');
+
+  // ── 10. Unterschrift je Anfrage statt festem Token (2916f) ─────────────────
+  const { createHmac } = await import('node:crypto');
+  const sign = (method, path, t) =>
+    `Nest-Sig t=${t},s=${createHmac('sha256', authToken).update(`${method}\n${path}\n${t}`).digest('hex')}`;
+  const okSig = await call('GET', '/nest/settings', undefined, { Authorization: sign('GET', '/nest/settings', Date.now()) });
+  assert.strictEqual(okSig.status, 200, 'richtige Unterschrift → 200');
+  const otherPath = await call('GET', '/nest/settings', undefined, { Authorization: sign('GET', '/nest/objects', Date.now()) });
+  assert.strictEqual(otherPath.status, 401, 'Unterschrift für einen anderen Pfad → 401');
+  const res = await fetch(`${base}/nest/settings`, { headers: { Authorization: sign('GET', '/nest/settings', Date.now() - 60 * 60 * 1000) } });
+  assert.strictEqual(res.status, 401, 'Unterschrift von vor einer Stunde → 401');
+  assert.strictEqual((await res.json()).error, 'clock_skew', '… als Uhr-Abweichung, nicht als Rate-Versuch');
+  assert.ok(Math.abs(Number(res.headers.get('x-nest-time')) - Date.now()) < 5000, '… mit der Zeit des Nests');
+  for (let i = 0; i < 12; i++) {
+    await fetch(`${base}/nest/settings`, { headers: { Authorization: sign('GET', '/nest/settings', Date.now() - 60 * 60 * 1000) } });
+  }
+  assert.strictEqual((await call('GET', '/nest/settings', undefined, { Authorization: sign('GET', '/nest/settings', Date.now()) })).status, 200,
+    'falsche Uhr sperrt nicht aus (zählt nicht zur Bremse)');
+  console.log('  ok  10. Unterschrift je Anfrage: gilt nur für Pfad und Zeit, Uhr-Abweichung meldet die Nest-Zeit');
 
   stopServer();
 

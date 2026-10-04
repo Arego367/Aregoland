@@ -110,7 +110,7 @@ import { createServer } from 'http';
 import { createHash } from 'crypto';
 import { join } from 'path';
 import { createUploadManager, PIECE_MAX_BYTES } from './nest-uploads.js';
-import { deriveNestByteMaterial, tokenMatches, decryptUploadBody, encryptResponseBody } from './nest-byte-crypto.js';
+import { deriveNestByteMaterial, tokenMatches, signatureMatches, decryptUploadBody, encryptResponseBody } from './nest-byte-crypto.js';
 import { parseStorageLimit } from './storage-quota.js';
 
 const AREAS = new Set(['photos', 'videos', 'documents']);
@@ -150,7 +150,7 @@ const CORS_METHODS = 'GET, PUT, POST, DELETE, OPTIONS';
 const CORS_HEADERS = 'authorization, content-type, x-nest-area, x-nest-hash, x-nest-name, x-nest-mime';
 
 /** Kopfzeilen der Antwort, die die App lesen darf (Gesamtgröße beim Stück-Holen). */
-const CORS_EXPOSE = 'x-nest-size';
+const CORS_EXPOSE = 'x-nest-size, x-nest-time';
 
 /** Höchstgröße des Kopfes, der einen Stück-Upload eröffnet (verschlüsseltes JSON). */
 const UPLOAD_OPEN_MAX_BYTES = 64 * 1024;
@@ -412,14 +412,26 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
         sendJson(res, 429, { ok: false, error: 'too_many_auth_failures' });
         return;
       }
+      const auth = req.headers['authorization'] || '';
+      const given = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+      // Zwei Wege hinein: die Unterschrift je Anfrage (2916f, das Token bleibt
+      // zu Hause) oder — für Apps von vorher — das feste Bearer-Token.
+      const signed = auth.startsWith('Nest-Sig ')
+        ? signatureMatches(authToken, auth, req.method || '', req.url || '')
+        : false;
+      const authed = signed === true || tokenMatches(authToken, given);
+      if (authed) throttle.succeed(ip);
       const deny = () => {
+        // Eine richtige Unterschrift mit falscher Uhr ist kein Rate-Versuch: die
+        // App bekommt die Zeit des Nests und unterschreibt neu.
+        if (signed === 'stale') {
+          res.setHeader('X-Nest-Time', String(Date.now()));
+          sendJson(res, 401, { ok: false, error: 'clock_skew' });
+          return;
+        }
         throttle.fail(ip);
         sendJson(res, 401, { ok: false, error: 'unauthorized' });
       };
-      const auth = req.headers['authorization'] || '';
-      const given = auth.startsWith('Bearer ') ? auth.slice(7) : '';
-      const authed = tokenMatches(authToken, given);
-      if (authed) throttle.succeed(ip);
 
       // ── App-Einstellungen (588b): Name + Speicher-Limit über den Kanal ──────
       if (req.url === '/nest/settings') {

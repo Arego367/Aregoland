@@ -11,7 +11,7 @@
 //
 // Reines Node-`crypto` (Built-in) — KEIN Fremd-Baustein.
 
-import { hkdfSync, createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from 'crypto';
+import { hkdfSync, createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 
 const HKDF_SALT_KEY = 'aregoland-nest-byte-key';
 const HKDF_SALT_AUTH = 'aregoland-nest-byte-auth';
@@ -37,6 +37,27 @@ export function tokenMatches(expected, given) {
   } catch {
     return false;
   }
+}
+
+/** So weit darf die Uhr des Geräts von der des Nests abweichen (2916f). */
+export const SIGNATURE_WINDOW_MS = 10 * 60 * 1000;
+
+/**
+ * Signierte Anmeldung (2916f): statt des festen Bearer-Tokens schickt die App
+ * `Authorization: Nest-Sig t=<ms>,s=<hex>` mit
+ * `s = HMAC-SHA256(authToken, "<METHODE>\n<Pfad+Query>\n<t>")`. Das Token selbst
+ * geht so nie mehr über die Leitung — wer mitliest (eine `http://`-Adresse im
+ * eigenen Netz), bekommt nur eine Unterschrift für GENAU diese Anfrage, die
+ * nach zehn Minuten nichts mehr wert ist. Gibt `true`, `false` (falsch) oder
+ * `'stale'` (Zeit außerhalb des Fensters — die App korrigiert ihre Uhr) zurück.
+ */
+export function signatureMatches(authToken, header, method, path, now = Date.now()) {
+  const m = /^Nest-Sig t=(\d{1,16}),s=([0-9a-f]{64})$/.exec(String(header || ''));
+  if (!m) return false;
+  const t = Number(m[1]);
+  const expected = createHmac('sha256', authToken).update(`${method}\n${path}\n${m[1]}`).digest('hex');
+  if (!tokenMatches(expected, m[2])) return false;
+  return Math.abs(now - t) <= SIGNATURE_WINDOW_MS ? true : 'stale';
 }
 
 /**

@@ -57,7 +57,7 @@ import { DeviceSyncMesh } from "@/app/lib/device-sync-mesh";
 import { enterTransferGate, type TransferKind } from "@/app/lib/transfer-gate";
 import {
   deriveNestByteMaterial, sha256Hex, encryptString, decryptString,
-  encryptBytes, decryptBytes, bytesToBase64, base64ToBytes,
+  encryptBytes, decryptBytes, base64ToBytes,
   type NestByteMaterial,
 } from "@/app/lib/nest/nest-byte-crypto";
 import {
@@ -71,11 +71,11 @@ import { putNestPreview, getNestPreview, dropNestPreview } from "@/app/lib/nest/
 import { getNestPlacements, getNestKnownDeviceIds } from "@/app/lib/nest/nest-placement-sync";
 import {
   putNestByteObject, getNestByteObject, hasNestByteObject, deleteNestByteObject,
-  type NestByteObject,
 } from "@/app/lib/nest/nest-byte-store";
 // 939 — „Auch im Mobilfunk hochladen": bremst nur das SELBSTTÄTIGE Verteilen.
 import { shouldDeferAutoUpload } from "@/app/lib/auto-upload-policy";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
+import { nestFetch } from "@/app/lib/nest/nest-auth";
 import { sha256HexOfBlob } from "@/app/lib/sha256-stream";
 import {
   uploadToNest, downloadFromNest, type NestUploadOutcome,
@@ -322,6 +322,11 @@ class NestByteTransport {
   private material: NestByteMaterial | null = null;
   /** Konto-Geheimnis, aus dem `material` stammt — erkennt eine Rotation (685). */
   private materialSecret: string | null = null;
+  /** Das Material VOR der letzten Rotation — nur zum Lesen, solange Geschwister
+   *  noch mit dem alten Schlüssel schicken (wie device-sync, 2916f). */
+  private prevMaterial: NestByteMaterial | null = null;
+  /** Läuft `start()` gerade? Zwei Aufrufe dürfen keine zwei Meshes bauen (2916f). */
+  private starting: Promise<void> | null = null;
   private ownDeviceId: string | null = null;
   private stopped = true;
   private seedTimer: ReturnType<typeof setInterval> | null = null;
@@ -351,19 +356,27 @@ class NestByteTransport {
 
   async start(): Promise<void> {
     if (!this.stopped) return;
+    if (!this.starting) this.starting = this.doStart().finally(() => { this.starting = null; });
+    return this.starting;
+  }
+
+  private async doStart(): Promise<void> {
     // Browser-Grenze (577k Punkt 4): nur in der nativen App.
     if (!isTauri()) return;
     const eudi = getEudiHash();
     const identity = loadIdentity();
     if (!eudi || !identity) return;
     this.ownDeviceId = identity.deviceId;
-    this.material = await deriveNestByteMaterial(eudi, ensureAccountSecret());
+    // Über ensureMaterial, damit das Geheimnis mitgemerkt wird und eine spätere
+    // Rotation (685) erkannt wird — vorher blieb hier der alte Schlüssel stehen.
+    const material = await this.ensureMaterial();
+    if (!material) return;
     this.stopped = false;
     this.mesh = new DeviceSyncMesh({
       onFrame: (raw, fromPeer) => { void this.onFrame(raw, fromPeer); },
       onPeerReachable: () => { /* Byte-Push ist datei-getrieben, nicht peer-getrieben */ },
     }, ROOM_PREFIX);
-    this.mesh.start(this.material.channelId, this.ownDeviceId);
+    this.mesh.start(material.channelId, this.ownDeviceId);
     await this.seedPeers();
     // Neu verknüpfte Geräte regelmäßig nachziehen (wie device-sync.maybeReseed).
     this.seedTimer = setInterval(() => { void this.seedPeers(); }, 60_000);
@@ -730,7 +743,9 @@ class NestByteTransport {
             window = new Uint8Array(await input.blob.slice(from, Math.min(size, from + MESH_READ_WINDOW_BYTES)).arrayBuffer());
           }
           const slice = window.subarray(from - windowStart, to - windowStart);
-          const enc = await encryptBytes(this.material!.key, slice);
+          const mat = await this.ensureMaterial();
+          if (!mat) return false;
+          const enc = await encryptBytes(mat.key, slice);
           // `ct` ist Base64-Text — seine Länge IST, was über die Leitung geht.
           await pass.bytes(enc.ct.length);
           await this.sendChunk(peerId, { id, idx: i, iv: enc.iv, ct: enc.ct });
@@ -763,21 +778,35 @@ class NestByteTransport {
   // ── Empfangen ────────────────────────────────────────────────────────────────
 
   private async onFrame(raw: string, fromPeer: string): Promise<void> {
-    if (!this.material) return;
-    let outer: OuterFrame;
-    try { outer = JSON.parse(raw); } catch { return; }
-    if (!outer || (outer.t !== "nb" && outer.t !== "nc") || outer.sender === this.ownDeviceId) return;
-    const plain = await decryptString(this.material.key, outer.iv, outer.ct);
-    if (plain === null) return;
-    if (outer.t === "nb") {
-      let msg: ControlMsg;
-      try { msg = JSON.parse(plain); } catch { return; }
-      await this.handleControl(msg, fromPeer);
-    } else {
-      let payload: ChunkPayload;
-      try { payload = JSON.parse(plain); } catch { return; }
-      await this.handleChunk(payload, fromPeer);
+    // Kein Fehler im Empfang darf als unbehandelte Ablehnung hochgehen (2916f):
+    // IndexedDB, Krypto oder ein schiefer Rahmen enden hier, mit Diagnose-Zeile.
+    try {
+      let outer: OuterFrame;
+      try { outer = JSON.parse(raw); } catch { return; }
+      if (!outer || (outer.t !== "nb" && outer.t !== "nc") || outer.sender === this.ownDeviceId) return;
+      const plain = await this.decryptFrame(outer.iv, outer.ct);
+      if (plain === null) return;
+      if (outer.t === "nb") {
+        let msg: ControlMsg;
+        try { msg = JSON.parse(plain); } catch { return; }
+        await this.handleControl(msg, fromPeer);
+      } else {
+        let payload: ChunkPayload;
+        try { payload = JSON.parse(plain); } catch { return; }
+        await this.handleChunk(payload, fromPeer);
+      }
+    } catch (err) {
+      logDiag("sync", "nest byte frame failed", String((err as Error)?.name ?? "error"));
     }
+  }
+
+  /** Mit dem aktuellen Schlüssel entschlüsseln, sonst mit dem vor der Rotation. */
+  private async decryptFrame(iv: string, ct: string): Promise<string | null> {
+    const mat = await this.ensureMaterial();
+    if (!mat) return null;
+    const plain = await decryptString(mat.key, iv, ct);
+    if (plain !== null || !this.prevMaterial) return plain;
+    return decryptString(this.prevMaterial.key, iv, ct);
   }
 
   private async handleControl(msg: ControlMsg, fromPeer: string): Promise<void> {
@@ -853,6 +882,13 @@ class NestByteTransport {
       return;
     }
     if (msg.k === "offer") {
+      // Form prüfen wie im Medien-Zweig: ein falsches `chunks` sprengte sonst
+      // `new Array(…)` oder hielte den Empfang ewig offen (2916f).
+      const shapeOk = typeof msg.hash === "string" && /^[0-9a-f]{64}$/.test(msg.hash) &&
+        Number.isInteger(msg.size) && msg.size >= 0 &&
+        msg.chunks === Math.max(1, Math.ceil(msg.size / CHUNK_RAW_BYTES)) &&
+        (msg.area === "photos" || msg.area === "videos" || msg.area === "documents");
+      if (!shapeOk) { await this.sendControl(fromPeer, { k: "skip", id: msg.id }); return; }
       // Halte ICH diesen Bereich? Nur dann annehmen — ES SEI DENN, ich habe den
       // Inhalt ausdrücklich zurückgefordert (843: `wanted`), dann nehme ich ihn
       // trotz `not-this`/`only-this`-Wahl an (bewusstes Zurückholen).
@@ -881,11 +917,13 @@ class NestByteTransport {
   }
 
   private async handleChunk(payload: ChunkPayload, fromPeer: string): Promise<void> {
-    if (!this.material) return;
     const xfer = this.incoming.get(payload.id);
     if (!xfer || xfer.fromPeer !== fromPeer) return;
     if (payload.idx < 0 || payload.idx >= xfer.parts.length) return;
-    const bytes = await decryptBytes(this.material.key, payload.iv, payload.ct);
+    const mat = await this.ensureMaterial();
+    if (!mat) return;
+    const bytes = (await decryptBytes(mat.key, payload.iv, payload.ct)) ??
+      (this.prevMaterial ? await decryptBytes(this.prevMaterial.key, payload.iv, payload.ct) : null);
     if (!bytes) return;
     xfer.touched = Date.now();
     if (xfer.offer.mediaId) this.touchWantedMedia(xfer.offer.mediaId);
@@ -921,6 +959,17 @@ class NestByteTransport {
       if (ok && xfer.offer.mediaId) this.resolveWantedMedia(xfer.offer.mediaId, { bytes: full, mime: xfer.offer.mime }, "ok");
       else if (ok) this.resolveWanted(hash, full);
     }
+    // Ein gescheiterter Medien-Empfang (falscher Fingerabdruck) hält die Bitte
+    // nicht mehr an diesem Gerät fest: es zählt als Absage, ein anderer Halter
+    // darf liefern — statt 30 s stumm zu warten (2916f).
+    if (!ok && xfer.offer.mediaId) {
+      const w = this.wantedMedia.get(xfer.offer.mediaId);
+      if (w && w.from === fromPeer) {
+        w.from = null;
+        w.refused.add(fromPeer);
+        if (w.refused.size >= w.asked.size) this.resolveWantedMedia(xfer.offer.mediaId, null, "refused");
+      }
+    }
     await this.sendControl(fromPeer, { k: "ack", id: payload.id, hash: xfer.offer.hash, ok });
   }
 
@@ -941,15 +990,19 @@ class NestByteTransport {
   // ── Wire-Helfer ──────────────────────────────────────────────────────────────
 
   private async sendControl(peerId: string, msg: ControlMsg): Promise<void> {
-    if (!this.mesh || !this.material || !this.ownDeviceId) return;
-    const enc = await encryptString(this.material.key, JSON.stringify(msg));
+    if (!this.mesh || !this.ownDeviceId) return;
+    const mat = await this.ensureMaterial();
+    if (!mat) return;
+    const enc = await encryptString(mat.key, JSON.stringify(msg));
     const frame: OuterFrame = { t: "nb", sender: this.ownDeviceId, iv: enc.iv, ct: enc.ct };
     this.mesh.sendTo(peerId, JSON.stringify(frame));
   }
 
   private async sendChunk(peerId: string, payload: ChunkPayload): Promise<void> {
-    if (!this.mesh || !this.material || !this.ownDeviceId) return;
-    const enc = await encryptString(this.material.key, JSON.stringify(payload));
+    if (!this.mesh || !this.ownDeviceId) return;
+    const mat = await this.ensureMaterial();
+    if (!mat) return;
+    const enc = await encryptString(mat.key, JSON.stringify(payload));
     const frame: OuterFrame = { t: "nc", sender: this.ownDeviceId, iv: enc.iv, ct: enc.ct };
     this.mesh.sendTo(peerId, JSON.stringify(frame));
   }
@@ -957,15 +1010,18 @@ class NestByteTransport {
   // ── Speicher-Geräte-Adressen (lokal, P2P-synchronisierbar) ───────────────────
 
   getEndpoints(): NestDeviceEndpoint[] {
+    // Durch die Lese-Tür (2916f): liegt die Adresse nach einem vollen Speicher
+    // nur auf dem Nachhol-Brett, sieht der nächste Leser sie trotzdem.
     try {
-      const arr = JSON.parse(localStorage.getItem(ENDPOINTS_KEY) ?? "[]");
+      const arr = JSON.parse(readLocal(ENDPOINTS_KEY) ?? "[]");
       if (Array.isArray(arr)) return arr.filter((e) => e && typeof e.url === "string");
     } catch { /* leer */ }
     return [];
   }
 
-  setEndpoints(endpoints: NestDeviceEndpoint[]): void {
-    writeLocal(ENDPOINTS_KEY, JSON.stringify(endpoints));
+  /** false = nicht abgelegt (Speicher voll/gesperrt) — die Oberfläche sagt es. */
+  setEndpoints(endpoints: NestDeviceEndpoint[]): boolean {
+    return writeLocal(ENDPOINTS_KEY, JSON.stringify(endpoints));
   }
 
   /** Bindet die Geräte-ID an eine Endpunkt-Adresse (nach GET /nest/settings).
@@ -997,6 +1053,9 @@ class NestByteTransport {
     // nächsten App-Start, ohne dass jemand die Ursache sähe. Darum neu ableiten,
     // sobald sich das Geheimnis geändert hat.
     if (this.material && this.materialSecret === secret) return this.material;
+    // Der alte Schlüssel bleibt zum LESEN: ein Geschwister, das die Rotation
+    // noch nicht hat, schickt weiter damit (2916f). Geschrieben wird nur neu.
+    if (this.material) this.prevMaterial = this.material;
     this.material = await deriveNestByteMaterial(eudi, secret);
     this.materialSecret = secret;
     return this.material;
@@ -1009,9 +1068,9 @@ class NestByteTransport {
     const mat = await this.ensureMaterial();
     if (!mat) return null;
     try {
-      const res = await fetch(url.replace(/\/+$/, "") + "/nest/settings", {
-        headers: { "Authorization": `Bearer ${mat.authToken}` },
-      });
+      const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/settings", {
+        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+      }, mat.authToken);
       if (!res.ok) return null;
       const s = await res.json() as NestSettings;
       if (s && typeof s.deviceId === "string" && s.deviceId) this.bindEndpointDeviceId(url, s.deviceId);
@@ -1039,11 +1098,12 @@ class NestByteTransport {
       const body = new Uint8Array(12 + cipher.byteLength);
       body.set(iv, 0);
       body.set(new Uint8Array(cipher), 12);
-      const res = await fetch(url.replace(/\/+$/, "") + "/nest/settings", {
+      const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/settings", {
         method: "PUT",
-        headers: { "Authorization": `Bearer ${mat.authToken}`, "Content-Type": "application/octet-stream" },
+        headers: { "Content-Type": "application/octet-stream" },
         body,
-      });
+        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+      }, mat.authToken);
       if (!res.ok) return null;
       const s = await res.json() as NestSettings;
       if (s && typeof s.deviceId === "string" && s.deviceId) this.bindEndpointDeviceId(url, s.deviceId);
@@ -1082,12 +1142,12 @@ class NestByteTransport {
       const body = new Uint8Array(12 + cipher.byteLength);
       body.set(iv, 0);
       body.set(new Uint8Array(cipher), 12);
-      const res = await fetch(url.replace(/\/+$/, "") + "/nest/recovery", {
+      const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/recovery", {
         method: "PUT",
-        headers: { "Authorization": `Bearer ${mat.authToken}`, "Content-Type": "application/octet-stream" },
+        headers: { "Content-Type": "application/octet-stream" },
         body,
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      });
+      }, mat.authToken);
       if (res.ok) return "ok";
       return res.status === 409 ? "other_proof" : "failed";
     } catch {
@@ -1104,10 +1164,9 @@ class NestByteTransport {
     const mat = await this.ensureMaterial();
     if (!mat) return null;
     try {
-      const res = await fetch(url.replace(/\/+$/, "") + "/nest/recovery/state", {
-        headers: { "Authorization": `Bearer ${mat.authToken}` },
+      const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/recovery/state", {
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      });
+      }, mat.authToken);
       if (!res.ok) return null;
       const s = await res.json() as { hasVault?: unknown; recoveryId?: unknown };
       return {
@@ -1124,11 +1183,10 @@ class NestByteTransport {
     const mat = await this.ensureMaterial();
     if (!mat) return false;
     try {
-      const res = await fetch(url.replace(/\/+$/, "") + "/nest/recovery", {
+      const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/recovery", {
         method: "DELETE",
-        headers: { "Authorization": `Bearer ${mat.authToken}` },
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      });
+      }, mat.authToken);
       return res.ok;
     } catch {
       return false;
@@ -1143,38 +1201,7 @@ class NestByteTransport {
     return holderIds.filter((id) => id !== this.ownDeviceId && this.mesh!.isReachable(id));
   }
 
-  /** Anzahl konfigurierter immer-an Speicher-Geräte (die „+ M"-Zahl im Status). */
-  storageDeviceCount(): number {
-    return this.getEndpoints().length;
-  }
-
   // ── Rückholweg (843): Liste + Zurückholen von den Nest-Speicher-Geräten ──────
-
-  /**
-   * Bytes eines Objekts lesen — erst lokal (IndexedDB), bei Fehltreffer aus dem
-   * Nest (Speicher-Gerät per HTTP, sonst Halter-Gerät per Mesh). `hint` benennt
-   * ein aus dem Nest geholtes Objekt sauber (area/name/mime); ohne hint neutrale
-   * Werte. Gibt das Objekt inkl. Bytes zurück oder null. Legt NICHTS lokal ab —
-   * dauerhaftes Zurückholen macht `restoreObject`.
-   */
-  async getBytes(
-    hash: string,
-    hint?: { area?: ByteArea; name?: string; mime?: string },
-  ): Promise<NestByteObject | null> {
-    const local = await getNestByteObject(hash);
-    if (local) return local;
-    const blob = await this.fetchBytesFromNest(hash, hint?.mime);
-    if (!blob) return null;
-    return {
-      hash,
-      area: hint?.area ?? "documents",
-      name: hint?.name || hash,
-      mime: hint?.mime || "application/octet-stream",
-      sizeBytes: blob.size,
-      blob,
-      storedAt: new Date().toISOString(),
-    };
-  }
 
   /**
    * Holt einen Inhalt aus dem Nest ZURÜCK und legt ihn lokal ab (IndexedDB) —
@@ -1247,10 +1274,9 @@ class NestByteTransport {
   ): Promise<NestRemoteObject[]> {
     try {
       const q = area ? "?area=" + encodeURIComponent(area) : "";
-      const res = await fetch(ep.url.replace(/\/+$/, "") + "/nest/objects" + q, {
-        headers: { "Authorization": `Bearer ${mat.authToken}` },
+      const res = await nestFetch(ep.url.replace(/\/+$/, "") + "/nest/objects" + q, {
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      });
+      }, mat.authToken);
       if (!res.ok) return [];
       const enc = new Uint8Array(await res.arrayBuffer());
       const plain = await this.decryptResponse(mat.key, enc);
@@ -1410,7 +1436,7 @@ class NestByteTransport {
 
   private recordConfirmed(area: ByteArea, count: number): void {
     try {
-      const all = JSON.parse(localStorage.getItem(CONFIRMED_KEY) ?? "{}");
+      const all = JSON.parse(readLocal(CONFIRMED_KEY) ?? "{}");
       all[area] = { count, at: new Date().toISOString() };
       writeLocal(CONFIRMED_KEY, JSON.stringify(all));
     } catch { /* best-effort */ }
@@ -1470,8 +1496,6 @@ function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
   });
 }
 
-export { bytesToBase64, base64ToBytes };
-
 // ── Singleton ────────────────────────────────────────────────────────────────
 
 let singleton: NestByteTransport | null = null;
@@ -1484,10 +1508,6 @@ export function getNestByteTransport(): NestByteTransport {
 /** Beim App-Start (nach startDeviceSync) aufrufen — nur in der nativen App aktiv. */
 export async function startNestByteTransport(): Promise<void> {
   await getNestByteTransport().start();
-}
-
-export function stopNestByteTransport(): void {
-  singleton?.stop();
 }
 
 /**

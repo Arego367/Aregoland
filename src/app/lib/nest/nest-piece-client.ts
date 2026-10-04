@@ -22,6 +22,7 @@
  */
 
 import { Sha256Stream } from "@/app/lib/sha256-stream";
+import { nestFetch } from "@/app/lib/nest/nest-auth";
 
 /** Gewünschte Stückgröße. Der Daemon darf eine andere festlegen — sie gilt. */
 export const NEST_PIECE_BYTES = 8 * 1024 * 1024;
@@ -81,22 +82,6 @@ export interface NestUploadHooks {
 }
 
 const base = (url: string) => url.replace(/\/+$/, "");
-
-/**
- * `fetch` mit EINEM zweiten Versuch bei einem Netz-Fehler. Nach einem
- * Neustart des Nests trägt die erste Anfrage oft noch eine tote
- * Keep-Alive-Leitung. Jede Anfrage hier ist wiederholbar: öffnen liefert
- * denselben Upload, ein schon gehaltenes Stück wird nicht neu geschrieben,
- * finish und Stand sind Abfragen. Ein Timeout wird NICHT wiederholt.
- */
-async function send(url: string, init: RequestInit): Promise<Response> {
-  try {
-    return await fetch(url, init);
-  } catch (err) {
-    if (init.signal?.aborted) throw err;
-    return fetch(url, init);
-  }
-}
 
 async function seal(key: CryptoKey, plain: Uint8Array): Promise<Uint8Array> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -165,7 +150,8 @@ function parseState(body: Record<string, unknown> | null): UploadState | null {
 export async function uploadToNest(
   url: string, mat: NestPieceMaterial, job: NestUploadJob, hooks: NestUploadHooks = {},
 ): Promise<NestUploadOutcome> {
-  const auth = { "Authorization": `Bearer ${mat.authToken}` };
+  // Unterschrieben je Anfrage (2916f) — das Token selbst geht nicht mit.
+  const send = (u: string, i: RequestInit) => nestFetch(u, i, mat.authToken);
   let uploadId: string | null = job.uploadId ?? null;
   try {
     // 1. Stand holen: bekannte Kennung zuerst (GET), sonst öffnen. Öffnen ist
@@ -174,7 +160,7 @@ export async function uploadToNest(
     let st: UploadState | null = null;
     if (uploadId) {
       const res = await send(`${base(url)}/nest/upload/${uploadId}`, {
-        headers: auth, signal: AbortSignal.timeout(META_TIMEOUT_MS),
+        signal: AbortSignal.timeout(META_TIMEOUT_MS),
       });
       if (res.ok) {
         st = parseState(await readJson(res));
@@ -188,7 +174,7 @@ export async function uploadToNest(
       })));
       const res = await send(`${base(url)}/nest/upload`, {
         method: "POST",
-        headers: { ...auth, "Content-Type": "application/octet-stream" },
+        headers: { "Content-Type": "application/octet-stream" },
         body: head as BodyInit,
         signal: AbortSignal.timeout(META_TIMEOUT_MS),
       });
@@ -215,7 +201,7 @@ export async function uploadToNest(
       await hooks.beforePiece?.(body.length);
       const res = await send(`${base(url)}/nest/upload/${uploadId}/${n}`, {
         method: "PUT",
-        headers: { ...auth, "Content-Type": "application/octet-stream" },
+        headers: { "Content-Type": "application/octet-stream" },
         body: body as BodyInit,
         signal: AbortSignal.timeout(PIECE_TIMEOUT_MS),
       });
@@ -225,13 +211,13 @@ export async function uploadToNest(
 
     // 3. Abschließen — das Nest prüft den Fingerabdruck über das Ganze.
     let res = await send(`${base(url)}/nest/upload/${uploadId}/finish`, {
-      method: "POST", headers: auth, signal: AbortSignal.timeout(META_TIMEOUT_MS + 30_000),
+      method: "POST", signal: AbortSignal.timeout(META_TIMEOUT_MS + 30_000),
     });
     let body = await readJson(res);
     while (res.status === 202) {
       if (hooks.mayContinue && !hooks.mayContinue()) return { kind: "interrupted", uploadId };
       await new Promise((r) => setTimeout(r, VERIFY_POLL_MS));
-      res = await send(`${base(url)}/nest/upload/${uploadId}`, { headers: auth, signal: AbortSignal.timeout(META_TIMEOUT_MS) });
+      res = await send(`${base(url)}/nest/upload/${uploadId}`, { signal: AbortSignal.timeout(META_TIMEOUT_MS) });
       body = await readJson(res);
       if (!res.ok) return { kind: "interrupted", uploadId: null };
       if (body?.state === "verifying") continue;
@@ -254,16 +240,17 @@ export async function uploadToNest(
 /** Der Ganz-Weg für Nester von vor 2916b (`PUT /nest/object`, ganzer Body). */
 async function legacyUpload(url: string, mat: NestPieceMaterial, job: NestUploadJob): Promise<NestUploadOutcome> {
   if (job.blob.size > NEST_LEGACY_MAX_BYTES) return { kind: "interrupted", uploadId: null };
+  const send = (u: string, i: RequestInit) => nestFetch(u, i, mat.authToken);
   const body = await seal(mat.key, new Uint8Array(await job.blob.arrayBuffer()));
   const res = await send(`${base(url)}/nest/object`, {
     method: "PUT",
     headers: {
-      "Authorization": `Bearer ${mat.authToken}`,
       "Content-Type": "application/octet-stream",
       "X-Nest-Area": job.area,
       "X-Nest-Hash": job.hash,
-      "X-Nest-Name": encodeURIComponent(job.name),
-      "X-Nest-Mime": job.mime,
+      // Name und MIME gehen hier NICHT mehr im Klartext mit (2916f) — dieser
+      // Weg ist nur noch für Nester von vor 2916b; der Stück-Weg trägt beides
+      // im verschlüsselten Kopf.
     },
     body: body as BodyInit,
   });
@@ -283,7 +270,8 @@ async function legacyUpload(url: string, mat: NestPieceMaterial, job: NestUpload
 export async function downloadFromNest(
   url: string, mat: NestPieceMaterial, hash: string, opts: { mime?: string; timeoutMs?: number } = {},
 ): Promise<Blob | null> {
-  const auth = { "Authorization": `Bearer ${mat.authToken}` };
+  // Unterschrieben je Anfrage (2916f) — das Token selbst geht nicht mit.
+  const send = (u: string, i: RequestInit) => nestFetch(u, i, mat.authToken);
   const timeout = opts.timeoutMs ?? PIECE_TIMEOUT_MS;
   try {
     const hasher = new Sha256Stream();
@@ -292,7 +280,7 @@ export async function downloadFromNest(
     let size = -1;
     do {
       const res = await send(`${base(url)}/nest/object/${hash}?offset=${offset}&length=${NEST_PIECE_BYTES}`, {
-        headers: auth, signal: AbortSignal.timeout(timeout),
+        signal: AbortSignal.timeout(timeout),
       });
       if (res.status === 404 && offset === 0) return await legacyDownload(url, mat, hash, opts.mime, timeout);
       if (!res.ok) return null;
@@ -316,8 +304,9 @@ export async function downloadFromNest(
 async function legacyDownload(
   url: string, mat: NestPieceMaterial, hash: string, mime: string | undefined, timeout: number,
 ): Promise<Blob | null> {
+  const send = (u: string, i: RequestInit) => nestFetch(u, i, mat.authToken);
   const res = await send(`${base(url)}/nest/object/${hash}`, {
-    headers: { "Authorization": `Bearer ${mat.authToken}` }, signal: AbortSignal.timeout(timeout),
+    signal: AbortSignal.timeout(timeout),
   });
   if (!res.ok) return null;
   const bytes = await open(mat.key, new Uint8Array(await res.arrayBuffer()));

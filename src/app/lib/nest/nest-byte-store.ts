@@ -39,19 +39,6 @@ export interface NestByteObject {
   storedAt: string;
 }
 
-/** Meta eines Objekts ohne die Bytes (für Listen/Status — kein Speicher-Lärm). */
-export type NestByteMeta = Omit<NestByteObject, "blob">;
-
-/** Ein Eintrag, wie er in IndexedDB liegen kann — vor 2916c mit `bytes`. */
-type StoredRow = Omit<NestByteObject, "blob"> & { blob?: Blob; bytes?: Uint8Array };
-
-function fromRow(row: StoredRow | undefined): NestByteObject | null {
-  if (!row) return null;
-  const { bytes, blob, ...meta } = row;
-  const b = blob ?? (bytes ? new Blob([bytes as BlobPart], { type: meta.mime }) : null);
-  return b ? { ...meta, blob: b } : null;
-}
-
 let dbPromise: Promise<IDBDatabase> | null = null;
 
 function openDb(): Promise<IDBDatabase> {
@@ -80,6 +67,16 @@ export async function putNestByteObject(obj: NestByteObject): Promise<void> {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
+}
+
+/** Ein Eintrag, wie er in IndexedDB liegen kann — vor 2916c mit `bytes`. */
+type StoredRow = Omit<NestByteObject, "blob"> & { blob?: Blob; bytes?: Uint8Array };
+
+function fromRow(row: StoredRow | undefined): NestByteObject | null {
+  if (!row) return null;
+  const { bytes, blob, ...meta } = row;
+  const b = blob ?? (bytes ? new Blob([bytes as BlobPart], { type: meta.mime }) : null);
+  return b ? { ...meta, blob: b } : null;
 }
 
 /** Holt ein Objekt (inkl. Bytes) oder `null`. */
@@ -115,29 +112,3 @@ export async function deleteNestByteObject(hash: string): Promise<void> {
   });
 }
 
-/** Alle Objekt-Metas eines Bereichs (ohne Bytes) — für den Sicher-Status. */
-export async function listNestByteMeta(
-  area: Extract<NestArea, "photos" | "videos" | "documents">,
-): Promise<NestByteMeta[]> {
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, "readonly");
-    const req = tx.objectStore(STORE).index("area").getAll(area);
-    req.onsuccess = () => {
-      const rows = (req.result as StoredRow[]) ?? [];
-      resolve(rows.map(({ bytes: _bytes, blob: _blob, ...meta }) => meta));
-    };
-    req.onerror = () => reject(req.error);
-  });
-}
-
-/** Anzahl + Gesamtgröße der lokal gehaltenen Objekte eines Bereichs. */
-export async function nestByteAreaUsage(
-  area: Extract<NestArea, "photos" | "videos" | "documents">,
-): Promise<{ count: number; sizeBytes: number }> {
-  const metas = await listNestByteMeta(area);
-  return {
-    count: metas.length,
-    sizeBytes: metas.reduce((sum, m) => sum + (m.sizeBytes || 0), 0),
-  };
-}

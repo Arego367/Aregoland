@@ -130,6 +130,27 @@ async function main() {
   assert.ok(Buffer.from(await back.arrayBuffer()).equals(fileB), 'dieselben Bytes');
   assert.strictEqual(await downloadFromNest(url, mat, sha(randomBytes(8))), null, 'unbekannt → null');
   console.log('  ok  4. Zurückholen in Stücken: dieselben Bytes');
+
+  // ── 5. Kein festes Token auf der Leitung, Uhr-Abweichung wird nachgeholt ───
+  const { nestFetch } = await import('../src/app/lib/nest/nest-auth.ts');
+  const seen = [];
+  const before = globalThis.fetch;
+  globalThis.fetch = async (u, init) => {
+    seen.push(init.headers.Authorization);
+    if (seen.length === 1) {
+      return new Response('{"ok":false,"error":"clock_skew"}', { status: 401, headers: { 'x-nest-time': String(Date.now() + 3_600_000) } });
+    }
+    return new Response('{}', { status: 200 });
+  };
+  const skewRes = await nestFetch('http://nest.test:1/nest/settings', {}, authToken);
+  globalThis.fetch = before;
+  assert.strictEqual(skewRes.status, 200, 'nach der Nest-Zeit neu unterschrieben → 200');
+  assert.strictEqual(seen.length, 2, 'genau ein zweiter Versuch');
+  assert.ok(seen.every((a) => a.startsWith('Nest-Sig ') && !a.includes(authToken)), 'das Token selbst geht nie mit');
+  const t1 = Number(/t=(\d+)/.exec(seen[0])[1]);
+  const t2 = Number(/t=(\d+)/.exec(seen[1])[1]);
+  assert.ok(t2 - t1 > 3_500_000, 'die zweite Unterschrift trägt die Nest-Zeit');
+  console.log('  ok  5. unterschrieben statt Token; Uhr-Abweichung einmal nachgeholt');
 }
 
 main()
