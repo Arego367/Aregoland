@@ -120,6 +120,40 @@ Ein-Befehl-Installer aus):
 bash daemon/nest/install-proxmox.sh
 ```
 
+## Große Dateien, Abbrüche, volles Nest
+
+**Keine Größen-Grenze für Dateien.** Die App schickt eine Datei in Stücken
+(8 MiB, das Nest darf eine andere Größe festlegen), jedes für sich
+verschlüsselt (`POST /nest/upload`, `PUT /nest/upload/<id>/<n>`, `finish`).
+Das Nest schreibt jedes Stück sofort an seine Stelle in einer Temp-Datei unter
+`<NEST_DATA_DIR>/uploads/` — im Arbeitsspeicher liegt nie mehr als ein Stück.
+Beim Abschluss prüft es den Fingerabdruck über die ganze Datei und übernimmt sie
+in den Speicher (eigene Platte: umbenennen; S3: mehrteiliger Upload). Zurück
+geht es genauso in Stücken (`GET /nest/object/<hash>?offset=&length=`).
+`NEST_BYTE_MAX_BYTES` gilt nur noch für den alten Ein-Stück-Weg älterer Apps.
+
+**Abbrüche.** Reißt die Leitung oder ist das Nest eine Weile aus, macht die App
+beim nächsten Kontakt dort weiter, wo das Nest steht — es merkt sich je Upload,
+welche Stücke da sind, auch über einen Neustart. Ein offener Upload ohne
+Bewegung wird nach 7 Tagen verworfen.
+
+**Volles Nest.** Bevor ein Byte fließt, prüft das Nest, ob die Datei passt: unter
+das Limit aus der App UND auf die Platte (abzüglich 1 GiB Reserve und dessen,
+was laufende Uploads schon zugesagt bekamen). Passt sie nicht, antwortet es mit
+`507` und den Zahlen; die App zeigt „Nest ist voll", behält die Dateien und
+schickt sie, sobald Platz da ist. Läuft die Platte mitten im Upload voll, endet
+nur dieser Upload (`507`), die Temp-Datei wird gelöscht, der Dienst läuft weiter.
+Mit S3 kann das Nest seinen freien Platz nicht messen — dann gilt nur das
+Limit aus der App; die App sagt das in den Einstellungen.
+
+**Anmeldung ohne mitlesbares Token.** Die App unterschreibt jede Anfrage
+(`Authorization: Nest-Sig t=…,s=…`, HMAC über Methode, Pfad und Zeit); das
+Token aus dem Konto-Geheimnis geht dabei nicht über die Leitung, eine
+mitgelesene Unterschrift taugt nur für genau diese Anfrage und zehn Minuten.
+Geht die Uhr des Geräts falsch, antwortet das Nest mit seiner Zeit und die App
+unterschreibt neu. Ältere Apps schicken noch das Bearer-Token — das nimmt das
+Nest weiter an.
+
 ## Konfiguration (`/etc/aregoland-nest.env`)
 
 Vom Installer fest geschrieben — normalerweise nichts von Hand zu ändern:
