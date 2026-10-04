@@ -106,17 +106,17 @@ test('Custom-Rolle: Mitglied hinzufügen und wieder entfernen', async ({ page })
   await page.getByRole('button', { name: /Mitglieder verwalten/ }).last().click();
 
   // Sheet offen, Titel nennt die Rolle.
-  await expect(page.getByText('Mitglieder der Rolle „Lehrer"')).toBeVisible();
+  await expect(page.getByText('Mitglieder der Rolle „Lehrer“')).toBeVisible();
 
   // Berta der Rolle Lehrer hinzufügen.
-  await page.getByRole('button', { name: 'Berta der Rolle „Lehrer" hinzufügen' }).click();
+  await page.getByRole('button', { name: 'Berta der Rolle „Lehrer“ hinzufügen' }).click();
   // Auf die geschriebene Ablage warten statt auf die Uhr.
   // 2339: no navigation can land during this poll — the only reload is the awaited one in setup,
   // and assigning a role does not navigate.
   await expect.poll(() => memberRoles(page, 'user-berta'), { timeout: 10_000 }).toContain('Lehrer');
 
   // Jetzt taucht Berta in „Mit dieser Rolle" auf und kann entfernt werden.
-  await page.getByRole('button', { name: 'Berta aus der Rolle „Lehrer" entfernen' }).click();
+  await page.getByRole('button', { name: 'Berta aus der Rolle „Lehrer“ entfernen' }).click();
   await expect.poll(() => memberRoles(page, 'user-berta'), { timeout: 10_000 }).not.toContain('Lehrer');
   const after = await memberRoles(page, 'user-berta');
   expect(after).not.toContain('Lehrer');
@@ -132,7 +132,7 @@ test('EAA: Add/Remove-Knöpfe benannt, >=44px, Fokus-Ring; Deko aria-hidden', as
 
   await page.getByRole('button', { name: /Mitglieder verwalten/ }).last().click();
 
-  const addBtn = page.getByRole('button', { name: 'Berta der Rolle „Lehrer" hinzufügen' });
+  const addBtn = page.getByRole('button', { name: 'Berta der Rolle „Lehrer“ hinzufügen' });
   await expect(addBtn).toBeVisible();
 
   // Touch-Ziel >= 44px.
