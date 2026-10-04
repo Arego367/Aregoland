@@ -57,7 +57,7 @@ import { isProfileShareSenderAuthorized, acceptSharedAlId } from "@/app/lib/prof
 import { targetForChat, encodeNotificationTarget, deliverNotificationTarget, claimNotificationTapFor } from "@/app/lib/notification-target";
 import { CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
 import { postAppNotification, appIsInForeground, appIsVisible } from "@/app/lib/app-notification";
-import { saveContact, loadContacts, updateContactDisplayName, updateContactAlId } from "@/app/auth/contacts";
+import { saveContact, loadContacts, updateContactDisplayName, updateContactAlId, clearContactDisplayName } from "@/app/auth/contacts";
 import { isDeviceId } from "@/app/auth/crypto";
 import {
   buildMyProfileShare,
@@ -3888,12 +3888,16 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         const removed = removeSharedContactProfile(senderId);
         const accountDeleted = share.reason === 'account_deleted';
         if (accountDeleted) markContactAccountDeleted(senderId);
+        // 2822i: auch den NAMEN räumen — der Share hat ihn in Kontakt und Chat
+        // geschrieben; ohne das blieb „Was B teilt" nach der Löschung stehen.
+        const nameCleared = clearContactDisplayName(senderId);
         const delChat = loadPersistedChats().find((c) => c.id === senderId);
         const hadAvatar = !!delChat?.avatarUrl;
-        if (delChat && hadAvatar) {
-          savePersistedChat({ ...delChat, avatarUrl: '' });
+        const hadName = !!delChat?.name;
+        if (delChat && (hadAvatar || hadName)) {
+          savePersistedChat({ ...delChat, avatarUrl: '', name: '' });
         }
-        if (removed || hadAvatar || accountDeleted) {
+        if (removed || hadAvatar || hadName || nameCleared || accountDeleted) {
           setContactsVersion((v) => v + 1);
           setChatListVersion((v) => v + 1);
         }

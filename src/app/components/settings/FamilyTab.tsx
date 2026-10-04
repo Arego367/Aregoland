@@ -997,6 +997,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // Stand steht darum im Verwalter-Speicher (`setKindStatus` aus dem
   // `child_linked`-Push), nicht in einer Bildschirm-Variable, die ein Wechsel
   // vergisst.
+  // Geräte-ID des Verwalters — nie selbst anzeigen, nur über resolveSenderDisplayName (2822j).
   const parentLinked = getVerwalter()[0] ?? null;
   // 1353d: Die eigene, noch unbestätigte Bitte um eine Verwalter-Verknüpfung. Sie
   // lebt im Speicher (`child-link-pending.ts`), nicht in diesem Bildschirm — sonst
@@ -4544,7 +4545,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   {parentLinked || (loadFsk()?.verified && loadFsk()?.method === "parent") ? (
                     <div className="flex items-center gap-2 justify-center py-2">
                       <Check size={18} className="text-accent" />
-                      <p className="text-sm text-accent">{t('settings.fskParentLinked', { name: parentLinked || t('settings.fskParentDefault') })}</p>
+                      <p className="text-sm text-accent">{t('settings.fskParentLinked', { name: parentLinked ? resolveSenderDisplayName(parentLinked) : t('settings.fskParentDefault') })}</p>
                     </div>
                   ) : parentPending ? (
                     /* 1353d: Die Bitte ist raus — verknüpft ist noch nichts. Was

@@ -413,6 +413,22 @@ export function updateContactDisplayName(deviceId: string, displayName: string):
 }
 
 /**
+ * 2822i (4.24): Leert den Anzeigenamen-Schnappschuss, wenn der Kontakt sein
+ * Profil gelöscht hat. Der Name kam über `profile_share` hierher — bliebe er
+ * stehen, sähe man ihn nach der Löschung weiter. Danach löst die Namens-Kaskade
+ * auf (eigener Spitzname › AL-ID › „Unbekannt"). Kein Broadcast, wie oben.
+ */
+export function clearContactDisplayName(deviceId: string): boolean {
+  if (!deviceId) return false;
+  const all = loadContacts();
+  const idx = all.findIndex((c) => c.deviceId === deviceId);
+  if (idx < 0 || !all[idx].displayName) return false;
+  all[idx] = { ...all[idx], displayName: '' };
+  persistContacts(all);
+  return true;
+}
+
+/**
  * Aufgabe 442 (Forgejo #24): Trägt die öffentliche AL-ID eines bestehenden
  * Kontakts nach. Bestandskontakte vor 359 haben keine AL-ID gespeichert — ohne
  * sie zeigte das Kontakt-Profil die interne Geräte-ID als „Name". Quelle ist

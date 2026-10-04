@@ -69,7 +69,7 @@ localStorage.setItem("aregoland_identity", JSON.stringify({
   deviceId: ME, displayName: "Aras", publicKeyJwk: {},
 }));
 
-const { saveContact, loadContacts, updateContactDisplayName } =
+const { saveContact, loadContacts, updateContactDisplayName, clearContactDisplayName } =
   await import("../src/app/auth/contacts.ts");
 const { resolvePeerLabel, resolvePeerName } = await import("../src/app/lib/app-helpers.ts");
 const { isDeviceId } = await import("../src/app/auth/crypto.ts");
@@ -170,6 +170,19 @@ console.log("\n── 4) Mitgereister Schnappschuss ──");
   ok(resolvePeerLabel(NAMELESS, "   ") === UNKNOWN, "Leerraum ist kein Name");
   ok(resolvePeerName(NAMELESS, NAMELESS) === UNKNOWN,
     "dasselbe für die teilbare Fassung (die reist mit und darf keine Kennung tragen)");
+}
+
+console.log("\n── 5) Profil gelöscht (2822i, 4.24): der geteilte Name geht mit ──");
+{
+  store.clear();
+  localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: ME, displayName: "Aras", publicKeyJwk: {} }));
+  saveContact(contact(WITH_AL, "Prüf-B2", { alId: "AL-XY7Q" }));
+  saveContact(contact(NAMELESS, "Prüf-C"));
+  ok(clearContactDisplayName(WITH_AL) === true, "Löschung räumt den gespeicherten Namen");
+  ok(stored(WITH_AL).displayName === "", "danach steht kein Name mehr im Kontakt");
+  ok(resolvePeerLabel(WITH_AL) === "AL-XY7Q", "die Anzeige fällt auf die AL-ID zurück, nicht auf den alten Namen");
+  ok(clearContactDisplayName(WITH_AL) === false, "ein zweites Mal ist nichts zu räumen");
+  ok(stored(NAMELESS).displayName === "Prüf-C", "andere Kontakte bleiben unberührt");
 }
 
 console.log(failed === 0 ? "\nAlles grün." : `\n${failed} fehlgeschlagen`);
