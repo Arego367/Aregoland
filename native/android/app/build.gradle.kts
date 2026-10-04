@@ -70,7 +70,10 @@ android {
         // eu.aregoland.app is stage 4 of the plan and keeps the person's data
         // only with the same signing key, origin and data folder (0.91).
         applicationId = "eu.aregoland.app.kotlin"
-        minSdk = 24
+        // Android 13 at the least (Aras, 2711n): the notification permission is
+        // a run-time one on every device the shell installs on, and the shell
+        // carries no path for older ones. The Tauri build keeps its own minimum.
+        minSdk = 33
         targetSdk = 36
         versionCode = 2
         versionName = "stage2"

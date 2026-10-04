@@ -28,7 +28,8 @@ import java.io.File
  *
  * Besides the commands, the activity gives the page what wry gives it in
  * Tauri: camera and microphone for calls (asked at run time, then granted to
- * the page's own origin only), the file picker, and the `regal` scheme.
+ * the page's own origin only), the file picker, and the `regal` scheme. It
+ * also asks for the notification permission (Android 13 minimum, 2711n).
  */
 class MainActivity : Activity() {
 
@@ -90,6 +91,12 @@ class MainActivity : Activity() {
         if (savedInstanceState == null || view.restoreState(savedInstanceState) == null) {
             view.loadUrl(BundleAssets.START_URL)
         }
+        // Android 13 and newer show no notification — message, reminder, call —
+        // without this run-time permission, and the WebView has no web
+        // Notification API through which the page could ask (2711n). So the
+        // shell asks at start while it is missing; Android itself stops showing
+        // the dialog once the person has refused it twice.
+        if (savedInstanceState == null) askPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS)) {}
     }
 
     override fun onNewIntent(intent: Intent) {

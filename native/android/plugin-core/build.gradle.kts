@@ -9,8 +9,8 @@
 // Two files stay out, both named below:
 //   - AregolandNativePlugin.kt — the Tauri glue (app.tauri.plugin.Plugin). The
 //     shell's own glue takes its place (app/…/NativeCommands.kt).
-//   - AregolandFcmService.kt — Firebase. Push comes with its own step, once Aras
-//     has answered Q4 (a Firebase entry for the test shell).
+//   - AregolandFcmService.kt — Firebase. Push comes with its own step on 2711;
+//     it uses the existing Firebase entry, the one Tauri uses (Aras, 2711l).
 // The namespace is the plugin's, so `R` in those files resolves as it does there.
 // Their manifest and resources come along as they are; the app manifest removes
 // the one entry whose class is left out (the FCM service).
@@ -43,7 +43,9 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        minSdk = 24
+        // The app's minimum (2711n). The shared files keep their checks for
+        // older versions — the Tauri build still runs on them.
+        minSdk = 33
     }
 
     sourceSets["main"].java.srcDir(pluginSources)

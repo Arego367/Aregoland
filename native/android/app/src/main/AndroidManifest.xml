@@ -6,7 +6,7 @@
   service), the call service, the reminder receivers, the three widgets, and
   on <application> the backup exclusion and the pin set (0.91 „The backup
   exclusion comes along"). One thing is taken out again below: the FCM service,
-  whose class this build does not compile (push waits for Q4).
+  whose class this build does not compile yet (push is its own step on 2711).
 
   The backup exclusion and the pin set are repeated on <application> here so
   that they hold in this file by itself as well; the values are the same

@@ -71,8 +71,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * NOT HERE, and why:
  *   - push (FCM): the token, the wake-up (`pushWakeup`, the WebView thaw), the
- *     call-cancelled broadcast. They wait for Aras' answer on Q4 (a Firebase
- *     entry for the test shell). Until then `shell_info` says
+ *     call-cancelled broadcast. Aras answered Q4 (2711l): the shell uses the
+ *     existing Firebase entry, the one Tauri uses — no new one. Wiring it in is
+ *     its own step on 2711. Until then `shell_info` says
  *     `fcmAvailable: false`, `get_fcm_token` answers "" (the contract's „no
  *     token"), and no call or message can reach a closed shell — everything
  *     else below works as in Tauri.
@@ -333,10 +334,7 @@ class NativeCommands(private val activity: MainActivity, private val events: She
         try {
             val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
             versionName = pi.versionName ?: ""
-            versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode else {
-                @Suppress("DEPRECATION")
-                pi.versionCode.toLong()
-            }
+            versionCode = pi.longVersionCode
         } catch (t: Throwable) {
             Log.w(TAG, "getPackageInfo failed", t)
         }
@@ -601,7 +599,7 @@ class NativeCommands(private val activity: MainActivity, private val events: She
                 emitCall("callIncoming", JSONObject().put("room", room).put("callType", callType))
                 val autoAccept = action == IncomingCallNotifier.ACTION_CALL_ACCEPT
                 activity.runOnUiThread {
-                    if (isDeviceLocked() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                    if (isDeviceLocked()) {
                         wakeOverLockscreen()
                         showLockCallOverlay(room, callType, autoAccept)
                     } else if (autoAccept) {
@@ -619,10 +617,8 @@ class NativeCommands(private val activity: MainActivity, private val events: She
     }
 
     private fun wakeOverLockscreen() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            activity.setShowWhenLocked(true)
-            activity.setTurnScreenOn(true)
-        }
+        activity.setShowWhenLocked(true)
+        activity.setTurnScreenOn(true)
     }
 
     private fun acceptCall(room: String, callType: String) {
@@ -814,10 +810,8 @@ class NativeCommands(private val activity: MainActivity, private val events: She
         removeLockCallOverlayView()
         pendingCallerName = null
         callOverLockscreen = false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            activity.setShowWhenLocked(false)
-            activity.setTurnScreenOn(false)
-        }
+        activity.setShowWhenLocked(false)
+        activity.setTurnScreenOn(false)
     }
 
     private fun relockAfterCall() {
@@ -826,10 +820,8 @@ class NativeCommands(private val activity: MainActivity, private val events: She
         removeLockCallOverlayView()
         pendingCallerName = null
         callOverLockscreen = false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            activity.setShowWhenLocked(false)
-            activity.setTurnScreenOn(false)
-        }
+        activity.setShowWhenLocked(false)
+        activity.setTurnScreenOn(false)
         moveToBackground()
     }
 
@@ -839,12 +831,14 @@ class NativeCommands(private val activity: MainActivity, private val events: She
         private const val TAG = "AregoShellNative"
         const val LOCATION_TIMEOUT_MS = 12_000L
 
-        /** The plugin's „media" alias (497ap); the platform ignores the one not of its SDK. */
+        /**
+         * The plugin's „media" alias (497ap), without its READ_EXTERNAL_STORAGE:
+         * that one is for Android 12 and older, which the shell does not run on (2711n).
+         */
         val MEDIA_PERMISSIONS = arrayOf(
             Manifest.permission.READ_MEDIA_IMAGES,
             Manifest.permission.READ_MEDIA_VIDEO,
             Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
-            Manifest.permission.READ_EXTERNAL_STORAGE,
         )
 
         /** Is the activity visible? The plugin keeps this for its FCM service; here for enrich_wakeup. */
