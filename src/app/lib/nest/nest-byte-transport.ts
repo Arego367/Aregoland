@@ -78,6 +78,10 @@ import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
 import { nestFetch } from "@/app/lib/nest/nest-auth";
 import { sha256HexOfBlob } from "@/app/lib/sha256-stream";
 import {
+  NEST_WINDOW_CHUNKS, putNestWindow, getNestWindows, dropNestWindows, sweepNestWindows,
+  windowBitmap, windowsFromBitmap,
+} from "@/app/lib/nest/nest-partial-store";
+import {
   uploadToNest, downloadFromNest, type NestUploadOutcome,
 } from "@/app/lib/nest/nest-piece-client";
 import {
@@ -113,6 +117,8 @@ function isHeldMediaId(id: unknown): id is string {
 /** Beim Lesen für die Mesh so viel auf einmal aus dem Blob holen (dann in
  *  CHUNK_RAW_BYTES-Stücke teilen) — ein `slice` je 24-KB-Stück wäre zäh. */
 const MESH_READ_WINDOW_BYTES = 1024 * 1024;
+/** Vorsilbe eines Warteschlangen-Ziels, das ein eigenes Gerät über die Mesh ist. */
+const MESH_TARGET = "mesh:";
 /** So oft arbeitet der Transport die Nest-Warteschlange von selbst ab. */
 const QUEUE_INTERVAL_MS = 10 * 60_000;
 /** Nach dem Start kurz warten — erst sollen Anmeldung und Netz stehen. */
@@ -251,7 +257,10 @@ type ControlMsg =
   // `mediaId` (1830): das Angebot beantwortet eine Medien-Anfrage (`mreq`).
   | { k: "offer"; id: string; hash: string; area: ByteArea; name: string; mime: string; size: number; chunks: number; mediaId?: string }
   | { k: "have"; id: string; hash: string }
-  | { k: "need"; id: string }
+  // `have`/`win` (2916g): welche Fenster à `win` Stücke der Empfänger schon
+  // hält (Bitkarte base64) — der Sender lässt sie aus. Ältere Sender
+  // ignorieren beides und schicken alles; ältere Empfänger schicken es nicht.
+  | { k: "need"; id: string; have?: string; win?: number }
   | { k: "skip"; id: string }
   | { k: "ack"; id: string; hash: string; ok: boolean }
   // Rückhol-Richtung (843): dieses Gerät BITTET einen Halter um einen Inhalt
@@ -280,9 +289,12 @@ interface PendingSend {
   hash: string;
   area: ByteArea;
   /** Halter-Peers, die `need` gesagt haben — warten auf Stücke + Ack. */
-  reply: Map<string, (m: "have" | "need" | "skip") => void>;
+  reply: Map<string, (m: OfferReply) => void>;
   ackResolve: Map<string, (ok: boolean) => void>;
 }
+
+/** Antwort eines Halters auf ein Angebot. */
+type OfferReply = { k: "have" } | { k: "skip" } | { k: "need"; have?: string; win?: number };
 
 interface IncomingTransfer {
   offer: Extract<ControlMsg, { k: "offer" }>;
@@ -297,6 +309,21 @@ interface IncomingTransfer {
    *  an den Aufrufer durchgereicht, NICHT lokal abgelegt — das Placement bleibt
    *  unangetastet (getBytes liest, restoreObject legt selbst ab). */
   persist: boolean;
+  /**
+   * Fortsetzbarer Empfang (2916g, nur bei `persist` ohne Medien-Kennung): je
+   * {@link NEST_WINDOW_CHUNKS} Stücke ein Fenster, fertige Fenster liegen in
+   * `nest-partial-store` — im RAM steht nur, was gerade ankommt.
+   */
+  windows?: {
+    /** Fenster, die schon auf der Platte liegen (auch aus früheren Anläufen). */
+    stored: Set<number>;
+    /** Fenster im Aufbau: Stück-Puffer. */
+    open: Map<number, { parts: (Uint8Array | undefined)[]; got: number }>;
+    count: number;
+    /** Abarbeitung nacheinander — Stücke kommen schneller, als IndexedDB schreibt. */
+    chain: Promise<void>;
+    finished: boolean;
+  };
 }
 
 /** Eine laufende Medien-Anfrage (1830). */
@@ -374,13 +401,17 @@ class NestByteTransport {
     this.stopped = false;
     this.mesh = new DeviceSyncMesh({
       onFrame: (raw, fromPeer) => { void this.onFrame(raw, fromPeer); },
-      onPeerReachable: () => { /* Byte-Push ist datei-getrieben, nicht peer-getrieben */ },
+      // Ein eigenes Gerät ist (wieder) erreichbar → was es noch bekommen soll,
+      // jetzt anbieten (2916g, dieselbe Warteschlange wie für die Nester).
+      onPeerReachable: () => { this.kickQueue(); },
     }, ROOM_PREFIX);
     this.mesh.start(material.channelId, this.ownDeviceId);
     await this.seedPeers();
     // Neu verknüpfte Geräte regelmäßig nachziehen (wie device-sync.maybeReseed).
     this.seedTimer = setInterval(() => { void this.seedPeers(); }, 60_000);
     this.seedTimer.unref?.();
+    // Halbe Empfänge, die seit 7 Tagen nicht weiterkamen, wegräumen (2916g).
+    void sweepNestWindows().catch(() => { /* nächster Start */ });
     // Nest-Warteschlange (2916c): beim Start, bei Netz-Rückkehr, regelmäßig.
     this.queueStartTimer = setTimeout(() => this.kickQueue(), QUEUE_START_DELAY_MS);
     this.queueTimer = setInterval(() => this.kickQueue(), QUEUE_INTERVAL_MS);
@@ -397,7 +428,7 @@ class NestByteTransport {
     // Laufende Sendungen sauber abschließen lassen (sonst hinge sendToPeer bis zum
     // Ack-Timeout): alle offenen Resolver negativ auflösen, dann erst leeren.
     for (const p of this.pending.values()) {
-      for (const r of p.reply.values()) r("skip");
+      for (const r of p.reply.values()) r({ k: "skip" });
       for (const r of p.ackResolve.values()) r(false);
     }
     this.pending.clear();
@@ -483,13 +514,12 @@ class NestByteTransport {
     // wenn es gleich klappt: steht der Eintrag, kann ein Abriss mitten im
     // Upload später weitermachen (2916c). Bei `deferred` holt ihn die
     // Warteschlange, sobald WLAN da ist.
-    const nestUrls = this.nestTargetsFor(plan.targets);
     enqueueNestUpload({
       hash, area, name: input.name, mime: input.mime, sizeBytes: input.blob.size,
       auto: opts.auto ?? false, drop: plan.drop,
-    }, nestUrls);
+    }, this.queueTargetsFor(plan.targets));
 
-    // An die Halter-Ziele verteilen (Mesh-Peers + konfigurierte Speicher-Geräte).
+    // An die Halter-Ziele verteilen (eigene Geräte über die Mesh + Nester).
     const confirmedHolders = deferred ? 0 : await this.distribute(hash, area, input, plan.targets);
 
     // Sicheres Löschen (not-this): lokal NUR löschen, wenn ein Halter bestätigt hat.
@@ -565,24 +595,27 @@ class NestByteTransport {
     return this.getEndpoints().filter((ep) => ep.deviceId && targetSet.has(ep.deviceId)).map((ep) => ep.url);
   }
 
-  /** Verteilt eine Datei an die Halter-Geräte (Mesh) UND die Speicher-Geräte (HTTP). */
+  /**
+   * Die Ziele eines Objekts in der Warteschlange: jedes Nest unter seiner
+   * Adresse, jedes andere eigene Halter-Gerät als `mesh:<Geräte-ID>` (2916g) —
+   * so wird auch ein Gerät, das gerade aus ist, beim nächsten Treffen bedient.
+   */
+  private queueTargetsFor(targets: string[]): string[] {
+    const nestIds = new Set(this.getEndpoints().map((ep) => ep.deviceId).filter(Boolean));
+    const mesh = targets
+      .filter((id) => id && id !== this.ownDeviceId && !nestIds.has(id))
+      .map((id) => `${MESH_TARGET}${id}`);
+    return [...this.nestTargetsFor(targets), ...mesh];
+  }
+
+  /** Verteilt eine Datei an die Halter-Geräte (Mesh) UND die Speicher-Geräte (HTTP) —
+   *  über ihren Warteschlangen-Eintrag, derselbe Weg wie das spätere Erneut-Anbieten. */
   private async distribute(
-    hash: string, area: ByteArea,
+    hash: string, _area: ByteArea,
     input: { name: string; mime: string; blob: Blob },
-    targets: string[],
+    _targets: string[],
   ): Promise<number> {
-    const jobs: Promise<number>[] = [];
-    // 1. Browser-fähige Halter-Geräte über die Mesh.
-    for (const peerId of targets) {
-      if (this.mesh?.isReachable(peerId)) {
-        jobs.push(this.sendToPeer(peerId, hash, area, input).then((ok) => (ok ? 1 : 0)));
-      }
-    }
-    // 2. Die Speicher-Geräte (Nester) über ihren Warteschlangen-Eintrag — derselbe
-    //    Weg wie das spätere Erneut-Anbieten, mit Fortsetzen und „voll".
-    jobs.push(this.workQueueItem(hash, input.blob));
-    const results = await Promise.allSettled(jobs);
-    return results.reduce((sum, r) => sum + (r.status === "fulfilled" ? r.value : 0), 0);
+    return this.workQueueItem(hash, input.blob);
   }
 
   // ── Nest-Warteschlange (2916c) ───────────────────────────────────────────────
@@ -629,13 +662,27 @@ class NestByteTransport {
     // Halter bestätigt hat): dann ist nichts mehr zu tun.
     const blob = given ?? (await getNestByteObject(hash))?.blob ?? null;
     if (!blob) { updateNestQueueItem(hash, () => false); return 0; }
-    // Nur Nester, die laut Verteilung (noch) Halter sind und eingetragen bleiben.
+    // Nur Ziele, die laut Verteilung (noch) Halter sind und eingetragen bleiben.
     const plan = routingPlan(getNestPlacements(), item.area, this.ownDeviceId ?? "", getNestKnownDeviceIds());
-    const due = new Set(this.nestTargetsFor(plan.targets));
+    const due = new Set(this.queueTargetsFor(plan.targets));
     let confirmed = 0;
     for (const url of Object.keys(item.targets)) {
       if (!due.has(url)) { updateNestQueueItem(hash, (i) => { delete i.targets[url]; return true; }); continue; }
       if (skip.has(url)) continue;
+      // Eigenes Gerät über die Mesh (2916g): nur wenn es gerade erreichbar ist —
+      // sonst bleibt es stehen bis zum nächsten Treffen (onPeerReachable).
+      if (url.startsWith(MESH_TARGET)) {
+        const peerId = url.slice(MESH_TARGET.length);
+        if (!this.mesh?.isReachable(peerId)) continue;
+        const sent = await this.sendToPeer(peerId, hash, item.area, { name: item.name, mime: item.mime, blob });
+        if (sent) confirmed++;
+        updateNestQueueItem(hash, (i) => {
+          if (sent) delete i.targets[url];
+          else if (i.targets[url]) { i.targets[url].tries += 1; i.targets[url].lastTryAt = new Date().toISOString(); }
+          return true;
+        });
+        continue;
+      }
       const outcome = await this.uploadToNestDevice(url, item, blob, mat);
       if (outcome.kind === "ok") confirmed++;
       if (outcome.kind === "full" || outcome.kind === "interrupted") skip.add(url);
@@ -710,7 +757,7 @@ class NestByteTransport {
     this.pending.set(id, pending);
     try {
       // Offer senden, auf have/need/skip warten.
-      const replyP = new Promise<"have" | "need" | "skip">((resolve) => {
+      const replyP = new Promise<OfferReply>((resolve) => {
         pending.reply.set(peerId, resolve);
       });
       await this.sendControl(peerId, {
@@ -718,9 +765,13 @@ class NestByteTransport {
         size, chunks,
         ...(opts.mediaId ? { mediaId: opts.mediaId } : {}),
       });
-      const reply = await withTimeout(replyP, OFFER_REPLY_TIMEOUT_MS, "skip");
-      if (reply === "have") return true;     // Halter hat den Inhalt schon (Dedup).
-      if (reply === "skip") return false;    // Halter hält diesen Bereich nicht.
+      const reply = await withTimeout<OfferReply>(replyP, OFFER_REPLY_TIMEOUT_MS, { k: "skip" });
+      if (reply.k === "have") return true;     // Halter hat den Inhalt schon (Dedup).
+      if (reply.k === "skip") return false;    // Halter hält diesen Bereich nicht.
+      // Fortsetzen (2916g): Fenster, die der Halter schon hat, bleiben aus.
+      const held = reply.have && reply.win === NEST_WINDOW_CHUNKS
+        ? windowsFromBitmap(reply.have, Math.ceil(chunks / NEST_WINDOW_CHUNKS))
+        : new Set<number>();
 
       // need → Stücke streamen (mit Backpressure), dann auf Ack warten.
       // Durch die gemeinsame Schleuse (894): das Nest verteilt von selbst und
@@ -735,6 +786,7 @@ class NestByteTransport {
       try {
         for (let i = 0; i < chunks; i++) {
           if (this.stopped) return false;
+          if (held.has(Math.floor(i / NEST_WINDOW_CHUNKS))) continue;
           await this.waitForDrain(peerId);
           const from = i * CHUNK_RAW_BYTES;
           const to = Math.min(size, from + CHUNK_RAW_BYTES);
@@ -753,7 +805,9 @@ class NestByteTransport {
       } finally {
         pass.done();
       }
-      return await withTimeout(ackP, ACK_TIMEOUT_MS, false);
+      // Der Empfänger setzt zusammen und prüft den Fingerabdruck über das Ganze —
+      // bei einigen GB dauert das; die Frist wächst mit (grob 10 MB/s).
+      return await withTimeout(ackP, ACK_TIMEOUT_MS + Math.ceil(size / 10_000_000) * 1000, false);
     } catch {
       return false;
     } finally {
@@ -811,8 +865,12 @@ class NestByteTransport {
 
   private async handleControl(msg: ControlMsg, fromPeer: string): Promise<void> {
     // Antworten auf MEINE Offer (have/need/skip) + Ack.
-    if (msg.k === "have" || msg.k === "need" || msg.k === "skip") {
-      this.pending.get(msg.id)?.reply.get(fromPeer)?.(msg.k);
+    if (msg.k === "have" || msg.k === "skip") {
+      this.pending.get(msg.id)?.reply.get(fromPeer)?.({ k: msg.k });
+      return;
+    }
+    if (msg.k === "need") {
+      this.pending.get(msg.id)?.reply.get(fromPeer)?.({ k: "need", have: msg.have, win: msg.win });
       return;
     }
     if (msg.k === "ack") {
@@ -904,12 +962,27 @@ class NestByteTransport {
       // Sonst: Empfang vorbereiten + need. Vorher abgestandene Empfänge wegräumen
       // und den Deckel wahren (ein abgebrochener Sender darf nicht ewig RAM halten).
       this.evictStaleIncoming();
+      if (plan.hold) {
+        // Fortsetzbar (2916g): was aus einem früheren Anlauf schon liegt, meldet
+        // die Antwort — der Sender schickt nur den Rest.
+        const count = Math.ceil(msg.chunks / NEST_WINDOW_CHUNKS);
+        const stored = new Set((await getNestWindows(msg.hash)).keys());
+        this.incoming.set(msg.id, {
+          offer: msg, area: msg.area, parts: [], got: 0, fromPeer, touched: Date.now(), persist: true,
+          windows: { stored, open: new Map(), count, chain: Promise.resolve(), finished: false },
+        });
+        await this.sendControl(fromPeer, {
+          k: "need", id: msg.id, have: windowBitmap(stored, count), win: NEST_WINDOW_CHUNKS,
+        });
+        // Alles schon da (Abriss genau vor dem Ack): gleich zusammensetzen.
+        if (stored.size >= count) await this.finishWindowed(msg.id, fromPeer);
+        return;
+      }
       this.incoming.set(msg.id, {
         offer: msg, area: msg.area, parts: new Array(msg.chunks), got: 0, fromPeer,
         touched: Date.now(),
-        // Nur persistieren, wenn ich den Bereich normal halte; ein reiner
-        // Rückhol-Empfang (nur `wanted`) wird durchgereicht, nicht abgelegt.
-        persist: plan.hold,
+        // Ein reiner Rückhol-Empfang (nur `wanted`) wird durchgereicht, nicht abgelegt.
+        persist: false,
       });
       await this.sendControl(fromPeer, { k: "need", id: msg.id });
       return;
@@ -919,6 +992,7 @@ class NestByteTransport {
   private async handleChunk(payload: ChunkPayload, fromPeer: string): Promise<void> {
     const xfer = this.incoming.get(payload.id);
     if (!xfer || xfer.fromPeer !== fromPeer) return;
+    if (xfer.windows) { await this.handleWindowedChunk(xfer, payload, fromPeer); return; }
     if (payload.idx < 0 || payload.idx >= xfer.parts.length) return;
     const mat = await this.ensureMaterial();
     if (!mat) return;
@@ -971,6 +1045,82 @@ class NestByteTransport {
       }
     }
     await this.sendControl(fromPeer, { k: "ack", id: payload.id, hash: xfer.offer.hash, ok });
+  }
+
+  /**
+   * Ein Stück eines fortsetzbaren Empfangs (2916g): ins offene Fenster; ist das
+   * Fenster voll, als EIN Blob auf die Platte und aus dem RAM. Sind alle Fenster
+   * da, zusammensetzen und prüfen.
+   */
+  private async handleWindowedChunk(xfer: IncomingTransfer, payload: ChunkPayload, fromPeer: string): Promise<void> {
+    const w = xfer.windows!;
+    const chunks = xfer.offer.chunks;
+    if (!Number.isInteger(payload.idx) || payload.idx < 0 || payload.idx >= chunks) return;
+    const win = Math.floor(payload.idx / NEST_WINDOW_CHUNKS);
+    if (w.stored.has(win)) return; // liegt schon (doppelt geschickt)
+    const mat = await this.ensureMaterial();
+    if (!mat) return;
+    const bytes = (await decryptBytes(mat.key, payload.iv, payload.ct)) ??
+      (this.prevMaterial ? await decryptBytes(this.prevMaterial.key, payload.iv, payload.ct) : null);
+    if (!bytes) return;
+    xfer.touched = Date.now();
+    w.chain = w.chain.then(async () => {
+      if (w.finished || w.stored.has(win)) return;
+      const first = win * NEST_WINDOW_CHUNKS;
+      const size = Math.min(NEST_WINDOW_CHUNKS, chunks - first);
+      let open = w.open.get(win);
+      if (!open) { open = { parts: new Array(size), got: 0 }; w.open.set(win, open); }
+      const at = payload.idx - first;
+      if (open.parts[at] !== undefined) return;
+      open.parts[at] = bytes;
+      open.got++;
+      if (open.got < size) return;
+      await putNestWindow(xfer.offer.hash, win, new Blob(open.parts as BlobPart[]));
+      w.open.delete(win);
+      w.stored.add(win);
+      if (w.stored.size >= w.count) await this.finishWindowed(payload.id, fromPeer);
+    }).catch(() => {
+      // Ablegen scheiterte (IndexedDB voll): NICHT bestätigen — der Sender behält
+      // alles, der nächste Anlauf macht weiter, wo die Platte stand.
+      w.finished = true;
+      this.incoming.delete(payload.id);
+      void this.sendControl(fromPeer, { k: "ack", id: payload.id, hash: xfer.offer.hash, ok: false });
+    });
+    await w.chain;
+  }
+
+  /** Alle Fenster da: zusammensetzen, Fingerabdruck über das Ganze, ablegen, Ack. */
+  private async finishWindowed(id: string, fromPeer: string): Promise<void> {
+    const xfer = this.incoming.get(id);
+    if (!xfer?.windows || xfer.windows.finished) return;
+    xfer.windows.finished = true;
+    this.incoming.delete(id);
+    const { hash, mime, name, size } = xfer.offer;
+    const wins = await getNestWindows(hash);
+    const parts: Blob[] = [];
+    for (let i = 0; i < xfer.windows.count; i++) {
+      const b = wins.get(i);
+      if (b) parts.push(b);
+    }
+    const blob = new Blob(parts, { type: mime });
+    let ok = parts.length === xfer.windows.count && blob.size === size &&
+      (await sha256HexOfBlob(blob)) === hash;
+    if (ok) {
+      try {
+        await putNestByteObject({
+          hash, area: xfer.area, name, mime, sizeBytes: blob.size, blob, storedAt: new Date().toISOString(),
+        });
+        logDiag("sync", "nest byte received", `area=${xfer.area} from=${diagShortId(fromPeer)}`); // 564b
+        if (this.wanted.has(hash)) this.resolveWanted(hash, new Uint8Array(await blob.arrayBuffer()));
+      } catch {
+        ok = false; // Speicher voll → nicht bestätigen, der Sender behält es
+      }
+    }
+    // Fertig oder verdorben: der Zwischenstand geht in jedem Fall. Bei falschem
+    // Fingerabdruck fängt der nächste Anlauf sauber von vorn an, statt die
+    // falschen Fenster zu behalten.
+    await dropNestWindows(hash).catch(() => { /* Aufräumen ist best effort */ });
+    await this.sendControl(fromPeer, { k: "ack", id, hash, ok });
   }
 
   /** Abgestandene/überzählige Empfänge wegräumen (Speicher-Schutz, Fund 577h-Audit). */
