@@ -333,7 +333,7 @@ const objectLiesLocal = async (hash) => {
   return await hasNestByteObject(hash);
 };
 const offer = (bytesText, opts) => transport.offerObject(
-  { name: 'clip.mp4', mime: 'video/mp4', bytes: new TextEncoder().encode(bytesText), area: 'videos' },
+  { name: 'clip.mp4', mime: 'video/mp4', blob: new Blob([bytesText], { type: 'video/mp4' }), area: 'videos' },
   opts,
 );
 

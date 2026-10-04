@@ -292,6 +292,10 @@ class NativeCommands(private val activity: MainActivity, private val events: She
             "read_media_item_bytes" -> guarded("readMediaItemBytes") {
                 call.resolve(JSONObject().put("base64", photoBackup.readBytesBase64(call.str("uri"))))
             }
+            "read_media_item_range" -> guarded("readMediaItemRange") {
+                val (base64, size) = photoBackup.readRangeBase64(call.str("uri"), call.long("offset"), call.long("length"))
+                call.resolve(JSONObject().put("base64", base64).put("size", size))
+            }
             "get_location" -> getLocation(call)
 
             "set_weather_widget_location" -> guarded("setWeatherWidgetLocation") {

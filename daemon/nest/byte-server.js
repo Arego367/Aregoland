@@ -748,6 +748,9 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
     close() {
       uploads?.close();
       try { server.close(); } catch {}
+      // Offene Keep-Alive-Leitungen gleich mit zu — sonst schickt ein Client
+      // nach einem Neustart seine nächste Anfrage noch über eine tote Leitung.
+      try { server.closeAllConnections(); } catch {}
     },
   };
 }

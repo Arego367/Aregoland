@@ -30,6 +30,7 @@ permissions = [
     "allow-enable-photo-backup",
     "allow-disable-photo-backup",
     "allow-read-media-item-bytes",
+    "allow-read-media-item-range",
     "allow-set-weather-widget-location",
     "allow-refresh-weather-widget",
     "allow-set-day-widget-data",

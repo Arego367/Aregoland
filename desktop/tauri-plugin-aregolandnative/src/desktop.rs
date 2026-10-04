@@ -16,7 +16,7 @@ use serde::de::DeserializeOwned;
 use tauri::{plugin::PluginApi, AppHandle, Runtime};
 
 use crate::models::{
-    BatteryState, CallReadiness, HardwareKeyResult, MediaBytesResult, SetRemindersResult, ShellInfo,
+    BatteryState, CallReadiness, HardwareKeyResult, MediaBytesResult, MediaRangeResult, SetRemindersResult, ShellInfo,
     SignatureResult,
 };
 use crate::Error;
@@ -149,6 +149,10 @@ impl<R: Runtime> AregolandNative<R> {
     }
 
     pub fn read_media_item_bytes(&self, _uri: String) -> crate::Result<MediaBytesResult> {
+        Err(Error::Other("photo_backup_unavailable".into()))
+    }
+
+    pub fn read_media_item_range(&self, _uri: String, _offset: u64, _length: u64) -> crate::Result<MediaRangeResult> {
         Err(Error::Other("photo_backup_unavailable".into()))
     }
 

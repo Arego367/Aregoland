@@ -14,6 +14,12 @@
  * bestätigt hat.
  *
  * IndexedDB (nicht localStorage) — Datei-Bytes sprengen das ~5-MB-localStorage-Limit.
+ *
+ * Der Inhalt liegt als `Blob` (2916c): IndexedDB hält einen Blob auf der Platte,
+ * und wer ihn liest, bekommt nur einen Verweis — gelesen wird erst mit
+ * `blob.slice(…)`, Stück für Stück. So liegt auch ein 10-GB-Video nie am Stück im
+ * Arbeitsspeicher. Ältere Einträge tragen noch `bytes: Uint8Array`; beim Lesen
+ * wird daraus derselbe Blob.
  */
 
 const DB_NAME = "aregoland-nest-bytes";
@@ -29,12 +35,22 @@ export interface NestByteObject {
   name: string;
   mime: string;
   sizeBytes: number;
-  bytes: Uint8Array;
+  blob: Blob;
   storedAt: string;
 }
 
 /** Meta eines Objekts ohne die Bytes (für Listen/Status — kein Speicher-Lärm). */
-export type NestByteMeta = Omit<NestByteObject, "bytes">;
+export type NestByteMeta = Omit<NestByteObject, "blob">;
+
+/** Ein Eintrag, wie er in IndexedDB liegen kann — vor 2916c mit `bytes`. */
+type StoredRow = Omit<NestByteObject, "blob"> & { blob?: Blob; bytes?: Uint8Array };
+
+function fromRow(row: StoredRow | undefined): NestByteObject | null {
+  if (!row) return null;
+  const { bytes, blob, ...meta } = row;
+  const b = blob ?? (bytes ? new Blob([bytes as BlobPart], { type: meta.mime }) : null);
+  return b ? { ...meta, blob: b } : null;
+}
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -72,7 +88,7 @@ export async function getNestByteObject(hash: string): Promise<NestByteObject | 
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, "readonly");
     const req = tx.objectStore(STORE).get(hash);
-    req.onsuccess = () => resolve((req.result as NestByteObject) ?? null);
+    req.onsuccess = () => resolve(fromRow(req.result as StoredRow | undefined));
     req.onerror = () => reject(req.error);
   });
 }
@@ -108,8 +124,8 @@ export async function listNestByteMeta(
     const tx = db.transaction(STORE, "readonly");
     const req = tx.objectStore(STORE).index("area").getAll(area);
     req.onsuccess = () => {
-      const rows = (req.result as NestByteObject[]) ?? [];
-      resolve(rows.map(({ bytes: _bytes, ...meta }) => meta));
+      const rows = (req.result as StoredRow[]) ?? [];
+      resolve(rows.map(({ bytes: _bytes, blob: _blob, ...meta }) => meta));
     };
     req.onerror = () => reject(req.error);
   });

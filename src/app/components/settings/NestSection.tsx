@@ -1052,7 +1052,8 @@ function NestCaptureControls({
     try {
       const transport = getNestByteTransport();
       for (const file of files) {
-        const bytes = new Uint8Array(await file.arrayBuffer());
+        // Die Datei selbst (ein Blob) — der Transport liest sie stückweise
+        // (2916c), sie kommt nie am Stück in den Speicher.
         // `area` ist explizit gesetzt — der MIME dient nur als Metadatum;
         // fehlt er, neutral „octet-stream".
         // BEWUSST OHNE `{ auto: true }` (939): „In mein Nest legen" hat der
@@ -1061,7 +1062,7 @@ function NestCaptureControls({
         await transport.offerObject({
           name: file.name,
           mime: file.type || "application/octet-stream",
-          bytes,
+          blob: file,
           area,
         });
       }

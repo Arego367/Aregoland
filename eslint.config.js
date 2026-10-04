@@ -496,7 +496,8 @@ export default tseslint.config(
       "src/app/lib/cloud-backup-transfer.ts", // backup bytes to the configured bucket
       "src/app/lib/cloud-oauth-pkce.ts", // the cloud provider's token endpoint
       "src/app/lib/cloud-storage-adapter.ts", // the configured cloud provider
-      "src/app/lib/nest/nest-byte-transport.ts", // the own nest (`/nest/object`, `/nest/recovery`)
+      "src/app/lib/nest/nest-byte-transport.ts", // the own nest (`/nest/settings`, `/nest/objects`, `/nest/recovery`)
+      "src/app/lib/nest/nest-piece-client.ts", // the own nest (`/nest/upload`, `/nest/object` in pieces)
       "src/app/lib/nest/nest-recovery.ts", // the own nest (`/nest/recovery`)
       "src/app/lib/nest/nest-sync-bridge.ts", // the own nest (`/nest/sync`)
       "src/app/lib/room-task-attachments.ts", // `/room-task-attachments/*` and the presigned bytes

@@ -200,6 +200,34 @@ class PhotoBackupObserver(
         return Base64.encodeToString(bytes, Base64.NO_WRAP)
     }
 
+    /**
+     * Einen Ausschnitt `[offset, offset+length)` eines MediaStore-Items lesen
+     * (2916c): { base64, size } — `size` = Gesamtgröße. So holt das Web-Front
+     * auch ein 10-GB-Video Stück für Stück, statt es als EIN Base64 über die
+     * Brücke zu ziehen (das sprengte den Speicher). Wirft bei Fehler.
+     */
+    fun readRangeBase64(uriString: String, offset: Long, length: Long): Pair<String, Long> {
+        if (uriString.isEmpty()) throw IllegalArgumentException("invalid_uri")
+        val uri = Uri.parse(uriString)
+        if (uri.authority != "media") throw IllegalArgumentException("uri_not_media")
+        if (offset < 0 || length <= 0 || length > MAX_RANGE_BYTES) throw IllegalArgumentException("bad_range")
+        val pfd = resolver.openFileDescriptor(uri, "r") ?: throw IllegalStateException("stream_null")
+        return pfd.use { fd ->
+            java.io.FileInputStream(fd.fileDescriptor).use { input ->
+                val channel = input.channel
+                val size = channel.size()
+                if (offset >= size) return@use Pair("", size)
+                val want = minOf(length, size - offset).toInt()
+                val buf = java.nio.ByteBuffer.allocate(want)
+                channel.position(offset)
+                while (buf.hasRemaining()) {
+                    if (channel.read(buf) <= 0) break
+                }
+                Pair(Base64.encodeToString(buf.array(), 0, buf.position(), Base64.NO_WRAP), size)
+            }
+        }
+    }
+
     // ── ContentObserver-Kern ───────────────────────────────────────────────
 
     /**
@@ -460,6 +488,8 @@ class PhotoBackupObserver(
 
     companion object {
         private const val TAG = "AregoPhotoBackup"
+        /** Größter Ausschnitt je readRangeBase64-Aufruf (Base64 darüber = ×4/3). */
+        private const val MAX_RANGE_BYTES = 16L * 1024 * 1024
         private const val PREFS = "aregoland_photo_backup"
         private const val KEY_LAST_IMAGE_ID = "last_image_id"
         private const val KEY_LAST_VIDEO_ID = "last_video_id"

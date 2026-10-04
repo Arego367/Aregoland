@@ -122,6 +122,16 @@ pub struct MediaBytesResult {
     pub base64: String,
 }
 
+/// Ergebnis von `read_media_item_range` (2916c): ein Ausschnitt als Base64 und
+/// die Gesamtgröße der Aufnahme. Nur auf Mobil konstruiert.
+#[allow(dead_code)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaRangeResult {
+    pub base64: String,
+    pub size: u64,
+}
+
 /// Ergebnis von `get_location` (Deckblatt 1185, Support #108): ein UNGEFÄHRER
 /// Standort aus Androids LocationManager. Bewusst nur ungefähr — Wetter und
 /// Tagebuch brauchen die Stadt, nicht den Hauseingang (R6).

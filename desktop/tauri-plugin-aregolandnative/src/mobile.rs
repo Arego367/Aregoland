@@ -12,7 +12,7 @@ use tauri::{
 
 use crate::models::{
     BatteryState, BoolResult, CallReadiness, FcmTokenResult, HardwareKeyResult, LocationFix,
-    MediaBytesResult, SetRemindersResult, ShellInfo, SignatureResult,
+    MediaBytesResult, MediaRangeResult, SetRemindersResult, ShellInfo, SignatureResult,
 };
 
 #[cfg(target_os = "android")]
@@ -96,6 +96,14 @@ struct EnablePhotoBackupPayload {
 #[serde(rename_all = "camelCase")]
 struct ReadMediaPayload {
     uri: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReadMediaRangePayload {
+    uri: String,
+    offset: u64,
+    length: u64,
 }
 
 #[derive(Serialize)]
@@ -317,6 +325,13 @@ impl<R: Runtime> AregolandNative<R> {
         let r: MediaBytesResult = self
             .0
             .run_mobile_plugin("readMediaItemBytes", ReadMediaPayload { uri })?;
+        Ok(r)
+    }
+
+    pub fn read_media_item_range(&self, uri: String, offset: u64, length: u64) -> crate::Result<MediaRangeResult> {
+        let r: MediaRangeResult = self
+            .0
+            .run_mobile_plugin("readMediaItemRange", ReadMediaRangePayload { uri, offset, length })?;
         Ok(r)
     }
 

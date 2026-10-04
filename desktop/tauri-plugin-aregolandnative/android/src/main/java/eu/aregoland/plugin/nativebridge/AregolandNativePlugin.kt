@@ -111,6 +111,13 @@ class ReadMediaArgs {
 }
 
 @InvokeArg
+class ReadMediaRangeArgs {
+    var uri: String? = null
+    var offset: Long? = null
+    var length: Long? = null
+}
+
+@InvokeArg
 class WeatherWidgetLocationArgs {
     var locationJson: String? = null
 }
@@ -1025,6 +1032,22 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             invoke.resolve(JSObject().put("base64", base64))
         } catch (t: Throwable) {
             Log.w(TAG, "readMediaItemBytes failed", t)
+            invoke.reject(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    /**
+     * Ein Ausschnitt einer MediaStore-Aufnahme: { base64, size } (2916c) — das
+     * Nest liest große Videos Stück für Stück statt am Stück.
+     */
+    @Command
+    fun readMediaItemRange(invoke: Invoke) {
+        val args = invoke.parseArgs(ReadMediaRangeArgs::class.java)
+        try {
+            val (base64, size) = photoBackup.readRangeBase64(args.uri ?: "", args.offset ?: 0L, args.length ?: 0L)
+            invoke.resolve(JSObject().put("base64", base64).put("size", size))
+        } catch (t: Throwable) {
+            Log.w(TAG, "readMediaItemRange failed", t)
             invoke.reject(t.message ?: t.javaClass.simpleName)
         }
     }

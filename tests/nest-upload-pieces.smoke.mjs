@@ -136,6 +136,9 @@ async function main() {
   await putPiece(b.json.id, 0, fileB, PIECE);
   await putPiece(b.json.id, 2, fileB, PIECE);
   stopServer();
+  // Der Client soll das Schließen der alten Leitungen erst sehen, bevor er
+  // neu fragt (sonst nimmt fetch eine tote Keep-Alive-Leitung).
+  await new Promise((r) => setTimeout(r, 100));
   await startServer(); // Daemon neu gestartet
   const st = await call('GET', `/nest/upload/${b.json.id}`);
   assert.strictEqual(st.status, 200, 'Stand nach Neustart → 200');

@@ -142,6 +142,43 @@ export async function readMediaItemBytes(uri: string): Promise<Uint8Array | null
   }
 }
 
+/** Ausschnitt je Brücken-Aufruf beim stückweisen Lesen (2916c). */
+const MEDIA_RANGE_BYTES = 4 * 1024 * 1024;
+
+/**
+ * Eine MediaStore-Aufnahme als Blob — Stück für Stück über die Brücke gelesen
+ * (2916c), damit ein großes Video nie als EIN Base64 im Speicher liegt. Der
+ * Blob wird aus den Stücken zusammengesetzt; der Browser darf seine Teile
+ * auslagern. Kennt die Hülle den Stück-Befehl noch nicht (ältere Fassung),
+ * geht es über den alten Ganz-Lese-Weg. `null` bei Fehler — der Aufrufer
+ * überspringt das Item und versucht es beim nächsten Observer-Tick wieder.
+ */
+export async function readMediaItemBlob(uri: string, mime: string): Promise<Blob | null> {
+  if (!hasTauriAndroidShell()) return null;
+  const parts: Blob[] = [];
+  let offset = 0;
+  try {
+    for (;;) {
+      const r = await invokeNativePlugin<{ base64: string; size: number }>(
+        'read_media_item_range', { uri, offset, length: MEDIA_RANGE_BYTES },
+      );
+      if (!r || typeof r.base64 !== 'string' || typeof r.size !== 'number') return null;
+      const piece = base64ToBytes(r.base64);
+      if (piece.length > 0) parts.push(new Blob([piece as BlobPart]));
+      offset += piece.length;
+      if (offset >= r.size || piece.length === 0) break;
+    }
+    return new Blob(parts, { type: mime });
+  } catch (err) {
+    if (offset === 0 && /not found/i.test(String(err))) {
+      const bytes = await readMediaItemBytes(uri);
+      return bytes ? new Blob([bytes as BlobPart], { type: mime }) : null;
+    }
+    console.warn('[photo-backup-bridge] readMediaItemBlob (tauri) failed', err);
+    return null;
+  }
+}
+
 type BatchListener = (batch: PhotoBackupBatch) => void;
 type PermissionListener = (result: MediaPermissionResult) => void;
 

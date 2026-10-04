@@ -37,7 +37,7 @@ import {
 } from "@/app/lib/native/media-observer-coordinator";
 import {
   addPhotoBatchListener,
-  readMediaItemBytes,
+  readMediaItemBlob,
   type PhotoBackupItem,
 } from "@/app/lib/native/photo-backup-bridge";
 import { getNestByteTransport } from "@/app/lib/nest/nest-byte-transport";
@@ -142,12 +142,15 @@ async function processQueue(): Promise<void> {
       const deviceId = activeDeviceId;
       if (!deviceId || !isNestAutoCapture(deviceId, area)) continue;
       try {
-        const bytes = await readMediaItemBytes(item.uri);
-        if (!bytes) continue; // beim nächsten Observer-Tick erneut
+        const mime = item.mimeType || (item.family === "video" ? "video/mp4" : "image/jpeg");
+        // Stückweise über die Brücke gelesen (2916c) — ein langes Video kommt
+        // nie als EIN Base64 in den Speicher.
+        const blob = await readMediaItemBlob(item.uri, mime);
+        if (!blob) continue; // beim nächsten Observer-Tick erneut
         const res = await getNestByteTransport().offerObject({
           name: item.name,
-          mime: item.mimeType || (item.family === "video" ? "video/mp4" : "image/jpeg"),
-          bytes,
+          mime,
+          blob,
           area,
         }, { auto: true });
         // 939: Das Verteilen wartet aufs WLAN. Der rein örtliche Teil ist oben

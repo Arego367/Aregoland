@@ -13,9 +13,21 @@
  *     getrennt vom Geräte-Sync. Anwendungs-Stückelung mit Backpressure, E2E pro Stück.
  *  2. Immer-an Nest-Speicher-Gerät (Daemon, 577c, Variante A) → es kann WebRTC von
  *     sich aus nicht initiieren; die Geräte laden die verschlüsselten Bytes DIREKT
- *     auf seine EIGENE erreichbare Adresse (HTTP-PUT) hoch. Auth über ein aus dem
+ *     auf seine EIGENE erreichbare Adresse hoch — in Stücken und fortsetzbar
+ *     (2916c, `nest-piece-client.ts`), ohne Größen-Grenze. Auth über ein aus dem
  *     Konto-Geheimnis (account-secret.ts, 662) abgeleitetes Bearer-Token — nur
  *     Konto-Geräte kennen es, der Server kann es nicht nachrechnen.
+ *
+ * WARTESCHLANGE (2916c): Was ein Nest nicht erreichte (aus, Netz weg, voll),
+ * steht in `nest-upload-queue.ts` und wird erneut angeboten, sobald das Nest
+ * wieder erreichbar sein könnte — App-Start, Netz zurück, Vordergrund, Nest-
+ * Einstellungen gelesen, alle paar Minuten. Ein abgerissener Upload macht dort
+ * weiter, wo das Nest steht.
+ *
+ * SPEICHER: eine Datei wird als `Blob` gereicht und nur stückweise gelesen
+ * (`blob.slice`); im lokalen Bestand liegt sie als Blob (IndexedDB hält ihn auf
+ * der Platte). Nie liegt ein großes Video am Stück im Arbeitsspeicher — außer
+ * beim Empfang über die Mesh, der die Stücke noch sammelt.
  *
  * VERTEILUNG: Pro Datei fragt der Transport `routingPlan(area)` ab:
  *  - `emit=false` (`only-this`)  → nichts raus, lokal halten.
@@ -64,6 +76,13 @@ import {
 // 939 — „Auch im Mobilfunk hochladen": bremst nur das SELBSTTÄTIGE Verteilen.
 import { shouldDeferAutoUpload } from "@/app/lib/auto-upload-policy";
 import { writeLocal, localKey } from "@/app/lib/local-store";
+import { sha256HexOfBlob } from "@/app/lib/sha256-stream";
+import {
+  uploadToNest, downloadFromNest, type NestUploadOutcome,
+} from "@/app/lib/nest/nest-piece-client";
+import {
+  enqueueNestUpload, loadNestQueue, updateNestQueueItem, type NestQueueItem,
+} from "@/app/lib/nest/nest-upload-queue";
 // 1830 — Rückholweg ohne Nest: Chat-Anhänge und Kreis-/Aufgaben-Anhänge
 // (1759) von einem eigenen Gerät holen.
 import { getChatMedia, getChatMediaBlob } from "@/app/lib/chat-media";
@@ -91,6 +110,13 @@ const CHAT_MEDIA_ID_RE = /^cm-[0-9a-f]{16}$/;
 function isHeldMediaId(id: unknown): id is string {
   return typeof id === "string" && (CHAT_MEDIA_ID_RE.test(id) || ATTACHMENT_ID_RE.test(id));
 }
+/** Beim Lesen für die Mesh so viel auf einmal aus dem Blob holen (dann in
+ *  CHUNK_RAW_BYTES-Stücke teilen) — ein `slice` je 24-KB-Stück wäre zäh. */
+const MESH_READ_WINDOW_BYTES = 1024 * 1024;
+/** So oft arbeitet der Transport die Nest-Warteschlange von selbst ab. */
+const QUEUE_INTERVAL_MS = 10 * 60_000;
+/** Nach dem Start kurz warten — erst sollen Anmeldung und Netz stehen. */
+const QUEUE_START_DELAY_MS = 15_000;
 /** Rückhol-HTTP-Anfragen (Liste/Objekt) hart deckeln, damit ein Speicher-Gerät,
  *  das die Verbindung annimmt aber nicht antwortet, die UI nicht hängen lässt (843). */
 const RETRIEVE_FETCH_TIMEOUT_MS = 15_000;
@@ -313,6 +339,13 @@ class NestByteTransport {
   }>();
   /** Medien-Anfragen (1830), je Kennung. */
   private wantedMedia = new Map<string, WantedMedia>();
+  /** Nest-Warteschlange (2916c): Objekte, an denen gerade gearbeitet wird. */
+  private inflight = new Map<string, Promise<number>>();
+  private queueTimer: ReturnType<typeof setInterval> | null = null;
+  private queueStartTimer: ReturnType<typeof setTimeout> | null = null;
+  private draining: Promise<void> | null = null;
+  private drainAgain = false;
+  private onOnline = () => { this.kickQueue(); };
 
   // ── Lebenszyklus ────────────────────────────────────────────────────────────
 
@@ -335,11 +368,18 @@ class NestByteTransport {
     // Neu verknüpfte Geräte regelmäßig nachziehen (wie device-sync.maybeReseed).
     this.seedTimer = setInterval(() => { void this.seedPeers(); }, 60_000);
     this.seedTimer.unref?.();
+    // Nest-Warteschlange (2916c): beim Start, bei Netz-Rückkehr, regelmäßig.
+    this.queueStartTimer = setTimeout(() => this.kickQueue(), QUEUE_START_DELAY_MS);
+    this.queueTimer = setInterval(() => this.kickQueue(), QUEUE_INTERVAL_MS);
+    if (typeof window !== "undefined") window.addEventListener("online", this.onOnline);
   }
 
   stop(): void {
     this.stopped = true;
     if (this.seedTimer) { clearInterval(this.seedTimer); this.seedTimer = null; }
+    if (this.queueTimer) { clearInterval(this.queueTimer); this.queueTimer = null; }
+    if (this.queueStartTimer) { clearTimeout(this.queueStartTimer); this.queueStartTimer = null; }
+    if (typeof window !== "undefined") window.removeEventListener("online", this.onOnline);
     if (this.mesh) { this.mesh.stop(); this.mesh = null; }
     // Laufende Sendungen sauber abschließen lassen (sonst hinge sendToPeer bis zum
     // Ack-Timeout): alle offenen Resolver negativ auflösen, dann erst leeren.
@@ -360,6 +400,7 @@ class NestByteTransport {
   nudge(): void {
     this.mesh?.nudgeAll();
     void this.seedPeers();
+    this.kickQueue();
   }
 
   private async seedPeers(): Promise<void> {
@@ -395,10 +436,11 @@ class NestByteTransport {
    * eine bewusste Handlung des Nutzers und läuft immer.
    */
   async offerObject(input: {
-    name: string; mime: string; bytes: Uint8Array; area?: ByteArea;
+    name: string; mime: string; blob: Blob; area?: ByteArea;
   }, opts: { auto?: boolean } = {}): Promise<NestOfferResult> {
     const area = input.area ?? areaForMime(input.mime);
-    const hash = await sha256Hex(input.bytes);
+    // Fingerabdruck mitlaufend (2916c) — die Datei kommt nie am Stück in den Speicher.
+    const hash = await sha256HexOfBlob(input.blob);
     const map: NestPlacementMap = getNestPlacements();
     const known = getNestKnownDeviceIds();
     const plan = routingPlan(map, area, this.ownDeviceId ?? "", known);
@@ -407,7 +449,7 @@ class NestByteTransport {
     if (plan.hold) {
       await putNestByteObject({
         hash, area, name: input.name, mime: input.mime,
-        sizeBytes: input.bytes.length, bytes: input.bytes,
+        sizeBytes: input.blob.size, blob: input.blob,
         storedAt: new Date().toISOString(),
       });
     }
@@ -423,6 +465,16 @@ class NestByteTransport {
     // lokal behalten, NIE blind löschen. Das sichere Löschen bleibt also
     // unangetastet, ohne dass es hier einen Sonderweg braucht.
     const deferred = (opts.auto ?? false) && shouldDeferAutoUpload();
+
+    // Die Nester, die diesen Bereich halten, kommen in die Warteschlange — auch
+    // wenn es gleich klappt: steht der Eintrag, kann ein Abriss mitten im
+    // Upload später weitermachen (2916c). Bei `deferred` holt ihn die
+    // Warteschlange, sobald WLAN da ist.
+    const nestUrls = this.nestTargetsFor(plan.targets);
+    enqueueNestUpload({
+      hash, area, name: input.name, mime: input.mime, sizeBytes: input.blob.size,
+      auto: opts.auto ?? false, drop: plan.drop,
+    }, nestUrls);
 
     // An die Halter-Ziele verteilen (Mesh-Peers + konfigurierte Speicher-Geräte).
     const confirmedHolders = deferred ? 0 : await this.distribute(hash, area, input, plan.targets);
@@ -448,25 +500,14 @@ class NestByteTransport {
         // nur zusätzlicher Platzverbrauch.
         keptLocal = true;
       } else if (confirmedHolders > 0) {
-        // 851 Stufe 2: statt ganz zu löschen ein Spiegelbild behalten — ein Halter
-        // hat den Volloriginal bestätigt (nie das einzige Exemplar weg), „Original
-        // laden" holt es über den Rückholweg (restoreObject) zurück.
-        if (shouldMakePreview(input.mime, input.bytes.length)) {
-          try {
-            const preview = await makePreview(new Blob([new Uint8Array(input.bytes)], { type: input.mime }), input.mime);
-            if (preview) await putNestPreview(hash, preview);
-          } catch {
-            /* Spiegelbild ist best effort */
-          }
-        }
-        await deleteNestByteObject(hash);
+        await this.dropToPreview(hash, input.mime, input.blob);
         droppedLocal = true;
       } else {
-        // Kein Halter erreichbar → lokal behalten und beim nächsten Treffen erneut
-        // anbieten. NIE blind löschen.
+        // Kein Halter erreichbar → lokal behalten; die Nest-Warteschlange bietet
+        // es beim nächsten Treffen erneut an (2916c). NIE blind löschen.
         await putNestByteObject({
           hash, area, name: input.name, mime: input.mime,
-          sizeBytes: input.bytes.length, bytes: input.bytes,
+          sizeBytes: input.blob.size, blob: input.blob,
           storedAt: new Date().toISOString(),
         });
       }
@@ -482,44 +523,174 @@ class NestByteTransport {
     };
   }
 
+  /**
+   * 851 Stufe 2: statt ganz zu löschen ein Spiegelbild behalten — ein Halter hat
+   * das Volloriginal bestätigt (nie das einzige Exemplar weg), „Original laden"
+   * holt es über den Rückholweg (restoreObject) zurück.
+   */
+  private async dropToPreview(hash: string, mime: string, blob: Blob): Promise<void> {
+    if (shouldMakePreview(mime, blob.size)) {
+      try {
+        const preview = await makePreview(blob, mime);
+        if (preview) await putNestPreview(hash, preview);
+      } catch {
+        /* Spiegelbild ist best effort */
+      }
+    }
+    await deleteNestByteObject(hash);
+  }
+
+  /**
+   * Die Nest-Adressen, die laut Verteilung HALTER sind (Geräte-ID ∈ targets).
+   * NUR die — sonst zählte ein blinder Upload an ein nicht-zuständiges Gerät
+   * als „Halter bestätigt" und ein `not-this`-Inhalt würde fälschlich lokal
+   * gelöscht (sicheres Löschen, Schritt E). Endpunkte ohne bekannte Geräte-ID
+   * werden übersprungen (kein Lösch-Beleg).
+   */
+  private nestTargetsFor(targets: string[]): string[] {
+    const targetSet = new Set(targets);
+    return this.getEndpoints().filter((ep) => ep.deviceId && targetSet.has(ep.deviceId)).map((ep) => ep.url);
+  }
+
   /** Verteilt eine Datei an die Halter-Geräte (Mesh) UND die Speicher-Geräte (HTTP). */
   private async distribute(
     hash: string, area: ByteArea,
-    input: { name: string; mime: string; bytes: Uint8Array },
+    input: { name: string; mime: string; blob: Blob },
     targets: string[],
   ): Promise<number> {
-    const targetSet = new Set(targets);
-    const jobs: Promise<boolean>[] = [];
+    const jobs: Promise<number>[] = [];
     // 1. Browser-fähige Halter-Geräte über die Mesh.
     for (const peerId of targets) {
       if (this.mesh?.isReachable(peerId)) {
-        jobs.push(this.sendToPeer(peerId, hash, area, input));
+        jobs.push(this.sendToPeer(peerId, hash, area, input).then((ok) => (ok ? 1 : 0)));
       }
     }
-    // 2. Konfigurierte immer-an Speicher-Geräte über HTTP (eigene Adresse). NUR an
-    //    ein Speicher-Gerät, das laut Verteilung HALTER dieses Bereichs ist (seine
-    //    Geräte-ID ∈ targets) — sonst zählte ein blinder Upload an ein nicht-
-    //    zuständiges Gerät als „Halter bestätigt" und ein `not-this`-Inhalt würde
-    //    fälschlich lokal gelöscht (sicheres Löschen, Schritt E). Endpunkte ohne
-    //    bekannte Geräte-ID werden übersprungen (kein Lösch-Beleg).
-    for (const ep of this.getEndpoints()) {
-      if (ep.deviceId && targetSet.has(ep.deviceId)) {
-        jobs.push(this.uploadToNestDevice(ep, hash, area, input));
-      }
-    }
+    // 2. Die Speicher-Geräte (Nester) über ihren Warteschlangen-Eintrag — derselbe
+    //    Weg wie das spätere Erneut-Anbieten, mit Fortsetzen und „voll".
+    jobs.push(this.workQueueItem(hash, input.blob));
     const results = await Promise.allSettled(jobs);
-    return results.filter((r) => r.status === "fulfilled" && r.value).length;
+    return results.reduce((sum, r) => sum + (r.status === "fulfilled" ? r.value : 0), 0);
+  }
+
+  // ── Nest-Warteschlange (2916c) ───────────────────────────────────────────────
+
+  /** Die Warteschlange bald abarbeiten (mehrfache Anstöße fallen zusammen). */
+  kickQueue(): void {
+    if (this.stopped) return;
+    if (this.draining) { this.drainAgain = true; return; }
+    this.draining = this.drainQueue().finally(() => {
+      this.draining = null;
+      if (this.drainAgain) { this.drainAgain = false; this.kickQueue(); }
+    });
+  }
+
+  /** Alle Einträge der Reihe nach. Ein Nest, das gerade nicht antwortet oder
+   *  „voll" sagt, wird in diesem Durchgang nicht weiter gefragt. */
+  private async drainQueue(): Promise<void> {
+    const skip = new Set<string>();
+    for (const item of loadNestQueue()) {
+      if (this.stopped) return;
+      if (item.auto && shouldDeferAutoUpload()) continue; // 939: wartet aufs WLAN
+      await this.workQueueItem(item.hash, null, skip);
+    }
+  }
+
+  /**
+   * Einen Eintrag an seine Nester bringen. Gibt zurück, wie viele Nester ihn
+   * JETZT bestätigt haben. Läuft je Objekt nur einmal gleichzeitig.
+   */
+  private workQueueItem(hash: string, blob: Blob | null, skip: Set<string> = new Set()): Promise<number> {
+    const running = this.inflight.get(hash);
+    if (running) return running;
+    const run = this.runQueueItem(hash, blob, skip).finally(() => this.inflight.delete(hash));
+    this.inflight.set(hash, run);
+    return run;
+  }
+
+  private async runQueueItem(hash: string, given: Blob | null, skip: Set<string>): Promise<number> {
+    const item = loadNestQueue().find((i) => i.hash === hash);
+    if (!item) return 0;
+    const mat = await this.ensureMaterial();
+    if (!mat) return 0;
+    // Die Bytes liegen lokal — oder nicht mehr (sicher gelöscht, weil ein anderer
+    // Halter bestätigt hat): dann ist nichts mehr zu tun.
+    const blob = given ?? (await getNestByteObject(hash))?.blob ?? null;
+    if (!blob) { updateNestQueueItem(hash, () => false); return 0; }
+    // Nur Nester, die laut Verteilung (noch) Halter sind und eingetragen bleiben.
+    const plan = routingPlan(getNestPlacements(), item.area, this.ownDeviceId ?? "", getNestKnownDeviceIds());
+    const due = new Set(this.nestTargetsFor(plan.targets));
+    let confirmed = 0;
+    for (const url of Object.keys(item.targets)) {
+      if (!due.has(url)) { updateNestQueueItem(hash, (i) => { delete i.targets[url]; return true; }); continue; }
+      if (skip.has(url)) continue;
+      const outcome = await this.uploadToNestDevice(url, item, blob, mat);
+      if (outcome.kind === "ok") confirmed++;
+      if (outcome.kind === "full" || outcome.kind === "interrupted") skip.add(url);
+    }
+    if (confirmed > 0) this.recordConfirmed(item.area, confirmed);
+    // `not-this`: kam es erst jetzt auf ein Nest, darf es lokal weichen — mit
+    // denselben Riegeln wie beim ersten Anbieten (940: nichts wegnehmen ohne
+    // Erlaubnis dieses Geräts). Beim ersten Anbieten entscheidet offerObject selbst.
+    if (confirmed > 0 && item.drop && !given && mayReplaceOriginalWithPreview()) {
+      await this.dropToPreview(hash, item.mime, blob);
+    }
+    return confirmed;
+  }
+
+  /** Ein Objekt an EIN Nest (in Stücken, fortsetzbar) und den Stand im Eintrag festhalten. */
+  private async uploadToNestDevice(
+    url: string, item: NestQueueItem, blob: Blob, mat: NestByteMaterial,
+  ): Promise<NestUploadOutcome> {
+    const pass = enterTransferGate("nest", "send");
+    let outcome: NestUploadOutcome;
+    try {
+      outcome = await uploadToNest(url, mat, {
+        hash: item.hash, area: item.area, name: item.name, mime: item.mime, blob,
+        uploadId: item.targets[url]?.uploadId ?? null,
+      }, {
+        mayContinue: () => !this.stopped && !(item.auto && shouldDeferAutoUpload()),
+        onUploadId: (id) => updateNestQueueItem(item.hash, (i) => {
+          if (i.targets[url]) i.targets[url].uploadId = id;
+          return true;
+        }),
+        beforePiece: (n) => pass.bytes(n),
+      });
+    } finally {
+      pass.done();
+    }
+    if (outcome.kind !== "ok") logDiag("sync", "nest device upload", `result=${outcome.kind}`); // 564b
+    const now = new Date().toISOString();
+    updateNestQueueItem(item.hash, (i) => {
+      const t = i.targets[url];
+      if (!t) return true;
+      if (outcome.kind === "ok") { delete i.targets[url]; return true; }
+      t.lastTryAt = now;
+      if (outcome.kind === "full") {
+        t.full = { ...outcome.info, at: now };
+        t.uploadId = null;
+      } else if (outcome.kind === "rejected") {
+        // Das Nest hat andere Bytes bekommen, als angekündigt — von vorn.
+        t.uploadId = null;
+        t.tries += 1;
+      } else {
+        t.uploadId = outcome.uploadId;
+        t.tries += 1;
+      }
+      return true;
+    });
+    return outcome;
   }
 
   /** Eine Datei an EIN Mesh-Peer-Gerät schicken (Offer → Stücke → Ack). */
   private async sendToPeer(
     peerId: string, hash: string, area: ByteArea,
-    input: { name: string; mime: string; bytes: Uint8Array },
+    input: { name: string; mime: string; blob: Blob },
     opts: { mediaId?: string; gate?: TransferKind } = {},
   ): Promise<boolean> {
     if (!this.mesh) return false;
     const id = crypto.randomUUID();
-    const chunks = Math.max(1, Math.ceil(input.bytes.length / CHUNK_RAW_BYTES));
+    const size = input.blob.size;
+    const chunks = Math.max(1, Math.ceil(size / CHUNK_RAW_BYTES));
     const pending: PendingSend = { hash, area, reply: new Map(), ackResolve: new Map() };
     this.pending.set(id, pending);
     try {
@@ -529,7 +700,7 @@ class NestByteTransport {
       });
       await this.sendControl(peerId, {
         k: "offer", id, hash, area, name: input.name, mime: input.mime,
-        size: input.bytes.length, chunks,
+        size, chunks,
         ...(opts.mediaId ? { mediaId: opts.mediaId } : {}),
       });
       const reply = await withTimeout(replyP, OFFER_REPLY_TIMEOUT_MS, "skip");
@@ -543,11 +714,20 @@ class NestByteTransport {
       // wartet ein Mensch vor der Stelle.
       const ackP = new Promise<boolean>((resolve) => { pending.ackResolve.set(peerId, resolve); });
       const pass = enterTransferGate(opts.gate ?? "nest", "send");
+      // Aus dem Blob in Fenstern lesen (2916c) — nie die ganze Datei auf einmal.
+      let window = new Uint8Array(0);
+      let windowStart = 0;
       try {
         for (let i = 0; i < chunks; i++) {
           if (this.stopped) return false;
           await this.waitForDrain(peerId);
-          const slice = input.bytes.subarray(i * CHUNK_RAW_BYTES, (i + 1) * CHUNK_RAW_BYTES);
+          const from = i * CHUNK_RAW_BYTES;
+          const to = Math.min(size, from + CHUNK_RAW_BYTES);
+          if (to > windowStart + window.length || from < windowStart) {
+            windowStart = from;
+            window = new Uint8Array(await input.blob.slice(from, Math.min(size, from + MESH_READ_WINDOW_BYTES)).arrayBuffer());
+          }
+          const slice = window.subarray(from - windowStart, to - windowStart);
           const enc = await encryptBytes(this.material!.key, slice);
           // `ct` ist Base64-Text — seine Länge IST, was über die Leitung geht.
           await pass.bytes(enc.ct.length);
@@ -576,54 +756,6 @@ class NestByteTransport {
         }
       }, 50);
     });
-  }
-
-  // ── HTTP-Upload zum immer-an Nest-Speicher-Gerät (Daemon, Variante A) ─────────
-
-  /**
-   * Lädt die verschlüsselten Bytes DIREKT auf die eigene Adresse des Nest-Geräts
-   * hoch (kein Server im Pfad, kein Fremd-Baustein — reines fetch zu einer
-   * Konto-eigenen Adresse). Auth: Bearer-Token aus dem Konto-Geheimnis. Der Daemon
-   * entschlüsselt mit demselben Material, prüft den Fingerabdruck und legt die
-   * Bytes via `nestStorage.accept` ab (dopplungsfrei). Body-Layout: iv(12) ||
-   * webcrypto-ciphertext(+tag). Plaintext-Hash + Bereich gehen als Header mit.
-   */
-  private async uploadToNestDevice(
-    ep: NestDeviceEndpoint, hash: string, area: ByteArea,
-    input: { name: string; mime: string; bytes: Uint8Array },
-  ): Promise<boolean> {
-    if (!this.material) return false;
-    try {
-      const iv = crypto.getRandomValues(new Uint8Array(12));
-      const cipher = await crypto.subtle.encrypt(
-        { name: "AES-GCM", iv }, this.material.key, input.bytes as BufferSource,
-      );
-      const body = new Uint8Array(12 + cipher.byteLength);
-      body.set(iv, 0);
-      body.set(new Uint8Array(cipher), 12);
-      const url = ep.url.replace(/\/+$/, "") + "/nest/object";
-      const res = await fetch(url, {
-        method: "PUT",
-        headers: {
-          "Authorization": `Bearer ${this.material.authToken}`,
-          "Content-Type": "application/octet-stream",
-          "X-Nest-Area": area,
-          "X-Nest-Hash": hash,
-          "X-Nest-Name": encodeURIComponent(input.name),
-          "X-Nest-Mime": input.mime,
-        },
-        body,
-      });
-      if (!res.ok) {
-        logDiag("sync", "nest device upload failed", `status=${res.status}`); // 564b
-        return false;
-      }
-      // Der Daemon bestätigt den Fingerabdruck, den er nach dem Entschlüsseln gebildet hat.
-      const json = await res.json().catch(() => null) as { hash?: string } | null;
-      return !!json && json.hash === hash;
-    } catch {
-      return false;
-    }
   }
 
   // ── Empfangen ────────────────────────────────────────────────────────────────
@@ -678,7 +810,7 @@ class NestByteTransport {
         return;
       }
       void this.sendToPeer(fromPeer, await sha256Hex(held.bytes), areaForMime(held.mime), {
-        name: msg.mediaId, mime: held.mime, bytes: held.bytes,
+        name: msg.mediaId, mime: held.mime, blob: new Blob([held.bytes as BlobPart], { type: held.mime }),
       }, { mediaId: msg.mediaId, gate: held.gate });
       return;
     }
@@ -690,7 +822,7 @@ class NestByteTransport {
       const obj = await getNestByteObject(msg.hash);
       if (obj) {
         void this.sendToPeer(fromPeer, obj.hash, obj.area, {
-          name: obj.name, mime: obj.mime, bytes: obj.bytes,
+          name: obj.name, mime: obj.mime, blob: obj.blob,
         });
       }
       return;
@@ -773,7 +905,8 @@ class NestByteTransport {
         try {
           await putNestByteObject({
             hash, area: xfer.area, name: xfer.offer.name, mime: xfer.offer.mime,
-            sizeBytes: full.length, bytes: full, storedAt: new Date().toISOString(),
+            sizeBytes: full.length, blob: new Blob([full as BlobPart], { type: xfer.offer.mime }),
+            storedAt: new Date().toISOString(),
           });
           logDiag("sync", "nest byte received", `area=${xfer.area} from=${diagShortId(fromPeer)}`); // 564b
         } catch {
@@ -880,6 +1013,8 @@ class NestByteTransport {
       if (!res.ok) return null;
       const s = await res.json() as NestSettings;
       if (s && typeof s.deviceId === "string" && s.deviceId) this.bindEndpointDeviceId(url, s.deviceId);
+      // Das Nest antwortet → was es noch bekommen soll, jetzt anbieten (2916c).
+      this.kickQueue();
       return s;
     } catch {
       return null;
@@ -1023,15 +1158,15 @@ class NestByteTransport {
   ): Promise<NestByteObject | null> {
     const local = await getNestByteObject(hash);
     if (local) return local;
-    const bytes = await this.fetchBytesFromNest(hash);
-    if (!bytes) return null;
+    const blob = await this.fetchBytesFromNest(hash, hint?.mime);
+    if (!blob) return null;
     return {
       hash,
       area: hint?.area ?? "documents",
       name: hint?.name || hash,
       mime: hint?.mime || "application/octet-stream",
-      sizeBytes: bytes.length,
-      bytes,
+      sizeBytes: blob.size,
+      blob,
       storedAt: new Date().toISOString(),
     };
   }
@@ -1043,16 +1178,16 @@ class NestByteTransport {
    */
   async restoreObject(meta: { hash: string; area: ByteArea; name?: string; mime?: string }): Promise<boolean> {
     if (await hasNestByteObject(meta.hash)) return true;
-    const bytes = await this.fetchBytesFromNest(meta.hash);
-    if (!bytes) return false;
+    const blob = await this.fetchBytesFromNest(meta.hash, meta.mime);
+    if (!blob) return false;
     try {
       await putNestByteObject({
         hash: meta.hash,
         area: meta.area,
         name: meta.name || meta.hash,
         mime: meta.mime || "application/octet-stream",
-        sizeBytes: bytes.length,
-        bytes,
+        sizeBytes: blob.size,
+        blob,
         storedAt: new Date().toISOString(),
       });
       // 851 Stufe 2: Volloriginal ist wieder lokal → das Spiegelbild ist redundant.
@@ -1085,38 +1220,20 @@ class NestByteTransport {
     return out;
   }
 
-  /** Holt einen Inhalt aus dem Nest (nicht lokal): erst HTTP-Speicher-Geräte,
-   *  sonst Mesh-Halter. Fingerabdruck geprüft. null, wenn nicht erreichbar. */
-  private async fetchBytesFromNest(hash: string): Promise<Uint8Array | null> {
+  /** Holt einen Inhalt aus dem Nest (nicht lokal): erst HTTP-Speicher-Geräte —
+   *  in Stücken, Fingerabdruck mitlaufend geprüft (2916c) —, sonst Mesh-Halter.
+   *  null, wenn nicht erreichbar. */
+  private async fetchBytesFromNest(hash: string, mime?: string): Promise<Blob | null> {
     if (!/^[0-9a-f]{64}$/.test(hash)) return null;
     const mat = await this.ensureMaterial();
     if (mat) {
       for (const ep of this.getEndpoints()) {
-        const bytes = await this.fetchObjectFromEndpoint(ep, hash, mat);
-        if (bytes) return bytes;
+        const blob = await downloadFromNest(ep.url, mat, hash, { mime, timeoutMs: RETRIEVE_FETCH_TIMEOUT_MS });
+        if (blob) return blob;
       }
     }
-    return this.fetchViaMesh(hash);
-  }
-
-  /** GET /nest/object/<hash> an EINEM Speicher-Gerät: entschlüsseln + Hash prüfen. */
-  private async fetchObjectFromEndpoint(
-    ep: NestDeviceEndpoint, hash: string, mat: NestByteMaterial,
-  ): Promise<Uint8Array | null> {
-    try {
-      const res = await fetch(ep.url.replace(/\/+$/, "") + "/nest/object/" + hash, {
-        headers: { "Authorization": `Bearer ${mat.authToken}` },
-        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      });
-      if (!res.ok) return null;
-      const enc = new Uint8Array(await res.arrayBuffer());
-      const bytes = await this.decryptResponse(mat.key, enc);
-      if (!bytes) return null;
-      if (await sha256Hex(bytes) !== hash) return null; // Fingerabdruck MUSS passen
-      return bytes;
-    } catch {
-      return null;
-    }
+    const bytes = await this.fetchViaMesh(hash);
+    return bytes ? new Blob([bytes as BlobPart], { type: mime || "application/octet-stream" }) : null;
   }
 
   /** GET /nest/objects an EINEM Speicher-Gerät: entschlüsseln + robust parsen. */
@@ -1390,7 +1507,7 @@ export async function reduceNestObjectToPreview(hash: string): Promise<number> {
   if (!shouldMakePreview(local.mime, local.sizeBytes)) return 0;
   let preview: string | null = null;
   try {
-    preview = await makePreview(new Blob([new Uint8Array(local.bytes)], { type: local.mime }), local.mime);
+    preview = await makePreview(local.blob, local.mime);
   } catch {
     return 0; // Erzeugung scheiterte (kein Canvas o.Ä.) → NICHT löschen
   }

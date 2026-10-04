@@ -7,7 +7,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime};
 
 use crate::models::{
-    BatteryState, CallReadiness, HardwareKeyResult, LocationFix, MediaBytesResult, SetRemindersResult,
+    BatteryState, CallReadiness, HardwareKeyResult, LocationFix, MediaBytesResult, MediaRangeResult, SetRemindersResult,
     ShellInfo, SignatureResult,
 };
 use crate::AregolandNativeExt;
@@ -210,6 +210,19 @@ pub(crate) fn read_media_item_bytes<R: Runtime>(
     uri: String,
 ) -> Result<MediaBytesResult> {
     app.aregolandnative().read_media_item_bytes(uri)
+}
+
+/// Ein Ausschnitt `[offset, offset+length)` einer MediaStore-Aufnahme als
+/// Base64 plus die Gesamtgröße (2916c) — große Videos gehen Stück für Stück
+/// über die Brücke statt als ein riesiges Base64.
+#[tauri::command]
+pub(crate) fn read_media_item_range<R: Runtime>(
+    app: AppHandle<R>,
+    uri: String,
+    offset: u64,
+    length: u64,
+) -> Result<MediaRangeResult> {
+    app.aregolandnative().read_media_item_range(uri, offset, length)
 }
 
 // ── Wetter-Widget (Aufgabe 497aq) ─────────────────────────────────────────────
