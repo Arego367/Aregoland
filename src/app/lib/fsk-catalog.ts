@@ -170,7 +170,7 @@ const BEDIENUNG_MODUL_MERKMAL: Record<string, string> = {
  * Liste, nicht über die Suche, nicht über einen Sprung-Verweis (0.1.34). Sonst
  * wäre es ein STÄRKERER Hinweis als die graue Kachel, die wir verboten haben:
  * es nennt die Funktion nicht nur, es erklärt sie. Heute trifft das
- * `9 Geld Bedienung.md` — mit Konto-Nummer und Anleitung zum Überweisen.
+ * `9 Geld Bedienung.md` — mit Kontonummer und Anleitung zum Überweisen.
  *
  * Der Dateiname beginnt mit der Modul-Nummer; alles ohne führende Zahl oder ohne
  * Eintrag oben ist frei. Das ist bewusst NICHT fail-closed auf 18: die

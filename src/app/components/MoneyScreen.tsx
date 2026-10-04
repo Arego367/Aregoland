@@ -9,7 +9,7 @@
  * kaufen, es gibt also keinen Betrag zu nennen. Sobald doch, stünde er nach P15
  * in Euro dabei. Was P15 hier weiterhin verbietet, ist die Zusage in die
  * Zukunft und die pauschale Gratis-Behauptung. Der Schirm zeigt nur die
- * Konto-Nummer und den freiwilligen Weg
+ * Kontonummer und den freiwilligen Weg
  * dorthin. Es gibt keine Sperre und keine Lastschrift; nichts wird von hier
  * aus abgebucht: der Nutzer überweist selbst in seiner Banking-App, oder er
  * lässt es. IBAN und QR-Code sind echt.
@@ -35,8 +35,8 @@
  * etwas tun … es hängt nichts davon ab"). Bliebe er ohne sie stehen, handelte
  * er von nichts und ließe ein Kind rätseln, was es hier nicht muss (P13).
  * Dasselbe gilt für das Geräte-Banner — sein Grund (593a) ist „wer die
- * Konto-Nummer zum Überweisen abliest, soll wissen, ob er auf einem bestätigten
- * Gerät sitzt". Ohne Konto-Nummer gibt es nichts abzulesen.
+ * Kontonummer zum Überweisen abliest, soll wissen, ob er auf einem bestätigten
+ * Gerät sitzt". Ohne Kontonummer gibt es nichts abzulesen.
  *
  * Das ist AUSBLENDEN, kein Riegel, und wird auch nirgends als einer beschrieben
  * (S7): am Server hängt an dieser Seite nichts, sie ist IBAN, QR und Text, alles
@@ -199,9 +199,9 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           {donationVisible && (
             <>
               {/* 593a: Geld-Bereich — auf unbestätigtem Gerät Hinweis + Weg zur
-                  Bestätigung. Hier wird zwar nur eine Konto-Nummer angezeigt, aber
+                  Bestätigung. Hier wird zwar nur eine Kontonummer angezeigt, aber
                   wer sie zum Überweisen abliest, soll wissen, ob er auf einem
-                  bestätigten Gerät sitzt. Ohne Konto-Nummer (unter 12) gibt es
+                  bestätigten Gerät sitzt. Ohne Kontonummer (unter 12) gibt es
                   nichts abzulesen — darum steht das Banner mit im Spenden-Teil. */}
               <DeviceConfirmBanner />
 
