@@ -14,6 +14,7 @@
 #
 #   bash scripts/build-start-check.sh
 set -uo pipefail
+# retest 2869ax: fine
 cd "$(dirname "$0")/.." || exit 2
 start=$(date +%s)
 schritt() { echo "[build-start] $*"; }
