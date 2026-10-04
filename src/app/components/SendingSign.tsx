@@ -34,7 +34,7 @@ export default function SendingSign({ state, size = 13 }: { state: SendingState 
   if (!state) return null;
   const { Icon, word } = SIGN[state];
   return (
-    <span className="inline-flex items-center shrink-0" title="Wird zugestellt" data-sending-state={state}>
+    <span className="inline-flex items-center shrink-0" data-sending-state={state}>
       <Icon size={size} strokeWidth={2.25} aria-hidden="true" className="shrink-0" />
       <span className="sr-only">{t(word)}</span>
     </span>
