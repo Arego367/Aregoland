@@ -154,8 +154,8 @@ signieren_moeglich() {
 #
 # Ganz am Ende des Baus, nach version.json und den OTA-Archiven — damit steht
 # alles, was dieser Bau erzeugt, in der Liste. NICHT darin steht, was erst
-# danach dazukommt: `build-run.txt` (Lauf-Nummer, deploy.yml) und `nest/`
-# (auf dem App-Server platziert, scripts/publish-nest-installer.sh).
+# danach dazukommt: `build-run.txt` (Lauf-Nummer, deploy.yml). `nest/` steht
+# seit 2650bz darin: der Bau legt es vor der Liste ab (build_target).
 write_signed_checksums() {
   local suffix="$1" out_dir="$2"
   local sums="$out_dir/SHA256SUMS"
@@ -305,6 +305,13 @@ JSON
   "buildCommit": "${build_commit}"
 }
 JSON
+  fi
+
+  # 2650bz — the Nest installer (aregoland.eu/nest/) belongs to the live bundle,
+  # inside the signed list: the new delivery path ships only what the list
+  # names, and the main site is served from that bundle.
+  if [[ "$suffix" == "app" ]]; then
+    bash "$SCRIPT_DIR/scripts/publish-nest-installer.sh" "$out_dir"
   fi
 
   write_signed_checksums "$suffix" "$out_dir"

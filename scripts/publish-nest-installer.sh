@@ -124,10 +124,18 @@ BUNDLE_TAR="$STAGE/nest-bundle.tar.gz"
 tar --sort=name --mtime='UTC 2020-01-01' --owner=0 --group=0 --numeric-owner \
     -C "$STAGE" -cf - aregoland-nest | gzip -n > "$BUNDLE_TAR"
 
+# 2650bz — with folders as arguments it places /nest/ exactly there: the build
+# calls it for dist-app before the signed checksum list (restart-frontend.sh),
+# so /nest/ travels inside the bundle the new delivery path checks. Without
+# arguments it fills dist-dev/ and dist-app/ of the checkout, as before. The
+# tar above is reproducible, so both ways write the same bytes.
+ZIELE=()
+if [[ $# -gt 0 ]]; then ZIELE=("$@"); else ZIELE=("$REPO/dist-dev" "$REPO/dist-app"); fi
 PUBLISHED=0
-for dist in dist-dev dist-app; do
-  [[ -d "$REPO/$dist" ]] || continue
-  D="$REPO/$dist/nest"
+for ziel in "${ZIELE[@]}"; do
+  [[ -d "$ziel" ]] || continue
+  dist="$(basename "$ziel")"
+  D="$ziel/nest"
   mkdir -p "$D"
   cp "$NEST/install.sh" "$D/install"
   cp "$BUNDLE_TAR" "$D/nest-bundle.tar.gz"
@@ -136,5 +144,5 @@ for dist in dist-dev dist-app; do
   PUBLISHED=1
 done
 
-[[ "$PUBLISHED" -eq 1 ]] || { echo "WARNUNG: weder dist-dev/ noch dist-app/ vorhanden — nichts bereitgestellt." >&2; exit 1; }
+[[ "$PUBLISHED" -eq 1 ]] || { echo "WARNUNG: keiner der Zielordner (${ZIELE[*]}) vorhanden — nichts bereitgestellt." >&2; exit 1; }
 echo "✓ Nest-Installer bereitgestellt (aregoland.eu/nest/install)."
