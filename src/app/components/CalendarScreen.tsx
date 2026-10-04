@@ -7,6 +7,7 @@ import ColorPicker from "./ColorPicker";
 import IconPicker from "./IconPicker";
 import {
   PALETTE_BORDER_CLASS,
+  PALETTE_NAME_KEYS,
   PALETTE_SOFT_CLASS,
   PALETTE_SOLID_CLASS,
   PALETTE_RING_CLASS,
@@ -4883,9 +4884,9 @@ function colorLabelSummary(
   t: (key: string) => string,
 ): string {
   if (label) return label;
-  if (color.startsWith("#")) return color;
-  const found = COLORS.find((c) => c.id === color);
-  return found ? t(found.nameKey) : t('calendar.color');
+  // Derselbe Ton und derselbe Name, die der Farbwähler gerade als gewählt
+  // zeigt (0.1.42) — nicht die alte Kalender-Liste, die „violet" & Co. nicht kennt.
+  return t(PALETTE_NAME_KEYS[toPaletteTone(color)]);
 }
 
 // ── Pill Section Component ──────────────────────────────────────────────────
