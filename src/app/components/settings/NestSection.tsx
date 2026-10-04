@@ -51,6 +51,7 @@ import {
   type NestDeviceEndpoint, type NestSettings, type NestRemoteObject,
 } from "@/app/lib/nest/nest-byte-transport";
 import { getNestPreview } from "@/app/lib/nest/nest-preview-store";
+import { NEST_QUEUE_CHANGED_EVENT, nestFullReports, nestWaitingCount } from "@/app/lib/nest/nest-upload-queue";
 // 867 — Konto-Rettung: Nachweis + verschlossener Tresor auf dem eigenen Nest.
 import { ensureLocalEudiProof, formatEudiProofValue } from "@/app/auth/eudi-recovery";
 import {
@@ -182,6 +183,19 @@ function NestStorageDeviceCard({
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 2916d: „Nest ist voll" und wie viele Dateien auf dieses Nest warten — aus
+  // der Warteschlange, live nachgeführt.
+  const readQueue = useCallback(() => ({
+    full: nestFullReports().get(endpoint.url) ?? null,
+    waiting: nestWaitingCount(endpoint.url),
+  }), [endpoint.url]);
+  const [queueState, setQueueState] = useState(readQueue);
+  useEffect(() => {
+    const update = () => setQueueState(readQueue());
+    update();
+    window.addEventListener(NEST_QUEUE_CHANGED_EVENT, update);
+    return () => window.removeEventListener(NEST_QUEUE_CHANGED_EVENT, update);
+  }, [readQueue]);
 
   // Bei jedem Aufklappen den Stand vom Gerät holen (GET /nest/settings) — so
   // zeigt ein zwischenzeitlich wieder erreichbares Gerät auch „erreichbar".
@@ -214,7 +228,10 @@ function NestStorageDeviceCard({
   // ohne diese Unterscheidung sucht der Mensch am Netzwerk statt an der Adresse.
   const blocked = !reachable && nestUrlBlockedByPage(endpoint.url);
   const title = settings?.deviceName?.trim() || endpoint.url;
-  const subtitle = !loaded
+  const full = queueState.full;
+  const subtitle = full
+    ? t("settings.nestFullTitle")
+    : !loaded
     ? endpoint.url
     : reachable
       ? t("settings.nestSettingsReachable")
@@ -272,6 +289,23 @@ function NestStorageDeviceCard({
       : t("settings.nestSettingsUsageNoLimit", { used });
   })();
 
+  // „Nest ist voll" (2916d): die Zahlen frisch vom Nest, wenn es antwortet,
+  // sonst die aus seiner letzten Absage. Kein Fehler-Bildschirm — der Upload
+  // ist angehalten, die Dateien liegen hier und gehen weiter, sobald Platz da ist.
+  const fullText = (() => {
+    if (!full) return "";
+    const used = formatBytes(settings?.usedBytes ?? full.usedBytes);
+    const limitBytes = settings ? settings.limitBytes : full.limitBytes;
+    const freeBytes = settings ? settings.diskFreeBytes : full.freeBytes;
+    if (full.reason === "disk_full" && freeBytes != null) {
+      return t("settings.nestFullDisk", { used, free: formatBytes(freeBytes) });
+    }
+    return t("settings.nestFullLimit", {
+      used,
+      limit: (settings?.storageLimitRaw || "") || formatBytes(limitBytes),
+    });
+  })();
+
   return (
     <CollapsibleSection
       variant="card"
@@ -306,6 +340,20 @@ function NestStorageDeviceCard({
           )}
         </LiveRegion>
 
+        {/* 2916d: das Nest hat „voll" gesagt — was los ist und was zu tun ist. */}
+        <LiveRegion tone="polite">
+          {full ? (
+            <StatusCard
+              tone="warning"
+              icon={<TriangleAlert size={20} aria-hidden="true" />}
+              title={t("settings.nestFullTitle")}
+              description={`${fullText} ${t("settings.nestWaiting", { count: queueState.waiting })} ${t("settings.nestFullKept")}`}
+            />
+          ) : queueState.waiting > 0 ? (
+            <p className="text-sm text-fg-muted px-1">{t("settings.nestWaiting", { count: queueState.waiting })}</p>
+          ) : null}
+        </LiveRegion>
+
         {/* Geräte-Name */}
         <TextField
           id={`nest-name-${endpoint.url}`}
@@ -328,7 +376,11 @@ function NestStorageDeviceCard({
           onChange={(v) => { setLimit(v); setSaved(false); }}
           label={t("settings.nestSettingsLimitLabel")}
           placeholder={t("settings.nestSettingsLimitPlaceholder")}
-          hint={t("settings.nestSettingsLimitHint")}
+          hint={reachable && settings?.diskFreeBytes == null
+            // Ohne messbaren Platz (S3) stimmt „leer = freier Platz der Platte" nicht —
+            // dann gilt nur das Limit, und genau das steht hier (2916d).
+            ? t("settings.nestSettingsNoDiskMeasure")
+            : t("settings.nestSettingsLimitHint")}
           spellCheck={false}
           size="sm"
         />

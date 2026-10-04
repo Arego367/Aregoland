@@ -90,7 +90,7 @@ const { startByteServer } = await import('../daemon/nest/byte-server.js');
 const { deriveNestByteMaterial } = await import('../daemon/nest/nest-byte-crypto.js');
 const { smokePort } = await import('../signaling-server/test-port.mjs');
 const { getNestByteTransport } = await import('../src/app/lib/nest/nest-byte-transport.ts');
-const { loadNestQueue } = await import('../src/app/lib/nest/nest-upload-queue.ts');
+const { loadNestQueue, nestFullReports, nestWaitingCount } = await import('../src/app/lib/nest/nest-upload-queue.ts');
 const { hasNestByteObject } = await import('../src/app/lib/nest/nest-byte-store.ts');
 
 const dir = mkdtempSync(join(tmpdir(), 'nest-upload-queue-'));
@@ -200,11 +200,15 @@ async function main() {
   assert.strictEqual(full.reason, 'quota_exceeded');
   assert.strictEqual(full.neededBytes, fileC.length);
   assert.strictEqual(full.limitBytes, nest.usage() + 1000);
-  nest.setLimit(null);
-  await drain();
-  assert.ok(nest.holds(sha(fileC)), 'Platz da → geht raus');
+  assert.ok(nestFullReports().has(url), 'die Nest-Karte sieht „Nest ist voll" (2916d)');
+  assert.strictEqual(nestWaitingCount(url), 1, '… und dass eine Datei wartet');
+  // Der Mensch erhöht das Limit in der App → sofort weiter, ohne auf den Takt zu warten.
+  await transport.pushNestSettings(url, { storageLimitRaw: '' });
+  while (transport.draining) await transport.draining;
+  assert.ok(nest.holds(sha(fileC)), 'Limit erhöht → geht sofort raus');
   assert.strictEqual(loadNestQueue().length, 0);
-  console.log('  ok  4. Nest voll: Eintrag bleibt mit Zahlen, geht nach dem Freimachen raus');
+  assert.ok(!nestFullReports().has(url), 'die Voll-Meldung ist weg');
+  console.log('  ok  4. Nest voll: Eintrag bleibt mit Zahlen, Limit erhöht → geht sofort raus');
 
   // ── 5. Bytes lokal weg → Eintrag fällt weg ─────────────────────────────────
   stopNest();

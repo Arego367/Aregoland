@@ -22,6 +22,10 @@ const QUEUE_KEY = localKey("aregoland_nest_upload_queue", {
   why: "Welche Objekte dieses Gerät noch an welches Nest schuldet und wie weit der Upload dort steht — die Bytes dazu liegen nur hier.",
 });
 
+/** Feuert, wenn sich die Warteschlange geändert hat — die Nest-Karten zeigen
+ *  daraus „Nest ist voll" und wie viele Dateien warten (2916d). */
+export const NEST_QUEUE_CHANGED_EVENT = "aregoland-nest-queue-changed";
+
 /** Höchstzahl Einträge; darüber fallen die ältesten (die Bytes bleiben lokal). */
 const QUEUE_CAP = 2000;
 
@@ -63,6 +67,9 @@ export function loadNestQueue(): NestQueueItem[] {
 
 function saveNestQueue(items: NestQueueItem[]): void {
   writeLocal(QUEUE_KEY, JSON.stringify(items.slice(-QUEUE_CAP)));
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    try { window.dispatchEvent(new Event(NEST_QUEUE_CHANGED_EVENT)); } catch { /* keine Oberfläche */ }
+  }
 }
 
 /** Einen Eintrag anlegen oder um weitere Nest-Adressen ergänzen. */
@@ -100,6 +107,11 @@ export function updateNestQueueItem(hash: string, fn: (item: NestQueueItem) => b
 
 export function removeNestQueueItem(hash: string): void {
   updateNestQueueItem(hash, () => false);
+}
+
+/** Wie viele Objekte noch an diese Nest-Adresse müssen. */
+export function nestWaitingCount(url: string): number {
+  return loadNestQueue().filter((i) => i.targets[url]).length;
 }
 
 /** Nest-Adressen, die gerade „voll" gemeldet haben, mit der jüngsten Meldung. */

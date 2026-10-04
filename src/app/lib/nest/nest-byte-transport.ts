@@ -665,6 +665,8 @@ class NestByteTransport {
       if (!t) return true;
       if (outcome.kind === "ok") { delete i.targets[url]; return true; }
       t.lastTryAt = now;
+      // „Voll" gilt nur, solange das Nest es sagt (2916d) — jede andere Antwort hebt es auf.
+      if (outcome.kind !== "full") delete t.full;
       if (outcome.kind === "full") {
         t.full = { ...outcome.info, at: now };
         t.uploadId = null;
@@ -1045,6 +1047,9 @@ class NestByteTransport {
       if (!res.ok) return null;
       const s = await res.json() as NestSettings;
       if (s && typeof s.deviceId === "string" && s.deviceId) this.bindEndpointDeviceId(url, s.deviceId);
+      // Ein neues (höheres) Limit kann einem vollen Nest wieder Platz geben —
+      // die wartenden Dateien sofort anbieten, nicht erst beim nächsten Takt (2916d).
+      this.kickQueue();
       return s;
     } catch {
       return null;
