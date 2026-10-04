@@ -195,7 +195,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onExitFskDeepLi
               gewandert (ActiveBlocksSheet in MenschenScreen.tsx). */}
 
           {/* Gruppe 1: Konto */}
-          {groupVisible([t('settings.fskSection'), 'Profile', t('settings.devicesEntry'), 'Sicherheit']) && (
+          {groupVisible([t('settings.fskSection'), t('settings.profilesTitle'), t('settings.devicesEntry'), t('settings.securityLockTitle')]) && (
           <div>
             <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('settings.groupAccount')}</h3>
             <SettingsCard padding="none">
@@ -237,11 +237,11 @@ export default function SettingsScreen({ onBack, onResetAccount, onExitFskDeepLi
                 />
               )}
 
-              {rowVisible('Profile') && (
+              {rowVisible(t('settings.profilesTitle')) && (
                 <ListRow
                   onClick={() => setActiveSubmenu("profiles")}
                   icon={<div className={`${moduleColor('calendar').bgSoft} p-2 rounded-lg ${moduleColor('calendar').text}`}><Users size={20} aria-hidden="true" /></div>}
-                  label="Profile"
+                  label={t('settings.profilesTitle')}
                 />
               )}
 
@@ -267,12 +267,12 @@ export default function SettingsScreen({ onBack, onResetAccount, onExitFskDeepLi
                   Selbst-Sperre. 608e: aus der aufgelösten Gruppe „Privatsphäre &
                   Sicherheit" nach „Konto" gewandert — schützt das Gerät/Konto,
                   und die Geräte sitzen schon hier. */}
-              {rowVisible('Sicherheit') && (
+              {rowVisible(t('settings.securityLockTitle')) && (
                 <ListRow
                   onClick={() => setActiveSubmenu("security")}
-                  ariaLabel="Sicherheit"
+                  ariaLabel={t('settings.securityLockTitle')}
                   icon={<div className="bg-icon-amber-soft p-2 rounded-lg text-icon-amber"><ShieldAlert size={20} aria-hidden="true" /></div>}
-                  label="Sicherheit"
+                  label={t('settings.securityLockTitle')}
                 />
               )}
             </SettingsCard>
