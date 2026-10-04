@@ -90,7 +90,7 @@ class AregolandFcmService : FirebaseMessagingService() {
         CallDiagStore.log(
             applicationContext,
             "fcm:push",
-            "type=${data["_t"] ?: "?"} room=${CallDiagStore.shortId(incoming.room)} appVisible=${AregolandNativePlugin.isAppVisible.get()}",
+            "type=${data["_t"] ?: "?"} room=${CallDiagStore.shortId(incoming.room)} appVisible=${AppVisibility.visible.get()}",
         )
 
         when (data["_t"]) {
@@ -114,7 +114,7 @@ class AregolandFcmService : FirebaseMessagingService() {
                 // ein verpasster Anruf gehört zum Anruf, nicht zu den Meldungen
                 // (siehe den Block im `call`-Zweig unten).
                 if (wasRinging
-                    && !AregolandNativePlugin.isAppVisible.get()
+                    && !AppVisibility.visible.get()
                     && NotifPrefsStore.callsEnabled(applicationContext)
                 ) {
                     MissedCallNotifier.show(applicationContext, wasVideo)
@@ -163,7 +163,7 @@ class AregolandFcmService : FirebaseMessagingService() {
                 // Der Anruf behält seine EIGENEN Schutzstufen: den Verwalter-
                 // Schalter `calls_enabled` (Server, vor dem Push) und die
                 // Kontakte-only-Liste (`incoming.allowed` oben).
-                if (!AregolandNativePlugin.isAppVisible.get()
+                if (!AppVisibility.visible.get()
                     && NotifPrefsStore.callsEnabled(applicationContext)
                 ) {
                     // 650a: DEN Plattform-Gate mitprotokollieren, an dem der
@@ -184,7 +184,7 @@ class AregolandFcmService : FirebaseMessagingService() {
                     CallDiagStore.log(
                         applicationContext,
                         "fcm:notif-skip",
-                        "appVisible=${AregolandNativePlugin.isAppVisible.get()} push=${NotifPrefsStore.pushEnabled(applicationContext)} calls=${NotifPrefsStore.callsEnabled(applicationContext)}",
+                        "appVisible=${AppVisibility.visible.get()} push=${NotifPrefsStore.pushEnabled(applicationContext)} calls=${NotifPrefsStore.callsEnabled(applicationContext)}",
                     )
                 }
                 // Zusaetzlich die (ggf. lebende) WebView wecken, damit P2P sich neu
@@ -244,7 +244,7 @@ class AregolandFcmService : FirebaseMessagingService() {
         // schick jetzt" meldet DIESEM Gerät nichts Neues, er stößt nur seine
         // wartende Sendung an. Eine Meldung dafür wäre schlicht falsch.
         if (kind != null && kind != "sync" && kind != "deliver"
-            && !AregolandNativePlugin.isAppVisible.get()
+            && !AppVisibility.visible.get()
             && NotifPrefsStore.pushEnabled(applicationContext)
             && !QuietHoursStore.isQuietNow(applicationContext)
         ) {

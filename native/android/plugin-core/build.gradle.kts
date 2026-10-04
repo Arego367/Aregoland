@@ -6,16 +6,17 @@
 // FILES — not a copy in this folder — so a fix there reaches both shells, and
 // nothing under desktop/ changes for it (the plan, Native-Shells.md section 4).
 //
-// Two files stay out, both named below:
+// One file stays out, named below:
 //   - AregolandNativePlugin.kt — the Tauri glue (app.tauri.plugin.Plugin). The
 //     shell's own glue takes its place (app/…/NativeCommands.kt).
-//   - AregolandFcmService.kt — Firebase. Push comes with its own step on 2711;
-//     it uses the existing Firebase entry, the one Tauri uses (Aras, 2711l).
+// The Firebase service (AregolandFcmService.kt) is compiled since 2711p, with the
+// existing Firebase entry the plugin's res/values/aregoland_firebase.xml carries —
+// the one Tauri uses (Aras, 2711l). It reads the activity's visibility from
+// AppVisibility, which both glues set.
 // The namespace is the plugin's, so `R` in those files resolves as it does there.
-// Their manifest and resources come along as they are; the app manifest removes
-// the one entry whose class is left out (the FCM service).
+// Their manifest and resources come along as they are.
 //
-// tests/native-shell-contract.smoke.mjs holds the exclusion list to these two.
+// tests/native-shell-contract.smoke.mjs holds the exclusion list to this one.
 
 plugins {
     id("com.android.library")
@@ -28,7 +29,6 @@ val pluginSources = layout.buildDirectory.dir("generated/pluginSources")
 /** Not compiled here — the reason for each stands in the head of this file. */
 val leftOut = listOf(
     "eu/aregoland/plugin/nativebridge/AregolandNativePlugin.kt",
-    "eu/aregoland/plugin/nativebridge/AregolandFcmService.kt",
 )
 
 val pluginSourceCopy by tasks.registering(Sync::class) {
@@ -67,9 +67,12 @@ tasks.named("preBuild") {
 }
 
 dependencies {
-    // The plugin's own dependencies (its build.gradle.kts), minus Firebase and
-    // minus :tauri-android. Nothing new.
+    // The plugin's own dependencies (its build.gradle.kts), minus :tauri-android.
+    // Nothing new. `api` for the two the shell's glue calls itself (FirebaseMessaging,
+    // LocalBroadcastManager).
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-common:2.8.7")
-    implementation("androidx.localbroadcastmanager:localbroadcastmanager:1.1.0")
+    api("androidx.localbroadcastmanager:localbroadcastmanager:1.1.0")
+    api(platform("com.google.firebase:firebase-bom:33.7.0"))
+    api("com.google.firebase:firebase-messaging-ktx")
 }

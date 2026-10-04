@@ -259,11 +259,10 @@ warnPoint(/desktop\/tauri-plugin-aregolandnative\/android\/src\/main/.test(coreG
   'plugin-core compiles the plugin\'s own sources, resources and manifest — not copies');
 const leftOut = [...(coreGradle.match(/val leftOut = listOf\(([\s\S]*?)\)/)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
 warnPoint(JSON.stringify(leftOut) === JSON.stringify([
-  'eu/aregoland/plugin/nativebridge/AregolandFcmService.kt',
   'eu/aregoland/plugin/nativebridge/AregolandNativePlugin.kt',
-]), `plugin-core leaves out exactly the Tauri glue and the Firebase service (${leftOut.join(', ')})`);
-warnPoint(/AregolandFcmService"\s*\n?\s*tools:node="remove"/.test(manifest),
-  'the app manifest removes the FCM service whose class is left out');
+]), `plugin-core leaves out exactly the Tauri glue (${leftOut.join(', ')})`);
+warnPoint(!/AregolandFcmService"\s*\n?\s*tools:node="remove"/.test(manifest) && coreGradle.includes('firebase-messaging-ktx'),
+  'the shell compiles and keeps the FCM service, with the plugin\'s Firebase library (2711p)');
 warnPoint(gradle.includes('implementation(project(":plugin-core"))'), 'the app compiles against plugin-core');
 warnPoint(gradle.includes('native/shared/ipc-shim.js'), 'the Android build embeds the shared shim, not a copy');
 warnPoint(/android:allowBackup="false"/.test(manifest) && /android:dataExtractionRules="@xml\/data_extraction_rules"/.test(manifest)

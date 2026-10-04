@@ -2026,9 +2026,10 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
          * Aufgabe 497s: Ist die Activity gerade sichtbar (resumed)? Der FCM-Dienst
          * ([AregolandFcmService]) liest das, um bei offener App KEINE native Anruf-/
          * Nachrichten-Benachrichtigung zu zeigen (dann greift das In-App-Banner).
-         * Prozessweit (companion), weil der Dienst ohne lebende WebView laufen kann.
+         * Prozessweit, weil der Dienst ohne lebende WebView laufen kann. Der Wert
+         * selbst liegt in [AppVisibility] (2711p: die Kotlin-Hülle teilt ihn).
          */
-        val isAppVisible = AtomicBoolean(false)
+        val isAppVisible: AtomicBoolean = AppVisibility.visible
 
         /**
          * Hintergrund-Empfang: Länge des Auftau-Fensters nach einem stillen

@@ -109,7 +109,7 @@ const cap = code('src/app/lib/notif-capability.ts');
   // Der `call`-Zweig: vom Gate bis zum Anzeigen der Anruf-Benachrichtigung.
   const i = fcm.indexOf('IncomingCallNotifier.show(applicationContext, room, callType)');
   warnPoint(i > 0, 'Anruf-Anzeige in der Hülle gefunden');
-  const gate = fcm.slice(fcm.lastIndexOf('if (!AregolandNativePlugin.isAppVisible.get()', i), i);
+  const gate = fcm.slice(fcm.lastIndexOf('if (!AppVisibility.visible.get()', i), i);
   warnPoint(/callsEnabled\(/.test(gate), 'Anruf prüft weiterhin den Anruf-Schalter');
   warnPoint(!/pushEnabled\(/.test(gate), 'Anruf hängt NICHT mehr am Master-Schalter push');
 

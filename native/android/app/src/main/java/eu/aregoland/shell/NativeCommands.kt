@@ -2,7 +2,6 @@ package eu.aregoland.shell
 
 import android.Manifest
 import android.app.KeyguardManager
-import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -30,6 +29,10 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.localbroadcastmanager.content.LocalBroadcastManager
+import com.google.firebase.messaging.FirebaseMessaging
+import eu.aregoland.plugin.nativebridge.AppVisibility
+import eu.aregoland.plugin.nativebridge.AregolandFcmService
 import eu.aregoland.plugin.nativebridge.AregolandLocation
 import eu.aregoland.plugin.nativebridge.CallAudioRouter
 import eu.aregoland.plugin.nativebridge.CallContactsStore
@@ -41,6 +44,7 @@ import eu.aregoland.plugin.nativebridge.MissedCallNotifier
 import eu.aregoland.plugin.nativebridge.NotifPrefsStore
 import eu.aregoland.plugin.nativebridge.PendingWakeStore
 import eu.aregoland.plugin.nativebridge.PhotoBackupObserver
+import eu.aregoland.plugin.nativebridge.PushTokenStore
 import eu.aregoland.plugin.nativebridge.QuietHoursStore
 import eu.aregoland.plugin.nativebridge.R
 import eu.aregoland.plugin.nativebridge.ReminderAlarms
@@ -69,14 +73,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * after the plugin's Rust layer (desktop/…/src/mobile.rs), which unwraps
  * `{value}` into a bare boolean and `{token}` into a bare string.
  *
- * NOT HERE, and why:
- *   - push (FCM): the token, the wake-up (`pushWakeup`, the WebView thaw), the
- *     call-cancelled broadcast. Aras answered Q4 (2711l): the shell uses the
- *     existing Firebase entry, the one Tauri uses — no new one. Wiring it in is
- *     its own step on 2711. Until then `shell_info` says
- *     `fcmAvailable: false`, `get_fcm_token` answers "" (the contract's „no
- *     token"), and no call or message can reach a closed shell — everything
- *     else below works as in Tauri.
+ * Push (2711p) runs on the plugin's own FCM service and the existing Firebase
+ * entry, the one Tauri uses (Aras, 2711l): the token, the wake-up with the
+ * WebView thaw, and the call-cancelled broadcast reach the page as there.
  */
 class NativeCommands(private val activity: MainActivity, private val events: ShellEvents) {
 
@@ -119,6 +118,34 @@ class NativeCommands(private val activity: MainActivity, private val events: She
     }
     private var userPresentRegistered = false
 
+    // ── Push: the plugin's fcmReceiver (497p) ───────────────────────────────
+    private val fcmReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                AregolandFcmService.ACTION_NEW_TOKEN -> {
+                    val token = intent.getStringExtra(AregolandFcmService.EXTRA_TOKEN) ?: return
+                    events.trigger("fcmTokenChanged", JSONObject().put("token", token))
+                }
+                AregolandFcmService.ACTION_WAKEUP -> {
+                    val raw = intent.getStringExtra(AregolandFcmService.EXTRA_PAYLOAD) ?: "{}"
+                    val t = runCatching { JSONObject(raw).optString("_t") }.getOrDefault("")
+                    if (t == "wakeup") thawWebViewForWakeup()
+                    events.trigger("pushWakeup", runCatching { JSONObject(raw) }.getOrElse { JSONObject() })
+                }
+                AregolandFcmService.ACTION_CALL_CANCELLED -> {
+                    activity.runOnUiThread {
+                        if (lockCallOverlay != null) {
+                            dismissLockCallOverlay()
+                            moveToBackground()
+                        }
+                    }
+                }
+            }
+        }
+    }
+    private var fcmRegistered = false
+    private var thawUntilElapsed = 0L
+
     // ── Lifecycle (the plugin's load/onNewIntent, and its visibility tracking) ─
 
     /**
@@ -149,6 +176,17 @@ class NativeCommands(private val activity: MainActivity, private val events: She
                 Log.w(TAG, "registerReceiver(USER_PRESENT) failed", t)
             }
         }
+        if (!fcmRegistered) {
+            LocalBroadcastManager.getInstance(ctx).registerReceiver(
+                fcmReceiver,
+                IntentFilter().apply {
+                    addAction(AregolandFcmService.ACTION_NEW_TOKEN)
+                    addAction(AregolandFcmService.ACTION_WAKEUP)
+                    addAction(AregolandFcmService.ACTION_CALL_CANCELLED)
+                },
+            )
+            fcmRegistered = true
+        }
         consumeCallIntent(launchIntent)
         consumeNotificationTargetIntent(launchIntent)
     }
@@ -157,6 +195,12 @@ class NativeCommands(private val activity: MainActivity, private val events: She
         if (userPresentRegistered) {
             try { ctx.unregisterReceiver(userPresentReceiver) } catch (_: Throwable) {}
             userPresentRegistered = false
+        }
+        // Departs from the plugin, whose receiver lives with the process: here the
+        // activity owns it, and a second activity registers its own.
+        if (fcmRegistered) {
+            LocalBroadcastManager.getInstance(ctx).unregisterReceiver(fcmReceiver)
+            fcmRegistered = false
         }
     }
 
@@ -191,7 +235,7 @@ class NativeCommands(private val activity: MainActivity, private val events: She
         when (name) {
             "shell_info" -> call.resolve(shellInfo())
             "open_play_store" -> { openPlayStore(); call.resolve() }
-            "get_fcm_token" -> call.resolve("")
+            "get_fcm_token" -> call.resolve(fcmToken())
             "set_quiet_hours" -> { QuietHoursStore.save(ctx, call.str("windowsJson")); call.resolve() }
             "set_notif_prefs" -> { NotifPrefsStore.save(ctx, call.str("prefsJson")); call.resolve() }
             "set_call_contacts" -> { CallContactsStore.save(ctx, call.str("contactsJson")); call.resolve() }
@@ -324,10 +368,7 @@ class NativeCommands(private val activity: MainActivity, private val events: She
 
     // ── Shell and store ──────────────────────────────────────────────────────
 
-    /**
-     * As the plugin's shellInfo, with one honest difference: `fcmAvailable` is
-     * false — this shell has no push yet (Q4). The page then registers no token.
-     */
+    /** As the plugin's shellInfo. */
     private fun shellInfo(): JSONObject {
         var versionName = ""
         var versionCode = 0L
@@ -344,7 +385,7 @@ class NativeCommands(private val activity: MainActivity, private val events: She
             .put("versionName", versionName)
             .put("versionCode", versionCode)
             .put("deviceModel", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
-            .put("fcmAvailable", false)
+            .put("fcmAvailable", true)
             .put("hardwareKeystore", true)
             .put("rootDetected", rooted)
             .put("certPinning", true)
@@ -371,11 +412,53 @@ class NativeCommands(private val activity: MainActivity, private val events: She
         }
     }
 
-    /** The plugin reads this from AregolandFcmService, which this build leaves out; the same three lines. */
-    private fun canUseFullScreenIntent(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return true
-        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        return nm?.canUseFullScreenIntent() ?: false
+    private fun canUseFullScreenIntent(): Boolean = AregolandFcmService.canUseFullScreenIntent(ctx)
+
+    /**
+     * The plugin's getFcmToken: the last known token (or ""), and a refresh — a
+     * rotated token is stored and goes out as `fcmTokenChanged` (fcmReceiver).
+     * Answered as a bare string, as the plugin's Rust layer unwraps `{token}`.
+     */
+    private fun fcmToken(): String {
+        try {
+            FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    val token = task.result
+                    if (!token.isNullOrEmpty() && token != PushTokenStore.getToken(ctx)) {
+                        PushTokenStore.setToken(ctx, token)
+                        LocalBroadcastManager.getInstance(ctx).sendBroadcast(
+                            Intent(AregolandFcmService.ACTION_NEW_TOKEN).putExtra(AregolandFcmService.EXTRA_TOKEN, token),
+                        )
+                    }
+                } else {
+                    Log.w(TAG, "FirebaseMessaging.token failed", task.exception)
+                }
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "FirebaseMessaging.token threw", t)
+        }
+        return PushTokenStore.getToken(ctx) ?: ""
+    }
+
+    /** The plugin's thawWebViewForWakeup: a silent wake-up thaws the paused WebView for a window. */
+    private fun thawWebViewForWakeup() {
+        val wv = activity.shellWebView ?: return
+        if (isAppVisible.get()) return
+        thawUntilElapsed = SystemClock.elapsedRealtime() + WAKEUP_THAW_MS
+        try {
+            val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
+            pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "aregoland:wakeup-thaw").acquire(WAKEUP_THAW_MS)
+        } catch (_: Throwable) {}
+        try { wv.onResume() } catch (_: Throwable) {}
+        try { wv.resumeTimers() } catch (_: Throwable) {}
+        CallDiagStore.log(ctx, "push:thaw", "windowMs=$WAKEUP_THAW_MS")
+        mainHandler.postDelayed(Runnable {
+            if (SystemClock.elapsedRealtime() < thawUntilElapsed) return@Runnable
+            if (isAppVisible.get() || CallForegroundService.isActive()) return@Runnable
+            try { wv.onPause() } catch (_: Throwable) {}
+            try { wv.pauseTimers() } catch (_: Throwable) {}
+            CallDiagStore.log(ctx, "push:thaw-end", "wieder eingefroren")
+        }, WAKEUP_THAW_MS)
     }
 
     private fun openFullScreenIntentSettings() {
@@ -830,6 +913,8 @@ class NativeCommands(private val activity: MainActivity, private val events: She
     companion object {
         private const val TAG = "AregoShellNative"
         const val LOCATION_TIMEOUT_MS = 12_000L
+        /** The plugin's thaw window after a silent wake-up. */
+        const val WAKEUP_THAW_MS = 45_000L
 
         /**
          * The plugin's „media" alias (497ap), without its READ_EXTERNAL_STORAGE:
@@ -841,7 +926,7 @@ class NativeCommands(private val activity: MainActivity, private val events: She
             Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
         )
 
-        /** Is the activity visible? The plugin keeps this for its FCM service; here for enrich_wakeup. */
-        val isAppVisible = AtomicBoolean(false)
+        /** Is the activity visible? The one value the FCM service reads too (AppVisibility, 2711p). */
+        val isAppVisible: AtomicBoolean = AppVisibility.visible
     }
 }

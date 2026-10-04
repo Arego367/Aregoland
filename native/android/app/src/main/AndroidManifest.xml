@@ -5,8 +5,8 @@
   notifications, location, media, alarms, full-screen intent, foreground
   service), the call service, the reminder receivers, the three widgets, and
   on <application> the backup exclusion and the pin set (0.91 „The backup
-  exclusion comes along"). One thing is taken out again below: the FCM service,
-  whose class this build does not compile yet (push is its own step on 2711).
+  exclusion comes along"), and since 2711p the FCM service with the existing
+  Firebase entry (the plugin's res/values/aregoland_firebase.xml).
 
   The backup exclusion and the pin set are repeated on <application> here so
   that they hold in this file by itself as well; the values are the same
@@ -38,9 +38,5 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <service
-            android:name="eu.aregoland.plugin.nativebridge.AregolandFcmService"
-            tools:node="remove" />
     </application>
 </manifest>
