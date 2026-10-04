@@ -13,7 +13,7 @@ import type { PaletteTone } from "./palette-color";
 /** Welt-Source-Typen. Heute nur ARD/ZDF, später kommen weitere. */
 export type WorldSourceKind = "ard-zdf";
 
-/** Inhalts-Typen, nach denen ein Filter/Liste filtern kann. */
+/** Inhaltstypen, nach denen ein Filter/Liste filtern kann. */
 export type WorldContentType = "video" | "audio" | "text" | "mixed";
 
 /** Sortier-Reihenfolge im Inhalts-View. */

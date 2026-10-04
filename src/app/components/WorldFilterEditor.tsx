@@ -326,7 +326,7 @@ export default function WorldFilterEditor({
               <p className="text-xs text-fg-muted mt-2">{t("world.fieldFskHint")}</p>
             </Section>
 
-            {/* Schlüsselwörter */}
+            {/* Stichwörter */}
             <Section title={t("world.fieldHideKeywords")}>
               <TextField
                 ariaLabel={t("world.fieldHideKeywords")}
@@ -368,7 +368,7 @@ export default function WorldFilterEditor({
               />
             </Section>
 
-            {/* Inhalts-Typen */}
+            {/* Inhaltstypen */}
             <Section title={t("world.fieldContentTypes")}>
               {/* Vier Stück — kurze Menge, darum die Pillen-Reihe (0.1.38). */}
               <MultiSelect<WorldContentType>
@@ -380,7 +380,7 @@ export default function WorldFilterEditor({
               />
             </Section>
 
-            {/* Anzeige-Form */}
+            {/* Anzeigeform */}
             <Section title={t("world.fieldDisplayMode")}>
               {/* Fünf Möglichkeiten mit langen Wörtern („Aus Einstellungen",
                   „Schmale Zeilen") — die Pillen-Reihe (0.1.15) ist einzeilig und

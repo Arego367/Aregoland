@@ -58,7 +58,7 @@ function epochIso(): string {
 }
 
 /**
- * Default-Welt-Einstellungen. Anzeige-Form `cards` ist der natürlichste
+ * Default-Welt-Einstellungen. Anzeigeform `cards` ist der natürlichste
  * Einstieg, weil sie die Mock-Vorschau-Bilder am besten zeigt.
  */
 export function defaultWorldSettings(): WorldSettings {

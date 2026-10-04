@@ -180,7 +180,7 @@ export default function WorldListEditor({
               </SettingsCard>
             </Section>
 
-            {/* Anzeige-Form */}
+            {/* Anzeigeform */}
             <Section title={t("world.fieldDisplayMode")}>
               {/* Fünf Möglichkeiten mit langen Wörtern („Aus Einstellungen",
                   „Schmale Zeilen") — die Pillen-Reihe (0.1.15) ist einzeilig und

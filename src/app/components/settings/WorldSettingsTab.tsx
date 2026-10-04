@@ -139,7 +139,7 @@ export default function WorldSettingsTab({
             </CollapsibleSection>
           )}
 
-          {/* Anzeige-Form — aufklappbare Karte (Struktur A), ChoicePills innen. */}
+          {/* Anzeigeform — aufklappbare Karte (Struktur A), ChoicePills innen. */}
           <CollapsibleSection
             variant="card"
             title={t("world.settingsDisplayMode")}
