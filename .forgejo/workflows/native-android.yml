@@ -69,8 +69,12 @@ jobs:
           attempt=1
           while :; do
             : > "$log"
+            # 2912z: a dead TCP session ends after 4 x 30 s without an answer
+            # (exit 255, not retried — it died after the login) instead of
+            # holding the single runner slot until the job limit.
             ssh -E "$log" -i "$HOME/.ssh/deploy_key" -p 1612 \
-                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 "$@"
+                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 \
+                -o ServerAliveInterval=30 -o ServerAliveCountMax=4 "$@"
             rc=$?
             # Nur 255 ist ein SSH-eigener Fehler. Jeder andere Ausgang gehoert dem
             # entfernten Kommando und wird unveraendert durchgereicht.
@@ -111,7 +115,7 @@ jobs:
               NATIVE_PUBLISH=1 timeout -k 60s 1800s bash native/android/build-shell.sh
             '
 
-      - name: Open a failure issue on Forgejo (to Developer via the CC poller)
+      - name: Open a failure issue on Forgejo (CC makes it a tester task)
         if: failure()
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
