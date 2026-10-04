@@ -5,7 +5,8 @@
  * wir bauen selbst). Nachgebaut ist NUR, was wir wirklich benutzen — fünf
  * Objekt-Operationen im Pfad-Stil und die zwei vorsignierten Adressen. Kein
  * SDK-Umfang darüber hinaus: keine Regions-Erkennung, keine Wiederhol-Logik,
- * keine mehrteiligen Uploads, kein Auflisten.
+ * kein Auflisten. Mehrteilige Uploads und Bereichs-Lesen kamen mit 2916b dazu:
+ * das Nest legt Dateien beliebiger Größe ab, ohne sie ganz in den RAM zu holen.
  *
  * Nichts Neues kommt herein: die Krypto ist `node:crypto` (HMAC-SHA256 +
  * SHA256), der Transport das eingebaute `fetch`.
@@ -213,9 +214,14 @@ export function createS3Client({ endpoint, region, accessKey, secretKey, bucket 
     return encodePath(`${prefix}/${bucket}${key ? `/${key}` : ''}`);
   }
 
-  /** Signiert und stellt eine Anfrage. Wirft `S3Error` bei jedem Nicht-2xx. */
-  async function send(method, key, { body, contentType, timeoutMs } = {}) {
+  /**
+   * Signiert und stellt eine Anfrage. Wirft `S3Error` bei jedem Nicht-2xx.
+   * `query` (Objekt) geht kanonisch in Adresse UND Signatur; `range` wird
+   * mitsigniert, damit ein Zwischenstück ihn nicht umschreiben kann.
+   */
+  async function send(method, key, { body, contentType, timeoutMs, query, range } = {}) {
     const encodedPath = encodedPathFor(key);
+    const qs = query ? canonicalQuery(query) : '';
     const { amzDate, dateStamp } = amzDates(new Date());
     const payloadHash = body ? sha256Hex(body) : EMPTY_BODY_SHA256;
 
@@ -223,16 +229,17 @@ export function createS3Client({ endpoint, region, accessKey, secretKey, bucket 
     // Kopfzeile und setzt sie aus der Adresse — identisch zu dem, was wir signieren.
     const signed = { host, 'x-amz-content-sha256': payloadHash, 'x-amz-date': amzDate };
     if (contentType) signed['content-type'] = contentType;
+    if (range) signed.range = range;
 
     const { authorization } = signRequestHeaders({
-      method, encodedPath, headers: signed, payloadHash,
+      method, encodedPath, query: qs, headers: signed, payloadHash,
       region: rgn, accessKey, secretKey, amzDate, dateStamp,
     });
 
     const wire = { ...signed, authorization };
     delete wire.host;
 
-    const res = await fetch(`${origin}${encodedPath}`, {
+    const res = await fetch(`${origin}${encodedPath}${qs ? `?${qs}` : ''}`, {
       method,
       headers: wire,
       body,
@@ -267,6 +274,42 @@ export function createS3Client({ endpoint, region, accessKey, secretKey, bucket 
     async getObject(key) {
       const res = await send('GET', key);
       return Buffer.from(await res.arrayBuffer());
+    },
+
+    /** Nur die Bytes `[offset, offset+length)` — für das stückweise Ausliefern (2916b). */
+    async getObjectRange(key, offset, length) {
+      const res = await send('GET', key, { range: `bytes=${offset}-${offset + length - 1}` });
+      return Buffer.from(await res.arrayBuffer());
+    },
+
+    /** Mehrteiliger Upload, Schritt 1: Kennung holen. */
+    async createMultipartUpload(key, contentType) {
+      const res = await send('POST', key, { query: { uploads: '' }, contentType });
+      const m = /<UploadId>([^<]+)<\/UploadId>/.exec(await res.text());
+      if (!m) throw new S3Error(`S3 POST ${key}?uploads → keine UploadId`, 0);
+      return m[1];
+    },
+
+    /** Schritt 2: ein Teil (1-basiert). @returns {Promise<string>} der ETag */
+    async uploadPart(key, uploadId, partNumber, body) {
+      const res = await send('PUT', key, { query: { partNumber: String(partNumber), uploadId }, body });
+      return res.headers.get('etag') || '';
+    },
+
+    /** Schritt 3: die Teile in Reihenfolge zusammensetzen. */
+    async completeMultipartUpload(key, uploadId, etags) {
+      const xml = '<CompleteMultipartUpload>'
+        + etags.map((etag, i) => `<Part><PartNumber>${i + 1}</PartNumber><ETag>${etag}</ETag></Part>`).join('')
+        + '</CompleteMultipartUpload>';
+      const res = await send('POST', key, { query: { uploadId }, body: Buffer.from(xml, 'utf8'), contentType: 'application/xml' });
+      // S3 kann hier trotz 200 einen Fehler im Rumpf melden.
+      const text = await res.text();
+      if (/<Error>/.test(text)) throw new S3Error(`S3 POST ${key}?uploadId → ${text.slice(0, 300)}`, 500);
+    },
+
+    /** Abbruch: die schon hochgeladenen Teile freigeben. */
+    async abortMultipartUpload(key, uploadId) {
+      await send('DELETE', key, { query: { uploadId }, timeoutMs: META_TIMEOUT_MS });
     },
 
     async deleteObject(key) {

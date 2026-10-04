@@ -14,7 +14,7 @@
 import {
   mkdirSync, writeFileSync, readFileSync, existsSync, statSync, rmSync, renameSync,
 } from 'fs';
-import { statfs } from 'fs/promises';
+import { statfs, open } from 'fs/promises';
 import { resolve, dirname, join } from 'path';
 import { createHash, randomBytes } from 'crypto';
 
@@ -45,10 +45,33 @@ export function createFsStorage(dataDir, log = () => {}) {
       writeFileSync(tmp, buffer);
       renameSync(tmp, path);
     },
+    /**
+     * Eine fertige Datei übernehmen (stückweiser Upload, 2916b): umbenennen statt
+     * kopieren — die Upload-Temp-Dateien liegen unter demselben Daten-Verzeichnis,
+     * also auf derselben Platte. Kein Byte geht durch den RAM, kein Platz doppelt.
+     */
+    async putFile(key, srcPath) {
+      const path = shardPath(root, key);
+      mkdirSync(dirname(path), { recursive: true });
+      renameSync(srcPath, path);
+    },
     async getBytes(key) {
       const path = shardPath(root, key);
       if (!existsSync(path)) throw new Error('fs_storage_not_found');
       return readFileSync(path);
+    },
+    /** Bytes `[offset, offset+length)` — Ausliefern in Stücken (2916b). */
+    async readRange(key, offset, length) {
+      const path = shardPath(root, key);
+      if (!existsSync(path)) throw new Error('fs_storage_not_found');
+      const fh = await open(path, 'r');
+      try {
+        const buf = Buffer.alloc(length);
+        const { bytesRead } = await fh.read(buf, 0, length, offset);
+        return buf.subarray(0, bytesRead);
+      } finally {
+        await fh.close();
+      }
     },
     async existsBytes(key) {
       return existsSync(shardPath(root, key));

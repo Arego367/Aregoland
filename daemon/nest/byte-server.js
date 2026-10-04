@@ -21,7 +21,30 @@
 //     X-Nest-Name:  <url-encoded Anzeigename>     (optional)
 //     X-Nest-Mime:  <mime>                         (optional)
 //     Body: iv(12) || ciphertext || authTag(16)
-//   → 200 { ok, hash, deduped? }   | 401 Auth | 400 Format | 409 Hash | 507 Limit
+//   → 200 { ok, hash, deduped? }   | 401 Auth | 400 Format | 409 Hash | 413 zu groß
+//     (NEST_BYTE_MAX_BYTES) | 507 Limit
+//   Jede angemeldete Route: 429 + Retry-After, wenn diese IP zu oft 401 bekam.
+//
+//   Dieser Ein-Stück-Weg bleibt für kleine Dateien und ältere Apps, gedeckelt
+//   durch NEST_BYTE_MAX_BYTES (er hält den Body ganz im RAM). Alles Größere geht
+//   in Stücken (2916b, nest-uploads.js) — dort gibt es keine Größen-Decke,
+//   nur den Platz:
+//
+//   POST   /nest/upload           Body iv‖ct+tag über JSON
+//     { hash, area, name?, mime?, totalBytes, pieceBytes? }
+//     → 200 { ok, id, state:'open', pieceBytes, pieces, held, have }  (have =
+//       Bitkarte base64; läuft derselbe Inhalt schon, kommt DER Upload zurück)
+//     → 200 { ok, state:'done', hash, deduped:true }  (liegt schon hier)
+//     → 507 { error:'quota_exceeded'|'disk_full', neededBytes, usedBytes,
+//             limitBytes, freeBytes }  — VOR dem ersten Byte
+//   PUT    /nest/upload/<id>/<n>  Body iv‖ct+tag über Stück n (0-basiert;
+//     jedes Stück pieceBytes lang, das letzte der Rest)
+//     → 200 { ok, held, complete } | 507 disk_full (Upload beendet) | 404 | 409
+//   GET    /nest/upload/<id>      → 200 { ok, state, held, have, … } | 404
+//   POST   /nest/upload/<id>/finish → 200 { ok, hash, deduped, state:'done' }
+//     | 202 { state:'verifying' } (dann über GET weiter) | 409 hash_mismatch
+//     oder incomplete | 507
+//   DELETE /nest/upload/<id>      → 200 (Upload verworfen)
 //
 //   GET  /nest/health  → 200 { ok: true }   (für die Erreichbarkeits-Prüfung)
 //
@@ -33,6 +56,11 @@
 //     Authorization: Bearer — Antwort: iv‖ct+tag über die KLARTEXT-Bytes
 //       (der Client entschlüsselt mit demselben Konto-Material und prüft den
 //        Fingerabdruck) | 404, wenn der Fingerabdruck hier nicht gehalten wird
+//       | 413 { error:'use_ranges', sizeBytes }, wenn der Inhalt größer als
+//        NEST_BYTE_MAX_BYTES ist — dann in Stücken holen:
+//   GET  /nest/object/<sha256-hex>?offset=<o>&length=<l>
+//     Antwort: iv‖ct+tag über die Klartext-Bytes [o, o+l) (l ≤ 16 MiB),
+//       Kopfzeile X-Nest-Size = Gesamtgröße | 416, wenn o hinter dem Ende liegt
 //
 // Abgleich-Speicher (717 Welle D — das Nest als Daten-Drehscheibe):
 //   POST /nest/sync/push   Authorization: Bearer — Body: iv||ct||tag über
@@ -80,6 +108,8 @@
 
 import { createServer } from 'http';
 import { createHash } from 'crypto';
+import { join } from 'path';
+import { createUploadManager, PIECE_MAX_BYTES } from './nest-uploads.js';
 import { deriveNestByteMaterial, tokenMatches, decryptUploadBody, encryptResponseBody } from './nest-byte-crypto.js';
 import { parseStorageLimit } from './storage-quota.js';
 
@@ -119,6 +149,12 @@ const CORS_METHODS = 'GET, PUT, POST, DELETE, OPTIONS';
  */
 const CORS_HEADERS = 'authorization, content-type, x-nest-area, x-nest-hash, x-nest-name, x-nest-mime';
 
+/** Kopfzeilen der Antwort, die die App lesen darf (Gesamtgröße beim Stück-Holen). */
+const CORS_EXPOSE = 'x-nest-size';
+
+/** Höchstgröße des Kopfes, der einen Stück-Upload eröffnet (verschlüsseltes JSON). */
+const UPLOAD_OPEN_MAX_BYTES = 64 * 1024;
+
 /** Wie lange der Browser eine Vorabfrage aufheben darf. Ohne das käme vor JEDEM
  *  hochgeladenen Objekt eine zweite Anfrage über die Leitung. */
 const CORS_MAX_AGE = '600';
@@ -153,22 +189,103 @@ function safeOrigin(origin) {
   return String(origin).replace(/[\u0000-\u001f\u007f]/g, '?').slice(0, 120);
 }
 
+/** Fehler-Markierung von `readBody`, wenn der Body über dem Limit liegt. */
+const TOO_LARGE = 'too_large';
+
+/**
+ * Liest den Body in den Speicher — höchstens `maxBytes`. Kündigt `Content-Length`
+ * schon mehr an, wird gar nicht erst gelesen. Läuft der Body beim Lesen über,
+ * hören wir auf zu puffern und zu lesen (`pause`), statt den Socket hart zu
+ * schließen — sonst sähe der Client einen Verbindungs-Abbruch statt der 413.
+ * Die Antwort samt Schließen macht danach `sendTooLarge`.
+ */
 function readBody(req, maxBytes) {
   return new Promise((resolve, reject) => {
+    const declared = Number(req.headers['content-length']);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      reject(new Error(TOO_LARGE));
+      return;
+    }
     const chunks = [];
     let size = 0;
+    let over = false;
     req.on('data', (c) => {
+      if (over) return;
       size += c.length;
       if (size > maxBytes) {
-        reject(new Error('too_large'));
-        req.destroy();
+        over = true;
+        chunks.length = 0;
+        req.pause();
+        reject(new Error(TOO_LARGE));
         return;
       }
       chunks.push(c);
     });
-    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('end', () => { if (!over) resolve(Buffer.concat(chunks)); });
     req.on('error', reject);
   });
+}
+
+/**
+ * 413 sauber beantworten, obwohl der Body (noch) nicht gelesen ist: Antwort mit
+ * `Connection: close` schreiben und erst NACH dem Senden die Verbindung
+ * schließen — der Rest des Bodys wird nicht mehr gelesen.
+ */
+function sendTooLarge(req, res) {
+  res.setHeader('Connection', 'close');
+  res.on('finish', () => { try { req.destroy(); } catch { /* schon zu */ } });
+  sendJson(res, 413, { ok: false, error: TOO_LARGE });
+}
+
+/**
+ * Bremse für falsche Anmeldungen (je Absender-IP, nur im Speicher). Wer in
+ * `AUTH_FAIL_WINDOW_MS` mehr als `AUTH_FAIL_MAX` mal mit 401 abgewiesen wurde,
+ * bekommt für `AUTH_BLOCK_MS` auf jede angemeldete Route 429, OHNE dass sein
+ * Token noch verglichen wird — Raten wird so langsam. Hinter einem Proxy teilen
+ * sich alle Clients die Proxy-IP; das nehmen wir in Kauf (das Gerät hört
+ * normalerweise direkt). Abgelaufene Einträge fliegen beim Zugriff raus, die
+ * Tabelle ist nach oben gedeckelt.
+ */
+const AUTH_FAIL_MAX = 10;
+const AUTH_FAIL_WINDOW_MS = 60 * 1000;
+const AUTH_BLOCK_MS = 5 * 60 * 1000;
+const AUTH_TABLE_MAX = 4096;
+
+export function createAuthThrottle({ now = () => Date.now() } = {}) {
+  /** ip → { count, windowStart, blockedUntil } */
+  const table = new Map();
+
+  function prune(t) {
+    for (const [ip, e] of table) {
+      if (e.blockedUntil <= t && t - e.windowStart > AUTH_FAIL_WINDOW_MS) table.delete(ip);
+    }
+    // Immer noch zu voll (Flut aus vielen Adressen): die ältesten zuerst raus.
+    while (table.size > AUTH_TABLE_MAX) table.delete(table.keys().next().value);
+  }
+
+  return {
+    /** Gesperrt? → Sekunden bis zum Ende der Sperre, sonst 0. */
+    blockedFor(ip) {
+      const e = table.get(ip);
+      if (!e) return 0;
+      const t = now();
+      return e.blockedUntil > t ? Math.ceil((e.blockedUntil - t) / 1000) : 0;
+    },
+    fail(ip) {
+      const t = now();
+      let e = table.get(ip);
+      if (!e || t - e.windowStart > AUTH_FAIL_WINDOW_MS) {
+        e = { count: 0, windowStart: t, blockedUntil: e?.blockedUntil ?? 0 };
+      }
+      e.count += 1;
+      if (e.count > AUTH_FAIL_MAX) e.blockedUntil = t + AUTH_BLOCK_MS;
+      table.delete(ip);
+      table.set(ip, e);
+      if (table.size > AUTH_TABLE_MAX / 2) prune(t);
+    },
+    succeed(ip) { table.delete(ip); },
+    get size() { return table.size; },
+  };
 }
 
 function sendJson(res, status, obj) {
@@ -224,6 +341,19 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
   const extraOrigins = parseExtraOrigins(cfg.allowedOrigins);
   /** Schon gemeldete fremde Ursprünge — einer pro Zeile, nicht pro Anfrage. */
   const loggedOrigins = new Set();
+  const throttle = createAuthThrottle();
+
+  // Stückweiser Upload (2916b). Die Temp-Dateien liegen unter dem
+  // Daten-Verzeichnis — beim fs-Backend auf derselben Platte wie der Speicher,
+  // damit das Übernehmen ein Umbenennen ist.
+  const uploads = cfg.dataDir
+    ? createUploadManager({
+      dir: join(cfg.dataDir, 'uploads'),
+      nestStorage,
+      decrypt: (body) => decryptUploadBody(key, body),
+      log,
+    })
+    : null;
 
   const server = createServer(async (req, res) => {
     // ── CORS (2098br) ────────────────────────────────────────────────────────
@@ -233,7 +363,10 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
     const origin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
     const originOk = isAllowedOrigin(origin, extraOrigins);
     res.setHeader('Vary', 'Origin');
-    if (originOk) res.setHeader('Access-Control-Allow-Origin', origin);
+    if (originOk) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Expose-Headers', CORS_EXPOSE);
+    }
     // KEIN `Access-Control-Allow-Credentials`: hier gibt es keine Cookies, die
     // Anmeldung ist der Bearer aus dem Konto-Geheimnis, den die App selbst setzt.
 
@@ -270,13 +403,27 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
 
       // Auth: Bearer-Token aus dem Konto-Geheimnis (nur Konto-Geräte) — für alle
       // Routen außer dem reinen Health-Probe.
+      // Vorher die Bremse (siehe createAuthThrottle): eine gesperrte Adresse
+      // bekommt 429, ohne dass ihr Token verglichen wird.
+      const ip = req.socket.remoteAddress || '';
+      const waitS = throttle.blockedFor(ip);
+      if (waitS > 0) {
+        res.setHeader('Retry-After', String(waitS));
+        sendJson(res, 429, { ok: false, error: 'too_many_auth_failures' });
+        return;
+      }
+      const deny = () => {
+        throttle.fail(ip);
+        sendJson(res, 401, { ok: false, error: 'unauthorized' });
+      };
       const auth = req.headers['authorization'] || '';
       const given = auth.startsWith('Bearer ') ? auth.slice(7) : '';
       const authed = tokenMatches(authToken, given);
+      if (authed) throttle.succeed(ip);
 
       // ── App-Einstellungen (588b): Name + Speicher-Limit über den Kanal ──────
       if (req.url === '/nest/settings') {
-        if (!authed) { sendJson(res, 401, { ok: false, error: 'unauthorized' }); return; }
+        if (!authed) { deny(); return; }
         if (req.method === 'GET') {
           sendJson(res, 200, await settingsState());
           return;
@@ -284,7 +431,7 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
         if (req.method === 'PUT') {
           let body;
           try { body = await readBody(req, SETTINGS_MAX_BYTES); }
-          catch { sendJson(res, 413, { ok: false, error: 'too_large' }); return; }
+          catch { sendTooLarge(req, res); return; }
           const plain = decryptUploadBody(key, body);
           if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
           let patch;
@@ -333,7 +480,7 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
       // (dafür braucht es den Nachweis), und ein Konto-Gerät kommt an den
       // Umschlag ohnehin heran.
       if (req.url === '/nest/recovery/state' && req.method === 'GET') {
-        if (!authed) { sendJson(res, 401, { ok: false, error: 'unauthorized' }); return; }
+        if (!authed) { deny(); return; }
         const vault = store && store.loadRecoveryVault ? store.loadRecoveryVault() : null;
         sendJson(res, 200, {
           ok: true,
@@ -350,18 +497,18 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
           if (!vault) { sendJson(res, 404, { ok: false, error: 'no_vault' }); return; }
           // Konstantzeit-Vergleich wie beim Konto-Bearer (kein Timing-Leck).
           if (!tokenMatches(vault.recoveryId, given)) {
-            sendJson(res, 401, { ok: false, error: 'unauthorized' });
+            deny();
             return;
           }
           sendJson(res, 200, { ok: true, sealed: vault.sealed, storedAt: vault.storedAt });
           return;
         }
-        if (!authed) { sendJson(res, 401, { ok: false, error: 'unauthorized' }); return; }
+        if (!authed) { deny(); return; }
         if (req.method === 'PUT') {
           if (!store) { sendJson(res, 503, { ok: false, error: 'store_unavailable' }); return; }
           let body;
           try { body = await readBody(req, RECOVERY_MAX_BYTES); }
-          catch { sendJson(res, 413, { ok: false, error: 'too_large' }); return; }
+          catch { sendTooLarge(req, res); return; }
           const plain = decryptUploadBody(key, body);
           if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
           let payload;
@@ -403,11 +550,11 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
 
       // ── Abgleich-Speicher (717 Welle D): Push + Pull der Verteiler-Töpfe ────
       if (req.url === '/nest/sync/push' && req.method === 'POST') {
-        if (!authed) { sendJson(res, 401, { ok: false, error: 'unauthorized' }); return; }
+        if (!authed) { deny(); return; }
         if (!syncStore) { sendJson(res, 503, { ok: false, error: 'sync_store_unavailable' }); return; }
         let body;
         try { body = await readBody(req, SYNC_PUSH_MAX_BYTES); }
-        catch { sendJson(res, 413, { ok: false, error: 'too_large' }); return; }
+        catch { sendTooLarge(req, res); return; }
         const plain = decryptUploadBody(key, body);
         if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
         let payload;
@@ -421,7 +568,7 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
         return;
       }
       if (req.url && req.url.startsWith('/nest/sync/pull') && req.method === 'GET') {
-        if (!authed) { sendJson(res, 401, { ok: false, error: 'unauthorized' }); return; }
+        if (!authed) { deny(); return; }
         if (!syncStore) { sendJson(res, 503, { ok: false, error: 'sync_store_unavailable' }); return; }
         let since = 0;
         try { since = Number(new URL(req.url, 'http://x').searchParams.get('since') || 0); } catch { since = 0; }
@@ -438,7 +585,7 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
       // (`iv‖ct+tag`) — Nutzer-Daten (auch Anzeige-Namen) verlassen das Nest nie
       // im Klartext, auch nicht auf dem direkten Konto-eigenen Weg.
       if (req.url && req.url.startsWith('/nest/objects') && req.method === 'GET') {
-        if (!authed) { sendJson(res, 401, { ok: false, error: 'unauthorized' }); return; }
+        if (!authed) { deny(); return; }
         let area = null;
         try { area = new URL(req.url, 'http://x').searchParams.get('area'); } catch { area = null; }
         // Ein GESETZTER, aber ungültiger Bereich → leere Liste (klarere Semantik als
@@ -449,12 +596,79 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
         res.end(encrypted);
         return;
       }
-      const objectMatch = req.method === 'GET' && /^\/nest\/object\/([0-9a-f]{64})$/.exec(req.url || '');
+      // ── Stückweiser Upload (2916b) ─────────────────────────────────────────
+      const uploadMatch = /^\/nest\/upload(?:\/([0-9a-f]{32})(?:\/(finish|\d{1,7}))?)?$/.exec(req.url || '');
+      if (uploadMatch) {
+        if (!authed) { deny(); return; }
+        if (!uploads) { sendJson(res, 503, { ok: false, error: 'uploads_unavailable' }); return; }
+        const [, id, tail] = uploadMatch;
+        let out = null;
+        if (!id && req.method === 'POST') {
+          let body;
+          try { body = await readBody(req, UPLOAD_OPEN_MAX_BYTES); }
+          catch { sendTooLarge(req, res); return; }
+          out = await uploads.open(body);
+        } else if (id && !tail && req.method === 'GET') {
+          out = uploads.status(id);
+        } else if (id && !tail && req.method === 'DELETE') {
+          out = await uploads.abort(id);
+        } else if (id && tail === 'finish' && req.method === 'POST') {
+          out = await uploads.finish(id);
+        } else if (id && tail && tail !== 'finish' && req.method === 'PUT') {
+          const max = uploads.pieceBodyMax(id);
+          if (max == null) { sendJson(res, 404, { ok: false, error: 'unknown_upload' }); return; }
+          let body;
+          try { body = await readBody(req, max); }
+          catch { sendTooLarge(req, res); return; }
+          out = await uploads.putPiece(id, Number(tail), body);
+        }
+        if (!out) { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
+        sendJson(res, out.status, out.body);
+        return;
+      }
+
+      const objectMatch = req.method === 'GET' && /^\/nest\/object\/([0-9a-f]{64})(\?.*)?$/.exec(req.url || '');
       if (objectMatch) {
-        if (!authed) { sendJson(res, 401, { ok: false, error: 'unauthorized' }); return; }
+        if (!authed) { deny(); return; }
+        const hash = objectMatch[1];
+        let size;
+        try {
+          size = await nestStorage.sizeByHash(hash);
+        } catch {
+          sendJson(res, 404, { ok: false, error: 'not_found' });
+          return;
+        }
+        const params = new URL(req.url, 'http://x').searchParams;
+        if (params.has('offset') || params.has('length')) {
+          // Ein Stück (2916b): nie mehr als PIECE_MAX_BYTES im RAM.
+          const offset = Number(params.get('offset') || 0);
+          const length = Number(params.get('length') || PIECE_MAX_BYTES);
+          if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(length) || length < 1 || length > PIECE_MAX_BYTES) {
+            sendJson(res, 400, { ok: false, error: 'bad_range' });
+            return;
+          }
+          if (offset >= size && !(offset === 0 && size === 0)) {
+            res.setHeader('X-Nest-Size', String(size));
+            sendJson(res, 416, { ok: false, error: 'range_not_satisfiable', sizeBytes: size });
+            return;
+          }
+          const piece = await nestStorage.readRangeByHash(hash, offset, Math.min(length, size - offset));
+          const encrypted = encryptResponseBody(key, piece);
+          res.writeHead(200, {
+            'Content-Type': 'application/octet-stream', 'Content-Length': encrypted.length, 'X-Nest-Size': String(size),
+          });
+          res.end(encrypted);
+          return;
+        }
+        // Am Stück nur, was der RAM sicher trägt; Größeres in Stücken holen.
+        if (size > cfg.byteMaxBytes) {
+          res.setHeader('X-Nest-Size', String(size));
+          sendJson(res, 413, { ok: false, error: 'use_ranges', sizeBytes: size });
+          return;
+        }
         let bytes;
         try {
-          bytes = await nestStorage.getByHash(objectMatch[1]);
+          bytes = await nestStorage.getByHash(hash);
         } catch {
           sendJson(res, 404, { ok: false, error: 'not_found' });
           return;
@@ -469,7 +683,7 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
         sendJson(res, 404, { ok: false, error: 'not_found' });
         return;
       }
-      if (!authed) { sendJson(res, 401, { ok: false, error: 'unauthorized' }); return; }
+      if (!authed) { deny(); return; }
 
       const area = String(req.headers['x-nest-area'] || '');
       const declaredHash = String(req.headers['x-nest-hash'] || '');
@@ -489,7 +703,7 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
       try {
         body = await readBody(req, cfg.byteMaxBytes);
       } catch {
-        sendJson(res, 413, { ok: false, error: 'too_large' });
+        sendTooLarge(req, res);
         return;
       }
 
@@ -525,12 +739,15 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
     log(`[nest-byte] HTTP-Server-Fehler: ${err.message}`);
   });
   server.listen(cfg.bytePort, cfg.byteHost, () => {
-    log(`[nest-byte] Byte-Empfang bereit auf ${cfg.byteHost}:${cfg.bytePort} (PUT/GET /nest/object(s), GET/PUT /nest/settings, POST/GET /nest/sync).`);
+    log(`[nest-byte] Byte-Empfang bereit auf ${cfg.byteHost}:${cfg.bytePort} (PUT/GET /nest/object(s), /nest/upload in Stücken, GET/PUT /nest/settings, POST/GET /nest/sync).`);
     log('[nest-byte] Diese Adresse trägt der Besitzer in der App als Nest-Speicher-Gerät ein — dort stellt er auch Name + Limit ein.');
   });
 
   return {
     server,
-    close() { try { server.close(); } catch {} },
+    close() {
+      uploads?.close();
+      try { server.close(); } catch {}
+    },
   };
 }

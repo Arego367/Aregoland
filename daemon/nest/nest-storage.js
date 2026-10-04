@@ -22,13 +22,21 @@
 //                               Schlüssel mehr auf ihn zeigt.
 //  - usage() / quotaStatus()    physische Auslastung gegen das Limit (80–90 %).
 
+//  - spaceFor(size, …)          passt ein neuer Inhalt? — VOR einem stückweisen
+//                               Upload (2916b), mit dem, was offene Uploads schon
+//                               zugesagt bekamen.
+//  - acceptFile(…)              eine fertige, geprüfte Upload-Datei übernehmen
+//                               (umbenennen bzw. stückweise nach S3), nie im RAM.
+//  - readRangeByHash(…)         ein Stück eines Inhalts ausliefern.
+
 import { createHash } from 'crypto';
+import { rm } from 'fs/promises';
 import { evaluateQuota, quotaAccepts } from './storage-quota.js';
 
 // Sicherheits-Reserve, die der Default-Weg (kein eingetipptes Limit → freier
 // Platz der Platte) frei lässt, damit die Platte nie ganz vollläuft (System
 // braucht Luft, andere Prozesse schreiben mit). 588b.
-const DISK_SAFETY_MARGIN_BYTES = 1024 * 1024 * 1024; // 1 GiB
+export const DISK_SAFETY_MARGIN_BYTES = 1024 * 1024 * 1024; // 1 GiB
 
 export function createNestStorage({ backend, store, limitBytes = null, log = () => {} }) {
   // accept() ist check-then-act mit einem await dazwischen (Backend-Write). Damit
@@ -101,6 +109,74 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
         store.upsertObject({ key, area, sizeBytes: size, contentHash: hash, name, mime });
         return { ok: true, key, hash, size };
       });
+    },
+
+    /**
+     * Passt ein neuer Inhalt von `size` Bytes? Für den stückweisen Upload (2916b),
+     * BEVOR ein Byte fließt. `reservedBytes` = was offene Uploads schon zugesagt
+     * bekamen (zählt gegen das Limit, sonst passen zwei je 60 % große Uploads
+     * beide). `localFreeBytes` = freier Platz dort, wo die Temp-Dateien liegen,
+     * abzüglich dessen, was offene Uploads dort noch schreiben werden — beim
+     * fs-Backend ist das dieselbe Platte wie der Speicher, bei S3 die lokale.
+     * Ergebnis: { ok, reason?, usedBytes, limitBytes, freeBytes } — die Zahlen
+     * gehen mit der 507 an die App, damit sie dem Menschen sagen kann, was fehlt.
+     */
+    async spaceFor(size, { reservedBytes = 0, localFreeBytes = null } = {}) {
+      const usedBytes = store.totalUsedBytes();
+      const backendFree = backend.kind === 'fs' ? null : await diskFree();
+      const frees = [localFreeBytes, backendFree].filter((f) => f != null).map((f) => f - DISK_SAFETY_MARGIN_BYTES);
+      const freeBytes = frees.length ? Math.max(0, Math.min(...frees)) : null;
+      const state = { usedBytes, limitBytes: activeLimit, freeBytes };
+      if (!quotaAccepts(usedBytes + reservedBytes, activeLimit, size)) {
+        return { ok: false, reason: 'quota_exceeded', ...state };
+      }
+      if (freeBytes != null && size > freeBytes) {
+        return { ok: false, reason: 'disk_full', ...state };
+      }
+      return { ok: true, ...state };
+    },
+
+    /**
+     * Eine fertige Upload-Datei übernehmen (2916b). Der Aufrufer hat den
+     * Fingerabdruck schon gegen den Inhalt der Datei geprüft. Liegt der Inhalt
+     * schon vor → nur indexieren, Datei weg. Sonst Limit erneut prüfen (es kann
+     * sich während des Uploads geändert haben); den Platz auf der Platte belegt
+     * die Datei bereits. Ergebnis wie `accept`.
+     */
+    async acceptFile(hash, area, path, size, meta = {}) {
+      return serialize(async () => {
+        const name = typeof meta.name === 'string' ? meta.name : null;
+        const mime = typeof meta.mime === 'string' ? meta.mime : null;
+        if (store.hasHash(hash)) {
+          await rm(path, { force: true });
+          store.upsertObject({ key: hash, area, sizeBytes: size, contentHash: hash, name, mime });
+          return { ok: true, key: hash, hash, size, deduped: true };
+        }
+        if (!quotaAccepts(store.totalUsedBytes(), activeLimit, size)) {
+          log(`[nest-storage] Limit erreicht — Objekt ${hash} (${size} B) abgelehnt`);
+          return { ok: false, key: hash, hash, size, reason: 'quota_exceeded' };
+        }
+        await backend.putFile(hash, path);
+        store.upsertObject({ key: hash, area, sizeBytes: size, contentHash: hash, name, mime });
+        return { ok: true, key: hash, hash, size };
+      });
+    },
+
+    /** Liegt dieser Inhalt (Fingerabdruck) hier schon? */
+    holds(contentHash) {
+      return store.hasHash(contentHash);
+    },
+
+    /** Größe eines gehaltenen Inhalts (Bytes); wirft, wenn er hier nicht liegt. */
+    async sizeByHash(contentHash) {
+      if (!store.hasHash(contentHash)) throw new Error('nest_storage_unknown_hash');
+      return backend.sizeBytes(contentHash);
+    },
+
+    /** Ein Stück `[offset, offset+length)` eines gehaltenen Inhalts (2916b). */
+    async readRangeByHash(contentHash, offset, length) {
+      if (!store.hasHash(contentHash)) throw new Error('nest_storage_unknown_hash');
+      return backend.readRange(contentHash, offset, length);
     },
 
     async get(key) {

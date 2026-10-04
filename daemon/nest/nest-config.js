@@ -17,6 +17,16 @@ function requireEnv(name) {
   return v;
 }
 
+// Zahl aus einer Umgebungs-Variable; leer, nicht gesetzt oder keine endliche
+// Zahl ("256MB", Tippfehler) → Default. Ohne das wäre z.B. NEST_BYTE_MAX_BYTES
+// NaN, und `size > NaN` ist nie wahr — das Limit wäre still aus.
+function envNumber(name, fallback) {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 function deriveWsUrl(httpUrl) {
   if (httpUrl.startsWith('https://')) return 'wss://' + httpUrl.slice('https://'.length);
   if (httpUrl.startsWith('http://')) return 'ws://' + httpUrl.slice('http://'.length);
@@ -28,7 +38,7 @@ export function loadNestConfig() {
   const wsUrl = (process.env.AREGOLAND_WS_URL ?? deriveWsUrl(serverUrl)).replace(/\/+$/, '');
   const dataDir = resolve(process.env.NEST_DATA_DIR ?? resolve(__dirname, 'data'));
   const deviceName = String(process.env.NEST_DEVICE_NAME ?? `Nest (${hostname()})`).slice(0, 80);
-  const pairingPollMs = Math.max(1000, Number(process.env.NEST_PAIRING_POLL_MS ?? 2000));
+  const pairingPollMs = Math.max(1000, envNumber('NEST_PAIRING_POLL_MS', 2000));
   // Pair-Only: nur koppeln (falls nötig) und beenden — für den Installer, der
   // im Vordergrund koppelt und danach den always-on-Dienst (systemd) übernimmt.
   const pairOnly = ['1', 'true', 'yes'].includes(String(process.env.NEST_PAIR_ONLY ?? '').toLowerCase());
@@ -62,10 +72,15 @@ export function loadNestConfig() {
   // verschlüsselten Nest-Bytes DIREKT hochladen. Port vom Besitzer wählbar; 0 = aus
   // (z.B. solange das Gerät hinter NAT nicht erreichbar ist → dann greift später der
   // Live-Notweg). Bind-Adresse standardmäßig alle Schnittstellen.
-  const bytePort = Math.max(0, Number(process.env.NEST_BYTE_PORT ?? 8765) | 0);
+  const bytePort = Math.max(0, envNumber('NEST_BYTE_PORT', 8765) | 0);
   const byteHost = String(process.env.NEST_BYTE_HOST ?? '0.0.0.0');
-  // Höchstgröße eines einzelnen Upload-Objekts (Schutz vor Speicher-Erschöpfung).
-  const byteMaxBytes = Math.max(1, Number(process.env.NEST_BYTE_MAX_BYTES ?? 2 * 1024 * 1024 * 1024));
+  // Höchstgröße für den Ein-Stück-Weg (`PUT /nest/object`, ganzes
+  // `GET /nest/object/<hash>`): dort liegt das Objekt komplett im RAM (Body,
+  // Klartext — grob das Doppelte bis Dreifache), darum 256 MiB als Vorgabe; das
+  // trägt auch eine kleine VM/einen LXC. KEINE Grenze für die Dateigröße: alles
+  // Größere geht in Stücken (`/nest/upload`, `?offset=&length=`, 2916b), dort
+  // zählt nur der Platz.
+  const byteMaxBytes = Math.max(1, envNumber('NEST_BYTE_MAX_BYTES', 256 * 1024 * 1024));
   // Zusätzlich erlaubte Browser-Ursprünge (2098br, kommagetrennt). Die Adressen
   // der Aregoland-App kennt der Byte-Server selbst; das hier ist für den, der die
   // Oberfläche unter einem EIGENEN Namen ausliefert. Leer = nur die festen.
