@@ -20,6 +20,14 @@
  * einmalig. (Der separate „Mein Konto"-QR in QRCodeScreen läuft nicht hierüber —
  * er trägt die Karte direkt im Bild.)
  *
+ * 2941i — WAS DAS SIEGEL NICHT LEISTET: Der Schlüssel kommt aus dem Code, und
+ * den Code hält der Server selbst (er ist der Nachschlage-Schlüssel von
+ * `/code`). Wer den Server betreibt, kann den Namen also öffnen, solange der
+ * Code lebt. Das Siegel ist Datensparsamkeit — kein Klartext in Tabelle,
+ * Protokoll oder Sicherung, nach Einlösen/Ablauf ist die Zeile weg —, keine
+ * Ende-zu-Ende-Verschlüsselung gegenüber dem Betreiber. Dasselbe gilt für das
+ * Kopplungs-Geheimnis (`pairing_key`, 1859) und den Info-Block des Nest-Codes.
+ *
  * Format (selbst-beschreibend, damit der Lesepfad Alt-Klartext ohne Präfix
  * erkennt): `enc:sc1:` + base64( IV(12) || ciphertext+GCM-Tag ).
  */

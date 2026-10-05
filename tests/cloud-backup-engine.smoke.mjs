@@ -87,6 +87,13 @@ expect('applyCategory ohne allowAccountKeys: Geheimnis+Identität übersprungen'
 const dstAcct = mapStore();
 applyCategory(dstAcct, { aregoland_account_secret: 'EVIL', aregoland_identity: '{"deviceId":"x"}', aregoland_eudi_hash: 'H' }, { allowAccountKeys: true });
 expect('applyCategory account-Paket: Identität+Anker ja, Geheimnis NIE', dstAcct._dump(), { aregoland_identity: '{"deviceId":"x"}', aregoland_eudi_hash: 'H' });
+// 2941j: Ein Gerät MIT Identität behält sie — das account-Paket eines anderen
+// Geräts darf Geräte-ID und privaten Schlüssel nicht überschreiben. Leere
+// Anker-Plätze füllt es weiter.
+const dstLive = mapStore({ aregoland_identity: '{"deviceId":"live"}', aregoland_al_id: 'al-live' });
+const liveRes = applyCategory(dstLive, { aregoland_identity: '{"deviceId":"other"}', aregoland_al_id: 'al-old', aregoland_eudi_hash: 'H' }, { allowAccountKeys: true });
+expect('applyCategory account-Paket: lebende Identität bleibt, leerer Anker wird gefüllt', dstLive._dump(), { aregoland_identity: '{"deviceId":"live"}', aregoland_al_id: 'al-live', aregoland_eudi_hash: 'H' });
+expect('… und das ist weder abgelehnt noch verworfen', [liveRes.rejected, liveRes.dropped], [[], []]);
 
 // 1409g: Was der Speicher NICHT annimmt, gilt nicht als geschrieben. Vorher
 // meldete `applyCategory` jeden Schlüssel als `written`, obwohl `setItem` sein
@@ -663,6 +670,11 @@ localStorage.removeItem('aregoland_cloud_backup_scope');
   expect('Grund-Einordnung: Netz vor Recht vor Rest',
     [classifyBackupErrors(['x', 'backup_transfer_s3_put_403: no', 'backup_transfer_network']), classifyBackupErrors(['backup_transfer_s3_get_401: no']), classifyBackupErrors(['backup_transfer_s3_put_500: no'])],
     ['unreachable', 'denied', 'other']);
+  // 2941j: eine falsch gehende Uhr ist auch ein 403 — aber kein fehlendes Recht.
+  expect('Grund-Einordnung: Uhr falsch (RequestTimeTooSkewed) ist nicht „abgelehnt"',
+    [classifyBackupErrors(['backup_transfer_s3_put_403: <?xml version="1.0"?><Error><Code>RequestTimeTooSkewed</Code>']),
+      loadCloudBackupStatus(asStatusStore(mapStore({ aregoland_cloud_backup_status: JSON.stringify({ trouble: { since: 1, lastAt: 2, runs: 1, failedCount: 1, outcome: 'failed', cause: 'clock' } }) }))).trouble?.cause],
+    ['clock', 'clock']);
 
   // Kaputter Merker → leer statt Absturz.
   const broken = asStatusStore(mapStore({ aregoland_cloud_backup_status: '{nope' }));

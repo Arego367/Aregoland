@@ -118,6 +118,20 @@ const del = await signS3({ cfg, method: 'DELETE', objectKey: key, payloadHash: E
 const delBackup = await backup.signS3Request(cfg, 'DELETE', key, EMPTY, fixedDate);
 expect('DELETE signS3 == Backup-Signer', sigOf(del.headers.Authorization), sigOf(delBackup.headers.Authorization));
 
+// 2d) 2941j: ein Schlüssel mit `!*'()` — SigV4 kodiert sie im Pfad (RFC 3986),
+// `encodeURIComponent` ließ sie stehen. Beide Signer gleich, beide == Referenz.
+{
+  const oddKey = "Aregoland/Wolke/Foto (1)!*'.bin";
+  const rfc = (x) => encodeURIComponent(x).replace(/[!*'()]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+  const oddUri = `/${rfc(cfg.bucket)}/${oddKey.split('/').map(rfc).join('/')}`;
+  const oddPut = await signS3({ cfg, method: 'PUT', objectKey: oddKey, payloadHash: bodyHash, now: fixedDate });
+  const oddBackup = await backup.signS3Request(cfg, 'PUT', oddKey, bodyHash, fixedDate);
+  const oddRef = refSign({ method: 'PUT', canonicalUri: oddUri, headers: { host, 'x-amz-content-sha256': bodyHash, 'x-amz-date': amzDate }, payloadHash: bodyHash, region: cfg.region, amzDate, secret: cfg.secretKey });
+  expect("Schlüssel mit !*'(): signS3 == Referenz (RFC 3986)", sigOf(oddPut.headers.Authorization), oddRef);
+  expect("Schlüssel mit !*'(): Backup-Signer == Referenz", sigOf(oddBackup.headers.Authorization), oddRef);
+  expect("Schlüssel mit !*'(): URL trägt den kodierten Pfad", [oddPut.url, oddBackup.url], [`https://${host}${oddUri}`, `https://${host}${oddUri}`]);
+}
+
 // 3) Multipart-Query-Signatur (uploadPart: ?partNumber=2&uploadId=...).
 const mpHash = sha256hex(Buffer.from('part-2-bytes'));
 const part = await signS3({ cfg, method: 'PUT', objectKey: key, query: { partNumber: '2', uploadId: 'ABC123' }, payloadHash: mpHash, now: fixedDate });
@@ -325,6 +339,46 @@ try { await desktop.getWhole(oldKey); } catch (e) { oldGoneErr = e; }
 expect('alte Hülle: fehlende Datei → 404', oldGoneErr?.status, 404);
 
 delete globalThis.__TAURI_INTERNALS__;
+
+// 7) Eigener S3-Server: Pfad-Vorsatz + http-Regel (s3-endpoint.ts), beide Signierer.
+{
+  const ep = await import('../src/app/lib/s3-endpoint.ts');
+  const priv = ['localhost', '127.0.0.1', '127.9.9.9', '10.1.2.3', '172.16.0.1', '172.31.255.1', '192.168.1.5', '[::1]', 'fd12::1', 'fe80::1', 'nas.local'];
+  const pub = ['example.com', '172.15.0.1', '172.32.0.1', '8.8.8.8', '11.0.0.1', '192.169.0.1', '[2001:db8::1]', 'locale.com'];
+  for (const h of priv) expect(`http an ${h} erlaubt`, ep.s3EndpointProblem(`http://${h}:9000`, 'b'), null);
+  for (const h of pub) expect(`http an ${h} abgelehnt`, ep.s3EndpointProblem(`http://${h}`, 'b'), 'cloud.providers.setup.s3.httpRefused');
+  expect('https an öffentlicher Adresse ok', ep.s3EndpointProblem('https://example.com', 'b'), null);
+
+  const base = { endpoint: 'https://host.example/minio', bucket: 'bkt', accessKey: 'AK', secretKey: AWS_SECRET, region: 'eu-central-1' };
+  // Bestand (ohne Marke): Vorsatz wie bisher ignoriert → Pfad unverändert.
+  const legacy = readS3Config(base);
+  const legacySigned = await signS3({ cfg: legacy, method: 'GET', objectKey: 'a/b.bin', payloadHash: EMPTY, now: fixedDate });
+  expect('Bestand ohne Marke: kein Vorsatz im Pfad', legacySigned.url, 'https://host.example/bkt/a/b.bin');
+  // Mit Marke: Vorsatz im Pfad, beide Signierer gleich, Signatur gegen Referenz.
+  const seen = readS3Config({ ...base, endpointPrefixSeen: true });
+  const sg = await signS3({ cfg: seen, method: 'PUT', objectKey: 'a/b.bin', payloadHash: EMPTY, now: fixedDate });
+  expect('mit Marke: Vorsatz im Pfad (Adapter)', sg.url, 'https://host.example/minio/bkt/a/b.bin');
+  const bk = await backup.signS3Request(seen, 'PUT', 'a/b.bin', EMPTY, fixedDate);
+  expect('mit Marke: Vorsatz im Pfad (Backup-Signer)', bk.url, 'https://host.example/minio/bkt/a/b.bin');
+  expect('mit Marke: beide Signierer gleiche Signatur', sigOf(sg.headers.Authorization), sigOf(bk.headers.Authorization));
+  const refSig = refSign({
+    method: 'PUT', canonicalUri: '/minio/bkt/a/b.bin',
+    headers: { host: 'host.example', 'x-amz-content-sha256': EMPTY, 'x-amz-date': amzDate },
+    payloadHash: EMPTY, region: 'eu-central-1', amzDate, secret: AWS_SECRET,
+  });
+  expect('mit Marke: Signatur == Referenz über den Pfad mit Vorsatz', sigOf(sg.headers.Authorization), refSig);
+  // Bucket in der Adresse: nicht verdoppeln.
+  const dbl = readS3Config({ ...base, endpoint: 'https://host.example/bkt', endpointPrefixSeen: true });
+  const dblSigned = await signS3({ cfg: dbl, method: 'GET', objectKey: 'k', payloadHash: EMPTY, now: fixedDate });
+  expect('Bucket in Adresse: nicht doppelt', dblSigned.url, 'https://host.example/bkt/k');
+  const info = ep.inspectS3Endpoint('https://host.example/bkt/', 'bkt');
+  expect('Bucket in Adresse wird erkannt', [info.prefixIsBucket, info.detectedPrefix, info.effectivePrefix], [true, '/bkt', '']);
+  const info2 = ep.inspectS3Endpoint('https://host.example/minio/', 'bkt');
+  expect('Vorsatz wird erkannt', [info2.prefixIsBucket, info2.detectedPrefix, info2.effectivePrefix], [false, '/minio', '/minio']);
+  // Bucket-Level (ohne Objekt) trägt den Vorsatz ebenfalls.
+  const head = await signS3({ cfg: seen, method: 'HEAD', objectKey: '', payloadHash: EMPTY, now: fixedDate });
+  expect('Bucket-Anfrage mit Vorsatz', head.url, 'https://host.example/minio/bkt');
+}
 
 console.log(failed ? '\nFEHLGESCHLAGEN.' : '\nAlle Tests bestanden.');
 process.exit(failed ? 1 : 0);

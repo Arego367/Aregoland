@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-helper.ts
++++ b/src/app/lib/space-helper.ts
+@@ -264,7 +264,7 @@
+   // für alle.
+   if (type === 'helper_sub_error') {
+     const sp = String(msg.space_id ?? '');
+-    if (sp) subscribed.delete(sp); else subscribed.clear();
++    // mutant 2941h: a refused subscription still counts as subscribed
+     scheduleSubRetry();
+     return;
+   }

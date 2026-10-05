@@ -18,6 +18,20 @@ export type DeleteAccountResult =
   | { ok: true; deletedCount: number }
   | { ok: false; error: string };
 
+// 2941f: Riegel „eine Löschung, die die Person gedrückt hat, läuft". Der Server
+// schickt `account_deleted` an die eigenen Sockets, BEVOR seine HTTP-Antwort
+// hier ankommt; der Weckruf führt über `askAccountTruth` (410) zu
+// `endAccountSession` (App.tsx), und dessen Merker landete womöglich NACH
+// `wipeLocalAccount` im frisch geleerten Speicher — das neue Konto startete dann
+// in den Konto-Ende-Hinweis. Gesetzt VOR der Anfrage, nur im Speicher (der
+// Reload am Ende nimmt ihn mit), gelöst, wenn die Anfrage scheitert.
+let accountWipeInProgress = false;
+
+/** Läuft gerade eine selbst ausgelöste Konto-Löschung? (`endAccountSession` hält dann still.) */
+export function isAccountWipeInProgress(): boolean {
+  return accountWipeInProgress;
+}
+
 // Signiert mit dem privaten Schlüssel der eigenen Aregoland-ID und ruft
 // POST /account/delete auf. Der Server räumt dann alle Aregoland-IDs unter
 // dem gemeinsamen EUDI-Hash (oder nur die eine ID, wenn kein EUDI verknüpft).
@@ -32,6 +46,13 @@ export async function deleteAccountOnServer(): Promise<DeleteAccountResult> {
   } catch (err) {
     return { ok: false, error: `sign_failed:${(err as Error).message}` };
   }
+  accountWipeInProgress = true;
+  const result = await postAccountDelete(identity.deviceId, signature, timestamp);
+  if (!result.ok) accountWipeInProgress = false;
+  return result;
+}
+
+async function postAccountDelete(deviceId: string, signature: string, timestamp: string): Promise<DeleteAccountResult> {
   // 379e: Kein Pre-Key-Bundle mehr auf dem Server (der Server hält keinen
   // Schlüssel-Vorrat) — nichts vorab zu löschen. Der lokale Wipe entfernt das
   // gelernte Bundle und die eigene Signal-Identität ohnehin.
@@ -40,7 +61,7 @@ export async function deleteAccountOnServer(): Promise<DeleteAccountResult> {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        device_id: identity.deviceId,
+        device_id: deviceId,
         signature,
         timestamp,
       }),
@@ -55,6 +76,50 @@ export async function deleteAccountOnServer(): Promise<DeleteAccountResult> {
   } catch (err) {
     return { ok: false, error: `network:${(err as Error).message}` };
   }
+}
+
+/**
+ * 2941f: IndexedDB-Datenbanken löschen und AUF JEDE WARTEN. Vorher fiel
+ * `deleteDatabase` nur an — der Aufrufer lud sofort neu, und ob die Datenbank
+ * dann schon weg war, entschied der Zufall. Ein blockiertes Löschen (eine noch
+ * offene Verbindung) hält nicht ewig auf: die Anfrage bleibt beim Browser
+ * stehen und läuft, sobald die Seite weg ist.
+ */
+async function deleteDatabasesExcept(keep: ReadonlySet<string>): Promise<void> {
+  try {
+    if (!indexedDB.databases) return;
+    const dbs = await indexedDB.databases();
+    await Promise.all(dbs.map((db) => new Promise<void>((resolve) => {
+      if (!db.name || keep.has(db.name)) { resolve(); return; }
+      try {
+        const req = indexedDB.deleteDatabase(db.name);
+        req.onsuccess = () => resolve();
+        req.onerror = () => resolve();
+        req.onblocked = () => resolve();
+      } catch { resolve(); }
+    })));
+  } catch {}
+}
+
+/**
+ * Präfix des Workbox-Precache (`precacheAndRoute` in sw.ts, Standard-Name
+ * `workbox-precache-v2-<scope>`). 2941f: Er hält die App selbst — HTML, Skripte,
+ * Übersetzungen des Builds —, keine Zeile Konto-Daten. Mitgelöscht startete die
+ * App danach ohne Netz nicht mehr (der Navigations-Rückfall in sw.ts findet kein
+ * `index.html`), bis eine neue Version den Worker neu installiert.
+ */
+const APP_SHELL_CACHE_PREFIX = 'workbox-precache';
+
+/** Alle Caches außer der App-Hülle löschen (awaited). */
+async function deleteCachesKeepingAppShell(): Promise<void> {
+  try {
+    if (typeof caches === 'undefined') return;
+    const names = await caches.keys();
+    for (const name of names) {
+      if (name.startsWith(APP_SHELL_CACHE_PREFIX)) continue;
+      try { await caches.delete(name); } catch {}
+    }
+  } catch {}
 }
 
 // Vollständiger lokaler Wipe: alle aregoland_*-localStorage-Keys (inkl.
@@ -76,6 +141,7 @@ export async function wipeLocalAccount(): Promise<void> {
   // Speicher-Umbau: ZUERST die nativen Spiegel räumen (awaited, verstummt sie
   // auch) — sonst spielte die Boot-Rückholung das bewusst gelöschte Konto beim
   // nächsten Start aus dem Spiegel zurück. Browser/PWA: No-Op.
+  accountWipeInProgress = true;
   try { await clearStorageMirror(); } catch {}
   try { await clearIdbMirror(); } catch {}
   // 2944d #3: Erinnerungs-Plan + Wecker und Widget-Schnappschuss der Hülle
@@ -84,26 +150,10 @@ export async function wipeLocalAccount(): Promise<void> {
   try { localStorage.clear(); } catch {}
   try { sessionStorage.clear(); } catch {}
   // Cloud-Master-Key explizit + awaited vernichten — der generische
-  // databases()-Sweep unten ist nicht überall verfügbar und nicht awaited.
+  // databases()-Sweep unten ist nicht überall verfügbar.
   try { await wipeCloudMasterKey(); } catch {}
-  try {
-    if (indexedDB.databases) {
-      const dbs = await indexedDB.databases();
-      for (const db of dbs) {
-        if (db.name) {
-          try { indexedDB.deleteDatabase(db.name); } catch {}
-        }
-      }
-    }
-  } catch {}
-  try {
-    if (typeof caches !== 'undefined') {
-      const names = await caches.keys();
-      for (const name of names) {
-        try { await caches.delete(name); } catch {}
-      }
-    }
-  } catch {}
+  await deleteDatabasesExcept(new Set());
+  await deleteCachesKeepingAppShell();
 }
 
 // 1347l: Was hier verschwindet, kann NIEMAND für den Nutzer zurückholen — der
@@ -190,6 +240,13 @@ const LOCAL_DELETE_PRESERVED_PREFIXES = [
 ] as const;
 
 export async function wipeLocalCacheKeepIdentity(): Promise<void> {
+  // 2941f: die nativen Spiegel ZUERST, wie bei `wipeLocalAccount`. Sonst spielte
+  // die Boot-Rückholung (storage-mirror-boot.ts, `restoreIdbIfWiped`) die eben
+  // gelöschten Signal- und MLS-Bestände beim nächsten Start der Hülle aus dem
+  // Spiegel zurück — im Browser blieben sie weg, in der Hülle kamen sie wieder.
+  // Die behaltenen Schlüssel unten spiegelt der nächste Start neu.
+  try { await clearStorageMirror(); } catch {}
+  try { await clearIdbMirror(); } catch {}
   // 2944d #3: wie beim Voll-Reset — die Abschriften in der Hülle gehen mit.
   try { await (await import('@/app/lib/reminder-sync')).wipeDeviceReminderMirrors(); } catch {}
   try {
@@ -216,27 +273,10 @@ export async function wipeLocalCacheKeepIdentity(): Promise<void> {
   // Parität zum alten localStorage-Stand: „Lokal löschen" nahm den Cloud-
   // Master-Key immer mit — jetzt lebt er in IndexedDB, darum explizit.
   try { await wipeCloudMasterKey(); } catch {}
-  try {
-    if (indexedDB.databases) {
-      const dbs = await indexedDB.databases();
-      for (const db of dbs) {
-        // Die Sprach-Ablage bleibt (Card 0.30). Oben wird `aregoland_language`
-        // bewusst behalten — die zugehörigen Texte mitzulöschen hieße, die App
-        // käme nach dem Neuladen nur mit Netz wieder in ihrer Sprache hoch.
-        // Konto-Daten stehen da nicht drin, nur Übersetzungen.
-        if (db.name === LOCALE_DB_NAME) continue;
-        if (db.name) {
-          try { indexedDB.deleteDatabase(db.name); } catch {}
-        }
-      }
-    }
-  } catch {}
-  try {
-    if (typeof caches !== 'undefined') {
-      const names = await caches.keys();
-      for (const name of names) {
-        try { await caches.delete(name); } catch {}
-      }
-    }
-  } catch {}
+  // Die Sprach-Ablage bleibt (Card 0.30). Oben wird `aregoland_language`
+  // bewusst behalten — die zugehörigen Texte mitzulöschen hieße, die App
+  // käme nach dem Neuladen nur mit Netz wieder in ihrer Sprache hoch.
+  // Konto-Daten stehen da nicht drin, nur Übersetzungen.
+  await deleteDatabasesExcept(new Set([LOCALE_DB_NAME]));
+  await deleteCachesKeepingAppShell();
 }

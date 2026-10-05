@@ -42,6 +42,7 @@ import {
   hasNoUnlockValue,
 } from "@/app/auth/unlock-secret";
 import { loadFsk } from "@/app/auth/fsk";
+import { hasFskFor } from "@/app/lib/fsk-catalog";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
@@ -539,12 +540,16 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
             </SettingsCard>
           )}
 
-          <HelpLink
-            file="2 Mein Konto Bedienung.md"
-            section="Mehrere Profile verwenden"
-            label={t('settings.profilesHelpLink')}
-            onOpenHelp={onOpenHelp}
-          />
+          {/* 2941ag: Der Abschnitt steht unter 18 nicht in der Anleitung —
+              der Verweis darauf dann auch nicht. */}
+          {hasFskFor('account:profile-split') && (
+            <HelpLink
+              file="2 Mein Konto Bedienung.md"
+              section="Mehrere Profile verwenden"
+              label={t('settings.profilesHelpLink')}
+              onOpenHelp={onOpenHelp}
+            />
+          )}
 
         </div>
       </div>

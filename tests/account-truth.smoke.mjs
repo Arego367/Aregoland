@@ -63,7 +63,7 @@
 
 globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {}, clear: () => {} };
 
-const { askAccountTruth, askChildStillLinked } = await import('../src/app/lib/account-truth.ts');
+const { askAccountTruth, askChildStillLinked, askGuardianStillLinked } = await import('../src/app/lib/account-truth.ts');
 
 let rot = 0;
 const gefallen = [];
@@ -128,6 +128,17 @@ antworte(jsonAntwort(200, { fsk_stufe: 18 }));
 const t3 = await askAccountTruth(identity);
 halt('1d ohne AL-ID in der Antwort bleibt sie leer', t3.status === 'ok' && t3.alId === undefined,
   `erwartet keine alId, bekommen ${JSON.stringify(t3)} — ein erfundener Wert waere schlimmer als keiner`);
+
+// 2941h: Der Zwangstausch-Grund kommt aus DIESER Antwort, nicht mehr aus dem
+// relayfaehigen auth_ok.
+const meldung = { word: 'FUCK', at: '2026-10-01T00:00:00.000Z', kind: 'blocked' };
+antworte(jsonAntwort(200, { fsk_stufe: 18, al_id: 'AL-AB-CD-EF-12', al_id_forced: meldung }));
+const t4 = await askAccountTruth(identity);
+halt('1e der Zwangstausch-Grund kommt mit, wenn der Server ihn gibt',
+  t4.status === 'ok' && t4.alIdForced?.word === 'FUCK' && t4.alId === 'AL-AB-CD-EF-12',
+  `erwartet alIdForced, bekommen ${JSON.stringify(t4)}`);
+halt('1f ohne Grund in der Antwort bleibt er leer', t3.status === 'ok' && t3.alIdForced === undefined,
+  `erwartet kein alIdForced, bekommen ${JSON.stringify(t3)}`);
 
 // ── Abschnitt 2: Muell ist kein Wert ────────────────────────────────────────
 // Der Server gibt 0/6/12/16/18. Alles andere ist kaputt und darf nicht als Stufe
@@ -197,6 +208,42 @@ antworte(jsonAntwort(200, { linked_children: [] }));
 const ohneKennung = await askChildStillLinked(identity, '');
 halt('4e ohne Kennung wird nicht gefragt', ohneKennung === null && gefragt.length === 0,
   `Rueckgabe ${JSON.stringify(ohneKennung)}, Anfragen ${JSON.stringify(gefragt)}`);
+
+// ── Abschnitt 5: Steht dieser Verwalter noch ueber mir? (das Kind fragt, 2941g)
+// child_linked/child_unlinked kommen ueber den offenen Inbox-Raum. Das Kind
+// glaubt dem Rumpf nicht mehr, sondern liest `guardian_1`/`guardian_2` aus der
+// Antwort auf sein EIGENES, nachgewiesenes /whoami.
+antworte(jsonAntwort(200, { guardian_1: 'AC-VE-RW-00-01', guardian_2: null }));
+halt('5a Verwalter steht in Platz 1 -> verknuepft', (await askGuardianStillLinked(identity, 'AC-VE-RW-00-01')) === true,
+  'ein echter Verwalter wurde nicht erkannt — dann kaeme child_linked nie an');
+halt('5b gefragt wird das EIGENE Konto, mit Nachweis',
+  gefragt.length === 1 && /^\/whoami\/AC-TE-ST-19-01\?/.test(gefragt[0]) && /[?&]sig=/.test(gefragt[0]),
+  `gefragt wurde: ${gefragt[0]} — ohne Nachweis gibt der Server die Plaetze nicht heraus`);
+antworte(jsonAntwort(200, { guardian_1: null, guardian_2: 'AC-VE-RW-00-01' }));
+halt('5c Platz 2 zaehlt genauso', (await askGuardianStillLinked(identity, 'AC-VE-RW-00-01')) === true, 'Platz 2 wurde uebersehen');
+antworte(jsonAntwort(200, { guardian_1: 'AC-VE-RW-00-09', guardian_2: null }));
+halt('5d anderer Verwalter eingetragen -> dieser nicht mehr', (await askGuardianStillLinked(identity, 'AC-VE-RW-00-01')) === false,
+  'ein echtes Loesen kaeme nicht an — der Verwalter bliebe auf dem Kind-Geraet stehen');
+antworte(jsonAntwort(404, { error: 'not_found' }));
+halt('5e keine Zeile beim Server (Geraet aus dem Konto genommen) -> nicht mehr', (await askGuardianStillLinked(identity, 'AC-VE-RW-00-01')) === false,
+  'ein vom Verwalter entferntes Geraet behielte ihn bis zum naechsten auth_ok');
+const unklar5 = [
+  ['Netz weg', () => { throw new Error('network down'); }],
+  ['Server-Fehler 500', () => jsonAntwort(500, {})],
+  ['Antwort ohne Plaetze (kein Nachweis)', () => jsonAntwort(200, { fsk_stufe: 6 })],
+  ['nur ein Platz in der Antwort', () => jsonAntwort(200, { guardian_1: null })],
+  ['Platz ist kein Text', () => jsonAntwort(200, { guardian_1: { id: 'x' }, guardian_2: null })],
+  ['Antwort unlesbar', () => ({ status: 200, ok: true, json: async () => { throw new Error('kein JSON'); } })],
+];
+for (const [was, spec] of unklar5) {
+  antworte(spec);
+  const t = await askGuardianStillLinked(identity, 'AC-VE-RW-00-01');
+  halt(`5f ${was} ist keine Aussage`, t === null, `bei „${was}" kam ${JSON.stringify(t)} heraus — nur null laesst alles stehen`);
+}
+antworte(jsonAntwort(200, { guardian_1: null, guardian_2: null }));
+const ohneVerwalter = await askGuardianStillLinked(identity, '');
+halt('5g ohne Kennung wird nicht gefragt', ohneVerwalter === null && gefragt.length === 0,
+  `Rueckgabe ${JSON.stringify(ohneVerwalter)}, Anfragen ${JSON.stringify(gefragt)}`);
 
 console.log();
 if (rot) {

@@ -3,6 +3,7 @@ import { WifiOff, ShieldAlert } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { SecurityGateReason } from "@/app/hooks/use-security-gate";
 import { useFocusTrap } from "@/app/hooks/use-focus-trap";
+import { useTranslation } from "@/i18n/react";
 import LockEmergencyPanel, {
   LockEmergencyButton,
   LOCK_EMERGENCY_TITLE_ID,
@@ -40,21 +41,17 @@ interface Props {
 /** Die Gründe, die sich wirklich von selbst wieder heben. */
 type SelfHealingReason = Exclude<SecurityGateReason, "stale-contact-eudi">;
 
+// 2941j: die Texte stehen in `securityGate.*` (de.json) statt fest im Code.
 const REASONS: Record<SelfHealingReason, { Icon: LucideIcon; title: string; body: string }> = {
-  offline: {
-    Icon: WifiOff,
-    title: "Keine Internet-Verbindung",
-    body: "Verbinde dich mit dem Internet, um Aregoland zu nutzen. Sobald du wieder online bist, öffnet sich die App von selbst.",
-  },
-  "stale-contact": {
-    Icon: ShieldAlert,
-    title: "Zu lange ohne Verbindung",
-    body: "Dein Gerät hatte zu lange keinen Kontakt zu Aregoland. Verbinde dich, um fortzufahren — sobald wieder Kontakt besteht, öffnet sich die App von selbst.",
-  },
+  offline: { Icon: WifiOff, title: "securityGate.offlineTitle", body: "securityGate.offlineBody" },
+  "stale-contact": { Icon: ShieldAlert, title: "securityGate.staleTitle", body: "securityGate.staleBody" },
 };
 
 export default function SecurityGateScreen({ reason }: Props) {
-  const { Icon, title, body } = REASONS[reason];
+  const { t } = useTranslation();
+  const { Icon, title: titleKey, body: bodyKey } = REASONS[reason];
+  const title = t(titleKey);
+  const body = t(bodyKey);
   const dialogRef = useRef<HTMLDivElement>(null);
   const [emergency, setEmergency] = useState(false);
 
@@ -104,7 +101,7 @@ export default function SecurityGateScreen({ reason }: Props) {
                 className="inline-block w-2 h-2 rounded-full bg-warning animate-pulse motion-reduce:animate-none"
                 aria-hidden="true"
               />
-              <span>Warte auf Verbindung…</span>
+              <span>{t("securityGate.waiting")}</span>
             </div>
 
             {/* Der einzige Knopf auf diesem Bildschirm — hier gibt es sonst

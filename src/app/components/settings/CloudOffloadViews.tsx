@@ -269,7 +269,9 @@ function CloudSyncControls({ t }: { t: TFn }) {
                 ? t(isNativeHttpAvailable() ? 'settings.cloudSyncTroubleUnreachableNative' : 'settings.cloudSyncTroubleUnreachable')
                 : backupStatus.trouble.cause === 'denied'
                   ? t('settings.cloudSyncTroubleDenied')
-                  : t('settings.cloudSyncTroubleOther', { count: backupStatus.trouble.failedCount })
+                  : backupStatus.trouble.cause === 'clock'
+                    ? t('settings.cloudSyncTroubleClock')
+                    : t('settings.cloudSyncTroubleOther', { count: backupStatus.trouble.failedCount })
             }
           />
         )}

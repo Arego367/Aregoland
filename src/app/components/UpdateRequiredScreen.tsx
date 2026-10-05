@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Download, RefreshCw } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { useVersionSync } from "@/app/lib/version-sync";
 import { formatDateTime } from "@/app/lib/clock-format";
 import Button from "./Button";
+import { useFocusTrap } from "@/app/hooks/use-focus-trap";
 
 /**
  * Hard-Block bei Versions-Drift (Aufgabe 1261b).
@@ -16,11 +17,17 @@ import Button from "./Button";
  *
  * EAA: role=alertdialog, fokussierter Aktions-Knopf, Kontrast WCAG-AA, Touch-Ziel
  * ≥ 44 px, Tastatur-bedienbar (Enter/Space lösen Refresh aus).
+ *
+ * 2941j: Der Tab-Fokus bleibt im Zwang (`useFocusTrap`); was darunter liegt,
+ * legt App.tsx still (`updateBlocksScreen`). Nicht gefangen wird, solange etwas
+ * DARÜBER steht: die Geräte-Sperre (`covered`) oder der Native-Zwang (z-[81]).
  */
-export default function UpdateRequiredScreen() {
+export default function UpdateRequiredScreen({ covered = false }: { covered?: boolean }) {
   const { t } = useTranslation();
-  const { state, apply, buildTime, channel } = useVersionSync();
+  const { state, nativeState, apply, buildTime, channel } = useVersionSync();
   const [applying, setApplying] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, state === "hard" && !covered && nativeState !== "hard");
 
   if (state !== "hard") return null;
 
@@ -39,11 +46,13 @@ export default function UpdateRequiredScreen() {
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="update-required-title"
       aria-describedby="update-required-desc"
-      className="inset-gate z-[80] bg-background flex items-center justify-center safe-area"
+      className="inset-gate z-[80] bg-background flex items-center justify-center safe-area focus:outline-none"
     >
       <div className="bg-background border border-accent/30 rounded-2xl p-6 w-full max-w-md shadow-2xl">
         <div className="flex items-center gap-3 mb-4">

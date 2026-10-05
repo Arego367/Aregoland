@@ -38,6 +38,7 @@ import {
 } from "@/app/lib/birthday";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { IDENTITY_STORAGE_KEY as IDENTITY_KEY } from "@/app/auth/identity";
+import { republishDirectoryIfDiscoverable } from "@/app/lib/directory";
 
 export const PROFILE_KEY = localKey("aregoland_profile", { travels: "pot", pot: "own_profile" });
 /**
@@ -137,14 +138,27 @@ function applyProfile(value: unknown): void {
   }
 
   // displayName in der Identität nachziehen (wirkt auf QR-Code + Kontaktkarte).
-  if (displayName) {
+  //
+  // 2941d: Auch ein geleerter Name kommt an — aber nur, wenn das Profil selbst
+  // keinen Vor- und Nachnamen mehr trägt. Dann hat das andere Gerät den Namen
+  // gelöscht (ProfileScreen leert seit 2941d auch die Identität), und hier
+  // bliebe sonst der alte volle Name an QR-Code und Kontaktkarte stehen. Ein
+  // leerer Name NEBEN einem Profil-Namen ist dagegen kein Löschen, sondern ein
+  // Gerät, das ihn noch nie gesetzt hatte — der bleibt liegen wie bisher.
+  const namesCleared = typeof displayName === "string" && displayName === ""
+    && !String(core.firstName ?? "").trim() && !String(core.lastName ?? "").trim();
+  if (displayName || namesCleared) {
     try {
       const id = JSON.parse(readLocal(IDENTITY_KEY) ?? "{}");
-      if (id && typeof id === "object") {
+      if (id && typeof id === "object" && id.displayName !== displayName) {
         writeLocal(IDENTITY_KEY, JSON.stringify({ ...id, displayName }));
       }
     } catch { /* ignore */ }
   }
+
+  // 2941d: Die Verzeichnis-Zeile DIESES Geräts trägt die Namen auch — sonst
+  // zeigte die Suche über dieses Gerät bis zum nächsten Heartbeat den alten.
+  void republishDirectoryIfDiscoverable();
 
   window.dispatchEvent(new Event("aregoland-profile-updated"));
 }

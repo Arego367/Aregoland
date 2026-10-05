@@ -5,6 +5,7 @@ import { registerEudiHash, getEudiHash, generateEudiHashCandidate, getVerwalter 
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
+import TextField from "../TextField";
 import StatusCard from "../StatusCard";
 import NoticeBox from "../NoticeBox";
 import GuardianLockNotice from "../GuardianLockNotice";
@@ -248,10 +249,26 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
               <p className="text-xs text-fg-muted">{t('settings.fskAnchorDesc')}</p>
 
               {currentEudiHash ? (
-                <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
-                  <p className="font-medium">{t('settings.fskEudiHashActive')}</p>
-                  <p className="text-fg-muted font-mono mt-0.5 break-all">{currentEudiHash}</p>
-                </NoticeBox>
+                <div className="space-y-3">
+                  <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+                    <p className="font-medium">{t('settings.fskEudiHashActive')}</p>
+                  </NoticeBox>
+                  {/* 2941at (Aras 2941as, A): the anchor no longer stands open on
+                      the screen — /eudi/recover never needs it typed, so a
+                      shoulder or a screenshot has no reason to catch it. The
+                      password field with its eye (0.1.37), read-only, masked
+                      until tapped. */}
+                  <TextField
+                    form="password"
+                    label={t('settings.fskAnchorTitle')}
+                    value={currentEudiHash}
+                    onChange={() => {}}
+                    readOnly
+                    hint={t('settings.fskAnchorMaskedHint')}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </div>
               ) : (
                 <div className="space-y-3">
                   <p className="text-xs text-fg-muted">{t('settings.fskAnchorGenerateIntro')}</p>

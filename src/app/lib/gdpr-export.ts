@@ -237,26 +237,63 @@ const EXPORT_KEYS: { category: string; keys: string[]; prefix?: string }[] = [
   },
 ];
 
-function collectPrefixKeys(prefix: string): Record<string, unknown> {
-  const result: Record<string, unknown> = {};
+/**
+ * 2941at — WHERE ONE PART OF THE ARCHIVE READS FROM. The active profile reads
+ * its `aregoland_*` keys as they stand; a sleeping profile (profiles.ts) lies
+ * as the same keys under its snapshot prefix `__p_<id>__`, and its source
+ * hands them out without the prefix. So every collector below reads a sleeping
+ * profile exactly as the active one, and its `daten.json` names the keys the
+ * way an import knows them.
+ */
+export interface GdprPartSource {
+  get(key: string): string | null;
+  /** Every key of this part, under the name the active profile would carry. */
+  keys(): string[];
+}
+
+function allLocalKeys(): string[] {
+  const out: string[] = [];
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
-    if (key && key.startsWith(prefix)) {
+    if (key) out.push(key);
+  }
+  return out;
+}
+
+export const ACTIVE_PART: GdprPartSource = {
+  get: (key) => localStorage.getItem(key),
+  keys: allLocalKeys,
+};
+
+/** The source of a sleeping profile, by its snapshot prefix (`profileSnapshotPrefix`). */
+export function snapshotPart(prefix: string): GdprPartSource {
+  return {
+    get: (key) => localStorage.getItem(prefix + key),
+    keys: () => allLocalKeys().filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length)),
+  };
+}
+
+function collectPrefixKeys(prefix: string, src: GdprPartSource): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  for (const key of src.keys()) {
+    if (key.startsWith(prefix)) {
+      const raw = src.get(key);
+      if (raw === null) continue;
       try {
-        result[key] = JSON.parse(localStorage.getItem(key)!);
+        result[key] = JSON.parse(raw);
       } catch {
-        result[key] = localStorage.getItem(key);
+        result[key] = raw;
       }
     }
   }
   return result;
 }
 
-function collectCategory(entry: typeof EXPORT_KEYS[number]): ExportCategory {
+function collectCategory(entry: typeof EXPORT_KEYS[number], src: GdprPartSource): ExportCategory {
   const data: Record<string, unknown> = {};
 
   for (const key of entry.keys) {
-    const raw = localStorage.getItem(key);
+    const raw = src.get(key);
     if (raw === null) continue;
     try {
       data[key] = JSON.parse(raw);
@@ -266,7 +303,7 @@ function collectCategory(entry: typeof EXPORT_KEYS[number]): ExportCategory {
   }
 
   if (entry.prefix) {
-    Object.assign(data, collectPrefixKeys(entry.prefix));
+    Object.assign(data, collectPrefixKeys(entry.prefix, src));
   }
 
   return { category: entry.category, data };
@@ -566,14 +603,14 @@ export interface GdprServerPart {
 }
 
 /** Collect all user data into a structured export object */
-export function collectGdprExport(): GdprExportResult {
-  const raw = EXPORT_KEYS.map(collectCategory);
+export function collectGdprExport(src: GdprPartSource = ACTIVE_PART): GdprExportResult {
+  const raw = EXPORT_KEYS.map((entry) => collectCategory(entry, src));
   const sanitized = sanitizeExport(raw);
   // 1726: Nur die Auslassungen nennen, die diesen Menschen wirklich betreffen —
   // wer nie ein Cloud-Konto angebunden hat, soll nicht lesen, dass dessen
   // Zugangsdaten fehlen. Gefragt wird der Gerätespeicher, nicht `sanitized`:
   // ein ganz weggelassener Schlüssel steht dort per Definition nicht drin.
-  const omissions = GDPR_EXPORT_OMISSIONS.filter((om) => localStorage.getItem(om.key) !== null);
+  const omissions = GDPR_EXPORT_OMISSIONS.filter((om) => src.get(om.key) !== null);
   return {
     exportDate: new Date().toISOString(),
     appVersion: appStateLabel(),
@@ -630,8 +667,11 @@ export async function fetchServerAccountData(identity: UserIdentity): Promise<Gd
  * Export bleibt vollständig erhalten. Was trotz Identität nicht zu holen war,
  * steht danach in `gaps` und im Archiv in `fehlende-daten.txt`.
  */
-export async function collectGdprExportFull(identity: UserIdentity | null): Promise<GdprExportResult> {
-  const base = collectGdprExport();
+export async function collectGdprExportFull(
+  identity: UserIdentity | null,
+  src: GdprPartSource = ACTIVE_PART,
+): Promise<GdprExportResult> {
+  const base = collectGdprExport(src);
   if (!identity) return base;
 
   // 1375j: Es ist wieder nur EIN Server-Teil zu holen — der Verwalter-Verlauf
@@ -686,44 +726,47 @@ interface ChatMediaRef {
  * dieselben Quellen, die auch in `daten.json` landen. Ein kaputter Verlauf wird
  * übersprungen: der Export soll nicht an einer korrupten Zeile scheitern.
  */
-function collectChatMediaRefs(): ChatMediaRef[] {
+function collectChatMediaRefs(sources: readonly GdprPartSource[] = [ACTIVE_PART]): ChatMediaRef[] {
   const refs: ChatMediaRef[] = [];
   const seen = new Set<string>();
   const push = (r: ChatMediaRef) => {
     if (r.mediaId && !seen.has(r.mediaId)) { seen.add(r.mediaId); refs.push(r); }
   };
 
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (!key || !key.startsWith("aregoland_msg_")) continue;
-    const container = key.slice("aregoland_msg_".length);
-    try {
-      const msgs = JSON.parse(localStorage.getItem(key) ?? "[]");
-      if (!Array.isArray(msgs)) continue;
-      for (const m of msgs) {
-        if (m?.mediaId) push({
-          mediaId: m.mediaId, origin: "direct", container,
-          timestamp: m.timestamp, type: m.type, fileMime: m.fileMime, fileName: m.fileName,
-        });
-      }
-    } catch { /* korrupter Verlauf — überspringen */ }
-  }
-
-  try {
-    const raw = localStorage.getItem("aregoland_space_chats");
-    if (raw) {
-      const all = JSON.parse(raw) as Record<string, unknown>;
-      for (const [container, msgs] of Object.entries(all)) {
+  // 2941at: one media store serves every profile on the device (chat-media.ts
+  // knows no profile), so the parts of one archive share one `medien/` folder.
+  for (const src of sources) {
+    for (const key of src.keys()) {
+      if (!key.startsWith("aregoland_msg_")) continue;
+      const container = key.slice("aregoland_msg_".length);
+      try {
+        const msgs = JSON.parse(src.get(key) ?? "[]");
         if (!Array.isArray(msgs)) continue;
         for (const m of msgs) {
           if (m?.mediaId) push({
-            mediaId: m.mediaId, origin: "space", container,
+            mediaId: m.mediaId, origin: "direct", container,
             timestamp: m.timestamp, type: m.type, fileMime: m.fileMime, fileName: m.fileName,
           });
         }
-      }
+      } catch { /* korrupter Verlauf — überspringen */ }
     }
-  } catch { /* korrupt — überspringen */ }
+
+    try {
+      const raw = src.get("aregoland_space_chats");
+      if (raw) {
+        const all = JSON.parse(raw) as Record<string, unknown>;
+        for (const [container, msgs] of Object.entries(all)) {
+          if (!Array.isArray(msgs)) continue;
+          for (const m of msgs) {
+            if (m?.mediaId) push({
+              mediaId: m.mediaId, origin: "space", container,
+              timestamp: m.timestamp, type: m.type, fileMime: m.fileMime, fileName: m.fileName,
+            });
+          }
+        }
+      }
+    } catch { /* korrupt — überspringen */ }
+  }
 
   return refs;
 }
@@ -813,8 +856,8 @@ const emptyStat = (): GdprMediaKindStat => ({ count: 0, bytes: 0 });
  * EINMAL, misst die Größe und verwirft die Bytes wieder — der Speicher bleibt
  * bei EINEM Medium, auch bei tausenden. Für die Vorab-Auswahl vor dem Export.
  */
-export async function analyzeGdprMedia(): Promise<GdprMediaAnalysis> {
-  const refs = collectChatMediaRefs();
+export async function analyzeGdprMedia(sources: readonly GdprPartSource[] = [ACTIVE_PART]): Promise<GdprMediaAnalysis> {
+  const refs = collectChatMediaRefs(sources);
   const present: PresentMedia[] = [];
   const missingRefs: ChatMediaRef[] = [];
   const stat: Record<ChatMediaKind, GdprMediaKindStat> = {
@@ -1064,31 +1107,53 @@ function renderAuskunft(exportData: GdprExportResult): string | null {
   return zeilen.join("\n");
 }
 
-export async function buildGdprArchive(
-  exportData: GdprExportResult,
-  analysis: GdprMediaAnalysis,
-  selection: GdprMediaSelection,
-): Promise<Blob> {
-  const zip = new ZipWriter(new Date());
-  zip.addText("daten.json", JSON.stringify(exportData, null, 2));
+/**
+ * 2941at — ANOTHER PROFILE IN THE SAME ARCHIVE (Aras 2941as, B: one backup
+ * for all profiles before „Lokal löschen"). It stands in a folder of its own
+ * with the same files the root carries for the active profile; its server
+ * part was fetched with ITS identity, so it is signed with its own key. The
+ * media of all parts lie together in the root's `medien/`.
+ */
+export interface GdprOtherPart {
+  /** The folder in the archive, e.g. `profil-2-Arbeit/`. */
+  folder: string;
+  exportData: GdprExportResult;
+}
+
+/** `daten.json` and the readable notes of one part, under `base` (`""` = root). */
+function addPartFiles(zip: ZipWriter, base: string, exportData: GdprExportResult): void {
+  zip.addText(`${base}daten.json`, JSON.stringify(exportData, null, 2));
   // 1142o: Die Angaben nach Art. 15 Abs. 1 DSGVO zusätzlich als lesbare Datei.
   // Sie stehen ohnehin in `daten.json` (Kategorie `server_konto`), aber wer sein
   // Archiv öffnet, findet sie dort zwischen tausenden Zeilen JSON nicht — und
   // eine Auskunft, die niemand lesen kann, ist keine.
   const auskunftText = renderAuskunft(exportData);
-  if (auskunftText) zip.addText("auskunft.txt", auskunftText);
+  if (auskunftText) zip.addText(`${base}auskunft.txt`, auskunftText);
 
   // 1178: Was vom Server nicht zu holen war, wird benannt — VOR dem
   // Medien-Ausstieg unten, sonst verschwindet der Hinweis genau dann, wenn
   // ohnehin schon etwas schiefgeht.
-  if (exportData.gaps?.length) zip.addText("fehlende-daten.txt", renderGapList(exportData.gaps));
+  if (exportData.gaps?.length) zip.addText(`${base}fehlende-daten.txt`, renderGapList(exportData.gaps));
 
   // 1726: Was bewusst weggelassen wurde — ebenfalls VOR dem Medien-Ausstieg
   // unten, aus demselben Grund: der Hinweis darf nicht genau dann verschwinden,
   // wenn ohnehin schon etwas schiefgeht.
   if (exportData.omissions?.length) {
-    zip.addText("nicht-im-export.txt", renderOmissionList(exportData.omissions));
+    zip.addText(`${base}nicht-im-export.txt`, renderOmissionList(exportData.omissions));
   }
+}
+
+export async function buildGdprArchive(
+  exportData: GdprExportResult | null,
+  analysis: GdprMediaAnalysis,
+  selection: GdprMediaSelection,
+  others: readonly GdprOtherPart[] = [],
+): Promise<Blob> {
+  const zip = new ZipWriter(new Date());
+  // `null` = the active profile was deselected in the rescue (2941at); the
+  // root then carries only the media of the parts that were chosen.
+  if (exportData) addPartFiles(zip, "", exportData);
+  for (const part of others) addPartFiles(zip, part.folder, part.exportData);
 
   // Medien-Speicher war beim Analysieren nicht lesbar: daten.json + eine ehrliche
   // Notiz, statt still ein medienloses Archiv.
@@ -1133,13 +1198,37 @@ function downloadBlob(blob: Blob, filename: string): void {
  * mit der gewählten Medien-Auswahl und stößt den Download an. `analysis` kommt
  * aus {@link analyzeGdprMedia} (für die Vorab-Ansicht).
  */
+/** 2941at: a sleeping profile chosen for the archive — its folder and its source. */
+export interface GdprOtherChoice {
+  folder: string;
+  source: GdprPartSource;
+}
+
+/** The identity a part signs its server request with — read from that part. */
+function identityOfPart(src: GdprPartSource): UserIdentity | null {
+  try {
+    const raw = src.get("aregoland_identity");
+    return raw ? (JSON.parse(raw) as UserIdentity) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function downloadGdprArchive(
   identity: UserIdentity | null,
   selection: GdprMediaSelection,
   analysis: GdprMediaAnalysis,
+  /** 2941at: the sleeping profiles that go along; `includeActive: false` leaves the active one out. */
+  parts: { includeActive?: boolean; others?: readonly GdprOtherChoice[] } = {},
 ): Promise<void> {
-  const exportData = await collectGdprExportFull(identity);
-  const blob = await buildGdprArchive(exportData, analysis, selection);
+  const exportData = parts.includeActive === false ? null : await collectGdprExportFull(identity);
+  // One after the other, not in parallel: a passkey account signs with a
+  // browser prompt, and the browser allows one at a time (1178).
+  const others: GdprOtherPart[] = [];
+  for (const o of parts.others ?? []) {
+    others.push({ folder: o.folder, exportData: await collectGdprExportFull(identityOfPart(o.source), o.source) });
+  }
+  const blob = await buildGdprArchive(exportData, analysis, selection, others);
   const date = new Date().toISOString().slice(0, 10);
   downloadBlob(blob, `aregoland-datenexport-${date}.zip`);
 }

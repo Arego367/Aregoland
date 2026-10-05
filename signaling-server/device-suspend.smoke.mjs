@@ -113,6 +113,18 @@ async function signRevoke(issuer, targetId) {
     public_key_jwk: issuer.jwk,
   };
 }
+// 2941e: Die Briefkästen antworten nur dem Gerät selbst — hier mit eigener
+// Signatur über `<id>device-<kind>-check<ts>` (die App weist sich über den
+// Session-Token aus, beide Wege gehen über `callerIsDevice`).
+async function signCheck(self, kind) {
+  const timestamp = new Date().toISOString();
+  return {
+    device_id: self.id,
+    timestamp,
+    signature: await sign(self.priv, self.id + `device-${kind}-check` + timestamp),
+    public_key_jwk: self.jwk,
+  };
+}
 // Spiegelbild von clearOwnSuspensionFlag.
 async function signClear(self) {
   const issuedAt = new Date().toISOString();
@@ -159,7 +171,7 @@ try {
   assertEq(nudge?.device_id ?? null, B.id, '2 Push-Ziel');
 
   console.log('--- 3) Briefkasten: suspension-check liefert das Flag ---');
-  const r3 = await post('/identity/suspension-check', { device_id: B.id });
+  const r3 = await post('/identity/suspension-check', await signCheck(B, 'suspension'));
   assertEq(r3.status, 200, '3 check Status');
   assertEq(r3.json?.suspension?.issuer_device_id ?? null, A.id, '3 Aussteller');
   assertEq(r3.json?.suspension?.action ?? null, 'suspend', '3 Aktion');
@@ -168,6 +180,16 @@ try {
   // sein lokales Roster. Sonst könnte ein übernommener Server einen eigenen
   // Schlüssel unterschieben und jede Stilllegung erzwingen.
   assertEq('public_key_jwk' in (r3.json?.suspension ?? {}), false, '3 kein Server-Pubkey');
+
+  console.log('--- 3b) 2941e: kein Flag für Fremde (Konto-Gruppierung) ---');
+  // Aussteller-ID und Fingerabdruck gruppieren Geräte zu einem Konto. Wer nur
+  // Bs Kennung kennt, bekommt nichts — auch nicht mit eigener Signatur.
+  const r3b = await post('/identity/suspension-check', { device_id: B.id });
+  assertEq(r3b.status, 401, '3b ohne Nachweis');
+  assertEq('suspension' in (r3b.json ?? {}), false, '3b kein Flag in der Antwort');
+  const forgedCheck = await signCheck(A, 'suspension');
+  forgedCheck.device_id = B.id;
+  assertEq((await post('/identity/suspension-check', forgedCheck)).status, 401, '3b fremde Signatur');
 
   console.log('--- 4) kaputte Signatur wird abgewiesen ---');
   const r4 = await post('/identity/suspend', await signSuspend(A, B.id, { breakSig: true }));
@@ -198,9 +220,9 @@ try {
   // … dann eine Stilllegung obendrauf. Läge beides in derselben Zeile, wäre der
   // Widerruf jetzt weg — genau der Fall, den die zwei Tabellen ausschließen.
   assertEq((await post('/identity/suspend', await signSuspend(A, B.id, { fingerprint: FP2 }))).status, 200, '6 Stilllegung gesetzt');
-  const rev6 = await post('/identity/revocation-check', { device_id: B.id });
+  const rev6 = await post('/identity/revocation-check', await signCheck(B, 'revocation'));
   assertEq(rev6.json?.revocation?.action ?? null, 'revoke', '6 Widerruf steht noch');
-  const sus6 = await post('/identity/suspension-check', { device_id: B.id });
+  const sus6 = await post('/identity/suspension-check', await signCheck(B, 'suspension'));
   assertEq(sus6.json?.suspension?.action ?? null, 'suspend', '6 Stilllegung steht auch');
   assertEq(sus6.json?.suspension?.proof_fingerprint ?? null, FP2, '6 neuer Fingerabdruck');
 
@@ -218,10 +240,10 @@ try {
   console.log('--- 8) B räumt sein eigenes Flag weg ---');
   const r8 = await post('/identity/suspension-clear', await signClear(B));
   assertEq(r8.status, 200, '8 clear Status');
-  assertEq((await post('/identity/suspension-check', { device_id: B.id })).json?.suspension ?? null, null, '8 Briefkasten leer');
-  // Der Widerruf bleibt davon unberührt — er ist die schwerere Sache und hat
-  // hier gar keinen Räum-Weg.
-  const rev8 = await post('/identity/revocation-check', { device_id: B.id });
+  assertEq((await post('/identity/suspension-check', await signCheck(B, 'suspension'))).json?.suspension ?? null, null, '8 Briefkasten leer');
+  // Der Widerruf bleibt davon unberührt — er ist die schwerere Sache, und sein
+  // eigener Räum-Weg (/identity/revocation-clear, 2941e) ist ein anderer.
+  const rev8 = await post('/identity/revocation-check', await signCheck(B, 'revocation'));
   assertEq(rev8.json?.revocation?.action ?? null, 'revoke', '8 Widerruf unberührt');
 
   console.log('--- 9) ein fremdes Gerät kann Bs Flag nicht wegräumen ---');
@@ -231,7 +253,7 @@ try {
   forged.device_id = B.id;
   const r9 = await post('/identity/suspension-clear', forged);
   assertEq(r9.status, 403, '9 Status');
-  assertEq((await post('/identity/suspension-check', { device_id: B.id })).json?.suspension?.action ?? null, 'suspend', '9 Flag steht noch');
+  assertEq((await post('/identity/suspension-check', await signCheck(B, 'suspension'))).json?.suspension?.action ?? null, 'suspend', '9 Flag steht noch');
 
   try { wsB.close(); } catch {}
   console.log('\nALLE PRÜFUNGEN BESTANDEN');

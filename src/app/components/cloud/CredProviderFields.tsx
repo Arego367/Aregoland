@@ -14,6 +14,7 @@ import TextField from '@/app/components/TextField';
 import NumberField from '@/app/components/NumberField';
 import NoticeBox from '@/app/components/NoticeBox';
 import type { TFunction } from '@/i18n/lookup';
+import { inspectS3Endpoint, s3EndpointProblem } from '@/app/lib/s3-endpoint';
 import { WEBDAV_NATIVE_REQUIRED, needsInstalledApp } from '@/app/lib/cloud-storage-adapter';
 import {
   ensureUrlScheme, normalizeNextcloudUrl, providerUrlProblem,
@@ -56,7 +57,9 @@ export function providerDisplayName(provider: string): string {
 // custom-s3 → endpoint, webdav → url. Alle anderen Felder bleiben unverändert.
 export function normalizeProviderConfig(provider: string, config: Record<string, unknown>): Record<string, unknown> {
   if (provider === 'custom-s3' && typeof config.endpoint === 'string') {
-    return { ...config, endpoint: ensureUrlScheme(config.endpoint) };
+    // `endpointPrefixSeen`: the form showed the path prefix (S3EndpointNotice),
+    // so from now on it is used in the request path (s3-endpoint.ts).
+    return { ...config, endpoint: ensureUrlScheme(config.endpoint), endpointPrefixSeen: true };
   }
   if (provider === 'webdav' && typeof config.url === 'string') {
     return { ...config, url: ensureUrlScheme(config.url) };
@@ -72,6 +75,27 @@ export function providerUrlProblemText(t: TFunction, problem: ProviderUrlProblem
   return problem === URL_INSECURE_HTTP
     ? t('cloud.providers.setup.urlInsecureHttp')
     : t('cloud.providers.setup.urlBadScheme');
+}
+
+/** i18n key of the refusal for a config that must not be saved/tested, or null. */
+export function providerConfigProblem(provider: string, config: Record<string, unknown>): string | null {
+  if (provider !== 'custom-s3') return null;
+  return s3EndpointProblem(ensureUrlScheme(String(config.endpoint ?? '')), String(config.bucket ?? ''));
+}
+
+/** Shows what the endpoint's path becomes: refused http, detected prefix, or bucket-in-path. */
+function S3EndpointNotice({ endpoint, bucket }: { endpoint: string; bucket: string }) {
+  const { t } = useTranslation();
+  if (!endpoint.trim()) return null;
+  const url = ensureUrlScheme(endpoint);
+  const problem = s3EndpointProblem(url, bucket);
+  if (problem) return <NoticeBox tone="danger">{t(problem)}</NoticeBox>;
+  const info = inspectS3Endpoint(url, bucket);
+  if (!info.valid || !info.detectedPrefix) return null;
+  if (info.prefixIsBucket) {
+    return <NoticeBox tone="warning">{t('cloud.providers.setup.s3.prefixIsBucket', { bucket })}</NoticeBox>;
+  }
+  return <NoticeBox tone="info">{t('cloud.providers.setup.s3.prefixDetected', { prefix: info.detectedPrefix })}</NoticeBox>;
 }
 
 // ── 488d: Speicherplatz (Kontingent) ───────────────────────────────────────
@@ -232,6 +256,7 @@ export function CredProviderFields({ provider, local, set, showLabel = true }: C
             autoComplete="url"
             spellCheck={false}
           />
+          <S3EndpointNotice endpoint={String(local.endpoint || '')} bucket={String(local.bucket || '')} />
           <TextField
             label={t('cloud.providers.setup.s3.region')}
             value={String(local.region || '')}

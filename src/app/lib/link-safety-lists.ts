@@ -453,16 +453,42 @@ export interface LinkSafetyDownloadResult {
   status: LinkSafetyStatus;
   /** Namen der Quellen, die nicht geladen werden konnten. */
   failed: string[];
+  /** 2941f: unterwegs abgebrochen ({@link cancelLinkSafetyDownload}) — nichts abgelegt. */
+  cancelled?: boolean;
 }
 
 /** Bricht ab, wenn 45 s lang kein Stück mehr ankommt (hängende Verbindung). */
 const STALL_MS = 45_000;
+
+/**
+ * 2941f: Obergrenze je Liste (entpackt gelesene Bytes). Gemessen sind heute
+ * rund 3,7 MB (siehe oben); das Sechzehnfache lässt den Listen Raum zum
+ * Wachsen. Vorher las der Lader ohne jede Grenze — eine kaputte oder
+ * übernommene Quelle hätte das Gerät bis zum Absturz vollschreiben können.
+ */
+export const LINK_SAFETY_MAX_LIST_BYTES = 64 * 1024 * 1024;
+
+/**
+ * 2941f: Abbruch eines laufenden Ladens. Jeder Abbruch (Schalter aus, Listen
+ * löschen) zählt die Runde hoch; ein Laden, das in einer älteren Runde begann,
+ * legt danach nichts mehr ab. Vorher lief es weiter und schrieb die Listen
+ * hinter dem Ausschalten bzw. dem Löschen wieder hin.
+ */
+let downloadRound = 0;
+let activeDownload: AbortController | null = null;
+
+export function cancelLinkSafetyDownload(): void {
+  downloadRound++;
+  try { activeDownload?.abort(); } catch { /* schon zu */ }
+  activeDownload = null;
+}
 
 async function downloadSource(
   source: LinkSafetySource,
   onChunk: (bytes: number) => void,
 ): Promise<{ index: LinkListIndex; transferBytes: number }> {
   const controller = new AbortController();
+  activeDownload = controller;
   let stall = setTimeout(() => controller.abort(), STALL_MS);
   const bumpStall = () => {
     clearTimeout(stall);
@@ -489,6 +515,10 @@ async function downloadSource(
         if (done) break;
         bumpStall();
         decodedBytes += value.byteLength;
+        if (decodedBytes > LINK_SAFETY_MAX_LIST_BYTES) {
+          controller.abort();
+          throw new Error("link_safety_too_large");
+        }
         const text = rest + decoder.decode(value, { stream: true });
         const lines = text.split("\n");
         rest = lines.pop() ?? "";
@@ -499,8 +529,12 @@ async function downloadSource(
       for (const line of tail.split("\n")) builder.addLine(line);
     } else {
       // Umgebung ohne Strom-Leser: in einem Stück lesen.
+      if (Number.isFinite(declared) && declared > LINK_SAFETY_MAX_LIST_BYTES) {
+        throw new Error("link_safety_too_large");
+      }
       const text = await res.text();
       decodedBytes = text.length;
+      if (decodedBytes > LINK_SAFETY_MAX_LIST_BYTES) throw new Error("link_safety_too_large");
       for (const line of text.split("\n")) builder.addLine(line);
       onChunk(decodedBytes);
     }
@@ -513,6 +547,7 @@ async function downloadSource(
     };
   } finally {
     clearTimeout(stall);
+    if (activeDownload === controller) activeDownload = null;
   }
 }
 
@@ -531,9 +566,12 @@ export async function downloadLinkSafetyLists(
   const previous = readSummary();
   const next: LinkSafetySourceStatus[] = [];
   const failed: string[] = [];
+  const round = downloadRound;
+  const cancelled = () => round !== downloadRound;
 
   for (let i = 0; i < LINK_SAFETY_SOURCES.length; i++) {
     const source = LINK_SAFETY_SOURCES[i];
+    if (cancelled()) break;
     try {
       const { index, transferBytes } = await downloadSource(source, bytes =>
         onProgress?.({
@@ -543,7 +581,9 @@ export async function downloadLinkSafetyLists(
           bytes,
         }),
       );
+      if (cancelled()) break;
       await putStoredList({ id: source.id, table: index.table, count: index.count });
+      if (cancelled()) break;
       indexCache.set(source.id, index);
       next.push({
         id: source.id,
@@ -559,12 +599,14 @@ export async function downloadLinkSafetyLists(
     }
   }
 
+  if (cancelled()) return { status: getLinkSafetyStatus(), failed: [], cancelled: true };
   writeSummary(next);
   return { status: getLinkSafetyStatus(), failed };
 }
 
 /** Alles wieder freigeben (Platz zurückholen). */
 export async function deleteLinkSafetyLists(): Promise<void> {
+  cancelLinkSafetyDownload();
   indexCache.clear();
   indexLoaded = false;
   try {
@@ -601,7 +643,10 @@ export function ensureLinkSafetyIndexLoaded(): Promise<boolean> {
     }
     // Übersicht und Ablage auseinandergelaufen (Browser hat IndexedDB geräumt):
     // Dann gilt „nichts geladen", damit die Einstellung nicht Schutz vortäuscht.
-    if (summary.length > 0 && indexCache.size === 0) writeSummary([]);
+    // 2941f: auch wenn nur EINE Quelle fehlt — vorher nannte die Übersicht sie
+    // weiter als geladen (Einträge, Datum), obwohl sie nicht mitprüfte.
+    const present = summary.filter((entry) => indexCache.has(entry.id));
+    if (present.length !== summary.length) writeSummary(present);
     indexLoaded = true;
     loadingIndexes = null;
     // Weckt die Prüf-Stelle: bis hierher konnte sie nicht prüfen, ab jetzt schon.

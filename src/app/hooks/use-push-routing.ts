@@ -8,6 +8,7 @@ import { syncReminderSchedule, planImmediateSync } from "@/app/lib/reminder-sync
 import { startLocalReminderRunner } from "@/app/lib/reminder-runner";
 import { setupReminderReplan } from "@/app/lib/reminder-replan";
 import { syncQuietHoursToBackground, QUIET_HOURS_CHANGED_EVENT } from "@/app/lib/quiet-hours";
+import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { syncNotifSettingsToBackground, defaultPushEnabled } from "@/app/lib/notif-settings";
 import { setupNotifTextsSync } from "@/app/lib/notif-texts";
 
@@ -63,14 +64,21 @@ export function usePushRouting(opts: {
     if (!identity) return;
     const signingKey = getSigningKey(identity);
     const deviceId = identity.deviceId;
-    void ensureWebPushSubscription(deviceId, signingKey);
+    const publicKeyJwk = identity.publicKeyJwk;
+    // 2941c: Die Anmeldung beim Start kann scheitern (Netz, Server kurz weg). Bis
+    // sie einmal sitzt, beim nächsten Fokus/Sichtbarwerden erneut versuchen —
+    // sonst bleibt das Gerät bis zum nächsten Neustart ohne Weckadresse.
+    let webPushOk = false;
+    const ensureWebPush = () => {
+      void ensureWebPushSubscription(deviceId, signingKey, publicKeyJwk).then((ok) => { webPushOk = ok; });
+    };
+    ensureWebPush();
 
     // 350b: Feuer-Zeitpunkte der lokal geplanten Erinnerungen mit dem Server
     // abgleichen → echter Push bei geschlossener App. Debounced, damit Stoß-
     // Aufrufe (z.B. rescheduleAll* oder ein Multi-Device-Sync-Schwung) zu einem
     // Sync gebündelt werden.
     let syncTimer: ReturnType<typeof setTimeout> | null = null;
-    const publicKeyJwk = identity.publicKeyJwk;
     const doSync = () => { void syncReminderSchedule(deviceId, signingKey, publicKeyJwk); };
     const scheduleSync = () => {
       if (syncTimer) clearTimeout(syncTimer);
@@ -107,20 +115,29 @@ export function usePushRouting(opts: {
     };
 
     const onRemindersChanged = () => scheduleSync();
-    const onFocus = () => scheduleSync();
+    const onFocus = () => {
+      if (!webPushOk) ensureWebPush();
+      scheduleSync();
+    };
     const onVisibility = () => {
       // Beim Schließen/Verstecken sofort (kein Debounce) — der Tab kann gleich
       // weg sein. Beim Sichtbarwerden debounced als Catch-all für Reminder-Typen
       // ohne eigenes Änderungs-Event (Slots/Aufgaben), die offline entstanden.
       if (document.visibilityState === "hidden") syncNowOrTrailing();
-      else scheduleSync();
+      else {
+        if (!webPushOk) ensureWebPush();
+        scheduleSync();
+      }
     };
 
     const onNotifChanged = () => {
       let masterOn = defaultPushEnabled();
       try { masterOn = (JSON.parse(localStorage.getItem("aregoland_notifications") ?? "{}").push ?? defaultPushEnabled()); } catch { /* kontoabhängiger Default */ }
-      if (masterOn) void ensureWebPushSubscription(deviceId, signingKey);
-      else void disableWebPushSubscription(deviceId, signingKey);
+      if (masterOn) ensureWebPush();
+      else {
+        webPushOk = true; // aus = nichts nachzuholen
+        void disableWebPushSubscription(deviceId, signingKey, publicKeyJwk);
+      }
       scheduleSync(); // Toggle wirkt auf den Server-Schedule (aus → leerer Satz)
     };
 
@@ -175,7 +192,15 @@ export function usePushRouting(opts: {
     syncQuietHoursToBackground();
     const onChanged = () => syncQuietHoursToBackground();
     window.addEventListener(QUIET_HOURS_CHANGED_EVENT, onChanged);
-    return () => window.removeEventListener(QUIET_HOURS_CHANGED_EVENT, onChanged);
+    // 2941h: Auch bei einer neuen Stufe. Ab FSK 12 gelten die Verwalter-
+    // Ruhezeiten nicht mehr (`loadGuardianQuietHours`), aber gespiegelt wurde
+    // nur auf eine Ruhezeit-Änderung — die Android-Hülle und der Service-Worker
+    // hielten die Verwalter-Fenster bis zum nächsten App-Start fest.
+    window.addEventListener(FSK_UPDATED_EVENT, onChanged);
+    return () => {
+      window.removeEventListener(QUIET_HOURS_CHANGED_EVENT, onChanged);
+      window.removeEventListener(FSK_UPDATED_EVENT, onChanged);
+    };
   }, []);
 
   // 448aj: Die Master-Schalter (push/messages/calls/sounds) beim Start ebenso in

@@ -29,7 +29,8 @@
 //  10. Speicher-Gerät (Nest) und Gerät ohne AL-ID können nichts wünschen — der
 //      Wunsch ist kein zweiter Vergabe-Weg.
 //  11. Die Sofort-Auskunft (/identity/al-id-available): ohne Session-Token dicht,
-//      unter FSK 18 dicht, sonst mit demselben Urteil wie beim Setzen.
+//      unter FSK 18 dicht, sonst mit demselben Urteil wie beim Setzen — und
+//      gebremst (60 je Minute je Konto-Gerät, 2941h).
 //
 // Lauf: node signaling-server/al-id-wish.smoke.mjs
 
@@ -303,6 +304,17 @@ try {
   assertEq((await frage('MEIN-ID'))?.reason, 'invalid', '11 unmögliche Zeichen');
   assertEq((await frage('Areg0X'))?.reason, 'blocked', '11 gesperrt, auch mit der Null');
   assertEq((await frage('KLOIA'))?.reason, 'taken', '11 vergeben, auch in anderer Schreibweise');
+  // 2941h: Die Auskunft ist gebremst — sonst liest man ungebremst ab, welche
+  // AL-IDs es gibt. 60 je Minute je Konto-Gerät; bis hier waren es acht.
+  let bisBremse = 0;
+  let gebremst = null;
+  for (let i = 0; i < 70 && !gebremst; i++) {
+    const r = await post('/identity/al-id-available', { al_id: `PROBE${i}X` }, { 'x-session-token': tokenA });
+    if (r.status === 429) gebremst = r; else bisBremse++;
+  }
+  assertEq(gebremst?.status, 429, '11 nach 60 Fragen in der Minute gebremst');
+  assertEq(gebremst?.json?.error, 'rate_limited', '11 mit klarem Grund');
+  assertEq(bisBremse, 60 - 8, '11 und nicht früher');
   // Auch die Auskunft ist ab 18 — sonst wäre der Wunsch-Bereich für Kinder halb
   // offen. Das Konto wird kurz heruntergestuft; das Token bleibt dasselbe.
   // ALLE Geräte des Kontos, auch das Nest: die Konto-FSK ist das Maximum über

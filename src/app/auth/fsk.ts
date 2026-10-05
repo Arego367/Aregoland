@@ -434,6 +434,24 @@ export function applySelfChosenFsk(level: number): boolean {
 }
 
 /**
+ * 2941h — Der `account_fsk_synced`-Weckruf, angewandt mit der Stufe aus der
+ * nachgewiesenen `/whoami`-Antwort. `selfSet` ist allein die Weiche aus dem
+ * Rahmen (heben über {@link applyAccountFsk}, heben UND senken über
+ * {@link applySelfChosenFsk}).
+ *
+ * Die Weiche kommt aus einem relayfähigen Rahmen. Stand die Stufe schon, schrieb
+ * {@link applySelfChosenFsk} trotzdem `method: "self"` — ein weitergereichter
+ * Rahmen mit `self_set: true` etikettierte so eine geprüfte (`eudi`) oder vom
+ * Verwalter gesetzte Stufe still zur Selbstauskunft um. Ändert sich die Zahl
+ * nicht, gibt es nichts zu spiegeln; nur eine echte Änderung nimmt das Etikett.
+ */
+export function applySyncedAccountFsk(level: number, selfSet: boolean): boolean {
+  if (!selfSet) return applyAccountFsk(level);
+  if (loadFsk()?.level === level) return false;
+  return applySelfChosenFsk(level);
+}
+
+/**
  * Rück-Sperre (Aufgabe 441l). Verliert ein Konto seinen letzten Verwalter
  * (Verwalter löst die Kind-Verknüpfung), fällt es zurück in den stummen,
  * unbestätigten Zustand: FSK 0, verified=false, method=null. Damit greift die

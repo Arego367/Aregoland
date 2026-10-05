@@ -227,6 +227,11 @@ seedAlId(STAND_HAUS, 'AL-H-C', 'space', 12);
 seedAlId(ERBE_HAUS_LEER, 'AL-H-D', 'space', 13);
 seedAnchor(EUDI_TOT, 'AL-10000', 1048576);
 seedAnchor(EUDI_LEBT, 'AL-10001', 1048577);
+// 2941e: Entfernt-Vermerke hängen am Anker — das entfernte Gerät steht nicht
+// mehr darunter, die Schleife über die Konto-Geräte trifft sie also nicht.
+for (const [hash, id] of [[EUDI_TOT, 'entfernt-tot'], [EUDI_LEBT, 'entfernt-lebt']]) {
+  db.run(`INSERT INTO eudi_link_removed (eudi_hash, device_id, removed_at) VALUES (?, ?, ?)`, [hash, id, NOW_ISO]);
+}
 
 const seedSpace = (spaceId, name, founderId, lastActivityIso = NOW_ISO) => db.run(
   `INSERT INTO public_spaces (space_id, name, gruender_id, erstellt_am, letzte_aktivitaet)
@@ -420,6 +425,9 @@ expect(!alIds.has(B), 'AL-ID-Zeile Gerät B: mit dem Konto weg');
 expect(alIds.has(FREMD), 'AL-ID-Zeile des lebenden Kontos: bleibt');
 expect(!anchors.has(EUDI_TOT), 'Konto-Anker des gelöschten Kontos: weg');
 expect(anchors.has(EUDI_LEBT), 'Konto-Anker des lebenden Kontos: bleibt');
+const removedMarks = readCol(`SELECT eudi_hash FROM eudi_link_removed`);
+expect(!removedMarks.has(EUDI_TOT), '2941e Entfernt-Vermerk des gelöschten Kontos: weg');
+expect(removedMarks.has(EUDI_LEBT), '2941e Entfernt-Vermerk des lebenden Kontos: bleibt');
 
 console.log('\n--- 1020: Haus-AL-ID fällt beim echten Haus-Abbau ---');
 expect(!alIds.has(HAUS), 'Konto-Reset: AL-H-ID des mitgelöschten Hauses weg');

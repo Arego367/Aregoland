@@ -176,7 +176,15 @@ fi
 # dieser Lauf veröffentlicht nichts (Play-Upload übersprungen/gescheitert),
 # würde der Workflow sonst den alten Wert nochmal ausliefern. Kein Manifest =
 # nichts veröffentlicht = nichts zu übertragen.
-NATIVE_VERSION_HANDOFF="${AREGOLAND_NATIVE_VERSION_HANDOFF:-/tmp/aregoland-native-version.json}"
+#
+# 2941j: NICHT mehr unter /tmp. Dort kann jeder Nutzer des Bau-Servers eine Datei
+# unter dem festen Namen hinlegen (oder einen Verweis), und der Workflow trüge
+# ihren Inhalt als advertised-latest auf den App-Server. Jetzt ein Ordner im
+# Heim des Bau-Nutzers, nur für ihn lesbar — der Workflow liest denselben Pfad
+# als derselbe Nutzer.
+NATIVE_VERSION_HANDOFF="${AREGOLAND_NATIVE_VERSION_HANDOFF:-${HOME}/.aregoland-release/native-version.json}"
+mkdir -p "$(dirname "${NATIVE_VERSION_HANDOFF}")"
+chmod 700 "$(dirname "${NATIVE_VERSION_HANDOFF}")"
 rm -f "${NATIVE_VERSION_HANDOFF}"
 
 # Asset-Namen für die Forgejo-Upload-URL (?name=…) percent-encoden (wie release.sh).

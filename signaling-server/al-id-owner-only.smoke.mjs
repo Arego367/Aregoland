@@ -289,6 +289,19 @@ try {
   const linkMit = await post('/identity/link', await signIdentityLink(a, 'eudi-hash-1245-a'));
   assertEq(linkMit.status, 200, '9 mit Signatur → 200');
   assertEq(linkMit.json?.al_id, alIdA, '9 das nachgewiesene Gerät bekommt seine AL-ID (Heilung bleibt)');
+  // 2941h: Der Herzschlag ohne Nachweis SCHREIBT auch nichts mehr. Konto C hängt
+  // schon unter einem Anker, hat aber noch keine AL-ID-Zeile — ein Fremder, der
+  // Anker und Geräte-ID kennt, legt ihm mit dem unsignierten Herzschlag keine an.
+  const c = await makeIdentity();
+  await authOnce(c, { proof: false });
+  withDb((s) => s.prepare(`INSERT INTO eudi_identity_link (eudi_hash, device_id, is_separated, is_storage_device, created_at, last_seen_at)
+                           VALUES (?, ?, 0, 0, ?, ?)`).run('eudi-hash-2941h-c', c.id, new Date().toISOString(), new Date().toISOString()));
+  assertEq((await post('/identity/link', { eudi_hash: 'eudi-hash-2941h-c', device_id: c.id })).status, 200,
+    '9 Herzschlag ohne Signatur auf Konto C → 200');
+  assertEq(alIdRow(c.id), null, '9 und er vergibt dabei keine AL-ID (kein Fremd-Schreiben)');
+  const linkMitC = await post('/identity/link', await signIdentityLink(c, 'eudi-hash-2941h-c'));
+  assertTrue(typeof linkMitC.json?.al_id === 'string' && linkMitC.json.al_id.startsWith('AL-'),
+    '9 der signierte Herzschlag vergibt sie (Heilung bleibt)');
 
   // ── 10) `al_id_changed` geht nur an eine BEWIESENE Sitzung ────────────────
   // Zweites Gerät ans selbe Konto, damit es überhaupt einen Push-Empfänger gibt.

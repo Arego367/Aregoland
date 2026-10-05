@@ -200,7 +200,7 @@ jobs:
           # Update-Hinweis bliebe stumm aus. Darum wird 255 rot.
           rc=0
           PAYLOAD_B64="$(~/.ssh/dssh ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} \
-            'base64 -w0 /tmp/aregoland-native-version.json 2>/dev/null')" || rc=$?
+            'base64 -w0 "$HOME/.aregoland-release/native-version.json" 2>/dev/null')" || rc=$?
           if [ "$rc" -eq 255 ]; then
             echo "[advertised-latest] No connection to the build server — whether anything was published is unknown. Aborting instead of a silent green."
             exit 255

@@ -9,6 +9,7 @@
  * über den Willkommens-Flow / `recoverByEudiHash`).
  */
 
+import type { DeleteAccountResult } from "@/app/auth/account-deletion";
 import { useState, useEffect, useId, useMemo, useCallback } from "react";
 import { useTranslation } from "@/i18n/react";
 import {
@@ -58,7 +59,7 @@ interface Props {
    */
   initialView?: 'main' | 'devices-backup' | 'cloud-scope';
   /** 576a: Konto-Reset aus der „Daten löschen"-Karte braucht den lokalen Wipe-Trigger (App.tsx). */
-  onResetAccount?: () => void;
+  onResetAccount?: () => Promise<DeleteAccountResult>;
 }
 
 export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch, initialView, onResetAccount }: Props) {

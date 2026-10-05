@@ -34,7 +34,6 @@ export function childLinkErrorMessage(t: Translate, status: number, code: string
     case 'invalid_signature':
     case 'invalid_guardian_signature':
     case 'key_id_mismatch':
-    case 'key_anchor_mismatch':
       return t('qrScreen.childLinkErrSignature');
     // 1353d: Kommt nur, wenn ein Alt-Client ohne Verwalter-Unterschrift anfragt.
     case 'guardian_confirmation_required':

@@ -1014,51 +1014,57 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     }
   };
 
-  // Verwalter: Kind hat eigene Felder bearbeitet (Nickname, Social Media ab FSK 16)
-  // — oder einen AL-ID-Gutschein eingelöst (1042a). Beides kommt über dieselbe
-  // Nachricht; verschieden ist nur, was der Verwalter davon sehen soll.
+  // Verwalter: Kind hat seinen Spitznamen geändert (2941: nur noch über die
+  // verschlossene Bridge, nur Kinder unter FSK 12) — oder die AL-ID des Kindes
+  // hat gewechselt (1042a). Beides sind verschiedene Wege:
+  //  - Spitzname: `handleChildProfileEditSealed`, aufgerufen aus
+  //    `handleGuardianRelay` (Umschlag geöffnet, Kind-Kennung gegen die eigene
+  //    Kind-Liste geprüft).
+  //  - AL-ID-Hinweis: der Klartext-Rahmen des Servers (`notifyGuardiansOfAlIdChange`).
+  //    Profil-Felder in einem Klartext-Rahmen werden NICHT mehr übernommen — der
+  //    Server liest sie nicht mehr mit und gibt sie nicht mehr weiter.
   const handleChildProfileSelfEdit: ChildActionHandlers['handleChildProfileSelfEdit'] = (msg) => {
     // 1859: The frame is the server's (the gate let only an attested one in),
-    // and it names a child — which must be one of mine. A frame for a child
-    // this device does not hold would write a profile nobody shows.
+    // and it names a child — which must be one of mine.
     if (typeof msg.child_id !== 'string' || !isMyChild(msg.child_id)) {
       console.warn('[1859] child_profile_self_edit nennt kein eigenes Kind — verworfen');
       return;
     }
     // 1042a: Die AL-ID ist der Ersatz-Anzeigename. Heißt das Kind auf einmal
-    // anders, muss der Verwalter das mitbekommen — mit der neuen ID im Satz, sonst
-    // wüsste er nur DASS sich etwas geändert hat. Gespeichert wird hier nichts:
-    // die angezeigte Kind-AL-ID kommt aus `linkedChildren` vom Server und zieht
-    // beim nächsten Anmelden von selbst nach.
+    // anders, muss der Verwalter das mitbekommen — mit der neuen ID im Satz.
+    // Gespeichert wird hier nichts: die angezeigte Kind-AL-ID kommt aus
+    // `linkedChildren` vom Server und zieht beim nächsten Anmelden von selbst nach.
     const neueAlId = typeof msg.profile?.alId === 'string' ? msg.profile.alId.trim() : '';
-    // 1042f: Der Name des Kindes gehört in den Satz. Ein Verwalter mit zwei
-    // Kindern erführe sonst, dass eines von beiden jetzt anders heißt — nur nicht
-    // welches. Der Name wird VOR dem Speichern gelesen: danach zeigte er bei einer
-    // Namens-Änderung schon den neuen.
-    const wer = getChildDisplayName(msg.child_id ?? '');
-    try {
-      // 368i: über den Device-Sync-Chokepoint speichern (lokal + Cache + Geräte).
-      // Die AL-ID gehört NICHT hier hinein: sie kommt aus `linkedChildren` vom
-      // Server und zieht beim nächsten Anmelden von selbst nach.
-      const patch: Record<string, unknown> = { updatedAt: new Date().toISOString() };
-      if (msg.profile.nickname !== undefined) patch.nickname = msg.profile.nickname;
-      if (msg.profile.socialLinks !== undefined) patch.socialLinks = msg.profile.socialLinks;
-      if (msg.profile.contactEntries !== undefined) patch.contactEntries = msg.profile.contactEntries;
-      // Nur schreiben, wenn wirklich ein Profil-Feld dabei war. Eine reine
-      // AL-ID-Meldung trüge sonst einen Eintrag mit nichts als `updatedAt` in den
-      // Geräte-Sync.
-      if (Object.keys(patch).length > 1) {
-        persistChildProfile(msg.child_id, patch);
-        window.dispatchEvent(new Event('aregoland-child-profile-updated'));
-      }
-    } catch {}
-    // Bewusst KEIN früher Ausstieg beim AL-ID-Zweig: käme je eine Nachricht mit
-    // AL-ID UND Profil-Feldern, gingen die Felder sonst still verloren.
-    if (neueAlId) {
-      showFlashToast(i18n.t('guardianNotice.aboutChild.newAlId', { name: wer, alId: neueAlId }), 'blue', { durationMs: 6000 });
+    if (!neueAlId) {
+      console.warn('[2941] child_profile_self_edit ohne AL-ID im Klartext — Profil-Felder nur noch über die Bridge, verworfen');
       return;
     }
+    // 1042f: Der Name des Kindes gehört in den Satz.
+    const wer = getChildDisplayName(msg.child_id);
+    showFlashToast(i18n.t('guardianNotice.aboutChild.newAlId', { name: wer, alId: neueAlId }), 'blue', { durationMs: 6000 });
+  };
+
+  // 2941: Verwalter — der Spitzname eines Kindes unter FSK 12, aus der
+  // verschlossenen Bridge. Die Kennung des Kindes kam vom Server (angemeldete
+  // Sitzung) und steht gegen die eigene Kind-Liste; Quittung gibt es keine
+  // (kein relay_id: der Hinweis wartet nirgends).
+  const handleChildProfileEditSealed = (payload: Record<string, unknown>): boolean => {
+    const childId = typeof payload.child_id === 'string' ? payload.child_id : '';
+    if (!childId || !isMyChild(childId)) {
+      console.warn('[2941] child_profile_self_edit (Bridge) nennt kein eigenes Kind — verworfen');
+      return false;
+    }
+    if (typeof payload.nickname !== 'string') return false;
+    const nickname = payload.nickname.trim().slice(0, 64);
+    try {
+      // 368i: über den Device-Sync-Chokepoint speichern (lokal + Cache + Geräte).
+      persistChildProfile(childId, { updatedAt: new Date().toISOString(), nickname });
+      window.dispatchEvent(new Event('aregoland-child-profile-updated'));
+    } catch {
+      return false;
+    }
     showFlashToast(i18n.t('guardianNotice.aboutChild.profileEdited'), 'blue');
+    return true;
   };
 
   // Kind: FSK 18 — Loslösung vom Verwalter
@@ -1099,8 +1105,11 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // Profil, über alle Geräte-Kennungen des Kindes gesucht (1347a).
       const cached = childId ? loadLinkedChildren().find(c => c.childId === childId) : undefined;
       const profil = childId ? getChildProfile(childId, { groupId: cached?.groupId, alId: cached?.alId }) : undefined;
-      const name = profil?.nickname?.trim()
-        || [profil?.firstName, profil?.lastName].filter(Boolean).join(' ').trim()
+      // 2941b: ein früher gespeicherter Nicht-Text (Objekt-Spitzname über den
+      // Relay) darf hier nicht werfen — nur Texte zählen.
+      const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+      const name = text(profil?.nickname)
+        || [text(profil?.firstName), text(profil?.lastName)].filter(Boolean).join(' ')
         || '';
       try {
         // 1375af: erst zustellen, dann raeumen — VOR `removeChildProfile`, damit
@@ -1780,6 +1789,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           case 'contact_scan_request': return handleChildContactScanRequest(payload);
           case 'group_join_request': return handleChildGroupJoinRequest(payload);
           case 'group_create_request': return handleChildGroupCreateRequest(payload);
+          case 'child_profile_self_edit': return handleChildProfileEditSealed(payload);
           default: logGuardianIn(relayKind(inner), 'unknown_kind'); return false;
         }
       })();

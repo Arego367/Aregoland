@@ -31,7 +31,7 @@ import RadioCardGroup from '@/app/components/RadioCardGroup';
 import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
 import { SortableList, useSortableItem } from '@/app/components/ui/DragDrop';
 import {
-  CredProviderFields, providerDisplayName, normalizeProviderConfig, providerTestFailedText,
+  CredProviderFields, providerDisplayName, normalizeProviderConfig, providerConfigProblem, providerTestFailedText,
 } from '@/app/components/cloud/CredProviderFields';
 import { getRootFolder, pickRootFolder } from '@/app/lib/tauri-bridge';
 import { isDesktopShell } from '@/app/lib/desktop-updater';
@@ -646,6 +646,8 @@ function ProviderConfigEditor({ provider, config, onChange, onClose, onTestConne
 
   const handleTest = useCallback(async () => {
     if (!onTestConnection) return;
+    const problem = providerConfigProblem(provider, local);
+    if (problem) { setTestResult({ ok: false, detail: t(problem) }); return; }
     setTesting(true);
     setTestResult(null);
     try {
@@ -665,6 +667,8 @@ function ProviderConfigEditor({ provider, config, onChange, onClose, onTestConne
 
   const handleApply = () => {
     if (urlProblem) return;
+    const problem = providerConfigProblem(provider, local);
+    if (problem) { setTestResult({ ok: false, detail: t(problem) }); return; }
     onChange(normalizeProviderConfig(provider, local));
     onClose();
   };

@@ -21,7 +21,10 @@ function loadAvatar(): { avatarBase64: string | null; initials: string } {
       ? (profile.firstName
           ? `${profile.firstName} ${profile.lastName ?? ""}`
           : identity.displayName)
-      : (loadAlId() ?? "");
+      // 2941f: from the AL-ID only what comes after its fixed "AL-" — read
+      // whole, every nameless account showed the same "AL". The first two
+      // characters of the identifier itself tell accounts apart.
+      : (loadAlId() ?? "").replace(/^AL-/i, "").replace(/[^A-Za-z0-9]/g, "");
     const firstName = nameSource.split(" ")[0] ?? "";
     const lastName = nameSource.split(" ").slice(1).join(" ") ?? "";
     const i1 = (firstName[0] ?? "").toUpperCase();

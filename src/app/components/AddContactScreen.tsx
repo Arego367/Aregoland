@@ -98,8 +98,12 @@ const SHORT_CODE_CHARSET = /[A-Z2-9]/;
 // Kaskade entscheidet (0.1.60), keine eigene Kette: kenne ich den Menschen, gilt
 // mein Spitzname, sonst sein Name, sonst was ich über ihn weiß, sonst
 // „Unbekannt" — seine AL-ID steht darunter.
+//
+// 2941d: Der Treffer trägt nur noch die Namen, die er freigegeben hat — wer Vor-
+// und Nachname abschaltet, kommt mit leerem `displayName`. Dann ist sein
+// freigegebener Spitzname sein Name in der Suche, nicht „Unbekannt".
 function profileName(p: DirectoryProfile): string {
-  return resolveContactRequestName({ deviceId: p.deviceId, displayName: p.displayName });
+  return resolveContactRequestName({ deviceId: p.deviceId, displayName: p.displayName || p.nickname });
 }
 
 /**
@@ -410,6 +414,7 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
       if (!res.ok) {
         setError(t(
           res.reason === 'offline' ? 'addContact.connectionError'
+          : res.reason === 'retry-later' ? 'addContact.serverRetryLater'
           : res.reason === 'in-person-only' ? 'addContact.qrOnlyHint'
           : res.reason === 'blocked' ? 'verifyWall.socialBlocked'
           : 'addContact.codeNotFound',

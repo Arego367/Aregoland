@@ -24,6 +24,7 @@ import { sweepStaleIncoming } from '@/app/lib/file-chunk-store';
 import { purgeExpiredPendingDecrypt } from '@/app/lib/space-chats';
 import { collectWantedFileTransfers } from '@/app/lib/space-chat-files';
 import { reduceMirrorMedia, reduceColdestUnderPressure, noticeIfDeviceStorageTight } from '@/app/lib/media-mirror-reduce';
+import { CLOUD_BACKUP_NOT_RUN_EVENT } from '@/app/lib/cloud-backup-scheduler';
 
 let started = false;
 
@@ -118,6 +119,12 @@ export function initCloudBackupSources(): void {
         // rechnet; der Limit-Fall meldet sich dort selbst (Drossel fängt Doppel ab).
         await noticeIfDeviceStorageTight();
       })();
+    });
+    // 2941h: Lief kein Sicherungs-Lauf (Abgleich aus, Mobilfunk-Pause), fällt
+    // das Reduzieren aus — es braucht die eigene Cloud —, der Hinweis aber nicht.
+    window.addEventListener(CLOUD_BACKUP_NOT_RUN_EVENT, (ev) => {
+      const cloudOff = (ev as CustomEvent<{ cloudOff?: boolean }>).detail?.cloudOff === true;
+      void noticeIfDeviceStorageTight({ cloudOff });
     });
   }
 }

@@ -9,6 +9,7 @@ import {
   recoverByEudiHash,
   addThisDeviceToEudi,
   defaultDeviceName,
+  registerEudiHash,
 } from "@/app/auth/identity";
 import { setAccountSecret } from "@/app/auth/account-secret";
 import { createOwnAccount } from "@/app/lib/fsk-actions";
@@ -525,6 +526,15 @@ export default function OnboardingScreen({ onComplete }: Props) {
   const [recoverProof, setRecoverProof] = useState("");
   const [recoverState, setRecoverState] = useState<"form" | "busy">("form");
   const [recoverError, setRecoverError] = useState<string | null>(null);
+  /**
+   * 2941at (Aras 2941as, A): the vault opened, but its account was deleted —
+   * the server still holds the anchor's trace (`previously_existed`). The step
+   * then says so and offers ONE way on: a new account under the same anchor.
+   * Kept here are the anchor and the proof that opened the vault, so the new
+   * account needs no second check; nothing of the old vault is used.
+   */
+  const [reviveFrom, setReviveFrom] = useState<{ eudiHash: string; proof: EudiProof } | null>(null);
+  const [reviveBusy, setReviveBusy] = useState(false);
   /** Support #133: welche der beiden Angaben noch fehlt — siehe `recoverMissingKey`. */
   const recoverMissing = recoverMissingKey(recoverProof, recoverUrl);
 
@@ -568,6 +578,11 @@ export default function OnboardingScreen({ onComplete }: Props) {
       // Der Tresor sagt, WELCHES Konto — der Server sagt, ob es (noch) da ist.
       const recovered = await recoverByEudiHash(vault.eudi_hash);
       if (!recovered.found) {
+        if (recovered.previouslyExisted) {
+          setReviveFrom({ eudiHash: vault.eudi_hash, proof });
+          setRecoverState("form");
+          return;
+        }
         setRecoverError(t("onboarding.recoverErrAccountGone"));
         setRecoverState("form");
         return;
@@ -631,9 +646,36 @@ export default function OnboardingScreen({ onComplete }: Props) {
     }
   }, [recoverState, recoverUrl, recoverProof, t]);
 
+  /**
+   * 2941at — „Mit neuer ID neu beginnen": Weg 1 under the anchor the vault
+   * named. `registerEudiHash` writes it locally and on the server (where the
+   * register removes the trace, card 2.6.9); `createOwnAccount` then reuses
+   * it and rolls a NEW account secret — the vault's secret belongs to the
+   * deleted account and is not taken over. This device's identity is new, so
+   * the account gets a new AL-ID; nothing is restored. The proof stays on the
+   * device, so a new rescue can be deposited without typing it again.
+   */
+  const startOverWithNewId = useCallback(async () => {
+    if (!reviveFrom || reviveBusy) return;
+    setReviveBusy(true);
+    try {
+      await registerEudiHash(reviveFrom.eudiHash);
+      await createOwnAccount();
+      setLocalEudiProof(reviveFrom.proof);
+      markOnboardingDone();
+      setReviveFrom(null);
+      setMode("level");
+    } catch (err) {
+      console.error("Neustart unter dem Anker fehlgeschlagen:", err);
+      setRecoverError(t("onboarding.recoverErrGeneric"));
+    } finally {
+      setReviveBusy(false);
+    }
+  }, [reviveFrom, reviveBusy, t]);
+
   const goBackToChoice = () => { setMode("choice"); setDeviceError(null); setRecoverError(null); };
   /** Aus dem Notausgang zurück in Weg 2 — nicht bis auf das Wahl-Bild (1348a). */
-  const goBackToDevice = () => { setMode("device"); setRecoverError(null); };
+  const goBackToDevice = () => { setMode("device"); setRecoverError(null); setReviveFrom(null); };
 
   return (
     // 1043a: `inset-visible` statt `fixed inset-0` — auf dieser Fläche werden
@@ -1089,6 +1131,28 @@ export default function OnboardingScreen({ onComplete }: Props) {
                 </div>
               </div>
 
+              {/* 2941at (Aras 2941as, A): the deleted account is a state of
+                  this step, not an event from outside — NoticeBox info plus
+                  the one way on, no dialog (0.1.12, 0.1.7). The form goes:
+                  its job is done, the vault has opened. */}
+              {reviveFrom ? (
+              <div className="space-y-4">
+                <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
+                  <p>{t("onboarding.reviveDeletedNotice")}</p>
+                </NoticeBox>
+                <LiveRegion tone="assertive">
+                  {recoverError && (
+                    <NoticeBox tone="danger">
+                      <p>{recoverError}</p>
+                    </NoticeBox>
+                  )}
+                </LiveRegion>
+                <Button block onClick={() => void startOverWithNewId()} disabled={reviveBusy}>
+                  {reviveBusy && <Loader2 size={18} className="animate-spin" aria-hidden="true" />}
+                  {t("onboarding.reviveStartNew")}
+                </Button>
+              </div>
+              ) : (
               <div className="space-y-4">
                 <NoticeBox tone="info">
                   <p>{t("onboarding.recoverHint")}</p>
@@ -1164,6 +1228,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
                   <p className="text-xs text-fg-muted leading-relaxed">{t(recoverMissing)}</p>
                 )}
               </div>
+              )}
             </div>
           )}
 

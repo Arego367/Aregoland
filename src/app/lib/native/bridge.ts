@@ -8,37 +8,10 @@
  * ("aregolandnative:*") am window an.
  */
 
-import { registerPushToken, type PushPrefs } from '@/app/lib/signal/push-wakeup';
+import { registerPushToken } from '@/app/lib/signal/push-wakeup';
 import { getSigningKey, type UserIdentity } from '@/app/auth/identity';
-import { loadNotifSettings } from '@/app/lib/notif-settings';
-import { effectiveChatPreviewLevel } from '@/app/lib/notif-content';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { createColdStartFlushGate } from '@/app/lib/native/cold-start-flush-gate';
-
-/** Event, das eine erneute Push-Registrierung anstößt, wenn der Nutzer die
- *  Benachrichtigungs-Einstellungen ändert (459f). */
-export const PUSH_PREFS_CHANGED_EVENT = 'aregoland-push-prefs-changed';
-
-/**
- * 459f: Sammelt die aktuellen Benachrichtigungs-Einstellungen für die
- * Push-Registrierung. Der Server braucht sie, weil der zuverlässige
- * Nachrichten-Push vom Android-System angezeigt wird (die App kann am
- * gesperrten Gerät nicht mehr selbst filtern). Inhaltsfrei.
- * 535l: Ruhezeiten/Zeitzone NICHT mehr dabei — der Server kennt sie nicht
- * (eiserne Regel); sie werden rein lokal auf dem Empfangsgerät durchgesetzt
- * (Service Worker / native Hülle, gespiegelt über syncQuietHoursToBackground).
- */
-export function collectPushPrefs(): PushPrefs {
-  const ns = loadNotifSettings();
-  return {
-    // Master-Push aus ⇒ gar keine Nachrichten-Benachrichtigung.
-    messages: ns.push && ns.messages,
-    sounds: ns.sounds,
-    // 459h: WIRKSAME Stufe nach FSK-18-Gate — ein nicht-FSK-18-Konto meldet dem
-    // Server immer „none", auch wenn lokal eine höhere Stufe gespeichert ist.
-    reveal: effectiveChatPreviewLevel(),
-  };
-}
 
 export interface ShellInfo {
   platform: 'android';
@@ -275,20 +248,13 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
   if (!info || !info.fcmAvailable) return () => {};
 
   let lastRegistered: string | null = null;
-  // 459f: auch die zuletzt registrierten Einstellungen merken — ändert der Nutzer
-  // sie (Nachrichten an/aus, Töne, Ruhezeiten, Anzeige-Stufe), muss der Token mit
-  // den frischen prefs neu registriert werden, auch wenn der Token gleich blieb.
-  let lastPrefsJson: string | null = null;
 
   const registerIfFresh = async (token: string) => {
     if (!token) return;
-    const prefs = collectPushPrefs();
-    const prefsJson = JSON.stringify(prefs);
-    if (token === lastRegistered && prefsJson === lastPrefsJson) return;
+    if (token === lastRegistered) return;
     try {
-      await registerPushToken(identity.deviceId, getSigningKey(identity), token, 'fcm', identity.publicKeyJwk, prefs);
+      await registerPushToken(identity.deviceId, getSigningKey(identity), token, 'fcm', identity.publicKeyJwk);
       lastRegistered = token;
-      lastPrefsJson = prefsJson;
       console.info('[native-bridge] push token registered');
       // 564b: Push-Diagnose-Sonde mithören lassen (window-Event statt Direkt-Import,
       // sonst Modul-Zyklus bridge↔diagnostics). Inhaltsfrei — nur „registriert/Fehler".
@@ -326,14 +292,11 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
   window.addEventListener('aregolandnative:fcm-token-changed', onTokenChanged);
   document.addEventListener('visibilitychange', onVisible);
   window.addEventListener('focus', recheck);
-  // 459f: Einstellungen geändert → Token mit frischen prefs neu registrieren.
-  window.addEventListener(PUSH_PREFS_CHANGED_EVENT, recheck);
 
   return () => {
     window.removeEventListener('aregolandnative:fcm-token-changed', onTokenChanged);
     document.removeEventListener('visibilitychange', onVisible);
     window.removeEventListener('focus', recheck);
-    window.removeEventListener(PUSH_PREFS_CHANGED_EVENT, recheck);
   };
 }
 

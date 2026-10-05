@@ -63,6 +63,13 @@ export function useSecurityGate(): SecurityGateState {
 
   useEffect(() => {
     let cancelled = false;
+    // 2941j: Jede Auswertung zieht eine Nummer. Überlappen sich zwei (Fokus +
+    // Sichtbarkeit + `online` feuern gern zusammen), darf das Ergebnis einer
+    // ÄLTEREN, deren Netz-Ping länger brauchte, das einer neueren nicht
+    // überschreiben — sonst öffnete ein spät heimkehrendes „erreichbar" das Gate,
+    // das `offline` gerade geschlossen hatte. `offline` und ein frischer Kontakt
+    // ziehen ebenfalls eine Nummer und entwerten damit, was noch unterwegs ist.
+    let evalGen = 0;
 
     const apply = (next: SecurityGateState) => {
       if (cancelled) return;
@@ -101,6 +108,7 @@ export function useSecurityGate(): SecurityGateState {
     // Meldung („gib deinen Hash ein") ist die einzige, die weiterhilft. Dann
     // Schalter 1 (klar handlungsweisend: „verbinde dich"), dann Schalter 2.
     const evaluate = async () => {
+      const gen = ++evalGen;
       const settings = getSecurityLockSettings();
       if (latched(settings)) {
         apply({ gated: true, reason: "stale-contact-eudi" });
@@ -113,7 +121,7 @@ export function useSecurityGate(): SecurityGateState {
       // Schalter 1: echter Erreichbarkeits-Test.
       if (settings.offlineLockEnabled) {
         const reachable = await isServerReachable();
-        if (cancelled) return;
+        if (cancelled || gen !== evalGen) return;
         if (!reachable) {
           apply({ gated: true, reason: "offline" });
           return;
@@ -148,6 +156,7 @@ export function useSecurityGate(): SecurityGateState {
     // stehen: „verbinde dich" wäre dort ein falscher Rat, denn Verbinden hilft
     // gegen den Riegel nichts.
     const onOffline = () => {
+      evalGen++;
       const settings = getSecurityLockSettings();
       if (latched(settings)) return;
       if (settings.offlineLockEnabled) {
@@ -164,6 +173,7 @@ export function useSecurityGate(): SecurityGateState {
     // die Sperre nicht öffnen.
     const onContact = () => {
       if (latched(getSecurityLockSettings())) return;
+      evalGen++;
       apply(OPEN);
     };
 

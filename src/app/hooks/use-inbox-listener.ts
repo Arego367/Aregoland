@@ -32,7 +32,7 @@ import { checkSupportAnswers } from "@/app/lib/support-tickets";
 import { recordContact } from "@/app/auth/security-lock";
 import { maybeCheckRevocation } from "@/app/auth/device-revocation";
 import { maybeCheckSuspension } from "@/app/auth/device-suspension";
-import { loadFsk, applyAccountFsk, applySelfChosenFsk, relockAfterGuardianLoss, fskLevelsFloor } from "@/app/auth/fsk";
+import { loadFsk, applyAccountFsk, applySyncedAccountFsk, relockAfterGuardianLoss, fskLevelsFloor } from "@/app/auth/fsk";
 import { decodePayload, deriveRoomId, type ContactSharePayload } from "@/app/auth/share";
 import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updateContactDisplayName } from "@/app/auth/contacts";
 import { savePersistedChat, loadPersistedChats, getContactStatus, type ContactStatus } from "@/app/lib/chats";
@@ -119,7 +119,7 @@ import { admitInboxMessage, type InboxProofContext } from "@/app/lib/inbox-sende
 import { createFrameKey, importFrameKey, isServerFrame, splitServerFrame } from "@/app/lib/server-frame-proof";
 import { DEVICE_ADD_ACK_EVENT, deviceAddAckDetail } from "@/app/lib/device-pairing";
 import { judgePairing } from "@/app/lib/pairing-offers";
-import { askAccountTruth, askChildStillLinked } from "@/app/lib/account-truth";
+import { askAccountTruth, askChildStillLinked, askGuardianStillLinked } from "@/app/lib/account-truth";
 import { askSpaceStanding } from "@/app/lib/space-truth";
 import { getAccountPublicKeyJwk } from "@/app/lib/account-key";
 // 925: Signatur der Rechte-Matrix — Empfangs-Gate für `customRoles`.
@@ -953,12 +953,11 @@ export function useInboxListener(args: InboxListenerArgs) {
           // steht danach im eigenen Profil und im QR-Code. Der Erst-Start-Fall von
           // 376q bleibt gedeckt — die Antwort kommt aus derselben Sitzung, nur
           // eben aus der nachgewiesenen Richtung.
-          // 1094b: Wurde die AL-ID dieses Kontos zwangsgetauscht (2.1.19), reist der
-          // Grund im selben Paket mit — nur an den nachgewiesenen Eigentümer. Hier
-          // wird er nur abgelegt; gezeigt wird er vom Dialog (AlIdForcedNoticeDialog),
-          // damit die Meldung auch dann ankommt, wenn dieses Paket beim App-Start
-          // vor dem ersten Rendern eintrifft.
-          noteForcedAlIdNotice(msg.al_id_forced, msg.al_id);
+          // 1094b/2941h: Der Grund eines Zwangstauschs (2.1.19) wird NICHT mehr
+          // aus diesem Rahmen gelesen — er ist relayfähig, und ein Fremder legte
+          // sonst Wort, Begründung und „deine neue AL-ID" frei in den Dialog. Er
+          // kommt unten aus derselben nachgewiesenen `/whoami`-Antwort wie die
+          // AL-ID (`askAccountTruth`).
           // 371c / 456: Beim (Re-)Auth einmal die Kontakt-Sender-Outbox
           // abarbeiten (Drain) — für ALLE Konten. Software-Schlüssel signieren
           // touch-frei; Touch-Konten lösen hier den einen Fingerabdruck-Touch in
@@ -1092,6 +1091,10 @@ export function useInboxListener(args: InboxListenerArgs) {
             // sie (Signieren fehlgeschlagen), bleibt der bestehende Wert stehen —
             // lieber der alte als ein behaupteter.
             if (wahrheit.alId) saveAlId(wahrheit.alId);
+            // 2941h: Zwangstausch-Grund aus derselben Antwort. Nur abgelegt;
+            // gezeigt wird er vom Dialog (AlIdForcedNoticeDialog), der auf das
+            // Ereignis hört und beim Rendern selbst nachsieht.
+            noteForcedAlIdNotice(wahrheit.alIdForced, wahrheit.alId);
           })();
 
           // 469: Online-Status entfernt — die Presence-Daten aus dem auth_ok
@@ -1513,8 +1516,8 @@ export function useInboxListener(args: InboxListenerArgs) {
           if (!id) return;
           void askAccountTruth(id).then((wahrheit) => {
             if (wahrheit.status !== 'ok') return;
-            if (senkenErlaubt) applySelfChosenFsk(wahrheit.fsk);
-            else applyAccountFsk(wahrheit.fsk);
+            // 2941h: gleiche Stufe → kein neues Etikett (`applySyncedAccountFsk`).
+            applySyncedAccountFsk(wahrheit.fsk, senkenErlaubt);
           });
           return;
         }
@@ -1682,7 +1685,28 @@ export function useInboxListener(args: InboxListenerArgs) {
         }
 
         // Kind-Eltern-Verknuepfung — Toast anzeigen (Dedup: nur einmal pro child_id/parent_id)
+        //
+        // 2941g: Die KIND-Seite (`role: 'child'`) trägt danach einen Verwalter ein
+        // und senkt die Stufe auf 0. Der Rahmen kommt über den offenen Inbox-Raum,
+        // und der bezeugte Anker (834) ist wachstums-only — ein Ex-Verwalter
+        // bleibt darin. Darum fragt das Kind zuerst den Server (eigenes Konto,
+        // Eigentümer-Nachweis), ob dieser Verwalter wirklich eingetragen ist; nur
+        // ein klares Ja lässt den Zweig laufen. Die Verwalter-Seite bleibt, wie
+        // sie ist (sie prüft gegen die eigene Kind-Liste, `isMyChild`).
         if (msg.type === 'child_linked') {
+          const id = identity;
+          if (msg.role === 'child' && typeof msg.parent_id === 'string' && msg.parent_id) {
+            const parentId = msg.parent_id;
+            void (async () => {
+              if (!id) return;
+              if ((await askGuardianStillLinked(id, parentId)) !== true) {
+                console.warn('[2941g] child_linked verworfen — der Server führt diesen Verwalter nicht, oder es war nichts zu erfahren');
+                return;
+              }
+              child.handleChildLinked(msg);
+            })();
+            return;
+          }
           child.handleChildLinked(msg);
           return;
         }
@@ -1749,8 +1773,30 @@ export function useInboxListener(args: InboxListenerArgs) {
         }
 
         // 417k: Verwalter hat die Verknüpfung zu einem Kind gelöst.
+        //
+        // 2941g: Beide Seiten räumen danach etwas weg — der Verwalter das Kind
+        // samt Kontakt-Zeilen, das Kind seinen Verwalter (und fällt ohne letzten
+        // Verwalter auf Stufe 0 zurück). Der Rahmen kommt über den offenen
+        // Inbox-Raum; die lokale Schranke (`isMyChild`) nahm einem Fälscher nur
+        // die freie Wahl des Betreffs. Jetzt gilt dieselbe Bauform wie bei
+        // `child_detached`: gefragt wird das EIGENE Konto mit Nachweis, und nur
+        // ein klares „steht nicht mehr da" lässt den Zweig laufen (**S10**).
         if (msg.type === 'child_unlinked') {
-          child.handleChildUnlinked(msg);
+          const id = identity;
+          const me = id?.deviceId ?? '';
+          const kindId = typeof msg.child_id === 'string' ? msg.child_id : '';
+          const verwalterId = typeof msg.parent_id === 'string' ? msg.parent_id : '';
+          void (async () => {
+            if (!id) return;
+            const stehtNoch = kindId && kindId !== me
+              ? await askChildStillLinked(id, kindId)
+              : await askGuardianStillLinked(id, verwalterId);
+            if (stehtNoch !== false) {
+              console.warn('[2941g] child_unlinked verworfen — die Verknüpfung steht beim Server noch, oder es war nichts zu erfahren');
+              return;
+            }
+            child.handleChildUnlinked(msg);
+          })();
           return;
         }
 

@@ -3,6 +3,7 @@ import { useTranslation } from "@/i18n/react";
 import { Fingerprint, KeyRound, AlertCircle, Timer } from "lucide-react";
 import { CenteredDialog, DialogTitle, DialogDescription } from "@/app/components/ui/AppDialog";
 import InlineError from "../InlineError";
+import { showAppToast } from "@/app/lib/app-toast";
 import { loadIdentity } from "@/app/auth/identity";
 import {
   canUseBiometric,
@@ -86,8 +87,12 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
   const lockConfigured = bioOn || pinOn;
 
   const updateAuto = (next: AutoLockSettings) => {
+    // 2941j: nur umlegen, was wirklich liegt (wie bei PIN/Biometrie, 1445).
+    if (!setAutoLockSettings(next)) {
+      showAppToast({ text: t("appLock.settingsSaveFailed"), type: "danger" });
+      return;
+    }
     setAuto(next);
-    setAutoLockSettings(next);
   };
 
   useEffect(() => {
@@ -106,7 +111,7 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
       // 1445: Nur umlegen, wenn es wirklich abgelegt wurde — sonst zeigte der
       // Schalter „aus" für eine Sperre, die beim nächsten Start noch fragt.
       if (!disableBiometric()) {
-        setBioError(t("appLock.settingsPinSaveFailed"));
+        setBioError(t("appLock.settingsSaveFailed"));
         return;
       }
       // Kein Erfolgs-Toast: der Schalter steht sichtbar um (0.1.56).

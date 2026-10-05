@@ -2882,18 +2882,21 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
       if (me.deviceId === msg.deviceId) return FILED;
       const task = loadTasks().find((t) => t.id === msg.taskId);
-      const title = task?.title ?? 'Aufgabe';
+      const title = task?.title ?? i18n.t('settings.pushTriggerFallbackTask');
+      const statusSender = getPeerIdFromRoomId(roomId, me.deviceId);
       if (msg.status === 'done') {
         firePushTrigger('task_member_done', {
           title,
-          body: `${msg.name} hat erledigt`,
+          body: i18n.t('settings.pushTriggerMemberDone', { name: msg.name }),
           tag: `aregoland-task-done-${msg.taskId}-${msg.deviceId}`,
+          senderDeviceId: statusSender,
         });
       } else if (msg.status === 'snoozed') {
         firePushTrigger('task_member_snoozed', {
           title,
-          body: `${msg.name} hat verschoben`,
+          body: i18n.t('settings.pushTriggerMemberSnoozed', { name: msg.name }),
           tag: `aregoland-task-snoozed-${msg.taskId}-${msg.deviceId}`,
+          senderDeviceId: statusSender,
         });
       }
       return FILED;
@@ -2946,9 +2949,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (me.deviceId !== msg.deviceId) {
         const task = loadTasks().find((t) => t.id === msg.taskId);
         firePushTrigger('task_member_reported', {
-          title: task?.title ?? 'Aufgabe',
-          body: `${msg.name} meldet erledigt`,
+          title: task?.title ?? i18n.t('settings.pushTriggerFallbackTask'),
+          body: i18n.t('settings.pushTriggerMemberReported', { name: msg.name }),
           tag: `aregoland-task-reported-${msg.taskId}-${msg.deviceId}`,
+          senderDeviceId: getPeerIdFromRoomId(roomId, me.deviceId),
         });
       }
       return FILED;
@@ -2966,11 +2970,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (me.deviceId === msg.memberDeviceId) {
         const task = loadTasks().find((t) => t.id === msg.taskId);
         firePushTrigger('task_approval_decided', {
-          title: task?.title ?? 'Aufgabe',
+          title: task?.title ?? i18n.t('settings.pushTriggerFallbackTask'),
           body: msg.decision === 'approved'
-            ? 'Deine Erledigung wurde bestätigt'
-            : 'Deine Erledigung wurde abgelehnt — Aufgabe wieder offen',
+            ? i18n.t('settings.pushTriggerApprovalApproved')
+            : i18n.t('settings.pushTriggerApprovalRejected'),
           tag: `aregoland-task-decided-${msg.taskId}-${msg.memberDeviceId}`,
+          senderDeviceId: getPeerIdFromRoomId(roomId, me.deviceId),
         });
       }
       return FILED;
@@ -3021,12 +3026,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (msg.status !== 'done') return FILED;
       const item = loadTasks().find((t) => t.id === msg.taskId);
       const list = loadTaskLists().find((l) => l.id === msg.listId);
-      const itemTitle = item?.title ?? 'Item';
+      const itemTitle = item?.title ?? i18n.t('settings.pushTriggerFallbackItem');
       const listTitle = list?.title;
       firePushTrigger('list_item_member_done', {
         title: listTitle ? `${listTitle}: ${itemTitle}` : itemTitle,
-        body: `${msg.name} hat abgehakt`,
+        body: i18n.t('settings.pushTriggerListItemDone', { name: msg.name }),
         tag: `aregoland-list-item-done-${msg.taskId}-${msg.deviceId}`,
+        senderDeviceId: getPeerIdFromRoomId(roomId, me.deviceId),
       });
       return FILED;
     });

@@ -73,7 +73,7 @@ import { appStateLabel } from "@/app/lib/app-state";
 import { nativeFreshnessLine } from "@/app/lib/version-sync";
 import { NOTIFICATION_TAP_PROBE_EVENT } from "@/app/lib/notification-target";
 import { isCallDiagnosticsEnabled, setCallDiagnosticsEnabled } from "@/app/lib/call-diagnostics";
-import { writeLocal, localKey, localKeyFamily } from "@/app/lib/local-store";
+import { writeLocal, readLocal, dropLocal, localKey, localKeyFamily } from "@/app/lib/local-store";
 
 // Von vite.config.ts via `define` injiziert (siehe call-diagnostics / SettingsScreen).
 declare const __BUILD_DATE__: string;
@@ -140,7 +140,7 @@ let listenersAttached = false;
 
 function loadBuffer(id: ProbeId): DiagEntry[] {
   try {
-    const raw = localStorage.getItem(storageKey(id));
+    const raw = readLocal(storageKey(id));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as DiagEntry[]).slice(-MAX_ENTRIES) : [];
@@ -172,11 +172,7 @@ function scheduleWrite(id: ProbeId): void {
  * nichts mit.
  */
 export function isProbeEnabled(id: ProbeId): boolean {
-  try {
-    return localStorage.getItem(enabledKey(id)) === "true";
-  } catch {
-    return false;
-  }
+  return readLocal(enabledKey(id)) === "true";
 }
 
 /**
@@ -242,11 +238,7 @@ export function clearProbe(id: ProbeId): void {
     clearTimeout(timer);
     writeTimers[id] = null;
   }
-  try {
-    localStorage.removeItem(storageKey(id));
-  } catch {
-    /* egal */
-  }
+  dropLocal(storageKey(id));
 }
 
 /** Anzahl gespeicherter Ereignisse (für die UI: „leer" vs. „X Einträge"). */
@@ -369,6 +361,27 @@ function estimateBodySize(body: BodyInit | null | undefined): number {
 }
 
 /**
+ * 2941i — Der Pfad, wie er in den teilbaren Mitschnitt darf: die Gestalt des
+ * Wegs, ohne die Kennungen darin.
+ *
+ * Der Mitschnitt ist zum Weitergeben gebaut (Support, Chat). Im Pfad standen
+ * aber genau die Werte, die die Sonde aus der Query heraushält: der Kurzcode
+ * (`/code/K7M2XQ` — fünf Minuten lang der Schlüssel zum eigenen Kontakt),
+ * Einladungs-Codes (`/invite/…`), Aregoland-IDs (`/whoami/AC-…`), Haus- und
+ * Datei-Kennungen. Stehen bleibt ein Abschnitt nur, wenn er wie ein Wegname
+ * aussieht — Kleinbuchstaben, Wörter mit Bindestrich/Unterstrich, keine Ziffer
+ * (`spaces`, `space-sync`, `push`, `mine`). Alles andere wird `…`. Codes und IDs
+ * tragen Großbuchstaben oder Ziffern und fallen damit sicher heraus; ein Wegname
+ * mit Ziffer (`v1`) verliert man dabei — er sagt ohnehin nichts über den Fehler.
+ */
+export function maskDiagPath(path: string): string {
+  return path
+    .split("/")
+    .map((part) => (part === "" || (part.length <= 40 && /^[a-z]+(?:[-_][a-z]+)*$/.test(part)) ? part : "…"))
+    .join("/");
+}
+
+/**
  * 571 — „Server-/Netz-Anfragen"-Sonde: legt EINMAL einen Mithörer um window.fetch,
  * der jede ausgehende Anfrage roh protokolliert — Methode, Host, Pfad, Status,
  * gesendete Bytes, Dauer. NIE der Inhalt, und ausdrücklich OHNE Query-Teil: dort
@@ -409,7 +422,7 @@ function installNetworkProbe(): void {
       // bleibt unberührt — hier wird nur die Anzeige geradegerückt.
       const u = new URL(rewriteForBackend(raw), window.location.href);
       host = u.host; // KEIN u.search — Query trägt Token/Signatur/device_id
-      path = u.pathname;
+      path = maskDiagPath(u.pathname);
       method = (
         init?.method ?? (input instanceof Request ? input.method : "GET") ?? "GET"
       ).toUpperCase();
@@ -465,8 +478,7 @@ function mirrorNativePushEntries(raw: unknown): void {
   } catch {
     return;
   }
-  let seenUpTo = 0;
-  try { seenUpTo = Number(localStorage.getItem(NATIVE_PUSH_WATERMARK_KEY) ?? 0) || 0; } catch { /* egal */ }
+  const seenUpTo = Number(readLocal(NATIVE_PUSH_WATERMARK_KEY) ?? 0) || 0;
   let newest = seenUpTo;
   for (const e of entries) {
     if (typeof e?.t !== "number" || typeof e?.ev !== "string") continue;

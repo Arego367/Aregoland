@@ -142,12 +142,36 @@ for (const file of readdirSync(bedienungDir).filter((f) => f.endsWith(".md"))) {
 // … und zwar in dem, was WIRKLICH ausgeliefert wird. Die App liest nicht die
 // Dateien in public/bedienung, sondern den gebündelten Index. Er ist nicht
 // eingecheckt (2458); dieser Lauf rechnet ihn mit derselben Rechnung wie der Bau.
-const { schreiben: schreibeBedienungIndex } = await import("../scripts/gen-bedienung-index.ts");
+// Seit 2941ab trägt der Index nur die Titel; der Text steht im Kapitel-Modul,
+// das die App nachlädt — gelesen wird darum genau dieses Modul.
+// 2941ag: Teile über der Kapitel-Stufe stehen in eigenen Modulen; für die
+// Sprungmarken zählt der ganze Text, also alle Teile eingesetzt.
+const { schreiben: schreibeBedienungIndex, kapitelModul, bauen: baueBedienungIndex, partPlaceholder } = await import("../scripts/gen-bedienung-index.ts");
 schreibeBedienungIndex(path.resolve(import.meta.dirname, ".."));
+const { BEDIENUNG_SECTIONS } = await import("../src/app/lib/bedienung-sections.ts");
+const { FSK_REQUIRED } = await import("../src/app/lib/fsk-catalog.ts");
+for (const sec of BEDIENUNG_SECTIONS) {
+  ok(Object.hasOwn(FSK_REQUIRED, sec.feature), `BEDIENUNG_SECTIONS: Merkmal „${sec.feature}" steht im Katalog`);
+}
+// Ein Abschnitt, der nicht mehr gefunden wird, bleibt im Kapitel — also wieder
+// für jede Stufe geladen. Die Doku ist CEO-Zone, darum warnt das nur.
+for (const m of baueBedienungIndex(path.resolve(import.meta.dirname, "..")).missing) {
+  warnPoint(false, `BEDIENUNG_SECTIONS findet nicht mehr: ${m}`);
+}
 const bundled = new Map();
 for (const entry of (await import("../src/app/data/bedienung-index.generated.ts")).default) {
+  // 2941ab: der Index selbst trägt keinen Kapitel-Text — sonst käme ein Kapitel
+  // über der Stufe doch mit aufs Gerät.
+  ok(!("body" in entry), `Index trägt für „${entry.file}" nur den Titel, keinen Text`);
+  const chapter = await import(`../src/app/data/bedienung/${kapitelModul(entry.file)}`);
+  let body = chapter.default;
+  for (const [i, part] of chapter.parts.entries()) {
+    ok(body.includes(partPlaceholder(i)), `${entry.file}: Platzhalter für Teil ${i} steht im Kapitel`);
+    body = body.replace(partPlaceholder(i), () => "");
+    body += "\n" + (await part.load()).default;
+  }
   const marks = new Set();
-  for (const line of entry.body.split("\n")) {
+  for (const line of body.split("\n")) {
     const m = line.match(/^#{1,6}\s+(.+?)\s*$/);
     if (m) marks.add(sectionAnchor(m[1]));
   }

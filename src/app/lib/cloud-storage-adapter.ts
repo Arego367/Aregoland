@@ -32,6 +32,7 @@
  * Modul nimmt sie nur entgegen und signiert damit lokal.
  */
 
+import { s3PathPrefixFor } from '@/app/lib/s3-endpoint';
 import { isNativeHttpAvailable, nativeHttpRequest } from '@/app/lib/native/http';
 import { getValidPkceAccessToken } from '@/app/lib/cloud-oauth-pkce';
 import { writeBytes, readBytes, deleteBlob } from '@/app/lib/tauri-bridge';
@@ -251,7 +252,8 @@ function encodeRfc3986(s: string): string {
 
 /** S3-Key segmentweise kodieren (`/` als Trenner erhalten). */
 function encodeS3Key(key: string): string {
-  return key.split('/').map((seg) => encodeURIComponent(seg)).join('/');
+  // 2941j: RFC 3986 wie der Query — SigV4 kodiert auch `!*'()` im Pfad.
+  return key.split('/').map((seg) => encodeRfc3986(seg)).join('/');
 }
 
 function amzDateStamp(now: Date): { amzDate: string; dateStamp: string } {
@@ -275,6 +277,8 @@ export interface S3Config {
   bucket: string;
   accessKey: string;
   secretKey: string;
+  /** Kodierter Pfad-Vorsatz vor `/{bucket}` ('' oder `/minio`) — siehe s3-endpoint.ts. */
+  pathPrefix?: string;
 }
 
 /** Liest + prüft die S3-Config aus einem rohen Provider-Config-Objekt. */
@@ -287,7 +291,7 @@ export function readS3Config(config: Record<string, unknown>): S3Config {
   if (!endpoint || !bucket || !accessKey || !secretKey) {
     throw new StorageAdapterError('storage_adapter_s3_config_incomplete');
   }
-  return { endpoint, region, bucket, accessKey, secretKey };
+  return { endpoint, region, bucket, accessKey, secretKey, pathPrefix: s3PathPrefixFor(config) };
 }
 
 interface SignedS3Request {
@@ -313,9 +317,10 @@ async function signS3(args: {
   const { cfg, method, objectKey, payloadHash, now } = args;
   const endpointUrl = new URL(cfg.endpoint);
   const host = endpointUrl.host;
+  const prefix = cfg.pathPrefix ?? '';
   const canonicalUri = objectKey
-    ? `/${encodeURIComponent(cfg.bucket)}/${encodeS3Key(objectKey)}`
-    : `/${encodeURIComponent(cfg.bucket)}`;
+    ? `${prefix}/${encodeRfc3986(cfg.bucket)}/${encodeS3Key(objectKey)}`
+    : `${prefix}/${encodeRfc3986(cfg.bucket)}`;
   const query = args.query ? canonicalQuery(args.query) : '';
   const { amzDate, dateStamp } = amzDateStamp(now);
 

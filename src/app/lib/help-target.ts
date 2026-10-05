@@ -53,3 +53,35 @@ export function takeHelpTarget(): HelpTarget | null {
   pending = null;
   return target;
 }
+
+/**
+ * 2941i — dasselbe gemerkte Ziel für die zwei Unterseiten, die von außen
+ * angesprungen werden: der Notfall-Tab (Krisen-Suche, 2.3.5) und das
+ * Support-Fenster (Toast einer neuen Antwort, 2.3.9).
+ *
+ * Vorher wechselte App.tsx auf die Hilfe und schoss das Ereignis 100 ms später
+ * hinterher. Die Hilfe-Seite wird aber nachgeladen (`lazy`); war ihr Stück nach
+ * 100 ms noch nicht da — kaltes Netz, langsames Gerät —, hörte niemand zu, und
+ * wer „Hilfe holen" tippte, landete auf der Startseite der Hilfe statt bei den
+ * Notrufnummern. Das gemerkte Ziel wartet, bis die Seite steht.
+ */
+export type HelpSubpage = "emergency" | "support";
+
+let pendingSubpage: HelpSubpage | null = null;
+
+/** Merkt die Unterseite. Der Aufrufer wechselt danach selbst auf die Hilfe. */
+export function requestHelpSubpage(page: HelpSubpage): void {
+  pendingSubpage = page;
+}
+
+/** Liest die gemerkte Unterseite, ohne sie zu löschen (Aufbau, siehe {@link peekHelpTarget}). */
+export function peekHelpSubpage(): HelpSubpage | null {
+  return pendingSubpage;
+}
+
+/** Löscht die gemerkte Unterseite — sobald die Hilfe-Seite sie übernommen hat. */
+export function takeHelpSubpage(): HelpSubpage | null {
+  const page = pendingSubpage;
+  pendingSubpage = null;
+  return page;
+}

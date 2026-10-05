@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import type { DeleteAccountResult } from "@/app/auth/account-deletion";
 import { useTranslation } from "@/i18n/react";
 import { Search, Bell, Shield, ShieldAlert, Smartphone, MonitorSmartphone, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, FileText, Palette } from "lucide-react";
 import AppHeader, { SCREEN_EDGE } from "./AppHeader";
@@ -29,8 +30,7 @@ declare const __BUILD_DATE__: string;
 
 interface SettingsScreenProps {
   onBack: () => void;
-  onResetAccount?: () => void;
-  onExitFskDeepLink?: () => void;
+  onResetAccount?: () => Promise<DeleteAccountResult>;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenHelp?: () => void;
@@ -47,7 +47,7 @@ interface SettingsScreenProps {
   onNotificationDeepLinkConsumed?: () => void;
 }
 
-export default function SettingsScreen({ onBack, onResetAccount, onExitFskDeepLink, onOpenProfile, onOpenQRCode, onOpenHelp, onOpenDevices, notificationDeepLink = null, onNotificationDeepLinkConsumed }: SettingsScreenProps) {
+export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, onOpenQRCode, onOpenHelp, onOpenDevices, notificationDeepLink = null, onNotificationDeepLinkConsumed }: SettingsScreenProps) {
   const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "appearance" | "notifications" | "fsk" | "profiles" | "module" | "security">("main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   // Tief-Einstieg in eine Unterseite der Wolke-Einstellung; `nonce` als Schlüssel,
@@ -56,16 +56,6 @@ export default function SettingsScreen({ onBack, onResetAccount, onExitFskDeepLi
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const { t } = useTranslation();
-  // Markiert wenn FskTab via Deep-Link (Dashboard-Toast) geoeffnet wurde — Zurueck verlaesst dann Settings komplett.
-  const fskOpenedViaDeepLink = useRef(false);
-
-  // Deep-Link: Toast oeffnet FSK-Sektion
-  useEffect(() => {
-    const handler = () => { fskOpenedViaDeepLink.current = true; setActiveSubmenu("fsk"); };
-    window.addEventListener("aregoland-open-fsk", handler);
-    return () => window.removeEventListener("aregoland-open-fsk", handler);
-  }, []);
-
 
   // Deep-Link aus einer Benachrichtigung (Test-Benachrichtigung → hierher
   // zurück). Einmal je `nonce` ausführen und sofort abmelden, sonst spränge ein
@@ -91,6 +81,32 @@ export default function SettingsScreen({ onBack, onResetAccount, onExitFskDeepLi
 
   const openModuleSettings = (id: ModuleSettingsId) => { setModuleSubmenuId(id); setActiveSubmenu("module"); };
 
+  // 2941ah: Katalog-Regel 1 gilt auch hier — die Einstellungs-Zeile eines
+  // Moduls über der Stufe steht gar nicht da (heute trifft das „Entdecken",
+  // 18), auch nicht in der Suche, und eine offene Modul-Seite schließt sich,
+  // wenn die Stufe wegfällt. Das Merkmal ist das der Kachel, dieselbe Quelle wie
+  // die Startseite. Der Zähler ist der Draht für `FSK_UPDATED_EVENT`.
+  const [, setFskTick] = useState(0);
+  useEffect(() => {
+    const apply = () => setFskTick((n) => n + 1);
+    window.addEventListener(FSK_UPDATED_EVENT, apply);
+    window.addEventListener("storage", apply);
+    return () => {
+      window.removeEventListener(FSK_UPDATED_EVENT, apply);
+      window.removeEventListener("storage", apply);
+    };
+  }, []);
+  const MODULE_TILE: Record<ModuleSettingsId, string> = {
+    menschen: "tile:menschen",
+    calendar: "tile:calendar",
+    spaces: "tile:community",
+    world: "tile:world",
+    discover: "tile:discover",
+    money: "tile:money",
+    cloud: "tile:cloud",
+  };
+  const moduleAllowed = (id: ModuleSettingsId) => hasFskFor(MODULE_TILE[id]);
+
   // Sub-Tabs koennen die Settings-Suche oeffnen — sie navigieren zurueck zum
   // Hauptmenue und aktivieren dort den Suche-Toggle.
   const openSearchFromSub = () => { goMain(); setSearchOpen(true); };
@@ -99,27 +115,15 @@ export default function SettingsScreen({ onBack, onResetAccount, onExitFskDeepLi
   // Ueber Group-Header und Buttons wird beim Render mit `rowVisible`/`groupVisible`
   // gefiltert (siehe unten).
   const q = searchOpen ? searchQuery.trim().toLowerCase() : "";
-  // 2947b: „Entdecken" has no entry at all below its age level — not even here.
-  const [, setFskTick] = useState(0);
-  useEffect(() => {
-    const bump = () => setFskTick((n) => n + 1);
-    window.addEventListener(FSK_UPDATED_EVENT, bump);
-    return () => window.removeEventListener(FSK_UPDATED_EVENT, bump);
-  }, []);
-  const discoverAllowed = hasFskFor("tile:discover");
+  // 2947b: „Entdecken" has no entry at all below its age level — not even here
+  // (moduleAllowed("discover") above, the same tile mark).
   const rowVisible = (label: string) => !q || label.toLowerCase().includes(q);
   const groupVisible = (labels: string[]) => !q || labels.some(l => l.toLowerCase().includes(q));
+  const moduleRows: Array<[ModuleSettingsId, string]> = [
+    ["menschen", t('dashboard.menschen')], ["calendar", t('dashboard.calendar')], ["spaces", t('dashboard.spacesLabel')],
+    ["world", t('dashboard.world')], ["discover", t('dashboard.discover')], ["money", t('dashboard.pay')], ["cloud", t('dashboard.cloud')],
+  ];
 
-  // Zurueck aus FskTab: bei Deep-Link direkt aus Settings raus, sonst zurueck ins Settings-Hauptmenue.
-  const exitFsk = () => {
-    if (fskOpenedViaDeepLink.current) {
-      fskOpenedViaDeepLink.current = false;
-      onExitFskDeepLink?.();
-      onBack();
-    } else {
-      goMain();
-    }
-  };
 
   // ── Extracted tab components ──
   // Sub-Tabs tragen alle denselben AppHeader (1309). „Suche" in einem Sub-Tab
@@ -137,14 +141,15 @@ export default function SettingsScreen({ onBack, onResetAccount, onExitFskDeepLi
   if (activeSubmenu === "appearance") return <AppearanceTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "notifications") return <NotificationsTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (activeSubmenu === "security") return <SecuritySettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
-  if (activeSubmenu === "fsk") return <FskTab onBack={exitFsk} t={t} {...subHeaderProps} />;
+  if (activeSubmenu === "fsk") return <FskTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (activeSubmenu === "profiles") return <ProfilesTab onBack={goMain} onNavigateFsk={() => setActiveSubmenu("fsk")} {...subHeaderProps} />;
-  if (activeSubmenu === "module" && moduleSubmenuId === "menschen") return <MenschenSettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
-  if (activeSubmenu === "module" && moduleSubmenuId === "calendar") return <CalendarSettingsTab onBack={goMain} {...subHeaderProps} />;
-  if (activeSubmenu === "module" && moduleSubmenuId === "cloud") return <CloudSettingsTab key={cloudInitialView?.nonce ?? "cloud"} initialView={cloudInitialView?.view} onBack={goMain} onResetAccount={onResetAccount} {...subHeaderProps} />;
-  if (activeSubmenu === "module" && moduleSubmenuId === "spaces") return <HausSettingsTab onBack={goMain} {...subHeaderProps} />;
-  if (activeSubmenu === "module" && moduleSubmenuId === "world") return <WorldSettingsTab onBack={goMain} {...subHeaderProps} />;
-  if (activeSubmenu === "module" && moduleSubmenuId) return <ModulePlaceholderTab moduleId={moduleSubmenuId} onBack={goMain} t={t} {...subHeaderProps} />;
+  const moduleOpen = activeSubmenu === "module" && moduleSubmenuId !== null && moduleAllowed(moduleSubmenuId);
+  if (moduleOpen && moduleSubmenuId === "menschen") return <MenschenSettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
+  if (moduleOpen && moduleSubmenuId === "calendar") return <CalendarSettingsTab onBack={goMain} {...subHeaderProps} />;
+  if (moduleOpen && moduleSubmenuId === "cloud") return <CloudSettingsTab key={cloudInitialView?.nonce ?? "cloud"} initialView={cloudInitialView?.view} onBack={goMain} onResetAccount={onResetAccount} {...subHeaderProps} />;
+  if (moduleOpen && moduleSubmenuId === "spaces") return <HausSettingsTab onBack={goMain} {...subHeaderProps} />;
+  if (moduleOpen && moduleSubmenuId === "world") return <WorldSettingsTab onBack={goMain} {...subHeaderProps} />;
+  if (moduleOpen && moduleSubmenuId) return <ModulePlaceholderTab moduleId={moduleSubmenuId} onBack={goMain} t={t} {...subHeaderProps} />;
 
   // ── Main Settings Menu ──
   return (
@@ -340,12 +345,12 @@ export default function SettingsScreen({ onBack, onResetAccount, onExitFskDeepLi
           {/* Gruppe 3: Module
               608e: Pro Modul seine Einstellungen, raus aus „App". Reihenfolge wie
               Dashboard. */}
-          {groupVisible([t('dashboard.menschen'), t('dashboard.calendar'), t('dashboard.spacesLabel'), t('dashboard.world'), ...(discoverAllowed ? [t('dashboard.discover')] : []), t('dashboard.pay'), t('dashboard.cloud')]) && (
+          {groupVisible(moduleRows.filter(([id]) => moduleAllowed(id)).map(([, label]) => label)) && (
           <div>
             <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('settings.groupModules')}</h3>
             <SettingsCard padding="none">
               {/* Modul-Platzhalter: pro Kachel ein Eintrag, Reihenfolge wie Dashboard. */}
-              {rowVisible(t('dashboard.menschen')) && (
+              {moduleAllowed("menschen") && rowVisible(t('dashboard.menschen')) && (
                 <ListRow
                   onClick={() => openModuleSettings("menschen")}
                   icon={<div className={`${moduleColor('menschen').bgSoft} p-2 rounded-lg ${moduleColor('menschen').text}`}><Users size={20} aria-hidden="true" /></div>}
@@ -353,7 +358,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onExitFskDeepLi
                 />
               )}
 
-              {rowVisible(t('dashboard.calendar')) && (
+              {moduleAllowed("calendar") && rowVisible(t('dashboard.calendar')) && (
                 <ListRow
                   onClick={() => openModuleSettings("calendar")}
                   icon={<div className={`${moduleColor('calendar').bgSoft} p-2 rounded-lg ${moduleColor('calendar').text}`}><Calendar size={20} aria-hidden="true" /></div>}
@@ -361,7 +366,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onExitFskDeepLi
                 />
               )}
 
-              {rowVisible(t('dashboard.spacesLabel')) && (
+              {moduleAllowed("spaces") && rowVisible(t('dashboard.spacesLabel')) && (
                 <ListRow
                   onClick={() => openModuleSettings("spaces")}
                   icon={<div className={`${moduleColor('community').bgSoft} p-2 rounded-lg ${moduleColor('community').text}`}><LayoutGrid size={20} aria-hidden="true" /></div>}
@@ -369,7 +374,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onExitFskDeepLi
                 />
               )}
 
-              {rowVisible(t('dashboard.world')) && (
+              {moduleAllowed("world") && rowVisible(t('dashboard.world')) && (
                 <ListRow
                   onClick={() => openModuleSettings("world")}
                   icon={<div className={`${moduleColor('world').bgSoft} p-2 rounded-lg ${moduleColor('world').text}`}><Globe size={20} aria-hidden="true" /></div>}
@@ -377,7 +382,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onExitFskDeepLi
                 />
               )}
 
-              {discoverAllowed && rowVisible(t('dashboard.discover')) && (
+              {moduleAllowed("discover") && rowVisible(t('dashboard.discover')) && (
                 <ListRow
                   onClick={() => openModuleSettings("discover")}
                   icon={<div className={`${moduleColor('discover').bgSoft} p-2 rounded-lg ${moduleColor('discover').text}`}><HeartHandshake size={20} aria-hidden="true" /></div>}
@@ -385,7 +390,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onExitFskDeepLi
                 />
               )}
 
-              {rowVisible(t('dashboard.pay')) && (
+              {moduleAllowed("money") && rowVisible(t('dashboard.pay')) && (
                 <ListRow
                   onClick={() => openModuleSettings("money")}
                   icon={<div className={`${moduleColor('money').bgSoft} p-2 rounded-lg ${moduleColor('money').text}`}><Euro size={20} aria-hidden="true" /></div>}
@@ -393,7 +398,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onExitFskDeepLi
                 />
               )}
 
-              {rowVisible(t('dashboard.cloud')) && (
+              {moduleAllowed("cloud") && rowVisible(t('dashboard.cloud')) && (
                 <ListRow
                   onClick={() => openModuleSettings("cloud")}
                   icon={<div className={`${moduleColor('cloud').bgSoft} p-2 rounded-lg ${moduleColor('cloud').text}`}><FileText size={20} aria-hidden="true" /></div>}

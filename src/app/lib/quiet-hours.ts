@@ -203,12 +203,6 @@ export function syncQuietHoursToBackground(): void {
   } catch {
     /* kein Service-Worker */
   }
-  // 459f: Ruhezeiten ändern den server-seitigen Push-Filter → Token neu registrieren.
-  try {
-    if (typeof window !== "undefined") window.dispatchEvent(new Event("aregoland-push-prefs-changed"));
-  } catch {
-    /* kein window */
-  }
 }
 
 function notifyChanged(): void {

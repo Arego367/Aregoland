@@ -1,0 +1,11 @@
+--- a/src/app/lib/cloud-backup-scheduler.ts
++++ b/src/app/lib/cloud-backup-scheduler.ts
+@@ -83,7 +83,7 @@ function noteRun(run: Parameters<typeof recordCloudBackupRun>[0]): void {
+ 
+ async function runOnce(): Promise<void> {
+   if (running) return;
+-  if (!isCloudBackupEnabled()) { announceNotRun(true); return; }
++  if (!isCloudBackupEnabled()) return; // mutant 2941h: a tick without a run announces nothing
+   // 939 — „Auch im Mobilfunk hochladen" ist aus und das Gerät hängt erkannt am
+   // Mobilfunk: der selbsttätige Lauf wartet aufs WLAN. Hier schon abbiegen und
+   // nicht erst im Motor, damit auch das „fertig"-Signal ausbleibt — daran hängt

@@ -1373,7 +1373,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     ]);
     const sharedSpaceIds = sharedSpaces.map(sp => sp.id);
     const shownVisibleSpaceIds = (childVisibleSpaceIds ?? sharedSpaceIds).filter(id => sharedSpaceIds.includes(id));
-    const isFsk16Plus = childFsk >= 16;
     // 987 (Aras-Grundsatz aus 921): Ab FSK 12 ist das Kind eigenständig — der
     // Verwalter kann an SEINEM Konto nichts mehr ändern. Diese Seite wird ab hier
     // zur reinen Anzeige: Profil nur lesen, Einstellungen nur ein Hinweis, kein
@@ -1449,10 +1448,12 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     const wartenIn = (...kategorien: string[]) => kategorien.some(wartetAmRegler);
 
     // Spitzname/Social/Kontaktdaten waren schon ab 16 schreibgeschützt; ab 12
-    // kommt der Rest des Profils dazu.
-    const nickLocked = isFsk16Plus || isSelfDetermined;
-    const socialLocked = isFsk16Plus || isSelfDetermined;
-    const contactLocked = isFsk16Plus || isSelfDetermined;
+    // kommt der Rest des Profils dazu. 2941g: Die 16 steckt in der 12 — ein
+    // eigener `isFsk16Plus`-Zweig daneben war toter Code (samt vier Hinweisen,
+    // die nie erscheinen konnten).
+    const nickLocked = isSelfDetermined;
+    const socialLocked = isSelfDetermined;
+    const contactLocked = isSelfDetermined;
 
     // 941 (Schritt B): Steckbrief je Kind-Gerät — Name, Art, App-Version aus der
     // vom Kind geteilten Geräte-Liste, „zuletzt gesehen" aus dem eigenen
@@ -1961,7 +1962,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     };
 
     const handleToggleNickSelfEdit = async () => {
-      if (!identity || isFsk16Plus) return;
+      if (!identity || isSelfDetermined) return;
       const newVal = !childNickSelfEdit;
       try {
         // 986: signiert — der Server nimmt den Schalter ohne Verwalter-Signatur
@@ -2390,7 +2391,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   ariaLabel={t('settings.childNickname')}
                   placeholder={t('settings.childNickname')}
                   readOnly={nickLocked}
-                  hint={isSelfDetermined ? undefined : (isFsk16Plus ? t('settings.childNicknameFsk16Hint') : undefined)}
                   size="sm"
                 />
                 <TextField value={childStatus} onChange={setChildStatus} ariaLabel={t('profile.statusPlaceholder')} placeholder={t('profile.statusPlaceholder')} readOnly={isSelfDetermined} size="sm" />
@@ -2427,7 +2427,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               {/* Social Media */}
               <SettingsCard className={`space-y-3 ${socialLocked ? 'opacity-60' : ''}`}>
                 <div className="flex items-center gap-2 mb-1"><LinkIcon size={16} className="text-icon-violet" /><h3 className="font-medium text-sm">{t('profile.socialMedia')}</h3>{socialLocked && <Lock size={12} className="text-warning ms-auto" />}</div>
-                {isFsk16Plus && !isSelfDetermined && <p className="text-[10px] text-warning">{t('settings.childSocialFsk16Hint')}</p>}
                 {childSocialLinks.map((link, idx) => (
                   <div key={idx} className="flex items-center gap-2">
                     {/* Die Plattform steht fest und war nur als Nur-Lese-Feld
@@ -2444,7 +2443,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               {/* Kontaktdaten */}
               <SettingsCard className={`space-y-3 ${contactLocked ? 'opacity-60' : ''}`}>
                 <div className="flex items-center gap-2 mb-1"><Phone size={16} className="text-icon-green" /><h3 className="font-medium text-sm">{t('profile.contact')}</h3>{contactLocked && <Lock size={12} className="text-warning ms-auto" />}</div>
-                {isFsk16Plus && !isSelfDetermined && <p className="text-[10px] text-warning">{t('settings.childContactFsk16Hint')}</p>}
                 {childContactEntries.map((entry, idx) => (
                   <div key={idx} className="flex items-center gap-2">
                     <SelectField
@@ -2476,13 +2474,11 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   <SettingRow
                     title={t('settings.childNicknameSelfEdit')}
                     description={t('settings.childNicknameSelfEditHint')}
-                    checked={childNickSelfEdit || isFsk16Plus}
+                    checked={childNickSelfEdit}
                     onChange={() => void handleToggleNickSelfEdit()}
-                    disabled={isFsk16Plus}
                   />
                   {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
                   <InlineError>{nickSwitchError}</InlineError>
-                  {isFsk16Plus && <NoticeBox tone="accent">{t('settings.childNicknameFsk16Auto')}</NoticeBox>}
                 </SettingsCard>
               )}
 

@@ -86,19 +86,30 @@ for id in prod dev; do
   # Der Pflicht-Update-Stichtag wird von Hand gesetzt und lebt HIER, auf dem
   # Ziel-Host. Er darf durch einen Release nicht verlorengehen — deshalb wird er
   # aus der Ziel-Datei gelesen, nicht aus der Übergabe mitgeschickt.
+  #
+  # 2941j: …und er gehört zu dem Build, für den er gesetzt wurde
+  # (`nativeHardRequiredCode`). Ohne diese Zahl galt ein abgelaufener Stichtag
+  # nach dem NÄCHSTEN Release sofort für den neuen Build: jede ältere Hülle war
+  # vom ersten Moment an hart gesperrt, ohne Frist. Fehlt die Zahl (Stichtag von
+  # Hand ohne sie gesetzt), war es der Build, der bis jetzt angekündigt war.
   keep="$(jq -r '.nativeHardRequiredAfter // empty' "${f}" 2>/dev/null || true)"
+  keep_code="$(jq -r '.nativeHardRequiredCode // empty' "${f}" 2>/dev/null || true)"
+  if [[ -n "${keep}" && ! "${keep_code}" =~ ^[0-9]+$ ]]; then
+    if [[ "${old_vc}" =~ ^[0-9]+$ ]]; then keep_code="${old_vc}"; else keep_code="${VC}"; fi
+  fi
+  [[ -n "${keep}" ]] || keep_code=""
 
   # Temp-Datei im ZIEL-Verzeichnis: mv wird damit ein atomarer rename (der
   # Signaling-Container liest die Datei pro /version-Request frisch).
   tmp="$(mktemp "${ziel_dir}/.native-version.XXXXXX")"
-  jq -n --argjson vc "${VC}" --arg vname "${VNAME}" --arg now "${PUBLISHED}" --arg keep "${keep}" \
+  jq -n --argjson vc "${VC}" --arg vname "${VNAME}" --arg now "${PUBLISHED}" --arg keep "${keep}" --arg keepcode "${keep_code}" \
     '{nativeLatest:$vc, versionName:$vname, publishedAt:$now}
-     + (if $keep == "" then {} else {nativeHardRequiredAfter:$keep} end)' > "${tmp}"
+     + (if $keep == "" then {} else {nativeHardRequiredAfter:$keep, nativeHardRequiredCode:($keepcode|tonumber)} end)' > "${tmp}"
   # mktemp erzeugt 0600 — der Signaling-Container läuft als Nutzer `node`; ohne
   # Welt-Leserecht bliebe /version auf nativeLatest:null hängen.
   chmod 644 "${tmp}"
   mv "${tmp}" "${f}"
-  log "  $(basename "${f}") → nativeLatest=${VC} (${VNAME})$([[ -n "${keep}" ]] && echo ", nativeHardRequiredAfter=${keep} behalten")"
+  log "  $(basename "${f}") → nativeLatest=${VC} (${VNAME})$([[ -n "${keep}" ]] && echo ", nativeHardRequiredAfter=${keep} für Build ${keep_code} behalten")"
 done
 
 [[ "${VERIFY}" == "1" ]] || { log "fertig (Gegenlesen abgeschaltet)."; exit 0; }

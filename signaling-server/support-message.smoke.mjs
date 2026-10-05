@@ -454,7 +454,8 @@ try {
     eq((await r.json()).delivered, true, 'pushed');
     await new Promise((res) => setTimeout(res, 300));
     const f = frames[a.id].find((x) => x.type === 'support_reply');
-    truthy(f && f.ticket === firstTicket && f.text === 'So geht das: …' && f.video === 'https://videos.example/1', `frame: ${JSON.stringify(f)}`);
+    // 2941i: the frame is only a knock — the answer comes with GET /support/answers.
+    truthy(f && f.ticket === firstTicket && !('text' in f) && !('video' in f), `frame: ${JSON.stringify(f)}`);
     truthy(!frames[b.id].some((x) => x.type === 'support_reply'), 'the other person got the frame');
   });
   await check('a reply may name its manual place, only as a file and a heading (2729ap)', async () => {

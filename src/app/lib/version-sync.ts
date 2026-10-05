@@ -85,6 +85,8 @@ interface VersionEndpointResponse {
   buildCommit?: string | null;
   nativeLatest?: number | null;
   nativeHardRequiredAfter?: string | null;
+  /** 2941j: Build, für den `nativeHardRequiredAfter` gesetzt wurde (fehlt = `nativeLatest`). */
+  nativeHardRequiredCode?: number | null;
   /** 1261d: known-commits-Window (aktueller + letzte N Releases). */
   knownCommits?: string[] | null;
 }
@@ -157,7 +159,12 @@ function clearAllDriftKeys(keepPair?: { localCommit: string; serverCommit: strin
  *               liefert keinen `nativeLatest`.
  *  - `"soft"` : Update verfuegbar, aber innerhalb der Grace-Period
  *               (`nativeHardRequiredAfter` in der Zukunft oder null).
- *  - `"hard"` : Update verfuegbar UND `nativeHardRequiredAfter` ist abgelaufen.
+ *  - `"hard"` : Update verfuegbar UND `nativeHardRequiredAfter` ist abgelaufen
+ *               UND die Hülle liegt unter dem Build, für den der Stichtag gesetzt
+ *               wurde (`nativeHardRequiredCode`, 2941j). Ein späterer Release erbt
+ *               den Stichtag nicht: wer nur hinter dem NEUEN Build liegt, sieht den
+ *               weichen Hinweis. Fehlt die Zahl (älterer Server), gilt wie bisher
+ *               `nativeLatest`.
  *
  * Im Gegensatz zum Web-Bundle-Sync braucht der Native-Pfad keinen localStorage-
  * Drift-Marker: die Grace-Period haengt allein am Server-Zeitstempel — Aras
@@ -166,20 +173,35 @@ function clearAllDriftKeys(keepPair?: { localCommit: string; serverCommit: strin
 function computeNativeState(
   nativeLatest: number | null,
   nativeHardRequiredAfter: string | null,
+  nativeHardRequiredCode: number | null,
 ): { state: VersionDriftState; localCode: number | null } {
   const shell = getShellInfo();
   if (!shell || typeof shell.versionCode !== "number") {
     return { state: "ok", localCode: null };
   }
   const localCode = shell.versionCode;
-  if (typeof nativeLatest !== "number" || nativeLatest <= localCode) {
-    return { state: "ok", localCode };
-  }
+  return {
+    state: nativeDriftState(localCode, nativeLatest, nativeHardRequiredAfter, nativeHardRequiredCode, Date.now()),
+    localCode,
+  };
+}
+
+/** Der reine Kern von {@link computeNativeState} — ohne Hülle, für den Prüflauf. */
+export function nativeDriftState(
+  localCode: number,
+  nativeLatest: number | null,
+  nativeHardRequiredAfter: string | null,
+  nativeHardRequiredCode: number | null,
+  now: number,
+): VersionDriftState {
+  if (typeof nativeLatest !== "number" || nativeLatest <= localCode) return "ok";
   // Drift erkannt — Grace-Period entscheidet zwischen soft und hard.
-  if (!nativeHardRequiredAfter) return { state: "soft", localCode };
+  if (!nativeHardRequiredAfter) return "soft";
   const hardAt = Date.parse(nativeHardRequiredAfter);
-  if (!Number.isFinite(hardAt)) return { state: "soft", localCode };
-  return { state: Date.now() >= hardAt ? "hard" : "soft", localCode };
+  if (!Number.isFinite(hardAt)) return "soft";
+  const hardCode = typeof nativeHardRequiredCode === "number" ? nativeHardRequiredCode : nativeLatest;
+  if (localCode >= hardCode) return "soft";
+  return now >= hardAt ? "hard" : "soft";
 }
 
 /**
@@ -199,13 +221,17 @@ export async function fetchVersionInfo(): Promise<VersionInfo> {
   } catch {
     // Netz weg → kein Drift-Signal; alte State-Felder bleiben unverändert.
   }
+  // 2941j: …und zwar wirklich. Bis hierher lief ein gescheiterter Abruf unten in
+  // den Zweig „kein Server-Commit" und meldete `ok` — ein harter Update-Zwang
+  // (Web wie Native) fiel damit weg, sobald man das Netz abschaltete.
+  if (!serverData) return storeInfo;
 
   const serverCommit = serverData?.buildCommit ?? null;
   const channel = serverData?.channel ?? null;
   const buildTime = serverData?.buildTime ?? null;
   const nativeLatestCode = serverData?.nativeLatest ?? null;
   const nativeHardRequiredAfter = serverData?.nativeHardRequiredAfter ?? null;
-  const native = computeNativeState(nativeLatestCode, nativeHardRequiredAfter);
+  const native = computeNativeState(nativeLatestCode, nativeHardRequiredAfter, serverData?.nativeHardRequiredCode ?? null);
 
   // 1261d: knownCommits-Liste an das Bundle-Integrity-Modul durchreichen,
   // sobald der Server geantwortet hat. Auch bei "unknown"-Server reichen

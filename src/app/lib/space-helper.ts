@@ -35,6 +35,11 @@ const STORAGE_KEY = localKey("aregoland_network_helper", {
 const HELPER_CHANGED_EVENT = 'aregoland-helper-changed';
 const RELAY_RING_CAP = 200;
 const RECONNECT_DELAY_MS = 4000;
+// 2941h: Eine abgelehnte Helfer-Anmeldung (`helper_sub_error`) wird erneut
+// versucht — mit wachsendem Abstand, damit ein dauerhaftes Nein den Server nicht
+// im Takt anfragt.
+const SUB_RETRY_MIN_MS = 5_000;
+const SUB_RETRY_MAX_MS = 5 * 60_000;
 
 export interface HelperConfig {
   enabled: boolean;
@@ -165,13 +170,34 @@ let currentIdentity: UserIdentity | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let stopped = true;
 const subscribed = new Set<string>(); // Häuser, für die auf der aktuellen Verbindung helper_sub gesendet wurde
+let subRetryTimer: ReturnType<typeof setTimeout> | null = null;
+let authed = false; // `auth_ok` auf der aktuellen Verbindung gesehen
+let subRetryDelay = SUB_RETRY_MIN_MS;
 
 function clearReconnect(): void {
   if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
 }
 
+function clearSubRetry(): void {
+  if (subRetryTimer) { clearTimeout(subRetryTimer); subRetryTimer = null; }
+  subRetryDelay = SUB_RETRY_MIN_MS;
+}
+
+/** 2941h: Abgelehnte Anmeldungen nach einer Pause noch einmal senden. */
+function scheduleSubRetry(): void {
+  if (subRetryTimer || stopped) return;
+  const delay = subRetryDelay;
+  subRetryDelay = Math.min(subRetryDelay * 2, SUB_RETRY_MAX_MS);
+  subRetryTimer = setTimeout(() => {
+    subRetryTimer = null;
+    if (conn && authed && conn.readyState === WebSocket.OPEN) void syncSubs(conn);
+  }, delay);
+}
+
 function closeConn(): void {
   clearReconnect();
+  clearSubRetry();
+  authed = false;
   subscribed.clear();
   if (conn) {
     try { conn.onopen = conn.onmessage = conn.onclose = conn.onerror = null; } catch { /* ignore */ }
@@ -223,8 +249,27 @@ function handleFrame(raw: string): void {
   let msg: { type?: string; space_id?: string; spaceId?: string; room?: string };
   try { msg = JSON.parse(raw); } catch { return; }
   const type = msg.type ?? '';
-  // Auth-/Helfer-Acks brauchen wir nicht zu puffern.
-  if (type === 'auth_ok' || type === 'auth_error' || type.startsWith('helper_sub') || type.startsWith('helper_unsub')) return;
+  // 2941h: Erst NACH der Anmeldung abonnieren. Vorher lief `syncSubs` direkt im
+  // `onopen` — prüft der Server das `auth` noch, kommt `helper_sub` vor der
+  // Sitzung an und wird mit `not_authenticated` abgewiesen.
+  if (type === 'auth_ok') {
+    authed = true;
+    if (conn && conn.readyState === WebSocket.OPEN) void syncSubs(conn);
+    return;
+  }
+  if (type === 'helper_sub_ok') { subRetryDelay = SUB_RETRY_MIN_MS; return; }
+  // 2941h: Ein Nein gilt nicht als Abo. Bis hierher stand das Haus nach dem
+  // Senden als abonniert da, und kein `syncSubs` schickte es je wieder — der
+  // Helfer lief still ohne Haus. Ohne `space_id` (nicht angemeldet) gilt es
+  // für alle.
+  if (type === 'helper_sub_error') {
+    const sp = String(msg.space_id ?? '');
+    if (sp) subscribed.delete(sp); else subscribed.clear();
+    scheduleSubRetry();
+    return;
+  }
+  // Übrige Auth-/Helfer-Antworten brauchen wir nicht zu puffern.
+  if (type === 'auth_error' || type.startsWith('helper_sub') || type.startsWith('helper_unsub')) return;
   // Call-Signaling: Space steht im Frame.
   if (type.startsWith('space_call_')) {
     const sp = String(msg.spaceId ?? msg.space_id ?? '');
@@ -248,12 +293,14 @@ function connect(): void {
   conn = ws;
   ws.onopen = () => {
     sendAuth(ws);
-    void syncSubs(ws);
+    // Abonniert wird auf `auth_ok` (handleFrame, 2941h).
   };
   ws.onmessage = (ev) => handleFrame(typeof ev.data === 'string' ? ev.data : '');
   ws.onerror = () => { /* onclose übernimmt den Reconnect */ };
   ws.onclose = () => {
     if (conn === ws) conn = null;
+    authed = false;
+    clearSubRetry();
     subscribed.clear();
     scheduleReconnect();
   };
@@ -272,8 +319,8 @@ export function reconcileHelperRelay(): void {
   const active = listActiveHelperSpaces();
   if (active.length === 0) { closeConn(); return; }
   if (!conn) { connect(); return; }
-  if (conn.readyState === WebSocket.OPEN) { void syncSubs(conn); return; }
-  // CONNECTING → syncSubs läuft im onopen; CLOSING/CLOSED → onclose reconnectet.
+  if (conn.readyState === WebSocket.OPEN) { if (authed) void syncSubs(conn); return; }
+  // CONNECTING/noch kein auth_ok → syncSubs läuft auf `auth_ok`; CLOSING/CLOSED → onclose reconnectet.
 }
 
 export function startHelperRelay(identity: UserIdentity): void {

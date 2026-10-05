@@ -177,6 +177,15 @@ function toAccount(
   };
 }
 
+/**
+ * 2941j: Liegen auf diesem Gerät Zugangsdaten eines eigenen Cloud-Anbieters?
+ * Sie reisen zwischen den eigenen Geräten mit — ein entferntes Gerät behält sie,
+ * und die Entfernen-Bestätigung sagt das dann dazu.
+ */
+export function hasProviderAccounts(): boolean {
+  return readRecords<CloudIndexProviderAccountRecord>('providerAccountRef').some(isCredWalletRecord);
+}
+
 export async function listProviderAccounts(owner: string): Promise<CloudProviderListResponse> {
   const records = readRecords<CloudIndexProviderAccountRecord>('providerAccountRef').filter(isCredWalletRecord);
   const usage = accountFolderUsage();

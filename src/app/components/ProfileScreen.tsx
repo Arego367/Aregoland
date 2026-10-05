@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation, Trans } from "@/i18n/react";
 import { loadIdentity, isChildAccount, loadAlId, saveAlId, changeAlIdOnServer, buildWhoamiUrl, wishAlIdOnServer, checkAlIdAvailable, AL_ID_WISH_MIN_LEN, redeemAlIdVoucherOnServer, type AlIdAvailability, type AlIdWishReason, type AlIdVoucherReason, type AlIdVoucherMuster, IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
 import { SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
+import { sendChildProfileEditLive } from "@/app/lib/guardian-relay-outbox";
 import { isDeviceId } from "@/app/auth/crypto";
 import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
@@ -32,11 +33,13 @@ import {
 import { loadFsk } from "@/app/auth/fsk";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { broadcastOwnProfile, PROFILE_KEY } from "@/app/lib/own-profile-sync";
+import { republishDirectoryIfDiscoverable } from "@/app/lib/directory";
 import AppHeader, { SCREEN_EDGE } from "./AppHeader";
 import { BottomSheet, DialogTitle, DialogClose, ConfirmDialog } from "@/app/components/ui/AppDialog";
 import TextField from "./TextField";
 import MultiSelect from "./MultiSelect";
 import { writeLocal } from "@/app/lib/local-store";
+import StorageFailureNotice from "./StorageFailureNotice";
 
 
 interface SocialLink {
@@ -97,13 +100,15 @@ const AGE_UNIT_LABELS: Record<AgeUnit, string> = {
   seconds: "birthday.unitSeconds",
 };
 
+// 2941h: Beschriftungen als Schlüssel statt fest auf Deutsch — die Oberfläche
+// spricht die gewählte Sprache. Nur die Telefon-Beispiele bleiben Ziffern.
 const CONTACT_TYPES = [
-  { id: "phone", label: "Telefon", icon: Phone, inputType: "tel", placeholder: "+49 123 4567890" },
-  { id: "mobile", label: "Handy", icon: Smartphone, inputType: "tel", placeholder: "+49 170 1234567" },
-  { id: "email", label: "E-Mail", icon: Mail, inputType: "email", placeholder: "name@beispiel.de" },
-  { id: "fax", label: "Fax", icon: Printer, inputType: "tel", placeholder: "+49 123 456789-0" },
-  { id: "other", label: "Sonstiges", icon: LinkIcon, inputType: "text", placeholder: "" },
-];
+  { id: "phone", labelKey: "profile.contactTypePhone", icon: Phone, inputType: "tel", placeholder: "+49 123 4567890" },
+  { id: "mobile", labelKey: "profile.contactTypeMobile", icon: Smartphone, inputType: "tel", placeholder: "+49 170 1234567" },
+  { id: "email", labelKey: "profile.contactTypeEmail", icon: Mail, inputType: "email", placeholderKey: "profile.contactEmailPlaceholder" },
+  { id: "fax", labelKey: "profile.contactTypeFax", icon: Printer, inputType: "tel", placeholder: "+49 123 456789-0" },
+  { id: "other", labelKey: "profile.contactTypeOther", icon: LinkIcon, inputType: "text", placeholder: "" },
+] as const;
 
 /** Welche Tastatur je Kontakt-Art aufgeht — der Baustein kennt kein `type`
  *  (0.1.37), nur `inputMode`. */
@@ -113,19 +118,22 @@ const CONTACT_INPUT_MODE: Record<string, "tel" | "email" | "text"> = {
   text: "text",
 };
 
-const CONTACT_LABELS = ["Privat", "Arbeit", "Schule", "Sonstiges"];
+// Vorschläge für das Label eines Kontakt-Eintrags. Gewählt wird der TEXT in der
+// Sprache der Oberfläche — er ist danach Inhalt des Eintrags wie ein selbst
+// getipptes Label.
+const CONTACT_LABEL_KEYS = ["profile.contactLabelPrivate", "profile.contactLabelWork", "profile.contactLabelSchool", "profile.contactLabelOther"] as const;
 
 function getContactType(id: string) {
   return CONTACT_TYPES.find(t => t.id === id) ?? CONTACT_TYPES[CONTACT_TYPES.length - 1];
 }
 
 const ADDRESS_PRESETS = [
-  { id: "home", label: "Zuhause", icon: Home },
-  { id: "work", label: "Arbeit", icon: Briefcase },
-  { id: "delivery", label: "Lieferadresse", icon: Package },
-  { id: "billing", label: "Rechnungsadresse", icon: FileText },
-  { id: "custom", label: "Eigenes Label", icon: Pencil },
-];
+  { id: "home", labelKey: "profile.addressPresetHome", icon: Home },
+  { id: "work", labelKey: "profile.addressPresetWork", icon: Briefcase },
+  { id: "delivery", labelKey: "profile.addressPresetDelivery", icon: Package },
+  { id: "billing", labelKey: "profile.addressPresetBilling", icon: FileText },
+  { id: "custom", labelKey: "profile.addressPresetCustom", icon: Pencil },
+] as const;
 
 const PLATFORMS: { id: string; label: string; prefix: string; icon: React.ReactNode }[] = [
   { id: "instagram", label: "Instagram", prefix: "@",
@@ -187,7 +195,7 @@ function defaultProfile(identity: { displayName: string } | null): ProfileData {
   };
 }
 
-function loadProfile(identity: { displayName: string } | null): ProfileData {
+function loadProfile(identity: { displayName: string } | null, t: (key: string) => string): ProfileData {
   const defaults = defaultProfile(identity);
   try {
     const raw = localStorage.getItem(PROFILE_KEY);
@@ -213,22 +221,22 @@ function loadProfile(identity: { displayName: string } | null): ProfileData {
       const oldAddr = saved as { street?: string; houseNumber?: string; zipCode?: string; city?: string; country?: string };
       if (oldAddr.street && merged.addresses.length === 0) {
         merged.addresses.push({
-          label: "Zuhause",
+          label: t("profile.addressPresetHome"),
           street: (oldAddr.street as string) ?? "",
           houseNumber: (oldAddr.houseNumber as string) ?? "",
           zipCode: (oldAddr.zipCode as string) ?? "",
           city: (oldAddr.city as string) ?? "",
-          country: (oldAddr.country as string) ?? "Deutschland",
+          country: (oldAddr.country as string) ?? "",
         });
       }
       // Migrate old flat phone/email → contactEntries
       if (!Array.isArray(merged.contactEntries)) merged.contactEntries = [];
       const oldContact = saved as { phone?: string; email?: string };
       if (oldContact.phone && merged.contactEntries.length === 0) {
-        merged.contactEntries.push({ type: "mobile", label: "Privat", value: oldContact.phone as string });
+        merged.contactEntries.push({ type: "mobile", label: t("profile.contactLabelPrivate"), value: oldContact.phone as string });
       }
       if (oldContact.email && !merged.contactEntries.some(c => c.type === "email")) {
-        merged.contactEntries.push({ type: "email", label: "Privat", value: oldContact.email as string });
+        merged.contactEntries.push({ type: "email", label: t("profile.contactLabelPrivate"), value: oldContact.email as string });
       }
       // Support #87: alte feste Genauigkeits-Stufe → freie Teil-Auswahl. Muss
       // NACH dem Merge stehen: ein Bestandsprofil hat kein `birthdayParts`, bekäme
@@ -320,7 +328,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [profile, setProfile] = useState<ProfileData>(() => loadProfile(identity));
+  const [profile, setProfile] = useState<ProfileData>(() => loadProfile(identity, t));
   const isChild = useMemo(() => isChildAccount(), []);
   const fskLevel = useMemo(() => loadFsk()?.level ?? 0, []);
   const [nickSelfEdit, setNickSelfEdit] = useState(false);
@@ -351,7 +359,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
   const [showPlatformPicker, setShowPlatformPicker] = useState(false);
   const [showAddressForm, setShowAddressForm] = useState(false);
   const [editingAddressIdx, setEditingAddressIdx] = useState<number | null>(null);
-  const [addressDraft, setAddressDraft] = useState<Address>({ label: "", street: "", houseNumber: "", zipCode: "", city: "", country: "Deutschland" });
+  const [addressDraft, setAddressDraft] = useState<Address>({ label: "", street: "", houseNumber: "", zipCode: "", city: "", country: "" });
 
   const update = (patch: Partial<ProfileData>) => setProfile(prev => ({ ...prev, ...patch }));
 
@@ -404,7 +412,9 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
   };
 
   const openAddAddress = (presetLabel?: string) => {
-    setAddressDraft({ label: presetLabel ?? "", street: "", houseNumber: "", zipCode: "", city: "", country: "Deutschland" });
+    // 2941h: kein vorbelegtes Land — „Deutschland" stand bei jedem, egal in
+    // welcher Sprache und wo er wohnt. Leer heißt: nicht angegeben.
+    setAddressDraft({ label: presetLabel ?? "", street: "", houseNumber: "", zipCode: "", city: "", country: "" });
     setEditingAddressIdx(null);
     setShowAddressForm(true);
   };
@@ -440,10 +450,10 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
   // Contact entries
   const [showContactForm, setShowContactForm] = useState(false);
   const [editingContactIdx, setEditingContactIdx] = useState<number | null>(null);
-  const [contactDraft, setContactDraft] = useState<ContactEntry>({ type: "mobile", label: "Privat", value: "" });
+  const [contactDraft, setContactDraft] = useState<ContactEntry>({ type: "mobile", label: t("profile.contactLabelPrivate"), value: "" });
 
   const openAddContact = () => {
-    setContactDraft({ type: "mobile", label: "Privat", value: "" });
+    setContactDraft({ type: "mobile", label: t("profile.contactLabelPrivate"), value: "" });
     setEditingContactIdx(null);
     setShowContactForm(true);
   };
@@ -719,31 +729,33 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
     };
     writeLocal(PROFILE_KEY, JSON.stringify(clean));
     // Also update displayName in identity
+    //
+    // 2941d: Auch ein GELEERTER Name gilt. Bis hierher blieb der alte volle Name
+    // in der Identität stehen, sobald Vor- und Nachname leer waren — und ging
+    // weiter an QR-Code, Kontaktkarte und (bis 2941d) ins Verzeichnis. Ohne
+    // Namen fällt die Anzeige bei anderen auf die AL-ID zurück (961).
     if (identity) {
-      const fullName = [clean.firstName, clean.lastName].filter(Boolean).join(" ");
-      if (fullName) {
+      const fullName = [clean.firstName.trim(), clean.lastName.trim()].filter(Boolean).join(" ");
+      const current = identity.displayName ?? "";
+      // Der Platzhalter eines namenlosen Kontos (Geräte-Fingerabdruck, 364) ist
+      // schon „kein Name" — ihn gegen "" zu tauschen änderte nichts.
+      if (fullName !== current && !(fullName === "" && isDeviceIdFingerprint(current))) {
         const updated = { ...identity, displayName: fullName };
         writeLocal(IDENTITY_STORAGE_KEY, JSON.stringify(updated));
       }
     }
-    // Kind: Erlaubte Felder an Verwalter senden
+    // Kind: den Spitznamen an die Verwalter melden — ab FSK 12 gar nicht (das Kind
+    // bestimmt selbst), darunter verschlossen über die Kind→Verwalter-Bridge, ohne
+    // Warteschlange: offline verpasst der Verwalter den Hinweis (CEO 2941, T3).
     if (isChild) {
-      const wsRaw = (window as any).__aregolandWs;
-      if (wsRaw && wsRaw.readyState === 1) {
-        const selfEditProfile: Record<string, unknown> = { nickname: clean.nickname };
-        if (fskLevel >= 16) {
-          selfEditProfile.socialLinks = clean.socialLinks;
-          selfEditProfile.contactEntries = clean.contactEntries;
-        }
-        wsRaw.send(JSON.stringify({
-          type: 'child_profile_self_edit',
-          profile: selfEditProfile,
-        }));
-      }
+      void sendChildProfileEditLive(clean.nickname);
     }
     // Eigenes Profil an die eigenen verknüpften Geräte syncen (Aufgabe 483).
     // Vorher landete eine Namens-/Bild-Änderung nur lokal, nie auf dem 2. Gerät.
     broadcastOwnProfile();
+    // 2941d: Steht dieses Gerät im Verzeichnis, trägt seine Zeile die Namen —
+    // gleich neu schreiben, nicht erst beim Heartbeat in bis zu 2 Tagen.
+    void republishDirectoryIfDiscoverable();
     // Notify other components (Dashboard, ChatList) about avatar change
     window.dispatchEvent(new Event("aregoland-profile-updated"));
     // Kein Erfolgs-Toast: Name und Bild stehen ab jetzt oben im Profil — und in
@@ -788,14 +800,14 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
           <div
             role="button"
             tabIndex={0}
-            aria-label="Profilbild ändern"
+            aria-label={t('profile.avatarChange')}
             className="relative mb-8 group cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             onClick={() => fileInputRef.current?.click()}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInputRef.current?.click(); } }}
           >
             <div className="w-32 h-32 rounded-full border-4 border-line shadow-xl bg-icon-blue-solid text-white flex items-center justify-center overflow-hidden">
               {profile.avatarBase64 ? (
-                <img src={profile.avatarBase64} alt="Avatar" className="w-full h-full object-cover" />
+                <img src={profile.avatarBase64} alt={t('profile.avatarAlt')} className="w-full h-full object-cover" />
               ) : (
                 <span className="text-4xl font-bold select-none">{initials}</span>
               )}
@@ -1452,15 +1464,15 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                           {ADDRESS_PRESETS.slice(0, 4).map((p) => (
                             <button
                               key={p.id}
-                              onClick={() => setAddressDraft(d => ({ ...d, label: p.label }))}
+                              onClick={() => setAddressDraft(d => ({ ...d, label: t(p.labelKey) }))}
                               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                                addressDraft.label === p.label
+                                addressDraft.label === t(p.labelKey)
                                   ? "bg-accent-soft text-accent border border-accent/50"
                                   : "bg-surface-2 text-fg-muted border border-line hover:border-line"
                               }`}
                             >
                               <p.icon size={12} />
-                              {p.label}
+                              {t(p.labelKey)}
                             </button>
                           ))}
                         </div>
@@ -1478,7 +1490,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                           value={addressDraft.street}
                           onChange={(v) => setAddressDraft(d => ({ ...d, street: v }))}
                           label={t('profile.street')}
-                          placeholder="Musterstr."
+                          placeholder={t('profile.streetPlaceholder')}
                           size="sm"
                           className="col-span-2"
                         />
@@ -1514,7 +1526,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                         value={addressDraft.country}
                         onChange={(v) => setAddressDraft(d => ({ ...d, country: v }))}
                         label={t('profile.country')}
-                        placeholder="Deutschland"
+                        placeholder={t('profile.countryPlaceholder')}
                         size="sm"
                       />
 
@@ -1623,7 +1635,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="text-sm text-fg truncate">{entry.value}</div>
-                      <div className="text-xs text-fg-muted">{ct.label} · {entry.label}</div>
+                      <div className="text-xs text-fg-muted">{t(ct.labelKey)} · {entry.label}</div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       <Button variant="ghost" size="icon" onClick={() => openEditContact(idx)} aria-label={t('common.edit')}>
@@ -1678,7 +1690,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                                 }`}
                               >
                                 <Icon size={12} />
-                                {ct.label}
+                                {t(ct.labelKey)}
                               </button>
                             );
                           })}
@@ -1689,7 +1701,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                       <div className="space-y-1">
                         <label className="text-xs font-medium text-fg-muted">{t('profile.contactLabel')}</label>
                         <div className="flex flex-wrap gap-2 mb-2">
-                          {CONTACT_LABELS.map((lbl) => (
+                          {CONTACT_LABEL_KEYS.map((key) => t(key)).map((lbl) => (
                             <button
                               key={lbl}
                               onClick={() => setContactDraft(d => ({ ...d, label: lbl }))}
@@ -1718,8 +1730,11 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                       <TextField
                         value={contactDraft.value}
                         onChange={(v) => setContactDraft(d => ({ ...d, value: v }))}
-                        label={getContactType(contactDraft.type).label}
-                        placeholder={getContactType(contactDraft.type).placeholder}
+                        label={t(getContactType(contactDraft.type).labelKey)}
+                        placeholder={(() => {
+                          const ct = getContactType(contactDraft.type);
+                          return "placeholderKey" in ct ? t(ct.placeholderKey) : ct.placeholder;
+                        })()}
                         inputMode={CONTACT_INPUT_MODE[getContactType(contactDraft.type).inputType]}
                         size="sm"
                       />
@@ -1741,6 +1756,16 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
           </div>
 
           <div className="h-10"></div>
+
+          {/* 2941h: „Speichern" ohne Erfolgs-Toast (0.1.56) — nimmt der Speicher
+              das Profil nicht an, muss das hier stehen, sonst sähe der Mensch
+              erst beim nächsten Start, dass nichts geblieben ist. */}
+          <StorageFailureNotice
+            keys={[PROFILE_KEY, IDENTITY_STORAGE_KEY]}
+            title={t('profile.storageFullTitle')}
+            fullBody={t('profile.storageFullBody')}
+            className="mb-4"
+          />
 
           <Button
             onClick={handleSave}

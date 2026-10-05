@@ -617,8 +617,10 @@ export function deleteIdentity(): void {
 // AL-ID fortlaufend (first-wins) und liefert sie über /whoami und POST
 // /directory; der Client hält nur eine Kopie lokal vor. Kann (noch) null sein,
 // solange das Konto seit dem Deploy keinen Server-Kontakt hatte — Anzeige fällt
-// dann auf die Geräte-ID zurück. Frei wählbar ist sie nicht; auf Wunsch tauschbar
-// gegen eine frische (997, siehe changeAlIdOnServer).
+// dann auf die Geräte-ID zurück. Tauschbar gegen eine frische vom Zähler (997,
+// `changeAlIdOnServer`, ab FSK 12), ab FSK 18 auch selbst aussuchbar (1001,
+// `wishAlIdOnServer`) und per Gutschein einlösbar (1042, `redeemAlIdVoucherOnServer`)
+// — entschieden wird jedes Mal am Server.
 
 export const AL_ID_KEY = localKey("aregoland_al_id", {
   travels: "server",
@@ -746,7 +748,11 @@ export async function changeAlIdOnServer(identity: UserIdentity): Promise<AlIdCh
       const raw = typeof data?.next_change_at === 'string' ? new Date(data.next_change_at) : null;
       return { ok: false, reason: 'too_soon', nextAt: raw && !Number.isNaN(raw.getTime()) ? raw : null };
     }
-    if (res.status === 404 || res.status === 403) return { ok: false, reason: 'no_al_id' };
+    // 2941h: Nur „keine AL-ID" heißt „keine AL-ID" — 404 (`no_al_id`) und das
+    // Speicher-Gerät. Ein anderes 403 (`fsk_zu_niedrig` bei veraltetem Stufen-
+    // Spiegel, `invalid_signature`, Schlüssel-Anker) ist kein Satz über die
+    // AL-ID; dafür steht der allgemeine.
+    if (res.status === 404 || data?.error === 'storage_device_has_no_al_id') return { ok: false, reason: 'no_al_id' };
     return { ok: false, reason: 'failed' };
   } catch {
     // Signieren abgebrochen (WebAuthn-Touch weggeklickt) oder kein Netz.
@@ -1562,7 +1568,12 @@ export interface RecoverFoundResult {
 export type RecoverSource = 'server' | 'device';
 
 export type RecoverResult =
-  | { found: false; source: RecoverSource }
+  /**
+   * 2941at: `previouslyExisted` — the server knows this anchor from an account
+   * that was deleted (`deleted_eudi_traces`, card 2.6.9). Only the server can
+   * say so; the device fallback never sets it.
+   */
+  | { found: false; source: RecoverSource; previouslyExisted?: boolean }
   | { found: true; source: RecoverSource; existing: RecoverFoundResult };
 
 /**
@@ -1599,7 +1610,9 @@ export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
       body: JSON.stringify({ eudi_hash: normalized }),
     });
     const data = await resp.json();
-    if (!data.found || !data.device_id) return { found: false, source: 'server' };
+    if (!data.found || !data.device_id) {
+      return { found: false, source: 'server', previouslyExisted: data.previously_existed === true };
+    }
     return {
       found: true,
       source: 'server',
@@ -2003,8 +2016,24 @@ export async function addThisDeviceToEudi(
  * localStorage; bis dahin (kalter Start) bleibt die Liste eben leer.
  */
 export async function listLinkedDevices(): Promise<LinkedDevice[]> {
+  return (await fetchOwnCluster()).linked;
+}
+
+/**
+ * Der eine Abruf hinter {@link listLinkedDevices} und {@link readOwnClusterDevices}.
+ *
+ * 2941e: `notLinked` trennt die eine Antwort heraus, die etwas ÜBER DIESES
+ * GERÄT sagt: der Server kennt den Aufrufer (Token gültig), aber er steht nicht
+ * (mehr) unter dem Anker — `403 caller_not_linked_under_eudi`. Bis 2941e fiel
+ * sie mit 401 und Netzfehler in dasselbe `[]`, also in `unanswered`, und der
+ * Hinweis „dieses Gerät steht nicht in der Geräte-Liste" (1131b) konnte nie
+ * kommen: genau einem entfernten Gerät antwortet der Server seit 1171 so.
+ * 401 (kein/abgelaufener Token) bleibt „unbeantwortet" — da wurde nicht
+ * gefragt, wer wir sind.
+ */
+async function fetchOwnCluster(): Promise<{ linked: LinkedDevice[]; notLinked: boolean }> {
   const eudi = getEudiHash();
-  if (!eudi) return [];
+  if (!eudi) return { linked: [], notLinked: false };
   try {
     const token = getSessionToken();
     const resp = await fetch('/identity/list', {
@@ -2015,16 +2044,20 @@ export async function listLinkedDevices(): Promise<LinkedDevice[]> {
       },
       body: JSON.stringify({ eudi_hash: eudi }),
     });
-    if (!resp.ok) return [];
+    if (resp.status === 403) {
+      const err = await resp.json().catch(() => null) as { error?: unknown } | null;
+      return { linked: [], notLinked: err?.error === 'caller_not_linked_under_eudi' };
+    }
+    if (!resp.ok) return { linked: [], notLinked: false };
     const data = await resp.json();
     const linked = mapLinked(data.linked_identities);
     // 717 (Welle B): Automatische Hauptgerät-Wahl bei jedem Registry-Abruf
     // fortschreiben — alle Geräte rechnen dieselbe reine Funktion über dieselbe
     // Liste und kommen so ohne Server-Marker zum selben Ergebnis.
     recordElectedMainDevice(linked);
-    return linked;
+    return { linked, notLinked: false };
   } catch {
-    return [];
+    return { linked: [], notLinked: false };
   }
 }
 
@@ -2079,8 +2112,12 @@ export interface OwnClusterSnapshot {
  * fehlt der eigene Eintrag, passiert nichts.
  */
 export async function readOwnClusterDevices(): Promise<OwnClusterSnapshot> {
-  const linked = await listLinkedDevices();
+  const { linked, notLinked } = await fetchOwnCluster();
   const self = loadIdentity()?.deviceId;
+  // 2941e: Der Server hat geantwortet, und zwar über UNS: wir stehen nicht unter
+  // dem Anker. Das ist `missing` — die Liste dazu ist leer, und jeder Leser
+  // hängt ohnehin an `listed`. Nur der Hinweis (1131b) zählt es.
+  if (notLinked && self) return { devices: [], self: 'missing' };
   // Leere Antwort ist von „Registry nicht erreichbar" nicht unterscheidbar
   // (listLinkedDevices liefert bei Netzfehler und bei non-ok ebenfalls []).
   if (!linked.length || !self) return { devices: [], self: 'unanswered' };
@@ -2093,7 +2130,11 @@ export async function readOwnClusterDevices(): Promise<OwnClusterSnapshot> {
 export async function unlinkDevice(targetDeviceId: string): Promise<LinkedDevice[]> {
   const eudi = getEudiHash();
   const identity = loadIdentity();
-  if (!eudi || !identity) return [];
+  // 2941e: Ohne Anker oder Identität ist nichts entlinkt worden — das ist ein
+  // Fehlschlag, kein „übrig bleibt niemand". Mit `[]` lief die Geräte-Liste
+  // weiter, als wäre das Gerät entfernt: Vermerk „entfernt", Rotation, und beim
+  // eigenen Gerät das Leeren — ohne dass der Server je davon erfuhr.
+  if (!eudi || !identity) throw new Error('unlink_failed');
   const { signature, timestamp } = await signIdentityUnlink(identity, eudi, targetDeviceId);
   const resp = await fetch('/identity/unlink', {
     method: 'POST',

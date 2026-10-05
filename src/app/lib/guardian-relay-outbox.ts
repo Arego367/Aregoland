@@ -155,7 +155,7 @@ import { logGuardianOut, relayKind } from "@/app/lib/guardian-bridge-diag";
 import type { ExpiryRule } from "@/app/lib/delivery-pipeline";
 import { loadSpaceJoinWishes } from "@/app/lib/space-join-guardian";
 import { noteGuardianBitteReached, withdrawnGuardianBitte } from "@/app/lib/guardian-bitten";
-import { loadFskLevel } from "@/app/lib/child-lock";
+import { loadFskLevel, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 import { groupAdmission, heldGroupCreation, isGroupAdmittedByGuardian } from "@/app/lib/group-guardian-admission";
 
 /**
@@ -1488,4 +1488,51 @@ export function resetGuardianRelayOnlineState(): void {
 /** Nur für Tests: die Wartezeit auf eine Quittung verkürzen ({@link ACK_WAIT_MS}). */
 export function setGuardianRelayAckWaitForTests(ms: number): void {
   ackWaitMs = ms;
+}
+
+/**
+ * 2941: THE CHILD'S OWN PROFILE EDIT — sealed, live, never queued.
+ *
+ * Until 2941 this went as a plaintext server frame (`child_profile_self_edit`),
+ * and the server read the nickname. It now travels like every other message of
+ * the child: one envelope per guardian device inside `guardian_relay`; the
+ * server sees nothing but the envelope.
+ *
+ * Two rules from the CEO (step T, item 3):
+ *  - From FSK 12 on the child decides about its profile alone — nothing at all
+ *    goes to the guardians (self-determination, same line as `isChildSelfDetermined`).
+ *  - It is a courtesy notice, not a request: an offline guardian misses it and
+ *    that is accepted. So it is NOT put in the outbox (no `relay_id`, no ack, no
+ *    waiting copy of a name on the child device) — one send, or nothing.
+ *
+ * Returns true only if an envelope for every known guardian device went out.
+ */
+export async function sendChildProfileEditLive(nickname: string): Promise<boolean> {
+  if (loadFskLevel() >= SELF_DETERMINATION_FSK) return false;
+  const identity = loadIdentity();
+  if (!identity?.deviceId) return false;
+  const ws: WebSocket | null =
+    (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs ?? null;
+  if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+  const recipients = guardianRecipients();
+  if (!recipients.length) return false;
+  const payload = {
+    t: "child_profile_self_edit",
+    child_id: identity.deviceId,
+    nickname: nickname.slice(0, 64),
+  };
+  if (!guardianRelayPayloadFits(payload)) return false;
+  let sealed: string[];
+  try {
+    sealed = await sealForRecipients(recipients, payload);
+  } catch {
+    return false;
+  }
+  if (sealed.length !== recipients.length) return false;
+  try {
+    ws.send(JSON.stringify({ type: "guardian_relay", sealed }));
+    return true;
+  } catch {
+    return false;
+  }
 }

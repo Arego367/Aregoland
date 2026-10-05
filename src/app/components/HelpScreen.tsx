@@ -3,7 +3,7 @@ import { useTranslation } from "@/i18n/react";
 import { ChevronRight, MessageCircle, BookOpen, Shield, Phone, Activity, FileText, ScrollText } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import SettingsCard from "./SettingsCard";
-import { HELP_TARGET_EVENT, peekHelpTarget, takeHelpTarget, type HelpTarget } from "@/app/lib/help-target";
+import { HELP_TARGET_EVENT, peekHelpTarget, takeHelpTarget, peekHelpSubpage, takeHelpSubpage, type HelpTarget } from "@/app/lib/help-target";
 import { SUPPORT_WINDOW_SUBPAGE_EVENT } from "@/app/lib/support-tickets";
 
 const BedienungTab = lazy(() => import("./BedienungTab"));
@@ -18,29 +18,33 @@ type HelpSubmenu = "main" | "support" | "usage" | "securityFaq" | "emergency" | 
 
 interface HelpScreenProps {
   onBack: () => void;
-  initialBedienungFile?: string | null;
-  onInitialBedienungConsumed?: () => void;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
 }
 
-export default function HelpScreen({ onBack, initialBedienungFile, onInitialBedienungConsumed, onOpenProfile, onOpenQRCode, onOpenSettings }: HelpScreenProps) {
+export default function HelpScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings }: HelpScreenProps) {
   // 0 App Module.md 0.1.34: Der Hilfe-Verweis auf einer Seite merkt sein Ziel und
   // wechselt dann hierher. Wir holen es beim Aufbau ab — das Ereignis unten
   // käme zu früh, denn beim Antippen gibt es diese Seite noch gar nicht.
   const [helpTarget, setHelpTarget] = useState<HelpTarget | null>(() => peekHelpTarget());
-  const [active, setActive] = useState<HelpSubmenu>(helpTarget || initialBedienungFile ? "usage" : "main");
+  // 2941i: Notfall-Tab und Support-Fenster kommen auf demselben Weg — ein
+  // gemerktes Ziel, das beim Aufbau gelesen wird (help-target.ts).
+  const [active, setActive] = useState<HelpSubmenu>(() => peekHelpSubpage() ?? (helpTarget ? "usage" : "main"));
   const { t } = useTranslation();
 
-  // Das oben nur gelesene Ziel jetzt abräumen — es ist übernommen.
+  // Die oben nur gelesenen Ziele jetzt abräumen — sie sind übernommen.
   useEffect(() => {
     takeHelpTarget();
+    takeHelpSubpage();
   }, []);
 
   // Sub f (1070): Deep-Link-Event vom Intrusion-Alert öffnet direkt Notfall-Anlaufstellen
   useEffect(() => {
-    const handler = () => setActive("emergency");
+    const handler = () => {
+      takeHelpSubpage();
+      setActive("emergency");
+    };
     window.addEventListener("aregoland-open-emergency", handler);
     return () => window.removeEventListener("aregoland-open-emergency", handler);
   }, []);
@@ -63,7 +67,10 @@ export default function HelpScreen({ onBack, initialBedienungFile, onInitialBedi
 
   // 2729x: the toast of a new support answer leads here and into the window.
   useEffect(() => {
-    const handler = () => setActive("support");
+    const handler = () => {
+      takeHelpSubpage();
+      setActive("support");
+    };
     window.addEventListener(SUPPORT_WINDOW_SUBPAGE_EVENT, handler);
     return () => window.removeEventListener(SUPPORT_WINDOW_SUBPAGE_EVENT, handler);
   }, []);
@@ -89,12 +96,9 @@ export default function HelpScreen({ onBack, initialBedienungFile, onInitialBedi
       <Suspense fallback={<TabLoading />}>
         <BedienungTab
           onBack={goMain}
-          initialFile={helpTarget?.file ?? initialBedienungFile}
+          initialFile={helpTarget?.file}
           initialSection={helpTarget?.section}
-          onInitialFileConsumed={() => {
-            setHelpTarget(null);
-            onInitialBedienungConsumed?.();
-          }}
+          onInitialFileConsumed={() => setHelpTarget(null)}
           {...accountSlots}
         />
       </Suspense>

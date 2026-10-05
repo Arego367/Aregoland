@@ -214,6 +214,15 @@ await istTyp("gewöhnliche Web-Adresse", "https://example.org/", "link");
 await istTyp("blanker Text", "Hallo Welt", "unknown");
 await istTyp("leerer Scan", "   ", "unknown");
 await istTyp("fremdes base64 ohne bekannte Form", Buffer.from(JSON.stringify({ irgendwas: 1 })).toString("base64"), "unknown");
+// 2941i: Text, dessen Anfang nur zufällig sechs Code-Zeichen hat, geht nicht
+// als Einlöse-Versuch an den Server (ohne Netz hieße das sonst „offline").
+await istTyp("Domain mit sechs Code-Zeichen vor dem Punkt", "Panama.de", "unknown");
+await istTyp("kleingeschriebenes Wort aus Code-Zeichen", "garden", "unknown");
+{
+  const r = await classifyScanAsync("AB2CD3");
+  pruefe("blanker großgeschriebener Kurzcode (ältere App) bleibt Kontakt-Weg",
+    r.type === "contact-failed" && r.reason === "offline", JSON.stringify(r));
+}
 
 // ── Jede Sorte hat einen Namen ──────────────────────────────────────────────
 console.log("7) Jeder Typ hat einen Namen, den eine fremde Stelle aussprechen kann");

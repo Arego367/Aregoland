@@ -44,6 +44,10 @@ import androidx.core.content.ContextCompat
  */
 object IncomingCallNotifier {
     const val CALL_CHANNEL_ID = "aregoland_calls"
+    // 2941: Ruhezeit — gleicher Anruf, gleiche Anzeige (Banner/Vollbild/Annehmen),
+    // aber OHNE Klingelton und Vibration. Ein Kanal-Ton laesst sich pro
+    // Benachrichtigung nicht abstellen, darum ein zweiter, stummer Kanal.
+    const val CALL_CHANNEL_SILENT_ID = "aregoland_calls_silent"
     // Konstant: es kann immer nur ein eingehender Anruf zugleich klingeln.
     const val CALL_NOTIFICATION_ID = 0x0CA11
 
@@ -132,6 +136,8 @@ object IncomingCallNotifier {
     }
 
     private fun buildAndNotify(ctx: Context, room: String, callType: String, callerName: String?) {
+        // 2941: Ruhezeit wie in der App — der Anruf wird gezeigt, aber still.
+        val quiet = QuietHoursStore.isQuietNow(ctx)
         ensureCallChannel(ctx)
 
         val fullScreenPi = activityPendingIntent(ctx, REQ_FULLSCREEN, ACTION_CALL_INCOMING, room, callType)
@@ -148,7 +154,7 @@ object IncomingCallNotifier {
             .setImportant(true)
             .build()
 
-        val builder = NotificationCompat.Builder(ctx, CALL_CHANNEL_ID)
+        val builder = NotificationCompat.Builder(ctx, if (quiet) CALL_CHANNEL_SILENT_ID else CALL_CHANNEL_ID)
             .setSmallIcon(ctx.applicationInfo.icon)
             .setColor(ContextCompat.getColor(ctx, R.color.aregoland_blue))
             .setContentTitle(displayName)
@@ -180,6 +186,9 @@ object IncomingCallNotifier {
             // Ablehnen bleibt über die „Ablehnen"-Aktion der CallStyle möglich.
             .setContentIntent(acceptPi)
             .setFullScreenIntent(fullScreenPi, true)
+        // Vor API 26 gibt es keine Kanaele: Ton/Vibration hingen an der
+        // Benachrichtigung selbst — in der Ruhezeit ausdruecklich abstellen.
+        if (quiet) builder.setSilent(true)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             builder.setStyle(
@@ -241,6 +250,7 @@ object IncomingCallNotifier {
     private fun ensureCallChannel(ctx: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        ensureSilentCallChannel(nm, ctx)
         if (nm.getNotificationChannel(CALL_CHANNEL_ID) != null) return
 
         val ringtone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
@@ -264,6 +274,28 @@ object IncomingCallNotifier {
             nm.createNotificationChannel(channel)
         } catch (t: Throwable) {
             Log.w(TAG, "createNotificationChannel failed", t)
+        }
+    }
+
+    /** 2941: Stummer Zwilling des Anruf-Kanals fuer die Ruhezeit — gleiche
+     *  Wichtigkeit (Kopfzeile/Vollbild bleiben), aber ohne Ton und Vibration. */
+    private fun ensureSilentCallChannel(nm: NotificationManager, ctx: Context) {
+        if (nm.getNotificationChannel(CALL_CHANNEL_SILENT_ID) != null) return
+        val channel = NotificationChannel(
+            CALL_CHANNEL_SILENT_ID,
+            ctx.getString(R.string.call_channel_silent_name),
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = ctx.getString(R.string.call_channel_silent_desc)
+            setSound(null, null)
+            enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            setShowBadge(true)
+        }
+        try {
+            nm.createNotificationChannel(channel)
+        } catch (t: Throwable) {
+            Log.w(TAG, "createNotificationChannel (silent) failed", t)
         }
     }
 }

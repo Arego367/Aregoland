@@ -21,8 +21,8 @@
  * Wer Absender (Stufe „sender") oder Inhalt (Stufe „full") sehen will, stellt es
  * hoch — dann MUSS der Absender Name/Text im Push mitschicken, das läuft bewusst
  * über Google (Server formt die system-angezeigte Meldung danach). Das HOCHstellen
- * ist weiterhin mit Forensik-Hinweis bestätigt. Die Anzeige-Stufe wird bei jeder
- * Änderung an den Server gespiegelt (siehe collectPushPrefs / /push/register).
+ * ist weiterhin mit Forensik-Hinweis bestätigt. Die Anzeige-Stufe bleibt auf dem
+ * Gerät (2941c: der frühere Spiegel an /push/register las der Server nie).
  *
  * 459h (Aras-Entscheidung): Dieses Hochstellen ist ein Opt-in NUR für
  * FSK-18-verifizierte Konten. Alle anderen Konten sehen die Chat-Vorschau-Auswahl
@@ -30,7 +30,7 @@
  * (zuverlässig anonym) — auch wenn lokal eine höhere Stufe gespeichert ist (z.B.
  * ein vom FSK-18-Stand zurückgestuftes Konto). Die wirksame Stufe liefert
  * `effectiveChatPreviewLevel()`; alle Pfade, die wirklich etwas verraten
- * (collectPushPrefs → Server, use-p2p-handlers → native Meldung), gehen darüber.
+ * (use-p2p-handlers → native Meldung), gehen darüber.
  *
  * Anruf-Name bleibt EIN Schalter (an/aus). Die Chat-Vorschau ist seit 448aq eine
  * 3-Stufen-Auswahl (wie Signal): nichts / nur Name / Name + Inhalt.
@@ -134,13 +134,6 @@ export function loadNotifContentSettings(): NotifContentSettings {
 export function saveNotifContentSettings(settings: NotifContentSettings): void {
   if (typeof localStorage === "undefined") return;
   writeLocal(NOTIF_CONTENT_KEY, JSON.stringify(settings));
-  // 459f: Anzeige-Stufe ist Teil der server-seitigen Push-Formung → Token mit der
-  // frischen Stufe neu registrieren (z.B. Opt-in auf „Absender"/„Inhalt").
-  try {
-    if (typeof window !== "undefined") window.dispatchEvent(new Event("aregoland-push-prefs-changed"));
-  } catch {
-    /* kein window */
-  }
 }
 
 /** Anrufer-Namen in der Anruf-Benachrichtigung zeigen? */

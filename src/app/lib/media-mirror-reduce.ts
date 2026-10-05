@@ -252,14 +252,19 @@ async function evictColdestCache(toFree: number): Promise<number> {
  *
  * Mit Erlaubnis passiert hier nichts — dann räumt die App ja und braucht den
  * Nutzer nicht zu behelligen.
+ *
+ * 2941h: Auch OHNE Sicherungs-Lauf (`cloudOff`: Cloud-Abgleich aus). Bis hierher
+ * hing der Hinweis allein am Ende eines Laufs — wer keine Cloud nutzt, erfuhr nie,
+ * dass sein Gerät voll wird. Die Erlaubnis zählt dann nicht: ohne eigene Cloud
+ * hat die App nichts, was sie sicher reduzieren dürfte.
  */
-export async function noticeIfDeviceStorageTight(): Promise<void> {
+export async function noticeIfDeviceStorageTight(opts: { cloudOff?: boolean } = {}): Promise<void> {
   try {
-    if (mayReplaceOriginalWithPreview()) return;
+    if (!opts.cloudOff && mayReplaceOriginalWithPreview()) return;
     await refreshStorageEstimate(); // erst fragen, dann behaupten
     const { usageBytes, quotaBytes } = getStoragePersistState();
     if (!isDeviceStorageTight(usageBytes, quotaBytes)) return;
-    noticeCleanupNotAllowed();
+    noticeCleanupNotAllowed(opts);
   } catch {
     /* Ein Hinweis ist Kür — nie ein Grund, den Sicherungs-Lauf zu stören. */
   }

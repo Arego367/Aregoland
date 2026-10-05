@@ -74,6 +74,7 @@ async function getVapidPublicKey(): Promise<string | null> {
 async function registerSubscription(
   deviceId: string,
   signingKey: SigningKey,
+  publicKeyJwk: JsonWebKey,
   subscription: PushSubscription,
 ): Promise<boolean> {
   const token = JSON.stringify(subscription.toJSON());
@@ -82,7 +83,10 @@ async function registerSubscription(
   const resp = await fetch(`${SIGNALING_BASE_URL}/push/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ device_id: deviceId, token, provider: 'webpush', signature, timestamp }),
+    // 2941c: public_key_jwk wie beim FCM-Weg (424l) — die Registrierung läuft
+    // beim Start oft BEVOR der WebSocket steht; mit dem Schlüssel prüft der
+    // Server gegen den Fingerabdruck der device_id statt gegen die offene WS.
+    body: JSON.stringify({ device_id: deviceId, token, provider: 'webpush', signature, timestamp, public_key_jwk: publicKeyJwk }),
   });
   return resp.ok;
 }
@@ -98,6 +102,7 @@ async function registerSubscription(
 export async function ensureWebPushSubscription(
   deviceId: string,
   signingKey: SigningKey,
+  publicKeyJwk: JsonWebKey,
 ): Promise<boolean> {
   try {
     if (!isWebPushSupported()) return false;
@@ -114,7 +119,7 @@ export async function ensureWebPushSubscription(
         applicationServerKey: urlBase64ToUint8Array(key),
       });
     }
-    return await registerSubscription(deviceId, signingKey, sub);
+    return await registerSubscription(deviceId, signingKey, publicKeyJwk, sub);
   } catch {
     return false;
   }
@@ -128,6 +133,7 @@ export async function ensureWebPushSubscription(
 export async function disableWebPushSubscription(
   deviceId: string,
   signingKey: SigningKey,
+  publicKeyJwk: JsonWebKey,
 ): Promise<void> {
   try {
     if (!isWebPushSupported()) return;
@@ -140,7 +146,7 @@ export async function disableWebPushSubscription(
     await fetch(`${SIGNALING_BASE_URL}/push/register`, {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ device_id: deviceId, token, signature, timestamp }),
+      body: JSON.stringify({ device_id: deviceId, token, signature, timestamp, public_key_jwk: publicKeyJwk }),
     }).catch(() => {});
     await sub.unsubscribe().catch(() => {});
   } catch {

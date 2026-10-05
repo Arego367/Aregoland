@@ -18,7 +18,7 @@ import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
 import LiveRegion from "../LiveRegion";
 import type { UserIdentity } from "@/app/auth/identity";
-import { analyzeGdprMedia, downloadGdprArchive, type GdprMediaAnalysis } from "@/app/lib/gdpr-export";
+import { ACTIVE_PART, analyzeGdprMedia, downloadGdprArchive, type GdprMediaAnalysis, type GdprOtherChoice } from "@/app/lib/gdpr-export";
 
 interface Props {
   open: boolean;
@@ -33,6 +33,12 @@ interface Props {
   onExported?: () => void;
   /** 2099b: `"stacked"` when a dialog opens this one (0.1.8). */
   layer?: Layer;
+  /**
+   * 2941at: the rescue before „Lokal löschen" chose which profiles go into the
+   * archive. Absent = the active profile alone, as everywhere else. The media
+   * counts below then cover every chosen profile.
+   */
+  parts?: { includeActive: boolean; others: readonly GdprOtherChoice[] };
 }
 
 type Phase = "analyzing" | "ready" | "building" | "error";
@@ -44,7 +50,7 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-export default function GdprExportDialog({ open, onClose, identity, onExported, layer }: Props) {
+export default function GdprExportDialog({ open, onClose, identity, onExported, layer, parts }: Props) {
   const { t } = useTranslation();
   const [phase, setPhase] = useState<Phase>("analyzing");
   const [analysis, setAnalysis] = useState<GdprMediaAnalysis | null>(null);
@@ -59,10 +65,15 @@ export default function GdprExportDialog({ open, onClose, identity, onExported, 
     setAnalysis(null);
     setPhotos(true);
     setVoice(true);
-    analyzeGdprMedia()
+    const sources = parts
+      ? [...(parts.includeActive ? [ACTIVE_PART] : []), ...parts.others.map((o) => o.source)]
+      : [ACTIVE_PART];
+    analyzeGdprMedia(sources)
       .then((a) => { if (alive) { setAnalysis(a); setPhase("ready"); } })
       .catch(() => { if (alive) setPhase("error"); });
     return () => { alive = false; };
+    // `parts` is fixed by the caller while the dialog stands; read on opening.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const building = phase === "building";
@@ -71,7 +82,7 @@ export default function GdprExportDialog({ open, onClose, identity, onExported, 
     if (!analysis) return;
     setPhase("building");
     try {
-      await downloadGdprArchive(identity, { photos, voice }, analysis);
+      await downloadGdprArchive(identity, { photos, voice }, analysis, parts);
       onExported?.();
       onClose();
     } catch {
@@ -87,15 +98,15 @@ export default function GdprExportDialog({ open, onClose, identity, onExported, 
     analysis.file.count === 0;
 
   /**
-   * 1178: Der Export holt zwei Teile vom Server und signiert für jeden einzeln.
-   * Bei einem Passkey-Konto ist jede Signatur eine eigene Abfrage — das Gerät
-   * fragt also zweimal. Ohne ein Wort davor liest sich die zweite Abfrage wie
-   * „die erste hat nicht geklappt", und wer sie wegdrückt, verliert genau die
-   * Kategorie, die dann im Archiv als Lücke steht. Nur hier: Android-Keystore
-   * (`setUserAuthenticationRequired(false)`) und der Software-Schlüssel
+   * 1178: Bei einem Passkey-Konto ist jede Signatur eine eigene Abfrage. Seit
+   * 1375j holt der Export nur noch EINEN Teil vom Server — das Gerät fragt also
+   * einmal (2941j: hier stand bis dahin noch „zweimal"). Ohne ein Wort davor
+   * liest sich die Abfrage wie ein Fehler, und wer sie wegdrückt, verliert genau
+   * den Server-Teil, der dann im Archiv als Lücke steht. Nur hier: Android-
+   * Keystore (`setUserAuthenticationRequired(false)`) und der Software-Schlüssel
    * signieren ohne Dialog — dort wäre der Satz schlicht falsch.
    */
-  const asksTwice = identity?.keyType === "webauthn";
+  const asksForFingerprint = identity?.keyType === "webauthn";
 
   return (
     <CenteredDialog open={open} onClose={onClose} dismissable={!building} size="md" layer={layer}>
@@ -181,11 +192,11 @@ export default function GdprExportDialog({ open, onClose, identity, onExported, 
               )}
             </>
           )}
-          {/* Steht außerhalb der Medien-Weiche: die zwei Abfragen kommen auch,
-              wenn der Medien-Speicher nicht lesbar ist. */}
-          {asksTwice && (
+          {/* Steht außerhalb der Medien-Weiche: die Abfrage kommt auch, wenn
+              der Medien-Speicher nicht lesbar ist. */}
+          {asksForFingerprint && (
             <NoticeBox tone="info" icon={<Fingerprint size={14} aria-hidden="true" />}>
-              {t("settings.gdprExportTwoPrompts")}
+              {t("settings.gdprExportOnePrompt")}
             </NoticeBox>
           )}
         </div>

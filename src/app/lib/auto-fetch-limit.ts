@@ -24,7 +24,7 @@
  */
 
 import { loadIdentity } from "@/app/auth/identity";
-import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { writeLocal, readLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 
 const KEY_PREFIX = "aregoland.autofetch.limit.v1.";
 
@@ -77,7 +77,9 @@ export function loadAutoFetchLimit(): AutoFetchLimit {
   const key = limitKey();
   if (!key) return AUTO_FETCH_DEFAULT_BYTES;
   try {
-    const raw = localStorage.getItem(key);
+    // 2941f: durch die Tür — ein vom Speicher abgelehnter, vom Nachhol-Brett
+    // aufgefangener Stand ist die Wahl, die gilt (wie `transfer-gate.ts`).
+    const raw = readLocal(key);
     if (raw === null) return AUTO_FETCH_DEFAULT_BYTES;
     if (raw === NEVER_ASK) return AUTO_FETCH_UNLIMITED;
     if (raw === ALWAYS_ASK) return AUTO_FETCH_NONE;

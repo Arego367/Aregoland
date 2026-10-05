@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Download, ExternalLink } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
+import { useFocusTrap } from "@/app/hooks/use-focus-trap";
 import { useVersionSync } from "@/app/lib/version-sync";
 import { openPlayStore } from "@/app/lib/native/bridge";
 
@@ -24,11 +25,17 @@ import { openPlayStore } from "@/app/lib/native/bridge";
  *
  * EAA: role=alertdialog, fokussierter Aktions-Knopf, Kontrast WCAG-AA, Touch-
  * Ziel ≥ 44 px, Tastatur-bedienbar (Enter/Space lösen die Bridge aus).
+ *
+ * 2941j: Der Tab-Fokus bleibt im Zwang (`useFocusTrap`); was darunter liegt,
+ * legt App.tsx still (`updateBlocksScreen`). Steht die Geräte-Sperre darüber
+ * (`covered`), fängt sie den Fokus, nicht dieser Zwang.
  */
-export default function NativeUpdateRequiredScreen() {
+export default function NativeUpdateRequiredScreen({ covered = false }: { covered?: boolean }) {
   const { t } = useTranslation();
   const { nativeState, nativeLocalCode, nativeLatestCode } = useVersionSync();
   const [opening, setOpening] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef, nativeState === "hard" && !covered);
 
   if (nativeState !== "hard") return null;
 
@@ -49,11 +56,13 @@ export default function NativeUpdateRequiredScreen() {
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="native-update-required-title"
       aria-describedby="native-update-required-desc"
-      className="inset-gate z-[81] bg-background flex items-center justify-center safe-area"
+      className="inset-gate z-[81] bg-background flex items-center justify-center safe-area focus:outline-none"
     >
       <div className="bg-background border border-accent/30 rounded-2xl p-6 w-full max-w-md shadow-2xl text-center">
         {/* Text-first (Support #78): Titel + Erklärung ganz oben, damit sie ohne

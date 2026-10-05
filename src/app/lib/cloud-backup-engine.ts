@@ -1288,6 +1288,12 @@ export function applyCategory(
     if (RESTORE_NEVER_KEYS.has(k)) { dropped.push(k); continue; }
     if (!opts.allowAccountKeys && RESTORE_ACCOUNT_ONLY_KEYS.has(k)) { dropped.push(k); continue; }
     if (!isRestorableBackupKey(k)) { dropped.push(k); continue; }
+    // 2941j: Die Konto-Anker landen nur in einem LEEREN Platz. Das Paket trägt
+    // die Identität (samt privatem Schlüssel) des Geräts, das es zuletzt
+    // geschrieben hat — auf einem Gerät mit eigener Identität machte das Rückspiel
+    // es sonst zum Doppel jenes Geräts. Was hier schon liegt, bleibt; das ist
+    // kein Verlust (weder `rejected` noch `dropped`).
+    if (RESTORE_ACCOUNT_ONLY_KEYS.has(k) && store.getItem(k)) continue;
     // Nur zaehlen, was WIRKLICH liegt (1409g). `rejected` ist keine Nebensache:
     // ein halb zurueckgeholtes Paket darf nicht als erledigt vermerkt werden,
     // sonst holt es niemand je nach.

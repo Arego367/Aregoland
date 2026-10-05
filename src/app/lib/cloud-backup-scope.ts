@@ -77,6 +77,13 @@ export interface CloudBackupTileScope {
   photos: boolean;
   /** Sprachnachrichten dieser Kachel (nur bei Kacheln, die welche haben). */
   voice: boolean;
+  /**
+   * Nur Kachel `kreis`: hat die Person den Foto-Schalter wirklich selbst gesetzt?
+   * Vor dem Schalter stand dort `photos: false` als bloßer Default-Rest, obwohl
+   * die Kreis-Medien immer mitgesichert wurden. Ohne diese Marke gilt der
+   * gespeicherte Wert nicht — kein Umzug, alte Stände laden weiter Medien hoch.
+   */
+  photosChosen?: boolean;
 }
 
 export type CloudBackupScope = Record<CloudBackupTileId, CloudBackupTileScope>;
@@ -93,6 +100,8 @@ export interface CloudBackupTileDef {
   hasPhotos?: boolean;
   /** Hat die Kachel Sprachnachrichten? Sonst erscheint der Schalter nicht. */
   hasVoice?: boolean;
+  /** Foto-Schalter erst ab `photosChosen` gültig; davor gilt „an" (siehe dort). */
+  photosNeedChoice?: boolean;
   /** Größen-/Platz-Hinweis (i18n-Schlüssel) an den Medien-Schaltern. */
   sizeHintKey?: string;
 }
@@ -129,7 +138,8 @@ export const CLOUD_BACKUP_TILES: CloudBackupTileDef[] = [
   { id: 'calendar', labelKey: 'cloudScopeTileCalendar', descKey: 'cloudScopeTileCalendarDesc',
     categories: ['calendar', 'tasks'], default: ON },
   { id: 'kreis', labelKey: 'cloudScopeTileKreis', descKey: 'cloudScopeTileKreisDesc',
-    categories: ['kreis'], default: ON },
+    categories: ['kreis'], default: { backup: true, load: true, photos: true, voice: false },
+    hasPhotos: true, photosNeedChoice: true },
   { id: 'diary', labelKey: 'cloudScopeTileDiary', descKey: 'cloudScopeTileDiaryDesc',
     categories: ['diary'], default: { backup: true, load: true, photos: true, voice: true },
     hasPhotos: true, hasVoice: true, sizeHintKey: 'cloudScopeTileDiarySize' },
@@ -171,7 +181,7 @@ export function tileOfCategory(id: string): CloudBackupTileDef | null {
  * Medien-Schalter ihrer Kachel. Die anderen Kategorien der Kachel (Kontakte,
  * Chat-Texte) hängen allein an `backup`/`load`.
  */
-const MEDIA_CATEGORIES = new Set<CloudBackupCategoryId>(['chatMedia', 'spaceChatMedia', 'diary']);
+const MEDIA_CATEGORIES = new Set<CloudBackupCategoryId>(['chatMedia', 'spaceChatMedia', 'diary', 'kreis']);
 
 /**
  * Derselbe Schlüssel wie vor dem Kachel-Schnitt — der Inhalt wird beim ersten
@@ -226,7 +236,7 @@ function migrateLegacyScope(parsed: Record<string, { backup?: boolean; load?: bo
       const votes = tile.categories.map((c) => was(c, dir)).filter((v): v is boolean => v !== undefined);
       if (votes.length) out[tile.id][dir] = votes.some(Boolean);
     }
-    if (tile.hasPhotos || tile.hasVoice) {
+    if ((tile.hasPhotos || tile.hasVoice) && !tile.photosNeedChoice) {
       const mediaOn =
         tile.id === 'diary'
           ? (was('diary', 'backup') ?? true)
@@ -248,7 +258,7 @@ export function getCloudBackupScope(): CloudBackupScope {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return base;
-    const parsed = JSON.parse(raw) as Record<string, { backup?: boolean; load?: boolean; photos?: boolean; voice?: boolean }>;
+    const parsed = JSON.parse(raw) as Record<string, { backup?: boolean; load?: boolean; photos?: boolean; voice?: boolean; photosChosen?: boolean }>;
     if (isLegacyShape(parsed)) {
       const migrated = migrateLegacyScope(parsed);
       // Gleich festschreiben: sonst liefe die Umrechnung bei jedem Lesen erneut
@@ -262,8 +272,11 @@ export function getCloudBackupScope(): CloudBackupScope {
         base[tile.id] = {
           backup: typeof stored.backup === 'boolean' ? stored.backup : tile.default.backup,
           load: typeof stored.load === 'boolean' ? stored.load : tile.default.load,
-          photos: typeof stored.photos === 'boolean' ? stored.photos : tile.default.photos,
+          photos: tile.photosNeedChoice && stored.photosChosen !== true
+            ? tile.default.photos
+            : typeof stored.photos === 'boolean' ? stored.photos : tile.default.photos,
           voice: typeof stored.voice === 'boolean' ? stored.voice : tile.default.voice,
+          ...(tile.photosNeedChoice && stored.photosChosen === true ? { photosChosen: true } : {}),
         };
       }
     }
@@ -283,6 +296,9 @@ export function setCloudBackupTile(
 ): CloudBackupScope {
   const scope = getCloudBackupScope();
   scope[id] = { ...scope[id], ...patch };
+  if (patch.photos !== undefined && CLOUD_BACKUP_TILES.find((t) => t.id === id)?.photosNeedChoice) {
+    scope[id].photosChosen = true;
+  }
   setCloudBackupScope(scope);
   return scope;
 }

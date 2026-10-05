@@ -88,6 +88,7 @@ import {
 } from "@/app/auth/eudi-recovery";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 import { recordContact } from "@/app/auth/security-lock";
+import { postFlagCheck } from "@/app/auth/device-revocation";
 
 /** Merker: bis zu welchem Stand eine Stilllegung hier schon aufgesperrt wurde. */
 export const SUSPENSION_SEEN_KEY = localKey("aregoland_device_suspension_seen", {
@@ -297,13 +298,13 @@ export async function maybeCheckSuspension(opts?: { force?: boolean }): Promise<
   // wiese die Anfrage ohnehin ab.
   if (isDeviceLocked()) return;
 
+  // 2941e: Das Flag bekommt nur das Gerät selbst — es trägt Aussteller-ID und
+  // Nachweis-Fingerabdruck. Derselbe Ausweis wie beim Widerruf (`postFlagCheck`);
+  // ohne Nachweis bleibt die Drossel offen und der Wächter fragt erneut.
   let flag: SuspensionFlag | null = null;
   try {
-    const resp = await fetch("/identity/suspension-check", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ device_id: identity.deviceId }),
-    });
+    const resp = await postFlagCheck("/identity/suspension-check", identity, "device-suspension-check");
+    if (!resp) { lastCheckAt = 0; return; }
     if (!resp.ok) return; // Server-Fehler → nie sperren.
     // 1301d: DER KONTAKT-STEMPEL DER VERLUST-SPERRE (574f, Schalter 2) — hier,
     // weil der Server GEANTWORTET hat. Das ist der Unterschied zu vorher: bis

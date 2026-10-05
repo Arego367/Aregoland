@@ -14,6 +14,8 @@
     <!-- Anruf-Benachrichtigungskanal -->
     <string name="call_channel_name">Anrufe</string>
     <string name="call_channel_desc">Klingelt bei eingehenden Anrufen — auch auf dem Sperrbildschirm.</string>
+    <string name="call_channel_silent_name">Anrufe (Ruhezeit)</string>
+    <string name="call_channel_silent_desc">Zeigt eingehende Anrufe in deinen Ruhezeiten — ohne Klingelton und Vibration.</string>
 
     <!-- Eingehender-Anruf-Benachrichtigung + Sperrbildschirm-Deckblatt -->
     <string name="call_incoming_title">Eingehender Anruf</string>

@@ -34,12 +34,13 @@
 import { useState, useEffect, useMemo } from "react";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadSpaces } from "@/app/lib/spaces-domain";
+import { getActiveProfileId, listProfiles } from "@/app/lib/profiles";
 import NoticeBox from "../NoticeBox";
 import LiveRegion from "../LiveRegion";
 import { Check } from "lucide-react";
 import { Users, Trash2, HardDrive, Loader2 } from "lucide-react";
 import { markMyProfileDeleted } from "@/app/lib/shared-contact-profiles";
-import { deleteAccountOnServer, wipeLocalCacheKeepIdentity } from "@/app/auth/account-deletion";
+import { deleteAccountOnServer, wipeLocalCacheKeepIdentity, type DeleteAccountResult } from "@/app/auth/account-deletion";
 import {
   CenteredAlertDialog,
   AlertDialogTitle,
@@ -59,7 +60,7 @@ interface Props {
   t: (key: string, opts?: Record<string, unknown>) => string;
   isOpen: boolean;
   onToggle: () => void;
-  onResetAccount?: () => void;
+  onResetAccount?: () => Promise<DeleteAccountResult>;
 }
 
 export default function DataDeletionSection({ t, isOpen, onToggle, onResetAccount }: Props) {
@@ -115,11 +116,13 @@ export default function DataDeletionSection({ t, isOpen, onToggle, onResetAccoun
   );
 }
 
-// Account deletion: two-step confirmation, server-side deletion. The local wipe
-// is done by `onResetAccount` (App.tsx) — it announces the account deletion to
-// the contacts over the profile_share channel first (which needs the contacts
-// and connections that are still there), so no separate wipeLocalAccount() here.
-function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => void; t: (key: string, opts?: Record<string, unknown>) => string }) {
+// Account deletion: two-step confirmation, then `onResetAccount` (App.tsx) runs
+// the whole rest — farewell, `deleteAccountOnServer`, local wipe, reload — and
+// hands back the server's answer when it failed. 2941f: the farewell has to go
+// BEFORE the server call (the call closes the sockets it would travel on), and
+// only App holds the connections, so the call moved there with it. Without the
+// callback the row still deletes on the server alone.
+function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => Promise<DeleteAccountResult>; t: (key: string, opts?: Record<string, unknown>) => string }) {
 
   // 1617 Schritt AF Punkt 4 (**P14**): Wer Gründer eines Hauses ist, erfährt
   // HIER, dass eine laufende Gründer-Übertragung mit dieser Löschung verfällt —
@@ -168,18 +171,19 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => v
   // `rescue` is a dialog of its own, so the confirmation dialog steps aside for
   // it instead of standing open and empty behind it.
   const open = step !== 'idle' && step !== 'rescue';
-  const setOpen = (next: boolean) => { if (!next) { setStep('idle'); setErrorMsg(''); } };
+  // 2941f: no way out while the deletion runs — closing reset the state to
+  // `idle` and the running call came back to a row that showed nothing.
+  const setOpen = (next: boolean) => { if (!next && step !== 'deleting') { setStep('idle'); setErrorMsg(''); } };
 
   const handleFinalConfirm = async () => {
     setStep('deleting');
     setErrorMsg('');
-    const result = await deleteAccountOnServer();
+    const result = onResetAccount ? await onResetAccount() : await deleteAccountOnServer();
     if (!result.ok) {
       setErrorMsg(result.error);
       setStep('failed');
       return;
     }
-    onResetAccount?.();
   };
 
   return (
@@ -296,11 +300,28 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => v
 }
 
 function DeleteRowLocalDelete({ t }: { t: (key: string, opts?: Record<string, unknown>) => string }) {
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
+  // 2941f: `confirm → rescue → running`, the same order as „Konto löschen". This
+  // is a wipe the person presses, and the card promises the one rescue step in
+  // front of every such wipe (2.4.28a) — here it was missing.
+  const [step, setStep] = useState<'idle' | 'confirm' | 'rescue' | 'running'>('idle');
+  const busy = step === 'running';
+
+  // 2941f: the other profiles on this device go too (`localStorage.clear`
+  // takes their `__p_*` snapshots, keys included), so the dialog names them —
+  // counted once per opening. 2941at: the rescue step after it offers them
+  // all in one archive (`withOtherProfiles`).
+  const otherProfiles = useMemo(() => {
+    if (step !== 'confirm') return 0;
+    try {
+      const active = getActiveProfileId();
+      return listProfiles().filter((p) => p.id !== active).length;
+    } catch {
+      return 0;
+    }
+  }, [step]);
 
   const handleConfirm = async () => {
-    setBusy(true);
+    setStep('running');
     await wipeLocalCacheKeepIdentity();
     window.location.reload();
   };
@@ -314,10 +335,10 @@ function DeleteRowLocalDelete({ t }: { t: (key: string, opts?: Record<string, un
         actionLabel={t('settings.localDeleteBtn')}
         actionAriaLabel={t('settings.localDeleteAction')}
         actionVariant="warn"
-        onAction={() => setOpen(true)}
+        onAction={() => setStep('confirm')}
       />
 
-      <CenteredAlertDialog open={open} onOpenChange={(next) => { if (!busy) setOpen(next); }}>
+      <CenteredAlertDialog open={step === 'confirm' || busy} onOpenChange={(next) => { if (!next && !busy) setStep('idle'); }}>
         <div className="flex justify-center mb-4">
           <div className="bg-warning-soft p-4 rounded-2xl">
             <HardDrive size={32} className="text-warning" />
@@ -331,8 +352,13 @@ function DeleteRowLocalDelete({ t }: { t: (key: string, opts?: Record<string, un
             <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-6">
               {t('settings.localDeleteConfirmDesc')}
             </AlertDialogDescription>
+            {otherProfiles > 0 && (
+              <NoticeBox tone="warning" className="mb-6">
+                {t('settings.localDeleteOtherProfilesRescue', { count: otherProfiles })}
+              </NoticeBox>
+            )}
             <div className="flex flex-col gap-2">
-              <Button variant="warn" onClick={handleConfirm} block>
+              <Button variant="warn" onClick={() => setStep('rescue')} block>
                 {t('settings.localDeleteConfirmBtn')}
               </Button>
               <AlertDialogCancel asChild>
@@ -353,6 +379,14 @@ function DeleteRowLocalDelete({ t }: { t: (key: string, opts?: Record<string, un
           </>
         )}
       </CenteredAlertDialog>
+
+      <RescueBeforeWipeDialog
+        open={step === 'rescue'}
+        keepsAccount
+        withOtherProfiles
+        onProceed={() => { void handleConfirm(); }}
+        onCancel={() => setStep('idle')}
+      />
     </>
   );
 }

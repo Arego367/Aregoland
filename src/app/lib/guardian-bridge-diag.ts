@@ -57,7 +57,12 @@ import { logDiag } from "@/app/lib/diagnostics";
 /** Die Sorte einer Bitte — der `t`-Wert des Umschlags, oder `?` wenn keiner dastand. */
 export function relayKind(payload: unknown): string {
   const t = (payload && typeof payload === "object" ? (payload as Record<string, unknown>).t : null);
-  return typeof t === "string" && t ? t : "?";
+  // 2941i: Nur die Gestalt eines Sorten-Namens kommt in den teilbaren
+  // Mitschnitt. `t` setzt der Absender — bei einer unbekannten Sorte stand
+  // sonst jeder beliebige Text (lang, mit Namen, mit Zeilenumbruch) wörtlich
+  // in der Diagnose, die zum Weitergeben gebaut ist.
+  if (typeof t !== "string" || !t) return "?";
+  return /^[a-z][a-z0-9_]{0,47}$/.test(t) ? t : "(ungültige Sorte)";
 }
 
 /**

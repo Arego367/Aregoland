@@ -89,6 +89,7 @@ import {
   cancelTaskReminder,
 } from "@/app/lib/reminder-scheduler";
 import { firePushTrigger } from "@/app/lib/push-triggers";
+import i18n from "@/i18n/i18n";
 import { writeLocal } from "@/app/lib/local-store";
 import { deleteAttachmentsForGroup } from "@/app/lib/group-attachments";
 import { noteWithdrawalEcho } from "@/app/lib/withdrawal-echo";
@@ -832,7 +833,7 @@ export function markTaskDone(id: string, date?: string): Task | undefined {
       if (!isTaskVisible(after, afterAll, today)) continue;
       firePushTrigger("task_threshold_reached", {
         title: after.title,
-        body: `Diese Aufgabe ist jetzt fällig.`,
+        body: i18n.t('settings.pushTriggerThresholdReached'),
         tag: `aregoland-trigger-${after.id}`,
       });
     }
@@ -1229,7 +1230,7 @@ export function resolveCascadeUp(taskId: string): Task | undefined {
     // Trigger 7 (1155e): Parent ist durch Sub-Cascade automatisch fertig.
     firePushTrigger("task_parent_auto_done", {
       title: updated.title,
-      body: `Alle Unteraufgaben sind erledigt — Hauptaufgabe ist fertig.`,
+      body: i18n.t('settings.pushTriggerParentAutoDone'),
       tag: `aregoland-cascade-${updated.id}`,
     });
   }

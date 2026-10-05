@@ -109,8 +109,13 @@ export function getSecurityLockSettings(): SecurityLockSettings {
   }
 }
 
-export function setSecurityLockSettings(next: SecurityLockSettings): void {
-  writeLocal(STORAGE_KEY, JSON.stringify(next));
+/**
+ * `false` = nicht abgelegt (Speicher voll/gesperrt, 2941j). Dann passiert auch
+ * sonst nichts — kein Stempel, kein gelöster Riegel —, und der Aufrufer lässt
+ * den Schalter stehen, statt eine Sperre anzuzeigen, die beim Neustart fehlt.
+ */
+export function setSecurityLockSettings(next: SecurityLockSettings): boolean {
+  if (!writeLocal(STORAGE_KEY, JSON.stringify(next))) return false;
   // Beim Einschalten von Schalter 2 sofort einen Kontakt-Stempel setzen, falls
   // noch keiner existiert — sonst würde „seit Anbeginn kein Kontakt" die App
   // augenblicklich sperren (Abwesenheit eines Bezugspunkts ist KEIN Verlust).
@@ -133,6 +138,7 @@ export function setSecurityLockSettings(next: SecurityLockSettings): void {
   } catch {
     // kein window (SSR/Test) — egal, der Aufrufer hat den State ohnehin lokal.
   }
+  return true;
 }
 
 /** Ist mindestens ein geräteverlust-Schalter aktiv? (Sonst nie sperren.) */
@@ -157,7 +163,9 @@ let lastStampAt = 0;
  */
 export function recordContact(): void {
   const now = Date.now();
-  if (now - lastStampAt < 2000) return;
+  // 2941j: nur drosseln, solange die Uhr vorwärts läuft — nach einem
+  // Zurückstellen muss der nächste echte Kontakt den Stempel heilen können.
+  if (now >= lastStampAt && now - lastStampAt < 2000) return;
   lastStampAt = now;
   writeLocal(LAST_CONTACT_KEY, String(now));
   try {
@@ -168,7 +176,7 @@ export function recordContact(): void {
 }
 
 /** Zeitstempel (ms) des letzten gültigen Kontakts, oder 0 wenn noch keiner. */
-export function getLastContactStamp(): number {
+function getLastContactStamp(): number {
   try {
     const raw = localStorage.getItem(LAST_CONTACT_KEY);
     const n = raw ? parseInt(raw, 10) : 0;
@@ -177,6 +185,9 @@ export function getLastContactStamp(): number {
     return 0;
   }
 }
+
+/** Wie weit der letzte Kontakt „in der Zukunft" liegen darf, ehe die Uhr als zurückgestellt gilt (2941j). */
+const CLOCK_BACK_TOLERANCE_MS = 10 * 60_000;
 
 /**
  * Schalter 2: ist der letzte gültige Kontakt länger her als das Fenster?
@@ -192,7 +203,14 @@ export function isContactStale(windowMs: number): boolean {
     recordContact();
     return false;
   }
-  return Date.now() - last >= windowMs;
+  const now = Date.now();
+  // 2941j: Uhr zurückgestellt? Dann war „jetzt minus Stempel" negativ und die
+  // Sperre griff NIE — wer das Gerät hat, stellt die Uhr vor den letzten Kontakt
+  // und ist durch. Ein Stempel deutlich in der Zukunft zählt darum als
+  // abgelaufen. Die Spanne fängt das übliche Nachstellen einer Uhr (Sekunden bis
+  // Minuten) ab; heilt sich wie jedes Ablaufen mit dem nächsten Kontakt.
+  if (last - now > CLOCK_BACK_TOLERANCE_MS) return true;
+  return now - last >= windowMs;
 }
 
 // ── Eskalation von Schalter 2: der eingerastete Riegel (1011c) ────────────────
@@ -227,7 +245,7 @@ export function latchLastContactLock(): void {
 }
 
 /** Riegel aufheben. Ruft NICHT von selbst auf — nur der Hash-Nachweis tut das. */
-export function clearLastContactLatch(): void {
+function clearLastContactLatch(): void {
   try {
     localStorage.removeItem(LAST_CONTACT_LATCH_KEY);
   } catch {
@@ -279,7 +297,12 @@ export async function isServerReachable(timeoutMs = 5000): Promise<boolean> {
       // GET statt HEAD: der Signaling-Server (raw http) bedient nur GET /version.
       // Antwort ist winzig (Versions-Manifest); no-store, damit der Ping echt ist.
       const res = await fetch("/version", { method: "GET", cache: "no-store", signal: ctrl.signal });
-      return res.ok;
+      if (!res.ok) return false;
+      // 2941j: ein `200` allein beweist nichts — ein Captive-Portal oder ein
+      // vorgeschalteter Proxy antwortet auch so, mit seiner eigenen Seite. Zählt
+      // nur, was wie UNSER Versions-Manifest aussieht.
+      const body = (await res.json()) as unknown;
+      return !!body && typeof body === "object" && "buildCommit" in body && "channel" in body;
     } finally {
       clearTimeout(timer);
     }

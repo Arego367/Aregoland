@@ -17,8 +17,9 @@
 #   * Die nächste Zahl darf noch nicht getaggt sein.
 #
 # Getaggt wird hier nichts: den Tag setzt `desktop/release.sh`, wenn es das
-# Forgejo-Release anlegt. Der Commit geht mit `--atomic` hoch wie beim
-# Android-Skript — ein abgewiesener Push lässt Forgejo unverändert.
+# Forgejo-Release anlegt. Der Commit geht — wie beim Android-Skript — auf einen
+# eigenen Zweig `release/desktop-<sha>` (2457c), nicht auf main; nach main
+# bringt ihn CCs Tür (2941j: hier stand noch „mit `--atomic` hoch").
 #
 # Usage:
 #   ./desktop/desktop-next-release.sh --fassungen windows,linux

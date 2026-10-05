@@ -51,6 +51,7 @@ import {
   setUnlockSecret,
 } from "@/app/auth/unlock-secret";
 import { loadFsk } from "@/app/auth/fsk";
+import { FSK_REQUIRED } from "@/app/lib/fsk-catalog";
 import {
   getSecurityLockSettings,
   setSecurityLockSettings,
@@ -62,6 +63,7 @@ import {
   ALLOW_LINKS_EVENT,
 } from "@/app/lib/allow-links";
 import { setSelfLinksAllowed } from "@/app/lib/allow-links-sync";
+import { showAppToast } from "@/app/lib/app-toast";
 import { isLinkSafetyEnabled, LINK_SAFETY_EVENT } from "@/app/lib/link-safety";
 import { setLinkSafetyEnabled } from "@/app/lib/link-safety-sync";
 import {
@@ -71,6 +73,7 @@ import {
   getLinkSafetyStatus,
   downloadLinkSafetyLists,
   deleteLinkSafetyLists,
+  cancelLinkSafetyDownload,
   isLinkSafetyStale,
   linkSafetyAgeDays,
   type LinkSafetyStatus,
@@ -153,8 +156,13 @@ export default function SecuritySettingsTab({
 
   const [settings, setSettings] = useState<SecurityLockSettings>(() => getSecurityLockSettings());
   const update = (next: SecurityLockSettings) => {
+    // 2941j: nur umlegen, was wirklich liegt — sonst zeigte der Schalter eine
+    // Sperre, die beim nächsten Start fehlt (oder eine Freiheit, die es nicht gibt).
+    if (!setSecurityLockSettings(next)) {
+      showAppToast({ text: t("appLock.settingsSaveFailed"), type: "danger" });
+      return;
+    }
     setSettings(next);
-    setSecurityLockSettings(next);
   };
 
   // ── Eskalation der Tage-Sperre (1011c) ──────────────────────────────────────
@@ -175,7 +183,7 @@ export default function SecuritySettingsTab({
   // unter FSK 18 — gesperrt ist nur das Einschalten. Sonst wäre ein späterer
   // FSK-Wechsel eine Falle, aus der man nicht mehr herauskommt.
   const [fskLevel, setFskLevel] = useState<number>(() => loadFsk()?.level ?? 0);
-  const eudiEscalationAllowed = fskLevel >= 18;
+  const eudiEscalationAllowed = fskLevel >= FSK_REQUIRED["security:lock-escalation"];
 
   // ── Entsperr-Geheimnis (1061) ───────────────────────────────────────────────
   // Der Wert, gegen den dieses Gerät aufsperrt — und den der Server nie zu sehen
@@ -330,6 +338,8 @@ export default function SecuritySettingsTab({
   const toggleLinkSafety = (next: boolean) => {
     setLinkSafetyEnabled(next);
     setLinkSafety(next);
+    // 2941f: aus heißt auch: ein laufendes Laden hört auf und legt nichts ab.
+    if (!next) cancelLinkSafetyDownload();
     // Anschalten IST die bewusste Handlung, die den einmaligen Download erlaubt —
     // liegt schon etwas da, wird nichts nachgeladen (kein Transfer).
     if (next && !getLinkSafetyStatus().loaded) void loadLists();
@@ -463,11 +473,7 @@ export default function SecuritySettingsTab({
 
               {/* Eskalation (1011c) — nur sichtbar, wenn die Tage-Sperre
                   überhaupt an ist; sie hängt an ihr wie das Zeitfenster
-                  darüber. Unter FSK 18 steht der Schalter sichtbar, aber
-                  gesperrt, mit einem Satz warum (Muster wie beim gesperrten
-                  „Links erlauben"): verstecken hieße, den Sicherheits-Zustand
-                  zu verschweigen. Schon eingeschaltet bleibt er bedienbar, sonst
-                  wäre ein FSK-Wechsel eine Falle. */}
+                  darüber. Unter FSK 18 fehlt die Zeile ganz (1057m, unten). */}
               {settings.lastContactLockEnabled && (
                 <>
                   {/* 1057m: Wer die Stufe nicht hat, sieht die Zeile GAR NICHT —

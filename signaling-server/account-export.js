@@ -238,6 +238,16 @@ export const EXPORT_TABELLEN = {
       approved_by: 'Kennung eines anderen Menschen (dein Verwalter). Ob und wann Ja gesagt wurde, steht dabei.',
     },
   },
+  // 2941e: Vermerk „dieses Gerät wurde aus dem Konto entfernt und hängt sich
+  // nicht von selbst wieder an". Kontoweit über den Anker: das entfernte Gerät
+  // hängt nicht mehr darunter, seine Kennung steht also nicht in `ctx.geraete`.
+  eudi_link_removed: {
+    gruppe: 'geraete_entfernt',
+    beschreibung: 'Geräte, die aus deinem Konto entfernt wurden und sich darum nicht von selbst wieder anhängen können: Geräte-Kennung und wann.',
+    wo: (ctx) => ({ sql: `eudi_hash = ?`, params: [ctx.anker] }),
+    spalten: ['device_id', 'removed_at'],
+    weggelassen: { eudi_hash: 'EUDI-Anker — Kategorie statt Wert, siehe EUDI_KATEGORIE.' },
+  },
 
   // ── AL-ID ───────────────────────────────────────────────────────────────
   al_id_registry: {

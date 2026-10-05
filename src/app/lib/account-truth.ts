@@ -61,7 +61,15 @@ export type AccountTruth =
    * Touch), bleibt sie `undefined`, und der Aufrufer lässt den bestehenden Wert
    * stehen, statt einen unbelegten zu schreiben.
    */
-  | { status: 'ok'; fsk: number; alId?: string }
+  | {
+      status: 'ok'; fsk: number; alId?: string;
+      /**
+       * 2941h: Der Grund eines Zwangstauschs (2.1.19), roh wie vom Server — nur
+       * in der nachgewiesenen Antwort. Geprüft wird die Form erst beim Ablegen
+       * (`noteForcedAlIdNotice`).
+       */
+      alIdForced?: unknown;
+    }
   /** Nichts Verlässliches erfahren — der Aufrufer lässt alles, wie es ist. */
   | { status: 'unknown' };
 
@@ -81,7 +89,12 @@ export async function askAccountTruth(identity: UserIdentity): Promise<AccountTr
     const fsk = (data as { fsk_stufe?: unknown })?.fsk_stufe;
     if (typeof fsk !== 'number' || ![0, 6, 12, 16, 18].includes(fsk)) return { status: 'unknown' };
     const alId = (data as { al_id?: unknown })?.al_id;
-    return { status: 'ok', fsk, ...(typeof alId === 'string' && alId ? { alId } : {}) };
+    const alIdForced = (data as { al_id_forced?: unknown })?.al_id_forced;
+    return {
+      status: 'ok', fsk,
+      ...(typeof alId === 'string' && alId ? { alId } : {}),
+      ...(alIdForced && typeof alIdForced === 'object' ? { alIdForced } : {}),
+    };
   } catch {
     return { status: 'unknown' };
   }
@@ -119,6 +132,49 @@ export async function askChildStillLinked(identity: UserIdentity, childId: strin
     const list = ((await r.json()) as { linked_children?: unknown })?.linked_children;
     if (!Array.isArray(list)) return null;
     return list.some(c => (c as { child_id?: unknown })?.child_id === childId);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 2941g: Steht dieser Verwalter beim Server noch über mir? — für das KIND, dem
+ * `child_linked` oder `child_unlinked` gemeldet wird.
+ *
+ * Beide Rahmen kommen über den offenen Inbox-Raum, und der Kind-Zweig glaubte
+ * bis hierher dem Rumpf: ein gefälschtes `child_unlinked` mit der Kennung des
+ * echten Verwalters warf ihn lokal heraus und setzte das Kind über
+ * `relockAfterGuardianLoss` auf Stufe 0 zurück — bis zum nächsten `auth_ok`. Ein
+ * gefälschtes `child_linked` mit einem einmal bezeugten (Anker ist
+ * wachstums-only) Ex-Verwalter trug ihn wieder ein und senkte die Stufe auf 0.
+ *
+ * Gefragt wird das EIGENE Konto mit Eigentümer-Nachweis; nur dann stehen
+ * `guardian_1`/`guardian_2` in der Antwort (kontoweit, `getAccountGuardians`).
+ * Der Server schreibt die Verwalter-Plätze VOR dem Push, die Antwort trägt den
+ * neuen Stand also schon.
+ *
+ * `true`  → der Verwalter steht in einem der beiden Plätze,
+ * `false` → er steht in keinem (oder es gibt die Zeile beim Server nicht mehr),
+ * `null`  → nichts Verlässliches erfahren (Netz, Server-Fehler, Antwort ohne
+ *           Nachweis — dann fehlen beide Felder ganz). Der Aufrufer lässt alles,
+ *           wie es ist (**S10**); das nächste `auth_ok` gleicht ab.
+ */
+export async function askGuardianStillLinked(identity: UserIdentity, guardianId: string): Promise<boolean | null> {
+  try {
+    if (!guardianId) return null;
+    const r = await fetch(await buildWhoamiUrl(identity));
+    // Keine Zeile beim Server (404) heißt: kein Konto-Eintrag, also auch kein
+    // Verwalter darauf. Genau so sieht ein Gerät aus, das der Verwalter gerade
+    // aus dem Konto genommen hat (`removeChildDeviceRow` löscht seine Zeile und
+    // schickt ihm danach `child_unlinked`). Anders als bei `askAccountTruth`
+    // folgt daraus nichts Unumkehrbares — nur die Rück-Sperre (Stufe 0).
+    if (r.status === 404) return false;
+    if (!r.ok) return null;
+    const data = (await r.json()) as { guardian_1?: unknown; guardian_2?: unknown } | null;
+    if (!data || typeof data !== 'object' || !('guardian_1' in data) || !('guardian_2' in data)) return null;
+    const slots = [data.guardian_1, data.guardian_2];
+    if (slots.some((g) => g !== null && typeof g !== 'string')) return null;
+    return slots.includes(guardianId);
   } catch {
     return null;
   }

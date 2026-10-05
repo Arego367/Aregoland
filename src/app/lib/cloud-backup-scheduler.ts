@@ -23,6 +23,20 @@ import i18n from '@/i18n/i18n';
 /** Opens the backup page, where the lasting status card stands (App.tsx listens). */
 export const OPEN_CLOUD_BACKUP_EVENT = 'aregoland-open-cloud-backup';
 
+/**
+ * 2941h: Ein Takt, in dem KEIN Lauf stattfand (Abgleich aus oder Mobilfunk-
+ * Pause). `detail.cloudOff` sagt, welcher Fall. Daran hängt der Hinweis „Gerät
+ * voll" (`cloud-backup-sources.ts`), der sonst nur nach einem Lauf käme — und
+ * damit nie bei jemandem, der keine Cloud nutzt. Der Planer bleibt dabei blind:
+ * er meldet nur, dass er nicht lief.
+ */
+export const CLOUD_BACKUP_NOT_RUN_EVENT = 'aregoland-cloud-backup-not-run';
+
+function announceNotRun(cloudOff: boolean): void {
+  if (typeof window === 'undefined') return;
+  try { window.dispatchEvent(new CustomEvent(CLOUD_BACKUP_NOT_RUN_EVENT, { detail: { cloudOff } })); } catch { /* ohne Fenster */ }
+}
+
 const PERIOD_MS = 5 * 60 * 1000; // alle 5 Minuten ein inkrementeller Lauf
 const DEBOUNCE_MS = 4000;        // kurze Sammelpause nach einem Auslöser
 
@@ -68,13 +82,14 @@ function noteRun(run: Parameters<typeof recordCloudBackupRun>[0]): void {
 }
 
 async function runOnce(): Promise<void> {
-  if (running || !isCloudBackupEnabled()) return;
+  if (running) return;
+  if (!isCloudBackupEnabled()) { announceNotRun(true); return; }
   // 939 — „Auch im Mobilfunk hochladen" ist aus und das Gerät hängt erkannt am
   // Mobilfunk: der selbsttätige Lauf wartet aufs WLAN. Hier schon abbiegen und
   // nicht erst im Motor, damit auch das „fertig"-Signal ausbleibt — daran hängt
   // das Reduzieren lokaler Medien (851), das seinerseits die eigene Cloud
   // listet. Nichts Selbsttätiges soll übers Mobilfunknetz gehen.
-  if (shouldDeferAutoUpload()) return;
+  if (shouldDeferAutoUpload()) { announceNotRun(false); return; }
   running = true;
   try {
     const result = await runCloudBackup(defaultCloudBackupDeps(), { auto: true });

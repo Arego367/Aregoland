@@ -71,7 +71,7 @@ export type ScanResult =
    * Vorher wurde beides zu „unknown" samt Roh-Text — der Mensch sah
    * `AG1c:AB2CD3` auf dem Schirm und keinen Grund (**P14**, Befund 1349d).
    */
-  | { type: "contact-failed"; reason: "not-found" | "in-person-only" | "blocked" | "offline" }
+  | { type: "contact-failed"; reason: "not-found" | "in-person-only" | "blocked" | "offline" | "retry-later" }
   | { type: "unknown"; raw: string };
 
 /** Die Typen, auf die sich eine Stelle als „das ist meins" berufen kann. */
@@ -214,7 +214,16 @@ export async function classifyScanAsync(raw: string): Promise<ScanResult> {
   const arego = parseAregoCode(trimmed);
   const body = (arego?.type === "contact" ? arego.body : trimmed).trim();
   const { code, presence } = splitContactQrBody(body);
-  if (isShortCode(code)) {
+  // 2941i: Zum Server geht nur, was ein Kurzcode IST — der Code mit gültigem
+  // Nachweis, oder genau sechs Zeichen (gestempelt, oder großgeschrieben wie
+  // jeder QR einer älteren App). Vorher reichte ein beliebiger Text, dessen
+  // Anfang vor dem ersten Punkt sechs Code-Zeichen hatte: ein QR mit
+  // „Panama.de" oder ein kleingeschriebenes Wort ging als Einlöse-Versuch an
+  // den Server — ein fremder Text in einem Server-Protokoll, und ein
+  // „Code nicht gefunden" statt „Gescannter Inhalt".
+  const codeShaped = presence !== null
+    || (body.length === 6 && (arego?.type === "contact" || body === body.toUpperCase()));
+  if (codeShaped && isShortCode(code)) {
     const res = await redeemShortCode(code, presence);
     // Ein Grund, den der Mensch lesen kann — statt „unbekannt" plus Roh-Text.
     if (!res.ok) return { type: "contact-failed", reason: res.reason };

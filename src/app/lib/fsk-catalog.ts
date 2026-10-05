@@ -85,6 +85,7 @@ export const FSK_REQUIRED: Record<string, number> = {
   // Mein Konto
   "account:al-id-change": 12,   // AL-ID wechseln
   "account:profile-split": 18,  // abgespaltenes Profil anlegen
+  "security:lock-escalation": 18, // Tage-Sperre nur mit dem Entsperr-Geheimnis wieder öffnen (einschalten; 1011c)
 };
 
 /**

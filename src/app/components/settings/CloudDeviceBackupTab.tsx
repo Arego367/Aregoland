@@ -126,6 +126,7 @@ import TransferRateCard from "./TransferRateCard";
 import { TransferPrioritySection } from "./TransferSettingsTab";
 import AddDeviceByQrCard from "./AddDeviceByQrCard";
 import HeldBackCard from "./HeldBackCard";
+import { hasProviderAccounts } from "@/app/lib/cloud-provider-api";
 import { writeLocal } from "@/app/lib/local-store";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
@@ -1248,9 +1249,13 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
             open={removeTarget !== null}
             onOpenChange={(next) => { if (next) return; if (busy) return; setRemoveTarget(null); }}
             title={t('settings.deviceRemoveConfirmTitle')}
+            // 2941j: Zugangsdaten eines eigenen Cloud-Anbieters bleiben auf dem
+            // entfernten Gerät liegen (gelöscht wird dort nichts) — dann steht
+            // dazu, was dagegen hilft.
             description={isOwn
               ? t('settings.deviceRemoveConfirmOwn')
-              : t('settings.deviceRemoveConfirmOther', { device: td ? deviceLabel(td.deviceId) : '' })}
+              : t('settings.deviceRemoveConfirmOther', { device: td ? deviceLabel(td.deviceId) : '' })
+                + (removeTarget !== null && hasProviderAccounts() ? ` ${t('settings.deviceRemoveProviderNote')}` : '')}
             // 1029: Beim eigenen Gerät öffnet dieser Knopf nur die
             // Entsperr-Bestätigung — geleert wird hier noch nichts, und das
             // steht auch drauf („Weiter") statt eines Knopfes, der so aussieht,

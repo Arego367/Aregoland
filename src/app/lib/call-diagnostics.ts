@@ -29,7 +29,7 @@
 import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
 import { nativeFreshnessLine } from "@/app/lib/version-sync";
 import { appStateLabel } from "@/app/lib/app-state";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
 
 // Von vite.config.ts via `define` injiziert (siehe SettingsScreen/AppSecurityStatusBlock).
 declare const __BUILD_DATE__: string;
@@ -77,7 +77,7 @@ const nativeSeen = new Set<string>();
 
 function loadBuffer(): DiagEntry[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = readLocal(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as DiagEntry[]).slice(-MAX_ENTRIES) : [];
@@ -101,11 +101,7 @@ function scheduleWrite(): void {
  * Mitschnitt übernommen.
  */
 export function isCallDiagnosticsEnabled(): boolean {
-  try {
-    return localStorage.getItem(ENABLED_KEY) === "true";
-  } catch {
-    return false;
-  }
+  return readLocal(ENABLED_KEY) === "true";
 }
 
 /**
@@ -117,9 +113,14 @@ export function isCallDiagnosticsEnabled(): boolean {
  * OB überhaupt aufgezeichnet wird.
  */
 export function setCallDiagnosticsEnabled(on: boolean): void {
+  // 2941i: Der Stichtag gehört zum EINschalten, nicht zu jedem Setzen auf „an".
+  // Der Haupt-Schalter (setAllDiagnosticsEnabled) setzt alle Sonden — war die
+  // Anruf-Diagnose schon an, rückte er den Stichtag vor und warf die seither
+  // gesammelten nativen Zeilen beim nächsten Durchreichen weg.
+  const wasOn = isCallDiagnosticsEnabled();
   try {
     writeLocal(ENABLED_KEY, on ? "true" : "false");
-    if (on) {
+    if (on && !wasOn) {
       // Stichtag setzen: nur ab jetzt entstandene native Zeilen dürfen surfacen.
       writeLocal(CLEARED_AT_KEY, String(Date.now()));
     }
@@ -150,7 +151,7 @@ export function clearCallDiagnostics(): void {
   buffer = [];
   nativeSeen.clear();
   if (writeTimer) { clearTimeout(writeTimer); writeTimer = null; }
-  try { localStorage.removeItem(STORAGE_KEY); } catch { /* egal */ }
+  dropLocal(STORAGE_KEY);
   // Lösch-Zeitpunkt merken: später erneut durchgereichte native Zeilen, die ÄLTER
   // sind, werden ignoriert (der native Ringpuffer der Hülle behält sie sonst).
   writeLocal(CLEARED_AT_KEY, String(Date.now()));
@@ -173,8 +174,7 @@ export function ingestNativeCallDiag(raw: unknown): void {
   } catch {
     return;
   }
-  let clearedAt = 0;
-  try { clearedAt = Number(localStorage.getItem(CLEARED_AT_KEY) ?? 0) || 0; } catch { /* egal */ }
+  const clearedAt = Number(readLocal(CLEARED_AT_KEY) ?? 0) || 0;
 
   // Dedupe-Set aus dem (nach WebView-Reload aus localStorage geladenen) Puffer
   // auffrischen: sonst würden bereits gespeicherte native Zeilen beim nächsten

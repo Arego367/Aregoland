@@ -32,7 +32,13 @@ const STORAGE_KEY = localKey("aregoland_app_lock", {
   why: "PIN-Hash und Biometrie-Merkmal sind eine Hürde dieses Geräts, nicht des Kontos.",
 });
 const PIN_ITERATIONS = 200_000;
-const PIN_MIN_LENGTH = 4;
+// 2941: A NEW PIN has at least 6 digits (CEO, step T item 6) — 10^4 possibilities
+// were too few even behind the brake. A PIN that already lies on the device with
+// 4 or 5 digits keeps working: the lock screen still accepts them
+// ({@link PIN_LEGACY_MIN_DIGITS}), throttled as before, and the person is
+// pointed once to change it ({@link shortPinHintDue}). No forced reset.
+const PIN_MIN_LENGTH = 6;
+const PIN_LEGACY_MIN_LENGTH = 4;
 
 export interface AppLockState {
   pin?: { saltB64: string; hashB64: string; iters: number };
@@ -178,7 +184,7 @@ export async function isPlatformAuthenticatorAvailable(): Promise<boolean> {
 // ── PIN-Setup / -Prüfung ────────────────────────────────────────────────────
 
 export function isValidPinFormat(pin: string): boolean {
-  return /^\d{4,}$/.test(pin);
+  return /^\d{6,}$/.test(pin);
 }
 
 export async function enablePin(pin: string): Promise<void> {
@@ -210,13 +216,86 @@ export function disablePin(): boolean {
   return writeState(s);
 }
 
+// ── 2941j: Bremse gegen Durchprobieren ──────────────────────────────────────
+//
+// Eine PIN hat ab 4 Ziffern 10 000 Möglichkeiten; ohne Bremse waren sie am
+// Sperr-Schirm in einer guten halben Stunde durchgetippt (ein Versuch kostet nur
+// die PBKDF2-Runde). Jetzt: die ersten {@link FREE_UNLOCK_ATTEMPTS} Fehlversuche
+// sind frei, danach wartet jeder weitere doppelt so lange wie der vorige
+// (30 s, 1 min, 2 min … höchstens 15 min). Gilt für PIN UND Entsperr-Wert
+// (`app-lock-recovery.ts`) — EIN Zähler, sonst wiche man auf den anderen Weg aus.
+//
+// Der Stand liegt im Gerät (überlebt einen Neustart der App). Wer die Uhr des
+// Geräts vorstellt, kürzt die Wartezeit nur bis zum Ende der laufenden Sitzung:
+// innerhalb einer Sitzung zählt die monotone Uhr (`performance.now`). Das ist eine
+// Hürde am Bildschirm, keine gegen jemanden, der den Speicher selbst ausliest —
+// der hätte den Hash ohnehin.
+
+const UNLOCK_FAILURES_KEY = localKey("aregoland_app_lock_failures", {
+  stays: "device",
+  why: "Fehlversuche an der Sperre DIESES Geräts — die Bremse gehört zur Sperre des Geräts.",
+});
+export const FREE_UNLOCK_ATTEMPTS = 5;
+const UNLOCK_BASE_WAIT_MS = 30_000;
+const UNLOCK_MAX_WAIT_MS = 15 * 60_000;
+
+/** Monotone Frist der laufenden Sitzung (gegen eine vorgestellte Uhr). */
+let sessionWaitUntil = 0;
+const monoNow = (): number =>
+  typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : 0;
+
+function readFailures(): { count: number; until: number } {
+  try {
+    const raw = localStorage.getItem(UNLOCK_FAILURES_KEY);
+    if (!raw) return { count: 0, until: 0 };
+    const p = JSON.parse(raw) as { count?: unknown; until?: unknown };
+    const count = typeof p.count === "number" && p.count > 0 ? Math.floor(p.count) : 0;
+    const until = typeof p.until === "number" && Number.isFinite(p.until) ? p.until : 0;
+    return { count, until };
+  } catch {
+    return { count: 0, until: 0 };
+  }
+}
+
+/** Wie lange (ms) muss vor dem nächsten Versuch noch gewartet werden? 0 = sofort. */
+export function unlockWaitMs(now: number = Date.now()): number {
+  const persisted = Math.max(0, readFailures().until - now);
+  const session = Math.max(0, sessionWaitUntil - monoNow());
+  return Math.max(persisted, session);
+}
+
+/** Einen Fehlversuch verbuchen; gibt die nun fällige Wartezeit (ms) zurück. */
+export function recordUnlockFailure(now: number = Date.now()): number {
+  const count = readFailures().count + 1;
+  const over = count - FREE_UNLOCK_ATTEMPTS;
+  const wait = over > 0 ? Math.min(UNLOCK_MAX_WAIT_MS, UNLOCK_BASE_WAIT_MS * 2 ** (over - 1)) : 0;
+  // Geht der Zähler nicht in den Speicher, hält wenigstens die Sitzung die Frist.
+  writeLocal(UNLOCK_FAILURES_KEY, JSON.stringify({ count, until: wait ? now + wait : 0 }));
+  if (wait) sessionWaitUntil = monoNow() + wait;
+  return wait;
+}
+
+/** Nach einem gelungenen Entsperren: Zähler und Frist weg. */
+export function clearUnlockFailures(): void {
+  sessionWaitUntil = 0;
+  try { localStorage.removeItem(UNLOCK_FAILURES_KEY); } catch { /* ignore */ }
+}
+
+/**
+ * PIN prüfen. Steht noch eine Wartezeit ({@link unlockWaitMs}), wird gar nicht
+ * erst geprüft (`false`) — und das zählt nicht als weiterer Fehlversuch.
+ */
 export async function verifyPin(pin: string): Promise<boolean> {
   const s = readState();
   if (!s?.pin) return false;
+  if (unlockWaitMs() > 0) return false;
   const salt = base64ToBytes(s.pin.saltB64);
   const expected = base64ToBytes(s.pin.hashB64);
   const candidate = await derivePinHash(pin, salt, s.pin.iters);
-  return timingSafeEqual(candidate, expected);
+  const ok = timingSafeEqual(candidate, expected);
+  if (ok) clearUnlockFailures();
+  else recordUnlockFailure();
+  return ok;
 }
 
 /**
@@ -230,6 +309,7 @@ export async function verifyPin(pin: string): Promise<boolean> {
  */
 export function resetAppLock(): void {
   clearState();
+  clearUnlockFailures();
 }
 
 // ── Biometrie-Setup / -Prüfung ──────────────────────────────────────────────
@@ -304,13 +384,68 @@ export async function verifyBiometric(): Promise<boolean> {
     };
     const assertion = (await navigator.credentials.get({ publicKey })) as PublicKeyCredential | null;
     if (!assertion) return false;
+    if (!biometricAssertionFits(assertion, s.biometric.credentialIdB64, challenge)) return false;
+    clearUnlockFailures();
     return true;
   } catch {
     return false;
   }
 }
 
+/**
+ * 2941j: Passt die Antwort zu DIESER Frage? Vorher genügte irgendein Objekt.
+ * Geprüft wird, was ohne gespeicherten öffentlichen Schlüssel prüfbar ist: das
+ * eingerichtete Merkmal, die eben gewürfelte Herausforderung, die Art der
+ * Abfrage, und dass der Authenticator den Menschen wirklich geprüft hat
+ * (Flags UP + UV in `authenticatorData`). Die Unterschrift selbst bleibt
+ * ungeprüft — dafür fehlt der Schlüssel im Speicher (nur die Merkmal-ID liegt
+ * dort); die Sperre ist eine Geräte-Hürde, kein Identitäts-Faktor.
+ */
+export function biometricAssertionFits(
+  assertion: Pick<PublicKeyCredential, "type" | "rawId" | "response">,
+  credentialIdB64: string,
+  challenge: Uint8Array,
+): boolean {
+  try {
+    if (assertion.type !== "public-key") return false;
+    if (bufferToBase64Url(assertion.rawId) !== credentialIdB64.replace(/=+$/g, "")) return false;
+    const response = assertion.response as AuthenticatorAssertionResponse;
+    const clientData = JSON.parse(new TextDecoder().decode(response.clientDataJSON)) as {
+      type?: unknown;
+      challenge?: unknown;
+    };
+    if (clientData.type !== "webauthn.get") return false;
+    if (clientData.challenge !== bufferToBase64Url(challenge.buffer as ArrayBuffer)) return false;
+    const authData = new Uint8Array(response.authenticatorData);
+    if (authData.length < 37) return false;
+    const flags = authData[32];
+    return (flags & 0x01) !== 0 && (flags & 0x04) !== 0;
+  } catch {
+    return false;
+  }
+}
+
 export const PIN_MIN_DIGITS = PIN_MIN_LENGTH;
+/** What the lock screen still accepts as an entry: PINs set before 2941 may have 4 or 5 digits. */
+export const PIN_LEGACY_MIN_DIGITS = PIN_LEGACY_MIN_LENGTH;
+
+const SHORT_PIN_HINT_KEY = localKey("aregoland_app_lock_short_pin_hint", {
+  stays: "device",
+  why: "Ob der Hinweis auf eine kurze PIN schon gezeigt wurde, gehört zur Sperre DIESES Geräts (die PIN selbst liegt nur hier).",
+});
+
+/**
+ * 2941: Is the one-time hint due after a successful unlock with `pin`? True only
+ * if the PIN just typed is shorter than a new one may be AND the hint was not
+ * shown before. Asking marks it shown — the hint comes exactly once, whatever
+ * the person does with it (no forced reset, no nagging).
+ */
+export function shortPinHintDue(pin: string): boolean {
+  if (pin.length >= PIN_MIN_LENGTH) return false;
+  if (localStorage.getItem(SHORT_PIN_HINT_KEY) === "shown") return false;
+  writeLocal(SHORT_PIN_HINT_KEY, "shown");
+  return true;
+}
 
 // ── Auto-Sperre (Aufgabe 574d, Schalter 3) ──────────────────────────────────
 //
@@ -366,6 +501,7 @@ export function getAutoLockSettings(): AutoLockSettings {
   }
 }
 
-export function setAutoLockSettings(next: AutoLockSettings): void {
-  writeLocal(AUTO_LOCK_KEY, JSON.stringify(next));
+/** `false` = nicht abgelegt (Speicher voll/gesperrt) — der Aufrufer lässt den Schalter stehen (2941j). */
+export function setAutoLockSettings(next: AutoLockSettings): boolean {
+  return writeLocal(AUTO_LOCK_KEY, JSON.stringify(next));
 }

@@ -1,0 +1,11 @@
+--- a/src/app/auth/identity.ts
++++ b/src/app/auth/identity.ts
+@@ -750,7 +750,7 @@
+     // Speicher-Gerät. Ein anderes 403 (`fsk_zu_niedrig` bei veraltetem Stufen-
+     // Spiegel, `invalid_signature`, Schlüssel-Anker) ist kein Satz über die
+     // AL-ID; dafür steht der allgemeine.
+-    if (res.status === 404 || data?.error === 'storage_device_has_no_al_id') return { ok: false, reason: 'no_al_id' };
++    if (res.status === 404 || res.status === 403) return { ok: false, reason: 'no_al_id' }; // mutant 2941h: every 403 reads as „no AL-ID"
+     return { ok: false, reason: 'failed' };
+   } catch {
+     // Signieren abgebrochen (WebAuthn-Touch weggeklickt) oder kein Netz.

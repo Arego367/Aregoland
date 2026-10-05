@@ -56,11 +56,12 @@
  * insgesamt (in der UI ehrlich gekennzeichnet).
  */
 
-import { loadIdentity, getSigningKey } from "@/app/auth/identity";
+import { loadIdentity, getSigningKey, requiresTouchToSign, type UserIdentity } from "@/app/auth/identity";
 import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { getAccountRoster } from "@/app/lib/account-devices";
-import { isDeviceLocked, lockDevice } from "@/app/auth/device-lock";
+import { isDeviceLocked, isRevocationLifted, lockDevice } from "@/app/auth/device-lock";
 import { recordContact } from "@/app/auth/security-lock";
+import { getSessionToken } from "@/app/auth/session-token";
 import { localKey } from "@/app/lib/local-store";
 
 /**
@@ -149,6 +150,44 @@ export async function reportDeviceRevoked(targetDeviceId: string): Promise<boole
   }
 }
 
+/**
+ * 2941e: Ein Briefkasten-Abruf (Widerruf, Stilllegung), ausgewiesen als DIESES
+ * Gerät. Der Server gibt das Flag nur dem Ziel selbst heraus.
+ *
+ * Erst der Session-Token (signierter WS-Handshake — kein Touch pro Abruf).
+ * Fehlt er oder gilt er nicht mehr (Server-Neustart; seit 2912v verwirft der
+ * Server den Token eines Geräts auch im Moment seines Entfernens), dann eine
+ * eigene Signatur über `<id><domain><ts>` — aber nur, wo sie still geht
+ * (Software-Schlüssel). Ein Fingerabdruck-Konto bekäme sonst bei jedem
+ * Kontakt-Moment eine Touch-Abfrage; es wartet auf den nächsten Token.
+ *
+ * `null` = kein Nachweis möglich oder abgewiesen. Jeder Aufrufer liest das als
+ * „nicht gefragt" — nie als „kein Flag" und nie als Sperre.
+ */
+export async function postFlagCheck(url: string, identity: UserIdentity, domain: string): Promise<Response | null> {
+  const send = (headers: Record<string, string>, extra: Record<string, unknown>) =>
+    fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify({ device_id: identity.deviceId, ...extra }),
+    });
+  const token = getSessionToken();
+  if (token) {
+    const resp = await send({ "x-session-token": token }, {});
+    if (resp.status !== 401) return resp;
+  }
+  if (!identity.publicKeyJwk || requiresTouchToSign(identity)) return null;
+  const timestamp = new Date().toISOString();
+  let signature: string;
+  try {
+    signature = await signData(getSigningKey(identity), `${identity.deviceId}${domain}${timestamp}`);
+  } catch {
+    return null;
+  }
+  const resp = await send({}, { timestamp, signature, public_key_jwk: identity.publicKeyJwk });
+  return resp.status === 401 ? null : resp;
+}
+
 // Drossel: höchstens alle 15 s wirklich anfragen (die Aufrufer feuern an
 // mehreren natürlichen Kontakt-Stellen — onopen, presence_update, Vordergrund).
 let lastCheckAt = 0;
@@ -185,13 +224,15 @@ export async function maybeCheckRevocation(opts?: { force?: boolean }): Promise<
   // ohnehin abweisen; das hier spart den Fehlschlag.)
   if (isDeviceLocked()) return;
 
+  // 2941e: Der Briefkasten gibt das Flag nur noch dem Gerät selbst heraus — es
+  // trägt die Aussteller-ID, und wer zu einer bekannten Geräte-ID fragen konnte,
+  // erfuhr daraus, welche Geräte zu einem Konto gehören (`postFlagCheck`).
   let flag: RevocationFlag | null = null;
   try {
-    const resp = await fetch("/identity/revocation-check", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ device_id: identity.deviceId }),
-    });
+    const resp = await postFlagCheck("/identity/revocation-check", identity, "device-revocation-check");
+    // Kein Nachweis möglich → die Drossel bleibt offen; der Wächter fragt
+    // erneut, sobald ein Token da ist (`SESSION_TOKEN_CHANGED_EVENT`).
+    if (!resp) { lastCheckAt = 0; return; }
     if (!resp.ok) return; // Server-Fehler → niemals löschen.
     // 1301d: DER KONTAKT-STEMPEL DER VERLUST-SPERRE (574f, Schalter 2) — hier,
     // weil der Server GEANTWORTET hat. Das ist der Unterschied zu vorher: bis
@@ -222,6 +263,17 @@ export async function maybeCheckRevocation(opts?: { force?: boolean }): Promise<
   const signature = flag.signature;
   if (typeof issuerId !== "string" || typeof issuedAt !== "string" || typeof signature !== "string") return;
   if (issuerId === identity.deviceId) return; // selbst ausgestellt → ignorieren.
+  // 2941e: Die Ausstellungs-Zeit ist der Merker, mit dem ein aufgesperrter
+  // Widerruf als erledigt gilt (`isRevocationLifted`). Ist sie unlesbar, gäbe es
+  // diesen Merker nicht, und das Gerät schlösse sich nach jedem Aufsperren
+  // wieder zu — dieselbe Regel wie bei der Stilllegung. Unser Server nimmt ein
+  // solches Flag ohnehin nicht an (die App stempelt mit `toISOString()`).
+  if (!Number.isFinite(Date.parse(issuedAt))) return;
+  // 2941e: Schon aufgesperrt → das Flag ist erledigt, auch wenn es noch liegt.
+  // Bis hierher fehlte genau das: der Server hält das Flag weiter, die Signatur
+  // bleibt gültig — und das Gerät legte sich nach dem Aufsperren beim nächsten
+  // Kontakt sofort wieder still.
+  if (isRevocationLifted(issuedAt)) return;
 
   // KERN: Signatur gegen das LOKALE, selbst-zertifizierte Roster prüfen — nie
   // gegen einen Server-Schlüssel. Kennt das Gerät den Aussteller nicht, kann es
@@ -245,6 +297,48 @@ export async function maybeCheckRevocation(opts?: { force?: boolean }): Promise<
   // Konto-Geräts → dieses Gerät legt sich still. Es wird NICHT gelöscht: was
   // hier liegt, wirft nur weg, wer am Gerät steht (S9, Aras 1018n).
   // `lockDevice` räumt die Wecker, setzt den Riegel und lädt neu — danach steht
-  // der Netz-Riegel von der ersten Zeile an.
-  await lockDevice("removed");
+  // der Netz-Riegel von der ersten Zeile an. Die Ausstellungs-Zeit reist mit in
+  // den Riegel: beim Aufsperren wird genau sie als erledigt gemerkt (2941e).
+  await lockDevice("removed", { issuedAt });
+}
+
+/**
+ * 2941e: Räumt das aufgesperrte Widerruf-Flag im Briefkasten weg — reines
+ * Bemühen, nach dem Aufsperren. Das Aufsperren hängt NICHT daran: der lokale
+ * Merker (`clearDeviceLock` → `isRevocationLifted`) ist der wirksame Teil; das
+ * hier hält nur den Server sauber (nichts länger halten als nötig).
+ *
+ * Nur das Gerät SELBST räumt sein Flag weg (Session-Token oder eigene
+ * Signatur). Das gibt niemandem Macht: durchgesetzt wird die Sperre ohnehin nur
+ * auf diesem Gerät, und zurück ins Konto kommt es nur über eine neue Kopplung
+ * mit neuer Geräte-ID.
+ *
+ * Signiert wird nur, wo es nichts kostet: ein Fingerabdruck-Konto bekäme sonst
+ * direkt nach dem Aufsperren eine Touch-Abfrage für reine Buchhaltung. Dort
+ * genügt der Token; fehlt er, bleibt das Flag eben liegen.
+ */
+export async function clearOwnRevocationFlag(): Promise<void> {
+  const identity = loadIdentity();
+  if (!identity) return;
+  const token = getSessionToken();
+  const issuedAt = new Date().toISOString();
+  let signature: string | null = null;
+  if (identity.publicKeyJwk && !requiresTouchToSign(identity)) {
+    try {
+      signature = await signData(getSigningKey(identity), `${identity.deviceId}device-revoke-clear${issuedAt}`);
+    } catch { signature = null; }
+  }
+  if (!token && !signature) return;
+  try {
+    await fetch("/identity/revocation-clear", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(token ? { "x-session-token": token } : {}) },
+      body: JSON.stringify({
+        device_id: identity.deviceId,
+        ...(signature ? { timestamp: issuedAt, signature, public_key_jwk: identity.publicKeyJwk } : {}),
+      }),
+    });
+  } catch {
+    // Netz weg, Server stumm, abgelehnt — egal. Der Merker liegt.
+  }
 }

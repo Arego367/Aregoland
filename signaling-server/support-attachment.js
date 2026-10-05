@@ -33,20 +33,48 @@ export function anhangTyp(buf) {
   return null;
 }
 
-/** JPEG without APP1 (EXIF/XMP), APP13 (IPTC) and comments. Throws on a broken file. */
+/**
+ * JPEG without APP1 (EXIF/XMP), APP13 (IPTC) and comments. Throws on a broken file.
+ *
+ * 2941i: the walk no longer stops at the first start of scan. A progressive
+ * JPEG has several scans, and between them the format allows the same
+ * segments as before the first one — a comment or an APP1 there went through
+ * untouched. And whatever follows the end of image (phones append preview
+ * pictures, motion clips and their metadata there) is not the picture: it is
+ * cut off.
+ */
 function jpegOhneMeta(buf) {
   const teile = [buf.subarray(0, 2)];
   let i = 2;
   while (i < buf.length) {
     if (buf[i] !== 0xff) throw new Error('jpeg_broken');
     const marker = buf[i + 1];
-    // Start of scan: from here the picture data runs to the end, untouched.
-    if (marker === 0xda) { teile.push(buf.subarray(i)); break; }
+    // Fill byte before a marker.
+    if (marker === 0xff) { i += 1; continue; }
+    // End of image: the picture ends here, anything after it is dropped.
+    if (marker === 0xd9) { teile.push(buf.subarray(i, i + 2)); break; }
     // Markers without a length (RST, TEM).
     if ((marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) { teile.push(buf.subarray(i, i + 2)); i += 2; continue; }
     if (i + 4 > buf.length) throw new Error('jpeg_broken');
     const len = buf.readUInt16BE(i + 2);
     if (len < 2 || i + 2 + len > buf.length) throw new Error('jpeg_broken');
+    if (marker === 0xda) {
+      // Start of scan: header plus the coded picture data, untouched, up to
+      // the next real marker (0xFF 0x00 is a data byte, RST stays in the scan).
+      let j = i + 2 + len;
+      while (j < buf.length) {
+        if (buf[j] === 0xff && j + 1 < buf.length) {
+          const next = buf[j + 1];
+          if (next !== 0x00 && !(next >= 0xd0 && next <= 0xd7)) break;
+          j += 2;
+          continue;
+        }
+        j += 1;
+      }
+      teile.push(buf.subarray(i, j));
+      i = j;
+      continue;
+    }
     const weg = marker === 0xe1 || marker === 0xed || marker === 0xfe;
     if (!weg) teile.push(buf.subarray(i, i + 2 + len));
     i += 2 + len;

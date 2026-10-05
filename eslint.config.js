@@ -446,7 +446,7 @@ export default tseslint.config(
       "src/app/App.tsx", // `/whoami` at start
       "src/app/auth/account-deletion.ts", // `/account/delete`
       "src/app/auth/crypto.ts", // `/attestation/challenge`
-      "src/app/auth/device-revocation.ts", // `/identity/revoke`, `/identity/revocation-check`
+      "src/app/auth/device-revocation.ts", // `/identity/revoke`, `…-check`, `/identity/revocation-clear`
       "src/app/auth/device-suspension.ts", // `/identity/suspend`, `…-check`, `…-clear`
       "src/app/auth/device-trust.ts", // `/identity/confirm-device`
       "src/app/auth/identity.ts", // `/identity/*`, `/eudi/*`

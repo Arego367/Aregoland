@@ -1,6 +1,6 @@
 // Smoke-Test 1057c — FSK-Stufen an Funktionen, server-seitig durchgesetzt.
 //
-// Der Katalog (`Doku/Rules/FSK-Levels.md`) ordnet jeder Funktion eine Stufe zu.
+// Der Katalog (FSK_REQUIRED in server.js) ordnet jeder Funktion eine Stufe zu.
 // Dieser Test prüft die Stellen, an denen der SERVER sie durchsetzt — also dort,
 // wo er ohnehin vermittelt. Bei E2E/P2P (Chat, Kalender, Kreis, Tagebuch) gibt es
 // keinen Aufruf zu verweigern; dort sitzt der Riegel beim Empfänger und wird hier
@@ -690,6 +690,30 @@ async function run() {
     await check('Nest-Code: von einem FSK-6-Konto einlösbar (Stufe 0)', async () => {
       const r = await fetch(`${BASE}/code/NNN222`, { headers: { 'x-session-token': tokens.kid } });
       assertEq(r.status, 200, 'status');
+    });
+
+    // 2941i: Nest ist, was der Server nachrechnet — nicht, was der Payload sagt.
+    await check('Nest-Code: fremde Kennung im Nest-Payload braucht den Ausweis', async () => {
+      const forged = Buffer.from(JSON.stringify({
+        v: 'nest1', deviceId: adult.id, publicKeyJwk: nestDevice.jwk,
+      })).toString('base64');
+      const { status } = await post('/code', { code: 'NNN333', payload: forged });
+      assertEq(status, 401, 'status');
+    });
+
+    await check('Nest-Code: ausgeliefert wird nur die nachgerechnete Gestalt', async () => {
+      const padded = Buffer.from(JSON.stringify({
+        v: 'nest1', deviceId: nestDevice.id, publicKeyJwk: nestDevice.jwk,
+        displayName: 'Fremd', exp: Date.now() + 300_000, n: 'abc',
+      })).toString('base64');
+      const reg = await post('/code', { code: 'NNN444', payload: padded });
+      assertEq(reg.status, 200, 'Registrierung');
+      const r = await fetch(`${BASE}/code/NNN444`, { headers: { 'x-session-token': tokens.kid } });
+      assertEq(r.status, 200, 'status');
+      const obj = JSON.parse(Buffer.from((await r.json()).payload, 'base64').toString('utf8'));
+      assertEq(Object.keys(obj).sort().join(','), 'deviceId,publicKeyJwk,v', 'Felder');
+      assertEq(Object.keys(obj.publicKeyJwk).sort().join(','), 'crv,kty,x,y', 'Schlüssel-Felder');
+      assertEq(obj.deviceId, nestDevice.id, 'Kennung');
     });
 
     // ── 9) AL-ID wechseln — 12 ───────────────────────────────────────────────

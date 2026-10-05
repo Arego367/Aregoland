@@ -7,7 +7,8 @@
  * pressed anything at all. The reasoning for taking that out stands in one place
  * (`auth/account-ended.ts`) and is not repeated here (**A22**).
  *
- * WHAT IT DOES INSTEAD — three things, and no fourth.
+ * WHAT IT DOES INSTEAD — three things, and (2941f) a way to ask again: the
+ * marker rests on one 410, and a wrong one must not stand for good.
  *
  * 1. **It says what happened** (**P14**), and it says who can resolve it. The
  *    honest answer is nobody: we cannot bring the account back, not for anyone
@@ -30,10 +31,12 @@
  * in `App.tsx`), and it has to stay UNDER the two surfaces that exist for
  * **S16** — the device lock (`z-[90]`) and the PIN lock (`z-[80]`): whoever holds
  * the device still has to get past those first, because that this account ended
- * is none of their business otherwise. The security gate (`z-[75]`) and the
- * account self-lock (`z-[70]`) are not layered against at all — both are about
- * reaching a server that no longer carries this account, so `App.tsx` does not
- * render them here; "waiting for a connection" in front of this would be false.
+ * is none of their business otherwise. The same holds for the security gate
+ * (`z-[75]`) and the account self-lock (`z-[70]`) — 2941f: `App.tsx` does not
+ * render this screen while either stands. Both open with the unlock secret on
+ * the device alone, and this screen hands out the whole archive; before 2941f
+ * they stepped aside for it, and a lost self-locked device showed its finder
+ * everything.
  *
  * The number itself is forced, not chosen. This screen opens two DIALOGS, and a
  * dialog goes through a portal into the root stacking context: `base` puts its
@@ -63,8 +66,11 @@ import LockEmergencyPanel, {
 } from "./LockEmergencyPanel";
 import GdprExportDialog from "./settings/GdprExportDialog";
 import RescueBeforeWipeDialog from "./settings/RescueBeforeWipeDialog";
+import LiveRegion from "./LiveRegion";
 import { loadIdentity } from "@/app/auth/identity";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
+import { clearAccountEnded } from "@/app/auth/account-ended";
+import { askAccountTruth } from "@/app/lib/account-truth";
 
 export default function AccountEndedScreen() {
   const { t } = useTranslation();
@@ -73,6 +79,9 @@ export default function AccountEndedScreen() {
   const [exportOpen, setExportOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // 2941f: the re-check. `null` = not asked yet (or asking right now).
+  const [checking, setChecking] = useState(false);
+  const [checkResult, setCheckResult] = useState<"deleted" | "unknown" | null>(null);
 
   // Read once per opening, not per render — the same reason as in the rescue
   // step: it goes to the storage door, and it cannot change while this stands.
@@ -101,6 +110,28 @@ export default function AccountEndedScreen() {
       /* the reload starts clean anyway */
     }
     window.location.reload();
+  };
+
+  /**
+   * 2941f: ask the server again. The marker was written once, on one 410, and
+   * nothing ever looked again — a wrong answer stayed for good. The same proof
+   * chain as everywhere (`askAccountTruth`): only `ok`, which needs the owner
+   * proof, takes the marker away; `deleted` and `unknown` leave everything as it
+   * is and say which of the two it was (**P14**).
+   */
+  const recheck = async () => {
+    const me = loadIdentity();
+    if (!me) { setCheckResult("unknown"); return; }
+    setChecking(true);
+    setCheckResult(null);
+    const truth = await askAccountTruth(me);
+    if (truth.status === "ok") {
+      clearAccountEnded();
+      window.location.reload();
+      return;
+    }
+    setChecking(false);
+    setCheckResult(truth.status);
   };
 
   // `inset-visible`, not `inset-gate`: covering the banner row is for the S16
@@ -150,6 +181,17 @@ export default function AccountEndedScreen() {
             <p className="mt-4 text-xs text-fg-muted text-center leading-relaxed">
               {t("settings.accountEndedNewAccount")}
             </p>
+
+            <Button variant="secondary" block className="mt-4" disabled={deleting || checking} onClick={() => { void recheck(); }}>
+              {t("settings.accountEndedRecheck")}
+            </Button>
+            <LiveRegion tone="polite">
+              {checkResult && (
+                <NoticeBox tone={checkResult === "deleted" ? "warning" : "info"} className="mt-2 text-left">
+                  {checkResult === "deleted" ? t("settings.accountEndedRecheckDeleted") : t("settings.accountEndedRecheckUnknown")}
+                </NoticeBox>
+              )}
+            </LiveRegion>
 
             <LockEmergencyButton onClick={() => setEmergency(true)} block className="mt-5" />
           </div>

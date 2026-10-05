@@ -1,6 +1,6 @@
 import { defineConfig, transformWithEsbuild } from 'vite'
 import path from 'path'
-import { readFileSync, readdirSync, statSync, writeFileSync, existsSync, mkdirSync } from 'fs'
+import { readFileSync, readdirSync, statSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'fs'
 import { fileURLToPath } from 'url'
 import { execSync } from 'child_process'
 // Die oeffentliche Seite /al-id-regeln entsteht aus der Bedienungs-Hilfe.
@@ -51,9 +51,15 @@ function devServerRootPlugin(): Plugin {
 
 /**
  * Vite plugin: schreibt `src/app/data/bedienung-index.generated.ts` aus
- * `public/bedienung/*.md`. Je Kapitel: Dateiname, H1-Titel und der GANZE Text —
- * der wird mitgebündelt, damit die Suche in der Bedienungs-Hilfe ohne Nachladen
- * auskommt (~14 kleine Dateien).
+ * `public/bedienung/*.md` — je Kapitel Dateiname und H1-Titel — und je Kapitel
+ * ein eigenes Modul mit dem Text, das erst nach der Stufen-Prüfung nachgeladen
+ * wird (2941ab: ein Kapitel über der Stufe kommt gar nicht aufs Gerät).
+ *
+ * Aus demselben Grund fliegt `bedienung/` nach dem Bau wieder aus dem
+ * Ausgabe-Ordner, in den Vite `public/` kopiert: als offen abrufbare `.md` wäre
+ * jedes Kapitel an der Stufe vorbei zu haben, und die App liest sie dort nie.
+ * Die Kapitel bleiben in `public/bedienung` liegen — dort spiegelt sie
+ * `sync-bedienung.mjs` hin, und dort committet AL sie.
  *
  * Die Rechnung steht in `scripts/gen-bedienung-index.ts`, nicht hier: auch
  * `pnpm generate` ruft sie (vor Lint und Typprüfung, die den Index importiert
@@ -62,13 +68,25 @@ function devServerRootPlugin(): Plugin {
 function bedienungIndexPlugin(): Plugin {
   const bedienungDir = path.resolve(projectDir, 'public/bedienung');
   const generateIndex = () => { schreibeBedienungIndex(projectDir); };
+  let outDir = '';
 
   return {
     name: 'vite-plugin-bedienung-index',
+    configResolved(config) {
+      if (config.command === 'build') outDir = path.resolve(config.root, config.build.outDir);
+    },
     buildStart() {
       generateIndex();
     },
+    closeBundle() {
+      if (outDir) rmSync(path.join(outDir, 'bedienung'), { recursive: true, force: true });
+    },
     configureServer(server) {
+      // Wie im Bau: die Kapitel-Dateien sind keine Adresse.
+      server.middlewares.use('/bedienung/', (_req, res) => {
+        res.statusCode = 404;
+        res.end();
+      });
       server.watcher.add(path.join(bedienungDir, '**/*.md'));
       const onChange = (filePath: string) => {
         if (filePath.startsWith(bedienungDir) && filePath.endsWith('.md')) generateIndex();

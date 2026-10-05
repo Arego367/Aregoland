@@ -1,0 +1,13 @@
+diff --git a/public/bedienung/2 Mein Konto Bedienung.md b/public/bedienung/2 Mein Konto Bedienung.md
+index 5f17e87..05c6ea5 100644
+--- a/public/bedienung/2 Mein Konto Bedienung.md	
++++ b/public/bedienung/2 Mein Konto Bedienung.md	
+@@ -59,7 +59,7 @@ Deine erste AL-ID vergibt die App selbst. Tauschen kannst du sie im Profil, dire
+ 
+ **Mit einem Gutschein.** Es gibt zwei Sorten, und sie sind verschieden streng.
+ 
+-* **Auf dem Gutschein steht schon eine fertige ID.** Dann bekommst du genau diese — auch unter fünf Zeichen, auch eines der freigehaltenen Wörter und auch ein Name wie `TEAM` oder `AREGO`. Nur Schimpfwörter und Namen der Notfall-Hilfe gehen nie.
++* **Auf dem Gutschein steht schon eine fertige ID.** Dann bekommst du genau diese — auch unter fünf Zeichen, auch eines der freigehaltenen Wörter. Nur Schimpfwörter und Namen der Notfall-Hilfe gehen nie.
+ * **Du suchst dir deine ID selbst aus.** So läuft es bei der Startnext-Kampagne: du bekommst `AL-ST26-` fest vorgegeben und wählst den Teil dahinter. Der Gutschein bestimmt dabei nur, **wie lang** dein Teil sein darf — ein Zeichen, zwei, drei, vier oder fünf und mehr. Alles aus „Was nicht geht" gilt weiter.
+ * **Freigehaltene Wörter darfst du dabei nehmen.** `AL-ST26-BERLIN` geht: hinter dem Kampagnen-Kürzel steht das Wort niemandem mehr im Weg. `AL-ST26-TEAM` geht nicht — solche Namen sind überall gesperrt, auch hinter einem Kürzel.
+ * **Umlaute und ein Bindestrich sind erlaubt**, also `AL-ST26-Kärnten` oder `AL-ST26-A-B`. Der Bindestrich zählt als eines deiner Zeichen und darf nicht am Anfang oder Ende stehen. Umlaute zählen wie ihr Grundbuchstabe: wer `AL-ST26-Ü` nimmt, hat `AL-ST26-U` mitbelegt.

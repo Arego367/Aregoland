@@ -5,7 +5,7 @@
  * tauscht der Server sie von sich aus gegen eine frische — weil ein Schimpfwort
  * darin steckt (`blocked`) oder weil der Name geschützt ist (`reserved`, 1094d).
  * Der Mensch hat sich seine ID nicht ausgesucht — sie kam aus einem Zähler —,
- * darum wird er nicht still umgestellt: der Grund reist im `auth_ok` mit und wird
+ * darum wird er nicht still umgestellt: der Grund reist in der nachgewiesenen `/whoami`-Antwort mit (2941h) und wird
  * ihm einmal ausführlich gezeigt.
  *
  * Warum überhaupt etwas lokal liegt: Der Server wiederholt die Meldung bei JEDEM
@@ -72,7 +72,8 @@ const write = (notice: ForcedAlIdNotice | null): void => {
 };
 
 /**
- * Nimmt entgegen, was im `auth_ok` an Zwangstausch-Meldung mitkam (oder nichts).
+ * Nimmt entgegen, was an Zwangstausch-Meldung mitkam (oder nichts) — seit 2941h
+ * aus der nachgewiesenen `/whoami`-Antwort, nicht mehr aus dem relayfähigen `auth_ok`.
  *
  * Dieselbe Meldung wie die gespeicherte (gleiches Wort, gleicher Zeitpunkt) ändert
  * nichts an ihrem Gelesen-Zustand — sonst käme der Dialog bei jedem Anmelden

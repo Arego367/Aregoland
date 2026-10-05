@@ -38,9 +38,9 @@
  */
 
 import { hasNoUnlockValue, verifyUnlockInput } from "./unlock-secret";
-import { resetAppLock } from "./app-lock";
+import { resetAppLock, unlockWaitMs, recordUnlockFailure } from "./app-lock";
 
-export type AppLockRecoveryResult = "ok" | "mismatch" | "no_value";
+export type AppLockRecoveryResult = "ok" | "mismatch" | "no_value" | "wait";
 
 /**
  * Hebt die App-Sperre auf, wenn der eingetippte Wert stimmt. Läuft synchron —
@@ -65,7 +65,13 @@ export function recoverAppLockByUnlockSecret(input: string): AppLockRecoveryResu
   // 1261: EINE Stelle für diese Bedingung (`hasNoUnlockValue`) — sie hängt an
   // sechs Stellen dran und war ausgeschrieben schon einmal auseinandergelaufen.
   if (hasNoUnlockValue()) return "no_value";
-  if (!verifyUnlockInput(input)) return "mismatch";
+  // 2941j: dieselbe Bremse wie an der PIN (`unlockWaitMs`, app-lock.ts) — EIN
+  // Zähler für beide Wege. `wait` = gar nicht geprüft, zählt nicht mit.
+  if (unlockWaitMs() > 0) return "wait";
+  if (!verifyUnlockInput(input)) {
+    recordUnlockFailure();
+    return "mismatch";
+  }
 
   resetAppLock();
   return "ok";

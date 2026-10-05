@@ -35,7 +35,8 @@
 //      Riegel hält, er hält nur an einer anderen Stelle.
 //
 // Seit 1431g sind es darum nur noch ZWEI Faltungs-Indizes (Geräte-Zeilen und
-// Konto-Anker, beide ohne UNIQUE); Punkt 1 bis 3 gelten für sie.
+// Konto-Anker, beide ohne UNIQUE); seit 2941h DREI (dazu die offenen
+// Gutscheine, ebenfalls ohne UNIQUE). Punkt 1 bis 3 gelten für sie.
 //
 // Lauf: node signaling-server/al-id-canon-index.smoke.mjs
 //
@@ -63,10 +64,12 @@ const TEST_DB = smokeDbPath('al-id-canon-index-smoke.db');
 const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
-// Die zwei, die die Faltung im Index tragen — Name → Tabelle (1431g).
+// Die drei, die die Faltung im Index tragen — Name → Tabelle (1431g; der
+// dritte seit 2941h: die offenen Gutscheine, nicht UNIQUE).
 const INDIZES = [
   ['idx_al_id_registry_canon', 'al_id_registry'],
   ['idx_al_id_anchor_canon', 'al_id_account_anchor'],
+  ['idx_al_id_vouchers_open_canon', 'al_id_vouchers'],
 ];
 // Die vier gefalteten UNIQUE-Indizes von VOR 1431g — Name → Tabelle, Bedingung —
 // und ihre Nachfolger über die Schreibweise.
@@ -134,6 +137,12 @@ try {
     for (const [name] of INDIZES) {
       ok(traegtHeutige(indexSql(db, name)), `1 ${name} trägt den heutigen Ausdruck`);
     }
+    // 2941h: Die Frage aus `isAlIdTaken` (offene Gutscheine, gefaltet) findet
+    // ihren Index — sonst rechnet sie die Faltung für jede Zeile aus.
+    const plan = db.prepare(`EXPLAIN QUERY PLAN SELECT 1 FROM al_id_vouchers
+        WHERE ${alIdCanonSql('al_id')} = ? AND redeemed_at IS NULL LIMIT 1`).all('AL-X')
+      .map((r) => r.detail).join(' | ');
+    ok(/idx_al_id_vouchers_open_canon/.test(plan), `1 die Gutschein-Frage läuft über den Index (${plan})`);
   });
 
   // ── 2) Ein zweiter Start dreht nichts ───────────────────────────────────

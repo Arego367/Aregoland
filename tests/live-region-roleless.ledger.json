@@ -304,12 +304,6 @@
     },
     {
       "file": "src/app/components/settings/FamilyTab.tsx",
-      "key": "17128ef15e06",
-      "snippet": "isFsk16Plus && <NoticeBox tone=\"accent\">{t('settings.childNicknameFsk16Auto')}</NoticeBox>",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
-    },
-    {
-      "file": "src/app/components/settings/FamilyTab.tsx",
       "key": "8b40126fa123",
       "snippet": "!isSelfDetermined && ( <NoticeBox tone=\"accent\" icon={<Bell size={18} aria-hidden=\"true\" />}> {t('settings.childActionInfo')} </NoticeBox> )",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
@@ -364,8 +358,8 @@
     },
     {
       "file": "src/app/components/settings/GdprExportDialog.tsx",
-      "key": "492828c438cd",
-      "snippet": "asksTwice && ( <NoticeBox tone=\"info\" icon={<Fingerprint size={14} aria-hidden=\"true\" />}> {t(\"settings.gdprExportTwoPrompts\")} </NoticeBox…",
+      "key": "31b53b1f1117",
+      "snippet": "asksForFingerprint && ( <NoticeBox tone=\"info\" icon={<Fingerprint size={14} aria-hidden=\"true\" />}> {t(\"settings.gdprExportOnePrompt\")} </N…",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {

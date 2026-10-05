@@ -53,8 +53,8 @@ export interface NotifSettings {
    * will, schaltet ihn bewusst ein.
    *
    * Bewusst HIER und nicht in den Inhalts-Einstellungen (notif-content.ts):
-   * Deren Werte gehen an den Server (`collectPushPrefs` → `reveal`), der Termin-
-   * Name darf das nie. Von hier wird nur lokal gespiegelt — in den Service
+   * deren Anzeige-Stufe formt die Meldung des Absenders, der Termin-Name ist
+   * keine fremde Nachricht. Von hier wird nur lokal gespiegelt — in den Service
    * Worker und die native Hülle, die die Meldung bei geschlossener App bauen.
    * Nicht an FSK gebunden: Es ist der eigene Termin, kein fremder Inhalt.
    */
@@ -170,12 +170,5 @@ export function syncNotifSettingsToBackground(): void {
     }
   } catch {
     /* kein Service-Worker */
-  }
-  // 459f: Push-Token mit den frischen Einstellungen neu registrieren, damit der
-  // Server den zuverlässigen (system-angezeigten) Nachrichten-Push richtig formt.
-  try {
-    if (typeof window !== "undefined") window.dispatchEvent(new Event("aregoland-push-prefs-changed"));
-  } catch {
-    /* kein window */
   }
 }

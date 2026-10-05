@@ -34,6 +34,12 @@
 //   9. `cancel` nimmt einen offenen Auftrag folgenlos zurück; nach dem Lauf nicht
 //      mehr. Die erledigte Zeile bleibt stehen — sie ist der Beleg für den Grund.
 //  10. Ein zweiter Start läuft denselben Auftrag NICHT noch einmal.
+//  11. 2941h: Ist das ZUERST gekoppelte Gerät des Kontos ein Nest, läuft der
+//      Tausch über das App-Gerät daneben (vorher: `storage_device`, bei jedem
+//      Start erneut). Hat das Konto NUR ein Nest, wird die Nummer am Anker
+//      zurückgenommen — der Auftrag läuft nicht für immer ins Leere.
+//  12. 2941h: Der Tausch stellt die 24-h-Sperrfrist NICHT — wer gerade eine
+//      Nummer verloren hat, darf sofort selbst wechseln.
 //
 // Lauf: node signaling-server/al-id-swap.smoke.mjs
 
@@ -43,7 +49,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import Database from 'better-sqlite3';
-import { makeIdentity, online } from './test-child-identity.mjs';
+import { makeIdentity, online, signAlIdChange } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 // Jede Anfrage auf einer frischen Verbindung (1566). Dieser Smoke ruft ein
@@ -158,6 +164,8 @@ const ZIEL      = 'AL-ST26-Nordwind';   // die beauftragte
 const NACHBAR   = 'AL-ST26-Nordlicht';  // dieselbe Familie, nicht beauftragt
 const MIT_BRIEF = 'AL-ST26-Suedwind';   // beauftragt, aber mit Freibrief
 const OHNE      = 'AL-ST26-Ostwind';    // nie beauftragt
+const NEST_ZUERST = 'AL-ST26-Westwind'; // Konto E: Nest zuerst gekoppelt, daneben ein App-Gerät
+const NUR_NEST    = 'AL-ST26-Nebelwind'; // Konto F: nur noch ein Nest
 
 let failed = false;
 try {
@@ -166,12 +174,17 @@ try {
   const b  = await makeIdentity();   // Konto B — trägt NACHBAR, bleibt
   const c  = await makeIdentity();   // Konto C — trägt MIT_BRIEF
   const d  = await makeIdentity();   // Konto D — trägt OHNE, nie beauftragt
+  const e1 = await makeIdentity();   // Konto E — App-Gerät, NACH dem Nest gekoppelt
 
   startServer();
   await waitForReady();
-  for (const i of [a1, a2, b, c, d]) assertTrue(!!(await anmelden(i))?.al_id, `0 ${i.id.slice(0, 6)}… hat eine AL-ID`);
+  for (const i of [a1, a2, b, c, d, e1]) assertTrue(!!(await anmelden(i))?.al_id, `0 ${i.id.slice(0, 6)}… hat eine AL-ID`);
 
   const eudiA = 'eudi-hash-1491k-konto-a';
+  const eudiE = 'eudi-hash-2941h-konto-e';
+  const eudiF = 'eudi-hash-2941h-konto-f';
+  const nestE = '0-nest-2941h-konto-e'; // sortiert vor jeder echten Geräte-ID
+  const nestF = 'nest-2941h-konto-f';
   const nowIso = new Date().toISOString();
   withDb((s) => {
     for (const id of [a1.id, a2.id]) {
@@ -185,6 +198,23 @@ try {
     s.prepare(`UPDATE al_id_registry SET al_id = ? WHERE device_id = ?`).run(NACHBAR, b.id);
     s.prepare(`UPDATE al_id_registry SET al_id = ? WHERE device_id = ?`).run(MIT_BRIEF, c.id);
     s.prepare(`UPDATE al_id_registry SET al_id = ? WHERE device_id = ?`).run(OHNE, d.id);
+    // 11) Konto E: das Nest steht ZUERST in der Link-Tabelle (älter, erste Zeile).
+    const frueher = new Date(Date.now() - 86_400_000).toISOString();
+    const vorZweiTagen = new Date(Date.now() - 2 * 86_400_000).toISOString();
+    s.prepare(`INSERT OR REPLACE INTO eudi_identity_link (eudi_hash, device_id, is_separated, is_storage_device, created_at, last_seen_at)
+               VALUES (?, ?, 0, 1, ?, ?)`).run(eudiE, nestE, frueher, frueher);
+    s.prepare(`INSERT OR REPLACE INTO eudi_identity_link (eudi_hash, device_id, is_separated, is_storage_device, created_at, last_seen_at)
+               VALUES (?, ?, 0, 0, ?, ?)`).run(eudiE, e1.id, nowIso, nowIso);
+    // Der letzte eigene Wechsel liegt zwei Tage zurück — die Sperrfrist ist frei.
+    s.prepare(`INSERT OR REPLACE INTO al_id_account_anchor (eudi_hash, al_id, seq, created_at, changed_at)
+               VALUES (?, ?, 0, ?, ?)`).run(eudiE, NEST_ZUERST, nowIso, vorZweiTagen);
+    s.prepare(`UPDATE al_id_registry SET al_id = ?, changed_at = ? WHERE device_id = ?`).run(NEST_ZUERST, vorZweiTagen, e1.id);
+    s.prepare(`UPDATE user_auth SET fsk_stufe = 18 WHERE device_id = ?`).run(e1.id);
+    // 11) Konto F: nur ein Nest, die Nummer lebt allein am Anker.
+    s.prepare(`INSERT OR REPLACE INTO eudi_identity_link (eudi_hash, device_id, is_separated, is_storage_device, created_at, last_seen_at)
+               VALUES (?, ?, 0, 1, ?, ?)`).run(eudiF, nestF, nowIso, nowIso);
+    s.prepare(`INSERT OR REPLACE INTO al_id_account_anchor (eudi_hash, al_id, seq, created_at, changed_at)
+               VALUES (?, ?, 0, ?, ?)`).run(eudiF, NUR_NEST, nowIso, nowIso);
   });
 
   // ── 5) Ohne Grund kein Auftrag. ───────────────────────────────────────────
@@ -214,6 +244,10 @@ try {
     '1 Auftrag für die beanstandete Nummer steht');
   assertEq(swapTool('order', ZIEL, 'noch ein Grund').code, 1,
     '1 ein zweiter Auftrag auf dieselbe Nummer wird abgelehnt');
+  assertEq(swapTool('order', NEST_ZUERST, 'Markeninhaber hat Rechte nachgewiesen, Registerauszug lag vor').code, 0,
+    '11 Auftrag für das Konto mit dem Nest zuerst steht');
+  assertEq(swapTool('order', NUR_NEST, 'Markeninhaber hat Rechte nachgewiesen, Registerauszug lag vor').code, 0,
+    '11 Auftrag für das Konto mit nur einem Nest steht');
   assertEq(swapTool('order', MIT_BRIEF, 'Markeninhaber hat Rechte nachgewiesen, Registerauszug lag vor').code, 0,
     '7 Auftrag für die Nummer mit Freibrief steht');
   assertEq(freibriefTool('create', MIT_BRIEF, 'eingetragene Firma Suedwind GmbH, Registerauszug lag vor').code, 0,
@@ -252,6 +286,26 @@ try {
   assertEq(regRow(c.id).al_id, MIT_BRIEF, '7 die Nummer mit Freibrief bleibt stehen');
   assertEq(regRow(c.id).forced_word, null, '7 und trägt keinen Grund');
   assertTrue(auftrag(MIT_BRIEF)?.done_at === null, '7 ihr Auftrag steht weiter offen');
+
+  // ── 11) Nest zuerst / nur ein Nest (2941h). ─────────────────────────────
+  await warteAuf(() => regRow(e1.id)?.al_id !== NEST_ZUERST, '11 der Auftrag für Konto E ist gelaufen');
+  assertEq(regRow(e1.id).forced_word, NEST_ZUERST, '11 Nest zuerst: getauscht über das App-Gerät, mit Grund');
+  assertTrue(!!auftrag(NEST_ZUERST)?.done_at, '11 Nest zuerst: der Auftrag ist abgehakt, nicht fehlgeschlagen');
+  // 2941h: Der Tausch stellt die 24-h-Sperrfrist des Nutzers NICHT — sie ist
+  // eine Bremse für ihn, nicht für uns. Er darf gleich selbst wechseln.
+  const nachTausch = regRow(e1.id).al_id;
+  const selbst = await fetch(`${BASE}/identity/change-al-id`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(await signAlIdChange(e1)),
+  });
+  assertEq(selbst.status, 200, '12 nach dem Tausch darf er gleich selbst wechseln (keine Sperrfrist)');
+  assertTrue(regRow(e1.id).al_id !== nachTausch, '12 und bekommt eine neue Nummer');
+  const ankerF = withDb((s) => s.prepare(
+    `SELECT al_id, forced_word, forced_kind FROM al_id_account_anchor WHERE eudi_hash = ?`).get(eudiF));
+  assertTrue(ankerF.al_id !== NUR_NEST, '11 nur ein Nest: die Nummer ist am Anker zurückgenommen');
+  assertEq(ankerF.forced_word, NUR_NEST, '11 nur ein Nest: der Grund steht am Anker für das nächste Gerät');
+  assertEq(ankerF.forced_kind, 'reserved', '11 nur ein Nest: als geschützter Name');
+  assertTrue(!!auftrag(NUR_NEST)?.done_at, '11 nur ein Nest: der Auftrag ist abgehakt');
 
   // ── 9b/10) Abgehakt, Beleg bleibt, kein zweites Mal. ──────────────────────
   const erledigt = auftrag(ZIEL);

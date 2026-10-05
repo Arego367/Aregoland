@@ -127,8 +127,8 @@ export const INBOX_SENDER_PROOF = {
   // Prüflauf eingefroren: sie darf schrumpfen, aber nicht wachsen.
   auth_ok: {
     kind: 'branch-verifies',
-    why: 'Die zwei Teilwege, die eine Aussage aus dem Rumpf nahmen — Stufe und AL-ID —, holen sie jetzt über den zweiten Kanal; der Rest des Zweigs trug schon vorher.',
-    where: 'askAccountTruth (account-truth.ts, 1301b) für Stufe und AL-ID; der 834-Anker für is_child/guardians; isKeySelfCertifying für die family_contacts-Schlüssel',
+    why: 'Die drei Teilwege, die eine Aussage aus dem Rumpf nahmen — Stufe, AL-ID und der Zwangstausch-Grund —, holen sie jetzt über den zweiten Kanal; der Rest des Zweigs trug schon vorher.',
+    where: 'askAccountTruth (account-truth.ts, 1301b; Zwangstausch-Grund seit 2941h) für Stufe, AL-ID und al_id_forced; der 834-Anker für is_child/guardians; isKeySelfCertifying für die family_contacts-Schlüssel',
   },
   auth_error: {
     kind: 'branch-verifies',
@@ -143,7 +143,7 @@ export const INBOX_SENDER_PROOF = {
   account_fsk_synced: {
     kind: 'branch-verifies',
     why: 'Der Rahmen ist nur noch ein Weckruf; die Stufe kommt aus der nachgewiesenen /whoami-Antwort, self_set bleibt allein die Weiche zwischen heben und senken.',
-    where: 'askAccountTruth (account-truth.ts, 1301b), angewandt über applyAccountFsk bzw. applySelfChosenFsk',
+    where: 'askAccountTruth (account-truth.ts, 1301b), angewandt über applySyncedAccountFsk (fsk.ts; gleiche Stufe → kein neues Etikett, 2941h)',
   },
   child_detached: {
     kind: 'branch-verifies',
@@ -186,8 +186,8 @@ export const INBOX_SENDER_PROOF = {
   },
   child_profile_self_edit: {
     kind: 'server-attested',
-    why: 'Legt Spitzname und Kontakt-Felder eines Kindes beim Verwalter ab bzw. meldet dessen neue AL-ID. Beide Rahmen baut allein der Server — aus der nachgewiesenen Kind-Sitzung oder beim AL-ID-Wechsel —, eine Unterschrift des Kindes kann an den zweiten niemand hängen; also zählt nur die Beglaubigung.',
-    where: 'WS-Zweig child_profile_self_edit (auth_owner + is_child) und notifyGuardiansOfAlIdChange in server.js (1859a); im Zweig isMyChild',
+    why: 'Meldet nur noch die neue AL-ID eines Kindes (der Rahmen, den allein der Server beim AL-ID-Wechsel baut — eine Unterschrift des Kindes kann an ihn niemand hängen, also zählt die Beglaubigung). Der Spitzname des Kindes (unter FSK 12) reist seit 2941 nicht mehr in diesem Rahmen, sondern verschlossen in der Kind-zu-Verwalter-Bridge; Profil-Felder in einem Klartext-Rahmen werden vom Verwalter nicht mehr übernommen.',
+    where: 'notifyGuardiansOfAlIdChange in server.js (1859a); im Zweig isMyChild und nur der AL-ID-Teil. Die Bridge-Form: handleChildProfileEditSealed (use-child-actions.ts), Kind-Liste als Anker wie bei den übrigen Bridge-Sorten',
   },
 
   child_settings_update: {
@@ -239,14 +239,14 @@ export const INBOX_SENDER_PROOF = {
     where: 'isMyChild in handleChildFskUpgraded',
   },
   child_unlinked: {
-    kind: 'local-anchor',
-    why: 'Behauptet die Lösung einer Bindung und räumt beim Verwalter auf; die genannte Kennung muss ein echtes Kind dieses Verwalters sein.',
-    where: 'isMyChild in handleChildUnlinked',
+    kind: 'branch-verifies',
+    why: 'Behauptet die Lösung einer Bindung und räumt auf beiden Seiten auf (beim Kind bis zur Rück-Sperre auf Stufe 0). Seit 2941g fragt jede Seite ihr EIGENES Konto mit Eigentümer-Nachweis, ob die Bindung beim Server noch steht — wie bei child_detached; die lokale Schranke (isMyChild) bleibt dahinter stehen.',
+    where: 'askChildStillLinked bzw. askGuardianStillLinked (account-truth.ts, 2941g) im child_unlinked-Zweig von use-inbox-listener.ts, Riegel vor child.handleChildUnlinked',
   },
   child_linked: {
-    kind: 'local-anchor',
-    why: 'Die Verknüpfung selbst hing schon am bezeugten Verwalter-Anker (834) — der Rückkanal daneben hing an nichts und schickte der im Rahmen genannten Gegenseite den eigenen Share-Payload. Er geht jetzt nur noch an ein eigenes Kind oder einen bezeugten Verwalter.',
-    where: 'isGuardianAnchored bzw. isMyChild vor dem contact_reverse in handleChildLinked',
+    kind: 'branch-verifies',
+    why: 'Die Verknüpfung selbst hing schon am bezeugten Verwalter-Anker (834) — der Rückkanal daneben hing an nichts und schickte der im Rahmen genannten Gegenseite den eigenen Share-Payload. Er geht jetzt nur noch an ein eigenes Kind oder einen bezeugten Verwalter. Der Anker ist wachstums-only, darum fragt die Kind-Seite seit 2941g zusätzlich den Server (eigenes Konto, Nachweis), ob der genannte Verwalter wirklich eingetragen ist, bevor sie ihn übernimmt und die Stufe senkt.',
+    where: 'askGuardianStillLinked (account-truth.ts, 2941g) vor child.handleChildLinked für role child; isGuardianAnchored bzw. isMyChild vor dem contact_reverse in handleChildLinked',
   },
   contact_share: {
     kind: 'local-anchor',

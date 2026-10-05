@@ -34,7 +34,7 @@
  */
 
 import { createTokenBucket, type TokenBucket } from '@/app/lib/transfer-throttle';
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
 
 // ── Arten und Klassen ───────────────────────────────────────────────────────────
 
@@ -118,7 +118,11 @@ function isPriority(value: unknown): value is TransferPriority {
 function readOverrides(): Partial<Record<TransferKind, TransferPriority>> {
   const out: Partial<Record<TransferKind, TransferPriority>> = {};
   try {
-    const raw = localStorage.getItem(PRIORITY_KEY);
+    // 2941f: durch die Tür (`readLocal`) — ein Stand, den der Speicher
+    // abgelehnt und das Nachhol-Brett aufgefangen hat, IST die Wahl. Vorher las
+    // diese Stelle am Brett vorbei: die Karte sprang zurück, und der Wächter
+    // arbeitete mit dem alten Wert, obwohl der neue später doch noch landete.
+    const raw = readLocal(PRIORITY_KEY);
     if (!raw) return out;
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return out;
@@ -150,10 +154,10 @@ export function setTransferPriority(kind: TransferKind, priority: TransferPriori
   if (priority === null || priority === DEFAULT_PRIORITY[kind]) delete overrides[kind];
   else overrides[kind] = priority;
   try {
-    if (Object.keys(overrides).length === 0) localStorage.removeItem(PRIORITY_KEY);
+    if (Object.keys(overrides).length === 0) dropLocal(PRIORITY_KEY);
     else writeLocal(PRIORITY_KEY, JSON.stringify(overrides));
   } catch {
-    /* Speicher voll — die Wahl gilt dann nur für diese Sitzung */
+    /* Speicher gesperrt — `writeLocal` wirft nicht; hier landet nur ein Fehler beim Wegnehmen */
   }
   announceSettingsChange();
 }
@@ -164,7 +168,7 @@ export function setTransferPriority(kind: TransferKind, priority: TransferPriori
  */
 export function getTransferRateLimit(): number | null {
   try {
-    const raw = localStorage.getItem(RATE_KEY);
+    const raw = readLocal(RATE_KEY); // 2941f: durch die Tür, siehe `readOverrides`
     if (!raw) return null;
     const n = Number(raw);
     return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
@@ -178,10 +182,10 @@ export function setTransferRateLimit(bytesPerSec: number | null): void {
     if (bytesPerSec && Number.isFinite(bytesPerSec) && bytesPerSec > 0) {
       writeLocal(RATE_KEY, String(Math.floor(bytesPerSec)));
     } else {
-      localStorage.removeItem(RATE_KEY);
+      dropLocal(RATE_KEY);
     }
   } catch {
-    /* Speicher voll — gilt dann nur für diese Sitzung */
+    /* Speicher gesperrt — wie oben */
   }
   announceSettingsChange();
 }

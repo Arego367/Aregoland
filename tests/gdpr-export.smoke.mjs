@@ -129,7 +129,7 @@ globalThis.location = loc;
 
 const { putChatMedia, getChatMedia } = await import("../src/app/lib/chat-media.ts");
 const {
-  analyzeGdprMedia, buildGdprArchive, importGdprData,
+  analyzeGdprMedia, buildGdprArchive, importGdprData, ACTIVE_PART, snapshotPart,
   collectGdprExport, importGdprExport, gdprUnhandledExportKeys, GDPR_IMPORT_EXCLUDED,
 } = await import("../src/app/lib/gdpr-export.ts");
 
@@ -426,6 +426,34 @@ try {
   importGdprExport({ exportDate: "x", appVersion: "t", categories: [{ category: "constructor", data: { a: 1 } }] });
 } catch { prototypOk = false; }
 ok("Import: eine Kategorie namens `constructor` reißt nichts ab", prototypOk);
+
+// ── 2941at: ein schlafendes Profil im selben Archiv ───────────────────────────
+// Das schlafende Profil liegt unter `__p_<id>__` (profiles.ts). Seine Quelle
+// reicht die Schlüssel ohne Präfix heraus, sein Teil steht in einem eigenen
+// Ordner, seine Medien liegen mit denen des aktiven Profils in `medien/`.
+for (const k of Object.keys(localStorage)) localStorage.removeItem(k);
+await putChatMedia({ id: "cm-p1", kind: "photo", origin: "direct", dataUrl: dataUrl("image/jpeg", P1), storedAt: "2026-03-10T10:00:00.000Z" });
+await putChatMedia({ id: "cm-sleep", kind: "photo", origin: "direct", dataUrl: dataUrl("image/jpeg", P1), storedAt: "2026-03-13T08:00:00.000Z" });
+localStorage.setItem("aregoland_contacts", JSON.stringify([{ id: "aktiv-kontakt" }]));
+localStorage.setItem("aregoland_msg_room-a", JSON.stringify([{ id: "a1", type: "image", mediaId: "cm-p1" }]));
+const SP = "__p_prof-2__";
+localStorage.setItem(SP + "aregoland_contacts", JSON.stringify([{ id: "schlaf-kontakt" }]));
+localStorage.setItem(SP + "aregoland_msg_room-s", JSON.stringify([{ id: "s1", type: "image", mediaId: "cm-sleep" }]));
+const sleepSrc = snapshotPart(SP);
+const sleepExport = collectGdprExport(sleepSrc);
+const activeExport = collectGdprExport(ACTIVE_PART);
+const kontakteVon = (e) => JSON.stringify(e.categories.find((c) => c.category === "kontakte")?.data ?? {});
+ok("Profil-Teil: das schlafende Profil liest seine eigenen Kontakte", kontakteVon(sleepExport).includes("schlaf-kontakt") && !kontakteVon(sleepExport).includes("aktiv-kontakt"));
+ok("Profil-Teil: die Schlüssel stehen ohne Präfix darin", kontakteVon(sleepExport).includes("\"aregoland_contacts\"") && !JSON.stringify(sleepExport).includes(SP));
+ok("Profil-Teil: das aktive Profil sieht den Schnappschuss nicht", !kontakteVon(activeExport).includes("schlaf-kontakt"));
+const aBoth = await analyzeGdprMedia([ACTIVE_PART, sleepSrc]);
+ok("Profil-Teil: die Medien beider Profile werden gezählt", aBoth.photo.count === 2);
+const both = parseZip(Buffer.from(await (await buildGdprArchive(activeExport, aBoth, { photos: true, voice: true }, [{ folder: "profil-2-Arbeit/", exportData: sleepExport }])).arrayBuffer()));
+ok("Profil-Teil: daten.json oben und im Ordner des Profils", !!both["daten.json"] && !!both["profil-2-Arbeit/daten.json"]);
+ok("Profil-Teil: der Ordner trägt den Stand des schlafenden Profils", new TextDecoder().decode(both["profil-2-Arbeit/daten.json"].data).includes("schlaf-kontakt"));
+ok("Profil-Teil: beide Medien liegen in medien/", !!both["medien/cm-p1.jpg"] && !!both["medien/cm-sleep.jpg"]);
+const onlySleep = parseZip(Buffer.from(await (await buildGdprArchive(null, await analyzeGdprMedia([sleepSrc]), { photos: true, voice: true }, [{ folder: "profil-2/", exportData: sleepExport }])).arrayBuffer()));
+ok("Profil-Teil: aktives Profil abgewählt → oben keine daten.json, nur dessen Medien fehlen", !onlySleep["daten.json"] && !!onlySleep["profil-2/daten.json"] && !onlySleep["medien/cm-p1.jpg"] && !!onlySleep["medien/cm-sleep.jpg"]);
 
 console.log(failed === 0 ? "\nAlle Tests bestanden." : `\n${failed} Test(s) fehlgeschlagen.`);
 process.exit(failed === 0 ? 0 : 1);

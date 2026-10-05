@@ -42,9 +42,12 @@ export const CLOUD_BACKUP_STATUS_EVENT = 'aregoland-cloud-backup-status-changed'
  *   their storage provider or in the access.
  * * `denied` — the storage answered 401/403: the access lacks a right it needs
  *   (read, write or delete). The person fixes it at their storage provider.
+ * * `clock` — the storage refused because this device's clock is off (S3
+ *   `RequestTimeTooSkewed`, also a 403). Not a missing right: the person fixes
+ *   the device's date and time, not the access (2941j).
  * * `other` — single items failed for other reasons; the app keeps trying.
  */
-export type CloudBackupTroubleCause = 'unreachable' | 'denied' | 'other';
+export type CloudBackupTroubleCause = 'unreachable' | 'denied' | 'clock' | 'other';
 
 export interface CloudBackupTrouble {
   /** First run since the last complete one that did not arrive completely. */
@@ -109,7 +112,8 @@ function parseTrouble(v: unknown): CloudBackupTrouble | null {
   const failedCount = num(t.failedCount);
   if (since === null || lastAt === null || runs === null || failedCount === null) return null;
   const outcome = t.outcome === 'failed' ? 'failed' : 'partial';
-  const cause: CloudBackupTroubleCause = t.cause === 'unreachable' || t.cause === 'denied' ? t.cause : 'other';
+  const cause: CloudBackupTroubleCause =
+    t.cause === 'unreachable' || t.cause === 'denied' || t.cause === 'clock' ? t.cause : 'other';
   return { since, lastAt, runs, failedCount, outcome, cause };
 }
 
@@ -139,6 +143,8 @@ const DENIED_RE = /backup_transfer_s3_[a-z]+_(401|403)\b/;
 /** Which cause the collected errors point to — the one the person can act on first. */
 export function classifyBackupErrors(errors: readonly string[]): CloudBackupTroubleCause {
   if (errors.some((e) => isBackupTransferNetworkError(e))) return 'unreachable';
+  // A skewed clock comes back as 403 as well — the error code in the body tells.
+  if (errors.some((e) => DENIED_RE.test(e) && e.includes('RequestTimeTooSkewed'))) return 'clock';
   if (errors.some((e) => DENIED_RE.test(e))) return 'denied';
   return 'other';
 }

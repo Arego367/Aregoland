@@ -1,0 +1,11 @@
+--- a/src/app/auth/fsk.ts
++++ b/src/app/auth/fsk.ts
+@@ -447,7 +447,7 @@ export function applySelfChosenFsk(level: number): boolean {
+  */
+ export function applySyncedAccountFsk(level: number, selfSet: boolean): boolean {
+   if (!selfSet) return applyAccountFsk(level);
+-  if (loadFsk()?.level === level) return false;
++  // mutant 2941h: the same level is relabelled again
+   return applySelfChosenFsk(level);
+ }
+ 

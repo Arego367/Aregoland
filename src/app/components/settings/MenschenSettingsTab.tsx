@@ -13,6 +13,8 @@ import {
   directoryRemove,
   DISCOVERABLE_FIELDS_CHANGED_EVENT,
   DISCOVERABLE_CHANGED_EVENT,
+  DIRECTORY_PENDING_CHANGED_EVENT,
+  isDirectorySyncPending,
   readDiscoverableSetting,
   setDiscoverableLocal,
   loadDiscoverableFields,
@@ -136,6 +138,9 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   const discoverabilityLocked = !selfUnlockAvailable;
 
   const [discoverable, setDiscoverable] = useState(() => readDiscoverableSetting() === true);
+  // 2941d: Hängt die Verzeichnis-Zeile hinter dem Schalter (Schreiben oder
+  // Entfernen kam nicht an)? Dann steht es hier, bis es nachgeholt ist.
+  const [directoryPending, setDirectoryPending] = useState(() => isDirectorySyncPending());
   const [directoryStatus, setDirectoryStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   // 367e: Auffindbarkeit pro Feld (Aregoland-ID/Vorname/Nachname/Spitzname).
   const [discoverableFields, setDiscoverableFields] = useState(loadDiscoverableFields);
@@ -228,11 +233,13 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
       setUnknownPolicyState(loadUnknownPolicy());
       setBlockedList(loadBlocked());
       setDiscoverable(readDiscoverableSetting() === true);
+      setDirectoryPending(isDirectorySyncPending());
       setPrivacyVis(loadPrivacyVisibility());
     };
     window.addEventListener("aregoland-contact-request-policy-changed", refresh);
     window.addEventListener("aregoland-unknown-policy-changed", refresh);
     window.addEventListener(DISCOVERABLE_CHANGED_EVENT, refresh);
+    window.addEventListener(DIRECTORY_PENDING_CHANGED_EVENT, refresh);
     window.addEventListener(PRIVACY_VISIBILITY_CHANGED_EVENT, refresh);
     window.addEventListener("aregoland-contacts-changed", refresh);
     window.addEventListener("storage", refresh);
@@ -240,6 +247,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
       window.removeEventListener("aregoland-contact-request-policy-changed", refresh);
       window.removeEventListener("aregoland-unknown-policy-changed", refresh);
       window.removeEventListener(DISCOVERABLE_CHANGED_EVENT, refresh);
+      window.removeEventListener(DIRECTORY_PENDING_CHANGED_EVENT, refresh);
       window.removeEventListener(PRIVACY_VISIBILITY_CHANGED_EVENT, refresh);
       window.removeEventListener("aregoland-contacts-changed", refresh);
       window.removeEventListener("storage", refresh);
@@ -304,7 +312,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
     const next = !discoverable;
     setDirectoryStatus("loading");
     const ok = next
-      ? await directoryRegister(identity?.deviceId ?? "", identity?.displayName ?? "")
+      ? await directoryRegister(identity?.deviceId ?? "")
       : await directoryRemove(identity?.deviceId ?? "");
     if (ok) {
       setDiscoverable(next);
@@ -332,10 +340,18 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
     saveDiscoverableFields(next);
     if (discoverable && !discoverabilityLocked) {
       // directoryRegister liest das Feld-Set frisch aus dem Storage.
-      const ok = await directoryRegister(identity?.deviceId ?? "", identity?.displayName ?? "");
+      const ok = await directoryRegister(identity?.deviceId ?? "");
       // Kein Erfolgs-Toast: der Schalter steht sichtbar um. Nur wenn es NICHT
       // geklappt hat, bleibt der Grund unter der Schalter-Liste stehen.
-      setFeldError(ok ? null : t('common.error'));
+      //
+      // 2941d: Kein Zurückdrehen bei einem Fehlschlag. Die Wahl ist schon an
+      // die eigenen Geräte gegangen (Topf `setting_discoverable_fields`), ein
+      // Zurückdrehen wäre eine zweite, gegenläufige Änderung — und bei einem
+      // abgeschalteten Feld genau die falsche Richtung. Stattdessen merkt sich
+      // `directoryRegister` den Ausstand und der nächste Online-/Fokus-Moment
+      // schickt nach; der Satz darunter sagt das (directoryPending). Nur ein
+      // Nein, das kein zweiter Versuch heilt, bleibt ein Fehler.
+      setFeldError(ok || isDirectorySyncPending() ? null : t('common.error'));
     }
   };
 
@@ -344,12 +360,17 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   const updateContactRequestPolicy = async (policy: ContactRequestPolicy) => {
     // 470: Werden Anfragen gesperrt, geht „auffindbar" automatisch mit aus —
     // sonst stünde man in der Suche, ohne anschreibbar zu sein.
+    //
+    // 2941d: Der Schalter geht AUCH dann aus, wenn das Entfernen nicht ankam —
+    // bis hierher blieb er an und die Sperre lief trotzdem weiter: auffindbar,
+    // aber nicht anschreibbar, und nichts holte das Entfernen nach. Jetzt steht
+    // der schützende Stand, der Heartbeat-Merker bleibt als Ausstand liegen, und
+    // der nächste Online-/Fokus-Moment entfernt die Zeile (directoryPending
+    // sagt es bis dahin).
     if (policy === "block" && discoverable && !discoverabilityLocked) {
-      const removed = await directoryRemove(identity?.deviceId ?? "");
-      if (removed) {
-        setDiscoverable(false);
-        setDiscoverableLocal(false);
-      }
+      await directoryRemove(identity?.deviceId ?? "");
+      setDiscoverable(false);
+      setDiscoverableLocal(false);
     }
     setContactRequestPolicyState(policy);
     const ok = await setContactRequestPolicy(policy, identity);
@@ -686,6 +707,9 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
               <LiveRegion tone="assertive">
                 {directoryStatus === "error" && (
                   <p className="text-xs text-danger">{t('common.error')}</p>
+                )}
+                {directoryStatus !== "error" && directoryPending && !discoverabilityLocked && (
+                  <p className="text-xs text-danger">{t('settings.directoryPendingRetry')}</p>
                 )}
               </LiveRegion>
             </SettingsCard>

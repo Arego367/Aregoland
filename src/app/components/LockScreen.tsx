@@ -6,8 +6,12 @@ import {
   isBiometricEnabled,
   verifyPin,
   verifyBiometric,
+  unlockWaitMs,
+  PIN_LEGACY_MIN_DIGITS,
   PIN_MIN_DIGITS,
+  shortPinHintDue,
 } from "@/app/auth/app-lock";
+import { showAppToast } from "@/app/lib/app-toast";
 import { recoverAppLockByUnlockSecret } from "@/app/auth/app-lock-recovery";
 import {
   UNLOCK_SECRET_EVENT,
@@ -140,16 +144,39 @@ export default function LockScreen({ onUnlock }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // 2941j: nach zu vielen Fehlversuchen steht eine Wartezeit (app-lock.ts,
+  // `unlockWaitMs`) — gesagt wird sie in derselben Fehler-Zeile, in Sekunden.
+  const waitMessage = (): string | null => {
+    const ms = unlockWaitMs();
+    return ms > 0 ? t("appLock.tooManyAttempts", { count: Math.ceil(ms / 1000) }) : null;
+  };
+
   const submitPin = async (candidate: string) => {
     if (busy) return;
+    const waiting = waitMessage();
+    if (waiting) {
+      setError(waiting);
+      setPin("");
+      return;
+    }
     setBusy(true);
     setError(null);
     const ok = await verifyPin(candidate);
     setBusy(false);
     if (ok) {
+      // 2941: a PIN from before the 6-digit rule keeps working — once, the
+      // person is pointed to change it. Led to where it is done (0.1.20).
+      if (shortPinHintDue(candidate)) {
+        showAppToast({
+          text: t("appLock.shortPinHint", { min: PIN_MIN_DIGITS }),
+          type: "info",
+          durationMs: 10_000,
+          onClick: () => window.dispatchEvent(new Event("aregoland-open-security")),
+        });
+      }
       onUnlock();
     } else {
-      setError(t("appLock.wrongPin"));
+      setError(waitMessage() ?? t("appLock.wrongPin"));
       setPin("");
     }
   };
@@ -170,8 +197,8 @@ export default function LockScreen({ onUnlock }: Props) {
   };
 
   const onPinSubmit = () => {
-    if (pin.length < PIN_MIN_DIGITS) {
-      setError(t("appLock.pinTooShort", { count: PIN_MIN_DIGITS }));
+    if (pin.length < PIN_LEGACY_MIN_DIGITS) {
+      setError(t("appLock.pinTooShort", { count: PIN_LEGACY_MIN_DIGITS }));
       return;
     }
     void submitPin(pin);
@@ -194,7 +221,7 @@ export default function LockScreen({ onUnlock }: Props) {
     setRecoveryError(
       result === "no_value"
         ? t("settings.accountLockedNoHash")
-        : t("settings.unlockMismatch"),
+        : (waitMessage() ?? t("settings.unlockMismatch")),
     );
   };
 
@@ -359,7 +386,7 @@ export default function LockScreen({ onUnlock }: Props) {
                 aria-live="polite"
                 aria-label={t("appLock.pinInputAria", { count: pin.length })}
               >
-                {Array.from({ length: Math.max(pin.length, PIN_MIN_DIGITS) }).map((_, i) => (
+                {Array.from({ length: Math.max(pin.length, PIN_LEGACY_MIN_DIGITS) }).map((_, i) => (
                   <span
                     key={i}
                     className={`w-3 h-3 rounded-full ${i < pin.length ? "bg-accent" : "bg-surface-2"}`}
@@ -412,7 +439,7 @@ export default function LockScreen({ onUnlock }: Props) {
 
               <Button
                 onClick={onPinSubmit}
-                disabled={busy || pin.length < PIN_MIN_DIGITS}
+                disabled={busy || pin.length < PIN_LEGACY_MIN_DIGITS}
                 block
                 className="mt-4"
               >

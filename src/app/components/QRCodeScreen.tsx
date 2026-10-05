@@ -20,7 +20,7 @@ import { loadIdentity, decodeChildLinkPayload, loadAlId, saveAlId, buildWhoamiUr
 import { guardianName } from "@/app/lib/guardian-name";
 import { isDeviceId } from "@/app/auth/crypto";
 import { ownDisplayName, resolveContactRequestName } from "@/app/lib/app-helpers";
-import { createSharePayload, encodePayload, decodePayload, registerShortCode, redeemShortCode, isShortCode, contactQrBody, splitContactQrBody, type ContactSharePayload } from "@/app/auth/share";
+import { createSharePayload, encodePayload, decodePayload, registerShortCode, ShortCodeRegisterError, redeemShortCode, isShortCode, contactQrBody, splitContactQrBody, type ContactSharePayload } from "@/app/auth/share";
 import { sendSymPairing, learnPairedSignalBundle } from "@/app/lib/contact-pairing";
 import { setContactStatus } from "@/app/lib/chats";
 import { saveContact, isNonceUsed, markNonceUsed, type StoredContact } from "@/app/auth/contacts";
@@ -95,8 +95,12 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   }, []);
   // 1245: mit Eigentümer-Nachweis (buildWhoamiUrl) — die eigene AL-ID gibt der
   // Server nur noch gegen Signatur heraus.
+  //
+  // 2941i: nur, wenn die AL-ID hier noch fehlt (Karte 2.2.3). Vorher bei jedem
+  // Öffnen des Schirms — eine Signatur und ein Server-Aufruf für einen Wert,
+  // der schon lokal lag; ein Wechsel kommt über `aregoland-al-id-updated`.
   useEffect(() => {
-    if (!identity) return;
+    if (!identity || loadAlId()) return;
     buildWhoamiUrl(identity)
       .then(url => fetch(url))
       .then(r => r.ok ? r.json() : null)
@@ -200,8 +204,10 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
       // Code überlebt, wäre ein Schlüssel zu einer Tür, die es nicht mehr gibt.
       setShortCodePresence(c.presence);
       setShortCodeMs(5 * 60 * 1000);
-    } catch {
-      setShortCodeError(t('addContact.serverUnreachable'));
+    } catch (err) {
+      // 2941i: „nicht erreichbar" nur, wenn er es wirklich nicht war.
+      setShortCodeError(t(err instanceof ShortCodeRegisterError && err.reason === 'retry-later'
+        ? 'addContact.serverRetryLater' : 'addContact.serverUnreachable'));
     } finally {
       shortCodeBusyRef.current = false;
       setShortCodeLoading(false);
@@ -261,7 +267,9 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
       // 585g: Fallback ohne Web Share API (Desktop) kopiert denselben teilbaren
       // Link, nicht den rohen Base64-Payload — sonst landet unlesbares Kauderwelsch
       // in der Zwischenablage.
-      await navigator.clipboard.writeText(shareUrl);
+      // 2941i: Zwischenablage gesperrt (unsicherer Kontext, verweigerte Erlaubnis)
+      // war eine unbehandelte Ablehnung — wie in CodeReadout still abgefangen.
+      try { await navigator.clipboard.writeText(shareUrl); } catch { /* gesperrt */ }
     }
   };
 
@@ -308,7 +316,21 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
     return () => stopScanner();
   }, [mode]);
 
+  // 2941i: In-Flight-Sperre — zwischen Tippen und Speichern liegen zwei
+  // Krypto-Rechnungen; ein zweites Tippen legte den Kontakt doppelt an und
+  // schickte das Sym-Pairing zweimal.
+  const addingContactRef = useRef(false);
   const handleAddContact = async () => {
+    if (addingContactRef.current) return;
+    addingContactRef.current = true;
+    try {
+      await addScannedContact();
+    } finally {
+      addingContactRef.current = false;
+    }
+  };
+
+  const addScannedContact = async () => {
     if (!identity || scanResult?.type !== "contact") return;
     const p = scanResult.payload;
     // 1349e: Die Mauer aus 2.5.1a lässt einen Scan VOR ORT durch — aber nur den.
@@ -693,6 +715,17 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                     </div>
                   ) : null}
                   </LiveRegion>
+                  {/* 2941i: Nach einem Fehler der Weg zurück — unter 12 gibt es
+                      die Kurzcode-Box mit „Neue Codes generieren" nicht, und
+                      ohne diesen Knopf blieb dort nur, den Schirm zu verlassen. */}
+                  {!shortCodeLoading && shortCodeError && (
+                    <div className="flex justify-center -mt-2 mb-6">
+                      <Button onClick={regenerate} size="sm" className="font-bold">
+                        <RotateCcw size={16} aria-hidden="true" />
+                        {t('qrScreen.recreate')}
+                      </Button>
+                    </div>
+                  )}
                   {shortCodeLoading ? (
                     <div /* rollen-umbau: nicht anfassen — QR braucht weissen Grund (0.1.19) */ className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center">
                       <Loader2 size={32} className="text-fg-muted animate-spin" aria-hidden="true" />
@@ -1126,6 +1159,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         <p className="text-sm text-fg leading-relaxed" role="alert">
                           {t(
                             scanResult.reason === 'offline' ? 'addContact.connectionError'
+                            : scanResult.reason === 'retry-later' ? 'addContact.serverRetryLater'
                             : scanResult.reason === 'in-person-only' ? 'addContact.qrOnlyHint'
                             : scanResult.reason === 'blocked' ? 'verifyWall.socialBlocked'
                             : 'addContact.codeNotFound',
@@ -1262,7 +1296,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                       <div className="font-bold text-lg">{t('qrScreen.recoveryDetected')}</div>
                       <div className="text-sm text-fg-muted">{t('qrScreen.recoveryDesc')}</div>
                       <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-line">
-                        OK
+                        {t('qrScreen.recoveryDismiss')}
                       </Button>
                     </div>
                   )}
@@ -1314,7 +1348,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           <ExternalLink size={22} className="text-accent" />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <div className="text-sm font-medium">Link</div>
+                          <div className="text-sm font-medium">{t('qrScreen.linkTitle')}</div>
                           <div className="text-xs text-fg-muted truncate">{scanResult.url}</div>
                         </div>
                       </div>

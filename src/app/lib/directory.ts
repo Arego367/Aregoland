@@ -8,8 +8,9 @@
 // unsichtbar, obwohl der Schalter lokal noch auf „an" stand. Darum re-registriert
 // `maybeDirectoryHeartbeat` solange der Schalter an ist, vor dem Cutoff erneut
 // (analog zum Invite-Heartbeat in use-inbox-listener).
-import { loadIdentity, signDirectoryRegistration, signDirectoryRemoval, saveAlId } from "@/app/auth/identity";
-import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
+import { loadIdentity, signDirectoryRegistration, signDirectoryRemoval, saveAlId, requiresTouchToSign } from "@/app/auth/identity";
+import { isDeviceId } from "@/app/auth/crypto";
+import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
 
 /**
  * Der Hauptschalter „Öffentlich auffindbar".
@@ -83,7 +84,7 @@ export function internalApplyDiscoverable(value: unknown): void {
 export async function reconcileDirectoryWithSwitch(): Promise<void> {
   const identity = loadIdentity();
   if (!identity?.deviceId) return;
-  if (readDiscoverableSetting() === true) await directoryRegister(identity.deviceId, identity.displayName ?? "");
+  if (readDiscoverableSetting() === true) await directoryRegister(identity.deviceId);
   else await directoryRemove(identity.deviceId);
 }
 
@@ -262,10 +263,83 @@ export async function republishDirectoryIfDiscoverable(): Promise<void> {
   if (localStorage.getItem(DISCOVERABLE_KEY) !== "true") return;
   const identity = loadIdentity();
   if (!identity?.deviceId) return;
-  await directoryRegister(identity.deviceId, identity.displayName ?? "");
+  await directoryRegister(identity.deviceId);
 }
 
-export async function directoryRegister(deviceId: string, displayName: string): Promise<boolean> {
+/**
+ * 2941d: Die Namen, die die Verzeichnis-Zeile trägt — NUR aus freigegebenen
+ * Feldern. Bis hierher ging `displayName` (der volle „Vorname Nachname" aus der
+ * Identität) IMMER mit, auch wenn Vor- und Nachname abgeschaltet waren: der
+ * Server legte ihn in `display_name` ab, die Suche fand und lieferte ihn, und
+ * `/directory/name` gab ihn jedem, der die Kennung kannte. Ein Schalter, der
+ * nur die halbe Wahrheit abschaltet, ist keiner (**S7**).
+ *
+ * Woher Vor-/Nachname kommen, wenn das Profil sie noch nie gespeichert hat: aus
+ * dem Anzeigenamen der Identität, genau so geteilt, wie die Profil-Seite ihn
+ * anzeigt (`ProfileScreen` → `defaultProfile`). Sonst wäre, wer seinen Namen nur
+ * beim Einstieg eingetippt hat, in der Suche plötzlich namenlos. Ein im Profil
+ * gespeicherter Wert (auch ein leerer) gilt dagegen immer — wer seinen Namen
+ * gelöscht hat, meinte es.
+ *
+ * `displayName` ist Vor- und Nachname, soweit freigegeben — der Spitzname kommt
+ * NICHT hinein, der steht in seinem eigenen Feld.
+ */
+export function directoryNameFields(
+  profile: unknown,
+  identityDisplayName: string,
+  fields: DiscoverableFields,
+): { displayName: string; firstName: string; lastName: string; nickname: string } {
+  const p = (profile && typeof profile === "object" ? profile : {}) as Record<string, unknown>;
+  const rawName = (identityDisplayName ?? "").trim();
+  const parts = rawName && !isDeviceId(rawName) ? rawName.split(" ") : [];
+  const first = typeof p.firstName === "string" ? p.firstName : (parts[0] ?? "");
+  const last = typeof p.lastName === "string" ? p.lastName : parts.slice(1).join(" ");
+  const nick = typeof p.nickname === "string" ? p.nickname : "";
+  const firstName = fields.firstName ? first.trim() : "";
+  const lastName = fields.lastName ? last.trim() : "";
+  const nickname = fields.nickname ? nick.trim() : "";
+  return { displayName: [firstName, lastName].filter(Boolean).join(" "), firstName, lastName, nickname };
+}
+
+/**
+ * 2941d: Die Verzeichnis-Zeile DIESES Geräts hängt hinter dem lokalen Stand —
+ * ein Schreiben (neue Feld-Freigabe, neuer Name) kam nicht an. Bis hierher war
+ * das stumm: die Wahl stand lokal, der Server zeigte das alte Feld bis zum
+ * nächsten Heartbeat weiter (bis zu 2 Tage). Jetzt holt der nächste Online-,
+ * Fokus- oder Verbindungs-Moment es nach ({@link retryPendingDirectorySync},
+ * {@link maybeDirectoryHeartbeat}). Gesetzt nur bei einem Fehler, den ein
+ * zweiter Versuch heilen kann (kein Netz, Server-Fehler, Bremse).
+ */
+const DIRECTORY_PUSH_PENDING_KEY = localKey("aregoland_directory_push_pending", {
+  stays: "transport",
+  why: "Die Verzeichnis-Zeile dieses Geräts zeigt noch einen älteren Stand und wird erneut geschickt.",
+});
+
+/** Ob noch etwas für die Verzeichnis-Zeile aussteht, hat sich geändert. */
+export const DIRECTORY_PENDING_CHANGED_EVENT = "aregoland-directory-pending-changed";
+
+function announcePending(): void {
+  try { window.dispatchEvent(new Event(DIRECTORY_PENDING_CHANGED_EVENT)); } catch { /* SSR */ }
+}
+
+function setPushPending(on: boolean): void {
+  if (on === !!readLocal(DIRECTORY_PUSH_PENDING_KEY)) return;
+  if (on) writeLocal(DIRECTORY_PUSH_PENDING_KEY, "1");
+  else dropLocal(DIRECTORY_PUSH_PENDING_KEY);
+  announcePending();
+}
+
+/**
+ * Steht für die Verzeichnis-Zeile dieses Geräts noch etwas aus? Ist der
+ * Schalter an: ein Schreiben, das nicht ankam. Ist er aus: ein Entfernen, das
+ * nicht ankam (der Heartbeat-Merker fällt erst mit einem gelungenen Entfernen).
+ */
+export function isDirectorySyncPending(): boolean {
+  if (readDiscoverableSetting() === true) return !!readLocal(DIRECTORY_PUSH_PENDING_KEY);
+  return !!readLocal(HEARTBEAT_KEY);
+}
+
+export async function directoryRegister(deviceId: string): Promise<boolean> {
   try {
     const profile = JSON.parse(localStorage.getItem("aregoland_profile") ?? "{}");
     const identity = loadIdentity();
@@ -273,27 +347,42 @@ export async function directoryRegister(deviceId: string, displayName: string): 
     // Aufgabe 282: Eintrag mit Eigentümer-Nachweis signieren — der Server lehnt
     // unsignierte/fremde Verzeichnis-Einträge sonst ab (Identitäts-Übernahme).
     const { signature, timestamp } = await signDirectoryRegistration(identity);
-    // 367e: Pro-Feld-Freigabe — nur die freigegebenen Felder gehen an den Server.
+    // 367e: Pro-Feld-Freigabe — nur die freigegebenen Felder gehen an den
+    // Server, der Anzeigename eingeschlossen (2941d).
     const fields = loadDiscoverableFields();
-    const res = await fetch("/directory", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        deviceId,
-        displayName,
-        firstName: fields.firstName ? (profile.firstName ?? "") : "",
-        lastName: fields.lastName ? (profile.lastName ?? "") : "",
-        nickname: fields.nickname ? (profile.nickname ?? "") : "",
-        showAlId: fields.alId,
-        publicKeyJwk: identity.publicKeyJwk ?? null,
-        signature,
-        timestamp,
-      }),
-    });
+    const names = directoryNameFields(profile, identity.displayName ?? "", fields);
+    let res: Response;
+    try {
+      res = await fetch("/directory", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          deviceId,
+          displayName: names.displayName,
+          firstName: names.firstName,
+          lastName: names.lastName,
+          nickname: names.nickname,
+          showAlId: fields.alId,
+          publicKeyJwk: identity.publicKeyJwk ?? null,
+          signature,
+          timestamp,
+        }),
+      });
+    } catch {
+      // Kein Netz: der nächste Online-/Fokus-Moment versucht es wieder.
+      setPushPending(true);
+      return false;
+    }
     if (res.ok) {
       writeLocal(HEARTBEAT_KEY, new Date().toISOString());
+      setPushPending(false);
       // Aufgabe 359: POST /directory liefert die eigene AL-ID zurück — lokal spiegeln.
       try { saveAlId((await res.json())?.al_id); } catch { /* ignore */ }
+    } else {
+      // Server-Fehler oder Bremse: nochmal. Ein Nein zur Sache (Nachweis,
+      // Altersstufe, gelöschtes Konto) heilt kein zweiter Versuch — der Merker
+      // fällt, statt endlos „wird nachgeholt" zu behaupten.
+      setPushPending(res.status >= 500 || res.status === 429);
     }
     return res.ok;
   } catch { return false; }
@@ -312,7 +401,11 @@ export async function directoryRemove(deviceId: string): Promise<boolean> {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ deviceId, signature, timestamp, publicKeyJwk: identity.publicKeyJwk ?? null }),
     });
-    if (res.ok) localStorage.removeItem(HEARTBEAT_KEY);
+    if (res.ok) {
+      dropLocal(HEARTBEAT_KEY);
+      setPushPending(false);
+      announcePending();
+    }
     return res.ok;
   } catch { return false; }
 }
@@ -334,10 +427,38 @@ export async function maybeDirectoryHeartbeat(): Promise<void> {
       }
       return;
     }
+    // 2941d: hängt ein Schreiben (Feld-Freigabe, Name), gleich nachholen statt
+    // erst nach dem Intervall.
     const last = localStorage.getItem(HEARTBEAT_KEY);
-    if (last && Date.now() - new Date(last).getTime() < HEARTBEAT_INTERVAL_MS) return;
+    const pending = !!readLocal(DIRECTORY_PUSH_PENDING_KEY);
+    if (!pending && last && Date.now() - new Date(last).getTime() < HEARTBEAT_INTERVAL_MS) return;
     const identity = loadIdentity();
     if (!identity?.deviceId) return;
-    await directoryRegister(identity.deviceId, identity.displayName ?? "");
+    await directoryRegister(identity.deviceId);
   } catch { /* ignore */ }
+}
+
+// Gegen ein Fokus-Gewitter ohne Netz: höchstens ein Nachhol-Versuch je Minute.
+const PENDING_RETRY_MIN_GAP_MS = 60_000;
+let pendingRetryAt = 0;
+let pendingRetryRunning = false;
+
+/**
+ * 2941d: An den „wieder online / wieder vorn"-Momenten (`useDeviceRevocationWatch`)
+ * nachholen, was für die Verzeichnis-Zeile aussteht — ein Schreiben bei
+ * angeschaltetem Schalter, ein Entfernen bei ausgeschaltetem. Ohne Ausstand
+ * kein Netz-Verkehr.
+ *
+ * Konten, die zum Signieren einen Finger brauchen (Passkey, Android-Keystore),
+ * werden hier NICHT gefragt — ein Fingerabdruck-Dialog beim bloßen Zurückkehren
+ * in die App wäre ein Rätsel (371c). Bei ihnen holt es der Verbindungsaufbau nach
+ * (`maybeDirectoryHeartbeat` im Inbox-Listener), wo ohnehin signiert wird.
+ */
+export async function retryPendingDirectorySync(): Promise<void> {
+  if (!isDirectorySyncPending()) return;
+  if (pendingRetryRunning || Date.now() - pendingRetryAt < PENDING_RETRY_MIN_GAP_MS) return;
+  if (requiresTouchToSign(loadIdentity())) return;
+  pendingRetryRunning = true;
+  pendingRetryAt = Date.now();
+  try { await maybeDirectoryHeartbeat(); } finally { pendingRetryRunning = false; }
 }

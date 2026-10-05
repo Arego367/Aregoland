@@ -68,7 +68,10 @@ export type SupportSendResult = { ok: true; ticket: string | null; filesMissing:
 /** Which attachments may not go — checked before anything is read or sent. */
 export function checkSupportFiles(files: ReadonlyArray<{ type: string; size: number }>): SupportSendFailure | null {
   if (files.length > SUPPORT_FILES_MAX) return "files-too-large";
-  if (files.some((f) => !(SUPPORT_FILE_TYPES as readonly string[]).includes(f.type))) return "file-type";
+  // 2941i: an empty type is no refusal — some pickers (Android, older
+  // WebViews) hand over a valid JPEG without one. The server types every file
+  // by its bytes anyway; this check only spares a person a sure refusal.
+  if (files.some((f) => f.type !== "" && !(SUPPORT_FILE_TYPES as readonly string[]).includes(f.type))) return "file-type";
   if (files.some((f) => f.size > SUPPORT_FILE_MAX)) return "file-too-large";
   if (files.reduce((sum, f) => sum + f.size, 0) > SUPPORT_FILES_SUM_MAX) return "files-too-large";
   return null;
@@ -122,7 +125,10 @@ export async function sendSupportMessage(
   if (refused) return { ok: false, reason: refused };
   let attachments: Array<{ data: string }>;
   try {
-    attachments = await Promise.all(files.map(async (f) => ({ data: await base64Of(f) })));
+    // 2941i: one file after the other — in parallel, the bytes and the
+    // intermediate strings of up to 25 MB stood in memory all at once.
+    attachments = [];
+    for (const f of files) attachments.push({ data: await base64Of(f) });
   } catch {
     return { ok: false, reason: "file-broken" };
   }

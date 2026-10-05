@@ -6,7 +6,9 @@
  * that lies on this device, and not one of them offered a way to keep any of it
  * first: the account takeover (`ShowThisDeviceCodePanel`), "remove this device"
  * (`CloudDeviceBackupTab`), deleting the account (`DataDeletionSection` ->
- * `onResetAccount`), and the automatic reset. **G4** allows a rebuild to leave
+ * `onResetAccount`), and the automatic reset. 2941f: "Lokal löschen"
+ * (`DeleteRowLocalDelete`) is a wipe a person presses too and stands behind it
+ * now, with `keepsAccount`. **G4** allows a rebuild to leave
  * old data behind only "never deliberately, never silently, and the user must be
  * able to back themselves up beforehand" — and that third condition had no
  * implementation anywhere. **S15** says what once lies on a device stays
@@ -48,8 +50,18 @@
  * `onProceed` is the person saying "go on". The destructive button says which of
  * the two states it is in: before an archive it reads "without a backup", after
  * one it does not, because then it would be false.
+ *
+ * 2941at — EVERY PROFILE ON THE DEVICE, IN ONE ARCHIVE (Aras 2941as, B;
+ * sheet `Designer/In-Bau/Sichern-andere-Profile-2941.html`). „Lokal löschen"
+ * takes the sleeping and split-off profiles too, and a split-off one that
+ * lives only here is gone for good. With `withOtherProfiles` the dialog lists
+ * every profile as a row with a tick (0.1.38, list form), all ticked; the
+ * main button saves the ticked ones in ONE file — no switching into each
+ * profile, no reload in the middle of a wipe. Each sleeping profile stands in
+ * a folder of its own and fetches its server part with its own identity
+ * (`downloadGdprArchive`, `parts`).
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { AlertTriangle, Check, Download } from "lucide-react";
 import {
@@ -61,9 +73,18 @@ import {
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
 import LiveRegion from "../LiveRegion";
+import MultiSelect from "../MultiSelect";
 import GdprExportDialog from "./GdprExportDialog";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadCloudBackupStatus } from "@/app/lib/cloud-backup-status";
+import { getActiveProfileId, listProfiles, profileSnapshotPrefix, type ProfileMeta } from "@/app/lib/profiles";
+import { snapshotPart, type GdprOtherChoice } from "@/app/lib/gdpr-export";
+
+/** A folder name for a sleeping profile's part: its place in the list and a filename-safe name. */
+function partFolder(index: number, name: string): string {
+  const safe = name.normalize("NFC").replace(/[^\p{L}\p{N}_-]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 24);
+  return `profil-${index}${safe ? `-${safe}` : ""}/`;
+}
 
 interface Props {
   open: boolean;
@@ -81,19 +102,69 @@ interface Props {
    * ugly. `AccountEndedScreen` sits at `z-[55]` and passes it.
    */
   layer?: Layer;
+  /**
+   * 2941f: the wipe in front of which this stands leaves the ACCOUNT on the
+   * device — „Lokal löschen" keeps identity, account secret and account key.
+   * Both notices below would then be false: the archive need not bring back an
+   * account that stays, and the backup key comes from the account secret that
+   * stays too (`cloud-crypto.ts`, 486a). So they are left out, not reworded.
+   */
+  keepsAccount?: boolean;
+  /**
+   * 2941at: the wipe takes the other profiles on this device too („Lokal
+   * löschen"). The dialog then lists them all and saves the ticked ones in
+   * one archive.
+   */
+  withOtherProfiles?: boolean;
 }
 
-export default function RescueBeforeWipeDialog({ open, onProceed, onCancel, layer }: Props) {
+export default function RescueBeforeWipeDialog({ open, onProceed, onCancel, layer, keepsAccount = false, withOtherProfiles = false }: Props) {
   const { t } = useTranslation();
   const [exportOpen, setExportOpen] = useState(false);
   const [exported, setExported] = useState(false);
+
+  // 2941at: the profiles of this device, the active one first — read once per
+  // opening. Only a list with more than one profile becomes the choice.
+  const profiles = useMemo<{ active: string | null; list: ProfileMeta[] }>(() => {
+    if (!open || !withOtherProfiles) return { active: null, list: [] };
+    try {
+      const active = getActiveProfileId();
+      const list = listProfiles();
+      return { active, list: [...list.filter((p) => p.id === active), ...list.filter((p) => p.id !== active)] };
+    } catch {
+      return { active: null, list: [] };
+    }
+  }, [open, withOtherProfiles]);
+  const choosing = profiles.list.length > 1;
+  const [chosen, setChosen] = useState<string[]>([]);
+  useEffect(() => {
+    if (open) setChosen(profiles.list.map((p) => p.id));
+  }, [open, profiles]);
+
+  const profileLabel = (p: ProfileMeta): string => {
+    const name = p.name.trim() || t("settings.rescueProfileNoName");
+    if (p.id === profiles.active) return t("settings.rescueProfileActive", { name });
+    if (p.isSeparated) return t("settings.rescueProfileSeparated", { name });
+    return t("settings.rescueProfileSleeping", { name });
+  };
+
+  const parts = useMemo(() => {
+    if (!choosing) return undefined;
+    const others: GdprOtherChoice[] = [];
+    profiles.list.forEach((p, i) => {
+      if (p.id === profiles.active || !chosen.includes(p.id)) return;
+      others.push({ folder: partFolder(i + 1, p.name), source: snapshotPart(profileSnapshotPrefix(p.id)) });
+    });
+    return { includeActive: profiles.active !== null && chosen.includes(profiles.active), others };
+  }, [choosing, profiles, chosen]);
+  const allChosen = chosen.length === profiles.list.length;
 
   // Read once per opening, not per render: both reads go to the storage door,
   // and neither value changes while the dialog stands.
   const identity = useMemo(() => (open ? loadIdentity() : null), [open]);
   const cloudBackupExists = useMemo(
-    () => (open ? loadCloudBackupStatus().lastCompleteAt !== null : false),
-    [open],
+    () => (open && !keepsAccount ? loadCloudBackupStatus().lastCompleteAt !== null : false),
+    [open, keepsAccount],
   );
 
   return (
@@ -111,9 +182,11 @@ export default function RescueBeforeWipeDialog({ open, onProceed, onCancel, laye
           {t("settings.rescueBeforeWipeDesc")}
         </AlertDialogDescription>
 
-        <NoticeBox tone="info" className="mb-3">
-          {t("settings.rescueBeforeWipeNotAccount")}
-        </NoticeBox>
+        {!keepsAccount && (
+          <NoticeBox tone="info" className="mb-3">
+            {t("settings.rescueBeforeWipeNotAccount")}
+          </NoticeBox>
+        )}
 
         {cloudBackupExists && (
           <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />} className="mb-3">
@@ -127,6 +200,20 @@ export default function RescueBeforeWipeDialog({ open, onProceed, onCancel, laye
             browser decides where a download lands, and we do not see it.
             It arrives after an action while the dialog stands, so the frame
             stands first and the box goes inside it (0.1.64). */}
+        {choosing && (
+          <div className="mb-3">
+            <p className="text-sm text-fg-muted mb-2">{t("settings.rescueProfilesDesc")}</p>
+            <MultiSelect
+              form="list"
+              ariaLabel={t("settings.rescueProfilesGroup")}
+              options={profiles.list.map((p) => ({ value: p.id, label: profileLabel(p) }))}
+              value={chosen}
+              onChange={setChosen}
+              summary={t("settings.rescueProfilesSummary", { count: chosen.length, total: profiles.list.length })}
+            />
+          </div>
+        )}
+
         <LiveRegion tone="polite">
           {exported && (
             <NoticeBox tone="accent" icon={<Check size={14} aria-hidden="true" />} className="mb-3">
@@ -136,12 +223,18 @@ export default function RescueBeforeWipeDialog({ open, onProceed, onCancel, laye
         </LiveRegion>
 
         <div className="flex flex-col gap-2">
-          <Button variant="primary" block onClick={() => setExportOpen(true)}>
+          <Button variant="primary" block onClick={() => setExportOpen(true)} disabled={choosing && chosen.length === 0}>
             <Download size={16} aria-hidden="true" />
-            {exported ? t("settings.rescueBeforeWipeSecureAgain") : t("settings.rescueBeforeWipeSecure")}
+            {exported
+              ? t("settings.rescueBeforeWipeSecureAgain")
+              : choosing
+                ? (allChosen ? t("settings.rescueProfilesSecureAll") : t("settings.rescueProfilesSecureChosen"))
+                : t("settings.rescueBeforeWipeSecure")}
           </Button>
           <Button variant="danger" block onClick={onProceed}>
-            {exported ? t("settings.rescueBeforeWipeProceedAfter") : t("settings.rescueBeforeWipeProceed")}
+            {exported
+              ? t("settings.rescueBeforeWipeProceedAfter")
+              : choosing ? t("settings.rescueProfilesDeleteWithout") : t("settings.rescueBeforeWipeProceed")}
           </Button>
           <Button variant="secondary" block onClick={onCancel}>
             {t("common.cancel")}
@@ -152,6 +245,7 @@ export default function RescueBeforeWipeDialog({ open, onProceed, onCancel, laye
       <GdprExportDialog
         open={exportOpen}
         identity={identity}
+        parts={parts}
         onExported={() => setExported(true)}
         layer="stacked"
         onClose={() => setExportOpen(false)}

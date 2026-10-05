@@ -93,6 +93,12 @@ export const EXPORT_FIXTURES = {
       VALUES (?, ?, 'suspend', ?, ?, ?, ?)`)
       .run(k.geraet, k.geraet, jetzt(), 'ab'.repeat(32), k.marke, jetzt()),
   },
+  eudi_link_removed: {
+    markeIn: 'device_id',
+    // The removed device is no longer linked — found only through the anchor.
+    anlegen: (db, k) => db.prepare(`INSERT INTO eudi_link_removed
+      (eudi_hash, device_id, removed_at) VALUES (?, ?, ?)`).run(k.anker, k.marke, jetzt()),
+  },
   child_device_holds: {
     markeIn: 'device_name',
     // The waiting device is not the account's own `k.geraet` (that one is

@@ -2,8 +2,8 @@
  * Push-Trigger-System (1155e) — Notification-Sektion + Default-on per Trigger.
  *
  * Zentraler Fire-Pfad für alle Trigger rund um geteilte Aufgaben/Listen.
- * Respektiert den Master-Push-Toggle aus den Notification-Settings
- * (`aregoland_notifications.push`), den Per-Trigger-Toggle aus
+ * Respektiert den Torwächter `decideNotif` (Master, Kategorie, Ruhe — 2941f),
+ * die Vorschau-Stufe aus `notif-content.ts`, den Per-Trigger-Toggle aus
  * `aregoland_push_triggers` und den FSK-4.9-Hardlock auf Kinder-Konten —
  * dort feuern nur die `CHILD_ALLOWED_TRIGGERS`.
  *
@@ -12,10 +12,12 @@
  */
 
 import { isChildAccount } from "@/app/lib/child-lock";
-import { defaultPushEnabled } from "@/app/lib/notif-settings";
+import { decideNotif, type NotifCategory } from "@/app/lib/notif-gate";
+import { effectiveChatPreviewLevel } from "@/app/lib/notif-content";
 import { postAppNotification } from "@/app/lib/app-notification";
 import type { NotificationTarget } from "@/app/lib/notification-target";
 import { writeLocal, localKey } from "@/app/lib/local-store";
+import i18n from "@/i18n/i18n";
 
 export type PushTriggerKey =
   | "task_member_done"
@@ -63,7 +65,6 @@ export const PUSH_TRIGGER_KEY = localKey("aregoland_push_triggers", {
   stays: "unserved",
   why: "Push-Schalter je Auslöser gehören dem Menschen, liegen aber nur auf dem Gerät, auf dem sie gesetzt sind.",
 });
-const NOTIF_KEY = "aregoland_notifications";
 
 export const PUSH_TRIGGER_DEFAULTS: PushTriggerSettings = {
   task_member_done: true,
@@ -95,23 +96,10 @@ export function setPushTrigger(key: PushTriggerKey, enabled: boolean): void {
   savePushTriggerSettings(settings);
 }
 
-interface MasterPushSettings {
-  push: boolean;
-  sounds: boolean;
-}
-
-function readMasterPush(): MasterPushSettings {
-  if (typeof localStorage === "undefined") return { push: defaultPushEnabled(), sounds: true };
-  try {
-    const s = JSON.parse(localStorage.getItem(NOTIF_KEY) ?? "{}") as Partial<MasterPushSettings>;
-    return { push: s.push ?? defaultPushEnabled(), sounds: s.sounds ?? true };
-  } catch {
-    return { push: defaultPushEnabled(), sounds: true };
-  }
-}
-
 export interface PushTriggerOptions {
+  /** Der Inhalt: Titel der Aufgabe/Liste. Steht nur bei Vorschau-Stufe „full". */
   title: string;
+  /** Wer was getan hat („X hat erledigt"). Steht ab Vorschau-Stufe „sender". */
   body: string;
   tag?: string;
   /**
@@ -120,14 +108,60 @@ export interface PushTriggerOptions {
    * `null`: auf der Startseite zu landen ist bei einer Meldung nie richtig.
    */
   target?: NotificationTarget;
+  /**
+   * 2941f: Wer es ausgelöst hat (belegte Geräte-ID des Absenders), für die
+   * Ruhe-Auflösung je Absender (Stumm pro Chat, Block-DND). Fehlt bei den
+   * eigenen Triggern (Schwelle, Hauptaufgabe) — dann gelten nur die
+   * absenderlosen Ruhezeiten.
+   */
+  senderDeviceId?: string | null;
+}
+
+/** 2941f: Welche Kategorie des Torwächters (`decideNotif`) ein Trigger ist. */
+const TRIGGER_CATEGORY: Record<PushTriggerKey, NotifCategory> = {
+  task_member_done: "task",
+  task_member_snoozed: "task",
+  list_item_member_done: "list",
+  task_threshold_reached: "task",
+  task_parent_auto_done: "task",
+  task_member_reported: "task",
+  task_approval_decided: "task",
+};
+
+/**
+ * Was die Meldung zeigt — nach der Vorschau-Stufe (`notif-content.ts`), wie
+ * die Chat-Meldung. 2941f: bis dahin standen Aufgaben-Titel und Mitglieds-Name
+ * IMMER in der Meldung des Betriebssystems, auch auf dem gesperrten Schirm und
+ * auch bei der Vorgabe „zuverlässig anonym" (459f).
+ *  - `none`   → nur, DASS sich etwas getan hat (Aufgabe/Liste).
+ *  - `sender` → wer was getan hat, ohne den Titel.
+ *  - `full`   → Titel und wer.
+ */
+export function pushTriggerShownText(
+  key: PushTriggerKey,
+  opts: Pick<PushTriggerOptions, "title" | "body">,
+  t: (k: string) => string,
+): { title: string; body: string } {
+  const level = effectiveChatPreviewLevel();
+  if (level === "full") return { title: opts.title, body: opts.body };
+  const isList = TRIGGER_CATEGORY[key] === "list";
+  const genericTitle = t(isList ? "settings.notifContentGenericListTitle" : "settings.notifContentGenericTaskTitle");
+  if (level === "sender") return { title: genericTitle, body: opts.body };
+  return {
+    title: genericTitle,
+    body: t(isList ? "settings.notifContentGenericListBody" : "settings.notifContentGenericTaskBody"),
+  };
 }
 
 /**
  * Feuert eine Browser-Benachrichtigung für einen Trigger. No-Op wenn:
- *  - Master-Push aus (`aregoland_notifications.push === false`),
- *  - Trigger-Toggle aus (`aregoland_push_triggers[key] === false`),
  *  - Browser-Notification-Permission nicht `granted`,
- *  - Kinder-Konto ohne Listung in `CHILD_ALLOWED_TRIGGERS`.
+ *  - Trigger-Toggle aus (`aregoland_push_triggers[key] === false`),
+ *  - Kinder-Konto ohne Listung in `CHILD_ALLOWED_TRIGGERS`,
+ *  - 2941f: der Torwächter `decideNotif` nein sagt — Master `push`, der
+ *    Kategorie-Schalter („Aufgaben"/„Listen"), Stumm pro Absender, eigene und
+ *    Verwalter-Ruhezeit, Block-DND. Bis dahin las dieser Pfad nur den Master
+ *    und lief an allen anderen vorbei (Befund 873 G1 in neuer Form).
  *
  * Schluckt Notification-Konstruktor-Fehler, damit der Aufrufer-Pfad nicht
  * blockiert wird.
@@ -136,21 +170,22 @@ export function firePushTrigger(key: PushTriggerKey, opts: PushTriggerOptions): 
   if (typeof window === "undefined") return;
   if (!("Notification" in window) || Notification.permission !== "granted") return;
 
-  const master = readMasterPush();
-  if (!master.push) return;
-
   const settings = loadPushTriggerSettings();
   if (!settings[key]) return;
 
   if (isChildAccount() && !CHILD_ALLOWED_TRIGGERS.includes(key)) return;
 
+  const decision = decideNotif(TRIGGER_CATEGORY[key], { senderDeviceId: opts.senderDeviceId ?? null });
+  if (!decision.show) return;
+
+  const shown = pushTriggerShownText(key, opts, (k) => i18n.t(k));
   postAppNotification(
-    opts.title,
+    shown.title,
     {
-      body: opts.body,
+      body: shown.body,
       icon: "/favicon.ico",
       tag: opts.tag ?? `aregoland-${key}`,
-      silent: !master.sounds,
+      silent: !decision.sound,
     },
     opts.target ?? { screen: "calendar" },
   );

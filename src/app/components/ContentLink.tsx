@@ -70,13 +70,31 @@ export default function ContentLink({
 
   return (
     <>
+      {/* 2941f: a risky link carries NO `href`. With it, the middle click
+          (`auxclick`), the context menu's "open in new tab" and dragging the
+          link out all opened the address without the warning — only the plain
+          click went through `onClick`. Without it, `role="link"` and the Enter
+          key keep it a link for keyboard and screen reader, and every way in
+          leads through the dialog. */}
       <a
-        href={href}
-        target="_blank"
-        rel="noopener noreferrer"
+        href={risky ? undefined : href}
+        target={risky ? undefined : "_blank"}
+        rel={risky ? undefined : "noopener noreferrer"}
+        role={risky ? "link" : undefined}
+        tabIndex={risky ? 0 : undefined}
+        onKeyDown={
+          risky
+            ? (e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  setWarnOpen(true);
+                }
+              }
+            : undefined
+        }
         // Gefahr wird auch SICHTBAR, nicht nur beim Antippen — wer die Warnung
         // wegklickt, soll den Link danach immer noch erkennen.
-        className={cn(className, risky && "text-danger decoration-danger")}
+        className={cn(className, risky && "text-danger decoration-danger cursor-pointer")}
         onClick={
           risky
             ? (e) => {

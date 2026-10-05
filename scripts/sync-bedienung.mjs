@@ -2,8 +2,9 @@
 /**
  * sync-bedienung.mjs — Bedienungs-Doku aus der KZ-Doku-Quelle in public/bedienung
  * spiegeln. Hintergrund (Aufgabe 542e): Die App liefert die Hilfe aus
- * public/bedienung/*.md (das vite-Plugin bündelt sie in
- * src/app/data/bedienung-index.generated.ts). Die kanonische Quelle pflegt der
+ * public/bedienung/*.md (das vite-Plugin macht daraus
+ * src/app/data/bedienung-index.generated.ts und je Kapitel ein nachgeladenes
+ * Modul; ausgeliefert werden die .md selbst nicht, 2941ab). Die kanonische Quelle pflegt der
  * CEO aber in /root/kz/Doku/Bedienung/. Beide liefen auseinander, weil es keinen
  * Kopier-Schritt gab — CEO-Edits erreichten die App still nicht.
  *

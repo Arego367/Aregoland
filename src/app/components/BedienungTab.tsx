@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { BookOpen, ChevronRight } from "lucide-react";
-import bedienungIndexAlle from "../data/bedienung-index.generated";
+import bedienungIndexAlle, { loadBedienungBody } from "../data/bedienung-index.generated";
 import { mayReadBedienung, FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { HELP_TARGET_EVENT, type HelpTarget } from "@/app/lib/help-target";
 import { sectionAnchor } from "@/app/lib/text-format";
@@ -55,12 +55,17 @@ export default function BedienungTab({ onBack, initialFile, initialSection, onIn
   // in der Gefahrenzone) setzt eine Datei vor — wir springen direkt in den
   // Reader. Window-Event als zusätzlicher Pfad, falls der Tab schon gemountet
   // ist und nur die Datei wechseln soll.
+  //
+  // 2941i: Abgeräumt wird das Ziel auch dann, wenn es (unter der Stufe, oder
+  // umbenannt) nicht im Index steht — sonst blieb es in der Hilfe-Seite liegen
+  // und sprang später los, sobald eine höhere Stufe das Kapitel freigab.
   useEffect(() => {
-    if (initialFile && bedienungIndex.some((e) => e.file === initialFile)) {
+    if (!initialFile) return;
+    if (bedienungIndex.some((e) => e.file === initialFile)) {
       setActiveFile(initialFile);
       if (initialSection) setJumpTo(initialSection);
-      onInitialFileConsumed?.();
     }
+    onInitialFileConsumed?.();
   }, [initialFile, initialSection, onInitialFileConsumed, bedienungIndex]);
 
   useEffect(() => {
@@ -81,6 +86,32 @@ export default function BedienungTab({ onBack, initialFile, initialSection, onIn
   // Konto herabgestuft wird, während es offen liegt.
   const active = activeFile ? bedienungIndex.find((e) => e.file === activeFile) ?? null : null;
 
+  // 2941ab: Der Text eines Kapitels liegt nicht im Index, sondern wird erst
+  // geholt, wenn er gebraucht wird — beim Öffnen, und für die Suche die Texte
+  // aller freigegebenen Kapitel. Geholt wird nur aus `bedienungIndex`, also nur
+  // was die Stufe hergibt; `loadBedienungBody` prüft die Stufe ein zweites Mal.
+  // Ein Kapitel über der Stufe kommt damit gar nicht erst aufs Gerät.
+  const [bodies, setBodies] = useState<Record<string, string>>({});
+  const [failed, setFailed] = useState<Record<string, true>>({});
+  const searching = query.trim() !== "";
+  useEffect(() => {
+    const wanted = searching ? bedienungIndex.map((e) => e.file) : active ? [active.file] : [];
+    let alive = true;
+    for (const file of wanted) {
+      if (file in bodies || failed[file]) continue;
+      loadBedienungBody(file).then(
+        (body) => { if (alive) setBodies((b) => ({ ...b, [file]: body })); },
+        () => { if (alive) setFailed((f) => ({ ...f, [file]: true })); },
+      );
+    }
+    return () => { alive = false; };
+  }, [searching, active, bedienungIndex, bodies, failed]);
+  // Ein gescheitertes Laden darf beim nächsten Öffnen neu versuchen.
+  useEffect(() => {
+    if (!activeFile) setFailed({});
+  }, [activeFile]);
+  const activeBody = active ? bodies[active.file] : undefined;
+
   // Sprung ins Kapitel. Läuft nach dem Aufbau der Anzeige, darum steht die
   // Überschrift hier sicher im Dokument. Findet sich die Überschrift nicht
   // (umbenannt), bleibt es beim Dateianfang — der Verweis führt nie ins Leere.
@@ -93,7 +124,7 @@ export default function BedienungTab({ onBack, initialFile, initialSection, onIn
   // abbrechen, auf den wir warten. Ein Takt, der ins Leere läuft, tut nichts —
   // dann findet er die Überschrift schlicht nicht mehr.
   useEffect(() => {
-    if (!active || !jumpTo) return;
+    if (!active || activeBody === undefined || !jumpTo) return;
     const id = sectionAnchor(jumpTo);
     setJumpTo(null);
     if (!id) return;
@@ -103,15 +134,15 @@ export default function BedienungTab({ onBack, initialFile, initialSection, onIn
       el.focus({ preventScroll: true });
       el.scrollIntoView({ block: "start" });
     });
-  }, [active, jumpTo]);
+  }, [active, activeBody, jumpTo]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return bedienungIndex;
     return bedienungIndex.filter(
-      (e) => e.title.toLowerCase().includes(q) || e.body.toLowerCase().includes(q),
+      (e) => e.title.toLowerCase().includes(q) || (bodies[e.file] ?? "").toLowerCase().includes(q),
     );
-  }, [query, bedienungIndex]);
+  }, [query, bedienungIndex, bodies]);
 
   if (active) {
     return (
@@ -129,7 +160,16 @@ export default function BedienungTab({ onBack, initialFile, initialSection, onIn
           <article className="max-w-2xl mx-auto">
             {/* `anchors`: Überschriften bekommen Sprungmarken, damit der
                 Hilfe-Verweis (0.1.34) ein Kapitel ansteuern kann. */}
-            <FormattedText text={active.body} variant="reader" anchors />
+            {/* live-region-ok: the status line stands from the moment the
+                chapter opens („Lädt …"); the failure replaces the text inside
+                the same mounted role="status", which announces it. */}
+            {activeBody !== undefined ? (
+              <FormattedText text={activeBody} variant="reader" anchors />
+            ) : (
+              <p className="text-sm text-fg-muted text-center py-8" role="status">
+                {failed[active.file] ? t("help.bedienung.loadFailed") : t("common.loading")}
+              </p>
+            )}
           </article>
         </div>
       </div>

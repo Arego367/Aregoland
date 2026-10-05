@@ -60,7 +60,9 @@ export function AutoFetchLimitSettingsSections({
 
   const apply = useCallback((next: AutoFetchLimit) => {
     saveAutoFetchLimit(next);
-    setLimit(next);
+    // 2941f: zeigen, was jetzt GILT, nicht was gewollt war — kam der Wert
+    // nirgends an, steht hier der alte, statt eines gespeichert aussehenden.
+    setLimit(loadAutoFetchLimit());
   }, []);
 
   const handleMode = useCallback((next: Mode) => {

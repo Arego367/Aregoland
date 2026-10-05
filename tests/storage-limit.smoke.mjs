@@ -102,9 +102,28 @@ unsub();
 saveStorageLimit(1 * GB);
 assert.equal(events, 2, "nach unsub keine weiteren Events");
 // Ungültiger Rohwert → als unbegrenzt gelesen (robust).
-store.set("aregoland.storage.limit.v1.dev-test", "-3");
+store.set("aregoland.storage.limit.v1", "-3");
 assert.equal(loadStorageLimit(), null);
 console.log("✓ load/saveStorageLimit + Event");
+
+// ── 2941h: EIN Limit je Gerät, nicht je Profil-Identität ─────────────────────
+// Das Limit gilt dem Speicher des Geräts. Wechselt das aktive Profil (andere
+// Geräte-ID in `aregoland_identity`), bleibt es stehen.
+saveStorageLimit(3 * GB);
+store.set("aregoland_identity", JSON.stringify({ deviceId: "dev-anderes-profil" }));
+assert.equal(loadStorageLimit(), 3 * GB, "das Limit gilt auch im anderen Profil");
+// Übernahme: ein altes Limit je Identität wird gelesen, solange der neue
+// Schlüssel fehlt — und der neue gewinnt, sobald er steht.
+store.delete("aregoland.storage.limit.v1");
+store.set("aregoland.storage.limit.v1.dev-anderes-profil", String(4 * GB));
+assert.equal(loadStorageLimit(), 4 * GB, "altes Limit je Identität wird übernommen");
+saveStorageLimit(5 * GB);
+assert.equal(loadStorageLimit(), 5 * GB, "der neue Schlüssel gewinnt");
+saveStorageLimit(null);
+assert.equal(loadStorageLimit(), null, "„Unbegrenzt\" überdeckt das alte Limit");
+store.delete("aregoland.storage.limit.v1.dev-anderes-profil");
+store.set("aregoland_identity", JSON.stringify({ deviceId: "dev-test" }));
+console.log("✓ ein Limit je Gerät (2941h)");
 
 // ── isDeviceStorageTight (940) ───────────────────────────────────────────────
 // Zweiter Hinweis-Auslöser: der Geräte-Speicher selbst. Muss OHNE gesetztes Limit

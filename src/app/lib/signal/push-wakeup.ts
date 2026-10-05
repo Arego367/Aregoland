@@ -12,29 +12,12 @@ import { noteCallRoom } from '@/app/lib/signal/call-room-token';
 
 const SIGNALING_BASE_URL = signalingBaseUrl();
 
-/**
- * 459f: Empfänger-Benachrichtigungs-Einstellungen, die der Server für den
- * ZUVERLÄSSIGEN (system-angezeigten) Nachrichten-Push braucht. Inhaltsfrei —
- * nur Schalter und die Anzeige-Stufe.
- * 535l: Ruhezeiten/Zeitzone gehören NICHT mehr hierher — der Server kennt sie
- * nicht (eiserne Regel), das Empfangsgerät unterdrückt eingehende Pushes lokal.
- */
-export interface PushPrefs {
-  /** Nachrichten-Benachrichtigungen an (Master-Push UND Nachrichten an). */
-  messages: boolean;
-  /** Benachrichtigungstöne an. */
-  sounds: boolean;
-  /** Anzeige-Stufe: 'none' (generisch), 'sender' (Absender), 'full' (+Inhalt). */
-  reveal: 'none' | 'sender' | 'full';
-}
-
 export async function registerPushToken(
   deviceId: string,
   signingKey: SigningKey,
   token: string,
   provider: 'fcm',
   publicKeyJwk: JsonWebKey,
-  prefs?: PushPrefs,
 ): Promise<void> {
   const timestamp = new Date().toISOString();
   const dataToSign = deviceId + token + timestamp;
@@ -49,9 +32,9 @@ export async function registerPushToken(
     // Geräts (374) und wies bisher ~jeden zweiten Versuch als 'invalid_signature'
     // ab. Mit mitgeliefertem Public-Key prüft der Server gegen den Schlüssel,
     // dessen Fingerabdruck die device_id IST — unabhängig vom WS-Zustand.
-    // 459f: prefs spiegelt die Benachrichtigungs-Einstellungen, damit der Server
-    // den zuverlässigen Nachrichten-Push richtig formt (siehe PushPrefs).
-    body: JSON.stringify({ device_id: deviceId, token, provider, signature, timestamp, public_key_jwk: publicKeyJwk, prefs }),
+    // 2941c: keine Benachrichtigungs-Einstellungen mehr (459f) — der Server hat
+    // sie nie gelesen; Schalter, Ruhezeiten und Anzeige-Stufe bleiben auf dem Gerät.
+    body: JSON.stringify({ device_id: deviceId, token, provider, signature, timestamp, public_key_jwk: publicKeyJwk }),
   });
 
   if (!resp.ok) {

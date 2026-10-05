@@ -4,10 +4,16 @@
  * Nicht-doppeln-Politik, die daraus folgt.
  *
  * Warum geräte-lokal: Wie viel Platz frei ist, hängt am Gerät (Handy vs. PC).
- * Darum ein Pro-Gerät-Schlüssel (`aregoland.storage.limit.v1.<deviceId>`,
- * gleiche Bauart wie die Dashboard-Spalten) — er wandert NICHT über den
- * Geräte-Abgleich mit; jedes Gerät trägt sein eigenes Limit. Default: KEIN
- * Limit (`null`) — ohne Wahl ändert sich nichts am bisherigen Verhalten.
+ * Darum ein Schlüssel, der NICHT über den Geräte-Abgleich wandert; jedes Gerät
+ * trägt sein eigenes Limit. Default: KEIN Limit (`null`) — ohne Wahl ändert sich
+ * nichts am bisherigen Verhalten.
+ *
+ * 2941h: EIN Schlüssel je Gerät (`aregoland.storage.limit.v1`), nicht mehr je
+ * Identität (`….v1.<deviceId>`). Die Geräte-ID ist die des aktiven PROFILS: mit
+ * zwei Profilen (2.7) galt ein Limit nur im Profil, in dem es gesetzt war,
+ * obwohl beide denselben Speicher belegen — und nach einer Wiederherstellung
+ * (neue Geräte-ID) war es weg. Der alte Schlüssel des aktiven Profils wird noch
+ * gelesen, solange der neue fehlt.
  *
  * Wirkung (Stufe 1, bewusst klein): Nähert sich der belegte Origin-Speicher
  * dem Limit, schreibt die App neue GROSSE Medien nicht mehr ein ZWEITES Mal
@@ -23,7 +29,7 @@
  */
 import { loadIdentity } from "@/app/auth/identity";
 import { getStoragePersistState, refreshStorageEstimate } from "@/app/lib/storage-persist";
-import { localWriteFailure, measureLocalStore, readLocal, writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { localWriteFailure, measureLocalStore, readLocal, writeLocal, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 import { showAppToast } from "@/app/lib/app-toast";
 import i18n from "@/i18n/i18n";
 
@@ -48,25 +54,32 @@ export const LARGE_MEDIA_BYTES = 1024 * 1024; // 1 MB
 /** `null` = kein Limit (Unbegrenzt, Default). */
 export type StorageLimit = number | null;
 
-const limitKeyOf = localKeyFamily(KEY_PREFIX, {
+const LIMIT_KEY = localKey("aregoland.storage.limit.v1", {
   stays: "device",
-  why: "Wie viel Platz die App belegen darf, hängt am Gerät.",
+  why: "Wie viel Platz die App belegen darf, hängt am Gerät — für alle Profile darauf.",
+});
+// Vor 2941h: je Identität. Nur noch gelesen (Übernahme), nie geschrieben.
+const legacyLimitKeyOf = localKeyFamily(KEY_PREFIX, {
+  stays: "device",
+  why: "Altes Limit je Profil-Identität; nur noch als Übernahme gelesen.",
 });
 
-function limitKey(): LocalKey | null {
+function legacyLimitKey(): LocalKey | null {
   const deviceId = loadIdentity()?.deviceId;
-  return deviceId ? limitKeyOf(deviceId) : null;
+  return deviceId ? legacyLimitKeyOf(deviceId) : null;
 }
 
 /** Gemerktes Limit dieses Geräts (`null` = unbegrenzt/Default/unbekannt). */
 export function loadStorageLimit(): StorageLimit {
-  const key = limitKey();
-  if (!key) return null;
   try {
     // Ueber `readLocal` (1409n) — dieselbe Sicht, in die {@link saveStorageLimit}
     // schreibt: sonst meldete die Seite „kein Limit", waehrend das eben gesetzte
     // auf dem Nachhol-Brett liegt.
-    const raw = readLocal(key);
+    let raw = readLocal(LIMIT_KEY);
+    if (raw === null) {
+      const legacy = legacyLimitKey();
+      raw = legacy ? readLocal(legacy) : null;
+    }
     if (raw === null || raw === UNLIMITED) return null;
     const n = Number(raw);
     return Number.isFinite(n) && n > 0 ? n : null;
@@ -92,9 +105,7 @@ export function loadStorageLimit(): StorageLimit {
  * etwas ab. Genau der Fall, fuer den der Zaehler gedacht ist.
  */
 export function saveStorageLimit(bytes: StorageLimit): boolean {
-  const key = limitKey();
-  if (!key) return false;
-  const written = writeLocal(key, bytes === null ? UNLIMITED : String(Math.floor(bytes)));
+  const written = writeLocal(LIMIT_KEY, bytes === null ? UNLIMITED : String(Math.floor(bytes)));
   try {
     window.dispatchEvent(new CustomEvent(STORAGE_LIMIT_CHANGED_EVENT));
   } catch {
@@ -389,8 +400,12 @@ const MAX_TIGHT_NOTICES_PER_SESSION = 3;
  * wegräumt (940, Aras: „Wir dürfen gerne einen Hinweis geben, aber nicht
  * eigenständig aufräumen"). Nennt beide Wege: selbst Platz schaffen oder die
  * Erlaubnis geben. Kein Dialog, nichts blockiert.
+ *
+ * 2941h: `cloudOff` — ohne eingeschalteten Cloud-Abgleich hülfe die Erlaubnis
+ * nicht (sie reduziert nur, was sicher in der eigenen Cloud liegt). Dann nennt
+ * der Hinweis nur den einen Weg, der bleibt.
  */
-export function noticeCleanupNotAllowed(): void {
+export function noticeCleanupNotAllowed(opts: { cloudOff?: boolean } = {}): void {
   if (tightNoticeCount >= MAX_TIGHT_NOTICES_PER_SESSION) return;
   const now = Date.now();
   if (lastTightNoticeAt !== 0 && now - lastTightNoticeAt < WARN_COOLDOWN_MS) return;
@@ -399,7 +414,7 @@ export function noticeCleanupNotAllowed(): void {
   try {
     showAppToast({
       type: "warning",
-      text: i18n.t("settings.storageLimit.tightNoConsentToast"),
+      text: i18n.t(opts.cloudOff ? "settings.storageLimit.tightNoCloudToast" : "settings.storageLimit.tightNoConsentToast"),
       durationMs: 10000,
       onClick: () => window.dispatchEvent(new Event("aregoland-open-storage")),
     });

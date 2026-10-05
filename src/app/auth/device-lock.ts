@@ -31,7 +31,9 @@
  * der eskalierten Tage-Sperre (`security-lock.ts`).
  *
  * Speicher (localStorage):
- *   aregoland_device_lock = { reason, at }
+ *   aregoland_device_lock = { reason, at, issuedAt? }
+ *   aregoland_device_revocation_lifted = ISO-Zeit des zuletzt aufgesperrten
+ *   Widerrufs (2941e)
  */
 
 import { nativeSetReminders } from "@/app/lib/native/bridge";
@@ -71,9 +73,10 @@ export interface DeviceLockState {
    */
   proofFingerprint?: string;
   /**
-   * Nur bei `suspended`: Ausstellungs-Zeit des Flags. Beim Aufsperren wird
-   * genau dieser Stand als erledigt gemerkt — sonst liefe das Gerät beim
-   * nächsten Kontakt in dasselbe, noch im Briefkasten liegende Flag.
+   * Ausstellungs-Zeit des Flags, das diese Sperre eingelegt hat (Stilllegung
+   * seit 1159, Widerruf seit 2941e). Beim Aufsperren wird genau dieser Stand
+   * als erledigt gemerkt — sonst liefe das Gerät beim nächsten Kontakt in
+   * dasselbe, noch im Briefkasten liegende Flag.
    */
   issuedAt?: string;
 }
@@ -107,12 +110,8 @@ export function getDeviceLock(): DeviceLockState | null {
     return {
       reason,
       at: typeof parsed.at === "string" ? parsed.at : "",
-      ...(reason === "suspended"
-        ? {
-            proofFingerprint: parsed.proofFingerprint,
-            issuedAt: typeof parsed.issuedAt === "string" ? parsed.issuedAt : "",
-          }
-        : {}),
+      issuedAt: typeof parsed.issuedAt === "string" ? parsed.issuedAt : "",
+      ...(reason === "suspended" ? { proofFingerprint: parsed.proofFingerprint } : {}),
     };
   } catch {
     return null;
@@ -159,9 +158,8 @@ export async function lockDevice(
       JSON.stringify({
         reason,
         at: new Date().toISOString(),
-        ...(reason === "suspended"
-          ? { proofFingerprint: extra?.proofFingerprint, issuedAt: extra?.issuedAt }
-          : {}),
+        issuedAt: extra?.issuedAt,
+        ...(reason === "suspended" ? { proofFingerprint: extra?.proofFingerprint } : {}),
       } satisfies DeviceLockState),
     );
   } catch {
@@ -178,6 +176,63 @@ export async function lockDevice(
   }
 }
 
+// ── Aufgesperrter Widerruf (2941e) ───────────────────────────────────────────
+
+/**
+ * Bis zu welchem Stand ein Widerruf hier schon aufgesperrt wurde.
+ *
+ * Das Gegenstück zu `aregoland_device_suspension_seen` (1159). Der Server hält
+ * das Widerruf-Flag weiter (es geht erst mit dem Konto), und `maybeCheckRevocation`
+ * holt es bei jedem Kontakt neu: Signatur gültig, Aussteller im Roster — ohne
+ * diesen Merker legte sich das Gerät nach dem Aufsperren beim nächsten Kontakt
+ * sofort wieder still, und das Entsperr-Geheimnis öffnete nichts (2941e).
+ *
+ * Er liegt HIER und nicht in `device-revocation.ts`, weil `clearDeviceLock` ihn
+ * setzt und dieses Modul in der Boot-Kette nichts Schweres ziehen darf.
+ */
+export const REVOCATION_LIFTED_KEY = localKey("aregoland_device_revocation_lifted", {
+  stays: "device",
+  why: "Merkt, dass DIESES Gerät die Entfernungs-Sperre schon aufgesperrt hat.",
+});
+
+/** Zeitstempel als Zahl — unlesbare Werte gelten als „unendlich alt". */
+function stampMs(iso: string): number {
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+/**
+ * Wurde dieser Widerruf hier schon aufgesperrt? Alles bis einschließlich des
+ * gemerkten Stands ist erledigt; ein SPÄTERER Widerruf greift wieder.
+ */
+export function isRevocationLifted(issuedAt: string): boolean {
+  try {
+    const seen = localStorage.getItem(REVOCATION_LIFTED_KEY);
+    if (!seen) return false;
+    return stampMs(issuedAt) <= stampMs(seen);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Merkt den aufgesperrten Stand. Nie zurückdrehen: ein älterer Stempel würde ein
+ * schon erledigtes Flag wieder scharf machen. Ein unlesbarer Stempel taugt nicht
+ * als Merker — `clearDeviceLock` reicht darum für eine Sperre ohne gemerkte
+ * Ausstellungs-Zeit (vor 2941e eingelegt) die Uhrzeit des Aufsperrens herein:
+ * das Flag, das sie eingelegt hat, ist älter.
+ */
+function markRevocationLifted(issuedAt: string): void {
+  if (!stampMs(issuedAt)) return;
+  try {
+    const prev = localStorage.getItem(REVOCATION_LIFTED_KEY) ?? "";
+    if (stampMs(issuedAt) >= stampMs(prev)) writeLocal(REVOCATION_LIFTED_KEY, issuedAt);
+  } catch {
+    // Quota o.ä. — dann legt sich das Gerät beim nächsten Kontakt erneut still.
+    // Unangenehm, aber nicht unsicher.
+  }
+}
+
 /**
  * Sperre aufheben. Ruft NUR der Sperrbildschirm auf, und nur nach bestandenem
  * lokalem Vergleich (`AccountLockedModal`): bei `removed` gegen das
@@ -186,6 +241,14 @@ export async function lockDevice(
  * niemand kann für den Nutzer aufsperren, wir auch nicht (S4, S11).
  */
 export function clearDeviceLock(): void {
+  // 2941e: Ein aufgesperrter Widerruf wird ZUERST als erledigt gemerkt, dann
+  // fällt der Riegel. Andersherum liefe das Gerät beim nächsten Kontakt in
+  // dasselbe, noch im Briefkasten liegende Flag und schlösse sich wieder zu —
+  // genau so lief es bis 2941e. Hier und nicht beim Aufrufer: jeder Weg, der
+  // eine Entfernungs-Sperre aufmacht, muss den Merker setzen, also setzt ihn
+  // die eine Tür, durch die alle gehen.
+  const lock = getDeviceLock();
+  if (lock?.reason === "removed") markRevocationLifted(lock.issuedAt || new Date().toISOString());
   try {
     localStorage.removeItem(DEVICE_LOCK_KEY);
   } catch {

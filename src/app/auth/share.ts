@@ -311,6 +311,19 @@ export interface RegisteredShortCode {
   presence: string | null;
 }
 
+/**
+ * 2941i — Warum das Registrieren scheiterte. Vorher hieß jede Absage
+ * „Server nicht erreichbar", auch wenn er sehr wohl antwortete: ohne Sitzung
+ * (401, das Gerät ist noch nicht angemeldet), gebremst (429) oder gestört (5xx).
+ *  - `offline`     keine Antwort — Netz oder Server weg.
+ *  - `retry-later` der Server hat geantwortet, aber gerade nicht angenommen.
+ */
+export class ShortCodeRegisterError extends Error {
+  constructor(readonly reason: 'offline' | 'retry-later') {
+    super(reason === 'offline' ? 'Signaling-Server nicht erreichbar' : 'Kurzcode gerade nicht angenommen');
+  }
+}
+
 export async function registerShortCode(payload: ContactSharePayload): Promise<RegisteredShortCode> {
   const fields = loadDiscoverableFields();
   const { mintIssuedPairingKey } = await loadPairingOffers();
@@ -332,23 +345,28 @@ export async function registerShortCode(payload: ContactSharePayload): Promise<R
     const code = generateClientCode();
     const sealed = await encryptStringWithCode(code, JSON.stringify(sealedContent));
     const token = getSessionToken();
-    const res = await fetch('/code', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { 'x-session-token': token } : {}),
-      },
-      body: JSON.stringify({ code, payload: encodedPublic, sealed }),
-    });
+    let res: Response;
+    try {
+      res = await fetch('/code', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'x-session-token': token } : {}),
+        },
+        body: JSON.stringify({ code, payload: encodedPublic, sealed }),
+      });
+    } catch {
+      throw new ShortCodeRegisterError('offline');
+    }
     if (res.status === 409) continue; // Kollision → neuer Code
-    if (!res.ok) throw new Error('Signaling-Server nicht erreichbar');
+    if (!res.ok) throw new ShortCodeRegisterError('retry-later');
     const { code: returned, presence } = await res.json();
     return {
       code: (returned as string) ?? code,
       presence: typeof presence === 'string' && PRESENCE_PROOF_RE.test(presence) ? presence : null,
     };
   }
-  throw new Error('Kurzcode konnte nicht vergeben werden');
+  throw new ShortCodeRegisterError('retry-later');
 }
 
 /**
@@ -365,10 +383,14 @@ export async function registerShortCode(payload: ContactSharePayload): Promise<R
  *                     gescannte schon → zusammen hinsetzen und scannen.
  *  - `blocked`        eine Absage, die der Mensch nicht selbst auflösen kann.
  *  - `offline`        Server nicht erreichbar → später noch einmal.
+ *  - `retry-later`    2941i: der Server antwortete, nahm aber gerade nicht an —
+ *                     ohne Sitzung (401), gebremst (429) oder gestört (5xx).
+ *                     Vorher hieß das `offline` („Prüfe deine Verbindung"),
+ *                     obwohl die Verbindung stand.
  */
 export type ShortCodeRedeemResult =
   | { ok: true; payload: ContactSharePayload; inPerson: boolean }
-  | { ok: false; reason: 'not-found' | 'in-person-only' | 'blocked' | 'offline' };
+  | { ok: false; reason: 'not-found' | 'in-person-only' | 'blocked' | 'offline' | 'retry-later' };
 
 /**
  * Löst einen Kurzcode ein — gibt das Payload zurück und löscht den Code
@@ -412,7 +434,7 @@ export async function redeemShortCode(
     try { feature = (await res.json())?.feature ?? ''; } catch { /* kein JSON — dann generisch */ }
     return { ok: false, reason: feature === 'contact:code-redeem' ? 'in-person-only' : 'blocked' };
   }
-  if (!res.ok) return { ok: false, reason: 'offline' };
+  if (!res.ok) return { ok: false, reason: 'retry-later' };
 
   const { payload, sealed } = await res.json();
   const p = decodePayload(payload);

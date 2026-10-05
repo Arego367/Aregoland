@@ -40,9 +40,9 @@ async function untilAppDialogMounted(): Promise<void> {
 
 /**
  * Mountet den Zwangstausch-Dialog mit einer schon abgelegten Meldung — genau der
- * Zustand, den `noteForcedAlIdNotice` beim Anmelden hinterlässt (das `auth_ok`
- * selbst kommt hier nicht vor, der WS-Weg hat seine eigene Regression im
- * Signaling-Smoke).
+ * Zustand, den `noteForcedAlIdNotice` beim Anmelden hinterlässt (die
+ * nachgewiesene `/whoami`-Antwort selbst kommt hier nicht vor — der Server-Weg
+ * hat seine Regression im Signaling-Smoke, das Lesen in `account-truth.smoke.mjs`).
  */
 export async function mountForcedNotice(notice: ForcedAlIdNotice | null): Promise<void> {
   // Card 0.31: Ohne gemerkte Wahl startet die App in der Sprachwahl. Dieser

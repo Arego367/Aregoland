@@ -2116,41 +2116,20 @@ fi
   #   (!sawCalendarMarker) throw new Error("Keine iCalendar-Datei");` switched
   #   off.
   # ^ tests/ics-parse.smoke.mjs
-  # AL-ID-REGELN, DIE OEFFENTLICHE SEITE (1342fb) — `aregoland.eu/al-id-regeln`.
-  #        Der Link, der bei Startnext unter jedem der fuenf Dankeschoens steht:
-  #        wer dort klickt, hat noch kein Konto, die Hilfe IN der App erreicht
-  #        ihn also nicht. Die Seite ist ERZEUGT, aus dem Bedienungs-Kapitel —
-  #        sie kann darum nicht wegdriften, aber sie kann an vier Stellen
-  #        auseinanderfallen, und jede davon ist still: Abschnitt umbenannt
-  #        (Seite leer), nginx-Block weg (der Pfad faellt in den
-  #        Kuerzel-Rueckfall und liefert „Diese Seite existiert nicht" mit HTTP
-  #        200 — genau der Impressum-Fehler aus 1420), Kuerzel nicht gesperrt
-  #        (ein Haus `al-id-regeln` bekaeme eine tote Adresse), Plugin nicht
-  #        registriert oder zu spaet in der Liste.
-  #        Netzlos, datenbankfrei, unter einer Sekunde.
-  #        Gemessen, je Rueckfall einzeln eingebaut: Plugin raus 5 von 5 rot;
-  #        Plugin hinter oeffentlicheSeiteDevPlugin 5 von 5; nginx-Block weg
-  #        5 von 5; aus RESERVED_URL_SLUGS raus 5 von 5; aus SHADOWED_URL_SLUGS
-  #        raus 5 von 5; Abschnitt umbenannt 5 von 5; Escaping raus 5 von 5;
-  #        Waechter gegen unbekannte Markdown-Formen raus 5 von 5. Heiler Stand
-  #        10 von 10 gruen, kein Flackern.
-  #        Der zweite davon fing ZUERST NICHT (0 von 5): die Pruefung suchte
-  #        `alIdRegelnSeitePlugin()` in der ganzen Datei und traf die
-  #        Funktionsdefinition statt den Listen-Eintrag — der Vergleich war
-  #        immer wahr. Sie sieht jetzt nur die Plugin-Liste an.
-  # Proof (2373b, measured 2026-09-25): red when signaling-server/server.js:
-  #   `'al-id-regeln',` in RESERVED_URL_SLUGS commented out -> '7 in
-  #   RESERVED_URL_SLUGS (evaluated set)'; `'al-id-regeln',
-  #   'nutzungsbedingungen',` in SHADOWED_URL_SLUGS commented out -> '7 in
-  #   SHADOWED_URL_SLUGS (evaluated set)' + '7 the admin path refuses
-  #   'al-id-regeln' (urlSlugSperre -> reserved)'; `false &&` in
-  #   urlSlugSperre's SHADOWED check -> '7 the admin path refuses …'; `false
-  #   &&` in the first self-service `RESERVED_URL_SLUGS.has(slug)` guard -> '7
-  #   self-service refuses on RESERVED_URL_SLUGS.has (1 live guards, 2
-  #   expected)'; vite.config.ts `// alIdRegelnSeitePlugin(),` -> '8 the
-  #   plugin is registered in vite.config.ts'; deploy/nginx/aregoland.conf
-  #   `try_files` of `location = /al-id-regeln/` commented with `#` -> '6
-  #   location = /al-id-regeln/: try_files on the generated file'.
+  # AL-ID-REGELN, DIE OEFFENTLICHE SEITE (1342fb, schlank neu seit 2941) —
+  #        `aregoland.eu/al-id-regeln`, der Link unter den Startnext-Dankeschoens.
+  #        Die Seite wird aus dem Abschnitt „Deine AL-ID aussuchen" der
+  #        Bedienung erzeugt; still kaputt geht es dort, wo der Text sich
+  #        aendert: Abschnitt umbenannt (Seite laesst sich nicht bauen), die
+  #        Gutschein-Regel verliert ihren Kern (eine fertige ID darf TEAM/AREGO
+  #        tragen, nie Namen der Notfall-Hilfe oder Schimpfwoerter), ein
+  #        Verweis auf „Wichtig zu wissen", den es nicht gibt.
+  #        Netzlos, datenbankfrei, unter einer Sekunde. Die Naht Plugin/nginx/
+  #        Kuerzel-Sperre prueft dieser Lauf NICHT — er ist bewusst schlank.
+  # Proof (2941, measured 2026-10-05): red when public/bedienung/2 Mein Konto
+  #   Bedienung.md: ` und auch ein Name wie `TEAM` oder `AREGO`` removed from
+  #   the fixed-voucher line -> red ('fertige ID darf TEAM tragen', '... AREGO
+  #   tragen'); mutant tests/mutants/tests/al-id-regeln-seite.smoke.mjs.patch.
   # ^ tests/al-id-regeln-seite.smoke.mjs
   # NUTZUNGSBEDINGUNGEN (1718, DSA Art. 14) — in der Hilfe der App UND
   #        erzeugt unter `aregoland.eu/nutzungsbedingungen`. Beide Fassungen

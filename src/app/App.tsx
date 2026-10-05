@@ -69,6 +69,7 @@ const ChatScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.chatConversation));
 const CloudScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.cloud));
 const CalendarScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.calendar));
 import UpdateRequiredScreen from "@/app/components/UpdateRequiredScreen";
+import { useVersionSync } from "@/app/lib/version-sync";
 import NativeUpdateBanner from "@/app/components/NativeUpdateBanner";
 import DesktopUpdateBanner from "@/app/components/DesktopUpdateBanner";
 import PlaygroundBanner from "@/app/components/PlaygroundBanner";
@@ -93,7 +94,7 @@ import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
 import { verifyStoredAttestations } from "@/app/lib/contact-device-rosters";
 import { pruneTombstonedKnownDevices } from "@/app/lib/contact-tombstone-prune";
 import { isDeviceId } from "@/app/auth/crypto";
-import { wipeLocalAccount } from "@/app/auth/account-deletion";
+import { wipeLocalAccount, deleteAccountOnServer, isAccountWipeInProgress } from "@/app/auth/account-deletion";
 import { isAccountEnded, markAccountEnded } from "@/app/auth/account-ended";
 import AccountEndedScreen from "@/app/components/AccountEndedScreen";
 import { setDeviceTrust } from "@/app/auth/device-trust";
@@ -247,6 +248,7 @@ import { writeLocal, localKey } from "@/app/lib/local-store";
 import { SPACES_KEY } from "@/app/lib/spaces-domain";
 import { START_SCREEN_KEY } from "@/app/lib/start-screen";
 import { OPEN_SUPPORT_EVENT, SUPPORT_WINDOW_SUBPAGE_EVENT } from "@/app/lib/support-tickets";
+import { requestHelpSubpage } from "@/app/lib/help-target";
 
 // 666k: So lange bleibt ein natives „Annehmen" (Sperrbildschirm/Benachrichtigung)
 // vorgemerkt und wird auf das eintreffende Offer angewandt; solange wiederholt
@@ -739,17 +741,23 @@ export default function App() {
   // `aregoland-open-emergency-help` den Notfall-Tab anfordern. Hier auf den
   // Hilfe-Screen wechseln und dort den Notfall-Tab freischalten (gleiche
   // Mechanik wie AccountLockedModal weiter unten).
+  //
+  // 2941i: The sub page is remembered (`requestHelpSubpage`) and picked up by
+  // HelpScreen when it mounts — it is lazy, a fixed delay could miss it. The
+  // event stays for a Hilfe screen that is already open.
   useEffect(() => {
     const open = () => {
+      requestHelpSubpage("emergency");
       navigateTo("help");
-      setTimeout(() => window.dispatchEvent(new CustomEvent("aregoland-open-emergency")), 100);
+      window.dispatchEvent(new CustomEvent("aregoland-open-emergency"));
     };
     window.addEventListener("aregoland-open-emergency-help", open);
     // 2729x: the toast of a new support answer opens the support window — the
     // same two-step switch (Hilfe first, then its sub page), so it lives here.
     const openSupport = () => {
+      requestHelpSubpage("support");
       navigateTo("help");
-      setTimeout(() => window.dispatchEvent(new CustomEvent(SUPPORT_WINDOW_SUBPAGE_EVENT)), 100);
+      window.dispatchEvent(new CustomEvent(SUPPORT_WINDOW_SUBPAGE_EVENT));
     };
     window.addEventListener(OPEN_SUPPORT_EVENT, openSupport);
     return () => {
@@ -1202,7 +1210,18 @@ export default function App() {
       buildWhoamiUrl(existing)
         .then(url => { whoamiAskedAt = Date.now(); return fetch(url); })
         .then(r => {
-          if (r.status === 410) { void endAccountSession(); return null; }
+          if (r.status === 410) {
+            // 2941f: a 410 is an answer from OUR server to OUR request over
+            // HTTPS — server contact just as much as the 200 below (1301d). Without
+            // the stamp a non-latched day lock (574f, switch 2) would never lift
+            // on an ended account, and it now stands ABOVE the ended notice.
+            recordContact();
+            // Through the ref: this effect closed over the FIRST render's
+            // `endAccountSession`, whose `identity` may still be null — the
+            // farewell would then be skipped without a word.
+            void endAccountSessionRef.current();
+            return null;
+          }
           return r.ok ? r.json() : null;
         })
         .then(data => {
@@ -1401,6 +1420,7 @@ export default function App() {
   const autoResetTriggered = useRef(false);
   const endAccountSession = useCallback(async () => {
     if (autoResetTriggered.current) return;
+    if (isAccountWipeInProgress()) return;
     autoResetTriggered.current = true;
     // Task 74 / 903: say goodbye here too (this device learns that the account
     // was deleted server-side) — at EVERYTHING the account hangs on (contacts,
@@ -1423,9 +1443,18 @@ export default function App() {
     // The marker survives a start (network or not), the React bit carries the
     // running session — no reload, because a reload would be exactly the silent
     // fresh identity this change does away with.
+    // 2941f: our own deletion is running (`deleteAccountOnServer` latched it
+    // before its request). The server's push may overtake its HTTP answer; a
+    // marker written now would land AFTER `wipeLocalAccount` cleared the storage
+    // and greet the fresh account with this notice.
+    if (isAccountWipeInProgress()) return;
     markAccountEnded();
     setAccountEnded(true);
   }, [manager, identity?.deviceId]);
+  /** 2941f: the farewell of a deletion the person pressed, said once (see `onResetAccount`). */
+  const farewellSaidRef = useRef(false);
+  const endAccountSessionRef = useRef(endAccountSession);
+  endAccountSessionRef.current = endAccountSession;
 
   const navigateTo = (screen: "profile" | "qrcode" | "settings" | "help") => {
     // returnTo setzen fuer alle Screens die ueber AppHeader-Dropdown navigieren
@@ -1449,7 +1478,6 @@ export default function App() {
 
   const openHelp = () => navigateTo("help");
 
-  const [pendingBedienungFile, setPendingBedienungFile] = useState<string | null>(null);
   // 607d: Deep-Link in die Wolke-Geräteverwaltung. Der „Geräte"-Eintrag in Mein
   // Konto setzt das auf 'home' und springt in die Wolke — dort öffnet
   // CloudScreen direkt „Geräte & Sicherung". Eine zweite Tür auf denselben
@@ -3630,6 +3658,15 @@ export default function App() {
   const lockOverlayCoversScreen =
     deviceLocked || appLocked || accountEnded || accountLocked || (securityGate.gated && !!securityGate.reason);
 
+  // 2941j: Steht einer der zwei Update-Zwänge (z-[80]/z-[81]), ist alles UNTER
+  // ihm still — die App und die Sperren darunter. Vorher deckte der Zwang nur
+  // optisch: ein Tab führte vom einzigen Knopf direkt in die App dahinter.
+  // Nicht in `lockOverlayCoversScreen`: der Zwang verrät nichts über einen
+  // Menschen, der Beglaubigungs-Hinweis hängt nicht an ihm. Die Geräte-Sperre
+  // (z-[90]) liegt darüber und bleibt bedienbar.
+  const versionSync = useVersionSync();
+  const updateBlocksScreen = versionSync.state === "hard" || versionSync.nativeState === "hard";
+
   // 1703ay: Was den ganzen Schirm ÜBERDECKT — nicht, was darunter liegt.
   //
   // `currentScreen` beschreibt die Route. Mehrere Vollbild-Zustände hängen NICHT
@@ -3731,16 +3768,21 @@ export default function App() {
         onUnlock={() => { try { window.location.reload(); } catch { setDeviceLocked(false); } }}
       />
     )}
+    {/* 2941j: die Sperren UNTER einem Update-Zwang (siehe `updateBlocksScreen`). */}
+    <LockShield locked={updateBlocksScreen}>
     {appLocked && !deviceLocked && <LockScreen onUnlock={() => setAppLocked(false)} />}
-    {/* 2099d: the account-ended notice (z-[55]). It stands UNDER the two S16
-        surfaces (device lock z-[90], PIN lock z-[80]): whoever holds the device
-        still has to get past those first — that this account ended is none of
-        their business otherwise. Against the security gate (z-[75]) and the
-        self-lock (z-[70]) it does not stack at all: both are about reaching a
-        server that no longer carries this account, so they are not rendered here
-        rather than merely covered. A "waiting for a connection" in front of this
-        would simply be false. */}
-    {accountEnded && !deviceLocked && !appLocked && <AccountEndedScreen />}
+    {/* 2099d: the account-ended notice (z-[55]). It stands UNDER every lock —
+        device lock z-[90], PIN lock z-[80], security gate z-[75], self-lock
+        z-[70] — and is not rendered at all while one of them stands.
+        2941f: until now the gate and the self-lock stepped aside for it ("both
+        are about reaching a server"). They are not: the self-lock and the
+        latched day lock are opened with the unlock secret, purely locally, and
+        this screen offers the full archive and the local deletion. A lost,
+        self-locked device whose account was deleted from another device showed
+        the finder everything without the secret (S16). Unlock first, then the
+        notice. The plain gate lifts by itself once the server answers — the
+        boot `/whoami` 410 stamps that contact. */}
+    {accountEnded && !deviceLocked && !appLocked && !accountLocked && !(securityGate.gated && securityGate.reason) && <AccountEndedScreen />}
     {/* The number is forced, not chosen: the screen opens DIALOGS, and a dialog
         portals into the root stacking context (`stacked` = dim z-[60], content
         z-[70]). Anything above 70 would render its own dialogs invisibly behind
@@ -3752,7 +3794,7 @@ export default function App() {
         selbst, sondern will den EUDI-Hash. Dafür steht hier das
         `AccountLockedModal` (derselbe Aufsperr-Weg wie beim Selbst-Lock, samt
         Notfall-Knopf), nicht der Gate-Bildschirm. */}
-    {securityGate.gated && securityGate.reason && !appLocked && !deviceLocked && !accountEnded && (
+    {securityGate.gated && securityGate.reason && !appLocked && !deviceLocked && (
       securityGate.reason === "stale-contact-eudi" ? (
         <AccountLockedModal
           variant="stale-contact"
@@ -3770,9 +3812,10 @@ export default function App() {
         im App-Rumpf — dort wäre sie von der Stillstellung gleich mit erwischt
         worden, und niemand käme mehr an seine eigene Entsperrung. Sie gehört
         hierher zu den anderen Sperren: außerhalb von `LockShield`. */}
-    {accountLocked && !accountEnded && (
+    {accountLocked && (
       <AccountLockedModal onUnlock={() => setAccountLocked(false)} />
     )}
+    </LockShield>
 
     {/* ── Ab hier ist alles hinter einer Sperre STILL (1605, S16, Card 0.60) ─
         `LockShield` nimmt seinen ganzen Inhalt aus dem Zugänglichkeits-Baum,
@@ -3801,7 +3844,7 @@ export default function App() {
         Fragen: Steht sie über der Sperre? Und verrät sie etwas über einen
         Menschen? Verrät sie etwas, gehört die Antwort dem Nutzer und nicht
         uns — es gibt dafür Schalter. */}
-    <LockShield locked={lockOverlayCoversScreen}>
+    <LockShield locked={lockOverlayCoversScreen || updateBlocksScreen}>
     {zeigtWillkommen && (
       <AfterPaint><OnboardingScreen
         onComplete={() => { markOnboardingDone(); setShowOnboarding(false); setFskStatus(loadFsk()); }}
@@ -4109,18 +4152,28 @@ export default function App() {
               // stand das gelöschte Konto beim nächsten Start wieder da. Online
               // heilt es sich über die eigene 410-Antwort in der zweiten Runde —
               // OHNE Netz blieb es liegen (**R6**).
-              if (identity?.deviceId) await sayFarewell({ manager, myDeviceId: identity.deviceId });
+              //
+              // 2941f: THE FAREWELL GOES BEFORE THE SERVER CALL. `/account/delete`
+              // closes this device's sockets (`pushAccountDeletedAndClose`) and
+              // takes its bearer along, so a farewell after the answer only got
+              // out over what happened to be open. Said once per session — a
+              // retry after a failed call does not say it a second time.
+              if (identity?.deviceId && !farewellSaidRef.current) {
+                farewellSaidRef.current = true;
+                await sayFarewell({ manager, myDeviceId: identity.deviceId });
+              }
+              const result = await deleteAccountOnServer();
+              if (!result.ok) return result;
               manager.disconnectAll();
               await wipeLocalAccount();
               window.location.reload();
+              return result;
             }}
           />
         )}
         {currentScreen === "help" && (
           <HelpScreen
             onBack={goBackToReturnTo}
-            initialBedienungFile={pendingBedienungFile}
-            onInitialBedienungConsumed={() => setPendingBedienungFile(null)}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}
@@ -4660,9 +4713,9 @@ export default function App() {
         „Anruf: wer anruft"; darum bekommt der Anruf-Streifen `locked` mit. */}
     {/* 1261b/38: Versions-Drift — Hard-Block nach Frist. Zeigt Fassungsstand
         und Bauzeit, nichts über einen Menschen. */}
-    <UpdateRequiredScreen />
+    <UpdateRequiredScreen covered={deviceLocked} />
     {/* 1261c: Native-APK-Update via Play Store + Grace-Period (nur Android). */}
-    <NativeUpdateRequiredScreen />
+    <NativeUpdateRequiredScreen covered={deviceLocked} />
 
     {/* In-App Toast-Benachrichtigung — Host des zentralen Toast-Bausteins */}
     <AppToastHost />

@@ -184,8 +184,8 @@ test.describe('App-Sperre-Einstellungen — Übersetzung', () => {
     await mount(page, { language: 'en', open: 'appLockPin' });
     const text = await shownText(page);
 
-    // Plural-Form mit eingesetzter Ziffer (PIN_MIN_DIGITS = 4).
-    expect(text).toContain('At least 4 digits.');
+    // Plural-Form mit eingesetzter Ziffer (PIN_MIN_DIGITS = 6).
+    expect(text).toContain('At least 6 digits.');
     expect(text).toContain('Lock app with PIN');
     expectNoGerman(text);
   });
@@ -278,7 +278,7 @@ test.describe('App-Sperre-Einstellungen — Übersetzung', () => {
 
     const text = await shownText(page, DIALOG);
     expect(text).toContain('Set a PIN');
-    expect(text).toContain('At least 4 digits. You will need this PIN when starting the app.');
+    expect(text).toContain('At least 6 digits. You will need this PIN when starting the app.');
     expect(text).toContain('Repeat PIN');
     expect(text).toContain('Cancel');
     expect(text).toContain('Save');
@@ -291,19 +291,19 @@ test.describe('App-Sperre-Einstellungen — Übersetzung', () => {
     await openPinDialog(page);
     await fillPin(page, '12', '12');
     await expect(page.locator(`${DIALOG} [role="alert"]:not(:empty)`)).toHaveText(
-      'PIN needs at least 4 digits (numbers only).',
+      'PIN needs at least 6 digits (numbers only).',
     );
     expectNoGerman(await shownText(page, DIALOG));
 
     // 2. Beide Eingaben verschieden.
-    await fillPin(page, '1234', '5678');
+    await fillPin(page, '123456', '567890');
     await expect(page.locator(`${DIALOG} [role="alert"]:not(:empty)`)).toHaveText('The two PINs do not match.');
     expectNoGerman(await shownText(page, DIALOG));
 
     // 3. Speichern scheitert (Speicher gesperrt/voll).
     await mount(page, { language: 'en', open: 'appLockPin', pinSaveFails: true });
     await openPinDialog(page);
-    await fillPin(page, '1234', '1234');
+    await fillPin(page, '123456', '123456');
     await expect(page.locator(`${DIALOG} [role="alert"]:not(:empty)`)).toHaveText('PIN could not be saved.');
     expectNoGerman(await shownText(page, DIALOG));
   });
@@ -378,7 +378,7 @@ test.describe('App-Sperre-Einstellungen — Rückmeldung (0.1.56)', () => {
     // AN — über den Dialog. Dass er zugeht, ist der Beleg, dass gespeichert ist.
     await mount(page, { language: 'en', open: 'appLockPin' });
     await openPinDialog(page);
-    await fillPin(page, '1234', '1234');
+    await fillPin(page, '123456', '123456');
     await expect(page.locator(DIALOG)).toHaveCount(0);
     await expect(toggle(page, 'Lock app with PIN')).toHaveAttribute('aria-checked', 'true');
     await erwarteKeinToast(page);

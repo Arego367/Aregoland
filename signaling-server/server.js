@@ -1984,6 +1984,17 @@ async function initDb() {
     db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_al_id_vouchers_open_exact
               ON al_id_vouchers(al_id) WHERE redeemed_at IS NULL`);
   } catch {}
+  // 2941h: „belegt?" fragt die offenen Gutscheine GEFALTET (`isAlIdTaken`), und
+  // das bei jedem Tastendruck im Wunsch-Feld (/identity/al-id-available) und bei
+  // jeder Vergabe. Ohne Ausdrucks-Index rechnet SQLite die Faltung für JEDE Zeile
+  // aus — gemessen ~35 µs je Zeile, bei 1.000 Gutscheinen 37 ms, bei 10.000
+  // 330 ms, die der Server synchron steht. Mit Index: unter 0,02 ms. Kein UNIQUE
+  // (von Hand dürfen `AL-I` und `AL-1` nebeneinander stehen, 1431g).
+  dropStaleCanonIndex('idx_al_id_vouchers_open_canon');
+  try {
+    db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_vouchers_open_canon
+              ON al_id_vouchers(${alIdCanonSql('al_id')}) WHERE redeemed_at IS NULL`);
+  } catch {}
   // 1431g: Das Präfix eines offenen Gutscheins steht seither GANZ in der Zeile
   // (`ST-`, `AL-ST26-`); ältere Zeilen tragen nur das Stück hinter dem damals
   // immer gesetzten `AL-`. Einmal nachziehen — der Satz erkennt selbst, was
@@ -2870,7 +2881,7 @@ async function initDb() {
            OR (guardian_2 IS NOT NULL AND guardian_2 != '')`
     );
     const guardedIds = withGuardian.length ? withGuardian[0].values.map(r => r[0]) : [];
-    let geloest = 0, geebnet = 0, speicher = 0;
+    let geloest = 0, geebnet = 0, speicher = 0, schalter = 0;
     for (const id of guardedIds) {
       // Ein Speicher-Gerät (Nest) trägt nie einen Verwalter. Im Bestand kann es
       // trotzdem einen haben: die frühere Propagation schrieb auf JEDES neu
@@ -2884,9 +2895,12 @@ async function initDb() {
       const ergebnis = healAccountGuardians(id, { full: true });
       if (ergebnis === 'detached') geloest++;
       else if (ergebnis) geebnet++;
+      // 2941g: Kind-Schalter, die bis hierher nur auf EINER Konto-Zeile standen
+      // (`POST /child-settings` schrieb nur die genannte), auf einen Stand.
+      if (ergebnis !== 'detached' && evenAccountChildSwitches(id)) schalter++;
     }
-    if (geloest || geebnet || speicher) {
-      console.log(`[1046] Verwalter-Bestand geheilt: ${geloest} × FSK-18-Loslösung, ${geebnet} × Zeilen geebnet, ${speicher} × Speicher-Gerät geräumt`);
+    if (geloest || geebnet || speicher || schalter) {
+      console.log(`[1046] Verwalter-Bestand geheilt: ${geloest} × FSK-18-Loslösung, ${geebnet} × Zeilen geebnet, ${speicher} × Speicher-Gerät geräumt, ${schalter} × Kind-Schalter geebnet`);
     }
   } catch (e) {
     console.warn('[1046] Verwalter-Bestand heilen fehlgeschlagen:', e?.message ?? e);
@@ -3095,6 +3109,23 @@ async function initDb() {
       proof_fingerprint TEXT NOT NULL,
       signature         TEXT NOT NULL,
       created_at        TEXT NOT NULL
+    )
+  `);
+
+  // 2941e: Geräte, die ein ANDERES Gerät des Kontos entfernt hat. Ein entferntes
+  // Gerät behält seinen Schlüssel und den Konto-Anker (`eudi_hash`) — und mit
+  // beidem konnte es sich über /identity/link sofort wieder unter das Konto
+  // hängen (selbst signiert, der Anker allein als Konto-Seite). Das Entfernen
+  // wäre dann nur ein Vorschlag. Die Zeile hält fest: diese Geräte-ID kommt
+  // unter DIESEN Anker nicht mehr zurück. Ein echtes Wieder-Koppeln verliert
+  // dadurch nichts — es erzeugt immer eine neue Geräte-ID (`addThisDeviceToEudi`).
+  // Nur Personen-Geräte: ein Nest koppelt mit seiner festen Kennung neu.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS eudi_link_removed (
+      eudi_hash  TEXT NOT NULL,
+      device_id  TEXT NOT NULL,
+      removed_at TEXT NOT NULL,
+      PRIMARY KEY (eudi_hash, device_id)
     )
   `);
 
@@ -4234,6 +4265,9 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
   // eigenen Topf, also braucht sie ihr eigenes DELETE — sonst bliebe genau der
   // Rest stehen, den 1018d oben für den Widerruf weggeräumt hat.
   try { db.run(`DELETE FROM device_suspension WHERE target_device_id = ? OR issuer_device_id = ?`, [deviceId, deviceId]); } catch {}
+  // 2941e: Der Entfernt-Vermerk ist eine Aussage über genau diese Geräte-ID —
+  // ohne sie hat er keinen Zweck mehr (R6).
+  try { db.run(`DELETE FROM eudi_link_removed WHERE device_id = ?`, [deviceId]); } catch {}
   // 1018d: Kontakt-Sperren, die dieses Konto gesetzt hat oder die gegen es
   // gerichtet sind. Sie haben zwar ihre eigene Sechs-Monats-Frist nach dem
   // Aufheben, aber sobald eine der beiden Seiten gelöscht ist, kann die Sperre
@@ -4314,6 +4348,9 @@ async function deleteAccountForUser(initiatorDeviceId, { reason = 'manual' } = {
   // Anker stand, holte resolveAccountAlId die alte AL-ID trotzdem zurück.
   if (eudiHash) {
     try { db.run(`DELETE FROM al_id_account_anchor WHERE eudi_hash = ?`, [eudiHash]); } catch {}
+    // 2941e: Die Entfernt-Vermerke hängen am Anker, nicht an einer Geräte-ID des
+    // Kontos (das entfernte Gerät steht nicht mehr darunter) — sie fallen hier.
+    try { db.run(`DELETE FROM eudi_link_removed WHERE eudi_hash = ?`, [eudiHash]); } catch {}
   }
   return { deleted_count: ids.length };
 }
@@ -7409,6 +7446,16 @@ const contactShareRateLimit = new Map(); // senderId → [timestamp, ...]
 // nachgewiesenem Konto-Gerät (Aufgabe 1042a). Ein geglückter Einlöse-Vorgang zählt
 // nicht mit. Der eigentliche Schutz gegen Durchprobieren ist die Code-Länge.
 const voucherRedeemRateLimit = new Map(); // deviceId → [timestamp, ...]
+// 2941h: Bremse für die Sofort-Auskunft POST /identity/al-id-available. Die
+// Antwort sagt „vergeben / gesperrt / frei" — wer sie ungebremst fragt, liest
+// ab, welche AL-IDs es gibt, und jede Frage kostet synchrone SQLite-Arbeit. Das
+// Feld fragt höchstens einmal je 400 ms Tipp-Pause; 60 je Minute trägt schnelles
+// Tippen, 600 je Stunde jede ehrliche Suche. Geschlüsselt auf das bewiesene
+// Konto-Gerät aus dem Session-Token (wie /space-sync), nicht auf die IP.
+const alIdAvailableRateLimit = new Map(); // deviceId → [timestamp, ...]
+const alIdAvailableHourRateLimit = new Map(); // deviceId → [timestamp, ...]
+const AL_ID_AVAILABLE_PER_MINUTE = 60;
+const AL_ID_AVAILABLE_PER_HOUR = 600;
 // 857: Rate-Limiting für den Haus-Voll-Sync POST /space-sync. Anders als die
 // „eine Aktion = eine Anfrage"-Endpoints oben ist /space-sync ein FAN-OUT: eine
 // einzige Gründer-Aktion (Rollenwechsel, Wolke-Index, Beitritt) verschickt PRO
@@ -8668,6 +8715,14 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > hourAgo);
     if (fresh.length === 0) voucherRedeemRateLimit.delete(k);
     else                    voucherRedeemRateLimit.set(k, fresh);
+  }
+  // 2941h: Sofort-Auskunft zur Wunsch-AL-ID — aus demselben Grund mit weg.
+  for (const m of [alIdAvailableRateLimit, alIdAvailableHourRateLimit]) {
+    for (const [k, stamps] of m) {
+      const fresh = stamps.filter(t => t > hourAgo);
+      if (fresh.length === 0) m.delete(k);
+      else                    m.set(k, fresh);
+    }
   }
   for (const [k, entry] of guardianRateLimit) {
     entry.total = entry.total.filter(t => t > hourAgo);
@@ -10160,6 +10215,12 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
       ({ alId, seq } = drawFreshAlId('person'));
     }
 
+    // 2941h: `changed_at` ist allein die Uhr der 24-h-Sperrfrist — und die ist
+    // eine Bremse für den NUTZER. Der Zwangstausch sticht sie (oben), also stellt
+    // er sie auch nicht: wer gerade eine AL-ID verloren hat, ohne etwas getan zu
+    // haben, soll sie gleich selbst wechseln dürfen (2.1.12), statt einen Tag zu
+    // warten. Die Uhr bleibt, wo sie war.
+    const stampIso = forcedWord ? lastRaw : nowIso;
     if (eudiHash) {
       // Der Anker führt — er überlebt den Wegfall aller App-Geräte (607s) und
       // ist damit die Stelle, an der die Konto-AL-ID wirklich hängt.
@@ -10168,7 +10229,7 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
          VALUES (?, ?, ?, ?, ?)
          ON CONFLICT(eudi_hash) DO UPDATE SET
            al_id = excluded.al_id, seq = excluded.seq, changed_at = excluded.changed_at`,
-        [eudiHash, alId, seq, nowIso, nowIso]
+        [eudiHash, alId, seq, nowIso, stampIso]
       );
       db.run(
         `UPDATE al_id_registry SET al_id = ?, seq = ?, changed_at = ?
@@ -10176,13 +10237,13 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
             SELECT device_id FROM eudi_identity_link
              WHERE eudi_hash = ? AND is_separated = 0 AND is_storage_device = 0
           )`,
-        [alId, seq, nowIso, eudiHash]
+        [alId, seq, stampIso, eudiHash]
       );
     } else {
       db.run(
         `UPDATE al_id_registry SET al_id = ?, seq = ?, changed_at = ?
           WHERE device_id = ? AND kind = 'person'`,
-        [alId, seq, nowIso, deviceId]
+        [alId, seq, stampIso, deviceId]
       );
     }
     // 1094b: Beim Zwangstausch den Grund am Konto hinterlassen — an denselben
@@ -10550,11 +10611,13 @@ function forceSwapAnchorOnly(eudiHash, word, kind) {
   db.run('BEGIN IMMEDIATE');
   try {
     const { alId, seq } = drawFreshAlId('person');
+    // 2941h: `changed_at` bleibt stehen — die Sperrfrist gilt nicht für uns
+    // (siehe changeAlIdForAccount).
     db.run(
       `UPDATE al_id_account_anchor
-          SET al_id = ?, seq = ?, changed_at = ?, forced_word = ?, forced_at = ?, forced_kind = ?
+          SET al_id = ?, seq = ?, forced_word = ?, forced_at = ?, forced_kind = ?
         WHERE eudi_hash = ?`,
-      [alId, seq, nowIso, word, nowIso, kind === 'reserved' ? 'reserved' : 'blocked', eudiHash]
+      [alId, seq, word, nowIso, kind === 'reserved' ? 'reserved' : 'blocked', eudiHash]
     );
     db.run('COMMIT');
     return alId;
@@ -10830,18 +10893,33 @@ function runAlIdSwapOrders() {
     // der die AL-ID gilt. 1431g: Gesucht wird EXAKT — seit von Hand `AL-I` neben
     // `AL-1` stehen darf, träfe die gefaltete Suche den falschen Träger, und ein
     // Tausch ist nicht rückholbar (S2).
+    //
+    // 2941h: Nur ein APP-Gerät kann den Tausch tragen — `changeAlIdForAccount`
+    // weist ein Speicher-Gerät (Nest) mit `storage_device` ab. Ohne
+    // `is_storage_device = 0` griff `LIMIT 1` bei einem zuerst gekoppelten Nest
+    // genau das, und der Auftrag schlug bei jedem Start erneut fehl. Hat das
+    // Konto gar kein App-Gerät mehr (nur ein Nest), lebt die Nummer allein am
+    // Anker und geht über `forceSwapAnchorOnly` — derselbe Weg wie beim Nachlauf.
     let deviceId = null;
+    let ankerHash = null;
     try {
-      const viaAnker = db.exec(
-        `SELECT l.device_id FROM al_id_account_anchor a
-           JOIN eudi_identity_link l ON l.eudi_hash = a.eudi_hash
-          WHERE a.al_id = ? AND l.is_separated = 0 LIMIT 1`,
-        [alId]);
-      if (viaAnker.length && viaAnker[0].values.length) deviceId = viaAnker[0].values[0][0];
+      const anker = db.exec(
+        `SELECT eudi_hash FROM al_id_account_anchor WHERE al_id = ? LIMIT 1`, [alId]);
+      if (anker.length && anker[0].values.length) ankerHash = anker[0].values[0][0];
+      if (ankerHash) {
+        const viaAnker = db.exec(
+          `SELECT device_id FROM eudi_identity_link
+            WHERE eudi_hash = ? AND is_separated = 0 AND is_storage_device = 0
+            ORDER BY created_at, device_id LIMIT 1`,
+          [ankerHash]);
+        if (viaAnker.length && viaAnker[0].values.length) deviceId = viaAnker[0].values[0][0];
+      }
       if (!deviceId) {
         const viaGeraet = db.exec(
           `SELECT device_id FROM al_id_registry
-            WHERE al_id = ? AND kind = 'person' LIMIT 1`,
+            WHERE al_id = ? AND kind = 'person'
+              AND device_id NOT IN (SELECT device_id FROM eudi_identity_link WHERE is_storage_device = 1)
+            LIMIT 1`,
           [alId]);
         if (viaGeraet.length && viaGeraet[0].values.length) deviceId = viaGeraet[0].values[0][0];
       }
@@ -10850,7 +10928,7 @@ function runAlIdSwapOrders() {
       failed++;
       continue;
     }
-    if (!deviceId) {
+    if (!deviceId && !ankerHash) {
       // Niemand trägt sie (mehr). Der Auftrag ist damit gegenstandslos und wird
       // abgehakt, nicht wiederholt: sonst läge er für immer da und träfe eines
       // Tages jemand ganz anderen, der die Nummer inzwischen aus dem Zähler bekam.
@@ -10877,6 +10955,19 @@ function runAlIdSwapOrders() {
     // über dieselbe Meldung zu ihm. Art `reserved` („geschützter Name"), denn
     // genau das ist der Fall; `blocked` hieße Schimpfwort und wäre eine
     // Unterstellung (P11).
+    // 2941h: Konto ohne App-Gerät — nur der Anker trägt die Nummer. Die Frage
+    // „ist es noch genau sie?" hat die Anker-Suche oben schon exakt gestellt.
+    if (!deviceId) {
+      const neu = forceSwapAnchorOnly(ankerHash, alId, 'reserved');
+      if (neu) {
+        swapped++;
+        markiereAuftragErledigt(alId);
+        console.log(`[AL-ID-Rücknahme] Nummer am Anker zurückgenommen (kein App-Gerät) → ${neu}`);
+      } else {
+        failed++;
+      }
+      continue;
+    }
     const res = changeAlIdForAccount(deviceId, null, null, {
       forcedWord: alId, forcedKind: 'reserved', forcedExpect: alId,
     });
@@ -12739,7 +12830,7 @@ function getAccountFsk(deviceId) {
 }
 
 /**
- * 1057c — Der Katalog aus `Doku/Rules/FSK-Levels.md` als Tabelle. EINE Quelle
+ * 1057c — Der Katalog als Tabelle (the former text file was removed in 2608bz; this table and src/app/lib/fsk-catalog.ts are the catalogue). EINE Quelle
  * für alle server-seitigen Alters-Riegel; wer eine Stufe ändern will, ändert sie
  * hier und im Katalog, nicht verstreut an den Endpunkten.
  *
@@ -12833,7 +12924,7 @@ const FSK_REQUIRED = {
 // gar nicht mehr, weil eine fremde ID keine gültige Signatur hat.
 //
 // 1057c — NICHT hier drin, und das ist entschieden: **Zweitgerät koppeln trägt
-// bewusst keine Stufe** (`Rules/FSK-Levels.md` → Mein Konto). Der erste
+// bewusst keine Stufe** (former catalogue text (removed in 2608bz) → Mein Konto). Der erste
 // Entwurf nannte 12, das war falsch und ist nach 1057i im Katalog korrigiert —
 // hier steht der Grund, warum der Riegel auch server-seitig fehlt.
 //
@@ -12954,12 +13045,42 @@ function storedFskLevels(levelsJson) {
  * Einlösen als Kontakt verworfen.
  */
 function isNestRendezvousPayload(payload) {
-  if (typeof payload !== 'string' || !payload) return false;
+  return nestRendezvousPayload(payload) !== null;
+}
+
+/**
+ * 2941i: Der Nest-Payload in seiner EINZIG zulässigen Gestalt — oder null.
+ *
+ * Vorher reichte `v: "nest1"` plus irgendeine `deviceId` und irgendein
+ * `publicKeyJwk`, und der Code lief an Ausweis und Stufe vorbei (POST ohne
+ * Session, GET ungegated). Was der Aufrufer über seinen Payload behauptet, gilt
+ * nicht (S17) — gelten darf nur, was der Server nachrechnet:
+ *  - der Schlüssel ist ein P-256-Punkt (`kty: EC`, `crv: P-256`, x/y je 32 Byte),
+ *  - die `deviceId` ist sein Fingerabdruck (dieselbe Rechnung wie
+ *    deriveDeviceIdFromJwk, volle 96 Bit — deviceIdSelfCertifies),
+ *  - und gespeichert/ausgeliefert wird NUR `{ v, deviceId, publicKeyJwk:{kty,crv,x,y} }`.
+ * Damit trägt ein ungegateter Code nichts als eine öffentliche, selbst-
+ * zertifizierende Geräte-Identität: kein Feld, das ein Kontakt-Pfad (`v: 1`,
+ * Name, Bundle) lesen könnte, keine fremde Kennung. Der Knoten
+ * (`buildNestRendezvousPayload`) schickt genau diese Gestalt — alte Knoten
+ * laufen unverändert durch.
+ */
+function nestRendezvousPayload(payload) {
+  if (typeof payload !== 'string' || !payload) return null;
   try {
     const obj = JSON.parse(Buffer.from(payload.trim(), 'base64').toString('utf8'));
-    return obj?.v === 'nest1' && typeof obj.deviceId === 'string' && !!obj.publicKeyJwk;
+    if (obj?.v !== 'nest1' || typeof obj.deviceId !== 'string') return null;
+    const jwk = obj.publicKeyJwk;
+    if (!jwk || jwk.kty !== 'EC' || jwk.crv !== 'P-256' || typeof jwk.x !== 'string' || typeof jwk.y !== 'string') return null;
+    const x = Buffer.from(jwk.x, 'base64url');
+    const y = Buffer.from(jwk.y, 'base64url');
+    if (x.length !== 32 || y.length !== 32) return null;
+    const hash = nodeCreateHash('sha256').update(Buffer.concat([Buffer.from([4]), x, y])).digest('hex').toUpperCase();
+    if (!deviceIdSelfCertifies(`AC-${hash.slice(0, DEVICE_ID_BYTES * 2)}`, obj.deviceId)) return null;
+    const canon = { v: 'nest1', deviceId: obj.deviceId, publicKeyJwk: { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y } };
+    return Buffer.from(JSON.stringify(canon), 'utf8').toString('base64');
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -12995,7 +13116,7 @@ function isNestRendezvousPayload(payload) {
  * sein Sync-Verkehr ist Ende-zu-Ende verschlüsselt, also für es selbst wertlos.
  *
  * Was NICHT berührt ist: „Bestand — der Zugang endet, die Stufe bleibt"
- * (`Rules/FSK-Levels.md`). Der Satz gilt nach unten, und nach unten ist die
+ * (former catalogue text (removed in 2608bz)). Der Satz gilt nach unten, und nach unten ist die
  * Untergrenze unverändert scharf: ein Kind in einem Haus über seiner Stufe
  * verliert hier weiter den Zugang.
  */
@@ -13049,7 +13170,7 @@ function spaceFskTuerErlaubt(spaceLevels, own, door) {
  * Aras (1346): „jeder FSK 18 der sein Kind anlegt und sagt FSK 6, darf dennoch
  * kein Welt bzw. andere Kinder zuschauen ohne EUDI Bestätigung." Daraus die
  * Regel des Katalogs: „In ein Haus kommt nur, wer selbst bestätigt ist oder
- * einen bestätigten Verwalter hat" (`Rules/FSK-Levels.md`).
+ * einen bestätigten Verwalter hat" (former catalogue text (removed in 2608bz)).
  *
  * Das Loch davor (gemessen 1345d): zwei frische Konten hoben sich GEGENSEITIG
  * über die Mauer. A erklärt B zu seinem Verwalter (nur B signiert, am `parent_id`
@@ -13088,7 +13209,7 @@ function hasConfirmedGuardian(childId) {
 // Unter FSK 12 hat das Kind kein eigenes EUDI; wer dort sonst „bestätigt", ist
 // das Kind selbst mit einem selbst gewürfelten Anker. Darum entscheidet der
 // Verwalter: bis zu seinem Ja gehört das Gerät nicht zum Konto
-// (`Rules/FSK-Levels.md`, „An additional device is held").
+// (former catalogue text (removed in 2608bz), „An additional device is held").
 //
 // Die Regel steht an zwei Türen des Servers: `/identity/link` hängt ein solches
 // Gerät nur mit Ja an, `/identity/confirm-device` lässt es sich nicht selbst
@@ -13300,7 +13421,7 @@ function denyIfGuardianUnconfirmed(res, guardianId) {
  * zweite Ausgang. Die Alternative wäre `join_needs_guardian` gewesen: das Kind
  * wartete dann für immer auf eine Zustimmung, die nicht kommen kann, und das ist
  * nach dem Katalog „keine Höflichkeit, sondern eine Enttäuschung". Zugleich ist
- * es der Bestands-Fall aus `Rules/FSK-Levels.md` („der Zugang endet, die Stufe
+ * es der Bestands-Fall aus former catalogue text (removed in 2608bz) („der Zugang endet, die Stufe
  * bleibt"): Ein Kind, das schon auf 6 steht, behält seine Zahl, der Weg ins Haus
  * ist zu — und die App versteckt das Haus, statt einen Grund zu nennen.
  */
@@ -13678,6 +13799,17 @@ function isLinkedUnderEudi(eudiHash, deviceId) {
   return rows.length > 0 && rows[0].values.length > 0;
 }
 
+// 2941e: Hat ein anderes Gerät dieses Kontos die Geräte-ID entfernt? Dann kommt
+// sie unter diesen Anker nicht mehr zurück (/identity/link, /eudi/register).
+function isRemovedFromAnchor(eudiHash, deviceId) {
+  if (!db || !eudiHash || !deviceId) return false;
+  const rows = db.exec(
+    `SELECT 1 FROM eudi_link_removed WHERE eudi_hash = ? AND device_id = ? LIMIT 1`,
+    [eudiHash, deviceId]
+  );
+  return rows.length > 0 && rows[0].values.length > 0;
+}
+
 /**
  * Aufgabe 593a: Geräte-Vertrauensmodell. Liefert true, wenn das Gerät kritische
  * Aktionen ausführen darf — also EUDI-bestätigt ist (eudi_verified=1) ODER gar
@@ -13941,7 +14073,7 @@ const GUARDED_DEVICE_IDS_SQL = `
  * Zahl davor standen sie an zwei Stellen und hätten auseinanderlaufen können,
  * ohne dass irgendwas rot wird: ein Eintrag, den die eine Tür zulässt und die
  * andere versteckt, ist für den Nutzer ein stummes „geht nicht" (**P14**).
- * Steht so im Katalog (`Doku/Rules/FSK-Levels.md`, „Being publicly findable").
+ * Steht so im Katalog (former catalogue text (removed in 2608bz), „Being publicly findable").
  */
 const DIRECTORY_LISTING_MIN_FSK = 16;
 
@@ -14432,6 +14564,82 @@ function effectiveChildSwitches(childId, nicknameSelfEdit, callsEnabled, maxCall
     calls_enabled: !!callsEnabled,
     max_call_participants: maxCallParticipants ?? 2,
   };
+}
+
+/**
+ * 2941g: Die drei Kind-Schalter sind ein Merkmal des KONTOS, nicht des Geräts —
+ * wie Verwalter und FSK (1046, Aufgabe 36). Gelesen werden sie aber pro Zeile
+ * (Weck-Ruf/Anruf-Push, Haus-Anruf, /whoami, `linked_children`). Schrieb
+ * `POST /child-settings` nur die Zeile der genannten `child_id`, behielt das
+ * zweite Gerät des Kindes seine alten Werte: „Anrufe aus" galt auf dem einen
+ * Handy, auf dem anderen klingelte es weiter.
+ *
+ * Darum gibt es genau zwei Schreib-Wege, beide kontoweit:
+ *  - {@link setAccountChildSwitches} — der Verwalter setzt einen Wert, er landet
+ *    auf ALLEN Konto-Zeilen (dieselbe Zeilen-Menge wie `setAccountGuardians`).
+ *  - {@link evenAccountChildSwitches} — ein neues Gerät erbt den Stand seiner
+ *    Geschwister (/identity/link, neben `propagateGuardianToNewDevice`), und der
+ *    Bestand wird beim Start einmal geebnet.
+ */
+const CHILD_SWITCH_COLUMNS = ['nickname_self_edit', 'calls_enabled', 'max_call_participants'];
+
+// 2941g: Die Kategorien von `POST /child-settings/update` — Spiegel von
+// `GUARDIAN_SETTING_CATEGORIES` in `src/app/lib/guardian-settings.ts` (elf, mit
+// `fsk`). Wer dort eine dazuschreibt, schreibt sie hier dazu; der Abgleich
+// steht in `signaling-server/guardian-setting-categories.smoke.mjs`.
+const GUARDIAN_SETTING_KATEGORIEN = new Set([
+  'language', 'start_screen', 'notifications', 'quiet_hours', 'visible_spaces',
+  'fsk', 'room_likes', 'world', 'calls', 'allow_links', 'space_search',
+]);
+
+function setAccountChildSwitches(childId, values) {
+  const deviceIds = getAccountGuardianRowIds(childId);
+  if (!db || deviceIds.length === 0) return deviceIds;
+  const cols = CHILD_SWITCH_COLUMNS.filter((c) => values[c] !== undefined);
+  if (!cols.length) return deviceIds;
+  const placeholders = deviceIds.map(() => '?').join(',');
+  db.run(
+    `UPDATE user_auth SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE device_id IN (${placeholders})`,
+    [...cols.map((c) => values[c]), ...deviceIds]
+  );
+  return deviceIds;
+}
+
+/**
+ * Zieht alle Zeilen eines Kontos auf EINEN Schalter-Stand. Welcher Stand?
+ * Woher eine abweichende Zeile kommt, ist von außen nicht zu sehen (gleiche Lage
+ * wie bei `healAccountGuardians`) — entschieden wird darum in die Richtung des
+ * Kinderschutzes: je Spalte der kleinste Wert (Anrufe eher aus, Spitzname eher
+ * gesperrt, Teilnehmer-Deckel eher eng). Ein zu Unrecht engerer Wert fällt dem
+ * Verwalter auf und ist mit einem Schalter behoben; ein zu Unrecht offener
+ * bliebe still stehen.
+ *
+ * `skipId`: diese Zeile zählt beim Bestimmen nicht mit (ein frisch gekoppeltes
+ * Gerät trägt nur die Spalten-Vorgaben, kein Verwalter hat sie gesetzt), wird
+ * aber mitbeschrieben. Liefert `true`, wenn etwas geschrieben wurde.
+ */
+function evenAccountChildSwitches(deviceId, { skipId = null } = {}) {
+  if (!db || !deviceId) return false;
+  const deviceIds = getAccountGuardianRowIds(deviceId);
+  if (deviceIds.length < 2) return false;
+  const placeholders = deviceIds.map(() => '?').join(',');
+  const rows = db.exec(
+    `SELECT device_id, ${CHILD_SWITCH_COLUMNS.join(', ')} FROM user_auth WHERE device_id IN (${placeholders})`,
+    deviceIds
+  );
+  if (!rows.length || !rows[0].values.length) return false;
+  const all = rows[0].values;
+  const sources = all.filter(([id]) => id !== skipId);
+  if (!sources.length) return false;
+  const target = {};
+  CHILD_SWITCH_COLUMNS.forEach((col, i) => {
+    const nums = sources.map((r) => r[i + 1]).filter((v) => typeof v === 'number');
+    if (nums.length) target[col] = Math.min(...nums);
+  });
+  const differs = all.some((r) => CHILD_SWITCH_COLUMNS.some((col, i) => target[col] !== undefined && r[i + 1] !== target[col]));
+  if (!differs) return false;
+  setAccountChildSwitches(deviceId, target);
+  return true;
 }
 
 /**
@@ -14943,6 +15151,10 @@ const server = createServer(async (req, res) => {
       shellBundleSignature: manifest?.shellBundleSignature ?? null,
       nativeLatest: native?.nativeLatest ?? null,
       nativeHardRequiredAfter: native?.nativeHardRequiredAfter ?? null,
+      // 2941j: der Build, für den der Stichtag gilt (publish-native-version.sh).
+      // Hart gesperrt wird nur eine Hülle UNTER diesem Build — ein späterer
+      // Release erbt den Stichtag nicht.
+      nativeHardRequiredCode: Number.isInteger(native?.nativeHardRequiredCode) ? native.nativeHardRequiredCode : null,
       knownCommits,
     });
     res.writeHead(200, {
@@ -15008,7 +15220,10 @@ const server = createServer(async (req, res) => {
         // `getAccountFsk`), nie aus dem Aufruf — Katalog-Regel 3. Ein
         // verändertes Gerät, das seine sechs Zeichen trotzdem herzeigt, gewinnt
         // damit nichts: wer sie tippt, findet den Code nicht.
-        const isNestCode = isNestRendezvousPayload(payload);
+        // 2941i: ein Nest-Code wird in seiner nachgerechneten Gestalt abgelegt,
+        // nie in der gesendeten (nestRendezvousPayload).
+        const nestCanon = nestRendezvousPayload(payload);
+        const isNestCode = nestCanon !== null;
         let presence = null;
         let qrOnly = 0;
         if (!isNestCode) {
@@ -15059,9 +15274,10 @@ const server = createServer(async (req, res) => {
         // TTL 5 Min (Aras, 554). Kürzeres Fenster = weniger lingerndes Ciphertext
         // (Namens-Blob) und kleineres Zeitfenster für den Einmal-Code.
         const expires = now + 300_000;
-        codes.set(code, { payload, expires, sealed, presence, qrOnly });
+        const storedPayload = nestCanon ?? payload;
+        codes.set(code, { payload: storedPayload, expires, sealed, presence, qrOnly });
         // 358n: auch dauerhaft ablegen, damit ein Deploy den Code nicht wischt.
-        try { db.run(`INSERT OR REPLACE INTO pairing_codes (code, payload, expires, sealed, presence, qr_only) VALUES (?, ?, ?, ?, ?, ?)`, [code, payload, expires, sealed, presence, qrOnly]); } catch {}
+        try { db.run(`INSERT OR REPLACE INTO pairing_codes (code, payload, expires, sealed, presence, qr_only) VALUES (?, ?, ?, ?, ?, ?)`, [code, storedPayload, expires, sealed, presence, qrOnly]); } catch {}
         res.writeHead(200, { 'Content-Type': 'application/json' });
         // 1349e: Der Nachweis geht NUR hier heraus — an den, der den Code
         // registriert hat, damit er ihn in seinen QR legen kann. Aus `GET /code`
@@ -20457,15 +20673,21 @@ const server = createServer(async (req, res) => {
       // Band-Bedingung direkt in SQL: Treffer-FSK auf derselben Seite der
       // 18-Grenze wie die suchende Person. Plus der bestehende Kind-Ausschluss
       // (285): verwaltete Konten erscheinen nie im Verzeichnis. Sich selbst
-      // entdeckt man nicht. Im Browse-Modus (358e) entfällt nur der Name/ID-
+      // entdeckt man nicht. Im Browse-Modus (358e) entfällt nur der Namens-
       // LIKE-Filter; Browse liefert mehr Treffer (LIMIT 100) als die Tipp-Suche
       // (LIMIT 20), den finalen Feinschliff macht der Client lokal.
       const sqlParams = [];
       let nameFilter = '';
       if (hasQuery) {
-        const like = `%${q}%`;
-        nameFilter = '(ud.device_id LIKE ? OR ud.display_name LIKE ? OR ud.first_name LIKE ? OR ud.last_name LIKE ? OR ud.nickname LIKE ?) AND ';
-        sqlParams.push(like, like, like, like, like);
+        // 2941d: nur über NAMEN, nicht über die Kennung — und `%`/`_` im
+        // Suchbegriff als Zeichen, nicht als Platzhalter. Bis hierher lief
+        // `device_id LIKE '%<q>%'` mit: Präfix für Präfix ließen sich die
+        // Kennungen aller auffindbaren Konten abzählen, auch jenseits der 100
+        // des Blätterns, und `q=__` traf jede Zeile. Die App selbst sucht gar
+        // nicht über den Server (sie blättert und filtert lokal).
+        const like = `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
+        nameFilter = "(ud.display_name LIKE ? ESCAPE '\\' OR ud.first_name LIKE ? ESCAPE '\\' OR ud.last_name LIKE ? ESCAPE '\\' OR ud.nickname LIKE ? ESCAPE '\\') AND ";
+        sqlParams.push(like, like, like, like);
       }
       sqlParams.push(searcherIsAdult ? 1 : 0, searcherId);
       const limit = hasQuery ? 20 : 100;
@@ -21015,7 +21237,8 @@ const server = createServer(async (req, res) => {
     const answeredAt = Date.now();
     db.run(`UPDATE support_tickets SET reply_text = ?, reply_video = ?, reply_section = ?, answered_at = ? WHERE ticket = ?`,
       [text, video, section ? JSON.stringify(section) : null, answeredAt, ticket]);
-    const frame = JSON.stringify({ type: 'support_reply', ticket, text, video, answered_at: answeredAt });
+    // 2941i: the frame is only a knock (the app fetches GET /support/answers) — no text, no video on it.
+    const frame = JSON.stringify({ type: 'support_reply', ticket, answered_at: answeredAt });
     let delivered = false;
     const devices = db.exec(`SELECT device_id FROM al_id_registry WHERE al_id = ? AND kind = 'person'`, [alId]);
     for (const [id] of devices[0]?.values ?? []) if (sendToProvenSessions(id, frame, { attest: true })) delivered = true;
@@ -23458,14 +23681,18 @@ const server = createServer(async (req, res) => {
       // Aufgabe 1137c: `/whoami` ist der Polling-Endpoint der App. Heartbeat
       // hier mit-aktualisieren, damit der Inaktivitäts-Cleanup-Cron eine ID nicht
       // als „inaktiv" wertet, wenn nur die WS-Verbindung gerade nicht offen ist.
-      // Bewusst NICHT an den Eigentümer-Nachweis gekoppelt: ein fremder Aufruf
-      // kann höchstens die Lebensdauer der ID verlängern — das ist kein Leck.
-      try {
-        db.run(
-          `UPDATE user_auth SET letzter_heartbeat = ? WHERE device_id = ?`,
-          [new Date().toISOString(), deviceId]
-        );
-      } catch {}
+      // 2941j: NUR mit Eigentümer-Nachweis. Ohne ihn hielt jeder, der die Kennung
+      // kennt (Kontakte über account-existence.ts, oder ein Fremder in einer
+      // Schleife), ein verlassenes Konto samt seiner Häuser über den Cleanup
+      // hinaus am Leben. Das eigene Gerät fragt immer mit Nachweis (buildWhoamiUrl).
+      if (isOwner) {
+        try {
+          db.run(
+            `UPDATE user_auth SET letzter_heartbeat = ? WHERE device_id = ?`,
+            [new Date().toISOString(), deviceId]
+          );
+        } catch {}
+      }
 
       // Antwort ohne Nachweis: nur die Kennung selbst. 1245: `al_id` steht hier
       // NICHT mehr, 1276: `fsk_stufe`, die Kind-Schalter und `eudi_verified` auch
@@ -23531,6 +23758,12 @@ const server = createServer(async (req, res) => {
         // (1186d). Die Vergabe steht mit im Zweig, weil sie SCHREIBT — gleicher
         // Grund wie bei healAccountGuardians eine Zeile darüber.
         payload.al_id = assignAlIdIfAbsent(deviceId, 'person');
+        // 2941h: Der Grund eines Zwangstauschs (2.1.19) auch HIER, nach der
+        // Vergabe (wie im auth_ok). Die App liest ihn nur noch aus dieser
+        // nachgewiesenen Antwort: das `auth_ok` ist relayfähig, ein Fremder
+        // könnte dort Wort, Begründung und „deine neue AL-ID" frei hineinlegen.
+        const alIdForcedNotice = readForcedAlIdNotice(deviceId);
+        if (alIdForcedNotice) payload.al_id_forced = alIdForcedNotice;
         const { v1: guardian_1, v2: guardian_2 } = getAccountGuardians(deviceId);
         const is_child = !!(guardian_1 || guardian_2);
         // Sensible Felder NUR an den nachgewiesenen Eigentümer (= zugleich der
@@ -23855,6 +24088,21 @@ const server = createServer(async (req, res) => {
       // darüber: die Antwort sagt etwas über das Konto des Kindes, und die soll
       // nur bekommen, wem das Kind selbst geschrieben hat. Volle Begründung bei
       // `isChildLinkRequestSpent`.
+      // 2941g: Selbst-Verknüpfung über ein ZWEITES eigenes Gerät. 586k fängt nur
+      // `child_id === parent_id`; ein Geschwister-Gerät desselben Kontos (gleicher
+      // EUDI-Hash) machte den Menschen genauso zu seinem eigenen Verwalter —
+      // `setAccountGuardians` schreibt auf ALLE Konto-Zeilen, also auch auf die
+      // des „Verwalters". Steht hinter beiden Unterschriften: die Absage sagt,
+      // dass zwei Kennungen ein Konto sind, und das bekommt nur ein Paar, das
+      // sich beidseitig ausgewiesen hat (**R4**).
+      {
+        const childHash = findEudiHashForDeviceId(child_id);
+        if (childHash && childHash === findEudiHashForDeviceId(parent_id)) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'self_link', message: 'Ein Gerät kann nicht sein eigener Verwalter sein' }));
+          return;
+        }
+      }
       if (isChildLinkRequestSpent(child_id, timestamp)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({
@@ -24017,6 +24265,18 @@ const server = createServer(async (req, res) => {
       // wirkungslos, sobald ein Geschwister-Gerät eine höhere Stufe trug.
       for (const id of linkedRowIds) {
         db.run(`UPDATE user_auth SET fsk_stufe = 0 WHERE device_id = ? AND fsk_stufe < 12`, [id]);
+      }
+      // 2941g (A3, 368j): Ab jetzt ist das Konto ein Kind — sein Name gehört nicht
+      // mehr in den Server-Klartext. Die einmalige Bereinigung beim Start und der
+      // leere `display_name` im WS-Login deckten ein Konto, das VOR der
+      // Verknüpfung als Erwachsener im Verzeichnis stand, erst beim nächsten
+      // Neustart bzw. nur in einer Spalte; bis dahin lag der Name bis zur
+      // Verzeichnis-Frist weiter da.
+      for (const id of linkedRowIds) {
+        db.run(
+          `UPDATE user_directory SET first_name = '', last_name = '', nickname = '', display_name = '' WHERE device_id = ?`,
+          [id]
+        );
       }
 
       // Beide per WebSocket benachrichtigen
@@ -24584,6 +24844,14 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'guardian_id, child_id, kategorie, aktion, signature, timestamp erforderlich' }));
         return;
       }
+      // 2941g: Nur die Kategorien, die das Kind kennt, und nur `update`. Vorher
+      // lief jede Zeichenkette durch — als eigener Topf im Rate-Limit und als
+      // Rahmen ans Kind, das sie ohnehin verwirft.
+      if (!GUARDIAN_SETTING_KATEGORIEN.has(kategorie) || aktion !== 'update') {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'unknown_category' }));
+        return;
+      }
       // Timestamp-Validierung (max 5 Minuten alt). 1855: Ein unlesbarer
       // Zeitstempel ergibt NaN, und `NaN > 5 min` ist falsch — er lief also als
       // frisch durch, und eine Unterschrift darüber galt für immer.
@@ -24635,7 +24903,7 @@ const server = createServer(async (req, res) => {
       }
       // 987 (Aras-Grundsatz aus 921): Ab FSK 12 hat KEINE Verwalter-Einstellung
       // mehr Wirkung — nicht mehr nur die Altersfreigabe (das war der Stand seit
-      // 694), sondern jede der zehn Kategorien. Vorher wurden Welt und Links hier
+      // 694), sondern jede der elf Kategorien. Vorher wurden Welt und Links hier
       // angenommen und gespeichert, wirkten beim Kind aber nicht: ein Auftrag, der
       // ins Leere läuft, sieht für den Verwalter aus wie einer, der greift.
       // Deckungsgleich zum Kind-Client (applyGuardianSetting) und zum
@@ -25946,19 +26214,18 @@ const server = createServer(async (req, res) => {
         denyChildSelfDetermined(res, 'Ab FSK 12 bestimmt das Kind diese Schalter selbst — kein Verwalter-Eingriff.');
         return;
       }
-      if (nickname_self_edit !== undefined) {
-        db.run(`UPDATE user_auth SET nickname_self_edit = ? WHERE device_id = ?`, [nickname_self_edit ? 1 : 0, child_id]);
-      }
-      if (calls_enabled !== undefined) {
-        db.run(`UPDATE user_auth SET calls_enabled = ? WHERE device_id = ?`, [calls_enabled ? 1 : 0, child_id]);
-      }
+      // 2941g: kontoweit — auf ALLE Geräte des Kindes, nicht nur auf die Zeile
+      // der genannten `child_id` (siehe `setAccountChildSwitches`).
+      const switchValues = {};
+      if (nickname_self_edit !== undefined) switchValues.nickname_self_edit = nickname_self_edit ? 1 : 0;
+      if (calls_enabled !== undefined) switchValues.calls_enabled = calls_enabled ? 1 : 0;
       if (max_call_participants !== undefined) {
         // Verwalter-Cap kann zwischen 2 und dem globalen Mesh-Cap (Aufgabe 25)
         // liegen — größer wäre wirkungslos, weil der Server beim Join ohnehin
         // mit dem globalen Cap gated.
-        const val = Math.max(2, Math.min(MAX_SPACE_CALL_PARTICIPANTS, parseInt(max_call_participants) || 2));
-        db.run(`UPDATE user_auth SET max_call_participants = ? WHERE device_id = ?`, [val, child_id]);
+        switchValues.max_call_participants = Math.max(2, Math.min(MAX_SPACE_CALL_PARTICIPANTS, parseInt(max_call_participants) || 2));
       }
+      setAccountChildSwitches(child_id, switchValues);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
@@ -26124,6 +26391,13 @@ const server = createServer(async (req, res) => {
           error: 'anchor_binding_locked',
           message: 'Der Konto-Anker dieses Geräts lässt sich nicht wechseln.',
         }));
+        return;
+      }
+      // 2941e: Dieselbe Tür wie an /identity/link — ein entferntes Gerät gründet
+      // den Anker nicht neu, auch wenn sonst niemand mehr darunter hängt.
+      if (isRemovedFromAnchor(normalized, device_id)) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_removed_from_account' }));
         return;
       }
 
@@ -26379,9 +26653,12 @@ const server = createServer(async (req, res) => {
             publicKeyJwk: null }
         : null;
 
-      // Heartbeat aktualisieren
-      db.run(`UPDATE user_auth SET letzter_heartbeat = ? WHERE device_id = ?`,
-        [new Date().toISOString(), deviceId]);
+      // 2941j: Hier stand ein Heartbeat auf das Ziel-Gerät. Der Abruf ist ein
+      // reines Lesen ohne Geräte-Nachweis (662-Interim: der Hash ist der einzige
+      // Ausweis) — er hielt das Konto für jeden Hash-Kenner beliebig lange über den
+      // Inaktivitäts-Cleanup hinaus am Leben. Hängt sich ein Gerät wirklich an
+      // (`/identity/link`), trägt SEINE Zeile ab dann den Heartbeat, und der
+      // Cleanup nimmt das Gruppen-Maximum über den Anker.
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
@@ -26401,7 +26678,9 @@ const server = createServer(async (req, res) => {
         // fremden Konto. Hat das Ziel noch keine, bleibt es bei `null` und die
         // Bestätigung nennt nur den Namen.
         al_id: currentAlId(deviceId, 'person'),
-        fsk_level: fskStufe,
+        // 2941j: kontoweit wie in `/whoami` — die Stufe EINER Zeile war nach
+        // einer Hebung auf einem anderen Gerät des Kontos zu niedrig.
+        fsk_level: Math.max(typeof fskStufe === 'number' ? fskStufe : 0, getAccountFsk(deviceId)),
         profile,
         is_child: !!(v1 || v2),
         guardian_1: v1,
@@ -26730,6 +27009,16 @@ const server = createServer(async (req, res) => {
           }));
           return;
         }
+        // 2941e: Ein Gerät, das ein anderes Konto-Gerät entfernt hat, hängt sich
+        // nicht mit Anker + eigenem Schlüssel wieder an (S7: „entfernt" muss
+        // stimmen). Wie beim Bann NACH der Signaturprüfung, damit die Antwort
+        // nicht für jeden abfragbar ist, der eine Geräte-ID kennt. Zurück geht es
+        // über eine neue Kopplung — die bringt immer eine neue Geräte-ID mit.
+        if (isRemovedFromAnchor(normalized, id)) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'device_removed_from_account' }));
+          return;
+        }
         // 717: Kein Primär-Flag mehr — relevant ist nur das GRÜNDUNGS-Gerät
         // (erstes nicht-abgespaltenes Personen-Gerät unter dem Hash).
         const existingPerson = db.exec(
@@ -26752,7 +27041,7 @@ const server = createServer(async (req, res) => {
         const isFounder = !isStorageRole && !hasPersonDevice;
 
         // 1057c: HIER steht bewusst KEIN Alters-Riegel, und das ist entschieden:
-        // „Zweitgerät koppeln" trägt keine Stufe (`Rules/FSK-Levels.md` → Mein
+        // „Zweitgerät koppeln" trägt keine Stufe (former catalogue text (removed in 2608bz) → Mein
         // Konto, korrigiert nach 1057i; die lange Begründung steht bei
         // FSK_REQUIRED). Durchgesetzt zerschlüge eine Schranke zwei gebaute Wege,
         // die es gerade UNTER FSK 12 gibt (Konto-Rettung nach Geräteverlust, P4;
@@ -26833,6 +27122,9 @@ const server = createServer(async (req, res) => {
         }
         const propagatedGuardians = propagateGuardianToNewDevice(normalized, id);
         if (propagatedGuardians && propagatedGuardians.length) {
+          // 2941g: … und die drei Kind-Schalter. Sonst trug das neue Gerät die
+          // Spalten-Vorgaben (Anrufe an), während sie auf dem ersten aus waren.
+          evenAccountChildSwitches(id, { skipId: id });
           // Verwalter-Geräte benachrichtigen → ihre linked_children-Liste lädt das
           // neue Kind-Gerät nach (online → WS, offline → inhaltsfreier Weck-Ruf).
           const notifyParent = JSON.stringify({ type: 'child_linked', child_id: id, role: 'parent' });
@@ -26848,7 +27140,11 @@ const server = createServer(async (req, res) => {
       // erledigt Rebind und Anlage in einem (siehe dort, Rebind-Zweig).
       // 611d: Ein Speicher-Gerät (Nest) meldet sich NIE als Person — keine Personen-
       // AL-ID, kein Erben/Heilen der Konto-AL-ID. Nur Personen-Geräte laufen hier durch.
-      const linkedAlId = isStorageRole ? null : assignAlIdIfAbsent(id, 'person');
+      // 2941h: Die Vergabe SCHREIBT (Anlage oder Umbinden der Zeile) und hängt
+      // darum am Nachweis — wie in /whoami und im auth_ok (1245). Der reine
+      // Herzschlag ohne Signatur (Anker + fremde Geräte-ID genügen) schreibt
+      // hier nichts mehr; geheilt wird beim nächsten nachgewiesenen Anmelden.
+      const linkedAlId = (isStorageRole || !linkCallerIsDevice) ? null : assignAlIdIfAbsent(id, 'person');
       // 1162c: Anker in offene Banns nachtragen (Regel 1) — wie bei
       // /eudi/register. Steht bewusst außerhalb des Insert-Zweigs: ein Gerät, das
       // schon verknüpft ist und hier nur seinen Namen meldet, heilt damit eine
@@ -26948,7 +27244,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const targetRow = db.exec(
-        `SELECT 1 FROM eudi_identity_link
+        `SELECT is_storage_device FROM eudi_identity_link
          WHERE eudi_hash = ? AND device_id = ?`,
         [normalized, target_device_id]
       );
@@ -26982,6 +27278,16 @@ const server = createServer(async (req, res) => {
         // gestohlenes Gerät zu entfernen bleibt davon unberührt — der Satz
         // verbietet nichts, er hält nur die Bann-Bindung.
         noteBanAnchorCarry(target_device_id, normalized);
+      }
+      // 2941e: Von einem ANDEREN Gerät entfernt → diese ID kommt unter diesen
+      // Anker nicht mehr zurück (siehe `eudi_link_removed`). Wer sich selbst
+      // entlinkt, geht freiwillig und darf wiederkommen; ein Nest koppelt mit
+      // seiner festen Kennung neu und bleibt darum außen vor.
+      if (device_id !== target_device_id && !targetRow[0].values[0][0]) {
+        db.run(
+          `INSERT OR REPLACE INTO eudi_link_removed (eudi_hash, device_id, removed_at) VALUES (?, ?, ?)`,
+          [normalized, target_device_id, new Date().toISOString()]
+        );
       }
       // 1171: nur der Cluster des (signiert nachgewiesenen) Aufrufers. Hat er
       // sich selbst entlinkt, ist er nicht mehr drin und bekommt eine leere
@@ -27075,17 +27381,33 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /identity/revocation-check — Widerruf-Flag für ein Gerät abfragen ───
-  // Aufgabe 574g. Body: { device_id }. Liefert das hinterlegte Flag oder null.
-  // Der Aussteller-Pubkey wird BEWUSST NICHT mitgegeben — das Ziel-Gerät
-  // verifiziert die Signatur ausschließlich gegen sein lokales Konto-Geräte-
-  // Roster. So kann auch ein kompromittierter Server kein Wipe erzwingen.
+  // Aufgabe 574g. Body: { device_id } + Nachweis, dass das Gerät SELBST fragt:
+  // Header `x-session-token` (App) oder { timestamp, signature, public_key_jwk? }
+  // über `<device_id>device-revocation-check<ts>`. Liefert das hinterlegte Flag
+  // oder null. Der Aussteller-Pubkey wird BEWUSST NICHT mitgegeben — das
+  // Ziel-Gerät verifiziert die Signatur ausschließlich gegen sein lokales
+  // Konto-Geräte-Roster. So kann auch ein kompromittierter Server kein Wipe
+  // erzwingen.
+  //
+  // 2941e: Bis hierher antwortete der Briefkasten jedem, der eine Geräte-ID
+  // kannte — und die Antwort trägt die Aussteller-ID. Geräte-IDs sind öffentlich
+  // (Verzeichnis, Kontakt, QR), ihre GRUPPIERUNG zu einem Konto ist es nicht
+  // (S2, vgl. das entfallene /mls/account-devices): „Gerät X wurde von Gerät Y
+  // entfernt" heißt „X und Y sind ein Konto". Das Flag ist nur für X bestimmt,
+  // also bekommt es nur X.
   if (req.method === 'POST' && req.url === '/identity/revocation-check') {
     try {
       const body = await readBody(req);
-      const { device_id } = JSON.parse(body);
+      const { device_id, timestamp, signature, public_key_jwk } = JSON.parse(body);
       if (!device_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'device_id erforderlich' }));
+        return;
+      }
+      const revCheckData = String(device_id) + 'device-revocation-check' + String(timestamp);
+      if (!await callerIsDevice(req, String(device_id), revCheckData, { signature, timestamp, public_key_jwk })) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'auth_required' }));
         return;
       }
       const rows = db.exec(
@@ -27100,6 +27422,41 @@ const server = createServer(async (req, res) => {
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ revocation }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /identity/revocation-clear — aufgesperrtes Widerruf-Flag wegräumen ──
+  // 2941e. Body: { device_id } + Nachweis, dass das Gerät SELBST räumt: Header
+  // `x-session-token` oder { timestamp, signature, public_key_jwk? } über
+  // `<device_id>device-revoke-clear<ts>`. Gegenstück zu /identity/suspension-clear.
+  //
+  // Warum das keine Hintertür ist: Aufgesperrt wird die Entfernungs-Sperre lokal,
+  // mit dem Entsperr-Geheimnis; das Gerät hat sich also schon geöffnet, bevor es
+  // hier anklopft, und sein lokaler Merker ist der wirksame Teil. Durchgesetzt
+  // wird die Sperre ohnehin nur auf ihm selbst, und zurück ins Konto kommt es
+  // nicht über diesen Weg (/identity/link weist eine entfernte Geräte-ID ab).
+  // Der Aufruf hält bloß den Briefkasten sauber: nichts länger halten als nötig.
+  if (req.method === 'POST' && req.url === '/identity/revocation-clear') {
+    try {
+      const body = await readBody(req);
+      const { device_id, timestamp, signature, public_key_jwk } = JSON.parse(body);
+      if (!device_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing_fields' }));
+        return;
+      }
+      const revClearData = String(device_id) + 'device-revoke-clear' + String(timestamp);
+      if (!await callerIsDevice(req, String(device_id), revClearData, { signature, timestamp, public_key_jwk })) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'auth_required' }));
+        return;
+      }
+      db.run(`DELETE FROM device_revocation WHERE target_device_id = ?`, [String(device_id)]);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
     } catch {
       res.writeHead(400); res.end();
     }
@@ -27204,17 +27561,29 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /identity/suspension-check — Stilllegungs-Flag für ein Gerät ───────
-  // Aufgabe 1159. Body: { device_id }. Liefert das hinterlegte Flag oder null.
-  // Der Aussteller-Pubkey wird BEWUSST NICHT mitgegeben — das Ziel-Gerät
-  // verifiziert die Signatur ausschließlich gegen sein lokales Konto-Geräte-
-  // Roster. So kann auch ein übernommener Server keine Stilllegung erzwingen.
+  // Aufgabe 1159. Body: { device_id } + Nachweis wie an /identity/revocation-check
+  // (Session-Token oder Signatur über `<device_id>device-suspension-check<ts>`).
+  // Liefert das hinterlegte Flag oder null. Der Aussteller-Pubkey wird BEWUSST
+  // NICHT mitgegeben — das Ziel-Gerät verifiziert die Signatur ausschließlich
+  // gegen sein lokales Konto-Geräte-Roster. So kann auch ein übernommener Server
+  // keine Stilllegung erzwingen.
+  //
+  // 2941e: nur noch an das Gerät selbst — dieselbe Konto-Gruppierung wie beim
+  // Widerruf (Aussteller-ID), dazu der Nachweis-Fingerabdruck, der für jedes
+  // Gerät des Kontos derselbe ist und damit ebenfalls gruppiert.
   if (req.method === 'POST' && req.url === '/identity/suspension-check') {
     try {
       const body = await readBody(req);
-      const { device_id } = JSON.parse(body);
+      const { device_id, timestamp, signature, public_key_jwk } = JSON.parse(body);
       if (!device_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'device_id erforderlich' }));
+        return;
+      }
+      const susCheckData = String(device_id) + 'device-suspension-check' + String(timestamp);
+      if (!await callerIsDevice(req, String(device_id), susCheckData, { signature, timestamp, public_key_jwk })) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'auth_required' }));
         return;
       }
       const suspendRows = db.exec(
@@ -27889,6 +28258,17 @@ const server = createServer(async (req, res) => {
       if (getAccountFsk(askerSession.deviceId) < 18) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_adult' }));
+        return;
+      }
+      // 2941h: gebremst (Begründung bei `alIdAvailableRateLimit`). Die App sagt
+      // bei 429 nichts und lässt Abschicken zu — verbindlich entscheidet ohnehin
+      // /identity/wish-al-id.
+      const minuteSlot = takeRateSlot(alIdAvailableRateLimit, askerSession.deviceId, AL_ID_AVAILABLE_PER_MINUTE, 60_000);
+      const hourSlot = minuteSlot && takeRateSlot(alIdAvailableHourRateLimit, askerSession.deviceId, AL_ID_AVAILABLE_PER_HOUR, 60 * 60_000);
+      if (!minuteSlot || !hourSlot) {
+        minuteSlot?.release();
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limited' }));
         return;
       }
       const { al_id } = JSON.parse(await readBody(req));

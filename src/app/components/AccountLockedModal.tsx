@@ -272,7 +272,17 @@ export default function AccountLockedModal({
       return;
     }
     if (variant === "stale-contact") unlockLastContactByEudi();
-    else if (variant === "device-removed") clearDeviceLock();
+    else if (variant === "device-removed") {
+      // 2941e: `clearDeviceLock` merkt den aufgesperrten Widerruf als erledigt,
+      // bevor der Riegel fällt — sonst schlösse das noch liegende Flag das Gerät
+      // beim nächsten Kontakt wieder zu. Danach, mit offenem Netz, wird das Flag
+      // im Briefkasten weggeräumt: reines Bemühen, zur Laufzeit geholt wie bei
+      // der Stilllegung (das Modul zieht die Abgleich-Schicht mit).
+      clearDeviceLock();
+      void import("@/app/auth/device-revocation")
+        .then((m) => m.clearOwnRevocationFlag())
+        .catch(() => {});
+    }
     else clearSelfLock();
     onUnlock();
   };

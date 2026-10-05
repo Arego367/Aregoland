@@ -41,6 +41,7 @@
 
 import type { BackupCloudAccessSync } from '@/app/lib/cloud-access-sync';
 import { getBackupCloudAccess } from '@/app/lib/cloud-access-sync';
+import { s3PathPrefixFor } from '@/app/lib/s3-endpoint';
 import { isNativeHttpAvailable, nativeHttpRequest } from '@/app/lib/native/http';
 import { throughTransferGate } from '@/app/lib/transfer-gate';
 
@@ -103,6 +104,8 @@ export interface S3Config {
   bucket: string;
   accessKey: string;
   secretKey: string;
+  /** Kodierter Pfad-Vorsatz vor `/{bucket}` — siehe s3-endpoint.ts. */
+  pathPrefix?: string;
 }
 
 function readS3Config(access: BackupCloudAccessSync): S3Config {
@@ -115,7 +118,7 @@ function readS3Config(access: BackupCloudAccessSync): S3Config {
   if (!endpoint || !bucket || !accessKey || !secretKey) {
     throw new BackupTransferError('backup_transfer_s3_config_incomplete');
   }
-  return { endpoint, region, bucket, accessKey, secretKey };
+  return { endpoint, region, bucket, accessKey, secretKey, pathPrefix: s3PathPrefixFor(c) };
 }
 
 const ENC = new TextEncoder();
@@ -145,7 +148,10 @@ async function hmac(key: ArrayBuffer | Uint8Array, msg: string): Promise<Uint8Ar
  * kanonischen Anfrage signierten Pfad entsprechen, sonst stimmt die Signatur nicht.
  */
 function encodeS3Key(key: string): string {
-  return key.split('/').map((seg) => encodeURIComponent(seg)).join('/');
+  // 2941j: RFC 3986, nicht `encodeURIComponent` — das lässt `!*'()` stehen, die
+  // SigV4 kodiert verlangt. Ein Schlüssel mit so einem Zeichen hätte eine
+  // Signatur bekommen, die der Anbieter anders nachrechnet.
+  return key.split('/').map((seg) => encodeRfc3986(seg)).join('/');
 }
 
 function amzDateStamp(now: Date): { amzDate: string; dateStamp: string } {
@@ -175,7 +181,7 @@ export async function signS3Request(
   const endpointUrl = new URL(cfg.endpoint);
   const host = endpointUrl.host;
   const encodedKey = encodeS3Key(key);
-  const canonicalUri = `/${encodeURIComponent(cfg.bucket)}/${encodedKey}`;
+  const canonicalUri = `${cfg.pathPrefix ?? ''}/${encodeRfc3986(cfg.bucket)}/${encodedKey}`;
   const { amzDate, dateStamp } = amzDateStamp(now);
 
   const canonicalHeaders =
@@ -246,7 +252,7 @@ async function signS3Query(
 ): Promise<SignedRequest> {
   const endpointUrl = new URL(cfg.endpoint);
   const host = endpointUrl.host;
-  const canonicalUri = `/${encodeURIComponent(cfg.bucket)}`;
+  const canonicalUri = `${cfg.pathPrefix ?? ''}/${encodeRfc3986(cfg.bucket)}`;
   const query = canonicalQuery(params);
   const { amzDate, dateStamp } = amzDateStamp(now);
 

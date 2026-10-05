@@ -42,11 +42,18 @@
  * online: a start without network learns nothing (`unknown`), and the person
  * would meet a working app whose every networked function fails silently
  * (**P14**). The fact does not un-happen, so it is kept, and it is cleared in
- * exactly one place — the local deletion the person presses, which takes
- * `localStorage` with it anyway.
+ * exactly two places — the local deletion the person presses, which takes
+ * `localStorage` with it anyway, and (2942) the boot `/whoami` when the server
+ * answers 200 after all ({@link clearAccountEnded}).
+ *
+ * 2942 — THE STATUS CODE ALONE PROVES NOTHING. A proxy or CDN in front of the
+ * server can answer 410 for its own reasons, and that blocked the app for good:
+ * a modal whose only exits are export and delete, never asked again. So a 410
+ * counts only with the server's own body `{ error: "account_deleted" }`
+ * ({@link isAccountDeletedAnswer}), and every start asks again.
  */
 
-import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
+import { dropLocal, localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 
 /**
  * Set once the server has been PROVEN to no longer carry this account.
@@ -88,5 +95,35 @@ export function markAccountEnded(): void {
   } catch {
     // A rejected write is reported by the storage door itself (0.48). The notice
     // still stands for this session — the caller renders it from its own state.
+  }
+}
+
+/**
+ * 2942: The server asked again and still carries this account (200) — the
+ * marker was wrong. Not on 404: once the tombstone has run out, a really
+ * deleted ID answers 404 too. Takes it away so the
+ * next start does not show the notice from it.
+ */
+export function clearAccountEnded(): void {
+  try {
+    dropLocal(ACCOUNT_ENDED_KEY);
+  } catch {
+    /* nothing stored, nothing to take away */
+  }
+}
+
+/**
+ * 2942: Is this `/whoami` answer the server's proof that the account is gone?
+ * Only a 410 WITH the server's own body `{ error: "account_deleted" }`
+ * (server.js, `/whoami`, tombstoned ID). A bare 410 from anything in between
+ * is `false`. Reads a clone, so the caller can still read the body itself.
+ */
+export async function isAccountDeletedAnswer(r: Response): Promise<boolean> {
+  if (r.status !== 410) return false;
+  try {
+    const body = (await r.clone().json()) as { error?: unknown } | null;
+    return body?.error === "account_deleted";
+  } catch {
+    return false;
   }
 }

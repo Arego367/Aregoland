@@ -38,6 +38,19 @@ const profileSnapshotKey = localKeyFamily(PROFILE_PREFIX, {
   why: "Weggelegter Stand eines gerade nicht aktiven Profils auf diesem Gerät.",
 });
 
+/**
+ * 2941e: Die eigene Listen-Zeile eines Profils, als Kopie IN seinem Namespace.
+ * Sie zieht beim Weglegen mit (sie ist profil-gebunden wie jeder `aregoland_*`-
+ * Schlüssel) und bringt zurück, was nur in der Liste stand: abgespalten,
+ * versteckt, interner Name. Ohne sie kam ein weggelegtes Profil nach verlorener
+ * Liste als „nicht abgespalten, nicht versteckt" zurück (2098l) — ein
+ * verstecktes Profil stand dann offen in der Profil-Wahl.
+ */
+const PROFILE_SELF_META_KEY = localKey("aregoland_profile_self_meta", {
+  stays: "device",
+  why: "Kopie der eigenen Profil-Zeile (abgespalten, versteckt, Name) im Namespace des Profils auf diesem Gerät.",
+});
+
 const NON_PROFILE_SCOPED_KEYS = new Set([
   PROFILES_KEY,
   ACTIVE_PROFILE_KEY,
@@ -120,19 +133,59 @@ function setActiveProfileId(id: string): boolean {
  */
 export const PROFILE_STORAGE_FULL = "profile_storage_full";
 
+/**
+ * 2941e: Die Kopie der eigenen Profil-Zeile lesen — nur, wenn sie zu genau
+ * dieser Profil-Id gehört. Alles andere gilt als „keine Kopie".
+ */
+function readSelfMeta(raw: string | null, id: string): Partial<ProfileMeta> | null {
+  if (!raw) return null;
+  try {
+    const m = JSON.parse(raw) as Partial<ProfileMeta> | null;
+    if (!m || typeof m !== "object" || m.id !== id) return null;
+    return {
+      ...(typeof m.name === "string" && m.name.trim() ? { name: m.name } : {}),
+      isSeparated: m.isSeparated === true,
+      isHidden: m.isHidden === true,
+      ...(typeof m.createdAt === "string" ? { createdAt: m.createdAt } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 2941e: Die Kopie der Profil-Zeile dorthin schreiben, wo das Profil gerade
+ * liegt — ins aktive Namespace oder in seinen Schnappschuss. Bemühen: geht sie
+ * nicht hinein, bleibt die Liste die Wahrheit, und nur der Rückweg nach einem
+ * Listen-Verlust kennt die Flags dann nicht.
+ */
+function mirrorMetaIntoSnapshot(meta: ProfileMeta): void {
+  const value = JSON.stringify(meta);
+  if (meta.id === getActiveProfileId()) {
+    writeLocal(PROFILE_SELF_META_KEY, value);
+    return;
+  }
+  const prefix = profileSnapshotPrefix(meta.id);
+  if (localStorage.getItem(`${prefix}aregoland_identity`) == null) return;
+  writeLocal(profileSnapshotKey(`${meta.id}__${PROFILE_SELF_META_KEY}`), value);
+}
+
 /** Profile-Liste + aktive ID. Falls keine Meta da ist, gilt das aktuelle aregoland_*-Setup als Default-Profil. */
 export function ensureProfilesInitialized(currentIdentityDeviceId: string | null): ProfileMeta[] {
   const profiles = listProfiles();
   if (profiles.length > 0) return profiles;
   if (!currentIdentityDeviceId) return [];
-  // Legacy-Profil eintragen (= bisheriges Konto wird als „Persönlich" erfasst)
+  // Legacy-Profil eintragen (= bisheriges Konto wird als „Persönlich" erfasst).
+  // 2941e: Liegt die Kopie der eigenen Zeile im Namespace, war hier schon eine
+  // Liste — sie ging verloren. Dann zählt, was das Profil über sich weiß.
+  const own = readSelfMeta(localStorage.getItem(PROFILE_SELF_META_KEY), currentIdentityDeviceId);
   const legacy: ProfileMeta = {
     id: currentIdentityDeviceId,
-    name: "Persönlich",
+    name: own?.name ?? "Persönlich",
     deviceId: currentIdentityDeviceId,
-    isSeparated: false,
-    isHidden: false,
-    createdAt: new Date().toISOString(),
+    isSeparated: own?.isSeparated ?? false,
+    isHidden: own?.isHidden ?? false,
+    createdAt: own?.createdAt ?? new Date().toISOString(),
   };
   setProfilesMeta([legacy]);
   setActiveProfileId(legacy.id);
@@ -147,7 +200,7 @@ function isProfileScopedKey(key: string): boolean {
   return true;
 }
 
-function profileSnapshotPrefix(id: string): string {
+export function profileSnapshotPrefix(id: string): string {
   return `${PROFILE_PREFIX}${id}__`;
 }
 
@@ -208,6 +261,16 @@ function moveBack(done: Move[]): void {
   }
 }
 
+/**
+ * 2941e: Right before the active namespace is put away, its own list row goes
+ * in with it ({@link PROFILE_SELF_META_KEY}). Best effort — a refused write only
+ * means the flags are not known after a lost list.
+ */
+function stampSelfMeta(profileId: string): void {
+  const meta = listProfiles().find((p) => p.id === profileId);
+  if (meta) writeLocal(PROFILE_SELF_META_KEY, JSON.stringify(meta));
+}
+
 /** Put the active namespace away under the profile's prefix. */
 function snapshotMoves(profileId: string): Move[] {
   const moves: Move[] = [];
@@ -262,15 +325,18 @@ function orphanMetaFor(id: string): ProfileMeta | null {
   if (!raw) return null;
   let name = "";
   try { name = (JSON.parse(raw) as { displayName?: string }).displayName ?? ""; } catch { /* kaputter Schnappschuss */ }
+  // 2941e: Die Flags kommen aus der Kopie der eigenen Zeile, die beim Weglegen
+  // mitzog. Fehlt sie (weggelegt vor 2941e), bleibt es beim alten Rückfall.
+  const own = readSelfMeta(localStorage.getItem(`${profileSnapshotPrefix(id)}${PROFILE_SELF_META_KEY}`), id);
   return {
     id,
     // Wie das Legacy-Profil weiter oben: deutscher Name direkt im Code, denn
     // diese Oberfläche (ProfilePickerModal) ist durchgehend so gebaut.
-    name: name.trim() || "Gefundenes Profil",
+    name: own?.name ?? (name.trim() || "Gefundenes Profil"),
     deviceId: id,
-    isSeparated: false,
-    isHidden: false,
-    createdAt: new Date().toISOString(),
+    isSeparated: own?.isSeparated ?? false,
+    isHidden: own?.isHidden ?? false,
+    createdAt: own?.createdAt ?? new Date().toISOString(),
   };
 }
 
@@ -321,6 +387,7 @@ export function switchProfile(targetId: string): void {
   // 2117: Every step has to land, or everything goes back — the previous
   // profile stays active and whole (P16), and the caller says why (P14).
   if (activeId && activeId !== targetId) {
+    stampSelfMeta(activeId);
     const out = moveAll(snapshotMoves(activeId));
     if (!out.ok) {
       moveBack(out.done);
@@ -382,9 +449,16 @@ export async function createSeparatedProfile(
     }),
   });
   if (!resp.ok) throw new Error("server_separate_failed");
+  // 2941e: Ab hier steht die Server-Zeile. Scheitert danach das Lokale, nimmt
+  // dieser Weg sie wieder weg — sonst bliebe eine Zeile zurück, deren privater
+  // Schlüssel mit dem Abbruch verworfen ist: niemand sieht sie (abgespaltene
+  // Profile stehen in keiner Geräte-Liste), niemand kann sie je beweisen.
+  // Bemühen: geht das Entlinken nicht durch, bleibt der Fehler derselbe.
+  const dropServerRow = () => unlinkProfileRow(eudiHash, callerIdentity, newDeviceId);
 
   // Aktives Profil einfrieren — ganz oder gar nicht (2117).
   const activeId = getActiveProfileId();
+  if (activeId) stampSelfMeta(activeId);
   const out = activeId ? moveAll(snapshotMoves(activeId)) : { done: [], ok: true };
   // Everything this function put down is taken away again, and the previous
   // profile comes back whole. `dropLocal` also clears the shelf: a new identity
@@ -396,6 +470,7 @@ export async function createSeparatedProfile(
   };
   if (!out.ok) {
     moveBack(out.done);
+    await dropServerRow();
     throw new Error(PROFILE_STORAGE_FULL);
   }
 
@@ -415,6 +490,7 @@ export async function createSeparatedProfile(
   if (!writeLocal(IDENTITY_STORAGE_KEY, JSON.stringify(identity))
       || !writeLocal(EUDI_HASH_KEY, eudiHash)) {
     undo();
+    await dropServerRow();
     throw new Error(PROFILE_STORAGE_FULL);
   }
   // FSK + Subscription bleiben fürs erste leer; werden vom App-Init beim
@@ -436,6 +512,7 @@ export async function createSeparatedProfile(
   const previous = listProfiles();
   if (!setProfilesMeta([...previous, meta])) {
     undo();
+    await dropServerRow();
     throw new Error(PROFILE_STORAGE_FULL);
   }
   // 2117: the marker has to say whose data lies in the namespace — otherwise the
@@ -443,8 +520,11 @@ export async function createSeparatedProfile(
   if (!setActiveProfileId(newDeviceId)) {
     setProfilesMeta(previous);
     undo();
+    await dropServerRow();
     throw new Error(PROFILE_STORAGE_FULL);
   }
+  // 2941e: Die eigene Zeile gleich mit ins neue Namespace (Bemühen).
+  writeLocal(PROFILE_SELF_META_KEY, JSON.stringify(meta));
 
   return meta;
 }
@@ -456,6 +536,7 @@ export function renameProfile(profileId: string, newName: string): void {
   if (idx < 0) return;
   profiles[idx].name = newName.trim().slice(0, 80) || profiles[idx].name;
   setProfilesMeta(profiles);
+  mirrorMetaIntoSnapshot(profiles[idx]);
 }
 
 /**
@@ -478,23 +559,16 @@ export async function deleteProfile(
   // Server-Eintrag entfernen — Aufgabe 583h: das Entlinken ist signatur-pflichtig
   // (Eigentümer-Nachweis des Callers), sonst könnte jeder mit dem EUDI-Hash ein
   // fremdes Gerät entfernen.
-  try {
-    const { signature, timestamp } = await signIdentityUnlink(callerIdentity, eudiHash, target.deviceId);
-    await fetch("/identity/unlink", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        eudi_hash: eudiHash,
-        device_id: callerIdentity.deviceId,
-        target_device_id: target.deviceId,
-        signature,
-        timestamp,
-        public_key_jwk: callerIdentity.publicKeyJwk,
-      }),
-    });
-  } catch {
-    // Server-Unlink schlug fehl — lokaler Snapshot wird trotzdem entfernt
-    // (kann später über die Geräte-Liste nachgeholt werden).
+  //
+  // 2941e: ERST wenn der Server-Eintrag nachweislich weg ist, geht der lokale
+  // Schnappschuss. Bis hierher wurde die Antwort nicht angesehen und der
+  // Schnappschuss — samt dem privaten Schlüssel des Profils — auch bei einer
+  // Ablehnung oder ohne Netz gelöscht. „Später über die Geräte-Liste
+  // nachholen" ging nicht: ein abgespaltenes Profil steht dort nicht (der
+  // Server schneidet es aus dem Haupt-Cluster heraus, 1171). Übrig blieb eine
+  // Server-Zeile, die niemand mehr sieht und niemand mehr beweisen kann.
+  if (!await unlinkProfileRow(eudiHash, callerIdentity, target.deviceId)) {
+    throw new Error("server_unlink_failed");
   }
 
   // Lokalen Snapshot löschen
@@ -510,6 +584,36 @@ export async function deleteProfile(
   setProfilesMeta(profiles.filter(p => p.id !== profileId));
 }
 
+/**
+ * 2941e: Die Server-Zeile eines abgespaltenen Profils entfernen, signiert vom
+ * aufrufenden (Haupt-)Gerät. `true` nur, wenn sie danach nachweislich nicht mehr
+ * da ist — angenommen, oder sie war schon weg (`target_not_linked`). Netz weg,
+ * Signatur abgebrochen, Ablehnung → `false`.
+ */
+async function unlinkProfileRow(eudiHash: string, callerIdentity: UserIdentity, deviceId: string): Promise<boolean> {
+  try {
+    const { signature, timestamp } = await signIdentityUnlink(callerIdentity, eudiHash, deviceId);
+    const resp = await fetch("/identity/unlink", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        eudi_hash: eudiHash,
+        device_id: callerIdentity.deviceId,
+        target_device_id: deviceId,
+        signature,
+        timestamp,
+        public_key_jwk: callerIdentity.publicKeyJwk,
+      }),
+    });
+    if (resp.ok) return true;
+    if (resp.status !== 404) return false;
+    const err = await resp.json().catch(() => null) as { error?: unknown } | null;
+    return err?.error === "target_not_linked";
+  } catch {
+    return false;
+  }
+}
+
 /** Setzt isHidden-Flag eines Profils (Sub d Geheim-Modus). */
 export function setProfileHidden(profileId: string, hidden: boolean): void {
   const profiles = listProfiles();
@@ -517,4 +621,7 @@ export function setProfileHidden(profileId: string, hidden: boolean): void {
   if (idx < 0) return;
   profiles[idx].isHidden = hidden;
   setProfilesMeta(profiles);
+  // 2941e: Die Kopie im Schnappschuss mitführen — sonst käme ein verstecktes
+  // Profil nach verlorener Liste als sichtbares zurück (siehe `orphanMetaFor`).
+  mirrorMetaIntoSnapshot(profiles[idx]);
 }

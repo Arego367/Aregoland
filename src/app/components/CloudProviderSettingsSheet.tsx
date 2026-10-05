@@ -38,7 +38,7 @@ import {
   type CloudProviderAccount, type CredProviderId,
 } from '@/app/lib/cloud-provider-api';
 import {
-  CredProviderFields, InstalledAppNotice, providerDisplayName, normalizeProviderConfig, providerTestFailedText,
+  CredProviderFields, InstalledAppNotice, providerDisplayName, normalizeProviderConfig, providerConfigProblem, providerTestFailedText,
   CapacityInput, capacityToBytes, bytesToCapacity, formatStorage, type CapacityUnit,
   providerUrlProblem, providerUrlProblemText, normalizeNextcloudUrl,
 } from '@/app/components/cloud/CredProviderFields';
@@ -393,6 +393,8 @@ export function CloudProviderSettingsSheet({
   const handleTestCred = useCallback(async () => {
     if (!credProvider || !onTestConnection) return;
     setCredTest(null);
+    const problem = providerConfigProblem(credProvider, credCfg);
+    if (problem) { setCredTest({ ok: false, detail: t(problem) }); return; }
     try {
       const res = await onTestConnection(credProvider, normalizeProviderConfig(credProvider, credCfg));
       setCredTest(res);
@@ -403,6 +405,8 @@ export function CloudProviderSettingsSheet({
 
   const handleSubmitCred = useCallback(async () => {
     if (!signingKey || !credProvider) return;
+    const problem = providerConfigProblem(credProvider, credCfg);
+    if (problem) { setError(t(problem)); return; }
     setCredBusy(true);
     setError(null);
     try {
