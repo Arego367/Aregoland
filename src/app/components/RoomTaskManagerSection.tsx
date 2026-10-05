@@ -46,6 +46,8 @@ import {
   ACCEPTED_MIME_TYPES,
   UnsupportedMimeTypeError,
   AttachmentBridgeUnavailableError,
+  AttachmentFolderMissingError,
+  AttachmentTooLargeError,
 } from "@/app/lib/room-task-attachments";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import RoomTaskTemplatesSection from "./RoomTaskTemplatesSection";
@@ -1125,6 +1127,8 @@ function ProofSection({
     } catch (err) {
       if (err instanceof UnsupportedMimeTypeError) {
         setError(t("spaces.roomTasks.proofUnsupportedType"));
+      } else if (err instanceof AttachmentTooLargeError) {
+        setError(t("spaces.roomTasks.proofTooLarge", { mb: Math.round(err.limitBytes / (1024 * 1024)) }));
       } else {
         console.error("[ProofUpload] Fehler:", err);
         setError(t("spaces.roomTasks.proofError"));
@@ -1241,6 +1245,8 @@ function ProofPreview({ attachment, myDeviceId }: ProofPreviewProps) {
           if (cancelled) return;
           if (err instanceof AttachmentBridgeUnavailableError) {
             setError(t("spaces.roomTasks.proofBridgeOffline"));
+          } else if (err instanceof AttachmentFolderMissingError) {
+            setError(t("spaces.roomTasks.proofNoStorage"));
           } else {
             console.error("[ProofPreview] Fehler:", err);
             setError(t("spaces.roomTasks.proofError"));
@@ -1263,11 +1269,14 @@ function ProofPreview({ attachment, myDeviceId }: ProofPreviewProps) {
       const blob = await downloadRoomTaskAttachment(attachment, myDeviceId);
       const url = URL.createObjectURL(blob);
       // Anker bauen: für Bilder neue Tab, für PDFs neue Tab, sonst Download.
+      // isImage/isPdf only hold for whitelisted types, and the blob carries
+      // the whitelisted type or application/octet-stream (never e.g. SVG/HTML
+      // from the sender) — everything else only goes the download path.
       const a = document.createElement("a");
       a.href = url;
-      a.target = "_blank";
       a.rel = "noopener";
-      if (!isImage && !isPdf) a.download = attachment.fileName || "nachweis";
+      if (isImage || isPdf) a.target = "_blank";
+      else a.download = attachment.fileName || "nachweis";
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -1276,6 +1285,8 @@ function ProofPreview({ attachment, myDeviceId }: ProofPreviewProps) {
     } catch (err) {
       if (err instanceof AttachmentBridgeUnavailableError) {
         setError(t("spaces.roomTasks.proofBridgeOffline"));
+      } else if (err instanceof AttachmentFolderMissingError) {
+        setError(t("spaces.roomTasks.proofNoStorage"));
       } else {
         console.error("[ProofPreview] open failed:", err);
         setError(t("spaces.roomTasks.proofError"));

@@ -3802,7 +3802,6 @@
     "publicUrlStatusActive": "نشط",
     "publicUrlStatusRejected": "تم رفض الطلب",
     "publicUrlStatusRejectedHint": "يمكنك تقديم طلب جديد.",
-    "visibilityLockedByUrl": "هذه المساحة لديها عنوان URL عام — لم يعد بالإمكان تقليل الظهور. وإذا أردت ذلك، فاحذف المساحة.",
     "publicUrlCopyUrl": "نسخ عنوان URL",
     "publicUrlOpenWeb": "فتح على الموقع الإلكتروني",
     "publicUrlNotPublicHint": "اضبط المساحة أولًا على عامة تمامًا، ثم يمكنك طلب عنوان URL.",

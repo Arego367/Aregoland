@@ -319,7 +319,7 @@ async function run() {
     await check('list: nicht-freigegebenes fsk=6-Haus erscheint Kindern NICHT (524c)', async () => {
       // Der Kern-Angriff: ein Erwachsenen-Haus deklariert sich als fsk=6, damit
       // Kinder es per max_fsk=6 finden. Der Schutz-Boden blendet es aus.
-      const res = await fetch(`${BASE}/spaces?max_fsk=6`);
+      const res = await fetch(`${BASE}/spaces?max_fsk=6`, { headers: { 'x-session-token': listToken } });
       const spaces = (await res.json()).spaces ?? [];
       assertTrue(!spaces.some((s) => s.space_id === kidSpaceId), 'selbst-deklariertes fsk=6-Haus unsichtbar');
       assertTrue(!spaces.some((s) => s.fsk > 6), 'kein Raum über FSK 6 im Ergebnis');

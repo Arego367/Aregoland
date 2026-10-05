@@ -31,6 +31,7 @@ export {
   getSessionCipher,
   signalEncrypt,
   signalDecrypt,
+  preKeyMessageIdentityKey,
   hasSignalSession,
   serializeSignalMessage,
   isSignalMessage,

@@ -184,12 +184,18 @@ export async function buildChunkFrame(args: {
 /**
  * Ein Stück aufmachen und prüfen. Wirft, sobald etwas nicht passt — Nummer,
  * Anzahl, Länge oder Prüfsumme. Liefert den Klartext DIESES Stücks.
+ *
+ * `expectedLength` ist die Länge, die das Stück laut Datensatz haben MUSS
+ * (volle Stücke `chunkBytes`, das letzte den Rest). Der Kopf allein sagt nur,
+ * dass Kopf und Nutzlast zueinander passen — ein kürzeres, in sich stimmiges
+ * Stück verschöbe sonst jeden Byte-Bereich dahinter.
  */
 export async function readChunkFrame(args: {
   frame: Uint8Array;
   index: number;
   count: number;
   entryKey: FolderKey | null;
+  expectedLength?: number;
 }): Promise<Uint8Array> {
   const { frame, index, count } = args;
   if (frame.length < CHUNK_HEADER_BYTES) throw new SpaceDownloadChunkError('too_small', index);
@@ -199,6 +205,9 @@ export async function readChunkFrame(args: {
   if (readU32(frame, 4) !== index) throw new SpaceDownloadChunkError('wrong_index', index);
   if (readU32(frame, 8) !== count) throw new SpaceDownloadChunkError('wrong_count', index);
   const length = readU32(frame, 12);
+  if (args.expectedLength !== undefined && length !== args.expectedLength) {
+    throw new SpaceDownloadChunkError('wrong_length', index);
+  }
   const head = frame.subarray(0, CHUNK_HEADER_BYTES);
   const body = frame.subarray(CHUNK_HEADER_BYTES);
   let plain: Uint8Array;

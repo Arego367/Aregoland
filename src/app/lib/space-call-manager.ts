@@ -29,6 +29,7 @@ import { buildIceServers } from '@/app/lib/p2p-manager';
 import type { LiveKitManager } from '@/app/lib/livekit-manager';
 import { signalingWsUrl } from '@/app/lib/server-base';
 import { setSessionToken } from '@/app/auth/session-token';
+import { loadFsk } from '@/app/auth/fsk';
 
 // ── 448bs: SDP/ICE versiegeln (Server sieht keine Verbindungsdaten) ───────────
 // Aras (448bp/br): der Server soll beim Anruf reiner Vermittler sein — auch beim
@@ -258,6 +259,15 @@ export class SpaceCallManager {
   // versucht. Begrenzt, damit ein dauerhaft fehlender Key nicht unbegrenzt wächst.
   private pendingSealedSignals: any[] = [];
 
+  // ICE candidates that arrive before the peer entry exists (the offer is
+  // still being unsealed / the PC built — offer and candidates are sealed and
+  // delivered independently). Kept per sender and handed to the peer when it
+  // is created; trickle candidates are sent once, a dropped one is gone.
+  private earlyIce = new Map<string, RTCIceCandidateInit[]>();
+  // SDP handling per peer runs one after another: an offer, a renegotiation
+  // offer and an answer for the same peer must not interleave their awaits.
+  private sdpChains = new Map<string, Promise<void>>();
+
   // 202g: liefert den Eigentums-Nachweis für die Call-WS-auth (Mitglieds-Gate).
   private authProvider: (() => Promise<CallAuthProof | null>) | null = null;
 
@@ -380,9 +390,22 @@ export class SpaceCallManager {
     const pending = this.pendingSealedSignals;
     this.pendingSealedSignals = [];
     for (const msg of pending) {
-      if (msg.type === 'space_call_sdp') void this.handleSdp(msg);
+      if (msg.type === 'space_call_sdp') this.queueSdp(msg);
       else if (msg.type === 'space_call_ice') void this.handleIce(msg);
     }
+  }
+
+  /** Run SDP handling for one peer in arrival order (see `sdpChains`). */
+  private queueSdp(msg: any): void {
+    const fromId = typeof msg?.fromId === 'string' ? msg.fromId : '';
+    this.queueSdpTask(fromId, () => this.handleSdp(msg));
+  }
+
+  /** Hand the candidates that arrived before the peer existed to the new peer entry. */
+  private takeEarlyIce(peerId: string): RTCIceCandidateInit[] {
+    const early = this.earlyIce.get(peerId) ?? [];
+    this.earlyIce.delete(peerId);
+    return early;
   }
 
   // ── State-Machine ─────────────────────────────────────────────────────
@@ -599,7 +622,7 @@ export class SpaceCallManager {
         void this.handleParticipantLeft(msg);
         break;
       case 'space_call_sdp':
-        void this.handleSdp(msg);
+        this.queueSdp(msg);
         break;
       case 'space_call_ice':
         void this.handleIce(msg);
@@ -609,9 +632,6 @@ export class SpaceCallManager {
         break;
       case 'space_call_muted_by_moderator':
         this.handleMutedByModerator(msg);
-        break;
-      case 'space_call_screen_share':
-        this.handleRemoteScreenShare(msg);
         break;
       case 'space_call_sfu_token':
         this.handleSfuToken(msg);
@@ -742,6 +762,7 @@ export class SpaceCallManager {
     }
     this.remoteScreenStreams.delete(peerId);
     this.sfuRemoteStreams.delete(peerId);
+    this.earlyIce.delete(peerId);
 
     // Forward Secrecy: eigenen Sender-Key rotieren + an verbleibende Teilnehmer
     // neu verteilen (analog zum Chat-Pfad, 1175c). Jedes Geraet rotiert seinen
@@ -981,6 +1002,7 @@ export class SpaceCallManager {
       try { peer.pc.close(); } catch { /* ok */ }
     }
     this.meshPeers.clear();
+    this.earlyIce.clear();
   }
 
   // ── Mesh: SDP Handling ────────────────────────────────────────────────
@@ -994,7 +1016,7 @@ export class SpaceCallManager {
       deviceId: peerId,
       pc,
       remoteStream,
-      pendingIce: [],
+      pendingIce: this.takeEarlyIce(peerId),
       encryptWorkers: [],
       decryptWorkers: [],
     };
@@ -1055,6 +1077,33 @@ export class SpaceCallManager {
       // ein Paar ohne Verbindung haengen (Initiator-Regel verteilt die Offers nur
       // einseitig).
 
+      // Renegotiation (screen share start/stop) on an established peer: answer
+      // on the SAME connection. A fresh PC per offer replaced the running one
+      // without closing it, and a removed track never reached the other side.
+      const existing = this.meshPeers.get(fromId);
+      if (existing && existing.pc.signalingState !== 'closed' && existing.pc.remoteDescription) {
+        try {
+          await this.answerRenegotiation(existing, sdp);
+          return;
+        } catch (err) {
+          // Not a renegotiation of THIS connection (the other side started a
+          // fresh one, e.g. after its own restart): fall through and replace it.
+          console.warn('[SpaceCallManager] Renegotiation fehlgeschlagen — Verbindung wird neu aufgebaut', err);
+        }
+      }
+      // A half-built entry (no remote description yet) is replaced — closed
+      // first, and with its callbacks detached, so its later 'failed' cannot
+      // delete the new entry.
+      if (existing) {
+        existing.pc.onconnectionstatechange = null;
+        existing.pc.onicecandidate = null;
+        existing.pc.ontrack = null;
+        this.terminatePeerWorkers(existing);
+        try { existing.pc.close(); } catch { /* ok */ }
+        this.meshPeers.delete(fromId);
+        this.remoteScreenStreams.delete(fromId);
+      }
+
       // Incoming Offer — erstelle Answer
       const iceServers = await buildIceServers();
       const pc = new RTCPeerConnection({ iceServers });
@@ -1064,7 +1113,7 @@ export class SpaceCallManager {
         deviceId: fromId,
         pc,
         remoteStream,
-        pendingIce: [],
+        pendingIce: this.takeEarlyIce(fromId),
         encryptWorkers: [],
         decryptWorkers: [],
       };
@@ -1111,6 +1160,8 @@ export class SpaceCallManager {
     } else if (sdpType === 'answer') {
       const peer = this.meshPeers.get(fromId);
       if (!peer) return;
+      // An answer only fits an offer of ours that is still open.
+      if (peer.pc.signalingState !== 'have-local-offer') return;
 
       await peer.pc.setRemoteDescription({ type: 'answer', sdp });
 
@@ -1120,6 +1171,83 @@ export class SpaceCallManager {
       }
       peer.pendingIce = [];
     }
+  }
+
+  /**
+   * Answer a renegotiation offer on an established peer connection.
+   *
+   * Glare (both sides offered at once): the side with the smaller device id is
+   * "polite" — it rolls its own offer back, answers, and offers again; the
+   * other side keeps its offer and ignores the incoming one.
+   */
+  private async answerRenegotiation(peer: MeshPeer, sdp: string): Promise<void> {
+    const { pc } = peer;
+    let rolledBack = false;
+    if (pc.signalingState === 'have-local-offer') {
+      const polite = (this.myDeviceId ?? '') < peer.deviceId;
+      if (!polite) return;
+      await pc.setLocalDescription({ type: 'rollback' });
+      rolledBack = true;
+    }
+    await pc.setRemoteDescription({ type: 'offer', sdp });
+    for (const candidate of peer.pendingIce) {
+      try { await pc.addIceCandidate(candidate); } catch { /* ok */ }
+    }
+    peer.pendingIce = [];
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    const sealedSdp = await this.sealOutgoing(answer.sdp ?? '');
+    if (!sealedSdp) {
+      console.warn('[SpaceCallManager] Renegotiation-Answer nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
+      return;
+    }
+    this.wsSend({
+      type: 'space_call_sdp',
+      spaceId: this.spaceId,
+      targetId: peer.deviceId,
+      sdpType: 'answer',
+      ...(sealedSdp === 'plain' ? { sdp: answer.sdp } : { sealedSdp }),
+    });
+    this.pruneEndedRemoteScreen(peer);
+    if (rolledBack) await this.sendMeshOffer(peer);
+  }
+
+  /**
+   * After a renegotiation: if the transceiver that carried the peer's screen
+   * no longer receives (the sender removed the track), drop the screen view.
+   * A removed track does not fire `ended`, so without this the last frame
+   * stayed frozen on screen.
+   */
+  private pruneEndedRemoteScreen(peer: MeshPeer): void {
+    const screen = this.remoteScreenStreams.get(peer.deviceId);
+    const track = screen?.getVideoTracks()[0];
+    if (!track) return;
+    const transceiver = peer.pc.getTransceivers().find((t) => t.receiver.track === track);
+    const dir = transceiver?.currentDirection;
+    const receiving = !!transceiver && (dir === 'sendrecv' || dir === 'recvonly');
+    if (receiving) return;
+    this.remoteScreenStreams.delete(peer.deviceId);
+    this.callbacks.onScreenShareChange(false, peer.deviceId);
+    this.emitParticipants();
+  }
+
+  /** Create, seal and send a (re)negotiation offer on an established peer. */
+  private async sendMeshOffer(peer: MeshPeer): Promise<void> {
+    if (peer.pc.signalingState === 'closed') return;
+    const offer = await peer.pc.createOffer();
+    await peer.pc.setLocalDescription(offer);
+    const sealedSdp = await this.sealOutgoing(offer.sdp ?? '');
+    if (!sealedSdp) {
+      console.warn('[SpaceCallManager] Renegotiation-Offer nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
+      return;
+    }
+    this.wsSend({
+      type: 'space_call_sdp',
+      spaceId: this.spaceId,
+      targetId: peer.deviceId,
+      sdpType: 'offer',
+      ...(sealedSdp === 'plain' ? { sdp: offer.sdp } : { sealedSdp }),
+    });
   }
 
   private async handleIce(msg: any) {
@@ -1135,7 +1263,16 @@ export class SpaceCallManager {
     catch { return; }
 
     const peer = this.meshPeers.get(fromId);
-    if (!peer) return;
+    if (!peer) {
+      // The offer is still on its way (or being built) — keep the candidate
+      // for the peer entry instead of dropping it. Bounded per sender and in
+      // the number of senders.
+      if (!this.earlyIce.has(fromId) && this.earlyIce.size >= 64) return;
+      const list = this.earlyIce.get(fromId) ?? [];
+      if (list.length < 64) list.push(candidate);
+      this.earlyIce.set(fromId, list);
+      return;
+    }
 
     if (!peer.pc.remoteDescription) {
       peer.pendingIce.push(candidate);
@@ -1439,6 +1576,12 @@ export class SpaceCallManager {
       this.callbacks.onError({ code: 'screenshare_unsupported' });
       return;
     }
+    // FSK gate here as well, not only in the overlay: other callers start the
+    // share directly, and the rule is "Nur ab FSK >= 16".
+    if ((loadFsk()?.level ?? 0) < 16) {
+      console.warn('[SpaceCallManager] startScreenShare — erst ab FSK 16');
+      return;
+    }
 
     try {
       this.screenStream = await navigator.mediaDevices.getDisplayMedia({
@@ -1475,13 +1618,9 @@ export class SpaceCallManager {
         await this.addScreenTrackToMesh(screenTrack);
       }
 
-      // Allen Peers mitteilen dass Screen geteilt wird
-      this.wsSend({
-        type: 'space_call_screen_share',
-        spaceId: this.spaceId,
-        fromId: this.myDeviceId,
-        sharing: true,
-      });
+      // No separate notice to the peers: the server relays no such frame. In
+      // mesh mode the renegotiated track itself announces the share (ontrack),
+      // in SFU mode the publication does.
 
       this.screenSharing = true;
       this.callbacks.onScreenShareChange(true, this.myDeviceId!);
@@ -1514,20 +1653,13 @@ export class SpaceCallManager {
       logDiag('sensors', 'screen share off');
     }
 
-    // Track entfernen — SFU-Publication aufloesen bzw. von den Mesh-Peers nehmen.
+    // Track entfernen — SFU-Publication aufloesen bzw. von den Mesh-Peers nehmen
+    // (dort mit Renegotiation, damit die Gegenseite das Ende erfährt).
     if (this.mode === 'sfu' && this.livekit) {
       void this.livekit.unpublishScreenTrack();
     } else {
       this.removeScreenTrackFromMesh();
     }
-
-    // Allen Peers mitteilen
-    this.wsSend({
-      type: 'space_call_screen_share',
-      spaceId: this.spaceId,
-      fromId: this.myDeviceId,
-      sharing: false,
-    });
 
     this.screenStream = null;
     this.screenSharing = false;
@@ -1543,43 +1675,39 @@ export class SpaceCallManager {
       // PC-Aufbau-Sender — sonst geht er unverschluesselt raus und die Gegenseite
       // verwirft den Frame (AES-GCM-Auth-Fehler).
       this.attachEncryptWorker(peer, sender, ownKey);
-      // Renegotiation noetig — neuen Offer erstellen (448bs: SDP versiegelt)
-      const offer = await peer.pc.createOffer();
-      await peer.pc.setLocalDescription(offer);
-      const sealedSdp = await this.sealOutgoing(offer.sdp ?? '');
-      if (!sealedSdp) {
-        console.warn('[SpaceCallManager] Screen-Share-Offer nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
-        continue;
-      }
-      this.wsSend({
-        type: 'space_call_sdp',
-        spaceId: this.spaceId,
-        targetId: peer.deviceId,
-        sdpType: 'offer',
-        ...(sealedSdp === 'plain' ? { sdp: offer.sdp } : { sealedSdp }),
-      });
+      // Renegotiation noetig — neuen Offer erstellen (448bs: SDP versiegelt),
+      // in derselben Reihenfolge je Peer wie eingehende SDP.
+      this.queueSdpTask(peer.deviceId, () => this.sendMeshOffer(peer));
     }
   }
 
+  /**
+   * Take the screen track off every mesh peer and renegotiate. `removeTrack`
+   * alone changes nothing on the other side — only the new offer tells it the
+   * transceiver stopped sending (`pruneEndedRemoteScreen` there). Skipped when
+   * the call is being torn down anyway.
+   */
   private removeScreenTrackFromMesh(): void {
     const screenTrack = this.screenStream?.getVideoTracks()[0];
     if (!screenTrack) return;
     for (const [, peer] of this.meshPeers) {
       const sender = peer.pc.getSenders().find(s => s.track === screenTrack);
-      if (sender) {
-        peer.pc.removeTrack(sender);
-      }
+      if (!sender) continue;
+      try { peer.pc.removeTrack(sender); } catch { continue; }
+      if (this.shuttingDown) continue;
+      const deviceId = peer.deviceId;
+      this.queueSdpTask(deviceId, () => this.sendMeshOffer(peer));
     }
   }
 
-  private handleRemoteScreenShare(msg: any): void {
-    const fromId = msg.fromId as string;
-    const sharing = msg.sharing as boolean;
-    if (!sharing) {
-      this.remoteScreenStreams.delete(fromId);
-    }
-    this.callbacks.onScreenShareChange(sharing, fromId);
-    this.emitParticipants();
+  /** Run a local negotiation step in the same per-peer order as incoming SDP. */
+  private queueSdpTask(peerId: string, task: () => Promise<void>): void {
+    const prev = this.sdpChains.get(peerId) ?? Promise.resolve();
+    const next = prev
+      .then(task)
+      .catch((err) => { console.warn('[SpaceCallManager] Renegotiation failed', err); });
+    this.sdpChains.set(peerId, next);
+    void next.finally(() => { if (this.sdpChains.get(peerId) === next) this.sdpChains.delete(peerId); });
   }
 
   // ── WebSocket-Hilfe ───────────────────────────────────────────────────
@@ -1617,6 +1745,8 @@ export class SpaceCallManager {
       peer.pc.close();
     }
     this.meshPeers.clear();
+    this.earlyIce.clear();
+    this.sdpChains.clear();
 
     // SFU aufraeumen (Aufgabe 529)
     if (this.livekit) {

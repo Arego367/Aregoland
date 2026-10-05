@@ -1,6 +1,12 @@
 /**
  * Die AL-ID eines Kontakts aus dem Haus-Roster nachtragen (1246).
  *
+ * 2943 (E LOW 13): SEIT 2943 NUR NOCH ERSTER HAND — ein Roster-Eintrag füllt
+ * eine Lücke nur, wenn er vom authentifizierten Absender über sich selbst kommt
+ * (`opts.authenticatedSender`). Heartbeat-Roster und gespeicherte Häuser sind
+ * zweiter Hand und füllen nichts mehr; die Entscheidungen unten beschreiben den
+ * Stand von 1246.
+ *
  * ANLASS: 1187f ([[4.98]]) hat der AL-ID eines Kontakts einen Nachzieh-Weg
  * gegeben — sie reist im geteilten Profil mit und füllt sich beim nächsten
  * (Wieder-)Verbinden nach. Der Weg hat aber eine Wartezeit: er hängt daran,
@@ -73,7 +79,7 @@
 
 import { loadContacts, updateContactAlId } from "@/app/auth/contacts";
 import { acceptSharedAlId } from "@/app/lib/profile-share-guard";
-import { SPACES_KEY, type Space, type SpaceMember } from "@/app/lib/spaces-domain";
+import type { SpaceMember } from "@/app/lib/spaces-domain";
 
 /** So viel von einem Roster-Eintrag, wie hier gebraucht wird. */
 export type RosterAlIdEntry = Pick<SpaceMember, "deviceId"> & { alId?: unknown };
@@ -90,8 +96,22 @@ export type RosterAlIdEntry = Pick<SpaceMember, "deviceId"> & { alId?: unknown }
  */
 export function adoptRosterAlIdsIntoContacts(
   members: ReadonlyArray<RosterAlIdEntry | null | undefined> | null | undefined,
+  opts: { authenticatedSender?: string } = {},
 ): string[] {
   if (!members?.length) return [];
+  // 2943 (E LOW 13): SECOND-HAND IS NO LONGER ENOUGH. Even as a gap-filler, an
+  // unsigned roster entry let the founder of a shared house pin an AL-ID of
+  // his choice onto one of my contacts app-wide (Entscheidung 1 only kept him
+  // from REPLACING one). There is no attested per-member AL-ID in the roster
+  // (6.88: "Anzeige, kein Recht"), so only an entry that comes from the
+  // libsignal-authenticated sender ABOUT HIMSELF fills a gap — first hand, the
+  // same standard as the 1:1 profile path (4.98). Calls without
+  // `authenticatedSender` (heartbeat roster, stored houses) fill nothing; the
+  // contact's own profile share (1187f) brings the id instead.
+  const sender = opts.authenticatedSender;
+  if (!sender) return [];
+  members = members.filter((m) => m?.deviceId === sender);
+  if (!members.length) return [];
   // Die Kontakte EINMAL lesen. `loadContacts()` parst den Speicher und heilt
   // Altnamen; pro Mitglied neu zu lesen wäre bei einem großen Haus der teure
   // Durchlauf, den dieses Modul gerade vermeiden soll.
@@ -127,23 +147,12 @@ export function adoptRosterAlIdsIntoContacts(
 }
 
 /**
- * Einmal über die schon gespeicherten Häuser (S15, Entscheidung 2 oben).
- *
- * Liest den Roh-Stand statt `loadSpaces()`: dessen Normalisierung materialisiert
- * Bestandsdaten, und geschrieben wird hier nichts am Haus — dieselbe Haltung wie
- * in `space-member-al-id.ts`.
+ * Einmal über die schon gespeicherten Häuser (S15, Entscheidung 2 oben) — seit
+ * 2943 ohne Wirkung, siehe unten.
  */
 export function adoptStoredRosterAlIdsIntoContacts(): string[] {
-  let spaces: Space[];
-  try {
-    const raw: unknown = JSON.parse(localStorage.getItem(SPACES_KEY) ?? "[]");
-    spaces = Array.isArray(raw) ? (raw as Space[]) : [];
-  } catch {
-    return [];
-  }
-  const all: RosterAlIdEntry[] = [];
-  for (const s of spaces) {
-    for (const m of s?.members ?? []) if (m?.alId) all.push(m);
-  }
-  return adoptRosterAlIdsIntoContacts(all);
+  // 2943 (E LOW 13): the stored roster is second hand only — see
+  // adoptRosterAlIdsIntoContacts. Kept as an export (App.tsx calls it at
+  // start) but fills nothing any more.
+  return [];
 }

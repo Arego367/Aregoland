@@ -262,6 +262,9 @@ async function bytesForRange(live: LiveStream, start: number, end: number): Prom
   let off = 0;
   for (const slice of slices) {
     const plain = await chunkFor(live, slice.index);
+    // Das Stück muss den Ausschnitt ganz tragen — sonst gingen verschobene oder
+    // fehlende Bytes unter einer Spanne hinaus, die mehr verspricht.
+    if (plain.length <= slice.to) throw new Error('space_download_chunk_short');
     const part = plain.subarray(slice.from, slice.to + 1);
     out.set(part, off);
     off += part.length;
@@ -474,7 +477,3 @@ export function releaseAllStreams(): void {
   streams.clear();
 }
 
-/** Nur für die Prüfungen: wie viele Adressen gerade offen sind. */
-export function liveStreamCount(): number {
-  return streams.size;
-}

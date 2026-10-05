@@ -67,16 +67,26 @@ function makeIndexedDB() {
     put: (v) => { rows.set(v.key, v); return {}; },
     get: (k) => { const r = {}; queueMicrotask(() => { r.result = rows.get(k); r.onsuccess?.(); }); return r; },
     delete: (k) => { rows.delete(k); return {}; },
+    // Cursor over the key itself (single key or range) - the vault deletes only
+    // the rows of the own profile through it.
+    openCursor: (range) => {
+      const inRange = (key) => (range && typeof range === "object" && "lower" in range
+        ? key >= range.lower && key <= range.upper
+        : key === (range && typeof range === "object" && "only" in range ? range.only : range));
+      return cursorReq([...rows.values()].filter((r) => inRange(r.key))
+        .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)));
+    },
     indexNames: { contains: () => false },
     createIndex: () => {},
-    index: (name) => ({
-      openCursor: (range) => {
+    index: (name) => {
+      const openCursor = (range) => {
         const want = range.only;
         return cursorReq([...rows.values()].filter((r) => (name === "owner"
           ? r.ownerDeviceId === want
           : r.ownerDeviceId === want[0] && r.spaceId === want[1])));
-      },
-    }),
+      };
+      return { openCursor, openKeyCursor: openCursor };
+    },
   };
   return {
     open: () => {
@@ -100,7 +110,7 @@ function makeIndexedDB() {
   };
 }
 globalThis.indexedDB = makeIndexedDB();
-globalThis.IDBKeyRange = { only: (v) => ({ only: v }) };
+globalThis.IDBKeyRange = { only: (v) => ({ only: v }), bound: (lower, upper) => ({ lower, upper }) };
 
 const realWarn = console.warn;
 console.warn = (...args) => {

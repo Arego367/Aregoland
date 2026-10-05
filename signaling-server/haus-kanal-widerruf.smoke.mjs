@@ -17,9 +17,9 @@
 //       sieht keinen Zu- und Abgang. Gegenrichtung: der offene Kanal desselben
 //       Hauses geht für ihn weiter (er ist ja noch Mitglied), und am Beitritt
 //       bekommt er als Mitglied weiter den Grund (`channel_access_denied`).
-//   W2  FSK-Untergrenze, offene Leitung: wessen Stufe unter die Untergrenze des
-//       Hauses fällt, bekommt keinen Rahmen mehr — und nach dem „Neustart" (neue
-//       Leitung) kommt er weder in den Kanal noch in die Meta-Leitung.
+//   W2  2945ai (Aras 2943af): wessen Stufe unter die Untergrenze des Hauses
+//       fällt, bleibt drin — er bekommt weiter jeden Rahmen, und nach dem
+//       „Neustart" (neue Leitung) kommt er wieder in Kanal und Meta-Leitung.
 //   W3  Die Richtung, die leicht ausfällt: im Kinder-Haus {0,6,12} bekommen der
 //       Verwalter mit FSK 18 und der Gründer mit FSK 16 weiter alles — Beitritt,
 //       Zustellung, in beide Richtungen. Anker, dass die Menge wirklich gilt:
@@ -277,16 +277,15 @@ setzeStufe(kind, 12);
   const seitL = l.eingang.length;
   g.ws.send(nachricht(TEEN, 'w2-nachher'));
   expect(await kam(l, seitL, 'w2-nachher'), 'W2 ANKER: der Leser bekommt den Rahmen');
-  const beiK = await zaun(k, seitK);
-  expect(!beiK.some((m) => m.id === 'w2-nachher'),
-    'W2 UNTERGRENZE: mit Stufe 6 bekommt das Kind auf offener Leitung nichts mehr');
+  expect(await kam(k, seitK, 'w2-nachher'),
+    'W2 2945ai: mit Stufe 6 bekommt das Kind auf offener Leitung weiter den Rahmen');
   for (const x of [g, l, k]) { try { x.ws.close(); } catch {} }
 
   // „Neustart der App": neue Leitung, neuer Beitritt.
   const chat = await versuch(kind, TEEN);
   const meta = await versuch(kind, TEEN_META);
-  expect(!chat.joined, `W2 nach dem Neustart kommt das Kind nicht wieder in den Chat (${chat.bild})`);
-  expect(!meta.joined, `W2 … und nicht in die Meta-Leitung (${meta.bild})`);
+  expect(chat.joined, `W2 2945ai: nach dem Neustart kommt das Kind wieder in den Chat (${chat.bild})`);
+  expect(meta.joined, `W2 … und in die Meta-Leitung (${meta.bild})`);
   const leserWieder = await versuch(leser, TEEN);
   expect(leserWieder.joined, 'W2 ANKER: der Leser kommt über denselben Weg hinein');
 }

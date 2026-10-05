@@ -151,6 +151,11 @@ export interface AttachmentUploadResult {
   provider: string;
   /** Voller Speicher-Schlüssel im Eimer. */
   storageKey: string;
+  /**
+   * House cloud folder the bytes were written to. Callers store it in the
+   * record, so a later folder switch/unset does not make the object unreadable.
+   */
+  folderId: string;
 }
 
 export interface AttachmentDirectUploadArgs {
@@ -184,7 +189,7 @@ export async function uploadAttachmentDirect(
       args.contentType,
       { spaceId: args.spaceId, folderId: chain.folderId, requesterDeviceId: args.requesterDeviceId },
     );
-    return { provider: res.provider, storageKey: res.storage_key };
+    return { provider: res.provider, storageKey: res.storage_key, folderId: chain.folderId };
   } catch (err) {
     if (err instanceof RoomCloudAccessDeniedError) throw err;
     // direct_only_no_server_url u.Ä. → keine Brücke erreichbar/kein Direkt-Weg.
@@ -201,6 +206,30 @@ export interface AttachmentDirectDownloadArgs {
   /** Größe des verschlüsselten Blobs (aktiviert Chunked-Range-Download). */
   size?: number;
   requesterDeviceId?: string;
+  /**
+   * Folder recorded at upload time. Set = use it (the object lives there even
+   * after the house switched or unset its attachment folder); missing (old
+   * records) = the folder configured now.
+   */
+  folderId?: string;
+}
+
+/**
+ * Folder to address for an object: the one recorded at upload time, else the
+ * house's current attachment folder, else `null` (nothing configured here).
+ */
+function attachmentFolderIdFor(spaceId: string, recorded?: string): string | null {
+  if (recorded) return recorded;
+  return getSpaceAttachmentFolder(spaceId)?.folderId ?? null;
+}
+
+/**
+ * True when a house-stored object (no recorded folder) cannot even be
+ * addressed on this device because no attachment folder is configured — a
+ * different situation than "no bridge online", which a retry can fix.
+ */
+export function attachmentFolderMissing(spaceId: string, recordedFolderId?: string): boolean {
+  return attachmentFolderIdFor(spaceId, recordedFolderId) === null;
 }
 
 /**
@@ -212,9 +241,8 @@ export async function downloadAttachmentDirect(
   args: AttachmentDirectDownloadArgs,
 ): Promise<Blob | null> {
   if (!isDirectTransferSupported(args.provider)) return null;
-  const folder = getSpaceAttachmentFolder(args.spaceId);
-  if (!folder) return null;
-  const folderId = folder.folderId;
+  const folderId = attachmentFolderIdFor(args.spaceId, args.folderId);
+  if (!folderId) return null;
   // Weg A: Dieses Gerät ist eine Brücke → direkt vom Speicher (kein Proxy).
   let raw = await fetchSpaceCloudBlobDirect(
     args.spaceId, folderId, args.provider, args.storageKey, args.mimeType,
@@ -241,6 +269,8 @@ export interface AttachmentDirectDeleteArgs {
   spaceId: string;
   provider: string;
   storageKey: string;
+  /** Folder recorded at upload time; missing = current folder (see download). */
+  folderId?: string;
 }
 
 /**
@@ -256,9 +286,9 @@ export async function deleteAttachmentDirect(
   args: AttachmentDirectDeleteArgs,
 ): Promise<boolean> {
   if (!isDirectTransferSupported(args.provider)) return false;
-  const folder = getSpaceAttachmentFolder(args.spaceId);
-  if (!folder) return false;
-  const adapter = buildSpaceDirectAdapterByProvider(args.spaceId, folder.folderId, args.provider);
+  const folderId = attachmentFolderIdFor(args.spaceId, args.folderId);
+  if (!folderId) return false;
+  const adapter = buildSpaceDirectAdapterByProvider(args.spaceId, folderId, args.provider);
   if (!adapter) return false;
   try {
     await adapter.delete(args.storageKey);

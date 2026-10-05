@@ -370,9 +370,22 @@ async function run() {
       assertTrue(!spaces.some((s) => s.space_id === UNAPPROVED_SPACE), 'Wunsch lockert nicht');
     });
 
-    await check('1057c: ohne Ausweis gilt FSK 0 — kein 18er-Haus', async () => {
-      const spaces = await listSpaces(null);
-      assertTrue(!spaces.some((s) => s.space_id === UNAPPROVED_SPACE), 'ohne Token nichts über 0');
+    // 2945ag: the directory exists only inside the app — without a proven
+    // session both directory paths answer like an unknown path (bare 404).
+    await check('2945ag: without a session the directory does not exist (404)', async () => {
+      for (const path of ['/spaces', '/spaces?max_fsk=18', '/spaces/tags']) {
+        const res = await fetch(`${BASE}${path}`);
+        assertEq(res.status, 404, `${path} status`);
+        assertEq(await res.text(), '', `${path} body`);
+        const bogus = await fetch(`${BASE}${path}`, { headers: { 'x-session-token': 'not-a-token' } });
+        assertEq(bogus.status, 404, `${path} with a forged token`);
+      }
+    });
+
+    await check('2945ag: with a session the tag list answers', async () => {
+      const res = await fetch(`${BASE}/spaces/tags`, { headers: { 'x-session-token': tokens.adult } });
+      assertEq(res.status, 200, 'status');
+      assertTrue(Array.isArray((await res.json()).tags), 'tags array');
     });
 
     await check('Angriff: Verzeichnis liefert für das getarnte Haus FSK 18', async () => {

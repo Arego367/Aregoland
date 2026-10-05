@@ -3800,7 +3800,6 @@
     "publicUrlStatusActive": "Aktiivne",
     "publicUrlStatusRejected": "Taotlus tagasi lükatud",
     "publicUrlStatusRejectedHint": "Sa võid esitada uue taotluse.",
-    "visibilityLockedByUrl": "Sellel majal on avalik URL — nähtavust ei saa enam vähendada. Kui soovid seda teha, kustuta maja.",
     "publicUrlCopyUrl": "Kopeeri URL",
     "publicUrlOpenWeb": "Ava veebilehel",
     "publicUrlNotPublicHint": "Sea maja kõigepealt täiesti avalikuks, seejärel saad taotleda URL-i.",

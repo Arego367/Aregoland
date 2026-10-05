@@ -68,7 +68,7 @@ import {
   stopCalendarSubscriptionSocket,
 } from "@/app/lib/calendar-subscription-socket";
 import { isTauri as isAregolandDesktop } from "@/app/lib/tauri-bridge";
-import { ackJoinResponse, enrichSpaceIsChild, fetchOwnJoinRequests, holdJoinResponse, loadPendingRequests, lookupDirectoryName, removePendingRequest, respondJoinRequest, sendInviteHeartbeat, sendSpaceSync, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
+import { ackJoinResponse, enrichSpaceIsChild, fetchJoinRequests, fetchOwnJoinRequests, fetchSpaceUrlActive, fetchSpaceUrlRequest, holdJoinResponse, loadPendingRequests, peekHeldJoinResponseFounder, lookupDirectoryName, removePendingRequest, respondJoinRequest, sendInviteHeartbeat, sendSpaceSync, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
 import { hasSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, redistributeFolderKeysToMember, type CloudFolderKeySyncMessage } from "@/app/lib/space-cloud-folder-key-sync";
@@ -101,13 +101,13 @@ import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpa
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
-import { memberBundleField, syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, sanitizeAppearance, findSpaceMember, isSpaceMemberDevice, memberHasDevice, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
+import { memberBundleField, syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, isSpaceMemberDevice, memberHasDevice, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { DELETED_SPACES_KEY as DELETED_KEY } from "@/app/lib/space-purge";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import { replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
 import { applyIncomingImageRefs, loadSpaceImageRefs } from "@/app/lib/space-image-refs";
 import { ensureSpaceImagesLoaded } from "@/app/lib/space-image-transfer";
-import { computeAccessChangeNotices } from "@/app/lib/space-access-notify";
+import { computeAccessChangeNotices, accessNoticeHeadline } from "@/app/lib/space-access-notify";
 import { normalizeFounderGoneAction } from "@/app/lib/space-founder-gone";
 // Aufgabe 863: Rollen-/Gründer-Signatur — Empfangs-Autorisierung.
 import { resolveIncomingFounderId, computeBestGrants, applyRosterRoles, monotonicFounderLastSeen, mergeRoleDelegations } from "@/app/lib/space-role-signature";
@@ -127,7 +127,7 @@ import { resolveIncomingRoleMatrix, canonicalRoleMatrix } from "@/app/lib/space-
 import { resolveIncomingSpaceAlIdGrant } from "@/app/lib/space-al-id-grant";
 // 1151: Empfangs-Gate für die FSK-Stufe des Hauses (Nachweis vom Gründer).
 import { resolveIncomingSpaceFskGrant, canonicalFskLevels } from "@/app/lib/space-fsk-grant";
-import { SpaceVersionStore } from "@/app/lib/gossip";
+import { SpaceVersionStore, boundedVersionMeta, sanitizeIncomingVersionMeta } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { decideNotif } from "@/app/lib/notif-gate";
 import { postAppNotification } from "@/app/lib/app-notification";
@@ -148,6 +148,9 @@ import { provenAccountAnchor, carriedAccountAnchor } from "@/app/lib/account-key
 import { signalingWsUrl } from "@/app/lib/server-base";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { markFounderGone, clearFounderGone } from "@/app/lib/space-founder-gone-status";
+
+/** Last URL-request state shown as a toast per house (`space_url_status`) — once per server state. */
+const urlStatusToastShown2945 = new Map<string, string>();
 
 /**
  * 1297: Mindestabstand zwischen zwei Abrufen des eigenen Anfrage-Stands, wenn
@@ -790,7 +793,9 @@ export function useInboxListener(args: InboxListenerArgs) {
         // `storeApprovedSpace`. If it lies nowhere, the mark stays, the
         // answer is not acknowledged (the server keeps it and it comes
         // again), and no „angenommen“ is shown.
-        let held = true;
+        // Starts at `false`: a throw anywhere below means the house lies
+        // nowhere, so nothing is settled (mark stays, no ack, no toast).
+        let held = false;
         try {
           held = storeApprovedSpace(msg.space_id, () => {
             if (!identity) return null;
@@ -832,13 +837,16 @@ export function useInboxListener(args: InboxListenerArgs) {
             return newSpace;
           });
           if (held) notifySpacesChanged();
-        } catch { /* ignore */ }
+        } catch (err) {
+          console.warn('[2945] approved house could not be stored — answer stays with the server', err);
+          held = false;
+        }
         if (!held) return;
         removePendingRequest(msg.space_id);
         ackThisResponse();
         const approvedSpaceId = msg.space_id;
         setToast({
-          text: `Deine Anfrage für „${spaceName}" wurde angenommen`,
+          text: i18n.t('spaceInbox.joinApproved', { name: spaceName }),
           type: 'info',
           onClick: () => {
             setSpaceDeepLink({ spaceId: approvedSpaceId, tab: 'overview' });
@@ -849,7 +857,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         removePendingRequest(msg.space_id);
         ackThisResponse();
         setToast({
-          text: `Deine Anfrage für „${spaceName}" wurde abgelehnt`,
+          text: i18n.t('spaceInbox.joinRejected', { name: spaceName }),
           type: 'warning',
           onClick: () => {
             setCurrentScreen('spaces');
@@ -1855,12 +1863,15 @@ export function useInboxListener(args: InboxListenerArgs) {
               return;
             }
           try {
-            const existing: any[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
-            const filtered = existing.filter((s: any) => s.id !== msg.space_id);
+            // Fresh read after the await, one synchronous read-modify-write.
+            const parsedGrace: unknown = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
+            const existing: any[] = Array.isArray(parsedGrace) ? parsedGrace : [];
+            const filtered = existing.filter((s: any) => s?.id !== msg.space_id);
             if (filtered.length !== existing.length) {
-              const spaceName = existing.find((s: any) => s.id === msg.space_id)?.name || 'Aregoland';
+              const spaceName = existing.find((s: any) => s?.id === msg.space_id)?.name || 'Aregoland';
               writeLocal(SPACES_KEY, JSON.stringify(filtered));
-              const deletedList: string[] = JSON.parse(readLocal(DELETED_KEY) ?? '[]');
+              const deletedRaw: unknown = (() => { try { return JSON.parse(readLocal(DELETED_KEY) ?? '[]'); } catch { return []; } })();
+              const deletedList: string[] = Array.isArray(deletedRaw) ? deletedRaw.filter((x): x is string => typeof x === 'string') : [];
               if (!deletedList.includes(msg.space_id)) deletedList.push(msg.space_id);
               writeLocal(DELETED_KEY, JSON.stringify(deletedList));
               notifySpacesChanged();
@@ -1868,14 +1879,14 @@ export function useInboxListener(args: InboxListenerArgs) {
                 const d = spaceDecision(msg.space_id);
                 if (d.show) {
                   postAppNotification(spaceName, {
-                    body: `Niemand hat die Gründerschaft übernommen. ${spaceName} wurde gelöscht.`,
+                    body: i18n.t('spaceInbox.graceExpiredBody', { name: spaceName }),
                     tag: `space-grace-expired-${msg.space_id}`,
                     silent: !d.sound,
                   }, targetForSpace());
                 }
-              } catch {}
+              } catch (err) { console.warn('[2945] space_grace_expired: notice failed', err); }
             }
-          } catch {}
+          } catch (err) { console.warn('[2945] space_grace_expired: local removal failed', graceSpaceId, err); }
           });
           return;
         }
@@ -1912,7 +1923,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             try {
               if (stand.founderGoneAt) markFounderGone(goneSpaceId, stand.founderGoneAt, stand.graceEndsAt);
               else clearFounderGone(goneSpaceId);
-            } catch {}
+            } catch (err) { console.warn('[2945] space_founder_gone: state not stored', goneSpaceId, err); }
           });
           return;
         }
@@ -1948,15 +1959,34 @@ export function useInboxListener(args: InboxListenerArgs) {
               detail: { space_id: msg.space_id },
             }));
           } catch {}
-          if (msg.status === 'approved' && msg.slug) {
-            setToast({ text: `Deine öffentliche URL ist aktiv: aregoland.eu/${msg.slug}`, type: 'success' });
-          } else if (msg.status === 'rejected') {
-            setToast({
-              text: msg.reason
-                ? `Dein URL-Antrag wurde abgelehnt: ${msg.reason}`
-                : 'Dein URL-Antrag wurde abgelehnt.',
-              type: 'danger',
-            });
+          // The toast no longer renders frame text (`status`/`slug`/`reason`
+          // came from anyone — the frame is admitted with `kind:'none'`). It
+          // only appears for a house this device founded, after the server
+          // itself confirmed the state over the authenticated read
+          // (`fetchSpaceUrlRequest`), and once per server state.
+          const urlSpaceId = String(msg.space_id);
+          if (istEigenesHausAlsGruender(urlSpaceId, identity?.deviceId)) {
+            void (async () => {
+              const req = await fetchSpaceUrlRequest(urlSpaceId);
+              if (!req || (req.status !== 'approved' && req.status !== 'rejected')) return;
+              const stateKey = `${req.id}:${req.status}:${req.updated_at}`;
+              if (urlStatusToastShown2945.get(urlSpaceId) === stateKey) return;
+              if (req.status === 'approved') {
+                const active = await fetchSpaceUrlActive(urlSpaceId);
+                if (!active.active || !active.slug) return;
+                urlStatusToastShown2945.set(urlSpaceId, stateKey);
+                setToast({ text: i18n.t('spaceInbox.urlActive', { url: `aregoland.eu/${active.slug}` }), type: 'success' });
+              } else {
+                urlStatusToastShown2945.set(urlSpaceId, stateKey);
+                const reason = typeof req.rejection_reason === 'string' ? req.rejection_reason.trim() : '';
+                setToast({
+                  text: reason
+                    ? i18n.t('spaceInbox.urlRejectedReason', { reason })
+                    : i18n.t('spaceInbox.urlRejected'),
+                  type: 'danger',
+                });
+              }
+            })().catch((err) => console.warn('[2945] space_url_status: state check failed', err));
           }
           return;
         }
@@ -2260,78 +2290,97 @@ export function useInboxListener(args: InboxListenerArgs) {
             console.warn('[1301e] join_request für ein Haus, dessen Gründer ich nicht bin — verworfen');
             return;
           }
-          // 366u: Der Anzeige-Name des Anfragenden steckt im für mich (Gründer)
-          // verschlüsselten `sealed`-Blob (Server sah nur Ciphertext). Entsiegeln;
-          // Klartext-`user_name` als Rückfall (Alt-Client / ich nicht im
-          // Verzeichnis → Anfragender konnte nicht sealen).
-          const joinSealedRaw = (msg as { sealed?: unknown }).sealed;
-          const joinSealed = typeof joinSealedRaw === 'string' ? joinSealedRaw : null;
+          // The frame is only a wake-up: the request must be one the SERVER
+          // holds as pending for this founder (signed read of the own list,
+          // `fetchJoinRequests`). Name, name kind and AL-ID come from that row
+          // (its `sealed` blob is decrypted for me there, with the
+          // `/directory/name` fallback), never from the frame — a stranger who
+          // knows a founder's device id and a space id no longer gets a card
+          // with a chosen name. No row (offline, unknown, already answered) →
+          // no card; the members tab lists the open requests.
           void (async () => {
-          let reqUserName = msg.user_name || '';
-          // Aufgabe 415: Art des Namens (Anzeigename vs. selbst angegebener voller
-          // Name) aus dem `sealed`-Blob mitlesen, um sie im Toast zu kennzeichnen.
-          let reqNameKind: 'displayName' | 'fullName' = 'displayName';
-          // 1101a: Die AL-ID des Anfragenden reist im selben verschlüsselten
-          // Blob mit — sie ist die einzige Kennung, die angezeigt werden darf.
-          let reqAlId = '';
-          if (joinSealed && identity?.privateKeyJwk) {
-            try {
-              const json = await decryptStringFromSender(
-                identity.privateKeyJwk, identity.deviceId, joinSealed,
-              );
-              const parsed = JSON.parse(json) as { displayName?: unknown; name_kind?: unknown; al_id?: unknown };
-              if (typeof parsed.displayName === 'string' && parsed.displayName) reqUserName = parsed.displayName;
-              if (parsed.name_kind === 'fullName') reqNameKind = 'fullName';
-              if (typeof parsed.al_id === 'string' && parsed.al_id.trim() && parsed.al_id.trim().length <= 64) {
-                reqAlId = parsed.al_id.trim();
-              }
-            } catch { /* unten via /directory/name nachschlagen */ }
+          if (!identity) return;
+          const serverRows = await fetchJoinRequests(
+            identity.deviceId, getSigningKey(identity), identity.publicKeyJwk, identity.privateKeyJwk,
+          );
+          // `null` = the list could not be read (offline, refused) → no card.
+          const reqRow = (serverRows ?? []).find(r => r.user_id === reqUserId && r.space_id === reqSpaceId && r.status === 'pending');
+          if (!reqRow) {
+            console.warn('[2945] join_request without a pending server row — no card');
+            return;
           }
-          // 374 (Punkt 1): Namenlose Anfrage (kein `sealed`) — den Namen selbst
-          // über `/directory/name` holen (Name + ID sind freigegeben, 367).
-          // 1101a: Bleibt auch das leer, tritt die AL-ID an ihre Stelle und
-          // sonst der Platzhalter. Die rohe Geräte-ID stand hier vorher im
-          // Toast-Text — sie gehört in KEINE Oberfläche.
-          if (!reqUserName) reqUserName = (await lookupDirectoryName(reqUserId)) || '';
+          const reqUserName = typeof reqRow.user_name === 'string' ? reqRow.user_name : '';
+          // Aufgabe 415: Art des Namens (Anzeigename vs. selbst angegebener voller Name).
+          const reqNameKind: 'displayName' | 'fullName' = reqRow.name_kind === 'fullName' ? 'fullName' : 'displayName';
+          // 1101a: Die AL-ID des Anfragenden — die einzige Kennung, die angezeigt werden darf.
+          const reqAlId = typeof reqRow.al_id === 'string' ? reqRow.al_id : '';
           // Was der Toast anzeigt (echter Name → AL-ID → „Unbekannt"). Getrennt
           // von `reqUserName`: was in den Roster geschrieben wird, muss ein
           // ECHTER Name sein oder leer bleiben (Support #89) — ein Platzhalter
           // oder eine Kennung im Namens-Feld reiste sonst per Sync an alle.
           const reqDisplay = reqUserName || reqAlId || i18n.t('menschen.unknownLabel');
-          const reqNameSuffix = reqNameKind === 'fullName' ? ' (voller Name, selbst angegeben)' : '';
           // 873i: Beitrittsanfrage ist ein Moderator-Ereignis („important") — sie
           // kommt im Modus „Nur Erwähnungen" durch, bei „Stumm"/Kategorie-aus nicht.
           if (!spaceDecision(reqSpaceId).show) return;
           setToast({
-            text: `Neue Beitrittsanfrage von ${reqDisplay}${reqNameSuffix}`,
+            text: reqNameKind === 'fullName'
+              ? i18n.t('spaceInbox.joinRequestFromFullName', { name: reqDisplay })
+              : i18n.t('spaceInbox.joinRequestFrom', { name: reqDisplay }),
             type: 'info',
             onClick: () => {
               setSpaceDeepLink({ spaceId: reqSpaceId, tab: 'members' });
               setCurrentScreen('spaces');
             },
-            actionLabel: 'Annehmen',
+            actionLabel: i18n.t('spaceInbox.joinRequestAccept'),
             onAction: async () => {
               if (!identity) return;
               try {
-                const spaces: any[] = JSON.parse(readLocal('aregoland_spaces') ?? '[]');
-                const sp = spaces.find((s: any) => s.id === reqSpaceId);
+                // Read only for the sealed names; the store is read AGAIN after
+                // the awaits below — a snapshot taken here and written back
+                // later reverted every space change made in between.
+                const spBefore = (() => {
+                  try {
+                    const all: unknown = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
+                    return Array.isArray(all) ? all.find((s: any) => s?.id === reqSpaceId) : undefined;
+                  } catch { return undefined; }
+                })();
                 // 185e: Eigentümer-Nachweis — über respondJoinRequest signiert,
-                // sonst weist der Server die Annahme als 401 ab.
-                await respondJoinRequest({
+                // sonst weist der Server die Annahme als 401 ab. The answer
+                // decides: only a request the server registered as approved
+                // (it refuses unknown, expired or foreign ones) puts anyone on
+                // the roster or gets the house state and folder keys.
+                const approved = await respondJoinRequest({
                   user_id: reqUserId, space_id: reqSpaceId,
                   gruender_id: identity.deviceId, action: 'approve',
-                  space_name: sp?.name ?? '', space_template: sp?.template ?? 'community',
-                  space_description: sp?.description ?? '', gruender_name: identity.displayName,
+                  space_name: spBefore?.name ?? '', space_template: spBefore?.template ?? 'community',
+                  space_description: spBefore?.description ?? '', gruender_name: identity.displayName,
                 }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
+                if (!approved) {
+                  setToast({ text: i18n.t('spaceInbox.joinAcceptFailed'), type: 'danger' });
+                  return;
+                }
                 // 1291: Das Pre-Key-Bündel des Anfragenden prüfen und lernen —
                 // VOR dem Sync unten, der sonst vor jedem `fetch` an
                 // `no_session` abbräche. Erwartet wird die Kennung, die hier
                 // gerade ins Haus aufgenommen wird, nie etwas aus dem Bündel
                 // daneben (**S17**).
                 const joinBundleOk = (await learnPeerBundleOffer(
-                  reqUserId, (msg as { user_bundle?: unknown }).user_bundle,
+                  reqUserId, (reqRow.user_bundle ?? (msg as { user_bundle?: unknown }).user_bundle),
                 )).ok;
-                if (sp) {
+                // Fresh read after the awaits, then one synchronous
+                // read-modify-write.
+                const spaces: any[] = (() => {
+                  try {
+                    const all: unknown = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
+                    return Array.isArray(all) ? all : [];
+                  } catch { return []; }
+                })();
+                const sp = spaces.find((s: any) => s?.id === reqSpaceId);
+                // A second tap or a repeated request must not add a second
+                // entry: an existing member only gets the house state again.
+                if (sp && isSpaceMemberDevice(sp.members, reqUserId)) {
+                  void sendSpaceSyncTo(reqUserId, sp);
+                } else if (sp) {
                   // `updatedAt` = LWW-Anker des Roster-Merges; ein evtl. alter
                   // Entfernungs-Tombstone wird abgeräumt (Re-Join überstimmt).
                   const joinStamp = new Date().toISOString();
@@ -2342,7 +2391,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                   // verschlüsselten Blob der Anfrage.
                   // 1291: Das geprüfte Bündel gehört in den Roster-Eintrag —
                   // von dort reist es an die übrigen Mitglieder weiter.
-                  sp.members = [...(sp.members ?? []), { deviceId: reqUserId, displayName: reqUserName, role: 'guest', joinedAt: joinStamp, updatedAt: joinStamp, ...(reqAlId ? { alId: reqAlId, alIdAt: joinStamp } : {}), ...(joinBundleOk ? { signalBundle: (msg as { user_bundle?: unknown }).user_bundle } : {}) }];
+                  sp.members = [...(sp.members ?? []), { deviceId: reqUserId, displayName: reqUserName, role: 'guest', joinedAt: joinStamp, updatedAt: joinStamp, ...(reqAlId ? { alId: reqAlId, alIdAt: joinStamp } : {}), ...(joinBundleOk ? { signalBundle: (reqRow.user_bundle ?? (msg as { user_bundle?: unknown }).user_bundle) } : {}) }];
                   sp.removedMembers = clearRemovedMember(sp.removedMembers, reqUserId);
                   writeLocal(SPACES_KEY, JSON.stringify(spaces));
                   // Versions-Bump wie der Annehmen-Pfad im Mitglieder-Tab
@@ -2369,10 +2418,12 @@ export function useInboxListener(args: InboxListenerArgs) {
                     founderDeviceId: identity.deviceId,
                   }).catch(() => {});
                 }
-              } catch { /* ignore */ }
+              } catch (err) {
+                console.warn('[2945] join_request accept failed', err);
+              }
             },
           });
-          })();
+          })().catch((err) => console.warn('[2945] join_request card failed', err));
           return;
         }
 
@@ -2483,7 +2534,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // schickte allen Anfragern die Struktur auch nicht-öffentlicher
                 // Kanäle. `public` mit-senden, damit der Empfänger den Vorraum-Status
                 // kennt (vorher fehlte das Feld hier).
-                channels: filterChannelsForRecipient(space.channels, msg.requester_id, space.members).map((ch: any) => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, createdAt: ch.createdAt })),
+                channels: filterChannelsForRecipient(space.channels, msg.requester_id, space.members).map((ch: any) => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, lastMessageTime: ch.lastMessageTime, createdAt: ch.createdAt })),
                 customRoles: space.customRoles ?? [],
                 // 925: Den Nachweis über die Matrix mitschicken — wie
                 // buildSyncPayload. Ohne ihn nimmt der Anfrager die Matrix nicht
@@ -2510,7 +2561,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // 237g: Pro Anfrager auf die sichtbaren Räume filtern
                 // (filterRoomsForRecipient, gleiche Sicht wie das Organigramm), inkl.
                 // der darin sichtbaren Kanäle — wie buildSyncPayload.
-                rooms: filterRoomsForRecipient((space.rooms ?? space.subrooms) ?? [], msg.requester_id, space.members, space.founderId).map((sr: any) => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, memberIds: sr.memberIds, channels: sr.channels ?? [], createdAt: sr.createdAt, ...(sr.moderatorId ? { moderatorId: sr.moderatorId } : {}), ...(sr.parentRoomId ? { parentRoomId: sr.parentRoomId } : {}), ...(sr.orgVisibility ? { orgVisibility: sr.orgVisibility } : {}), ...(Array.isArray(sr.visibleRoles) && sr.visibleRoles.length > 0 ? { visibleRoles: sr.visibleRoles } : {}), ...(sr.cloudFolderId ? { cloudFolderId: sr.cloudFolderId } : {}) })),
+                rooms: filterRoomsForRecipient((space.rooms ?? space.subrooms) ?? [], msg.requester_id, space.members, space.founderId).map((sr: any) => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, memberIds: sr.memberIds, channels: (sr.channels ?? []).map((ch: any) => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, lastMessageTime: ch.lastMessageTime, createdAt: ch.createdAt })), createdAt: sr.createdAt, ...(sr.moderatorId ? { moderatorId: sr.moderatorId } : {}), ...(sr.parentRoomId ? { parentRoomId: sr.parentRoomId } : {}), ...(sr.orgVisibility ? { orgVisibility: sr.orgVisibility } : {}), ...(Array.isArray(sr.visibleRoles) && sr.visibleRoles.length > 0 ? { visibleRoles: sr.visibleRoles } : {}), ...(sr.cloudFolderId ? { cloudFolderId: sr.cloudFolderId } : {}) })),
                 tags: space.tags ?? [],
                 visibility: space.visibility ?? 'private',
                 appearance,
@@ -2553,6 +2604,9 @@ export function useInboxListener(args: InboxListenerArgs) {
                 childScheduleConfigs: getConfigsBySpace(space.id),
                 founderLastSeen: space.founderLastSeen,
                 founderGoneAction: normalizeFounderGoneAction(space.founderGoneAction),
+                // Attachment-storage pointer, as in `buildSyncPayload` (not on
+                // the guest positive list, so a stranger never gets it).
+                attachmentCloudFolder: space.attachmentCloudFolder ?? null,
                 // 200b: Versions-Meta mitsenden, damit der Empfänger den Vollsync
                 // versionsbasiert prüft (LWW) statt ihn bedingungslos zu übernehmen.
                 versionMeta: SpaceVersionStore.get(space.id),
@@ -2662,7 +2716,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             // Fern-Löschbefehl, Aras 1131q). Betrifft sie jemand anderen, wandert
             // sie ins Nachweis-Buch, damit wir IHM später antworten können.
             if (isSpaceRemovalMessage(payload)) {
-              applyIncomingSpaceRemoval(payload, encSpaceId, myId).then((outcome) => {
+              applyIncomingSpaceRemoval(payload, encSpaceId, myId, encSender).then((outcome) => {
                 if (outcome === "purged") notifySpacesChanged();
               }).catch(() => {});
               return;
@@ -2702,7 +2756,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             // Verteiler im selben Handler (Gating im Sync-Modul).
             if (isCloudFolderKeyMessage(payload)) {
               if (id.privateKeyJwk) {
-                applyIncomingCloudFolderKey(payload, myId, id.privateKeyJwk).catch(() => {});
+                applyIncomingCloudFolderKey(payload, myId, id.privateKeyJwk, { spaceId: encSpaceId, senderDeviceId: encSender }).catch(() => {});
               }
               return;
             }
@@ -2712,7 +2766,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             // selben Handler (Gating gegen seinen Rechte-Merker im Sync-Modul).
             if (isCloudDelegationMessage(payload)) {
               if (id.privateKeyJwk) {
-                applyIncomingCloudDelegation(payload, myId, id.privateKeyJwk).catch(() => {});
+                applyIncomingCloudDelegation(payload, myId, id.privateKeyJwk, { spaceId: encSpaceId, senderDeviceId: encSender }).catch(() => {});
               }
               return;
             }
@@ -2742,7 +2796,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             // für genau den Empfänger verpackt. Entpacken + lokal ablegen, kein Merge.
             if (isSpaceFolderProviderSecretMessage(payload)) {
               if (id.privateKeyJwk) {
-                applyIncomingSpaceFolderProviderSecret(payload, myId, id.privateKeyJwk).catch(() => {});
+                applyIncomingSpaceFolderProviderSecret(payload, myId, id.privateKeyJwk, { spaceId: encSpaceId, senderDeviceId: encSender }).catch(() => {});
               }
               return;
             }
@@ -2762,7 +2816,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             // das Mitglied empfängt die Antworten. Gegen die authentifizierte
             // Absender-ID (Rechte-Prüfung), KEIN Voll-Sync-Merge.
             if (isSpaceCloudRelayMessage(payload)) {
-              applyIncomingSpaceCloudRelay(payload, encSender).catch(() => {});
+              applyIncomingSpaceCloudRelay(payload, { spaceId: encSpaceId, senderDeviceId: encSender }).catch(() => {});
               return;
             }
             // 548l: Ebenso reist die Cross-Owner-Zustellung (Patienten-Kopie Haus
@@ -2842,6 +2896,16 @@ export function useInboxListener(args: InboxListenerArgs) {
             //
             // Abgewiesen wird STILL (**S10**) — dem Absender geht nichts zurück,
             // eine Absage wäre selbst eine Auskunft.
+            // Der Anker aus 1157: die offene Anfrage, die dieses Gerät beim
+            // Absenden hinterlegt hat — plus der Wunsch, der beim Kind unter
+            // FSK 12 auf die Verwalter-Zustimmung wartet (1211). The intent is
+            // bound to the founder that was asked: the mark's `gruender_id`,
+            // or for a wish the founder of the server-held answer row. A wish
+            // without such a row anchors nothing (fail-closed); the founder's
+            // answer then creates the house and the next sync is admitted as
+            // a member sync.
+            const ownMark2945 = loadPendingRequests().find(r => r.space_id === msg.space_id);
+            const ownWish2945 = !ownMark2945 && hasSpaceJoinWish(msg.space_id);
             const admission1536 = await admitSpaceSync({
               spaceId: msg.space_id,
               senderDeviceId: auth?.senderDeviceId ?? '',
@@ -2849,20 +2913,21 @@ export function useInboxListener(args: InboxListenerArgs) {
               myAccountKeyJwk: getAccountPublicKeyJwk(),
               localSpace: snap863 ? { members: snap863.members, founderId: snap863.founderId } : undefined,
               incomingMembers: Array.isArray(msg.members) ? msg.members : undefined,
-              // Der Anker aus 1157: die offene Anfrage, die dieses Gerät beim
-              // Absenden hinterlegt hat — plus der Wunsch, der beim Kind unter
-              // FSK 12 auf die Verwalter-Zustimmung wartet (1211).
-              hasOwnJoinIntent:
-                loadPendingRequests().some(r => r.space_id === msg.space_id)
-                || hasSpaceJoinWish(msg.space_id),
+              hasOwnJoinIntent: !!ownMark2945 || ownWish2945,
+              ownJoinFounderId: ownMark2945?.gruender_id
+                || (ownWish2945 ? peekHeldJoinResponseFounder(msg.space_id) : ''),
               now: Date.now(),
             });
             if (!admission1536.ok) return;
             const founderRes863 = await resolveIncomingFounderId({
               spaceId: msg.space_id,
               localFounderId: snap863?.founderId,
-              incomingFounderId: msg.founderId,
+              // First sync on my own join intent: the founder is the one this
+              // device asked, never the `founderId` the body names.
+              incomingFounderId: admission1536.anchoredFounderId ?? msg.founderId,
               incomingTransfer: (msg as any).founderTransfer,
+              // Only a hand-over newer than the one this device last accepted counts.
+              localTransfer: snap863?.founderTransfer,
               now: Date.now(),
             });
             const resolvedFounderId863 = founderRes863.founderId;
@@ -2962,7 +3027,30 @@ export function useInboxListener(args: InboxListenerArgs) {
             // nie editierten Spaces (Version 0 == lokale Default-0) abgelehnt und das
             // neue Mitglied bekäme nie Daten. Beim Update schützt sie vor Stale-
             // Overwrite (alter Stand überschreibt frischeren).
-            if (idx >= 0 && msg.versionMeta && !SpaceVersionStore.shouldAccept(msg.space_id, msg.versionMeta)) {
+            // What the authenticated sender may change, judged against MY
+            // roster (founder / admin / own devices / custom-role rights) —
+            // `spaceSyncSenderAuthority`. On a first sync there is no local
+            // roster yet; that case is judged below against the merged roster,
+            // whose roles come from verified grants only (`applyRosterRoles`).
+            const sender2945: string = auth?.senderDeviceId ?? '';
+            const localAuth2945 = idx >= 0
+              ? spaceSyncSenderAuthority({
+                  members: existing[idx]?.members,
+                  customRoles: existing[idx]?.customRoles,
+                  founderId: existing[idx]?.founderId,
+                  senderDeviceId: sender2945,
+                  myDeviceId: identity?.deviceId,
+                })
+              : null;
+            // The version meta is the sender's claim: checked for shape, and
+            // its role/author replaced by what the local roster says about the
+            // authenticated sender (`sanitizeIncomingVersionMeta`). A malformed
+            // meta counts as stale — the roster bypass below still runs.
+            const versionIn2945 = msg.versionMeta == null ? null : sanitizeIncomingVersionMeta(msg.versionMeta);
+            const versionGate2945 = versionIn2945
+              ? { ...versionIn2945, lastChangedBy: sender2945, lastChangedRole: localAuth2945?.role ?? versionIn2945.lastChangedRole }
+              : null;
+            if (idx >= 0 && msg.versionMeta != null && (!versionGate2945 || !SpaceVersionStore.shouldAccept(msg.space_id, versionGate2945))) {
               // Spricht der Sender Tombstones (Feld vorhanden), läuft der KOMPLETTE
               // Roster-Merge am Versions-Gate vorbei: Union + LWW + Tombstones sind
               // kommutativ/idempotent — ein „alter" Sync kann den Roster nicht
@@ -2990,7 +3078,9 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // gespeichert — angekommen ist sie trotzdem, und für den
                 // Kontakt zählt genau das. Füllt nur Lücken (Begründung im
                 // Modul), legt nie einen Kontakt an.
-                adoptRosterAlIdsIntoContacts(roster.members);
+                // 2945 (2943 L13l): first hand only — the authenticated
+                // sender's own entry (`space-roster-contact-al-id.ts`).
+                adoptRosterAlIdsIntoContacts(roster.members, { authenticatedSender: sender2945 });
                 // 863: Auch dieser Bypass darf Rollen nicht ungeprüft übernehmen.
                 // Der Gründer bleibt hier unverändert (kein founderId-Wechsel über
                 // den Reject-Pfad), also gegen den LOKALEN Gründer autorisieren. Die
@@ -3129,7 +3219,9 @@ export function useInboxListener(args: InboxListenerArgs) {
             // sich die AL-ID eines Kontakts nach, mit dem man ein Haus teilt,
             // ohne dass seine Seite dafür etwas tun muss (1187f brauchte ihn als
             // Absender). Nur Lücken werden gefüllt; Begründung im Modul.
-            adoptRosterAlIdsIntoContacts(roster.members);
+            // 2945 (2943 L13l): first hand only — the authenticated sender's
+            // own entry (`space-roster-contact-al-id.ts`).
+            adoptRosterAlIdsIntoContacts(roster.members, { authenticatedSender: sender2945 });
             // 863: Rollen autoritativ setzen — NICHT per LWW. Der `founderId`-
             // Wechsel wurde oben (`resolveIncomingFounderId`) berechtigt geprüft;
             // hier trägt das `founderId`-Mitglied die `founder`-Rolle, der
@@ -3162,13 +3254,27 @@ export function useInboxListener(args: InboxListenerArgs) {
               // 1291: und die geprüften Bündel — der Erstkontakt-Schlüssel, mit
               // dem dieses Gerät den anderen Mitgliedern überhaupt antworten kann.
             ), bestBundles1291);
+            // Field authority (see `spaceSyncSenderMay`): a field the sender
+            // may not change keeps its LOCAL value; posts, reports and the
+            // roster union still apply from every member.
+            const auth2945 = localAuth2945 ?? spaceSyncSenderAuthority({
+              members: mergedMembers,
+              // The verified matrix (signature gate above), shape-checked by
+              // `canonicalRoleMatrix` — never the raw `msg.customRoles`.
+              customRoles: matrix925.customRoles as readonly CustomRole[] | undefined,
+              founderId: founderIdToStore863,
+              senderDeviceId: sender2945,
+              myDeviceId: identity?.deviceId,
+            });
+            const may2945 = (field: SpaceSyncGatedField): boolean => spaceSyncSenderMay(auth2945, field);
+            const local2945: any = idx >= 0 ? existing[idx] : undefined;
             const mergedSpace = {
               ...(idx >= 0 ? existing[idx] : {}),
               id: msg.space_id,
-              name: msg.name ?? existing[idx]?.name ?? '',
-              description: msg.description ?? '',
-              template: msg.template ?? 'community',
-              color: msg.color ?? existing[idx]?.color ?? 'from-purple-600 to-fuchsia-500',
+              name: may2945('identity') ? (msg.name ?? local2945?.name ?? '') : (local2945?.name ?? ''),
+              description: may2945('identity') ? (msg.description ?? '') : (local2945?.description ?? ''),
+              template: may2945('identity') ? (msg.template ?? 'community') : (local2945?.template ?? 'community'),
+              color: (may2945('identity') ? msg.color : undefined) ?? local2945?.color ?? 'from-purple-600 to-fuchsia-500',
               // 863: den aufgelösten/geguardeten Gründer speichern, nicht den roh eingehenden.
               founderId: founderIdToStore863,
               members: mergedMembers,
@@ -3191,10 +3297,21 @@ export function useInboxListener(args: InboxListenerArgs) {
               // eingehenden Stand vorab auf das filtern, was ICH laut Rolle sehen
               // darf (Defense-in-depth gegen alte/manipulierte Sender); der lokale
               // Bestand bleibt unangetastet (nur Eingehendes wird gefiltert).
-              channels: mergeSpaceChannels(existing[idx]?.channels, filterChannelsForRecipient((msg.channels as any[]) ?? [], identity?.deviceId, mergedMembers)),
+              // Channel structure carries the ACL (`readRoles`, `writeRoles`,
+              // `public`, `excludedMemberIds`) — only from a sender who may
+              // manage channels; otherwise the local list stays as it is.
+              channels: may2945('channels')
+                ? mergeSpaceChannels(existing[idx]?.channels, filterChannelsForRecipient((msg.channels as any[]) ?? [], identity?.deviceId, mergedMembers))
+                // Without that right only the unread stamp (`lastMessageTime`)
+                // of channels already held here moves forward.
+                : mergeChannelActivityOnly(existing[idx]?.channels, (msg.channels as any[]) ?? []),
               // 237g: Räume analog — eingehenden Stand rollen-gefiltert (gleiche
               // Sicht wie das Organigramm), dann per Union mergen (`mergeSpaceRooms`).
-              rooms: mergeSpaceRooms((existing[idx]?.rooms ?? existing[idx]?.subrooms) ?? [], filterRoomsForRecipient(((msg.rooms ?? (msg as any).subrooms) as any[]) ?? [], identity?.deviceId, mergedMembers, msg.founderId)),
+              // Rooms carry the privacy mask (`memberIds`, `visibleRoles`,
+              // `orgVisibility`): founder/admin only, like the organigram editor.
+              rooms: may2945('rooms')
+                ? mergeSpaceRooms((existing[idx]?.rooms ?? existing[idx]?.subrooms) ?? [], filterRoomsForRecipient(((msg.rooms ?? (msg as any).subrooms) as any[]) ?? [], identity?.deviceId, mergedMembers, founderIdToStore863))
+                : mergeRoomChannelActivityOnly((existing[idx]?.rooms ?? existing[idx]?.subrooms) ?? [], filterRoomsForRecipient(((msg.rooms ?? (msg as any).subrooms) as any[]) ?? [], identity?.deviceId, mergedMembers, founderIdToStore863)),
               // 925: Rechte-Matrix aus dem Empfangs-Gate (oben). Zwei Guards, beide
               // wie beim Gründer/den Vollmachten: (a) das Ergebnis gilt nur, wenn am
               // Ende auch der Gründer gespeichert wird, gegen den es aufgelöst wurde
@@ -3224,7 +3341,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 if (sameFounder && untouched) return { alIdGrant: alIdRes1107.alIdGrant };
                 return { alIdGrant: local?.alIdGrant };
               })(),
-              tags: msg.tags ?? [],
+              tags: may2945('tags') ? (msg.tags ?? []) : (local2945?.tags ?? []),
               // 1274: FEHLT das Feld, ist das KEINE Aussage — der lokale Wert
               // bleibt. Seit ein Nicht-Mitglied `visibility` gar nicht mehr
               // bekommt (`guestSyncPayload`), kann eine solche Antwort auch bei
@@ -3235,7 +3352,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               // Gerät seines Gründers still auf privat gestellt und den
               // Verzeichnis-Heartbeat abgewürgt. Kennt dieses Gerät das Haus
               // noch gar nicht, bleibt `private` die sichere Antwort.
-              visibility: msg.visibility ?? existing[idx]?.visibility ?? 'private',
+              visibility: (may2945('visibility') ? msg.visibility : undefined) ?? existing[idx]?.visibility ?? 'private',
               // 1151: FSK-Stufe aus dem Empfangs-Gate (oben) — dieselben zwei
               // Guards wie bei Matrix und Kennung. (a) Das Ergebnis gilt nur,
               // wenn am Ende auch der Gründer gespeichert wird, gegen den es
@@ -3282,13 +3399,13 @@ export function useInboxListener(args: InboxListenerArgs) {
               // unvollständige/alte Objekte (z.B. subrooms statt rooms) werden
               // aufgefüllt statt roh übernommen, sonst kann der rooms-Schalter
               // für einen Render-Durchlauf falsch stehen.
-              features: normalizeFeatures(msg.features ?? existing[idx]?.features, ALL_FEATURES_ON),
+              features: normalizeFeatures((may2945('features') ? msg.features : undefined) ?? existing[idx]?.features, ALL_FEATURES_ON),
               // 213g: Reagieren-Beschränkung übernehmen; fehlend → lokalen Stand
               // behalten (Alt-Sender ohne Feld setzen die Beschränkung nicht zurück).
-              restrictReactions: msg.restrictReactions ?? existing[idx]?.restrictReactions ?? false,
+              restrictReactions: (may2945('restrictReactions') ? msg.restrictReactions : undefined) ?? existing[idx]?.restrictReactions ?? false,
               // Aufgabe 415: Beitritts-Anforderung übernehmen; fehlend → lokalen
               // Stand behalten, sonst 'displayName' (heutiges Verhalten).
-              joinIdentityRequirement: msg.joinIdentityRequirement ?? existing[idx]?.joinIdentityRequirement ?? 'displayName',
+              joinIdentityRequirement: (may2945('joinIdentity') ? msg.joinIdentityRequirement : undefined) ?? existing[idx]?.joinIdentityRequirement ?? 'displayName',
               reports: (() => {
                 const local: any[] = existing[idx]?.reports ?? [];
                 const remote: any[] = msg.reports ?? [];
@@ -3309,11 +3426,18 @@ export function useInboxListener(args: InboxListenerArgs) {
               // 863: `founderLastSeen` MONOTON (späterer Stempel gewinnt) — ein
               // Angreifer kann ihn so nicht zurückdrehen und keine Früh-Nachfolge
               // auslösen; echte Gründer-Heartbeats halten ihn frisch.
-              founderLastSeen: monotonicFounderLastSeen(existing[idx]?.founderLastSeen, msg.founderLastSeen),
+              // 2945: and only from founder/admin/own device (`spaceSyncSenderMay`).
+              founderLastSeen: monotonicFounderLastSeen(existing[idx]?.founderLastSeen, may2945('founderLastSeen') ? msg.founderLastSeen : undefined),
               // Die Wahl „weitergeben oder auflösen": was mitkommt gewinnt, sonst
               // der lokale Stand. Ein unbekannter Wert fällt in der Normalisierung
               // auf den Standard — ein Alt-Client ohne das Feld ändert nichts.
-              founderGoneAction: normalizeFounderGoneAction(msg.founderGoneAction ?? existing[idx]?.founderGoneAction),
+              founderGoneAction: normalizeFounderGoneAction((may2945('founderGoneAction') ? msg.founderGoneAction : undefined) ?? existing[idx]?.founderGoneAction),
+              // Attachment-storage pointer: only founder/admin set it (no own
+              // timestamp, so the privileged sender's state wins). Field
+              // missing = no statement; `null` = cleared.
+              attachmentCloudFolder: may2945('attachmentCloudFolder') && Object.prototype.hasOwnProperty.call(msg, 'attachmentCloudFolder')
+                ? sanitizeAttachmentCloudFolder((msg as any).attachmentCloudFolder)
+                : existing[idx]?.attachmentCloudFolder,
               // 863: Signierte Übergabe nur behalten/propagieren, wenn sie den
               // aktuellen Wechsel begründet hat; eine Nachfolge (oder ein anderer
               // Wechsel) räumt eine veraltete Übergabe ab.
@@ -3367,7 +3491,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             // schickt weiterhin `[]` — beide Payload-Bauer senden diese Felder
             // immer als Array —, das Leeren funktioniert also unverändert.
             // Dieselbe Feld-Anwesenheits-Semantik wie bei `removedMembers`.
-            if (Array.isArray(msg.taskTemplates)) {
+            if (Array.isArray(msg.taskTemplates) && may2945('taskTemplates')) {
               replaceTaskTemplates(msg.space_id, msg.taskTemplates as any[]);
             }
             // Aufgabe 214b: Stundenplan-Einträge komplett ersetzen (LWW über
@@ -3375,7 +3499,9 @@ export function useInboxListener(args: InboxListenerArgs) {
             // lösen hier — auf dem EMPFÄNGER-Gerät — die Benachrichtigung aus
             // (Befund 3: vorher feuerte sie nur beim Ersteller selbst).
             // 1274: nur wenn das Feld da ist — Begründung bei den Vorlagen oben.
-            if (Array.isArray((msg as any).timetableEntries)) {
+            // Timetable, holidays and child schedules (bus/OGS times of a
+            // child) only from a sender who may manage the schedule.
+            if (Array.isArray((msg as any).timetableEntries) && may2945('schedule')) {
               const disrupted = replaceTimetableForSpace(
                 msg.space_id,
                 (msg as any).timetableEntries,
@@ -3398,16 +3524,19 @@ export function useInboxListener(args: InboxListenerArgs) {
             // oben. Die Kind-Konfigs sind der Grund, warum dieser Befund vom
             // Datenschutz zum Kinderschutz reicht: darin stehen Bus-Ankunft und
             // OGS-Zeiten eines bestimmten Kindes.
-            if (Array.isArray((msg as any).schoolHolidays)) {
+            if (Array.isArray((msg as any).schoolHolidays) && may2945('schedule')) {
               replaceHolidaysForSpace(msg.space_id, (msg as any).schoolHolidays);
             }
-            if (Array.isArray((msg as any).childScheduleConfigs)) {
+            if (Array.isArray((msg as any).childScheduleConfigs) && may2945('schedule')) {
               replaceConfigsForSpace(msg.space_id, (msg as any).childScheduleConfigs);
             }
             // Aufgabe 1173a: Erbfolge-Detection (Founder-Wechsel-Notice idempotent pro Space+founderId).
             try {
               const oldFounderId: string | undefined = existing[idx]?.founderId;
-              const newFounderId: string | undefined = msg.founderId;
+              // The founder actually stored (resolved transfer/succession), not
+              // the body's claim — otherwise any member could show "you are the
+              // new founder" with a forged `founderId`.
+              const newFounderId: string | undefined = mergedSpace.founderId;
               if (oldFounderId && newFounderId && oldFounderId !== newFounderId && identity?.deviceId) {
                 const noticeRaw: Record<string, string> = (() => {
                   try { return JSON.parse(readLocal(SUCCESSION_NOTICE_KEY) ?? '{}'); } catch { return {}; }
@@ -3434,7 +3563,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                   if (identity.deviceId === newFounderId) {
                     if (canShow) {
                       postAppNotification(mergedSpace.name || 'Aregoland', {
-                        body: `Du bist neuer Gründer von ${mergedSpace.name}.`,
+                        body: i18n.t('spaceInbox.successionYou', { name: mergedSpace.name }),
                         tag: `space-succession-${msg.space_id}`,
                         silent: !succD.sound,
                       }, targetForSpace(msg.space_id));
@@ -3443,7 +3572,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                   } else if (identity.deviceId === oldFounderId) {
                     if (canShow) {
                       postAppNotification(mergedSpace.name || 'Aregoland', {
-                        body: `Während deiner Abwesenheit wurde ${newFounderName} Gründer dieses Raums.`,
+                        body: i18n.t('spaceInbox.successionOther', { name: newFounderName }),
                         tag: `space-succession-${msg.space_id}`,
                         silent: !succD.sound,
                       }, targetForSpace(msg.space_id));
@@ -3467,9 +3596,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               const reportD = spaceDecision(mergedSpace.id);
               if (myInboxNew.length > 0 && reportD.show) {
                 const title = mergedSpace.name || 'Aregoland';
-                const body = myInboxNew.length === 1
-                  ? `Neue Meldung in ${title}`
-                  : `${myInboxNew.length} neue Meldungen in ${title}`;
+                const body = i18n.t('spaceInbox.reportNew', { count: myInboxNew.length, name: title });
                 postAppNotification(title, { body, tag: `space-report-${mergedSpace.id}`, silent: !reportD.sound }, targetForSpace(mergedSpace.id));
               }
             } catch { /* ignore */ }
@@ -3499,7 +3626,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 if (newEventPosts.length > 0 && postD.show) {
                   const title = mergedSpace.name || 'Aregoland';
                   for (const p of newEventPosts) {
-                    postAppNotification(title, { body: `Neuer Termin: ${p.title}`, tag: `aregoland-event-${p.id}`, silent: !postD.sound }, targetForSpace(mergedSpace.id));
+                    postAppNotification(title, { body: i18n.t('spaceInbox.eventNew', { title: p.title }), tag: `aregoland-event-${p.id}`, silent: !postD.sound }, targetForSpace(mergedSpace.id));
                   }
                 }
               }
@@ -3520,7 +3647,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 const accessD = spaceDecision(mergedSpace.id);
                 if (notices.length > 0 && accessD.show) {
                   const spaceName = mergedSpace.name || 'Aregoland';
-                  const head = notices.length === 1 ? notices[0] : `${notices[0]} (+${notices.length - 1} weitere)`;
+                  const head = accessNoticeHeadline(notices);
                   setToast({
                     text: `${spaceName}: ${head}`,
                     type: 'info',
@@ -3563,8 +3690,17 @@ export function useInboxListener(args: InboxListenerArgs) {
                 writeLocal(APPEARANCE_KEY, JSON.stringify(allApp));
               }
             }
-            if (msg.versionMeta) {
-              SpaceVersionStore.set(msg.space_id, msg.versionMeta);
+            // Store a bounded meta (see `boundedVersionMeta`): the counter
+            // moves by at most one step for an ordinary member and by a fixed
+            // bound for founder/admin/own devices, with the role taken from
+            // the local roster — a forged huge version can no longer lock out
+            // every later sync.
+            if (versionIn2945) {
+              SpaceVersionStore.set(msg.space_id, boundedVersionMeta(
+                SpaceVersionStore.get(msg.space_id),
+                versionIn2945,
+                { deviceId: sender2945, role: auth2945.role, privileged: auth2945.founder || auth2945.admin || auth2945.self },
+              ));
             }
             // 814: Fehlende/veränderte Bild-Stände aus dem Objekt-Speicher
             // nachladen (einmal pro Stand; still bei „keine Brücke online" —
@@ -3572,7 +3708,12 @@ export function useInboxListener(args: InboxListenerArgs) {
             if (identity?.deviceId) {
               void ensureSpaceImagesLoaded(msg.space_id, identity.deviceId);
             }
-           } catch { /* ignore */ }
+           } catch (err) {
+            // Not silent any more: a throw here means this house state was
+            // NOT applied (corrupt store, quota, bad payload). The chain goes
+            // on with the next sync; the line makes the loss visible.
+            console.warn('[2945] space_sync apply failed', msg.space_id, err);
+           }
           });
           return;
         }

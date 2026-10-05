@@ -145,7 +145,11 @@ saeAnkerZeile(TEST_DB, HAUS, gruender.deviceId);
 localStorage.setItem('aregoland_identity', JSON.stringify(pruefling));
 
 const child = spawn(process.execPath, [resolve(REPO, 'signaling-server/server.js')], {
-  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  // 2945o: the anchored house is gated by its level ({18}) — the candidate
+  // needs a level, or the room cuts him for his age instead of for the
+  // membership rule measured here.
+  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [pruefling.deviceId]: 18, [gruender.deviceId]: 18 }) },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let childExit = null;

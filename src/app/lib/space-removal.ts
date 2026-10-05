@@ -57,7 +57,7 @@ import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/acc
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { loadIdentity } from "@/app/auth/identity";
 import { verifyRoleGrant, type RoleGrant } from "@/app/lib/space-role-signature";
-import type { CustomRole } from "@/app/lib/spaces-domain";
+import { findSpaceMember, memberRoleList, type CustomRole, type SpaceMember } from "@/app/lib/spaces-domain";
 
 /**
  * Vom Gründer (oder einem dazu Berechtigten) unterschriebene Mitteilung „du bist
@@ -226,6 +226,39 @@ export async function verifySpaceRemoval(
     payload: spaceRemovalCanonical(r),
     accountSignature: r.account_signature,
   });
+}
+
+/**
+ * 2945: Hält der Unterzeichner das Recht zum Entfernen JETZT — gemessen am
+ * LOKALEN Haus-Stand, nicht am mitgereisten Rollen-Nachweis?
+ *
+ * Der Nachweis in der Mitteilung ({@link SpaceRemoval.remover_grant}) belegt nur,
+ * dass der Unterzeichner das Recht irgendwann HATTE: ein Rollen-Nachweis hat
+ * keinen Ablauf, und eine Herabstufung ist bloß ein neuerer Nachweis, den der
+ * Herabgestufte einfach nicht vorzeigt. Ohne diesen Abgleich konnte ein
+ * ehemaliger Admin — herabgestuft oder selbst schon draußen — mit seinem alten
+ * Nachweis jedes Mitglied „entfernen", und dessen Gerät räumte das Haus.
+ *
+ * Zählt darum nur, wer HIER noch im Roster steht und eine Rolle mit
+ * `removeMembers` trägt (Rechte-Tabelle ebenfalls die lokale), oder der lokal
+ * bekannte Gründer. Kennt dieses Gerät eine frische Beförderung noch nicht,
+ * fällt die Mitteilung durch — das ist der sichere Ausgang („raus, aber ohne
+ * Aufräumen"), der nächste Sync heilt ihn.
+ */
+export function removerHoldsRightLocally(
+  removal: Pick<SpaceRemoval, "remover_id">,
+  local: {
+    founderId: string | undefined;
+    members: readonly SpaceMember[] | undefined;
+    customRoles?: readonly CustomRole[];
+  },
+): boolean {
+  const removerId = removal?.remover_id;
+  if (!removerId || !local.founderId) return false;
+  if (removerId === local.founderId) return true;
+  const member = findSpaceMember(local.members, removerId);
+  if (!member) return false;
+  return rolesMayRemoveMembers(memberRoleList(member), local.customRoles);
 }
 
 /**

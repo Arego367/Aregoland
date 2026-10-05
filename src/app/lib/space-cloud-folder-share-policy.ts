@@ -21,7 +21,7 @@
  * intakt — nur der Dialog startet dann ohne Vorbelegung.
  */
 
-import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { writeLocal, readLocal, dropLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 
 export interface FolderSharePolicy {
   /** `all` = alle Mitglieder dürfen (kein Einschränken); `restricted` = nur die
@@ -49,7 +49,9 @@ function storageKey(spaceId: string, folderId: string): LocalKey {
 /** Liest den Freigabe-Merker eines Ordners (oder `null`, wenn keiner da ist). */
 export function loadFolderSharePolicy(spaceId: string, folderId: string): FolderSharePolicy | null {
   try {
-    const raw = localStorage.getItem(storageKey(spaceId, folderId));
+    // Through the shelf like the write: a marker that could only be shelved
+    // (storage full) still counts on this device.
+    const raw = readLocal(storageKey(spaceId, folderId));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<FolderSharePolicy>;
     if (parsed.mode !== 'all' && parsed.mode !== 'restricted') return null;
@@ -67,20 +69,19 @@ export function loadFolderSharePolicy(spaceId: string, folderId: string): Folder
   }
 }
 
-/** Speichert den Freigabe-Merker eines Ordners. */
+/** Speichert den Freigabe-Merker eines Ordners. `false` = only shelved in
+ *  memory (storage full) — it holds for this session, the storage-full notice
+ *  of the local store is up, and the next successful write persists it. */
 export function saveFolderSharePolicy(
   spaceId: string,
   folderId: string,
   policy: FolderSharePolicy,
-): void {
-  writeLocal(storageKey(spaceId, folderId), JSON.stringify(policy));
+): boolean {
+  return writeLocal(storageKey(spaceId, folderId), JSON.stringify(policy));
 }
 
-/** Entfernt den Freigabe-Merker (z. B. wenn der Ordner gelöscht wird). */
+/** Entfernt den Freigabe-Merker (z. B. wenn der Ordner gelöscht wird) — auch
+ *  eine nur zurückgelegte Kopie. */
 export function clearFolderSharePolicy(spaceId: string, folderId: string): void {
-  try {
-    localStorage.removeItem(storageKey(spaceId, folderId));
-  } catch {
-    /* egal */
-  }
+  dropLocal(storageKey(spaceId, folderId));
 }

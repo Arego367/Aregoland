@@ -164,9 +164,18 @@ quota = belegung() + 20; // full before the tap — the state of the finding
   ok(anker(HAUS) === true, "2 the listener's anchor says: this was my request");
   const zulassung = await admitSpaceSync({
     spaceId: HAUS, senderDeviceId: GRUENDER.deviceId, myDeviceId: MIA.deviceId,
-    myAccountKeyJwk: null, localSpace: undefined, incomingMembers: [], hasOwnJoinIntent: anker(HAUS), now: Date.now(),
+    myAccountKeyJwk: null, localSpace: undefined, incomingMembers: [], hasOwnJoinIntent: anker(HAUS),
+    // 2945: the intent is bound to the founder that was asked (here the founder
+    // of the server-held answer row, `peekHeldJoinResponseFounder`).
+    ownJoinFounderId: GRUENDER.deviceId, now: Date.now(),
   });
   ok(zulassung.ok === true && zulassung.reason === "own-join-intent", `2 the first space sync is admitted (${zulassung.reason})`);
+  const fremd = await admitSpaceSync({
+    spaceId: HAUS, senderDeviceId: "stranger-1", myDeviceId: MIA.deviceId,
+    myAccountKeyJwk: null, localSpace: undefined, incomingMembers: [], hasOwnJoinIntent: anker(HAUS),
+    ownJoinFounderId: GRUENDER.deviceId, now: Date.now(),
+  });
+  ok(fremd.ok === false, `2 …but not from a stranger on the same intent (${fremd.reason})`);
 }
 
 // ── 3) The guardian's yes when only the pending mark is refused ─────────────
@@ -234,11 +243,51 @@ quota = belegung() + 20; // full before the tap — the state of the finding
   const src = readFileSync(new URL("../src/app/hooks/use-inbox-listener.ts", import.meta.url), "utf8");
   const n = (re) => (src.match(re) ?? []).length;
   ok(n(/hasSpaceJoinWish\(msg\.space_id\)/g) === 3, "6 the three listener places ask `hasSpaceJoinWish` (hold, wake, first sync)");
-  ok(/hasOwnJoinIntent:\s*\n\s*loadPendingRequests\(\)\.some\(r => r\.space_id === msg\.space_id\)\s*\n\s*\|\| hasSpaceJoinWish\(msg\.space_id\)/.test(src),
+  // 2945: the intent is the own mark or the wish, now bound to the asked founder.
+  ok(/const ownMark2945 = loadPendingRequests\(\)\.find\(r => r\.space_id === msg\.space_id\);\s*\n\s*const ownWish2945 = !ownMark2945 && hasSpaceJoinWish\(msg\.space_id\);/.test(src)
+     && /hasOwnJoinIntent: !!ownMark2945 \|\| ownWish2945,/.test(src),
      "6 the first sync's anchor is exactly the expression evaluated above");
   const sp = readFileSync(new URL("../src/app/components/SpacesScreen.tsx", import.meta.url), "utf8");
-  ok(sp.indexOf("if (!addSpaceJoinWish(spaceId))") > 0 && sp.indexOf("if (!addSpaceJoinWish(spaceId))") < sp.indexOf("const asked = requestSpaceJoinApproval("),
+  // 2945ak: the mark carries `aboveLevel` for a house above the own level.
+  const markAt = sp.indexOf("if (!addSpaceJoinWish(spaceId, { aboveLevel: !!needsGuardian }))");
+  ok(markAt > 0 && markAt < sp.indexOf("const asked = requestSpaceJoinApproval("),
      "6 the screen writes the mark BEFORE it sends the request, and reads its answer");
+}
+
+// ── 7) 2945ak: a wish for a house above the own level survives the step to 12 ─
+{
+  refuse = null; quota = Infinity;
+  dropLocal(WISH_KEY);
+  saveFsk({ level: 6, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "parent" });
+  ok(wish.addSpaceJoinWish("space-plain") && wish.addSpaceJoinWish("space-above", { aboveLevel: true }),
+     "7 two wishes stored, one marked aboveLevel");
+  saveFsk({ level: 12, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "account" });
+  wish.pruneSpaceJoinWishesIfSelfDetermined();
+  const left = wish.loadSpaceJoinWishes().map((w) => w.spaceId);
+  ok(left.length === 1 && left[0] === "space-above", `7 at 12 only the above-level wish stays (got ${left.join(",")})`);
+  ok(wish.hasAboveLevelSpaceJoinWish("space-above") && !wish.hasAboveLevelSpaceJoinWish("space-plain"),
+     "7 the guardian's yes finds its anchor only for the above-level house");
+}
+
+// ── 8) 2945ao: the guardian learns that the house lies above the child's level ─
+{
+  alsMia();
+  refuse = null; quota = Infinity;
+  const { addPendingChildSpaceJoinRequest, loadPendingChildSpaceJoinRequests } = await import("../src/app/lib/parent-inbox.ts");
+  requestSpaceJoinApproval({ spaceId: "space-above-2945ao", spaceName: "Verein", gruenderId: GRUENDER.deviceId, sealed: "s", aboveLevel: true });
+  requestSpaceJoinApproval({ spaceId: "space-fits-2945ao", spaceName: "Familie", gruenderId: GRUENDER.deviceId, sealed: "s" });
+  const relays = loadGuardianRelays().map((i) => i.payload).filter((p) => p.t === "space_join_request");
+  ok(relays.some((p) => p.space_id === "space-above-2945ao" && p.above_level === true), "8 the request for an above-level house carries above_level");
+  ok(relays.some((p) => p.space_id === "space-fits-2945ao" && !("above_level" in p)), "8 a fitting house carries no flag");
+  addPendingChildSpaceJoinRequest({ childId: MIA.deviceId, spaceId: "space-above-2945ao", spaceName: "Verein", gruenderId: GRUENDER.deviceId, sealed: "s", aboveLevel: true });
+  addPendingChildSpaceJoinRequest({ childId: MIA.deviceId, spaceId: "space-fits-2945ao", spaceName: "Familie", gruenderId: GRUENDER.deviceId, sealed: "s" });
+  const inbox = loadPendingChildSpaceJoinRequests();
+  ok(inbox.find((r) => r.spaceId === "space-above-2945ao")?.aboveLevel === true
+     && inbox.find((r) => r.spaceId === "space-fits-2945ao")?.aboveLevel === undefined,
+     "8 the guardian's inbox keeps the flag for the card, and only there");
+  const ft = readFileSync(new URL("../src/app/components/settings/FamilyTab.tsx", import.meta.url), "utf8");
+  ok(/\{req\.aboveLevel && \(\s*<div className="text-\[11px\] text-fg-muted mt-1">\{t\('settings\.spaceJoinRequestAboveLevel', \{ name: childName \}\)\}<\/div>/.test(ft),
+     "8 the card shows the line in the date line's form, only for such a request");
 }
 
 console.log(`\n${pass} ok, ${fail} failed`);

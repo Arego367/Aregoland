@@ -82,13 +82,18 @@ async function signCanonical(priv, data) {
 }
 async function json(r) { return { status: r.status, data: await r.json().catch(() => ({})) }; }
 
-async function setBan(caller, spaceId, targetId) {
+// 2945: `v2` signs the reason too (`space-ban-set:v2|…|<reason, URI-encoded>|ts`);
+// without it the legacy canonical (still accepted for old clients).
+async function setBan(caller, spaceId, targetId, { v2 = false, reason = 'Smoke', signedReason = reason } = {}) {
   const ts = Date.now();
-  const signature = await signCanonical(caller.priv, `space-ban-set|${caller.id}|${spaceId}|${targetId}|${ts}`);
+  const canonical = v2
+    ? `space-ban-set:v2|${caller.id}|${spaceId}|${targetId}|${encodeURIComponent(signedReason)}|${ts}`
+    : `space-ban-set|${caller.id}|${spaceId}|${targetId}|${ts}`;
+  const signature = await signCanonical(caller.priv, canonical);
   return json(await fetch(`${BASE}/space-ban`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-aregoland-id': caller.id },
     body: JSON.stringify({
-      space_id: spaceId, device_id: targetId, set_by: caller.id, reason: 'Smoke',
+      space_id: spaceId, device_id: targetId, set_by: caller.id, reason,
       timestamp: ts, signature, set_by_public_key_jwk: caller.jwk,
     }),
   }));
@@ -237,6 +242,37 @@ async function run() {
     const r = await revokeBan(successor, banId);
     assertEq(r.status, 200, 'Widerruf durch den neuen Gründer');
     assertEq((await joinRequest(victim, spaceId, successor.id)).status, 200, 'Beitritt');
+  });
+
+  await check('9. 2945: reason under the signature (v2); a changed reason fails', async () => {
+    // A house of its own: the one above has a new founder since check 7.
+    const haus = gebundeneHausKennung(founder.id, 'ban-rights-2945');
+    recordFounder(haus, founder.id);
+    const bad = await setBan(founder, haus, strangerB.id, { v2: true, reason: 'other | text', signedReason: 'Smoke' });
+    assertEq(bad.status, 401, 'v2 with a reason other than the signed one');
+    const ok = await setBan(founder, haus, strangerB.id, { v2: true, reason: 'a | b ä' });
+    assertEq(ok.status, 200, 'v2 with the signed reason');
+  });
+
+  await check('10. 2945: soft-block v2 signs reason and duration_days', async () => {
+    const soft = async ({ days = 3, signedDays = days, reason = 'r|x', signedReason = reason, v2 = true } = {}) => {
+      const ts = Date.now();
+      const canonical = v2
+        ? `soft-block-set:v2|${founder.id}|${strangerA.id}|space-post|${spaceId}|${signedDays}|${encodeURIComponent(signedReason)}|${ts}`
+        : `soft-block-set|${founder.id}|${strangerA.id}|space-post|${spaceId}|${ts}`;
+      return json(await fetch(`${BASE}/soft-block`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-aregoland-id': founder.id },
+        body: JSON.stringify({
+          device_id: strangerA.id, scope: 'space-post', scope_target: spaceId, reason, duration_days: days,
+          set_by: founder.id, timestamp: ts, signature: await signCanonical(founder.priv, canonical),
+          set_by_public_key_jwk: founder.jwk,
+        }),
+      }));
+    };
+    assertEq((await soft()).status, 200, 'v2 signed');
+    assertEq((await soft({ days: 90, signedDays: 3 })).status, 401, 'v2 with changed duration_days');
+    assertEq((await soft({ reason: 'changed', signedReason: 'r|x' })).status, 401, 'v2 with changed reason');
+    assertEq((await soft({ v2: false })).status, 200, 'legacy canonical still accepted (backward compatibility)');
   });
 
   await check('8. Haus ohne bekannten Gründer: niemand bannt', async () => {

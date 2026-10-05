@@ -56,7 +56,10 @@
  * Datensatz statt an der Nachricht — ein Schnappschuss trägt fremde Datensätze
  * weiter), und der Urheber muss in dem Bereich, in dem der Datensatz landet,
  * hochladen dürfen (`mayDeviceWriteIndexRecord`). Was lokal schon liegt, bleibt
- * unangetastet; nur ein NEU eingehender Datensatz ohne Nachweis fällt weg.
+ * unangetastet; nur ein NEU eingehender Datensatz ohne Nachweis fällt weg. Ein
+ * EIGENER Datensatz ohne Nachweis (Konto kann nicht unterschreiben) bleibt
+ * darum lokal — das wird gemeldet ({@link SPACE_INDEX_UNSIGNED_EVENT}), und
+ * `backfillOwnWriteProofs` reicht ihn nach, sobald wieder unterschrieben wird.
  */
 
 import { loadIdentity } from "@/app/auth/identity";
@@ -80,7 +83,7 @@ import {
   type SpaceIndexWriteProof,
 } from "@/app/lib/space-cloud-index-write-signature";
 import type { SpaceDownloadSeal } from "@/app/lib/space-download-signature";
-import { writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
+import { writeLocal, readLocalList, type LocalKey, localKey } from "@/app/lib/local-store";
 
 // ── Record-Typen ─────────────────────────────────────────────────────────────
 //
@@ -414,12 +417,9 @@ function ts(updatedAt?: string): number {
 }
 
 function safeRead<T>(key: string): T[] {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T[]) : [];
-  } catch {
-    return [];
-  }
+  // Through the shelf, like the writes (`writeLocal`): a list that could only be
+  // shelved (storage full) is still what this device holds.
+  return readLocalList<T>(key);
 }
 
 function safeWrite(key: LocalKey, list: unknown): void {
@@ -554,14 +554,33 @@ export function saveAndBroadcastSpaceRecord(
   kind: SpaceIndexKind,
   record: SpaceIndexRecord,
   mode: 'add' | 'update' = 'update',
-): void {
+): boolean {
   const stamped = record.updatedAt ? record : stampUpdatedAt(record);
-  internalSaveSpaceRecord(kind, stamped);
+  // Only what landed here goes out. A record the local store refused (a newer
+  // copy lies here, or the id belongs to another house) was broadcast anyway
+  // and could overwrite the others with a state this device does not hold.
+  if (!internalSaveSpaceRecord(kind, stamped)) return false;
   // 1051b: Der Nachweis entsteht asynchron (Beglaubigung + Unterschrift), das
   // Speichern bleibt synchron — die Oberfläche soll auf keine Krypto warten, und
   // lokal braucht der eigene Datensatz keinen Nachweis. Erst wenn er da ist,
   // wird er an den gespeicherten Datensatz geheftet und mitgesendet.
   void proveAndBroadcast(kind, stamped, mode);
+  return true;
+}
+
+/**
+ * Fired (with `detail: { spaceId, op }`) when a change of this device could not
+ * be signed with the account key: it stays on this device, the other members
+ * drop it. The open house cloud says so instead of acting as if it was shared.
+ */
+export const SPACE_INDEX_UNSIGNED_EVENT = 'aregoland-space-cloud-index-unsigned';
+
+function announceUnsigned(spaceId: string, op: 'write' | 'delete'): void {
+  try {
+    if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+      window.dispatchEvent(new CustomEvent(SPACE_INDEX_UNSIGNED_EVENT, { detail: { spaceId, op } }));
+    }
+  } catch { /* SSR */ }
 }
 
 /**
@@ -579,7 +598,11 @@ async function proveAndBroadcast(
   try {
     proof = await createSpaceIndexWriteProof({ kind, record: stamped });
     if (proof) attachWriteProof(kind, stamped, proof);
-  } catch { /* kein Nachweis → er geht ohne raus (Geräte vor 1051b nehmen ihn an) */ }
+  } catch { /* kein Nachweis */ }
+  // Without a proof no current member accepts the record (1051b) — it is
+  // local-only until this device signs again; then `backfillOwnWriteProofs`
+  // sends the own records of the kinds with an author. Said, not swallowed.
+  if (!proof) announceUnsigned(stamped.spaceId, 'write');
   broadcastToSpace(stamped.spaceId, {
     kind: 'space-cloud-index',
     op: mode === 'add' ? 'add' : 'update',
@@ -807,6 +830,7 @@ export async function removeAndBroadcastSpaceRecord(
   // späterer Schnappschuss eines anderen Mitglieds den Eintrag wieder.
   internalRemoveSpaceRecord(kind, spaceId, id, at);
   if (deletion) storeDeletionProof(deletion);
+  else announceUnsigned(spaceId, 'delete');
   broadcastToSpace(spaceId, {
     kind: 'space-cloud-index',
     op: 'remove',
@@ -974,6 +998,11 @@ async function applyVerifiedDeletion(
   if (localBefore && ts(localBefore.updatedAt) > at) return true;
   internalRemoveSpaceRecord(proof.record_kind, spaceId, proof.record_id, at);
   storeDeletionProof(proof);
+  if (proof.record_kind === 'download') {
+    // Keys, grants and the bound copy of a download another device deleted
+    // (dynamic import: space-downloads imports this module).
+    void import("@/app/lib/space-downloads").then((m) => m.sweepRemovedDownloads(spaceId)).catch(() => {});
+  }
   return true;
 }
 

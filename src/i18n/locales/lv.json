@@ -3799,7 +3799,6 @@
     "publicUrlStatusActive": "Aktīvs",
     "publicUrlStatusRejected": "Pieteikums noraidīts",
     "publicUrlStatusRejectedHint": "Vari iesniegt jaunu pieteikumu.",
-    "visibilityLockedByUrl": "Šai mājai ir publiska URL — redzamību vairs nevar samazināt. Ja to vēlies, dzēs māju.",
     "publicUrlCopyUrl": "Kopēt URL",
     "publicUrlOpenWeb": "Atvērt tīmekļa vietnē",
     "publicUrlNotPublicHint": "Vispirms padari māju pilnībā publisku, tad vari pieprasīt URL.",

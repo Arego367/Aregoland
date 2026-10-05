@@ -42,18 +42,36 @@ export const EMOJI_DATAURL_MAX_CHARS = 256 * 1024;
 // wird — verhindert, dass ein manipuliertes Mitglied beliebig viele Bilder in
 // den Speicher der anderen flutet.
 export const MAX_CUSTOM_EMOJIS_PER_SPACE = 200;
+// Total cap over all accepted dataURLs of one house. Per-emoji cap × count
+// alone would allow ~50 MB into localStorage; real 128px emojis are 15-30 KB,
+// so 200 of them stay below 6 MB. Entries beyond the cap are dropped (first win).
+export const MAX_CUSTOM_EMOJIS_TOTAL_CHARS = 8 * 1024 * 1024;
+
+// The data URL itself says what it is; the separate `mime` field is only a
+// claim. Accept PNG/WEBP base64 data URLs and take the type FROM the URL.
+const EMOJI_DATAURL_SHAPE = /^data:(image\/(?:png|webp));base64,[A-Za-z0-9+/]+={0,2}$/;
+
+/** Type of a PNG/WEBP base64 data URL, or null when it is anything else. */
+export function emojiDataUrlMime(dataUrl: string): "image/png" | "image/webp" | null {
+  const m = EMOJI_DATAURL_SHAPE.exec(dataUrl);
+  return m ? (m[1] as "image/png" | "image/webp") : null;
+}
 
 // 239c: Empfangenen Emoji-Sync härten — analog zu sanitizeAppearance (194b).
 // Der Sync-Sender ist jedes Mitglied; ohne diese Prüfung könnte ein
 // manipuliertes Mitglied mit hochgesetzter Version beliebig große/viele Bilder
 // in den localStorage aller Mitglieder schreiben (Speicher-Flutung). Wir
-// nehmen nur wohlgeformte Einträge an: gültiger Shortcode, Mime png/webp,
-// imageData als begrenzte data:-URL. Doppelte Shortcodes werden verworfen
-// (erster gewinnt), die Liste auf MAX_CUSTOM_EMOJIS_PER_SPACE gekappt.
+// nehmen nur wohlgeformte Einträge an: gültiger Shortcode, imageData als
+// begrenzte PNG/WEBP-base64-data:-URL. The type is taken FROM the data URL:
+// older clients stored mime "image/webp" for a PNG that Safari/WebKit encoded
+// instead (no WEBP encoder), and those entries must survive, not be dropped.
+// Doppelte Shortcodes werden verworfen (erster gewinnt), die Liste auf
+// MAX_CUSTOM_EMOJIS_PER_SPACE und MAX_CUSTOM_EMOJIS_TOTAL_CHARS gekappt.
 export function sanitizeCustomEmojis(raw: unknown, spaceId: string): SpaceCustomEmoji[] {
   if (!Array.isArray(raw)) return [];
   const out: SpaceCustomEmoji[] = [];
   const seenShortcodes = new Set<string>();
+  let totalChars = 0;
   for (const item of raw) {
     if (out.length >= MAX_CUSTOM_EMOJIS_PER_SPACE) break;
     if (!item || typeof item !== "object") continue;
@@ -61,14 +79,15 @@ export function sanitizeCustomEmojis(raw: unknown, spaceId: string): SpaceCustom
     const shortcode = typeof e.shortcode === "string" ? e.shortcode : "";
     if (!EMOJI_SHORTCODE_PATTERN.test(shortcode)) continue;
     if (seenShortcodes.has(shortcode)) continue;
-    const mime = typeof e.mime === "string" ? e.mime : "";
-    if (mime !== "image/png" && mime !== "image/webp") continue;
     const imageData = typeof e.imageData === "string" ? e.imageData : "";
-    if (!imageData.startsWith("data:image/")) continue;
     if (imageData.length > EMOJI_DATAURL_MAX_CHARS) continue;
+    const mime = emojiDataUrlMime(imageData);
+    if (!mime) continue;
+    if (totalChars + imageData.length > MAX_CUSTOM_EMOJIS_TOTAL_CHARS) continue;
     const id = typeof e.id === "string" && e.id ? e.id : "";
     if (!id) continue;
     seenShortcodes.add(shortcode);
+    totalChars += imageData.length;
     out.push({
       id,
       spaceId,
@@ -181,7 +200,11 @@ export async function resizeEmojiImage(file: File): Promise<{ dataUrl: string; m
     ctx.drawImage(img, 0, 0, w, h);
     const outMime = file.type === "image/webp" ? "image/webp" : "image/png";
     const dataUrl = canvas.toDataURL(outMime, 0.92);
-    return { dataUrl, mime: outMime };
+    // A browser without WEBP encoding silently returns PNG — record the type
+    // the data URL really has, or the receiver's sanitize drops the emoji.
+    const realMime = emojiDataUrlMime(dataUrl);
+    if (!realMime) return null;
+    return { dataUrl, mime: realMime };
   } catch {
     return null;
   } finally {

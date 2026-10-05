@@ -263,8 +263,10 @@ ok('ein zweiter Lauf wirft nichts mehr weg (idempotent)',
 
 // ── 7) Der zweite Weg: die Raum-Aufgaben ────────────────────────────────────
 
+// A complete task as the app builds it — the receiver checks the shape.
 const aufgabe = (id, titel) => ({
-  id, spaceId: SPACE, title: titel, createdAt: jetzt, updatedAt: jetzt,
+  id, spaceId: SPACE, title: titel, assignedTo: [], status: 'open', proofRequired: false,
+  proofVisibility: 'requester_and_assignee', tags: [], createdBy: GRUENDER, createdAt: jetzt, updatedAt: jetzt,
 });
 
 handleRoomTaskUpsert({ _t: 'room_task_upsert', spaceId: SPACE, task: aufgabe('t-1', 'Von einem Fremden') }, RAUS);

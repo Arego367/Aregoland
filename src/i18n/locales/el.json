@@ -3802,7 +3802,6 @@
     "publicUrlStatusActive": "Ενεργό",
     "publicUrlStatusRejected": "Η αίτηση απορρίφθηκε",
     "publicUrlStatusRejectedHint": "Μπορείς να υποβάλεις νέα αίτηση.",
-    "visibilityLockedByUrl": "Αυτός ο χώρος έχει δημόσιο URL — η ορατότητα δεν μπορεί πλέον να μειωθεί. Αν το θέλεις αυτό, διάγραψε τον χώρο.",
     "publicUrlCopyUrl": "Αντιγραφή URL",
     "publicUrlOpenWeb": "Άνοιγμα στον ιστότοπο",
     "publicUrlNotPublicHint": "Κάνε πρώτα τον χώρο πλήρως δημόσιο, μετά μπορείς να ζητήσεις URL.",

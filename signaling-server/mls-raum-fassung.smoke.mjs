@@ -94,7 +94,9 @@ process.env.DB_PATH = TEST_DB;
 process.env.PORT = String(TEST_PORT);
 process.env.NODE_ENV = 'test';
 process.env.S3_BUCKET = '';
-process.env.AREGOLAND_ACCOUNT_FSK = JSON.stringify({ [gruender.id]: 18 });
+// 2945o: the anchored house is gated by its level ({18}) — the member devices
+// need a level too, or the house rooms would cut them for their age.
+process.env.AREGOLAND_ACCOUNT_FSK = JSON.stringify(Object.fromEntries([gruender, ...geraete].map((x) => [x.id, 18])));
 
 await import('./server.js');
 

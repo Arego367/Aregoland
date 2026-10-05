@@ -64,7 +64,7 @@ import { createGroupWithCard, GROUP_CREATED_BY_APPROVAL_EVENT } from "@/app/lib/
 import { applyHeldGroupInvitation } from "@/app/lib/group-invitation-apply";
 import { admitGuardianGrant, contactGrantSubject, calendarGrantSubject, spaceJoinGrantSubject, groupJoinGrantSubject, groupCreateGrantSubject } from "@/app/lib/guardian-grant-ledger";
 import { admitGuardianSetting } from "@/app/lib/guardian-setting-admission";
-import { removeSpaceJoinWish } from "@/app/lib/space-join-guardian";
+import { removeSpaceJoinWish, hasAboveLevelSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { savePendingRequest } from "@/app/lib/spaces-api";
 import { localWriteRejections, writeLocal } from "@/app/lib/local-store";
 import { PROFILE_KEY } from "@/app/lib/own-profile-sync";
@@ -1645,7 +1645,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // 1291: Das Pre-Key-Bündel des Kindes nur durchreichen — beurteilt wird es
     // beim Gründer gegen die Kind-Kennung, nicht hier (**S17**).
     const bundle = msg.bundle && typeof msg.bundle === 'object' ? msg.bundle : undefined;
-    addPendingChildSpaceJoinRequest({ childId, spaceId, spaceName, gruenderId, sealed, bundle });
+    // 2945ao: whether the house lies above the child's level — only shown on the card.
+    const aboveLevel = msg.above_level === true;
+    addPendingChildSpaceJoinRequest({ childId, spaceId, spaceName, gruenderId, sealed, bundle, ...(aboveLevel ? { aboveLevel } : {}) });
     showFlashToast(
       i18n.t('guardianNotice.aboutChild.spaceJoinRequest', { name: getChildDisplayName(childId) }),
       'orange',
@@ -1937,7 +1939,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!identity) { logGuardianAnswerIn(SORTE, 'no_identity'); return; }
     // 987: Ab FSK 12 entscheidet das Kind selbst, welchem Haus es beitritt —
     // eine Verwalter-Zusage wird nicht mehr übernommen, auch echt signiert nicht.
-    if (isChildSelfDetermined()) {
+    // 2945ak: außer für ein Haus über seiner Stufe, um das dieses Gerät seinen
+    // Verwalter selbst gebeten hat — dort ist der Verwalter der Weg hinein.
+    if (isChildSelfDetermined() && !hasAboveLevelSpaceJoinWish(typeof msg.space_id === 'string' ? msg.space_id : '')) {
       console.warn('[987] child_space_join_approved verworfen — ab FSK 12 entscheidet das Kind selbst über seine Häuser');
       logGuardianAnswerIn(SORTE, 'self_determined');
       return;

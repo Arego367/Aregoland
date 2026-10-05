@@ -54,13 +54,14 @@ import {
   putSpaceDownloadFile, fetchSpaceDownloadContent,
   buildSpaceDownload, saveSpaceDownload, removeSpaceDownload,
   setSpaceDownloadPublic, sealSpaceDownload, newSpaceDownloadId,
-  downloadSealIsValid,
+  downloadSealIsValid, dropSpaceDownloadObjects, dropSupersededDownloadObjects,
+  sweepRemovedDownloads,
   type SpaceIndexDownloadRecord, type SpaceDownloadAccess,
 } from '@/app/lib/space-downloads';
 import {
   grantDownloadAccess, revokeDownloadAccess, listDownloadGrants,
   distributeDownloadEntitlements, requestDownloadEntitlements,
-  ENTITLEMENTS_CHANGED_EVENT,
+  ENTITLEMENTS_CHANGED_EVENT, DownloadKeyNotStoredError,
 } from '@/app/lib/space-download-entitlements';
 import { requestSpaceCloudIndex } from '@/app/lib/space-cloud-index-sync';
 import { broadcastPublicDownloads } from '@/app/lib/space-download-publish';
@@ -157,6 +158,7 @@ export default function SpaceDownloadsTab({
   // Öffentlich-Schalter und Berechtigungen
   const [publicTarget, setPublicTarget] = useState<SpaceIndexDownloadRecord | null>(null);
   const [grantTarget, setGrantTarget] = useState<SpaceIndexDownloadRecord | null>(null);
+  const [grantError, setGrantError] = useState(false);
 
   // Gebundene Ablage: was liegt auf DIESEM Gerät, und was ist gerade offen.
   const [onDevice, setOnDevice] = useState<Set<string>>(() => new Set());
@@ -195,6 +197,21 @@ export default function SpaceDownloadsTab({
     };
     window.addEventListener(DOWNLOAD_STORE_ISSUE_EVENT, onIssue);
     return () => window.removeEventListener(DOWNLOAD_STORE_ISSUE_EVENT, onIssue);
+  }, [spaceId]);
+
+  // Hat ein ANDERES Gerät einen Eintrag gelöscht, nimmt der Index nur den
+  // Datensatz heraus. Schlüssel, Berechtigungen und die gebundene Ablage dieses
+  // Geräts räumen wir hier nach — beim Öffnen und bei jeder Änderung der Liste.
+  useEffect(() => {
+    let alive = true;
+    const sweep = () => {
+      void sweepRemovedDownloads(spaceId)
+        .then((n) => { if (alive && n > 0) setVersion((v) => v + 1); })
+        .catch(() => { /* kein IndexedDB (SSR/Test) — beim nächsten Mal */ });
+    };
+    sweep();
+    window.addEventListener(DOWNLOADS_CHANGED, sweep);
+    return () => { alive = false; window.removeEventListener(DOWNLOADS_CHANGED, sweep); };
   }, [spaceId]);
 
   useEffect(() => {
@@ -275,6 +292,7 @@ export default function SpaceDownloadsTab({
     if (err instanceof RoomCloudAccessDeniedError) return t('spaceDownloads.errNotAllowed');
     if (err instanceof AppLockedError) return t('spaceDownloads.errAppLocked');
     if (err instanceof NoEntitlementError) return t('spaceDownloads.errNoEntitlement');
+    if (err instanceof DownloadKeyNotStoredError) return t('spaceDownloads.errKeyNotStored');
     if (err instanceof ContentTooLargeError) {
       return t('spaceDownloads.errTooLarge', {
         size: formatBytes(err.sizeBytes), limit: formatBytes(err.limitBytes),
@@ -307,10 +325,13 @@ export default function SpaceDownloadsTab({
       let chunkBytes = existing?.chunkBytes ?? 0;
       let fileName = existing?.fileName ?? '';
       let mimeType = existing?.mimeType ?? 'application/octet-stream';
+      let uploaded: Parameters<typeof dropSpaceDownloadObjects>[0] | null = null;
 
       if (fFile) {
         // Die Datei geht als Blob weiter, nicht als Speicher-Block: gelesen wird
         // abschnittsweise, und über 2 GB gäbe es den Block gar nicht (1215a).
+        // Beim ERSETZEN landet sie unter einem frischen Schlüssel; die alte
+        // Fassung bleibt liegen, bis der neue Datensatz gespeichert ist.
         const put = await putSpaceDownloadFile({
           spaceId, entryId, access: fAccess, file: fFile,
           mimeType: fFile.type || 'application/octet-stream',
@@ -325,6 +346,10 @@ export default function SpaceDownloadsTab({
         entryKeyId = fAccess === 'bound' ? (put.entryKey?.keyId ?? null) : null;
         fileName = fFile.name;
         mimeType = fFile.type || 'application/octet-stream';
+        uploaded = {
+          spaceId, storageProvider, storageKey, sizeBytes,
+          ...(chunkBytes ? { chunkBytes } : {}),
+        };
       } else if (existing && fAccess !== existing.access) {
         // Die Sorte lässt sich nicht ohne die Bytes umstellen: offen heißt
         // Klartext im Speicher, gebunden heißt verschlüsselt — dazwischen liegt
@@ -346,8 +371,19 @@ export default function SpaceDownloadsTab({
         createdByDeviceId: existing?.createdByDeviceId ?? actorDeviceId,
         createdAt: existing?.createdAt,
       });
-      const seal = await sealSpaceDownload(draft);
-      saveSpaceDownload(seal ? { ...draft, seal } : draft, existing ? 'update' : 'add');
+      try {
+        const seal = await sealSpaceDownload(draft);
+        saveSpaceDownload(seal ? { ...draft, seal } : draft, existing ? 'update' : 'add');
+      } catch (err) {
+        // Kein Datensatz → die eben hochgeladenen Bytes zeigt niemand an. Weg
+        // damit (nur die NEUEN; die alte Fassung ist unberührt).
+        if (uploaded) await dropSpaceDownloadObjects(uploaded).catch(() => {});
+        throw err;
+      }
+      // Erst jetzt, mit gespeichertem Datensatz, gehen die alten Objekte. Die
+      // Funktion liest die Ablage selbst nach und lässt alles liegen, wenn sie
+      // noch auf die alte Fassung zeigt.
+      if (existing && uploaded) void dropSupersededDownloadObjects(existing).catch(() => {});
       if (fAccess === 'bound') void distributeDownloadEntitlements(spaceId, entryId);
       setFormOpen(false);
       resetForm();
@@ -434,13 +470,21 @@ export default function SpaceDownloadsTab({
     }
   }, [explain, isFounder, spaceId]);
 
-  const handleTogglePublic = useCallback((entry: SpaceIndexDownloadRecord, next: boolean) => {
-    const saved = setSpaceDownloadPublic(entry.id, next);
-    if (!saved) setError(t('spaceDownloads.errPublicRefused'));
-    setPublicTarget(null);
-    setVersion((v) => v + 1);
+  const handleTogglePublic = useCallback(async (entry: SpaceIndexDownloadRecord, next: boolean) => {
+    // Das Siegel wird dabei voll geprüft (Krypto) — das dauert einen Moment.
+    setBusy(entry.id);
+    try {
+      const saved = await setSpaceDownloadPublic(entry.id, next);
+      if (!saved) setError(t('spaceDownloads.errPublicRefused'));
+    } catch (err) {
+      setError(explain(err));
+    } finally {
+      setBusy(null);
+      setPublicTarget(null);
+      setVersion((v) => v + 1);
+    }
     void broadcastPublicDownloads(spaceId);
-  }, [t, spaceId]);
+  }, [t, explain, spaceId]);
 
   const menuFor = useCallback((entry: SpaceIndexDownloadRecord): AppMenuAction[] => {
     const actions: AppMenuAction[] = [];
@@ -759,8 +803,9 @@ export default function SpaceDownloadsTab({
           </DialogClose>
           <Button
             variant={publicTarget?.publicListed ? 'ghost' : 'primary'}
-            onClick={() => publicTarget && handleTogglePublic(publicTarget, !publicTarget.publicListed)}
-            disabled={!publicTarget || (!publicTarget.publicListed && sealOk[publicTarget.id] !== true)}
+            onClick={() => { if (publicTarget) void handleTogglePublic(publicTarget, !publicTarget.publicListed); }}
+            disabled={!publicTarget || busy === publicTarget.id
+              || (!publicTarget.publicListed && sealOk[publicTarget.id] !== true)}
           >
             {publicTarget?.publicListed ? t('spaceDownloads.unpublish') : t('spaceDownloads.publishConfirm')}
           </Button>
@@ -768,7 +813,7 @@ export default function SpaceDownloadsTab({
       </CenteredDialog>
 
       {/* Wer darf einen gebundenen Eintrag öffnen */}
-      <CenteredDialog open={grantTarget != null} onClose={() => setGrantTarget(null)}>
+      <CenteredDialog open={grantTarget != null} onClose={() => { setGrantTarget(null); setGrantError(false); }}>
         <DialogTitle className="text-lg font-bold text-fg mb-1">
           {t('spaceDownloads.grantsTitle')}
         </DialogTitle>
@@ -788,13 +833,12 @@ export default function SpaceDownloadsTab({
                   <Toggle
                     checked={granted}
                     onChange={(next) => {
-                      if (next) {
-                        grantDownloadAccess({
+                      const ok = next
+                        ? grantDownloadAccess({
                           spaceId, entryId: grantTarget.id, memberDeviceId: m.deviceId,
-                        });
-                      } else {
-                        revokeDownloadAccess(spaceId, grantTarget.id, m.deviceId);
-                      }
+                        })
+                        : revokeDownloadAccess(spaceId, grantTarget.id, m.deviceId);
+                      setGrantError(!ok);
                       void distributeDownloadEntitlements(spaceId, grantTarget.id);
                       setVersion((v) => v + 1);
                     }}
@@ -804,6 +848,9 @@ export default function SpaceDownloadsTab({
               );
             })}
         </div>
+        {grantError && (
+          <NoticeBox tone="danger" className="mt-3">{t('spaceDownloads.errGrantNotStored')}</NoticeBox>
+        )}
         <NoticeBox tone="info" className="mt-3">{t('spaceDownloads.grantsRevokeHint')}</NoticeBox>
         <div className="flex justify-end mt-4">
           <DialogClose asChild>

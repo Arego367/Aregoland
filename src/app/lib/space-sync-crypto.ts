@@ -56,6 +56,13 @@ async function loadSignal() {
   return import("@/app/lib/signal");
 }
 
+/** Same base64 form as `LocalSignalBundle.signalIdentityKey` (key-manager). */
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary);
+}
+
 /**
  * Sender-Pfad: verschlüsselt `payload` für `targetUserId` über die
  * 1:1-libsignal-Session. Gibt `null` zurück, wenn keine Session aufgebaut werden
@@ -92,7 +99,10 @@ export async function encryptSpaceSync<T extends SpaceSyncWire = SpaceSyncPayloa
 /**
  * Empfänger-Pfad: entschlüsselt einen über die Inbox zugestellten
  * Voll-Sync-Envelope zurück in die `SpaceSyncPayload`. Gibt `null` zurück, wenn
- * der Envelope fehlt, vom eigenen Konto stammt oder beschädigt ist.
+ * der Envelope fehlt, vom eigenen Konto stammt oder beschädigt ist — und (2945)
+ * wenn ein Erstkontakt (PreKeyWhisperMessage) einen Identitäts-Schlüssel trägt,
+ * der nicht zum gelernten, selbst-zertifizierenden Bundle der genannten
+ * Absender-ID passt. Erst damit ist `sender_device_id` an den Absender gebunden.
  */
 export async function decryptSpaceSync<T extends SpaceSyncWire = SpaceSyncPayload>(
   raw: { sender_device_id?: unknown; signal_message?: unknown } | null | undefined,
@@ -111,6 +121,27 @@ export async function decryptSpaceSync<T extends SpaceSyncWire = SpaceSyncPayloa
   }
   try {
     const signal = await loadSignal();
+    // 2945: bind a FIRST-CONTACT message to its claimed sender before the
+    // library sees it. A PreKeyWhisperMessage (type 3) builds a session for
+    // whatever `sender_device_id` the envelope names, and libsignal 0.0.16 does
+    // not enforce `isTrustedIdentity` on that path (see
+    // `preKeyMessageIdentityKey`) — anyone with our bundle could otherwise open
+    // a session "as the founder" and every consumer of `encSender` would believe
+    // it. The identity key in the message must be the one in the
+    // self-certifying bundle we learned for exactly that id (device id = hash of
+    // the account key, bundle signed by it). No learned bundle → no first
+    // contact; the sender's next attempt succeeds once the bundle has travelled
+    // (meta line, join answer, roster). A type-1 message cannot be forged
+    // without the session keys, so it needs no extra check.
+    if (signalMessage.type === 3) {
+      const claimed = signal.preKeyMessageIdentityKey(signalMessage.body);
+      const learned = await signal.getLearnedBundle(senderId);
+      if (!claimed || !learned || learned.deviceId !== senderId
+        || bytesToBase64(claimed) !== learned.signalIdentityKey) {
+        console.warn("[space-sync] Erstkontakt ohne passendes Bundle verworfen von", senderId);
+        return null;
+      }
+    }
     const identity = await signal.initializeSignal();
     const session = signal.getSessionCipher(identity.store, senderId, 1);
     const json = await signal.signalDecrypt(session, {

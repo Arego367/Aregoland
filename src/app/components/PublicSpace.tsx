@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   Calendar, Globe, Users, MapPin, Clock, Info, MessageSquare,
-  Download, ShieldCheck, Fingerprint,
+  Download, Shield, Fingerprint,
 } from "lucide-react";
 import { MediaScrim } from "./MediaOverlay";
 import Button from "./Button";
@@ -36,6 +36,12 @@ import NoticeBox from "./NoticeBox";
 
 interface PublicSpaceData {
   slug: string;
+  /**
+   * A RESTING page (the founder put it to sleep): the server answers
+   * `{ slug, dormant: true }` with no content at all — not a 404, because
+   * the address is still reserved for its founder.
+   */
+  dormant?: boolean;
   space: {
     id: string;
     name: string;
@@ -324,6 +330,35 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
     );
   }
 
+  // 2945: A failed load is said as such BEFORE the not-found guard. With the
+  // error checked after it, `data` was always null on a network or server
+  // error, so a visitor on a flaky line or during a 5xx read "Diese Seite
+  // existiert nicht" for a page that exists.
+  if (error === "network_error" || error === "server_error") {
+    return (
+      <div className="min-h-screen bg-background text-fg font-sans flex flex-col items-center justify-center px-6 text-center">
+        <p className="text-sm text-fg-muted">Konnte das Haus nicht laden. Bitte später erneut versuchen.</p>
+      </div>
+    );
+  }
+
+  // 2945: A resting page is not a missing one — the address stays reserved
+  // for its founder and can come back. It carries no content and no name.
+  if (!error && data?.dormant) {
+    return (
+      <div className="min-h-screen bg-background text-fg font-sans flex flex-col items-center justify-center px-6 text-center">
+        <div className="w-16 h-16 rounded-full bg-surface-2 flex items-center justify-center mb-4">
+          <Globe size={28} className="text-fg-muted" aria-hidden="true" />
+        </div>
+        <h1 className="text-xl font-bold mb-2">Diese Seite ruht gerade</h1>
+        <p className="text-sm text-fg-muted max-w-xs">
+          Die URL <span className="font-mono text-fg-muted">aregoland.eu/{slug}</span> ist reserviert, aber im Moment nicht online.
+        </p>
+        <a href="/" className="mt-6 text-sm text-accent hover:text-accent underline">Zurück zu Aregoland</a>
+      </div>
+    );
+  }
+
   if (error === "not_found" || !data || !data.space) {
     return (
       <div className="min-h-screen bg-background text-fg font-sans flex flex-col items-center justify-center px-6 text-center">
@@ -352,9 +387,14 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
   // Ein Server ohne die Card-6.94-Welle liefert das Feld noch nicht — dann ist
   // der Bereich leer statt kaputt.
   const downloads = data.downloads ?? [];
+  const now = Date.now();
   const upcomingEvents = events
     .map((e) => ({ ...e, ts: Date.parse(`${e.event_date}T${e.event_time ?? "00:00"}`) }))
     .filter((e) => Number.isFinite(e.ts))
+    // The server sends every public event; "Termine" shows what is still to
+    // come. An event stays listed through its day; a recurring one (rrule)
+    // stays, since its next date is not computed here.
+    .filter((e) => !!e.rrule || Date.parse(`${e.event_date}T23:59:59`) >= now)
     .sort((a, b) => a.ts - b.ts);
 
   // Termine und Dateien haben ihre eigenen Wege (calendar-broadcast,
@@ -588,15 +628,15 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
                         <Fingerprint size={10} aria-hidden="true" />SHA-256
                       </p>
                       <p className="text-[10px] text-fg-muted font-mono break-all leading-relaxed">{d.content_hash}</p>
-                      {/* „Signiert vom Haus" nennt jetzt auch das HAUS: die
-                          AL-H-ID, die der Server nachschlägt. Bis 1421 stand
-                          hier die Geräte-Kennung des Gründers aus dem Siegel —
-                          der einzige Mensch, der auf dieser Seite vorkam. */}
+                      {/* The line names the HOUSE (the AL-H-ID the server looks
+                          up), never a person's device ID. It says that a seal is
+                          there, not that it is valid: this page does not verify
+                          it (no green check, no "signed by" claim). */}
                       {hasSeal(d.seal_json) && space.al_h_id && (
                         <p className="text-[11px] text-fg-muted flex items-start gap-1.5 pt-1">
-                          <ShieldCheck size={12} className="text-icon-green shrink-0 mt-0.5" aria-hidden="true" />
+                          <Shield size={12} className="text-fg-muted shrink-0 mt-0.5" aria-hidden="true" />
                           <span>
-                            Signiert vom Haus <span className="font-mono break-all">{space.al_h_id}</span>
+                            Trägt ein Siegel für das Haus <span className="font-mono break-all">{space.al_h_id}</span> — diese Seite prüft es nicht nach.
                           </span>
                         </p>
                       )}

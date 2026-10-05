@@ -54,6 +54,7 @@ import { encryptForRecipient, decryptFromSender } from '@/app/lib/cross-owner-cr
 import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { loadSpaces, memberRoleList, memberHasDevice } from '@/app/lib/spaces-domain';
+import { isSpaceMemberDevice } from '@/app/lib/space-member-gate';
 
 /** UI-Reaktivität: feuert, wenn ein empfangener Grant gecacht wurde — die
  *  offene Wolke-Ansicht prüft dann `loadUsableDelegation` neu (Knöpfe frei). */
@@ -137,13 +138,28 @@ async function unwrapGrant(
 }
 
 export interface DistributeDelegationResult {
-  /** Empfänger, an die der Grant verteilt wurde (live P2P gepusht). */
+  /** Empfänger, bei denen die Zustellung bestätigt ist (Haus-Sync `ok`). */
   delivered: string[];
   /** Empfänger ohne gelernten P-256-Schlüssel (nie zusammen online) — die
    *  Verteilung folgt automatisch, sobald sie einmal online waren. Die UI
    *  (Schritt 4) zeigt das an, statt einen Fehler zu werfen. */
   skippedNoKey: string[];
+  /** Key learned, but the grant could not be built or sent (offline, no
+   *  session, rejected). The member's catch-up request fetches it. */
+  failed: string[];
 }
+
+/** The envelope a delegation message arrived in: its house and the
+ *  libsignal-authenticated sender. */
+export interface CloudDelegationEnvelope {
+  spaceId: string;
+  senderDeviceId: string;
+}
+
+/** A request of the same device is answered at most this often — each answer
+ *  signs and wraps a fresh grant. */
+const REQUEST_ANSWER_INTERVAL_MS = 30 * 1000;
+const lastAnswered = new Map<string, number>();
 
 /**
  * Gründer-Pfad. Stellt pro Empfänger einen EIGENEN Grant aus, wrappt ihn per
@@ -171,6 +187,7 @@ export async function distributeDelegation(args: {
 
   const delivered: string[] = [];
   const skippedNoKey: string[] = [];
+  const failed: string[] = [];
 
   for (const recipient of recipients) {
     let recipientPublicKeyJwk: JsonWebKey;
@@ -184,19 +201,28 @@ export async function distributeDelegation(args: {
       continue;
     }
 
-    const grant = await createDelegationGrant({
-      spaceId,
-      granteeDeviceId: recipient,
-      capabilities,
-      ttlDays: args.ttlDays,
-      signingKey,
-      founderDeviceId,
-      founderPublicKeyJwk,
-    });
-    const wrapped = await wrapGrantForRecipient(grant, recipient, recipientPublicKeyJwk);
+    let wrapped: string;
+    try {
+      const grant = await createDelegationGrant({
+        spaceId,
+        granteeDeviceId: recipient,
+        capabilities,
+        ttlDays: args.ttlDays,
+        signingKey,
+        founderDeviceId,
+        founderPublicKeyJwk,
+      });
+      wrapped = await wrapGrantForRecipient(grant, recipient, recipientPublicKeyJwk);
+    } catch (err) {
+      console.warn('[delegation] Nachweis bauen/wrappen fehlgeschlagen', err);
+      failed.push(recipient);
+      continue;
+    }
 
-    // Live-Push über die Haus-Sync (fire-and-forget; wer offline ist, holt beim
-    // nächsten Raum-Öffnen über requestSpaceCloudDelegation nach).
+    // Live-Push über die Haus-Sync. Als zugestellt zählt nur, was der Haus-Sync
+    // bestätigt — sonst stand ein nie gesendeter Nachweis im Merker als
+    // ausgestellt und die Auto-Erneuerung hielt den Empfänger für bedient. Wer
+    // offline ist, holt beim nächsten Raum-Öffnen über requestSpaceCloudDelegation nach.
     const message: CloudDelegationMessage = {
       kind: 'cloud-delegation',
       space_id: spaceId,
@@ -205,11 +231,12 @@ export async function distributeDelegation(args: {
       set_by: founderDeviceId,
       set_at: setAt,
     };
-    sendSpaceSync(recipient, message).catch(() => {});
-    delivered.push(recipient);
+    const res = await sendSpaceSync(recipient, message).catch(() => null);
+    if (res?.ok) delivered.push(recipient);
+    else failed.push(recipient);
   }
 
-  return { delivered, skippedNoKey };
+  return { delivered, skippedNoKey, failed };
 }
 
 /**
@@ -228,11 +255,21 @@ export async function applyIncomingCloudDelegation(
   message: CloudDelegationSyncMessage,
   myDeviceId: string,
   myPrivateKeyJwk: JsonWebKey,
+  envelope?: CloudDelegationEnvelope,
 ): Promise<boolean> {
   if (!message || !message.space_id) return false;
+  // With the envelope (the dispatcher passes it): the house is the envelope's
+  // and the sender a current member — the request is answered to the
+  // AUTHENTICATED sender, never to `requester_id` from the body.
+  if (envelope) {
+    const sender = (envelope.senderDeviceId ?? '').trim();
+    if (!envelope.spaceId || message.space_id !== envelope.spaceId) return false;
+    if (!sender || sender === myDeviceId || !isSpaceMemberDevice(envelope.spaceId, sender)) return false;
+  }
   if ('op' in message) {
     if (message.op !== 'request') return false;
-    await respondToDelegationRequest(message.space_id, message.requester_id, myDeviceId);
+    const requester = envelope ? envelope.senderDeviceId.trim() : message.requester_id;
+    await respondToDelegationRequest(message.space_id, requester, myDeviceId);
     return true;
   }
   if (message.grantee_device_id !== myDeviceId) return false;
@@ -303,6 +340,11 @@ async function respondToDelegationRequest(
   const requesterRoles = memberRoleList(requester);
   const allowed = policy.roles.some((r) => requesterRoles.includes(r));
   if (!allowed) return;
+  const throttleKey = `${spaceId}|${requesterId}`;
+  const now = Date.now();
+  if (now - (lastAnswered.get(throttleKey) ?? 0) < REQUEST_ANSWER_INTERVAL_MS) return;
+  if (lastAnswered.size > 500) lastAnswered.clear();
+  lastAnswered.set(throttleKey, now);
 
   const identity = loadIdentity();
   if (!identity?.publicKeyJwk) return;

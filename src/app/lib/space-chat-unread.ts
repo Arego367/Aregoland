@@ -22,7 +22,7 @@
  * Rein lokal (localStorage), kein Server, kein Netz.
  */
 
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
 const READ_KEY = localKey("aregoland_space_chat_read", {
   stays: "device",
   why: "Bis wann DIESES Gerät einen Haus-Kanal gelesen hat.",
@@ -56,11 +56,25 @@ const GAP_KEY = localKey("aregoland_space_chat_gap", {
 
 type ReadMap = Record<string, string>; // channelId → ISO-Zeit des letzten Lesens
 
+/**
+ * How far into the future a time may lie before it counts as untrustworthy.
+ * Message times come from the author's clock (and are free to set for a
+ * modified client): a read mark at a far-future time would silence the dot of
+ * the channel for good, every later message being "older" than the mark.
+ * Ten minutes absorb ordinary clock drift between devices.
+ */
+const MAX_FUTURE_SKEW_MS = 10 * 60 * 1000;
+
+/** A parsed time clamped to "now + skew" — `NaN` stays `NaN`. */
+function clampToNow(ms: number, now: number = Date.now()): number {
+  return Number.isNaN(ms) ? ms : Math.min(ms, now + MAX_FUTURE_SKEW_MS);
+}
+
 function loadReadMap(): ReadMap {
   if (typeof localStorage === "undefined") return {};
   try {
-    const raw = JSON.parse(localStorage.getItem(READ_KEY) ?? "{}");
-    return raw && typeof raw === "object" ? (raw as ReadMap) : {};
+    const raw = JSON.parse(readLocal(READ_KEY) ?? "{}");
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as ReadMap) : {};
   } catch {
     return {};
   }
@@ -81,9 +95,16 @@ function saveReadMap(map: ReadMap): void {
 export function markChannelRead(channelId: string, upTo?: string): void {
   if (!channelId) return;
   const map = loadReadMap();
-  const next = upTo && !Number.isNaN(Date.parse(upTo)) ? upTo : new Date().toISOString();
+  const now = Date.now();
+  const parsed = upTo ? Date.parse(upTo) : NaN;
+  // Never further ahead than "now + skew" (see MAX_FUTURE_SKEW_MS).
+  const nextMs = Number.isNaN(parsed) ? now : clampToNow(parsed, now);
+  const next = new Date(nextMs).toISOString();
   const prev = map[channelId];
-  if (prev && Date.parse(prev) >= Date.parse(next)) return;
+  const prevMs = prev ? Date.parse(prev) : NaN;
+  // A stored mark beyond the allowed future (written before this clamp) is
+  // not a "newer" mark — it is overwritten, not kept.
+  if (!Number.isNaN(prevMs) && prevMs <= now + MAX_FUTURE_SKEW_MS && prevMs >= nextMs) return;
   map[channelId] = next;
   saveReadMap(map);
 }
@@ -91,7 +112,7 @@ export function markChannelRead(channelId: string, upTo?: string): void {
 /** Wann wurde dieser Kanal zuletzt gelesen? (ms, 0 = noch nie) */
 export function channelReadAt(channelId: string): number {
   const raw = loadReadMap()[channelId];
-  const ms = raw ? Date.parse(raw) : NaN;
+  const ms = clampToNow(raw ? Date.parse(raw) : NaN);
   return Number.isNaN(ms) ? 0 : ms;
 }
 
@@ -114,6 +135,10 @@ export function channelHasUnseen(channel: { id: string; lastMessageTime?: string
   if (!channel.lastMessageTime) return false;
   const last = Date.parse(channel.lastMessageTime);
   if (Number.isNaN(last)) return false;
+  // A channel time far in the future is no statement about "new since I read":
+  // it would light the dot for good (no read mark can legally reach it). It is
+  // ignored until a real message time replaces it.
+  if (last > Date.now() + MAX_FUTURE_SKEW_MS) return false;
   const read = channelReadAt(channel.id);
   if (read === 0) return false; // ungeseedet → erst seeden, dann vergleichen
   return last > read;
@@ -130,9 +155,8 @@ export function seedChannelRead(channels: readonly { id: string; lastMessageTime
   let changed = false;
   for (const ch of channels) {
     if (!ch?.id || map[ch.id]) continue;
-    map[ch.id] = ch.lastMessageTime && !Number.isNaN(Date.parse(ch.lastMessageTime))
-      ? ch.lastMessageTime
-      : new Date().toISOString();
+    const at = ch.lastMessageTime ? clampToNow(Date.parse(ch.lastMessageTime)) : NaN;
+    map[ch.id] = new Date(Number.isNaN(at) ? Date.now() : at).toISOString();
     changed = true;
   }
   if (changed) saveReadMap(map);
@@ -153,8 +177,8 @@ export function countUnseenChannels(
 function loadGapSet(): Record<string, true> {
   if (typeof localStorage === "undefined") return {};
   try {
-    const raw = JSON.parse(localStorage.getItem(GAP_KEY) ?? "{}");
-    return raw && typeof raw === "object" ? (raw as Record<string, true>) : {};
+    const raw = JSON.parse(readLocal(GAP_KEY) ?? "{}");
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, true>) : {};
   } catch {
     return {};
   }
@@ -179,7 +203,10 @@ export function channelHasGap(channelId: string): boolean {
   return !!channelId && !!loadGapSet()[channelId];
 }
 
-/** Lese-Marken und Lücken-Merker eines gelöschten Hauses/Kanals aufräumen. */
+/**
+ * Lese-Marken und Lücken-Merker eines gelöschten Hauses/Kanals aufräumen.
+ * Called by the purge (`space-purge.ts`: house leave and channel delete).
+ */
 export function forgetChannelRead(channelIds: readonly string[]): void {
   if (!channelIds?.length) return;
   const map = loadReadMap();

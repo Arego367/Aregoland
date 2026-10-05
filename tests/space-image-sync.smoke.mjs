@@ -57,6 +57,10 @@ function ok(cond, msg) {
 }
 
 const SPACE_ID = "space-image-sync-test";
+// Keys carry a UUID as last segment, like the upload path mints them.
+const U1 = "11111111-1111-4111-8111-111111111111";
+const U2 = "22222222-2222-4222-8222-222222222222";
+const U3 = "33333333-3333-4333-8333-333333333333";
 const FOUNDER = "founder@aregoland";
 
 // Realistische Alltagsgrößen (gemessen mit der echten Resize-Logik in echtem
@@ -96,10 +100,10 @@ localStorage.setItem("aregoland_space_custom_emojis", JSON.stringify({
 }));
 // Refs, wie sie der Upload-Pfad hinterlegt (Bytes liegen im Objekt-Speicher).
 saveSpaceImageRefs(SPACE_ID, {
-  icon: { storageKey: `space-images/${SPACE_ID}/icon-1`, keyB64: "k".repeat(44), ivB64: "i".repeat(16), size: 27_000, mime: "image/png", uploadedBy: FOUNDER, uploadedAt: "2026-07-01T00:00:00.000Z" },
-  emojiBundle: { storageKey: `space-images/${SPACE_ID}/bundle-1`, keyB64: "k".repeat(44), ivB64: "i".repeat(16), size: 230_000, mime: "application/json", count: 20, uploadedBy: FOUNDER, uploadedAt: "2026-07-01T00:00:00.000Z" },
-  iconLoadedKey: `space-images/${SPACE_ID}/icon-1`,
-  emojiLoadedKey: `space-images/${SPACE_ID}/bundle-1`,
+  icon: { storageKey: `space-images/${SPACE_ID}/${U1}`, keyB64: "k".repeat(44), ivB64: "i".repeat(16), size: 27_000, mime: "image/png", uploadedBy: FOUNDER, uploadedAt: "2026-07-01T00:00:00.000Z" },
+  emojiBundle: { storageKey: `space-images/${SPACE_ID}/${U2}`, keyB64: "k".repeat(44), ivB64: "i".repeat(16), size: 230_000, mime: "application/json", count: 20, uploadedBy: FOUNDER, uploadedAt: "2026-07-01T00:00:00.000Z" },
+  iconLoadedKey: `space-images/${SPACE_ID}/${U1}`,
+  emojiLoadedKey: `space-images/${SPACE_ID}/${U2}`,
 });
 
 // ── 2. Payload bauen und vermessen ──────────────────────────────────────────
@@ -110,7 +114,7 @@ ok(!json.includes("data:image/"), "Payload trägt keine einzige Bild-dataURL meh
 ok(payload.customEmojis === undefined, "customEmojis (inline-Base64) wird nicht mehr gesendet");
 ok(payload.appearance?.icon === undefined, "Bild-Icon reist nicht inline im appearance-Feld");
 ok(payload.appearance?.banner?.type === "color", "Banner-Farbe bleibt inline erhalten");
-ok(payload.spaceImages?.icon?.storageKey === `space-images/${SPACE_ID}/icon-1`, "Icon-Ref reist im spaceImages-Feld");
+ok(payload.spaceImages?.icon?.storageKey === `space-images/${SPACE_ID}/${U1}`, "Icon-Ref reist im spaceImages-Feld");
 ok(payload.spaceImages?.emojiBundle?.count === 20, "Emoji-Bündel-Ref (mit Anzahl) reist im spaceImages-Feld");
 // Vorher: dieses Haus (Icon + 20 Emojis inline) = ~347 KB. Schranke bewusst
 // hart: reist je ein Bild wieder inline mit, reißt sie sofort.
@@ -130,12 +134,25 @@ ok(sanitizeAppearance({ icon: { type: "image", value: iconDataUrl } })?.icon?.ty
   "sanitizeAppearance nimmt Alt-Client-Inline-Bild-Icon weiter an (Abwärtskompatibilität)");
 
 // ── 4. Ref-Härtung + Übernahme beim Empfänger ───────────────────────────────
-const goodRef = { storageKey: `space-images/${SPACE_ID}/icon-2`, keyB64: "k".repeat(44), ivB64: "i".repeat(16), size: 20_000, mime: "image/png", uploadedBy: FOUNDER, uploadedAt: "2026-07-02T00:00:00.000Z" };
+const goodRef = { storageKey: `space-images/${SPACE_ID}/${U3}`, keyB64: "k".repeat(44), ivB64: "i".repeat(16), size: 20_000, mime: "image/png", uploadedBy: FOUNDER, uploadedAt: "2026-07-02T00:00:00.000Z" };
 ok(sanitizeSpaceImageRef(goodRef, MAX_ENCRYPTED_IMAGE_BYTES, SPACE_ID)?.storageKey === goodRef.storageKey, "wohlgeformte Icon-Ref überlebt die Härtung");
 ok(sanitizeSpaceImageRef({ ...goodRef, size: MAX_ENCRYPTED_IMAGE_BYTES + 1 }, MAX_ENCRYPTED_IMAGE_BYTES, SPACE_ID) === undefined, "überdimensionierte Ref (size > Deckel) wird verworfen");
 ok(sanitizeSpaceImageRef({ ...goodRef, keyB64: "" }, MAX_ENCRYPTED_IMAGE_BYTES, SPACE_ID) === undefined, "Ref ohne Schlüssel wird verworfen");
-ok(sanitizeSpaceImageRef({ ...goodRef, storageKey: "space-images/anderes-haus/icon-2" }, MAX_ENCRYPTED_IMAGE_BYTES, SPACE_ID) === undefined, "Ref mit fremdem spaceId-Namensraum wird verworfen (kein Zugriff auf andere Häuser)");
-ok(sanitizeSpaceImageRef({ ...goodRef, storageKey: `room-task-attachments/${SPACE_ID}/x` }, MAX_ENCRYPTED_IMAGE_BYTES, SPACE_ID)?.storageKey.startsWith("room-task-attachments/"), "Plattform-Fallback-Namensraum (room-task-attachments/<spaceId>/) wird akzeptiert");
+ok(sanitizeSpaceImageRef({ ...goodRef, storageKey: `space-images/anderes-haus/${U3}` }, MAX_ENCRYPTED_IMAGE_BYTES, SPACE_ID) === undefined, "Ref mit fremdem spaceId-Namensraum wird verworfen (kein Zugriff auf andere Häuser)");
+ok(sanitizeSpaceImageRef({ ...goodRef, storageKey: `room-task-attachments/${SPACE_ID}/${U3}` }, MAX_ENCRYPTED_IMAGE_BYTES, SPACE_ID)?.storageKey.startsWith("room-task-attachments/"), "Plattform-Fallback-Namensraum (room-task-attachments/<spaceId>/<uuid>) wird akzeptiert");
+for (const bad of [
+  `space-images/${SPACE_ID}/../${U3}`,
+  `space-images/${SPACE_ID}/${U3}/../x`,
+  `space-images/${SPACE_ID}//${U3}`,
+  `space-images/${SPACE_ID}/${U3}/extra`,
+  `space-images/${SPACE_ID}/icon-2`,
+  `room-task-attachments/${SPACE_ID}/x`,
+  `other-prefix/${SPACE_ID}/${U3}`,
+]) {
+  ok(sanitizeSpaceImageRef({ ...goodRef, storageKey: bad }, MAX_ENCRYPTED_IMAGE_BYTES, SPACE_ID) === undefined, `Ref mit falsch geformtem Key wird verworfen: ${bad}`);
+}
+ok(sanitizeSpaceImageRef({ ...goodRef, folderId: "scfolder-abc" }, MAX_ENCRYPTED_IMAGE_BYTES, SPACE_ID)?.folderId === "scfolder-abc", "folderId der Ref überlebt die Härtung");
+ok(sanitizeSpaceImageRef({ ...goodRef, folderId: "../x" }, MAX_ENCRYPTED_IMAGE_BYTES, SPACE_ID)?.folderId === undefined, "falsch geformte folderId wird verworfen");
 ok(sanitizeEmojiBundleRef({ ...goodRef, mime: "application/json", count: 7 }, SPACE_ID)?.count === 7, "Bündel-Ref trägt die Anzahl durch die Härtung");
 
 const changed1 = applyIncomingImageRefs(SPACE_ID, { icon: goodRef });
@@ -146,6 +163,19 @@ const changed2 = applyIncomingImageRefs(SPACE_ID, { icon: goodRef });
 ok(changed2 === false, "unveränderte eingehende Ref meldet keine Änderung (kein unnötiges Nachladen)");
 const changed3 = applyIncomingImageRefs(SPACE_ID, undefined);
 ok(changed3 === true && loadSpaceImageRefs(SPACE_ID).icon === undefined, "Sync ohne Refs räumt die lokalen Refs (Sender hat keine Bilder mehr)");
+
+// ── 5. Eigene vs. empfangene Refs (Lösch-Recht nur für eigene Keys) ─────────
+const { rememberOwnImageKey, isOwnImageKey, forgetOwnImageKey } = await import("../src/app/lib/space-image-refs.ts");
+applyIncomingImageRefs(SPACE_ID, { icon: goodRef });
+ok(!isOwnImageKey(SPACE_ID, goodRef.storageKey), "empfangene Ref gilt nicht als eigener Upload (wird nie gelöscht)");
+rememberOwnImageKey(SPACE_ID, `space-images/${SPACE_ID}/${U1}`);
+ok(isOwnImageKey(SPACE_ID, `space-images/${SPACE_ID}/${U1}`), "selbst hochgeladener Key ist lokal vermerkt");
+applyIncomingImageRefs(SPACE_ID, { icon: { ...goodRef, storageKey: `space-images/${SPACE_ID}/${U2}` } });
+ok(isOwnImageKey(SPACE_ID, `space-images/${SPACE_ID}/${U1}`), "eingehender Sync lässt den Eigen-Vermerk stehen");
+const syncJson = JSON.stringify(buildSyncPayload(space, FOUNDER));
+ok(!syncJson.includes("ownKeys") && !syncJson.includes("FailedKey"), "Eigen-Vermerk und Fehl-Merker reisen nicht im Sync");
+forgetOwnImageKey(SPACE_ID, `space-images/${SPACE_ID}/${U1}`);
+ok(!isOwnImageKey(SPACE_ID, `space-images/${SPACE_ID}/${U1}`), "gelöschter eigener Key wird vergessen");
 
 console.log("");
 if (failed > 0) {

@@ -5,8 +5,8 @@ import { getSigningKey } from "@/app/auth/identity";
 import { ownShareableName } from "@/app/lib/app-helpers";
 import { sendWakeup, type WakeupKind } from "@/app/lib/signal/push-wakeup";
 import { addMomentPending, removeMomentPending, inlineMomentMedia, sendingGroupIdOfMoment, type Moment } from '@/app/lib/moments';
-import { addPocketMoneyPending, type PocketMoneyConfig, type PocketMoneyEntry, type PocketMoneyRequest } from '@/app/lib/pocket-money';
-import { addFamilyRoundPending, type FamilyRound } from '@/app/lib/family-round';
+import { addPocketMoneyPending, removePocketMoneyPending, type PocketMoneyPending, type PocketMoneyConfig, type PocketMoneyEntry, type PocketMoneyRequest } from '@/app/lib/pocket-money';
+import { addFamilyRoundPending, removeFamilyRoundPending, type FamilyRound } from '@/app/lib/family-round';
 import type { PocketMoneyConfigMessage, PocketMoneyEntryMessage, PocketMoneyRequestMessage, FamilyRewardMessage, FamilyRoundMessage } from '@/app/lib/p2p-manager';
 import type { MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from '@/app/lib/p2p-manager';
 import { deriveRoomId } from "@/app/auth/share";
@@ -57,22 +57,25 @@ import { recordContactSend, markPacketSent, packetKey } from "@/app/lib/contact-
 import { savePendingMessage, updateMessagesStatus } from "@/app/lib/chats";
 import {
   addRoomTaskPending,
-  loadRoomTaskPending,
   removeRoomTaskPending,
+  roomTaskPendingKey,
   listRoomTaskPendingRooms,
+  flushRoomTaskPendingQueue,
   type PendingRoomTaskItem,
 } from "@/app/lib/room-task-pending";
 import {
   addBookingPending,
-  loadBookingPending,
   removeBookingPending,
+  bookingPendingKey,
   listBookingPendingRooms,
+  flushBookingPendingQueue,
 } from "@/app/lib/booking-pending";
 import {
   addAbsencePending,
-  loadAbsencePending,
   removeAbsencePending,
+  absencePendingKey,
   listAbsencePendingRooms,
+  flushAbsencePendingQueue,
 } from "@/app/lib/absence-pending";
 import type { BookingRelayMessage, AbsenceRelayMessage } from "@/app/types";
 import type {
@@ -98,16 +101,16 @@ import type {
   CostItemMessage,
   BudgetItemMessage,
 } from "@/app/lib/p2p-manager";
-import { addGroupAreasPending, type GroupAreaConfig } from "@/app/lib/group-areas";
+import { addGroupAreasPending, removeGroupAreasPending, type GroupAreaConfig } from "@/app/lib/group-areas";
 import { addPinboardPending, removePinboardPending, type PinboardEntry } from "@/app/lib/pinboard";
 import { addBringPending, removeBringPending, type BringList } from "@/app/lib/bring-list";
-import { addShoppingPending } from "@/app/lib/shopping-list";
+import { addShoppingPending, loadShoppingPending, removeShoppingPending } from "@/app/lib/shopping-list";
 import type { ShoppingListPayload } from "@/app/types";
 import { addPollPending, removePollPending, type Poll } from "@/app/lib/poll";
 import { addTimetablePending, removeTimetablePending, type TimetablePlan } from "@/app/lib/group-timetable";
 import { addCostPending, removeCostPending, type Expense, type Settlement, type CostItemKind } from "@/app/lib/cost-split";
 import { addBudgetPending, removeBudgetPending, type BudgetConfig, type BudgetEntry, type BudgetItemKind } from "@/app/lib/group-budget";
-import { addAttachmentPending } from "@/app/lib/group-attachments";
+import { addAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { claimSendRoomIssuer } from '@/app/lib/send-room';
 
 /**
@@ -832,14 +835,22 @@ export function useCalendarSyncOutbox(opts: {
         // Mitglieder erreicht, mit denen (noch) kein 1:1-Chat offen ist. Bei
         // offline-Peer flusht das gepufferte Paket beim `connected`-Status.
         manager.connect(roomId);
+        // Park BEFORE sending, clear on a successful send (P16): parked only
+        // after a failure, a drop between hand-over and arrival (or a closed
+        // app mid-send) left no trace. These kinds have no receipt yet, so
+        // "sent" (bytes handed to the channel) is what clears.
+        const item: PendingRoomTaskItem = {
+          kind: 'room_task_upsert',
+          spaceId: detail.msg.spaceId,
+          taskId: detail.msg.task.id,
+          msg: detail.msg,
+        };
+        const parked = addRoomTaskPending(roomId, item);
         const sent = await manager.sendRoomTaskUpsert(roomId, detail.msg);
-        if (!sent) {
-          addRoomTaskPending(roomId, {
-            kind: 'room_task_upsert',
-            spaceId: detail.msg.spaceId,
-            taskId: detail.msg.task.id,
-            msg: detail.msg,
-          });
+        if (sent) {
+          removeRoomTaskPending(roomId, item.kind, roomTaskPendingKey(item), item.msg);
+        } else {
+          if (!parked) console.warn('[room-tasks] upsert neither sent nor queued', roomId);
           wakePeer(peerId, 'task');
         }
       }
@@ -855,14 +866,20 @@ export function useCalendarSyncOutbox(opts: {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
         manager.connect(roomId);
+        const item: PendingRoomTaskItem = {
+          kind: 'room_task_remove',
+          spaceId: detail.msg.spaceId,
+          taskId: detail.msg.taskId,
+          msg: detail.msg,
+        };
+        // Park before sending (see upsert); parking a removal also drops any
+        // queued upsert/comment of the same task for this peer.
+        const parked = addRoomTaskPending(roomId, item);
         const sent = await manager.sendRoomTaskRemove(roomId, detail.msg);
-        if (!sent) {
-          addRoomTaskPending(roomId, {
-            kind: 'room_task_remove',
-            spaceId: detail.msg.spaceId,
-            taskId: detail.msg.taskId,
-            msg: detail.msg,
-          });
+        if (sent) {
+          removeRoomTaskPending(roomId, item.kind, roomTaskPendingKey(item), item.msg);
+        } else {
+          if (!parked) console.warn('[room-tasks] removal neither sent nor queued', roomId);
           // Rückzug weckt STILL ('revoke'): der Empfänger holt nur die Löschung
           // nach, „Neue Aufgabe" wäre hier die falsche Meldung.
           wakePeer(peerId, 'revoke');
@@ -880,15 +897,19 @@ export function useCalendarSyncOutbox(opts: {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
         manager.connect(roomId);
+        const item: PendingRoomTaskItem = {
+          kind: 'room_task_comment',
+          spaceId: detail.msg.spaceId,
+          taskId: detail.msg.comment.roomTaskId,
+          commentId: detail.msg.comment.id,
+          msg: detail.msg,
+        };
+        const parked = addRoomTaskPending(roomId, item);
         const sent = await manager.sendRoomTaskComment(roomId, detail.msg);
-        if (!sent) {
-          addRoomTaskPending(roomId, {
-            kind: 'room_task_comment',
-            spaceId: detail.msg.spaceId,
-            taskId: detail.msg.comment.roomTaskId,
-            commentId: detail.msg.comment.id,
-            msg: detail.msg,
-          });
+        if (sent) {
+          removeRoomTaskPending(roomId, item.kind, roomTaskPendingKey(item), item.msg);
+        } else {
+          if (!parked) console.warn('[room-tasks] comment neither sent nor queued', roomId);
           wakePeer(peerId, 'task');
         }
       }
@@ -967,9 +988,13 @@ export function useCalendarSyncOutbox(opts: {
       if (detail.targetUserId === myDeviceId) return;
       const roomId = deriveRoomId(myDeviceId, detail.targetUserId);
       manager.connect(roomId);
+      // Park before sending, clear on a successful send (P16) — see room tasks.
+      const parked = addBookingPending(roomId, detail.message);
       const sent = await manager.sendBookingRelay(roomId, detail.message);
-      if (!sent) {
-        addBookingPending(roomId, detail.message);
+      if (sent) {
+        removeBookingPending(roomId, bookingPendingKey(detail.message), detail.message);
+      } else {
+        if (!parked) console.warn('[booking] message neither sent nor queued', roomId);
         // 873h/G5: Elternsprechtag-Buchung (6.12) weckt den offline-Empfänger jetzt
         // (kind 'space' → „Neues aus dem Haus") — vorher blieb sie bis zum nächsten
         // zufälligen P2P-Treffen liegen. Inhaltsfrei; der Inhalt reist P2P nach.
@@ -988,9 +1013,13 @@ export function useCalendarSyncOutbox(opts: {
       if (detail.targetUserId === myDeviceId) return;
       const roomId = deriveRoomId(myDeviceId, detail.targetUserId);
       manager.connect(roomId);
+      // Park before sending, clear on a successful send (P16) — see room tasks.
+      const parked = addAbsencePending(roomId, detail.message);
       const sent = await manager.sendAbsenceRelay(roomId, detail.message);
-      if (!sent) {
-        addAbsencePending(roomId, detail.message);
+      if (sent) {
+        removeAbsencePending(roomId, absencePendingKey(detail.message), detail.message);
+      } else {
+        if (!parked) console.warn('[absence] message neither sent nor queued', roomId);
         // 873h/G5: Krank/Urlaub-Abwesenheit (6.11) weckt den offline-Empfänger jetzt
         // (kind 'space' → „Neues aus dem Haus"). Inhaltsfrei; der Inhalt reist P2P nach.
         wakePeer(detail.targetUserId, 'space');
@@ -1013,9 +1042,14 @@ export function useCalendarSyncOutbox(opts: {
         if (!target || target === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, target);
         manager.connect(roomId);
+        // Park before sending, clear on a successful send (P16) — see room tasks.
+        const item: PocketMoneyPending = { kind: 'config', config: detail.config };
+        const parked = addPocketMoneyPending(roomId, item);
         const sent = await manager.sendPocketMoneyConfig(roomId, msg);
-        if (!sent) {
-          addPocketMoneyPending(roomId, { kind: 'config', config: detail.config });
+        if (sent) {
+          removePocketMoneyPending(roomId, item);
+        } else {
+          if (!parked) console.warn('[pocket-money] config neither sent nor queued', roomId);
           wakePeer(target, 'family');
         }
       }
@@ -1040,9 +1074,13 @@ export function useCalendarSyncOutbox(opts: {
         if (!target || target === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, target);
         manager.connect(roomId);
+        const item: PocketMoneyPending = { kind: 'entry', entry: detail.entry };
+        const parked = addPocketMoneyPending(roomId, item);
         const sent = await manager.sendPocketMoneyEntry(roomId, msg);
-        if (!sent) {
-          addPocketMoneyPending(roomId, { kind: 'entry', entry: detail.entry });
+        if (sent) {
+          removePocketMoneyPending(roomId, item);
+        } else {
+          if (!parked) console.warn('[pocket-money] entry neither sent nor queued', roomId);
           wakePeer(target, 'family');
         }
       }
@@ -1055,9 +1093,13 @@ export function useCalendarSyncOutbox(opts: {
         if (!target || target === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, target);
         manager.connect(roomId);
+        const item: PocketMoneyPending = { kind: 'request', request: detail.request };
+        const parked = addPocketMoneyPending(roomId, item);
         const sent = await manager.sendPocketMoneyRequest(roomId, msg);
-        if (!sent) {
-          addPocketMoneyPending(roomId, { kind: 'request', request: detail.request });
+        if (sent) {
+          removePocketMoneyPending(roomId, item);
+        } else {
+          if (!parked) console.warn('[pocket-money] request neither sent nor queued', roomId);
           wakePeer(target, 'family');
         }
       }
@@ -1096,9 +1138,13 @@ export function useCalendarSyncOutbox(opts: {
         if (!target || target === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, target);
         manager.connect(roomId);
+        // Park before sending, clear on a successful send (P16) — see room tasks.
+        const parked = addFamilyRoundPending(roomId, detail.round);
         const sent = await manager.sendFamilyRound(roomId, msg);
-        if (!sent) {
-          addFamilyRoundPending(roomId, detail.round);
+        if (sent) {
+          removeFamilyRoundPending(roomId, detail.round);
+        } else {
+          if (!parked) console.warn('[family-round] round neither sent nor queued', roomId);
           // `silent` = reiner Abgleich beim App-Start, kein neues Ereignis.
           // Ohne diese Schranke meldete jeder App-Start dem Handy „Neue
           // Familien-Meldung", obwohl niemand etwas getan hatte. Der Stand
@@ -1117,9 +1163,12 @@ export function useCalendarSyncOutbox(opts: {
         if (!target || target === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, target);
         manager.connect(roomId);
+        // Park before sending, clear on a successful send (P16) — see room tasks.
+        addGroupAreasPending(roomId, detail.config);
         const sent = await manager.sendGroupAreaConfig(roomId, msg);
-        if (!sent) {
-          addGroupAreasPending(roomId, detail.config);
+        if (sent) {
+          removeGroupAreasPending(roomId, detail.config.groupId, detail.config.updatedAt);
+        } else {
           wakePeer(target, 'family');
         }
       }
@@ -1180,9 +1229,18 @@ export function useCalendarSyncOutbox(opts: {
         if (!target || target === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, target);
         manager.connect(roomId);
+        // Park before sending, clear on a successful send (P16) — see room
+        // tasks. The queue holds only the newest list per room, so it is
+        // cleared only if it still holds exactly what went out.
+        const parked = addShoppingPending(roomId, detail.payload);
         const sent = await manager.sendShoppingList(roomId, msg);
-        if (!sent) {
-          addShoppingPending(roomId, detail.payload);
+        if (sent) {
+          const queued = loadShoppingPending(roomId);
+          if (queued.length === 1 && JSON.stringify(queued[0]) === JSON.stringify(detail.payload)) {
+            removeShoppingPending(roomId);
+          }
+        } else {
+          if (!parked) console.warn('[shopping] list neither sent nor queued', roomId);
           wakePeer(target, 'family');
         }
       }
@@ -1271,11 +1329,15 @@ export function useCalendarSyncOutbox(opts: {
         if (!target || target === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, target);
         manager.connect(roomId);
+        // Park before sending, clear on a successful send (P16) — see room tasks.
+        const parked = addAttachmentPending(roomId, detail.attachmentId);
         const sent = await manager.sendAttachment(roomId, {
           attachmentId: detail.attachmentId, dataUrl: detail.dataUrl, mime: detail.mime, groupId: detail.groupId, scope: detail.scope, senderDeviceId: myDeviceId,
         });
-        if (!sent) {
-          addAttachmentPending(roomId, detail.attachmentId);
+        if (sent) {
+          removeAttachmentPending(roomId, detail.attachmentId);
+        } else {
+          if (!parked) console.warn('[attachment] attachment neither sent nor queued', roomId);
           // 873h: Ein Anhang begleitet einen Gruppen-Chat bzw. eine Aufgabe — mit
           // DEREN Weck-Typ wecken (task-Anhang → 'task', Gruppen-Anhang → 'message'),
           // damit die Meldung zum referenzierenden Inhalt passt statt einen eigenen
@@ -1333,51 +1395,19 @@ export function useCalendarSyncOutbox(opts: {
       void flushTaskPendingQueue(manager, roomId);
     }
 
-    // Beim Mount: alle gepufferten Räume-Aufgaben-Pakete nachreichen (1158a)
+    // Beim Mount: alle gepufferten Räume-Aufgaben-, Buchungs- und
+    // Abwesenheits-Pakete nachreichen (1158a, 379c, 379d) — über dieselben
+    // Flush-Funktionen wie der Reconnect-Flush (use-p2p-handlers). Die laufen
+    // je Leitung nur einmal gleichzeitig; zwei eigene Ketten hier und dort
+    // schickten dieselben Pakete doppelt.
     for (const roomId of listRoomTaskPendingRooms()) {
-      const items = loadRoomTaskPending(roomId);
-      (async () => {
-        for (const item of items as PendingRoomTaskItem[]) {
-          let ok = false;
-          let key = '';
-          if (item.kind === 'room_task_upsert') {
-            ok = await manager.sendRoomTaskUpsert(roomId, item.msg);
-            key = `${item.spaceId}:${item.taskId}`;
-          } else if (item.kind === 'room_task_remove') {
-            ok = await manager.sendRoomTaskRemove(roomId, item.msg);
-            key = `${item.spaceId}:${item.taskId}`;
-          } else if (item.kind === 'room_task_comment') {
-            ok = await manager.sendRoomTaskComment(roomId, item.msg);
-            key = `${item.spaceId}:${item.taskId}:${item.commentId}`;
-          }
-          if (ok) removeRoomTaskPending(roomId, item.kind, key);
-          else break;
-        }
-      })();
+      void flushRoomTaskPendingQueue(manager, roomId).catch((err) => console.warn('[room-tasks] mount flush failed', err));
     }
-
-    // Beim Mount: alle gepufferten Buchungs-Pakete nachreichen (379c)
     for (const roomId of listBookingPendingRooms()) {
-      const items = loadBookingPending(roomId);
-      (async () => {
-        for (const item of items) {
-          const ok = await manager.sendBookingRelay(roomId, item.msg);
-          if (ok) removeBookingPending(roomId, item.key);
-          else break;
-        }
-      })();
+      void flushBookingPendingQueue(manager, roomId).catch((err) => console.warn('[booking] mount flush failed', err));
     }
-
-    // Beim Mount: alle gepufferten Abwesenheits-Pakete nachreichen (379d)
     for (const roomId of listAbsencePendingRooms()) {
-      const items = loadAbsencePending(roomId);
-      (async () => {
-        for (const item of items) {
-          const ok = await manager.sendAbsenceRelay(roomId, item.msg);
-          if (ok) removeAbsencePending(roomId, item.key);
-          else break;
-        }
-      })();
+      void flushAbsencePendingQueue(manager, roomId).catch((err) => console.warn('[absence] mount flush failed', err));
     }
 
     return () => {

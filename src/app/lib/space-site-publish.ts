@@ -26,6 +26,7 @@ import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/ident
 import { signData } from "@/app/auth/crypto";
 import { loadSpaces } from "@/app/lib/spaces-domain";
 import { signalingBaseUrl } from "@/app/lib/signal/base-url";
+import type { TFunction } from "@/i18n/lookup";
 
 /**
  * Die festen Baustein-Kennungen. Spiegel von `SITE_BLOCKS` in
@@ -130,14 +131,51 @@ function amFounder(spaceId: string, identity: UserIdentity): boolean {
 }
 
 /**
- * Warum es nicht geklappt hat — als Satz, den ein Mensch lesen kann.
+ * Why a site call failed, as a stable code. The UI turns it into a sentence in
+ * the user's language via {@link sitePublishErrorText} — the lib never carries
+ * display text, so no language sees a hard-coded German reason.
  *
- * Kein `false` ohne Grund: die Oberfläche stellt ihn als Absage unter den Knopf
- * (0.1.56), und ein „geht nicht" ohne Grund ist keine Antwort (**P14**).
+ * No `false` without a reason: the UI shows it as a refusal under the button
+ * (0.1.56); a "does not work" without a reason is no answer (**P14**). Codes
+ * that differ only by the action (`block_*`, `activate_*`, `renew_*`,
+ * `domain_*`) keep the action-specific wording.
  */
+export type SitePublishErrorCode =
+  // shared by all calls
+  | "no_account" | "no_server" | "sign_failed" | "timestamp_skew"
+  // publishSiteBlock
+  | "block_not_founder" | "space_suspended" | "impressum_locked" | "body_too_large"
+  | "unknown_block" | "block_empty" | "block_rejected" | "block_network"
+  // activateSite
+  | "impressum_required" | "not_public" | "activate_not_founder" | "no_al_h_id"
+  | "activate_rejected" | "activate_network"
+  // renewSite
+  | "renew_not_founder" | "no_address" | "renew_rejected" | "renew_network"
+  // own domains (list / claim / verify / drop)
+  | "auth_failed" | "domain_not_founder" | "too_many_domains" | "not_claimed"
+  | "not_verified" | "domain_reserved" | "domain_taken" | "invalid_domain"
+  | "domain_rejected" | "domain_network";
+
+/** A failed site call: the code plus the values its sentence needs (`max` for `too_many_domains`). */
+export interface SitePublishError {
+  ok: false;
+  code: SitePublishErrorCode;
+  params?: { max: number };
+}
+
+/** The i18n key for an error code — all keys live under `spaces.sitePublishErr_<code>`. */
+export function sitePublishErrorKey(code: SitePublishErrorCode): string {
+  return `spaces.sitePublishErr_${code}`;
+}
+
+/** The refusal as a sentence in the active language. The one mapper every display site uses. */
+export function sitePublishErrorText(t: TFunction, err: SitePublishError): string {
+  return t(sitePublishErrorKey(err.code), err.params);
+}
+
 export type SitePublishFehler =
   | { ok: true }
-  | { ok: false; grund: string };
+  | SitePublishError;
 
 /**
  * Setzt einen Baustein — Inhalt und an/aus in einem Zug.
@@ -152,12 +190,12 @@ export async function publishSiteBlock(
   payload: SiteBlockPayload,
 ): Promise<SitePublishFehler> {
   const identity = loadIdentity();
-  if (!identity) return { ok: false, grund: "Kein Konto auf diesem Gerät." };
+  if (!identity) return { ok: false, code: "no_account" };
   if (!amFounder(spaceId, identity)) {
-    return { ok: false, grund: "Nur der Gründer dieses Hauses kann die Webseite ändern." };
+    return { ok: false, code: "block_not_founder" };
   }
   const base = signalingBaseUrl();
-  if (!base) return { ok: false, grund: "Keine Verbindung zum Server." };
+  if (!base) return { ok: false, code: "no_server" };
 
   const payloadJson = JSON.stringify(payload);
   const timestamp = Date.now();
@@ -167,7 +205,7 @@ export async function publishSiteBlock(
   try {
     signature = await signData(getSigningKey(identity), canonical);
   } catch {
-    return { ok: false, grund: "Dieses Gerät konnte nicht unterschreiben." };
+    return { ok: false, code: "sign_failed" };
   }
 
   try {
@@ -187,27 +225,29 @@ export async function publishSiteBlock(
     if (res.ok) return { ok: true };
 
     // **P16** — was nicht wirklich abgelegt wurde, gilt als nicht geschehen.
-    // Jede Absage bekommt ihren eigenen Satz; „hat nicht geklappt" allein sagt
-    // dem Gründer nicht, ob er warten, zahlen oder etwas kürzen muss.
+    // Every refusal gets its own code (and so its own sentence); "did not work"
+    // alone does not tell the founder whether to wait, pay or shorten something.
     const fehler = (await res.json().catch(() => null)) as { error?: string } | null;
     switch (fehler?.error) {
       case "space_suspended":
-        return { ok: false, grund: "Das Haus ist gerade gesperrt. Ausschalten geht trotzdem — Impressum ändern auch." };
+        return { ok: false, code: "space_suspended" };
       case "impressum_required":
-        return { ok: false, grund: "Das Impressum lässt sich nicht abschalten: eine Seite ohne Verantwortlichen gibt es nicht (§ 5 DDG)." };
+        return { ok: false, code: "impressum_locked" };
       case "not_founder":
-        return { ok: false, grund: "Nur der Gründer dieses Hauses kann die Webseite ändern." };
+        return { ok: false, code: "block_not_founder" };
       case "body_too_large":
-        return { ok: false, grund: "Der Text ist zu lang für einen Zug. Kürze ihn und versuch es noch einmal." };
+        return { ok: false, code: "body_too_large" };
       case "unknown_block":
-        return { ok: false, grund: "Diesen Baustein kennt der Server nicht — die App ist vermutlich älter als er." };
+        return { ok: false, code: "unknown_block" };
       case "block_empty":
-        return { ok: false, grund: "Ohne Inhalt kann der Baustein nicht öffentlich stehen. Trag zuerst etwas ein." };
+        return { ok: false, code: "block_empty" };
+      case "timestamp_skew":
+        return { ok: false, code: "timestamp_skew" };
       default:
-        return { ok: false, grund: "Der Server hat die Änderung nicht angenommen. Bitte versuch es noch einmal." };
+        return { ok: false, code: "block_rejected" };
     }
   } catch {
-    return { ok: false, grund: "Keine Verbindung — die Änderung ist nicht angekommen." };
+    return { ok: false, code: "block_network" };
   }
 }
 
@@ -218,20 +258,6 @@ export interface SiteBlockStand {
   updatedAt?: string;
 }
 
-/**
- * Liest den EIGENEN Stand aller Bausteine — auch der ausgeschalteten
- * (Aufgabe 1435).
- *
- * `/public-space/<kürzel>` zeigt, was ein Besucher sieht, und erwähnt einen
- * ausgeschalteten Baustein bewusst nicht einmal. Für die Einstellung reicht das
- * nicht: der Gründer muss den Text eines ausgeschalteten Bausteins bearbeiten
- * können, ohne ihn dabei blind zu überschreiben — und die Zeile muss sagen, was
- * darin liegt, statt „Noch nichts eingetragen" zu behaupten.
- *
- * `null` heißt: konnte nicht gelesen werden (kein Netz, älterer Server). Der
- * Aufrufer bleibt dann beim öffentlich sichtbaren Stand — weniger Wissen, aber
- * nie ein falsches (**P16**).
- */
 /**
  * Eine Adresse, unter der ein Haus im Netz steht (Deckblatt 1545, [[6.111]]).
  *
@@ -258,6 +284,19 @@ export function adresseText(a: HausAdresse): string {
   return a.art === "domain" ? a.slug : `aregoland.eu/${a.slug}`;
 }
 
+/**
+ * Reads the founder's OWN state of all blocks — including the switched-off ones
+ * (task 1435) — plus the impressum snapshot and the addresses of the house.
+ *
+ * `/public-space/<slug>` shows what a visitor sees and deliberately does not
+ * even mention a switched-off block. That is not enough for the settings: the
+ * founder must be able to edit the text of a switched-off block without blindly
+ * overwriting it, and the row must say what is in it instead of claiming
+ * "nothing entered yet".
+ *
+ * `null` means: could not be read (no network, older server). The caller then
+ * stays with the publicly visible state — less knowledge, but never wrong (**P16**).
+ */
 export async function fetchSiteBlocks(
   spaceId: string,
 ): Promise<{
@@ -343,11 +382,11 @@ export async function fetchSiteBlocks(
  */
 export async function activateSite(
   spaceId: string,
-): Promise<{ ok: true; slug: string } | { ok: false; grund: string }> {
+): Promise<{ ok: true; slug: string } | SitePublishError> {
   const identity = loadIdentity();
-  if (!identity) return { ok: false, grund: "Kein Konto auf diesem Gerät." };
+  if (!identity) return { ok: false, code: "no_account" };
   const base = signalingBaseUrl();
-  if (!base) return { ok: false, grund: "Keine Verbindung zum Server." };
+  if (!base) return { ok: false, code: "no_server" };
 
   const timestamp = Date.now();
   const canonical = `site-activate|${spaceId}|${identity.deviceId}|${timestamp}`;
@@ -355,7 +394,7 @@ export async function activateSite(
   try {
     signature = await signData(getSigningKey(identity), canonical);
   } catch {
-    return { ok: false, grund: "Dieses Gerät konnte nicht unterschreiben." };
+    return { ok: false, code: "sign_failed" };
   }
 
   try {
@@ -374,18 +413,20 @@ export async function activateSite(
     if (res.ok && json?.ok && json.slug) return { ok: true, slug: json.slug };
     switch (json?.error) {
       case "impressum_required":
-        return { ok: false, grund: "Trag zuerst dein Impressum ein — ohne Verantwortlichen darf die Seite nicht ins Netz (§ 5 DDG)." };
+        return { ok: false, code: "impressum_required" };
       case "not_public":
-        return { ok: false, grund: "Dein Haus steht nicht im Verzeichnis. Stell es auf öffentlich, dann geht es." };
+        return { ok: false, code: "not_public" };
       case "not_space_founder":
-        return { ok: false, grund: "Nur der Gründer dieses Hauses kann den Auftritt einschalten." };
+        return { ok: false, code: "activate_not_founder" };
       case "no_al_h_id":
-        return { ok: false, grund: "Dein Haus hat noch keine Kennung. Öffne es einmal mit Internet, dann bekommt es eine." };
+        return { ok: false, code: "no_al_h_id" };
+      case "timestamp_skew":
+        return { ok: false, code: "timestamp_skew" };
       default:
-        return { ok: false, grund: "Der Server hat das Einschalten nicht angenommen. Bitte versuch es noch einmal." };
+        return { ok: false, code: "activate_rejected" };
     }
   } catch {
-    return { ok: false, grund: "Keine Verbindung — das Einschalten ist nicht angekommen." };
+    return { ok: false, code: "activate_network" };
   }
 }
 
@@ -402,12 +443,12 @@ export async function renewSite(
   abgeben = false,
 ): Promise<
   | { ok: true; laeuftBis?: string; aufgeweckt?: boolean; abgegeben?: boolean }
-  | { ok: false; grund: string }
+  | SitePublishError
 > {
   const identity = loadIdentity();
-  if (!identity) return { ok: false, grund: "Kein Konto auf diesem Gerät." };
+  if (!identity) return { ok: false, code: "no_account" };
   const base = signalingBaseUrl();
-  if (!base) return { ok: false, grund: "Keine Verbindung zum Server." };
+  if (!base) return { ok: false, code: "no_server" };
 
   const timestamp = Date.now();
   const canonical = `site-renew|${spaceId}|${identity.deviceId}|${timestamp}|${abgeben ? 1 : 0}`;
@@ -415,7 +456,7 @@ export async function renewSite(
   try {
     signature = await signData(getSigningKey(identity), canonical);
   } catch {
-    return { ok: false, grund: "Dieses Gerät konnte nicht unterschreiben." };
+    return { ok: false, code: "sign_failed" };
   }
 
   try {
@@ -438,14 +479,16 @@ export async function renewSite(
     }
     switch (json?.error) {
       case "not_founder":
-        return { ok: false, grund: "Nur der Gründer dieses Hauses kann die Laufzeit ändern." };
+        return { ok: false, code: "renew_not_founder" };
       case "no_address":
-        return { ok: false, grund: "Dieses Haus hat keine Adresse." };
+        return { ok: false, code: "no_address" };
+      case "timestamp_skew":
+        return { ok: false, code: "timestamp_skew" };
       default:
-        return { ok: false, grund: "Der Server hat die Verlängerung nicht angenommen. Bitte versuch es noch einmal." };
+        return { ok: false, code: "renew_rejected" };
     }
   } catch {
-    return { ok: false, grund: "Keine Verbindung — die Verlängerung ist nicht angekommen." };
+    return { ok: false, code: "renew_network" };
   }
 }
 
@@ -491,7 +534,7 @@ const DOMAIN_PFAD: Record<DomainHandlung, string> = {
 
 export type EigeneAdressenAntwort =
   | { ok: true; adressen: EigeneAdresse[] }
-  | { ok: false; grund: string };
+  | SitePublishError;
 
 /**
  * Der eine Aufruf für alle vier Wege.
@@ -516,9 +559,9 @@ async function eigeneAdressenRuf(
   domain = "",
 ): Promise<EigeneAdressenAntwort> {
   const identity = loadIdentity();
-  if (!identity) return { ok: false, grund: "Kein Konto auf diesem Gerät." };
+  if (!identity) return { ok: false, code: "no_account" };
   const base = signalingBaseUrl();
-  if (!base) return { ok: false, grund: "Keine Verbindung zum Server." };
+  if (!base) return { ok: false, code: "no_server" };
 
   // Klein und ohne Rand, genau wie der Server es liest. Sonst trägt die
   // Unterschrift über dem getippten Text und der Server rechnet über dem
@@ -531,7 +574,7 @@ async function eigeneAdressenRuf(
   try {
     signature = await signData(getSigningKey(identity), canonical);
   } catch {
-    return { ok: false, grund: "Dieses Gerät konnte nicht unterschreiben." };
+    return { ok: false, code: "sign_failed" };
   }
 
   try {
@@ -577,42 +620,26 @@ async function eigeneAdressenRuf(
     switch (json?.error) {
       case "signature_required":
       case "invalid_signature":
-        return { ok: false, grund: "Dieses Gerät konnte sich nicht ausweisen. Melde dich neu an und versuch es noch einmal." };
+        return { ok: false, code: "auth_failed" };
       case "timestamp_skew":
-        return { ok: false, grund: "Die Uhr dieses Geräts geht falsch. Stell sie richtig, dann geht es." };
+        return { ok: false, code: "timestamp_skew" };
       case "not_space_founder":
-        return { ok: false, grund: "Nur der Gründer dieses Hauses kann Adressen eintragen." };
+        return { ok: false, code: "domain_not_founder" };
       case "too_many_domains":
-        return {
-          ok: false,
-          grund: `Mehr als ${json.max ?? 10} eigene Adressen gehen nicht. Nimm eine ab, dann ist wieder Platz.`,
-        };
+        return { ok: false, code: "too_many_domains", params: { max: json.max ?? 10 } };
       case "not_claimed":
-        return { ok: false, grund: "Diese Adresse ist bei uns nicht eingetragen." };
+        return { ok: false, code: "not_claimed" };
       case "not_verified":
-        return {
-          ok: false,
-          grund: "Der Eintrag steht bei deinem Anbieter noch nicht — oder er steht anders da. "
-            + "Nach dem Eintragen dauert es oft Minuten, manchmal Stunden, bis er zu sehen ist. "
-            + "Prüf ihn dort und versuch es später noch einmal.",
-        };
+        return { ok: false, code: "not_verified" };
       case "invalid_domain":
-        if (json.reason === "reserved") {
-          return { ok: false, grund: "Diese Adresse gehört zu Aregoland selbst. Bring eine eigene mit." };
-        }
-        if (json.reason === "taken") {
-          return { ok: false, grund: "Diese Adresse ist schon einem anderen Haus zugeordnet." };
-        }
-        return {
-          ok: false,
-          grund: "Das ist keine Internet-Adresse, mit der wir etwas anfangen können. "
-            + "Schreib sie ohne https:// und ohne Schrägstrich — zum Beispiel meinverein.de.",
-        };
+        if (json.reason === "reserved") return { ok: false, code: "domain_reserved" };
+        if (json.reason === "taken") return { ok: false, code: "domain_taken" };
+        return { ok: false, code: "invalid_domain" };
       default:
-        return { ok: false, grund: "Der Server hat das nicht angenommen. Bitte versuch es noch einmal." };
+        return { ok: false, code: "domain_rejected" };
     }
   } catch {
-    return { ok: false, grund: "Keine Verbindung — es ist nichts angekommen." };
+    return { ok: false, code: "domain_network" };
   }
 }
 

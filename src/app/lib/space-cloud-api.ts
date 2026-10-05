@@ -406,6 +406,60 @@ export async function listSpaceFiles(
   return filtered.map((r) => indexToSpaceFile(r, tags.get(r.id) ?? []));
 }
 
+/**
+ * Maximale Verschachtelungs-Tiefe der Haus-Wolke-Ordner (Top-Ebene = 1). Seit
+ * die Ordner index-only sind (A6b) prüft das kein Server mehr — die Grenze
+ * hält jetzt `createSpaceFolder`/`moveSpaceFolder` selbst (sonst war der
+ * Fehler-Zweig der Oberfläche tot und ein Baum beliebig tief).
+ */
+export const MAX_SPACE_CLOUD_FOLDER_DEPTH = 32;
+
+/** Parent map of the house's folders from the local index. */
+function spaceFolderParents(spaceId: string): Map<string, string | null> {
+  const parents = new Map<string, string | null>();
+  for (const f of readSpaceRecords<SpaceIndexFolderRecord>('folder', spaceId)) parents.set(f.id, f.parentFolderId ?? null);
+  return parents;
+}
+
+/** Depth of a folder (top level = 1, root `null` = 0); a cycle counts as too deep. */
+function spaceFolderDepth(parents: Map<string, string | null>, folderId: string | null): number {
+  let depth = 0;
+  let cur = folderId;
+  const seen = new Set<string>();
+  while (cur) {
+    if (seen.has(cur)) return Number.POSITIVE_INFINITY;
+    seen.add(cur);
+    depth++;
+    cur = parents.get(cur) ?? null;
+  }
+  return depth;
+}
+
+/** Height of the subtree below (and including) a folder: a leaf = 1. */
+function spaceFolderHeight(parents: Map<string, string | null>, folderId: string): number {
+  const children = new Map<string, string[]>();
+  for (const [id, parent] of parents) {
+    if (!parent) continue;
+    const list = children.get(parent) ?? [];
+    list.push(id);
+    children.set(parent, list);
+  }
+  let height = 0;
+  let level = [folderId];
+  const seen = new Set<string>();
+  while (level.length > 0 && height <= MAX_SPACE_CLOUD_FOLDER_DEPTH) {
+    height++;
+    const next: string[] = [];
+    for (const id of level) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      next.push(...(children.get(id) ?? []));
+    }
+    level = next;
+  }
+  return height;
+}
+
 export async function createSpaceFolder(
   signingKey: SigningKey,
   actor: string,
@@ -417,6 +471,9 @@ export async function createSpaceFolder(
   // A6b (524cs): Haus-Ordner sind reine Metadaten — index-only, id client-seitig
   // gemintet, Klartext-Name direkt in den Haus-Index (kein Server: POST
   // /space-cloud-folder ist gedroppt). Der Index gleicht über die Haus-Sync ab.
+  if (spaceFolderDepth(spaceFolderParents(spaceId), parentFolderId ?? null) + 1 > MAX_SPACE_CLOUD_FOLDER_DEPTH) {
+    throw new Error('max_depth_exceeded');
+  }
   const nowIso = new Date().toISOString();
   const folder: SpaceCloudFolder = {
     id: `scfolder-${crypto.randomUUID()}`,
@@ -462,6 +519,15 @@ export async function moveSpaceFolder(
   // /space-cloud-folder ist gedroppt).
   const existing = readSpaceRecord<SpaceIndexFolderRecord>('folder', folderId);
   if (!existing) throw new Error('folder_not_found');
+  const parents = spaceFolderParents(spaceId);
+  // Not into itself or below itself (that would cut the subtree off the tree as
+  // a cycle), and the moved subtree must still fit under the depth limit.
+  for (let cur = newParentFolderId ?? null, guard = 0; cur && guard <= parents.size; cur = parents.get(cur) ?? null, guard++) {
+    if (cur === folderId) throw new Error('folder_move_into_itself');
+  }
+  if (spaceFolderDepth(parents, newParentFolderId ?? null) + spaceFolderHeight(parents, folderId) > MAX_SPACE_CLOUD_FOLDER_DEPTH) {
+    throw new Error('max_depth_exceeded');
+  }
   const updated = stampSpaceIndex({ ...existing, parentFolderId: newParentFolderId ?? null });
   saveAndBroadcastSpaceRecord('folder', updated);
   return indexToSpaceFolder(updated);
@@ -956,18 +1022,29 @@ export async function setSpaceFolderProviderChain(
   //     bevor wir zurückkehren — das Wiring liest kein stale Geheimnis).
   // (2) BEST-EFFORT an die übrigen Brücken (Gründer + CAP_MANAGE-Verwalter) verteilen.
   // NIE zum Server (eiserne Regel).
-  try {
-    const capture = captureSpaceProviderChainSecretsLocal({
-      spaceId,
-      folderId,
-      inputProviders: bound,
-      resultProviders: result.providers,
-    });
-    void distributeSpaceProviderChainSecrets(capture, spaceId, actor).catch(() => {});
-  } catch {
-    /* Der Geheimnis-Pfad darf den Chain-Set nie brechen. */
-  }
+  // The local store IS the chain (there is no other copy on this device): if it
+  // could not be written, the save failed and the caller says so — it used to
+  // report success while nothing lay here. Distribution stays best-effort (a
+  // bridge that misses it catches up), but a failure is no longer swallowed.
+  const capture = captureSpaceProviderChainSecretsLocal({
+    spaceId,
+    folderId,
+    inputProviders: bound,
+    resultProviders: result.providers,
+  });
+  if (capture.notStored.length > 0) throw new SpaceProviderSecretStoreError();
+  void distributeSpaceProviderChainSecrets(capture, spaceId, actor).catch((err) => {
+    console.warn('[space-cloud] Verteilung der Speicher-Kette an die Brücken fehlgeschlagen', err);
+  });
   return result;
+}
+
+/** The provider chain (with its secrets) could not be stored on this device. */
+export class SpaceProviderSecretStoreError extends Error {
+  constructor() {
+    super('space_provider_secret_not_stored');
+    this.name = 'SpaceProviderSecretStoreError';
+  }
 }
 
 // ── 1224b: Upload mit Chain-Fallback (Haus-Wolke) ──────────────────────────
@@ -1324,12 +1401,15 @@ export async function purgeSpaceFile(
     // Fehler; ein Brücken-Gerät (Gründer/Verwalter) räumt endgültig.
     const adapter = buildSpaceDirectAdapterByProvider(spaceId, fileRec.folderId, fileRec.storageProvider);
     if (!adapter) throw new Error('purge_secret_missing');
-    const keys = [
-      fileRec.storageKey,
-      ...readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId)
-        .filter((v) => v.fileId === fileId)
-        .map((v) => v.storageKey),
-    ];
+    const ownVersions = readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId)
+      .filter((v) => v.fileId === fileId);
+    const ownVersionIds = new Set(ownVersions.map((v) => v.id));
+    // Each key once, and none that a record OUTSIDE this file still uses.
+    const keys = Array.from(new Set([fileRec.storageKey, ...ownVersions.map((v) => v.storageKey)]))
+      .filter((key) => !readSpaceRecords<SpaceIndexFileRecord>('file', spaceId)
+        .some((f) => f.id !== fileId && f.storageKey === key)
+        && !readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId)
+          .some((v) => !ownVersionIds.has(v.id) && v.storageKey === key));
     // adapter.delete toleriert 404 (= schon weg). Bei echtem Fehler propagieren
     // wir — der Index-Record bleibt, ein Retry wiederholt alles.
     for (const key of keys) await adapter.delete(key);
@@ -1484,6 +1564,32 @@ export async function getSpaceFileVersionUploadUrl(
   };
 }
 
+/**
+ * Does any OTHER index record still point at these bytes? Two devices archiving
+ * the same current state at once (concurrent commit/restore) leave two version
+ * records with one `storageKey`; deleting one of them used to delete the bytes
+ * the other — or the current file — still needs.
+ */
+function isSpaceStorageKeyReferenced(
+  spaceId: string,
+  storageKey: string,
+  except: { fileId?: string; versionId?: string },
+): boolean {
+  for (const f of readSpaceRecords<SpaceIndexFileRecord>('file', spaceId)) {
+    if (f.id !== except.fileId && f.storageKey === storageKey) return true;
+  }
+  for (const v of readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId)) {
+    if (v.id !== except.versionId && v.storageKey === storageKey) return true;
+  }
+  return false;
+}
+
+/** Is this file's current state already archived as one of its versions? */
+function isArchivedAlready(spaceId: string, fileId: string, storageKey: string): boolean {
+  return readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId)
+    .some((v) => v.fileId === fileId && v.storageKey === storageKey);
+}
+
 export async function commitSpaceFileVersion(
   signingKey: SigningKey,
   actor: string,
@@ -1506,7 +1612,7 @@ export async function commitSpaceFileVersion(
   // bisher) und die Datei auf den neuen Inhalt patchen. Kein Server-Commit.
   if (isClientSideProvider(storageProvider)) {
     const prev = readSpaceRecord<SpaceIndexFileRecord>('file', args.file_id);
-    if (prev) {
+    if (prev && prev.storageKey !== args.storage_key && !isArchivedAlready(spaceId, args.file_id, prev.storageKey)) {
       saveAndBroadcastSpaceRecord('fileVersion', stampSpaceIndex({
         spaceId,
         id: mintLocalSpaceVersionId(),
@@ -1592,7 +1698,9 @@ export async function restoreSpaceFileVersion(
   if (fileRecDirect && isClientSideProvider(fileRecDirect.storageProvider)) {
     const versionRec = readSpaceRecord<SpaceIndexFileVersionRecord>('fileVersion', versionId);
     if (versionRec) {
-      saveAndBroadcastSpaceRecord('fileVersion', stampSpaceIndex({
+      const archive = fileRecDirect.storageKey !== versionRec.storageKey
+        && !isArchivedAlready(spaceId, fileId, fileRecDirect.storageKey);
+      if (archive) saveAndBroadcastSpaceRecord('fileVersion', stampSpaceIndex({
         spaceId,
         id: mintLocalSpaceVersionId(),
         updatedAt: '',
@@ -1673,7 +1781,11 @@ export async function deleteSpaceFileVersion(
       ? buildSpaceDirectAdapterByProvider(spaceId, fileRec.folderId, versionRec.storageProvider)
       : null;
     if (!adapter) throw new Error('delete_version_secret_missing');
-    await adapter.delete(versionRec.storageKey);
+    // Bytes only when no other record still points at them (then only the
+    // index record goes).
+    if (!isSpaceStorageKeyReferenced(spaceId, versionRec.storageKey, { versionId })) {
+      await adapter.delete(versionRec.storageKey);
+    }
     await removeAndBroadcastSpaceRecord('fileVersion', spaceId, versionId);
     return;
   }

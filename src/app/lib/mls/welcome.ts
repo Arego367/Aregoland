@@ -37,22 +37,102 @@ export function isMlsWelcomeInner(value: unknown): value is MlsWelcomeInner {
   );
 }
 
+// ── Sender binding ─────────────────────────────────────────────────────────
+//
+// A welcome plants the MLS state of a house on this device, and a held state
+// makes every later welcome a no-op (`hasGroupForSpace`). So it is taken only
+// from the one who runs the switch: the house's FOUNDER device (`auto-switch.ts`
+// runs only where `founderId === myDeviceId`). The sender comes
+// from the pair room the welcome arrived on, never from the packet.
+//
+// A new device may hear the welcome before the house itself has arrived (two
+// separate paths). Then there is nothing to check against yet — the welcome is
+// held in memory and judged when the house list changes, for a limited time.
+
+const SPACES_KEY = 'aregoland_spaces';
+const HOLD_MS = 10 * 60 * 1000;
+const HOLD_MAX = 20;
+
+type SenderVerdict = 'founder' | 'not-founder' | 'unknown-space';
+
+/** The switch runs only where `space.founderId === myDeviceId` (`shouldRunSwitch`), so the founder id itself is the one sender. */
+async function judgeWelcomeSender(spaceId: string, senderDeviceId: string): Promise<SenderVerdict> {
+  const { readLocal } = await import('@/app/lib/local-store');
+  let spaces: unknown;
+  try { spaces = JSON.parse(readLocal(SPACES_KEY) ?? '[]'); } catch { spaces = []; }
+  const space = Array.isArray(spaces)
+    ? (spaces as Array<{ id?: string; founderId?: string }>).find((s) => s && s.id === spaceId)
+    : undefined;
+  if (!space) return 'unknown-space';
+  return space.founderId && space.founderId === senderDeviceId ? 'founder' : 'not-founder';
+}
+
+interface HeldWelcome { inner: MlsWelcomeInner; myDeviceId: string; senderDeviceId: string; until: number }
+const held: HeldWelcome[] = [];
+let unsubscribeHeld: (() => void) | null = null;
+
+async function holdUntilHouseKnown(item: HeldWelcome): Promise<void> {
+  const dup = held.findIndex((h) => h.inner.spaceId === item.inner.spaceId && h.senderDeviceId === item.senderDeviceId);
+  if (dup >= 0) held.splice(dup, 1);
+  held.push(item);
+  while (held.length > HOLD_MAX) held.shift();
+  if (unsubscribeHeld) return;
+  const { subscribeSpacesChanged } = await import('@/app/lib/spaces-events');
+  unsubscribeHeld = subscribeSpacesChanged(() => { void retryHeld(); });
+}
+
+async function retryHeld(): Promise<void> {
+  const now = Date.now();
+  const due = held.splice(0, held.length);
+  for (const h of due) {
+    if (h.until < now) continue;
+    const verdict = await judgeWelcomeSender(h.inner.spaceId, h.senderDeviceId);
+    if (verdict === 'unknown-space') { held.push(h); continue; }
+    if (verdict === 'founder') await joinWelcome(h.inner, h.myDeviceId);
+    else console.warn('[mls/welcome] welcome from a non-founder ignored', h.inner.spaceId);
+  }
+  if (held.length === 0 && unsubscribeHeld) { unsubscribeHeld(); unsubscribeHeld = null; }
+}
+
 /** Verarbeitet ein direkt P2P empfangenes Welcome: prüft die Wire-Struktur und
- *  tritt der MLS-Gruppe bei (`joinFromWelcome`). Idempotent — ein doppelt
+ *  den Absender (nur der Gründer des Hauses, siehe oben) und tritt der
+ *  MLS-Gruppe bei (`joinFromWelcome`). Idempotent — ein doppelt
  *  zugestelltes oder veraltetes Welcome (State existiert schon) wird übersprungen.
- *  Liefert `true`, wenn dieses Gerät danach einen Group-State für den Raum hält. */
+ *  Liefert `true`, wenn dieses Gerät danach einen Group-State für den Raum hält.
+ *  Kennt dieses Gerät das Haus noch nicht, wird das Welcome zurückgehalten
+ *  (Rückgabe `false`) und beim Eintreffen des Hauses erneut geprüft. */
 export async function handleIncomingWelcome(
   inner: MlsWelcomeInner,
   myDeviceId: string,
+  senderDeviceId: string,
 ): Promise<boolean> {
-  if (!isMlsWelcomeInner(inner)) return false;
+  if (!isMlsWelcomeInner(inner) || !senderDeviceId) return false;
+  try {
+    const verdict = await judgeWelcomeSender(inner.spaceId, senderDeviceId);
+    if (verdict === 'not-founder') {
+      console.warn('[mls/welcome] welcome from a non-founder ignored', inner.spaceId);
+      return false;
+    }
+    if (verdict === 'unknown-space') {
+      await holdUntilHouseKnown({ inner, myDeviceId, senderDeviceId, until: Date.now() + HOLD_MS });
+      return false;
+    }
+  } catch (err) {
+    console.warn('[mls/welcome] sender check failed', err);
+    return false;
+  }
+  return joinWelcome(inner, myDeviceId);
+}
+
+async function joinWelcome(inner: MlsWelcomeInner, myDeviceId: string): Promise<boolean> {
   try {
     const signal = await import('@/app/lib/signal');
     const { registrationId } = await signal.initializeSignal();
     // Dynamischer Import bricht den statischen Zyklus index ↔ group-manager.
     const { joinFromWelcome, hasGroupForSpace } = await import('./group-manager');
     // Idempotent: schon Mitglied (Welcome doppelt zugestellt / veraltete Epoch)
-    // → kein zweiter Beitritt, kein zweiter PrivateKeyPackage-Konsum.
+    // → kein zweiter Beitritt, kein zweiter PrivateKeyPackage-Konsum. Ein
+    // bestehender State wird nie durch ein Welcome ersetzt.
     if (await hasGroupForSpace(inner.spaceId, registrationId)) return true;
     await joinFromWelcome({
       myDeviceId,

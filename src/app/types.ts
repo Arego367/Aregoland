@@ -1112,7 +1112,7 @@ export interface RoomTask {
  * verlustfrei und unabhängig von der Reihenfolge.
  *
  * Gleiches Muster wie das Kassenbuch beim Taschengeld (`pocket-money.ts`) und
- * der Kommentar-Merge in `applyReceivedComment` — Stand wird abgeleitet, nicht
+ * der Kommentar-Merge in `applyIncomingRoomTaskComment` — Stand wird abgeleitet, nicht
  * fortgeschrieben.
  */
 export interface RoomTaskAward {

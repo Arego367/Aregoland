@@ -814,6 +814,24 @@ export async function verifyFounderTransfer(
 type RoleMember = { deviceId: string; role?: string; roles?: (string | undefined)[] };
 
 /**
+ * 2945: Is `incoming` strictly newer than the hand-over this device already
+ * accepted for `spaceId`? No local hand-over (or one for another house, or a
+ * malformed one) puts no floor. `transferred_at` sits in the signed string of
+ * the old founder, so it cannot be bent without breaking the signature.
+ */
+export function transferIsNewer(
+  incoming: FounderTransfer | null | undefined,
+  localTransfer: FounderTransfer | null | undefined,
+  spaceId: string,
+): boolean {
+  if (!incoming) return true; // nothing to compare — the verification decides
+  if (!localTransfer || localTransfer.space_id !== spaceId) return true;
+  const floor = localTransfer.transferred_at;
+  if (typeof floor !== "number" || !Number.isFinite(floor)) return true;
+  return typeof incoming.transferred_at === "number" && incoming.transferred_at > floor;
+}
+
+/**
  * Entscheidet den zu übernehmenden `founderId`. Lokalen Gründer behalten, AUSSER:
  *  - Erst-Sync (kein lokaler Gründer) → dem eingehenden vertrauen (TOFU, wie beim
  *    Beitritt über die Gründer-Freigabe).
@@ -838,11 +856,22 @@ export async function resolveIncomingFounderId(args: {
    * kennt den privaten Schlüssel des Servers nicht und soll ihn nicht kennen.
    */
   approvalKeys?: readonly ApprovalPublicKey[];
+  /**
+   * 2945: the hand-over this device accepted LAST for this house
+   * (`Space.founderTransfer` of the local state). A transfer is only taken when
+   * it is strictly newer — otherwise an ex-founder who still holds the old
+   * certificate (A→B, later B→A) could present it again and retake the house:
+   * every condition of {@link verifyFounderTransfer} would still hold.
+   */
+  localTransfer?: FounderTransfer | null;
 }): Promise<{ founderId: string; changed: boolean; oldFounderId?: string; via: string }> {
   const local = args.localFounderId;
   const incoming = args.incomingFounderId;
   if (!local) return { founderId: incoming ?? "", changed: !!incoming, via: "first-sync" };
   if (!incoming || incoming === local) return { founderId: local, changed: false, via: "unchanged" };
+  if (!transferIsNewer(args.incomingTransfer, args.localTransfer, args.spaceId)) {
+    return { founderId: local, changed: false, via: "rejected" };
+  }
   if (
     args.incomingTransfer &&
     (await verifyFounderTransfer(args.incomingTransfer, {

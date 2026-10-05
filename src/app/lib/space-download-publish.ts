@@ -49,6 +49,7 @@ import {
 } from "@/app/lib/space-cloud-folder-secret-sync";
 import {
   publicSpaceDownloads,
+  downloadSealIsValid,
   type SpaceIndexDownloadRecord,
 } from "@/app/lib/space-downloads";
 
@@ -115,7 +116,12 @@ function objectUrlFromConfig(
     if (provider === 'webdav') {
       const base = String(cfg.url ?? '').replace(/\/+$/, '');
       if (!base) return null;
-      if (!new URL(base).origin.startsWith('https://')) return null;
+      const url = new URL(base);
+      if (!url.origin.startsWith('https://')) return null;
+      // Zugangsdaten in der Adresse (`https://user:pass@…`) oder ein Anhang
+      // (`?token=…`, `#…`) gingen sonst wörtlich auf die öffentliche Seite. Dann
+      // gibt es keinen Link — der Eintrag steht trotzdem da, nur „in der App".
+      if (url.username || url.password || url.search || url.hash) return null;
       return `${base}/${seg}`;
     }
   } catch {
@@ -164,13 +170,21 @@ function toWire(entry: SpaceIndexDownloadRecord): PublicDownloadWire {
  * was nicht `access === 'open'` ist. Das ist der letzte Riegel vor dem offenen
  * Web — er kostet eine Zeile und schließt aus, dass ein künftiger Umbau am
  * Leser-Filter still einen gebundenen Eintrag hinausträgt.
+ *
+ * Dazu wird jedes Siegel VOLL geprüft (`downloadSealIsValid`): draußen steht
+ * „vom Haus gesiegelt", und das darf nur stehen, wo die Krypto es trägt. Ein
+ * Eintrag, dessen Siegel nicht besteht, geht nicht hinaus.
  */
 export async function broadcastPublicDownloads(spaceId: string): Promise<boolean> {
   const identity = loadIdentity();
   if (!identity || !amFounder(spaceId, identity)) return false;
   const base = signalingBaseUrl();
   if (!base) return false;
-  const entries = publicSpaceDownloads(spaceId).filter((e) => e.access === 'open' && e.publicListed);
+  const listed = publicSpaceDownloads(spaceId).filter((e) => e.access === 'open' && e.publicListed);
+  const entries: SpaceIndexDownloadRecord[] = [];
+  for (const e of listed) {
+    if (await downloadSealIsValid(e)) entries.push(e);
+  }
   const downloadsJson = JSON.stringify(entries.map(toWire));
   const timestamp = Date.now();
   const canonical = `downloads-broadcast|${spaceId}|${identity.deviceId}|${timestamp}|${downloadsJson}`;

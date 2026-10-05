@@ -33,11 +33,12 @@ import { buildOwnMemberDevices, memberDevicesDiffer, verifyMemberDevices } from 
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import { SPACES_KEY, type Space, type SpaceMember } from "@/app/lib/spaces-domain";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 function readRawSpaces(): Space[] {
   try {
-    const parsed = JSON.parse(localStorage.getItem(SPACES_KEY) ?? "[]");
+    // Read through the same door the module writes through (`writeLocal`).
+    const parsed = JSON.parse(readLocal(SPACES_KEY) ?? "[]");
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
@@ -91,7 +92,27 @@ function pushSpaceToAllMemberDevices(space: Space): void {
  * ihren Konto-Schlüssel einmal beglaubigen); der Hintergrund-Lauf lässt es weg
  * und tut dann eben nichts, bis der Touch anderswo passiert ist.
  */
-export async function reconcileOwnMemberDevicesForSpace(
+export function reconcileOwnMemberDevicesForSpace(
+  spaceId: string,
+  opts?: { allowTouch?: boolean },
+): Promise<boolean> {
+  return enqueueReconcile(() => reconcileForSpaceNow(spaceId, opts));
+}
+
+/**
+ * One reconcile at a time. The device-list event, the house screen and the
+ * cert banner can all start one; two runs in parallel built, stored and pushed
+ * the same proof twice, and the later push could carry an older state. Runs
+ * queue up behind each other instead.
+ */
+let reconcileChain: Promise<unknown> = Promise.resolve();
+function enqueueReconcile<T>(job: () => Promise<T>): Promise<T> {
+  const run = reconcileChain.then(job, job);
+  reconcileChain = run.catch(() => {});
+  return run;
+}
+
+async function reconcileForSpaceNow(
   spaceId: string,
   opts?: { allowTouch?: boolean },
 ): Promise<boolean> {
@@ -140,12 +161,17 @@ export async function reconcileOwnMemberDevicesForSpace(
   // jedem Aufruf neu geschrieben und verschickt. Lieber gar nichts.
   if (proof && !(await verifyMemberDevices(spaceId, myId, proof))) return false;
   if (!storeOwnProof(spaceId, myId, proof)) return false;
-  pushSpaceToAllMemberDevices({
-    ...space,
-    members: (space.members ?? []).map(m => m.deviceId === myId ? { ...m, memberDevices: proof } : m),
-  });
+  // Push what is stored NOW, not the snapshot from before the awaits above:
+  // a roster/room change written in between would otherwise go out stale.
+  pushFreshSpace(spaceId);
   notifySpacesChanged();
   return true;
+}
+
+/** Push the freshly stored state of one house (see callers). */
+function pushFreshSpace(spaceId: string): void {
+  const fresh = readRawSpaces().find(s => s?.id === spaceId);
+  if (fresh) pushSpaceToAllMemberDevices(fresh);
 }
 
 /** 1843: Die eigene Nachfolge-Kette an den eigenen (alten) Beweis heften — siehe Aufrufer. */
@@ -157,10 +183,7 @@ function attachOwnLineage(space: Space, myId: string, me: SpaceMember): boolean 
   if (lineage.every(r => have.has(`${r.prevSig}\u0000${r.nextSig}`))) return false;
   const next = { ...proof, accountKeyLineage: lineage };
   if (!storeOwnProof(space.id, myId, next)) return false;
-  pushSpaceToAllMemberDevices({
-    ...space,
-    members: (space.members ?? []).map(m => m.deviceId === myId ? { ...m, memberDevices: next } : m),
-  });
+  pushFreshSpace(space.id);
   notifySpacesChanged();
   return true;
 }
@@ -175,35 +198,51 @@ function attachOwnLineage(space: Space, myId: string, me: SpaceMember): boolean 
  */
 export async function dropRetiredMemberDevices(): Promise<number> {
   const myId = loadIdentity()?.deviceId;
-  const spaces = readRawSpaces();
-  let dropped = 0;
-  const next = [];
-  for (const space of spaces) {
-    let changed = false;
-    const members: SpaceMember[] = [];
+  // Phase 1 (async): decide which proofs fall, from a snapshot. Remembered by
+  // house + member + the exact proof object's key, so phase 2 only touches a
+  // proof that is still the one that was judged.
+  const retiredKeys = new Set<string>();
+  const keyOf = (jwk: JsonWebKey | undefined): string => (jwk ? JSON.stringify([jwk.kty, jwk.crv, jwk.x, jwk.y]) : "");
+  for (const space of readRawSpaces()) {
     for (const m of space?.members ?? []) {
       const key = m?.memberDevices?.accountKeyJwk;
       if (m?.deviceId !== myId && key && await isAccountKeyRetired(key)) {
-        members.push({ ...m, memberDevices: undefined });
-        changed = true;
-        dropped++;
-      } else {
-        members.push(m);
+        retiredKeys.add(`${space.id}\u0000${m.deviceId}\u0000${keyOf(key)}`);
       }
     }
-    next.push(changed ? { ...space, members } : space);
   }
+  if (!retiredKeys.size) return 0;
+  // Phase 2 (synchronous): one fresh read-modify-write. Writing the phase-1
+  // snapshot back reverted every change another handler made during the
+  // awaits (incoming sync, removal tombstone, role grant) for ALL houses.
+  const fresh = readRawSpaces();
+  let dropped = 0;
+  const next = fresh.map(space => {
+    let changed = false;
+    const members = (space?.members ?? []).map(m => {
+      const key = m?.memberDevices?.accountKeyJwk;
+      if (key && retiredKeys.has(`${space.id}\u0000${m.deviceId}\u0000${keyOf(key)}`)) {
+        changed = true;
+        dropped++;
+        return { ...m, memberDevices: undefined };
+      }
+      return m;
+    });
+    return changed ? { ...space, members } : space;
+  });
   if (dropped && writeRawSpaces(next)) notifySpacesChanged();
   return dropped;
 }
 
 /** Alle Häuser, in denen dieses Gerät das Mitglied ist. Siehe Modul-Kopf. */
-export async function reconcileOwnMemberDevices(opts?: { allowTouch?: boolean }): Promise<void> {
-  if (!loadIdentity()?.deviceId) return;
-  for (const space of readRawSpaces()) {
-    if (!space?.id) continue;
-    await reconcileOwnMemberDevicesForSpace(space.id, opts);
-  }
+export function reconcileOwnMemberDevices(opts?: { allowTouch?: boolean }): Promise<void> {
+  return enqueueReconcile(async () => {
+    if (!loadIdentity()?.deviceId) return;
+    for (const space of readRawSpaces()) {
+      if (!space?.id) continue;
+      await reconcileForSpaceNow(space.id, opts);
+    }
+  });
 }
 
 let wired = false;

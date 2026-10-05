@@ -399,12 +399,12 @@ console.log("\n── Transport ──");
   // `viewSettings` erreicht. Rutscht sie zurück in die Einstellungen, sieht sie
   // nur noch, wer sie ohnehin schon sah, und niemand kann sein Haus benennen.
   const infoBlock = screen.slice(screen.indexOf("{/* Space-Info */}"), screen.indexOf("{/* ── Buchbare Termine"));
-  ok(infoBlock.includes("AL-ID des Hauses") && infoBlock.includes("{houseAlId}"),
+  ok(infoBlock.includes("{t('spaces.houseAlIdLabel')}") && infoBlock.includes("{houseAlId}"),
     "sie steht in der Haus-Info der Übersicht — die erreicht JEDES Mitglied");
   // Als Überschrift GENAU EINMAL. (Der Treffer in der Suche trägt die Kennung
   // eines fremden Hauses aus dem Verzeichnis und nur als `aria-label` — der
   // zählt hier nicht mit.)
-  ok((screen.match(/>AL-ID des Hauses</g) ?? []).length === 1,
+  ok((screen.match(/>\{t\('spaces\.houseAlIdLabel'\)\}</g) ?? []).length === 1,
     "…und nur dort: kein zweiter Block, der dem Gründer dasselbe noch einmal sagt (P13)");
 }
 

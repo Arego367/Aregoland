@@ -16,6 +16,12 @@
  * Aregoland-ID per ECDSA-Signatur geprüft — identisches Muster wie der Knoten-
  * Claim.
  *
+ * 2945: Einen Replay-Puffer hält das Gerät NICHT mehr. Der In-Memory-Ring, der
+ * hier stand, wurde nur beschrieben und nie gelesen — seit 379a spielt der
+ * Server beim Helfer-Sub nichts mehr ab, und kein Pfad gab die Kopien je an ein
+ * Mitglied weiter. Fremde Ciphertexte im Speicher zu halten, die niemand
+ * braucht, ist kein Puffer, sondern Ballast.
+ *
  * Sub-Toggle „Mobile Daten nutzen": Default aus. Ist das Gerät im Mobilfunknetz
  * und der Sub-Toggle aus, ruht der Helfer (Datenvolumen-Schutz).
  */
@@ -33,7 +39,6 @@ const STORAGE_KEY = localKey("aregoland_network_helper", {
   why: "Ob DIESES Gerät als Netzwerk-Helfer eine eigene Verbindung hält.",
 });
 const HELPER_CHANGED_EVENT = 'aregoland-helper-changed';
-const RELAY_RING_CAP = 200;
 const RECONNECT_DELAY_MS = 4000;
 // 2941h: Eine abgelehnte Helfer-Anmeldung (`helper_sub_error`) wird erneut
 // versucht — mit wachsendem Abstand, damit ein dauerhaftes Nein den Server nicht
@@ -135,30 +140,6 @@ export async function buildHelperSubMessage(spaceId: string, identity: UserIdent
 
 export function buildHelperUnsubMessage(spaceId: string): string {
   return JSON.stringify({ type: 'helper_unsub', space_id: spaceId });
-}
-
-// ── Replay-Puffer ────────────────────────────────────────────────────────────
-// In-Memory-Ring pro Haus. Der Helfer hält empfangene Raum-Frames vor (wie der
-// Knoten-Daemon seinen messages-Log), damit er als Relay-Puffer zählt. Kein
-// Klartext-Zugriff — die Frames sind clientseitig verschlüsselt.
-
-interface RelayFrame { at: number; raw: string }
-const relayBuffers = new Map<string, RelayFrame[]>();
-
-export function recordRelayFrame(spaceId: string, raw: string): void {
-  if (!spaceId) return;
-  let ring = relayBuffers.get(spaceId);
-  if (!ring) { ring = []; relayBuffers.set(spaceId, ring); }
-  ring.push({ at: Date.now(), raw });
-  if (ring.length > RELAY_RING_CAP) ring.splice(0, ring.length - RELAY_RING_CAP);
-}
-
-export function getRelayBufferCount(spaceId: string): number {
-  return relayBuffers.get(spaceId)?.length ?? 0;
-}
-
-export function clearRelayBuffer(spaceId: string): void {
-  relayBuffers.delete(spaceId);
 }
 
 // ── Verbindungs-Manager ──────────────────────────────────────────────────────
@@ -268,20 +249,9 @@ function handleFrame(raw: string): void {
     scheduleSubRetry();
     return;
   }
-  // Übrige Auth-/Helfer-Antworten brauchen wir nicht zu puffern.
-  if (type === 'auth_error' || type.startsWith('helper_sub') || type.startsWith('helper_unsub')) return;
-  // Call-Signaling: Space steht im Frame.
-  if (type.startsWith('space_call_')) {
-    const sp = String(msg.spaceId ?? msg.space_id ?? '');
-    if (sp) recordRelayFrame(sp, raw);
-    return;
-  }
-  // Chat/Meta-Kopien tragen i.d.R. eine space_id/room — sonst dem ersten
-  // aktiven Haus zuordnen (Puffer-Rolle, kein Klartext-Bezug nötig).
-  const sp = String(msg.space_id ?? msg.room ?? '');
-  if (sp) { recordRelayFrame(sp, raw); return; }
-  const active = listActiveHelperSpaces();
-  if (active.length === 1) recordRelayFrame(active[0], raw);
+  // 2945: the passed-on house copies are not kept — the in-memory ring that
+  // stood here was written and never read (since 379a the server replays
+  // nothing on helper_sub, and no path handed the copies to a member).
 }
 
 function connect(): void {

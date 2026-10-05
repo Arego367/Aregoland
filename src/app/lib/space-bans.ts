@@ -83,7 +83,8 @@ export async function setSpaceBan(
 ): Promise<{ ban: SpaceBan } | { error: SpaceBanFailure }> {
   try {
     const timestamp = Date.now();
-    const canonical = `space-ban-set|${auth.callerId}|${input.space_id}|${input.device_id}|${timestamp}`;
+    // 2945: reason is under the signature (v2, URI-encoded).
+    const canonical = `space-ban-set:v2|${auth.callerId}|${input.space_id}|${input.device_id}|${encodeURIComponent(String(input.reason ?? ''))}|${timestamp}`;
     const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/space-ban`, {
       method: 'POST',
@@ -101,12 +102,17 @@ export async function setSpaceBan(
 /**
  * Aktive Banns für ein Space (Gründer-Sicht). Signierte Abfrage (246b); der
  * Server gibt die Liste nur dem Gründer heraus (1286).
+ *
+ * 2945: `null` heißt „nicht abrufbar" (Netz, Signatur, Server-Absage, kaputte
+ * Antwort) — und ist damit etwas anderes als `[]` „es gibt keine". Vorher kam
+ * bei jedem Fehler `[]` zurück, und eine Liste wäre als „keine Sperren"
+ * erschienen, obwohl sie nur nicht geladen werden konnte.
  */
 export async function listSpaceBansForSpace(
   spaceId: string,
   auth: SpaceBanAuth,
   opts: { includeRevoked?: boolean } = {},
-): Promise<SpaceBan[]> {
+): Promise<SpaceBan[] | null> {
   const url = new URL(`${BASE}/space-bans`, window.location.origin);
   url.searchParams.set('space_id', spaceId);
   if (opts.includeRevoked) url.searchParams.set('include_revoked', '1');
@@ -118,11 +124,11 @@ export async function listSpaceBansForSpace(
     url.searchParams.set('sig', signature);
     url.searchParams.set('caller_pubkey', JSON.stringify(auth.publicKeyJwk));
     const res = await fetch(url.toString(), { headers: { 'x-aregoland-id': auth.callerId } });
-    if (!res.ok) return [];
+    if (!res.ok) return null;
     const data = await res.json();
-    return Array.isArray(data.bans) ? data.bans : [];
+    return Array.isArray(data?.bans) ? data.bans : null;
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -131,9 +137,9 @@ export async function listSpaceBansForSpace(
  * über den EUDI-Hash gespiegelt. Wird in der „Aktive Sperren"-Sektion in den
  * Einstellungen gerendert (Card 2.4.32). Signierte Abfrage (246b): die
  * Einträge bekommt nur der Betroffene selbst (callerId == deviceId), ohne
- * `id` und `set_by` (1286).
+ * `id` und `set_by` (1286). `null` = nicht abrufbar, nicht „keine" (2945).
  */
-export async function listSpaceBansForUser(deviceId: string, auth: SpaceBanAuth): Promise<SpaceBanForAffected[]> {
+export async function listSpaceBansForUser(deviceId: string, auth: SpaceBanAuth): Promise<SpaceBanForAffected[] | null> {
   const url = new URL(`${BASE}/space-bans-for-user`, window.location.origin);
   url.searchParams.set('device_id', deviceId);
   try {
@@ -144,11 +150,11 @@ export async function listSpaceBansForUser(deviceId: string, auth: SpaceBanAuth)
     url.searchParams.set('sig', signature);
     url.searchParams.set('caller_pubkey', JSON.stringify(auth.publicKeyJwk));
     const res = await fetch(url.toString(), { headers: { 'x-aregoland-id': auth.callerId } });
-    if (!res.ok) return [];
+    if (!res.ok) return null;
     const data = await res.json();
-    return Array.isArray(data.bans) ? data.bans : [];
+    return Array.isArray(data?.bans) ? data.bans : null;
   } catch {
-    return [];
+    return null;
   }
 }
 

@@ -254,9 +254,9 @@ export const INBOX_SENDER_PROOF = {
     where: 'Mitgliedschaft in loadContacts() (und nicht ausdruecklich entfernt), vor der Anzeige',
   },
   join_request: {
-    kind: 'local-anchor',
-    why: 'Der Server schickt eine Beitritts-Anfrage NUR an den Gründer. Geprüft wird das gegen den eigenen Hausstand: kenne ich dieses Haus, und stehe ich dort als Gründer? Das Handeln dahinter ist ohnehin server-signatur-gated.',
-    where: 'istEigenesHausAlsGruender im Zweig (use-inbox-listener.ts)',
+    kind: 'server-attested',
+    why: 'Only the server builds this frame (after the signed /join-request); relayed into the inbox, any stranger could wake a founder with a request of his choosing. The frame is only a wake-up: the card is built from the pending row the server holds for this founder.',
+    where: 'recordJoinRequest in server.js (sendToProvenSessions with attest, 2945l); in the branch istEigenesHausAlsGruender and the pending row from fetchJoinRequests (use-inbox-listener.ts)',
   },
   space_node_registered: {
     kind: 'none',

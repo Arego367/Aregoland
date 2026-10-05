@@ -43,6 +43,17 @@ export type SpaceJoinGate = "free" | "guardian" | "blocked";
  */
 export function spaceJoinGate(): SpaceJoinGate {
   if (loadFskLevel() >= SELF_DETERMINATION_FSK) return "free";
+  return spaceJoinGateAboveLevel();
+}
+
+/**
+ * 2945ak — the gate for a house ABOVE this account's level. Aras (2943af): a
+ * child may come into a higher house through its guardian („dann so ist
+ * das"), at every age — also from 12 on, where it otherwise decides itself.
+ * The server marks such a house at the code lookup (`needsGuardian`) and lifts
+ * the level only for a request that came over the guardian path.
+ */
+export function spaceJoinGateAboveLevel(): SpaceJoinGate {
   return getVerwalter().length > 0 && hasConfirmedVerwalter() ? "guardian" : "blocked";
 }
 
@@ -124,6 +135,10 @@ export interface SpaceJoinWish {
   /** Vom Kind selbst zurückgezogen. Der Eintrag BLEIBT trotzdem stehen, siehe
    *  {@link withdrawSpaceJoinWish}. */
   withdrawn?: boolean;
+  /** 2945ak: the house lies above this account's level — the guardian is the
+   *  way in at every age, so the wish survives the step to 12
+   *  ({@link pruneSpaceJoinWishesIfSelfDetermined}). */
+  aboveLevel?: boolean;
 }
 
 /** Haus-Speicher-Schlüssel der offenen Bitten dieses Kindes. */
@@ -163,7 +178,11 @@ function parseWish(raw: unknown): SpaceJoinWish | null {
   const o = raw as Record<string, unknown>;
   if (typeof o.spaceId !== "string" || !o.spaceId) return null;
   const askedAt = typeof o.askedAt === "number" && Number.isFinite(o.askedAt) ? o.askedAt : null;
-  return { spaceId: o.spaceId, askedAt, ...(o.withdrawn === true ? { withdrawn: true } : {}) };
+  return {
+    spaceId: o.spaceId, askedAt,
+    ...(o.withdrawn === true ? { withdrawn: true } : {}),
+    ...(o.aboveLevel === true ? { aboveLevel: true } : {}),
+  };
 }
 
 /**
@@ -230,10 +249,10 @@ function saveSpaceJoinWishes(list: SpaceJoinWish[]): boolean {
  * Haus einfach um; damit liefe die Frist des ERSTEN Versuchs weiter und das
  * erneute Fragen wäre im selben Augenblick wieder überfällig.
  */
-export function addSpaceJoinWish(spaceId: string): boolean {
+export function addSpaceJoinWish(spaceId: string, opts?: { aboveLevel?: boolean }): boolean {
   if (!spaceId) return false;
   const list = loadSpaceJoinWishes().filter((w) => w.spaceId !== spaceId);
-  return saveSpaceJoinWishes([...list, { spaceId, askedAt: Date.now() }]);
+  return saveSpaceJoinWishes([...list, { spaceId, askedAt: Date.now(), ...(opts?.aboveLevel ? { aboveLevel: true } : {}) }]);
 }
 
 /**
@@ -347,8 +366,17 @@ export function spaceJoinWishState(
  */
 export function pruneSpaceJoinWishesIfSelfDetermined(): void {
   if (spaceJoinGate() !== "free") return;
-  if (loadSpaceJoinWishes().length === 0) return;
-  saveSpaceJoinWishes([]);
+  const list = loadSpaceJoinWishes();
+  // 2945ak: a wish for a house above the own level stays — there the guardian
+  // is still the way in, and its yes needs this anchor.
+  const keep = list.filter((w) => w.aboveLevel);
+  if (keep.length === list.length) return;
+  saveSpaceJoinWishes(keep);
+}
+
+/** 2945ak: did this device ask its guardian for this house as an above-level house? */
+export function hasAboveLevelSpaceJoinWish(spaceId: string): boolean {
+  return loadSpaceJoinWishes().some((w) => w.spaceId === spaceId && w.aboveLevel === true);
 }
 
 /** Ist dieses Konto ein Kind, dessen Verwalterschaft trägt (1346)? */

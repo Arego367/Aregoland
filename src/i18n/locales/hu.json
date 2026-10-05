@@ -3802,7 +3802,6 @@
     "publicUrlStatusActive": "Aktív",
     "publicUrlStatusRejected": "Kérelem elutasítva",
     "publicUrlStatusRejectedHint": "Új kérelmet nyújthatsz be.",
-    "visibilityLockedByUrl": "Ennek a térnek nyilvános URL-je van — a láthatóság már nem csökkenthető. Ha mégis ezt szeretnéd, töröld a teret.",
     "publicUrlCopyUrl": "URL másolása",
     "publicUrlOpenWeb": "Megnyitás a weboldalon",
     "publicUrlNotPublicHint": "Állítsd a teret előbb teljesen nyilvánosra, utána igényelhetsz URL-t.",

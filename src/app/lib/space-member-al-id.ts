@@ -39,9 +39,9 @@
  * richtiggestellt.
  */
 
-import { loadAlId, loadIdentity } from '@/app/auth/identity';
+import { loadAlId, loadIdentity, normalizeAlId } from '@/app/auth/identity';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
-import { SPACES_KEY, type Space, type SpaceMember } from '@/app/lib/spaces-domain';
+import { SPACES_KEY, memberHasDevice, type Space, type SpaceMember } from '@/app/lib/spaces-domain';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
 import { adoptRosterAlIdsIntoContacts } from '@/app/lib/space-roster-contact-al-id';
 import { writeLocal } from "@/app/lib/local-store";
@@ -49,10 +49,6 @@ import { writeLocal } from "@/app/lib/local-store";
 /** Toleranz für Uhren-Versatz beim Kappen eines Zukunfts-Stempels. Spiegelt
  * `CLOCK_SKEW_TOLERANCE_MS` in `spaces-domain.ts`. */
 const CLOCK_SKEW_TOLERANCE_MS = 5 * 60 * 1000;
-
-/** Deckel wie in `spaces-domain.ts` (`MAX_AL_ID_LENGTH`) — eine AL-ID ist kurz;
- * alles Längere ist keine und hat im Roster nichts verloren. */
-const MAX_AL_ID_LENGTH = 64;
 
 // ── Transport-Nutzlast (reist über den Haus-Sync-Envelope) ───────────────────
 //
@@ -105,12 +101,29 @@ function clampFuture(iso: string, nowMs: number): string {
   return t > nowMs + CLOCK_SKEW_TOLERANCE_MS ? new Date(nowMs).toISOString() : iso;
 }
 
-/** Form-Prüfung einer eingehenden/eigenen Kennung. Leere und überlange raus. */
-function normalizeAlId(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed.length > MAX_AL_ID_LENGTH) return null;
-  return trimmed;
+// 2945: Die Form-Prüfung ist die ZENTRALE (`normalizeAlId` in
+// auth/identity.ts: NFC, nur Buchstaben/Ziffern/Bindestrich, kurz). Die
+// frühere eigene Kopie hier prüfte nur die Länge — ein Mitglied konnte so
+// Steuer- und Bidi-Zeichen, Leerzeichen oder Doppelgänger-Zeichen als „seine"
+// Kennung in den Roster schreiben, und die AL-ID ist die einzige Kennung, die
+// die Mitgliederliste zeigt.
+
+/**
+ * 2945: Trägt schon ein ANDERES Mitglied diese Kennung? AL-IDs vergibt der
+ * Server eindeutig — eine zweite gleiche im Roster ist ein Doppelgänger, der
+ * sich in der Liste für jemand anderen ausgibt. Groß-/Kleinschreibung zählt
+ * dabei nicht (in der Liste sähen beide gleich aus). Dasselbe Mitglied auf
+ * einem weiteren Gerät (Geräte-Beweis) ist kein anderes.
+ */
+function alIdTakenByOther(members: readonly SpaceMember[], deviceId: string, alId: string): boolean {
+  const wanted = alId.toLowerCase();
+  const self = members.find(m => m?.deviceId === deviceId);
+  return members.some(m => !!m
+    && m.deviceId !== deviceId
+    && typeof m.alId === 'string'
+    && m.alId.normalize('NFC').trim().toLowerCase() === wanted
+    && !memberHasDevice(m, deviceId)
+    && !(self && memberHasDevice(self, m.deviceId)));
 }
 
 /**
@@ -121,7 +134,13 @@ function normalizeAlId(raw: unknown): string | null {
  * Rührt sonst NICHTS am Haus an — kein `versionMeta`-Inkrement, kein Probe,
  * kein Broadcast. Die Kennung ist eine Randnotiz am Roster, keine Haus-Änderung.
  */
-function applyAlId(spaceId: string, deviceId: string, alId: string, alIdAtIso: string): boolean {
+function applyAlId(
+  spaceId: string,
+  deviceId: string,
+  alId: string,
+  alIdAtIso: string,
+  opts: { refuseDuplicate?: boolean } = {},
+): boolean {
   const nowMs = Date.now();
   const clamped = clampFuture(alIdAtIso, nowMs);
   if (!Date.parse(clamped)) return false;
@@ -134,6 +153,7 @@ function applyAlId(spaceId: string, deviceId: string, alId: string, alIdAtIso: s
   // an — sonst schriebe sich ein Fremder mit bekannter Haus-ID in den Roster.
   if (mIdx < 0) return false;
   const current = members[mIdx];
+  if (opts.refuseDuplicate && alIdTakenByOther(members, deviceId, alId)) return false;
   if (current.alId === alId && stampMs(current.alIdAt) >= stampMs(clamped)) return false;
   if (stampMs(current.alIdAt) > stampMs(clamped)) return false;
   const nextMembers = members.slice();
@@ -153,6 +173,47 @@ function applyAlId(spaceId: string, deviceId: string, alId: string, alIdAtIso: s
 export interface PublishAlIdResult {
   stamped: boolean;
   announcedTo: string | null;
+  /**
+   * 2945: resolves to `true` once the founder's copy is posted, `false` when
+   * the send failed (and the local stamp was rolled back so the next opening
+   * tries again). Absent when nothing was sent.
+   */
+  sent?: Promise<boolean>;
+}
+
+/**
+ * 2945: Rolls the own stamp back after a failed announcement — but only while
+ * the roster entry still carries exactly that stamp (a newer write wins).
+ *
+ * Why: „steht schon richtig drin" was the only test for „the founder knows
+ * it". A send that failed (founder unreachable, no session yet) left the stamp
+ * standing, and every later opening read it as done — the founder never
+ * learned the AL-ID and could not pass it on. Without the stamp, the next
+ * opening sees a difference and announces again.
+ */
+function rollBackAlIdStamp(
+  spaceId: string,
+  deviceId: string,
+  stamp: string,
+  prev: { alId?: string; alIdAt?: string },
+): void {
+  const spaces = readRawSpaces();
+  const idx = spaces.findIndex(s => s?.id === spaceId);
+  if (idx < 0) return;
+  const members: SpaceMember[] = spaces[idx].members ?? [];
+  const mIdx = members.findIndex(m => m?.deviceId === deviceId);
+  if (mIdx < 0 || members[mIdx].alIdAt !== stamp) return;
+  const { alId: _a, alIdAt: _b, ...rest } = members[mIdx];
+  void _a; void _b;
+  const nextMembers = members.slice();
+  nextMembers[mIdx] = {
+    ...rest,
+    ...(prev.alId ? { alId: prev.alId } : {}),
+    ...(prev.alIdAt ? { alIdAt: prev.alIdAt } : {}),
+  } as SpaceMember;
+  const next = spaces.slice();
+  next[idx] = { ...next[idx], members: nextMembers };
+  if (writeLocal(SPACES_KEY, JSON.stringify(next))) notifySpacesChanged();
 }
 
 /**
@@ -167,10 +228,10 @@ export interface PublishAlIdResult {
  * Bin ich selbst der Gründer, entfällt das Senden — mein Eintrag reist mit
  * meinem eigenen Sync.
  *
- * Fehlgeschlagenes Senden (Gründer offline, kein Server-Puffer) wird NICHT
- * nachgehalten: der lokale Stempel steht, der Roster trägt ihn beim nächsten
- * Sync von selbst mit, und das nächste Öffnen versucht es ohnehin erneut,
- * solange der Gründer die Kennung noch nicht kennt.
+ * Fehlgeschlagenes Senden (Gründer nicht erreichbar, keine Sitzung) nimmt den
+ * lokalen Stempel wieder zurück (2945) — sonst läse das nächste Öffnen den
+ * Eintrag als „steht schon richtig drin" und meldete nie wieder. So versucht
+ * es das nächste Öffnen erneut.
  */
 export function publishSpaceAlId(spaceId: string): PublishAlIdResult {
   const nothing: PublishAlIdResult = { stamped: false, announcedTo: null };
@@ -191,6 +252,7 @@ export function publishSpaceAlId(spaceId: string): PublishAlIdResult {
   if (me.alId === myAlId && me.alIdAt) return nothing;
 
   const alIdAt = new Date().toISOString();
+  const prev = { alId: me.alId, alIdAt: me.alIdAt };
   if (!applyAlId(spaceId, myId, myAlId, alIdAt)) return nothing;
 
   const founderId = space.founderId;
@@ -202,8 +264,14 @@ export function publishSpaceAlId(spaceId: string): PublishAlIdResult {
     al_id: myAlId,
     al_id_at: alIdAt,
   };
-  sendSpaceSync(founderId, message).catch(() => { /* offline — nächstes Öffnen */ });
-  return { stamped: true, announcedTo: founderId };
+  const sent = sendSpaceSync(founderId, message)
+    .then(res => res.ok === true)
+    .catch(() => false)
+    .then((ok) => {
+      if (!ok) rollBackAlIdStamp(spaceId, myId, alIdAt, prev);
+      return ok;
+    });
+  return { stamped: true, announcedTo: founderId, sent };
 }
 
 // ── Empfangen ────────────────────────────────────────────────────────────────
@@ -231,10 +299,10 @@ export function applyIncomingMemberAlId(payload: SpaceMemberAlIdMessage, senderD
   if (!alId) return;
   const myId = loadIdentity()?.deviceId;
   if (myId && senderDeviceId === myId) return;
-  if (!applyAlId(payload.space_id, senderDeviceId, alId, payload.al_id_at)) return;
+  if (!applyAlId(payload.space_id, senderDeviceId, alId, payload.al_id_at, { refuseDuplicate: true })) return;
   // 1246: Ist der Absender zugleich ein Kontakt, wandert die Kennung von hier in
   // seinen Kontakt-Eintrag. Diese Meldung geht nur an den GRÜNDER — der lernt
   // sie also aus erster Hand (authentifizierter Absender = Betroffener), lange
   // bevor sie über seinen Heartbeat-Roster bei den anderen ankommt.
-  adoptRosterAlIdsIntoContacts([{ deviceId: senderDeviceId, alId }]);
+  adoptRosterAlIdsIntoContacts([{ deviceId: senderDeviceId, alId }], { authenticatedSender: senderDeviceId });
 }

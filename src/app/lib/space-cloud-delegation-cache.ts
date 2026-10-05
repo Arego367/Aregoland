@@ -59,10 +59,22 @@ function recordKey(spaceId: string, granteeDeviceId: string): string {
 function getRecord(db: IDBDatabase, key: string): Promise<CachedDelegation | null> {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, 'readonly');
+    tx.onabort = () => reject(tx.error ?? new Error('space_cloud_delegation_cache_tx_aborted'));
     const req = tx.objectStore(STORE).get(key);
     req.onsuccess = () => resolve((req.result as CachedDelegation) ?? null);
     req.onerror = () => reject(req.error);
   });
+}
+
+/** Open, use, close — every call used to open a connection and leave it open
+ *  (one more per cache read, for the lifetime of the page). */
+async function withDb<T>(work: (db: IDBDatabase) => Promise<T>): Promise<T> {
+  const db = await openDb();
+  try {
+    return await work(db);
+  } finally {
+    db.close();
+  }
 }
 
 /** Legt einen entpackten Grant lokal ab. Ein älterer Grant (kleineres
@@ -71,22 +83,24 @@ function getRecord(db: IDBDatabase, key: string): Promise<CachedDelegation | nul
 export async function cacheDelegation(grant: DelegationGrant): Promise<void> {
   if (typeof indexedDB === 'undefined') return;
   if (!grant || grant.v !== 1 || !grant.space_id || !grant.grantee_device_id) return;
-  const db = await openDb();
   const key = recordKey(grant.space_id, grant.grantee_device_id);
-  const existing = await getRecord(db, key);
-  if (existing && existing.grant.issued_at >= grant.issued_at) return;
-  const full: CachedDelegation = {
-    key,
-    spaceId: grant.space_id,
-    granteeDeviceId: grant.grantee_device_id,
-    grant,
-    updatedAt: Date.now(),
-  };
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).put(full);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+  await withDb(async (db) => {
+    const existing = await getRecord(db, key);
+    if (existing && existing.grant.issued_at >= grant.issued_at) return;
+    const full: CachedDelegation = {
+      key,
+      spaceId: grant.space_id,
+      granteeDeviceId: grant.grantee_device_id,
+      grant,
+      updatedAt: Date.now(),
+    };
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).put(full);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('space_cloud_delegation_cache_tx_aborted'));
+    });
   });
 }
 
@@ -98,8 +112,7 @@ export async function loadDelegation(
   myDeviceId: string,
 ): Promise<DelegationGrant | null> {
   if (typeof indexedDB === 'undefined') return null;
-  const db = await openDb();
-  const rec = await getRecord(db, recordKey(spaceId, myDeviceId));
+  const rec = await withDb((db) => getRecord(db, recordKey(spaceId, myDeviceId)));
   return rec ? rec.grant : null;
 }
 

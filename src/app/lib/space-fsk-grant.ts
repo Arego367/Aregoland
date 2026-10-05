@@ -280,6 +280,18 @@ export async function resolveIncomingSpaceFskGrant(args: {
   // Billige Vorprüfung: ein Nachweis, der nicht neuer ist als unser eigener
   // brauchbarer, kann ohnehin nichts ändern — dann sparen wir die Krypto.
   if (localFits && incoming.issued_at <= (local as SpaceFskGrant).issued_at) return keepLocal();
+  // 2945: Auch ein lokaler Nachweis, der nicht mehr „passt" (vom abgelösten
+  // Gründer, nach einer Übergabe), bleibt die UNTERGRENZE der Zeit. Sonst
+  // verdrängte ein überholter Nachweis den Stand — etwa einer, den der neue
+  // Gründer schon als einfaches Mitglied auf sich selbst ausgestellt hatte:
+  // `founder_id` passt nach der Übergabe, die Unterschrift auch. Ein echter
+  // Nachweis des neuen Gründers entsteht erst nach der Übergabe, ist also
+  // jünger als alles, was der alte je unterschrieben hat.
+  const floor = local && local.space_id === args.spaceId
+    && typeof local.issued_at === "number" && Number.isFinite(local.issued_at)
+    ? local.issued_at
+    : null;
+  if (floor !== null && incoming.issued_at <= floor) return keepLocal();
   const ok = await verifySpaceFskGrant(incoming, {
     spaceId: args.spaceId,
     founderId: args.founderId,

@@ -3795,7 +3795,6 @@
     "publicUrlStatusActive": "Aktywny",
     "publicUrlStatusRejected": "Wniosek odrzucony",
     "publicUrlStatusRejectedHint": "Możesz złożyć nowy wniosek.",
-    "visibilityLockedByUrl": "Ten dom ma publiczny URL — widoczności nie można już zmniejszyć. Jeśli tego chcesz, usuń dom.",
     "publicUrlCopyUrl": "Kopiuj URL",
     "publicUrlOpenWeb": "Otwórz na stronie internetowej",
     "publicUrlNotPublicHint": "Najpierw ustaw dom jako w pełni publiczny, wtedy będziesz mógł wnioskować o URL.",

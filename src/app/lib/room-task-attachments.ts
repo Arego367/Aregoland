@@ -26,17 +26,32 @@
  *   * Nur image/* + application/pdf in dieser Welle.
  *   * Keine Komprimierung — Original-Auflösung.
  *   * Kein OCR/KI.
- *   * 536d/524ci: KEINE harte Größengrenze mehr — der Direkt-Weg stückelt.
+ *   * 536d/524ci: KEINE harte Größengrenze mehr für den Transport — der
+ *     Direkt-Weg stückelt. Die Verschlüsselung läuft aber am Stück im Speicher
+ *     (Klartext + Chiffrat + Upload-Kopie), darum gilt vor dem Lesen
+ *     MAX_ATTACHMENT_PLAINTEXT_BYTES.
  */
 
 import type { RoomTaskAttachment } from '@/app/types';
+import { signData } from '@/app/auth/crypto';
+import { getSessionToken } from '@/app/auth/session-token';
+import { loadIdentity, getSigningKey } from '@/app/auth/identity';
 import {
   attachmentStorageKey,
   uploadAttachmentDirect,
   downloadAttachmentDirect,
   deleteAttachmentDirect,
+  attachmentFolderMissing,
   ATTACHMENT_STORAGE_PREFIX,
 } from '@/app/lib/space-attachment-transfer';
+
+/**
+ * Attachment record as written from now on: the upload also records the house
+ * cloud folder that holds the bytes (house storage only). Structurally a
+ * `RoomTaskAttachment` plus one optional field, so it travels unchanged in the
+ * room-task sync; old records without it fall back to the current folder.
+ */
+export type StoredRoomTaskAttachment = RoomTaskAttachment & { folderId?: string };
 
 // ── Whitelist ─────────────────────────────────────────────────────────────────
 
@@ -53,6 +68,25 @@ export const ACCEPTED_MIME_TYPES = [
 export function isAcceptedMimeType(mime: string): boolean {
   return (ACCEPTED_MIME_TYPES as readonly string[]).includes(mime);
 }
+
+/**
+ * The type a decrypted attachment may carry on THIS device. The record's
+ * `mimeType` comes from whoever sent the task (any member) and is not trusted:
+ * only a whitelisted type survives, everything else (e.g. `image/svg+xml`,
+ * `text/html`) becomes `application/octet-stream`, so a blob URL never renders
+ * sender-chosen active content in the app's origin.
+ */
+export function safeAttachmentMimeType(mime: unknown): string {
+  return typeof mime === 'string' && isAcceptedMimeType(mime) ? mime : 'application/octet-stream';
+}
+
+/**
+ * Upper bound for the plaintext of one proof file. Encryption reads the whole
+ * file into memory (plaintext + ciphertext + upload copy, roughly three times
+ * the size) — a bound before reading keeps a huge pick from killing the app.
+ * A photo or a PDF proof is far below.
+ */
+export const MAX_ATTACHMENT_PLAINTEXT_BYTES = 100 * 1024 * 1024;
 
 // ── Base64-Helfer (Web-Crypto liefert ArrayBuffer/Uint8Array) ───────────────
 // Exportiert: space-image-transfer.ts (Haus-Icon/Emoji-Bündel) nutzt dasselbe
@@ -97,7 +131,10 @@ export async function encryptBlob(
   file: Blob,
   key: CryptoKey,
   iv: Uint8Array,
+  maxBytes: number = MAX_ATTACHMENT_PLAINTEXT_BYTES,
 ): Promise<ArrayBuffer> {
+  // Check BEFORE reading: `file.size` is known without touching the bytes.
+  if (file.size > maxBytes) throw new AttachmentTooLargeError(file.size, maxBytes);
   const plaintext = await file.arrayBuffer();
   return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv as BufferSource }, key, plaintext) as Promise<ArrayBuffer>;
 }
@@ -124,6 +161,54 @@ export function resolveAttachmentUrl(url: string): string {
   return url.startsWith('/') ? `${API_BASE}${url}` : url;
 }
 
+// 2945j: The server wants a PROVEN caller on /room-task-attachments/*: the
+// session token from the signed WS login, or else a signature over
+// `room-task-attachment|<action>|<deviceId>|<subject>|<ts>` (subject = s3Key,
+// for upload-url `<spaceId>/<attachmentId>`). Token first; without one or on a
+// 401 (expired token, server restart) sign exactly once and retry.
+type AttachmentAction = 'upload-url' | 'download-url' | 'delete';
+
+async function signAttachmentCall(
+  action: AttachmentAction,
+  deviceId: string,
+  subject: string,
+): Promise<Record<string, unknown> | null> {
+  try {
+    const identity = loadIdentity();
+    if (!identity || identity.deviceId !== deviceId) return null;
+    const timestamp = Date.now();
+    const signature = await signData(
+      getSigningKey(identity),
+      `room-task-attachment|${action}|${deviceId}|${subject}|${timestamp}`,
+    );
+    return { signature, timestamp, public_key_jwk: identity.publicKeyJwk };
+  } catch {
+    return null;
+  }
+}
+
+async function postAttachmentRoute(
+  action: AttachmentAction,
+  deviceId: string,
+  subject: string,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const url = `${API_BASE}/room-task-attachments/${action}`;
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-Aregoland-Id': deviceId };
+  let token: string | null = null;
+  try { token = getSessionToken(); } catch { token = null; }
+  if (token) {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { ...headers, 'x-session-token': token },
+      body: JSON.stringify(body),
+    });
+    if (res.status !== 401) return res;
+  }
+  const signed = await signAttachmentCall(action, deviceId, subject);
+  return fetch(url, { method: 'POST', headers, body: JSON.stringify({ ...body, ...(signed ?? {}) }) });
+}
+
 // Exportiert für space-image-transfer.ts (Plattform-Fallback über denselben
 // Endpoint; der Server-Block ist als „nicht erweitern" markiert, darum kein
 // eigener Endpoint — der gemintete Key landet im room-task-attachments/-
@@ -134,13 +219,8 @@ export async function getPresignedUploadUrl(
   attachmentId: string,
   mimeType: string,
 ): Promise<{ url: string; s3Key: string }> {
-  const res = await fetch(`${API_BASE}/room-task-attachments/upload-url`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Aregoland-Id': deviceId,
-    },
-    body: JSON.stringify({ spaceId, attachmentId, mimeType }),
+  const res = await postAttachmentRoute('upload-url', deviceId, `${spaceId}/${attachmentId}`, {
+    spaceId, attachmentId, mimeType,
   });
   if (!res.ok) throw new Error(`upload-url failed (${res.status})`);
   return res.json();
@@ -150,28 +230,14 @@ export async function getPresignedDownloadUrl(
   deviceId: string,
   s3Key: string,
 ): Promise<string> {
-  const res = await fetch(`${API_BASE}/room-task-attachments/download-url`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Aregoland-Id': deviceId,
-    },
-    body: JSON.stringify({ s3Key }),
-  });
+  const res = await postAttachmentRoute('download-url', deviceId, s3Key, { s3Key });
   if (!res.ok) throw new Error(`download-url failed (${res.status})`);
   const data = await res.json();
   return data.url as string;
 }
 
 export async function deleteFromBucket(deviceId: string, s3Key: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/room-task-attachments/delete`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Aregoland-Id': deviceId,
-    },
-    body: JSON.stringify({ s3Key }),
-  });
+  const res = await postAttachmentRoute('delete', deviceId, s3Key, { s3Key });
   if (!res.ok) throw new Error(`delete failed (${res.status})`);
 }
 
@@ -191,6 +257,24 @@ export class AttachmentBridgeUnavailableError extends Error {
   constructor() { super('attachment_bridge_unavailable'); this.name = 'AttachmentBridgeUnavailableError'; }
 }
 
+/** The picked file is above MAX_ATTACHMENT_PLAINTEXT_BYTES (checked before reading). */
+export class AttachmentTooLargeError extends Error {
+  constructor(public sizeBytes: number, public limitBytes: number) {
+    super('attachment_too_large');
+    this.name = 'AttachmentTooLargeError';
+  }
+}
+
+/**
+ * The attachment lies in house storage, but this device knows no attachment
+ * folder for the house (none recorded in the attachment, none configured) —
+ * no bridge can help, a retry does not either. Distinct from
+ * AttachmentBridgeUnavailableError ("try again later").
+ */
+export class AttachmentFolderMissingError extends Error {
+  constructor() { super('attachment_folder_missing'); this.name = 'AttachmentFolderMissingError'; }
+}
+
 export interface UploadAttachmentOptions {
   spaceId: string;
   file: File;
@@ -203,7 +287,7 @@ export interface UploadAttachmentOptions {
  */
 export async function uploadRoomTaskAttachment(
   opts: UploadAttachmentOptions,
-): Promise<RoomTaskAttachment> {
+): Promise<StoredRoomTaskAttachment> {
   const { spaceId, file, uploadedBy } = opts;
   if (!isAcceptedMimeType(file.type)) throw new UnsupportedMimeTypeError(file.type);
   // 536d/524ci: keine harte Größengrenze mehr — der client-direkte Weg stückelt
@@ -221,6 +305,7 @@ export async function uploadRoomTaskAttachment(
   // `provider` gesetzt = Haus-Speicher; fehlt = Plattform-Fallback (Modell b).
   let s3Key = storageKey;
   let provider: string | undefined;
+  let folderId: string | undefined;
   const direct = await uploadAttachmentDirect({
     spaceId,
     storageKey,
@@ -231,6 +316,7 @@ export async function uploadRoomTaskAttachment(
   if (direct) {
     s3Key = direct.storageKey;
     provider = direct.provider;
+    folderId = direct.folderId;
   } else {
     // Plattform-Fallback (CEO-Hartgrenze: bricht im Testfenster NICHT): kein
     // Haus-Anhang-Speicher / keine Brücke online → heutiger Server-signierter Weg.
@@ -248,6 +334,7 @@ export async function uploadRoomTaskAttachment(
     id: attachmentId,
     s3Key,
     provider,
+    folderId,
     fileName: file.name,
     mimeType: file.type,
     size: ciphertext.byteLength,
@@ -274,22 +361,27 @@ function spaceIdFromStorageKey(s3Key: string): string {
  * im Original-Mime — direkt verwendbar für `URL.createObjectURL` (Preview).
  */
 export async function downloadRoomTaskAttachment(
-  attachment: RoomTaskAttachment,
+  attachment: StoredRoomTaskAttachment,
   viewerDeviceId: string,
 ): Promise<Blob> {
   let ciphertext: ArrayBuffer;
   if (attachment.provider) {
+    const spaceId = spaceIdFromStorageKey(attachment.s3Key);
+    // Old record (no folder recorded) and no folder configured on this device:
+    // nothing to address — say so instead of "bridge offline, try later".
+    if (attachmentFolderMissing(spaceId, attachment.folderId)) throw new AttachmentFolderMissingError();
     // Haus-Speicher: client-direkt laden (Weg A/B). Die Bytes liegen NUR im
     // Haus-Speicher, NIE im Plattform-Eimer — ein Plattform-Fallback fände sie
     // nicht. Liefert der Direkt-Weg nichts (kein Geheimnis + keine Brücke online),
     // ist der Anhang gerade nicht abrufbar → klare Meldung statt 404-Rauschen.
     const blob = await downloadAttachmentDirect({
-      spaceId: spaceIdFromStorageKey(attachment.s3Key),
+      spaceId,
       provider: attachment.provider,
       storageKey: attachment.s3Key,
       mimeType: 'application/octet-stream',
       size: attachment.size,
       requesterDeviceId: viewerDeviceId,
+      folderId: attachment.folderId,
     });
     if (!blob) throw new AttachmentBridgeUnavailableError();
     ciphertext = await blob.arrayBuffer();
@@ -303,11 +395,12 @@ export async function downloadRoomTaskAttachment(
   const key = await importKeyB64(attachment.keyB64);
   const iv = base64ToBytes(attachment.ivB64);
   const plaintext = await decryptBlob(ciphertext, key, iv);
-  return new Blob([plaintext], { type: attachment.mimeType });
+  // Never the record's type as is (sender-controlled): see safeAttachmentMimeType.
+  return new Blob([plaintext], { type: safeAttachmentMimeType(attachment.mimeType) });
 }
 
 export async function deleteRoomTaskAttachment(
-  attachment: RoomTaskAttachment,
+  attachment: StoredRoomTaskAttachment,
   callerDeviceId: string,
 ): Promise<void> {
   // Haus-Speicher (provider gesetzt): client-direkt löschen — nur auf einer Brücke
@@ -320,6 +413,7 @@ export async function deleteRoomTaskAttachment(
       spaceId: spaceIdFromStorageKey(attachment.s3Key),
       provider: attachment.provider,
       storageKey: attachment.s3Key,
+      folderId: attachment.folderId,
     });
     return;
   }
@@ -327,10 +421,57 @@ export async function deleteRoomTaskAttachment(
   await deleteFromBucket(callerDeviceId, attachment.s3Key);
 }
 
+/** Whitelisted image type only — `image/svg+xml` and other `image/*` are NOT images here. */
 export function isImageAttachment(attachment: RoomTaskAttachment): boolean {
-  return attachment.mimeType.startsWith('image/');
+  const mime = safeAttachmentMimeType(attachment.mimeType);
+  return mime.startsWith('image/');
 }
 
 export function isPdfAttachment(attachment: RoomTaskAttachment): boolean {
-  return attachment.mimeType === 'application/pdf';
+  return safeAttachmentMimeType(attachment.mimeType) === 'application/pdf';
+}
+
+const ATTACHMENT_ID_SHAPE = /^[A-Za-z0-9_-]{1,128}$/;
+const FOLDER_ID_SHAPE = /^[A-Za-z0-9_-]{1,128}$/;
+
+/**
+ * Shape check for an attachment record that arrived from another device
+ * (room_task_upsert). Returns a clean copy or `undefined` (= drop the
+ * attachment). Checks: string fields with sane lengths, s3Key exactly
+ * `room-task-attachments/<spaceId>/<id>` of THIS house, whitelisted mimeType,
+ * positive finite size, key/iv lengths. `spaceId` = the house the task belongs to.
+ */
+export function sanitizeIncomingRoomTaskAttachment(
+  raw: unknown,
+  spaceId: string,
+): StoredRoomTaskAttachment | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const r = raw as Record<string, unknown>;
+  const str = (v: unknown, max: number): string => (typeof v === 'string' && v.length <= max ? v : '');
+  const id = str(r.id, 128);
+  const s3Key = str(r.s3Key, 512);
+  const mimeType = str(r.mimeType, 128);
+  const keyB64 = str(r.keyB64, 64);
+  const ivB64 = str(r.ivB64, 32);
+  const size = typeof r.size === 'number' && Number.isFinite(r.size) && r.size > 0 ? r.size : 0;
+  if (!ATTACHMENT_ID_SHAPE.test(id) || !keyB64 || !ivB64 || !size) return undefined;
+  if (!isAcceptedMimeType(mimeType)) return undefined;
+  const parts = s3Key.split('/');
+  if (parts.length !== 3 || parts[0] !== ATTACHMENT_STORAGE_PREFIX || !spaceId || parts[1] !== spaceId
+    || !ATTACHMENT_ID_SHAPE.test(parts[2])) return undefined;
+  const provider = str(r.provider, 64) || undefined;
+  const folderId = typeof r.folderId === 'string' && FOLDER_ID_SHAPE.test(r.folderId) ? r.folderId : undefined;
+  return {
+    id,
+    s3Key,
+    provider,
+    folderId,
+    fileName: str(r.fileName, 255),
+    mimeType,
+    size,
+    keyB64,
+    ivB64,
+    uploadedBy: str(r.uploadedBy, 256),
+    uploadedAt: str(r.uploadedAt, 64),
+  };
 }

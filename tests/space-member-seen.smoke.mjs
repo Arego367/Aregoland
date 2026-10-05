@@ -292,6 +292,27 @@ function storedMember(deviceId) {
   ok(spaces[0].members.length === 2 && !r.stamped && r.announcedTo === null, "Nicht-Mitglied: kein Stempel, kein Versand");
 }
 
+{
+  // 2945: a send that failed (here: no libsignal session to the founder) must
+  // not leave the fresh stamp standing — otherwise the next opening reads
+  // „sent" for a whole refresh window although the founder never got it.
+  seedStorage(makeSpace(), MEMBER);
+  const r = markSpaceVisited(SPACE_ID);
+  ok(r.stamped === true && r.sent instanceof Promise, "retry: the send result is handed back");
+  const delivered = await r.sent;
+  ok(delivered === false, "retry: without a session the send reports failure");
+  ok(storedMember(MEMBER)?.lastSeen === undefined, "retry: the failed stamp is rolled back");
+  const again = markSpaceVisited(SPACE_ID);
+  ok(again.stamped === true && again.announcedTo === FOUNDER, "retry: the next opening sends again");
+  // A newer write in between wins over the roll-back.
+  const spaces = JSON.parse(localStorage.getItem("aregoland_spaces"));
+  const newer = iso(Date.now() + 1000);
+  spaces[0].members.find((m) => m.deviceId === MEMBER).lastSeen = newer;
+  localStorage.setItem("aregoland_spaces", JSON.stringify(spaces));
+  await again.sent;
+  ok(storedMember(MEMBER)?.lastSeen === newer, "retry: a newer stamp written meanwhile is not rolled back");
+}
+
 // ── 5. „unbekannt" ist nicht „inaktiv" ─────────────────────────────────────
 
 {

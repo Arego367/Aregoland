@@ -3795,7 +3795,6 @@
     "publicUrlStatusActive": "Aktiv",
     "publicUrlStatusRejected": "Søknad avslått",
     "publicUrlStatusRejectedHint": "Du kan sende en ny søknad.",
-    "visibilityLockedByUrl": "Dette huset har en offentlig URL — synligheten kan ikke reduseres lenger. Vil du det, må du slette huset.",
     "publicUrlCopyUrl": "Kopier URL",
     "publicUrlOpenWeb": "Åpne på nettsiden",
     "publicUrlNotPublicHint": "Sett huset til helt offentlig først, så kan du søke om en URL.",

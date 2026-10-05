@@ -61,7 +61,8 @@ import {
   moveSpaceFolder, deleteSpaceFolder, getSpaceUploadUrl, commitSpaceFile,
   uploadBlobToSpaceChain,
   deleteSpaceFile, fetchSpaceCloudBlobDirect,
-  getSpaceFolderProviderChain, setSpaceFolderProviderChain,
+  getSpaceFolderProviderChain, setSpaceFolderProviderChain, SpaceProviderSecretStoreError,
+  MAX_SPACE_CLOUD_FOLDER_DEPTH,
   setSpaceFileDeletableAfter,
   listSpaceCloudFileDeleteRequests, decideSpaceCloudFileDeleteRequest,
   listSpaceTrashFiles, restoreSpaceFile, purgeSpaceFile, emptySpaceTrash,
@@ -79,7 +80,7 @@ import { RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
 import { testCloudProviderConnection, lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { ProviderChainSheet, type ProviderChainEntry } from '@/app/components/ProviderChainSheet';
 import {
-  hasSpaceCloudKey, plaintextSizeFromEncrypted,
+  plaintextSizeFromEncrypted,
   resolveUploadEncryption as resolveUploadEncryptionForSpace,
   decryptSpaceFileBlob,
   type UploadEncryption,
@@ -88,8 +89,8 @@ import {
   generateFolderKey,
   plaintextSizeFromFolderEncrypted,
 } from '@/app/lib/space-cloud-folder-key';
-import { distributeFolderKey, ensureSpaceNameKey, requestSpaceCloudFolderKeys, FOLDER_KEYS_CHANGED_EVENT } from '@/app/lib/space-cloud-folder-key-sync';
-import { requestSpaceCloudIndex } from '@/app/lib/space-cloud-index-sync';
+import { distributeFolderKey, requestSpaceCloudFolderKeys, FOLDER_KEYS_CHANGED_EVENT } from '@/app/lib/space-cloud-folder-key-sync';
+import { requestSpaceCloudIndex, SPACE_INDEX_UNSIGNED_EVENT } from '@/app/lib/space-cloud-index-sync';
 import { requestRoomRights } from '@/app/lib/space-room-rights-sync';
 import { requestSpaceFolderProviderSecrets } from '@/app/lib/space-cloud-folder-secret-sync';
 import { CAP_MANAGE, DEFAULT_TTL_DAYS } from '@/app/lib/space-cloud-delegation';
@@ -113,11 +114,9 @@ import {
   type CloudFolderMode, resolveFolderMode, saveFolderModeOverride,
 } from '@/app/lib/cloud-folder-mode';
 
-/**
- * Maximale Verschachtelungs-Tiefe der Haus-Wolke-Ordner (Top-Ebene = 1). Muss
- * mit MAX_CLOUD_FOLDER_DEPTH im signaling-server (`server.js`) übereinstimmen.
- */
-const MAX_CLOUD_FOLDER_DEPTH = 32;
+/** Maximale Verschachtelungs-Tiefe der Haus-Wolke-Ordner — gehalten in
+ *  `createSpaceFolder`/`moveSpaceFolder` (index-only, kein Server prüft mehr). */
+const MAX_CLOUD_FOLDER_DEPTH = MAX_SPACE_CLOUD_FOLDER_DEPTH;
 
 interface SpaceCloudTabProps {
   spaceId: string;
@@ -495,6 +494,17 @@ export default function SpaceCloudTab({
     return () => { window.removeEventListener(FOLDER_KEYS_CHANGED_EVENT, onKeysChanged); };
   }, [spaceId, actorDeviceId, signingKey]);
 
+  // A change this device could not sign stays local (the members drop it) —
+  // say so instead of looking shared.
+  useEffect(() => {
+    const onUnsigned = (e: Event) => {
+      const detail = (e as CustomEvent<{ spaceId?: string }>).detail;
+      if (detail?.spaceId === spaceId) setError(t('spaceCloud.unsignedLocalOnly'));
+    };
+    window.addEventListener(SPACE_INDEX_UNSIGNED_EVENT, onUnsigned);
+    return () => { window.removeEventListener(SPACE_INDEX_UNSIGNED_EVENT, onUnsigned); };
+  }, [spaceId, t]);
+
   // 418y: Delegierter fragt seinen Verwalter-Nachweis beim Raum-Öffnen P2P beim
   // Gründer nach (Catch-up nach Offline/Neuinstallation — der Gründer stellt
   // einen frischen Grant aus, wenn der Merker es erlaubt) und prüft lokal, ob
@@ -537,9 +547,16 @@ export default function SpaceCloudTab({
     const targets = spaceMembers
       .filter((m) => m.role && policy.roles.includes(m.role) && m.deviceId && m.deviceId !== actorDeviceId)
       .map((m) => m.deviceId);
+    // Devices that left the house or lost the role come off the list right away
+    // (the secret and relay gates also check membership and role on every read;
+    // this keeps the founder's note itself honest).
+    const stillIssued = policy.issuedDeviceIds.filter((id) => targets.includes(id));
+    if (stillIssued.length !== policy.issuedDeviceIds.length) {
+      saveDelegationPolicy(spaceId, { ...policy, issuedDeviceIds: stillIssued });
+    }
     if (targets.length === 0) return;
     const RENEW_THRESHOLD_MS = 7 * 86_400_000;
-    const issued = new Set(policy.issuedDeviceIds);
+    const issued = new Set(stillIssued);
     const hasNewMember = targets.some((id) => !issued.has(id));
     const expiringSoon = !policy.expiresAt || policy.expiresAt - Date.now() < RENEW_THRESHOLD_MS;
     if (!hasNewMember && !expiringSoon) return;
@@ -585,25 +602,18 @@ export default function SpaceCloudTab({
     setCrumbs((prev) => prev.slice(0, index + 1));
   }, []);
 
-  // 418m: Vor jedem namens-erzeugenden Schreibvorgang (Ordner anlegen/umbenennen,
-  // Datei-Upload) sicherstellen, dass ein Raum ohne MLS-Gruppe einen
-  // Space-Namens-Schlüssel hat — sonst liefe der Name Klartext (letztes
-  // Klartext-Loch). In MLS-Räumen deckt der Epoch-Schlüssel die Namen → No-op.
-  const ensureNameKey = useCallback(async () => {
-    if (!signingKey) return;
-    if (await hasSpaceCloudKey(spaceId)) return; // MLS-Raum → sn1-Pfad
-    const recipientDeviceIds = spaceMembers.map((m) => m.deviceId).filter(Boolean);
-    await ensureSpaceNameKey({
-      spaceId, recipientDeviceIds, founderDeviceId: actorDeviceId,
-    });
-  }, [spaceId, signingKey, actorDeviceId, spaceMembers]);
+  // Names of folders and files live in the house cloud INDEX, which only
+  // travels end-to-end encrypted in the house sync (A6b) — no server and no
+  // storage provider sees them. The former name key (418m, minted and sent to
+  // every member before each create/rename/upload) protected a server copy
+  // that no longer exists; old `enc:` names stay readable with the keys the
+  // devices already hold.
 
   const handleCreateFolder = useCallback(async () => {
     const name = createName.trim();
     if (!name || !signingKey) return;
     setBusy('create');
     try {
-      await ensureNameKey(); // 418m
       await createSpaceFolder(signingKey, actorDeviceId, spaceId, name, currentParentId);
       setCreateDialogOpen(false);
       setCreateName('');
@@ -614,7 +624,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [createName, signingKey, actorDeviceId, spaceId, currentParentId, reload, t, ensureNameKey]);
+  }, [createName, signingKey, actorDeviceId, spaceId, currentParentId, reload, t]);
 
   // 1226b: Pending Cross-Owner-Adressat — wird gesetzt, BEVOR der File-Input
   // klickt, damit die Datei-Auswahl direkt im Cross-Owner-Pfad landet.
@@ -669,7 +679,6 @@ export default function SpaceCloudTab({
     setBusy('upload');
     setError(null);
     try {
-      await ensureNameKey(); // 418m — Datei-Name darf nicht Klartext liegen
       setCrossOwnerNotice(null);
       // ── Haus-Wolke-Upload — die Haus behält IHRE Kopie (Standard-Pfad, client-
       // direkt, 418g-Verschlüsselung). Bei „An ein Mitglied senden" wandert
@@ -741,7 +750,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [signingKey, actorDeviceId, spaceId, spaceName, currentParentId, reload, pendingRecipient, resolveUploadEncryption, ensureNameKey, relayErrorMessage, t]);
+  }, [signingKey, actorDeviceId, spaceId, spaceName, currentParentId, reload, pendingRecipient, resolveUploadEncryption, relayErrorMessage, t]);
 
   // 418x/418ac: Delegierte hängen ihren gecachten Verwalter-Nachweis (CAP_MANAGE)
   // an die zerstörerischen Aufrufe (Löschen/Wiederherstellen/Provider-Kette/
@@ -1031,7 +1040,6 @@ export default function SpaceCloudTab({
     setBusy('rename');
     try {
       if (renameTarget.kind === 'folder') {
-        await ensureNameKey(); // 418m
         await renameSpaceFolder(signingKey, actorDeviceId, spaceId, renameTarget.id, newName);
       }
       setRenameTarget(null);
@@ -1042,7 +1050,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [renameTarget, renameName, signingKey, actorDeviceId, spaceId, reload, ensureNameKey]);
+  }, [renameTarget, renameName, signingKey, actorDeviceId, spaceId, reload]);
 
   // Löschen: founder/admin dürfen alles; andere Rollen dürfen nur eigene
   // Einträge entfernen. Das blockt nur die Knöpfe; ob eine Löschung angenommen
@@ -1084,7 +1092,8 @@ export default function SpaceCloudTab({
       setChain(resp.providers.map((p) => ({ ...p })));
       setChainTarget(null);
     } catch (err) {
-      setChainError(err instanceof Error ? err.message : t('cloud.providers.saveFailed'));
+      setChainError(err instanceof Error && !(err instanceof SpaceProviderSecretStoreError)
+        ? err.message : t('cloud.providers.saveFailed'));
     } finally {
       setChainBusy(false);
     }
@@ -1152,7 +1161,7 @@ export default function SpaceCloudTab({
       // Neue Schlüssel-Generation → nur an die gewählte Menge verteilt. Wer
       // rausfällt, behält alte Dateien (alter Schlüssel), sieht aber nichts
       // Neues mehr (Schritt 2-Semantik „wirkt für künftige Daten").
-      let result = { delivered: [] as string[], skippedNoKey: [] as string[] };
+      let result = { delivered: [] as string[], skippedNoKey: [] as string[], failed: [] as string[] };
       let keyId = previousPolicy?.keyId ?? '';
       if (needsDistribution) {
         const folderKey = generateFolderKey();
@@ -1184,11 +1193,14 @@ export default function SpaceCloudTab({
           return next;
         });
       }
-      // Rückmeldung: zugestellt + (ggf.) wer noch nicht erreichbar war.
-      if (result.skippedNoKey.length > 0) {
+      // Rückmeldung: zugestellt + (ggf.) wer noch nicht erreichbar war — ohne
+      // gelernten Schlüssel ODER weil die Zustellung scheiterte (beide holen
+      // per Catch-up nach).
+      const unreachedShare = [...result.skippedNoKey, ...result.failed];
+      if (unreachedShare.length > 0) {
         // 1187: der Roster-Name kann leer sein oder die Geräte-Kennung
         // tragen — dieser Text geht an den Menschen. Kaskade bis AL-ID.
-        const names = result.skippedNoKey
+        const names = unreachedShare
           .map((id) => resolvePeerLabel(id, spaceMembers.find(m => memberHasDevice(m, id))?.displayName))
           .join(', ');
         setShareNotice(t('spaceCloud.share.savedWithSkipped', {
@@ -1265,10 +1277,11 @@ export default function SpaceCloudTab({
         expiresAt: Date.now() + DEFAULT_TTL_DAYS * 86_400_000,
       });
       renewRef.current = spaceId; // frisch verteilt → diese Sitzung nicht erneut
-      if (result.skippedNoKey.length > 0) {
+      const unreachedDelegation = [...result.skippedNoKey, ...result.failed];
+      if (unreachedDelegation.length > 0) {
         // 1187: der Roster-Name kann leer sein oder die Geräte-Kennung
         // tragen — dieser Text geht an den Menschen. Kaskade bis AL-ID.
-        const names = result.skippedNoKey
+        const names = unreachedDelegation
           .map((id) => resolvePeerLabel(id, spaceMembers.find(m => memberHasDevice(m, id))?.displayName))
           .join(', ');
         setDelegationNotice(t('spaceCloud.delegation.savedWithSkipped', {

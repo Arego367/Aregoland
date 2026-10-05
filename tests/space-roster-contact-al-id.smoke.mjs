@@ -19,6 +19,11 @@
 //   5) Entscheidung 2 (S15): der schon gespeicherte Bestand wird mit
 //      ausgewertet, und der Durchlauf ist idempotent
 //
+// 2943 (E LOW 13): seitdem füllt NUR ein Eintrag erster Hand (vom
+// authentifizierten Absender über sich selbst, `authenticatedSender`) eine
+// Lücke; Heartbeat-Roster und gespeicherte Häuser (5) füllen nichts mehr. Die
+// Gegenproben-Zahlen unten beschreiben den Stand von 1246.
+//
 // Gegenprobe (Quelltext gebrochen, jedes Mal wie erwartet rot, zurückgebaut
 // wieder grün) — die gemessenen Zahlen stehen dabei:
 //   • `fresher: false` auf `fresher: true` → 5 rot: die ganze Entscheidung 1
@@ -94,10 +99,17 @@ const contactCount = () => JSON.parse(localStorage.getItem("aregoland_contacts")
 
 console.log("── 1) Kontakt ohne Kennung: die Lücke wird gefüllt ──");
 {
+  // 2943 (E LOW 13): nur ERSTER Hand — der Eintrag kommt vom authentifizierten
+  // Absender über sich selbst (authenticatedSender). Zweiter Hand füllt nichts.
   seed();
+  ok("zweiter Hand (Heartbeat-Roster ohne Absender) füllt nichts",
+    adoptRosterAlIdsIntoContacts([{ deviceId: FREUND, alId: "AL-BEN42" }]).length === 0 && contactAlId(FREUND) === null);
+  ok("ein Absender kann keinem ANDEREN Mitglied eine Kennung anhängen",
+    adoptRosterAlIdsIntoContacts([{ deviceId: FREUND, alId: "AL-BEN42" }], { authenticatedSender: FREMD }).length === 0
+      && contactAlId(FREUND) === null);
   const changed = adoptRosterAlIdsIntoContacts([
     { deviceId: FREUND, alId: "AL-BEN42", alIdAt: "2026-08-01T00:00:00.000Z" },
-  ]);
+  ], { authenticatedSender: FREUND });
   ok("die Roster-Kennung landet im Kontakt", contactAlId(FREUND) === "AL-BEN42");
   ok("und wird als Änderung gemeldet", changed.length === 1 && changed[0] === FREUND);
   // Ein offenes Kontakt-Detail liest den Kontakt nur beim Öffnen — ohne dieses
@@ -107,17 +119,17 @@ console.log("── 1) Kontakt ohne Kennung: die Lücke wird gefüllt ──");
 
   // Zweiter Lauf mit demselben Roster darf nicht erneut schreiben.
   seenEvents.length = 0;
-  const again = adoptRosterAlIdsIntoContacts([{ deviceId: FREUND, alId: "AL-BEN42" }]);
+  const again = adoptRosterAlIdsIntoContacts([{ deviceId: FREUND, alId: "AL-BEN42" }], { authenticatedSender: FREUND });
   ok("derselbe Roster nochmal → nichts zu tun", again.length === 0 && seenEvents.length === 0);
 }
 
 console.log("\n── 2) Ein Haus ist kein Verzeichnis ──");
 {
   seed();
-  const changed = adoptRosterAlIdsIntoContacts([
-    { deviceId: FREMD, alId: "AL-XY7Q" },
-    { deviceId: ME, alId: "AL-Arego" },
-  ]);
+  const changed = [
+    ...adoptRosterAlIdsIntoContacts([{ deviceId: FREMD, alId: "AL-XY7Q" }], { authenticatedSender: FREMD }),
+    ...adoptRosterAlIdsIntoContacts([{ deviceId: ME, alId: "AL-Arego" }], { authenticatedSender: ME }),
+  ];
   ok("ein Mitglied, das kein Kontakt ist, wird nicht gemerkt", changed.length === 0);
   ok("und es entsteht kein neuer Kontakt", contactCount() === 2);
   ok("auch der eigene Roster-Eintrag legt nichts an", contactAlId(ME) === null);
@@ -132,7 +144,7 @@ console.log("\n── 3) Bekannte Kennung wird NIE abgelöst (Entscheidung 1) �
   // Gründer eines gemeinsamen Hauses einem Kontakt app-weit eine fremde Kennung
   // anhängen — die Verwechslung von Menschen, gegen die 1187f den Absender-
   // Riegel gebaut hat.
-  const changed = adoptRosterAlIdsIntoContacts([{ deviceId: BEKANNT, alId: "AL-FALSCH" }]);
+  const changed = adoptRosterAlIdsIntoContacts([{ deviceId: BEKANNT, alId: "AL-FALSCH" }], { authenticatedSender: BEKANNT });
   ok("abweichende Roster-Kennung prallt ab", contactAlId(BEKANNT) === "AL-CARA1");
   ok("und wird nicht als Änderung gemeldet", changed.length === 0);
 
@@ -142,13 +154,13 @@ console.log("\n── 3) Bekannte Kennung wird NIE abgelöst (Entscheidung 1) �
   adoptRosterAlIdsIntoContacts([
     { deviceId: FREUND, alId: "AL-BEN42" },
     { deviceId: FREUND, alId: "AL-ANDERS" },
-  ]);
+  ], { authenticatedSender: FREUND });
   ok("zwei Häuser, zwei Kennungen → der erste Treffer bleibt stehen", contactAlId(FREUND) === "AL-BEN42");
 }
 
 console.log("\n── 4) Form gedeckelt (der Wert kommt von außen) ──");
 {
-  const take = (alId) => { seed(); adoptRosterAlIdsIntoContacts([{ deviceId: FREUND, alId }]); return contactAlId(FREUND); };
+  const take = (alId) => { seed(); adoptRosterAlIdsIntoContacts([{ deviceId: FREUND, alId }], { authenticatedSender: FREUND }); return contactAlId(FREUND); };
   ok("gültige Kennung wird genommen", take("AL-BEN42") === "AL-BEN42");
   ok("mit Leerraum drumherum wird getrimmt", take("  AL-BEN42  ") === "AL-BEN42");
   ok("Freitext ist keine Kennung", take("Onkel Ben") === null);
@@ -179,9 +191,12 @@ console.log("\n── 5) Der Bestand auf dem Gerät (S15, Entscheidung 2) ──
     ] },
   ]));
 
+  // 2943 (E LOW 13): der gespeicherte Roster ist zweiter Hand — er trägt seit
+  // 2943 nichts mehr nach. Die Kennung kommt über das geteilte Profil (1187f)
+  // oder einen Roster-Eintrag des Kontakts über sich selbst.
   const changed = adoptStoredRosterAlIdsIntoContacts();
-  ok("die Kennung aus dem gespeicherten Haus wird nachgetragen", contactAlId(FREUND) === "AL-BEN42");
-  ok("genau eine Änderung", changed.length === 1 && changed[0] === FREUND);
+  ok("die Kennung aus dem gespeicherten Haus wird NICHT nachgetragen (zweiter Hand)", contactAlId(FREUND) === null);
+  ok("keine Änderung", changed.length === 0);
   ok("die bekannte Kennung bleibt auch hier stehen", contactAlId(BEKANNT) === "AL-CARA1");
   ok("kein Kontakt aus dem fremden Mitglied", contactCount() === 2);
 

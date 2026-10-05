@@ -17,13 +17,13 @@ import type {
   RoomTaskCommentMessage,
 } from '@/app/lib/p2p-manager';
 import {
-  upsertRoomTask,
-  applyRemoveRoomTask,
-  applyReceivedComment,
+  applyIncomingRoomTask,
+  applyIncomingRoomTaskRemove,
+  applyIncomingRoomTaskComment,
   isRoomMember,
 } from '@/app/lib/room-tasks';
 import { loadIdentity } from '@/app/auth/identity';
-import { writeLocal, localKeyFamily, localStorageKeys } from "@/app/lib/local-store";
+import { placeLocalList, readLocalList, localKeyFamily, listLocalKeys } from "@/app/lib/local-store";
 
 // ── Pending-Outbox pro Room ─────────────────────────────────────────────────
 
@@ -70,44 +70,94 @@ function pendingItemKey(item: PendingRoomTaskItem): string {
   }
 }
 
+/** Read through the local-store door, so a queue the storage refused (and the shelf caught) is seen (P16). */
 export function loadRoomTaskPending(roomId: string): PendingRoomTaskItem[] {
-  try {
-    return JSON.parse(
-      localStorage.getItem(PENDING_PREFIX + roomId) ?? '[]',
-    ) as PendingRoomTaskItem[];
-  } catch {
-    return [];
-  }
+  return readLocalList<PendingRoomTaskItem>(PENDING_PREFIX + roomId);
 }
 
-export function addRoomTaskPending(roomId: string, item: PendingRoomTaskItem): void {
+/** The dedupe/remove key of a queued item — what `removeRoomTaskPending` expects. */
+export function roomTaskPendingKey(item: PendingRoomTaskItem): string {
+  return pendingItemKey(item);
+}
+
+/**
+ * Queue an item for this pair room. `false` = it lies nowhere (neither stored
+ * nor on the catch-up shelf), i.e. it is NOT queued (P16).
+ */
+export function addRoomTaskPending(roomId: string, item: PendingRoomTaskItem): boolean {
   const queue = loadRoomTaskPending(roomId);
   const key = pendingItemKey(item);
   // Dedupe: gleiche Art + gleicher Schlüssel ersetzen. Bei `room_task_upsert`
   // gewinnt damit das jüngere Paket (frischer `updatedAt`), Kommentare und
   // Lösch-Marker sind durch ihre ID eindeutig.
-  const filtered = queue.filter((q) => !(q.kind === item.kind && pendingItemKey(q) === key));
+  let filtered = queue.filter((q) => !(q.kind === item.kind && pendingItemKey(q) === key));
+  // A removal makes every queued upsert/comment of the same task pointless —
+  // sent after it, they would only be refused (or, at an older peer, bring
+  // the task back).
+  if (item.kind === 'room_task_remove') {
+    filtered = filtered.filter((q) => !(q.kind !== 'room_task_remove' && q.spaceId === item.spaceId && q.taskId === item.taskId));
+  }
   filtered.push(item);
-  writeLocal(pendingKey(roomId), JSON.stringify(filtered));
+  return placeLocalList(pendingKey(roomId), filtered) !== 'nowhere';
 }
 
+/**
+ * Take an item off the queue. With `msg`, only if the queued item carries
+ * exactly that message: a newer upsert of the same task, queued while the
+ * older one was on its way, must stay.
+ */
 export function removeRoomTaskPending(
   roomId: string,
   kind: PendingRoomTaskItem['kind'],
   key: string,
+  msg?: PendingRoomTaskItem['msg'],
 ): void {
   const queue = loadRoomTaskPending(roomId);
-  const remaining = queue.filter((q) => !(q.kind === kind && pendingItemKey(q) === key));
-  if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
+  const sent = msg === undefined ? null : JSON.stringify(msg);
+  const remaining = queue.filter((q) => !(
+    q.kind === kind && pendingItemKey(q) === key && (sent === null || JSON.stringify(q.msg) === sent)
+  ));
+  // An empty list drops the key — through `dropLocal`, which also clears a
+  // shelved copy (a raw `removeItem` left it to be flushed back and re-sent).
+  placeLocalList(pendingKey(roomId), remaining);
 }
 
+/** All pair rooms with queued items — including queues that only the shelf holds. */
 export function listRoomTaskPendingRooms(): string[] {
-  const rooms: string[] = [];
-  for (const key of localStorageKeys()) {
-    if (key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
-  }
-  return rooms;
+  return listLocalKeys(PENDING_PREFIX).map((key) => key.slice(PENDING_PREFIX.length));
+}
+
+/** The sending side of the P2P manager this queue needs. */
+export interface RoomTaskSender {
+  sendRoomTaskUpsert(roomId: string, msg: RoomTaskUpsertMessage): Promise<boolean>;
+  sendRoomTaskRemove(roomId: string, msg: RoomTaskRemoveMessage): Promise<boolean>;
+  sendRoomTaskComment(roomId: string, msg: RoomTaskCommentMessage): Promise<boolean>;
+}
+
+const flushing = new Map<string, Promise<void>>();
+
+/**
+ * Re-send the queue of one pair room, in order; stop at the first failure.
+ *
+ * ONE flush per room at a time: the mount drain and the 'connected' flush both
+ * call this, and before they ran side by side and sent every queued item twice.
+ * A second call while one runs gets the running one.
+ */
+export function flushRoomTaskPendingQueue(manager: RoomTaskSender, roomId: string): Promise<void> {
+  const running = flushing.get(roomId);
+  if (running) return running;
+  const run = (async () => {
+    for (const item of loadRoomTaskPending(roomId)) {
+      let ok = false;
+      if (item.kind === 'room_task_upsert') ok = await manager.sendRoomTaskUpsert(roomId, item.msg);
+      else if (item.kind === 'room_task_remove') ok = await manager.sendRoomTaskRemove(roomId, item.msg);
+      else if (item.kind === 'room_task_comment') ok = await manager.sendRoomTaskComment(roomId, item.msg);
+      if (!ok) break;
+      removeRoomTaskPending(roomId, item.kind, pendingItemKey(item), item.msg);
+    }
+  })().finally(() => { flushing.delete(roomId); });
+  flushing.set(roomId, run);
+  return run;
 }
 
 // ── Apply-Helper (Empfänger-Seite) ──────────────────────────────────────────
@@ -143,26 +193,37 @@ function acceptedForSpace(spaceId: string, senderDeviceId: string | null | undef
   return isRoomMember(spaceId, senderDeviceId);
 }
 
+/*
+ * The three receivers return whether this device took the change; the caller
+ * fires its change event only then. Membership is the first question (above),
+ * the sender's RIGHT on the task the second (`room-tasks.ts`, receive rules):
+ * any member may not delete or rewrite any task.
+ */
+
+function isSpaceIdOf(msg: unknown): msg is { spaceId: string } {
+  return !!msg && typeof msg === 'object' && typeof (msg as { spaceId?: unknown }).spaceId === 'string';
+}
+
 export function handleRoomTaskUpsert(
   msg: RoomTaskUpsertMessage,
   senderDeviceId: string | null | undefined,
-): void {
-  if (!acceptedForSpace(msg.spaceId, senderDeviceId)) return;
-  upsertRoomTask(msg.spaceId, msg.task);
+): boolean {
+  if (!isSpaceIdOf(msg) || !acceptedForSpace(msg.spaceId, senderDeviceId)) return false;
+  return applyIncomingRoomTask(msg.spaceId, msg.task, senderDeviceId as string);
 }
 
 export function handleRoomTaskRemove(
   msg: RoomTaskRemoveMessage,
   senderDeviceId: string | null | undefined,
-): void {
-  if (!acceptedForSpace(msg.spaceId, senderDeviceId)) return;
-  applyRemoveRoomTask(msg.spaceId, msg.taskId);
+): boolean {
+  if (!isSpaceIdOf(msg) || !acceptedForSpace(msg.spaceId, senderDeviceId)) return false;
+  return applyIncomingRoomTaskRemove(msg.spaceId, msg.taskId, msg.removedAt, senderDeviceId as string);
 }
 
 export function handleRoomTaskComment(
   msg: RoomTaskCommentMessage,
   senderDeviceId: string | null | undefined,
-): void {
-  if (!acceptedForSpace(msg.spaceId, senderDeviceId)) return;
-  applyReceivedComment(msg.spaceId, msg.comment);
+): boolean {
+  if (!isSpaceIdOf(msg) || !acceptedForSpace(msg.spaceId, senderDeviceId)) return false;
+  return applyIncomingRoomTaskComment(msg.spaceId, msg.comment, senderDeviceId as string);
 }

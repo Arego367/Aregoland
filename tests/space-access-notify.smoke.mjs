@@ -12,7 +12,19 @@
 //
 // Läuft als:  npx tsx tests/space-access-notify.smoke.mjs
 
-import { computeAccessChangeNotices } from "../src/app/lib/space-access-notify.ts";
+import { readFileSync } from "node:fs";
+import { computeAccessChangeNotices as computeRaw, accessNoticeHeadline } from "../src/app/lib/space-access-notify.ts";
+
+// 2945: the texts come from the language file now. The run translates with
+// the German file itself (the source of every other language), so the
+// expected sentences below are what a German user reads.
+const DE = JSON.parse(readFileSync(new URL("../src/i18n/locales/de.json", import.meta.url), "utf8"));
+const tDe = (key, values = {}) => {
+  const hit = key.split(".").reduce((node, part) => (node && typeof node === "object" ? node[part] : undefined), DE);
+  if (typeof hit !== "string") return `MISSING:${key}`;
+  return hit.replace(/\{\{\s*(\w+)\s*\}\}/g, (whole, name) => (name in values ? String(values[name]) : whole));
+};
+const computeAccessChangeNotices = (a, b, me) => computeRaw(a, b, me, tDe);
 
 let failed = 0;
 function ok(cond, msg) {
@@ -113,6 +125,15 @@ function room(id, name, opts = {}) {
     n.some(x => x === 'Du siehst den Raum „Klasse 1a" nicht mehr.') && n.some(x => x === 'Du siehst den Raum „Schule" nicht mehr.'),
     "Verschachtelt: Eltern-Ausschluss verbirgt Eltern- UND Sub-Raum",
   );
+}
+
+// ── 9) 2945: headline with "(+n weitere)" from the language file ─────────────
+{
+  ok(accessNoticeHeadline(["Eins."], tDe) === "Eins.", "headline: a single notice stands alone");
+  ok(accessNoticeHeadline(["Eins.", "Zwei.", "Drei."], tDe) === "Eins. (+2 weitere)", "headline: more notices are counted (translated suffix)");
+  ok(accessNoticeHeadline([], tDe) === "", "headline: nothing → empty");
+  const src = readFileSync(new URL("../src/app/lib/space-access-notify.ts", import.meta.url), "utf8");
+  ok(!/Du siehst|Du hast jetzt|Gründer"|"Gast"/.test(src), "no hard-coded German notice text left in the module");
 }
 
 // ── Ergebnis ─────────────────────────────────────────────────────────────────

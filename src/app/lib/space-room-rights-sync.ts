@@ -64,7 +64,7 @@ import {
   exportTombstones,
   type TombstoneBundle,
 } from "@/app/lib/device-sync-tombstones";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, readLocalList, localKey } from "@/app/lib/local-store";
 
 // ── Record-Typ ────────────────────────────────────────────────────────────────
 
@@ -115,21 +115,18 @@ const STORE = {
 };
 
 /**
- * Obergrenze des Entzugs-Archivs (neueste zuerst). Ein Entzug muss lange genug
- * aufbewahrt werden, um im Schnappschuss gegen einen alten Stand zu gewinnen —
- * aber nicht ewig: der lokale Lösch-Notiz-Topf verfällt ohnehin nach 180 Tagen
- * (`device-sync-tombstones`), danach kann kein so alter Datensatz mehr auftauchen,
- * ohne dass ein neuerer Nachweis ihn längst überholt hätte.
+ * Obergrenze des Entzugs-Archivs, JE HAUS (neueste zuerst). A revocation is kept
+ * WITHOUT a time limit: a room-rights grant itself never expires, so the archived
+ * revocation is the only thing that keeps a revoked member's old, genuinely
+ * signed grant out — once it aged out (formerly after 180 days, together with the
+ * local removal note) that grant was accepted again. A revocation is small; the
+ * cap only bounds the archive of a house with very many changes.
  */
-const MAX_REVOCATIONS = 500;
-/**
- * `writeRevocations` sweeps in the same call it writes. A test that passes a fixed
- * calendar date as the deletion time therefore turns red on its own once that
- * date is REVOCATION_RETENTION_MS old — deletion times in tests hang on the run's clock
- * (`Date.now()`). A fixed `updatedAt` on entries without a deletion proof does
- * not age and may stay.
- */
-const REVOCATION_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
+const MAX_REVOCATIONS_PER_SPACE = 500;
+/** At most this many records and revocations are taken from ONE snapshot
+ *  message (each costs a signature chain check on the main thread). A real
+ *  snapshot is cut at ~300 KB, far below this. */
+const MAX_SNAPSHOT_ITEMS = 400;
 
 /** Stabile Record-Id aus Raum + Mitglieds-Gerät. */
 export function roomRightId(roomId: string, memberDeviceId: string): string {
@@ -205,13 +202,17 @@ function ts(updatedAt?: string): number {
   return updatedAt ? Date.parse(updatedAt) || 0 : 0;
 }
 
+function isStoredRecord(r: unknown): r is RoomCloudRightRecord {
+  if (!r || typeof r !== 'object') return false;
+  const o = r as Record<string, unknown>;
+  return typeof o.spaceId === 'string' && typeof o.id === 'string' && typeof o.roomId === 'string'
+    && typeof o.memberDeviceId === 'string' && typeof o.updatedAt === 'string';
+}
+
+/** The stored records — only well-formed rows (a damaged entry is skipped, not
+ *  allowed to break every reader); read through the shelf like the writes. */
 function safeRead(): RoomCloudRightRecord[] {
-  try {
-    const raw = localStorage.getItem(STORE.key);
-    return raw ? (JSON.parse(raw) as RoomCloudRightRecord[]) : [];
-  } catch {
-    return [];
-  }
+  return readLocalList<unknown>(STORE.key).filter(isStoredRecord);
 }
 
 function safeWrite(list: RoomCloudRightRecord[]): void {
@@ -238,22 +239,39 @@ function sanitizeRecord(rec: RoomCloudRightRecord): RoomCloudRightRecord {
 
 // ── Entzugs-Archiv (signierte Lösch-Nachweise) ────────────────────────────────
 
+function isStoredRevocation(g: unknown): g is RoomRightsGrant {
+  if (!g || typeof g !== 'object') return false;
+  const o = g as Record<string, unknown>;
+  return typeof o.space_id === 'string' && typeof o.room_id === 'string'
+    && typeof o.target_device_id === 'string' && typeof o.updated_at === 'string';
+}
+
 function readRevocations(): RoomRightsGrant[] {
-  try {
-    const raw = localStorage.getItem(STORE.revokedKey);
-    return raw ? (JSON.parse(raw) as RoomRightsGrant[]) : [];
-  } catch {
-    return [];
-  }
+  return readLocalList<unknown>(STORE.revokedKey).filter(isStoredRevocation);
 }
 
 function writeRevocations(list: RoomRightsGrant[]): void {
-  const cutoff = Date.now() - REVOCATION_RETENTION_MS;
-  const kept = list
-    .filter((g) => (Date.parse(g.updated_at) || 0) >= cutoff)
-    .sort((a, b) => (Date.parse(b.updated_at) || 0) - (Date.parse(a.updated_at) || 0))
-    .slice(0, MAX_REVOCATIONS);
+  const sorted = list
+    .slice()
+    .sort((a, b) => (Date.parse(b.updated_at) || 0) - (Date.parse(a.updated_at) || 0));
+  const perSpace = new Map<string, number>();
+  const kept = sorted.filter((g) => {
+    const n = perSpace.get(g.space_id) ?? 0;
+    if (n >= MAX_REVOCATIONS_PER_SPACE) return false;
+    perSpace.set(g.space_id, n + 1);
+    return true;
+  });
   writeLocal(STORE.revokedKey, JSON.stringify(kept));
+}
+
+/** Time (ms) of the newest archived revocation of this record, or 0. */
+function revokedAtMs(id: string): number {
+  let at = 0;
+  for (const g of readRevocations()) {
+    if (roomRightId(g.room_id, g.target_device_id) !== id) continue;
+    at = Math.max(at, Date.parse(g.updated_at) || 0);
+  }
+  return at;
 }
 
 /** Einen geprüften Entzugs-Nachweis ablegen (pro Datensatz nur den neuesten). */
@@ -313,6 +331,11 @@ export function getMemberRoomRights(
   roomId: string,
   memberDeviceId: string,
 ): RoomCloudRightRecord | null {
+  // A record stays in the pot when its member is removed (only purging the
+  // house clears it). Rights count for CURRENT members only — otherwise a
+  // removed member kept see/upload/delete at the bridge, and got them back the
+  // moment he was re-admitted with the same device.
+  if (!isSpaceMemberDevice(spaceId, memberDeviceId)) return null;
   const id = roomRightId(roomId, memberDeviceId);
   return safeRead().find((r) => r.id === id && r.spaceId === spaceId) ?? null;
 }
@@ -321,6 +344,9 @@ export function getMemberRoomRights(
 
 function internalSaveRecord(record: RoomCloudRightRecord): boolean {
   if (isResurrection(STORE.pot, record.id, ts(record.updatedAt))) return false;
+  // The local removal note ages out; the signed revocation does not. A grant
+  // not newer than an archived revocation of the same record stays out.
+  if (revokedAtMs(record.id) >= ts(record.updatedAt)) return false;
   const all = safeRead();
   const idx = all.findIndex((r) => r.id === record.id);
   if (idx >= 0) {
@@ -367,6 +393,34 @@ function broadcastToSpace(spaceId: string, message: RoomRightsMessage): void {
   for (const recipient of spaceRecipients(spaceId)) {
     sendSpaceSync(recipient, message).catch(() => {});
   }
+}
+
+/** Retry delays for a rights change a member did not receive (offline). */
+const CHANGE_RETRY_DELAYS_MS = [30_000, 120_000, 600_000];
+
+/**
+ * A rights CHANGE (set or revoke) is not fire-and-forget: a recipient the send
+ * did not reach (offline, no session) is tried again a few times in this
+ * session. Before, an offline bridge learned a revocation only when some device
+ * asked for a snapshot — and kept serving the revoked member until then. The
+ * message is signed and idempotent, so a repeat is harmless. A refused send
+ * (dead house, rejected) is not repeated. Longer gaps are closed by the
+ * snapshot request each device makes when it opens the house cloud.
+ */
+function broadcastChangeToSpace(spaceId: string, message: RoomRightsMessage): void {
+  const attempt = (recipient: string, round: number): void => {
+    void sendSpaceSync(recipient, message)
+      .catch(() => ({ ok: false as const, reason: 'network' as const }))
+      .then((res) => {
+        if (res.ok || res.reason === 'rejected' || round >= CHANGE_RETRY_DELAYS_MS.length) return;
+        setTimeout(() => {
+          // Still a recipient of this house? (removed meanwhile → stop)
+          if (!spaceRecipients(spaceId).includes(recipient)) return;
+          attempt(recipient, round + 1);
+        }, CHANGE_RETRY_DELAYS_MS[round]);
+      });
+  };
+  for (const recipient of spaceRecipients(spaceId)) attempt(recipient, 0);
 }
 
 // ── Autoritäts-Kontext (Gründer + geprüfte Vollmachten des Hauses) ────────────
@@ -451,7 +505,7 @@ export async function setMemberRoomRights(
   };
   const isNew = !getMemberRoomRights(spaceId, roomId, memberDeviceId);
   internalSaveRecord(record);
-  broadcastToSpace(spaceId, {
+  broadcastChangeToSpace(spaceId, {
     kind: 'space-room-rights',
     op: isNew ? 'add' : 'update',
     space_id: spaceId,
@@ -497,7 +551,7 @@ export async function removeMemberRoomRights(
   const at = Date.parse(updatedAt) || Date.now();
   storeRevocation(grant);
   internalRemoveRecord(id, at);   // setzt die Lösch-Notiz auf den signierten Zeitpunkt
-  broadcastToSpace(spaceId, {
+  broadcastChangeToSpace(spaceId, {
     kind: 'space-room-rights',
     op: 'remove',
     space_id: spaceId,
@@ -771,10 +825,12 @@ export async function applyIncomingRoomRights(
       // Reihenfolge (beide Seiten vergleichen den Zeit-Anker: die Lösch-Notiz
       // gegen den Datensatz, der Entzug gegen einen neueren lokalen Nachweis) —
       // sie ist die zweite Sicherung, nicht die einzige.
-      for (const g of message.revocations ?? []) {
+      const revocations = Array.isArray(message.revocations) ? message.revocations.slice(0, MAX_SNAPSHOT_ITEMS) : [];
+      const records = Array.isArray(message.records) ? message.records.slice(0, MAX_SNAPSHOT_ITEMS) : [];
+      for (const g of revocations) {
         await applyVerifiedRevocation(g, spaceId, auth, now);
       }
-      for (const raw of message.records ?? []) {
+      for (const raw of records) {
         const rec = await verifyIncomingRecord(raw, spaceId, auth, now);
         if (rec) internalSaveRecord(rec);
       }

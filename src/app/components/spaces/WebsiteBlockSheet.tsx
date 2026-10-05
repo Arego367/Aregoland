@@ -34,9 +34,10 @@ import InlineError from "../InlineError";
 import NoticeBox from "../NoticeBox";
 import { AdaptiveSheet, DialogTitle, DialogClose } from "@/app/components/ui/AppDialog";
 import {
-  publishSiteBlock, siteBlockBrauchtInhalt, siteBlockHatInhalt, SITE_LIMITS,
+  publishSiteBlock, siteBlockBrauchtInhalt, siteBlockHatInhalt, SITE_LIMITS, sitePublishErrorText,
   type SiteBlockId, type SiteBlockPayload,
 } from "@/app/lib/space-site-publish";
+import { useTranslation } from "@/i18n/react";
 
 /** Ein Feld im Formular. Die Höchstlänge steht nicht hier — sie kommt aus `SITE_LIMITS`. */
 export interface BausteinFeld {
@@ -56,7 +57,7 @@ export interface BausteinFormular {
   /** Ein Satz darüber: was aus dem Eingetragenen auf der Seite wird. */
   intro: string;
   felder?: BausteinFeld[];
-  liste?: { eintragName: string; felder: BausteinFeld[] };
+  liste?: { eintragName: string; eintragNamePlural: string; felder: BausteinFeld[] };
 }
 
 /**
@@ -107,6 +108,7 @@ export const BAUSTEIN_FORMULARE: Partial<Record<SiteBlockId, BausteinFormular>> 
     intro: "Steht als Abschnitt „Was wir machen“ auf der Seite — eine Karte je Eintrag, in dieser Reihenfolge.",
     liste: {
       eintragName: "Eintrag",
+      eintragNamePlural: "Einträge",
       felder: [
         { key: "title", label: "Titel", placeholder: "Möbel nach Maß" },
         { key: "text", label: "Text", form: "multiline", rows: 3 },
@@ -127,6 +129,7 @@ export const BAUSTEIN_FORMULARE: Partial<Record<SiteBlockId, BausteinFormular>> 
     intro: "Steht als Abschnitt „Neuigkeiten“ auf der Seite, in dieser Reihenfolge. Wer im Haus einen Beitrag geschrieben hat, geht nie mit hinaus.",
     liste: {
       eintragName: "Beitrag",
+      eintragNamePlural: "Beiträge",
       felder: [
         { key: "date", label: "Datum", form: "date" },
         { key: "title", label: "Titel" },
@@ -189,6 +192,7 @@ export default function WebsiteBlockSheet({
   spaceId, blockId, name, formular, payload, enabled, wollteEinschalten = false,
   onClose, onGespeichert,
 }: WebsiteBlockSheetProps) {
+  const { t } = useTranslation();
   const grenzen = SITE_LIMITS[blockId];
   const listenFelder = formular.liste?.felder ?? [];
 
@@ -251,7 +255,7 @@ export default function WebsiteBlockSheet({
     setLaeuft(true);
     const antwort = await publishSiteBlock(spaceId, blockId, neuesEnabled, nutzlast);
     setLaeuft(false);
-    if (!antwort.ok) { setFehler(antwort.grund); return; }
+    if (!antwort.ok) { setFehler(sitePublishErrorText(t, antwort)); return; }
     onGespeichert({ payload: nutzlast, enabled: neuesEnabled, wollteEinschalten });
   }
 
@@ -345,7 +349,7 @@ export default function WebsiteBlockSheet({
           </Button>
           <p className="text-[11px] text-fg-muted">
             {eintraege.length >= maxEintraege
-              ? `Mehr als ${maxEintraege} ${formular.liste!.eintragName}e gehen nicht — nimm einen weg, um einen neuen anzulegen.`
+              ? `Mehr als ${maxEintraege} ${formular.liste!.eintragNamePlural} gehen nicht — nimm einen weg, um einen neuen anzulegen.`
               : `${eintraege.length} von ${maxEintraege}`}
           </p>
         </div>

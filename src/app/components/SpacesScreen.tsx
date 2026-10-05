@@ -15,7 +15,7 @@ import {
   Search, Tag, Sparkles, ArrowUpDown, EyeOff, Camera, RotateCcw, Copy, Phone,
   ClipboardList, Filter, ListChecks, Rss, Euro,
   Flag, AlertTriangle, Smile, Unlock, Network, Ban, Inbox, Repeat,
-  Library, AlertCircle, CloudOff, CloudDownload, Hourglass,
+  Library, AlertCircle, CloudOff, CloudDownload,
 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { listenLatchReasonKeys } from "@/app/lib/listen-latch";
@@ -39,6 +39,7 @@ import {
   withdrawSpaceJoinWish,
   spaceJoinWishState,
   pruneSpaceJoinWishesIfSelfDetermined,
+  spaceJoinGateAboveLevel,
   isSpaceSearchHidden,
   SPACE_JOIN_WISH_EVENT,
   type SpaceJoinWish,
@@ -47,11 +48,11 @@ import { requestSpaceJoinApproval, guardianAskReasonKey } from "@/app/lib/parent
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { reportAbsence, withdrawAbsence, requestAbsenceSyncFrom, subscribeAbsenceChanged } from "@/app/lib/absence-sync";
 import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimetableEntry } from "@/app/lib/timetable";
-import { loadRoomTasks, createAllowed, getRewardBalance, pointsToStars, isRewardActiveForSpace, POINTS_PER_STAR } from "@/app/lib/room-tasks";
+import { loadRoomTasks, createAllowed, getRewardBalance } from "@/app/lib/room-tasks";
 import RoomTaskManagerSection from "./RoomTaskManagerSection";
 import SpaceEventManagerSection from "./SpaceEventManagerSection";
 import { getConfigByChild, addScheduleConfig, updateScheduleConfig, buildDayPlan, getScheduleSummary, getHolidayForDate, getHolidaysBySpace, addHoliday, updateHoliday, deleteHoliday } from "@/app/lib/school-schedule";
-import type { TimetableEntry, TimetableEntryStatus, ChildScheduleConfig, DayPlanEntry, DayPlanEntryType } from "@/app/types";
+import type { TimetableEntry, TimetableEntryStatus, DayPlanEntryType } from "@/app/types";
 import { addTemplate, generateSlots, getTemplatesBySpace, filterSlotsForMember, addRequest, getRequestsByTemplate, updateRequestStatus, updateSlotStatus, updateTemplate, removeTemplate, purgeExpiredTemplates } from "@/app/lib/booking";
 import { bookSlotAsMember, submitRequestAsMember, distributeBookingState, requestBookingSyncFrom, subscribeBookingChanged, notifyBookingChanged } from "@/app/lib/booking-sync";
 import StatusDot from "./StatusDot";
@@ -67,14 +68,14 @@ import ScannedElsewhereNotice from "@/app/components/ScannedElsewhereNotice";
 import { DragArea, DragPreview, SortableList, moveItem, type DragMoveInfo } from "@/app/components/ui/DragDrop";
 import SettingsSection from "./spaces/SettingsSection";
 import WebsiteSection from "./spaces/WebsiteSection";
-import { renewSite, activateSite, fetchSiteBlocks, type SiteBlockPayload, type HausAdresse } from "@/app/lib/space-site-publish";
+import { renewSite, activateSite, fetchSiteBlocks, sitePublishErrorText, type SiteBlockPayload, type HausAdresse } from "@/app/lib/space-site-publish";
 import { OrgDraggable, OrgDroppable } from "./spaces/OrgDragDrop";
 import SortableTile from "./spaces/SortableTile";
 import WorldTab from "./spaces/WorldTab";
 import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, type FounderTransferRequest, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, type FounderTransferRequest, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest } from "@/app/lib/spaces-api";
 import { normalizeFounderGoneAction, DEFAULT_FOUNDER_GONE_ACTION, FOUNDER_GONE_GRACE_DAYS,
   type FounderGoneAction } from "@/app/lib/space-founder-gone";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
@@ -83,9 +84,9 @@ import { reconcileOwnMemberDevicesForSpace } from "@/app/lib/space-member-device
 import { publishSpaceAlId } from "@/app/lib/space-member-al-id";
 import { adoptRosterAlIdsIntoContacts } from "@/app/lib/space-roster-contact-al-id";
 import { collectCleanupCandidates, applyMemberCleanup, CLEANUP_THRESHOLD_DAYS, type CleanupAction, type CleanupThresholdDays } from "@/app/lib/space-member-cleanup";
-import { applyTopUpToSpacePayState, effectiveSpacePayStatus, ensureSpacePayState, makeInitialSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, spaceShowsGraceBanner, spaceShowsSuspendedOverlay, spaceWritesAllowed, type SpacePayStatus } from "@/app/auth/space-subscription";
+import { effectiveSpacePayStatus, ensureSpacePayState, makeInitialSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, type SpacePayStatus } from "@/app/auth/space-subscription";
 import { setSoftBlock, listSoftBlocks, revokeSoftBlock, findActiveBlock as findActiveSoftBlock, formatBlockExpiry, type SoftBlock, type SoftBlockScope, type SoftBlockSuggestion } from "@/app/lib/soft-blocks";
-import { setSpaceBan, listSpaceBansForSpace, revokeSpaceBan, type SpaceBan } from "@/app/lib/space-bans";
+import { setSpaceBan, revokeSpaceBan, type SpaceBan } from "@/app/lib/space-bans";
 import { listSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type SpaceNode } from "@/app/lib/space-nodes";
 import { toDateStr, parseDate } from "@/app/lib/calendar-grid";
 import { PAY_ENFORCEMENT_ENABLED, PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
@@ -97,7 +98,6 @@ import { restoreHistoryFloor } from "@/app/lib/restore-choice";
 import QrCodeTile from "./QrCodeTile";
 import CodeReadout from "./CodeReadout";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
-import ProfileAvatar from "./ProfileAvatar";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { ROOM_QUEUE_STORAGE_KEYS, SPACES_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
@@ -130,7 +130,6 @@ import CollapsibleSection from "./CollapsibleSection";
 import TextField, { type TextFieldElement } from "./TextField";
 import NumberField from "./NumberField";
 import SpaceCallOverlay from "./SpaceCallOverlay";
-import AddParticipantSheet from "./AddParticipantSheet";
 import { SpaceCallManager, type SpaceCallState, type SpaceCallE2EE, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
 import { nativeNotifyCallScreenVisible, nativeNotifyCallEnded } from "@/app/lib/native/bridge";
 import { getRoomChildren, getRoomAncestors, getRoomDescendants, findRoomById, validateRoomParent } from "@/app/lib/room-tree";
@@ -158,7 +157,7 @@ import {
   isSpaceChatMessageStored,
   SPACE_CHAT_HISTORY_KEEP,
 } from "@/app/lib/space-chats";
-import { hasMedia, deleteChatMedia } from "@/app/lib/chat-media";
+import { hasMedia } from "@/app/lib/chat-media";
 import {
   SpaceFileTransport,
   acceptFileWant,
@@ -190,7 +189,7 @@ import { spaceEventAllowed, getRoomFloatingSettings } from "@/app/lib/menschen-r
 import { markChannelRead, seedChannelRead, channelHasUnseen, countUnseenChannels, noteChannelGap, channelHasGap } from "@/app/lib/space-chat-unread";
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
 import { signData, isDeviceId } from "@/app/auth/crypto";
-import { resolveSenderDisplayName, resolveMemberName, ownDisplayName, ownKnownDisplayName, ownShareableName, resolveKnownShareableName, resolvePeerLabel, resolvePeerName } from "@/app/lib/app-helpers";
+import { resolveSenderDisplayName, resolveMemberName, ownDisplayName, ownKnownDisplayName, ownShareableName, resolvePeerLabel, resolvePeerName } from "@/app/lib/app-helpers";
 import SpaceCloudTab from "./SpaceCloudTab";
 import SpaceDownloadsTab from "./SpaceDownloadsTab";
 import SpaceLibraryView from "./SpaceLibraryView";
@@ -224,7 +223,6 @@ import {
   loadCustomEmojis,
   addCustomEmoji,
   deleteCustomEmoji,
-  replaceCustomEmojis,
   subscribeCustomEmojisChanged,
   resizeEmojiImage,
   EMOJI_SHORTCODE_PATTERN,
@@ -240,7 +238,6 @@ import {
   ensureSpaceImagesLoaded,
   migrateLocalImagesToRefs,
 } from "@/app/lib/space-image-transfer";
-import { clearSpaceImageRefs } from "@/app/lib/space-image-refs";
 import {
   // Konstanten
   SPACES_KEY,
@@ -331,8 +328,6 @@ import {
 // ihren Häkchen) wird unterschrieben, sonst nimmt sie kein anderes Gerät an.
 import { signSpaceRoleMatrix, roleMatrixIsCurrent } from "@/app/lib/space-role-matrix-signature";
 import { createSpaceAlIdGrant, spaceAlIdGrantIsCurrent, spaceAlIdForDisplay } from "@/app/lib/space-al-id-grant";
-// 1153: Beim Wegräumen eines Hauses geht seine Zwangstausch-Meldung mit (2.1.19).
-import { forgetForcedSpaceAlIdNotice } from "@/app/lib/al-id-forced-notice";
 import { loadSpaceAnchorFailures, subscribeSpaceAnchorFailures, type SpaceAnchorFailure } from "@/app/lib/space-anchor-failure";
 // 1525 Schritt C: Die Haus-Kennung bindet an ihren Gründer.
 import { createSpaceId, createSpaceItemId } from "@/app/lib/space-id";
@@ -348,9 +343,10 @@ import { createSpaceRemoval } from "@/app/lib/space-removal";
 import { attachSpaceSocketAuth } from "@/app/lib/space-socket-auth";
 import { keepSocketOpen, type PersistentSocket } from "@/app/lib/persistent-socket";
 import { erzeugeWiederverbindePlan } from "@/app/lib/reconnect-plan";
-import { getSessionToken } from "@/app/auth/session-token";
+import { getSessionToken, SESSION_TOKEN_CHANGED_EVENT } from "@/app/auth/session-token";
+import { ownFskLevel, storedSpaceFailsOwnFsk, purgeSpacesAboveOwnFsk } from "@/app/lib/space-fsk-load";
 import { broadcastSpaceRemoval } from "@/app/lib/space-removal-sync";
-import { purgeSpaceData, allowSpaceAgain } from "@/app/lib/space-purge";
+import { purgeSpaceData, purgeChannelData } from "@/app/lib/space-purge";
 // 898: Wer die Haus-Wolke verwalten darf (CAP_MANAGE-Notiz des Gründers), darf
 // auch die Raum-Wolke-Rechte vergeben — der Kreis speist den Vollmacht-Planer.
 import { loadDelegationPolicy } from "@/app/lib/space-cloud-delegation-policy";
@@ -359,12 +355,26 @@ import { signalingWsUrl, apiUrl } from "@/app/lib/server-base";
 import { writeLocal } from "@/app/lib/local-store";
 import { spaceTilesKey } from "@/app/lib/space-tiles";
 import { withPickedFileMime } from "@/app/lib/picked-file-type";
+import i18n, { knowsLanguage, deviceLanguage } from "@/i18n/i18n";
 
-// 1171b: Long-Press-Handler für Chat-Nachrichten. `onContextMenu` deckt sowohl
-// den Desktop-Rechtsklick als auch das Long-Press-Gesto auf iOS/Android
-// Browsern ab (Browser feuern dann ein contextmenu-Event auf das Element).
-// Zusätzlich wird ein expliziter „Mehr"-Button auf jeder Bubble gerendert,
-// damit es ein eindeutiges, sichtbares Affordance gibt.
+/**
+ * The language a public house registers with and the discover search starts
+ * with: the language the app is shown in, else the device language. Never a
+ * silent "de" for someone who has not chosen a language yet.
+ */
+function ownSpaceLanguage(): string {
+  const shown = i18n.language;
+  return shown && knowsLanguage(shown) ? shown : deviceLanguage();
+}
+
+/**
+ * The stored state of a house, for handlers that write back after an await:
+ * the `selectedSpace` they closed over may be older than what a sync wrote
+ * meanwhile (lost update). Falls back to the given copy if it is not stored.
+ */
+function latestStoredSpace(space: Space): Space {
+  return loadSpaces().find(s => s.id === space.id) ?? space;
+}
 
 // 187j: Multi-Role-Permission. Founder/Admin gewähren immer; sonst zählt, ob
 // IRGENDEINE Custom-Rolle des Mitglieds das Recht trägt (nicht nur die
@@ -723,6 +733,61 @@ function spaceNeedsQrInvite(space: Pick<Space, "fsk" | "fskLevels">): boolean {
  */
 
 /**
+ * 2945: `getSigningKey` throws for an incomplete identity (no private key, no
+ * credential id, no keystore alias). Effects and handlers ask here instead:
+ * `null` means "cannot sign" — an effect returns early, a handler shows its
+ * error line — instead of the throw unmounting the whole house screen.
+ */
+function trySigningKey(identity: Parameters<typeof getSigningKey>[0] | null | undefined): ReturnType<typeof getSigningKey> | null {
+  if (!identity) return null;
+  try {
+    return getSigningKey(identity);
+  } catch (err) {
+    console.warn("[spaces] identity cannot sign", err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+/**
+ * 2945: The fields inside a chat ciphertext come from its author and are only
+ * cast on decrypt. A member with write access could seal `text: {}` or a
+ * numeric `fileName` — stored, it threw in render on every opening of the
+ * channel, for everyone. The render path reads every message through this:
+ * a well-formed message comes back as it is (same object), anything else with
+ * the wrong-typed fields dropped to their empty form.
+ */
+function safeChatMsgForRender(msg: SpaceChatMessage): SpaceChatMessage {
+  const optStr = (v: unknown) => v === undefined || typeof v === "string";
+  const typeOk = msg.type === undefined || msg.type === "text" || msg.type === "image" || msg.type === "audio" || msg.type === "file";
+  const sizeOk = msg.fileSize === undefined || (typeof msg.fileSize === "number" && Number.isFinite(msg.fileSize) && msg.fileSize >= 0);
+  const mentionsOk = msg.mentions === undefined || (Array.isArray(msg.mentions) && msg.mentions.every(m => typeof m === "string"));
+  if (typeof msg.text === "string" && typeof msg.authorName === "string" && typeOk && sizeOk && mentionsOk
+    && optStr(msg.fileName) && optStr(msg.fileMime) && optStr(msg.relatedTaskId) && optStr(msg.relatedTaskTitle)) {
+    return msg;
+  }
+  const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
+  return {
+    ...msg,
+    text: str(msg.text) ?? "",
+    authorName: typeof msg.authorName === "string" ? msg.authorName : NO_NAME,
+    type: typeOk ? msg.type : "text",
+    fileName: str(msg.fileName),
+    fileMime: str(msg.fileMime),
+    fileSize: sizeOk ? msg.fileSize : undefined,
+    mentions: mentionsOk ? msg.mentions : undefined,
+    relatedTaskId: str(msg.relatedTaskId),
+    relatedTaskTitle: str(msg.relatedTaskTitle),
+  };
+}
+
+/** 2945: Owner proof for the spaces API, or null when the identity cannot sign. */
+function tryOwnerAuth(identity: Parameters<typeof getSigningKey>[0] | null | undefined): { signingKey: ReturnType<typeof getSigningKey>; publicKeyJwk: JsonWebKey } | null {
+  const signingKey = trySigningKey(identity);
+  if (!signingKey || !identity) return null;
+  return { signingKey, publicKeyJwk: identity.publicKeyJwk };
+}
+
+/**
  * 873u: Alle Kanäle eines Hauses flach — die eigenen plus die der Unter-Räume.
  * Für die Ungelesen-Marken (jeder Kanal hat seine eigene).
  */
@@ -837,7 +902,30 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       window.removeEventListener("aregoland-room-likes-changed", refresh);
     };
   }, []);
-  const [spaces, setSpaces] = useState<Space[]>(() => applyOrder(loadSpaces()));
+  // 2945t: a house above this device's FSK that I am NOT in is not even
+  // loaded — it never enters the list, and the effect below removes it from
+  // the device with all its data (`space-fsk-load.ts`). A house I am in stays
+  // whatever its level (2945ai). The filter is the guard for the moment before
+  // that removal has run.
+  const loadAdmittedSpaces = useCallback(() => {
+    const ownLevel = ownFskLevel();
+    return loadSpaces().filter(s => !storedSpaceFailsOwnFsk(s, identity?.deviceId, ownLevel));
+  }, [identity?.deviceId]);
+  const [spaces, setSpaces] = useState<Space[]>(() => applyOrder(loadAdmittedSpaces()));
+  useEffect(() => {
+    void purgeSpacesAboveOwnFsk(identity?.deviceId).catch(() => {});
+  }, [identity?.deviceId, userFsk?.level]);
+  // Functional `setSpaces` updaters stay pure: they only mark what has to be
+  // written, and the write (with its synchronous "spaces changed" event, which
+  // sets state again) happens after the commit, on the committed list.
+  const pendingSpacesWrite = useRef<{ spaces: boolean; order: boolean }>({ spaces: false, order: false });
+  useEffect(() => {
+    const pending = pendingSpacesWrite.current;
+    if (!pending.spaces && !pending.order) return;
+    pendingSpacesWrite.current = { spaces: false, order: false };
+    if (pending.order) saveOrder(spaces);
+    if (pending.spaces) saveSpaces(spaces);
+  }, [spaces]);
   // 2096 (card 0.1.90): the spaces this founder closed whose close is not over
   // there yet. They keep a row until every member acknowledged and the server
   // teardown went through; the death book announces every change.
@@ -859,14 +947,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // die offene Ansicht stale und der nächste lokale `persistSpace` würde den
   // gemergten localStorage-Stand mit alten In-Memory-Daten überschreiben.
   useEffect(() => subscribeSpacesChanged(() => {
-    const ordered = applyOrder(loadSpaces());
+    const ordered = applyOrder(loadAdmittedSpaces());
     // 873u: Kanäle, die wir zum ersten Mal sehen, mit ihrem aktuellen Stand als
     // gelesen einbuchen — sonst leuchtete nach einem Beitritt der ganze Bestand
     // als „neu" auf. Erst was DANACH kommt, gilt als ungelesen.
     for (const s of ordered) seedChannelRead(collectSpaceChannels(s));
     setSpaces(ordered);
     setSelectedSpace(prev => prev ? (ordered.find(s => s.id === prev.id) ?? prev) : prev);
-  }), []);
+  }), [loadAdmittedSpaces]);
   const [view, setView] = useState<"list" | "newMenu" | "templates" | "features" | "create" | "detail" | "discover" | "scanInvite" | "library">("list");
   // 1154: Die Haus-Suche ist ab jetzt von ZWEI Stellen erreichbar — aus dem
   // Kopf-Menü der Liste und aus „Neues Haus". Der Zurück-Pfeil muss dorthin
@@ -897,6 +985,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return () => window.removeEventListener(ENTITLEMENTS_CHANGED_EVENT, recount);
   }, []);
   const [selectedTemplate, setSelectedTemplate] = useState<SpaceTemplate | null>(null);
+  // Create-house runs once at a time (see handleCreateSpace).
+  const creatingSpaceRef = useRef(false);
+  const [creatingSpace, setCreatingSpace] = useState(false);
   // Aufgabe 1170b: in der Templates-View aufgeklappte Kachel (zeigt die zwei
   // Aktions-Buttons „Sofort erstellen" + „Anpassen"). Nur eine Kachel zur Zeit
   // offen.
@@ -1101,6 +1192,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [memberSortAsc, setMemberSortAsc] = useState(true);
   // 1171a: Aufklapp-Status der „Wartet auf Rollen-Zuweisung"-Sektion (Default offen).
   const [pendingMembersOpen, setPendingMembersOpen] = useState(true);
+  // "My rooms" -> "Members": the members tab shows only this room's members
+  // until the filter is cleared or the tab/house changes.
+  const [membersRoomId, setMembersRoomId] = useState<string | null>(null);
+  useEffect(() => {
+    if (activeTab !== "members") setMembersRoomId(null);
+  }, [activeTab, selectedSpace?.id]);
   // 903: Aufräum-Blatt für inaktive Mitglieder. Der Zeitraum ist ein reiner
   // ANSICHTS-Filter (nichts passiert von allein), die Entscheidung steht pro
   // Person in `cleanupDecisions` und ist ohne den „Übernehmen"-Druck folgenlos.
@@ -1172,6 +1269,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isRecording, setIsRecording] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  // 2945: Ends a running voice recording WITHOUT sending it and releases the
+  // microphone. Set by startRecording; run when the channel changes or closes
+  // and on unmount (effect below) — before, the recording went on in the
+  // background and its `onstop` later sent into the old channel.
+  const discardRecordingRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => { discardRecordingRef.current?.(); }, [openChannel?.id]);
   const audioChunksRef = useRef<Blob[]>([]);
   const [playingAudio, setPlayingAudio] = useState<string | null>(null);
   const audioRefs = useRef<Record<string, HTMLAudioElement>>({});
@@ -1350,7 +1453,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [spaceFskTo, setSpaceFskTo] = useState<FskLevel | null>(null);
   const [spaceFskSaving, setSpaceFskSaving] = useState(false);
   const [spaceFskError, setSpaceFskError] = useState<string | null>(null);
-  const [spaceFskRaiseAsk, setSpaceFskRaiseAsk] = useState<FskLevel | null>(null);
 
   // 1714ap: Beide Enden stehen auf dem, was JETZT gilt — nicht leer.
   //
@@ -1398,14 +1500,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
    */
   const applySpaceFskRange = useCallback(async () => {
     if (!selectedSpace || !identity || spaceFskFrom === null || spaceFskTo === null) return;
-    setSpaceFskRaiseAsk(null);
     setSpaceFskError(null);
     setSpaceFskSaving(true);
     try {
       const menge = FSK_LEVELS.filter((l) => l >= spaceFskFrom && l <= spaceFskTo);
-      const res = await setSpaceFskLevels(selectedSpace.id, identity.deviceId, menge, {
-        signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk,
-      });
+      const fskRangeAuth = tryOwnerAuth(identity);
+      if (!fskRangeAuth) { setSpaceFskError('identity'); return; }
+      const res = await setSpaceFskLevels(selectedSpace.id, identity.deviceId, menge, fskRangeAuth);
       if (!res.ok) { setSpaceFskError(res.error); return; }
       // 1714ao: `persistSpace` statt `setSpaces`, und `fsk` zieht MIT.
       //
@@ -1420,7 +1521,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // Genau so machen es die vier anderen Stellen, die eine Stufen-Menge
       // übernehmen (Anker-Antwort, `fetchFskStatus`, Haus-Sync, Verzeichnis-
       // Registrierung): immer beide Felder, immer über den einen Schreib-Weg.
-      persistSpace({ ...selectedSpace, fskLevels: res.fsk_stufen, fsk: fskLevelsFloor(res.fsk_stufen) });
+      // 2945: onto the CURRENT stored house — the signed server call above
+      // may have taken a passkey prompt, and a merge in between stays.
+      patchSpace(selectedSpace.id, fresh => ({ ...fresh, fskLevels: res.fsk_stufen, fsk: fskLevelsFloor(res.fsk_stufen) }));
     } finally {
       setSpaceFskSaving(false);
     }
@@ -1514,6 +1617,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // nicht zustande (Touch abgebrochen, Schlüssel-Chip sagt nein). Sie steht
   // unter ihrem eigenen Knopf und bleibt (0.1.56).
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  // The join request whose answer the server refused (e.g. a banned applicant,
+  // 403) or that did not go out — the line stands under that request.
+  const [joinRespondErrorId, setJoinRespondErrorId] = useState<JoinRequest["id"] | null>(null);
   // Das Emoji-Bündel geht NACH dem Speichern in den Objekt-Speicher. Scheitert
   // das, ist das Formular längst leer und kein Knopf mehr im Spiel — die Meldung
   // gehört darum an den Abschnitt und bleibt dort stehen (0.1.56, „Zustand statt
@@ -1527,6 +1633,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [topUpError, setTopUpError] = useState<string | null>(null);
   // Absage beim Entfernen eines Haus-Knotens — im Blatt unter dessen Knopf.
   const [revokeNodeError, setRevokeNodeError] = useState<string | null>(null);
+  // The custom role whose deletion waits for confirmation.
+  const [confirmDeleteRoleId, setConfirmDeleteRoleId] = useState<string | null>(null);
   // Absage an EINER Kachel der Haus-Suche (Beitreten ohne Konto, Kalender-Abo
   // hat nicht geklappt). Sie steht an der Kachel, an der getippt wurde, und
   // bleibt dort — dasselbe Muster wie der Grund einer geschlossenen Anfrage.
@@ -2138,8 +2246,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [discoverSpaces, setDiscoverSpaces] = useState<PublicSpace[]>([]);
   const [discoverLoading, setDiscoverLoading] = useState(false);
   const [discoverSort, setDiscoverSort] = useState<"name" | "mitglieder" | "neueste" | "aktivitaet">("name");
-  const [discoverLang, setDiscoverLang] = useState<string>(localStorage.getItem('aregoland_language') ?? 'de');
+  const [discoverLang, setDiscoverLang] = useState<string>(ownSpaceLanguage());
   const [discoverSearch, setDiscoverSearch] = useState("");
+  // The search box asks the server only after typing pauses, not per keystroke.
+  const [discoverQuery, setDiscoverQuery] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setDiscoverQuery(discoverSearch.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [discoverSearch]);
+  // Only the answer to the newest filter may land in the list.
+  const discoverRequestSeq = useRef(0);
   const [discoverTag, setDiscoverTag] = useState<string | null>(null);
   const [discoverTags, setDiscoverTags] = useState<string[]>([]);
   // Aufgabe 193d (Audit 6.15): Konto-FSK ist die harte Alters-Schranke der
@@ -2159,7 +2275,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Hand-Freischaltung wendet der Server erst IM Handshake an (`applyAccountFsk`,
   // siehe `auth/fsk.ts`), der Boot-`/whoami` läuft davor. Ein frisch auf 12
   // gehobenes Konto suchte dann mit `bis FSK 0` weiter und fand nichts, obwohl
-  // die Suche jeder Stufe offensteht (Katalog `Rules/FSK-Levels.md`,
+  // die Suche jeder Stufe offensteht (former catalogue text, removed in 2608bz,
   // „Haus-Suche") — genau die Stufe, die es nie gewählt hat, filterte sein
   // Ergebnis.
   //
@@ -2203,6 +2319,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // einen Weg gibt, der sich noch einmal gehen lässt.
   const syncSpaceAnchor = useCallback(async (spaceId: string, spaceName?: string): Promise<SpaceAnchorResult | null> => {
     if (!identity) return null;
+    // 2945: an identity that cannot sign anchors nothing (and must not throw
+    // out of the mount loop, which would skip the remaining founder houses).
+    const anchorOwnerAuth = tryOwnerAuth(identity);
+    if (!anchorOwnerAuth) return null;
     // EIN Anker-Aufruf je Haus gleichzeitig. Vier Anlässe können denselben
     // Aufruf auslösen (Mount, Öffnen, Takt, Knopf) — ohne Klinke liefen zwei
     // POSTs nebeneinander, `attempts` zählte doppelt, und bei gegenläufigen
@@ -2213,7 +2333,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     anchorInFlight.current.add(spaceId);
     let result: SpaceAnchorResult;
     try {
-      result = await initSpaceSubscription(spaceId, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }, spaceName);
+      result = await initSpaceSubscription(spaceId, identity.deviceId, anchorOwnerAuth, spaceName);
     } finally {
       anchorInFlight.current.delete(spaceId);
     }
@@ -2244,7 +2364,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Fehlversuch nichts merkt, bei jedem Mount erneut. `!== false` statt
     // `=== true`: ein Alt-Server ohne das Feld verhält sich wie bisher.
     if (serverLevels && fskLevelsFloor(serverLevels) < 18 && state.fsk_approved !== false) {
-      maybeFskHeartbeat(spaceId, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
+      maybeFskHeartbeat(spaceId, identity.deviceId, anchorOwnerAuth);
     }
     setSpaces(prev => {
       const next = prev.map(s => s.id === spaceId ? {
@@ -2266,7 +2386,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // bleiben — sie ist unveränderlich, ein Verlust wäre nie richtig.
         ...(state.al_id ? { alId: state.al_id } : {}),
       } : s);
-      saveSpaces(next);
+      pendingSpacesWrite.current.spaces = true;
       return next;
     });
     return result;
@@ -2315,25 +2435,33 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // ohnehin macht; er läuft hier einmal über die Liste, damit die Kachel-Zeile
   // schon vor dem ersten Hineingehen stimmt (**P10** — geladen wird, was
   // gebraucht wird, dann wenn es gebraucht wird).
-  const standzeitGeprueft = useRef(false);
+  // Each house is asked once per session; a house that joins later is asked
+  // when it appears. A changing house count must not cancel a running round
+  // (that left the rest of the list unchecked) — only leaving the screen does.
+  const standzeitGeprueft = useRef<Set<string>>(new Set());
+  const standzeitUnmounted = useRef(false);
   useEffect(() => {
-    if (standzeitGeprueft.current || !identity?.deviceId || spaces.length === 0) return;
-    standzeitGeprueft.current = true;
-    let abgebrochen = false;
+    standzeitUnmounted.current = false;
+    return () => { standzeitUnmounted.current = true; };
+  }, []);
+  useEffect(() => {
+    if (!identity?.deviceId || spaces.length === 0) return;
+    const offen = spaces.filter(sp => !standzeitGeprueft.current.has(sp.id));
+    if (offen.length === 0) return;
+    for (const sp of offen) standzeitGeprueft.current.add(sp.id);
     (async () => {
-      for (const sp of spaces) {
-        if (abgebrochen) return;
+      for (const sp of offen) {
+        if (standzeitUnmounted.current) return;
         try {
           const state = await fetchSpaceSubscription(sp.id);
-          if (abgebrochen || !state) continue;
+          if (standzeitUnmounted.current || !state) continue;
           if (state.founder_gone_at) markFounderGone(sp.id, state.founder_gone_at, state.grace_ends_at ?? null);
           else clearFounderGone(sp.id);
         } catch { /* offline — beim nächsten Start noch einmal */ }
       }
     })();
-    return () => { abgebrochen = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [identity?.deviceId, spaces.length]);
+  }, [identity?.deviceId, spaces.map(sp => sp.id).join("|")]);
 
   // Welche gerade laufen — nur damit der Knopf nicht zweimal gedrückt wird.
   const [anchorRetrying, setAnchorRetrying] = useState<Set<string>>(new Set());
@@ -2415,7 +2543,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           autoRenew: state.auto_renew,
           payStatus: state.pay_status as SpacePayStatus,
         } : s);
-        saveSpaces(next);
+        pendingSpacesWrite.current.spaces = true;
         return next;
       });
       setSelectedSpace(s => s && s.id === selectedSpace.id ? {
@@ -2608,8 +2736,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // dieser zweite Weg heil: hinge am Nachweis eine Stufe, verlöre ihn der
       // minderjährige Gründer, für den er gebaut wurde.
       const statusLevels = normalizeFskLevels(status?.fsk_stufen);
-      if (statusLevels && JSON.stringify(statusLevels) !== JSON.stringify(selectedSpace.fskLevels)) {
-        persistSpace({ ...selectedSpace, fskLevels: statusLevels, fsk: fskLevelsFloor(statusLevels) });
+      // 2945: compared with and written onto the CURRENT stored house.
+      if (statusLevels) {
+        patchSpace(selectedSpace.id, fresh => (JSON.stringify(statusLevels) !== JSON.stringify(fresh.fskLevels)
+          ? { ...fresh, fskLevels: statusLevels, fsk: fskLevelsFloor(statusLevels) }
+          : null), { keepSelection: true });
       }
     });
     return () => { cancelled = true; };
@@ -2696,6 +2827,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Beitrittsanfragen
   const [pendingRequests, setPendingRequests] = useState<PendingJoinRequest[]>(() => loadPendingRequests());
   const [joinRequests, setJoinRequests] = useState<JoinRequest[]>([]);
+  // 2945: the read of the open members tab, for the explicit refresh button
+  // (passkey identities have no timed read — every read is a passkey prompt).
+  const joinRequestsReloadRef = useRef<(() => void) | null>(null);
+  // 2945: why the visibility switch did not change (server said no / offline).
+  const [visibilityError, setVisibilityError] = useState<string | null>(null);
+  useEffect(() => { setVisibilityError(null); }, [selectedSpace?.id]);
   // 1291l: Wie oft der offene Mitglieder-Tab die Anfrage-Liste nachliest. Kurz
   // genug, dass „noch nicht abgeholt" nicht minutenlang falsch dasteht, lang
   // genug, dass ein offener Tab keine Last ist — und er läuft nur dort.
@@ -2709,6 +2846,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     spaceName: string;
     founderId: string;
     requirement: JoinIdentityRequirement;
+    /** The invite code (short code / QR token) the join started from — lets the server consume a single-use invite. */
+    inviteCode?: string;
+    /** 2945ak: the house lies above this account's level — the way in is the guardian (server `needsGuardian`). */
+    needsGuardian?: boolean;
   } | null>(null);
   const [joinFullNameInput, setJoinFullNameInput] = useState("");
   const [joinSubmitting, setJoinSubmitting] = useState(false);
@@ -2723,7 +2864,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [spaceCallModeratorIds, setSpaceCallModeratorIds] = useState<string[]>([]);
   const [spaceCallReconnecting, setSpaceCallReconnecting] = useState(false);
   const spaceCallManagerRef = useRef<SpaceCallManager | null>(null);
-  const [showAddParticipant, setShowAddParticipant] = useState(false);
 
   // Kinderschutz: Verwalter-Schalter „Anrufe" — versteckt die Haus-Anruf-Knöpfe
   // und sperrt den Beitritt. 786: live halten. Vorher ein useMemo mit leerer
@@ -2791,12 +2931,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const refreshMySoftBlocks = useCallback(async () => {
     if (!identity) { setMySoftBlocks([]); return; }
     try {
-      const { blocks } = await listSoftBlocks(identity.deviceId, {
+      const { blocks, failed } = await listSoftBlocks(identity.deviceId, {
         callerId: identity.deviceId,
         signingKey: getSigningKey(identity),
         publicKeyJwk: identity.publicKeyJwk,
       });
-      setMySoftBlocks(blocks);
+      // Offline or refused: keep the notice that stands; the next house switch asks again.
+      if (!failed) setMySoftBlocks(blocks);
     } catch { /* offline — der nächste Haus-Wechsel holt es nach */ }
   }, [identity]);
 
@@ -2817,14 +2958,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     [mySoftBlocks, selectedSpace?.id],
   );
 
-  const maxCallParticipants = useMemo(() => {
+  // Read at call time, not frozen at mount: the guardian may change the limit
+  // (or the account type may change) while this screen stays open.
+  const readMaxCallParticipants = (): number => {
     try {
       const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}");
       if (!id.is_child && id.accountType !== "child") return Infinity;
       const settings = JSON.parse(localStorage.getItem("aregoland_child_settings") ?? "{}");
       return settings.max_call_participants ?? Infinity;
     } catch { return Infinity; }
-  }, []);
+  };
 
   // SpaceCallManager initialisieren
   useEffect(() => {
@@ -2909,7 +3052,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
     const spaceId = selectedSpace.id;
     const callerId = identity.deviceId;
-    const signingKey = getSigningKey(identity);
+    // 2945: an identity that cannot sign lists nothing instead of throwing.
+    const signingKey = trySigningKey(identity);
+    if (!signingKey) { setSpaceNodes([]); return; }
     let cancelled = false;
     const load = async () => {
       setNodesLoading(true);
@@ -3076,6 +3221,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Kinderschutz-Gate: max-Teilnehmer client-seitig pruefen, damit der Join
     // gar nicht erst aufgemacht wird. Server gated zusaetzlich. Bei Nicht-Kind
     // ist maxCallParticipants Infinity und der Fetch entfaellt.
+    const maxCallParticipants = readMaxCallParticipants();
     if (Number.isFinite(maxCallParticipants)) {
       try {
         // 1273 Schritt D: Der Weg verlangt jetzt den Sitzungs-Nachweis und
@@ -3084,7 +3230,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // und der Riegel am Beitritt müsste allein tragen (was er auch täte,
         // aber erst NACH dem Aufbau, also ohne den Hinweis am Bildschirm).
         const callInfoToken = getSessionToken();
-        const res = await fetch(`/space-call/${encodeURIComponent(selectedSpace.id)}/info`,
+        const res = await fetch(apiUrl(`/space-call/${encodeURIComponent(selectedSpace.id)}/info`),
           callInfoToken ? { headers: { 'x-session-token': callInfoToken } } : undefined);
         if (res.ok) {
           const info = await res.json() as { participantCount?: number };
@@ -3098,7 +3244,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSpaceCallError(null);
     setSpaceCallMediaType(mediaType);
     mgr.join(selectedSpace.id, identity.deviceId, mediaType, buildCallE2EE(selectedSpace.id), buildCallAuthProvider());
-  }, [selectedSpace, identity, callsAllowed, maxCallParticipants, t, buildCallE2EE, buildCallAuthProvider]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSpace, identity, callsAllowed, t, buildCallE2EE, buildCallAuthProvider]);
 
   // 1966ad/1966aj: Stellt sich der Empfang als ausgefallen heraus, während der
   // Beitritt noch aufgebaut wird, endet er in diesem Augenblick mit dem Grund
@@ -3157,7 +3304,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   useEffect(() => {
     if (!deepLink) return;
     // Spaces neu laden (könnte gerade per join_response hinzugefügt worden sein)
-    const ordered = applyOrder(loadSpaces());
+    const ordered = applyOrder(loadAdmittedSpaces());
     setSpaces(ordered);
     const target = ordered.find(s => s.id === deepLink.spaceId);
     if (target) {
@@ -3195,18 +3342,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const meine = spaces.filter(
       (s) => (s.visibility ?? "private") === "public" && s.founderId === identity.deviceId,
     );
+    // 2945: no throw out of the effect for an identity that cannot sign.
+    const heartbeatAuth = meine.length > 0 ? tryOwnerAuth(identity) : null;
+    if (!heartbeatAuth) return;
     for (const haus of meine) {
       maybeHeartbeat({
         space_id: haus.id,
         name: haus.name,
         beschreibung: haus.description,
-        sprache: localStorage.getItem('aregoland_language') ?? 'de',
+        sprache: ownSpaceLanguage(),
         tags: haus.tags ?? [],
         mitgliederzahl: haus.members.length,
         gruender_id: identity.deviceId,
         fsk: haus.fsk,
         join_identity: haus.joinIdentityRequirement ?? 'displayName',
-      }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }).catch(() => {
+      }, heartbeatAuth).catch(() => {
         // Kein Netz: der nächste Start versucht es wieder. Ein Fehler hier darf
         // den Haus-Bildschirm nicht mitreißen.
       });
@@ -3221,31 +3371,36 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!selectedSpace || !identity) return;
     if ((selectedSpace.visibility ?? "private") !== "public") return;
     if (selectedSpace.founderId !== identity.deviceId) return;
+    const openHeartbeatAuth = tryOwnerAuth(identity);
+    if (!openHeartbeatAuth) return;
     maybeHeartbeat({
       space_id: selectedSpace.id,
       name: selectedSpace.name,
       beschreibung: selectedSpace.description,
-      sprache: localStorage.getItem('aregoland_language') ?? 'de',
+      sprache: ownSpaceLanguage(),
       tags: selectedSpace.tags ?? [],
       mitgliederzahl: selectedSpace.members.length,
       gruender_id: identity.deviceId,
       fsk: selectedSpace.fsk,
       // Aufgabe 415: Beitritts-Anforderung beim Heartbeat mit-aktualisieren.
       join_identity: selectedSpace.joinIdentityRequirement ?? 'displayName',
-    }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }).then(({ alId, fskLevels }) => {
+    }, openHeartbeatAuth).then(({ alId, fskLevels }) => {
       // Aufgabe 359: AL-H-ID lokal nachziehen, falls der Heartbeat eine lieferte
       // und sie noch nicht am Haus hängt (z.B. Häuser von vor dem Deploy).
       // 1140: dasselbe für die Stufen-Menge — der Server antwortet mit dem, was
       // er wirklich gespeichert hat, und das kann über der gemeldeten liegen.
-      const levelsChanged = fskLevels && JSON.stringify(fskLevels) !== JSON.stringify(selectedSpace.fskLevels);
-      if ((alId && alId !== selectedSpace.alId) || levelsChanged) {
-        persistSpace({
-          ...selectedSpace,
+      // 2945: compared with and written onto the CURRENT stored house (this
+      // runs after the server round trip), only the two fields change.
+      patchSpace(selectedSpace.id, fresh => {
+        const levelsChanged = !!fskLevels && JSON.stringify(fskLevels) !== JSON.stringify(fresh.fskLevels);
+        if (!((alId && alId !== fresh.alId) || levelsChanged)) return null;
+        return {
+          ...fresh,
           ...(alId ? { alId } : {}),
           ...(levelsChanged && fskLevels ? { fskLevels, fsk: fskLevelsFloor(fskLevels) } : {}),
-        });
-      }
-    });
+        };
+      }, { keepSelection: true });
+    }).catch(() => { /* no network: the next opening tries again */ });
   }, [selectedSpace?.id, selectedSpace?.visibility]);
 
   // Stiller FSK-Heartbeat fuer freigeschaltete Spaces (fsk<18), unabhaengig von
@@ -3262,7 +3417,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!selectedSpace || !identity) return;
     if (selectedSpace.founderId !== identity.deviceId) return;
     if (selectedSpace.fsk < 18) {
-      maybeFskHeartbeat(selectedSpace.id, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
+      const fskBeatAuth = tryOwnerAuth(identity);
+      if (fskBeatAuth) maybeFskHeartbeat(selectedSpace.id, identity.deviceId, fskBeatAuth);
     }
   }, [selectedSpace?.id, selectedSpace?.fsk]);
 
@@ -3290,13 +3446,33 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (activeTab !== "members") return;
     if (selectedSpace.founderId !== identity.deviceId) return;
     let cancelled = false;
+    // 2945: an identity that cannot sign reads nothing (no throw out of the effect).
+    const joinSigningKey = trySigningKey(identity);
+    if (!joinSigningKey) return;
+    // 2945: overlapping reads (timer + return to the tab) may finish out of
+    // order — only the newest started one may set the list.
+    let leseSeq = 0;
     // 366u: privateKeyJwk mitgeben, damit fetchJoinRequests die verschlüsselten
     // Anfrager-Namen (`enc:pw1:`) entsiegelt — der Gründer ist der Empfänger.
     const lesen = () => {
-      fetchJoinRequests(identity.deviceId, getSigningKey(identity), identity.publicKeyJwk, identity.privateKeyJwk)
-        .then(list => { if (!cancelled) setJoinRequests(list); });
+      const seq = ++leseSeq;
+      fetchJoinRequests(identity.deviceId, joinSigningKey, identity.publicKeyJwk, identity.privateKeyJwk)
+        // 2945: a failed read (offline, 5xx, cancelled prompt) answers no list
+        // and keeps the one shown — a false "no requests" is the expensive outcome.
+        .then(list => { if (!cancelled && seq === leseSeq && list) setJoinRequests(list); })
+        .catch(() => { /* nothing learned — the list stays as it is */ });
     };
+    joinRequestsReloadRef.current = lesen;
     lesen();
+    // 2945: A passkey identity signs every read with a WebAuthn assertion —
+    // a timed read would ask for the passkey every 20 s and on every return to
+    // the tab. There it reads once on opening and on the explicit refresh button.
+    if (identity.keyType === "webauthn") {
+      return () => {
+        cancelled = true;
+        if (joinRequestsReloadRef.current === lesen) joinRequestsReloadRef.current = null;
+      };
+    }
     const takt = window.setInterval(() => {
       // Ein unsichtbarer Tab fragt nicht: was dort steht, sieht ohnehin niemand,
       // und beim Zurückkommen liest der Sichtbarkeits-Horcher sofort nach.
@@ -3309,10 +3485,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       cancelled = true;
       clearInterval(takt);
       document.removeEventListener("visibilitychange", beiSichtbar);
+      if (joinRequestsReloadRef.current === lesen) joinRequestsReloadRef.current = null;
     };
   }, [activeTab, selectedSpace?.id, selectedSpace?.founderId, identity?.deviceId]);
 
   const loadDiscoverSpaces = useCallback(async () => {
+    const seq = ++discoverRequestSeq.current;
     setDiscoverLoading(true);
     // Aufgabe 193d: effektive Obergrenze = min(Konto-FSK, gewählter Filter).
     // An den Server als Vorfilter, und nach dem Laden nochmal hart client-seitig
@@ -3323,9 +3501,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       sprache: discoverLang || undefined,
       sort: discoverSort,
       tag: discoverTag ?? undefined,
-      q: discoverSearch.trim() || undefined,
+      q: discoverQuery || undefined,
       maxFsk: effectiveMaxFsk,
     });
+    if (seq !== discoverRequestSeq.current) return;
     // 1140: Schranke und Wunsch getrennt — die Schranke ist die eigene Stufe in
     // der Menge des Hauses, der Wunsch (`discoverFsk`) arbeitet weiter auf der
     // Untergrenze („zeig mir nur Häuser bis 6").
@@ -3334,13 +3513,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       return fskLevelAllowed(levels, accountFsk) && fskLevelsFloor(levels) <= effectiveMaxFsk;
     }));
     setDiscoverLoading(false);
-  }, [discoverSort, discoverLang, discoverSearch, discoverTag, discoverFsk, accountFsk]);
+  }, [discoverSort, discoverLang, discoverQuery, discoverTag, discoverFsk, accountFsk]);
 
   useEffect(() => {
-    if (view === "discover") {
+    if (view === "discover") loadDiscoverSpaces();
+  }, [view, loadDiscoverSpaces]);
+  // The tag list does not depend on the filter: fetched once per visit.
+  useEffect(() => {
+    if (view === "discover") fetchPublicTags().then(setDiscoverTags);
+  }, [view]);
+  // 2945ag: the directory answers only a proven app session (404 without one).
+  // On a cold start the token arrives with the WS handshake, after this view may
+  // already have asked — read both again once it is there.
+  useEffect(() => {
+    if (view !== "discover") return;
+    const onToken = () => {
       loadDiscoverSpaces();
       fetchPublicTags().then(setDiscoverTags);
-    }
+    };
+    window.addEventListener(SESSION_TOKEN_CHANGED_EVENT, onToken);
+    return () => window.removeEventListener(SESSION_TOKEN_CHANGED_EVENT, onToken);
   }, [view, loadDiscoverSpaces]);
 
   // 1220: Beim Betreten der Suche den eigenen Anfrage-Stand nachlesen.
@@ -3358,7 +3550,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   useEffect(() => {
     if (view !== "discover" || !identity) return;
     let cancelled = false;
-    reconcilePendingRequests(identity.deviceId, getSigningKey(identity), identity.publicKeyJwk)
+    const reconcileKey = trySigningKey(identity);
+    if (!reconcileKey) return;
+    reconcilePendingRequests(identity.deviceId, reconcileKey, identity.publicKeyJwk)
       .then(next => { if (!cancelled && next) setPendingRequests(next); })
       .catch(() => { /* nichts erfahren → Anzeige bleibt, wie sie ist */ });
     return () => { cancelled = true; };
@@ -3401,7 +3595,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       setJoinFullNameInput("");
       setPendingJoin({
         spaceId: payload.spaceId,
-        spaceName: typeof payload.spaceName === 'string' && payload.spaceName ? payload.spaceName : "Haus",
+        spaceName: typeof payload.spaceName === 'string' && payload.spaceName ? payload.spaceName : t('spaces.title'),
         founderId: payload.founderId,
         requirement: 'displayName',
       });
@@ -3413,7 +3607,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Anforderung des Hauses (none/displayName/fullName), bevor er beitritt. Erst
   // im Dialog wird die Anfrage tatsächlich gesendet (submitPendingJoin).
   const openJoinDialog = useCallback((info: {
-    spaceId: string; spaceName: string; founderId: string; requirement?: JoinIdentityRequirement;
+    spaceId: string; spaceName: string; founderId: string; requirement?: JoinIdentityRequirement; inviteCode?: string; needsGuardian?: boolean;
   }) => {
     setJoinFullNameInput("");
     setPendingJoin({
@@ -3421,6 +3615,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       spaceName: info.spaceName,
       founderId: info.founderId,
       requirement: info.requirement ?? 'displayName',
+      ...(info.inviteCode ? { inviteCode: info.inviteCode } : {}),
+      ...(info.needsGuardian ? { needsGuardian: true } : {}),
     });
   }, []);
 
@@ -3430,7 +3626,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // immer 'self' (selbst angegeben) — der EUDI-geprüfte Pfad dockt später daran an.
   const submitPendingJoin = useCallback(async () => {
     if (!pendingJoin || !identity) return;
-    const { spaceId, spaceName, founderId, requirement } = pendingJoin;
+    const { spaceId, spaceName, founderId, requirement, inviteCode, needsGuardian } = pendingJoin;
     let user_name = "";
     let name_kind: 'none' | 'displayName' | 'fullName' = 'displayName';
     if (requirement === 'none') {
@@ -3441,7 +3637,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       user_name = full;
       name_kind = 'fullName';
     } else {
-      user_name = identity.displayName;
+      // The send cascade, never the raw `identity.displayName` (that falls
+      // back to the device ID for accounts created without a name).
+      user_name = ownShareableName();
       name_kind = 'displayName';
     }
     setJoinSubmitting(true);
@@ -3454,9 +3652,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     //
     // Der Namens-/Kennungs-Blob wird HIER gebaut (nur dieses Gerät hat Name und
     // AL-ID) und reist verschlossen über den Verwalter zum Gründer.
-    if (joinGate !== 'free') {
+    // 2945ak: a house above the own level goes over the guardian at every age.
+    const gate = needsGuardian ? spaceJoinGateAboveLevel() : joinGate;
+    if (gate !== 'free') {
       setJoinSubmitting(false);
-      if (joinGate === 'blocked') {
+      if (gate === 'blocked') {
         // Ohne Verwalter gibt es niemanden, der zustimmen könnte. Kein „warte
         // auf jemanden", der nicht existiert.
         //
@@ -3475,7 +3675,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // fiele durch den Riegel. Liegt sie nirgends, geht nichts raus, und der
       // Grund steht im offenen Dialog (0.1.56).
       const wishBefore = loadSpaceJoinWishes().find((w) => w.spaceId === spaceId);
-      if (!addSpaceJoinWish(spaceId)) {
+      if (!addSpaceJoinWish(spaceId, { aboveLevel: !!needsGuardian })) {
         setJoinError(t(guardianAskReasonKey('nowhere', SPACE_JOIN_WISH_KEY) ?? 'childLock.askNotStoredFull'));
         return;
       }
@@ -3484,6 +3684,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const asked = requestSpaceJoinApproval({
         spaceId, spaceName, gruenderId: founderId, sealed,
         bundle: ownBundleOffer(identity, loadLocalSignalBundle()) ?? undefined,
+        // 2945ao: the guardian's card says when the house is above my level.
+        ...(needsGuardian ? { aboveLevel: true } : {}),
       });
       // 2158: Liegt die Bitte nirgends, steht KEIN „Warte auf Verwalter" an der
       // Zeile — die Marke kommt auf ihren alten Stand zurück, und der Grund
@@ -3505,6 +3707,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
     // 1157: Eigentümer-Nachweis mitgeben — sonst weist der Server die Anfrage
     // als 401 ab (gleiche Bauart wie beim Antworten, 185e).
+    // 2945: an identity that cannot sign gets the identity error line instead
+    // of a throw that left the dialog button busy for good.
+    const joinAuth = tryOwnerAuth(identity);
+    if (!joinAuth) {
+      setJoinSubmitting(false);
+      setJoinError(t('spaces.joinFailedIdentity'));
+      return;
+    }
     const versuch = await sendJoinRequest({
       user_id: identity.deviceId,
       user_name,
@@ -3512,7 +3722,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       gruender_id: founderId,
       name_kind,
       name_verification: 'self',
-    }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
+      ...(inviteCode ? { inviteCode } : {}),
+    }, joinAuth);
     setJoinSubmitting(false);
     if (versuch.ok) {
       savePendingRequest({ space_id: spaceId, space_name: spaceName, gruender_id: founderId, sent_at: new Date().toISOString() });
@@ -3578,7 +3789,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const isQrToken = clean.length === QR_INVITE_TOKEN_LENGTH + 2 && clean.startsWith('QR');
     if (!isQrToken && (clean.length < 4 || clean.length > 8)) return false;
     try {
-      const res = await fetch(`/invite/${encodeURIComponent(clean)}`);
+      // 2945t: the lookup needs a proven caller — the server answers only an
+      // account whose level the house admits (a too-young one gets the same
+      // 404 as an unknown code), so the house name is never even loaded.
+      const inviteToken = getSessionToken();
+      const res = await fetch(apiUrl(`/invite/${encodeURIComponent(clean)}`), inviteToken ? { headers: { 'x-session-token': inviteToken } } : undefined);
       if (!res.ok) {
         if (res.status === 404) setInviteScanError(t('spaces.inviteCodeInvalid'));
         return false;
@@ -3621,9 +3836,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       }
       openJoinDialog({
         spaceId: data.spaceId,
-        spaceName: data.spaceName ?? "Haus",
+        spaceName: data.spaceName ?? t('spaces.title'),
         founderId: data.founderId,
         requirement: data.joinIdentity as JoinIdentityRequirement | undefined,
+        // The server consumes a single-use invite when the join request
+        // carries it (looking the code up no longer does).
+        inviteCode: clean,
+        // 2945ak: above my level, the server shows the house only because a
+        // confirmed guardian can bring me in — the request goes to him.
+        needsGuardian: data.needsGuardian === true,
       });
       return true;
     } catch { return false; }
@@ -4169,10 +4390,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const myLevel = userFsk?.level ?? 0;
     const myId = identity?.deviceId;
 
-    // 441j: Mitgliedschaft schlägt den Inhalts-FSK-Filter. Ein Verwalter kann ein
-    // Kind in ein höher eingestuftes Haus aufnehmen (z.B. FSK-18-Familienhaus); als
-    // Mitglied sieht das Kind genau dieses Haus trotz Stufen-Lücke. Founder ist immer
-    // Mitglied, deckt den früheren Founder-Sonderfall (Selbst-Lock-Out) mit ab.
+    // 441j: Mitgliedschaft schlägt den Inhalts-FSK-Filter nur noch NACH OBEN
+    // (ein Erwachsener im Kinder-Haus bleibt). 2945t: unter der niedrigsten
+    // Stufe des Hauses wird es gar nicht erst geladen (`loadAdmittedSpaces`,
+    // `space-fsk-load.ts`) — wie der Server, der dort den Verkehr sperrt.
+    // Der Gründer ist davon ausgenommen.
     // Nicht-Mitglieder (öffentliche Räume in der Such-Discovery unten, offenes
     // Discover-Listing) bleiben streng nach eigener Stufe gefiltert — keine Anhebung.
     const isMember = (s: Space) => !!(myId && s.members.some(m => memberHasDevice(m, myId)));
@@ -4189,7 +4411,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       try {
         const allStored: Space[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? "[]");
         const myIds = new Set(spaces.map(s => s.id));
-        const publicExtras = allStored.filter(s => !myIds.has(s.id) && (s.visibility ?? "private") === "public" && passesFsk(s));
+        // 2945t: what fails the level is not read into the list at all (and
+        // the purge effect above removes it from the device).
+        const ownLevel = ownFskLevel();
+        const publicExtras = allStored.filter(s => !myIds.has(s.id) && (s.visibility ?? "private") === "public" && !storedSpaceFailsOwnFsk(s, myId, ownLevel) && passesFsk(s));
         result = [...result, ...publicExtras];
       } catch { /* ignore */ }
     }
@@ -4235,6 +4460,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   }, [spaces, searchQuery, filterTag, sortMode, userFsk, identity]);
 
   const handleCreateSpace = async () => {
+    if (!name.trim() || !selectedTemplate || !identity) return;
+    // A second tap while the ID is being derived would create a second house
+    // and, writing from the same stale list, drop one of them locally.
+    if (creatingSpaceRef.current) return;
+    creatingSpaceRef.current = true;
+    setCreatingSpace(true);
+    try {
+      await createSpaceNow();
+    } finally {
+      creatingSpaceRef.current = false;
+      setCreatingSpace(false);
+    }
+  };
+  const createSpaceNow = async () => {
     if (!name.trim() || !selectedTemplate || !identity) return;
     const tmpl = getTemplate(selectedTemplate);
     // Die Kennung trägt ihren Gründer in sich (`space-id.ts`). Vorher stand hier
@@ -4288,7 +4527,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // den Haus-Einstellungen.
       founderGoneAction: DEFAULT_FOUNDER_GONE_ACTION,
     };
-    const updated = [...spaces, space];
+    // The list as it stands now, not the one from before the await above.
+    const updated = [...spacesRef.current, space];
     setSpaces(updated);
     saveSpaces(updated);
     // Server-Registrierung des Raum-Abos (legt space_subscriptions-Zeile an) —
@@ -4334,20 +4574,101 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // kein Probe-Broadcast). Für den Empfang von Remote-Sync-Daten, deren Version
   // separat über SpaceVersionStore.set gesetzt wird — sonst löst jeder Sync-
   // Empfang einen irreführenden Probe mit Phantom-Zwischenversion aus.
-  const persistSpace = (updated: Space) => {
+  const persistSpace = (updated: Space, opts?: { keepSelection?: boolean }): boolean => {
     // 1097: In einem toten Haus wird nichts mehr geändert. Der Riegel steht am
     // EINEN Schreib-Weg, durch den jede Haus-Änderung läuft (Beiträge, Kanäle,
     // Räume, Rollen, Einstellungen, Mitglieder) — statt an hundert Handlern.
     // Was schon da ist, bleibt lesbar stehen; es kommt nur nichts mehr dazu.
-    if (isSpaceDead(updated.id)) return;
-    const list = spaces.map(s => s.id === updated.id ? updated : s);
-    setSpaces(list);
+    if (isSpaceDead(updated.id)) return false;
+    // 2945: The list is read from the store AT WRITE TIME and only this one
+    // house is replaced. This function is called from handlers that outlive
+    // their render (the channel line, the meta line); a `spaces.map` over the
+    // render-time array wrote every OTHER house back in its old state and
+    // dropped houses the inbox listener had stored since (it only writes the
+    // store and notifies). A house that is no longer stored (left, deleted)
+    // is not brought back.
+    const current = loadSpaces();
+    if (!current.some(s => s.id === updated.id)) {
+      console.warn("[spaces] persistSpace: house no longer stored, write skipped", { spaceId: updated.id });
+      return false;
+    }
+    const list = current.map(s => s.id === updated.id ? updated : s);
+    setSpaces(applyOrder(list));
     saveSpaces(list);
-    setSelectedSpace(updated);
+    if (opts?.keepSelection) setSelectedSpace(prev => (prev && prev.id === updated.id ? updated : prev));
+    else setSelectedSpace(updated);
+    return true;
   };
 
-  const updateSpace = (updated: Space) => {
-    persistSpace(updated);
+  // 2945: Read-modify-write of ONE house from its CURRENT stored state. For
+  // handlers that build their change after an `await` (signing prompt, server
+  // round trip): whatever the inbox listener merged into the house meanwhile
+  // stays, only the delta of `apply` is written. `gossip` = count it as a house
+  // change (version + probe, like updateSpace); without it the write is local
+  // only (like persistSpace). Returns the written house, or null.
+  const patchSpace = (
+    spaceId: string,
+    apply: (fresh: Space) => Space | null,
+    opts?: { gossip?: boolean; keepSelection?: boolean },
+  ): Space | null => {
+    const fresh = loadSpaces().find(s => s.id === spaceId);
+    if (!fresh) return null;
+    const next = apply(fresh);
+    if (!next) return null;
+    if (opts?.gossip) updateSpace(next, { keepSelection: opts.keepSelection });
+    else if (!persistSpace(next, { keepSelection: opts?.keepSelection })) return null;
+    return next;
+  };
+
+  // 2945: Device-local chat state of a channel (preview text, last time,
+  // unread count). Not a house change: no version bump, no probe — otherwise
+  // every opened, sent or received message started full-house syncs between
+  // all online members. Covers channels of the house and of its rooms.
+  const patchChannelLocal = (spaceId: string, channelId: string, patch: Partial<SpaceChannel>) => {
+    patchSpace(spaceId, fresh => {
+      let hit = false;
+      const map = (chs: SpaceChannel[] | undefined): SpaceChannel[] => (chs ?? []).map(ch => {
+        if (ch.id !== channelId) return ch;
+        hit = true;
+        return { ...ch, ...patch };
+      });
+      const next: Space = {
+        ...fresh,
+        channels: map(fresh.channels),
+        rooms: (fresh.rooms ?? []).map(r => ({ ...r, channels: map(r.channels) })),
+      };
+      return hit ? next : null;
+    }, { keepSelection: true });
+  };
+
+  // 2945: A role change of ONE member, built before an `await` (the signed
+  // role grant may show a passkey prompt), written onto the CURRENT stored
+  // house: only that member's role fields (and an optional post) change, the
+  // rest of the roster stays as the inbox listener left it. Returns the house
+  // before and after, or null when the member is gone meanwhile.
+  const writeMemberRoleDelta = (
+    spaceId: string,
+    changed: SpaceMember | undefined,
+    addPost?: SpacePost,
+  ): { before: Space; after: Space } | null => {
+    if (!changed) return null;
+    const box: { before?: Space } = {};
+    const after = patchSpace(spaceId, fresh => {
+      if (!fresh.members.some(m => m.deviceId === changed.deviceId)) return null;
+      box.before = fresh;
+      return {
+        ...fresh,
+        members: fresh.members.map(m => m.deviceId === changed.deviceId
+          ? { ...m, role: changed.role, roles: changed.roles, roleGrant: changed.roleGrant, updatedAt: changed.updatedAt }
+          : m),
+        ...(addPost ? { posts: [...(fresh.posts ?? []), addPost] } : {}),
+      };
+    }, { gossip: true });
+    return after && box.before ? { before: box.before, after } : null;
+  };
+
+  const updateSpace = (updated: Space, opts?: { keepSelection?: boolean }) => {
+    if (!persistSpace(updated, opts)) return;
     // Gossip: Version inkrementieren + Probe broadcasten
     if (identity) {
       const myRole = updated.members.find(m => memberHasDevice(m, identity.deviceId))?.role ?? "guest";
@@ -4445,12 +4766,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
     // 863: Gründer-signierten Rollen-Nachweis anheften (falls ich der Gründer bin).
     const membersWithGrant = await attachRoleGrant(selectedSpace, updatedMembers, deviceId);
-    const updated = {
-      ...selectedSpace,
-      members: membersWithGrant,
-      posts: [...(selectedSpace.posts ?? []), rolePost],
-    };
-    updateSpace(updated);
+    // 2945: after the await only the delta goes onto the CURRENT stored house.
+    const written = writeMemberRoleDelta(selectedSpace.id, membersWithGrant.find(m => m.deviceId === deviceId), rolePost);
+    if (!written) return;
+    const updated = written.after;
 
     // 182j: Verliert das Mitglied durch den Rollenwechsel die Lese-Berechtigung
     // eines Kanals, rotiert das Hauptgerät dessen Sender-Key und verteilt ihn nur
@@ -4462,7 +4781,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       rotateSenderKeysForRevokedReaders({
         myDeviceId: identity.deviceId,
         spaceId: updated.id,
-        before: { channels: selectedSpace.channels, members: selectedSpace.members },
+        before: { channels: written.before.channels, members: written.before.members },
         after: { channels: updated.channels, members: updated.members },
       }).catch(err => console.warn("[sender-keys] rotate after role change failed", err));
     }
@@ -4532,8 +4851,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const updatedMembers = selectedSpace.members.map(m => m.deviceId === deviceId ? { ...addMemberRole(m, roleId), updatedAt: new Date().toISOString() } : m);
     // 863: Gründer-signierten Rollen-Nachweis anheften (falls ich der Gründer bin).
     const membersWithGrant = await attachRoleGrant(selectedSpace, updatedMembers, deviceId);
-    const updated = { ...selectedSpace, members: membersWithGrant };
-    updateSpace(updated);
+    // 2945: after the await only the delta goes onto the CURRENT stored house.
+    const written = writeMemberRoleDelta(selectedSpace.id, membersWithGrant.find(m => m.deviceId === deviceId));
+    if (!written) return;
+    const updated = written.after;
     // Direkten Sync an das betroffene Mitglied schicken (sofortiger Stand);
     // alle anderen ziehen über die Gossip-Probe aus updateSpace nach.
     if (deviceId !== identity.deviceId) {
@@ -4554,15 +4875,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const updatedMembers = selectedSpace.members.map(m => m.deviceId === deviceId ? { ...removeMemberRole(m, roleId), updatedAt: new Date().toISOString() } : m);
     // 863: Gründer-signierten Rollen-Nachweis anheften (falls ich der Gründer bin).
     const membersWithGrant = await attachRoleGrant(selectedSpace, updatedMembers, deviceId);
-    const updated = { ...selectedSpace, members: membersWithGrant };
-    updateSpace(updated);
+    // 2945: after the await only the delta goes onto the CURRENT stored house.
+    const written = writeMemberRoleDelta(selectedSpace.id, membersWithGrant.find(m => m.deviceId === deviceId));
+    if (!written) return;
+    const updated = written.after;
     // 1221: kein Hauptgeraet-Tor mehr — jedes Geraet ist Key-Originator fuer die
     // Kanaele, die es lesen darf (sonst kann ein Zweitgeraet nicht mitreden).
     if (identity) {
       rotateSenderKeysForRevokedReaders({
         myDeviceId: identity.deviceId,
         spaceId: updated.id,
-        before: { channels: selectedSpace.channels, members: selectedSpace.members },
+        before: { channels: written.before.channels, members: written.before.members },
         after: { channels: updated.channels, members: updated.members },
       }).catch(err => console.warn("[sender-keys] rotate after role remove failed", err));
     }
@@ -4754,7 +5077,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const handleProceedToSoftBlockSheet = async (report: SpaceReport) => {
     setSoftBlockBagatelle(null);
     if (!identity) return;
-    const softBlockAuth = { callerId: identity.deviceId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
+    const softBlockOwner = tryOwnerAuth(identity);
+    if (!softBlockOwner) {
+      setModerationError({ reportId: report.id, text: t('spaces.joinFailedIdentity') });
+      return;
+    }
+    const softBlockAuth = { callerId: identity.deviceId, ...softBlockOwner };
     if (report.type === "member") {
       // Member-Report: Ziel ist der gemeldete deviceId.
       const targetUser = report.targetId;
@@ -4810,6 +5138,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       return;
     }
 
+    const setBlockOwner = tryOwnerAuth(identity);
+    if (!setBlockOwner) {
+      setSoftBlockError(t('spaces.joinFailedIdentity'));
+      return;
+    }
     const block = await setSoftBlock({
       device_id: targetUser,
       scope: softBlockScope,
@@ -4817,7 +5150,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       reason: softBlockReason.trim(),
       duration_days: Math.max(1, Math.min(90, softBlockDays | 0)),
       set_by: identity.deviceId,
-    }, { callerId: identity.deviceId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
+    }, { callerId: identity.deviceId, ...setBlockOwner });
     if (!block) {
       setSoftBlockError(t('spaces.softBlockFailed'));
       return;
@@ -4836,7 +5169,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Widerruf eines gesetzten Blocks aus dem Meldungen-Tab.
   const handleRevokeSoftBlock = async (report: SpaceReport, block: SoftBlock) => {
     if (!identity) return;
-    const ok = await revokeSoftBlock(block.id, identity.deviceId, { callerId: identity.deviceId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
+    const revokeBlockOwner = tryOwnerAuth(identity);
+    if (!revokeBlockOwner) {
+      setModerationError({ reportId: report.id, text: t('spaces.joinFailedIdentity') });
+      return;
+    }
+    const ok = await revokeSoftBlock(block.id, identity.deviceId, { callerId: identity.deviceId, ...revokeBlockOwner });
     if (!ok) {
       setModerationError({ reportId: report.id, text: t('spaces.softBlockRevokeFailed') });
       return;
@@ -4891,12 +5229,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!permanentBanSheet || !selectedSpace || !identity) return;
     setPermanentBanError(null);
     const { report, targetId } = permanentBanSheet;
+    const banOwner = tryOwnerAuth(identity);
+    if (!banOwner) {
+      setPermanentBanError(t('spaces.joinFailedIdentity'));
+      return;
+    }
     const result = await setSpaceBan({
       space_id: selectedSpace.id,
       device_id: targetId,
       reason: permanentBanReason.trim(),
       set_by: identity.deviceId,
-    }, { callerId: identity.deviceId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
+    }, { callerId: identity.deviceId, ...banOwner });
     if ('error' in result) {
       setPermanentBanError(t(result.error === 'not_space_founder' ? 'spaces.permanentBanNotFounder' : 'spaces.permanentBanFailed'));
       return;
@@ -4913,7 +5256,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const handleRevokePermanentBan = async (report: SpaceReport, ban: SpaceBan) => {
     if (!identity) return;
-    const result = await revokeSpaceBan(ban.id, identity.deviceId, { callerId: identity.deviceId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
+    const revokeBanOwner = tryOwnerAuth(identity);
+    if (!revokeBanOwner) {
+      setModerationError({ reportId: report.id, text: t('spaces.joinFailedIdentity') });
+      return;
+    }
+    const result = await revokeSpaceBan(ban.id, identity.deviceId, { callerId: identity.deviceId, ...revokeBanOwner });
     if (!result.ok) {
       setModerationError({ reportId: report.id, text: t(result.error === 'not_space_founder' ? 'spaces.permanentBanRevokeNotFounder' : 'spaces.permanentBanRevokeFailed') });
       return;
@@ -5062,33 +5410,60 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (Object.keys(decisions).length === 0) return;
     setCleanupBusy(true);
     try {
-      const result = applyMemberCleanup({
+      const firstPass = applyMemberCleanup({
         members: selectedSpace.members,
         removedMembers: selectedSpace.removedMembers,
         decisions,
         founderId: selectedSpace.founderId,
         selfDeviceId: identity.deviceId,
       });
-      if (result.guestIds.length === 0 && result.removedIds.length === 0) return;
+      if (firstPass.guestIds.length === 0 && firstPass.removedIds.length === 0) return;
 
       // 863: Für jede Herabstufung einen frischen, signierten Rollen-Nachweis —
       // ohne ihn verwerfen die anderen Geräte die Änderung und grandfathern die
       // alte Rolle. Der Fingerabdruck (falls das Konto-Zertifikat noch fehlt)
       // wird höchstens EINMAL verlangt: `ensureAccountKeyCert` legt es beim
       // ersten Aufruf an, die weiteren nehmen es fertig vom Stapel.
-      let members = result.members;
-      for (const id of result.guestIds) {
+      let members = firstPass.members;
+      for (const id of firstPass.guestIds) {
         members = await attachRoleGrant(selectedSpace, members, id);
       }
 
-      const updated: Space = { ...selectedSpace, members, removedMembers: result.removedMembers };
-      updateSpace(updated);
+      // 2945: The grants above may have taken a passkey prompt per member.
+      // The decisions are applied again to the CURRENT stored house, and only
+      // the signed grants are carried over — whatever the inbox listener
+      // merged meanwhile (a new member, a post, a role) stays.
+      const signedById = new Map(members.map(m => [m.deviceId, m] as const));
+      const box: { before?: Space; result?: typeof firstPass } = {};
+      const updated = patchSpace(selectedSpace.id, fresh => {
+        const again = applyMemberCleanup({
+          members: fresh.members,
+          removedMembers: fresh.removedMembers,
+          decisions,
+          founderId: fresh.founderId,
+          selfDeviceId: identity.deviceId,
+        });
+        if (again.guestIds.length === 0 && again.removedIds.length === 0) return null;
+        box.before = fresh;
+        box.result = again;
+        return {
+          ...fresh,
+          members: again.members.map(m => {
+            const signed = again.guestIds.includes(m.deviceId) ? signedById.get(m.deviceId) : undefined;
+            return signed?.roleGrant ? { ...m, roleGrant: signed.roleGrant } : m;
+          }),
+          removedMembers: again.removedMembers,
+        };
+      }, { gossip: true });
+      if (!updated || !box.before || !box.result) return;
+      const result = box.result;
+      const before = box.before;
 
       // Card 6.99: Jeder Entfernte bekommt seine unterschriebene Mitteilung —
       // auch aus dem Sammel-Aufräumen heraus. Sonst räumte nur auf, wer einzeln
       // entfernt wurde.
       if (result.removedIds.length > 0) {
-        void signAndSendRemoval(selectedSpace, result.removedIds, updated.members);
+        void signAndSendRemoval(before, result.removedIds, updated.members);
       }
 
       // 1221: kein Hauptgeraet-Tor mehr — jedes Geraet ist Key-Originator fuer die
@@ -5117,7 +5492,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           rotateSenderKeysForRevokedReaders({
             myDeviceId: identity.deviceId,
             spaceId: updated.id,
-            before: { channels: selectedSpace.channels, members: selectedSpace.members },
+            before: { channels: before.channels, members: before.members },
             after: { channels: updated.channels, members: updated.members },
           }).catch(err => console.warn("[sender-keys] rotate after downgrade failed", err));
         }
@@ -5229,15 +5604,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     registerInviteToRegistry(selectedSpace, inviteRole, getInviteTtlMs());
   };
 
-  const regenerateInvite = (role?: SpaceRole, ttlId?: string) => {
+  // 2945: `unit` = the custom unit just chosen. The unit switch called this
+  // through a timeout, i.e. the function of the render BEFORE the switch, and
+  // registered the invite with the OLD unit (5 days while the label said 5 hours).
+  const regenerateInvite = (role?: SpaceRole, ttlId?: string, unit?: "hours" | "days") => {
     if (!selectedSpace) return;
     const r = role ?? inviteRole;
     const oldId = ttlId ?? inviteTtlId;
     let finalTtlId = oldId;
     if (isHighRole(r) && (oldId === "unlimited")) finalTtlId = "30d";
     if (ttlId !== finalTtlId) setInviteTtlId(finalTtlId);
+    const ttlUnit = unit ?? customTtlUnit;
     const ms = finalTtlId === "custom"
-      ? (customTtlUnit === "hours"
+      ? (ttlUnit === "hours"
           ? parseInt(customTtlValue || "1") * 60 * 60 * 1000
           : parseInt(customTtlValue || "1") * 24 * 60 * 60 * 1000)
       : INVITE_TTLS.find(t => t.id === finalTtlId)?.ms ?? 24 * 60 * 60 * 1000;
@@ -5518,6 +5897,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const death = await createSpaceDeath({ spaceId: id, allowTouch: true });
     if (!death) { setDeleteError(t('spaces.deleteSignFailed')); return; }
     recordSpaceDeath(death);
+    // The death proof must be on this device before anything goes out: a full
+    // store would broadcast a close that this device itself does not hold.
+    if (!isSpaceDead(id)) { setDeleteError(t('spaces.deleteStoreFailed')); return; }
     // 2096 (card 0.1.90): the row stays in the founder's list, at its spot,
     // until the close is over there. The clearing below takes the space
     // record, so the name and the position are kept beside the proof.
@@ -5540,10 +5922,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // in the death book, retried by the backoff tick in `App.tsx`). Sent once
     // and forgotten, a close made offline left the space alive at the server,
     // and a member the death could not reach went on using it there.
-    const ownerAuth = { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
+    // 2945: nullable — a throw here (identity that cannot sign) ended the
+    // close after the death was recorded and broadcast, with the local
+    // clearing never run. Without a key only the directory fallback is skipped.
+    const ownerAuth = tryOwnerAuth(identity);
     setPurgePending(id);
     void flushSpacePurges({ onlySpaceId: id, interactive: true }).then((outcomes) => {
-      if (outcomes.get(id) !== "done" && space.visibility === "public") {
+      if (outcomes.get(id) !== "done" && space.visibility === "public" && ownerAuth) {
         unregisterPublicSpace(id, identity.deviceId, ownerAuth).catch(() => {});
       }
     }).catch(() => {});
@@ -5688,6 +6073,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // Trichter heraus und erst, wenn die Zugangs-Pruefung die Nachricht
         // angenommen hat (Details am Aufruf unten). Backfill- und Retry-Pfad
         // uebergeben nichts und leiten damit — wie bisher — gar nicht weiter.
+        // 2945: Messages parked because the HELD key of their author did not
+        // open them, with the key they failed on (RAM only — after a restart
+        // such a message gets one retry with whatever key is held then).
+        const staleKeyParked = new Map<string, string>();
+        const heldSenderKeyFor = (authorId: string): string | null =>
+          loadReceivedSenderKey(authorId, channel.id)?.keyBase64 ?? null;
         const processIncomingMsg = async (
           incoming: SpaceChatMessage,
           opts?: { retry?: boolean; onAdmitted?: (admitted: SpaceChatMessage) => void },
@@ -5859,12 +6250,29 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               return;
             }
             if (result === "failed") {
+              // 2945: A key IS held but does not open the frame — after a
+              // rotation the author's NEW key often reaches the room before its
+              // sealed share reaches us. That is a stale key, not a forgery:
+              // park once like `missing_key` and ask the author; the retry waits
+              // until the held key changed, and only a failure THEN drops it.
+              const failedKey = heldSenderKeyFor(msg.authorId);
+              if (!opts?.retry && failedKey && addPendingDecrypt(channel.id, msg)) {
+                console.warn("[space-chat] buffering encrypted message — held sender key did not open it", {
+                  msgId: msg.id, channelId: msg.channelId, authorId: msg.authorId,
+                });
+                staleKeyParked.set(msg.id, failedKey);
+                seenSet.add(msg.id);
+                scheduleKeyAsk(0);
+                return;
+              }
+              staleKeyParked.delete(msg.id);
               console.warn("[space-chat] dropping encrypted message — decrypt failed", {
                 msgId: msg.id, channelId: msg.channelId, authorId: msg.authorId,
               });
               seenSet.add(msg.id);
               return;
             }
+            staleKeyParked.delete(msg.id);
             workMsg = decoded;
           }
           // Zweite Größen-Prüfung, jetzt am Klartext: die an der Eingangstür konnte
@@ -5926,15 +6334,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           // hier ist nur das Sicherheitsnetz fuer den Fall, dass das Speichern
           // scheiterte (Quota) — sonst stuende die Nachricht doppelt im Verlauf.
           setChatMessages(prev => prev.some(m => m.id === workMsg.id) ? prev : [...prev, workMsg]);
-          const haus = selectedSpaceRef.current;
-          if (haus) {
-            const updated = {
-              ...haus,
-              channels: haus.channels.map(ch =>
-                ch.id === channel.id ? { ...ch, lastMessage: workMsg.text, lastMessageTime: workMsg.timestamp } : ch
-              ),
-            };
-            updateSpace(updated);
+          // 2945: The preview is device-local chat state — written onto the
+          // CURRENT stored house without a version bump or probe.
+          const hausId = channel.spaceId || selectedSpaceRef.current?.id;
+          if (hausId) {
+            patchChannelLocal(hausId, channel.id, {
+              lastMessage: typeof workMsg.text === "string" ? workMsg.text : "",
+              lastMessageTime: workMsg.timestamp,
+            });
           }
         };
 
@@ -5982,6 +6389,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 // sind mit dem EIGENEN Sender-Key versiegelt.
                 (buffered.authorId === identity?.deviceId && !!loadOwnSenderKey(channel.id));
             if (!ready) continue;
+            // 2945: parked on a stale key — wait until that key was replaced.
+            const staleOn = staleKeyParked.get(buffered.id);
+            if (staleOn !== undefined && heldSenderKeyFor(buffered.authorId) === staleOn) continue;
             if (!buffered.mls) forgetSenderKeyAsk(channel.id, buffered.authorId);
             if (removePendingDecrypt(channel.id, [buffered.id]) === 0) continue;
             await processIncomingMsg(buffered, { retry: true });
@@ -6010,7 +6420,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           const missing = new Set<string>();
           for (const buffered of loadPendingDecrypt(channel.id)) {
             if (buffered.mls || buffered.authorId === identity.deviceId) continue;
-            if (loadReceivedSenderKey(buffered.authorId, channel.id)) continue;
+            const heldKey = heldSenderKeyFor(buffered.authorId);
+            // 2945: a held key counts as missing while it is the stale one a
+            // parked message already failed on.
+            if (heldKey && staleKeyParked.get(buffered.id) !== heldKey) continue;
             missing.add(buffered.authorId);
           }
           if (missing.size === 0) return;
@@ -6626,7 +7039,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // lief nie an, sodass das Mitglied auch später nicht nachgezogen wurde.
         setSpaces(prev => {
           const next = prev.map(s => s.id === space.id ? { ...s, encryptionProtocol: 'mls' as const } : s);
-          saveSpaces(next);
+          pendingSpacesWrite.current.spaces = true;
           return next;
         });
       }).catch(err => {
@@ -6698,6 +7111,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // liest `window.location`; die Klammer darum steht in der Bauform.
       open: () => {
         const ws = new WebSocket(signalingWsUrl());
+        // 2945: Throttle for answering `space-version-sync-request` (see there).
+        const syncRequestThrottle = new BackfillThrottle();
 
         // 1273 Schritt A: gleiche Umstellung wie an der Kanal-Leitung — erst
         // anmelden, dann beitreten. Diese Leitung trägt zusätzlich Rahmen, die ihren
@@ -6786,8 +7201,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
             // ── Version-Probe von anderem Peer ──
             if (data.type === "space-version-probe" && data.spaceId === spaceId && identity && data.responderId !== identity.deviceId) {
+              // 2945: Only a probe from a device of the roster counts, and only
+              // with a sane version number — otherwise any guest of the meta room
+              // could make every member ask for a full house sync at will.
+              if (typeof data.responderId !== "string") return;
+              const probeHouse = spacesRef.current.find(s => s.id === spaceId);
+              if (!probeHouse || !probeHouse.members.some(m => memberHasDevice(m, data.responderId))) return;
+              const probeVersion = data.version ?? 0;
+              if (typeof probeVersion !== "number" || !Number.isSafeInteger(probeVersion) || probeVersion < 0) return;
               const myMeta = SpaceVersionStore.get(spaceId);
-              const incomingMeta: SpaceVersionMeta = { version: data.version ?? 0, lastChangedBy: data.lastChangedBy ?? "", lastChangedRole: data.lastChangedRole ?? "guest", lastChangedAt: data.lastChangedAt ?? "" };
+              const incomingMeta: SpaceVersionMeta = {
+                version: probeVersion,
+                lastChangedBy: typeof data.lastChangedBy === "string" ? data.lastChangedBy : "",
+                lastChangedRole: typeof data.lastChangedRole === "string" ? data.lastChangedRole : "guest",
+                lastChangedAt: typeof data.lastChangedAt === "string" ? data.lastChangedAt : "",
+              };
               // Wenn ich eine neuere Version habe → meinen Probe als Antwort senden
               if (myMeta.version > incomingMeta.version && ws.readyState === WebSocket.OPEN) {
                 ws.send(JSON.stringify({ type: "space-version-probe", spaceId, ...myMeta, responderId: identity.deviceId }));
@@ -6842,7 +7270,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // so nicht mehr gibt.
               const sp = spacesRef.current.find(s => s.id === spaceId);
               if (sp) {
-                void sendSpaceSyncTo(data.requesterId, sp);
+                // 2945: Nothing to give to a requester that already holds a
+                // NEWER version (equal versions still go out — the conflict rule
+                // may have chosen ours). And a full sealed house build per
+                // request is throttled like the backfill answer: a cooldown per
+                // requester plus a cap of builds in flight.
+                const theirVersion = typeof data.myVersion === "number" && Number.isFinite(data.myVersion) ? data.myVersion : -1;
+                if (theirVersion > SpaceVersionStore.get(spaceId).version) return;
+                if (!syncRequestThrottle.tryAcquire(data.requesterId, Date.now())) return;
+                void sendSpaceSyncTo(data.requesterId, sp).finally(() => syncRequestThrottle.release());
               }
               return;
             }
@@ -7024,11 +7460,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // 238c: Kanal sowohl auf Haus-Ebene als auch in den Räumen suchen, damit
     // der Sprung-Link aus der Meldungs-Inbox auch Raum-Kanal-Nachrichten öffnet.
     let channel = selectedSpace.channels.find(ch => ch.id === pendingChannelOpenId) ?? null;
+    let channelRoom: Room | null = null;
     if (!channel) {
       for (const room of selectedSpace.rooms ?? []) {
         const roomChannel = (room.channels ?? []).find(ch => ch.id === pendingChannelOpenId);
-        if (roomChannel) { channel = roomChannel; break; }
+        if (roomChannel) { channel = roomChannel; channelRoom = room; break; }
       }
+    }
+    // A jump link must not open more than the lists show: the same read check
+    // (`canSeeChannel`), the self-exclusion and, for a room channel, the room
+    // access as in the room view.
+    if (channel) {
+      const myDeviceId = identity?.deviceId ?? "";
+      const me = selectedSpace.members.find(m => memberHasDevice(m, myDeviceId));
+      const myRolesNow = memberRoleList(me ?? { role: "guest" });
+      const allowed = canSeeChannel(myRolesNow, channel)
+        && !channel.excludedMemberIds?.includes(myDeviceId)
+        && (!channelRoom || canAccessRoom(selectedSpace.rooms ?? [], channelRoom, myDeviceId, selectedSpace.members));
+      if (!allowed) channel = null;
     }
     if (!channel) {
       setPendingChannelOpenId(null);
@@ -7076,15 +7525,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // 1646bg: Die Lücke überlebt den Neustart, also auch der Hinweis — beim
     // Öffnen steht er wieder da, bis eine Nachhol-Runde ihn widerlegt.
     setChannelGapKnown(channelHasGap(channel.id));
-    // Reset unread
-    if (selectedSpace) {
-      const updated = {
-        ...selectedSpace,
-        channels: selectedSpace.channels.map(ch =>
-          ch.id === channel.id ? { ...ch, unreadCount: 0 } : ch
-        ),
-      };
-      updateSpace(updated);
+    // Reset unread — 2945: device-local, no version bump or probe.
+    if ((channel.unreadCount ?? 0) !== 0) {
+      patchChannelLocal(channel.spaceId || selectedSpace?.id || "", channel.id, { unreadCount: 0 });
     }
   };
 
@@ -7224,7 +7667,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       try {
         signed = await signSpaceChatMessage(msg, getSigningKey(identity), identity.publicKeyJwk);
       } catch (err) {
-        console.warn("[space-chat] sign failed, sending unsigned", err);
+        // Fail closed: an identity that has a key signs, or nothing goes out.
+        // Sending unsigned would silently downgrade the message.
+        console.warn("[space-chat] sign failed, blocking unsigned send", err);
+        setSendError(t('spaces.chatSignFailed'));
+        return false;
       }
     }
     // 1175c/1216/664: Wire-Form bestimmen, BEVOR lokal gespeichert oder
@@ -7317,13 +7764,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       });
     }
     if (selectedSpace && openChannel) {
-      const preview = signed.type === "image" ? "[Bild]" : signed.type === "audio" ? "[Sprachnachricht]" : signed.type === "file" ? `[${signed.fileName}]` : signed.text;
-      updateSpace({
-        ...selectedSpace,
-        channels: selectedSpace.channels.map(ch =>
-          ch.id === openChannel.id ? { ...ch, lastMessage: preview, lastMessageTime: signed.timestamp } : ch
-        ),
-      });
+      const preview = signed.type === "image" ? t('spaces.chatPreviewImage') : signed.type === "audio" ? t('spaces.chatPreviewVoice') : signed.type === "file" ? `[${signed.fileName}]` : signed.text;
+      // 2945: device-local preview — no version bump or probe, and written
+      // onto the CURRENT stored house (this runs after awaits).
+      patchChannelLocal(openChannel.spaceId || selectedSpace.id, openChannel.id, { lastMessage: preview, lastMessageTime: signed.timestamp });
     }
     return true;
   };
@@ -7389,7 +7833,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         setUploadProgress({ msgId, percent: Math.round((e.loaded / e.total) * 100), fileName: file.name });
       }
     };
-    reader.onerror = () => setUploadProgress(null);
+    reader.onerror = () => {
+      setUploadProgress(null);
+      setSendError(t('spaces.fileReadFailed'));
+    };
     reader.onload = async () => {
       const msg: SpaceChatMessage = {
         id: msgId,
@@ -7408,6 +7855,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // sendSpaceChatMsg signiert, verschlüsselt (Sender-Key/MLS), speichert
         // lokal und aktualisiert die Channel-Vorschau ([Bild]/[Dateiname]).
         await sendSpaceChatMsg(msg);
+      } catch (err) {
+        // A throw here would otherwise be an unhandled rejection with no word
+        // on screen; same answer as the large-file path above.
+        console.warn("[space-chat] file send failed", err);
+        setSendError(t('spaces.encryptBlocked'));
       } finally {
         setUploadProgress(null);
       }
@@ -7453,13 +7905,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       setSendLineDown(true);
       return;
     }
+    // 2945: outside the try — a recorder that cannot be built (no WebM on this
+    // engine) must still give the microphone back.
+    let stream: MediaStream | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mr = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "audio/webm" });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recStream = stream;
+      const mr = new MediaRecorder(recStream, { mimeType: MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "audio/webm" });
       audioChunksRef.current = [];
+      let discarded = false;
+      discardRecordingRef.current = () => {
+        discarded = true;
+        discardRecordingRef.current = null;
+        if (mediaRecorderRef.current === mr) mediaRecorderRef.current = null;
+        try { if (mr.state !== "inactive") mr.stop(); } catch { /* already ended */ }
+        recStream.getTracks().forEach(t => t.stop());
+        setIsRecording(false);
+      };
       mr.ondataavailable = (e) => { if (e.data.size > 0) audioChunksRef.current.push(e.data); };
       mr.onstop = () => {
-        stream.getTracks().forEach(t => t.stop());
+        recStream.getTracks().forEach(t => t.stop());
+        if (discardRecordingRef.current && mediaRecorderRef.current === mr) discardRecordingRef.current = null;
+        if (discarded) return;
         const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
         const reader = new FileReader();
         reader.onload = () => {
@@ -7481,14 +7948,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           // 0.1.68) — die Absage sagt darum, dass sie neu aufgenommen werden muss.
           void sendSpaceChatMsg(msg).then(sent => {
             if (!sent) setRecordingLost(true);
+          }).catch(err => {
+            console.warn("[space-chat] voice send failed", err);
+            setSendError(t('spaces.encryptBlocked'));
+            setRecordingLost(true);
           });
         };
+        reader.onerror = () => setSendError(t('spaces.fileReadFailed'));
         reader.readAsDataURL(blob);
       };
       mr.start();
       mediaRecorderRef.current = mr;
       setIsRecording(true);
-    } catch { /* mic not available */ }
+    } catch (err) {
+      // No microphone or no permission: say so instead of doing nothing.
+      console.warn("[space-chat] microphone unavailable", err);
+      stream?.getTracks().forEach(t => t.stop());
+      discardRecordingRef.current = null;
+      setSendError(t('spaces.micUnavailable'));
+    }
   };
 
   const stopRecording = () => {
@@ -7545,6 +8023,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // "@Anna-Lena" or hits in the middle of a word.
   const extractMentions = (text: string, members: { deviceId: string; displayName: string }[]): string[] => {
     return members.filter(m => {
+      // A member without a roster name cannot be mentioned: an empty name
+      // would turn every "@ " into a mention of all nameless members.
+      if (!m.displayName?.trim()) return false;
       const escaped = m.displayName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const re = new RegExp(`(^|\\s)@${escaped}(?![\\p{L}\\p{N}_-])`, "u");
       return re.test(text);
@@ -7573,8 +8054,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setEditingChannelId(null);
   };
 
-  const persistCreateChannel = () => {
+  // 2945: ONE persist path for both buttons of the "no own access" dialog.
+  // `roles` = the read/write sets to store (the "give myself access" button
+  // passes the widened sets — state is async). Before, that button had its
+  // own copy that wrote narrowed readRoles WITHOUT the sender-key rotation,
+  // so members of a removed role kept a valid key for the channel.
+  const persistCreateChannel = (roles?: { readRoles: string[]; writeRoles: string[] }) => {
     if (!channelName.trim() || !selectedSpace) return;
+    const nextReadRoles = roles?.readRoles ?? Array.from(channelReadRoles);
+    const nextWriteRoles = roles?.writeRoles ?? Array.from(channelWriteRoles);
     if (editingChannelId) {
       const updated = {
         ...selectedSpace,
@@ -7583,8 +8071,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             ...ch,
             name: channelName.trim(),
             // 1173b: Kein Auto-Insert von founder/admin mehr.
-            readRoles: Array.from(channelReadRoles),
-            writeRoles: Array.from(channelWriteRoles),
+            readRoles: nextReadRoles,
+            writeRoles: nextWriteRoles,
             public: channelPublic,
           } : ch
         ),
@@ -7609,8 +8097,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         name: channelName.trim(),
         isGlobal: false,
         // 1173b: Kein Auto-Insert von founder/admin mehr.
-        readRoles: Array.from(channelReadRoles),
-        writeRoles: Array.from(channelWriteRoles),
+        readRoles: nextReadRoles,
+        writeRoles: nextWriteRoles,
         public: channelPublic,
         createdAt: new Date().toISOString(),
         unreadCount: 0,
@@ -7649,36 +8137,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!channelName.trim() || !selectedSpace) return;
     const nextRead = myRole ? Array.from(new Set([...channelReadRoles, myRole as string])) : Array.from(channelReadRoles);
     const nextWrite = myRole ? Array.from(new Set([...channelWriteRoles, myRole as string])) : Array.from(channelWriteRoles);
-    if (editingChannelId) {
-      const updated = {
-        ...selectedSpace,
-        channels: selectedSpace.channels.map(ch =>
-          ch.id === editingChannelId ? {
-            ...ch,
-            name: channelName.trim(),
-            readRoles: nextRead,
-            writeRoles: nextWrite,
-            public: channelPublic,
-          } : ch
-        ),
-      };
-      updateSpace(updated);
-    } else {
-      const channel: SpaceChannel = {
-        id: createSpaceItemId("ch"),
-        spaceId: selectedSpace.id,
-        name: channelName.trim(),
-        isGlobal: false,
-        readRoles: nextRead,
-        writeRoles: nextWrite,
-        public: channelPublic,
-        createdAt: new Date().toISOString(),
-        unreadCount: 0,
-      };
-      updateSpace({ ...selectedSpace, channels: [...(selectedSpace.channels ?? []), channel] });
-    }
-    resetChannelForm();
-    setShowCreateChannel(false);
+    // 2945: the shared path — an edit that narrows readRoles rotates here too.
+    persistCreateChannel({ readRoles: nextRead, writeRoles: nextWrite });
   };
 
   const startEditChannel = (ch: SpaceChannel) => {
@@ -7906,14 +8366,27 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
   };
 
+  // 2945: Deleting a channel also clears what this device holds for it
+  // (history, media, sender keys, read marker, draft, pending decrypts, file
+  // consents). Before, all of it stayed forever — and the later house purge
+  // resolves channels from the house state, where this one no longer is.
+  const purgeDeletedChannels = (channelIds: readonly string[]) => {
+    for (const id of channelIds) {
+      void (async () => {
+        try { await purgeChannelData(id); }
+        catch (err) { console.warn("[spaces] purge of a deleted channel failed", { channelId: id, err }); }
+      })();
+    }
+  };
+
   const handleDeleteChannel = (channelId: string) => {
     if (!selectedSpace) return;
-    const updated = {
-      ...selectedSpace,
-      channels: selectedSpace.channels.filter(ch => ch.id !== channelId),
-    };
-    updateSpace(updated);
+    const updated = patchSpace(selectedSpace.id, fresh => (fresh.channels.some(ch => ch.id === channelId)
+      ? { ...fresh, channels: fresh.channels.filter(ch => ch.id !== channelId) }
+      : null), { gossip: true });
+    if (!updated) return;
     if (openChannel?.id === channelId) handleCloseChannel();
+    purgeDeletedChannels([channelId]);
   };
 
   // ── Unterräume ──
@@ -7930,7 +8403,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const generalChannel: SpaceChannel = {
       id: `ch-sub-${newRoomId}`,
       spaceId: selectedSpace.id,
-      name: "Allgemein",
+      // Named once, in the creator's language; existing channels keep their name.
+      name: t('spaces.roomDefaultChannelName'),
       isGlobal: false,
       readRoles: grantRoles,
       writeRoles: grantRoles,
@@ -7980,14 +8454,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Aufgabe 1195b: Cascade-Delete — alle Nachfahren (Räume mit
     // parentRoomId-Pfad zu diesem Raum) müssen mit weg, sonst bleiben
     // verwaiste Räume mit toter parentRoomId-Referenz hängen.
-    const rooms = selectedSpace.rooms ?? [];
-    const descendants = getRoomDescendants(rooms, roomId).map(r => r.id);
-    const toRemove = new Set<string>([roomId, ...descendants]);
-    const updated = {
-      ...selectedSpace,
-      rooms: rooms.filter(sr => !toRemove.has(sr.id)),
-    };
-    updateSpace(updated);
+    // 2945: resolved on the CURRENT stored house, and every channel of the
+    // removed rooms is cleared on this device (see purgeDeletedChannels).
+    const box: { toRemove?: Set<string>; channelIds?: string[] } = {};
+    const updated = patchSpace(selectedSpace.id, fresh => {
+      const rooms = fresh.rooms ?? [];
+      if (!rooms.some(sr => sr.id === roomId)) return null;
+      const descendants = getRoomDescendants(rooms, roomId).map(r => r.id);
+      const toRemove = new Set<string>([roomId, ...descendants]);
+      box.toRemove = toRemove;
+      box.channelIds = rooms.filter(sr => toRemove.has(sr.id)).flatMap(sr => (sr.channels ?? []).map(ch => ch.id));
+      return { ...fresh, rooms: rooms.filter(sr => !toRemove.has(sr.id)) };
+    }, { gossip: true });
+    const toRemove = box.toRemove ?? new Set<string>();
+    if (updated) {
+      const removedChannelIds = box.channelIds ?? [];
+      if (openChannel && removedChannelIds.includes(openChannel.id)) handleCloseChannel();
+      purgeDeletedChannels(removedChannelIds);
+    }
     if (openRoom && toRemove.has(openRoom.id)) setOpenRoom(null);
     setDeleteRoomId(null);
     setDeleteRoomStage(1);
@@ -8104,7 +8588,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const visibleIds = new Set(newOrder.map(s => s.id));
       const hidden = prev.filter(s => !visibleIds.has(s.id));
       const merged = [...newOrder, ...hidden];
-      saveOrder(merged);
+      pendingSpacesWrite.current.order = true;
       return merged;
     });
     setTimeout(() => { isDragging.current = false; }, 200);
@@ -8290,7 +8774,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                wenn schon ein Haus da ist. Wer noch in keinem Haus ist (also
                genau der, der suchen will) sah damit gar nichts zum Suchen und
                las das als Alters-Sperre. Gestuft ist die Suche NICHT (Katalog
-               `Rules/FSK-Levels.md`, „Haus-Suche"): gefiltert wird allein ihr
+               former catalogue text, removed in 2608bz, „Haus-Suche"): gefiltert wird allein ihr
                Ergebnis, am Server, nach der eigenen Stufe. `searchHidden` bleibt
                davor — das ist der Verwalter-Schalter für ein Kind unter 12 und
                das Konto, das ohnehin nirgends beitreten kann, beides aus 1129b. */
@@ -8591,7 +9075,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               </div>
               <div className="flex-1 min-w-0">
                 <div className="font-bold text-sm">{t('spaces.discoverLabel')}</div>
-                <div className="text-xs text-fg-muted mt-0.5">Häuser durchsuchen, die in der Suche stehen, und beitreten</div>
+                <div className="text-xs text-fg-muted mt-0.5">{t('spaces.discoverCardDesc')}</div>
               </div>
               <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror"  aria-hidden="true" />
             </button>
@@ -8608,8 +9092,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <QrCode size={22} aria-hidden="true" />
               </div>
               <div className="flex-1 min-w-0">
-                <div className="font-bold text-sm">Einladung annehmen</div>
-                <div className="text-xs text-fg-muted mt-0.5">QR-Code scannen oder Einladungscode eingeben</div>
+                <div className="font-bold text-sm">{t('spaces.joinInviteTitle')}</div>
+                <div className="text-xs text-fg-muted mt-0.5">{t('spaces.joinInviteDesc')}</div>
               </div>
               <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror"  aria-hidden="true" />
             </button>
@@ -9055,7 +9539,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {/* Trennlinie */}
             <div className="flex items-center gap-3">
               <div className="flex-1 h-px bg-surface-2" />
-              <span className="text-xs text-fg-muted">oder Code eingeben</span>
+              <span className="text-xs text-fg-muted">{t('spaces.scanOrEnterCode')}</span>
               <div className="flex-1 h-px bg-surface-2" />
             </div>
 
@@ -9065,7 +9549,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 value={scanInput}
                 onChange={v => { setScanInput(v); setInviteScanError(""); setInviteTypedError(""); }}
                 ariaLabel={t('spaces.scanInputAria')}
-                placeholder="Einladungscode einfügen…"
+                placeholder={`${t('spaces.scanInputAria')}…`}
                 size="sm"
                 className="flex-1"
               />
@@ -9283,7 +9767,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 {/* Centered Icon */}
                 <div className="absolute inset-0 flex items-center justify-center">
                   <button onClick={() => setShowIconPicker(!showIconPicker)}
-                    aria-label="Symbol wählen"
+                    aria-label={t('spaces.pickIconAria')}
                     className={`w-16 h-16 rounded-xl ${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER} backdrop-blur-sm flex items-center justify-center transition-all overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}>
                     {spaceIcon?.type === "image" ? <img src={spaceIcon.value} className="w-full h-full object-cover" /> :
                      spaceIcon?.type === "emoji" ? <span className="text-2xl">{spaceIcon.value}</span> :
@@ -9293,7 +9777,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 </div>
                 {/* Banner color picker toggle */}
                 <button onClick={() => setShowBannerPicker(!showBannerPicker)}
-                  aria-label="Banner bearbeiten"
+                  aria-label={t('spaces.editBannerAria')}
                   className={`absolute top-2 end-2 p-1.5 ${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER} backdrop-blur-sm rounded-lg transition-colors z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}>
                   <Edit2 size={14} aria-hidden="true" />
                 </button>
@@ -9451,13 +9935,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         />
                         <button onClick={() => { if (customTagInput.trim()) { toggleTag(customTagInput.trim()); setCustomTagInput(""); } }}
                           disabled={!customTagInput.trim()}
-                          aria-label="Hinzufügen"
+                          aria-label={t('spaces.addTagAria')}
                           className="p-1.5 bg-surface-2 hover:bg-surface-2 text-fg-muted rounded-lg transition-colors disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                           <Plus size={14} aria-hidden="true" />
                         </button>
                       </div>
                       <Button variant="ghost" size="sm" block onClick={() => setShowTagPicker(false)} className="mt-1 text-xs font-normal">
-                        {t('common.close') || "Schließen"}
+                        {t('common.close')}
                       </Button>
                     </div>
                   </motion.div>
@@ -9514,7 +9998,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             )}
 
             {/* Create Button */}
-            <Button onClick={handleCreateSpace} disabled={!name.trim()} block className="py-4 font-bold shadow-lg shadow-accent/20">
+            <Button onClick={handleCreateSpace} disabled={!name.trim() || creatingSpace} block className="py-4 font-bold shadow-lg shadow-accent/20">
               <Plus size={20}  aria-hidden="true" /> {t('spaces.createSpace')}
             </Button>
           </div>
@@ -9780,8 +10264,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.organigram.editMode.changeRoleHint')}</p>
             <ul className="space-y-1.5 max-h-72 overflow-y-auto">
               {roleNames.map(r => {
-                const colors = ROLE_COLORS[r as SpaceRole];
-                const customRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === r);
+                const customRole =(selectedSpace.customRoles ?? []).find(cr => cr.name === r);
                 const isCurrent = member.role === r;
                 const label = t(`spaces.role_${r}`, r);
                 return (
@@ -9831,38 +10314,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           }}
           onMuteRemote={(id) => spaceCallManagerRef.current?.muteRemote(id)}
           onKick={(id) => spaceCallManagerRef.current?.kick(id)}
-          onAddParticipant={() => setShowAddParticipant(true)}
+          // 2945: no "add participant" here. Adding someone to a house call
+          // must never make them a house member (it used to write a guest
+          // into the roster); a call-only seat for a non-member needs a
+          // server admit, a ring to the guest, call-key exchange outside the
+          // house and a call view without the house — none of that exists
+          // yet. Joining the house stays the separate, explicit invite.
         />
       )}
-      {/* Kontakt-Picker für Teilnehmer hinzufügen (Space-Call) */}
-      <AddParticipantSheet
-        open={showAddParticipant}
-        onClose={() => setShowAddParticipant(false)}
-        excludeIds={[
-          ...(identity ? [identity.deviceId] : []),
-          ...spaceCallParticipants.map(p => p.deviceId),
-          ...(selectedSpace?.members.map(m => m.deviceId) ?? []),
-        ]}
-        onSelect={(contact) => {
-          if (!selectedSpace) return;
-          // `updatedAt` = LWW-Anker des Roster-Merges; alter Tombstone wird
-          // abgeräumt (Re-Join überstimmt die frühere Entfernung).
-          const joinStamp = new Date().toISOString();
-          const updated: Space = {
-            ...selectedSpace,
-            members: [
-              ...selectedSpace.members,
-              // Der Roster reist an alle im Haus: Sende-Fassung, nie mein Spitzname (0.1.60).
-              { deviceId: contact.deviceId, displayName: resolveKnownShareableName(contact.deviceId) ?? NO_NAME, role: "guest" as SpaceRole, joinedAt: joinStamp, updatedAt: joinStamp },
-            ],
-            removedMembers: clearRemovedMember(selectedSpace.removedMembers, contact.deviceId),
-          };
-          updateSpace(updated);
-          // Kein Erfolgs-Toast: der Mensch steht ab jetzt in der Mitglieder-Liste
-          // des Hauses.
-          void sendSpaceSyncTo(contact.deviceId, updated);
-        }}
-      />
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         {/* Aufgabe 1304/1307/1360: Haus-Detail-Header über AppHeader — gleiche
             Linie wie Haus-Liste, Menschen, Settings. Pfeil-zurück links,
@@ -9890,7 +10349,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               selectedSpace.members.map(m => m.deviceId),
             );
             const channelMls = getActiveEncryptionMode(selectedSpace) === 'mls';
-            const mlsLabel = t('spaces.channelMls', { defaultValue: 'Raum nutzt MLS-Verschlüsselung für sehr große Gruppen' });
+            const mlsLabel = t('spaces.channelMls');
             return (
               <AppHeader
                 onBack={handleCloseChannel}
@@ -10340,10 +10799,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const timeAgo = (iso: string | undefined) => {
                 if (!iso) return "";
                 const diff = Date.now() - new Date(iso).getTime();
-                if (diff < 60_000) return "Gerade eben";
-                if (diff < 3_600_000) return `Vor ${Math.floor(diff / 60_000)} Min`;
-                if (diff < 86_400_000) return `Vor ${Math.floor(diff / 3_600_000)} Std`;
-                return `Vor ${Math.floor(diff / 86_400_000)} T`;
+                if (diff < 60_000) return t('spaces.timeAgoNow');
+                if (diff < 3_600_000) return t('spaces.timeAgoMinutes', { count: Math.floor(diff / 60_000) });
+                if (diff < 86_400_000) return t('spaces.timeAgoHours', { count: Math.floor(diff / 3_600_000) });
+                return t('spaces.timeAgoDays', { count: Math.floor(diff / 86_400_000) });
               };
 
               const myModeratorRooms = (selectedSpace.rooms ?? []).filter(sr => !!identity?.deviceId && (sr.creatorId === identity.deviceId || sr.moderatorId === identity.deviceId));
@@ -10352,13 +10811,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const TILE_CONFIG: Record<TileId, { icon: typeof Newspaper; color: string; tile: string; label: string; desc: string; activity?: string; onClick?: () => void }> = {
                 news: {
                   icon: Newspaper, color: "text-warning", tile: "bg-icon-amber-solid",
-                  label: t('spaces.tab_news'), desc: "Beiträge, Ankündigungen, Events",
-                  activity: newsCount > 0 ? `${timeAgo(lastNewsTime)}${newsCount > 0 ? ` · ${newsCount} Beiträge` : ""}` : undefined,
+                  label: t('spaces.tab_news'), desc: t('spaces.tileNewsDesc'),
+                  activity: newsCount > 0 ? `${timeAgo(lastNewsTime)} · ${t('spaces.tileNewsCount', { count: newsCount })}` : undefined,
                 },
                 chats: {
                   icon: MessageCircle, color: "text-accent", tile: "bg-icon-blue-solid",
-                  label: t('spaces.tab_chats'), desc: `${visibleChannels.length} Kanäle`,
-                  activity: lastChatTime ? `${timeAgo(lastChatTime)}${chatUnread > 0 ? ` · ${chatUnread} neu` : ""}` : undefined,
+                  label: t('spaces.tab_chats'), desc: t('spaces.tileChatsDesc', { count: visibleChannels.length }),
+                  activity: lastChatTime ? `${timeAgo(lastChatTime)}${chatUnread > 0 ? ` · ${t('spaces.tileChatsUnread', { count: chatUnread })}` : ""}` : undefined,
                 },
                 tasks: (() => {
                   // 6.62: Gäste sehen nur öffentliche Aufgaben (gespiegelt aus
@@ -10394,16 +10853,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 },
                 members: {
                   icon: Users, color: "text-accent", tile: "bg-icon-green-solid",
-                  label: t('spaces.tab_members'), desc: `${selectedSpace.members.length} Mitglieder`,
+                  label: t('spaces.tab_members'), desc: t('spaces.tileMembersDesc', { count: selectedSpace.members.length }),
                 },
                 settings: {
                   icon: Settings, color: "text-fg-muted", tile: "bg-surface-2 !text-fg",
-                  label: t('spaces.tab_settings'), desc: isFounderOrAdmin ? "Verwalten" : "Ansehen",
+                  label: t('spaces.tab_settings'), desc: isFounderOrAdmin ? t('spaces.tileSettingsManage') : t('spaces.tileSettingsView'),
                 },
                 world: {
                   icon: Globe, color: "text-icon-cyan", tile: "bg-icon-cyan-solid",
-                  label: t('spaces.tab_world'), desc: "Öffentlicher Feed",
-                  activity: "Bald verfügbar",
+                  label: t('spaces.tab_world'), desc: t('spaces.tileWorldDesc'),
+                  activity: t('spaces.comingSoon'),
                 },
                 status: {
                   icon: ClipboardList, color: "text-icon-pink", tile: "bg-icon-pink-solid",
@@ -10496,22 +10955,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     {selectedSpace.description && <p className="text-sm text-fg-muted mb-2">{selectedSpace.description}</p>}
                     <div className="flex items-center gap-3 text-xs text-fg-muted">
                       <span className="flex items-center gap-1"><Users size={12}  aria-hidden="true" /> {selectedSpace.members.length} {t('spaces.members')}</span>
-                      <span className="flex items-center gap-1"><MessageCircle size={12}  aria-hidden="true" /> {visibleChannels.length} Kanäle</span>
+                      <span className="flex items-center gap-1"><MessageCircle size={12}  aria-hidden="true" /> {t('spaces.tileChatsDesc', { count: visibleChannels.length })}</span>
                       {(selectedSpace.tags ?? []).length > 0 && <span className="flex items-center gap-1"><Tag size={12}  aria-hidden="true" /> {selectedSpace.tags!.slice(0, 2).join(", ")}</span>}
                     </div>
                     {houseAlId && (
                       <div className="mt-3 pt-3 border-t border-line">
-                        <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">AL-ID des Hauses</p>
+                        <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">{t('spaces.houseAlIdLabel')}</p>
                         {/* 1100e: `break-all` — mit `AL-H-` sind bis zu 37 Zeichen
                             möglich, und eine AL-ID bricht nirgends von selbst um.
                             Feste Schrittweite ohne Kasten, wie jede kurze Kennung
                             im Fließtext (Abgrenzung in 0.1.46 Ablesefeld). */}
-                        <p className="text-sm font-mono text-fg break-all" aria-label={`AL-ID dieses Hauses: ${houseAlId}`}>{houseAlId}</p>
+                        <p className="text-sm font-mono text-fg break-all" aria-label={t('spaces.houseAlIdAria', { id: houseAlId })}>{houseAlId}</p>
                         {/* Nicht „so wird dein Haus gefunden" — gefunden wird über
                             die Suche (6.15). Die Kennung ist zum ERKENNEN da und
                             zum BENENNEN, wenn jemand das Haus bei uns meldet
                             (2.1.13); ohne sie kann er es nicht benennen. */}
-                        <p className="text-[10px] text-fg-muted mt-1">Einzigartig und fest. Daran wird dieses Haus erkannt — und damit benennst du es, wenn du es bei uns meldest.</p>
+                        <p className="text-[10px] text-fg-muted mt-1">{t('spaces.houseAlIdHint')}</p>
                       </div>
                     )}
                   </div>
@@ -10772,7 +11231,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               className="flex-1 min-w-0"
                             />
                             <Button onClick={() => setPostPinned(!postPinned)}
-                              aria-label="Anpinnen"
+                              aria-label={t('spaces.pinAria')}
                               aria-pressed={postPinned}
                               variant={postPinned ? "soft" : "ghost"}
                               tone="accent"
@@ -10860,7 +11319,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               </div>
                               <div>
                                 <div className="text-sm font-medium">{(() => { const m = selectedSpace.members.find(mm => memberHasDevice(mm, post.authorId)); return m ? memberDisplayName(m) : memberDisplayName({ deviceId: post.authorId, displayName: post.authorName }); })()}</div>
-                                <div className="text-xs text-fg-muted">{t(`spaces.role_${post.authorRole}`)} · {new Date(post.createdAt).toLocaleDateString(appLocale())}</div>
+                                <div className="text-xs text-fg-muted">{t(`spaces.role_${post.authorRole}`, post.authorRole)} · {new Date(post.createdAt).toLocaleDateString(appLocale())}</div>
                               </div>
                             </div>
                             <div className="flex items-center gap-1.5">
@@ -10927,12 +11386,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               Der Verwalter schaltet sie über die Verwalter-Einstellungen
                               frei. Kommentare/Zusagen bleiben unberührt. */}
                           {!childLikesBlocked && (
-                          <Button onClick={() => handleUpvote(post.id)} disabled={!canReact} aria-label="Gefällt mir" aria-pressed={hasUpvoted} variant={hasUpvoted ? "soft" : "ghost"} tone="accent" size="sm" className="text-xs font-medium">
+                          <Button onClick={() => handleUpvote(post.id)} disabled={!canReact} aria-label={t('spaces.likeAria')} aria-pressed={hasUpvoted} variant={hasUpvoted ? "soft" : "ghost"} tone="accent" size="sm" className="text-xs font-medium">
                             <ThumbsUp size={14} aria-hidden="true" /> {post.upvotes.length || ""}
                           </Button>
                           )}
                           <Button onClick={() => setExpandedComments(prev => { const n = new Set(prev); if (n.has(post.id)) n.delete(post.id); else n.add(post.id); return n; })}
-                            aria-label="Kommentare"
+                            aria-label={t('spaces.commentsAria')}
                             variant="ghost"
                             size="sm"
                             className="text-xs font-medium">
@@ -10940,7 +11399,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           </Button>
                           {canManagePost && (
                             <>
-                              <Button onClick={() => handleTogglePin(post.id)} aria-label={post.pinned ? "Lösen" : "Anpinnen"} aria-pressed={post.pinned} variant={post.pinned ? "soft" : "ghost"} tone="accent" size="icon"><Pin size={14} aria-hidden="true" /></Button>
+                              <Button onClick={() => handleTogglePin(post.id)} aria-label={post.pinned ? t('spaces.unpinAria') : t('spaces.pinAria')} aria-pressed={post.pinned} variant={post.pinned ? "soft" : "ghost"} tone="accent" size="icon"><Pin size={14} aria-hidden="true" /></Button>
                               <button onClick={() => handleDeletePost(post.id)} aria-label={t('common.delete')} className="text-xs text-fg-muted hover:text-danger ms-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"><Trash2 size={14} aria-hidden="true" /></button>
                             </>
                           )}
@@ -11182,14 +11641,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <p className="text-xs">{t('spaces.noMessagesYet')}</p>
                         </div>
                       )}
-                      {chatMessages.map(msg => {
+                      {chatMessages.map(rawMsg => {
+                        // 2945: every field read below is type-checked first.
+                        const msg = safeChatMsgForRender(rawMsg);
                         const isMe = msg.authorId === identity?.deviceId;
                         const msgType = msg.type ?? "text";
                         // Render @mentions as bold blue + 1172a Custom-Emoji
                         // Shortcodes `:logo:` → Inline-Bild aus customEmojis.
                         // Unbekannte Shortcodes bleiben als Roh-Text stehen.
-                        const renderText = (text: string) => {
-                          if (!text) return null;
+                        const renderText = (text: unknown) => {
+                          // 2945: defensive — a non-string never reaches `.split`.
+                          if (typeof text !== "string" || !text) return null;
                           const out: React.ReactNode[] = [];
                           const mentionParts = text.split(/(@\S+)/g);
                           mentionParts.forEach((part, mIdx) => {
@@ -11242,7 +11704,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               // Schnappschuss und geht durch die Kaskade (0.1.60).
                               : memberDisplayName({ deviceId: msg.authorId, displayName: msg.authorName });
                           const verb = t('day.taskDiscussionVerb', { title: msg.relatedTaskTitle ?? t('day.miniChatFallbackTitle') });
-                          const preview = msg.text.length > 80 ? msg.text.slice(0, 80) + '…' : msg.text;
+                          const taskText = typeof msg.text === "string" ? msg.text : "";
+                          const preview = taskText.length > 80 ? taskText.slice(0, 80) + '…' : taskText;
                           const clickable = !!onOpenTaskDiscussion;
                           return (
                             <div
@@ -11402,7 +11865,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 der Roster-Name, auf dem die Erwähnung bei allen
                                 anderen aufgelöst wird (`extractMentions`). */}
                             {selectedSpace.members
-                              .filter(m => memberDisplayName(m).toLowerCase().includes(mentionFilter))
+                              .filter(m => !!m.displayName?.trim() && memberDisplayName(m).toLowerCase().includes(mentionFilter))
                               .slice(0, 6)
                               .map(m => (
                                 <button key={m.deviceId} onClick={() => insertMention(m)}
@@ -11411,10 +11874,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     {(memberDisplayName(m)[0] ?? "").toUpperCase()}
                                   </div>
                                   <span className="text-xs font-medium text-fg-muted">{memberDisplayName(m)}</span>
-                                  <span className={`text-[9px] ms-auto ${ROLE_COLORS[m.role]?.text ?? "text-fg-muted"}`}>{t(`spaces.role_${m.role}`)}</span>
+                                  <span className={`text-[9px] ms-auto ${ROLE_COLORS[m.role]?.text ?? "text-fg-muted"}`}>{t(`spaces.role_${m.role}`, m.role)}</span>
                                 </button>
                               ))}
-                            {selectedSpace.members.filter(m => memberDisplayName(m).toLowerCase().includes(mentionFilter)).length === 0 && (
+                            {selectedSpace.members.filter(m => !!m.displayName?.trim() && memberDisplayName(m).toLowerCase().includes(mentionFilter)).length === 0 && (
                               <p className="text-[10px] text-fg-muted text-center py-1">{t('spaces.noMentionResults')}</p>
                             )}
                           </div>
@@ -11497,7 +11960,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <div className="px-4 py-3">
                             <div className="flex items-center gap-1.5">
                               <input type="file" ref={fileInputRef} onChange={handleFileSelect} className="hidden" />
-                              <Button variant="ghost" size="icon" onClick={() => fileInputRef.current?.click()} aria-label="Datei anhängen">
+                              <Button variant="ghost" size="icon" onClick={() => fileInputRef.current?.click()} aria-label={t('spaces.attachFileAria')}>
                                 <Paperclip size={18} aria-hidden="true" />
                               </Button>
                               <Button
@@ -11530,7 +11993,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   onPointerDown={startRecording}
                                   onPointerUp={stopRecording}
                                   onPointerLeave={() => { if (isRecording) stopRecording(); }}
-                                  aria-label="Sprachnachricht aufnehmen"
+                                  aria-label={t('chat.startRecording')}
                                 >
                                   <Mic size={18} aria-hidden="true" />
                                 </Button>
@@ -11916,7 +12379,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="text-sm font-medium truncate">{ch.name}</span>
-                          {ch.isGlobal && <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-warning-soft text-warning font-bold shrink-0">GLOBAL</span>}
+                          {ch.isGlobal && <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-warning-soft text-warning font-bold shrink-0">{t('spaces.globalBadge')}</span>}
                         </div>
                         {ch.lastMessage ? (
                           <div className="text-xs text-fg-muted truncate mt-0.5">{ch.lastMessage}</div>
@@ -12074,7 +12537,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // Sortier-Vergleich — `memberDisplayName` schlägt bei namenlosen
               // Mitgliedern in Kontakten/Profilen/Chats nach, und ein Vergleicher
               // ruft es sonst O(n log n)-mal auf.
-              const membersWithDate = selectedSpace.members.map(m => ({
+              const membersRoom = membersRoomId ? (selectedSpace.rooms ?? []).find(r => r.id === membersRoomId) ?? null : null;
+              const membersRoomIds = membersRoom
+                ? new Set(getRoomEffectiveMembers(selectedSpace.rooms ?? [], membersRoom.id, selectedSpace.members).map(m => m.deviceId))
+                : null;
+              const membersInView = membersRoomIds
+                ? selectedSpace.members.filter(m => membersRoomIds.has(m.deviceId))
+                : selectedSpace.members;
+              const membersWithDate = membersInView.map(m => ({
                 ...m,
                 joinedAt: m.joinedAt ?? selectedSpace.createdAt,
                 resolvedName: memberDisplayName(m),
@@ -12405,11 +12875,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               return (
                 <div>
+                  {/* 2945: Passkey founders have no timed read (each read is a
+                      passkey prompt) — they refresh the join requests by hand. */}
+                  {identity?.keyType === "webauthn" && selectedSpace.founderId === identity.deviceId && (
+                    <div className="flex justify-end mb-2">
+                      <Button variant="ghost" size="sm" onClick={() => joinRequestsReloadRef.current?.()} className="text-xs font-normal">
+                        <RotateCcw size={12} aria-hidden="true" /> {t('spaces.joinRequestsRefresh')}
+                      </Button>
+                    </div>
+                  )}
                   {/* Beitrittsanfragen — nur Gründer/Admin */}
                   {canManage && spaceJoinRequests.length > 0 && (
                     <div className="space-y-2 mb-3">
                       <h3 className="text-xs font-bold text-warning uppercase tracking-wider px-1 flex items-center gap-1.5">
-                        <UserPlus size={12}  aria-hidden="true" /> Beitrittsanfragen ({openJoinRequests.length})
+                        <UserPlus size={12}  aria-hidden="true" /> {t('spaces.joinRequestsHeading', { count: openJoinRequests.length })}
                       </h3>
                       {spaceJoinRequests.map(req => {
                         // Support #89: Auch die Anfrage kann namenlos hereinkommen
@@ -12486,6 +12965,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 size="icon"
                                 onClick={async () => {
                                   if (!identity) return;
+                                  setJoinRespondErrorId(null);
                                   const ok = await respondJoinRequest({
                                     user_id: req.user_id,
                                     space_id: req.space_id,
@@ -12494,9 +12974,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     space_name: selectedSpace.name,
                                     space_template: selectedSpace.template,
                                     space_description: selectedSpace.description || undefined,
-                                    gruender_name: identity.displayName,
+                                    gruender_name: ownShareableName(),
                                   }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
-                                  if (ok) {
+                                  // The server refused (e.g. a banned applicant) or
+                                  // the answer did not go out: say so, and leave the
+                                  // roster untouched — nobody was admitted.
+                                  if (!ok) { setJoinRespondErrorId(req.id); return; }
+                                  {
                                     // 1291: Das Pre-Key-Bündel aus der Anfrage
                                     // prüfen und lernen — VOR dem ersten Sync, denn
                                     // ohne Sitzung bräche `sendSpaceSync` unten vor
@@ -12538,10 +13022,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       // Gleichzeitigkeit löst.
                                       ...(reqBundleOk ? { signalBundle: req.user_bundle as never } : {}),
                                     };
+                                    // Built on the house as it stands NOW: two awaits
+                                    // above, a sync may have changed it meanwhile.
+                                    const baseSpace = latestStoredSpace(selectedSpace);
                                     const updatedSpace = {
-                                      ...selectedSpace,
-                                      members: [...selectedSpace.members, newMember],
-                                      removedMembers: clearRemovedMember(selectedSpace.removedMembers, req.user_id),
+                                      ...baseSpace,
+                                      members: [...baseSpace.members.filter(m => m.deviceId !== req.user_id), newMember],
+                                      removedMembers: clearRemovedMember(baseSpace.removedMembers, req.user_id),
                                     };
                                     updateSpace(updatedSpace);
                                     // 1246: Ist der Aufgenommene schon ein Kontakt,
@@ -12550,7 +13037,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     // einzige Weg, auf dem eine Roster-Kennung
                                     // entsteht, ohne dass ein Roster ankommt — ohne
                                     // diese Zeile fände sie erst der Start-Durchlauf.
-                                    adoptRosterAlIdsIntoContacts([newMember]);
+                                    // 2945 (2943 L13l): the joiner speaks about
+                                    // himself here — first hand.
+                                    adoptRosterAlIdsIntoContacts([newMember], { authenticatedSender: newMember.deviceId });
                                     // 1220 (Schritt K): nicht mehr aus der Liste
                                     // werfen — der Eintrag bleibt stehen und sagt,
                                     // dass die Zusage noch nicht abgeholt ist. Der
@@ -12596,6 +13085,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 size="icon"
                                 onClick={async () => {
                                   if (!identity) return;
+                                  setJoinRespondErrorId(null);
                                   const ok = await respondJoinRequest({
                                     user_id: req.user_id,
                                     space_id: req.space_id,
@@ -12603,7 +13093,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     action: 'reject',
                                     space_name: selectedSpace.name,
                                   }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
-                                  if (ok) {
+                                  if (!ok) { setJoinRespondErrorId(req.id); return; }
+                                  {
                                     // 1220 (Schritt K): wie beim Zustimmen — der
                                     // Eintrag bleibt, bis die Ablehnung abgeholt ist.
                                     setJoinRequests(prev => prev.map(r =>
@@ -12619,6 +13110,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             </div>
                             )}
                           </div>
+                          {/* Refusal line stands always (1745), only the sentence is conditional. */}
+                          <InlineError className="mt-2">{joinRespondErrorId === req.id ? t('spaces.joinRespondFailed') : null}</InlineError>
                         </div>
                         );
                       })}
@@ -12663,6 +13156,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       />
                     </Button>
                   </div>
+
+                  {membersRoom && (
+                    <NoticeBox tone="info" className="mb-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span>{t('spaces.membersOfRoom', { name: membersRoom.name })}</span>
+                        <Button variant="ghost" size="sm" onClick={() => setMembersRoomId(null)} className="shrink-0 text-xs">
+                          {t('spaces.membersShowAll')}
+                        </Button>
+                      </div>
+                    </NoticeBox>
+                  )}
 
                   {/* 1171a: Pending-Sektion — Gäste warten auf Rollen-Zuweisung */}
                   {pendingMembers.length > 0 && (
@@ -12720,6 +13224,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 myDeviceId={identity?.deviceId ?? ''}
                 setActiveTab={setActiveTab}
                 setOpenRoom={setOpenRoom}
+                openRoomMembers={room => { setActiveTab("members"); setMembersRoomId(room.id); }}
               />
             )}
 
@@ -13093,7 +13598,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <div className="shrink-0 space-y-1.5">
                               <label className="text-[10px] text-fg-muted px-0.5">{t('spaces.icon')}</label>
                               <button onClick={() => setShowIconPicker(!showIconPicker)}
-                                aria-label="Symbol wählen"
+                                aria-label={t('spaces.pickIconAria')}
                                 className="w-16 h-16 rounded-xl border-2 border-line hover:border-line flex items-center justify-center transition-all overflow-hidden bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                                 {app.icon?.type === "image" ? <img src={app.icon.value} className="w-full h-full object-cover" /> :
                                  app.icon?.type === "emoji" ? <span className="text-2xl">{app.icon.value}</span> :
@@ -13103,7 +13608,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <div className="flex-1 space-y-1.5">
                               <label className="text-[10px] text-fg-muted px-0.5">{t('spaces.banner')}</label>
                               <button onClick={() => setShowBannerPicker(!showBannerPicker)}
-                                aria-label="Banner bearbeiten"
+                                aria-label={t('spaces.editBannerAria')}
                                 /* Vorschau der Banner-Farbe — voll-deckender Palette-Ton (0.1.42).
                                    Als roher Verlauf zeigte ausgerechnet diese Fläche nichts an,
                                    sobald die Farbe einmal gewählt war: dann steht ein Ton-Name im
@@ -13132,7 +13637,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             setShowIconPicker(false);
                             try {
                               await uploadSpaceIcon(selectedSpace.id, dataUrl, identity?.deviceId ?? '');
-                              saveSettings({ ...selectedSpace });
+                              saveSettings({ ...latestStoredSpace(selectedSpace) });
                             } catch {
                               setAppearanceError(t('spaces.iconUploadFailed'));
                             }
@@ -13148,7 +13653,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     options={emojiIconOptions}
                                     value={app.icon?.type === "emoji" ? app.icon.value : ""}
                                     onChange={em => {
-                                      saveAppearance(selectedSpace.id, { ...app, icon: { type: "emoji", value: em } });
+                                      if (!saveAppearance(selectedSpace.id, { ...app, icon: { type: "emoji", value: em } })) {
+                                        setAppearanceError(t('spaces.appearanceSaveFailed')); return;
+                                      }
+                                      setAppearanceError(null);
                                       // 814: Wechsel auf Emoji-Icon — das Bild im Objekt-
                                       // Speicher wird nicht mehr referenziert, Ref + Bytes
                                       // best-effort wegräumen.
@@ -13173,7 +13681,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <ColorPicker
                                     value={toPaletteTone(selectedSpace.color)}
                                     onChange={tone => {
-                                      saveAppearance(selectedSpace.id, { ...app, banner: { type: "color", value: tone } });
+                                      if (!saveAppearance(selectedSpace.id, { ...app, banner: { type: "color", value: tone } })) {
+                                        setAppearanceError(t('spaces.appearanceSaveFailed')); return;
+                                      }
+                                      setAppearanceError(null);
                                       saveSettings({ ...selectedSpace, color: tone });
                                     }}
                                     ariaLabel={t('spaces.bannerColorAria')}
@@ -13206,10 +13717,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               value={app.textColor ?? "default"}
                               onChange={choice => {
                                 const { textColor: _drop, ...rest } = app;
-                                saveAppearance(
+                                if (!saveAppearance(
                                   selectedSpace.id,
                                   choice === "default" ? rest : { ...rest, textColor: choice },
-                                );
+                                )) { setAppearanceError(t('spaces.appearanceSaveFailed')); return; }
+                                setAppearanceError(null);
                                 // Version-Bump, damit die Wahl zu den anderen
                                 // Mitgliedern reist — wie bei der Banner-Farbe.
                                 saveSettings({ ...selectedSpace });
@@ -13238,7 +13750,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 checked={!!app.look}
                                 onChange={next => {
                                   const { look: _drop, ...rest } = app;
-                                  saveAppearance(
+                                  const lookSaved = saveAppearance(
                                     selectedSpace.id,
                                     next
                                       // Beim Einschalten steht der Akzent auf der
@@ -13247,6 +13759,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       ? { ...rest, look: { accent: toPaletteTone(selectedSpace.color), background: "neutral" } }
                                       : rest,
                                   );
+                                  if (!lookSaved) { setAppearanceError(t('spaces.appearanceSaveFailed')); return; }
+                                  setAppearanceError(null);
                                   saveSettings({ ...selectedSpace });
                                 }}
                                 aria-label={t('spaces.look')}
@@ -13262,7 +13776,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <ColorPicker
                                   value={look.accent}
                                   onChange={tone => {
-                                    saveAppearance(selectedSpace.id, { ...app, look: { ...look, accent: tone } });
+                                    if (!saveAppearance(selectedSpace.id, { ...app, look: { ...look, accent: tone } })) {
+                                      setAppearanceError(t('spaces.appearanceSaveFailed')); return;
+                                    }
+                                    setAppearanceError(null);
                                     saveSettings({ ...selectedSpace });
                                   }}
                                   ariaLabel={t('spaces.lookAccentAria')}
@@ -13273,7 +13790,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   value={look.background}
                                   options={TINT_CHOICES.map(tint => ({ value: tint, label: t(`settings.${TINT_KEY[tint]}`) }))}
                                   onChange={tint => {
-                                    saveAppearance(selectedSpace.id, { ...app, look: { ...look, background: tint } });
+                                    if (!saveAppearance(selectedSpace.id, { ...app, look: { ...look, background: tint } })) {
+                                      setAppearanceError(t('spaces.appearanceSaveFailed')); return;
+                                    }
+                                    setAppearanceError(null);
                                     saveSettings({ ...selectedSpace });
                                   }}
                                   size="sm"
@@ -13325,7 +13845,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           size="sm"
                           aria-expanded={showSettingsTagPicker}
                           className="text-[11px] font-medium">
-                          <Plus size={11}  aria-hidden="true" /> Tag
+                          <Plus size={11}  aria-hidden="true" /> {t('spaces.addTagShort')}
                         </Button>
                       </div>
                       <AnimatePresence>
@@ -13379,7 +13899,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 </button>
                               </div>
                               <Button variant="ghost" size="sm" block onClick={() => setShowSettingsTagPicker(false)} className="mt-1 text-xs font-normal">
-                                {t('common.close') || "Schließen"}
+                                {t('common.close')}
                               </Button>
                             </div>
                           </motion.div>
@@ -13459,7 +13979,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           {newEmojiPreview ? (
                             <div className="bg-surface border border-accent/30 rounded-xl p-3 space-y-2">
                               <div className="flex items-center gap-3">
-                                <img src={newEmojiPreview.dataUrl} alt="preview" className="w-12 h-12 object-contain rounded-lg bg-background" />
+                                <img src={newEmojiPreview.dataUrl} alt={t('spaces.customEmojiPreviewAlt')} className="w-12 h-12 object-contain rounded-lg bg-background" />
                                 {/* Die Doppelpunkte sassen früher als Zierde IM Feld;
                                     das Eingabefeld (0.1.37) gibt seine Fläche nicht
                                     her. Sie stehen jetzt in der Hilfszeile, die
@@ -13502,7 +14022,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     };
                                     const ok = addCustomEmoji(emoji);
                                     if (!ok) {
-                                      setNewEmojiUploadError(t('spaces.customEmoji_errorDuplicate'));
+                                      // Pattern and duplicate were checked above, so a
+                                      // `false` here is the store refusing it (or a
+                                      // shortcode that arrived by sync meanwhile).
+                                      const takenNow = loadCustomEmojis(selectedSpace.id).some(e => e.shortcode === sc);
+                                      setNewEmojiUploadError(t(takenNow ? 'spaces.customEmoji_errorDuplicate' : 'spaces.customEmoji_errorStorage'));
                                       return;
                                     }
                                     setNewEmojiShortcode("");
@@ -13514,7 +14038,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     // Lokal ist das Emoji sofort da (addCustomEmoji oben).
                                     setEmojiSyncError(null);
                                     uploadEmojiBundle(selectedSpace.id, loadCustomEmojis(selectedSpace.id), identity?.deviceId ?? '')
-                                      .then(() => updateSpace(selectedSpace))
+                                      .then(() => updateSpace(latestStoredSpace(selectedSpace)))
                                       .catch(() => setEmojiSyncError(t('spaces.customEmoji_uploadFailed')));
                                     // Kein Erfolgs-Toast: das Emoji steht ab jetzt
                                     // in der Liste darüber.
@@ -13573,7 +14097,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             variant="danger"
                             size="sm"
                             onClick={() => {
-                              deleteCustomEmoji(selectedSpace.id, target.id);
+                              if (!deleteCustomEmoji(selectedSpace.id, target.id)) {
+                                setEmojiSyncError(t('spaces.customEmoji_deleteFailed'));
+                                setDeleteEmojiId(null);
+                                return;
+                              }
                               setDeleteEmojiId(null);
                               // 814: Bündel im Objekt-Speicher nachziehen — letzte
                               // Löschung räumt die Ref ganz weg, sonst neues Bündel
@@ -13584,7 +14112,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 updateSpace(selectedSpace);
                               } else {
                                 uploadEmojiBundle(selectedSpace.id, remaining, identity?.deviceId ?? '')
-                                  .then(() => updateSpace(selectedSpace))
+                                  .then(() => updateSpace(latestStoredSpace(selectedSpace)))
                                   .catch(() => setEmojiSyncError(t('spaces.customEmoji_uploadFailed')));
                               }
                               // Kein Erfolgs-Toast: das Emoji ist aus der Liste weg.
@@ -13893,7 +14421,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <button onClick={() => startEditRole(cr)} aria-label={t('common.edit')} className="p-1 text-fg-muted hover:text-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded">
                                   <Edit2 size={13} aria-hidden="true" />
                                 </button>
-                                <button onClick={() => {
+                                <button onClick={() => setConfirmDeleteRoleId(cr.id)} aria-label={t('common.delete')} className="p-1 text-fg-muted hover:text-danger transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded">
+                                  <Trash2 size={13} aria-hidden="true" />
+                                </button>
+                                {/* Deleting a role demotes its members and strips it
+                                    from every channel: asked first, not on one tap. */}
+                                <ConfirmDialog
+                                  open={confirmDeleteRoleId === cr.id}
+                                  onOpenChange={(o) => { if (!o) setConfirmDeleteRoleId(null); }}
+                                  title={t('spaces.roleDeleteConfirmTitle', { name: cr.name })}
+                                  description={t('spaces.roleDeleteConfirmBody', { name: cr.name })}
+                                  confirmLabel={t('common.delete')}
+                                  cancelLabel={t('common.cancel')}
+                                  variant="destructive"
+                                  onConfirm={() => {
+                                  setConfirmDeleteRoleId(null);
                                   // Rolle löschen: betroffene Mitglieder auf "guest"
                                   // zurücksetzen UND den Namen aus allen Kanal-
                                   // Rollen-Listen (Haus + Räume) entfernen (181c),
@@ -13919,9 +14461,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       after: { channels: updated.channels, members: updated.members },
                                     }).catch(err => console.warn("[sender-keys] rotate after role delete failed", err));
                                   }
-                                }} aria-label={t('common.delete')} className="p-1 text-fg-muted hover:text-danger transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded">
-                                  <Trash2 size={13} aria-hidden="true" />
-                                </button>
+                                }}
+                                />
+
                               </div>
                               )}
                             </div>
@@ -14109,7 +14651,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <div>
                     <p className="text-[10px] font-bold text-fg-muted uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupAccess')}</p>
                     <div className="rounded-2xl overflow-hidden border border-line divide-y divide-line">
-                  <SettingsSection id="visibility" icon={<Eye size={16} aria-hidden="true" />} title="Sichtbarkeit" visible={canSeeSection("visibility")} isOpen={settingsOpen["visibility"] ?? false} onToggle={() => toggleSection("visibility")}>
+                  <SettingsSection id="visibility" icon={<Eye size={16} aria-hidden="true" />} title={t('spaces.section_visibility')} visible={canSeeSection("visibility")} isOpen={settingsOpen["visibility"] ?? false} onToggle={() => toggleSection("visibility")}>
                       {/* 1178b: Einbahnstraße — sobald eine öffentliche URL aktiv ist,
                           lässt sich das Haus nicht mehr aus der Suche nehmen.
                           Was server-readable war, lässt sich nicht mehr „ungeheimen".
@@ -14132,10 +14674,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 Jetzt steht die FOLGE da, und der Schalter ist
                                 wieder wählbar. */}
                             <p className="text-[11px] text-accent leading-relaxed">
-                              Dieses Haus hat eine Webseite unter{' '}
-                              <span className="font-mono">aregoland.eu/{urlRequest?.slug_wish}</span>.
-                              Nimmst du es aus der Suche, geht die Seite mit offline — die Adresse
-                              bleibt danach ein halbes Jahr für dich reserviert.
+                              {t('spaces.visibilitySiteNoticeBefore')}{' '}
+                              <span className="font-mono">aregoland.eu/{urlRequest?.slug_wish}</span>.{' '}
+                              {t('spaces.visibilitySiteNoticeAfter')}
                             </p>
                           </div>
                         );
@@ -14151,7 +14692,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           `space:publish` — die Technik behält ihren Namen.
 
                           1057d: Die findbare Stellung gibt es erst ab FSK 16 (Katalog
-                          `Rules/FSK-Levels.md`) — darunter steht die Möglichkeit
+                          `fsk-catalog.ts`) — darunter steht die Möglichkeit
                           gar nicht da, kein grauer Knopf und kein „ab 16". Der
                           Server entscheidet es ohnehin selbst (`space:publish`),
                           das hier ist nur der Spiegel.
@@ -14166,9 +14707,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         */}
                         {([
                           ...(hasFskFor('space:publish')
-                            ? [{ id: "public" as const, label: "In der Suche zu finden", icon: <Search size={14}  aria-hidden="true" />, desc: "Jeder kann es finden und beitreten" }]
+                            ? [{ id: "public" as const, label: t('spaces.visibilityFindable'), icon: <Search size={14}  aria-hidden="true" />, desc: t('spaces.visibilityFindableDesc') }]
                             : []),
-                          { id: "private" as const, label: "Nicht zu finden", icon: <EyeOff size={14}  aria-hidden="true" />, desc: "Beitritt nur per Einladung" },
+                          { id: "private" as const, label: t('spaces.visibilityHidden'), icon: <EyeOff size={14}  aria-hidden="true" />, desc: t('spaces.visibilityHiddenDesc') },
                         ]).map(opt => {
                           const urlActive = urlRequest?.status === 'approved';
                           // 1421m: NICHT mehr gesperrt. Aufhören muss so einfach
@@ -14192,9 +14733,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 // Die Folge ausdrücklich bestätigen lassen: sie
                                 // trifft etwas, das im offenen Internet steht.
                                 const weiter = window.confirm(
-                                  'Damit geht auch deine Webseite offline.\n\n'
-                                  + `aregoland.eu/${urlRequest?.slug_wish ?? ''} bleibt danach ein halbes Jahr `
-                                  + 'für dich reserviert. Ein Druck holt sie mit allem Inhalt zurück.',
+                                  t('spaces.visibilityTakesSiteConfirm', { slug: urlRequest?.slug_wish ?? '' }),
                                 );
                                 if (!weiter) return;
                                 // Erst die Seite schlafen legen, DANN die
@@ -14203,37 +14742,49 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 // seine Seite noch im Netz ist (P16 — im Zweifel
                                 // bleibt der sichere Zustand stehen).
                                 const a = await renewSite(selectedSpace.id, true);
-                                if (!a.ok) { window.alert(a.grund); return; }
+                                if (!a.ok) { window.alert(sitePublishErrorText(t, a)); return; }
                                 setSiteReloadTick((tick) => tick + 1);
                               }
-                              const updated = { ...selectedSpace, visibility: opt.id };
-                              saveSettings(updated);
-                              if (opt.id === "public" && identity) {
-                                const { al_id, fskLevels: registeredLevels } = await registerPublicSpace({
+                              // 2945: The server is asked FIRST, and the house
+                              // changes (and syncs to all members) only when it
+                              // agreed. Before, the switch said "Nicht zu finden"
+                              // while a failed unlisting left the house in the
+                              // public directory — and nothing retried it — or
+                              // said "In der Suche" for a house the server had
+                              // refused (FSK, not the founder). Now the old
+                              // position stays and the reason is said.
+                              setVisibilityError(null);
+                              const visAuth = identity ? tryOwnerAuth(identity) : null;
+                              if (!identity || !visAuth) { setVisibilityError(t('spaces.joinFailedIdentity')); return; }
+                              if (opt.id === "public") {
+                                const reg = await registerPublicSpace({
                                   space_id: selectedSpace.id,
                                   name: selectedSpace.name,
                                   beschreibung: selectedSpace.description,
-                                  sprache: localStorage.getItem('aregoland_language') ?? 'de',
+                                  sprache: ownSpaceLanguage(),
                                   tags: selectedSpace.tags ?? [],
                                   mitgliederzahl: selectedSpace.members.length,
                                   gruender_id: identity.deviceId,
                                   fsk: selectedSpace.fsk,
                                   // Aufgabe 415: Beitritts-Anforderung gleich mit ins Listing.
                                   join_identity: selectedSpace.joinIdentityRequirement ?? 'displayName',
-                                }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
-                                // Aufgabe 359: vergebene AL-H-ID lokal am Haus festhalten
-                                // (server-autoritativ, kein Gossip/Toast nötig → persistSpace).
+                                }, visAuth);
+                                if (!reg.ok) { setVisibilityError(t('spaces.visibilityPublishFailed')); return; }
+                                // Aufgabe 359: vergebene AL-H-ID lokal am Haus festhalten.
                                 // 1140: die Stufen-Menge im selben Zug — auch sie kommt
-                                // server-autoritativ zurück.
-                                if (al_id || registeredLevels) {
-                                  persistSpace({
-                                    ...updated,
-                                    ...(al_id ? { alId: al_id } : {}),
-                                    ...(registeredLevels ? { fskLevels: registeredLevels, fsk: fskLevelsFloor(registeredLevels) } : {}),
-                                  });
-                                }
-                              } else if (opt.id === "private" && identity) {
-                                await unregisterPublicSpace(selectedSpace.id, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
+                                // server-autoritativ zurück. 2945: one write onto the
+                                // CURRENT stored house (after the await).
+                                const registeredLevels = reg.fskLevels;
+                                patchSpace(selectedSpace.id, fresh => ({
+                                  ...fresh,
+                                  visibility: "public",
+                                  ...(reg.al_id ? { alId: reg.al_id } : {}),
+                                  ...(registeredLevels ? { fskLevels: registeredLevels, fsk: fskLevelsFloor(registeredLevels) } : {}),
+                                }), { gossip: true });
+                              } else {
+                                const unlisted = await unregisterPublicSpace(selectedSpace.id, identity.deviceId, visAuth);
+                                if (!unlisted) { setVisibilityError(t('spaces.visibilityUnlistFailed')); return; }
+                                patchSpace(selectedSpace.id, fresh => ({ ...fresh, visibility: "private" }), { gossip: true });
                               }
                             }}
                             className={`flex-1 flex flex-col items-center gap-1.5 p-3 rounded-xl border transition-all disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
@@ -14251,6 +14802,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           );
                         })}
                       </div>
+                      <InlineError id="visibility-absage" className="mt-2">{visibilityError}</InlineError>
 
                       {/* 1107: Der Block mit der Haus-Kennung stand hier (359, in
                           den Sichtbarkeits-Einstellungen). Er ist in die Haus-Info
@@ -14263,15 +14815,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       {(selectedSpace.visibility ?? "private") === "public" && (
                         <div className="space-y-2">
                           <div className="bg-accent-soft border border-accent/30 rounded-xl p-3">
-                            <p className="text-[10px] font-bold text-accent uppercase tracking-wider mb-1">Gemeldete Daten</p>
+                            <p className="text-[10px] font-bold text-accent uppercase tracking-wider mb-1">{t('spaces.publicReportedDataTitle')}</p>
                             <p className="text-[11px] text-accent leading-relaxed">
-                              Name, Beschreibung, Sprache, Tags, Mitgliederzahl und Gründer-ID werden an den Server gemeldet. Keine Chat-Inhalte oder Mitgliederlisten.
+                              {t('spaces.publicReportedDataText')}
                             </p>
                           </div>
                           <div className="bg-warning-soft border border-warning/30 rounded-xl p-3">
-                            <p className="text-[10px] font-bold text-warning uppercase tracking-wider mb-1">Inaktivität</p>
+                            <p className="text-[10px] font-bold text-warning uppercase tracking-wider mb-1">{t('spaces.publicInactivityTitle')}</p>
                             <p className="text-[11px] text-warning leading-relaxed">
-                              Nach 30 Tagen ohne Aktivität wird das Haus automatisch aus der Suche genommen. Ein stiller Heartbeat wird alle 3 Tage gesendet.
+                              {t('spaces.publicInactivityText')}
                             </p>
                           </div>
                         </div>
@@ -14303,7 +14855,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   space_id: selectedSpace.id,
                                   name: selectedSpace.name,
                                   beschreibung: selectedSpace.description,
-                                  sprache: localStorage.getItem('aregoland_language') ?? 'de',
+                                  sprache: ownSpaceLanguage(),
                                   tags: selectedSpace.tags ?? [],
                                   mitgliederzahl: selectedSpace.members.length,
                                   gruender_id: identity.deviceId,
@@ -14408,8 +14960,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <Button
                                   variant="secondary"
                                   size="sm"
-                                  onClick={() => {
-                                    navigator.clipboard?.writeText(`https://aregoland.eu/${slug}`);
+                                  onClick={async () => {
+                                    // "Copied" only once the clipboard took it.
+                                    try {
+                                      if (!navigator.clipboard) throw new Error("no clipboard");
+                                      await navigator.clipboard.writeText(`https://aregoland.eu/${slug}`);
+                                    } catch {
+                                      showAppToast({ text: t('spaces.copyFailed'), type: "warning" });
+                                      return;
+                                    }
                                     setPublicUrlCopied(true);
                                     setTimeout(() => setPublicUrlCopied(false), 2000);
                                   }}
@@ -14474,17 +15033,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   // 0.1.56: Die Absage steht unter dem Knopf und trägt
                                   // ihren Grund (**P14**). Gelingt es, sagt der geänderte
                                   // Zustand es — kein Erfolgs-Toast.
-                                  if (!a.ok) { setSiteAnschaltFehler(a.grund); return; }
+                                  if (!a.ok) { setSiteAnschaltFehler(sitePublishErrorText(t, a)); return; }
                                   setSiteReloadTick((n) => n + 1);
                                 }}
                                 block
                               >
                                 <Globe size={14} aria-hidden="true" />
-                                {siteAnschalten ? "Wird eingeschaltet …" : "Webauftritt einschalten"}
+                                {siteAnschalten ? t('spaces.siteActivating') : t('spaces.siteActivate')}
                               </Button>
                               <p className="text-[11px] text-fg-muted leading-snug">
-                                Dein Haus bekommt sofort eine feste Adresse unter aregoland.eu —
-                                ohne Antrag. Einen Wunschnamen kannst du dir danach zusätzlich holen.
+                                {t('spaces.siteActivateHint')}
                               </p>
                               {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
                               <InlineError>{siteAnschaltFehler}</InlineError>
@@ -14546,7 +15104,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <SettingsSection
                     id="website"
                     icon={<Globe size={16} aria-hidden="true" />}
-                    title="Webseite"
+                    title={t('spaces.websiteSectionTitle')}
                     visible={myRole === "founder" && (siteAdressen.length > 0
                       || (urlRequest?.status === "approved" && !!urlRequest?.slug_wish))}
                     isOpen={settingsOpen["website"] ?? false}
@@ -14753,7 +15311,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <SettingsSection
                     id="invite"
                     icon={<QrCode size={16} aria-hidden="true" />}
-                    title="QR-Code"
+                    title={t('common.qrCode')}
                     visible={canSeeSection("invite")}
                     isOpen={settingsInviteOpen}
                     onToggle={() => {
@@ -14819,7 +15377,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   />
                                   <SelectField<"hours" | "days">
                                     value={customTtlUnit}
-                                    onChange={u => { setCustomTtlUnit(u); setTimeout(() => regenerateInvite(undefined, "custom"), 0); }}
+                                    onChange={u => { setCustomTtlUnit(u); regenerateInvite(undefined, "custom", u); }}
                                     ariaLabel={t('spaces.inviteTtl')}
                                     size="sm"
                                     className="w-auto"
@@ -14966,7 +15524,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                         await navigator.share({ title: selectedSpace.name, text: t('spaces.inviteShareText', { name: selectedSpace.name }), url: `https://aregoland.de/?invite=${encodeURIComponent(inviteEncoded)}` });
                                       } catch { /* cancelled */ }
                                     } else {
-                                      await navigator.clipboard.writeText(inviteEncoded);
+                                      try {
+                                        await navigator.clipboard.writeText(inviteEncoded);
+                                        showAppToast({ text: t('common.copied'), type: "success" });
+                                      } catch {
+                                        showAppToast({ text: t('spaces.copyFailed'), type: "warning" });
+                                      }
                                     }
                                   }}
                                   className="flex-1 font-bold"
@@ -15005,7 +15568,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             {/* 1266: Aktueller Status aller Schutz-Schalter — kompakte Übersicht */}
                             <div className="bg-background rounded-xl p-3 space-y-1.5">
                               <div className="flex items-center justify-between text-xs">
-                                <span className="text-fg-muted">FSK-Stufe</span>
+                                <span className="text-fg-muted">{t('spaces.fskStatusLevel')}</span>
                                 {/* 1140: Die Stufe ist eine Menge — sie steht auch
                                     als Menge da. Ohne Freigabe unverändert „FSK 18";
                                     mit Freigabe liest der Gründer hier das Ergebnis
@@ -15014,8 +15577,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <span className="font-medium text-fg">FSK {spaceFskLevels(selectedSpace).join(', ')}</span>
                               </div>
                               <div className="flex items-center justify-between text-xs">
-                                <span className="text-fg-muted">FSK-Modul</span>
-                                <span className="font-medium text-fg">{(selectedSpace.features?.fsk ?? true) ? '✓ an' : '✕ aus'}</span>
+                                <span className="text-fg-muted">{t('spaces.fskStatusModule')}</span>
+                                <span className="font-medium text-fg">{(selectedSpace.features?.fsk ?? true) ? t('spaces.fskModuleOn') : t('spaces.fskModuleOff')}</span>
                               </div>
                             </div>
 
@@ -15083,14 +15646,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 aria-label={t('spaces.spaceFskSave')}
                                 onClick={() => {
                                   if (spaceFskFrom === null || spaceFskTo === null) return;
-                                  // Nur das ANHEBEN der unteren Grenze kostet etwas: wer
-                                  // darunter liegt, verliert auch den Verkehr
-                                  // (`spaceFskDenial` prüft bei 'traffic' die Untergrenze).
-                                  // Nach oben sperrt es das Finden, nicht das Drinbleiben —
-                                  // dort fällt niemand heraus, und ein Dialog wäre Lärm.
-                                  const jetzt = spaceFskLevels(selectedSpace);
-                                  const untenJetzt = jetzt.length ? Math.min(...jetzt) : 18;
-                                  if (spaceFskFrom > untenJetzt) { setSpaceFskRaiseAsk(spaceFskFrom); return; }
+                                  // 2945ai: no confirm in either direction — the level
+                                  // gates only finding and entering; nobody who is in
+                                  // the house drops out (`spaceFskDenial`).
                                   void applySpaceFskRange();
                                 }}
                               >
@@ -15206,7 +15764,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     </div>
                                     <Button
                                       type="button"
-                                      onClick={() => setRevokeNodeId(node.id)}
+                                      onClick={() => { setRevokeNodeError(null); setRevokeNodeId(node.id); }}
                                       aria-label={t('spaces.nodesRevokeAria', { label: labelText })}
                                       variant="soft"
                                       tone="danger"
@@ -15342,18 +15900,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 onClick={async () => {
                                   if (!identity) return;
                                   setTopUpError(null);
-                                  const local = applyTopUpToSpacePayState(payState);
-                                  const optimistic = {
-                                    ...selectedSpace,
-                                    paidUntil: local.paidUntil,
-                                    autoRenew: local.autoRenew,
-                                    payStatus: local.payStatus,
-                                  };
-                                  updateSpace(optimistic);
+                                  // No local "paid until" before the server said so:
+                                  // a refused or failed payment must not leave a
+                                  // date on the card that nobody paid for.
                                   const state = await paySpaceSubscription(selectedSpace.id, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                                   if (state) {
                                     updateSpace({
-                                      ...optimistic,
+                                      ...latestStoredSpace(selectedSpace),
                                       paidUntil: state.paid_until,
                                       autoRenew: state.auto_renew,
                                       payStatus: state.pay_status as SpacePayStatus,
@@ -15414,8 +15967,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                   {/* ━━ Gruppe 5: Sicherheit ━━
                       221b Befund 2: heirs/transfer/löschen sind alle Gründer-only
-                      (Löschen seit 221b Befund 1) — Gruppe nur für Gründer. */}
-                  {myRole === "founder" && (
+                      (Löschen seit 221b Befund 1) — Gruppe nur für Gründer.
+                      2945: … EXCEPT the founder handover. Its receiver is an
+                      admin, and the former founder must read the outcome after
+                      the handover — so the group stands whenever there is a
+                      handover for this device, and every founder-only part
+                      (founderGone, delete) carries its own founder gate. */}
+                  {(myRole === "founder" || !!founderTransfer) && (
                   <div>
                     <p className="text-[10px] font-bold text-fg-muted uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupSecurity')}</p>
                     <div className="rounded-2xl overflow-hidden border border-line divide-y divide-line">
@@ -15424,6 +15982,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       der Erben, „wer darf übernehmen", Inaktivitäts-Schwelle.
                       Alles ausgebaut (Aras, 1617c). Übrig bleibt die EINE Wahl,
                       die der Server im Moment der Konto-Löschung anwendet. */}
+                  {myRole === "founder" && (
                   <div>
                   <SettingsSection id="founderGone" icon={<Crown size={16} aria-hidden="true" />} title={t('spaces.founderGoneTitle')} visible={myRole === "founder"} isOpen={settingsOpen["founderGone"] ?? false} onToggle={() => toggleSection("founderGone")}>
                     {(() => {
@@ -15468,6 +16027,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     })()}
                   </SettingsSection>
                   </div>
+                  )}
 
                   {/* ══ 1617 Schritt D: Gründer-Übertragung beantragen ══════════
                       Aras (1617c): „Wenn ein Gründer weg will, soll er dann das
@@ -15945,6 +16505,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               const handleSave = () => {
                 if (!ttSubject.trim() || !identity) return;
+                // A lesson ends after it starts ("HH:MM" compares as text).
+                if (!ttStart || !ttEnd || ttEnd <= ttStart) return;
                 if (editingEntry) {
                   const statusChanged = editingEntry.status !== ttStatus;
                   updateTimetableEntry(editingEntry.id, {
@@ -16032,7 +16594,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <div>
                           <div className="text-sm font-semibold text-fg">{t('spaces.timetableTitle')}</div>
                           <div className="text-xs text-fg-muted">
-                            {entries.length} {t('spaces.timetableLessonCount', { count: entries.length })}
+                            {t('spaces.timetableLessonCount', { count: entries.length })}
                           </div>
                         </div>
                       </div>
@@ -16524,11 +17086,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <div className="flex items-center justify-between">
                           <div className="text-xs font-semibold text-fg">{t('spaces.dayPlanTitle')}</div>
                           <div className="flex items-center gap-1">
-                            <button onClick={() => shiftDate(-1)} aria-label="Vorheriger Tag" className="w-7 h-7 rounded-lg bg-surface-2 hover:bg-surface-2 flex items-center justify-center text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                            <button onClick={() => shiftDate(-1)} aria-label={t('spaces.prevDayAria')} className="w-7 h-7 rounded-lg bg-surface-2 hover:bg-surface-2 flex items-center justify-center text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                               <ArrowLeft className="rtl-mirror" size={12} aria-hidden="true" />
                             </button>
                             <span className="text-[11px] text-fg-muted min-w-[70px] text-center">{dayLabel}</span>
-                            <button onClick={() => shiftDate(1)} aria-label="Nächster Tag" className="w-7 h-7 rounded-lg bg-surface-2 hover:bg-surface-2 flex items-center justify-center text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                            <button onClick={() => shiftDate(1)} aria-label={t('spaces.nextDayAria')} className="w-7 h-7 rounded-lg bg-surface-2 hover:bg-surface-2 flex items-center justify-center text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                               <ChevronRight className="rtl-mirror" size={12} aria-hidden="true" />
                             </button>
                           </div>
@@ -16640,7 +17202,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             </div>
                             <div className="grid grid-cols-2 gap-3">
                               <TextField form="time" value={ttStart} onChange={setTtStart} label={t('spaces.timetableStart')} size="sm" />
-                              <TextField form="time" value={ttEnd} onChange={setTtEnd} label={t('spaces.timetableEnd')} size="sm" />
+                              <TextField form="time" value={ttEnd} onChange={setTtEnd} label={t('spaces.timetableEnd')} size="sm"
+                                error={ttStart && ttEnd && ttEnd <= ttStart ? t('spaces.absenceEndBeforeStart') : undefined} />
                             </div>
 
                             {/* Status selector */}
@@ -16714,7 +17277,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <Button
                               size="sm"
                               onClick={handleSave}
-                              disabled={!ttSubject.trim()}
+                              disabled={!ttSubject.trim() || !ttStart || !ttEnd || ttEnd <= ttStart}
                               className="flex-1 text-xs"
                             >
                               {editingEntry ? t('common.save') : t('spaces.timetableAddEntry')}
@@ -17521,29 +18084,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         </AdaptiveSheet>
       )}
 
-{/* 1714: Nur beim ANHEBEN der unteren Grenze — dort fällt ein
-          Mitglied heraus (`spaceFskDenial` prüft bei 'traffic' die
-          Untergrenze). Nach oben sperrt es das Finden, nicht das
-          Drinbleiben; dort gibt es nichts zu bestätigen.
-
-          Ein Dialog und keine Warn-Box: die Folge tritt genau einmal ein,
-          beim Bestätigen. Eine Box daneben stünde dauerhaft da und wäre
-          beim zweiten Besuch Tapete (0.1.12).
-
-          Nicht `destructive` — es ist eine Einstellung, keine Löschung.
-          Und KEINE Zahl („3 Mitglieder verlieren den Zugang"): dieses Gerät
-          kennt die Stufen der anderen Mitglieder nicht, und eine geratene
-          Zahl ist schlimmer als keine (**A17**). */}
-      <ConfirmDialog
-        open={spaceFskRaiseAsk !== null}
-        onOpenChange={(o) => { if (!o) setSpaceFskRaiseAsk(null); }}
-        title={t("spaces.spaceFskRaiseTitle", { level: spaceFskRaiseAsk ?? 0 })}
-        description={t("spaces.spaceFskRaiseBody", { level: spaceFskRaiseAsk ?? 0 })}
-        confirmLabel={t("spaces.spaceFskRaiseConfirm", { level: spaceFskRaiseAsk ?? 0 })}
-        cancelLabel={t("common.cancel")}
-        onConfirm={() => { void applySpaceFskRange(); }}
-      />
-
             {/* ── 180e: RAUM LÖSCHEN — Sicherheitsabfrage (Modul 6.2) ──
           Stufe 1: einfache Bestätigung. Hängen Unter-Räume dran, nennt sie die
           Anzahl und „Weiter\" führt zu Stufe 2 (Doppel-Bestätigung „Willst du es
@@ -18233,7 +18773,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         form="list"
                         options={memberPool.map(m => ({
                           value: m.deviceId,
-                          label: `${memberDisplayName(m)} · ${t(`spaces.role_${m.role}`)}`,
+                          label: `${memberDisplayName(m)} · ${t(`spaces.role_${m.role}`, m.role)}`,
                         }))}
                         value={[...roomMemberIds]}
                         onChange={ids => setRoomMemberIds(new Set(ids))}
@@ -18417,7 +18957,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <Button
                     variant="secondary"
                     disabled={revokeNodeBusy}
-                    onClick={() => setRevokeNodeId(null)}
+                    onClick={() => { setRevokeNodeId(null); setRevokeNodeError(null); }}
                     className="flex-1 text-fg-muted"
                   >
                     {t('common.cancel')}

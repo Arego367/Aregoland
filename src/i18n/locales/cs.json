@@ -3795,7 +3795,6 @@
     "publicUrlStatusActive": "Aktivní",
     "publicUrlStatusRejected": "Žádost zamítnuta",
     "publicUrlStatusRejectedHint": "Můžeš podat novou žádost.",
-    "visibilityLockedByUrl": "Tento dům má veřejnou URL — viditelnost už nelze snížit. Pokud to chceš, smaž dům.",
     "publicUrlCopyUrl": "Kopírovat URL",
     "publicUrlOpenWeb": "Otevřít na webové stránce",
     "publicUrlNotPublicHint": "Nejdřív nastav dům jako plně veřejný, pak můžeš požádat o URL.",

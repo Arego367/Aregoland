@@ -249,6 +249,20 @@ export async function acceptSpaceBundleFrame(
   // Our own frame echoed back: nothing to learn, and answering it would make
   // this device talk to itself.
   if (!myDeviceId || data.responderId === myDeviceId) return NOTHING;
+  // 2945: only a device of THIS house, by our own roster. The server keeps the
+  // meta room to members, but that is its fence, not ours (**S17**): without
+  // this line every announcer on the line — a guest the server still lets in,
+  // a stale socket — would get our bundle back and a session into this device.
+  // A joiner we do not list yet is not lost: its bundle also rides in the
+  // founder's roster (`computeBestMemberBundles`), and it announces again on
+  // its next opening. Loaded lazily — `spaces-domain` imports this module.
+  try {
+    const domain = await import("@/app/lib/spaces-domain");
+    const house = domain.loadSpaces().find((s) => s.id === expectedSpaceId);
+    if (!house || !domain.isSpaceMemberDevice(house.members, data.responderId)) return NOTHING;
+  } catch {
+    return NOTHING;
+  }
   // The expected id is the name the SERVER checked against the proven session
   // (1273), never something out of the bundle — the gate below does the rest.
   const res = await learnPeerBundleOffer(data.responderId, {

@@ -110,9 +110,10 @@ export function spaceIndexWriteCanonical(
 /**
  * Stellt einen Schreib-Nachweis über den eigenen Konto-Schlüssel aus. Liefert
  * `null`, wenn nicht unterschrieben werden kann (kein Konto-Schlüssel, keine
- * Beglaubigung) — der Datensatz wird dann trotzdem LOKAL gespeichert und auch
- * gesendet (Geräte vor 1051b nehmen ihn an), er kommt nur bei einem
- * aktualisierten Mitglied nicht mehr durch.
+ * Beglaubigung) — der Datensatz wird dann trotzdem LOKAL gespeichert, aber kein
+ * aktuelles Mitglied nimmt ihn an: er bleibt lokal, bis dieses Gerät wieder
+ * unterschreibt (`backfillOwnWriteProofs`). Der Index meldet das
+ * (`SPACE_INDEX_UNSIGNED_EVENT`), statt es zu verschweigen.
  *
  * `allowTouch` bleibt aus — wie beim Lösch-Nachweis: eine Datei anlegen oder
  * umbenennen ist eine gewöhnliche Bedien-Aktion und soll kein

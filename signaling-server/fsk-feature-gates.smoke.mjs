@@ -323,7 +323,8 @@ async function run() {
     });
 
     await check('Einladungscode: abgewiesener Code ist nicht einlösbar', async () => {
-      const r = await fetch(`${BASE}/invite/TTT222`);
+      // 2945t: the lookup needs a proven session; an anonymous one gets 401.
+      const r = await fetch(`${BASE}/invite/TTT222`, { headers: { 'x-session-token': tokens.adult } });
       assertEq(r.status, 404, 'status');
     });
 
@@ -401,14 +402,14 @@ async function run() {
     });
 
     // ── 3) Haus-Verkehr / Bestand — Stufe des Hauses ─────────────────────────
-    // Das ist die Stelle, an der ein Konto den Zugang zu einem Haus über seiner
-    // Stufe VERLIERT (Katalog: „der Zugang endet, die Stufe bleibt").
-    await check('Bestand: FSK-6-Konto bekommt keinen Sync im 18er-Haus', async () => {
-      const { status, json } = await post('/space-sync', {
+    // 2945ai (Aras 2943af): wer im Haus ist, bleibt drin — auch unter dessen
+    // Stufe (das Kind, das sein Verwalter hineingebracht hat). Die Stufe sperrt
+    // nur das Finden und das Hineinkommen, nicht den Haus-Verkehr.
+    await check('2945ai: FSK-6-Konto synct im 18er-Haus weiter', async () => {
+      const { status } = await post('/space-sync', {
         target_user_id: adult.id, space_id: ADULT_SPACE, enc: 'opaker-envelope',
       }, { 'x-session-token': tokens.kid });
-      assertEq(status, 403, 'status');
-      assertEq(json?.error, 'fsk_zu_niedrig', 'Fehlergrund');
+      assertEq(status, 200, 'status');
     });
 
     await check('Bestand: dasselbe Konto synct im 6er-Haus weiter', async () => {
@@ -457,19 +458,6 @@ async function run() {
         target_user_id: adult.id, space_id: GAP_SPACE, enc: 'opaker-envelope',
       }, { 'x-session-token': tokens.guardian });
       assertEq(status, 200, 'status');
-    });
-
-    // Und nach UNTEN bleibt auch am Verkehrs-Tor alles scharf: der Bestands-Satz
-    // („der Zugang endet, die Stufe bleibt") ist unberührt. Ein FSK-6-Konto am
-    // 18er-Haus prüft das oben schon; hier die Untergrenze am Lücken-Haus, die
-    // bei {0,6,12} auf 0 liegt und darum niemanden aussperrt — geprüft wird also,
-    // dass die Lockerung NICHT auf das 18er-Haus abfärbt.
-    await check('1133h: Verkehr — FSK 6 bleibt am 18er-Haus draußen', async () => {
-      const { status, json } = await post('/space-sync', {
-        target_user_id: adult.id, space_id: ADULT_SPACE, enc: 'opaker-envelope',
-      }, { 'x-session-token': tokens.kid });
-      assertEq(status, 403, 'status');
-      assertEq(json?.error, 'fsk_zu_niedrig', 'Fehlergrund');
     });
 
     // Ein privates Haus kennt der Server nicht — dort gibt es keine Stufe zu

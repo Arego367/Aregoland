@@ -22,11 +22,14 @@
 //   K4  Helfer: ein Fremder, der sich als Helfer eines fremden Hauses meldet,
 //       bekommt keine Kopie — weder aus einem offenen Kanal noch aus der Meta-
 //       Leitung. Gegenrichtung: der Helfer eines Mitglieds bekommt sie.
-//   K5  Die Zusage: ein Admin nimmt auf, das Gründer-Gerät ist NICHT online —
+//   K5  Die Zusage: der Gründer nimmt auf, kein Gründer-Gerät ist online —
 //       der Aufgenommene kommt sofort in den Willkommens-Kanal und bekommt dort
-//       Verkehr.
-//   K6  Die Zusage trägt nur, wenn der Zusagende selbst zum Haus gehört, und
-//       nicht für einen Gebannten.
+//       Verkehr. 2945: die Zusage eines ADMINS (eines Mitglieds) trägt ihn
+//       NICHT ein — sie ist bis zur nächsten Publikation des Gründers nur
+//       vorgemerkt (der Server kennt keine Rollen).
+//   K6  Die Zusage trägt nur, wenn der Zusagende der Gründer ist, und nicht
+//       für einen Gebannten (2945: die Zusage an einen Gebannten wird schon an
+//       der Antwort abgewiesen, 403 space_banned).
 //   K7  Die nächste Publikation des Gründers ist wieder allein die Wahrheit:
 //       wen sie nicht nennt, der ist draußen — auch nach einer Zusage.
 //   K8  Ein Haus, dessen Gründer noch nie publiziert hat: die Zusage legt die
@@ -382,8 +385,19 @@ db.run(`INSERT OR REPLACE INTO eudi_identity_link (eudi_hash, device_id, is_sepa
   await gehOffline(gruenderZweit);
 
   aufbau(await anfrage(frisch, HAUS, admin) === 200, 'K5: die Beitrittsanfrage an den Admin steht');
-  const antwort = await zusage(admin, frisch, HAUS);
-  aufbau(antwort === 200, `K5: der Admin sagt zu (HTTP ${antwort})`);
+  const antwortAdmin = await zusage(admin, frisch, HAUS);
+  aufbau(antwortAdmin === 200, `K5: der Admin sagt zu (HTTP ${antwortAdmin})`);
+  // 2945: Ein Mitglied (Admin oder nicht — der Server kennt keine Rollen)
+  // schreibt niemanden in die Server-Liste. Die Zusage ist zugestellt, die
+  // Liste wartet auf die Publikation des Gründers.
+  const nachAdmin = await versuch(frisch, GLOBAL);
+  expect(!nachAdmin.joined, 'K5 die Zusage eines Mitglieds (Admin) trägt NICHT in die Server-Liste ein');
+
+  // Der Antragsteller fragt erneut, diesmal beim Gründer — die beantwortete
+  // Zeile weicht der neuen Anfrage.
+  aufbau(await anfrage(frisch, HAUS, gruender) === 200, 'K5: die Beitrittsanfrage an den Gründer steht');
+  const antwort = await zusage(gruender, frisch, HAUS);
+  aufbau(antwort === 200, `K5: der Gründer sagt zu, ohne angemeldetes Gerät (HTTP ${antwort})`);
 
   const m = await leitung(mitglied);
   aufbau((await tritt(m, GLOBAL)).joined, 'K5: ein Mitglied sitzt im Willkommens-Kanal');
@@ -408,10 +422,11 @@ db.run(`INSERT OR REPLACE INTO eudi_identity_link (eudi_hash, device_id, is_sepa
   expect(!k.joined, 'K6 die Zusage eines Fremden bringt niemanden hinein');
 
   // Ein Mitglied sagt einem zu, der zwischen Anfrage und Zusage gebannt wurde.
-  aufbau(await anfrage(gebanntNeu, HAUS, admin) === 200, 'K6: die Anfrage des später Gebannten steht');
+  aufbau(await anfrage(gebanntNeu, HAUS, gruender) === 200, 'K6: die Anfrage des später Gebannten steht');
   db.run(`INSERT INTO aregoland_space_bans (id, space_id, device_id, reason, set_by, set_at, status)
           VALUES (?, ?, ?, '', ?, ?, 'active')`, ['ban-1670', HAUS, gebanntNeu.id, gruender.id, new Date().toISOString()]);
-  aufbau(await zusage(admin, gebanntNeu, HAUS) === 200, 'K6: der Admin sagt dem Gebannten zu');
+  const zuGebannt = await zusage(gruender, gebanntNeu, HAUS);
+  expect(zuGebannt === 403, `K6 die Zusage an einen inzwischen Gebannten wird abgewiesen (HTTP ${zuGebannt})`);
   const zeile = db.exec(`SELECT reader_ids FROM space_channel_acl WHERE space_id = ? AND channel_id = '__call__'`, [HAUS]);
   const leser = JSON.parse(zeile[0].values[0][0]);
   expect(leser.includes(frisch.id), 'K6 ANKER: der in K5 Aufgenommene steht in der Liste');

@@ -3795,7 +3795,6 @@
     "publicUrlStatusActive": "Aktivno",
     "publicUrlStatusRejected": "Prošnja zavrnjena",
     "publicUrlStatusRejectedHint": "Lahko vložiš novo prošnjo.",
-    "visibilityLockedByUrl": "Ta hiša ima javni URL — vidnosti ni več mogoče zmanjšati. Če to želiš, izbriši hišo.",
     "publicUrlCopyUrl": "Kopiraj URL",
     "publicUrlOpenWeb": "Odpri na spletni strani",
     "publicUrlNotPublicHint": "Najprej nastavi hišo na povsem javno, nato lahko zaprosiš za URL.",

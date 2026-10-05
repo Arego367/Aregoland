@@ -45,7 +45,7 @@
  * bei S9 und S16, und kein Wort darüber hinaus.
  */
 import { APP_LOCK_STATE_EVENT, isAppLockedNow } from '@/app/auth/app-lock';
-import { loadMyDownloadKey } from '@/app/lib/space-download-entitlements';
+import { loadMyDownloadKey, requestDownloadEntitlements } from '@/app/lib/space-download-entitlements';
 import {
   fetchSpaceDownloadCipher,
   fetchSpaceDownloadChunk,
@@ -300,9 +300,16 @@ export async function openBoundDownload(
   wireLockWatcher();
   if (isAppLockedNow()) throw new AppLockedError();
 
-  // Zuerst die Berechtigung: ohne sie holen wir gar nichts erst herunter.
-  const entryKey = await loadMyDownloadKey(entry.spaceId, entry.id);
-  if (!entryKey) throw new NoEntitlementError();
+  // Zuerst die Berechtigung: ohne sie holen wir gar nichts erst herunter. Sie
+  // muss auf die Schlüssel-Generation lauten, die der Datensatz nennt — eine
+  // ältere (die Datei wurde mit neuem Schlüssel ersetzt) zählt nicht. Dann
+  // fragen wir die aktuelle nach, statt mit dem alten Schlüssel die heile
+  // Ablage für „falsche Bytes" zu halten und wegzuwerfen.
+  const entryKey = await loadMyDownloadKey(entry.spaceId, entry.id, entry.entryKeyId);
+  if (!entryKey) {
+    void requestDownloadEntitlements(entry.spaceId).catch(() => {});
+    throw new NoEntitlementError();
+  }
 
   const plan = downloadChunkPlan(entry);
 
@@ -562,6 +569,19 @@ async function gatherWhole(
   }).catch(() => null);
   const evicted = !stored && wasKeptOnDevice(entry.spaceId, entry.id);
 
+  let plain: ArrayBuffer | null = null;
+  if (stored) {
+    try {
+      plain = await decryptSpaceDownloadBytes({ entry, stored, entryKey });
+    } catch {
+      // Die Kopie auf dem Gerät geht nicht auf, obwohl Schlüssel-Generation und
+      // Inhalt-Hash zum Datensatz passen: sie ist beschädigt. Weg damit und aus
+      // dem Haus neu holen — sonst scheiterte jedes Öffnen an derselben Kopie.
+      await dropVaultEntry(entry.spaceId, entry.id).catch(() => {});
+      stored = null;
+    }
+  }
+
   if (!stored) {
     fromDevice = false;
     void ensureStoragePersisted().catch(() => {});
@@ -571,7 +591,7 @@ async function gatherWhole(
 
   // Aufmachen (mit Hash-Gegenrechnung) BEVOR abgelegt wird: was nicht aufgeht
   // oder andere Bytes trägt, soll gar nicht erst auf dem Gerät liegen bleiben.
-  const plain = await decryptSpaceDownloadBytes({ entry, stored, entryKey });
+  if (!plain) plain = await decryptSpaceDownloadBytes({ entry, stored, entryKey });
 
   if (!fromDevice) {
     // Kein Platz (`VaultFullError`) oder ein zickiger Speicher hält das Ansehen

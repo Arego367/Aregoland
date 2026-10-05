@@ -17,8 +17,10 @@
 //   5. Verwalter stimmt zu (signiert)          → 200, Anfrage steht beim Gründer.
 //   6. Fremd signierte Zustimmung              → 403 invalid_signature.
 //   7. Nicht-Verwalter stimmt zu               → 403 not_guardian.
-//   8. Haus ÜBER der Stufe des Kindes          → 403 fsk_zu_niedrig — der
-//      Verwalter kann sein Kind nicht hochheben (**R1**, G1).
+//   8. Haus ÜBER der Stufe des Kindes          → 200 — 2945ak (Aras 2943af):
+//      der Verwalter kann sein Kind in ein höheres Haus bringen. Der ganze
+//      Weg (Code, Gründer-Zusage, ab 12, Kinder-Haus nach oben zu) steht in
+//      `space-guardian-way-in.smoke.mjs`.
 //   9. Veralteter Zeitstempel                  → 400 timestamp_expired.
 //  10. Ab FSK 12: /join-request 200, und der Verwalter-Weg ist zu
 //      (403 child_self_verified) — das Kind entscheidet selbst.
@@ -230,13 +232,12 @@ try {
   assertEq(notGuardian.status, 403, '7a Nicht-Verwalter → 403');
   assertEq(notGuardian.json?.error, 'not_guardian', '7b → not_guardian');
 
-  // ── 8) Der Verwalter kann sein Kind NICHT über dessen Stufe heben ─────────
-  const tooOld = await post('/child-settings/approve-space-join',
+  // ── 8) 2945ak: Der Verwalter bringt sein Kind in ein höheres Haus ─────────
+  const above = await post('/child-settings/approve-space-join',
     await signApproveSpaceJoin(guardian, childId, SPACE_ADULT, founder.id));
-  assertEq(tooOld.status, 403, '8a Haus über der Stufe des Kindes → 403');
-  assertEq(tooOld.json?.error, 'fsk_zu_niedrig', '8b → fsk_zu_niedrig');
-  assertEq((await listJoinRequests()).some(r => r.space_id === SPACE_ADULT), false,
-    '8c keine Anfrage im Erwachsenen-Haus entstanden');
+  assertEq(above.status, 200, '8a Haus über der Stufe des Kindes → 200 über den Verwalter');
+  assertEq((await listJoinRequests()).some(r => r.user_id === childId && r.space_id === SPACE_ADULT), true,
+    '8b die Anfrage steht beim Gründer');
 
   // ── 9) Veralteter Zeitstempel ─────────────────────────────────────────────
   const stale = await signApproveSpaceJoin(guardian, childId, SPACE_OPEN, founder.id);

@@ -234,6 +234,19 @@ const grantV2 = await createRoleMatrixGrant({
     "Replay eines älteren echten Nachweises → verliert per LWW");
 }
 
+// (d2) 2945: the local grant no longer fits the local matrix (changed since) —
+// it still is the time floor. Before, `localFits === false` let ANY older
+// signed matrix back in.
+{
+  const res = await resolveIncomingRoleMatrix({
+    ...base, localCustomRoles: MATRIX_TAMPERED, localGrant: grantV2,
+    incomingCustomRoles: MATRIX, incomingGrant: grant, now: T0 + 2 * DAY,
+  });
+  ok(res.via === "local" && canonicalRoleMatrix(res.customRoles) === canonicalRoleMatrix(MATRIX_TAMPERED),
+    "older signed matrix against a non-fitting but newer local grant → not replayed");
+  ok(res.roleMatrix === grantV2, "the non-fitting local grant stays on the house as the time floor");
+}
+
 // (e) BESTANDS-Haus: lokal noch ohne Nachweis, Gegenseite auch → nichts geht verloren.
 {
   const res = await resolveIncomingRoleMatrix({

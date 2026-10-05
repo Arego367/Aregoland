@@ -140,6 +140,68 @@ export async function signalDecrypt(
 }
 
 /**
+ * 2945: The sender's libsignal identity key out of a PreKeyWhisperMessage
+ * (type 3), read BEFORE anything is decrypted or stored.
+ *
+ * Why this exists: libsignal-protocol-typescript 0.0.16 calls
+ * `isTrustedIdentity` in `processV3` without `await` — the returned Promise is
+ * always truthy, so the receive side never refuses a first-contact identity
+ * key, and a type-3 message even replaces an existing session for the same
+ * address. Whoever needs to know WHO opened a session must therefore compare
+ * the identity key in the message with a key it already trusts for that id
+ * (the self-certifying learned bundle, `peer-bundle-store`) — before the
+ * library touches the session store.
+ *
+ * Wire form: one version byte, then the protobuf `PreKeyWhisperMessage`
+ * (field 3 = identityKey, length-delimited). Only the fields this needs are
+ * understood; anything malformed gives `null`.
+ */
+export function preKeyMessageIdentityKey(body: string | Uint8Array): Uint8Array | null {
+  let bytes: Uint8Array;
+  try {
+    bytes = typeof body === 'string' ? binaryStringToBytes(body) : body;
+  } catch {
+    return null;
+  }
+  if (!bytes || bytes.length < 2) return null;
+  let pos = 1; // skip the version byte
+  const readVarint = (): number | null => {
+    let result = 0;
+    let shift = 0;
+    while (pos < bytes.length && shift <= 28) {
+      const b = bytes[pos++];
+      result += (b & 0x7f) * 2 ** shift;
+      if ((b & 0x80) === 0) return result;
+      shift += 7;
+    }
+    return null;
+  };
+  let found: Uint8Array | null = null;
+  while (pos < bytes.length) {
+    const tag = readVarint();
+    if (tag === null) return null;
+    const field = Math.floor(tag / 8);
+    const wire = tag & 7;
+    if (wire === 0) {
+      if (readVarint() === null) return null;
+    } else if (wire === 2) {
+      const len = readVarint();
+      if (len === null || pos + len > bytes.length) return null;
+      if (field === 3) found = bytes.slice(pos, pos + len);
+      pos += len;
+    } else if (wire === 1) {
+      pos += 8;
+    } else if (wire === 5) {
+      pos += 4;
+    } else {
+      return null;
+    }
+  }
+  if (pos !== bytes.length) return null;
+  return found;
+}
+
+/**
  * Verschlüsselt Bytes für den Peer und liefert den Chiffretext als Bytes — für
  * den schlanken Umschlag am Datenkanal (`wire-frame.ts`). Derselbe Cipher, derselbe
  * Ratchet-Schritt wie `signalEncrypt`; nur Ein- und Ausgabe sind keine Zeichenketten.

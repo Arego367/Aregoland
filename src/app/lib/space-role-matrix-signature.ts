@@ -469,7 +469,19 @@ export async function resolveIncomingRoleMatrix(args: {
       now,
       grandfathered: true,
     });
-    return { customRoles: localList, ...(ok ? { roleMatrix: args.localGrant } : {}), via: "local" };
+    // 2945: a local grant that no longer fits (old founder, matrix changed
+    // locally since) still stays on the house as the TIME FLOOR — otherwise it
+    // would be dropped at the first sync and an older signed matrix could be
+    // replayed at the next one. Carrying it is harmless: `roleMatrixIsCurrent`
+    // says "re-sign" for it, and every receiver checks it against the matrix.
+    const floor = args.localGrant;
+    const keepFloor = !ok && !!floor && floor.v === 1 && floor.space_id === args.spaceId
+      && typeof floor.updated_at === "number" && Number.isFinite(floor.updated_at);
+    return {
+      customRoles: localList,
+      ...(ok || keepFloor ? { roleMatrix: args.localGrant } : {}),
+      via: "local",
+    };
   };
 
   const incoming = args.incomingGrant;
@@ -481,6 +493,17 @@ export async function resolveIncomingRoleMatrix(args: {
     && typeof args.localGrant.updated_at === "number"
     && canonicalRoleMatrix(localList) === args.localGrant.matrix;
   if (localFits && incoming.updated_at <= (args.localGrant as RoleMatrixGrant).updated_at) {
+    return keepLocal();
+  }
+  // 2945: Auch ein lokaler Nachweis, der nicht mehr zur lokalen Matrix passt
+  // (vom abgelösten Gründer, oder die Matrix wurde seither lokal geändert),
+  // bleibt die UNTERGRENZE der Zeit. Sonst ließ sich jede ältere, längst
+  // überholte unterschriebene Matrix wieder einspielen, sobald der lokale Stand
+  // nicht „passte" — ein Rechte-Rückbau per Wiederholung.
+  const floorGrant = args.localGrant;
+  if (floorGrant && floorGrant.space_id === args.spaceId
+    && typeof floorGrant.updated_at === "number" && Number.isFinite(floorGrant.updated_at)
+    && incoming.updated_at <= floorGrant.updated_at) {
     return keepLocal();
   }
   const incomingList = Array.isArray(args.incomingCustomRoles) ? args.incomingCustomRoles : [];

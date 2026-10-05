@@ -43,11 +43,23 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
 // an. Der Gründer muss also VOR dem Start feststehen — seine Stufe kommt per
 // Hand-Freischaltung, sonst scheitert schon der Anker-Weg am Alters-Riegel.
 const founderIdentity = await generateIdentity();
+// 2945o: every anchored house is gated by its level ({18}) — the house's
+// devices need a level from the manual list, read at start, so they are
+// created here instead of in run().
+const helperIdentity = await generateIdentity();
+const senderIdentity = await generateIdentity();
+const callerIdentity = await generateIdentity();
+const caller2Identity = await generateIdentity();
+const probe1Identity = await generateIdentity(); // frisches Helfer-Gerät, eigener Schlüssel
+const helper2Identity = await generateIdentity(); // frisches Helfer-Gerät, eigener Schlüssel
 
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
   env: {
     ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
-    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [founderIdentity.deviceId]: 18 }),
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify(Object.fromEntries(
+      [founderIdentity, helperIdentity, senderIdentity, callerIdentity, caller2Identity, probe1Identity, helper2Identity]
+        .map((x) => [x.deviceId, 18]),
+    )),
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -209,7 +221,6 @@ async function run() {
 
   const SPACE = gebundeneHausKennung(founderIdentity.deviceId, 'sp-helper-50');
   const CHAN = `space-chat:${SPACE}:ch-general`;
-  const helperIdentity = await generateIdentity();
   const helperId = helperIdentity.deviceId;
 
   // — 1. helper_sub vor Auth → not_authenticated —
@@ -252,11 +263,6 @@ async function run() {
   const founder = founderIdentity.deviceId;
   await (await authUser(founder, founderIdentity)); // pubkey registrieren
   await verankereHaus(BASE, SPACE, founder, founderIdentity);
-  const senderIdentity = await generateIdentity();
-  const callerIdentity = await generateIdentity();
-  const caller2Identity = await generateIdentity();
-  const probe1Identity = await generateIdentity(); // frisches Helfer-Gerät, eigener Schlüssel
-  const helper2Identity = await generateIdentity(); // frisches Helfer-Gerät, eigener Schlüssel
   await publiziereAnwesenheitsListe(BASE, SPACE, founder, founderIdentity, [
     helperId, senderIdentity.deviceId, callerIdentity.deviceId, caller2Identity.deviceId,
     probe1Identity.deviceId, helper2Identity.deviceId,

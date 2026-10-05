@@ -163,6 +163,34 @@ function applyLastSeen(spaceId: string, deviceId: string, lastSeenIso: string): 
 export interface MarkVisitedResult {
   stamped: boolean;
   announcedTo: string | null;
+  /**
+   * 2945: resolves to `true` once the founder's copy is posted, `false` when
+   * the send failed (and the local stamp was rolled back). Absent when nothing
+   * was sent.
+   */
+  sent?: Promise<boolean>;
+}
+
+/**
+ * 2945: Rolls the own stamp back after a failed send — only while the roster
+ * entry still carries exactly that stamp. Without it the fresh local stamp
+ * held the next attempt back for a whole {@link MEMBER_SEEN_REFRESH_MS},
+ * although the founder never got it; now the next opening sends again.
+ */
+function rollBackLastSeen(spaceId: string, memberId: string, stamp: string, prev: string | undefined): void {
+  const spaces = readRawSpaces();
+  const idx = spaces.findIndex(s => s?.id === spaceId);
+  if (idx < 0) return;
+  const members: SpaceMember[] = spaces[idx].members ?? [];
+  const mIdx = members.findIndex(m => m?.deviceId === memberId);
+  if (mIdx < 0 || members[mIdx].lastSeen !== stamp) return;
+  const { lastSeen: _drop, ...rest } = members[mIdx];
+  void _drop;
+  const nextMembers = members.slice();
+  nextMembers[mIdx] = (prev ? { ...rest, lastSeen: prev } : rest) as SpaceMember;
+  const next = spaces.slice();
+  next[idx] = { ...next[idx], members: nextMembers };
+  writeRawSpaces(next);
 }
 
 /**
@@ -173,10 +201,9 @@ export interface MarkVisitedResult {
  * der Gründer, entfällt das Senden — mein Stempel reist mit meinem ohnehin
  * fahrenden Heartbeat-Sync an alle.
  *
- * Fehlgeschlagenes Senden (Gründer offline, kein Server-Puffer) wird NICHT
- * nachgehalten: der nächste Öffnen-Vorgang nach Ablauf des Takts versucht es
- * erneut. Ein Lebenszeichen, das eine Runde später ankommt, ist bei einer
- * Anzeige in Wochen/Monaten belanglos.
+ * Fehlgeschlagenes Senden (Gründer nicht erreichbar, keine Sitzung) nimmt den
+ * lokalen Stempel wieder zurück (2945), damit das nächste Öffnen es erneut
+ * versucht, statt einen ganzen Takt lang zu glauben, es sei angekommen.
  */
 export function markSpaceVisited(spaceId: string): MarkVisitedResult {
   const nothing: MarkVisitedResult = { stamped: false, announcedTo: null };
@@ -202,6 +229,7 @@ export function markSpaceVisited(spaceId: string): MarkVisitedResult {
   if (now - stampMs(me.lastSeen) < MEMBER_SEEN_REFRESH_MS) return nothing;
 
   const lastSeen = new Date(now).toISOString();
+  const prevSeen = me.lastSeen;
   if (!applyLastSeen(spaceId, memberId, lastSeen)) return nothing;
 
   const founderId = space.founderId;
@@ -212,8 +240,14 @@ export function markSpaceVisited(spaceId: string): MarkVisitedResult {
     device_id: memberId,
     last_seen: lastSeen,
   };
-  sendSpaceSync(founderId, message).catch(() => { /* offline — nächstes Öffnen */ });
-  return { stamped: true, announcedTo: founderId };
+  const sent = sendSpaceSync(founderId, message)
+    .then(res => res.ok === true)
+    .catch(() => false)
+    .then((ok) => {
+      if (!ok) rollBackLastSeen(spaceId, memberId, lastSeen, prevSeen);
+      return ok;
+    });
+  return { stamped: true, announcedTo: founderId, sent };
 }
 
 // ── Empfangen ────────────────────────────────────────────────────────────────

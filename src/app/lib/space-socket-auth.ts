@@ -79,11 +79,6 @@ async function buildAuthFrame(identity: UserIdentity): Promise<Record<string, un
   };
 }
 
-/** Nur für Tests/Abmeldung: den zwischengespeicherten Nachweis wegwerfen. */
-export function resetSpaceSocketAuthCache(): void {
-  resetOwnershipProof();
-}
-
 /**
  * Meldet die Leitung an und ruft `onReady` genau einmal, sobald die Sitzung
  * NACHGEWIESEN steht. Kommt kein Nachweis zustande, weist der Server ihn ab

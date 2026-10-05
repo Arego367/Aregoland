@@ -256,6 +256,14 @@ export async function verifySpaceDownloadSeal(
     contentHash?: string;
     sizeBytes?: number;
     access?: SpaceDownloadAccess;
+    /**
+     * Erwarteter Datei-Name und erwartete Fassung (die Felder des Datensatzes).
+     * Das Siegel bindet beide; ohne den Vergleich bliebe ein Siegel gültig,
+     * während der Datensatz daneben einen anderen Namen oder eine andere
+     * Fassung behauptet. Fehlt die Angabe, wird nicht verglichen.
+     */
+    fileName?: string;
+    version?: string;
     knownDelegations?: readonly RoleDelegation[];
     now?: number;
     grandfathered?: boolean;
@@ -274,6 +282,8 @@ export async function verifySpaceDownloadSeal(
   if (s.access !== 'open' && s.access !== 'bound') return false;
   if (expected.access && s.access !== expected.access) return false;
   if (typeof s.file_name !== "string" || typeof s.version !== "string") return false;
+  if (expected.fileName !== undefined && s.file_name !== expected.fileName) return false;
+  if (expected.version !== undefined && s.version !== expected.version) return false;
   if (typeof s.sealed_at !== "string") return false;
   const at = Date.parse(s.sealed_at);
   if (!Number.isFinite(at)) return false;

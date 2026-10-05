@@ -32,7 +32,10 @@
 //   Q3. Der Server deckelt die Laufzeit auf 2 Minuten, auch wenn 30 Tage
 //       gewünscht waren.
 //   Q4. Eine selbst gewählte KÜRZERE Frist bleibt (der Deckel wirkt nur nach oben).
-//   Q5. Einmal-Verwendung: erster GET löst auf, zweiter GET → 404.
+//   Q5. Einmal-Verwendung (2945): ein GET verbraucht nichts mehr (zweiter GET
+//       → 200); verbraucht wird der Code von der Beitrittsanfrage, die ihn
+//       trägt (`invite_code`) — eine Anfrage an einen anderen Adressaten
+//       verbraucht ihn nicht, die passende schon; danach GET → 404.
 //   Q6. Normales Haus: Kurzcode weiter erlaubt, Laufzeit und single_use
 //       unverändert wie geschickt.
 //   Q7. Auch ein normales Haus darf den langen Token nehmen — der Server ersetzt
@@ -61,6 +64,7 @@ import { dirname, resolve } from 'path';
 import Database from 'better-sqlite3';
 import { makeIdentity, online, signInviteCreate } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
+import { signiere } from './test-space-anchor.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -170,8 +174,21 @@ async function mint(spaceId, code, extra = {}, ident = founderIdent) {
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 
+// 2945t: the lookup needs a proven session (the FSK gate must know who asks).
+// The looker-up is the twelve-year-old: he is who the QR rule is for, and his
+// level stands in the kid house's set, so the entry door lets him through at
+// every house this run looks up. A server restart kills the tokens — he signs
+// in again after it (`lookupOnline`).
+let lookupToken = null;
+async function lookupOnline() {
+  lookupToken = null;
+  sockets.push(await online(TEST_PORT, kindIdent, { onAuthOk: (m) => { lookupToken = m.session_token ?? null; } }));
+  if (!lookupToken) throw new Error('kein session_token aus auth_ok — Testaufbau kaputt');
+}
 async function getInvite(code) {
-  const r = await fetch(`${BASE}/invite/${encodeURIComponent(code)}`);
+  const r = await fetch(`${BASE}/invite/${encodeURIComponent(code)}`, {
+    headers: lookupToken ? { 'x-session-token': lookupToken } : {},
+  });
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 
@@ -196,7 +213,8 @@ try {
   // 1133j: Auch die gestuften Konten einmal anmelden — ohne das läse
   // `getAccountFsk` eine 0 und der Alters-Riegel schlüge zu, bevor der hier
   // geprüfte QR-Riegel überhaupt sichtbar wird.
-  for (const i of [kindIdent, sechzehnIdent]) sockets.push(await online(TEST_PORT, i));
+  sockets.push(await online(TEST_PORT, sechzehnIdent));
+  await lookupOnline();
 
   // ── Block Q: Ausstellen ───────────────────────────────────────────────────
   console.log('\n[Q] Ausstellen');
@@ -226,9 +244,26 @@ try {
   assertEq((await mint(KID_SPACE, kurzToken, { expiresAt: kurz })).status, 200, 'Q4 angenommen');
   assertEq(row(kurzToken).expires_at, kurz, 'Q4 kürzere Frist unverändert');
 
-  // Q5: Einmal-Verwendung.
+  // Q5: Einmal-Verwendung — verbraucht von der Anfrage, nicht vom Lesen (2945).
   assertEq((await getInvite(kidToken)).status, 200, 'Q5 erster Scan löst auf');
-  assertEq((await getInvite(kidToken)).status, 404, 'Q5 zweiter Scan läuft ins Leere');
+  assertEq((await getInvite(kidToken)).status, 200, 'Q5 zweiter Scan verbraucht nichts (Lesen ist kein Verbrauch)');
+  const anfrage = async (gruenderId) => {
+    const ts = Date.now();
+    const r = await fetch(`${BASE}/join-request`, {
+      method: 'POST', headers: JSON_H,
+      body: JSON.stringify({
+        user_id: kindIdent.id, space_id: KID_SPACE, gruender_id: gruenderId, timestamp: ts, invite_code: kidToken,
+        signature: await signiere(kindIdent.priv, `join-request|${kindIdent.id}|${KID_SPACE}|${gruenderId}|${ts}`),
+        user_public_key_jwk: kindIdent.jwk,
+      }),
+    });
+    return r.status;
+  };
+  assertEq(await anfrage(sechzehnIdent.id), 200, 'Q5 Anfrage an einen anderen Adressaten steht');
+  assertTrue(row(kidToken) !== null, 'Q5 …und verbraucht den Code NICHT (Adressat passt nicht)');
+  assertEq(await anfrage(founderIdent.id), 200, 'Q5 Anfrage mit dem Code an den Aussteller steht');
+  assertEq(row(kidToken), null, 'Q5 …und verbraucht den Code');
+  assertEq((await getInvite(kidToken)).status, 404, 'Q5 danach läuft der Scan ins Leere');
 
   // Q6: normales Haus bleibt, wie es war.
   const normShort = nextShortCode();
@@ -260,6 +295,7 @@ try {
   child = startServer({ [LATE_SPACE]: [0, 6, 12] });
   await waitForReady();
   console.log('server mit Kinder-Freigabe für das Haus neu gestartet');
+  await lookupOnline();
 
   assertEq((await getInvite(bestandShort)).status, 404, 'B1 Alt-Kurzcode nicht mehr einlösbar');
   assertTrue(row(bestandShort) !== null, 'B2 Fehlversuch hat die Zeile nicht verbraucht');

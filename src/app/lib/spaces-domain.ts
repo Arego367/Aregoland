@@ -9,7 +9,7 @@ import type { ShareableName } from "@/app/lib/shareable-name";
 import { Home, School, Heart, Briefcase, Landmark, Globe, Wrench } from "lucide-react";
 import i18n from "@/i18n/i18n";
 import { isDeviceId } from "@/app/auth/crypto";
-import { loadIdentity } from "@/app/auth/identity";
+import { loadIdentity, normalizeAlId } from "@/app/auth/identity";
 import { resolveKnownMemberName, localContactNickname } from "@/app/lib/app-helpers";
 import { fskLevelsFromFloor, normalizeFskLevels, type FskLevel } from "@/app/auth/fsk";
 import type { FounderGoneAction } from "@/app/lib/space-founder-gone";
@@ -1676,6 +1676,137 @@ export function filterMembersForRecipient<M extends Pick<SpaceMember, "deviceId"
 }
 
 /**
+ * What the AUTHENTICATED sender of a `space_sync` may change on this device.
+ *
+ * Admission (`space-sync-admission.ts`) only asks whether the sender belongs to
+ * the house. Every member — a guest as well — then passed the whole payload:
+ * name, visibility, features, channel ACLs, room privacy masks, timetable and
+ * child schedule data. The roles that may edit those fields in the app are
+ * known locally, so the receiver asks the same question here, against its OWN
+ * roster and its own (signed, `roleMatrix`) custom roles — never against the
+ * body.
+ *
+ * - `founder`: the stored founder or one of his proven devices.
+ * - `admin`: holds the admin role in the local roster.
+ * - `self`: a device of MY own account (my phone pushing to my new PC). Its
+ *   copy is mine; it only holds what it has itself accepted.
+ * - otherwise the custom roles of the sender decide per field, mirroring the
+ *   checks in the settings screens (`memberGrantsPerm`, `canSeeSection`).
+ */
+export interface SpaceSyncSenderAuthority {
+  founder: boolean;
+  admin: boolean;
+  self: boolean;
+  /** Primary role of the sender in the local roster (`guest` when unknown). */
+  role: string;
+  perms: ReadonlySet<keyof CustomRole["permissions"]>;
+  sections: ReadonlySet<string>;
+}
+
+export function spaceSyncSenderAuthority(input: {
+  members: readonly SpaceMember[] | undefined;
+  customRoles: readonly CustomRole[] | undefined;
+  founderId: string | undefined;
+  senderDeviceId: string | undefined;
+  myDeviceId: string | undefined;
+}): SpaceSyncSenderAuthority {
+  const sender = input.senderDeviceId ?? "";
+  const members = input.members ?? [];
+  const senderMember = sender ? findSpaceMember(members, sender) : undefined;
+  const roles = senderMember ? memberRoleList(senderMember) : [];
+  const founderMember = input.founderId ? findSpaceMember(members, input.founderId) : undefined;
+  const founder = !!sender && (
+    sender === input.founderId
+    || (!!founderMember && memberHasDevice(founderMember, sender))
+    || roles.includes("founder")
+  );
+  const admin = roles.includes("admin");
+  const myMember = input.myDeviceId ? findSpaceMember(members, input.myDeviceId) : undefined;
+  const self = !!sender && !!input.myDeviceId && (
+    sender === input.myDeviceId || (!!myMember && memberHasDevice(myMember, sender))
+  );
+  const perms = new Set<keyof CustomRole["permissions"]>();
+  const sections = new Set<string>();
+  for (const cr of input.customRoles ?? []) {
+    if (!cr || !roles.includes(cr.name)) continue;
+    const p = cr.permissions;
+    if (!p) continue;
+    for (const [k, v] of Object.entries(p)) {
+      if (v === true) perms.add(k as keyof CustomRole["permissions"]);
+    }
+    if (p.viewSettings && Array.isArray(p.visibleSettingsSections)) {
+      for (const sec of p.visibleSettingsSections) if (typeof sec === "string") sections.add(sec);
+    }
+  }
+  const role = founder ? "founder" : (roles.length ? String(primaryRole(roles)) : "guest");
+  return { founder, admin, self, role, perms, sections };
+}
+
+/** The field groups of a `space_sync` that carry authority. */
+export type SpaceSyncGatedField =
+  | "identity" // name, description, template, color
+  | "tags"
+  | "visibility"
+  | "joinIdentity"
+  | "features"
+  | "restrictReactions"
+  | "channels"
+  | "rooms"
+  | "taskTemplates"
+  | "schedule" // timetable entries, school holidays, child schedule configs
+  | "founderGoneAction"
+  | "founderLastSeen"
+  | "attachmentCloudFolder";
+
+/**
+ * May this sender change `field`? Founder, admin and my own devices may change
+ * everything; everyone else only what one of his custom roles grants. A field
+ * that is not granted keeps its LOCAL value — the rest of the sync (posts,
+ * roster union, reward ledger) still applies.
+ */
+export function spaceSyncSenderMay(auth: SpaceSyncSenderAuthority, field: SpaceSyncGatedField): boolean {
+  if (auth.self || auth.founder) return true;
+  if (field === "founderGoneAction") return false;
+  // 2945 (2943c): the founder's last-seen stamp decides when succession may
+  // start; a plain member must not be able to push it (keep a gone founder
+  // "alive"). Founder, admin and own devices carry it on.
+  if (field === "founderLastSeen") return auth.admin;
+  if (auth.admin) return true;
+  switch (field) {
+    case "identity": return auth.sections.has("appearance");
+    case "tags": return auth.sections.has("tags");
+    case "visibility": return auth.sections.has("visibility");
+    case "joinIdentity": return auth.sections.has("joinIdentity");
+    case "restrictReactions": return auth.perms.has("manageRoles");
+    case "channels": return auth.perms.has("manageChats");
+    case "schedule": return auth.perms.has("manageSchedule");
+    default: return false;
+  }
+}
+
+/**
+ * Receive check for the attachment-storage pointer (`Space.attachmentCloudFolder`).
+ * `undefined` = cleared or malformed. Only the non-secret shape passes: a folder
+ * id and a short, sorted provider chain of plain names.
+ */
+export function sanitizeAttachmentCloudFolder(raw: unknown): Space["attachmentCloudFolder"] {
+  if (!raw || typeof raw !== "object") return undefined;
+  const o = raw as { folderId?: unknown; providers?: unknown };
+  if (typeof o.folderId !== "string" || !o.folderId || o.folderId.length > 200) return undefined;
+  if (!Array.isArray(o.providers)) return undefined;
+  const providers: Array<{ position: number; provider: string }> = [];
+  for (const p of o.providers.slice(0, 16)) {
+    const q = p as { position?: unknown; provider?: unknown } | null;
+    if (!q || typeof q.position !== "number" || !Number.isSafeInteger(q.position)) continue;
+    if (typeof q.provider !== "string" || !q.provider || q.provider.length > 64) continue;
+    providers.push({ position: q.position, provider: q.provider });
+  }
+  if (!providers.length) return undefined;
+  providers.sort((a, b) => a.position - b.position);
+  return { folderId: o.folderId, providers };
+}
+
+/**
  * 237g: Union-Merge eingehender Kanäle in die lokale Kanal-Liste (per `id`) —
  * ersetzt das frühere Voll-Ersetzen beim Empfänger. So kann ein lückenhafter
  * (rollen-gefilterter) Sync nie fremde Kanäle vom Gerät löschen; ein Gast-Gerät,
@@ -1686,16 +1817,80 @@ export function filterMembersForRecipient<M extends Pick<SpaceMember, "deviceId"
  * kann re-erscheinen (gleiche bewusste Einschränkung wie bei Beiträgen/Räumen;
  * Langfrist-Fix: Lösch-Notizen, 257).
  */
-export function mergeSpaceChannels(local: SpaceChannel[] | undefined, remote: SpaceChannel[] | undefined): SpaceChannel[] {
+export function mergeSpaceChannels(local: SpaceChannel[] | undefined, remote: SpaceChannel[] | undefined, nowMs: number = Date.now()): SpaceChannel[] {
   const localCh = local ?? [];
   if (!remote || remote.length === 0) return localCh;
   const byId = new Map<string, SpaceChannel>();
   for (const c of localCh) byId.set(c.id, c);
   for (const r of remote) {
     const l = byId.get(r.id);
-    byId.set(r.id, l ? { ...l, ...r } : r);
+    // `lastMessage` never comes from the wire; `lastMessageTime` (unread dot)
+    // only moves forward and is clamped against the clock.
+    const { lastMessage: _wirePreview, ...rest } = r;
+    void _wirePreview;
+    if (l) {
+      byId.set(r.id, {
+        ...l,
+        ...rest,
+        lastMessage: l.lastMessage,
+        unreadCount: l.unreadCount,
+        lastMessageTime: laterChannelActivity(l.lastMessageTime, r.lastMessageTime, nowMs),
+      });
+    } else {
+      byId.set(r.id, { ...rest, unreadCount: typeof r.unreadCount === "number" ? r.unreadCount : 0, lastMessageTime: laterChannelActivity(undefined, r.lastMessageTime, nowMs) });
+    }
   }
   return Array.from(byId.values());
+}
+
+/** How far ahead of the local clock an incoming `lastMessageTime` may lie. */
+export const MAX_CHANNEL_ACTIVITY_SKEW_MS = 5 * 60 * 1000;
+
+/**
+ * The later of the local and the incoming `lastMessageTime` (ISO string). The
+ * incoming value is checked (parsable, short) and clamped to now + 5 min, so a
+ * far-future stamp cannot pin the unread dot on.
+ */
+export function laterChannelActivity(local: string | undefined, incoming: unknown, nowMs: number = Date.now()): string | undefined {
+  if (typeof incoming !== "string" || incoming.length > 40) return local;
+  const t = Date.parse(incoming);
+  if (!Number.isFinite(t)) return local;
+  const cap = nowMs + MAX_CHANNEL_ACTIVITY_SKEW_MS;
+  const inc = t > cap ? new Date(cap).toISOString() : incoming;
+  const l = local ? Date.parse(local) : NaN;
+  if (Number.isFinite(l) && l >= Math.min(t, cap)) return local;
+  return inc;
+}
+
+/**
+ * Activity-only merge for a sender who may not change the channel structure
+ * (`spaceSyncSenderMay(..., 'channels')` false): no channel is added and no
+ * ACL field changes — only `lastMessageTime` of channels this device already
+ * holds moves forward.
+ */
+export function mergeChannelActivityOnly(local: SpaceChannel[] | undefined, remote: readonly { id?: unknown; lastMessageTime?: unknown }[] | undefined, nowMs: number = Date.now()): SpaceChannel[] {
+  const localCh = local ?? [];
+  if (!remote || remote.length === 0) return localCh;
+  const inc = new Map<string, unknown>();
+  for (const r of remote) if (r && typeof r.id === "string") inc.set(r.id, r.lastMessageTime);
+  return localCh.map(c => {
+    if (!inc.has(c.id)) return c;
+    const next = laterChannelActivity(c.lastMessageTime, inc.get(c.id), nowMs);
+    return next === c.lastMessageTime ? c : { ...c, lastMessageTime: next };
+  });
+}
+
+/** Same as `mergeChannelActivityOnly` for the channels inside rooms this device already holds. */
+export function mergeRoomChannelActivityOnly(local: Room[] | undefined, remote: readonly { id?: unknown; channels?: unknown }[] | undefined, nowMs: number = Date.now()): Room[] {
+  const localRooms = local ?? [];
+  if (!remote || remote.length === 0) return localRooms;
+  const inc = new Map<string, readonly { id?: unknown; lastMessageTime?: unknown }[]>();
+  for (const r of remote) if (r && typeof r.id === "string" && Array.isArray(r.channels)) inc.set(r.id, r.channels);
+  return localRooms.map(room => {
+    const rc = inc.get(room.id);
+    if (!rc) return room;
+    return { ...room, channels: mergeChannelActivityOnly(room.channels, rc, nowMs) };
+  });
 }
 
 /**
@@ -2020,7 +2215,11 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // (canSeeChannel) — die Struktur nicht-öffentlicher Kanäle darf nicht auf
     // Geräten landen, die sie laut Rolle nicht sehen (Gast → nur global/public).
     // Merge beim Empfänger via `mergeSpaceChannels` (Union per id).
-    channels: filterChannelsForRecipient(space.channels, recipientId, space.members).map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, createdAt: ch.createdAt })),
+    // House channels carry `excludedMemberIds` like room channels do: the
+    // sender-key fan-out (`sender-key-distribution.ts`) reads it locally on
+    // every device, so a list that only lived on one device left the others
+    // distributing keys to the excluded member.
+    channels: filterChannelsForRecipient(space.channels, recipientId, space.members).map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, lastMessageTime: ch.lastMessageTime, createdAt: ch.createdAt })),
     customRoles: space.customRoles,
     // 925: Der Nachweis über die Rechte-Matrix reist MIT ihr — ohne ihn nimmt
     // kein Empfänger eine geänderte Matrix mehr an (er behielte die lokale).
@@ -2050,7 +2249,7 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // 237g: Pro Empfänger auf die sichtbaren Räume filtern (filterRoomsForRecipient,
     // gleiche Sicht wie das Organigramm), inkl. der darin sichtbaren Kanäle. Merge
     // beim Empfänger via `mergeSpaceRooms` (Union per id).
-    rooms: filterRoomsForRecipient(space.rooms, recipientId, space.members, space.founderId).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, parentRoomId: sr.parentRoomId, orgVisibility: sr.orgVisibility, visibleRoles: sr.visibleRoles, cloudFolderId: sr.cloudFolderId, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
+    rooms: filterRoomsForRecipient(space.rooms, recipientId, space.members, space.founderId).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, parentRoomId: sr.parentRoomId, orgVisibility: sr.orgVisibility, visibleRoles: sr.visibleRoles, cloudFolderId: sr.cloudFolderId, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, lastMessageTime: ch.lastMessageTime, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
     tags: space.tags ?? [],
     visibility: space.visibility,
     appearance: (inlineAppearance.icon || inlineAppearance.banner || inlineAppearance.textColor || inlineAppearance.look) ? inlineAppearance : undefined,
@@ -2120,6 +2319,13 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // Geräten des Gründers gleich steht — gespiegelt wird sie von dort auf den
     // Server, der sie im Moment der Konto-Löschung anwendet.
     founderGoneAction: normalizeFounderGoneAction(space.founderGoneAction),
+    // The attachment-storage pointer (non-secret folder id + provider chain)
+    // travels to every member, otherwise only the device that set it could use
+    // the direct path (Weg B). `null` = cleared, so a removal travels as well.
+    // The receiver takes it only from founder/admin senders
+    // (`spaceSyncSenderMay`). Not on the guest positive list: a stranger gets
+    // nothing about the house's storage.
+    attachmentCloudFolder: space.attachmentCloudFolder ?? null,
     // 863: Signierte manuelle Übergabe mitschicken (falls vorhanden), damit der
     // Empfänger einen `founderId`-Wechsel als berechtigt anerkennen kann.
     founderTransfer: space.founderTransfer,
@@ -2349,7 +2555,11 @@ export function mergeSpaceMembers(
   const localById = new Map((existing ?? []).map(m => [m.deviceId, m]));
   return incoming.map(inc => {
     const local = localById.get(inc.deviceId);
-    const normalized = normalizeMemberRoles(inc);
+    // `is_child` never comes from the wire (see `sanitizeIncomingMember`): the
+    // local, server-derived value stays, an unknown one stays unknown.
+    const { is_child: _wireChild, ...incNoChild } = inc;
+    void _wireChild;
+    const normalized = normalizeMemberRoles(incNoChild as SpaceMember);
     if (!local) return normalized;
     const rewardAwards = mergeRewardAwards(local.rewardAwards, inc.rewardAwards);
     // Lebenszeichen monoton statt ersetzt: ein Alt-Client kennt das Feld gar
@@ -2371,6 +2581,7 @@ export function mergeSpaceMembers(
       ...wake,
       ...alId,
       ...(rewardAwards ? { rewardAwards } : {}),
+      ...(local.is_child !== undefined ? { is_child: local.is_child } : {}),
       // Bestandsfelder sind strikt lokal (reisen nicht) — der eingehende Stand
       // hat dazu nichts zu sagen, also den lokalen durchreichen.
       points: local.points,
@@ -2467,11 +2678,10 @@ function pickMemberAlId(
   const lStamp = local?.alIdAt ? (Date.parse(local.alIdAt) || 0) : 0;
   const iStamp = inc?.alIdAt ? (Date.parse(inc.alIdAt) || 0) : 0;
   const win = iStamp > lStamp ? inc : local;
-  const alId = typeof win?.alId === "string" ? win.alId.trim() : "";
-  if (!alId || !win?.alIdAt) return {};
-  // Deckel gegen einen aufgeblähten Roster-Eintrag: eine AL-ID ist kurz
-  // (Präfix + Crockford-Base32). Alles Längere ist keine, also raus.
-  if (alId.length > MAX_AL_ID_LENGTH) return {};
+  // The central AL-ID shape check (NFC, Latin letters/digits/hyphen, short):
+  // anything else in a roster entry is no AL-ID and is dropped.
+  const alId = normalizeAlId(win?.alId);
+  if (!alId || !win?.alIdAt || alId.length > MAX_AL_ID_LENGTH) return {};
   return { alId, alIdAt: win.alIdAt };
 }
 
@@ -2535,8 +2745,13 @@ function sanitizeIncomingMember<M extends SpaceMember>(m: M, nowMs: number): M {
   // fremde Geräte in ein Haus schreiben (S17).
   // 1291: Das Pre-Key-Bündel aus demselben Grund und mit derselben Folge —
   // `computeBestMemberBundles` setzt es geprüft wieder ein (space-member-bundles.ts).
-  const stripped = (m.memberDevices !== undefined || m.signalBundle !== undefined
-    ? { ...m, memberDevices: undefined, signalBundle: undefined }
+  // `is_child` is local knowledge as well: honest senders never send it
+  // (`buildSyncPayload`), and this device derives it itself from the server
+  // (`enrichSpaceIsChild`). A sender-supplied boolean would stick, because the
+  // lookup only asks for members whose flag is not a boolean yet — a forged
+  // `false` removed the child-protection marker for good.
+  const stripped = (m.memberDevices !== undefined || m.signalBundle !== undefined || m.is_child !== undefined
+    ? { ...m, memberDevices: undefined, signalBundle: undefined, is_child: undefined }
     : m) as M;
   const clamped = clampMemberStamps(stripped, nowMs);
   if (clamped.alId === undefined && clamped.alIdAt === undefined) return clamped;

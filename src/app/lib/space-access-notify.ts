@@ -8,19 +8,35 @@
 // Reine Funktion ohne Seiteneffekte, damit sie unabhängig vom Inbox-Listener
 // getestet werden kann (siehe tests/space-access-notify.smoke.mjs).
 
+//
+// 2945: Die Texte kommen aus der Sprachdatei (`spaces.accessNotice.*`), nicht
+// mehr fest auf Deutsch aus diesem Modul. Der Übersetzer ist ein Parameter
+// (Vorgabe: die App-Sprache), damit die Funktion rein und testbar bleibt.
+
 import { memberRoleList } from "./spaces-domain";
 import { canAccessRoom, type RoomWithPrivacy, type MemberWithRoles } from "./room-membership";
 import { memberHasDevice } from "@/app/lib/spaces-domain";
+import i18n from "@/i18n/i18n";
 
-const BUILTIN_ROLE_LABELS: Record<string, string> = {
-  founder: "Gründer",
-  admin: "Admin",
-  guest: "Gast",
-};
+/** Der Übersetzer, den diese Hinweise brauchen: Schlüssel + Werte → Text. */
+export type AccessNoticeT = (key: string, values?: Record<string, unknown>) => string;
 
-/** Deutsches Anzeige-Label einer Rolle: Built-in übersetzt, Custom = ihr Name. */
-export function roleLabelDe(roleId: string): string {
-  return BUILTIN_ROLE_LABELS[roleId] ?? roleId;
+const appT: AccessNoticeT = (key, values) => i18n.t(key, values ?? {}) as string;
+
+const BUILTIN_ROLES = new Set(["founder", "admin", "guest"]);
+
+/** Anzeige-Label einer Rolle: Built-in übersetzt, Custom = ihr Name. */
+export function roleLabel(roleId: string, t: AccessNoticeT = appT): string {
+  return BUILTIN_ROLES.has(roleId) ? t(`spaces.role_${roleId}`) : roleId;
+}
+
+/**
+ * Die Kopfzeile für Toast/Benachrichtigung: ein Hinweis allein, oder der erste
+ * mit „(+n weitere)". Gehört hierher, damit auch dieser Zusatz übersetzt ist.
+ */
+export function accessNoticeHeadline(notices: readonly string[], t: AccessNoticeT = appT): string {
+  if (notices.length <= 1) return notices[0] ?? "";
+  return t("spaces.accessNotice.more", { first: notices[0], n: notices.length - 1 });
 }
 
 interface RoomSnapshot extends RoomWithPrivacy {
@@ -46,6 +62,7 @@ export function computeAccessChangeNotices(
   oldSpace: SpaceSnapshot | undefined,
   newSpace: SpaceSnapshot,
   myId: string,
+  t: AccessNoticeT = appT,
 ): string[] {
   if (!oldSpace || !myId) return [];
 
@@ -73,16 +90,16 @@ export function computeAccessChangeNotices(
   }
 
   const notices: string[] = [];
+  const roomName = (r: RoomSnapshot) => r.name ?? t("spaces.accessNotice.roomFallback");
   for (const r of newlyVisibleRooms) {
-    const roomName = r.name ?? "Raum";
     const viaRole = (r.visibleRoles ?? []).find(vr => gainedRoles.includes(vr))
       ?? (r.visibleRoles ?? []).find(vr => newRoles.includes(vr));
     notices.push(viaRole
-      ? `Du siehst jetzt den Raum „${roomName}" (über Rolle ${roleLabelDe(viaRole)}).`
-      : `Du siehst jetzt den Raum „${roomName}".`);
+      ? t("spaces.accessNotice.roomVisibleViaRole", { room: roomName(r), role: roleLabel(viaRole, t) })
+      : t("spaces.accessNotice.roomVisible", { room: roomName(r) }));
   }
   for (const r of newlyHiddenRooms) {
-    notices.push(`Du siehst den Raum „${r.name ?? "Raum"}" nicht mehr.`);
+    notices.push(t("spaces.accessNotice.roomHidden", { room: roomName(r) }));
   }
 
   // Rollen-Wechsel separat melden, sofern nicht schon über einen Raum-Hinweis
@@ -94,10 +111,10 @@ export function computeAccessChangeNotices(
     [...newlyVisibleRooms, ...newlyHiddenRooms].flatMap(r => r.visibleRoles ?? []),
   );
   for (const role of gainedRoles) {
-    if (role !== "guest" && !roomRoles.has(role)) notices.push(`Du hast jetzt die Rolle ${roleLabelDe(role)}.`);
+    if (role !== "guest" && !roomRoles.has(role)) notices.push(t("spaces.accessNotice.roleGained", { role: roleLabel(role, t) }));
   }
   for (const role of lostRoles) {
-    if (role !== "guest" && !roomRoles.has(role)) notices.push(`Du trägst die Rolle ${roleLabelDe(role)} nicht mehr.`);
+    if (role !== "guest" && !roomRoles.has(role)) notices.push(t("spaces.accessNotice.roleLost", { role: roleLabel(role, t) }));
   }
 
   return notices;

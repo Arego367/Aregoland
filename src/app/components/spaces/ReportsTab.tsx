@@ -5,7 +5,7 @@
 import { appLocale } from "@/app/lib/clock-format";
 import { AlertTriangle, MessageCircle, User, Ban, Lock, Unlock, Check } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
-import { memberHasDevice } from "@/app/lib/spaces-domain";
+import { memberHasDevice, memberHasRole } from "@/app/lib/spaces-domain";
 import type { Space } from "@/app/lib/spaces-domain";
 import type { UserIdentity } from "@/app/auth/identity";
 import type { SpaceReport } from "@/app/lib/spaces-api";
@@ -13,6 +13,7 @@ import type { SoftBlock } from "@/app/lib/soft-blocks";
 import type { SpaceBan } from "@/app/lib/space-bans";
 import { memberDisplayName, isReportSeen } from "@/app/lib/spaces-domain";
 import { formatBlockExpiry } from "@/app/lib/soft-blocks";
+import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
 import Button from "../Button";
 import InlineError from "../InlineError";
 
@@ -54,13 +55,18 @@ export default function ReportsTab({
   moderationError,
 }: ReportsTabProps) {
   const { t } = useTranslation();
-  const myRole = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId))?.role;
+  const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId));
+  const myRole = myMember?.role;
   // 1176: nur Gründer/Admin dürfen Soft-Blocks setzen. „Mit der entsprechenden
   // Permission" — Founder/Admin plus Custom-Rollen, die explizit für
   // Mod-Aufgaben gewählt wurden.
   const canSetSoftBlock = myRole === "founder" || myRole === "admin";
   const inbox = (selectedSpace.reports ?? [])
-    .filter(r => r.targetRoleId === myRole)
+    // 2945: a report addressed to ANY of my roles is mine — the same rule as
+    // the tab and badge in the parent and the report fan-out (`memberHasRole`).
+    // On the primary role only, a member with a secondary moderator role got
+    // the reports delivered and the tab shown, and an empty inbox.
+    .filter(r => r.targetRoleId !== undefined && !!myMember && memberHasRole(myMember, r.targetRoleId))
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   const openReports = inbox.filter(r => !isReportSeen(r.id));
   const seenReports = inbox.filter(r => isReportSeen(r.id));
@@ -75,9 +81,9 @@ export default function ReportsTab({
   const renderRow = (r: SpaceReport) => {
     const target = findMember(r.targetId);
     const reporter = r.reporterAnonymous ? null : findMember(r.reporterId);
-    const targetLabel = r.type === "member"
-      ? (target ? memberDisplayName(target) : r.targetId)
-      : (target ? memberDisplayName(target) : r.targetId);
+    // Never the raw device ID: someone no longer in the roster goes through
+    // the same name cascade as everywhere else (contacts, profile, placeholder).
+    const targetLabel = target ? memberDisplayName(target) : resolveSenderDisplayName(r.targetId);
     const seen = isReportSeen(r.id);
     const attachedBlock = softBlocksByReport[r.id];
     const attachedBan = permanentBansByReport[r.id];
@@ -139,7 +145,7 @@ export default function ReportsTab({
                     {memberDisplayName(reporter)}
                   </button>
                 ) : (
-                  <span className="text-fg-muted font-mono">{r.reporterId}</span>
+                  <span className="text-fg-muted">{resolveSenderDisplayName(r.reporterId ?? "")}</span>
                 )}
               </div>
               {r.note && (

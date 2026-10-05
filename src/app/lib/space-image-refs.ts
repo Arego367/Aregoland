@@ -8,7 +8,7 @@
  * Volle Beschreibung des Verfahrens: space-image-transfer.ts.
  */
 
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 /**
  * Verweis auf ein verschlüsseltes Haus-Bild im Objekt-Speicher — reist im
  * Sync-Payload statt der Bild-Bytes. Felder wie `RoomTaskAttachment`
@@ -29,6 +29,12 @@ export interface SpaceImageRef {
   mime: string;
   uploadedBy: string;
   uploadedAt: string;
+  /**
+   * Id of the house cloud folder the bytes were written to (house storage only).
+   * Downloads use it instead of the folder that is configured now, so a later
+   * folder switch does not orphan the image. Missing on old refs = current folder.
+   */
+  folderId?: string;
 }
 
 /** Emoji-Bündel-Ref mit Anzahl (UI-Hinweis, ohne das Bündel zu laden). */
@@ -61,10 +67,27 @@ export interface SpaceImageRefEntry {
   iconLoadedKey?: string;
   /** storageKey des Emoji-Bündel-Stands, der schon im Emoji-Store liegt. */
   emojiLoadedKey?: string;
+  /**
+   * Storage keys THIS device uploaded itself (local record, never synced —
+   * buildSyncPayload only sends icon/emojiBundle). Replacing or dropping an
+   * icon/bundle deletes the old object ONLY when its key is in here: a ref that
+   * arrived from another member's sync is sender-controlled and could point at
+   * any object of the house (e.g. a task attachment).
+   */
+  ownKeys?: string[];
+  /**
+   * storageKey of an icon / bundle state that failed for good on this device
+   * (decrypt error, size cap, rejected content). Not retried until the ref
+   * changes — otherwise every sync would download the same broken object again.
+   */
+  iconFailedKey?: string;
+  emojiFailedKey?: string;
 }
 
 function readRefs(): Record<string, SpaceImageRefEntry> {
-  try { return JSON.parse(localStorage.getItem(SPACE_IMAGE_REF_KEY) ?? '{}'); }
+  // Through readLocal: a write that landed on the local-store shelf (quota)
+  // must be read back from there, not around it.
+  try { return JSON.parse(readLocal(SPACE_IMAGE_REF_KEY) ?? '{}'); }
   catch { return {}; }
 }
 
@@ -111,14 +134,49 @@ export const MAX_ENCRYPTED_IMAGE_BYTES = 1_048_576; // 1 MiB — ein 256px-Icon 
 // Sync) nach oben zu begrenzen.
 export const MAX_ENCRYPTED_BUNDLE_BYTES = 16 * 1_048_576; // 16 MiB
 
-// Der storageKey muss in den Namensraum GENAU DIESES Hauses zeigen — Weg A/B
-// mintet `space-images/<spaceId>/…`, der Plattform-Fallback server-seitig
-// `room-task-attachments/<spaceId>/…`. So kann eine manipulierte Ref das
-// empfangende Gerät nicht auf ein beliebiges fremdes Objekt (andere spaceId,
-// `../`) ansetzen. Bandbreiten-/DoS-Härtung, ergänzt den Größen-Deckel.
-function storageKeyBelongsToSpace(key: string, spaceId: string): boolean {
-  return key.startsWith(`space-images/${spaceId}/`)
-    || key.startsWith(`room-task-attachments/${spaceId}/`);
+// The storageKey must have EXACTLY the shape the upload path mints: Weg A/B
+// `space-images/<spaceId>/<uuid>`, the platform fallback server-side
+// `room-task-attachments/<spaceId>/<uuid>` (server.js upload-url builds it from
+// the client's randomUUID). Exactly three segments, the house's own spaceId,
+// a UUID as last segment — so `..`, `//`, extra segments or another house are
+// rejected. This limits what a forged ref makes the receiver DOWNLOAD; it does
+// not make the key trustworthy for DELETE (a real task attachment key has the
+// same shape) — deletes only touch keys in `ownKeys` (space-image-transfer.ts).
+const IMAGE_KEY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export function storageKeyBelongsToSpace(key: string, spaceId: string): boolean {
+  if (!spaceId) return false;
+  const parts = key.split('/');
+  if (parts.length !== 3) return false;
+  if (parts[0] !== 'space-images' && parts[0] !== 'room-task-attachments') return false;
+  return parts[1] === spaceId && IMAGE_KEY_ID.test(parts[2]);
+}
+
+/** Folder ids are `scfolder-<uuid>` (space-cloud-api createSpaceFolder). */
+const FOLDER_ID_SHAPE = /^[A-Za-z0-9_-]{1,128}$/;
+
+/** Remember a key this device uploaded (see `ownKeys`). Bounded list. */
+export function rememberOwnImageKey(spaceId: string, storageKey: string) {
+  const all = readRefs();
+  const entry = all[spaceId] ?? {};
+  const own = (entry.ownKeys ?? []).filter((k) => k !== storageKey);
+  own.push(storageKey);
+  all[spaceId] = { ...entry, ownKeys: own.slice(-20) };
+  writeRefs(all);
+}
+
+/** Was this key uploaded by this device? */
+export function isOwnImageKey(spaceId: string, storageKey: string): boolean {
+  return (loadSpaceImageRefs(spaceId).ownKeys ?? []).includes(storageKey);
+}
+
+/** Forget an own key once its object is deleted. */
+export function forgetOwnImageKey(spaceId: string, storageKey: string) {
+  const all = readRefs();
+  const entry = all[spaceId];
+  const own = entry?.ownKeys;
+  if (!entry || !own || !own.includes(storageKey)) return;
+  all[spaceId] = { ...entry, ownKeys: own.filter((k) => k !== storageKey) };
+  writeRefs(all);
 }
 
 export function sanitizeSpaceImageRef(raw: unknown, maxBytes: number, spaceId: string): SpaceImageRef | undefined {
@@ -141,6 +199,7 @@ export function sanitizeSpaceImageRef(raw: unknown, maxBytes: number, spaceId: s
     mime,
     uploadedBy: typeof r.uploadedBy === 'string' ? r.uploadedBy : '',
     uploadedAt: typeof r.uploadedAt === 'string' ? r.uploadedAt : '',
+    folderId: typeof r.folderId === 'string' && FOLDER_ID_SHAPE.test(r.folderId) ? r.folderId : undefined,
   };
 }
 

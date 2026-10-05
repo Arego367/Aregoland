@@ -142,7 +142,9 @@ async function run() {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
     env: {
       ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
-      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [founder.deviceId]: 18 }),
+      // 2945o: every anchored house is gated by its level ({18}) — the call
+      // members need a level, or the call door cuts them for their age.
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [founder.deviceId]: 18, [m1.deviceId]: 18, [m2.deviceId]: 18 }),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

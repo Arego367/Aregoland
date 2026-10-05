@@ -178,5 +178,25 @@ const offen = await schneiden(null);
     "der Schlüssel eines Stücks hängt an demselben Ordner — kein neuer Pfad-Abschnitt");
 }
 
+// ── 6) Die erwartete Länge laut Datensatz (2945) ─────────────────────────
+// Ein kürzeres, in sich stimmiges Stück (Kopf und Prüfsumme passen) verschöbe
+// jeden Byte-Bereich dahinter. Die Länge, die der Datensatz verlangt, wird
+// darum am Stück selbst geprüft.
+{
+  const kurz = await buildChunkFrame({ index: 0, count: 2, plain: new Uint8Array([1, 2, 3]), entryKey: null });
+  const bytes = new Uint8Array(await kurz.arrayBuffer());
+  let err = null;
+  try { await readChunkFrame({ frame: bytes, index: 0, count: 2, entryKey: null, expectedLength: 8 }); } catch (e) { err = e; }
+  ok(err instanceof SpaceDownloadChunkError && err.reason === "wrong_length",
+    "ein Stück kürzer als laut Datensatz verlangt fällt auf, obwohl Kopf und Prüfsumme stimmen");
+  const passt = await readChunkFrame({ frame: bytes, index: 0, count: 2, entryKey: null, expectedLength: 3 });
+  ok(passt.length === 3, "mit der passenden Länge geht es auf");
+  const { expectedChunkLength } = await import("../src/app/lib/space-downloads.ts");
+  ok(expectedChunkLength({ sizeBytes: 20, chunkBytes: 8 }, 0, 3) === 8
+    && expectedChunkLength({ sizeBytes: 20, chunkBytes: 8 }, 2, 3) === 4,
+    "volle Stücke tragen die Stückgröße, das letzte den Rest");
+  ok(expectedChunkLength({ sizeBytes: 20 }, 0, 1) === undefined, "am Stück gibt es keine Stück-Länge");
+}
+
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);
 process.exit(failed === 0 ? 0 : 1);

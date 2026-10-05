@@ -845,10 +845,11 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // Beitrittsanfrage ans Haus — der Gründer entscheidet danach wie immer. Die
   // Bitte fliegt lokal sofort aus der Inbox.
   //
-  // Der Server weist ab, wenn die Stufe des Kindes für das Haus nicht reicht
-  // (**R1**): der Verwalter kann sein Kind nicht über dessen Stufe heben. Dann
-  // ist die Bitte weg und nichts passiert — dem Kind wird kein Grund genannt
-  // (Katalog: keine Alters-Begründung nach außen).
+  // 2945ak (Aras 2943af): der Verwalter KANN sein Kind in ein Haus über dessen
+  // Stufe bringen — nach unten; ein Kinder-Haus nimmt auch so kein älteres
+  // Kind. Weist der Server ab, bleibt die Bitte liegen und der Grund steht
+  // an ihr (unten), dem Kind wird keiner genannt (Katalog: keine
+  // Alters-Begründung nach außen).
   const handleAcceptSpaceJoinRequest = async (req: PendingChildSpaceJoinRequest) => {
     if (!identity) return;
     setInboxError(null);
@@ -3818,9 +3819,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
             </div>
           )}
 
-          {/* 1129a: Beitritts-Bitten eines Kindes unter FSK 12. Gleiche Bauform
-              wie die Kalender-Wünsche darüber — Annehmen voll, Ablehnen als
-              Gegenwahl daneben (0.1.7). */}
+          {/* 1129a: Beitritts-Bitten eines Kindes — unter FSK 12 jede, ab 12
+              die um ein Haus über seiner Stufe (2945ak). Gleiche Bauform wie die
+              Kalender-Wünsche darüber — Annehmen voll, Ablehnen als Gegenwahl
+              daneben (0.1.7). */}
           {!isChildAccount && pendingSpaceJoinRequests.length > 0 && (
             <div className="space-y-2">
               <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
@@ -3849,6 +3851,15 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         <div className="flex-1 min-w-0">
                           <div className="font-medium text-sm text-fg truncate">{houseLabel}</div>
                           <div className="text-xs text-accent mt-1">{t('settings.spaceJoinRequestAttempt', { name: childName })}</div>
+                          {/* 2945ao: the guardian decides, so he sees that the house
+                              lies above the child's level. A plain line in the date
+                              line's form, no warning tone: saying yes is allowed
+                              (Aras 2943af). The flag comes from the child's device
+                              (server `needsGuardian`); it only informs — the server
+                              decides the level itself. */}
+                          {req.aboveLevel && (
+                            <div className="text-[11px] text-fg-muted mt-1">{t('settings.spaceJoinRequestAboveLevel', { name: childName })}</div>
+                          )}
                           <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.requestedAt) })}</div>
                         </div>
                       </div>

@@ -285,10 +285,47 @@ ok(r.ok === true && r.reason === "founder-anchor",
 
 // ── 3. Erstbezug ────────────────────────────────────────────────────────────
 r = await admitSpaceSync({
-  ...base, senderDeviceId: FOUNDER, localSpace: undefined, hasOwnJoinIntent: true,
+  ...base, senderDeviceId: FOUNDER, localSpace: undefined, hasOwnJoinIntent: true, ownJoinFounderId: FOUNDER,
 });
-ok(r.ok === true && r.reason === "own-join-intent",
-   "wer selbst um Beitritt gebeten hat, bekommt seinen ersten Sync");
+ok(r.ok === true && r.reason === "own-join-intent" && r.anchoredFounderId === FOUNDER,
+   "wer selbst um Beitritt gebeten hat, bekommt seinen ersten Sync — vom gefragten Gründer, verankert");
+
+// 2945: the join intent is bound to the founder that was asked. A stranger who
+// knows the (directory-public) space id must not deliver the first sync and
+// plant himself as founder.
+r = await admitSpaceSync({
+  ...base, senderDeviceId: STRANGER, localSpace: undefined, hasOwnJoinIntent: true, ownJoinFounderId: FOUNDER,
+  incomingMembers: [{ deviceId: STRANGER, role: "founder" }],
+});
+ok(r.ok === false && r.reason === "unknown-space",
+   "2945: a stranger's first sync is refused although a join intent is open");
+
+// …an intent without a known founder (a child's wish with no server-held
+// answer yet) anchors nothing.
+r = await admitSpaceSync({
+  ...base, senderDeviceId: FOUNDER, localSpace: undefined, hasOwnJoinIntent: true, ownJoinFounderId: "",
+});
+ok(r.ok === false, "2945: an intent without the asked founder carries no first sync");
+
+// …but a sibling device of the asked founder, proven by the founder's own
+// account key in the incoming roster, does.
+const founderTablet = await makeSibling(founderAcc.account.publicKeyJwk);
+const founderProof = await makeProof(founderAcc, SPACE, FOUNDER, [founderTablet], ISSUED);
+r = await admitSpaceSync({
+  ...base, senderDeviceId: founderTablet.deviceId, localSpace: undefined, hasOwnJoinIntent: true, ownJoinFounderId: FOUNDER,
+  incomingMembers: [{ deviceId: FOUNDER, role: "founder", memberDevices: founderProof }],
+});
+ok(r.ok === true && r.reason === "own-join-intent" && r.anchoredFounderId === FOUNDER,
+   "2945: a proven sibling of the asked founder carries the first sync, anchored to the founder");
+
+// …and the stranger cannot borrow that: a proof under HIS key naming himself
+// as a device of the founder id fails the signature.
+const strangerAsFounderProof = await makeProof(strangerAcc, SPACE, FOUNDER, [{ deviceId: STRANGER, publicKeyJwk: strangerAcc.device.publicKeyJwk, accountKeyCert: strangerAcc.cert }], ISSUED);
+r = await admitSpaceSync({
+  ...base, senderDeviceId: STRANGER, localSpace: undefined, hasOwnJoinIntent: true, ownJoinFounderId: FOUNDER,
+  incomingMembers: [{ deviceId: FOUNDER, role: "founder", memberDevices: strangerAsFounderProof }],
+});
+ok(r.ok === false, "2945: a forged sibling proof for the asked founder is refused");
 
 // Das frisch verknüpfte Zweitgerät: kennt das Haus nicht, hat nie um Beitritt
 // gebeten — und ist trotzdem Mitglied, weil mein Handy es unterschrieben hat.

@@ -42,11 +42,21 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
 // (`generateIdentity` steht weiter unten, ist aber eine Funktions-Deklaration
 // und damit hier schon benutzbar.)
 const founder = await generateIdentity();   // Gründer + lese-berechtigt
+// 2945o: every anchored house is gated by its level ({18}) — the house's
+// devices need a level from the manual list, read at start, so they are
+// created here instead of in the run below.
+const readerH = await generateIdentity();   // Helfer-Owner, lese-berechtigt
+const guestH = await generateIdentity();    // Helfer-Owner, NICHT berechtigt
+const guestNodeClaimer = await generateIdentity(); // Knoten-Setzer: Mitglied, aber NICHT lese-berechtigt für ch-mod
+const openSenderId = await generateIdentity();
+const openSender2Id = await generateIdentity();
 
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
   env: {
     ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
-    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [founder.deviceId]: 18 }),
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify(Object.fromEntries(
+      [founder, readerH, guestH, guestNodeClaimer, openSenderId, openSender2Id].map((x) => [x.deviceId, 18]),
+    )),
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -238,14 +248,9 @@ async function run() {
   const MOD_ROOM = `space-chat:${SPACE}:ch-mod`;     // beschränkt
   const OPEN_ROOM = `space-chat:${SPACE}:ch-open`;    // offen (keine ACL)
 
-  const readerH = await generateIdentity();   // Helfer-Owner, lese-berechtigt
-  const guestH = await generateIdentity();    // Helfer-Owner, NICHT berechtigt
-  const guestNodeClaimer = await generateIdentity(); // Knoten-Setzer: Mitglied, aber NICHT lese-berechtigt für ch-mod
   // 1670: Wer in den OFFENEN Kanal sendet, muss zum Haus gehören — ein
   // Wildfremder kommt seit dort gar nicht mehr hinein. Beide Sender sind darum
   // Mitglieder (in `__call__`), ohne Leserecht für `ch-mod`.
-  const openSenderId = await generateIdentity();
-  const openSender2Id = await generateIdentity();
 
   // 374: Der Server prüft signierte HTTP-Anfragen gegen den live im WS-Login
   // bewiesenen Schlüssel (kein Schlüssel-Vorrat mehr). Founder signiert

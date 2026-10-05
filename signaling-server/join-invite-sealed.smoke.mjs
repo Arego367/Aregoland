@@ -118,7 +118,10 @@ try {
   // Einmal anmelden, damit die Hand-Stufe in die Konto-Zeile wandert (1129a).
   // 1130a: Der Gründer genauso — ohne Anmeldung bleibt seine Konto-Zeile leer,
   // und der Alters-Riegel am Einladungscode läse dort eine 0.
-  joinerSocket = await online(TEST_PORT, joinerIdent);
+  // 2945t: the joiner's proven session is what `GET /invite/:code` now needs.
+  let joinerToken = null;
+  joinerSocket = await online(TEST_PORT, joinerIdent, { onAuthOk: (m) => { joinerToken = m.session_token ?? null; } });
+  if (!joinerToken) throw new Error('kein session_token aus auth_ok — Testaufbau kaputt');
   founderSocket = await online(TEST_PORT, founderIdent);
   const JOIN_SEALED = 'enc:pw1:DEADBEEFCAFE';
 
@@ -174,7 +177,7 @@ try {
   });
   assertEq(eCollide.status, 409, 'E2 Kollision mit vergebenem Code → 409');
 
-  const e3 = await fetch(`${BASE}/invite/${INVITE_CODE}`);
+  const e3 = await fetch(`${BASE}/invite/${INVITE_CODE}`, { headers: { 'x-session-token': joinerToken } });
   assertEq(e3.status, 200, 'E3 GET /invite/:code Status');
   const e3body = await e3.json();
   assertEq(e3body.sealed, INVITE_SEALED, 'E3 sealed-Blob round-trip');

@@ -262,7 +262,7 @@ const { SPACES_KEY } = await import("../src/app/lib/spaces-domain.ts");
      JSON.parse(localStorage.getItem(SPACES_KEY)).some((s) => s.id === "s-new")
      && log.some((e) => e.call && e.name === "removePendingRequest" && e.args[0] === "s-new")
      && log.some((e) => e.call && e.name === "ackThisResponse")
-     && toast.includes("angenommen"));
+     && (toast.includes("angenommen") || toast === "spaceInbox.joinApproved"));
 }
 
 // ── 3) Legacy key rename (runs once on import) ──────────────────────────────

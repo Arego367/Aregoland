@@ -33,10 +33,11 @@
  */
 
 import { sendSpaceSync } from "@/app/lib/spaces-api";
-import { loadSpaces, memberHasDevice } from "@/app/lib/spaces-domain";
+import { loadSpaces, memberHasDevice, isSpaceMemberDevice } from "@/app/lib/spaces-domain";
 import { purgeSpaceData } from "@/app/lib/space-purge";
 import {
   removalIsCurrent,
+  removerHoldsRightLocally,
   verifySpaceRemoval,
   type SpaceRemoval,
 } from "@/app/lib/space-removal";
@@ -260,6 +261,13 @@ export async function applyIncomingSpaceRemoval(
   message: SpaceRemovalMessage,
   expectedSpaceId: string,
   myDeviceId: string,
+  /**
+   * 2945: the authenticated sender of the envelope (`encSender`). When given,
+   * the notice only counts if it comes from the remover himself or from a
+   * device of the LOCAL roster (way 2: a member answering with the proof from
+   * its book). A stranger relaying a notice is ignored.
+   */
+  senderDeviceId?: string,
 ): Promise<SpaceRemovalOutcome> {
   // Die Haus-ID kommt aus dem UMSCHLAG, nicht aus dem Datensatz — dieselbe Regel
   // wie beim Wolke-Index und bei der Todesnachricht: was im Rumpf steht, ist
@@ -277,6 +285,21 @@ export async function applyIncomingSpaceRemoval(
   const myMember = (space.members ?? []).find(m => m && memberHasDevice(m, myDeviceId));
   const aboutMe = removal.removed_device_id === myDeviceId
     || (!!myMember && removal.removed_device_id === myMember.deviceId);
+  if (senderDeviceId !== undefined) {
+    const fromRemover = !!senderDeviceId && senderDeviceId === removal.remover_id;
+    if (!fromRemover && !isSpaceMemberDevice(space.members, senderDeviceId)) return "ignored";
+  }
+  // 2945: the signer must hold the right NOW, by this device's own roster —
+  // the grant inside the notice only proves he held it once (see
+  // `removerHoldsRightLocally`). Checked for both outcomes: a forged notice in
+  // the book would also make this device refuse the victim's packets.
+  if (!removerHoldsRightLocally(removal, {
+    founderId: space.founderId,
+    members: space.members,
+    customRoles: space.customRoles,
+  })) {
+    return "ignored";
+  }
   if (!(await verifySpaceRemoval(removal, {
     spaceId: expectedSpaceId,
     founderId: space.founderId,

@@ -3802,7 +3802,6 @@
     "publicUrlStatusActive": "Activa",
     "publicUrlStatusRejected": "Solicitud rechazada",
     "publicUrlStatusRejectedHint": "Puedes presentar una nueva solicitud.",
-    "visibilityLockedByUrl": "Este espacio tiene una URL pública — la visibilidad ya no se puede reducir. Si quieres eso, borra el espacio.",
     "publicUrlCopyUrl": "Copiar la URL",
     "publicUrlOpenWeb": "Abrir en el sitio web",
     "publicUrlNotPublicHint": "Pon primero el espacio como totalmente público, y luego podrás solicitar una URL.",

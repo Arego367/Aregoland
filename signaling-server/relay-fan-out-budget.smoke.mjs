@@ -70,14 +70,16 @@ const FRAME_KB = 20;
 const pad = 'A'.repeat(FRAME_KB * 1024);
 
 /** A real server of its own, with the budget given here. */
-async function starteServer(label, budget, gruender) {
+// 2945o: `geraete` get a level too — every anchored house is gated by its
+// level ({18}), and the members would otherwise be cut for their age.
+async function starteServer(label, budget, gruender, geraete = []) {
   const port = await smokePort(`relay-fan-out-budget-${label}`);
   const db = smokeDbPath(`relay-fan-out-budget-${label}.db`);
   for (const p of [db, db + '-wal', db + '-shm']) { try { if (existsSync(p)) unlinkSync(p); } catch {} }
   const kind = spawn(process.execPath, [new URL('./server.js', import.meta.url).pathname], {
     env: {
       ...process.env, DB_PATH: db, PORT: String(port), NODE_ENV: 'test', S3_BUCKET: '',
-      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [gruender.id]: 18 }),
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify(Object.fromEntries([gruender, ...geraete].map((x) => [x.id, 18]))),
       RELAY_IN_FLIGHT_MAX: String(budget.inFlight), RELAY_HELD_MAX: String(budget.held),
       RELAY_PEER_MAX: String(budget.peer),
     },
@@ -223,7 +225,7 @@ const inOrdnung = (list, erwartet) => list.length === erwartet.length && list.ev
   const gruender = await makeIdentity();
   const geraete = [];
   for (let i = 0; i < MITGLIEDER + 1; i++) geraete.push(await makeIdentity());
-  const srv = await starteServer('a', { inFlight: 64 * 1024, held: 200 * 1024, peer: 10 * 1024 * 1024 }, gruender);
+  const srv = await starteServer('a', { inFlight: 64 * 1024, held: 200 * 1024, peer: 10 * 1024 * 1024 }, gruender, geraete);
   const { haus, gws } = await hausAnlegen(srv, gruender, geraete);
   const MLS = `space-mls:${haus}`;
   const sender = await mitglied(srv, MLS, gruender);
@@ -305,7 +307,7 @@ const inOrdnung = (list, erwartet) => list.length === erwartet.length && list.ev
   const gruender = await makeIdentity();
   const geraete = [];
   for (let i = 0; i < MITGLIEDER + 1; i++) geraete.push(await makeIdentity());
-  const srv = await starteServer('b', { inFlight: 1024 * 1024, held: 1024 * 1024, peer: 100 * 1024 }, gruender);
+  const srv = await starteServer('b', { inFlight: 1024 * 1024, held: 1024 * 1024, peer: 100 * 1024 }, gruender, geraete);
   const { haus, gws } = await hausAnlegen(srv, gruender, geraete);
   const MLS = `space-mls:${haus}`;
   const sender = await mitglied(srv, MLS, gruender);

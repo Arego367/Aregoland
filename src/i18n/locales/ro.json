@@ -4422,7 +4422,6 @@
     "publicUrlStatusActive": "Activ",
     "publicUrlStatusRejected": "Cerere respinsă",
     "publicUrlStatusRejectedHint": "Poți depune o cerere nouă.",
-    "visibilityLockedByUrl": "Acest spațiu are un URL public — vizibilitatea nu mai poate fi redusă. Dacă vrei asta, șterge spațiul.",
     "publicUrlCopyUrl": "Copiază URL-ul",
     "publicUrlOpenWeb": "Deschide pe site-ul web",
     "publicUrlNotPublicHint": "Setează mai întâi spațiul ca fiind complet public, apoi poți solicita un URL.",

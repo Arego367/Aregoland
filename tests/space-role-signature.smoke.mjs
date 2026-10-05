@@ -248,6 +248,29 @@ const NOW = Date.UTC(2026, 6, 1);
   ok(r.founderId === NEW_FOUNDER && r.changed && r.via === "transfer" && r.oldFounderId === founder.deviceId, "gültige Übergabe wechselt den Gründer (alt → admin merkbar)");
 }
 
+// ── 4b) 2945: an old hand-over cannot be replayed ───────────────────────────
+// A → B (T1), later B → A (T2). B still holds T1: at a device whose founder is
+// A again, T1 passes every check of verifyFounderTransfer. Only "strictly newer
+// than the hand-over accepted last" stops it.
+console.log("\n── Übergabe-Replay (2945) ──");
+{
+  await signAs(founder);
+  const t1 = await mitFreigabe(await createFounderTransfer({ spaceId: SPACE, newFounderId: attacker.deviceId, allowTouch: false, now: NOW - 2000 }));
+  await signAs(attacker);
+  const t2 = await mitFreigabe(await createFounderTransfer({ spaceId: SPACE, newFounderId: founder.deviceId, allowTouch: false, now: NOW - 1000 }));
+  const base = { spaceId: SPACE, localFounderId: founder.deviceId, incomingFounderId: attacker.deviceId, incomingTransfer: t1, now: NOW, approvalKeys: FREIGABE_KEYS };
+  const without = await resolveIncomingFounderId(base);
+  ok(without.via === "transfer", "control: without the local hand-over T1 still verifies (the replay this closes)");
+  const replay = await resolveIncomingFounderId({ ...base, localTransfer: t2 });
+  ok(replay.founderId === founder.deviceId && !replay.changed && replay.via === "rejected",
+    "replayed T1 against a device that accepted the newer T2 → rejected, A stays founder");
+  const older = { ...t2, transferred_at: NOW - 5000 };
+  const fresh = await resolveIncomingFounderId({ ...base, localTransfer: older });
+  ok(fresh.via === "transfer", "a hand-over newer than the one accepted last still goes through");
+  const otherHouse = await resolveIncomingFounderId({ ...base, localTransfer: { ...t2, space_id: "space-other" } });
+  ok(otherHouse.via === "transfer", "a stored hand-over of another house puts no floor");
+}
+
 // ── 5) 1617: Die zwei Nachfolge-Wege sind ausgebaut ──────────────────────────
 //
 // Bis 1617 sagte `resolveIncomingFounderId` auf VIER Wegen ja: `first-sync`,

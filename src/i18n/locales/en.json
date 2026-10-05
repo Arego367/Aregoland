@@ -3858,7 +3858,6 @@
     "publicUrlStatusActive": "Active",
     "publicUrlStatusRejected": "Request rejected",
     "publicUrlStatusRejectedHint": "You can make a new request.",
-    "visibilityLockedByUrl": "This Space has a public URL — visibility can no longer be reduced. If you want that, delete the Space.",
     "publicUrlCopyUrl": "Copy URL",
     "publicUrlOpenWeb": "Open on the website",
     "publicUrlNotPublicHint": "Set the Space to fully public first, then you can request a URL.",

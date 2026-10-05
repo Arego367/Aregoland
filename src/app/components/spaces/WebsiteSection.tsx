@@ -41,9 +41,10 @@ import WebsiteBlockSheet, { BAUSTEIN_FORMULARE } from "./WebsiteBlockSheet";
 import {
   publishSiteBlock, renewSite, siteBlockBrauchtInhalt, siteBlockHatInhalt,
   claimEigeneAdresse, dropEigeneAdresse, fetchEigeneAdressen, verifyEigeneAdresse,
-  SITE_LIMITS, SITE_WARN_DAYS,
-  type EigeneAdresse, type SiteBlockId, type SiteBlockPayload,
+  SITE_LIMITS, SITE_WARN_DAYS, sitePublishErrorText,
+  type EigeneAdresse, type SiteBlockId, type SiteBlockPayload, type SitePublishError,
 } from "@/app/lib/space-site-publish";
+import { useTranslation } from "@/i18n/react";
 
 /** Ein Baustein, wie ihn der Gründer sieht. */
 interface BausteinDef {
@@ -144,6 +145,9 @@ export interface WebsiteSectionProps {
 export default function WebsiteSection({
   spaceId, slug, adressen, bausteine, onGeaendert, laeuftBis, ruht = false, impressumSchnappschuss,
 }: WebsiteSectionProps) {
+  const { t } = useTranslation();
+  /** A lib refusal as text in the active language — translated at render, so a language switch follows. */
+  const fehlerText = (e: SitePublishError | null): string | null => (e ? sitePublishErrorText(t, e) : null);
   /**
    * Was oben im Kopf steht. Kennt der Server die Adressen, gelten seine —
    * sonst der alte Weg aus dem Antrag, damit hier nie eine leere Zeile steht.
@@ -155,11 +159,11 @@ export default function WebsiteSection({
   /** Das offene Bearbeiten-Blatt (1435). `wollteEinschalten`: es kam aus dem Schalter. */
   const [blatt, setBlatt] = useState<{ def: BausteinDef; wollteEinschalten: boolean } | null>(null);
   const [laeuft, setLaeuft] = useState<string | null>(null);
-  const [fehler, setFehler] = useState<{ id: string; grund: string } | null>(null);
+  const [fehler, setFehler] = useState<{ id: string; err: SitePublishError } | null>(null);
   const [laeuftRenew, setLaeuftRenew] = useState(false);
-  const [renewFehler, setRenewFehler] = useState<string | null>(null);
+  const [renewFehler, setRenewFehler] = useState<SitePublishError | null>(null);
   const [frageAbgeben, setFrageAbgeben] = useState(false);
-  const [abgebenFehler, setAbgebenFehler] = useState<string | null>(null);
+  const [abgebenFehler, setAbgebenFehler] = useState<SitePublishError | null>(null);
 
   // ── Eigene Adressen (1545aq) ─────────────────────────────────────────────
   //
@@ -171,13 +175,13 @@ export default function WebsiteSection({
   // `null` heißt „noch nicht gefragt" und ist NICHT dasselbe wie die leere
   // Liste: solange nichts da ist, steht auch keine Aussage da (**P16**).
   const [eigene, setEigene] = useState<EigeneAdresse[] | null>(null);
-  const [eigeneFehler, setEigeneFehler] = useState<string | null>(null);
+  const [eigeneFehler, setEigeneFehler] = useState<SitePublishError | null>(null);
   const [neueAdresse, setNeueAdresse] = useState("");
-  const [neueFehler, setNeueFehler] = useState<string | null>(null);
+  const [neueFehler, setNeueFehler] = useState<SitePublishError | null>(null);
   const [neueLaeuft, setNeueLaeuft] = useState(false);
   /** Welche Adresse gerade arbeitet — je Zeile, damit die anderen bedienbar bleiben. */
   const [adressLaeuft, setAdressLaeuft] = useState<string | null>(null);
-  const [adressFehler, setAdressFehler] = useState<{ domain: string; grund: string } | null>(null);
+  const [adressFehler, setAdressFehler] = useState<{ domain: string; err: SitePublishError } | null>(null);
   const [frageAbnehmen, setFrageAbnehmen] = useState<string | null>(null);
 
   useEffect(() => {
@@ -188,7 +192,7 @@ export default function WebsiteSection({
       // Fehlschlag heißt NICHT „keine Adressen". Die Liste bleibt `null`, und
       // der Grund steht da — sonst läse der Gründer eine leere Liste als
       // „nichts eingetragen" und trüge seine Adresse ein zweites Mal ein.
-      if (!a.ok) { setEigeneFehler(a.grund); return; }
+      if (!a.ok) { setEigeneFehler(a); return; }
       setEigeneFehler(null);
       setEigene(a.adressen);
     })();
@@ -247,7 +251,7 @@ export default function WebsiteSection({
     setLaeuft(null);
     // 0.1.56: die Absage steht als Zeile unter der Zeile, die sie ausgelöst
     // hat — kein Toast, der weg ist, bevor der Gründer überlegt hat.
-    if (!antwort.ok) { setFehler({ id: def.id, grund: antwort.grund }); return; }
+    if (!antwort.ok) { setFehler({ id: def.id, err: antwort }); return; }
     onGeaendert();
   }
 
@@ -267,7 +271,7 @@ export default function WebsiteSection({
     // 0.1.56: die Absage steht am Feld, das sie ausgelöst hat. Das Feld wird
     // dabei NICHT geleert — der Gründer soll seine Adresse verbessern können,
     // statt sie neu zu tippen.
-    if (!a.ok) { setNeueFehler(a.grund); return; }
+    if (!a.ok) { setNeueFehler(a); return; }
     setEigene(a.adressen);
     setNeueAdresse("");
   }
@@ -277,7 +281,7 @@ export default function WebsiteSection({
     setAdressFehler(null);
     const a = await verifyEigeneAdresse(spaceId, domain);
     setAdressLaeuft(null);
-    if (!a.ok) { setAdressFehler({ domain, grund: a.grund }); return; }
+    if (!a.ok) { setAdressFehler({ domain, err: a }); return; }
     setEigene(a.adressen);
   }
 
@@ -286,7 +290,7 @@ export default function WebsiteSection({
     setAdressFehler(null);
     const a = await dropEigeneAdresse(spaceId, domain);
     setAdressLaeuft(null);
-    if (!a.ok) { setAdressFehler({ domain, grund: a.grund }); return; }
+    if (!a.ok) { setAdressFehler({ domain, err: a }); return; }
     setEigene(a.adressen);
     // Stand die Adresse im Netz, ist sie auch aus der Adress-Liste oben weg —
     // die kommt vom Aufrufer und erfährt es nur, wenn wir es sagen. Ohne das
@@ -344,7 +348,7 @@ export default function WebsiteSection({
         )}
 
         {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
-        <InlineError>{adressFehler?.domain === e.domain ? adressFehler.grund : null}</InlineError>
+        <InlineError>{adressFehler?.domain === e.domain ? fehlerText(adressFehler.err) : null}</InlineError>
       </div>
     );
   }
@@ -409,7 +413,7 @@ export default function WebsiteSection({
           )}
         </div>
         {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
-        <InlineError className="pb-2">{fehler?.id === def.id ? fehler.grund : null}</InlineError>
+        <InlineError className="pb-2">{fehler?.id === def.id ? fehlerText(fehler.err) : null}</InlineError>
       </div>
     );
   }
@@ -483,14 +487,14 @@ export default function WebsiteSection({
               // 0.1.56: die Absage steht unter dem Knopf und bleibt, bis der
               // nächste Versuch startet. Gelingt es, sagt der geänderte
               // Zustand es — kein Erfolgs-Toast.
-              if (!a.ok) { setRenewFehler(a.grund); return; }
+              if (!a.ok) { setRenewFehler(a); return; }
               onGeaendert();
             }}
           >
             {ruht ? "Seite zurückholen" : "Um ein Jahr verlängern"}
           </Button>
           {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
-          <InlineError className="mt-2">{renewFehler}</InlineError>
+          <InlineError className="mt-2">{fehlerText(renewFehler)}</InlineError>
         </div>
       )}
 
@@ -525,7 +529,7 @@ export default function WebsiteSection({
           {/* Fehlschlag beim Lesen heißt NICHT „keine Adressen" — dann steht der
               Grund da statt einer leeren Liste, die wie eine Auskunft aussieht.
               Der Bereich steht immer (1745), sonst bleibt die Absage stumm. */}
-          <InlineError className="pb-3">{eigeneFehler}</InlineError>
+          <InlineError className="pb-3">{fehlerText(eigeneFehler)}</InlineError>
           {!eigeneFehler && eigene === null && (
             <p className="text-[11px] text-fg-muted pb-3">Wird geladen …</p>
           )}
@@ -543,7 +547,7 @@ export default function WebsiteSection({
               spellCheck={false}
               maxLength={253}
               hint="Ohne https:// und ohne Schrägstrich."
-              error={neueFehler ?? undefined}
+              error={fehlerText(neueFehler) ?? undefined}
               disabled={neueLaeuft}
             />
             <Button size="sm" disabled={neueLaeuft || !neueAdresse.trim()} onClick={() => void trageEin()}>
@@ -597,7 +601,7 @@ export default function WebsiteSection({
             onAction={() => setFrageAbgeben(true)}
           />
           {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
-          <InlineError>{abgebenFehler}</InlineError>
+          <InlineError>{fehlerText(abgebenFehler)}</InlineError>
         </>
       )}
 
@@ -619,7 +623,7 @@ export default function WebsiteSection({
           setAbgebenFehler(null);
           const a = await renewSite(spaceId, true);
           setLaeuftRenew(false);
-          if (!a.ok) { setAbgebenFehler(a.grund); return; }
+          if (!a.ok) { setAbgebenFehler(a); return; }
           onGeaendert();
         }}
       >

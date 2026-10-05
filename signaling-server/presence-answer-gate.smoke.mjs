@@ -136,9 +136,13 @@ const gesperrt2 = await makeIdentity();     // zweites Profil derselben Person
 const anderes = await makeIdentity();       // online, Kontakt von `gesperrt` — Anker
 const GIBT_ES_NICHT = 'AC-1377-GIBT-ES-NICHT';
 
+// 2945o: the anchored house of H7 is gated by its level ({18}) — the member
+// who later leaves the list needs a level, or the house room cuts him for his
+// age before the measured rule is reached.
+const ausgetreten = await makeIdentity();
 const STUFEN = Object.fromEntries([
   [gelistet.id, 18], [verzErw.id, 18], [verzJung.id, 16],
-  [gruender.id, 18], [mitglied.id, 18], [hausFrager.id, 18],
+  [gruender.id, 18], [mitglied.id, 18], [hausFrager.id, 18], [ausgetreten.id, 18],
 ]);
 
 /**
@@ -434,7 +438,6 @@ async function run() {
       // Leitung stehen, auch wenn der Gründer die Liste ändert (der Server
       // prüft beim Weiterleiten je Rahmen nach). Wer von der Liste genommen
       // ist, ist kein Grund mehr — auch wenn seine Leitung noch im Raum sitzt.
-      const ausgetreten = await makeIdentity();
       const ausgetretenL = await anmelden(ausgetreten);
       const mitAus = [{ channel_id: CALL_ACL_CHANNEL, reader_ids: [gruender.id, mitglied.id, hausFrager.id, ziel.id, ausgetreten.id] }];
       const v2 = version + 1;

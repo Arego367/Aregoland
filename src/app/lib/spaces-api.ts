@@ -26,6 +26,7 @@ import { noteForcedSpaceAlIdNotice } from '@/app/lib/al-id-forced-notice';
 import { noteSpaceAnchorFailure, clearSpaceAnchorFailure, type SpaceAnchorFailureReason } from '@/app/lib/space-anchor-failure';
 import { writeLocal, placeLocal, readLocal, localKey } from "@/app/lib/local-store";
 import { SPACES_KEY } from "@/app/lib/spaces-domain";
+import { notifySpacesChanged } from "@/app/lib/spaces-events";
 
 const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
 
@@ -175,7 +176,9 @@ export async function unregisterPublicSpace(spaceId: string, gruenderId: string,
       headers: JSON_HEADERS,
       body: JSON.stringify({ gruender_id: gruenderId, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
     });
-    return res.ok;
+    // 404: the house is not listed (any more) — the goal "not in the directory"
+    // holds, so that is a success, not a refusal.
+    return res.ok || res.status === 404;
   } catch {
     return false;
   }
@@ -353,7 +356,8 @@ export async function searchPublicSpaces(params?: {
     // 1057c: Der Server entscheidet die Alters-Obergrenze jetzt selbst und liest
     // sie am Konto-Anker — dafür muss er wissen, wer fragt. Der Session-Token ist
     // derselbe Ausweis wie bei `/space-sync` (ausgestellt beim signierten
-    // WS-Login). Ohne ihn liefert der Server nur FSK-0-Häuser aus; `max_fsk` oben
+    // WS-Login). Ohne ihn antwortet der Server 404 (2945ag: das Verzeichnis gibt
+    // es nur in der App) und die Liste bleibt leer; `max_fsk` oben
     // ist seither nur noch der Filter-Wunsch der Oberfläche und kann die Grenze
     // ausschließlich verschärfen, nie lockern.
     const searchHeaders: Record<string, string> = {};
@@ -439,10 +443,14 @@ export async function maybeMirrorFounderGoneAction(
   writeLocal(GONE_ACTION_MIRROR_KEY, JSON.stringify(map));
 }
 
-/** Alle einzigartigen Tags aus öffentlichen Spaces abrufen */
+/**
+ * Alle einzigartigen Tags aus öffentlichen Spaces abrufen.
+ * 2945ag: the directory answers only a proven app session — without the token
+ * the server replies 404 like an unknown path, and this returns [].
+ */
 export async function fetchPublicTags(): Promise<string[]> {
   try {
-    const res = await fetch(`${BASE}/spaces/tags`);
+    const res = await fetch(`${BASE}/spaces/tags`, { headers: spaceReadHeaders() });
     if (!res.ok) return [];
     const data = await res.json();
     return data.tags ?? [];
@@ -643,6 +651,12 @@ export async function sendJoinRequest(data: {
   // Aufgabe 415: Prüfgrad. Heute immer 'self' (selbst angegeben). 'eudi' ist für
   // die spätere geprüfte Variante reserviert.
   name_verification?: 'self' | 'eudi';
+  /**
+   * The invite code the join started from (code or QR). Travels as
+   * `invite_code` in the JSON body so the server can consume a single-use
+   * invite at this moment; it is NOT part of the signed canonical.
+   */
+  inviteCode?: string;
 }, auth: {
   signingKey: SigningKey;
   publicKeyJwk: JsonWebKey;
@@ -675,6 +689,7 @@ export async function sendJoinRequest(data: {
       ...stripJoinMeta(data), user_name: '', ...(sealed ? { sealed } : {}),
       signature, timestamp, user_public_key_jwk: auth.publicKeyJwk,
       ...(ownBundle ? { user_bundle: ownBundle } : {}),
+      ...(data.inviteCode ? { invite_code: data.inviteCode } : {}),
     });
     // 1057c: Der Server weist eine Beitrittsanfrage ab, wenn die Stufe des
     // Anfragenden die des Hauses nicht erreicht. Er prüft die `user_id` aus dem
@@ -722,7 +737,7 @@ export async function fetchJoinRequests(
   signingKey: SigningKey,
   publicKeyJwk: JsonWebKey,
   privateKeyJwk?: JsonWebKey,
-): Promise<JoinRequest[]> {
+): Promise<JoinRequest[] | null> {
   try {
     const ts = Date.now();
     const canonical = `join-requests|${gruenderId}|${ts}`;
@@ -733,7 +748,8 @@ export async function fetchJoinRequests(
       pubkey: JSON.stringify(publicKeyJwk),
     });
     const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(gruenderId)}?${params}`);
-    if (!res.ok) return [];
+    // null = "could not ask", never the same as "no requests" ([]).
+    if (!res.ok) return null;
     const data = await res.json();
     const requests: JoinRequest[] = data.requests ?? [];
     // 366u/374: verschlüsselte Namen entsiegeln — der Gründer ist der Empfänger.
@@ -772,7 +788,7 @@ export async function fetchJoinRequests(
     }
     return requests;
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -866,8 +882,9 @@ export async function respondJoinRequest(data: {
 // immer die Geräte-ID des Aufrufers — beim Gründer wie bei einem Admin mit dem
 // Recht `inviteMembers`. Der Server kennt keine Rollen; ein Gründer-Zwang nähme
 // dem Admin sein gebautes Recht. Begründung in Card 6.14.
-// `GET /invite/:code` bleibt offen (der Code IST das Geheimnis) und läuft
-// weiterhin direkt in `SpacesScreen.redeemInviteCode`.
+// `GET /invite/:code` braucht seit 2945t einen bewiesenen Aufrufer
+// (`x-session-token`) und antwortet nur einem Konto, dessen Stufe das Haus
+// zulässt; es läuft weiterhin direkt in `SpacesScreen.redeemInviteCode`.
 
 /**
  * Einladungscode in der Server-Registry anlegen. `signature`/`timestamp` gehören
@@ -1036,12 +1053,26 @@ export function removePendingRequest(spaceId: string) {
  * already here is held.
  */
 export function storeApprovedSpace(spaceId: string, build: () => object | null): boolean {
-  const existing: unknown[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
-  if (existing.some((s) => (s as { id?: unknown })?.id === spaceId)) return true;
-  const space = build();
-  if (!space) return true;
-  existing.push(space);
-  return placeLocal(SPACES_KEY, JSON.stringify(existing)) !== "nowhere";
+  // A pot that is not valid JSON, or not an array, must not throw out of
+  // here: the caller would then treat the house as held and settle an answer
+  // for a house that lies nowhere (the 2117 case on the throwing path).
+  // `false` keeps the answer with the server; nothing is overwritten.
+  try {
+    const parsed: unknown = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
+    if (!Array.isArray(parsed)) {
+      console.warn('[2945] storeApprovedSpace: spaces pot is not a list — house not stored');
+      return false;
+    }
+    const existing: unknown[] = parsed;
+    if (existing.some((s) => (s as { id?: unknown })?.id === spaceId)) return true;
+    const space = build();
+    if (!space) return true;
+    existing.push(space);
+    return placeLocal(SPACES_KEY, JSON.stringify(existing)) !== "nowhere";
+  } catch (err) {
+    console.warn('[2945] storeApprovedSpace failed — house not stored', err);
+    return false;
+  }
 }
 
 /**
@@ -1280,6 +1311,19 @@ export function holdJoinResponse(spaceId: string, msg: Record<string, unknown>):
   saveHeldJoinResponses(list.slice(-HELD_JOIN_RESPONSES_MAX));
 }
 
+/**
+ * The founder named by a held answer, without taking it out. The held answer
+ * came from the server's own row (`pullJoinResponses`, signed request), so
+ * its `gruender_id` is the founder the server registered for this request —
+ * the anchor a child's wish needs before a first sync is admitted
+ * (`space-sync-admission.ts`). `''` = nothing held.
+ */
+export function peekHeldJoinResponseFounder(spaceId: string): string {
+  const hit = loadHeldJoinResponses().find(h => h.space_id === spaceId);
+  const founder = hit?.msg?.gruender_id;
+  return typeof founder === 'string' ? founder : '';
+}
+
 /** Nimmt die gehaltene Zusage heraus (und aus dem Speicher). `null` = keine da. */
 export function takeHeldJoinResponse(spaceId: string): Record<string, unknown> | null {
   const list = loadHeldJoinResponses();
@@ -1431,6 +1475,10 @@ export interface SpaceSyncPayload {
   // der Empfänger lädt sie einmal pro Stand nach (space-image-transfer.ts).
   spaceImages?: import('./space-image-refs').SpaceImagesWire;
   versionMeta?: import('./gossip').SpaceVersionMeta;
+  // Attachment-storage pointer of the house (non-secret folder id + provider
+  // chain, `Space.attachmentCloudFolder`). `null` = cleared, missing = no
+  // statement (older sender). Applied only from founder/admin senders.
+  attachmentCloudFolder?: { folderId: string; providers: Array<{ position: number; provider: string }> } | null;
   // Aufgabe 1168 Sub c: Raum-Abo. Wire-Form spiegelt das Space-Datenmodell —
   // damit auch Mitglieder beim Sync den aktuellen Status sehen (Sperr-Overlay).
   paidUntil?: string | null;
@@ -1835,6 +1883,40 @@ export interface SpaceSubscriptionState {
   fsk_requestable?: FskLevel[];
 }
 
+const PAY_STATUSES: readonly SpaceSubscriptionState['pay_status'][] = ['trial', 'active', 'grace', 'suspended', 'deleted_pending'];
+
+/**
+ * Server answer → `SpaceSubscriptionState`, checked instead of cast. `null` =
+ * not a state (wrong shape, unknown `pay_status`, or a row for another house).
+ * Optional fields of the wrong type are dropped, never passed on.
+ */
+export function parseSpaceSubscriptionState(raw: unknown, expectedSpaceId?: string): SpaceSubscriptionState | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  if (!PAY_STATUSES.includes(o.pay_status as SpaceSubscriptionState['pay_status'])) return null;
+  if (typeof o.space_id === 'string' && expectedSpaceId && o.space_id !== expectedSpaceId) return null;
+  const strOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+  const levels = (v: unknown): FskLevel[] | undefined =>
+    (Array.isArray(v) ? (v.filter((x) => typeof x === 'number' && Number.isFinite(x)) as FskLevel[]) : undefined);
+  const out: SpaceSubscriptionState = {
+    space_id: typeof o.space_id === 'string' ? o.space_id : (expectedSpaceId ?? ''),
+    gruender_id: typeof o.gruender_id === 'string' ? o.gruender_id : '',
+    paid_until: strOrNull(o.paid_until),
+    auto_renew: o.auto_renew === true,
+    pay_status: o.pay_status as SpaceSubscriptionState['pay_status'],
+  };
+  if ('founder_gone_at' in o) out.founder_gone_at = strOrNull(o.founder_gone_at);
+  if ('grace_ends_at' in o) out.grace_ends_at = strOrNull(o.grace_ends_at);
+  if ('al_id' in o) out.al_id = strOrNull(o.al_id);
+  const fl = levels(o.fsk_levels);
+  if (fl) out.fsk_levels = fl;
+  if (typeof o.fsk === 'number' && Number.isFinite(o.fsk)) out.fsk = o.fsk;
+  if (typeof o.fsk_approved === 'boolean') out.fsk_approved = o.fsk_approved;
+  const fr = levels(o.fsk_requestable);
+  if (fr) out.fsk_requestable = fr;
+  return out;
+}
+
 // Aufgabe 338a (Audit 6.59): Die Schreib-Endpoints des Raum-Abos (init, pay,
 // auto-renew) verlangen jetzt einen Gründer-Nachweis (gleiche Mechanik wie
 // 193b, siehe SpaceOwnerAuth) — sonst konnte ein Mitglied, das die gruender_id
@@ -1959,7 +2041,12 @@ export async function initSpaceSubscription(spaceId: string, gruenderId: string,
     }
     // Der Anker steht — ein etwaiger alter Hinweis hat sich damit erledigt.
     clearSpaceAnchorFailure(spaceId);
-    return { ok: true, state: json as SpaceSubscriptionState };
+    const state = parseSpaceSubscriptionState(json, spaceId);
+    if (!state) {
+      noteSpaceAnchorFailure(spaceId, spaceName, 'nicht_erreichbar', res.status);
+      return { ok: false, reason: 'nicht_erreichbar', status: res.status };
+    }
+    return { ok: true, state };
   } catch {
     // Netz weg, abgebrochene Verbindung, unlesbare Antwort. Kein Schlucken mehr:
     // der Fehlschlag bleibt liegen und wird weiter versucht (**P16**).
@@ -1973,7 +2060,7 @@ export async function fetchSpaceSubscription(spaceId: string): Promise<SpaceSubs
   try {
     const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscription`, { headers: spaceReadHeaders() });
     if (!res.ok) return null;
-    return await res.json();
+    return parseSpaceSubscriptionState(await res.json(), spaceId);
   } catch {
     return null;
   }
@@ -1991,7 +2078,7 @@ export async function paySpaceSubscription(spaceId: string, gruenderId: string, 
       body: JSON.stringify({ gruender_id: gruenderId, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
     });
     if (!res.ok) return null;
-    return await res.json();
+    return parseSpaceSubscriptionState(await res.json(), spaceId);
   } catch {
     return null;
   }
@@ -2009,7 +2096,7 @@ export async function setSpaceAutoRenew(spaceId: string, gruenderId: string, aut
       body: JSON.stringify({ gruender_id: gruenderId, auto_renew: autoRenew, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
     });
     if (!res.ok) return null;
-    return await res.json();
+    return parseSpaceSubscriptionState(await res.json(), spaceId);
   } catch {
     return null;
   }
@@ -2219,6 +2306,7 @@ export async function maybeFskHeartbeat(spaceId: string, gruenderId: string, aut
 // (2.1.14). Welche der beiden, sagt der Server bewusst nicht — wie beim Wunsch
 // einer AL-ID (2.1.15) geht das den Fragenden nichts an.
 export type UrlSlugReason = 'invalid_format' | 'reserved' | 'taken' | 'blocked';
+const URL_SLUG_REASONS: readonly UrlSlugReason[] = ['invalid_format', 'reserved', 'taken', 'blocked'];
 
 export interface SpaceUrlRequest {
   id: number;
@@ -2234,6 +2322,25 @@ export interface SpaceUrlRequest {
   ruht_seit?: string | null;
 }
 
+/** Server answer → `SpaceUrlRequest`, checked field by field. `null` = none / unreadable. */
+function parseSpaceUrlRequest(raw: unknown): SpaceUrlRequest | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.id !== 'number' || typeof o.slug_wish !== 'string') return null;
+  if (o.status !== 'pending' && o.status !== 'approved' && o.status !== 'rejected') return null;
+  const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+  return {
+    id: o.id,
+    slug_wish: o.slug_wish,
+    status: o.status,
+    created_at: str(o.created_at) ?? '',
+    updated_at: str(o.updated_at) ?? '',
+    rejection_reason: str(o.rejection_reason),
+    laeuft_bis: str(o.laeuft_bis),
+    ruht_seit: str(o.ruht_seit),
+  };
+}
+
 /** Aufgabe 1178b: aktiver Slug für einen Raum, falls Admin schon freigeschaltet hat. */
 export interface SpaceUrlActive {
   active: boolean;
@@ -2246,7 +2353,16 @@ export async function fetchSpaceUrlActive(spaceId: string): Promise<SpaceUrlActi
   try {
     const res = await fetch(`${BASE}/space-url-active/${encodeURIComponent(spaceId)}`, { headers: spaceReadHeaders() });
     if (!res.ok) return { active: false };
-    return await res.json();
+    const j: unknown = await res.json();
+    if (!j || typeof j !== 'object') return { active: false };
+    const o = j as Record<string, unknown>;
+    if (o.active !== true) return { active: false };
+    return {
+      active: true,
+      ...(typeof o.slug === 'string' && o.slug ? { slug: o.slug } : {}),
+      ...(typeof o.granted_at === 'string' ? { granted_at: o.granted_at } : {}),
+      ...(typeof o.url === 'string' && o.url ? { url: o.url } : {}),
+    };
   } catch {
     return { active: false };
   }
@@ -2257,7 +2373,12 @@ export async function checkUrlSlugAvailable(slug: string): Promise<{ available: 
   try {
     const res = await fetch(`${BASE}/space-url-slug-available?slug=${encodeURIComponent(slug)}`);
     if (!res.ok) return { available: false, reason: 'invalid_format' };
-    return await res.json();
+    const j: unknown = await res.json();
+    if (!j || typeof j !== 'object') return { available: false, reason: 'invalid_format' };
+    const o = j as Record<string, unknown>;
+    const reason = URL_SLUG_REASONS.includes(o.reason as UrlSlugReason) ? (o.reason as UrlSlugReason) : undefined;
+    // Only an explicit `true` counts as free; anything else is "not available".
+    return o.available === true ? { available: true } : { available: false, ...(reason ? { reason } : {}) };
   } catch {
     return { available: false, reason: 'invalid_format' };
   }
@@ -2268,8 +2389,8 @@ export async function fetchSpaceUrlRequest(spaceId: string): Promise<SpaceUrlReq
   try {
     const res = await fetch(`${BASE}/space-url-request?space_id=${encodeURIComponent(spaceId)}`, { headers: spaceReadHeaders() });
     if (!res.ok) return null;
-    const data = await res.json();
-    return data.request ?? null;
+    const data: unknown = await res.json();
+    return parseSpaceUrlRequest(data && typeof data === 'object' ? (data as { request?: unknown }).request : null);
   } catch {
     return null;
   }
@@ -2389,24 +2510,76 @@ export async function lookupIsChild(
   signingKey: SigningKey,
   deviceIds: string[],
 ): Promise<Record<string, boolean>> {
-  if (!callerId || !Array.isArray(deviceIds) || deviceIds.length === 0) return {};
-  try {
-    const timestamp = Date.now();
-    const canonical = `is-child-lookup|${callerId}|${timestamp}`;
-    const signature = await signData(signingKey, canonical);
-    const res = await fetch(`${BASE}/is-child/lookup`, {
-      method: 'POST',
-      headers: { ...JSON_HEADERS, 'x-aregoland-id': callerId },
-      body: JSON.stringify({ deviceIds, signature, timestamp }),
-    });
-    if (!res.ok) return {};
-    const data = await res.json();
-    if (data && typeof data === 'object') return data as Record<string, boolean>;
-    return {};
-  } catch {
-    return {};
-  }
+  return (await lookupIsChildOutcome(callerId, signingKey, deviceIds)).flags;
 }
+
+/**
+ * `ok:false` = the server was not asked successfully (refused, offline,
+ * unreadable) — worth a retry. `ok:true` with ids missing from `flags` = the
+ * server answered and left those ids out on purpose (no shared house with the
+ * caller): they stay unknown, no retry and never a cached `false`.
+ */
+async function lookupIsChildOutcome(
+  callerId: string,
+  signingKey: SigningKey,
+  deviceIds: string[],
+): Promise<{ ok: boolean; flags: Record<string, boolean> }> {
+  if (!callerId || !Array.isArray(deviceIds) || deviceIds.length === 0) return { ok: true, flags: {} };
+  // The server answers at most IS_CHILD_LOOKUP_CHUNK ids per call and drops
+  // the rest without a word — a large roster left its tail "unknown" while the
+  // caller saw a non-empty answer and set its done-marker. Ask in chunks; the
+  // answer is all-or-nothing, so a caller that gets `{}` retries everything.
+  const ids = Array.from(new Set(deviceIds.filter((id) => typeof id === 'string' && id)));
+  const out: Record<string, boolean> = {};
+  for (let i = 0; i < ids.length; i += IS_CHILD_LOOKUP_CHUNK) {
+    const chunk = ids.slice(i, i + IS_CHILD_LOOKUP_CHUNK);
+    try {
+      const timestamp = Date.now();
+      const canonical = `is-child-lookup|${callerId}|${timestamp}`;
+      const signature = await signData(signingKey, canonical);
+      const res = await fetch(`${BASE}/is-child/lookup`, {
+        method: 'POST',
+        headers: { ...JSON_HEADERS, 'x-aregoland-id': callerId },
+        body: JSON.stringify({ deviceIds: chunk, signature, timestamp }),
+      });
+      if (!res.ok) {
+        // 429 (rate limit), 401 (clock skew / signature) and 5xx were all
+        // silent before; the reason now stands in the console.
+        const code = await res.json().then((j) => (j && typeof j === 'object' && typeof j.error === 'string' ? j.error : '')).catch(() => '');
+        console.warn('[2945] is-child lookup refused', res.status, code);
+        return { ok: false, flags: {} };
+      }
+      const data: unknown = await res.json();
+      if (!data || typeof data !== 'object' || Array.isArray(data)) {
+        console.warn('[2945] is-child lookup: unreadable answer');
+        return { ok: false, flags: {} };
+      }
+      // Only booleans for ids we asked about — anything else is not an answer.
+      for (const id of chunk) {
+        const v = (data as Record<string, unknown>)[id];
+        if (typeof v === 'boolean') out[id] = v;
+      }
+    } catch (err) {
+      console.warn('[2945] is-child lookup failed (offline?)', err);
+      return { ok: false, flags: {} };
+    }
+  }
+  return { ok: true, flags: out };
+}
+
+/** Server cap per `/is-child/lookup` call (`cleanIds.slice(0, 1000)` in server.js). */
+const IS_CHILD_LOOKUP_CHUNK = 1000;
+
+/** One pending retry per house after a failed enrichment (rate limit, offline). */
+const isChildRetryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+/** Past the server's one-minute rate window. */
+const IS_CHILD_RETRY_MS = 65_000;
+/**
+ * Timer retries in a row per house before it waits for the next sync instead.
+ * A permanent refusal (401, signature) must not re-arm every 65 s for ever.
+ */
+const IS_CHILD_RETRY_MAX = 3;
+const isChildRetryCounts = new Map<string, number>();
 
 /**
  * 366c: Empfänger-seitige `is_child`-Anreicherung nach einem E2E-Voll-Sync.
@@ -2429,7 +2602,7 @@ export async function enrichSpaceIsChild(
 ): Promise<boolean> {
   try {
     if (!spaceId || !callerId) return false;
-    const raw = localStorage.getItem('aregoland_spaces');
+    const raw = readLocal(SPACES_KEY);
     if (!raw) return false;
     const probe: any[] = JSON.parse(raw);
     const sp = Array.isArray(probe) ? probe.find((s) => s?.id === spaceId) : undefined;
@@ -2438,10 +2611,20 @@ export async function enrichSpaceIsChild(
       .filter((m: any) => m && typeof m.deviceId === 'string' && typeof m.is_child !== 'boolean')
       .map((m: any) => m.deviceId as string);
     if (missing.length === 0) return false;
-    const result = await lookupIsChild(callerId, signingKey, Array.from(new Set(missing)));
-    if (!result || Object.keys(result).length === 0) return false;
+    const outcome = await lookupIsChildOutcome(callerId, signingKey, Array.from(new Set(missing)));
+    if (outcome.ok) isChildRetryCounts.delete(spaceId);
+    if (!outcome.ok) {
+      // Not silent any more and not left to "the next sync, maybe": one retry
+      // per house after the rate window, at most IS_CHILD_RETRY_MAX in a row.
+      // The flag stays unknown meanwhile — never guessed.
+      scheduleIsChildRetry(spaceId, callerId, signingKey);
+      return false;
+    }
+    // Ids the server left out (no shared house) stay unknown — no retry loop.
+    const result = outcome.flags;
+    if (Object.keys(result).length === 0) return false;
     // Frisch nachladen — der Sync-Apply kann zwischenzeitlich geschrieben haben.
-    const raw2 = localStorage.getItem('aregoland_spaces');
+    const raw2 = readLocal(SPACES_KEY);
     const spaces2: any[] = raw2 ? JSON.parse(raw2) : probe;
     const sp2 = Array.isArray(spaces2) ? spaces2.find((s) => s?.id === spaceId) : undefined;
     if (!sp2 || !Array.isArray(sp2.members)) return false;
@@ -2457,9 +2640,24 @@ export async function enrichSpaceIsChild(
     }
     if (changed) writeLocal(SPACES_KEY, JSON.stringify(spaces2));
     return changed;
-  } catch {
+  } catch (err) {
+    console.warn('[2945] is-child enrichment failed', spaceId, err);
     return false;
   }
+}
+
+function scheduleIsChildRetry(spaceId: string, callerId: string, signingKey: SigningKey): void {
+  if (isChildRetryTimers.has(spaceId) || typeof setTimeout !== 'function') return;
+  const tries = isChildRetryCounts.get(spaceId) ?? 0;
+  if (tries >= IS_CHILD_RETRY_MAX) return;
+  isChildRetryCounts.set(spaceId, tries + 1);
+  const timer = setTimeout(() => {
+    isChildRetryTimers.delete(spaceId);
+    void enrichSpaceIsChild(spaceId, callerId, signingKey).then((changed) => {
+      if (changed) notifySpacesChanged();
+    }).catch(() => {});
+  }, IS_CHILD_RETRY_MS);
+  isChildRetryTimers.set(spaceId, timer);
 }
 
 // ══ 1617 Schritt D: Gründer-Übertragung beantragen ═══════════════════════════

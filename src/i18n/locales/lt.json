@@ -3799,7 +3799,6 @@
     "publicUrlStatusActive": "Aktyvus",
     "publicUrlStatusRejected": "Prašymas atmestas",
     "publicUrlStatusRejectedHint": "Galite pateikti naują prašymą.",
-    "visibilityLockedByUrl": "Ši erdvė turi viešą URL — matomumo nebegalima sumažinti. Jei to norite, ištrinkite erdvę.",
     "publicUrlCopyUrl": "Kopijuoti URL",
     "publicUrlOpenWeb": "Atidaryti svetainėje",
     "publicUrlNotPublicHint": "Pirmiausia nustatykite erdvę kaip visiškai viešą, tada galėsite prašyti URL.",

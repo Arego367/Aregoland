@@ -3799,7 +3799,6 @@
     "publicUrlStatusActive": "Активна",
     "publicUrlStatusRejected": "Заявку відхилено",
     "publicUrlStatusRejectedHint": "Ви можете подати нову заявку.",
-    "visibilityLockedByUrl": "Цей дім має публічну URL-адресу — видимість більше не можна зменшити. Якщо ви цього хочете, видаліть дім.",
     "publicUrlCopyUrl": "Копіювати URL-адресу",
     "publicUrlOpenWeb": "Відкрити на вебсайті",
     "publicUrlNotPublicHint": "Спочатку зробіть дім повністю публічним, тоді ви зможете подати заявку на URL-адресу.",

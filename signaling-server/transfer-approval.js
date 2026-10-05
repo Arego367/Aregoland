@@ -64,8 +64,11 @@ export function freigabeCanonical({ request_id, space_id, old_founder_id, new_fo
   ].join('|');
 }
 
-let schluesselCache = null;
-let schluesselGeprueft = false;
+// The load is remembered as ONE promise, not as a flag set before the await:
+// a second caller arriving while the first import still ran used to see the
+// flag already set and got `null` (the cache was not filled yet) — a refused
+// approval although the key is fine.
+let schluesselLaden = null;
 
 /**
  * Lädt den privaten Signier-Schlüssel aus der Umgebung. `null`, wenn keiner
@@ -76,27 +79,28 @@ let schluesselGeprueft = false;
  * bei jedem Aufruf zu lärmen macht das Protokoll unlesbar, und die Wirkung ist
  * dieselbe.
  */
-export async function ladeFreigabeSchluessel() {
-  if (schluesselGeprueft) return schluesselCache;
-  schluesselGeprueft = true;
+export function ladeFreigabeSchluessel() {
+  if (!schluesselLaden) schluesselLaden = importiereFreigabeSchluessel();
+  return schluesselLaden;
+}
+
+async function importiereFreigabeSchluessel() {
   const roh = process.env.FOUNDER_TRANSFER_SIGNING_KEY;
   if (!roh || !roh.trim()) return null;
   try {
     const pkcs8 = Uint8Array.from(Buffer.from(roh.trim(), 'base64'));
-    schluesselCache = await webcrypto.subtle.importKey(
+    return await webcrypto.subtle.importKey(
       'pkcs8', pkcs8, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'],
     );
   } catch (e) {
     console.error('[Übertragung] FOUNDER_TRANSFER_SIGNING_KEY unbrauchbar:', String(e?.message || e).slice(0, 120));
-    schluesselCache = null;
+    return null;
   }
-  return schluesselCache;
 }
 
 /** Nur für Prüfläufe: den gemerkten Schlüssel vergessen, damit die Umgebung neu greift. */
 export function schluesselVergessen() {
-  schluesselCache = null;
-  schluesselGeprueft = false;
+  schluesselLaden = null;
 }
 
 /**

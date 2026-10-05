@@ -107,8 +107,17 @@ import {
   storeDownloadEntryKey,
   loadDownloadEntryKey,
   forgetDownloadEntry,
+  listDownloadEntryIdsWithLocalMaterial,
 } from "@/app/lib/space-download-entitlements";
-import { dropVaultEntry } from "@/app/lib/space-download-vault";
+import { dropVaultEntry, listVaultEntryIds } from "@/app/lib/space-download-vault";
+import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
+
+/**
+ * Der Lösch-Notiz-Topf der Download-Einträge im Wolke-Index
+ * (`space-cloud-index-sync.ts`, `STORE.download.pot`); die Notiz ist dort als
+ * `<spaceId>:<entryId>` geschlüsselt.
+ */
+const DOWNLOAD_TOMBSTONE_POT = 'spaceidx_download';
 
 export type { SpaceIndexDownloadRecord } from "@/app/lib/space-cloud-index-sync";
 export type { SpaceDownloadAccess } from "@/app/lib/space-download-signature";
@@ -192,9 +201,10 @@ export function visibleSpaceDownloads(
  *
  * Diese Auswahl ist SYNCHRON und prüft das Siegel darum nur daran, dass es
  * dasteht (das Empfangs-Gate hat es strukturell an Eintrag und Inhalt gebunden,
- * und `publicListed` kommt ohnehin nur vom Gründer). Wer die Liste AUSLIEFERT,
- * prüft zusätzlich `downloadSealIsValid` — draußen gibt es kein Gate mehr, das
- * für uns mitdenkt.
+ * und `publicListed` kommt ohnehin nur vom Gründer). Wer die Liste AUSLIEFERT
+ * (`broadcastPublicDownloads`), prüft zusätzlich `downloadSealIsValid` und lässt
+ * weg, was nicht besteht — draußen gibt es kein Gate mehr, das für uns
+ * mitdenkt.
  */
 export function publicSpaceDownloads(spaceId: string): SpaceIndexDownloadRecord[] {
   return listSpaceDownloads(spaceId).filter((e) => e.publicListed && e.access === 'open' && !!e.seal);
@@ -220,6 +230,10 @@ export async function downloadSealIsValid(
     contentHash: entry.contentHash,
     sizeBytes: entry.sizeBytes,
     access: entry.access,
+    // Name und Fassung bindet das Siegel mit — und erst der Vergleich mit dem
+    // Datensatz macht daraus eine Aussage über DIESEN Eintrag.
+    fileName: entry.fileName ?? '',
+    version: entry.version ?? '',
     knownDelegations: (space as { roleDelegations?: never[] }).roleDelegations ?? [],
     now: opts?.now,
     grandfathered: opts?.grandfathered ?? true,
@@ -327,9 +341,11 @@ export async function putSpaceDownloadFile(args: {
    */
   entryKey?: FolderKey | null;
   /**
-   * Der Datensatz, der ERSETZT wird. Nur, um seine übrig gebliebenen Stücke
-   * hinterher wegzuräumen: hatte die alte Fassung mehr Stücke als die neue,
-   * blieben sie sonst als Waisen im Speicher des Hauses liegen.
+   * Der Datensatz, der ERSETZT wird. Ist er da, gehen die neuen Bytes unter
+   * einen FRISCHEN Speicher-Schlüssel: die alte Fassung bleibt unberührt
+   * liegen, bis der neue Datensatz gespeichert ist
+   * ({@link dropSupersededDownloadObjects}). Scheitert der Upload mittendrin,
+   * steht die veröffentlichte Fassung also noch ganz da.
    */
   previous?: SpaceIndexDownloadRecord | null;
   /** Fortschritt in Bytes — eine große Datei dauert, und das soll man sehen. */
@@ -338,13 +354,16 @@ export async function putSpaceDownloadFile(args: {
   if (!spaceCanHostDownloads(args.spaceId)) throw new NoSpaceStorageError(args.spaceId);
   const sizeBytes = args.file.size;
   const contentType = args.mimeType || 'application/octet-stream';
-  const baseKey = downloadStorageKey(args.spaceId, args.entryId);
+  const baseKey = args.previous
+    ? replacementStorageKey(args.spaceId, args.entryId, args.previous.storageKey)
+    : downloadStorageKey(args.spaceId, args.entryId);
   let entryKey: FolderKey | null = null;
   if (args.access === 'bound') {
     entryKey = args.entryKey ?? loadDownloadEntryKey(args.spaceId, args.entryId) ?? generateFolderKey();
     // Der Schlüssel bleibt beim Aussteller — ohne ihn könnte er später keine
     // weitere Berechtigung mehr ausstellen. Hier statt beim Aufrufer, damit ihn
-    // kein Weg vergessen kann.
+    // kein Weg vergessen kann. Lässt er sich nicht ablegen, geht auch nichts
+    // hoch: eine gebundene Datei ohne Schlüssel kann niemand mehr öffnen.
     storeDownloadEntryKey(args.spaceId, args.entryId, entryKey);
   }
   const chunkBytes = chunkBytesFor(args.access, sizeBytes);
@@ -362,7 +381,6 @@ export async function putSpaceDownloadFile(args: {
     });
     if (!res) throw new NoSpaceStorageError(args.spaceId);
     args.onProgress?.(sizeBytes, sizeBytes);
-    await dropLeftoverChunks(args.previous, 0);
     return { provider: res.provider, storageKey: res.storageKey, contentHash, sizeBytes, entryKey, chunkBytes: 0 };
   }
 
@@ -390,18 +408,19 @@ export async function putSpaceDownloadFile(args: {
     }
   } catch (err) {
     // Was schon oben liegt, wieder herunternehmen: ein abgebrochener Upload soll
-    // keine halbe Datei im Speicher des Hauses zurücklassen. Best effort — nur
-    // ein Brücken-Gerät kann direkt löschen.
+    // keine halbe Datei im Speicher des Hauses zurücklassen. Das sind NUR die
+    // eigenen, frischen Schlüssel — die veröffentlichte Fassung liegt beim
+    // Ersetzen unter einem anderen und bleibt unberührt. Best effort — nur ein
+    // Brücken-Gerät kann direkt löschen.
     for (let i = 0; i < written; i++) {
       try {
         await deleteAttachmentDirect({
           spaceId: args.spaceId, provider, storageKey: chunkStorageKey(baseKey, i),
         });
-      } catch { /* Waise bleibt liegen — der Datensatz entsteht ohnehin nicht. */ }
+      } catch { /* Waise bleibt liegen — der Datensatz zeigt nicht auf sie. */ }
     }
     throw err;
   }
-  await dropLeftoverChunks(args.previous, chunkCount);
   return {
     provider,
     storageKey: baseKey,
@@ -413,36 +432,68 @@ export async function putSpaceDownloadFile(args: {
 }
 
 /**
- * Wegräumen, was von der VORIGEN Fassung liegen bleibt, weil die neue es nicht
- * mehr überschreibt. Zwei Fälle, und beide hinterlassen sonst Waisen — beim
- * gebundenen Eintrag Geheimtext, den nie wieder jemand aufmacht (**R6**):
- *  - die alte Fassung hatte MEHR Stücke als die neue,
- *  - die alte lag AM STÜCK und die neue wird gestückelt (dann schreibt niemand
- *    mehr auf das alte Objekt unter dem nackten `storageKey`).
+ * Ein frischer Speicher-Schlüssel für die NEUE Fassung eines ersetzten
+ * Eintrags — nie derselbe wie der der alten, sonst überschriebe der Upload die
+ * Bytes, auf die der gültige Datensatz noch zeigt.
  */
-async function dropLeftoverChunks(
-  previous: SpaceIndexDownloadRecord | null | undefined,
-  keepCount: number,
+function replacementStorageKey(spaceId: string, entryId: string, previousKey: string): string {
+  const base = downloadStorageKey(spaceId, entryId);
+  for (;;) {
+    const key = `${base}.r${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+    if (key !== previousKey) return key;
+  }
+}
+
+/** Was an Speicher-Objekten zu einem Datensatz gehört — Lage und Schlüssel. */
+type DownloadObjects = Pick<
+  SpaceIndexDownloadRecord,
+  'spaceId' | 'storageProvider' | 'storageKey' | 'sizeBytes' | 'chunkBytes'
+>;
+
+/** Alle Objekt-Schlüssel eines Eintrags: einer am Stück, sonst einer je Stück. */
+export function downloadObjectKeys(entry: DownloadObjects): string[] {
+  const chunkBytes = entry.chunkBytes ?? 0;
+  if (!chunkBytes || chunkBytes <= 0) return [entry.storageKey];
+  const count = chunkCountFor(entry.sizeBytes, chunkBytes);
+  return Array.from({ length: count }, (_, i) => chunkStorageKey(entry.storageKey, i));
+}
+
+/**
+ * Die Objekte eines Eintrags im Haus-Speicher löschen — die in `keep` genannten
+ * ausgenommen. Best effort: nur ein Brücken-Gerät kann direkt löschen, sonst
+ * bleibt eine Waise im eigenen Speicher des Hauses.
+ */
+export async function dropSpaceDownloadObjects(
+  entry: DownloadObjects,
+  keep: ReadonlySet<string> = new Set(),
 ): Promise<void> {
-  if (!previous) return;
-  const drop = async (storageKey: string): Promise<void> => {
+  for (const storageKey of downloadObjectKeys(entry)) {
+    if (keep.has(storageKey)) continue;
     try {
       await deleteAttachmentDirect({
-        spaceId: previous.spaceId,
-        provider: previous.storageProvider,
+        spaceId: entry.spaceId,
+        provider: entry.storageProvider,
         storageKey,
       });
     } catch { /* nur eine Brücke kann löschen — sonst bleibt eine Waise. */ }
-  };
-  const oldChunkBytes = previous.chunkBytes ?? 0;
-  if (!oldChunkBytes) {
-    if (keepCount > 0) await drop(previous.storageKey);
-    return;
   }
-  const oldCount = chunkCountFor(previous.sizeBytes, oldChunkBytes);
-  for (let i = keepCount; i < oldCount; i++) {
-    await drop(chunkStorageKey(previous.storageKey, i));
-  }
+}
+
+/**
+ * Nach dem ERSETZEN: die Objekte der alten Fassung wegräumen — aber erst, wenn
+ * der neue Datensatz wirklich gespeichert ist. Gelesen wird darum der Stand der
+ * Ablage, nicht der, den der Aufrufer zu haben glaubt: zeigt sie noch auf die
+ * alten Bytes (Speichern gescheitert), bleibt alles liegen. Liefert, ob
+ * geräumt wurde.
+ */
+export async function dropSupersededDownloadObjects(
+  previous: SpaceIndexDownloadRecord,
+): Promise<boolean> {
+  const current = getSpaceDownload(previous.id);
+  if (!current || current.spaceId !== previous.spaceId) return false;
+  if (current.storageKey === previous.storageKey) return false;
+  await dropSpaceDownloadObjects(previous, new Set(downloadObjectKeys(current)));
+  return true;
 }
 
 /**
@@ -540,7 +591,27 @@ export async function readSpaceDownloadChunk(args: {
     index: args.index,
     count: args.count,
     entryKey: args.entry.access === 'bound' ? (args.entryKey ?? null) : null,
+    expectedLength: expectedChunkLength(args.entry, args.index, args.count),
   });
+}
+
+/**
+ * Wie lang der Klartext von Stück `index` laut Datensatz sein MUSS: jedes volle
+ * Stück `chunkBytes`, das letzte den Rest. Ohne diesen Vergleich nähme der
+ * Strom ein kürzeres (in sich stimmiges) Stück an und reichte verschobene Bytes
+ * heraus, lange bevor der Hash über das Ganze etwas sagen kann. `undefined`,
+ * wenn der Datensatz keine Stückelung nennt.
+ */
+export function expectedChunkLength(
+  entry: Pick<SpaceIndexDownloadRecord, 'sizeBytes' | 'chunkBytes'>,
+  index: number,
+  count: number,
+): number | undefined {
+  const chunkBytes = entry.chunkBytes ?? 0;
+  if (!chunkBytes || chunkBytes <= 0) return undefined;
+  if (chunkCountFor(entry.sizeBytes, chunkBytes) !== count) return undefined;
+  if (index < count - 1) return chunkBytes;
+  return entry.sizeBytes - chunkBytes * (count - 1);
 }
 
 /**
@@ -736,19 +807,29 @@ export async function maySealDownloads(spaceId: string, deviceId: string): Promi
  * aussähe. Ein gebundener Eintrag lässt sich nicht öffentlich schalten.
  *
  * Das Siegel muss VORHER am Eintrag hängen; `sealSpaceDownload` stellt es aus.
+ * Freigeschaltet wird nur, wenn es die volle Prüfung besteht
+ * ({@link downloadSealIsValid}) — nicht schon, weil es dasteht.
  */
-export function setSpaceDownloadPublic(
+export async function setSpaceDownloadPublic(
   entryId: string,
   publicListed: boolean,
-): SpaceIndexDownloadRecord | null {
+): Promise<SpaceIndexDownloadRecord | null> {
   const me = loadIdentity()?.deviceId ?? '';
   const entry = getSpaceDownload(entryId);
   if (!entry || !me) return null;
   if (!mayListPublicly(entry.spaceId, me)) return null;
   if (publicListed && entry.access !== 'open') return null;
   if (publicListed && !entry.seal) return null;
-  if (entry.publicListed === publicListed) return entry;
-  return saveSpaceDownload({ ...entry, publicListed });
+  // Draußen steht „vom Haus gesiegelt" — das darf nur, wessen Siegel die Krypto
+  // wirklich trägt. Ein Siegel, das bloß dasteht (gefälscht, Vollmacht weg,
+  // Datei-Angaben verändert), bleibt drinnen.
+  if (publicListed && !(await downloadSealIsValid(entry))) return null;
+  // Nach dem Warten neu lesen: dazwischen kann der Eintrag geändert worden sein.
+  const fresh = getSpaceDownload(entryId);
+  if (!fresh || fresh.contentHash !== entry.contentHash) return null;
+  if (JSON.stringify(fresh.seal ?? null) !== JSON.stringify(entry.seal ?? null)) return null;
+  if (fresh.publicListed === publicListed) return fresh;
+  return saveSpaceDownload({ ...fresh, publicListed });
 }
 
 /**
@@ -765,29 +846,47 @@ export async function removeSpaceDownload(entryId: string): Promise<boolean> {
   const entry = getSpaceDownload(entryId);
   if (!entry) return false;
   await removeAndBroadcastSpaceRecord('download', entry.spaceId, entry.id);
-  const plan = downloadChunkPlan(entry);
   // Ein gestückelter Eintrag ist nicht EIN Objekt, sondern viele — jedes einzeln.
-  const keys = plan
-    ? Array.from({ length: plan.chunkCount }, (_, i) => chunkStorageKey(entry.storageKey, i))
-    : [entry.storageKey];
-  for (const storageKey of keys) {
-    try {
-      await deleteAttachmentDirect({
-        spaceId: entry.spaceId,
-        provider: entry.storageProvider,
-        storageKey,
-      });
-    } catch {
-      /* Nur ein Brücken-Gerät kann direkt löschen — sonst bleibt eine Waise. */
-    }
-  }
-  // Schlüssel, Merker und gehaltene Berechtigung gehen mit: ein Eintrag, den es
-  // nicht mehr gibt, soll kein Schlüssel-Material hinterlassen (**R6**).
-  forgetDownloadEntry(entry.spaceId, entry.id);
-  // Und die gebundene Ablage auf diesem Gerät: ein zurückgezogenes Angebot soll
-  // keinen Geheimtext hinterlassen, den nie wieder jemand aufmacht.
-  await dropVaultEntry(entry.spaceId, entry.id).catch(() => {});
+  await dropSpaceDownloadObjects(entry);
+  await forgetDownloadLocally(entry.spaceId, entry.id);
   return true;
+}
+
+/**
+ * Was dieses Gerät zu einem Eintrag hält, der nicht mehr existiert: Schlüssel,
+ * Merker, gehaltene Berechtigung und die gebundene Ablage. Ein Eintrag, den es
+ * nicht mehr gibt, soll kein Schlüssel-Material und keinen Geheimtext
+ * hinterlassen, den nie wieder jemand aufmacht (**R6**).
+ */
+export async function forgetDownloadLocally(spaceId: string, entryId: string): Promise<void> {
+  forgetDownloadEntry(spaceId, entryId);
+  await dropVaultEntry(spaceId, entryId).catch(() => {});
+}
+
+/**
+ * Nachräumen nach einer Löschung, die ein ANDERES Gerät gemacht hat. Der Index
+ * nimmt den Datensatz dann still heraus und setzt eine Lösch-Notiz; Schlüssel,
+ * Berechtigungen und die gebundene Ablage dieses Geräts wüssten davon nichts.
+ *
+ * Geräumt wird nur, was BELEGT gelöscht ist: kein Datensatz mehr da UND eine
+ * Lösch-Notiz für genau diesen Eintrag. „Datensatz fehlt" allein reicht nicht —
+ * so sieht auch ein Upload aus, dessen Datensatz gerade erst entsteht.
+ * Liefert die Anzahl der geräumten Einträge.
+ */
+export async function sweepRemovedDownloads(spaceId: string): Promise<number> {
+  if (!spaceId) return 0;
+  const ids = new Set<string>(listDownloadEntryIdsWithLocalMaterial(spaceId));
+  for (const id of await listVaultEntryIds(spaceId).catch(() => [] as string[])) ids.add(id);
+  let swept = 0;
+  for (const entryId of ids) {
+    if (getSpaceDownload(entryId)) continue;
+    const deleted = tombstonedAt(DOWNLOAD_TOMBSTONE_POT, `${spaceId}:${entryId}`) > 0
+      || tombstonedAt(DOWNLOAD_TOMBSTONE_POT, entryId) > 0; // Bestands-Form ohne Haus
+    if (!deleted) continue;
+    await forgetDownloadLocally(spaceId, entryId);
+    swept++;
+  }
+  return swept;
 }
 
 /** Das Haus, zu dem ein Eintrag gehört (Bequemlichkeit für die Aufrufer). */

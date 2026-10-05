@@ -546,6 +546,59 @@ seedSpaces();
   ok(getSpaceRemoval(SPACE, kicked.deviceId) === null, "und lässt sich wieder vergessen");
 }
 
+// 2945: the signer must hold the right NOW by the receiver's own roster — the
+// grant inside the notice has no expiry, a demotion is just a newer grant the
+// demoted admin does not present.
+console.log("\n── Ex-Admin: alter Nachweis, kein Recht mehr ──");
+{
+  /** Put the admin into the roster of SPACE with the given roles (or remove him). */
+  const setAdminRoles = (roles) => {
+    const spaces = JSON.parse(store.get("aregoland_spaces"));
+    const target = spaces.find(sp => sp.id === SPACE);
+    target.members = target.members.filter(m => m.deviceId !== admin.deviceId);
+    if (roles) target.members.push({ deviceId: admin.deviceId, displayName: "A", role: roles[0], roles, joinedAt: "2026-01-01T00:00:00.000Z" });
+    store.set("aregoland_spaces", JSON.stringify(spaces));
+  };
+  const msg = { kind: "space-removal", space_id: SPACE, removal: byAdmin };
+  const standing = () => JSON.parse(store.get("aregoland_spaces")).some(sp => sp.id === SPACE);
+
+  seedSpaces();
+  await signAs(kicked);
+  ok((await applyIncomingSpaceRemoval(msg, SPACE, kicked.deviceId)) === "ignored",
+    "signer no longer in my roster (kicked himself) → ignored, although grant and signature verify");
+  ok(standing(), "… the house stands");
+
+  seedSpaces(); setAdminRoles(["guest"]);
+  ok((await applyIncomingSpaceRemoval(msg, SPACE, kicked.deviceId)) === "ignored",
+    "signer demoted to guest in my roster → ignored");
+  ok(standing(), "… the house stands");
+
+  seedSpaces(); setAdminRoles(["helfer"]);
+  ok((await applyIncomingSpaceRemoval(msg, SPACE, kicked.deviceId)) === "ignored",
+    "signer holds only a custom role without `removeMembers` (local table) → ignored");
+
+  seedSpaces(); setAdminRoles(["admin"]);
+  store.delete("aregoland_space_removal_proofs");
+  await signAs(founder);
+  ok((await applyIncomingSpaceRemoval(msg, SPACE, founder.deviceId)) === "remembered",
+    "a current admin's notice about someone else is booked");
+  setAdminRoles(["guest"]);
+  store.delete("aregoland_space_removal_proofs");
+  ok((await applyIncomingSpaceRemoval(msg, SPACE, founder.deviceId)) === "ignored"
+    && getSpaceRemoval(SPACE, kicked.deviceId) === null,
+    "a demoted admin's notice is not even booked (it would make us refuse the victim's packets)");
+
+  seedSpaces(); setAdminRoles(["aufraeumer"]);
+  await signAs(kicked);
+  ok((await applyIncomingSpaceRemoval(msg, SPACE, kicked.deviceId, attacker.deviceId)) === "ignored",
+    "envelope sender neither the remover nor a roster member → ignored");
+  ok(standing(), "… the house stands");
+  ok((await applyIncomingSpaceRemoval(msg, SPACE, kicked.deviceId, founder.deviceId)) === "purged",
+    "relayed by a roster member (way 2) while the signer currently holds `removeMembers` → purged");
+  ok(!standing(), "… the house is gone");
+  allowSpaceAgain(SPACE);
+}
+
 console.log("\n── Wieder aufgenommen: der Nachweis erledigt sich ──");
 seedSpaces();
 {

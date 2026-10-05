@@ -3802,7 +3802,6 @@
     "publicUrlStatusActive": "Aktiivinen",
     "publicUrlStatusRejected": "Hakemus hylätty",
     "publicUrlStatusRejectedHint": "Voit lähettää uuden hakemuksen.",
-    "visibilityLockedByUrl": "Tällä tilalla on julkinen URL-osoite — näkyvyyttä ei voi enää vähentää. Jos haluat tehdä niin, poista tila.",
     "publicUrlCopyUrl": "Kopioi URL",
     "publicUrlOpenWeb": "Avaa verkkosivulla",
     "publicUrlNotPublicHint": "Aseta tila ensin täysin julkiseksi, jotta voit hakea URL-osoitetta.",

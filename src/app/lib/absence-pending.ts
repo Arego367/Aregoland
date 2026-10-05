@@ -14,7 +14,7 @@
  */
 
 import type { AbsenceRelayMessage } from '@/app/types';
-import { writeLocal, localKeyFamily, localStorageKeys } from "@/app/lib/local-store";
+import { placeLocalList, readLocalList, localKeyFamily, listLocalKeys } from "@/app/lib/local-store";
 
 const PENDING_PREFIX = 'aregoland_absence_pending_';
 const pendingKey = localKeyFamily(PENDING_PREFIX, {
@@ -45,31 +45,60 @@ export function absencePendingKey(msg: AbsenceRelayMessage): string {
   }
 }
 
+/** Read through the local-store door, so a queue the storage refused (and the shelf caught) is seen (P16). */
 export function loadAbsencePending(roomId: string): PendingAbsenceItem[] {
-  try {
-    return JSON.parse(localStorage.getItem(PENDING_PREFIX + roomId) ?? '[]') as PendingAbsenceItem[];
-  } catch {
-    return [];
-  }
+  return readLocalList<PendingAbsenceItem>(PENDING_PREFIX + roomId);
 }
 
-export function addAbsencePending(roomId: string, msg: AbsenceRelayMessage): void {
+/**
+ * Queue a message for this pair room. `false` = it lies nowhere (neither
+ * stored nor on the catch-up shelf), i.e. it is NOT queued (P16).
+ */
+export function addAbsencePending(roomId: string, msg: AbsenceRelayMessage): boolean {
   const key = absencePendingKey(msg);
   const queue = loadAbsencePending(roomId).filter((q) => q.key !== key);
   queue.push({ key, msg });
-  writeLocal(pendingKey(roomId), JSON.stringify(queue));
+  return placeLocalList(pendingKey(roomId), queue) !== 'nowhere';
 }
 
-export function removeAbsencePending(roomId: string, key: string): void {
-  const remaining = loadAbsencePending(roomId).filter((q) => q.key !== key);
-  if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
+/**
+ * Take an item off the queue. With `msg`, only if the queued item is exactly
+ * that message: a newer message with the same key, queued while the older
+ * one was on its way, must stay.
+ */
+export function removeAbsencePending(roomId: string, key: string, msg?: AbsenceRelayMessage): void {
+  const sent = msg === undefined ? null : JSON.stringify(msg);
+  const remaining = loadAbsencePending(roomId)
+    .filter((q) => !(q.key === key && (sent === null || JSON.stringify(q.msg) === sent)));
+  // An empty list drops the key through `dropLocal`, which also clears a shelved copy.
+  placeLocalList(pendingKey(roomId), remaining);
 }
 
+/** All pair rooms with queued items — including queues that only the shelf holds. */
 export function listAbsencePendingRooms(): string[] {
-  const rooms: string[] = [];
-  for (const key of localStorageKeys()) {
-    if (key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
-  }
-  return rooms;
+  return listLocalKeys(PENDING_PREFIX).map((key) => key.slice(PENDING_PREFIX.length));
+}
+
+const flushing = new Map<string, Promise<void>>();
+
+/**
+ * Re-send the queue of one pair room, in order; stop at the first failure.
+ * ONE flush per room at a time: the mount drain and the 'connected' flush both
+ * call this and before sent every queued item twice.
+ */
+export function flushAbsencePendingQueue(
+  manager: { sendAbsenceRelay(roomId: string, msg: AbsenceRelayMessage): Promise<boolean> },
+  roomId: string,
+): Promise<void> {
+  const running = flushing.get(roomId);
+  if (running) return running;
+  const run = (async () => {
+    for (const item of loadAbsencePending(roomId)) {
+      const ok = await manager.sendAbsenceRelay(roomId, item.msg);
+      if (!ok) break;
+      removeAbsencePending(roomId, item.key, item.msg);
+    }
+  })().finally(() => { flushing.delete(roomId); });
+  flushing.set(roomId, run);
+  return run;
 }

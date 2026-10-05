@@ -141,13 +141,12 @@ import {
   handleRoomTaskUpsert,
   handleRoomTaskRemove,
   handleRoomTaskComment,
-  loadRoomTaskPending, removeRoomTaskPending,
-  type PendingRoomTaskItem,
+  flushRoomTaskPendingQueue,
 } from "@/app/lib/room-task-pending";
 import { handleBookingRelay } from "@/app/lib/booking-sync";
-import { loadBookingPending, removeBookingPending } from "@/app/lib/booking-pending";
+import { flushBookingPendingQueue } from "@/app/lib/booking-pending";
 import { handleAbsenceRelay } from "@/app/lib/absence-sync";
-import { loadAbsencePending, removeAbsencePending } from "@/app/lib/absence-pending";
+import { flushAbsencePendingQueue } from "@/app/lib/absence-pending";
 import { loadEditPending, removeEditPending } from "@/app/lib/edit-pending";
 import { handleIncomingWelcome, type MlsWelcomeInner } from "@/app/lib/mls/welcome";
 import { loadWelcomePending, addWelcomePending, removeWelcomePending } from "@/app/lib/mls/welcome-pending";
@@ -187,6 +186,7 @@ import { gateIncomingShare, registerShareHandler, isSenderMyGuardian, getPending
 import "@/app/lib/calendar-share";
 import { putReceivedAttachment, getAttachment, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { isMyChild } from "@/app/lib/guardian-children";
+import { childAliasSet } from "@/app/lib/child-device-aliases";
 import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
 import { loadUnknownPolicy, shouldDropIncomingFrom } from "@/app/lib/menschen-unknown";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
@@ -1164,34 +1164,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // Räume-Aufgaben-Outbox (1158a) — pro Peer-Room nachreichen
-    async function flushPendingRoomTasks(roomId: string) {
-      const items = loadRoomTaskPending(roomId);
-      for (const item of items as PendingRoomTaskItem[]) {
-        let ok = false;
-        let key = '';
-        if (item.kind === 'room_task_upsert') {
-          ok = await manager.sendRoomTaskUpsert(roomId, item.msg);
-          key = `${item.spaceId}:${item.taskId}`;
-        } else if (item.kind === 'room_task_remove') {
-          ok = await manager.sendRoomTaskRemove(roomId, item.msg);
-          key = `${item.spaceId}:${item.taskId}`;
-        } else if (item.kind === 'room_task_comment') {
-          ok = await manager.sendRoomTaskComment(roomId, item.msg);
-          key = `${item.spaceId}:${item.taskId}:${item.commentId}`;
-        }
-        if (ok) removeRoomTaskPending(roomId, item.kind, key);
-        else break;
-      }
+    // Shared with the mount drain (use-calendar-sync-outbox): one flush per room at a time.
+    function flushPendingRoomTasks(roomId: string) {
+      return flushRoomTaskPendingQueue(manager, roomId);
     }
 
     // Abwesenheits-Outbox (379d) — pro Peer-Room nachreichen
-    async function flushPendingAbsence(roomId: string) {
-      const items = loadAbsencePending(roomId);
-      for (const item of items) {
-        const ok = await manager.sendAbsenceRelay(roomId, item.msg);
-        if (ok) removeAbsencePending(roomId, item.key);
-        else break;
-      }
+    // Shared with the mount drain (use-calendar-sync-outbox): one flush per room at a time.
+    function flushPendingAbsence(roomId: string) {
+      return flushAbsencePendingQueue(manager, roomId);
     }
 
     /**
@@ -1210,13 +1191,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // Buchungs-Outbox (379c) — pro Peer-Room nachreichen
-    async function flushPendingBooking(roomId: string) {
-      const items = loadBookingPending(roomId);
-      for (const item of items) {
-        const ok = await manager.sendBookingRelay(roomId, item.msg);
-        if (ok) removeBookingPending(roomId, item.key);
-        else break;
-      }
+    // Shared with the mount drain (use-calendar-sync-outbox): one flush per room at a time.
+    function flushPendingBooking(roomId: string) {
+      return flushBookingPendingQueue(manager, roomId);
     }
 
     /**
@@ -1743,21 +1720,30 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // blieb liegen. Reihenfolge: Geräte-Roster ZUERST (Absender-Bindung), dann die
     // roster-abhängigen Typen gekettet; der Rest unabhängig.
     function flushAllPendingTypes(roomId: string) {
-      flushDeviceRoster(roomId)
-        .catch(() => { /* Roster-Fehler blockiert die Folge-Pakete nicht */ })
-        .then(() => flushPendingTasks(roomId))
-        .then(() => flushPendingMoments(roomId))
-        .then(() => flushPendingPocketMoney(roomId))
-        .then(() => flushPendingFamilyRound(roomId))
-        .then(() => flushPendingGroupAreas(roomId))
-        .then(() => flushPendingPinboard(roomId))
-        .then(() => flushPendingBring(roomId))
-        .then(() => flushPendingShoppingList(roomId))
-        .then(() => flushPendingPoll(roomId))
-        .then(() => flushPendingTimetable(roomId))
-        .then(() => flushPendingCost(roomId))
-        .then(() => flushPendingBudget(roomId))
-        .then(() => flushPendingAttachments(roomId));
+      // Each step on its own: a step that throws is logged and the chain goes
+      // on — before, one rejection skipped every later type and surfaced as an
+      // unhandled rejection.
+      const chained: Array<[string, (roomId: string) => Promise<unknown>]> = [
+        ['tasks', flushPendingTasks],
+        ['moments', flushPendingMoments],
+        ['pocket-money', flushPendingPocketMoney],
+        ['family-round', flushPendingFamilyRound],
+        ['group-areas', flushPendingGroupAreas],
+        ['pinboard', flushPendingPinboard],
+        ['bring', flushPendingBring],
+        ['shopping', flushPendingShoppingList],
+        ['poll', flushPendingPoll],
+        ['timetable', flushPendingTimetable],
+        ['cost', flushPendingCost],
+        ['budget', flushPendingBudget],
+        ['attachments', flushPendingAttachments],
+      ];
+      void (async () => {
+        try { await flushDeviceRoster(roomId); } catch { /* Roster-Fehler blockiert die Folge-Pakete nicht */ }
+        for (const [name, step] of chained) {
+          try { await step(roomId); } catch (err) { console.warn('[p2p] flush step failed', name, err); }
+        }
+      })();
       // Text zuerst, die Bearbeiten-Outbox danach (ausdrücklich gekettet): eine
       // Korrektur, die VOR ihrer Nachricht einträfe, liefe beim Empfänger ins
       // Leere (er kennt die msgId noch nicht und verwirft sie).
@@ -1765,10 +1751,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         .catch(() => { /* Text-Fehler blockiert die Korrektur nicht */ })
         .then(() => flushPendingEdit(roomId));
       flushPendingCalendar(roomId);
-      flushPendingRoomTasks(roomId);
-      flushPendingBooking(roomId);
-      flushPendingAbsence(roomId);
-      flushPendingWelcome(roomId);
+      void flushPendingRoomTasks(roomId).catch((err) => console.warn('[p2p] room-task flush failed', err));
+      void flushPendingBooking(roomId).catch((err) => console.warn('[p2p] booking flush failed', err));
+      void flushPendingAbsence(roomId).catch((err) => console.warn('[p2p] absence flush failed', err));
+      void flushPendingWelcome(roomId).catch((err) => console.warn('[p2p] welcome flush failed', err));
       flushProfileShare(roomId);
       flushGroupEvents(roomId);
       // 901: Rückholung — erst die eigene Frage, dann ein schon erteiltes Ja,
@@ -2600,11 +2586,25 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     //    liefert sie das Kind selbst über seine Runde (family_round.guardianIds,
     //    autoritativ vom Kind gesendet — deckt den Mit-Verwalter).
     // Rückgabe: KIND, Verwalter oder unberechtigt (null).
+    // Is `childId` a child this device answers for — myself (or one of my own
+    // devices) or a child linked to me as guardian? Aliases cover the child's
+    // other devices (same rule the pocket-money ledger reads with).
+    const pocketMoneyChildIsMine = (childId: string, myDeviceId: string): boolean => {
+      if (typeof childId !== 'string' || !childId) return false;
+      for (const id of childAliasSet(childId)) {
+        if (id === myDeviceId || isMyChild(id)) return true;
+      }
+      return false;
+    };
     const pocketMoneySenderRole = (roomId: string, senderDeviceId: string, childId: string): 'child' | 'guardian' | null => {
       const me = loadIdentity();
       if (!me) return null;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountProven(senderDeviceId, peerId)) return null;
+      // The child must be one this device answers for: myself (I am the
+      // child) or a child linked to me as guardian. Without this, any contact
+      // could write ledger/request rows for itself "as the child".
+      if (!pocketMoneyChildIsMine(childId, me.deviceId)) return null;
       if (senderDeviceId === childId || isSenderAccountProven(childId, senderDeviceId)) return 'child';
       const guardianIds = isChildAccount() && childId === me.deviceId
         ? getVerwalter()
@@ -3043,22 +3043,25 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     const roomTaskSender = (roomId: string): string | null =>
       getPeerIdFromRoomId(roomId, loadIdentity()?.deviceId);
 
+    // The change event fires only for a change this device took — the
+    // receivers validate shape and sender rights first, so `msg.task` etc. are
+    // only read after they said yes.
     manager.onRoomTaskUpsert((roomId, msg) => {
-      handleRoomTaskUpsert(msg, roomTaskSender(roomId));
+      if (!handleRoomTaskUpsert(msg, roomTaskSender(roomId))) return;
       window.dispatchEvent(new CustomEvent('aregoland:room-tasks-changed', {
         detail: { spaceId: msg.spaceId, taskId: msg.task.id, kind: 'upsert' },
       }));
     });
 
     manager.onRoomTaskRemove((roomId, msg) => {
-      handleRoomTaskRemove(msg, roomTaskSender(roomId));
+      if (!handleRoomTaskRemove(msg, roomTaskSender(roomId))) return;
       window.dispatchEvent(new CustomEvent('aregoland:room-tasks-changed', {
         detail: { spaceId: msg.spaceId, taskId: msg.taskId, kind: 'remove' },
       }));
     });
 
     manager.onRoomTaskComment((roomId, msg) => {
-      handleRoomTaskComment(msg, roomTaskSender(roomId));
+      if (!handleRoomTaskComment(msg, roomTaskSender(roomId))) return;
       window.dispatchEvent(new CustomEvent('aregoland:room-tasks-changed', {
         detail: { spaceId: msg.spaceId, taskId: msg.comment.roomTaskId, kind: 'comment' },
       }));
@@ -3933,10 +3936,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // (handleIncomingWelcome ruft joinFromWelcome). Idempotent gegen
     // Doppel-Zustellung; danach hält dieses Gerät den Group-State und kann
     // Raum-Nachrichten ent-/verschlüsseln.
-    manager.onMlsWelcome((_roomId, inner) => {
+    // The sender comes from the pair room (never from the packet); the welcome
+    // is taken only from the house's founder (`welcome.ts`).
+    manager.onMlsWelcome((roomId, inner) => {
       const me = loadIdentity();
       if (!me) return;
-      void handleIncomingWelcome(inner, me.deviceId).then((joined) => {
+      const senderId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!senderId) return;
+      void handleIncomingWelcome(inner, me.deviceId, senderId).then((joined) => {
         if (joined) console.info('[mls/380a] Gruppe beigetreten aus P2P-Welcome', inner.spaceId);
       });
     });

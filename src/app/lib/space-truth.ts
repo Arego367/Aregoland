@@ -44,6 +44,20 @@
  */
 
 import { getSessionToken } from "@/app/auth/session-token";
+import { signalingBaseUrl } from "@/app/lib/signal/base-url";
+
+/**
+ * The signaling server's HTTP origin — the same one the other house reads use
+ * (`spaces-api.ts` `BASE` = `VITE_SIGNALING_HTTP_URL`), else `signalingBaseUrl()`
+ * (`VITE_SIGNALING_URL_HTTP`, then the app origin). A relative URL went to the
+ * APP origin: on a build whose app is not served by the signaling server
+ * (desktop/native shell, dev server without proxy) a static host's 404 read as
+ * `gone` and deleted the house.
+ */
+function serverBase(): string {
+  const configured = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_SIGNALING_HTTP_URL;
+  return configured || signalingBaseUrl();
+}
 
 export type SpaceStanding =
   /** Sitzung gilt, und der Server führt für mich in diesem Haus nichts mehr. */
@@ -64,10 +78,16 @@ export async function askSpaceStanding(spaceId: string): Promise<SpaceStanding> 
     // `unknown` — aber so steht der Grund im Code statt in einer Statuszahl.
     const token = getSessionToken();
     if (!token) return { status: 'unknown' };
-    const r = await fetch(`/spaces/${encodeURIComponent(spaceId)}/subscription`, {
+    const r = await fetch(`${serverBase()}/spaces/${encodeURIComponent(spaceId)}/subscription`, {
       headers: { 'x-session-token': token },
     });
-    if (r.status === 404) return { status: 'gone' };
+    if (r.status === 404) {
+      // `gone` only on the server's own JSON answer (`{error:'not_found'}`).
+      // Any other 404 (a static host, a proxy page) is no statement.
+      const body: unknown = await r.json().catch(() => null);
+      const err = body && typeof body === 'object' ? (body as { error?: unknown }).error : undefined;
+      return err === 'not_found' ? { status: 'gone' } : { status: 'unknown' };
+    }
     if (!r.ok) return { status: 'unknown' };
     const data = await r.json();
     if (!data || typeof data !== 'object') return { status: 'unknown' };

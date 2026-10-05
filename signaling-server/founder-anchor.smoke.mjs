@@ -379,7 +379,8 @@ async function run() {
       // über einen Verzeichnis-Eintrag laufen. Es gibt keinen — der Server
       // kennt von diesem Haus weiterhin keinen Namen, keine Beschreibung,
       // keine Tags und keine Mitgliederzahl.
-      const dir = await fetch(`${BASE}/spaces?q=${encodeURIComponent(privateSpace)}`);
+      const dir = await fetch(`${BASE}/spaces?q=${encodeURIComponent(privateSpace)}`,
+        { headers: { 'x-session-token': tokens[founder.deviceId] ?? '' } });
       assertEq(dir.status, 200, 'status');
       const treffer = ((await dir.json()).spaces ?? []).filter((sp) => sp.space_id === privateSpace);
       assertEq(treffer.length, 0, 'kein Verzeichnis-Eintrag entstanden');

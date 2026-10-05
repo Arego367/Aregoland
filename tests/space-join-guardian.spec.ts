@@ -26,7 +26,12 @@
 
 import { test, expect, type Page } from '@playwright/test';
 
-/** Ein Haus im lokalen Speicher — der Beleg für „ist schon Mitglied". */
+/**
+ * Ein Haus im lokalen Speicher — der Beleg für „ist schon Mitglied". 2945ai:
+ * das eigene Gerät steht in `members` (beim Seeden eingesetzt) — ein Haus über
+ * der eigenen Stufe, in dem man NICHT steht, lädt die App gar nicht
+ * (`space-fsk-load.ts`), und dann gäbe es hier nichts zu messen.
+ */
 const EIN_HAUS = [{
   id: 'space-1129-test',
   name: 'Bestands-Haus',
@@ -81,7 +86,7 @@ async function openApp(page: Page, setup: Setup): Promise<void> {
   await page.goto('/');
   await page.evaluate(async (s) => {
     const { createIdentity, setKindStatus } = await import('/src/app/auth/identity.ts');
-    await createIdentity('Haus Tester');
+    const me = await createIdentity('Haus Tester');
     const { recordPrivacyConsent } = await import('/src/app/lib/privacy-consent.ts');
     recordPrivacyConsent();
     // Die Willkommen-Fläche hängt an `fsk.verified` — ohne `verified` läge sie
@@ -94,7 +99,13 @@ async function openApp(page: Page, setup: Setup): Promise<void> {
       method: s.level >= 12 ? 'eudi' : 'parent',
     });
     if (s.guardian) setKindStatus(s.guardian);
-    if (s.mitHaus) localStorage.setItem('aregoland_spaces', JSON.stringify(s.haeuser));
+    if (s.mitHaus) {
+      const haeuser = s.haeuser.map((h) => ({
+        ...h,
+        members: [{ deviceId: me.deviceId, displayName: 'Haus Tester', role: 'guest', roles: ['guest'], joinedAt: h.createdAt }],
+      }));
+      localStorage.setItem('aregoland_spaces', JSON.stringify(haeuser));
+    }
     if (s.sucheAus) localStorage.setItem('aregoland_child_space_search', 'false');
   }, { ...setup, haeuser: EIN_HAUS });
   await page.goto('/');

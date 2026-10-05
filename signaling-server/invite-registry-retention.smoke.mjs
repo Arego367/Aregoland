@@ -88,8 +88,13 @@ async function postInvite(body) {
   const r = await fetch(`${BASE}/invite`, { method: 'POST', headers: JSON_H, body: JSON.stringify(body) });
   return { status: r.status, json: await r.json().catch(() => null) };
 }
+// 2945t: the lookup needs a proven session (the FSK gate must know who asks);
+// the stranger (FSK 18, not the founder) looks up, as a redeemer would.
+let lookupToken = null;
 async function getInviteStatus(code) {
-  const r = await fetch(`${BASE}/invite/${encodeURIComponent(code)}`);
+  const r = await fetch(`${BASE}/invite/${encodeURIComponent(code)}`, {
+    headers: lookupToken ? { 'x-session-token': lookupToken } : {},
+  });
   return r.status;
 }
 async function postHeartbeat(body) {
@@ -108,7 +113,8 @@ try {
   // (1130a). Ohne das läse der Alters-Riegel für den Fremden eine 0, und
   // Prüfung Ü käme mit 403 zurück, bevor der Kollisions-Schutz überhaupt dran ist.
   founderSocket = await online(TEST_PORT, founderIdent);
-  strangerSocket = await online(TEST_PORT, strangerIdent);
+  strangerSocket = await online(TEST_PORT, strangerIdent, { onAuthOk: (m) => { lookupToken = m.session_token ?? null; } });
+  if (!lookupToken) throw new Error('kein session_token aus auth_ok — Testaufbau kaputt');
 
   db = new Database(TEST_DB);
   db.pragma('busy_timeout = 5000');
@@ -175,7 +181,7 @@ try {
     await signInviteCreate(strangerIdent, 'haus-des-fremden', { code: 'AAAAAA' })
   );
   assertEq(uebernahme.status, 409, 'Ü1 Fremder kann den belegten Kurzcode nicht übernehmen');
-  const nachUebernahme = await fetch(`${BASE}/invite/AAAAAA`).then((r) => r.json());
+  const nachUebernahme = await fetch(`${BASE}/invite/AAAAAA`, { headers: { 'x-session-token': lookupToken } }).then((r) => r.json());
   assertEq(nachUebernahme.spaceId, 'space-retention', 'Ü1 der Code zeigt weiter auf das richtige Haus');
 
   console.log('\nPASS: Gelöscht wird am Ablauf des Codes, nicht am Schweigen des Ausstellers — wer zurückkommt, dessen Codes wirken wieder.');

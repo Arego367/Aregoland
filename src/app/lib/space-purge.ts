@@ -46,7 +46,12 @@ import { forgetFolderKeysForSpace } from "@/app/lib/space-cloud-folder-key-cache
 import { dropVaultEntriesForSpace } from "@/app/lib/space-download-vault";
 import { removeSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { loadSpaces, saveSpaces, type Space } from "@/app/lib/spaces-domain";
-import { writeLocal, localKey, movedLocalKey } from "@/app/lib/local-store";
+import { forgetChannelRead } from "@/app/lib/space-chat-unread";
+import { clearFounderGone } from "@/app/lib/space-founder-gone-status";
+import { clearDraft } from "@/app/lib/drafts";
+import { dropIncoming } from "@/app/lib/file-chunk-store";
+import { fileTransferId } from "@/app/lib/space-chat-files";
+import { writeLocal, readLocal, dropLocal, listLocalKeys, localKey, movedLocalKey } from "@/app/lib/local-store";
 
 /** Merker, damit der Haus-Abgleich ein geräumtes Haus nicht neu anlegt. */
 export const DELETED_SPACES_KEY = localKey("aregoland_deleted_spaces", {
@@ -165,9 +170,14 @@ const MAPS_WITH_SPACE_PREFIXED_ENTRY_KEYS = [
   "aregoland_succession_notices",
 ] as const;
 
+/**
+ * Read through the local-store shelf: a state that the full storage refused
+ * lives only there, and reading `localStorage` directly would purge the OLD
+ * state and then write it back over the newer one.
+ */
 function readJson<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = readLocal(key);
     if (raw === null) return fallback;
     const parsed = JSON.parse(raw) as T;
     return parsed ?? fallback;
@@ -195,16 +205,13 @@ function belongsToSpace(record: unknown, spaceId: string): boolean {
   return r.space_id === spaceId || r.spaceId === spaceId;
 }
 
-/** Alle localStorage-Schlüssel — eigene Kopie, weil wir während des Löschens iterieren. */
-function allStorageKeys(): string[] {
-  const out: string[] = [];
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k) out.push(k);
-    }
-  } catch { /* kein localStorage */ }
-  return out;
+/**
+ * All keys starting with `prefix` — a copy (we delete while iterating), and
+ * including keys that only sit on the local-store shelf: a raw walk over
+ * `localStorage` would leave exactly those standing.
+ */
+function storageKeysWithPrefix(prefix: string): string[] {
+  return listLocalKeys(prefix);
 }
 
 /**
@@ -241,31 +248,49 @@ function roomIdsOf(space: Space | null | undefined): string[] {
  * mehr im Verlauf. Wer nur den Verlauf löscht, lässt sie liegen — darum werden die
  * `mediaId`s VOR dem Löschen eingesammelt (wie in `clearChatLocal`).
  */
-function purgeChannelPots(channelIds: readonly string[]): void {
-  if (channelIds.length === 0) return;
+function purgeChannelPots(channelIds: readonly string[]): Promise<void> {
+  if (channelIds.length === 0) return Promise.resolve();
   const channels = new Set(channelIds);
 
-  const chats = readJson<Record<string, { mediaId?: string }[]>>("aregoland_space_chats", {});
+  const chats = readJson<Record<string, { id?: unknown; mediaId?: string; fileHash?: unknown }[]>>("aregoland_space_chats", {});
   const orphanedMediaIds: string[] = [];
+  // Half-received large files of these channels (file-chunk-store, IndexedDB).
+  const partialTransfers: string[] = [];
   let chatsTouched = false;
-  for (const key of Object.keys(chats)) {
-    if (!channels.has(key)) continue;
-    const msgs = chats[key];
-    if (Array.isArray(msgs)) {
-      for (const m of msgs) if (m?.mediaId) orphanedMediaIds.push(m.mediaId);
+  if (chats && typeof chats === "object" && !Array.isArray(chats)) {
+    for (const key of Object.keys(chats)) {
+      if (!channels.has(key)) continue;
+      const msgs = chats[key];
+      if (Array.isArray(msgs)) {
+        for (const m of msgs) {
+          if (typeof m?.mediaId === "string" && m.mediaId) orphanedMediaIds.push(m.mediaId);
+          if (typeof m?.id === "string" && typeof m?.fileHash === "string" && m.fileHash) {
+            partialTransfers.push(fileTransferId(key, m.id));
+          }
+        }
+      }
+      delete chats[key];
+      chatsTouched = true;
     }
-    delete chats[key];
-    chatsTouched = true;
+    if (chatsTouched) writeJson("aregoland_space_chats", chats);
   }
-  if (chatsTouched) writeJson("aregoland_space_chats", chats);
   // Mit `catch`: der Medien-Speicher kann fehlen (privater Modus, kein
   // IndexedDB) oder vollaufen. Ohne den Fänger risse eine abgewiesene Zusage den
   // ganzen Lauf ab — und das Räumen wäre dann auf halbem Weg stehengeblieben.
+  const byteJobs: Promise<void>[] = [];
   if (orphanedMediaIds.length) {
-    void deleteChatMedia(orphanedMediaIds).catch(() => { /* Verlauf ist weg, die Bytes holt das Waisen-Aufräumen */ });
+    byteJobs.push(deleteChatMedia(orphanedMediaIds).then(() => undefined, () => { /* Verlauf ist weg, die Bytes holt das Waisen-Aufräumen */ }));
+  }
+  for (const tid of partialTransfers) {
+    byteJobs.push(dropIncoming(tid).catch(() => { /* the stale sweep catches it later */ }));
   }
 
-  for (const key of ["aregoland_space_chat_read", "aregoland_space_chat_pending_decrypt", "aregoland_sender_keys"]) {
+  // Read marker AND gap marker in one call (the one place both live).
+  forgetChannelRead(channelIds);
+  // The started message of the channel (Support #91 drafts, key per channel).
+  for (const channelId of channelIds) clearDraft(`space-chat:${channelId}`);
+
+  for (const key of ["aregoland_space_chat_pending_decrypt", "aregoland_sender_keys"]) {
     const map = readJson<Record<string, unknown>>(key, {});
     let touched = false;
     for (const k of Object.keys(map)) {
@@ -291,21 +316,46 @@ function purgeChannelPots(channelIds: readonly string[]): void {
   }
   if (receivedTouched) writeJson("aregoland_received_sender_keys", received);
 
-  // Zusagen zu Datei-Anhängen sind mit `<channelId>:<msgId>` geschlüsselt.
+  // Zusagen zu Datei-Anhängen sind mit `<channelId>|<msgId>` geschlüsselt
+  // (`consentKey`, space-chat-files.ts). Matched by prefix per channel, not by
+  // splitting: a split on the wrong separator never matched anything.
   const consent = readJson<Record<string, unknown>>("aregoland_space_file_consent", {});
   let consentTouched = false;
   for (const k of Object.keys(consent)) {
-    if (!channels.has(k.split(":")[0])) continue;
+    // `:` as well, for entries of an older writer shape.
+    if (!channelIds.some(c => k.startsWith(`${c}|`) || k.startsWith(`${c}:`))) continue;
     delete consent[k];
     consentTouched = true;
   }
   if (consentTouched) writeJson("aregoland_space_file_consent", consent);
+
+  return Promise.all(byteJobs).then(() => undefined);
+}
+
+/**
+ * Removes everything this device holds for ONE channel: history (with the
+ * externalized media and half-received large files), own and received sender
+ * keys, read and gap marker, draft, pending decrypts and file-download
+ * consents. For deleting a channel or room: the house-wide purge resolves
+ * channels from the CURRENT house state, so a channel that is already gone from
+ * it would never be swept otherwise.
+ *
+ * Async because the media bytes live in IndexedDB; the localStorage part is
+ * done synchronously before the first `await`. Never rejects.
+ */
+export async function purgeChannelData(channelId: string): Promise<void> {
+  if (!channelId) return;
+  try {
+    await purgeChannelPots([channelId]);
+  } catch (err) {
+    console.warn("[space-purge] purging channel data failed", { channelId, err });
+  }
 }
 
 /** Räumt die raum-gebundenen Töpfe (wartende MLS-Willkommen, Raum-Einstellungen). */
 function purgeRoomPots(roomIds: readonly string[], spaceId: string): void {
   for (const roomId of roomIds) {
-    try { localStorage.removeItem(`aregoland_mls_welcome_pending_${roomId}`); } catch { /* ignorieren */ }
+    dropLocal(`aregoland_mls_welcome_pending_${roomId}`);
   }
   // Die „schwebenden Räume" in Menschen sind nach Haus geschlüsselt.
   const floating = readJson<Record<string, unknown>>("aregoland_room_floating", {});
@@ -348,8 +398,20 @@ export async function purgeSpaceData(
     writeJson("aregoland_spaces_order", order.filter(id => id !== spaceId));
   }
 
+  // 1b. Wiederanlege-Schutz FIRST: if anything below throws, the house must not
+  //     come back through another member's next sync half-purged.
+  if (opts?.keepDeletedMarker !== false) {
+    const blocked = readJson<string[]>(DELETED_SPACES_KEY, []);
+    const list = Array.isArray(blocked) ? blocked : [];
+    if (!list.includes(spaceId)) {
+      writeLocal(DELETED_SPACES_KEY, JSON.stringify([...list, spaceId]));
+    }
+  }
+
   // 2. Kanäle und Räume — muss vor dem Vergessen des Haus-Stands laufen.
-  purgeChannelPots(channelIds);
+  //    The localStorage part runs synchronously; the byte part (IndexedDB) is
+  //    awaited below together with the other IndexedDB pots.
+  const channelBytes = purgeChannelPots(channelIds);
   purgeRoomPots(roomIds, spaceId);
 
   // 3. Die haus-geschlüsselten Töpfe.
@@ -361,19 +423,18 @@ export async function purgeSpaceData(
     }
   }
   for (const prefix of KEYS_WITH_SPACE_SUFFIX) {
-    try { localStorage.removeItem(`${prefix}${spaceId}`); } catch { /* ignorieren */ }
+    dropLocal(`${prefix}${spaceId}`);
   }
   // Eintragsweise, NICHT schlüsselweise: unter demselben Schlüssel liegen auch
   // die Pakete anderer Häuser desselben Peers (Begründung an der Tabelle).
   for (const prefix of PREFIXED_RECORD_LISTS) {
-    for (const key of allStorageKeys()) {
-      if (!key.startsWith(prefix)) continue;
+    for (const key of storageKeysWithPrefix(prefix)) {
       const list = readJson<unknown[]>(key, []);
       if (!Array.isArray(list)) continue;
       const kept = list.filter(r => !belongsToSpace(r, spaceId));
       if (kept.length === list.length) continue;
       if (kept.length === 0) {
-        try { localStorage.removeItem(key); } catch { /* ignorieren */ }
+        dropLocal(key);
       } else {
         writeJson(key, kept);
       }
@@ -381,10 +442,8 @@ export async function purgeSpaceData(
   }
   for (const prefix of KEY_PREFIXES_WITH_SPACE) {
     const start = `${prefix}:${spaceId}`;
-    for (const key of allStorageKeys()) {
-      if (key === start || key.startsWith(`${start}:`)) {
-        try { localStorage.removeItem(key); } catch { /* ignorieren */ }
-      }
+    for (const key of storageKeysWithPrefix(start)) {
+      if (key === start || key.startsWith(`${start}:`)) dropLocal(key);
     }
   }
   // Buchungs-ANFRAGEN tragen keine Haus-ID, nur `templateId` — das Haus ist
@@ -466,6 +525,9 @@ export async function purgeSpaceData(
   // die Änderung weiter (`SPACE_JOIN_WISH_EVENT`), sonst stünde die Anzeige bis
   // zum nächsten Öffnen weiter da.
   removeSpaceJoinWish(spaceId);
+  // The "house without founder" notice of this house — over its own function so
+  // the display hears about it (`SPACE_FOUNDER_GONE_EVENT`).
+  clearFounderGone(spaceId);
 
   // 6. Der MLS-Zustand liegt in der IndexedDB, nicht im localStorage — ohne ihn
   //    bliebe der Gruppen-Schlüssel des Hauses auf dem Gerät.
@@ -481,15 +543,9 @@ export async function purgeSpaceData(
   // 1197t: Die gebundene Ablage. Der Geheimtext wäre ohne Schlüssel zwar zu, aber
   // Dateiname, Typ und Größe stehen im Klartext daneben — und ein Name ist Inhalt.
   try { await dropVaultEntriesForSpace(spaceId); } catch { /* kein Speicher */ }
-
-  // 7. Wiederanlege-Schutz: ohne ihn baut der nächste Abgleich eines anderen
-  //    Mitglieds das Haus sofort wieder auf.
-  if (opts?.keepDeletedMarker !== false) {
-    const blocked = readJson<string[]>(DELETED_SPACES_KEY, []);
-    if (Array.isArray(blocked) && !blocked.includes(spaceId)) {
-      writeLocal(DELETED_SPACES_KEY, JSON.stringify([...blocked, spaceId]));
-    }
-  }
+  // Media bytes and half-received files of the channels (started in step 2).
+  await channelBytes;
+  // (The re-creation guard was set in step 1b, before anything could fail.)
 }
 
 /**

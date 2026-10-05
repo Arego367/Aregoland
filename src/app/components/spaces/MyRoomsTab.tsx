@@ -1,6 +1,6 @@
 // 1383 Phase 3: MyRooms-Tab aus SpacesScreen.tsx extrahiert.
 // Listet alle Räume, in denen das aktive Mitglied Creator oder Moderator ist.
-// Setzt activeTab/openRoom im Parent, um in den Chat-/Mitglieder-Tab zu wechseln.
+// Sets activeTab/openRoom in the parent (chats) or opens the room-filtered members list.
 
 import { LayoutGrid, Layers, Users, Hash, ChevronRight, Calendar } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
@@ -13,9 +13,11 @@ interface MyRoomsTabProps {
   myDeviceId: string;
   setActiveTab: (tab: "chats" | "members") => void;
   setOpenRoom: (room: Room) => void;
+  /** Opens the members tab filtered to this room (keeps the room context). */
+  openRoomMembers: (room: Room) => void;
 }
 
-export default function MyRoomsTab({ selectedSpace, myDeviceId, setActiveTab, setOpenRoom }: MyRoomsTabProps) {
+export default function MyRoomsTab({ selectedSpace, myDeviceId, setActiveTab, setOpenRoom, openRoomMembers }: MyRoomsTabProps) {
   const { t } = useTranslation();
   const myRoomsList = selectedSpace.rooms ?? [];
   const moderatedRooms = myRoomsList.filter(sr => sr.creatorId === myDeviceId || sr.moderatorId === myDeviceId);
@@ -75,7 +77,7 @@ export default function MyRoomsTab({ selectedSpace, myDeviceId, setActiveTab, se
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => { setActiveTab("members"); }}
+                onClick={() => openRoomMembers(sr)}
                 className="flex-1 min-w-0 whitespace-normal px-2 text-[11px]"
               >
                 <Users size={12} aria-hidden="true" /> {t('spaces.myRoomsMembers')}

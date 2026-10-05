@@ -8,8 +8,10 @@
 // Geprüft wird (CEO-Vorgabe, Verlauf Aufgabe 298):
 //   1. unsigniert / ohne Header  → 401, KEIN Kind-Status.
 //   2. falsche Signatur          → 401, KEIN Kind-Status.
-//   3. gültiger Ausweis          → 200 + Status-Map (Privacy entsteht über die
-//                                   selbst mitgeschickten IDs, kein Raum-Check).
+//   3. gültiger Ausweis          → 200 + Status-Map, 2945: NUR für IDs, die mit
+//                                   dem Aufrufer ein Haus teilen (Gründer-Anker +
+//                                   `__call__`-Liste). Eine fremde ID fehlt in der
+//                                   Antwort (kein `false`, kein Orakel).
 //   4. über dem Limit (31. Call) → 429.
 //
 // Lauf: `node signaling-server/is-child-lookup-auth.smoke.mjs`.
@@ -21,6 +23,7 @@ import { dirname, resolve } from 'path';
 import { online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import { gebundeneHausKennung, verankereHaus, publiziereAnwesenheitsListe } from './test-space-anchor.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('is-child-lookup-smoke.db');
@@ -82,6 +85,9 @@ async function generateIdentity() {
   return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
 }
 async function run() {
+  // 2945: Alice gründet unten ein Haus — dafür braucht ihr Konto die Stufe 16
+  // schon beim Server-Start (Hand-Freischaltung wird einmal gelesen).
+  const alice = await generateIdentity();
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
     env: {
       ...process.env,
@@ -89,6 +95,7 @@ async function run() {
       PORT: TEST_PORT,
       NODE_ENV: 'test',
       S3_BUCKET: '',
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [alice.deviceId]: 18 }),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -117,7 +124,6 @@ async function run() {
     }
     if (!ready) throw new Error('server not ready');
 
-    const alice = await generateIdentity();
     const aliceId = alice.deviceId;
     // 374: /is-child/lookup prüft die Aufrufer-Signatur gegen den LIVE im WS-Login
     // bewiesenen Schlüssel (onlineIdentityKeys) — kein mitgelieferter pubkey, kein
@@ -126,6 +132,11 @@ async function run() {
     // im user_directory ablegte). Erwachsene Aufruferin → fsk 18.
     sockets.push(await online(TEST_PORT, { id: alice.deviceId, jwk: alice.publicKeyJwk, priv: alice.privateKey }, { fsk: 18 }));
     const targets = ['ARGSMK298-T1', 'ARGSMK298-T2'];
+    // 2945: Alice gründet ein Haus, T1 steht in dessen Liste, T2 nirgends.
+    const aliceKeys = { privateKey: alice.privateKey, publicKeyJwk: alice.publicKeyJwk };
+    const HAUS = gebundeneHausKennung(aliceId, '2945-ischild');
+    await verankereHaus(BASE, HAUS, aliceId, aliceKeys);
+    await publiziereAnwesenheitsListe(BASE, HAUS, aliceId, aliceKeys, [targets[0]]);
 
     await check('Ohne Header/Signatur → 401, kein Kind-Status', async () => {
       const res = await fetch(`${BASE}/is-child/lookup`, {
@@ -188,9 +199,10 @@ async function run() {
       });
       assertEq(res.status, 200, 'status');
       const data = await res.json();
-      // Beide angefragten IDs sind unbekannt → false (kein Kind-Kriterium).
+      // T1 teilt ein Haus mit Alice und ist unbekannt → false (kein Kind-Kriterium).
       assertEq(data[targets[0]], false, 'target1 status');
-      assertEq(data[targets[1]], false, 'target2 status');
+      // 2945: T2 teilt kein Haus mit Alice → fehlt in der Antwort ganz.
+      assertTrue(!Object.prototype.hasOwnProperty.call(data, targets[1]), 'target2 (kein gemeinsames Haus) fehlt in der Antwort');
     });
 
     await check('Über dem Limit (31. Anfrage) → 429', async () => {

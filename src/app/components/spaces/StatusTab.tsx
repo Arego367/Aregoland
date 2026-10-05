@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { ClipboardList, ArrowUpDown, CheckCircle2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
-import { memberHasDevice } from "@/app/lib/spaces-domain";
+import { memberHasDevice, memberRoleList } from "@/app/lib/spaces-domain";
 import type { Space } from "@/app/lib/spaces-domain";
 import type { UserIdentity } from "@/app/auth/identity";
 import type { AbsenceStatusType } from "@/app/types";
@@ -35,10 +35,14 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
   const [, setSyncVersion] = useState(0);
   useEffect(() => subscribeAbsenceChanged(() => setSyncVersion(v => v + 1)), []);
 
-  const myRole = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId))?.role ?? "guest";
-  const isModRole = myRole === "founder" || myRole === "admin";
-  const statusCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
-  const isModerator = isModRole || !!statusCustomRole?.permissions.viewAbsenceDetails;
+  // 2945: every role of the member counts (multi-role), the same rule the
+  // parent uses to show this tab (`memberGrantsPerm(..., "viewAbsenceDetails")`).
+  // On the primary role only, a custom role with viewAbsenceDetails held as a
+  // secondary role showed the tab and a blank page.
+  const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId));
+  const myRoles = myMember ? memberRoleList(myMember) : ["guest"];
+  const isModRole = myRoles.includes("founder") || myRoles.includes("admin");
+  const isModerator = isModRole || myRoles.some(r => !!(selectedSpace.customRoles ?? []).find(cr => cr.name === r)?.permissions.viewAbsenceDetails);
 
   // Das Status-Board ist per Design nur für Moderatoren sichtbar (founder/admin
   // oder viewAbsenceDetails). Nicht-Moderatoren sehen den Tab gar nicht erst.

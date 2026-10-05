@@ -676,6 +676,12 @@ export interface PendingChildSpaceJoinRequest {
    * genau das konnte er vorher auch.
    */
   bundle?: unknown;
+  /**
+   * 2945ao: the house lies above the child's level — the card says so. Comes
+   * from the child's device (it learned it from the server's `needsGuardian`);
+   * a display only, the server decides the level itself.
+   */
+  aboveLevel?: boolean;
   /** Empfangs-Zeitpunkt (Unix-ms). */
   requestedAt: number;
   /**
@@ -726,6 +732,7 @@ export function addPendingChildSpaceJoinRequest(
     gruenderId: req.gruenderId,
     sealed: req.sealed,
     ...(req.bundle ? { bundle: req.bundle } : {}),
+    ...(req.aboveLevel ? { aboveLevel: true } : {}),
   };
   filtered.push(entry);
   saveSpaceJoinInbox(filtered);
@@ -780,6 +787,8 @@ export function requestSpaceJoinApproval(req: {
   sealed?: string;
   /** 1291: Das eigene Pre-Key-Bündel — der Verwalter reicht es nur durch. */
   bundle?: unknown;
+  /** 2945ak/2945ao: the house lies above the child's level (server `needsGuardian`). */
+  aboveLevel?: boolean;
 }): GuardianRelaySent {
   // Der Blob wird NICHT gekürzt, sondern weggelassen, wenn er zu lang ist: ein
   // abgeschnittener Ciphertext ist für den Gründer unlesbarer Müll, und er
@@ -812,6 +821,7 @@ export function requestSpaceJoinApproval(req: {
     gruender_id: cap(req.gruenderId, MAX_ID_LEN),
     sealed,
     ...(bundle ? { bundle } : {}),
+    ...(req.aboveLevel ? { above_level: true } : {}),
   });
 }
 

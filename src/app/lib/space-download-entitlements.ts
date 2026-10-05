@@ -67,7 +67,7 @@ import {
   readSpaceRecord,
   type SpaceIndexDownloadRecord,
 } from "@/app/lib/space-cloud-index-sync";
-import { writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
+import { placeLocal, readLocal, type LocalKey, type LocalPlacement, localKey } from "@/app/lib/local-store";
 
 /**
  * Der Eintrag aus dem Wolke-Index — direkt gelesen, NICHT über `space-downloads`.
@@ -96,24 +96,72 @@ const HELD_STORE = localKey("aregoland_space_download_entitlements", {
 });
 
 /**
- * Obergrenze je Topf. Ein Haus mit sehr vielen Einträgen läuft sonst in den
- * localStorage-Deckel und reißt beim Schreiben ALLES mit — lieber der älteste
- * Eintrag fällt heraus (und wird bei der nächsten Anfrage neu geholt).
+ * Obergrenze je Topf — NUR für die Töpfe, deren Inhalt sich neu holen lässt
+ * (gehaltene Berechtigungen kommen mit der nächsten Anfrage wieder, gelernte
+ * Konto-Schlüssel mit der nächsten Anfrage des Mitglieds). Ein Haus mit sehr
+ * vielen Einträgen läuft sonst in den localStorage-Deckel; dort fällt lieber der
+ * älteste Eintrag heraus.
+ *
+ * Die Eintrags-Schlüssel und der Merker des Ausstellers sind davon AUSGENOMMEN:
+ * es gibt sie nur hier, und ein herausgefallener Schlüssel hieße, dass für
+ * diese Datei nie wieder eine Berechtigung entsteht.
  */
 const MAX_PER_STORE = 2000;
 
-function safeRead<T>(key: string): T[] {
+/** Töpfe ohne zweite Quelle: werden nie gekappt und nie über Unlesbares geschrieben. */
+const IRREPLACEABLE = new Set<string>([KEYS_STORE, LEDGER_STORE]);
+
+/**
+ * Lesen über das Nachhol-Brett (`readLocal`): was der volle Speicher abgelehnt
+ * hat, ist trotzdem der gemeinte Stand. `intact: false` heißt: es liegt etwas
+ * da, das sich nicht als Liste lesen lässt.
+ */
+function readStore<T>(key: string): { rows: T[]; intact: boolean } {
+  const raw = readLocal(key);
+  if (!raw) return { rows: [], intact: true };
   try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T[]) : [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return { rows: [], intact: false };
+    // Eine kaputte Zeile (kein Objekt) fällt weg, statt jeden Filter darunter
+    // mit einem Zugriff auf `null` zu werfen.
+    return { rows: parsed.filter((r): r is T => !!r && typeof r === 'object'), intact: true };
   } catch {
-    return [];
+    return { rows: [], intact: false };
   }
 }
 
-function safeWrite(key: LocalKey, list: unknown[]): void {
-  const capped = list.length > MAX_PER_STORE ? list.slice(list.length - MAX_PER_STORE) : list;
-  writeLocal(key, JSON.stringify(capped));
+function safeRead<T>(key: string): T[] {
+  return readStore<T>(key).rows;
+}
+
+/**
+ * Schreiben. `'refused'`: der Topf ist unersetzlich und liegt unlesbar da —
+ * dann wird NICHT darüber geschrieben, sonst wäre aus einem Lesefehler ein
+ * endgültiger Verlust geworden (alle Schlüssel weg, nur weil einmal etwas nicht
+ * zu lesen war). Sonst sagt die Rückgabe, wo der Stand liegt.
+ */
+function safeWrite(key: LocalKey, list: unknown[]): LocalPlacement | 'refused' {
+  if (IRREPLACEABLE.has(key) && !readStore(key).intact) {
+    console.error('[space-download-entitlements] store unreadable, not overwritten', key);
+    return 'refused';
+  }
+  const capped = !IRREPLACEABLE.has(key) && list.length > MAX_PER_STORE
+    ? list.slice(list.length - MAX_PER_STORE)
+    : list;
+  return placeLocal(key, JSON.stringify(capped));
+}
+
+/** Liegt der Stand irgendwo, wo `readLocal` ihn wiederfindet? */
+function landed(result: LocalPlacement | 'refused'): boolean {
+  return result === 'stored' || result === 'shelved';
+}
+
+/** Der Schlüssel einer gebundenen Datei ließ sich auf diesem Gerät nicht ablegen. */
+export class DownloadKeyNotStoredError extends Error {
+  constructor() {
+    super('space_download_key_not_stored');
+    this.name = 'DownloadKeyNotStoredError';
+  }
 }
 
 function dispatchChanged(): void {
@@ -146,7 +194,11 @@ interface StoredEntryKey {
   createdAt: string;
 }
 
-/** Den Schlüssel eines gebundenen Eintrags lokal ablegen (nur beim Aussteller). */
+/**
+ * Den Schlüssel eines gebundenen Eintrags lokal ablegen (nur beim Aussteller).
+ * Wirft {@link DownloadKeyNotStoredError}, wenn er danach nicht wieder lesbar
+ * wäre — dann darf die Datei gar nicht erst hochgehen.
+ */
 export function storeDownloadEntryKey(spaceId: string, entryId: string, key: FolderKey): void {
   const all = safeRead<StoredEntryKey>(KEYS_STORE).filter(
     (k) => !(k.spaceId === spaceId && k.entryId === entryId && k.keyId === key.keyId),
@@ -155,7 +207,7 @@ export function storeDownloadEntryKey(spaceId: string, entryId: string, key: Fol
     spaceId, entryId, keyId: key.keyId,
     keyB64: b64Encode(key.keyBytes), createdAt: nowIso(),
   });
-  safeWrite(KEYS_STORE, all);
+  if (!landed(safeWrite(KEYS_STORE, all))) throw new DownloadKeyNotStoredError();
 }
 
 /** Den abgelegten Schlüssel eines Eintrags, oder `null`. */
@@ -170,6 +222,21 @@ export function loadDownloadEntryKey(spaceId: string, entryId: string, keyId?: s
   } catch {
     return null;
   }
+}
+
+/**
+ * Zu welchen Einträgen dieses Hauses hier Schlüssel-Material liegt — Schlüssel,
+ * Merker oder gehaltene Berechtigung. Grundlage des Nachräumens nach einer
+ * Löschung, die ein anderes Gerät gemacht hat.
+ */
+export function listDownloadEntryIdsWithLocalMaterial(spaceId: string): string[] {
+  const ids = new Set<string>();
+  for (const k of safeRead<StoredEntryKey>(KEYS_STORE)) if (k.spaceId === spaceId && k.entryId) ids.add(k.entryId);
+  for (const l of safeRead<LedgerEntry>(LEDGER_STORE)) if (l.spaceId === spaceId && l.entryId) ids.add(l.entryId);
+  for (const e of safeRead<SpaceDownloadEntitlement>(HELD_STORE)) {
+    if (e.space_id === spaceId && e.entry_id) ids.add(e.entry_id);
+  }
+  return Array.from(ids);
 }
 
 /** Beim Entfernen eines Eintrags: sein Schlüssel und sein Merker gehen mit. */
@@ -208,7 +275,7 @@ export function grantDownloadAccess(args: {
   memberDeviceId: string;
   accountId?: string | null;
   expiresAt?: string | null;
-}): void {
+}): boolean {
   const all = safeRead<LedgerEntry>(LEDGER_STORE);
   const idx = all.findIndex((l) => l.spaceId === args.spaceId && l.entryId === args.entryId
     && l.memberDeviceId === args.memberDeviceId);
@@ -221,8 +288,9 @@ export function grantDownloadAccess(args: {
     expiresAt: args.expiresAt ?? null,
   };
   if (idx >= 0) all[idx] = next; else all.push(next);
-  safeWrite(LEDGER_STORE, all);
+  const ok = landed(safeWrite(LEDGER_STORE, all));
   dispatchChanged();
+  return ok;
 }
 
 /**
@@ -230,10 +298,11 @@ export function grantDownloadAccess(args: {
  * dasselbe „Recht entziehen wirkt für künftige Daten" wie bei den
  * Ordner-Schlüsseln. Wer den Eintrag schon geöffnet hat, hat ihn.
  */
-export function revokeDownloadAccess(spaceId: string, entryId: string, memberDeviceId: string): void {
-  safeWrite(LEDGER_STORE, safeRead<LedgerEntry>(LEDGER_STORE)
-    .filter((l) => !(l.spaceId === spaceId && l.entryId === entryId && l.memberDeviceId === memberDeviceId)));
+export function revokeDownloadAccess(spaceId: string, entryId: string, memberDeviceId: string): boolean {
+  const ok = landed(safeWrite(LEDGER_STORE, safeRead<LedgerEntry>(LEDGER_STORE)
+    .filter((l) => !(l.spaceId === spaceId && l.entryId === entryId && l.memberDeviceId === memberDeviceId))));
   dispatchChanged();
+  return ok;
 }
 
 /** Wer ist für diesen Eintrag im Merker? (Aussteller-Sicht, für die Oberfläche.) */
@@ -249,10 +318,18 @@ export function listHeldEntitlements(spaceId: string): SpaceDownloadEntitlement[
   return safeRead<SpaceDownloadEntitlement>(HELD_STORE).filter((e) => e.space_id === spaceId);
 }
 
-/** Die gehaltene Berechtigung für genau einen Eintrag, oder `null`. */
-export function loadHeldEntitlement(spaceId: string, entryId: string): SpaceDownloadEntitlement | null {
+/**
+ * Die gehaltene Berechtigung für genau einen Eintrag, oder `null`. Mit `keyId`
+ * nur eine, die auf DIESE Schlüssel-Generation lautet — eine ältere öffnet die
+ * aktuelle Fassung nicht.
+ */
+export function loadHeldEntitlement(
+  spaceId: string,
+  entryId: string,
+  keyId?: string | null,
+): SpaceDownloadEntitlement | null {
   const hits = safeRead<SpaceDownloadEntitlement>(HELD_STORE)
-    .filter((e) => e.space_id === spaceId && e.entry_id === entryId);
+    .filter((e) => e.space_id === spaceId && e.entry_id === entryId && (!keyId || e.key_id === keyId));
   return hits.sort((a, b) => (b.granted_at ?? '').localeCompare(a.granted_at ?? ''))[0] ?? null;
 }
 
@@ -274,8 +351,18 @@ function storeHeldEntitlement(ent: SpaceDownloadEntitlement): void {
  * das Auspacken ist gescheitert. Der Aufrufer sagt dann ehrlich „du kannst das
  * nicht öffnen", statt einen kaputten Download zu starten.
  */
-export async function loadMyDownloadKey(spaceId: string, entryId: string): Promise<FolderKey | null> {
-  const ent = loadHeldEntitlement(spaceId, entryId);
+export async function loadMyDownloadKey(
+  spaceId: string,
+  entryId: string,
+  /**
+   * Die Schlüssel-Generation, die der Datensatz nennt (`entryKeyId`). Eine
+   * Berechtigung auf eine ANDERE Generation öffnet diese Fassung nicht — dann
+   * `null` statt eines Schlüssels, an dem das Aufmachen scheitert und der
+   * Aufrufer die (heile) Ablage als „falsche Bytes" wegwirft.
+   */
+  expectedKeyId?: string | null,
+): Promise<FolderKey | null> {
+  const ent = loadHeldEntitlement(spaceId, entryId, expectedKeyId);
   if (!ent) return null;
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space?.founderId) return null;
@@ -297,7 +384,9 @@ export async function loadMyDownloadKey(spaceId: string, entryId: string): Promi
   });
   if (!ok) return null;
   try {
-    return await unwrapFolderKey(ent.wrapped_key, own.privateKeyJwk, ent.account_id);
+    const key = await unwrapFolderKey(ent.wrapped_key, own.privateKeyJwk, ent.account_id);
+    if (expectedKeyId && key.keyId !== expectedKeyId) return null;
+    return key;
   } catch {
     return null;
   }

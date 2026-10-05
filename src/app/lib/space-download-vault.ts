@@ -51,7 +51,7 @@
  */
 import { loadIdentity } from '@/app/auth/identity';
 import { storageFitBlocker } from '@/app/lib/storage-limit';
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
 
 const DB_NAME = 'aregoland-space-download-vault';
 const DB_VERSION = 1;
@@ -132,6 +132,72 @@ function vaultKeyRange(spaceId: string, entryId: string): IDBKeyRange {
   return IDBKeyRange.bound(k, `${k}#\uffff`);
 }
 
+/** Nur die Stück-Zeilen eines Eintrags (ohne die Kopf-Zeile). */
+function vaultChunkRange(spaceId: string, entryId: string): IDBKeyRange {
+  const k = vaultKey(spaceId, entryId);
+  return IDBKeyRange.bound(`${k}#`, `${k}#\uffff`);
+}
+
+/**
+ * Eine Zeile unter diesem Schlüssel gehört einem ANDEREN Profil. Der Schlüssel
+ * trägt den Besitzer nicht (`<spaceId>/<entryId>`) — auf einem geteilten Gerät
+ * landen zwei Profile desselben Hauses darum auf derselben Zeile. Dann wird
+ * fremdes Eigentum weder überschrieben noch gelöscht: das zweite Profil legt
+ * nichts ab (die Oberfläche sagt, dass nichts liegen bleibt), das erste behält
+ * seine Kopie.
+ */
+export class VaultForeignOwnerError extends Error {
+  constructor() {
+    super('space_download_vault_foreign_owner');
+    this.name = 'VaultForeignOwnerError';
+  }
+}
+
+/**
+ * Innerhalb einer laufenden Schreib-Transaktion alle Zeilen in `range` löschen,
+ * die `owner` gehören — fremde bleiben stehen. Über den Cursor, damit Prüfen
+ * und Löschen in derselben Transaktion liegen.
+ */
+function deleteOwnedInRange(store: IDBObjectStore, range: IDBKeyRange, owner: string): void {
+  const req = store.openCursor(range);
+  req.onsuccess = () => {
+    const cursor = req.result;
+    if (!cursor) return;
+    if ((cursor.value as { ownerDeviceId?: string }).ownerDeviceId === owner) cursor.delete();
+    cursor.continue();
+  };
+}
+
+/**
+ * Innerhalb einer laufenden Schreib-Transaktion: die Zeile unter `key` lesen und
+ * nur dann `write` ausführen, wenn sie fehlt oder `owner` gehört. Sonst wird die
+ * Transaktion abgebrochen ({@link VaultForeignOwnerError}).
+ */
+function writeIfOwned(
+  tx: IDBTransaction,
+  key: string,
+  owner: string,
+  write: (store: IDBObjectStore) => void,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let foreign = false;
+    const store = tx.objectStore(STORE);
+    const req = store.get(key);
+    req.onsuccess = () => {
+      const row = req.result as { ownerDeviceId?: string } | undefined;
+      if (row && row.ownerDeviceId !== owner) {
+        foreign = true;
+        try { tx.abort(); } catch { /* schon zu */ }
+        return;
+      }
+      write(store);
+    };
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(foreign ? new VaultForeignOwnerError() : (tx.error ?? new Error('vault_tx_abort')));
+    tx.onerror = () => { if (!foreign) reject(tx.error ?? new Error('vault_tx_error')); };
+  });
+}
+
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
@@ -198,7 +264,9 @@ interface KeptRow { owner: string; key: string }
 function readKept(): KeptRow[] {
   if (typeof localStorage === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(KEPT_KEY);
+    // Über das Nachhol-Brett: was der volle Speicher abgelehnt hat, ist der
+    // gemeinte Stand (P16).
+    const raw = readLocal(KEPT_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? (parsed as KeptRow[]).filter((r) => r && r.owner && r.key) : [];
   } catch {
@@ -287,8 +355,13 @@ export async function putVaultEntry(args: {
       sizeBytes: args.sizeBytes,
       storedAt: new Date().toISOString(),
     };
-    tx.objectStore(STORE).put(entry);
-    await txDone(tx);
+    await writeIfOwned(tx, entry.key, owner, (store) => {
+      // Lag hier vorher eine GESTÜCKELTE Fassung, gehören ihre Stück-Zeilen zu
+      // keinem Kopf mehr, sobald dieser am Stück dasteht — sie gehen in
+      // derselben Transaktion mit (**R6**).
+      deleteOwnedInRange(store, vaultChunkRange(args.spaceId, args.entryId), owner);
+      store.put(entry);
+    });
     rememberKept(args.spaceId, args.entryId);
     dispatchChanged();
   } finally {
@@ -336,6 +409,7 @@ export async function beginVaultChunks(args: {
   const blocker = storageFitBlocker(args.cipherBytes);
   if (blocker) throw new VaultFullError(blocker.capacityBytes, blocker.reason);
   const head = await readHeadRaw(args.spaceId, args.entryId);
+  if (head && head.ownerDeviceId !== owner) throw new VaultForeignOwnerError();
   const sameVersion = !!head
     && head.ownerDeviceId === owner
     && head.keyId === args.keyId
@@ -363,8 +437,7 @@ export async function beginVaultChunks(args: {
       sizeBytes: args.sizeBytes,
       storedAt: new Date().toISOString(),
     };
-    tx.objectStore(STORE).put(entry);
-    await txDone(tx);
+    await writeIfOwned(tx, entry.key, owner, (store) => { store.put(entry); });
   } finally {
     db.close();
   }
@@ -441,8 +514,7 @@ export async function putVaultChunk(
       part: index,
       blob: frame,
     };
-    tx.objectStore(STORE).put(row);
-    await txDone(tx);
+    await writeIfOwned(tx, row.key, owner, (store) => { store.put(row); });
   } finally {
     db.close();
   }
@@ -479,10 +551,13 @@ export async function dropVaultChunk(
   entryId: string,
   index: number,
 ): Promise<void> {
+  const owner = getOwner();
+  if (!owner) return;
   const db = await openDb();
   try {
     const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).delete(vaultChunkKey(spaceId, entryId, index));
+    const key = vaultChunkKey(spaceId, entryId, index);
+    deleteOwnedInRange(tx.objectStore(STORE), IDBKeyRange.only(key), owner);
     await txDone(tx);
   } finally {
     db.close();
@@ -651,6 +726,37 @@ export async function listVaultEntries(spaceId?: string): Promise<VaultEntryInfo
 }
 
 /**
+ * Die Eintrags-Kennungen, zu denen MIR in diesem Haus etwas abgelegt ist —
+ * auch Angefangenes und lose Stück-Zeilen, ohne einen Blob zu laden. Grundlage
+ * des Nachräumens nach einer Löschung durch ein anderes Gerät.
+ */
+export async function listVaultEntryIds(spaceId: string): Promise<string[]> {
+  const owner = getOwner();
+  if (!owner || !spaceId || typeof indexedDB === 'undefined') return [];
+  const db = await openDb();
+  try {
+    return await new Promise<string[]>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readonly');
+      const req = tx.objectStore(STORE).index('ownerSpace').openKeyCursor(IDBKeyRange.only([owner, spaceId]));
+      const out = new Set<string>();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) { resolve(Array.from(out)); return; }
+        // Der Primär-Schlüssel ist `<spaceId>/<entryId>` oder `…#<Nummer>`.
+        const primary = String(cursor.primaryKey);
+        const rest = primary.startsWith(`${spaceId}/`) ? primary.slice(spaceId.length + 1) : '';
+        const entryId = rest.split('#')[0];
+        if (entryId) out.add(entryId);
+        cursor.continue();
+      };
+      req.onerror = () => reject(req.error ?? new Error('vault_list_ids_failed'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/**
  * Einen Eintrag vom Gerät nehmen (Nutzer-Handlung, oder wenn das Haus ihn
  * entfernt) — Kopf-Zeile UND alle Stücke in einem Griff. Über den
  * Schlüssel-Bereich, nicht über die gemerkte Stück-Zahl: nach einem Abbruch
@@ -658,14 +764,18 @@ export async function listVaultEntries(spaceId?: string): Promise<VaultEntryInfo
  * Eintrag daneben (**R6**).
  */
 export async function dropVaultEntry(spaceId: string, entryId: string): Promise<void> {
+  const owner = getOwner();
+  if (!owner) return;
   const db = await openDb();
   try {
     const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).delete(vaultKeyRange(spaceId, entryId));
+    // Nur MEINE Zeilen: auf einem geteilten Gerät kann unter demselben Schlüssel
+    // die Kopie eines anderen Profils liegen, und die gehört nicht mir.
+    deleteOwnedInRange(tx.objectStore(STORE), vaultKeyRange(spaceId, entryId), owner);
     await txDone(tx);
     // Bewusst hergegeben heißt: es lag hier, und das ist erledigt. Bliebe der
     // Merker stehen, hieße es beim nächsten Öffnen fälschlich „geräumt".
-    forgetKept((r) => r.key === vaultKey(spaceId, entryId));
+    forgetKept((r) => r.owner === owner && r.key === vaultKey(spaceId, entryId));
     dispatchChanged();
   } finally {
     db.close();

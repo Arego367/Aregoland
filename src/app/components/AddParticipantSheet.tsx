@@ -35,11 +35,10 @@ export default function AddParticipantSheet({
   // 732 (Forgejo #70): Angezeigt und gesucht wird mit meinem eigenen lokalen
   // Spitznamen, sofern gesetzt.
   //
-  // ACHTUNG — der Spitzname bleibt NUR in der Anzeige: `onSelect` bekommt den
-  // UNVERÄNDERTEN Kontakt zurück. Der Aufrufer (`SpacesScreen`) schreibt den
-  // übergebenen `displayName` in den Haus-Roster und verteilt ihn per
-  // `sendSpaceSync` an die anderen Mitglieder — ein lokaler Spitzname ist
-  // ausdrücklich rein lokal (`contact-notes.ts`) und darf nie auf die Leitung.
+  // The nickname stays display-only: `onSelect` gets the UNCHANGED contact.
+  // A local nickname is strictly local (`contact-notes.ts`) and must never go
+  // on the wire. (2945: the house call no longer mounts this sheet — it used
+  // to write the pick into the house roster; a call-only invite is not built.)
   const contacts = useMemo(() => {
     const all = loadContacts();
     const excluded = new Set(excludeIds);

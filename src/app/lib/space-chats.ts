@@ -53,7 +53,7 @@ import {
 } from "./sender-keys";
 import { externalizeMedia, inlineMediaForWire } from "./chat-media";
 import { noteChatStorageTrimmed, noteChatStorageUnsaved, clearChatStorageState } from "@/app/lib/chat-storage-state";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, readLocal, placeLocal, localKey } from "@/app/lib/local-store";
 import { judgeChannelSender, channelSenderIsOutsider } from "@/app/lib/space-member-gate";
 
 export interface SpaceChatMessage {
@@ -180,19 +180,55 @@ export const SPACE_CHATS_KEY = localKey("aregoland_space_chats", {
 });
 const SPACE_CHATS_CHANGED_EVENT = "aregoland:space-chats-changed";
 
-function readAll(): Record<string, SpaceChatMessage[]> {
+/**
+ * Where an UNREADABLE history goes before the next save starts a fresh one.
+ * Without it, the first save after a parse error wrote `{ <channel>: [msg] }`
+ * over the whole stored blob — every channel's history gone for one message.
+ */
+const SPACE_CHATS_UNREADABLE_KEY = localKey("aregoland_space_chats_unreadable", {
+  stays: "diagnostics",
+  why: "Copy of a stored house-chat history this device could no longer parse, kept instead of being overwritten.",
+});
+
+type ChatHistoryRead = { all: Record<string, SpaceChatMessage[]>; unreadableRaw: string | null };
+
+function readAllChecked(): ChatHistoryRead {
+  const raw = readLocal(SPACE_CHATS_KEY);
+  if (raw === null) return { all: {}, unreadableRaw: null };
   try {
-    return JSON.parse(localStorage.getItem(SPACE_CHATS_KEY) ?? "{}") as Record<
-      string,
-      SpaceChatMessage[]
-    >;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("stored history is not an object");
+    }
+    return { all: parsed as Record<string, SpaceChatMessage[]>, unreadableRaw: null };
   } catch (err) {
     // Unlesbarer Bestand (korruptes JSON) — der Chat bleibt mit leerem Verlauf
     // benutzbar, aber nicht mehr still: ohne das Log sähe ein verschwundener
     // Verlauf aus wie „war halt nie was da".
     console.warn("[space-chat] reading stored history failed — treating as empty", err);
-    return {};
+    return { all: {}, unreadableRaw: raw };
   }
+}
+
+function readAll(): Record<string, SpaceChatMessage[]> {
+  return readAllChecked().all;
+}
+
+/**
+ * The history for a WRITE. An unreadable stored blob is first copied aside
+ * (`SPACE_CHATS_UNREADABLE_KEY`); only once that copy is really stored may the
+ * write start a fresh history over it. `null` = the copy did not fit — then
+ * nothing is written, the unreadable blob stays as it is.
+ */
+function readAllForWrite(): Record<string, SpaceChatMessage[]> | null {
+  const { all, unreadableRaw } = readAllChecked();
+  if (unreadableRaw === null) return all;
+  if (placeLocal(SPACE_CHATS_UNREADABLE_KEY, unreadableRaw) === "stored") {
+    console.warn("[space-chat] unreadable history moved aside — starting a fresh one");
+    return all;
+  }
+  console.warn("[space-chat] unreadable history could not be moved aside — not overwriting it");
+  return null;
 }
 
 /**
@@ -207,7 +243,8 @@ function readAll(): Record<string, SpaceChatMessage[]> {
 export const SPACE_CHAT_HISTORY_KEEP = 500;
 
 export function loadSpaceChatMessages(channelId: string): SpaceChatMessage[] {
-  return readAll()[channelId] ?? [];
+  const list = readAll()[channelId];
+  return Array.isArray(list) ? list : [];
 }
 
 /**
@@ -355,9 +392,26 @@ export async function saveSpaceChatMessage(channelId: string, msg: SpaceChatMess
   // als Waise liegen. Ein Replay-Lauf mit einem großen Bild füllte so den
   // Medien-Speicher, obwohl im Verlauf nichts ankommt.
   if (containsMessage(loadSpaceChatMessages(channelId), msg)) return true;
-  const stored = await externalizeMedia(msg, "space");
-  const all = readAll();
-  const msgs = all[channelId] ?? [];
+  let stored = await externalizeMedia(msg, "space");
+  // `fileBlob` is a local carrier only. If the media store refused the bytes
+  // (unavailable or full) `externalizeMedia` hands the Blob back — and
+  // `JSON.stringify` would persist it as `{}`, a field that looks like bytes
+  // and is none. The message is stored without it: a chunked file keeps its
+  // signed fingerprint and can be fetched again from a member who holds it.
+  if (stored.fileBlob !== undefined) {
+    console.warn("[space-chat] media store refused the file bytes — storing the message without them", {
+      channelId, msgId: msg.id,
+    });
+    const { fileBlob: _dropped, ...withoutBlob } = stored;
+    stored = withoutBlob as SpaceChatMessage;
+  }
+  const all = readAllForWrite();
+  if (!all) {
+    noteChatStorageUnsaved(channelId);
+    return false;
+  }
+  const existing = all[channelId];
+  const msgs = Array.isArray(existing) ? existing : [];
   // Zweiter Blick, jetzt im selben Zug wie das Schreiben (zwischen `readAll`
   // und `setItem` liegt kein `await`, also kann nichts dazwischenkommen). Der
   // erste Blick liegt VOR dem `await` auf den Medien-Speicher — dort kann ein
@@ -407,9 +461,10 @@ export async function saveSpaceChatMessage(channelId: string, msg: SpaceChatMess
  * nichts anzuhängen, und der Aufrufer räumt das Medium wieder weg.
  */
 export function attachSpaceChatMedia(channelId: string, msgId: string, mediaId: string): boolean {
-  const all = readAll();
+  const all = readAllForWrite();
+  if (!all) return false;
   const msgs = all[channelId];
-  if (!msgs) return false;
+  if (!Array.isArray(msgs)) return false;
   const idx = msgs.findIndex(m => m.id === msgId);
   if (idx < 0) return false;
   msgs[idx] = { ...msgs[idx], mediaId };
@@ -841,7 +896,90 @@ function stripPlaintextContent(msg: SpaceChatMessage): SpaceChatMessage {
   return { ...toWireForm(msg), text: "", authorName: NO_NAME };
 }
 
-function applyDecryptedContent(msg: SpaceChatMessage, payload: EncryptedPayload): SpaceChatMessage {
+/**
+ * A decrypted payload whose fields do not have the shape our own send path
+ * writes. Thrown by `applyDecryptedContent`; the decrypt paths turn it into
+ * `failed` — the message is dropped, never stored.
+ */
+export class SpaceChatPayloadInvalidError extends Error {
+  constructor(reason: string) {
+    super(`invalid decrypted space-chat payload: ${reason}`);
+    this.name = "SpaceChatPayloadInvalidError";
+  }
+}
+
+/**
+ * Bounds of the decrypted fields. The ciphertext comes from the author, and a
+ * modified client can seal anything under its own sender key and sign it — the
+ * signature proves WHO wrote it, not that it is well-formed. Every field is
+ * checked for type and size before it reaches the history and the render.
+ * The numbers are far above anything the send path produces; the text (and the
+ * whole stored message) is bounded by `fitsStoredBudget`.
+ */
+const PAYLOAD_SHORT_MAX = 1024;
+const PAYLOAD_MENTIONS_MAX = 500;
+const PAYLOAD_TYPES: readonly NonNullable<SpaceChatMessage["type"]>[] = ["text", "image", "audio", "file"];
+
+function optString(value: unknown, max: number, field: string): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "string") throw new SpaceChatPayloadInvalidError(`${field} is not a string`);
+  if (value.length > max) throw new SpaceChatPayloadInvalidError(`${field} too long`);
+  return value;
+}
+
+/**
+ * Checks a decrypted payload field by field. Values are only REJECTED, never
+ * coerced: a coerced field changes the content hash, and the signature check
+ * after decryption would then judge a message nobody wrote.
+ */
+function validatePayload(raw: unknown): EncryptedPayload {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new SpaceChatPayloadInvalidError("payload is not an object");
+  }
+  const p = raw as Record<string, unknown>;
+  const type = p.type;
+  if (type !== undefined && type !== null && !PAYLOAD_TYPES.includes(type as NonNullable<SpaceChatMessage["type"]>)) {
+    throw new SpaceChatPayloadInvalidError("unknown type");
+  }
+  const fileSize = p.fileSize;
+  if (fileSize !== undefined && fileSize !== null
+    && !(typeof fileSize === "number" && Number.isSafeInteger(fileSize) && fileSize >= 0)) {
+    throw new SpaceChatPayloadInvalidError("fileSize is not a byte count");
+  }
+  let mentions: string[] | undefined;
+  if (p.mentions !== undefined && p.mentions !== null) {
+    if (!Array.isArray(p.mentions) || p.mentions.length > PAYLOAD_MENTIONS_MAX) {
+      throw new SpaceChatPayloadInvalidError("mentions is not a bounded list");
+    }
+    mentions = p.mentions.map(m => optString(m, PAYLOAD_SHORT_MAX, "mention") ?? "");
+  }
+  // 256 = the id bound of the file-want frame (`acceptFileWant`): a longer
+  // fingerprint could never be asked for.
+  const fileHash = optString(p.fileHash, 256, "fileHash");
+  // A chunked file without a size cannot be fetched (the chunk count hangs on
+  // it); our send path always writes both.
+  if (fileHash && typeof fileSize !== "number") {
+    throw new SpaceChatPayloadInvalidError("fileHash without fileSize");
+  }
+  return {
+    // Its size is bounded by `fitsStoredBudget` right after decryption.
+    text: optString(p.text, Number.MAX_SAFE_INTEGER, "text") ?? "",
+    authorName: optString(p.authorName, PAYLOAD_SHORT_MAX, "authorName"),
+    type: (type ?? undefined) as SpaceChatMessage["type"],
+    // The sealed bytes are bounded by the sealed-block cap at the door.
+    fileData: optString(p.fileData, Number.MAX_SAFE_INTEGER, "fileData"),
+    fileName: optString(p.fileName, PAYLOAD_SHORT_MAX, "fileName"),
+    fileMime: optString(p.fileMime, PAYLOAD_SHORT_MAX, "fileMime"),
+    fileHash,
+    fileSize: typeof fileSize === "number" ? fileSize : undefined,
+    mentions,
+    relatedTaskId: optString(p.relatedTaskId, PAYLOAD_SHORT_MAX, "relatedTaskId"),
+    relatedTaskTitle: optString(p.relatedTaskTitle, PAYLOAD_SHORT_MAX, "relatedTaskTitle"),
+  };
+}
+
+function applyDecryptedContent(msg: SpaceChatMessage, rawPayload: unknown): SpaceChatMessage {
+  const payload = validatePayload(rawPayload);
   return {
     ...msg,
     text: payload.text ?? "",
@@ -1041,12 +1179,21 @@ const PENDING_DECRYPT_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
  */
 type BufferedMessage = SpaceChatMessage & { _pendingAt?: number };
 
+/**
+ * Unlike the history, an unreadable buffer is deliberately dropped by the next
+ * write: it is a transport buffer for messages whose key has not come yet, and
+ * the backfill delivers them again. Entries that are not lists are skipped so a
+ * foreign shape cannot break the prune and budget loops.
+ */
 function readPendingDecrypt(): Record<string, BufferedMessage[]> {
   try {
-    return JSON.parse(localStorage.getItem(PENDING_DECRYPT_KEY) ?? "{}") as Record<
-      string,
-      BufferedMessage[]
-    >;
+    const parsed = JSON.parse(readLocal(PENDING_DECRYPT_KEY) ?? "{}") as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, BufferedMessage[]> = {};
+    for (const [cid, list] of Object.entries(parsed as Record<string, unknown>)) {
+      if (Array.isArray(list)) out[cid] = list.filter(m => m && typeof m === "object") as BufferedMessage[];
+    }
+    return out;
   } catch (err) {
     console.warn("[space-chat] reading pending-decrypt buffer failed — treating as empty", err);
     return {};
@@ -1283,7 +1430,10 @@ export async function decryptSpaceChatMessage(
     if (own) {
       try {
         return { msg: await decryptWithKey(msg, own.keyBase64), result: "decrypted" };
-      } catch {
+      } catch (err) {
+        // The key opened it but the content is malformed: that is not a
+        // missing key — parking it would only keep garbage for three days.
+        if (err instanceof SpaceChatPayloadInvalidError) return { msg, result: "failed" };
         return { msg, result: "missing_key" };
       }
     }
@@ -1298,7 +1448,12 @@ export async function decryptSpaceChatMessage(
 
 async function decryptWithKey(msg: SpaceChatMessage, keyBase64: string): Promise<SpaceChatMessage> {
   const json = await decryptWithSenderKey(keyBase64, msg.enc!.iv, msg.enc!.ct);
-  const payload = JSON.parse(json) as EncryptedPayload;
+  let payload: unknown;
+  try {
+    payload = JSON.parse(json);
+  } catch {
+    throw new SpaceChatPayloadInvalidError("payload is not JSON");
+  }
   const hydrated = applyDecryptedContent({ ...msg }, payload);
   delete hydrated.enc;
   return hydrated;
@@ -1380,7 +1535,7 @@ export async function decryptSpaceChatMessageMls(args: {
   });
   if (!result) return { msg: args.msg, result: "failed" };
   try {
-    const payload = JSON.parse(result.plaintext) as EncryptedPayload;
+    const payload: unknown = JSON.parse(result.plaintext);
     const hydrated = applyDecryptedContent({ ...args.msg }, payload);
     delete hydrated.mls;
     return { msg: hydrated, result: "decrypted" };

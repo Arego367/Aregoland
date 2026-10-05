@@ -3802,7 +3802,6 @@
     "publicUrlStatusActive": "Attiv",
     "publicUrlStatusRejected": "Talba miċħuda",
     "publicUrlStatusRejectedHint": "Tista’ tagħmel talba ġdida.",
-    "visibilityLockedByUrl": "Dan l-ispazju għandu URL pubbliku — il-viżibbiltà ma tistax titnaqqas aktar. Jekk trid dan, ħassar l-ispazju.",
     "publicUrlCopyUrl": "Ikkopja l-URL",
     "publicUrlOpenWeb": "Iftaħ fuq il-websajt",
     "publicUrlNotPublicHint": "L-ewwel issettja l-ispazju għal kompletament pubbliku, imbagħad tista’ titlob URL.",

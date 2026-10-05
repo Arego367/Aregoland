@@ -38,6 +38,38 @@ export interface CachedFolderKey {
   /** ISO-Datum der Verteilung — bestimmt die „jüngste" Generation. */
   setAt: string;
   updatedAt: number;
+  /**
+   * Who vouched for this generation on arrival. `authority` = it came from the
+   * founder or an admin (the distributors of restricted keys); `member` = it came
+   * from a plain member (the small-house first-upload mint). A member key stays
+   * readable, but as soon as an authority generation exists for the folder, new
+   * uploads never pick a member key — a member cannot plant the key the others
+   * then write with. Missing on rows written before this field: treated as
+   * `authority` (nothing already stored changes its role).
+   */
+  trust?: FolderKeyTrust;
+}
+
+export type FolderKeyTrust = 'authority' | 'member';
+
+function trustOf(rec: Pick<CachedFolderKey, 'trust'>): FolderKeyTrust {
+  return rec.trust === 'member' ? 'member' : 'authority';
+}
+
+/**
+ * The generation new uploads use: the newest AUTHORITY generation; only when the
+ * folder has none, the newest member generation. Ordering by `setAt` (ISO).
+ */
+function pickLatest<T extends Pick<CachedFolderKey, 'setAt' | 'trust'>>(rows: readonly T[]): T | null {
+  let best: T | null = null;
+  for (const r of rows) {
+    if (!best) { best = r; continue; }
+    const rt = trustOf(r) === 'authority';
+    const bt = trustOf(best) === 'authority';
+    if (rt !== bt) { if (rt) best = r; continue; }
+    if (best.setAt < r.setAt) best = r;
+  }
+  return best;
 }
 
 function openDb(): Promise<IDBDatabase> {
@@ -58,6 +90,32 @@ function openDb(): Promise<IDBDatabase> {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
+}
+
+/**
+ * Open, run one transaction's work, close. Every call used to open a fresh
+ * connection and leave it open; and an aborted transaction (quota, another tab
+ * deleting the database) settled nothing, so the caller hung. Now the connection
+ * is closed when the work is done, and abort rejects like an error.
+ */
+async function withStore<T>(
+  mode: IDBTransactionMode,
+  work: (store: IDBObjectStore, tx: IDBTransaction, done: (v: T) => void, fail: (e: unknown) => void) => void,
+): Promise<T> {
+  const db = await openDb();
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      let settled = false;
+      const done = (v: T) => { if (!settled) { settled = true; resolve(v); } };
+      const fail = (e: unknown) => { if (!settled) { settled = true; reject(e); } };
+      const tx = db.transaction(STORE, mode);
+      tx.onerror = () => fail(tx.error);
+      tx.onabort = () => fail(tx.error ?? new Error('space_cloud_folder_key_cache_tx_aborted'));
+      work(tx.objectStore(STORE), tx, done, fail);
+    });
+  } finally {
+    db.close();
+  }
 }
 
 function recordKey(spaceId: string, folderId: string, keyId: string): string {
@@ -84,17 +142,25 @@ function toFolderKey(rec: CachedFolderKey): FolderKey {
   return { keyId: rec.keyId, keyBytes: base64ToBytes(rec.keyBytesBase64) };
 }
 
-/** Legt einen entpackten Ordner-Schlüssel im lokalen Cache ab (idempotent —
- *  vorhandene `keyId` wird mit dem frischeren `setAt` aktualisiert). */
+/**
+ * Legt einen entpackten Ordner-Schlüssel im lokalen Cache ab.
+ *
+ * A generation that is already here is NOT rewritten: its `setBy`/`setAt` are
+ * the first word on it, and a later copy (a redistribution, a catch-up answer,
+ * a forged push) may not move it to "newest" or claim another setter. The one
+ * change allowed is an upgrade of `trust` from `member` to `authority`, when the
+ * founder or an admin vouches for the SAME key bytes.
+ */
 export async function cacheFolderKey(args: {
   spaceId: string;
   folderId: string;
   folderKey: FolderKey;
   setBy: string;
   setAt: string;
+  trust?: FolderKeyTrust;
 }): Promise<void> {
   if (typeof indexedDB === 'undefined') return;
-  const db = await openDb();
+  const trust: FolderKeyTrust = args.trust === 'member' ? 'member' : 'authority';
   const full: CachedFolderKey = {
     key: recordKey(args.spaceId, args.folderId, args.folderKey.keyId),
     spaceId: args.spaceId,
@@ -104,12 +170,24 @@ export async function cacheFolderKey(args: {
     setBy: args.setBy,
     setAt: args.setAt,
     updatedAt: Date.now(),
+    trust,
   };
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).put(full);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+  await withStore<void>('readwrite', (store, tx, done, fail) => {
+    const req = store.get(full.key);
+    req.onsuccess = () => {
+      const existing = req.result as CachedFolderKey | undefined;
+      let row: CachedFolderKey | null = null;
+      if (!existing) row = full;
+      else if (existing.keyBytesBase64 === full.keyBytesBase64
+        && trustOf(existing) === 'member' && trust === 'authority') {
+        row = { ...existing, trust: 'authority', updatedAt: Date.now() };
+      }
+      // Otherwise leave the stored row as it is.
+      if (!row) { done(); return; }
+      tx.oncomplete = () => done();
+      store.put(row);
+    };
+    req.onerror = () => fail(req.error);
   });
 }
 
@@ -120,34 +198,29 @@ export async function loadFolderKey(
   keyId: string,
 ): Promise<FolderKey | null> {
   if (typeof indexedDB === 'undefined') return null;
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readonly');
-    const req = tx.objectStore(STORE).get(recordKey(spaceId, folderId, keyId));
-    req.onsuccess = () => resolve(req.result ? toFolderKey(req.result as CachedFolderKey) : null);
-    req.onerror = () => reject(req.error);
+  return withStore<FolderKey | null>('readonly', (store, _tx, done, fail) => {
+    const req = store.get(recordKey(spaceId, folderId, keyId));
+    req.onsuccess = () => done(req.result ? toFolderKey(req.result as CachedFolderKey) : null);
+    req.onerror = () => fail(req.error);
   });
 }
 
 /** Wählt die jüngste Schlüssel-Generation eines Ordners (Upload-Pfad / „mit
- *  welchem Schlüssel verschlüssele ich neu"). `null`, wenn keiner gecacht ist. */
+ *  welchem Schlüssel verschlüssele ich neu"). `null`, wenn keiner gecacht ist.
+ *  An authority generation always wins over a member one ({@link pickLatest}). */
 export async function loadLatestFolderKey(
   spaceId: string,
   folderId: string,
 ): Promise<FolderKey | null> {
   if (typeof indexedDB === 'undefined') return null;
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readonly');
-    const idx = tx.objectStore(STORE).index('folder');
-    const req = idx.getAll(folderId);
+  return withStore<FolderKey | null>('readonly', (store, _tx, done, fail) => {
+    const req = store.index('folder').getAll(folderId);
     req.onsuccess = () => {
       const rows = (req.result as CachedFolderKey[]).filter((r) => r.spaceId === spaceId);
-      if (rows.length === 0) { resolve(null); return; }
-      rows.sort((a, b) => (a.setAt < b.setAt ? 1 : a.setAt > b.setAt ? -1 : 0));
-      resolve(toFolderKey(rows[0]));
+      const best = pickLatest(rows);
+      done(best ? toFolderKey(best) : null);
     };
-    req.onerror = () => reject(req.error);
+    req.onerror = () => fail(req.error);
   });
 }
 
@@ -166,6 +239,7 @@ export interface FolderKeyGeneration {
   folderKey: FolderKey;
   setBy: string;
   setAt: string;
+  trust: FolderKeyTrust;
 }
 
 /** Enumeriert ALLE gecachten Schlüssel-Generationen eines Raums (jede `keyId`,
@@ -174,17 +248,34 @@ export interface FolderKeyGeneration {
  *  Schlüssel-Anfrage eines Mitglieds nach Offline-Phase / Neuinstallation. */
 export async function loadAllFolderKeyGenerationsForSpace(spaceId: string): Promise<FolderKeyGeneration[]> {
   if (typeof indexedDB === 'undefined') return [];
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readonly');
-    const idx = tx.objectStore(STORE).index('space');
-    const req = idx.getAll(spaceId);
+  return withStore<FolderKeyGeneration[]>('readonly', (store, _tx, done, fail) => {
+    const req = store.index('space').getAll(spaceId);
     req.onsuccess = () => {
       const rows = req.result as CachedFolderKey[];
-      resolve(rows.map((r) => ({ folderId: r.folderId, folderKey: toFolderKey(r), setBy: r.setBy, setAt: r.setAt })));
+      done(rows.map((r) => ({
+        folderId: r.folderId, folderKey: toFolderKey(r), setBy: r.setBy, setAt: r.setAt, trust: trustOf(r),
+      })));
     };
-    req.onerror = () => reject(req.error);
+    req.onerror = () => fail(req.error);
   });
+}
+
+/** The generation new uploads of each folder use ({@link pickLatest}), with its
+ *  distribution metadata. Basis of the join redistribution, which must pass
+ *  `setBy`/`setAt` on unchanged. */
+export async function loadLatestFolderKeyGenerationsForSpace(spaceId: string): Promise<Map<string, FolderKeyGeneration>> {
+  const byFolder = new Map<string, FolderKeyGeneration[]>();
+  for (const g of await loadAllFolderKeyGenerationsForSpace(spaceId)) {
+    const list = byFolder.get(g.folderId) ?? [];
+    list.push(g);
+    byFolder.set(g.folderId, list);
+  }
+  const out = new Map<string, FolderKeyGeneration>();
+  for (const [folderId, list] of byFolder) {
+    const best = pickLatest(list);
+    if (best) out.set(folderId, best);
+  }
+  return out;
 }
 
 /** 418n — Enumeriert die JÜNGSTE Schlüssel-Generation JEDES Ordners eines Raums.
@@ -193,25 +284,9 @@ export async function loadAllFolderKeyGenerationsForSpace(spaceId: string): Prom
  *  reicht dem Neuen die geltenden raum-weiten Ordner-Schlüssel nach, damit er
  *  bereits abgelegte verschlüsselte Dateien (und Namen, 418m) lesen kann. */
 export async function loadLatestFolderKeysForSpace(spaceId: string): Promise<Map<string, FolderKey>> {
-  if (typeof indexedDB === 'undefined') return new Map();
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readonly');
-    const idx = tx.objectStore(STORE).index('space');
-    const req = idx.getAll(spaceId);
-    req.onsuccess = () => {
-      const rows = req.result as CachedFolderKey[];
-      const latestByFolder = new Map<string, CachedFolderKey>();
-      for (const r of rows) {
-        const cur = latestByFolder.get(r.folderId);
-        if (!cur || cur.setAt < r.setAt) latestByFolder.set(r.folderId, r);
-      }
-      const out = new Map<string, FolderKey>();
-      for (const [folderId, rec] of latestByFolder) out.set(folderId, toFolderKey(rec));
-      resolve(out);
-    };
-    req.onerror = () => reject(req.error);
-  });
+  const out = new Map<string, FolderKey>();
+  for (const [folderId, g] of await loadLatestFolderKeyGenerationsForSpace(spaceId)) out.set(folderId, g.folderKey);
+  return out;
 }
 
 /**
@@ -225,21 +300,13 @@ export async function loadLatestFolderKeysForSpace(spaceId: string): Promise<Map
  */
 export async function forgetFolderKeysForSpace(spaceId: string): Promise<number> {
   if (!spaceId || typeof indexedDB === 'undefined') return 0;
-  const db = await openDb();
-  try {
-    return await new Promise<number>((resolve, reject) => {
-      const tx = db.transaction(STORE, 'readwrite');
-      const store = tx.objectStore(STORE);
-      const req = store.index('space').getAllKeys(spaceId);
-      req.onsuccess = () => {
-        const keys = req.result as IDBValidKey[];
-        for (const k of keys) store.delete(k);
-        tx.oncomplete = () => resolve(keys.length);
-        tx.onerror = () => reject(tx.error);
-      };
-      req.onerror = () => reject(req.error);
-    });
-  } finally {
-    db.close();
-  }
+  return withStore<number>('readwrite', (store, tx, done, fail) => {
+    const req = store.index('space').getAllKeys(spaceId);
+    req.onsuccess = () => {
+      const keys = req.result as IDBValidKey[];
+      for (const k of keys) store.delete(k);
+      tx.oncomplete = () => done(keys.length);
+    };
+    req.onerror = () => fail(req.error);
+  });
 }

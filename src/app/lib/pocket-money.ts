@@ -502,6 +502,46 @@ export function loadPocketMoneyLedger(childId: string, today = new Date().toISOS
   ].sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
 }
 
+// ── Wire hygiene (entries and requests from peers / own devices) ─────────────
+
+/** Ids, stamps and names off the wire: non-empty strings with a sane length. */
+const MAX_WIRE_ID_LEN = 200;
+/** Free text (note, wish) off the wire. */
+const MAX_WIRE_TEXT_LEN = 4000;
+
+function isWireId(v: unknown): v is string {
+  return typeof v === "string" && v.length > 0 && v.length <= MAX_WIRE_ID_LEN;
+}
+function isOptWireId(v: unknown): boolean {
+  return v === undefined || isWireId(v);
+}
+function isOptWireText(v: unknown): boolean {
+  return v === undefined || (typeof v === "string" && v.length <= MAX_WIRE_TEXT_LEN);
+}
+
+function pickEntryFields(e: PocketMoneyEntry): PocketMoneyEntry {
+  const out: PocketMoneyEntry = {
+    id: e.id, childId: e.childId, kind: e.kind, amountCents: e.amountCents,
+    date: e.date, createdBy: e.createdBy, createdAt: e.createdAt,
+  };
+  if (e.note !== undefined) out.note = e.note;
+  if (e.payoutStatus !== undefined) out.payoutStatus = e.payoutStatus;
+  if (e.updatedAt !== undefined) out.updatedAt = e.updatedAt;
+  if (e.refId !== undefined) out.refId = e.refId;
+  return out;
+}
+
+function pickRequestFields(r: PocketMoneyRequest): PocketMoneyRequest {
+  const out: PocketMoneyRequest = {
+    id: r.id, childId: r.childId, kind: r.kind, status: r.status,
+    createdBy: r.createdBy, createdAt: r.createdAt, updatedAt: r.updatedAt,
+  };
+  if (r.text !== undefined) out.text = r.text;
+  if (r.amountCents !== undefined) out.amountCents = r.amountCents;
+  if (r.resolvedBy !== undefined) out.resolvedBy = r.resolvedBy;
+  return out;
+}
+
 /**
  * Buchung übernehmen — Insert-only-Union per Id (keine Doppel-Buchung). Einzige
  * erlaubte Änderung an Bestand: der payout-Quittungs-Übergang
@@ -513,7 +553,9 @@ export function loadPocketMoneyLedger(childId: string, today = new Date().toISOS
  */
 export function applyIncomingPocketMoneyEntry(raw: unknown): boolean {
   const e = raw as Partial<PocketMoneyEntry>;
-  if (!e || typeof e.id !== "string" || !e.id || typeof e.childId !== "string" || !e.childId) return false;
+  if (!e || typeof e !== "object" || !isWireId(e.id) || !isWireId(e.childId)) return false;
+  if (!isOptWireId(e.createdBy) || !isOptWireText(e.note) || !isOptWireId(e.refId) || !isOptWireId(e.updatedAt)) return false;
+  if (e.payoutStatus !== undefined && e.payoutStatus !== "pending_child" && e.payoutStatus !== "confirmed") return false;
   if (e.kind !== "credit" && e.kind !== "expense" && e.kind !== "payout" && e.kind !== "correction" && e.kind !== "carried") return false;
   if (e.kind === "carried") {
     // Ein Altbestands-Datensatz trägt genau eine Gutschrift aus dem
@@ -531,7 +573,7 @@ export function applyIncomingPocketMoneyEntry(raw: unknown): boolean {
     if (typeof e.refId !== "string" || !e.refId || e.refId === e.id) return false;
     if (!Number.isInteger(e.amountCents) || (e.amountCents as number) < 0) return false;
   } else if (!Number.isInteger(e.amountCents) || (e.amountCents as number) <= 0) return false;
-  if (typeof e.date !== "string" || typeof e.createdAt !== "string") return false;
+  if (typeof e.date !== "string" || e.date.length > 32 || typeof e.createdAt !== "string" || e.createdAt.length > 64) return false;
   const ledger = readLedger();
   const idx = ledger.findIndex((x) => x.id === e.id);
   if (idx >= 0) {
@@ -547,7 +589,8 @@ export function applyIncomingPocketMoneyEntry(raw: unknown): boolean {
     notify();
     return true;
   }
-  ledger.push(e as PocketMoneyEntry);
+  // Only the known fields go into the book — no foreign extras ride along.
+  ledger.push(pickEntryFields(e as PocketMoneyEntry));
   if (!writeLedger(ledger)) return false;
   notify();
   return true;
@@ -809,10 +852,12 @@ export function resolvePocketMoneyRequest(id: string, status: "done" | "declined
  */
 export function applyIncomingPocketMoneyRequest(raw: unknown): boolean {
   const r = raw as Partial<PocketMoneyRequest>;
-  if (!r || typeof r.id !== "string" || !r.id || typeof r.childId !== "string" || !r.childId) return false;
+  if (!r || typeof r !== "object" || !isWireId(r.id) || !isWireId(r.childId)) return false;
+  if (!isOptWireId(r.createdBy) || !isOptWireText(r.text) || !isOptWireId(r.resolvedBy)) return false;
+  if (r.amountCents !== undefined && !Number.isInteger(r.amountCents)) return false;
   if (r.kind !== "wish" && r.kind !== "cash") return false;
   if (r.status !== "open" && r.status !== "done" && r.status !== "declined") return false;
-  if (typeof r.createdAt !== "string" || typeof r.updatedAt !== "string") return false;
+  if (typeof r.createdAt !== "string" || r.createdAt.length > 64 || typeof r.updatedAt !== "string" || r.updatedAt.length > 64) return false;
   if (r.kind === "cash" && (!Number.isInteger(r.amountCents) || (r.amountCents as number) <= 0)) return false;
   const items = readRequests();
   const idx = items.findIndex((x) => x.id === r.id);
@@ -827,7 +872,7 @@ export function applyIncomingPocketMoneyRequest(raw: unknown): boolean {
     notify();
     return true;
   }
-  items.push(r as PocketMoneyRequest);
+  items.push(pickRequestFields(r as PocketMoneyRequest));
   if (!writeRequests(items)) return false;
   notify();
   return true;

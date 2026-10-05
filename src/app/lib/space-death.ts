@@ -57,7 +57,7 @@
 import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { loadIdentity } from "@/app/auth/identity";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { placeLocal, readLocal, localKey, type LocalPlacement } from "@/app/lib/local-store";
 
 /** localStorage-Schlüssel des Toten-Buchs (Haus-ID → Todesnachweis). */
 export const SPACE_DEATHS_KEY = localKey("aregoland_space_deaths", {
@@ -235,14 +235,37 @@ interface DeathRecord {
 }
 
 /**
+ * Das gelesene Buch. Neben den heilen Einträgen hält es fest, was sich NICHT
+ * lesen ließ — beides gehört zum Tod-Merker:
+ *  - `broken`: Zeilen unter einer Haus-ID, die keinen gültigen Eintrag ergeben.
+ *    Das Buch schreibt nur dieses Modul; eine kaputte Zeile ist also ein
+ *    beschädigter Tod, kein fremder Einfall. Sie bleibt beim Speichern
+ *    unverändert stehen, und ihr Haus gilt als tot (fail-closed).
+ *  - `damaged`: ganze Bücher, die sich gar nicht lesen ließen (kaputtes JSON).
+ *    Sie werden unter {@link DAMAGED_FIELD} mitgeschrieben statt beim nächsten
+ *    Speichern still überschrieben, und jedes Haus, dessen ID darin vorkommt,
+ *    gilt als tot. Ein Tod, der ohne Nachweis verschwindet, öffnete die Sperre
+ *    wieder — genau das darf ein Lesefehler nicht.
+ */
+interface DeathBook {
+  records: Record<string, DeathRecord>;
+  broken: Record<string, unknown>;
+  damaged: string[];
+}
+
+/** Reservierter Schlüssel im Buch für unlesbare Vorgänger-Stände (keine Haus-ID). */
+const DAMAGED_FIELD = "__damaged";
+
+/**
  * Lese-Zwischenspeicher. {@link isSpaceDead} liegt auf JEDEM ausgehenden
  * Haus-Paket (`sendSpaceSync`) und auf jedem Empfang — es darf darum nicht bei
  * jedem Aufruf JSON parsen. Zwischengespeichert wird gegen den ROHEN String aus
- * dem localStorage: ändert ihn ein anderer Tab, fällt der Vergleich auf und wir
- * parsen neu. `localStorage.getItem` selbst ist billig (kein Parsen).
+ * der Ablage: ändert ihn ein anderer Tab, fällt der Vergleich auf und wir
+ * parsen neu. Gelesen wird über `readLocal` — liegt der Stand wegen vollen
+ * Speichers nur auf dem Nachhol-Brett, ist DAS das Buch (P16).
  */
 let cacheRaw: string | null = null;
-let cacheMap: Record<string, DeathRecord> = {};
+let cacheBook: DeathBook = { records: {}, broken: {}, damaged: [] };
 
 function isDeathShape(value: unknown): value is SpaceDeath {
   const d = value as SpaceDeath | null;
@@ -255,55 +278,89 @@ function isDeathShape(value: unknown): value is SpaceDeath {
     && typeof d.account_signature === "string" && !!d.account_signature;
 }
 
-/** Das ganze Toten-Buch (Haus-ID → Eintrag). Defekte Einträge fallen weg. */
-function loadRecords(): Record<string, DeathRecord> {
-  let raw: string | null = null;
-  try { raw = localStorage.getItem(SPACE_DEATHS_KEY); } catch { raw = null; }
-  if (raw === cacheRaw) return cacheMap;
-  const next: Record<string, DeathRecord> = {};
-  try {
-    const parsed = JSON.parse(raw ?? "{}") as Record<string, DeathRecord>;
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      for (const [spaceId, rec] of Object.entries(parsed)) {
-        if (!spaceId || !rec || typeof rec !== "object") continue;
-        if (!isDeathShape(rec.death)) continue;
-        if (rec.death.space_id !== spaceId) continue;
-        // 1213: Die Outbox muss durch diese Reinigung MIT durch — sie wird hier
-        // sonst bei jedem Lesen still weggeputzt (die Reinigung baut den Eintrag
-        // neu auf, statt ihn durchzureichen), und die Zustellung endete wieder
-        // mit dem Neustart der App.
-        const pending = Array.isArray(rec.pending)
-          ? [...new Set(rec.pending.filter((id): id is string => typeof id === "string" && !!id))]
-          : [];
-        next[spaceId] = {
-          death: rec.death,
-          ...(typeof rec.forwardedAt === "string" ? { forwardedAt: rec.forwardedAt } : {}),
-          ...(pending.length ? { pending } : {}),
-          // 2096: the same trap as the outbox above: whatever this rebuild
-          // leaves out is gone at the next start.
-          ...(rec.purgePending === true ? { purgePending: true as const } : {}),
-          ...(typeof rec.closedName === "string" && rec.closedName.trim()
-            ? { closedName: rec.closedName.trim().slice(0, 200) } : {}),
-          ...(Number.isInteger(rec.listIndex) && (rec.listIndex as number) >= 0
-            ? { listIndex: rec.listIndex } : {}),
-          ...(rec.hidden === true ? { hidden: true as const } : {}),
-        };
+function parseBook(raw: string | null): DeathBook {
+  const book: DeathBook = { records: {}, broken: {}, damaged: [] };
+  if (!raw) return book;
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); } catch { parsed = undefined; }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    book.damaged.push(raw);
+    return book;
+  }
+  for (const [spaceId, rec] of Object.entries(parsed as Record<string, unknown>)) {
+    if (!spaceId) continue;
+    if (spaceId === DAMAGED_FIELD) {
+      if (Array.isArray(rec)) {
+        for (const d of rec) if (typeof d === "string" && d) book.damaged.push(d);
       }
+      continue;
     }
-  } catch { /* defekt → leeres Buch */ }
-  cacheRaw = raw;
-  cacheMap = next;
-  return next;
+    const r = rec as DeathRecord | null;
+    if (!r || typeof r !== "object" || !isDeathShape(r.death) || r.death.space_id !== spaceId) {
+      book.broken[spaceId] = rec;
+      continue;
+    }
+    // 1213: Die Outbox muss durch diese Reinigung MIT durch — sie wird hier
+    // sonst bei jedem Lesen still weggeputzt (die Reinigung baut den Eintrag
+    // neu auf, statt ihn durchzureichen), und die Zustellung endete wieder
+    // mit dem Neustart der App.
+    const pending = Array.isArray(r.pending)
+      ? [...new Set(r.pending.filter((id): id is string => typeof id === "string" && !!id))]
+      : [];
+    book.records[spaceId] = {
+      death: r.death,
+      ...(typeof r.forwardedAt === "string" ? { forwardedAt: r.forwardedAt } : {}),
+      ...(pending.length ? { pending } : {}),
+      // 2096: the same trap as the outbox above: whatever this rebuild
+      // leaves out is gone at the next start.
+      ...(r.purgePending === true ? { purgePending: true as const } : {}),
+      ...(typeof r.closedName === "string" && r.closedName.trim()
+        ? { closedName: r.closedName.trim().slice(0, 200) } : {}),
+      ...(Number.isInteger(r.listIndex) && (r.listIndex as number) >= 0
+        ? { listIndex: r.listIndex } : {}),
+      ...(r.hidden === true ? { hidden: true as const } : {}),
+    };
+  }
+  return book;
 }
 
-function saveRecords(records: Record<string, DeathRecord>): void {
-  const raw = JSON.stringify(records);
-  writeLocal(SPACE_DEATHS_KEY, raw);
+function loadBook(): DeathBook {
+  const raw = readLocal(SPACE_DEATHS_KEY);
+  if (raw === cacheRaw) return cacheBook;
+  const book = parseBook(raw);
   cacheRaw = raw;
-  cacheMap = records;
+  cacheBook = book;
+  return book;
+}
+
+/** Das ganze Toten-Buch (Haus-ID → heiler Eintrag). */
+function loadRecords(): Record<string, DeathRecord> {
+  return loadBook().records;
+}
+
+/**
+ * Speichert die heilen Einträge — und schreibt kaputte Zeilen und unlesbare
+ * Vorgänger unverändert mit, damit ein Lesefehler keinen Tod löscht. Liefert,
+ * WO der Stand liegt: `nowhere` heißt, er ist verloren (auch nicht auf dem
+ * Nachhol-Brett), und der Aufrufer darf nicht so tun, als wäre er gespeichert.
+ */
+function saveRecords(records: Record<string, DeathRecord>): LocalPlacement {
+  const { broken, damaged } = loadBook();
+  const out: Record<string, unknown> = {};
+  for (const [id, rec] of Object.entries(broken)) if (!records[id]) out[id] = rec;
+  Object.assign(out, records);
+  if (damaged.length) out[DAMAGED_FIELD] = damaged;
+  const raw = JSON.stringify(out);
+  const placement = placeLocal(SPACE_DEATHS_KEY, raw);
+  if (placement !== "nowhere") {
+    const healed = Object.fromEntries(Object.entries(broken).filter(([id]) => !records[id]));
+    cacheRaw = raw;
+    cacheBook = { records, broken: healed, damaged };
+  }
   try {
     window.dispatchEvent(new CustomEvent(SPACE_DEATHS_CHANGED_EVENT));
   } catch { /* no window (test/worker) */ }
+  return placement;
 }
 
 /**
@@ -312,7 +369,16 @@ function saveRecords(records: Record<string, DeathRecord>): void {
  */
 export function isSpaceDead(spaceId: string | undefined | null): boolean {
   if (!spaceId) return false;
-  return !!loadRecords()[spaceId];
+  const book = loadBook();
+  if (book.records[spaceId]) return true;
+  // Fail-closed: eine beschädigte Zeile oder ein unlesbares Buch, in dem dieses
+  // Haus vorkommt, heißt „tot" — nicht „lebt".
+  if (Object.prototype.hasOwnProperty.call(book.broken, spaceId)) return true;
+  if (book.damaged.length) {
+    const needle = JSON.stringify(spaceId);
+    return book.damaged.some((d) => d.includes(needle));
+  }
+  return false;
 }
 
 /** Der Todesnachweis eines Hauses (zum Weiterreichen), oder null. */
@@ -334,7 +400,11 @@ export function deadSpaceIds(): string[] {
  * zurücksetzen und bei jedem Start eine neue Runde auslösen).
  *
  * Liefert true, wenn das Haus JETZT neu gestorben ist (der Aufrufer schaltet
- * dann ab und trägt weiter), false, wenn es schon im Buch stand.
+ * dann ab und trägt weiter), false, wenn es schon im Buch stand — oder wenn der
+ * Eintrag NIRGENDS abgelegt werden konnte (Speicher voll, auch das
+ * Nachhol-Brett): dann ist kein Tod verbucht, es feuert kein Ereignis, und der
+ * Empfangs-Pfad quittiert nicht (der Absender wiederholt). Wer selbst schließt,
+ * prüft danach {@link isSpaceDead}.
  *
  * NICHT gedeckelt, mit Absicht: ein Eintrag entsteht nur für ein Haus, das
  * dieses Gerät kennt, und nur mit der echten Unterschrift von dessen Gründer.
@@ -345,7 +415,7 @@ export function recordSpaceDeath(death: SpaceDeath): boolean {
   if (!isDeathShape(death)) return false;
   const records = loadRecords();
   if (records[death.space_id]) return false;
-  saveRecords({ ...records, [death.space_id]: { death } });
+  if (saveRecords({ ...records, [death.space_id]: { death } }) === "nowhere") return false;
   try {
     window.dispatchEvent(new CustomEvent(SPACE_DIED_EVENT, { detail: { spaceId: death.space_id } }));
   } catch { /* kein window (Test/Worker) */ }

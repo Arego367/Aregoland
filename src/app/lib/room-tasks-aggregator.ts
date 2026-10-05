@@ -16,6 +16,7 @@ import type { RoomTask } from '@/app/types';
 import { loadRoomTasks } from '@/app/lib/room-tasks';
 import { loadLinkedChildren, type CachedLinkedChild } from '@/app/lib/guardian-children';
 import { loadSpaceTextColor } from '@/app/lib/spaces-domain';
+import { readLocal } from '@/app/lib/local-store';
 import type { SpaceTextColor } from '@/app/lib/space-text-color';
 
 const SPACES_KEY = 'aregoland_spaces';
@@ -49,7 +50,8 @@ interface SpaceRaw {
 
 function loadSpaceList(): SpaceRaw[] {
   try {
-    const raw = localStorage.getItem(SPACES_KEY);
+    // Through the local-store door, so a house list on the P16 shelf is seen.
+    const raw = readLocal(SPACES_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as SpaceRaw[]) : [];

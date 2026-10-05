@@ -316,11 +316,11 @@ const JOIN_REQUEST_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 // Vorbehalt eintragbar. Vorher stand hier eine Warnung: die Lücke schloss nicht
 // nur die Suche, sondern auch die drei Server-Türen an `spaceFskDenial`, und ein
 // Verwalter mit FSK 18 im Kinder-Haus hätte dort den Sync verloren — das Haus
-// wäre für ihn tot gewesen. Diese Falle ist zu, seit die Türen zwei verschiedene
-// Fragen stellen: `'entry'` prüft die ganze Menge (dort will jemand HEREIN, es
-// kann niemand herausfallen), `'traffic'` nur ihre Untergrenze (dort lebt ein
-// bestehendes Haus). Wer hier einträgt, muss also nichts mehr abwägen — die
-// Lücke wirkt genau dort, wo sie soll: am Finden und am Hereinkommen.
+// wäre für ihn tot gewesen. Diese Falle ist zu: `spaceFskDenial` fragt nur noch
+// dort, wo jemand HEREIN will (es kann niemand herausfallen); Sync, Räume und
+// Anruf eines bestehenden Hauses fragen seit 2945ai keine Stufe mehr. Wer hier
+// einträgt, muss also nichts mehr abwägen — die Lücke wirkt genau dort, wo sie
+// soll: am Finden und am Hereinkommen.
 const MANUAL_FSK_APPROVALS = {
   // '<space_id>': 6,   // Beispiel — vom Developer nach geprüftem Schutz-Antrag gesetzt
   //
@@ -1734,6 +1734,12 @@ async function initDb() {
   // nichts unterschieben.
   try { db.run(`ALTER TABLE join_requests ADD COLUMN user_bundle TEXT DEFAULT NULL`); } catch {}
   try { db.run(`ALTER TABLE join_requests ADD COLUMN response_bundle TEXT DEFAULT NULL`); } catch {}
+  // 2945ak: 1 = this request came over the guardian path (`approve-space-join`).
+  // Only such a row may carry a child below the house's level through the
+  // founder's approval (`joinFskDenial`). Server-internal: never handed to the
+  // founder — that a guardian consented is age information about a third party
+  // (R4).
+  try { db.run(`ALTER TABLE join_requests ADD COLUMN via_guardian INTEGER NOT NULL DEFAULT 0`); } catch {}
   // 374: Das Verzeichnis hält nur noch Name + ID (freigegebene öffentliche Felder,
   // 367) — KEINEN Krypto-Schlüssel mehr. Der frühere `public_key_jwk` ist entfernt;
   // der Server hält überhaupt keinen Schlüssel-Vorrat mehr. Für Neu-Installationen
@@ -3830,6 +3836,46 @@ function pushAccountDeletedAndClose(deviceId) {
 // nicht über LIKE: `_` ist ein LIKE-Platzhalter und in spaceId erlaubt (safe-
 // Regex beim Mint) — mit LIKE träfe „haus_eins" auch „hausXeins" und risse
 // fremde Anhänge mit.
+// 2945j: The one shape of a room-task attachment key. Anything else (extra
+// segments, `..`, other prefixes) is refused instead of prefix-matched.
+const ROOM_TASK_ATTACHMENT_KEY_RE = /^room-task-attachments\/([A-Za-z0-9_-]{1,200})\/([A-Za-z0-9_-]{1,200})$/;
+function parseRoomTaskAttachmentKey(s3Key) {
+  if (typeof s3Key !== 'string') return null;
+  const m = ROOM_TASK_ATTACHMENT_KEY_RE.exec(s3Key);
+  return m ? { s3Key, spaceId: m[1], attachmentId: m[2] } : null;
+}
+
+function roomTaskAttachmentOwner(s3Key) {
+  const rows = db.exec(`SELECT uploader_id FROM room_task_attachment_owners WHERE s3_key = ?`, [s3Key]);
+  return rows.length && rows[0].values.length ? String(rows[0].values[0][0]) : null;
+}
+
+// 2945j: Who calls a /room-task-attachments/* route. The session token from the
+// signed WS login, or else a signature of the `x-aregoland-id` over
+// `room-task-attachment|<action>|<id>|<subject>|<ts>` (±5 min; live key or a
+// self-certifying `public_key_jwk`). Returns the proven id or null.
+async function provenRoomTaskAttachmentCaller(req, parsed, action, keyParts) {
+  const fromSession = provenCallerFromSession(req);
+  if (fromSession) return String(fromSession);
+  const claimed = req.headers['x-aregoland-id'];
+  const { signature, timestamp, public_key_jwk } = parsed;
+  if (!claimed || typeof claimed !== 'string' || typeof signature !== 'string' || !signature) return null;
+  const ts = Number(timestamp);
+  if (!Number.isFinite(ts) || Math.abs(Date.now() - ts) > 5 * 60 * 1000) return null;
+  const subject = action === 'upload-url' ? `${keyParts.spaceId}/${keyParts.attachmentId}` : keyParts.s3Key;
+  const canonical = `room-task-attachment|${action}|${claimed}|${subject}|${timestamp}`;
+  try {
+    return (await verifyIdentityOwnership(claimed, signature, canonical, public_key_jwk || null)) ? claimed : null;
+  } catch { return null; }
+}
+
+// 2945j: Member of the house = the one membership rule (`idIsSpaceInsider`:
+// founder account or `__call__` list, account-resolved), and not banned.
+function roomTaskAttachmentMember(deviceId, spaceId) {
+  try { if (findActiveSpaceBan(spaceId, deviceId)) return false; } catch { return false; }
+  return idIsSpaceInsider(deviceId, spaceId);
+}
+
 function collectAttachmentKeys({ uploaderId = null, spaceId = null } = {}) {
   if (!db) return [];
   try {
@@ -6605,6 +6651,65 @@ function hausZugehoerigkeitsPruefer(spaceId) {
   };
 }
 
+// 2945: Is this (already proven) id the founder of the house, or a device of
+// the founder's account? The same account rule as `provenSpaceFounder`, for
+// callers whose identity was proven by a signature instead of a session.
+// Unknown founder = nobody (fail-closed).
+function idIsSpaceFounderAccount(callerId, spaceId) {
+  if (!callerId || !spaceId) return false;
+  const founderId = getSpaceFounderId(spaceId);
+  if (!founderId) return false;
+  if (String(callerId) === founderId) return true;
+  try {
+    return collectPermittedAccountDeviceIds(String(callerId)).some(id => String(id) === founderId);
+  } catch { return false; }
+}
+
+// 2945: Which of `ids` share at least one house with the (proven) caller?
+// "Share a house" is the one membership rule of `hausZugehoerigkeitsPruefer`
+// (founder, `__call__` list, or a device of an account standing there),
+// applied to the caller AND to each looked-up id. Candidate houses come from
+// the founder anchors and a text pre-filter on the `__call__` rows; each one is
+// confirmed against the rule before it counts, so the pre-filter can only miss
+// nothing and never admit. Every id costs at most one account resolution, not
+// one per house.
+function idsSharingAHouseWith(callerId, ids) {
+  const shared = new Set();
+  if (!db || !callerId || !Array.isArray(ids) || !ids.length) return shared;
+  try {
+    const konto = collectPermittedAccountDeviceIds(String(callerId)).map(String);
+    const ph = konto.map(() => '?').join(',');
+    const candidates = new Set();
+    for (const table of ['space_subscriptions', 'public_spaces']) {
+      const rows = db.exec(`SELECT space_id FROM ${table} WHERE gruender_id IN (${ph})`, konto);
+      for (const r of rows[0]?.values ?? []) if (r[0]) candidates.add(String(r[0]));
+    }
+    {
+      const likes = konto.map(() => 'instr(reader_ids, ?) > 0').join(' OR ');
+      const rows = db.exec(
+        `SELECT space_id FROM space_channel_acl WHERE channel_id = ? AND (${likes})`,
+        [CALL_ACL_CHANNEL, ...konto.map(k => JSON.stringify(k))],
+      );
+      for (const r of rows[0]?.values ?? []) if (r[0]) candidates.add(String(r[0]));
+    }
+    const houses = [];
+    for (const spaceId of candidates) {
+      const founderId = getSpaceFounderId(spaceId);
+      const readers = loadChannelReaderSet(spaceId, CALL_ACL_CHANNEL);
+      const has = (k) => (founderId && k === founderId) || (readers && readers.has(k));
+      if (konto.some(has)) houses.push(has);
+    }
+    if (!houses.length) return shared;
+    for (const raw of ids) {
+      const id = String(raw);
+      if (houses.some(has => has(id))) { shared.add(id); continue; }
+      const idKonto = collectPermittedAccountDeviceIds(id).map(String);
+      if (idKonto.some(k => houses.some(has => has(k)))) shared.add(id);
+    }
+  } catch {}
+  return shared;
+}
+
 // ── 1670: Die Zusage trägt den Aufgenommenen selbst in die Liste ein ─────────
 //
 // Die Zugehörigkeit kennt der Server aus der Liste unter `__call__`, und die
@@ -6619,14 +6724,23 @@ function hausZugehoerigkeitsPruefer(spaceId) {
 // und der Zusagende hat für GENAU diese Anfrage unterschrieben und ist ihr
 // Adressat. Fehlt nur noch, dass der Zusagende selbst zum Haus gehört — sonst
 // nähme ein Fremder seinen Komplizen in ein fremdes Haus auf, indem er sich die
-// Anfrage an sich selbst adressieren lässt. Das prüft dieselbe eine Regel
-// (`idIsSpaceInsider`). WELCHE Rolle er hat, weiß der Server nicht und soll es
-// nicht (Card 6.14: der Server kennt keine Rollen, das Einladungs-Recht eines
-// Admins ist gebaut) — dieselbe Grenze wie am Einladungscode.
+// Anfrage an sich selbst adressieren lässt.
 //
-// Ein Mitglied, das so einen Fremden hineinbringt, hätte ihm den Verkehr ohnehin
-// weiterreichen können; eine neue Tür ist das nicht. Der Gebannte kommt nicht
-// hinein (der Bann nimmt jeden Grund, auch diesen).
+// 2945: Belonging is NOT enough for that. A request may be addressed to any
+// member (an admin's invite right is built, card 6.14) and the server knows no
+// roles — with "belongs to the house" as the condition, any guest or child
+// member could write an accomplice into the server list that house rooms, the
+// house call, key sharing and the subscription answer hang on. So the approval
+// writes in only when the approver is the FOUNDER (or a device of his account,
+// `idIsSpaceFounderAccount`). There is no founder-published "may admit" list at
+// the server (the table is under Aras' freeze 661g: no new kind of data). An
+// admin's approval therefore stays valid and is delivered, but for the server
+// list it is only PENDING: the row stays as an answered approval in
+// `join_requests`, and the newcomer enters the list when the founder's device
+// next publishes its state (with the new member from the house sync). That is
+// the pre-1670 state, for admin approvals only, with its price named on card 6.
+//
+// Der Gebannte kommt nicht hinein (der Bann nimmt jeden Grund, auch diesen).
 //
 // EINGETRAGEN wird in die Zeile, die es schon gibt — keine neue Datenart, keine
 // neue Frist: die Kennung steht dort, wo sie nach der nächsten Publikation des
@@ -6648,7 +6762,7 @@ function hausZugehoerigkeitsPruefer(spaceId) {
 function zusageInListeEintragen(spaceId, antragstellerId, zusagerId) {
   if (!db || !spaceId || !antragstellerId || !zusagerId) return false;
   try {
-    if (!idIsSpaceInsider(String(zusagerId), String(spaceId))) return false;
+    if (!idIsSpaceFounderAccount(String(zusagerId), String(spaceId))) return false;
     if (findActiveSpaceBan(String(spaceId), String(antragstellerId))) return false;
     const rows = db.exec(
       `SELECT reader_ids FROM space_channel_acl WHERE space_id = ? AND channel_id = ? LIMIT 1`,
@@ -8330,39 +8444,27 @@ function hausRaumEmpfaengerPruefer(roomId, { ohneKanalRecht = false } = {}) {
 // Signatur bewiesen), nicht eine Sitzung im Raum. Bann zuerst: er nimmt jeden
 // Grund, auch den des Gründers.
 //
-// 1698: danach die FSK-UNTERGRENZE des Hauses, und zwar die Tür `'traffic'`
-// (`spaceFskTuerErlaubt`), nicht `'entry'`. Nach oben sperrt das Finden und das
-// Hineinkommen, nicht das Drinbleiben — der Verwalter mit FSK 18 im Kinder-Haus
-// und der Gründer, der 16 wird, bekommen weiter alles. Nach unten endet der
-// Zugang: ein Kind in einem Haus über seiner Stufe bekommt keinen Rahmen mehr,
-// auch nicht nach einem Neustart der App (der Beitritt fragt hier mit). Die
-// Stufen-Menge wird einmal je Prüfer gelesen und erst, wenn jemand die
-// Zugehörigkeit schon hat; ein privates Haus (`null`) kostet danach nichts.
+// 2945ai: no age question here any more. Until then this asked the house's
+// lowest level (1698); Aras (2943af): who is in the house — a child its
+// guardian brought into a higher house too — stays in. The level gates only
+// finding and entering (`spaceFskDenial`).
 function hausGeraetPruefer(spaceId) {
   let zugehoerig = null;
-  let hausStufen;
   return (deviceId) => {
     if (!deviceId) return false;
     try { if (findActiveSpaceBan(spaceId, deviceId)) return false; } catch { return false; }
     if (!zugehoerig) zugehoerig = hausZugehoerigkeitsPruefer(spaceId);
-    try {
-      if (!zugehoerig(deviceId)) return false;
-      if (hausStufen === undefined) hausStufen = publicSpaceFskLevels(spaceId);
-      if (hausStufen === null) return true;
-      return spaceFskTuerErlaubt(hausStufen, getAccountFsk(deviceId), 'traffic');
-    } catch { return false; }
+    try { return !!zugehoerig(deviceId); } catch { return false; }
   };
 }
 
-// 1294: Die Empfänger-Frage für `/space-sync` — Bann und FSK-Untergrenze des
-// Ziels, ohne Zugehörigkeit (Begründung an der Aufrufstelle). Fehler heißt nein.
+// 1294: Die Empfänger-Frage für `/space-sync` — Bann des Ziels, ohne
+// Zugehörigkeit (Begründung an der Aufrufstelle). Fehler heißt nein. 2945ai:
+// no age question (see `hausGeraetPruefer`).
 function hausZielDarf(spaceId, deviceId) {
   if (!spaceId || !deviceId) return false;
   try {
-    if (findActiveSpaceBan(spaceId, deviceId)) return false;
-    const hausStufen = publicSpaceFskLevels(spaceId);
-    if (hausStufen === null) return true;
-    return spaceFskTuerErlaubt(hausStufen, getAccountFsk(deviceId), 'traffic');
+    return !findActiveSpaceBan(spaceId, deviceId);
   } catch { return false; }
 }
 
@@ -9039,7 +9141,8 @@ const QR_INVITE_TOKEN_RE = /^QR[A-Z2-9]{26}$/;
 // gemessen falsch (1354ax). Der Token IST ein Bearer-Ticket, und zwar zwei
 // Minuten lang: `GET /invite/<Token>` antwortet ohne Konto, ohne Sitzung und
 // ohne einen einzigen Kopf mit 200 und nennt Haus-Kennung, Gründer, Rolle und
-// Beitritts-Anforderung. Weitergereicht und nach 95 s eingelöst: 200. Erst nach
+// Beitritts-Anforderung. (2945t: no longer — the lookup now needs a proven
+// session and an account that passes the house's FSK entry door.) Weitergereicht und nach 95 s eingelöst: 200. Erst nach
 // 130 s kommt 404 — der Deckel sitzt exakt bei diesen 120 s, und ein Bild ist
 // über jeden Kanal in Sekunden beim Empfänger. Für das Weiterreichen sind zwei
 // Minuten REICHLICH, nicht knapp.
@@ -13021,6 +13124,23 @@ function denyIfFskTooLow(res, deviceId, feature) {
 }
 
 /**
+ * 2945o — The level the server enforces for a house: the directory set for a
+ * listed house, else the base level of an anchored house (every house is
+ * registered and runs by FSK — public only means "can be found"). `null` only
+ * for a house without directory row and without anchor.
+ */
+function serverSpaceFskLevels(spaceId) {
+  const listed = publicSpaceFskLevels(spaceId);
+  if (listed !== null) return listed;
+  if (!db || !spaceId) return null;
+  try {
+    const rows = db.exec(`SELECT 1 FROM space_subscriptions WHERE space_id = ? LIMIT 1`, [String(spaceId)]);
+    if (!rows.length || !rows[0].values.length) return null;
+  } catch { return null; }
+  return spaceBaseFskLevels(spaceId);
+}
+
+/**
  * 1057c/1140 — Die Alters-Stufen eines öffentlich gelisteten Hauses.
  *
  * `public_spaces.fsk_levels` ist, was der Gründer gemeldet hat (meist nichts —
@@ -13029,9 +13149,10 @@ function denyIfFskTooLow(res, deviceId, feature) {
  * dieselbe Rechnung wie im Verzeichnis, damit ein Haus mit abgelaufenem
  * Lebenszeichen wieder als 18 gilt.
  *
- * Ist das Haus dem Server unbekannt (nicht öffentlich gelistet), gibt es hier
- * KEINE Stufe zu prüfen: der Server kennt private Häuser nicht (S2). Dann `null`
- * — und der Aufrufer lässt es durch, statt eine Stufe zu erfinden.
+ * Without a directory row this returns `null`. That does NOT mean the server
+ * knows no level for the house: every anchored house (`space_subscriptions`)
+ * has one (`spaceBaseFskLevels` — own setting, approval, founding level, else
+ * {18}). The age gate reads `serverSpaceFskLevels`, which falls back to it.
  */
 function publicSpaceFskLevels(spaceId) {
   if (!db || !spaceId) return null;
@@ -13127,42 +13248,6 @@ function nestRendezvousPayload(payload) {
 }
 
 /**
- * Der Alters-Riegel am Haus. `door` sagt, WELCHE Art Tür fragt — und davon hängt
- * ab, ob die Stufen-Menge als Fenster oder nur als Untergrenze wirkt.
- *
- * **`'entry'` — jemand will HINEIN** (Beitrittsanfrage, Verwalter-Freigabe fürs
- * Kind). Hier gilt die ganze Menge: „steht meine Stufe drin" (1140). Das ist die
- * Sperre nach oben aus 1133 — ein Zwölfer-Haus weist einen Erwachsenen ab, und
- * es kann dabei niemand herausfallen, weil hier per Definition noch niemand drin
- * ist. Nach unten wirkt sie unverändert: ein Kind kommt nicht in ein 18er-Haus.
- *
- * **`'traffic'` — das Haus LEBT** (Haus-Sync, Haus-Anruf). Hier zählt nur noch
- * die Untergrenze. Der Grund ist 1133 Schritt H: an diesen Türen säßen sonst
- * ausgerechnet die Mitglieder, die das Fenster nach oben verlässt — der
- * Verwalter mit FSK 18, der im Kinder-Haus mit drin ist, und der Gründer selbst,
- * sobald er 16 wird. Beide verlören den Sync, und damit das Haus.
- *
- * Eine Mitglieds-Ausnahme wäre das Nächstliegende, **aber der Server kann sie
- * nicht stellen: er kennt die Mitglieder eines Hauses nicht** (S2). Die einzige
- * Liste, die dem nahekommt, ist die Call-Allowlist in `space_channel_acl` — und
- * die ist von Aras eingefroren (661g: Sozialgraph-Metadaten im Klartext, „nichts
- * umbauen und nicht erweitern", sie fällt bei der Haus-Überholung ersatzlos weg).
- * Auf ihr aufzubauen hieße, sie zu einem tragenden Teil zu machen.
- *
- * Also gilt die Regel, die ohne Mitglieder-Liste auskommt: **nach oben sperrt
- * das Finden und das Hineinkommen, nicht das Drinbleiben.** Wer schon drin ist,
- * wurde vom Gründer hereingelassen — der Server hat das nicht zu revidieren, und
- * er könnte es ohnehin nicht unterscheiden. Was dabei über die perfekte
- * Mitglieds-Ausnahme hinaus durchgeht, ist ein Nicht-Mitglied über der Menge,
- * das die Haus-ID schon kennt: es findet das Haus nicht, kommt nicht hinein, und
- * sein Sync-Verkehr ist Ende-zu-Ende verschlüsselt, also für es selbst wertlos.
- *
- * Was NICHT berührt ist: „Bestand — der Zugang endet, die Stufe bleibt"
- * (former catalogue text (removed in 2608bz)). Der Satz gilt nach unten, und nach unten ist die
- * Untergrenze unverändert scharf: ein Kind in einem Haus über seiner Stufe
- * verliert hier weiter den Zugang.
- */
-/**
  * 2944r: Liegt die beim Abonnieren gespeicherte Stufe eines Kalender-Abos unter
  * der Untergrenze des Hauses? Privates Haus: der Server kennt keine Stufe →
  * nie darunter.
@@ -13173,18 +13258,51 @@ function nestRendezvousPayload(payload) {
  * neue App tauscht so einen Token selbst gegen einen mit Stufe
  * (`fetchSubscriptionFeed`: neu abonnieren mit Sitzung); erst dann greift die
  * Untergrenze. Eine alte App holt weiter ab wie bisher.
+ *
+ * 2945av: the `'traffic'` door is gone (2945ai); this is the floor test it
+ * meant. It stays on `publicSpaceFskLevels` on purpose: a feed subscriber of a
+ * listed house is not necessarily a member, and a private house's subscribers
+ * are its members, who stay whatever the level (2945ai) — so a private house
+ * is never "below" here.
  */
 function calendarSubFskBelowFloor(spaceId, storedLevel) {
   if (typeof storedLevel !== 'number' || !Number.isFinite(storedLevel)) return false;
   const spaceLevels = publicSpaceFskLevels(spaceId);
   if (spaceLevels === null) return false;
-  return !spaceFskTuerErlaubt(spaceLevels, storedLevel, 'traffic');
+  return storedLevel < fskLevelsFloor(spaceLevels);
 }
 
-function spaceFskDenial(deviceId, spaceId, door = 'entry') {
-  const spaceLevels = publicSpaceFskLevels(spaceId);
-  if (spaceLevels === null) return null; // privates Haus — der Server kennt keine Stufe
-  if (spaceFskTuerErlaubt(spaceLevels, getAccountFsk(deviceId), door)) return null;
+/**
+ * Der Alters-Riegel am Haus — die Tür, an der jemand HINEIN will
+ * (Beitrittsanfrage, Verwalter-Freigabe fürs Kind, Einladungscode). Hier gilt die ganze Menge: „steht meine Stufe drin" (1140). Das ist die
+ * Sperre nach oben aus 1133 — ein Zwölfer-Haus weist einen Erwachsenen ab, und
+ * es kann dabei niemand herausfallen, weil hier per Definition noch niemand drin
+ * ist. Nach unten wirkt sie unverändert: ein Kind kommt nicht in ein 18er-Haus.
+ *
+ * **There is no second door any more (2945ai).** Until 2945 a `'traffic'` door
+ * (house sync, sync request, house room, house call) cut an account below the
+ * house's lowest level. Aras (2943af): a child that comes into a higher house
+ * through its guardian stays there ("dann so ist das") — what must hold is
+ * only that the child cannot FIND such a house or get in by itself. The
+ * server cannot tell a member from a stranger (S2, no member list), so the
+ * level asks only where someone wants IN; who is in, stays. What passes
+ * beyond a perfect member rule is a stranger who already knows the house id:
+ * he finds nothing, gets no entry, and the sync traffic is end-to-end
+ * encrypted, worthless to him. The house call keeps its own member gates
+ * (1660 insider at the room join, the call allowlist) and asks no level
+ * (2945at).
+ *
+ * Nobody is downgraded and nobody is purged: the level stays, the door to new
+ * entries stays shut.
+ */
+function spaceFskDenial(deviceId, spaceId) {
+  const spaceLevels = serverSpaceFskLevels(spaceId);
+  // Only a house the server has never heard of (no directory row, no anchor)
+  // has no level here — there is nothing to gate on the server for it.
+  if (spaceLevels === null) return null;
+  // 1140: "is my level in the set", not "is it high enough" — a children's
+  // house ({0,6,12}) turns an adult away at the door as well.
+  if (fskLevelAllowed(spaceLevels, getAccountFsk(deviceId))) return null;
   // Kein Grund nach außen (Katalog): weder „du bist zu jung" an den Betroffenen
   // noch eine Alters-Auskunft über einen Dritten an den Gründer (R4). `required`
   // bleibt die Untergrenze — die Antwort sagt bewusst nicht, welche Stufen fehlen.
@@ -13192,18 +13310,33 @@ function spaceFskDenial(deviceId, spaceId, door = 'entry') {
 }
 
 /**
- * Die Tür-Regel von `spaceFskDenial` ohne das Lesen — für einen Aufrufer, der die
- * Stufen-Menge des Hauses schon hat. 1698: die Empfänger-Prüfung am Haus-Raum
- * (`hausGeraetPruefer`) liest die Menge einmal je Rahmen und fragt dann je
- * Empfänger diese Zeile; die Regel steht damit an genau einer Stelle.
+ * 2945ak — may this child's guardian lift the house's level for it?
+ *
+ * Aras (2943af): „Wenn ein Kind in Haus kommt, was FSK 18 ist aber durch sein
+ * Verwalter, dann so ist das" — clubs, families that do not want to lower
+ * their house. Only DOWNWARD: the child's level lies below the house's lowest
+ * level. Upward stays shut (an older child is not brought into a children's
+ * house), and so does a house the server has no level for (nothing to lift).
+ * The child needs a confirmed guardian (1346) — at every door that asks,
+ * so a guardian who is gone since takes the way in with him.
  */
-function spaceFskTuerErlaubt(spaceLevels, own, door) {
-  // 1140: „steht meine Stufe in der Menge" statt „ist sie hoch genug". Für jede
-  // nach oben geschlossene Menge ist beides dasselbe — erst eine Menge mit Lücke
-  // (ein Kinder-Haus) trennt sie, und genau dort trennt 1133h die beiden Türen.
-  return door === 'traffic'
-    ? own >= fskLevelsFloor(spaceLevels)
-    : fskLevelAllowed(spaceLevels, own);
+function spaceFskGuardianLiftable(childId, spaceId) {
+  const spaceLevels = serverSpaceFskLevels(spaceId);
+  if (spaceLevels === null) return false;
+  if (getAccountFsk(childId) >= fskLevelsFloor(spaceLevels)) return false;
+  return hasConfirmedGuardian(childId);
+}
+
+/**
+ * 2945ak — the entry door for a join request ROW: a request that came over the
+ * guardian path (`via_guardian`) passes the level where the guardian may lift
+ * it; every other row meets `spaceFskDenial` unchanged.
+ */
+function joinFskDenial(userId, spaceId, viaGuardian) {
+  const denial = spaceFskDenial(userId, spaceId);
+  if (!denial) return null;
+  if (viaGuardian && spaceFskGuardianLiftable(userId, spaceId)) return null;
+  return denial;
 }
 
 /**
@@ -13510,7 +13643,7 @@ function joinBundleValue(text) {
   try { return JSON.parse(text); } catch { return null; }
 }
 
-function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle }) {
+function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle, viaGuardian = false }) {
   const now = new Date().toISOString();
   // 1220: Seit die Antwort liegen bleibt, kann hier eine BEANTWORTETE Zeile im
   // Weg stehen — und `UNIQUE(user_id, space_id)` + `INSERT OR IGNORE` hätten
@@ -13529,10 +13662,35 @@ function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle }) 
     `DELETE FROM join_requests WHERE user_id = ? AND space_id = ? AND status <> 'pending'`,
     [userId, spaceId],
   );
+  // 2945: A pending row addressed to ANOTHER member is not a second knock at
+  // the same door — it is the applicant asking someone else (a stale founder
+  // id, an offline admin's code). Swallowing it left the request with the old
+  // addressee for up to 30 days while the app showed "asked". The new request
+  // (signed for the new addressee) takes the row over, with its fresh blob,
+  // bundle and date, and the new addressee is woken below. The old addressee
+  // can no longer answer it (`/join-request/respond` checks the addressee).
+  // Same addressee: still ignored, a second knock must not wake him twice.
+  const via = viaGuardian ? 1 : 0;
+  db.run(
+    `UPDATE join_requests
+        SET gruender_id = ?, sealed = ?, user_bundle = ?, erstellt_am = ?, via_guardian = ?
+      WHERE user_id = ? AND space_id = ? AND status = 'pending' AND gruender_id <> ?`,
+    [gruenderId, sealed ?? null, userBundle ?? null, now, via, userId, spaceId, gruenderId],
+  );
+  // 2945ak: the guardian's consent to a request that already lies with the
+  // same addressee is not a second knock — it marks the row, so the founder's
+  // approval can carry the child past the level (`joinFskDenial`).
+  if (via) {
+    db.run(
+      `UPDATE join_requests SET via_guardian = 1
+        WHERE user_id = ? AND space_id = ? AND status = 'pending' AND gruender_id = ?`,
+      [userId, spaceId, gruenderId],
+    );
+  }
   db.run(`
-    INSERT OR IGNORE INTO join_requests (user_id, user_name, space_id, gruender_id, status, erstellt_am, sealed, user_bundle)
-    VALUES (?, '', ?, ?, 'pending', ?, ?, ?)
-  `, [userId, spaceId, gruenderId, now, sealed ?? null, userBundle ?? null]);
+    INSERT OR IGNORE INTO join_requests (user_id, user_name, space_id, gruender_id, status, erstellt_am, sealed, user_bundle, via_guardian)
+    VALUES (?, '', ?, ?, 'pending', ?, ?, ?, ?)
+  `, [userId, spaceId, gruenderId, now, sealed ?? null, userBundle ?? null, via]);
 
   // Wenn Gründer online → sofort per WebSocket benachrichtigen
   const founderSockets = onlineUsers.get(gruenderId);
@@ -13544,9 +13702,23 @@ function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle }) 
     // schicken kann. Liegt in der Zeile ebenso — dieser Weg ist nur der schnelle.
     ...(userBundle ? { user_bundle: joinBundleValue(userBundle) } : {}),
   });
-  for (const ws of founderSockets) {
-    if (ws.readyState === 1) ws.send(notify);
-  }
+  // 2945l: the server's own voice (`attest`), only to proven sessions. The
+  // client takes `join_request` as `server-attested` — a frame a stranger
+  // relays into `inbox:<founder>` carries no `srv` and is dropped there.
+  sendToProvenSessions(gruenderId, notify, { attest: true });
+}
+
+// 2945: Uses up a single-use invite when the join request that carries it
+// matches the code's house and issuer. Anything else is a no-op.
+function consumeSingleUseInvite(inviteCode, spaceId, gruenderId) {
+  if (typeof inviteCode !== 'string' || !inviteCode || inviteCode.length > 128) return;
+  try {
+    db.run(
+      `DELETE FROM invite_registry
+        WHERE short_code = ? AND single_use = 1 AND space_id = ? AND founder_id = ?`,
+      [inviteCode.toUpperCase().trim(), String(spaceId), String(gruenderId)],
+    );
+  } catch {}
 }
 
 /**
@@ -15975,13 +16147,14 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'session_required' }));
         return;
       }
-      const subDenial = spaceFskDenial(subCaller, spaceId, 'traffic');
-      if (subDenial) {
+      // 2945av: the floor test itself — `spaceFskDenial` has no `'traffic'`
+      // door any more (2945ai) and would ask the whole set.
+      const subFsk = getAccountFsk(subCaller);
+      if (calendarSubFskBelowFloor(spaceId, subFsk)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify(subDenial));
+        res.end(JSON.stringify({ error: 'fsk_zu_niedrig', space_id: spaceId, required: fskLevelsFloor(publicSpaceFskLevels(spaceId)) }));
         return;
       }
-      const subFsk = getAccountFsk(subCaller);
       // 2944c #13: Obergrenze je Haus. Bestehende Abonnenten werden NIE
       // verdrängt (ein verdrängtes Abo bekäme 403 und löschte sich); neue
       // warten, bis die 90-Tage-Räumung verwaiste Token abgeräumt hat.
@@ -17692,7 +17865,14 @@ const server = createServer(async (req, res) => {
   }
 
   // ── GET /spaces/tags — Alle einzigartigen Tags ──────────────────────────────
+  //
+  // 2945ag: The directory exists only inside the app (Aras 2945ab/af: "public"
+  // means findable by everyone IN the app, never by a browser). Without a proven
+  // session (`x-session-token` from the signed WS login, `authOwner`) this path
+  // answers exactly like an unknown path — a bare 404, so from outside the
+  // address does not exist at all.
   if (req.method === 'GET' && req.url === '/spaces/tags') {
+    if (!provenCallerFromSession(req)) { res.writeHead(404); res.end(); return; }
     try {
       const stmt = db.prepare('SELECT tags FROM public_spaces WHERE oeffentlich = 1');
       const allTags = new Set();
@@ -17734,7 +17914,12 @@ const server = createServer(async (req, res) => {
   // schon 1103, 1186e, 1203, 1220a und 1243 hingen: ein Pfad, der nicht mehr da
   // ist, sagt trotzdem Ja. Unbekannte `/spaces/…`-Pfade fallen jetzt in dieselbe
   // Antwort wie jeder andere unbekannte Pfad.
+  //
+  // 2945ag: Same rule as /spaces/tags above — no proven app session, no
+  // directory: a bare 404 like any unknown path. This overturns the 1057c choice
+  // below ("without token FSK 0, reachable without login").
   if (req.method === 'GET' && (req.url === '/spaces' || req.url?.startsWith('/spaces?'))) {
+    if (!provenCallerFromSession(req)) { res.writeHead(404); res.end(); return; }
     try {
       const url = new URL(req.url, `http://localhost:${PORT}`);
       const sprache = url.searchParams.get('sprache');
@@ -17756,13 +17941,9 @@ const server = createServer(async (req, res) => {
       // /identity/al-id-available) und die Obergrenze kommt aus `user_auth`
       // (getAccountFsk), nie aus dem Aufruf.
       //
-      // **Ohne Token gilt FSK 0** (S10 — keine Antwort ist ein Nein). Das Listing
-      // bleibt damit ohne Anmeldung erreichbar, zeigt aber nur, was auch ein
-      // ungeprüftes Konto sehen darf. Ein 401 wäre die Alternative gewesen; sie
-      // hätte jeden Alt-Client hart abgeschnitten, während dieser Weg ihn nur auf
-      // die sicherste Sicht setzt — strenger ja, kaputt nein.
-      const spacesSession = resolveSessionToken(req.headers['x-session-token']);
-      const accountFskCap = spacesSession?.authOwner ? getAccountFsk(spacesSession.deviceId) : 0;
+      // 2945ag: Without a proven session the request never gets here (404
+      // above); the old "without token FSK 0" path is gone.
+      const accountFskCap = getAccountFsk(provenCallerFromSession(req));
 
       // Der Wunsch des Aufrufers darf nur STRENGER machen, nie lockerer — er ist
       // der Filter der Oberfläche („nur Häuser ab 6 zeigen"), nicht die Schranke.
@@ -17903,7 +18084,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/join-request') {
     try {
       const body = await readBody(req, JOIN_MAX_BODY_BYTES);
-      const { user_id, space_id, gruender_id, sealed, signature, timestamp, user_public_key_jwk, user_bundle } = JSON.parse(body);
+      const { user_id, space_id, gruender_id, sealed, signature, timestamp, user_public_key_jwk, user_bundle, invite_code } = JSON.parse(body);
       // 1291: das Pre-Key-Bündel des Anfragenden — opak, gedeckelt, ungeprüft.
       const joinBundle = joinBundleText(user_bundle);
       // 366u: optionaler verschlüsselter Namens-Blob (`enc:pw1:`) — der Server
@@ -17973,18 +18154,24 @@ const server = createServer(async (req, res) => {
       // Wo zusätzlich ein Session-Token vorliegt, wird auch dessen Identität
       // geprüft.
       //
-      // 1133h: Das ist eine `'entry'`-Tür (Vorgabe) — hier gilt die ganze Menge,
-      // also auch die Sperre nach oben: ein Erwachsener klopft an einem
-      // Zwölfer-Haus gar nicht erst an. Herausfallen kann dabei niemand, weil an
-      // dieser Tür per Definition noch niemand Mitglied ist. Das ist der
-      // Unterschied zu Haus-Sync und Haus-Anruf, die auf `'traffic'` stehen.
+      // 1133h: Das ist die Eintritts-Tür — hier gilt die ganze Menge, also auch
+      // die Sperre nach oben: ein Erwachsener klopft an einem Zwölfer-Haus gar
+      // nicht erst an. Herausfallen kann dabei niemand, weil an dieser Tür per
+      // Definition noch niemand Mitglied ist. Haus-Sync und Haus-Anruf fragen
+      // seit 2945ai keine Stufe mehr.
       {
         const joinSession = resolveSessionToken(req.headers['x-session-token']);
         const joinDenial = spaceFskDenial(user_id, space_id)
           || (joinSession?.authOwner ? spaceFskDenial(joinSession.deviceId, space_id) : null);
         if (joinDenial) {
+          // 2945ak: below the house's level with a confirmed guardian, the way
+          // in is the guardian's consent (`approve-space-join`) — the answer
+          // says so, to the child itself only, also from 12 on.
+          // Both identities that were asked must be liftable (or not denied).
+          const lifts = (id) => !spaceFskDenial(id, space_id) || spaceFskGuardianLiftable(id, space_id);
+          const liftable = lifts(user_id) && (!joinSession?.authOwner || lifts(joinSession.deviceId));
           res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify(joinDenial));
+          res.end(JSON.stringify(liftable ? { error: 'join_needs_guardian' } : joinDenial));
           return;
         }
         // 1129a: Unter FSK 12 gibt es diesen Weg nicht. Der Beitritt eines Kindes
@@ -18012,6 +18199,11 @@ const server = createServer(async (req, res) => {
         return;
       }
       recordJoinRequest({ userId: user_id, spaceId: space_id, gruenderId: gruender_id, sealed: joinSealed, userBundle: joinBundle });
+      // 2945: a single-use invite is used up by the request it opened, not by
+      // the read (`GET /invite/:code` no longer deletes it). Only a code for
+      // exactly this house and this addressee counts; an unknown or already
+      // used code changes nothing — the request stands as without a code.
+      consumeSingleUseInvite(invite_code, space_id, gruender_id);
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -18081,10 +18273,15 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rows = db.exec(
-        `SELECT space_id FROM join_requests WHERE user_id = ? AND status = 'pending'`,
+        `SELECT space_id, via_guardian FROM join_requests WHERE user_id = ? AND status = 'pending'`,
         [userId],
       );
-      const space_ids = rows.length ? rows[0].values.map((r) => r[0]) : [];
+      // 2945t: the server age gate applies to every registered house — an
+      // entry for a house above this account's FSK is not handed out (not even
+      // its id), whatever happened to the house's levels since the request.
+      // 2945ak: unless the guardian brought the request (`joinFskDenial`).
+      const mineFskOk = (spaceId, viaGuardian) => !joinFskDenial(userId, spaceId, !!viaGuardian);
+      const space_ids = rows.length ? rows[0].values.filter((r) => mineFskOk(r[0], r[1])).map((r) => r[0]) : [];
       // 1220: Dazu die Antworten, die hier auf ihn warten. Ohne sie meldete
       // dieser Endpunkt „nicht mehr offen", während die Zusage danebenliegt —
       // der Mensch führe erneut an, statt hereinzukommen. Herausgegeben wird
@@ -18092,13 +18289,16 @@ const server = createServer(async (req, res) => {
       // der Gründer, der sie getroffen hat, und der für IHN verschlüsselte
       // Blob. Klartext-Namen hat der Server hier nie gesehen (**S1**/366u).
       const answered = db.exec(
-        `SELECT space_id, response_action, gruender_id, response_sealed, response_bundle
+        `SELECT space_id, response_action, gruender_id, response_sealed, response_bundle, via_guardian
            FROM join_requests
           WHERE user_id = ? AND status = 'answered' AND response_action IS NOT NULL`,
         [userId],
       );
+      // 2945t: same gate for waiting answers — an acceptance for a house above
+      // the account's FSK carries the sealed house name/description and the
+      // founder's bundle; it is dropped here, not delivered.
       const responses = answered.length
-        ? answered[0].values.map((r) => ({
+        ? answered[0].values.filter((r) => mineFskOk(r[0], r[5])).map((r) => ({
             space_id: r[0], action: r[1], gruender_id: r[2],
             ...(r[3] ? { sealed: r[3] } : {}),
             // 1291: Das Bündel des Gründers gehört zur wartenden Antwort. Ohne
@@ -18315,13 +18515,40 @@ const server = createServer(async (req, res) => {
       // beantworten — und nichts, was der Antwortende dem Antragsteller
       // zustellen dürfte.
       const pendingRows = db.exec(
-        `SELECT 1 FROM join_requests WHERE user_id = ? AND space_id = ? AND gruender_id = ? AND status = 'pending'`,
+        `SELECT via_guardian FROM join_requests WHERE user_id = ? AND space_id = ? AND gruender_id = ? AND status = 'pending'`,
         [user_id, space_id, gruender_id],
       );
       if (!pendingRows.length || !pendingRows[0].values.length) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'no_pending_request' }));
         return;
+      }
+
+      // 2945: An approval is checked against the applicant's state of NOW, not
+      // of the day he asked — a request can lie for up to 30 days. The same
+      // three bolts as at `/join-request`: house ban, house level (entry door),
+      // and for an account under 12 a confirmed guardian (that request came over
+      // the guardian path; if the guardian is gone since, so is the way in).
+      // A refused approval leaves the row pending, so it can still be rejected.
+      // A rejection is never refused — but see `respondFskBlind` below.
+      if (action === 'approve') {
+        if (findActiveSpaceBan(space_id, user_id)) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'space_banned', space_id }));
+          return;
+        }
+        // 2945ak: a request the guardian brought passes the level downward.
+        const approveFskDenial = joinFskDenial(user_id, space_id, !!pendingRows[0].values[0][0]);
+        if (approveFskDenial) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(approveFskDenial));
+          return;
+        }
+        if (getAccountFsk(user_id) < SELF_DETERMINATION_FSK && !hasConfirmedGuardian(user_id)) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'join_no_guardian' }));
+          return;
+        }
       }
 
       // 1220: Die Antwort bleibt LIEGEN, statt die Zeile zu löschen. Vorher
@@ -18350,12 +18577,20 @@ const server = createServer(async (req, res) => {
       // Gespeichert wird sonst nur `response_sealed` (für den Antragsteller
       // verschlüsselt) und die nackte Entscheidung; die Klartext-Felder der
       // `join_response` bleiben reine Durchreiche (**S1**/366u).
+      //
+      // 2945t: a rejection to an applicant who is (by now) below the house's
+      // FSK floor still carries the decision, but none of the house's content:
+      // no name, description, template, sealed blob or bundle. Content marked
+      // for a higher FSK must not even be loaded by a lower-FSK account. (An
+      // approval in that state never gets here — refused above.)
+      const respondFskBlind = action === 'reject'
+        && !!joinFskDenial(user_id, space_id, !!pendingRows[0].values[0][0]);
       db.run(
         `UPDATE join_requests
             SET status = 'answered', response_action = ?, response_sealed = ?,
                 response_bundle = ?, beantwortet_am = ?
           WHERE user_id = ? AND space_id = ? AND gruender_id = ? AND status = 'pending'`,
-        [action, respondSealed, respondBundle, new Date().toISOString(), user_id, space_id, gruender_id],
+        [action, respondFskBlind ? null : respondSealed, respondFskBlind ? null : respondBundle, new Date().toISOString(), user_id, space_id, gruender_id],
       );
 
       // 1670: Mit der Zusage steht der Aufgenommene sofort in der Mitglieder-
@@ -18365,7 +18600,9 @@ const server = createServer(async (req, res) => {
       if (action === 'approve') zusageInListeEintragen(space_id, user_id, gruender_id);
 
       // Nutzer benachrichtigen — online per WebSocket, offline per Inbox-Pufferung
-      const notify = JSON.stringify({
+      const notify = JSON.stringify(respondFskBlind ? {
+        type: 'join_response', space_id, action, gruender_id,
+      } : {
         type: 'join_response', space_id, action,
         space_name: space_name ?? '', space_template: space_template ?? 'community',
         space_description: space_description ?? '',
@@ -18483,38 +18720,10 @@ const server = createServer(async (req, res) => {
         }
       }
 
-      // 1057c: Alters-Riegel fürs Haus — und zugleich die Stelle, an der der
-      // BESTAND zufällt (Katalog „der Zugang endet, die Stufe bleibt").
-      //
-      // Ein Konto, das heute in einem Haus über seiner Stufe sitzt, verliert hier
-      // den Zugang: Haus-Verkehr läuft über diesen Endpunkt, ohne ihn steht der
-      // Hausstand still. Niemand wird dabei heruntergestuft — die Stufe bleibt,
-      // nur die Tür geht zu, die nie hätte offen sein dürfen (R1, G1).
-      //
-      // Geprüft wird die Token-Identität, nicht eine ID aus dem Body. Greift nur
-      // bei ÖFFENTLICH gelisteten Häusern: bei einem privaten kennt der Server
-      // keine Stufe (S2), und eine erfundene wäre schlechter als keine.
-      //
-      // Kein Grund nach außen: der Aufrufer bekommt `fsk_zu_niedrig` ohne Text,
-      // und die Gegenseite erfährt gar nichts — „dieses Mitglied ist zu jung" wäre
-      // eine Alters-Auskunft über einen Dritten (R4).
-      //
-      // 1133h: `'traffic'` — hier zählt nur die Untergrenze. Der Bestands-Satz
-      // oben gilt nach UNTEN und bleibt scharf; die Sperre nach oben (1133) darf
-      // an dieser Tür dagegen nicht greifen, sonst nähme sie dem erwachsenen
-      // Mitglied eines Kinder-Hauses den Sync — und ohne Sync ist das Haus für
-      // ihn tot. Warum es keine Mitglieds-Ausnahme gibt: siehe `spaceFskDenial`.
-      // Daran hängt auch das Melden: die Melde-Inbox eines Hauses reist als
-      // `reports` im Sync-Payload, ein abgeschnittenes Mitglied könnte also
-      // nichts mehr melden.
-      if (spaceId) {
-        const syncDenial = spaceFskDenial(callerId, spaceId, 'traffic');
-        if (syncDenial) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify(syncDenial));
-          return;
-        }
-      }
+      // 2945ai: no age gate on house sync any more. Who is in the house stays
+      // in, also below its level (Aras 2943af); the level gates only finding
+      // and entering (`spaceFskDenial`). Reports travel in this payload too —
+      // a member cut off here could not report anything.
 
       // Aufgabe 1208: Permanent-Bann-Enforcement. Über die Aregoland-ID ODER
       // den EUDI-Hash (Zweit-Profil-Schutz). Geht dem Soft-Block-Check voraus —
@@ -18555,8 +18764,8 @@ const server = createServer(async (req, res) => {
       }
 
       // 1294: Die Riegel darüber fragen alle den AUFRUFER. Hier die Gegenseite:
-      // darf das ZIEL diesen Haus-Verkehr noch bekommen? Bann und FSK-Untergrenze
-      // (Tür `'traffic'`) — dieselben zwei Fragen wie an der Haus-Raum-Leitung
+      // darf das ZIEL diesen Haus-Verkehr noch bekommen? Der Bann (seit 2945ai
+      // keine Stufen-Frage mehr) — dieselbe Frage wie an der Haus-Raum-Leitung
       // (`hausGeraetPruefer`, 1698), damit der Bann des Gründers (P11) auch den
       // laufenden Strom erreicht und nicht an der Tür endet: ein gebanntes
       // Mitglied steht weiter im Roster, jedes andere Mitglied würde es sonst
@@ -18726,11 +18935,12 @@ const server = createServer(async (req, res) => {
   // Skew ±60 s, geprüft via verifyEcdsaSignature. Dazu Rate-Limit 30/min pro
   // Aufrufer. Damit ist das anonyme Massen-Abfragen des Kind-Status zu.
   //
-  // Einen echten „gemeinsamer-Raum"-Check kann der Server NICHT leisten — die
-  // Raum-Mitgliedschaften liegen nur auf den Geräten, es gibt keine Server-
-  // Mitglieder-DB (Server-weiß-wenig-Prinzip). Die Privacy entsteht wie bei
-  // /space-sync dadurch, dass der Aufrufer nur über die selbst mitgeschickten,
-  // ihm ohnehin bekannten IDs etwas erfährt — nicht durch eine Server-Prüfung.
+  // 2945: The shared-house check exists now. Since 1535/1670 the server knows
+  // house membership from the founder-published `__call__` list (the one rule
+  // in `hausZugehoerigkeitsPruefer`), so the answer covers only ids that share
+  // a house with the caller. Price: in a house whose founder never published a
+  // list, nobody but the founder's account belongs, so nothing is answered
+  // there until the founder's device opens the house once.
   if (req.method === 'POST' && req.url === '/is-child/lookup') {
     try {
       const callerId = req.headers['x-aregoland-id'];
@@ -18775,9 +18985,17 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'deviceIds erforderlich' }));
         return;
       }
-      const cleanIds = deviceIds
+      // 2945: Only ids that share a house with the caller are answered
+      // (`idsSharingAHouseWith`). Before, any signed account could ask the
+      // child status of any device id it knew — an oracle. An id outside the
+      // caller's houses is left OUT of the answer (not `false`): the app then
+      // keeps it as unknown and asks again on the next sync, instead of
+      // caching a wrong "not a child".
+      const askedIds = deviceIds
         .filter(id => typeof id === 'string' && id.length > 0)
         .slice(0, 1000); // Sicherheits-Cap gegen riesige Requests
+      const sharedIds = idsSharingAHouseWith(String(callerId), askedIds);
+      const cleanIds = askedIds.filter(id => sharedIds.has(id));
       const result = {};
       for (const id of cleanIds) result[id] = false;
       if (cleanIds.length > 0) {
@@ -18866,8 +19084,14 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_skew' }));
         return;
       }
-      const canonical = `soft-block-set|${callerId}|${device_id}|${scope}|${scope_target}|${timestamp}`;
-      const sigOk = await verifyIdentityOwnership(String(callerId), String(signature), canonical, set_by_public_key_jwk);
+      // 2945: `reason` and `duration_days` are under the signature (v2; the
+      // reason URI-encoded, so a `|` in it cannot shift the fields). The old
+      // canonical without them is still accepted for clients from before —
+      // BACKWARD COMPATIBILITY, remove the fallback once clients are updated.
+      const canonical = `soft-block-set:v2|${callerId}|${device_id}|${scope}|${scope_target}|${duration_days}|${encodeURIComponent(String(reason ?? ''))}|${timestamp}`;
+      const legacyCanonical = `soft-block-set|${callerId}|${device_id}|${scope}|${scope_target}|${timestamp}`;
+      const sigOk = await verifyIdentityOwnership(String(callerId), String(signature), canonical, set_by_public_key_jwk)
+        || await verifyIdentityOwnership(String(callerId), String(signature), legacyCanonical, set_by_public_key_jwk);
       if (!sigOk) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -19111,6 +19335,13 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'space_id, device_id, set_by erforderlich' }));
         return;
       }
+      // Same form check as `/soft-block`: the banned id is proven by nobody, so
+      // its form is the only thing that holds it.
+      if (!isDeviceIdForm(device_id)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_id_form' }));
+        return;
+      }
       if (String(set_by) !== String(callerId)) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'set_by_mismatch' }));
@@ -19126,8 +19357,13 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_skew' }));
         return;
       }
-      const canonical = `space-ban-set|${callerId}|${space_id}|${device_id}|${timestamp}`;
-      const sigOk = await verifyIdentityOwnership(String(callerId), String(signature), canonical, set_by_public_key_jwk);
+      // 2945: `reason` is under the signature (v2, URI-encoded). The old
+      // canonical without it is still accepted for clients from before —
+      // BACKWARD COMPATIBILITY, remove the fallback once clients are updated.
+      const canonical = `space-ban-set:v2|${callerId}|${space_id}|${device_id}|${encodeURIComponent(String(reason ?? ''))}|${timestamp}`;
+      const legacyCanonical = `space-ban-set|${callerId}|${space_id}|${device_id}|${timestamp}`;
+      const sigOk = await verifyIdentityOwnership(String(callerId), String(signature), canonical, set_by_public_key_jwk)
+        || await verifyIdentityOwnership(String(callerId), String(signature), legacyCanonical, set_by_public_key_jwk);
       if (!sigOk) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -20140,6 +20376,15 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'target_user_id und payload erforderlich' }));
         return;
       }
+      // 2945t: the house is no longer optional. Without it the server cannot
+      // ask the age gate (which applies to EVERY registered house), and a key
+      // envelope without a house would slip past it. The app always names it
+      // (`sender-key-distribution.ts`, `payload.space_id`).
+      if (typeof payload !== 'object' || typeof payload.space_id !== 'string' || !payload.space_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id_required' }));
+        return;
+      }
 
       // 1273 Schritt C: Der Umschlag NENNT seinen Absender (`sender_device_id`,
       // im Klartext neben dem Chiffrat) — bewiesen hat ihn bisher niemand. Damit
@@ -20206,6 +20451,18 @@ const server = createServer(async (req, res) => {
           && !memberMayReadChannel(payload.space_id, payload.channel_id, target_user_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'channel_access_denied' }));
+        return;
+      }
+
+      // 2945t/2945ai: the receiver side of the house gate — a banned target
+      // does not receive a channel key (no age question since 2945ai: who is
+      // in, stays). Dropped silently with the same answer as a delivery: the
+      // sender learns nothing about the target (R4). After the channel check: its 403 goes to a
+      // member about a non-reader and says nothing about age, and a reader's
+      // answer stays the same whether he is old enough or not.
+      if (!hausZielDarf(String(payload.space_id), String(target_user_id))) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
         return;
       }
 
@@ -20293,21 +20550,45 @@ const server = createServer(async (req, res) => {
       // Atomar ersetzen: alte Zeilen weg, neue rein. Ein Kanal, der nicht mehr
       // in `acls` steht, verliert seine Sperre (fail-open) — gewollt, z.B. wenn
       // er global/öffentlich wird oder gelöscht ist.
-      const nowIso = new Date().toISOString();
-      db.run(`DELETE FROM space_channel_acl WHERE space_id = ?`, [space_id]);
-      let stored = 0;
+      //
+      // The whole list is checked BEFORE anything is deleted: a duplicate
+      // `channel_id` (PRIMARY KEY) used to throw in the middle of the loop,
+      // after the DELETE — the house was left with a partial list that the
+      // same version could not repair (409 stale_version). Now such a push is
+      // refused as a whole, and the replace runs in one transaction, so any
+      // other failure leaves the previous list standing.
+      const aclRows = [];
+      const seenChannels = new Set();
       for (const entry of acls) {
         const channelId = String(entry?.channel_id ?? '').slice(0, 128);
         if (!channelId) continue;
+        if (seenChannels.has(channelId)) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'duplicate_channel_id' }));
+          return;
+        }
+        seenChannels.add(channelId);
         const readerIds = Array.isArray(entry?.reader_ids)
           ? entry.reader_ids.filter(x => typeof x === 'string').slice(0, HAUS_LISTE_MAX)
           : [];
-        db.run(
-          `INSERT INTO space_channel_acl (space_id, channel_id, reader_ids, version, updated_at) VALUES (?, ?, ?, ?, ?)`,
-          [space_id, channelId, JSON.stringify(readerIds), version, nowIso]
-        );
-        stored++;
+        aclRows.push([channelId, JSON.stringify(readerIds)]);
       }
+      const nowIso = new Date().toISOString();
+      db.run('BEGIN IMMEDIATE');
+      try {
+        db.run(`DELETE FROM space_channel_acl WHERE space_id = ?`, [space_id]);
+        for (const [channelId, readerJson] of aclRows) {
+          db.run(
+            `INSERT INTO space_channel_acl (space_id, channel_id, reader_ids, version, updated_at) VALUES (?, ?, ?, ?, ?)`,
+            [space_id, channelId, readerJson, version, nowIso]
+          );
+        }
+        db.run('COMMIT');
+      } catch (e) {
+        try { db.run('ROLLBACK'); } catch {}
+        throw e;
+      }
+      const stored = aclRows.length;
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, channels: stored, version }));
     } catch (err) {
@@ -20946,6 +21227,17 @@ const server = createServer(async (req, res) => {
   // ── GET /invite/:code — Einladungscode nachschlagen ────────────────────────
   if (req.method === 'GET' && req.url?.startsWith('/invite/')) {
     try {
+      // 2945t: the lookup names the house (id, sealed names, founder, role).
+      // Content marked for a higher FSK must not even be LOADED by a lower-FSK
+      // account, so the server age gate needs to know who asks: a proven
+      // session is required, an anonymous read gets nothing. Checked before
+      // the code is even looked at, so the 401 says nothing about the code.
+      const inviteCaller = provenCallerFromSession(req);
+      if (!inviteCaller) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'session_required' }));
+        return;
+      }
       const code = req.url.slice('/invite/'.length).toUpperCase().trim();
       if (!code) { res.writeHead(400); res.end(); return; }
       const now = new Date().toISOString();
@@ -20967,24 +21259,41 @@ const server = createServer(async (req, res) => {
       // die Regel wäre vom ersten Tag an löchrig. Beim Nachschlagen entscheidet
       // darum die Stufe von JETZT: für ein Haus unter FSK 16 öffnet nur das lange
       // QR-Wort. Die Antwort ist dieselbe wie bei einem unbekannten Code — wer
-      // fragt, erfährt nicht einmal, dass es das Haus gibt (S10). Und weil hier
-      // vor dem Einmal-Verbrauch abgebogen wird, macht so ein Versuch auch keinen
-      // gültigen Token kaputt.
+      // fragt, erfährt nicht einmal, dass es das Haus gibt (S10). (Verbraucht
+      // wird hier ohnehin nichts mehr — seit 2945 erst von der Beitrittsanfrage.)
       if (spaceNeedsQrInvite(r[0]) && !QR_INVITE_TOKEN_RE.test(code)) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_found' }));
         return;
+      }
+      // 2945t: the server age gate applies to EVERY registered house, at the
+      // entry door. A caller below the house's floor gets exactly the answer
+      // of an unknown code — no hint that the house exists, and none of its
+      // fields are loaded into the reply.
+      // 2945ak: below the house's level WITH a confirmed guardian the house is
+      // shown — marked `needsGuardian`, so the child's device asks its guardian
+      // instead of the founder (Aras 2943af: a child may come into a higher
+      // house through its guardian; it cannot FIND one itself, it was handed
+      // this code).
+      let inviteNeedsGuardian = false;
+      if (spaceFskDenial(inviteCaller, r[0])) {
+        if (!spaceFskGuardianLiftable(inviteCaller, r[0])) {
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'not_found' }));
+          return;
+        }
+        inviteNeedsGuardian = true;
       }
       // 366u: den verschlüsselten Namens-Blob mitgeben, falls vorhanden — der
       // Einlöser leitet den Schlüssel aus dem Code ab und entsiegelt Haus-/
       // Gründer-Name (Server-Klartext-Felder sind bei neuen Codes leer).
       // Aufgabe 415: join_identity (r[8]) mitgeben, damit der Einlöser die
       // Beitritts-Anforderung VOR dem Beitritt sieht. Fehlend → 'displayName'.
-      const invite = { spaceId: r[0], spaceName: r[1], role: r[2], founderId: r[3], founderName: r[4], joinIdentity: r[8] || 'displayName', ...(r[7] ? { sealed: r[7] } : {}) };
-      // Einmalige Codes sofort löschen
-      if (r[6]) {
-        db.run(`DELETE FROM invite_registry WHERE short_code = ?`, [code]);
-      }
+      const invite = { spaceId: r[0], spaceName: r[1], role: r[2], founderId: r[3], founderName: r[4], joinIdentity: r[8] || 'displayName', ...(r[7] ? { sealed: r[7] } : {}), ...(inviteNeedsGuardian ? { needsGuardian: true } : {}) };
+      // 2945: a single-use code is NOT consumed here any more — a read (a
+      // preview, a link scanner, a second look) used it up before anybody
+      // asked to join. It is consumed by `POST /join-request` carrying it
+      // (`consumeSingleUseInvite`), and it still expires as before.
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(invite));
     } catch {
@@ -21034,8 +21343,10 @@ const server = createServer(async (req, res) => {
         return;
       }
       // Aussteller-Bindung. Dass ein Code existiert, verrät die Antwort ohnehin
-      // jedem, der ihn kennt (`GET /invite/:code` ist offen — der Code IST das
-      // Geheimnis), darum trennen 404 und 403 hier sauber statt zu verschleiern.
+      // jedem, der ihn kennt (der Code IST das Geheimnis), darum trennen 404 und
+      // 403 hier sauber statt zu verschleiern. 2945t: `GET /invite/:code` is no
+      // longer open — it needs a proven session and passes the FSK entry door;
+      // here the caller has already proven to be the issuer, so 404/403 stay.
       const owner = db.exec(`SELECT founder_id FROM invite_registry WHERE short_code = ?`, [code]);
       if (!owner[0]?.values?.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -25605,9 +25916,13 @@ const server = createServer(async (req, res) => {
   // „Ablehnen" läuft rein lokal auf dem Verwalter-Gerät (kein Endpunkt — die
   // Bitte wird nur aus seiner Inbox entfernt, es entsteht nirgends etwas).
   //
-  // Der Verwalter kann sein Kind NICHT über dessen Stufe heben: die Haus-Stufe
-  // wird gegen das KIND geprüft (`spaceFskDenial(child_id, …)`), nicht gegen den
-  // Verwalter. Ein Haus über der Stufe des Kindes bleibt zu, auch mit Zustimmung.
+  // 2945ak (Aras 2943af): der Verwalter KANN sein Kind in ein Haus über dessen
+  // Stufe bringen — „dann so ist das". Nur nach unten (die Stufe des Kindes
+  // liegt unter der Untergrenze des Hauses, `spaceFskGuardianLiftable`); ein
+  // Kinder-Haus nimmt auch über den Verwalter kein älteres Kind. Dafür steht
+  // dieser Weg dann auch einem Kind ab 12 offen, das sonst selbst entscheidet.
+  // Die Zeile trägt `via_guardian`, damit die Zusage des Gründers es
+  // hineinlässt (`joinFskDenial`).
   if (req.method === 'POST' && req.url === '/child-settings/approve-space-join') {
     try {
       // Größere Schranke als der Standard (8192): dieser Aufruf trägt ZWEI
@@ -25671,7 +25986,9 @@ const server = createServer(async (req, res) => {
       // Ab FSK 12 entscheidet das Kind selbst, welchem Haus es beitritt — gleiche
       // Stelle im Ablauf und gleiche Bauform wie bei Kontakt und Kalender. Es
       // braucht diesen Weg dann auch nicht mehr: `/join-request` steht ihm offen.
-      if (isChildSelfDetermined(child_id)) {
+      // 2945ak: …außer bei einem Haus über seiner Stufe — dort ist der
+      // Verwalter der einzige Weg hinein.
+      if (isChildSelfDetermined(child_id) && !spaceFskGuardianLiftable(child_id, space_id)) {
         denyChildSelfDetermined(res, 'Ab FSK 12 entscheidet das Kind selbst, welchem Haus es beitritt — keine Verwalter-Freigabe.');
         return;
       }
@@ -25691,12 +26008,10 @@ const server = createServer(async (req, res) => {
           return;
         }
       }
-      // 1057c: Die Stufe des KINDES gegen die des Hauses — die Zustimmung des
-      // Verwalters hebt sie nicht auf (R1; nach G1 schlägt Recht das Produkt).
-      // 1133h: `'entry'` (Vorgabe) wie `/join-request` — es ist derselbe Vorgang,
-      // nur mit dem Verwalter als Absender. Wäre hier `'traffic'`, käme ein Kind
-      // über den Verwalter-Weg in ein Haus, in das es allein nicht darf.
-      const approveFskDenial = spaceFskDenial(child_id, space_id);
+      // 1057c/2945ak: Die Stufe des KINDES gegen die des Hauses. Nach unten
+      // hebt die Zustimmung des Verwalters sie auf (Aras 2943af); nach oben
+      // nicht — ein Kinder-Haus bleibt auch über den Verwalter zu.
+      const approveFskDenial = joinFskDenial(child_id, space_id, true);
       if (approveFskDenial) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(approveFskDenial));
@@ -25731,7 +26046,7 @@ const server = createServer(async (req, res) => {
       // 1291: Das Pre-Key-Bündel des Kindes reist mit — sonst hätte ausgerechnet
       // das Kind unter 12, das sich am wenigsten selbst helfen kann, nach dem
       // Beitritt keinen Erstkontakt zum Gründer.
-      recordJoinRequest({ userId: child_id, spaceId: space_id, gruenderId: gruender_id, sealed: joinSealed, userBundle: joinBundleText(child_bundle) });
+      recordJoinRequest({ userId: child_id, spaceId: space_id, gruenderId: gruender_id, sealed: joinSealed, userBundle: joinBundleText(child_bundle), viaGuardian: true });
       // Zustellung ans Kind: nur Live-WS (kein Server-Puffer, 483h). Die
       // Verwalter-Signatur wird durchgereicht; das Kind prüft sie gegen den
       // Public-Key seines Verwalters, bevor es seinen Bildschirm umstellt — der
@@ -28771,12 +29086,16 @@ const server = createServer(async (req, res) => {
   // sieht weder Plaintext noch Schlüssel — die Schlüssel liegen im RoomTask-
   // Datenmodell und reisen über den Räume-Sync (selbst Ende-zu-Ende).
   //
-  // Auth: x-aregoland-id-Header. Reicht aus, um Zufalls-Bots aus dem Bucket
-  // zu halten — die eigentliche Privatsphäre der Inhalte garantiert die
-  // clientseitige Verschlüsselung.
+  // 2945j: Auth is a PROVEN caller — the `x-session-token` from the signed WS
+  // login, or else a signature of `x-aregoland-id` over
+  // `room-task-attachment|<action>|<id>|<subject>|<ts>` (subject = s3Key, for
+  // upload-url `<spaceId>/<attachmentId>`). A bare header no longer counts.
+  // The caller must belong to the house (same rule as `idIsSpaceInsider`, and
+  // not banned); delete of an own blob needs only the uploader binding.
   //
-  // Key-Format: room-task-attachments/<spaceId>/<attachmentId>
-  // spaceId/attachmentId müssen Alphanumerisch+Bindestrich sein (Pfad-Safety).
+  // Key-Format: room-task-attachments/<spaceId>/<attachmentId>, checked as a
+  // whole (`parseRoomTaskAttachmentKey`), not by prefix. upload-url never
+  // hands out a PUT for a key bound to another uploader (409).
   if (req.method === 'POST' && (
     req.url === '/room-task-attachments/upload-url' ||
     req.url === '/room-task-attachments/download-url' ||
@@ -28784,26 +29103,16 @@ const server = createServer(async (req, res) => {
   )) {
     const action = req.url.split('/').pop(); // upload-url | download-url | delete
     try {
-      const deviceId = req.headers['x-aregoland-id'];
-      if (!deviceId || typeof deviceId !== 'string') {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'x-aregoland-id Header erforderlich' }));
-        return;
-      }
-      const authRows = db.exec(
-        `SELECT 1 FROM user_auth WHERE device_id = ?`,
-        [deviceId]
-      );
-      if (!authRows.length || !authRows[0].values.length) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id_not_found' }));
-        return;
-      }
-
       const body = await readBody(req);
       const parsed = JSON.parse(body || '{}');
-      const safe = /^[A-Za-z0-9_-]+$/;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_body' }));
+        return;
+      }
 
+      // 2945j: the key (and with it the house) the call is about.
+      let keyParts = null;
       if (action === 'upload-url') {
         const { spaceId, attachmentId, mimeType } = parsed;
         if (!spaceId || !attachmentId || !mimeType) {
@@ -28811,12 +29120,36 @@ const server = createServer(async (req, res) => {
           res.end(JSON.stringify({ error: 'spaceId, attachmentId, mimeType erforderlich' }));
           return;
         }
-        if (!safe.test(spaceId) || !safe.test(attachmentId)) {
+        keyParts = parseRoomTaskAttachmentKey(`room-task-attachments/${spaceId}/${attachmentId}`);
+        if (!keyParts) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'spaceId/attachmentId nur A-Z 0-9 _ -' }));
           return;
         }
-        const s3Key = `room-task-attachments/${spaceId}/${attachmentId}`;
+      } else {
+        keyParts = parseRoomTaskAttachmentKey(parsed.s3Key);
+        if (!keyParts) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'gültiger s3Key (room-task-attachments/<spaceId>/<id>) erforderlich' }));
+          return;
+        }
+      }
+
+      const deviceId = await provenRoomTaskAttachmentCaller(req, parsed, action, keyParts);
+      if (!deviceId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'caller_unproven' }));
+        return;
+      }
+      const isMember = roomTaskAttachmentMember(deviceId, keyParts.spaceId);
+
+      if (action === 'upload-url') {
+        if (!isMember) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'not_space_member' }));
+          return;
+        }
+        const s3Key = keyParts.s3Key;
         // 208c: Hochlader pro s3Key festhalten — das Lösch-Recht wird unten
         // (delete-Zweig) darauf eingeschränkt. attachmentId ist zufällig, also
         // ist jeder s3Key genau einem Upload (und damit einem Hochlader) zugeordnet.
@@ -28831,6 +29164,14 @@ const server = createServer(async (req, res) => {
            ON CONFLICT(s3_key) DO NOTHING`,
           [s3Key, deviceId, new Date().toISOString()]
         );
+        // 2945j: the first mint binds the key — a PUT URL for a key bound to
+        // another uploader would overwrite his proof. The uploader himself may
+        // fetch it again (retry after a failed PUT).
+        if (roomTaskAttachmentOwner(s3Key) !== String(deviceId)) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'attachment_key_taken' }));
+          return;
+        }
         // 536p: Nur noch der presigned Hetzner-Plattform-Fallback (Modell b).
         // Client lädt den encrypted-ciphertext direkt zum Eimer — KEIN Byte über
         // den Server. Eigene Haus-Speicher laufen client-direkt (536d/536k) und
@@ -28844,10 +29185,10 @@ const server = createServer(async (req, res) => {
       }
 
       if (action === 'download-url') {
-        const { s3Key } = parsed;
-        if (!s3Key || typeof s3Key !== 'string' || !s3Key.startsWith('room-task-attachments/')) {
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'gültiger s3Key (room-task-attachments/...) erforderlich' }));
+        const s3Key = keyParts.s3Key;
+        if (!isMember) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'not_space_member' }));
           return;
         }
         // 536p: presigned Hetzner-Plattform-Fallback — Client GET'tet die
@@ -28859,29 +29200,19 @@ const server = createServer(async (req, res) => {
       }
 
       if (action === 'delete') {
-        const { s3Key } = parsed;
-        if (!s3Key || typeof s3Key !== 'string' || !s3Key.startsWith('room-task-attachments/')) {
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'gültiger s3Key (room-task-attachments/...) erforderlich' }));
-          return;
-        }
+        const s3Key = keyParts.s3Key;
         // 208c: Nur der Hochlader darf löschen. Bei whole_space-Sichtbarkeit
         // kennt jedes Raum-Mitglied den s3Key — ohne diese Prüfung könnte ein
         // Fremder den Nachweis löschen. Der Lösch-Knopf in der Oberfläche zeigt
         // sich ohnehin nur dem Hochlader; hier wird es serverseitig erzwungen.
         // Vertraulichkeit ist davon unberührt (clientseitige Verschlüsselung,
         // siehe download-Zweig) — es geht allein um das Schreib-/Lösch-Recht.
-        const ownerRows = db.exec(
-          `SELECT uploader_id FROM room_task_attachment_owners WHERE s3_key = ?`,
-          [s3Key]
-        );
-        const ownerId = ownerRows.length && ownerRows[0].values.length
-          ? String(ownerRows[0].values[0][0])
-          : null;
+        const ownerId = roomTaskAttachmentOwner(s3Key);
         // ownerId === null: vor 208c hochgeladen, kein Eigentums-Eintrag. Solche
         // Altbestände bleiben löschbar (kein Roster, um den Hochlader nachträglich
         // zu ermitteln); jeder neue Upload ist ab sofort gebunden.
-        if (ownerId !== null && ownerId !== deviceId) {
+        // 2945j: an unbound legacy blob only for a member of its house.
+        if ((ownerId !== null && ownerId !== String(deviceId)) || (ownerId === null && !isMember)) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'not_attachment_uploader' }));
           return;
@@ -30650,7 +30981,8 @@ const server = createServer(async (req, res) => {
     // daneben. Fällt die Vorschau weg, geht nichts kaputt: der Client wertet
     // ein `!res.ok` als „keine Angabe" und lässt den Server-Riegel am Beitritt
     // entscheiden.
-    if (!provenSpaceInsider(req, spaceId)) {
+    const callInfoCaller = provenSpaceInsider(req, spaceId);
+    if (!callInfoCaller) {
       res.writeHead(404, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'not_found' }));
       return;
@@ -31299,6 +31631,19 @@ wss.on('connection', (ws, req) => {
           return;
         }
 
+        // 2945t: the server age gate applies to EVERY registered house, so the
+        // group branch asks it too (entry door, same silent wording as the
+        // house branch below). A `group:<callId>` names no registered house
+        // today, so `spaceFskDenial` finds no levels and answers null — but
+        // should a group id ever be one the server holds levels for (an anchor
+        // row under that id), the gate holds instead of being skipped by the
+        // `group:` prefix a caller chooses himself. Before the group block, which
+        // creates the call for its first joiner.
+        if (isGroupCall && spaceFskDenial(session.device_id, spaceId)) {
+          ws.send(JSON.stringify({ type: 'space_call_error', error: 'fsk_zu_niedrig', space_id: spaceId }));
+          return;
+        }
+
         // 202g: Mitgliedschafts-Gate. Aras-Entscheid (202g): „natürlich muss
         // geprüft werden, ob der Beitretende eine Rolle dafür hat — wenn nicht,
         // sollte er es nicht mal sehen können." Wer keine Rolle im Haus hat (=
@@ -31359,44 +31704,26 @@ wss.on('connection', (ws, req) => {
         // Katalog durchgehend bei 0, und `spaceId` ist dort die Gruppen-ID, für die
         // der Server gar keine Stufe kennt.
         //
-        // 1133h: `'traffic'` wie beim Haus-Sync — wer hier beitritt, ist im Haus
-        // schon drin (direkt darunter steht dafür das Mitglieds-Gate). Die Sperre
-        // nach oben würde also nur erwachsene Mitglieder aus dem Anruf ihres
-        // eigenen Kinder-Hauses werfen. Nach unten bleibt die Untergrenze scharf.
+        // 1133h/2945ai: wer hier beitritt, ist im Haus schon drin (direkt
+        // darunter steht dafür das Mitglieds-Gate). Eine Alters-Sperre würde nur
+        // Mitglieder aus dem Anruf ihres eigenen Hauses werfen — den Erwachsenen
+        // im Kinder-Haus wie das Kind, das sein Verwalter in ein höheres Haus
+        // gebracht hat (Aras 2943af). Hier fragt also keine Stufe.
         //
-        // 1133n: …**aber nur, wenn das Mitglieds-Gate wirklich prüft.** Das Gate
-        // darunter ist `fail-open`: ohne publizierte Allowlist lässt es JEDEN
-        // durch (`loadChannelReaderSet` → `null`). Publiziert wird sie allein vom
-        // Hauptgerät des Gründers, und ein gescheiterter Push bleibt bei
-        // Touch-Konten ohne Wiederholung liegen (Befund 816, Kommentar am
-        // Publizier-Effekt in `SpacesScreen`). In genau diesem Fenster stünde am
-        // Anruf eines Kinder-Hauses gar keine Tür mehr: die Untergrenze eines
-        // `{0,6,12}`-Hauses ist 0, ein Fremder käme also glatt durch.
-        //
-        // Beim Haus-Sync trägt das Gegenargument („E2E-verschlüsselt, für ihn
-        // wertlos"), beim ANRUF nicht — dort sitzen Kinder am anderen Ende, und
-        // ein Live-Kanal ist kein verschlüsseltes Paket (CEO, 1133 Schritt N).
-        //
-        // Also: die Lockerung gilt nur, solange es überhaupt eine Mitgliedschaft
-        // zu erkennen gibt. Fehlt die Allowlist, gibt es keine — dann zurück auf
-        // die ganze Menge (S10, keine Antwort ist ein Nein). Der Preis ist, dass
-        // ein erwachsenes Mitglied in diesem Fenster nicht in den Anruf kommt;
-        // das ist die richtige Richtung, denn die Alternative wäre ein Fremder im
-        // Anruf eines Kinder-Hauses. Sync und Haus bleiben ihm die ganze Zeit
-        // erhalten — das Fenster schließt sich, sobald der Gründer die App öffnet.
+        // 1133n → 2945at: until 2945 an age fallback stood here for the window
+        // in which no allowlist is published (the gate below is fail-open then,
+        // and a stranger could have sat in a children's house call). That
+        // window has been shut one door earlier since 1660: the room join asks
+        // `idIsSpaceInsider` (fail-closed), and without a list the only insider
+        // is the founder's own account. So the fallback could only ever cut the
+        // founder from the call of the own house — e.g. an adult founder of a
+        // children's house, or a founder below a raised level — which is what
+        // 2945ai rules out ("who is in, stays"). It is gone; no level is asked
+        // at the house call. A member who is not the founder waits in that
+        // window for the founder's device to publish the list (1660's price).
         //
         // `callReaders` wird hier EINMAL geladen und unten weiterverwendet.
         const callReaders = isGroupCall ? null : loadChannelReaderSet(spaceId, CALL_ACL_CHANNEL);
-        if (!isGroupCall) {
-          const callDoor = callReaders === null ? 'entry' : 'traffic';
-          const callDenial = spaceFskDenial(session.device_id, spaceId, callDoor);
-          if (callDenial) {
-            // Wortlaut wie bei „nicht Mitglied": kein „du bist zu jung" — die
-            // Oberfläche zeigt den Anruf gar nicht erst an (1057d).
-            ws.send(JSON.stringify({ type: 'space_call_error', error: 'fsk_zu_niedrig', space_id: spaceId }));
-            return;
-          }
-        }
 
         if (callReaders !== null) {
           if (!session.auth_owner) {
@@ -31448,7 +31775,10 @@ wss.on('connection', (ws, req) => {
           }
         }
         const existingCall = spaceCalls.get(spaceId);
-        if (existingCall && existingCall.participants.size >= effectiveCap) {
+        // A reconnect of a device that already holds a seat replaces that seat
+        // (re-register below) and adds nobody — it must not be refused as full.
+        if (existingCall && existingCall.participants.size >= effectiveCap
+            && !existingCall.participants.has(session.device_id)) {
           ws.send(JSON.stringify({ type: 'space_call_error', error: 'call_full', cap: effectiveCap }));
           return;
         }

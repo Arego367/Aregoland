@@ -3795,7 +3795,6 @@
     "publicUrlStatusActive": "Aktívna",
     "publicUrlStatusRejected": "Žiadosť zamietnutá",
     "publicUrlStatusRejectedHint": "Môžeš podať novú žiadosť.",
-    "visibilityLockedByUrl": "Tento dom má verejnú URL — viditeľnosť už nemožno znížiť. Ak to chceš, zmaž dom.",
     "publicUrlCopyUrl": "Kopírovať URL",
     "publicUrlOpenWeb": "Otvoriť na webovej stránke",
     "publicUrlNotPublicHint": "Najprv nastav dom na plne verejný, potom môžeš požiadať o URL.",

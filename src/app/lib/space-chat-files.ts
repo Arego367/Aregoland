@@ -67,7 +67,8 @@ import {
   loadAllSpaceChatMessages,
   type SpaceChatMessage,
 } from "./space-chats";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
+import { judgeChannelSender, channelSenderIsOutsider } from "./space-member-gate";
 
 export const FILE_WANT_TYPE = "space-chat-file-want";
 export const FILE_CHUNK_TYPE = "space-chat-file-chunk";
@@ -124,6 +125,19 @@ const SEND_BUFFER_LOW = 1 * 1024 * 1024;
 const SERVE_COOLDOWN_MS = 2_000;
 /** So viele Wunsch-Kennungen werden gemerkt (gegen erfundene Ids). */
 const SERVE_MEMORY = 256;
+
+/**
+ * How many chunks one requester gets in a row while others wait. A `want`
+ * frame carries no proof of who sent it (`requesterId` is a payload field), so
+ * one member could otherwise keep this device busy with whole-file uploads to
+ * made-up targets and starve every real requester. Served in turns of one
+ * part (the resume granularity of the receiver), nobody waits longer than one
+ * part per other requester.
+ */
+const SERVE_SLICE_CHUNKS = PART_CHUNKS;
+
+/** So many waiting wants are kept while serving; the oldest falls out. */
+const SERVE_QUEUE_MAX = 32;
 
 // ── Draht-Formen ────────────────────────────────────────────────────────────
 
@@ -401,7 +415,7 @@ function consentKey(channelId: string, msgId: string): string {
 
 function readConsent(): Record<string, number> {
   try {
-    const raw = localStorage.getItem(CONSENT_KEY);
+    const raw = readLocal(CONSENT_KEY);
     const parsed = raw ? (JSON.parse(raw) as unknown) : null;
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
     const out: Record<string, number> = {};
@@ -476,6 +490,13 @@ interface StartArgs {
   fileName: string;
   fileMime: string;
   tries: number;
+  /**
+   * Peers whose bytes failed the whole-file fingerprint in an earlier attempt —
+   * their chunks are ignored for the rest of this transfer.
+   */
+  excluded?: readonly string[];
+  /** How often the assembled file failed its fingerprint (bounded by the retries). */
+  fingerprintFailures?: number;
 }
 
 interface Incoming {
@@ -487,8 +508,17 @@ interface Incoming {
   fileName: string;
   fileMime: string;
   received: number;
-  /** Wer gerade ausliefert — der Erste, der antwortet. Der Rest wird ignoriert. */
+  /**
+   * Wer gerade ausliefert — the first peer whose chunk DECRYPTED. Pinned only
+   * then: a frame that merely names itself first (any participant sees the
+   * `want`) must not lock out the real holder with garbage.
+   */
   servingPeer: string | null;
+  /** Peers excluded for this transfer (fingerprint failure in an earlier attempt). */
+  excluded: Set<string>;
+  /** Peers whose chunks were stored in THIS attempt — blamed on a fingerprint failure. */
+  contributors: Set<string>;
+  fingerprintFailures: number;
   lastChunkAt: number;
   /** Zuletzt gemeldeter ganzer Prozentwert — dämpft die Fortschritts-Meldung. */
   lastPct: number;
@@ -545,6 +575,8 @@ export class SpaceFileTransport {
   private serving = false;
   /** Zuletzt bedient: `<requesterId>|<msgId>` → Zeitpunkt (Sperrzeit unten). */
   private readonly servedAt = new Map<string, number>();
+  /** Wants that arrived while serving — served in turns (`SERVE_SLICE_CHUNKS`). */
+  private readonly wantQueue: FileWantFrame[] = [];
   private disposed = false;
 
   private readonly idleRetryMs: number;
@@ -592,7 +624,29 @@ export class SpaceFileTransport {
     if (args) void this.start(args);
   }
 
+  /**
+   * Starts (or resumes) one transfer. Never rejects: a thrown store or network
+   * error ends this transfer with `onFailed` and turns the queue on, instead of
+   * an unhandled rejection that leaves the bar standing and the queue stuck.
+   */
   private async start(args: StartArgs): Promise<void> {
+    try {
+      await this.startUnguarded(args);
+    } catch (err) {
+      console.warn("[space-chat] starting a file transfer failed", { msgId: args.msgId, err });
+      this.starting.delete(args.msgId);
+      const entry = this.incoming.get(args.msgId);
+      if (entry) {
+        entry.done = true;
+        if (entry.timer) clearTimeout(entry.timer);
+        this.incoming.delete(args.msgId);
+      }
+      if (!this.disposed) this.opts.onFailed?.(args.msgId);
+      this.next();
+    }
+  }
+
+  private async startUnguarded(args: StartArgs): Promise<void> {
     if (this.disposed) return;
     // Der zweite Riegel neben `incoming`: zwischen dem Blick und dem Eintragen
     // liegt ein `await` auf den Stück-Speicher, in dem ein zweiter Aufruf
@@ -651,6 +705,9 @@ export class SpaceFileTransport {
       fileMime: args.fileMime,
       received: fromIdx,
       servingPeer: null,
+      excluded: new Set(args.excluded ?? []),
+      contributors: new Set(),
+      fingerprintFailures: args.fingerprintFailures ?? 0,
       lastChunkAt: Date.now(),
       lastPct: -1,
       tries: args.tries,
@@ -681,6 +738,7 @@ export class SpaceFileTransport {
 
   dispose(): void {
     this.disposed = true;
+    this.wantQueue.length = 0;
     for (const entry of this.incoming.values()) {
       if (entry.timer) clearTimeout(entry.timer);
     }
@@ -752,22 +810,54 @@ export class SpaceFileTransport {
   }
 
   private fail(entry: Incoming): void {
+    entry.done = true;
     if (entry.timer) clearTimeout(entry.timer);
     this.incoming.delete(entry.msgId);
     this.opts.onFailed?.(entry.msgId);
     this.next();
   }
 
-  /** Ein Stück ist angekommen. */
+  /** The args to start this transfer again (same exclusions, same counters). */
+  private restartArgs(entry: Incoming, tries: number): StartArgs {
+    return {
+      msgId: entry.msgId,
+      fileHash: entry.fileHash,
+      fileSize: entry.fileSize,
+      fileName: entry.fileName,
+      fileMime: entry.fileMime,
+      tries,
+      excluded: [...entry.excluded],
+      fingerprintFailures: entry.fingerprintFailures,
+    };
+  }
+
+  /**
+   * Ein Stück ist angekommen. Never rejects: a failing chunk store (IndexedDB
+   * quota, closed database) ends this transfer with `onFailed` and turns the
+   * queue on — the call site can drop the promise.
+   */
   async handleChunk(frame: FileChunkFrame): Promise<void> {
     if (this.disposed) return;
     const entry = this.incoming.get(frame.msgId);
     if (!entry || entry.done) return;
-    // Erster, der antwortet, liefert aus. Antworten mehrere Mitglieder auf
+    try {
+      await this.takeChunk(entry, frame);
+    } catch (err) {
+      console.warn("[space-chat] receiving a file chunk failed", { msgId: entry.msgId, err });
+      if (this.incoming.get(entry.msgId) === entry && !entry.done) this.fail(entry);
+    }
+  }
+
+  private async takeChunk(entry: Incoming, frame: FileChunkFrame): Promise<void> {
+    // Peers whose bytes already failed the fingerprint of this file are not
+    // heard again for this transfer.
+    if (entry.excluded.has(frame.senderId)) return;
+    // Erster, der liefert, liefert aus. Antworten mehrere Mitglieder auf
     // denselben Wunsch, werden die anderen still übergangen — sonst mischten
     // sich zwei Ströme und die Reihenfolge risse.
-    if (entry.servingPeer === null) entry.servingPeer = frame.senderId;
-    else if (entry.servingPeer !== frame.senderId) return;
+    if (entry.servingPeer !== null && entry.servingPeer !== frame.senderId) return;
+    // Only a member of the channel's house may deliver (same gate as messages).
+    if (channelSenderIsOutsider(judgeChannelSender(this.opts.channelId, frame.senderId))) return;
     const plain = await openChunk(frame, this.opts.seal);
     if (plain === null) return;
     if (plain.length > WIRE_CHUNK_B64) return; // größer als ein Stück sein kann
@@ -777,6 +867,11 @@ export class SpaceFileTransport {
     } catch {
       return;
     }
+    if (this.disposed || entry.done || this.incoming.get(entry.msgId) !== entry) return;
+    // Pin only NOW: this peer's chunk opened under a channel key. A peer that
+    // answered first with garbage never gets here and locks nobody out.
+    if (entry.servingPeer === null) entry.servingPeer = frame.senderId;
+    else if (entry.servingPeer !== frame.senderId) return;
     // Der abgelegte Stand VOR diesem Stück — lückenlos, nicht die höchste
     // angekommene Nummer (die Teil-Grenze darunter).
     const storedBefore = incomingNextIndex(entry.tid) ?? entry.received;
@@ -794,16 +889,10 @@ export class SpaceFileTransport {
         this.next();
         return;
       }
-      await this.start({
-        msgId: entry.msgId,
-        fileHash: entry.fileHash,
-        fileSize: entry.fileSize,
-        fileName: entry.fileName,
-        fileMime: entry.fileMime,
-        tries,
-      });
+      await this.start(this.restartArgs(entry, tries));
       return;
     }
+    entry.contributors.add(frame.senderId);
     entry.lastChunkAt = Date.now();
     if (frame.idx >= entry.received) entry.received = frame.idx + 1;
     const storedAfter = incomingNextIndex(entry.tid) ?? entry.received;
@@ -851,6 +940,18 @@ export class SpaceFileTransport {
     entry.done = true;
     if (entry.timer) clearTimeout(entry.timer);
     this.incoming.delete(entry.msgId);
+    try {
+      await this.completeUnguarded(entry);
+    } catch (err) {
+      // Assembling, hashing or storing threw (IndexedDB quota, closed store).
+      // Without this the bar stood at 100 % and the queue never moved again.
+      console.warn("[space-chat] finishing a received file failed", { msgId: entry.msgId, err });
+      this.opts.onFailed?.(entry.msgId);
+      this.next();
+    }
+  }
+
+  private async completeUnguarded(entry: Incoming): Promise<void> {
     const blob = await finishIncoming(entry.tid);
     if (!blob) {
       this.opts.onFailed?.(entry.msgId);
@@ -863,6 +964,16 @@ export class SpaceFileTransport {
         msgId: entry.msgId,
       });
       await dropIncoming(entry.tid);
+      // Somebody delivered other bytes than the author signed. The peers that
+      // delivered in this attempt are not heard again for this file, and the
+      // next attempt asks the room afresh — another holder can answer.
+      const failures = entry.fingerprintFailures + 1;
+      if (!this.disposed && failures <= this.maxRetries) {
+        for (const peer of entry.contributors) entry.excluded.add(peer);
+        entry.fingerprintFailures = failures;
+        await this.start(this.restartArgs(entry, 0));
+        return;
+      }
       this.opts.onFailed?.(entry.msgId);
       this.next();
       return;
@@ -907,30 +1018,73 @@ export class SpaceFileTransport {
    * anderen Mitglied oder fragt später erneut.
    */
   async handleWant(frame: FileWantFrame): Promise<void> {
-    if (this.disposed || this.serving) return;
+    if (this.disposed) return;
     if (frame.requesterId === this.opts.myDeviceId) return; // eigener Wunsch
+    // Only for members of the channel's house. `requesterId` is a payload field
+    // nobody authenticates — this keeps made-up and removed ids out; the turns
+    // below keep a member with forged ids from starving the others.
+    if (channelSenderIsOutsider(judgeChannelSender(this.opts.channelId, frame.requesterId))) return;
+    // `requesterId` ist ein reines Payload-Feld (der Relay prüft keinen
+    // Absender), taugt also nur als Dämpfung — die harte Grenze ist das EINE
+    // gleichzeitige Ausliefern darüber, in Runden je Fragendem. The cooldown
+    // also applies to wants that only get queued.
+    if (!this.mayServe(frame)) return;
+    if (this.serving) {
+      this.enqueueWant(frame);
+      return;
+    }
     // Sperre VOR dem ersten `await`: alles danach ist asynchron, und zwei
     // Wünsche im selben Zug lieferten sonst beide aus.
     this.serving = true;
-    // `requesterId` ist ein reines Payload-Feld (der Relay prüft keinen
-    // Absender), taugt also nur als Dämpfung — die harte Grenze ist das EINE
-    // gleichzeitige Ausliefern darüber.
-    if (!this.mayServe(frame)) {
-      this.serving = false;
-      return;
-    }
     try {
-      const msg = findSpaceChatMessage(this.opts.channelId, frame.msgId);
-      if (!msg || msg.fileHash !== frame.fileHash || !msg.mediaId) return;
-      const blob = await getChatMediaBlob(msg.mediaId);
-      if (!blob || this.disposed) return;
-      const totalChunks = chunkCountForSize(blob.size);
-      if (frame.fromIdx >= totalChunks) return;
-      await this.streamTo(frame, blob, totalChunks);
-    } catch {
-      /* Leitung weg oder Schlüssel fehlt — der Fragende versucht es erneut. */
+      let current: FileWantFrame | undefined = frame;
+      while (current && !this.disposed) {
+        const rest = await this.serveSlice(current);
+        if (rest) this.enqueueWant(rest, true);
+        current = this.wantQueue.shift();
+      }
     } finally {
       this.serving = false;
+    }
+  }
+
+  /**
+   * Keeps a want for later. The same requester and file keep ONE place (the
+   * newest resume point wins); a full queue drops its oldest entry.
+   */
+  private enqueueWant(frame: FileWantFrame, continuation = false): void {
+    const same = this.wantQueue.findIndex(
+      w => w.requesterId === frame.requesterId && w.msgId === frame.msgId,
+    );
+    if (same >= 0) {
+      // A fresh ask of the requester itself is the better resume point than
+      // our own continuation.
+      if (!continuation) this.wantQueue[same] = frame;
+      return;
+    }
+    if (this.wantQueue.length >= SERVE_QUEUE_MAX) this.wantQueue.shift();
+    this.wantQueue.push(frame);
+  }
+
+  /**
+   * Serves one turn: up to `SERVE_SLICE_CHUNKS` chunks, or all of them when
+   * nobody else waits. Returns the remainder as a want when the turn ended
+   * with chunks left, `null` when done or not servable.
+   */
+  private async serveSlice(frame: FileWantFrame): Promise<FileWantFrame | null> {
+    try {
+      const msg = findSpaceChatMessage(this.opts.channelId, frame.msgId);
+      if (!msg || msg.fileHash !== frame.fileHash || !msg.mediaId) return null;
+      const blob = await getChatMediaBlob(msg.mediaId);
+      if (!blob || this.disposed) return null;
+      const totalChunks = chunkCountForSize(blob.size);
+      if (frame.fromIdx >= totalChunks) return null;
+      const nextIdx = await this.streamTo(frame, blob, totalChunks);
+      if (nextIdx === null || nextIdx >= totalChunks) return null;
+      return { ...frame, fromIdx: nextIdx };
+    } catch {
+      /* Leitung weg oder Schlüssel fehlt — der Fragende versucht es erneut. */
+      return null;
     }
   }
 
@@ -950,12 +1104,18 @@ export class SpaceFileTransport {
     return true;
   }
 
-  private async streamTo(frame: FileWantFrame, blob: Blob, totalChunks: number): Promise<void> {
+  /**
+   * Streams from `frame.fromIdx`. Returns the next index still to send when
+   * the turn ended because others wait, `null` when it stopped for good
+   * (done, line closed, no key).
+   */
+  private async streamTo(frame: FileWantFrame, blob: Blob, totalChunks: number): Promise<number | null> {
     for (let idx = frame.fromIdx; idx < totalChunks; idx++) {
-      if (this.disposed) return;
+      if (this.disposed) return null;
+      if (idx - frame.fromIdx >= SERVE_SLICE_CHUNKS && this.wantQueue.length > 0) return idx;
       const data = await readChunkBase64(blob, idx);
       const sealed = await sealChunk(data, this.opts.seal);
-      if (!sealed) return; // fail-closed: ohne Schlüssel kein Klartext
+      if (!sealed) return null; // fail-closed: ohne Schlüssel kein Klartext
       const chunk: FileChunkFrame = {
         type: FILE_CHUNK_TYPE,
         channelId: this.opts.channelId,
@@ -965,9 +1125,10 @@ export class SpaceFileTransport {
         idx,
         ...sealed,
       };
-      if (!this.opts.send(chunk)) return;
+      if (!this.opts.send(chunk)) return null;
       await this.waitForDrain();
     }
+    return null;
   }
 
   /** Bremse: erst weiterschicken, wenn die Sende-Schlange wieder abgeflossen ist. */

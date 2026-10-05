@@ -212,7 +212,7 @@ const rec = (log, name, ret) => (...args) => { log.push([name, ...args]); return
   ok(!!eff.node, "stage: the members-tab effect is cut out of SpacesScreen");
 
   /** Mount the effect once; returns the handles a test needs to act as the browser. */
-  const mount = ({ tab = "members", me = F, founder = F } = {}) => {
+  const mount = ({ tab = "members", me = F, founder = F, keyType = undefined } = {}) => {
     const log = [];
     const replies = [];
     const env = { tick: null, tickMs: null, onVisible: null, visibility: "visible" };
@@ -223,10 +223,14 @@ const rec = (log, name, ret) => (...args) => { log.push([name, ...args]); return
     };
     const scope = {
       selectedSpace: { id: "h1", founderId: founder },
-      identity: { deviceId: me, publicKeyJwk: {}, privateKeyJwk: {} },
+      identity: { deviceId: me, publicKeyJwk: {}, privateKeyJwk: {}, ...(keyType ? { keyType } : {}) },
       activeTab: tab,
       JOIN_REQUEST_POLL_MS: ms,
       getSigningKey: () => "key",
+      // 2945: the effect asks the non-throwing form, and publishes its read
+      // for the passkey refresh button.
+      trySigningKey: () => "key",
+      joinRequestsReloadRef: reloadRef,
       fetchJoinRequests: rec(log, "fetch", () => new Promise((resolve) => replies.push(resolve))),
       setJoinRequests: rec(log, "set"),
       window: { setInterval: (fn, t) => { env.tick = fn; env.tickMs = t; return 77; } },
@@ -235,8 +239,9 @@ const rec = (log, name, ret) => (...args) => { log.push([name, ...args]); return
     };
     const cleanup = drive(eff.text, scope, { strict: true, name: SCREEN }).value();
     const fetches = () => log.filter((e) => e[0] === "fetch").length;
-    return { log, env, cleanup, fetches, replies };
+    return { log, env, cleanup, fetches, replies, reloadRef };
   };
+  let reloadRef = { current: null };
 
   const run = mount();
   ok(run.fetches() === 1, `counter-probe: opening the members tab reads the requests at once (${run.fetches()})`);
@@ -262,6 +267,39 @@ const rec = (log, name, ret) => (...args) => { log.push([name, ...args]); return
   await settle();
   ok(late > 0 && run.log.filter((e) => e[0] === "set").length === setsBefore,
      "a reply that arrives after leaving does not write into a tab that is gone");
+
+  // 2945: a failed read (null) keeps the list shown — a false „no requests“
+  // is the expensive outcome; and an older read finishing late does not win.
+  {
+    reloadRef = { current: null };
+    const r2 = mount();
+    r2.env.tick?.();
+    ok(r2.fetches() === 2, "stage: two reads in flight");
+    r2.replies[1]?.(["newer"]);
+    await settle();
+    r2.replies[0]?.(["older"]);
+    await settle();
+    const sets = r2.log.filter((e) => e[0] === "set").map((e) => e[1]?.[0]);
+    ok(sets.length === 1 && sets[0] === "newer", `an older read finishing late does not overwrite the newer one (${sets.join(", ")})`);
+    r2.env.tick?.();
+    r2.replies[2]?.(null);
+    await settle();
+    ok(r2.log.filter((e) => e[0] === "set").length === 1, "a failed read (no list) keeps the list shown");
+    r2.cleanup?.();
+  }
+  // 2945: a passkey identity signs every read with a passkey prompt — it reads
+  // once on opening and by the refresh button, never on a tick or on return.
+  {
+    reloadRef = { current: null };
+    const pk = mount({ keyType: "webauthn" });
+    ok(pk.fetches() === 1, `passkey: opening the tab reads once (${pk.fetches()})`);
+    ok(pk.env.tick === null && pk.env.onVisible === null, "passkey: no timed read and no read on return to the tab");
+    ok(typeof pk.reloadRef.current === "function", "passkey: the read is handed to the refresh button");
+    pk.reloadRef.current?.();
+    ok(pk.fetches() === 2, `passkey: the refresh button reads (${pk.fetches()})`);
+    pk.cleanup?.();
+    ok(pk.reloadRef.current === null, "passkey: leaving the tab takes the refresh read down");
+  }
 
   const other = mount({ tab: "channels" });
   ok(other.fetches() === 0 && other.env.tick === null, "another tab neither reads nor ticks");

@@ -93,7 +93,8 @@ export function spaceIndexDeleteCanonical(
  * `null`, wenn nicht unterschrieben werden kann (kein Konto-Schlüssel, keine
  * Beglaubigung) — die Löschung passiert dann trotzdem LOKAL (die Bytes sind
  * beim Anbieter schon weg, ein Index-Eintrag ins Leere wäre schlimmer), sie
- * wandert nur nicht zu den anderen Mitgliedern.
+ * wandert nur nicht zu den anderen Mitgliedern. Der Index meldet das
+ * (`SPACE_INDEX_UNSIGNED_EVENT`), die offene Haus-Wolke zeigt es an.
  *
  * `allowTouch` bleibt aus: eine Löschung ist eine gewöhnliche Bedien-Aktion und
  * soll kein Fingerabdruck-Fenster aufziehen. Auf einem Fingerabdruck-Konto ohne

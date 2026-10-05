@@ -125,17 +125,28 @@ function makeIndexedDB() {
       }
       return {};
     },
+    // Zeiger über den Schlüssel selbst (einzeln oder Bereich) — die Ablage
+    // löscht damit nur die Zeilen, die dem eigenen Profil gehören.
+    openCursor: (range) => {
+      const inRange = (key) => (range && typeof range === "object" && "lower" in range
+        ? key >= range.lower && key <= range.upper
+        : key === (range && typeof range === "object" && "only" in range ? range.only : range));
+      const hits = [...rows.values()].filter((r) => inRange(r.key))
+        .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+      return cursorReq(hits);
+    },
     indexNames: { contains: () => false },
     createIndex: () => {},
-    index: (name) => ({
-      openCursor: (range) => {
+    index: (name) => {
+      const openCursor = (range) => {
         const want = range.only;
         const hits = [...rows.values()].filter((r) => (name === "owner"
           ? r.ownerDeviceId === want
           : r.ownerDeviceId === want[0] && r.spaceId === want[1]));
         return cursorReq(hits);
-      },
-    }),
+      };
+      return { openCursor, openKeyCursor: openCursor };
+    },
   };
   return {
     open: () => {
@@ -145,8 +156,15 @@ function makeIndexedDB() {
           objectStoreNames: { contains: () => false },
           createObjectStore: () => objectStore,
           transaction: () => {
-            const tx = { objectStore: () => objectStore };
-            queueMicrotask(() => tx.oncomplete?.());
+            // Fertig wird die Transaktion erst, wenn alle Anfragen darin durch
+            // sind — die laufen hier als Microtasks, also danach (setTimeout).
+            // `abort()` beendet sie stattdessen mit `onabort`.
+            let aborted = false;
+            const tx = {
+              objectStore: () => objectStore,
+              abort: () => { aborted = true; queueMicrotask(() => tx.onabort?.()); },
+            };
+            setTimeout(() => { if (!aborted) tx.oncomplete?.(); }, 0);
             return tx;
           },
           close() {},
@@ -427,8 +445,14 @@ await reset(reader, { withEntitlement: true });
   });
   let err2 = null;
   try { await openBoundDownload(boundEntry()); } catch (e) { err2 = e; }
-  ok(err2 instanceof Error && err2.message === "space_download_hash_mismatch",
-    "richtig verschlüsselt, aber anderer Inhalt als versprochen → der SHA-256 fängt es");
+  // Der SHA-256 fängt die Kopie — und weil sie trotz passender Generation und
+  // passendem Hash im Kopf nicht aufgeht, ist sie beschädigt: sie wird
+  // weggeräumt und aus dem Haus neu geholt (hier ist keine Brücke da), statt
+  // jedes weitere Öffnen an derselben Kopie scheitern zu lassen.
+  ok(err2 instanceof BoundContentUnreachableError,
+    "richtig verschlüsselt, aber anderer Inhalt als versprochen → die Kopie zählt nicht, es wird neu geholt");
+  ok(!(await hasVaultEntry(SPACE, ENTRY)),
+    "die beschädigte Kopie bleibt nicht liegen (heilt sich beim nächsten Abruf)");
   ok(liveObjectUrls.size === 0, "auch dafür entsteht keine Adresse");
 }
 
@@ -957,6 +981,85 @@ await reset(reader);
     "das andere Haus ist unangetastet — samt seinem Dateinamen");
   ok((await dropVaultEntriesForSpace(SPACE)) === 0, "ein zweiter Lauf räumt nichts mehr");
   ok((await dropVaultEntriesForSpace("")) === 0, "ohne Haus-ID passiert nichts");
+  await clearOwnVault();
+}
+
+// ── 2945: geteiltes Gerät, Waisen-Stücke, Nachräumen, alte Generation ─────
+{
+  console.log("\n── Besitzer, Waisen, Nachräumen, Generation (2945) ──");
+  const { VaultForeignOwnerError } = await import("../src/app/lib/space-download-vault.ts");
+  const { internalRemoveSpaceRecord } = await import("../src/app/lib/space-cloud-index-sync.ts");
+  const { storeDownloadEntryKey, loadDownloadEntryKey } =
+    await import("../src/app/lib/space-download-entitlements.ts");
+  const { sweepRemovedDownloads } = await import("../src/app/lib/space-downloads.ts");
+  const whole = (entryId = ENTRY) => ({
+    spaceId: SPACE, entryId, cipher: CIPHER, keyId: entryKey.keyId,
+    contentHash: HASH, fileName: "spiel.bin", mimeType: "application/octet-stream",
+    sizeBytes: KLARTEXT.byteLength,
+  });
+
+  // A) Zwei Profile, ein Schlüssel: fremdes Eigentum wird weder überschrieben
+  //    noch gelöscht.
+  await reset(reader);
+  await putVaultEntry(whole());
+  await signAs(stranger);
+  let foreign = null;
+  try { await putVaultEntry(whole()); } catch (e) { foreign = e; }
+  ok(foreign instanceof VaultForeignOwnerError,
+    "ein zweites Profil überschreibt die Kopie des ersten nicht (es legt dann nichts ab)");
+  let foreignChunks = null;
+  try {
+    await beginVaultChunks({
+      spaceId: SPACE, entryId: ENTRY, chunkBytes: 4, chunkCount: 2, cipherBytes: 10,
+      keyId: entryKey.keyId, contentHash: HASH, fileName: "spiel.bin",
+      mimeType: "application/octet-stream", sizeBytes: 8,
+    });
+  } catch (e) { foreignChunks = e; }
+  ok(foreignChunks instanceof VaultForeignOwnerError, "auch nicht über den Stück-Weg");
+  await dropVaultEntry(SPACE, ENTRY);
+  await signAs(reader);
+  ok(await hasVaultEntry(SPACE, ENTRY), "und sein Hergeben räumt die Kopie des ersten nicht weg");
+
+  // B) Erst gestückelt, dann am Stück: keine Stück-Zeile bleibt als Waise.
+  rows.clear();
+  await beginVaultChunks({
+    spaceId: SPACE, entryId: ENTRY, chunkBytes: 4, chunkCount: 2, cipherBytes: 10,
+    keyId: entryKey.keyId, contentHash: HASH, fileName: "spiel.bin",
+    mimeType: "application/octet-stream", sizeBytes: 8,
+  });
+  await putVaultChunk(SPACE, ENTRY, 0, new Blob(["a"]));
+  await putVaultChunk(SPACE, ENTRY, 1, new Blob(["b"]));
+  await putVaultEntry(whole());
+  ok(![...rows.keys()].some((k) => k.startsWith(`${vaultKey(SPACE, ENTRY)}#`)),
+    "eine Ablage am Stück nimmt die Stück-Zeilen der Vorgänger-Fassung mit");
+  ok(await hasVaultEntry(SPACE, ENTRY), "und liegt selbst vollständig da");
+
+  // C) Ein anderes Gerät löscht den Eintrag: Schlüssel und Ablage hier gehen
+  //    beim Nachräumen mit — aber nur bei BELEGTER Löschung (Lösch-Notiz).
+  await reset(reader);
+  internalSaveSpaceRecord("download", boundEntry({ id: "dl-weg" }));
+  await putVaultEntry(whole("dl-weg"));
+  storeDownloadEntryKey(SPACE, "dl-weg", entryKey);
+  await putVaultEntry(whole("dl-im-entstehen"));
+  storeDownloadEntryKey(SPACE, "dl-im-entstehen", entryKey);
+  ok((await sweepRemovedDownloads(SPACE)) === 0, "ohne Lösch-Notiz wird nichts geräumt");
+  internalRemoveSpaceRecord("download", SPACE, "dl-weg");
+  ok((await sweepRemovedDownloads(SPACE)) === 1, "nach der Löschung durch ein anderes Gerät wird nachgeräumt");
+  ok(!(await hasVaultEntry(SPACE, "dl-weg")) && loadDownloadEntryKey(SPACE, "dl-weg") === null,
+    "Ablage und Schlüssel des gelöschten Eintrags sind weg");
+  ok(await hasVaultEntry(SPACE, "dl-im-entstehen") && loadDownloadEntryKey(SPACE, "dl-im-entstehen") !== null,
+    "ein Eintrag ohne Lösch-Notiz (Upload im Entstehen) bleibt unberührt");
+
+  // D) Die Berechtigung lautet auf eine ALTE Schlüssel-Generation: kein
+  //    Schlüssel — und die heile Ablage wird nicht als „falsche Bytes" verworfen.
+  await reset(reader, { withEntitlement: true });
+  internalSaveSpaceRecord("download", boundEntry({ entryKeyId: "fk-neu", updatedAt: "2026-08-02T10:00:00.000Z" }));
+  await putVaultEntry(whole());
+  let stale = null;
+  try { await openBoundDownload(boundEntry({ entryKeyId: "fk-neu" })); } catch (e) { stale = e; }
+  ok(stale instanceof NoEntitlementError,
+    "eine Berechtigung auf eine ältere Schlüssel-Generation öffnet die neue Fassung nicht");
+  ok(await hasVaultEntry(SPACE, ENTRY), "und die Ablage bleibt dabei liegen");
   await clearOwnVault();
 }
 

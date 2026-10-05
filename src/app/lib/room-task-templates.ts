@@ -18,7 +18,7 @@
 import type { RoomTask, RoomTaskTemplate, RoomTaskTemplateItem } from '@/app/types';
 import { addRoomTask, type RoomTaskInput } from '@/app/lib/room-tasks';
 import { isRewardActiveForSpace } from '@/app/lib/room-tasks';
-import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { writeLocal, readLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 
 // ── Storage-Keys ────────────────────────────────────────────────────────────
 
@@ -37,6 +37,8 @@ function templatesKey(spaceId: string): LocalKey {
 interface SpaceMemberLite {
   deviceId: string;
   role: string;
+  /** Multi-role members carry the full list here (`role` is only the primary one). */
+  roles?: string[];
 }
 
 interface SpaceLite {
@@ -47,7 +49,8 @@ interface SpaceLite {
 
 function loadSpace(spaceId: string): SpaceLite | null {
   try {
-    const raw = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]') as SpaceLite[];
+    const raw = JSON.parse(readLocal(SPACES_KEY) ?? '[]') as SpaceLite[];
+    if (!Array.isArray(raw)) return null;
     return raw.find((s) => s && s.id === spaceId) ?? null;
   } catch {
     return null;
@@ -58,7 +61,9 @@ function loadSpace(spaceId: string): SpaceLite | null {
 
 export function loadTemplatesForSpace(spaceId: string): RoomTaskTemplate[] {
   try {
-    return JSON.parse(localStorage.getItem(templatesKey(spaceId)) ?? '[]') as RoomTaskTemplate[];
+    // Through the same door `saveTemplates` writes through (P16 shelf).
+    const parsed = JSON.parse(readLocal(templatesKey(spaceId)) ?? '[]');
+    return Array.isArray(parsed) ? (parsed as RoomTaskTemplate[]) : [];
   } catch {
     return [];
   }
@@ -233,10 +238,14 @@ function buildMembersByRole(space: SpaceLite | null): Map<string, string[]> {
   const map = new Map<string, string[]>();
   if (!space) return map;
   for (const m of space.members ?? []) {
-    if (!m?.deviceId || !m?.role) continue;
-    const list = map.get(m.role) ?? [];
-    list.push(m.deviceId);
-    map.set(m.role, list);
+    if (!m?.deviceId) continue;
+    // Every role of a multi-role member counts (same rule as `memberRoleList`).
+    const roles = Array.isArray(m.roles) && m.roles.length > 0 ? m.roles : (m.role ? [m.role] : []);
+    for (const role of new Set(roles)) {
+      const list = map.get(role) ?? [];
+      list.push(m.deviceId);
+      map.set(role, list);
+    }
   }
   // Gründer ohne members-Eintrag landet als 'founder' im Lookup — der Foundation-
   // Code hält den Gründer immer in members, aber zur Sicherheit hinzufügen.

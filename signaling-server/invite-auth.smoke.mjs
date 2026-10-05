@@ -147,8 +147,14 @@ async function deleteInvite(code, body) {
   const r = await fetch(`${BASE}/invite/${encodeURIComponent(code)}`, { method: 'DELETE', headers: JSON_H, body: JSON.stringify(body) });
   return { status: r.status, json: await r.json().catch(() => null) };
 }
+// 2945t: the lookup needs a proven session (the FSK gate must know who asks).
+// The looker-up is the stranger — an FSK-18 account that is not the founder,
+// i.e. the redeemer this endpoint is for.
+let lookupToken = null;
 async function getInviteStatus(code) {
-  const r = await fetch(`${BASE}/invite/${encodeURIComponent(code)}`);
+  const r = await fetch(`${BASE}/invite/${encodeURIComponent(code)}`, {
+    headers: lookupToken ? { 'x-session-token': lookupToken } : {},
+  });
   return r.status;
 }
 
@@ -164,7 +170,8 @@ try {
   // Anmelden, damit die Hand-Stufe in die Konto-Zeile wandert (1130a) — ohne das
   // läse der Alters-Riegel eine 0 und jede Antwort wäre 403 statt der geprüften.
   founderSocket = await online(TEST_PORT, founderIdent);
-  strangerSocket = await online(TEST_PORT, strangerIdent);
+  strangerSocket = await online(TEST_PORT, strangerIdent, { onAuthOk: (m) => { lookupToken = m.session_token ?? null; } });
+  if (!lookupToken) throw new Error('kein session_token aus auth_ok — Testaufbau kaputt');
   // Auch die gestuften Konten müssen sich einmal anmelden, sonst läse der
   // Riegel für sie eine 0 statt ihrer Stufe — die Vertauschung wäre dann für
   // alle gleich sichtbar und Block R träfe nicht mehr den echten Unterschied.
@@ -332,7 +339,8 @@ try {
     ).run('HHHHHH', SPACE_A, founderIdent.id, jetzt, jetzt);
 
     // Der Einlöser hat keinen Schlüssel des Ausstellers — `GET /invite/:code`
-    // bleibt darum offen. Für ihn ändert sich durch den Umbau nichts.
+    // braucht ihn nicht. Für ihn ändert sich durch den Umbau nichts. (2945t:
+    // he needs his own proven session, though — see `getInviteStatus`.)
     assertEq(await getInviteStatus('HHHHHH'), 200, 'P1 Alt-Code (ohne Signatur entstanden) ist einlösbar');
 
     // Die alte Hülle schweigt: last_heartbeat rückt nicht nach, die Frist läuft ab.

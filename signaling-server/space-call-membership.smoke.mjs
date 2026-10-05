@@ -306,17 +306,15 @@ async function run() {
       assertTrue(!log.some(m => m.type === 'space_call_error'), 'KEINE Auskunft erwartet');
     });
 
-    // …und die Tür von 1133n steht weiter. Sie wird jetzt nur noch von einem
-    // ZUGEHÖRIGEN erreicht, und im Fail-open-Fenster ist das genau einer: der
-    // Gründer (über den Anker aufgelöst). Ohne diese Zeile wäre der Rückfall auf
-    // die ganze Menge nach 1660 unbelegt — der Lauf misst dann nur noch den
-    // neuen Riegel und der alte könnte still ausgebaut werden.
-    await check('1133n: die Tür steht weiter — Zugehöriger trifft im Fenster auf die ganze Menge', async () => {
+    // 2945at: im Fenster ohne Allowlist erreicht nur der GRÜNDER (über den
+    // Anker aufgelöst) diese Stelle — den Fremden hält 1660 schon eine Tür
+    // früher draußen. Eine Alters-Sperre träfe hier also nur noch den Gründer
+    // im Anruf des eigenen Hauses (der Erwachsene, der ein Kinder-Haus führt);
+    // 2945ai: wer drin ist, bleibt drin. Darum: er kommt hinein.
+    await check('2945at: Kinder-Haus OHNE Allowlist → erwachsener GRÜNDER kommt in den eigenen Anruf', async () => {
       const log = await joinCall(KID_SPACE, founder, { signed: true });
-      const err = log.find(m => m.type === 'space_call_error');
-      assertTrue(!!err, 'space_call_error erwartet');
-      assertEq(err.error, 'fsk_zu_niedrig', 'error');
-      assertTrue(!log.some(m => m.type === 'space_call_joined'), 'KEIN Join erwartet');
+      assertTrue(log.some(m => m.type === 'space_call_joined'), 'space_call_joined erwartet');
+      assertTrue(!log.some(m => m.type === 'space_call_error'), 'kein Fehler erwartet');
     });
 
     // Gegenprobe, dass 1133h dabei NICHT zurückgedreht ist: sobald die Allowlist

@@ -185,11 +185,16 @@ async function run() {
   // Anker-Weg am Alters-Riegel) und sein Haus verankert sein.
   const founderIdentity = await generateIdentity();
   const FOUNDER = founderIdentity.deviceId;
+  // The member pool (see below) — created before the start, because 2945o
+  // gates every anchored house by its level ({18}): the members need a level
+  // from the manual list, which the server reads at start.
+  const mitgliedsVorrat = [];
+  for (let i = 0; i < 32; i++) mitgliedsVorrat.push(await generateIdentity());
 
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
     env: {
       ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
-      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [FOUNDER]: 18 }),
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify(Object.fromEntries([FOUNDER, ...mitgliedsVorrat.map((m) => m.deviceId)].map((id) => [id, 18]))),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -239,8 +244,6 @@ async function run() {
     // Der Vorrat ist bewusst knapp bemessen und wirft, wenn er leer ist: ein
     // stilles Nachlegen machte aus einem vergessenen Mitglied wieder das
     // unbegrenzte Warten von oben.
-    const mitgliedsVorrat = [];
-    for (let i = 0; i < 32; i++) mitgliedsVorrat.push(await generateIdentity());
     const naechstesMitglied = () => {
       const m = mitgliedsVorrat.shift();
       if (!m) throw new Error('Mitglieds-Vorrat leer — mehr Beitritte als publizierte Anwesende (1660)');

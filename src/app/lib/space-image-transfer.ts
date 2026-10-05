@@ -19,7 +19,16 @@
  * BESTEHENDEN lokalen Stores (Appearance-localStorage bzw. Emoji-Store) — die
  * gesamte Render-Logik bleibt unangetastet, localStorage ist der Cache.
  * Fehlversuche (keine Brücke online, Netz) lassen den Loaded-Merker stehen,
- * sodass der nächste Anstoß (Sync, Haus-Liste-Mount) erneut versucht.
+ * sodass der nächste Anstoß (Sync, Haus-Liste-Mount) erneut versucht — mit
+ * wachsendem Abstand pro storageKey (in-memory). Ein Stand, der dauerhaft
+ * scheitert (Entschlüsselung, Größen-Deckel, verworfener Inhalt), wird als
+ * `iconFailedKey`/`emojiFailedKey` vermerkt und erst mit einer neuen Ref
+ * wieder versucht.
+ *
+ * Löschen: Beim Ersetzen/Entfernen wird das alte Objekt NUR gelöscht, wenn
+ * dieses Gerät es selbst hochgeladen hat (`ownKeys` im Ref-Store). Eine per
+ * Sync empfangene Ref ist vom Sender bestimmt und wird nie gelöscht (sonst
+ * könnte sie ein fremdes Haus-Objekt treffen); deren Bytes bleiben als Waise.
  *
  * Emojis reisen als EIN Bündel-Objekt (JSON aller Emojis, verschlüsselt):
  * der Picker zeigt immer alle auf einmal, und pro Objekt kostet der Relay-Weg
@@ -59,6 +68,9 @@ import {
 import {
   loadSpaceImageRefs,
   saveSpaceImageRefs,
+  rememberOwnImageKey,
+  isOwnImageKey,
+  forgetOwnImageKey,
   MAX_ENCRYPTED_IMAGE_BYTES,
   MAX_ENCRYPTED_BUNDLE_BYTES,
   type SpaceImageRef,
@@ -85,6 +97,7 @@ async function uploadEncryptedBlob(
   // Weg A/B: client-direkt in den Haus-Anhang-Speicher (kein Byte über den Server).
   let storageKey = `${SPACE_IMAGE_STORAGE_PREFIX}/${spaceId}/${imageId}`;
   let provider: string | undefined;
+  let folderId: string | undefined;
   const direct = await uploadAttachmentDirect({
     spaceId,
     storageKey,
@@ -95,6 +108,7 @@ async function uploadEncryptedBlob(
   if (direct) {
     storageKey = direct.storageKey;
     provider = direct.provider;
+    folderId = direct.folderId;
   } else {
     // Plattform-Fallback: Server-signierte URL zum Plattform-Eimer (Modell b,
     // wie beim Aufgaben-Nachweis — bricht im Testfenster nicht).
@@ -107,10 +121,13 @@ async function uploadEncryptedBlob(
     });
     if (!putRes.ok) throw new Error(`space-image upload PUT failed (${putRes.status})`);
   }
+  // Local record: only keys in here may ever be deleted by this device.
+  rememberOwnImageKey(spaceId, storageKey);
 
   return {
     storageKey,
     provider,
+    folderId,
     keyB64: await exportKeyB64(key),
     ivB64: bytesToBase64(iv),
     size: ciphertext.byteLength,
@@ -187,15 +204,33 @@ export function dropEmojiBundleRef(spaceId: string, actorDeviceId: string) {
   saveSpaceImageRefs(spaceId, { ...entry, emojiBundle: undefined, emojiLoadedKey: undefined });
 }
 
-/** Altes Objekt best-effort räumen — direkt (Brücke) oder Plattform-Delete. */
+/**
+ * Altes Objekt best-effort räumen — direkt (Brücke) oder Plattform-Delete.
+ * Only keys THIS device uploaded (local `ownKeys` record): a ref received via
+ * sync is sender-controlled and is never deleted, it may point at any object
+ * of the house. Its bytes stay as an orphan.
+ */
 async function deleteSpaceImage(spaceId: string, ref: SpaceImageRef, actorDeviceId: string) {
+  if (!isOwnImageKey(spaceId, ref.storageKey)) return;
   try {
     if (ref.provider) {
-      await deleteAttachmentDirect({ spaceId, provider: ref.provider, storageKey: ref.storageKey });
+      const done = await deleteAttachmentDirect({
+        spaceId, provider: ref.provider, storageKey: ref.storageKey, folderId: ref.folderId,
+      });
+      if (!done) return; // kein Direkt-Adapter hier — Merker behalten, Waise bleibt
     } else {
       await deleteFromBucket(actorDeviceId, ref.storageKey);
     }
+    forgetOwnImageKey(spaceId, ref.storageKey);
   } catch { /* Best-Effort — Referenz ist weg, verwaiste Bytes sind verschmerzbar */ }
+}
+
+/**
+ * A failure that will repeat for this exact ref (bad key/iv, size cap,
+ * rejected content). Marked per storageKey and not retried until the ref changes.
+ */
+class PermanentImageError extends Error {
+  constructor(msg: string) { super(msg); this.name = 'PermanentImageError'; }
 }
 
 // ── Download + Entschlüsselung (Empfänger-Seite) ────────────────────────────
@@ -217,11 +252,12 @@ async function downloadEncryptedBlob(
       mimeType: 'application/octet-stream',
       size: ref.size,
       requesterDeviceId: viewerDeviceId,
+      folderId: ref.folderId,
     });
     if (!blob) return null;
     // Böswillige Ref könnte eine kleine size deklarieren und ein großes Objekt
     // dahinterlegen — die tatsächliche Länge gegen den harten Deckel prüfen.
-    if (blob.size > hardCap) throw new Error(`space-image blob exceeds cap (${blob.size} > ${hardCap})`);
+    if (blob.size > hardCap) throw new PermanentImageError(`space-image blob exceeds cap (${blob.size} > ${hardCap})`);
     ciphertext = await blob.arrayBuffer();
   } else {
     const url = await getPresignedDownloadUrl(viewerDeviceId, ref.storageKey);
@@ -232,9 +268,14 @@ async function downloadEncryptedBlob(
     // (ensureSpaceImagesLoaded feuert automatisch bei jedem Sync).
     ciphertext = await readCapped(res, hardCap);
   }
-  const key = await importKeyB64(ref.keyB64);
-  const iv = base64ToBytes(ref.ivB64);
-  return decryptBlob(ciphertext, key, iv);
+  try {
+    const key = await importKeyB64(ref.keyB64);
+    const iv = base64ToBytes(ref.ivB64);
+    return await decryptBlob(ciphertext, key, iv);
+  } catch (err) {
+    // Wrong key/iv or tampered bytes: the same ref fails the same way next time.
+    throw new PermanentImageError(`space-image decrypt failed: ${String(err)}`);
+  }
 }
 
 /**
@@ -247,7 +288,7 @@ async function readCapped(res: Response, hardCap: number): Promise<ArrayBuffer> 
   const reader = res.body?.getReader?.();
   if (!reader) {
     const buf = await res.arrayBuffer();
-    if (buf.byteLength > hardCap) throw new Error(`space-image body exceeds cap (${buf.byteLength} > ${hardCap})`);
+    if (buf.byteLength > hardCap) throw new PermanentImageError(`space-image body exceeds cap (${buf.byteLength} > ${hardCap})`);
     return buf;
   }
   const chunks: Uint8Array[] = [];
@@ -259,7 +300,7 @@ async function readCapped(res: Response, hardCap: number): Promise<ArrayBuffer> 
       total += value.byteLength;
       if (total > hardCap) {
         await reader.cancel();
-        throw new Error(`space-image body exceeds cap (> ${hardCap})`);
+        throw new PermanentImageError(`space-image body exceeds cap (> ${hardCap})`);
       }
       chunks.push(value);
     }
@@ -286,69 +327,138 @@ function bytesToDataUrl(bytes: Uint8Array, mime: string): string {
 
 // In-flight-Guard: pro Haus höchstens EIN laufender Nachlade-Vorgang —
 // SpacesScreen-Mount, Spaces-Änderung und Sync-Empfang können sich überlappen.
+// A call that arrives while a run is in flight sets `rerun`: the running pass
+// may have read the refs before the newer ref landed, so it runs once more
+// afterwards instead of dropping the newer state until the next sync.
 const inflight = new Map<string, Promise<void>>();
+const rerun = new Set<string>();
+
+// Transient failures (no bridge, network): retry with a growing gap per
+// storageKey (1 min, doubling, max 1 h) instead of on every sync. In memory
+// only — an app restart tries again at once.
+const RETRY_BASE_MS = 60_000;
+const RETRY_MAX_MS = 60 * 60_000;
+const backoff = new Map<string, { failures: number; notBefore: number }>();
+
+function mayTry(storageKey: string): boolean {
+  const b = backoff.get(storageKey);
+  return !b || Date.now() >= b.notBefore;
+}
+
+function noteTransientFailure(storageKey: string) {
+  const failures = (backoff.get(storageKey)?.failures ?? 0) + 1;
+  const gap = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** (failures - 1));
+  backoff.set(storageKey, { failures, notBefore: Date.now() + gap });
+}
+
+/** Mark a ref as failed for good — only while it is still the current ref. */
+function markFailed(spaceId: string, kind: 'icon' | 'emoji', storageKey: string) {
+  const latest = loadSpaceImageRefs(spaceId);
+  if (kind === 'icon' && latest.icon?.storageKey === storageKey) {
+    saveSpaceImageRefs(spaceId, { ...latest, iconFailedKey: storageKey });
+  } else if (kind === 'emoji' && latest.emojiBundle?.storageKey === storageKey) {
+    saveSpaceImageRefs(spaceId, { ...latest, emojiFailedKey: storageKey });
+  }
+}
+
+/** One pass over icon + bundle. Returns true if a ref was superseded meanwhile. */
+async function loadImagesOnce(spaceId: string, viewerDeviceId: string): Promise<boolean> {
+  let superseded = false;
+  const entry = loadSpaceImageRefs(spaceId);
+  const icon = entry.icon;
+
+  if (icon && entry.iconLoadedKey !== icon.storageKey && entry.iconFailedKey !== icon.storageKey
+    && mayTry(icon.storageKey)) {
+    try {
+      const plain = await downloadEncryptedBlob(spaceId, icon, viewerDeviceId, MAX_ENCRYPTED_IMAGE_BYTES);
+      if (!plain) {
+        noteTransientFailure(icon.storageKey);
+      } else {
+        const dataUrl = bytesToDataUrl(new Uint8Array(plain), icon.mime);
+        // Ref-Eintrag frisch lesen — der Store kann sich während des Downloads
+        // geändert haben (neuer Sync mit neuer/entfernter Ref). NUR schreiben,
+        // wenn die geladene Ref noch die aktuelle ist: sonst schriebe ein
+        // langsamer i1-Download ein längst durch i2 ersetztes (oder ganz
+        // entferntes) Bild zurück. Bei Nicht-Übereinstimmung: neuer Durchlauf.
+        const latest = loadSpaceImageRefs(spaceId);
+        if (latest.icon?.storageKey !== icon.storageKey) {
+          superseded = true;
+        } else if (icon.mime.startsWith('image/') && dataUrl.length <= APPEARANCE_IMAGE_MAX_CHARS) {
+          // Annahme-Grenzen wie beim Inline-Empfang (sanitizeAppearance):
+          // nur image/* in begrenzter Größe.
+          const app = loadAppearance(spaceId);
+          saveAppearance(spaceId, { ...app, icon: { type: 'image', value: dataUrl } });
+          saveSpaceImageRefs(spaceId, { ...latest, iconLoadedKey: icon.storageKey });
+          backoff.delete(icon.storageKey);
+          // Appearance hat kein eigenes Changed-Event — die Haus-Liste hängt
+          // am Spaces-Event; feuern, damit das Icon sofort erscheint.
+          notifySpacesChanged();
+        } else {
+          // Rejected content does not change on the next download.
+          markFailed(spaceId, 'icon', icon.storageKey);
+        }
+      }
+    } catch (err) {
+      if (err instanceof PermanentImageError) markFailed(spaceId, 'icon', icon.storageKey);
+      else noteTransientFailure(icon.storageKey);
+      console.warn('[space-image] Icon-Nachladen fehlgeschlagen:', err);
+    }
+  }
+
+  const now = loadSpaceImageRefs(spaceId);
+  const bundle = now.emojiBundle;
+  if (bundle && now.emojiLoadedKey !== bundle.storageKey && now.emojiFailedKey !== bundle.storageKey
+    && mayTry(bundle.storageKey)) {
+    try {
+      const plain = await downloadEncryptedBlob(spaceId, bundle, viewerDeviceId, MAX_ENCRYPTED_BUNDLE_BYTES);
+      if (!plain) {
+        noteTransientFailure(bundle.storageKey);
+      } else {
+        let list: unknown;
+        try { list = JSON.parse(new TextDecoder().decode(plain)); }
+        catch { throw new PermanentImageError('space-image: emoji bundle is not JSON'); }
+        // Wie beim Icon: nur übernehmen, wenn die geladene Bündel-Ref noch die
+        // aktuelle ist (sonst ersetzte ein veralteter Stand die frischeren Emojis).
+        const latest = loadSpaceImageRefs(spaceId);
+        if (latest.emojiBundle?.storageKey !== bundle.storageKey) {
+          superseded = true;
+        } else {
+          // Härtung wie beim Inline-Empfang: Shortcode/Mime/Größe, Anzahl gekappt.
+          replaceCustomEmojis(spaceId, sanitizeCustomEmojis(list, spaceId));
+          saveSpaceImageRefs(spaceId, { ...latest, emojiLoadedKey: bundle.storageKey });
+          backoff.delete(bundle.storageKey);
+        }
+      }
+    } catch (err) {
+      if (err instanceof PermanentImageError) markFailed(spaceId, 'emoji', bundle.storageKey);
+      else noteTransientFailure(bundle.storageKey);
+      console.warn('[space-image] Emoji-Bündel-Nachladen fehlgeschlagen:', err);
+    }
+  }
+  return superseded;
+}
 
 /**
  * Sorgt dafür, dass Icon + Emojis dieses Hauses den im Ref-Store hinterlegten
  * Stand erreichen: lädt fehlende/veränderte Stände nach, entschlüsselt,
  * validiert (dieselben Annahme-Grenzen wie der frühere Inline-Empfang) und
- * schreibt in die bestehenden Stores. Still bei „keine Brücke online" — der
- * nächste Aufruf versucht es erneut. Fire-and-forget-fähig.
+ * schreibt in die bestehenden Stores. Still bei „keine Brücke online" — ein
+ * späterer Aufruf versucht es erneut (mit wachsendem Abstand). Fire-and-forget-fähig.
  */
 export function ensureSpaceImagesLoaded(spaceId: string, viewerDeviceId: string): Promise<void> {
   const running = inflight.get(spaceId);
-  if (running) return running;
+  if (running) {
+    rerun.add(spaceId);
+    return running;
+  }
   const p = (async () => {
-    const entry = loadSpaceImageRefs(spaceId);
-
-    if (entry.icon && entry.iconLoadedKey !== entry.icon.storageKey) {
-      try {
-        const plain = await downloadEncryptedBlob(spaceId, entry.icon, viewerDeviceId, MAX_ENCRYPTED_IMAGE_BYTES);
-        if (plain) {
-          const dataUrl = bytesToDataUrl(new Uint8Array(plain), entry.icon.mime);
-          // Ref-Eintrag frisch lesen — der Store kann sich während des Downloads
-          // geändert haben (neuer Sync mit neuer/entfernter Ref). NUR schreiben,
-          // wenn die geladene Ref noch die aktuelle ist: sonst schriebe ein
-          // langsamer i1-Download ein längst durch i2 ersetztes (oder ganz
-          // entferntes) Bild zurück. Bei Nicht-Übereinstimmung nichts tun — der
-          // nächste ensure-Lauf (Sync/Mount) holt den dann-aktuellen Stand.
-          const latest = loadSpaceImageRefs(spaceId);
-          const stillCurrent = latest.icon?.storageKey === entry.icon.storageKey;
-          // Annahme-Grenzen wie beim Inline-Empfang (sanitizeAppearance):
-          // nur image/* in begrenzter Größe.
-          if (stillCurrent && entry.icon.mime.startsWith('image/') && dataUrl.length <= APPEARANCE_IMAGE_MAX_CHARS) {
-            const app = loadAppearance(spaceId);
-            saveAppearance(spaceId, { ...app, icon: { type: 'image', value: dataUrl } });
-            saveSpaceImageRefs(spaceId, { ...latest, iconLoadedKey: entry.icon.storageKey });
-            // Appearance hat kein eigenes Changed-Event — die Haus-Liste hängt
-            // am Spaces-Event; feuern, damit das Icon sofort erscheint.
-            notifySpacesChanged();
-          }
-        }
-      } catch (err) {
-        console.warn('[space-image] Icon-Nachladen fehlgeschlagen:', err);
-      }
+    // Bounded: a ref that keeps changing under us cannot spin forever.
+    for (let pass = 0; pass < 4; pass++) {
+      rerun.delete(spaceId);
+      const superseded = await loadImagesOnce(spaceId, viewerDeviceId);
+      if (!superseded && !rerun.has(spaceId)) break;
     }
-
-    const bundle = loadSpaceImageRefs(spaceId).emojiBundle;
-    if (bundle && loadSpaceImageRefs(spaceId).emojiLoadedKey !== bundle.storageKey) {
-      try {
-        const plain = await downloadEncryptedBlob(spaceId, bundle, viewerDeviceId, MAX_ENCRYPTED_BUNDLE_BYTES);
-        if (plain) {
-          const list = JSON.parse(new TextDecoder().decode(plain));
-          // Wie beim Icon: nur übernehmen, wenn die geladene Bündel-Ref noch die
-          // aktuelle ist (sonst ersetzte ein veralteter Stand die frischeren Emojis).
-          const latest = loadSpaceImageRefs(spaceId);
-          if (latest.emojiBundle?.storageKey !== bundle.storageKey) return;
-          // Härtung wie beim Inline-Empfang: Shortcode/Mime/Größe, Anzahl gekappt.
-          replaceCustomEmojis(spaceId, sanitizeCustomEmojis(list, spaceId));
-          saveSpaceImageRefs(spaceId, { ...latest, emojiLoadedKey: bundle.storageKey });
-        }
-      } catch (err) {
-        console.warn('[space-image] Emoji-Bündel-Nachladen fehlgeschlagen:', err);
-      }
-    }
-  })().finally(() => { inflight.delete(spaceId); });
+  })().finally(() => { inflight.delete(spaceId); rerun.delete(spaceId); });
   inflight.set(spaceId, p);
   return p;
 }

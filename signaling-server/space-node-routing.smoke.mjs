@@ -40,6 +40,13 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
 // Hand-Freischaltung, sonst scheitert schon der Anker-Weg am Alters-Riegel.
 const founderIdentity = await generateDaemonIdentity();
 const FOUNDER = await deriveDeviceId(founderIdentity.publicKeyJwk);
+// 2945o: every anchored house is gated by its level ({18}) — the sender and
+// the sync sender need a level from the manual list, read at start, so they
+// are created here instead of further down.
+const senderIdentity = await generateDaemonIdentity();
+const syncIdentity = await generateDaemonIdentity();
+const SENDER_ID = await deriveDeviceId(senderIdentity.publicKeyJwk);
+const SYNC_SENDER_ID = await deriveDeviceId(syncIdentity.publicKeyJwk);
 
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
   env: {
@@ -48,7 +55,7 @@ const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
     PORT: TEST_PORT,
     NODE_ENV: 'test',
     S3_BUCKET: '',
-    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [FOUNDER]: 18 }),
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [FOUNDER]: 18, [SENDER_ID]: 18, [SYNC_SENDER_ID]: 18 }),
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -280,8 +287,7 @@ async function run() {
   // Sender in Schritt 7 nicht mehr in die Meta-Leitung, und der Knoten-Fan-Out
   // — der Gegenstand dieses Laufs — bekäme nichts zu tun. Der Fehlschlag sähe
   // dabei aus wie ein kaputtes Knoten-Routing, ist aber der Absender.
-  const senderIdentity = await generateDaemonIdentity();
-  const senderId = await deriveDeviceId(senderIdentity.publicKeyJwk);
+  const senderId = SENDER_ID;
   await publiziereAnwesenheitsListe(BASE, SPACE_ID, FOUNDER, founderIdentity, [senderId]);
   const { ws: sender } = await signedUserAuthCapture(senderId, senderIdentity);
 
@@ -341,11 +347,13 @@ async function run() {
   // — 8. POST /space-sync fan-outed nur an Haus-weiten Knoten —
   publicChatMsgs.haus.length = 0;
   publicChatMsgs.disney.length = 0;
-  const targetUser = 'aid-target-offline';
+  // 2945o: the target must be allowed the house's traffic (level {18}) — the
+  // server drops a sync to a target below it before any fan-out. The sender of
+  // step 7 (FSK 18, member) is such a target.
+  const targetUser = SENDER_ID;
   // 240e: /space-sync verlangt jetzt den Session-Token (fail-closed). Signierten
   // Absender anmelden, Token abholen, mitschicken. SYNC_SENDER ist nicht gebannt.
-  const syncIdentity = await generateDaemonIdentity();
-  const SYNC_SENDER = await deriveDeviceId(syncIdentity.publicKeyJwk);
+  const SYNC_SENDER = SYNC_SENDER_ID;
   const { ws: syncWs, sessionToken } = await signedUserAuthCapture(SYNC_SENDER, syncIdentity);
   assertTrue(!!sessionToken, 'space-sync sender got session_token');
   res = await fetch(`${BASE}/space-sync`, {

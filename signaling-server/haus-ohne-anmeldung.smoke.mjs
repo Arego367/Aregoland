@@ -303,7 +303,10 @@ async function run() {
       // `fremd` bekommt sie ebenfalls — sonst fiele sein Verzeichnis-Versuch
       // unten schon am Alters-Riegel (`space:publish`, FSK 16) und der Fall
       // wäre grün, ohne den geprüften Riegel je berührt zu haben.
-      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [founder.deviceId]: 18, [fremd.deviceId]: 18 }),
+      // 2945o: every anchored house is gated by its level ({18} here) — the
+      // member and the channel reader need a level too, or the house rooms
+      // would cut them for their age instead of for the rule measured here.
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [founder.deviceId]: 18, [fremd.deviceId]: 18, [member.deviceId]: 18, [nurKanal.deviceId]: 18 }),
       // 1617 Schritt E: Ein Haus wechselt den Gründer seither NUR über den
       // Übertragungs-Antrag ([[6.117]]), und der braucht eine Freigabe von
       // Hand. R6 unten fährt genau diesen Weg — dafür das Token.

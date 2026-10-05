@@ -581,8 +581,10 @@ export const EXPORT_TABELLEN = {
     // ohnehin nur deine eigenen Anfragen) — öffentliches Schlüssel-Material
     // deines Geräts, genau wie `public_key` bei den Haus-Knoten, also drin.
     // `response_bundle` ist das des Gründers und fällt nach Maßstab 2 weg.
+    // 2945ak: `via_guardian` — ob deine Anfrage über deinen Verwalter kam. Das
+    // ist ein Merkmal DEINER Anfrage (der Gründer sieht es nie), also drin.
     spalten: ['id', 'user_id', 'user_name', 'space_id', 'status', 'erstellt_am',
-      'response_action', 'beantwortet_am', 'user_bundle'],
+      'response_action', 'beantwortet_am', 'user_bundle', 'via_guardian'],
     weggelassen: {
       gruender_id: 'Kennung eines anderen Menschen (der Gründer des Hauses). Welches Haus du angefragt hast, steht dabei.',
       sealed: 'Verschlüsselte Hülle — der Server kann sie nicht lesen.',

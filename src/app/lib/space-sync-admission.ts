@@ -38,7 +38,10 @@
  *     beim Absenden hinterlegt hat (`savePendingRequest`), bzw. der Wunsch, der
  *     beim Kind unter FSK 12 auf die Verwalter-Zustimmung wartet
  *     (`hasSpaceJoinWish`). Genau der Anker, den 1157 schon für die
- *     Beitritts-Zusage benutzt.
+ *     Beitritts-Zusage benutzt. The intent is bound to the founder that was
+ *     asked (`ownJoinFounderId`): only that device or a sibling its own
+ *     account key vouches for carries the first sync, and the caller anchors
+ *     the founder to it instead of to the body's `founderId`.
  *  2. MEIN EIGENES KONTO IST DRIN — im eingehenden Roster steht ein Mitglied,
  *     dessen konto-signierte Geräte-Liste (1221) MEIN Gerät aufführt und die
  *     gegen MEINEN Konto-Schlüssel aufgeht. Das ist die Verfassung „ich bin auf
@@ -102,6 +105,12 @@ export type SpaceSyncAdmissionReason =
 export interface SpaceSyncAdmission {
   ok: boolean;
   reason: SpaceSyncAdmissionReason;
+  /**
+   * Set with `own-join-intent`: the founder this device itself asked. The
+   * caller anchors the first sync's founder to it instead of trusting the
+   * `founderId` in the body.
+   */
+  anchoredFounderId?: string;
 }
 
 export interface SpaceSyncAdmissionInput {
@@ -122,6 +131,14 @@ export interface SpaceSyncAdmissionInput {
   incomingMembers: readonly { deviceId: string; memberDevices?: SpaceMemberDevices }[] | undefined;
   /** Habe ich für dieses Haus selbst einen Beitritt angestoßen? */
   hasOwnJoinIntent: boolean;
+  /**
+   * The founder this device asked when it sent its own join request — taken
+   * from the local request mark (`PendingJoinRequest.gruender_id`) or, for a
+   * child's wish, from the server-held answer row. Only a sync from THIS
+   * device (or a proven sibling of it) carries a first sync on the join
+   * intent; an intent without a known founder carries nothing.
+   */
+  ownJoinFounderId?: string;
   now?: number;
 }
 
@@ -169,7 +186,22 @@ export async function admitSpaceSync(input: SpaceSyncAdmissionInput): Promise<Sp
 
   // ── Erstbezug: kein lokaler Stand, also kein Roster zum Prüfen ────────────
   // Zugemacht statt aufgemacht — es zählt nur, was ICH in der Hand habe.
-  if (input.hasOwnJoinIntent) return { ok: true, reason: "own-join-intent" };
+  // The intent only carries a sync from the founder this device asked (or a
+  // sibling device the founder's own account key vouches for). Without that
+  // binding any stranger who knows the space id could deliver the first sync
+  // and plant himself as the founder of this device's copy.
+  const askedFounder = input.hasOwnJoinIntent ? (input.ownJoinFounderId ?? "") : "";
+  if (askedFounder) {
+    if (sender === askedFounder) {
+      return { ok: true, reason: "own-join-intent", anchoredFounderId: askedFounder };
+    }
+    const founderEntry = (input.incomingMembers ?? []).find(m => m?.deviceId === askedFounder);
+    const proof = founderEntry?.memberDevices;
+    if (proof && Array.isArray(proof.devices) && proof.devices.some(d => d?.deviceId === sender)
+      && await verifyMemberDevices(input.spaceId, askedFounder, proof, input.now)) {
+      return { ok: true, reason: "own-join-intent", anchoredFounderId: askedFounder };
+    }
+  }
 
   const myAccountKey = canonicalPublicKey(input.myAccountKeyJwk);
   if (input.myDeviceId && myAccountKey) {

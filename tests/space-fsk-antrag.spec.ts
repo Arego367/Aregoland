@@ -172,27 +172,25 @@ test('der Stand des Hauses steht als Text da', async ({ page }) => {
   console.log('✓ der geltende Stand steht als Satz da');
 });
 
-test('das ANHEBEN der unteren Grenze fragt vorher, das Senken der oberen nicht', async ({ page }) => {
+test('2945ai: weder Anheben noch Senken fragt vorher', async ({ page }) => {
   test.setTimeout(60_000);
   await seedAndOpenFskSection(page, [0, 6, 12]);
 
-  // Das Haus steht auf {12}. Untere Grenze auf 16 heben → ein Mitglied unter 16
-  // verliert den Verkehr, also wird gefragt.
+  // Das Haus steht auf {12}. Untere Grenze auf 16 heben: seit 2945ai fällt
+  // dabei niemand heraus (wer im Haus ist, bleibt — Aras 2943af), also keine
+  // Rückfrage. Die frühere Frage samt Satz ist ganz weg.
   await waehle(page, abFeld(page), 'FSK 16');
   await waehle(page, bisFeld(page), 'FSK 18 · Erwachsene');
   await page.getByRole('button', { name: 'Übernehmen' }).click();
-  await expect(page.getByText('Dein Haus erst ab 16?')).toBeVisible();
-  await expect(page.getByText(/Mitglieder unter 16 kommen dann nicht mehr herein/)).toBeVisible();
-  await page.getByRole('button', { name: 'Abbrechen' }).click();
-  await expect(page.getByText('Dein Haus erst ab 16?')).toHaveCount(0);
+  await expect(page.getByText(/Dein Haus erst ab/)).toHaveCount(0);
+  await expect(page.getByText(/kommen dann nicht mehr herein/)).toHaveCount(0);
 
-  // Die Gegenrichtung: untere Grenze SENKEN kostet niemanden etwas — kein Dialog.
-  // Ohne diesen Fall bewiese der obige nur, dass es überhaupt einen Dialog gibt.
+  // Die Gegenrichtung wie bisher: Senken fragt ebenfalls nicht.
   await waehle(page, abFeld(page), 'FSK 0');
   await waehle(page, bisFeld(page), 'FSK 12');
   await page.getByRole('button', { name: 'Übernehmen' }).click();
   await expect(page.getByText(/Dein Haus erst ab/)).toHaveCount(0);
-  console.log('✓ Dialog nur beim Anheben, nicht beim Senken');
+  console.log('✓ kein Dialog in beide Richtungen');
 });
 
 test('der Antrag trägt keine Stufen-Wahl mehr', async ({ page }) => {

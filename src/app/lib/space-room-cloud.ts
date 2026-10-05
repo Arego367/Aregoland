@@ -16,19 +16,16 @@
  *     das Speicher-Geheimnis hält, kann kein Mitglied die Rechte umgehen — genau
  *     deshalb hängt das Rechte-Modell an Weg B (CEO 524bt/524bk).
  *
- * WICHTIG zur Wirksamkeit (ehrlich dokumentiert, kein Versprechen in der App —
- * Aras 524bq): Die Durchsetzung wird erst material, sobald das Mitglied→Brücke-Relay
- * (524ca, noch nicht gebaut) die Identität des ANFRAGENDEN Mitglieds bis an die
- * Brücke trägt. HEUTE überträgt die Brücke nur ihre EIGENEN Dateien (524bv,
- * Brücke-direkt); ein Nicht-Brücken-Gerät hat kein Geheimnis und fällt auf den
- * Server-Proxy zurück. `evaluateRoomCloudAccess` lässt darum ein Brücken-Gerät
- * (und einen fehlenden/eigenen Anfrager = self) immer durch — der Wächter ist schon
- * an der Operation verdrahtet (`uploadBlobToSpaceChain` / `fetchSpaceCloudBlobDirect`
- * in `space-cloud-api.ts`), 524ca reicht nur noch die echte Anfrager-Id hinein.
+ * Wirksamkeit: das Mitglied→Brücke-Relay (`space-cloud-relay.ts`) trägt die
+ * beglaubigte Absender-Id des ANFRAGENDEN Mitglieds bis an die Brücke; dort ruft es
+ * `evaluateRoomCloudAccess` vor jeder Operation. Ein fehlender/eigener Anfrager
+ * (= self, die Brücke überträgt ihre eigene Datei) und ein Brücken-Gerät kommen
+ * immer durch; jeder andere muss aktuelles Mitglied des Hauses sein.
  */
 
 import { loadIdentity } from "@/app/auth/identity";
 import { loadSpaces, saveSpaces, type Room, memberHasDevice } from "@/app/lib/spaces-domain";
+import { isSpaceMemberDevice } from "@/app/lib/space-member-gate";
 import {
   readSpaceRecord,
   readSpaceRecords,
@@ -53,13 +50,6 @@ import {
 } from "@/app/lib/space-room-rights-sync";
 
 // ── 1) Raum↔Ordner-Zuordnung ──────────────────────────────────────────────────
-
-/** Die Ordner-Id, die einem Raum zugewiesen ist, oder `null`. */
-export function getRoomCloudFolderId(spaceId: string, roomId: string): string | null {
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  const room = space?.rooms?.find((r) => r.id === roomId);
-  return room?.cloudFolderId ?? null;
-}
 
 /**
  * Einem Raum einen (Top-Level-)Ordner der Haus-Wolke zuweisen oder die Zuordnung
@@ -152,8 +142,10 @@ export interface RoomCloudAccessResult {
   reason:
     | 'bridge'          // Anfrager ist ein Brücken-Gerät (Gründer/Verwalter) → verwaltet
     | 'self'            // keine Anfrager-Id → eigene Operation der Brücke
-    | 'no-room'         // Ordner gehört zu keinem Raum → kein Raum-Gate
+    | 'no-room'         // Ordner gehört zu keinem Raum → alle aktuellen Mitglieder
     | 'granted'         // Mitglied hat das Recht für diese Operation
+    | 'not-member'      // Anfrager ist kein aktuelles Mitglied des Hauses
+    | 'unknown-folder'  // Ordner-Kette hier nicht auflösbar → fail-closed
     | 'denied';         // Mitglied hat das Recht nicht (bzw. kein Record)
   /** Der aufgelöste Raum, falls der Ordner einem zugewiesen ist. */
   roomId: string | null;
@@ -173,17 +165,23 @@ function opGranted(rights: { canSee: boolean; canUpload: boolean; canDelete: boo
  *
  *  - Kein/eigener Anfrager (`requesterDeviceId` leer oder = eigenes Gerät) → erlaubt
  *    (`self`): die Brücke überträgt ihre eigene Datei (heutiger 524bv-Fall).
+ *  - Anfrager ist KEIN aktuelles Mitglied des Hauses (Gründer, Mitglied oder
+ *    Geschwister-Gerät) → verweigert (`not-member`). Vorher kam jeder mit einer
+ *    libsignal-Leitung, der eine Ordner-Id kannte, auf raumlosen Ordnern durch —
+ *    auch ein Hinausgeworfener.
  *  - Anfrager ist ein Brücken-Gerät (Gründer + CAP_MANAGE) → erlaubt (`bridge`):
  *    Verwalter dürfen alles, das Rechte-Raster gilt für normale Mitglieder.
- *  - Ordner gehört zu keinem Raum → erlaubt (`no-room`): nur raum-gebundene Ordner
- *    unterliegen dem Raster; sonstige Haus-Wolke-Dateien folgen dem bestehenden
- *    Ordner-Schlüssel-/Delegations-Zugriff (keine Verhaltens-Regression).
+ *  - Die Ordner-Kette geht hier nicht auf (Ordner unbekannt, Zyklus) → verweigert
+ *    (`unknown-folder`). Ein unbekannter Ordner sah vorher wie „kein Raum" aus
+ *    und war damit offen. Ausnahme: der eingerichtete Anhang-Speicher des Hauses
+ *    ist per Definition raumlos.
+ *  - Ordner gehört zu keinem Raum → erlaubt (`no-room`): für alle aktuellen
+ *    Mitglieder; nur raum-gebundene Ordner unterliegen dem Raster.
  *  - Sonst: das vergebene Rechte-Set des Mitglieds für diesen Raum entscheidet;
  *    fehlt es, gilt „keine Rechte" → verweigert (`denied`).
  *
  * Verwendung: das Brücken-Gerät ruft dies VOR `uploadFile`/`downloadFile`/Löschen
- * auf. Materiell wirksam wird es mit dem Mitglied→Brücke-Relay (524ca), das die
- * echte Anfrager-Id liefert.
+ * auf, mit der beglaubigten Absender-Id des Relays als Anfrager.
  */
 export function evaluateRoomCloudAccess(
   spaceId: string,
@@ -196,26 +194,26 @@ export function evaluateRoomCloudAccess(
   if (!requester || requester === me) {
     return { allowed: true, reason: 'self', roomId: resolveRoomForFolder(spaceId, folderId) };
   }
+  if (!isSpaceMemberDevice(spaceId, requester)) {
+    return { allowed: false, reason: 'not-member', roomId: null };
+  }
   if (listBridgeDeviceIds(spaceId).includes(requester)) {
     return { allowed: true, reason: 'bridge', roomId: resolveRoomForFolder(spaceId, folderId) };
   }
-  const roomId = resolveRoomForFolder(spaceId, folderId);
-  if (!roomId) {
+  const area = resolveRoomForFolderStrict(spaceId, folderId);
+  if (!area.known) {
+    const attachmentFolder = loadSpaces().find((s) => s.id === spaceId)?.attachmentCloudFolder?.folderId;
+    if (!folderId || folderId !== attachmentFolder) {
+      return { allowed: false, reason: 'unknown-folder', roomId: null };
+    }
     return { allowed: true, reason: 'no-room', roomId: null };
   }
-  const rights = getMemberRoomRights(spaceId, roomId, requester);
+  if (!area.roomId) {
+    return { allowed: true, reason: 'no-room', roomId: null };
+  }
+  const rights = getMemberRoomRights(spaceId, area.roomId, requester);
   const allowed = !!rights && opGranted(rights, op);
-  return { allowed, reason: allowed ? 'granted' : 'denied', roomId };
-}
-
-/** Bequemer Boolean-Wrapper für die Aufrufstelle. */
-export function mayMemberOperateOnFolder(
-  spaceId: string,
-  folderId: string | null,
-  op: RoomCloudOp,
-  requesterDeviceId?: string | null,
-): boolean {
-  return evaluateRoomCloudAccess(spaceId, folderId, op, requesterDeviceId).allowed;
+  return { allowed, reason: allowed ? 'granted' : 'denied', roomId: area.roomId };
 }
 
 // ── 3) Wer darf einen Index-Eintrag löschen (944b) ────────────────────────────

@@ -87,13 +87,13 @@ async function deriveAesKey(
  *  MLS-Schwelle — die verschlüsseln über den Ordner-Schlüssel-Pfad (SFv1,
  *  `space-cloud-folder-key.ts`). */
 export async function hasSpaceCloudKey(spaceId: string): Promise<boolean> {
-  try {
-    const registrationId = await getMlsRegistrationId();
-    const rec = await loadMlsGroupRecord(spaceId, registrationId);
-    return rec != null;
-  } catch {
-    return false;
-  }
+  // `false` means "this house has no MLS group here" — and only that. A failing
+  // store or a failing Signal start used to read as `false` too, and the upload
+  // then silently minted a folder key in a large house (a different encryption
+  // path than the house uses). Such an error now reaches the caller.
+  const registrationId = await getMlsRegistrationId();
+  const rec = await loadMlsGroupRecord(spaceId, registrationId);
+  return rec != null;
 }
 
 /** Verschlüsselt einen Klartext-Buffer mit dem aktuell gültigen
@@ -256,8 +256,10 @@ export async function decryptSpaceCloudName(spaceId: string, stored: string): Pr
   const rest = stored.slice(NAME_PREFIX_SN1.length);
   const sep = rest.indexOf(':');
   if (sep < 0) throw new Error('space_cloud_crypto_name_malformed');
-  const epoch = parseInt(rest.slice(0, sep), 10);
-  if (!Number.isFinite(epoch)) throw new Error('space_cloud_crypto_name_bad_epoch');
+  // Digits only: `parseInt` accepted "12abc" and "-3" as epochs.
+  const epochText = rest.slice(0, sep);
+  if (!/^\d{1,15}$/.test(epochText)) throw new Error('space_cloud_crypto_name_bad_epoch');
+  const epoch = Number(epochText);
   const raw = b64Decode(rest.slice(sep + 1));
   if (raw.length < IV_BYTES + GCM_TAG_BYTES) throw new Error('space_cloud_crypto_name_too_small');
   const cached = await loadEpochSecret(spaceId, epoch);
@@ -407,5 +409,20 @@ export async function decryptSpaceFileBlob(args: {
     const plain = await decryptSpaceFileDownload(args.spaceId, args.raw, args.mlsEpoch);
     return new Blob([plain], { type: typ });
   }
-  return new Blob([await args.raw.arrayBuffer()], { type: typ });
+  // Legacy plaintext file (from before 418g). A blob that carries one of the
+  // cipher magics is NOT legacy plaintext — its markers were lost or stripped
+  // from the record; handing out ciphertext as "the file" would be wrong.
+  const bytes = new Uint8Array(await args.raw.arrayBuffer());
+  if (bytes.length >= HEADER_LEN + GCM_TAG_BYTES && (startsWithMagic(bytes, MAGIC) || startsWithMagic(bytes, FOLDER_MAGIC))) {
+    throw new Error('space_cloud_crypto_markers_missing');
+  }
+  return new Blob([bytes], { type: typ });
+}
+
+/** "SFv1" — the folder-key blob magic (`space-cloud-folder-key.ts`). */
+const FOLDER_MAGIC = new Uint8Array([0x53, 0x46, 0x76, 0x31]);
+
+function startsWithMagic(bytes: Uint8Array, magic: Uint8Array): boolean {
+  for (let i = 0; i < magic.length; i++) if (bytes[i] !== magic[i]) return false;
+  return true;
 }

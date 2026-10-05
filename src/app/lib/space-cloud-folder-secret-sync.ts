@@ -42,8 +42,9 @@ import { extractProviderSecrets, FOLDER_PROVIDER_SECRET_FIELDS } from '@/app/lib
 import { encryptForRecipient, decryptFromSender } from '@/app/lib/cross-owner-crypto';
 import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
-import { loadSpaces } from '@/app/lib/spaces-domain';
-import { loadDelegationPolicy } from '@/app/lib/space-cloud-delegation-policy';
+import { loadSpaces, memberHasDevice, memberRoleList, type Space } from '@/app/lib/spaces-domain';
+import { isSpaceMemberDevice } from '@/app/lib/space-member-gate';
+import { loadDelegationPolicy, type DelegationPolicy } from '@/app/lib/space-cloud-delegation-policy';
 import { loadIdentity } from '@/app/auth/identity';
 import { CAP_MANAGE } from '@/app/lib/space-cloud-delegation';
 import { loadUsableDelegation } from '@/app/lib/space-cloud-delegation-cache';
@@ -204,6 +205,15 @@ function base64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
+/** How far a record time may lie in the future before it is clamped to now on
+ *  arrival. A far-future `updatedAt`/`set_at` used to win every later LWW compare
+ *  (or, as a removal tombstone, block every later save of the slot) for good. */
+const MAX_TIME_SKEW_MS = 5 * 60 * 1000;
+
+function clampToNowIso(ms: number, now: number = Date.now()): string {
+  return new Date(ms > now + MAX_TIME_SKEW_MS ? now : ms).toISOString();
+}
+
 // ── internalSave / internalRemove (LWW, kein Re-Broadcast) ────────────────────
 
 function internalSave(record: SpaceFolderProviderSecretRecord): boolean {
@@ -256,18 +266,65 @@ export function listBridgeDeviceIds(spaceId: string): string[] {
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (space?.founderId) ids.add(space.founderId);
   const policy = loadDelegationPolicy(spaceId);
-  for (const d of policy?.issuedDeviceIds ?? []) if (d) ids.add(d);
+  if (space && policy && policy.expiresAt > Date.now()) {
+    for (const d of policy.issuedDeviceIds) {
+      if (d && isCurrentBridgeDelegate(space, policy, d)) ids.add(d);
+    }
+  }
   ids.delete('aregoland');
   return Array.from(ids);
+}
+
+/**
+ * Is this device STILL a delegated bridge? `issuedDeviceIds` is only rewritten
+ * when the founder saves the dialog or the renewal runs — nothing reacts to a
+ * removal or a role change. So the list alone kept a kicked member, or one who
+ * lost the role, as a bridge for up to a whole grant lifetime: served the full
+ * storage secret on request and pushed every new one. Now the device must also
+ * be a current member of the house holding one of the policy's roles today
+ * (the same test `respondToDelegationRequest` applies).
+ */
+function isCurrentBridgeDelegate(space: Space, policy: DelegationPolicy, deviceId: string): boolean {
+  if (!policy.issuedDeviceIds.includes(deviceId)) return false;
+  const member = (space.members ?? []).find((m) => memberHasDevice(m, deviceId));
+  if (!member) return false;
+  const roles = memberRoleList(member);
+  return policy.roles.some((r) => roles.includes(r));
+}
+
+/** The founder, from any of the founder's own devices (sibling devices count). */
+function isFounderDevice(space: Space, deviceId: string): boolean {
+  if (!space.founderId || !deviceId) return false;
+  if (space.founderId === deviceId) return true;
+  const founder = (space.members ?? []).find((m) => memberHasDevice(m, space.founderId));
+  return !!founder && memberHasDevice(founder, deviceId);
+}
+
+/**
+ * May `senderDeviceId` hand this device a storage secret (or take one away)?
+ * The founder always — he sets up the house storage and is the distributor of
+ * the bridge model. A delegated bridge (CAP_MANAGE) only where this device can
+ * check the delegation, which is the founder's own device (the policy lives
+ * there). A manager's change therefore reaches the founder live; the other
+ * bridges get it from the founder on their next catch-up request. Anyone else
+ * — any member, an ex-member with an old session — was able to redirect the
+ * bridge's uploads to a storage of his choice, or wipe a slot.
+ */
+function maySendSecrets(spaceId: string, senderDeviceId: string): boolean {
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  if (!space || !senderDeviceId) return false;
+  if (isFounderDevice(space, senderDeviceId)) return true;
+  return listBridgeDeviceIds(spaceId).includes(senderDeviceId);
 }
 
 /**
  * SICHERHEITS-KERN des Catch-ups (524bw): Wer darf einen Geheimnis-Snapshot
  * anfordern? NUR der Gründer antwortet (er hält die kanonische Rechte-Notiz), und
  * NUR an ein Gerät aus seiner eigenen `issuedDeviceIds`-Liste mit noch GÜLTIGEM
- * (nicht abgelaufenem) CAP_MANAGE-Grant. Ein normales Mitglied — nicht in der Liste
- * oder dessen Grant abgelaufen ist — wird abgewiesen; sonst könnte es per `request`
- * das Speicher-Geheimnis abgreifen (= das Loch, das Weg B gerade verhindert).
+ * (nicht abgelaufenem) CAP_MANAGE-Grant, das HEUTE noch Mitglied ist und eine der
+ * berechtigten Rollen hält. Ein normales Mitglied — nicht in der Liste, Grant
+ * abgelaufen, entfernt oder Rolle verloren — wird abgewiesen; sonst könnte es per
+ * `request` das Speicher-Geheimnis abgreifen (= das Loch, das Weg B verhindert).
  *
  * Maßgeblich ist die Sicht des GRÜNDERS (sein `DelegationPolicy`-Merker), nicht der
  * vom Anfrager behauptete Grant — die echte Quelle der Wahrheit, wer aktuell Brücke
@@ -286,9 +343,8 @@ export function isEligibleBridgeRequester(
   // Der Anfrager muss ein delegiertes Brücken-Gerät mit noch gültigem Grant sein.
   const policy = loadDelegationPolicy(spaceId);
   if (!policy) return false;
-  if (!policy.issuedDeviceIds.includes(requesterId)) return false;
   if (!(policy.expiresAt > now)) return false;
-  return true;
+  return isCurrentBridgeDelegate(space, policy, requesterId);
 }
 
 // ── Lese-Seite (für das Wiring) ───────────────────────────────────────────────
@@ -364,7 +420,8 @@ async function pushSecretToBridge(
     set_by: setBy,
     set_at: record.updatedAt,
   };
-  await sendSpaceSync(recipientDeviceId, message);
+  const res = await sendSpaceSync(recipientDeviceId, message);
+  if (!res.ok) throw new Error(`space_folder_secret_send_${res.reason ?? 'failed'}`);
 }
 
 /**
@@ -389,7 +446,8 @@ async function pushRemovalToBridge(
     set_by: setBy,
     set_at: nowIso(),
   };
-  await sendSpaceSync(recipientDeviceId, message);
+  const res = await sendSpaceSync(recipientDeviceId, message);
+  if (!res.ok) throw new Error(`space_folder_secret_send_${res.reason ?? 'failed'}`);
 }
 
 /**
@@ -450,8 +508,25 @@ export function setSpaceFolderProviderSecret(
     config: extractNonSecretConfig(provider, config),
     updatedAt: nowIso(),
   };
-  internalSave(record);
-  return record;
+  // `null` also when the record did NOT land (storage full, or a stored copy that
+  // claims a later time) — the caller must not distribute what this device lacks.
+  return saveLocalIntent(record) ? record : null;
+}
+
+/**
+ * A secret set HERE by the person at this device. Unlike a received copy it is
+ * not subject to LWW against what lies here: the stored copy may carry a time
+ * from the future (a pre-clamp push) or a removal note may cover the slot — the
+ * deliberate local save wins anyway. Its time is lifted just past the stored
+ * one, so the copy also wins on the other bridges. `false` = not stored.
+ */
+function saveLocalIntent(record: SpaceFolderProviderSecretRecord): boolean {
+  const existing = safeRead().find((r) => r.id === record.id);
+  if (existing && ts(existing.updatedAt) >= ts(record.updatedAt)) {
+    record.updatedAt = new Date(ts(existing.updatedAt) + 1).toISOString();
+  }
+  clearTombstone(POT, record.id);
+  return internalSave(record);
 }
 
 /** Entfernt das Geheimnis eines Slots lokal (kein Broadcast — siehe prune). */
@@ -478,6 +553,9 @@ export interface SpaceProviderChainCaptureResult {
   stored: SpaceFolderProviderSecretRecord[];
   /** Slots, die mit der Ketten-Änderung weggefallen sind (Lösch-Push an die Brücken). */
   removed: Array<{ folderId: string; position: number }>;
+  /** Record ids that could NOT be written here (storage full). Not empty = the
+   *  chain is not saved on this device; the caller reports the save as failed. */
+  notStored: string[];
 }
 
 /**
@@ -633,9 +711,14 @@ export function captureSpaceProviderChainSecretsLocal(args: {
     resultProviders,
     nowIso: nowIso(),
   });
-  for (const rec of plan.save) internalSave(rec);
+  const stored: SpaceFolderProviderSecretRecord[] = [];
+  const notStored: string[] = [];
+  for (const rec of plan.save) {
+    if (saveLocalIntent(rec)) stored.push(rec);
+    else notStored.push(rec.id);
+  }
   for (const id of plan.removeIds) internalRemove(id);
-  return { stored: plan.save, removed: plan.removed };
+  return { stored, removed: plan.removed, notStored };
 }
 
 /**
@@ -648,11 +731,11 @@ export async function distributeSpaceProviderChainSecrets(
   capture: SpaceProviderChainCaptureResult,
   spaceId: string,
   setByDeviceId: string,
-): Promise<void> {
+): Promise<DistributeSpaceSecretResult> {
+  const result: DistributeSpaceSecretResult = { delivered: [], skippedNoKey: [] };
   const bridges = listBridgeDeviceIds(spaceId).filter(
     (d) => d && d !== setByDeviceId && d !== 'aregoland',
   );
-  if (bridges.length === 0) return;
   for (const recipient of bridges) {
     let publicKeyJwk: JsonWebKey | null = null;
     try {
@@ -660,15 +743,20 @@ export async function distributeSpaceProviderChainSecrets(
     } catch {
       // P-256-Schlüssel noch nicht gelernt — diesen Empfänger überspringen; die
       // Verteilung folgt automatisch, sobald beide einmal online waren.
+      result.skippedNoKey.push(recipient);
       continue;
     }
+    let allSent = true;
     for (const rec of capture.stored) {
-      try { await pushSecretToBridge(rec, recipient, publicKeyJwk, setByDeviceId); } catch { /* best-effort */ }
+      try { await pushSecretToBridge(rec, recipient, publicKeyJwk, setByDeviceId); } catch { allSent = false; }
     }
     for (const rm of capture.removed) {
-      try { await pushRemovalToBridge(spaceId, rm.folderId, rm.position, recipient, setByDeviceId); } catch { /* best-effort */ }
+      try { await pushRemovalToBridge(spaceId, rm.folderId, rm.position, recipient, setByDeviceId); } catch { allSent = false; }
     }
+    if (allSent) result.delivered.push(recipient);
+    else console.warn('[space-folder-secret] Verteilung an eine Brücke unvollständig — sie holt per Catch-up nach', recipient);
   }
+  return result;
 }
 
 // ── Catch-up (Offline-Brücke holt das Geheimnis nach) ────────────────────────
@@ -740,45 +828,78 @@ async function respondToSecretRequest(
 
 // ── Empfänger-Pfad (Live, über den Inbox-Listener) ────────────────────────────
 
+/** The envelope a secret message arrived in: its house and the
+ *  libsignal-authenticated sender (the only fields the sender cannot claim). */
+export interface SpaceFolderProviderSecretEnvelope {
+  spaceId: string;
+  senderDeviceId: string;
+}
+
 /**
  * Verarbeitet eine über die Haus-Sync zugestellte Geheimnis-Nachricht. `upsert`
  * entpackt den ECIES-Blob mit dem eigenen Private-Key und legt ihn lokal ab;
- * `remove` löscht den Slot. Nur ein beabsichtigtes Brücken-Gerät kann den Blob
- * öffnen (für seinen Pubkey gewrappt) — der Gründer sendet ohnehin nur an Brücken.
+ * `remove` löscht den Slot. Der ECIES-Blob beweist NICHT, wer ihn gebaut hat
+ * (jeder mit meinem Public-Key kann einen bauen) — darum zählt der Umschlag:
+ * das Haus muss das des Umschlags sein, der Absender ein Mitglied, und ein
+ * `upsert`/`remove` kommt nur vom Gründer (bzw. auf dem Gründer-Gerät von einer
+ * geprüften Brücke, {@link maySendSecrets}). Zeiten aus der Zukunft werden auf
+ * „jetzt" gekürzt.
  */
 export async function applyIncomingSpaceFolderProviderSecret(
   message: SpaceFolderProviderSecretMessage,
   myDeviceId: string,
   myPrivateKeyJwk: JsonWebKey,
+  envelope: SpaceFolderProviderSecretEnvelope,
 ): Promise<boolean> {
   if (!message || !message.space_id) return false;
+  const spaceId = envelope?.spaceId ?? '';
+  const sender = (envelope?.senderDeviceId ?? '').trim();
+  if (!spaceId || message.space_id !== spaceId) return false;
+  if (!sender || sender === myDeviceId) return false;
+  if (!isSpaceMemberDevice(spaceId, sender)) return false;
   // Catch-up-Anfrage (524bw): nur der Gründer beantwortet sie, und nur an gültige
-  // Brücken-Geräte (Gating in respondToSecretRequest). Kein Empfänger-/Ordner-Check.
+  // Brücken-Geräte (Gating in respondToSecretRequest). Geantwortet wird dem
+  // beglaubigten Absender, nie dem `requester_id` aus dem Rumpf.
   if (message.op === 'request') {
-    await respondToSecretRequest(message.space_id, message.requester_id, myDeviceId);
+    await respondToSecretRequest(spaceId, sender, myDeviceId);
     return true;
   }
   if (message.recipient_device_id !== myDeviceId) return false;
-  if (!message.folder_id) return false;
+  if (typeof message.folder_id !== 'string' || !message.folder_id) return false;
+  if (typeof message.position !== 'number' || !Number.isInteger(message.position) || message.position < 0) return false;
+  if (!maySendSecrets(spaceId, sender)) return false;
+  const now = Date.now();
   if (message.op === 'remove') {
+    const at = Date.parse(message.set_at);
     internalRemove(
-      spaceFolderProviderSecretId(message.space_id, message.folder_id, message.position),
-      Date.parse(message.set_at) || Date.now(),
+      spaceFolderProviderSecretId(spaceId, message.folder_id, message.position),
+      Number.isFinite(at) ? Date.parse(clampToNowIso(at, now)) : now,
     );
     return true;
   }
-  if (!message.wrapped_blob) return false;
+  if (typeof message.wrapped_blob !== 'string' || !message.wrapped_blob) return false;
   try {
     const buf = base64ToBytes(message.wrapped_blob);
     const plain = await decryptFromSender(myPrivateKeyJwk, myDeviceId, new Blob([buf as BlobPart]));
-    const record = JSON.parse(textDecoder.decode(plain)) as SpaceFolderProviderSecretRecord;
-    // Defensive: id konsistent zu den Routing-Feldern halten.
-    record.id = spaceFolderProviderSecretId(message.space_id, message.folder_id, message.position);
-    record.spaceId = message.space_id;
-    record.folderId = message.folder_id;
-    record.position = message.position;
-    internalSave(record);
-    return true;
+    const raw = JSON.parse(textDecoder.decode(plain)) as Partial<SpaceFolderProviderSecretRecord>;
+    if (!raw || typeof raw !== 'object') return false;
+    if (typeof raw.provider !== 'string' || !raw.provider) return false;
+    if (!raw.secrets || typeof raw.secrets !== 'object' || Array.isArray(raw.secrets)) return false;
+    if (raw.config !== undefined && (raw.config === null || typeof raw.config !== 'object' || Array.isArray(raw.config))) return false;
+    const updatedMs = typeof raw.updatedAt === 'string' ? Date.parse(raw.updatedAt) : NaN;
+    if (!Number.isFinite(updatedMs)) return false;
+    // Nur die bekannten Felder; id und Ort aus den Routing-Feldern.
+    const record: SpaceFolderProviderSecretRecord = {
+      id: spaceFolderProviderSecretId(spaceId, message.folder_id, message.position),
+      spaceId,
+      folderId: message.folder_id,
+      position: message.position,
+      provider: raw.provider,
+      secrets: raw.secrets as Record<string, unknown>,
+      ...(raw.config ? { config: raw.config as Record<string, unknown> } : {}),
+      updatedAt: clampToNowIso(updatedMs, now),
+    };
+    return internalSave(record);
   } catch (err) {
     console.warn('[space-folder-secret] Entpacken/Ablegen fehlgeschlagen', err);
     return false;

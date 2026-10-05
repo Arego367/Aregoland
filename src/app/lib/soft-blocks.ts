@@ -66,7 +66,8 @@ export interface SetSoftBlockInput {
 export async function setSoftBlock(input: SetSoftBlockInput, auth: SoftBlockAuth): Promise<SoftBlock | null> {
   try {
     const timestamp = Date.now();
-    const canonical = `soft-block-set|${auth.callerId}|${input.device_id}|${input.scope}|${input.scope_target}|${timestamp}`;
+    // 2945: reason and duration_days are under the signature (v2, reason URI-encoded).
+    const canonical = `soft-block-set:v2|${auth.callerId}|${input.device_id}|${input.scope}|${input.scope_target}|${input.duration_days}|${encodeURIComponent(String(input.reason ?? ''))}|${timestamp}`;
     const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/soft-block`, {
       method: 'POST',
@@ -89,8 +90,10 @@ export async function listSoftBlocks(
   deviceId: string,
   auth: SoftBlockAuth,
   opts: { includeInactive?: boolean } = {},
-): Promise<{ blocks: SoftBlock[]; suggestion: SoftBlockSuggestion }> {
-  const empty = { blocks: [], suggestion: { stage: 1 as const, days: 1, count30: 0, count90: 0 } };
+): Promise<{ blocks: SoftBlock[]; suggestion: SoftBlockSuggestion; failed?: true }> {
+  // `failed` tells "could not ask" apart from "no blocks": a caller that shows
+  // the user's own block keeps what it has instead of clearing it.
+  const empty = { blocks: [], suggestion: { stage: 1 as const, days: 1, count30: 0, count90: 0 }, failed: true as const };
   const url = new URL(`${BASE}/soft-blocks`, window.location.origin);
   url.searchParams.set('device_id', deviceId);
   if (opts.includeInactive) url.searchParams.set('include_inactive', '1');

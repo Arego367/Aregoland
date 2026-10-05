@@ -153,6 +153,26 @@ await myStore.init(await KeyHelper.generateIdentityKeyPair(), KeyHelper.generate
   ok(session === null, "before: with no learned bundle establishSession gives null (the measured wall)");
 }
 
+// 2945: the gate only learns from devices of the house's own roster.
+const stranger = await makeMember();
+{
+  const res = await acceptSpaceBundleFrame(buildSpaceBundleFrame(SPACE, stranger.identity, stranger.bundle, false), SPACE, founder.deviceId);
+  ok(res.peerId === null && !peerBundleStored(stranger.deviceId), "house unknown on this device: nothing learned");
+}
+localStorage.setItem("aregoland_spaces", JSON.stringify([{
+  id: SPACE, name: "Haus", founderId: founder.deviceId, createdAt: "2026-01-01T00:00:00.000Z",
+  members: [
+    { deviceId: founder.deviceId, displayName: "G", role: "founder", joinedAt: "2026-01-01T00:00:00.000Z" },
+    { deviceId: member.deviceId, displayName: "M", role: "guest", joinedAt: "2026-01-01T00:00:00.000Z" },
+  ],
+  channels: [], rooms: [], posts: [], reports: [], tags: [], visibility: "private",
+}]));
+{
+  const res = await acceptSpaceBundleFrame(buildSpaceBundleFrame(SPACE, stranger.identity, stranger.bundle, false), SPACE, founder.deviceId);
+  ok(res.peerId === null && res.wantsReply === false, "a genuine bundle of a device NOT in our roster: refused, no answer");
+  ok(!peerBundleStored(stranger.deviceId), "and nothing stored");
+}
+
 // ── 2. Build the announcement and accept it ─────────────────────────────────
 const announce = buildSpaceBundleFrame(SPACE, member.identity, member.bundle, false);
 ok(!!announce, "the member builds an announcement out of its own bundle");

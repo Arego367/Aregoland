@@ -3795,7 +3795,6 @@
     "publicUrlStatusActive": "Aktivno",
     "publicUrlStatusRejected": "Zahtjev odbijen",
     "publicUrlStatusRejectedHint": "Možeš podnijeti novi zahtjev.",
-    "visibilityLockedByUrl": "Ova kuća ima javni URL — vidljivost se više ne može smanjiti. Ako to želiš, izbriši kuću.",
     "publicUrlCopyUrl": "Kopiraj URL",
     "publicUrlOpenWeb": "Otvori na web-stranici",
     "publicUrlNotPublicHint": "Prvo postavi kuću na potpuno javno, zatim možeš zatražiti URL.",

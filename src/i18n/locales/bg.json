@@ -3795,7 +3795,6 @@
     "publicUrlStatusActive": "Активен",
     "publicUrlStatusRejected": "Заявлението е отхвърлено",
     "publicUrlStatusRejectedHint": "Можеш да подадеш ново заявление.",
-    "visibilityLockedByUrl": "Този дом има публичен URL — видимостта вече не може да бъде намалена. Ако искаш това, изтрий дома.",
     "publicUrlCopyUrl": "Копиране на URL",
     "publicUrlOpenWeb": "Отваряне в уебсайта",
     "publicUrlNotPublicHint": "Първо направи дома напълно публичен, за да можеш да заявиш URL.",
