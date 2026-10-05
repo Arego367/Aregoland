@@ -94,11 +94,15 @@ function antworte(spec) {
     return spec;
   };
 }
-const jsonAntwort = (status, body) => ({
-  status,
-  ok: status >= 200 && status < 300,
-  json: async () => body,
-});
+const jsonAntwort = (status, body) => {
+  const r = {
+    status,
+    ok: status >= 200 && status < 300,
+    json: async () => body,
+  };
+  r.clone = () => r; // isAccountDeletedAnswer reads a clone
+  return r;
+};
 
 // ── Abschnitt 0: Die Buehne steht ───────────────────────────────────────────
 // Ohne diesen Anker sagt Abschnitt 1 nichts: eine Adresse ohne Signatur wuerde
@@ -162,6 +166,9 @@ const unsicher = [
   ['Antwort unlesbar', () => ({ status: 200, ok: true, json: async () => { throw new Error('kein JSON'); } })],
   ['Antwort leer', () => jsonAntwort(200, null)],
   ['Antwort ist Text', () => jsonAntwort(200, 'account_deleted')],
+  // 2941bj: a 410 without the server's own body (proxy, captive portal) proves nothing.
+  ['nackte 410 (Proxy)', () => jsonAntwort(410, {})],
+  ['410 mit fremdem Text', () => jsonAntwort(410, { error: 'gone' })],
 ];
 for (const [was, spec] of unsicher) {
   antworte(spec);
@@ -172,7 +179,7 @@ for (const [was, spec] of unsicher) {
 
 // Und die Gegenrichtung dazu, damit Abschnitt 3 nicht durch ein pauschales
 // „immer unknown" bestanden wird: der ECHTE Grabstein muss weiter durchkommen.
-antworte(jsonAntwort(410, {}));
+antworte(jsonAntwort(410, { error: 'account_deleted' }));
 halt('3b der echte Grabstein kommt trotzdem durch', (await askAccountTruth(identity)).status === 'deleted',
   'nach dem Haerten kommt auch die echte Loeschung nicht mehr an — ein Riegel, der alles zumacht, ist keiner');
 

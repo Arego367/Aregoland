@@ -121,7 +121,14 @@ interface Props {
 export default function RescueBeforeWipeDialog({ open, onProceed, onCancel, layer, keepsAccount = false, withOtherProfiles = false }: Props) {
   const { t } = useTranslation();
   const [exportOpen, setExportOpen] = useState(false);
-  const [exported, setExported] = useState(false);
+  // 2941bj: WHICH profiles went into the saved file (null = nothing saved in
+  // this opening). „gesichert" holds only while every ticked profile is in it —
+  // a profile ticked after the save is in no file. The dialog stays mounted
+  // between openings, so an opening starts with nothing saved.
+  const [savedFor, setSavedFor] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (open) setSavedFor(null);
+  }, [open]);
 
   // 2941at: the profiles of this device, the active one first — read once per
   // opening. Only a list with more than one profile becomes the choice.
@@ -155,9 +162,12 @@ export default function RescueBeforeWipeDialog({ open, onProceed, onCancel, laye
       if (p.id === profiles.active || !chosen.includes(p.id)) return;
       others.push({ folder: partFolder(i + 1, p.name), source: snapshotPart(profileSnapshotPrefix(p.id)) });
     });
-    return { includeActive: profiles.active !== null && chosen.includes(profiles.active), others };
+    // 2941bj: no known active id with 2+ profiles — the live profile still
+    // stands in the unprefixed storage, so it goes in rather than being dropped.
+    return { includeActive: profiles.active === null || chosen.includes(profiles.active), others };
   }, [choosing, profiles, chosen]);
   const allChosen = chosen.length === profiles.list.length;
+  const exported = savedFor !== null && (!choosing || chosen.every((id) => savedFor.includes(id)));
 
   // Read once per opening, not per render: both reads go to the storage door,
   // and neither value changes while the dialog stands.
@@ -246,7 +256,7 @@ export default function RescueBeforeWipeDialog({ open, onProceed, onCancel, laye
         open={exportOpen}
         identity={identity}
         parts={parts}
-        onExported={() => setExported(true)}
+        onExported={() => setSavedFor(choosing ? chosen : [])}
         layer="stacked"
         onClose={() => setExportOpen(false)}
       />

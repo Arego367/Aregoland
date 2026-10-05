@@ -35,7 +35,17 @@ export function isAccountWipeInProgress(): boolean {
 // Signiert mit dem privaten Schlüssel der eigenen Aregoland-ID und ruft
 // POST /account/delete auf. Der Server räumt dann alle Aregoland-IDs unter
 // dem gemeinsamen EUDI-Hash (oder nur die eine ID, wenn kein EUDI verknüpft).
-export async function deleteAccountOnServer(): Promise<DeleteAccountResult> {
+//
+// 2941bj: `beforeSend` (the farewell) runs only once the deletion is as
+// certain as it can be before the request leaves: signed (a cancelled
+// fingerprint/passkey stops here) AND the server answers. `/account/delete`
+// closes this device's sockets, so the farewell cannot wait for its answer;
+// but announcing „deleted" to contacts and houses for an account that then
+// lives on is a false statement nobody can take back (space-farewell.ts).
+// The window left is a server error between the probe and the request.
+export async function deleteAccountOnServer(
+  opts: { beforeSend?: () => Promise<void> } = {},
+): Promise<DeleteAccountResult> {
   const identity = loadIdentity();
   if (!identity) return { ok: false, error: 'no_identity' };
   const timestamp = new Date().toISOString();
@@ -46,10 +56,26 @@ export async function deleteAccountOnServer(): Promise<DeleteAccountResult> {
   } catch (err) {
     return { ok: false, error: `sign_failed:${(err as Error).message}` };
   }
+  if (opts.beforeSend) {
+    if (!(await serverAnswers())) return { ok: false, error: 'network:server_unreachable' };
+    // The farewell is capped (FAREWELL_TIMEOUT_MS, 6 s); the signed timestamp
+    // stays valid for 5 minutes on the server.
+    await opts.beforeSend();
+  }
   accountWipeInProgress = true;
   const result = await postAccountDelete(identity.deviceId, signature, timestamp);
   if (!result.ok) accountWipeInProgress = false;
   return result;
+}
+
+/** 2941bj: does our server answer at all right now? (`/api/health`, never throws) */
+async function serverAnswers(): Promise<boolean> {
+  try {
+    const r = await fetch('/api/health', { cache: 'no-store' });
+    return r.ok;
+  } catch {
+    return false;
+  }
 }
 
 async function postAccountDelete(deviceId: string, signature: string, timestamp: string): Promise<DeleteAccountResult> {

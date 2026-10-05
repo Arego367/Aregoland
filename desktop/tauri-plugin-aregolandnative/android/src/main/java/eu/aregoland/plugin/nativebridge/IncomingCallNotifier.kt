@@ -188,7 +188,9 @@ object IncomingCallNotifier {
             .setFullScreenIntent(fullScreenPi, true)
         // Vor API 26 gibt es keine Kanaele: Ton/Vibration hingen an der
         // Benachrichtigung selbst — in der Ruhezeit ausdruecklich abstellen.
-        if (quiet) builder.setSilent(true)
+        // 2941bj: NUR dort. Ab 8 regelt der stille Kanal den Ton; setSilent kann
+        // dort Banner und Vollbild unterdruecken, die der Kanal behalten soll.
+        if (quiet && Build.VERSION.SDK_INT < Build.VERSION_CODES.O) builder.setSilent(true)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             builder.setStyle(

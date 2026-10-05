@@ -259,7 +259,9 @@ function readFailures(): { count: number; until: number } {
 
 /** Wie lange (ms) muss vor dem nächsten Versuch noch gewartet werden? 0 = sofort. */
 export function unlockWaitMs(now: number = Date.now()): number {
-  const persisted = Math.max(0, readFailures().until - now);
+  // 2941bj: capped — a clock set back after a failed PIN would otherwise lock
+  // a PIN-only person out for as long as the jump.
+  const persisted = Math.min(UNLOCK_MAX_WAIT_MS, Math.max(0, readFailures().until - now));
   const session = Math.max(0, sessionWaitUntil - monoNow());
   return Math.max(persisted, session);
 }

@@ -38,6 +38,48 @@ test('several profiles: one list, all ticked, one archive', async ({ page }) => 
   await expect(page.getByText('2 von 3 Profilen')).toBeVisible();
 });
 
+test('2941bj: „gesichert" only while every ticked profile is in the file', async ({ page }) => {
+  // The app boots behind the rig and, seeing several profiles, may put its
+  // profile picker over the dialog at any moment. Keeping the active profile
+  // only closes it.
+  const picker = page.getByRole('dialog', { name: 'Profil wählen' });
+  await page.addLocatorHandler(picker, async () => {
+    await picker.getByRole('button', { name: /^Anna Zuletzt aktiv/ }).click();
+    await expect(picker).toHaveCount(0);
+  });
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const m = await import('/tests/rescue-profiles.mount.ts');
+    await m.mountRescue(2);
+  });
+  // Save with the split-off profile unticked …
+  await page.getByRole('checkbox', { name: /Anna Verein, abgetrennt/ }).click();
+  await page.getByRole('button', { name: 'Auswahl sichern' }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Exportieren' }).click();
+  await download;
+  await expect(page.getByText(/Dein Archiv ist fertig/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Weiter', exact: true })).toBeVisible();
+  // … then tick it: it is in no file, so no „fertig" and no plain „Weiter".
+  await page.getByRole('checkbox', { name: /Anna Verein, abgetrennt/ }).click();
+  await expect(page.getByText(/Dein Archiv ist fertig/)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Ohne Sicherung löschen' })).toBeVisible();
+  // Unticking it again: everything ticked is saved — „fertig" is true again.
+  await page.getByRole('checkbox', { name: /Anna Verein, abgetrennt/ }).click();
+  await expect(page.getByText(/Dein Archiv ist fertig/)).toBeVisible();
+  // Saved with everything ticked, then closed and opened again (the dialog
+  // stays mounted): that opening has saved nothing yet.
+  await page.getByRole('checkbox', { name: /Anna Verein, abgetrennt/ }).click();
+  await page.getByRole('button', { name: 'Alle sichern' }).click();
+  const second = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Exportieren' }).click();
+  await second;
+  await expect(page.getByText(/Dein Archiv ist fertig/)).toBeVisible();
+  await page.evaluate(() => (window as unknown as { __rescueReopen: () => Promise<void> }).__rescueReopen());
+  await expect(page.getByText(/Dein Archiv ist fertig/)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Ohne Sicherung löschen' })).toBeVisible();
+});
+
 test('the active profile alone: the step as before', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(async () => {

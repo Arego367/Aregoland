@@ -48,6 +48,7 @@
  */
 
 import { buildWhoamiUrl, type UserIdentity } from "@/app/auth/identity";
+import { isAccountDeletedAnswer } from "@/app/auth/account-ended";
 
 export type AccountTruth =
   /** Der Server führt dieses Konto als gelöscht (410, Grabstein). */
@@ -83,7 +84,8 @@ export async function askAccountTruth(identity: UserIdentity): Promise<AccountTr
   try {
     const url = await buildWhoamiUrl(identity);
     const r = await fetch(url);
-    if (r.status === 410) return { status: 'deleted' };
+    // 2941bj: a bare 410 (proxy, captive portal) is `unknown`, not `deleted`.
+    if (await isAccountDeletedAnswer(r)) return { status: 'deleted' };
     if (!r.ok) return { status: 'unknown' };
     const data = await r.json();
     const fsk = (data as { fsk_stufe?: unknown })?.fsk_stufe;

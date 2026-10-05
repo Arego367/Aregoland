@@ -30,7 +30,11 @@ function hideApp(): HTMLElement {
   return host;
 }
 
-/** @param others how many profiles lie on the device besides the active one (0, 1 or 2). */
+/**
+ * @param others how many profiles lie on the device besides the active one (0, 1 or 2).
+ * 2941bj: sets `window.__rescueReopen` to close and reopen the dialog — it
+ * stays mounted between openings, as in DataDeletionSection.
+ */
 export async function mountRescue(others: number): Promise<void> {
   await i18n.changeLanguage('de');
   const now = new Date().toISOString();
@@ -41,11 +45,26 @@ export async function mountRescue(others: number): Promise<void> {
   ].slice(0, 1 + others);
   localStorage.setItem('aregoland_profiles', JSON.stringify(list));
   localStorage.setItem('aregoland_active_profile_id', 'p-main');
-  createRoot(hideApp()).render(
+  // An identity that can sign, so the archive can really be built (2941bj).
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  localStorage.setItem('aregoland_identity', JSON.stringify({
+    deviceId: 'AC-TE-ST-29-41', keyType: 'jwk', displayName: 'Anna',
+    privateKeyJwk: await crypto.subtle.exportKey('jwk', pair.privateKey),
+    publicKeyJwk: await crypto.subtle.exportKey('jwk', pair.publicKey),
+  }));
+  const root = createRoot(hideApp());
+  const render = (open: boolean) => root.render(
     React.createElement(RescueBeforeWipeDialog, {
-      open: true, keepsAccount: true, withOtherProfiles: true, onProceed: NOOP, onCancel: NOOP,
+      open, keepsAccount: true, withOtherProfiles: true, onProceed: NOOP, onCancel: NOOP,
     }),
   );
+  render(true);
+  (window as unknown as { __rescueReopen: () => Promise<void> }).__rescueReopen = async () => {
+    render(false);
+    await new Promise((r) => setTimeout(r, 300));
+    render(true);
+    await new Promise((r) => setTimeout(r, 300));
+  };
   await new Promise((r) => setTimeout(r, 150));
 }
 

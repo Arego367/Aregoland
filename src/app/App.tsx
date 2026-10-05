@@ -95,7 +95,7 @@ import { verifyStoredAttestations } from "@/app/lib/contact-device-rosters";
 import { pruneTombstonedKnownDevices } from "@/app/lib/contact-tombstone-prune";
 import { isDeviceId } from "@/app/auth/crypto";
 import { wipeLocalAccount, deleteAccountOnServer, isAccountWipeInProgress } from "@/app/auth/account-deletion";
-import { isAccountEnded, markAccountEnded } from "@/app/auth/account-ended";
+import { isAccountEnded, markAccountEnded, isAccountDeletedAnswer } from "@/app/auth/account-ended";
 import AccountEndedScreen from "@/app/components/AccountEndedScreen";
 import { setDeviceTrust } from "@/app/auth/device-trust";
 import { recordContact } from "@/app/auth/security-lock";
@@ -1209,8 +1209,10 @@ export default function App() {
       let whoamiAskedAt = Date.now();
       buildWhoamiUrl(existing)
         .then(url => { whoamiAskedAt = Date.now(); return fetch(url); })
-        .then(r => {
-          if (r.status === 410) {
+        .then(async r => {
+          // 2941bj: only the server's own 410 (body `account_deleted`) ends the
+          // account — a bare 410 from a proxy or captive portal is no proof.
+          if (await isAccountDeletedAnswer(r)) {
             // 2941f: a 410 is an answer from OUR server to OUR request over
             // HTTPS — server contact just as much as the 200 below (1301d). Without
             // the stamp a non-latched day lock (574f, switch 2) would never lift
@@ -4153,16 +4155,22 @@ export default function App() {
               // heilt es sich über die eigene 410-Antwort in der zweiten Runde —
               // OHNE Netz blieb es liegen (**R6**).
               //
-              // 2941f: THE FAREWELL GOES BEFORE THE SERVER CALL. `/account/delete`
+              // 2941f: THE FAREWELL GOES BEFORE THE REQUEST. `/account/delete`
               // closes this device's sockets (`pushAccountDeletedAndClose`) and
               // takes its bearer along, so a farewell after the answer only got
-              // out over what happened to be open. Said once per session — a
-              // retry after a failed call does not say it a second time.
-              if (identity?.deviceId && !farewellSaidRef.current) {
-                farewellSaidRef.current = true;
-                await sayFarewell({ manager, myDeviceId: identity.deviceId });
-              }
-              const result = await deleteAccountOnServer();
+              // out over what happened to be open. 2941bj: but not before the
+              // deletion is certain — `deleteAccountOnServer` calls it only
+              // after signing succeeded and the server answered, so a cancelled
+              // prompt or no network announces nothing. Said once per session —
+              // a retry after a failed call does not say it a second time.
+              const myDeviceId = identity?.deviceId;
+              const result = await deleteAccountOnServer({
+                beforeSend: async () => {
+                  if (!myDeviceId || farewellSaidRef.current) return;
+                  farewellSaidRef.current = true;
+                  await sayFarewell({ manager, myDeviceId });
+                },
+              });
               if (!result.ok) return result;
               manager.disconnectAll();
               await wipeLocalAccount();

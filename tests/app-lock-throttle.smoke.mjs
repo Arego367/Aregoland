@@ -92,6 +92,13 @@ expect('wrong recovery values count on the same counter', unlockWaitMs(), 0);
 recoverAppLockByUnlockSecret('wrong');
 expect('… and the next one starts the wait for the PIN too', unlockWaitMs() > 0, true);
 
+// 3b) 2941bj: a clock set back after a failed PIN — the stored deadline then
+// lies far ahead; the wait still never exceeds the cap (15 min).
+clearUnlockFailures();
+localStorage.setItem('aregoland_app_lock_failures', JSON.stringify({ count: FREE_UNLOCK_ATTEMPTS + 1, until: Date.now() + 30 * 24 * 3600_000 }));
+expect('clock set back a month: wait capped at 15 min', unlockWaitMs() <= 15 * 60_000 && unlockWaitMs() > 0, true);
+clearUnlockFailures();
+
 // 4) Doubling and the cap (counted directly, the wait itself is wall clock).
 const now = Date.parse('2026-10-05T12:00:00Z');
 clearUnlockFailures();

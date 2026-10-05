@@ -99,6 +99,50 @@ globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ de
 r = await deleteAccountOnServer();
 ok("1d nach Erfolg bleibt er liegen (bis der Reload ihn nimmt)", r.ok && isAccountWipeInProgress() === true);
 
+// ── 1e–1h. 2941bj: der Abschied erst, wenn die Löschung sicher ist ─────────
+// Kontakte und Häuser hören „Gelöschtes Konto" — das darf nicht rausgehen, wenn
+// das Konto danach weiterlebt (abgebrochener Fingerabdruck, kein Netz).
+const calls = [];
+const farewell = async () => { calls.push("farewell"); };
+const fetchLog = (health) => async (url) => {
+  calls.push(String(url));
+  if (String(url) === "/api/health") {
+    if (health === "down") throw new Error("offline");
+    return { ok: true, status: 200, json: async () => ({ status: "ok" }) };
+  }
+  return { ok: true, status: 200, json: async () => ({ deleted_count: 1 }) };
+};
+
+stage();
+store.set("aregoland_identity", JSON.stringify({ ...identity, privateKeyJwk: { kty: "EC", crv: "P-256", d: "kaputt" } }));
+calls.length = 0;
+globalThis.fetch = fetchLog("up");
+r = await deleteAccountOnServer({ beforeSend: farewell });
+ok("1e Signieren scheitert (Abbruch) -> kein Abschied, keine Anfrage",
+  !r.ok && String(r.error).startsWith("sign_failed") && calls.length === 0,
+  `gelaufen: ${calls.join(", ") || "(nichts)"}`);
+
+stage();
+store.set("aregoland_identity", JSON.stringify(identity));
+calls.length = 0;
+globalThis.fetch = fetchLog("down");
+r = await deleteAccountOnServer({ beforeSend: farewell });
+ok("1f Server nicht erreichbar -> kein Abschied, keine Löschanfrage",
+  !r.ok && !calls.includes("farewell") && !calls.includes("/account/delete"),
+  `gelaufen: ${calls.join(", ")}`);
+
+calls.length = 0;
+globalThis.fetch = fetchLog("up");
+r = await deleteAccountOnServer({ beforeSend: farewell });
+ok("1g sonst: Abschied VOR der Löschanfrage (die schließt die Sockets)",
+  r.ok && calls.join(" > ") === "/api/health > farewell > /account/delete",
+  `Reihenfolge: ${calls.join(" > ")}`);
+
+calls.length = 0;
+r = await deleteAccountOnServer();
+ok("1h ohne beforeSend kein Umweg über /api/health",
+  r.ok && calls.join(" > ") === "/account/delete", `Reihenfolge: ${calls.join(" > ")}`);
+
 // ── 2. Lokal löschen ────────────────────────────────────────────────────────
 stage();
 store.set("aregoland_identity", JSON.stringify(identity));
