@@ -3,14 +3,16 @@
 // Sichert ab:
 //   • weekStartIso: Montag-Anker (Mo/Mi/So derselben Woche → gleicher Montag).
 //   • weekDayIsos / previousWeekDayIsos: 7 Tage Mo..So, Vorwoche.
-//   • Merker (week-plan.ts): markWeekHandled/isWeekHandled, Kappen alter Wochen.
+//   • Merker (week-plan.ts): markWeekHandled/isWeekHandled, Kappen alter Wochen —
+//     relativ zur AKTUELLEN Woche (eine weit entfernte Markierung wirft die
+//     laufende Woche nicht raus, step-f #15); Lesen über das Nachhol-Brett.
 //   • isWeekPlanImpulseDue: behandelt → false, ganz vergangene Woche → false,
-//     aktuelle/künftige unbehandelte Woche → true.
+//     aktuelle + nächste unbehandelte Woche → true, übernächste → false (step-d #23).
 //   • copyPreviousWeekMeals: kopiert je Wochentag, überträgt Slot, Dubletten-Schutz.
 //
 // Anker: 2026-07-17 ist ein Freitag → Wochen-Montag = 2026-07-13.
 //
-// Läuft als:  npx tsx tests/week-plan.smoke.mjs
+// Läuft als:  TZ=Europe/Berlin npx tsx tests/week-plan.smoke.mjs
 
 const store = new Map();
 globalThis.localStorage = {
@@ -63,24 +65,56 @@ ok(eq(prev, ["2026-07-06", "2026-07-07", "2026-07-08", "2026-07-09", "2026-07-10
 // ── Merker ───────────────────────────────────────────────────────────────────
 store.clear();
 ok(!isWeekHandled("2026-07-17"), "frische Woche ist nicht behandelt");
-markWeekHandled("2026-07-15"); // gleiche Woche wie 07-17
+markWeekHandled("2026-07-15", "2026-07-17"); // gleiche Woche wie 07-17
 ok(isWeekHandled("2026-07-17"), "nach Merken: jeder Tag der Woche gilt als behandelt");
 ok(!isWeekHandled("2026-07-24"), "andere Woche bleibt unbehandelt");
 
 // Kappen: eine sehr alte Woche wird beim Merken einer aktuellen entfernt.
 store.clear();
-markWeekHandled("2020-01-08");    // Woche 2020-01-06
-markWeekHandled("2026-07-15");    // Woche 2026-07-13 → alte fällt raus
+markWeekHandled("2020-01-08", "2026-07-17");    // Woche 2020-01-06
+markWeekHandled("2026-07-15", "2026-07-17");    // Woche 2026-07-13 → alte fällt raus
 const handled = loadHandledWeeks();
 ok(handled.includes("2026-07-13"), "aktuelle Woche gemerkt");
 ok(!handled.includes("2020-01-06"), "uralte Woche gekappt");
 
+// Kappen relativ zur AKTUELLEN Woche (step-f #15): eine weit entfernte Woche
+// markieren wirft die laufende Woche NICHT raus.
+store.clear();
+markWeekHandled("2026-07-17", "2026-07-17");    // laufende Woche
+markWeekHandled("2026-12-16", "2026-07-17");    // 22 Wochen voraus
+ok(isWeekHandled("2026-07-17"), "Merker der laufenden Woche überlebt eine weit entfernte Markierung");
+ok(isWeekHandled("2026-12-16"), "weit entfernte Woche ebenfalls gemerkt");
+markWeekHandled("2026-05-20", "2026-07-17");    // 8 Wochen vor der laufenden: bleibt (Grenze)
+markWeekHandled("2026-05-13", "2026-07-17");    // 9 Wochen davor: fällt raus
+ok(loadHandledWeeks().includes("2026-05-18"), "Woche genau 8 Wochen vor der laufenden bleibt");
+ok(!loadHandledWeeks().includes("2026-05-11"), "Woche 9 Wochen vor der laufenden fällt raus");
+
+// Lesen über das Nachhol-Brett: ein vom vollen Speicher abgelehnter Merker gilt
+// diese Sitzung trotzdem (sonst käme das Banner sofort zurück).
+store.clear();
+const realSet = localStorage.setItem;
+localStorage.setItem = () => { const e = new Error("full"); e.name = "QuotaExceededError"; throw e; };
+markWeekHandled("2026-07-17", "2026-07-17");
+localStorage.setItem = realSet;
+ok(store.get("aregoland_week_plan_handled") === undefined, "Speicher voll: nichts im localStorage");
+ok(isWeekHandled("2026-07-17"), "Speicher voll: Merker wird trotzdem gesehen (readLocal / Nachhol-Brett)");
+const { resetLocalWriteState } = await import("../src/app/lib/local-store.ts");
+resetLocalWriteState();
+
 // ── isWeekPlanImpulseDue ─────────────────────────────────────────────────────
 store.clear();
 ok(isWeekPlanImpulseDue("2026-07-17", "2026-07-17"), "aktuelle unbehandelte Woche → Impuls fällig");
-ok(isWeekPlanImpulseDue("2026-07-24", "2026-07-17"), "künftige unbehandelte Woche → Impuls fällig");
+ok(isWeekPlanImpulseDue("2026-07-24", "2026-07-17"), "nächste unbehandelte Woche → Impuls fällig");
+ok(isWeekPlanImpulseDue("2026-07-20", "2026-07-19"), "Sonntag: nächste Woche (ab morgen) → Impuls fällig");
+ok(!isWeekPlanImpulseDue("2026-07-31", "2026-07-17"), "übernächste Woche → kein Impuls (nur hingeblättert)");
+ok(!isWeekPlanImpulseDue("2026-12-16", "2026-07-17"), "weit entfernte Woche → kein Impuls");
 ok(!isWeekPlanImpulseDue("2026-07-08", "2026-07-17"), "ganz vergangene Woche → kein Impuls");
-markWeekHandled("2026-07-17");
+// Jahreswechsel: Woche 2026-12-28..2027-01-03, nächste ab 2027-01-04.
+ok(isWeekPlanImpulseDue("2027-01-06", "2026-12-30"), "nächste Woche über den Jahreswechsel → Impuls fällig");
+// Zeitumstellung (Ende Oktober): nächste Woche bleibt nächste Woche.
+ok(isWeekPlanImpulseDue("2026-10-28", "2026-10-23"), "nächste Woche über die Zeitumstellung → Impuls fällig");
+ok(!isWeekPlanImpulseDue("2026-11-02", "2026-10-23"), "übernächste Woche über die Zeitumstellung → kein Impuls");
+markWeekHandled("2026-07-17", "2026-07-17");
 ok(!isWeekPlanImpulseDue("2026-07-17", "2026-07-17"), "behandelte Woche → kein Impuls");
 
 // ── copyPreviousWeekMeals ────────────────────────────────────────────────────

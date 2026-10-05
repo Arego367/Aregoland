@@ -76,7 +76,7 @@ const CONTENT_SENDS = [
   // Termine/Kalender (5.x) — Outbox: addCalendarPending
   'sendCalendarInvite', 'sendCalendarRsvp', 'sendCalendarProposal',
   'sendCalendarProposalResponse', 'sendSlotRequest', 'sendSlotResponse',
-  'sendEventAlternativeProposal',
+  'sendSlotWithdraw', 'sendEventAlternativeProposal',
   // Zurückgeholter Verlauf (901) — der Auftrag bleibt liegen und wird beim
   // nächsten Flush KOMPLETT neu geschickt (flushRestoreGrant).
   'sendHistoryRestoreChunk',
@@ -197,6 +197,7 @@ function lineManager(security) {
     sessionKey: {},
     signalSession: security === 'signal' ? { verified: true } : null,
     peerDeliveryCapable: true, peerHaveCapable: true,
+    peerSlotWithdrawCapable: true, // 2944ab: the withdrawal only goes to a peer that announced it
     channel: { readyState: 'open', bufferedAmount: 0, send: (x) => frames.push(String(x)), addEventListener() {}, removeEventListener() {} },
   };
   m.conns.set(ROOM, conn);

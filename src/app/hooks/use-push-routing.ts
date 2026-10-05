@@ -6,6 +6,7 @@ import { setupDayWidgetSync } from "@/app/lib/day-widget";
 import { ensureWebPushSubscription, disableWebPushSubscription } from "@/app/lib/web-push";
 import { syncReminderSchedule, planImmediateSync } from "@/app/lib/reminder-sync";
 import { startLocalReminderRunner } from "@/app/lib/reminder-runner";
+import { setupReminderReplan } from "@/app/lib/reminder-replan";
 import { syncQuietHoursToBackground, QUIET_HOURS_CHANGED_EVENT } from "@/app/lib/quiet-hours";
 import { syncNotifSettingsToBackground, defaultPushEnabled } from "@/app/lib/notif-settings";
 import { setupNotifTextsSync } from "@/app/lib/notif-texts";
@@ -27,13 +28,16 @@ export function usePushRouting(opts: {
 }) {
   const { identity, onOpenWeather } = opts;
 
+  // 2944d #25: Kommt der Import erst nach dem Abräumen an, wird nichts mehr
+  // eingerichtet — sonst blieben dessen Zuhörer für immer hängen.
   useEffect(() => {
     if (!identity) return;
     let cleanup: (() => void) | null = null;
+    let cancelled = false;
     import("@/app/lib/native/bridge").then(({ setupNativePushRegistration }) => {
-      cleanup = setupNativePushRegistration(identity);
+      if (!cancelled) cleanup = setupNativePushRegistration(identity);
     });
-    return () => { cleanup?.(); };
+    return () => { cancelled = true; cleanup?.(); };
   }, [identity?.deviceId]);
 
   // 550q (Variante B): erlaubte Anruf-Pair-Rooms (Kontakte-only-Gate) in die
@@ -42,11 +46,16 @@ export function usePushRouting(opts: {
   useEffect(() => {
     if (!identity) return;
     let cleanup: (() => void) | null = null;
+    let cancelled = false;
     import("@/app/lib/native-call-gate").then(({ setupNativeCallContactsSync }) => {
-      cleanup = setupNativeCallContactsSync();
+      if (!cancelled) cleanup = setupNativeCallContactsSync();
     });
-    return () => { cleanup?.(); };
+    return () => { cancelled = true; cleanup?.(); };
   }, [identity?.deviceId]);
+
+  // 2944d #2: Den ganzen Erinnerungs-Plan neu rechnen — beim Start dieser
+  // Identität, täglich, beim Wiederkommen, bei Zeitzonen- und Sprachwechsel.
+  useEffect(() => (identity ? setupReminderReplan(identity.deviceId) : undefined), [identity?.deviceId]);
 
   // Web-Push-Abo (350a) + Reminder-Schedule-Sync (350b): beim Start sicherstellen
   // und auf Settings-/Reminder-Wechsel reagieren.
@@ -61,7 +70,8 @@ export function usePushRouting(opts: {
     // Aufrufe (z.B. rescheduleAll* oder ein Multi-Device-Sync-Schwung) zu einem
     // Sync gebündelt werden.
     let syncTimer: ReturnType<typeof setTimeout> | null = null;
-    const doSync = () => { void syncReminderSchedule(deviceId, signingKey); };
+    const publicKeyJwk = identity.publicKeyJwk;
+    const doSync = () => { void syncReminderSchedule(deviceId, signingKey, publicKeyJwk); };
     const scheduleSync = () => {
       if (syncTimer) clearTimeout(syncTimer);
       syncTimer = setTimeout(doSync, 2000);
@@ -114,6 +124,13 @@ export function usePushRouting(opts: {
       scheduleSync(); // Toggle wirkt auf den Server-Schedule (aus → leerer Satz)
     };
 
+    // 2944d #10: Der Service Worker hat Fälliges ans Ende der Ruhezeit
+    // verschoben — der Server soll den neuen Zeitpunkt kennen.
+    const onSwMessage = (e: MessageEvent) => {
+      if ((e.data as { type?: string } | null)?.type === "reminders-deferred") scheduleSync();
+    };
+    const swc = typeof navigator !== "undefined" && "serviceWorker" in navigator ? navigator.serviceWorker : null;
+    swc?.addEventListener("message", onSwMessage);
     window.addEventListener("aregoland:notifications-changed", onNotifChanged);
     window.addEventListener("aregoland:reminders-changed", onRemindersChanged);
     window.addEventListener("focus", onFocus);
@@ -121,6 +138,7 @@ export function usePushRouting(opts: {
     return () => {
       if (syncTimer) clearTimeout(syncTimer);
       if (trailingTimer) clearTimeout(trailingTimer);
+      swc?.removeEventListener("message", onSwMessage);
       window.removeEventListener("aregoland:notifications-changed", onNotifChanged);
       window.removeEventListener("aregoland:reminders-changed", onRemindersChanged);
       window.removeEventListener("focus", onFocus);

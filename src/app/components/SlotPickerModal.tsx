@@ -30,6 +30,7 @@ import { ownShareableName } from "@/app/lib/app-helpers";
 import { blockTypeAvailability } from "@/app/lib/block-dnd";
 import { resolveBlockOnDate } from "@/app/lib/block-substitute";
 import { loadCalendarPriorities } from "@/app/lib/slot-requests";
+import { addAcceptedSlotEvent } from "@/app/lib/calendar-events-store";
 import type {
   SlotCandidate,
   SlotResponseMessage,
@@ -87,13 +88,28 @@ function timeToMinutes(t: string): number {
   return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
 }
 
-function eventLayerKey(ev: CalendarEvent): string {
-  // Subscription-Events tragen ihren spaceId als Prefix in der ID
-  // (z.B. "sub-<spaceId>-..." oder "space-<spaceId>-...").
-  // Eigene Events haben keinen Layer-Bezug → Default-Bucket "personal".
-  const m = /^(?:sub|space)-([^-]+)-/.exec(ev.id);
-  if (m) return `sub:${m[1]}`;
-  return "personal";
+/**
+ * Ebenen-Schlüssel eines Termins für die Prioritäten (`sub:<spaceId>`, wie in
+ * `CalendarPrioritiesModal`). Haus-Termine tragen die Haus-Kennung in ihrer ID
+ * (`sub-<spaceId>-<postId>` / `space-<spaceId>-<postId>`) — die Haus-Kennung
+ * selbst enthält Bindestriche (`space-<rand>-<marker>`, space-id.ts), darum wird
+ * gegen die bekannten Ebenen der Prioritäten-Liste gesucht (längste passt), statt
+ * am ersten Bindestrich abzuschneiden (2944 e17: so griff keine Haus-Priorität).
+ * Eigene Termine → "personal".
+ */
+function eventLayerKey(ev: CalendarEvent, priorities: string[]): string {
+  const m = /^(?:sub|space)-(.+)$/.exec(ev.id);
+  if (!m) return "personal";
+  const rest = m[1];
+  let best = "";
+  for (const key of priorities) {
+    if (!key.startsWith("sub:")) continue;
+    const sid = key.slice(4);
+    if (sid && sid.length > best.length && rest.startsWith(`${sid}-`)) best = sid;
+  }
+  // Kein bekanntes Haus: ohne Prioritäten-Eintrag (Index -1) — der Schlüssel
+  // bleibt nur eindeutig.
+  return best ? `sub:${best}` : `sub:${rest}`;
 }
 
 function durationMinutes(dur: CalendarEvent["duration"], custom?: number): number {
@@ -164,8 +180,8 @@ function evaluateSlot(
     if (ev.duration === "allday") {
       conflicts.push({
         event: ev,
-        layerKey: eventLayerKey(ev),
-        priority: priorities.indexOf(eventLayerKey(ev)),
+        layerKey: eventLayerKey(ev, priorities),
+        priority: priorities.indexOf(eventLayerKey(ev, priorities)),
       });
       continue;
     }
@@ -174,8 +190,8 @@ function evaluateSlot(
     if (evEnd <= slotStart || evStart >= slotEnd) continue;
     conflicts.push({
       event: ev,
-      layerKey: eventLayerKey(ev),
-      priority: priorities.indexOf(eventLayerKey(ev)),
+      layerKey: eventLayerKey(ev, priorities),
+      priority: priorities.indexOf(eventLayerKey(ev, priorities)),
     });
   }
   // Höchste Priorität (kleinster Index >= 0) zuerst; "nicht in Liste" (-1) ans Ende
@@ -235,6 +251,14 @@ export default function SlotPickerModal({
     counterSlot?: SlotCandidate,
   ) => {
     if (!myIdentity) return;
+    // 2944c #8: wer zusagt, legt den Termin an; seine Kennung reist mit, und
+    // die Gegenseite legt denselben Termin darunter ab.
+    const eventId = kind === "accept" && chosenSlot
+      ? addAcceptedSlotEvent({
+        slot: chosenSlot, myDeviceId: myIdentity.deviceId,
+        peerDeviceId, peerName, ...(note ? { note } : {}),
+      })
+      : undefined;
     const response: SlotResponseMessage = {
       _t: "slot_response",
       requestId,
@@ -244,6 +268,7 @@ export default function SlotPickerModal({
       kind,
       chosenSlot,
       counterSlot,
+      ...(eventId ? { eventId } : {}),
     };
     window.dispatchEvent(new CustomEvent("aregoland-send-slot-response", {
       detail: { response, recipientDeviceId: peerDeviceId },

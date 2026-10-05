@@ -74,6 +74,13 @@ export interface NotifSettings {
    * Nutzer ohnehin je Aufgabe selbst ein.
    */
   taskNudges: boolean;
+  /**
+   * Nennt das Alltag-Widget auf dem Startbildschirm Termin- und Aufgaben-Namen
+   * (2944d #13)? DEFAULT AUS (Aras-Entscheidung): das Widget steht offen da, und
+   * sein Schnappschuss liegt in einfachem App-Speicher. Aus heißt neutrale
+   * Wörter („Termin", „Aufgabe"). Nur lokal — geht nirgends hin.
+   */
+  widgetTitles: boolean;
 }
 
 export const NOTIF_SETTINGS_KEY = localKey("aregoland_notifications", {
@@ -97,6 +104,7 @@ export const NOTIF_SETTINGS_DEFAULTS: NotifSettings = {
   reminders: true,
   reminderTitle: false,
   taskNudges: false,
+  widgetTitles: false,
 };
 
 /**

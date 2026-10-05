@@ -12,6 +12,9 @@ import android.widget.RemoteViews
 import eu.aregoland.plugin.nativebridge.R
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 /**
  * Alltag-Widget „Monat" (Aufgabe 697). Monats-Raster 6x7 (feste Zellen
@@ -38,6 +41,7 @@ class MonthWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
         for (id in ids) render(context, mgr, id)
+        DayWidgetShared.scheduleDayRoll(context) // 2944d #12: today mark moves at midnight
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -116,8 +120,8 @@ class MonthWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.month_widget)
             views.setInt(R.id.month_widget_root, "setBackgroundColor", bg)
 
-            val month = snap?.optJSONObject("month")
             val today = DayWidgetShared.todayIso()
+            val month = monthOfToday(snap, today)
 
             views.setTextViewText(R.id.month_widget_label, month?.optString("label", "") ?: "")
             views.setTextColor(R.id.month_widget_label, text)
@@ -203,6 +207,50 @@ class MonthWidgetProvider : AppWidgetProvider() {
         }
 
         /**
+         * 2944s (4): the grid that contains today. The snapshot carries the
+         * current and the next month; after a month change without the app
+         * being opened, `nextMonth` is the one. Is neither (app closed for more
+         * than a month), a bare grid of the current month is built here —
+         * numbers and the today mark only, the entries come with the next
+         * snapshot. Without any snapshot: null (mini summary as before).
+         */
+        private fun monthOfToday(snap: JSONObject?, today: String): JSONObject? {
+            if (snap == null) return null
+            val ym = today.substring(0, 7)
+            for (key in arrayOf("month", "nextMonth")) {
+                val m = snap.optJSONObject(key) ?: continue
+                val cells = m.optJSONArray("cells") ?: continue
+                for (i in 0 until cells.length()) {
+                    if (cells.optJSONObject(i)?.optString("iso", "")?.startsWith(ym) == true) return m
+                }
+            }
+            val cal = Calendar.getInstance()
+            cal.set(Calendar.DAY_OF_MONTH, 1)
+            val year = cal.get(Calendar.YEAR)
+            val monthNo = cal.get(Calendar.MONTH) + 1
+            // Monday first, as getMonthGrid in the app.
+            val lead = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7
+            val length = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+            val cells = JSONArray()
+            for (i in 0 until 42) {
+                val d = i - lead + 1
+                val cell = JSONObject()
+                if (d in 1..length) {
+                    cell.put("day", d)
+                    cell.put("iso", String.format(Locale.US, "%04d-%02d-%02d", year, monthNo, d))
+                } else {
+                    cell.put("day", 0)
+                }
+                cells.put(cell)
+            }
+            val out = JSONObject()
+            out.put("label", SimpleDateFormat("LLLL yyyy", Locale.getDefault()).format(cal.time))
+            snap.optJSONObject("month")?.optJSONArray("weekdays")?.let { out.put("weekdays", it) }
+            out.put("cells", cells)
+            return out
+        }
+
+        /**
          * Zweite Zellzeile setzen: den Termin-/Aufgaben-/Geburtstags-Titel in der
          * Kategorie-Farbe, Schriftgröße aus der Widget-Größe. Der Titel bleibt
          * immer einzeilig (setMaxLines 1) und kürzt sich per ellipsize="end"
@@ -230,11 +278,25 @@ class MonthWidgetProvider : AppWidgetProvider() {
 
         /** Kompakt-Text für zu kleine Größen: heutiges Datum + Anzahl Einträge. */
         private fun miniSummary(snap: JSONObject?): String {
-            val days = snap?.optJSONArray("days")
-            val first = days?.optJSONObject(0) ?: return snap?.optJSONObject("month")?.optString("label", "") ?: ""
+            // 2944d #12: today's entry, not simply the first (may be yesterday).
+            val first = DayWidgetShared.visibleDays(snap).firstOrNull()
+                ?: return snap?.optJSONObject("month")?.optString("label", "") ?: ""
             val label = first.optString("dayLabel", "")
-            val n = first.optJSONArray("items")?.length() ?: 0
-            return if (n > 0) "$label — $n Einträge" else "$label — nichts geplant"
+            // Section headers are no entries.
+            val items = first.optJSONArray("items")
+            var n = 0
+            if (items != null) {
+                for (i in 0 until items.length()) {
+                    if (items.optJSONObject(i)?.optString("kind") != "header") n++
+                }
+            }
+            // 2944d #17: words in the app language from the snapshot.
+            val count = when {
+                n == 0 -> DayWidgetShared.text(snap, "nothingPlanned", "nichts geplant")
+                n == 1 -> DayWidgetShared.text(snap, "entriesOne", "1 Eintrag")
+                else -> DayWidgetShared.text(snap, "entriesMany", "{n} Einträge").replace("{n}", n.toString())
+            }
+            return "$label — $count"
         }
     }
 }

@@ -18,6 +18,7 @@ import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
 import { sendGuardianDelivery, calendarDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
 import { calendarApprovalSignedData } from "@/app/lib/guardian-grant-signing";
 import { writeLocal, localKey } from "@/app/lib/local-store";
+import { getSessionToken } from "@/app/auth/session-token";
 
 /**
  * Aufgabe 154k: Kalender-Abos folgen der FSK-Treppe (Aras-Regel). Ein Kind darf
@@ -101,6 +102,20 @@ export interface CalendarSubscription {
    * Aufräumlauf (der selbst-angelegte Abos eines Kindes unter FSK 12 abräumt).
    */
   guardianApproved?: boolean;
+  /**
+   * 2944y: die eigene Altersstufe beim Abonnieren. Der Server prüft beim
+   * Abholen die Stufe, die er beim Abonnieren gespeichert hat — sinkt sie
+   * danach auf diesem Gerät (Verwalter stellt 6 → 0, Profilwechsel), abonniert
+   * `fetchSubscriptionFeed` neu, damit der Server mit der neuen Stufe prüft.
+   */
+  fskLevel?: number;
+  /**
+   * 2944c #11: seit wann der Feed mit 404 antwortet (Haus ruht oder ist
+   * aufgeräumt). Das Abo bleibt dabei bestehen — auch ein vom Verwalter
+   * freigegebenes —, nur seine zwischengespeicherten Termine fallen weg.
+   * Antwortet der Feed wieder, verschwindet die Markierung.
+   */
+  unavailableSince?: string;
 }
 
 export interface SubscribedEvent {
@@ -229,19 +244,28 @@ export function deleteSubscribedEventsForSpace(spaceId: string): void {
  */
 async function internalSubscribe(
   space: { id: string; name: string; color?: string },
-  opts?: { guardianApproved?: boolean },
+  opts?: { guardianApproved?: boolean; refused?: { value: boolean } },
 ): Promise<CalendarSubscription | null> {
   try {
     // Vorhandenes Abo desselben Raums merken — beim Re-Subscribe (z.B. nach
     // Cache-Verlust) muss dessen ALTER Token serverseitig gelöscht werden,
     // sonst bleibt pro Mal eine verwaiste Zeile in calendar_subscriptions liegen.
     const previous = loadSubscriptions().find(s => s.spaceId === space.id) ?? null;
+    // 2944r: Der Server prüft die Stufe des Kontos gegen das Haus, bevor er die
+    // Termine mitschickt — dafür braucht er die belegte Sitzung. Gespeichert
+    // wird bei ihm nur die Stufe, nicht das Gerät.
+    const sessionToken = getSessionToken();
+    if (!sessionToken) return null;
     const res = await fetch(`${BASE}/spaces/${encodeURIComponent(space.id)}/subscribe`, {
       method: "POST",
-      headers: JSON_HEADERS,
+      headers: { ...JSON_HEADERS, "x-session-token": sessionToken },
       body: "{}",
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      // 2944y: 403 = der Server lässt dieses Konto nicht an das Haus (Stufe).
+      if (res.status === 403 && opts?.refused) opts.refused.value = true;
+      return null;
+    }
     const data = await res.json();
     if (!data?.sub_token) return null;
     const sub: CalendarSubscription = {
@@ -253,6 +277,7 @@ async function internalSubscribe(
       lastSyncedAt: new Date().toISOString(),
       visible: true,
       guardianApproved: opts?.guardianApproved || undefined,
+      fskLevel: loadFskLevel(),
     };
     const subs = loadSubscriptions().filter(s => s.spaceId !== space.id);
     subs.push(sub);
@@ -333,12 +358,55 @@ export async function unsubscribeFromSpaceCalendar(spaceId: string): Promise<boo
 
 /** Pollt den Server-Feed für ein bestehendes Abo und aktualisiert lokalen Cache. */
 export async function fetchSubscriptionFeed(sub: CalendarSubscription): Promise<SubscribedEvent[] | null> {
+  // 2944r: Ein Kind unter 12 lädt keinen Feed, den der Verwalter nicht
+  // freigegeben hat — auch nicht in dem Moment zwischen Start (Abruf beim
+  // Verbinden / beim Öffnen des Kalenders) und dem Abräumen durch
+  // clearChildSubscriptions.
+  if (isChildCalendarSubscribeBlocked() && !sub.guardianApproved) return null;
+  // 2944y: Stufe seit dem Abonnieren gesunken → neu abonnieren statt mit der
+  // alten, höheren Stufe weiter abzuholen. Verweigert der Server (403), geht
+  // das Abo samt Terminen weg; ohne Netz bleibt es und wird nichts geladen.
+  // 2944ab: Ein Abo von vor 2944 trägt keine Stufe — auch beim Server nicht,
+  // der es darum ungeprüft weiter beliefert. Es wird hier einmal neu abonniert
+  // (mit Sitzung): danach liegt die Stufe auf beiden Seiten.
+  if (typeof sub.fskLevel !== "number" || loadFskLevel() < sub.fskLevel) {
+    const refused = { value: false };
+    const again = await internalSubscribe(
+      { id: sub.spaceId, name: sub.spaceName, color: sub.spaceColor },
+      { guardianApproved: sub.guardianApproved, refused },
+    );
+    if (again) return loadSubscribedEvents()[sub.spaceId] ?? [];
+    if (refused.value) {
+      try {
+        await fetch(`${BASE}/spaces/${encodeURIComponent(sub.spaceId)}/subscribe/${encodeURIComponent(sub.subToken)}`, {
+          method: "DELETE",
+          headers: JSON_HEADERS,
+        });
+      } catch { /* best effort */ }
+      saveSubscriptions(loadSubscriptions().filter(s => s.spaceId !== sub.spaceId));
+      deleteSubscribedEventsForSpace(sub.spaceId);
+    }
+    return null;
+  }
   try {
     const url = `${BASE}/spaces/${encodeURIComponent(sub.spaceId)}/calendar-feed?token=${encodeURIComponent(sub.subToken)}`;
     const res = await fetch(url);
-    if (res.status === 403 || res.status === 404) {
+    if (res.status === 403) {
       // Token ungültig → Abo lokal entfernen, sonst bleibt es als Geist-Eintrag
       saveSubscriptions(loadSubscriptions().filter(s => s.spaceId !== sub.spaceId));
+      deleteSubscribedEventsForSpace(sub.spaceId);
+      return null;
+    }
+    if (res.status === 404) {
+      // 2944c #11: 404 heisst auch „Haus ruht / ist aufgeräumt" — kein Beweis,
+      // dass das Abo ungültig ist. Vorher wurde es dauerhaft gelöscht, auch das
+      // vom Verwalter freigegebene eines Kindes unter 12 (das Kind kann es
+      // nicht selbst neu anlegen). Jetzt: als nicht erreichbar markieren, die
+      // veralteten Termine räumen, das Abo behalten.
+      const subs = loadSubscriptions();
+      if (subs.some(s => s.spaceId === sub.spaceId && !s.unavailableSince)) {
+        saveSubscriptions(subs.map(s => s.spaceId === sub.spaceId ? { ...s, unavailableSince: new Date().toISOString() } : s));
+      }
       deleteSubscribedEventsForSpace(sub.spaceId);
       return null;
     }
@@ -347,7 +415,11 @@ export async function fetchSubscriptionFeed(sub: CalendarSubscription): Promise<
     const events: SubscribedEvent[] = Array.isArray(data?.events) ? data.events : [];
     saveSubscribedEventsForSpace(sub.spaceId, events);
     // lastSyncedAt aktualisieren
-    const subs = loadSubscriptions().map(s => s.spaceId === sub.spaceId ? { ...s, lastSyncedAt: new Date().toISOString() } : s);
+    const subs = loadSubscriptions().map(s => {
+      if (s.spaceId !== sub.spaceId) return s;
+      const { unavailableSince: _gone, ...rest } = s;
+      return { ...rest, lastSyncedAt: new Date().toISOString() };
+    });
     saveSubscriptions(subs);
     return events;
   } catch {
@@ -499,6 +571,9 @@ export async function approveCalendarSubscriptionForChild(args: {
 
 // ── Broadcast (Mitglieder-Seite) ─────────────────────────────────────────────
 
+// Zuletzt verwendeter Broadcast-Zeitstempel je Haus (2944c #14, siehe unten).
+const lastBroadcastTs = new Map<string, number>();
+
 /**
  * Gründer pusht aktuellen Event-Snapshot eines Raums an den Server.
  * Wird vom SpacesScreen nach Event-Post-Create/Edit/Delete aufgerufen.
@@ -535,7 +610,10 @@ export async function broadcastSpaceCalendar(spaceId: string, events: Array<{
     // ohnehin nur über den verschlüsselten Hausstand-Abgleich an die Mitglieder.
     const publicEvents = events.filter(e => e.public === true);
     const eventsJson = JSON.stringify(publicEvents);
-    const timestamp = Date.now();
+    // 2944c #14: Der Server nimmt je Haus nur einen jüngeren Schnappschuss als
+    // den letzten an (409 sonst) — zwei in derselben Millisekunde zählen hoch.
+    const timestamp = Math.max(Date.now(), (lastBroadcastTs.get(spaceId) ?? 0) + 1);
+    lastBroadcastTs.set(spaceId, timestamp);
     const canonical = `calendar-broadcast|${spaceId}|${identity.deviceId}|${timestamp}|${eventsJson}`;
     let signature: string;
     try {

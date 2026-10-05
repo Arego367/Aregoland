@@ -82,7 +82,8 @@ import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import type { CalendarEvent, CalendarLayer } from "@/app/types";
 import { writeLocal } from "@/app/lib/local-store";
 import LiveRegion from "@/app/components/LiveRegion";
-import { CALENDAR_EVENTS_KEY as CAL_EVENTS_KEY } from "@/app/lib/calendar-events-store";
+import { loadCalendarEventsStrict, saveCalendarEvents } from "@/app/lib/calendar-events-store";
+import { mergeReimportedEvent } from "@/app/lib/ics-import";
 
 const LAYERS_KEY = "aregoland_calendar_layers";
 
@@ -236,21 +237,46 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
   const [showIcsImport, setShowIcsImport] = useState(false);
   const [showIcsExport, setShowIcsExport] = useState(false);
 
-  // ICS-Import — einziger Eintrittspunkt; schreibt direkt nach aregoland_calendar_events
-  const importIcsEvents = useCallback((imported: CalendarEvent[]) => {
-    if (imported.length === 0) return;
-    const stamped = imported.map((ev) => stampUpdatedAt(ev));
-    let existing: CalendarEvent[] = [];
-    try { existing = JSON.parse(localStorage.getItem(CAL_EVENTS_KEY) ?? "[]"); } catch {}
+  // Was beim Öffnen des Imports schon im Kalender steht — `null` = der
+  // gespeicherte Stand ist unlesbar, dann darf der Import nicht schreiben.
+  const [importBlocked, setImportBlocked] = useState(false);
+  const importBase = useMemo(
+    () => (showIcsImport ? loadCalendarEventsStrict() : []),
+    [showIcsImport],
+  );
+  const importExistingIds = useMemo(
+    () => new Set((importBase ?? []).map((e) => e.id)),
+    [importBase],
+  );
+
+  // ICS-Import — einziger Eintrittspunkt; schreibt über den Termin-Speicher
+  // (calendar-events-store). 2944b #3: ein unlesbarer Speicher bricht ab, statt
+  // ihn mit den importierten Terminen zu ERSETZEN; ein Termin, der schon da
+  // ist, wird nur auf Wunsch (im Import abgehakt) und nur im Inhalt ersetzt —
+  // Erinnerungen, Farbe, Eingeladene bleiben.
+  const importIcsEvents = useCallback((imported: CalendarEvent[]): boolean => {
+    if (imported.length === 0) return true;
+    const existing = loadCalendarEventsStrict();
+    if (existing === null) {
+      setImportBlocked(true);
+      return false;
+    }
     const byId = new Map(existing.map((e) => [e.id, e]));
-    for (const ev of stamped) byId.set(ev.id, ev);
-    writeLocal(CAL_EVENTS_KEY, JSON.stringify(Array.from(byId.values())));
+    const written: Array<{ ev: CalendarEvent; kind: 'add' | 'update' }> = [];
+    for (const ev of imported) {
+      const prev = byId.get(ev.id);
+      const next = stampUpdatedAt(prev ? mergeReimportedEvent(prev, ev) : ev);
+      byId.set(next.id, next);
+      written.push({ ev: next, kind: prev ? 'update' : 'add' });
+    }
+    saveCalendarEvents(Array.from(byId.values()));
     window.dispatchEvent(new Event('aregoland-calendar-events-changed'));
-    for (const ev of stamped) {
+    for (const { ev, kind } of written) {
       scheduleSWReminder(ev);
-      broadcastEventUpsert(ev, 'add');
+      broadcastEventUpsert(ev, kind);
     }
     setShowIcsImport(false);
+    return true;
   }, []);
 
   return (
@@ -660,7 +686,9 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
         {showIcsImport && (
           <IcsImportModal
             onImport={importIcsEvents}
-            onClose={() => setShowIcsImport(false)}
+            onClose={() => { setShowIcsImport(false); setImportBlocked(false); }}
+            existingIds={importExistingIds}
+            blockedReason={importBase === null || importBlocked ? t('calendar.icsImportStoreUnreadable') : undefined}
           />
         )}
       </AnimatePresence>

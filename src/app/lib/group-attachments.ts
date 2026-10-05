@@ -17,6 +17,7 @@
 
 import { listLocalKeys, readLocalList, writeLocalList, localKeyFamily } from "@/app/lib/local-store";
 import { deliveryFanOut } from "@/app/lib/delivery-targets";
+import { ATTACHMENT_ID_RE } from "@/app/lib/day-wire-guard";
 
 const DB_NAME = "aregoland-attachments";
 const STORE = "blobs";
@@ -30,12 +31,20 @@ const pendingKey = localKeyFamily(PENDING_PREFIX, {
   stays: "transport",
   why: "Warteschlange je Leitung mit den Kennungen noch nicht zugestellter Anhänge.",
 });
-const PENDING_CAP_PER_ROOM = 20;
+/**
+ * Höchstzahl wartender Anhänge je Leitung. Ein Eintrag ist nur eine Kennung
+ * (die Bytes liegen in IndexedDB). 2944e #19: bis dahin warf `slice(-20)` beim
+ * 21. Anhang still den ÄLTESTEN aus der Warteschlange — er kam nie an, und
+ * niemand erfuhr es. Jetzt bleibt alles Vorgemerkte liegen, und erst ein
+ * Anhang über dem (großzügigen) Deckel wird abgewiesen — mit `false`.
+ */
+const PENDING_CAP_PER_ROOM = 200;
 
 export const ATTACHMENT_EVENT = "aregoland-attachment-changed";
 
-/** Form einer Anhang-Kennung ({@link newAttachmentId}: „att-" + 20 Hex). */
-export const ATTACHMENT_ID_RE = /^att-[0-9a-f]{20}$/;
+/** Form einer Anhang-Kennung ({@link newAttachmentId}: „att-" + 20 Hex) — eine
+ *  Quelle mit der Eingangs-Prüfung des Anhang-Kopfs (`day-wire-guard.ts`). */
+export { ATTACHMENT_ID_RE };
 
 export interface AttachmentBlob {
   /** Komprimierte DataURL (Foto: JPEG; sonstige Datei: base64-DataURL). */
@@ -103,12 +112,51 @@ export async function putAttachment(id: string, blob: AttachmentBlob): Promise<b
       tx.objectStore(STORE).put(blob, id);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      // 2944e #19: eine abgebrochene Transaktion (Quota, Tab schliesst) meldet
+      // sich NUR über `onabort` — ohne ihn blieb das Versprechen ewig offen.
+      tx.onabort = () => reject(tx.error ?? new Error("attachment tx aborted"));
     });
   } catch {
     return false; // Quota/IDB-Fehler: der Anhang fehlt dann, der Text bleibt
   }
   notifyHolding(id, true);
   notify();
+  return true;
+}
+
+/**
+ * Einen EMPFANGENEN Anhang ablegen — nur, wenn unter der Kennung noch nichts
+ * liegt (2944e #2). `put` überschrieb: ein Mitglied konnte mit der Kennung
+ * eines fremden Beweis-Fotos dessen Bytes ersetzen. Eine Kennung wird einmal
+ * vergeben ({@link newAttachmentId}); ein Nachsenden bringt dieselben Bytes,
+ * also ändert das Liegenlassen nichts. `true` = liegt (jetzt oder schon) da.
+ */
+export async function putReceivedAttachment(id: string, blob: AttachmentBlob): Promise<boolean> {
+  if (!ATTACHMENT_ID_RE.test(id)) return false;
+  let stored = false;
+  try {
+    const db = await openDb();
+    stored = await new Promise<boolean>((resolve, reject) => {
+      const tx = db.transaction(STORE, "readwrite");
+      const store = tx.objectStore(STORE);
+      let added = false;
+      const probe = store.getKey(id);
+      probe.onsuccess = () => {
+        if (probe.result !== undefined) return; // liegt schon — nicht überschreiben
+        store.add(blob, id);
+        added = true;
+      };
+      tx.oncomplete = () => resolve(added);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error("attachment tx aborted"));
+    });
+  } catch {
+    return false;
+  }
+  if (stored) {
+    notifyHolding(id, true);
+    notify();
+  }
   return true;
 }
 
@@ -185,7 +233,7 @@ export function loadAttachmentPending(roomId: string): string[] {
 }
 
 function writeAttachmentPending(roomId: string, ids: string[]): boolean {
-  return writeLocalList(pendingKey(roomId), ids.slice(-PENDING_CAP_PER_ROOM));
+  return writeLocalList(pendingKey(roomId), ids);
 }
 
 /**
@@ -198,8 +246,11 @@ function writeAttachmentPending(roomId: string, ids: string[]): boolean {
  * `local-store.ts`), und `listAttachmentPendingRooms()` sieht den Raum weiter.
  */
 export function addAttachmentPending(roomId: string, attachmentId: string): boolean {
-  const cur = loadAttachmentPending(roomId).filter((x) => x !== attachmentId);
-  return writeAttachmentPending(roomId, [...cur, attachmentId]);
+  const all = loadAttachmentPending(roomId);
+  if (all.includes(attachmentId)) return true;
+  // 2944e #19: voll heisst abweisen und es sagen — nicht still den ältesten opfern.
+  if (all.length >= PENDING_CAP_PER_ROOM) return false;
+  return writeAttachmentPending(roomId, [...all, attachmentId]);
 }
 
 export function removeAttachmentPending(roomId: string, attachmentId: string): void {

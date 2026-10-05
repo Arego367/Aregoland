@@ -11,7 +11,11 @@
  * Basis für die spätere Einkaufslisten-Projektion.
  *
  * Multi-Device-Sync: jede Mutation stempelt `updatedAt` und broadcastet via
- * `syncUpsert`/`syncRemove` am gemeinsamen Verteiler (sync-engine.ts). Empfänger:
+ * `syncUpsert`/`syncRemove` am gemeinsamen Verteiler (sync-engine.ts) — erst
+ * NACHDEM der Bestand abgelegt ist (1409e, wie `shopping-list.ts`): ein auf vollem
+ * Speicher geschluckter Schreibvorgang reist nicht an die anderen Geräte, und der
+ * Aufrufer bekommt `undefined`/`false` zurück. Die Absage selbst zeigt der
+ * Speicher-Hinweis der Alltag-Ansicht (`DAY_STORAGE_KEYS`). Empfänger:
  * Last-Write-Wins; die Registrierung (`initRecipesSync`) läuft über
  * `registerJsonArrayPot` — der Verteiler hält Lösch-Notizen und Resurrection-
  * Schutz zentral. Rein P2P, kein Server.
@@ -54,9 +58,15 @@ export function loadRecipes(): Recipe[] {
   }
 }
 
-export function saveRecipes(recipes: Recipe[]): void {
-  writeLocal(RECIPES_KEY, JSON.stringify(recipes));
+/**
+ * Ablegen — `false` heisst, die Rezepte liegen NICHT so da (1409e). Der Aufrufer
+ * liest das Ergebnis, BEVOR er spiegelt. `notify` feuert trotzdem: die Hörer lesen
+ * nach und sehen damit den wahren Bestand.
+ */
+export function saveRecipes(recipes: Recipe[]): boolean {
+  const written = writeLocal(RECIPES_KEY, JSON.stringify(recipes));
   notifyRecipesChanged();
+  return written;
 }
 
 /** Ein Rezept per ID nachschlagen (z.B. für den Essensplan-Anzeigenamen). */
@@ -78,9 +88,10 @@ export function findRecipeByName(
   return recipes.find((r) => r.name.trim().toLowerCase() === needle);
 }
 
+/** Anlegen — `undefined`, wenn das Rezept nicht abgelegt werden konnte. */
 export function addRecipe(
   input: Omit<Recipe, "id" | "createdAt" | "updatedAt">,
-): Recipe {
+): Recipe | undefined {
   const all = loadRecipes();
   const recipe: Recipe = {
     ...input,
@@ -89,11 +100,12 @@ export function addRecipe(
     updatedAt: nowIso(),
   };
   all.push(recipe);
-  saveRecipes(all);
+  if (!saveRecipes(all)) return undefined; // erst ablegen, dann spiegeln (1409e)
   syncUpsert(POT_RECIPE, recipe);
   return recipe;
 }
 
+/** Ändern — `undefined`, wenn es das Rezept nicht gibt oder nichts abgelegt wurde. */
 export function updateRecipe(
   id: string,
   patch: Partial<Omit<Recipe, "id" | "createdAt">>,
@@ -103,17 +115,19 @@ export function updateRecipe(
   if (idx < 0) return undefined;
   const next: Recipe = { ...all[idx], ...patch, updatedAt: nowIso() };
   all[idx] = next;
-  saveRecipes(all);
+  if (!saveRecipes(all)) return undefined;
   syncUpsert(POT_RECIPE, next);
   return next;
 }
 
-export function removeRecipe(id: string): void {
+/** Löschen — `false`, wenn es das Rezept nicht gibt oder die Löschung nicht abgelegt wurde. */
+export function removeRecipe(id: string): boolean {
   const before = loadRecipes();
   const all = before.filter((r) => r.id !== id);
-  if (all.length === before.length) return;
-  saveRecipes(all);
+  if (all.length === before.length) return false;
+  if (!saveRecipes(all)) return false;
   syncRemove(POT_RECIPE, id);
+  return true;
 }
 
 /** Frische Zutat-Zeile mit stabiler ID (für den Editor). */

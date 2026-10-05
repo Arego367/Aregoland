@@ -93,7 +93,7 @@ import {
 } from "@/app/lib/calendar-invitations";
 import { chatSending, noteSendingReached } from "@/app/lib/sending-ledger";
 import { SENDING_RESEND_EVENT, type SendingResendDetail } from "@/app/lib/sending-resend";
-import { applyReceivedProposalResponse, applyReceivedRsvp } from "@/app/lib/calendar-events-store";
+import { applyAcceptedSlotEvent, applyReceivedProposalResponse, applyReceivedRsvp } from "@/app/lib/calendar-events-store";
 import {
   loadRestoreAsk,
   markRestoreAskSent,
@@ -114,7 +114,14 @@ import {
   pruneCalendarResync,
 } from "@/app/lib/calendar-resync";
 import { addInboxEntry as addProposalInboxEntry } from "@/app/lib/calendar-proposals";
-import { addSlotRequest, updateSlotOutboxStatus, updateSlotRequestStatus } from "@/app/lib/slot-requests";
+import {
+  isSlotAnswerFromCounterpart, receiveSlotRequest, receiveSlotWithdraw, updateSlotOutboxStatus, updateSlotRequestStatus,
+  SLOT_FOREIGN_WHY, SLOT_WITHDRAW_NO_ENTRY_WHY,
+} from "@/app/lib/slot-requests";
+import {
+  DAY_MALFORMED_WHY, parseCalendarInvite, parseCalendarProposal, parseCalendarProposalResponse,
+  parseEventAlternativeProposal, parseSlotRequest, parseSlotResponse, parseSlotWithdraw,
+} from "@/app/lib/day-wire-guard";
 import { addEventAlternativeProposal } from "@/app/lib/event-alternative-proposals";
 import {
   handleTaskInvite,
@@ -154,7 +161,7 @@ import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, inlineMomentMedia, isMomentCovered, loadMomentPending, loadMoments, removeMomentPending, sendingGroupIdOfMoment } from "@/app/lib/moments";
 import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
 import { decideNotif } from "@/app/lib/notif-gate";
-import { isSenderAccountProven, isSenderProvenByActorProof } from "@/app/lib/task-invitations";
+import { isListPeer, isSenderAccountProven, isSenderProvenByActorProof, isTaskInviteConsistent } from "@/app/lib/task-invitations";
 import {
   GROUP_SENDER_NOT_BROUGHT_WHY,
   GROUP_SENDER_NOT_LINE_WHY,
@@ -168,16 +175,17 @@ import { applyReceivedFamilyReward, loadFamilyAwards } from "@/app/lib/family-re
 import { applyIncomingGroupAreaConfig, loadGroupAreasPending, removeGroupAreasPending } from "@/app/lib/group-areas";
 import { applyReceivedPinboardEntry, isPinboardEntryCovered, loadPinboardEntries, loadPinboardPending, removePinboardPending } from "@/app/lib/pinboard";
 import { applyReceivedBringList, isBringSenderMember, loadBringLists, loadBringPending, removeBringPending } from "@/app/lib/bring-list";
-import { applyReceivedShoppingList, isShoppingSenderMember, loadShoppingMembers, loadShoppingPending, removeShoppingPending } from "@/app/lib/shopping-list";
+import { activeMembers as activeShoppingMembers, applyReceivedShoppingList, isShoppingSenderMember, loadShoppingMembers, loadShoppingPending, removeShoppingPending } from "@/app/lib/shopping-list";
+import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { applyReceivedPoll, isPollSenderMember, loadPolls, loadPollPending, removePollPending } from "@/app/lib/poll";
 import { applyReceivedTimetablePlan, isTimetableSenderMember, loadTimetablePlans, loadTimetablePending, removeTimetablePending } from "@/app/lib/group-timetable";
 import { applyReceivedCostItem, isCostItemCovered, isCostSenderMember, loadExpenses, loadSettlements, loadCostPending, removeCostPending } from "@/app/lib/cost-split";
 import { applyReceivedBudgetItem, isBudgetItemCovered, isBudgetSenderMember, budgetCount, listBudgetConfigs, loadBudgetPending, removeBudgetPending } from "@/app/lib/group-budget";
-import { gateIncomingShare, registerShareHandler, isSenderMyGuardian } from "@/app/lib/share-consent";
+import { gateIncomingShare, registerShareHandler, isSenderMyGuardian, getPendingShare, shareIdOf } from "@/app/lib/share-consent";
 // 1988: the calendar handler of the share gate lives in its own module, so a gate
 // run can drive the real one without loading this hook.
 import "@/app/lib/calendar-share";
-import { putAttachment, getAttachment, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
+import { putReceivedAttachment, getAttachment, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
 import { loadUnknownPolicy, shouldDropIncomingFrom } from "@/app/lib/menschen-unknown";
@@ -271,9 +279,14 @@ function accumulateByKey(keyOf: (x: unknown) => string) {
   };
 }
 registerShareHandler("shopping_list", {
-  isKnown: () => {
-    const me = loadIdentity();
-    return !!me && loadShoppingMembers().some((m) => m.deviceId === me.deviceId && !m.removed);
+  // 2944f #1: „bekannt" ist der ABSENDER, nicht ich — er steht als aktives
+  // Mitglied in MEINEM Roster. Vorher reichte es, dass ich in meinem eigenen
+  // Roster stehe (das tue ich immer), und jede Liste lief an der Frage vorbei.
+  isKnown: (p) => {
+    const sender = (p as { senderDeviceId: string }).senderDeviceId;
+    return !!sender && activeShoppingMembers().some(
+      (m) => m.deviceId === sender || isSenderAccountProven(m.deviceId, sender),
+    );
   },
   apply: (p) => {
     const d = p as { payload: unknown; senderDeviceId: string };
@@ -342,9 +355,12 @@ registerShareHandler("budget", {
 });
 registerShareHandler("task", {
   isKnown: (p) => {
-    const m = (p as { msg: { taskId: string; task: { listId?: string } } }).msg;
-    return loadTasks().some((t) => t.id === m.taskId)
-      || (!!m.task.listId && loadTaskLists().some((l) => l.id === m.task.listId));
+    // 2944e #1/#13: an der Kennung der AUFGABE (nicht der Hülle) — und ein
+    // Listen-Item ist nur bekannt, wenn der Transport-Peer zu dieser Liste gehört.
+    const d = p as { msg: { taskId: string; task: { id: string; listId?: string } }; peerId: string | null };
+    const m = d.msg;
+    return loadTasks().some((t) => t.id === m.task.id)
+      || (!!m.task.listId && isListPeer(loadTaskLists().find((l) => l.id === m.task.listId), d.peerId));
   },
   apply: (p) => {
     const me = loadIdentity();
@@ -355,8 +371,10 @@ registerShareHandler("task", {
 });
 registerShareHandler("task_list", {
   isKnown: (p) => {
-    const m = (p as { msg: { listId: string } }).msg;
-    return loadTaskLists().some((l) => l.id === m.listId);
+    // 2944e #13: the list id alone is no proof — known only when the transport
+    // peer is the owner or a member of that list.
+    const d = p as { msg: { listId: string }; peerId: string | null };
+    return isListPeer(loadTaskLists().find((l) => l.id === d.msg.listId), d.peerId);
   },
   apply: (p) => {
     const me = loadIdentity();
@@ -1100,7 +1118,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         const ok = await manager.sendShoppingList(roomId, { _t: 'shopping_list_post', senderDeviceId: me.deviceId, payload });
         if (!ok) return; // Leitung noch nicht bereit → beim nächsten Connect erneut
       }
-      removeShoppingPending(roomId);
+      // Nur austragen, was verschickt wurde: eine während des Sendens eingereihte
+      // neuere Fassung bleibt liegen.
+      removeShoppingPending(roomId, items);
     }
 
     // Abstimmungen (11.21) — pro Peer-Room nachreichen
@@ -2017,20 +2037,45 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Kalender-Einladung vom Peer empfangen → in Invitations-Store ablegen.
     // Privacy-Shield Voll (1179): `blocked === true` markiert die Variante ohne
     // Title/Ort/Note — wir kennen nur das Zeitfenster.
-    manager.onCalendarInvite((roomId, invite) => {
+    manager.onCalendarInvite((roomId, rawInvite) => {
+      // 2944c #2: erst die Form, dann alles andere — ein kaputtes Paket kommt
+      // nie in den Speicher (und von dort nie auf die eigenen anderen Geräte).
+      const invite = parseCalendarInvite(rawInvite);
+      if (!invite) return neverFiled(DAY_MALFORMED_WHY);
       const me = loadIdentity();
-      const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      // 2944c #1/#3: DER ORGANISATOR IST AN DER LEITUNG BELEGT, nicht im Paket
+      // behauptet. Liegt die Einladung schon hier, zählt der GESPEICHERTE
+      // Organisator (wie bei der Absage, `handleCalendarInviteCancel`) — sonst
+      // schrieb ein Mit-Eingeladener mit derselben Kennung die Einladung um und
+      // lenkte die Antwort auf ein Gerät seiner Wahl. Ist sie neu, muss der
+      // behauptete Organisator zum Konto der Leitung gehören: sein Name steht in
+      // der Abfrage, und an ihn geht die Antwort. Wartet sie noch auf
+      // „Annehmen", gilt dasselbe gegen den, der sie zuerst geschickt hat.
+      const existingInvite = loadInvitations().find((i) => i.eventId === invite.eventId);
+      const heldInvite = getPendingShare(shareIdOf('calendar', invite.eventId));
+      const ownerRef = existingInvite?.organizerDeviceId ?? heldInvite?.fromDeviceId ?? invite.organizerDeviceId;
+      if (!isSenderAccountProven(invite.organizerDeviceId, peerId) || !isSenderAccountProven(ownerRef, peerId)) {
+        return notYetFiled(SENDER_UNPROVEN_WHY);
+      }
       const inviteRecord = {
         eventId: invite.eventId,
         title: invite.blocked ? '' : invite.title,
         date: invite.date,
         startTime: invite.startTime,
         duration: invite.duration as CalendarEvent['duration'],
-        organizerDeviceId: invite.organizerDeviceId,
+        organizerDeviceId: existingInvite?.organizerDeviceId ?? invite.organizerDeviceId,
         organizerName: invite.organizerName,
         note: invite.blocked ? undefined : invite.note,
         address: invite.blocked ? undefined : invite.address,
         blocked: invite.blocked,
+        // 2944c #9: Serie, Spanne, freie Dauer.
+        ...(invite.rrule ? { rrule: invite.rrule } : {}),
+        ...(invite.exdates ? { exdates: invite.exdates } : {}),
+        ...(invite.endDate ? { endDate: invite.endDate } : {}),
+        ...(invite.spanMode ? { spanMode: invite.spanMode } : {}),
+        ...(invite.customDurationMinutes ? { customDurationMinutes: invite.customDurationMinutes } : {}),
       };
       // Zustimmung beim Teilen (864, CEO-Entscheidung 864d): eine Termin-Einladung eines
       // Nicht-Verwalters erscheint NICHT im Kalender, bevor sie angenommen ist — gleicher
@@ -2203,9 +2248,22 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // 1975: quittiert wird, was in der Inbox LIEGT — ohne eigene Identität kann
     // dieses Gerät den Eintrag nicht auf sich ausstellen, also `not-yet`: der
     // Wunsch soll wiederkommen, statt mit leerem Verwalter dazustehen.
-    manager.onCalendarProposal((_roomId, proposal) => {
+    manager.onCalendarProposal((roomId, rawProposal) => {
+      const proposal = parseCalendarProposal(rawProposal);
+      if (!proposal) return neverFiled(DAY_MALFORMED_WHY);
       const me = loadIdentity();
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
+      // 2944c #4 / 2945 MED: EIN KIND-WUNSCH KOMMT NUR VON EINEM EIGENEN KIND —
+      // an der Leitung belegt. Vorher legte jeder Kontakt einen „Wunsch" mit
+      // frei gewählter Kind-Kennung und frei gewähltem Namen in die Inbox des
+      // Verwalters, und die Antwort ging an die behauptete Kennung. `not-yet`:
+      // die Verknüpfung des Kindes kann noch ankommen.
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!isSenderAccountProven(proposal.childDeviceId, peerId) || !isMyChild(proposal.childDeviceId)) {
+        return notYetFiled(
+          `Der Absender ist an dieser Leitung (noch) kein eigenes Kind (\`isMyChild\`) — ${SENDER_UNPROVEN_WHY}`,
+        );
+      }
       addProposalInboxEntry({
         proposalId: proposal.proposalId,
         childDeviceId: proposal.childDeviceId,
@@ -2224,28 +2282,69 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     // 1975: die Antwort wird im SPEICHER abgelegt, nicht an einen Bildschirm
     // gereicht (`applyReceivedProposalResponse`) — und quittiert wird ihr Urteil.
-    manager.onCalendarProposalResponse((_roomId, response) => applyReceivedProposalResponse({
-      proposalId: response.proposalId,
-      parentDeviceId: response.parentDeviceId,
-      parentName: response.parentName,
-      approved: response.approved,
-      declineNote: response.declineNote,
-    }));
+    // 2944c #5/#6: an die Leitung gebunden (der gefragte Verwalter aus der
+    // eigenen Outbox) und mit der Termin-Kennung des Verwalters.
+    manager.onCalendarProposalResponse((roomId, rawResponse) => {
+      const response = parseCalendarProposalResponse(rawResponse);
+      if (!response) return neverFiled(DAY_MALFORMED_WHY);
+      const me = loadIdentity();
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
+      return applyReceivedProposalResponse({
+        proposalId: response.proposalId,
+        parentDeviceId: response.parentDeviceId,
+        parentName: response.parentName,
+        approved: response.approved,
+        declineNote: response.declineNote,
+        ...(response.eventId ? { eventId: response.eventId } : {}),
+      }, getPeerIdFromRoomId(roomId, me.deviceId));
+    });
 
     // 1975: die Anfrage liegt danach in der Inbox — das ist das Urteil.
-    manager.onSlotRequest((_roomId, request) => {
-      addSlotRequest({
+    // 2944c #2/#19, 2944e #10: geprüfte Form, Steller an der Leitung belegt,
+    // eine liegende Anfrage wird nicht überschrieben (`receiveSlotRequest`).
+    manager.onSlotRequest((roomId, rawRequest) => {
+      const request = parseSlotRequest(rawRequest);
+      if (!request) return neverFiled(DAY_MALFORMED_WHY);
+      const me = loadIdentity();
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
+      const result = receiveSlotRequest({
         requestId: request.requestId,
         requesterDeviceId: request.requesterDeviceId,
         requesterName: request.requesterName,
         candidates: request.candidates,
         note: request.note,
         allowCounter: request.allowCounter,
-      });
+      }, getPeerIdFromRoomId(roomId, me.deviceId));
+      if (result === 'unproven') return notYetFiled(SENDER_UNPROVEN_WHY);
+      if (result === 'foreign') return neverFiled(SLOT_FOREIGN_WHY);
       return FILED;
     });
 
-    manager.onSlotResponse((_roomId, response) => {
+    // 2944c #7: der Steller zieht seine Anfrage zurück.
+    manager.onSlotWithdraw((roomId, rawWithdraw) => {
+      const withdraw = parseSlotWithdraw(rawWithdraw);
+      if (!withdraw) return neverFiled(DAY_MALFORMED_WHY);
+      const me = loadIdentity();
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
+      const result = receiveSlotWithdraw(withdraw, getPeerIdFromRoomId(roomId, me.deviceId));
+      if (result === 'unproven') return notYetFiled(SENDER_UNPROVEN_WHY);
+      if (result === 'foreign') return neverFiled(SLOT_FOREIGN_WHY);
+      if (result === 'none') return neverFiled(SLOT_WITHDRAW_NO_ENTRY_WHY);
+      return FILED;
+    });
+
+    manager.onSlotResponse((roomId, rawResponse) => {
+      const response = parseSlotResponse(rawResponse);
+      if (!response) return neverFiled(DAY_MALFORMED_WHY);
+      const me = loadIdentity();
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
+      // 2944c #19, 2944e #10: die Antwort gilt nur von der Gegenseite des
+      // Eintrags, den sie trifft — an der Leitung belegt, nicht am Paket.
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!isSenderAccountProven(response.responderDeviceId, peerId)
+          || !isSlotAnswerFromCounterpart(response.requestId, peerId)) {
+        return notYetFiled(SENDER_UNPROVEN_WHY);
+      }
       const status = response.kind === 'accept' ? 'accepted'
         : response.kind === 'decline' ? 'declined'
         : 'countered';
@@ -2264,6 +2363,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // trotzdem quittiert — das Schweigen wäre sonst die Auskunft „hier hat
       // jemand seine Anfrage gelöscht" (**P9**).
       const inInbox = inOutbox || updateSlotRequestStatus(response.requestId, status, slot, counterFromMe);
+      // 2944c #8: die Zusage bringt den Termin der Gegenseite mit — hier unter
+      // derselben Kennung als ihre Einladung (nur, wenn die Zusage gegolten hat).
+      if (response.kind === 'accept' && response.eventId && response.chosenSlot) {
+        applyAcceptedSlotEvent({
+          requestId: response.requestId,
+          eventId: response.eventId,
+          slot: response.chosenSlot,
+          organizerDeviceId: response.responderDeviceId,
+          organizerName: response.responderName,
+        });
+      }
       window.dispatchEvent(new CustomEvent('aregoland-receive-slot-response', {
         detail: {
           requestId: response.requestId,
@@ -2279,7 +2389,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     });
 
     // 1975: der Gegenvorschlag liegt danach in der Konflikt-Liste — das Urteil.
-    manager.onEventAlternativeProposal((_roomId, alt) => {
+    manager.onEventAlternativeProposal((roomId, rawAlt) => {
+      const alt = parseEventAlternativeProposal(rawAlt);
+      if (!alt) return neverFiled(DAY_MALFORMED_WHY);
+      const me = loadIdentity();
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
+      // 2944c #19: der Absender des Gegenvorschlags ist an der Leitung belegt.
+      // Ob er auch Eingeladener des Termins ist, prüft das Übernehmen
+      // (CalendarScreen `onApplyIncomingAlt`) — der Termin kann sich bis dahin ändern.
+      if (!isSenderAccountProven(alt.fromDeviceId, getPeerIdFromRoomId(roomId, me.deviceId))) {
+        return notYetFiled(SENDER_UNPROVEN_WHY);
+      }
       addEventAlternativeProposal({
         proposalId: alt.proposalId,
         eventId: alt.eventId,
@@ -2319,7 +2439,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // Aufgabe, deren Absender dieses Gerät noch keinem Konto zuordnen kann.
       // Sie wurde bis hierher quittiert und kam nie wieder.
       if (!isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
-      const gate = gateIncomingShare({ kind: 'task', objectId: msg.taskId, fromDeviceId: msg.senderDeviceId, peerId, title: msg.task.title ?? '', payload: { msg, peerId } });
+      // 2944e #1: Hülle und Aufgabe müssen dieselbe Kennung nennen — sonst
+      // prüften Zustimmung und Urheber eine andere Aufgabe als die übernommene.
+      if (!isTaskInviteConsistent(msg)) return neverFiled(DAY_MALFORMED_WHY);
+      const gate = gateIncomingShare({ kind: 'task', objectId: msg.task.id, fromDeviceId: msg.senderDeviceId, peerId, title: msg.task.title ?? '', payload: { msg, peerId } });
       if (gate === 'held') return FILED; // liegt in der Zustimmungs-Warteschlange
       if (gate === 'dropped') return neverFiled(
         'Diese Aufgabe ist hier schon einmal abgelehnt worden oder das Konto nimmt Geteiltes nur vom Verwalter an (`gateIncomingShare`). Ein Nachsenden fiele genauso aus.',
@@ -2594,11 +2717,22 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
-      if (!isShoppingSenderMember(msg.senderDeviceId, msg.payload.members ?? [])) return;
+      // 2944f #1: in meinen Roster kommen nur Menschen, die ich kenne — ich
+      // selbst, das Konto des Absenders, meine Kontakte (samt ihrer Geräte) und
+      // wer ohnehin schon drinsteht. Sonst schrieb ein Absender beliebige
+      // Fremde in meinen Haushalt, und meine nächste Änderung ging an sie.
+      const contactIds = new Set(loadContacts().map((c) => c.deviceId));
+      const localRoster = new Set(loadShoppingMembers().map((m) => m.deviceId));
+      const members = (Array.isArray(msg.payload.members) ? msg.payload.members : []).filter((m) =>
+        !!m && typeof m.deviceId === 'string' && (
+          m.deviceId === me.deviceId || localRoster.has(m.deviceId) || contactIds.has(m.deviceId)
+          || !!findContactByDevice(m.deviceId) || isSenderAccountProven(m.deviceId, peerId)));
+      const payload = { ...msg.payload, members };
+      if (!isShoppingSenderMember(msg.senderDeviceId, members)) return;
       // Zustimmung beim Teilen (864): eine Einkaufsliste eines neuen Haushalts erst
       // nach Annehmen; bin ich schon Mitglied (isKnown), fließen Änderungen ohne Abfrage.
-      if (gateIncomingShare({ kind: 'shopping_list', objectId: 'shopping', fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { payload: msg.payload, senderDeviceId: msg.senderDeviceId } }) !== 'apply') return;
-      applyReceivedShoppingList(msg.payload, msg.senderDeviceId);
+      if (gateIncomingShare({ kind: 'shopping_list', objectId: 'shopping', fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { payload, senderDeviceId: msg.senderDeviceId } }) !== 'apply') return;
+      applyReceivedShoppingList(payload, msg.senderDeviceId);
     });
 
     // Abstimmung (11.21): der SENDER muss ein Mitglied der Gruppe sein —
@@ -2671,16 +2805,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // legen. `scope: 'task'` (5.60, Foto-Beweis einer Freigabe-Aufgabe): der
     // Container ist die geteilte Aufgabe, geprüft wird gegen deren
     // `invitedMembers` + Urheber statt gegen eine Kreis-Gruppe.
-    manager.onAttachment((roomId, info) => {
-      if (!info?.attachmentId || !info.groupId || !info.dataUrl) return;
+    // 2944e #2: dieselbe Prüfung schon am KOPF (`attachment_start`), bevor die
+    // Leitung auch nur einen Puffer dafür anlegt — und noch einmal am Ende,
+    // weil sich die Mitgliedschaft während der Übertragung ändern kann.
+    const attachmentSenderAdmitted = (roomId: string, info: { senderDeviceId: string; groupId: string; scope?: 'group' | 'task' }): boolean => {
       const me = loadIdentity();
-      if (!me) return;
+      if (!me) return false;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountProven(info.senderDeviceId, peerId)) return;
+      if (!peerId || !isSenderAccountProven(info.senderDeviceId, peerId)) return false;
       let isMember = false;
       if (info.scope === 'task') {
         const task = loadTasks().find((t) => t.id === info.groupId);
-        if (!task) return;
+        if (!task) return false;
         const allowedIds = [
           ...(task.invitedMembers ?? []).map((m) => m.deviceId),
           ...(task.invitedBy ? [task.invitedBy] : []),
@@ -2693,11 +2829,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           (m) => m.deviceId === info.senderDeviceId || isSenderAccountProven(m.deviceId, info.senderDeviceId),
         );
       }
-      if (!isMember) return;
+      return isMember;
+    };
+    manager.onAttachmentAdmit((roomId, head) => attachmentSenderAdmitted(roomId, head));
+    manager.onAttachment((roomId, info) => {
+      if (!info?.attachmentId || !info.groupId || !info.dataUrl) return;
+      if (!attachmentSenderAdmitted(roomId, info)) return;
       // `scope` bleibt am Blob: liefert dieses Gerät den Anhang später an ein
       // eigenes Gerät weiter (Rückholweg, 10.14a) oder räumt es den Container,
       // steht so fest, ob `groupId` eine Gruppe oder eine Aufgabe meint.
-      void putAttachment(info.attachmentId, {
+      // 2944e #2: nie über einen liegenden Anhang (`putReceivedAttachment`) —
+      // sonst ersetzte ein Mitglied das Beweis-Foto eines anderen.
+      void putReceivedAttachment(info.attachmentId, {
         dataUrl: info.dataUrl, mime: info.mime, groupId: info.groupId,
         ...(info.scope === 'task' ? { scope: 'task' as const } : {}),
       });

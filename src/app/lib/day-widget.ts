@@ -10,6 +10,17 @@
 // Farben kommen als aufgelöste #RRGGBB aus den Theme-Rollen mit, damit das
 // Widget dem Nutzer-Erscheinungsbild (Hell/Dunkel, Akzent) folgt — RemoteViews
 // kann kein CSS. Schema siehe DayWidgetShared.kt.
+//
+// 2944d #13 (Entscheidung Aras): Der Schnappschuss liegt in einfachen
+// app-privaten SharedPreferences und das Widget steht offen auf dem Startbild-
+// schirm. Termin-/Aufgaben-Namen stehen darum nur drin, wenn der Nutzer
+// „Namen im Widget zeigen" bewusst einschaltet (Default AUS) — sonst neutrale
+// Wörter („Termin", „Aufgabe"). Bei gesperrtem Gerät geht ein LEERER
+// Schnappschuss raus; bei einem Kind-Konto, dessen Benachrichtigungen der
+// Verwalter festgelegt hat, bleiben die Namen aus.
+//
+// 2944d #17: Alle Texte (Tages-Köpfe, Abschnitte, „aktualisiert", „+N mehr")
+// entstehen hier in der App-Sprache — das Widget hat keinen Wortschatz.
 
 import type { CalendarEvent, CalendarBirthday, Task } from '@/app/types';
 import { loadCalendarEvents } from '@/app/lib/calendar-events-store';
@@ -33,6 +44,12 @@ import {
   DAY_COLLAPSE_DEFAULT_EVENT,
   type DayWidgetFilter,
 } from '@/app/lib/day-preferences';
+import i18n from '@/i18n/i18n';
+import { appLocale, formatClockStamp } from '@/app/lib/clock-format';
+import { loadNotifSettings } from '@/app/lib/notif-settings';
+import { isChildAccount } from '@/app/lib/child-lock';
+import { isGuardianLocked, GUARDIAN_LOCKS_EVENT } from '@/app/lib/guardian-locks';
+import { isDeviceLocked, DEVICE_LOCK_CHANGED_EVENT } from '@/app/auth/device-lock';
 
 const BIRTHDAYS_KEY = 'aregoland_calendar_birthdays';
 const DAYS_CONFIG_KEY = 'aregoland_calendar_days_config';
@@ -133,16 +150,50 @@ function resolveThemeColors(): Record<string, string> | null {
 
 // ── Datums-Helfer ─────────────────────────────────────────────────────────────
 
-const WEEKDAY_LONG = [
-  'Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag',
-];
-const MONTH_LONG = [
-  'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni',
-  'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember',
-];
+const RAW = { interpolation: { escapeValue: false } } as const;
 
+function t(key: string, vars?: Record<string, unknown>): string {
+  return i18n.t(key, { ...RAW, ...(vars ?? {}) }) as string;
+}
+
+function fmt(d: Date, opts: Intl.DateTimeFormatOptions, fallback: string): string {
+  try {
+    return d.toLocaleDateString(appLocale(), opts);
+  } catch {
+    return fallback;
+  }
+}
+
+/** „Sonntag, 6. Juli" in der App-Sprache. */
 function dayLabel(d: Date): string {
-  return `${WEEKDAY_LONG[d.getDay()]}, ${d.getDate()}. ${MONTH_LONG[d.getMonth()]}`;
+  return fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }, toDateStr(d));
+}
+
+/** „Juli 2026" in der App-Sprache. */
+function monthLabel(d: Date): string {
+  return fmt(d, { month: 'long', year: 'numeric' }, `${d.getMonth() + 1}/${d.getFullYear()}`);
+}
+
+/** Kurze Wochentags-Namen ab Montag („Mo" … „So") in der App-Sprache. */
+function weekdayShortNames(): string[] {
+  // 2024-01-01 war ein Montag.
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(2024, 0, 1 + i);
+    return fmt(d, { weekday: 'short' }, String(i)).replace(/\.$/, '');
+  });
+}
+
+/**
+ * Dürfen Termin-/Aufgaben-Namen ins Widget? (2944d #13)
+ *
+ * Nur mit dem eigenen Schalter (Default AUS). Beim Kind-Konto, dessen
+ * Benachrichtigungs-Einstellungen der Verwalter festgelegt hat, bleiben sie aus
+ * — der Schalter ist dort auch gesperrt (NotificationsTab).
+ */
+export function widgetTitlesAllowed(): boolean {
+  if (!loadNotifSettings().widgetTitles) return false;
+  if (isChildAccount() && isGuardianLocked('notifications')) return false;
+  return true;
 }
 
 // ── Termine/Aufgaben/Geburtstage für einen Tag ───────────────────────────────
@@ -207,7 +258,7 @@ function eventsForDay(
 /** Offene Aufgaben für einen Tag — gespiegelt an der App-Tagesansicht (DayView
  *  5.37), nur ohne die dort zusätzlich gezeigten Erledigten. Wiederkehrende
  *  Aufgaben liefern ausschließlich das Vorkommen GENAU dieses Tages — NICHT die
- *  Roll-Over-Logik von getOpenTasksForToday, die alle nie abgehakten Alt-
+ *  frühere Roll-Over-Logik von getOpenTasksForToday (2944 entfallen), die alle nie abgehakten Alt-
  *  Vorkommen seit Serienstart mitrollt und damit Einträge zeigt, die in der App
  *  nirgends sichtbar sind (Forgejo #63). Heute rollen nur einmalige überfällige
  *  Aufgaben mit (wie in der App); künftige Tage zeigen exakt dort Fälliges.
@@ -290,10 +341,20 @@ export function buildSnapshot(): string {
   const now = new Date();
   const todayIso = toDateStr(now);
   const nowMin = now.getHours() * 60 + now.getMinutes();
+  // Namen nur mit Erlaubnis (2944d #13) — sonst ein neutrales Wort je Art.
+  const named = widgetTitlesAllowed();
+  const nameOr = (title: string, neutral: string) => (named ? title : neutral);
+  const neutralEvent = t('day.widget.neutralEvent');
+  const neutralBirthday = t('day.widget.neutralBirthday');
+  const neutralTask = t('day.widget.neutralTask');
+  const neutralList = t('day.widget.neutralList');
 
   // ── Tage („Heute" + rollierende Tage nach Tage-Konfiguration) ──
+  // 2944d #12: EIN Tag mehr als gezeigt — nach Mitternacht (App zu) blendet das
+  // Widget den abgelaufenen Tag aus und rückt auf; ohne Vorrat stünde dort bis
+  // zum nächsten App-Start der gestrige Tag. Gezeigt werden `showDays`.
   const count = Math.max(1, Math.min(7, config.count || 1));
-  const rolling = computeRollingDates(now, count, config.selectedDays);
+  const rolling = computeRollingDates(now, count + 1, config.selectedDays);
   const days = rolling.map((d) => {
     const iso = toDateStr(d);
     // Nur für HEUTE vergangene Termine ausblenden (Forgejo #58).
@@ -309,15 +370,15 @@ export function buildSnapshot(): string {
       const evs = eventsForDay(events, iso, hidePastBeforeMin);
       const bdays = birthdaysForDay(birthdays, iso);
       if (evs.length > 0 || bdays.length > 0) {
-        items.push({ kind: 'header', title: 'Termine', role: 'event' });
+        items.push({ kind: 'header', title: t('day.eventsTitle'), role: 'event' });
         for (const ev of evs) {
           items.push({
             kind: 'event',
-            lead: ev.duration === 'allday' ? '' : ev.startTime,
-            title: ev.title,
+            lead: ev.duration === 'allday' ? '' : formatClockStamp(ev.startTime),
+            title: nameOr(ev.title, neutralEvent),
           });
         }
-        for (const b of bdays) items.push({ kind: 'birthday', title: b.name });
+        for (const b of bdays) items.push({ kind: 'birthday', title: nameOr(b.name, neutralBirthday) });
       }
     }
 
@@ -327,8 +388,8 @@ export function buildSnapshot(): string {
     if (filter.tasks) {
       const free = dayTasks.filter((t) => !t.listId);
       if (free.length > 0) {
-        items.push({ kind: 'header', title: 'Aufgaben', role: 'task' });
-        for (const t of free) items.push({ kind: 'task', title: t.title });
+        items.push({ kind: 'header', title: t('day.freestandingTasksTitle'), role: 'task' });
+        for (const task of free) items.push({ kind: 'task', title: nameOr(task.title, neutralTask) });
       }
     }
     if (filter.lists) {
@@ -345,8 +406,8 @@ export function buildSnapshot(): string {
         const ts = byList.get(l.id);
         if (!ts || ts.length === 0) continue;
         covered.add(l.id);
-        items.push({ kind: 'header', title: l.title, role: 'list' });
-        for (const t of ts) items.push({ kind: 'list', title: t.title });
+        items.push({ kind: 'header', title: nameOr(l.title, neutralList), role: 'list' });
+        for (const task of ts) items.push({ kind: 'list', title: nameOr(task.title, neutralTask) });
       }
       // Auffang: Aufgaben mit einer `listId`, deren Liste (noch) nicht in
       // loadTaskLists steht (Sync-Race, gerade gelöschte Liste) — sammeln unter
@@ -356,98 +417,117 @@ export function buildSnapshot(): string {
         if (!covered.has(listId)) orphaned.push(...ts);
       }
       if (orphaned.length > 0) {
-        items.push({ kind: 'header', title: 'Listen', role: 'list' });
-        for (const t of orphaned) items.push({ kind: 'list', title: t.title });
+        items.push({ kind: 'header', title: t('day.listsTitle'), role: 'list' });
+        for (const task of orphaned) items.push({ kind: 'list', title: nameOr(task.title, neutralTask) });
       }
     }
 
     return { date: iso, dayLabel: dayLabel(d), items };
   });
 
-  // ── Monats-Raster (aktueller Monat) ──
-  const year = now.getFullYear();
-  const month = now.getMonth();
-  const grid = getMonthGrid(year, month);
-  const monthStart = toDateStr(new Date(year, month, 1));
-  const monthEnd = toDateStr(new Date(year, month + 1, 0));
-
-  // Markierungs-Titel für den ganzen Monat vorrechnen: je Tag den Titel des
-  // ersten Eintrags merken (Priorität Termin > Aufgabe > Geburtstag), damit das
-  // Monats-Widget lesbaren Text statt nur Punkte zeigen kann. Titel gekappt,
-  // damit der Schnappschuss klein bleibt (RemoteViews kürzt visuell selbst).
-  const keepFirst = (map: Map<string, string>, key: string, title: string) => {
-    if (!map.has(key)) map.set(key, title.trim().slice(0, 40));
-  };
-  // Der Widget-Filter (Termine/Aufgaben/Listen) gilt auch fürs Monats-Raster,
-  // damit beide Widgets denselben Auswahl-Wunsch spiegeln (Forgejo #58). Das
-  // Monats-Raster kennt keine getrennte Listen-Markierung — Aufgaben-Marken
-  // erscheinen, sobald Aufgaben ODER Listen gewünscht sind.
-  const showTaskMarks = filter.tasks || filter.lists;
-  const eventTitles = new Map<string, string>();
-  if (filter.events) {
-    for (const ev of events) {
-      for (const d of eventDatesInRange(ev, monthStart, monthEnd)) {
-        keepFirst(eventTitles, d, ev.title);
-      }
-    }
-  }
-  const taskTitles = new Map<string, string>();
-  if (showTaskMarks) {
-    for (const t of allTasks) {
-      if (t.status === 'done') continue;
-      if (t.listId ? !filter.lists : !filter.tasks) continue;
-      if (t.recurrence && t.dueDate) {
-        for (const d of expandRecurrence(t.dueDate, t.recurrence, monthStart, monthEnd)) {
-          // Bereits abgehakte Vorkommen sind erledigt — keine Marke (Forgejo #63).
-          if ((t.completedDates?.[d] ?? 0) > 0) continue;
-          keepFirst(taskTitles, d, t.title);
-        }
-      } else if (t.dueDate && t.dueDate >= monthStart && t.dueDate <= monthEnd) {
-        keepFirst(taskTitles, t.dueDate, t.title);
-      }
-    }
-  }
-  const birthdayTitles = new Map<string, string>(); // Schlüssel MM-DD
-  if (filter.events) {
-    for (const b of birthdays) keepFirst(birthdayTitles, b.date, b.name);
-  }
-
-  const cells = grid.flat().map((cell) => {
-    if (!cell) return { day: 0 };
-    const iso = toDateStr(cell);
-    let mark = '';
-    let title = '';
-    const ev = eventTitles.get(iso);
-    const tk = taskTitles.get(iso);
-    const bd = birthdayTitles.get(iso.slice(5));
-    if (ev !== undefined) { mark = 'event'; title = ev; }
-    else if (tk !== undefined) { mark = 'task'; title = tk; }
-    else if (bd !== undefined) { mark = 'birthday'; title = bd; }
-    return { day: cell.getDate(), iso, mark, title };
-  });
-
   // Wochentags-Kopf (Montag zuerst — getMonthGrid ist Montag-basiert).
-  const weekdays = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+  const weekdays = weekdayShortNames();
+
+  // ── Monats-Raster (aktueller Monat + der nächste) ──
+  // 2944s (4): Der nächste Monat reist mit — nach einem Monatswechsel zeigt das
+  // Widget ihn, ohne dass die App erst geöffnet werden muss
+  // (MonthWidgetProvider wählt den Monat, der heute enthält).
+  const monthBlock = (year: number, month: number) => {
+    const grid = getMonthGrid(year, month);
+    const monthStart = toDateStr(new Date(year, month, 1));
+    const monthEnd = toDateStr(new Date(year, month + 1, 0));
+
+    // Markierungs-Titel für den ganzen Monat vorrechnen: je Tag den Titel des
+    // ersten Eintrags merken (Priorität Termin > Aufgabe > Geburtstag), damit das
+    // Monats-Widget lesbaren Text statt nur Punkte zeigen kann. Titel gekappt,
+    // damit der Schnappschuss klein bleibt (RemoteViews kürzt visuell selbst).
+    // Ohne Namens-Erlaubnis (2944d #13) trägt die Zelle nur ihre Marke.
+    const keepFirst = (map: Map<string, string>, key: string, title: string) => {
+      if (!map.has(key)) map.set(key, named ? title.trim().slice(0, 40) : '');
+    };
+    // Der Widget-Filter (Termine/Aufgaben/Listen) gilt auch fürs Monats-Raster,
+    // damit beide Widgets denselben Auswahl-Wunsch spiegeln (Forgejo #58). Das
+    // Monats-Raster kennt keine getrennte Listen-Markierung — Aufgaben-Marken
+    // erscheinen, sobald Aufgaben ODER Listen gewünscht sind.
+    const showTaskMarks = filter.tasks || filter.lists;
+    const eventTitles = new Map<string, string>();
+    if (filter.events) {
+      for (const ev of events) {
+        for (const d of eventDatesInRange(ev, monthStart, monthEnd)) {
+          keepFirst(eventTitles, d, ev.title);
+        }
+      }
+    }
+    const taskTitles = new Map<string, string>();
+    if (showTaskMarks) {
+      for (const t of allTasks) {
+        if (t.status === 'done') continue;
+        if (t.listId ? !filter.lists : !filter.tasks) continue;
+        if (t.recurrence && t.dueDate) {
+          for (const d of expandRecurrence(t.dueDate, t.recurrence, monthStart, monthEnd)) {
+            // Bereits abgehakte Vorkommen sind erledigt — keine Marke (Forgejo #63).
+            if ((t.completedDates?.[d] ?? 0) > 0) continue;
+            keepFirst(taskTitles, d, t.title);
+          }
+        } else if (t.dueDate && t.dueDate >= monthStart && t.dueDate <= monthEnd) {
+          keepFirst(taskTitles, t.dueDate, t.title);
+        }
+      }
+    }
+    const birthdayTitles = new Map<string, string>(); // Schlüssel MM-DD
+    if (filter.events) {
+      for (const b of birthdays) keepFirst(birthdayTitles, b.date, b.name);
+    }
+
+    const cells = grid.flat().map((cell) => {
+      if (!cell) return { day: 0 };
+      const iso = toDateStr(cell);
+      let mark = '';
+      let title = '';
+      const ev = eventTitles.get(iso);
+      const tk = taskTitles.get(iso);
+      const bd = birthdayTitles.get(iso.slice(5));
+      if (ev !== undefined) { mark = 'event'; title = ev; }
+      else if (tk !== undefined) { mark = 'task'; title = tk; }
+      else if (bd !== undefined) { mark = 'birthday'; title = bd; }
+      return { day: cell.getDate(), iso, mark, title };
+    });
+    return {
+      label: monthLabel(new Date(year, month, 1)),
+      weekdays,
+      cells,
+    };
+  };
+
 
   const theme = resolveThemeColors();
   const snapshot = {
     updatedAt: Date.now(),
     ...(theme ? { theme } : {}),
+    showDays: count,
     days,
-    month: {
-      label: `${MONTH_LONG[month]} ${year}`,
-      weekdays,
-      cells,
+    month: monthBlock(now.getFullYear(), now.getMonth()),
+    nextMonth: (() => { const n = new Date(now.getFullYear(), now.getMonth() + 1, 1); return monthBlock(n.getFullYear(), n.getMonth()); })(),
+    // Die Sätze des Widgets selbst (2944d #17). `{time}`/`{n}` setzt das Widget ein.
+    texts: {
+      title: t('day.widget.title'),
+      empty: t('day.widget.empty'),
+      updated: t('day.widget.updated', { time: '{time}' }),
+      more: t('day.widget.more', { n: '{n}' }),
+      entriesOne: t('day.widget.entriesOne'),
+      entriesMany: t('day.widget.entriesMany', { n: '{n}' }),
+      nothingPlanned: t('day.widget.nothingPlanned'),
     },
   };
   return JSON.stringify(snapshot);
 }
 
 /** Baut den Alltag-Schnappschuss und spiegelt ihn an die native Hülle. No-Op
- *  im Browser (die Brücke prüft die Android-Hülle selbst). */
+ *  im Browser (die Brücke prüft die Android-Hülle selbst). Gesperrtes Gerät →
+ *  LEERER Schnappschuss (2944d #13): das Widget zeigt dann nichts. */
 export function pushDayWidgetSnapshot(): void {
   try {
-    nativeSetDayWidgetData(buildSnapshot());
+    void nativeSetDayWidgetData(isDeviceLocked() ? '' : buildSnapshot());
   } catch {
     // Widget-Spiegelung ist best-effort; ein Fehler darf die App nie stören.
   }
@@ -477,8 +557,17 @@ export function setupDayWidgetSync(): () => void {
     'aregoland-theme-updated',
     DAY_COLLAPSE_DEFAULT_EVENT, // Widget-Filter (Termine/Aufgaben/Listen) geändert
     'storage',
+    // 2944d #14: Geburtstage vom Zweitgerät und die Tage-Anzahl.
+    'aregoland-calendar-birthdays-changed',
+    'aregoland-calendar-days-config-changed',
+    // 2944d #13: Namens-Schalter, Geräte-Sperre, Verwalter-Festlegung.
+    'aregoland:notifications-changed',
+    DEVICE_LOCK_CHANGED_EVENT,
+    GUARDIAN_LOCKS_EVENT,
   ];
   for (const e of events) window.addEventListener(e, onChange);
+  // 2944d #17: Texte in der neuen Sprache.
+  i18n.on('languageChanged', onChange);
   const onVisible = () => {
     if (document.visibilityState === 'visible') schedulePush();
   };
@@ -487,6 +576,7 @@ export function setupDayWidgetSync(): () => void {
   return () => {
     if (debounceTimer) clearTimeout(debounceTimer);
     for (const e of events) window.removeEventListener(e, onChange);
+    i18n.off('languageChanged', onChange);
     document.removeEventListener('visibilitychange', onVisible);
   };
 }

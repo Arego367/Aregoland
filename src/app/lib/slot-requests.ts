@@ -9,6 +9,7 @@
 import type { ShareableName } from "@/app/lib/shareable-name";
 import type { SlotCandidate } from "@/app/lib/p2p-manager";
 import { writeLocal, localKey } from "@/app/lib/local-store";
+import { isSenderAccountProven } from "@/app/lib/task-invitations";
 
 const REQUESTS_KEY = localKey("aregoland_calendar_slot_requests", {
   stays: "unserved",
@@ -80,8 +81,15 @@ function notifyChange() {
 export function loadSlotRequests(): ReceivedSlotRequest[] {
   try {
     const raw = JSON.parse(localStorage.getItem(REQUESTS_KEY) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
+    // 2944c #2: ein Eintrag aus der Zeit vor der Eingangs-Prüfung ohne Fenster
+    // liess `request.candidates.length` werfen — er wird nicht mehr gezeigt.
+    return Array.isArray(raw) ? raw.filter(isListableSlotEntry) : [];
   } catch { return []; }
+}
+
+function isListableSlotEntry(x: unknown): x is ReceivedSlotRequest & OutboxSlotRequest {
+  const r = x as { requestId?: unknown; candidates?: unknown } | null;
+  return !!r && typeof r === "object" && typeof r.requestId === "string" && Array.isArray(r.candidates);
 }
 
 export function saveSlotRequests(items: ReceivedSlotRequest[]) {
@@ -119,6 +127,9 @@ export function updateSlotRequestStatus(
   const items = loadSlotRequests();
   const idx = items.findIndex((i) => i.requestId === requestId);
   if (idx < 0) return false;
+  // 2944c #7: 'withdrawn' ist auch hier terminal — der Steller hat die Anfrage
+  // zurückgezogen (`slot_withdraw`); eine späte Antwort kippt sie nicht zurück.
+  if (items[idx].status === "withdrawn" && status !== "withdrawn") return true;
   items[idx].status = status;
   if (resolvedSlot) items[idx].resolvedSlot = resolvedSlot;
   if (counterFromMe !== undefined) items[idx].counterFromMe = counterFromMe;
@@ -131,12 +142,86 @@ export function removeSlotRequest(requestId: string) {
   saveSlotRequests(remaining);
 }
 
+// ── Empfang, an die Leitung gebunden (2944c #19, 2944e #10) ─────────────────
+//
+// Die Geräte-Kennungen im Paket (`requesterDeviceId`, `responderDeviceId`) sind
+// Behauptungen. Vorher legte jeder Kontakt eine Anfrage unter fremdem Namen ab,
+// überschrieb mit derselben `requestId` die Fenster einer liegenden Anfrage und
+// beantwortete fremde Anfragen, deren Kennung er kannte. Maßgeblich ist jetzt
+// der Transport-Peer: die Behauptung muss zu seinem Konto gehören, und eine
+// Antwort gilt nur von der Gegenseite des Eintrags, den sie trifft.
+
+/** Was der Empfang einer Terminanfrage ergab. */
+export type SlotReceipt = "filed" | "unproven" | "foreign" | "none";
+
+/**
+ * Eine eingehende Terminanfrage ablegen. Eine schon liegende Anfrage derselben
+ * Kennung bleibt, wie sie ist: ein Nachsenden ändert ihre Fenster nicht, und
+ * eine fremde Kennungs-Kollision (`foreign`) überschreibt sie nicht.
+ */
+export function receiveSlotRequest(
+  req: Omit<ReceivedSlotRequest, "status" | "receivedAt">,
+  transportPeerId: string | null,
+): SlotReceipt {
+  if (!isSenderAccountProven(req.requesterDeviceId, transportPeerId)) return "unproven";
+  const existing = loadSlotRequests().find((i) => i.requestId === req.requestId);
+  if (existing) {
+    return isSenderAccountProven(existing.requesterDeviceId, transportPeerId) ? "filed" : "foreign";
+  }
+  addSlotRequest(req);
+  return "filed";
+}
+
+/**
+ * Darf dieser Peer auf die Anfrage `requestId` antworten? Ja, wenn er die
+ * Gegenseite des Eintrags ist: bei einer eigenen gestellten Anfrage der
+ * Gefragte, bei einer bekommenen (Gegenvorschlag-Runde, 172e) der Steller.
+ * Liegt hier gar nichts, entscheidet der Aufrufer (kein Eintrag, nichts zu
+ * verändern).
+ */
+export function isSlotAnswerFromCounterpart(requestId: string, transportPeerId: string | null): boolean {
+  const out = loadSlotOutbox().find((o) => o.requestId === requestId);
+  if (out) return isSenderAccountProven(out.recipientDeviceId, transportPeerId);
+  const inbox = loadSlotRequests().find((i) => i.requestId === requestId);
+  if (inbox) return isSenderAccountProven(inbox.requesterDeviceId, transportPeerId);
+  return true;
+}
+
+/**
+ * 2944c #7: der Steller zieht seine Anfrage zurück — die bekommene Anfrage
+ * steht danach auf `withdrawn` (terminal), und die Oberfläche bietet kein
+ * Annehmen mehr an. Nur vom Steller-Konto selbst.
+ */
+export function receiveSlotWithdraw(
+  msg: { requestId: string; requesterDeviceId: string },
+  transportPeerId: string | null,
+): SlotReceipt {
+  if (!isSenderAccountProven(msg.requesterDeviceId, transportPeerId)) return "unproven";
+  const items = loadSlotRequests();
+  const idx = items.findIndex((i) => i.requestId === msg.requestId);
+  if (idx < 0) return "none";
+  if (!isSenderAccountProven(items[idx].requesterDeviceId, transportPeerId)) return "foreign";
+  if (items[idx].status !== "withdrawn") {
+    items[idx] = { ...items[idx], status: "withdrawn" };
+    saveSlotRequests(items);
+  }
+  return "filed";
+}
+
+/** Urteil, wenn ein Rückzug hier keine Anfrage findet. */
+export const SLOT_WITHDRAW_NO_ENTRY_WHY =
+  "Zu diesem Rückzug liegt hier keine bekommene Terminanfrage — sie ist nie angekommen (der Steller hat sie aus seiner Warteschlange genommen) oder hier gelöscht. Beide Listen reisen nicht; ein zweiter Anlauf fände dieselbe leere Stelle.";
+
+/** Urteil, wenn die Kennung zu einer Anfrage einer anderen Person gehört. */
+export const SLOT_FOREIGN_WHY =
+  "Die Kennung gehört hier zu einer Terminanfrage einer anderen Person. Ein anderer Absender ändert sie nicht — auch nicht beim zweiten Anlauf.";
+
 // ── Outbox (eigene gesendete Anfragen) ──────────────────────────────────────
 
 export function loadSlotOutbox(): OutboxSlotRequest[] {
   try {
     const raw = JSON.parse(localStorage.getItem(OUTBOX_KEY) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
+    return Array.isArray(raw) ? raw.filter(isListableSlotEntry) : [];
   } catch { return []; }
 }
 

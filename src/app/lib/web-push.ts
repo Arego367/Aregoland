@@ -15,13 +15,22 @@
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { defaultPushEnabled } from '@/app/lib/notif-settings';
 import { signalingBaseUrl } from '@/app/lib/signal/base-url';
+import { isEmbeddedShell } from '@/app/lib/server-base';
 
 const SIGNALING_BASE_URL = signalingBaseUrl();
 
 const NOTIF_KEY = 'aregoland_notifications';
 
-/** True, wenn dieser Client überhaupt echten Web-Push kann (Browser/PWA mit SW). */
+/**
+ * True, wenn dieser Client überhaupt echten Web-Push kann (Browser/PWA mit SW).
+ *
+ * 2944d #19: Das eingebettete Bundle (PC-App, Tauri) registriert bewusst keinen
+ * Service Worker — auch wenn seine WebView die Schnittstellen meldet. Dort würde
+ * sonst eine Zeitpunkt-Liste an den Server gehen, die niemanden wecken kann, und
+ * das Abmelden hinge für immer an `serviceWorker.ready`.
+ */
 export function isWebPushSupported(): boolean {
+  if (isEmbeddedShell()) return false;
   return (
     typeof window !== 'undefined' &&
     'serviceWorker' in navigator &&

@@ -998,16 +998,18 @@ export function isMissingNativeCommand(err: unknown): boolean {
 /**
  * Spiegelt den Alltag-Schnappschuss (JSON) an die native Hülle, die ihn in
  * app-private SharedPreferences ablegt; leerer String entfernt ihn. No-Op im
- * Browser/auf Plattformen ohne Widget.
+ * Browser/auf Plattformen ohne Widget. Wer warten muss (Konto-Löschung räumt
+ * den Schnappschuss, bevor neu geladen wird), wartet auf das Versprechen; es
+ * wirft nie.
  */
-export function nativeSetDayWidgetData(dataJson: string): void {
-  if (!hasTauriAndroidShell()) return;
-  void invokeNativePlugin<void>('set_day_widget_data', { dataJson }).catch(() => {});
+export function nativeSetDayWidgetData(dataJson: string): Promise<void> {
+  if (!hasTauriAndroidShell()) return Promise.resolve();
+  return invokeNativePlugin<void>('set_day_widget_data', { dataJson }).catch(() => {});
 }
 
-/** Stößt ein sofortiges Refresh aller installierten Alltag-Widgets an. No-Op im Browser. */
-export function nativeRefreshDayWidget(): void {
-  if (!hasTauriAndroidShell()) return;
-  void invokeNativePlugin<void>('refresh_day_widget').catch(() => {});
-}
+// 2944d #25: `nativeRefreshDayWidget` removed — it had no caller. Saving a
+// snapshot (`set_day_widget_data`) already re-renders both widgets, and the
+// day change after midnight is handled by the shell itself (DayWidgetShared
+// midnight alarm). The native command `refresh_day_widget` stays for older
+// bundles.
 

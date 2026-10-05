@@ -169,7 +169,16 @@ export const EXPORT_TABELLEN = {
     gruppe: 'erinnerungen',
     beschreibung: 'Weckzeiten deiner Erinnerungen — nur der Zeitpunkt, nie der Inhalt.',
     wo: (ctx) => ({ sql: inListe('device_id', ctx.geraete), params: ctx.geraete }),
-    spalten: ['device_id', 'reminder_id', 'fire_at'],
+    spalten: ['device_id', 'reminder_id', 'fire_at', 'attempts'],
+    weggelassen: {},
+  },
+  reminder_sync_state: {
+    // Eigene Gruppe: `buildAccountExport` SETZT `daten[gruppe]` — unter
+    // `erinnerungen` überschriebe diese Tabelle die Weckzeiten.
+    gruppe: 'erinnerungen_abgleich',
+    beschreibung: 'Zeitpunkt, zu dem dein Gerät zuletzt seine Weckzeiten abgeglichen hat.',
+    wo: (ctx) => ({ sql: inListe('device_id', ctx.geraete), params: ctx.geraete }),
+    spalten: ['device_id', 'last_ts'],
     weggelassen: {},
   },
   device_revocation: {
@@ -336,7 +345,7 @@ export const EXPORT_TABELLEN = {
     wo: (ctx) => ({ sql: inListe('gruender_id', ctx.geraete), params: ctx.geraete }),
     spalten: ['space_id', 'name', 'beschreibung', 'sprache', 'tags', 'mitgliederzahl',
       'gruender_id', 'erstellt_am', 'letzte_aktivitaet', 'oeffentlich', 'fsk',
-      'fsk_levels', 'join_identity'],
+      'fsk_levels', 'join_identity', 'caldav_last_ts', 'calendar_broadcast_ts'],
     weggelassen: {
       caldav_token: 'Zugangs-Wert für den Kalender deines Hauses. Wer ihn hat, liest den Kalender — er gehört nicht in eine Datei, die durch fremde Hände geht. In der App kannst du ihn jederzeit neu erzeugen.',
     },
@@ -653,7 +662,7 @@ export const EXPORT_TABELLEN = {
   // leere Spalte im Export wäre die einzige Wirkung. Nichts davon steht länger
   // als der Code selbst, und die Stufe kennt der Server ohnehin am Anker.
   pairing_codes: { nicht_im_export: 'Kopplungs-Codes: fünf Minuten Lebensdauer, beim ersten Einlösen weg. Zuordenbar wären sie über die Geräte-ID in der Nutzlast — aber zum Zeitpunkt eines Exports existiert keine Zeile mehr, die etwas zu sagen hätte.' },
-  calendar_subscriptions: { nicht_im_export: 'Kalender-Abos sind absichtlich anonym — die Zeile trägt nur einen Zugangs-Wert und die Haus-ID, keinen Menschen. Wer abonniert hat, wissen wir nicht.' },
+  calendar_subscriptions: { nicht_im_export: 'Kalender-Abos sind absichtlich anonym — die Zeile trägt nur einen Zugangs-Wert, die Haus-ID und die Altersstufe beim Abonnieren, keinen Menschen. Wer abonniert hat, wissen wir nicht.' },
   deleted_device_ids: { nicht_im_export: 'Grabstein einer gelöschten Geräte-ID. Was die ID einem Konto zuordnen würde (die Zeile in eudi_identity_link), ist bei der Löschung gerade mitgegangen — der Server kann den Grabstein also keinem lebenden Konto mehr zuordnen.' },
   deleted_eudi_traces: { nicht_im_export: 'Spur eines GELÖSCHTEN Kontos. Existiert das Konto noch, gibt es die Zeile nicht; existiert die Zeile, gibt es kein Konto, das exportieren könnte.' },
 };

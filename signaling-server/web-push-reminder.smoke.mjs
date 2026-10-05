@@ -10,6 +10,15 @@
 //      sieht nur das Wecksignal (der echte Reminder-Titel bleibt lokal am Gerät).
 //   4. Voll-Satz-Ersatz: erneutes POST mit leerer Liste räumt den Schedule —
 //      danach feuert der Ticker für diesen Nutzer nichts mehr.
+//   5. 2944d #7: Nimmt der Push-Dienst nicht an (500), bleibt die Zeile liegen
+//      und wird im nächsten Tick erneut versucht; nach der ersten 2xx-Annahme
+//      ist sie weg. TTL des Reminder-Weckrufs ≥ 1 h.
+//   6. 2944d #6: Ein Endpoint, der nie antwortet, hält den Ticker nicht fest —
+//      ein zweites Gerät im selben Tick bekommt seinen Weckruf sofort; /push/
+//      register lehnt Adressen außerhalb der Push-Dienst-Liste ab.
+//   7. 2944d #21: Ein älterer Satz (überholter Parallel-Sync / Replay) ersetzt
+//      keinen neueren (409); unlesbarer Zeitstempel → 400.
+//   8. 2944d #18: Body > 64 KiB → 413; ein großer, gültiger Satz geht durch.
 //
 // Lauf: REMINDER_TICK_MS=400 node signaling-server/web-push-reminder.smoke.mjs
 
@@ -43,12 +52,15 @@ const ua = crypto.createECDH('prime256v1'); ua.generateKeys();
 const authSecret = crypto.randomBytes(16);
 
 const received = []; // jede Push-Zustellung an den Mock landet hier
+let mockStatus = 201; // 2944d #7: Antwort des Mock-Dienstes für /push/bob
 const mock = createServer((req, res) => {
   const chunks = [];
   req.on('data', (c) => chunks.push(c));
   req.on('end', () => {
-    received.push({ headers: req.headers, body: Buffer.concat(chunks) });
-    res.writeHead(201); res.end();
+    received.push({ url: req.url, headers: req.headers, body: Buffer.concat(chunks) });
+    // 2944d #6: /push/hang nimmt an und antwortet nie (slow loris).
+    if (req.url === '/push/hang') return;
+    res.writeHead(req.url === '/push/bob' ? mockStatus : 201); res.end();
   });
 });
 
@@ -125,9 +137,15 @@ async function registerWebPush(ident, subscription) {
   const signature = await sign(ident, ident.id + token + timestamp);
   return post('/push/register', { device_id: ident.id, token, provider: 'webpush', signature, timestamp });
 }
-async function syncReminders(ident, list) {
+// 2944d #21: Der Server nimmt je Gerät nur einen jüngeren Satz an — wie die App
+// zählt der Smoke streng hoch (zwei Syncs in derselben Millisekunde).
+let lastSyncMs = 0;
+function nextSyncTimestamp() {
+  lastSyncMs = Math.max(Date.now(), lastSyncMs + 1);
+  return new Date(lastSyncMs).toISOString();
+}
+async function syncReminders(ident, list, timestamp = nextSyncTimestamp()) {
   const reminders = JSON.stringify(list);
-  const timestamp = new Date().toISOString();
   const signature = await sign(ident, ident.id + reminders + timestamp);
   return post('/push/reminders', { device_id: ident.id, reminders, signature, timestamp });
 }
@@ -209,6 +227,77 @@ try {
   received.length = 0;
   await new Promise((r) => setTimeout(r, TICK_MS * 3));
   assertEq(received.length, 0, '4 cleared schedule fires nothing');
+
+  // 5) Push-Dienst nimmt nicht an → Zeile bleibt, nächster Tick versucht erneut.
+  {
+    mockStatus = 500;
+    received.length = 0;
+    await syncReminders(bob, [{ id: dueId, fireAt: Date.now() - 1000 }]);
+    await new Promise((r) => setTimeout(r, TICK_MS * 4));
+    assert(received.length >= 2, `5 failed delivery retried on later ticks (${received.length} attempts)`);
+    assertEq(received[0].headers['ttl'], '3600', '5 reminder TTL is 1 h');
+    mockStatus = 201;
+    await new Promise((r) => setTimeout(r, TICK_MS * 3));
+    received.length = 0;
+    await new Promise((r) => setTimeout(r, TICK_MS * 3));
+    assertEq(received.length, 0, '5 row gone after the first 2xx');
+  }
+
+  // 6) Hängender Endpoint hält den Ticker nicht fest; Adress-Liste an /push/register.
+  {
+    const eve = await makeIdentity();
+    sockets.push(await online(TEST_PORT, eve));
+    const hangSub = {
+      endpoint: `http://127.0.0.1:${MOCK_PORT}/push/hang`,
+      keys: { p256dh: b64url(ua.getPublicKey()), auth: b64url(authSecret) },
+    };
+    assertEq((await registerWebPush(eve, hangSub)).status, 200, '6 register hanging endpoint');
+    const evil = await registerWebPush(eve, { ...hangSub, endpoint: 'https://169.254.169.254/latest' });
+    assertEq(evil.status, 400, '6 endpoint outside the push-service list → 400');
+    assertEq(evil.json?.error, 'endpoint_not_allowed', '6 error endpoint_not_allowed');
+    // Reihenfolge der Geräte im Tick ist offen — beide fällig im selben Tick.
+    const t = Date.now() - 1000;
+    await syncReminders(eve, [{ id: dueId, fireAt: t }], new Date().toISOString());
+    await syncReminders(bob, [{ id: futureId, fireAt: t }]);
+    received.length = 0;
+    await new Promise((r) => setTimeout(r, TICK_MS * 3));
+    assert(received.some((x) => x.url === '/push/bob'), '6 bob woken although eve\'s endpoint hangs');
+    assert(received.some((x) => x.url === '/push/hang'), '6 hanging endpoint was tried');
+    // Nach der 5-s-Frist kommt der Ticker frei und versucht eve erneut.
+    received.length = 0;
+    await new Promise((r) => setTimeout(r, 5000 + TICK_MS * 4));
+    assert(received.some((x) => x.url === '/push/hang'), '6 ticker free again after the 5 s timeout (eve retried)');
+    await syncReminders(eve, [], new Date().toISOString());
+  }
+
+  // 7) Älterer Satz ersetzt keinen neueren; NaN-Zeitstempel.
+  {
+    const older = nextSyncTimestamp();
+    const newer = nextSyncTimestamp();
+    const r1 = await syncReminders(bob, [{ id: futureId, fireAt: Date.now() + 3600_000 }], newer);
+    assertEq(r1.status, 200, '7 newer set accepted');
+    const r2 = await syncReminders(bob, [], older);
+    assertEq(r2.status, 409, '7 older set → 409');
+    assertEq(r2.json?.error, 'stale_sync', '7 error stale_sync');
+    const r3 = await syncReminders(bob, [], newer);
+    assertEq(r3.status, 409, '7 replay of the same set → 409');
+    const r4 = await syncReminders(bob, [], 'kein-datum');
+    assertEq(r4.status, 400, '7 unreadable timestamp → 400');
+    assertEq(r4.json?.error, 'timestamp_expired', '7 error timestamp_expired');
+  }
+
+  // 8) Body-Grenze 64 KiB.
+  {
+    const big = Array.from({ length: 500 }, () => ({ id: b64url(crypto.randomBytes(16)), fireAt: Date.now() + 3600_000 }));
+    const ok = await syncReminders(bob, big);
+    assertEq(ok.status, 200, '8 500 entries fit');
+    const r = await fetch(`${BASE}/push/reminders`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ device_id: bob.id, reminders: 'x'.repeat(70 * 1024), signature: 'AAAA', timestamp: new Date().toISOString() }),
+    }).catch(() => null);
+    assertEq(r?.status, 413, '8 body over 64 KiB → 413');
+    await syncReminders(bob, []);
+  }
 
   console.log('\nALL PASS');
 } catch (e) {

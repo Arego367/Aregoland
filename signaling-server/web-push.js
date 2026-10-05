@@ -27,6 +27,47 @@ const VAPID_JWT_TTL_SEC = 12 * 60 * 60;
 // RFC 8188 Record-Size — ein einzelner Record reicht für das winzige Wecksignal.
 const RECORD_SIZE = 4096;
 
+// 2944d #6: Frist pro Zustellversuch. Ohne sie hielt ein Endpoint, der die
+// Verbindung annimmt und nie antwortet (slow loris), den globalen Reminder-
+// Ticker für immer fest — jede weitere Erinnerung aller Nutzer blieb liegen.
+export const PUSH_FETCH_TIMEOUT_MS = 5000;
+
+// 2944d #7: Erinnerungen dürfen beim Push-Dienst liegen bleiben, bis das Gerät
+// wieder erreichbar ist (Doze, kurz offline). 60 s ließen jede Erinnerung
+// verfallen, sobald das Gerät länger als eine Minute schlief.
+export const REMINDER_PUSH_TTL_SEC = 60 * 60;
+
+// 2944d #6: Nur echte Push-Dienste sind Ziel eines Server-Requests. Der
+// Endpoint kommt vom Client (/push/register); ohne diese Liste war er eine
+// SSRF-Tür ins interne Netz (Audit-2912 #3). Bekannte Dienste:
+//   Chrome/Edge-Chromium/Opera/Samsung → fcm.googleapis.com
+//   Firefox                            → *.push.services.mozilla.com
+//   Edge (WNS)                         → *.notify.windows.com
+//   Safari/iOS-PWA                     → web.push.apple.com, *.push.apple.com
+const PUSH_HOSTS_EXACT = new Set(['fcm.googleapis.com', 'web.push.apple.com']);
+const PUSH_HOST_SUFFIXES = ['.push.services.mozilla.com', '.notify.windows.com', '.push.apple.com'];
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+/**
+ * True, wenn `endpoint` eine https-Adresse eines bekannten Push-Dienstes ist
+ * (Standard-Port, keine Zugangsdaten in der URL). Nur unter NODE_ENV=test ist
+ * zusätzlich Loopback erlaubt — die Smokes stellen dort einen Mock-Dienst.
+ */
+export function isAllowedPushEndpoint(endpoint) {
+  if (typeof endpoint !== 'string' || endpoint.length > 2048) return false;
+  let url;
+  try { url = new URL(endpoint); } catch { return false; }
+  if (url.username || url.password) return false;
+  const host = url.hostname.toLowerCase();
+  if (process.env.NODE_ENV === 'test' && LOOPBACK_HOSTS.has(host)
+      && (url.protocol === 'http:' || url.protocol === 'https:')) {
+    return true;
+  }
+  if (url.protocol !== 'https:' || url.port !== '') return false;
+  if (PUSH_HOSTS_EXACT.has(host)) return true;
+  return PUSH_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix) && host.length > suffix.length);
+}
+
 function b64url(buf) {
   return Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
@@ -125,17 +166,36 @@ export async function sendWebPush(subscription, payloadObj, keys, ttlSeconds = 6
       || !subscription.keys.p256dh || !subscription.keys.auth) {
     return { ok: false, status: 0, gone: false };
   }
+  // 2944d #6: Ein Abo, dessen Endpoint kein bekannter Push-Dienst ist (alt
+  // gespeichert vor der Liste, oder eingeschleust), wird nie angefragt und als
+  // erloschen gemeldet — der Aufrufer räumt die Zeile dann ab.
+  if (!isAllowedPushEndpoint(subscription.endpoint)) {
+    return { ok: false, status: 0, gone: true };
+  }
   const body = encryptPayload(subscription, JSON.stringify(payloadObj));
-  const resp = await fetch(subscription.endpoint, {
-    method: 'POST',
-    headers: {
-      'Authorization': vapidAuthHeader(subscription.endpoint, keys),
-      'Content-Encoding': 'aes128gcm',
-      'Content-Type': 'application/octet-stream',
-      'TTL': String(ttlSeconds),
-      'Urgency': payloadObj && payloadObj._t === 'call' ? 'high' : 'normal',
-    },
-    body,
-  });
+  let resp;
+  try {
+    resp = await fetch(subscription.endpoint, {
+      method: 'POST',
+      headers: {
+        'Authorization': vapidAuthHeader(subscription.endpoint, keys),
+        'Content-Encoding': 'aes128gcm',
+        'Content-Type': 'application/octet-stream',
+        'TTL': String(ttlSeconds),
+        'Urgency': payloadObj && payloadObj._t === 'call' ? 'high' : 'normal',
+      },
+      body,
+      // Kein Umleiten: ein Push-Dienst leitet nicht um, und ein Redirect wäre
+      // der Umweg an der Host-Liste vorbei ins interne Netz.
+      redirect: 'error',
+      signal: AbortSignal.timeout(PUSH_FETCH_TIMEOUT_MS),
+    });
+  } catch {
+    // Zeitüberschreitung, Netzfehler, verweigerter Redirect — kein Beweis, dass
+    // das Abo erloschen ist; der Aufrufer versucht es später erneut.
+    return { ok: false, status: 0, gone: false };
+  }
+  // Body nicht lesen, aber freigeben (sonst hält undici die Verbindung offen).
+  try { await resp.body?.cancel(); } catch { /* egal */ }
   return { ok: resp.ok, status: resp.status, gone: resp.status === 404 || resp.status === 410 };
 }

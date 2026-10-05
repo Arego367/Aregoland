@@ -59,9 +59,11 @@ const iso = (offsetDays) => {
 };
 const STAMP = "2026-01-01T00:00:00.000Z";
 
-function seed(tasks) {
+function seed(tasks, { widgetTitles = true } = {}) {
   store.clear();
   localStorage.setItem(TASKS_KEY, JSON.stringify(tasks));
+  // 2944d #13: names only with the switch (default off) — these checks read titles.
+  localStorage.setItem("aregoland_notifications", JSON.stringify({ widgetTitles }));
 }
 
 function snap() {
@@ -148,6 +150,34 @@ seed([
 ]);
 const cellDone = snap().month.cells.find((c) => c.iso === iso(0));
 ok(cellDone?.mark !== "task", "Monats-Raster: abgehaktes Vorkommen heute trägt keine Aufgaben-Marke");
+
+// ── 2944s (4): the next month travels along (month change without the app) ──
+{
+  const n = new Date(); const next = new Date(n.getFullYear(), n.getMonth() + 1, 1);
+  const ym = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`;
+  const cells = snap().nextMonth?.cells ?? [];
+  ok(cells.some((c) => c.iso === `${ym}-01`), "nextMonth carries the 1st of the next month");
+  ok(cells.every((c) => !c.iso || c.iso.startsWith(ym)), "nextMonth carries only days of the next month");
+}
+
+// ── 2944d #13: names hidden by default ──
+seed([baseTask({ id: "N1", title: "Geheimtermin", dueDate: iso(0) })], { widgetTitles: false });
+{
+  const s13 = snap();
+  const items13 = taskItems(s13, 0);
+  ok(items13.length === 1 && items13[0].title !== "Geheimtermin", "switch off → neutral word instead of the task name");
+  ok(!JSON.stringify(s13).includes("Geheimtermin"), "switch off → name nowhere in the snapshot (month cells too)");
+}
+
+// ── 2944d #12: one day in reserve for the day change ──
+seed([]);
+{
+  const s12 = snap();
+  ok(typeof s12.showDays === "number" && s12.days.length === s12.showDays + 1, "snapshot carries showDays + 1 days");
+  // (i18n carries no resources under tsx — only the shape is checked here.)
+  ok(["title", "empty", "updated", "more", "entriesOne", "entriesMany", "nothingPlanned"].every((k) => typeof s12.texts?.[k] === "string" && s12.texts[k]),
+    "widget texts travel in the snapshot (2944d #17)");
+}
 
 console.log(failed === 0 ? "\nAlle Tests grün." : `\n${failed} Test(s) rot.`);
 process.exit(failed === 0 ? 0 : 1);

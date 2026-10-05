@@ -9,13 +9,16 @@
  *   Items werden NICHT redundant gespeichert — beim Laden via `loadTaskLists()` aus
  *   `aregoland_tasks` zusammengeführt (Wahrheit ist die flache Tasks-Liste).
  *
- * Roll-Over: Tasks ohne `dueDate` oder mit `dueDate <= today` und `status === open`
- * gelten heute als offen. Kein Datum wird mutiert — der Filter `getOpenTasksForToday()`
- * liefert die Tagesansicht ohne Schreibzugriff.
+ * Tagesfilter: diese Datei mutiert kein Datum. Welche Aufgaben ein Tag zeigt,
+ * entscheidet die Anzeige selbst (`DayView` `dayTaskItems`, Widget
+ * `day-widget.ts` `tasksForDay`): einmalige offene/abgelaufen-gesnoozte Aufgaben
+ * rollen HEUTE mit, wiederkehrende zeigen nur das Vorkommen genau dieses Tages
+ * (kein Roll-Over alter Vorkommen, Forgejo #63). Der frühere Gesamt-Filter
+ * `getOpenTasksForToday()` ist mit 2944 entfallen (kein Aufrufer mehr).
  *
- * Snooze: `snoozeTask(id, until)` setzt `status: snoozed` + `snoozedUntil`. Tasks
- * deren Snooze-Zeitpunkt verstrichen ist, werden in `getOpenTasksForToday()` wieder
- * als offen behandelt (lazy reactivation, keine Datenmutation).
+ * Snooze: `snoozeTask(id, until)` setzt `status: snoozed` + `snoozedUntil`. Ist der
+ * Snooze-Zeitpunkt verstrichen, zeigt der Tagesfilter die Aufgabe wieder als offen
+ * (lazy reactivation, keine Datenmutation).
  *
  * Recurrence (Tag-Modul Sub c, 1108c): Tasks mit `recurrence` (RRULE) werden pro
  * Vorkommen expandiert (`expandTaskOccurrences()`). Der Done-/Snooze-State pro
@@ -24,8 +27,9 @@
  * UI-Layer arbeitet weiter mit „flachen" Task-IDs.
  *
  * Multi-Device-Sync (Tag-Modul Sub d, 1086d): Jede Mutation stempelt `updatedAt`
- * und broadcastet via `tasks-sync.ts` an verknüpfte Geräte. Last-Write-Wins beim
- * Empfänger.
+ * und broadcastet via `tasks-sync.ts` an verknüpfte Geräte. Seit 2944 merged der
+ * Empfänger nach Teilen (`mergeTaskReplicas`): Inhalt per Last-Write-Wins, die
+ * Vorkommen-Maps pro Datum (`occStamps`), Mitglieder pro Eintrag.
  *
  * Sub-Aufgaben + Trigger-Engine (1155a): Tasks können einen `parentTaskId` haben
  * (max 1 Ebene — Validation im CRUD) und/oder eine `dependsOn`-Schwelle gegen eine
@@ -45,6 +49,7 @@ import type {
   TaskApprovalReport,
   TaskInvitedMember,
   TaskListInvitedMember,
+  TaskOccurrenceMark,
   TaskStatus,
   CalendarEvent,
 } from "@/app/types";
@@ -60,6 +65,8 @@ import {
   POT_TASK_LIST,
   TASKS_KEY as SYNCED_TASKS_KEY,
   TASK_LISTS_KEY as SYNCED_TASK_LISTS_KEY,
+  readTaskStore,
+  mergeOccurrenceMarks,
 } from "@/app/lib/tasks-sync";
 import {
   isResurrection,
@@ -83,6 +90,7 @@ import {
 } from "@/app/lib/reminder-scheduler";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { writeLocal } from "@/app/lib/local-store";
+import { deleteAttachmentsForGroup } from "@/app/lib/group-attachments";
 import { noteWithdrawalEcho } from "@/app/lib/withdrawal-echo";
 // The proof that two ids are one person. `task-invitations.ts` imports from
 // here in turn — the cycle is not new (this file already reaches it over
@@ -99,8 +107,11 @@ export const TASK_OCCURRENCE_SEP = "@";
 /** Persistiert wird die TaskList ohne `items` — items sind beim Laden derived. */
 type StoredTaskList = Omit<TaskList, "items">;
 
+/** Today as the LOCAL calendar date (YYYY-MM-DD). Until 2944 this was the UTC
+ *  date — between midnight and 01:00/02:00 in Berlin a tick on a series without
+ *  an occurrence id landed on yesterday. */
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return localTodayIso();
 }
 
 function nowIso(): string {
@@ -199,19 +210,25 @@ export function taskDependencies(task: Task): TaskDependency[] {
 }
 
 export function loadTasks(): Task[] {
-  try {
-    const raw = localStorage.getItem(TASKS_KEY);
-    const tasks: unknown = raw ? JSON.parse(raw) : [];
-    if (!Array.isArray(tasks)) return [];
-    return (tasks as Task[]).map((t) => migrateDependsOn(migrateCompletedDates(t)));
-  } catch {
-    return [];
-  }
+  // Shelf-aware (2944 f14: a write the storage refused lies on the shelf and is
+  // the meant state), and an unreadable store is put aside before `[]` (e15).
+  return readTaskStore<Task>(TASKS_KEY).map((t) => migrateDependsOn(migrateCompletedDates(t)));
 }
 
-export function saveTasks(tasks: Task[]): void {
-  writeLocal(TASKS_KEY, JSON.stringify(tasks));
+/**
+ * Stores the task list. `false` = the storage refused it (2944): the state then
+ * lies on the shelf of `local-store.ts` (kept across a restart since 1445t),
+ * `loadTasks` reads it back from there (`readTaskStore` is shelf-aware), the next
+ * successful write retries it, and the Day storage card shows the refusal
+ * (`TASKS_KEY` in `DAY_STORAGE_KEYS`). Until 2944 the read went straight to
+ * `localStorage` — the refused change was invisible to the very next load and
+ * the following save wrote the old state over it. The callers keep mirroring:
+ * what lies on the shelf is this device's meant state, not a lost one.
+ */
+export function saveTasks(tasks: Task[]): boolean {
+  const written = writeLocal(TASKS_KEY, JSON.stringify(tasks));
   notifyTasksChanged();
+  return written;
 }
 
 /**
@@ -270,7 +287,14 @@ export function updateTask(id: string, patch: Partial<Omit<Task, "id" | "created
   // Vorkommen-IDs (master@date) gehören in das per-Vorkommen-State des Masters.
   const occ = parseTaskOccurrenceId(id);
   if (occ) {
-    if (patch.status === 'done') return markTaskOccurrenceDone(occ.masterId, occ.date);
+    if (patch.status === 'done') {
+      // A STATE, not a tap (2944 e24): setting `done` on an occurrence that is
+      // already done changes nothing. Counting up is `markTaskDone` /
+      // `markTaskOccurrenceDone` — the multi-tap path says so on purpose.
+      const master = loadTasks().find((t) => t.id === occ.masterId);
+      if (master && (master.completedDates?.[occ.date] ?? 0) > 0) return buildOccurrence(master, occ.date);
+      return markTaskOccurrenceDone(occ.masterId, occ.date);
+    }
     if (patch.status === 'open') return unmarkTaskOccurrence(occ.masterId, occ.date);
     if (patch.status === 'snoozed' && patch.snoozedUntil) {
       return snoozeTaskOccurrence(occ.masterId, occ.date, patch.snoozedUntil);
@@ -310,12 +334,31 @@ function removeTaskInternal(id: string, notifyInvitees: boolean): void {
   }
   const before = loadTasks();
   const target = before.find((t) => t.id === id);
-  const all = before.filter((t) => t.id !== id);
-  if (all.length === before.length) return;
+  if (!target) return;
+  // A parent takes its sub-tasks along (5.34, max one level). Until 2944 they
+  // stayed with a dangling `parentTaskId` — invisible (subs only render under
+  // their parent) but still scheduled and still shared.
+  const gone = before.filter((t) => t.id === id || t.parentTaskId === id);
+  const goneIds = new Set(gone.map((t) => t.id));
+  const all = before.filter((t) => !goneIds.has(t.id));
   saveTasks(all);
-  broadcastTaskRemove(id);
-  reconcileTaskScheduling(null, id);
-  if (notifyInvitees && target) dispatchInviteRemovalMessages(target);
+  for (const t of gone) {
+    broadcastTaskRemove(t.id);
+    reconcileTaskScheduling(null, t.id);
+    dropApprovalPhotos(t);
+    if (notifyInvitees) dispatchInviteRemovalMessages(t);
+  }
+}
+
+/**
+ * Proof photos of an approval task (5.60) live in the attachment store under
+ * the task's id as group (`groupId: task.id`). Until 2944 only a group teardown
+ * removed attachments — a deleted, declined or kept-private approval task left
+ * every photo behind for good. Only shared tasks can carry any.
+ */
+function dropApprovalPhotos(task: Task): void {
+  if (!task.requiresApproval && !isInvitedTask(task)) return;
+  void deleteAttachmentsForGroup(task.id).catch(() => {});
 }
 
 /**
@@ -436,13 +479,8 @@ function dispatchListRevokeMessages(
 // ── TaskLists CRUD ──
 
 function loadStoredTaskLists(): StoredTaskList[] {
-  try {
-    const raw = localStorage.getItem(TASK_LISTS_KEY);
-    const lists: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(lists) ? (lists as StoredTaskList[]) : [];
-  } catch {
-    return [];
-  }
+  // Same door as `loadTasks` (shelf-aware, unreadable text kept aside — 2944).
+  return readTaskStore<StoredTaskList>(TASK_LISTS_KEY);
 }
 
 function saveStoredTaskLists(lists: StoredTaskList[]): void {
@@ -461,16 +499,6 @@ export function loadTaskLists(): TaskList[] {
     ...meta,
     items: tasks.filter((t) => t.listId === meta.id),
   }));
-}
-
-/**
- * Persistiert die übergebenen Listen — `items` werden ignoriert (Wahrheit liegt
- * in `aregoland_tasks`). Listen-Konsistenz ist Aufrufer-Sache; um Tasks einer
- * Liste zuzuordnen, `addTask({ listId, ... })` oder `updateTask(id, { listId })`.
- */
-export function saveTaskLists(lists: TaskList[]): void {
-  const meta: StoredTaskList[] = lists.map(({ items: _items, ...rest }) => rest);
-  saveStoredTaskLists(meta);
 }
 
 export function addTaskList(input: Omit<TaskList, "id" | "createdAt" | "items" | "updatedAt">): TaskList {
@@ -573,6 +601,15 @@ export function buildTaskOccurrenceId(masterId: string, date: string): string {
   return `${masterId}${TASK_OCCURRENCE_SEP}${date}`;
 }
 
+/**
+ * The per-date change stamps with `date` set to `stamp` (2944 e9) — every
+ * write of `completedDates[date]` / `snoozedDates[date]` goes through here, so
+ * the device sync can merge those maps per date (`mergeTaskReplicas`).
+ */
+function stampOccurrence(master: Task, date: string, stamp: string): Record<string, string> {
+  return { ...(master.occStamps ?? {}), [date]: stamp };
+}
+
 /** Status eines einzelnen Vorkommens auf Basis der Master-Maps berechnen. */
 function occurrenceStatus(master: Task, date: string): { status: Task['status']; snoozedUntil?: string } {
   if ((master.completedDates?.[date] ?? 0) > 0) return { status: 'done' };
@@ -596,14 +633,15 @@ function buildOccurrence(master: Task, date: string): Task {
     recurrence: undefined,
     completedDates: undefined,
     snoozedDates: undefined,
+    occStamps: undefined,
   };
 }
 
 /**
  * Expandiert alle wiederkehrenden Tasks im Bestand auf ihre Vorkommen im
  * Bereich `[rangeStart, rangeEnd]` (jeweils YYYY-MM-DD inklusiv). Liefert
- * eine flache Liste virtueller Tasks (ID `master@date`, eigener Status). Für
- * nicht-wiederkehrende Tasks NICHT verwenden — siehe `getOpenTasksForToday`.
+ * eine flache Liste virtueller Tasks (ID `master@date`, eigener Status).
+ * Nicht-wiederkehrende Tasks werden übersprungen.
  */
 export function expandTaskOccurrences(
   tasks: Task[],
@@ -632,11 +670,13 @@ export function markTaskOccurrenceDone(masterId: string, date: string): Task | u
   completed[date] = (completed[date] ?? 0) + 1;
   const snoozed = { ...(master.snoozedDates ?? {}) };
   delete snoozed[date];
+  const stamp = nowIso();
   const next: Task = {
     ...master,
     completedDates: completed,
     snoozedDates: Object.keys(snoozed).length > 0 ? snoozed : undefined,
-    updatedAt: nowIso(),
+    occStamps: stampOccurrence(master, date, stamp),
+    updatedAt: stamp,
   };
   all[idx] = next;
   saveTasks(all);
@@ -662,11 +702,13 @@ export function unmarkTaskOccurrence(masterId: string, date: string): Task | und
   else completed[date] = current - 1;
   const snoozed = { ...(master.snoozedDates ?? {}) };
   delete snoozed[date];
+  const stamp = nowIso();
   const next: Task = {
     ...master,
     completedDates: Object.keys(completed).length > 0 ? completed : undefined,
     snoozedDates: Object.keys(snoozed).length > 0 ? snoozed : undefined,
-    updatedAt: nowIso(),
+    occStamps: stampOccurrence(master, date, stamp),
+    updatedAt: stamp,
   };
   all[idx] = next;
   saveTasks(all);
@@ -691,11 +733,13 @@ export function clearTaskOccurrence(masterId: string, date: string): Task | unde
   delete completed[date];
   const snoozed = { ...(master.snoozedDates ?? {}) };
   delete snoozed[date];
+  const stamp = nowIso();
   const next: Task = {
     ...master,
     completedDates: Object.keys(completed).length > 0 ? completed : undefined,
     snoozedDates: Object.keys(snoozed).length > 0 ? snoozed : undefined,
-    updatedAt: nowIso(),
+    occStamps: stampOccurrence(master, date, stamp),
+    updatedAt: stamp,
   };
   all[idx] = next;
   saveTasks(all);
@@ -713,11 +757,13 @@ export function snoozeTaskOccurrence(masterId: string, date: string, until: stri
   const completed = { ...(master.completedDates ?? {}) };
   delete completed[date];
   const snoozed = { ...(master.snoozedDates ?? {}), [date]: until };
+  const stamp = nowIso();
   const next: Task = {
     ...master,
     completedDates: Object.keys(completed).length > 0 ? completed : undefined,
     snoozedDates: snoozed,
-    updatedAt: nowIso(),
+    occStamps: stampOccurrence(master, date, stamp),
+    updatedAt: stamp,
   };
   all[idx] = next;
   saveTasks(all);
@@ -727,44 +773,6 @@ export function snoozeTaskOccurrence(masterId: string, date: string, until: stri
 }
 
 // ── Tag-Filter & Status-Übergänge ──
-
-/**
- * Liefert alle Tasks die heute als offen gelten:
- * - Nicht-wiederkehrend: `status === 'open'` UND (`dueDate` fehlt ODER `dueDate <= today`)
- *   ODER: `status === 'snoozed'` und `snoozedUntil <= today` (Snooze abgelaufen → wieder offen)
- * - Wiederkehrend: für jedes Vorkommen mit Datum ≤ today wird der per-Vorkommen-Status
- *   geprüft (open / snoozed-expired). Ergebnis sind virtuelle Tasks mit ID
- *   `master@YYYY-MM-DD` und passendem `dueDate`.
- *
- * Keine Mutation der Daten — Roll-Over ergibt sich aus dem Filter.
- */
-export function getOpenTasksForToday(): Task[] {
-  const today = todayIso();
-  const all = loadTasks();
-  const out: Task[] = [];
-  for (const t of all) {
-    if (t.recurrence && t.dueDate) {
-      // Recurrence: alle Vorkommen ab Serienstart bis heute durchgehen — auch
-      // ältere offene/snooze-abgelaufene Vorkommen rollen mit.
-      const occurrences = expandRecurrence(t.dueDate, t.recurrence, t.dueDate, today);
-      for (const date of occurrences) {
-        const occ = buildOccurrence(t, date);
-        if (occ.status === 'open') {
-          out.push(occ);
-        } else if (occ.status === 'snoozed') {
-          if (occ.snoozedUntil && occ.snoozedUntil.slice(0, 10) <= today) out.push(occ);
-        }
-      }
-      continue;
-    }
-    if (t.status === "open") {
-      if (!t.dueDate || t.dueDate <= today) out.push(t);
-    } else if (t.status === "snoozed") {
-      if (t.snoozedUntil && t.snoozedUntil.slice(0, 10) <= today) out.push(t);
-    }
-  }
-  return out;
-}
 
 /**
  * Markiert eine Aufgabe als erledigt. Verhalten je nach Form:
@@ -882,7 +890,7 @@ export function snoozeTask(id: string, until: string): Task | undefined {
  * einschließlich der letzten Erledigung sind abgegolten, eine Erledigung setzt
  * die Steigerung also automatisch auf die Basis zurück.
  *
- * Lazy wie der Roll-Over (`getOpenTasksForToday`): reine Berechnung, keine
+ * Lazy wie der Tagesfilter: reine Berechnung, keine
  * Datenmutation, kein nächtlicher Job — dadurch auf jedem Gerät deterministisch
  * derselbe Wert aus demselben Task-Stand (kein Sync-Konflikt). Ohne
  * `recurrence`/`dueDate` oder ohne Schalter bleibt es bei der Basis („Dachboden
@@ -1271,12 +1279,58 @@ export function isContentLockedFor(
   item: { invitedBy?: string },
   myDeviceId: string | null | undefined,
 ): boolean {
-  return !!item.invitedBy && item.invitedBy !== myDeviceId;
+  // Account-wide (2944 e5): the author is ME when `invitedBy` is any of my own
+  // linked devices — a shared task made on my first device is mine to edit on
+  // the second one too.
+  return !!item.invitedBy && item.invitedBy !== myDeviceId && !ownDeviceIds().has(item.invitedBy);
+}
+
+/** Konto-weite „ich"-Sicht: eigene deviceId + verknüpfte eigene Geräte. */
+export function ownDeviceIds(): Set<string> {
+  const me = loadIdentity();
+  const own = new Set<string>([me?.deviceId ?? "", ...loadOwnLinkedDeviceIds()]);
+  own.delete("");
+  return own;
+}
+
+/**
+ * Index of MY member entry (2944 e5): the entry under this device's id, else
+ * the entry of one of my linked devices — a task shared to my account carries
+ * me under the id it was invited with, which can be my other device. Without
+ * this the second device answered as a second person (a duplicate entry).
+ * `-1` when my account takes no part.
+ */
+export function ownMemberIndex(
+  members: readonly TaskInvitedMember[] | undefined,
+  myDeviceId: string,
+  own: Set<string> = ownDeviceIds(),
+): number {
+  const list = members ?? [];
+  const exact = list.findIndex((m) => m.deviceId === myDeviceId);
+  if (exact >= 0) return exact;
+  return list.findIndex((m) => !!m.deviceId && own.has(m.deviceId));
+}
+
+/**
+ * One member's state on one day (2944 e6). On a recurring task with a date the
+ * member's own per-occurrence mark counts (missing = open); an entry written by
+ * an older version (no `occurrences` map) still answers with its task-wide
+ * `status`, as it always did.
+ */
+export function memberStatusOn(member: TaskInvitedMember, date?: string): TaskStatus {
+  if (date && member.occurrences) return member.occurrences[date]?.status ?? 'open';
+  return member.status;
 }
 
 /**
  * Spiegelt den eigenen Status in `invitedMembers` und in `task.status`. Wird
  * lokal aufgerufen, wenn der Nutzer eine eingeladene Aufgabe abhakt / snoozt.
+ *
+ * MY entry is found account-wide ({@link ownMemberIndex}, 2944 e5) and keeps the
+ * id it was invited under. A RECURRING task with an occurrence id (2944 e6)
+ * writes the state of THAT occurrence only: `occurrences[date]` on my entry plus
+ * my own `completedDates`/`snoozedDates` — the entry's task-wide `status` is left
+ * alone (it would show one tick on every day of the series).
  *
  * Liefert den aktualisierten Master-Task. Nicht über `updateTask` — wir
  * brauchen Kontrolle über den `updatedAt`-Stempel im Mitglieder-Eintrag.
@@ -1296,13 +1350,34 @@ export function setLocalMemberStatus(
   const master = all[idx];
   const stamp = nowIso();
   const members = (master.invitedMembers ?? []).slice();
-  const memberIdx = members.findIndex((m) => m.deviceId === deviceId);
-  const memberEntry: TaskInvitedMember = {
-    deviceId,
-    name,
-    status,
-    updatedAt: stamp,
-  };
+  const memberIdx = ownMemberIndex(members, deviceId);
+  const prev = memberIdx >= 0 ? members[memberIdx] : undefined;
+  const perOccurrence = !!occ && !!master.recurrence;
+
+  let memberEntry: TaskInvitedMember;
+  if (perOccurrence) {
+    const mark: TaskOccurrenceMark = {
+      status,
+      updatedAt: stamp,
+      ...(status === 'snoozed' && snoozedUntil ? { snoozedUntil } : {}),
+    };
+    memberEntry = {
+      ...(prev ?? { deviceId, name, status: 'open' as TaskStatus }),
+      deviceId: prev?.deviceId ?? deviceId,
+      name,
+      occurrences: { ...(prev?.occurrences ?? {}), [occ!.date]: mark },
+      updatedAt: stamp,
+    };
+  } else {
+    memberEntry = {
+      deviceId: prev?.deviceId ?? deviceId,
+      name,
+      status,
+      updatedAt: stamp,
+      // Per-occurrence state of a recurring series stays with the entry.
+      ...(prev?.occurrences ? { occurrences: prev.occurrences } : {}),
+    };
+  }
   if (memberIdx >= 0) members[memberIdx] = memberEntry;
   else members.push(memberEntry);
 
@@ -1319,28 +1394,31 @@ export function setLocalMemberStatus(
     // mit jedem updatedAt-Bump). Beim Wieder-Öffnen löschen.
     nextMaster.completedAt = status === 'done' ? (master.completedAt ?? stamp) : undefined;
   }
-  if (occ && master.recurrence) {
+  if (perOccurrence) {
     // Vorkommen-State über die bestehenden Maps führen — analog zu
-    // markTaskOccurrenceDone / unmarkTaskOccurrence / snoozeTaskOccurrence.
+    // markTaskOccurrenceDone / clearTaskOccurrence / snoozeTaskOccurrence. Es ist
+    // MEIN Stand (die Maps sind seit 2944 auf jedem Gerät die eigenen Haken,
+    // `applyReceivedInvite` überschreibt sie nicht mehr mit denen des Urhebers).
+    const date = occ!.date;
     const completed = { ...(master.completedDates ?? {}) };
     const snoozed = { ...(master.snoozedDates ?? {}) };
     if (status === 'done') {
-      completed[occ.date] = (completed[occ.date] ?? 0) + 1;
-      delete snoozed[occ.date];
+      // A state, not a tap: done stays 1 (shared tasks have no multi-tap).
+      completed[date] = Math.max(1, completed[date] ?? 0);
+      delete snoozed[date];
     } else if (status === 'snoozed') {
-      delete completed[occ.date];
-      if (snoozedUntil) snoozed[occ.date] = snoozedUntil;
+      delete completed[date];
+      if (snoozedUntil) snoozed[date] = snoozedUntil;
     } else {
-      // 'open': Vorkommen wieder öffnen — Counter dekrementieren, Snooze räumen.
-      const current = completed[occ.date] ?? 0;
-      if (current <= 1) delete completed[occ.date];
-      else completed[occ.date] = current - 1;
-      delete snoozed[occ.date];
+      // 'open': Vorkommen wieder öffnen, Snooze räumen.
+      delete completed[date];
+      delete snoozed[date];
     }
     nextMaster = {
       ...nextMaster,
       completedDates: Object.keys(completed).length > 0 ? completed : undefined,
       snoozedDates: Object.keys(snoozed).length > 0 ? snoozed : undefined,
+      occStamps: stampOccurrence(master, date, stamp),
     };
   }
   all[idx] = nextMaster;
@@ -1390,6 +1468,21 @@ function answererEntries(
 }
 
 /**
+ * May a device that has no entry on this task join it with its answer? Only a
+ * member of the task's LIST (5.41: list members tick items they were not
+ * invited to one by one), bound to the line. Until 2944 every unknown sender
+ * was appended — a proven contact could write itself into any task it knew the
+ * id of, and from then on receive every status of it.
+ */
+function mayJoinFromList(task: Task, deviceId: string, transportPeerId: string | null): boolean {
+  if (!task.listId) return false;
+  const list = loadStoredTaskLists().find((l) => l.id === task.listId);
+  if (!list) return false;
+  const ids = [...(list.invitedMembers ?? []).map((m) => m.deviceId), ...(list.invitedBy ? [list.invitedBy] : [])];
+  return ids.some((id) => !!id && (id === deviceId || isSenderAccountProven(id, transportPeerId)));
+}
+
+/**
  * Merged einen via P2P empfangenen Status-Update eines Mitglieds in den lokalen
  * Task. LWW gegen den bestehenden `updatedAt`-Stempel im Mitglieder-Eintrag.
  *
@@ -1398,12 +1491,23 @@ function answererEntries(
  * of her devices she is today. Without that, a sibling's report rewrote the
  * entry's id under the delivery anchors and pushed her in twice.
  *
+ * `occDate` (2944 e6): the report is about ONE occurrence of a recurring task —
+ * it lands in `occurrences[occDate]` of the entry (per-key LWW), the task-wide
+ * `status` stays. Without a date (older sender) the report is task-wide, as it
+ * always was.
+ *
+ * Own devices (2944 e9): the change goes to my other devices WITHOUT a master
+ * bump — their replica merge takes the entry over (it is newer there), and no
+ * foreign status turns into a content edit of mine.
+ *
  * Liefert true, wenn ein Update angewendet wurde.
  */
 export function applyRemoteMemberStatus(
   taskId: string,
   member: TaskInvitedMember,
   transportPeerId: string | null,
+  occDate?: string,
+  snoozedUntil?: string,
 ): boolean {
   const all = loadTasks();
   const idx = all.findIndex((t) => t.id === taskId);
@@ -1411,14 +1515,43 @@ export function applyRemoteMemberStatus(
   const master = all[idx];
   const members = (master.invitedMembers ?? []).slice();
   const hits = answererEntries(members, member.deviceId, transportPeerId);
+  const perOccurrence = !!occDate && /^\d{4}-\d{2}-\d{2}$/.test(occDate) && !!master.recurrence;
+  const mark: TaskOccurrenceMark | undefined = perOccurrence
+    ? {
+        status: member.status,
+        updatedAt: member.updatedAt,
+        ...(member.status === 'snoozed' && typeof snoozedUntil === 'string' && /^\d{4}-\d{2}-\d{2}/.test(snoozedUntil)
+          ? { snoozedUntil: snoozedUntil.slice(0, 10) }
+          : {}),
+      }
+    : undefined;
   if (hits.length === 0) {
-    members.push(member);
+    if (!mayJoinFromList(master, member.deviceId, transportPeerId)) return false;
+    members.push(mark
+      ? { deviceId: member.deviceId, name: member.name, status: 'open', updatedAt: member.updatedAt, occurrences: { [occDate!]: mark } }
+      : { deviceId: member.deviceId, name: member.name, status: member.status, updatedAt: member.updatedAt });
   } else {
     let changed = false;
     for (const i of hits) {
       const existing = members[i];
+      if (mark) {
+        const prevMark = existing.occurrences?.[occDate!];
+        if (prevMark && Date.parse(prevMark.updatedAt) >= Date.parse(mark.updatedAt)) continue;
+        members[i] = {
+          ...existing,
+          name: member.name,
+          occurrences: { ...(existing.occurrences ?? {}), [occDate!]: mark },
+          updatedAt: Date.parse(member.updatedAt) > Date.parse(existing.updatedAt) ? member.updatedAt : existing.updatedAt,
+        };
+        changed = true;
+        continue;
+      }
       if (Date.parse(existing.updatedAt) >= Date.parse(member.updatedAt)) continue;
-      members[i] = { ...member, deviceId: existing.deviceId };
+      members[i] = {
+        ...member,
+        deviceId: existing.deviceId,
+        ...(existing.occurrences ? { occurrences: existing.occurrences } : {}),
+      };
       changed = true;
     }
     if (!changed) return false;
@@ -1428,18 +1561,11 @@ export function applyRemoteMemberStatus(
   // Multi-Device-Sync würde sonst die fremden Stati als Master-Edit propagieren.
   all[idx] = next;
   saveTasks(all);
+  broadcastTaskUpsert(next, 'update');
   return true;
 }
 
 // ── Freigabe-Aufgaben (5.60): melden → bestätigen/ablehnen ───────────────────
-
-/** Konto-weite „ich"-Sicht: eigene deviceId + verknüpfte eigene Geräte. */
-function ownDeviceIds(): Set<string> {
-  const me = loadIdentity();
-  const own = new Set<string>([me?.deviceId ?? "", ...loadOwnLinkedDeviceIds()]);
-  own.delete("");
-  return own;
-}
 
 /**
  * Meldet die eigene Erledigung einer Freigabe-Aufgabe (5.60) — setzt den
@@ -1464,7 +1590,9 @@ export function reportLocalApproval(
   const master = all[idx];
   if (!master.requiresApproval) return undefined;
   const members = (master.invitedMembers ?? []).slice();
-  const memberIdx = members.findIndex((m) => m.deviceId === deviceId);
+  // My entry account-wide (2944 e5) — it keeps the id it was invited under.
+  const memberIdx = ownMemberIndex(members, deviceId);
+  const entryId = memberIdx >= 0 ? members[memberIdx].deviceId : deviceId;
   if (master.recurrence) {
     // Wiederkehrende Freigabe-Aufgabe (11.24): Schwebe PRO VORKOMMEN — mehrere
     // Vorkommen können gleichzeitig schweben. Kein Master-Status-Wipe (der
@@ -1475,7 +1603,7 @@ export function reportLocalApproval(
       : { deviceId, name, status: 'open', updatedAt: report.reportedAt };
     const entry: TaskInvitedMember = {
       ...prev,
-      deviceId,
+      deviceId: entryId,
       name,
       pendingApprovals: { ...(prev.pendingApprovals ?? {}), [occDate]: report },
       updatedAt: report.reportedAt,
@@ -1490,7 +1618,7 @@ export function reportLocalApproval(
     return nextMaster;
   }
   const memberEntry: TaskInvitedMember = {
-    deviceId,
+    deviceId: entryId,
     name,
     status: 'open',
     // Member-Stempel = `reportedAt` — exakt der Wert, den das gesendete
@@ -1588,7 +1716,9 @@ export function applyRemoteApprovalReport(
       : { ...master, invitedMembers: members };
     all[idx] = nextRec;
     saveTasks(all);
-    if (iAmOwnerRec) broadcastTaskUpsert(nextRec, 'update');
+    // Not the owner: still to my other devices, without a bump (2944 e9 — the
+    // replica merge takes the entry over there).
+    broadcastTaskUpsert(nextRec, 'update');
     return true;
   }
   const incoming: TaskInvitedMember = {
@@ -1617,8 +1747,19 @@ export function applyRemoteApprovalReport(
     : { ...master, invitedMembers: members };
   all[idx] = next;
   saveTasks(all);
-  if (iAmOwner) broadcastTaskUpsert(next, 'update');
+  // Not the owner: to my other devices without a bump (2944 e9).
+  broadcastTaskUpsert(next, 'update');
   return true;
+}
+
+/** Now — or, if a stamp in `after` lies ahead of my clock, 1 ms past the latest of them. */
+function stampAfter(...after: Array<string | undefined>): string {
+  let ms = Date.now();
+  for (const a of after) {
+    const t = a ? Date.parse(a) : NaN;
+    if (!Number.isNaN(t) && t >= ms) ms = t + 1;
+  }
+  return new Date(ms).toISOString();
 }
 
 /**
@@ -1651,7 +1792,19 @@ export function decideLocalApproval(
   const members = (master.invitedMembers ?? []).slice();
   const memberIdx = members.findIndex((m) => m.deviceId === memberDeviceId);
   if (memberIdx < 0) return undefined;
-  const stamp = nowIso();
+  // The decision must be NEWER than the report it decides (2944 e4) — on every
+  // side. The report carries the member's clock (`reportedAt`); stamped with my
+  // clock alone, a member clock running ahead made the member drop the
+  // decision (`applyRemoteApprovalDecision` LWW): here approved and the point
+  // minted, there still pending. So: my now, but at least one ms after what
+  // the entry already carries.
+  const decided = members[memberIdx];
+  const stamp = stampAfter(
+    decided.updatedAt,
+    master.updatedAt,
+    decided.pendingApproval?.reportedAt,
+    occDate ? decided.pendingApprovals?.[occDate]?.reportedAt : undefined,
+  );
   if (master.recurrence) {
     // Wiederkehrend (11.24): PRO VORKOMMEN. `approved` stempelt approvedDates[occ]
     // (Urheber-autorisierter Bestätigt-Stand), `rejected` räumt nur die Schwebe
@@ -1752,7 +1905,8 @@ export function applyRemoteApprovalDecision(
     const nextRec: Task = { ...master, invitedMembers: members };
     all[idx] = nextRec;
     saveTasks(all);
-    if (ownDeviceIds().has(memberDeviceId)) broadcastTaskUpsert(nextRec, 'update');
+    // To my other devices, without a bump (2944 e9).
+    broadcastTaskUpsert(nextRec, 'update');
     return true;
   }
   const existing = members[memberIdx];
@@ -1779,10 +1933,9 @@ export function applyRemoteApprovalDecision(
   }
   all[idx] = next;
   saveTasks(all);
-  if (mine) {
-    broadcastTaskUpsert(next, 'update');
-    reconcileTaskScheduling(next, next.id);
-  }
+  // Mine: with the bump above; someone else's entry: without (2944 e9).
+  broadcastTaskUpsert(next, 'update');
+  if (mine) reconcileTaskScheduling(next, next.id);
   return true;
 }
 
@@ -1881,8 +2034,8 @@ export function applyReceivedInvite(
   // Rückzug (`applyRemoteInviteRevoke` setzt dieselbe Notiz).
   const deletedAtMs = tombstonedAt(POT_TASK, incoming.id);
   if (deletedAtMs > 0) {
-    const myIds = new Set<string>([myDeviceId, ...loadOwnLinkedDeviceIds()]);
-    const myEntry = (incoming.invitedMembers ?? []).find((m) => myIds.has(m.deviceId));
+    const ownIds = new Set<string>([myDeviceId, ...loadOwnLinkedDeviceIds()]);
+    const myEntry = (incoming.invitedMembers ?? []).find((m) => ownIds.has(m.deviceId));
     const myEntryTs = myEntry?.updatedAt ? Date.parse(myEntry.updatedAt) || 0 : 0;
     if (myEntryTs <= deletedAtMs) return undefined;
   }
@@ -1923,8 +2076,15 @@ export function applyReceivedInvite(
   // Stand bleibt erhalten, sofern er nicht älter als der eingehende ist.
   const memberMap = new Map<string, TaskInvitedMember>();
   for (const m of existing?.invitedMembers ?? []) memberMap.set(m.deviceId, m);
+  // On an ESTABLISHED task only the owner's account says who is in and what
+  // the task says (2944, round-2 finding): any other proven sender — a member
+  // relaying its copy — neither adds an entry nor speaks for another member's
+  // entry. Until 2944 a member wrote a stranger into the task (who from then
+  // on received every status) or rewrote the content with a newer stamp.
+  const foreignRelay = !!existing && !senderIsOwner;
   for (const m of incoming.invitedMembers ?? []) {
     const local = memberMap.get(m.deviceId);
+    if (foreignRelay && (!local || m.deviceId !== senderDeviceId)) continue;
     // Härtung (5.60): ein Nicht-Urheber-Invite darf `done`/`pendingApproval`
     // nicht durchbringen — done kommt ausschließlich über die Urheber-Decision
     // (`applyRemoteApprovalDecision`), eine Meldung über den gebundenen
@@ -1950,9 +2110,39 @@ export function applyReceivedInvite(
     const mergedApproved = senderIsOwner
       ? mergeApprovedDates(local?.approvedDates, m.approvedDates)
       : local?.approvedDates;
-    memberMap.set(m.deviceId, { ...base, pendingApprovals: mergedPending, approvedDates: mergedApproved });
+    // Per-occurrence marks (2944 e6) merge per key, like the maps above; on an
+    // approval task a non-owner invite brings none (the done of an occurrence
+    // there is `approvedDates`, written by the owner only).
+    const mergedOccurrences = guardMembers
+      ? local?.occurrences
+      : mergeOccurrenceMarks(local?.occurrences, m.occurrences);
+    const entry: TaskInvitedMember = { ...base, pendingApprovals: mergedPending, approvedDates: mergedApproved };
+    if (mergedOccurrences) entry.occurrences = mergedOccurrences; else delete entry.occurrences;
+    memberMap.set(m.deviceId, entry);
   }
-  if (!memberMap.has(myDeviceId)) {
+  // The owner's word on WHO is in (2944 e8): an entry only I still hold, that
+  // the owner's newer state does not carry and that did not change after it,
+  // was taken out there (member removed from the task or its list). Kept, it
+  // went on receiving every status of mine. Only the established owner's
+  // account removes; my own entry is never removed here (my leave/removal runs
+  // over decline/revoke).
+  const myIds = new Set<string>([myDeviceId, ...loadOwnLinkedDeviceIds()]);
+  if (existing && senderIsOwner && Array.isArray(incoming.invitedMembers)) {
+    const carried = new Set(incoming.invitedMembers.map((m) => m.deviceId));
+    const incomingStamp = incoming.updatedAt ? Date.parse(incoming.updatedAt) || 0 : 0;
+    for (const [id, m] of memberMap) {
+      if (carried.has(id) || myIds.has(id)) continue;
+      if ((Date.parse(m.updatedAt) || 0) <= incomingStamp) memberMap.delete(id);
+    }
+  }
+  // MY entry account-wide (2944 e5): a task shared to my account may carry me
+  // under my other device's id — a second entry for the same person would be a
+  // duplicate member everywhere.
+  let ownKey = memberMap.has(myDeviceId)
+    ? myDeviceId
+    : Array.from(memberMap.keys()).find((id) => myIds.has(id));
+  if (!ownKey) {
+    ownKey = myDeviceId;
     memberMap.set(myDeviceId, {
       deviceId: myDeviceId,
       name: myName,
@@ -1961,13 +2151,13 @@ export function applyReceivedInvite(
     });
   }
   const members = Array.from(memberMap.values());
-  const ownMember = memberMap.get(myDeviceId)!;
+  const ownMember = memberMap.get(ownKey)!;
 
   // Inhalt per LWW: neuerer Stand gewinnt. Eigener Master-Stempel wird dabei
   // nicht künstlich gebumpt (analog applyRemoteMemberStatus).
   const existingTs = existing?.updatedAt ? Date.parse(existing.updatedAt) : 0;
   const incomingTs = incoming.updatedAt ? Date.parse(incoming.updatedAt) : 0;
-  const content = existing && existingTs >= incomingTs ? existing : incoming;
+  const content = existing && (foreignRelay || existingTs >= incomingTs) ? existing : incoming;
 
   // Urheber (`invitedBy`) ist bei JEDER etablierten Aufgabe stabil: ein
   // Nicht-Urheber-Invite darf ihn NICHT wechseln — sonst drehte ein Mitglied
@@ -2008,6 +2198,13 @@ export function applyReceivedInvite(
       : ownMember.status === 'done'
         ? (existing?.completedAt ?? content.completedAt)
         : undefined,
+    // The per-occurrence maps are MY ticks on this device (2944 e6) — the
+    // sender's own ticks never come into them. Until 2944 the content LWW put
+    // the author's `completedDates` over mine: an occurrence he ticked showed
+    // done for me, one I ticked fell open again with his next edit.
+    completedDates: existing?.completedDates,
+    snoozedDates: existing?.snoozedDates,
+    occStamps: existing?.occStamps,
     updatedAt: content.updatedAt ?? stamp,
   };
 
@@ -2092,7 +2289,8 @@ export function keepRevokedTask(taskId: string): void {
   const all = loadTasks();
   const idx = all.findIndex((t) => t.id === taskId);
   if (idx < 0 || !all[idx].revoked) return;
-  const next: Task = { ...all[idx], updatedAt: nowIso() };
+  const before = all[idx];
+  const next: Task = { ...before, updatedAt: nowIso() };
   delete next.revoked;
   delete next.invitedMembers;
   delete next.invitedBy;
@@ -2100,6 +2298,8 @@ export function keepRevokedTask(taskId: string): void {
   all[idx] = next;
   saveTasks(all);
   broadcastTaskUpsert(next, 'update');
+  // Private now — the approval photos of the shared task have no place left (2944 e12).
+  dropApprovalPhotos(before);
 }
 
 /**
@@ -2272,8 +2472,9 @@ export function deleteRevokedList(listId: string): void {
 /**
  * Setzt die Mitglieder einer Liste lokal und propagiert sie auf alle Items
  * der Liste. Bestehende Mitglieder-Stati an den Items bleiben erhalten —
- * neue Mitglieder werden mit `status: 'open'` hinzugefügt. Liefert die
- * aktualisierte Liste.
+ * neue Mitglieder werden mit `status: 'open'` hinzugefügt, entfernte Listen-
+ * Mitglieder verlassen auch die Items, und eine nicht mehr geteilte Liste
+ * macht ihre Items wieder privat (2944 e8). Liefert die aktualisierte Liste.
  */
 export function setListMembers(
   listId: string,
@@ -2305,12 +2506,34 @@ export function setListMembers(
     .filter((d) => d && !newIds.has(d) && !myIds.has(d));
   if (removed.length > 0) dispatchListRevokeMessages(nextMeta, "removed", removed);
 
+  // 2944 (e8): who left the LIST leaves its items too. Until 2944 the removed
+  // member stayed on every item — my next edit or tick of an item went on
+  // reaching them, and a removed member's kept copy was shared again by it.
+  // Leaving the list un-shared takes every former list member out.
+  const leftIds = new Set(removed);
+  const listShared = members.some((m) => !myIds.has(m.deviceId));
   const tasks = loadTasks();
   let mutated = false;
   for (const t of tasks) {
     if (t.listId !== listId) continue;
     const memberMap = new Map<string, TaskInvitedMember>();
-    for (const m of t.invitedMembers ?? []) memberMap.set(m.deviceId, m);
+    for (const m of t.invitedMembers ?? []) {
+      if (leftIds.has(m.deviceId)) { mutated = true; t.updatedAt = stamp; continue; }
+      memberMap.set(m.deviceId, m);
+    }
+    if (!listShared) {
+      // The list is not shared any more (only my own account left on it) → its
+      // items are private again, as `removeTaskList` does for a deleted shared
+      // list.
+      if ((t.invitedMembers ?? []).some((m) => !myIds.has(m.deviceId))) {
+        delete t.invitedMembers;
+        delete t.invitedBy;
+        delete t.requiresApproval;
+        t.updatedAt = stamp;
+        mutated = true;
+      }
+      continue;
+    }
     for (const lm of members) {
       if (!memberMap.has(lm.deviceId)) {
         memberMap.set(lm.deviceId, {
@@ -2323,7 +2546,7 @@ export function setListMembers(
     }
     const nextMembers = Array.from(memberMap.values());
     const had = (t.invitedMembers ?? []).length;
-    if (nextMembers.length !== had) {
+    if (nextMembers.length !== had || t.updatedAt === stamp) {
       t.invitedMembers = nextMembers;
       t.updatedAt = stamp;
       mutated = true;
@@ -2365,7 +2588,9 @@ export function applyReceivedListInvite(
   senderDeviceId: string,
   /**
    * Gehört der (kanal-gebundene) Absender zum Konto des übergebenen Urhebers?
-   * Steuert pro Item die `senderIsOwner`-Feststellung für den LWW-Merge:
+   * Steuert (2944 e7) auch, ob Titel und Mitglieder einer ETABLIERTEN Liste
+   * übernommen werden (nur vom gespeicherten Listen-Eigentümer), und pro Item
+   * die `senderIsOwner`-Feststellung für den LWW-Merge:
    * nur das etablierte Urheber-Konto darf das Item-Eigentum ABGEBEN (so heilt
    * ein früher auf den Listen-Eigentümer gekippter Bestand beim nächsten
    * Listen-Edit), niemand darf es an sich reißen. Default `false` (sicher).
@@ -2381,7 +2606,10 @@ export function applyReceivedListInvite(
   const stored = loadStoredTaskLists();
   const idx = stored.findIndex((l) => l.id === incoming.id);
   const members = (incoming.invitedMembers ?? []).slice();
-  if (!members.find((m) => m.deviceId === myDeviceId)) {
+  // My row account-wide (2944 e5): the list may carry me under my other
+  // device's id — a second row for me would be a duplicate member.
+  const myListIds = new Set<string>([myDeviceId, ...ownDeviceIds()]);
+  if (!members.some((m) => myListIds.has(m.deviceId))) {
     members.push({ deviceId: myDeviceId, name: NO_NAME, role: 'editor' });
   }
   const meta: StoredTaskList = {
@@ -2409,9 +2637,18 @@ export function applyReceivedListInvite(
   if (idx < 0) {
     stored.push(meta);
   } else {
+    // The list's title and members are the OWNER's (2944 e7): on an established
+    // list they change only from the line of the stored owner's account — a
+    // self-made list (no `invitedBy`) is mine, so only my own devices. Until
+    // 2944 any member's newer list invite replaced both: a member added a
+    // stranger, and the owner's next item went to the stranger too. Items
+    // above are not affected — each carries its own author.
+    const ownerRef = stored[idx].invitedBy ?? myDeviceId;
     const existingTs = stored[idx].updatedAt ? Date.parse(stored[idx].updatedAt!) : 0;
     const incomingTs = meta.updatedAt ? Date.parse(meta.updatedAt) : 0;
-    if (existingTs >= incomingTs) return { ...stored[idx], items: loadTasks().filter((t) => t.listId === meta.id) };
+    if (!senderIsOwnerOf(ownerRef) || existingTs >= incomingTs) {
+      return { ...stored[idx], items: loadTasks().filter((t) => t.listId === meta.id) };
+    }
     stored[idx] = meta;
   }
   saveStoredTaskLists(stored);

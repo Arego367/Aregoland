@@ -50,7 +50,7 @@ import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import type { CalendarEvent, RecurrenceFreq, CalendarLayer, EventInvitee, InviteStatus, TimeBlock, TimeBlockType, BlockTypeDef, TimeBlockBuffer, TimeBlockReminder, TimeBlockException, CalendarLabel, CalendarEventDefaults, DoNotDisturbSettings, DndNotificationMode, Tab, Contact, CalendarBirthday, BirthdayReminder, BirthdayReminderPreset, EventReminder, EventReminderPreset } from "@/app/types";
 import { DragArea, SortableList, moveItem, useDraggable, useDropTarget, useSortableItem, type DragMoveInfo } from "@/app/components/ui/DragDrop";
 import { SwipeArea } from "@/app/components/ui/Swipe";
-import { expandRecurrence, buildRRule, parseRRule, rruleLabel, truncateRRuleBefore, type RecurrenceScope } from "@/app/lib/rrule";
+import { buildRRule, isRRuleEditableInForm, parseRRule, rruleLabel, type RecurrenceScope } from "@/app/lib/rrule";
 import {
   toDateStr,
   parseDate,
@@ -66,6 +66,8 @@ import {
 } from "@/app/lib/calendar-grid";
 import { shiftDate, daysBetween, resolveSpan, eventSegments, expandEventSegments, expandEventDisplay, segmentToDisplayEvent, hasSpan, fromMinutes, MINUTES_PER_DAY, type DisplayEvent, type SpanInput } from "@/app/lib/event-span";
 import { blocksOnDate, resolveBlockOnDate, stripSubstituteRefs } from "@/app/lib/block-substitute";
+import { blockAtMinute, isBlockWindowValid } from "@/app/lib/block-dnd";
+import { parseBirthdayDE, birthdayDateInYear, birthdayAges, isValidDayMonth } from "@/app/lib/calendar-birthdays";
 import { scheduleReminder as scheduleSWReminder, cancelReminder, checkReminders, scheduleBirthdayReminder, cancelBirthdayReminder, scheduleBlockReminder, cancelBlockReminder, rescheduleAllTaskNudges } from "@/app/lib/reminder-scheduler";
 import { loadTasks, loadTaskLists, addTask, addTaskList, setListMembers } from "@/app/lib/tasks";
 import { declineConflictEvent } from "@/app/lib/calendar-conflict-actions";
@@ -159,9 +161,13 @@ import {
   type InboxEntry as ProposalInboxEntry,
   type CalendarProposal,
 } from "@/app/lib/calendar-proposals";
-import { writeLocal, localKey } from "@/app/lib/local-store";
-import { CALENDAR_EVENTS_KEY as STORAGE_KEY } from "@/app/lib/calendar-events-store";
+import { writeLocal, localKey, readLocal } from "@/app/lib/local-store";
+import { CALENDAR_EVENTS_KEY as STORAGE_KEY, loadCalendarEvents } from "@/app/lib/calendar-events-store";
+import { occurrenceStartOf, seriesHasOccurrences, shiftRRuleAnchors, splitSeriesAt, truncateSeriesBefore } from "@/app/lib/rrule-split";
 import { compactWeekdays } from "@/app/lib/weekday-summary";
+import { generateId as generateRandomId } from "@/app/lib/random-id";
+import { isSenderAccountProven } from "@/app/lib/task-invitations";
+import { showAppToast } from "@/app/lib/app-toast";
 
 // ── Persistence ──────────────────────────────────────────────────────────────
 
@@ -195,21 +201,18 @@ function pickerLabel(deviceId: string, snapshot?: string): string {
   return resolvePeerLabel(deviceId, snapshot);
 }
 
-function loadEvents(): CalendarEvent[] {
+/** The one shared loader (`calendar-events-store`), shelf-aware (2944b #8). */
+const loadEvents = loadCalendarEvents;
+
+/**
+ * A stored list read through the shelf (`readLocal`, 2944b #8). Anything that
+ * is not an array counts as empty.
+ */
+function readStoredList<T>(key: string): T[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    const events: CalendarEvent[] = raw ? JSON.parse(raw) : [];
-    // Migrate: if event has no reminders array, create one from the legacy single reminder field
-    for (const ev of events) {
-      if (!ev.reminders) {
-        if (ev.reminder && ev.reminder !== 'none') {
-          ev.reminders = [{ preset: ev.reminder, customMinutes: ev.customReminderMinutes }];
-        } else {
-          ev.reminders = [];
-        }
-      }
-    }
-    return events;
+    const raw = readLocal(key);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
   } catch { return []; }
 }
 
@@ -224,6 +227,26 @@ function notifyCalendarChanged() {
   window.dispatchEvent(new CustomEvent("aregoland-calendar-changed"));
 }
 
+/** Bis-Datum eines Termins, dessen Anfang auf `newStart` rückt — die Spanne behält ihre Länge. */
+function shiftEndDate(ev: Pick<CalendarEvent, "date" | "endDate">, newStart: string): string | undefined {
+  if (!ev.endDate || ev.endDate <= ev.date) return undefined;
+  return shiftDate(newStart, daysBetween(ev.date, ev.endDate));
+}
+
+/**
+ * Den aktuellen Stand eines Termins an seine Eingeladenen schicken (142b) —
+ * WER ihn bekommt, sagt `inviteTargets` (1389). Der Empfänger upsertet seine
+ * Einladung per eventId; ihr RSVP-Status bleibt erhalten.
+ */
+function dispatchInviteUpdate(ev: CalendarEvent, myDeviceId: string | undefined) {
+  if (!myDeviceId) return;
+  const ids = inviteTargets(ev, myDeviceId);
+  if (ids.length === 0) return;
+  window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite', {
+    detail: { event: ev, inviteeDeviceIds: ids },
+  }));
+}
+
 function saveEvents(events: CalendarEvent[]) {
   writeLocal(STORAGE_KEY, JSON.stringify(events));
   notifyCalendarChanged();
@@ -233,10 +256,7 @@ function saveEvents(events: CalendarEvent[]) {
 
 
 function loadLabels(): CalendarLabel[] {
-  try {
-    const raw = localStorage.getItem(LABELS_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch { return []; }
+  return readStoredList<CalendarLabel>(LABELS_KEY);
 }
 
 function saveLabels(labels: CalendarLabel[]) {
@@ -264,7 +284,7 @@ const INITIAL_DEFAULTS: CalendarEventDefaults = {
 
 function loadDefaults(): CalendarEventDefaults {
   try {
-    const raw = localStorage.getItem(DEFAULTS_KEY);
+    const raw = readLocal(DEFAULTS_KEY);
     return raw ? { ...INITIAL_DEFAULTS, ...JSON.parse(raw) } : INITIAL_DEFAULTS;
   } catch { return INITIAL_DEFAULTS; }
 }
@@ -277,10 +297,7 @@ function saveDefaults(defaults: CalendarEventDefaults) {
 
 
 function loadBirthdays(): CalendarBirthday[] {
-  try {
-    const raw = localStorage.getItem(BIRTHDAYS_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch { return []; }
+  return readStoredList<CalendarBirthday>(BIRTHDAYS_KEY);
 }
 
 function saveBirthdays(birthdays: CalendarBirthday[]) {
@@ -294,23 +311,6 @@ const DEFAULT_BIRTHDAY_REMINDERS: BirthdayReminder[] = [
 ];
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
-
-const COLORS = [
-  { id: "blue", bg: "bg-accent", dot: "bg-accent", ring: "ring-accent", nameKey: "calendar.colorBlue" },
-  { id: "purple", bg: "bg-icon-violet-solid", dot: "bg-icon-violet-solid", ring: "ring-icon-violet", nameKey: "calendar.colorPurple" },
-  { id: "pink", bg: "bg-icon-pink-solid", dot: "bg-icon-pink-solid", ring: "ring-icon-pink", nameKey: "calendar.colorPink" },
-  { id: "green", bg: "bg-accent", dot: "bg-accent", ring: "ring-accent", nameKey: "calendar.colorGreen" },
-  { id: "orange", bg: "bg-warning", dot: "bg-warning", ring: "ring-warning", nameKey: "calendar.colorOrange" },
-  { id: "teal", bg: "bg-icon-teal-solid", dot: "bg-icon-teal-solid", ring: "ring-icon-teal", nameKey: "calendar.colorTeal" },
-];
-
-const DURATIONS: { value: CalendarEvent["duration"]; labelKey: string }[] = [
-  { value: "15min", labelKey: "calendar.dur15min" },
-  { value: "30min", labelKey: "calendar.dur30min" },
-  { value: "1h", labelKey: "calendar.dur1h" },
-  { value: "2h", labelKey: "calendar.dur2h" },
-  { value: "allday", labelKey: "calendar.durAllDay" },
-];
 
 const REMINDERS: { value: CalendarEvent["reminder"]; labelKey: string }[] = [
   { value: "none", labelKey: "calendar.remNone" },
@@ -451,9 +451,10 @@ function birthdayPillClass(color?: string): string {
   return `${PALETTE_SOFT_CLASS[tone]} ${PALETTE_BORDER_CLASS[tone]} ${PALETTE_TEXT_CLASS[tone]}`;
 }
 
-function generateId(): string {
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
+// 2944c #17: Kennungen, die über die Leitung reisen und dort wie ein Schlüssel
+// wirken (Termin-Wunsch, Anfrage, Gegenvorschlag), sind nicht mehr aus dem
+// Zeitpunkt ableitbar — `crypto.randomUUID` (`random-id.ts`).
+const generateId = (): string => generateRandomId();
 
 // 159c — Synthetische / fremde Termine sind nicht verschiebbar: Raum-Termine
 // (`space-`), abonnierte Kalender (`sub-`), empfangene Einladungen (`invite-`)
@@ -690,7 +691,9 @@ function DraggableEventPill({ event, dateStr, compact, onSelectEvent, topPx, hei
   const dragId = `event:${event.id}:${dateStr}`;
   const { setNodeRef, handleProps, isDragging } = useDraggable({
     id: dragId,
-    data: { eventId: event.id, instanceDate: dateStr },
+    // `pieceStartTime`: wo DIESES Tages-Stück beginnt — der Zug verschiebt den
+    // Termin um die Strecke vom Stück zum Ziel (2944b #22).
+    data: { eventId: event.id, instanceDate: dateStr, pieceStartTime: event.startTime },
     disabled: !enableDrag,
   });
 
@@ -797,16 +800,13 @@ function DayTimeColumn({
   const pxPerMin = height / range;
   const yOf = (min: number) => (Math.max(windowStartMin, Math.min(windowEndMin, min)) - windowStartMin) * pxPerMin;
 
-  // Covering time block at a given minute (last match wins — höhere Priorität liegt hinten).
-  const tbAt = (mid: number): TimeBlock | undefined => {
-    let found: TimeBlock | undefined;
-    for (const tb of timeBlocks ?? []) {
-      if (toMinutes(tb.startTime) <= mid && mid < toMinutes(tb.endTime)) found = tb;
-    }
-    return found;
-  };
+  // Block, der eine Minute abdeckt — dieselbe Vorrang-Regel wie Nicht-stören
+  // (`blockAtMinute`): `timeBlocks` steht in Rangfolge, der ERSTE passende gewinnt.
+  const tbAt = (mid: number): TimeBlock | undefined => blockAtMinute(timeBlocks ?? [], mid);
 
   // Zeitblock-Bänder als durchgehender Hintergrund mit einem Namens-Label.
+  // Umgekehrt gezeichnet: der vorrangige Block liegt bei Überlappung oben —
+  // sichtbar ist, was auch gilt.
   const bands = (timeBlocks ?? [])
     .map((tb) => {
       const s = Math.max(toMinutes(tb.startTime), windowStartMin);
@@ -814,7 +814,8 @@ function DayTimeColumn({
       if (e <= s) return null;
       return { tb, top: yOf(s), height: (e - s) * pxPerMin };
     })
-    .filter(Boolean) as { tb: TimeBlock; top: number; height: number }[];
+    .filter(Boolean)
+    .reverse() as { tb: TimeBlock; top: number; height: number }[];
 
   // 30-Min-Raster-Zellen — seit 1251 nur noch Raster-Linien (border-t); der
   // Tipp läuft über die Fläche darunter.
@@ -825,8 +826,8 @@ function DayTimeColumn({
 
   // Liegt der Schlitz in einem nicht-unterbrechbaren Block? Genau die Rechnung,
   // die vorher jede Zelle für ihr `disabled` gemacht hat — auch die
-  // Prioritäts-Auflösung (`tbAt`: der zuletzt passende Block gewinnt) bleibt
-  // dieselbe, ein unterbrechbarer Ersatz-Block macht die Zeit also weiter frei.
+  // Prioritäts-Auflösung (`tbAt`: der vorrangige passende Block gewinnt, wie
+  // bei Nicht-stören); ein unterbrechbarer Ersatz-Block macht die Zeit frei.
   const isBlocked = (startMin: number, endMin: number): boolean => {
     const tb = tbAt(startMin + (endMin - startMin) / 2);
     return !!tb && !tb.isInterruptible;
@@ -999,7 +1000,7 @@ function migrateTimeBlock(b: TimeBlock & { dayOfWeek?: number; type?: TimeBlockT
 
 function loadTimeBlocks(): TimeBlock[] {
   try {
-    const raw: TimeBlock[] = JSON.parse(localStorage.getItem(TIME_BLOCKS_KEY) ?? "[]");
+    const raw: TimeBlock[] = JSON.parse(readLocal(TIME_BLOCKS_KEY) ?? "[]");
     const migrated = raw.map(migrateTimeBlock);
     // Ensure unique priorities
     migrated.forEach((b, i) => { if (b.priority === 0 && i > 0) b.priority = i; });
@@ -1017,11 +1018,6 @@ function saveTimeBlocks(blocks: TimeBlock[]) {
   window.dispatchEvent(new Event("aregoland-calendar-time-blocks-changed"));
 }
 
-const TIME_BLOCK_COLOR = "bg-accent-soft border-accent/30";
-
-/** Derive time-block background/border/text classes from an optional color value.
- *  Supports Tailwind color IDs (e.g. "blue") and hex strings (e.g. "#ff5500").
- *  Falls back to default blue when no color is set. */
 /** Zeitblock-Farbe: gespeicherter Wert (Ton-Name, alter Farb-Name oder alte
  *  Hex-Farbe) → Tönung, Rand und Schrift eines Palette-Tons (0.1.2/0.1.42).
  *  `bgFaint` ist derselbe Ton, nur ohne eigene Abstufung: eine zweite, noch
@@ -1057,15 +1053,21 @@ const DEFAULT_DAYS_CONFIG: DaysConfig = { count: 3, selectedDays: [0, 1, 2, 3, 4
 
 function loadDaysConfig(): DaysConfig {
   try {
-    const raw = JSON.parse(localStorage.getItem(DAYS_CONFIG_KEY) ?? "null");
+    const raw = JSON.parse(readLocal(DAYS_CONFIG_KEY) ?? "null");
     if (raw && typeof raw.count === "number" && Array.isArray(raw.selectedDays)) {
       // Stunden-Fenster: clampen + sicherstellen, dass end > start (sonst Default 0–24).
       let startHour = typeof raw.startHour === "number" ? Math.max(0, Math.min(23, Math.round(raw.startHour))) : 0;
       let endHour = typeof raw.endHour === "number" ? Math.max(1, Math.min(24, Math.round(raw.endHour))) : 24;
       if (endHour <= startHour) { startHour = 0; endHour = 24; }
+      // Ganze Zahl 1–5 und nur echte Wochentage 0–6, je einmal (2944b #24) —
+      // ein fremder oder kaputter Stand ließe sonst die Tage-Ansicht leer laufen.
+      const count = Number.isFinite(raw.count) ? Math.max(1, Math.min(5, Math.round(raw.count))) : DEFAULT_DAYS_CONFIG.count;
+      const days = [...new Set((raw.selectedDays as unknown[]).filter(
+        (d): d is number => typeof d === "number" && Number.isInteger(d) && d >= 0 && d <= 6,
+      ))].sort((a, b) => a - b);
       return {
-        count: Math.max(1, Math.min(5, raw.count)),
-        selectedDays: raw.selectedDays.length > 0 ? raw.selectedDays : [0],
+        count,
+        selectedDays: days.length > 0 ? days : [0],
         startHour,
         endHour,
       };
@@ -1076,6 +1078,8 @@ function loadDaysConfig(): DaysConfig {
 
 function saveDaysConfig(cfg: DaysConfig) {
   writeLocal(DAYS_CONFIG_KEY, JSON.stringify(cfg));
+  // 2944d #14: das Alltag-Widget zeigt dieselbe Tage-Anzahl — neu spiegeln.
+  try { window.dispatchEvent(new Event("aregoland-calendar-days-config-changed")); } catch { /* kein window */ }
 }
 
 /** Format days array as compact string: Mo–Fr, Di, etc. */
@@ -1105,7 +1109,7 @@ function formatDays(days: number[], weekdays: string[]): string {
 
 function loadLayers(): CalendarLayer[] {
   try {
-    return JSON.parse(localStorage.getItem(LAYERS_KEY) ?? "[]");
+    return JSON.parse(readLocal(LAYERS_KEY) ?? "[]");
   } catch { return []; }
 }
 
@@ -1121,7 +1125,7 @@ interface SpaceMeta {
 
 function loadSpacesMeta(): SpaceMeta[] {
   try {
-    const spaces = JSON.parse(localStorage.getItem("aregoland_spaces") ?? "[]");
+    const spaces = JSON.parse(readLocal("aregoland_spaces") ?? "[]");
     return Array.isArray(spaces)
       ? spaces.map((s: { id: string; name: string; color?: string }) => ({
           id: s.id,
@@ -1139,13 +1143,13 @@ interface SpaceEventData {
   postId: string;
   title: string;
   date: string;
-  time: string;
+  time?: string;
   location?: string;
 }
 
 function loadSpaceEvents(): SpaceEventData[] {
   try {
-    const spaces = JSON.parse(localStorage.getItem("aregoland_spaces") ?? "[]");
+    const spaces = JSON.parse(readLocal("aregoland_spaces") ?? "[]");
     const events: SpaceEventData[] = [];
     for (const space of spaces) {
       if (!space.posts) continue;
@@ -1158,7 +1162,8 @@ function loadSpaceEvents(): SpaceEventData[] {
             postId: post.id,
             title: post.title,
             date: post.eventDate,
-            time: post.eventTime || "00:00",
+            // Ohne Uhrzeit ist der Haus-Termin ganztägig (wie im Feed, 2944c #10).
+            time: post.eventTime || undefined,
             location: post.eventLocation,
           });
         }
@@ -1176,6 +1181,23 @@ function mapSpaceColor(spaceColor: string): string {
     orange: "orange", teal: "teal", yellow: "orange", pink: "pink",
   };
   return map[spaceColor] || "blue";
+}
+
+/**
+ * Start and length of a house event, read the way the feed writes it
+ * (server.js buildSpaceIcs): no start time = all day; no (valid) end time =
+ * one hour; an end at or before the start runs over midnight.
+ */
+function houseEventTiming(
+  start: string | null | undefined,
+  end: string | null | undefined,
+): Pick<CalendarEvent, "startTime" | "duration" | "customDurationMinutes"> {
+  const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
+  if (!start || !hhmm.test(start)) return { startTime: "00:00", duration: "allday" };
+  if (!end || !hhmm.test(end)) return { startTime: start, duration: "1h" };
+  let minutes = toMinutes(end) - toMinutes(start);
+  if (minutes <= 0) minutes += MINUTES_PER_DAY;
+  return { startTime: start, duration: "custom", customDurationMinutes: minutes };
 }
 
 /**
@@ -1199,8 +1221,7 @@ function buildSpaceSubEvents(
       id: `space-${se.spaceId}-${se.postId}`,
       title: `[${se.spaceName}] ${se.title}`,
       date: se.date,
-      startTime: se.time,
-      duration: "1h",
+      ...houseEventTiming(se.time, null),
       reminder: "none",
       color: mapSpaceColor(layer.colorOverride ?? layer.color),
       address: se.location,
@@ -1212,15 +1233,19 @@ function buildSpaceSubEvents(
     if (!subEvents || subEvents.length === 0) continue;
     for (const ev of subEvents) {
       if (!ev.event_date) continue;
+      // Wiederholung, Ende und Beschreibung, wie der Server sie liefert
+      // (2944c #10) — vorher stand jeder Haus-Termin einmal, eine Stunde lang.
+      const rrule = ev.rrule && parseRRule(ev.rrule) ? ev.rrule : undefined;
       out.push({
         id: `sub-${sub.spaceId}-${ev.post_id}`,
         title: `[${sub.spaceName}] ${ev.title}`,
         date: ev.event_date,
-        startTime: ev.event_time || "00:00",
-        duration: "1h",
+        ...houseEventTiming(ev.event_time, ev.event_end_time),
         reminder: "none",
         color: mapSpaceColor(sub.spaceColor),
         address: ev.event_location || undefined,
+        note: ev.description || undefined,
+        rrule,
       });
     }
   }
@@ -1236,7 +1261,7 @@ const CONFLICT_DISMISSAL_KEY = localKey("aregoland_calendar_conflict_dismissals"
 
 function loadConflictDismissals(): Set<string> {
   try {
-    const raw = localStorage.getItem(CONFLICT_DISMISSAL_KEY);
+    const raw = readLocal(CONFLICT_DISMISSAL_KEY);
     const list: string[] = raw ? JSON.parse(raw) : [];
     return new Set(list);
   } catch { return new Set(); }
@@ -1370,6 +1395,30 @@ export default function CalendarScreen({
 }: CalendarScreenProps) {
   const { t, i18n } = useTranslation();
   const [events, setEvents] = useState<CalendarEvent[]>(loadEvents);
+  // 2944b #7/#8 — Termin-Änderungen rechnen den nächsten Stand aus dem
+  // AKTUELLEN (`eventsRef`), speichern ihn, setzen ihn — und erst DANACH laufen
+  // Senden, Erinnerungen und Absagen. Nichts davon steht mehr in einem
+  // `setEvents`-Updater: den darf React zurückstellen oder zweimal rufen, und
+  // dann fehlte eine Absage, die Sende-Art stimmte nicht oder ein Termin bekam
+  // eine zweite Kennung. `persistedEventsRef` ist, was schon im Speicher liegt:
+  // der Speicher-Effekt unten schreibt nur, was davon abweicht — also beim
+  // Öffnen nichts (kein veralteter oder leerer Stand über einen neueren).
+  const eventsRef = useRef(events);
+  const persistedEventsRef = useRef(events);
+  useLayoutEffect(() => { eventsRef.current = events; }, [events]);
+  const commitEvents = useCallback((next: CalendarEvent[]) => {
+    eventsRef.current = next;
+    persistedEventsRef.current = next;
+    saveEvents(next);
+    setEvents(next);
+  }, []);
+  /** Den Stand aus dem Speicher übernehmen (Empfangs-Pfade schreiben dorthin). */
+  const reloadEvents = useCallback(() => {
+    const loaded = loadEvents();
+    eventsRef.current = loaded;
+    persistedEventsRef.current = loaded;
+    setEvents(loaded);
+  }, []);
   // 1158d — RoomTasks mit Fälligkeit als virtuelle, read-only CalendarEvents.
   // Quelle ist der Cross-Raum-Aggregator (1158c); die Bridge filtert auf
   // `dueDate && status !== 'done'`. Status-Wechsel auf `done` (eigene oder
@@ -1482,6 +1531,15 @@ export default function CalendarScreen({
   /** Zuletzt aus dem Aufgaben-Dialog heraus angelegter Block. */
   const lastCreatedBlockRef = useRef<string | null>(null);
   const [birthdays, setBirthdays] = useState<CalendarBirthday[]>(loadBirthdays);
+  // Wie bei den Terminen (2944b #7): nächster Stand aus dem aktuellen, dann
+  // speichern + setzen, dann die Nebenwirkungen — nie im Updater.
+  const birthdaysRef = useRef(birthdays);
+  useLayoutEffect(() => { birthdaysRef.current = birthdays; }, [birthdays]);
+  const commitBirthdays = useCallback((next: CalendarBirthday[]) => {
+    birthdaysRef.current = next;
+    saveBirthdays(next);
+    setBirthdays(next);
+  }, []);
   const [birthdayManager, setBirthdayManager] = useState<null | { defaultOpenId: string | null }>(null);
   // 1080a — Persönliche Terminanfragen (Slot-Requests)
   const [slotRequests, setSlotRequests] = useState<ReceivedSlotRequest[]>(loadSlotRequests);
@@ -1552,8 +1610,12 @@ export default function CalendarScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [daysConfig, t]);
 
-  // Persist
-  useEffect(() => { saveEvents(events); }, [events]);
+  // Persist — nur, was noch nicht im Speicher liegt (siehe `persistedEventsRef`).
+  useEffect(() => {
+    if (events === persistedEventsRef.current) return;
+    persistedEventsRef.current = events;
+    saveEvents(events);
+  }, [events]);
 
   // Auto-scroll year picker to selected year. With the virtualized grid the
   // selected button may not be rendered yet, so we compute scrollTop directly
@@ -1579,6 +1641,15 @@ export default function CalendarScreen({
     [events, visibleSpaceIds, spacesVersion],
   );
   const shownLayers = useMemo(() => filterBySpaceFilter(layers, visibleSpaceIds), [layers, visibleSpaceIds]);
+  // 2944c #20: dieselbe Verwalter-Auswahl gilt für abonnierte Haus-Kalender —
+  // vorher zeigte ein Abo, was die Auswahl ausblendete. Ein vom Verwalter
+  // ausdrücklich freigegebenes Abo (`guardianApproved`) ist selbst eine Auswahl.
+  const shownSubscriptions = useMemo(
+    () => (visibleSpaceIds === null
+      ? subscriptions
+      : subscriptions.filter((s) => s.guardianApproved || visibleSpaceIds.includes(s.spaceId))),
+    [subscriptions, visibleSpaceIds],
+  );
   useEffect(() => {
     const sync = () => {
       const meta = loadSpacesMeta();
@@ -1688,7 +1759,9 @@ export default function CalendarScreen({
   // Reaktive Sync wenn App.tsx die Stores aus P2P-Empfang aktualisiert hat
   useEffect(() => {
     const refreshInvitations = () => setInvitations(loadInvitations());
-    const refreshEvents = () => setEvents(loadEvents());
+    // 2944b #24: die Empfangs-Pfade (RSVP, Kind-Wunsch-Antwort, Geräte-Sync)
+    // schreiben den Speicher; der Bildschirm übernimmt ihn hier ganz.
+    const refreshEvents = () => reloadEvents();
     // Geräte-Sync (calendar-sync.ts) feuert beim Eintreffen eines Geburtstags
     // vom Zweitgerät `aregoland-calendar-birthdays-changed` — offene Ansicht
     // nachziehen, analog zu refreshEvents.
@@ -1816,10 +1889,20 @@ export default function CalendarScreen({
     }
     // Merge visible space events (space-…) + subscribed community calendars
     // (sub-…, Aufgabe 1082) — shared with the slot-picker via buildSpaceSubEvents.
-    for (const calEv of buildSpaceSubEvents(spaceEvents, subscriptions, subscribedEvents, shownLayers)) {
-      const list = m.get(calEv.date) ?? [];
-      list.push(calEv);
-      m.set(calEv.date, list);
+    // Wie die eigenen Termine aufgefächert: Haus-Termine tragen Wiederholung
+    // und Ende (2944c #10).
+    for (const calEv of buildSpaceSubEvents(spaceEvents, shownSubscriptions, subscribedEvents, shownLayers)) {
+      const segs = expandEventSegments(calEv, expansionRange.start, expansionRange.end);
+      if (segs.length === 0 && !calEv.rrule) {
+        const list = m.get(calEv.date) ?? [];
+        list.push(calEv);
+        m.set(calEv.date, list);
+      }
+      for (const seg of segs) {
+        const list = m.get(seg.date) ?? [];
+        list.push(segmentToDisplayEvent(calEv, seg));
+        m.set(seg.date, list);
+      }
     }
     // Merge received invitations (not declined)
     for (const invEv of invitationsToEvents(invitations, (id) => keepDeclined.has(id))) {
@@ -1861,7 +1944,7 @@ export default function CalendarScreen({
     return m;
     // tasksVersion zieht das Memo bei Aufgaben-Änderungen nach (Bridge liest localStorage).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [events, expansionRange, shownLayers, spaceEvents, invitations, subscriptions, subscribedEvents, roomTaskEvents, childRoomTaskEvents, tasksVersion, keepDeclinedKey, echoes]);
+  }, [events, expansionRange, shownLayers, spaceEvents, invitations, shownSubscriptions, subscribedEvents, roomTaskEvents, childRoomTaskEvents, tasksVersion, keepDeclinedKey, echoes]);
 
   // 1080a / Aufgabe 157 — Termine für die Slot-Picker-Konflikterkennung, auf die
   // Kandidaten-Tage der aktiven Anfrage aufgefächert: wiederkehrende eigene Events
@@ -1886,11 +1969,13 @@ export default function CalendarScreen({
       }
     }
     // Sichtbare Raum-/Abo-Events — auf die Kandidaten-Tage beschränkt.
-    for (const calEv of buildSpaceSubEvents(spaceEvents, subscriptions, subscribedEvents, shownLayers)) {
-      if (candidateDates.has(calEv.date)) out.push(calEv);
+    for (const calEv of buildSpaceSubEvents(spaceEvents, shownSubscriptions, subscribedEvents, shownLayers)) {
+      for (const disp of expandEventDisplay(calEv, rangeStart, rangeEnd)) {
+        if (candidateDates.has(disp.date)) out.push(disp);
+      }
     }
     return out;
-  }, [activeSlotPicker, events, spaceEvents, subscriptions, subscribedEvents, shownLayers]);
+  }, [activeSlotPicker, events, spaceEvents, shownSubscriptions, subscribedEvents, shownLayers]);
 
   // 172e/172g — Anfragen, die meine Aktion brauchen, auf beiden Seiten:
   // Inbox: offene (`pending`) plus offene Gegenvorschläge der Gegenseite.
@@ -1977,8 +2062,11 @@ export default function CalendarScreen({
     const endYear = parseInt(expansionRange.end.slice(0, 4), 10);
     for (const bd of birthdays) {
       for (let y = startYear; y <= endYear; y++) {
-        const ds = `${y}-${bd.date}`; // bd.date is MM-DD
-        if (ds >= expansionRange.start && ds <= expansionRange.end) {
+        // Before the birth year there is no birthday to show.
+        if (bd.year && y < bd.year) continue;
+        // bd.date ist MM-DD; der 29.02. steht in Nicht-Schaltjahren am 28.02.
+        const ds = birthdayDateInYear(bd.date, y);
+        if (ds && ds >= expansionRange.start && ds <= expansionRange.end) {
           const list = m.get(ds) ?? [];
           list.push(bd);
           m.set(ds, list);
@@ -1995,26 +2083,37 @@ export default function CalendarScreen({
     const selectedLabelNames = new Set(
       searchLabels.map((id) => labelNamesById.get(id)).filter((n): n is string => !!n)
     );
-    return events
-      .filter((ev) => {
-        if (q) {
-          const matches =
-            ev.title.toLowerCase().includes(q) || (ev.note ?? "").toLowerCase().includes(q);
-          if (!matches) return false;
-        }
-        if (searchDateFrom && ev.date < searchDateFrom) return false;
-        if (searchDateTo && ev.date > searchDateTo) return false;
-        if (selectedLabelNames.size > 0) {
-          const evLabel = (ev.label ?? "").toLowerCase();
-          if (!selectedLabelNames.has(evLabel)) return false;
-        }
-        if (searchInvitees.length > 0) {
-          const invitees = ev.invitees ?? [];
-          if (!searchInvitees.some((id) => invitees.some((i) => searchPeople.samePerson(id, i.deviceId)))) return false;
-        }
-        return true;
-      })
-      .sort((a, b) => a.date.localeCompare(b.date));
+    // Der Zeitraum fragt nach dem VORKOMMEN (2944b #23): eine vorher begonnene
+    // Serie oder Spanne passt, wenn sie im Zeitraum stattfindet. Der Treffer
+    // zeigt den ersten Tag im Zeitraum. Ohne Ende reicht der Blick fünf Jahre.
+    const hitDate = (ev: CalendarEvent): string | null => {
+      if (!searchDateFrom && !searchDateTo) return ev.date;
+      const lo = searchDateFrom || ev.date;
+      const hi = searchDateTo || shiftDate(lo, 5 * 366);
+      if (hi < lo) return null;
+      if (!ev.rrule && !hasSpan(ev)) return ev.date >= lo && ev.date <= hi ? ev.date : null;
+      return expandEventSegments(ev, lo, hi)[0]?.date ?? null;
+    };
+    const out: { ev: CalendarEvent; date: string }[] = [];
+    for (const ev of events) {
+      if (q) {
+        const matches =
+          ev.title.toLowerCase().includes(q) || (ev.note ?? "").toLowerCase().includes(q)
+          || (ev.address ?? "").toLowerCase().includes(q);
+        if (!matches) continue;
+      }
+      if (selectedLabelNames.size > 0) {
+        const evLabel = (ev.label ?? "").toLowerCase();
+        if (!selectedLabelNames.has(evLabel)) continue;
+      }
+      if (searchInvitees.length > 0) {
+        const invitees = ev.invitees ?? [];
+        if (!searchInvitees.some((id) => invitees.some((i) => searchPeople.samePerson(id, i.deviceId)))) continue;
+      }
+      const date = hitDate(ev);
+      if (date) out.push({ ev, date });
+    }
+    return out.sort((a, b) => a.date.localeCompare(b.date));
   }, [events, calSearchQuery, searchDateFrom, searchDateTo, searchLabels, searchInvitees, searchPeople, searchLabelsList, hasActiveSearchFilters]);
 
   const todayStr = toDateStr(new Date());
@@ -2254,9 +2353,10 @@ export default function CalendarScreen({
       timeBlockId: patch.timeBlockId,
       priority: patch.priority,
       priorityEscalation: patch.recurrence ? patch.priorityEscalation : undefined,
-      // Freigabe-Schalter (5.60): nur geteilt + ohne Wiederholung.
+      // Freigabe-Schalter (5.60): nur geteilt. Wiederkehrend ist erlaubt — dann
+      // pro Vorkommen gemeldet/bestätigt (11.24), wie in DayView/Editor.
       requiresApproval:
-        invitedMembers && !patch.recurrence ? patch.requiresApproval : undefined,
+        invitedMembers ? patch.requiresApproval : undefined,
     });
     if (invitedMembers && allMemberIds.length > 0) {
       const recipients = allMemberIds.filter((id) => id !== myDeviceId);
@@ -2406,71 +2506,103 @@ export default function CalendarScreen({
     // Haupt-Pfad unten dieselbe Frage, darum dieselbe Stelle. „Privat"
     // (`shielded`) hält die Zustellung nicht mehr zurück; die Whitelist
     // entscheidet je Empfänger Voll-Invite vs blocked-only (App.tsx routet).
-    const notifyInvitees = (forEvent: CalendarEvent) => {
-      if (!myDeviceId) return;
-      // 142b: an ALLE Eingeladenen senden (nicht nur neue), damit Datum/Uhrzeit-
-      // Änderungen bereits Eingeladene erreichen. Der Empfänger upsertet seine
-      // Einladung per eventId (addInvitation), RSVP-Status bleibt erhalten.
-      const ids = inviteTargets(forEvent, myDeviceId);
-      if (ids.length === 0) return;
-      window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite', {
-        detail: { event: forEvent, inviteeDeviceIds: ids },
+    // 142b: an ALLE Eingeladenen senden (nicht nur neue), damit Datum/Uhrzeit-
+    // Änderungen bereits Eingeladene erreichen.
+    const notifyInvitees = (forEvent: CalendarEvent) => dispatchInviteUpdate(forEvent, myDeviceId);
+
+    // Erinnerungen eines geänderten Termins neu planen (der alte Satz geht weg).
+    const replan = (forEvent: CalendarEvent) => {
+      cancelReminder(forEvent.id).then(() => scheduleSWReminder(forEvent)).catch(() => {});
+    };
+    // 142b/817h: Wer aus einem Termin herausfällt, bekommt die Absage samt
+    // Behalten/Löschen-Banner (origin 'removed').
+    const cancelForRemoved = (forEvent: CalendarEvent, before: CalendarEvent | undefined) => {
+      if (!myDeviceId || !before) return;
+      const removedIds = uninvitedPersons(
+        (before.invitees ?? []).map((i) => i.deviceId),
+        (forEvent.invitees ?? []).map((i) => i.deviceId),
+        myDeviceId,
+      );
+      if (removedIds.length === 0) return;
+      window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite-cancel', {
+        detail: {
+          eventId: forEvent.id,
+          inviteeDeviceIds: removedIds,
+          origin: 'removed',
+          senderDeviceId: forEvent.organizerDeviceId ?? myDeviceId,
+          deletedAt: new Date().toISOString(),
+        },
       }));
     };
 
     if (scope !== 'all' && opts?.instanceDate && opts?.originalMasterId) {
-      // 'one' / 'future' arbeiten am ursprünglichen Master.
-      setEvents((prev) => {
-        const idx = prev.findIndex((e) => e.id === opts.originalMasterId);
-        if (idx < 0) return prev;
-        const master = prev[idx];
-        const next = [...prev];
-
-        if (scope === 'one') {
-          // (1) Master: instanceDate als exdate ergänzen.
-          const exdates = Array.from(new Set([...(master.exdates ?? []), opts.instanceDate!]));
-          next[idx] = stampUpdatedAt({ ...master, exdates });
-          // (2) Neuer Standalone-Event mit den geänderten Werten — eigene ID, ohne rrule/exdates.
-          const standalone: CalendarEvent = stampUpdatedAt({
-            ...ev,
-            id: generateId(),
-            date: opts.instanceDate!,
-            rrule: undefined,
-            exdates: undefined,
-            organizerDeviceId: ev.organizerDeviceId ?? master.organizerDeviceId ?? myDeviceId,
-          });
-          next.push(standalone);
-          scheduleSWReminder(standalone);
-          notifyInvitees(standalone);
-          // 1079: Multi-Device-Sync — Master-Update + Neuanlage broadcasten.
-          broadcastEventUpsert(next[idx], 'update');
-          broadcastEventUpsert(standalone, 'add');
-        } else if (scope === 'future') {
-          // (1) Master: rrule-UNTIL = Tag vor instanceDate, COUNT raus.
-          const truncated = truncateRRuleBefore(master.rrule ?? '', opts.instanceDate!);
-          next[idx] = stampUpdatedAt({ ...master, rrule: truncated });
-          // (2) Neuer Master ab instanceDate mit den geänderten Werten + neue ID.
-          const newMaster: CalendarEvent = stampUpdatedAt({
-            ...ev,
-            id: generateId(),
-            date: opts.instanceDate!,
-            exdates: undefined,
-            organizerDeviceId: ev.organizerDeviceId ?? master.organizerDeviceId ?? myDeviceId,
-          });
-          next.push(newMaster);
-          // Reminder am alten Master neu setzen (Datum unverändert; Sicherheit), neuer Master frisch.
-          cancelReminder(master.id).then(() => scheduleSWReminder(next[idx])).catch(() => {});
-          scheduleSWReminder(newMaster);
-          notifyInvitees(newMaster);
-          // 1079: Multi-Device-Sync — Master-Update + Neuanlage broadcasten.
-          broadcastEventUpsert(next[idx], 'update');
-          broadcastEventUpsert(newMaster, 'add');
-        }
-        return next;
-      });
+      // 'one' / 'future' arbeiten am ursprünglichen Master. Nächster Stand aus
+      // dem aktuellen, speichern, setzen — die Nebenwirkungen danach (2944b #7).
+      const prev = eventsRef.current;
+      const idx = prev.findIndex((e) => e.id === opts.originalMasterId);
       setShowForm(false);
       setEditingEvent(null);
       setEditingInstanceDate(null);
+      if (idx < 0) return;
+      const master = prev[idx];
+      // Das VORKOMMEN, nicht der angetippte Tag einer mehrtägigen Instanz
+      // (2944b #22) — Ausfall-Tag und Schnitt hängen an seinem Anfang.
+      const instanceDate = occurrenceStartOf(master, opts.instanceDate);
+      const organizerDeviceId = ev.organizerDeviceId ?? master.organizerDeviceId ?? myDeviceId;
+      const next = [...prev];
+      // Was danach gesendet/geplant wird: geänderte und neue Termine.
+      const changed: { event: CalendarEvent; before?: CalendarEvent }[] = [];
+
+      if (scope === 'one') {
+        // Datum, Bis-Datum und Uhrzeit kommen aus der Maske bzw. dem Zug
+        // (2944b #1) — nicht mehr stur das angetippte Vorkommen.
+        const exdates = Array.from(new Set([...(master.exdates ?? []), instanceDate])).sort();
+        const reducedMaster: CalendarEvent = { ...master, exdates };
+        if (seriesHasOccurrences(reducedMaster)) {
+          // (1) Master: das Vorkommen fällt aus. (2) Neuer Einzeltermin mit den
+          // geänderten Werten — eigene ID, ohne rrule/exdates.
+          next[idx] = stampUpdatedAt(reducedMaster);
+          const standalone: CalendarEvent = stampUpdatedAt({
+            ...ev,
+            id: generateId(),
+            rrule: undefined,
+            exdates: undefined,
+            organizerDeviceId,
+          });
+          next.push(standalone);
+          changed.push({ event: next[idx], before: master }, { event: standalone });
+        } else {
+          // Das war das letzte sichtbare Vorkommen — dann wird die Serie selbst
+          // zu diesem Termin (gleiche ID), statt als leere Hülle weiterzureisen.
+          next[idx] = stampUpdatedAt({ ...ev, id: master.id, rrule: undefined, exdates: undefined, organizerDeviceId });
+          changed.push({ event: next[idx], before: master });
+        }
+      } else if (scope === 'future') {
+        // Schnitt mit allem, was dazugehört (2944b #5): Ausfall-Tage nach dem
+        // Schnitt wandern mit, COUNT zählt weiter statt neu, und ab dem ersten
+        // Vorkommen gibt es keinen leeren Kopf — die Serie ändert sich dann
+        // einfach selbst.
+        const { head, tail } = splitSeriesAt(master, instanceDate, { ...ev, organizerDeviceId }, generateId());
+        if (head) {
+          next[idx] = stampUpdatedAt(head);
+          const newMaster = stampUpdatedAt(tail);
+          next.push(newMaster);
+          changed.push({ event: next[idx], before: master }, { event: newMaster });
+        } else {
+          next[idx] = stampUpdatedAt(tail);
+          changed.push({ event: next[idx], before: master });
+        }
+      }
+      commitEvents(next);
+      for (const { event, before } of changed) {
+        if (before) replan(event); else scheduleSWReminder(event);
+        // 1079: Multi-Device-Sync.
+        broadcastEventUpsert(event, before ? 'update' : 'add');
+        // 2944b #6: die Eingeladenen erfahren auch die Änderung am Master
+        // (Ausfall-Tag, Ende der Serie) — nicht nur den neuen Termin.
+        notifyInvitees(event);
+        if (before && before.id === event.id) cancelForRemoved(event, before);
+      }
       return;
     }
 
@@ -2480,61 +2612,25 @@ export default function CalendarScreen({
       ev.organizerDeviceId ? ev : { ...ev, organizerDeviceId: myDeviceId }
     );
 
-    let wasUpdate = false;
-    let removedInviteeIds: string[] = [];
-    setEvents((prev) => {
-      const exists = prev.findIndex((e) => e.id === eventWithOrganizer.id);
-      if (exists >= 0) {
-        wasUpdate = true;
-        removedInviteeIds = uninvitedPersons(
-          (prev[exists].invitees ?? []).map((i) => i.deviceId),
-          (eventWithOrganizer.invitees ?? []).map((i) => i.deviceId),
-          myDeviceId,
-        );
-        const next = [...prev];
-        next[exists] = eventWithOrganizer;
-        return next;
-      }
-      return [...prev, eventWithOrganizer];
-    });
+    const prev = eventsRef.current;
+    const exists = prev.findIndex((e) => e.id === eventWithOrganizer.id);
+    const before = exists >= 0 ? prev[exists] : undefined;
+    commitEvents(exists >= 0
+      ? prev.map((e, i) => (i === exists ? eventWithOrganizer : e))
+      : [...prev, eventWithOrganizer]);
     scheduleSWReminder(eventWithOrganizer);
-    broadcastEventUpsert(eventWithOrganizer, wasUpdate ? 'update' : 'add');
-
+    broadcastEventUpsert(eventWithOrganizer, before ? 'update' : 'add');
     // 142b: An ALLE aktuellen Eingeladenen senden — neu Eingeladene werden
     // eingeladen, bereits Eingeladene bekommen Datum/Uhrzeit-Änderungen (der
     // Empfänger upsertet seine Einladung per eventId, RSVP-Status bleibt erhalten).
-    // Vorher gingen Updates nur an neu hinzugefügte Eingeladene, sodass
-    // Verschiebungen bereits Eingeladene nie erreichten.
-    // WER den Termin bekommt: `inviteTargets` (1389) — dieselbe Stelle wie im
-    // Helfer oben. „Privat" hält nichts mehr zurück, die Whitelist entscheidet
-    // je Empfänger Voll-Invite vs blocked-only (App.tsx routet).
-    if (myDeviceId) {
-      const targets = inviteTargets(eventWithOrganizer, myDeviceId);
-      if (targets.length > 0) {
-        window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite', {
-          detail: { event: eventWithOrganizer, inviteeDeviceIds: targets },
-        }));
-      }
-    }
-    // 142b/817h: Beim Bearbeiten entfernte Eingeladene erhalten eine Absage. Statt
-    // still zu löschen bekommt der Rausgeworfene beim Empfang den Behalten/Löschen-
-    // Banner (origin 'removed').
-    if (myDeviceId && removedInviteeIds.length > 0) {
-      window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite-cancel', {
-        detail: {
-          eventId: eventWithOrganizer.id,
-          inviteeDeviceIds: removedInviteeIds,
-          origin: 'removed',
-          senderDeviceId: eventWithOrganizer.organizerDeviceId ?? myDeviceId,
-          deletedAt: new Date().toISOString(),
-        },
-      }));
-    }
+    notifyInvitees(eventWithOrganizer);
+    // Beim Bearbeiten entfernte Eingeladene erhalten eine Absage.
+    cancelForRemoved(eventWithOrganizer, before);
 
     setShowForm(false);
     setEditingEvent(null);
     setEditingInstanceDate(null);
-  }, [events]);
+  }, [commitEvents]);
 
   // 1190 — Kind sendet Termin-Vorschlag an alle Verwalter. Ein Outbox-Eintrag pro
   // Empfänger; App.tsx routet via `aregoland-send-calendar-proposal` weiter.
@@ -2549,7 +2645,12 @@ export default function CalendarScreen({
     const me = loadIdentity();
     if (!me) return;
     const guardians = getVerwalter();
-    if (guardians.length === 0) return;
+    // 2944c #20: ohne verknüpften Verwalter geht kein Vorschlag hinaus — das
+    // sagen, statt das Formular still offen stehen zu lassen.
+    if (guardians.length === 0) {
+      showAppToast({ text: i18n.t('calendar.proposal.noGuardian'), type: 'warning' });
+      return;
+    }
     // 154i — alle Vorschläge eines Absendens teilen sich eine groupId, damit
     // die Kind-Seite mehrfache Annahmen (zwei Verwalter) auf einen Termin
     // bündeln kann.
@@ -2585,6 +2686,7 @@ export default function CalendarScreen({
   const respondToProposal = useCallback((entry: ProposalInboxEntry, approved: boolean, declineNote?: string) => {
     const me = loadIdentity();
     if (!me) return;
+    let approvedEventId: string | undefined;
     if (approved) {
       const newEvent = stampUpdatedAt<CalendarEvent>({
         id: generateId(),
@@ -2604,9 +2706,10 @@ export default function CalendarScreen({
           status: 'accepted',
         }],
       });
-      setEvents((prev) => [...prev, newEvent]);
+      commitEvents([...eventsRef.current, newEvent]);
       scheduleSWReminder(newEvent);
       broadcastEventUpsert(newEvent, 'add');
+      approvedEventId = newEvent.id;
     }
     window.dispatchEvent(new CustomEvent('aregoland-send-calendar-proposal-response', {
       detail: {
@@ -2614,6 +2717,9 @@ export default function CalendarScreen({
         childDeviceId: entry.childDeviceId,
         approved,
         declineNote: approved ? undefined : declineNote,
+        // 2944c #6: das Kind legt DIESEN Termin ab (als meine Einladung),
+        // statt eine zweite, unverbundene Kopie anzulegen.
+        ...(approvedEventId ? { eventId: approvedEventId } : {}),
       },
     }));
     removeProposalInboxEntry(entry.proposalId);
@@ -2634,62 +2740,60 @@ export default function CalendarScreen({
    * benutzen (5.5.1): die Expansion filtert Tages-Stücke genauso dagegen.
    */
   const setDayExcluded = useCallback((id: string, date: string, excluded: boolean) => {
-    setEvents((prev) => {
-      const idx = prev.findIndex((e) => e.id === id);
-      if (idx < 0) return prev;
-      const master = prev[idx];
-      const exdates = excluded
-        ? Array.from(new Set([...(master.exdates ?? []), date])).sort()
-        : (master.exdates ?? []).filter((d) => d !== date);
-      const next = [...prev];
-      next[idx] = stampUpdatedAt({ ...master, exdates: exdates.length > 0 ? exdates : undefined });
-      // Erinnerungen neu planen: der ausgefallene Tag darf nicht mehr wecken,
-      // ein wieder aufgenommener wieder.
-      cancelReminder(id).then(() => scheduleSWReminder(next[idx])).catch(() => {});
-      broadcastEventUpsert(next[idx], 'update');
-      return next;
-    });
-  }, []);
+    const prev = eventsRef.current;
+    const idx = prev.findIndex((e) => e.id === id);
+    if (idx < 0) return;
+    const master = prev[idx];
+    const exdates = excluded
+      ? Array.from(new Set([...(master.exdates ?? []), date])).sort()
+      : (master.exdates ?? []).filter((d) => d !== date);
+    const updated = stampUpdatedAt({ ...master, exdates: exdates.length > 0 ? exdates : undefined });
+    commitEvents(prev.map((e, i) => (i === idx ? updated : e)));
+    // Erinnerungen neu planen: der ausgefallene Tag darf nicht mehr wecken,
+    // ein wieder aufgenommener wieder.
+    cancelReminder(id).then(() => scheduleSWReminder(updated)).catch(() => {});
+    broadcastEventUpsert(updated, 'update');
+    dispatchInviteUpdate(updated, loadIdentity()?.deviceId);
+  }, [commitEvents]);
 
   const deleteEvent = useCallback((id: string, opts?: { scope?: RecurrenceScope; instanceDate?: string }) => {
     const scope: RecurrenceScope = opts?.scope ?? 'all';
-    if (scope !== 'all' && opts?.instanceDate) {
-      setEvents((prev) => {
-        const idx = prev.findIndex((e) => e.id === id);
-        if (idx < 0) return prev;
-        const master = prev[idx];
-        const next = [...prev];
-        if (scope === 'one') {
-          const exdates = Array.from(new Set([...(master.exdates ?? []), opts.instanceDate!]));
-          next[idx] = stampUpdatedAt({ ...master, exdates });
-        } else if (scope === 'future') {
-          const truncated = truncateRRuleBefore(master.rrule ?? '', opts.instanceDate!);
-          next[idx] = stampUpdatedAt({ ...master, rrule: truncated });
-          cancelReminder(master.id).then(() => scheduleSWReminder(next[idx])).catch(() => {});
-        }
-        // 1079: partielles Löschen ist tatsächlich ein Master-Update.
-        broadcastEventUpsert(next[idx], 'update');
-        return next;
-      });
-      setDetailEvent(null);
-      setDetailInstanceDate(null);
-      return;
-    }
     const myDeviceId = loadIdentity()?.deviceId;
-    let removedInviteeIds: string[] = [];
-    let organizerId: string | undefined;
-    let deleted: CalendarEvent | undefined;
-    setEvents((prev) => {
-      const target = prev.find((e) => e.id === id);
-      if (target) {
-        deleted = target;
-        organizerId = target.organizerDeviceId;
-        removedInviteeIds = (target.invitees ?? [])
-          .map((i) => i.deviceId)
-          .filter((iid) => iid !== myDeviceId);
+    const prev = eventsRef.current;
+    const target = prev.find((e) => e.id === id);
+    setDetailEvent(null);
+    setDetailInstanceDate(null);
+    if (!target) return;
+    if (scope !== 'all' && opts?.instanceDate && target.rrule) {
+      // Das Vorkommen, nicht der angetippte Tag einer mehrtägigen Instanz (2944b #22).
+      const instanceDate = occurrenceStartOf(target, opts.instanceDate);
+      let remaining: CalendarEvent | null;
+      if (scope === 'one') {
+        const reduced = { ...target, exdates: Array.from(new Set([...(target.exdates ?? []), instanceDate])).sort() };
+        remaining = seriesHasOccurrences(reduced) ? reduced : null;
+      } else {
+        // Ab dem ersten Vorkommen bleibt nichts — dann geht die ganze Serie
+        // (2944b #5), statt als unsichtbare Hülle weiterzureisen.
+        remaining = truncateSeriesBefore(target, instanceDate);
       }
-      return prev.filter((e) => e.id !== id);
-    });
+      if (remaining) {
+        const updated = stampUpdatedAt(remaining);
+        commitEvents(prev.map((e) => (e.id === id ? updated : e)));
+        cancelReminder(id).then(() => scheduleSWReminder(updated)).catch(() => {});
+        // 1079: partielles Löschen ist tatsächlich ein Master-Update.
+        broadcastEventUpsert(updated, 'update');
+        // 2944b #6: die Eingeladenen bekommen den geänderten Stand der Serie.
+        dispatchInviteUpdate(updated, myDeviceId);
+        return;
+      }
+      // Nichts Sichtbares mehr übrig — die ganze Serie wird gelöscht (unten).
+    }
+    const deleted = target;
+    const organizerId = target.organizerDeviceId;
+    const removedInviteeIds = (target.invitees ?? [])
+      .map((i) => i.deviceId)
+      .filter((iid) => iid !== myDeviceId);
+    commitEvents(prev.filter((e) => e.id !== id));
     cancelReminder(id);
     broadcastEventRemove(id);
     // 142b/817h: Eingeladene über die Löschung informieren. Statt still zu löschen
@@ -2721,57 +2825,45 @@ export default function CalendarScreen({
         detail: { ...cancel, inviteeDeviceIds: removedInviteeIds },
       }));
     }
-    setDetailEvent(null);
-    setDetailInstanceDate(null);
-  }, []);
+  }, [commitEvents]);
 
+  // Geburtstage: nächster Stand aus dem aktuellen, speichern + setzen, dann
+  // Erinnerung und Sync (2944b #7) — nie im Updater.
   const saveBirthdayEntry = useCallback((bd: CalendarBirthday) => {
     const stamped = stampUpdatedAt(bd);
-    let wasUpdate = false;
-    setBirthdays((prev) => {
-      const exists = prev.findIndex((b) => b.id === stamped.id);
-      wasUpdate = exists >= 0;
-      const next = wasUpdate
-        ? [...prev.slice(0, exists), stamped, ...prev.slice(exists + 1)]
-        : [...prev, stamped];
-      saveBirthdays(next);
-      return next;
-    });
+    const prev = birthdaysRef.current;
+    const exists = prev.findIndex((b) => b.id === stamped.id);
+    const wasUpdate = exists >= 0;
+    commitBirthdays(wasUpdate
+      ? [...prev.slice(0, exists), stamped, ...prev.slice(exists + 1)]
+      : [...prev, stamped]);
     // Re-schedule SW reminders for this birthday's next occurrence.
     cancelBirthdayReminder(stamped.id).then(() => scheduleBirthdayReminder(stamped)).catch(() => {});
     broadcastBirthdayUpsert(stamped, wasUpdate ? 'update' : 'add');
-  }, []);
+  }, [commitBirthdays]);
 
   const saveBirthdayBatch = useCallback((bds: CalendarBirthday[]) => {
-    let added: CalendarBirthday[] = [];
-    setBirthdays((prev) => {
-      const existingIds = new Set(prev.map(b => b.id));
-      const newOnes = bds.filter(b => !existingIds.has(b.id));
-      // Also skip duplicates by contactId
-      const existingContactIds = new Set(prev.filter(b => b.contactId).map(b => b.contactId));
-      const filtered = newOnes
-        .filter(b => !b.contactId || !existingContactIds.has(b.contactId))
-        .map(b => stampUpdatedAt(b));
-      added = filtered;
-      const next = [...prev, ...filtered];
-      saveBirthdays(next);
-      return next;
-    });
+    const prev = birthdaysRef.current;
+    const existingIds = new Set(prev.map(b => b.id));
+    // Also skip duplicates by contactId
+    const existingContactIds = new Set(prev.filter(b => b.contactId).map(b => b.contactId));
+    const added = bds
+      .filter(b => !existingIds.has(b.id))
+      .filter(b => !b.contactId || !existingContactIds.has(b.contactId))
+      .map(b => stampUpdatedAt(b));
+    if (added.length === 0) return;
+    commitBirthdays([...prev, ...added]);
     for (const bd of added) {
       scheduleBirthdayReminder(bd).catch(() => {});
       broadcastBirthdayUpsert(bd, 'add');
     }
-  }, []);
+  }, [commitBirthdays]);
 
   const deleteBirthday = useCallback((id: string) => {
-    setBirthdays((prev) => {
-      const next = prev.filter((b) => b.id !== id);
-      saveBirthdays(next);
-      return next;
-    });
+    commitBirthdays(birthdaysRef.current.filter((b) => b.id !== id));
     cancelBirthdayReminder(id).catch(() => {});
     broadcastBirthdayRemove(id);
-  }, []);
+  }, [commitBirthdays]);
 
   // Wrap setTimeBlocks/saveTimeBlocks so SW reminders are reconciled.
   // Cancel reminders for removed blocks, then re-schedule for the new full set.
@@ -2782,7 +2874,11 @@ export default function CalendarScreen({
     const removed = prev.map((b) => b.id).filter((id) => !nextIds.has(id));
     // 1079: nur tatsächlich geänderte / neue Blöcke stempeln + broadcasten,
     // damit Last-Write-Wins auf anderen Geräten greift ohne unnötigen Traffic.
-    const stamped = next.map((b) => {
+    // 2944b #15: die Rangfolge VOR dem Vergleich neu durchzählen — so, wie
+    // `saveTimeBlocks` sie ablegt. Vorher zählte erst das Speichern um, der
+    // Vergleich sah beim Umsortieren keine Änderung, und die anderen Geräte
+    // erfuhren die neue Reihenfolge nie.
+    const stamped = next.map((b, i) => ({ ...b, priority: i })).map((b) => {
       const before = prevById.get(b.id);
       if (before && JSON.stringify({ ...before, updatedAt: undefined }) === JSON.stringify({ ...b, updatedAt: undefined })) {
         return before;
@@ -2892,6 +2988,21 @@ export default function CalendarScreen({
     }
   };
 
+  // Steht ein Dialog/Blatt dieses Screens offen, blättert ein Wisch die
+  // Ansicht dahinter nicht (5.68). Die DOM-Prüfung in `SwipeArea` fängt schon
+  // Portale ab; das hier deckt auch die von Hand gebauten Overlays ab.
+  const swipeBlockedByDialog =
+    showForm || showNewTask || showNewList || !!detailEvent || !!withdrawnDetail ||
+    !!blockEditor || !!birthdayManager || showSlotRequestForm || !!activeSlotPicker ||
+    showSlotRequestManager || showCookbook || showShopping || overview !== null ||
+    showCalendarPriorities || showProposalForm || showProposalInbox || showYearPicker ||
+    showConflictModal;
+  // Die Dialoge der Alltag-Ansicht meldet DayView selbst (2944b #14).
+  const dayDialogOpenRef = useRef(false);
+  const handleDayDialogOpenChange = useCallback((open: boolean) => { dayDialogOpenRef.current = open; }, []);
+  const swipeBlockedByDialogRef = useRef(swipeBlockedByDialog);
+  swipeBlockedByDialogRef.current = swipeBlockedByDialog;
+
   // ── 1085: Drag & Drop für Termine im Zeitraster ────────────────────────────
   // Long-Press-Activation (Touch + Desktop einheitlich) — Klick auf die Pille bleibt
   // erhalten, Drag startet erst nach 250 ms gehaltenem Druck.
@@ -2948,48 +3059,75 @@ export default function CalendarScreen({
 
   const handleEventDragEnd = useCallback((e: DragMoveInfo) => {
     eventDragActiveRef.current = false;
-    const dragData = e.active.data as { eventId?: string; instanceDate?: string } | undefined;
+    const dragData = e.active.data as { eventId?: string; instanceDate?: string; pieceStartTime?: string } | undefined;
     const overData = e.over?.data as { dateStr?: string; windowStartMin?: number; windowEndMin?: number } | undefined;
     setDragOverDate(null);
     setDragHoverSlot(null);
     if (!dragData?.eventId || !dragData.instanceDate || !overData?.dateStr || !e.over) return;
     const slot = computeSnappedSlot(e.pointer.y, { top: e.over.rect.top, height: e.over.rect.height }, overData);
-    const newDate = overData.dateStr;
-    const newStartTime = formatMinuteOfDay(slot.startMin);
-    const master = events.find((ev) => ev.id === dragData.eventId);
+    const master = eventsRef.current.find((ev) => ev.id === dragData.eventId);
     if (!master) return;
-    // No-op-Schutz: gleiche Position → nichts tun. Gilt auch für Serien (Master wie
-    // Instanz teilen Master-startTime, die Instanz hängt am instanceDate). Ohne diesen
-    // Schutz würde der Drop einer Serien-Instanz auf denselben Slot identisch neu
-    // schreiben, an Eingeladene broadcasten und Erinnerungen neu planen (Befund 159c).
-    if (newDate === dragData.instanceDate && newStartTime === master.startTime) return;
-    // Bei Recurrence-Instanz mit abweichendem Klick-Datum: Scope-Dialog.
-    const isSeriesInstance = !!(master.rrule && dragData.instanceDate !== master.date);
-    if (isSeriesInstance) {
+    // Gezogen wird ein Tages-Stück (5.4.4) — verschoben wird das VORKOMMEN, zu
+    // dem es gehört, um genau die Strecke vom Stück zum Ziel (2944b #22).
+    // Vorher setzte der Zug das Stück-Datum als Termin-Anfang: ein am zweiten
+    // Tag gezogener Mehrtages-Termin schrumpfte, und „nur dieser" fiel auf den
+    // falschen Tag.
+    const occStart = occurrenceStartOf(master, dragData.instanceDate);
+    const dayShift = daysBetween(dragData.instanceDate, overData.dateStr);
+    let newDate: string;
+    let newStartTime: string;
+    if (master.duration === 'allday') {
+      newDate = shiftDate(occStart, dayShift);
+      newStartTime = master.startTime;
+    } else {
+      const pieceStart = toMinutes(dragData.pieceStartTime ?? master.startTime);
+      const absStart = toMinutes(master.startTime) + dayShift * MINUTES_PER_DAY + slot.startMin - pieceStart;
+      const days = Math.floor(absStart / MINUTES_PER_DAY);
+      newDate = shiftDate(occStart, days);
+      newStartTime = formatMinuteOfDay(absStart - days * MINUTES_PER_DAY);
+    }
+    // No-op-Schutz: gleiche Position → nichts tun (Befund 159c) — sonst würde
+    // identisch neu geschrieben, an Eingeladene gesendet und neu geplant.
+    if (newDate === occStart && newStartTime === master.startTime) return;
+    // Jede Serie fragt nach dem Umfang — auch ihr erstes Vorkommen (2944b #4);
+    // vorher verschob ein Zug am ersten Vorkommen still die ganze Serie.
+    if (master.rrule) {
       setPendingDragMove({
         masterEvent: master,
-        instanceDate: dragData.instanceDate,
+        instanceDate: occStart,
         newDate,
         newStartTime,
       });
       return;
     }
-    // Direkt: non-recurring oder Master-Klick → All-Scope.
-    addOrUpdateEvent({ ...master, date: newDate, startTime: newStartTime });
-  }, [events, addOrUpdateEvent]);
+    // Einzeltermin: Anfang und Bis-Datum wandern zusammen.
+    addOrUpdateEvent({ ...master, date: newDate, endDate: shiftEndDate(master, newDate), startTime: newStartTime });
+  }, [addOrUpdateEvent]);
 
   /** 1085 — Scope-Wahl nach Drag-Drop einer Recurrence-Instanz. Spiegelt den Edit-Pfad. */
   const applyDragMoveWithScope = (scope: RecurrenceScope) => {
     if (!pendingDragMove) return;
     const { masterEvent, instanceDate, newDate, newStartTime } = pendingDragMove;
     if (scope === 'all') {
-      // Master-Datum bleibt — nur startTime ändert sich. Datum-Änderung würde die ganze Serie verschieben.
-      addOrUpdateEvent({ ...masterEvent, startTime: newStartTime });
+      // Die ganze Serie rückt um dieselbe Strecke wie das gezogene Vorkommen —
+      // Anfang, Bis-Datum, Ausfall-Tage und die Wochentage/Monatstage der Regel
+      // (2944b #1; vorher blieb ein anderer Tag still unbeachtet).
+      const delta = daysBetween(instanceDate, newDate);
+      addOrUpdateEvent({
+        ...masterEvent,
+        startTime: newStartTime,
+        date: shiftDate(masterEvent.date, delta),
+        endDate: shiftEndDate(masterEvent, shiftDate(masterEvent.date, delta)),
+        rrule: masterEvent.rrule && delta !== 0 ? shiftRRuleAnchors(masterEvent.rrule, instanceDate, newDate) : masterEvent.rrule,
+        exdates: masterEvent.exdates?.map((d) => shiftDate(d, delta)),
+      });
     } else {
-      // 'one' oder 'future': addOrUpdateEvent splittet via opts; date wird auf newDate gesetzt.
+      // 'one' oder 'future': addOrUpdateEvent splittet via opts; Anfang, Bis-Datum
+      // und Uhrzeit sind die des verschobenen Vorkommens.
       const eventForSave: CalendarEvent = {
         ...masterEvent,
         date: newDate,
+        endDate: shiftEndDate(masterEvent, newDate),
         startTime: newStartTime,
         rrule: scope === 'one' ? undefined : masterEvent.rrule,
         exdates: undefined,
@@ -3312,13 +3450,13 @@ export default function CalendarScreen({
                 {searchResults.length === 0 ? (
                   <p className="text-xs text-fg-muted text-center py-3">{t('calendar.noSearchResults')}</p>
                 ) : (
-                  searchResults.map(ev => {
-                    const [y, m, d] = ev.date.split("-").map(Number);
+                  searchResults.map(({ ev, date }) => {
+                    const [y, m, d] = date.split("-").map(Number);
                     return (
                       <button key={ev.id}
                         onClick={() => {
-                          setSelectedDate(new Date(y, m - 1, d));
-                          switchToDayView(new Date(y, m - 1, d));
+                          setSelectedDate(parseDate(date));
+                          switchToDayView(parseDate(date));
                           setCalSearchOpen(false);
                           setCalSearchQuery("");
                           resetSearchFilters();
@@ -3471,7 +3609,9 @@ export default function CalendarScreen({
                 const vis = computeRollingDates(a, daysConfig.count, daysConfig.selectedDays);
                 if (vis.length === 0) return "";
                 const first = vis[0];
-                return `${t('calendar.daysFrom')} ${first.getDate()}. ${MONTHS[first.getMonth()].slice(0, 3)}.`;
+                // Kurzer Monat aus `Intl` wie in Monat/Alltag — kein abgeschnittener
+                // Monatsname (in manchen Schriften wäre `slice(0, 3)` Unsinn).
+                return `${t('calendar.daysFrom')} ${first.toLocaleDateString(i18n.language, { day: 'numeric', month: 'short' })}`;
               })()}
             </span>
             <button type="button" className={NAV_ARROW_CLS} onClick={() => navigate(1)} aria-label={t('common.next', { defaultValue: 'Naechster' })}>
@@ -3667,9 +3807,10 @@ export default function CalendarScreen({
                         key={y}
                         data-selected-year={y === selectedYear ? "true" : undefined}
                         onClick={() => {
-                          const newDate = y === currentYear
-                            ? new Date(y, new Date().getMonth(), 1)
-                            : new Date(y, 0, 1);
+                          // `setFullYear` statt `new Date(y, …)`: der Konstruktor
+                          // macht aus den Jahren 0..99 1900..1999.
+                          const newDate = new Date(2000, 0, 1);
+                          newDate.setFullYear(y, y === currentYear ? new Date().getMonth() : 0, 1);
                           setSelectedDate(newDate);
                           setShowYearPicker(false);
                         }}
@@ -3678,7 +3819,7 @@ export default function CalendarScreen({
                             ? "bg-accent text-accent-fg"
                             : y === currentYear
                               ? "bg-surface-2 text-accent ring-1 ring-accent"
-                              : "bg-surface-2 text-fg-muted hover:bg-surface-2"
+                              : "bg-surface-2 text-fg-muted hover:text-fg"
                         }`}
                       >
                         {y}
@@ -3714,8 +3855,9 @@ export default function CalendarScreen({
           eine Abkürzung, nie der einzige Weg (R5). Senkrechtes Scrollen bleibt
           unangetastet — der Baustein setzt kein `touch-action`. */}
       {view === "alltag" ? (
-        <SwipeArea className="flex-1 min-h-0 flex flex-col" onSwipe={navigate}>
+        <SwipeArea className="flex-1 min-h-0 flex flex-col" onSwipe={navigate} isBlocked={() => swipeBlockedByDialogRef.current || dayDialogOpenRef.current}>
         <DayView
+          onDialogOpenChange={handleDayDialogOpenChange}
           onOpenEvent={openDetail}
           day={alltagDay}
           miniChatDeepLink={miniChatDeepLink}
@@ -3741,7 +3883,7 @@ export default function CalendarScreen({
         <SwipeArea
           className="flex-1 min-h-0 px-2 pb-4 flex flex-col"
           onSwipe={navigate}
-          isBlocked={() => eventDragActiveRef.current}
+          isBlocked={() => eventDragActiveRef.current || swipeBlockedByDialogRef.current}
         >
           {/* 1085 — Zieh-Fläche für Termin-Verschiebung im Zeitraster */}
           <DragArea
@@ -3780,7 +3922,7 @@ export default function CalendarScreen({
           </DragArea>
         </SwipeArea>
       ) : (
-        <SwipeArea className="flex-1 min-h-0 overflow-y-auto px-4 pb-4" onSwipe={navigate}>
+        <SwipeArea className="flex-1 min-h-0 overflow-y-auto px-4 pb-4" onSwipe={navigate} isBlocked={() => swipeBlockedByDialogRef.current}>
           <MonthView
             date={selectedDate}
             todayStr={todayStr}
@@ -4167,23 +4309,30 @@ export default function CalendarScreen({
                 resolveAlternativeProposal(prop.proposalId);
                 return;
               }
-              setEvents((prev) => {
-                const idx = prev.findIndex((e) => e.id === prop.eventId);
-                if (idx < 0) return prev;
+              // Nächster Stand aus dem aktuellen, speichern + setzen, DANN senden
+              // und planen — nicht im Updater (2944c #19: StrictMode schickte doppelt).
+              const prev = eventsRef.current;
+              const idx = prev.findIndex((e) => e.id === prop.eventId);
+              // 2944c #19: nur ein Vorschlag eines EINGELADENEN dieses Termins
+              // verschiebt ihn — wer die Termin-Kennung bloß kennt, nicht.
+              const fromInvitee = idx >= 0 && (prev[idx].invitees ?? []).some(
+                (inv) => inv.deviceId === prop.fromDeviceId || isSenderAccountProven(inv.deviceId, prop.fromDeviceId),
+              );
+              if (idx >= 0 && fromInvitee) {
                 const updated: CalendarEvent = stampUpdatedAt({
                   ...prev[idx],
-                  date: prop.counterDate!,
-                  startTime: prop.counterStartTime!,
+                  date: prop.counterDate,
+                  startTime: prop.counterStartTime,
                   ...(prop.counterDurationMinutes
                     ? { duration: 'custom' as const, customDurationMinutes: prop.counterDurationMinutes }
                     : {}),
                 });
-                const next = [...prev];
-                next[idx] = updated;
+                commitEvents(prev.map((e, i) => (i === idx ? updated : e)));
                 broadcastEventUpsert(updated, 'update');
-                scheduleSWReminder(updated);
-                return next;
-              });
+                cancelReminder(updated.id).then(() => scheduleSWReminder(updated)).catch(() => {});
+                // Der Termin ist verschoben — alle Eingeladenen erfahren es.
+                dispatchInviteUpdate(updated, loadIdentity()?.deviceId);
+              }
               resolveAlternativeProposal(prop.proposalId);
             }}
             onDismissIncomingAlt={(prop) => resolveAlternativeProposal(prop.proposalId)}
@@ -4210,7 +4359,9 @@ export default function CalendarScreen({
             onEdit={() => {
               setEditingEvent(detailEvent);
               setDuplicating(false);
-              setEditingInstanceDate(detailInstanceDate);
+              // Das Vorkommen, nicht der angetippte Tag einer mehrtägigen
+              // Instanz (2944b #22) — die Maske zeigt sonst einen verkürzten Termin.
+              setEditingInstanceDate(detailInstanceDate ? occurrenceStartOf(detailEvent, detailInstanceDate) : null);
               setDetailEvent(null);
               setDetailInstanceDate(null);
               setFormDefaultStartTime(undefined);
@@ -4260,7 +4411,7 @@ export default function CalendarScreen({
             onKeepRevoked={(eventId) => {
               keepRevokedInvitation(eventId);
               setInvitations(loadInvitations());
-              setEvents(loadEvents());
+              reloadEvents();
               setDetailEvent(null);
               setDetailInstanceDate(null);
             }}
@@ -4329,7 +4480,7 @@ function MonthView({
   onSelectDate: (d: Date) => void;
   onSelectBirthday: (bd: CalendarBirthday) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const WEEKDAYS_SHORT = t('calendar.weekdaysShort', { returnObjects: true }) as string[];
   const grid = useMemo(() => getMonthGrid(date.getFullYear(), date.getMonth()), [date]);
 
@@ -4379,38 +4530,40 @@ function MonthView({
             const eventCap = Math.max(0, cap - visibleBirthdays.length);
             const visible = dayEvents.slice(0, eventCap);
             const overflow = totalItems - visibleBirthdays.length - visible.length;
+            // Kein Knopf im Knopf: die Zelle ist ein Behälter, der Tipp auf den
+            // Tag läuft über einen eigenen Knopf, der die ganze Zelle deckt; die
+            // Geburtstags-Pillen sind eigene Knöpfe DARÜBER (Geschwister, nicht
+            // verschachtelt). Der Rest des Inhalts lässt den Zeiger durch.
             return (
-              <button
+              <div
                 key={ci}
-                onClick={() => onSelectDate(cell)}
                 className={`flex flex-col items-stretch p-0.5 rounded-lg transition-colors relative ${
                   isToday ? "bg-accent-soft ring-1 ring-accent"
                     : hasBirthday ? "bg-icon-pink-soft" : "hover:bg-surface"
                 }`}
               >
-                <span className={`text-[11px] font-bold text-center mb-0.5 ${isToday ? "text-accent" : hasBirthday ? "text-icon-pink" : "text-fg-muted"}`}>
+                <button
+                  type="button"
+                  onClick={() => onSelectDate(cell)}
+                  aria-label={cell.toLocaleDateString(i18n.language, { weekday: 'long', day: 'numeric', month: 'long' })}
+                  aria-current={isToday ? "date" : undefined}
+                  className="absolute inset-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                />
+                <span aria-hidden="true" className={`pointer-events-none text-[11px] font-bold text-center mb-0.5 ${isToday ? "text-accent" : hasBirthday ? "text-icon-pink" : "text-fg-muted"}`}>
                   {cell.getDate()}
                 </span>
-                <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+                <div className="pointer-events-none flex flex-col gap-0.5 flex-1 min-w-0">
                   {visibleBirthdays.map((bd) => {
                     const pillClass = birthdayPillClass(bd.color);
                     return (
-                      <div
+                      <button
+                        type="button"
                         key={`bd-${bd.id}`}
-                        role="button"
-                        tabIndex={0}
-                        onClick={(e) => { e.stopPropagation(); onSelectBirthday(bd); }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.stopPropagation();
-                            e.preventDefault();
-                            onSelectBirthday(bd);
-                          }
-                        }}
-                        className={`${pillClass} border rounded px-1 h-4 flex items-center truncate text-[11px] leading-none font-semibold cursor-pointer hover:brightness-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
+                        onClick={() => onSelectBirthday(bd)}
+                        className={`${pillClass} pointer-events-auto relative border rounded px-1 h-4 flex items-center truncate text-[11px] leading-none font-semibold text-start cursor-pointer hover:brightness-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
                       >
-                        {bd.name}
-                      </div>
+                        <span className="truncate">{bd.name}</span>
+                      </button>
                     );
                   })}
                   {visible.map((ev) => {
@@ -4465,7 +4618,7 @@ function MonthView({
                     </span>
                   )}
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>
@@ -4589,7 +4742,7 @@ function DaysView({
               return (
                 <div key={ds} className="flex-1 min-w-0 px-0.5 py-0.5 border-e border-line last:border-e-0">
                   {dayBds.map((bd) => {
-                    const age = bd.year ? (d.getFullYear() - bd.year) : null;
+                    const age = bd.year && d.getFullYear() >= bd.year ? (d.getFullYear() - bd.year) : null;
                     const pillClass = birthdayPillClass(bd.color);
                     return (
                       <button
@@ -4703,42 +4856,6 @@ function DaysView({
           ))}
           <TimeGutter windowStartMin={windowMin.startMin} windowEndMin={windowMin.endMin} height={gridHeight} />
         </div>
-      </div>
-    </div>
-  );
-}
-
-// ── Day Event List (used in Month View below grid) ───────────────────────────
-
-function DayEventList({ events, label, onSelect }: { events: CalendarEvent[]; label: string; onSelect: (ev: CalendarEvent) => void }) {
-  const { t } = useTranslation();
-  if (events.length === 0) return null;
-  return (
-    <div className="mt-4">
-      <h3 className="text-xs font-bold text-fg-muted mb-2">{label}</h3>
-      <div className="space-y-1.5">
-        {events.map((ev) => {
-          // 2076 (0.1.68): the sign in place of the colour bar, title struck through.
-          const withdrawal = (ev as DisplayEvent).withdrawal;
-          return (
-          <button
-            key={ev.id}
-            onClick={() => onSelect(ev)}
-            aria-label={withdrawal ? withdrawnPillLabel(t, { title: ev.title, withdrawal }) : undefined}
-            className="w-full flex items-center gap-3 p-3 rounded-xl bg-surface hover:bg-surface-2 transition-colors text-start"
-          >
-            {withdrawal
-              ? <WithdrawnSign state={withdrawal} size={14} />
-              : <div className={`w-1 h-10 rounded-full ${colorBgClass(ev.color)}`} />}
-            <div className="flex-1 min-w-0">
-              <p className={`text-sm font-semibold text-fg truncate ${withdrawal ? "line-through" : ""}`}>{ev.title}</p>
-              <p className="text-xs text-fg-muted">
-                {ev.duration === "allday" ? t('calendar.allDay') : `${ev.startTime} – ${addMinutesToTime(ev.startTime, durationMinutes(ev.duration, ev.customDurationMinutes))}`}
-              </p>
-            </div>
-          </button>
-          );
-        })}
       </div>
     </div>
   );
@@ -4989,7 +5106,9 @@ export function EventFormModal({
 
   // Recurrence-Scope-Wahl bei Klick auf eine Instanz einer wiederkehrenden Serie:
   // null = noch nicht gewählt → Vor-Dialog rendern; sonst: 'one'/'future'/'all' bestimmt Save-Verhalten.
-  const isSeriesInstance = !!(initial?.rrule && instanceDate && instanceDate !== initial.date);
+  // Auch das ERSTE Vorkommen fragt (2944b #4) — vorher änderte es ohne Frage
+  // die ganze Serie.
+  const isSeriesInstance = !!(initial?.rrule && instanceDate);
   const [recurrenceScope, setRecurrenceScope] = useState<RecurrenceScope | null>(isSeriesInstance ? null : 'all');
 
   // Support #91: Bei einem NEUEN Termin überleben Titel und Notiz das Schließen
@@ -5082,6 +5201,9 @@ export function EventFormModal({
   // beim Bearbeiten erhalten bleiben (früher las die Form nur FREQ+INTERVAL per
   // Regex und verwarf den Rest beim Speichern still — Audit 141 Bug 4).
   const initialParsed = useMemo(() => (initial?.rrule ? parseRRule(initial.rrule) : null), [initial?.rrule]);
+  // A rule the fields cannot express (imported "last weekday", BYMONTHDAY, …)
+  // stays as it is: rebuilding it from the fields would silently change the series.
+  const rruleLocked = !!initial?.rrule && !isRRuleEditableInForm(initial.rrule);
   const initialFreq = (() => {
     if (!initialParsed) return (defaults.recurrence ?? "none") as RecurrenceFreq | "none" | "custom";
     if (initialParsed.interval > 1) return "custom" as const;
@@ -5332,15 +5454,27 @@ export function EventFormModal({
   // aber nirgends im Kalender auftauchen (309a / Audit 140) → wie Datenverlust.
   // Dazu das Bis-Datum: ein Datum VOR dem Start wäre eine Spanne, die es nicht
   // gibt — der Termin verschwände (5.4.4).
+  // Serien-Ende „am Datum" (2944b #21): ohne Datum wäre es eine endlose Serie,
+  // ein Datum vor dem Anfang eine Serie ohne ein einziges Vorkommen — die
+  // trotzdem gespeichert und an alle Geräte verteilt würde.
+  const recUntilError: string | null = !rruleLocked && recurrence !== 'none' && recEnd === 'until'
+    ? (!isDateStr(recUntil)
+        ? t('calendar.recurEndUntilMissing')
+        : isDateStr(date) && recUntil < date ? t('calendar.recurEndUntilBeforeStart') : null)
+    : null;
   const canSave = title.trim().length > 0
     && isDateStr(date)
     && /^\d{2}:\d{2}$/.test(startTime)
-    && !endDateInvalid;
+    && !endDateInvalid
+    && !recUntilError;
 
   const handleSave = () => {
     if (!canSave) return;
     let rrule: string | undefined;
     // BYDAY nur bei WEEKLY-Wiederholung; in kanonischer Mo-erst-Reihenfolge + dedupliziert.
+    if (rruleLocked) {
+      rrule = initial?.rrule;
+    } else {
     const orderedWeekdays = showWeekdayPicker
       ? BYDAY_ORDER.filter((c) => selectedWeekdays.includes(c))
       : [];
@@ -5362,6 +5496,7 @@ export function EventFormModal({
         until: endUntil,
         byday: orderedWeekdays.length > 0 ? [...orderedWeekdays] : undefined,
       });
+    }
     }
     const customReminderMinutes = reminder === 'custom'
       ? toCustomReminderMinutes(customReminderValue, customReminderUnit)
@@ -5687,10 +5822,15 @@ export function EventFormModal({
         {/* Recurrence Pill */}
         <SectionPill
           label={t('calendar.recurrence')}
-          summary={recurrenceSummary(recurrence, customRecInterval, customRecUnit, t, { mode: recEnd, count: recCount, until: recUntil })}
+          summary={rruleLocked && initial?.rrule
+            ? rruleLabel(initial.rrule, t)
+            : recurrenceSummary(recurrence, customRecInterval, customRecUnit, t, { mode: recEnd, count: recCount, until: recUntil })}
           isOpen={openSection === 'recurrence'}
           onToggle={() => toggleSection('recurrence')}
         >
+          {rruleLocked ? (
+            <p className="text-sm text-fg-muted">{t('calendar.recurLockedHint')}</p>
+          ) : (<>
           {/* Auswahl-FELD (0.1.32), nicht Pillen: sechs Möglichkeiten, darunter
               „Wöchentlich" und „Monatlich" — die Reihe stand vorher auf
               `flex-wrap`, und genau das ist das Erkennungszeichen, dass hier ein
@@ -5788,11 +5928,13 @@ export function EventFormModal({
                     ariaLabel={t('calendar.recurEndUntilLabel')}
                     value={recUntil}
                     onChange={setRecUntil}
+                    error={recUntilError ?? undefined}
                   />
                 </div>
               )}
             </div>
           )}
+          </>)}
         </SectionPill>
         </div>
 
@@ -6184,7 +6326,9 @@ export function EventDetailModal({
   const MONTHS = t('calendar.months', { returnObjects: true }) as string[];
   // Bei Klick auf eine Serien-Instanz: Datum + Confirm-Scope beziehen sich auf das Klick-Datum, nicht das Master-Datum.
   const displayDateStr = instanceDate ?? event.date;
-  const isSeriesInstance = !!(event.rrule && instanceDate && instanceDate !== event.date);
+  // Auch das erste Vorkommen bekommt die Umfang-Wahl (2944b #4) — vorher
+  // löschte ein Bestätigen dort die ganze Serie.
+  const isSeriesInstance = !!(event.rrule && instanceDate);
   const [showConfirm, setShowConfirm] = useState(false);
   const c = getColor(event.color);
   const dateObj = parseDate(displayDateStr);
@@ -6975,10 +7119,14 @@ function SortableBlockItem({
   const [editBlockType, setEditBlockType] = useState<string>(effectiveBlockType(block));
 
 
+  // Blöcke laufen nicht über Mitternacht: Ende <= Beginn wäre nirgends aktiv
+  // (Raster, Nicht-stören, Export) — darum gar nicht erst speicherbar.
+  const editWindowValid = isBlockWindowValid(editStart, editEnd);
+
   const saveEdit = () => {
     // Wochentage dürfen leer sein: ein Block, der nur als Ersatz einer
     // Unterbrechung dient (5.10.3), taucht von sich aus in keiner Woche auf.
-    if (!editName.trim()) return;
+    if (!editName.trim() || !editWindowValid) return;
     onUpdate({
       ...block,
       name: editName.trim(),
@@ -7055,9 +7203,11 @@ function SortableBlockItem({
         </div>
         <div className="flex items-center gap-1">
           {expanded ? <ChevronUp size={14} className="text-fg-muted" aria-hidden="true" /> : <ChevronDown size={14} className="text-fg-muted" aria-hidden="true" />}
-          <button onClick={(e) => { e.stopPropagation(); onRemove(block.id); }} aria-label={t('common.delete')} className="p-1 text-fg-muted hover:text-danger">
+          <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); onRemove(block.id); }}
+            onKeyDown={(e) => e.stopPropagation()}
+            aria-label={t('common.delete')} className="hover:text-danger">
             <Trash2 size={14} aria-hidden="true" />
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -7136,7 +7286,8 @@ function SortableBlockItem({
           {/* Time range */}
           <div className="grid grid-cols-2 gap-2">
             <TextField form="time" label={t('calendar.from')} value={editStart} onChange={setEditStart} />
-            <TextField form="time" label={t('calendar.to')} value={editEnd} onChange={setEditEnd} />
+            <TextField form="time" label={t('calendar.to')} value={editEnd} onChange={setEditEnd}
+              error={editWindowValid ? undefined : t('calendar.blockEndBeforeStart')} />
           </div>
 
           {/* Puffer — Aufklapper (0.1.36) */}
@@ -7286,11 +7437,12 @@ function SortableBlockItem({
                         className="w-24 shrink-0"
                       />
                     )}
-                    <button onClick={() => setEditReminders(prev => prev.filter((_, i) => i !== idx))}
+                    <Button variant="ghost" size="icon"
+                      onClick={() => setEditReminders(prev => prev.filter((_, i) => i !== idx))}
                       aria-label={t('common.delete')}
-                      className="p-1.5 rounded-full hover:bg-surface text-fg-muted hover:text-danger">
+                      className="hover:text-danger">
                       <X size={14} aria-hidden="true" />
-                    </button>
+                    </Button>
                   </div>
                 ))}
                 <Button
@@ -7308,7 +7460,7 @@ function SortableBlockItem({
           <Button
             size="sm"
             onClick={saveEdit}
-            disabled={!editName.trim()}
+            disabled={!editName.trim() || !editWindowValid}
             block
             className="font-bold"
           >
@@ -7437,13 +7589,13 @@ function BlockTypeManager({
                 {d.locksPriority && (
                   <span className="text-[10px] text-warning shrink-0" title={t('calendar.typeLocksPriorityHint')}>{t('calendar.typeLocksPriorityShort')}</span>
                 )}
-                <button onClick={() => startEdit(d)} aria-label={t('common.edit')} className="p-1.5 rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent">
+                <Button variant="ghost" size="icon" onClick={() => startEdit(d)} aria-label={t('common.edit')}>
                   <PenLine size={14} aria-hidden="true" />
-                </button>
+                </Button>
                 {!d.builtin && (
-                  <button onClick={() => remove(d)} aria-label={t('common.delete')} className="p-1.5 rounded-lg text-fg-muted hover:text-danger hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-danger">
+                  <Button variant="ghost" size="icon" onClick={() => remove(d)} aria-label={t('common.delete')} className="hover:text-danger focus-visible:ring-danger">
                     <Trash2 size={14} aria-hidden="true" />
-                  </button>
+                  </Button>
                 )}
               </div>
             );
@@ -7488,15 +7640,11 @@ function BlockTypeManager({
           {/* Farbe */}
           <div>
             <label className="text-xs text-fg-muted mb-1 block">{t('calendar.color', 'Farbe')}</label>
-            <div className="flex items-center flex-wrap gap-2">
-              {COLORS.map((c) => (
-                <button key={c.id} type="button" onClick={() => setColor(c.id)}
-                  aria-label={t(c.nameKey)} aria-pressed={color === c.id}
-                  className={`w-7 h-7 rounded-full ${c.bg} transition-all focus-visible:ring-2 focus-visible:ring-accent ${
-                    color === c.id ? `ring-2 ${c.ring} ring-offset-2 ring-offset-gray-900 scale-110` : "opacity-60 hover:opacity-100"
-                  }`} />
-              ))}
-            </div>
+            <ColorPicker
+              value={toPaletteTone(color)}
+              onChange={setColor}
+              ariaLabel={t('calendar.colorPickerTitle')}
+            />
           </div>
 
           {/* Vorrang */}
@@ -7583,8 +7731,11 @@ export function TimeBlockEditor({
   const blockDragActivation = { distance: 5 };
 
 
+  // Wie beim Bearbeiten: Ende muss nach dem Beginn liegen (kein Lauf über Mitternacht).
+  const addWindowValid = isBlockWindowValid(addStart, addEnd);
+
   const addBlock = () => {
-    if (!addName.trim() || addDays.length === 0) return;
+    if (!addName.trim() || addDays.length === 0 || !addWindowValid) return;
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const newBlock: TimeBlock = {
       id,
@@ -7731,7 +7882,8 @@ export function TimeBlockEditor({
           {/* Time range */}
           <div className="grid grid-cols-2 gap-2">
             <TextField form="time" label={t('calendar.from')} value={addStart} onChange={setAddStart} />
-            <TextField form="time" label={t('calendar.to')} value={addEnd} onChange={setAddEnd} />
+            <TextField form="time" label={t('calendar.to')} value={addEnd} onChange={setAddEnd}
+              error={addWindowValid ? undefined : t('calendar.blockEndBeforeStart')} />
           </div>
 
           {/* Puffer — Aufklapper (0.1.36) */}
@@ -7898,11 +8050,11 @@ export function TimeBlockEditor({
               </div>
           </CollapsibleSection>
 
-          <button onClick={() => { addBlock(); closeForm(); }}
-            disabled={!addName.trim() || addDays.length === 0}
-            className="w-full min-h-[44px] py-2 rounded-xl bg-surface-2 hover:bg-surface-2 disabled:opacity-40 disabled:cursor-not-allowed text-fg text-sm font-bold transition-colors">
+          <Button variant="secondary" block className="font-bold"
+            onClick={() => { addBlock(); closeForm(); }}
+            disabled={!addName.trim() || addDays.length === 0 || !addWindowValid}>
             + {t('calendar.addTimeBlock')}
-          </button>
+          </Button>
         </SettingsCard>
   );
 
@@ -7937,32 +8089,15 @@ export function TimeBlockEditor({
 
 // ── Birthday Manager (1148e) ────────────────────────────────────────────────
 
-function parseBirthdayDE(str: string): { day: number; month: number; year?: number } | null {
-  const parts = str.split('.');
-  if (parts.length < 2) return null;
-  const day = parseInt(parts[0], 10);
-  const month = parseInt(parts[1], 10);
-  const year = parts[2] ? parseInt(parts[2], 10) : undefined;
-  if (isNaN(day) || isNaN(month) || day < 1 || day > 31 || month < 1 || month > 12) return null;
-  return { day, month, year: year && !isNaN(year) ? year : undefined };
-}
-
 function birthdayToMMDD(day: number, month: number): string {
   return `${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-function computeBirthdayAgeInfo(bd: CalendarBirthday): string | null {
-  if (!bd.year) return null;
-  const now = new Date();
-  const [mm, dd] = bd.date.split('-').map((s) => parseInt(s, 10));
-  const thisYearDate = new Date(now.getFullYear(), mm - 1, dd);
-  // Strikt `>`: am Geburtstag selbst ist er nicht mehr „in Zukunft", die Person
-  // hat heute Geburtstag und ist damit das neue Alter (§5.47).
-  const isFuture = thisYearDate > new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const turnsNow = now.getFullYear() - bd.year;
-  const currentAge = isFuture ? turnsNow - 1 : turnsNow;
-  const nextAge = isFuture ? turnsNow : turnsNow + 1;
-  return `${currentAge} Jahre · wird ${nextAge}`;
+/** „34 Jahre · wird 35" — Rechnung in `birthdayAges` (29.02. → 28.02., kein negatives Alter). */
+function computeBirthdayAgeInfo(bd: CalendarBirthday, t: (key: string, opts?: Record<string, unknown>) => string): string | null {
+  const ages = birthdayAges(bd.date, bd.year);
+  if (!ages) return null;
+  return t('calendar.bdAgeInfo', { count: ages.current, next: ages.next });
 }
 
 // ── BirthdayInlineForm ──────────────────────────────────────────────────────
@@ -8019,10 +8154,7 @@ function BirthdayInlineForm({
     const year = parseInt(parts[0], 10);
     const month = parseInt(parts[1], 10);
     const day = parseInt(parts[2], 10);
-    if (
-      isNaN(year) || isNaN(month) || isNaN(day) ||
-      month < 1 || month > 12 || day < 1 || day > 31
-    ) return;
+    if (isNaN(year) || !isValidDayMonth(day, month, hasYear ? year : undefined)) return;
     const mm = String(month).padStart(2, '0');
     const dd = String(day).padStart(2, '0');
     onSave({
@@ -8334,17 +8466,16 @@ function BirthdayManagerSheet({
   }, [birthdays]);
 
   const renderPreview = (bd: CalendarBirthday) => {
-    const ageInfo = computeBirthdayAgeInfo(bd);
+    const ageInfo = computeBirthdayAgeInfo(bd, t);
     const [mm, dd] = bd.date.split('-');
     const dateLabel = `${dd}.${mm}.${bd.year ?? ''}`.replace(/\.$/, '');
-    const colorPreset = COLORS.find(c => c.id === bd.color);
-    const dotStyle = bd.color?.startsWith('#') ? { backgroundColor: bd.color } : undefined;
-    const dotClass = colorPreset?.dot ?? (bd.color ? '' : 'bg-icon-pink-solid');
+    // Derselbe Palette-Ton wie die Geburtstags-Pille (`birthdayPillClass`):
+    // ohne Farbe Pink, jede gespeicherte Form über `toPaletteTone`.
+    const dotClass = PALETTE_SOLID_CLASS[bd.color ? toPaletteTone(bd.color) : 'pink'];
     return (
       <div className="flex items-center gap-2 min-w-0">
         <span
           className={`w-2.5 h-2.5 rounded-full shrink-0 ${dotClass}`}
-          style={dotStyle}
           aria-hidden
         />
         <Cake size={14} className="text-icon-pink shrink-0" />
@@ -8670,7 +8801,7 @@ function ConflictModal({
                         variant="secondary"
                         size="sm"
                         onClick={() => setProposeFor(null)}
-                        className="bg-surface-2 hover:bg-surface-2 text-fg-muted text-xs font-bold"
+                        className="text-fg-muted text-xs font-bold"
                       >
                         {t('common.cancel')}
                       </Button>
@@ -8737,9 +8868,9 @@ function ProposalFormModal({ defaultDate, defaultStartTime, outbox, onSubmit, on
       >
         <div className={`${SCREEN_EDGE} py-4 flex items-center justify-between bg-icon-pink-soft border-b border-icon-pink/30`}>
           <h2 className="text-base font-bold text-icon-pink">{t('calendar.proposal.title')}</h2>
-          <button onClick={onClose} aria-label={t('common.close')} className="text-icon-pink hover:text-fg p-1 rounded-full">
+          <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('common.close')} className="text-icon-pink hover:text-fg">
             <X size={18} aria-hidden="true" />
-          </button>
+          </Button>
         </div>
         <div className={`${SCREEN_EDGE} py-4 space-y-3`}>
           <TextField
@@ -8844,9 +8975,9 @@ function ProposalsInboxModal({ inbox, onApprove, onDecline, onClose }: Proposals
       >
         <div className={`${SCREEN_EDGE} py-4 flex items-center justify-between bg-icon-pink-soft border-b border-icon-pink/30`}>
           <h2 className="text-base font-bold text-icon-pink">{t('calendar.proposal.inboxTitle')}</h2>
-          <button onClick={onClose} aria-label={t('common.close')} className="text-icon-pink hover:text-fg p-1 rounded-full">
+          <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('common.close')} className="text-icon-pink hover:text-fg">
             <X size={18} aria-hidden="true" />
-          </button>
+          </Button>
         </div>
         <div className={`${SCREEN_EDGE} py-4 space-y-3 overflow-y-auto`}>
           {inbox.length === 0 ? (
@@ -8905,7 +9036,7 @@ function ProposalsInboxModal({ inbox, onApprove, onDecline, onClose }: Proposals
                         variant="secondary"
                         size="sm"
                         onClick={() => setDeclineFor(null)}
-                        className="bg-surface-2 hover:bg-surface-2 text-fg-muted text-xs font-bold"
+                        className="text-fg-muted text-xs font-bold"
                       >
                         {t('common.cancel')}
                       </Button>

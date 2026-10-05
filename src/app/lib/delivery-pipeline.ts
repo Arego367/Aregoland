@@ -277,6 +277,7 @@ export type DeliveryKind =
   | "calendar-proposal-response"
   | "slot-request"
   | "slot-response"
+  | "slot-withdraw"
   | "calendar-counter"
   | "call"
   | "group-call"
@@ -1436,6 +1437,29 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   "slot-response": {
     targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
     wake: { via: "wakeup", kind: "calendar", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack-if-acknowledged",
+      sendHistory: false,
+      resend: "flush",
+      why: PLAN_ACK_WHY,
+    },
+    mirror: { via: "none", why: UNSERVED_MIRROR_WHY },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}` },
+  },
+
+  /**
+   * 2944c #7: der Rückzug einer eigenen Terminanfrage. Dieselbe Form wie die
+   * Anfrage: vorgemerkt vor dem Senden, geräumt von der Quittung — ein
+   * verlorener Rückzug liesse den Empfänger einer Anfrage zusagen, die nicht
+   * mehr gilt.
+   */
+  "slot-withdraw": {
+    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
+    wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
     durability: {
       parkAt: "before-send",
       clearedBy: "ack-if-acknowledged",

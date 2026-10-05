@@ -4,6 +4,9 @@
   Frei skalierbar; Android erzwingt ein 30-Min-Minimum für den Auto-Tick, die
   App pusht zusätzlich bei jeder Alltag-Änderung. targetCellWidth/Height 3x2
   als sinnvolle Start-Größe (Agenda-Liste braucht Breite).
+  2944d #12: The 30-min tick is not aligned to midnight. The day change is
+  handled by DayWidgetShared.scheduleDayRoll (alarm just after midnight) and
+  DayWidgetShared.visibleDays (drops days before today from the snapshot).
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
                     android:minWidth="110dp"

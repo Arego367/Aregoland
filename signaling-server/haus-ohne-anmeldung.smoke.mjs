@@ -828,7 +828,9 @@ async function run() {
       // grundsätzlich nichts mehr herausgäbe. B2 hat das Haus gerade ins
       // Verzeichnis gehoben — jetzt MUSS es antworten (das Kalender-Abo ist
       // ausdrücklich anonym gedacht).
-      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(SPACE)}/subscribe`, { method: 'POST', headers: JSON_H, body: '{}' });
+      // 2944r: abonnieren verlangt die belegte Sitzung (FSK-Untergrenze des
+      // Hauses); anonym bleibt das Token — gespeichert wird nur die Stufe.
+      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(SPACE)}/subscribe`, { method: 'POST', headers: { ...JSON_H, ...hdr(founder) }, body: '{}' });
       assertEq(res.status, 200, 'status');
       assertTrue(typeof (await res.json()).sub_token === 'string', 'Abo-Marke vergeben');
     });

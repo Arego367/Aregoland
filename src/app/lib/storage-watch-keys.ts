@@ -31,7 +31,8 @@ import { PENDING_SHARES_KEY } from "@/app/lib/share-consent";
 import { TASKS_KEY, TASK_LISTS_KEY } from "@/app/lib/tasks";
 import { RECIPES_KEY } from "@/app/lib/recipes";
 import { MEAL_PLAN_KEY } from "@/app/lib/meal-plan";
-import { SHOPPING_ITEMS_KEY, SHOPPING_PANTRY_KEY } from "@/app/lib/shopping-list";
+import { SHOPPING_ITEMS_KEY, SHOPPING_PANTRY_KEY, SHOPPING_MEMBERS_KEY } from "@/app/lib/shopping-list";
+import { WEEK_PLAN_HANDLED_KEY } from "@/app/lib/week-plan";
 import { BRING_PENDING_PREFIX } from "@/app/lib/bring-list";
 import { COST_PENDING_PREFIX } from "@/app/lib/cost-split";
 import { FAMILY_ROUND_PENDING_PREFIX } from "@/app/lib/family-round";
@@ -84,6 +85,10 @@ export const PEOPLE_STORAGE_KEYS = [CONTACTS_KEY, BLOCKED_KEY, PENDING_SHARES_KE
  *
  * Alles, was der Alltag hält, steht in EINER Liste — der Speicher ist nicht
  * nach Ansicht getrennt, und wer ihn voll hat, verliert in jeder dasselbe.
+ *
+ * Dazu der Haushalt der Einkaufsliste (ein aufgenommenes Mitglied, das nicht
+ * abgelegt wird, bekommt die Liste nie) und der „Woche behandelt"-Merker der
+ * Wochenplan-Hilfe (nicht abgelegt → das Banner kommt nach dem Neustart zurück).
  */
 export const DAY_STORAGE_KEYS = [
   CAL_EVENTS_KEY,
@@ -93,6 +98,8 @@ export const DAY_STORAGE_KEYS = [
   MEAL_PLAN_KEY,
   SHOPPING_ITEMS_KEY,
   SHOPPING_PANTRY_KEY,
+  SHOPPING_MEMBERS_KEY,
+  WEEK_PLAN_HANDLED_KEY,
 ];
 
 /**

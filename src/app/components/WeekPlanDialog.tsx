@@ -46,6 +46,7 @@ import { getBlockTypeDef, blockTypeIconComponent } from "@/app/lib/block-types";
 import { parseDate } from "@/app/lib/calendar-grid";
 import { weekDayIsos, copyPreviousWeekMeals } from "@/app/lib/week-plan";
 import { showAppToast } from "@/app/lib/app-toast";
+import { appLocale } from "@/app/lib/clock-format";
 
 
 // ── Impuls-Banner in der Alltag-Kachel ───────────────────────────────────────
@@ -122,19 +123,21 @@ export default function WeekPlanDialog({
     () => t("calendar.weekdaysShort", { returnObjects: true }) as string[],
     [t],
   );
-  const months = useMemo(
-    () => t("calendar.months", { returnObjects: true }) as string[],
-    [t],
-  );
-
+  // Wochen-Spanne in der App-Sprache (0.1.84): `formatRange` fasst gleichen
+  // Monat/gleiches Jahr selbst zusammen („13.–19. Juli 2026", „Jul 13 – 19, 2026").
+  // `useTranslation` rendert bei einem Sprachwechsel neu, `locale` ändert sich
+  // mit — die Spanne rechnet dann neu.
+  const locale = appLocale();
   const rangeLabel = useMemo(() => {
     const s = parseDate(weekDays[0]);
     const e = parseDate(weekDays[6]);
-    if (s.getMonth() === e.getMonth()) {
-      return `${s.getDate()}.–${e.getDate()}. ${months[e.getMonth()]} ${e.getFullYear()}`;
+    const fmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" });
+    try {
+      return fmt.formatRange(s, e);
+    } catch {
+      return `${fmt.format(s)} – ${fmt.format(e)}`;
     }
-    return `${s.getDate()}. ${months[s.getMonth()]} – ${e.getDate()}. ${months[e.getMonth()]} ${e.getFullYear()}`;
-  }, [weekDays, months]);
+  }, [weekDays, locale]);
 
   // Essen je Wochentag (aus dem vollen Plan gefiltert).
   const mealsByDay = useMemo(() => {
@@ -159,6 +162,26 @@ export default function WeekPlanDialog({
   const [taskBlockId, setTaskBlockId] = useState("");
   const [createdTasks, setCreatedTasks] = useState<Task[]>([]);
 
+  // Der Dialog bleibt eingehängt (DayView steuert nur `open`). Jedes Öffnen ist ein
+  // neuer geführter Moment: Schritt 0, Tag = heute/Montag der (evtl. anderen) Woche,
+  // leere Felder, keine „Gerade angelegt"-Liste der letzten Woche. Zurückgesetzt
+  // wird WÄHREND des Renderns beim Wechsel zu `open` — so blitzt der alte Stand
+  // nicht für einen Frame auf (wie ein Effekt es täte).
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setStep(0);
+      setMealDayIdx(initialMealIdx);
+      setMealName("");
+      setMealSlot("");
+      setTaskTitle("");
+      setTaskDay("");
+      setTaskBlockId("");
+      setCreatedTasks([]);
+    }
+  }
+
   const dayNum = (iso: string): number => parseDate(iso).getDate();
 
   const handleCopyLast = () => {
@@ -181,12 +204,15 @@ export default function WeekPlanDialog({
     const trimmed = mealName.trim();
     if (!trimmed) return;
     const matched = findRecipeByName(recipes, trimmed);
-    addMeal({
+    const created = addMeal({
       date: weekDays[mealDayIdx],
       title: matched ? matched.name : trimmed,
       recipeId: matched?.id,
       timeBlockId: mealSlot || undefined,
     });
+    // Nicht abgelegt (Speicher voll): die Eingabe stehen lassen — der
+    // Speicher-Hinweis der Alltag-Ansicht sagt, warum.
+    if (!created) return;
     setMealName("");
   };
 

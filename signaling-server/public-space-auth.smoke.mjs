@@ -81,8 +81,18 @@ async function generateIdentity() {
 // Deckblatt 1182: den Zustand des CalDAV-Feeds LESEN. Signatur als Query-
 // Parameter (sig, ts, pubkey) wie bei /join-requests — und mit eigenem
 // Verb-Teil `caldav-status`, damit sie nicht als Enable/Disable durchgeht.
+// 2944c #14: Der Server nimmt je Haus nur einen jüngeren Feed-Zeitstempel als
+// den zuletzt angenommenen — zwei Aufträge in derselben Millisekunde dürfen
+// also nicht denselben tragen (die App zählt genauso hoch, spaces-api.ts).
+const lastCaldavTs = new Map();
+function nextCaldavTs(spaceId) {
+  const ts = Math.max(Date.now(), (lastCaldavTs.get(spaceId) ?? 0) + 1);
+  lastCaldavTs.set(spaceId, ts);
+  return ts;
+}
+
 async function caldavStatus(spaceId, ident, base = BASE) {
-  const ts = Date.now();
+  const ts = nextCaldavTs(spaceId);
   const canonical = `caldav-status|${spaceId}|${ident.deviceId}|${ts}`;
   const sig = await signCanonical(ident.privateKey, canonical);
   const qs = new URLSearchParams({
@@ -335,9 +345,21 @@ async function run() {
     });
 
     let issuedToken = null;
+    await check('caldav-enable: alte Signatur ohne Aktions-Teil → 401 invalid_signature', async () => {
+      const ts = nextCaldavTs(spaceId);
+      const signature = await signCanonical(founder.privateKey, `caldav-enable|${spaceId}|${founder.deviceId}|${ts}`);
+      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({ gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+      });
+      assertEq(res.status, 401, 'status');
+      assertEq((await res.json().catch(() => ({}))).error, 'invalid_signature', 'error');
+    });
+
+    let enableReplay = null;
     await check('caldav-enable: gültiger Nachweis → 200, gibt Token', async () => {
-      const ts = Date.now();
-      const canonical = `caldav-enable|${spaceId}|${founder.deviceId}|${ts}`;
+      const ts = nextCaldavTs(spaceId);
+      const canonical = `caldav-enable|${spaceId}|${founder.deviceId}|${ts}|keep`;
       const signature = await signCanonical(founder.privateKey, canonical);
       const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token`, {
         method: 'POST', headers: JSON_H,
@@ -347,6 +369,39 @@ async function run() {
       const data = await res.json();
       assertTrue(typeof data.caldav_token === 'string' && data.caldav_token.length >= 16, 'Token vergeben');
       issuedToken = data.caldav_token;
+      enableReplay = { signature, timestamp: ts };
+    });
+
+    // 2944c #14: abgefangener Auftrag — weder als Token-Tausch umbaubar noch
+    // ein zweites Mal abspielbar.
+    await check('caldav-enable: abgefangenes „keep" mit regenerate=true → 401, Token bleibt', async () => {
+      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({ gruender_id: founder.deviceId, regenerate: true, ...enableReplay, gruender_public_key_jwk: founder.publicKeyJwk }),
+      });
+      assertEq(res.status, 401, 'status');
+      assertEq((await res.json().catch(() => ({}))).error, 'invalid_signature', 'error');
+    });
+
+    await check('caldav-enable: derselbe Auftrag noch einmal → 409 stale_timestamp', async () => {
+      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({ gruender_id: founder.deviceId, ...enableReplay, gruender_public_key_jwk: founder.publicKeyJwk }),
+      });
+      assertEq(res.status, 409, 'status');
+      assertEq((await res.json().catch(() => ({}))).error, 'stale_timestamp', 'error');
+    });
+
+    // 2944c #22: falscher Token sieht aus wie „kein Feed", und nichts darf in
+    // einem geteilten Cache landen.
+    await check('calendar.ics: falscher Token → 404 wie „aus", Cache-Control private', async () => {
+      const wrong = 'ab'.repeat(32);
+      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar.ics?token=${wrong}`);
+      assertEq(res.status, 404, 'status');
+      assertEq(res.headers.get('cache-control'), 'private, no-store', 'cache-control');
+      const ok = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar.ics?token=${issuedToken}`);
+      assertEq(ok.status, 200, 'richtiger Token');
+      assertEq(ok.headers.get('cache-control'), 'private, no-store', 'cache-control 200');
     });
 
     await check('list: aktiver Feed leakt Token weiterhin NICHT', async () => {
@@ -358,7 +413,7 @@ async function run() {
     });
 
     await check('caldav-disable: fremde Signatur → 401 invalid_signature', async () => {
-      const ts = Date.now();
+      const ts = nextCaldavTs(spaceId);
       const canonical = `caldav-disable|${spaceId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(mallory.privateKey, canonical);
       const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token`, {
@@ -422,10 +477,21 @@ async function run() {
       assertEq(st.body.public, true, 'öffentlich');
     });
 
+    await check('caldav-status: Status-URL ein zweites Mal (z. B. aus einem Log) → 409, kein Token', async () => {
+      const ts = nextCaldavTs(spaceId);
+      const sig = await signCanonical(founder.privateKey, `caldav-status|${spaceId}|${founder.deviceId}|${ts}`);
+      const qs = new URLSearchParams({ gruender_id: founder.deviceId, sig, ts: String(ts), pubkey: JSON.stringify(founder.publicKeyJwk) });
+      const url = `${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token?${qs}`;
+      assertEq((await fetch(url)).status, 200, 'erster Abruf');
+      const again = await fetch(url);
+      assertEq(again.status, 409, 'zweiter Abruf');
+      assertTrue(!('caldav_token' in (await again.json().catch(() => ({})))), 'kein Token in der Absage');
+    });
+
     await check('caldav-status: Status-Signatur taugt NICHT zum Anschalten', async () => {
       // Eigener Verb-Teil in der kanonischen Zeichenkette: eine abgefangene
       // Status-Signatur darf am POST nicht als Enable durchgehen.
-      const ts = Date.now();
+      const ts = nextCaldavTs(spaceId);
       const canonical = `caldav-status|${spaceId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(founder.privateKey, canonical);
       const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token`, {
@@ -462,8 +528,8 @@ async function run() {
     });
 
     await check('caldav-status: an → gemeldet, aus → gemeldet (voller Rundlauf)', async () => {
-      const anTs = Date.now();
-      const anSig = await signCanonical(founder.privateKey, `caldav-enable|${freshSpaceId}|${founder.deviceId}|${anTs}`);
+      const anTs = nextCaldavTs(freshSpaceId);
+      const anSig = await signCanonical(founder.privateKey, `caldav-enable|${freshSpaceId}|${founder.deviceId}|${anTs}|keep`);
       const an = await fetch(`${BASE}/spaces/${encodeURIComponent(freshSpaceId)}/caldav-token`, {
         method: 'POST', headers: JSON_H,
         body: JSON.stringify({ gruender_id: founder.deviceId, signature: anSig, timestamp: anTs, gruender_public_key_jwk: founder.publicKeyJwk }),
@@ -477,7 +543,7 @@ async function run() {
       assertEq(nachAn.body.active, true, 'läuft');
       assertEq(nachAn.body.caldav_token, neuerToken, 'dieselbe Adresse wie beim Anschalten');
 
-      const ausTs = Date.now();
+      const ausTs = nextCaldavTs(freshSpaceId);
       const ausSig = await signCanonical(founder.privateKey, `caldav-disable|${freshSpaceId}|${founder.deviceId}|${ausTs}`);
       const aus = await fetch(`${BASE}/spaces/${encodeURIComponent(freshSpaceId)}/caldav-token`, {
         method: 'DELETE', headers: JSON_H,

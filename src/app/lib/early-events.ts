@@ -97,6 +97,7 @@ export const EARLY_EVENTS: Readonly<Record<EarlyTarget, readonly string[]>> = {
     "aregoland-send-shopping-list",
     "aregoland-send-slot-request",
     "aregoland-send-slot-response",
+    "aregoland-send-slot-withdraw",
     "aregoland-send-task-approval-decision",
     "aregoland-send-task-approval-report",
     "aregoland-send-task-discussion",

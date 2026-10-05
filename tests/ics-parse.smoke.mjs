@@ -259,10 +259,13 @@ DTEND:20260830T130000Z
 SUMMARY:UTC-Termin
 END:VEVENT
 END:VCALENDAR`));
-    assertEq(ev.start?.hour, 12, "8 Uhrzeit wie geschrieben (kein Umrechnen)");
+    // 2944b #18: UTC (…Z) ist eindeutig und wird in Ortszeit umgerechnet
+    // (in Berlin: 12:00Z im August = 14:00 Sommerzeit).
+    assertEq(ev.start?.hour, new Date(Date.UTC(2026, 7, 30, 12)).getHours(), "8 UTC-Zeit in Ortszeit umgerechnet");
     assertEq(ev.summary, "UTC-Termin", "8 der Zeitzonen-Block liefert keinen Termin");
-    assertEq(parseIcsTime("20260830T120000Z")?.hour, 12, "8 Z wird ignoriert");
-    console.log("  ok: 8 Zeitzonen werden bewusst ignoriert, VTIMEZONE liefert keinen Termin");
+    assertEq(parseIcsTime("20260830T120000")?.hour, 12, "8 ohne Z: Wand-Uhr wie geschrieben");
+    assertEq(parseIcsTime("20260830T120000;TZID")?.hour, undefined, "8 Murks bleibt ungültig");
+    console.log("  ok: 8 Z wird umgerechnet, TZID bleibt Wand-Uhr, VTIMEZONE liefert keinen Termin");
   }
 
   // ── 9) Kaputte Eingaben ───────────────────────────────────────────────────

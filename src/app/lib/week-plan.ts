@@ -15,7 +15,7 @@
 
 import { parseDate, toDateStr, weekdayMon } from "@/app/lib/calendar-grid";
 import { loadMealPlan, addMeal } from "@/app/lib/meal-plan";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { readLocalList, writeLocal, localKey } from "@/app/lib/local-store";
 
 /** Merker der bereits behandelten Wochen (Liste von Montags-ISO-Daten). */
 export const WEEK_PLAN_HANDLED_KEY = localKey("aregoland_week_plan_handled", {
@@ -26,8 +26,20 @@ export const WEEK_PLAN_HANDLED_KEY = localKey("aregoland_week_plan_handled", {
 /** Feuert, wenn der „behandelt"-Merker sich ändert (Banner zieht live nach). */
 export const WEEK_PLAN_CHANGED_EVENT = "aregoland-week-plan-changed";
 
-/** Wie viele Wochen der Merker rückwärts behält, bevor er alte Einträge kappt. */
+/** Wie viele Wochen der Merker rückwärts (ab der AKTUELLEN Woche) behält. */
 const HANDLED_KEEP_WEEKS = 8;
+
+/** Lokales Heute als ISO `YYYY-MM-DD`. */
+function localTodayIso(): string {
+  return toDateStr(new Date());
+}
+
+/** Montag der Woche `weeks` Wochen nach (negativ: vor) der Woche von `dayIso`. */
+function shiftedWeekStart(dayIso: string, weeks: number): string {
+  const d = parseDate(weekStartIso(dayIso));
+  d.setDate(d.getDate() + weeks * 7);
+  return toDateStr(d);
+}
 
 // ── Wochen-Datums-Helfer (Montag-basiert, lokale Kalender-Felder) ────────────
 
@@ -64,16 +76,16 @@ export function previousWeekDayIsos(dayIso: string): string[] {
 
 // ── „behandelt"-Merker (pro Gerät, kein Sync) ────────────────────────────────
 
-/** Liste der behandelten Wochen (Montags-ISO). Defensiv gegen kaputten Stand. */
+/**
+ * Liste der behandelten Wochen (Montags-ISO). Defensiv gegen kaputten Stand.
+ *
+ * Über `readLocalList` (Nachhol-Brett), nicht direkt am `localStorage`: geschrieben
+ * wird über `writeLocal` — lehnt der volle Speicher den Merker ab, liegt er diese
+ * Sitzung über auf dem Brett, und ein roher Lesezugriff sähe ihn nicht (das Banner
+ * käme sofort zurück).
+ */
 export function loadHandledWeeks(): string[] {
-  if (typeof localStorage === "undefined") return [];
-  try {
-    const raw = localStorage.getItem(WEEK_PLAN_HANDLED_KEY);
-    const arr: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(arr) ? (arr as string[]).filter((w) => typeof w === "string") : [];
-  } catch {
-    return [];
-  }
+  return readLocalList<unknown>(WEEK_PLAN_HANDLED_KEY).filter((w): w is string => typeof w === "string");
 }
 
 /** Ist die Woche von `dayIso` schon behandelt (geplant oder weggetippt)? */
@@ -85,16 +97,17 @@ export function isWeekHandled(dayIso: string): boolean {
  * Merkt die Woche von `dayIso` als behandelt und kappt alte Einträge (der
  * Merker bleibt klein). Feuert {@link WEEK_PLAN_CHANGED_EVENT}, damit das offene
  * Banner sofort verschwindet.
+ *
+ * Gekappt wird relativ zur AKTUELLEN Woche (`todayIso`), nicht zur markierten:
+ * sonst warf das Markieren einer weit entfernten Woche den Merker der laufenden
+ * Woche hinaus, und ihr Banner kam zurück.
  */
-export function markWeekHandled(dayIso: string): void {
-  if (typeof localStorage === "undefined") return;
+export function markWeekHandled(dayIso: string, todayIso: string = localTodayIso()): void {
   const start = weekStartIso(dayIso);
   const set = new Set(loadHandledWeeks());
   set.add(start);
-  // Nur jüngere Wochen behalten (ab HANDLED_KEEP_WEEKS vor dieser Woche).
-  const cutoffDate = parseDate(start);
-  cutoffDate.setDate(cutoffDate.getDate() - HANDLED_KEEP_WEEKS * 7);
-  const cutoff = toDateStr(cutoffDate);
+  // Nur Wochen ab HANDLED_KEEP_WEEKS vor der aktuellen Woche behalten.
+  const cutoff = shiftedWeekStart(todayIso, -HANDLED_KEEP_WEEKS);
   const pruned = Array.from(set)
     .filter((w) => w >= cutoff)
     .sort();
@@ -105,14 +118,15 @@ export function markWeekHandled(dayIso: string): void {
 }
 
 /**
- * Soll der Wochen-Impuls in der Kachel erscheinen? Wenn die Woche von `dayIso`
- * noch nicht behandelt ist UND nicht komplett in der Vergangenheit liegt (eine
- * ganz vergangene Woche nudgt nicht mehr). `todayIso` = echtes Heute.
+ * Soll der Wochen-Impuls in der Kachel erscheinen? Nur für die AKTUELLE und die
+ * NÄCHSTE Woche (relativ zum echten Heute `todayIso`), und nur, solange sie noch
+ * nicht behandelt ist. Eine vergangene Woche nudgt nicht mehr, eine weiter
+ * entfernte Woche, in die man nur blättert, auch nicht (step-d #23).
  */
 export function isWeekPlanImpulseDue(dayIso: string, todayIso: string): boolean {
-  if (isWeekHandled(dayIso)) return false;
-  const weekEnd = weekDayIsos(dayIso)[6];
-  return weekEnd >= todayIso;
+  const start = weekStartIso(dayIso);
+  if (start !== weekStartIso(todayIso) && start !== shiftedWeekStart(todayIso, 1)) return false;
+  return !isWeekHandled(dayIso);
 }
 
 // ── „Letzte Woche als Vorlage" ───────────────────────────────────────────────
@@ -149,6 +163,9 @@ export function copyPreviousWeekMeals(dayIso: string): number {
         recipeId: m.recipeId,
         timeBlockId: m.timeBlockId,
       });
+      // Nicht abgelegt (Speicher voll) → nicht mitzählen; der Speicher-Hinweis
+      // sagt warum, die Rückmeldung nennt nur, was wirklich da ist.
+      if (!created) continue;
       known.push(created);
       added++;
     }

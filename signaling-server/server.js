@@ -121,7 +121,7 @@ import {
 } from './storage.js';
 import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID, timingSafeEqual, X509Certificate } from 'crypto';
 import { Resolver as DnsResolver } from 'dns/promises';
-import { loadOrCreateVapidKeys, sendWebPush } from './web-push.js';
+import { loadOrCreateVapidKeys, sendWebPush, isAllowedPushEndpoint, PUSH_FETCH_TIMEOUT_MS, REMINDER_PUSH_TTL_SEC } from './web-push.js';
 // 1001a — vereinheitlichte AL-ID-Form + die beiden Sperrlisten (al-id-policy.js).
 import {
   canonAlId, alIdCanonSql, alIdWordBlock, normalizeWishAlId, canonVoucherCode, openVoucherLeadSql,
@@ -2546,6 +2546,19 @@ async function initDb() {
     )
   `);
   db.run(`CREATE INDEX IF NOT EXISTS idx_reminder_schedule_fire_at ON reminder_schedule(fire_at)`);
+  // 2944d #7: fehlgeschlagene Zustellversuche je Zeile. Die Zeile bleibt
+  // liegen, bis ein Push-Dienst den Weckruf angenommen hat (2xx), höchstens
+  // REMINDER_MAX_ATTEMPTS Ticks lang.
+  try { db.run(`ALTER TABLE reminder_schedule ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0`); } catch {}
+  // 2944d #21: zuletzt angenommener Sync je Gerät (signierter Zeitstempel in
+  // ms). Ein älterer Satz — überholter Parallel-Sync oder Replay innerhalb der
+  // 5-Minuten-Frist — ersetzt keinen neueren mehr. Inhaltsfrei (nur Zeit).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS reminder_sync_state (
+      device_id TEXT PRIMARY KEY,
+      last_ts   INTEGER NOT NULL
+    )
+  `);
   // VAPID-Schlüsselpaar laden/erzeugen (350a) — braucht die DB.
   try { vapidKeys = loadOrCreateVapidKeys(db); } catch (e) { console.error('[web-push] VAPID-Init fehlgeschlagen:', e.message); }
   // 379e: pre_key_bundles + mls_key_packages entfernt. Der Server hält keinen
@@ -2896,6 +2909,25 @@ async function initDb() {
     )
   `);
   db.run(`CREATE INDEX IF NOT EXISTS idx_calendar_subs_space ON calendar_subscriptions(space_id)`);
+  // 2944c #13: letzter Abruf (ms). Ein Abo, das CALENDAR_SUB_IDLE_MS lang nie
+  // abgeholt wurde, räumt der Wartungs-Lauf ab — sonst wuchsen verwaiste Token
+  // (deinstallierte App, verworfene Abos) unbegrenzt. Bestand ohne Wert bekommt
+  // beim Start „jetzt", also die volle Frist.
+  try { db.run(`ALTER TABLE calendar_subscriptions ADD COLUMN last_fetch INTEGER`); } catch {}
+  try { db.run(`UPDATE calendar_subscriptions SET last_fetch = ? WHERE last_fetch IS NULL`, [Date.now()]); } catch {}
+  // 2944r (Aras 2943s: Inhalt über der eigenen Stufe wird gar nicht erst
+  // GELADEN): die Konto-Stufe beim Abonnieren. Bewusst nur die Stufe, NIE die
+  // Geräte-ID — das Token bleibt anonym (Kopf dieser Tabelle). Feed und
+  // Live-Ping prüfen sie gegen die Untergrenze des Hauses; Bestand ohne Wert
+  // zählt als 0 und muss neu abonnieren, sobald das Haus über 0 steht.
+  try { db.run(`ALTER TABLE calendar_subscriptions ADD COLUMN fsk_level INTEGER`); } catch {}
+  // 2944c #14: zuletzt angenommene Gründer-Zeitstempel (ms) je Haus — einer für
+  // die Feed-Schalter (caldav-token POST/DELETE), einer für den Termin-Schnappschuss
+  // (calendar-broadcast). Jeder neue Auftrag muss jünger sein: ein abgefangener
+  // Auftrag lässt sich innerhalb der 5-Minuten-Frist nicht noch einmal abspielen
+  // (Feed wieder an, Token neu, älterer Stand über einen neueren).
+  try { db.run(`ALTER TABLE public_spaces ADD COLUMN caldav_last_ts INTEGER NOT NULL DEFAULT 0`); } catch {}
+  try { db.run(`ALTER TABLE public_spaces ADD COLUMN calendar_broadcast_ts INTEGER NOT NULL DEFAULT 0`); } catch {}
   // Cache der öffentlichen Event-Posts pro Raum — Snapshot, vom Autor gepushed.
   db.run(`
     CREATE TABLE IF NOT EXISTS calendar_feed (
@@ -3967,6 +3999,7 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
   try { onlineIdentityKeys.delete(deviceId); } catch {}
   try { db.run(`DELETE FROM push_tokens WHERE device_id = ?`, [deviceId]); } catch {}
   try { db.run(`DELETE FROM reminder_schedule WHERE device_id = ?`, [deviceId]); } catch {}
+  try { db.run(`DELETE FROM reminder_sync_state WHERE device_id = ?`, [deviceId]); } catch {}
   // 379e: pre_key_bundles entfernt — kein Cascade mehr nötig.
   // Eine wartende Geräte-Freigabe (`child_device_holds`, 2.7.10) fällt mit, egal
   // welche ihrer Kennungen hier geht: das wartende Gerät, das Gerät, das gefragt
@@ -7001,6 +7034,13 @@ export function runMaintenanceTick() {
   // Zeilen ohnehin sofort ab; das hier fängt Konten ohne Push-Token (nie
   // getickt) und über einen Tag überfällige Reste.
   db.run(`DELETE FROM reminder_schedule WHERE fire_at < ?`, [Date.now() - 24 * 60 * 60 * 1000]);
+  // 2944d #21: Der Sync-Stand dient nur gegen Replays in der 5-Minuten-Frist —
+  // nach einem Tag ist jeder alte Auftrag ohnehin abgelaufen.
+  db.run(`DELETE FROM reminder_sync_state WHERE last_ts < ?`, [Date.now() - 24 * 60 * 60 * 1000]);
+  // 2944c #13: Kalender-Abos, die CALENDAR_SUB_IDLE_MS lang nie abgeholt wurden.
+  // Die App holt jedes Abo bei jedem Verbindungsaufbau ab — 90 Tage Stille heißt
+  // App weg oder Abo verworfen.
+  db.run(`DELETE FROM calendar_subscriptions WHERE last_fetch < ?`, [Date.now() - CALENDAR_SUB_IDLE_MS]);
   // 379e: pre_key_bundles + mls_key_packages entfernt — kein Vorrat-Cleanup mehr.
   // Aufgabe 1082: Calendar-Subscriptions räumen, wenn Raum nicht mehr public_spaces ist.
   // 1262: „nicht mehr in public_spaces" ist nicht dasselbe wie „nicht mehr
@@ -7075,36 +7115,67 @@ async function runReminderTick() {
     const now = Date.now();
     const dueRows = db.exec(`SELECT DISTINCT device_id FROM reminder_schedule WHERE fire_at <= ?`, [now]);
     if (!dueRows.length || !dueRows[0].values.length) return;
-    for (const [deviceId] of dueRows[0].values) {
-      let tokens = [];
-      try {
-        const r = db.exec(`SELECT token, provider FROM push_tokens WHERE device_id = ?`, [deviceId]);
-        if (r.length && r[0].values.length) tokens = r[0].values;
-      } catch { /* weiter — Zeilen trotzdem abräumen */ }
-      for (const [token, provider] of tokens) {
-        try {
-          if (provider === 'fcm') {
-            // 746: kind:'reminder' mitgeben, damit die native Hülle die generische
-            // „Erinnerung"-Meldung selbst posten kann (vorher stiller Wakeup ohne
-            // sichtbare native Meldung). Inhaltsfrei — der echte Titel steht lokal
-            // im Gerät (IndexedDB), nie im Push.
-            await sendFcmWakeup(token, 'reminder');
-          } else if (provider === 'webpush' && vapidKeys) {
-            const rr = await sendWebPush(JSON.parse(token), { _t: 'wakeup', kind: 'reminder' }, vapidKeys);
-            // Erloschenes Abo (404/410) sofort entfernen — hält die Tabelle sauber.
-            if (rr.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
-          }
-        } catch { /* best-effort — Token evtl. ungültig, Cleanup erledigt das */ }
-      }
-      // Gefeuerte (fällige) Reminder dieses Nutzers entfernen — verhindert
-      // Re-Fire beim nächsten Tick. Nur <= now: in der Zwischenzeit fällig
-      // gewordene Einträge feuern erst im nächsten Tick.
-      try { db.run(`DELETE FROM reminder_schedule WHERE device_id = ? AND fire_at <= ?`, [deviceId, now]); } catch {}
+    // 2944d #6: Geräte in kleinen parallelen Bündeln, jedes für sich abgesichert
+    // (jeder Versand hat seine 5-s-Frist) — ein hängender Endpoint kann den
+    // Ticker nicht mehr festhalten, ein Fehler bei einem Gerät nicht die anderen
+    // überspringen lassen.
+    const deviceIds = dueRows[0].values.map(([d]) => d);
+    for (let i = 0; i < deviceIds.length; i += REMINDER_TICK_PARALLEL) {
+      await Promise.allSettled(deviceIds.slice(i, i + REMINDER_TICK_PARALLEL).map((d) => sendReminderWakeup(d, now)));
     }
   } catch (err) {
     console.error('[Reminder-350b] Tick fehlgeschlagen:', err.message);
   } finally {
     reminderTickRunning = false;
+  }
+}
+
+// 2944d #7: so viele Ticks (à 30 s ≈ 10 min) bleibt eine fällige Zeile liegen,
+// wenn kein Push-Dienst den Weckruf annimmt — danach wird sie verworfen.
+const REMINDER_MAX_ATTEMPTS = 20;
+const REMINDER_TICK_PARALLEL = 8;
+
+/** Ein Wecksignal an alle Kanäle eines Geräts; Zeilen erst nach einer 2xx-Annahme räumen. */
+async function sendReminderWakeup(deviceId, now) {
+  let delivered = false;
+  try {
+    let tokens = [];
+    try {
+      const r = db.exec(`SELECT token, provider FROM push_tokens WHERE device_id = ?`, [deviceId]);
+      if (r.length && r[0].values.length) tokens = r[0].values;
+    } catch { /* weiter — Zeilen zählen trotzdem einen Versuch */ }
+    for (const [token, provider] of tokens) {
+      try {
+        if (provider === 'fcm') {
+          // 746: kind:'reminder' mitgeben, damit die native Hülle die generische
+          // „Erinnerung"-Meldung selbst posten kann (vorher stiller Wakeup ohne
+          // sichtbare native Meldung). Inhaltsfrei — der echte Titel steht lokal
+          // im Gerät (IndexedDB), nie im Push.
+          const fr = await sendFcmWakeup(token, 'reminder');
+          if (fr && fr.ok) delivered = true;
+          if (fr && fr.gone) db.run(`DELETE FROM push_tokens WHERE token = ? AND device_id = ?`, [token, deviceId]);
+        } else if (provider === 'webpush' && vapidKeys) {
+          // 2944d #7: TTL ≥ 1 h — ein Gerät in Doze / kurz offline bekommt den
+          // Weckruf noch, statt ihn nach 60 s beim Push-Dienst zu verlieren.
+          const rr = await sendWebPush(JSON.parse(token), { _t: 'wakeup', kind: 'reminder' }, vapidKeys, REMINDER_PUSH_TTL_SEC);
+          if (rr.ok) delivered = true;
+          // Erloschenes Abo (404/410) sofort entfernen — hält die Tabelle sauber.
+          if (rr.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
+        }
+      } catch { /* nächster Kanal — der Versuch zählt unten */ }
+    }
+  } finally {
+    // Nur <= now: in der Zwischenzeit fällig gewordene Einträge kommen im
+    // nächsten Tick. Angenommen → räumen (kein Re-Fire). Nicht angenommen →
+    // Versuch zählen und liegen lassen; nach REMINDER_MAX_ATTEMPTS weg.
+    try {
+      if (delivered) {
+        db.run(`DELETE FROM reminder_schedule WHERE device_id = ? AND fire_at <= ?`, [deviceId, now]);
+      } else {
+        db.run(`UPDATE reminder_schedule SET attempts = attempts + 1 WHERE device_id = ? AND fire_at <= ?`, [deviceId, now]);
+        db.run(`DELETE FROM reminder_schedule WHERE device_id = ? AND fire_at <= ? AND attempts >= ?`, [deviceId, now, REMINDER_MAX_ATTEMPTS]);
+      }
+    } catch {}
   }
 }
 // Intervall per Env übersteuerbar (Smoke-Test setzt es klein); Default 30 s.
@@ -7145,6 +7216,16 @@ const guardianRateLimit = new Map(); // guardianId → { total: [ts], categories
 // von calendar_subscriptions (verwaiste Token, milder DoS-Punkt). Pro-IP, da der
 // Server die Identität bewusst nicht kennt. Max 20 neue Abos pro Minute pro Quelle.
 const subscribeIpLimit = new Map();     // client-IP → [timestamp, ...]
+// 2944c #13: ein Abo, das so lange nie abgeholt wurde, räumt der Wartungs-Lauf ab.
+const CALENDAR_SUB_IDLE_MS = 90 * 24 * 60 * 60 * 1000;
+// last_fetch wird höchstens so oft geschrieben (jeder Verbindungsaufbau holt ab).
+const CALENDAR_SUB_TOUCH_MS = 24 * 60 * 60 * 1000;
+// 2944c #13: höchstens so viele Abos je Haus (Schutz gegen Token-Flut über viele IPs).
+const CALENDAR_SUBS_PER_SPACE_MAX = 10_000;
+// 2944c #16: Body-Grenze für POST /spaces/:id/calendar-broadcast. Bis zu 500
+// Termine mit Beschreibung (≤ 2000 Zeichen) passen nicht in die 8-KiB-Vorgabe.
+// 1 MiB = nginx-Vorgabe der `/spaces`-Location (kein eigenes client_max_body_size).
+const CALENDAR_BROADCAST_MAX_BODY_BYTES = 1024 * 1024;
 
 // 379e: mlsKeyPackageRateLimit entfernt — /mls/keypackages existiert nicht mehr.
 
@@ -7311,6 +7392,8 @@ const guardianTargetsRateLimit = new Map(); // deviceId → [timestamp, ...]
 
 // Rate-Limiting für Reminder-Schedule-Sync: max 30/min pro Arego-ID (350b)
 const pushReminderRateLimit = new Map(); // deviceId → [timestamp, ...]
+// 2944d #18: Body-Grenze für POST /push/reminders (500 Einträge passen gut hinein).
+const REMINDERS_MAX_BODY_BYTES = 64 * 1024;
 
 // Rate-Limiting für is_child-Bulk-Lookup: max 30/min pro Arego-ID (Aufgabe 298)
 const isChildLookupRateLimit = new Map(); // deviceId → [timestamp, ...]
@@ -11428,6 +11511,11 @@ function foldIcsLine(line) {
 // .ics-Export aus 5.42 (`dateTimeBasic`/`dateBasic`). Ganztägige Werte
 // kommen als reines Datum zurück und werden mit `VALUE=DATE` markiert.
 function toIcsDateTime(dateStr, timeStr) {
+  // 2944c #15: auch alte Zeilen aus der Zeit vor der Eingangsprüfung — ein
+  // unmögliches Datum / eine kaputte Uhrzeit lässt diesen Termin aus, statt
+  // einen ungültigen DTSTART in den Feed zu schreiben.
+  if (!isValidFeedDate(dateStr)) return null;
+  if (timeStr && !isValidFeedTime(timeStr)) return null;
   const [y, m, d] = String(dateStr).split('-').map(n => Number(n));
   if (!y || !m || !d) return null;
   const pad = n => n.toString().padStart(2, '0');
@@ -11460,6 +11548,98 @@ function addMinutesBasic(dateStr, timeStr, minutes) {
   const end = new Date(start.getTime() + minutes * 60 * 1000);
   const pad = n => n.toString().padStart(2, '0');
   return `${end.getUTCFullYear()}${pad(end.getUTCMonth() + 1)}${pad(end.getUTCDate())}T${pad(end.getUTCHours())}${pad(end.getUTCMinutes())}${pad(end.getUTCSeconds())}`;
+}
+
+// ── Form der Feed-Termine (2944c #15) ─────────────────────────────────────────
+// Der Gründer-Schnappschuss (calendar-broadcast) landet unverändert im ICS-Feed
+// für Drittanbieter-Apps. Strenge Clients verwerfen den GANZEN Feed an einem
+// einzigen ungültigen DTSTART/RRULE — darum wird die Form beim Eingang und beim
+// Ausliefern geprüft.
+
+/** YYYY-MM-DD und ein wirklich existierender Kalendertag. */
+function isValidFeedDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  if (y < 1 || m < 1 || m > 12 || d < 1) return false;
+  const dt = new Date(Date.UTC(2000, m - 1, d));
+  dt.setUTCFullYear(y);
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+/** HH:mm (optional :ss), 00:00–23:59. */
+function isValidFeedTime(value) {
+  return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(value);
+}
+
+const RRULE_WEEKDAY = '(?:MO|TU|WE|TH|FR|SA|SU)';
+const RRULE_INT_LIST = (lo, hi, signed) => (value) => value.split(',').every((p) => {
+  if (!(signed ? /^[+-]?\d{1,3}$/ : /^\d{1,2}$/).test(p)) return false;
+  const n = Math.abs(Number(p));
+  return n >= lo && n <= hi && !(signed && n === 0);
+});
+const RRULE_PART_CHECK = {
+  FREQ: (v) => /^(SECONDLY|MINUTELY|HOURLY|DAILY|WEEKLY|MONTHLY|YEARLY)$/.test(v),
+  UNTIL: (v) => /^\d{8}(T\d{6}Z?)?$/.test(v) && isValidFeedDate(`${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6, 8)}`),
+  COUNT: (v) => /^\d{1,4}$/.test(v) && Number(v) >= 1,
+  INTERVAL: (v) => /^\d{1,4}$/.test(v) && Number(v) >= 1,
+  BYSECOND: RRULE_INT_LIST(0, 60, false),
+  BYMINUTE: RRULE_INT_LIST(0, 59, false),
+  BYHOUR: RRULE_INT_LIST(0, 23, false),
+  BYDAY: (v) => v.split(',').every((p) => {
+    const m = new RegExp(`^([+-]?\\d{1,2})?${RRULE_WEEKDAY}$`).exec(p);
+    if (!m) return false;
+    if (m[1] === undefined) return true;
+    const n = Math.abs(Number(m[1]));
+    return n >= 1 && n <= 53;
+  }),
+  BYMONTHDAY: RRULE_INT_LIST(1, 31, true),
+  BYYEARDAY: RRULE_INT_LIST(1, 366, true),
+  BYWEEKNO: RRULE_INT_LIST(1, 53, true),
+  BYMONTH: RRULE_INT_LIST(1, 12, false),
+  BYSETPOS: RRULE_INT_LIST(1, 366, true),
+  WKST: (v) => new RegExp(`^${RRULE_WEEKDAY}$`).test(v),
+};
+
+/**
+ * Eine RRULE in RECUR-Form (RFC 5545 3.3.10) bringen, oder null, wenn sie das
+ * nicht ist. Ein evtl. „RRULE:"-Präfix fällt weg, Namen werden groß geschrieben,
+ * UNTIL=YYYY-MM-DD wird zu YYYYMMDD. Pflicht: genau ein FREQ; jeder Teil nur
+ * einmal; COUNT und UNTIL nicht zusammen.
+ */
+function normalizeFeedRrule(raw) {
+  if (typeof raw !== 'string') return null;
+  const body = raw.trim().replace(/^(?:RRULE:)+/i, '').toUpperCase();
+  if (!body || body.length > 500) return null;
+  const seen = new Map();
+  for (const segment of body.split(';')) {
+    if (!segment) continue;
+    const eq = segment.indexOf('=');
+    if (eq <= 0) return null;
+    const key = segment.slice(0, eq);
+    let value = segment.slice(eq + 1);
+    if (key === 'UNTIL' && /^\d{4}-\d{2}-\d{2}$/.test(value)) value = value.replace(/-/g, '');
+    const check = RRULE_PART_CHECK[key];
+    if (!check || seen.has(key) || !value || !check(value)) return null;
+    seen.set(key, value);
+  }
+  if (!seen.has('FREQ')) return null;
+  if (seen.has('COUNT') && seen.has('UNTIL')) return null;
+  return Array.from(seen, ([k, v]) => `${k}=${v}`).join(';');
+}
+
+/**
+ * 2944c #14: Gründer-Zeitstempel eines Feed-Auftrags (caldav-token GET/POST/
+ * DELETE) verbrauchen. True nur, wenn er jünger ist als jeder zuvor
+ * angenommene dieses Hauses — EIN Statement, also auch über Prozesse hinweg
+ * atomar. Ein abgefangener Auftrag (auch eine Status-URL aus einem Log) ist
+ * damit nach seinem ersten Gebrauch wertlos.
+ */
+function claimCaldavTimestamp(spaceId, ts) {
+  const rows = db.exec(
+    `UPDATE public_spaces SET caldav_last_ts = ? WHERE space_id = ? AND caldav_last_ts < ? RETURNING space_id`,
+    [ts, spaceId, ts],
+  );
+  return rows.length > 0 && rows[0].values.length > 0;
 }
 
 function buildIcs({ spaceId, spaceName, events }) {
@@ -11516,7 +11696,9 @@ function buildIcs({ spaceId, spaceName, events }) {
       // sind hier legitime Trenner). Zeilenumbrüche raus (sonst Injektion
       // zusätzlicher ICS-Zeilen) und ein evtl. mehrfaches „RRULE:"-Präfix
       // vollständig strippen, bevor wir genau eines voranstellen.
-      const rrule = String(ev.rrule).replace(/[\r\n]+/g, '').replace(/^(?:RRULE:)+/i, '');
+      // 2944c #15: dazu die RECUR-Grammatik (RFC 5545 3.3.10) — eine kaputte
+      // Regel fällt weg, der Termin bleibt als Einzeltermin.
+      const rrule = normalizeFeedRrule(String(ev.rrule).replace(/[\r\n]+/g, ''));
       if (rrule) push(`RRULE:${rrule}`);
     }
     if (ev.updated_at) {
@@ -12817,6 +12999,25 @@ function isNestRendezvousPayload(payload) {
  * Untergrenze unverändert scharf: ein Kind in einem Haus über seiner Stufe
  * verliert hier weiter den Zugang.
  */
+/**
+ * 2944r: Liegt die beim Abonnieren gespeicherte Stufe eines Kalender-Abos unter
+ * der Untergrenze des Hauses? Privates Haus: der Server kennt keine Stufe →
+ * nie darunter.
+ *
+ * 2944ab: Fehlende Stufe (Abo von vor 2944, damals ohne Sitzung angelegt) heisst
+ * „unbekannt", nicht 0 — als 0 verlöre jeder Bestands-Abonnent eines Hauses
+ * über 0, Erwachsene eingeschlossen, beim nächsten Abruf Abo und Termine. Die
+ * neue App tauscht so einen Token selbst gegen einen mit Stufe
+ * (`fetchSubscriptionFeed`: neu abonnieren mit Sitzung); erst dann greift die
+ * Untergrenze. Eine alte App holt weiter ab wie bisher.
+ */
+function calendarSubFskBelowFloor(spaceId, storedLevel) {
+  if (typeof storedLevel !== 'number' || !Number.isFinite(storedLevel)) return false;
+  const spaceLevels = publicSpaceFskLevels(spaceId);
+  if (spaceLevels === null) return false;
+  return !spaceFskTuerErlaubt(spaceLevels, storedLevel, 'traffic');
+}
+
 function spaceFskDenial(deviceId, spaceId, door = 'entry') {
   const spaceLevels = publicSpaceFskLevels(spaceId);
   if (spaceLevels === null) return null; // privates Haus — der Server kennt keine Stufe
@@ -14450,6 +14651,9 @@ async function fetchFcmAccessToken() {
 
   const resp = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
+    // 2944d #6: Frist — ein hängender Token-Abruf hielt sonst jeden Push-Weg fest.
+    signal: AbortSignal.timeout(PUSH_FETCH_TIMEOUT_MS),
+    redirect: 'error',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
       grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
@@ -14525,6 +14729,9 @@ async function sendFcmWakeup(token, kind = null, notify = null, test = false, bl
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ message }),
+    // 2944d #6: Frist pro Versand (wie Web-Push).
+    signal: AbortSignal.timeout(PUSH_FETCH_TIMEOUT_MS),
+    redirect: 'error',
   });
   if (!resp.ok && resp.status === 401) {
     fcmAccessToken = null; // Token abgelaufen oder revoked — beim nächsten Versuch neu holen
@@ -14630,6 +14837,9 @@ async function sendFcmCall(token, room, action = 'ring', callType = 'audio') {
           android: { priority: 'HIGH' },
         },
       }),
+      // 2944d #6: Frist pro Versand (wie Web-Push).
+      signal: AbortSignal.timeout(PUSH_FETCH_TIMEOUT_MS),
+      redirect: 'error',
     });
   } catch (err) {
     // 538g: Netzfehler beim FCM-Versand sichtbar machen (Diagnose).
@@ -15460,10 +15670,11 @@ const server = createServer(async (req, res) => {
   // Server vergibt opaken Token. Speichert nur (token, space_id) — nie token → deviceId.
   // Nur für öffentliche Räume.
   //
-  // 1273 Schritt D: Dieser Weg bleibt als EINZIGER der Haus-Wege ohne Nachweis,
-  // und das ist Absicht — das Kalender-Abo ist ausdrücklich anonym gedacht (Kopf
-  // dieser Datei), ein öffentliches Haus MUSS also antworten. Verlangt bleibt
-  // nur das eine: ein privates und ein nicht existierendes Haus sehen gleich aus.
+  // 1273 Schritt D: Das Kalender-Abo ist ausdrücklich anonym gedacht (Kopf
+  // dieser Datei): das TOKEN trägt keine Geräte-ID. Seit 2944r verlangt der Weg
+  // trotzdem die belegte Sitzung — nur um die Stufe des Kontos gegen das Haus zu
+  // prüfen; gespeichert wird allein die Stufe. Verlangt bleibt außerdem: ein
+  // privates und ein nicht existierendes Haus sehen gleich aus (404 vor 401).
   //
   // Nachgesehen und erfüllt, ohne Änderung: die Existenz-Frage unten stellt
   // `WHERE space_id = ? AND oeffentlich = 1`, und beide Fälle fallen durch
@@ -15495,14 +15706,41 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'public space not found' }));
         return;
       }
+      // 2944r: Die Antwort trägt schon die Termine — ohne Stufe lud ein Gerät
+      // unter der Hausstufe sie hier herunter. Also: belegte Sitzung und die
+      // Untergrenze (`'traffic'`: ein Verwalter mit FSK 18 darf den Kalender
+      // eines Kinder-Hauses abonnieren). Der Server sieht die Geräte-ID dabei
+      // nur in diesem Aufruf; gespeichert wird allein die Stufe.
+      const subCaller = provenCallerFromSession(req);
+      if (!subCaller) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'session_required' }));
+        return;
+      }
+      const subDenial = spaceFskDenial(subCaller, spaceId, 'traffic');
+      if (subDenial) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(subDenial));
+        return;
+      }
+      const subFsk = getAccountFsk(subCaller);
+      // 2944c #13: Obergrenze je Haus. Bestehende Abonnenten werden NIE
+      // verdrängt (ein verdrängtes Abo bekäme 403 und löschte sich); neue
+      // warten, bis die 90-Tage-Räumung verwaiste Token abgeräumt hat.
+      const subCount = db.exec(`SELECT COUNT(*) FROM calendar_subscriptions WHERE space_id = ?`, [spaceId]);
+      if (Number(subCount[0]?.values?.[0]?.[0] ?? 0) >= CALENDAR_SUBS_PER_SPACE_MAX) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'subscription_cap' }));
+        return;
+      }
       subHits.push(now0);
       subscribeIpLimit.set(clientIp, subHits);
       const tokenBytes = new Uint8Array(32);
       globalThis.crypto.getRandomValues(tokenBytes);
       const subToken = Array.from(tokenBytes, b => b.toString(16).padStart(2, '0')).join('');
       const now = new Date().toISOString();
-      db.run(`INSERT INTO calendar_subscriptions (sub_token, space_id, created_at) VALUES (?, ?, ?)`,
-        [subToken, spaceId, now]);
+      db.run(`INSERT INTO calendar_subscriptions (sub_token, space_id, created_at, last_fetch, fsk_level) VALUES (?, ?, ?, ?, ?)`,
+        [subToken, spaceId, now, now0, subFsk]);
       // Aufgabe 366f: NUR is_public = 1. Ein Abo-Token ist anonym und für jeden
       // frei zu haben — ohne diesen Filter bekäme jeder Abonnent auch die nicht-
       // öffentlichen (members-only) Termine des Raums im Klartext. ICS-Feed (6816)
@@ -15556,7 +15794,18 @@ const server = createServer(async (req, res) => {
           return;
         }
       }
-      const body = await readBody(req);
+      // 2944c #16: eigene Body-Grenze; zu groß → 413 statt eines nackten 400.
+      let body;
+      try {
+        body = await readBody(req, CALENDAR_BROADCAST_MAX_BODY_BYTES);
+      } catch (e) {
+        if (e?.code === 'body_too_large') {
+          res.writeHead(413, { 'Content-Type': 'application/json', 'Connection': 'close' });
+          res.end(JSON.stringify({ error: 'body_too_large', max_bytes: CALENDAR_BROADCAST_MAX_BODY_BYTES }));
+          return;
+        }
+        throw e;
+      }
       const data = JSON.parse(body);
       // Aufgabe 155b: Eigentümer-Nachweis. Vorher prüfte diese Adresse nur, ob
       // der Raum öffentlich und nicht gesperrt ist — jeder Fremde konnte mit
@@ -15597,7 +15846,12 @@ const server = createServer(async (req, res) => {
       try { parsedEvents = JSON.parse(eventsJson); } catch { parsedEvents = []; }
       const events = Array.isArray(parsedEvents) ? parsedEvents.slice(0, 500) : [];
       const now = new Date().toISOString();
-      db.run(`DELETE FROM calendar_feed WHERE space_id = ?`, [spaceId]);
+      // 2944c #14: der Schnappschuss muss jünger sein als der zuletzt angenommene
+      // — ein abgefangener älterer Auftrag rollt den Feed innerhalb der
+      // 5-Minuten-Frist nicht mehr zurück. 2944c #16: Prüfen, Löschen und alle
+      // Einfügungen in EINER Transaktion (kein halber Feed bei einem Fehler,
+      // kein Zwischenstand für parallele Leser).
+      const feedRows = [];
       for (const ev of events) {
         if (!ev || typeof ev !== 'object') continue;
         // Goes out in the UID line of every calendar feed and on the public
@@ -15605,23 +15859,52 @@ const server = createServer(async (req, res) => {
         // with a bad hash in the downloads below.
         const postId = typeof ev.post_id === 'string' && POST_ID_FORM.test(ev.post_id) ? ev.post_id : '';
         const title = String(ev.title ?? '').slice(0, 200);
-        const eventDate = String(ev.event_date ?? '').slice(0, 20);
-        const eventTime = ev.event_time ? String(ev.event_time).slice(0, 8) : null;
-        const eventEndTime = ev.event_end_time ? String(ev.event_end_time).slice(0, 8) : null;
+        // 2944c #15: Datum/Uhrzeit/RRULE nur in gültiger Form. Ein Termin mit
+        // unmöglichem Datum (Monat 13) oder kaputter Uhrzeit fällt heraus; eine
+        // ungültige Endzeit oder RRULE wird verworfen, der Termin bleibt. Sonst
+        // brach EIN Eintrag den ganzen ICS-Feed für strenge Kalender-Apps.
+        const eventDate = isValidFeedDate(ev.event_date) ? ev.event_date : '';
+        if (ev.event_time && !isValidFeedTime(ev.event_time)) continue;
+        const eventTime = ev.event_time ? String(ev.event_time) : null;
+        const eventEndTime = ev.event_end_time && isValidFeedTime(ev.event_end_time) ? String(ev.event_end_time) : null;
         const eventLocation = ev.event_location ? String(ev.event_location).slice(0, 200) : null;
         const description = ev.description ? String(ev.description).slice(0, 2000) : null;
-        const rrule = ev.rrule ? String(ev.rrule).slice(0, 500) : null;
+        const rrule = ev.rrule ? normalizeFeedRrule(String(ev.rrule).slice(0, 500)) : null;
         // Aufgabe 1178b: per-Event public-Flag (default 0). Client pusht
         // `public: true` für Posts, die Gründer/Admin als öffentlich markiert
         // hat (siehe 1171a — SpacePost.public). /public-space/<slug>-Render
         // filtert anschließend WHERE is_public = 1.
         const isPublic = ev.public === true || ev.is_public === 1 ? 1 : 0;
         if (!postId || !title || !eventDate) continue;
-        db.run(`INSERT OR REPLACE INTO calendar_feed (space_id, post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule, is_public) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [spaceId, postId, title, eventDate, eventTime, eventLocation, now, eventEndTime, description, rrule, isPublic]);
+        feedRows.push([spaceId, postId, title, eventDate, eventTime, eventLocation, now, eventEndTime, description, rrule, isPublic]);
       }
-      const subRows = db.exec(`SELECT sub_token FROM calendar_subscriptions WHERE space_id = ?`, [spaceId]);
-      const subTokens = subRows.length ? subRows[0].values.map(r => r[0]) : [];
+      let staleBroadcast = false;
+      db.run('BEGIN IMMEDIATE');
+      try {
+        const lastRows = db.exec(`SELECT calendar_broadcast_ts FROM public_spaces WHERE space_id = ?`, [spaceId]);
+        const lastTs = lastRows.length && lastRows[0].values.length ? Number(lastRows[0].values[0][0]) || 0 : 0;
+        if (timestamp <= lastTs) {
+          staleBroadcast = true;
+        } else {
+          db.run(`UPDATE public_spaces SET calendar_broadcast_ts = ? WHERE space_id = ?`, [timestamp, spaceId]);
+          db.run(`DELETE FROM calendar_feed WHERE space_id = ?`, [spaceId]);
+          for (const row of feedRows) {
+            db.run(`INSERT OR REPLACE INTO calendar_feed (space_id, post_id, title, event_date, event_time, event_location, updated_at, event_end_time, description, rrule, is_public) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, row);
+          }
+        }
+        db.run('COMMIT');
+      } catch (e) { try { db.run('ROLLBACK'); } catch {} throw e; }
+      if (staleBroadcast) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'stale_timestamp' }));
+        return;
+      }
+      // 2944r: kein Ping an ein Abo unter der Hausstufe — er löste dort den
+      // Abruf aus, den der Feed ohnehin verweigert.
+      const subRows = db.exec(`SELECT sub_token, fsk_level FROM calendar_subscriptions WHERE space_id = ?`, [spaceId]);
+      const subTokens = subRows.length
+        ? subRows[0].values.filter(r => !calendarSubFskBelowFloor(spaceId, r[1])).map(r => r[0])
+        : [];
       const ping = JSON.stringify({ type: 'calendar_subscription_update', space_id: spaceId, updated_at: now });
       for (const tok of subTokens) {
         const room = rooms.get(`cal-sub:${tok}`);
@@ -15992,11 +16275,17 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'token erforderlich' }));
         return;
       }
-      const validRows = db.exec(`SELECT 1 FROM calendar_subscriptions WHERE sub_token = ? AND space_id = ?`, [subToken, spaceId]);
+      const validRows = db.exec(`SELECT last_fetch, fsk_level FROM calendar_subscriptions WHERE sub_token = ? AND space_id = ?`, [subToken, spaceId]);
       if (!validRows.length || !validRows[0].values.length) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid token' }));
         return;
+      }
+      // 2944c #13: Abruf vermerken (höchstens einmal am Tag geschrieben) — die
+      // 90-Tage-Räumung trifft nur Abos, die niemand mehr abholt.
+      const feedNow = Date.now();
+      if (!(Number(validRows[0].values[0][0]) > feedNow - CALENDAR_SUB_TOUCH_MS)) {
+        try { db.run(`UPDATE calendar_subscriptions SET last_fetch = ? WHERE sub_token = ?`, [feedNow, subToken]); } catch {}
       }
       // 1262: Das Haus muss beim ABHOLEN noch offen gelistet sein, nicht nur
       // beim Abonnieren. Der ICS-Feed nebenan (`/calendar.ics`) prueft genau das
@@ -16015,6 +16304,14 @@ const server = createServer(async (req, res) => {
           || Number(feedPublicRows[0].values[0][0]) !== 1) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'public space not found' }));
+        return;
+      }
+      // 2944r: Stufe bei jedem Abruf neu gegen das Haus — es kann seine Stufe
+      // nach dem Abonnieren angehoben haben. 403 lässt den Client das Abo
+      // räumen (calendar-subscriptions.ts fetchSubscriptionFeed).
+      if (calendarSubFskBelowFloor(spaceId, validRows[0].values[0][1])) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'fsk_zu_niedrig', space_id: spaceId }));
         return;
       }
       // Aufgabe 366f: NUR is_public = 1 — analog zum Subscribe-Response oben und
@@ -16096,6 +16393,14 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'nur der Gründer darf den CalDAV-Feed verwalten' }));
         return;
       }
+      // 2944c #22: Die Signatur reist in der Query und landet damit in Logs.
+      // Einmal-Gebrauch: wer die URL später noch einmal abspielt, bekommt den
+      // Token nicht (409), auch nicht innerhalb der 5-Minuten-Frist.
+      if (!claimCaldavTimestamp(spaceId, tsNum)) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'stale_timestamp' }));
+        return;
+      }
       // `active` = ein Token liegt. Auch bei einem gerade nicht öffentlichen Raum
       // ist das die ehrliche Antwort: der ICS-Abruf gibt zwar 404, aber der
       // Zugang lebt weiter und liefert wieder, sobald der Raum öffentlich ist.
@@ -16119,7 +16424,7 @@ const server = createServer(async (req, res) => {
   // Body: { gruender_id, regenerate?: boolean }. Idempotent: wenn schon ein
   // Token gesetzt ist, wird er unverändert zurückgegeben — sonst neu erzeugt.
   // Mit regenerate=true wird IMMER ein frischer Token vergeben; die alte URL
-  // läuft danach ins 401 (Token-Mismatch).
+  // läuft danach ins 404 (Token-Mismatch, 2944c #22).
   //
   // Aufgabe 193b (Audit 6.15, Befund 3): Eigentümer-Nachweis. Die Antwort gibt
   // den geheimen Feed-Token im Klartext zurück; die einzige Prüfung war die
@@ -16149,7 +16454,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_skew' }));
         return;
       }
-      const caldavSetCanonical = `caldav-enable|${spaceId}|${gruender_id}|${timestamp}`;
+      // 2944c #14: Die Aktion steht mit in der Signatur. Vorher war `regenerate`
+      // ungedeckt — wer einen „einschalten"-Auftrag abfing, konnte ihn mit
+      // regenerate=true abspielen und den Token des Gründers austauschen. Alte
+      // Clients (ohne Aktions-Teil) scheitern hier bewusst (fail-closed).
+      const caldavSetAction = regenerate === true ? 'regenerate' : 'keep';
+      const caldavSetCanonical = `caldav-enable|${spaceId}|${gruender_id}|${timestamp}|${caldavSetAction}`;
       const caldavSetJwk = gruender_public_key_jwk && typeof gruender_public_key_jwk === 'object' ? gruender_public_key_jwk : null;
       if (!(await verifyIdentityOwnership(gruender_id, signature, caldavSetCanonical, caldavSetJwk))) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -16171,6 +16481,13 @@ const server = createServer(async (req, res) => {
       if (Number(oeffentlich) !== 1) {
         res.writeHead(409, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'CalDAV-Feed nur für öffentliche Räume' }));
+        return;
+      }
+      // 2944c #14: Sequenz — ein abgefangenes „einschalten" schaltet einen
+      // inzwischen abgeschalteten Feed nicht wieder ein.
+      if (!claimCaldavTimestamp(spaceId, timestamp)) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'stale_timestamp' }));
         return;
       }
       let caldavToken = storedToken;
@@ -16232,6 +16549,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'nur der Gründer darf den CalDAV-Feed verwalten' }));
         return;
       }
+      // 2944c #14: dieselbe Sequenz wie beim Einschalten.
+      if (!claimCaldavTimestamp(spaceId, timestamp)) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'stale_timestamp' }));
+        return;
+      }
       db.run(`UPDATE public_spaces SET caldav_token = NULL WHERE space_id = ?`, [spaceId]);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -16245,34 +16568,41 @@ const server = createServer(async (req, res) => {
   // Aufgabe 1161: read-only Feed für Drittanbieter-Kalender-Apps (Apple, Google,
   // Thunderbird). Token-Lookup → Public-Flag-Check → ICS-Antwort. ETag aus
   // MAX(updated_at) — Drittanbieter darf mit If-None-Match 304 zurückbekommen.
-  // Bei Token-Mismatch (alte URL nach Regen): 401. Bei Toggle aus / privatem
-  // Raum: 404. Kein PROPFIND/REPORT — flacher GET, nichts weiter.
+  // Token-Mismatch (alte URL nach Regen), Toggle aus und privater Raum: alle
+  // gleich 404 (2944c #22, vorher 401 beim Mismatch — verriet „Feed an").
+  // Kein PROPFIND/REPORT — flacher GET, nichts weiter.
   const icsMatch = (req.method === 'GET' || req.method === 'HEAD') && req.url?.match(/^\/spaces\/([^/]+)\/calendar\.ics(\?.*)?$/);
   if (icsMatch) {
     try {
       const spaceId = decodeURIComponent(icsMatch[1]);
       const url = new URL(req.url, `http://localhost:${PORT}`);
       const token = url.searchParams.get('token') ?? '';
+      // 2944c #22: jede Absage dieser Adresse ist dieselbe Antwort (404, gleiche
+      // Header) — ob Haus, Feed oder Token fehlen, ist von außen nicht zu sehen.
       if (!/^[a-f0-9]{16,128}$/.test(token)) {
-        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'private, no-store' });
         res.end('not found');
         return;
       }
       const spaceRows = db.exec(`SELECT name, caldav_token, oeffentlich FROM public_spaces WHERE space_id = ?`, [spaceId]);
       if (!spaceRows.length || !spaceRows[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'private, no-store' });
         res.end('not found');
         return;
       }
       const [spaceName, storedToken, oeffentlich] = spaceRows[0].values[0];
-      if (Number(oeffentlich) !== 1 || !storedToken) {
-        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      // 2944c #22: Falscher Token antwortet wie „Feed aus / kein Haus" (404) —
+      // vorher verriet ein 401, dass der Feed dieses Hauses an ist. Vergleich in
+      // fester Zeit über die Hashes (gleich lang, Inhalt nicht Zeichen für
+      // Zeichen erratbar).
+      const icsTokenOk = typeof storedToken === 'string' && storedToken.length > 0
+        && timingSafeEqual(
+          nodeCreateHash('sha256').update(storedToken, 'utf8').digest(),
+          nodeCreateHash('sha256').update(token, 'utf8').digest(),
+        );
+      if (Number(oeffentlich) !== 1 || !icsTokenOk) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'private, no-store' });
         res.end('not found');
-        return;
-      }
-      if (storedToken !== token) {
-        res.writeHead(401, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('invalid token');
         return;
       }
       const feedRows = db.exec(
@@ -16286,7 +16616,7 @@ const server = createServer(async (req, res) => {
       const latest = events.reduce((acc, e) => (e.updated_at && e.updated_at > acc ? e.updated_at : acc), '');
       const etag = '"' + (latest ? Buffer.from(latest).toString('base64').replace(/=+$/, '') : 'empty') + '"';
       if (req.headers['if-none-match'] === etag) {
-        res.writeHead(304, { ETag: etag });
+        res.writeHead(304, { ETag: etag, 'Cache-Control': 'private, no-store' });
         res.end();
         return;
       }
@@ -16295,7 +16625,9 @@ const server = createServer(async (req, res) => {
         'Content-Type': 'text/calendar; charset=utf-8',
         'Content-Disposition': `inline; filename="aregoland-${encodeURIComponent(spaceId)}.ics"`,
         ETag: etag,
-        'Cache-Control': 'public, max-age=300',
+        // 2944c #22: Die URL trägt den geheimen Token — kein geteilter Cache
+        // (Proxy/CDN) darf die Antwort unter ihr ablegen.
+        'Cache-Control': 'private, no-store',
       };
       if (latest) headers['Last-Modified'] = new Date(latest).toUTCString();
       if (req.method === 'HEAD') {
@@ -24816,9 +25148,10 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'parent_id, child_id, space_id, signature, timestamp erforderlich' }));
         return;
       }
-      // Timestamp-Validierung (max 5 Min alt)
+      // Timestamp-Validierung (max 5 Min alt). 2944c #22: unlesbarer Zeitstempel
+      // (NaN) fällt durch, statt die Frist zu umgehen.
       const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (tsAge > 5 * 60 * 1000) {
+      if (!Number.isFinite(tsAge) || tsAge > 5 * 60 * 1000) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
@@ -24827,11 +25160,23 @@ const server = createServer(async (req, res) => {
       // hängt mit im signierten String (gleiche Reihenfolge wie Client + Kind:
       // child + Art + space + Zeit + Ciphertext) — nicht mehr austauschbar.
       // Der leere Ciphertext ('') zählt mit.
+      // 2944c #22: verifyIdentityOwnership mit dem mitgeschickten, selbst-
+      // zertifizierenden parent_public_key_jwk (Fingerabdruck == parent_id) —
+      // vorher nur der Live-Schlüssel, also 403, sobald die WS des Verwalters
+      // gerade nicht stand (genau der Fall der Hold-und-Pull-Nachlieferung).
+      const calSubParentJwk = parent_public_key_jwk && typeof parent_public_key_jwk === 'object' ? parent_public_key_jwk : null;
       const dataToVerify = child_id + 'approve_calendar_sub' + space_id + timestamp + (space_name_encrypted ?? '');
-      const valid = await verifyEcdsaSignature(parent_id, signature, dataToVerify);
+      const valid = await verifyIdentityOwnership(parent_id, signature, dataToVerify, calSubParentJwk);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // 2944c #22: Wie die Kontakt-Freigabe (593a) — eine Verwalter-Freigabe
+      // darf nur ein EUDI-bestätigtes Gerät erteilen.
+      if (!isDeviceEudiVerified(parent_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
         return;
       }
       // Verwalter-Berechtigung prüfen — parent_id muss Verwalter des Kind-KONTOS
@@ -28657,9 +29002,16 @@ const server = createServer(async (req, res) => {
           res.end(JSON.stringify({ error: 'invalid_subscription' }));
           return;
         }
+        // 2944d #6: nur bekannte Push-Dienste (https, Standard-Port) — sonst
+        // schickte der Server später Requests an eine frei gewählte Adresse.
+        if (!isAllowedPushEndpoint(sub.endpoint)) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'endpoint_not_allowed' }));
+          return;
+        }
       }
       const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (tsAge > 5 * 60 * 1000) {
+      if (!Number.isFinite(tsAge) || tsAge > 5 * 60 * 1000) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
@@ -29723,15 +30075,30 @@ const server = createServer(async (req, res) => {
   // Termin-Inhalt. Der Reminder-Ticker schickt zur Fälligkeit ein Wecksignal.
   if (req.method === 'POST' && req.url === '/push/reminders') {
     try {
-      const body = await readBody(req);
-      const { device_id, reminders, signature, timestamp } = JSON.parse(body);
+      // 2944d #18: 500 Einträge als doppelt kodierter JSON-String brauchen mehr
+      // als die 8-KiB-Vorgabe; zu groß → 413 statt eines nackten 500.
+      let body;
+      try {
+        body = await readBody(req, REMINDERS_MAX_BODY_BYTES);
+      } catch (e) {
+        if (e?.code === 'body_too_large') {
+          res.writeHead(413, { 'Content-Type': 'application/json', 'Connection': 'close' });
+          res.end(JSON.stringify({ error: 'body_too_large', max_bytes: REMINDERS_MAX_BODY_BYTES }));
+          return;
+        }
+        throw e;
+      }
+      const { device_id, reminders, signature, timestamp, public_key_jwk } = JSON.parse(body);
       if (!device_id || typeof reminders !== 'string' || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
         return;
       }
-      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (tsAge > 5 * 60 * 1000) {
+      // 2944d #21: ein unlesbarer Zeitstempel ergab NaN, und `NaN > 5 min` ist
+      // falsch — der Auftrag lief ohne Frist durch.
+      const sentAt = new Date(timestamp).getTime();
+      const tsAge = Math.abs(Date.now() - sentAt);
+      if (!Number.isFinite(tsAge) || tsAge > 5 * 60 * 1000) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
@@ -29747,7 +30114,12 @@ const server = createServer(async (req, res) => {
         return;
       }
       // Signatur über die exakt empfangene reminders-Zeichenkette (wie /push/register über token).
-      const valid = await verifyEcdsaSignature(device_id, signature, device_id + reminders + timestamp);
+      // 2944d #21: verifyIdentityOwnership statt verifyEcdsaSignature — mit
+      // mitgeschicktem, selbst-zertifizierendem public_key_jwk gelingt die
+      // Prüfung auch ohne offene WS (sonst 403, sobald der Sync vor dem WS lief).
+      // Ohne public_key_jwk bleibt es beim Live-Schlüssel wie bisher.
+      const remindersJwk = public_key_jwk && typeof public_key_jwk === 'object' ? public_key_jwk : null;
+      const valid = await verifyIdentityOwnership(device_id, signature, device_id + reminders + timestamp, remindersJwk);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -29777,12 +30149,35 @@ const server = createServer(async (req, res) => {
         clean.push({ id, fireAt });
       }
       // Voll-Ersatz der Reminder dieses Nutzers (idempotenter Sync).
-      db.run(`DELETE FROM reminder_schedule WHERE device_id = ?`, [device_id]);
-      for (const c of clean) {
-        db.run(
-          `INSERT OR REPLACE INTO reminder_schedule (device_id, reminder_id, fire_at) VALUES (?, ?, ?)`,
-          [device_id, c.id, c.fireAt]
-        );
+      // 2944d #21: nur, wenn dieser Satz jünger ist als der zuletzt angenommene
+      // (signierter Zeitstempel = Sequenz je Gerät). Ein überholter Parallel-
+      // Sync oder ein Replay in der 5-Minuten-Frist ersetzt keinen neueren
+      // Stand mehr → 409; die App schickt beim nächsten Anlass ihren aktuellen
+      // Satz mit frischem Zeitstempel. Prüfen und Ersetzen in EINER Transaktion
+      // (mehrere Prozesse teilen die Datei).
+      let stale = false;
+      db.run('BEGIN IMMEDIATE');
+      try {
+        const lastRows = db.exec(`SELECT last_ts FROM reminder_sync_state WHERE device_id = ?`, [device_id]);
+        const lastTs = lastRows.length && lastRows[0].values.length ? Number(lastRows[0].values[0][0]) : 0;
+        if (sentAt <= lastTs) {
+          stale = true;
+        } else {
+          db.run(`DELETE FROM reminder_schedule WHERE device_id = ?`, [device_id]);
+          for (const c of clean) {
+            db.run(
+              `INSERT OR REPLACE INTO reminder_schedule (device_id, reminder_id, fire_at) VALUES (?, ?, ?)`,
+              [device_id, c.id, c.fireAt]
+            );
+          }
+          db.run(`INSERT OR REPLACE INTO reminder_sync_state (device_id, last_ts) VALUES (?, ?)`, [device_id, sentAt]);
+        }
+        db.run('COMMIT');
+      } catch (e) { try { db.run('ROLLBACK'); } catch {} throw e; }
+      if (stale) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'stale_sync' }));
+        return;
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, count: clean.length }));

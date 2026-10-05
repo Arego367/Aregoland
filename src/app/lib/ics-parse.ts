@@ -7,13 +7,17 @@
  *
  * Nachgebaut ist NUR, was der Kalender wirklich auswertet: `VEVENT` mit
  * `DTSTART`, `DTEND`/`DURATION`, `UID`, `SUMMARY`, `DESCRIPTION`, `LOCATION`,
- * `RRULE` und `EXDATE`. Alles andere (Aufgaben, Journale, Alarme, Freibusy,
+ * `RRULE`, `EXDATE`, `RECURRENCE-ID` (geänderter Einzeltermin einer Serie) und
+ * `STATUS` (abgesagt). Alles andere (Aufgaben, Journale, Alarme, Freibusy,
  * Zeitzonen-Definitionen) wird überlesen — was der Kalender nicht anzeigt, muss
  * auch nicht gelesen werden.
  *
- * ZEITZONEN: `TZID` wird bewusst ignoriert, alle Zeiten gelten als Ortszeit
+ * ZEITZONEN: `TZID` wird bewusst ignoriert, solche Zeiten gelten als Ortszeit
  * (Wand-Uhr-Werte, so wie sie in der Datei stehen). Das ist genau das Verhalten
  * von vorher — die frühere Fassung hat es auch so gemacht und im Kopf vermerkt.
+ * Eine UTC-Zeit (`…Z`) dagegen ist eindeutig und wird in die Ortszeit dieses
+ * Geräts umgerechnet (Audit 2912 / 2944b #18) — sonst stünde ein Termin um
+ * 08:00Z in Berlin um 08:00 statt um 10:00.
  *
  * FREMDE DATEI = UNGEPRÜFTE EINGABE. Eine .ics-Datei kommt von außen (Google,
  * Outlook, Apple, irgendein Server). Darum:
@@ -46,13 +50,37 @@ export type IcsEvent = {
   rrule?: string;
   /** Ausnahme-Termine, als Datums-Werte. */
   exdates: IcsTime[];
+  /**
+   * `RECURRENCE-ID`: dieser Block ist ein geänderter (oder abgesagter)
+   * Einzeltermin der Serie mit derselben UID — der Wert ist das URSPRÜNGLICHE
+   * Datum des Vorkommens.
+   */
+  recurrenceId?: IcsTime;
+  /** `STATUS` in Großbuchstaben (`CONFIRMED`, `TENTATIVE`, `CANCELLED`). */
+  status?: string;
+};
+
+/** Ergebnis von {@link parseIcsFile}: die Termine plus „es waren mehr". */
+export type IcsParseResult = {
+  events: IcsEvent[];
+  /** Die Datei hatte mehr als {@link MAX_EVENTS} Termine — der Rest fehlt. */
+  truncated: boolean;
 };
 
 // Obergrenzen gegen bösartige oder kaputte Dateien. Ein echter Jahres-Export
 // bleibt weit darunter; die Datei-Größe deckelt zusätzlich der Aufrufer.
 const MAX_LINES = 200_000;
-const MAX_EVENTS = 5_000;
+export const MAX_EVENTS = 5_000;
 const MAX_EXDATES_PER_EVENT = 2_000;
+/**
+ * Längen-Grenzen je Feld. Ein echter Titel/Ort bleibt weit darunter, eine
+ * Beschreibung auch; was darüber liegt, wird abgeschnitten (Text) bzw.
+ * verworfen (UID/RRULE — ein halber Bezeichner wäre ein falscher).
+ */
+const MAX_SHORT_TEXT = 1_000;
+const MAX_LONG_TEXT = 20_000;
+const MAX_UID = 1_000;
+const MAX_RRULE = 1_000;
 
 /**
  * Gefaltete Zeilen wieder zusammensetzen (RFC 5545 §3.1): eine Zeile, die mit
@@ -144,27 +172,51 @@ function unescapeText(value: string): string {
   return out;
 }
 
+/** Tage im Monat (month 1–12), auch für die Jahre 0..99 richtig. */
+function daysInMonth(year: number, month: number): number {
+  const d = new Date(0);
+  d.setUTCFullYear(year, month, 0);
+  return d.getUTCDate();
+}
+
 /**
  * Datum bzw. Datum-Zeit lesen: `20260811`, `20260811T101500` oder
- * `20260811T101500Z`. Das abschließende `Z` (also UTC) wird wie jede Zeitzone
- * ignoriert — siehe Kopf-Hinweis.
+ * `20260811T101500Z`. Eine Zeit mit `Z` ist UTC und wird in die Ortszeit
+ * dieses Geräts umgerechnet; ohne `Z` (auch mit TZID) gilt sie als Wand-Uhr —
+ * siehe Kopf-Hinweis. Ein Tag, den es im Monat nicht gibt (31.02.), ist ungültig.
  *
  * `null` bei allem, was nicht passt; der Aufrufer lässt das Feld dann weg.
  */
 export function parseIcsTime(value: string, forceDate = false): IcsTime | null {
   const v = value.trim();
-  const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})Z?)?$/.exec(v);
+  const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/i.exec(v);
   if (!m) return null;
   const year = Number(m[1]);
   const month = Number(m[2]);
   const day = Number(m[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) return null;
 
   const hasTime = m[4] !== undefined && !forceDate;
   const hour = hasTime ? Number(m[4]) : 0;
   const minute = hasTime ? Number(m[5]) : 0;
   const second = hasTime ? Number(m[6]) : 0;
   if (hour > 23 || minute > 59 || second > 60) return null; // 60 = Schaltsekunde
+
+  if (hasTime && m[7]) {
+    // UTC → Ortszeit. setUTCFullYear statt Date.UTC: hält die Jahre 0..99.
+    const d = new Date(0);
+    d.setUTCFullYear(year, month - 1, day);
+    d.setUTCHours(hour, minute, Math.min(second, 59), 0);
+    return {
+      year: d.getFullYear(),
+      month: d.getMonth() + 1,
+      day: d.getDate(),
+      hour: d.getHours(),
+      minute: d.getMinutes(),
+      second: d.getSeconds(),
+      isDate: false,
+    };
+  }
 
   return { year, month, day, hour, minute, second, isDate: !hasTime };
 }
@@ -184,19 +236,32 @@ export function parseIcsDuration(value: string): number | null {
   return sign === "-" ? -total : total;
 }
 
-/** Zeit plus Sekunden — über echte Datums-Rechnung, damit Monatswechsel stimmen. */
+/**
+ * Zeit plus Sekunden — als Wand-Uhr gerechnet (UTC-Felder, keine Zeitzone).
+ * Über die lokale Uhr gerechnet verschob die Zeitumstellung jede Dauer: `P2D`
+ * über die Oktober-Nacht ergab in Berlin einen Tag plus 23 Stunden, also einen
+ * Tag zu früh (2944b #10). Die Datei meint Kalendertage, nicht Stunden.
+ */
 function addSeconds(time: IcsTime, seconds: number): IcsTime {
-  const d = new Date(time.year, time.month - 1, time.day, time.hour, time.minute, time.second);
+  const d = new Date(0);
+  d.setUTCFullYear(time.year, time.month - 1, time.day);
+  d.setUTCHours(time.hour, time.minute, time.second, 0);
   d.setTime(d.getTime() + seconds * 1000);
   return {
-    year: d.getFullYear(),
-    month: d.getMonth() + 1,
-    day: d.getDate(),
-    hour: d.getHours(),
-    minute: d.getMinutes(),
-    second: d.getSeconds(),
+    year: d.getUTCFullYear(),
+    month: d.getUTCMonth() + 1,
+    day: d.getUTCDate(),
+    hour: d.getUTCHours(),
+    minute: d.getUTCMinutes(),
+    second: d.getUTCSeconds(),
     isDate: time.isDate,
   };
+}
+
+/** Text-Feld lesen und auf seine Höchstlänge kürzen. */
+function textField(value: string, max: number): string {
+  const text = unescapeText(value);
+  return text.length > max ? text.slice(0, max) : text;
 }
 
 /**
@@ -208,9 +273,19 @@ function addSeconds(time: IcsTime, seconds: number): IcsTime {
  * kaputten Zeilen werden übersprungen.
  */
 export function parseIcsEvents(text: string): IcsEvent[] {
+  return parseIcsFile(text).events;
+}
+
+/**
+ * Wie {@link parseIcsEvents}, sagt aber zusätzlich, ob die Datei mehr als
+ * {@link MAX_EVENTS} Termine hatte — der Import zeigt das, statt still nur
+ * einen Teil zu übernehmen.
+ */
+export function parseIcsFile(text: string): IcsParseResult {
   const lines = unfold(text);
 
   const events: IcsEvent[] = [];
+  let truncated = false;
   let sawCalendarMarker = false;
   let current: IcsEvent | null = null;
   /** Tiefe INNERHALB eines VEVENT (VALARM & Co. werden übersprungen). */
@@ -227,8 +302,9 @@ export function parseIcsEvents(text: string): IcsEvent[] {
       if (block === "VCALENDAR" || block === "VEVENT") sawCalendarMarker = true;
       if (current) {
         nestedDepth++; // z.B. VALARM in einem VEVENT
-      } else if (block === "VEVENT" && events.length < MAX_EVENTS) {
-        current = { exdates: [] };
+      } else if (block === "VEVENT") {
+        if (events.length < MAX_EVENTS) current = { exdates: [] };
+        else truncated = true;
       }
       continue;
     }
@@ -249,18 +325,28 @@ export function parseIcsEvents(text: string): IcsEvent[] {
     if (!current || nestedDepth > 0) continue;
 
     switch (name) {
-      case "UID":
-        current.uid = unescapeText(value);
+      case "UID": {
+        const uid = unescapeText(value);
+        if (uid.length <= MAX_UID) current.uid = uid;
         break;
+      }
       case "SUMMARY":
-        current.summary = unescapeText(value);
+        current.summary = textField(value, MAX_SHORT_TEXT);
         break;
       case "DESCRIPTION":
-        current.description = unescapeText(value);
+        current.description = textField(value, MAX_LONG_TEXT);
         break;
       case "LOCATION":
-        current.location = unescapeText(value);
+        current.location = textField(value, MAX_SHORT_TEXT);
         break;
+      case "STATUS":
+        current.status = value.trim().toUpperCase();
+        break;
+      case "RECURRENCE-ID": {
+        const t = parseIcsTime(value, params.get("VALUE")?.toUpperCase() === "DATE");
+        if (t) current.recurrenceId = t;
+        break;
+      }
       case "DTSTART": {
         const t = parseIcsTime(value, params.get("VALUE")?.toUpperCase() === "DATE");
         if (t) current.start = t;
@@ -283,7 +369,7 @@ export function parseIcsEvents(text: string): IcsEvent[] {
       }
       case "RRULE":
         // Roh übernehmen — der Kalender reicht die Regel unverändert weiter.
-        if (value.trim()) current.rrule = value.trim();
+        if (value.trim() && value.trim().length <= MAX_RRULE) current.rrule = value.trim();
         break;
       case "EXDATE": {
         const forceDate = params.get("VALUE")?.toUpperCase() === "DATE";
@@ -313,5 +399,5 @@ export function parseIcsEvents(text: string): IcsEvent[] {
     delete withDuration.durationSeconds;
   }
 
-  return events;
+  return { events, truncated };
 }

@@ -21,13 +21,16 @@ const BODY_VARIANTS_PER_BUCKET = 2;
 
 export type NudgeAgeBucket = "fresh" | "medium" | "old";
 
-function ageInDays(task: Task, now: Date): number {
+/** Was der Nudge von der Aufgabe braucht — der Plan speichert nur das (2944d #17). */
+export type NudgeTask = Pick<Task, "id" | "title" | "createdAt">;
+
+function ageInDays(task: NudgeTask, now: Date): number {
   const created = new Date(task.createdAt);
   const ms = now.getTime() - created.getTime();
   return Math.max(0, Math.floor(ms / (24 * 60 * 60 * 1000)));
 }
 
-export function nudgeAgeBucket(task: Task, now: Date = new Date()): NudgeAgeBucket {
+export function nudgeAgeBucket(task: NudgeTask, now: Date = new Date()): NudgeAgeBucket {
   const days = ageInDays(task, now);
   if (days < FRESH_THRESHOLD_DAYS) return "fresh";
   if (days < OLD_THRESHOLD_DAYS) return "medium";
@@ -51,14 +54,15 @@ function bucketSuffix(bucket: NudgeAgeBucket): string {
  * Title ist stabil pro Task (wechselt nicht jeden Tag), Body wechselt täglich
  * im 2er-Pool je Alters-Bucket.
  */
-export function getTaskNudgeCopy(task: Task, dayKey: string, now: Date = new Date()): NudgeCopy {
+export function getTaskNudgeCopy(task: NudgeTask, dayKey: string, now: Date = new Date()): NudgeCopy {
   const bucket = nudgeAgeBucket(task, now);
   const titleIdx = (hashCode(task.id) % TITLE_VARIANTS) + 1;
   const bodyIdx = (hashCode(`${task.id}|${dayKey}`) % BODY_VARIANTS_PER_BUCKET) + 1;
   const titleKey = `tasks.nudge.title${titleIdx}`;
   const bodyKey = `tasks.nudge.body${bucketSuffix(bucket)}${bodyIdx}`;
   return {
+    // Ohne HTML-Escaping: der Text geht in eine Meldung, nicht ins DOM.
     title: i18n.t(titleKey),
-    body: i18n.t(bodyKey, { title: task.title }),
+    body: i18n.t(bodyKey, { title: task.title, interpolation: { escapeValue: false } }),
   };
 }

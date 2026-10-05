@@ -103,9 +103,9 @@ object RemindersStore {
     @JvmOverloads
     fun due(ctx: Context, now: Long, allowSlack: Boolean = true): List<Due> {
         val entries = readEntries(ctx, "due") ?: return emptyList()
-        val firedUntil = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getLong(KEY_FIRED_UNTIL, 0L)
-        return ReminderDueLogic.due(entries, firedUntil, now, allowSlack)
+        return ReminderDueLogic.due(entries, firedUntil(ctx, now), now, allowSlack) {
+            QuietHoursStore.quietEndAt(ctx, it)
+        }
             .map { Due(it.id, it.title, it.body, it.target, it.fireAt) }
     }
 
@@ -151,11 +151,25 @@ object RemindersStore {
      * eine knappe, gedrosselte Ressource — hunderte gleichzeitig zu stellen wäre
      * unzuverlässiger als eine Kette, bei der jeder Wecker den nächsten setzt.
      */
-    fun nextPending(ctx: Context): Long? {
+    fun nextPending(ctx: Context, now: Long = System.currentTimeMillis()): Long? {
         val entries = readEntries(ctx, "nextPending") ?: return null
-        val firedUntil = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getLong(KEY_FIRED_UNTIL, 0L)
-        return ReminderDueLogic.nextPending(entries, firedUntil)
+        return ReminderDueLogic.nextPending(entries, firedUntil(ctx, now), now) {
+            QuietHoursStore.quietEndAt(ctx, it)
+        }
+    }
+
+    /**
+     * The watermark, corrected if the clock was ahead when it was written
+     * (2944d #9, [ReminderDueLogic.sanitizeFiredUntil]). The correction is
+     * stored, so the ordinary "never runs backwards" in [markFired] holds again
+     * from here on.
+     */
+    private fun firedUntil(ctx: Context, now: Long): Long {
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val stored = prefs.getLong(KEY_FIRED_UNTIL, 0L)
+        val sane = ReminderDueLogic.sanitizeFiredUntil(stored, now)
+        if (sane != stored) prefs.edit().putLong(KEY_FIRED_UNTIL, sane).apply()
+        return sane
     }
 
     /**
@@ -165,7 +179,9 @@ object RemindersStore {
      */
     fun markFired(ctx: Context, upTo: Long) {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (upTo <= prefs.getLong(KEY_FIRED_UNTIL, 0L)) return
-        prefs.edit().putLong(KEY_FIRED_UNTIL, upTo).apply()
+        // 2944d #9: never more than the slack ahead of the clock.
+        val capped = ReminderDueLogic.cappedWatermark(upTo, System.currentTimeMillis())
+        if (capped <= prefs.getLong(KEY_FIRED_UNTIL, 0L)) return
+        prefs.edit().putLong(KEY_FIRED_UNTIL, capped).apply()
     }
 }

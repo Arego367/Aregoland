@@ -16,7 +16,10 @@ export const INTERNAL_CONTROL_TYPES: ReadonlySet<string> = new Set([
   'device_roster', 'profile_share',
   'calendar_invite', 'calendar_invite_cancel', 'calendar_rsvp',
   'calendar_proposal', 'calendar_proposal_response',
-  'slot_request', 'slot_response', 'event_alternative_proposal',
+  'slot_request', 'slot_response', 'slot_withdraw', 'event_alternative_proposal',
+  // 2944e #23: die Rückholung (901/901b/901c) — fiel ihr Umschlag-Typ weg,
+  // stand das Paket als rohes JSON im Chat.
+  'history_restore_request', 'history_restore_chunk', 'calendar_resync_offer',
   'booking_relay', 'absence_relay',
   'task_invite', 'task_status_update', 'task_list_invite', 'task_list_item_status',
   'task_list_invite_revoke', 'task_invite_revoke', 'task_invite_decline',

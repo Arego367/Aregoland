@@ -21,6 +21,16 @@
  *   dasselbe ab, überleben beide Namen (Vereinigungs-Merge), und die Ansicht
  *   zeigt „Doppelkauf?".
  *
+ * Gekauft + Löschen (step-f #4): der Kauf-Haken hebt `updatedAt` NICHT — er hat
+ * seinen eigenen Anker (`boughtBy[].at`, Vereinigungs-Merge). Sonst gewann ein
+ * Haken um t2 per LWW gegen eine Löschung um t1 auf einem anderen Gerät und belebte
+ * den Eintrag wieder. Ein manueller Eintrag bleibt gelöscht, sobald eine Seite ihn
+ * gelöscht hat (es gibt kein Wieder-Aufnehmen eines manuellen Eintrags).
+ *
+ * „Erledigtes aufräumen" (`clearBoughtItems`) vermerkt `clearedAt`: die
+ * Neuberechnung belebt eine weggeräumte Rezept-Zeile nur, wenn danach ein Essen
+ * geplant wurde, das die Zutat braucht.
+ *
  * Speicher/Sync: DREI Töpfe am gemeinsamen Daten-Verteiler (sync-engine.ts) für
  * die EIGENEN Geräte — die Einträge (`aregoland_shopping_items`, feld-bewusster
  * Merge), die Vorrats-Namen (`aregoland_shopping_pantry`, LWW) und der Haushalts-
@@ -61,7 +71,7 @@ import {
   syncUpsert,
   syncRemove,
 } from "@/app/lib/sync-engine";
-import { dropLocal, listLocalKeys, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
+import { dropLocal, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
 
 export const SHOPPING_ITEMS_KEY = localKey("aregoland_shopping_items", { travels: "pot", pot: "shopping_item" });
 export const SHOPPING_PANTRY_KEY = localKey("aregoland_shopping_pantry", { travels: "pot", pot: "shopping_pantry" });
@@ -209,10 +219,40 @@ export function mergeBought(a: ShoppingBought[], b: ShoppingBought[]): ShoppingB
  * `boughtBy` wird IMMER vereinigt (`mergeBought`) — sonst würde ein LWW-Sieger
  * den Kauf-Vermerk der Gegenseite verschlucken und der Doppelkauf-Hinweis nie
  * feuern.
+ *
+ * Löschen gewinnt beim MANUELLEN Eintrag immer: er kann nicht wieder aufgenommen
+ * werden, ein „lebender" Stand mit neuerem `updatedAt` ist also nie ein gewolltes
+ * Zurückholen, sondern ein Nachzügler (Name geändert, bei älteren Geräten auch ein
+ * Haken). Eine Rezept-Zeile darf dagegen legitim wiederbelebt werden (die
+ * Neuberechnung) — dort bleibt es beim LWW. `clearedAt` wandert nur vorwärts.
  */
 export function mergeShoppingItem(local: ShoppingItem, incoming: ShoppingItem): ShoppingItem {
   const base = (incoming.updatedAt ?? "") > (local.updatedAt ?? "") ? incoming : local;
-  return { ...base, boughtBy: mergeBought(local.boughtBy ?? [], incoming.boughtBy ?? []) };
+  const merged: ShoppingItem = { ...base, boughtBy: mergeBought(local.boughtBy ?? [], incoming.boughtBy ?? []) };
+  const clearedAt = laterOf(local.clearedAt, incoming.clearedAt);
+  if (clearedAt) merged.clearedAt = clearedAt;
+  const manual = local.origin !== "recipe" || incoming.origin !== "recipe";
+  if (manual && (local.removed || incoming.removed)) merged.removed = true;
+  return merged;
+}
+
+function laterOf(a: string | undefined, b: string | undefined): string | undefined {
+  if (!a) return b || undefined;
+  if (!b) return a;
+  return a >= b ? a : b;
+}
+
+/**
+ * Jüngster Änderungs-Zeitpunkt eines Eintrags ÜBER ALLE Anker — `updatedAt` der
+ * skalaren Felder UND die Kauf-Haken (`boughtBy[].at`). Für den Verteiler
+ * (Historie, Nest, Wiederherstellungs-Angebot): ein Haken ist eine Änderung, auch
+ * wenn er `updatedAt` nicht mehr hebt. Der Merge selbst bleibt bei
+ * {@link mergeShoppingItem}.
+ */
+export function shoppingItemChangedAt(item: ShoppingItem): string {
+  let at = String(item.updatedAt ?? "");
+  for (const b of item.boughtBy ?? []) if (b && typeof b.at === "string" && b.at > at) at = b.at;
+  return at;
 }
 
 // ── CRUD (manuelle Einträge + Kauf-Haken) ─────────────────────────────────────
@@ -315,16 +355,43 @@ export function setBought(
     at,
     bought,
   };
+  // `updatedAt` bleibt stehen (step-f #4): der Haken hat seinen eigenen Anker
+  // (`at`). Hob er `updatedAt`, gewann er per LWW gegen eine Löschung auf einem
+  // anderen Gerät und holte den Eintrag zurück.
   const next: ShoppingItem = {
     ...cur,
     boughtBy: mergeBought(cur.boughtBy ?? [], [mark]),
-    updatedAt: nowIso(),
   };
   items[idx] = next;
   if (!saveShoppingItems(items)) return cur;
   syncUpsert(POT_SHOPPING_ITEM, next);
   announceShoppingList();
   return next;
+}
+
+/**
+ * „Erledigtes aufräumen": alle gekauften, noch sichtbaren Einträge in EINEM Zug als
+ * Grabstein wegräumen und `clearedAt` vermerken. Der Vermerk hält eine Rezept-Zeile
+ * draußen, solange der Essensplan sie nur für schon geplante Essen braucht — die
+ * Neuberechnung holt sie erst für ein danach geplantes Essen zurück. Liefert die
+ * Zahl der weggeräumten Einträge; 0 auch, wenn nichts abgelegt werden konnte.
+ */
+export function clearBoughtItems(): number {
+  const items = loadShoppingItems();
+  const now = nowIso();
+  const toSync: ShoppingItem[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (it.removed || !isBought(it)) continue;
+    const next: ShoppingItem = { ...it, removed: true, clearedAt: now, updatedAt: now };
+    items[i] = next;
+    toSync.push(next);
+  }
+  if (toSync.length === 0) return 0;
+  if (!saveShoppingItems(items)) return 0;
+  for (const it of toSync) syncUpsert(POT_SHOPPING_ITEM, it);
+  announceShoppingList();
+  return toSync.length;
 }
 
 // ── Vorrat („hab ich immer da") ───────────────────────────────────────────────
@@ -415,6 +482,8 @@ interface NeededIngredient {
   store?: string;
   amount?: string;
   recipeRefs: { recipeName: string; count: number }[];
+  /** Jüngster Anlege-Zeitpunkt der Essen, die diese Zutat brauchen (gegen `clearedAt`). */
+  plannedAt: string;
 }
 
 /**
@@ -434,17 +503,22 @@ export function computeNeededIngredients(
 
   // Wie oft ist jedes Rezept ab heute geplant? + stabile Reihenfolge der Rezepte.
   const plannedCount = new Map<string, number>();
+  // Wann wurde das jüngste dieser Essen angelegt? (`clearedAt`-Vergleich)
+  const plannedAtOf = new Map<string, string>();
   const orderedRecipeIds: string[] = [];
   for (const m of meals) {
     if (m.date < today || !m.recipeId || !recipeById.has(m.recipeId)) continue;
     if (!plannedCount.has(m.recipeId)) orderedRecipeIds.push(m.recipeId);
     plannedCount.set(m.recipeId, (plannedCount.get(m.recipeId) ?? 0) + 1);
+    const at = String(m.createdAt || m.updatedAt || "");
+    if (at > (plannedAtOf.get(m.recipeId) ?? "")) plannedAtOf.set(m.recipeId, at);
   }
 
   const byKey = new Map<string, NeededIngredient>();
   for (const rid of orderedRecipeIds) {
     const recipe = recipeById.get(rid)!;
     const count = plannedCount.get(rid) ?? 0;
+    const plannedAt = plannedAtOf.get(rid) ?? "";
     for (const ing of recipe.ingredients ?? []) {
       const nm = (ing.name ?? "").trim();
       if (!nm) continue;
@@ -454,9 +528,10 @@ export function computeNeededIngredients(
       const thisAmount = ing.amount?.trim() || undefined;
       let ni = byKey.get(key);
       if (!ni) {
-        ni = { key, name: nm, store: thisStore, amount: thisAmount, recipeRefs: [] };
+        ni = { key, name: nm, store: thisStore, amount: thisAmount, recipeRefs: [], plannedAt };
         byKey.set(key, ni);
       } else {
+        if (plannedAt > ni.plannedAt) ni.plannedAt = plannedAt;
         if (!ni.store && thisStore) ni.store = thisStore;
         // Mehrdeutige Menge (zwei Rezepte, andere Angabe) → weglassen; der Zähler
         // trägt die „wie viel"-Info.
@@ -475,6 +550,9 @@ export function computeNeededIngredients(
  * Projektions-Kette Kochbuch → Essensplan → Einkaufsliste ein): fehlende Zeilen
  * anlegen, bestehende Rezept-Zeilen aktualisieren (Kauf-Zustand `boughtBy`
  * bleibt), nicht mehr benötigte Rezept-Zeilen als `removed`-Grabstein entfernen.
+ * Eine per „Erledigtes aufräumen" weggeräumte Zeile (`clearedAt`) gilt nur als
+ * benötigt, wenn ein Essen, das sie braucht, NACH dem Aufräumen angelegt wurde —
+ * sonst käme das schon Gekaufte bei der nächsten Neuberechnung zurück.
  * Manuelle Einträge und bereits gekaufte Rezept-Zeilen bleiben unangetastet.
  * Idempotent: schreibt/sendet nur echte Änderungen (kein Sync-Lärm bei
  * unverändertem Plan).
@@ -492,7 +570,12 @@ export function reconcileFromMealPlan(): void {
   const recipes = loadRecipes();
   const pantry = new Set(loadPantry().map((p) => p.id));
   const today = todayIso();
-  const needed = computeNeededIngredients(meals, recipes, pantry, today);
+  // Weggeräumtes (`clearedAt`) zählt nur für danach geplante Essen als benötigt.
+  const clearedAtById = new Map(items.filter((x) => x.clearedAt).map((x) => [x.id, x.clearedAt!] as const));
+  const needed = computeNeededIngredients(meals, recipes, pantry, today).filter((ni) => {
+    const cleared = clearedAtById.get(recipeItemId(ni.key));
+    return !cleared || ni.plannedAt > cleared;
+  });
   const neededByKey = new Map(needed.map((n) => [n.key, n] as const));
 
   const me = myDeviceId();
@@ -557,6 +640,16 @@ export function reconcileFromMealPlan(): void {
           removed: undefined,
           updatedAt: now,
         };
+        // Weggeräumt und für ein NEUES Essen zurück: der alte Kauf gilt nicht für
+        // dieses Essen — die Haken werden zurückgenommen (per Gerät, `at` strikt
+        // darüber), sonst stünde die Zeile gleich wieder als gekauft da.
+        if (cur.removed && cur.clearedAt) {
+          next.boughtBy = (cur.boughtBy ?? []).map((b) => {
+            if (!b.bought) return b;
+            const at = b.at >= now ? new Date(Date.parse(b.at) + 1).toISOString() : now;
+            return { ...b, bought: false, at };
+          });
+        }
         items[idx] = next;
         changed = true;
         toSync.push(next);
@@ -756,6 +849,7 @@ function sanitizeItem(raw: any): ShoppingItem | null {
     boughtBy: sanitizeBought(raw.boughtBy),
     updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : nowIso(),
     removed: raw.removed === true ? true : undefined,
+    clearedAt: typeof raw.clearedAt === "string" && raw.clearedAt ? raw.clearedAt : undefined,
   };
 }
 
@@ -787,12 +881,21 @@ function sanitizeMembers(raw: unknown): ShoppingMember[] {
  * der Roster trägt nur das Gerät, von dem aus jemand aufgenommen wurde, und ein
  * Zweitgerät trägt sich nirgends selbst ein. Das Bootstrap-Bein bleibt
  * geräte-exakt — es steht auf einem mitgereisten Roster, nicht auf meinem.
+ *
+ * 2944f #1: DAS BOOTSTRAP-BEIN IST ENG. Vorher genügte ein mitgereister Roster
+ * „[Absender, ich]" — jeder Kontakt (auch ein von mir entferntes Mitglied)
+ * wurde damit aktives Mitglied und bekam meine ganze Liste. Jetzt:
+ *  - nur, solange ich SELBST keinen Haushalt habe (`isHouseholdShared`) — wer
+ *    schon einen hat, nimmt neue Mitglieder nur durch eigenes Aufnehmen auf;
+ *  - nie von einem Konto, das ich in meinem Roster entfernt habe (Grabstein).
+ * Dass nur Kontakte in den Roster kommen, sortiert der Empfangs-Zweig vorher.
  */
 export function isShoppingSenderMember(senderDeviceId: string, incomingMembers: ShoppingMember[]): boolean {
   if (!senderDeviceId) return false;
-  if (activeMembers().some(
-    (m) => m.deviceId === senderDeviceId || isSenderAccountProven(m.deviceId, senderDeviceId),
-  )) return true;
+  const sameAccount = (m: ShoppingMember) => m.deviceId === senderDeviceId || isSenderAccountProven(m.deviceId, senderDeviceId);
+  if (activeMembers().some(sameAccount)) return true;
+  if (loadShoppingMembers().some((m) => m.removed && sameAccount(m))) return false;
+  if (isHouseholdShared()) return false;
   const me = myDeviceId();
   const active = (incomingMembers ?? []).filter((m) => !m.removed).map((m) => m.deviceId);
   return !!me && active.includes(senderDeviceId) && active.includes(me);
@@ -903,20 +1006,24 @@ export function loadShoppingPending(roomId: string): ShoppingListPayload[] {
  *
  * 1445: `false` = die Fassung liegt NICHT dauerhaft in der Warteschlange. Der
  * abgelehnte Stand bleibt diese Sitzung über in Reichweite (Nachhol-Brett in
- * `local-store.ts`), und `listShoppingPendingRooms()` sieht den Raum weiter —
- * was nicht eingereiht werden konnte, gilt als nicht abgeschickt und wird
- * weiter versucht (**P16**).
+ * `local-store.ts`), und der zentrale Wieder-Online-Anstoß
+ * (`getRoomsWithPending` in `chats.ts`, Präfix in `ROOM_PENDING_PREFIXES`) sieht
+ * den Raum weiter — was nicht eingereiht werden konnte, gilt als nicht
+ * abgeschickt und wird weiter versucht (**P16**).
  */
 export function addShoppingPending(roomId: string, payload: ShoppingListPayload): boolean {
   return writeLocalList(shoppingPendingKey(roomId), [payload]);
 }
 
-export function removeShoppingPending(roomId: string): void {
+/**
+ * Austragen nach dem Nachreichen. Mit `sent` (die gerade verschickten Fassungen)
+ * nur, wenn die Warteschlange noch GENAU das enthält — eine neuere Fassung, die
+ * während des (asynchronen) Sendens eingereiht wurde, bleibt liegen und reist
+ * beim nächsten Anstoß (2945 step-i). Ohne `sent`: bedingungslos.
+ */
+export function removeShoppingPending(roomId: string, sent?: ShoppingListPayload[]): void {
+  if (sent && JSON.stringify(loadShoppingPending(roomId)) !== JSON.stringify(sent)) return;
   dropLocal(SHOPPING_PENDING_PREFIX + roomId);
-}
-
-export function listShoppingPendingRooms(): string[] {
-  return listLocalKeys(SHOPPING_PENDING_PREFIX).map((key) => key.slice(SHOPPING_PENDING_PREFIX.length));
 }
 
 // ── Registrierung am Verteiler ───────────────────────────────────────────────
@@ -931,7 +1038,9 @@ export function initShoppingListSync(): void {
   registerSyncPot<ShoppingItem>({
     pot: POT_SHOPPING_ITEM,
     idOf: (i) => String(i.id ?? ""),
-    updatedAtOf: (i) => String(i.updatedAt ?? ""),
+    // Haken heben `updatedAt` nicht mehr (step-f #4) — für Historie/Nest zählt
+    // trotzdem jede Änderung, darum der jüngste aller Anker.
+    updatedAtOf: (i) => shoppingItemChangedAt(i),
     applyUpsert(incoming) {
       const id = String(incoming.id ?? "");
       if (!id) return false;

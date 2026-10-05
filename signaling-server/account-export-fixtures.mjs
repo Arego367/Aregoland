@@ -73,6 +73,13 @@ export const EXPORT_FIXTURES = {
     anlegen: (db, k) => db.prepare(`INSERT INTO reminder_schedule (device_id, reminder_id, fire_at)
       VALUES (?, ?, ?)`).run(k.geraet, k.marke, Date.now() + 3600_000),
   },
+  reminder_sync_state: {
+    // Die Tabelle hat außer device_id nur den Zeitstempel. SQLite legt einen
+    // Text in einer INTEGER-Spalte als Text ab — die Marke reist also dort.
+    markeIn: 'last_ts',
+    anlegen: (db, k) => db.prepare(`INSERT OR REPLACE INTO reminder_sync_state (device_id, last_ts)
+      VALUES (?, ?)`).run(k.geraet, k.marke),
+  },
   device_revocation: {
     markeIn: 'signature',
     anlegen: (db, k) => db.prepare(`INSERT INTO device_revocation

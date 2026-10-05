@@ -15,7 +15,8 @@
  *   - Empfangene pending → „Annehmen" / „Ablehnen" / „Alternative vorschlagen"
  *     (Annehmen + Alternative öffnen SlotPickerModal; Ablehnen schickt
  *     direkt slot_response decline)
- *   - Gesendete pending → „Zurückziehen" (rein lokal — kein P2P-Paket)
+ *   - Gesendete pending → „Zurückziehen" (2944c #7: als `slot_withdraw` an den
+ *     Empfänger; eine noch wartende Anfrage geht danach nicht mehr hinaus)
  *   - Resolved → read-only-Anzeige
  *
  * „+ neue Anfrage" → öffnet das bestehende SlotRequestForm (Sub-Modal).
@@ -226,6 +227,14 @@ export default function SlotRequestManagerSheet({
 
   const handleWithdraw = (entry: OutboxSlotRequest) => {
     updateSlotOutboxStatus(entry.requestId, "withdrawn");
+    // 2944c #7: der Rückzug reist zum Empfänger. Vorher blieb er lokal — die
+    // geparkte Anfrage ging trotzdem hinaus, der Empfänger konnte zusagen, und
+    // seine Zusage verschluckte hier der `withdrawn`-Riegel.
+    window.dispatchEvent(
+      new CustomEvent("aregoland-send-slot-withdraw", {
+        detail: { requestId: entry.requestId, recipientDeviceId: entry.recipientDeviceId },
+      }),
+    );
     onChanged();
   };
 

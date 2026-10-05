@@ -58,6 +58,7 @@ import {
   effectiveTaskPriority,
   taskDependencies,
   isCalendarEventPast,
+  ownDeviceIds,
 } from "@/app/lib/tasks";
 import { buildRRule, parseRRule } from "@/app/lib/rrule";
 import { eventDatesInRange } from "@/app/lib/event-span";
@@ -391,13 +392,22 @@ export default function TaskEditorModal({
   // Inline-„+ Sub-Aufgabe"-Entwurf (1155b). Leerer String = Eingabe nicht aktiv.
   const [subDraft, setSubDraft] = useState<string>("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // „Ich" konto-weit (2944 e5): dieses Gerät und meine verknüpften. Am Zweitgerät
+  // steht meine Mitglieds-Zeile evtl. unter der Kennung des Erstgeräts — sie ist
+  // trotzdem ICH (kein Mitglied im Picker, Selbst-Teilnahme an).
+  const ownIds = useMemo(() => {
+    const own = ownDeviceIds();
+    if (myDeviceId) own.add(myDeviceId);
+    return own;
+  }, [myDeviceId]);
+  const isMine = (id: string | undefined) => !!id && ownIds.has(id);
   // Mitglieder-Picker (1108d) — initial befüllt aus invitedMembers (ohne mich);
   // beim Neu-Anlegen greift die optionale Vorbelegung (Kreis-Mitglieder).
   const initialMemberIds = initial
     ? (initial.invitedMembers ?? [])
-        .filter((m) => m.deviceId !== myDeviceId)
+        .filter((m) => !isMine(m.deviceId))
         .map((m) => m.deviceId)
-    : (defaultInvitedMemberIds ?? []).filter((id) => id !== myDeviceId);
+    : (defaultInvitedMemberIds ?? []).filter((id) => !isMine(id));
   const [memberIds, setMemberIds] = useState<string[]>(initialMemberIds);
   const [showMemberPicker, setShowMemberPicker] = useState(false);
   const [requiresApproval, setRequiresApproval] = useState<boolean>(
@@ -408,7 +418,7 @@ export default function TaskEditorModal({
   // Zuweisung, sonst Default an — abwählbar wie jedes Mitglied.
   const [includeSelf, setIncludeSelf] = useState<boolean>(() =>
     initial?.invitedMembers && myDeviceId
-      ? initial.invitedMembers.some((m) => m.deviceId === myDeviceId)
+      ? initial.invitedMembers.some((m) => isMine(m.deviceId))
       : defaultIncludeSelf !== false,
   );
   const memberStatus = useMemo(() => {
@@ -426,7 +436,7 @@ export default function TaskEditorModal({
   // Geteilte Aufgabe (817g): beim Löschen ehrlich sagen, dass die Mitglieder nur
   // gefragt werden — die Aufgabe verschwindet nicht bei ihnen.
   const sharedMemberCount = (initial?.invitedMembers ?? [])
-    .filter((m) => m.deviceId !== myDeviceId).length;
+    .filter((m) => !isMine(m.deviceId)).length;
 
   const canRecur = !!dueDate;
   const effectiveRecurFreq: RecurFreq = canRecur ? recurFreq : 'NONE';
@@ -442,17 +452,42 @@ export default function TaskEditorModal({
   // aktuelle Task und dessen eigene Subs (Anti-Loop). Eingeladene Tasks werden
   // ausgeblendet — deren `completedDates` reflektieren nur den lokalen
   // Member-Status.
+  // Keine Kreise (2944 e14): eine Aufgabe, die — direkt oder über weitere
+  // Blocker — selbst auf DIESE wartet, kann nicht ihr Blocker sein. Sonst warteten
+  // beide aufeinander und blieben für immer unsichtbar (`isTaskVisible`).
   const triggerSources = useMemo<{ task: Task; list: TaskList | undefined }[]>(() => {
     if (!allTasks) return [];
     const selfId = initial?.id;
     const listById = new Map(lists.map((l) => [l.id, l] as const));
+    const depsOf = new Map<string, string[]>();
+    for (const t of allTasks) {
+      depsOf.set(t.id, taskDependencies(t).map((d) => d.sourceTaskId).filter((x): x is string => !!x));
+    }
+    const waitsOnSelf = (startId: string): boolean => {
+      if (!selfId) return false;
+      const seen = new Set<string>();
+      const stack = [startId];
+      while (stack.length) {
+        const id = stack.pop()!;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        for (const dep of depsOf.get(id) ?? []) {
+          // Vorkommen-Kennungen (`master@datum`) zählen über den Master.
+          const depId = dep.split("@")[0];
+          if (depId === selfId) return true;
+          stack.push(depId);
+        }
+      }
+      return false;
+    };
     return allTasks
       .filter((t) => t.id !== selfId)
       .filter((t) => !(selfId && t.parentTaskId === selfId))
-      .filter((t) => !t.invitedBy || t.invitedBy === myDeviceId)
+      .filter((t) => !waitsOnSelf(t.id))
+      .filter((t) => !t.invitedBy || ownIds.has(t.invitedBy))
       .map((t) => ({ task: t, list: t.listId ? listById.get(t.listId) : undefined }))
       .sort((a, b) => (a.task.title || "").localeCompare(b.task.title || ""));
-  }, [allTasks, initial?.id, lists, myDeviceId]);
+  }, [allTasks, initial?.id, lists, ownIds]);
 
   // Blocker-Quellen Termine (805): kommende Termine ab heute (LOKALES Datum —
   // Termine leben in lokaler Wanduhrzeit), bei Serien das nächste noch nicht
@@ -555,9 +590,9 @@ export default function TaskEditorModal({
       timeBlockId: timeBlockId || undefined,
       priority: clampTaskPriority(priority),
       priorityEscalation: recurrence && priorityEscalation ? true : undefined,
-      // Freigabe nur bei geteilten Aufgaben ohne Wiederholung (5.60) — sonst
-      // verworfen (Muster allowMultiTap): ohne Mitglieder gibt es niemanden,
-      // der melden könnte; pro Vorkommen gibt es keinen Schwebe-Zustand.
+      // Freigabe nur bei geteilten Aufgaben (5.60) — sonst verworfen (Muster
+      // allowMultiTap): ohne Mitglieder gibt es niemanden, der melden könnte.
+      // Wiederkehrend ist erlaubt: dann schwebt/gilt jedes Vorkommen für sich (11.24).
       requiresApproval:
         memberIds.length > 0 && requiresApproval ? true : undefined,
       // Selbst-Teilnahme nur bei geteilten Aufgaben relevant (5.65).
@@ -1285,8 +1320,8 @@ export default function TaskEditorModal({
                 <p className="text-xs text-fg-muted mt-1">{t("day.editorIncludeSelfHint")}</p>
               </div>
             )}
-            {/* Freigabe-Schalter (5.60) — nur bei geteilten Aufgaben ohne
-                Wiederholung. Beim Empfänger sichtbar aber gesperrt, damit er
+            {/* Freigabe-Schalter (5.60) — nur bei geteilten Aufgaben (mit
+                Wiederholung pro Vorkommen, 11.24). Beim Empfänger sichtbar aber gesperrt, damit er
                 erkennt, dass seine Erledigung bestätigt werden muss. */}
             {(memberIds.length > 0 || initial?.requiresApproval) && (
               <div className="mt-3">

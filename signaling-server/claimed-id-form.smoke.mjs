@@ -281,7 +281,7 @@ async function run() {
       const ts2 = Date.now();
       const tok = await postJson(`/spaces/${encodeURIComponent(BOUND_SPACE)}/caldav-token`, {
         gruender_id: founder.id, timestamp: ts2, gruender_public_key_jwk: founder.jwk,
-        signature: await signiere(founder.priv, `caldav-enable|${BOUND_SPACE}|${founder.id}|${ts2}`),
+        signature: await signiere(founder.priv, `caldav-enable|${BOUND_SPACE}|${founder.id}|${ts2}|keep`),
       });
       assertEq(tok.status, 200, 'caldav-token status');
       const ics = await fetch(`${BASE}/spaces/${encodeURIComponent(BOUND_SPACE)}/calendar.ics?token=${tok.json.caldav_token}`);

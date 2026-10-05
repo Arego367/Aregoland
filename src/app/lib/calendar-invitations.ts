@@ -42,12 +42,14 @@ import type {
   CalendarProposalResponseMessage,
   SlotRequestMessage,
   SlotResponseMessage,
+  SlotWithdrawMessage,
   EventAlternativeProposalMessage,
 } from "@/app/lib/p2p-manager";
 import { askBeforeResend, registerAskSource } from "@/app/lib/delivery-ask";
 import { quietAfterFor, receiptIdToward, tryingEnded, type DeliveryKind } from "@/app/lib/delivery-pipeline";
 import { answerSending, firstInvitationSending, invitationSending, noteSendingParked, readSending, withdrawalSending } from "@/app/lib/sending-ledger";
 import { withdrawHeldShare } from "@/app/lib/share-consent";
+import { isHm, isWireId, isYmd } from "@/app/lib/day-wire-guard";
 
 const INVITATIONS_KEY = localKey("aregoland_calendar_invitations", { travels: "pot", pot: "cal_invitation" });
 
@@ -75,6 +77,12 @@ export interface ReceivedInvitation {
    * „Geblockt HH:MM–HH:MM" statt Title.
    */
   blocked?: boolean;
+  /** 2944c #9: das Zeitfenster vollständig (siehe `CalendarInviteMessage`). */
+  rrule?: string;
+  exdates?: string[];
+  endDate?: string;
+  spanMode?: CalendarEvent["spanMode"];
+  customDurationMinutes?: number;
   myStatus: InviteStatus;
   receivedAt: string;
   updatedAt?: string;     // ISO datetime — Last-Write-Wins-Anker für Multi-Device-Sync (1079).
@@ -88,8 +96,22 @@ export interface ReceivedInvitation {
 
 export function loadInvitations(): ReceivedInvitation[] {
   try {
-    return JSON.parse(localStorage.getItem(INVITATIONS_KEY) ?? "[]");
+    const raw: unknown = JSON.parse(localStorage.getItem(INVITATIONS_KEY) ?? "[]");
+    // 2944c #2: ein Eintrag, der schon kaputt im Speicher liegt (vor der
+    // Eingangs-Prüfung empfangen oder so vom Geräte-Sync gekommen), wird nicht
+    // gezeigt — ohne Datum oder Uhrzeit brachte er den Kalender zum Absturz.
+    // Liegen bleibt er; der nächste Schreib-Lauf nimmt nur die heilen mit.
+    return Array.isArray(raw) ? raw.filter(isRenderableInvitation) : [];
   } catch { return []; }
+}
+
+function isRenderableInvitation(i: unknown): i is ReceivedInvitation {
+  const r = i as Partial<ReceivedInvitation> | null;
+  return !!r && typeof r === "object"
+    && isWireId(r.eventId) && isWireId(r.organizerDeviceId)
+    && isYmd(r.date) && isHm(r.startTime)
+    && (r.title === undefined || typeof r.title === "string")
+    && (r.organizerName === undefined || typeof r.organizerName === "string");
 }
 
 export function saveInvitations(invitations: ReceivedInvitation[]) {
@@ -123,6 +145,12 @@ export function addInvitation(inv: Omit<ReceivedInvitation, "myStatus" | "receiv
     record.myStatus = invitations[existing].myStatus;
     // Banner-Zustand (entscheidungs-offen) nicht durch ein Inhalts-Update verlieren.
     record.revoked = invitations[existing].revoked;
+    // 2944c #1: der Organisator einer schon liegenden Einladung wechselt nie.
+    // Ein Mit-Eingeladener konnte sonst mit derselben Kennung die Einladung
+    // umschreiben und die Antwort an ein Gerät seiner Wahl lenken. Der
+    // Empfangs-Weg prüft das schon an der Leitung; hier steht es ein zweites Mal,
+    // damit kein anderer Aufrufer es aufmacht.
+    record.organizerDeviceId = invitations[existing].organizerDeviceId;
     invitations[existing] = record;
   } else {
     invitations.push(record);
@@ -276,10 +304,20 @@ export function invitationsToEvents(
       // Privacy-Shield Voll (1179) — blocked-only Variante: kein Title/Ort/Note,
       // nur Zeitfenster sichtbar. Label „Geblockt HH:MM–HH:MM" wird hier zusammen-
       // gebaut, damit MonthView/DaysView/Detail-View denselben Render-Pfad nutzen.
+      // 2944c #9: Serie, Spanne und freie Dauer laufen mit — der Kalender
+      // entfaltet die Einladung damit wie einen eigenen Termin.
+      const span = {
+        ...(inv.rrule ? { rrule: inv.rrule } : {}),
+        ...(inv.exdates?.length ? { exdates: inv.exdates } : {}),
+        ...(inv.endDate ? { endDate: inv.endDate } : {}),
+        ...(inv.spanMode ? { spanMode: inv.spanMode } : {}),
+        ...(inv.customDurationMinutes ? { customDurationMinutes: inv.customDurationMinutes } : {}),
+      };
       if (inv.blocked) {
         return {
+          ...span,
           id: `invite-${inv.eventId}`,
-          title: buildBlockedLabel(inv.startTime, inv.duration),
+          title: buildBlockedLabel(inv.startTime, inv.duration, inv.customDurationMinutes),
           date: inv.date,
           startTime: inv.startTime,
           duration: inv.duration,
@@ -291,6 +329,7 @@ export function invitationsToEvents(
         };
       }
       return {
+        ...span,
         id: `invite-${inv.eventId}`,
         title: `📩 ${inv.title}`,
         date: inv.date,
@@ -308,18 +347,18 @@ export function invitationsToEvents(
 
 /**
  * Privacy-Shield Voll (1179) — Label „Geblockt HH:MM–HH:MM" für blocked-only
- * Invitations. Bei `allday` ohne Zeitfenster, bei `custom` ohne erhaltene
- * `customDurationMinutes` Fallback auf 60 min — die Vollvariante übermittelt
- * `customDurationMinutes` nicht (würde den Block-Umfang preisgeben).
+ * Invitations. Bei `allday` ohne Zeitfenster. Bei `custom` die mitgereiste
+ * `customDurationMinutes` (2944c #9 — sie IST das Zeitfenster, das die
+ * Geblockt-Variante zeigt); fehlt sie (Absender von vor 2944), 60 min.
  */
-function buildBlockedLabel(startTime: string, duration: CalendarEvent["duration"]): string {
+function buildBlockedLabel(startTime: string, duration: CalendarEvent["duration"], customMinutes?: number): string {
   if (duration === "allday") return "Geblockt";
   const minutes =
     duration === "15min" ? 15 :
     duration === "30min" ? 30 :
     duration === "1h" ? 60 :
     duration === "2h" ? 120 :
-    60;
+    (customMinutes && customMinutes > 0 ? customMinutes : 60);
   const [hStr, mStr] = startTime.split(":");
   const h = parseInt(hStr, 10);
   const m = parseInt(mStr, 10);
@@ -397,6 +436,13 @@ export interface PendingSlotResponse {
   response: SlotResponseMessage;
 }
 
+/** 2944c #7: Rückzug einer eigenen Terminanfrage. */
+export interface PendingSlotWithdraw {
+  kind: "slot_withdraw";
+  requestId: string;
+  withdraw: SlotWithdrawMessage;
+}
+
 // Welle D / 1080b — Konflikt-Gegenvorschlag
 export interface PendingEventAlternativeProposal {
   kind: "event_alternative_proposal";
@@ -436,6 +482,7 @@ export type PendingCalendarItem = (
   | PendingProposalResponse
   | PendingSlotRequest
   | PendingSlotResponse
+  | PendingSlotWithdraw
   | PendingEventAlternativeProposal
 ) & PendingCalendarMeta;
 
@@ -495,7 +542,11 @@ export function addCalendarPending(roomId: string, item: PendingCalendarItem) {
     // resending the invitation from its stored payload — and the appointment
     // would show „nicht zugestellt" because of somebody who is no longer
     // invited (a false No, **P16**).
-    return item.kind === "invite_cancel" && q?.kind === "invite" && q.eventId === item.eventId;
+    if (item.kind === "invite_cancel" && q?.kind === "invite" && q.eventId === item.eventId) return true;
+    // 2944c #7: the same for a withdrawn slot request — the still parked
+    // request must not go out after its withdrawal (the recipient could accept
+    // it, and the answer would hit the `withdrawn` latch here).
+    return item.kind === "slot_withdraw" && q?.kind === "slot_request" && q.requestId === item.requestId;
   });
   if (alt.length) removeOrders(target, alt.map((o) => o.receipt));
   const { attempts: schon, triesUntil: _t, ...auftrag } = item;
@@ -727,6 +778,8 @@ export function deliveryKindOfPendingCalendar(kind: PendingCalendarItem["kind"])
       return "slot-request";
     case "slot_response":
       return "slot-response";
+    case "slot_withdraw":
+      return "slot-withdraw";
     case "event_alternative_proposal":
       return "calendar-counter";
   }
@@ -884,6 +937,13 @@ export function buildCalendarInviteMessage(
     duration: ev.duration,
     organizerDeviceId: ev.organizerDeviceId ?? myDeviceId,
     organizerName,
+    // 2944c #9: das ganze Zeitfenster — Serie, Spanne, freie Dauer. Es gehört
+    // auch zur Geblockt-Variante: sie zeigt ja genau das Zeitfenster.
+    ...(ev.rrule ? { rrule: ev.rrule } : {}),
+    ...(ev.rrule && ev.exdates?.length ? { exdates: ev.exdates } : {}),
+    ...(ev.endDate && ev.endDate > ev.date ? { endDate: ev.endDate } : {}),
+    ...(ev.endDate && ev.endDate > ev.date && ev.spanMode ? { spanMode: ev.spanMode } : {}),
+    ...(ev.duration === "custom" && ev.customDurationMinutes ? { customDurationMinutes: ev.customDurationMinutes } : {}),
   };
   if (blocked) return { ...base, title: "", blocked: true };
   return { ...base, title: ev.title, note: ev.note, address: ev.address };
@@ -906,6 +966,24 @@ export function buildCalendarInviteMessage(
  * vor der Einladung an, die sie absagt.
  */
 export async function flushCalendarPendingQueue(manager: P2PManager, roomId: string): Promise<void> {
+  // 2944c #12: HÖCHSTENS EIN LAUF JE RAUM — der Riegel steht hier und nicht
+  // beim Aufrufer. Der Mount-Durchgang (`use-calendar-sync-outbox`) rief diese
+  // Kette am Riegel des Wiederverbindens (`flushingRooms`) vorbei; liefen beide
+  // zugleich, ging jedes Paket doppelt hinaus und der Deckel-Zähler
+  // (`bumpCalendarPendingAttempts`) zählte doppelt.
+  if (flushingCalendarRooms.has(roomId)) return;
+  flushingCalendarRooms.add(roomId);
+  try {
+    await flushCalendarPendingQueueOnce(manager, roomId);
+  } finally {
+    flushingCalendarRooms.delete(roomId);
+  }
+}
+
+/** Räume, deren Termin-Warteschlange gerade abgearbeitet wird (2944c #12). */
+const flushingCalendarRooms = new Set<string>();
+
+async function flushCalendarPendingQueueOnce(manager: P2PManager, roomId: string): Promise<void> {
   // 1816: erst fragen, dann nachsenden (Card 0.69) — dieselbe Stelle wie im
   // Aufgaben-Flush, aus demselben Grund: zwei Aufrufer, EINE Frage darin.
   await askBeforeResend(manager, roomId);
@@ -970,6 +1048,17 @@ export async function flushCalendarPendingQueue(manager: P2PManager, roomId: str
       key = item.requestId;
     } else if (item.kind === "slot_response") {
       ok = await manager.sendSlotResponse(roomId, item.response);
+      key = item.requestId;
+    } else if (item.kind === "slot_withdraw") {
+      // 2944ab: eine Gegenseite ohne Ansage kennt den Rückzug nicht und zeigte
+      // ihn als Chat-Text. Dann bleibt er lokal, wie vor 2944: Eintrag räumen.
+      const support = await manager.slotWithdrawSupport(roomId);
+      if (support === false) {
+        removeCalendarPending(roomId, "slot_withdraw", item.requestId);
+        continue;
+      }
+      // Unbekannt (Vorstellung nicht gekommen): wie ein Fehlschlag, liegen lassen.
+      ok = support === true ? await manager.sendSlotWithdraw(roomId, item.withdraw) : false;
       key = item.requestId;
     } else if (item.kind === "event_alternative_proposal") {
       ok = await manager.sendEventAlternativeProposal(roomId, item.message);

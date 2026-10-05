@@ -35,6 +35,8 @@ globalThis.CustomEvent = class CustomEvent extends Event {
 const {
   normalizeRewardConfig, REWARD_PRESETS, DEFAULT_REWARD_CONFIG, REWARD_MAX_WEEKLY_BONUS,
   rewardActivityByDay, mondayOf, computeReward,
+  settleRewardLedger, normalizeLedger, mergeRewardLedgers, REWARD_LEDGER_MAX_WEEKS,
+  saveRewardConfig, loadRewardConfig, settleRewardWeeks,
 } = await import("../src/app/lib/task-rewards.ts");
 
 let failures = 0;
@@ -144,6 +146,85 @@ console.log("computeReward");
   // Leer
   const rEmpty = computeReward({}, gentle, "2026-06-20");
   check("keine Aktivität → alles 0", rEmpty.totalPoints === 0 && rEmpty.weekStreak === 0 && rEmpty.todayCount === 0);
+}
+
+// ── 5) Festgeschriebene Wochen (2944d #22) ──────────────────────────────────
+console.log("Festgeschriebene Wochen");
+{
+  const gentle = REWARD_PRESETS.gentle; // 5 / 6
+  const push = REWARD_PRESETS.push; // 20 / 6
+  // Woche A (01.–07.06.) erreicht, laufende Woche ab 15.06.
+  const act = {};
+  for (const d of ["01","02","03","04","05","06"]) act[`2026-06-${d}`] = 1;
+  act["2026-06-15"] = 1;
+  const today = "2026-06-16";
+  const ledger = settleRewardLedger(act, gentle, today, undefined);
+  check("Abschluss: vergangene Woche festgeschrieben, laufende nicht",
+    ledger && ledger.weeks.length === 1 && ledger.weeks[0].w === "2026-06-01" && ledger.weeks[0].tasks === 6 && ledger.weeks[0].bonus === 5);
+  check("zweiter Abschluss ohne Änderung → null", settleRewardLedger(act, gentle, today, ledger) === null);
+
+  const base = computeReward(act, gentle, today, ledger);
+  check("Stand wie live (7 Aufgaben + 5 Bonus)", base.totalPoints === 12 && base.weeksMet === 1);
+
+  const pushed = computeReward(act, push, today, ledger);
+  check("Schema-Wechsel ändert die abgeschlossene Woche NICHT (Bonus bleibt 5)", pushed.bonusPoints === 5 && pushed.totalPoints === 12);
+  check("ohne Stand: alte Rechnung (Bonus 20 rückwirkend)", computeReward(act, push, today).bonusPoints === 20);
+
+  const shrunk = { ...act };
+  delete shrunk["2026-06-03"]; delete shrunk["2026-06-04"];
+  const rShrunk = computeReward(shrunk, gentle, today, ledger);
+  check("gelöschte Aufgaben nehmen keine Punkte/Bonus aus der alten Woche", rShrunk.totalPoints === 12 && rShrunk.weeksMet === 1);
+
+  const grown = { ...act, "2026-06-07": 3 };
+  const rGrown = computeReward(grown, gentle, today, ledger);
+  check("nachgetragene Erledigung lässt die Woche wachsen", rGrown.totalTasks === 10);
+  const ledger2 = settleRewardLedger(grown, gentle, today, ledger);
+  check("… und wird beim nächsten Abschluss festgeschrieben (Schema bleibt)",
+    ledger2 && ledger2.weeks[0].tasks === 9 && ledger2.weeks[0].days === 7 && ledger2.weeks[0].bonus === 5);
+
+  check("Serie läuft über die festgeschriebene Woche", computeReward({ ...act, "2026-06-08": 1, "2026-06-09": 1, "2026-06-10": 1, "2026-06-11": 1, "2026-06-12": 1, "2026-06-13": 1 }, gentle, today, ledger).weekStreak === 2);
+
+  const futureLedger = { weeks: [{ w: "2026-06-15", tasks: 50, days: 7, bonus: 500, goal: 1 }] };
+  const rFut = computeReward(act, gentle, today, normalizeLedger(futureLedger));
+  check("Eintrag für die laufende Woche (fremde Uhr) zählt nicht", rFut.totalPoints === 12);
+
+  const dirty = normalizeLedger({ weeks: [
+    { w: "2026-06-02", tasks: 5, days: 3, bonus: 5, goal: 6 }, // kein Montag
+    { w: "x", tasks: 1 },
+    { w: "2026-06-01", tasks: -4, days: 99, bonus: 9999, goal: 0 },
+  ] });
+  check("Säubern: nur Montage, Werte geklemmt",
+    dirty.weeks.length === 1 && dirty.weeks[0].tasks === 0 && dirty.weeks[0].days === 7 && dirty.weeks[0].bonus === REWARD_MAX_WEEKLY_BONUS && dirty.weeks[0].goal === 1);
+
+  const a = { weeks: [{ w: "2026-06-01", tasks: 6, days: 6, bonus: 5, goal: 6 }] };
+  const b = { weeks: [{ w: "2026-06-01", tasks: 8, days: 5, bonus: 20, goal: 6 }, { w: "2026-06-08", tasks: 1, days: 1, bonus: 20, goal: 6 }] };
+  const m = mergeRewardLedgers(a, b);
+  check("Zusammenlegen: Vereinigung, je das Größere, kleinerer Bonus bei Konflikt",
+    m.weeks.length === 2 && m.weeks[0].tasks === 8 && m.weeks[0].days === 6 && m.weeks[0].bonus === 5);
+  const m2 = mergeRewardLedgers(b, a);
+  check("Zusammenlegen ist symmetrisch", JSON.stringify(m) === JSON.stringify(m2));
+
+  // Höchstzahl: älteste Wochen in die Summe
+  const many = { weeks: [] };
+  for (let i = 0; i < REWARD_LEDGER_MAX_WEEKS + 3; i++) {
+    const dt = new Date(Date.UTC(2010, 0, 4 + 7 * i)); // 04.01.2010 = Montag
+    many.weeks.push({ w: dt.toISOString().slice(0, 10), tasks: 6, days: 6, bonus: 5, goal: 6 });
+  }
+  const folded = normalizeLedger(many);
+  check("Höchstzahl: 520 Einzelwochen, Rest in der Summe", folded.weeks.length === REWARD_LEDGER_MAX_WEEKS && folded.carry.tasks === 18 && folded.carry.bonusPoints === 15 && folded.carry.weeksMet === 3);
+  const all = computeReward({}, gentle, "2026-06-16", folded);
+  check("Summe zählt mit", all.totalTasks === 6 * (REWARD_LEDGER_MAX_WEEKS + 3) && all.weeksMet === REWARD_LEDGER_MAX_WEEKS + 3);
+
+  // Speichern über die Einstellungs-Seite verliert den Stand nicht
+  saveRewardConfig({ enabled: true, preset: "gentle", scheme: gentle });
+  settleRewardWeeks(act, today);
+  check("settleRewardWeeks schreibt den Stand", loadRewardConfig().ledger?.weeks.length === 1);
+  saveRewardConfig({ enabled: true, preset: "push", scheme: push });
+  const after = loadRewardConfig();
+  check("Beispiel-Wechsel behält den Stand", after.preset === "push" && after.ledger?.weeks[0].bonus === 5);
+  saveRewardConfig({ enabled: false, preset: "push", scheme: push });
+  settleRewardWeeks({ ...act, "2026-06-08": 4 }, today);
+  check("ausgeschaltet: nichts wird festgeschrieben", loadRewardConfig().ledger?.weeks.length === 1);
 }
 
 console.log(failures === 0 ? "\nAlle Belohnungs-Checks bestanden." : `\n${failures} Check(s) fehlgeschlagen.`);

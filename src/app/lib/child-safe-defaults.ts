@@ -38,6 +38,7 @@ export const SAFE_CHILD_NOTIF: NotifSettings = {
   calls: false,
   sounds: false,
   reminderTitle: false,
+  widgetTitles: false,
   contact: false,
   calendar: false,
   task: false,

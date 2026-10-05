@@ -10,7 +10,11 @@
  * Kein Kochbuch-Vorlauf: ein Essen kann reiner Freitext sein (kein `recipeId`).
  *
  * Multi-Device-Sync: jede Mutation stempelt `updatedAt` und broadcastet via
- * `syncUpsert`/`syncRemove` am gemeinsamen Verteiler (sync-engine.ts). Empfänger:
+ * `syncUpsert`/`syncRemove` am gemeinsamen Verteiler (sync-engine.ts) — erst
+ * NACHDEM der Bestand abgelegt ist (1409e, wie `shopping-list.ts`): ein auf vollem
+ * Speicher geschluckter Schreibvorgang reist nicht an die anderen Geräte, und der
+ * Aufrufer bekommt `undefined`/`false` zurück. Die Absage selbst zeigt der
+ * Speicher-Hinweis der Alltag-Ansicht (`DAY_STORAGE_KEYS`). Empfänger:
  * Last-Write-Wins; die Registrierung (`initMealPlanSync`) läuft über
  * `registerJsonArrayPot`. Rein P2P, kein Server.
  */
@@ -52,9 +56,15 @@ export function loadMealPlan(): MealPlanEntry[] {
   }
 }
 
-export function saveMealPlan(entries: MealPlanEntry[]): void {
-  writeLocal(MEAL_PLAN_KEY, JSON.stringify(entries));
+/**
+ * Ablegen — `false` heisst, der Plan liegt NICHT so da (1409e). Der Aufrufer liest
+ * das Ergebnis, BEVOR er spiegelt. `notify` feuert trotzdem: die Hörer lesen nach
+ * und sehen damit den wahren Bestand.
+ */
+export function saveMealPlan(entries: MealPlanEntry[]): boolean {
+  const written = writeLocal(MEAL_PLAN_KEY, JSON.stringify(entries));
   notifyMealPlanChanged();
+  return written;
 }
 
 /** Alle Essen eines Tages (ISO YYYY-MM-DD) in Anlege-Reihenfolge. */
@@ -75,9 +85,10 @@ export function mealDisplayName(meal: MealPlanEntry, recipes: Recipe[]): string 
   return meal.title;
 }
 
+/** Anlegen — `undefined`, wenn das Essen nicht abgelegt werden konnte. */
 export function addMeal(
   input: Omit<MealPlanEntry, "id" | "createdAt" | "updatedAt">,
-): MealPlanEntry {
+): MealPlanEntry | undefined {
   const all = loadMealPlan();
   const meal: MealPlanEntry = {
     ...input,
@@ -86,11 +97,12 @@ export function addMeal(
     updatedAt: nowIso(),
   };
   all.push(meal);
-  saveMealPlan(all);
+  if (!saveMealPlan(all)) return undefined; // erst ablegen, dann spiegeln (1409e)
   syncUpsert(POT_MEAL_PLAN, meal);
   return meal;
 }
 
+/** Ändern — `undefined`, wenn es das Essen nicht gibt oder nichts abgelegt wurde. */
 export function updateMeal(
   id: string,
   patch: Partial<Omit<MealPlanEntry, "id" | "createdAt">>,
@@ -100,17 +112,19 @@ export function updateMeal(
   if (idx < 0) return undefined;
   const next: MealPlanEntry = { ...all[idx], ...patch, updatedAt: nowIso() };
   all[idx] = next;
-  saveMealPlan(all);
+  if (!saveMealPlan(all)) return undefined;
   syncUpsert(POT_MEAL_PLAN, next);
   return next;
 }
 
-export function removeMeal(id: string): void {
+/** Löschen — `false`, wenn es das Essen nicht gibt oder die Löschung nicht abgelegt wurde. */
+export function removeMeal(id: string): boolean {
   const before = loadMealPlan();
   const all = before.filter((m) => m.id !== id);
-  if (all.length === before.length) return;
-  saveMealPlan(all);
+  if (all.length === before.length) return false;
+  if (!saveMealPlan(all)) return false;
   syncRemove(POT_MEAL_PLAN, id);
+  return true;
 }
 
 // ── Registrierung am Verteiler ───────────────────────────────────────────────

@@ -514,6 +514,23 @@ export interface TaskInvitedMember {
    * Urheber darf ihn setzen (Empfangs-Härtung in `applyReceivedInvite`).
    */
   approvedDates?: Record<string, string>;
+  /**
+   * Recurring shared tasks (2944): this member's own state PER OCCURRENCE —
+   * `occurrences[YYYY-MM-DD]` with its own change stamp. Merges per key (newer
+   * `updatedAt` wins), never wholesale. Written only by the member's own status
+   * reports (`task_status_update` / `task_list_item_status` with `date`). An
+   * entry without this map (older version) keeps the task-wide `status`.
+   */
+  occurrences?: Record<string, TaskOccurrenceMark>;
+}
+
+/** One member's state on one occurrence of a recurring shared task (2944). */
+export interface TaskOccurrenceMark {
+  status: TaskStatus;
+  /** ISO datetime — LWW anchor of this one occurrence. */
+  updatedAt: string;
+  /** Only with `status: 'snoozed'`. */
+  snoozedUntil?: string;
 }
 
 /**
@@ -587,6 +604,15 @@ export interface Task {
    * führt `completedDates` die Erledigungen — dort ist `completedAt` ungenutzt.
    */
   completedAt?: string;
+  /**
+   * Per-occurrence change stamps (2944): `occStamps[YYYY-MM-DD]` = ISO datetime
+   * of the last local change of `completedDates[date]` / `snoozedDates[date]`.
+   * The device sync merges those two maps per date with it instead of letting
+   * the whole task win (`mergeTaskReplicas` in `tasks-sync.ts`) — two devices
+   * ticking different days no longer lose one tick. Missing (older version) →
+   * the whole task's `updatedAt` stands for every date.
+   */
+  occStamps?: Record<string, string>;
   /**
    * Eingeladene Mitglieder mit Pro-Person-Status (Tag-Modul Sub d, 1108d).
    * Wenn gesetzt, wird die Aufgabe zum kollaborativen Objekt: der Sender ist
@@ -940,6 +966,14 @@ export interface ShoppingItem {
   updatedAt: string;
   /** Grabstein (LWW) — gelöschter Eintrag, damit ein später Voll-Stand ihn nicht wiederbelebt. */
   removed?: boolean;
+  /**
+   * „Erledigtes aufräumen" (ISO-Zeitpunkt): die Zeile wurde gekauft und weggeräumt.
+   * Die Neuberechnung belebt eine Rezept-Zeile danach nur wieder, wenn ein Essen
+   * NACH diesem Zeitpunkt geplant wurde — sonst käme das schon Gekaufte sofort
+   * zurück. Reist mit (skalar, LWW über `updatedAt`); ältere Geräte kennen das
+   * Feld nicht und lassen es weg.
+   */
+  clearedAt?: string;
 }
 
 /**

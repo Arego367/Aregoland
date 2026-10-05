@@ -7,21 +7,34 @@
  *   • Rolling dates incl. DST boundaries (computeRollingDates*) — weekday filter jumped days (309b)
  *   • Year-picker bounds + virtualization (visibleYears*)       — 9999-button picker (309c)
  *
- * All date arithmetic uses local-time calendar fields (new Date(y, m, d) +
+ * All date arithmetic uses local-time calendar fields (localDate(y, m, d) +
  * setDate/setMonth/setFullYear). That is DST-safe for date-only values in
  * zones whose transitions happen away from midnight (e.g. Europe/Berlin at
  * 02:00↔03:00): adding one calendar day never skips or duplicates a date.
  */
 
-/** Format a Date as a local-time YYYY-MM-DD string. */
-export function toDateStr(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/**
+ * A local-midnight Date for a calendar date (month 0-based). Goes through
+ * setFullYear: `new Date(y, m, d)` maps the years 0..99 to 1900..1999, and the
+ * year picker offers 1..9999.
+ */
+export function localDate(year: number, month: number, day: number): Date {
+  const d = new Date(2000, 0, 1);
+  d.setFullYear(year, month, day);
+  d.setHours(0, 0, 0, 0);
+  return d;
 }
 
-/** Parse a YYYY-MM-DD string into a local-midnight Date. */
+/** Format a Date as a local-time YYYY-MM-DD string (year always four digits). */
+export function toDateStr(d: Date): string {
+  return `${String(d.getFullYear()).padStart(4, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Parse a YYYY-MM-DD string into a local-midnight Date (years 0..99 kept). */
 export function parseDate(s: string): Date {
   const [y, m, d] = s.split("-").map(Number);
-  return new Date(y, m - 1, d);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return new Date(NaN);
+  return localDate(y, m - 1, d);
 }
 
 /** Monday-based weekday number (0=Mon, 6=Sun). */
@@ -35,16 +48,40 @@ export function weekdayMon(d: Date): number {
  * whole number of weeks (cells.length is a multiple of 7).
  */
 export function getMonthGrid(year: number, month: number): (Date | null)[][] {
-  const first = new Date(year, month, 1);
+  const first = localDate(year, month, 1);
   const startPad = weekdayMon(first);
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const daysInMonth = localDate(year, month + 1, 0).getDate();
   const cells: (Date | null)[] = [];
   for (let i = 0; i < startPad; i++) cells.push(null);
-  for (let d = 1; d <= daysInMonth; d++) cells.push(new Date(year, month, d));
+  for (let d = 1; d <= daysInMonth; d++) cells.push(localDate(year, month, d));
   while (cells.length % 7 !== 0) cells.push(null);
   const rows: (Date | null)[][] = [];
   for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));
   return rows;
+}
+
+/** Most days a rolling view shows at once (a stored or synced value above is cut). */
+export const ROLLING_MAX_COUNT = 31;
+
+/**
+ * Day count of a rolling view, made safe: a whole number in 1..ROLLING_MAX_COUNT.
+ * A stored config can carry anything (2.5, "7", NaN, 10000) — the loop below
+ * would otherwise run fractional or until its safety stop.
+ */
+export function rollingCount(count: unknown): number {
+  const n = typeof count === "number" ? count : Number(count);
+  if (!Number.isFinite(n)) return 1;
+  return Math.min(ROLLING_MAX_COUNT, Math.max(1, Math.floor(n)));
+}
+
+/** Selected weekdays made safe: whole numbers 0..6 (Mon=0), no duplicates, sorted. */
+export function rollingDays(days: unknown): number[] {
+  if (!Array.isArray(days)) return [];
+  const out = new Set<number>();
+  for (const d of days) {
+    if (typeof d === "number" && Number.isInteger(d) && d >= 0 && d <= 6) out.add(d);
+  }
+  return Array.from(out).sort((a, b) => a - b);
 }
 
 /** Compute the N next selected-weekday dates starting from `anchor`.
@@ -53,6 +90,8 @@ export function getMonthGrid(year: number, month: number): (Date | null)[][] {
  *  weekday is deselected (the filter UI is hidden there and would otherwise
  *  silently jump to a different day). */
 export function computeRollingDates(anchor: Date, count: number, selectedDays: number[]): Date[] {
+  count = rollingCount(count);
+  selectedDays = rollingDays(selectedDays);
   if (selectedDays.length === 0) return [];
   const set = count <= 1 ? new Set([0, 1, 2, 3, 4, 5, 6]) : new Set(selectedDays);
   const dates: Date[] = [];
@@ -69,6 +108,8 @@ export function computeRollingDates(anchor: Date, count: number, selectedDays: n
  *  In single-day mode (count <= 1) the weekday filter is neutralized (see
  *  computeRollingDates) so prev-navigation steps to the actual previous day. */
 export function computeRollingDatesBefore(anchor: Date, count: number, selectedDays: number[]): Date[] {
+  count = rollingCount(count);
+  selectedDays = rollingDays(selectedDays);
   if (selectedDays.length === 0) return [];
   const set = count <= 1 ? new Set([0, 1, 2, 3, 4, 5, 6]) : new Set(selectedDays);
   const dates: Date[] = [];

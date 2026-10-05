@@ -21,7 +21,7 @@ import { useTranslation } from "@/i18n/react";
 import { Clock, ListChecks, Check } from "lucide-react";
 import { FullScreenDialog } from "./ui/AppDialog";
 import AddEntryButton from "./AddEntryButton";
-import { expandRecurrence } from "@/app/lib/rrule";
+import { expandRecurrence, parseRRule } from "@/app/lib/rrule";
 import { occursOn } from "@/app/lib/event-span";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import { PALETTE_SOLID_CLASS, toPaletteTone } from "@/app/lib/palette-color";
@@ -52,9 +52,69 @@ function shiftDays(iso: string, n: number): string {
 const NEXT_OCCURRENCE_HORIZON_DAYS = [400, 4000];
 
 /** Farb-Akzent-Balken/-Punkt: gespeicherte Farbe (Ton-Name, alter Farb-Name
- *  oder alte Hex-Farbe) → Palette-Ton, derselbe Weg wie im Kalender (0.1.42). */
+ *  oder alte Hex-Farbe) → Palette-Ton, derselbe Weg wie im Kalender (0.1.42).
+ *  Ohne Farbe neutral (`bg-fg-muted`) — kein erfundenes Blau. */
 function accentClass(color: string | undefined): string {
-  return PALETTE_SOLID_CLASS[toPaletteTone(color)];
+  return color ? PALETTE_SOLID_CLASS[toPaletteTone(color)] : "bg-fg-muted";
+}
+
+/**
+ * Nächstes Vorkommen einer Serie am oder nach `today` — `null`, wenn keins
+ * kommt. Eine per UNTIL schon beendete Serie wird gar nicht erst vorwärts
+ * gesucht; eine COUNT-Serie ist durch ihre Anzahl begrenzt und braucht nur
+ * einen Durchgang. Nur offene Serien laufen die wachsenden Fenster ab.
+ */
+function nextSeriesDate(start: string, rrule: string, today: string, exdates?: string[]): string | null {
+  const parsed = parseRRule(rrule);
+  if (!parsed) return start >= today ? start : null;
+  if (parsed.until !== undefined && parsed.until < today) return null;
+  if (parsed.count !== undefined) {
+    const all = expandRecurrence(start, rrule, start, shiftDays(today, NEXT_OCCURRENCE_HORIZON_DAYS[1]), exdates);
+    return all.find((d) => d >= today) ?? null;
+  }
+  for (const span of NEXT_OCCURRENCE_HORIZON_DAYS) {
+    const upcoming = expandRecurrence(start, rrule, today, shiftDays(today, span), exdates);
+    if (upcoming.length > 0) return upcoming[0];
+  }
+  return null;
+}
+
+/** Letztes Vorkommen einer Serie vor `today` (bzw. bis zu ihrem UNTIL) — erst
+ *  in einem kurzen Fenster davor gesucht, nicht ab dem Serien-Anfang. */
+function lastSeriesDateBefore(start: string, rrule: string, today: string, exdates?: string[]): string | null {
+  const parsed = parseRRule(rrule);
+  const end = parsed?.until !== undefined && parsed.until < today ? parsed.until : shiftDays(today, -1);
+  if (end < start) return null;
+  for (const back of NEXT_OCCURRENCE_HORIZON_DAYS) {
+    const from = shiftDays(end, -back);
+    const past = expandRecurrence(start, rrule, from > start ? from : start, end, exdates);
+    if (past.length > 0) return past[past.length - 1];
+    if (from <= start) return null;
+  }
+  const past = expandRecurrence(start, rrule, start, end, exdates);
+  return past.length > 0 ? past[past.length - 1] : null;
+}
+
+/**
+ * Das heutige Datum (YYYY-MM-DD), das um Mitternacht weiterspringt — ein
+ * Überblick, der über Nacht offen bleibt, ordnet sonst nach dem Vortag ein.
+ * Beim Zurückkehren in die App wird ebenfalls nachgesehen (ein schlafendes
+ * Gerät verpasst den Zeitgeber).
+ */
+function useTodayIso(): string {
+  const [today, setToday] = useState(() => toIsoDate(new Date()));
+  useEffect(() => {
+    const refresh = () => setToday(toIsoDate(new Date()));
+    const now = new Date();
+    const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1);
+    const timer = window.setTimeout(refresh, nextMidnight.getTime() - now.getTime());
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [today]);
+  return today;
 }
 
 // ── Gemeinsame Vollbild-Hülle (Zeitstrahl mit „jetzt"-Trenner) ───────────────
@@ -132,12 +192,9 @@ function eventAnchorDate(ev: CalendarEvent, today: string): string {
   // noch. Als Anker zählt dann der heutige Tag.
   if (occursOn(ev, today)) return today;
   if (!ev.rrule) return ev.date;
-  for (const span of NEXT_OCCURRENCE_HORIZON_DAYS) {
-    const upcoming = expandRecurrence(ev.date, ev.rrule, today, shiftDays(today, span), ev.exdates);
-    if (upcoming.length > 0) return upcoming[0];
-  }
-  const past = expandRecurrence(ev.date, ev.rrule, ev.date, today, ev.exdates);
-  return past.length > 0 ? past[past.length - 1] : ev.date;
+  return nextSeriesDate(ev.date, ev.rrule, today, ev.exdates)
+    ?? lastSeriesDateBefore(ev.date, ev.rrule, today, ev.exdates)
+    ?? ev.date;
 }
 
 export function EventsOverviewSheet({
@@ -152,7 +209,7 @@ export function EventsOverviewSheet({
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const today = useMemo(() => toIsoDate(new Date()), []);
+  const today = useTodayIso();
 
   const { past, future } = useMemo(() => {
     const entries = events.map((ev) => ({ ev, date: eventAnchorDate(ev, today) }));
@@ -229,11 +286,7 @@ export function EventsOverviewSheet({
  *  ohne Datum bzw. überfällig „jetzt" (heute), Serie am nächsten Vorkommen. */
 function openTaskAnchorDate(task: Task, today: string): string {
   if (task.recurrence && task.dueDate) {
-    for (const span of NEXT_OCCURRENCE_HORIZON_DAYS) {
-      const upcoming = expandRecurrence(task.dueDate, task.recurrence, today, shiftDays(today, span));
-      if (upcoming.length > 0) return upcoming[0];
-    }
-    return today;
+    return nextSeriesDate(task.dueDate, task.recurrence, today) ?? today;
   }
   if (!task.dueDate) return today;
   return task.dueDate < today ? today : task.dueDate;
@@ -249,7 +302,7 @@ export function TasksOverviewSheet({
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const today = useMemo(() => toIsoDate(new Date()), []);
+  const today = useTodayIso();
   const [tasks, setTasks] = useState<Task[]>(() => loadTasks());
   const [lists, setLists] = useState<TaskList[]>(() => loadTaskLists());
 

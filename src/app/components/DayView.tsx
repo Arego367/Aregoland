@@ -4,7 +4,8 @@
  * Drei Sektionen pro ausgewähltem Tag:
  *   1. Termine + Geburtstage  — Events aus aregoland_calendar_events
  *      (mit Recurrence-Expansion) + Birthdays aus aregoland_calendar_birthdays.
- *   2. Offene Aufgaben         — getOpenTasksForToday() aus tasks.ts (Sub a),
+ *   2. Offene Aufgaben         — eigener Tagesfilter `dayTaskItems` (einmalige
+ *      offene rollen heute mit, Serien nur das Vorkommen des Tages),
  *      mit Checkbox zum Abhaken, Long-Press zum Snoozen. Tap öffnet den
  *      TaskEditorModal (1108b) zum Bearbeiten; Neu-Anlegen öffnet der Stift am
  *      Aufgaben-Container die Erstellungs-Maske DIREKT (Forgejo #53), gerendert
@@ -19,6 +20,10 @@
  */
 
 import { appLocale, clockStamp } from "@/app/lib/clock-format";
+import { readLocal } from "@/app/lib/local-store";
+import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
+import { BIRTHDAYS_KEY } from "@/app/lib/calendar-keys";
+import { birthdayDateInYear } from "@/app/lib/calendar-birthdays";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useTranslation } from "@/i18n/react";
 import { AnimatePresence, motion } from "@/app/components/ui/motion";
@@ -86,6 +91,9 @@ import {
   isTaskDependencyMet,
   isInvitedTask,
   isContentLockedFor,
+  ownDeviceIds,
+  ownMemberIndex,
+  memberStatusOn,
   setLocalMemberStatus,
   setListMembers,
   effectiveTaskPriority,
@@ -128,6 +136,7 @@ import {
   loadRewardConfig,
   rewardActivityByDay,
   computeReward,
+  settleRewardWeeks,
   REWARD_EVENT,
   type RewardConfig,
 } from "@/app/lib/task-rewards";
@@ -183,22 +192,14 @@ import {
   getRoomTask,
 } from "@/app/lib/room-tasks";
 
-const EVENTS_KEY = "aregoland_calendar_events";
-const BIRTHDAYS_KEY = "aregoland_calendar_birthdays";
-
-function readEvents(): CalendarEvent[] {
-  try {
-    const raw = localStorage.getItem(EVENTS_KEY);
-    return raw ? (JSON.parse(raw) as CalendarEvent[]) : [];
-  } catch {
-    return [];
-  }
-}
+// The shared, shelf-aware event loader (2944b #8) — no own copy of it here.
+const readEvents: () => CalendarEvent[] = loadCalendarEvents;
 
 function readBirthdays(): CalendarBirthday[] {
   try {
-    const raw = localStorage.getItem(BIRTHDAYS_KEY);
-    return raw ? (JSON.parse(raw) as CalendarBirthday[]) : [];
+    const raw = readLocal(BIRTHDAYS_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? (parsed as CalendarBirthday[]) : [];
   } catch {
     return [];
   }
@@ -254,9 +255,17 @@ function getEventsForDay(events: CalendarEvent[], day: string): DayEventInstance
   return out;
 }
 
+/**
+ * Geburtstage dieses Tages. Über `birthdayDateInYear` (2944b #20): der 29.02.
+ * steht in Nicht-Schaltjahren am 28.02. statt nirgends. Vor dem Geburtsjahr steht
+ * er gar nicht (kein negatives Alter).
+ */
 function getBirthdaysForDay(birthdays: CalendarBirthday[], day: string): CalendarBirthday[] {
-  const mmdd = day.slice(5);
-  return birthdays.filter((b) => b.date === mmdd);
+  const year = Number(day.slice(0, 4));
+  return birthdays.filter((b) => {
+    if (b.year && year < b.year) return false;
+    return birthdayDateInYear(b.date, year) === day;
+  });
 }
 
 interface DayViewProps {
@@ -327,6 +336,12 @@ interface DayViewProps {
   onOpenTaskConsumed?: () => void;
   openListId?: string | null;
   onOpenListConsumed?: () => void;
+  /**
+   * Meldet, ob gerade ein Dialog/Blatt dieser Ansicht offen ist (Editor,
+   * Melde-/Prüf-Dialog, Wochenplan). Der Kalender blättert dann bei einem Wisch
+   * nicht (5.68, 2944b #14) — wie bei seinen eigenen Dialogen.
+   */
+  onDialogOpenChange?: (open: boolean) => void;
 }
 
 export default function DayView({
@@ -345,6 +360,7 @@ export default function DayView({
   onOpenTaskConsumed,
   openListId = null,
   onOpenListConsumed,
+  onDialogOpenChange,
 }: DayViewProps) {
   const { t } = useTranslation();
 
@@ -371,6 +387,8 @@ export default function DayView({
   // Identitäts-Daten (für Mitglieder-Synchronisation, 1108d).
   const identity = useMemo(() => loadIdentity(), []);
   const myDeviceId = identity?.deviceId ?? "";
+  // Konto-weites „ich" (2944 e5): dieses + meine verknüpften Geräte.
+  const ownIds = useOwnIds(myDeviceId);
   // 1187: der eigene Name für alles, was mitreist — sonst die AL-ID. Der rohe
   // Blob-Wert ist bei einem Konto ohne Namen leer (961), und leer stünde beim
   // Empfänger als namenlose Zeile.
@@ -435,6 +453,13 @@ export default function DayView({
   // über alle Räume hinweg; raum-übergreifend und tag-unabhängig (Sortierung
   // nach Fälligkeit). Refresh bei lokalen Mutationen (`aregoland:room-tasks-
   // changed`), Sync-Updates aus App.tsx und Raum-Änderungen.
+  // Offener Dialog → der Kalender dahinter blättert nicht (2944b #14).
+  const dialogOpen = !!editingTask || !!editingList || !!reportingTask || !!decidingApproval || weekPlanOpen;
+  useEffect(() => {
+    onDialogOpenChange?.(dialogOpen);
+  }, [dialogOpen, onDialogOpenChange]);
+  useEffect(() => () => onDialogOpenChange?.(false), [onDialogOpenChange]);
+
   const [fromSpacesTasks, setFromSpacesTasks] = useState<AggregatedRoomTask[]>(() =>
     loadMyAssignedRoomTasks(loadIdentity()?.deviceId ?? ""),
   );
@@ -477,6 +502,8 @@ export default function DayView({
     window.addEventListener("aregoland-tasks-changed", refresh);
     window.addEventListener("aregoland-task-lists-changed", refresh);
     window.addEventListener("aregoland-calendar-changed", refresh);
+    // Geburtstage vom anderen Gerät (calendar-sync.ts) feuern ein eigenes Ereignis.
+    window.addEventListener("aregoland-calendar-birthdays-changed", refresh);
     window.addEventListener("aregoland-calendar-time-blocks-changed", refreshBlocks);
     window.addEventListener("aregoland-calendar-block-types-changed", refreshBlocks);
     window.addEventListener("aregoland-meal-plan-changed", refreshMeals);
@@ -497,6 +524,7 @@ export default function DayView({
       window.removeEventListener("aregoland-tasks-changed", refresh);
       window.removeEventListener("aregoland-task-lists-changed", refresh);
       window.removeEventListener("aregoland-calendar-changed", refresh);
+      window.removeEventListener("aregoland-calendar-birthdays-changed", refresh);
       window.removeEventListener("aregoland-calendar-time-blocks-changed", refreshBlocks);
       window.removeEventListener("aregoland-calendar-block-types-changed", refreshBlocks);
       window.removeEventListener("aregoland-meal-plan-changed", refreshMeals);
@@ -525,8 +553,12 @@ export default function DayView({
       const out: TaskInvitedMember[] = [];
       // Sender nur aufnehmen, wenn er selbst mitmacht (5.66). Aus = er stellt die
       // Aufgabe nur (bleibt Urheber), ist aber kein Erlediger.
+      // Mein Eintrag konto-weit (2944 e5): steht er unter der Kennung meines
+      // anderen Geräts, bleibt er das — keine zweite Zeile für dieselbe Person.
       if (includeSelf) {
-        const me = existingMap.get(myDeviceId) ?? {
+        const mine = (existing ?? []).find((m) => m.deviceId === myDeviceId)
+          ?? (existing ?? []).find((m) => isMineId(m.deviceId, myDeviceId, ownIds));
+        const me = mine ?? {
           deviceId: myDeviceId,
           name: myName,
           status: 'open' as TaskStatus,
@@ -535,7 +567,7 @@ export default function DayView({
         out.push(me);
       }
       for (const id of memberIds) {
-        if (id === myDeviceId) continue;
+        if (isMineId(id, myDeviceId, ownIds)) continue;
         const prev = existingMap.get(id);
         const contact = contactPicker.find((c) => c.deviceId === id);
         out.push(prev ?? {
@@ -550,7 +582,7 @@ export default function DayView({
       }
       return out;
     },
-    [contactPicker, myDeviceId, myName],
+    [contactPicker, myDeviceId, myName, ownIds],
   );
 
   /** Sendet `task_invite` an alle frischen Mitglieder (1108d). */
@@ -574,40 +606,52 @@ export default function DayView({
 
   /** Broadcastet eigenen Status-Wechsel an alle Eingeladenen + Sender (1108d). */
   const dispatchTaskStatusUpdate = useCallback(
-    (task: Task, status: TaskStatus) => {
+    (task: Task, status: TaskStatus, occDate?: string, snoozedUntil?: string) => {
       if (!myDeviceId || !task.invitedMembers) return;
+      // Meine anderen Geräte bekommen den Stand über den Geräte-Abgleich, nicht
+      // als „Mitglied" (2944 e5).
       const recipients = new Set<string>();
       for (const m of task.invitedMembers) {
-        if (m.deviceId !== myDeviceId) recipients.add(m.deviceId);
+        if (!isMineId(m.deviceId, myDeviceId, ownIds)) recipients.add(m.deviceId);
       }
-      if (task.invitedBy && task.invitedBy !== myDeviceId) recipients.add(task.invitedBy);
+      if (task.invitedBy && !isMineId(task.invitedBy, myDeviceId, ownIds)) recipients.add(task.invitedBy);
       if (recipients.size === 0) return;
+      // Der Stempel des eigenen Eintrags (bzw. Vorkommens) — derselbe Wert, den
+      // `setLocalMemberStatus` lokal gesetzt hat, damit beide Seiten gleich ordnen.
+      const own = ownEntryOf(task, myDeviceId, ownIds);
+      const stamp = (occDate ? own?.occurrences?.[occDate]?.updatedAt : own?.updatedAt)
+        ?? new Date().toISOString();
       const msg: TaskStatusUpdateMessage = {
         _t: 'task_status_update',
         taskId: task.id,
         deviceId: myDeviceId,
         name: myName,
         status,
-        updatedAt: new Date().toISOString(),
+        updatedAt: stamp,
+        // Wiederkehrend (2944 e6): der Stand gilt für DIESES Vorkommen. Ohne
+        // `date` (ältere Version) gilt er für die ganze Aufgabe.
+        ...(occDate && task.recurrence ? { date: occDate } : {}),
+        ...(status === 'snoozed' && snoozedUntil ? { snoozedUntil } : {}),
       };
       window.dispatchEvent(new CustomEvent('aregoland-send-task-status-update', {
         detail: { msg, recipientDeviceIds: Array.from(recipients) },
       }));
     },
-    [myDeviceId, myName],
+    [myDeviceId, myName, ownIds],
   );
 
-  /** Empfänger einer Freigabe-Nachricht (5.60): alle Mitglieder + Urheber, ohne mich. */
+  /** Empfänger einer Freigabe-Nachricht (5.60): alle Mitglieder + Urheber, ohne
+   *  mein Konto (2944 e5 — meine anderen Geräte gleicht der Geräte-Abgleich ab). */
   const approvalRecipients = useCallback(
     (task: Task): string[] => {
       const recipients = new Set<string>();
       for (const m of task.invitedMembers ?? []) {
-        if (m.deviceId !== myDeviceId) recipients.add(m.deviceId);
+        if (!isMineId(m.deviceId, myDeviceId, ownIds)) recipients.add(m.deviceId);
       }
-      if (task.invitedBy && task.invitedBy !== myDeviceId) recipients.add(task.invitedBy);
+      if (task.invitedBy && !isMineId(task.invitedBy, myDeviceId, ownIds)) recipients.add(task.invitedBy);
       return Array.from(recipients);
     },
-    [myDeviceId],
+    [myDeviceId, ownIds],
   );
 
   /** Meldet die eigene Erledigung einer Freigabe-Aufgabe (5.60) — mit optionalem
@@ -702,7 +746,8 @@ export default function DayView({
         text: rejectText,
         sender: "me",
         timestamp: clockStamp(),
-        status: "sent",
+        // „Wartet", bis der Versand gelingt (2944 e20, wie im Mini-Chat).
+        status: "pending",
         type: "task_discussion_marker",
         relatedTaskId: task.id,
         relatedTaskTitle: task.title,
@@ -764,13 +809,20 @@ export default function DayView({
     [echoes, taskLists],
   );
 
-  // Belohnung (5.60): Punkte + Wochen-Serie rein aus den erledigten Aufgaben
-  // abgeleitet (kein gespeicherter Zähler). Nur heute gezeigt — es ist ein
-  // laufender Gesamtstand, kein Tages-Wert. `todayIsoStr` ist der lokale Heute-Tag.
+  // Belohnung (5.60): Punkte + Wochen-Serie aus den erledigten Aufgaben
+  // abgeleitet; vergangene Wochen sind festgeschrieben (`ledger`, 2944d #22).
+  // Nur heute gezeigt — es ist ein laufender Gesamtstand, kein Tages-Wert.
+  // `todayIsoStr` ist der lokale Heute-Tag.
+  const rewardActivity = useMemo(() => rewardActivityByDay(tasks, myDeviceId), [tasks, myDeviceId]);
   const rewardStats = useMemo(
-    () => computeReward(rewardActivityByDay(tasks, myDeviceId), rewardConfig.scheme, todayIsoStr),
-    [tasks, myDeviceId, rewardConfig, todayIsoStr],
+    () => computeReward(rewardActivity, rewardConfig.scheme, todayIsoStr, rewardConfig.ledger),
+    [rewardActivity, rewardConfig, todayIsoStr],
   );
+  // Abgeschlossene Wochen festschreiben (schreibt nur bei Änderung; das
+  // REWARD_EVENT lädt `rewardConfig` dann neu).
+  useEffect(() => {
+    settleRewardWeeks(rewardActivity, todayIsoStr);
+  }, [rewardActivity, todayIsoStr]);
   const rewardDescription = (() => {
     if (rewardStats.totalPoints === 0 && rewardStats.thisWeekActiveDays === 0) {
       return t("reward.emptyHint");
@@ -859,12 +911,12 @@ export default function DayView({
     }
     // Gleiche Done-Sicht wie Bubble-Zähler und Anzeige-Deckel (effectiveStatus:
     // bei geteilten Aufgaben zählt der eigene Mitglieder-Status).
-    const isDoneItem = (item: Task) => effectiveStatus(item, myDeviceId) === "done";
+    const isDoneItem = (item: Task) => effectiveStatus(item, myDeviceId, ownIds) === "done";
     const open = out.filter((item) => !isDoneItem(item));
     const done = out.filter((item) => isDoneItem(item));
     open.sort((a, b) => (prioById.get(b.id) ?? 0) - (prioById.get(a.id) ?? 0));
     return [...open, ...done];
-  }, [tasks, day, isToday, todayIsoStr, myDeviceId]);
+  }, [tasks, day, isToday, todayIsoStr, myDeviceId, ownIds]);
 
   const refreshTasksAndLists = () => {
     setTasks(loadTasks());
@@ -883,13 +935,13 @@ export default function DayView({
     if (existing && isContentLockedFor(existing, myDeviceId)) return;
     const memberIds = patch.invitedMemberIds ?? [];
     const previousIds = (existing?.invitedMembers ?? [])
-      .filter((m) => m.deviceId !== myDeviceId)
+      .filter((m) => !isMineId(m.deviceId, myDeviceId, ownIds))
       .map((m) => m.deviceId);
     const list = patch.listId
       ? taskLists.find((l) => l.id === patch.listId)
       : undefined;
     const inheritedIds = list?.invitedMembers
-      ?.filter((m) => m.deviceId !== myDeviceId)
+      ?.filter((m) => !isMineId(m.deviceId, myDeviceId, ownIds))
       .map((m) => m.deviceId) ?? [];
     const allMemberIds = Array.from(new Set([...memberIds, ...inheritedIds]));
     // Selbst-Teilnahme (5.66): der Schalter erscheint nur bei selbst gewählten
@@ -899,8 +951,8 @@ export default function DayView({
     const listMembers = list?.invitedMembers ?? [];
     const includeSelf = patch.includeSelf ?? (
       existingMembers.length > 0
-        ? existingMembers.some((m) => m.deviceId === myDeviceId)
-        : listMembers.length === 0 || listMembers.some((m) => m.deviceId === myDeviceId)
+        ? existingMembers.some((m) => isMineId(m.deviceId, myDeviceId, ownIds))
+        : listMembers.length === 0 || listMembers.some((m) => isMineId(m.deviceId, myDeviceId, ownIds))
     );
     const invitedMembers = allMemberIds.length > 0
       ? buildInvitedMembers(allMemberIds, existing?.invitedMembers, includeSelf)
@@ -921,7 +973,7 @@ export default function DayView({
       timeBlockId: patch.timeBlockId,
       priority: patch.priority,
       priorityEscalation: patch.recurrence ? patch.priorityEscalation : undefined,
-      // Freigabe-Schalter (5.60): nur geteilt + ohne Wiederholung.
+      // Freigabe-Schalter (5.60): nur geteilt; wiederkehrend pro Vorkommen (11.24).
       requiresApproval:
         invitedMembers ? patch.requiresApproval : undefined,
     });
@@ -940,7 +992,7 @@ export default function DayView({
     // ihnen erscheint der Behalten/Löschen-Banner. Vorher erfuhr der
     // Rausgeworfene den Rauswurf nie (Diff-Logik war ungenutzt). Nur der Ersteller
     // wirft raus (Guard oben), `senderDeviceId` = das stabile Ersteller-Gerät.
-    if (myDeviceId && existing?.invitedBy === myDeviceId) {
+    if (myDeviceId && existing?.invitedBy && isMineId(existing.invitedBy, myDeviceId, ownIds)) {
       const removedIds = previousIds.filter((id) => !allMemberIds.includes(id));
       if (removedIds.length > 0) {
         const revokeMsg: TaskInviteRevokeMessage = {
@@ -980,10 +1032,13 @@ export default function DayView({
       // Selbst-Teilnahme (5.66): abwählen entfernt meine eigene Mitglieds-Zeile,
       // anwählen fügt sie wieder ein. Urheber (`invitedBy`) bleibe ich.
       if (patch.includeSelf !== false) {
-        members.push({ deviceId: myDeviceId, name: myName, role: 'editor' });
+        // Meine Zeile behält die Kennung, unter der sie steht (2944 e5 — evtl.
+        // die meines anderen Geräts), statt eine zweite für mich anzulegen.
+        const ownRow = existingList?.invitedMembers?.find((m) => isMineId(m.deviceId, myDeviceId, ownIds));
+        members.push({ deviceId: ownRow?.deviceId ?? myDeviceId, name: myName, role: 'editor' });
       }
       for (const memberId of memberIds) {
-        if (memberId === myDeviceId) continue;
+        if (isMineId(memberId, myDeviceId, ownIds)) continue;
         const c = contactPicker.find((cp) => cp.deviceId === memberId);
         // 1101a: Auflösung statt des Geräte-ID-Anfangs. Diese Zeile reist mit
         // der Einladung an alle Listen-Mitglieder — der Anfang einer Geräte-ID
@@ -1005,7 +1060,7 @@ export default function DayView({
           invitedMembers: members, invitedBy: myDeviceId,
         },
       };
-      const recipientIds = memberIds.filter((rid) => rid !== myDeviceId);
+      const recipientIds = memberIds.filter((rid) => !isMineId(rid, myDeviceId, ownIds));
       window.dispatchEvent(new CustomEvent('aregoland-send-task-list-invite', {
         detail: { msg: listMsg, recipientDeviceIds: recipientIds },
       }));
@@ -1058,17 +1113,18 @@ export default function DayView({
 
   /** Sendet Listen-Item-Status an Listen-Mitglieder (für reine Listen-Mitglieder,
    *  die das Item selbst nicht direkt eingeladen sind — siehe 5.41). */
-  const broadcastListItemStatus = (target: Task, next: TaskStatus) => {
+  const broadcastListItemStatus = (target: Task, next: TaskStatus, occDate?: string, snoozedUntil?: string) => {
     if (!target.listId || !myDeviceId) return;
     const list = taskLists.find((l) => l.id === target.listId);
     if (!list?.invitedMembers || list.invitedMembers.length === 0) return;
     const recipients = list.invitedMembers
       .map((m) => m.deviceId)
-      .filter((id) => id !== myDeviceId);
-    if (list.invitedBy && list.invitedBy !== myDeviceId) {
+      .filter((id) => !isMineId(id, myDeviceId, ownIds));
+    if (list.invitedBy && !isMineId(list.invitedBy, myDeviceId, ownIds)) {
       recipients.push(list.invitedBy);
     }
     if (recipients.length === 0) return;
+    const own = ownEntryOf(target, myDeviceId, ownIds);
     const msg: TaskListItemStatusMessage = {
       _t: 'task_list_item_status',
       listId: target.listId,
@@ -1076,7 +1132,9 @@ export default function DayView({
       deviceId: myDeviceId,
       name: myName,
       status: next,
-      updatedAt: new Date().toISOString(),
+      updatedAt: (occDate ? own?.occurrences?.[occDate]?.updatedAt : own?.updatedAt) ?? new Date().toISOString(),
+      ...(occDate && target.recurrence ? { date: occDate } : {}),
+      ...(next === 'snoozed' && snoozedUntil ? { snoozedUntil } : {}),
     };
     window.dispatchEvent(new CustomEvent('aregoland-send-task-list-item-status', {
       detail: { msg, recipientDeviceIds: Array.from(new Set(recipients)) },
@@ -1093,8 +1151,8 @@ export default function DayView({
     // Selbst-Deselektion (5.66): der Urheber, der NICHT mitmacht, hat keinen
     // eigenen Erledigungs-Status — ein Tap darf ihn nicht als Mitglied wieder
     // einfügen (setLocalMemberStatus legt sonst eine Zeile an). Nichts tun.
-    if (ownerNotParticipating(master, myDeviceId)) return;
-    const ownMember = master.invitedMembers?.find((m) => m.deviceId === myDeviceId);
+    if (ownerNotParticipating(master, myDeviceId, ownIds)) return;
+    const ownMember = ownEntryOf(master, myDeviceId, ownIds);
     const currentStatus: TaskStatus =
       isInvitedTask(master) ? (ownMember?.status ?? 'open') : (master.status ?? 'open');
     const isRecOcc = !!occ && !!master.recurrence;
@@ -1112,10 +1170,12 @@ export default function DayView({
       // über den Melde-Weg — der Status bleibt offen, bis der Urheber bestätigt.
       // Tap im Schwebe-Zustand zieht die Meldung zurück (Status-Update `open`
       // räumt sie auf beiden Seiten). Der Urheber selbst hakt normal ab.
-      const ownEntry = master.invitedMembers?.find((m) => m.deviceId === myDeviceId);
+      const ownEntry = ownMember;
+      // Konto-weit (2944 e5): am Zweitgerät des Urhebers ist es MEINE Aufgabe —
+      // dort hake ich normal ab statt zu melden.
       const isApprovalMember =
         master.requiresApproval &&
-        !!master.invitedBy && master.invitedBy !== myDeviceId;
+        !!master.invitedBy && !isMineId(master.invitedBy, myDeviceId, ownIds);
       // Wiederkehrende Freigabe-Aufgabe (11.24): pro Vorkommen melden. Schon
       // gemeldet ODER bestätigt → kein erneutes Melden (der Urheber lehnt sonst ab).
       if (isApprovalMember && master.recurrence && occ) {
@@ -1128,7 +1188,7 @@ export default function DayView({
         const updated = setLocalMemberStatus(taskId, myDeviceId, myName, 'open');
         if (updated) {
           dispatchTaskStatusUpdate(updated, 'open');
-          if (master.listId) broadcastListItemStatus(master, 'open');
+          if (master.listId) broadcastListItemStatus(updated, 'open');
         }
         refreshTasksAndLists();
         return;
@@ -1139,8 +1199,10 @@ export default function DayView({
       }
       const updated = setLocalMemberStatus(taskId, myDeviceId, myName, nextStatus);
       if (updated) {
-        dispatchTaskStatusUpdate(updated, nextStatus);
-        if (master.listId) broadcastListItemStatus(master, nextStatus);
+        // Wiederkehrend: der Stand gilt nur für dieses Vorkommen (2944 e6).
+        const occDate = isRecOcc ? occ!.date : undefined;
+        dispatchTaskStatusUpdate(updated, nextStatus, occDate);
+        if (master.listId) broadcastListItemStatus(updated, nextStatus, occDate);
       }
     } else if (multiTap) {
       // Multi-Tap-Pfad (Variante B, 1161d): das Häkchen togglet. Ist das Vorkommen
@@ -1184,7 +1246,11 @@ export default function DayView({
     const master = tasks.find((t) => t.id === masterId);
     if (master && isInvitedTask(master) && myDeviceId) {
       const updated = setLocalMemberStatus(taskId, myDeviceId, myName, 'snoozed', untilDay);
-      if (updated) dispatchTaskStatusUpdate(updated, 'snoozed');
+      if (updated) {
+        const occDate = occ && master.recurrence ? occ.date : undefined;
+        dispatchTaskStatusUpdate(updated, 'snoozed', occDate, untilDay);
+        if (master.listId) broadcastListItemStatus(updated, 'snoozed', occDate, untilDay);
+      }
     } else {
       snoozeTask(taskId, untilDay);
     }
@@ -1194,12 +1260,12 @@ export default function DayView({
   const handleAddListItem = (listId: string, title: string) => {
     const list = taskLists.find((l) => l.id === listId);
     const inheritedIds = list?.invitedMembers
-      ?.filter((m) => m.deviceId !== myDeviceId)
+      ?.filter((m) => !isMineId(m.deviceId, myDeviceId, ownIds))
       .map((m) => m.deviceId) ?? [];
     // Selbst-Teilnahme (5.66): der Eintrag erbt die Liste — wer sich aus ihr
     // ausgetragen hat, steht auch in ihren neuen Einträgen nicht als Erlediger.
     const includeSelf = !list?.invitedMembers?.length
-      || list.invitedMembers.some((m) => m.deviceId === myDeviceId);
+      || list.invitedMembers.some((m) => isMineId(m.deviceId, myDeviceId, ownIds));
     const invitedMembers = inheritedIds.length > 0
       ? buildInvitedMembers(inheritedIds, undefined, includeSelf)
       : undefined;
@@ -1335,6 +1401,7 @@ export default function DayView({
           events={dayEvents}
           withdrawn={withdrawnEvents}
           birthdays={dayBirthdays}
+          day={day}
           onOpenEvent={onOpenEvent}
           onCreateEvent={onCreateEvent}
         />
@@ -1567,12 +1634,15 @@ function SectionHeader({
  * `ContainerBubble`.
  */
 function EventsSection({
+  day,
   events,
   withdrawn,
   birthdays,
   onOpenEvent,
   onCreateEvent,
 }: {
+  /** Der angezeigte Tag (YYYY-MM-DD) — für das Alter am Geburtstag. */
+  day: string;
   events: DayEventInstance[];
   /** 2076: cancelled appointments of this day whose cancellation is on its way. */
   withdrawn: ShownEcho<EventEcho>[];
@@ -1631,7 +1701,7 @@ function EventsSection({
                   <div className="flex-1 min-w-0">
                     <div className="text-sm font-semibold text-fg truncate">{b.name}</div>
                     <div className="text-xs text-icon-pink">
-                      {b.year ? t("day.birthdayAge", { age: yearsSince(b) }) : t("day.birthdayToday")}
+                      {ageOn(b, day) > 0 ? t("day.birthdayAge", { age: ageOn(b, day) }) : t("day.birthdayToday")}
                     </div>
                   </div>
                 </div>
@@ -1689,9 +1759,15 @@ function EventsSection({
   );
 }
 
-function yearsSince(b: CalendarBirthday): number {
+/**
+ * Das Alter, das an diesem (angezeigten) Tag erreicht wird — vom Jahr des
+ * ANGEZEIGTEN Tages aus, nicht vom heutigen (2944b #20: wer in den Dezember des
+ * Vorjahrs blätterte, sah das Alter von heute). 0 ohne Geburtsjahr oder am Tag
+ * der Geburt selbst; nie negativ.
+ */
+function ageOn(b: CalendarBirthday, day: string): number {
   if (!b.year) return 0;
-  return new Date().getFullYear() - b.year;
+  return Math.max(0, Number(day.slice(0, 4)) - b.year);
 }
 
 /**
@@ -2099,7 +2175,7 @@ function FromSpacesSection({
                         setRejectingId(task.id);
                         setRejectReason("");
                       }}
-                      className="bg-surface-2 hover:bg-surface-2 text-fg-muted text-xs"
+                      className="text-fg-muted text-xs"
                     >
                       {t("spaces.roomTasks.actionDecline")}
                     </Button>
@@ -2139,7 +2215,7 @@ function FromSpacesSection({
                           setRejectingId(null);
                           setRejectReason("");
                         }}
-                        className="bg-surface-2 hover:bg-surface-2 text-fg-muted text-xs"
+                        className="text-fg-muted text-xs"
                       >
                         {t("common.cancel")}
                       </Button>
@@ -2452,6 +2528,7 @@ function ContainerBubble({
 }) {
   const { t } = useTranslation();
   const containerId = kind === "list" ? list?.id ?? "" : "";
+  const ownIds = useOwnIds(myDeviceId);
 
   // 1155d: Routing-Modus aus der Mitglieder-Liste herleiten. Nur Listen mit
   // mindestens einem *anderen* Mitglied bekommen einen Mini-Chat. Freistehende
@@ -2462,7 +2539,7 @@ function ContainerBubble({
     const out: { deviceId: string; name: string }[] = [];
     const collect = (id: string | undefined, name: string | undefined) => {
       if (!id || !name) return;
-      if (id === myDeviceId) return;
+      if (isMineId(id, myDeviceId, ownIds)) return;
       if (seen.has(id)) return;
       seen.add(id);
       out.push({ deviceId: id, name });
@@ -2473,7 +2550,7 @@ function ContainerBubble({
     // Sender (invitedBy) als zusätzliches Gegenüber, wenn nicht selbst Sender.
     // Echten Anzeige-Namen auflösen (Kontakt → Mitglieder-Eintrag → gekürzte ID)
     // statt die rohe Aregoland-ID als Name zu verwenden (175c).
-    if (list?.invitedBy && list.invitedBy !== myDeviceId) {
+    if (list?.invitedBy && !isMineId(list.invitedBy, myDeviceId, ownIds)) {
       const inviterId = list.invitedBy;
       const fromContacts = contacts?.find((c) => c.deviceId === inviterId)?.displayName;
       const fromMembers = list.invitedMembers?.find((m) => m.deviceId === inviterId)?.name;
@@ -2482,7 +2559,7 @@ function ContainerBubble({
       collect(inviterId, fromContacts || fromMembers || resolvePeerLabel(inviterId));
     }
     return out;
-  }, [kind, list, myDeviceId, contacts]);
+  }, [kind, list, myDeviceId, contacts, ownIds]);
 
   // Multi-Member-Container (≥ 2 weitere Mitglieder) zeigen den Mini-Chat als
   // Read-Only-Hinweis — der Gruppen-Chat-Sende-Pfad existiert im aktuellen
@@ -2556,11 +2633,11 @@ function ContainerBubble({
   const openCount = useMemo(() => {
     let n = 0;
     for (const item of visibleItems) {
-      const ownStatus = effectiveStatus(item, myDeviceId);
+      const ownStatus = effectiveStatus(item, myDeviceId, ownIds);
       if (ownStatus !== 'done') n += 1;
     }
     return n;
-  }, [visibleItems, myDeviceId]);
+  }, [visibleItems, myDeviceId, ownIds]);
   const totalCount = visibleItems.length;
 
   // Anzeige-Deckel (803): höchstens `maxOpenItems` OFFENE Items rendern — die
@@ -2574,14 +2651,14 @@ function ContainerBubble({
     if (maxOpenItems == null || maxOpenItems < 0) {
       return { displayItems: visibleItems, displayTrailingDone: [] as Task[], cappedOpenCount: 0 };
     }
-    const open = visibleItems.filter((item) => effectiveStatus(item, myDeviceId) !== 'done');
-    const done = visibleItems.filter((item) => effectiveStatus(item, myDeviceId) === 'done');
+    const open = visibleItems.filter((item) => effectiveStatus(item, myDeviceId, ownIds) !== 'done');
+    const done = visibleItems.filter((item) => effectiveStatus(item, myDeviceId, ownIds) === 'done');
     return {
       displayItems: open.slice(0, maxOpenItems),
       displayTrailingDone: done,
       cappedOpenCount: Math.max(0, open.length - maxOpenItems),
     };
-  }, [visibleItems, maxOpenItems, myDeviceId]);
+  }, [visibleItems, maxOpenItems, myDeviceId, ownIds]);
 
   const submitNewItem = () => {
     const trimmed = itemDraft.trim();
@@ -2882,24 +2959,63 @@ function ContainerBubble({
   );
 }
 
-function effectiveStatus(item: Task, myDeviceId: string): TaskStatus {
+/**
+ * „Ich" konto-weit (2944 e5): dieses Gerät ODER eines meiner verknüpften Geräte.
+ * Eine auf dem Erstgerät angelegte geteilte Aufgabe trägt dessen Kennung als
+ * `invitedBy` — am Zweitgerät ist sie trotzdem MEINE (bearbeiten, prüfen,
+ * zurückziehen), und mein Mitglieder-Eintrag kann unter der anderen Kennung stehen.
+ */
+function isMineId(id: string | undefined, myDeviceId: string, own: Set<string>): boolean {
+  return !!id && (id === myDeviceId || own.has(id));
+}
+
+/** Konto-weite eigene Geräte-Kennungen, einmal pro Gerät gelesen (2944 e5). */
+function useOwnIds(myDeviceId: string): Set<string> {
+  return useMemo(() => {
+    const own = ownDeviceIds();
+    if (myDeviceId) own.add(myDeviceId);
+    return own;
+  }, [myDeviceId]);
+}
+
+/** Mein Mitglieder-Eintrag, konto-weit gesucht (2944 e5). */
+function ownEntryOf(task: Task, myDeviceId: string, own: Set<string>): TaskInvitedMember | undefined {
+  const i = ownMemberIndex(task.invitedMembers, myDeviceId, own);
+  return i >= 0 ? task.invitedMembers![i] : undefined;
+}
+
+/** Datum des Vorkommens (`master@YYYY-MM-DD`) — sonst `undefined`. */
+function occurrenceDateOf(item: Task): string | undefined {
+  return parseTaskOccurrenceId(item.id)?.date;
+}
+
+function effectiveStatus(item: Task, myDeviceId: string, own: Set<string>): TaskStatus {
   const members = item.invitedMembers ?? [];
   const invited = members.length > 0;
   if (!invited) return item.status;
-  const ownMember = members.find((m) => m.deviceId === myDeviceId);
-  if (ownMember) return ownMember.status;
+  // Vorkommen einer geteilten Serie (2944 e6): pro Tag. Mein Stand liegt in den
+  // eigenen Vorkommen-Maps (das Vorkommen trägt ihn als `status`), bei einer
+  // Freigabe-Serie im Bestätigt-Stand des Tages.
+  const date = occurrenceDateOf(item);
+  const ownMember = ownEntryOf(item, myDeviceId, own);
+  if (ownMember) {
+    if (!date) return ownMember.status;
+    if (item.requiresApproval) return ownMember.approvedDates?.[date] ? 'done' : 'open';
+    return item.status;
+  }
   // Urheber ohne eigene Teilnahme (5.66): kein eigener Status → aus den
   // Teilnehmern ableiten (erledigt, sobald ALLE Teilnehmer erledigt sind).
-  return members.every((m) => m.status === 'done') ? 'done' : 'open';
+  return members.every((m) => memberStatusOn(m, date) === 'done') ? 'done' : 'open';
 }
 
 /** Urheber (`invitedBy`) einer geteilten Aufgabe, der selbst KEIN Teilnehmer ist
- *  (5.66) — er stellt die Aufgabe nur, hat keinen eigenen Erledigungs-Status. */
-function ownerNotParticipating(item: Task, myDeviceId: string): boolean {
+ *  (5.66) — er stellt die Aufgabe nur, hat keinen eigenen Erledigungs-Status.
+ *  Konto-weit (2944 e5): auch am Zweitgerät des Urhebers. */
+function ownerNotParticipating(item: Task, myDeviceId: string, own: Set<string>): boolean {
   const members = item.invitedMembers ?? [];
   return members.length > 0
-    && item.invitedBy === myDeviceId
-    && !members.some((m) => m.deviceId === myDeviceId);
+    && isMineId(item.invitedBy, myDeviceId, own)
+    && !members.some((m) => isMineId(m.deviceId, myDeviceId, own));
 }
 
 /**
@@ -2958,20 +3074,27 @@ function ItemRow({
   const masterId = occ ? occ.masterId : item.id;
   const master = allTasks.find((t) => t.id === masterId) ?? item;
 
-  const ownMember = master.invitedMembers?.find((m) => m.deviceId === myDeviceId);
+  const ownIds = useOwnIds(myDeviceId);
+  const ownMember = ownEntryOf(master, myDeviceId, ownIds);
   const isInvited = (master.invitedMembers?.length ?? 0) > 0;
   // Urheber, der selbst nicht mitmacht (5.66): kein eigener Erledigungs-Status —
   // statt einer Checkbox nur eine „zugewiesen"-Markierung; das Prüfen läuft über
   // den Freigabe-Knopf (5.60). „Erledigt", wenn ALLE Teilnehmer erledigt sind.
-  const ownerAssignedOnly = ownerNotParticipating(master, myDeviceId);
+  const ownerAssignedOnly = ownerNotParticipating(master, myDeviceId, ownIds);
   // Wiederkehrende Freigabe-Aufgabe (11.24): der Bestätigt-Stand eines Vorkommens
   // lebt in `approvedDates[day]` (nicht in `completedDates`). Eigene Sicht = eigener
   // Eintrag; Urheber-Sicht (nicht teilnehmend) = alle Teilnehmer haben bestätigt.
   const isRecApproval = !!master.requiresApproval && isInvited && !!master.recurrence && !!occ;
   const nonOwnerMembers = (master.invitedMembers ?? []).filter((m) => m.deviceId !== master.invitedBy);
+  // Vorkommen einer geteilten Serie (2944 e6): Stand PRO TAG — der eigene aus den
+  // eigenen Vorkommen-Maps (das Vorkommen `item` trägt ihn), der der anderen aus
+  // ihren `occurrences[day]`.
+  const occDate = occ?.date;
   const ownStatus = ownerAssignedOnly
-    ? ((master.invitedMembers ?? []).every((m) => m.status === "done") ? "done" : "open")
-    : (ownMember?.status ?? master.status);
+    ? ((master.invitedMembers ?? []).every((m) => memberStatusOn(m, occDate) === "done") ? "done" : "open")
+    : occDate
+      ? item.status
+      : (ownMember?.status ?? master.status);
   const isDone = isRecApproval
     ? (ownerAssignedOnly
         ? (nonOwnerMembers.length > 0 && nonOwnerMembers.every((m) => !!m.approvedDates?.[day]))
@@ -3002,9 +3125,10 @@ function ItemRow({
   const ownPendingApproval = !isApprovalTask
     ? undefined
     : (master.recurrence ? ownMember?.pendingApprovals?.[day] : ownMember?.pendingApproval);
-  const reportedMembers = isApprovalTask && master.invitedBy === myDeviceId
+  // Konto-weit (2944 e5): auch am Zweitgerät des Urhebers wird geprüft.
+  const reportedMembers = isApprovalTask && isMineId(master.invitedBy, myDeviceId, ownIds)
     ? (master.invitedMembers ?? []).filter(
-        (m) => m.deviceId !== myDeviceId &&
+        (m) => !isMineId(m.deviceId, myDeviceId, ownIds) &&
           (master.recurrence ? !!m.pendingApprovals?.[day] : !!m.pendingApproval),
       )
     : [];
@@ -3106,6 +3230,8 @@ function ItemRow({
               <InlineMemberStatus
                 members={master.invitedMembers ?? []}
                 myDeviceId={myDeviceId}
+                ownIds={ownIds}
+                date={occDate}
               />
             )}
             {ownPendingApproval && (
@@ -3131,7 +3257,9 @@ function ItemRow({
             <MemberRow
               members={master.invitedMembers ?? []}
               myDeviceId={myDeviceId}
+              ownIds={ownIds}
               invitedBy={master.invitedBy}
+              date={occDate}
             />
           )}
         </button>
@@ -3510,14 +3638,20 @@ function invitedMemberName(m: { deviceId: string; name: string }, myDeviceId: st
 function InlineMemberStatus({
   members,
   myDeviceId,
+  ownIds,
+  date,
 }: {
   members: TaskInvitedMember[];
   myDeviceId: string;
+  ownIds: Set<string>;
+  /** Vorkommen einer Serie (2944 e6): der Stand DIESES Tages. */
+  date?: string;
 }) {
   const { t } = useTranslation();
-  const others = members.filter(
-    (m) => m.deviceId !== myDeviceId && (m.status === "done" || m.status === "snoozed"),
-  );
+  const others = members
+    .filter((m) => !isMineId(m.deviceId, myDeviceId, ownIds))
+    .map((m) => ({ ...m, status: memberStatusOn(m, date) }))
+    .filter((m) => m.status === "done" || m.status === "snoozed");
   if (others.length === 0) return null;
 
   const statusGlyph = (status: "done" | "snoozed") => (status === "done" ? "✓" : "⏸");
@@ -3580,19 +3714,25 @@ function InlineMemberStatus({
  * Tooltip per `title` zeigt Name + Status + LWW-Datum.
  */
 function MemberRow({
-  members,
+  members: rawMembers,
   myDeviceId,
+  ownIds,
   invitedBy,
+  date,
 }: {
   members: TaskInvitedMember[];
   myDeviceId: string;
+  ownIds: Set<string>;
   invitedBy?: string;
+  /** Vorkommen einer Serie (2944 e6): der Stand DIESES Tages. */
+  date?: string;
 }) {
   const { t } = useTranslation();
-  if (members.length === 0) return null;
+  if (rawMembers.length === 0) return null;
+  const members = rawMembers.map((m) => ({ ...m, status: memberStatusOn(m, date) }));
   const doneCount = members.filter((m) => m.status === 'done').length;
   const totalCount = members.length;
-  const inviter = invitedBy && invitedBy !== myDeviceId
+  const inviter = invitedBy && !isMineId(invitedBy, myDeviceId, ownIds)
     ? members.find((m) => m.deviceId === invitedBy)
     : undefined;
   return (
@@ -3600,7 +3740,7 @@ function MemberRow({
       <div className="flex items-center -space-x-1.5">
         {members.slice(0, 5).map((m) => {
           const initial = invitedMemberName(m, myDeviceId).slice(0, 1).toUpperCase();
-          const isMe = m.deviceId === myDeviceId;
+          const isMe = isMineId(m.deviceId, myDeviceId, ownIds);
           const statusLabel =
             m.status === 'done' ? t("day.memberStatusDone")
             : m.status === 'snoozed' ? t("day.memberStatusSnoozed")
@@ -3658,7 +3798,8 @@ function ListMemberStrip({
   invitedBy?: string;
 }) {
   const { t } = useTranslation();
-  const inviter = invitedBy && invitedBy !== myDeviceId
+  const ownIds = useOwnIds(myDeviceId);
+  const inviter = invitedBy && !isMineId(invitedBy, myDeviceId, ownIds)
     ? members.find((m) => m.deviceId === invitedBy)
     : undefined;
   return (
@@ -3666,7 +3807,7 @@ function ListMemberStrip({
       <div className="flex items-center -space-x-1.5">
         {members.slice(0, 5).map((m) => {
           const initial = invitedMemberName(m, myDeviceId).slice(0, 1).toUpperCase();
-          const isMe = m.deviceId === myDeviceId;
+          const isMe = isMineId(m.deviceId, myDeviceId, ownIds);
           return (
             <div
               key={m.deviceId}

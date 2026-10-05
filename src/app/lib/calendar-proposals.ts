@@ -99,11 +99,6 @@ export function setOutboxStatus(proposalId: string, status: ProposalStatus, decl
   return list[idx];
 }
 
-export function removeOutboxEntry(proposalId: string) {
-  const list = loadOutbox().filter((e) => e.proposalId !== proposalId);
-  saveOutbox(list);
-}
-
 // ── Inbox (Eltern-Seite) ────────────────────────────────────────────────────
 
 export function loadInbox(): InboxEntry[] {
@@ -134,10 +129,6 @@ export function addInboxEntry(proposal: CalendarProposal): InboxEntry {
 export function removeInboxEntry(proposalId: string) {
   const list = loadInbox().filter((e) => e.proposalId !== proposalId);
   saveInbox(list);
-}
-
-export function pendingInboxCount(): number {
-  return loadInbox().filter((e) => !e.resolved).length;
 }
 
 // ── visibleSpaceIds Helper (Eltern-Whitelist für Kinder-Kalender-Layer) ─────

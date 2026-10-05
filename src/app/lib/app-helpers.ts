@@ -290,7 +290,10 @@ export function resolveGroupSenderName(args: {
  * im Alltag).
  */
 export function resolvePeerName(deviceId: string, wireName?: string): ShareableName {
-  const snapshot = wireName?.trim();
+  // 2944c #2: ein gespeicherter Schnappschuss kann aus der Zeit vor der
+  // Eingangs-Prüfung stammen — ein Objekt statt Text liess `.trim()` werfen
+  // und mit ihm den ganzen Kalender.
+  const snapshot = typeof wireName === "string" ? wireName.trim() : "";
   if (snapshot && snapshot !== deviceId && !isDeviceId(snapshot)) return snapshot as ShareableName;
   return resolveShareableSenderName(deviceId);
 }

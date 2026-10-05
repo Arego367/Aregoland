@@ -114,6 +114,7 @@ import type { AccountDevice } from '@/app/lib/account-devices';
 import { absorbAccountKeySuccessions, type AccountKeySuccession } from '@/app/lib/account-key-lineage';
 import type { MlsWelcomeInner } from '@/app/lib/mls/welcome';
 import { INTERNAL_CONTROL_TYPES, looksLikeInternalControlText } from '@/app/lib/internal-control-types';
+import { ATTACHMENT_CHUNK_MAX_CHARS, parseAttachmentStart } from '@/app/lib/day-wire-guard';
 import {
   RESUME_MIN_BYTES,
   base64StringToBlob,
@@ -142,6 +143,11 @@ import {
   renegotiateNextStep,
   renegotiateReset,
 } from '@/app/lib/renegotiate-ladder';
+
+/** 2944e #2: so viele halbe Anhänge darf eine Leitung gleichzeitig offen haben. */
+const ATTACHMENT_BUFFERS_PER_ROOM = 8;
+/** 2944e #2: ein halber Anhang, an dem so lange kein Stück ankam, wird verworfen. */
+const ATTACHMENT_BUFFER_IDLE_MS = 5 * 60_000;
 
 export type P2PStatus =
   | 'connecting'
@@ -206,6 +212,10 @@ export interface P2PIdentityInfo {
    *  blanke Kennungs-Liste — er würde eine andere Gestalt still verwerfen und
    *  danach seinen Warteschlangen-Eintrag nie räumen (**P16**). */
   spreadAckCapable?: boolean;
+  /** 2944ab: Die Gegenseite kennt den Rückzug einer Terminanfrage
+   *  (`slot_withdraw`). Eine ältere Fassung hat für ihn keinen Zweig und zeigte
+   *  ihn als Chat-Text — bei jedem Nachsenden erneut. */
+  slotWithdrawCapable?: boolean;
 }
 
 /**
@@ -871,6 +881,11 @@ interface Conn {
    *  {@link peerHaveCapable}. Ohne Ansage geht die blanke Kennungs-Liste hinaus,
    *  und ohne Aussage hält dieser Absender nichts zurück. */
   peerSpreadAckCapable?: boolean;
+  /** 2944ab: Die Gegenseite nimmt den Rückzug einer Terminanfrage
+   *  (`slotWithdrawCapable`) — gesetzt und vergessen an derselben Stelle wie
+   *  {@link peerHaveCapable}. Ohne Ansage geht KEIN `slot_withdraw` hinaus:
+   *  der Rückzug bleibt dann lokal, wie vor 2944. */
+  peerSlotWithdrawCapable?: boolean;
 }
 
 // ── Manager ──────────────────────────────────────────────────────────────────
@@ -959,6 +974,18 @@ export interface CalendarInviteMessage extends AckablePacket {
   address?: string;
   /** Privacy-Shield Voll (1179) — Markiert „Geblockt"-Variante (kein Title/Ort/Note, nur Zeitfenster). */
   blocked?: boolean;
+  /**
+   * 2944c #9: das Zeitfenster vollständig — Wiederholung, Spanne und
+   * freie Dauer. Ohne sie sah der Eingeladene einer Serie nur den ersten Tag,
+   * einer Spanne nur den ersten Tag und eine freie Dauer als 60 Minuten. Sie
+   * gehören zum Zeitfenster und reisen darum auch in der Geblockt-Variante.
+   * Fehlen sie (Absender von vor 2944), bleibt es beim Einzeltermin wie bisher.
+   */
+  rrule?: string;
+  exdates?: string[];
+  endDate?: string;
+  spanMode?: 'daily' | 'continuous';
+  customDurationMinutes?: number;
 }
 
 export interface CalendarRsvpMessage extends AckablePacket {
@@ -1005,6 +1032,13 @@ export interface CalendarProposalResponseMessage extends AckablePacket {
   parentName: ShareableName;
   approved: boolean;
   declineNote?: string;
+  /**
+   * 2944c #6: bei Annahme die Kennung des Termins, den der Verwalter angelegt
+   * hat. Das Kind legt ihn unter DIESER Kennung ab (als Einladung des
+   * Verwalters) — vorher entstanden zwei Termine ohne Bezug, und spätere
+   * Änderungen oder Absagen des Verwalters trafen beim Kind nichts.
+   */
+  eventId?: string;
 }
 
 // ── Slot-Request Messages (Welle D / 1080a — Persönliche Terminanfragen) ─────
@@ -1038,6 +1072,25 @@ export interface SlotResponseMessage extends AckablePacket {
   chosenSlot?: SlotCandidate;
   counterSlot?: SlotCandidate;
   note?: string;
+  /**
+   * 2944c #8: bei `accept` die Kennung des Termins, den die zusagende Seite
+   * angelegt hat. Die Gegenseite legt ihn darunter als Einladung ab — ein
+   * Termin auf beiden Seiten, eine Kennung. Fehlt sie (Absender von vor 2944),
+   * entsteht wie bisher kein Termin.
+   */
+  eventId?: string;
+}
+
+/**
+ * 2944c #7: der Steller zieht seine Terminanfrage zurück. Vorher blieb der
+ * Rückzug lokal — die geparkte Anfrage ging trotzdem hinaus, der Empfänger
+ * konnte zusagen, und seine Zusage verschluckte der `withdrawn`-Riegel beim
+ * Steller. Der Empfänger setzt die Anfrage auf `withdrawn`.
+ */
+export interface SlotWithdrawMessage extends AckablePacket {
+  _t: 'slot_withdraw';
+  requestId: string;
+  requesterDeviceId: string;
 }
 
 // ── Konflikt-Management (Welle D / 1080b) ───────────────────────────────────
@@ -1087,6 +1140,14 @@ export interface TaskStatusUpdateMessage extends AckablePacket {
   name: ShareableName;
   status: TaskStatus;
   updatedAt: string;
+  /**
+   * 2944 (e6): the state is about ONE occurrence (YYYY-MM-DD) of a recurring
+   * task — the receiver keeps it per occurrence. Missing (older sender) = the
+   * state is task-wide, as before.
+   */
+  date?: string;
+  /** With `status: 'snoozed'` on an occurrence: until when (YYYY-MM-DD). */
+  snoozedUntil?: string;
 }
 
 /**
@@ -1115,6 +1176,14 @@ export interface TaskListItemStatusMessage extends AckablePacket {
   name: ShareableName;
   status: TaskStatus;
   updatedAt: string;
+  /**
+   * 2944 (e6): the state is about ONE occurrence (YYYY-MM-DD) of a recurring
+   * task — the receiver keeps it per occurrence. Missing (older sender) = the
+   * state is task-wide, as before.
+   */
+  date?: string;
+  /** With `status: 'snoozed'` on an occurrence: until when (YYYY-MM-DD). */
+  snoozedUntil?: string;
 }
 
 /**
@@ -2070,6 +2139,7 @@ export class P2PManager {
   private calendarProposalResponseCb: ((roomId: string, response: CalendarProposalResponseMessage) => ReceiptResult) | null = null;
   private slotRequestCb: ((roomId: string, request: SlotRequestMessage) => ReceiptResult) | null = null;
   private slotResponseCb: ((roomId: string, response: SlotResponseMessage) => ReceiptResult) | null = null;
+  private slotWithdrawCb: ((roomId: string, msg: SlotWithdrawMessage) => ReceiptResult) | null = null;
   private eventAlternativeProposalCb: ((roomId: string, msg: EventAlternativeProposalMessage) => ReceiptResult) | null = null;
   private bookingRelayCb: ((roomId: string, msg: BookingRelayP2PMessage) => void) | null = null;
   private absenceRelayCb: ((roomId: string, msg: AbsenceRelayP2PMessage) => void) | null = null;
@@ -2104,7 +2174,9 @@ export class P2PManager {
   private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => ReceiptResult) | null = null;
   /** Reassembly-Puffer für Moment-Medien (Key `roomId|momentId`), analog fileBuffers. */
   private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: string[]; received: number; mediaKind: 'photo' | 'video'; ob?: string }>();
-  private attachmentBuffers = new Map<string, { senderDeviceId: string; mime: string; groupId: string; scope?: 'group' | 'task'; totalChunks: number; chunks: string[]; received: number }>();
+  private attachmentBuffers = new Map<string, { senderDeviceId: string; mime: string; groupId: string; scope?: 'group' | 'task'; totalChunks: number; chunks: string[]; received: number; lastAt: number }>();
+  /** 2944e #2: darf dieser Absender in diesen Container überhaupt einen Anhang legen? Gefragt am KOPF, bevor ein Puffer entsteht. */
+  private attachmentAdmitCb: ((roomId: string, head: { senderDeviceId: string; attachmentId: string; groupId: string; scope?: 'group' | 'task' }) => boolean) | null = null;
   private attachmentCb: ((roomId: string, info: { senderDeviceId: string; attachmentId: string; mime: string; groupId: string; scope?: 'group' | 'task'; dataUrl: string }) => void) | null = null;
   private roomTaskUpsertCb: ((roomId: string, msg: RoomTaskUpsertMessage) => void) | null = null;
   private roomTaskRemoveCb: ((roomId: string, msg: RoomTaskRemoveMessage) => void) | null = null;
@@ -2420,6 +2492,19 @@ export class P2PManager {
       this.haveCapWaiters.set(roomId, list);
     });
   }
+  /**
+   * 2944ab: Nimmt die Gegenseite den Rückzug einer Terminanfrage? Wartet wie
+   * {@link awaitHaveCapability} auf ihre Vorstellung. `true`/`false` steht fest;
+   * `null` heisst „weiss man noch nicht" (keine Leitung, Vorstellung nicht
+   * gekommen) — dann bleibt der Eintrag liegen und wird beim nächsten Lauf
+   * neu gefragt.
+   */
+  async slotWithdrawSupport(roomId: string): Promise<boolean | null> {
+    await this.awaitHaveCapability(roomId);
+    const c = this.conns.get(roomId);
+    if (!c || c.peerHaveCapable === undefined) return null;
+    return c.peerSlotWithdrawCapable === true;
+  }
   onCalendarInvite(cb: (roomId: string, invite: CalendarInviteMessage) => ReceiptResult) { this.calendarInviteCb = cb; }
   onCalendarInviteCancel(cb: (roomId: string, msg: CalendarInviteCancelMessage) => ReceiptResult) { this.calendarInviteCancelCb = cb; }
   onCalendarRsvp(cb: (roomId: string, rsvp: CalendarRsvpMessage) => ReceiptResult) { this.calendarRsvpCb = cb; }
@@ -2427,6 +2512,7 @@ export class P2PManager {
   onCalendarProposalResponse(cb: (roomId: string, response: CalendarProposalResponseMessage) => ReceiptResult) { this.calendarProposalResponseCb = cb; }
   onSlotRequest(cb: (roomId: string, request: SlotRequestMessage) => ReceiptResult) { this.slotRequestCb = cb; }
   onSlotResponse(cb: (roomId: string, response: SlotResponseMessage) => ReceiptResult) { this.slotResponseCb = cb; }
+  onSlotWithdraw(cb: (roomId: string, msg: SlotWithdrawMessage) => ReceiptResult) { this.slotWithdrawCb = cb; }
   onEventAlternativeProposal(cb: (roomId: string, msg: EventAlternativeProposalMessage) => ReceiptResult) { this.eventAlternativeProposalCb = cb; }
   onBookingRelay(cb: (roomId: string, msg: BookingRelayP2PMessage) => void) { this.bookingRelayCb = cb; }
   onAbsenceRelay(cb: (roomId: string, msg: AbsenceRelayP2PMessage) => void) { this.absenceRelayCb = cb; }
@@ -2455,6 +2541,14 @@ export class P2PManager {
   onCostItem(cb: (roomId: string, msg: CostItemMessage) => ReceiptResult) { this.costItemCb = cb; }
   onBudgetItem(cb: (roomId: string, msg: BudgetItemMessage) => ReceiptResult) { this.budgetItemCb = cb; }
   onAttachment(cb: (roomId: string, info: { senderDeviceId: string; attachmentId: string; mime: string; groupId: string; scope?: 'group' | 'task'; dataUrl: string }) => void) { this.attachmentCb = cb; }
+  onAttachmentAdmit(cb: (roomId: string, head: { senderDeviceId: string; attachmentId: string; groupId: string; scope?: 'group' | 'task' }) => boolean) { this.attachmentAdmitCb = cb; }
+
+  /** 2944e #2: halbe Anhänge, an denen lange nichts mehr ankam, aus dem Speicher nehmen. */
+  private sweepAttachmentBuffers(now: number = Date.now()): void {
+    for (const [key, buf] of this.attachmentBuffers) {
+      if (now - buf.lastAt > ATTACHMENT_BUFFER_IDLE_MS) this.attachmentBuffers.delete(key);
+    }
+  }
   onPocketMoneyEntry(cb: (roomId: string, msg: PocketMoneyEntryMessage) => void) { this.pocketMoneyEntryCb = cb; }
   onPocketMoneyRequest(cb: (roomId: string, msg: PocketMoneyRequestMessage) => void) { this.pocketMoneyRequestCb = cb; }
   onFamilyReward(cb: (roomId: string, msg: FamilyRewardMessage) => ReceiptResult) { this.familyRewardCb = cb; }
@@ -3408,6 +3502,21 @@ export class P2PManager {
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(response), 'slot_response');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** 2944c #7: Rückzug einer eigenen Terminanfrage an den Empfänger. */
+  async sendSlotWithdraw(roomId: string, msg: SlotWithdrawMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    // 2944ab: nie an eine Gegenseite, die ihn nicht angesagt hat — dort stünde
+    // er als Chat-Text. Die Aufrufer fragen vorher `slotWithdrawSupport`.
+    if (c.peerSlotWithdrawCapable !== true) return false;
+    if (await this.chatFailClosed(roomId)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'slot_withdraw');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -5039,6 +5148,7 @@ export class P2PManager {
       payload.compactWire = COMPACT_WIRE_VERSION; // Card 0.70: schlanker Umschlag am Datenkanal gelesen
       payload.planAckCapable = true; // 1975: Termin-, Freigabe- und Familien-Sorten werden quittiert
       payload.spreadAckCapable = true; // 1818 (Card 0.81): Quittung mit Weitergabe-Aussage gelesen
+      payload.slotWithdrawCapable = true; // 2944ab: Rückzug einer Terminanfrage verstanden
       if (this.localSignalBundle) payload.signalBundle = this.localSignalBundle;
       // 379e/381: eigenen MLS-KeyPackage-Pool mitschicken, falls schon
       // erzeugt+gecacht (kein WASM-Load hier — nur der gecachte Pool). Je Add
@@ -5129,6 +5239,7 @@ export class P2PManager {
           c.peerGroupTimelineAckCapable = info.groupTimelineAckCapable === true; // 1758m
           c.peerPlanAckCapable = info.planAckCapable === true; // 1975
           c.peerSpreadAckCapable = info.spreadAckCapable === true; // 1818
+          c.peerSlotWithdrawCapable = info.slotWithdrawCapable === true; // 2944ab
           // Card 0.70: welche Fassung des schlanken Umschlags sie liest — nur
           // eine ganze Zahl zählt, alles andere heißt „keine".
           c.peerCompactWire = Number.isInteger(info.compactWire) ? info.compactWire : 0;
@@ -5549,6 +5660,14 @@ export class P2PManager {
               if (response._ob) this.ackWhenFiled(c.roomId, [response._ob], filed, 'door-ack');
             }
           } catch { /* ignorieren */ }
+        } else if (msg.t === 'slot_withdraw') {
+          try {
+            const withdraw = JSON.parse(text) as SlotWithdrawMessage;
+            if (withdraw._t === 'slot_withdraw') {
+              const filed = this.slotWithdrawCb?.(c.roomId, withdraw);
+              if (withdraw._ob) this.ackWhenFiled(c.roomId, [withdraw._ob], filed, 'door-ack');
+            }
+          } catch { /* ignorieren */ }
         } else if (msg.t === 'event_alternative_proposal') {
           try {
             const altMsg = JSON.parse(text) as EventAlternativeProposalMessage;
@@ -5613,24 +5732,36 @@ export class P2PManager {
           } catch { /* ignorieren */ }
         } else if (msg.t === 'attachment_start') {
           try {
-            const start = JSON.parse(text) as AttachmentStartMessage;
-            if (start._t === 'attachment_start' && start.attachmentId && start.totalChunks > 0) {
-              this.attachmentBuffers.set(`${c.roomId}|${start.attachmentId}`, {
-                senderDeviceId: start.senderDeviceId, mime: start.mime, groupId: start.groupId,
-                scope: start.scope,
-                totalChunks: start.totalChunks, chunks: new Array(start.totalChunks).fill(''), received: 0,
-              });
+            // 2944e #2: der Kopf wird GEPRÜFT, bevor ein Puffer entsteht — Kennung
+            // in Anhang-Form, Stück-Zahl gedeckelt (vorher legte `new Array(4e9)`
+            // den Tab lahm), Mime als Mime, und die Mitgliedschaft im Container
+            // schon hier statt erst nach dem Zusammensetzen.
+            const start = parseAttachmentStart(JSON.parse(text));
+            if (start) {
+              this.sweepAttachmentBuffers();
+              const key = `${c.roomId}|${start.attachmentId}`;
+              const perRoom = [...this.attachmentBuffers.keys()].filter((k) => k.startsWith(`${c.roomId}|`)).length;
+              const admitted = this.attachmentAdmitCb ? this.attachmentAdmitCb(c.roomId, start) : false;
+              if (admitted && (this.attachmentBuffers.has(key) || perRoom < ATTACHMENT_BUFFERS_PER_ROOM)) {
+                this.attachmentBuffers.set(key, {
+                  senderDeviceId: start.senderDeviceId, mime: start.mime, groupId: start.groupId,
+                  scope: start.scope,
+                  totalChunks: start.totalChunks, chunks: new Array(start.totalChunks).fill(''), received: 0,
+                  lastAt: Date.now(),
+                });
+              }
             }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'attachment_chunk') {
           try {
             const chunk = JSON.parse(text) as AttachmentChunkMessage;
-            if (chunk._t === 'attachment_chunk') {
+            if (chunk._t === 'attachment_chunk' && typeof chunk.data === 'string' && chunk.data.length <= ATTACHMENT_CHUNK_MAX_CHARS) {
               const key = `${c.roomId}|${chunk.attachmentId}`;
               const buf = this.attachmentBuffers.get(key);
-              if (buf && chunk.idx >= 0 && chunk.idx < buf.totalChunks && buf.chunks[chunk.idx] === '') {
+              if (buf && Number.isInteger(chunk.idx) && chunk.idx >= 0 && chunk.idx < buf.totalChunks && buf.chunks[chunk.idx] === '') {
                 buf.chunks[chunk.idx] = chunk.data;
                 buf.received += 1;
+                buf.lastAt = Date.now();
                 if (buf.received >= buf.totalChunks) {
                   this.attachmentBuffers.delete(key);
                   this.attachmentCb?.(c.roomId, {
@@ -6147,6 +6278,7 @@ export class P2PManager {
     c.peerGroupAreaAckCapable = undefined; // 1758l
     c.peerGroupTimelineAckCapable = undefined; // 1758m
     c.peerSpreadAckCapable = undefined; // 1818
+    c.peerSlotWithdrawCapable = undefined; // 2944ab
     // Card 0.70: dasselbe für den schlanken Umschlag — ein Binär-Rahmen an eine
     // inzwischen ältere Fassung würde dort still verworfen.
     c.peerCompactWire = undefined;

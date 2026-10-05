@@ -794,6 +794,8 @@ const kotlinCode = (text) => {
     fetchFcmAccessToken: async () => 'token',
     fetch: async (url, init) => { bodies.push(JSON.parse(init.body)); return { ok: true, status: 200 }; },
     fcmAccessToken: null,
+    PUSH_FETCH_TIMEOUT_MS: 5000,
+    AbortSignal,
   }, { name: 'server.ts', strict: true }).value : async () => {};
   await sendRun('tok', 'message', null, false, { rn: 'RN', rt: 'RT' }, false);
   ok(bodies.length === 1, '20c counter-probe: the driven sendFcmWakeup posts one message');

@@ -4,8 +4,9 @@
 // DIE FRAGE AUS DEM DECKBLATT war: „ein Rauswurf entwertet das Abo-Token nicht,
 // wer es hat, liest die Haus-Termine weiter". Nachgesehen: Mitgliedschaft ist
 // hier gar nicht die Frage und darf es auch nicht werden. `POST
-// /spaces/:id/subscribe` verlangt nichts als ein oeffentlich gelistetes Haus,
-// ist unauthentifiziert, und ausgeliefert wird ausschliesslich, was Gruender
+// /spaces/:id/subscribe` verlangt ein oeffentlich gelistetes Haus und (seit
+// 2944r) eine belegte Sitzung mit ausreichender Stufe — das Token selbst bleibt
+// ohne Geraet —, und ausgeliefert wird ausschliesslich, was Gruender
 // oder Admin selbst als oeffentlich markiert haben (`is_public = 1`). Ein
 // Rausgeworfener liest hier also nichts, was er nicht auch als voelliger
 // Fremder laese — und ein Mitglieds-Check waere ein Server, der ueber den
@@ -106,6 +107,8 @@ async function generateIdentity() {
 // Ein oeffentliches Haus veroeffentlicht nur, wer FSK 16+ hat (1057c) — die ID
 // muss vor dem Server-Start in der Hand-Freischalt-Liste stehen.
 const founder = await generateIdentity();
+// 2944r: ein Konto ohne Stufe (0) — darf ein Haus über 0 nicht abonnieren.
+const kind = await generateIdentity();
 
 async function run() {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
@@ -141,7 +144,14 @@ async function run() {
     if (!ready) throw new Error('server not ready');
 
     const spaceId = gebundeneHausKennung(founder.deviceId, 'smoke-1262c');
-    sockets.push(await online(TEST_PORT, { id: founder.deviceId, jwk: founder.publicKeyJwk, priv: founder.privateKey }, { fsk: 18 }));
+    const sessions = {};
+    sockets.push(await online(TEST_PORT, { id: founder.deviceId, jwk: founder.publicKeyJwk, priv: founder.privateKey },
+      { fsk: 18, onAuthOk: (m) => { sessions.founder = m.session_token ?? ''; } }));
+    sockets.push(await online(TEST_PORT, { id: kind.deviceId, jwk: kind.publicKeyJwk, priv: kind.privateKey },
+      { fsk: 0, onAuthOk: (m) => { sessions.kind = m.session_token ?? ''; } }));
+    const subscribe = (who) => fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscribe`, {
+      method: 'POST', headers: who ? { 'x-session-token': sessions[who] } : {},
+    });
 
     await check('setup: oeffentliches Haus registrieren', async () => {
       const ts = Date.now();
@@ -173,8 +183,21 @@ async function run() {
     });
 
     let subToken = null;
-    await check('setup: anonym abonnieren (kein Konto, keine Mitgliedschaft)', async () => {
-      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscribe`, { method: 'POST' });
+    await check('2944r: abonnieren ohne belegte Sitzung → 401', async () => {
+      const res = await subscribe(null);
+      assertEq(res.status, 401, 'status');
+    });
+
+    await check('2944r: Konto unter der Hausstufe → 403, keine Termine', async () => {
+      const res = await subscribe('kind');
+      assertEq(res.status, 403, 'status');
+      const body = await res.json();
+      assertEq(body.error, 'fsk_zu_niedrig', 'error');
+      assertTrue(!('events' in body), 'Termine mitgekommen');
+    });
+
+    await check('setup: abonnieren (keine Mitgliedschaft, das Token bleibt ohne Geraet)', async () => {
+      const res = await subscribe('founder');
       assertEq(res.status, 200, 'status');
       const body = await res.json();
       assertTrue(typeof body.sub_token === 'string' && body.sub_token.length > 0, 'sub_token fehlt');
@@ -206,6 +229,25 @@ async function run() {
       db.prepare('SELECT COUNT(*) AS n FROM calendar_subscriptions WHERE sub_token = ?').get(subToken).n === 1;
     const feedSteht = () =>
       db.prepare('SELECT COUNT(*) AS n FROM calendar_feed WHERE space_id = ?').get(spaceId).n > 0;
+
+    await check('2944r: gespeichert wird die Stufe, keine Geraete-ID', async () => {
+      const row = db.prepare('SELECT * FROM calendar_subscriptions WHERE sub_token = ?').get(subToken);
+      assertEq(row.fsk_level, 18, 'fsk_level');
+      assertTrue(!Object.values(row).some((v) => v === founder.deviceId), 'Geraete-ID im Abo');
+    });
+
+    await check('2944r: Abo mit Stufe unter dem Haus → 403 beim Abholen', async () => {
+      db.prepare('UPDATE calendar_subscriptions SET fsk_level = 0 WHERE sub_token = ?').run(subToken);
+      const res = await feed(subToken);
+      assertEq(res.status, 403, 'status');
+      assertEq((await res.json()).error, 'fsk_zu_niedrig', 'error');
+      // 2944ab: Alt-Abo ohne Stufe = unbekannt, nicht 0 — es wird weiter
+      // beliefert, bis die neue App es mit Stufe neu abonniert.
+      db.prepare('UPDATE calendar_subscriptions SET fsk_level = NULL WHERE sub_token = ?').run(subToken);
+      assertEq((await feed(subToken)).status, 200, 'Alt-Abo ohne Stufe bleibt');
+      db.prepare('UPDATE calendar_subscriptions SET fsk_level = 18 WHERE sub_token = ?').run(subToken);
+      assertEq((await feed(subToken)).status, 200, 'Gegenprobe mit Stufe 18');
+    });
 
     await check('4. Haus auf `oeffentlich = 0` → 404, obwohl Token und Feed noch stehen', async () => {
       db.prepare('UPDATE public_spaces SET oeffentlich = 0 WHERE space_id = ?').run(spaceId);

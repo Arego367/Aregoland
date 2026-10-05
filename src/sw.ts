@@ -26,6 +26,8 @@ import {
   type StreamAnswer,
   type StreamHeadAnswer,
 } from "@/app/lib/space-download-stream-protocol";
+// Reine Rechnung ohne Abhängigkeiten: Ende der laufenden Ruhezeit (2944d #10).
+import { quietEndAt } from "@/app/lib/reminder-quiet";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -179,13 +181,28 @@ interface ScheduledReminder {
   title: string;
   body: string;
   fireAt: number; // Unix ms
+  /** Ursprünglicher Zeitpunkt einer in die Ruhezeit verschobenen Erinnerung. */
+  deferredFrom?: number;
 }
 
 const DB_NAME = "aregoland_reminders";
 const STORE_NAME = "reminders";
 
+/**
+ * Wie weit zurück eine verpasste Erinnerung noch gezeigt wird — derselbe Tag
+ * wie beim lokalen Läufer (`reminder-runner.ts`). Älteres geht ungezeigt weg,
+ * statt nach langer Pause als Flut zu kommen (2944d #8).
+ */
+const REMINDER_CATCH_UP_MS = 24 * 60 * 60_000;
+
+// 2944d #16: EINE Verbindung statt einer je Zugriff (vorher nie geschlossen —
+// das Löschen der Datenbank beim Konto-Löschen hing an ihnen). Sie geht bei
+// `versionchange` sofort zu und wird beim nächsten Zugriff neu geöffnet.
+let reminderDbPromise: Promise<IDBDatabase> | null = null;
+
 function openDB(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (reminderDbPromise) return reminderDbPromise;
+  const p = new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, 1);
     req.onupgradeneeded = () => {
       const db = req.result;
@@ -193,15 +210,40 @@ function openDB(): Promise<IDBDatabase> {
         db.createObjectStore(STORE_NAME, { keyPath: "eventId" });
       }
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => {
+        try { db.close(); } catch { /* schon zu */ }
+        if (reminderDbPromise === p) reminderDbPromise = null;
+      };
+      db.onclose = () => { if (reminderDbPromise === p) reminderDbPromise = null; };
+      resolve(db);
+    };
     req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error("blocked"));
   });
+  reminderDbPromise = p;
+  p.catch(() => { if (reminderDbPromise === p) reminderDbPromise = null; });
+  return p;
 }
 
 async function saveReminder(reminder: ScheduledReminder): Promise<void> {
   const db = await openDB();
   const tx = db.transaction(STORE_NAME, "readwrite");
   tx.objectStore(STORE_NAME).put(reminder);
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/** Mehrere Erinnerungen in einer Transaktion eintragen (Ruhezeit-Verschiebung). */
+async function saveReminders(reminders: ScheduledReminder[]): Promise<void> {
+  if (reminders.length === 0) return;
+  const db = await openDB();
+  const tx = db.transaction(STORE_NAME, "readwrite");
+  const store = tx.objectStore(STORE_NAME);
+  for (const r of reminders) store.put(r);
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
@@ -572,6 +614,15 @@ async function loadNotifTexts(): Promise<NotifTexts> {
   }
 }
 
+/** Darf dieser Ursprung System-Meldungen zeigen? Unbekannt zählt als ja. */
+function canShowNotifications(): boolean {
+  try {
+    return typeof Notification === "undefined" || Notification.permission === "granted";
+  } catch {
+    return true;
+  }
+}
+
 // ── Fire Due Reminders ──────────────────────────────────────────────────────
 
 async function fireDueReminders(): Promise<number> {
@@ -587,31 +638,65 @@ async function fireDueReminders(): Promise<number> {
   // verwerfen: NICHT anzeigen, aber trotzdem aus dem Plan räumen, sonst stauen
   // sie sich und feuern beim Wieder-Einschalten verspätet nach.
   const remindersOn = prefs.push !== false && prefs.reminders !== false;
+  if (!remindersOn) {
+    for (const reminder of due) await deleteReminder(reminder.eventId);
+    return 0;
+  }
+  // 2944d #11: Ohne Melde-Erlaubnis kann hier nichts erscheinen. Den Plan dann
+  // LIEGEN lassen — die offene App meldet das Fällige als Hinweis in der App
+  // (`reminder-runner.ts`). Vorher wurde gelöscht, und es kam gar nichts.
+  if (!canShowNotifications()) return 0;
+  const now = Date.now();
+  // 2944d #8: Zu Altes (nach langer Pause) ungezeigt wegräumen — wie der Läufer.
+  const stale = due.filter((r) => r.fireAt < now - REMINDER_CATCH_UP_MS);
+  for (const reminder of stale) await deleteReminder(reminder.eventId);
+  const show = due.filter((r) => r.fireAt >= now - REMINDER_CATCH_UP_MS);
+  if (show.length === 0) return 0;
+  // 2944d #8/#10 (Entscheidung Aras): dieselbe Ruhezeit wie überall. Eine
+  // Erinnerung in der Ruhezeit wird ans ENDE der Ruhezeit verschoben, nicht
+  // verworfen; der Abgleich meldet dem Server danach den neuen Zeitpunkt.
+  const quietEnd = quietEndAt(await loadQuietWindows(), now);
+  if (quietEnd !== null) {
+    await saveReminders(show.map((r) => ({
+      ...r,
+      fireAt: quietEnd,
+      deferredFrom: typeof r.deferredFrom === "number" ? r.deferredFrom : r.fireAt,
+    })));
+    await notifyOpenClients({ type: "reminders-deferred" }).catch(() => false);
+    return 0;
+  }
   // Nennt die Meldung den Termin? Default AUS — dann steht kein Termin-Name auf
   // dem Sperrbildschirm, wo jeder Danebenstehende ihn mitliest. Der Schalter
   // gilt hier genauso wie in der nativen Hülle: gleiche Erwartung auf beiden
   // Plattformen (vorher nannte der Browser den Termin ungefragt).
   const named = prefs.reminderTitle;
   const texts = await loadNotifTexts();
-  for (const reminder of due) {
-    if (remindersOn) await self.registration.showNotification(named ? reminder.title : texts.wakeup_text_reminder, {
-      ...(named ? { body: reminder.body } : {}),
-      icon: "/favicon.ico",
-      badge: "/pwa-192x192.png",
-      tag: `reminder-${reminder.eventId}`,
-      // Ziel für den Tap: aus der Reminder-Kennung REIN LOKAL abgeleitet (sie
-      // trägt Typ und Tag) — sie stammt aus unserem eigenen IndexedDB, nie aus
-      // dem Push. Führt in den Alltag auf den Tag, bei einem Termin zusätzlich
-      // ins Detail. Hängt NICHT am Schalter: Der regelt nur, was auf dem
-      // Sperrbildschirm LESBAR ist — wohin der Tap führt, sieht dort niemand.
-      data: { type: "reminder", target: targetFromReminderId(reminder.eventId) },
-    });
+  let shown = 0;
+  for (const reminder of show) {
+    try {
+      await self.registration.showNotification(named ? reminder.title : texts.wakeup_text_reminder, {
+        ...(named ? { body: reminder.body } : {}),
+        icon: "/favicon.ico",
+        badge: "/pwa-192x192.png",
+        tag: `reminder-${reminder.eventId}`,
+        // Ziel für den Tap: aus der Reminder-Kennung REIN LOKAL abgeleitet (sie
+        // trägt Typ und Tag) — sie stammt aus unserem eigenen IndexedDB, nie aus
+        // dem Push. Führt in den Alltag auf den Tag, bei einem Termin zusätzlich
+        // ins Detail. Hängt NICHT am Schalter: Der regelt nur, was auf dem
+        // Sperrbildschirm LESBAR ist — wohin der Tap führt, sieht dort niemand.
+        data: { type: "reminder", target: targetFromReminderId(reminder.eventId) },
+      });
+    } catch {
+      // 2944d #11: Nicht gezeigt → NICHT löschen. Die nächste Runde (oder die
+      // offene App) versucht es erneut; nach dem Nachhol-Tag geht es weg.
+      continue;
+    }
+    shown++;
     await deleteReminder(reminder.eventId);
   }
-  // Nur ANGEZEIGTE zählen: bei ausgeschaltetem Schalter 0 zurückgeben, damit der
-  // Aufrufer den neutralen userVisibleOnly-Ersatz zeigt (wie bei jedem anderen
-  // abgeschalteten Typ) statt zu glauben, es sei schon etwas sichtbar geworden.
-  return remindersOn ? due.length : 0;
+  // Nur ANGEZEIGTE zählen, damit der Aufrufer bei 0 den neutralen
+  // userVisibleOnly-Ersatz zeigt statt zu glauben, es sei schon etwas sichtbar.
+  return shown;
 }
 
 // Schedule a timer to fire the next upcoming reminder
@@ -925,14 +1010,7 @@ self.addEventListener("push", (event) => {
       // Notification — eine STILLE, generische zeigen, statt den Push formal zu
       // verschlucken (Browser können den SW sonst abstrafen).
       if (!woke) {
-        await self.registration.showNotification("Aregoland", {
-          body: texts.sw_quiet_body,
-          icon: "/favicon.ico",
-          badge: "/pwa-192x192.png",
-          tag: "wakeup",
-          silent: true,
-          data: { type: "wakeup" },
-        });
+        await showQuietWakeup(texts);
       }
       return;
     }
@@ -1042,14 +1120,7 @@ self.addEventListener("push", (event) => {
     if (data.kind === "sync") {
       const woke = await notifyOpenClients({ type: "push-device-sync" });
       if (!woke) {
-        await self.registration.showNotification("Aregoland", {
-          body: texts.sw_quiet_body,
-          icon: "/favicon.ico",
-          badge: "/pwa-192x192.png",
-          tag: "wakeup",
-          silent: true,
-          data: { type: "wakeup" },
-        });
+        await showQuietWakeup(texts);
       }
       return;
     }
@@ -1115,14 +1186,7 @@ self.addEventListener("push", (event) => {
         const prefs = await loadNotifPrefs();
         const typeOn = prefs.push && notifTypeOn(prefs, data.kind);
         if (!typeOn) {
-          await self.registration.showNotification("Aregoland", {
-            body: texts.sw_quiet_body,
-            icon: "/favicon.ico",
-            badge: "/pwa-192x192.png",
-            tag: "wakeup",
-            silent: true,
-            data: { type: "wakeup" },
-          });
+          await showQuietWakeup(texts);
         } else {
           const quiet = await isQuietNow();
           // 1763: `quiet` vom Server — das Ziel hat im laufenden Fenster schon
@@ -1144,14 +1208,7 @@ self.addEventListener("push", (event) => {
         // Reiner Wakeup ohne Typ (und keine Erinnerung gefeuert): generischer
         // Wecktext, damit userVisibleOnly erfüllt ist. Feuerte schon eine
         // Erinnerung, ist die Pflicht damit erledigt — kein Doppel.
-        await self.registration.showNotification("Aregoland", {
-          body: texts.sw_quiet_body,
-          icon: "/favicon.ico",
-          badge: "/pwa-192x192.png",
-          tag: "wakeup",
-          silent: true,
-          data: { type: "wakeup" },
-        });
+        await showQuietWakeup(texts);
       }
     }
   })());

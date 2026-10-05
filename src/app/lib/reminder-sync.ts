@@ -36,9 +36,20 @@
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { defaultPushEnabled, loadNotifSettings } from '@/app/lib/notif-settings';
 import { logDiag } from '@/app/lib/diagnostics';
-import { hasTauriAndroidShell, nativeSetReminders } from '@/app/lib/native/bridge';
+import { hasTauriAndroidShell, nativeSetReminders, nativeSetDayWidgetData } from '@/app/lib/native/bridge';
 import { targetFromReminderId, encodeNotificationTarget } from '@/app/lib/notification-target';
-import { readAllReminders, prunePastReminders, type StoredReminder } from '@/app/lib/reminder-store';
+import {
+  readAllReminders,
+  prunePastReminders,
+  clearAllReminders,
+  closeReminderDb,
+  deferReminders,
+  type StoredReminder,
+} from '@/app/lib/reminder-store';
+import { armedQuietWindows } from '@/app/lib/quiet-hours';
+import { quietEndAt, type QuietWindowLite } from '@/app/lib/reminder-quiet';
+import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
+import { isDeviceLocked } from '@/app/auth/device-lock';
 import { signalingBaseUrl } from '@/app/lib/signal/base-url';
 import { isWebPushSupported } from '@/app/lib/web-push';
 
@@ -235,20 +246,164 @@ export function planImmediateSync(opts: {
   return Math.min(MIN_IMMEDIATE_SYNC_INTERVAL_MS - since, MIN_IMMEDIATE_SYNC_INTERVAL_MS);
 }
 
+/**
+ * Der Sende-Stempel eines Satzes (2944d #21): streng steigend je Gerät.
+ *
+ * Der Server nimmt einen Satz nur an, wenn sein (signierter) Zeitstempel jünger
+ * ist als der zuletzt angenommene — so überholt kein älterer Parallel-Abgleich
+ * und kein Replay den neueren Stand. Dafür muss der Stempel hier wirklich
+ * steigen: zwei Abgleiche in derselben Millisekunde oder eine kurz
+ * zurückgestellte Uhr bekämen sonst denselben bzw. einen kleineren.
+ *
+ * Vergeben wird er, BEVOR der Plan gelesen wird: der Satz, der den jüngeren
+ * Stand trägt, bekommt so auch den jüngeren Stempel — auch wenn er (langsames
+ * Hashen) als zweiter beim Server ankommt.
+ */
+export function nextReminderStamp(now: number, last: number): number {
+  return now > last ? now : last + 1;
+}
+
+/**
+ * Der zuletzt vergebene Sende-Stempel — gemerkt über den Neustart hinaus: der
+ * Server kennt ihn ja auch, und nach einem Neustart mit kurz nachgehender Uhr
+ * wiese er sonst jeden Satz als überholt ab (409), bis die Uhr aufgeholt hat.
+ * Je Profil (die Geräte-Kennung ist es auch), darum mit dem Profil umgezogen.
+ */
+export const REMINDER_SYNC_STAMP_KEY = localKey('aregoland_reminder_sync_stamp', {
+  stays: 'device',
+  why: 'Zuletzt an den Server gemeldeter Zeitstempel des Erinnerungs-Satzes dieses Geräts — er muss je Gerät streng steigen.',
+});
+
+function loadLastStamp(): number {
+  const n = Number(readLocal(REMINDER_SYNC_STAMP_KEY));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/** Den nächsten Stempel vergeben und merken. */
+function takeStamp(): number {
+  const stamp = nextReminderStamp(Date.now(), loadLastStamp());
+  writeLocal(REMINDER_SYNC_STAMP_KEY, String(stamp));
+  return stamp;
+}
+
+/**
+ * Fällige Einträge, deren Zeitpunkt in eine NOCH LAUFENDE Ruhezeit fiel —
+ * mit dem Ende dieser Ruhezeit (2944d #10). Rein, damit prüfbar.
+ *
+ * Sie dürfen beim Abgleich nicht als „vergangen" aus dem Spiegel fallen: die
+ * Hülle hält sie bis zum Ende der Ruhezeit zurück und zeigt sie dann. Darum
+ * bekommen sie hier ihren neuen Zeitpunkt (das Ende), bevor gespiegelt wird —
+ * dann sieht auch der Server die Verschiebung.
+ */
+export function selectQuietDeferrals(
+  all: readonly StoredReminder[],
+  windows: readonly QuietWindowLite[],
+  now: number,
+  catchUpMs = PRUNE_AFTER_MS,
+): { entry: StoredReminder; until: number }[] {
+  const out: { entry: StoredReminder; until: number }[] = [];
+  if (windows.length === 0) return out;
+  for (const r of all) {
+    if (typeof r?.fireAt !== 'number' || r.fireAt > now || r.fireAt < now - catchUpMs) continue;
+    const end = quietEndAt(windows, r.fireAt);
+    if (end !== null && end > now) out.push({ entry: r, until: end });
+  }
+  return out;
+}
+
+/** Die Verschiebung schreiben — gruppiert nach Ende (meist eins). */
+async function applyQuietDeferrals(now: number): Promise<void> {
+  const picks = selectQuietDeferrals(await readAllReminders(), armedQuietWindows(), now);
+  const byEnd = new Map<number, StoredReminder[]>();
+  for (const p of picks) byEnd.set(p.until, [...(byEnd.get(p.until) ?? []), p.entry]);
+  for (const [until, entries] of byEnd) await deferReminders(entries, until);
+}
+
+/** Antwort des Servers auf einen Satz, so weit sie hier zählt. */
+type PostOutcome = 'ok' | 'stale' | 'expired' | 'tooLarge' | 'failed';
+
 async function postReminders(
   deviceId: string,
   signingKey: SigningKey,
   reminders: { id: string; fireAt: number }[],
-): Promise<boolean> {
+  stamp: number,
+  publicKeyJwk?: JsonWebKey,
+): Promise<PostOutcome> {
   const remindersJson = JSON.stringify(reminders);
-  const timestamp = new Date().toISOString();
+  const timestamp = new Date(stamp).toISOString();
   const signature = await signData(signingKey, deviceId + remindersJson + timestamp);
   const resp = await fetch(`${SIGNALING_BASE_URL}/push/reminders`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ device_id: deviceId, reminders: remindersJson, signature, timestamp }),
+    body: JSON.stringify({
+      device_id: deviceId,
+      reminders: remindersJson,
+      signature,
+      timestamp,
+      // Selbst-zertifizierend: so prüft der Server auch ohne offene WS-Leitung
+      // (vorher 403, wenn der Abgleich vor der Anmeldung lief).
+      ...(publicKeyJwk ? { public_key_jwk: publicKeyJwk } : {}),
+    }),
   });
-  return resp.ok;
+  if (resp.ok) return 'ok';
+  // 409 stale_sync: dort liegt ein Satz mit jüngerem Stempel (Uhr zurück-
+  // gestellt, anderer Tab). 400 timestamp_expired: der Stempel liegt außerhalb
+  // des Server-Fensters (Uhr weit daneben). 413: Satz zu groß.
+  let error = '';
+  try { error = String(((await resp.json()) as { error?: unknown })?.error ?? ''); } catch { /* kein JSON */ }
+  if (resp.status === 409) return 'stale';
+  if (resp.status === 400 && error === 'timestamp_expired') return 'expired';
+  if (resp.status === 413) return 'tooLarge';
+  return 'failed';
+}
+
+/**
+ * Senden mit den Antworten des Servers umgehen (2944d #21):
+ *  - 409: dort liegt ein Satz mit jüngerem Stempel — meist von einem anderen
+ *    Tab, der den Plan NACH diesem gelesen hat. Dieselbe (ältere) Liste mit
+ *    neuem Stempel nachzuschieben, überschriebe den jüngeren Satz (2944ab).
+ *    Darum `'stale'` zurück: der Abgleich liest den Plan EINMAL neu, mit einem
+ *    Stempel von nach dem Lesen (`syncOnce`).
+ *  - 413: mit der halben Liste (die nächsten Zeitpunkte zuerst) erneut — ein
+ *    unvollständiger Satz weckt die nächsten Erinnerungen, ein abgewiesener gar
+ *    keine.
+ *  - 400 timestamp_expired: liegt nur der GEMERKTE Stempel weit vor der Uhr,
+ *    einmal auf die Uhr zurücksetzen und nachsenden; steht die Geräte-Uhr
+ *    selbst daneben, hilft kein Nachsenden — Diagnose, beim nächsten Anlass
+ *    erneut.
+ */
+async function postWithRetry(
+  deviceId: string,
+  signingKey: SigningKey,
+  reminders: { id: string; fireAt: number }[],
+  stamp: number,
+  publicKeyJwk?: JsonWebKey,
+): Promise<boolean | 'stale'> {
+  let list = reminders;
+  let ts = stamp;
+  let expiredRetried = false;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const outcome = await postReminders(deviceId, signingKey, list, ts, publicKeyJwk);
+    if (outcome === 'ok') return true;
+    if (outcome === 'stale') return 'stale';
+    // Der gemerkte Stempel liegt weit vor der Uhr (die Uhr ging einmal vor und
+    // wurde zurückgestellt) → jeder weitere Stempel wäre „abgelaufen". Einmal
+    // auf die jetzige Uhr zurücksetzen und erneut.
+    if (outcome === 'expired' && !expiredRetried && ts > Date.now() + 60_000) {
+      expiredRetried = true;
+      writeLocal(REMINDER_SYNC_STAMP_KEY, String(Date.now() - 1));
+      ts = takeStamp();
+      continue;
+    }
+    if (outcome === 'tooLarge' && list.length > 1) {
+      list = [...list].sort((a, b) => a.fireAt - b.fireAt).slice(0, Math.ceil(list.length / 2));
+      ts = takeStamp();
+      continue;
+    }
+    logDiag('day', 'reminder times → server abgewiesen', `grund=${outcome}`);
+    return false;
+  }
+  return false;
 }
 
 // Gedächtnis für den zuletzt bestätigt gesendeten Satz (1243). Bewusst nur im
@@ -269,7 +424,9 @@ async function sendReminderSet(
   signingKey: SigningKey,
   reminders: { id: string; fireAt: number }[],
   note: string,
-): Promise<boolean> {
+  stamp: number,
+  publicKeyJwk?: JsonWebKey,
+): Promise<boolean | 'stale'> {
   const next = JSON.stringify(reminders);
   const now = Date.now();
   const lastSent = lastSentDeviceId === deviceId ? lastSentSet : null;
@@ -289,8 +446,9 @@ async function sendReminderSet(
   lastSentAt = now;
   let sent = false;
   try {
-    sent = await postReminders(deviceId, signingKey, reminders);
-    return sent;
+    const outcome = await postWithRetry(deviceId, signingKey, reminders, stamp, publicKeyJwk);
+    sent = outcome === true;
+    return outcome;
   } finally {
     if (!sent) {
       lastSentDeviceId = null;
@@ -306,21 +464,58 @@ async function sendReminderSet(
  * sich nicht selbst wecken kann — als reine Zeitpunkt-Liste an den Server.
  *
  * Bei ausgeschaltetem Master-Push wird überall geräumt. Best-effort — Fehler
- * werden geschluckt.
+ * werden geschluckt. Abgleiche laufen nacheinander, nie überlappend (2944d #21).
  */
-export async function syncReminderSchedule(deviceId: string, signingKey: SigningKey): Promise<boolean> {
+export function syncReminderSchedule(
+  deviceId: string,
+  signingKey: SigningKey,
+  publicKeyJwk?: JsonWebKey,
+): Promise<boolean> {
+  const run = syncChain.then(() => syncOnce(deviceId, signingKey, publicKeyJwk));
+  syncChain = run.catch(() => false);
+  return run;
+}
+
+let syncChain: Promise<unknown> = Promise.resolve();
+
+async function syncOnce(deviceId: string, signingKey: SigningKey, publicKeyJwk?: JsonWebKey): Promise<boolean> {
+  // 2944ab: 409 → den Plan EINMAL neu lesen statt die alte Liste nachzuschieben.
+  const first = await syncPass(deviceId, signingKey, publicKeyJwk);
+  if (first !== 'stale') return first;
+  const second = await syncPass(deviceId, signingKey, publicKeyJwk);
+  if (second === 'stale') logDiag('day', 'reminder times → server abgewiesen', 'grund=stale');
+  return second === true;
+}
+
+async function syncPass(deviceId: string, signingKey: SigningKey, publicKeyJwk?: JsonWebKey): Promise<boolean | 'stale'> {
   try {
     if (typeof indexedDB === 'undefined') return false;
+    // 2944d #4: Gesperrtes Gerät → die Hülle bekommt einen LEEREN Plan, egal
+    // was lokal liegt. Die Sperre räumt die Wecker einmal (device-lock.ts);
+    // ohne diese Schranke stellte der nächste Abgleich (Fokus, Plan-Änderung)
+    // sie wieder scharf. Der Plan selbst bleibt liegen — nach dem Aufsperren
+    // spiegelt der nächste Abgleich ihn wieder. Ans Netz geht nichts (der
+    // Netz-Riegel der Sperre ließe es ohnehin nicht durch).
+    if (isDeviceLocked()) {
+      await syncReminderTitlesToNative([]);
+      return false;
+    }
+    // Der Stempel wird vergeben, BEVOR der Plan gelesen wird (siehe
+    // `nextReminderStamp`).
+    const stamp = takeStamp();
     if (!isMasterPushOn()) {
       // Push aus → beide Ziele räumen: der Server soll nicht mehr wecken, und
       // die Hülle braucht keinen Plan mehr vorzuhalten.
       await syncReminderTitlesToNative([]);
-      return await sendReminderSet(deviceId, signingKey, [], 'push=off');
+      return await sendReminderSet(deviceId, signingKey, [], 'push=off', stamp, publicKeyJwk);
     }
     const now = Date.now();
     // Abgelaufenes wegräumen, bevor gelesen wird — in den eigenen Apps löscht
     // kein Service Worker mehr hinter dem Feuern her.
     await prunePastReminders(now - PRUNE_AFTER_MS);
+    // In eine noch laufende Ruhezeit gefallene Erinnerungen ans Ende schieben,
+    // bevor gespiegelt wird — sonst fielen sie als „vergangen" heraus.
+    await applyQuietDeferrals(now);
     const all = await readAllReminders();
     const upcoming = all.filter(
       (r) => typeof r.fireAt === 'number' && r.fireAt >= now - PAST_GRACE_MS && r.fireAt <= now + SYNC_HORIZON_MS,
@@ -339,7 +534,7 @@ export async function syncReminderSchedule(deviceId: string, signingKey: Signing
       webPush: isWebPushSupported(),
     });
     if (!wantServer) {
-      return await sendReminderSet(deviceId, signingKey, [], `lokal=${nativeLocal ? 'huelle' : 'geraet'}`);
+      return await sendReminderSet(deviceId, signingKey, [], `lokal=${nativeLocal ? 'huelle' : 'geraet'}`, stamp, publicKeyJwk);
     }
 
     const seen = new Set<string>();
@@ -351,8 +546,29 @@ export async function syncReminderSchedule(deviceId: string, signingKey: Signing
       out.push({ id, fireAt: r.fireAt });
       if (out.length >= MAX_REMINDERS) break;
     }
-    return await sendReminderSet(deviceId, signingKey, out, '');
+    return await sendReminderSet(deviceId, signingKey, out, '', stamp, publicKeyJwk);
   } catch {
     return false;
   }
+}
+
+/**
+ * Konto weg (Löschen / „Lokal löschen"): alles räumen, was AUSSERHALB der
+ * WebView-Speicher von Erinnerungen und Alltag weiß (2944d #3).
+ *
+ * Die Hülle hält eine Abschrift des Plans (mit Titeln) samt gestelltem Wecker
+ * und den Widget-Schnappschuss (mit Titeln) in ihren eigenen Ablagen — die
+ * räumt kein `localStorage.clear()` und kein `deleteDatabase`. Ohne diesen Schritt
+ * klingelten die Termine des gelöschten Kontos weiter, und das Widget zeigte
+ * sie. Danach die eigene IndexedDB-Verbindung schließen, damit das Löschen der
+ * Datenbank nicht an ihr hängenbleibt. Best-effort, wirft nie.
+ */
+export async function wipeDeviceReminderMirrors(): Promise<void> {
+  try { await nativeSetReminders('[]'); } catch { /* keine Hülle */ }
+  try { await nativeSetDayWidgetData(''); } catch { /* keine Hülle */ }
+  try { await clearAllReminders(); } catch { /* kein IndexedDB */ }
+  try { await closeReminderDb(); } catch { /* schon zu */ }
+  lastSentDeviceId = null;
+  lastSentSet = null;
+  lastSentAt = 0;
 }

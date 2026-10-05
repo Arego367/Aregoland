@@ -254,12 +254,24 @@ localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: "meDev", d
 addShoppingMember("devB", "Ben");
 ok(isShoppingSenderMember("devB", []), "bekanntes Mitglied → true");
 ok(!isShoppingSenderMember("devX", []), "Fremder ohne Roster → false");
+const bootRoster = [
+  { deviceId: "devNew", name: "Neu", updatedAt: "2026-01-01T00:00:00Z" },
+  { deviceId: "meDev", name: "Ich", updatedAt: "2026-01-01T00:00:00Z" },
+];
+// 2944f #1: das Bootstrap-Bein ist eng — wer schon einen Haushalt hat, nimmt
+// niemanden über einen mitgereisten Roster auf.
 ok(
-  isShoppingSenderMember("devNew", [
-    { deviceId: "devNew", name: "Neu", updatedAt: "2026-01-01T00:00:00Z" },
-    { deviceId: "meDev", name: "Ich", updatedAt: "2026-01-01T00:00:00Z" },
-  ]),
-  "Bootstrap: Sender UND ich im eingehenden Roster → true",
+  !isShoppingSenderMember("devNew", bootRoster),
+  "Bootstrap bei bestehendem Haushalt → false (nur eigenes Aufnehmen)",
+);
+removeShoppingMember("devB");
+ok(!isShoppingSenderMember("devB", [
+  { deviceId: "devB", name: "Ben", updatedAt: "2026-09-01T00:00:00Z" },
+  { deviceId: "meDev", name: "Ich", updatedAt: "2026-09-01T00:00:00Z" },
+]), "von mir entferntes Mitglied kommt über den Roster nicht zurück → false");
+ok(
+  isShoppingSenderMember("devNew", bootRoster),
+  "Bootstrap ohne eigenen Haushalt: Sender UND ich im eingehenden Roster → true",
 );
 ok(
   !isShoppingSenderMember("devNew", [{ deviceId: "devNew", name: "Neu", updatedAt: "2026-01-01T00:00:00Z" }]),

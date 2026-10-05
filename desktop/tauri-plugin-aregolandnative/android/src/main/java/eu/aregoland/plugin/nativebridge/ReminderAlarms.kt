@@ -66,12 +66,18 @@ object ReminderAlarms {
     fun reschedule(ctx: Context) {
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val pi = alarmPendingIntent(ctx)
-        val next = RemindersStore.nextPending(ctx)
+        // 2944d #4: a locked device sets no alarm at all (the plan stays; the
+        // WebView mirrors it again after unlocking, which re-arms the chain).
+        val next = if (NotifPrefsStore.deviceLocked(ctx)) null else RemindersStore.nextPending(ctx)
         if (next == null) {
             try { am.cancel(pi) } catch (t: Throwable) { Log.w(TAG, "cancel failed", t) }
             return
         }
-        val at = maxOf(next, System.currentTimeMillis() + MIN_LEAD_MS)
+        var at = maxOf(next, System.currentTimeMillis() + MIN_LEAD_MS)
+        // 2944d #10 (Aras): due inside quiet hours → ring at the END of the
+        // quiet period instead. Without this a past-due entry kept during quiet
+        // hours would re-arm the alarm one second ahead, over and over.
+        QuietHoursStore.quietEndAt(ctx, at)?.let { at = maxOf(at, it) }
         try {
             if (canScheduleExact(am)) {
                 am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
@@ -96,12 +102,21 @@ object ReminderAlarms {
      * für den nächsten Eintrag stellen.
      *
      * Dieselben Tore wie im Service Worker und im Wecksignal-Weg: Master-
-     * Schalter, Erinnerungs-Schalter, Ruhezeit. Abgeschaltet heißt NICHT
-     * anzeigen — abgehakt wird trotzdem, sonst stauen sich die Erinnerungen und
-     * kämen beim Wieder-Einschalten alle verspätet auf einmal.
+     * Schalter, Erinnerungs-Schalter. Abgeschaltet heißt NICHT anzeigen —
+     * abgehakt wird trotzdem, sonst stauen sich die Erinnerungen und kämen beim
+     * Wieder-Einschalten alle verspätet auf einmal.
+     *
+     * 2944d #4: locked device (same flag as AregolandFcmService) → nothing is
+     * shown and nothing is marked; [reschedule] then sets no new alarm.
+     * 2944d #10 (Aras): quiet hours → not shown and NOT marked; [reschedule]
+     * sets the alarm to the end of the quiet period, where it is shown.
      */
     fun fireDue(ctx: Context) {
         val now = System.currentTimeMillis()
+        if (NotifPrefsStore.deviceLocked(ctx)) {
+            reschedule(ctx)
+            return
+        }
         val due = try {
             RemindersStore.due(ctx, now, allowSlack = false)
         } catch (t: Throwable) {
@@ -109,10 +124,13 @@ object ReminderAlarms {
             emptyList()
         }
         if (due.isNotEmpty()) {
-            val show = NotifPrefsStore.pushEnabled(ctx)
+            val enabled = NotifPrefsStore.pushEnabled(ctx)
                 && NotifPrefsStore.typeEnabled(ctx, "reminder")
-                && !QuietHoursStore.isQuietNow(ctx)
-            if (show) {
+            if (enabled && QuietHoursStore.quietEndAt(ctx, now) != null) {
+                reschedule(ctx)
+                return
+            }
+            if (enabled) {
                 val sounds = NotifPrefsStore.soundsEnabled(ctx)
                 for (d in due) {
                     WakeupNotifier.showReminder(ctx, d.id, d.title, d.body, d.target, sounds)

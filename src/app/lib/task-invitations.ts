@@ -176,24 +176,38 @@ export type PendingTaskItem = (
   | PendingTaskApprovalDecision
 ) & PendingTaskMeta;
 
-function pendingItemKey(item: PendingTaskItem): string {
+/**
+ * Der Schlüssel, unter dem ein Eintrag einen älteren derselben Art ersetzt.
+ *
+ * 2944e #3: Meldung und Entscheidung einer Freigabe tragen bei einer
+ * WIEDERKEHRENDEN Aufgabe das Vorkommen (`msg.date`) im Schlüssel. Ohne es
+ * verdrängte die Meldung von Dienstag offline die von Montag, und der Urheber
+ * erfuhr von Montag nie. Ohne Datum (Einzel-Aufgabe, Bestand) bleibt der
+ * Schlüssel, wie er war.
+ */
+export function pendingItemKey(item: PendingTaskItem): string {
   switch (item.kind) {
     case "task_invite":
     case "task_status_update":
     case "task_invite_revoke":
     case "task_invite_decline":
-    case "task_approval_report":
       return item.taskId;
+    case "task_approval_report":
+      return `${item.taskId}${occurrenceSuffix(item.msg)}`;
     case "task_list_invite":
     case "task_list_invite_revoke":
       return item.listId;
     case "task_list_item_status":
       return `${item.listId}:${item.taskId}`;
     case "task_approval_decision":
-      return `${item.taskId}:${item.memberDeviceId}`;
+      return `${item.taskId}:${item.memberDeviceId}${occurrenceSuffix(item.msg)}`;
     case "family_reward":
       return item.msg.award.id;
   }
+}
+
+function occurrenceSuffix(msg: { date?: unknown } | undefined): string {
+  return typeof msg?.date === "string" && msg.date ? `@${msg.date}` : "";
 }
 
 /**
@@ -724,8 +738,8 @@ export async function flushTaskPendingQueue(manager: P2PManager, roomId: string)
     // doubling per run the line took without a receipt, at most 5 min — read
     // off the same counter as the cap. `continue`, not `break`: it already
     // went out once, so nothing behind it overtakes it. Checked here and not
-    // only in the resend door because the twelve kinds with their transport
-    // at the feature (1874) do not pass the door; for the others the door
+    // only in the resend door because the kinds with their transport at the
+    // feature (1874) do not pass the door; for the others the door
     // asks the same question again and gets the same answer.
     // Only an entry that waits for a receipt FROM THIS PEER is spaced; one its
     // own send success clears (an older peer, **S15**) has nothing to space.
@@ -761,10 +775,10 @@ export async function flushTaskPendingQueue(manager: P2PManager, roomId: string)
       key = item.taskId;
     } else if (item.kind === "task_approval_report") {
       ok = await manager.sendTaskApprovalReport(roomId, item.msg);
-      key = item.taskId;
+      key = pendingItemKey(item);
     } else if (item.kind === "task_approval_decision") {
       ok = await manager.sendTaskApprovalDecision(roomId, item.msg);
-      key = `${item.taskId}:${item.memberDeviceId}`;
+      key = pendingItemKey(item);
     } else if (item.kind === "family_reward") {
       ok = await manager.sendFamilyReward(roomId, item.msg);
       key = item.msg.award.id;
@@ -779,7 +793,7 @@ export async function flushTaskPendingQueue(manager: P2PManager, roomId: string)
     // "not-due" here would mean the record moved in between. Skip, as above.
     if (ok === "not-due") continue;
     if (ok) {
-      // The twelve kinds past the door record their send here (2148b).
+      // The kinds past the door record their send here (2148b).
       if (zeileDerSorte) noteDoorSend(zeileDerSorte, roomId, quittungVon, startedAt);
       // 1975: WAS DEN EINTRAG RÄUMT, WIRD JE ZIEL UND BEI JEDEM DURCHLAUF NEU
       // GELESEN (`ack-if-acknowledged`). Vorher entschied allein, OB der Eintrag
@@ -1002,10 +1016,37 @@ export function handleTaskInvite(
   transportPeerId: string | null,
 ): boolean {
   if (!isSenderAccountProven(msg.senderDeviceId, transportPeerId)) return false;
-  const ownerRef = establishedTaskOwner(msg.taskId, msg.task.invitedBy, myDeviceId);
+  // 2944e #1: die Hülle und die Aufgabe nennen DIESELBE Kennung. Vorher wurde
+  // der Urheber an `msg.taskId` festgestellt, übernommen aber `msg.task.id` —
+  // ein Mitglied schickte eine unbekannte `taskId` (dort war es „Urheber") mit
+  // der Kennung einer fremden Freigabe-Aufgabe darin und übernahm sie samt
+  // Freigabe-Pflicht.
+  if (!isTaskInviteConsistent(msg)) return false;
+  const ownerRef = establishedTaskOwner(msg.task.id, msg.task.invitedBy, myDeviceId);
   const senderIsOwner = !!ownerRef && isSenderAccountProven(ownerRef, transportPeerId);
   applyReceivedInvite(msg.task, myDeviceId, myName, msg.senderDeviceId, senderIsOwner);
   return true;
+}
+
+/** 2944e #1: Hülle und Aufgabe nennen dieselbe Kennung (und die Aufgabe hat eine). */
+export function isTaskInviteConsistent(msg: { taskId?: unknown; task?: { id?: unknown } | null }): boolean {
+  return typeof msg.taskId === "string" && msg.taskId.length > 0
+    && !!msg.task && typeof msg.task === "object" && msg.task.id === msg.taskId;
+}
+
+/**
+ * 2944e #13: ist der Transport-Peer Teil dieser Liste — ihr Eigentümer oder ein
+ * Mitglied? Nur dann ist ein Item mit dieser `listId` „schon bekannt" und fließt
+ * ohne Zustimmungs-Frage. Vorher genügte die `listId` im Paket: wer die Kennung
+ * einer angenommenen Liste kannte, kam an der Frage vorbei.
+ */
+export function isListPeer(
+  list: { invitedBy?: string; invitedMembers?: { deviceId: string }[] } | undefined,
+  transportPeerId: string | null,
+): boolean {
+  if (!list || !transportPeerId) return false;
+  if (list.invitedBy && isSenderAccountProven(list.invitedBy, transportPeerId)) return true;
+  return (list.invitedMembers ?? []).some((m) => isSenderAccountProven(m.deviceId, transportPeerId));
 }
 
 /**
@@ -1042,7 +1083,7 @@ export function handleTaskStatusUpdate(
     name: msg.name,
     status: msg.status,
     updatedAt: msg.updatedAt,
-  }, transportPeerId);
+  }, transportPeerId, msg.date, msg.snoozedUntil); // 2944 e6: per occurrence when dated
   return true;
 }
 
@@ -1071,9 +1112,11 @@ export function handleTaskApprovalReport(
 
 /**
  * Urheber-Entscheidung über eine gemeldete Erledigung (5.60). Zweistufige
- * Prüfung wie beim Revoke: Kanal-Bindung hier, `senderDeviceId === invitedBy`
- * in {@link applyRemoteApprovalDecision} — nur das Urheber-Konto darf fremde
- * Erledigungen finalisieren.
+ * Prüfung: die behauptete `senderDeviceId` hier an die Leitung gebunden, und in
+ * {@link applyRemoteApprovalDecision} muss der TRANSPORT-PEER zum Konto des
+ * gespeicherten Urhebers (`invitedBy`) gehören (`isSenderAccountProven`) — ein
+ * Gleichheits-Vergleich der Paket-Kennung findet nicht statt (2944e). Nur das
+ * Urheber-Konto darf fremde Erledigungen finalisieren.
  */
 export function handleTaskApprovalDecision(
   msg: TaskApprovalDecisionMessage,
@@ -1183,6 +1226,6 @@ export function handleTaskListItemStatus(
     name: msg.name,
     status: msg.status,
     updatedAt: msg.updatedAt,
-  }, transportPeerId);
+  }, transportPeerId, msg.date, msg.snoozedUntil); // 2944 e6: per occurrence when dated
   return true;
 }

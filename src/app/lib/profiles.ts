@@ -43,6 +43,11 @@ const NON_PROFILE_SCOPED_KEYS = new Set([
   ACTIVE_PROFILE_KEY,
   "aregoland_dark_mode",
   "aregoland_language",
+  // 2944d #5: names whose plan lies in this device's reminder IndexedDB (one
+  // per device). It must NOT travel with a profile — after switching A→B it
+  // has to still say A, so the next start sees a foreign plan and clears it
+  // (claimReminderPlan in reminder-store.ts).
+  "aregoland_reminder_plan_owner",
 ]);
 
 export interface ProfileMeta {

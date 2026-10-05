@@ -692,6 +692,19 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                 onChange={() => toggleNotif("reminderTitle")}
               />
 
+              {/* 2944d #13: Namen im Alltag-Widget (nur Android-Hülle, nur dort
+                  gibt es das Widget). Default aus (Aras-Entscheidung). Beim Kind
+                  mit vom Verwalter festgelegten Benachrichtigungen gesperrt. */}
+              {hasTauriAndroidShell() && (
+                <SettingRow
+                  title={t("settings.notifContentWidgetTitles")}
+                  description={t("settings.notifContentWidgetTitlesDesc")}
+                  checked={notif.widgetTitles && !(child && notifLocked)}
+                  onChange={() => toggleNotif("widgetTitles")}
+                  disabled={child && notifLocked}
+                />
+              )}
+
               {/* 459h: Chat-Vorschau-Auswahl (sender/full → über Google) NUR für
                   FSK-18-Konten. Alle anderen sehen sie gar nicht und bleiben auf
                   der zuverlässig-anonymen „Neue Nachricht". */}

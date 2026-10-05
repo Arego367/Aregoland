@@ -18,6 +18,7 @@ import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import { resolvePeerLabel, resolvePeerName, ownShareableName } from "@/app/lib/app-helpers";
 import { loadIdentity } from "@/app/auth/identity";
 import { addSlotOutboxEntry } from "@/app/lib/slot-requests";
+import { generateId } from "@/app/lib/random-id";
 import type { SlotCandidate, SlotRequestMessage } from "@/app/lib/p2p-manager";
 
 interface SlotRequestFormProps {
@@ -109,7 +110,8 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
   const handleSend = () => {
     if (!canSend || !recipient?.deviceId || !myIdentity) return;
     setSending(true);
-    const requestId = `slotreq-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    // 2944c #17: the request id lets an answer hit this request — not derivable.
+    const requestId = generateId("slotreq");
     const slotCandidates: SlotCandidate[] = candidates.map((c) => ({
       date: c.date,
       start: c.start,

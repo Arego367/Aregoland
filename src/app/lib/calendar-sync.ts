@@ -315,20 +315,6 @@ export function internalSaveInvitation(inv: ReceivedInvitation): boolean {
   return true;
 }
 
-export function internalUpdateInvitationStatus(
-  eventId: string,
-  status: InviteStatus,
-  updatedAt: string,
-): boolean {
-  const all = loadInvitations();
-  const idx = all.findIndex((i) => i.eventId === eventId);
-  if (idx < 0) return false;
-  if (ts(all[idx].updatedAt) >= ts(updatedAt)) return false;
-  all[idx] = { ...all[idx], myStatus: status, updatedAt };
-  saveInvitations(all);
-  return true;
-}
-
 export function internalRemoveInvitation(eventId: string, deletedAtMs = Date.now()): boolean {
   markTombstone(POT_INVITATION, eventId, deletedAtMs);
   const all = loadInvitations();
@@ -375,10 +361,6 @@ export function broadcastBirthdayRemove(birthdayId: string): void {
 
 export function broadcastLayerUpsert(layer: CalendarLayer, _mode: 'add' | 'update' = 'update'): void {
   syncUpsert(POT_LAYER, layer);
-}
-
-export function broadcastLayerRemove(spaceId: string): void {
-  syncRemove(POT_LAYER, spaceId);
 }
 
 export function broadcastLabelUpsert(label: CalendarLabel, _mode: 'add' | 'update' = 'update'): void {

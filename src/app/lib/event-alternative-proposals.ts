@@ -70,11 +70,6 @@ export function resolveAlternativeProposal(proposalId: string) {
   }
 }
 
-export function removeAlternativeProposal(proposalId: string) {
-  const remaining = loadAlternativeProposals().filter((i) => i.proposalId !== proposalId);
-  saveAlternativeProposals(remaining);
-}
-
 export function subscribeAltProposalsChanged(cb: () => void): () => void {
   const handler = () => cb();
   window.addEventListener("aregoland-alt-proposals-changed", handler);

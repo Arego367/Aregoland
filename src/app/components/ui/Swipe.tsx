@@ -196,6 +196,12 @@ export function SwipeArea({ onSwipe, isBlocked, className, style, children }: Sw
 
   const handleTouchStart = React.useCallback(
     (event: React.TouchEvent<HTMLDivElement>) => {
+      // Nur Finger, die IM DOM der Fläche aufsetzen. React reicht Ereignisse
+      // aus einem Portal (Dialog, Blatt, Menü) den React-Eltern weiter, obwohl
+      // das Portal im DOM ganz woanders hängt — ein Wisch in einem Dialog würde
+      // sonst die Fläche dahinter blättern.
+      const root = nodeRef.current;
+      if (!root || !(event.target instanceof Node) || !root.contains(event.target)) return;
       // Zweiter Finger (Aufziehen/Zusammenziehen) — die laufende Geste ist
       // damit keine Wisch-Geste mehr.
       if (trackRef.current || event.touches.length !== 1) {

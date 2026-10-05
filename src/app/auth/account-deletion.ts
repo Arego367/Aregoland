@@ -78,6 +78,9 @@ export async function wipeLocalAccount(): Promise<void> {
   // nächsten Start aus dem Spiegel zurück. Browser/PWA: No-Op.
   try { await clearStorageMirror(); } catch {}
   try { await clearIdbMirror(); } catch {}
+  // 2944d #3: Erinnerungs-Plan + Wecker und Widget-Schnappschuss der Hülle
+  // (beide mit Titeln) räumen — sonst klingelt/zeigt das gelöschte Konto weiter.
+  try { await (await import('@/app/lib/reminder-sync')).wipeDeviceReminderMirrors(); } catch {}
   try { localStorage.clear(); } catch {}
   try { sessionStorage.clear(); } catch {}
   // Cloud-Master-Key explizit + awaited vernichten — der generische
@@ -187,6 +190,8 @@ const LOCAL_DELETE_PRESERVED_PREFIXES = [
 ] as const;
 
 export async function wipeLocalCacheKeepIdentity(): Promise<void> {
+  // 2944d #3: wie beim Voll-Reset — die Abschriften in der Hülle gehen mit.
+  try { await (await import('@/app/lib/reminder-sync')).wipeDeviceReminderMirrors(); } catch {}
   try {
     const preserved: Record<string, string> = {};
     for (const k of LOCAL_DELETE_PRESERVED_KEYS) {

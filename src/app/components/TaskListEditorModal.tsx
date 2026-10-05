@@ -26,6 +26,7 @@ import TextField from "./TextField";
 import NoticeBox from "./NoticeBox";
 import type { TaskList, TaskListInvitedMember } from "@/app/types";
 import { onePerPerson, togglePerson } from "@/app/lib/person-picker";
+import { ownDeviceIds } from "@/app/lib/tasks";
 import { TaskSendingLine } from "./SendingLine";
 
 export interface TaskListEditorPatch {
@@ -105,11 +106,19 @@ const TaskListEditorModal: FC<Props> = ({
 
   // Initial aus invitedMembers (ohne mich); beim Neu-Anlegen greift die
   // optionale Vorbelegung (Kreis-Mitglieder).
+  // „Ich" konto-weit (2944 e5): meine Zeile kann unter der Kennung meines anderen
+  // Geräts stehen — sie ist trotzdem ICH, kein Mitglied im Picker.
+  const ownIds = useMemo(() => {
+    const own = ownDeviceIds();
+    if (myDeviceId) own.add(myDeviceId);
+    return own;
+  }, [myDeviceId]);
+  const isMine = (id: string | undefined) => !!id && ownIds.has(id);
   const initialMemberIds = initial
     ? (initial.invitedMembers ?? [])
-        .filter((m) => m.deviceId !== myDeviceId)
+        .filter((m) => !isMine(m.deviceId))
         .map((m) => m.deviceId)
-    : (defaultInvitedMemberIds ?? []).filter((id) => id !== myDeviceId);
+    : (defaultInvitedMemberIds ?? []).filter((id) => !isMine(id));
   const [memberIds, setMemberIds] = useState<string[]>(initialMemberIds);
   const [showMemberPicker, setShowMemberPicker] = useState(false);
   // „Ich mache selbst mit" (5.66): beim Bearbeiten aus dem Bestand ableiten (stehe
@@ -117,7 +126,7 @@ const TaskListEditorModal: FC<Props> = ({
   // Kreis-Zuweisung, sonst Default an — abwählbar wie jedes Mitglied.
   const [includeSelf, setIncludeSelf] = useState<boolean>(() =>
     initial?.invitedMembers && initial.invitedMembers.length > 0 && myDeviceId
-      ? initial.invitedMembers.some((m) => m.deviceId === myDeviceId)
+      ? initial.invitedMembers.some((m) => isMine(m.deviceId))
       : defaultIncludeSelf !== false,
   );
   const memberMap = useMemo(() => {
@@ -129,7 +138,7 @@ const TaskListEditorModal: FC<Props> = ({
   // Geteilte Liste (817b): beim Löschen soll der Ersteller ehrlich erfahren, dass
   // die Mitglieder nur gefragt werden — die Liste verschwindet nicht bei ihnen.
   const sharedMemberCount = (initial?.invitedMembers ?? [])
-    .filter((m) => m.deviceId !== myDeviceId).length;
+    .filter((m) => !isMine(m.deviceId)).length;
 
   // Picking a row picks the PERSON — see `TaskEditorModal` (1967b).
   const toggleMember = (deviceId: string) => {
@@ -163,8 +172,15 @@ const TaskListEditorModal: FC<Props> = ({
     });
   };
 
+  // Enter speichert nur aus einem Textfeld (2944 e18). Auf einem Knopf
+  // (Schließen, Löschen, Mitglied entfernen) gehört Enter dem Knopf — vorher
+  // speicherte es zusätzlich die Liste.
   const handleKey = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && !showMemberPicker && !readOnly) handleSave();
+    if (e.key !== "Enter" || showMemberPicker || readOnly || e.nativeEvent.isComposing) return;
+    const target = e.target as HTMLElement | null;
+    if (!(target instanceof HTMLInputElement) || !["text", "search", ""].includes(target.type)) return;
+    e.preventDefault();
+    handleSave();
   };
 
   return (

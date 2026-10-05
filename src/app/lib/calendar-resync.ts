@@ -37,7 +37,7 @@
  * exakt derselbe Bau wie beim ersten Teilen (`use-calendar-sync-outbox.ts`).
  */
 
-import { wireName, type ShareableName } from "@/app/lib/shareable-name";
+import type { ShareableName } from "@/app/lib/shareable-name";
 import type { CalendarEvent, InviteStatus } from "@/app/types";
 import type { CalendarInviteMessage } from "@/app/lib/p2p-manager";
 import { loadCalendarEvents, saveCalendarEvents } from "@/app/lib/calendar-events-store";
@@ -47,6 +47,7 @@ import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { RESTORE_TTL_MS } from "@/app/lib/history-restore";
 import { writeLocal, localKeyFamily, localStorageKeys } from "@/app/lib/local-store";
+import { parseCalendarInvite, parseResyncOwnEvent } from "@/app/lib/day-wire-guard";
 
 /** Höchstens so viele Termine je Richtung — Deckel gegen aufgeblähte Antworten. */
 export const RESYNC_MAX_EVENTS = 200;
@@ -68,6 +69,12 @@ export interface ResyncOwnEvent {
   address?: string;
   /** Meine Zu-/Absage — damit sie beim Organisator nicht verloren geht. */
   myStatus: InviteStatus;
+  /** 2944c #9: das Zeitfenster vollständig (Serie, Spanne, freie Dauer). */
+  rrule?: string;
+  exdates?: string[];
+  endDate?: string;
+  spanMode?: CalendarEvent["spanMode"];
+  customDurationMinutes?: number;
 }
 
 /** Eine Antwort-Ladung (in Pakete geschnitten). */
@@ -141,6 +148,11 @@ export function buildCalendarResync(input: {
       ...(inv.note ? { note: inv.note } : {}),
       ...(inv.address ? { address: inv.address } : {}),
       myStatus: inv.myStatus,
+      ...(inv.rrule ? { rrule: inv.rrule } : {}),
+      ...(inv.exdates?.length ? { exdates: inv.exdates } : {}),
+      ...(inv.endDate ? { endDate: inv.endDate } : {}),
+      ...(inv.spanMode ? { spanMode: inv.spanMode } : {}),
+      ...(inv.customDurationMinutes ? { customDurationMinutes: inv.customDurationMinutes } : {}),
     });
     if (own.length >= RESYNC_MAX_EVENTS) break;
   }
@@ -187,10 +199,13 @@ export function applyResyncOwnEvents(input: {
   const now = new Date().toISOString();
 
   for (const raw of list.slice(0, RESYNC_MAX_EVENTS)) {
-    const item = raw as ResyncOwnEvent;
-    const id = typeof item?.eventId === "string" ? item.eventId.slice(0, 200) : "";
-    if (!id || known.has(id)) continue;
-    if (typeof item.date !== "string" || !item.date) continue;
+    // 2944c #21: jede Angabe geprüft wie bei einer Einladung (`day-wire-guard`)
+    // — kaputte Einträge fallen weg, statt als eigener Termin den Kalender zu
+    // vergiften und von dort auf die eigenen Geräte zu reisen.
+    const item = parseResyncOwnEvent(raw);
+    if (!item) continue;
+    const id = item.eventId;
+    if (known.has(id)) continue;
     // 817h-Muster: eine Lösch-Notiz heißt „bewusst weg" — dann nicht
     // wiederbeleben. BEIDE Töpfe zählen: derselbe Schlüssel steht bei mir als
     // eigener Termin (`cal_event`) und beim Eingeladenen als Einladung
@@ -199,10 +214,10 @@ export function applyResyncOwnEvents(input: {
     known.add(id);
     const event: CalendarEvent = {
       id,
-      title: typeof item.title === "string" ? item.title.slice(0, 300) : "",
-      date: item.date.slice(0, 10),
-      startTime: typeof item.startTime === "string" ? item.startTime.slice(0, 5) : "00:00",
-      duration: (item.duration as CalendarEvent["duration"]) ?? "1h",
+      title: item.title,
+      date: item.date,
+      startTime: item.startTime,
+      duration: item.duration,
       reminder: "none",
       color: "blue",
       organizerDeviceId: input.myDeviceId,
@@ -214,10 +229,13 @@ export function applyResyncOwnEvents(input: {
         },
       ],
       updatedAt: now,
-      ...(typeof item.note === "string" && item.note ? { note: item.note.slice(0, 2000) } : {}),
-      ...(typeof item.address === "string" && item.address
-        ? { address: item.address.slice(0, 300) }
-        : {}),
+      ...(item.note ? { note: item.note } : {}),
+      ...(item.address ? { address: item.address } : {}),
+      ...(item.rrule ? { rrule: item.rrule } : {}),
+      ...(item.exdates ? { exdates: item.exdates } : {}),
+      ...(item.endDate ? { endDate: item.endDate } : {}),
+      ...(item.spanMode ? { spanMode: item.spanMode } : {}),
+      ...(item.customDurationMinutes ? { customDurationMinutes: item.customDurationMinutes } : {}),
     };
     created.push(event);
   }
@@ -257,24 +275,29 @@ export function applyResyncInvites(input: {
   const before = new Set(loadInvitations().map((i) => i.eventId));
   let added = 0;
   for (const raw of list.slice(0, RESYNC_MAX_EVENTS)) {
-    const inv = raw as CalendarInviteMessage;
-    if (!inv || typeof inv.eventId !== "string" || !inv.eventId) continue;
-    if (typeof inv.date !== "string" || !inv.date) continue;
+    // 2944c #21: dieselbe Eingangs-Prüfung wie bei der einzelnen Einladung.
+    const inv = parseCalendarInvite(raw);
+    if (!inv) continue;
     // Der Organisator MUSS der angefragte Kontakt sein — sonst schöbe er mir
     // fremde Termine unter.
     if (!belongsToPeer(inv.organizerDeviceId, input.peerId)) continue;
     if (before.has(inv.eventId)) continue;
     addInvitation({
       eventId: inv.eventId,
-      title: inv.blocked ? "" : String(inv.title ?? "").slice(0, 300),
-      date: inv.date.slice(0, 10),
-      startTime: String(inv.startTime ?? "").slice(0, 5),
+      title: inv.title,
+      date: inv.date,
+      startTime: inv.startTime,
       duration: inv.duration as CalendarEvent["duration"],
       organizerDeviceId: inv.organizerDeviceId,
-      organizerName: wireName(String(inv.organizerName ?? "").slice(0, 200)),
-      note: inv.blocked ? undefined : inv.note,
-      address: inv.blocked ? undefined : inv.address,
+      organizerName: inv.organizerName,
+      note: inv.note,
+      address: inv.address,
       blocked: inv.blocked,
+      ...(inv.rrule ? { rrule: inv.rrule } : {}),
+      ...(inv.exdates ? { exdates: inv.exdates } : {}),
+      ...(inv.endDate ? { endDate: inv.endDate } : {}),
+      ...(inv.spanMode ? { spanMode: inv.spanMode } : {}),
+      ...(inv.customDurationMinutes ? { customDurationMinutes: inv.customDurationMinutes } : {}),
     });
     before.add(inv.eventId);
     added += 1;

@@ -10,7 +10,7 @@ import { clearContactHistory } from '@/app/lib/contact-delivery';
 import { clearEditPending } from '@/app/lib/edit-pending';
 import { noteChatStorageTrimmed, noteChatStorageUnsaved, clearChatStorageState } from '@/app/lib/chat-storage-state';
 import { claimStoredYesIssuer, notYetFiled, type NotFiledVerdict } from '@/app/lib/receipt-verdict';
-import { writeLocal, localKey, localKeyFamily, type LocalKey, localStorageKeys } from "@/app/lib/local-store";
+import { writeLocal, localKey, localKeyFamily, type LocalKey, localStorageKeys, listLocalKeys, readLocal } from "@/app/lib/local-store";
 import {
   enqueueOrder, loadOrdersOf, noteAttempt, removeOrders, setOrderDeadlines,
   targetsWithOrders, updateOrder, isCircleOrder, type DeliveryOrder,
@@ -842,6 +842,10 @@ const ROOM_PENDING_PREFIXES = [
   'aregoland_room_tasks_pending_',
   'aregoland_absence_pending_',
   'aregoland_booking_pending_',
+  // Einkaufsliste an den Haushalt (shopping-list.ts, SHOPPING_PENDING_PREFIX):
+  // fehlte hier, darum bekam ein Mitglied, mit dem sonst nichts läuft, die
+  // wartende Liste erst beim nächsten zufälligen Verbinden.
+  'aregoland_shopping_pending_',
   // Der zurückgehaltene neue Text einer bearbeiteten Nachricht (edit-pending.ts).
   'aregoland_edit_pending_',
   // 901 (Chat-Rückholung): die eigene Frage nach dem Verlauf und das schon
@@ -1266,12 +1270,11 @@ export async function getRoomsWithPending(): Promise<string[]> {
   // der Moment-Fall — dieselbe Lücke). Die Queues entfernen ihren Key beim Leeren, ein
   // vorhandener Key mit nicht-leerem Wert = echtes Wartendes. Verbindet der Room neu,
   // reicht der 'connected'-Flush (use-p2p-handlers) ohnehin ALLE Typen nach.
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (!key) continue;
-    const prefix = ROOM_PENDING_PREFIXES.find((p) => key.startsWith(p));
-    if (!prefix) continue;
-    const raw = localStorage.getItem(key);
+  // Über die Speicher-Tür (`listLocalKeys`/`readLocal`): eine Warteschlange, die der
+  // volle Speicher abgelehnt hat, liegt auf dem Nachhol-Brett — ein roher Blick in
+  // den `localStorage` übersähe genau die.
+  for (const prefix of ROOM_PENDING_PREFIXES) for (const key of listLocalKeys(prefix)) {
+    const raw = readLocal(key);
     if (!raw || raw === '[]' || raw === '{}') continue;
     rooms.add(key.slice(prefix.length));
   }

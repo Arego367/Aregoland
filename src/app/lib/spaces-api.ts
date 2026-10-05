@@ -229,9 +229,19 @@ export async function purgeSpaceOnServer(spaceId: string, gruenderId: string, au
 // öffentlichen Raum als read-only iCalendar abonnieren. Beim Aufklappen der
 // Sektion LIEST fetchCaldavToken den Zustand (schreibt nie); der Toggle ruft
 // enableCaldavToken auf, „Neu generieren" denselben Endpoint (Server vergibt
-// frischen Token, alte URL geht ins 401), Toggle-off ruft disableCaldavToken.
+// frischen Token, alte URL geht ins 404), Toggle-off ruft disableCaldavToken.
 // Die URL zum Reinkopieren in die Drittanbieter-App baut das UI selbst (siehe
 // buildCaldavFeedUrl).
+
+// 2944c #14: Der Server nimmt je Haus nur einen Zeitstempel an, der jünger ist
+// als der zuletzt angenommene (Status, An, Aus teilen sich die Reihe). Zwei
+// Aufträge in derselben Millisekunde bekämen sonst denselben → 409.
+const lastCaldavTs = new Map<string, number>();
+function nextCaldavTimestamp(spaceId: string): number {
+  const ts = Math.max(Date.now(), (lastCaldavTs.get(spaceId) ?? 0) + 1);
+  lastCaldavTs.set(spaceId, ts);
+  return ts;
+}
 
 /**
  * Zustand des Feeds LESEN, ohne ihn zu erzeugen (Deckblatt 1182).
@@ -250,7 +260,7 @@ export async function purgeSpaceOnServer(spaceId: string, gruenderId: string, au
  */
 export async function fetchCaldavToken(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<{ active: boolean; token: string | null; public: boolean } | null> {
   try {
-    const ts = Date.now();
+    const ts = nextCaldavTimestamp(spaceId);
     const canonical = `caldav-status|${spaceId}|${gruenderId}|${ts}`;
     const sig = await signData(auth.signingKey, canonical);
     const params = new URLSearchParams({
@@ -273,12 +283,16 @@ export async function fetchCaldavToken(spaceId: string, gruenderId: string, auth
 /**
  * Externen ICS-Feed aktivieren (idempotent — wenn schon vorhanden, kommt der
  * bestehende Token zurück). Mit `regenerate: true` immer einen frischen Token
- * vergeben — die alte URL bekommt danach 401.
+ * vergeben — die alte URL bekommt danach 404.
+ *
+ * 2944c #14: Die Aktion (`keep`/`regenerate`) steht mit in der Signatur, damit
+ * ein abgefangener Auftrag nicht zum Token-Tausch umgebaut werden kann; der
+ * Server nimmt je Haus nur einen jüngeren Zeitstempel als den letzten an.
  */
 export async function enableCaldavToken(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth, regenerate = false): Promise<string | null> {
   try {
-    const timestamp = Date.now();
-    const canonical = `caldav-enable|${spaceId}|${gruenderId}|${timestamp}`;
+    const timestamp = nextCaldavTimestamp(spaceId);
+    const canonical = `caldav-enable|${spaceId}|${gruenderId}|${timestamp}|${regenerate ? 'regenerate' : 'keep'}`;
     const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token`, {
       method: 'POST',
@@ -296,7 +310,7 @@ export async function enableCaldavToken(spaceId: string, gruenderId: string, aut
 /** Externen ICS-Feed deaktivieren — bestehende URL geht danach ins 404. */
 export async function disableCaldavToken(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<boolean> {
   try {
-    const timestamp = Date.now();
+    const timestamp = nextCaldavTimestamp(spaceId);
     const canonical = `caldav-disable|${spaceId}|${gruenderId}|${timestamp}`;
     const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token`, {

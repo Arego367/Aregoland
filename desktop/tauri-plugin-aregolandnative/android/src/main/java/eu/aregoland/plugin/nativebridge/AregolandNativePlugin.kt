@@ -636,6 +636,8 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     fun setQuietHours(invoke: Invoke) {
         val args = invoke.parseArgs(QuietHoursArgs::class.java)
         QuietHoursStore.save(activity.applicationContext, args.windowsJson)
+        // 2944d #10: an alarm already set inside a now-quiet period moves to its end.
+        ReminderAlarms.reschedule(activity.applicationContext)
         invoke.resolve()
     }
 

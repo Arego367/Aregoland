@@ -12,6 +12,7 @@ import { useP2PHandlers } from "@/app/hooks/use-p2p-handlers";
 import { useMlsCommitReceiver } from "@/app/hooks/use-mls-commit-receiver";
 import { useInboxListener } from "@/app/hooks/use-inbox-listener";
 import { useCalendarSyncOutbox } from "@/app/hooks/use-calendar-sync-outbox";
+import { useShoppingMealPlanReconcile } from "@/app/hooks/use-shopping-meal-plan-reconcile";
 import { startDeviceSync } from "@/app/lib/device-sync";
 import { initSyncEngine } from "@/app/lib/sync-engine";
 import { startNestSyncBridge } from "@/app/lib/nest/nest-sync-bridge";
@@ -270,6 +271,9 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
 
   // ── 4. Kalender-Abgleich an Eingeladene ────────────────────────────────────
   useCalendarSyncOutbox({ identity, manager });
+  // Einkaufsliste aus dem Essensplan app-weit nachführen (5.62) — rechnet erst
+  // nach dem offenen Riegel (`whenListening`), öffnet selbst keine Leitung.
+  useShoppingMealPlanReconcile(identity?.deviceId);
 
   // ── 5. ── 1840: Entsteht der Konto-Anker erst in der laufenden App (Tür „Neues Konto
   // anlegen", Anker in den Einstellungen, Kind-Anker oben), fand der Start-Lauf

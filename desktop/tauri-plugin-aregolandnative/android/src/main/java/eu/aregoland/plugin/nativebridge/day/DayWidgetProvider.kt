@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
@@ -32,6 +33,16 @@ class DayWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
         for (id in ids) render(context, mgr, id)
+        DayWidgetShared.scheduleDayRoll(context)
+    }
+
+    /** 2944d #12: the day-change alarm re-renders both widgets (and sets the next one). */
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == DayWidgetShared.ACTION_DAY_ROLL) {
+            DayWidgetShared.requestUpdateAll(context)
+            return
+        }
+        super.onReceive(context, intent)
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -116,10 +127,19 @@ class DayWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.day_widget_more, muted)
 
             val today = DayWidgetShared.todayIso()
-            val days = snap?.optJSONArray("days") ?: JSONArray()
+            // 2944d #12: only today and later (the snapshot may be from yesterday).
+            val days = DayWidgetShared.visibleDays(snap)
+
+            // 2944d #17: the widget's own sentences in the app language.
+            DayWidgetShared.text(snap, "title", "").takeIf { it.isNotEmpty() }?.let {
+                views.setTextViewText(R.id.day_widget_title, it)
+            }
+            DayWidgetShared.text(snap, "empty", "").takeIf { it.isNotEmpty() }?.let {
+                views.setTextViewText(R.id.day_widget_empty, it)
+            }
 
             // Kopf: Datum des ersten Tages, in Akzent-Farbe wenn es heute ist.
-            val firstDay = days.optJSONObject(0)
+            val firstDay = days.firstOrNull()
             val headerDate = firstDay?.optString("dayLabel", "") ?: ""
             views.setTextViewText(R.id.day_widget_date, headerDate)
             views.setTextColor(
@@ -128,14 +148,13 @@ class DayWidgetProvider : AppWidgetProvider() {
             )
             views.setTextViewText(
                 R.id.day_widget_updated,
-                DayWidgetShared.formatUpdatedAt(snap?.optLong("updatedAt", 0L) ?: 0L),
+                DayWidgetShared.formatUpdatedAt(snap?.optLong("updatedAt", 0L) ?: 0L, snap),
             )
 
             // Tage → flache Zeilenfolge. Bei mehreren Tagen bekommt jeder weitere
             // Tag einen Kopf (Akzent). Der erste Tag steht schon im Widget-Kopf.
             val flat = ArrayList<Row>()
-            for (di in 0 until days.length()) {
-                val day = days.optJSONObject(di) ?: continue
+            for ((di, day) in days.withIndex()) {
                 if (di > 0) {
                     val isToday = day.optString("date") == today
                     flat.add(Row("", accent, day.optString("dayLabel", ""), if (isToday) accent else text, isHeader = true))
@@ -188,7 +207,10 @@ class DayWidgetProvider : AppWidgetProvider() {
             val overflow = flat.size - shown
             if (overflow > 0) {
                 views.setViewVisibility(R.id.day_widget_more, View.VISIBLE)
-                views.setTextViewText(R.id.day_widget_more, "+$overflow mehr")
+                views.setTextViewText(
+                    R.id.day_widget_more,
+                    DayWidgetShared.text(snap, "more", "+{n} mehr").replace("{n}", overflow.toString()),
+                )
             } else {
                 views.setViewVisibility(R.id.day_widget_more, View.GONE)
             }

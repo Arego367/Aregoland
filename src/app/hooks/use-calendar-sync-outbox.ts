@@ -49,11 +49,12 @@ import {
 import {
   addTaskPending,
   removeTaskPending,
+  pendingItemKey as pendingTaskItemKey,
   listTaskPendingRooms,
   flushTaskPendingQueue,
 } from "@/app/lib/task-invitations";
 import { recordContactSend, markPacketSent, packetKey } from "@/app/lib/contact-delivery";
-import { savePendingMessage } from "@/app/lib/chats";
+import { savePendingMessage, updateMessagesStatus } from "@/app/lib/chats";
 import {
   addRoomTaskPending,
   loadRoomTaskPending,
@@ -338,7 +339,7 @@ export function useCalendarSyncOutbox(opts: {
 
     // Aufgabe 1083: Verwalter-Antwort senden (Verwalter → Kind)
     const onSendProposalResponse = async (e: Event) => {
-      const detail = (e as CustomEvent<{ proposalId: string; childDeviceId: string; approved: boolean; declineNote?: string }>).detail;
+      const detail = (e as CustomEvent<{ proposalId: string; childDeviceId: string; approved: boolean; declineNote?: string; eventId?: string }>).detail;
       if (!detail?.proposalId || !detail?.childDeviceId) return;
       if (detail.childDeviceId === myDeviceId) return;
       const roomId = deriveRoomId(myDeviceId, detail.childDeviceId);
@@ -351,6 +352,8 @@ export function useCalendarSyncOutbox(opts: {
         parentName: myName,
         approved: detail.approved,
         declineNote: detail.declineNote,
+        // 2944c #6: die Kennung meines Termins — das Kind legt ihn darunter ab.
+        ...(detail.approved && detail.eventId ? { eventId: detail.eventId } : {}),
         _ob: ackId,
       };
       // 1874: vorgemerkt vor dem Senden. 1975: geräumt von der Quittung.
@@ -397,6 +400,38 @@ export function useCalendarSyncOutbox(opts: {
         removeCalendarPending(roomId, 'slot_response', response.requestId);
       }
       if (!sent) wakePeer(detail.recipientDeviceId, 'calendar');
+    };
+
+    // 2944c #7: Rückzug einer eigenen Terminanfrage. Das Vormerken räumt
+    // eine noch wartende Anfrage derselben Kennung (`addCalendarPending`) —
+    // kam sie nie hinaus, findet der Empfänger zum Rückzug nichts und
+    // quittiert ihn trotzdem (`never`).
+    const onSendSlotWithdraw = async (e: Event) => {
+      const detail = (e as CustomEvent<{ requestId: string; recipientDeviceId: string }>).detail;
+      if (!detail?.requestId || !detail?.recipientDeviceId) return;
+      if (detail.recipientDeviceId === myDeviceId) return;
+      const roomId = deriveRoomId(myDeviceId, detail.recipientDeviceId);
+      const ackId = makeAckId();
+      const withdraw = {
+        _t: 'slot_withdraw' as const,
+        requestId: detail.requestId,
+        requesterDeviceId: myDeviceId,
+        _ob: ackId,
+      };
+      addCalendarPending(roomId, { kind: 'slot_withdraw', requestId: detail.requestId, withdraw, ackId });
+      // 2944ab: eine Gegenseite ohne Ansage bekommt nichts — dort stünde er als
+      // Chat-Text. Der Rückzug bleibt dann lokal (wie vor 2944), der Eintrag geht.
+      // Unbekannt (keine Leitung) → liegen lassen, der Nachsende-Lauf fragt neu.
+      const support = await manager.slotWithdrawSupport(roomId);
+      if (support === false) {
+        removeCalendarPending(roomId, 'slot_withdraw', detail.requestId);
+        return;
+      }
+      const sent = await manager.sendSlotWithdraw(roomId, withdraw);
+      if (sent && !wartetAufQuittung('slot-withdraw', roomId, ackId)) {
+        removeCalendarPending(roomId, 'slot_withdraw', detail.requestId);
+      }
+      if (!sent) wakePeer(detail.recipientDeviceId, 'revoke');
     };
 
     // Welle D / 1080b: Konflikt-Gegenvorschlag senden
@@ -676,10 +711,12 @@ export function useCalendarSyncOutbox(opts: {
         const ackId = makeAckId();
         const msg = { ...detail.msg, _ob: ackId };
         // 1874: vorgemerkt vor dem Senden. 1975: geräumt von der Quittung.
-        addTaskPending(roomId, { kind: 'task_approval_report', taskId: msg.taskId, msg, ackId });
+        const item = { kind: 'task_approval_report' as const, taskId: msg.taskId, msg, ackId };
+        addTaskPending(roomId, item);
         const sent = await manager.sendTaskApprovalReport(roomId, msg);
         if (sent && !wartetAufQuittung('task-approval-report', roomId, ackId)) {
-          removeTaskPending(roomId, 'task_approval_report', msg.taskId);
+          // 2944e #3: Schlüssel samt Vorkommen (`pendingItemKey`).
+          removeTaskPending(roomId, 'task_approval_report', pendingTaskItemKey(item));
         }
         if (!sent) wakePeer(peerId, 'task');
       }
@@ -698,17 +735,19 @@ export function useCalendarSyncOutbox(opts: {
         const ackId = makeAckId();
         const msg = { ...detail.msg, _ob: ackId };
         // 1874: vorgemerkt vor dem Senden. 1975: geräumt von der Quittung.
-        addTaskPending(roomId, {
-          kind: 'task_approval_decision',
+        const item = {
+          kind: 'task_approval_decision' as const,
           taskId: msg.taskId,
           memberDeviceId: msg.memberDeviceId,
           msg,
           ackId,
-        });
+        };
+        addTaskPending(roomId, item);
         const sent = await manager.sendTaskApprovalDecision(roomId, msg);
-        // Der Schlüssel dieser Sorte ist Aufgabe + Mitglied, nicht die Aufgabe allein.
+        // Der Schlüssel dieser Sorte ist Aufgabe + Mitglied (+ Vorkommen, 2944e #3),
+        // nicht die Aufgabe allein.
         if (sent && !wartetAufQuittung('task-approval-decision', roomId, ackId)) {
-          removeTaskPending(roomId, 'task_approval_decision', `${msg.taskId}:${msg.memberDeviceId}`);
+          removeTaskPending(roomId, 'task_approval_decision', pendingTaskItemKey(item));
         }
         if (!sent) wakePeer(peerId, 'task');
       }
@@ -893,12 +932,16 @@ export function useCalendarSyncOutbox(opts: {
         relatedTaskId: detail.relatedTaskId,
         relatedTaskTitle: detail.relatedTaskTitle,
       });
-      if (!vorgemerkt) return;
+      // 2944 (e20): ohne Vormerkung bricht der Pfad nicht mehr still ab — der
+      // Kommentar steht im Verlauf als „wartet" (MiniChat schreibt `pending`), und
+      // ein Live-Versuch läuft trotzdem. Nur ein gelungener Versand macht ihn zu
+      // „gesendet"; scheitert auch der, bleibt er sichtbar wartend statt als
+      // gesendet dazustehen, während er nirgends liegt.
       // 802 (4.77): in die Sende-Historie eintragen → auch über das Delta nachlieferbar.
       // Die Resend-Drossel NUR nach ERFOLGREICHEM Live-Senden setzen: markierten wir vor
       // dem Senden und der Send scheiterte, hielte der Delta-Rebuilder das Paket
       // fälschlich für „schon gesendet" und schöbe den Cursor darüber.
-      recordContactSend(roomId, 'msg', detail.msgId);
+      if (vorgemerkt) recordContactSend(roomId, 'msg', detail.msgId);
       const sent = await manager.sendTaskDiscussion(
         beforeDoorIssuer.issue(roomId, 'message'),
         detail.text,
@@ -906,7 +949,11 @@ export function useCalendarSyncOutbox(opts: {
         detail.relatedTaskId,
         detail.relatedTaskTitle,
       );
-      if (sent) markPacketSent(packetKey(roomId, 'msg', detail.msgId));
+      if (sent) {
+        if (vorgemerkt) markPacketSent(packetKey(roomId, 'msg', detail.msgId));
+        updateMessagesStatus(roomId, [detail.msgId], 'sent');
+        window.dispatchEvent(new CustomEvent('aregoland-chat-history-changed', { detail: { roomId } }));
+      }
     };
 
     // ── Buchungs-Sync Fan-Out (379c) ───────────────────────────────────────
@@ -981,6 +1028,7 @@ export function useCalendarSyncOutbox(opts: {
     listenEarly(window, 'aregoland-send-calendar-proposal-response', onSendProposalResponse, 'use-calendar-sync-outbox');
     listenEarly(window, 'aregoland-send-slot-request', onSendSlotRequest, 'use-calendar-sync-outbox');
     listenEarly(window, 'aregoland-send-slot-response', onSendSlotResponse, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-slot-withdraw', onSendSlotWithdraw, 'use-calendar-sync-outbox');
     listenEarly(window, 'aregoland-send-event-alternative-proposal', onSendEventAlt, 'use-calendar-sync-outbox');
     listenEarly(window, 'aregoland-send-task-invite', onSendTaskInvite, 'use-calendar-sync-outbox');
     // Buchungen (Ausgabe/Quittung) und Wünsche/Anfragen — gleicher Fanout.
@@ -1341,6 +1389,7 @@ export function useCalendarSyncOutbox(opts: {
       window.removeEventListener('aregoland-send-slot-request', onSendSlotRequest);
       window.removeEventListener('aregoland-send-event-alternative-proposal', onSendEventAlt);
       window.removeEventListener('aregoland-send-slot-response', onSendSlotResponse);
+      window.removeEventListener('aregoland-send-slot-withdraw', onSendSlotWithdraw);
       window.removeEventListener('aregoland-send-task-invite', onSendTaskInvite);
       window.removeEventListener('aregoland-send-pocket-money-config', onSendPocketMoneyConfig);
       window.removeEventListener('aregoland-send-group-areas', onSendGroupAreas);

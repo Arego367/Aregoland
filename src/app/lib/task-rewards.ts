@@ -21,6 +21,15 @@
  *  - Wochen-Bonus (Durchhalten): war man in einer Woche an mindestens
  *    `weeklyGoalDays` von 7 Tagen aktiv (≥ 1 Aufgabe), gibt es `weeklyBonus`
  *    Punkte obendrauf. Bewusst NICHT alles-oder-nichts — 6 von 7 reicht.
+ *
+ * Abgeschlossene Wochen werden FESTGESCHRIEBEN (`ledger` in der Einstellung,
+ * 2944d #22): rein abgeleitet schrumpften oder wuchsen alte Punkte rückwirkend —
+ * eine gelöschte Aufgabe nahm ihren Punkt (und ggf. den Wochen-Bonus) mit, ein
+ * Wechsel des Beispiels rechnete alle vergangenen Wochen mit dem neuen Bonus
+ * neu. Jetzt trägt jede vergangene Woche ihren Stand und ihr Schema von dem
+ * Moment, in dem sie abgeschlossen wurde; eine später nachgetragene Erledigung
+ * darf sie nur noch WACHSEN lassen (Maximum), nie schrumpfen. Nur die laufende
+ * Woche rechnet live mit dem aktuellen Schema.
  */
 
 import type { Task } from "@/app/types";
@@ -52,7 +61,43 @@ export interface RewardConfig {
   preset: RewardPreset;
   /** Die WIRKSAMEN Werte — bei benannten Beispielen kanonisch, bei „custom" eigen. */
   scheme: RewardScheme;
+  /** Festgeschriebene vergangene Wochen (siehe Kopf). Fehlt = noch keine. */
+  ledger?: RewardLedger;
 }
+
+/** Eine abgeschlossene Woche, so wie sie beim Abschluss stand. */
+export interface RewardWeek {
+  /** Montag der Woche, `YYYY-MM-DD`. */
+  w: string;
+  /** Erledigte Aufgaben in der Woche. */
+  tasks: number;
+  /** Aktive Tage in der Woche (0..7). */
+  days: number;
+  /** Wochen-Bonus des Schemas beim Abschluss (0 = keiner). */
+  bonus: number;
+  /** Wochenziel (aktive Tage) des Schemas beim Abschluss. */
+  goal: number;
+}
+
+/**
+ * Was über die Höchstzahl gehaltener Wochen hinaus liegt, wird zu einer Summe
+ * zusammengelegt — die Punkte bleiben, die Einzelwochen nicht.
+ */
+export interface RewardCarry {
+  /** Montag der jüngsten zusammengelegten Woche; Tage bis zu deren Sonntag zählen nur hier. */
+  until: string;
+  tasks: number;
+  bonusPoints: number;
+  weeksMet: number;
+}
+
+export interface RewardLedger {
+  weeks: RewardWeek[];
+  carry?: RewardCarry;
+}
+
+/** So viele Einzelwochen bleiben gespeichert (~10 Jahre); ältere → `carry`. */
+export const REWARD_LEDGER_MAX_WEEKS = 520;
 
 /** Die fertigen Beispiele („oben zum Antippen"). Werte kanonisch, nicht gespeichert. */
 export const REWARD_PRESETS: Record<Exclude<RewardPreset, "custom">, RewardScheme> = {
@@ -93,7 +138,97 @@ export function normalizeRewardConfig(c: Partial<RewardConfig> | null | undefine
   const preset = isPreset(c?.preset) ? c!.preset : DEFAULT_REWARD_CONFIG.preset;
   const scheme = preset === "custom" ? clampScheme(c?.scheme) : REWARD_PRESETS[preset];
   const enabled = typeof c?.enabled === "boolean" ? c!.enabled : DEFAULT_REWARD_CONFIG.enabled;
-  return { enabled, preset, scheme };
+  const ledger = normalizeLedger(c?.ledger);
+  return ledger ? { enabled, preset, scheme, ledger } : { enabled, preset, scheme };
+}
+
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function count(n: unknown, hi: number): number {
+  return typeof n === "number" && Number.isFinite(n) ? Math.min(hi, Math.max(0, Math.floor(n))) : 0;
+}
+
+/** Festgeschriebene Wochen säubern (kommen auch per Abgleich von außen). */
+export function normalizeLedger(raw: unknown): RewardLedger | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Partial<RewardLedger>;
+  const byWeek = new Map<string, RewardWeek>();
+  for (const e of Array.isArray(r.weeks) ? r.weeks : []) {
+    if (!e || typeof e !== "object" || typeof e.w !== "string" || !DAY_RE.test(e.w)) continue;
+    if (mondayOf(e.w) !== e.w) continue;
+    const week: RewardWeek = {
+      w: e.w,
+      tasks: count(e.tasks, 100_000),
+      days: count(e.days, 7),
+      bonus: count(e.bonus, REWARD_MAX_WEEKLY_BONUS),
+      goal: Math.max(1, count(e.goal, 7)),
+    };
+    const prev = byWeek.get(week.w);
+    byWeek.set(week.w, prev ? mergeWeek(prev, week) : week);
+  }
+  let carry: RewardCarry | undefined;
+  const c = r.carry;
+  if (c && typeof c === "object" && typeof c.until === "string" && DAY_RE.test(c.until)) {
+    carry = {
+      until: mondayOf(c.until),
+      tasks: count(c.tasks, 10_000_000),
+      bonusPoints: count(c.bonusPoints, 10_000_000),
+      weeksMet: count(c.weeksMet, 100_000),
+    };
+  }
+  const weeks = Array.from(byWeek.values())
+    .filter((e) => !carry || e.w > carry.until)
+    .sort((a, b) => (a.w < b.w ? -1 : a.w > b.w ? 1 : 0));
+  if (weeks.length === 0 && !carry) return undefined;
+  return foldLedger(carry ? { weeks, carry } : { weeks });
+}
+
+/**
+ * Dieselbe Woche von zwei Geräten: Stand = das Größere (eine Woche wächst nur).
+ * Das Schema bleibt das zuerst festgeschriebene — bei Gleichstand das mit dem
+ * kleineren Bonus, damit beide Geräte dasselbe Ergebnis haben.
+ */
+function mergeWeek(a: RewardWeek, b: RewardWeek): RewardWeek {
+  const schemeFrom = a.bonus < b.bonus || (a.bonus === b.bonus && a.goal >= b.goal) ? a : b;
+  return {
+    w: a.w,
+    tasks: Math.max(a.tasks, b.tasks),
+    days: Math.max(a.days, b.days),
+    bonus: schemeFrom.bonus,
+    goal: schemeFrom.goal,
+  };
+}
+
+function weekMetFrozen(e: RewardWeek): boolean {
+  return e.bonus > 0 && e.days >= e.goal;
+}
+
+/** Älteste Wochen über {@link REWARD_LEDGER_MAX_WEEKS} in die Summe legen. */
+function foldLedger(ledger: RewardLedger): RewardLedger {
+  const extra = ledger.weeks.length - REWARD_LEDGER_MAX_WEEKS;
+  if (extra <= 0) return ledger;
+  const folded = ledger.weeks.slice(0, extra);
+  const carry: RewardCarry = ledger.carry
+    ? { ...ledger.carry }
+    : { until: folded[0].w, tasks: 0, bonusPoints: 0, weeksMet: 0 };
+  for (const e of folded) {
+    carry.tasks += e.tasks;
+    if (weekMetFrozen(e)) {
+      carry.bonusPoints += e.bonus;
+      carry.weeksMet += 1;
+    }
+    if (e.w > carry.until) carry.until = e.w;
+  }
+  return { weeks: ledger.weeks.slice(extra), carry };
+}
+
+/** Zwei Stände zusammenlegen (Abgleich): jede Woche aus beiden, je das Größere. */
+export function mergeRewardLedgers(a: RewardLedger | undefined, b: RewardLedger | undefined): RewardLedger | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  const carry = !a.carry ? b.carry : !b.carry ? a.carry
+    : (a.carry.until > b.carry.until || (a.carry.until === b.carry.until && a.carry.tasks >= b.carry.tasks) ? a.carry : b.carry);
+  return normalizeLedger({ weeks: [...a.weeks, ...b.weeks], carry });
 }
 
 export function loadRewardConfig(): RewardConfig {
@@ -115,15 +250,27 @@ function writeConfig(cfg: RewardConfig): void {
   }
 }
 
-/** Lokale Änderung — schreibt + feuert das Event (das der Verteiler zum Broadcast nutzt). */
+/**
+ * Lokale Änderung — schreibt + feuert das Event (das der Verteiler zum Broadcast nutzt).
+ * Die festgeschriebenen Wochen bleiben dabei immer erhalten: die Einstellungs-
+ * Seite reicht nur `enabled`/`preset`/`scheme` weiter.
+ */
 export function saveRewardConfig(config: RewardConfig): void {
-  writeConfig(normalizeRewardConfig(config));
+  const next = normalizeRewardConfig(config);
+  const ledger = mergeRewardLedgers(loadRewardConfig().ledger, next.ledger);
+  writeConfig(ledger ? { ...next, ledger } : next);
 }
 
-/** Fern-Einstellung übernehmen — OHNE Re-Broadcast (der Verteiler schützt vor Echo). */
+/**
+ * Fern-Einstellung übernehmen — OHNE Re-Broadcast (der Verteiler schützt vor Echo).
+ * Schalter und Schema gelten wie gesendet (LWW); die festgeschriebenen Wochen
+ * werden mit den eigenen zusammengelegt, damit kein Gerät eine Woche verliert.
+ */
 function applyIncomingRewardConfig(value: unknown): void {
   if (!value || typeof value !== "object") return;
-  writeConfig(normalizeRewardConfig(value as Partial<RewardConfig>));
+  const incoming = normalizeRewardConfig(value as Partial<RewardConfig>);
+  const ledger = mergeRewardLedgers(loadRewardConfig().ledger, incoming.ledger);
+  writeConfig(ledger ? { ...incoming, ledger } : incoming);
 }
 
 let rewardSyncWired = false;
@@ -239,79 +386,147 @@ export interface RewardStats {
   todayCount: number;
 }
 
+/** Erledigungen und aktive Tage je Woche (nur Tage bis `today`, nach der Summe). */
+function liveWeeks(
+  activityByDay: Record<string, number>,
+  today: string,
+  carryUntil: string | undefined,
+): Map<string, { tasks: number; days: number }> {
+  // Nur bis heute zählen: eine vorausgestellte Uhr auf einem anderen Gerät kann
+  // ein Erledigungsdatum in der Zukunft schreiben — das würde sonst Wochen-Bonus
+  // und Serie aufblähen (analog `deriveStreak` im Haus, das Zukunftstage ignoriert).
+  const out = new Map<string, { tasks: number; days: number }>();
+  for (const [d, n] of Object.entries(activityByDay)) {
+    if (!(n > 0) || d > today || !DAY_RE.test(d)) continue;
+    const wk = mondayOf(d);
+    if (carryUntil && wk <= carryUntil) continue; // steckt schon in der Summe
+    const cur = out.get(wk) ?? { tasks: 0, days: 0 };
+    cur.tasks += n;
+    cur.days += 1; // ein aktiver Tag zählt einmal
+    out.set(wk, cur);
+  }
+  return out;
+}
+
 /**
- * Punkte, Wochen-Bonus und Serie rein aus der Tages-Aktivität ableiten.
+ * Punkte, Wochen-Bonus und Serie aus der Tages-Aktivität ableiten.
  * Vollständig deterministisch — `today` als lokaler `YYYY-MM-DD` reingereicht.
+ *
+ * Mit `ledger` gelten vergangene Wochen wie festgeschrieben (Stand = Maximum
+ * aus festgeschrieben und live, Bonus/Ziel aus dem Abschluss); ohne (bzw. für
+ * Wochen, die noch nicht festgeschrieben sind) wird live mit `scheme` gerechnet.
  */
 export function computeReward(
   activityByDay: Record<string, number>,
   scheme: RewardScheme,
   today: string,
+  ledger?: RewardLedger,
 ): RewardStats {
-  // Nur bis heute zählen: eine vorausgestellte Uhr auf einem anderen Gerät kann
-  // ein Erledigungsdatum in der Zukunft schreiben — das würde sonst Wochen-Bonus
-  // und Serie aufblähen (analog `deriveStreak` im Haus, das Zukunftstage ignoriert).
-  const days = Object.keys(activityByDay).filter((d) => (activityByDay[d] ?? 0) > 0 && d <= today);
-
-  let totalTasks = 0;
-  for (const d of days) totalTasks += activityByDay[d];
-
-  // Aktive Tage je Woche sammeln.
-  const activeDaysByWeek: Record<string, number> = {};
-  for (const d of days) {
-    const wk = mondayOf(d);
-    activeDaysByWeek[wk] = (activeDaysByWeek[wk] ?? 0) + 1; // ein aktiver Tag zählt einmal
+  const thisWeek = mondayOf(today);
+  const carry = ledger?.carry && ledger.carry.until < thisWeek ? ledger.carry : undefined;
+  const live = liveWeeks(activityByDay, today, carry?.until);
+  const frozen = new Map<string, RewardWeek>();
+  for (const e of ledger?.weeks ?? []) {
+    // Eine „abgeschlossene" laufende oder künftige Woche (Uhr eines anderen
+    // Geräts vorgestellt) gilt nicht — die läuft hier noch.
+    if (e.w < thisWeek && (!carry || e.w > carry.until)) frozen.set(e.w, e);
   }
 
   const goal = scheme.weeklyGoalDays;
-  const bonusEnabled = scheme.weeklyBonus > 0;
-  const weekMet = (wk: string) => bonusEnabled && (activeDaysByWeek[wk] ?? 0) >= goal;
+  const weekOf = (wk: string): { tasks: number; days: number; met: boolean; bonus: number } => {
+    const l = live.get(wk) ?? { tasks: 0, days: 0 };
+    const f = frozen.get(wk);
+    if (f) {
+      const days = Math.max(f.days, l.days);
+      return { tasks: Math.max(f.tasks, l.tasks), days, met: f.bonus > 0 && days >= f.goal, bonus: f.bonus };
+    }
+    return { tasks: l.tasks, days: l.days, met: scheme.weeklyBonus > 0 && l.days >= goal, bonus: scheme.weeklyBonus };
+  };
 
-  let weeksMet = 0;
-  for (const wk of Object.keys(activeDaysByWeek)) if (weekMet(wk)) weeksMet += 1;
+  let totalTasks = carry?.tasks ?? 0;
+  let bonusPoints = carry?.bonusPoints ?? 0;
+  let weeksMet = carry?.weeksMet ?? 0;
+  for (const wk of new Set([...live.keys(), ...frozen.keys()])) {
+    const w = weekOf(wk);
+    totalTasks += w.tasks;
+    if (w.met) {
+      weeksMet += 1;
+      bonusPoints += w.bonus;
+    }
+  }
 
   // Serie: aufeinanderfolgende erreichte Wochen bis jetzt. Die laufende Woche
   // bricht die Serie NICHT, wenn ihr Ziel noch nicht erreicht ist (Karenz) —
   // dann zählen wir ab der Vorwoche zurück.
-  const thisWeek = mondayOf(today);
+  const current = weekOf(thisWeek);
   let weekStreak = 0;
-  if (bonusEnabled) {
-    let cursor = weekMet(thisWeek) ? thisWeek : addWeeks(thisWeek, -1);
-    // Untergrenze: bis zur frühesten aktiven Woche, hart gedeckelt gegen Endlos.
-    for (let i = 0; i < 520 && weekMet(cursor); i += 1) {
-      weekStreak += 1;
-      cursor = addWeeks(cursor, -1);
-    }
+  let cursor = current.met ? thisWeek : addWeeks(thisWeek, -1);
+  // Hart gedeckelt gegen Endlos; an der Summe endet die Serie (Einzelwochen fehlen dort).
+  for (let i = 0; i < REWARD_LEDGER_MAX_WEEKS && (!carry || cursor > carry.until) && weekOf(cursor).met; i += 1) {
+    weekStreak += 1;
+    cursor = addWeeks(cursor, -1);
   }
 
-  const thisWeekActiveDays = activeDaysByWeek[thisWeek] ?? 0;
-  const taskPoints = totalTasks * POINTS_PER_TASK;
-  const bonusPoints = weeksMet * scheme.weeklyBonus;
-
   return {
-    totalPoints: taskPoints + bonusPoints,
-    taskPoints,
+    totalPoints: totalTasks * POINTS_PER_TASK + bonusPoints,
+    taskPoints: totalTasks * POINTS_PER_TASK,
     bonusPoints,
     totalTasks,
     weeksMet,
     weekStreak,
-    thisWeekActiveDays,
+    thisWeekActiveDays: live.get(thisWeek)?.days ?? 0,
     thisWeekGoalDays: goal,
-    thisWeekMet: weekMet(thisWeek),
+    thisWeekMet: current.met,
     todayCount: activityByDay[today] ?? 0,
   };
+}
+
+/**
+ * Vergangene Wochen festschreiben (rein): jede Woche vor der laufenden, die
+ * Aktivität hat, kommt mit dem AKTUELLEN Schema in den Stand, falls sie dort
+ * noch fehlt; eine schon festgeschriebene wächst auf den Live-Stand, wenn der
+ * größer ist (nachgetragene Erledigung, später eingetroffener Abgleich).
+ * Liefert den neuen Stand, oder `null`, wenn sich nichts ändert.
+ */
+export function settleRewardLedger(
+  activityByDay: Record<string, number>,
+  scheme: RewardScheme,
+  today: string,
+  ledger: RewardLedger | undefined,
+): RewardLedger | null {
+  const thisWeek = mondayOf(today);
+  const live = liveWeeks(activityByDay, today, ledger?.carry?.until);
+  const byWeek = new Map((ledger?.weeks ?? []).map((e) => [e.w, e] as const));
+  let changed = false;
+  for (const [wk, l] of live) {
+    if (wk >= thisWeek) continue;
+    const f = byWeek.get(wk);
+    if (!f) {
+      byWeek.set(wk, { w: wk, tasks: l.tasks, days: l.days, bonus: scheme.weeklyBonus, goal: scheme.weeklyGoalDays });
+      changed = true;
+    } else if (l.tasks > f.tasks || l.days > f.days) {
+      byWeek.set(wk, { ...f, tasks: Math.max(f.tasks, l.tasks), days: Math.max(f.days, l.days) });
+      changed = true;
+    }
+  }
+  if (!changed) return null;
+  return normalizeLedger({ weeks: Array.from(byWeek.values()), carry: ledger?.carry }) ?? null;
+}
+
+/**
+ * Den festgeschriebenen Stand dieses Kontos nachziehen (schreibt + synct nur
+ * bei Änderung). Aufruf aus der Alltag-Ansicht, wenn sich Aufgaben oder der
+ * Tag ändern; bei ausgeschalteter Belohnung passiert nichts.
+ */
+export function settleRewardWeeks(activityByDay: Record<string, number>, today: string): void {
+  const cfg = loadRewardConfig();
+  if (!cfg.enabled) return;
+  const next = settleRewardLedger(activityByDay, cfg.scheme, today, cfg.ledger);
+  if (next) writeConfig({ ...cfg, ledger: next });
 }
 
 /** Heutiger lokaler Kalendertag `YYYY-MM-DD`. */
 export function todayLocalDay(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-/** Bequemer Voll-Weg für die UI: lädt Aufgaben + Identität + rechnet. */
-export function getRewardStats(config?: RewardConfig): RewardStats {
-  const cfg = config ?? loadRewardConfig();
-  const myId = loadIdentity()?.deviceId ?? "";
-  const activity = rewardActivityByDay(loadTasks(), myId);
-  return computeReward(activity, cfg.scheme, todayLocalDay());
 }

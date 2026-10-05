@@ -136,7 +136,9 @@ async function run() {
     // broadcast) — er muss online sein (Erwachsener, fsk 18). Mallory wird in
     // Fall 2 schon bei senderId !== gruenderId (403 not_founder) abgewiesen, bevor
     // seine Signatur geprüft wird → bleibt offline (Angreifer).
-    sockets.push(await online(TEST_PORT, { id: founder.deviceId, jwk: founder.publicKeyJwk, priv: founder.privateKey }, { fsk: 18 }));
+    let founderSession = '';
+    sockets.push(await online(TEST_PORT, { id: founder.deviceId, jwk: founder.publicKeyJwk, priv: founder.privateKey },
+      { fsk: 18, onAuthOk: (m) => { founderSession = m.session_token ?? ''; } }));
 
     // Raum öffentlich registrieren — gruender_id = Fingerabdruck des Gründer-Keys,
     // damit der selbst-zertifizierende Verify-Pfad ohne Verzeichnis-Eintrag greift.
@@ -247,7 +249,7 @@ async function run() {
 
       // a) Subscribe-Response trägt nur das öffentliche Event.
       const subRes = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscribe`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-session-token': founderSession }, body: '{}',
       });
       assertEq(subRes.status, 200, 'subscribe status');
       const subData = await subRes.json();

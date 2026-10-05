@@ -41,12 +41,19 @@ function wsUrl(): string {
   return signalingWsUrl();
 }
 
-/** Tritt allen bekannten Abo-Räumen bei. Kind unter FSK 12: kein Beitritt. */
+/**
+ * Tritt allen bekannten Abo-Räumen bei. Kind unter FSK 12: nur den vom
+ * Verwalter freigegebenen (`guardianApproved`, 154q). 2944c #20: vorher blieb
+ * ein solches Kind JEDEM Raum fern — auch dem freigegebenen, dessen
+ * Änderungen dann erst beim nächsten App-Start ankamen.
+ */
 function joinAllRooms(sock: WebSocket): void {
   if (sock.readyState !== WebSocket.OPEN) return;
-  if (isChildCalendarSubscribeBlocked()) return;
+  const onlyApproved = isChildCalendarSubscribeBlocked();
   for (const s of loadSubscriptions()) {
-    if (s?.subToken) sock.send(JSON.stringify({ type: "join", roomId: `cal-sub:${s.subToken}` }));
+    if (!s?.subToken) continue;
+    if (onlyApproved && !s.guardianApproved) continue;
+    sock.send(JSON.stringify({ type: "join", roomId: `cal-sub:${s.subToken}` }));
   }
 }
 

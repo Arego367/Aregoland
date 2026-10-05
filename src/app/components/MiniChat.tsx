@@ -12,12 +12,17 @@
  *   - 0 andere Mitglieder → MiniChat wird nicht gerendert (Self-Talk).
  *
  * Re-Use der bestehenden Infrastruktur:
- *   - 1:1 → loadHistory(roomId) aus `chats.ts`, P2P-Sendung über App.tsx.
+ *   - 1:1 → loadHistory(roomId) aus `chats.ts`, P2P-Sendung über
+ *     `use-calendar-sync-outbox.ts` (`aregoland-send-task-discussion`).
  *
  * Negativ-Liste:
  *   - Keine eigene Persistenz; lebt rein in der jeweiligen Chat-History.
  *   - Keine Lese-Markierung pro Container.
- *   - Kein Pending-/Replay-Queue im v1 (best-effort).
+ *   - Keine EIGENE Warteschlange: der Kommentar liegt in der normalen
+ *     Text-Warteschlange des 1:1-Chats (`savePendingMessage`, 886b) und in der
+ *     Sende-Historie (Delta-Nachlieferung, 802). Er steht als `pending` im
+ *     Verlauf, bis ein Versand gelingt (2944 e20) — vorher hieß er sofort
+ *     „gesendet", auch wenn er nirgends lag.
  */
 
 import { clockStamp, formatClockStamp } from "@/app/lib/clock-format";
@@ -168,13 +173,17 @@ export default function MiniChat({
       text,
       sender: "me",
       timestamp: clockStamp(),
-      status: "sent",
+      // „Wartet", bis der Versand gelingt — der Sende-Pfad stuft auf „gesendet"
+      // hoch (2944 e20).
+      status: "pending",
       type: "task_discussion_marker",
       relatedTaskId: containerId,
       relatedTaskTitle: containerTitle,
     };
     const next = [...loadHistory(roomId), stored];
-    saveHistory(roomId, next);
+    // Steht er nicht im Verlauf (Speicher voll), bleibt der Text im Feld — der
+    // Chat-Speicher-Hinweis sagt warum; nichts geht als „gesendet" durch.
+    if (!saveHistory(roomId, next).holds(msgId)) return;
     setOneOnOneMessages(next);
     dispatchHistoryChanged(roomId);
     window.dispatchEvent(

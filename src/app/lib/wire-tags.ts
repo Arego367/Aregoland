@@ -52,6 +52,7 @@ export type WireTag =
   | "calendar_proposal_response"
   | "slot_request"
   | "slot_response"
+  | "slot_withdraw"
   | "event_alternative_proposal"
   | "history_restore_request"
   | "history_restore_chunk"

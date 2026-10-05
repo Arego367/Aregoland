@@ -105,6 +105,7 @@ export const OUTBOUND_P2P: Record<OutboundKey, OutboundRule> = {
   calendar_proposal_response: { row: "calendar-proposal-response" },
   slot_request: { row: "slot-request" },
   slot_response: { row: "slot-response" },
+  slot_withdraw: { row: "slot-withdraw" },
   event_alternative_proposal: { row: "calendar-counter" },
 
   // ── Nothing waits ───────────────────────────────────────────────────────

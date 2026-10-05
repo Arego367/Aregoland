@@ -20,7 +20,9 @@ import type {
 } from "@/app/types";
 import type { SubscribedEvent } from "@/app/lib/calendar-subscriptions";
 import { expandRecurrence } from "@/app/lib/rrule";
-import { resolveSpan, shiftDate, fromMinutes } from "@/app/lib/event-span";
+import {
+  resolveSpan, shiftDate, fromMinutes, toMinutes, durationMinutesOf, instanceStartsInRange,
+} from "@/app/lib/event-span";
 import { exceptionOn, resolveBlockOnDate } from "@/app/lib/block-substitute";
 
 const PRODID = "-//Aregoland//Kalender 1.0//DE";
@@ -68,10 +70,23 @@ export const subscriptionLayerId = (spaceId: string) => `sub:${spaceId}`;
 function escapeText(value: string): string {
   return value
     .replace(/\\/g, "\\\\")
-    .replace(/\r\n/g, "\\n")
-    .replace(/\n/g, "\\n")
+    .replace(/\r\n|\n|\r/g, "\\n") // a lone CR would end the line, too
     .replace(/;/g, "\\;")
-    .replace(/,/g, "\\,");
+    .replace(/,/g, "\\,")
+    // Other control characters are not allowed in TEXT (RFC 5545 §3.3.11).
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
+}
+
+/**
+ * An RRULE goes out only when it is made of the characters a recurrence rule
+ * has (letters, digits, `=;,+-:`). The rule can come from a foreign file
+ * (import keeps it raw); one carrying a line break would otherwise inject its
+ * own properties into the exported VEVENT (2944b #17).
+ */
+function safeRRule(rrule: string | undefined): string | undefined {
+  if (!rrule) return undefined;
+  const r = rrule.trim().replace(/^RRULE:/i, "");
+  return /^[A-Za-z0-9=;,+\-:]+$/.test(r) ? r : undefined;
 }
 
 function pad(n: number, width = 2): string {
@@ -91,9 +106,9 @@ function dateTimeBasic(date: string, time: string): string {
 /** Heute + N Tage als YYYY-MM-DD. */
 function addDays(iso: string, days: number): string {
   const [y, m, d] = iso.split("-").map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  dt.setUTCDate(dt.getUTCDate() + days);
-  return `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`;
+  const dt = new Date(0);
+  dt.setUTCFullYear(y, m - 1, d + days); // setUTCFullYear keeps years 0..99
+  return `${pad(dt.getUTCFullYear(), 4)}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`;
 }
 
 /** Aktueller Zeitstempel als YYYYMMDDTHHMMSSZ (UTC). */
@@ -104,37 +119,46 @@ function nowStampUtc(): string {
 
 /** Minute-genaues Addieren zu HH:mm; Tag-Übertrag liefert {time, dayOffset}. */
 function addMinutes(time: string, minutes: number): { time: string; dayOffset: number } {
-  const [h, m] = time.split(":").map(Number);
-  const total = h * 60 + m + minutes;
+  const total = toMinutes(time) + minutes;
   const dayOffset = Math.floor(total / (24 * 60));
   const rem = ((total % (24 * 60)) + 24 * 60) % (24 * 60);
   return { time: `${pad(Math.floor(rem / 60))}:${pad(rem % 60)}`, dayOffset };
 }
 
-function durationToMinutes(dur: CalendarEvent["duration"], custom?: number): number {
-  switch (dur) {
-    case "15min": return 15;
-    case "30min": return 30;
-    case "1h":    return 60;
-    case "2h":    return 120;
-    case "allday": return 0;
-    case "custom": return custom ?? 60;
-  }
+/** UTF-8 length of one code point (a lone surrogate goes out as U+FFFD = 3). */
+function utf8Length(ch: string): number {
+  const cp = ch.codePointAt(0) ?? 0;
+  if (cp < 0x80) return 1;
+  if (cp < 0x800) return 2;
+  if (cp < 0x10000) return 3;
+  return 4;
 }
 
-/** RFC-5545 Line Folding: Zeilen > 75 Oktette werden mit CRLF + Space gefaltet. */
+/**
+ * RFC-5545 Line Folding: Zeilen > 75 OKTETTE werden mit CRLF + Space gefaltet
+ * (die Folgezeile trägt das Leerzeichen, also 74 Oktette Inhalt). Gezählt wird
+ * in UTF-8-Bytes und geschnitten nur zwischen ganzen Zeichen — nach UTF-16-
+ * Einheiten gezählt wurden Zeilen mit Umlauten zu lang, und ein Emoji konnte
+ * mitten im Ersatzpaar zerschnitten werden (2944b #17).
+ */
 function foldLine(line: string): string {
-  // Wir gehen von ASCII-vergleichbarem Charset aus; Umlaute sind UTF-8 mehrbyte-codiert,
-  // werden hier aber pragmatisch wie ASCII gefaltet (Charcount). Für unseren Consumer-Mix
-  // (Google/Outlook/Apple) hat sich das in der Praxis als robust erwiesen.
-  if (line.length <= 75) return line;
+  if (line.length <= 25) return line; // ≤ 25 UTF-16 units are ≤ 75 octets
   const parts: string[] = [];
-  let i = 0;
-  while (i < line.length) {
-    const chunk = i === 0 ? line.slice(i, i + 75) : line.slice(i, i + 74);
-    parts.push(chunk);
-    i += chunk.length;
+  let current = "";
+  let bytes = 0;
+  let limit = 75;
+  for (const ch of line) {
+    const len = utf8Length(ch);
+    if (bytes + len > limit) {
+      parts.push(current);
+      current = "";
+      bytes = 0;
+      limit = 74;
+    }
+    current += ch;
+    bytes += len;
   }
+  parts.push(current);
   return parts.join(`${CRLF} `);
 }
 
@@ -160,7 +184,7 @@ interface VEventInput {
 
 function buildVEvent(ev: VEventInput, dtstamp: string): string[] {
   const lines: string[] = ["BEGIN:VEVENT"];
-  lines.push(`UID:${ev.uid}`);
+  lines.push(`UID:${escapeText(ev.uid)}`);
   lines.push(`DTSTAMP:${dtstamp}`);
   if (ev.isDate) {
     lines.push(`DTSTART;VALUE=DATE:${ev.dtstart}`);
@@ -172,8 +196,10 @@ function buildVEvent(ev: VEventInput, dtstamp: string): string[] {
   if (ev.summary) lines.push(`SUMMARY:${escapeText(ev.summary)}`);
   if (ev.description) lines.push(`DESCRIPTION:${escapeText(ev.description)}`);
   if (ev.location) lines.push(`LOCATION:${escapeText(ev.location)}`);
-  if (ev.rrule) lines.push(`RRULE:${ev.rrule}`);
-  if (ev.exdates && ev.exdates.length > 0) {
+  const rrule = safeRRule(ev.rrule);
+  if (rrule) lines.push(`RRULE:${rrule}`);
+  // EXDATE only next to a rule — without one it means nothing (or the wrong thing).
+  if (rrule && ev.exdates && ev.exdates.length > 0) {
     const exdateTime = ev.exdateTime ?? "00:00";
     const fmt = ev.exdateValueIsDate
       ? (d: string) => dateBasic(d)
@@ -292,7 +318,7 @@ function eventTimes(ev: CalendarEvent, date: string): { dtstart: string; dtend: 
     const lastDay = span.continuous ? span.endDate : date;
     return { dtstart: dateBasic(date), dtend: dateBasic(addDays(lastDay, 1)), isAllDay };
   }
-  const minutes = durationToMinutes(ev.duration, ev.customDurationMinutes);
+  const minutes = durationMinutesOf(ev.duration, ev.customDurationMinutes);
   const dtstart = dateTimeBasic(date, ev.startTime);
   if (span.continuous && span.dayCount > 1) {
     // Durchgehend: ein Block bis zur Bis-Uhr am letzten Tag der Spanne.
@@ -317,55 +343,78 @@ function buildEventVevent(
   // das WANN/den Takt. Deshalb wird die Serie KEINE RRULE/EXDATE mitschreiben,
   // sondern im Export-Fenster [rangeStart, rangeEnd] in einzelne, anonyme
   // Belegt-Blöcke aufgelöst (jede Instanz ein eigener VEVENT, ohne Titel/Ort/
-  // Notiz). expandRecurrence respektiert exdates und kappt unendliche Serien am
-  // rangeEnd, sodass kein Muster und kein Enddatum nach außen dringt.
-  if (shielded && ev.rrule) {
-    const occurrences = expandRecurrence(ev.date, ev.rrule, rangeStart, rangeEnd, ev.exdates);
+  // Notiz). Die Bereichs-Expansion respektiert exdates und kappt unendliche
+  // Serien am rangeEnd, sodass kein Muster und kein Enddatum nach außen dringt.
+  //
+  // Tages-Fenster über mehrere Tage (5.4.4): „3.–5. August, 9–17" heißt bei uns
+  // drei Mal 9–17 mit freien Nächten. In .ics gibt es dafür keine EINE Spanne —
+  // DTSTART/DTEND bedeuten dort immer durchgehend. Darum ein VEVENT je Tag der
+  // Spanne (eigene UID je Tag). Trägt so ein Termin AUCH eine Wiederholung,
+  // kann kein Tag dieselbe RRULE tragen: BYDAY/BYMONTHDAY und EXDATE gehören zum
+  // ersten Tag und lägen für Tag 2, 3 … daneben (2944b #16). Dann wird — wie
+  // beim abgeschirmten Termin — im Export-Fenster in einzelne Tage aufgelöst.
+  const span = resolveSpan(ev);
+  const multiWindow = !span.continuous && span.dayCount > 1;
+  const exSet = new Set(ev.exdates ?? []);
+  const plainUid = baseUid.replace(/@aregoland$/, "");
+
+  if (ev.rrule && (shielded || multiWindow)) {
     const out: string[] = [];
-    for (const occ of occurrences) {
-      const { dtstart, dtend, isAllDay } = eventTimes(ev, occ);
-      out.push(...buildVEvent({
-        uid: `${baseUid.replace(/@aregoland$/, "")}-${dateBasic(occ)}@aregoland`,
-        dtstart,
-        dtend,
-        isDate: isAllDay,
-      }, dtstamp));
+    for (const occ of instanceStartsInRange(ev, rangeStart, rangeEnd)) {
+      for (const day of windowStartDays(ev, occ)) {
+        if (day < rangeStart || day > rangeEnd || exSet.has(day)) continue;
+        const { dtstart, dtend, isAllDay } = eventTimes(ev, day);
+        out.push(...buildVEvent({
+          uid: `${plainUid}-${dateBasic(day)}@aregoland`,
+          dtstart,
+          dtend,
+          isDate: isAllDay,
+          summary: shielded ? undefined : ev.title,
+          description: shielded ? undefined : ev.note,
+          location: shielded ? undefined : ev.address,
+        }, dtstamp));
+      }
     }
     return out;
   }
 
-  // Tages-Fenster über mehrere Tage (5.4.4): „3.–5. August, 9–17" heißt bei uns
-  // drei Mal 9–17 mit freien Nächten. In .ics gibt es dafür keine EINE Spanne —
-  // DTSTART/DTEND bedeuten dort immer durchgehend. Wir schreiben darum ein
-  // VEVENT je Tag der Spanne (eigene UID je Tag). Gewählt gegen die tägliche
-  // RRULE mit UNTIL, weil ein Termin Spanne UND Wiederholung tragen darf
-  // („jede Woche drei Tage am Stück"): das RRULE-Feld ist dann schon belegt,
-  // und jeder Tag bekommt hier stattdessen dieselbe Wiederholung mit seinem
-  // eigenen Startdatum. So sieht der Empfänger in Google/Outlook genau die
-  // Zeiten, die der Nutzer bei uns sieht.
-  const span = resolveSpan(ev);
-  const startDays = span.continuous || span.dayCount === 1
-    ? [ev.date]
-    : Array.from({ length: span.dayCount }, (_, i) => shiftDate(ev.date, i));
+  // Ohne Wiederholung: ein VEVENT je Fenster-Tag; ein ausgefallener Tag
+  // (exdates, Card 5.25) fehlt einfach.
+  const startDays = multiWindow
+    ? windowStartDays(ev, ev.date).filter((day) => !exSet.has(day))
+    : [ev.date];
 
   const out: string[] = [];
   for (const day of startDays) {
     const { dtstart, dtend, isAllDay } = eventTimes(ev, day);
     out.push(...buildVEvent({
-      uid: startDays.length > 1 ? `${baseUid.replace(/@aregoland$/, "")}-${dateBasic(day)}@aregoland` : baseUid,
+      uid: multiWindow ? `${plainUid}-${dateBasic(day)}@aregoland` : baseUid,
       dtstart,
       dtend,
       isDate: isAllDay,
       summary: shielded ? undefined : ev.title,
       description: shielded ? undefined : ev.note,
       location:    shielded ? undefined : ev.address,
-      rrule: ev.rrule,
-      exdates: ev.exdates,
+      rrule: multiWindow ? undefined : ev.rrule,
+      exdates: multiWindow ? undefined : ev.exdates,
       exdateValueIsDate: isAllDay,
       exdateTime: ev.startTime,
     }, dtstamp));
   }
   return out;
+}
+
+/**
+ * The days on which a daily window of the occurrence starting at
+ * `instanceDate` begins. One for a single-day or continuous event; one per day
+ * of the span for a daily window — except that an overnight window does not
+ * start again on the last day, which only runs out (5.4.4 form B).
+ */
+function windowStartDays(ev: CalendarEvent, instanceDate: string): string[] {
+  const span = resolveSpan(ev, instanceDate);
+  if (span.continuous || span.dayCount === 1) return [instanceDate];
+  const count = span.overnight ? span.dayCount - 1 : span.dayCount;
+  return Array.from({ length: count }, (_, i) => shiftDate(instanceDate, i));
 }
 
 function buildSpaceEventVevent(se: SpaceEventSnapshot, dtstamp: string): string[] {
@@ -417,22 +466,41 @@ function buildSubscribedEventVevent(
   }, dtstamp);
 }
 
+function isLeapYear(y: number): boolean {
+  return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+}
+
 function buildBirthdayVevent(bd: CalendarBirthday, dtstamp: string, rangeStart: string): string[] {
   const md = bd.date; // "MM-DD"
+  if (!/^\d{2}-\d{2}$/.test(md)) return [];
   // Anker-Jahr: bevorzugt der Geburtsjahr (für korrekte Alters-Anzeige in fremden Kalendern),
   // sonst rangeStart-Jahr.
-  const anchorYear = bd.year ?? parseInt(rangeStart.slice(0, 4), 10);
-  const dtstart = dateBasic(`${anchorYear}-${md}`);
-  const dtend = dateBasic(addDays(`${anchorYear}-${md}`, 1));
+  let anchorYear = bd.year ?? parseInt(rangeStart.slice(0, 4), 10);
+  // 29. Februar: DTSTART muss ein echtes Datum sein (20270229 gibt es nicht).
+  // Anker im letzten Schaltjahr davor, und die Regel nennt „letzter Tag im
+  // Februar" — so steht der Geburtstag auch in Nicht-Schaltjahren da (am 28.),
+  // statt nur alle vier Jahre.
+  const leapDay = md === "02-29";
+  if (leapDay) while (!isLeapYear(anchorYear)) anchorYear -= 1;
+  const anchor = `${String(anchorYear).padStart(4, "0")}-${md}`;
   return buildVEvent({
     uid: `birthday-${bd.id}@aregoland`,
-    dtstart,
-    dtend,
+    dtstart: dateBasic(anchor),
+    dtend: dateBasic(addDays(anchor, 1)),
     isDate: true,
     summary: `🎂 ${bd.name}`,
     description: bd.note,
-    rrule: "FREQ=YEARLY",
+    rrule: leapDay ? "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1" : "FREQ=YEARLY",
   }, dtstamp);
+}
+
+/**
+ * Length of a block in minutes. A block whose end lies before its start runs
+ * over midnight (22:00–06:00 = 8 h); end = start is no block at all (0).
+ */
+function blockMinutes(block: TimeBlock): number {
+  const diff = toMinutes(block.endTime) - toMinutes(block.startTime);
+  return diff < 0 ? diff + 24 * 60 : diff;
 }
 
 function buildBlockVevent(
@@ -442,6 +510,8 @@ function buildBlockVevent(
   rangeEnd: string,
 ): string[] {
   if (!block.daysOfWeek || block.daysOfWeek.length === 0) return [];
+  const minutes = blockMinutes(block);
+  if (minutes <= 0) return []; // nie aktiv — nichts zu exportieren
   // Anker: erster Tag im rangeStart-Range an dem block aktiv ist.
   // Wir mappen unser daysOfWeek-Schema (0=Mo..6=So) auf JS Date.getDay() (0=So..6=Sa)
   const jsTargets = new Set(block.daysOfWeek.map(d => (d + 1) % 7));
@@ -452,24 +522,29 @@ function buildBlockVevent(
     anchorDate.setUTCDate(anchorDate.getUTCDate() + 1);
     safety++;
   }
-  const anchorIso = `${anchorDate.getUTCFullYear()}-${pad(anchorDate.getUTCMonth() + 1)}-${pad(anchorDate.getUTCDate())}`;
+  const anchorIso = `${pad(anchorDate.getUTCFullYear(), 4)}-${pad(anchorDate.getUTCMonth() + 1)}-${pad(anchorDate.getUTCDate())}`;
+  // Kein Block-Tag im Fenster (z.B. Fenster von einem Tag) → kein Eintrag;
+  // sonst stünde ein DTSTART hinter dem eigenen UNTIL.
+  if (!jsTargets.has(anchorDate.getUTCDay()) || anchorIso > rangeEnd) return [];
 
   const byday = block.daysOfWeek.map(blockDayToByDay).join(",");
   const untilStamp = `${dateBasic(rangeEnd)}T235959`;
   const rrule = `FREQ=WEEKLY;BYDAY=${byday};UNTIL=${untilStamp}`;
 
   const dtstart = dateTimeBasic(anchorIso, block.startTime);
-  const endMinutes = (parseInt(block.endTime.split(":")[0], 10) * 60 + parseInt(block.endTime.split(":")[1], 10))
-                    - (parseInt(block.startTime.split(":")[0], 10) * 60 + parseInt(block.startTime.split(":")[1], 10));
-  const { time: endTime, dayOffset } = addMinutes(block.startTime, Math.max(0, endMinutes));
+  const { time: endTime, dayOffset } = addMinutes(block.startTime, minutes);
   const dtend = dateTimeBasic(dayOffset > 0 ? addDays(anchorIso, dayOffset) : anchorIso, endTime);
 
   // Ausnahmen → EXDATE (nur die Anfangs-Tage; Ausnahme-Bereiche werden expandiert)
   const exdates: string[] = [];
   if (block.exceptions && block.exceptions.length > 0) {
     for (const ex of block.exceptions) {
-      let cur = ex.startDate;
-      while (cur <= ex.endDate) {
+      // Nur der Teil im Export-Fenster: eine Ausnahme bis 9999 lief sonst über
+      // Millionen Tage (2944b #17). Vor dem Anker gibt es kein Vorkommen.
+      if (!isIsoDay(ex.startDate) || !isIsoDay(ex.endDate)) continue;
+      let cur = ex.startDate < anchorIso ? anchorIso : ex.startDate;
+      const last = ex.endDate > rangeEnd ? rangeEnd : ex.endDate;
+      while (cur <= last) {
         // nur Tage in Block-daysOfWeek-Set werden EXDATEd
         const [y, m, d] = cur.split("-").map(Number);
         const js = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
@@ -512,13 +587,14 @@ function buildSubstituteVevents(
   if (!block.exceptions?.some((ex) => ex.substituteBlockId)) return [];
 
   const jsTargets = new Set(block.daysOfWeek.map((d) => (d + 1) % 7));
-  const startMin = parseInt(block.startTime.split(":")[0], 10) * 60 + parseInt(block.startTime.split(":")[1], 10);
-  const endMin = parseInt(block.endTime.split(":")[0], 10) * 60 + parseInt(block.endTime.split(":")[1], 10);
-  const { time: endTime, dayOffset } = addMinutes(block.startTime, Math.max(0, endMin - startMin));
+  const minutes = blockMinutes(block);
+  if (minutes <= 0) return [];
+  const { time: endTime, dayOffset } = addMinutes(block.startTime, minutes);
 
   const lines: string[] = [];
   for (const ex of block.exceptions) {
     if (!ex.substituteBlockId) continue;
+    if (!isIsoDay(ex.startDate) || !isIsoDay(ex.endDate)) continue;
     let cur = ex.startDate < rangeStart ? rangeStart : ex.startDate;
     const last = ex.endDate > rangeEnd ? rangeEnd : ex.endDate;
     while (cur <= last) {
@@ -542,6 +618,11 @@ function buildSubstituteVevents(
     }
   }
   return lines;
+}
+
+/** A plain YYYY-MM-DD string (loops over exception ranges need a real bound). */
+function isIsoDay(s: unknown): s is string {
+  return typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
 }
 
 // ── Range Presets ────────────────────────────────────────────────────────────

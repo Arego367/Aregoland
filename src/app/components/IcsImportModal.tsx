@@ -6,7 +6,8 @@ import AddEntryButton from "./AddEntryButton";
 import { cn } from "./ui/utils";
 import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import type { CalendarEvent } from "@/app/types";
-import { parseIcs } from "@/app/lib/ics-import";
+import { parseIcsDetailed } from "@/app/lib/ics-import";
+import { MAX_EVENTS } from "@/app/lib/ics-parse";
 
 /**
  * ICS-Import-Sheet — Datei wählen, Events markieren, übernehmen.
@@ -15,17 +16,27 @@ import { parseIcs } from "@/app/lib/ics-import";
  * Motion-Overlay mit `bg-black/60` und `rounded-t-3xl`; jetzt zentrale Tokens.
  */
 interface Props {
-  onImport: (events: CalendarEvent[]) => void;
+  /** Returns false when nothing was written — the sheet then stays open. */
+  onImport: (events: CalendarEvent[]) => boolean | void;
   onClose: () => void;
+  /**
+   * Ids already in the calendar (2944b #3). Such an entry is shown as „schon
+   * im Kalender" and is NOT preselected: importing it replaces the content of
+   * the existing one, so the person decides per entry.
+   */
+  existingIds?: ReadonlySet<string>;
+  /** Set when the import must not run (stored calendar unreadable) — shown instead of the button. */
+  blockedReason?: string;
 }
 
-export default function IcsImportModal({ onImport, onClose }: Props) {
+export default function IcsImportModal({ onImport, onClose, existingIds, blockedReason }: Props) {
   const { t } = useTranslation();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [parsed, setParsed] = useState<CalendarEvent[] | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
+  const [truncated, setTruncated] = useState(false);
   const [dragActive, setDragActive] = useState(false);
 
   const handleFile = useCallback(async (file: File) => {
@@ -41,20 +52,22 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
     }
     try {
       const text = await file.text();
-      const events = parseIcs(text);
+      const result = parseIcsDetailed(text, { untitled: t("calendar.icsImportUntitled") });
+      const events = result.events;
       if (events.length === 0) {
         setError(t("calendar.icsImportEmpty"));
         setParsed(null);
         return;
       }
       setParsed(events);
-      setSelectedIds(new Set(events.map((e) => e.id)));
+      setTruncated(result.truncated);
+      setSelectedIds(new Set(events.filter((e) => !existingIds?.has(e.id)).map((e) => e.id)));
     } catch (e) {
       console.error("[ics-import] parse failed", e);
       setError(t("calendar.icsImportError"));
       setParsed(null);
     }
-  }, [t]);
+  }, [t, existingIds]);
 
   const onFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -90,7 +103,7 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
     if (!parsed) return;
     const toImport = parsed.filter((e) => selectedIds.has(e.id));
     if (toImport.length === 0) return;
-    onImport(toImport);
+    if (onImport(toImport) === false) return;
     onClose();
   };
 
@@ -162,6 +175,7 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
                 size="sm"
                 onClick={() => {
                   setParsed(null);
+                  setTruncated(false);
                   setSelectedIds(new Set());
                   setFileName(null);
                   setError(null);
@@ -189,6 +203,10 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
                 </Button>
               </div>
             </div>
+
+            {truncated && (
+              <p className="text-xs text-warning">{t("calendar.icsImportTruncated", { max: MAX_EVENTS })}</p>
+            )}
 
             <div className="max-h-[45vh] overflow-y-auto space-y-1.5">
               {sorted.map((ev) => {
@@ -220,15 +238,22 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
                       {ev.address && (
                         <p className="text-xs text-fg-muted truncate">📍 {ev.address}</p>
                       )}
+                      {existingIds?.has(ev.id) && (
+                        <p className="text-xs text-warning">{t("calendar.icsImportExisting")}</p>
+                      )}
                     </div>
                   </button>
                 );
               })}
             </div>
 
-            <Button onClick={handleImport} disabled={selectedIds.size === 0} block className="font-bold">
-              {t("calendar.icsImportBtn", { count: selectedIds.size })}
-            </Button>
+            {blockedReason ? (
+              <p className="text-sm text-danger">{blockedReason}</p>
+            ) : (
+              <Button onClick={handleImport} disabled={selectedIds.size === 0} block className="font-bold">
+                {t("calendar.icsImportBtn", { count: selectedIds.size })}
+              </Button>
+            )}
           </div>
         )}
 

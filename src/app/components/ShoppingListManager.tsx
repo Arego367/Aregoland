@@ -5,8 +5,9 @@
  * EINE Liste, nach Laden gruppiert („egal"-Fach zuletzt). Jeder Eintrag: Kauf-Haken
  * mit Namen (Doppelkauf-Hinweis, wenn zwei dasselbe abhaken), optionaler Mengen-
  * und Rezept-Hinweis („für 3x Spaghetti"), Vorrats-Haken „hab ich immer da". Neue
- * Einträge kommen aus dem Essensplan (`reconcileFromMealPlan`, beim Öffnen + bei
- * Plan-/Rezept-Änderung) ODER von Hand („+ Eintrag").
+ * Einträge kommen aus dem Essensplan (`reconcileFromMealPlan` — app-weit über
+ * `useShoppingMealPlanReconcile` bei Plan-/Rezept-Änderung, beim Start und beim
+ * Tageswechsel; hier zusätzlich beim Öffnen) ODER von Hand („+ Eintrag").
  *
  * CRUD direkt gegen `shopping-list.ts`; der Manager hört auf
  * `aregoland-shopping-changed`/`-meal-plan-changed`/`-recipes-changed` + `storage`
@@ -27,6 +28,7 @@ import {
   loadPantry,
   addManualItem,
   removeItem,
+  clearBoughtItems,
   setBought,
   markAlwaysStocked,
   removeFromPantry,
@@ -364,10 +366,10 @@ export default function ShoppingListManager({ onClose }: { onClose: () => void }
   const hasBought = useMemo(() => items.some((it) => isBought(it)), [items]);
   const isEmpty = items.length === 0;
 
+  // In EINEM Zug und mit `clearedAt` — sonst holte die Neuberechnung gekaufte
+  // Rezept-Zeilen sofort wieder auf die Liste.
   const clearBought = () => {
-    for (const it of loadShoppingItems()) {
-      if (isBought(it)) removeItem(it.id);
-    }
+    clearBoughtItems();
   };
 
   return (

@@ -62,6 +62,67 @@ object QuietHoursStore {
         }
     }
 
+    /**
+     * If `at` lies in a quiet period: the END of that (chained) period in ms,
+     * else `null` (2944d #10, Aras: a reminder falling into quiet hours is
+     * shifted to the end, not dropped). Same rule as `quietEndAt` in
+     * src/app/lib/reminder-quiet.ts: windows that touch or overlap count as one
+     * chain (school until 13:00, lunch rest from 13:00); at most 16 links, so a
+     * gapless permanent quiet cannot loop.
+     */
+    fun quietEndAt(ctx: Context, at: Long): Long? {
+        val raw = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_WINDOWS, "[]") ?: "[]"
+        val arr = try { JSONArray(raw) } catch (t: Throwable) {
+            Log.w(TAG, "quietEndAt parse failed", t)
+            return null
+        }
+        if (arr.length() == 0) return null
+        var t = at
+        var found = false
+        for (link in 0 until 16) {
+            var next: Long? = null
+            for (i in 0 until arr.length()) {
+                val w = arr.optJSONObject(i) ?: continue
+                val e = windowEndAt(w, t) ?: continue
+                if (e > t && (next == null || e > next)) next = e
+            }
+            if (next == null) break
+            found = true
+            t = next
+        }
+        return if (found) t else null
+    }
+
+    /** End (ms) of the run of window `w` that covers `at`, or `null`. */
+    private fun windowEndAt(w: org.json.JSONObject, at: Long): Long? {
+        val days = w.optJSONArray("days") ?: return null
+        if (days.length() == 0) return null
+        val start = toMinutes(w.optString("start"))
+        val end = toMinutes(w.optString("end"))
+        if (start == end) return null
+        val cal = Calendar.getInstance().apply { timeInMillis = at }
+        val mins = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val today = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7
+        val yesterday = (today + 6) % 7
+        fun endOn(dayOffset: Int): Long {
+            val d = Calendar.getInstance().apply { timeInMillis = at }
+            d.add(Calendar.DAY_OF_MONTH, dayOffset)
+            d.set(Calendar.HOUR_OF_DAY, 0)
+            d.set(Calendar.MINUTE, 0)
+            d.set(Calendar.SECOND, 0)
+            d.set(Calendar.MILLISECOND, 0)
+            d.add(Calendar.MINUTE, end)
+            return d.timeInMillis
+        }
+        if (start < end) {
+            return if (containsDay(days, today) && mins >= start && mins < end) endOn(0) else null
+        }
+        if (containsDay(days, today) && mins >= start) return endOn(1)
+        if (containsDay(days, yesterday) && mins < end) return endOn(0)
+        return null
+    }
+
     private fun containsDay(days: JSONArray, day: Int): Boolean {
         for (i in 0 until days.length()) if (days.optInt(i, -1) == day) return true
         return false

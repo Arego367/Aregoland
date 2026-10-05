@@ -165,7 +165,7 @@ object ReminderDueLogicCheck {
             val plan = listOf(eintrag("b", jetzt + 10 * minute), eintrag("a", jetzt + 2 * minute))
             pruefe(
                 "nextPending nimmt den fruehesten offenen Zeitpunkt",
-                ReminderDueLogic.nextPending(plan, firedUntil = 0L),
+                ReminderDueLogic.nextPending(plan, firedUntil = 0L, now = jetzt),
                 jetzt + 2 * minute,
             )
             // Vergangenes bleibt Kandidat — eine verpasste Erinnerung (Geraet war
@@ -173,23 +173,89 @@ object ReminderDueLogicCheck {
             val mitVergangenem = listOf(eintrag("verpasst", jetzt - 10 * minute), eintrag("kuenftig", jetzt + minute))
             pruefe(
                 "ein verpasster Zeitpunkt bleibt Kandidat",
-                ReminderDueLogic.nextPending(mitVergangenem, firedUntil = 0L),
+                ReminderDueLogic.nextPending(mitVergangenem, firedUntil = 0L, now = jetzt),
                 jetzt - 10 * minute,
             )
             pruefe(
                 "was erledigt ist, ist kein Kandidat mehr",
-                ReminderDueLogic.nextPending(listOf(eintrag("alt", jetzt - minute)), firedUntil = jetzt),
+                ReminderDueLogic.nextPending(listOf(eintrag("alt", jetzt - minute)), firedUntil = jetzt, now = jetzt),
                 null,
             )
             pruefe(
                 "leerer Plan hat keinen naechsten Zeitpunkt",
-                ReminderDueLogic.nextPending(emptyList(), firedUntil = 0L),
+                ReminderDueLogic.nextPending(emptyList(), firedUntil = 0L, now = jetzt),
                 null,
             )
             pruefe(
                 "nextPending kennt KEINE Toleranz-Spanne",
-                ReminderDueLogic.nextPending(listOf(eintrag("knapp", jetzt + 30_000L)), firedUntil = 0L),
+                ReminderDueLogic.nextPending(listOf(eintrag("knapp", jetzt + 30_000L)), firedUntil = 0L, now = jetzt),
                 jetzt + 30_000L,
+            )
+        }
+
+        // ── 11) 2944d #9: no flood after a long power-off ───────────────────
+        run {
+            val tag = ReminderDueLogic.CATCH_UP_MS
+            val spaet = 100L * tag
+            val plan = listOf(eintrag("uralt", spaet - tag - minute), eintrag("gestern", spaet - tag + minute))
+            pruefe(
+                "older than the catch-up day is no longer due",
+                ids(ReminderDueLogic.due(plan, firedUntil = 0L, now = spaet, allowSlack = false)),
+                listOf("gestern"),
+            )
+            pruefe(
+                "and does not hold the alarm chain on now",
+                ReminderDueLogic.nextPending(listOf(eintrag("uralt", spaet - tag - minute)), firedUntil = 0L, now = spaet),
+                null,
+            )
+        }
+
+        // ── 11b) 2944s (4): a chain of quiet windows longer than a day ──────
+        run {
+            val tag = ReminderDueLogic.CATCH_UP_MS
+            val spaet = 100L * tag
+            val zeit = spaet - tag - 60 * minute
+            val plan = listOf(eintrag("ruhe", zeit))
+            // Quiet from the reminder's time until just now (> 24 h).
+            val ruheEnde: (Long) -> Long? = { if (it == zeit) spaet - minute else null }
+            pruefe(
+                "held back by quiet beyond a day: due at the quiet end",
+                ids(ReminderDueLogic.due(plan, firedUntil = 0L, now = spaet, allowSlack = false, quietEndOf = ruheEnde)),
+                listOf("ruhe"),
+            )
+            pruefe(
+                "and keeps the alarm chain",
+                ReminderDueLogic.nextPending(plan, firedUntil = 0L, now = spaet, quietEndOf = ruheEnde),
+                zeit,
+            )
+            pruefe(
+                "a quiet end itself older than a day still drops it",
+                ids(ReminderDueLogic.due(plan, firedUntil = 0L, now = spaet + 2 * tag, allowSlack = false, quietEndOf = ruheEnde)),
+                emptyList<String>(),
+            )
+        }
+
+        // ── 12) 2944d #9: a watermark from a clock that ran ahead ───────────
+        run {
+            pruefe(
+                "a watermark far ahead of the clock falls back to now",
+                ReminderDueLogic.sanitizeFiredUntil(jetzt + 60 * minute, jetzt),
+                jetzt,
+            )
+            pruefe(
+                "a watermark within the slack stays",
+                ReminderDueLogic.sanitizeFiredUntil(jetzt + minute, jetzt),
+                jetzt + minute,
+            )
+            pruefe(
+                "the stored watermark never runs more than the slack ahead",
+                ReminderDueLogic.cappedWatermark(jetzt + 60 * minute, jetzt),
+                jetzt + ReminderDueLogic.SLACK_AHEAD_MS,
+            )
+            pruefe(
+                "a past watermark is stored as is",
+                ReminderDueLogic.cappedWatermark(jetzt - minute, jetzt),
+                jetzt - minute,
             )
         }
 

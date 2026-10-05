@@ -16,7 +16,8 @@ import type {
 } from "@/app/types";
 import { isChatMuted } from "@/app/lib/chat-mute";
 import { isQuietHoursActive } from "@/app/lib/quiet-hours";
-import { blockDays, resolveBlockOnDate } from "@/app/lib/block-substitute";
+import { blocksOnDate } from "@/app/lib/block-substitute";
+import { readLocal } from "@/app/lib/local-store";
 
 // Verfügbarkeits-Semantik lebt jetzt beim Block-Typ-Katalog; hier nur re-exportiert,
 // damit bestehende Importe (SlotPickerModal) unverändert weiter funktionieren.
@@ -38,10 +39,11 @@ export interface ActiveBlockDND {
  * (z.B. Aufgaben-Editor/DayView für die Zeitblock-Zuordnung `Task.timeBlockId`).
  * Ohne die Legacy-Migration des CalendarScreen; für Name/Farbe/Typ-Anzeige und
  * ID-Lookup reicht der Roh-Stand. Sortiert nach `priority` (Editor-Reihenfolge).
+ * Gelesen über `readLocal` — ein bei vollem Speicher zurückgehaltener Stand gilt.
  */
 export function loadTimeBlocksRaw(): TimeBlock[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(TIME_BLOCKS_KEY) ?? "[]");
+    const raw = JSON.parse(readLocal(TIME_BLOCKS_KEY) ?? "[]");
     return Array.isArray(raw)
       ? (raw as TimeBlock[]).slice().sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0))
       : [];
@@ -56,6 +58,32 @@ function timeToMinutes(t: string): number {
   return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
 }
 
+/**
+ * Ist das Zeitfenster eines Blocks gültig? Blöcke laufen nicht über
+ * Mitternacht: das Ende muss NACH dem Beginn liegen. Der Zeitblock-Editor
+ * speichert nur gültige Fenster; ein Altbestand mit Ende <= Beginn ist nirgends
+ * aktiv (Raster, Nicht-stören, Slot-Auswahl).
+ */
+export function isBlockWindowValid(startTime: string, endTime: string): boolean {
+  return timeToMinutes(endTime) > timeToMinutes(startTime);
+}
+
+/**
+ * Die EINE Vorrang-Regel bei überlappenden Blöcken — für das Tagesraster und
+ * für Nicht-stören gleich: von den Blöcken, die `minute` abdecken, gewinnt der
+ * ERSTE in Rangfolge (niedrigste `priority` = oben im Editor). `blocks` muss
+ * schon in Rangfolge stehen und auf den Tag aufgelöst sein (`blocksOnDate`).
+ */
+export function blockAtMinute<T extends Pick<TimeBlock, "startTime" | "endTime">>(
+  blocks: readonly T[],
+  minute: number,
+): T | undefined {
+  for (const block of blocks) {
+    if (timeToMinutes(block.startTime) <= minute && minute < timeToMinutes(block.endTime)) return block;
+  }
+  return undefined;
+}
+
 /** Local YYYY-MM-DD (matches the format exceptions are stored in). */
 function localDateStr(d: Date): string {
   const y = d.getFullYear();
@@ -66,9 +94,10 @@ function localDateStr(d: Date): string {
 
 /**
  * Liefert den DND-Eintrag des aktuell laufenden Zeitblocks.
- * - Beruecksichtigt Wochentage, Zeitfenster und Ausnahmen.
+ * - Beruecksichtigt Wochentage, Zeitfenster und Ausnahmen (inkl. Ersatz-Block).
  * - Bei mehreren ueberlappenden Bloecken gewinnt der mit der niedrigsten
- *   `priority` (per Konvention: niedriger = hoeher priorisiert).
+ *   `priority` (per Konvention: niedriger = hoeher priorisiert) — dieselbe
+ *   Regel wie im Tagesraster (`blockAtMinute`).
  * - `null` wenn kein Block aktiv ist oder DND auf dem aktiven Block aus.
  */
 export function getActiveBlockDND(now: Date = new Date()): ActiveBlockDND | null {
@@ -83,38 +112,22 @@ export function getActiveBlockDND(now: Date = new Date()): ActiveBlockDND | null
   const minutes = now.getHours() * 60 + now.getMinutes();
   const dateStr = localDateStr(now);
 
-  // niedrigste priority zuerst
-  const sorted = [...blocks].sort(
-    (a, b) => (a.priority ?? 0) - (b.priority ?? 0),
-  );
+  // `loadTimeBlocksRaw` liefert schon in Rangfolge; `blocksOnDate` filtert den
+  // Wochentag und setzt an Ausnahme-Tagen den Ersatz-Block mit SEINEN
+  // Nicht-stoeren-Regeln ins Fenster (5.10.3) — ohne Ersatz faellt der Block aus.
+  // Bloecke mit Ende <= Beginn sind nie aktiv (kein Lauf ueber Mitternacht).
+  const effective = blockAtMinute(blocksOnDate(blocks, dateStr, tbDay), minutes);
+  if (!effective) return null;
 
-  for (const block of sorted) {
-    if (!blockDays(block).includes(tbDay)) continue;
+  const dnd = effective.doNotDisturb;
+  if (!dnd?.enabled) return null;
 
-    const start = timeToMinutes(block.startTime);
-    const end = timeToMinutes(block.endTime);
-    // Bloecke ueber Mitternacht werden aktuell nicht unterstuetzt.
-    // Der Editor erzwingt start < end (noch) nicht, daher koennen Bloecke mit
-    // end <= start gespeichert werden; sie werden hier uebersprungen und nie aktiv.
-    if (minutes < start || minutes >= end) continue;
-
-    // An einem Ausnahme-Tag gilt der Ersatz-Block mit SEINEN Nicht-stoeren-Regeln
-    // (5.10.3); ohne Ersatz faellt der Block aus wie bisher.
-    const effective = resolveBlockOnDate(block, dateStr, blocks);
-    if (!effective) continue;
-
-    const dnd = effective.doNotDisturb;
-    if (!dnd?.enabled) return null;
-
-    return {
-      blockId: effective.id,
-      blockName: effective.name,
-      mode: dnd.notificationMode,
-      whitelist: dnd.allowedContacts ?? [],
-    };
-  }
-
-  return null;
+  return {
+    blockId: effective.id,
+    blockName: effective.name,
+    mode: dnd.notificationMode,
+    whitelist: dnd.allowedContacts ?? [],
+  };
 }
 
 /** Kontakte einer Liste (Tab) auflösen. */
