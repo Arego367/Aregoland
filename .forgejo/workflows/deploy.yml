@@ -233,6 +233,10 @@ jobs:
           # pipefail explizit: sonst verschluckt der tee-Pipe einen roten Test
           # (ssh exit != 0) und der Deploy wuerde trotz rotem Gate weiterlaufen.
           set -o pipefail
+          # 2964b: the report step below reads this log. If this step dies
+          # before tee writes it, an old log from an earlier run would land in
+          # the ticket as if it were this run.
+          rm -f /tmp/core-flows-gate.log
           # Zweite Haenger-Bremse, hinter der im Gate selbst (Fehler #66).
           #
           # Das Gate sichert seit #66 jeden EINZELTEST mit `timeout` ab. Diese
