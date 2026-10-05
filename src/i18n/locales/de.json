@@ -3966,9 +3966,9 @@
     "description": "Beschreibung",
     "descPlaceholder": "Worum geht es in diesem Haus?",
     "createBtn": "Haus erstellen",
-    "createPreviewNote": "Das ist eine Vorschau: Es wurde noch kein Connect-Haus angelegt. Sobald es die Funktion wirklich gibt, sagen wir es dir hier.",
+    "createPreviewNote": "Das ist eine Vorschau: Es wurde noch kein Connect-Haus angelegt.",
     "previewTitle": "Vorschau",
-    "previewBody": "Dieser Bereich ist ein Probe-Aufbau. Die Kategorien sind Beispiele, der Plus-Knopf und der Verifiziert-Schalter haben noch keine Wirkung. Wir bauen das später richtig."
+    "previewBody": "Dieser Bereich ist ein Probe-Aufbau. Die Kategorien sind Beispiele, der Plus-Knopf und der Verifiziert-Schalter haben noch keine Wirkung."
   },
   "world": {
     "storageFullTitle": "Deine Filter und Listen werden gerade nicht gespeichert",

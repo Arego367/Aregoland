@@ -22,6 +22,7 @@ import { loadNotifSettings, saveNotifSettings } from "@/app/lib/notif-settings";
 import { recordGuardianLock } from "@/app/lib/guardian-locks";
 import { localWriteRejections, writeLocal, localKey } from "@/app/lib/local-store";
 import { START_SCREEN_KEY } from "@/app/lib/start-screen";
+import { isScreenFskBlocked } from "@/app/lib/fsk-catalog";
 
 // Start-Bildschirm-Auswahl — identische Whitelist wie die Migration in App.tsx
 // und das eigene Start-Screen-Setting (StartScreenSettingsTab).
@@ -223,6 +224,10 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
       case "start_screen": {
         const screen = (payload ?? "").trim();
         if (!(START_SCREENS as readonly string[]).includes(screen)) return NOT_UNDERSTOOD;
+        // 2947b: a screen behind an age tile this account lacks (Entdecken, 18)
+        // is never a start screen here — acknowledged, not applied, and not
+        // reported back to the guardian as set.
+        if (isScreenFskBlocked(screen)) return ACKED_ONLY;
         const changed = localStorage.getItem("aregoland_start_screen") !== screen;
         writeLocal(START_SCREEN_KEY, screen);
         window.dispatchEvent(new Event("aregoland-start-screen-changed"));

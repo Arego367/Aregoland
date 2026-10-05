@@ -3282,7 +3282,9 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
           <DialogTitle className="text-lg font-bold mb-1">{t('settings.childStartScreenDialogTitle')}</DialogTitle>
           <DialogDescription className="text-sm text-fg-muted mb-3">{t('settings.childStartScreenDialogDesc')}</DialogDescription>
           <div className="space-y-1">
-            {START_SCREENS.map(screen => {
+            {/* 2947b: a child a guardian still sets things for is under 12 —
+                „Entdecken" (18) never applies there, so it is not offered. */}
+            {START_SCREENS.filter(screen => screen !== 'discover').map(screen => {
               const active = childGuardianSettings.start_screen === screen;
               return (
                 <button key={screen}

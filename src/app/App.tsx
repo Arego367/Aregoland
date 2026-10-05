@@ -100,7 +100,7 @@ import { setDeviceTrust } from "@/app/auth/device-trust";
 import { recordContact } from "@/app/auth/security-lock";
 import { loadFsk, initFsk, saveFsk, isOnboardingDone, markOnboardingDone, accountFskRaisedSince, type FskLevel, type FskStatus } from "@/app/auth/fsk";
 import { startChildLinkRequestFlusher } from "@/app/lib/child-link-pending";
-import { hasFskFor } from "@/app/lib/fsk-catalog";
+import { hasFskFor, isScreenFskBlocked, FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { deriveRoomId, decodePayload, type ContactSharePayload } from "@/app/auth/share";
 import { fanOutText, fanOutFile } from "@/app/lib/message-fanout";
 import {
@@ -721,6 +721,20 @@ export default function App() {
     return () => window.removeEventListener('aregoland-fsk-updated', refresh);
   }, []);
 
+  // 2947b: A screen behind an age tile is never shown to an account below its
+  // level — whichever way it was reached (remembered spot, return target,
+  // notification start, or a downgrade while sitting on it). The tile and the
+  // start screen were gated before; this is the screen itself.
+  useEffect(() => {
+    const check = () => {
+      if (isScreenFskBlocked(currentScreen)) setCurrentScreen("dashboard");
+      if (isScreenFskBlocked(returnTo)) setReturnTo("dashboard");
+    };
+    check();
+    window.addEventListener(FSK_UPDATED_EVENT, check);
+    return () => window.removeEventListener(FSK_UPDATED_EVENT, check);
+  }, [currentScreen, returnTo]);
+
   // 555e (DSA 552j): Aus jedem Suchfeld kann CrisisHelpCard per
   // `aregoland-open-emergency-help` den Notfall-Tab anfordern. Hier auf den
   // Hilfe-Screen wechseln und dort den Notfall-Tab freischalten (gleiche
@@ -1323,8 +1337,7 @@ export default function App() {
       // gesetzt hatte und später herabgestuft wurde (oder ein aus einem anderen
       // Gerät synchronisierter Wert). Dann startet die App auf der Startseite —
       // ohne Meldung, wie überall bei FSK.
-      const startBlocked = (mapped === "discover" && !hasFskFor("tile:discover"))
-        || (mapped === "money" && !hasFskFor("tile:money"));
+      const startBlocked = isScreenFskBlocked(mapped ?? "");
       if (mapped && !startBlocked && validScreens.includes(mapped)) {
         setCurrentScreen(mapped as any);
         setReturnTo("dashboard");
@@ -3949,7 +3962,6 @@ export default function App() {
               else if (target === "world") setCurrentScreen("world");
               else if (target === "cloud") setCurrentScreen("cloud");
               else if (target === "money") setCurrentScreen("money");
-              else alert(`Funktion "${target}" ist noch nicht verfügbar.`);
             }}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
@@ -4337,7 +4349,7 @@ export default function App() {
             }}
           />
         )}
-        {currentScreen === "discover" && (
+        {currentScreen === "discover" && !isScreenFskBlocked("discover") && (
           <DiscoverScreen
             onBack={() => setCurrentScreen("dashboard")}
             onOpenProfile={() => navigateTo("profile")}
@@ -4507,7 +4519,7 @@ export default function App() {
             onOpenHelp={openHelp}
           />
         )}
-        {currentScreen === "money" && (
+        {currentScreen === "money" && !isScreenFskBlocked("money") && (
           <MoneyScreen
             onBack={() => setCurrentScreen("dashboard")}
             onOpenProfile={() => navigateTo("profile")}

@@ -2499,7 +2499,7 @@
     "descPlaceholder": "De quoi parle cet espace ?",
     "createBtn": "Créer l'espace",
     "previewTitle": "Aperçu",
-    "previewBody": "Cette zone est une maquette d'essai. Les catégories sont des exemples, le bouton plus et l'interrupteur vérifié n'ont pas encore d'effet. Nous construirons cela correctement plus tard."
+    "previewBody": "Cette zone est une maquette d'essai. Les catégories sont des exemples, le bouton plus et l'interrupteur vérifié n'ont pas encore d'effet."
   },
   "world": {
     "title": "Monde",

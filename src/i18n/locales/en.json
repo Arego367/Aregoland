@@ -2557,7 +2557,7 @@
     "descPlaceholder": "What is this Space about?",
     "createBtn": "Create Space",
     "previewTitle": "Preview",
-    "previewBody": "This area is a trial setup. The categories are examples, and the plus button and the Verified switch don't do anything yet. We'll build this properly later."
+    "previewBody": "This area is a trial setup. The categories are examples, and the plus button and the Verified switch don't do anything yet."
   },
   "world": {
     "title": "World",

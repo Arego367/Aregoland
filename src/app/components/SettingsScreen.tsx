@@ -7,6 +7,7 @@ import SettingsCard from "./SettingsCard";
 import ListRow from "./ListRow";
 import { listProfiles, getActiveProfileId } from "@/app/lib/profiles";
 import { loadFsk } from "@/app/auth/fsk";
+import { hasFskFor, FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { moduleColor } from "@/app/lib/module-colors";
 
 import AppSettingsTab from "./settings/AppSettingsTab";
@@ -98,6 +99,14 @@ export default function SettingsScreen({ onBack, onResetAccount, onExitFskDeepLi
   // Ueber Group-Header und Buttons wird beim Render mit `rowVisible`/`groupVisible`
   // gefiltert (siehe unten).
   const q = searchOpen ? searchQuery.trim().toLowerCase() : "";
+  // 2947b: „Entdecken" has no entry at all below its age level — not even here.
+  const [, setFskTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setFskTick((n) => n + 1);
+    window.addEventListener(FSK_UPDATED_EVENT, bump);
+    return () => window.removeEventListener(FSK_UPDATED_EVENT, bump);
+  }, []);
+  const discoverAllowed = hasFskFor("tile:discover");
   const rowVisible = (label: string) => !q || label.toLowerCase().includes(q);
   const groupVisible = (labels: string[]) => !q || labels.some(l => l.toLowerCase().includes(q));
 
@@ -331,7 +340,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onExitFskDeepLi
           {/* Gruppe 3: Module
               608e: Pro Modul seine Einstellungen, raus aus „App". Reihenfolge wie
               Dashboard. */}
-          {groupVisible([t('dashboard.menschen'), t('dashboard.calendar'), t('dashboard.spacesLabel'), t('dashboard.world'), t('dashboard.discover'), t('dashboard.pay'), t('dashboard.cloud')]) && (
+          {groupVisible([t('dashboard.menschen'), t('dashboard.calendar'), t('dashboard.spacesLabel'), t('dashboard.world'), ...(discoverAllowed ? [t('dashboard.discover')] : []), t('dashboard.pay'), t('dashboard.cloud')]) && (
           <div>
             <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('settings.groupModules')}</h3>
             <SettingsCard padding="none">
@@ -368,7 +377,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onExitFskDeepLi
                 />
               )}
 
-              {rowVisible(t('dashboard.discover')) && (
+              {discoverAllowed && rowVisible(t('dashboard.discover')) && (
                 <ListRow
                   onClick={() => openModuleSettings("discover")}
                   icon={<div className={`${moduleColor('discover').bgSoft} p-2 rounded-lg ${moduleColor('discover').text}`}><HeartHandshake size={20} aria-hidden="true" /></div>}

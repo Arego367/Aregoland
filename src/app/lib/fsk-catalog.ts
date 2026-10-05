@@ -109,6 +109,23 @@ export function hasFskFor(feature: string): boolean {
 }
 
 /**
+ * 2947b: screens that exist only behind an age tile. A screen listed here is
+ * blocked for an account below its tile's level, whatever path leads to it
+ * (remembered spot, return target, start screen, notification start).
+ */
+const SCREEN_TILES: Record<string, string> = {
+  discover: "tile:discover",
+  money: "tile:money",
+};
+
+export function isScreenFskBlocked(screen: string): boolean {
+  const tile = Object.prototype.hasOwnProperty.call(SCREEN_TILES, screen)
+    ? SCREEN_TILES[screen]
+    : null;
+  return tile !== null && !hasFskFor(tile);
+}
+
+/**
  * Ereignis, auf das eine Oberfläche hören muss, wenn sie etwas nach Stufe
  * ausblendet. `saveFsk` feuert es bei jeder Änderung — ohne diesen Draht bliebe
  * eine frisch freigeschaltete Kachel bis zum nächsten App-Start unsichtbar
