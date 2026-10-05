@@ -135,6 +135,9 @@ const APP_ORIGINS = new Set([
   'https://app.aregoland.eu',
   'https://app.aregoland.de',
   'https://app.aregoland.com',
+  // Die Spielwiese: nginx liefert dasselbe Test-Bundle unter beiden Namen aus,
+  // `dev.aregoland.de` ist der kanonische (dev.aregoland.com leitet dorthin um).
+  'https://dev.aregoland.de',
   'https://dev.aregoland.eu',
 ]);
 

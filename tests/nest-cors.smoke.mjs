@@ -167,6 +167,13 @@ async function main() {
   assert.strictEqual(extra.status, 204, 'nachgetragener Origin kommt durch');
   assert.strictEqual(extra.headers.get('access-control-allow-origin'), EXTRA_ORIGIN,
     'nachgetragener Origin bekommt seine Allow-Zeile');
+  // Jede Adresse, unter der nginx die App ausliefert, kommt ohne Nachtrag durch
+  // (2916m: dev.aregoland.de fehlte, obwohl es die kanonische Spielwiese ist).
+  for (const host of ['https://app.aregoland.eu', 'https://app.aregoland.de', 'https://app.aregoland.com',
+    'https://dev.aregoland.de', 'https://dev.aregoland.eu']) {
+    const r = await preflight(base, '/nest/settings', { origin: host });
+    assert.strictEqual(r.status, 204, `„${host}" ist ein App-Origin`);
+  }
   // Der Entwicklungs-Server läuft auf einem beliebigen localhost-Port.
   const dev = await preflight(base, '/nest/settings', { origin: 'http://localhost:5173' });
   assert.strictEqual(dev.status, 204, 'localhost auf beliebigem Port kommt durch');
@@ -175,7 +182,7 @@ async function main() {
     const r = await preflight(base, '/nest/settings', { origin: fake });
     assert.strictEqual(r.status, 403, `„${fake}" ist kein erlaubter Origin`);
   }
-  console.log('  ok  Nachtrag + localhost erlaubt, Namens-Dopplung nicht');
+  console.log('  ok  App-Adressen, Nachtrag + localhost erlaubt, Namens-Dopplung nicht');
 
   console.log('nest-cors.smoke: alles gruen');
 }
