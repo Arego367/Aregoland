@@ -1,5 +1,4 @@
 name: Land gate (one commit before it lands)
-# Live test 2869r: this line came onto main through the Türsteher.
 
 # Cover sheet 2869 — THE ONE CHECK BEFORE MAIN.
 #
@@ -16,8 +15,20 @@ name: Land gate (one commit before it lands)
 # changes waiting that was 14 hours for the queue alone. That is gone.
 #
 # NO DEPLOY, NO ISSUE. A red run reaches nobody by Forgejo: the Türsteher reads
-# it and gives the change back. A green run leaves `<commit>.land-green` on the
-# build server; deploy.yml's gate job does not build that commit a second time.
+# it and gives the change back. A green run leaves `<commit>.land-green` in the
+# gate account's `gate-results/`; deploy.yml's gate job does not build that
+# commit a second time.
+#
+# NO ROOT (2561dq). The commit under test is a builder's candidate that is not
+# on main yet — its package scripts, vite plugins and server start are code
+# nobody has merged. Until 2561dq it ran as root over ssh in /root/Aregoland,
+# beside /root/Aregoland/secrets. Now it runs on the build server's own runner
+# of the account `build-gate` (label `gate`): no sudo, no ssh key, no group but
+# its own, its own workspace; it cannot read /root, the signer or another
+# build account. Nothing here sshes anywhere, so there is no host key to pin.
+# The candidate's own steps (install, build, start) run with an emptied
+# environment, so no token of this job reaches them; the repo is fetched
+# anonymously, like core.yml does.
 
 on:
   workflow_dispatch:
@@ -35,103 +46,52 @@ concurrency:
 
 jobs:
   land-gate:
-    runs-on: ubuntu-latest
+    runs-on: gate
+    # A cold workspace installs everything once (about 10 min); warm, ~3 min.
+    timeout-minutes: 45
     steps:
-      - name: Inputs
-        env:
-          COMMIT: ${{ inputs.commit }}
-          BRANCH: ${{ inputs.branch }}
-        run: |
-          # Both go into a remote shell below: only the exact forms pass.
-          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "[land-gate] commit '$COMMIT' is not a full sha"; exit 1; }
-          [[ "$BRANCH" =~ ^land/[0-9]+$ ]] || { echo "[land-gate] branch '$BRANCH' is not land/<n>"; exit 1; }
-          echo "[land-gate] testing $COMMIT from $BRANCH"
-
-      - name: Setup SSH
-        run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          # Host-Key robust holen — leere known_hosts (Netz-Hänger) sonst
-          # sofortiges "Host key verification failed" ohne Ausgabe (Fehler #34).
-          keyscan_ok=""
-          for i in 1 2 3 4 5; do
-            ssh-keyscan -p 1612 ${{ secrets.BUILD_HOST }} > /tmp/ssh_keyscan.out 2>/dev/null || true
-            if [ -s /tmp/ssh_keyscan.out ]; then cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
-            echo "[setup-ssh] ssh-keyscan attempt $i without result — retrying in 3s…"; sleep 3
-          done
-          [ -n "$keyscan_ok" ] || { echo "[setup-ssh] host key not retrievable after 5 attempts — aborting instead of a silent SSH error."; exit 1; }
-
-          # ~/.ssh/dssh — SSH mit Wiederholung gegen den Einbruchs-Flood auf
-          # Port 1612. Volle Begruendung und die Messwerte stehen im gleichnamigen
-          # Schritt des Jobs `deploy` weiter unten; hier dieselbe Hilfe, damit ein
-          # weggeworfener Verbindungsversuch nicht das ganze Gate rot faerbt.
-          cat > ~/.ssh/dssh <<'DSSH'
-          #!/bin/bash
-          tries="${DSSH_TRIES:-5}"
-          log=$(mktemp)
-          attempt=1
-          while :; do
-            : > "$log"
-            ssh -E "$log" -i "$HOME/.ssh/deploy_key" -p 1612 \
-                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 "$@"
-            rc=$?
-            # Nur 255 ist ein SSH-eigener Fehler. Jeder andere Ausgang gehoert dem
-            # entfernten Kommando und wird unveraendert durchgereicht.
-            [ "$rc" -ne 255 ] && break
-            [ "$attempt" -ge "$tries" ] && break
-            # Nur wiederholen, wenn die Verbindung nachweislich VOR der Anmeldung
-            # starb — dann kann drueben nichts gelaufen sein und nichts doppelt
-            # passieren. Ein Abbruch MITTEN in der Sitzung bleibt bewusst rot.
-            grep -qE 'kex_exchange_identification|banner exchange|Connection refused|Connection timed out|Operation timed out|No route to host|Network is unreachable|Host is down' "$log" || break
-            case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
-            echo "[dssh] connection refused before authentication (attempt $attempt/$tries) — retrying in ${w}s…" >&2
-            sed 's/^/[dssh]   /' "$log" >&2
-            sleep "$w"
-            attempt=$((attempt + 1))
-          done
-          cat "$log" >&2
-          rm -f "$log"
-          exit "$rc"
-          DSSH
-          chmod +x ~/.ssh/dssh
-
-      - name: Core flow gate on the build server, on exactly this commit
+      - name: Build and start exactly this commit
         env:
           COMMIT: ${{ inputs.commit }}
           BRANCH: ${{ inputs.branch }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}
         run: |
-          set -o pipefail
-          ~/.ssh/dssh \
-            ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} "COMMIT=$COMMIT BRANCH=$BRANCH RUN_URL=$RUN_URL bash -s" <<'LAND'
-          exec 9>/root/.aregoland-build.lock
-          echo "[build-lock] waiting for the shared build lock…"
-          flock -w 5400 9 || { echo "[build-lock] lock not obtained after 5400s — the land gate did not run (not a red test)."; exit 1; }
-          { echo "[build-lock] Holder: land-gate.yml $COMMIT, since $(date -Is), pid $$"; } > /root/.aregoland-build.owner || true
           set -euo pipefail
-          cd /root/Aregoland
-          timeout 300 git fetch origin main "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "[land-gate] commit '$COMMIT' is not a full sha"; exit 1; }
+          [[ "$BRANCH" =~ ^land/[0-9]+$ ]] || { echo "[land-gate] branch '$BRANCH' is not land/<n>"; exit 1; }
+          echo "[land-gate] testing $COMMIT from $BRANCH as $(id -un)"
+          W="$HOME/workspace/Aregoland"
+          [ -d "$W/.git" ] || git clone -q https://forgejo.aregoland.de/Aregoland/aregoland.git "$W"
+          cd "$W"
+          timeout 300 git fetch -q origin main "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
           GOT="$(git rev-parse --verify "origin/$BRANCH^{commit}")"
           [ "$GOT" = "$COMMIT" ] || { echo "[land-gate] $BRANCH is $GOT, not $COMMIT — nothing tested (not a red test)."; exit 1; }
           echo "[gate-stand] $COMMIT"
-          timeout 300 git reset --hard "$COMMIT"
-          ERG_ORDNER=/root/.aregoland-gate-results
+          git reset -q --hard "$COMMIT"
+          git clean -fdxq -e node_modules
+          ERG_ORDNER="$HOME/gate-results"
           mkdir -p "$ERG_ORDNER"
           GRUEN="${ERG_ORDNER:?}/${COMMIT:?}.land-green"
           rm -f -- "${GRUEN:?}"
+          # The newest 400 marks stay, as in deploy.yml's results folder.
+          ls -1t "$ERG_ORDNER" | tail -n +401 | sed "s|^|$ERG_ORDNER/|" | xargs -r rm -f --
+          # From here on the candidate's code runs: an emptied environment.
+          kandidat() { env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 CI=true "$@"; }
           rc=0
-          # 2869as — only build and start (Aras 2869aq): no test scripts here.
-          timeout -k 30s 1200s bash scripts/build-start-check.sh || rc=$?
-          if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
-            echo "[build-start] ran over 1200s and was aborted — NOT a red build, something hung."
+          kandidat timeout 900 pnpm install --frozen-lockfile || rc=$?
+          [ $rc -eq 0 ] && { ( cd signaling-server && kandidat timeout 600 pnpm install --frozen-lockfile ) || rc=$?; }
+          if [ $rc -ne 0 ]; then
+            echo "[land-gate] RED — pnpm install did not succeed (exit $rc)."
+          else
+            # 2869as — only build and start (Aras 2869aq): no test scripts here.
+            kandidat timeout -k 30s 1200s bash scripts/build-start-check.sh || rc=$?
+            if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
+              echo "[build-start] ran over 1200s and was aborted — NOT a red build, something hung."
+            fi
           fi
           if [ $rc -eq 0 ]; then
             printf '%s\n' "$RUN_URL" > "$GRUEN"
             echo "[land-gate] GREEN on $COMMIT — marked for deploy.yml ($GRUEN)"
           fi
-          # Leave the tree on main, as every other user of it expects to find it.
-          timeout 300 git reset --hard origin/main || true
           git update-ref -d "refs/remotes/origin/$BRANCH" || true
           exit $rc
-          LAND
