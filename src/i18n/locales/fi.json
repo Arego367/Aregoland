@@ -399,7 +399,6 @@
     "recordStop": "Lopeta nauhoitus",
     "placeDefaultName": "Sijaintini",
     "placeNameAria": "Paikan nimi",
-    "placeError": "Sijaintia ei voitu määrittää. Salli käyttöoikeus selaimen asetuksista.",
     "removePlace": "Poista sijainti",
     "dailyComposerTitle": "Päivittäiset kysymyksesi",
     "dailyComposerHint": "Vapaaehtoista — vastaa niihin, joihin haluat. Loput voit jättää tyhjäksi.",

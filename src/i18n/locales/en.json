@@ -423,7 +423,6 @@
     "recordStop": "Stop recording",
     "placeDefaultName": "My location",
     "placeNameAria": "Name of the place",
-    "placeError": "Your location couldn't be determined. Please allow access in your browser settings.",
     "removePlace": "Remove place",
     "dailyComposerTitle": "Your daily questions",
     "dailyComposerHint": "Optional — answer whatever you like. Just leave the rest blank.",

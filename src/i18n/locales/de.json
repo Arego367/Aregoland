@@ -746,7 +746,6 @@
     "recordStop": "Aufnahme beenden",
     "placeDefaultName": "Mein Standort",
     "placeNameAria": "Name des Ortes",
-    "placeError": "Der Standort konnte nicht ermittelt werden. Bitte erlaube den Zugriff in den Browser-Einstellungen.",
     "removePlace": "Ort entfernen",
     "dailyComposerTitle": "Deine täglichen Fragen",
     "dailyComposerHint": "Freiwillig — beantworte, was du magst. Den Rest lässt du einfach leer.",

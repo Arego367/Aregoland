@@ -46,10 +46,14 @@ async function reopen(page: Page): Promise<void> {
   await page.waitForTimeout(700);
   await page.reload();
   // The app comes back on the screen it was on — the diary — or on the dashboard.
+  // The dashboard can flash up first while the app restores the diary, so the
+  // tile is only clicked when the diary did not come by itself.
   const tile = '[data-testid="dashboard-tile-diary"]';
-  await page.waitForSelector(`${tile}, ${QUICK}, ${AREA}`, { timeout: 15_000 });
-  if (await page.locator(tile).isVisible()) await page.click(tile);
-  await page.waitForSelector(`${QUICK}, ${AREA}`, { timeout: 15_000 });
+  const diary = await page.waitForSelector(`${QUICK}, ${AREA}`, { timeout: 8_000 }).catch(() => null);
+  if (!diary) {
+    await page.click(tile, { timeout: 10_000 });
+    await page.waitForSelector(`${QUICK}, ${AREA}`, { timeout: 15_000 });
+  }
 }
 
 async function writeEntry(page: Page, text: string): Promise<void> {
@@ -129,4 +133,17 @@ test('2951c: „Bearbeiten" asks before it replaces an unsaved draft', async ({ 
   await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Verwerfen und bearbeiten', exact: true }).click();
   await expect(page.locator(AREA)).toHaveValue('Schon gespeichert.');
+});
+
+test('2951q: „Ort hinzufügen" gives a name field without asking for the position', async ({ page }) => {
+  await openDiary(page);
+  await page.evaluate(() => {
+    (window as unknown as { __geoAsked: boolean }).__geoAsked = false;
+    const geo = navigator.geolocation;
+    geo.getCurrentPosition = () => { (window as unknown as { __geoAsked: boolean }).__geoAsked = true; };
+  });
+  await page.click(QUICK);
+  await page.getByRole('button', { name: 'Ort hinzufügen', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Name des Ortes' })).toHaveValue('Mein Standort');
+  expect(await page.evaluate(() => (window as unknown as { __geoAsked: boolean }).__geoAsked)).toBe(false);
 });

@@ -177,5 +177,17 @@ ok("…and the diary storage notice sees the settings key", store_.localWriteFai
 refuseKey = null;
 ok("settings write: true when stored", diary.setDiaryQuestionsEnabled(false) === true && diary.loadDiarySettings().questionsEnabled === false);
 
+// ── 2951q: a place is a name, no coordinates ─────────────────────────────────
+localStorage.setItem(ENTRIES, JSON.stringify([
+  { id: "old-place", date: "2026-08-01", text: "", mood: null, photos: [], voices: [], place: { lat: 52.5, lon: 13.4, name: "Berlin" }, createdAt: OLD, updatedAt: OLD },
+  { id: "name-only", date: "2026-08-02", text: "", mood: null, photos: [], voices: [], place: { name: "Garten" }, createdAt: OLD, updatedAt: OLD },
+]));
+const placeOf = (id) => diary.loadDiaryEntries().find((e) => e.id === id)?.place;
+ok("place: an older entry keeps its coordinates until saved again", placeOf("old-place")?.lat === 52.5);
+ok("place: a name-only place is read", placeOf("name-only")?.name === "Garten");
+diary.saveDiaryEntry({ id: "old-place", text: "neu", mood: null, place: { name: "Berlin", lat: 52.5, lon: 13.4 } });
+const saved = placeOf("old-place");
+ok("place: saving drops the coordinates, keeps the name", saved?.name === "Berlin" && !("lat" in saved) && !("lon" in saved));
+
 console.log(failed ? `\n${failed} Fehler` : "\nalles grün");
 process.exit(failed ? 1 : 0);

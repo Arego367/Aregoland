@@ -399,7 +399,6 @@
     "recordStop": "Lõpeta salvestus",
     "placeDefaultName": "Minu asukoht",
     "placeNameAria": "Koha nimi",
-    "placeError": "Asukohta ei õnnestunud määrata. Palun luba juurdepääs brauseri seadetes.",
     "removePlace": "Eemalda asukoht",
     "dailyComposerTitle": "Sinu igapäevased küsimused",
     "dailyComposerHint": "Vabatahtlik — vasta sellele, mis sulle meeldib. Ülejäänu jäta lihtsalt tühjaks.",

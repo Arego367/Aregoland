@@ -38,7 +38,6 @@ import { clearDraft, readDraft, writeDraft } from "@/app/lib/drafts";
 import { applyFormat } from "@/app/lib/diary-format";
 import { plainText } from "@/app/lib/text-format";
 import { compressPhotoToDataUrl } from "@/app/lib/moments";
-import { getCurrentPosition } from "@/app/lib/weather";
 import { useVoiceRecorder } from "@/app/hooks/use-voice-recorder";
 import {
   DIARY_EVENT,
@@ -253,12 +252,10 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [impulseHidden, setImpulseHidden] = useState(false);
   const [formatOpen, setFormatOpen] = useState(false);
   const [dailySkipped, setDailySkipped] = useState(false);
-  // Eine Zeile für alle Absagen des Schreibfelds (Speichern, Foto, Aufnahme,
-  // Ort). Sie steht unter dessen Knopf-Reihe und bleibt, bis der nächste
-  // Versuch läuft (`0 App Module.md` 0.1.56).
+  // Eine Zeile für alle Absagen des Schreibfelds (Speichern, Foto, Aufnahme).
+  // Sie steht unter dessen Knopf-Reihe und bleibt, bis der nächste Versuch läuft (`0 App Module.md` 0.1.56).
   const [composerError, setComposerError] = useState<string | null>(null);
   const [busyPhoto, setBusyPhoto] = useState(false);
-  const [busyPlace, setBusyPlace] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   /** Reader → „Bearbeiten" while another, unsaved entry is open in the composer. */
   const [confirmSwitch, setConfirmSwitch] = useState<DiaryEntry | null>(null);
@@ -509,7 +506,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       photos,
       voices: savedVoices,
       // An emptied name would leave a pin without words in the reading view.
-      place: place ? { ...place, name: place.name.trim() || t("diary.placeDefaultName") } : undefined,
+      place: place ? { name: place.name.trim() || t("diary.placeDefaultName") } : undefined,
       answers: cleanAnswers,
     });
     // 1409e: Nichts abgelegt ⇒ nichts weggeräumt. Der Speicher hat den Eintrag
@@ -617,23 +614,10 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     if (!ok && run === composerRun.current) setComposerError(t("diary.micError"));
   };
 
-  const onAddPlace = async () => {
+  /** A place is a name the person types — no position is asked for (2951q). */
+  const onAddPlace = () => {
     setComposerError(null);
-    setBusyPlace(true);
-    try {
-      // Sensor-Sonde steckt in getCurrentPosition — die Quelle geht mit, damit
-      // im Mitschnitt steht, WOHER die Anfrage kam (nie die Koordinaten).
-      const pos = await getCurrentPosition("diary");
-      setPlace({
-        lat: pos.coords.latitude,
-        lon: pos.coords.longitude,
-        name: t("diary.placeDefaultName"),
-      });
-    } catch {
-      setComposerError(t("diary.placeError"));
-    } finally {
-      setBusyPlace(false);
-    }
+    setPlace((current) => current ?? { name: t("diary.placeDefaultName") });
   };
 
   /** Formatier-Werkzeug auf die aktuelle Auswahl anwenden (App-Textformat). */
@@ -922,7 +906,6 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     icon={MapPin}
                     label={t("diary.attachLocation")}
                     onClick={onAddPlace}
-                    className={busyPlace ? "opacity-50" : undefined}
                   />
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-1 ms-auto">
@@ -943,7 +926,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   </Button>
                 </div>
               </div>
-              {/* Absage des Schreibfelds — Speichern, Foto, Aufnahme, Ort teilen
+              {/* Absage des Schreibfelds — Speichern, Foto, Aufnahme teilen
                   sich EINE Zeile unter ihrer Knopf-Reihe und sie bleibt stehen,
                   bis der nächste Versuch läuft (`0 App Module.md` 0.1.56).
                   Der Bereich steht immer (1745), sonst bleibt sie stumm. */}

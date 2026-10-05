@@ -399,7 +399,6 @@
     "recordStop": "Terminer l'enregistrement",
     "placeDefaultName": "Mon lieu",
     "placeNameAria": "Nom du lieu",
-    "placeError": "Le lieu n'a pas pu être déterminé. Autorise l'accès dans les paramètres du navigateur.",
     "removePlace": "Enlever le lieu",
     "dailyComposerTitle": "Tes questions quotidiennes",
     "dailyComposerHint": "Facultatif — réponds à ce que tu veux. Le reste, tu le laisses simplement vide.",

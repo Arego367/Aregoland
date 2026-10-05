@@ -399,7 +399,6 @@
     "recordStop": "Terminar la grabación",
     "placeDefaultName": "Mi ubicación",
     "placeNameAria": "Nombre del lugar",
-    "placeError": "No se ha podido determinar la ubicación. Permite el acceso en los ajustes del navegador.",
     "removePlace": "Quitar la ubicación",
     "dailyComposerTitle": "Tus preguntas diarias",
     "dailyComposerHint": "Es voluntario: responde lo que quieras. El resto lo dejas en blanco sin más.",

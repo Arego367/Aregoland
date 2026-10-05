@@ -23,11 +23,9 @@
  * fröre unbemerkt ein. Darum trägt der Eintrag nur Medien-Ids; die Bytes bleiben
  * in der IndexedDB. Aus demselben Grund gehören sie nie in `readState()`.
  *
- * Ort: bewusst OHNE Dienst — wir speichern die Koordinaten und den Namen, den
- * der Nutzer selbst vergibt. Koordinaten in einen Ortsnamen umzurechnen kann
- * Open-Meteo nicht (deren Geocoding geht nur Name → Koordinaten); ein anderer
- * Dienst wäre eine nicht freigegebene Fremd-Abhängigkeit — und der
- * datensparsamste Weg ist ohnehin, gar keinen zu fragen.
+ * Ort: nur der Name, den der Nutzer selbst tippt (2951q) — keine Standort-
+ * Abfrage, keine Koordinaten, kein Dienst. Der datensparsamste Weg ist, gar
+ * nicht erst nach dem Standort zu fragen.
  */
 import { deleteDiaryMedia, fetchDiaryMediaOriginal, getDiaryMedia, listDiaryMediaMeta, putDiaryMedia, type DiaryMediaKind } from "@/app/lib/diary-media";
 import {
@@ -61,11 +59,17 @@ export const DIARY_EVENT = "aregoland-diary-changed";
 /** Stimmungs-Skala 1–5 (5 = richtig gut). */
 export type DiaryMood = 1 | 2 | 3 | 4 | 5;
 
+/**
+ * A place is the name the person types — nothing else (2951q). No position is
+ * asked for or stored: a permission prompt that only produced a default name
+ * was not justified (data minimisation).
+ */
 export interface DiaryPlace {
-  lat: number;
-  lon: number;
-  /** Vom Nutzer vergebener Name (Vorgabe wie beim Wetter: „Mein Standort"). */
+  /** Vom Nutzer vergebener Name (Vorgabe: „Mein Standort"). */
   name: string;
+  /** Only in entries saved before 2951q; dropped the next time the entry is saved. */
+  lat?: number;
+  lon?: number;
 }
 
 export interface DiaryEntry {
@@ -143,8 +147,13 @@ export function normalizeDiaryEntry(raw: unknown): DiaryEntry | null {
   const mood = typeof e.mood === "number" && Number.isInteger(e.mood) && e.mood >= 1 && e.mood <= 5 ? (e.mood as DiaryMood) : null;
   const title = typeof e.title === "string" && e.title.trim() ? e.title : undefined;
   const p = e.place as Partial<DiaryPlace> | undefined;
-  const place = p && typeof p === "object" && typeof p.name === "string" && Number.isFinite(p.lat) && Number.isFinite(p.lon)
-    ? { lat: p.lat as number, lon: p.lon as number, name: p.name }
+  // Older entries may still carry coordinates; they stay until the entry is
+  // saved again (no migration sweep, 2951q).
+  const place: DiaryPlace | undefined = p && typeof p === "object" && typeof p.name === "string"
+    ? {
+        name: p.name,
+        ...(Number.isFinite(p.lat) && Number.isFinite(p.lon) ? { lat: p.lat as number, lon: p.lon as number } : {}),
+      }
     : undefined;
   let answers: Record<string, string> | undefined;
   if (e.answers && typeof e.answers === "object" && !Array.isArray(e.answers)) {
@@ -260,7 +269,8 @@ export function saveDiaryEntry(input: DiaryEntryInput): DiaryEntry | null {
     mood: input.mood,
     photos: input.photos ?? [],
     voices: input.voices ?? [],
-    ...(input.place ? { place: input.place } : {}),
+    // Name only: saving drops the coordinates an older entry still carried (2951q).
+    ...(input.place ? { place: { name: input.place.name } } : {}),
     ...(input.answers && Object.keys(input.answers).length > 0 ? { answers: input.answers } : {}),
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
