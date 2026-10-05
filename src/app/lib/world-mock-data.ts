@@ -72,17 +72,18 @@ export const WORLD_CATEGORIES: WorldCategory[] = [
 /**
  * Mock-Sendungen/Personen für das „Sendung oder Person hinzufügen"-Suchfeld
  * der Filter-Konfig. Echte Mediathek-Suche ersetzt das später über
- * `listShows(query)` im Adapter.
+ * `listShows(query)` im Adapter. Jede Sendung trägt die Altersstufe ihrer
+ * Inhalte; `listShows` bietet nur an, was die Welt-Obergrenze erlaubt (2946h).
  */
 export const WORLD_SHOWS: WorldShow[] = [
-  { id: "tagesschau",      name: "Tagesschau",       broadcaster: "das-erste" },
-  { id: "heute",           name: "heute",            broadcaster: "zdf" },
-  { id: "logo",            name: "logo!",            broadcaster: "kika" },
-  { id: "maus",            name: "Die Sendung mit der Maus", broadcaster: "wdr" },
-  { id: "markus-lanz",     name: "Markus Lanz",      broadcaster: "zdf" },
-  { id: "maybrit-illner",  name: "Maybrit Illner",   broadcaster: "zdf" },
-  { id: "anne-will",       name: "Anne Will",        broadcaster: "das-erste" },
-  { id: "tatort",          name: "Tatort",           broadcaster: "das-erste" },
-  { id: "terra-x",         name: "Terra X",          broadcaster: "zdf" },
-  { id: "kulturzeit",      name: "Kulturzeit",       broadcaster: "3sat" },
+  { id: "tagesschau",      name: "Tagesschau",       broadcaster: "das-erste", fsk: 12 },
+  { id: "heute",           name: "heute",            broadcaster: "zdf", fsk: 12 },
+  { id: "logo",            name: "logo!",            broadcaster: "kika", fsk: 6 },
+  { id: "maus",            name: "Die Sendung mit der Maus", broadcaster: "wdr", fsk: 0 },
+  { id: "markus-lanz",     name: "Markus Lanz",      broadcaster: "zdf", fsk: 12 },
+  { id: "maybrit-illner",  name: "Maybrit Illner",   broadcaster: "zdf", fsk: 12 },
+  { id: "anne-will",       name: "Anne Will",        broadcaster: "das-erste", fsk: 12 },
+  { id: "tatort",          name: "Tatort",           broadcaster: "das-erste", fsk: 12 },
+  { id: "terra-x",         name: "Terra X",          broadcaster: "zdf", fsk: 6 },
+  { id: "kulturzeit",      name: "Kulturzeit",       broadcaster: "3sat", fsk: 12 },
 ];

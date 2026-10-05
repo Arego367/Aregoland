@@ -95,6 +95,10 @@ export default function WorldFilterEditor({
   const categories = source.listCategories();
   const allShows = source.listShows();
   const matchingShows = source.listShows(showQuery);
+  // Eine gewählte Sendung über der Obergrenze (Stufe gesenkt, Hebel gezogen)
+  // bleibt gespeichert, wird aber weder gezeigt noch gezählt (2946h) — wie ein
+  // FSK-Override über der Obergrenze. Steigt die Obergrenze, ist sie wieder da.
+  const shownShowCount = draft.shows.filter((id) => allShows.some((s) => s.id === id)).length;
   const isNew = !filter.name && draft.createdAt === draft.updatedAt;
 
   const update = <K extends keyof WorldFilter>(key: K, value: WorldFilter[K]) => {
@@ -282,11 +286,11 @@ export default function WorldFilterEditor({
                       })}
                       value={draft.shows}
                       onChange={(next) => update("shows", next)}
-                      summary={t("world.fieldShowsSummary", { count: draft.shows.length })}
+                      summary={t("world.fieldShowsSummary", { count: shownShowCount })}
                     />
                   )}
                 </div>
-              ) : draft.shows.length > 0 ? (
+              ) : shownShowCount > 0 ? (
                 /* Die schon gewählten Sendungen sind hier keine Auswahl mehr,
                    sondern Merkmale am Filter, die man wieder abnehmen kann —
                    also Schildchen mit Entfernen-Kreuz (0.1.39). Von Hand waren

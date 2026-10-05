@@ -80,7 +80,7 @@ export interface ContentSource {
   listBroadcasters(): WorldBroadcaster[];
   /** Liste der unterstützten Kategorien. */
   listCategories(): WorldCategory[];
-  /** Sendungs-/Personen-Suche (Mock-Liste oder Echtsuche). */
+  /** Sendungs-/Personen-Suche (Mock-Liste oder Echtsuche), nur bis zur Welt-Obergrenze. */
   listShows(query?: string): WorldShow[];
   /** Inhalts-Feed nach Filter-Konfiguration. */
   fetchFeed(filter: WorldFilter): Promise<WorldContentItem[]>;
@@ -108,9 +108,13 @@ class ArdZdfMockSource implements ContentSource {
   }
 
   listShows(query?: string): WorldShow[] {
-    if (!query) return WORLD_SHOWS;
+    // Eine Sendung über der Obergrenze wird nicht angeboten (2946h) — ein
+    // FSK-0-Gerät soll „Tatort" weder finden noch wählen können.
+    const fskCap = accountWorldFskCap();
+    const allowed = WORLD_SHOWS.filter((s) => s.fsk <= fskCap);
+    if (!query) return allowed;
     const q = query.toLowerCase();
-    return WORLD_SHOWS.filter((s) => s.name.toLowerCase().includes(q));
+    return allowed.filter((s) => s.name.toLowerCase().includes(q));
   }
 
   async fetchFeed(filter: WorldFilter): Promise<WorldContentItem[]> {

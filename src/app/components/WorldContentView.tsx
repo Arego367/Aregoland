@@ -116,17 +116,24 @@ export default function WorldContentView({
 
   useEffect(() => {
     // seenVersion-Bump erzwingt das Neurechnen von `sortedFiltered` (das
-    // `accountWorldFskCap()` liest). Neben dem Gesehen-Status auch bei einer
-    // Verschärfung des Verwalter-Welt-Hebels (694) oder einer FSK-Änderung, damit
-    // bereits geladene Items live nachgefiltert werden statt erst beim Neuöffnen.
+    // `accountWorldFskCap()` liest), wenn ein Gesehen-Status umschlägt.
     const refresh = () => setSeenVersion((v) => v + 1);
+    // Sinkt die Obergrenze (FSK-Änderung, Verwalter-Welt-Hebel 694), dürfen die
+    // höheren Items nicht bloss ausgeblendet im Zustand liegen bleiben (2946h,
+    // Aras 2943s): sofort aus `items` werfen und mit der neuen Obergrenze neu
+    // laden — so kommt bei einer Lockerung auch das Erlaubte dazu.
+    const recap = () => {
+      const fskCap = accountWorldFskCap();
+      setItems((prev) => prev.filter((i) => i.fsk <= fskCap));
+      setReloadToken((n) => n + 1);
+    };
     window.addEventListener("aregoland-world-seen-changed", refresh);
-    window.addEventListener("aregoland-world-mode-changed", refresh);
-    window.addEventListener("aregoland-fsk-updated", refresh);
+    window.addEventListener("aregoland-world-mode-changed", recap);
+    window.addEventListener("aregoland-fsk-updated", recap);
     return () => {
       window.removeEventListener("aregoland-world-seen-changed", refresh);
-      window.removeEventListener("aregoland-world-mode-changed", refresh);
-      window.removeEventListener("aregoland-fsk-updated", refresh);
+      window.removeEventListener("aregoland-world-mode-changed", recap);
+      window.removeEventListener("aregoland-fsk-updated", recap);
     };
   }, []);
 

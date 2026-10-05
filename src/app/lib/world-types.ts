@@ -175,4 +175,9 @@ export interface WorldShow {
   name: string;
   /** Sender-ID, dem die Sendung primär zugeordnet ist (Mock). */
   broadcaster: string;
+  /**
+   * Altersstufe der Sendung (2946h) — die ihrer Inhalte. `listShows` bietet
+   * nur Sendungen bis zur Welt-Obergrenze des Geräts an.
+   */
+  fsk: FskLevel;
 }

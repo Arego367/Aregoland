@@ -9,6 +9,9 @@
 //      Import zöge sie in ein gemeinsames Stück und höbe die Trennung auf.
 //   C. Feed und Einzel-Abruf liefern je Konto-Stufe genau, was erlaubt ist;
 //      die ID eines höheren Inhalts ergibt `null`.
+//   D. Die Sendungs-Suche bietet nur Sendungen bis zur Stufe an (2946h).
+//   E. nginx liefert die Stufen-Stücke mit `no-store` aus — ein Gerät, dessen
+//      Stufe sinkt, behält das höhere Stück nicht im HTTP-Cache (2946h).
 //
 // Läuft als:  npx tsx tests/world-fsk-not-loaded.smoke.mjs
 
@@ -89,6 +92,28 @@ for (const [stufe, erwartet] of [[0, 1], [6, 3], [12, 8]]) {
 // Ein Filter-Override macht strenger: Konto 12, Filter 6 → keine 12er.
 const strenger = await source.fetchFeed({ ...leererFilter, fskOverride: 6 });
 ok("C Override 6 bei Konto 12: keine 12er", strenger.length === 3 && strenger.every((i) => i.fsk <= 6));
+
+// ── D) Sendungen nur bis zur Stufe ───────────────────────────────────────────
+for (const [stufe, erwartet] of [[0, ["maus"]], [6, ["logo", "maus", "terra-x"]]]) {
+  store.set(STORAGE_KEY, JSON.stringify({ level: stufe, method: "account" }));
+  const ids = source.listShows().map((s) => s.id).sort();
+  ok(`D FSK ${stufe}: Sendungen ${erwartet.join(", ")} (ist ${ids.join(", ")})`, ids.join() === erwartet.join());
+  ok(`D FSK ${stufe}: Suche „tat" findet keinen Tatort`, source.listShows("tat").length === 0);
+}
+store.set(STORAGE_KEY, JSON.stringify({ level: 12, method: "account" }));
+ok("D FSK 12: alle 10 Sendungen", source.listShows().length === 10);
+
+// ── E) nginx: Stufen-Stücke nie im HTTP-Cache ────────────────────────────────
+const snippet = readFileSync(path.resolve(import.meta.dirname, "../deploy/nginx/snippets/aregoland-api-locations.conf"), "utf8");
+const block = snippet.match(/location ~ (\^\/assets\/world-items-fsk[^ ]+) \{([^}]*)\}/);
+ok("E nginx-Location für die Stufen-Stücke steht da", block !== null);
+if (block) {
+  const re = new RegExp(block[1]);
+  // Namensmuster des Baus: assets/[name]-[hash].js (vite.config.ts chunkFileNames).
+  ok("E sie trifft ein gebautes Stufen-Stück", re.test("/assets/world-items-fsk12-Cq5jqAy1.js"));
+  ok("E sie trifft kein anderes Stück", !re.test("/assets/WorldScreen-BFytk25t.js"));
+  ok("E no-store, mit HSTS", /Cache-Control "no-store" always/.test(block[2]) && /hsts\.conf/.test(block[2]));
+}
 
 if (fehler > 0) { console.error(`\n${fehler} Prüfung(en) fehlgeschlagen`); process.exit(1); }
 console.log("\nalle Prüfungen bestanden");
