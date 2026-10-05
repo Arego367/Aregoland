@@ -2,7 +2,7 @@
  * Welt — Content-Source-Adapter.
  *
  * Lose entkoppelte Schicht zwischen Welt-UI und Inhalts-Quellen. Heute liefert
- * nur der `'ard-zdf'`-Stub Mock-Daten aus {@link WORLD_MOCK_ITEMS}. Echte
+ * nur der `'ard-zdf'`-Stub Mock-Daten aus `world-items-fsk<N>.ts`. Echte
  * Mediathek-API-Aufrufe gehen später hier rein, ohne dass UI- oder Filter-
  * Logik geändert werden muss.
  *
@@ -10,12 +10,11 @@
  */
 
 import {
-  WORLD_MOCK_ITEMS,
   WORLD_SHOWS,
   ARD_ZDF_BROADCASTERS,
   WORLD_CATEGORIES,
 } from "./world-mock-data";
-import { loadFsk, type FskLevel } from "@/app/auth/fsk";
+import { FSK_LEVELS, loadFsk, type FskLevel } from "@/app/auth/fsk";
 import { loadChildWorldMode } from "@/app/lib/child-lock";
 import { logDiag } from "@/app/lib/diagnostics";
 import type {
@@ -51,6 +50,30 @@ export function effectiveFskCap(filter: WorldFilter): FskLevel {
   return Math.min(accountLevel, filter.fskOverride) as FskLevel;
 }
 
+/**
+ * Mock-Inhalte je Altersstufe, jede Stufe ein eigenes nachgeladenes Stück
+ * (2946f, Aras 2943s): ein Inhalt über der Altersstufe des Geräts wird nicht
+ * nur ausgeblendet, er wird gar nicht erst GELADEN. Der Vorrat des Service
+ * Workers nimmt nur Start-Stücke auf, also liegt auch dort kein höheres Stück.
+ * Stufen ohne Mock-Inhalt stehen auf `null`. Eine echte Mediathek-Anbindung
+ * muss dieselbe Zusage halten: die Obergrenze geht mit der Anfrage hinaus.
+ */
+const ITEM_LOADERS: Record<FskLevel, (() => Promise<WorldContentItem[]>) | null> = {
+  0: () => import("./world-items-fsk0").then((m) => m.WORLD_ITEMS_FSK0),
+  6: () => import("./world-items-fsk6").then((m) => m.WORLD_ITEMS_FSK6),
+  12: () => import("./world-items-fsk12").then((m) => m.WORLD_ITEMS_FSK12),
+  16: null,
+  18: null,
+};
+
+/** Lädt die Mock-Inhalte aller Stufen bis einschließlich `cap` — keine darüber. */
+async function loadItemsUpTo(cap: FskLevel): Promise<WorldContentItem[]> {
+  const parts = await Promise.all(
+    FSK_LEVELS.filter((level) => level <= cap).map((level) => ITEM_LOADERS[level]?.() ?? []),
+  );
+  return parts.flat();
+}
+
 export interface ContentSource {
   readonly kind: WorldSourceKind;
   /** Liste der unterstützten Sender. */
@@ -69,8 +92,8 @@ export interface ContentSource {
 }
 
 /**
- * Mock-Implementation für `'ard-zdf'`. Filtert die statische Item-Liste
- * in-memory nach Sender, Kategorie, Show, Inhalts-Typ und FSK. Echte API-
+ * Mock-Implementation für `'ard-zdf'`. Lädt die Stufen-Listen bis zur
+ * Obergrenze und filtert sie in-memory nach Sender, Kategorie, Show, Inhalts-Typ und FSK. Echte API-
  * Calls ersetzen das später.
  */
 class ArdZdfMockSource implements ContentSource {
@@ -91,7 +114,10 @@ class ArdZdfMockSource implements ContentSource {
   }
 
   async fetchFeed(filter: WorldFilter): Promise<WorldContentItem[]> {
-    let items = WORLD_MOCK_ITEMS.slice();
+    // Nur die Stufen bis zur wirksamen Obergrenze laden (Konto-FSK, Verwalter-
+    // Hebel, Filter-Override) — höhere Stücke werden nie angefordert.
+    const fskCap = effectiveFskCap(filter);
+    let items = await loadItemsUpTo(fskCap);
 
     if (filter.broadcasters.length > 0) {
       items = items.filter((i) => filter.broadcasters.includes(i.broadcaster));
@@ -112,9 +138,9 @@ class ArdZdfMockSource implements ContentSource {
         return !lowered.some((kw) => haystack.includes(kw));
       });
     }
-    // FSK-Obergrenze immer anwenden — Konto-FSK ist die harte Grenze, ein
-    // Override kann nur strenger machen (siehe effectiveFskCap).
-    const fskCap = effectiveFskCap(filter);
+    // FSK-Obergrenze trotzdem je Item anwenden — falls ein Item in der falschen
+    // Stufen-Datei steht oder ein höheres Stück aus einer früheren, lockereren
+    // Obergrenze noch im Speicher liegt. Ein Override kann nur strenger machen.
     items = items.filter((i) => i.fsk <= fskCap);
 
     // 571 discover-Sonde: der Welt-Feed wird heute lokal gefiltert — KEIN Server
@@ -125,13 +151,13 @@ class ArdZdfMockSource implements ContentSource {
   }
 
   async fetchItem(itemId: string): Promise<WorldContentItem | null> {
-    const item = WORLD_MOCK_ITEMS.find((i) => i.id === itemId) ?? null;
-    if (item === null) return null;
     // Harte Kinderschutz-Schranke im Adapter selbst — nicht erst in der Ansicht.
     // Ohne Filter gilt der Konto-FSK als Obergrenze (wie effectiveFskCap ohne
-    // Override), inkl. Verwalter-Welt-Hebel (694): über-FSK-Item → null, egal wer
-    // die ID kennt.
+    // Override), inkl. Verwalter-Welt-Hebel (694): gesucht wird nur in den
+    // Stufen bis dahin, ein über-FSK-Item → null, egal wer die ID kennt.
     const fskCap: FskLevel = accountWorldFskCap();
+    const item = (await loadItemsUpTo(fskCap)).find((i) => i.id === itemId) ?? null;
+    if (item === null) return null;
     if (item.fsk > fskCap) return null;
     return item;
   }

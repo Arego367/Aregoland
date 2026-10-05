@@ -1,0 +1,94 @@
+// Welt — ein Inhalt über der Altersstufe wird nicht geladen (Aufgabe 2946f,
+// Aras 2943s): nicht nur ausblenden, gar nicht erst aufs Gerät holen.
+//
+// Die Mock-Inhalte liegen je Stufe in `world-items-fsk<N>.ts`, und der
+// Adapter holt sie per `import()` nur bis zur Obergrenze. Dieser Lauf hält fest:
+//
+//   A. Jede Stufen-Datei trägt nur Inhalte ihrer Stufe.
+//   B. Nur der Adapter lädt sie, und nur per `import()` — ein statischer
+//      Import zöge sie in ein gemeinsames Stück und höbe die Trennung auf.
+//   C. Feed und Einzel-Abruf liefern je Konto-Stufe genau, was erlaubt ist;
+//      die ID eines höheren Inhalts ergibt `null`.
+//
+// Läuft als:  npx tsx tests/world-fsk-not-loaded.smoke.mjs
+
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = {
+  protocol: "https:", host: "localhost", hostname: "localhost",
+  href: "https://localhost/", origin: "https://localhost",
+};
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+
+let fehler = 0;
+function ok(name, bedingung) {
+  if (bedingung) console.log(`ok: ${name}`);
+  else { console.error(`FEHLGESCHLAGEN: ${name}`); fehler++; }
+}
+
+const LIB = path.resolve(import.meta.dirname, "../src/app/lib");
+const stufenDateien = readdirSync(LIB).filter((f) => /^world-items-fsk\d+\.ts$/.test(f));
+ok("Aufbau: Stufen-Dateien gefunden", stufenDateien.length >= 3);
+
+// ── A) Jede Datei nur ihre Stufe ─────────────────────────────────────────────
+for (const datei of stufenDateien) {
+  const stufe = Number(datei.match(/fsk(\d+)/)[1]);
+  const mod = await import(path.join(LIB, datei));
+  const items = mod[`WORLD_ITEMS_FSK${stufe}`];
+  ok(`A ${datei}: alle Inhalte FSK ${stufe}`, Array.isArray(items) && items.length > 0 && items.every((i) => i.fsk === stufe));
+}
+
+// ── B) Nur der Adapter, nur per import() ─────────────────────────────────────
+const SRC = path.resolve(import.meta.dirname, "../src");
+function alleDateien(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? alleDateien(path.join(dir, e.name)) : /\.(ts|tsx)$/.test(e.name) ? [path.join(dir, e.name)] : []);
+}
+const statischeImporte = [];
+const nachlader = [];
+for (const datei of alleDateien(SRC)) {
+  const text = readFileSync(datei, "utf8");
+  if (/(?:^|\n)\s*(?:import|export)[^;]*?from\s+["'][^"']*world-items-fsk/.test(text)) statischeImporte.push(path.relative(SRC, datei));
+  if (/import\(\s*["'][^"']*world-items-fsk/.test(text)) nachlader.push(path.relative(SRC, datei));
+}
+ok(`B kein statischer Import einer Stufen-Datei (${statischeImporte.join(", ") || "keiner"})`, statischeImporte.length === 0);
+ok(`B nur der Adapter lädt Stufen nach (${nachlader.join(", ")})`, nachlader.length === 1 && nachlader[0].endsWith("world-content-source.ts"));
+
+// ── C) Je Stufe genau das Erlaubte ───────────────────────────────────────────
+const { STORAGE_KEY } = await import("../src/app/auth/fsk.ts");
+const { createContentSource } = await import("../src/app/lib/world-content-source.ts");
+const source = createContentSource("ard-zdf");
+const leererFilter = {
+  id: "f", kind: "filter", name: "F", broadcasters: [], categories: [], shows: [],
+  contentTypes: [], hideKeywords: [], sort: "newest", hideSeen: false,
+};
+const TATORT = "ard-zdf:tatort-2026-05-24"; // FSK 12
+const TERRA_X = "ard-zdf:terra-x-2026-05-18"; // FSK 6
+
+for (const [stufe, erwartet] of [[0, 1], [6, 3], [12, 8]]) {
+  store.set(STORAGE_KEY, JSON.stringify({ level: stufe, method: "account" }));
+  const feed = await source.fetchFeed(leererFilter);
+  ok(`C FSK ${stufe}: Feed hat ${erwartet} Inhalte (ist ${feed.length})`, feed.length === erwartet);
+  ok(`C FSK ${stufe}: nichts über der Stufe`, feed.every((i) => i.fsk <= stufe));
+  ok(`C FSK ${stufe}: Tatort (12) per ID ${stufe >= 12 ? "da" : "null"}`, ((await source.fetchItem(TATORT)) !== null) === stufe >= 12);
+  ok(`C FSK ${stufe}: Terra X (6) per ID ${stufe >= 6 ? "da" : "null"}`, ((await source.fetchItem(TERRA_X)) !== null) === stufe >= 6);
+}
+// Ein Filter-Override macht strenger: Konto 12, Filter 6 → keine 12er.
+const strenger = await source.fetchFeed({ ...leererFilter, fskOverride: 6 });
+ok("C Override 6 bei Konto 12: keine 12er", strenger.length === 3 && strenger.every((i) => i.fsk <= 6));
+
+if (fehler > 0) { console.error(`\n${fehler} Prüfung(en) fehlgeschlagen`); process.exit(1); }
+console.log("\nalle Prüfungen bestanden");
