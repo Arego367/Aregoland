@@ -571,7 +571,6 @@
       "title": "Ingen plats än",
       "body": "Välj ditt hem, ange en stad eller hämta ditt aktuella väder via GPS. Aregoland sparar inga platsdata på servern."
     },
-    "privacyNote": "Din plats stannar lokalt på din enhet. Förfrågningar går direkt till Open-Meteo, Aregolands server ser varken platsen eller din förfrågan.",
     "waterSection": "Vatten",
     "waveHeight": "Våghöjd",
     "waveDirection": "Vågriktning",
@@ -2439,7 +2438,6 @@
     "childLinkErrMaxParents": "Det här barnkontot har redan två vårdnadshavare. Ytterligare en koppling är inte möjlig.",
     "childLinkErrGeneric": "Kopplingen gick inte (fel {{status}}). Försök igen.",
     "recoveryDetected": "Återställningskod",
-    "recoveryDesc": "Den här QR-koden innehåller privata nycklar och används bara vid inställning av en ny enhet. Av säkerhetsskäl visas inte innehållet här.",
     "spaceInviteDetected": "Husinbjudan upptäckt",
     "spaceInviteConfirm": "Vill du gå med i huset «{{name}}»?",
     "spaceInviteConfirmNoName": "Vill du gå med i det här huset?",

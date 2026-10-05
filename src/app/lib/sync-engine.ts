@@ -187,8 +187,13 @@ export interface SyncedValueSpec {
   pot: SyncValuePot;
   /** Aktueller Wert (JSON-serialisierbar) oder null, wenn nicht gesetzt. */
   read(): unknown;
-  /** Wert lokal übernehmen — OHNE erneut zu broadcasten (Schleifen-Schutz). */
-  apply(value: unknown): void;
+  /**
+   * Wert lokal übernehmen — OHNE erneut zu broadcasten (Schleifen-Schutz).
+   * May return `false` = not stored on this device (store full/blocked): the
+   * engine then neither stamps nor acknowledges it, and the value comes again
+   * with the next sync. `true`/no return = taken.
+   */
+  apply(value: unknown): boolean | void;
   /**
    * localStorage-Schlüssel des LWW-Änderungs-Stempels (echter ÄNDERUNGS-Zeitpunkt,
    * nie der Abgleich-Zeitpunkt). Default: `aregoland_sync_at_<pot>`. Bestehende
@@ -843,9 +848,20 @@ function potSpecForValue(spec: SyncedValueSpec): SyncPotSpec<ValueItem> {
       }
       // lastValue VOR dem Anwenden setzen, damit das von apply() ausgelöste
       // Change-Event nicht sofort wieder zurück-broadcastet.
+      const lastBefore = lastValue.get(spec.pot);
       lastValue.set(spec.pot, serialize(item.value));
-      spec.apply(item.value);
-      setValueAt(spec, item.updatedAt || nowIso());
+      if (spec.apply(item.value) === false) {
+        // Not stored: no stamp, no acknowledgement — "not yet", it comes again.
+        if (lastBefore === undefined) lastValue.delete(spec.pot);
+        else lastValue.set(spec.pot, lastBefore);
+        valueDeferrals += 1;
+        return false;
+      }
+      // A merging apply may have offered its merged result back during the
+      // call (new, newer stamp) — keep that stamp instead of lowering it.
+      if (tsMs(readValueAt(spec)) < tsMs(item.updatedAt || nowIso())) {
+        setValueAt(spec, item.updatedAt || nowIso());
+      }
       spec.afterApply?.(item.value);
       return true;
     },

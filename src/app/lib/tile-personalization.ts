@@ -99,10 +99,34 @@ export async function getTileImage(id: DashboardTileId): Promise<string | null> 
   }
 }
 
-/** Alle vorhandenen Kachel-Bilder auf einmal — für das Dashboard-Rendern. */
-export async function getAllTileImages(): Promise<Partial<Record<DashboardTileId, string>>> {
+/**
+ * Alle vorhandenen Kachel-Bilder auf einmal — für das Dashboard-Rendern.
+ *
+ * 2942k: With `ids`, only these tiles are read (one transaction) — the start
+ * page passes the shown tiles that carry an image, so hidden tiles' images are
+ * not loaded on every image event.
+ */
+export async function getAllTileImages(
+  ids?: readonly DashboardTileId[],
+): Promise<Partial<Record<DashboardTileId, string>>> {
+  if (ids && ids.length === 0) return {};
   try {
     const db = await openDb();
+    if (ids) {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(IMAGE_STORE, "readonly");
+        const store = tx.objectStore(IMAGE_STORE);
+        const out: Partial<Record<DashboardTileId, string>> = {};
+        for (const id of new Set(ids)) {
+          const req = store.get(id);
+          req.onsuccess = () => {
+            if (typeof req.result === "string") out[id] = req.result;
+          };
+        }
+        tx.oncomplete = () => resolve(out);
+        tx.onerror = () => reject(tx.error);
+      });
+    }
     return await new Promise((resolve, reject) => {
       const tx = db.transaction(IMAGE_STORE, "readonly");
       const store = tx.objectStore(IMAGE_STORE);
@@ -150,20 +174,92 @@ export async function clearTileImage(id: DashboardTileId): Promise<void> {
   window.dispatchEvent(new CustomEvent(TILE_IMAGE_EVENT, { detail: { id } }));
 }
 
-/** Datei zu einer Daten-URL lesen. Wirft `not-an-image` / `too-large`. */
-export function readTileImageFile(file: File): Promise<string> {
+/**
+ * 2942k: Delete every stored tile image whose tile is not in `keep` — images
+ * left behind when the tile prefs were lost (cleared storage, reset on another
+ * path). Best effort; nothing to delete is no error.
+ */
+export async function pruneTileImages(keep: Iterable<DashboardTileId>): Promise<void> {
+  const keepSet = new Set<string>(keep);
+  let removed = false;
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(IMAGE_STORE, "readwrite");
+      const req = tx.objectStore(IMAGE_STORE).openCursor();
+      req.onsuccess = () => {
+        const cur = req.result;
+        if (!cur) return;
+        if (!keepSet.has(String(cur.key))) {
+          cur.delete();
+          removed = true;
+        }
+        cur.continue();
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    return;
+  }
+  if (removed) window.dispatchEvent(new CustomEvent(TILE_IMAGE_EVENT, { detail: {} }));
+}
+
+/**
+ * Longest edge of a stored tile image. A tile is at most a few hundred device
+ * pixels wide; anything above only costs IndexedDB space and decode time on
+ * every start-page render.
+ */
+export const TILE_IMAGE_MAX_EDGE = 512;
+
+function readAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
-    if (!file.type.startsWith("image/")) {
-      reject(new Error("not-an-image"));
-      return;
-    }
-    if (file.size > MAX_TILE_IMAGE_BYTES) {
-      reject(new Error("too-large"));
-      return;
-    }
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);
     reader.onerror = () => reject(reader.error ?? new Error("read-failed"));
     reader.readAsDataURL(file);
   });
+}
+
+/**
+ * Datei zu einer Daten-URL lesen. Wirft `not-an-image` / `too-large`.
+ *
+ * 2942k: The file is decoded before it is accepted — a file that only CLAIMS
+ * to be an image (wrong type, broken bytes) is rejected as `not-an-image`
+ * instead of becoming an empty tile. The decoded picture is drawn once into a
+ * canvas, at most {@link TILE_IMAGE_MAX_EDGE} on its longer edge, and stored
+ * from there: smaller, and without the photo's metadata (camera, place).
+ */
+export async function readTileImageFile(file: File): Promise<string> {
+  if (!file.type.startsWith("image/")) throw new Error("not-an-image");
+  if (file.size > MAX_TILE_IMAGE_BYTES) throw new Error("too-large");
+  const source = await readAsDataUrl(file);
+
+  const img = new Image();
+  img.src = source;
+  try {
+    await img.decode();
+  } catch {
+    throw new Error("not-an-image");
+  }
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  if (!w || !h) throw new Error("not-an-image");
+
+  const scale = Math.min(1, TILE_IMAGE_MAX_EDGE / Math.max(w, h));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(w * scale));
+  canvas.height = Math.max(1, Math.round(h * scale));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("not-an-image");
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  try {
+    // JPEG stays JPEG; everything else may carry transparency → WebP (the
+    // browser falls back to PNG where it cannot write WebP).
+    return file.type === "image/jpeg"
+      ? canvas.toDataURL("image/jpeg", 0.85)
+      : canvas.toDataURL("image/webp", 0.9);
+  } catch {
+    throw new Error("not-an-image");
+  }
 }

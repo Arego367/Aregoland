@@ -400,6 +400,22 @@ const setzeOnline = (wert) =>
   lage.gesperrt = true;
   ok(land() === "calendar",
     "With the app lock active the notification target must not be fetched ahead (as in App.tsx)");
+
+  // 2942ac: a landing screen this account does not get (tile gate) is not
+  // fetched ahead — a chunk above the device's level must not even be loaded.
+  const geholt = [];
+  const ziel = { screen: "discover", erlaubt: false };
+  const preload = drive(cut(CHUNKS, "preloadLandingScreen").text, {
+    landingScreen: () => ziel.screen,
+    preloadScreen: (screen) => geholt.push(screen),
+  }, { strict: true }).value;
+  preload(() => ziel.erlaubt);
+  ok(geholt.length === 0, "preloadLandingScreen fetched a screen the tile gate refuses");
+  ziel.erlaubt = true;
+  preload(() => ziel.erlaubt);
+  ok(geholt.join() === "discover", "counter-probe: preloadLandingScreen fetches a reachable screen");
+  ok(/preloadLandingScreen\(isTileReachable\)/.test(lies("src/main-app.tsx")),
+    "main-app.tsx must hand the tile gate (isTileReachable) to preloadLandingScreen");
 }
 
 // ===== 6. Selbstheilung, wenn ein Stueck nicht mehr da ist ==================

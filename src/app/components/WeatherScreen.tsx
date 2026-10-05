@@ -57,7 +57,6 @@ import {
   type WeatherValueId,
   loadWeatherView,
   loadLocations,
-  saveLocations,
   getActiveLocationId,
   setActiveLocationId,
   addLocation,
@@ -80,9 +79,14 @@ import {
   getCurrentPosition,
   locationErrorKey,
   startPolling,
-  stopAllPolling,
-  weatherCodeLabel,
+  syncWeatherWidgetOnce,
+  weatherCodeLabelKey,
   weatherCodeEmoji,
+  upcomingHours,
+  isSnapshotStale,
+  placeToday,
+  isRateLimited,
+  locationDisplayName,
   uvIndexLevel,
   moonPhaseForDate,
   moonPhaseEmoji,
@@ -136,27 +140,16 @@ function formatClock(iso: string): string {
   }
 }
 
+/**
+ * Weekday of a calendar date `YYYY-MM-DD`. Read as that date in UTC and
+ * formatted in UTC — `new Date('YYYY-MM-DD')` is UTC midnight, which device
+ * time west of UTC shows as the day before.
+ */
 function formatWeekday(iso: string): string {
-  try {
-    const d = new Date(iso);
-    return d.toLocaleDateString(appLocale(), { weekday: 'short' });
-  } catch {
-    return iso;
-  }
-}
-
-function isToday(iso: string): boolean {
-  try {
-    const d = new Date(iso);
-    const now = new Date();
-    return (
-      d.getFullYear() === now.getFullYear() &&
-      d.getMonth() === now.getMonth() &&
-      d.getDate() === now.getDate()
-    );
-  } catch {
-    return false;
-  }
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!m) return iso;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.toLocaleDateString(appLocale(), { weekday: 'short', timeZone: 'UTC' });
 }
 
 export default function WeatherScreen({
@@ -188,6 +181,8 @@ export default function WeatherScreen({
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searchKind, setSearchKind] = useState<'home' | 'manual'>('manual');
   const searchAbortRef = useRef<AbortController | null>(null);
+  const [gpsBusy, setGpsBusy] = useState(false);
+  const gpsBusyRef = useRef(false);
 
   // Aufgabe 1321 / 1326 — welche Werte der Nutzer sehen will und in welcher
   // Reihenfolge. Wird seit 1326 ausschließlich im Startbildschirm-Settings
@@ -199,6 +194,18 @@ export default function WeatherScreen({
     () => locations.find((l) => l.id === activeId) ?? locations[0] ?? null,
     [locations, activeId],
   );
+  // The fetch effects follow the PLACE, not the object: any locations/active
+  // event recreates `active`, and refetching for the same place doubled every
+  // request.
+  const activeKey = active ? `${active.id}|${active.latitude}|${active.longitude}` : '';
+  const activeRef = useRef(active);
+  activeRef.current = active;
+
+  // A widget placed after the last push shows „Standort wählen" and opens this
+  // screen — hand it the active location now.
+  useEffect(() => {
+    syncWeatherWidgetOnce();
+  }, []);
 
   // Lokalen State mit Storage-Events synchron halten.
   useEffect(() => {
@@ -221,71 +228,76 @@ export default function WeatherScreen({
     };
   }, [deviceId]);
 
-  // Snapshot für aktiven Standort laden — aus Cache und frisch.
+  // Snapshot für aktiven Standort laden — aus Cache und frisch. Switching the
+  // place aborts the old fetches: a slower answer for A must not land in B's
+  // tab, and A's end must not clear B's spinner.
   useEffect(() => {
-    if (!active) {
+    const loc = activeRef.current;
+    if (!loc) {
       setSnapshot(null);
       setAirSnapshot(null);
       setMarineSnapshot(null);
       setClimateSnapshot(null);
       setClimateError(null);
+      setLoading(false);
       return;
     }
-    const cached = loadCachedSnapshot(active.id);
-    setSnapshot(cached);
-    const cachedAir = loadCachedAirQuality(active.id);
-    setAirSnapshot(cachedAir);
-    const cachedMarine = loadCachedMarine(active.id);
-    setMarineSnapshot(cachedMarine);
-    const cachedClimate = loadCachedClimate(active.id);
-    setClimateSnapshot(cachedClimate);
+    const ctrl = new AbortController();
+    const live = () => !ctrl.signal.aborted;
+    setSnapshot(loadCachedSnapshot(loc.id));
+    setAirSnapshot(loadCachedAirQuality(loc.id));
+    setMarineSnapshot(loadCachedMarine(loc.id));
+    setClimateSnapshot(loadCachedClimate(loc.id));
     setClimateError(null);
     setError(null);
     setLoading(true);
-    refreshLocation(active)
-      .then((snap) => setSnapshot(snap))
+    refreshLocation(loc, ctrl.signal)
+      .then((snap) => { if (live()) setSnapshot(snap); })
       // Der rohe Fehlertext des Netz-Stacks („Failed to fetch", „NetworkError
       // when attempting to fetch resource") stand hier bisher unübersetzt in der
       // roten Box. Ein englischer Technik-Satz sagt dem Nutzer nichts darüber,
       // was gerade nicht geht und was er tun kann (P14, A15) — also ein eigener
       // Satz. Die Ursache bleibt im Log; nur der Bildschirm spricht Deutsch.
       .catch((err) => {
+        if (!live()) return;
         console.warn('[weather] forecast refresh failed', err);
         setError(t('weather.loadFailed'));
       })
-      .finally(() => setLoading(false));
-    refreshAirQuality(active)
-      .then((snap) => setAirSnapshot(snap))
-      .catch((err) => console.warn('[weather] air-quality load failed', err));
-    refreshMarine(active)
-      .then((snap) => setMarineSnapshot(snap))
-      .catch((err) => console.warn('[weather] marine load failed', err));
-    startPolling(active.id);
+      .finally(() => { if (live()) setLoading(false); });
+    refreshAirQuality(loc, ctrl.signal)
+      .then((snap) => { if (live()) setAirSnapshot(snap); })
+      .catch((err) => { if (live()) console.warn('[weather] air-quality load failed', err); });
+    refreshMarine(loc, ctrl.signal)
+      .then((snap) => { if (live()) setMarineSnapshot(snap); })
+      .catch((err) => { if (live()) console.warn('[weather] marine load failed', err); });
+    // The fetches above are this place's first tick — the poller only keeps it
+    // fresh from here on, and stops when the screen shows another place.
+    const releasePolling = startPolling(loc.id, { immediate: false });
     const onSnapshotChange = (e: Event) => {
       const ev = e as CustomEvent<{ locationId: string }>;
-      if (ev.detail?.locationId === active.id) {
-        const fresh = loadCachedSnapshot(active.id);
+      if (ev.detail?.locationId === loc.id) {
+        const fresh = loadCachedSnapshot(loc.id);
         if (fresh) setSnapshot(fresh);
       }
     };
     const onAirChange = (e: Event) => {
       const ev = e as CustomEvent<{ locationId: string }>;
-      if (ev.detail?.locationId === active.id) {
-        const fresh = loadCachedAirQuality(active.id);
+      if (ev.detail?.locationId === loc.id) {
+        const fresh = loadCachedAirQuality(loc.id);
         if (fresh) setAirSnapshot(fresh);
       }
     };
     const onMarineChange = (e: Event) => {
       const ev = e as CustomEvent<{ locationId: string }>;
-      if (ev.detail?.locationId === active.id) {
-        const fresh = loadCachedMarine(active.id);
+      if (ev.detail?.locationId === loc.id) {
+        const fresh = loadCachedMarine(loc.id);
         if (fresh) setMarineSnapshot(fresh);
       }
     };
     const onClimateChange = (e: Event) => {
       const ev = e as CustomEvent<{ locationId: string }>;
-      if (ev.detail?.locationId === active.id) {
-        const fresh = loadCachedClimate(active.id);
+      if (ev.detail?.locationId === loc.id) {
+        const fresh = loadCachedClimate(loc.id);
         if (fresh) setClimateSnapshot(fresh);
       }
     };
@@ -294,35 +306,56 @@ export default function WeatherScreen({
     window.addEventListener('aregoland-marine-snapshot-changed', onMarineChange);
     window.addEventListener('aregoland-climate-snapshot-changed', onClimateChange);
     return () => {
+      ctrl.abort();
+      releasePolling();
       window.removeEventListener('aregoland-weather-snapshot-changed', onSnapshotChange);
       window.removeEventListener('aregoland-air-snapshot-changed', onAirChange);
       window.removeEventListener('aregoland-marine-snapshot-changed', onMarineChange);
       window.removeEventListener('aregoland-climate-snapshot-changed', onClimateChange);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active]);
+  }, [activeKey]);
 
-  // Klima-Daten holen wenn die Sektion erstmals geöffnet wird und der Cache
-  // leer/abgelaufen ist. Antwort ist groß (~5 MB), daher kein Polling, keine
-  // Hintergrund-Vorab-Anfrage — explizit nutzergetriggert.
+  // Klima-Daten holen wenn die Sektion geöffnet ist und der Cache des
+  // angezeigten Orts leer/abgelaufen ist. Antwort ist groß (~5–8 MB), daher
+  // kein Polling, keine Hintergrund-Vorab-Anfrage — nur bei offener Sektion.
+  // Keyed on the place: switching A → B with the section open fetches B and
+  // aborts A (A's late answer must not show under B).
   useEffect(() => {
-    if (!active || !climateOpen) return;
-    if (climateLoading) return;
-    if (isClimateFresh(climateSnapshot)) return;
+    const loc = activeRef.current;
+    if (!loc || !climateOpen) {
+      setClimateLoading(false);
+      return;
+    }
+    if (isClimateFresh(loadCachedClimate(loc.id))) {
+      setClimateLoading(false);
+      return;
+    }
+    const ctrl = new AbortController();
     setClimateLoading(true);
     setClimateError(null);
-    refreshClimate(active)
-      .then((snap) => setClimateSnapshot(snap))
-      .catch((err) => setClimateError(err instanceof Error ? err.message : String(err)))
-      .finally(() => setClimateLoading(false));
+    refreshClimate(loc, ctrl.signal)
+      .then((snap) => { if (!ctrl.signal.aborted) setClimateSnapshot(snap); })
+      .catch((err) => {
+        if (ctrl.signal.aborted) return;
+        // The cause goes to the log; the screen names only what the user can
+        // act on (rate limit = later), never the raw „Climate HTTP 500".
+        console.warn('[weather] climate load failed', err);
+        setClimateError(t(isRateLimited(err) ? 'weather.climateRateLimited' : 'weather.climateError'));
+      })
+      .finally(() => { if (!ctrl.signal.aborted) setClimateLoading(false); });
+    return () => ctrl.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, climateOpen]);
-
-  useEffect(() => () => stopAllPolling(), []);
+  }, [activeKey, climateOpen]);
 
   // Such-Eingabe mit Debounce.
   useEffect(() => {
     if (!searchOpen || !searchQuery.trim()) {
+      // An emptied field also ends a search still in flight — its hits would
+      // otherwise land under the empty field.
+      searchAbortRef.current?.abort();
+      searchAbortRef.current = null;
+      setSearching(false);
       setSearchResults([]);
       setSearchError(null);
       return;
@@ -334,10 +367,10 @@ export default function WeatherScreen({
       setSearching(true);
       setSearchError(null);
       try {
-        const results = await geocode(searchQuery.trim(), ctrl.signal);
-        setSearchResults(results);
+        const results = await geocode(searchQuery.trim(), ctrl.signal, appLocale());
+        if (!ctrl.signal.aborted) setSearchResults(results);
       } catch (err) {
-        if ((err as { name?: string }).name !== 'AbortError') {
+        if (!ctrl.signal.aborted) {
           // Vorher blieb die Liste hier still leer — und die Anzeige sagte
           // „Keine Treffer". Das ist nicht bloss karg, es ist falsch: der Ort
           // existiert, nur die Anfrage kam nicht durch. Ein „geht nicht" ohne
@@ -347,7 +380,9 @@ export default function WeatherScreen({
           setSearchError(t('weather.searchFailed'));
         }
       } finally {
-        setSearching(false);
+        // Only the newest search ends the spinner — an aborted older one would
+        // flash „keine Treffer" while the new one is still running.
+        if (searchAbortRef.current === ctrl) setSearching(false);
       }
     }, 300);
     return () => window.clearTimeout(handle);
@@ -372,20 +407,36 @@ export default function WeatherScreen({
       longitude: hit.longitude,
       timezone: hit.timezone,
     });
+    if (!entry) {
+      // Not stored on this device — say so in the search window instead of
+      // selecting an entry that is not there.
+      setSearchError(t('weather.saveFailed'));
+      return;
+    }
     setActiveLocationId(entry.id);
     setSearchOpen(false);
   };
 
   const addLocationByGps = async () => {
+    // One request at a time — a double tap started two native requests.
+    if (gpsBusyRef.current) return;
+    gpsBusyRef.current = true;
+    setGpsBusy(true);
+    setError(null);
     try {
       const pos = await getCurrentPosition();
+      // The GPS entry stores no name: it is translated at render time.
       const entry = addLocation({
         kind: 'gps',
-        name: t('weather.gpsLocationName'),
+        name: '',
         shortLabel: undefined,
         latitude: pos.coords.latitude,
         longitude: pos.coords.longitude,
       });
+      if (!entry) {
+        setError(t('weather.saveFailed'));
+        return;
+      }
       setActiveLocationId(entry.id);
     } catch (err) {
       // P14: der Grund steht dort, wo es nicht ging — und sagt, wer ihn
@@ -393,6 +444,9 @@ export default function WeatherScreen({
       // Anbieter = wir).
       setError(t(locationErrorKey(err)));
       console.warn('[weather] gps failed', err);
+    } finally {
+      gpsBusyRef.current = false;
+      setGpsBusy(false);
     }
   };
 
@@ -465,7 +519,7 @@ export default function WeatherScreen({
                     className={`flex items-center gap-2 ps-3 pe-2 py-2 rounded-s-xl text-sm font-medium min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${isActive ? '' : 'hover:bg-surface-2'}`}
                   >
                     <Icon size={16} aria-hidden="true" />
-                    <span>{loc.name}</span>
+                    <span>{locationDisplayName(loc, t)}</span>
                   </button>
                   <button
                     onClick={(e) => {
@@ -530,12 +584,12 @@ export default function WeatherScreen({
                 <MapPin size={18} aria-hidden="true" />
                 {t('weather.addByCity')}
               </Button>
-              <Button variant="secondary" onClick={() => void addLocationByGps()} block className="text-fg">
+              <Button variant="secondary" onClick={() => void addLocationByGps()} disabled={gpsBusy} block className="text-fg">
                 <Locate size={18} aria-hidden="true" />
                 {t('weather.useGps')}
               </Button>
             </div>
-            <p className="text-xs text-fg-muted mt-6 leading-relaxed">{t('weather.privacyNote')}</p>
+            <p className="text-xs text-fg-muted mt-6 leading-relaxed">{t('weather.privacyNoteSync')}</p>
           </div>
         )}
 
@@ -790,11 +844,6 @@ export default function WeatherScreen({
   );
 }
 
-// Hilfs-API für andere Module (z.B. Dashboard-Mini-Anzeige): die Liste ist
-// hier nicht relevant; wir re-exportieren nichts, damit der Bundle-Pfad klein
-// bleibt. Konsumenten ziehen die Lib-Helfer direkt aus '@/app/lib/weather'.
-export { saveLocations };
-
 // ── Wert-Renderer (Aufgabe 1321) ───────────────────────────────────────────
 // Jeder Wetter-Wert ist eine eigene Karte. Der Wetter-Screen iteriert über die
 // Nutzer-konfigurierte Reihenfolge und ruft pro Eintrag die passende Render-
@@ -837,14 +886,18 @@ function renderCurrent({
   loading: boolean;
   t: T;
 }): ReactNode {
+  const name = locationDisplayName(active, t);
+  // Days offline must not pass as „now": an old stand is dimmed and says when
+  // it is from (with the date once it is not from today).
+  const stale = snapshot ? isSnapshotStale(snapshot) : false;
   return (
     <section
-      aria-label={t('weather.currentLabel', { name: active.name })}
+      aria-label={t('weather.currentLabel', { name })}
       className="rounded-2xl bg-accent-soft border border-line p-6 mb-3"
     >
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <h2 className="text-lg font-bold text-fg truncate">{active.name}</h2>
+          <h2 className="text-lg font-bold text-fg truncate">{name}</h2>
           {active.shortLabel && (
             <p className="text-xs text-fg-muted truncate">{active.shortLabel}</p>
           )}
@@ -857,11 +910,11 @@ function renderCurrent({
       </div>
       {snapshot ? (
         <>
-          <p className="text-5xl font-extrabold text-fg mt-3">
+          <p className={`text-5xl font-extrabold text-fg mt-3 ${stale ? 'opacity-60' : ''}`}>
             {Math.round(snapshot.current.temperature)}°
           </p>
           <p className="text-sm text-fg-muted mt-1">
-            {weatherCodeLabel(snapshot.current.weatherCode)} ·{' '}
+            {t(weatherCodeLabelKey(snapshot.current.weatherCode))} ·{' '}
             {t('weather.wind', { speed: Math.round(snapshot.current.windSpeed) })} ·{' '}
             {t('weather.humidityValue', { percent: Math.round(snapshot.current.humidity) })}
           </p>
@@ -886,13 +939,16 @@ function renderCurrent({
               </p>
             );
           })()}
-          <p className="text-[10px] text-fg-muted mt-3">
-            {t('weather.lastUpdate', {
-              time: new Date(snapshot.fetchedAt).toLocaleTimeString(appLocale(), {
-                hour: '2-digit',
-                minute: '2-digit',
-              }),
-            })}
+          <p className={`mt-3 ${stale ? 'text-xs font-semibold text-fg' : 'text-[10px] text-fg-muted'}`}>
+            {(() => {
+              const at = new Date(snapshot.fetchedAt);
+              const time = at.toLocaleTimeString(appLocale(), { hour: '2-digit', minute: '2-digit' });
+              if (at.toDateString() === new Date().toDateString()) {
+                return t(stale ? 'weather.staleSince' : 'weather.lastUpdate', { time });
+              }
+              const date = at.toLocaleDateString(appLocale(), { weekday: 'short', day: 'numeric', month: 'short' });
+              return t(stale ? 'weather.staleSinceDate' : 'weather.lastUpdateDate', { date, time });
+            })()}
           </p>
         </>
       ) : (
@@ -1041,7 +1097,10 @@ function renderAirQuality({
   t: T;
 }): ReactNode {
   const aqi = airSnapshot.current.europeanAqi;
+  // No index sent = no bar: a missing value shown as 0 would read „gut".
+  if (aqi === null) return null;
   const level = aqiLevel(aqi);
+  const micro = (v: number | null) => (v === null ? '—' : `${v.toFixed(1)} µg/m³`);
   return (
     <section
       aria-label={t('weather.airQuality')}
@@ -1070,21 +1129,13 @@ function renderAirQuality({
       >
         <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
           <dt className="text-fg-muted">{t('weather.pm25')}</dt>
-          <dd className="text-fg text-end tabular-nums">
-            {airSnapshot.current.pm2_5.toFixed(1)} µg/m³
-          </dd>
+          <dd className="text-fg text-end tabular-nums">{micro(airSnapshot.current.pm2_5)}</dd>
           <dt className="text-fg-muted">{t('weather.pm10')}</dt>
-          <dd className="text-fg text-end tabular-nums">
-            {airSnapshot.current.pm10.toFixed(1)} µg/m³
-          </dd>
+          <dd className="text-fg text-end tabular-nums">{micro(airSnapshot.current.pm10)}</dd>
           <dt className="text-fg-muted">{t('weather.no2')}</dt>
-          <dd className="text-fg text-end tabular-nums">
-            {airSnapshot.current.nitrogenDioxide.toFixed(1)} µg/m³
-          </dd>
+          <dd className="text-fg text-end tabular-nums">{micro(airSnapshot.current.nitrogenDioxide)}</dd>
           <dt className="text-fg-muted">{t('weather.o3')}</dt>
-          <dd className="text-fg text-end tabular-nums">
-            {airSnapshot.current.ozone.toFixed(1)} µg/m³
-          </dd>
+          <dd className="text-fg text-end tabular-nums">{micro(airSnapshot.current.ozone)}</dd>
         </dl>
       </CollapsibleSection>
     </section>
@@ -1133,7 +1184,7 @@ function renderPollen({
               />
               <span className="text-fg-muted flex-1">{t(`weather.pollenLevel.${lvl}`)}</span>
               <span className="text-fg-muted tabular-nums shrink-0">
-                {Math.round(current)} <span className="text-fg-muted">grains/m³</span>
+                {t('weather.pollenValue', { value: Math.round(current) })}
               </span>
             </li>
           );
@@ -1188,7 +1239,9 @@ function renderMarine({
         {sst !== null && (
           <>
             <dt className="text-fg-muted">{t('weather.seaSurfaceTemperature')}</dt>
-            <dd className="text-fg text-end tabular-nums">{sst.toFixed(1)} °C</dd>
+            <dd className="text-fg text-end tabular-nums">
+              {t('weather.seaSurfaceTemperatureValue', { c: sst.toFixed(1) })}
+            </dd>
           </>
         )}
       </dl>
@@ -1285,20 +1338,16 @@ function renderHourly({
   snapshot: WeatherSnapshot;
   t: T;
 }): ReactNode {
-  const now = Date.now();
-  const items: { idx: number; iso: string }[] = [];
-  for (let i = 0; i < snapshot.hourly.time.length; i++) {
-    const iso = snapshot.hourly.time[i];
-    const tMs = new Date(iso).getTime();
-    if (tMs < now - 60 * 60 * 1000) continue;
-    items.push({ idx: i, iso });
-    if (items.length >= 24) break;
-  }
+  // The stamps are the place's local time without offset — `upcomingHours`
+  // reads them through the place's UTC offset, so a device in another time
+  // zone gets the right next 24 hours (`new Date(iso)` read device time).
+  const items = upcomingHours(snapshot, 24).map((h) => ({ idx: h.index, iso: h.iso, isDay: h.isDay }));
+  if (items.length === 0) return null;
   return (
     <section aria-label={t('weather.hourly')} className="mb-3">
       <h3 className="text-sm font-semibold text-fg-muted mb-2 px-1">{t('weather.hourly')}</h3>
       <div className="flex gap-2 overflow-x-auto pb-2">
-        {items.map(({ idx, iso }) => {
+        {items.map(({ idx, iso, isDay }) => {
           const prob = snapshot.hourly.precipitationProbability[idx] ?? 0;
           const rainMm = snapshot.hourly.precipitation[idx] ?? 0;
           const snowCm = snapshot.hourly.snowfall[idx] ?? 0;
@@ -1309,7 +1358,7 @@ function renderHourly({
             >
               <span className="text-[11px] text-fg-muted">{formatHour(iso)}</span>
               <span className="text-xl" aria-hidden="true">
-                {weatherCodeEmoji(snapshot.hourly.weatherCode[idx] ?? 0)}
+                {weatherCodeEmoji(snapshot.hourly.weatherCode[idx] ?? 0, isDay)}
               </span>
               <span className="text-sm font-semibold text-fg">
                 {Math.round(snapshot.hourly.temperature[idx] ?? 0)}°
@@ -1355,6 +1404,8 @@ function renderWeekly({
   snapshot: WeatherSnapshot;
   t: T;
 }): ReactNode {
+  // „Heute" is today AT THE PLACE, not on the device.
+  const today = placeToday(snapshot);
   return (
     <section aria-label={t('weather.weekly')} className="mb-3">
       <h3 className="text-sm font-semibold text-fg-muted mb-2 px-1">{t('weather.weekly')}</h3>
@@ -1362,13 +1413,13 @@ function renderWeekly({
         {snapshot.daily.time.map((iso, idx) => (
           <div key={iso} className="flex items-center gap-3 px-4 py-3">
             <span className="text-sm font-medium text-fg-muted w-16 shrink-0">
-              {isToday(iso) ? t('weather.today') : formatWeekday(iso)}
+              {iso === today ? t('weather.today') : formatWeekday(iso)}
             </span>
             <span className="text-xl shrink-0" aria-hidden="true">
               {weatherCodeEmoji(snapshot.daily.weatherCode[idx] ?? 0)}
             </span>
             <span className="flex-1 text-xs text-fg-muted truncate">
-              {weatherCodeLabel(snapshot.daily.weatherCode[idx] ?? 0)}
+              {t(weatherCodeLabelKey(snapshot.daily.weatherCode[idx] ?? 0))}
             </span>
             {(snapshot.daily.precipitationProbabilityMax[idx] ?? 0) >= 10 && (
               <span className="text-xs text-accent shrink-0">
@@ -1434,9 +1485,7 @@ function renderClimate({
             <p className="text-sm text-fg-muted">{t('weather.climateLoading')}</p>
           )}
           {climateError && !climateSnapshot && (
-            <p className="text-sm text-danger">
-              {t('weather.climateError')}: {climateError}
-            </p>
+            <p className="text-sm text-danger">{climateError}</p>
           )}
           {climateSnapshot && (
             <ClimateBody
@@ -1589,12 +1638,13 @@ interface ChartProps {
 }
 
 function ClimateLineChart({ points, unit, tone, ariaLabel, highlightFrom }: ChartProps) {
+  const { t } = useTranslation();
   const color = CHART_LINE[tone];
   const valid = points.filter((p) => Number.isFinite(p.y));
   if (valid.length < 2) {
     return (
       <p className="text-xs text-fg-muted italic">
-        — keine Daten —
+        {t('weather.climateNoData')}
       </p>
     );
   }

@@ -683,8 +683,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
 
     showAppToast({
       text: msg.role === 'parent'
-        ? 'Kind erfolgreich verknüpft'
-        : 'Du wurdest mit einem Elternteil verknüpft',
+        ? i18n.t('guardianNotice.childLinkedParent')
+        : i18n.t('guardianNotice.childLinkedChild'),
       type: 'success',
       durationMs: 4000,
     });

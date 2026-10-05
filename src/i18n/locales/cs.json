@@ -571,7 +571,6 @@
       "title": "Zatím žádná poloha",
       "body": "Vyber svůj domov, zadej město nebo si stáhni aktuální počasí přes GPS. Aregoland neukládá polohová data na serveru."
     },
-    "privacyNote": "Tvoje poloha zůstává lokálně na tvém zařízení. Požadavky jdou přímo na Open-Meteo, server Aregoland nevidí ani místo, ani tvůj požadavek.",
     "waterSection": "Voda",
     "waveHeight": "Výška vln",
     "waveDirection": "Směr vln",
@@ -2439,7 +2438,6 @@
     "childLinkErrMaxParents": "Tento dětský účet má už dva opatrovníky. Další propojení není možné.",
     "childLinkErrGeneric": "Propojení se nepodařilo (chyba {{status}}). Zkus to prosím znovu.",
     "recoveryDetected": "Obnovovací kód",
-    "recoveryDesc": "Tento QR kód obsahuje soukromé klíče a používá se jen při nastavování nového zařízení. Z bezpečnostních důvodů se zde obsah nezobrazuje.",
     "spaceInviteDetected": "Rozpoznána pozvánka do domu",
     "spaceInviteConfirm": "Chceš se připojit k domu «{{name}}»?",
     "spaceInviteConfirmNoName": "Chceš se připojit k tomuto domu?",

@@ -1,4 +1,21 @@
 {
+  "bootProblem": {
+    "corruptTitle": "Dein Konto auf diesem Gerät lässt sich nicht lesen",
+    "corruptBody": "Die gespeicherte Identität dieses Geräts ist beschädigt. Gelöscht wurde nichts, und es wurde kein neues Konto darüber angelegt — eine Kopie liegt unverändert auf dem Gerät. Tippe auf „Erneut versuchen“. Hilft das nicht, kannst du die Daten auf diesem Gerät löschen und neu anfangen; deine anderen Geräte behalten ihre Daten.",
+    "storageFullTitle": "Der Speicher ist voll",
+    "storageFullBody": "Aregoland konnte dein Konto auf diesem Gerät nicht anlegen, weil kein Platz mehr frei ist. Schaff Platz, zum Beispiel indem du die Daten anderer Websites oder Apps löschst, und tippe auf „Erneut versuchen“.",
+    "storageBlockedTitle": "Dieser Browser lässt nichts speichern",
+    "storageBlockedBody": "Aregoland konnte dein Konto auf diesem Gerät nicht anlegen, weil der Browser das Speichern sperrt. Prüfe, ob du ein privates Fenster benutzt oder ob Seiten-Daten gesperrt sind, und tippe auf „Erneut versuchen“.",
+    "noSecureContextTitle": "Diese Verbindung ist nicht sicher genug",
+    "noSecureContextBody": "Aregoland kann hier keine Schlüssel erzeugen: Der Browser erlaubt das nur über eine sichere Verbindung (https). Öffne Aregoland über https://.",
+    "otherTitle": "Dein Konto konnte nicht angelegt werden",
+    "otherBody": "Beim Anlegen deines Kontos auf diesem Gerät ist etwas schiefgegangen. Gelöscht wurde nichts. Tippe auf „Erneut versuchen“.",
+    "linkPendingTitle": "Die Verknüpfung dieses Geräts ist noch offen",
+    "linkPendingBody": "Dieses Gerät wurde gerade mit einem Konto verknüpft, aber die Antwort des Servers ist nicht angekommen. Angelegt oder gelöscht wurde nichts. Sobald eine Verbindung steht, tippe auf „Erneut versuchen“.",
+    "linkRefusedTitle": "Dieses Gerät wurde nicht verknüpft",
+    "linkRefusedBody": "Der Server kennt die Verknüpfung dieses Geräts mit dem Konto nicht. Du kannst es noch einmal versuchen oder hier mit einem neuen, leeren Konto anfangen und das Gerät danach erneut hinzufügen. Auf deinen anderen Geräten ändert sich nichts.",
+    "startFreshAction": "Mit neuem Konto anfangen"
+  },
   "storage": {
     "writeBlockedBody": "Dein Browser lässt uns auf diesem Gerät nichts speichern. Prüfe, ob du ein privates Fenster benutzt oder ob Seiten-Daten gesperrt sind.",
     "writeFullAction": "Speicher"
@@ -226,6 +243,9 @@
     "weatherTeaserHint": "Standort wählen",
     "weatherAriaSetup": "Wetter öffnen — Standort wählen",
     "weatherAriaWithData": "Wetter in {{city}} öffnen, aktuell {{temp}} Grad",
+    "weatherAriaStale": "Wetter in {{city}} öffnen, zuletzt {{temp}} Grad, Stand {{when}}",
+    "weatherStaleCity": "{{city}} · Stand {{when}}",
+    "noTilesHint": "Alle Kacheln sind ausgeblendet. Unter Einstellungen → Startseite kannst du sie wieder einblenden.",
     "unreadAria": "{{count}} ungelesene Nachrichten",
     "kreis": "Kreis",
     "diary": "Tagebuch"
@@ -843,6 +863,7 @@
     "searching": "Suche läuft …",
     "noMatches": "Ort nicht gefunden. Probier einen Ortsteil oder einen Nachbarort.",
     "searchFailed": "Die Ortssuche war nicht erreichbar. Prüf deine Verbindung und versuch es gleich noch einmal.",
+    "saveFailed": "Der Standort konnte auf diesem Gerät nicht gespeichert werden, weil sein Speicher voll oder gesperrt ist.",
     "loadFailed": "Das Wetter für diesen Ort war gerade nicht abrufbar. Prüf deine Verbindung — angezeigt wird so lange der zuletzt geladene Stand.",
     "searchSourceNote": "Suche über Open-Meteo · keine Anmeldung, keine Werbung.",
     "hourly": "Stunden-Verlauf",
@@ -851,6 +872,24 @@
     "loading": "Wird geladen …",
     "noData": "Noch keine Wetterdaten — Standort wird abgefragt.",
     "lastUpdate": "Aktualisiert um {{time}}",
+    "lastUpdateDate": "Aktualisiert am {{date}} um {{time}}",
+    "staleSince": "Stand von {{time}} — gerade keine neueren Daten",
+    "staleSinceDate": "Stand vom {{date}}, {{time}} — gerade keine neueren Daten",
+    "code": {
+      "clear": "Klar",
+      "mainlyClear": "Heiter",
+      "partlyCloudy": "Wolkig",
+      "overcast": "Bedeckt",
+      "fog": "Nebel",
+      "drizzle": "Nieselregen",
+      "rain": "Regen",
+      "snow": "Schnee",
+      "rainShowers": "Regenschauer",
+      "snowShowers": "Schneeschauer",
+      "thunderstorm": "Gewitter",
+      "thunderstormHail": "Gewitter mit Hagel",
+      "unknown": "Wetter"
+    },
     "wind": "Wind {{speed}} km/h",
     "humidityValue": "Luftfeuchte {{percent}} %",
     "cloudCover": "Bewölkung",
@@ -930,6 +969,7 @@
     "no2": "Stickstoffdioxid",
     "o3": "Ozon",
     "pollenTitle": "Pollen heute",
+    "pollenValue": "{{value}} Pollen/m³",
     "pollen": {
       "alder": "Erle",
       "birch": "Birke",
@@ -949,12 +989,13 @@
       "title": "Noch kein Standort",
       "body": "Wähle deine Heimat, gib eine Stadt ein oder hole dein aktuelles Wetter per GPS. Aregoland speichert keine Standort-Daten auf dem Server."
     },
-    "privacyNote": "Dein Standort bleibt lokal auf deinem Gerät. Anfragen gehen direkt an Open-Meteo, der Aregoland-Server sieht weder den Ort noch deine Anfrage.",
+    "privacyNoteSync": "Deine Standorte bleiben auf deinen Geräten. Heimat und von Hand gesuchte Städte gehen Ende-zu-Ende verschlüsselt nur zwischen deinen eigenen Geräten hin und her, der GPS-Standort bleibt auf diesem Gerät. Für die Vorhersage gehen die Koordinaten direkt an Open-Meteo — der Aregoland-Server sieht weder deine Orte noch deine Anfragen.",
     "waterSection": "Wasser",
     "waveHeight": "Wellenhöhe",
     "waveDirection": "Wellen-Richtung",
     "wavePeriod": "Wellen-Periode",
     "seaSurfaceTemperature": "Wassertemperatur",
+    "seaSurfaceTemperatureValue": "{{c}} °C",
     "tideTitle": "Gezeiten",
     "tide": {
       "high": "Hochwasser",
@@ -977,6 +1018,8 @@
     "climateIntro": "Langfristige Daten von 1950 bis 2050. Tippen zum Aufklappen.",
     "climateLoading": "Klima-Daten werden geholt — das kann einen Moment dauern.",
     "climateError": "Klima-Daten konnten nicht geladen werden",
+    "climateRateLimited": "Der Wetterdienst hat gerade zu viele Anfragen und lehnt die Klima-Daten ab. Klapp den Bereich in ein paar Minuten noch einmal auf.",
+    "climateNoData": "— keine Daten —",
     "climateHistoryTitle": "Durchschnitts-Temperatur pro Jahrzehnt",
     "climateHistoryNote": "Hier im Ort: 1980 lag der Schnitt bei {{from}} °C, 2010 schon bei {{to}} °C — das sind {{delta}} °C mehr.",
     "climatePrecipTitle": "Jahres-Niederschlag (Schnitt pro Jahrzehnt, mm)",
@@ -3987,7 +4030,6 @@
     "childLinkErrSignature": "Die Unterschrift zu dieser Bitte passt nicht. Sie kommt nicht von dem Gerät, das sie behauptet — bestätige sie nicht. Bitte das Kind, es noch einmal zu versuchen.",
     "childLinkErrGeneric": "Die Verknüpfung hat nicht geklappt (Fehler {{status}}). Bitte versuche es noch einmal.",
     "recoveryDetected": "Wiederherstellungs-Code",
-    "recoveryDesc": "Dieser QR-Code enthält private Schlüssel und wird nur beim Einrichten eines neuen Geräts verwendet. Aus Sicherheitsgründen wird der Inhalt hier nicht angezeigt.",
     "recoveryDismiss": "Verstanden",
     "linkTitle": "Link",
     "spaceInviteDetected": "Haus-Einladung erkannt",
@@ -4005,7 +4047,8 @@
     "noNameYet": "Du hast noch keinen Namen — andere sehen nur diese Nummer. Antippen, um einen einzutragen.",
     "childLinkConfirmNoName": "Damit wirst du zum Kind-Konto von dem Menschen, dessen Code du gerade gescannt hast. Danach legt er deine Altersfreigabe und deine Einstellungen fest, und nur er kann die Verknüpfung wieder lösen. Angelegt wird sie erst, wenn er sie auf seinem Gerät bestätigt hat.",
     "childLinkConfirmSelfDeterminedNoName": "Damit wirst du zum Kind-Konto von dem Menschen, dessen Code du gerade gescannt hast. Deine Altersfreigabe und deine Einstellungen bleiben deine, und du kannst die Verknüpfung jederzeit selbst wieder lösen. Angelegt wird sie erst, wenn er sie auf seinem Gerät bestätigt hat.",
-    "childLinkPendingDescNoName": "Wer dir den Code gezeigt hat, muss die Verknüpfung jetzt auf seinem Gerät bestätigen. Bis dahin ändert sich an deinem Konto nichts. Du siehst den Stand im Kreis unter „Elternteil verknüpfen“."
+    "childLinkPendingDescNoName": "Wer dir den Code gezeigt hat, muss die Verknüpfung jetzt auf seinem Gerät bestätigen. Bis dahin ändert sich an deinem Konto nichts. Du siehst den Stand im Kreis unter „Elternteil verknüpfen“.",
+    "oldBackupDesc": "Das ist eine alte Sicherung aus einer früheren App-Version. Sie enthält private Schlüssel, und Aregoland liest sie nicht mehr ein. Aus Sicherheitsgründen wird der Inhalt hier nicht angezeigt."
   },
   "links": {
     "blockedSelf": "Links sind ausgeschaltet. Zum Einschalten: Einstellungen → Konto → Sicherheit.",
@@ -6448,6 +6491,8 @@
     "notificationTitle": "Kontakt-Empfehlung"
   },
   "guardianNotice": {
+    "childLinkedParent": "Kind erfolgreich verknüpft",
+    "childLinkedChild": "Du wurdest mit einem Elternteil verknüpft",
     "someone": "Jemand, der auf dich aufpasst,",
     "aContact": "einen Kontakt",
     "contactAdded": "{{who}} hat {{name}} für dich hinzugefügt.",

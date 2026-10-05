@@ -61,6 +61,8 @@ import { initCloudBackupManifest } from "@/app/lib/cloud-backup-manifest";
 import { initCloudBackupScheduler } from "@/app/lib/cloud-backup-scheduler";
 import { initCloudBackupSources } from "@/app/lib/cloud-backup-sources";
 import { openListening, reportListenSetupFailure } from "@/app/lib/listen-latch";
+import { hasPrivacyConsent } from "@/app/lib/privacy-consent";
+import { subscribeLocalStore } from "@/app/lib/local-store";
 
 /**
  * The surfaces that only appear on an event or a state, loaded with this piece
@@ -108,10 +110,13 @@ export { PendingShareDialog } from "@/app/components/PendingShareDialog";
  *   4. `useCalendarSyncOutbox`,
  *   5. the late anchor start (1840),
  *   6. device sync starts and every `init…Sync` registers on it,
- *   7. and only when 6 has run COMPLETELY, `openListening()` lets the shared
+ *   7. and only when 6 has run through, `openListening()` lets the shared
  *      signaling line open. Before that, no frame can arrive on it that nobody
  *      listens to (`listen-latch.ts`). A setup that throws halfway leaves the
  *      latch shut and says so (`reportListenSetupFailure` → `ListenLatchBanner`).
+ *      2942: every init in 6 runs on its own, so one that throws no longer
+ *      hides which one it was nor skips the others' registration — but any
+ *      failure still keeps the latch shut (half registered never listens).
  *
  * Whoever adds a receiver adds it ABOVE step 7. Whoever moves one out of here
  * checks that it opens no line of its own before its handler stands.
@@ -251,8 +256,25 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
     // System-Dialog beim App-Start sehen. Für Kinder kommt die Erlaubnis erst
     // kontextbezogen über den Schalter in den Benachrichtigungs-Einstellungen
     // (NotificationsTab) — also nach Verwalter-/Nutzer-Aktion, nicht beim Start.
-    if ('Notification' in window && Notification.permission === 'default' && !isChildAccount()) {
-      Notification.requestPermission();
+    //
+    // 2942: and not before the privacy consent (`hasPrivacyConsent`) — the
+    // system dialog was the first thing a fresh start showed, ahead of the
+    // consent step. Given later, the request follows the moment it is stored.
+    const askNotificationPermission = () => {
+      if ('Notification' in window && Notification.permission === 'default' && !isChildAccount()) {
+        void Notification.requestPermission();
+      }
+    };
+    let stopConsentWait: (() => void) | null = null;
+    if (hasPrivacyConsent()) {
+      askNotificationPermission();
+    } else {
+      stopConsentWait = subscribeLocalStore(() => {
+        if (!hasPrivacyConsent()) return;
+        stopConsentWait?.();
+        stopConsentWait = null;
+        askNotificationPermission();
+      });
     }
 
     // 740: noch ausstehende gestaffelte Verbindungs-Timer stoppen, wenn die
@@ -262,6 +284,7 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
     return () => {
       connectsCancelled = true;
       coldStagger?.cancel();
+      stopConsentWait?.();
       window.removeEventListener(CONTACT_LINKED_EVENT, onContactLinked);
     };
   }, [identity?.deviceId, manager]);
@@ -298,14 +321,35 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
   useEffect(() => {
     if (!identity || deviceSyncStarted.current) return;
     deviceSyncStarted.current = true;
+    // 2942: EACH init on its own. Until 2942 the ~47 calls stood in one chain:
+    // the first that threw skipped every init after it, and the log did not say
+    // which one it was. Now every init runs, a failing one is logged by its
+    // source text — and if any failed, the latch stays shut as before (a
+    // half-registered piece must not listen, card 0.35) and the banner says so.
+    // The calls stay written out as `initX()` (source checks look for them).
+    const failed: string[] = [];
+    const runInit = (init: () => unknown) => {
+      try {
+        const result = init();
+        if (result instanceof Promise) {
+          // Async tails (deposit refresh) register nothing on the line; their
+          // failure is logged, not a reason to keep receiving shut.
+          result.catch((err: unknown) => console.error(`[BackgroundPiece] ${String(init)} failed:`, err));
+        }
+      } catch (err) {
+        failed.push(String(init));
+        console.error(`[BackgroundPiece] ${String(init)} failed:`, err);
+      }
+    };
     startDeviceSync()
       .then(() => {
-        initContactSync(); initContactCategoriesSync(); initPocketMoneySync(); initDiarySync(); initGroupAreasSync(); initGroupTeardown(); initGroupMoveFollow(); initGroupSync(); initGroupMembershipEndedWatch(); initGroupAreaContentSync(); initFamilyRoundSync(); initRewardSync(); initFamilyRewardSync(); initRecipesSync(); initMealPlanSync(); initShoppingListSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initChildAliasMemorySync(); initGuardianMirrorSync(); initGuardianAuditSync();
+        runInit(() => initContactSync()); runInit(() => initContactCategoriesSync()); runInit(() => initPocketMoneySync()); runInit(() => initDiarySync()); runInit(() => initGroupAreasSync()); runInit(() => initGroupTeardown()); runInit(() => initGroupMoveFollow()); runInit(() => initGroupSync()); runInit(() => initGroupMembershipEndedWatch()); runInit(() => initGroupAreaContentSync()); runInit(() => initFamilyRoundSync()); runInit(() => initRewardSync()); runInit(() => initFamilyRewardSync()); runInit(() => initRecipesSync()); runInit(() => initMealPlanSync()); runInit(() => initShoppingListSync()); runInit(() => initCloudFileSync()); runInit(() => initCloudIndexSync()); runInit(() => initWorldSync()); runInit(() => initChildProfileSync()); runInit(() => initChildAliasMemorySync()); runInit(() => initGuardianMirrorSync()); runInit(() => initGuardianAuditSync());
         // 1375h: Der Verlauf des Kindes gleicht über seine eigenen Geräte ab — wie
         // der des Verwalters, nur auf der anderen Seite.
-        initChildGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initSpaceMemberDevices(); initChatMirrorSync(); initMediaHolderSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initAllowLinksSync(); initUnlockSecretSync(); initLinkSafetySync(); initNestPlacementSync(); initDeviceKeepMode(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupSources(); initCloudBackupScheduler(); initCallRingSync(); initDesktopCloudRelay(); startNestByteTransport(); startNestSyncBridge(); void refreshRecoveryDepositIfStale();
+        runInit(() => initChildGuardianAuditSync()); runInit(() => initOwnProfileSync()); runInit(() => initAccountDevices()); runInit(() => initAccountKeySync()); runInit(() => initSpaceMemberDevices()); runInit(() => initChatMirrorSync()); runInit(() => initMediaHolderSync()); runInit(() => initCloudAccessSync()); runInit(() => initCloudFolderSecretSync()); runInit(() => initSettingsSync()); runInit(() => initAllowLinksSync()); runInit(() => initUnlockSecretSync()); runInit(() => initLinkSafetySync()); runInit(() => initNestPlacementSync()); runInit(() => initDeviceKeepMode()); runInit(() => initSyncEngine()); runInit(() => initCloudBackupManifest()); runInit(() => initCloudBackupSources()); runInit(() => initCloudBackupScheduler()); runInit(() => initCallRingSync()); runInit(() => initDesktopCloudRelay()); runInit(() => startNestByteTransport()); runInit(() => startNestSyncBridge()); runInit(() => refreshRecoveryDepositIfStale());
         // 7. Alles, was auf der gemeinsamen Leitung hört, steht — erst jetzt darf
         // sie aufgehen. NUR hier: ein Durchlauf, der oben abbricht, kommt nicht an.
+        if (failed.length > 0) throw new Error(`init failed: ${failed.join(', ')}`);
         openListening();
       })
       .catch((err: unknown) => {

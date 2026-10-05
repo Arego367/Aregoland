@@ -25,8 +25,9 @@
  *     Spiegel) und Spiegel-Dateien ohne lebenden Schlüssel wegräumen — auch die
  *     Klartext-Dateien eines Spiegels von vor dem Tresor.
  *   * Nach gescheiterter Boot-Rückholung (`window.__aregolandRestoreFailed`)
- *     bleibt der Spiegel diese Sitzung STUMM — sonst überschriebe die frisch
- *     erzeugte Ersatz-Identität den alten, noch rettbaren Spiegel-Stand.
+ *     bleibt der Spiegel diese Sitzung STUMM. 2942: Seitdem startet die App
+ *     dann gar nicht erst (main.tsx hält vor dem Tresor an); der Riegel hier
+ *     bleibt als zweite Sicherung stehen, falls ein anderer Weg sie doch lädt.
  *   * {@link clearStorageMirror} räumt den Spiegel komplett und verstummt ihn —
  *     wipeLocalAccount() wartet darauf VOR seinem Reload, damit ein bewusst
  *     gelöschtes Konto nicht beim nächsten Start aus dem Spiegel aufersteht.
@@ -203,6 +204,7 @@ export function initStorageMirror(): void {
   if (window.__aregolandRestoreFailed) {
     // Boot-Rückholung gescheitert → Spiegel-Stand ist wertvoller als alles,
     // was diese Sitzung schreibt. Stumm bleiben, nächster Start versucht es neu.
+    // 2942: main.tsx starts no app after a failed restore; this is the backstop.
     silenced = true;
     return;
   }

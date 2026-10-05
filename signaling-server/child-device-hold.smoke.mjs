@@ -1,6 +1,6 @@
 // Regression 1951b — ein weiteres Gerät eines Kindes unter 12 gehört erst nach
 // dem Ja eines Verwalters zum Konto (`2 Account Module.md` 2.7.10,
-// `Rules/FSK-Levels.md` „An additional device is held").
+// former catalogue text, removed in 2608bz „An additional device is held").
 //
 // Der Server sieht den Konto-Anker nie — dass er das wartende Gerät vor dem Ja
 // nicht erreicht, hält das sendende Kind-Gerät (`requestDeviceHold`). Hier

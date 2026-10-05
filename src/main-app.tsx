@@ -27,6 +27,7 @@
   import { initIdbMirror } from "./app/lib/native/idb-mirror";
   import { initKeyboardInset } from "./app/lib/keyboard-inset";
   import { preloadLandingScreen } from "./app/screen-chunks";
+  import { isTileReachable } from "./app/lib/tile-gate";
   import { isOnboardingDone } from "./app/auth/fsk";
   import { isEmbeddedShell } from "./app/lib/server-base";
   import { installDeviceLockNetworkGate, syncDeviceLockToServiceWorker } from "./app/auth/device-lock";
@@ -217,7 +218,7 @@
     // Einstellung): das Ziel der angetippten Meldung hat die Hülle oben
     // abgeliefert. Es wird NICHT gewartet — das Laden läuft neben Reacts erstem
     // Durchlauf her, und bleibt es aus, greift ganz normal das Nachladen.
-    preloadLandingScreen();
+    preloadLandingScreen(isTileReachable);
 
     // Card 0.31: Steht noch keine Sprache fest (allererster Start), kommt die
     // Sprachwahl VOR die App — mit ihr fällt die Entscheidung, was überhaupt

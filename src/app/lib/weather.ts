@@ -4,7 +4,10 @@
 // Kein API-Key, keine Anmeldung, EU/Schweiz-gehostet, Open Source.
 //
 // Privacy-Linie:
-//   - Standorte leben nur in localStorage, kein Server-Sync.
+//   - Standorte leben in localStorage. Heimstandort und von Hand gesuchte
+//     Städte reisen Ende-zu-Ende verschlüsselt P2P zwischen den eigenen
+//     Geräten (settings-sync.ts); kein Aregoland-Server dazwischen. Der
+//     GPS-Eintrag bleibt auf dem Gerät.
 //   - Wetter-Anfragen gehen direkt vom Client an Open-Meteo, NICHT über den
 //     Aregoland-Server. Unsere Server-Logs sehen Standort/Anfrage nicht.
 //   - Koordinaten der gespeicherten Standorte liegen lokal: in localStorage und
@@ -19,9 +22,16 @@ const AIR_QUALITY_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 const MARINE_URL = 'https://marine-api.open-meteo.com/v1/marine';
 const CLIMATE_URL = 'https://climate-api.open-meteo.com/v1/climate';
 
-import { dropLocal, writeLocal, writeLocalBackground, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { dropLocal, placeLocal, readLocal, writeLocal, writeLocalBackground, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import i18n from '@/i18n/i18n';
 
 export const STORAGE_LOCATIONS = localKey("aregoland_weather_locations", { travels: "pot", pot: "setting_weather_locations" });
+/**
+ * Removal markers (tombstones) of synced locations: `[{ id, removedAt }]`.
+ * They travel with the location list so a city removed on one device does not
+ * come back from a sibling that still has it.
+ */
+export const STORAGE_REMOVED = localKey("aregoland_weather_removed", { travels: "pot", pot: "setting_weather_locations" });
 export const STORAGE_ACTIVE = localKey("aregoland_weather_active_id", {
   stays: "device",
   why: "Welcher Standort auf diesem Gerät gerade aktiv ist; das kann der gerätegebundene GPS-Eintrag sein.",
@@ -73,12 +83,13 @@ function pushWidgetActiveLocation(): void {
     nativeSetWeatherWidgetLocation('');
     return;
   }
+  // The widget only reads name + coordinates. The native side keeps them only
+  // while a widget is placed (WeatherWidgetProvider.saveLocation).
   nativeSetWeatherWidgetLocation(
     JSON.stringify({
-      name: loc.name,
+      name: locationDisplayName(loc, (key) => i18n.t(key)),
       latitude: loc.latitude,
       longitude: loc.longitude,
-      timezone: loc.timezone,
     }),
   );
 }
@@ -86,7 +97,10 @@ function pushWidgetActiveLocation(): void {
 /** Standort-Eintrag im lokalen Speicher. */
 export interface WeatherLocation {
   id: string;
-  /** Anzeige-Name (z.B. Stadt). Bei GPS: 'Mein Standort'. */
+  /**
+   * Anzeige-Name (z.B. Stadt). The GPS entry stores no text here; its name is
+   * translated at render time ({@link locationDisplayName}).
+   */
   name: string;
   /** Kurzer Code für die Dashboard-Mini-Anzeige (z.B. Land/Region). */
   shortLabel?: string;
@@ -95,6 +109,16 @@ export interface WeatherLocation {
   longitude: number;
   /** Zeitzone als IANA-String (z.B. 'Europe/Berlin'). Open-Meteo liefert das mit. */
   timezone?: string;
+  /**
+   * When this entry was last set (ms since epoch). Per-entry last-write-wins
+   * for the device sync; entries from older builds have none (count as 0).
+   */
+  updatedAt?: number;
+}
+
+/** Display name of a location: the GPS entry is named in the current UI language. */
+export function locationDisplayName(loc: WeatherLocation, t: (key: string) => string): string {
+  return loc.kind === 'gps' ? t('weather.gpsLocationName') : loc.name;
 }
 
 export interface GeocodingHit {
@@ -151,6 +175,8 @@ export interface WeatherHourly {
   humidity: number[];
   /** Schneefall pro Stunde in cm. */
   snowfall: number[];
+  /** Day (1) or night (0) per hour, for sun/moon emoji. */
+  isDay: number[];
 }
 
 export interface WeatherDaily {
@@ -196,12 +222,13 @@ export type PollenKind =
   | 'olive'
   | 'ragweed';
 
+/** null = the provider sent no value (shown as „—", never as 0 = „gut"). */
 export interface AirQualityCurrent {
-  europeanAqi: number;
-  pm2_5: number;
-  pm10: number;
-  nitrogenDioxide: number;
-  ozone: number;
+  europeanAqi: number | null;
+  pm2_5: number | null;
+  pm10: number | null;
+  nitrogenDioxide: number | null;
+  ozone: number | null;
   time: string;
 }
 
@@ -382,7 +409,7 @@ function weatherViewStorageKey(deviceId: string | null | undefined): LocalKey {
 export function loadWeatherView(deviceId: string | null | undefined): WeatherViewItem[] {
   let stored: WeatherViewItem[] = [];
   try {
-    const raw = localStorage.getItem(weatherViewStorageKey(deviceId));
+    const raw = readLocal(weatherViewStorageKey(deviceId));
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
@@ -421,7 +448,7 @@ export function saveWeatherView(
 }
 
 export function resetWeatherView(deviceId: string | null | undefined): WeatherViewItem[] {
-  localStorage.removeItem(weatherViewStorageKey(deviceId));
+  dropLocal(weatherViewStorageKey(deviceId));
   window.dispatchEvent(new CustomEvent('aregoland-weather-view-changed'));
   return loadWeatherView(deviceId);
 }
@@ -451,7 +478,7 @@ function weatherHeaderHoursStorageKey(deviceId: string | null | undefined): Loca
 /** Anzahl der Vorschau-Stunden laden (auf 0…MAX begrenzt, Default bei ungültig). */
 export function loadWeatherHeaderHours(deviceId: string | null | undefined): number {
   try {
-    const raw = localStorage.getItem(weatherHeaderHoursStorageKey(deviceId));
+    const raw = readLocal(weatherHeaderHoursStorageKey(deviceId));
     if (raw === null) return WEATHER_HEADER_HOURS_DEFAULT;
     const n = Number.parseInt(raw, 10);
     if (Number.isNaN(n)) return WEATHER_HEADER_HOURS_DEFAULT;
@@ -470,10 +497,13 @@ export function saveWeatherHeaderHours(deviceId: string | null | undefined, hour
 
 /** Eine kommende Stunde für die Kopf-Vorschau. */
 export interface UpcomingHour {
+  /** Position in `snap.hourly.*` (for further per-hour values). */
+  index: number;
   iso: string;
   weatherCode: number;
   temperature: number;
   precipitationProbability: number;
+  isDay: boolean;
 }
 
 /**
@@ -498,13 +528,32 @@ export function upcomingHours(snap: WeatherSnapshot, count: number): UpcomingHou
     const tMs = Date.parse(iso + 'Z') - utcOffsetSeconds * 1000;
     if (Number.isNaN(tMs) || tMs <= now) continue;
     out.push({
+      index: i,
       iso,
       weatherCode: snap.hourly.weatherCode[i] ?? 0,
       temperature: snap.hourly.temperature[i] ?? 0,
       precipitationProbability: snap.hourly.precipitationProbability[i] ?? 0,
+      isDay: (snap.hourly.isDay?.[i] ?? 1) === 1,
     });
   }
   return out;
+}
+
+/** Older than this, a snapshot is shown dimmed and with its date (3 h). */
+export const WEATHER_STALE_AFTER_MS = 3 * 60 * 60 * 1000;
+
+/** True when the snapshot is old enough that it must not pass as current. */
+export function isSnapshotStale(snap: { fetchedAt: number }, now = Date.now()): boolean {
+  return now - snap.fetchedAt > WEATHER_STALE_AFTER_MS;
+}
+
+/**
+ * Today's date at the place (`YYYY-MM-DD`), from the snapshot's UTC offset —
+ * not the device date (a place west of the device can still be on yesterday).
+ */
+export function placeToday(snap: WeatherSnapshot, now = Date.now()): string {
+  const offset = typeof snap.utcOffsetSeconds === 'number' ? snap.utcOffsetSeconds : 0;
+  return new Date(now + offset * 1000).toISOString().slice(0, 10);
 }
 
 // ── Storage ────────────────────────────────────────────────────────────────
@@ -531,27 +580,157 @@ function cacheWrite(key: LocalKey, snap: unknown): void {
   writeLocalBackground(key, JSON.stringify(snap));
 }
 
+/**
+ * Read a cache entry and check its shape. A cache written by an older build
+ * (missing a series, other field types) is dropped instead of crashing the
+ * render; the next fetch writes a fresh one.
+ */
+function cacheRead<T>(key: LocalKey, isValid: (v: unknown) => v is T): T | null {
+  let parsed: unknown;
+  try {
+    const raw = readLocal(key);
+    if (!raw) return null;
+    parsed = JSON.parse(raw);
+  } catch {
+    parsed = undefined;
+  }
+  if (isValid(parsed)) return parsed;
+  dropLocal(key);
+  return null;
+}
+
+const GPS_ID = 'gps';
+const HOME_ID = 'home';
+/** Upper bounds for received/stored entries (robustness, not a product limit). */
+const MAX_LOCATIONS = 50;
+const MAX_TEXT = 120;
+const MAX_ID = 64;
+const MAX_REMOVED = 100;
+/** GPS coordinates are kept coarse (~1 km): only an approximate place was asked for. */
+const GPS_DECIMALS = 2;
+
+function cleanText(v: unknown): string | undefined {
+  if (typeof v !== 'string') return undefined;
+  const s = v.trim().slice(0, MAX_TEXT);
+  return s.length > 0 ? s : undefined;
+}
+
+function isCoord(v: unknown, max: number): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= max;
+}
+
+/**
+ * Shape-check one stored or received location; null when unusable. Fixed ids
+ * belong to their kind (`gps` ↔ gps, `home` ↔ home), so a received entry can
+ * never collide with this device's own GPS entry.
+ */
+function sanitizeLocation(raw: unknown): WeatherLocation | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const id = typeof r.id === 'string' ? r.id : '';
+  if (!id || id.length > MAX_ID) return null;
+  const kind = r.kind;
+  if (kind !== 'home' && kind !== 'manual' && kind !== 'gps') return null;
+  if ((kind === 'gps') !== (id === GPS_ID)) return null;
+  if ((kind === 'home') !== (id === HOME_ID)) return null;
+  if (!isCoord(r.latitude, 90) || !isCoord(r.longitude, 180)) return null;
+  const name = kind === 'gps' ? '' : cleanText(r.name);
+  if (name === undefined) return null;
+  const loc: WeatherLocation = { id, kind, name, latitude: r.latitude, longitude: r.longitude };
+  const shortLabel = cleanText(r.shortLabel);
+  if (shortLabel) loc.shortLabel = shortLabel;
+  const timezone = cleanText(r.timezone);
+  if (timezone) loc.timezone = timezone;
+  if (typeof r.updatedAt === 'number' && Number.isFinite(r.updatedAt) && r.updatedAt > 0) {
+    loc.updatedAt = r.updatedAt;
+  }
+  return loc;
+}
+
+/** Shape-checked list: broken elements and duplicate ids are skipped. */
+function sanitizeLocations(raw: unknown, max = Infinity): WeatherLocation[] {
+  if (!Array.isArray(raw)) return [];
+  const out: WeatherLocation[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    const loc = sanitizeLocation(item);
+    if (!loc || seen.has(loc.id)) continue;
+    seen.add(loc.id);
+    out.push(loc);
+    if (out.length >= max) break;
+  }
+  return out;
+}
 
 export function loadLocations(): WeatherLocation[] {
   try {
-    const raw = localStorage.getItem(STORAGE_LOCATIONS);
+    const raw = readLocal(STORAGE_LOCATIONS);
     if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return sanitizeLocations(JSON.parse(raw));
   } catch {
     return [];
   }
 }
 
-export function saveLocations(list: WeatherLocation[]): boolean {
-  const ok = writeLocal(STORAGE_LOCATIONS, JSON.stringify(list));
+/**
+ * Store the list. `false` only when it lies nowhere — a list the full store
+ * refused but the shelf caught is read back via `readLocal` and counts.
+ */
+function saveLocations(list: WeatherLocation[]): boolean {
+  const ok = placeLocal(STORAGE_LOCATIONS, JSON.stringify(list)) !== 'nowhere';
+  // Nothing changed when nothing landed — and the change event would make the
+  // sync offer the unchanged list as new.
+  if (!ok) return false;
   window.dispatchEvent(new CustomEvent('aregoland-weather-locations-changed'));
   pushWidgetActiveLocation();
-  return ok;
+  return true;
+}
+
+/** A removed synced location: its id and when it was removed (ms). */
+export interface RemovedLocation {
+  id: string;
+  removedAt: number;
+}
+
+function sanitizeRemoved(raw: unknown): RemovedLocation[] {
+  if (!Array.isArray(raw)) return [];
+  const byId = new Map<string, number>();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const { id, removedAt } = item as Record<string, unknown>;
+    if (typeof id !== 'string' || !id || id.length > MAX_ID || id === GPS_ID) continue;
+    if (typeof removedAt !== 'number' || !Number.isFinite(removedAt) || removedAt <= 0) continue;
+    byId.set(id, Math.max(byId.get(id) ?? 0, removedAt));
+  }
+  return canonicalRemoved(byId);
+}
+
+/** Deterministic order (newest first, then id) and cap — both sides serialise alike. */
+function canonicalRemoved(byId: Map<string, number>): RemovedLocation[] {
+  return Array.from(byId, ([id, removedAt]) => ({ id, removedAt }))
+    .sort((a, b) => b.removedAt - a.removedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .slice(0, MAX_REMOVED);
+}
+
+function loadRemoved(): RemovedLocation[] {
+  try {
+    const raw = readLocal(STORAGE_REMOVED);
+    return raw ? sanitizeRemoved(JSON.parse(raw)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRemoved(list: RemovedLocation[]): boolean {
+  if (list.length === 0) {
+    dropLocal(STORAGE_REMOVED);
+    return true;
+  }
+  return placeLocal(STORAGE_REMOVED, JSON.stringify(list)) !== 'nowhere';
 }
 
 export function getActiveLocationId(): string | null {
-  return localStorage.getItem(STORAGE_ACTIVE);
+  return readLocal(STORAGE_ACTIVE);
 }
 
 export function setActiveLocationId(id: string | null): boolean {
@@ -574,53 +753,87 @@ export function getActiveLocation(): WeatherLocation | null {
   return list[0] ?? null;
 }
 
-export function addLocation(loc: Omit<WeatherLocation, 'id'>): WeatherLocation {
+/**
+ * Add a location. Returns `null` when the list could not be stored on this
+ * device (store full or blocked) — the caller says so (`weather.saveFailed`)
+ * instead of selecting an entry that is not there.
+ */
+export function addLocation(
+  loc: Omit<WeatherLocation, 'id' | 'updatedAt'>,
+): WeatherLocation | null {
   const list = loadLocations();
-  // GPS-Eintrag immer nur einmal — neue Position überschreibt vorhandene.
+  let entry: WeatherLocation;
+  let next: WeatherLocation[];
   if (loc.kind === 'gps') {
-    const filtered = list.filter((l) => l.kind !== 'gps');
-    const entry: WeatherLocation = { id: `gps`, ...loc };
-    // Feste id `gps` wird wiederverwendet: den Cache der alten Position leeren,
-    // sonst zeigt die Anzeige kurz das Wetter des alten Orts unter dem neuen
-    // Namen, bis der erste Forecast durchläuft (Audit 103/3.6).
-    clearLocationCaches(entry.id);
-    filtered.unshift(entry);
-    saveLocations(filtered);
-    return entry;
+    // GPS-Eintrag immer nur einmal — neue Position überschreibt vorhandene.
+    // Kein Name gespeichert (übersetzt zur Anzeige), Koordinaten grob.
+    const factor = 10 ** GPS_DECIMALS;
+    entry = {
+      ...loc,
+      id: GPS_ID,
+      name: '',
+      latitude: Math.round(loc.latitude * factor) / factor,
+      longitude: Math.round(loc.longitude * factor) / factor,
+    };
+    next = [entry, ...list.filter((l) => l.kind !== 'gps')];
+  } else if (loc.kind === 'home') {
+    // Home-Eintrag ebenfalls nur einmal.
+    entry = { ...loc, id: HOME_ID, updatedAt: Date.now() };
+    next = [entry, ...list.filter((l) => l.kind !== 'home')];
+  } else {
+    entry = {
+      ...loc,
+      id: `loc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      updatedAt: Date.now(),
+    };
+    next = [...list, entry];
   }
-  // Home-Eintrag ebenfalls nur einmal.
-  if (loc.kind === 'home') {
-    const filtered = list.filter((l) => l.kind !== 'home');
-    const entry: WeatherLocation = { id: `home`, ...loc };
-    // Feste id `home` wird wiederverwendet — Cache der alten Heimat leeren
-    // (gleiches Stale-Cache-Problem wie beim GPS-Zweig, Audit 103/3.6).
-    clearLocationCaches(entry.id);
-    filtered.unshift(entry);
-    saveLocations(filtered);
-    return entry;
+  const checked = sanitizeLocation(entry);
+  if (!checked) return null;
+  // Feste ids (`gps`/`home`) werden wiederverwendet: den Cache der alten
+  // Position leeren, sonst zeigt die Anzeige kurz das Wetter des alten Orts
+  // unter dem neuen Namen, bis der erste Forecast durchläuft (Audit 103/3.6).
+  if (checked.id === GPS_ID || checked.id === HOME_ID) clearLocationCaches(checked.id);
+  // A re-added id is no longer removed.
+  const removed = loadRemoved();
+  if (removed.some((r) => r.id === checked.id)) {
+    saveRemoved(removed.filter((r) => r.id !== checked.id));
   }
-  const entry: WeatherLocation = {
-    id: `loc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    ...loc,
-  };
-  list.push(entry);
-  saveLocations(list);
-  return entry;
+  if (!saveLocations(next.map((l) => (l.id === checked.id ? checked : l)))) return null;
+  return checked;
 }
 
 /** Wetter-/Luft-/Marine-/Klima-Cache eines Standorts (per id) leeren. */
 function clearLocationCaches(id: string): void {
-  localStorage.removeItem(STORAGE_CACHE_PREFIX + id);
-  localStorage.removeItem(STORAGE_AIR_CACHE_PREFIX + id);
-  localStorage.removeItem(STORAGE_MARINE_CACHE_PREFIX + id);
-  localStorage.removeItem(STORAGE_CLIMATE_CACHE_PREFIX + id);
+  dropLocal(weatherCacheKey(id));
+  dropLocal(airCacheKey(id));
+  dropLocal(marineCacheKey(id));
+  dropLocal(climateCacheKey(id));
 }
 
-export function removeLocation(id: string): void {
-  const list = loadLocations().filter((l) => l.id !== id);
-  saveLocations(list);
+/** Remove a location. Synced entries leave a removal marker for the other devices. */
+export function removeLocation(id: string): boolean {
+  const all = loadLocations();
+  const target = all.find((l) => l.id === id);
+  const list = all.filter((l) => l.id !== id);
+  let ok = true;
+  if (target && target.kind !== 'gps') {
+    const byId = new Map(loadRemoved().map((r) => [r.id, r.removedAt] as const));
+    byId.set(id, Date.now());
+    // Marker first: the list change event makes the sync read both.
+    ok = saveRemoved(canonicalRemoved(byId));
+  }
+  ok = saveLocations(list) && ok;
+  stopPoller(id);
   clearLocationCaches(id);
   if (getActiveLocationId() === id) setActiveLocationId(list[0]?.id ?? null);
+  return ok;
+}
+
+/** Same id, same coordinates — a fetch for `loc` may still be stored. */
+function locationStillStands(loc: WeatherLocation): boolean {
+  const cur = loadLocations().find((l) => l.id === loc.id);
+  return !!cur && cur.latitude === loc.latitude && cur.longitude === loc.longitude;
 }
 
 // ── P2P-Geräte-Abgleich der Standorte (Aufgabe 483m) ─────────────────────────
@@ -628,34 +841,155 @@ export function removeLocation(id: string): void {
 // rein P2P über den device-sync-Kanal, OHNE Cloud-Pflicht (siehe settings-sync.ts).
 // Der GPS-Eintrag (`kind: 'gps'`) ist gerätegebunden und wird bewusst NICHT
 // synchronisiert (jedes Gerät hat seine eigene Position).
+//
+// Merge per entry, not per list: each entry carries its own `updatedAt`, and a
+// removed entry leaves a marker (`removedAt`). Two devices that each add a city
+// offline both keep both; a city removed on one device does not come back
+// from a sibling that still lists it.
 
-/** Synchronisierbare Standorte: alles außer dem gerätegebundenen GPS-Eintrag. */
-export function syncableLocations(): WeatherLocation[] {
-  return loadLocations().filter((l) => l.kind !== 'gps');
+/** The synced value (wire format 2). Builds before it sent a bare array. */
+export interface SyncedLocations {
+  v: 2;
+  locations: WeatherLocation[];
+  removed: RemovedLocation[];
+}
+
+/** What this device offers to its siblings: everything except the GPS entry. */
+export function syncedLocationsValue(): SyncedLocations {
+  return {
+    v: 2,
+    locations: loadLocations().filter((l) => l.kind !== 'gps'),
+    removed: loadRemoved(),
+  };
+}
+
+/** Parse a received value (format 2 or a legacy bare array); null if unusable. */
+export function parseSyncedLocations(
+  value: unknown,
+): { locations: WeatherLocation[]; removed: RemovedLocation[] } | null {
+  const strip = (list: WeatherLocation[]) => list.filter((l) => l.kind !== 'gps');
+  if (Array.isArray(value)) {
+    return { locations: strip(sanitizeLocations(value, MAX_LOCATIONS)), removed: [] };
+  }
+  if (value && typeof value === 'object' && (value as { v?: unknown }).v === 2) {
+    const v = value as { locations?: unknown; removed?: unknown };
+    return {
+      locations: strip(sanitizeLocations(v.locations, MAX_LOCATIONS)),
+      removed: sanitizeRemoved(v.removed),
+    };
+  }
+  return null;
 }
 
 /**
- * Vom Geräte-Abgleich empfangene Standorte anwenden, OHNE erneut zu broadcasten.
- * Ersetzt die lokalen Nicht-GPS-Einträge durch die eingehenden; der lokale
- * GPS-Eintrag bleibt erhalten (gerätegebunden). Heim-/Manuell-Einträge zuerst,
- * damit `getActiveLocation` (Fallback `list[0]`) sinnvoll greift.
+ * Merge two states entry by entry. Newer `updatedAt` wins per id (a tie goes
+ * to `incoming`); a removal marker at least as new as an entry removes it.
+ * Order: `incoming`'s order first, then entries only `local` has — so once a
+ * device has everything, merging the same state again yields exactly it (no
+ * ping-pong between devices).
  */
-export function internalApplySyncableLocations(incoming: WeatherLocation[]): void {
-  const gps = loadLocations().filter((l) => l.kind === 'gps');
-  const clean = incoming.filter((l) => l && typeof l.id === 'string' && l.kind !== 'gps');
-  saveLocations([...clean, ...gps]);
+export function mergeSyncedLocations(
+  local: { locations: WeatherLocation[]; removed: RemovedLocation[] },
+  incoming: { locations: WeatherLocation[]; removed: RemovedLocation[] },
+): { locations: WeatherLocation[]; removed: RemovedLocation[] } {
+  const removedAt = new Map<string, number>();
+  for (const r of [...local.removed, ...incoming.removed]) {
+    removedAt.set(r.id, Math.max(removedAt.get(r.id) ?? 0, r.removedAt));
+  }
+  const localById = new Map(local.locations.map((l) => [l.id, l] as const));
+  const incomingById = new Map(incoming.locations.map((l) => [l.id, l] as const));
+  const order = [
+    ...incoming.locations.map((l) => l.id),
+    ...local.locations.map((l) => l.id).filter((id) => !incomingById.has(id)),
+  ];
+  const locations: WeatherLocation[] = [];
+  for (const id of order) {
+    const a = incomingById.get(id);
+    const b = localById.get(id);
+    const winner = a && b ? ((b.updatedAt ?? 0) > (a.updatedAt ?? 0) ? b : a) : (a ?? b)!;
+    const gone = removedAt.get(id);
+    if (gone !== undefined && gone >= (winner.updatedAt ?? 0)) continue;
+    // The entry is newer than its removal: it was added again.
+    if (gone !== undefined) removedAt.delete(id);
+    locations.push(winner);
+  }
+  return { locations, removed: canonicalRemoved(removedAt) };
+}
+
+/**
+ * Vom Geräte-Abgleich empfangene Standorte anwenden, OHNE erneut zu broadcasten
+ * (the engine's echo guard covers the change event; a merged result that
+ * differs from what arrived is offered back on purpose — that is how both
+ * devices converge). Der lokale GPS-Eintrag bleibt an seiner Stelle.
+ *
+ * Returns `false` when the result could not be stored on this device.
+ */
+export function internalApplySyncableLocations(value: unknown): boolean {
+  const incoming = parseSyncedLocations(value);
+  if (!incoming) return true; // nothing usable — nothing to store
+  const all = loadLocations();
+  const gpsIndex = all.findIndex((l) => l.kind === 'gps');
+  const gps = gpsIndex >= 0 ? all[gpsIndex] : null;
+  const localSynced = all.filter((l) => l.kind !== 'gps');
+  const merged = mergeSyncedLocations({ locations: localSynced, removed: loadRemoved() }, incoming);
+
+  // An entry that left, or got other coordinates (`home` moved), must not keep
+  // showing the old place's weather from its cache.
+  const after = new Map(merged.locations.map((l) => [l.id, l] as const));
+  for (const old of localSynced) {
+    const now = after.get(old.id);
+    if (!now || now.latitude !== old.latitude || now.longitude !== old.longitude) {
+      stopPoller(old.id);
+      clearLocationCaches(old.id);
+    }
+  }
+
+  const list = gps
+    ? gpsIndex === 0 ? [gps, ...merged.locations] : [...merged.locations, gps]
+    : merged.locations;
+  // Markers first: the list's change event makes the sync read both.
+  const removedOk = saveRemoved(merged.removed);
+  const listOk = saveLocations(list);
+  const activeId = getActiveLocationId();
+  if (activeId && !list.some((l) => l.id === activeId)) setActiveLocationId(list[0]?.id ?? null);
+  return listOk && removedOk;
 }
 
 // ── Cache ──────────────────────────────────────────────────────────────────
 
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object';
+const isArr = (v: unknown): v is unknown[] => Array.isArray(v);
+const isNum = (v: unknown): v is number => typeof v === 'number';
+const isNumOrNull = (v: unknown): boolean => v === null || typeof v === 'number';
+
+const FORECAST_CURRENT_FIELDS = [
+  'temperature', 'windSpeed', 'weatherCode', 'uvIndex', 'humidity', 'precipitation',
+  'cloudCover', 'apparentTemperature', 'surfacePressure', 'visibility', 'windDirection',
+  'windGusts', 'dewPoint', 'cloudCoverLow', 'cloudCoverMid', 'cloudCoverHigh',
+] as const;
+const FORECAST_HOURLY_FIELDS = [
+  'time', 'temperature', 'weatherCode', 'precipitationProbability', 'precipitation',
+  'humidity', 'snowfall', 'isDay',
+] as const;
+const FORECAST_DAILY_FIELDS = [
+  'time', 'weatherCode', 'temperatureMax', 'temperatureMin', 'precipitationProbabilityMax',
+  'uvIndexMax', 'sunrise', 'sunset', 'precipitationSum', 'snowfallSum', 'sunshineDuration',
+] as const;
+
+function isWeatherSnapshot(v: unknown): v is WeatherSnapshot {
+  if (!isObj(v) || !isNum(v.fetchedAt) || typeof v.timezone !== 'string' || !isNum(v.utcOffsetSeconds)) return false;
+  const { current, hourly, daily } = v;
+  if (!isObj(current) || !isObj(hourly) || !isObj(daily)) return false;
+  if (typeof current.time !== 'string' || typeof current.isDay !== 'boolean') return false;
+  return (
+    FORECAST_CURRENT_FIELDS.every((k) => isNum(current[k])) &&
+    FORECAST_HOURLY_FIELDS.every((k) => isArr(hourly[k])) &&
+    FORECAST_DAILY_FIELDS.every((k) => isArr(daily[k]))
+  );
+}
+
 export function loadCachedSnapshot(locationId: string): WeatherSnapshot | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_CACHE_PREFIX + locationId);
-    if (!raw) return null;
-    return JSON.parse(raw) as WeatherSnapshot;
-  } catch {
-    return null;
-  }
+  return cacheRead(weatherCacheKey(locationId), isWeatherSnapshot);
 }
 
 function saveCachedSnapshot(locationId: string, snap: WeatherSnapshot): void {
@@ -664,8 +998,8 @@ function saveCachedSnapshot(locationId: string, snap: WeatherSnapshot): void {
     new CustomEvent('aregoland-weather-snapshot-changed', { detail: { locationId } }),
   );
   // Wenn das gerade aktualisierte Standort der aktive ist, das native Widget
-  // ebenfalls refreshen — es macht seinen eigenen Open-Meteo-Aufruf, wir
-  // teilen ihm nur „neuer Datenstand verfuegbar" mit.
+  // ebenfalls refreshen — es macht seinen eigenen Open-Meteo-Aufruf (gedrosselt,
+  // siehe WeatherWidgetProvider), wir teilen ihm nur „neuer Datenstand" mit.
   if (locationId === getActiveLocationId()) {
     nativeRefreshWeatherWidget();
   }
@@ -673,30 +1007,83 @@ function saveCachedSnapshot(locationId: string, snap: WeatherSnapshot): void {
 
 // ── Open-Meteo API ─────────────────────────────────────────────────────────
 
-/** PLZ oder Stadt suchen. Liefert bis zu 10 Treffer. */
-export async function geocode(query: string, signal?: AbortSignal): Promise<GeocodingHit[]> {
+/** Every Open-Meteo call gives up after this long (headers + body). */
+const FETCH_TIMEOUT_MS = 15_000;
+/** The climate answer is several MB — it gets more time on a slow line. */
+const CLIMATE_FETCH_TIMEOUT_MS = 90_000;
+
+/** A non-2xx answer from Open-Meteo; `status` 429 = rate limit. */
+export class WeatherHttpError extends Error {
+  constructor(readonly endpoint: string, readonly status: number) {
+    super(`${endpoint} HTTP ${status}`);
+    this.name = 'WeatherHttpError';
+  }
+}
+
+/** True when Open-Meteo refused for too many requests (HTTP 429). */
+export function isRateLimited(err: unknown): boolean {
+  return err instanceof WeatherHttpError && err.status === 429;
+}
+
+/**
+ * GET + JSON with a timeout. The caller's signal still aborts (then the error
+ * is the caller's AbortError); the timeout aborts with a TimeoutError.
+ */
+async function fetchJson(
+  endpoint: string,
+  url: string,
+  signal: AbortSignal | undefined,
+  timeoutMs = FETCH_TIMEOUT_MS,
+): Promise<any> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(
+    () => ctrl.abort(new DOMException(`${endpoint} timed out`, 'TimeoutError')),
+    timeoutMs,
+  );
+  const onAbort = () => ctrl.abort(signal?.reason);
+  if (signal?.aborted) ctrl.abort(signal.reason);
+  else signal?.addEventListener('abort', onAbort, { once: true });
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) throw new WeatherHttpError(endpoint, res.status);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
+}
+
+/**
+ * PLZ oder Stadt suchen. Liefert bis zu 10 Treffer. `language` is the UI
+ * language, so place names come back in it (not always German).
+ */
+export async function geocode(
+  query: string,
+  signal?: AbortSignal,
+  language = 'en',
+): Promise<GeocodingHit[]> {
   const url = new URL(GEOCODING_URL);
   url.searchParams.set('name', query);
   url.searchParams.set('count', '10');
-  url.searchParams.set('language', 'de');
+  url.searchParams.set('language', language.split('-')[0].toLowerCase() || 'en');
   url.searchParams.set('format', 'json');
-  const res = await fetch(url.toString(), { signal });
-  if (!res.ok) throw new Error(`Geocoding HTTP ${res.status}`);
-  const data = await res.json();
-  if (!Array.isArray(data.results)) return [];
-  return data.results.map((r: any) => ({
-    name: r.name,
-    country: r.country,
-    admin1: r.admin1,
-    latitude: r.latitude,
-    longitude: r.longitude,
-    timezone: r.timezone,
-    postcodes: r.postcodes,
-  }));
+  const data = await fetchJson('Geocoding', url.toString(), signal);
+  if (!Array.isArray(data?.results)) return [];
+  return data.results
+    .filter((r: any) => r && typeof r.name === 'string' && isCoord(r.latitude, 90) && isCoord(r.longitude, 180))
+    .map((r: any) => ({
+      name: r.name,
+      country: typeof r.country === 'string' ? r.country : undefined,
+      admin1: typeof r.admin1 === 'string' ? r.admin1 : undefined,
+      latitude: r.latitude,
+      longitude: r.longitude,
+      timezone: typeof r.timezone === 'string' ? r.timezone : undefined,
+      postcodes: Array.isArray(r.postcodes) ? r.postcodes : undefined,
+    }));
 }
 
 /** Aktuelles Wetter + Stunden- und Tages-Vorschau für einen Standort holen. */
-export async function fetchForecast(
+async function fetchForecast(
   latitude: number,
   longitude: number,
   signal?: AbortSignal,
@@ -728,7 +1115,7 @@ export async function fetchForecast(
   );
   url.searchParams.set(
     'hourly',
-    'temperature_2m,weather_code,precipitation_probability,precipitation,relative_humidity_2m,snowfall',
+    'temperature_2m,weather_code,precipitation_probability,precipitation,relative_humidity_2m,snowfall,is_day',
   );
   url.searchParams.set(
     'daily',
@@ -736,76 +1123,89 @@ export async function fetchForecast(
   );
   url.searchParams.set('forecast_days', '7');
   url.searchParams.set('timezone', 'auto');
-  const res = await fetch(url.toString(), { signal });
-  if (!res.ok) throw new Error(`Forecast HTTP ${res.status}`);
-  const data = await res.json();
+  const data = await fetchJson('Forecast', url.toString(), signal);
+  // An answer without current values is not cached as „0°, 0 hPa".
+  if (!isObj(data?.current) || !isNum(data.current.temperature_2m) || !isNum(data.current.weather_code)) {
+    throw new Error('Forecast without current values');
+  }
+  const num = (v: unknown): number => (isNum(v) && Number.isFinite(v) ? v : 0);
+  const arr = (v: unknown): any[] => (isArr(v) ? v : []);
+  const c = data.current;
   return {
     fetchedAt: Date.now(),
-    timezone: data.timezone ?? 'UTC',
-    utcOffsetSeconds:
-      typeof data.utc_offset_seconds === 'number' ? data.utc_offset_seconds : 0,
+    timezone: typeof data.timezone === 'string' ? data.timezone : 'UTC',
+    utcOffsetSeconds: num(data.utc_offset_seconds),
     current: {
-      temperature: data.current?.temperature_2m ?? 0,
-      windSpeed: data.current?.wind_speed_10m ?? 0,
-      weatherCode: data.current?.weather_code ?? 0,
-      time: data.current?.time ?? '',
-      isDay: data.current?.is_day === 1,
-      uvIndex: data.current?.uv_index ?? 0,
-      humidity: data.current?.relative_humidity_2m ?? 0,
-      precipitation: data.current?.precipitation ?? 0,
-      cloudCover: data.current?.cloud_cover ?? 0,
-      apparentTemperature: data.current?.apparent_temperature ?? 0,
-      surfacePressure: data.current?.surface_pressure ?? 0,
-      visibility: data.current?.visibility ?? 0,
-      windDirection: data.current?.wind_direction_10m ?? 0,
-      windGusts: data.current?.wind_gusts_10m ?? 0,
-      dewPoint: data.current?.dew_point_2m ?? 0,
-      cloudCoverLow: data.current?.cloud_cover_low ?? 0,
-      cloudCoverMid: data.current?.cloud_cover_mid ?? 0,
-      cloudCoverHigh: data.current?.cloud_cover_high ?? 0,
+      temperature: c.temperature_2m,
+      windSpeed: num(c.wind_speed_10m),
+      weatherCode: c.weather_code,
+      time: typeof c.time === 'string' ? c.time : '',
+      isDay: c.is_day === 1,
+      uvIndex: num(c.uv_index),
+      humidity: num(c.relative_humidity_2m),
+      precipitation: num(c.precipitation),
+      cloudCover: num(c.cloud_cover),
+      apparentTemperature: num(c.apparent_temperature),
+      surfacePressure: num(c.surface_pressure),
+      visibility: num(c.visibility),
+      windDirection: num(c.wind_direction_10m),
+      windGusts: num(c.wind_gusts_10m),
+      dewPoint: num(c.dew_point_2m),
+      cloudCoverLow: num(c.cloud_cover_low),
+      cloudCoverMid: num(c.cloud_cover_mid),
+      cloudCoverHigh: num(c.cloud_cover_high),
     },
     hourly: {
-      time: data.hourly?.time ?? [],
-      temperature: data.hourly?.temperature_2m ?? [],
-      weatherCode: data.hourly?.weather_code ?? [],
-      precipitationProbability: data.hourly?.precipitation_probability ?? [],
-      precipitation: data.hourly?.precipitation ?? [],
-      humidity: data.hourly?.relative_humidity_2m ?? [],
-      snowfall: data.hourly?.snowfall ?? [],
+      time: arr(data.hourly?.time),
+      temperature: arr(data.hourly?.temperature_2m),
+      weatherCode: arr(data.hourly?.weather_code),
+      precipitationProbability: arr(data.hourly?.precipitation_probability),
+      precipitation: arr(data.hourly?.precipitation),
+      humidity: arr(data.hourly?.relative_humidity_2m),
+      snowfall: arr(data.hourly?.snowfall),
+      isDay: arr(data.hourly?.is_day),
     },
     daily: {
-      time: data.daily?.time ?? [],
-      weatherCode: data.daily?.weather_code ?? [],
-      temperatureMax: data.daily?.temperature_2m_max ?? [],
-      temperatureMin: data.daily?.temperature_2m_min ?? [],
-      precipitationProbabilityMax: data.daily?.precipitation_probability_max ?? [],
-      uvIndexMax: data.daily?.uv_index_max ?? [],
-      sunrise: data.daily?.sunrise ?? [],
-      sunset: data.daily?.sunset ?? [],
-      precipitationSum: data.daily?.precipitation_sum ?? [],
-      snowfallSum: data.daily?.snowfall_sum ?? [],
-      sunshineDuration: data.daily?.sunshine_duration ?? [],
+      time: arr(data.daily?.time),
+      weatherCode: arr(data.daily?.weather_code),
+      temperatureMax: arr(data.daily?.temperature_2m_max),
+      temperatureMin: arr(data.daily?.temperature_2m_min),
+      precipitationProbabilityMax: arr(data.daily?.precipitation_probability_max),
+      uvIndexMax: arr(data.daily?.uv_index_max),
+      sunrise: arr(data.daily?.sunrise),
+      sunset: arr(data.daily?.sunset),
+      precipitationSum: arr(data.daily?.precipitation_sum),
+      snowfallSum: arr(data.daily?.snowfall_sum),
+      sunshineDuration: arr(data.daily?.sunshine_duration),
     },
   };
 }
 
-/** Standort aktualisieren — Forecast holen und cachen. */
-export async function refreshLocation(loc: WeatherLocation): Promise<WeatherSnapshot> {
-  const snap = await fetchForecast(loc.latitude, loc.longitude);
-  saveCachedSnapshot(loc.id, snap);
+/**
+ * Standort aktualisieren — Forecast holen und cachen. Stored only if the
+ * location still stands with the same coordinates: a fetch in flight while it
+ * was removed or moved must not write the old place's data back.
+ */
+export async function refreshLocation(loc: WeatherLocation, signal?: AbortSignal): Promise<WeatherSnapshot> {
+  const snap = await fetchForecast(loc.latitude, loc.longitude, signal);
+  if (locationStillStands(loc)) saveCachedSnapshot(loc.id, snap);
   return snap;
 }
 
 // ── Air-Quality-Cache ──────────────────────────────────────────────────────
 
+function isAirSnapshot(v: unknown): v is AirQualitySnapshot {
+  if (!isObj(v) || !isNum(v.fetchedAt) || !isObj(v.current) || !isObj(v.pollen)) return false;
+  const c = v.current;
+  const p = v.pollen;
+  return (
+    ['europeanAqi', 'pm2_5', 'pm10', 'nitrogenDioxide', 'ozone'].every((k) => isNumOrNull(c[k])) &&
+    POLLEN_KINDS.every((k) => isObj(p[k]) && isNum(p[k].current) && isNum(p[k].dayMax))
+  );
+}
+
 export function loadCachedAirQuality(locationId: string): AirQualitySnapshot | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_AIR_CACHE_PREFIX + locationId);
-    if (!raw) return null;
-    return JSON.parse(raw) as AirQualitySnapshot;
-  } catch {
-    return null;
-  }
+  return cacheRead(airCacheKey(locationId), isAirSnapshot);
 }
 
 function saveCachedAirQuality(locationId: string, snap: AirQualitySnapshot): void {
@@ -827,7 +1227,7 @@ function pollenFieldName(kind: PollenKind): string {
  * Endpoint: air-quality-api.open-meteo.com — gleicher Anbieter, gleiche
  * Privacy-Linie wie der Forecast-Aufruf (direkt vom Client, kein Proxy).
  */
-export async function fetchAirQuality(
+async function fetchAirQuality(
   latitude: number,
   longitude: number,
   signal?: AbortSignal,
@@ -842,14 +1242,13 @@ export async function fetchAirQuality(
   );
   url.searchParams.set('timezone', 'auto');
   url.searchParams.set('forecast_days', '1');
-  const res = await fetch(url.toString(), { signal });
-  if (!res.ok) throw new Error(`Air-Quality HTTP ${res.status}`);
-  const data = await res.json();
+  const data = await fetchJson('Air-Quality', url.toString(), signal);
+  if (!isObj(data?.current)) throw new Error('Air-Quality without current values');
 
   // Aus der Stunden-Reihe den aktuellen Wert (nächste Stunde ≤ now) und das
   // Tages-Maximum ableiten — die Saison-Logik unten wertet das Tages-Maximum aus.
   const hourly = data.hourly ?? {};
-  const times: string[] = hourly.time ?? [];
+  const times: string[] = isArr(hourly.time) ? hourly.time : [];
   // timezone=auto liefert die Stunden-Zeitstempel als Orts-Lokalzeit OHNE
   // Offset-Suffix. `new Date(t)` würde sie als Browser-Lokalzeit lesen — der
   // Vergleich gegen Date.now() (UTC) verschöbe currentIdx dann um die
@@ -867,7 +1266,7 @@ export async function fetchAirQuality(
   }
   const pollen = {} as PollenCurrent;
   for (const kind of POLLEN_KINDS) {
-    const series: (number | null)[] = hourly[pollenFieldName(kind)] ?? [];
+    const series: (number | null)[] = isArr(hourly[pollenFieldName(kind)]) ? hourly[pollenFieldName(kind)] : [];
     const current = typeof series[currentIdx] === 'number' ? (series[currentIdx] as number) : 0;
     let dayMax = 0;
     for (const v of series) {
@@ -876,37 +1275,49 @@ export async function fetchAirQuality(
     pollen[kind] = { current, dayMax };
   }
 
+  const value = (v: unknown): number | null => (isNum(v) && Number.isFinite(v) ? v : null);
   return {
     fetchedAt: Date.now(),
     current: {
-      europeanAqi: data.current?.european_aqi ?? 0,
-      pm2_5: data.current?.pm2_5 ?? 0,
-      pm10: data.current?.pm10 ?? 0,
-      nitrogenDioxide: data.current?.nitrogen_dioxide ?? 0,
-      ozone: data.current?.ozone ?? 0,
-      time: data.current?.time ?? '',
+      europeanAqi: value(data.current.european_aqi),
+      pm2_5: value(data.current.pm2_5),
+      pm10: value(data.current.pm10),
+      nitrogenDioxide: value(data.current.nitrogen_dioxide),
+      ozone: value(data.current.ozone),
+      time: typeof data.current.time === 'string' ? data.current.time : '',
     },
     pollen,
   };
 }
 
-/** Air-Quality für einen Standort holen + cachen. */
-export async function refreshAirQuality(loc: WeatherLocation): Promise<AirQualitySnapshot> {
-  const snap = await fetchAirQuality(loc.latitude, loc.longitude);
-  saveCachedAirQuality(loc.id, snap);
+/** Air-Quality für einen Standort holen + cachen (nur wenn der Ort noch steht). */
+export async function refreshAirQuality(loc: WeatherLocation, signal?: AbortSignal): Promise<AirQualitySnapshot> {
+  const snap = await fetchAirQuality(loc.latitude, loc.longitude, signal);
+  if (locationStillStands(loc)) saveCachedAirQuality(loc.id, snap);
   return snap;
 }
 
 // ── Marine-Cache ───────────────────────────────────────────────────────────
 
+const MARINE_CURRENT_FIELDS = [
+  'waveHeight', 'waveDirection', 'wavePeriod', 'windWaveHeight', 'windWaveDirection',
+  'windWavePeriod', 'swellWaveHeight', 'swellWaveDirection', 'swellWavePeriod',
+  'seaSurfaceTemperature',
+] as const;
+
+function isMarineSnapshot(v: unknown): v is MarineSnapshot {
+  if (!isObj(v) || !isNum(v.fetchedAt) || !isObj(v.current) || !isArr(v.tides)) return false;
+  const c = v.current;
+  return (
+    MARINE_CURRENT_FIELDS.every((k) => isNumOrNull(c[k])) &&
+    v.tides.every(
+      (t) => isObj(t) && typeof t.time === 'string' && isNum(t.height) && (t.kind === 'high' || t.kind === 'low'),
+    )
+  );
+}
+
 export function loadCachedMarine(locationId: string): MarineSnapshot | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_MARINE_CACHE_PREFIX + locationId);
-    if (!raw) return null;
-    return JSON.parse(raw) as MarineSnapshot;
-  } catch {
-    return null;
-  }
+  return cacheRead(marineCacheKey(locationId), isMarineSnapshot);
 }
 
 function saveCachedMarine(locationId: string, snap: MarineSnapshot): void {
@@ -923,7 +1334,7 @@ function saveCachedMarine(locationId: string, snap: MarineSnapshot): void {
  * anhand von waveHeight === null && seaSurfaceTemperature === null entscheiden,
  * die Sektion auszublenden.
  */
-export async function fetchMarine(
+async function fetchMarine(
   latitude: number,
   longitude: number,
   signal?: AbortSignal,
@@ -949,43 +1360,42 @@ export async function fetchMarine(
   url.searchParams.set('hourly', 'sea_level_height_msl');
   url.searchParams.set('forecast_days', '2');
   url.searchParams.set('timezone', 'auto');
-  const res = await fetch(url.toString(), { signal });
-  if (!res.ok) throw new Error("Marine HTTP " + res.status);
-  const data = await res.json();
+  const data = await fetchJson('Marine', url.toString(), signal);
   // timezone=auto liefert die Stunden-Zeitstempel als Orts-Lokalzeit OHNE
   // Offset-Suffix. Den Offset der API mitnehmen, damit extractTideEvents die
   // Strings nicht fälschlich als Browser-Lokalzeit liest (siehe dort).
   const utcOffsetSeconds: number =
-    typeof data.utc_offset_seconds === 'number' ? data.utc_offset_seconds : 0;
+    typeof data?.utc_offset_seconds === 'number' ? data.utc_offset_seconds : 0;
 
-  const cur = data.current ?? {};
+  const cur = isObj(data?.current) ? data.current : {};
+  const value = (v: unknown): number | null => (isNum(v) && Number.isFinite(v) ? v : null);
   const current: MarineCurrent = {
-    waveHeight: cur.wave_height ?? null,
-    waveDirection: cur.wave_direction ?? null,
-    wavePeriod: cur.wave_period ?? null,
-    windWaveHeight: cur.wind_wave_height ?? null,
-    windWaveDirection: cur.wind_wave_direction ?? null,
-    windWavePeriod: cur.wind_wave_period ?? null,
-    swellWaveHeight: cur.swell_wave_height ?? null,
-    swellWaveDirection: cur.swell_wave_direction ?? null,
-    swellWavePeriod: cur.swell_wave_period ?? null,
-    seaSurfaceTemperature: cur.sea_surface_temperature ?? null,
-    time: cur.time ?? '',
+    waveHeight: value(cur.wave_height),
+    waveDirection: value(cur.wave_direction),
+    wavePeriod: value(cur.wave_period),
+    windWaveHeight: value(cur.wind_wave_height),
+    windWaveDirection: value(cur.wind_wave_direction),
+    windWavePeriod: value(cur.wind_wave_period),
+    swellWaveHeight: value(cur.swell_wave_height),
+    swellWaveDirection: value(cur.swell_wave_direction),
+    swellWavePeriod: value(cur.swell_wave_period),
+    seaSurfaceTemperature: value(cur.sea_surface_temperature),
+    time: typeof cur.time === 'string' ? cur.time : '',
   };
 
   const tides = extractTideEvents(
-    data.hourly?.time ?? [],
-    data.hourly?.sea_level_height_msl ?? [],
+    isArr(data?.hourly?.time) ? data.hourly.time : [],
+    isArr(data?.hourly?.sea_level_height_msl) ? data.hourly.sea_level_height_msl : [],
     utcOffsetSeconds,
   );
 
   return { fetchedAt: Date.now(), current, tides };
 }
 
-/** Marine-Daten holen + cachen. */
-export async function refreshMarine(loc: WeatherLocation): Promise<MarineSnapshot> {
-  const snap = await fetchMarine(loc.latitude, loc.longitude);
-  saveCachedMarine(loc.id, snap);
+/** Marine-Daten holen + cachen (nur wenn der Ort noch steht). */
+export async function refreshMarine(loc: WeatherLocation, signal?: AbortSignal): Promise<MarineSnapshot> {
+  const snap = await fetchMarine(loc.latitude, loc.longitude, signal);
+  if (locationStillStands(loc)) saveCachedMarine(loc.id, snap);
   return snap;
 }
 
@@ -1055,14 +1465,21 @@ const CLIMATE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const CLIMATE_START_YEAR = 1950;
 const CLIMATE_END_YEAR = 2050;
 
+function isClimateSnapshot(v: unknown): v is ClimateSnapshot {
+  if (!isObj(v) || !isNum(v.fetchedAt) || !isObj(v.series)) return false;
+  const series = v.series;
+  // NaN means are stored as null by JSON — both count as „no value".
+  return (Object.keys(CLIMATE_MODELS) as ClimateScenario[]).every(
+    (s) =>
+      isArr(series[s]) &&
+      (series[s] as unknown[]).every(
+        (p) => isObj(p) && isNum(p.year) && isNumOrNull(p.temperatureMean) && isNumOrNull(p.precipitationSum),
+      ),
+  );
+}
+
 export function loadCachedClimate(locationId: string): ClimateSnapshot | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_CLIMATE_CACHE_PREFIX + locationId);
-    if (!raw) return null;
-    return JSON.parse(raw) as ClimateSnapshot;
-  } catch {
-    return null;
-  }
+  return cacheRead(climateCacheKey(locationId), isClimateSnapshot);
 }
 
 function saveCachedClimate(locationId: string, snap: ClimateSnapshot): void {
@@ -1085,10 +1502,12 @@ export function isClimateFresh(snap: ClimateSnapshot | null): boolean {
  * weitere Verarbeitung rendern kann.
  *
  * Antwortgröße: ~5–8 MB JSON, daher kein Polling — einmal pro Standort, Cache
- * 30 Tage. Aufrufer triggern dies nur wenn der Klima-Bereich erstmals geöffnet
- * wird oder der Cache abgelaufen ist.
+ * 30 Tage. Aufrufer triggern dies nur wenn der Klima-Bereich vom Nutzer
+ * geöffnet ist und der Cache fehlt oder abgelaufen ist. HTTP 429 (Open-Meteo's
+ * free tier is rate-limited) arrives as {@link WeatherHttpError}; the screen
+ * names it ({@link isRateLimited}).
  */
-export async function fetchClimate(
+async function fetchClimate(
   latitude: number,
   longitude: number,
   signal?: AbortSignal,
@@ -1104,10 +1523,8 @@ export async function fetchClimate(
   );
   url.searchParams.set('daily', 'temperature_2m_mean,precipitation_sum');
   url.searchParams.set('timezone', 'auto');
-  const res = await fetch(url.toString(), { signal });
-  if (!res.ok) throw new Error('Climate HTTP ' + res.status);
-  const data = await res.json();
-  const times: string[] = data.daily?.time ?? [];
+  const data = await fetchJson('Climate', url.toString(), signal, CLIMATE_FETCH_TIMEOUT_MS);
+  const times: string[] = isArr(data?.daily?.time) ? data.daily.time : [];
 
   const series: Record<ClimateScenario, ClimateYearPoint[]> = {
     optimistic: [],
@@ -1118,8 +1535,8 @@ export async function fetchClimate(
     const model = CLIMATE_MODELS[scenario];
     const tempKey = `temperature_2m_mean_${model}`;
     const precipKey = `precipitation_sum_${model}`;
-    const temps: (number | null)[] = data.daily?.[tempKey] ?? [];
-    const precips: (number | null)[] = data.daily?.[precipKey] ?? [];
+    const temps = (isArr(data.daily?.[tempKey]) ? data.daily[tempKey] : []) as (number | null)[];
+    const precips = (isArr(data.daily?.[precipKey]) ? data.daily[precipKey] : []) as (number | null)[];
     series[scenario] = aggregateClimateYearly(times, temps, precips);
   }
 
@@ -1167,10 +1584,10 @@ function aggregateClimateYearly(
   return out;
 }
 
-/** Klima-Snapshot für einen Standort holen + cachen. */
-export async function refreshClimate(loc: WeatherLocation): Promise<ClimateSnapshot> {
-  const snap = await fetchClimate(loc.latitude, loc.longitude);
-  saveCachedClimate(loc.id, snap);
+/** Klima-Snapshot für einen Standort holen + cachen (nur wenn der Ort noch steht). */
+export async function refreshClimate(loc: WeatherLocation, signal?: AbortSignal): Promise<ClimateSnapshot> {
+  const snap = await fetchClimate(loc.latitude, loc.longitude, signal);
+  if (locationStillStands(loc)) saveCachedClimate(loc.id, snap);
   return snap;
 }
 
@@ -1249,7 +1666,6 @@ export function activePollen(snap: AirQualitySnapshot): { kind: PollenKind; curr
 
 // ── GPS ────────────────────────────────────────────────────────────────────
 
-/** Browser-Geolocation einmalig abfragen. Wirft, wenn nicht erlaubt/verfügbar. */
 /** Warum kein Standort kam — trägt den Grund bis in die Oberfläche (P14). */
 export type LocationFailureReason =
   | 'permission-denied'
@@ -1258,6 +1674,14 @@ export type LocationFailureReason =
   | 'no-fix'
   | 'timeout'
   | 'unavailable';
+
+const NATIVE_REASONS = [
+  'permission-denied',
+  'location-disabled',
+  'no-provider',
+  'no-fix',
+  'timeout',
+] as const satisfies readonly LocationFailureReason[];
 
 /** Fehlschlag MIT Grund. Ein „geht nicht" ohne Grund ist keine Antwort (P14). */
 export class LocationError extends Error {
@@ -1341,7 +1765,12 @@ export async function getCurrentPosition(source: 'weather' | 'diary' = 'weather'
       };
     } catch (err) {
       if (!isMissingNativeCommand(err)) {
-        const reason = String((err as { message?: unknown })?.message ?? err) as LocationFailureReason;
+        // Only the known reasons pass; free text (an exception message) becomes
+        // `unavailable` and stays out of the diagnostic log.
+        const said = String((err as { message?: unknown })?.message ?? err);
+        const reason: LocationFailureReason = (NATIVE_REASONS as readonly string[]).includes(said)
+          ? (said as LocationFailureReason)
+          : 'unavailable';
         logDiag('sensors', `location denied/failed (${source}, nativ: ${reason})`);
         throw new LocationError(reason);
       }
@@ -1386,90 +1815,115 @@ export async function getCurrentPosition(source: 'weather' | 'diary' = 'weather'
 
 // ── Polling-Manager ────────────────────────────────────────────────────────
 // 15-Minuten-Takt + sofort beim Aktivieren. Pausiert wenn Tab nicht sichtbar.
+// Only places that are on screen are polled: every caller holds the poller of
+// the location it shows and releases it when that location changes or the
+// view goes away — the last release stops it. A removed location stops its
+// poller at once.
 
 const POLL_INTERVAL_MS = 15 * 60 * 1000;
+/** A tick skips the fetch when the cached forecast is younger than this. */
+const POLL_MIN_AGE_MS = 5 * 60 * 1000;
 
 interface PollerState {
+  holders: number;
   timer: number | null;
   visibilityHandler: (() => void) | null;
-  active: boolean;
 }
 
 const pollers = new Map<string, PollerState>();
 
-/**
- * Polling für einen Standort starten. Sofort + alle 15 Minuten.
- * Idempotent: zweiter Start am selben Standort tut nichts.
- * Pausiert automatisch wenn die Seite nicht sichtbar ist.
- */
-export function startPolling(locationId: string): void {
-  if (pollers.has(locationId)) return;
-  const state: PollerState = { timer: null, visibilityHandler: null, active: true };
-
-  const tick = async () => {
-    if (document.hidden) return;
-    const loc = loadLocations().find((l) => l.id === locationId);
-    if (!loc) return;
-    try {
-      await refreshLocation(loc);
-    } catch (err) {
-      console.warn('[weather] refresh failed', locationId, err);
-    }
-    try {
-      await refreshAirQuality(loc);
-    } catch (err) {
-      // Air-Quality-Endpoint deckt nicht jede Region (entlegene See-/Polregionen) —
-      // Fehler still mitloggen, aber nicht eskalieren.
-      console.warn('[weather] air-quality refresh failed', locationId, err);
-    }
-    try {
-      await refreshMarine(loc);
-    } catch (err) {
-      // Marine-Endpoint liefert für Binnenland einfach null-Werte; Netzfehler
-      // hier still loggen, ohne den Tick zu kippen.
-      console.warn('[weather] marine refresh failed', locationId, err);
-    }
-  };
-
-  const startTimer = () => {
-    if (state.timer != null) return;
-    state.timer = window.setInterval(tick, POLL_INTERVAL_MS);
-  };
-  const stopTimer = () => {
-    if (state.timer != null) {
-      window.clearInterval(state.timer);
-      state.timer = null;
-    }
-  };
-
-  const onVisibility = () => {
-    if (!state.active) return;
-    if (document.hidden) {
-      stopTimer();
-    } else {
-      void tick();
-      startTimer();
-    }
-  };
-  state.visibilityHandler = onVisibility;
-  document.addEventListener('visibilitychange', onVisibility);
-
-  pollers.set(locationId, state);
-  void tick();
-  startTimer();
-}
-
-export function stopPolling(locationId: string): void {
+function stopPoller(locationId: string): void {
   const state = pollers.get(locationId);
   if (!state) return;
-  state.active = false;
   if (state.timer != null) window.clearInterval(state.timer);
   if (state.visibilityHandler) document.removeEventListener('visibilitychange', state.visibilityHandler);
   pollers.delete(locationId);
 }
 
-export function stopAllPolling(): void {
-  for (const id of Array.from(pollers.keys())) stopPolling(id);
+/**
+ * Poll a location while the caller shows it: right away (unless
+ * `immediate: false` or the cache is fresh) and every 15 minutes, paused while
+ * the page is hidden. Returns the release function; call it when the caller
+ * stops showing this location.
+ */
+export function startPolling(locationId: string, opts: { immediate?: boolean } = {}): () => void {
+  let state = pollers.get(locationId);
+  if (state) {
+    state.holders += 1;
+  } else {
+    const own: PollerState = { holders: 1, timer: null, visibilityHandler: null };
+    state = own;
+
+    const tick = async () => {
+      if (document.hidden || pollers.get(locationId) !== own) return;
+      const loc = loadLocations().find((l) => l.id === locationId);
+      if (!loc) {
+        stopPoller(locationId);
+        return;
+      }
+      const cached = loadCachedSnapshot(locationId);
+      if (cached && Date.now() - cached.fetchedAt < POLL_MIN_AGE_MS) return;
+      try {
+        await refreshLocation(loc);
+      } catch (err) {
+        console.warn('[weather] refresh failed', locationId, err);
+      }
+      try {
+        await refreshAirQuality(loc);
+      } catch (err) {
+        // Air-Quality-Endpoint deckt nicht jede Region (entlegene See-/Polregionen) —
+        // Fehler still mitloggen, aber nicht eskalieren.
+        console.warn('[weather] air-quality refresh failed', locationId, err);
+      }
+      try {
+        await refreshMarine(loc);
+      } catch (err) {
+        // Marine-Endpoint liefert für Binnenland einfach null-Werte; Netzfehler
+        // hier still loggen, ohne den Tick zu kippen.
+        console.warn('[weather] marine refresh failed', locationId, err);
+      }
+    };
+
+    const startTimer = () => {
+      if (own.timer != null) return;
+      own.timer = window.setInterval(() => void tick(), POLL_INTERVAL_MS);
+    };
+    const stopTimer = () => {
+      if (own.timer != null) {
+        window.clearInterval(own.timer);
+        own.timer = null;
+      }
+    };
+
+    const onVisibility = () => {
+      if (pollers.get(locationId) !== own) return;
+      if (document.hidden) {
+        stopTimer();
+      } else {
+        // tick() skips when the cache is younger than POLL_MIN_AGE_MS.
+        void tick();
+        startTimer();
+      }
+    };
+    own.visibilityHandler = onVisibility;
+    document.addEventListener('visibilitychange', onVisibility);
+
+    pollers.set(locationId, own);
+    if (opts.immediate !== false) void tick();
+    startTimer();
+  }
+
+  const held = state;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    // A poller that was stopped (location removed) and started anew belongs
+    // to other holders now.
+    if (pollers.get(locationId) !== held) return;
+    held.holders -= 1;
+    if (held.holders <= 0) stopPoller(locationId);
+  };
 }
 
 /**
@@ -1484,27 +1938,26 @@ export function syncWeatherWidgetOnce(): void {
 // ── WMO-Wetter-Codes ───────────────────────────────────────────────────────
 // https://open-meteo.com/en/docs — WMO Weather interpretation codes (WW)
 
-export function weatherCodeLabel(code: number): string {
-  if (code === 0) return 'Klar';
-  if (code === 1) return 'Heiter';
-  if (code === 2) return 'Wolkig';
-  if (code === 3) return 'Bedeckt';
-  if (code === 45 || code === 48) return 'Nebel';
-  if (code >= 51 && code <= 57) return 'Nieselregen';
-  if (code >= 61 && code <= 67) return 'Regen';
-  if (code >= 71 && code <= 77) return 'Schnee';
-  if (code >= 80 && code <= 82) return 'Regenschauer';
-  if (code === 85 || code === 86) return 'Schneeschauer';
-  if (code === 95) return 'Gewitter';
-  if (code === 96 || code === 99) return 'Gewitter mit Hagel';
-  return 'Wetter';
+/**
+ * i18n key of the WMO code group (`weather.code.*`). The screen translates it;
+ * a fixed German label read German in every other language.
+ */
+export function weatherCodeLabelKey(code: number): string {
+  if (code === 0) return 'weather.code.clear';
+  if (code === 1) return 'weather.code.mainlyClear';
+  if (code === 2) return 'weather.code.partlyCloudy';
+  if (code === 3) return 'weather.code.overcast';
+  if (code === 45 || code === 48) return 'weather.code.fog';
+  if (code >= 51 && code <= 57) return 'weather.code.drizzle';
+  if (code >= 61 && code <= 67) return 'weather.code.rain';
+  if (code >= 71 && code <= 77) return 'weather.code.snow';
+  if (code >= 80 && code <= 82) return 'weather.code.rainShowers';
+  if (code === 85 || code === 86) return 'weather.code.snowShowers';
+  if (code === 95) return 'weather.code.thunderstorm';
+  if (code === 96 || code === 99) return 'weather.code.thunderstormHail';
+  return 'weather.code.unknown';
 }
 
-/**
- * Liefert einen Emoji als visuelle Wetter-Repräsentation.
- * Verwendung im UI als kleines Icon, das ohne zusätzliche Asset-Datei auskommt.
- * `isDay` schaltet zwischen Sonne/Mond für Klar/Heiter.
- */
 // ── UV-Index ──────────────────────────────────────────────────────────────
 // WHO/WMO-Skala: 0–2 niedrig, 3–5 mäßig, 6–7 hoch, 8–10 sehr hoch, 11+ extrem.
 
@@ -1572,6 +2025,11 @@ export function moonPhaseEmoji(phase: MoonPhase): string {
   }
 }
 
+/**
+ * Liefert einen Emoji als visuelle Wetter-Repräsentation.
+ * Verwendung im UI als kleines Icon, das ohne zusätzliche Asset-Datei auskommt.
+ * `isDay` schaltet zwischen Sonne/Mond für Klar/Heiter.
+ */
 export function weatherCodeEmoji(code: number, isDay = true): string {
   if (code === 0) return isDay ? '☀️' : '🌙';
   if (code === 1) return isDay ? '🌤️' : '🌙';

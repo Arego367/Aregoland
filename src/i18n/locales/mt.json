@@ -572,7 +572,6 @@
       "title": "Għad m’hemm l-ebda post",
       "body": "Agħżel id-dar tiegħek, ikteb belt jew ġib it-temp ta’ fejn tinsab bil-GPS. Aregoland ma jaħżen l-ebda data tal-post fuq is-server."
     },
-    "privacyNote": "Il-post tiegħek jibqa’ lokalment fuq l-apparat tiegħek. It-talbiet imorru direttament għand Open-Meteo; is-server ta’ Aregoland ma jara la l-post u lanqas it-talba tiegħek.",
     "waterSection": "Ilma",
     "waveHeight": "Għoli tal-mewġ",
     "waveDirection": "Direzzjoni tal-mewġ",
@@ -2445,7 +2444,6 @@
     "childLinkErrMaxParents": "Dan il-kont ta’ tifel/tifla diġà għandu żewġ kustodji. Ma tistax iżżid rabta oħra.",
     "childLinkErrGeneric": "Ir-rabta ma rnexxietx (żball {{status}}). Jekk jogħġbok erġa’ pprova.",
     "recoveryDetected": "Kodiċi ta’ rkupru",
-    "recoveryDesc": "Dan il-Kodiċi QR fih ċwievet privati u jintuża biss meta tissettja apparat ġdid. Għal raġunijiet ta’ sigurtà, il-kontenut ma jintweriex hawn.",
     "spaceInviteDetected": "Stedina għal spazju nstabet",
     "spaceInviteConfirm": "Trid tissieħeb fl-ispazju “{{name}}”?",
     "spaceInviteConfirmNoName": "Trid tissieħeb f’dan l-ispazju?",

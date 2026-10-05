@@ -19,7 +19,9 @@ import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Aregoland-Wetter-Widget — portiert in das Tauri-Native-Plugin (Aufgabe 497aq,
@@ -51,6 +53,11 @@ import java.util.concurrent.Executors
  *  - Android selbst alle 30 Minuten (updatePeriodMillis im weather_widget_info.xml)
  *  - WebView pusht neuen Standort → ruft [requestUpdate] via Plugin-Brücke
  *  - Resize durch den Nutzer → onAppWidgetOptionsChanged
+ * Whatever the trigger: ONE fetch for the location (not one per placed widget),
+ * none while one is running, and none while the stored snapshot of this
+ * location is younger than [MIN_FETCH_AGE_MS]. That also bounds what an
+ * explicit APPWIDGET_UPDATE from outside (the receiver must be exported) can
+ * cause: at most one Open-Meteo call per five minutes.
  *
  * Privacy (eiserne Regel):
  *  - Open-Meteo-Aufruf direkt vom Gerät, kein Aregoland-Proxy/-Server.
@@ -67,8 +74,16 @@ class WeatherWidgetProvider : AppWidgetProvider() {
     ) {
         for (id in appWidgetIds) {
             renderFromCache(context, appWidgetManager, id)
-            scheduleFetch(context.applicationContext, appWidgetManager, id)
         }
+        scheduleFetch(context.applicationContext)
+    }
+
+    /**
+     * The last widget was removed: drop the stored place and snapshot. Without
+     * a widget nothing needs the coordinates on the native side.
+     */
+    override fun onDisabled(context: Context) {
+        prefs(context).edit().clear().apply()
     }
 
     /** Nutzer hat das Widget skaliert → neu rendern (andere Größe = anderes Layout). */
@@ -84,12 +99,16 @@ class WeatherWidgetProvider : AppWidgetProvider() {
     companion object {
         private const val TAG = "WeatherWidget"
         private const val PREFS = "aregoland_weather_widget"
-        private const val KEY_LOCATION = "location"      // JSON: { name, latitude, longitude, timezone? }
-        private const val KEY_SNAPSHOT = "snapshot"      // JSON: { temperature, weatherCode, isDay, fetchedAt, hourly[], daily[] }
+        private const val KEY_LOCATION = "location"      // JSON: { name, latitude, longitude }
+        private const val KEY_SNAPSHOT = "snapshot"      // JSON: { temperature, weatherCode, isDay, fetchedAt, latitude, longitude, hourly[], daily[] }
+        /** A snapshot of the same place younger than this is not fetched again. */
+        private const val MIN_FETCH_AGE_MS = 5 * 60 * 1000L
         const val EXTRA_OPEN_WEATHER = "aregoland_action"
         const val OPEN_WEATHER_VALUE = "open-weather"
 
         private val fetchExecutor = Executors.newSingleThreadExecutor()
+        /** A fetch is queued or running — further triggers join it. */
+        private val fetchPending = AtomicBoolean(false)
 
         private enum class Kind { SMALL, MEDIUM, WIDE, LARGE }
 
@@ -124,7 +143,10 @@ class WeatherWidgetProvider : AppWidgetProvider() {
          *  Standort speichert. JSON-Schema siehe [KEY_LOCATION]. */
         fun saveLocation(context: Context, json: String?) {
             val prefs = prefs(context)
-            if (json.isNullOrEmpty()) {
+            // No widget placed: keep no coordinates here at all (the app pushes
+            // again on start and when the weather screen opens — the empty
+            // widget's tap leads there).
+            if (json.isNullOrEmpty() || installedIds(context).isEmpty()) {
                 prefs.edit().remove(KEY_LOCATION).remove(KEY_SNAPSHOT).apply()
             } else {
                 // Wechselt der Standort (andere Koordinaten), den alten Snapshot
@@ -158,13 +180,23 @@ class WeatherWidgetProvider : AppWidgetProvider() {
         /** Stoesst ein sofortiges Update aller installierten Widgets an. */
         fun requestUpdate(context: Context) {
             val ctx = context.applicationContext
-            val mgr = AppWidgetManager.getInstance(ctx)
-            val ids = mgr.getAppWidgetIds(ComponentName(ctx, WeatherWidgetProvider::class.java))
-            if (ids.isEmpty()) return
-            for (id in ids) {
-                renderFromCache(ctx, mgr, id)
-                scheduleFetch(ctx, mgr, id)
-            }
+            if (!renderAll(ctx)) return
+            scheduleFetch(ctx)
+        }
+
+        private fun installedIds(context: Context): IntArray {
+            val ctx = context.applicationContext
+            return AppWidgetManager.getInstance(ctx)
+                .getAppWidgetIds(ComponentName(ctx, WeatherWidgetProvider::class.java))
+        }
+
+        /** Render every placed widget from the cache; false when none is placed. */
+        private fun renderAll(context: Context): Boolean {
+            val ids = installedIds(context)
+            if (ids.isEmpty()) return false
+            val mgr = AppWidgetManager.getInstance(context)
+            for (id in ids) renderFromCache(context, mgr, id)
+            return true
         }
 
         private fun prefs(context: Context): SharedPreferences =
@@ -216,7 +248,9 @@ class WeatherWidgetProvider : AppWidgetProvider() {
             widgetId: Int,
         ) {
             val loc = loadLocation(context)
-            val snap = loadSnapshot(context)
+            // 2942aj: numbers count only for the place they were fetched for —
+            // a snapshot of an earlier place reads as "no numbers yet".
+            val snap = loadSnapshot(context)?.takeIf { loc != null && coords(it) == coords(loc) }
             val views = when (kindFor(mgr, widgetId)) {
                 Kind.SMALL -> renderSmall(context, loc, snap, widthCells(mgr, widgetId))
                 Kind.MEDIUM -> renderMedium(context, loc, snap)
@@ -283,7 +317,7 @@ class WeatherWidgetProvider : AppWidgetProvider() {
                     val fetchedAt = snap.optLong("fetchedAt", 0L)
                     views.setTextViewText(
                         R.id.weather_widget_updated,
-                        if (fetchedAt > 0L) formatUpdatedAt(fetchedAt) else "",
+                        if (fetchedAt > 0L) formatUpdatedAt(context, fetchedAt) else "",
                     )
                 }
             }
@@ -344,7 +378,7 @@ class WeatherWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.large_emoji, currentEmoji(snap))
             views.setTextViewText(R.id.large_temp, tempLabel(snap.optDouble("temperature", Double.NaN)))
             val fetchedAt = snap.optLong("fetchedAt", 0L)
-            views.setTextViewText(R.id.large_cond, if (fetchedAt > 0L) formatUpdatedAt(fetchedAt) else "")
+            views.setTextViewText(R.id.large_cond, if (fetchedAt > 0L) formatUpdatedAt(context, fetchedAt) else "")
             val hourly = snap.optJSONArray("hourly")
             val daily = snap.optJSONArray("daily")
             if (hourly != null && hourly.length() > 0) {
@@ -444,25 +478,61 @@ class WeatherWidgetProvider : AppWidgetProvider() {
 
         // ── Netzwerk-Fetch ───────────────────────────────────────────────
 
-        private fun scheduleFetch(
-            context: Context,
-            mgr: AppWidgetManager,
-            widgetId: Int,
-        ) {
-            val loc = loadLocation(context) ?: return
-            val lat = loc.optDouble("latitude", Double.NaN)
-            val lon = loc.optDouble("longitude", Double.NaN)
-            if (lat.isNaN() || lon.isNaN()) return
+        private fun coords(json: JSONObject?): Pair<Double, Double>? {
+            if (json == null) return null
+            val lat = json.optDouble("latitude", Double.NaN)
+            val lon = json.optDouble("longitude", Double.NaN)
+            return if (lat.isNaN() || lon.isNaN()) null else Pair(lat, lon)
+        }
 
+        /**
+         * One fetch for the stored location, joined by every further trigger
+         * until it is done. The location is read INSIDE the task and again
+         * before storing: a place changed while the request was running must
+         * not get the old place's numbers under its name — the task then
+         * fetches once more for the new place. 2942aj: a change that lands
+         * after the last check (or during the second round) is caught once the
+         * task is done — the snapshot no longer matches, so it starts anew.
+         */
+        private fun scheduleFetch(context: Context) {
+            val loc = coords(loadLocation(context)) ?: return
+            val snap = loadSnapshot(context)
+            if (snap != null && coords(snap) == loc &&
+                System.currentTimeMillis() - snap.optLong("fetchedAt", 0L) < MIN_FETCH_AGE_MS
+            ) return
+            if (!fetchPending.compareAndSet(false, true)) return
             fetchExecutor.execute {
+                var failed = false
                 try {
-                    val snap = fetchForecast(lat, lon)
-                    saveSnapshot(context, snap)
-                    // Render auf Main-Thread durch AppWidgetManager — der ist threadsafe.
-                    renderFromCache(context, mgr, widgetId)
-                } catch (t: Throwable) {
-                    Log.w(TAG, "fetchForecast failed", t)
-                    // Cache-Render bleibt was es war; nichts weiter zu tun.
+                    var rounds = 0
+                    while (rounds < 2) {
+                        rounds++
+                        val target = coords(loadLocation(context)) ?: break
+                        val fresh = try {
+                            fetchForecast(target.first, target.second)
+                        } catch (t: Throwable) {
+                            Log.w(TAG, "fetchForecast failed", t)
+                            // Cache-Render bleibt was es war; nichts weiter zu tun.
+                            failed = true
+                            break
+                        }
+                        if (coords(loadLocation(context)) != target) continue
+                        fresh.put("latitude", target.first)
+                        fresh.put("longitude", target.second)
+                        saveSnapshot(context, fresh)
+                        // AppWidgetManager ist threadsafe.
+                        renderAll(context)
+                        break
+                    }
+                } finally {
+                    fetchPending.set(false)
+                }
+                // A place set while this task ran was refused by the pending
+                // flag above — fetch for it now (not after a failure: that
+                // would only fail again in a loop).
+                if (!failed) {
+                    val now = coords(loadLocation(context))
+                    if (now != null && coords(loadSnapshot(context)) != now) scheduleFetch(context)
                 }
             }
         }
@@ -473,10 +543,14 @@ class WeatherWidgetProvider : AppWidgetProvider() {
          * Wochenvorschau (6 Tage) für das große Widget. Volle Forecast bleibt im Web-Pfad.
          */
         private fun fetchForecast(latitude: Double, longitude: Double): JSONObject {
+            // Locale.US + fixed decimals: a raw Double can print as 1.0E-4,
+            // which the API does not read as a coordinate.
+            val lat = String.format(Locale.US, "%.4f", latitude)
+            val lon = String.format(Locale.US, "%.4f", longitude)
             val url = URL(
                 "https://api.open-meteo.com/v1/forecast" +
-                    "?latitude=$latitude" +
-                    "&longitude=$longitude" +
+                    "?latitude=$lat" +
+                    "&longitude=$lon" +
                     "&current=temperature_2m,weather_code,is_day" +
                     "&hourly=temperature_2m,weather_code,is_day" +
                     "&daily=weather_code,temperature_2m_max,temperature_2m_min" +
@@ -499,7 +573,15 @@ class WeatherWidgetProvider : AppWidgetProvider() {
                     put("weatherCode", current.optInt("weather_code", 0))
                     put("isDay", current.optInt("is_day", 1) == 1)
                     put("fetchedAt", System.currentTimeMillis())
-                    put("hourly", buildHourly(json.optJSONObject("hourly"), current.optString("time", "")))
+                    put(
+                        "hourly",
+                        buildHourly(
+                            json.optJSONObject("hourly"),
+                            current.optString("time", "").ifEmpty {
+                                placeNowHour(json.optInt("utc_offset_seconds", 0))
+                            },
+                        ),
+                    )
                     put("daily", buildDaily(json.optJSONObject("daily")))
                 }
             } finally {
@@ -560,9 +642,24 @@ class WeatherWidgetProvider : AppWidgetProvider() {
 
         // ── Format-Helpers ───────────────────────────────────────────────
 
-        private fun formatUpdatedAt(timestampMs: Long): String {
-            val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
-            return "aktualisiert ${fmt.format(Date(timestampMs))}"
+        /**
+         * The place's current hour as Open-Meteo writes it (`yyyy-MM-dd'T'HH:00`,
+         * place-local time) — used when the answer has no `current.time`, so
+         * the hourly strip still starts at the next hour instead of the past.
+         */
+        private fun placeNowHour(utcOffsetSeconds: Int): String {
+            val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:00", Locale.US)
+            fmt.timeZone = TimeZone.getTimeZone("UTC")
+            return fmt.format(Date(System.currentTimeMillis() + utcOffsetSeconds * 1000L))
+        }
+
+        /** „aktualisiert HH:mm", with the date in front once it is not from today. */
+        private fun formatUpdatedAt(context: Context, timestampMs: Long): String {
+            val day = SimpleDateFormat("yyyyMMdd", Locale.US)
+            val sameDay = day.format(Date(timestampMs)) == day.format(Date())
+            val pattern = if (sameDay) "HH:mm" else "d.M. HH:mm"
+            val stamp = SimpleDateFormat(pattern, Locale.getDefault()).format(Date(timestampMs))
+            return context.getString(R.string.weather_widget_updated, stamp)
         }
 
         /** ISO-Datum „yyyy-MM-dd" → kurzer Wochentag in Geräte-Sprache. */

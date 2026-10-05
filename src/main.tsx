@@ -9,7 +9,7 @@
 // Tauri-Hülle) — der Umweg kostet dort nichts Messbares. Der statische
 // Boot-Splash aus index.html steht währenddessen ohnehin schon.
 
-import { restoreIdbIfWiped, restoreLocalStorageIfWiped } from "./app/lib/native/storage-mirror-boot";
+import { RESTORE_FAILURE_TEXT, holdMirrorAside, restoreIdbIfWiped, restoreLocalStorageIfWiped } from "./app/lib/native/storage-mirror-boot";
 import { openDeviceVault } from "./app/lib/vault/local-vault";
 import { claimAppInstance } from "./app/lib/app-instance";
 
@@ -49,8 +49,30 @@ void (async () => {
   try {
     await restoreLocalStorageIfWiped();
   } catch {
-    // Rückholung darf den Start nie verhindern — Fehler-Markierung setzt sie
-    // selbst (window.__aregolandRestoreFailed, pausiert den Spiegel).
+    // Fehler-Markierung setzt die Rückholung selbst (window.__aregolandRestoreFailed).
+  }
+  // 2942: A failed restore STOPS the start, before the vault. Going on created
+  // a silent new account (App.tsx sees no identity) and the vault opened a
+  // fresh header over the mirror's — the next start then found "something
+  // there", restored nothing and swept the old mirror away. The mirror still
+  // holds everything; the retry reloads and tries the restore again.
+  if (window.__aregolandRestoreFailed) {
+    const { showBootReason } = await import("./app/lib/boot-splash");
+    showBootReason({
+      title: RESTORE_FAILURE_TEXT.title,
+      body: RESTORE_FAILURE_TEXT.body,
+      action: { label: RESTORE_FAILURE_TEXT.retry, onAction: () => window.location.reload() },
+      // 2942aj: a mirror that is short for good fails at every start — the
+      // second way out sets it aside (kept, not deleted) and starts without it.
+      secondAction: {
+        label: RESTORE_FAILURE_TEXT.startFresh,
+        onAction: () => {
+          void holdMirrorAside().catch(() => { /* the anchor stays; the next start offers it again */ })
+            .finally(() => window.location.reload());
+        },
+      },
+    });
+    return;
   }
   // Der Geräte-Tresor (Card 0.88): NACH der Rückholung, die roh zurückspielt,
   // und VOR allem, was den Schlüssel-Speicher liest. Ab hier sieht die App nur

@@ -18,9 +18,12 @@
  * zurück: wipeLocalAccount() räumt den Spiegel VOR dem Reload (storage-mirror.ts).
  *
  * Scheitert die Rückholung mit Fehler, wird `window.__aregolandRestoreFailed`
- * gesetzt — der Spiegel (storage-mirror.ts) pausiert dann sein Voll-Abgleichen
- * für diese Sitzung, damit die frisch erzeugte Ersatz-Identität den alten
- * Spiegel-Stand nicht überschreibt; der nächste Start versucht es erneut.
+ * gesetzt. 2942: Dann startet die App NICHT — der Boot-Lader (main.tsx) hält
+ * VOR dem Tresor an und zeigt {@link RESTORE_FAILURE_TEXT} mit „Erneut
+ * versuchen". Vorher lief sie weiter, legte still ein neues Konto an, und der
+ * nächste Start sah dessen Identität, holte nichts mehr zurück und räumte den
+ * alten Spiegel weg. Ein halb zurückgespieltes Ergebnis wird wieder
+ * herausgenommen (ganz oder gar nicht), damit der nächste Versuch neu beginnt.
  *
  * Bewusst abhängigkeits-arm (kein i18n, kein App-Code): alles, was hier
  * importiert würde, liefe VOR der Rückholung und läse den leeren Speicher.
@@ -36,6 +39,47 @@ const CHUNK_BYTES = 256 * 1024;
 declare global {
   interface Window {
     __aregolandRestoreFailed?: boolean;
+  }
+}
+
+/**
+ * 2942: What the start screen says when the restore failed (main.tsx stops
+ * there). Runs before any language file is loaded — the text is German only,
+ * like the vault's boot texts (`vault/boot-failure.ts`); the maintenance loop
+ * translates.
+ */
+export const RESTORE_FAILURE_TEXT = {
+  title: "Deine Daten konnten nicht zurückgeholt werden.",
+  body: "Die gesicherte Kopie auf diesem Gerät ließ sich gerade nicht vollständig lesen oder zurückschreiben. Gelöscht wurde nichts, und es wurde kein neues Konto angelegt. Ist der Speicher voll, schaff Platz und tippe dann auf „Erneut versuchen“. Klappt es dauerhaft nicht, kannst du ohne die Kopie neu anfangen: Sie wird dabei auf dem Gerät beiseitegelegt, nicht gelöscht.",
+  retry: "Erneut versuchen",
+  startFresh: "Ohne die Kopie neu anfangen",
+} as const;
+
+/**
+ * 2942aj — the second way out of a failed restore. A mirror file that is short
+ * for good (`mirror_read_short`) fails the same way at every start, so retry
+ * alone could lock the app out forever, and clearing the app data would take
+ * the mirror with it. This moves the mirror (kv and IndexedDB files) under
+ * `held/<time>/…` — renamed, not deleted, outside every prefix the restore or
+ * the mirror writers touch — and the reload starts without it.
+ *
+ * Order: IndexedDB files, then the kv files, the two anchors LAST. A rename
+ * that fails half way leaves the anchor in place: the next start fails the
+ * restore again, shows this screen again, and the next press moves the rest.
+ */
+export async function holdMirrorAside(): Promise<void> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  const { IDB_MIRROR_PREFIX } = await import("./idb-mirror");
+  const target = `held/${Date.now()}`;
+  const isAnchor = (file: string) => {
+    const key = base64UrlToKey(file.slice(MIRROR_PREFIX.length + 1));
+    return key === VAULT_HEADER_KEY || key === IDENTITY_KEY;
+  };
+  const idb = await invoke<string[]>("app_storage_list", { prefix: IDB_MIRROR_PREFIX });
+  const kv = await invoke<string[]>("app_storage_list", { prefix: MIRROR_PREFIX });
+  const ordered = [...idb, ...kv.filter((f) => !isAnchor(f)), ...kv.filter(isAnchor)];
+  for (const file of ordered) {
+    await invoke<void>("app_storage_rename", { fromKey: file, toKey: `${target}/${file}` });
   }
 }
 
@@ -129,12 +173,23 @@ export async function restoreLocalStorageIfWiped(): Promise<void> {
     // schiefgehen, ist der Konto-Anker schon da (alles andere heilt der Sync).
     const rank = (k: string) => (k === VAULT_HEADER_KEY ? 0 : k === IDENTITY_KEY ? 1 : 2);
     entries.sort(([a], [b]) => rank(a) - rank(b));
+    const written: string[] = [];
     for (const [key, value] of entries) {
       // 1445: Der ehrliche Schreibweg wirft nicht mehr — ein abgelehnter
       // Eintrag muss die Rückholung darum SELBST als gescheitert melden. Sonst
       // sähe eine halbe Rückholung wie eine ganze aus, und der Spiegel würde
       // beim nächsten Abzug mit dem Bruchstück überschrieben.
-      if (!writeLocal(movedLocalKey(key), value)) window.__aregolandRestoreFailed = true;
+      written.push(key);
+      if (!writeLocal(movedLocalKey(key), value)) {
+        window.__aregolandRestoreFailed = true;
+        break;
+      }
+    }
+    // 2942: All or nothing. With the anchor already back, the retry would find
+    // "something there" and never restore again — so a half restore is taken
+    // out again (raw, like it went in), and the mirror keeps the whole state.
+    if (window.__aregolandRestoreFailed) {
+      for (const key of written) dropLocal(key);
     }
   } catch {
     // Rückholung gescheitert (IPC/Lese-Fehler): Spiegel diese Sitzung nicht
@@ -162,7 +217,7 @@ import {
   openExistingDb,
   type MirroredDbSpec,
 } from "./idb-mirror";
-import { writeLocal, movedLocalKey } from "@/app/lib/local-store";
+import { writeLocal, movedLocalKey, dropLocal } from "@/app/lib/local-store";
 import { VAULT_HEADER_KEY } from "@/app/lib/vault/header";
 import { VAULT_ENTRY_PREFIX } from "@/app/lib/vault/local-vault";
 import { bytesToDense } from "@/app/lib/vault/dense";

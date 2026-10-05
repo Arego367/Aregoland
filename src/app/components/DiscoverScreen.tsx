@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Heart, Users, Map, Globe,
   Calendar, Plus, Info,
@@ -14,6 +14,7 @@ import NoticeBox from "./NoticeBox";
 import LiveRegion from "./LiveRegion";
 import { PALETTE_SOLID_CLASS, type PaletteTone } from "@/app/lib/palette-color";
 import { isScreenFskBlocked } from "@/app/lib/fsk-catalog";
+import { useTileReachable } from "@/app/lib/tile-gate";
 
 interface DiscoverScreenProps {
   onBack: () => void;
@@ -96,6 +97,17 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
     // ging, sagt warum). Darum springt die Ansicht auch nicht mehr zurück.
     setCreateNote(true);
   };
+
+  // 2942j: Discover guards itself, like WorldScreen does for the world lever.
+  // Whatever way led here (remembered spot, start screen, a level drop while
+  // open), below `tile:discover` the screen renders nothing and leaves at once
+  // — catalogue rule 1: no lock, no "from 18", no trace.
+  const reachable = useTileReachable("discover");
+  useEffect(() => {
+    if (!reachable) onBack();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reachable]);
+  if (!reachable) return null;
 
   const renderHeader = (title: string, backAction: () => void) => (
     <AppHeader

@@ -4,8 +4,6 @@ import {
   deriveDeviceIdFromJwk,
   isDeviceId,
   exportKeyPairAsJWK,
-  createWebAuthnCredential,
-  isWebAuthnAvailable,
   isAndroidKeystoreAvailable,
   createAndroidKeystoreCredential,
   signData,
@@ -15,7 +13,9 @@ import { initFsk, loadFsk, saveFsk, type FskStatus } from "./fsk";
 import { getShellInfo, nativeDeleteHardwareKey } from "@/app/lib/native/bridge";
 import { getSessionToken } from "./session-token";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
+import { isChildStatusUnsaved, setChildStatusUnsaved } from "@/app/lib/child-lock";
+import { deviceKindLabel, detectDeviceKind } from "@/app/lib/device-profile";
 // Nur die LESE-Seite des Anker-Satzes, und darum aus dem importlosen Modul:
 // `guardian-anchors.ts` haengt am Daten-Verteiler, und der holt sich
 // `getOwnDeviceName` von hier — der Zyklus identity ↔ guardian-anchors waere
@@ -23,12 +23,12 @@ import { writeLocal, localKey } from "@/app/lib/local-store";
 // weiter unten). Gelesen wird trotzdem an genau EINER Stelle.
 import { isGuardianAnchored } from "@/app/lib/guardian-anchors-read";
 import { noteClaimedGuardians, clearDroppedGuardians } from "@/app/lib/guardian-drop-note";
-import { IDENTITY_STORAGE_KEY as STORAGE_KEY } from "@/app/auth/identity";
 
 export const IDENTITY_STORAGE_KEY = localKey("aregoland_identity", {
   stays: "secret",
   why: "Enthält das Schlüsselpaar dieses Geräts; der Anzeigename darin reist gesondert über den Topf own_profile.",
 });
+const STORAGE_KEY = IDENTITY_STORAGE_KEY;
 
 export const DEVICE_TRUSTED_KEY = localKey("aregoland_device_trusted", {
   travels: "server",
@@ -370,19 +370,30 @@ export interface LinkedChild {
 }
 
 /**
- * Cache für den attestationObject einer noch nicht beim Server registrierten
- * WebAuthn-Identität. Wird beim ersten /eudi/register oder /identity/link mit
- * Hardware-Schlüssel mitgeschickt (Sub e Phase 2 / 1074a).
+ * Puffer für die Attestation-Kette einer noch nicht beim Server registrierten
+ * Android-Keystore-Identität (589e). Wird beim ersten /eudi/register als
+ * `attestation_chain` mitgeschickt.
+ *
+ * Removed only after the server answered 2xx — a network failure or a rejected
+ * request keeps the chain for the next attempt (2942d).
  */
 const PENDING_ATTESTATION_KEY = localKey("aregoland_pending_attestation", {
   stays: "transport",
   why: "Die Attestation wartet hier auf den einmaligen Versand an den Server.",
 });
 
-export type CreateIdentityOptions = {
-  /** Wenn true und WebAuthn verfügbar: Hardware-Schlüssel via WebAuthn anlegen. */
-  hardware?: boolean;
-};
+/**
+ * The fresh identity of `addThisDeviceToEudi`, staged while `/identity/link` is
+ * in flight (2942c). The stored identity is only replaced after the server
+ * accepted the link; if the process dies or the network drops mid-request, the
+ * next attempt for the same account anchor reuses this identity instead of
+ * minting yet another one (the server treats a repeated link of the same device
+ * under the same anchor as idempotent).
+ */
+const STAGED_LINK_IDENTITY_KEY = localKey("aregoland_identity_link_staged", {
+  stays: "secret",
+  why: "Enthält das Schlüsselpaar eines Geräts, dessen Verknüpfung mit dem Konto noch nicht bestätigt ist.",
+});
 
 /**
  * Aufgabe 316e: Maximale Anzahl frischer Schlüsselpaare, die bei einer
@@ -401,7 +412,11 @@ const ID_COLLISION_MAX_ATTEMPTS = 5;
  */
 async function isDeviceIdTaken(deviceId: string): Promise<boolean> {
   try {
-    const resp = await fetch(`/identity/id-taken?device_id=${encodeURIComponent(deviceId)}`);
+    // 2942: bounded — a hanging request would hold the silent first start
+    // forever; after 10 s it counts as unreachable (→ false, see above).
+    const resp = await fetch(`/identity/id-taken?device_id=${encodeURIComponent(deviceId)}`, {
+      signal: AbortSignal.timeout(10_000),
+    });
     if (!resp.ok) return false;
     const data = await resp.json();
     return data?.taken === true;
@@ -478,16 +493,11 @@ function storeIdentityOrThrow(value: string): void {
 
 export async function createIdentity(
   displayName: string,
-  opts: CreateIdentityOptions = {},
 ): Promise<UserIdentity> {
   // Auf der Android-Hülle ist der Hardware-Pfad automatisch — kein opt-in nötig.
   // Aufgabe 1074b.
   if (shouldUseAndroidKeystore()) {
     return createIdentityAndroidKeystore(displayName);
-  }
-  if (opts.hardware) {
-    if (!isWebAuthnAvailable()) throw new Error('webauthn_unavailable');
-    return createIdentityWebAuthn(displayName);
   }
 
   // Aufgabe 316e: Kollisionsfreie ID erzeugen (Geburtstagsparadoxon, Audit 98/3.1).
@@ -535,35 +545,33 @@ async function createIdentityAndroidKeystore(displayName: string): Promise<UserI
   return identity;
 }
 
-async function createIdentityWebAuthn(displayName: string): Promise<UserIdentity> {
-  const trimmed = displayName.trim();
-  const cred = await createWebAuthnCredential({
-    userName: trimmed || 'aregoland',
-    displayName: trimmed || 'Aregoland',
-  });
-  const deviceId = await deriveDeviceIdFromJwk(cred.publicKeyJwk);
-  const identity: UserIdentity = {
-    deviceId,
-    displayName: trimmed || NO_DISPLAY_NAME,
-    publicKeyJwk: cred.publicKeyJwk,
-    credentialId: cred.credentialId,
-    createdAt: new Date().toISOString(),
-    keyMaterial: 'hardware-webauthn',
-    keyType: 'webauthn',
-  };
-  storeIdentityOrThrow(JSON.stringify(identity));
-  // attestationObject puffern — wird vom EUDI-Register-Flow oder dem ersten
-  // /identity/link nachgereicht.
-  writeLocal(PENDING_ATTESTATION_KEY, cred.attestationObject);
-  initFsk();
-  return identity;
+// 2942k: Creating WebAuthn identities is gone (no caller since the opt-in UI
+// was removed). Existing `keyType: 'webauthn'` identities from the 1074a era
+// keep working: `getSigningKey` and `signData` still sign with them, and
+// `verifyAnyIdentitySignature` still accepts their `WA1:` signatures.
+
+/**
+ * The buffered Android attestation chain, or null. Does NOT remove it — the
+ * caller drops it via {@link dropPendingAttestation} once the server answered
+ * 2xx, so a failed request does not lose the chain (2942d).
+ */
+function readPendingAttestationChain(): string[] | null {
+  const raw = readLocal(PENDING_ATTESTATION_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length && parsed.every((c) => typeof c === 'string')) {
+      return parsed as string[];
+    }
+  } catch { /* not a chain (e.g. an old WebAuthn attestationObject) */ }
+  // Unusable content (broken JSON or a leftover WebAuthn attestationObject the
+  // server never verified) — nothing worth sending, so clear it.
+  dropLocal(PENDING_ATTESTATION_KEY);
+  return null;
 }
 
-/** Gibt das gepufferte attestationObject einmalig heraus und löscht es. */
-export function consumePendingAttestation(): string | null {
-  const v = localStorage.getItem(PENDING_ATTESTATION_KEY);
-  if (v) localStorage.removeItem(PENDING_ATTESTATION_KEY);
-  return v;
+function dropPendingAttestation(): void {
+  dropLocal(PENDING_ATTESTATION_KEY);
 }
 
 /** Lädt die lokal gespeicherte Identität, oder null wenn keine vorhanden. */
@@ -578,6 +586,13 @@ export function loadIdentity(): UserIdentity | null {
       parsed.deviceId = parsed.aregolandId;
       delete parsed.aregolandId;
       writeLocal(STORAGE_KEY, JSON.stringify(parsed));
+    }
+    // 2942: A blob without a device ID is no identity — it is a stub (an older
+    // blind writer put `is_child`/`guardians` into an empty key) or something
+    // else entirely (`"null"`, a number). Treated as unreadable, so the boot
+    // holds it ({@link quarantineUnreadableIdentity}) instead of running on it.
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.deviceId !== 'string' || !parsed.deviceId) {
+      return null;
     }
     // 961: Bestands-Konten, die vor dieser Änderung ohne Namen angelegt wurden,
     // tragen die Geräte-ID als Anzeigenamen im Blob — und senden sie von dort
@@ -602,9 +617,33 @@ export function loadIdentity(): UserIdentity | null {
   }
 }
 
-/** Löscht die lokale Identität (Abmelden / Konto entfernen). */
-export function deleteIdentity(): void {
-  localStorage.removeItem(STORAGE_KEY);
+/**
+ * 2942: Where an unreadable identity blob is kept. Until 2942 the boot read
+ * "unparsable" as "no identity" and silently created a new one OVER it — the
+ * old account was gone without anybody having pressed anything. Now the raw
+ * value is copied here first and the boot stops with a reason (P16).
+ */
+export const IDENTITY_QUARANTINE_KEY = localKey("aregoland_identity_quarantine", {
+  stays: "secret",
+  why: "Unverändert aufgehobene, unlesbare Identität dieses Geräts (Rohwert, kann das Schlüsselpaar enthalten); bleibt für eine spätere Rettung liegen.",
+});
+
+/**
+ * 2942: Is there an identity blob that {@link loadIdentity} cannot read? Then
+ * keep a copy of the raw value under {@link IDENTITY_QUARANTINE_KEY} (the first
+ * one found stays — a later, different value does not replace it) and answer
+ * `true`: the caller must NOT create a new identity. The original key is left
+ * untouched. `false` = nothing there, or it reads fine.
+ */
+export function quarantineUnreadableIdentity(): boolean {
+  let raw: string | null;
+  try { raw = localStorage.getItem(STORAGE_KEY); } catch { return false; }
+  if (!raw) return false;
+  if (loadIdentity()) return false;
+  try {
+    if (readLocal(IDENTITY_QUARANTINE_KEY) === null) writeLocal(IDENTITY_QUARANTINE_KEY, raw);
+  } catch { /* the original stays in place either way */ }
+  return true;
 }
 
 // ── Öffentliche AL-ID (Aufgabe 359) ──────────────────────────────────────────
@@ -1035,19 +1074,33 @@ export async function redeemAlIdVoucherOnServer(
 
 // ── Kind-Konten ──────────────────────────────────────────────────────────────
 
+/**
+ * 2942: The stored identity as a plain object for the child fields below, or
+ * `null` when there is none. Read through {@link readLocal}, so a write the
+ * full store refused but the shelf caught still counts — the child lock must
+ * not fall open because the store is full.
+ */
+function readIdentityRecord(): Record<string, any> | null {
+  const raw = readLocal(STORAGE_KEY);
+  if (!raw) return null;
+  const id = JSON.parse(raw);
+  return id && typeof id === 'object' ? id : null;
+}
+
 /** Prüft ob das aktuelle Konto ein Kind-Konto ist */
 export function isChildAccount(): boolean {
   try {
-    const id = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-    return id.is_child === true || id.accountType === 'child';
-  } catch { return false; }
+    if (isChildStatusUnsaved()) return true;
+    const id = readIdentityRecord();
+    return id?.is_child === true || id?.accountType === 'child';
+  } catch { return isChildStatusUnsaved(); }
 }
 
 /** Gibt die Verwalter-IDs des Kind-Kontos zurück */
 export function getVerwalter(): string[] {
   try {
-    const id = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-    return Array.isArray(id.guardians) ? id.guardians : [];
+    const id = readIdentityRecord();
+    return Array.isArray(id?.guardians) ? id.guardians : [];
   } catch { return []; }
 }
 
@@ -1107,7 +1160,10 @@ export function isVerwalterConfirmedByServer(): boolean {
  */
 export function setVerwalterConfirmed(confirmed: boolean): void {
   try {
-    const id = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    // 2942: no identity, no write — `?? '{}'` built a stub identity without
+    // keys here (between a wipe and its reload, or before the first creation).
+    const id = readIdentityRecord();
+    if (!id) return;
     if (id.guardian_confirmed === confirmed) return;
     id.guardian_confirmed = confirmed;
     writeLocal(STORAGE_KEY, JSON.stringify(id));
@@ -1142,10 +1198,24 @@ export function wasEverVerwalter(deviceId: string): boolean {
   } catch { return false; }
 }
 
-/** Setzt das Konto als Kind-Konto mit Verwalter (max 2) */
-export function setKindStatus(parentId: string): void {
+/**
+ * 2942: Set when {@link setKindStatus} could not store the child status. For
+ * the rest of the session {@link isChildAccount} then answers `true` — the
+ * child lock fails closed instead of staying open on a full store (P16).
+ */
+// The flag itself lives in child-lock.ts, so its own isChildAccount sees it too.
+
+/**
+ * Setzt das Konto als Kind-Konto mit Verwalter (max 2).
+ *
+ * 2942: `true` = stored. Without an identity nothing is written (no stub). If
+ * the store refuses the write, the child status still holds for this session
+ * (see `isChildStatusUnsaved` in child-lock.ts) and `false` comes back.
+ */
+export function setKindStatus(parentId: string): boolean {
   try {
-    const id = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    const id = readIdentityRecord();
+    if (!id) return false;
     id.is_child = true;
     const guardians: string[] = Array.isArray(id.guardians) ? id.guardians : [];
     if (!guardians.includes(parentId) && guardians.length < 2) {
@@ -1158,8 +1228,15 @@ export function setKindStatus(parentId: string): void {
     const seen: string[] = Array.isArray(id.guardians_seen) ? id.guardians_seen : [];
     if (parentId && !seen.includes(parentId)) seen.push(parentId);
     id.guardians_seen = seen;
-    writeLocal(STORAGE_KEY, JSON.stringify(id));
-  } catch {}
+    if (writeLocal(STORAGE_KEY, JSON.stringify(id))) return true;
+    setChildStatusUnsaved(true);
+    console.error('setKindStatus: child status not stored — the child lock holds for this session anyway.');
+    return false;
+  } catch {
+    // Unreadable identity: nothing to write into. Fail closed for the session.
+    setChildStatusUnsaved(true);
+    return false;
+  }
 }
 
 /**
@@ -1170,11 +1247,14 @@ export function setKindStatus(parentId: string): void {
  */
 export function removeVerwalter(parentId: string): void {
   try {
-    const id = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    // 2942: no identity, no write (no stub identity without keys).
+    const id = readIdentityRecord();
+    if (!id) return;
     const guardians: string[] = Array.isArray(id.guardians) ? id.guardians : [];
     id.guardians = guardians.filter((g) => g !== parentId);
     id.is_child = id.guardians.length > 0;
-    writeLocal(STORAGE_KEY, JSON.stringify(id));
+    // The session-only child flag ends only with a STORED "no guardian left".
+    if (writeLocal(STORAGE_KEY, JSON.stringify(id)) && !id.is_child) setChildStatusUnsaved(false);
   } catch {}
 }
 
@@ -1296,9 +1376,12 @@ export function decodeChildLinkPayload(scanned: string): ChildLinkCode | null {
   if (parts.length !== 2) return null;
   const parentId = canonicalDeviceId(parts[0]);
   const ticket = parts[1].trim().toLowerCase();
-  // Geräte-ID-Format: reines Hex (12/24 Zeichen) oder Bestands-`AC-…`.
-  // `isDeviceId` deckt beide Breiten/Formate ab (Aufgabe 376).
+  // Geräte-ID-Format: reines Hex oder Bestands-`AC-…` (`isDeviceId`, 376).
+  // 2942d: and only the full 96-bit width — the server certifies nothing
+  // shorter (374), so a 12-hex guardian ID was taken here and only failed at
+  // `/child-link`, after the child had sent its request.
   if (!isDeviceId(parentId) || !isChildLinkTicket(ticket)) return null;
+  if (parentId.replace(/^AC-/i, "").replace(/-/g, "").length !== 24) return null;
   return { parentId, ticket };
 }
 
@@ -1355,30 +1438,15 @@ export async function registerEudiHash(hash: string): Promise<void> {
   const identity = loadIdentity();
   if (identity) {
     try {
-      // Sub e Phase 2: Attestation einmalig nachreichen, wenn die Identität
-      // einen Hardware-Schlüssel besitzt (WebAuthn 1074a oder Android-Keystore 1074b).
-      // 589e: Android puffert die volle Cert-Kette als JSON → als `attestation_chain`
-      // senden; WebAuthn puffert das attestationObject (String) → als `attestation`.
-      const pendingRaw =
-        (identity.keyType === 'webauthn' || identity.keyType === 'android-keystore')
-          ? consumePendingAttestation()
-          : null;
-      let pendingAttestation: string | null = null;
-      let pendingAttestationChain: string[] | null = null;
-      if (pendingRaw) {
-        if (identity.keyType === 'android-keystore') {
-          try {
-            const parsed = JSON.parse(pendingRaw);
-            if (Array.isArray(parsed) && parsed.length) pendingAttestationChain = parsed;
-          } catch { /* defektes Puffer-JSON → ohne Attestation weiter */ }
-        } else {
-          pendingAttestation = pendingRaw;
-        }
-      }
+      // 589e: Android-Keystore-Identität → die gepufferte volle Cert-Kette
+      // einmalig als `attestation_chain` nachreichen. 2942d: the buffer is only
+      // dropped after a 2xx below, so a failed request keeps it for the retry.
+      const pendingAttestationChain =
+        identity.keyType === 'android-keystore' ? readPendingAttestationChain() : null;
       // Aufgabe 289: Eigentümer-Nachweis mitschicken. public_key_jwk deckt den
       // Erst-Eintrag ab, wo die ID noch nicht im Verzeichnis steht.
       const { signature, timestamp } = await signEudiRegistration(identity, normalized);
-      const resp = await fetch('/eudi/register', {
+      const send = (chain: string[] | null) => fetch('/eudi/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1391,10 +1459,24 @@ export async function registerEudiHash(hash: string): Promise<void> {
           ...(identity.hardwareSecurityLevel
             ? { hardware_security_level: identity.hardwareSecurityLevel }
             : {}),
-          ...(pendingAttestation ? { attestation: pendingAttestation } : {}),
-          ...(pendingAttestationChain ? { attestation_chain: pendingAttestationChain } : {}),
+          ...(chain ? { attestation_chain: chain } : {}),
         }),
       });
+      let resp: Response;
+      if (pendingAttestationChain) {
+        // 2942d: Should the request WITH the chain fail (the server's body cap
+        // may cut off a long chain, which the client only sees as a dropped
+        // connection), try once without it — otherwise a chain that never
+        // fits would block the registration forever. The chain is dropped only
+        // once one of the two requests answered 2xx; if both fail (offline,
+        // server down), it stays for the next attempt.
+        let withChain: Response | null = null;
+        try { withChain = await send(pendingAttestationChain); } catch { /* retried without chain */ }
+        resp = withChain && withChain.ok ? withChain : await send(null);
+        if (resp.ok) dropPendingAttestation();
+      } else {
+        resp = await send(null);
+      }
       // Aufgabe 316d: Server-Antwort prüfen, statt jede Antwort als Erfolg zu
       // werten. Eine Ablehnung (z.B. Hash bereits vergeben / Tombstone) wird so
       // nicht stillschweigend als erfolgreiche Registrierung behandelt — wichtig,
@@ -1449,8 +1531,12 @@ export function getEudiHash(): string | null {
 export async function ensureEudiHashRegistered(): Promise<void> {
   const local = getEudiHash();
   if (!local) return;
-  const known = await recoverByEudiHash(local);
-  if (!(known.found && known.source === 'server')) await registerEudiHash(local);
+  // 2942aj: re-register ONLY on the server's own "not known". A failed lookup
+  // (429 brake, 5xx — it throws) or no answer (the device fallback) says
+  // nothing about the anchor; registering on it turned a braked start into a
+  // second registration.
+  const known = await recoverByEudiHash(local).catch(() => null);
+  if (known && !known.found && known.source === 'server') await registerEudiHash(local);
 }
 
 // ── Multi-Device-Mapping (Aufgabe 1070, Sub b) ──────────────────────────────
@@ -1578,6 +1664,9 @@ export type RecoverResult =
 
 /**
  * Fragt den Server, ob ein EUDI-Hash bereits existiert.
+ *
+ * Throws (`eudi_recover_failed_<status>`) when the server answers non-2xx —
+ * that is neither "found" nor "not found" (2942c).
  * Anders als früher wird hier **keine** Identität mehr lokal gespeichert —
  * der Caller muss explizit `addThisDeviceToEudi` aufrufen, sobald der Nutzer
  * sich entschieden hat.
@@ -1603,12 +1692,20 @@ export type RecoverResult =
 export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
   const normalized = hash.trim();
   if (!normalized) return { found: false, source: 'device' };
+  let resp: Response | null = null;
   try {
-    const resp = await fetch('/eudi/recover', {
+    resp = await fetch('/eudi/recover', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ eudi_hash: normalized }),
     });
+  } catch { /* not reachable — local fallback below */ }
+  // 2942c: A non-2xx answer (rate limit, server error) is NOT "account not
+  // found" — it says nothing about the account. Throw instead of folding it
+  // into `found: false`; callers show their generic error and the user retries.
+  if (resp && !resp.ok) throw new Error(`eudi_recover_failed_${resp.status}`);
+  try {
+    if (!resp) throw new Error('eudi_recover_unreachable');
     const data = await resp.json();
     if (!data.found || !data.device_id) {
       return { found: false, source: 'server', previouslyExisted: data.previously_existed === true };
@@ -1655,14 +1752,10 @@ export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
 
 /** Default-Gerätename aus User-Agent / Plattform — vom Nutzer in der Geräte-Liste (CloudDeviceBackupTab) überschreibbar. */
 export function defaultDeviceName(): string {
-  if (typeof navigator === 'undefined') return 'Unbekanntes Gerät';
-  const ua = navigator.userAgent || '';
-  if (/Android/i.test(ua)) return 'Android-Gerät';
-  if (/iPhone|iPad|iPod/i.test(ua)) return 'iOS-Gerät';
-  if (/Macintosh/i.test(ua)) return 'Mac';
-  if (/Windows/i.test(ua)) return 'Windows-PC';
-  if (/Linux/i.test(ua)) return 'Linux-PC';
-  return 'Gerät';
+  // 2942: the words come from the device lists' own labels (`deviceProfile.kind.*`,
+  // device-profile.ts) — one detection, one set of words, in the user's language
+  // instead of German everywhere. The name is stored as written at that moment.
+  return deviceKindLabel(detectDeviceKind());
 }
 
 // ── Eigener Geräte-Name (lokaler Spiegel der Registry) ──────────────────────
@@ -1691,33 +1784,6 @@ export function setOwnDeviceName(name: string): void {
   const clean = (name ?? '').trim();
   if (!clean) return;
   writeLocal(OWN_DEVICE_NAME_KEY, clean);
-}
-
-/**
- * 896 — Wie DIESER Mensch bei anderen heißt.
- *
- * `createIdentity('')` (der stille Erst-Start ohne UI-Schritt) legt das Konto
- * ohne Anzeigenamen an. Wer danach nirgends einen Namen setzt, erscheint bei
- * jedem Kontakt namenlos (Anzeige fällt auf die lesbare AL-ID zurück, 961) —
- * früher stand dort die Hex-Kennung, der Nutzer-Befund aus Support-Ticket #89
- * („Eingeladene Mitglieder werden nach Geräte ID angezeigt"). Das Onboarding
- * fragt den Namen darum gleich beim ersten Start ab.
- *
- * Nur der Anzeigename in der Identität wird geschrieben: das Profil leitet
- * Vor-/Nachname daraus ab, solange es selbst noch leer ist (ProfileScreen →
- * `defaultProfile`). Ein leerer Name ändert nichts (No-Op), damit ein echter
- * Name nie versehentlich zurück auf die Geräte-ID fällt.
- */
-export function setOwnDisplayName(name: string): void {
-  const clean = (name ?? '').trim();
-  if (!clean) return;
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return;
-    const stored = JSON.parse(raw) as Record<string, unknown>;
-    stored.displayName = clean;
-    writeLocal(STORAGE_KEY, JSON.stringify(stored));
-  } catch { /* defekter Speicher / Quota — der Name bleibt änderbar in Mein Konto */ }
 }
 
 /**
@@ -1788,7 +1854,10 @@ function applyRecoverState(hash: string, existing: RecoverFoundResult, identity:
     level: existing.fskLevel as FskStatus['level'],
     verified: recoveredVerified,
     verifiedAt: recoveredVerified ? new Date().toISOString() : null,
-    method: recoveredVerified ? 'eudi' : null,
+    // 2942c: the server keeps no origin for the level (`user_auth` has no
+    // method column) — a self-chosen 18 must not read as an EUDI check on the
+    // added device. Same word as the whoami branch in App.tsx (1714hh).
+    method: recoveredVerified ? 'account' : null,
     eudiHash: hash,
   };
   saveFsk(fskStatus);
@@ -1819,15 +1888,21 @@ function applyRecoverState(hash: string, existing: RecoverFoundResult, identity:
  *
  * Hardware-Pfade:
  *  - Android-Hülle (Aufgabe 1074b): automatisch AndroidKeyStore — kein opt-in nötig.
- *  - PWA mit `opts.hardware = true` (1074a): WebAuthn-Hardware-Credential.
  *  - Sonst: Software-JWK.
- * Die Attestation wird dem `/identity/link` als optionales `attestation`-Feld mitgegeben.
+ * Die Attestation-Kette wird dem `/identity/link` als optionales
+ * `attestation_chain`-Feld mitgegeben.
+ *
+ * 2942c: The stored identity is replaced only AFTER the server accepted the
+ * link. Until then the fresh identity waits under {@link STAGED_LINK_IDENTITY_KEY};
+ * nothing else in the app sees an identity the server does not know yet, and a
+ * dying process leaves the previous identity intact. A retry for the same
+ * anchor reuses the staged identity instead of linking yet another one.
  */
 export async function addThisDeviceToEudi(
   hash: string,
   existing: RecoverFoundResult,
   deviceName?: string,
-  opts: CreateIdentityOptions & {
+  opts: {
     /**
      * 1951b: Die Identität, unter der dieses Gerät seinen Code gezeigt hat, wenn
      * sie beim Aufruf nicht mehr gespeichert ist (Konto-Wechsel wischt vorher).
@@ -1836,12 +1911,21 @@ export async function addThisDeviceToEudi(
   } = {},
 ): Promise<UserIdentity> {
   const normalized = hash.trim();
+  // 2942aj: a staged link for ANOTHER account is not simply thrown away — the
+  // server may have accepted it before the answer got lost. Ask first: linked →
+  // it is finished (the device belongs to that account now, and this link moves
+  // it on from there); never linked → it goes; no answer → stop here, nothing is
+  // decided without the server.
+  const pending = readStagedLink();
+  if (pending && pending.hash !== normalized) {
+    const outcome = await resumeStagedLink();
+    if (outcome === 'not_linked') discardStagedLink();
+    else if (outcome === 'unknown') throw new Error('identity_link_pending');
+  }
   // 1951b: Die Identität VOR dem Koppeln. Unter ihrer Kennung hat ein Kind-Gerät
   // unter 12 dieses Gerät beim Verwalter angemeldet; das Koppeln weist sie mit
-  // ihrer Unterschrift nach (`hold_claim`). Und scheitert das Koppeln, kommt
-  // genau sie zurück — sonst verlöre ein wartendes Gerät die Kennung, auf die
-  // das Ja des Verwalters lautet.
-  const previousRaw = localStorage.getItem(STORAGE_KEY);
+  // ihrer Unterschrift nach (`hold_claim`). Scheitert das Koppeln, bleibt genau
+  // sie gespeichert — sie wird erst nach dem Ja des Servers ersetzt (2942c).
   const previous = loadIdentity();
   // 961: Ein Verzeichnis-Eintrag von vor dieser Änderung kann die Geräte-ID als
   // „Namen" führen — das neue Gerät darf sie nicht übernehmen.
@@ -1849,10 +1933,16 @@ export async function addThisDeviceToEudi(
   const displayName = rawProfileName && !isDeviceId(rawProfileName) ? rawProfileName : '';
 
   let identity: UserIdentity;
-  let attestation: string | null = null;
   let attestationChain: string[] | null = null;
 
-  if (shouldUseAndroidKeystore()) {
+  const staged = readStagedLinkIdentity(normalized);
+  if (staged) {
+    // 2942c: an earlier attempt for this anchor did not finish (network drop,
+    // app closed). The server may already hold this device — linking it again
+    // under the same anchor is idempotent there.
+    identity = staged.identity;
+    attestationChain = staged.attestationChain;
+  } else if (shouldUseAndroidKeystore()) {
     const cred = await createAndroidKeystoreCredential();
     const deviceId = await deriveDeviceIdFromJwk(cred.publicKeyJwk);
     identity = {
@@ -1869,23 +1959,6 @@ export async function addThisDeviceToEudi(
       keyType: 'android-keystore',
     };
     attestationChain = cred.attestationChain;
-  } else if (opts.hardware) {
-    if (!isWebAuthnAvailable()) throw new Error('webauthn_unavailable');
-    const cred = await createWebAuthnCredential({
-      userName: displayName || 'aregoland',
-      displayName: displayName || 'Aregoland',
-    });
-    const deviceId = await deriveDeviceIdFromJwk(cred.publicKeyJwk);
-    identity = {
-      deviceId,
-      displayName: displayName || NO_DISPLAY_NAME,
-      publicKeyJwk: cred.publicKeyJwk,
-      credentialId: cred.credentialId,
-      createdAt: new Date().toISOString(),
-      keyMaterial: 'hardware-webauthn',
-      keyType: 'webauthn',
-    };
-    attestation = cred.attestationObject;
   } else {
     // Aufgabe 316e: Kollisionsfreie ID erzeugen (Geburtstagsparadoxon, Audit 98/3.1).
     const { deviceId, publicKeyJwk, privateKeyJwk } = await generateCollisionFreeSoftwareIdentity();
@@ -1900,19 +1973,33 @@ export async function addThisDeviceToEudi(
     };
   }
 
-  storeIdentityOrThrow(JSON.stringify(identity));
+  // 2942c: stage, do not store yet. Without a staged copy a link the server
+  // accepted right before the app died would leave this device without the
+  // key it was linked with.
+  if (!staged && !writeLocal(STAGED_LINK_IDENTITY_KEY, JSON.stringify({ hash: normalized, identity, attestationChain }))) {
+    if (identity.keyType === 'android-keystore' && identity.keystoreAlias) {
+      nativeDeleteHardwareKey(identity.keystoreAlias);
+    }
+    throw new Error('identity_storage_full');
+  }
 
   // Aufgabe 289: das neue Gerät signiert seine eigene Verknüpfung. public_key_jwk
   // mitschicken — eine frisch erzeugte Geräte-ID steht nie im Verzeichnis.
   setOwnDeviceName(deviceName ?? defaultDeviceName());
-  // Die lokal vorgemerkte Identität ist ohne erfolgreichen /identity/link nutzlos.
-  // Sie wird bei JEDEM Scheitern wieder entfernt — nicht nur bei einer non-ok-
-  // Antwort, sondern auch bei einem Netz-Reject / Sign-Abbruch (früher rollte nur
-  // der !resp.ok-Zweig zurück). Ohne diese atomare Rücknahme bliebe bei einem
-  // Netz-Reject eine verwaiste Identität ohne eudi_hash zurück; nach dem lokalen
-  // Wipe im Konto-Wechsel (Support #88, siehe RelinkThisDeviceCard) startete das
-  // Gerät sonst als leeres Eigen-Konto mit eigener AL-ID — genau der Zustand, den
-  // der Wechsel heilen soll.
+  // Der gespeicherte Identitäts-Blob bleibt bis zum Ja des Servers unberührt
+  // (2942c). Vorher stand die frische Identität schon vor dem /identity/link im
+  // Speicher und wurde bei jedem Scheitern zurückgerollt — nur im Speicher, und
+  // nur, solange der Prozess lebte. Nach dem lokalen Wipe im Konto-Wechsel
+  // (Support #88, siehe RelinkThisDeviceCard) liegt hier weiter nichts, bis die
+  // Verknüpfung steht. Stirbt die App, nachdem der Server schon Ja gesagt hat,
+  // findet der nächste Start die gestaffelte Identität und fragt den Server,
+  // bevor er irgendetwas anlegt (`resumeStagedLink`, App.tsx) — das Gerät
+  // startet also nicht als leeres Eigen-Konto (2942aj).
+  //
+  // `answered` unterscheidet: hat der Server NEIN gesagt (dann ist die gestaffelte
+  // Identität wertlos und geht weg), oder kam gar keine Antwort (dann bleibt sie
+  // für den nächsten Versuch — der Server hat sie vielleicht schon).
+  let answered = false;
   try {
     const { signature, timestamp } = await signIdentityLink(identity, normalized);
     const { signDeviceHoldClaim } = await import('@/app/lib/device-hold');
@@ -1932,12 +2019,12 @@ export async function addThisDeviceToEudi(
         ...(identity.hardwareSecurityLevel
           ? { hardware_security_level: identity.hardwareSecurityLevel }
           : {}),
-        ...(attestation ? { attestation } : {}),
         ...(attestationChain ? { attestation_chain: attestationChain } : {}),
         ...(holdClaim ? { hold_claim: holdClaim } : {}),
       }),
     });
     if (!resp.ok) {
+      answered = true;
       // 1951b: Ein Kind-Konto unter 12 nimmt dieses Gerät erst mit dem Ja des
       // Verwalters auf. Das ist kein Fehler, sondern ein Warten — der Grund
       // bleibt auf dem Gerät stehen (P14).
@@ -1946,6 +2033,10 @@ export async function addThisDeviceToEudi(
       if (held) throw new Error('device_held_for_guardian');
       throw new Error('identity_link_failed');
     }
+    // Erst jetzt ersetzen. Scheitert das Schreiben (voller Speicher), bleibt die
+    // gestaffelte Identität liegen und der nächste Versuch nimmt sie wieder.
+    storeIdentityOrThrow(JSON.stringify(identity));
+    dropLocal(STAGED_LINK_IDENTITY_KEY);
     applyRecoverState(normalized, existing, identity);
     // 1951b: Dieses Gerät gehört jetzt zum Konto — es wartet auf nichts mehr.
     void import('@/app/lib/device-hold').then((m) => m.clearDeviceHoldWaiting());
@@ -1969,26 +2060,102 @@ export async function addThisDeviceToEudi(
     } catch { /* Antwort nicht lesbar — Default bleibt, /whoami korrigiert */ }
     return identity;
   } catch (err) {
-    // Atomare Rücknahme (siehe Kommentar oben): non-ok-Antwort UND Netz-Reject/
-    // Sign-Abbruch landen hier. Lokale Identität wieder entfernen — oder, wenn
-    // vorher eine da war, genau die zurücklegen (1951b).
-    if (previousRaw) {
-      try { storeIdentityOrThrow(previousRaw); } catch { localStorage.removeItem(STORAGE_KEY); }
-    } else {
-      localStorage.removeItem(STORAGE_KEY);
-    }
+    // Der gespeicherte Blob ist unverändert (die vorherige Identität — oder nach
+    // dem Konto-Wechsel-Wipe gar keine, 1951b); hier gibt es nichts zurückzulegen.
     if ((err as Error)?.message === 'device_held_for_guardian') {
       const { markOwnDeviceHeld } = await import('@/app/lib/device-hold');
       markOwnDeviceHeld();
     }
-    // Aufgabe 316d: den frisch erzeugten Hardware-Schlüssel nicht verwaisen lassen.
-    // Der Android-Keystore-Schlüssel lässt sich gezielt über seinen Alias löschen;
-    // ein WebAuthn-Credential verwaltet die Plattform selbst (keine Lösch-API) und
-    // bleibt ungenutzt liegen — harmlos, aber nicht entfernbar.
-    if (identity.keyType === 'android-keystore' && identity.keystoreAlias) {
-      nativeDeleteHardwareKey(identity.keystoreAlias);
+    if (answered) {
+      // Der Server hat abgelehnt — die gestaffelte Identität ist wertlos.
+      dropLocal(STAGED_LINK_IDENTITY_KEY);
+      // Aufgabe 316d: den frisch erzeugten Hardware-Schlüssel nicht verwaisen
+      // lassen. Der Android-Keystore-Schlüssel lässt sich gezielt über seinen
+      // Alias löschen. Ohne Antwort (Netz weg, Unterschrift abgebrochen) bleibt
+      // er: die gestaffelte Identität braucht ihn für den nächsten Versuch.
+      if (identity.keyType === 'android-keystore' && identity.keystoreAlias) {
+        nativeDeleteHardwareKey(identity.keystoreAlias);
+      }
     }
     throw err;
+  }
+}
+
+/** The staged link as it lies, whatever its anchor; a broken record is dropped. */
+function readStagedLink(): { hash: string; identity: UserIdentity; attestationChain: string[] | null } | null {
+  const raw = readLocal(STAGED_LINK_IDENTITY_KEY);
+  if (!raw) return null;
+  let parsed: { hash?: unknown; identity?: UserIdentity; attestationChain?: unknown } | null = null;
+  try { parsed = JSON.parse(raw); } catch { /* broken — dropped below */ }
+  const identity = parsed?.identity;
+  if (!identity || typeof identity.deviceId !== 'string' || !identity.publicKeyJwk || typeof parsed?.hash !== 'string') {
+    dropLocal(STAGED_LINK_IDENTITY_KEY);
+    return null;
+  }
+  const chain = Array.isArray(parsed.attestationChain) ? parsed.attestationChain as string[] : null;
+  return { hash: parsed.hash, identity, attestationChain: chain };
+}
+
+/**
+ * The identity staged by an unfinished `addThisDeviceToEudi` for this anchor,
+ * or null. One staged for another anchor is left alone here — whether the
+ * server holds it is not known (2942aj); `addThisDeviceToEudi` asks first.
+ */
+function readStagedLinkIdentity(hash: string): { identity: UserIdentity; attestationChain: string[] | null } | null {
+  const staged = readStagedLink();
+  if (!staged || staged.hash !== hash) return null;
+  return { identity: staged.identity, attestationChain: staged.attestationChain };
+}
+
+/**
+ * 2942aj — what became of a link that was staged but never finished here.
+ *
+ * * `none` — nothing staged.
+ * * `adopted` — the server holds the device (its signed `/whoami` answers 200):
+ *   the staged identity is now the stored one, exactly as the successful
+ *   `addThisDeviceToEudi` would have left it.
+ * * `not_linked` — the server answered and does not know the device (404, or
+ *   the account is gone — 410). The staged copy is still there: only the
+ *   person discards it ({@link discardStagedLink}), the start does not.
+ * * `unknown` — no answer, or the account details for finishing could not be
+ *   fetched. Nothing changes; the next start asks again.
+ *
+ * A freshly generated device ID gets its server row only through
+ * `/identity/link` (only this device holds its key), so `/whoami` answering for
+ * it IS the server's yes to the link. Throws `identity_storage_full` when the
+ * store will not take the adopted identity.
+ */
+export type StagedLinkOutcome = 'none' | 'adopted' | 'not_linked' | 'unknown';
+
+export async function resumeStagedLink(): Promise<StagedLinkOutcome> {
+  const staged = readStagedLink();
+  if (!staged) return 'none';
+  let status = 0;
+  try {
+    const resp = await fetch(await buildWhoamiUrl(staged.identity));
+    status = resp.status;
+  } catch { /* no answer */ }
+  if (status === 404 || status === 410) return 'not_linked';
+  if (status !== 200) return 'unknown';
+  let existing: RecoverFoundResult | null = null;
+  try {
+    const rec = await recoverByEudiHash(staged.hash);
+    if (rec.found && rec.source === 'server') existing = rec.existing;
+  } catch { /* braked or down — finish at the next start */ }
+  if (!existing) return 'unknown';
+  storeIdentityOrThrow(JSON.stringify(staged.identity));
+  dropLocal(STAGED_LINK_IDENTITY_KEY);
+  applyRecoverState(staged.hash, existing, staged.identity);
+  void import('@/app/lib/device-hold').then((m) => m.clearDeviceHoldWaiting());
+  return 'adopted';
+}
+
+/** The person's own choice to give up a staged link the server never took: the copy and its Android key go. */
+export function discardStagedLink(): void {
+  const staged = readStagedLink();
+  dropLocal(STAGED_LINK_IDENTITY_KEY);
+  if (staged?.identity.keyType === 'android-keystore' && staged.identity.keystoreAlias) {
+    nativeDeleteHardwareKey(staged.identity.keystoreAlias);
   }
 }
 
@@ -2250,11 +2417,6 @@ function recordElectedMainDevice(devices: LinkedDevice[]): void {
  */
 export function getElectedMainDeviceId(): string | null {
   try { return localStorage.getItem(ELECTED_MAIN_DEVICE_KEY); } catch { return null; }
-}
-
-/** Wahl-Cache löschen — beim vollständigen Konto-Reset (localStorage.clear deckt es mit ab). */
-export function clearElectedMainDevice(): void {
-  try { localStorage.removeItem(ELECTED_MAIN_DEVICE_KEY); } catch { /* ignore */ }
 }
 
 // 1174a: `getMyMainDevice()` ist ERSATZLOS WEG. Sie war seit 717 ohne einen

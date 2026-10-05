@@ -160,7 +160,7 @@ test('Der Wechsel-Knopf steht an der AL-ID, ist benannt und groß genug zum Tipp
 });
 
 test('Unter FSK 12 gibt es den Wechsel-Knopf gar nicht — und keinen Hinweis darauf', async ({ page }) => {
-  // 1057d: „AL-ID wechseln" liegt laut Katalog (`Rules/FSK-Levels.md`) bei 12.
+  // 1057d: „AL-ID wechseln" liegt laut Katalog (`fsk-catalog.ts`) bei 12.
   // Regel 1 ist schärfer als „gesperrt": darunter steht der Knopf NICHT da, und
   // es gibt auch keinen Satz, der ihn erwähnt — ein Hinweis weckt bei Kindern
   // nur Begehrlichkeiten.

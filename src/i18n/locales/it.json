@@ -572,7 +572,6 @@
       "title": "Ancora nessuna posizione",
       "body": "Scegli la tua località di casa, inserisci una città o ottieni il meteo attuale via GPS. Aregoland non salva alcun dato di posizione sul server."
     },
-    "privacyNote": "La tua posizione resta in locale sul tuo dispositivo. Le richieste vanno direttamente a Open-Meteo, il server di Aregoland non vede né il luogo né la tua richiesta.",
     "waterSection": "Acqua",
     "waveHeight": "Altezza delle onde",
     "waveDirection": "Direzione delle onde",
@@ -2445,7 +2444,6 @@
     "childLinkErrMaxParents": "Questo account bambino ha già due tutori. Un ulteriore collegamento non è possibile.",
     "childLinkErrGeneric": "Il collegamento non è riuscito (errore {{status}}). Riprova.",
     "recoveryDetected": "Codice di ripristino",
-    "recoveryDesc": "Questo codice QR contiene chiavi private e viene usato solo durante la configurazione di un nuovo dispositivo. Per motivi di sicurezza il contenuto non viene mostrato qui.",
     "spaceInviteDetected": "Invito a uno spazio riconosciuto",
     "spaceInviteConfirm": "Vuoi entrare nello spazio «{{name}}»?",
     "spaceInviteConfirmNoName": "Vuoi entrare in questo spazio?",

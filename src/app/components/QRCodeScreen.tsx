@@ -1287,14 +1287,16 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                     </div>
                   )}
 
-                  {/* Recovery — bewusst kein Roh-Text, enthält private Schlüssel */}
+                  {/* Recovery — bewusst kein Roh-Text, enthält private Schlüssel.
+                      Old backup QR from the removed backup tab (577f); kept so its
+                      private key is never shown as raw "unknown" content (2942k). */}
                   {scanResult.type === "recovery" && (
                     <div className="bg-warning-soft border border-warning/30 rounded-2xl p-5 text-center space-y-3">
                       <div className="w-16 h-16 rounded-full bg-warning-soft flex items-center justify-center mx-auto">
                         <KeyRound size={28} className="text-warning" />
                       </div>
                       <div className="font-bold text-lg">{t('qrScreen.recoveryDetected')}</div>
-                      <div className="text-sm text-fg-muted">{t('qrScreen.recoveryDesc')}</div>
+                      <div className="text-sm text-fg-muted">{t('qrScreen.oldBackupDesc')}</div>
                       <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-line">
                         {t('qrScreen.recoveryDismiss')}
                       </Button>

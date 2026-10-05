@@ -572,7 +572,6 @@
       "title": "Még nincs helyszín",
       "body": "Válaszd ki a lakóhelyedet, adj meg egy várost, vagy kérd le a jelenlegi időjárást GPS-szel. Az Aregoland nem tárol helyadatokat a szerveren."
     },
-    "privacyNote": "A tartózkodási helyed helyben, a készülékeden marad. A lekérdezések közvetlenül az Open-Meteo felé mennek, az Aregoland-szerver sem a helyet, sem a lekérdezésedet nem látja.",
     "waterSection": "Víz",
     "waveHeight": "Hullámmagasság",
     "waveDirection": "Hullámirány",
@@ -2445,7 +2444,6 @@
     "childLinkErrMaxParents": "Ennek a gyermekfióknak már két gondviselője van. További összekapcsolás nem lehetséges.",
     "childLinkErrGeneric": "Az összekapcsolás nem sikerült (hiba: {{status}}). Kérjük, próbáld meg még egyszer.",
     "recoveryDetected": "Visszaállítási kód",
-    "recoveryDesc": "Ez a QR-kód privát kulcsokat tartalmaz, és csak új eszköz beállításakor használatos. Biztonsági okokból a tartalma itt nem jelenik meg.",
     "spaceInviteDetected": "Tér-meghívó észlelve",
     "spaceInviteConfirm": "Szeretnél csatlakozni a(z) „{{name}}” nevű térhez?",
     "spaceInviteConfirmNoName": "Szeretnél csatlakozni ehhez a térhez?",

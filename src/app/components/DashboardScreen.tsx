@@ -6,25 +6,28 @@ import CircleOfPeople from "./icons/CircleOfPeople";
 import { useTranslation } from "@/i18n/react";
 import {
   getActiveLocation,
+  isSnapshotStale,
   loadCachedSnapshot,
   loadWeatherHeaderHours,
+  locationDisplayName,
   startPolling,
   upcomingHours,
   weatherCodeEmoji,
   type WeatherLocation,
   type WeatherSnapshot,
 } from "@/app/lib/weather";
+import { appLocale } from "@/app/lib/clock-format";
 import {
   loadDashboardTilePrefs,
   loadDashboardColumns,
   DASHBOARD_COLUMNS_EVENT,
+  DASHBOARD_TILES_EVENT,
+  isDashboardStorageKey,
   type DashboardColumns,
   type DashboardTileId,
   type DashboardTilePref,
 } from "@/app/lib/dashboard-tiles";
-import { isChildWorldOff } from "@/app/lib/child-lock";
-import { isSpacesTileHidden } from "@/app/lib/space-join-guardian";
-import { hasFskFor, FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
+import { isTileShown, useTileGateTick } from "@/app/lib/tile-gate";
 import { MODULE_COLORS } from "@/app/lib/module-colors";
 import { TILE_ICON_SET, TONE_SOLID, TONE_RING, getAllTileImages, TILE_IMAGE_EVENT } from "@/app/lib/tile-personalization";
 import { loadIdentity } from "@/app/auth/identity";
@@ -37,10 +40,16 @@ import Badge from "./Badge";
  * Orts-Lokalzeit OHNE Offset-Suffix (z.B. "2026-06-27T14:00"). Direkt aus dem
  * String ziehen statt über `new Date(iso)` — letzteres läse die Stunde als
  * Geräte-Lokalzeit und verschöbe sie bei abweichender Zeitzone (Audit 586s).
+ * The hour is then written in the UI language („14 Uhr", „2 PM") by formatting
+ * it as a UTC instant in UTC — no device offset can move it.
  */
 function formatHeaderHour(iso: string): string {
   const m = /T(\d{2})/.exec(iso);
-  return m ? `${m[1]} Uhr` : iso;
+  if (!m) return iso;
+  return new Date(Date.UTC(2000, 0, 1, Number(m[1]))).toLocaleTimeString(appLocale(), {
+    hour: "numeric",
+    timeZone: "UTC",
+  });
 }
 
 interface DashboardScreenProps {
@@ -113,27 +122,33 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
   useEffect(() => {
     if (!weatherLoc) return;
     // Cache zeigt sofort; startPolling holt direkt einen frischen Forecast
-    // (sofortiger Tick beim Start) und danach im 15-Minuten-Takt. Den
+    // (sofortiger Tick beim Start, übersprungen wenn der Cache jünger als
+    // 5 Minuten ist) und danach im 15-Minuten-Takt. Den
     // gefrischten Snapshot bekommt die Mini-Anzeige über das
     // `aregoland-weather-snapshot-changed`-Event (onSnap oben). Bewusst KEIN
     // zweiter expliziter refreshLocation hier — das würde pro Mount/Standort-
     // Wechsel einen doppelten Forecast-Aufruf auslösen (Audit 101/3.4).
-    startPolling(weatherLoc.id);
+    // Released on location change and unmount: a place no longer shown is no
+    // longer polled (its coordinates stop going to Open-Meteo).
+    return startPolling(weatherLoc.id);
   }, [weatherLoc?.id]);
 
   const { t } = useTranslation();
 
   // 1322: Sichtbarkeit und Reihenfolge der Kacheln werden in „Mein Konto →
-  // Einstellungen → Startbildschirm" gepflegt und in localStorage gespeichert.
-  // Default = alle sichtbar, Reihenfolge wie unten in TILE_CATALOG.
+  // Einstellungen → Startseite" gepflegt und in localStorage gespeichert.
+  // Default = alle sichtbar, Reihenfolge wie DASHBOARD_TILE_DEFAULT_ORDER
+  // (dashboard-tiles.ts).
   const [tilePrefs, setTilePrefs] = useState<DashboardTilePref[]>(() => loadDashboardTilePrefs());
   useEffect(() => {
     const apply = () => setTilePrefs(loadDashboardTilePrefs());
-    window.addEventListener("aregoland-dashboard-tiles-changed", apply);
-    window.addEventListener("storage", apply);
+    // Other tabs: only our own keys re-parse the list (2942k).
+    const onStorage = (e: StorageEvent) => { if (isDashboardStorageKey(e.key)) apply(); };
+    window.addEventListener(DASHBOARD_TILES_EVENT, apply);
+    window.addEventListener("storage", onStorage);
     return () => {
-      window.removeEventListener("aregoland-dashboard-tiles-changed", apply);
-      window.removeEventListener("storage", apply);
+      window.removeEventListener(DASHBOARD_TILES_EVENT, apply);
+      window.removeEventListener("storage", onStorage);
     };
   }, []);
 
@@ -142,62 +157,22 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
   const [columns, setColumns] = useState<DashboardColumns>(() => loadDashboardColumns());
   useEffect(() => {
     const apply = () => setColumns(loadDashboardColumns());
+    const onStorage = (e: StorageEvent) => { if (isDashboardStorageKey(e.key)) apply(); };
     window.addEventListener(DASHBOARD_COLUMNS_EVENT, apply);
-    window.addEventListener("storage", apply);
+    window.addEventListener("storage", onStorage);
     return () => {
       window.removeEventListener(DASHBOARD_COLUMNS_EVENT, apply);
-      window.removeEventListener("storage", apply);
+      window.removeEventListener("storage", onStorage);
     };
   }, []);
 
-  // 694: Hat der Verwalter die Welt fürs FSK-0/6-Kind abgeschaltet, verschwindet
-  // die Welt-Kachel ganz. Live über das Welt-Modus- und das FSK-Event (ab FSK 12
-  // greift der Hebel nicht mehr → Kachel wieder da).
-  const [worldOff, setWorldOff] = useState(() => isChildWorldOff());
-  useEffect(() => {
-    const apply = () => setWorldOff(isChildWorldOff());
-    window.addEventListener("aregoland-world-mode-changed", apply);
-    window.addEventListener("aregoland-fsk-updated", apply);
-    return () => {
-      window.removeEventListener("aregoland-world-mode-changed", apply);
-      window.removeEventListener("aregoland-fsk-updated", apply);
-    };
-  }, []);
-
-  // 1129b (Aras: „am besten Haus verstecken komplett"): Ein Kind-Konto ohne
-  // Verwalter kommt in kein Haus (1129a) — die Kachel führte für dieses Konto
-  // nie zu etwas. Ist es dagegen schon in einem Haus, bleibt sie (P5: nichts
-  // wegnehmen, was schon da war). Live über dieselben Ereignisse wie der
-  // Welt-Hebel darüber, plus das Profil-Ereignis (Verwalter kommt/geht).
-  const [spacesHidden, setSpacesHidden] = useState(() => isSpacesTileHidden());
-  useEffect(() => {
-    const apply = () => setSpacesHidden(isSpacesTileHidden());
-    apply();
-    window.addEventListener("aregoland-fsk-updated", apply);
-    window.addEventListener("aregoland-profile-updated", apply);
-    window.addEventListener("storage", apply);
-    return () => {
-      window.removeEventListener("aregoland-fsk-updated", apply);
-      window.removeEventListener("aregoland-profile-updated", apply);
-      window.removeEventListener("storage", apply);
-    };
-  }, []);
-
-  // 1057d: Kacheln mit eigener Altersstufe (heute Geld und Entdecken, beide 18).
-  // Der Zähler zwingt die Kachel-Liste zur Neuberechnung, wenn die Stufe sich
-  // ändert — `hasFskFor` liest den localStorage-Spiegel, das ist für React kein
-  // beobachtbarer Wert. Ohne diesen Draht bliebe eine frisch freigeschaltete
-  // Kachel bis zum nächsten App-Start unsichtbar.
-  const [fskTick, setFskTick] = useState(0);
-  useEffect(() => {
-    const apply = () => setFskTick((n) => n + 1);
-    window.addEventListener(FSK_UPDATED_EVENT, apply);
-    window.addEventListener("storage", apply);
-    return () => {
-      window.removeEventListener(FSK_UPDATED_EVENT, apply);
-      window.removeEventListener("storage", apply);
-    };
-  }, []);
+  // Which tiles this account may see at all — the guardian's World lever (694),
+  // the House tile for an account that can join no house (1129b) and the age
+  // level per tile (1057d) — is ONE gate (`tile-gate.ts`, 2942j), the same one
+  // that guards start screen, remembered spot and notification start. The tick
+  // forces the tile list to be recomputed when an input of the gate changes —
+  // the gate reads the localStorage mirror, which React cannot observe.
+  const gateTick = useTileGateTick();
 
   const TILE_CATALOG: Record<DashboardTileId, { label: string; icon: LucideIcon; color: string; ring: string; disabled?: boolean; comingSoonToastKey?: string }> = {
     menschen:  { label: t('dashboard.menschen'),     icon: Users,          color: MODULE_COLORS.menschen.bg,  ring: MODULE_COLORS.menschen.ring },
@@ -220,13 +195,26 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
 
   // 725: Eigene Kachel-Bilder (IndexedDB). Bei Änderung neu laden.
   const [tileImages, setTileImages] = useState<Partial<Record<DashboardTileId, string>>>({});
+  // 2942k: only the images of tiles that are shown and carry one are loaded.
+  const imageTileIds = tilePrefs
+    .filter((p) => p.visible && p.hasImage)
+    .map((p) => p.id)
+    .join(",");
   useEffect(() => {
     let alive = true;
-    const load = () => { getAllTileImages().then((m) => { if (alive) setTileImages(m); }); };
+    const ids = imageTileIds ? (imageTileIds.split(",") as DashboardTileId[]) : [];
+    const load = () => { getAllTileImages(ids).then((m) => { if (alive) setTileImages(m); }); };
     load();
     window.addEventListener(TILE_IMAGE_EVENT, load);
     return () => { alive = false; window.removeEventListener(TILE_IMAGE_EVENT, load); };
-  }, []);
+  }, [imageTileIds]);
+  // A stored image the browser cannot decode (broken or mislabelled file) falls
+  // back to the tile's icon and colour instead of leaving an empty surface.
+  // A new image set (event above) gets a fresh chance.
+  const [brokenImages, setBrokenImages] = useState<ReadonlySet<DashboardTileId>>(() => new Set());
+  useEffect(() => { setBrokenImages(new Set()); }, [tileImages]);
+  const markImageBroken = (id: DashboardTileId) =>
+    setBrokenImages((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
 
   /**
    * Der Ungelesen-Stand EINER Kachel. Nur die beiden Kacheln, hinter denen
@@ -240,17 +228,11 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
     () =>
       tilePrefs
         .filter((p) => p.visible)
-        // 694: Welt-Kachel weg, wenn der Verwalter die Welt abgeschaltet hat.
-        .filter((p) => !(p.id === "world" && worldOff))
-        // 1129b: Haus-Kachel weg für ein Konto, das nirgends beitreten kann und
-        // in keinem Haus ist. Dasselbe Muster wie die Welt-Kachel darüber.
-        .filter((p) => !(p.id === "community" && spacesHidden))
-        // 1057d: Kacheln, für die die Stufe nicht reicht, werden GAR NICHT
-        // gerendert — kein graues Feld, kein „ab 18". Heute sind das Geld und
-        // Entdecken (beide 18). Dasselbe Muster wie die Welt-Kachel darüber.
-        // NICHT über `tile.disabled` lösen: das malt eine graue Kachel mit
-        // „Demnächst"-Schildchen und ist für FSK ausdrücklich verboten.
-        .filter((p) => hasFskFor(`tile:${p.id}`))
+        // Kacheln, die das Tor nicht zeigt, werden GAR NICHT gerendert — kein
+        // graues Feld, kein „ab 18". NICHT über `tile.disabled` lösen: das malt
+        // eine graue Kachel mit „Demnächst"-Schildchen und ist für FSK
+        // ausdrücklich verboten.
+        .filter((p) => isTileShown(p.id))
         // 725: Personalisierung anwenden — eigener Name/Ton/Symbol/Bild
         // überschreibt den Modul-Standard.
         .map((p) => {
@@ -263,13 +245,27 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
             icon: p.customIcon ? TILE_ICON_SET[p.customIcon] : base.icon,
             color: p.customTone ? TONE_SOLID[p.customTone] : base.color,
             ring: p.customTone ? TONE_RING[p.customTone] : base.ring,
-            image: p.hasImage ? (tileImages[p.id] ?? null) : null,
+            image: p.hasImage && !brokenImages.has(p.id) ? (tileImages[p.id] ?? null) : null,
           };
         }),
     // TILE_CATALOG hängt nur von t() ab, das sich bei Sprach-Wechsel ändert
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tilePrefs, t, worldOff, spacesHidden, tileImages, fskTick],
+    [tilePrefs, t, tileImages, brokenImages, gateTick],
   );
+
+  // 438 / audit 2942g: a stand older than three hours is dimmed and says when
+  // it is from — after days offline „18°" must not read as the weather now.
+  const weatherStale = weatherSnap ? isSnapshotStale(weatherSnap) : false;
+  const weatherName = weatherLoc ? locationDisplayName(weatherLoc, t) : "";
+  const weatherWhen = weatherSnap
+    ? (() => {
+        const at = new Date(weatherSnap.fetchedAt);
+        const sameDay = at.toDateString() === new Date().toDateString();
+        return at.toLocaleString(appLocale(), sameDay
+          ? { hour: "2-digit", minute: "2-digit" }
+          : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+      })()
+    : "";
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
@@ -287,24 +283,34 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
             onClick={() => onOpenWeather?.()}
             aria-label={
               weatherLoc && weatherSnap
-                ? t('dashboard.weatherAriaWithData', {
-                    city: weatherLoc.name,
-                    temp: Math.round(weatherSnap.current.temperature),
-                  })
+                ? weatherStale
+                  ? t('dashboard.weatherAriaStale', {
+                      city: weatherName,
+                      temp: Math.round(weatherSnap.current.temperature),
+                      when: weatherWhen,
+                    })
+                  : t('dashboard.weatherAriaWithData', {
+                      city: weatherName,
+                      temp: Math.round(weatherSnap.current.temperature),
+                    })
                 : t('dashboard.weatherAriaSetup')
             }
             className="flex items-center gap-3 px-2 py-1 -ms-2 rounded-2xl text-start hover:bg-fg/5 transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent max-w-full min-w-0"
           >
             {weatherLoc && weatherSnap ? (
               <>
-                <span className="text-2xl shrink-0" aria-hidden="true">
+                <span className={`text-2xl shrink-0 ${weatherStale ? "opacity-50" : ""}`} aria-hidden="true">
                   {weatherCodeEmoji(weatherSnap.current.weatherCode, weatherSnap.current.isDay)}
                 </span>
                 <div className="min-w-0 shrink">
-                  <p className="text-base font-bold text-fg leading-tight">
+                  <p className={`text-base font-bold text-fg leading-tight ${weatherStale ? "opacity-50" : ""}`}>
                     {Math.round(weatherSnap.current.temperature)}°
                   </p>
-                  <p className="text-[11px] text-fg-muted truncate">{weatherLoc.name}</p>
+                  <p className="text-[11px] text-fg-muted truncate">
+                    {weatherStale
+                      ? t('dashboard.weatherStaleCity', { city: weatherName, when: weatherWhen })
+                      : weatherName}
+                  </p>
                 </div>
                 {/* 438: Kompakte Vorschau der nächsten Stunden. Anzahl per
                     Einstellung „Startseite → Wetter-Anzeige" (0 = aus). Teil des
@@ -320,7 +326,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                         <span className="text-[9px] text-fg-muted tabular-nums">
                           {formatHeaderHour(h.iso)}
                         </span>
-                        <span className="text-base">{weatherCodeEmoji(h.weatherCode)}</span>
+                        <span className="text-base">{weatherCodeEmoji(h.weatherCode, h.isDay)}</span>
                         <span className="text-[10px] font-semibold text-fg tabular-nums">
                           {Math.round(h.temperature)}°
                         </span>
@@ -350,6 +356,12 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
       {/* Grid Content */}
       <div className="flex-1 px-4 py-2 overflow-y-auto">
         <div className="flex flex-col max-w-lg mx-auto pb-8">
+          {/* Every tile hidden: say where they come back instead of an empty grid. */}
+          {TILES.length === 0 && (
+            <p className="mt-8 px-2 text-sm text-fg-muted text-center leading-relaxed">
+              {t('dashboard.noTilesHint')}
+            </p>
+          )}
           {/* 725: Raster 2 oder 3 Spalten (Nutzer-Wahl unter Erscheinungsbild).
               Bei 3 Spalten enger + kleinere Icon-/Schriftmaße, damit die Kacheln
               nicht überquellen. */}
@@ -407,6 +419,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                       src={tile.image}
                       alt=""
                       aria-hidden="true"
+                      onError={() => markImageBroken(tile.id)}
                       className={`${three ? "w-[58px] h-[58px]" : "w-[72px] h-[72px]"} object-cover`}
                     />
                   ) : (

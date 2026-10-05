@@ -947,8 +947,21 @@ export function nativeGetLocation(): Promise<NativeLocationFix> {
  */
 export function isMissingNativeCommand(err: unknown): boolean {
   const msg = String((err as { message?: unknown })?.message ?? err ?? '').toLowerCase();
-  return msg.includes('not found') || msg.includes('not allowed') || msg.includes('unknown command');
+  // Only Tauri's own wording for an unknown command / missing permission entry.
+  // A bare „not allowed" also sits in Android exception texts (a
+  // SecurityException) — that is a real reason, not an old shell, and the
+  // browser fallback would only add a silent 15 s hang.
+  return MISSING_COMMAND_PATTERNS.some((re) => re.test(msg));
 }
+
+const MISSING_COMMAND_PATTERNS: readonly RegExp[] = [
+  /\bcommand\b.*\bnot found\b/, // Tauri: "command get_location not found"
+  /\bno command\b.*\bfound\b/, // Android plugin: "No command get_location found for plugin …"
+  /\bplugin\b.*\bnot found\b/, // plugin not registered in this shell
+  /\bnot allowed by acl\b/, // Tauri 2 ACL: "… not allowed by ACL"
+  /\bnot allowed\. permissions associated with this command\b/, // Tauri 2 ACL, newer wording
+  /\bunknown command\b/,
+];
 
 // ── Alltag-Widgets (Aufgabe 697) ──────────────────────────────────────────────
 //

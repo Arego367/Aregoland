@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ComponentType } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useTranslation } from "@/i18n/react";
 import {
   BookHeart,
@@ -35,6 +35,9 @@ import {
   loadDashboardTilePrefs,
   resetDashboardTilePrefs,
   saveDashboardTilePrefs,
+  normalizeTileLabel,
+  TILE_LABEL_MAX,
+  pruneOrphanTileImages,
   type DashboardTileId,
   type DashboardTilePref,
 } from "@/app/lib/dashboard-tiles";
@@ -63,8 +66,7 @@ import {
   type WeatherViewItem,
 } from "@/app/lib/weather";
 import { loadIdentity } from "@/app/auth/identity";
-import { hasFskFor } from "@/app/lib/fsk-catalog";
-import { isSpacesTileHidden } from "@/app/lib/space-join-guardian";
+import { isTileShown, isTileReachable, useTileGateTick } from "@/app/lib/tile-gate";
 import { writeLocal } from "@/app/lib/local-store";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { START_SCREEN_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
@@ -141,13 +143,23 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
     writeLocal(START_SCREEN_KEY, id);
   };
 
+  // 2942k: The latest prefs, also right after an `await` — a closure over
+  // `tilePrefs` from before the await would write back a stale list and undo a
+  // change made in between (e.g. a name typed while the image was loading).
+  const tilePrefsRef = useRef(tilePrefs);
+  tilePrefsRef.current = tilePrefs;
+  // 2942k: Tile images whose pref entry is gone are cleaned up when the card
+  // opens — before any new image can be picked here.
+  useEffect(() => { void pruneOrphanTileImages(); }, []);
+
   const updateTilePrefs = (next: DashboardTilePref[]) => {
+    tilePrefsRef.current = next;
     setTilePrefs(next);
     saveDashboardTilePrefs(next);
   };
 
   const toggleTile = (id: DashboardTileId) => {
-    updateTilePrefs(tilePrefs.map((p) => (p.id === id ? { ...p, visible: !p.visible } : p)));
+    updateTilePrefs(tilePrefsRef.current.map((p) => (p.id === id ? { ...p, visible: !p.visible } : p)));
   };
 
   // 725: Personalisierung pro Kachel (Name/Farbe/Symbol/Bild). Der Editor
@@ -159,7 +171,7 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
   // während der Mensch noch nach einem kleineren Bild suchte.
   const [tileImageError, setTileImageError] = useState<string | null>(null);
   const patchTile = (id: DashboardTileId, patch: Partial<DashboardTilePref>) => {
-    updateTilePrefs(tilePrefs.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+    updateTilePrefs(tilePrefsRef.current.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   };
   const handlePickTileImage = async (id: DashboardTileId, file: File) => {
     setTileImageError(null);
@@ -213,10 +225,14 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
   // 1129b: Aus demselben Grund fehlt die Haus-Kachel hier, wenn sie auf der
   // Startseite verschwunden ist (Konto ohne Verwalter unter FSK 12, das in
   // keinem Haus ist) — sonst stünde ihr Name weiter in der Liste.
+  // 694: Ebenso die Welt-Kachel, wenn der Verwalter die Welt abgeschaltet hat.
+  // 2942j: All three rules come from the one tile gate; the tick re-runs the
+  // filter when the level/lever/guardian changes while this card is open.
+  const tileGateTick = useTileGateTick();
   const shownTilePrefs = useMemo(
-    () => tilePrefs.filter((p) => hasFskFor(`tile:${p.id}`))
-      .filter((p) => !(p.id === "community" && isSpacesTileHidden())),
-    [tilePrefs],
+    () => tilePrefs.filter((p) => isTileShown(p.id)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tilePrefs, tileGateTick],
   );
 
   const handleTileReorder = (from: number, to: number) => {
@@ -253,22 +269,20 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
 
   // 1057d: „Entdecken" steht nur zur Wahl, wenn die Stufe reicht (18) — sonst
   // böte die Liste einen Start-Bildschirm an, den es für dieses Konto nicht gibt.
-  // Die übrigen Einträge liegen alle bei 0. „Geld" stand hier noch nie zur Wahl.
+  // 1129b: „Haus" fällt aus der Wahl, wenn die Kachel für dieses Konto weg ist.
+  // „Geld" stand hier noch nie zur Wahl.
+  // 2942j: Filtered by the same tile gate as the app start (App.tsx), so the
+  // world with the guardian's lever off is no choice either. Renders on every
+  // gate change through `tileGateTick` above.
   const startScreenOptions: DropdownOption[] = [
     { id: "dashboard", label: t("settings.dashboardDefault"), leading: iconBadgeBlue(LayoutGrid) },
     { id: "menschen", label: t("dashboard.menschen"), leading: iconBadgeBlue(Users) },
     { id: "calendar", label: t("dashboard.calendar"), leading: iconBadgeBlue(Calendar) },
-    // 1129b: „Haus" fällt aus der Wahl, wenn die Kachel für dieses Konto weg ist
-    // — sonst ließe sich ein Start-Bildschirm einstellen, den es nicht gibt.
-    ...(isSpacesTileHidden()
-      ? []
-      : [{ id: "spaces", label: t("dashboard.spacesLabel"), leading: iconBadgeBlue(LayoutGrid) }]),
-    ...(hasFskFor("tile:discover")
-      ? [{ id: "discover", label: t("dashboard.discover"), leading: iconBadgeBlue(HeartHandshake) }]
-      : []),
+    { id: "spaces", label: t("dashboard.spacesLabel"), leading: iconBadgeBlue(LayoutGrid) },
+    { id: "discover", label: t("dashboard.discover"), leading: iconBadgeBlue(HeartHandshake) },
     { id: "cloud", label: t("dashboard.cloud"), leading: iconBadgeBlue(Cloud) },
     { id: "world", label: t("dashboard.world"), leading: iconBadgeBlue(Globe) },
-  ];
+  ].filter((opt) => isTileReachable(opt.id));
 
   const isDefaultTilePrefs =
     tilePrefs.every(
@@ -473,7 +487,7 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
             <TilePersonalizeDialog
               pref={tilePrefs.find((p) => p.id === personalizeId)!}
               onClose={() => { setPersonalizeId(null); setTileImageError(null); }}
-              onLabel={(label) => patchTile(personalizeId, { customLabel: label || undefined })}
+              onLabel={(label) => patchTile(personalizeId, { customLabel: normalizeTileLabel(label) })}
               onTone={(tone) => patchTile(personalizeId, { customTone: tone })}
               onIcon={(icon) => patchTile(personalizeId, { customIcon: icon })}
               onPickImage={(file) => handlePickTileImage(personalizeId, file)}
@@ -637,7 +651,7 @@ function TilePersonalizeDialog({ pref, onClose, onLabel, onTone, onIcon, onPickI
           id="tile-name"
           label={t("startScreen.personalizeName")}
           value={name}
-          maxLength={24}
+          maxLength={TILE_LABEL_MAX}
           placeholder={defaultLabel}
           onChange={(v) => { setName(v); onLabel(v); }}
         />

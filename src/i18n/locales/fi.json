@@ -572,7 +572,6 @@
       "title": "Ei vielä sijaintia",
       "body": "Valitse kotipaikkasi, syötä kaupunki tai hae nykyinen sää GPS:n avulla. Aregoland ei tallenna sijaintitietoja palvelimelle."
     },
-    "privacyNote": "Sijaintisi pysyy paikallisesti laitteellasi. Pyynnöt menevät suoraan Open-Meteolle, eikä Aregoland-palvelin näe sijaintiasi eikä pyyntöäsi.",
     "waterSection": "Vesi",
     "waveHeight": "Aallonkorkeus",
     "waveDirection": "Aaltojen suunta",
@@ -2445,7 +2444,6 @@
     "childLinkErrMaxParents": "Tällä lapsitilillä on jo kaksi huoltajaa. Toinen yhteys ei ole mahdollinen.",
     "childLinkErrGeneric": "Yhteyden luonti ei onnistunut (virhe {{status}}). Yritä uudelleen.",
     "recoveryDetected": "Palautuskoodi",
-    "recoveryDesc": "Tämä QR-koodi sisältää yksityisiä avaimia ja sitä käytetään vain uuden laitteen käyttöönotossa. Turvallisuussyistä sisältöä ei näytetä täällä.",
     "spaceInviteDetected": "Tila-kutsu tunnistettu",
     "spaceInviteConfirm": "Haluatko liittyä tilaan ”{{name}}”?",
     "spaceInviteConfirmNoName": "Haluatko liittyä tähän tilaan?",

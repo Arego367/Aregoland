@@ -451,12 +451,17 @@ export default function OnboardingScreen({ onComplete }: Props) {
           // — der Kinderschutz griffe nicht. Bezeugt heißt nicht „gilt": wirksam wird
           // eine ID erst, wenn der Server sie AUCH als Verwalter meldet (Schnittmenge).
           for (const gid of guardianIds) addGuardianAnchor(gid);
-          await addThisDeviceToEudi(eudiHash, recovered.existing, defaultDeviceName());
           // 662: Das Konto-Geheimnis (Seed für Sync-/Cloud-Schlüssel) kommt NUR
           // über diesen E2E-Kopplungs-Umschlag — VOR dem Reload persistieren,
           // sonst würde die Boot-Kette ein eigenes (falsches) erzeugen und dieses
           // Gerät könnte den Geräte-Abgleich nicht entschlüsseln.
+          // 2942c: und VOR dem Verknüpfen, wie im Rückhol-Weg unten (`runRecover`):
+          // bricht es zwischen Verknüpfen und Geheimnis ab (Tab zu, Absturz), wäre
+          // das Gerät server-seitig drin, mit einem frisch gewürfelten, falschen
+          // Geheimnis. Andersherum liegt nur ein Geheimnis da, zu dem noch keine
+          // Verknüpfung gehört, und der nächste Versuch nimmt dasselbe.
           if (accountSecret) setAccountSecret(accountSecret);
+          await addThisDeviceToEudi(eudiHash, recovered.existing, defaultDeviceName());
           // 607g (Befund 2): Dieses Gerät ist frisch verknüpft und hat noch keine
           // Daten. Marker setzen (überlebt den Reload), damit der Geräte-Sync nach
           // dem Boot so lange einen Erst-Schnappschuss anfordert, bis er ankommt —

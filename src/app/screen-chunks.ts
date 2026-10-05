@@ -172,7 +172,14 @@ export function landingScreen(): string | null {
  * Aufgerufen aus `main-app.tsx` kurz VOR dem ersten Malen: dort stehen alle drei
  * Quellen fest (die Hülle hat ihr Benachrichtigungs-Ziel abgeliefert), und das
  * Laden überlappt mit Reacts erstem Durchlauf statt danach zu beginnen.
+ *
+ * 2942ac: `isReachable` is the tile gate (`isTileReachable`). A screen this
+ * account does not get is not fetched ahead either — App.tsx sends it home
+ * anyway, and a chunk above the device's level must not even be loaded. The
+ * parameter is required so the gate cannot be left out at the call site; it is
+ * passed in rather than imported to keep `landingScreen` a pure decision.
  */
-export function preloadLandingScreen(): void {
-  preloadScreen(landingScreen());
+export function preloadLandingScreen(isReachable: (screen: string) => boolean): void {
+  const screen = landingScreen();
+  if (screen && isReachable(screen)) preloadScreen(screen);
 }

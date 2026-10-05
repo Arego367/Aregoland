@@ -34,9 +34,10 @@ export type SigningKey =
 
 export async function generateIdentityKeyPair(): Promise<CryptoKeyPair> {
   if (!crypto?.subtle) {
-    throw new Error(
-      "WebCrypto nicht verfügbar. Die App benötigt HTTPS (kein HTTP)."
-    );
+    // 2942: a stable code, not a sentence — the boot screen (BootProblemScreen)
+    // tells "no secure context" (plain-http host) apart from other failures.
+    // WebCrypto exists only in a secure context (HTTPS or localhost).
+    throw new Error("no_secure_context");
   }
   return crypto.subtle.generateKey(KEY_ALGO, true, ["sign", "verify"]);
 }
@@ -101,17 +102,6 @@ export async function exportKeyPairAsJWK(
     crypto.subtle.exportKey("jwk", keyPair.privateKey),
   ]);
   return { publicKeyJwk, privateKeyJwk };
-}
-
-export async function importKeyPairFromJWK(
-  publicKeyJwk: JsonWebKey,
-  privateKeyJwk: JsonWebKey
-): Promise<CryptoKeyPair> {
-  const [publicKey, privateKey] = await Promise.all([
-    crypto.subtle.importKey("jwk", publicKeyJwk, KEY_ALGO, true, ["verify"]),
-    crypto.subtle.importKey("jwk", privateKeyJwk, KEY_ALGO, true, ["sign"]),
-  ]);
-  return { publicKey, privateKey };
 }
 
 /**
@@ -485,7 +475,9 @@ export interface AndroidKeystoreCredential {
  */
 async function fetchAttestationChallenge(): Promise<Uint8Array> {
   try {
-    const resp = await fetch('/attestation/challenge', { method: 'POST' });
+    // 2942: bounded — on a hanging network the first start would otherwise wait
+    // forever; the local fallback challenge below takes over after 10 s.
+    const resp = await fetch('/attestation/challenge', { method: 'POST', signal: AbortSignal.timeout(10_000) });
     if (resp.ok) {
       const data = await resp.json();
       if (typeof data?.challenge === 'string' && data.challenge.length > 0) {

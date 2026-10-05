@@ -101,7 +101,7 @@ function erwachsen(
 
 /**
  * Die Stufe aus dem Geburtsdatum — 0, 6, 12, 16, 18, jeweils die Mindeststufe
- * (`Rules/FSK-Levels.md`). Gerechnet am Tag des Ladens aus dem Geburtsdatum,
+ * (`fsk-catalog.ts`). Gerechnet am Tag des Ladens aus dem Geburtsdatum,
  * das `geboren` am selben Tag rechnet — die Stufe bleibt also dieselbe.
  */
 export function stufeAus(birthday: string, heute: Date = new Date()): number {

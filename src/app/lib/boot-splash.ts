@@ -119,9 +119,11 @@ export interface BootReason {
   body: string;
   /** The way out. Left out where there is none — the same attempt fails again. */
   action?: { label: string; onAction: () => void };
+  /** 2942aj: a second, different way out beside the first (both stay quiet buttons). */
+  secondAction?: { label: string; onAction: () => void };
 }
 
-export function showBootReason({ title, body, action }: BootReason): void {
+export function showBootReason({ title, body, action, secondAction }: BootReason): void {
   if (typeof document === "undefined") return;
   const splash = document.getElementById(SPLASH_ID);
   const alert = document.getElementById("boot-alert");
@@ -140,15 +142,19 @@ export function showBootReason({ title, body, action }: BootReason): void {
     act.replaceChildren();
     return;
   }
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "boot-btn boot-btn-quiet";
-  button.textContent = action.label;
-  button.setAttribute("aria-describedby", bodyEl.id);
-  button.addEventListener("click", () => {
-    button.disabled = true;
-    button.setAttribute("aria-busy", "true");
-    action.onAction();
+  const buttons = [action, secondAction].filter((a): a is NonNullable<typeof a> => !!a).map((a) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "boot-btn boot-btn-quiet";
+    button.textContent = a.label;
+    button.setAttribute("aria-describedby", bodyEl.id);
+    button.addEventListener("click", () => {
+      // One press at a time: both ways out reload the page.
+      for (const b of buttons) b.disabled = true;
+      button.setAttribute("aria-busy", "true");
+      a.onAction();
+    });
+    return button;
   });
-  act.replaceChildren(button);
+  act.replaceChildren(...buttons);
 }

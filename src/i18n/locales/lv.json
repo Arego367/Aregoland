@@ -571,7 +571,6 @@
       "title": "Vēl nav atrašanās vietas",
       "body": "Izvēlies savas mājas atrašanās vietu, ievadi pilsētu vai iegūsti savus pašreizējos laikapstākļus, izmantojot GPS. Aregoland neglabā atrašanās vietas datus serverī."
     },
-    "privacyNote": "Tava atrašanās vieta paliek lokāli tavā ierīcē. Pieprasījumi tiek sūtīti tieši uz Open-Meteo, Aregoland serveris neredz ne vietu, ne tavu pieprasījumu.",
     "waterSection": "Ūdens",
     "waveHeight": "Viļņu augstums",
     "waveDirection": "Viļņu virziens",
@@ -2442,7 +2441,6 @@
     "childLinkErrMaxParents": "Šim bērna kontam jau ir divi aizbildņi. Vēl viena saite nav iespējama.",
     "childLinkErrGeneric": "Saite neizdevās (kļūda {{status}}). Lūdzu, mēģini vēlreiz.",
     "recoveryDetected": "Atjaunošanas kods",
-    "recoveryDesc": "Šis QR kods satur privātās atslēgas un tiek izmantots tikai jaunas ierīces iestatīšanai. Drošības apsvērumu dēļ saturs šeit netiek rādīts.",
     "spaceInviteDetected": "Mājas ielūgums atpazīts",
     "spaceInviteConfirm": "Vai vēlies pievienoties mājai „{{name}}“?",
     "spaceInviteConfirmNoName": "Vai vēlies pievienoties šai mājai?",

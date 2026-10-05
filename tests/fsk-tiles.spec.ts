@@ -17,13 +17,48 @@
  *   3. Unter 6 steht auch kein Ersatz-Text („Demnächst", „ab 18", Schloss).
  *   4. Die Startseiten-EINSTELLUNG blendet sie ebenso aus — stünden sie dort,
  *      wäre der Name weiterhin sichtbar und das Ausblenden nur halb.
+ *
+ * 2942j: The tile lists are no longer written down here — they are read from
+ * the app itself (`DASHBOARD_TILE_DEFAULT_ORDER` + the `tile:*` levels in
+ * `fsk-catalog.ts`), so a new tile or a changed level is checked without
+ * touching this file. Further cases: the guardian's world lever, the hidden
+ * house tile, and the other ways onto a tile screen (start-screen setting,
+ * remembered spot) that must respect the same gate.
  */
 
 import { test, expect, type Page } from '@playwright/test';
 
-/** Alle Kacheln laut `dashboard-tiles.ts`, mit ihrer Stufe aus dem Katalog. */
-const TILES_FREE = ['menschen', 'calendar', 'kreis', 'diary', 'community', 'world', 'cloud', 'money'] as const;
-const TILES_ADULT = ['discover'] as const;
+/**
+ * All tiles from `dashboard-tiles.ts`, split by their level in the catalogue:
+ * `shown` reaches `level`, `hidden` does not. Read inside the page (the app's
+ * own modules, as served by Vite), so this test never carries its own copy.
+ */
+async function catalogueTiles(page: Page, level: number): Promise<{ shown: string[]; hidden: string[] }> {
+  return page.evaluate(async (lvl) => {
+    const { DASHBOARD_TILE_DEFAULT_ORDER } = await import('/src/app/lib/dashboard-tiles.ts');
+    const { FSK_REQUIRED } = await import('/src/app/lib/fsk-catalog.ts');
+    const shown: string[] = [];
+    const hidden: string[] = [];
+    for (const id of DASHBOARD_TILE_DEFAULT_ORDER) {
+      // Same default as `hasFskFor`: a tile missing from the catalogue is 18.
+      const needed = FSK_REQUIRED[`tile:${id}`] ?? 18;
+      (lvl >= needed ? shown : hidden).push(id);
+    }
+    return { shown, hidden };
+  }, level);
+}
+
+/** Extra state written before the app comes up the second time. */
+interface AppSetup {
+  /** Under FSK 12 no guardian is linked (the house tile then has to go). */
+  noGuardian?: boolean;
+  /** The guardian's world lever for a child under 12 (694). */
+  worldMode?: 'on' | 'limited' | 'off';
+  /** Saved start-screen setting. */
+  startScreen?: string;
+  /** Remembered spot from before a rebuild (`ui-restore`). */
+  spot?: string;
+}
 
 /**
  * Identität anlegen und die App auf einer bestimmten Stufe hochfahren.
@@ -31,7 +66,7 @@ const TILES_ADULT = ['discover'] as const;
  * von Hand geschriebenen localStorage-Eintrags — ein selbstgebauter hält der
  * Bootstrap für ungültig und legt still eine frische Identität an.
  */
-async function openAppWithFsk(page: Page, level: number): Promise<void> {
+async function openAppWithFsk(page: Page, level: number, setup: AppSetup = {}): Promise<void> {
   // Hinter der Test-Adresse steht nur Vite, kein Signaling-Server.
   await page.route('**/identity/id-taken*', (r) =>
     r.fulfill({ contentType: 'application/json', body: '{"taken":false}' }),
@@ -49,7 +84,7 @@ async function openAppWithFsk(page: Page, level: number): Promise<void> {
   );
 
   await page.goto('/');
-  await page.evaluate(async (lvl) => {
+  await page.evaluate(async ({ lvl, setup }) => {
     const { createIdentity } = await import('/src/app/auth/identity.ts');
     await createIdentity('FSK Tester');
     const { recordPrivacyConsent } = await import('/src/app/lib/privacy-consent.ts');
@@ -70,11 +105,24 @@ async function openAppWithFsk(page: Page, level: number): Promise<void> {
     // es real nicht gibt, und die Haus-Kachel verschwände (ein Konto ohne
     // Verwalter kommt in kein Haus). Geprüft wird dieser Fall in
     // `space-join-guardian.spec.ts`; hier geht es um die Stufen-Kacheln.
-    if (lvl < 12) {
+    if (lvl < 12 && !setup.noGuardian) {
       const { setKindStatus } = await import('/src/app/auth/identity.ts');
       setKindStatus('AC-FSK-TILES-VERWALTER');
     }
-  }, level);
+    const { writeLocal } = await import('/src/app/lib/local-store.ts');
+    if (setup.worldMode) {
+      const { CHILD_WORLD_MODE_KEY } = await import('/src/app/lib/child-lock.ts');
+      writeLocal(CHILD_WORLD_MODE_KEY, setup.worldMode);
+    }
+    if (setup.startScreen) {
+      const { START_SCREEN_KEY } = await import('/src/app/lib/start-screen.ts');
+      writeLocal(START_SCREEN_KEY, setup.startScreen);
+    }
+    if (setup.spot) {
+      const { rememberScreen } = await import('/src/app/lib/ui-restore.ts');
+      rememberScreen({ screen: setup.spot });
+    }
+  }, { lvl: level, setup });
   await page.goto('/');
   await page.waitForSelector('[data-testid="dashboard-tile-menschen"]', { state: 'visible' });
 }
@@ -82,25 +130,29 @@ async function openAppWithFsk(page: Page, level: number): Promise<void> {
 test.describe('FSK-Stufen an den Kacheln (1057d)', () => {
   test('FSK 6: Entdecken ist gar nicht da, der Rest schon', async ({ page }) => {
     await openAppWithFsk(page, 6);
+    const { shown, hidden } = await catalogueTiles(page, 6);
+    expect(hidden.length, 'at FSK 6 at least one tile (Discover) is above the level').toBeGreaterThan(0);
 
-    for (const tile of TILES_FREE) {
+    for (const tile of shown) {
       await expect(
         page.getByTestId(`dashboard-tile-${tile}`),
         `Kachel „${tile}" liegt bei Stufe 0 und muss sichtbar sein`,
       ).toBeVisible();
     }
-    for (const tile of TILES_ADULT) {
+    for (const tile of hidden) {
       await expect(
         page.getByTestId(`dashboard-tile-${tile}`),
-        `Kachel „${tile}" liegt bei 18 — sie darf bei FSK 6 NICHT im DOM stehen`,
+        `Kachel „${tile}" liegt über 6 — sie darf bei FSK 6 NICHT im DOM stehen`,
       ).toHaveCount(0);
     }
   });
 
   test('FSK 18: alle neun Kacheln sind da', async ({ page }) => {
     await openAppWithFsk(page, 18);
+    const { shown, hidden } = await catalogueTiles(page, 18);
+    expect(hidden, 'no tile lies above 18').toEqual([]);
 
-    for (const tile of [...TILES_FREE, ...TILES_ADULT]) {
+    for (const tile of shown) {
       await expect(
         page.getByTestId(`dashboard-tile-${tile}`),
         `Kachel „${tile}" muss ab 18 sichtbar sein`,
@@ -159,5 +211,54 @@ test.describe('FSK-Stufen an den Kacheln (1057d)', () => {
     const text = (await page.locator('#start-screen-host').innerText()).toLowerCase();
     expect(text, 'Geld gehört ab 18 in die Liste').toContain('geld');
     expect(text, 'Entdecken gehört ab 18 in die Liste').toContain('entdecken');
+  });
+  test('FSK 6, Welt vom Verwalter aus: Welt-Kachel und Welt-Start fehlen', async ({ page }) => {
+    // 694 + 2942j: the lever hides the tile AND blocks every other way onto
+    // the screen — here the saved start screen.
+    await openAppWithFsk(page, 6, { worldMode: 'off', startScreen: 'world' });
+
+    await expect(page.getByTestId('dashboard-tile-world')).toHaveCount(0);
+    await expect(page.getByTestId('dashboard-tile-menschen')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.dataset.screen)).toBe('dashboard');
+  });
+
+  test('FSK 6 ohne Verwalter und ohne Haus: Haus fehlt auf der Startseite und in der Einstellung', async ({ page }) => {
+    // 1129b: a door that leads nowhere is not shown — on the start page and in
+    // the settings list alike (2942j: both read the same gate).
+    await openAppWithFsk(page, 6, { noGuardian: true });
+    await expect(page.getByTestId('dashboard-tile-community')).toHaveCount(0);
+
+    await page.evaluate(async () => {
+      // The mount helper writes its own identity (with guardian under 12), so
+      // the guardian-less case is set up by hand here.
+      const m = await import('/tests/fsk-tiles.mount.ts');
+      await m.mountStartScreenSettings(6);
+      const raw = localStorage.getItem('aregoland_identity');
+      const id = raw ? JSON.parse(raw) : {};
+      delete id.guardians;
+      id.is_child = false;
+      localStorage.setItem('aregoland_identity', JSON.stringify(id));
+      window.dispatchEvent(new Event('aregoland-profile-updated'));
+      await new Promise((r) => setTimeout(r, 150));
+    });
+    const host = page.locator('#start-screen-host');
+    await expect(host.getByText('Haus', { exact: true })).toHaveCount(0);
+  });
+
+  test('FSK 6: Entdecken als Start-Bildschirm führt auf die Startseite', async ({ page }) => {
+    // 1057d/2942j: a saved start screen above the level (set before a level
+    // drop, or synced from elsewhere) does not get past the gate.
+    await openAppWithFsk(page, 6, { startScreen: 'discover' });
+    expect(await page.evaluate(() => document.documentElement.dataset.screen)).toBe('dashboard');
+    await expect(page.getByTestId('dashboard-tile-discover')).toHaveCount(0);
+  });
+
+  test('FSK 6: eine gemerkte Stelle auf Entdecken führt auf die Startseite', async ({ page }) => {
+    // 2942j: the remembered spot (Support #91) was written at a higher level;
+    // restoring it must not open a screen this account does not get.
+    await openAppWithFsk(page, 6, { spot: 'discover' });
+    // The spot is applied one macrotask after the start effect.
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => document.documentElement.dataset.screen)).toBe('dashboard');
   });
 });

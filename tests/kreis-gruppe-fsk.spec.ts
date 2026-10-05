@@ -11,7 +11,7 @@ import { nimmFskWahl } from './fsk-choice-step';
  * steht vor der Mauer (Eintrag fehlt), ab 12 steht er da.
  *
  * Früher stufte der Katalog „Gruppe anlegen" auf 12 (`contact:group-create`,
- * `Doku/Rules/FSK-Levels.md` → Menschen). Der Code fragte bis 1358 etwas
+ * former catalogue text, removed in 2608bz → Menschen). Der Code fragte bis 1358 etwas
  * anderes: `canCreateGroup = !isChildLocked()` — und `isChildLocked()` verlangt
  * ein KIND-Konto auf 0/6. Ein frisches Konto ohne jeden Nachweis trägt das
  * Kind-Flag nie, lag also auf Stufe 0 und durfte trotzdem Gruppen anlegen

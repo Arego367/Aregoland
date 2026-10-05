@@ -1,5 +1,5 @@
 import { clockStamp } from "@/app/lib/clock-format";
-import { useState, useEffect, useCallback, useRef, lazy, Suspense } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from "react";
 import { GROUP_CREATED_BY_APPROVAL_EVENT } from "@/app/lib/group-create-request";
 import { MotionConfig } from "@/app/components/ui/motion";
 
@@ -87,21 +87,23 @@ import LockShield from "@/app/components/LockShield";
 
 import {
   loadIdentity, createIdentity, UserIdentity, getSigningKey, saveAlId, getVerwalter,
-  buildWhoamiUrl,
+  buildWhoamiUrl, quarantineUnreadableIdentity, resumeStagedLink, type StagedLinkOutcome,
 } from "@/app/auth/identity";
+import BootProblemScreen, { classifyIdentityCreateError, type BootProblem } from "@/app/components/BootProblemScreen";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
 import { verifyStoredAttestations } from "@/app/lib/contact-device-rosters";
 import { pruneTombstonedKnownDevices } from "@/app/lib/contact-tombstone-prune";
 import { isDeviceId } from "@/app/auth/crypto";
 import { wipeLocalAccount, deleteAccountOnServer, isAccountWipeInProgress } from "@/app/auth/account-deletion";
-import { isAccountEnded, markAccountEnded, isAccountDeletedAnswer } from "@/app/auth/account-ended";
+import { isAccountEnded, markAccountEnded, clearAccountEnded, isAccountDeletedAnswer } from "@/app/auth/account-ended";
 import AccountEndedScreen from "@/app/components/AccountEndedScreen";
 import { setDeviceTrust } from "@/app/auth/device-trust";
 import { recordContact } from "@/app/auth/security-lock";
 import { loadFsk, initFsk, saveFsk, isOnboardingDone, markOnboardingDone, accountFskRaisedSince, type FskLevel, type FskStatus } from "@/app/auth/fsk";
 import { startChildLinkRequestFlusher } from "@/app/lib/child-link-pending";
 import { hasFskFor, isScreenFskBlocked, FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
+import { isTileReachable, subscribeTileGate } from "@/app/lib/tile-gate";
 import { deriveRoomId, decodePayload, type ContactSharePayload } from "@/app/auth/share";
 import { fanOutText, fanOutFile } from "@/app/lib/message-fanout";
 import {
@@ -201,7 +203,7 @@ import { notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHand
 import { ensureWorldSeeded } from "@/app/lib/world-storage";
 import { initPhotoBackupManager } from "@/app/lib/photo-backup-manager";
 import { initNestCaptureManager } from "@/app/lib/nest/nest-capture-manager";
-import { flushNativeColdStartCalls, suppressSystemIncomingCallUi } from "@/app/lib/native/bridge";
+import { flushNativeColdStartCalls, suppressSystemIncomingCallUi, nativeSetWeatherWidgetLocation } from "@/app/lib/native/bridge";
 // 956: Akku-Ausnahme — einmal fragen, damit Android die App nicht schlafen legt
 // und wartende Nachrichten liegen bleiben.
 import { scheduleBatteryExemptionAsk } from "@/app/lib/battery-exemption";
@@ -325,7 +327,14 @@ export default function App() {
   // Sperrbildschirm mitgerendert — der Chat würde dort schon aufgehen und beim
   // Nachziehen als gelesen markiert, während der Nutzer noch die PIN tippt
   // (derselbe Grund, aus dem die gemerkte Stelle aufs Entsperren wartet).
-  const [notificationStart] = useState(() => (isAppLockActive() ? null : notificationStartState()));
+  // 2942j: A target behind a tile this account does not get (e.g. a house
+  // message while the house tile is gone) is not a start — then the app starts
+  // as if nothing had been tapped.
+  const [notificationStart] = useState(() => {
+    if (isAppLockActive()) return null;
+    const start = notificationStartState();
+    return start && isTileReachable(start.screen) ? start : null;
+  });
   const [currentScreen, setCurrentScreen] = useState<"dashboard" | "profile" | "qrcode" | "settings" | "help" | "family" | "menschen" | "spaces" | "discover" | "world" | "kreis" | "diary" | "chatConversation" | "groupProfile" | "cloud" | "calendar" | "weather" | "money">(notificationStart?.screen ?? "dashboard");
   // „chatConversation" ist seit dem Standard-Kopf im Chat (0.1.1) ein echter
   // Ausgangspunkt: der Chat hat jetzt das Konto-Menü rechts, also führt der Weg
@@ -355,6 +364,15 @@ export default function App() {
   // 405f: über `?theme=` geöffnetes, selbst-enthaltendes Theme (Vorschau-Dialog).
   const [linkTheme, setLinkTheme] = useState<ThemeConfig | null>(null);
   const [identity, setIdentity] = useState<UserIdentity | null>(null);
+  // 2942: the identity as of NOW, for callbacks created in an earlier render —
+  // the boot `/whoami` holds the first render's `endAccountSession`, whose
+  // `identity` was still null, so the farewell was skipped (and the one-shot
+  // bolt blocked it for good). Set in render and directly at boot.
+  const identityRef = useRef<UserIdentity | null>(null);
+  identityRef.current = identity;
+  // 2942: why the boot stopped without an identity (unreadable blob, or the
+  // creation failed). `null` = nothing wrong. Shown by `BootProblemScreen`.
+  const [bootProblem, setBootProblem] = useState<BootProblem | null>(null);
   // 1258 Sub c: App-Sperre (Biometrie/PIN). Beim Cold-Start blockiert, bis
   // entsperrt — wenn keine Sperre aktiv ist, direkt offen.
   const [appLocked, setAppLocked] = useState<boolean>(() => isAppLockActive());
@@ -551,6 +569,33 @@ export default function App() {
     });
   }, [currentScreen, activeChatData, groupProfileData, returnTo]);
 
+  // 2942j: Central guard behind every `setCurrentScreen`. Whatever path put a
+  // tile screen up — start screen, remembered spot, notification, a jump from
+  // inside the app — or whenever the level/world lever/guardian changes while it
+  // is open: a screen whose tile this account does not get goes back to the
+  // start page, silently (catalogue rule 1). Exception: a house reached through
+  // an invite or a house link keeps its screen for that visit — SpacesScreen
+  // itself tells why joining is closed (P14), bouncing would swallow that.
+  const [tileGateTick, setTileGateTick] = useState(0);
+  useEffect(() => subscribeTileGate(() => setTileGateTick((n) => n + 1)), []);
+  const spacesByLinkRef = useRef(false);
+  useEffect(() => {
+    if (currentScreen !== "spaces") spacesByLinkRef.current = false;
+    else if (pendingSpaceInvite !== null || spaceDeepLink !== null) spacesByLinkRef.current = true;
+    if (currentScreen === "spaces" && spacesByLinkRef.current) return;
+    if (!isTileReachable(currentScreen)) setCurrentScreen("dashboard");
+  }, [currentScreen, pendingSpaceInvite, spaceDeepLink, tileGateTick]);
+  // 2942ac: The guard above is an effect, so it runs AFTER the render that put
+  // the screen up — a path that set the screen without asking first (back via
+  // `returnTo` after the level dropped, a jump from the dashboard) would still
+  // mount the tile once and fetch its chunk. The render asks the same question
+  // first; for that one frame nothing is shown, then the guard sends it home.
+  const screenOpen = useMemo(
+    () => isTileReachable(currentScreen)
+      || (currentScreen === "spaces" && (spacesByLinkRef.current || pendingSpaceInvite !== null || spaceDeepLink !== null)),
+    [currentScreen, pendingSpaceInvite, spaceDeepLink, tileGateTick],
+  );
+
   // Support #91: liegengebliebene Entwürfe einmal beim Start wegräumen.
   useEffect(() => { pruneDrafts(); }, []);
   // 448bd: Ref auf openChat, damit der „neue Nachricht"-Toast (use-p2p-handlers,
@@ -592,7 +637,14 @@ export default function App() {
    * steht dann bereits.
    */
   const restoreSpot = (spot: UiSpot) => {
-    if (spot.returnTo) setReturnTo(spot.returnTo as typeof returnTo);
+    // 2942j: The spot was remembered at an earlier level. Has the tile gone
+    // since (level dropped, world switched off, no house left), the start page
+    // takes its place — and an unreachable "back" target is dropped as well.
+    if (!isTileReachable(spot.screen)) {
+      setCurrentScreen("dashboard");
+      return;
+    }
+    if (spot.returnTo && isTileReachable(spot.returnTo)) setReturnTo(spot.returnTo as typeof returnTo);
     if (spot.screen === "chatConversation" && spot.chat) {
       // Den Chat gegenprüfen, bevor er aufgemacht wird: er kann seit dem
       // Merken verschwunden sein (Kontakt gelöscht, Gruppe aufgelöst). Ohne die
@@ -1159,15 +1211,48 @@ export default function App() {
     (async () => {
       let existing = loadIdentity();
       if (!existing) {
-        try {
-          existing = await createIdentity("");
-        } catch (err) {
-          console.error('Silent-Identitäts-Erstellung fehlgeschlagen:', err);
+        // 2942: A blob that lies there but does not read is NOT "no identity".
+        // Creating one here overwrote the old account; now its raw value is kept
+        // aside and the boot stops with a reason.
+        if (quarantineUnreadableIdentity()) {
+          console.error('Identity present but unreadable — quarantined, no new account created.');
+          if (!cancelled) setBootProblem("corrupt");
           return;
+        }
+        // 2942aj: an account switch wipes first and stages the new identity
+        // until `/identity/link` answers. Died in between, this start finds no
+        // identity — but the server may already hold the staged one. Ask before
+        // creating anything: linked → it becomes this device's identity; not
+        // linked or no answer → the person is told and decides, never a silent
+        // fresh account over it.
+        let staged: StagedLinkOutcome;
+        try {
+          staged = await resumeStagedLink();
+        } catch (err) {
+          console.error('Staged link could not be stored:', err);
+          if (!cancelled) setBootProblem(classifyIdentityCreateError(err));
+          return;
+        }
+        if (staged === 'not_linked' || staged === 'unknown') {
+          if (!cancelled) setBootProblem(staged === 'unknown' ? "link_pending" : "link_refused");
+          return;
+        }
+        if (staged === 'adopted') existing = loadIdentity();
+        if (!existing) {
+          try {
+            existing = await createIdentity("");
+          } catch (err) {
+            // 2942: no longer only the console — the person gets the reason and
+            // a retry instead of a dashboard with no identity behind it.
+            console.error('Silent-Identitäts-Erstellung fehlgeschlagen:', err);
+            if (!cancelled) setBootProblem(classifyIdentityCreateError(err));
+            return;
+          }
         }
       }
       if (cancelled) return;
 
+      identityRef.current = existing;
       setIdentity(existing);
       // Multi-Profile (1070 Sub c): Legacy-Konto als „Persönlich"-Profil registrieren wenn noch keine Profil-Meta da ist.
       const profiles = ensureProfilesInitialized(existing.deviceId);
@@ -1223,6 +1308,13 @@ export default function App() {
             // farewell would then be skipped without a word.
             void endAccountSessionRef.current();
             return null;
+          }
+          // 2942: the marker is asked again at every start — a 200 (the
+          // account lives) takes it away, and the notice with it. Not a 404:
+          // once the tombstone has run out, a really deleted ID answers 404 too.
+          if (r.ok && isAccountEnded()) {
+            clearAccountEnded();
+            setAccountEnded(false);
           }
           return r.ok ? r.json() : null;
         })
@@ -1358,7 +1450,9 @@ export default function App() {
       // gesetzt hatte und später herabgestuft wurde (oder ein aus einem anderen
       // Gerät synchronisierter Wert). Dann startet die App auf der Startseite —
       // ohne Meldung, wie überall bei FSK.
-      const startBlocked = isScreenFskBlocked(mapped ?? "");
+      // 2942j: Same gate as every other way onto a tile — FSK, the guardian's
+      // world lever and the hidden house tile.
+      const startBlocked = isScreenFskBlocked(mapped ?? "") || (!!mapped && !isTileReachable(mapped));
       if (mapped && !startBlocked && validScreens.includes(mapped)) {
         setCurrentScreen(mapped as any);
         setReturnTo("dashboard");
@@ -1437,11 +1531,17 @@ export default function App() {
     // to say goodbye with. Now it stays, and the boot `/whoami` runs into the
     // same 410 at EVERY start — without this bolt the farewell round would go out
     // to every contact and house again each time (**P13**).
-    if (!isAccountEnded() && identity?.deviceId) {
-      await sayFarewell({ manager, myDeviceId: identity.deviceId });
+    // 2942: through the ref — this callback may come from the first render
+    // (boot `/whoami`), where `identity` was still null.
+    const current = identityRef.current;
+    if (!isAccountEnded() && current?.deviceId) {
+      await sayFarewell({ manager, myDeviceId: current.deviceId });
     }
     try { (window as any).__aregolandWs?.close?.(); } catch {}
     try { manager.disconnectAll(); } catch {}
+    // 2942h: the ended account's home-screen widget must not keep polling its
+    // place with Open-Meteo — the app itself shows only the ended notice now.
+    try { nativeSetWeatherWidgetLocation(''); } catch {}
     // The marker survives a start (network or not), the React bit carries the
     // running session — no reload, because a reload would be exactly the silent
     // fresh identity this change does away with.
@@ -3658,7 +3758,8 @@ export default function App() {
    * WER HIER EINE SPERRE DAZUNIMMT, nimmt sie in diese Zeile mit.
    */
   const lockOverlayCoversScreen =
-    deviceLocked || appLocked || accountEnded || accountLocked || (securityGate.gated && !!securityGate.reason);
+    deviceLocked || appLocked || accountEnded || accountLocked || (securityGate.gated && !!securityGate.reason)
+    || bootProblem !== null;
 
   // 2941j: Steht einer der zwei Update-Zwänge (z-[80]/z-[81]), ist alles UNTER
   // ihm still — die App und die Sperren darunter. Vorher deckte der Zwang nur
@@ -3785,6 +3886,9 @@ export default function App() {
         notice. The plain gate lifts by itself once the server answers — the
         boot `/whoami` 410 stamps that contact. */}
     {accountEnded && !deviceLocked && !appLocked && !accountLocked && !(securityGate.gated && securityGate.reason) && <AccountEndedScreen />}
+    {/* 2942: the boot stopped without an identity — same layer and reasoning
+        as the account-ended notice right above. */}
+    {bootProblem && !deviceLocked && !appLocked && <BootProblemScreen problem={bootProblem} />}
     {/* The number is forced, not chosen: the screen opens DIALOGS, and a dialog
         portals into the root stacking context (`stacked` = dim z-[60], content
         z-[70]). Anything above 70 would render its own dialogs invisibly behind
@@ -4016,7 +4120,7 @@ export default function App() {
           />
         )}
 
-        {currentScreen === "chatConversation" && activeChatData && (
+        {screenOpen && currentScreen === "chatConversation" && activeChatData && (
           <ChatScreen
             chatId={activeChatData.id}
             chatName={activeChatData.name}
@@ -4101,7 +4205,7 @@ export default function App() {
           />
         )}
 
-        {currentScreen === "profile" && (
+        {screenOpen && currentScreen === "profile" && (
           <ProfileScreen
             onBack={goBackToReturnTo}
             onOpenQRCode={() => navigateTo("qrcode")}
@@ -4109,7 +4213,7 @@ export default function App() {
             onOpenHelp={openHelp}
           />
         )}
-        {currentScreen === "qrcode" && (
+        {screenOpen && currentScreen === "qrcode" && (
           <QRCodeScreen
             onBack={goBackToReturnTo}
             initialMode={qrCodeMode}
@@ -4124,7 +4228,7 @@ export default function App() {
             }}
           />
         )}
-        {currentScreen === "settings" && (
+        {screenOpen && currentScreen === "settings" && (
           <SettingsScreen
             onBack={goBackToReturnTo}
             notificationDeepLink={settingsDeepLink}
@@ -4172,6 +4276,9 @@ export default function App() {
                 },
               });
               if (!result.ok) return result;
+              // 2942: the inbox socket too — open, it could still deliver a
+              // frame whose handler writes back between the wipe and the reload.
+              try { (window as any).__aregolandWs?.close?.(); } catch {}
               manager.disconnectAll();
               await wipeLocalAccount();
               window.location.reload();
@@ -4179,7 +4286,7 @@ export default function App() {
             }}
           />
         )}
-        {currentScreen === "help" && (
+        {screenOpen && currentScreen === "help" && (
           <HelpScreen
             onBack={goBackToReturnTo}
             onOpenProfile={() => navigateTo("profile")}
@@ -4187,7 +4294,7 @@ export default function App() {
             onOpenSettings={() => navigateTo("settings")}
           />
         )}
-        {currentScreen === "menschen" && (
+        {screenOpen && currentScreen === "menschen" && (
           <MenschenScreen
             onBack={() => setCurrentScreen("dashboard")}
             onOpenProfile={() => navigateTo("profile")}
@@ -4211,7 +4318,7 @@ export default function App() {
             onContactAdded={() => { setContactsVersion((v) => v + 1); setChatListVersion((v) => v + 1); }}
           />
         )}
-        {currentScreen === "groupProfile" && groupProfileData && identity && (
+        {screenOpen && currentScreen === "groupProfile" && groupProfileData && identity && (
           <GroupProfileScreen
             groupId={groupProfileData.groupId}
             myDeviceId={identity.deviceId}
@@ -4317,7 +4424,7 @@ export default function App() {
             }}
           />
         )}
-        {currentScreen === "family" && (
+        {screenOpen && currentScreen === "family" && (
           <FamilyTab
             onBack={() => setCurrentScreen("kreis")}
             t={i18n.t.bind(i18n)}
@@ -4329,7 +4436,7 @@ export default function App() {
             initialShowAddChild={familyInitialShowAddChild}
           />
         )}
-        {currentScreen === "calendar" && (
+        {screenOpen && currentScreen === "calendar" && (
           <CalendarScreen
             onBack={() => setCurrentScreen("dashboard")}
             onOpenProfile={() => navigateTo("profile")}
@@ -4390,7 +4497,7 @@ export default function App() {
             }}
           />
         )}
-        {currentScreen === "spaces" && (
+        {screenOpen && currentScreen === "spaces" && (
           <SpacesScreen
             onBack={() => setCurrentScreen("dashboard")}
             onOpenProfile={() => navigateTo("profile")}
@@ -4410,7 +4517,7 @@ export default function App() {
             }}
           />
         )}
-        {currentScreen === "discover" && !isScreenFskBlocked("discover") && (
+        {screenOpen && currentScreen === "discover" && !isScreenFskBlocked("discover") && (
           <DiscoverScreen
             onBack={() => setCurrentScreen("dashboard")}
             onOpenProfile={() => navigateTo("profile")}
@@ -4419,7 +4526,7 @@ export default function App() {
             onOpenHelp={openHelp}
           />
         )}
-        {currentScreen === "world" && (
+        {screenOpen && currentScreen === "world" && (
           <WorldScreen
             onBack={() => setCurrentScreen("dashboard")}
             onOpenProfile={() => navigateTo("profile")}
@@ -4429,7 +4536,7 @@ export default function App() {
           />
         )}
         {/* 609: Kreis — Prototyp mit Beispiel-Daten (Familie & Freunde). */}
-        {currentScreen === "kreis" && (
+        {screenOpen && currentScreen === "kreis" && (
           <KreisScreen
             initialOpenGroupId={kreisInitialOpenGroupId}
             onInitialOpenGroupConsumed={() => setKreisInitialOpenGroupId(null)}
@@ -4551,7 +4658,7 @@ export default function App() {
           />
         )}
         {/* Tagebuch — private Einträge, nur auf diesem Gerät und den eigenen (Karte 12). */}
-        {currentScreen === "diary" && (
+        {screenOpen && currentScreen === "diary" && (
           <DiaryScreen
             onBack={() => setCurrentScreen("dashboard")}
             onOpenProfile={() => navigateTo("profile")}
@@ -4560,7 +4667,7 @@ export default function App() {
             onOpenHelp={openHelp}
           />
         )}
-        {currentScreen === "cloud" && (
+        {screenOpen && currentScreen === "cloud" && (
           <CloudScreen
             onBack={() => setCurrentScreen("dashboard")}
             onOpenProfile={() => navigateTo("profile")}
@@ -4571,7 +4678,7 @@ export default function App() {
             onInitialNestViewConsumed={() => setPendingCloudNest(null)}
           />
         )}
-        {currentScreen === "weather" && (
+        {screenOpen && currentScreen === "weather" && (
           <WeatherScreen
             onBack={() => setCurrentScreen("dashboard")}
             onOpenProfile={() => navigateTo("profile")}
@@ -4580,7 +4687,7 @@ export default function App() {
             onOpenHelp={openHelp}
           />
         )}
-        {currentScreen === "money" && !isScreenFskBlocked("money") && (
+        {screenOpen && currentScreen === "money" && !isScreenFskBlocked("money") && (
           <MoneyScreen
             onBack={() => setCurrentScreen("dashboard")}
             onOpenProfile={() => navigateTo("profile")}

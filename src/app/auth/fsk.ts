@@ -205,12 +205,63 @@ export function loadFsk(): FskStatus | null {
  * waehrend die alte Stufe stehen blieb.
  */
 export function saveFsk(fsk: FskStatus): boolean {
+  // 2942aj: compared as the level that COUNTS — no record is the strictest
+  // (0, see loadFsk). A stricter write that ends with the record dropped (full
+  // store, `writeFskRecord`) is a drop too, and must purge.
+  const before = storedFsk()?.level ?? 0;
   const written = writeFskRecord(fsk);
+  const after = storedFsk()?.level ?? 0;
+  if (after !== before) runFskPurges();
   // Das Ereignis feuert in BEIDEN Faellen: seine Hoerer lesen mit `loadFsk()`
   // nach, bekommen also den wahren Stand — und bei einem abgelehnten
   // Schreibvorgang ist ein Neu-Lesen genau das Richtige.
   try { window.dispatchEvent(new CustomEvent("aregoland-fsk-updated", { detail: loadFsk() ?? fsk })); } catch { /* SSR / no DOM */ }
   return written;
+}
+
+/**
+ * 2942ab — what was loaded under the old level goes when the level changes.
+ *
+ * Aras (2943s): content above the device's level must not even be LOADED.
+ * Hiding a tile is not enough: what a module stored while the level was higher
+ * (a house, its chats) would stay on the device. So every module that stores
+ * rated content registers ONE purge here, and every write that changes the
+ * stored level runs them all — whichever of the ways in the header brought the
+ * level (boot `/whoami`, guardian setting, account mirror, child link, free
+ * choice), with no module having to listen for it.
+ *
+ * Any change, not only a drop: a house level is a set and may have a gap
+ * (`{0,6,12}`, see FSK_LEVELS), so a raise can leave a house behind as well.
+ *
+ * A purge removes whatever the CURRENT level (`loadFsk()`) does not admit and is
+ * idempotent; it also runs once when it registers, which covers a change that
+ * came before the module was loaded. It decides its own rule — this file does
+ * not know what a house is. Errors are caught per purge: one failing module
+ * must not keep the others' data on the device.
+ */
+export type FskPurge = () => void | Promise<unknown>;
+
+const fskPurges = new Map<string, FskPurge>();
+
+function runFskPurge(name: string, purge: FskPurge): void {
+  try {
+    void Promise.resolve(purge()).catch((err) => console.warn(`[fsk] purge ${name} failed`, err));
+  } catch (err) {
+    console.warn(`[fsk] purge ${name} failed`, err);
+  }
+}
+
+function runFskPurges(): void {
+  for (const [name, purge] of fskPurges) runFskPurge(name, purge);
+}
+
+/** Registers a module's purge under `name` (a second call replaces it) and runs it once. */
+export function registerFskPurge(name: string, purge: FskPurge): () => void {
+  fskPurges.set(name, purge);
+  runFskPurge(name, purge);
+  return () => {
+    if (fskPurges.get(name) === purge) fskPurges.delete(name);
+  };
 }
 
 /**
@@ -523,12 +574,6 @@ export function relockAfterGuardianLoss(): boolean {
   return true;
 }
 
-/** Gibt true zurueck wenn der Nutzer verifiziert ist. */
-export function isFskVerified(fsk: FskStatus | null): boolean {
-  if (!fsk) return false; // Kein FSK-Status = nicht verifiziert → initFsk() aufrufen
-  return fsk.verified;
-}
-
 // Die harte Mauer für unbestätigte Konten (Aufgabe 441i) hängt am `verified`-
 // Anker und lebt als `isAccountUnverified()` in lib/child-lock.ts (dort, wo auch
 // die soziale Kind-Sperre wohnt und die Screens sie bereits beziehen).
@@ -541,7 +586,7 @@ export function isFskVerified(fsk: FskStatus | null): boolean {
 // eine Stufe, und wer sie nicht hat, sieht die Funktion **gar nicht** — nicht
 // gesperrt, nicht ausgegraut, kein Hinweis „ab 18 verfügbar".
 //
-// Der verbindliche Katalog steht in `Doku/Rules/FSK-Levels.md`. Gebaut ist er
+// The binding catalogue is the code itself (the text file was removed in 2608bz). Gebaut ist er
 // an zwei Stellen: `FSK_REQUIRED` in `signaling-server/server.js` (dort wird
 // ENTSCHIEDEN) und `lib/fsk-catalog.ts` in der App (dort wird nur AUSGEBLENDET —
 // Höflichkeit, kein Schutz). Wer hier wieder „keine Kachel-Schlösser" liest,

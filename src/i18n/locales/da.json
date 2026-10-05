@@ -571,7 +571,6 @@
       "title": "Ingen placering endnu",
       "body": "Vælg dit hjem, indtast en by, eller hent dit aktuelle vejr via GPS. Aregoland gemmer ingen placeringsdata på serveren."
     },
-    "privacyNote": "Din placering forbliver lokal på din enhed. Forespørgsler går direkte til Open-Meteo, og Aregoland-serveren ser hverken stedet eller din forespørgsel.",
     "waterSection": "Vand",
     "waveHeight": "Bølgehøjde",
     "waveDirection": "Bølgeretning",
@@ -2439,7 +2438,6 @@
     "childLinkErrMaxParents": "Denne barnekonto har allerede to værger. Yderligere kobling er ikke mulig.",
     "childLinkErrGeneric": "Koblingen lykkedes ikke (fejl {{status}}). Prøv igen.",
     "recoveryDetected": "Gendannelseskode",
-    "recoveryDesc": "Denne QR-kode indeholder private nøgler og bruges kun ved opsætning af en ny enhed. Af sikkerhedsmæssige årsager vises indholdet ikke her.",
     "spaceInviteDetected": "Hus-invitation registreret",
     "spaceInviteConfirm": "Vil du deltage i huset «{{name}}»?",
     "spaceInviteConfirmNoName": "Vil du deltage i dette hus?",

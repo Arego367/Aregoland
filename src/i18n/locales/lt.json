@@ -571,7 +571,6 @@
       "title": "Dar nėra vietovės",
       "body": "Pasirinkite savo namų vietovę, įveskite miestą arba gaukite dabartinius orus per GPS. Aregoland neišsaugo vietovės duomenų serveryje."
     },
-    "privacyNote": "Jūsų vietovė lieka jūsų įrenginyje. Užklausos siunčiamos tiesiai į Open-Meteo, Aregoland serveris nemato nei vietos, nei jūsų užklausos.",
     "waterSection": "Vanduo",
     "waveHeight": "Bangų aukštis",
     "waveDirection": "Bangų kryptis",
@@ -2442,7 +2441,6 @@
     "childLinkErrMaxParents": "Ši vaiko paskyra jau turi du globėjus. Papildomas susiejimas negalimas.",
     "childLinkErrGeneric": "Susiejimas nepavyko (klaida {{status}}). Prašome bandyti dar kartą.",
     "recoveryDetected": "Atkūrimo kodas",
-    "recoveryDesc": "Šiame QR kode yra privatūs raktai, jis naudojamas tik nustatant naują įrenginį. Saugumo sumetimais turinys čia nerodomas.",
     "spaceInviteDetected": "Aptiktas erdvės kvietimas",
     "spaceInviteConfirm": "Ar norite prisijungti prie erdvės „{{name}}“?",
     "spaceInviteConfirmNoName": "Ar norite prisijungti prie šios erdvės?",

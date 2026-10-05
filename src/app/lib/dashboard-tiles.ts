@@ -1,6 +1,6 @@
 import { loadIdentity } from "@/app/auth/identity";
-import { isIconTone, isTileIconKey, type IconTone, type TileIconKey } from "./tile-personalization";
-import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { isIconTone, isTileIconKey, pruneTileImages, type IconTone, type TileIconKey } from "./tile-personalization";
+import { writeLocal, dropLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 
 export type DashboardTileId = "menschen" | "calendar" | "kreis" | "diary" | "community" | "world" | "discover" | "money" | "cloud";
 
@@ -34,6 +34,24 @@ export const DASHBOARD_TILE_DEFAULT_ORDER: DashboardTileId[] = [
 ];
 
 const ALL_IDS = new Set<DashboardTileId>(DASHBOARD_TILE_DEFAULT_ORDER);
+
+/** Fired after the tile prefs of this device were saved or reset. */
+export const DASHBOARD_TILES_EVENT = "aregoland-dashboard-tiles-changed";
+
+/** Longest own tile name (the input caps at the same length). */
+export const TILE_LABEL_MAX = 24;
+
+/**
+ * An own tile name as it is stored: trimmed, at most {@link TILE_LABEL_MAX}
+ * characters, and `undefined` when nothing is left (then the default name
+ * shows). The same rule on save and on load, so a whitespace-only or overlong
+ * name looks the same in this session as after a restart (2942k).
+ */
+export function normalizeTileLabel(label: unknown): string | undefined {
+  if (typeof label !== "string") return undefined;
+  const trimmed = label.trim().slice(0, TILE_LABEL_MAX).trim();
+  return trimmed || undefined;
+}
 
 /** Schluessel-Anfang der Kachel-Einstellungen (je Geraet einer, 1445s). */
 export const DASHBOARD_TILES_PREFIX = "aregoland.dashboard.tiles.v1.";
@@ -70,7 +88,8 @@ export function loadDashboardTilePrefs(): DashboardTilePref[] {
       seen.add(id);
       const pref: DashboardTilePref = { id, visible: entry.visible !== false };
       // 725: Personalisierung übernehmen (nur gültige Werte).
-      if (typeof entry.customLabel === "string" && entry.customLabel.trim()) pref.customLabel = entry.customLabel;
+      const customLabel = normalizeTileLabel(entry.customLabel);
+      if (customLabel) pref.customLabel = customLabel;
       if (isIconTone(entry.customTone)) pref.customTone = entry.customTone;
       if (isTileIconKey(entry.customIcon)) pref.customIcon = entry.customIcon;
       if (entry.hasImage === true) pref.hasImage = true;
@@ -102,7 +121,7 @@ export function saveDashboardTilePrefs(prefs: DashboardTilePref[]): void {
   if (!key) return;
   try {
     writeLocal(key, JSON.stringify(prefs));
-    window.dispatchEvent(new CustomEvent("aregoland-dashboard-tiles-changed"));
+    window.dispatchEvent(new CustomEvent(DASHBOARD_TILES_EVENT));
   } catch {
     // localStorage voll oder verweigert — Silent-Fail, Default greift.
   }
@@ -111,12 +130,19 @@ export function saveDashboardTilePrefs(prefs: DashboardTilePref[]): void {
 export function resetDashboardTilePrefs(): void {
   const key = storageKey();
   if (!key) return;
-  try {
-    localStorage.removeItem(key);
-    window.dispatchEvent(new CustomEvent("aregoland-dashboard-tiles-changed"));
-  } catch {
-    // ignore
-  }
+  dropLocal(key);
+  window.dispatchEvent(new CustomEvent(DASHBOARD_TILES_EVENT));
+}
+
+/**
+ * 2942k: Drop stored tile images that no tile pref points to any more (the
+ * prefs were lost or reset elsewhere, the image stayed in IndexedDB). Without
+ * an identity there are no prefs to compare with — then nothing is touched.
+ */
+export function pruneOrphanTileImages(): Promise<void> {
+  if (!storageKey()) return Promise.resolve();
+  const keep = loadDashboardTilePrefs().filter((p) => p.hasImage).map((p) => p.id);
+  return pruneTileImages(keep);
 }
 
 // 725: Raster-Spaltenzahl der Startseite — 2 oder 3, vom Nutzer unter
@@ -159,4 +185,13 @@ export function saveDashboardColumns(cols: DashboardColumns): void {
   } catch {
     // localStorage voll oder verweigert — Silent-Fail, Default greift.
   }
+}
+
+/**
+ * Does a `storage` event (other tab/window) touch the start-page settings of
+ * this module? `null` is a cleared storage. Listeners use this so a write to an
+ * unrelated key does not re-parse the tile prefs (2942k).
+ */
+export function isDashboardStorageKey(key: string | null): boolean {
+  return key === null || key.startsWith(DASHBOARD_TILES_PREFIX) || key.startsWith(DASHBOARD_COLUMNS_PREFIX);
 }

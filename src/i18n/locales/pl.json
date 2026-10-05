@@ -571,7 +571,6 @@
       "title": "Jeszcze brak lokalizacji",
       "body": "Wybierz Twoją lokalizację domową, wpisz miasto lub pobierz Twoją aktualną pogodę przez GPS. Aregoland nie zapisuje danych o lokalizacji na serwerze."
     },
-    "privacyNote": "Twoja lokalizacja pozostaje lokalnie na Twoim urządzeniu. Zapytania trafiają bezpośrednio do Open-Meteo — serwer Aregoland nie widzi ani miejsca, ani Twojego zapytania.",
     "waterSection": "Woda",
     "waveHeight": "Wysokość fal",
     "waveDirection": "Kierunek fal",
@@ -2439,7 +2438,6 @@
     "childLinkErrMaxParents": "To konto dziecka ma już dwóch opiekunów. Kolejne powiązanie nie jest możliwe.",
     "childLinkErrGeneric": "Powiązanie się nie udało (błąd {{status}}). Spróbuj ponownie.",
     "recoveryDetected": "Kod odzyskiwania",
-    "recoveryDesc": "Ten kod QR zawiera klucze prywatne i jest używany wyłącznie podczas konfigurowania nowego urządzenia. Ze względów bezpieczeństwa treść nie jest tutaj wyświetlana.",
     "spaceInviteDetected": "Wykryto zaproszenie do domu",
     "spaceInviteConfirm": "Czy chcesz dołączyć do domu «{{name}}»?",
     "spaceInviteConfirmNoName": "Czy chcesz dołączyć do tego domu?",

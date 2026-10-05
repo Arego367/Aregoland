@@ -146,6 +146,9 @@ function classifyScan(raw: string): ScanResult {
   // 2. Base64+JSON-Familie: einmal dekodieren und nach Form unterscheiden
   const obj = tryDecodeBase64Json(trimmed);
   if (obj) {
+    // Old backup QR (the backup tab that printed it is gone, 577f). Nothing
+    // redeems it anymore, but it is still recognised on purpose: as "unknown"
+    // its raw content — a private key — would be shown on screen (2942k).
     if (typeof obj.privateKeyJwk === "object" && obj.privateKeyJwk !== null) {
       return { type: "recovery" };
     }

@@ -18,6 +18,8 @@
     <string name="weather_widget_loading">Lädt …</string>
     <string name="weather_widget_offline">Keine Verbindung</string>
     <string name="weather_widget_today">Heute</string>
+    <!-- %1$s = Uhrzeit, mit Datum davor wenn nicht von heute -->
+    <string name="weather_widget_updated">aktualisiert %1$s</string>
 
     <!-- Widget-Farben (RemoteViews referenzieren @color/…) -->
     <color name="aregoland_blue">#1D4ED8</color>

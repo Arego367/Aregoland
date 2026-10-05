@@ -57,7 +57,7 @@ export interface DemoPerson {
   email: string | null;
   /**
    * Aus dem GEBURTSDATUM abgeleitet, nicht gewählt: die Stufen sind 0, 6, 12,
-   * 16, 18 und nennen jeweils die Mindeststufe (`Rules/FSK-Levels.md`).
+   * 16, 18 und nennen jeweils die Mindeststufe (`fsk-catalog.ts`).
    * Emma ist 12 und liegt damit auf 12, Mia ist 7 und liegt auf 6 — zwei Stufen
    * an genau der Grenze, an der etwas umschlägt. Bis zur Berichtigung des
    * Datenblatts war Emma 11, also lagen beide auf 6.

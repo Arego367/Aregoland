@@ -182,6 +182,10 @@ for (const [was, spec] of unsicher) {
 antworte(jsonAntwort(410, { error: 'account_deleted' }));
 halt('3b der echte Grabstein kommt trotzdem durch', (await askAccountTruth(identity)).status === 'deleted',
   'nach dem Haerten kommt auch die echte Loeschung nicht mehr an — ein Riegel, der alles zumacht, ist keiner');
+// 2942d: a bare 410 (proxy/CDN, no tombstone body) proves nothing.
+antworte(jsonAntwort(410, {}));
+halt('3c 410 ohne Grabstein-Rumpf loescht nicht', (await askAccountTruth(identity)).status === 'unknown',
+  'ein 410 eines Proxys ohne error=account_deleted wurde als Loeschung gelesen');
 
 // ── Abschnitt 4: Steht das Kind noch unter mir? (der Verwalter fragt, 1276) ─
 // Bis 1276 fragte der Verwalter die Stufe des Kindes ohne Nachweis ab. Die gibt

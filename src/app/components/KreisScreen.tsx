@@ -732,7 +732,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // BEITRAGEN in einer Gruppe, die es schon gibt — Moment teilen, Pinnwand,
   // Wer-bringt-was, Abstimmung, Kosten, Stundenplan. Das trägt KEINE Stufe:
   // der Katalog stuft „Gruppe anlegen" (12) und sonst nichts im Kreis
-  // (`Doku/Rules/FSK-Levels.md` → „Alltag, Kreis, Tagebuch": was der Kreis
+  // (former catalogue text, removed in 2608bz → „Alltag, Kreis, Tagebuch": was der Kreis
   // selbst mitbringt — Kinder-Bereich, Taschengeld, Familien-Belohnung,
   // Momente — bleibt ohne Stufe): gestuft ist das ANLEGEN einer Gruppe, nicht
   // das Reden in einer, die schon da ist.

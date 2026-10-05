@@ -102,9 +102,11 @@ const hausAlt = Buffer.from(JSON.stringify({ type: "space-invite", spaceId: "s1"
 }
 
 // Verwalter-Code (AG1k) — seit 1357 mit Einmal-Teil (12 Hex-Zeichen).
-await istTyp("Verwalter-Code", stampAregoCode("child", "aabbccddeeff.7f3a9c1e2b4d"), "child-link");
+await istTyp("Verwalter-Code", stampAregoCode("child", "aabbccddeeff00112233aabb.7f3a9c1e2b4d"), "child-link");
 // Die Schreibweise ist egal (1357j) — ein Kind mit Feststelltaste muss durchkommen.
-await istTyp("Verwalter-Code in Großschreibung", stampAregoCode("child", "AABBCCDDEEFF.7F3A9C1E2B4D"), "child-link");
+await istTyp("Verwalter-Code in Großschreibung", stampAregoCode("child", "AABBCCDDEEFF00112233AABB.7F3A9C1E2B4D"), "child-link");
+// 2942d: a 48-bit guardian ID is no code any more — the server certifies only 96 bit.
+await istTyp("Verwalter-Code mit kurzer 12-Hex-Kennung", stampAregoCode("child", "aabbccddeeff.7f3a9c1e2b4d"), "unknown");
 // Ohne Einmal-Teil ist es seit 1357 KEINER mehr (S10, kein Rückfall).
 await istTyp("bare Kennung ohne Einmal-Teil ist kein Verwalter-Code", stampAregoCode("child", "aabbccddeeff"), "unknown");
 

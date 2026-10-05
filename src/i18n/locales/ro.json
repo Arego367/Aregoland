@@ -645,7 +645,6 @@
       "title": "Încă nicio locație",
       "body": "Alege-ți locul de-acasă, introdu un oraș sau ia-ți vremea actuală prin GPS. Aregoland nu salvează date de locație pe server."
     },
-    "privacyNote": "Locația ta rămâne local pe dispozitivul tău. Cererile merg direct către Open-Meteo, serverul Aregoland nu vede nici locul, nici cererea ta.",
     "waterSection": "Apă",
     "waveHeight": "Înălțimea valurilor",
     "waveDirection": "Direcția valurilor",
@@ -2962,7 +2961,6 @@
     "childLinkErrMaxParents": "Acest cont de copil are deja doi tutori. O altă asociere nu este posibilă.",
     "childLinkErrGeneric": "Asocierea nu a funcționat (eroare {{status}}). Te rugăm să încerci din nou.",
     "recoveryDetected": "Cod de recuperare",
-    "recoveryDesc": "Acest cod QR conține chei private și este folosit doar la configurarea unui dispozitiv nou. Din motive de securitate, conținutul nu este afișat aici.",
     "spaceInviteDetected": "Invitație la spațiu detectată",
     "spaceInviteConfirm": "Vrei să te alături spațiului «{{name}}»?",
     "spaceInviteConfirmNoName": "Vrei să te alături acestui spațiu?",

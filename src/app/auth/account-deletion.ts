@@ -13,6 +13,7 @@ import { wipeCloudMasterKey } from '@/app/lib/cloud-crypto';
 import { clearStorageMirror } from '@/app/lib/native/storage-mirror';
 import { clearIdbMirror } from '@/app/lib/native/idb-mirror';
 import { writeLocal, movedLocalKey } from "@/app/lib/local-store";
+import { nativeSetWeatherWidgetLocation } from '@/app/lib/native/bridge';
 
 export type DeleteAccountResult =
   | { ok: true; deletedCount: number }
@@ -173,6 +174,9 @@ export async function wipeLocalAccount(): Promise<void> {
   // 2944d #3: Erinnerungs-Plan + Wecker und Widget-Schnappschuss der Hülle
   // (beide mit Titeln) räumen — sonst klingelt/zeigt das gelöschte Konto weiter.
   try { await (await import('@/app/lib/reminder-sync')).wipeDeviceReminderMirrors(); } catch {}
+  // The weather widget's own copy of the location (native prefs) goes too —
+  // otherwise it keeps the city and polls Open-Meteo for it.
+  try { nativeSetWeatherWidgetLocation(''); } catch {}
   try { localStorage.clear(); } catch {}
   try { sessionStorage.clear(); } catch {}
   // Cloud-Master-Key explizit + awaited vernichten — der generische
@@ -275,6 +279,9 @@ export async function wipeLocalCacheKeepIdentity(): Promise<void> {
   try { await clearIdbMirror(); } catch {}
   // 2944d #3: wie beim Voll-Reset — die Abschriften in der Hülle gehen mit.
   try { await (await import('@/app/lib/reminder-sync')).wipeDeviceReminderMirrors(); } catch {}
+  // The home-screen widget keeps its own copy of the active weather location
+  // (native prefs) and would go on fetching for it — the list goes below.
+  try { nativeSetWeatherWidgetLocation(''); } catch {}
   try {
     const preserved: Record<string, string> = {};
     for (const k of LOCAL_DELETE_PRESERVED_KEYS) {

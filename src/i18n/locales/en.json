@@ -606,7 +606,6 @@
       "title": "No location yet",
       "body": "Pick your home, type in a city, or get your current weather by GPS. Aregoland never stores location data on the server."
     },
-    "privacyNote": "Your location stays on your device. Requests go straight to Open-Meteo — the Aregoland server never sees the place or your request.",
     "waterSection": "Water",
     "waveHeight": "Wave height",
     "waveDirection": "Wave direction",
@@ -2502,7 +2501,6 @@
     "childLinkErrMaxParents": "This child account already has two Guardians. You can't add another link.",
     "childLinkErrGeneric": "The link didn't work (error {{status}}). Please try again.",
     "recoveryDetected": "Recovery code",
-    "recoveryDesc": "This QR code holds private keys and is only used when setting up a new device. For security reasons the contents aren't shown here.",
     "spaceInviteDetected": "Space invitation detected",
     "spaceInviteConfirm": "Would you like to join the Space „{{name}}“?",
     "spaceInviteConfirmNoName": "Would you like to join this Space?",

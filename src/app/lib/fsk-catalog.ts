@@ -5,10 +5,23 @@
  * the former text file Rules/FSK-Levels.md was removed on purpose (2608bz).
  * Card 2 Account Module.md 2.5.1b says which side decides and which hides.
  *
+ * Two kinds of entries live in this table (2942j):
+ *
+ *  - **Mirrored**: the entries of the server table `FSK_REQUIRED` in
+ *    `signaling-server/server.js` (`contact:*`, `space:create`,
+ *    `space:publish`, `account:*`). Name and number must match the server; the
+ *    server refuses the call below the level.
+ *  - **Client-only** ({@link FSK_CLIENT_ONLY}): every `tile:*` and
+ *    `security:lock-escalation`. The server knows none of them, because it
+ *    brokers nothing for them (a tile is a door, the escalated day lock is a
+ *    setting of this device). For these the hiding here is ALL there is — a
+ *    modified client gets past it. Nowhere may they be described as a lock.
+ *
  * **Diese Datei entscheidet nichts.** Sie blendet aus — das ist Höflichkeit, kein
- * Schutz (Katalog-Regel 2). Entschieden wird jede dieser Funktionen am Server;
- * wo der Server nicht vermittelt (E2E/P2P), beim Empfänger. Wer hier eine Stufe
- * ändert, ändert nichts an der Sperre, nur an dem, was der Mensch sieht.
+ * Schutz (Katalog-Regel 2). Für die gespiegelten Merkmale entscheidet der
+ * Server; wo der Server nicht vermittelt (E2E/P2P), beim Empfänger — und für die
+ * Client-only-Merkmale entscheidet niemand. Wer hier eine Stufe ändert, ändert
+ * nichts an einer Sperre, nur an dem, was der Mensch sieht.
  *
  * **Ausblenden heißt: gar nicht rendern** (Katalog-Regel 1). Kein gesperrter
  * Knopf, kein ausgegrautes Feld, kein Schloss-Symbol, kein Hinweis „ab 18
@@ -28,7 +41,8 @@ import { loadFsk } from "@/app/auth/fsk";
  * Tür trotzdem, weil sonst ein Kind eine Dating-Kachel auf dem Schirm hätte.
  */
 export const FSK_REQUIRED: Record<string, number> = {
-  // Kacheln (Startseite) — ALLE NEUN stehen hier, auch die mit Stufe 0.
+  // Kacheln (Startseite) — CLIENT-ONLY (2942j, see FSK_CLIENT_ONLY).
+  // ALLE NEUN stehen hier, auch die mit Stufe 0.
   // Die Vorgabe unten ist 18; eine Kachel, die hier fehlt, verschwände also für
   // jeden unter 18. Das ist gewollt (S10, „eine vergessene Zuordnung fällt sofort
   // auf") — aber nur, wenn die Liste vollständig ist. Wer eine Kachel hinzufügt,
@@ -87,6 +101,17 @@ export const FSK_REQUIRED: Record<string, number> = {
   "account:profile-split": 18,  // abgespaltenes Profil anlegen
   "security:lock-escalation": 18, // Tage-Sperre nur mit dem Entsperr-Geheimnis wieder öffnen (einschalten; 1011c)
 };
+
+/**
+ * Features of {@link FSK_REQUIRED} the server does NOT know (2942j): all tiles
+ * and the day-lock escalation (a device setting, 2941bd). For them hiding is
+ * the only thing that happens. Everything else in the table must equal the server table
+ * `FSK_REQUIRED` (checked by `tests/tile-gate.smoke.mjs`).
+ */
+export const FSK_CLIENT_ONLY: ReadonlySet<string> = new Set([
+  ...Object.keys(FSK_REQUIRED).filter((f) => f.startsWith("tile:")),
+  "security:lock-escalation",
+]);
 
 /**
  * Reicht die Stufe dieses Kontos für dieses Merkmal?

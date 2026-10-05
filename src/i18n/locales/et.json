@@ -572,7 +572,6 @@
       "title": "Asukoht veel puudub",
       "body": "Vali oma kodu, sisesta linn või too oma praegune ilm GPS-i abil. Aregoland ei salvesta asukohaandmeid serverisse."
     },
-    "privacyNote": "Sinu asukoht jääb kohapeale, sinu enda seadmesse. Päringud lähevad otse Open-Meteo poole, Aregolandi server ei näe asukohta ega sinu päringut.",
     "waterSection": "Vesi",
     "waveHeight": "Lainekõrgus",
     "waveDirection": "Lainesuund",
@@ -2443,7 +2442,6 @@
     "childLinkErrMaxParents": "Sellel lapse kontol on juba kaks eestkostjat. Täiendav seostamine pole võimalik.",
     "childLinkErrGeneric": "Seostamine ei õnnestunud (viga {{status}}). Palun proovi uuesti.",
     "recoveryDetected": "Taastekood",
-    "recoveryDesc": "See QR-kood sisaldab privaatvõtmeid ja seda kasutatakse ainult uue seadme seadistamisel. Turvalisuse huvides sisu siin ei kuvata.",
     "spaceInviteDetected": "Maja kutse tuvastatud",
     "spaceInviteConfirm": "Kas soovid liituda majaga „{{name}}\"?",
     "spaceInviteConfirmNoName": "Kas soovid selle majaga liituda?",

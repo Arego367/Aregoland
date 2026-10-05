@@ -571,7 +571,6 @@
       "title": "Še ni lokacije",
       "body": "Izberi svoj dom, vnesi mesto ali pridobi trenutno vreme prek GPS-ja. Aregoland ne shranjuje podatkov o lokaciji na strežniku."
     },
-    "privacyNote": "Tvoja lokacija ostane lokalno na tvoji napravi. Poizvedbe gredo neposredno do Open-Meteo, Aregoland strežnik ne vidi ne kraja ne tvoje poizvedbe.",
     "waterSection": "Voda",
     "waveHeight": "Višina valov",
     "waveDirection": "Smer valov",
@@ -2439,7 +2438,6 @@
     "childLinkErrMaxParents": "Ta otroški račun ima že dva skrbnika. Nadaljnja povezava ni mogoča.",
     "childLinkErrGeneric": "Povezava ni uspela (napaka {{status}}). Prosimo, poskusi znova.",
     "recoveryDetected": "Obnovitvena koda",
-    "recoveryDesc": "Ta QR-koda vsebuje zasebne ključe in se uporablja samo pri nastavitvi nove naprave. Iz varnostnih razlogov vsebina tukaj ni prikazana.",
     "spaceInviteDetected": "Zaznano povabilo v hišo",
     "spaceInviteConfirm": "Ali se želiš pridružiti hiši «{{name}}»?",
     "spaceInviteConfirmNoName": "Ali se želiš pridružiti tej hiši?",

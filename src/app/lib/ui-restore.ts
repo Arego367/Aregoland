@@ -29,7 +29,7 @@
  * Erst die Sperre, dann die Stelle.
  */
 
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, localKey, dropLocal } from "@/app/lib/local-store";
 const STORAGE_KEY = localKey("aregoland_last_spot", {
   stays: "device",
   why: "„Wo war ich?“ nach einem Neuaufbau der Oberfläche auf diesem Gerät.",
@@ -82,6 +82,11 @@ export interface UiSpot {
  * Bewusst OHNE `qrcode`: dort läuft ein Kamera-Scanner: von selbst in einem
  * offenen Sucher zu landen wäre übergriffig. Alles andere ist ein Ort, den der
  * Nutzer bewusst aufgesucht hat.
+ *
+ * This list says nothing about whether the account may still SEE the screen:
+ * a spot remembered before a level drop can name a tile that is gone now. That
+ * check is `isTileReachable` (`tile-gate.ts`), applied where the spot is opened
+ * (`restoreSpot` in App.tsx) — 2942j.
  */
 const RESTORABLE_SCREENS = new Set([
   "dashboard",
@@ -182,11 +187,7 @@ export function rememberSpacePlace(place: SpaceSpot | null): void {
 /** Merker verwerfen. */
 export function forgetSpot(): void {
   current = null;
-  try {
-    localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // Best-effort.
-  }
+  dropLocal(STORAGE_KEY);
 }
 
 /**

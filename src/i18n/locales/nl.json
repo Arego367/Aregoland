@@ -571,7 +571,6 @@
       "title": "Nog geen locatie",
       "body": "Kies je thuislocatie, voer een stad in of haal je actuele weer op via GPS. Aregoland slaat geen locatiegegevens op de server op."
     },
-    "privacyNote": "Je locatie blijft lokaal op je apparaat. Aanvragen gaan rechtstreeks naar Open-Meteo; de Aregoland-server ziet noch de plaats, noch je aanvraag.",
     "waterSection": "Water",
     "waveHeight": "Golfhoogte",
     "waveDirection": "Golfrichting",
@@ -2439,7 +2438,6 @@
     "childLinkErrMaxParents": "Dit kind-account heeft al twee voogden. Nog een koppeling is niet mogelijk.",
     "childLinkErrGeneric": "De koppeling is niet gelukt (fout {{status}}). Probeer het nog eens.",
     "recoveryDetected": "Herstelcode",
-    "recoveryDesc": "Deze QR-code bevat privésleutels en wordt alleen gebruikt bij het instellen van een nieuw apparaat. Om veiligheidsredenen wordt de inhoud hier niet weergegeven.",
     "spaceInviteDetected": "Huis-uitnodiging herkend",
     "spaceInviteConfirm": "Wil je je aansluiten bij het huis «{{name}}»?",
     "spaceInviteConfirmNoName": "Wil je je bij dit huis aansluiten?",

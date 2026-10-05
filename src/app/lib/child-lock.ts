@@ -26,7 +26,7 @@
  * - Verwalter-Inbox: Annehmen einer fremden Anfrage (siehe parent-inbox.ts)
  */
 
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
 const IDENTITY_KEY = "aregoland_identity";
 const FSK_KEY = "aregoland_fsk";
 export const APPROVED_KEY = localKey("aregoland_guardian_approved", {
@@ -89,12 +89,28 @@ interface FskShape {
 
 /** True wenn das aktuelle Konto ein Kind-Konto ist (is_child=true oder accountType=child). */
 export function isChildAccount(): boolean {
+  if (childStatusUnsaved) return true;
   try {
-    const id: IdentityShape = JSON.parse(localStorage.getItem(IDENTITY_KEY) ?? "{}");
+    const id: IdentityShape = JSON.parse(readLocal(IDENTITY_KEY) ?? "{}");
     return id.is_child === true || id.accountType === "child";
   } catch {
     return false;
   }
+}
+
+/**
+ * 2942: set by `setKindStatus` (identity.ts) when the store refused the child
+ * status. For the rest of the session every `isChildAccount` answers `true` —
+ * the child lock fails closed instead of staying open on a full store (P16).
+ */
+let childStatusUnsaved = false;
+
+export function isChildStatusUnsaved(): boolean {
+  return childStatusUnsaved;
+}
+
+export function setChildStatusUnsaved(value: boolean): void {
+  childStatusUnsaved = value;
 }
 
 /** Aktuelles FSK-Level (Default 0 wenn nicht gesetzt). */

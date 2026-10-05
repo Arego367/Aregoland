@@ -7332,6 +7332,42 @@ function takeRateSlot(map, key, max, windowMs) {
 }
 
 // The support window's brakes (2729) — the numbers stand in support-intake.js.
+// 2942d: per-IP brakes on the anonymous account routes. Each answers without
+// any proof of ownership — an existence oracle (/identity/id-taken, /whoami),
+// a fresh account per call (/eudi/register) or a heartbeat write for anyone who
+// holds the hash (/eudi/recover). Generous for honest use (a family behind one
+// NAT, a few retries); they only stop floods. Key: `<route>|<ip>`.
+// 2942aj: /eudi/recover is asked at EVERY start of a device with an anchor
+// (ensureEudiHashRegistered) — behind carrier NAT many phones share one IPv4,
+// so per IP it stands at the level of /whoami, and the tight brake sits on the
+// hash instead (`eudi-recover-hash`, key `<route>|<hash>`): one anchor polled
+// in a loop is the flood, a crowd of starts is not.
+const registrationIpRateLimit = new Map(); // `<route>|<ip>` → [timestamp, ...]
+const REGISTRATION_BRAKES = {
+  'id-taken':     { max: 30,  windowMs: 60_000 },
+  'whoami':       { max: 120, windowMs: 60_000 },
+  'eudi-register':{ max: 30,  windowMs: 10 * 60_000 },
+  'eudi-recover': { max: 120, windowMs: 60_000 },
+  'eudi-recover-hash': { max: 10, windowMs: 60_000 },
+};
+const REGISTRATION_BRAKE_MAX_WINDOW_MS = 10 * 60_000;
+// Smoke runs (NODE_ENV=test and no INSTANCE_ID — the same test-run rule as
+// ACCOUNT_FSK_ENV_OVERRIDE_ALLOWED) create dozens of accounts from 127.0.0.1;
+// there the brakes are scaled out of the way. A smoke that measures the brake
+// itself sets REGISTRATION_BRAKE_REAL=1. The running containers carry
+// INSTANCE_ID, so production never scales.
+const REGISTRATION_BRAKE_SCALE =
+  process.env.NODE_ENV === 'test' && !process.env.INSTANCE_ID && process.env.REGISTRATION_BRAKE_REAL !== '1'
+    ? 1000 : 1;
+/** true = braked, 429 already sent. */
+function registrationBrake(req, res, route, key = callerIp(req)) {
+  const rule = REGISTRATION_BRAKES[route];
+  if (takeRateSlot(registrationIpRateLimit, `${route}|${key}`, rule.max * REGISTRATION_BRAKE_SCALE, rule.windowMs)) return false;
+  res.writeHead(429, { 'Content-Type': 'application/json', 'Retry-After': String(Math.ceil(rule.windowMs / 1000)) });
+  res.end(JSON.stringify({ error: 'rate_limited' }));
+  return true;
+}
+
 const supportIpRateLimit = new Map(); // ip → [timestamp, ...]
 const supportDeviceRateLimit = new Map(); // deviceId → [timestamp, ...]
 const supportDeviceDayRateLimit = new Map(); // deviceId → [timestamp, ...]
@@ -8684,6 +8720,12 @@ setInterval(() => {
   const minuteAgo  = now - 60_000;
   const hourAgo    = now - 3_600_000;
   const dayAgo     = now - 24 * 60 * 60 * 1000;
+  // 2942d: registration brakes — the longest window decides.
+  for (const [k, stamps] of registrationIpRateLimit) {
+    const fresh = stamps.filter(t => t > now - REGISTRATION_BRAKE_MAX_WINDOW_MS);
+    if (fresh.length === 0) registrationIpRateLimit.delete(k);
+    else                    registrationIpRateLimit.set(k, fresh);
+  }
   for (const [k, stamps] of urlRequestIpRateLimit) {
     const fresh = stamps.filter(t => t > minuteAgo);
     if (fresh.length === 0) urlRequestIpRateLimit.delete(k);
@@ -23627,6 +23669,7 @@ const server = createServer(async (req, res) => {
   // dessen Fingerabdruck die ID ergibt (deriveDeviceIdFromJwk, selbst-zertifizierend).
   const whoamiMatch = req.method === 'GET' && req.url?.match(/^\/whoami\/([^/?]+)(?:\?(.*))?$/);
   if (whoamiMatch) {
+    if (registrationBrake(req, res, 'whoami')) return;
     try {
       const deviceId = decodeURIComponent(whoamiMatch[1]);
       // 1137a: getombstonete IDs sofort als 410 — Client triggert Auto-Reset.
@@ -23936,7 +23979,10 @@ const server = createServer(async (req, res) => {
       // ist für child_id === parent_id selbst-signierbar — ein direkter API-Aufruf
       // könnte ein Gerät sonst zu seinem eigenen Verwalter machen (is_child:true,
       // self-parenting). Server spiegelt die Client-Invariante (defense in depth).
-      if (child_id === parent_id) {
+      // 2942d: compared as normalised hex — the ownership check (deviceIdHex)
+      // is case-blind, so `abcd…` and `ABCD…` are the same key and passed a
+      // literal comparison as two different devices.
+      if (child_id === parent_id || (deviceIdHex(child_id) !== null && deviceIdHex(child_id) === deviceIdHex(parent_id))) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'self_link', message: 'Ein Gerät kann nicht sein eigener Verwalter sein' }));
         return;
@@ -24182,7 +24228,13 @@ const server = createServer(async (req, res) => {
         // absegnen — der Platz des echten zweiten Elternteils wäre weg, ohne dass
         // jemand zugestimmt hat.
         const newParentLinked = getLinkedDeviceIds(parent_id);
-        if (existing_guardian_id === parent_id || newParentLinked.has(existing_guardian_id)) {
+        // 2942d: case variants of the same ID count as the same device.
+        const existingHex = deviceIdHex(existing_guardian_id);
+        const isSelf = existing_guardian_id === parent_id
+          || (existingHex !== null && existingHex === deviceIdHex(parent_id))
+          || newParentLinked.has(existing_guardian_id)
+          || (existingHex !== null && [...newParentLinked].some((d) => deviceIdHex(d) === existingHex));
+        if (isSelf) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({
             error: 'existing_guardian_is_self',
@@ -26274,6 +26326,7 @@ const server = createServer(async (req, res) => {
   // bis zum nächsten /identity/link kein Hardware-Material). 589e: Android schickt
   // `attestation_chain` (Voll-Chain) und wird kryptografisch verifiziert.
   if (req.method === 'POST' && req.url === '/eudi/register') {
+    if (registrationBrake(req, res, 'eudi-register')) return;
     try {
       const body = await readBody(req);
       const { device_id, eudi_hash, attestation, attestation_chain, key_material, hardware_security_level, signature, timestamp, public_key_jwk } = JSON.parse(body);
@@ -26553,6 +26606,7 @@ const server = createServer(async (req, res) => {
   // Anker hat — sie ist nicht die Trennung abgespaltener Profile, die sitzt seit
   // 1171 am Server.
   if (req.method === 'POST' && req.url === '/eudi/recover') {
+    if (registrationBrake(req, res, 'eudi-recover')) return;
     try {
       const body = await readBody(req);
       const { eudi_hash } = JSON.parse(body);
@@ -26562,6 +26616,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const normalized = eudi_hash.trim();
+      if (registrationBrake(req, res, 'eudi-recover-hash', normalized)) return;
 
       // Verknüpfte Identitäten aus eudi_identity_link laden — NUR noch, um unten
       // das Recovery-Ziel zu wählen. Diese Liste verlässt den Server nicht (1171h,
@@ -26705,18 +26760,19 @@ const server = createServer(async (req, res) => {
   }
 
   // ── Aufgabe 316e: GET /identity/id-taken?device_id=… ──────────────────
-  // Kollisionsprüfung bei der Konto-Erstellung. Die Aregoland-ID ist nur ein
-  // 48-Bit-Fingerabdruck des Public-Keys (Audit 98/3.1, Geburtstagsparadoxon):
-  // bei vielen Nutzern können zwei verschieden erzeugte Schlüsselpaare denselben
-  // ID-Hash ergeben. Der Client würfelt eine frische ID lokal und fragt hier, ob
-  // sie schon vergeben ist — bei `taken:true` erzeugt er ein neues Schlüsselpaar.
-  // (Die größere Entropie-Erhöhung der ID selbst ist separat, verwandt mit 283.)
+  // Kollisionsprüfung bei der Konto-Erstellung. Die Aregoland-ID ist ein
+  // 96-Bit-Fingerabdruck des Public-Keys (seit 374; bis dahin 48 Bit, Audit
+  // 98/3.1, Geburtstagsparadoxon). Eine echte Kollision ist bei 96 Bit praktisch
+  // ausgeschlossen; der Client fragt trotzdem, und bei `taken:true` erzeugt er
+  // ein neues Schlüsselpaar. Die Antwort sagt, ob eine ID vergeben ist — darum
+  // die Pro-IP-Bremse (2942d, `registrationBrake`).
   // „Vergeben" = die ID steckt in einer der autoritativen Quellen: Konto
   // (user_auth), aktiver Verzeichnis-Eintrag (user_directory) oder gelöscht/
   // tombstoned. 374: Der frühere Schlüssel-Anker (identity_key_anchors) entfällt;
   // user_auth deckt jede je registrierte Identität ohnehin ab. Eine frisch erzeugte
   // ID trifft auf keine dieser Quellen, außer es ist eine echte Kollision.
   if (req.method === 'GET' && req.url?.startsWith('/identity/id-taken')) {
+    if (registrationBrake(req, res, 'id-taken')) return;
     try {
       const params = new URL(req.url, `http://${req.headers.host}`).searchParams;
       const id = (params.get('device_id') ?? '').trim();

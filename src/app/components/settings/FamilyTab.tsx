@@ -1048,8 +1048,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   const [parentManualCode, setParentManualCode] = useState("");
 
   // Gemeinsamer Abschluss der Verwalter-Verknüpfung — vom Kamera-Scanner UND von
-  // der manuellen Code-Eingabe genutzt. `parentId` ist die bereits dekodierte
-  // Eltern-Geräte-ID (decodeChildLinkPayload). Signatur-Gate (281): erst Server
+  // der manuellen Code-Eingabe genutzt. `code` ist der bereits dekodierte
+  // Verknüpfungscode (Eltern-Geräte-ID + Einmal-Teil, decodeChildLinkPayload). Signatur-Gate (281): erst Server
   // fragen, Kind-Status wird ERST nach bestätigter Verknüpfung gesetzt (316c).
   const finishGuardianLink = useCallback(async (code: ChildLinkCode) => {
     const childId = identity?.deviceId ?? '';
@@ -1098,7 +1098,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   });
 
   // Manuelle Alternative zum Kamera-Scan: den Verknüpfungscode vom Elternteil
-  // eintippen/einfügen (gestempelter `AG1k:…`-Code ODER bare Eltern-Geräte-ID).
+  // eintippen/einfügen (gestempelter `AG1k:<kennung>.<einmal-teil>`-Code; eine
+  // bare Eltern-Geräte-ID nimmt decodeChildLinkPayload seit 1357 nicht mehr an).
   const submitParentCode = useCallback(async () => {
     setParentScanError(null);
     const code = decodeChildLinkPayload(parentManualCode.trim());

@@ -3,7 +3,7 @@
 // Aras (1104t): „Generell sollte jeder ein Haus finden der gleich oder kleiner
 // als seine FSK ist. FSK 0/6 dürfen nur nicht eigenständig beitreten, das muss
 // dann Verwalter/Elternteil entscheiden. […] Ab FSK 12 nicht mehr, der kann
-// alles selber." Der Katalog (`Doku/Rules/FSK-Levels.md`, Abschnitt Haus)
+// alles selber." Der Katalog (former catalogue text, removed in 2608bz, Abschnitt Haus)
 // trägt die Regel; bis 1129a stand sie nirgends im Code — `POST /join-request`
 // prüfte nur die Stufe gegen die des Hauses (1057c), ein FSK-6-Kind konnte also
 // an einem FSK-6-Haus eigenständig anklopfen, und der Verwalter erfuhr nichts.

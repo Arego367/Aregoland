@@ -1,6 +1,6 @@
 // Wächter 1057m — Regel 1 des FSK-Katalogs, beim Bauen statt beim Stolpern.
 //
-// Der Katalog (`Doku/Rules/FSK-Levels.md`) sagt: wer die Stufe nicht hat, sieht
+// Der Katalog (former catalogue text, removed in 2608bz) sagt: wer die Stufe nicht hat, sieht
 // die Funktion **gar nicht** — kein gesperrter Knopf, kein ausgegrautes Feld, kein
 // Hinweistext. In drei Durchläufen ist dieselbe Bauform dreimal übrig geblieben
 // („Mein Code", „Kontakt hinzufügen", abgespaltene Profile), jedes Mal erst beim
