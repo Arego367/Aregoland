@@ -163,7 +163,11 @@ const absagen = [
   ["abgelaufen / schon benutzt / für den Tipp-Weg nie da", 404, {}, "not-found"],
   ["der getippte Weg steht diesem Konto nicht offen", 403, { error: "fsk_zu_niedrig", feature: "contact:code-redeem", required: 16 }, "in-person-only"],
   ["eine Absage, die der Mensch nicht auflösen kann", 403, { error: "fsk_zu_niedrig", feature: "contact:qr-scan" }, "blocked"],
-  ["Server kaputt", 500, {}, "offline"],
+  // 2941i: the server answered, it just did not take it — not „offline"
+  // („Prüfe deine Verbindung"), the connection stood.
+  ["Server kaputt", 500, {}, "retry-later"],
+  ["gebremst", 429, {}, "retry-later"],
+  ["ohne Sitzung", 401, {}, "retry-later"],
 ];
 for (const [was, status, body, grund] of absagen) {
   stubFetch(status, body);

@@ -146,7 +146,8 @@ try {
 
   // ── H1 `child_settings_update` ─────────────────────────────────────────────
   const einstellung = await post('/child-settings/update',
-    await signGuardianSettingUpdate(verwalter, kind.id, 'bildschirmzeit'));
+    // 2941g: only a category the child knows passes the server (unknown → 400).
+    await signGuardianSettingUpdate(verwalter, kind.id, 'notifications'));
   assertEq(einstellung.status, 200, 'H1 /child-settings/update → 200');
   await settle();
   assertEq(falschesKind.zahl('child_settings_update'), 0,
