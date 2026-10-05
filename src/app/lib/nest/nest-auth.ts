@@ -16,11 +16,65 @@
  * Nest `401 clock_skew` mit seiner Zeit (`X-Nest-Time`); hier wird der
  * Unterschied je Nest gemerkt und EINMAL neu unterschrieben.
  *
+ * NUR WENN DAS NEST ES KANN (2916j). Ein Nest-Gerät aktualisiert sich nicht
+ * selbst; ein Nest von vor 2916f kennt nur das Bearer-Token und antwortete auf
+ * eine Unterschrift mit 401 — auf alles. Darum fragt die App einmal das offene
+ * `GET /nest/health`: steht dort `sig: 1`, wird unterschrieben, sonst geht das
+ * Bearer-Token mit wie bisher. Hat ein Nest einmal `sig: 1` gesagt, merkt sich
+ * dieses Gerät das dauerhaft und schickt ihm NIE wieder das Token — auch nicht,
+ * wenn eine spätere Antwort (oder jemand dazwischen) etwas anderes behauptet.
+ *
  * Der zweite Grund für einen zweiten Versuch: nach einem Neustart des Nests
  * trägt die erste Anfrage oft noch eine tote Keep-Alive-Leitung (Netz-Fehler).
  * Jede Nest-Anfrage ist wiederholbar — öffnen liefert denselben Upload, ein
  * gehaltenes Stück wird nicht neu geschrieben, der Rest sind Abfragen.
  */
+
+import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
+
+/** Nester (Origin), die schon einmal `sig: 1` gesagt haben — nie zurück auf Bearer. */
+const SIGNED_KEY = localKey("aregoland_nest_signed_origins", {
+  stays: "device",
+  why: "Welche Nest-Adressen dieses Gerät schon unterschreiben sah — damit es ihnen nie wieder das feste Token schickt.",
+});
+/** Ein Nest ohne `sig` wird nach dieser Zeit erneut gefragt (es kann aktualisiert sein). */
+const UNSIGNED_RECHECK_MS = 10 * 60_000;
+const HEALTH_TIMEOUT_MS = 10_000;
+/** Origin → Zeitpunkt der letzten Antwort „kann nicht unterschreiben". */
+const unsignedSeen = new Map<string, number>();
+
+function signedOrigins(): Set<string> {
+  try {
+    const arr = JSON.parse(readLocal(SIGNED_KEY) ?? "[]");
+    return new Set(Array.isArray(arr) ? arr.filter((o) => typeof o === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+/**
+ * Unterschreibt dieses Nest? Gemerkt → ja. Sonst `/nest/health` fragen (ohne
+ * Anmeldung). Nicht erreichbar → Bearer für diesen Versuch, nichts gemerkt.
+ */
+export async function nestSigns(url: string): Promise<boolean> {
+  const origin = new URL(url).origin;
+  const known = signedOrigins();
+  if (known.has(origin)) return true;
+  const seen = unsignedSeen.get(origin);
+  if (seen !== undefined && Date.now() - seen < UNSIGNED_RECHECK_MS) return false;
+  try {
+    const res = await fetch(`${origin}/nest/health`, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) });
+    const body = res.ok ? await res.json().catch(() => null) as { sig?: unknown } | null : null;
+    if (body?.sig === 1) {
+      known.add(origin);
+      writeLocal(SIGNED_KEY, JSON.stringify([...known]));
+      unsignedSeen.delete(origin);
+      return true;
+    }
+    if (res.ok) unsignedSeen.set(origin, Date.now());
+  } catch { /* nicht erreichbar — die eigentliche Anfrage sagt es */ }
+  return false;
+}
 
 /** Uhr-Unterschied je Nest (Origin) in ms: Nest-Zeit minus Geräte-Zeit. */
 const clockOffset = new Map<string, number>();
@@ -49,14 +103,18 @@ export async function nestSignature(authToken: string, method: string, url: stri
 }
 
 /**
- * `fetch` an das eigene Nest, unterschrieben. `authToken` ist das Token aus
- * dem Konto-Material — es geht nicht mit, es unterschreibt nur.
+ * `fetch` an das eigene Nest — unterschrieben, wenn das Nest es kann
+ * ({@link nestSigns}), sonst mit dem Bearer-Token wie vor 2916f.
  */
 export async function nestFetch(url: string, init: RequestInit, authToken: string): Promise<Response> {
   const method = (init.method ?? "GET").toUpperCase();
+  const signs = await nestSigns(url);
   const once = async () => fetch(url, {
     ...init,
-    headers: { ...(init.headers as Record<string, string> | undefined), "Authorization": await nestSignature(authToken, method, url) },
+    headers: {
+      ...(init.headers as Record<string, string> | undefined),
+      "Authorization": signs ? await nestSignature(authToken, method, url) : `Bearer ${authToken}`,
+    },
   });
   let res: Response;
   try {
@@ -65,7 +123,7 @@ export async function nestFetch(url: string, init: RequestInit, authToken: strin
     if (init.signal?.aborted) throw err;
     return once(); // tote Keep-Alive-Leitung nach einem Nest-Neustart
   }
-  if (res.status === 401) {
+  if (signs && res.status === 401) {
     const nestTime = Number(res.headers.get("x-nest-time"));
     if (Number.isFinite(nestTime) && nestTime > 0) {
       clockOffset.set(new URL(url).origin, nestTime - Date.now());

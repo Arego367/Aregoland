@@ -46,7 +46,8 @@
 //     oder incomplete | 507
 //   DELETE /nest/upload/<id>      → 200 (Upload verworfen)
 //
-//   GET  /nest/health  → 200 { ok: true }   (für die Erreichbarkeits-Prüfung)
+//   GET  /nest/health  → 200 { ok: true, sig: 1 }   (Erreichbarkeits-Prüfung;
+//     `sig: 1` = versteht `Nest-Sig`-Anmeldung, 2916j — ohne Anmeldung lesbar)
 //
 //   Rückholweg (843) — gleiche Auth, Antwort verschlüsselt (`iv‖ct+tag`):
 //   GET  /nest/objects[?area=photos|videos|documents]
@@ -397,7 +398,10 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
 
     try {
       if (req.method === 'GET' && req.url === '/nest/health') {
-        sendJson(res, 200, { ok: true });
+        // `sig: 1` (2916j): dieses Nest versteht unterschriebene Anfragen. Die
+        // App fragt das, bevor sie unterschreibt — ein Nest von vorher kennt
+        // nur das Bearer-Token und bekäme sonst nur noch 401.
+        sendJson(res, 200, { ok: true, sig: 1 });
         return;
       }
 

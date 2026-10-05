@@ -152,7 +152,11 @@ Token aus dem Konto-Geheimnis geht dabei nicht über die Leitung, eine
 mitgelesene Unterschrift taugt nur für genau diese Anfrage und zehn Minuten.
 Geht die Uhr des Geräts falsch, antwortet das Nest mit seiner Zeit und die App
 unterschreibt neu. Ältere Apps schicken noch das Bearer-Token — das nimmt das
-Nest weiter an.
+Nest weiter an. Umgekehrt fragt die App vorher `GET /nest/health`: nur ein Nest,
+das dort `sig: 1` meldet, bekommt Unterschriften; ein Nest von vorher (es
+aktualisiert sich nicht selbst) bekommt weiter das Token, bis es mit dem
+Installer neu aufgesetzt ist. Hat ein Nest einmal `sig: 1` gemeldet, schickt
+ihm die App das Token nie wieder.
 
 ## Konfiguration (`/etc/aregoland-nest.env`)
 
