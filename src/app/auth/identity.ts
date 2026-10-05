@@ -1531,12 +1531,18 @@ export function getEudiHash(): string | null {
 export async function ensureEudiHashRegistered(): Promise<void> {
   const local = getEudiHash();
   if (!local) return;
-  // 2942aj: re-register ONLY on the server's own "not known". A failed lookup
-  // (429 brake, 5xx — it throws) or no answer (the device fallback) says
-  // nothing about the anchor; registering on it turned a braked start into a
-  // second registration.
+  // Two cases that look alike and are not (2942aj, 1989s, settled in 2942ar):
+  // * the server ANSWERED with a non-2xx (429 brake, 5xx — recoverByEudiHash
+  //   throws): it is there and says "not now" — registering would only add
+  //   load to a brake and is skipped;
+  // * no answer the server could have given (unreachable, or a 200 error page
+  //   without JSON — the device fallback, source 'device'): nothing is known,
+  //   so the repair runs. Registering one's own anchor again is an update on
+  //   the server (same device, same hash), never a second account; skipping it
+  //   left a device behind an error page unregistered for good (1989s).
   const known = await recoverByEudiHash(local).catch(() => null);
-  if (known && !known.found && known.source === 'server') await registerEudiHash(local);
+  if (known === null) return;
+  if (!(known.found && known.source === 'server')) await registerEudiHash(local);
 }
 
 // ── Multi-Device-Mapping (Aufgabe 1070, Sub b) ──────────────────────────────

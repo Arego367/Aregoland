@@ -64,17 +64,19 @@ check("B4 an open screen still applies", r2.applied === true && !r2.ignored && l
 
 // C
 const chunks = await import("../src/app/screen-chunks.ts");
+// 2942ac: the start preload asks the tile gate it is given — main-app.tsx hands it isTileReachable.
+const { isTileReachable } = await import("../src/app/lib/tile-gate.ts");
 let fetched = 0;
 chunks.SCREEN_CHUNKS.discover = () => { fetched++; return Promise.resolve(); };
 setLevel(16);
 localStorage.setItem("aregoland_start_screen", "discover");
 check("C1 landing screen is discover", chunks.landingScreen() === "discover");
-chunks.preloadLandingScreen();
+chunks.preloadLandingScreen(isTileReachable);
 check("C2 no Discover chunk at 16 (start screen)", fetched === 0);
 chunks.preloadScreen("discover");
 check("C3 no Discover chunk at 16 (direct)", fetched === 0);
 setLevel(18);
-chunks.preloadLandingScreen();
+chunks.preloadLandingScreen(isTileReachable);
 check("C4 counter-probe: chunk fetched at 18", fetched === 1);
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
