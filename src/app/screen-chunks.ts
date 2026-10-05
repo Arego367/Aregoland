@@ -25,6 +25,7 @@
 import { isAppLockActive } from '@/app/auth/app-lock';
 import { notificationStartState } from '@/app/lib/notification-start';
 import { readSpot } from '@/app/lib/ui-restore';
+import { isScreenFskBlocked } from '@/app/lib/fsk-catalog';
 
 export const SCREEN_CHUNKS = {
   calendar: () => import('@/app/components/CalendarScreen'),
@@ -121,6 +122,10 @@ export function withChunkRecovery<T>(load: () => Promise<T>): () => Promise<T> {
  */
 export function preloadScreen(screen: string | null | undefined): void {
   if (!screen) return;
+  // 2947d/f: a screen behind an age tile is not even downloaded for an account
+  // below its level (Aras 2943s) — a stale spot, return target or a guardian's
+  // start screen must not fetch its code at every boot.
+  if (isScreenFskBlocked(screen)) return;
   const load = (SCREEN_CHUNKS as Record<string, (() => Promise<unknown>) | undefined>)[screen];
   if (!load) return;
   try {

@@ -13,6 +13,7 @@ import TextField from "./TextField";
 import NoticeBox from "./NoticeBox";
 import LiveRegion from "./LiveRegion";
 import { PALETTE_SOLID_CLASS, type PaletteTone } from "@/app/lib/palette-color";
+import { isScreenFskBlocked } from "@/app/lib/fsk-catalog";
 
 interface DiscoverScreenProps {
   onBack: () => void;
@@ -106,6 +107,10 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
       onOpenHelp={onOpenHelp}
     />
   );
+
+  // 2947d: the screen's own check, behind App's render gate — whoever mounts
+  // it, an account below tile:discover sees nothing.
+  if (isScreenFskBlocked("discover")) return null;
 
   if (view === "create") {
     return (

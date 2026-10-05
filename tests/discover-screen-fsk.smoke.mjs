@@ -5,6 +5,9 @@
 //      and any ungated screen are never blocked.
 //   B) A guardian's start-screen order for „discover" is acknowledged but not
 //      applied on a child below 18 — the stored start screen stays as it was.
+//   C) 2947d/f „not even loaded": the boot preload does not fetch the Discover
+//      chunk below 18, whether the landing screen comes from a stored start
+//      screen or a remembered spot; at 18 it does.
 //
 // Läuft als:  npx tsx tests/discover-screen-fsk.smoke.mjs
 
@@ -58,6 +61,21 @@ check("B2 marked ignored", r.ignored === true);
 check("B3 start screen unchanged", localStorage.getItem("aregoland_start_screen") === "calendar");
 const r2 = applyGuardianSetting("start_screen", "world");
 check("B4 an open screen still applies", r2.applied === true && !r2.ignored && localStorage.getItem("aregoland_start_screen") === "world");
+
+// C
+const chunks = await import("../src/app/screen-chunks.ts");
+let fetched = 0;
+chunks.SCREEN_CHUNKS.discover = () => { fetched++; return Promise.resolve(); };
+setLevel(16);
+localStorage.setItem("aregoland_start_screen", "discover");
+check("C1 landing screen is discover", chunks.landingScreen() === "discover");
+chunks.preloadLandingScreen();
+check("C2 no Discover chunk at 16 (start screen)", fetched === 0);
+chunks.preloadScreen("discover");
+check("C3 no Discover chunk at 16 (direct)", fetched === 0);
+setLevel(18);
+chunks.preloadLandingScreen();
+check("C4 counter-probe: chunk fetched at 18", fetched === 1);
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
 console.log("discover-screen-fsk: all green");
