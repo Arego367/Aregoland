@@ -1140,11 +1140,13 @@ try {
   let zweitLog = '';
   zweit.stdout.on('data', (d) => { zweitLog += String(d); });
   zweit.stderr.on('data', (d) => { zweitLog += String(d); });
-  // Warten, bis er antwortet — nicht blind schlafen.
+  // Warten, bis er antwortet — nicht blind schlafen. Gefragt wird
+  // `/api/health`: `GET /spaces` antwortet seit 2945ag ohne Sitzung 404 und
+  // taugt nicht mehr als Lebenszeichen (2945bb).
   let zweitDa = false;
   for (let i = 0; i < 60; i++) {
     try {
-      const r15 = await fetch(`http://127.0.0.1:${ZWEIT_PORT}/spaces`);
+      const r15 = await fetch(`http://127.0.0.1:${ZWEIT_PORT}/api/health`);
       if (r15.ok) { zweitDa = true; break; }
     } catch { /* noch nicht oben */ }
     await new Promise((r15) => setTimeout(r15, 200));
