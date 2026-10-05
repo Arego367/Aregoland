@@ -12,6 +12,7 @@
 //   open_play_store  — market://-Deep-Link auf den eigenen Play-Store-Eintrag
 //   set_quiet_hours  — Ruhezeit-Fenster in app-private SharedPreferences spiegeln
 //   set_notif_prefs  — Master-Schalter (push/messages/calls/sounds) spiegeln
+//   set_notif_texts  — notification texts of the page language (2958)
 //   *_hardware_key   — AndroidKeyStore-Hardware-Schlüssel (ECDSA P-256, Aufgabe
 //                      497o): has/generate/sign/delete — PFLICHT für die Anmeldung
 //   get_fcm_token    — FCM-Wecksignal (Aufgabe 497p): zuletzt bekanntes Token +
@@ -75,6 +76,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::get_fcm_token,
             commands::set_quiet_hours,
             commands::set_notif_prefs,
+            commands::set_notif_texts,
             commands::set_call_contacts,
             commands::set_reminders,
             commands::call_readiness,

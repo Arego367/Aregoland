@@ -48,6 +48,14 @@ pub(crate) fn set_notif_prefs<R: Runtime>(app: AppHandle<R>, prefs_json: String)
     app.aregolandnative().set_notif_prefs(prefs_json)
 }
 
+/// 2958: Notification texts of the page's language (JSON object keyed by the
+/// string resource names) into app-private SharedPreferences. The FCM service
+/// and the call notifiers use them while the app is closed, German otherwise.
+#[tauri::command]
+pub(crate) fn set_notif_texts<R: Runtime>(app: AppHandle<R>, texts_json: String) -> Result<()> {
+    app.aregolandnative().set_notif_texts(texts_json)
+}
+
 /// 550q: Spiegelt die erlaubten Anruf-Pair-Rooms (Kontakte-only-Gate, Variante B)
 /// in app-private SharedPreferences. Der FCM-Dienst prüft sie, bevor er am
 /// gesperrten Gerät klingelt — ein Nicht-Kontakt wird still abgewiesen.

@@ -145,7 +145,7 @@ object WakeupNotifier {
     fun show(ctx: Context, kind: String?, withSound: Boolean) {
         val k = kind ?: return
         val r = resolve(k) ?: return
-        val text = ctx.getString(r.textRes)
+        val text = NotifTextsStore.text(ctx, r.textRes)
         buildAndNotify(ctx, r, withSound, title = text, body = null, firstAlert = true, target = targetForKind(k))
         shownSound[k] = withSound
     }
@@ -169,8 +169,8 @@ object WakeupNotifier {
         val slot = Resolved(r.category, r.textRes, TEST_NOTIFICATION_ID)
         buildAndNotify(
             ctx, slot, withSound,
-            title = ctx.getString(R.string.wakeup_test_title),
-            body = ctx.getString(R.string.wakeup_test_body, ctx.getString(r.textRes)),
+            title = NotifTextsStore.text(ctx, R.string.wakeup_test_title),
+            body = NotifTextsStore.text(ctx, R.string.wakeup_test_body, NotifTextsStore.text(ctx, r.textRes)),
             firstAlert = true,
             target = targetForKind("test"),
         )
@@ -238,7 +238,7 @@ object WakeupNotifier {
         // aufgelöst. Fehlt es, trägt der Tap wenigstens in den Alltag.
         buildAndNotify(
             ctx, slot, withSound,
-            title = if (named) title else ctx.getString(r.textRes),
+            title = if (named) title else NotifTextsStore.text(ctx, r.textRes),
             body = if (named) body else null,
             firstAlert = true,
             target = target ?: targetForKind("reminder"),
@@ -272,7 +272,7 @@ object WakeupNotifier {
         val r = resolve(k) ?: return
         if (!shownSound.containsKey(k)) return
         val withSound = shownSound[k] ?: false
-        val safeTitle = title?.takeIf { it.isNotBlank() } ?: ctx.getString(r.textRes)
+        val safeTitle = title?.takeIf { it.isNotBlank() } ?: NotifTextsStore.text(ctx, r.textRes)
         buildAndNotify(
             ctx, r, withSound, title = safeTitle, body = body?.takeIf { it.isNotBlank() },
             firstAlert = false,
@@ -352,9 +352,9 @@ object WakeupNotifier {
         if (nm.getNotificationChannel(id) != null) return id
 
         val importance = if (withSound) cat.loudImportance else NotificationManager.IMPORTANCE_LOW
-        val name = ctx.getString(if (withSound) cat.loudNameRes else cat.silentNameRes)
+        val name = NotifTextsStore.text(ctx, if (withSound) cat.loudNameRes else cat.silentNameRes)
         val channel = NotificationChannel(id, name, importance).apply {
-            description = ctx.getString(cat.descRes)
+            description = NotifTextsStore.text(ctx, cat.descRes)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             setShowBadge(true)
             if (withSound) {

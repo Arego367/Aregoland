@@ -70,10 +70,10 @@ object MissedCallNotifier {
         ensureMissedChannel(ctx)
 
         val title = callerName?.takeIf { it.isNotBlank() }?.let {
-            ctx.getString(
+            NotifTextsStore.text(ctx,
                 if (isVideo) R.string.missed_call_from_video else R.string.missed_call_from, it
             )
-        } ?: ctx.getString(
+        } ?: NotifTextsStore.text(ctx,
             if (isVideo) R.string.missed_call_title_video else R.string.missed_call_title
         )
 
@@ -123,10 +123,10 @@ object MissedCallNotifier {
         // der Leiste, aber OHNE Klingelton/Dauerton (kein setSound mit Ringtone).
         val channel = NotificationChannel(
             MISSED_CHANNEL_ID,
-            ctx.getString(R.string.missed_call_channel_name),
+            NotifTextsStore.text(ctx, R.string.missed_call_channel_name),
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = ctx.getString(R.string.missed_call_channel_desc)
+            description = NotifTextsStore.text(ctx, R.string.missed_call_channel_desc)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             setShowBadge(true)
         }

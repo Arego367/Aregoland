@@ -14,6 +14,7 @@
     "test:calendar": "TZ=Europe/Berlin tsx tests/calendar-dates.smoke.mjs",
     "test:block-substitute": "tsx tests/block-substitute.smoke.mjs",
     "test:test-notification": "tsx tests/test-notification-kinds.smoke.mjs",
+    "test:notif-text-table": "tsx tests/notif-text-table.smoke.mjs",
     "test:notification-open": "tsx tests/notification-open.smoke.mjs",
     "test:call-accept-window": "tsx tests/call-accept-window.smoke.mjs",
     "test:menschen": "tsx tests/menschen-build.smoke.mjs",

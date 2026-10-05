@@ -187,7 +187,7 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
   warnPoint(!!gateName, `das Gate ist über das gespiegelte Feld auffindbar (${gateName ?? '-'})`);
   const iGate = koerper.indexOf(gateName ?? '\u0000');
   const iMund = koerper.indexOf('type: "push-call"');
-  const iMeldung = koerper.indexOf('Eingehender');
+  const iMeldung = koerper.indexOf('call_incoming_title');
   warnPoint(iGate > 0, 'der Anruf-Zweig fragt die Erlaubnis');
   warnPoint(iGate > 0 && iGate < iMund, 'die Erlaubnis wird vor dem Anstoß an die Seite gefragt');
   warnPoint(iGate > 0 && iGate < iMeldung, 'die Erlaubnis wird vor der Anruf-Meldung gefragt');
@@ -208,7 +208,8 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
   // abgeschaltete Anruf-Schalter. Damit ist die Ununterscheidbarkeit die
   // gemessene Eigenschaft und nicht ein Wortlaut, den eine Umbenennung kippt —
   // und ein stilles `return` ohne jede Meldung (userVisibleOnly!) fällt mit.
-  const gerufen = (t) => (t.match(/await (\w+)\(\)/g) ?? []).map((x) => x.slice(6, -2));
+  // 2958: the quiet notice takes the worker's texts — `await showQuietWakeup(texts)`.
+  const gerufen = (t) => [...t.matchAll(/await (\w+)\((?:texts)?\)/g)].map((m) => m[1]);
   const schalterAus = koerper.slice(koerper.indexOf('!prefs.calls'));
   const gemeinsam = gerufen(abfuhr).filter((n) => gerufen(schalterAus.slice(0, schalterAus.indexOf('return'))).includes(n));
   warnPoint(gemeinsam.length === 1,
@@ -226,6 +227,7 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
 // notification and a `push-call` to the page — or the quiet notice.
 {
   const R = await import('./harness/source-reader.mjs');
+  const { NOTIF_TEXT_DEFAULTS } = await import('../src/app/lib/notif-text-table.ts');
   const { makeIndexedDB } = await import('./harness/fake-indexeddb.mjs');
   const SW = 'src/sw.ts';
   const konst = Object.fromEntries(['NP_DB_NAME', 'NP_STORE', 'CALL_CONTACTS_STORE_KEY'].map((n) => [n, R.topConst(SW, n)]));
@@ -253,6 +255,8 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
     pokeOpenClients: async (m) => { raus.push({ seite: m }); return false; },
     showQuietWakeup: async () => { raus.push({ still: true }); },
     loadNotifPrefs: async () => ({ calls: true, sounds: true, push: true }),
+    // 2958: nothing pushed from a page — the German defaults.
+    loadNotifTexts: async () => ({ ...NOTIF_TEXT_DEFAULTS }),
     self: { registration: {
       showNotification: async (titel, opts) => { raus.push({ meldung: titel, opts }); },
       getNotifications: async () => [],

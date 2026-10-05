@@ -435,6 +435,18 @@ export function nativeSetNotifPrefs(prefsJson: string): void {
 }
 
 /**
+ * 2958: Notification texts of the current language (JSON object keyed by the
+ * shell's string resource names, see notif-text-table.ts) into the shell. The
+ * FCM service and the call notifiers use them while the app is closed and fall
+ * back to their German resources. No-op in the browser; an older shell without
+ * the command rejects, which is swallowed.
+ */
+export function nativeSetNotifTexts(textsJson: string): void {
+  if (!hasTauriAndroidShell()) return;
+  void invokeNativePlugin<void>('set_notif_texts', { textsJson }).catch(() => {});
+}
+
+/**
  * 550q (Variante B): Spiegelt die erlaubten Anruf-Pair-Rooms (Kontakte-only-Gate)
  * in die Hülle. Der FCM-Dienst prüft sie, bevor er am gesperrten Gerät klingelt —
  * ein Nicht-Kontakt wird still abgewiesen. Inhaltsfrei: nur opake Raum-IDs +

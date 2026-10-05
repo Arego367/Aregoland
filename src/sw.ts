@@ -11,6 +11,14 @@ import {
 } from "@/app/lib/notification-target";
 // Nur die Verabredung, kein Rumpf: die Datei hat keine eigenen Abhängigkeiten
 // und trägt darum nichts in den Worker hinein (siehe Kopf dort).
+// 2958: the notification texts — one table with the page and the Android shell,
+// no imports of its own.
+import {
+  NOTIF_TEXT_DEFAULTS,
+  mergeNotifTexts,
+  fillNotifText,
+  type NotifTexts,
+} from "@/app/lib/notif-text-table";
 import {
   STREAM_URL_PREFIX,
   STREAM_RANGE_MESSAGE,
@@ -533,6 +541,37 @@ async function loadNotifPrefs(): Promise<NotifPrefsLite> {
   }
 }
 
+// ── Notification texts (2958) ───────────────────────────────────────────────
+// The page pushes the texts of its current language (`SET_NOTIF_TEXTS`); the
+// worker builds its notifications from them while the app is closed. Nothing
+// pushed yet, a key missing or a broken store → the German defaults.
+const NOTIF_TEXTS_STORE_KEY = "notifTexts";
+
+async function saveNotifTexts(texts: unknown): Promise<void> {
+  const db = await openNpDB();
+  const tx = db.transaction(NP_STORE, "readwrite");
+  tx.objectStore(NP_STORE).put(texts, NOTIF_TEXTS_STORE_KEY);
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function loadNotifTexts(): Promise<NotifTexts> {
+  try {
+    const db = await openNpDB();
+    const tx = db.transaction(NP_STORE, "readonly");
+    const stored = await new Promise<unknown>((resolve, reject) => {
+      const req = tx.objectStore(NP_STORE).get(NOTIF_TEXTS_STORE_KEY);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    return mergeNotifTexts(stored);
+  } catch {
+    return { ...NOTIF_TEXT_DEFAULTS };
+  }
+}
+
 // ── Fire Due Reminders ──────────────────────────────────────────────────────
 
 async function fireDueReminders(): Promise<number> {
@@ -553,8 +592,9 @@ async function fireDueReminders(): Promise<number> {
   // gilt hier genauso wie in der nativen Hülle: gleiche Erwartung auf beiden
   // Plattformen (vorher nannte der Browser den Termin ungefragt).
   const named = prefs.reminderTitle;
+  const texts = await loadNotifTexts();
   for (const reminder of due) {
-    if (remindersOn) await self.registration.showNotification(named ? reminder.title : "Erinnerung", {
+    if (remindersOn) await self.registration.showNotification(named ? reminder.title : texts.wakeup_text_reminder, {
       ...(named ? { body: reminder.body } : {}),
       icon: "/favicon.ico",
       badge: "/pwa-192x192.png",
@@ -668,6 +708,19 @@ self.addEventListener("message", (event) => {
     }
   }
 
+  // 2958: Notification texts of the page's language. `texts` is a JSON string
+  // keyed like NOTIF_TEXT_TABLE; stored as sent, filtered when read.
+  if (data.type === "SET_NOTIF_TEXTS") {
+    try {
+      const parsed = JSON.parse(data.texts ?? "{}");
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        event.waitUntil(saveNotifTexts(parsed));
+      }
+    } catch {
+      /* ungültige Nutzlast — ignorieren */
+    }
+  }
+
   // 448aj: Master-Schalter der Benachrichtigungen cachen (push/messages/calls/
   // sounds), damit der Push-Handler sie auch ohne offene App lesen kann.
   // `prefs` ist ein JSON-String { push, messages, calls, sounds }.
@@ -752,9 +805,9 @@ async function hasVisibleClient(): Promise<boolean> {
  * bekommen darf: „du stehst nicht in ihrer Liste". Wortgleich mit der Meldung
  * eines gewöhnlichen Weckrufs, damit auch DAS niemanden verrät.
  */
-async function showQuietWakeup(): Promise<void> {
+async function showQuietWakeup(texts: NotifTexts): Promise<void> {
   await self.registration.showNotification("Aregoland", {
-    body: "Es liegt etwas für dich an.",
+    body: texts.sw_quiet_body,
     icon: "/favicon.ico",
     badge: "/pwa-192x192.png",
     tag: "wakeup",
@@ -785,18 +838,19 @@ async function pokeOpenClients(message: unknown): Promise<boolean> {
  * und `reminder` (den rendert `fireDueReminders` aus dem lokalen IndexedDB-Titel)
  * sowie Unbekanntes → generischer Wakeup-Pfad.
  */
-function wakeupKindBody(kind: string | undefined): string | null {
+function wakeupKindBody(kind: string | undefined, texts: NotifTexts): string | null {
   switch (kind) {
-    case "message": return "Neue Nachricht";
-    case "file": return "Neue Datei";
-    case "contact": return "Neue Kontakt-Anfrage";
-    case "calendar": return "Neuer Termin";
-    case "task": return "Neue Aufgabe";
-    case "list": return "Neuer Listen-Eintrag";
-    case "moment": return "Neuer Moment";
-    case "space": return "Neues aus dem Haus";
+    case "message": return texts.wakeup_text_message;
+    case "file": return texts.wakeup_text_file;
+    case "contact": return texts.wakeup_text_contact;
+    case "calendar": return texts.wakeup_text_calendar;
+    case "task": return texts.wakeup_text_task;
+    case "list": return texts.wakeup_text_list;
+    case "moment": return texts.wakeup_text_moment;
+    case "space": return texts.wakeup_text_space;
     // 'family' ist kanonisch; 'guardian' läuft als Legacy-Synonym mit.
-    case "family": case "guardian": return "Neue Familien-Meldung";
+    case "family": return texts.wakeup_text_family;
+    case "guardian": return texts.wakeup_text_guardian;
     // Bewusst still — NICHT zu einem sichtbaren Text „reparieren": der Weck-Ruf
     // gilt einer Rücknahme, der Eintrag verschwindet beim Empfänger.
     case "revoke": return null;
@@ -812,9 +866,9 @@ function wakeupKindBody(kind: string | undefined): string | null {
  * nicht gibt. Wortgleich zur nativen Hülle (WakeupNotifier) und zu den
  * Typ-Namen der Einstellungs-Seite (test-notification.ts).
  */
-function testKindBody(kind: string | undefined): string {
-  if (kind === "reminder") return "Erinnerung";
-  return wakeupKindBody(kind) ?? "Weckruf";
+function testKindBody(kind: string | undefined, texts: NotifTexts): string {
+  if (kind === "reminder") return texts.wakeup_text_reminder;
+  return wakeupKindBody(kind, texts) ?? texts.sw_test_fallback;
 }
 
 self.addEventListener("push", (event) => {
@@ -826,6 +880,8 @@ self.addEventListener("push", (event) => {
   }
 
   event.waitUntil((async () => {
+    // 2958: the texts of the page's language, German where none were pushed.
+    const texts = await loadNotifTexts();
     // 1029: Gesperrtes Gerät. Der Server kennt die Push-Anmeldung noch (abmelden
     // ginge nur über das Netz, und genau das ist zu), also kommen Wecksignale
     // weiter an — beantwortet wird keines: kein Anruf-Fenster, keine Erinnerung,
@@ -833,8 +889,8 @@ self.addEventListener("push", (event) => {
     // (userVisibleOnly), darum die eine stille, inhaltsfreie Meldung, die sagt,
     // was Sache ist. Sie verrät nichts über den Anlass.
     if (await isDeviceLocked()) {
-      await self.registration.showNotification("Aregoland ist gesperrt", {
-        body: "Dieses Gerät wurde aus dem Konto entfernt.",
+      await self.registration.showNotification(texts.sw_locked_title, {
+        body: texts.sw_locked_body,
         icon: "/favicon.ico",
         badge: "/pwa-192x192.png",
         tag: "device-locked",
@@ -870,7 +926,7 @@ self.addEventListener("push", (event) => {
       // verschlucken (Browser können den SW sonst abstrafen).
       if (!woke) {
         await self.registration.showNotification("Aregoland", {
-          body: "Es liegt etwas für dich an.",
+          body: texts.sw_quiet_body,
           icon: "/favicon.ico",
           badge: "/pwa-192x192.png",
           tag: "wakeup",
@@ -909,7 +965,7 @@ self.addEventListener("push", (event) => {
         // Was ein nicht sichtbares Fenster zu sehen bekommt, ist Wort für Wort
         // die Meldung des abgeschalteten Anruf-Schalters (`showQuietWakeup`) —
         // ein eigener Text wäre die Auskunft „du stehst nicht in ihrer Liste".
-        if (!(await hasVisibleClient())) await showQuietWakeup();
+        if (!(await hasVisibleClient())) await showQuietWakeup(texts);
         return;
       }
       // Ist die App sichtbar offen, zeigt sie das eigene Klingel-Banner sobald der
@@ -929,15 +985,15 @@ self.addEventListener("push", (event) => {
         // erreichbar. Gegenstück zur nativen Hülle (AregolandFcmService).
         const prefs = await loadNotifPrefs();
         if (!prefs.calls) {
-          await showQuietWakeup();
+          await showQuietWakeup(texts);
           return;
         }
         // 448ab: Anruf-Art aus dem Push lesen → Video-Anruf sichtbar machen.
         const isVideo = data.callType === "video";
         await self.registration.showNotification(
-          isVideo ? "Eingehender Videoanruf" : "Eingehender Anruf",
+          isVideo ? texts.call_incoming_title_video : texts.call_incoming_title,
           {
-          body: "Jemand möchte mit dir sprechen.",
+          body: texts.sw_call_body,
           icon: "/favicon.ico",
           badge: "/pwa-192x192.png",
           tag: room ? `call-${room}` : "call",
@@ -967,7 +1023,7 @@ self.addEventListener("push", (event) => {
         // spricht kein WebRTC). userVisibleOnly verlangt trotzdem eine Meldung —
         // dann wenigstens eine, die die Wahrheit sagt.
         await self.registration.showNotification("Aregoland", {
-          body: "Eine Nachricht von dir wartet noch darauf, zugestellt zu werden.",
+          body: texts.sw_deliver_body,
           icon: "/favicon.ico",
           badge: "/pwa-192x192.png",
           tag: "wakeup",
@@ -987,7 +1043,7 @@ self.addEventListener("push", (event) => {
       const woke = await notifyOpenClients({ type: "push-device-sync" });
       if (!woke) {
         await self.registration.showNotification("Aregoland", {
-          body: "Es liegt etwas für dich an.",
+          body: texts.sw_quiet_body,
           icon: "/favicon.ico",
           badge: "/pwa-192x192.png",
           tag: "wakeup",
@@ -1012,10 +1068,10 @@ self.addEventListener("push", (event) => {
       if (!visibleNow) {
         const prefs = await loadNotifPrefs();
         const quiet = await isQuietNow();
-        await self.registration.showNotification("Test-Benachrichtigung", {
+        await self.registration.showNotification(texts.wakeup_test_title, {
           // Gezogen wird nur aus eingeschalteten Kategorien — der Typ steht
           // trotzdem dabei, damit der Nutzer sieht, welcher Kanal geprüft wurde.
-          body: `Nur ein Test · ${testKindBody(data.kind)}`,
+          body: fillNotifText(texts.wakeup_test_body, testKindBody(data.kind, texts)),
           icon: "/favicon.ico",
           badge: "/pwa-192x192.png",
           // Eigener Tag: ein Test überschreibt nie eine echte Meldung.
@@ -1050,7 +1106,7 @@ self.addEventListener("push", (event) => {
       // inhaltsfrei, wie die native Hülle (WakeupNotifier). Wichtig: das läuft
       // UNABHÄNGIG von `firedReminders`; vorher verschluckte eine gleichzeitig
       // fällige Erinnerung die Nachrichten-Meldung (`firedReminders === 0`-Gate).
-      const typedBody = wakeupKindBody(data.kind);
+      const typedBody = wakeupKindBody(data.kind, texts);
       if (typedBody) {
         // 446f/448aj/746: Master + Per-Typ-Schalter (B5) + Ruhezeit. Ist der Typ
         // (oder Push) aus, den Typ NICHT verraten — eine stille, NEUTRALE Meldung
@@ -1060,7 +1116,7 @@ self.addEventListener("push", (event) => {
         const typeOn = prefs.push && notifTypeOn(prefs, data.kind);
         if (!typeOn) {
           await self.registration.showNotification("Aregoland", {
-            body: "Es liegt etwas für dich an.",
+            body: texts.sw_quiet_body,
             icon: "/favicon.ico",
             badge: "/pwa-192x192.png",
             tag: "wakeup",
@@ -1089,7 +1145,7 @@ self.addEventListener("push", (event) => {
         // Wecktext, damit userVisibleOnly erfüllt ist. Feuerte schon eine
         // Erinnerung, ist die Pflicht damit erledigt — kein Doppel.
         await self.registration.showNotification("Aregoland", {
-          body: "Es liegt etwas für dich an.",
+          body: texts.sw_quiet_body,
           icon: "/favicon.ico",
           badge: "/pwa-192x192.png",
           tag: "wakeup",

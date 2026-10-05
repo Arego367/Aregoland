@@ -74,6 +74,11 @@ class NotifPrefsArgs {
 }
 
 @InvokeArg
+class NotifTextsArgs {
+    var textsJson: String? = null
+}
+
+@InvokeArg
 class CallContactsArgs {
     var contactsJson: String? = null
 }
@@ -639,6 +644,18 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     fun setNotifPrefs(invoke: Invoke) {
         val args = invoke.parseArgs(NotifPrefsArgs::class.java)
         NotifPrefsStore.save(activity.applicationContext, args.prefsJson)
+        invoke.resolve()
+    }
+
+    /**
+     * 2958: Notification texts of the page's language (JSON object keyed by the
+     * string resource names) into app-private SharedPreferences — see
+     * [NotifTextsStore]. Interface texts only, nothing about the user.
+     */
+    @Command
+    fun setNotifTexts(invoke: Invoke) {
+        val args = invoke.parseArgs(NotifTextsArgs::class.java)
+        NotifTextsStore.save(activity.applicationContext, args.textsJson)
         invoke.resolve()
     }
 
@@ -1702,7 +1719,7 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         }
         applyBarInsets(layout, dp(24))
         val title = TextView(activity).apply {
-            text = pendingCallerName ?: activity.getString(R.string.call_incoming_title)
+            text = pendingCallerName ?: NotifTextsStore.text(activity, R.string.call_incoming_title)
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
             gravity = Gravity.CENTER
@@ -1710,7 +1727,7 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         }
         lockCallTitle = title
         val hint = TextView(activity).apply {
-            text = activity.getString(R.string.call_locked_hint)
+            text = NotifTextsStore.text(activity, R.string.call_locked_hint)
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             gravity = Gravity.CENTER
@@ -1718,13 +1735,13 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         }
         // WCAG-AA: weisser Text auf gruen/rot ueber 4.5:1; Touch-Ziel >= 44dp.
         val accept = lockCallButton(
-            activity.getString(R.string.call_accept), 0xFF15803D.toInt(),
+            NotifTextsStore.text(activity, R.string.call_accept), 0xFF15803D.toInt(),
         ) { acceptFromLock(room, callType) }
         val decline = lockCallButton(
-            activity.getString(R.string.call_decline), 0xFFB91C1C.toInt(),
+            NotifTextsStore.text(activity, R.string.call_decline), 0xFFB91C1C.toInt(),
         ) { declineFromLock(room, callType) }
         val declineMsg = lockCallButton(
-            activity.getString(R.string.call_decline_message), 0xFF374151.toInt(),
+            NotifTextsStore.text(activity, R.string.call_decline_message), 0xFF374151.toInt(),
         ) { declineWithMessageFromLock(room, callType) }
         layout.addView(title)
         layout.addView(hint)
@@ -1898,14 +1915,14 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         }
         applyBarInsets(layout, dp(24))
         val title = TextView(activity).apply {
-            text = pendingCallerName ?: activity.getString(R.string.call_incoming_title)
+            text = pendingCallerName ?: NotifTextsStore.text(activity, R.string.call_incoming_title)
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(8))
         }
         val sub = TextView(activity).apply {
-            text = activity.getString(R.string.call_connecting)
+            text = NotifTextsStore.text(activity, R.string.call_connecting)
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             gravity = Gravity.CENTER

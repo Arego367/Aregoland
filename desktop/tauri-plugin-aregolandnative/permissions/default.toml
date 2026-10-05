@@ -13,6 +13,7 @@ permissions = [
     "allow-get-fcm-token",
     "allow-set-quiet-hours",
     "allow-set-notif-prefs",
+    "allow-set-notif-texts",
     "allow-set-call-contacts",
     "allow-set-reminders",
     "allow-call-readiness",

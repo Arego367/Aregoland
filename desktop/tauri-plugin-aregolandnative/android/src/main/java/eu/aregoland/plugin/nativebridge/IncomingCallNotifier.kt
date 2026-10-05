@@ -140,7 +140,7 @@ object IncomingCallNotifier {
 
         val isVideo = callType == "video"
         val displayName = callerName?.takeIf { it.isNotBlank() }
-            ?: ctx.getString(
+            ?: NotifTextsStore.text(ctx,
                 if (isVideo) R.string.call_incoming_title_video else R.string.call_incoming_title
             )
         val caller = Person.Builder()
@@ -154,7 +154,7 @@ object IncomingCallNotifier {
             .setContentTitle(displayName)
             // 460a: Untertitel zeigt nur die Anruf-Art ("Sprachanruf"/"Videoanruf").
             .setContentText(
-                ctx.getString(
+                NotifTextsStore.text(ctx,
                     if (isVideo) R.string.call_incoming_video_label
                     else R.string.call_incoming_audio_label
                 )
@@ -188,8 +188,8 @@ object IncomingCallNotifier {
         } else {
             builder
                 .addPerson(caller)
-                .addAction(0, ctx.getString(R.string.call_decline), declinePi)
-                .addAction(0, ctx.getString(R.string.call_accept), acceptPi)
+                .addAction(0, NotifTextsStore.text(ctx, R.string.call_decline), declinePi)
+                .addAction(0, NotifTextsStore.text(ctx, R.string.call_accept), acceptPi)
         }
 
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -250,10 +250,10 @@ object IncomingCallNotifier {
             .build()
         val channel = NotificationChannel(
             CALL_CHANNEL_ID,
-            ctx.getString(R.string.call_channel_name),
+            NotifTextsStore.text(ctx, R.string.call_channel_name),
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = ctx.getString(R.string.call_channel_desc)
+            description = NotifTextsStore.text(ctx, R.string.call_channel_desc)
             setSound(ringtone, attrs)
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 800, 600, 800, 600, 800)

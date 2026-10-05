@@ -82,7 +82,7 @@ class CallForegroundService : Service() {
         val notif: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(applicationInfo.icon)
             .setColor(ContextCompat.getColor(this, R.color.aregoland_blue))
-            .setContentTitle(getString(R.string.call_ongoing_title))
+            .setContentTitle(NotifTextsStore.text(this, R.string.call_ongoing_title))
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
@@ -230,10 +230,10 @@ class CallForegroundService : Service() {
             if (nm.getNotificationChannel(CHANNEL_ID) != null) return
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                ctx.getString(R.string.call_ongoing_channel_name),
+                NotifTextsStore.text(ctx, R.string.call_ongoing_channel_name),
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = ctx.getString(R.string.call_ongoing_channel_desc)
+                description = NotifTextsStore.text(ctx, R.string.call_ongoing_channel_desc)
                 setShowBadge(false)
                 setSound(null, null)
                 enableVibration(false)

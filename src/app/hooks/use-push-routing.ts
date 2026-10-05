@@ -8,6 +8,7 @@ import { syncReminderSchedule, planImmediateSync } from "@/app/lib/reminder-sync
 import { startLocalReminderRunner } from "@/app/lib/reminder-runner";
 import { syncQuietHoursToBackground, QUIET_HOURS_CHANGED_EVENT } from "@/app/lib/quiet-hours";
 import { syncNotifSettingsToBackground, defaultPushEnabled } from "@/app/lib/notif-settings";
+import { setupNotifTextsSync } from "@/app/lib/notif-texts";
 
 /**
  * Native shell push integration:
@@ -166,4 +167,9 @@ export function usePushRouting(opts: {
   useEffect(() => {
     syncNotifSettingsToBackground();
   }, []);
+
+  // 2958: The notification texts of the current language into the same
+  // background paths — at start and on every language change. Without them
+  // the closed app speaks German whatever the user chose.
+  useEffect(() => setupNotifTextsSync(), []);
 }

@@ -1,0 +1,11 @@
+--- a/src/app/lib/notif-text-table.ts
++++ b/src/app/lib/notif-text-table.ts
+@@ -61,7 +61,7 @@
+   call_incoming_title_video: { i18n: "call.incomingVideo", de: "Eingehender Videoanruf" },
+   call_incoming_video_label: { i18n: "notifBackground.callVideoLabel", de: "Videoanruf" },
+   call_incoming_audio_label: { i18n: "notifBackground.callAudioLabel", de: "Sprachanruf" },
+-  call_accept: { i18n: "call.accept", de: "Annehmen" },
++  call_accept_btn: { i18n: "call.accept", de: "Annehmen" },
+   call_decline: { i18n: "call.reject", de: "Ablehnen" },
+   call_decline_message: { i18n: "call.rejectWithMessage", de: "Mit Nachricht ablehnen" },
+   call_locked_hint: { i18n: "notifBackground.callLockedHint", de: "Annehmen oder ablehnen — ohne das Gerät zu entsperren." },

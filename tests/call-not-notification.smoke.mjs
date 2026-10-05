@@ -165,6 +165,8 @@ const cap = code('src/app/lib/notif-capability.ts');
       pokeOpenClients: async (m) => { raus.push({ seite: m }); return false; },
       showQuietWakeup: async () => { raus.push({ still: true }); },
       loadNotifPrefs: async () => ({ ...prefs }),
+      // 2958: nothing pushed from a page — the German defaults.
+      loadNotifTexts: async () => ({ ...(await import('../src/app/lib/notif-text-table.ts')).NOTIF_TEXT_DEFAULTS }),
       self: { registration: {
         showNotification: async (titel, opts) => { raus.push({ meldung: titel, opts }); },
         getNotifications: async () => [],

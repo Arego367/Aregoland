@@ -47,6 +47,13 @@ struct SetNotifPrefsPayload {
     prefs_json: String,
 }
 
+// 2958: Notification texts of the page's language — interface texts only.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SetNotifTextsPayload {
+    texts_json: String,
+}
+
 // 550q: Erlaubte Anruf-Pair-Rooms (Kontakte-only-Gate auf dem Gerät, Variante B).
 // Inhaltsfrei — nur opake Raum-IDs (die ohnehin durchs Signaling laufen), KEINE
 // Kontaktliste/Namen. Der FCM-Dienst prüft sie, bevor er am gesperrten Gerät
@@ -197,6 +204,14 @@ impl<R: Runtime> AregolandNative<R> {
         self.0.run_mobile_plugin::<serde_json::Value>(
             "setNotifPrefs",
             SetNotifPrefsPayload { prefs_json },
+        )?;
+        Ok(())
+    }
+
+    pub fn set_notif_texts(&self, texts_json: String) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>(
+            "setNotifTexts",
+            SetNotifTextsPayload { texts_json },
         )?;
         Ok(())
     }

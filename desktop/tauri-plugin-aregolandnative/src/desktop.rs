@@ -57,6 +57,10 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
+    pub fn set_notif_texts(&self, _texts_json: String) -> crate::Result<()> {
+        Ok(())
+    }
+
     pub fn set_call_contacts(&self, _contacts_json: String) -> crate::Result<()> {
         Ok(())
     }

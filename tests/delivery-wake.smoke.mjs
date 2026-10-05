@@ -814,7 +814,7 @@ const kotlinCode = (text) => {
   let windows = [];
   const shown = [];
   const swScope = {
-    ...(await importsFor(SW, ['targetForWakeupKind'])),
+    ...(await importsFor(SW, ['targetForWakeupKind', 'NOTIF_TEXT_DEFAULTS', 'fillNotifText'])),
     self: {
       clients: { matchAll: async () => windows },
       registration: { showNotification: async (title, opts) => { shown.push({ title, ...opts }); }, getNotifications: async () => [] },
@@ -825,6 +825,8 @@ const kotlinCode = (text) => {
     notifTypeOn: () => true,
     isQuietNow: async () => false,
   };
+  // 2958: the worker reads its texts from IndexedDB; here nothing was pushed — German.
+  swScope.loadNotifTexts = async () => ({ ...swScope.NOTIF_TEXT_DEFAULTS });
   for (const fn of ['notifyOpenClients', 'pokeOpenClients', 'wakeupKindBody', 'testKindBody', 'showQuietWakeup', 'hasVisibleClient']) {
     const c = cut(SW, fn);
     if (c.node) swScope[fn] = drive(c.text, swScope, { name: SW, strict: true }).value;
@@ -857,7 +859,7 @@ const kotlinCode = (text) => {
     '21d the ordinary wakeup also hands kind and room on to the app');
   ok(shown.length === 1, '21d counter-probe: the ordinary wakeup with only a hidden window does notify');
 
-  function wakeupBodyFor(kind) { return swScope.wakeupKindBody?.(kind); }
+  function wakeupBodyFor(kind) { return swScope.wakeupKindBody?.(kind, swScope.NOTIF_TEXT_DEFAULTS); }
 
   const fcm = kotlinCode(read(`${NATIVE}/AregolandFcmService.kt`));
   ok(/if \(kind != null && kind != "sync" && kind != "deliver"\s*\n\s*&& !AppVisibility\.visible\.get\(\)/.test(fcm),

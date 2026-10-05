@@ -9,6 +9,9 @@
   generierte App-Projekt (gen/android), KEIN Eingriff dort. Nur de-Locale
   (KZ-Regel: neue UI-Strings nur Deutsch). aregoland_blue liegt in
   weather_widget.xml — hier nicht doppeln.
+  2958: These are the German fallbacks. The WebView pushes the texts of its
+  language (NotifTextsStore, keyed by these names — table in
+  src/app/lib/notif-text-table.ts); a renamed string must be renamed there too.
 -->
 <resources>
     <!-- Kanal „Nachrichten" (Chat-Text + Datei). Wichtig (poppt auf, klingelt). -->
