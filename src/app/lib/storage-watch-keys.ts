@@ -20,7 +20,7 @@ import { CONTACTS_KEY, BLOCKED_KEY } from "@/app/auth/contacts";
 import { CAL_EVENTS_KEY } from "@/app/lib/calendar-keys";
 import { CHILD_RESEND_PENDING_KEY } from "@/app/lib/child-settings-resend";
 import { GRANTS_KEY, PENDING_CONTACT_REVOKES_KEY } from "@/app/lib/contact-grants";
-import { DIARY_ENTRIES_KEY } from "@/app/lib/diary";
+import { DIARY_ENTRIES_KEY, DIARY_SETTINGS_KEY } from "@/app/lib/diary";
 import { REBIND_ORPHANS_KEY, REBIND_PENDING_KEY } from "@/app/lib/guardian-audit-notify";
 import { CHILD_PROFILES_KEY, LINKED_CHILDREN_KEY } from "@/app/lib/guardian-children";
 import { CHILD_ALLOW_LINKS_KEY, CHILD_SPACE_SEARCH_KEY } from "@/app/lib/child-lock";
@@ -118,8 +118,12 @@ export const WORLD_STORAGE_KEYS = [
  */
 export const CLOUD_STORAGE_KEYS = ["aregoland_device_sync_known_devices"];
 
-/** Tagebuch: die Einträge selbst (die Medien liegen in der IndexedDB). */
-export const DIARY_STORAGE_KEYS = [DIARY_ENTRIES_KEY];
+/**
+ * Tagebuch: die Einträge selbst (die Medien liegen in der IndexedDB) und die
+ * eigenen Fragen samt Schalter — ein abgelehnter Schalter sähe sonst gesetzt
+ * aus, ohne zu liegen.
+ */
+export const DIARY_STORAGE_KEYS = [DIARY_ENTRIES_KEY, DIARY_SETTINGS_KEY];
 
 /**
  * Haus und Gruppen: die Warteschlangen für abwesende Mitglieder. Je Raum ein

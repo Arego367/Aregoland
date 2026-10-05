@@ -34,7 +34,7 @@ import FormatToolbar, { type FormatToolId } from "./FormatToolbar";
 import { ConfirmDialog, FullScreenDialog } from "./ui/AppDialog";
 import InlineError from "./InlineError";
 import { useDraft, useDraftValue } from "@/app/hooks/use-draft";
-import { readDraft } from "@/app/lib/drafts";
+import { clearDraft, readDraft, writeDraft } from "@/app/lib/drafts";
 import { applyFormat } from "@/app/lib/diary-format";
 import { plainText } from "@/app/lib/text-format";
 import { compressPhotoToDataUrl } from "@/app/lib/moments";
@@ -54,6 +54,8 @@ import {
   retrieveDiaryMediaFromCloud,
   saveDiaryEntry,
   setDiaryQuestionsEnabled,
+  sweepDiaryOrphans,
+  todayYmd,
   updateDiaryQuestion,
   type DiaryEntry,
   type DiaryMood,
@@ -66,6 +68,7 @@ import {
   getDiaryMediaView,
   fetchDiaryMediaOriginal,
   isDiaryCloudSearchable,
+  isDiaryStorageFull,
   type DiaryMediaKind,
 } from "@/app/lib/diary-media";
 import MediaPreviewTile from "@/app/components/MediaPreviewTile";
@@ -111,7 +114,10 @@ const BAR_HEIGHT: Record<DiaryMood, string> = {
 
 function ymdToDate(ymd: string): Date {
   const [y, m, d] = ymd.split("-").map(Number);
-  return new Date(y, (m ?? 1) - 1, d ?? 1);
+  const date = new Date(y, (m ?? 1) - 1, d ?? 1);
+  // An Invalid Date makes `Intl.DateTimeFormat.format` throw and takes the
+  // whole screen down; `normalizeDiaryEntry` already keeps such dates out.
+  return Number.isNaN(date.getTime()) ? new Date() : date;
 }
 
 // Support #91: Schlüssel des angefangenen Eintrags (Text, Titel, Antworten).
@@ -122,6 +128,43 @@ const DIARY_DRAFT_ANSWERS = "diary-answers";
 // entsteht aus einer Bearbeitung nach dem Neuaufbau ein zweiter Eintrag.
 const DIARY_DRAFT_EDITING = "diary-editing";
 const DIARY_DRAFT_KEYS = [DIARY_DRAFT_TEXT, DIARY_DRAFT_TITLE, DIARY_DRAFT_ANSWERS];
+// 2951b: everything else the composer holds — mood, attachments, place and the
+// day the entry belongs to. Without it a rebuild brought the text back but an
+// empty mood and no photos, and saving then replaced the entry without them.
+const DIARY_DRAFT_EXTRAS = "diary-extras";
+
+interface ComposerExtras {
+  mood: DiaryMood | null;
+  photos: string[];
+  voices: string[];
+  place: DiaryPlace | null;
+  /** YYYY-MM-DD, pinned when the composer opens — saving after midnight keeps the day. */
+  date: string;
+}
+
+function readComposerExtras(): ComposerExtras | null {
+  try {
+    const raw = JSON.parse(readDraft(DIARY_DRAFT_EXTRAS) || "null") as Partial<ComposerExtras> | null;
+    if (!raw || typeof raw !== "object") return null;
+    const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+    const mood = typeof raw.mood === "number" && raw.mood >= 1 && raw.mood <= 5 ? (raw.mood as DiaryMood) : null;
+    const place = raw.place && typeof raw.place === "object" && typeof raw.place.name === "string" ? raw.place : null;
+    return {
+      mood,
+      photos: ids(raw.photos),
+      voices: ids(raw.voices),
+      place,
+      date: typeof raw.date === "string" ? raw.date : "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Does the stored extras draft hold anything a person put there? (The date alone does not.) */
+function extrasHaveContent(extras: ComposerExtras | null): boolean {
+  return !!extras && (extras.mood != null || extras.photos.length > 0 || extras.voices.length > 0 || !!extras.place);
+}
 /** Feste Leer-Belegung — ein neues Objekt pro Render würde Effekte durchtreten. */
 const EMPTY_ANSWERS: Record<string, string> = {};
 
@@ -142,7 +185,10 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // Support #91: Steht noch ein angefangener Eintrag im Speicher, geht der
   // Schreiber damit auf — sonst läge der gerettete Text unsichtbar hinter dem
   // „Neu"-Knopf.
-  const [writing, setWriting] = useState(() => DIARY_DRAFT_KEYS.some((k) => readDraft(k) !== ""));
+  const [restoredExtras] = useState(() => readComposerExtras());
+  const [writing, setWriting] = useState(
+    () => DIARY_DRAFT_KEYS.some((k) => readDraft(k) !== "") || extrasHaveContent(restoredExtras),
+  );
   // Support #91: Der Bearbeiten-Bezug überlebt den Neuaufbau zusammen mit dem
   // Text. Ohne ihn erschiene ein bearbeiteter Eintrag danach als NEUER und das
   // Speichern legte ein Duplikat an. `""` heißt „neuer Eintrag" (alle
@@ -156,10 +202,17 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   /** Titel-Zeile nur da, wenn geholt — das Schreibfeld fragt nie von selbst. */
   const [titleOpen, setTitleOpen] = useState(false);
   const [title, setTitle, clearTitleDraft] = useDraft(DIARY_DRAFT_TITLE);
-  const [mood, setMood] = useState<DiaryMood | null>(null);
-  const [photos, setPhotos] = useState<string[]>([]);
-  const [voices, setVoices] = useState<string[]>([]);
-  const [place, setPlace] = useState<DiaryPlace | null>(null);
+  // 2951b: restored with the text, see `DIARY_DRAFT_EXTRAS`.
+  const [mood, setMood] = useState<DiaryMood | null>(() => (writing ? restoredExtras?.mood ?? null : null));
+  const [photos, setPhotos] = useState<string[]>(() => (writing ? restoredExtras?.photos ?? [] : []));
+  const [voices, setVoices] = useState<string[]>(() => (writing ? restoredExtras?.voices ?? [] : []));
+  const [place, setPlace] = useState<DiaryPlace | null>(() => (writing ? restoredExtras?.place ?? null : null));
+  const [entryDate, setEntryDate] = useState<string>(() => (writing ? restoredExtras?.date || todayYmd() : ""));
+  /**
+   * A finished recording the storage refused (full, 2951o). It stays here —
+   * never silently gone — until it is stored, or the person closes the composer.
+   */
+  const [unsavedVoice, setUnsavedVoice] = useState<string | null>(null);
   // Support #91: Antworten auf die Tagesfragen sind ebenfalls getippter Text.
   const [answers, setAnswers, clearAnswersDraft] = useDraftValue<Record<string, string>>(
     DIARY_DRAFT_ANSWERS,
@@ -207,6 +260,8 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [busyPhoto, setBusyPhoto] = useState(false);
   const [busyPlace, setBusyPlace] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  /** Reader → „Bearbeiten" while another, unsaved entry is open in the composer. */
+  const [confirmSwitch, setConfirmSwitch] = useState<DiaryEntry | null>(null);
   // Das Schreibfeld ist das mehrzeilige Eingabefeld (0.1.37); es reicht seinen
   // eigenen Knoten durch, damit die Formatier-Leiste (0.1.25) auf der Auswahl
   // arbeiten kann.
@@ -225,6 +280,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [entriesOpen, setEntriesOpen] = useState(true);
 
   const recorder = useVoiceRecorder();
+  const cancelRecording = recorder.cancel;
 
   useEffect(() => {
     const refresh = () => {
@@ -262,6 +318,9 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
   const resetComposer = useCallback(() => {
     composerRun.current++;
+    // 2951d: whatever closes the composer (save, delete, discard) closes the
+    // microphone with it — otherwise it kept recording with nothing on screen.
+    cancelRecording();
     setWriting(false);
     // Entwürfe direkt abschließen (nicht über die State-Setzer): resetComposer
     // läuft auch aus Abläufen, die den Schreiber im selben Zug zumachen.
@@ -274,15 +333,31 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     setVoices([]);
     setPlace(null);
     clearAnswersDraft();
+    clearDraft(DIARY_DRAFT_EXTRAS);
+    setEntryDate("");
+    setUnsavedVoice(null);
+    setComposerError(null);
     setInitialMedia([]);
     setMediaUnchecked(null);
     setFormatOpen(false);
     setImpulseHidden(false);
     setDailySkipped(false);
-  }, []);
+  }, [cancelRecording]);
+
+  // 2951b: keep mood, attachments, place and day next to the text draft while
+  // the composer is open. Cleared by `resetComposer`.
+  useEffect(() => {
+    if (!writing) return;
+    const extras: ComposerExtras = { mood, photos, voices, place, date: entryDate };
+    // While editing it is kept even when emptied: on resume, „no extras" would
+    // otherwise bring back what the person had just removed.
+    if (extrasHaveContent(extras) || editingId) writeDraft(DIARY_DRAFT_EXTRAS, JSON.stringify(extras));
+    else clearDraft(DIARY_DRAFT_EXTRAS);
+  }, [writing, editingId, mood, photos, voices, place, entryDate]);
 
   const openNew = () => {
     resetComposer();
+    setEntryDate(todayYmd());
     setWriting(true);
   };
 
@@ -298,6 +373,9 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     setPhotos(entry.photos ?? []);
     setVoices(entry.voices ?? []);
     setPlace(entry.place ?? null);
+    setEntryDate(entry.date);
+    setUnsavedVoice(null);
+    setComposerError(null);
     setAnswers(entry.answers ?? {});
     setInitialMedia(media);
     setFormatOpen(false);
@@ -335,6 +413,34 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     setMediaUnchecked(failure ? { ids: unchecked, failure } : null);
   };
 
+  // 2951b: the composer came back after a rebuild. For an edit, the entry
+  // tells which media it had when it was opened (for the clean-up on save and
+  // cancel); a draft from before the extras were kept takes mood, attachments
+  // and place from the entry, too. Then the attachments are read like on open.
+  // The orphan sweep runs once here as well (12.2).
+  useEffect(() => {
+    if (writing) {
+      const entry = editingId ? entries.find((e) => e.id === editingId) ?? null : null;
+      let ids = [...photos, ...voices];
+      if (entry) {
+        setInitialMedia([...entry.photos, ...entry.voices]);
+        if (!restoredExtras) {
+          setMood(entry.mood);
+          setPhotos(entry.photos);
+          setVoices(entry.voices);
+          setPlace(entry.place ?? null);
+          ids = [...entry.photos, ...entry.voices];
+        }
+        if (!restoredExtras?.date) setEntryDate(entry.date);
+      }
+      if (title.trim()) setTitleOpen(true);
+      if (ids.length) void readComposerMedia(ids);
+    }
+    void sweepDiaryOrphans(writing ? [...(restoredExtras?.photos ?? []), ...(restoredExtras?.voices ?? [])] : []).catch(() => {});
+    // Once, on mount — the restored draft is the state this is about.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const recheckComposerMedia = () => {
     if (!mediaUnchecked || mediaRechecking) return;
     setMediaRechecking(true);
@@ -343,10 +449,32 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
   /** Abbrechen: neu angelegte Medien wieder wegräumen, nichts bleibt liegen. */
   const cancelComposer = async () => {
-    recorder.cancel();
     const added = [...photos, ...voices].filter((id) => !initialMedia.includes(id));
     resetComposer();
-    await deleteDiaryMedia(added);
+    // A failed delete is taken by the orphan sweep at the next open.
+    await deleteDiaryMedia(added).catch(() => {});
+  };
+
+  /** Is something in the composer that closing it would throw away? */
+  const composerDirty =
+    writing &&
+    (!!draft.trim() || !!title.trim() || Object.values(answers).some((v) => v.trim()) ||
+      mood != null || photos.length > 0 || voices.length > 0 || !!place || recorder.recording || !!unsavedVoice);
+
+  /** Reader → „Bearbeiten": never overwrite another open draft without asking (2951c). */
+  const requestEdit = (entry: DiaryEntry) => {
+    setViewingId(null);
+    if (writing && editingId === entry.id) return; // already open in the composer
+    if (composerDirty) { setConfirmSwitch(entry); return; }
+    void openEntry(entry);
+  };
+
+  const confirmEditSwitch = async () => {
+    const entry = confirmSwitch;
+    setConfirmSwitch(null);
+    if (!entry) return;
+    await cancelComposer();
+    await openEntry(entry);
   };
 
   const handleSave = async () => {
@@ -360,18 +488,28 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const empty =
       !text && !cleanTitle && photos.length === 0 && voices.length === 0 && !place && mood == null &&
       Object.keys(cleanAnswers).length === 0;
-    if (empty) {
+    // 2951o: a recording the storage refused before is tried once more — the
+    // entry must not be saved (and the composer closed) without it.
+    let savedVoices = voices;
+    if (unsavedVoice) {
+      const id = await storeVoice(unsavedVoice, composerRun.current);
+      if (!id) return;
+      savedVoices = [...voices, id];
+    }
+    if (empty && savedVoices.length === 0) {
       setComposerError(t("diary.nothingToSave"));
       return;
     }
     const saved = saveDiaryEntry({
       id: editingId || undefined,
+      date: entryDate || undefined,
       title: cleanTitle,
       text,
       mood,
       photos,
-      voices,
-      place: place ?? undefined,
+      voices: savedVoices,
+      // An emptied name would leave a pin without words in the reading view.
+      place: place ? { ...place, name: place.name.trim() || t("diary.placeDefaultName") } : undefined,
       answers: cleanAnswers,
     });
     // 1409e: Nichts abgelegt ⇒ nichts weggeräumt. Der Speicher hat den Eintrag
@@ -381,18 +519,28 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     // schon, sobald der Schreibvorgang scheiterte.
     if (!saved) return;
     // Beim Bearbeiten entfernte Medien endgültig löschen.
-    const removed = initialMedia.filter((id) => !photos.includes(id) && !voices.includes(id));
+    const removed = initialMedia.filter((id) => !photos.includes(id) && !savedVoices.includes(id));
     resetComposer();
-    await deleteDiaryMedia(removed);
+    await deleteDiaryMedia(removed).catch(() => {});
     // Kein Erfolgs-Toast: der Eintrag steht ab jetzt in der Liste — das ist die
     // Rückmeldung (`0 App Module.md` 0.1.56).
   };
 
   const handleDelete = async (id: string) => {
     setConfirmDeleteId(null);
-    setViewingId(null);
-    await deleteDiaryEntry(id);
-    resetComposer();
+    const existed = loadDiaryEntries().some((e) => e.id === id);
+    // 2951c: `false` with the entry still there = the storage refused the
+    // shorter list. Then nothing is deleted, so nothing closes either; the
+    // storage card above says why.
+    if (!(await deleteDiaryEntry(id)) && existed) return;
+    setViewingId((v) => (v === id ? null : v));
+    // Only the composer that holds THIS entry closes — a different draft that
+    // happens to be open stays as it is.
+    if (writing && editingId === id) {
+      const added = [...photos, ...voices].filter((m) => !initialMedia.includes(m));
+      resetComposer();
+      await deleteDiaryMedia(added).catch(() => {});
+    }
     // Kein Erfolgs-Toast: der Eintrag ist aus der Liste verschwunden.
   };
 
@@ -400,35 +548,73 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const file = event.target.files?.[0];
     event.target.value = ""; // dieselbe Datei soll erneut wählbar sein
     if (!file) return;
+    setComposerError(null);
+    // 2951f: compressing takes a moment. If the composer was closed or another
+    // entry opened meanwhile, the photo belongs to none of them.
+    const run = composerRun.current;
     setBusyPhoto(true);
     try {
       const dataUrl = await compressPhotoToDataUrl(file);
+      if (run !== composerRun.current) return;
       const id = newDiaryMediaId();
       await putDiaryMedia({ id, kind: "photo", dataUrl, storedAt: new Date().toISOString() });
+      if (run !== composerRun.current) { void deleteDiaryMedia([id]).catch(() => {}); return; }
       setMediaCache((cache) => ({ ...cache, [id]: dataUrl }));
       setPhotos((list) => [...list, id]);
-    } catch {
-      setComposerError(t("diary.photoError"));
+    } catch (err) {
+      if (run === composerRun.current) {
+        setComposerError(t(isDiaryStorageFull(err) ? "diary.photoStorageFull" : "diary.photoError"));
+      }
     } finally {
       setBusyPhoto(false);
     }
   };
 
+  /**
+   * Puts a finished recording into the media store. On refusal it stays in
+   * `unsavedVoice` with a sentence and a retry (2951o: never silently lost).
+   * Returns the new media id, or `null` when it is not stored.
+   */
+  const storeVoice = async (dataUrl: string, run: number): Promise<string | null> => {
+    const id = newDiaryMediaId();
+    try {
+      await putDiaryMedia({ id, kind: "voice", dataUrl, storedAt: new Date().toISOString() });
+    } catch (err) {
+      if (run === composerRun.current) {
+        setUnsavedVoice(dataUrl);
+        setComposerError(t(isDiaryStorageFull(err) ? "diary.voiceStorageFull" : "diary.voiceSaveError"));
+      }
+      return null;
+    }
+    if (run !== composerRun.current) { void deleteDiaryMedia([id]).catch(() => {}); return null; }
+    setUnsavedVoice((u) => (u === dataUrl ? null : u));
+    setMediaCache((cache) => ({ ...cache, [id]: dataUrl }));
+    setVoices((list) => [...list, id]);
+    return id;
+  };
+
+  const retryUnsavedVoice = () => {
+    if (!unsavedVoice) return;
+    setComposerError(null);
+    void storeVoice(unsavedVoice, composerRun.current);
+  };
+
   const onVoiceToggle = async () => {
+    setComposerError(null);
+    const run = composerRun.current;
     if (recorder.recording) {
-      const dataUrl = await recorder.stop();
-      if (!dataUrl) {
-        setComposerError(t("diary.voiceTooShort"));
+      const result = await recorder.stop();
+      if (run !== composerRun.current) return;
+      if (result.dataUrl === null) {
+        setComposerError(t(result.reason === "short" ? "diary.voiceTooShort" : "diary.voiceReadError"));
         return;
       }
-      const id = newDiaryMediaId();
-      await putDiaryMedia({ id, kind: "voice", dataUrl, storedAt: new Date().toISOString() });
-      setMediaCache((cache) => ({ ...cache, [id]: dataUrl }));
-      setVoices((list) => [...list, id]);
+      await storeVoice(result.dataUrl, run);
       return;
     }
     const ok = await recorder.start();
-    if (!ok) setComposerError(t("diary.micError"));
+    // Not started because the composer closed meanwhile: nothing to say.
+    if (!ok && run === composerRun.current) setComposerError(t("diary.micError"));
   };
 
   const onAddPlace = async () => {
@@ -469,8 +655,10 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const submitQuestion = () => {
     const text = questionDraft.trim();
     if (!text) return;
-    if (editingQuestionId) updateDiaryQuestion(editingQuestionId, text);
-    else addDiaryQuestion(text);
+    const stored = editingQuestionId ? updateDiaryQuestion(editingQuestionId, text) : addDiaryQuestion(text);
+    // Not stored (storage full): keep the field open with the text — the
+    // storage card above says why.
+    if (!stored) return;
     setQuestionDraft("");
     setAddingQuestion(false);
     setEditingQuestionId(null);
@@ -760,6 +948,11 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   bis der nächste Versuch läuft (`0 App Module.md` 0.1.56).
                   Der Bereich steht immer (1745), sonst bleibt sie stumm. */}
               <InlineError id="tagebuch-absage">{composerError}</InlineError>
+              {unsavedVoice && (
+                <Button variant="ghost" size="sm" onClick={retryUnsavedVoice}>
+                  {t("diary.voiceRetry")}
+                </Button>
+              )}
             </div>
           ) : (
             <button
@@ -953,18 +1146,12 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             {viewingEntry.place && (
               <div className="flex items-center gap-2 text-sm text-fg">
                 <MapPin size={18} className="text-icon-teal shrink-0" aria-hidden="true" />
-                {viewingEntry.place.name}
+                {viewingEntry.place.name.trim() || t("diary.placeDefaultName")}
               </div>
             )}
 
             <div className="flex items-center gap-2 pt-2 border-t border-line">
-              <Button
-                onClick={() => {
-                  const entry = viewingEntry;
-                  setViewingId(null);
-                  void openEntry(entry);
-                }}
-              >
+              <Button onClick={() => requestEdit(viewingEntry)}>
                 {t("diary.edit")}
               </Button>
               <Button variant="ghost" onClick={() => setConfirmDeleteId(viewingEntry.id)}>
@@ -984,6 +1171,17 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         cancelLabel={t("common.cancel")}
         variant="destructive"
         onConfirm={() => { if (confirmDeleteId) void handleDelete(confirmDeleteId); }}
+      />
+
+      <ConfirmDialog
+        open={confirmSwitch !== null}
+        onOpenChange={(open) => { if (!open) setConfirmSwitch(null); }}
+        title={t("diary.switchConfirmTitle")}
+        description={t("diary.switchConfirmBody")}
+        confirmLabel={t("diary.switchConfirm")}
+        cancelLabel={t("common.cancel")}
+        variant="destructive"
+        onConfirm={() => { void confirmEditSwitch(); }}
       />
     </div>
   );
@@ -1227,14 +1425,22 @@ function ReadMedia({ entry }: { entry: DiaryEntry }) {
   } | null>(null);
   const [rechecking, setRechecking] = useState(false);
   const [round, setRound] = useState(0);
+  // 2951k: keyed on the media ids, not the entry object — every reload of the
+  // list makes a new object, and each sync tick would re-read every photo.
+  const photoKey = (entry.photos ?? []).join(",");
+  const voiceKey = (entry.voices ?? []).join(",");
+  /** Something is still not here — only then is a `DIARY_EVENT` worth a re-read. */
+  const incomplete = useRef(true);
 
   useEffect(() => {
     let alive = true;
+    const photoIds = photoKey ? photoKey.split(",") : [];
+    const voiceIds = voiceKey ? voiceKey.split(",") : [];
     const load = async () => {
       const photos: Record<string, DiaryPhotoView | null> = {};
       const unchecked: string[] = [];
       let failure: StorageReadFailure | null = null;
-      for (const id of entry.photos ?? []) {
+      for (const id of photoIds) {
         const read = await readStorage(() => getDiaryMediaView(id));
         photos[id] = read.value;
         if (read.failure) {
@@ -1244,19 +1450,21 @@ function ReadMedia({ entry }: { entry: DiaryEntry }) {
       }
       // Sprachnotizen werden nie reduziert: da ist die Datei oder nichts.
       const voices: Record<string, string> = {};
-      for (const id of entry.voices ?? []) {
+      for (const id of voiceIds) {
         const found = await getDiaryMedia(id).catch(() => null);
         if (found?.dataUrl) voices[id] = found.dataUrl;
       }
       if (!alive) return;
+      incomplete.current =
+        unchecked.length > 0 || photoIds.some((id) => isPhotoMissing(photos[id])) || voiceIds.some((id) => !voices[id]);
       setMedia({ photos, unchecked, failure, voices });
       setRechecking(false);
     };
     void load();
-    const onChange = () => { void load(); };
+    const onChange = () => { if (incomplete.current) void load(); };
     window.addEventListener(DIARY_EVENT, onChange);
     return () => { alive = false; window.removeEventListener(DIARY_EVENT, onChange); };
-  }, [entry, round]);
+  }, [photoKey, voiceKey, round]);
 
   if (!media) return null;
   const photos = entry.photos ?? [];

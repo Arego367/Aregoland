@@ -16,13 +16,26 @@ export interface VoiceRecorder {
   recording: boolean;
   /** Laufzeit in Sekunden (für die Anzeige). */
   seconds: number;
-  /** `false` = Mikrofon nicht verfügbar oder abgelehnt. */
+  /**
+   * `false` = Mikrofon nicht verfügbar oder abgelehnt — or the start was
+   * cancelled while the microphone was still being asked for. A second call
+   * while one is starting or running does nothing and answers `true`.
+   */
   start: () => Promise<boolean>;
-  /** Beendet die Aufnahme; `null` = nichts Verwertbares (zu kurz). */
-  stop: () => Promise<string | null>;
+  /** Beendet die Aufnahme. */
+  stop: () => Promise<VoiceStopResult>;
   /** Bricht ab und verwirft die Aufnahme restlos. */
   cancel: () => void;
 }
+
+/**
+ * What came out of `stop()`: the recording, or why there is none — `short`
+ * (a slip of the finger) and `unreadable` (the recorded bytes could not be
+ * turned into a file, e.g. out of memory) need different sentences.
+ */
+export type VoiceStopResult =
+  | { dataUrl: string }
+  | { dataUrl: null; reason: "short" | "unreadable" };
 
 /** Kürzer als das ist keine Sprachnotiz, sondern ein Verklicker. */
 const MIN_BLOB_BYTES = 1000;
@@ -41,6 +54,11 @@ export function useVoiceRecorder(): VoiceRecorder {
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const mimeRef = useRef<string>("audio/webm");
+  /** A start is under way (the microphone prompt may take seconds). */
+  const startingRef = useRef(false);
+  /** Moved on by every cancel/unmount: a start that comes back for an earlier
+   *  round releases its microphone at once instead of recording unseen. */
+  const roundRef = useRef({ n: 0 });
 
   const clearTimer = () => {
     if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
@@ -52,9 +70,19 @@ export function useVoiceRecorder(): VoiceRecorder {
   };
 
   const start = useCallback(async (): Promise<boolean> => {
+    // Re-entry: a second tap while the prompt is open would open a second
+    // stream, and the first one would never be stopped.
+    if (startingRef.current || recorderRef.current) return true;
+    startingRef.current = true;
+    const round = roundRef.current.n;
     try {
       logDiag("sensors", "microphone requested (diary)");
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (round !== roundRef.current.n) {
+        // Cancelled (composer closed, screen left) while asking: never keep it open.
+        stream.getTracks().forEach((t) => t.stop());
+        return false;
+      }
       streamRef.current = stream;
       chunksRef.current = [];
 
@@ -74,13 +102,17 @@ export function useVoiceRecorder(): VoiceRecorder {
       return true;
     } catch {
       logDiag("sensors", "microphone unavailable (diary)");
-      stopStream();
-      recorderRef.current = null;
+      if (round === roundRef.current.n) {
+        stopStream();
+        recorderRef.current = null;
+      }
       return false;
+    } finally {
+      startingRef.current = false;
     }
   }, []);
 
-  const stop = useCallback(async (): Promise<string | null> => {
+  const stop = useCallback(async (): Promise<VoiceStopResult> => {
     clearTimer();
     setRecording(false);
     setSeconds(0);
@@ -88,32 +120,41 @@ export function useVoiceRecorder(): VoiceRecorder {
     if (!recorder || recorder.state !== "recording") {
       stopStream();
       recorderRef.current = null;
-      return null;
+      return { dataUrl: null, reason: "short" };
     }
     const mimeType = mimeRef.current;
-    const dataUrl = await new Promise<string | null>((resolve) => {
+    const result = await new Promise<VoiceStopResult>((resolve) => {
       recorder.onstop = () => {
         stopStream();
         const blob = new Blob(chunksRef.current, { type: mimeType });
         chunksRef.current = [];
-        if (blob.size < MIN_BLOB_BYTES) { resolve(null); return; }
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result as string);
-        reader.onerror = () => resolve(null);
-        reader.readAsDataURL(blob);
+        if (blob.size < MIN_BLOB_BYTES) { resolve({ dataUrl: null, reason: "short" }); return; }
+        try {
+          const reader = new FileReader();
+          reader.onload = () => resolve(typeof reader.result === "string"
+            ? { dataUrl: reader.result }
+            : { dataUrl: null, reason: "unreadable" });
+          reader.onerror = () => resolve({ dataUrl: null, reason: "unreadable" });
+          reader.readAsDataURL(blob);
+        } catch {
+          resolve({ dataUrl: null, reason: "unreadable" });
+        }
       };
       recorder.stop();
     });
     recorderRef.current = null;
     logDiag("sensors", "microphone stopped (diary)");
-    return dataUrl;
+    return result;
   }, []);
 
   const cancel = useCallback((): void => {
+    roundRef.current.n++;
     clearTimer();
     setRecording(false);
     setSeconds(0);
     const recorder = recorderRef.current;
+    // Every composer close calls this; only a real stop belongs in the log.
+    const active = !!(recorder || streamRef.current);
     if (recorder && recorder.state === "recording") {
       // Erst die Handler kappen, DANN stoppen — sonst feuert `onstop` und die
       // abgebrochene Aufnahme würde trotzdem verwertet.
@@ -124,12 +165,14 @@ export function useVoiceRecorder(): VoiceRecorder {
     stopStream();
     recorderRef.current = null;
     chunksRef.current = [];
-    logDiag("sensors", "microphone stopped (diary)");
+    if (active) logDiag("sensors", "microphone stopped (diary)");
   }, []);
 
   // Beim Verlassen nichts offen lassen — das Mikrofon wird freigegeben.
   useEffect(() => {
+    const round = roundRef.current;
     return () => {
+      round.n++;
       if (timerRef.current) clearInterval(timerRef.current);
       const recorder = recorderRef.current;
       if (recorder && recorder.state === "recording") {

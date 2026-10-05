@@ -29,7 +29,7 @@
  * Dienst wäre eine nicht freigegebene Fremd-Abhängigkeit — und der
  * datensparsamste Weg ist ohnehin, gar keinen zu fragen.
  */
-import { deleteDiaryMedia, fetchDiaryMediaOriginal, getDiaryMedia, putDiaryMedia, type DiaryMediaKind } from "@/app/lib/diary-media";
+import { deleteDiaryMedia, fetchDiaryMediaOriginal, getDiaryMedia, listDiaryMediaMeta, putDiaryMedia, type DiaryMediaKind } from "@/app/lib/diary-media";
 import {
   definePot,
   defineValuePot,
@@ -38,7 +38,7 @@ import {
   syncRemove,
   syncUpsert,
 } from "@/app/lib/sync-engine";
-import { readLocal, readLocalList, writeLocal, localKey } from "@/app/lib/local-store";
+import { placeLocal, readLocal, readLocalList, writeLocal, localKey } from "@/app/lib/local-store";
 
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
@@ -46,7 +46,10 @@ import { readLocal, readLocalList, writeLocal, localKey } from "@/app/lib/local-
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const DIARY_ENTRIES_KEY = localKey("aregoland_diary_entries", { travels: "pot", pot: "diary_entry" });
 const ENTRIES_KEY = DIARY_ENTRIES_KEY;
-const SETTINGS_KEY = localKey("aregoland_diary_settings", { travels: "pot", pot: "diary_settings" });
+/** Exported for `storage-watch-keys.ts` like the entries key: a refused
+ *  settings write (questions, „Beim Schreiben zeigen") shows the same notice. */
+export const DIARY_SETTINGS_KEY = localKey("aregoland_diary_settings", { travels: "pot", pot: "diary_settings" });
+const SETTINGS_KEY = DIARY_SETTINGS_KEY;
 const WANTS_KEY = localKey("aregoland_diary_media_wants", { travels: "pot", pot: "diary_media_want" });
 const POT_ENTRY = definePot<DiaryEntry>("diary_entry");
 const POT_SETTINGS = defineValuePot("diary_settings");
@@ -108,7 +111,59 @@ export const MAX_DIARY_QUESTIONS = 5;
 
 function readEntries(): DiaryEntry[] {
   // Ueber `readLocalList` (1409n) — dieselbe Sicht wie `readState` im Verteiler.
-  return readLocalList<DiaryEntry>(ENTRIES_KEY);
+  // Every entry goes through the normaliser: a restored package is written raw,
+  // and one entry without a `date` would otherwise break the whole screen.
+  const out: DiaryEntry[] = [];
+  for (const raw of readLocalList<unknown>(ENTRIES_KEY)) {
+    const entry = normalizeDiaryEntry(raw);
+    if (entry) out.push(entry);
+  }
+  return out;
+}
+
+/**
+ * One shape for every entry, wherever it comes from — own device, another own
+ * device, a cloud restore. Only the id is required: without it the entry cannot
+ * be addressed at all. Everything else falls back to something the screen can
+ * show: a bad `date` becomes the day it was created (or today), a mood outside
+ * 1–5 becomes „none", non-string media ids drop out.
+ */
+export function normalizeDiaryEntry(raw: unknown): DiaryEntry | null {
+  if (!raw || typeof raw !== "object") return null;
+  const e = raw as Record<string, unknown>;
+  if (typeof e.id !== "string" || !e.id) return null;
+  const createdAt = typeof e.createdAt === "string" ? e.createdAt : "";
+  const updatedAt = typeof e.updatedAt === "string" ? e.updatedAt : createdAt;
+  let date = typeof e.date === "string" && parseYmd(e.date) ? e.date : "";
+  if (!date) {
+    const created = Date.parse(createdAt);
+    date = todayYmd(Number.isFinite(created) ? new Date(created) : new Date());
+  }
+  const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x) : []);
+  const mood = typeof e.mood === "number" && Number.isInteger(e.mood) && e.mood >= 1 && e.mood <= 5 ? (e.mood as DiaryMood) : null;
+  const title = typeof e.title === "string" && e.title.trim() ? e.title : undefined;
+  const p = e.place as Partial<DiaryPlace> | undefined;
+  const place = p && typeof p === "object" && typeof p.name === "string" && Number.isFinite(p.lat) && Number.isFinite(p.lon)
+    ? { lat: p.lat as number, lon: p.lon as number, name: p.name }
+    : undefined;
+  let answers: Record<string, string> | undefined;
+  if (e.answers && typeof e.answers === "object" && !Array.isArray(e.answers)) {
+    const clean = Object.entries(e.answers as Record<string, unknown>).filter((kv): kv is [string, string] => typeof kv[1] === "string");
+    if (clean.length) answers = Object.fromEntries(clean);
+  }
+  return {
+    id: e.id,
+    date,
+    ...(title ? { title } : {}),
+    text: typeof e.text === "string" ? e.text : "",
+    mood,
+    photos: ids(e.photos),
+    voices: ids(e.voices),
+    ...(place ? { place } : {}),
+    ...(answers ? { answers } : {}),
+    createdAt,
+    updatedAt,
+  };
 }
 
 /**
@@ -125,6 +180,19 @@ function writeEntries(entries: DiaryEntry[]): boolean {
 function notify(): void {
   if (typeof window === "undefined") return;
   try { window.dispatchEvent(new Event(DIARY_EVENT)); } catch { /* noop */ }
+}
+
+/**
+ * One event for a whole batch of incoming entries: every `DIARY_EVENT` makes
+ * the open screen re-read and parse all entries, so a first sync of a few
+ * hundred entries would otherwise be quadratic. Only for incoming entries —
+ * the entry pot is not wired to `DIARY_EVENT` (the settings value is, and its
+ * change detection stays synchronous).
+ */
+let notifyTimer: ReturnType<typeof setTimeout> | null = null;
+function notifySoon(): void {
+  if (notifyTimer) return;
+  notifyTimer = setTimeout(() => { notifyTimer = null; notify(); }, 50);
 }
 
 function randomId(prefix: string): string {
@@ -222,15 +290,20 @@ export async function deleteDiaryEntry(id: string): Promise<boolean> {
   // nächsten Abgleich wieder zurück.
   syncRemove(POT_ENTRY, id);
   notify();
-  await deleteDiaryMedia([...(entry.photos ?? []), ...(entry.voices ?? [])]);
+  const media = [...(entry.photos ?? []), ...(entry.voices ?? [])];
+  dropWants(media);
+  // The entry is gone either way; a media delete that fails now is taken by
+  // the orphan sweep at the next diary open.
+  await deleteDiaryMedia(media).catch(() => {});
   return true;
 }
 
 // ── Eingehend von den eigenen Geräten (LWW, KEIN Re-Broadcast) ───────────────
 
 /** Fern-Eintrag übernehmen. True = übernommen. Neuester `updatedAt` gewinnt. */
-export function applyIncomingDiaryEntry(entry: DiaryEntry): boolean {
-  if (!entry || typeof entry.id !== "string") return false;
+export function applyIncomingDiaryEntry(incoming: DiaryEntry): boolean {
+  const entry = normalizeDiaryEntry(incoming);
+  if (!entry) return false;
   const entries = readEntries();
   const idx = entries.findIndex((e) => e.id === entry.id);
   const local = idx >= 0 ? entries[idx] : null;
@@ -238,7 +311,7 @@ export function applyIncomingDiaryEntry(entry: DiaryEntry): boolean {
   if (idx >= 0) entries[idx] = entry;
   else entries.push(entry);
   if (!writeEntries(entries)) return false; // nicht abgelegt ⇒ nicht uebernommen
-  notify();
+  notifySoon();
   return true;
 }
 
@@ -248,8 +321,10 @@ export function applyRemoveDiaryEntry(id: string): boolean {
   const entry = entries.find((e) => e.id === id);
   if (!entry) return false;
   if (!writeEntries(entries.filter((e) => e.id !== id))) return false;
-  notify();
-  void deleteDiaryMedia([...(entry.photos ?? []), ...(entry.voices ?? [])]);
+  notifySoon();
+  const media = [...(entry.photos ?? []), ...(entry.voices ?? [])];
+  dropWants(media);
+  void deleteDiaryMedia(media).catch(() => {});
   return true;
 }
 
@@ -327,39 +402,47 @@ export function loadDiarySettings(): DiarySettings {
   } catch { return { ...DEFAULT_SETTINGS }; }
 }
 
-function mutateSettings(mut: (s: DiarySettings) => void): void {
+/**
+ * `false` = the change lies nowhere. Then nothing is announced: the screen
+ * keeps showing what really lies there. A change the storage refused but the
+ * shelf caught (`placeLocal` → `shelved`) IS there for every `readLocal` —
+ * it is shown, and the storage notice says it is not yet stored for good
+ * (`DIARY_STORAGE_KEYS` watches this key).
+ */
+function mutateSettings(mut: (s: DiarySettings) => void): boolean {
   const settings = loadDiarySettings();
   mut(settings);
   settings.updatedAt = new Date().toISOString();
-  writeLocal(SETTINGS_KEY, JSON.stringify(settings));
+  if (placeLocal(SETTINGS_KEY, JSON.stringify(settings)) === "nowhere") return false;
   notify();
+  return true;
 }
 
 /** Freiwillig — Standard ist AUS, niemand muss Fragen beantworten. */
-export function setDiaryQuestionsEnabled(on: boolean): void {
-  mutateSettings((s) => { s.questionsEnabled = on; });
+export function setDiaryQuestionsEnabled(on: boolean): boolean {
+  return mutateSettings((s) => { s.questionsEnabled = on; });
 }
 
-export function addDiaryQuestion(text: string): void {
+export function addDiaryQuestion(text: string): boolean {
   const clean = text.trim();
-  if (!clean) return;
-  mutateSettings((s) => {
+  if (!clean) return false;
+  return mutateSettings((s) => {
     if (s.questions.length >= MAX_DIARY_QUESTIONS) return;
     s.questions.push({ id: randomId("dq"), text: clean });
   });
 }
 
-export function updateDiaryQuestion(id: string, text: string): void {
+export function updateDiaryQuestion(id: string, text: string): boolean {
   const clean = text.trim();
-  if (!clean) return;
-  mutateSettings((s) => {
+  if (!clean) return false;
+  return mutateSettings((s) => {
     const q = s.questions.find((x) => x.id === id);
     if (q) q.text = clean;
   });
 }
 
-export function removeDiaryQuestion(id: string): void {
-  mutateSettings((s) => { s.questions = s.questions.filter((x) => x.id !== id); });
+export function removeDiaryQuestion(id: string): boolean {
+  return mutateSettings((s) => { s.questions = s.questions.filter((x) => x.id !== id); });
 }
 
 /** Fern-Einstellung übernehmen — OHNE Re-Broadcast (der Verteiler schützt vor Echo). */
@@ -378,7 +461,9 @@ function applyIncomingDiarySettings(value: unknown): void {
       : [],
     updatedAt: typeof incoming.updatedAt === "string" ? incoming.updatedAt : new Date().toISOString(),
   };
-  writeLocal(SETTINGS_KEY, JSON.stringify(settings));
+  // Lies nowhere ⇒ not announced; the engine counts the refused write and
+  // keeps the value for the next round.
+  if (placeLocal(SETTINGS_KEY, JSON.stringify(settings)) === "nowhere") return;
   notify();
 }
 
@@ -421,6 +506,20 @@ function writeWants(wants: DiaryMediaWant[]): boolean {
   return writeLocal(WANTS_KEY, JSON.stringify(wants));
 }
 
+/**
+ * Withdraw the wants for media of an entry that is gone — no device has to
+ * send bytes nobody will show. Only for ids no remaining entry refers to.
+ */
+function dropWants(ids: string[]): void {
+  if (!ids.length) return;
+  const referenced = new Set(readEntries().flatMap((e) => [...e.photos, ...e.voices]));
+  const gone = new Set(ids.filter((id) => !referenced.has(id)));
+  const wants = readWants();
+  const next = wants.filter((w) => !gone.has(w.id));
+  if (next.length === wants.length || !writeWants(next)) return;
+  for (const w of wants) if (gone.has(w.id)) syncRemove(POT_MEDIA_WANT, w.id);
+}
+
 function removeWantLocal(id: string): boolean {
   const wants = readWants();
   const next = wants.filter((w) => w.id !== id);
@@ -434,7 +533,11 @@ function removeWantLocal(id: string): boolean {
 async function answerMediaWant(id: string): Promise<void> {
   try {
     const media = await getDiaryMedia(id);
-    if (!media) return;
+    // A „preview only" device (12.9) holds the record with `dataUrl === ""`:
+    // answering with that would store an empty record on the wanting device
+    // and withdraw its want — the photo would never arrive. Stay silent; a
+    // device with the original, or the own cloud, answers instead.
+    if (!media || !media.dataUrl) return;
     syncUpsert(POT_MEDIA, {
       id: media.id,
       kind: media.kind,
@@ -476,6 +579,15 @@ async function requestMissingMedia(entries: DiaryEntry[]): Promise<void> {
 /** Fern-Bytes übernehmen — der Wunsch fällt erst weg, wenn sie wirklich liegen. */
 async function applyIncomingDiaryMedia(media: DiaryMediaWire): Promise<boolean> {
   if (!media || typeof media.id !== "string" || typeof media.dataUrl !== "string") return false;
+  // Only real bytes count — an empty answer would overwrite a want with nothing.
+  if (!media.dataUrl.startsWith("data:")) return false;
+  // Something viewable already lies here (the original, or this device's
+  // deliberate preview): keep it, the want is answered.
+  const existing = await getDiaryMedia(media.id).catch(() => null);
+  if (existing && (existing.dataUrl || existing.preview)) {
+    if (removeWantLocal(media.id)) syncRemove(POT_MEDIA_WANT, media.id);
+    return true;
+  }
   try {
     await putDiaryMedia({
       id: media.id,
@@ -490,6 +602,22 @@ async function applyIncomingDiaryMedia(media: DiaryMediaWire): Promise<boolean> 
   if (removeWantLocal(media.id)) syncRemove(POT_MEDIA_WANT, media.id);
   notify();
   return true;
+}
+
+/**
+ * Bytes from an own device. Unlike the cloud fetch below (which the screen
+ * asks for an id it shows), these arrive whenever another device answers a
+ * want — possibly after the entry was deleted. Then they would only be an
+ * orphan: not stored, the want is withdrawn.
+ */
+async function applyRemoteDiaryMedia(media: DiaryMediaWire): Promise<boolean> {
+  if (!media || typeof media.id !== "string") return false;
+  const referenced = readEntries().some((e) => e.photos.includes(media.id) || e.voices.includes(media.id));
+  if (!referenced) {
+    if (removeWantLocal(media.id)) syncRemove(POT_MEDIA_WANT, media.id);
+    return true;
+  }
+  return applyIncomingDiaryMedia(media);
 }
 
 /**
@@ -526,8 +654,47 @@ function applyIncomingDiaryMediaWant(want: DiaryMediaWant): boolean {
   const wants = readWants();
   if (wants.some((w) => w.id === want.id)) return false;
   wants.push({ id: want.id, updatedAt: want.updatedAt ?? new Date().toISOString() });
-  writeWants(wants);
-  return true;
+  // Not stored ⇒ not taken over; the engine keeps it for the next round.
+  return writeWants(wants);
+}
+
+// ── Orphan sweep ─────────────────────────────────────────────────────────────
+
+/** Media younger than this are never swept: a composer may still be filling. */
+const ORPHAN_MEDIA_GRACE_MS = 24 * 60 * 60 * 1000;
+/** A want nobody's entry refers to — kept a week in case its entry is still on the way. */
+const ORPHAN_WANT_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Removes what no entry needs any more (12.2): media in the IndexedDB that no
+ * entry and no open draft refers to, and wants whose id no entry refers to.
+ * Such media arise when the app is closed with an open composer, or a delete
+ * of the bytes fails after the entry is gone — without the sweep they would
+ * stay forever and be uploaded to the own cloud.
+ *
+ * `keep` = the media ids of the open draft. The grace times protect what is
+ * on its way: a composer in another tab, an entry that has not arrived yet. A
+ * cloud restore writes the entries before the media, so restored media are
+ * referenced by the time they land. Returns the number of media removed.
+ */
+export async function sweepDiaryOrphans(keep: Iterable<string> = [], now: number = Date.now()): Promise<number> {
+  const referenced = new Set<string>(keep);
+  for (const e of readEntries()) for (const id of [...e.photos, ...e.voices]) referenced.add(id);
+
+  const wants = readWants();
+  const staleWants = wants.filter((w) => !referenced.has(w.id) && now - (Date.parse(w.updatedAt) || 0) > ORPHAN_WANT_GRACE_MS);
+  if (staleWants.length && writeWants(wants.filter((w) => !staleWants.includes(w)))) {
+    for (const w of staleWants) syncRemove(POT_MEDIA_WANT, w.id);
+  }
+
+  const orphans = (await listDiaryMediaMeta())
+    .filter((m) => !referenced.has(m.id) && now - (Date.parse(m.storedAt) || 0) > ORPHAN_MEDIA_GRACE_MS)
+    .map((m) => m.id);
+  // Read again right before deleting: an entry saved meanwhile must keep its media.
+  const stillReferenced = new Set(readEntries().flatMap((e) => [...e.photos, ...e.voices]));
+  const gone = orphans.filter((id) => !stillReferenced.has(id));
+  await deleteDiaryMedia(gone);
+  return gone.length;
 }
 
 // ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────
@@ -559,7 +726,7 @@ export function initDiarySync(): void {
     pot: POT_MEDIA,
     idOf: (m) => m.id,
     updatedAtOf: (m) => m.updatedAt ?? "",
-    applyUpsert: (m) => applyIncomingDiaryMedia(m),
+    applyUpsert: (m) => applyRemoteDiaryMedia(m),
     applyRemove: () => false,
     // LEER mit Absicht: ein Foto im Schnappschuss würde ihn sprengen.
     readState: () => [],

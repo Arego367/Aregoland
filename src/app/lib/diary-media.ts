@@ -62,7 +62,8 @@ function openDb(): Promise<IDBDatabase> {
     // (`onversionchange`), und falls das nicht reicht, scheitern wir hier
     // ehrlich statt ewig zu warten (`onblocked`). Gleiches Muster wie in
     // `cloud-crypto.ts`.
-    req.onblocked = () => reject(new Error("diary_media_db_blocked"));
+    let blocked = false;
+    req.onblocked = () => { blocked = true; reject(new Error("diary_media_db_blocked")); };
     req.onupgradeneeded = () => {
       const db = req.result;
       const os = db.objectStoreNames.contains(STORE)
@@ -81,6 +82,10 @@ function openDb(): Promise<IDBDatabase> {
       }
     };
     req.onsuccess = () => {
+      // The open request outlives `onblocked` and still succeeds once the other
+      // tab lets go. This promise has already failed by then and nobody would
+      // ever use or close that connection — close it right away.
+      if (blocked) { req.result.close(); return; }
       // Hebt ein anderer Tab später die Version an, geben wir unsere Verbindung
       // frei, statt ihn zu blockieren.
       req.result.onversionchange = () => { req.result.close(); dbPromise = null; };
@@ -95,6 +100,20 @@ function openDb(): Promise<IDBDatabase> {
   return dbPromise;
 }
 
+/**
+ * Did a write fail because the device storage is full? Browsers disagree on
+ * the name (`QuotaExceededError`, Firefox `NS_ERROR_DOM_QUOTA_REACHED`, old
+ * Safari `QUOTA_EXCEEDED_ERR`), so the check is broad — the same rule as
+ * `local-store.ts`. The composer then says „storage full" instead of a vague
+ * „did not work", because only that tells the person what helps.
+ */
+export function isDiaryStorageFull(error: unknown): boolean {
+  const name = (error as { name?: unknown } | null)?.name;
+  const code = (error as { code?: unknown } | null)?.code;
+  if (code === 22 || code === 1014) return true;
+  return typeof name === "string" && /quota/i.test(name);
+}
+
 /** Legt ein Medium ab (idempotent — gleiche Id überschreibt sich selbst). */
 export async function putDiaryMedia(media: DiaryMedia): Promise<void> {
   const db = await openDb();
@@ -103,6 +122,10 @@ export async function putDiaryMedia(media: DiaryMedia): Promise<void> {
     tx.objectStore(STORE).put(media);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    // A full quota often surfaces only at commit: then the transaction aborts
+    // with no `error` event at all, and without this the promise would never
+    // settle (photo picker stuck busy, backup run stuck „läuft noch").
+    tx.onabort = () => reject(tx.error ?? new Error("diary_media_tx_aborted"));
   });
 }
 
@@ -111,6 +134,7 @@ export async function getDiaryMedia(id: string): Promise<DiaryMedia | null> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, "readonly");
+    tx.onabort = () => reject(tx.error ?? new Error("diary_media_tx_aborted"));
     const req = tx.objectStore(STORE).get(id);
     req.onsuccess = () => resolve((req.result as DiaryMedia) ?? null);
     req.onerror = () => reject(req.error);
@@ -122,6 +146,7 @@ export async function hasDiaryMedia(id: string): Promise<boolean> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, "readonly");
+    tx.onabort = () => reject(tx.error ?? new Error("diary_media_tx_aborted"));
     const req = tx.objectStore(STORE).getKey(id);
     req.onsuccess = () => resolve(req.result !== undefined);
     req.onerror = () => reject(req.error);
@@ -143,6 +168,7 @@ export async function listDiaryMediaMeta(): Promise<DiaryMediaMeta[]> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, "readonly");
+    tx.onabort = () => reject(tx.error ?? new Error("diary_media_tx_aborted"));
     const req = tx.objectStore(STORE).index("storedAt").openKeyCursor();
     const out: DiaryMediaMeta[] = [];
     req.onsuccess = () => {
@@ -165,6 +191,7 @@ export async function listDiaryPhotoIds(): Promise<Set<string>> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, "readonly");
+    tx.onabort = () => reject(tx.error ?? new Error("diary_media_tx_aborted"));
     const req = tx.objectStore(STORE).index("kind").openKeyCursor(IDBKeyRange.only("photo"));
     const out = new Set<string>();
     req.onsuccess = () => {
@@ -187,6 +214,7 @@ export async function deleteDiaryMedia(ids: string[]): Promise<void> {
     for (const id of ids) os.delete(id);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error("diary_media_tx_aborted"));
   });
 }
 

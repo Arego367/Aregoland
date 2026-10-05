@@ -4489,7 +4489,7 @@ export default function App() {
             }}
           />
         )}
-        {/* Tagebuch — Prototyp mit Beispiel-Daten (privates Tagebuch, nur zum Anschauen). */}
+        {/* Tagebuch — private Einträge, nur auf diesem Gerät und den eigenen (Karte 12). */}
         {currentScreen === "diary" && (
           <DiaryScreen
             onBack={() => setCurrentScreen("dashboard")}

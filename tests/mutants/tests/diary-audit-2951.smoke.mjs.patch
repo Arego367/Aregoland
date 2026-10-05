@@ -1,0 +1,11 @@
+--- a/src/app/lib/diary.ts
++++ b/src/app/lib/diary.ts
+@@ -688,7 +688,7 @@
+   }
+ 
+   const orphans = (await listDiaryMediaMeta())
+-    .filter((m) => !referenced.has(m.id) && now - (Date.parse(m.storedAt) || 0) > ORPHAN_MEDIA_GRACE_MS)
++    .filter((m) => !referenced.has(m.id) /* mutant 2951: no grace — a filling composer's fresh media are swept */)
+     .map((m) => m.id);
+   // Read again right before deleting: an entry saved meanwhile must keep its media.
+   const stillReferenced = new Set(readEntries().flatMap((e) => [...e.photos, ...e.voices]));
