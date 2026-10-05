@@ -42,19 +42,16 @@ jobs:
           mkdir -p ~/.ssh
           echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          # Host-Key robust holen — leere known_hosts (Netz-Hänger) sonst
-          # sofortiges "Host key verification failed" ohne Ausgabe (Fehler #34).
-          # Only the build server: this workflow builds there and talks to
-          # nothing else (no advertised-latest, no app server).
-          for host in "${{ secrets.BUILD_HOST }}"; do
-            keyscan_ok=""
-            for i in 1 2 3 4 5; do
-              ssh-keyscan -p 1612 "$host" > /tmp/ssh_keyscan.out 2>/dev/null || true
-              if [ -s /tmp/ssh_keyscan.out ]; then cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
-              echo "[setup-ssh] ssh-keyscan attempt $i without result — retrying in 3s…"; sleep 3
-            done
-            [ -n "$keyscan_ok" ] || { echo "[setup-ssh] host key not retrievable after 5 attempts — aborting instead of a silent SSH error."; exit 1; }
-          done
+          # 2912ah: pinned host key (ed25519, port 1612; checked out of band against
+          # Aras' known_hosts on 05.10.2026) instead of trusting whatever ssh-keyscan
+          # returns — a scan on every job trusted the first answer on the wire.
+          # Build server SHA256:4JWATCO9dVHYtD7tR9ITAVKPQKymVuIDWHAlfpVjvaQ,
+          # app server SHA256:wn8XG/W0L2pUM4CTngX0JpJt8HplwY/qurCFbXW74ZE.
+          # The same block as every other workflow, the app server included,
+          # though this one talks only to the build server.
+          printf '[%s]:1612 %s\n' \
+            "${{ secrets.BUILD_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFEl/hYlfjrf1S4baTvEOOsxs4uQ1lq7jtw/i9wrTNY6" \
+            "${{ secrets.SERVER_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGfpLE52V6JhvW4UEXs+81aQwwsawp31HaMJ15lD6UsP" >> ~/.ssh/known_hosts
 
           # ~/.ssh/dssh — SSH mit Wiederholung gegen den Einbruchs-Flood auf
           # Port 1612. Wortgleich mit deploy.yml (Schritt „Setup SSH“ im Job
