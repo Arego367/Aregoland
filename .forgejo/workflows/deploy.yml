@@ -301,9 +301,10 @@ jobs:
               # started green on EXACTLY this commit, and the landing is a
               # fast-forward. Then it is not built a second time here.
               # 2561dq — the land gate runs as build-gate, no root; its marks
-              # lie in that account's home. Root only asks whether the plain
-              # file is there and never reads it: the folder is the
-              # candidate's, a link in it could point anywhere.
+              # lie in the home of that account. Root only asks whether the
+              # plain file is there and never reads it: the folder belongs to
+              # the candidate, a link in it could point anywhere. (No single
+              # quote in this block: it is the quoted ssh script, 2561ea.)
               GATE_MARKE="/mnt/HC_Volume_106260231/build-gate/gate-results/$STAND.land-green"
               if [ -f "$GATE_MARKE" ] && [ ! -L "$GATE_MARKE" ]; then
                 echo "[land-gate] $STAND was built and started green before it landed (build-gate, $GATE_MARKE) — not checked a second time (2869)."
