@@ -148,8 +148,14 @@ stage();
 store.set("aregoland_identity", JSON.stringify(identity));
 store.set("aregoland_language", "de");
 store.set("aregoland_chats", "[]");
+const CONSENT = JSON.stringify({ version: "2026-10", acceptedAt: "2026-10-01T10:00:00.000Z" });
+store.set("aregoland_privacy_consent", CONSENT);
 await wipeLocalCacheKeepIdentity();
 ok("2a die Identität bleibt", store.get("aregoland_identity") === JSON.stringify(identity));
+// 2941br (CEO): the onboarding gate never comes back after this wipe, so a
+// dropped consent was never asked again (and the notification request waited).
+ok("2a' das Ja zum Datenschutz bleibt", store.get("aregoland_privacy_consent") === CONSENT,
+  "ohne es fragt niemand neu — die Einwilligungs-Tür steht nur im Onboarding");
 ok("2b Konto-Daten gehen", !store.has("aregoland_chats"));
 ok("2c die App-Hülle (Workbox-Precache) bleibt", cacheNames.has(PRECACHE),
   "ohne sie startet die App danach ohne Netz nicht mehr");

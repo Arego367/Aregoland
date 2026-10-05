@@ -252,6 +252,11 @@ const LOCAL_DELETE_PRESERVED_KEYS = [
   // käme zurück). Wie Identitäts-Material behalten; der Voll-Reset (wipeLocalAccount)
   // räumt ihn über localStorage.clear bewusst mit ab (neues Konto = frischer Stand).
   'aregoland_guardian_grant_ledger',
+  // 2941br (CEO): the privacy consent stays. The person on this device consented,
+  // the account stays, and there is nothing new to consent to. Cleared, it was
+  // never asked again (the only gate sits in onboarding, which stays done), and
+  // the notification request waited for it forever (BackgroundPiece, 2942).
+  'aregoland_privacy_consent',
   'aregoland_language',
   'aregoland_dark_mode',
 ] as const;

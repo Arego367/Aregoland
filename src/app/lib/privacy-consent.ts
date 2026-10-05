@@ -7,9 +7,18 @@
  * (kein Einwilligungs-Register am Server — eiserne Regel: der Server speichert
  * nichts über den Nutzer).
  *
- * `version` ist die Fassung der Datenschutzerklärung, der zugestimmt wurde. Ändert
- * sich die Erklärung wesentlich, kann diese Konstante erhöht werden, um beim
- * nächsten Onboarding erneut nach Zustimmung zu fragen.
+ * `version` ist die Fassung der Datenschutzerklärung, der zugestimmt wurde.
+ *
+ * 2941br — WHAT A VERSION BUMP DOES NOT DO (yet): the only consent gate sits in
+ * OnboardingScreen, and a person who finished onboarding never sees it again.
+ * Raising PRIVACY_POLICY_VERSION therefore re-asks NOBODY who already uses the
+ * app; it only makes `hasPrivacyConsent()` false for them (and with it the
+ * notification request in BackgroundPiece waits). When the policy text really
+ * changes, a consent-only gate has to be built first — including who answers it
+ * on a child's device, where at onboarding the pairing parent consents. Until
+ * then, do not raise this constant on its own.
+ *
+ * „Lokal löschen" keeps this record (LOCAL_DELETE_PRESERVED_KEYS, CEO 2941br).
  */
 
 import { writeLocal, localKey } from "@/app/lib/local-store";

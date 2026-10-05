@@ -1839,7 +1839,7 @@
     "localDeleteAction": "Lokal löschen",
     "localDeleteHint": "Löscht die Daten auf diesem Gerät. Konto bleibt.",
     "localDeleteConfirmTitle": "Daten auf diesem Gerät wirklich löschen?",
-    "localDeleteConfirmDesc": "Weg sind Chats und Kontakte, die Namen und Kassenbücher deiner Kinder und die Diagnose-Aufzeichnung. Auch dein Ja zum Datenschutz — danach wird es neu gefragt. Zurückholen kann das niemand für dich, auch wir nicht: bei uns liegt nichts davon. Was wiederkommt, kommt von deinen anderen eigenen Geräten — hast du keines, bleibt es weg. Dein Konto und deine AL-ID bleiben.",
+    "localDeleteConfirmDesc": "Weg sind Chats und Kontakte, die Namen und Kassenbücher deiner Kinder und die Diagnose-Aufzeichnung. Zurückholen kann das niemand für dich, auch wir nicht: bei uns liegt nichts davon. Was wiederkommt, kommt von deinen anderen eigenen Geräten — hast du keines, bleibt es weg. Dein Konto und deine AL-ID bleiben.",
     "localDeleteOtherProfilesRescue_one": "Auf diesem Gerät liegt noch ein weiteres Profil. Es geht mit — samt seinen Schlüsseln. Im nächsten Schritt kannst du es mitsichern.",
     "localDeleteOtherProfilesRescue_other": "Auf diesem Gerät liegen noch {{count}} weitere Profile. Sie gehen mit — samt ihren Schlüsseln. Im nächsten Schritt kannst du sie mitsichern.",
     "localDeleteConfirmBtn": "Auf diesem Gerät löschen",
