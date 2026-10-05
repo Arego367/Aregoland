@@ -43,9 +43,11 @@ export const FSK_REQUIRED: Record<string, number> = {
   // 1354: von 18 auf 0. Die 18 war mit Art. 28 DSA begründet — der bindet uns
   // nach Art. 19 gar nicht (`Doku/Rules/Legal-Duties.md`), und er zielt auf
   // Werbung und Druck, nicht auf eine stehende Seite mit einer IBAN. Aras,
-  // 1354g: „Das mit der Spende für mich ist keine Aufforderung." Getragen wird
-  // die 0 davon, dass die Spende DARIN ihre eigene Stufe trägt (`money:donate`,
-  // 12) — die Kachel ist die Tür, gestuft ist, was dahinter liegt.
+  // 1354g: „Das mit der Spende für mich ist keine Aufforderung."
+  // 2948g: Auch die Spende darin hat keine eigene Stufe mehr (früher
+  // `money:donate`, 12). Aras: „es soll keine Schranke geben, egal wer spenden
+  // will, soll es dürfen" — dass ein Kind kein Bankkonto hat, ist eine andere
+  // Sache, und keine Sperre gehört dorthin. Der ganze Geld-Bereich steht bei 0.
   "tile:money": 0,
   "tile:discover": 18,   // Dating, Freundschaften, Reisen, Events, Networking
 
@@ -83,20 +85,6 @@ export const FSK_REQUIRED: Record<string, number> = {
   // Mein Konto
   "account:al-id-change": 12,   // AL-ID wechseln
   "account:profile-split": 18,  // abgespaltenes Profil anlegen
-
-  // Geld
-  // 1354r: Die Kachel steht auf 0, der Spenden-Teil darin auf 12 — Aras hat ihn
-  // eigens mit einer Stufe versehen, damit ein Kind die Kachel öffnen kann und
-  // nur die Spende zubleibt. Was das Merkmal deckt, steht in `9 Money Module.md`
-  // (9.6): Leitsatz-Karte, Überweisungs-QR, die drei Kopier-Felder, der
-  // Freiwilligkeits-Hinweis und das Geräte-Banner darüber.
-  //
-  // Am Server hängt daran nichts, und das ist keine Auslassung: die
-  // Spenden-Seite ist IBAN, QR und Text, alles im Gerät — er vermittelt nichts,
-  // also gibt es nichts zu verweigern. Das hier ist damit AUSBLENDEN und wird
-  // nirgends als Riegel beschrieben (S7). Vermittelt er eines Tages doch etwas
-  // dazu, gehört dieselbe Zahl in seine Tabelle.
-  "money:donate": 12,          // Spenden-Teil im Geld-Bereich
 
   // Wolke
   "cloud:external-provider": 16, // Fremd-Anbieter anbinden (DSGVO Art. 8: 16 in Deutschland)
@@ -139,13 +127,10 @@ export const FSK_UPDATED_EVENT = "aregoland-fsk-updated";
  * Entdecken (Modul 8) gilt das schon, obwohl es dort heute noch keine eigene
  * Datei gibt.
  *
- * Hier stand bis 1354 die KACHEL, nicht das Merkmal. Das trug, solange jedes
- * Modul genau eine Stufe hatte — an seiner Kachel. Beim Geld sind es seit 1354
- * zwei: die Kachel auf 0, die Spende darin auf 12. Über die Kachel gemessen
- * wäre `9 Geld Bedienung.md` damit für JEDES Konto frei, mit IBAN und Anleitung
- * zum Überweisen — also die Erklärung einer Funktion, die der Leser gar nicht
- * hat. Genau das verbietet der Katalog schärfer als jede graue Kachel. Ein
- * Kapitel hängt darum an dem Merkmal, das seinen Inhalt trägt.
+ * Ein Kapitel hängt an dem Merkmal, das seinen Inhalt trägt — heute ist das für
+ * jedes Modul seine Kachel. (Von 1354 bis 2948g hing `9 Geld Bedienung.md` an
+ * der Spende, die damals eine eigene Stufe 12 hatte; seit Aras die Schranke
+ * aufgehoben hat, steht das Kapitel wie die Kachel bei 0.)
  *
  * Nicht aufgeführte Nummern haben keine Kachel und liegen bei 0: die Übersicht
  * (0), Mein Konto (2) und die Startseite selbst (3).
@@ -156,7 +141,7 @@ const BEDIENUNG_MODUL_MERKMAL: Record<string, string> = {
   "6": "tile:community",
   "7": "tile:world",
   "8": "tile:discover",
-  "9": "money:donate",   // 1354: das Kapitel erklärt die Spende, nicht die Kachel
+  "9": "tile:money",
   "10": "tile:cloud",
   "11": "tile:kreis",
   "12": "tile:diary",
@@ -170,7 +155,7 @@ const BEDIENUNG_MODUL_MERKMAL: Record<string, string> = {
  * Liste, nicht über die Suche, nicht über einen Sprung-Verweis (0.1.34). Sonst
  * wäre es ein STÄRKERER Hinweis als die graue Kachel, die wir verboten haben:
  * es nennt die Funktion nicht nur, es erklärt sie. Heute trifft das
- * `9 Geld Bedienung.md` — mit Kontonummer und Anleitung zum Überweisen.
+ * `8 Entdecken`.
  *
  * Der Dateiname beginnt mit der Modul-Nummer; alles ohne führende Zahl oder ohne
  * Eintrag oben ist frei. Das ist bewusst NICHT fail-closed auf 18: die

@@ -13,23 +13,20 @@
  * Fenster wäre Werbung im Moment des Zugreifens (P12, P13) — und kostet die
  * Spende, die sonst gekommen wäre.
  *
- * Das Fenster selbst ist für JEDE Stufe da. Der Verweis darin hängt an
- * `money:donate`, NICHT an `tile:money`: unter 12 ist die Kachel offen, der
- * Spenden-Teil aber nicht (Card 9.6) — der Verweis führte dort auf einen
- * Schirm, auf dem man nichts unterstützen kann. Also fehlt die Zeile unter 12
- * ganz (0.1.34, Katalog-Regel 1: kein toter Knopf, kein Grund, kein Alter).
+ * Das Fenster samt Verweis ist für JEDE Stufe da. Bis 2948g hing der Verweis
+ * an einer eigenen Spenden-Stufe (12); Aras hat sie aufgehoben — wer spenden
+ * will, darf es. Die Kachel `tile:money` steht bei 0, also führt der Verweis
+ * auf jeder Stufe auf einen Schirm mit der Spende (Card 9.6).
  *
  * Der Satz im Text nennt die Entwicklungsphase beim Namen. Daran hängt die
  * Ausnahme im Preis-Wächter (`tests/no-price-claims.smoke.mjs`, VORLAEUFIG):
  * wer die Phase aus dem Satz streicht, macht ihn wieder rot.
  */
-import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { CenteredDialog, DialogTitle, DialogDescription } from "./ui/AppDialog";
 import Button from "./Button";
 import Badge from "./Badge";
-import { hasFskFor, FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 
 export interface DevPhaseWindowProps {
   open: boolean;
@@ -41,16 +38,6 @@ export interface DevPhaseWindowProps {
 
 export default function DevPhaseWindow({ open, onContinue, onClose }: DevPhaseWindowProps) {
   const { t } = useTranslation();
-  // Gleicher Draht wie im Geld-Schirm: `hasFskFor` liest den localStorage-
-  // Spiegel, der für React nicht beobachtbar ist.
-  const [supportVisible, setSupportVisible] = useState(() => hasFskFor("money:donate"));
-  useEffect(() => {
-    const apply = () => setSupportVisible(hasFskFor("money:donate"));
-    apply();
-    window.addEventListener(FSK_UPDATED_EVENT, apply);
-    return () => window.removeEventListener(FSK_UPDATED_EVENT, apply);
-  }, [open]);
-
   const openMoney = () => {
     onClose();
     // App.tsx hört darauf und wechselt in den Geld-Bereich.
@@ -76,15 +63,13 @@ export default function DevPhaseWindow({ open, onContinue, onClose }: DevPhaseWi
         <Button block onClick={onContinue}>
           {t("money.devWindowContinue")}
         </Button>
-        {supportVisible && (
-          <button
-            type="button"
-            onClick={openMoney}
-            className="inline-flex min-h-11 items-center justify-center text-sm text-accent underline underline-offset-2"
-          >
-            {t("money.devWindowSupport")}
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={openMoney}
+          className="inline-flex min-h-11 items-center justify-center text-sm text-accent underline underline-offset-2"
+        >
+          {t("money.devWindowSupport")}
+        </button>
       </div>
     </CenteredDialog>
   );

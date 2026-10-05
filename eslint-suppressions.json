@@ -59,11 +59,6 @@
       "count": 1
     }
   },
-  "src/app/components/MoneyScreen.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "src/app/components/QRCodeScreen.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 5

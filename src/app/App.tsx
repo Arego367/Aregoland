@@ -745,9 +745,9 @@ export default function App() {
   }, []);
 
   // Der Verweis „Aregoland unterstützen" im Entwicklungs-Fenster (Card 9.7)
-  // springt in den Geld-Bereich. Das Fenster zeigt ihn nur mit `money:donate`;
-  // die Prüfung auf die Kachel hier ist die zweite Hälfte desselben Satzes —
-  // ohne Kachel gibt es keinen Geld-Bereich, in den man springen könnte.
+  // springt in den Geld-Bereich. Die Kachel steht auf jeder Stufe offen
+  // (`tile:money` = 0, 2948g); die Prüfung bleibt, damit eine spätere Stufe
+  // an der Kachel hier nicht vorbeiführt.
   useEffect(() => {
     const open = () => {
       if (hasFskFor("tile:money")) setCurrentScreen("money");

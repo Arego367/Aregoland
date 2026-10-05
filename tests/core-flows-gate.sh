@@ -16472,8 +16472,8 @@ echo "Phase 1c green (${DAEMON_RUN} daemon smokes run)."
   # The status card says where the level comes from and claims no check that
   #       did not happen (S7, P16). 14 s.
   # ^ tests/fsk-herkunft.spec.ts
-  # The development window on every level, its "support" link only from
-  #       `money:donate` (12). 5 s.
+  # The development window and its "support" link on every level (no
+  #       donation barrier since 2948g). 5 s.
   # ^ tests/dev-phase-window.spec.ts
   # Event names on the lock-screen reminder are OFF by default, and both
   #       positions work. 4 s.

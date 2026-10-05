@@ -535,7 +535,41 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
     }
   };
 
+  // 2948f: Kopieren aus einer Scan-Karte meldet, was wirklich geschah —
+  // gleiche Linie wie `copy()` im Geld-Schirm (Card 9.4). `writeText` ist ein
+  // Versprechen; verweigert lehnt es ab, im unsicheren Kontext fehlt es ganz.
+  // Vorher kam weder ein Fehler noch ein „Kopiert".
+  const [scanCopy, setScanCopy] = useState<"ok" | "failed" | null>(null);
+  const scanCopyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (scanCopyTimer.current) clearTimeout(scanCopyTimer.current);
+  }, []);
+  const copyFromScan = async (value: string) => {
+    let ok = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    setScanCopy(ok ? "ok" : "failed");
+    if (scanCopyTimer.current) clearTimeout(scanCopyTimer.current);
+    scanCopyTimer.current = setTimeout(() => setScanCopy(null), ok ? 2000 : 6000);
+  };
+  const scanCopyStatus = (
+    <p className="sr-only" role="status" aria-live="polite">
+      {scanCopy === "ok" ? t('money.copied') : scanCopy === "failed" ? t('money.copyFailed') : ""}
+    </p>
+  );
+  const scanCopyFailedLine = scanCopy === "failed" && (
+    <p className="text-xs text-fg-muted leading-relaxed">{t('money.copyFailed')}</p>
+  );
+
   const resetScan = () => {
+    if (scanCopyTimer.current) clearTimeout(scanCopyTimer.current);
+    setScanCopy(null);
     setScanResult(null);
     setScanError("");
     setContactAdded(false);
@@ -1389,7 +1423,10 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                       Was hier NICHT passiert: eine Überweisung. Die löst nur
                       eine Bank-App aus. Wir zeigen, was auf dem Code steht, und
                       machen die Felder kopierbar — mehr wäre ein Versprechen,
-                      das wir nicht halten können. */}
+                      das wir nicht halten können.
+
+                      Keine Altersstufe, auch nicht für unseren Spenden-Code:
+                      wer spenden will, darf es (Aras, 2948g; Card 9.6). */}
                   {scanResult.type === "payment" && (
                     <SettingsCard padding="lg" className="space-y-4">
                       <div className="flex items-center gap-4">
@@ -1429,14 +1466,16 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           </div>
                         )}
                       </dl>
+                      {scanCopyStatus}
+                      {scanCopyFailedLine}
                       <div className="flex gap-3">
                         <Button
                           variant="secondary"
-                          onClick={() => { navigator.clipboard.writeText(scanResult.transfer.iban); }}
+                          onClick={() => { void copyFromScan(scanResult.transfer.iban); }}
                           className="flex-1 border border-line"
                         >
-                          <Copy size={18} aria-hidden="true" />
-                          {t('money.copyIbanAria')}
+                          {scanCopy === "ok" ? <Check size={18} aria-hidden="true" /> : <Copy size={18} aria-hidden="true" />}
+                          {scanCopy === "ok" ? t('money.copied') : t('money.copyIbanAria')}
                         </Button>
                         <Button
                           variant="secondary"
@@ -1462,13 +1501,16 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                       <div className="bg-background rounded-xl p-3 text-sm text-fg-muted font-mono break-all max-h-40 overflow-y-auto">
                         {scanResult.raw}
                       </div>
+                      {scanCopyStatus}
+                      {scanCopyFailedLine}
                       <div className="flex gap-3">
                         <Button
                           variant="secondary"
-                          onClick={() => { navigator.clipboard.writeText(scanResult.raw); }}
+                          onClick={() => { void copyFromScan(scanResult.raw); }}
                           className="flex-1 border border-line"
                         >
-                          {t('common.copy')}
+                          {scanCopy === "ok" && <Check size={18} aria-hidden="true" />}
+                          {scanCopy === "ok" ? t('money.copied') : t('common.copy')}
                         </Button>
                         <Button
                           variant="secondary"
