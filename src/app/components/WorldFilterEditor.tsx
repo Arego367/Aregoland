@@ -27,7 +27,7 @@ import {
   broadcastFilterUpsert,
   broadcastFilterRemove,
 } from "@/app/lib/world-sync";
-import { createContentSource, accountWorldFskCap } from "@/app/lib/world-content-source";
+import { createContentSource, accountWorldFskCap, visibleShowIds } from "@/app/lib/world-content-source";
 import type { FskLevel } from "@/app/auth/fsk";
 import type {
   WorldContentType,
@@ -98,7 +98,7 @@ export default function WorldFilterEditor({
   // Eine gewählte Sendung über der Obergrenze (Stufe gesenkt, Hebel gezogen)
   // bleibt gespeichert, wird aber weder gezeigt noch gezählt (2946h) — wie ein
   // FSK-Override über der Obergrenze. Steigt die Obergrenze, ist sie wieder da.
-  const shownShowCount = draft.shows.filter((id) => allShows.some((s) => s.id === id)).length;
+  const shownShowCount = visibleShowIds(draft).length;
   const isNew = !filter.name && draft.createdAt === draft.updatedAt;
 
   const update = <K extends keyof WorldFilter>(key: K, value: WorldFilter[K]) => {

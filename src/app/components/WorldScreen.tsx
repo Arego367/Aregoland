@@ -31,6 +31,7 @@ import { broadcastSettings } from "@/app/lib/world-sync";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { isChildWorldOff } from "@/app/lib/child-lock";
 import { iconFromKey } from "@/app/lib/world-ui";
+import { visibleShowIds } from "@/app/lib/world-content-source";
 import type {
   WorldEntity,
   WorldFilter,
@@ -79,8 +80,14 @@ export default function WorldScreen({
   // Dashboard-Kachel, Start-Bildschirm, Deep-Link). Live über das Welt-Modus- und
   // das FSK-Event (ab FSK 12 verschwindet der Hebel → Welt wieder frei).
   const [worldOff, setWorldOff] = useState(() => isChildWorldOff());
+  // Die Filter-Untertitel zählen nur Sendungen bis zur Welt-Obergrenze (2946k) —
+  // ändert sie sich, muss die Übersicht neu zählen, auch wenn `worldOff` bleibt.
+  const [, setCapVersion] = useState(0);
   useEffect(() => {
-    const refresh = () => setWorldOff(isChildWorldOff());
+    const refresh = () => {
+      setWorldOff(isChildWorldOff());
+      setCapVersion((v) => v + 1);
+    };
     window.addEventListener("aregoland-world-mode-changed", refresh);
     window.addEventListener("aregoland-fsk-updated", refresh);
     return () => {
@@ -482,8 +489,11 @@ function filterSubtitle(filter: WorldFilter, t: (key: string, opts?: Record<stri
   if (filter.categories.length > 0) {
     parts.push(t("world.filterSubtitleCategories", { count: filter.categories.length }));
   }
+  // Gezählt werden nur Sendungen bis zur Welt-Obergrenze — dieselbe Zahl wie im
+  // Editor (2946k). Stehen nur verborgene darin, steht „0 Sendungen" da und
+  // nicht „Alles": der Feed filtert weiter nach ihnen und bleibt leer.
   if (filter.shows.length > 0) {
-    parts.push(t("world.filterSubtitleShows", { count: filter.shows.length }));
+    parts.push(t("world.filterSubtitleShows", { count: visibleShowIds(filter).length }));
   }
   if (parts.length === 0) return t("world.filterSubtitleAll");
   return parts.join(" · ");

@@ -10,6 +10,7 @@
 //   C. Feed und Einzel-Abruf liefern je Konto-Stufe genau, was erlaubt ist;
 //      die ID eines höheren Inhalts ergibt `null`.
 //   D. Die Sendungs-Suche bietet nur Sendungen bis zur Stufe an (2946h).
+//   D2. Übersicht und Editor zählen gewählte Sendungen gleich (2946k).
 //   E. nginx liefert die Stufen-Stücke mit `no-store` aus — ein Gerät, dessen
 //      Stufe sinkt, behält das höhere Stück nicht im HTTP-Cache (2946h).
 //
@@ -102,6 +103,20 @@ for (const [stufe, erwartet] of [[0, ["maus"]], [6, ["logo", "maus", "terra-x"]]
 }
 store.set(STORAGE_KEY, JSON.stringify({ level: 12, method: "account" }));
 ok("D FSK 12: alle 10 Sendungen", source.listShows().length === 10);
+
+// ── D2) Eine Zähl-Regel für Übersicht und Editor ─────────────────────────────
+const { visibleShowIds } = await import("../src/app/lib/world-content-source.ts");
+const talks = { ...leererFilter, source: "ard-zdf", shows: ["markus-lanz", "maybrit-illner", "anne-will"] };
+const gemischt = { ...leererFilter, source: "ard-zdf", shows: ["maus", "tatort"] };
+store.set(STORAGE_KEY, JSON.stringify({ level: 6, method: "account" }));
+ok("D2 FSK 6: Talks zählen 0", visibleShowIds(talks).length === 0);
+ok("D2 FSK 6: Maus + Tatort zählen nur Maus", visibleShowIds(gemischt).join() === "maus");
+store.set(STORAGE_KEY, JSON.stringify({ level: 12, method: "account" }));
+ok("D2 FSK 12: Talks zählen 3", visibleShowIds(talks).length === 3);
+for (const datei of ["components/WorldScreen.tsx", "components/WorldFilterEditor.tsx"]) {
+  const text = readFileSync(path.join(SRC, "app", datei), "utf8");
+  ok(`D2 ${datei} zählt über visibleShowIds`, /visibleShowIds\(/.test(text) && !/filter\.shows\.length \}/.test(text) && !/count: draft\.shows\.length/.test(text));
+}
 
 // ── E) nginx: Stufen-Stücke nie im HTTP-Cache ────────────────────────────────
 const snippet = readFileSync(path.resolve(import.meta.dirname, "../deploy/nginx/snippets/aregoland-api-locations.conf"), "utf8");

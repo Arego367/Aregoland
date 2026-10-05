@@ -168,6 +168,18 @@ class ArdZdfMockSource implements ContentSource {
 }
 
 /**
+ * Die gewählten Sendungen eines Filters, die das Gerät gerade sehen darf — nur
+ * IDs, die `listShows()` der Quelle bis zur Welt-Obergrenze liefert. Eine Sendung
+ * darüber bleibt im Filter gespeichert, wird aber weder gezeigt noch gezählt
+ * (2946h). EINE Regel für Übersicht und Editor, damit beide dieselbe Zahl
+ * nennen (2946k).
+ */
+export function visibleShowIds(filter: WorldFilter): string[] {
+  const allowed = new Set(createContentSource(filter.source).listShows().map((s) => s.id));
+  return filter.shows.filter((id) => allowed.has(id));
+}
+
+/**
  * Factory — gibt den passenden Adapter für die Quelle zurück. Heute kennt
  * sie nur `'ard-zdf'`. Weitere Quellen (z.B. `'kika'`, `'arte-eu'`, freie
  * Schöpfer) werden hier später eingehängt.
