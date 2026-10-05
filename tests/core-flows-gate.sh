@@ -1001,65 +1001,9 @@ bash tests/port-waechter-selftest.sh || phase0_rot $? $LINENO
 # "die Regel taugt nichts, raus damit" gewesen waere.
 bash tests/smoke-tmp-waechter-selftest.sh || phase0_rot $? $LINENO
 
-# Selbsttest der Frontend-Bau-Entscheidung (Aufgabe 1476). Dieselbe Klasse wie
-# die fuenf darueber: reine Rechen-Pruefung mit kleinen Wegwerf-Git-Repos und
-# einer ssh-Attrappe, kein Netz, kein Server, kein Browser.
-#
-# Anlass: Der Frontend-Zweig des Deploys entschied am Datei-Diff EINES Commits.
-# Faellt fuer einen Frontend-Commit der Lauf aus (Kern-Ablauf-Gate rot, auch an
-# fremdem Code), sieht KEIN spaeterer Lauf dessen Dateien mehr — sein eigener
-# Diff enthaelt sie nicht. Belegt am 27./28.08.2026 (Fehler #96): Buendel blieb
-# auf fd9fc66f, Deploy 10107 des reinen Signaling-Commits 070426dd meldete
-# `success` in unter einer Minute, gebaut wurde nichts. Geheilt hat es erst ein
-# spaeterer Commit, der ZUFAELLIG wieder Frontend-Dateien anfasste. Entschieden
-# wird jetzt am wirklich ausgelieferten Stand
-# (.forgejo/scripts/frontend-build-needed.sh) — dieselbe Haertung, die der
-# Signaling-Zweig in Aufgabe 950 bekommen hat.
-#
-# Warum das ins Netz gehoert: Der Fehlerfall ist GRUEN. Kippt die Entscheidung
-# zurueck — Regel umgedreht, `if` wieder an einen Datei-Diff gehaengt, „nein" zum
-# Standard gemacht —, meldet nichts davon etwas; erst der Deploy-Waechter faellt
-# es nach 2 h auf, und der repariert nichts. Die Gegenrichtung zaehlt genauso:
-# entscheidet das Skript bei einem reinen Signaling-Push auf „bauen", laeuft ab
-# dann bei jedem Signaling-Commit ein voller Oberflaechen-Bau mit.
-#
-# Gemessen vor dem Eintragen (39 Faelle je Lauf): 30 Laeufe gegen den heilen
-# Stand -> 30x gruen, 0x falsch-rot, langsamster Lauf 4048 ms.
-#
-# Gegen kaputte Staende (je eine Regel mutiert, danach zurueckgedreht, jeder
-# Mutant 5x, und jeder Mutant VOR dem Lesen des Ergebnisses als im Baum stehend
-# belegt) -> 5/5 rot bei allen 18: `--diff-merges=first-parent` entfernt (ohne
-# den Schalter ist eine Datei, die NUR in einem Zusammenfuehrungs-Commit steht,
-# fuer `git log --name-only` unsichtbar und wuerde nie ausgeliefert — mit einer
-# von Hand aufgeloesten Zusammenfuehrung nachgestellt); Regel umgedreht (grep -v
-# weg); zurueck auf den
-# Datei-Diff EINES Commits; Laengen-Pruefung der Commit-Kennung entschaerft;
-# Urteil invertiert; Praefix ohne Schraegstrich; nur `app` geprueft und `dev`
-# faellt raus; unlesbarer Ziel-Stand wird durchgewunken; Mess-Schritt bekommt
-# eine Bedingung; `id` am Mess-Schritt entfernt; Bau-Schritt haengt an
-# `always()`; Bau-Schritt haengt wieder an `frontend_changed`; Gleichheits-
-# Pruefung des Urteils zu einem Suchmuster gelockert; letzte Zeile zu erster
-# Zeile; ja/nein vertauscht; `pipefail` weg (ssh-Fehler wird verschluckt);
-# Signaling-Abgleich bekommt eine Bedingung; `detect-changes`-Job wieder da.
-#
-# Und einmal gegen die ECHTE Historie, weil erfundene Repos nur eine Form
-# nachstellen: Buendel auf fd9fc66f, Ziel der reine Signaling-Commit 070426dd
-# -> `frontend-bau=ja` (292 offene Dateien ausserhalb signaling-server/), die
-# alte Regel sagte an derselben Stelle `frontend=false`. Buendel auf 08dd8b1c
-# (kein Rueckstand), gleicher Ziel-Commit -> `frontend-bau=nein`, die Ersparnis
-# bleibt also. Nicht im Gate, weil es die Commits dieses Repos voraussetzt.
-#
-# Nicht gefangen — alle fuenf ueber acht Faelle nachgemessen URTEILS-GLEICH
-# (heiler Stand gegen Mutant, Zeile fuer Zeile), sie formen nur die Meldung und
-# sind deshalb kein Loch: `git cat-file`-Schnellweg entfernt (der `git log`
-# darunter scheitert bei einer unbekannten Kennung genauso, auch wenn sie auf
-# einen Blob zeigt); Gleichstands-Schnellweg entfernt (`git log X..X` ist leer);
-# Leer-Bereich-Wache entfernt; Leerzeilen-Filter entfernt; `sort -u` entfernt.
-# Bei den letzten drei faengt die Klammer `$( )` den Fall ab — sie schneidet die
-# Zeilenenden weg, eine reine Leerzeile wird damit zur leeren Zeichenkette und
-# `[ -n … ]` sagt korrekt „nichts ausserhalb". Sie bleiben trotzdem stehen: ohne
-# sie zaehlt die Meldung eine Datei zu viel und benennt den Grund falsch (P14).
-bash tests/frontend-build-needed-selftest.sh || phase0_rot $? $LINENO
+# 2650bz: der Selbsttest der Frontend-Bau-Entscheidung (1476,
+# frontend-build-needed.sh) ist mit ihr gegangen — deploy.yml baut kein
+# Frontend mehr, dev und live kommen ueber den neuen Weg.
 
 # Selbsttest: Gate und Deploy arbeiten an EINEM Stand (Aufgabe 1909). Das Gate
 # loest `origin/main` selbst auf und reicht ihn als Job-Ausgabe weiter; jeder

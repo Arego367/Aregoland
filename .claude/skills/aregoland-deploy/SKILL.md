@@ -35,19 +35,18 @@ Entwickler (lokal) → Forgejo (aregoland/aregoland, Branch: main)
 
 ### Forgejo Actions (deploy.yml)
 
-**Beide Zweige entscheiden am wirklich ausgelieferten Stand, nicht am Datei-Diff eines Commits** (Aufgabe 1476 für die Oberfläche, 950 für Signaling). Den Job `detect-changes` gibt es nicht mehr.
+**deploy.yml baut seit 2650bz kein Frontend mehr.** dev (seit 2716c) und live (app. und die Hauptseite, seit 2650bz) kommen über den neuen Weg: `core.yml` baut, das Signier-Konto signiert, der Empfänger prüft und schwenkt `/srv/aregoland/<dev|live>/current`; nginx liefert von dort, das Signaling liest `/version` aus `/srv/aregoland/<dev|live>/meta`. dev bekommt jede Landung, live nur die Nacht-Auslieferung (CC, 03:00, oder ein Mensch startet sie) — und dort genau das, was der Tester grün gemeldet hat. `/root/Aregoland/dist-app/` bleibt auf dem letzten alten Bau stehen und wird nicht mehr ausgeliefert.
 
-- **Oberflächen-Bau** → der Schritt „Ausgelieferten Stand messen und main holen" läuft bei jedem Push, liest auf dem App-Server `dist-app/build-commit.txt` + `dist-dev/build-commit.txt` und fragt über `.forgejo/scripts/frontend-build-needed.sh`: wurde zwischen diesem Stand und der Spitze von `main` irgendetwas außerhalb `signaling-server/` angefasst? Nur dann wird gebaut (`./restart-frontend.sh all --build-only`), das Bündel zum App-Server übertragen und dort ausgeliefert (`--publish-only`), danach Health-Check. Das Urteil steht als letzte Zeile `frontend-bau=ja|nein` im Log; alles außer einem ausdrücklichen `nein` baut (Doku: `0 App Module.md` 0.51).
-- **Signaling-only Änderung ohne Rückstand** → kein Oberflächen-Bau; der Checkout wird trotzdem auf `main` gehoben.
-- **Signaling-Neustart** → gleiche Bauart: der Schritt „Signaling-Stand abgleichen" läuft bei jedem Push und ruft `./restart-signaling.sh all --if-changed`, das nur bei Abweichung baut und neu startet (Doku: `0 App Module.md` 0.20).
-- **Manueller Trigger (`workflow_dispatch`)** → Job `deploy-manual`: Voll-Redeploy auf dem App-Server (`restart-frontend.sh all` + `restart-signaling.sh all`, ohne Schalter also immer).
+- **Push auf main** → Gate, dann „Fetch the tested state on the app server" (hebt den Checkout, aus dem nginx-Konfiguration und Units kommen), „Align the signaling state" (`./restart-signaling.sh all --if-changed`, baut und startet nur bei Abweichung, `0 App Module.md` 0.20), nginx reload, Health-Check.
+- **Manueller Trigger (`workflow_dispatch`)** → Job `deploy-manual`: Signaling + nginx auf `origin/main` (`restart-signaling.sh all`), ohne Frontend.
+- **Live hängt hinter main?** Das ist so gewollt. Was live läuft: `cat /srv/aregoland/live/meta/version-prod.json`; warum etwas nicht mitging, steht im Nacht-Log der Routine in CC.
 
 Auf dem Server passiert in jedem Fall:
 ```bash
 cd /root/Aregoland
 git fetch origin main
 git reset --hard origin/main
-./restart-frontend.sh   # bzw. ./start.sh bei manual deploy
+./restart-signaling.sh all --if-changed   # Frontend: siehe oben, neuer Weg
 ```
 
 > ⚠️ **NIE `git clean -fdx` auf dem Server.** Das `-x` löscht ALLE git-ignorierten

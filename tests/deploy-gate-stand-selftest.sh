@@ -146,14 +146,14 @@ for i, s in enumerate(schritte):
             nein("%r checkt etwas anderes aus als den geprueften Stand: %s" % (name, roh))
         if "github.sha" in roh:
             nein("%r benutzt github.sha in einem Befehl: %s" % (name, roh))
-        if "frontend-build-needed.sh" in roh and not roh.endswith("frontend-build-needed.sh " + AUSGABE):
-            nein("%r misst gegen etwas anderes als den geprueften Stand: %s" % (name, roh))
 
 anzahl = sum(1 for s in schritte for l in code(s.get("run")) if "git reset --hard " + AUSGABE in l)
-if anzahl >= 3:
+# 2650bz: bis dahin drei (messen, bauen, ausliefern); seit deploy.yml kein
+# Frontend mehr baut, bleibt der eine, der den Checkout des App-Servers hebt.
+if anzahl >= 1:
     ok("%d Checkouts im Job deploy, alle auf dem geprueften Stand" % anzahl)
 else:
-    nein("nur %d Checkouts auf dem geprueften Stand (erwartet mind. 3)" % anzahl)
+    nein("kein Checkout auf dem geprueften Stand (erwartet mind. 1)")
 
 # Beide Schritt-Rumpfe fuer Teil 2 herauslegen. `${{ … }}` ist Workflow-Syntax
 # und fuer bash ein Syntaxfehler — durch einen Platzhalter ersetzt. Der feste

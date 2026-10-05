@@ -4,11 +4,11 @@
 Laeuft in Phase 0 des Kern-Ablauf-Gates: reine Rechen-Pruefung mit erfundenen
 Commit-Listen, kein Netz, kein Server, kein Browser, Bruchteil einer Sekunde.
 
-Warum ueberhaupt: Der Waechter meldet Zustaende, die sonst NIEMAND meldet — ein
-Buendel ohne gruenes Gate, ein Stand, der rueckwaerts ging. Verrutscht eine
-seiner Regeln, schweigt er dort oder meldet ohne Befund, und im Normalfall tut
+Warum ueberhaupt: Der Waechter meldet einen Zustand, den sonst NIEMAND meldet —
+einen Live-Stand, der rueckwaerts ging. Verrutscht eine seiner Regeln, schweigt er dort oder meldet ohne Befund, und im Normalfall tut
 er nichts, man sieht es ihm also nicht an. Den Rueckstand meldet er seit 2459a
-nicht mehr (das tut CC); dass das so bleibt, haelt der Abschnitt dazu fest.
+nicht mehr (das tut CC), die Deckung (1284c) seit 2650bz nicht mehr; dass das
+so bleibt, halten die Abschnitte dazu fest.
 
 Von Hand:  python3 tests/deploy-watchdog-selftest.py
 """
@@ -85,6 +85,10 @@ for text, warum in [
     except w.NichtMessbar:
         pruefe("%s → NichtMessbar" % warum, True)
 
+def jetzt():
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
 # ── Doppel-Meldungs-Sperre (report-failure.py, Schalter REPORT_ONLY_NEW) ─────
 # Ohne diesen Schalter haengt der Melder bei einem schon offenen Ticket einen
 # Kommentar an. Fuer einen Melder, der alle 30 Minuten laeuft, waere das fatal:
@@ -105,7 +109,7 @@ def lauf_mit_offenem_ticket(nur_neu):
     # darum beides — sonst misst dieser Fall gar nicht mehr den Schalter,
     # sondern die neue Kennung, und die hat ihren eigenen Test
     # (report-failure-outdated.smoke.mjs).
-    titel = "[Deploy-Failure] Delivered state without a green gate"
+    titel = "[Deploy-Failure] The delivered state jumped back"
     marke = melden.kennung_marke(melden.fehler_kennung(titel, "x"))
     frisch = (datetime.datetime.now(datetime.timezone.utc)
               - datetime.timedelta(hours=2)).isoformat().replace("+00:00", "Z")
@@ -437,31 +441,6 @@ TIP_ROT = "4" * 40
 GELIEFERT_ROT = "5" * 40
 
 
-# Lauf-ID (`github.run_id`, `/actions/runs`) und Lauf-Nummer (`run_number` der
-# Jobs in `/actions/tasks`) sind in Forgejo zweierlei (2462). Die Attrappen
-# halten sie darum auseinander: Nummer = ID + VERSATZ.
-VERSATZ = 1000
-EINZEL_LAUF = re.compile(r"/actions/runs/(\d+)$")
-
-
-def einzel_lauf(url):
-    """Antwort auf `/actions/runs/<id>` — oder None, wenn url das nicht ist."""
-    treffer = EINZEL_LAUF.search(url)
-    if not treffer:
-        return None
-    n = int(treffer.group(1))
-    return 200, json.dumps({"id": n, "index_in_repo": n + VERSATZ})
-
-
-def lauf(lauf_id, zustand, sha="a" * 40, started=None):
-    return {"id": lauf_id, "workflow_id": "deploy.yml", "commit_sha": sha,
-            "status": zustand, "started": started or "1970-01-01T00:00:00Z"}
-
-
-UEBERHOLT = {"outdated": "success", "core-flows-gate": "skipped",
-             "deploy": "skipped", "deploy-manual": "skipped"}
-
-
 def rueckstand_lauf():
     def falsches_request(methode, url, token, payload=None):
         if methode == "POST":
@@ -470,17 +449,15 @@ def rueckstand_lauf():
             return 200, '{"commit": {"id": "%s"}}' % TIP_ROT
         if "/commits?" in url:
             return 200, json.dumps([
-                {"sha": TIP_ROT, "created": (w.jetzt() - datetime.timedelta(hours=9)).isoformat(),
+                {"sha": TIP_ROT, "created": (jetzt() - datetime.timedelta(hours=9)).isoformat(),
                  "files": [{"filename": "src/app/App.tsx"}]},
-                {"sha": GELIEFERT_ROT, "created": (w.jetzt() - datetime.timedelta(hours=10)).isoformat(),
+                {"sha": GELIEFERT_ROT, "created": (jetzt() - datetime.timedelta(hours=10)).isoformat(),
                  "files": [{"filename": "src/app/App.tsx"}]}])
-        if "/actions/runs" in url or "/actions/tasks" in url:
-            return 200, '{"workflow_runs": []}'
         return 200, "[]"
 
     pfad = messung("frontend app %s\nfrontend dev %s\n"
                    "signaling aregoland-signaling server.js %s\n" % (GELIEFERT_ROT, GELIEFERT_ROT, BLOB))
-    ziele = [messung(""), messung("")]
+    ziele = [messung("")]
     for d in ziele:
         os.remove(d)
     melden.request = falsches_request
@@ -499,201 +476,32 @@ pruefe("main(): neun Stunden Rueckstand → KEINE Meldung von hier (CC meldet ih
        rc == 0 and geschrieben == [])
 pruefe("das Rueckstands-Ticket gibt es im Skript nicht mehr",
        not hasattr(w, "TITEL_STILLSTAND") and not hasattr(w, "an_ursache_haengen"))
-pruefe("jede Meldung des Waechters traegt ihre Pruef-Kennung",
-       w.ID_UNGEPRUEFT == "deploy-watchdog/coverage" and w.ID_RUECKWAERTS == "deploy-watchdog/jumped-back")
+pruefe("die Meldung des Waechters traegt ihre Pruef-Kennung",
+       w.ID_RUECKWAERTS == "deploy-watchdog/jumped-back")
 
-# ── Deckung: lief das Ausgelieferte durch ein gruenes Gate? (1284c) ─────────
+# ── Keine Deckung mehr (2650bz) ─────────────────────────────────────────────
+# Die Deckung (1284c) beurteilte ein von deploy.yml gebautes Buendel am Gate
+# seines Laufs. Seit 2650bz baut kein deploy.yml-Lauf mehr ein Buendel; live
+# kommt ueber den Empfaenger (Signatur) mit der gruenen Menge der naechtlichen
+# Routine. Kaeme die Pruefung zurueck, urteilte sie ueber Laeufe, die nichts
+# mehr bauen.
 print()
-print("Deckung (ausgeliefertes Buendel gegen die Jobs seines Laufs):")
-
-GATE_GRUEN = {"outdated": "success", "core-flows-gate": "success",
-              "deploy": "success", "deploy-manual": "skipped"}
-GATE_ROT = {"outdated": "success", "core-flows-gate": "failure",
-            "deploy": "skipped", "deploy-manual": "skipped"}
-HAND = {"outdated": "skipped", "core-flows-gate": "skipped",
-        "deploy": "skipped", "deploy-manual": "success"}
-jobs_d = {50: GATE_GRUEN, 51: GATE_ROT, 52: HAND, 53: UEBERHOLT}.get
-nie = lambda: (_ for _ in ()).throw(AssertionError("Commit-Frage ohne Not"))  # noqa: E731
-
-pruefe("Lauf-Nummer da, Gate gruen → gedeckt, ohne den Commit zu fragen",
-       w.deckung_urteil(50, jobs_d, nie)[0] == "gedeckt")
-pruefe("Hand-Weg deploy-manual → erkannt, nicht als ungeprueft",
-       w.deckung_urteil(52, jobs_d, nie)[0] == "hand")
-pruefe("Gate des bauenden Laufs rot → ungeprueft",
-       w.deckung_urteil(51, jobs_d, nie)[0] == "ungeprueft")
-pruefe("Gate des bauenden Laufs uebersprungen → ungeprueft",
-       w.deckung_urteil(53, jobs_d, nie)[0] == "ungeprueft")
-pruefe("Jobs des Laufs nicht lesbar → unbekannt, nichts behauptet",
-       w.deckung_urteil(99, jobs_d, nie)[0] == "unbekannt")
-pruefe("keine Nummer, Lauf auf dem Commit mit gruenem Gate → gedeckt (Uebergang)",
-       w.deckung_urteil(None, jobs_d, lambda: [lauf(51, "failure"), lauf(50, "success")])[0]
-       == "gedeckt")
-pruefe("keine Nummer, Laeufe auf dem Commit, keiner mit gruenem Gate → ungeprueft",
-       w.deckung_urteil(None, jobs_d, lambda: [lauf(51, "failure"), lauf(53, "success")])[0]
-       == "ungeprueft")
-pruefe("keine Nummer, kein Lauf im Fenster → unbekannt (Uebergang, nicht melden)",
-       w.deckung_urteil(None, jobs_d, lambda: [])[0] == "unbekannt")
-pruefe("keine Nummer, Lauf-Liste nicht lesbar → unbekannt",
-       w.deckung_urteil(None, jobs_d, lambda: None)[0] == "unbekannt")
-
-ts = w.laeufe_lesen(messung("frontend app %s\nfrontend-lauf app 5380\n"
-                            "frontend-lauf dev unbekannt\n" % ("a" * 40)))
-pruefe("frontend-lauf-Zeilen werden gelesen, 'unbekannt' wird None",
-       ts == {"app": 5380, "dev": None})
-pruefe("Messung ohne frontend-lauf-Zeilen bleibt lesbar (aelterer Server)",
-       w.laeufe_lesen(messung("frontend app %s\n" % ("a" * 40))) == {})
-
-# Die Namen, an denen das Urteil haengt, stehen wirklich dort, wo sie geschrieben
-# werden. Benennt jemand den Job um oder laesst die Datei weg, schweigt die
-# Gegenprobe sonst still ("unbekannt") oder meldet jeden Hand-Deploy.
-with open(os.path.join(WURZEL, ".forgejo", "workflows", "deploy.yml"), encoding="utf-8") as f:
-    deploy_yml = f.read()
+print("Keine Deckung mehr, die Messung liest den Live-Empfaenger (2650bz):")
+pruefe("die Deckungs-Pruefung gibt es im Skript nicht mehr",
+       not any(hasattr(w, n) for n in ("deckung_urteil", "deckung_pruefen", "deckung_text",
+                                       "TITEL_UNGEPRUEFT", "ID_UNGEPRUEFT", "laeufe_lesen",
+                                       "jobs_leser", "stunden_schwelle")))
 with open(os.path.join(WURZEL, ".forgejo", "scripts", "deploy-watchdog-measure.sh"),
           encoding="utf-8") as f:
     mess_sh = f.read()
-pruefe("Job-Namen des Urteils stehen als Jobs in deploy.yml",
-       re.search(r"^  %s:$" % re.escape(w.JOB_GATE), deploy_yml, re.M) is not None
-       and re.search(r"^  %s:$" % re.escape(w.JOB_HAND), deploy_yml, re.M) is not None)
-# 2716c: deploy.yml baut nur noch live (dist-app); dev kommt ueber den neuen Weg.
-pruefe("beide Bau-Wege in deploy.yml schreiben build-run.txt mit der Lauf-Nummer",
-       deploy_yml.count('echo "${{ github.run_id }}" > "dist-app/build-run.txt"') == 2)
-pruefe("die Messung liest build-run.txt und gibt frontend-lauf aus",
-       "build-run.txt" in mess_sh and "frontend-lauf $ziel" in mess_sh)
-# S8: die Lauf-Nummer darf nicht ins OTA-Buendel geraten — sie wird erst NACH
-# restart-frontend.sh geschrieben, das das Buendel schnuert.
-bau = deploy_yml[deploy_yml.index("./restart-frontend.sh prod --build-only"):]
-pruefe("build-run.txt entsteht erst nach dem Bau (nicht im nachbaubaren Buendel)",
-       bau.index("build-run.txt") < bau.index("tar -czf /tmp/aregoland-dist.tgz"))
-# 2465: Ausgang 90 (OTA-Buendel/SHA256SUMS unsigniert) heisst auf BEIDEN Wegen:
-# nicht ausliefern (S7, S8, S12). Das Skript selbst haelt vor dem Einschwenken an
-# (tests/unsigned-delivery-selftest.sh); hier steht, dass die Aufrufer ein
-# unsigniertes Buendel weder uebertragen noch als ausgeliefert beschriften.
-bau_schritt = bau[:bau.index("- name: Transfer the bundle to the app server")]
-nach_90 = bau_schritt[bau_schritt.index("if [ $rc -eq 90 ]; then"):]
-pruefe("Push-Weg: Ausgang 90 endet den Bau-Block vor Lauf-Nummer und Archiv",
-       "exit 90" in nach_90[:nach_90.index("fi")]
-       and bau_schritt.index("if [ $rc -eq 90 ]; then") < bau_schritt.index("build-run.txt")
-       and bau_schritt.index("if [ $rc -eq 90 ]; then") < bau_schritt.index("tar -czf /tmp/aregoland-dist.tgz"))
-bau_ganz = deploy_yml[deploy_yml.index("- name: Build both frontends on the build server"):
-                      deploy_yml.index("- name: Transfer the bundle to the app server")]
-pruefe("Push-Weg: ein altes Archiv wird vor dem Bau weggeraeumt",
-       "rm -f /tmp/aregoland-dist.tgz" in bau_ganz
-       and bau_ganz.index("rm -f /tmp/aregoland-dist.tgz") < bau_ganz.index("./restart-frontend.sh prod --build-only"))
-pruefe("Push-Weg: der Schritt meldet 90 als Ausgabe ota_unsigniert",
-       'echo "ota_unsigniert=1" >> "$GITHUB_OUTPUT"' in bau_schritt)
-for schritt in ("Transfer the bundle to the app server", "Publish on the app server"):
-    kopf = bau[bau.index("- name: " + schritt):]
-    kopf = kopf[:kopf.index("run: |")]
-    pruefe("Push-Weg: '%s' laeuft nicht bei unsigniertem Bau" % schritt,
-           "steps.bauen.outputs.ota_unsigniert != '1'" in kopf)
-pruefe("Push-Weg: der Schritt `ota` meldet unsigniert und endet rot",
-       "if: steps.bauen.outputs.ota_unsigniert == '1'" in bau)
-hand = deploy_yml[deploy_yml.index("./restart-frontend.sh prod ||"):]
-pruefe("auch der Hand-Weg schreibt sie erst nach restart-frontend.sh",
-       "build-run.txt" in hand[:hand.index("restart-signaling.sh all")])
-# 2465: nach Ausgang 90 hat der Hand-Weg NICHT ausgeliefert — dist-* gehoeren
-# einem frueheren Lauf und bekommen keine Lauf-Nummer dieses Laufs.
-hand_vor_signaling = hand[:hand.index("restart-signaling.sh all")]
-pruefe("Hand-Weg: build-run.txt nur, wenn nicht unsigniert",
-       re.search(r'if \[ \$ota_unsigniert -eq 0 \]; then\s+'
-                 r'echo "\$\{\{ github\.run_id \}\}" > "dist-app/build-run\.txt"',
-                 hand_vor_signaling) is not None)
-
-
-def deckung_lauf(mess_extra, tasks, laeufe_liste, commit_alt_h=3, unter_nummer=None,
-                 lauf_lesbar=True):
-    """tasks: {Lauf-ID: Jobs} — sie stehen unter der Nummer ID + VERSATZ.
-    unter_nummer: {Lauf-Nummer: Jobs}, roh, fuer die Verwechslungs-Probe."""
-    unter_nummer = unter_nummer or {}
-
-    def falsches_request(methode, url, token, payload=None):
-        if methode == "POST":
-            return 201, "{}"
-        if "/branches/" in url:
-            return 200, '{"commit": {"id": "%s"}}' % GELIEFERT_ROT
-        if "/commits?" in url:
-            return 200, json.dumps([{"sha": GELIEFERT_ROT, "created": (
-                w.jetzt() - datetime.timedelta(hours=commit_alt_h)).isoformat(),
-                "files": [{"filename": "src/app/App.tsx"}]}])
-        if "/contents/signaling-server" in url:
-            return 200, '[{"name": "server.js", "type": "file", "sha": "%s"}]' % BLOB
-        if einzel_lauf(url):
-            return einzel_lauf(url) if lauf_lesbar else (404, None)
-        if "/actions/runs" in url:
-            return 200, json.dumps({"workflow_runs": laeufe_liste})
-        if "/actions/tasks" in url:
-            return 200, json.dumps({"workflow_runs": [
-                {"run_number": r + VERSATZ, "name": n, "status": st}
-                for r, jobs in tasks.items() for n, st in jobs.items()] + [
-                {"run_number": r, "name": n, "status": st}
-                for r, jobs in unter_nummer.items() for n, st in jobs.items()]})
-        return 200, "[]"
-
-    pfad = messung("frontend app %s\nfrontend dev %s\n%s"
-                   "signaling aregoland-signaling server.js %s\n"
-                   % (GELIEFERT_ROT, GELIEFERT_ROT, mess_extra, BLOB))
-    gate_ziel = messung("")
-    os.remove(gate_ziel)
-    melden.request = falsches_request
-    alte_argv = sys.argv
-    try:
-        sys.argv = ["deploy-watchdog.py", pfad, gate_ziel]
-        rc = w.main()
-    finally:
-        melden.request = echtes_request
-        sys.argv = alte_argv
-    inhalt = None
-    if os.path.exists(gate_ziel):
-        with open(gate_ziel, encoding="utf-8") as f:
-            inhalt = json.load(f)
-    return rc, inhalt
-
-
-MIT_NUMMER = "frontend-lauf app 60\nfrontend-lauf dev 60\n"
-rc, meldung = deckung_lauf(MIT_NUMMER, {60: GATE_GRUEN}, [])
-pruefe("main(): gedecktes Buendel → keine Meldung", rc == 0 and meldung is None)
-rc, meldung = deckung_lauf(MIT_NUMMER, {60: HAND}, [])
-pruefe("main(): Hand-Weg → keine Meldung", rc == 0 and meldung is None)
-rc, meldung = deckung_lauf(MIT_NUMMER, {60: GATE_ROT}, [])
-pruefe("main(): Gate des bauenden Laufs rot → Meldung mit eigenem Titel",
-       rc == 0 and meldung is not None and meldung["title"] == w.TITEL_UNGEPRUEFT)
-pruefe("die Meldung nennt Kanaele, Commit und Lauf",
-       meldung and "`app + dev`" in meldung["body"] and GELIEFERT_ROT[:12] in meldung["body"]
-       and "`60`" in meldung["body"])
-# 2490: ohne `**Cause:**`-Zeile zaehlte jede Meldung unter „nicht ablesbar".
-befund = melden.befund_mit_schluesseln(
-    melden.rote_pruefungen(meldung["body"], meldung["title"], meldung["id"]),
-    meldung["title"], meldung["id"]) if meldung else {}
-pruefe("der Leser nennt die rote Pruefung der Meldung (nicht „nicht ablesbar“)",
-       befund.get("lesbar") is True
-       and befund["pruefungen"][0]["pruefung"] == w.ID_UNGEPRUEFT
-       and "whose gate" in (befund["pruefungen"][0]["zusicherung"] or ""))
-pruefe("ihr Zaehl-Schluessel traegt weder Commit noch Laufnummer",
-       befund.get("pruefungen") and GELIEFERT_ROT[:8] not in befund["pruefungen"][0]["schluessel"]
-       and "60" not in befund["pruefungen"][0]["schluessel"])
-rc, meldung = deckung_lauf(MIT_NUMMER, {60: GATE_ROT}, [], commit_alt_h=0.5)
-pruefe("main(): unter der Schwelle → keine Meldung", rc == 0 and meldung is None)
-rc, meldung = deckung_lauf("", {70: UEBERHOLT},
-                           [lauf(70, "success", sha=GELIEFERT_ROT)])
-pruefe("main(): keine Nummer, einziger Lauf auf dem Commit hat kein gruenes Gate → Meldung",
-       meldung is not None)
-rc, meldung = deckung_lauf("", {}, [])
-pruefe("main(): keine Nummer, kein Lauf bekannt → keine Meldung (Uebergang)",
-       rc == 0 and meldung is None)
-# 2462: build-run.txt traegt die Lauf-ID; unter derselben Zahl als Lauf-NUMMER
-# steht ein fremder Lauf ohne Gate. Gelesen werden muessen die Jobs des Laufs.
-rc, meldung = deckung_lauf(MIT_NUMMER, {60: GATE_GRUEN}, [],
-                           unter_nummer={60: {"waechter": "success"}})
-pruefe("main(): Lauf-ID ≠ Lauf-Nummer, Gate des bauenden Laufs gruen → keine Meldung",
-       rc == 0 and meldung is None)
-rc, meldung = deckung_lauf(MIT_NUMMER, {60: GATE_ROT}, [],
-                           unter_nummer={60: GATE_GRUEN})
-pruefe("GEGENRICHTUNG: Gate des bauenden Laufs rot, fremder Lauf unter seiner ID gruen → Meldung",
-       rc == 0 and meldung is not None and meldung["title"] == w.TITEL_UNGEPRUEFT)
-rc, meldung = deckung_lauf(MIT_NUMMER, {60: GATE_ROT}, [], lauf_lesbar=False,
-                           unter_nummer={60: GATE_ROT})
-pruefe("Lauf-ID nicht in eine Nummer uebersetzbar → keine Meldung (nichts behauptet)",
-       rc == 0 and meldung is None)
+pruefe("die Messung liest den Live-Commit aus dem Empfaenger-Ordner",
+       "/srv/aregoland/live/current/build-commit.txt" in mess_sh
+       and 'echo "frontend app ' in mess_sh)
+pruefe("die Messung liest den vorigen Stand aus dem Log des Empfaengers",
+       "/srv/aregoland/live/meta/known-commits-prod.log" in mess_sh
+       and 'echo "frontend-vorher app ' in mess_sh)
+pruefe("die Messung gibt keine frontend-lauf-Zeile mehr aus",
+       "echo \"frontend-lauf" not in mess_sh)
 
 # ── Zeuge: geht der ausgelieferte Stand nur vorwaerts? (1284k) ─────────────
 # Karte 0.19 sichert zu, dass ein spaeterer Lauf nie einen aelteren Stand
@@ -749,16 +557,6 @@ pruefe("frontend-vorher-Zeilen werden gelesen, 'unbekannt' wird None",
 pruefe("Messung ohne frontend-vorher-Zeilen bleibt lesbar (aelterer App-Server)",
        w.vorherige_lesen(messung("frontend app %s\n" % R_NEU)) == {})
 
-# Der vorige Stand kommt aus dem Log, das restart-frontend.sh fortschreibt.
-# Benennt jemand dort Ordner oder Datei um, misst der Zeuge still nichts mehr.
-with open(os.path.join(WURZEL, "restart-frontend.sh"), encoding="utf-8") as f:
-    rf = f.read()
-pruefe("das Known-Commits-Log heisst in restart-frontend.sh so, wie die Messung es sucht",
-       'signaling_data="$SCRIPT_DIR/signaling-server/data"' in rf
-       and 'known-commits-$signaling_id.log' in rf
-       and 'app) signaling_id="prod"' in rf)
-pruefe("die Messung liest genau dieses Log und gibt frontend-vorher aus",
-       "known-commits-prod.log" in mess_sh and "frontend-vorher $ziel" in mess_sh)
 
 
 def richtungs_lauf(mess_extra, tip=None):
@@ -772,27 +570,22 @@ def richtungs_lauf(mess_extra, tip=None):
             return 200, '{"commit": {"id": "%s"}}' % TIP_ROT
         if "/commits?" in url:
             return 200, json.dumps([
-                {"sha": TIP_ROT, "created": w.jetzt().isoformat(),
+                {"sha": TIP_ROT, "created": jetzt().isoformat(),
                  "files": [{"filename": "src/app/App.tsx"}]},
                 {"sha": GELIEFERT_ROT, "created": (
-                    w.jetzt() - datetime.timedelta(hours=1)).isoformat(),
+                    jetzt() - datetime.timedelta(hours=1)).isoformat(),
                  "files": [{"filename": "src/app/App.tsx"}]}])
-        if "/contents/signaling-server" in url:
-            return 200, '[{"name": "server.js", "type": "file", "sha": "%s"}]' % BLOB
-        if "/actions/runs" in url or "/actions/tasks" in url:
-            return 200, '{"workflow_runs": []}'
         return 200, "[]"
 
     pfad = messung("frontend app %s\nfrontend dev %s\n%s"
                    "signaling aregoland-signaling server.js %s\n"
                    % (tip, tip, mess_extra, BLOB))
-    gate_ziel, rueck_ziel = messung(""), messung("")
-    for d in (gate_ziel, rueck_ziel):
-        os.remove(d)
+    rueck_ziel = messung("")
+    os.remove(rueck_ziel)
     melden.request = falsches_request
     alte_argv = sys.argv
     try:
-        sys.argv = ["deploy-watchdog.py", pfad, gate_ziel, rueck_ziel]
+        sys.argv = ["deploy-watchdog.py", pfad, rueck_ziel]
         rc = w.main()
     finally:
         melden.request = echtes_request
@@ -816,11 +609,10 @@ pruefe("main(): Messung ohne vorigen Stand → keine Meldung", rc == 0 and meldu
 
 # 2489: /tmp ueberlebt den Job (Runner im Host-Modus). Eine Meldungs-Datei aus
 # einem frueheren Lauf muss weg sein, bevor die Skripte laufen — sonst schickt
-# der Schritt einen alten Befund, obwohl der Lauf selbst `covered` misst.
+# der Schritt einen alten Befund, obwohl der Lauf selbst nichts mehr findet.
 text = open(WORKFLOW, encoding="utf-8").read()
 erster_aufruf = text.find("python3 -B .forgejo/scripts/worktree-foreign.py")
-for datei in ("/tmp/issue-arbeitsordner.json", "/tmp/issue-gate.json",
-              "/tmp/issue-rueck.json"):
+for datei in ("/tmp/issue-arbeitsordner.json", "/tmp/issue-rueck.json"):
     zeile = next((z for z in text.split("\n")
                   if z.strip().startswith("rm -f") and datei in z.split()), None)
     pruefe("Workflow raeumt %s vor den Skripten weg" % datei,

@@ -1,10 +1,14 @@
 name: Deploy dev.aregoland.eu + app.aregoland.eu
 
-# Beide Channels — dev. (Test, signaling-dev:3002) und app. (Live, signaling-prod:3001) —
-# werden bei jedem Push auf main automatisch deployt. Seit 2716c baut dieser Lauf das
-# Frontend nur noch nach dist-app/ (live); dev bekommt sein Frontend über den neuen Weg
-# (core.yml → Signier-Konto → Empfänger, /srv/aregoland/dev/current). Signaling-Container
-# :dev und :app werden bei Signaling-Server-Aenderungen weiter beide neu gestartet.
+# Bei jedem Push auf main: Gate, dann Signaling (beide Container, nur bei einer
+# Abweichung neu gestartet), nginx und der Gesundheits-Check. EIN FRONTEND BAUT
+# DIESER LAUF NICHT MEHR. dev kommt seit 2716c, live (app. und die Hauptseite) seit
+# 2650bz über den neuen Weg (core.yml → Signier-Konto → Empfänger,
+# /srv/aregoland/<dev|live>/current): dev bei jeder Landung, live nur in der
+# Nacht-Auslieferung (CC, 03:00), und dort genau das, was der Tester grün meldete.
+#
+# Die Absätze darunter sind Geschichte: live ging von 1262 bis 2650bz im
+# Gleichschritt mit main.
 #
 # Historisch (vor 1262): app. lief nur per Tag prod-YYYY-MM-DD und Aras-Hand-Trigger.
 # Aras-Entscheidung 2026-05-20: Tester-Basis ist klein und persoenlich bekannt — der
@@ -21,11 +25,11 @@ concurrency:
   group: deploy-aregoland
   cancel-in-progress: false
 
-# KEIN `detect-changes`-JOB MEHR (Aufgabe 1476). Beide Zweige — Oberflaeche wie
-# Signaling — entscheiden inzwischen am WIRKLICH AUSGELIEFERTEN Stand auf dem
-# App-Server, nicht am Datei-Diff EINES Commits:
-#   Oberflaeche  Schritt „Ausgelieferten Stand messen…" → frontend-build-needed.sh
-#   Signaling    Schritt „Signaling-Stand abgleichen…"  → restart-signaling.sh --if-changed
+# KEIN `detect-changes`-JOB MEHR (Aufgabe 1476). Signaling entscheidet am
+# WIRKLICH AUSGELIEFERTEN Stand auf dem App-Server, nicht am Datei-Diff EINES
+# Commits (Schritt „Align the signaling state" → restart-signaling.sh
+# --if-changed). Die Oberflaeche tat das bis 2650bz ebenso
+# (frontend-build-needed.sh); seitdem baut dieser Lauf keine mehr.
 # Warum der Diff weg musste: scheitert der Lauf eines Commits (Kern-Ablauf-Gate
 # rot, auch an fremdem Code), sieht KEIN spaeterer Lauf dessen Dateien mehr —
 # sein eigener Diff enthaelt sie nicht. Fuer Signaling war das Aufgabe 950, fuer
@@ -588,222 +592,33 @@ jobs:
             python3 .forgejo/scripts/report-failure.py /tmp/issue-arbeitsordner.json
           fi
 
-      # ── Braucht die Oberflaeche einen Bau? Entschieden am AUSGELIEFERTEN Stand ──
+      # 2650bz — THIS WORKFLOW NO LONGER BUILDS OR DELIVERS A FRONTEND. Live
+      # (app. and the main site) comes over the new path like dev since 2716c:
+      # core.yml builds, the signer signs, the receiver checks and switches
+      # /srv/aregoland/live/current — and only the nightly live (CC, 03:00, or a
+      # human's start) asks for it, with exactly the Tester-green set (plan
+      # 2650m 3.2). Building live here on every push would ship what no Tester
+      # has seen. Gone with it: the frontend build on the build server, the
+      # transfer, the swap into dist-app/, the Nest step (Nest rides in the
+      # signed bundle since 2650cc) and the unsigned-bundle report.
       #
-      # Aufgabe 1476. Vorher entschied das der Datei-Diff EINES Commits
-      # (`git diff HEAD~1 HEAD` im inzwischen entfernten Job `detect-changes`).
-      # Faellt fuer einen Frontend-Commit der Lauf aus (Kern-Ablauf-Gate rot,
-      # auch an fremdem Code), sieht KEIN spaeterer Lauf dessen Dateien mehr —
-      # sein eigener Diff enthaelt sie nicht. Das Buendel blieb dann stehen,
-      # waehrend jeder folgende Lauf `success` meldete, weil der Bau-Schritt gar
-      # nicht erst anlief (Fehler #96: Deploy 10107 gruen in unter einer Minute,
-      # /version zwei Commits zurueck). Genau die Falle, die der Signaling-Zweig
-      # in Aufgabe 950 losgeworden ist.
-      #
-      # Dieser Schritt laeuft darum bei JEDEM Push und fragt auf dem App-Server:
-      # was liegt dort wirklich (`dist-<ziel>/build-commit.txt`), und wurde
-      # zwischen diesem Stand und dem vom Gate geprueften Stand irgendetwas
-      # ausserhalb `signaling-server/` angefasst? Das Urteil faellt
-      # `.forgejo/scripts/frontend-build-needed.sh` (dort die volle Begruendung,
-      # lokal pruefbar ueber tests/frontend-build-needed-selftest.sh).
-      #
-      # Die Ersparnis bleibt: ein reiner Signaling-Push baut die Oberflaeche
-      # weiterhin NICHT neu — nur ein Rueckstand loest den Bau jetzt auch dann
-      # aus, wenn dieser eine Commit keine Frontend-Datei anfasst.
-      #
-      # Der Schritt macht in einem Zug auch das, was frueher „Pull main
-      # (signaling-only change)" tat: den Checkout des App-Servers auf den
-      # geprueften Stand heben. Der Signaling-Abgleich weiter unten vergleicht gegen
-      # genau diesen Checkout und braucht ihn aktuell — und die Entscheidung hier
-      # ebenso. Die uebertragenen `dist-incoming-*/` sind ungetrackt und
-      # ueberleben den Reset, `dist-*/build-commit.txt` auch.
-      - name: Measure the delivered state and fetch main
+      # What stays is the reset of the app server's checkout onto the tested
+      # state: nginx reads its config from there (/etc/nginx/sites-enabled
+      # links into it) and restart-signaling.sh installs the units from it.
+      - name: Fetch the tested state on the app server
         id: stand
         run: |
-          set -euo pipefail
-          MESSUNG="${RUNNER_TEMP:-/tmp}/frontend-stand.txt"
           ~/.ssh/dssh \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               exec 9>/root/.aregoland-build.lock
               echo "[build-lock] waiting for the shared build lock…"
               flock -w 5400 9 || { echo "[build-lock] lock not obtained after 5400s (/root/.aregoland-build.lock)."; if flock -n 8 8>>/root/.aregoland-build.lock; then echo "[build-lock] Re-measured: the lock is free NOW — the holder has only just let go, the holder file no longer holds."; else echo "[build-lock] Re-measured: the lock is held. Last entry of the holder file (a statement, not a measurement):"; cat /root/.aregoland-build.owner 2>/dev/null || echo "[build-lock] (no holder file)"; echo "[build-lock] Processes with the lock file open (holder, waiters and this run, pid $$):"; command -v fuser >/dev/null && fuser -v /root/.aregoland-build.lock 2>&1; fi; exit 1; }
-              { echo "[build-lock] Holder: deploy.yml measure state, since $(date -Is), pid $$"; echo "[build-lock] Holds only as long as flock -n 9 9>/root/.aregoland-build.lock fails. If the grab succeeds, the lock is free — whatever stands here and however old the lock file is. Never delete the lock file."; } > /root/.aregoland-build.owner || true
+              { echo "[build-lock] Holder: deploy.yml fetch state, since $(date -Is), pid $$"; echo "[build-lock] Holds only as long as flock -n 9 9>/root/.aregoland-build.lock fails. If the grab succeeds, the lock is free — whatever stands here and however old the lock file is. Never delete the lock file."; } > /root/.aregoland-build.owner || true
               set -e
               cd /root/Aregoland
               timeout 300 git fetch origin main
               timeout 300 git reset --hard ${{ needs.core-flows-gate.outputs.stand }}
               echo "[deploy-stand] App-Server: $(git rev-parse HEAD)"
-              bash .forgejo/scripts/frontend-build-needed.sh ${{ needs.core-flows-gate.outputs.stand }}
-            ' | tee "$MESSUNG"
-          # NUR ein ausdrueckliches „nein" ueberspringt den Bau. Fehlt die Zeile
-          # oder ist sie zerschossen, wird gebaut: ein Bau zu viel kostet ~90 s,
-          # ein Bau zu wenig laesst main unausgeliefert liegen, waehrend alles
-          # gruen meldet. (Ein Fehler der Gegenseite kommt hier gar nicht erst an
-          # — `set -o pipefail` faerbt den Schritt dann rot.)
-          #
-          # Gelesen wird die LETZTE Zeile und auf Gleichheit geprueft, nicht
-          # irgendeine Zeile per Suchmuster: das Skript sagt genau das zu, und so
-          # kann weder eine Diagnose-Zeile, die zufaellig so aussieht, noch etwas
-          # spaeter Angehaengtes das Urteil kapern. Steht dort etwas anderes,
-          # heisst es „bauen" — die sichere Richtung.
-          if [ "$(tail -n 1 "$MESSUNG")" = 'frontend-build=no' ]; then
-            echo "bauen=false" >> "$GITHUB_OUTPUT"
-            echo "→ The delivered bundle is at the tested state — frontend build skipped."
-          else
-            echo "bauen=true" >> "$GITHUB_OUTPUT"
-            echo "→ Frontend build runs."
-          fi
-
-      # Bauen auf dem BAU-Server. Erzeugt dist-app/ (seit 2716c nur live) samt OTA-/Shell-
-      # Bundle und version.json, ruehrt aber weder nginx noch das Signaling-Volume
-      # an — beides gehoert dem App-Server (--build-only).
-      #
-      # 900 s gegen 91 s gemessenen p95 (112 Laeufe, Faktor ~10). Das Archiv
-      # bekommt seine eigene Schranke, weil auch tar auf einer vollen Platte
-      # unbegrenzt haengen kann — und es laeuft noch unter dem Lock.
-      - name: Build both frontends on the build server
-        id: bauen
-        if: steps.stand.outputs.bauen == 'true'
-        run: |
-          rc=0
-          ~/.ssh/dssh \
-            ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
-              exec 9>/root/.aregoland-build.lock
-              echo "[build-lock] waiting for the shared build lock…"
-              flock -w 5400 9 || { echo "[build-lock] lock not obtained after 5400s (/root/.aregoland-build.lock)."; if flock -n 8 8>>/root/.aregoland-build.lock; then echo "[build-lock] Re-measured: the lock is free NOW — the holder has only just let go, the holder file no longer holds."; else echo "[build-lock] Re-measured: the lock is held. Last entry of the holder file (a statement, not a measurement):"; cat /root/.aregoland-build.owner 2>/dev/null || echo "[build-lock] (no holder file)"; echo "[build-lock] Processes with the lock file open (holder, waiters and this run, pid $$):"; command -v fuser >/dev/null && fuser -v /root/.aregoland-build.lock 2>&1; fi; exit 1; }
-              echo "[build-lock] obtained — serialises deploy/desktop/android on /root/Aregoland."
-              { echo "[build-lock] Holder: deploy.yml frontend build, since $(date -Is), pid $$"; echo "[build-lock] Holds only as long as flock -n 9 9>/root/.aregoland-build.lock fails. If the grab succeeds, the lock is free — whatever stands here and however old the lock file is. Never delete the lock file."; } > /root/.aregoland-build.owner || true
-              set -e
-              cd /root/Aregoland
-              timeout 300 git fetch origin main
-              timeout 300 git reset --hard ${{ needs.core-flows-gate.outputs.stand }}
-              echo "[deploy-stand] build server: $(git rev-parse HEAD)"
-              rc=0
-              # Ein Archiv eines frueheren Laufs darf nie uebertragen werden.
-              rm -f /tmp/aregoland-dist.tgz
-              timeout -k 60s 900s ./restart-frontend.sh prod --build-only || rc=$?
-              # 2465: Ausgang 90 heisst "gebaut, aber OTA-Huellen-Bundle oder
-              # SHA256SUMS unsigniert" (restart-frontend.sh, signierung_oder_halt).
-              # Ein unsignierter Bau wird NIE ausgeliefert (S7, S8, S12): keine
-              # Lauf-Nummer, kein Archiv — Uebertragen und Ausliefern warten auf
-              # die Ausgabe `ota_unsigniert` und laufen nicht. 2457h hatte hier
-              # "trotzdem ausliefern, danach rot" eingefuehrt; das ist zurueck.
-              if [ $rc -eq 90 ]; then
-                echo "[build] UNSIGNED — this build is not packed and not delivered."
-                exit 90
-              fi
-              if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
-                echo "[build-timeout] frontend build ran over 900s without ending and was aborted."
-                echo "[build-timeout] This is NOT a build error — something hung."
-                echo "[build-timeout] The build lock is free again; just trigger it again."
-              fi
-              [ $rc -eq 0 ] || exit $rc
-              # Welcher Lauf dieses Buendel gebaut hat (Aufgabe 1284c). Der
-              # Deploy-Waechter fragt damit Forgejo, ob das Gate DIESES Laufs gruen
-              # war — `build-commit.txt` allein sagt das seit 1909 nicht mehr, weil
-              # das Gate nicht github.sha prueft, sondern den Stand seines Beginns.
-              # Erst NACH restart-frontend.sh: das OTA-Buendel ist dann schon
-              # geschnuert und traegt keine Lauf-Nummer — derselbe Commit ergibt
-              # weiter dasselbe Buendel (S8).
-              # 2716c — dev comes over the new path (core.yml → signer → receiver);
-              # this workflow builds and delivers live only, until 2650r.
-              echo "${{ github.run_id }}" > "dist-app/build-run.txt"
-              # Archiv NOCH UNTER DEM LOCK schnueren: danach ist es unveraenderlich
-              # und ein Release-Bau, der gleich darauf den Lock bekommt, kann den
-              # Inhalt nicht mehr unter dem Transfer wegziehen.
-              timeout -k 60s 600s tar -czf /tmp/aregoland-dist.tgz dist-app
-              echo "[build] Archiv: $(du -h /tmp/aregoland-dist.tgz | cut -f1)"
-            ' || rc=$?
-          # 2465: 90 = gebaut, aber unsigniert — NICHT ausliefern. Der Schritt
-          # bleibt gruen, damit Signaling, Nest, nginx und der Gesundheits-Check
-          # (die den Bau nicht tragen) noch laufen; Uebertragen und Ausliefern
-          # stehen auf `ota_unsigniert != '1'`. Gemeldet und rot gemacht wird es
-          # am Ende (Schritt `ota`).
-          if [ "$rc" -eq 90 ]; then
-            echo "[build] OTA shell bundle or SHA256SUMS stayed UNSIGNED — NOT delivered; the frontend stays at the previous state, the run ends red."
-            echo "ota_unsigniert=1" >> "$GITHUB_OUTPUT"
-            rc=0
-          fi
-          exit $rc
-
-      # Uebertragen: Bau-Server → (Runner) → App-Server. Der Runner haelt nichts
-      # zwischen, der tar-Strom laeuft durch. Ziel sind bewusst dist-incoming-*/
-      # und NICHT direkt dist-*/ — waehrend der Uebertragung wuerde nginx sonst
-      # ein halbes Verzeichnis ausliefern (404, Beschwerde 1283). Eingeschwenkt
-      # wird erst im naechsten Schritt, mit zwei Umbenennungen in <50 ms.
-      - name: Transfer the bundle to the app server
-        id: uebertragen
-        if: steps.stand.outputs.bauen == 'true' && steps.bauen.outputs.ota_unsigniert != '1'
-        run: |
-          set -o pipefail
-          # Hier wird die GANZE Pipe wiederholt, nicht die einzelne Verbindung:
-          # faellt die empfangende Seite weg, ist der Strom der sendenden Seite
-          # verloren und ein zweiter Anlauf nur einer Haelfte bekaeme nichts mehr.
-          # Darum laufen beide Seiten mit DSSH_TRIES=1 (keine Wiederholung in der
-          # Hilfe) und die Schleife hier setzt komplett neu an.
-          #
-          # Das ist gefahrlos, weil der Empfaenger als ERSTES alles wegraeumt und
-          # der Sender nur liest: jeder Anlauf faengt bei null an.
-          for attempt in 1 2 3 4 5; do
-            echo "[transfer] fetching the archive packed in the build step… (attempt $attempt/5)"
-            rc=0
-            DSSH_TRIES=1 ~/.ssh/dssh ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} \
-              'cat /tmp/aregoland-dist.tgz' \
-            | DSSH_TRIES=1 ~/.ssh/dssh ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} \
-              'set -e
-               cd /root/Aregoland
-               rm -rf .incoming-tmp dist-incoming-dev dist-incoming-app
-               mkdir -p .incoming-tmp
-               tar -xzf - -C .incoming-tmp
-               # Erst wenn BEIDE vollstaendig entpackt sind, unter den Namen legen,
-               # den der Ausliefer-Schritt erwartet. Ein abgebrochener Transfer
-               # hinterlaesst so kein halbes dist-incoming-*.
-               mv .incoming-tmp/dist-app dist-incoming-app
-               rmdir .incoming-tmp
-               echo "[transfer] received: $(du -sh dist-incoming-app | tr "\n" " ")"' || rc=$?
-            [ "$rc" -eq 0 ] && break
-            # 255 heisst: eine der beiden Verbindungen kam nicht zustande. Alles
-            # andere ist ein echter Fehler drueben (volle Platte, tar kaputt) und
-            # wird nicht schoengewartet.
-            [ "$rc" -ne 255 ] && { echo "[transfer] error $rc on the far side — no retry."; exit "$rc"; }
-            [ "$attempt" -eq 5 ] && { echo "[transfer] no connection after 5 attempts — aborting."; exit "$rc"; }
-            case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
-            echo "[transfer] connection refused — retrying in ${w}s…"; sleep "$w"
-          done
-
-      # Ausliefern auf dem APP-Server: einschwenken, Signaling-Volume nachziehen,
-      # systemd-Units, Vite stoppen, nginx reload. Baut nichts (--publish-only).
-      #
-      # 600 s gegen 2 s gemessenen p95 (112 Laeufe; im Log 0,5 s reine Arbeit).
-      # Die Grenze ist absurd weit gefasst, und das ist Absicht: sie soll NUR
-      # echte Haenger treffen. Das Skript fasst hier systemd und nginx an — genau
-      # die koennen im Fehlerfall blockieren, statt zurueckzukommen.
-      - name: Publish on the app server
-        id: ausliefern
-        if: steps.stand.outputs.bauen == 'true' && steps.bauen.outputs.ota_unsigniert != '1'
-        run: |
-          ~/.ssh/dssh \
-            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
-              exec 9>/root/.aregoland-build.lock
-              echo "[build-lock] waiting for the shared build lock…"
-              flock -w 5400 9 || { echo "[build-lock] lock not obtained after 5400s (/root/.aregoland-build.lock)."; if flock -n 8 8>>/root/.aregoland-build.lock; then echo "[build-lock] Re-measured: the lock is free NOW — the holder has only just let go, the holder file no longer holds."; else echo "[build-lock] Re-measured: the lock is held. Last entry of the holder file (a statement, not a measurement):"; cat /root/.aregoland-build.owner 2>/dev/null || echo "[build-lock] (no holder file)"; echo "[build-lock] Processes with the lock file open (holder, waiters and this run, pid $$):"; command -v fuser >/dev/null && fuser -v /root/.aregoland-build.lock 2>&1; fi; exit 1; }
-              { echo "[build-lock] Holder: deploy.yml publish, since $(date -Is), pid $$"; echo "[build-lock] Holds only as long as flock -n 9 9>/root/.aregoland-build.lock fails. If the grab succeeds, the lock is free — whatever stands here and however old the lock file is. Never delete the lock file."; } > /root/.aregoland-build.owner || true
-              set -e
-              cd /root/Aregoland
-              timeout 300 git fetch origin main
-              # Das Skript selbst und die systemd-Units kommen aus dem Checkout —
-              # der muss also auch hier auf dem Deploy-Stand sein. Die uebertragenen
-              # dist-incoming-*/ sind ungetrackt und ueberleben den Reset.
-              timeout 300 git reset --hard ${{ needs.core-flows-gate.outputs.stand }}
-              echo "[deploy-stand] App-Server: $(git rev-parse HEAD)"
-              rc=0
-              timeout -k 60s 600s ./restart-frontend.sh prod --publish-only || rc=$?
-              if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
-                echo "[publish-timeout] publishing ran over 600s without ending and was aborted."
-                echo "[publish-timeout] This is NOT a publishing error — something hung."
-                echo "[publish-timeout] The build lock is free again; just trigger it again."
-              fi
-              exit $rc
             '
 
       # Laeuft bei JEDEM Push — die Entscheidung faellt auf dem App-Server am
@@ -823,19 +638,6 @@ jobs:
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               cd /root/Aregoland
               ./restart-signaling.sh all --if-changed
-            '
-
-      # 588a: Nest-Ein-Befehl-Installer öffentlich bereitstellen. Läuft IMMER
-      # (nicht nur bei Frontend-Änderung) — der Frontend-Build leert dist-*/ bei
-      # jedem Lauf, also muss /nest/ jedes Mal neu platziert werden. Macht
-      # https://aregoland.eu/nest/install + /nest/nest-bundle.tar.gz aktuell.
-      - name: Publish Nest one-command installer (aregoland.eu/nest)
-        id: nest
-        run: |
-          ~/.ssh/dssh \
-            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
-              cd /root/Aregoland
-              bash scripts/publish-nest-installer.sh
             '
 
       - name: Reload nginx
@@ -996,65 +798,8 @@ jobs:
               echo "dev + app health check passed"
             '
 
-      # 2465: gebaut auf dem Bau-Server, aber das OTA-Huellen-Bundle oder
-      # SHA256SUMS blieb unsigniert — darum NICHT ausgeliefert. Der Lauf endet
-      # rot, mit eigener Meldung (S6, P14). Titel STABIL halten.
-      - name: OTA shell bundle unsigned — report and end the run red
-        id: ota
-        if: steps.bauen.outputs.ota_unsigniert == '1'
-        env:
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          RUN_ID: ${{ github.run_id }}
-          COMMIT: ${{ needs.core-flows-gate.outputs.stand }}
-          REF: ${{ github.ref_name }}
-          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
-          FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
-        run: |
-          python3 - > /tmp/issue.json <<'PYEOF'
-          import json, os
-          payload = {
-            "title": "[Deploy-Failure] Build unsigned on the build server — not delivered",
-            "id": "deploy/ota-unsigned-build",
-            "body": (
-              f"**Forgejo run:** {os.environ['RUN_URL']} (Run #{os.environ['RUN_ID']})\n"
-              f"**Commit:** `{os.environ['COMMIT']}`\n"
-              f"**Branch:** `{os.environ['REF']}`\n"
-              f"**Trigger:** push (deploy through the build server)\n\n"
-              f"The push deploy built this commit but did NOT deliver it: "
-              f"`restart-frontend.sh --build-only` ended with exit 90 — the OTA shell bundle "
-              f"and/or `SHA256SUMS` stayed unsigned (the run log names which). An unsigned "
-              f"build is never delivered (task 2465): transfer and publish were skipped, "
-              f"the app server keeps the previous signed state. Signaling, Nest and nginx "
-              f"ran as usual.\n\n"
-              f"**What this means:** this commit's frontend is not live — not in the browser "
-              f"and not in the devices' built-in update — until a signed build goes out.\n\n"
-              f"**Cause:** the signing key on the build server "
-              f"(`secrets/tauri-signing.env`) is missing, or signing itself failed "
-              f"(`cargo tauri signer`) — the run log says which.\n\n"
-              f"**Who can resolve it:** whoever holds the signing key — restore signing on "
-              f"the build server; the next push deploy delivers.\n"
-            ),
-          }
-          print(json.dumps(payload))
-          PYEOF
-          if [ -n "$FORGEJO_TOKEN" ]; then
-            python3 .forgejo/scripts/report-failure.py /tmp/issue.json \
-              || curl -sk -X POST "$REPO_API" \
-                   -H "Authorization: token $FORGEJO_TOKEN" \
-                   -H "Content-Type: application/json" \
-                   -d @/tmp/issue.json \
-              || true
-          else
-            echo "SUPPORT_BOT_TOKEN not set — no report can be created."
-          fi
-          echo "✗ OTA shell bundle or SHA256SUMS stayed unsigned — not delivered, the run ends red."
-          exit 1
-
-      # 2457h: Endet nur der Schritt `ota` rot, meldet er schon mit eigenem Text —
-      # dann hier NICHT zusaetzlich das allgemeine Ticket. Jeder andere rote
-      # Schritt davor laesst `ota` gar nicht laufen und meldet hier wie immer.
       - name: Open a failure issue on Forgejo (to Developer via the CC poller)
-        if: failure() && steps.ota.outcome != 'failure'
+        if: failure()
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           RUN_ID: ${{ github.run_id }}
@@ -1074,12 +819,8 @@ jobs:
           SCHRITTE: |
             Take over the tested state=${{ steps.uebernehmen.outcome }}
             Setup SSH=${{ steps.ssh.outcome }}
-            Measure the delivered state and fetch main=${{ steps.stand.outcome }}
-            Build both frontends on the build server=${{ steps.bauen.outcome }}
-            Transfer the bundle to the app server=${{ steps.uebertragen.outcome }}
-            Publish on the app server=${{ steps.ausliefern.outcome }}
+            Fetch the tested state on the app server=${{ steps.stand.outcome }}
             Align the signaling state=${{ steps.signaling.outcome }}
-            Publish the Nest installer=${{ steps.nest.outcome }}
             Reload nginx=${{ steps.nginx.outcome }}
             Health check dev. + app.=${{ steps.health.outcome }}
         run: |
@@ -1100,15 +841,9 @@ jobs:
               if name:
                   schritte.append((name, zustand.strip()))
           rot = next((n for n, z in schritte if z == 'failure'), None)
-          ausgeliefert = dict(schritte).get('Publish on the app server', '')
-          if ausgeliefert == 'success':
-              lage = ("„Publish on the app server“ was green — this state IS "
-                      "delivered, only a later step turned red.")
-          elif ausgeliefert == 'skipped':
-              lage = ("This run built nothing new (the state was already delivered).")
-          else:
-              lage = ("This run delivered nothing — the last delivered state stays "
-                      "on the server.")
+          # 2650bz: this run delivers no frontend — live comes from the nightly live.
+          lage = ("No frontend is concerned: live and dev come over the new path "
+                  "(core.yml, receiver); this run aligns signaling and nginx only.")
           tabelle = "\n".join(f"- {n}: {z or 'not run'}" for n, z in schritte)
           payload = {
             "title": "[Deploy-Failure] Aregoland deploy failed",
@@ -1116,7 +851,7 @@ jobs:
             "body": (
               f"**Forgejo run:** {os.environ['RUN_URL']} (Run #{os.environ['RUN_ID']})\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n"
-              f"**Delivered state:** `{os.environ.get('GEPRUEFT') or '(none handed over)'}`\n"
+              f"**Tested state:** `{os.environ.get('GEPRUEFT') or '(none handed over)'}`\n"
               f"**Branch:** `{os.environ['REF']}`\n"
               f"**Trigger:** push (auto-deploy)\n"
               f"**Job:** `deploy` (the core flow gate before it was green)\n"
@@ -1150,10 +885,8 @@ jobs:
       # routine read an old red as a current one. Only this job's own titles;
       # the reasons and limits at schliessen_wenn_gruen() in the script.
       # Never turns the run red: an open report is the old state, not a fault.
-      # 2786f: and not when this run itself reported the unsigned build — that
-      # step ends the job red today; this keeps it so if that ever moves.
       - name: Deploy green → close its open reports
-        if: success() && steps.bauen.outputs.ota_unsigniert != '1'
+        if: success()
         continue-on-error: true
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -1163,14 +896,12 @@ jobs:
         run: |
           python3 .forgejo/scripts/report-failure.py --resolved \
             "[Deploy-Failure] Aregoland deploy failed" \
-            "[Deploy-Failure] Build unsigned on the build server — not delivered" \
             || true
 
   # DER HAND-WEG — UNGEPRUEFT. Per `workflow_dispatch` ausgeloest, ohne Gate, und
-  # er baut `origin/main`, nicht einen geprueften Stand. Er ist der Notweg, wenn
-  # der regulaere Weg klemmt. Was er ausliefert, traegt seine Lauf-Nummer in
-  # `dist-*/build-run.txt`; der Deploy-Waechter erkennt ihn an diesem Job-Namen
-  # und fuehrt ihn als Hand-Weg statt als „ohne gruenes Gate" (Aufgabe 1284c).
+  # er setzt Signaling und nginx auf `origin/main`, nicht auf einen geprueften
+  # Stand. Er ist der Notweg, wenn der regulaere Weg klemmt. Ein Frontend liefert
+  # er seit 2650bz nicht mehr aus (live nur ueber die Nacht-Auslieferung).
   # Wer den Job umbenennt, muss `JOB_HAND` in deploy-watchdog.py mitziehen.
   # 2869as — the job `gate-after-delivery` (warn specs and the mutant probe
   # after every delivery) is gone: no test script runs automatically any more
@@ -1261,121 +992,40 @@ jobs:
             python3 .forgejo/scripts/report-failure.py /tmp/issue-arbeitsordner.json
           fi
 
-      # Der Not-/Hand-Weg: baut UND liefert auf einer Maschine aus. 900 s fuer den
-      # Frontend-Teil gegen 48 s p95 / 106 s max (506 Laeufe des frueheren
-      # Kombi-Schritts auf dieser Maschine). 1200 s fuers Signaling, weil dort ein
-      # Container-Image gebaut wird und der Paket-Spiegel bekanntermassen haengen
-      # kann — dann soll es abbrechen statt den Lock zu halten.
-      - name: Full dev + app redeploy
+      # Der Not-/Hand-Weg: Signaling und nginx auf den Stand von main, auf einer
+      # Maschine. Seit 2650bz OHNE Oberflaeche — live kommt nur noch ueber die
+      # Nacht-Auslieferung (neuer Weg, nur Tester-Gruenes); ein Hand-Weg, der
+      # live ungeprueft baut, waere genau die Luecke, die sie schliesst. 1200 s
+      # fuers Signaling, weil dort ein Container-Image gebaut wird und der
+      # Paket-Spiegel bekanntermassen haengen kann — dann soll es abbrechen
+      # statt den Lock zu halten.
+      - name: Signaling + nginx redeploy
         id: redeploy
         run: |
-          rc=0
           ~/.ssh/dssh \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               exec 9>/root/.aregoland-build.lock
               echo "[build-lock] waiting for the shared build lock…"
               flock -w 5400 9 || { echo "[build-lock] lock not obtained after 5400s (/root/.aregoland-build.lock)."; if flock -n 8 8>>/root/.aregoland-build.lock; then echo "[build-lock] Re-measured: the lock is free NOW — the holder has only just let go, the holder file no longer holds."; else echo "[build-lock] Re-measured: the lock is held. Last entry of the holder file (a statement, not a measurement):"; cat /root/.aregoland-build.owner 2>/dev/null || echo "[build-lock] (no holder file)"; echo "[build-lock] Processes with the lock file open (holder, waiters and this run, pid $$):"; command -v fuser >/dev/null && fuser -v /root/.aregoland-build.lock 2>&1; fi; exit 1; }
               echo "[build-lock] obtained — serialises deploy/desktop/android on /root/Aregoland."
-              { echo "[build-lock] Holder: deploy.yml full deploy (manual), since $(date -Is), pid $$"; echo "[build-lock] Holds only as long as flock -n 9 9>/root/.aregoland-build.lock fails. If the grab succeeds, the lock is free — whatever stands here and however old the lock file is. Never delete the lock file."; } > /root/.aregoland-build.owner || true
+              { echo "[build-lock] Holder: deploy.yml redeploy (manual), since $(date -Is), pid $$"; echo "[build-lock] Holds only as long as flock -n 9 9>/root/.aregoland-build.lock fails. If the grab succeeds, the lock is free — whatever stands here and however old the lock file is. Never delete the lock file."; } > /root/.aregoland-build.owner || true
               set -e
               cd /root/Aregoland
               timeout 300 git fetch origin main
               timeout 300 git reset --hard origin/main
               rc=0
-              ota_unsigniert=0
-              # 2716c — the frontend of live only; dev comes over the new path.
-              timeout -k 60s 900s ./restart-frontend.sh prod || rc=$?
-              # 2465: Ausgang 90 heisst "gebaut, aber unsigniert — NICHT
-              # ausgeliefert": restart-frontend.sh hat vor dem Einschwenken
-              # angehalten, dist-* stehen auf dem vorigen Bau. Hier liegt kein
-              # Signier-Schluessel, dieser Weg liefert also nie ein Frontend aus.
-              # Signaling und nginx macht er trotzdem zu Ende; ganz unten endet
-              # der Block rot.
-              if [ $rc -eq 90 ]; then ota_unsigniert=1; rc=0; fi
-              if [ $rc -eq 0 ]; then
-                # Lauf-Kennung wie im Job `deploy` (1284c). Hier heisst sie: HAND-WEG,
-                # kein Gate — der Waechter erkennt den Lauf an seinem Job
-                # `deploy-manual` und meldet ihn nicht als ungeprueft. Nur wenn
-                # dieser Lauf ausgeliefert hat (2465): sonst gehoert dist-* einem
-                # frueheren Lauf.
-                if [ $ota_unsigniert -eq 0 ]; then
-                  echo "${{ github.run_id }}" > "dist-app/build-run.txt"
-                fi
-                timeout -k 60s 1200s ./restart-signaling.sh all || rc=$?
-              fi
+              timeout -k 60s 1200s ./restart-signaling.sh all || rc=$?
               if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
-                echo "[deploy-timeout] full deploy ran over its limit and was aborted."
+                echo "[deploy-timeout] the redeploy ran over its limit and was aborted."
                 echo "[deploy-timeout] This is NOT a deploy error — something hung."
                 echo "[deploy-timeout] The build lock is free again; just trigger it again."
               fi
               [ $rc -eq 0 ] || exit $rc
               timeout 60 nginx -t && timeout 60 nginx -s reload
-              [ $ota_unsigniert -eq 0 ] || exit 90
-            ' || rc=$?
-          # 2465: 90 = Signaling und nginx sind getan, das Frontend ist NICHT
-          # ausgeliefert (unsigniert). Dieser Schritt bleibt gruen; gemeldet und
-          # rot gemacht wird es im naechsten Schritt — der sagt, wer es loest.
-          if [ "$rc" -eq 90 ]; then
-            echo "ota_unsigniert=1" >> "$GITHUB_OUTPUT"
-            rc=0
-          fi
-          exit $rc
+            '
 
-      # 1239/2465: Eigene Meldung statt der allgemeinen Deploy-Failure — kein
-      # Code ist kaputt, es fehlt eine Unterschrift, und darum ist das Frontend
-      # nicht ausgeliefert. Der Lauf endet rot (S6, P14). Titel STABIL halten,
-      # daran erkennt report-failure.py Wiederholungen.
-      - name: OTA shell bundle unsigned — report and end the run red
-        if: steps.redeploy.outputs.ota_unsigniert == '1'
-        env:
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          RUN_ID: ${{ github.run_id }}
-          COMMIT: ${{ github.sha }}
-          REF: ${{ github.ref_name }}
-          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
-          FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
-        run: |
-          python3 - > /tmp/issue.json <<'PYEOF'
-          import json, os
-          payload = {
-            "title": "[Deploy-Failure] Build unsigned — manual deploy delivered no frontend",
-            "id": "deploy/ota-unsigned",
-            "body": (
-              f"**Forgejo run:** {os.environ['RUN_URL']} (Run #{os.environ['RUN_ID']})\n"
-              f"**Commit:** `{os.environ['COMMIT']}`\n"
-              f"**Branch:** `{os.environ['REF']}`\n"
-              f"**Trigger:** workflow_dispatch (manual, emergency/hand path)\n\n"
-              f"The manual deploy built the frontend but did NOT deliver it: the OTA shell "
-              f"bundle and/or `SHA256SUMS` stayed unsigned, and an unsigned build is never "
-              f"delivered (task 2465). `restart-frontend.sh` stopped before the swap — "
-              f"`dist-app/` keeps the previous signed state. Signaling and "
-              f"nginx ran as usual.\n\n"
-              f"**Cause:** there is no signing key on the app server "
-              f"(`secrets/tauri-signing.env`) — on purpose since task 1239, it lies only on "
-              f"the build server. Or signing itself failed; that is in the run log.\n\n"
-              f"**Who can resolve it:** whoever holds the signing key — the build server. "
-              f"Deliver through it: every push to `main` does that.\n"
-            ),
-          }
-          print(json.dumps(payload))
-          PYEOF
-          if [ -n "$FORGEJO_TOKEN" ]; then
-            python3 .forgejo/scripts/report-failure.py /tmp/issue.json \
-              || curl -sk -X POST "$REPO_API" \
-                   -H "Authorization: token $FORGEJO_TOKEN" \
-                   -H "Content-Type: application/json" \
-                   -d @/tmp/issue.json \
-              || true
-          else
-            echo "SUPPORT_BOT_TOKEN not set — no report can be created."
-          fi
-          echo "✗ OTA shell bundle or SHA256SUMS stayed unsigned — no frontend delivered, the run ends red."
-          exit 1
-
-      # 1239: Bei unsigniertem Huellen-Bundle meldet der Schritt darueber schon
-      # mit eigenem Text — dann hier NICHT zusaetzlich das allgemeine Ticket.
       - name: Open a failure issue on Forgejo (to Developer via the CC poller)
-        if: failure() && steps.redeploy.outputs.ota_unsigniert != '1'
+        if: failure()
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           RUN_ID: ${{ github.run_id }}
@@ -1420,9 +1070,8 @@ jobs:
       # routine read an old red as a current one. Only this job's own titles;
       # the reasons and limits at schliessen_wenn_gruen() in the script.
       # Never turns the run red: an open report is the old state, not a fault.
-      # 2786f: not when this run itself reported the unsigned build (as above).
       - name: Manual deploy green → close its open reports
-        if: success() && steps.redeploy.outputs.ota_unsigniert != '1'
+        if: success()
         continue-on-error: true
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -1432,5 +1081,4 @@ jobs:
         run: |
           python3 .forgejo/scripts/report-failure.py --resolved \
             "[Deploy-Failure] Aregoland deploy failed — triggered manually" \
-            "[Deploy-Failure] Build unsigned — manual deploy delivered no frontend" \
             || true

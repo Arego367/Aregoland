@@ -5,9 +5,8 @@
 # Messung im Repo versioniert bleibt und nicht als Einzeiler im Workflow steht.
 #
 # Gibt Zeilen aus, die deploy-watchdog.py liest:
-#   frontend <app|dev> <commit|unbekannt>       Commit des ausgelieferten Buendels
-#   frontend-lauf <app|dev> <run|unbekannt>     Lauf, der es gebaut hat (1284c)
-#   frontend-vorher <app|dev> <commit|unbekannt> Das Buendel davor (1284k)
+#   frontend app <commit|unbekannt>             Commit des ausgelieferten Live-Buendels
+#   frontend-vorher app <commit|unbekannt>      Das Buendel davor (1284k)
 #   signaling <unit> <datei> <blob|unbekannt>   Git-Kennung jeder Datei im Container
 #   signaling-blind <unit> <grund>              Container nicht befragbar
 #   fehler <grund>                              gar nicht messbar
@@ -21,28 +20,16 @@ set -u
 cd /root/Aregoland 2>/dev/null || { echo "fehler checkout-/root/Aregoland-missing"; exit 0; }
 
 # ── Oberflaeche: aus welchem Commit ist das ausgelieferte Buendel gebaut? ────
-# 2716c — nur noch app: dev kommt seit 2716c ueber den neuen Weg (core.yml,
-# Empfaenger, /srv/aregoland/dev/current) und nicht mehr aus deploy.yml. dist-dev/
-# hier bliebe auf dem letzten alten Bau stehen und meldete jeden Tag „dev hinkt
-# hinterher"; ob dev bekommt, was auf main landet, misst CC je Landung (2716b).
-for ziel in app; do
-  sha="$(tr -dc '0-9a-f' < "dist-$ziel/build-commit.txt" 2>/dev/null || true)"
-  echo "frontend $ziel ${sha:-unknown}"
-  # Die Lauf-Nummer schreibt deploy.yml neben den Commit. Fehlt sie, ist das
-  # Buendel nicht ueber den Workflow gebaut — oder aelter als 1284c.
-  lauf="$(tr -dc '0-9' < "dist-$ziel/build-run.txt" 2>/dev/null || true)"
-  echo "frontend-lauf $ziel ${lauf:-unknown}"
-  # Das Buendel DAVOR. restart-frontend.sh fuehrt beim Ausliefern ein Log der
-  # ausgelieferten Commits, juengstes zuerst, ohne Doppel (1261d) — Zeile 2 ist
-  # damit der vorige Stand. Eigener Zustand ist dafuer nicht noetig, und diese
-  # Messung bleibt wie die ganze Datei rein lesend.
-  case "$ziel" in
-    app) log="signaling-server/data/known-commits-prod.log" ;;
-    *)   log="/srv/aregoland-dev/signaling-data/known-commits-$ziel.log" ;;  # 2650p: dev's own data
-  esac
-  vorher="$(grep -E '^[0-9a-f]{40}$' "$log" 2>/dev/null | sed -n 2p || true)"
-  echo "frontend-vorher $ziel ${vorher:-unknown}"
-done
+# 2650bz — live kommt wie dev (2716c) ueber den neuen Weg: der Empfaenger
+# schwenkt /srv/aregoland/live/current und fuehrt in /srv/aregoland/live/meta
+# das Log der ausgelieferten Commits, juengstes zuerst, ohne Doppel — Zeile 2
+# ist damit der vorige Stand. dist-app/ hier bliebe auf dem letzten alten Bau
+# stehen. Eine Lauf-Nummer (frontend-lauf) gibt es auf dem neuen Weg nicht:
+# kein deploy.yml-Lauf baut mehr ein Buendel.
+sha="$(tr -dc '0-9a-f' < /srv/aregoland/live/current/build-commit.txt 2>/dev/null || true)"
+echo "frontend app ${sha:-unknown}"
+vorher="$(grep -E '^[0-9a-f]{40}$' /srv/aregoland/live/meta/known-commits-prod.log 2>/dev/null | sed -n 2p || true)"
+echo "frontend-vorher app ${vorher:-unknown}"
 
 # ── Signaling: welche Bytes traegt der laufende Container wirklich? ──────────
 # Git-Objekt-Kennung je Datei — dieselbe Kennung, die auch die Forgejo-API fuer

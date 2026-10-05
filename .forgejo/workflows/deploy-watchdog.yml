@@ -2,10 +2,11 @@ name: Deploy watchdog — did what is on the server come the regular way?
 
 # Aufgabe 1161, umgebaut mit 2459a. Gemessen wird, was auf dem App-Server
 # wirklich liegt (deploy-watchdog-measure.sh, per ssh), NICHT die Farbe eines
-# Laufs. Gemeldet werden hier zwei Zustaende, die nur so zu sehen sind: ein
-# ausgeliefertes Buendel ohne gruenes Gate (1284c) und ein Stand, der
-# rueckwaerts ging (1284k); dazu der Arbeitsordner (1396d). Das Urteil steht in
-# .forgejo/scripts/deploy-watchdog.py.
+# Laufs. Gemeldet werden hier nur noch ein Live-Stand, der rueckwaerts ging
+# (1284k), und der Arbeitsordner (1396d). Das Urteil steht in
+# .forgejo/scripts/deploy-watchdog.py. 2650bz: die Deckung (1284c, Buendel ohne
+# gruenes Gate) ist entfallen — kein deploy.yml-Lauf baut mehr ein Buendel; live
+# deckt der Empfaenger (Signatur) samt der gruenen Menge der naechtlichen Routine.
 #
 # OB MAIN UEBERHAUPT AUSGELIEFERT IST, meldet seit 2459a EIN Melder in CC
 # (server/deliveryWatch.ts, kz-Repo) — mit derselben Mess-Datei per ssh. Zwei
@@ -20,9 +21,7 @@ name: Deploy watchdog — did what is on the server come the regular way?
 # auch der Waechter nicht — genau darum sitzt der Rueckstands-Melder in CC.
 
 on:
-  # Alle 30 Minuten. Zusammen mit der 2-Stunden-Schwelle im Skript liegt die
-  # Entdeckung eines ungeprueften Buendels bei 2:00–2:30 h; ein Rueckwaertsschritt
-  # faellt beim naechsten Lauf auf.
+  # Alle 30 Minuten. Ein Rueckwaertsschritt faellt beim naechsten Lauf auf.
   schedule:
     - cron: '9,39 * * * *'
   workflow_dispatch:
@@ -63,7 +62,8 @@ jobs:
           # 360-s-Fenster unten, das genau so einen Neustart ueberdauern soll,
           # ueberhaupt drankam, und legte sich mit dem Ticket selbst stumm.
 
-      # Nur lesen: Buendel-Commit aus dist-*/build-commit.txt und die Git-Kennung
+      # Nur lesen: Live-Commit aus /srv/aregoland/live/current/build-commit.txt
+      # (samt Vorgaenger aus meta/known-commits-prod.log) und die Git-Kennung
       # jeder Datei in den laufenden Signaling-Containern. Kein Lock, kein Fetch,
       # keine Aenderung auf dem App-Server.
       #
@@ -160,10 +160,10 @@ jobs:
             grenze=240
             [ "$grenze" -le "$rest" ] || grenze="$rest"
             : > /tmp/ssh-lauf.log
-            # Zweite Bedingung: mindestens EIN lesbarer Buendel-Commit. Der
-            # Ausliefer-Schritt schwenkt dist-<ziel>/ mit zwei Umbenennungen ein
-            # — faellt die Messung in dieses Fenster (<50 ms), gaebe es sonst
-            # ein "Waechter blind"-Ticket fuer einen voellig gesunden Deploy.
+            # Zweite Bedingung: ein lesbarer Live-Commit. Der Empfaenger
+            # schwenkt /srv/aregoland/live/current um — faellt die Messung in
+            # dieses Fenster, gaebe es sonst ein "Waechter blind"-Ticket fuer
+            # eine voellig gesunde Auslieferung.
             #
             # `ssh -E` legt NUR SSHs eigene Meldungen in die Datei; stdout (die
             # Messung), stderr und der Ausgang des entfernten Kommandos laufen
@@ -177,7 +177,7 @@ jobs:
                  -o ConnectTimeout=20 -o BatchMode=yes \
                  ${{ secrets.SERVER_USER }}@"$ZIEL_HOST" 'bash -s' \
                  < /tmp/messung.sh > /tmp/geliefert.txt \
-               && grep -Eq '^frontend (app|dev) [0-9a-f]{40}$' /tmp/geliefert.txt; then
+               && grep -Eq '^frontend app [0-9a-f]{40}$' /tmp/geliefert.txt; then
               ok=1; break
             else
               nur_host_key=0
@@ -230,7 +230,8 @@ jobs:
           grep '^frontend' /tmp/geliefert.txt || true
           echo "[watchdog] $(grep -c '^signaling ' /tmp/geliefert.txt || true) container files recorded"
 
-      # Vergleichen und melden — seit 2459a NUR NOCH Deckung und Richtung.
+      # Vergleichen und melden — seit 2459a NUR NOCH die Richtung (die Deckung
+      # entfiel mit 2650bz).
       #
       # DEN RUECKSTAND MELDET DIESER WAECHTER NICHT MEHR. Das tut EIN Melder:
       # der Auslieferungs-Blick in CC (server/deliveryWatch.ts, kz-Repo). Bis
@@ -252,13 +253,12 @@ jobs:
           REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
           FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
           REPORT_ONLY_NEW: '1'
-          WATCHDOG_HOURS: '2'
         run: |
           # 2489: der Runner laeuft im Host-Modus, /tmp ueberlebt den Job. Die
           # Skripte schreiben eine Meldung nur bei einem Befund und loeschen sie
           # nie — ohne dieses rm schickte jeder spaetere Lauf den alten Befund
-          # erneut, auch wenn er selbst `covered` misst.
-          rm -f /tmp/issue-arbeitsordner.json /tmp/issue-gate.json /tmp/issue-rueck.json
+          # erneut, auch wenn er selbst nichts mehr findet.
+          rm -f /tmp/issue-arbeitsordner.json /tmp/issue-rueck.json
           # 1396d: der Arbeitsordner des App-Servers — eine verfolgte Datei, die
           # von main abweicht, raeumt der naechste Deploy sonst spurlos weg.
           # ZUERST und fuer sich gemeldet: der Waechter darunter endet bei einer
@@ -269,16 +269,12 @@ jobs:
             python3 .forgejo/scripts/report-failure.py /tmp/issue-arbeitsordner.json
           fi
           python3 -B .forgejo/scripts/deploy-watchdog.py /tmp/geliefert.txt \
-            /tmp/issue-gate.json /tmp/issue-rueck.json
-          # Zwei getrennte Meldungen mit eigenem Titel und eigener Pruef-Kennung:
-          # ein ausgeliefertes Buendel ohne gruenes Gate (1284c) und ein
-          # ausgelieferter Stand, der zurueckgesprungen ist (1284k). Jede hat
-          # ihre eigene Doppel-Meldungs-Sperre.
-          for meldung in /tmp/issue-gate.json /tmp/issue-rueck.json; do
-            if [ -f "$meldung" ]; then
-              python3 .forgejo/scripts/report-failure.py "$meldung"
-            fi
-          done
+            /tmp/issue-rueck.json
+          # Ein ausgelieferter Stand, der zurueckgesprungen ist (1284k) — mit
+          # eigenem Titel, eigener Pruef-Kennung und Doppel-Meldungs-Sperre.
+          if [ -f /tmp/issue-rueck.json ]; then
+            python3 .forgejo/scripts/report-failure.py /tmp/issue-rueck.json
+          fi
 
       # Der Waechter selbst ist ausgefallen (Checkout, SSH, API, Skript-Fehler).
       # Das MUSS auffallen: ein blinder Waechter ist genauso still wie der
@@ -336,7 +332,7 @@ jobs:
               "not delivered — that is exactly what it is there for.\n\n"
               "Measuring by hand goes like this:\n"
               "```\n"
-              "ssh aregoland 'cat /root/Aregoland/dist-app/build-commit.txt'\n"
+              "ssh aregoland 'cat /srv/aregoland/live/current/build-commit.txt'\n"
               "curl -s https://forgejo.aregoland.de/api/v1/repos/aregoland/aregoland/branches/main\n"
               "```\n\n"
               "_As long as this ticket is open, the watchdog does not report again._"
