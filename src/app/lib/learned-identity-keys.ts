@@ -34,6 +34,13 @@ interface LearnedEntry {
   name?: string;
   /** Zeitpunkt des letzten Lernens (ms). */
   ts: number;
+  /**
+   * 2952: geprüfter Siegel-Schlüssel eines Hardware-Geräts (`device-seal-key.ts`)
+   * — nur abgelegt, nachdem `verifySealCert` gegen `jwk` aufging.
+   */
+  sealJwk?: JsonWebKey;
+  /** 2952: Ausstellungs-Zeitpunkt der Beglaubigung — der neuere gewinnt. */
+  sealAt?: number;
 }
 
 type LearnedMap = Record<string, LearnedEntry>;
@@ -70,8 +77,56 @@ export function storeLearnedIdentityKey(
   // Vorhandenen Namens-Cache nicht verlieren, wenn beim Lernen kein Name mitkommt
   // (z.B. der reine Schlüssel aus dem Anwesenheits-Signal, 374).
   const keepName = name ?? map[deviceId]?.name;
-  map[deviceId] = { jwk, ...(keepName ? { name: keepName } : {}), ts: Date.now() };
+  // 2952: ein geprüfter Siegel-Schlüssel bleibt, solange der Identitäts-Schlüssel derselbe ist.
+  const prev = map[deviceId];
+  const keepSeal = prev?.sealJwk && sameKey(prev.jwk, jwk)
+    ? { sealJwk: prev.sealJwk, ...(prev.sealAt ? { sealAt: prev.sealAt } : {}) }
+    : {};
+  map[deviceId] = { jwk, ...(keepName ? { name: keepName } : {}), ts: Date.now(), ...keepSeal };
   saveMap(map);
+}
+
+function sameKey(a: JsonWebKey | null | undefined, b: JsonWebKey | null | undefined): boolean {
+  return !!a && !!b && a.kty === b.kty && a.crv === b.crv && a.x === b.x && a.y === b.y;
+}
+
+/**
+ * 2952: Eine Siegel-Beglaubigung lernen (Geräte-Liste, Anwesenheit, …). Abgelegt
+ * wird nur, was `verifySealCert` gegen den selbst-zertifizierenden
+ * Identitäts-Schlüssel bestätigt — und nur, wenn sie neuer ist als die bekannte.
+ * Liefert true, wenn etwas abgelegt wurde.
+ */
+export async function learnSealCert(deviceId: string, identityJwk: JsonWebKey | null | undefined, cert: unknown): Promise<boolean> {
+  if (!deviceId || !identityJwk || !cert) return false;
+  const known = loadMap()[deviceId];
+  if (known && sameKey(known.jwk, identityJwk) && typeof known.sealAt === 'number'
+    && typeof (cert as { at?: unknown }).at === 'number' && (cert as { at: number }).at <= known.sealAt) return false;
+  const { verifySealCert } = await import('@/app/lib/device-seal-key');
+  const verified = await verifySealCert(deviceId, identityJwk, cert);
+  if (!verified) return false;
+  const map = loadMap();
+  const prev = map[deviceId];
+  if (prev && sameKey(prev.jwk, identityJwk) && typeof prev.sealAt === 'number' && verified.at <= prev.sealAt) return false;
+  map[deviceId] = {
+    jwk: prev && sameKey(prev.jwk, identityJwk) ? prev.jwk : identityJwk,
+    ...(prev?.name ? { name: prev.name } : {}),
+    ts: prev?.ts ?? Date.now(),
+    sealJwk: verified.jwk,
+    sealAt: verified.at,
+  };
+  saveMap(map);
+  return true;
+}
+
+/**
+ * 2952: Auf welchen Schlüssel ein Umschlag an `deviceId` gesiegelt wird. Ist für
+ * genau diesen Identitäts-Schlüssel ein geprüfter Siegel-Schlüssel bekannt, der —
+ * sonst `identityJwk` unverändert (so wie bisher). Synchron, reine Ablese.
+ */
+export function getSealingKey(deviceId: string, identityJwk: JsonWebKey): JsonWebKey {
+  if (!deviceId || !identityJwk) return identityJwk;
+  const entry = loadMap()[deviceId];
+  return entry?.sealJwk && sameKey(entry.jwk, identityJwk) ? entry.sealJwk : identityJwk;
 }
 
 /** Gelernter Identitäts-Schlüssel einer Geräte-ID, oder null. */

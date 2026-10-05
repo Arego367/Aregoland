@@ -8,6 +8,7 @@
  */
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { loadIdentity } from '@/app/auth/identity';
+import { getOpeningKey } from '@/app/lib/device-seal-key';
 import { encryptCloudName, decryptCloudName, decryptCloudUrl } from '@/app/lib/cloud-crypto';
 import { decryptStringFromSender, isEncryptedRecipientName } from '@/app/lib/cross-owner-crypto';
 // 524a A2/A3 — der Metadaten-Index der Nutzer-Wolke lebt lokal (cloud-index-sync.ts).
@@ -230,9 +231,10 @@ async function decryptUserName(owner: string, stored: string | null | undefined)
   if (!value) return value;
   try {
     if (isEncryptedRecipientName(value)) {
-      const identity = loadIdentity();
-      if (!identity?.privateKeyJwk) return LOCKED_NAME;
-      return await decryptStringFromSender(identity.privateKeyJwk, owner, value);
+      // 2952: auf einem Keystore-Gerät öffnet der Siegel-Schlüssel.
+      const openingKey = getOpeningKey(loadIdentity());
+      if (!openingKey) return LOCKED_NAME;
+      return await decryptStringFromSender(openingKey, owner, value);
     }
     return await decryptCloudName(owner, value);
   } catch {

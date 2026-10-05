@@ -29,6 +29,8 @@
  * Damit ist die Schlüssel-Ableitung an den konkreten Empfänger gebunden.
  */
 
+import { getSealingKey } from '@/app/lib/learned-identity-keys';
+
 const MAGIC = new Uint8Array([0x50, 0x57, 0x76, 0x31]); // "PWv1"
 const IV_BYTES = 12;
 const EPHEMERAL_PK_BYTES = 65; // P-256 uncompressed: 0x04 | X(32) | Y(32)
@@ -83,6 +85,13 @@ async function deriveAesKey(
 /**
  * Sender-Pfad. Erzeugt einen PWCv1-Blob mit ephemeralem Pubkey + IV +
  * Ciphertext. Wird vom Haus-Admin beim Cross-Owner-Upload aufgerufen.
+ *
+ * 2952: Die eine Tür zum Siegeln. Hat der Empfänger einen geprüften
+ * Siegel-Schlüssel zu GENAU diesem Identitäts-Schlüssel beglaubigt
+ * (`getSealingKey`), geht der Umschlag an den Siegel-Schlüssel — ein
+ * Keystore-Gerät kann mit dem Identitäts-Schlüssel kein ECDH rechnen. Format
+ * und HKDF-Bindung an die Kennung bleiben gleich; ohne Beglaubigung ändert
+ * sich nichts.
  */
 export async function encryptForRecipient(
   recipientDeviceId: string,
@@ -90,7 +99,7 @@ export async function encryptForRecipient(
   plaintext: ArrayBuffer,
 ): Promise<Blob> {
   if (!crypto?.subtle) throw new Error('cross_owner_crypto_subtle_unavailable');
-  const recipientPub = await importRecipientPublicKey(recipientPublicKeyJwk);
+  const recipientPub = await importRecipientPublicKey(getSealingKey(recipientDeviceId, recipientPublicKeyJwk));
   const ephemeral = await crypto.subtle.generateKey(
     { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'],
   );

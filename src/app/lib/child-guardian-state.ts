@@ -51,6 +51,7 @@ import { getSigningKey, getVerwalter, isChildAccount, loadIdentity } from "@/app
 import { loadContacts, updateContactDisplayName } from "@/app/auth/contacts";
 import { encryptForRecipient, decryptFromSender, isPwcv1Blob } from "@/app/lib/cross-owner-crypto";
 import { getLearnedIdentityKey, isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
+import { getOpeningKey } from "@/app/lib/device-seal-key";
 import { getAttestedContactDevices } from "@/app/lib/contact-device-rosters";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { readLocal, writeLocal, dropLocal, localKey } from "@/app/lib/local-store";
@@ -470,12 +471,14 @@ export async function openChildGuardianState(msg: { child_id?: unknown; sealed?:
   const childId = typeof msg?.child_id === "string" ? msg.child_id : "";
   if (!childId || !isMyChild(childId)) return { ok: false, reason: "not-my-child" };
   const identity = loadIdentity();
-  if (!identity?.privateKeyJwk || typeof msg.sealed !== "string") return { ok: false, reason: "unreadable" };
+  // 2952: auf einem Keystore-Gerät öffnet der Siegel-Schlüssel.
+  const openingKey = getOpeningKey(identity);
+  if (!identity || !openingKey || typeof msg.sealed !== "string") return { ok: false, reason: "unreadable" };
   let outer: { body?: unknown; sig?: unknown; jwk?: unknown };
   try {
     const bytes = base64ToBytes(msg.sealed);
     if (!isPwcv1Blob(bytes)) return { ok: false, reason: "unreadable" };
-    const plain = await decryptFromSender(identity.privateKeyJwk, identity.deviceId, new Blob([bytes]));
+    const plain = await decryptFromSender(openingKey, identity.deviceId, new Blob([bytes]));
     outer = JSON.parse(new TextDecoder().decode(plain));
   } catch {
     return { ok: false, reason: "unreadable" };

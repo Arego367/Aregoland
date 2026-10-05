@@ -52,7 +52,7 @@ import { relayToInbox } from "@/app/lib/inbox-relay";
 import { newAckNonce, rememberAckNonce, ackProof, judgeAck, judgeJoinedId, joinedKeyProofData, DEVICE_ADD_ACK_DOMAIN, DEVICE_ADD_JOINED_DOMAIN } from "@/app/lib/pairing-ack-proof";
 import { newPairCode, PAIR_CODE_CHARSET, PAIR_CODE_LENGTH } from "@/app/lib/pairing-code-gate";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
-import { ensureDeviceSealKey, getDeviceSealPrivateKey } from "@/app/lib/device-seal-key";
+import { ensureDeviceSealKey, getOpeningKey } from "@/app/lib/device-seal-key";
 import type { WitnessedGuardianIds } from "@/app/lib/guardian-witness";
 import { requestDeviceHold } from "@/app/lib/device-hold";
 
@@ -628,7 +628,7 @@ export async function decodeReceivedAccountAnchor(sealed: string): Promise<{ eud
   // das neue Gerät quittierte nie und der Sender zeigte „beide müssen online
   // sein". Solche Geräte haben ihren Siegel-Schlüssel im Koppel-Code mitgeschickt
   // und öffnen den Umschlag damit. Die HKDF-Domäne bleibt die Geräte-ID.
-  const openingKey = self.privateKeyJwk ?? getDeviceSealPrivateKey();
+  const openingKey = getOpeningKey(self);
   if (!openingKey) throw new Error("device_pairing_no_software_key");
   const plain = await decryptStringFromSender(openingKey, self.deviceId, sealed);
   let obj: unknown;

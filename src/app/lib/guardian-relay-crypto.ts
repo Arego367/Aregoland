@@ -49,6 +49,7 @@ import { loadIdentity, getVerwalter } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
 import { getLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
+import { getOpeningKey } from "@/app/lib/device-seal-key";
 import {
   encryptForRecipient,
   decryptFromSender,
@@ -218,14 +219,16 @@ export async function sealForRecipients(
 export async function openGuardianRelay(sealed: unknown): Promise<Record<string, unknown> | null> {
   if (!Array.isArray(sealed)) return null;
   const identity = loadIdentity();
-  if (!identity?.privateKeyJwk || !identity.deviceId) return null;
+  // 2952: auf einem Keystore-Gerät öffnet der Siegel-Schlüssel.
+  const openingKey = getOpeningKey(identity);
+  if (!openingKey || !identity?.deviceId) return null;
   for (const item of sealed) {
     if (typeof item !== "string" || !item) continue;
     try {
       const bytes = base64ToBytes(item);
       if (!isPwcv1Blob(bytes)) continue;
       const plain = await decryptFromSender(
-        identity.privateKeyJwk,
+        openingKey,
         identity.deviceId,
         new Blob([bytes]),
       );

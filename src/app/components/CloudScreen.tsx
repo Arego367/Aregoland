@@ -42,6 +42,7 @@ import Breadcrumb from '@/app/components/Breadcrumb';
 import Button from '@/app/components/Button';
 import TextField from '@/app/components/TextField';
 import { loadIdentity, getSigningKey, getOwnCloudDeviceMode } from '@/app/auth/identity';
+import { getOpeningKey } from '@/app/lib/device-seal-key';
 import {
   listFolders, listFiles, createFolder, renameFolder, moveFolder, deleteFolder,
   getUploadUrl, commitFile, getDownloadDescriptor, deleteFile, uploadBlobWithChain, fetchCloudBlob,
@@ -733,10 +734,12 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     }
     let plaintext: ArrayBuffer;
     if (file.source_space_id) {
-      if (!identity?.privateKeyJwk) {
+      // 2952: auf einem Keystore-Gerät öffnet der Siegel-Schlüssel.
+      const openingKey = getOpeningKey(identity);
+      if (!openingKey) {
         throw new Error('cross_owner_no_private_key_available');
       }
-      plaintext = await decryptFromSender(identity.privateKeyJwk, owner, encrypted);
+      plaintext = await decryptFromSender(openingKey, owner, encrypted);
     } else {
       plaintext = await decryptDownload(owner, encrypted);
     }

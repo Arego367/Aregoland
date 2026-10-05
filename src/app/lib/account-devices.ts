@@ -25,7 +25,8 @@
 
 import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
 import { loadIdentity, readOwnClusterDevices, setOwnDeviceName } from "@/app/auth/identity";
-import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
+import { isKeySelfCertifying, learnSealCert } from "@/app/lib/learned-identity-keys";
+import { ensureSealCert, getOwnSealCert, type SealCert } from "@/app/lib/device-seal-key";
 import { getAccountKeyCertSig } from "@/app/lib/account-key-cert";
 import {
   detectOwnDeviceFacts,
@@ -75,6 +76,13 @@ export interface AccountDevice extends DeviceProfile {
    * wird dann in keinem Haus mitgeführt.
    */
   accountKeyCert?: string;
+  /**
+   * 2952: Die Siegel-Beglaubigung eines Hardware-Geräts ({@link device-seal-key}) —
+   * damit Absender an seinen Siegel-Schlüssel siegeln statt an den
+   * Identitäts-Schlüssel, mit dem es kein ECDH rechnen kann. Opak durchgereicht,
+   * geprüft beim Lernen (`learnSealCert`); eine kaputte schadet nur dem Gerät selbst.
+   */
+  sealCert?: SealCert;
 }
 
 export const ROSTER_KEY = localKey("aregoland_account_devices", { travels: "pot", pot: "account_device" });
@@ -361,12 +369,14 @@ function buildSelfDevice(updatedAt: string): AccountDevice | null {
   // nur mit dem Konto-Schlüssel — `ensureAccountKeyCert` feuert bei beidem das
   // Listen-Ereignis, das diesen Bau erneut anstößt.
   const cert = getAccountKeyCertSig();
+  const sealCert = getOwnSealCert();
   return {
     deviceId: id.deviceId,
     publicKeyJwk: id.publicKeyJwk,
     isMain: id.isMainDevice === true,
     updatedAt,
     ...(cert ? { accountKeyCert: cert } : {}),
+    ...(sealCert ? { sealCert } : {}),
     ...getOwnDeviceProfile(),
   };
 }
@@ -382,6 +392,7 @@ function sameDeviceContent(a: AccountDevice | undefined, b: AccountDevice): bool
     && a.isMain === b.isMain
     && JSON.stringify(a.publicKeyJwk) === JSON.stringify(b.publicKeyJwk)
     && (a.accountKeyCert ?? "") === (b.accountKeyCert ?? "")
+    && (a.sealCert?.sig ?? "") === (b.sealCert?.sig ?? "")
     && sameDeviceProfile(a, b);
 }
 
@@ -454,12 +465,17 @@ async function mergeDevice(device: AccountDevice): Promise<boolean> {
   // NICHT weg — ein Alt-Gerät kennt das Feld gar nicht, und die Beglaubigung ist
   // eine dauerhaft wahre Aussage, die niemand für ein anderes Gerät erfinden kann.
   const keptCert = (coreNewer ? device.accountKeyCert : existing?.accountKeyCert) ?? existing?.accountKeyCert;
+  // 2952: die Siegel-Beglaubigung ebenso — und gelernt, damit auch die eigenen
+  // Geräte einander auf den Siegel-Schlüssel siegeln.
+  const keptSealCert = (coreNewer ? device.sealCert : existing?.sealCert) ?? existing?.sealCert;
+  if (device.sealCert) void learnSealCert(device.deviceId, device.publicKeyJwk, device.sealCert);
   map[device.deviceId] = {
     deviceId: device.deviceId,
     publicKeyJwk: coreNewer ? device.publicKeyJwk : existing!.publicKeyJwk,
     isMain: coreNewer ? device.isMain === true : existing!.isMain,
     updatedAt: coreNewer ? device.updatedAt : existing!.updatedAt,
     ...(keptCert ? { accountKeyCert: keptCert } : {}),
+    ...(keptSealCert ? { sealCert: keptSealCert } : {}),
     ...stripEmpty(keptProfile),
   };
   if (!saveRoster(map)) return false; // nichts abgelegt ⇒ nicht uebernommen
@@ -622,6 +638,9 @@ export function initAccountDevices(): void {
 
   // Eigenen Eintrag sicherstellen + ankündigen, danach veraltete Geräte prüfen.
   announceSelfDevice();
+  // 2952: Hardware-Gerät → Siegel-Beglaubigung anlegen (still, einmalig) und den
+  // Eintrag mit ihr neu ankündigen; die Liste reist dann zu Kontakten und Geräten.
+  void ensureSealCert().then((c) => { if (c) announceSelfDevice(); }).catch(() => {});
   void pruneUnlinked();
   // 941: Steckbrief feststellen/nachziehen. Async (die Desktop-Hülle nennt ihre
   // Version nur asynchron) und bewusst NACH dem ersten Ankündigen — Bestands-

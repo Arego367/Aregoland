@@ -26,7 +26,7 @@
  * Berechtigung.
  */
 
-import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
+import { isKeySelfCertifying, learnSealCert } from "@/app/lib/learned-identity-keys";
 import { verifyRosterAttestation } from "@/app/lib/roster-attestation";
 import type { DeviceRosterMessage } from "@/app/lib/p2p-manager";
 import { sanitizeDeviceProfile } from "@/app/lib/device-profile";
@@ -202,6 +202,7 @@ async function keepSelfCertified(devices: AccountDevice[], withProfiles: boolean
     try {
       // 1949: the canonical answer, not a raw comparison of the derived string.
       if (await isKeySelfCertifying(d.deviceId, d.publicKeyJwk)) {
+        if (d.sealCert) await learnSealCert(d.deviceId, d.publicKeyJwk, d.sealCert).catch(() => false);
         out.push({
           deviceId: d.deviceId,
           publicKeyJwk: d.publicKeyJwk,
@@ -213,6 +214,8 @@ async function keepSelfCertified(devices: AccountDevice[], withProfiles: boolean
           // nachrechenbar. Sie ist ohnehin öffentlich (sie reist in jeder
           // geteilten Liste mit) und wird opak durchgereicht.
           ...(d.accountKeyCert ? { accountKeyCert: d.accountKeyCert } : {}),
+          // 2952: opak mitgeführt, geprüft und gelernt in `learnSealCert`.
+          ...(d.sealCert ? { sealCert: d.sealCert } : {}),
           ...(withProfiles ? sanitizeDeviceProfile(d) : {}),
         });
       }

@@ -28,7 +28,7 @@
 import { loadIdentity, getSigningKey, getVerwalter, defaultDeviceName, buildWhoamiUrl, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { encryptStringForRecipient, decryptStringFromSender, isEncryptedRecipientName } from "@/app/lib/cross-owner-crypto";
-import { getDeviceSealPrivateKey } from "@/app/lib/device-seal-key";
+import { getOpeningKey } from "@/app/lib/device-seal-key";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { localKey, readLocalList, writeLocalList } from "@/app/lib/local-store";
 import { guardianName, guardianShareableName } from "@/app/lib/guardian-name";
@@ -290,7 +290,7 @@ export function markOwnDeviceHeld(): void {
 export async function acceptDeviceHoldNotice(sealed: string): Promise<void> {
   const self = loadIdentity();
   if (!self || !isEncryptedRecipientName(sealed)) return;
-  const openingKey = self.privateKeyJwk ?? getDeviceSealPrivateKey();
+  const openingKey = getOpeningKey(self);
   if (!openingKey) return;
   let names: string[] = [];
   try {
