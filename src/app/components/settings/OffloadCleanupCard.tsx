@@ -112,13 +112,18 @@ export default function OffloadCleanupCard({ t, isOpen, onToggle }: Props): JSX.
         />
       );
     }
+    // 2949 (J F8): Was beim Anbieter nicht prüfbar ist, bleibt hier — das sagt die
+    // Karte dazu, statt es als „wird zuerst hochgeladen" ewig offen zu zeigen.
+    const unverifiableNote = status.unverifiableCount > 0
+      ? ` ${t("settings.offloadUnverifiableDesc", { count: status.unverifiableCount })}`
+      : "";
     if (status.cleanableCount === 0 && status.needsUploadCount === 0) {
       return (
         <StatusCard
           tone="accent"
           icon={<CheckCircle2 size={20} aria-hidden="true" />}
           title={t("settings.offloadInSync")}
-          description={t("settings.offloadInSyncDesc")}
+          description={unverifiableNote ? unverifiableNote.trim() : t("settings.offloadInSyncDesc")}
         />
       );
     }
@@ -129,8 +134,8 @@ export default function OffloadCleanupCard({ t, isOpen, onToggle }: Props): JSX.
         title={t("settings.offloadCleanableTitle", { count: status.cleanableCount, size: formatBytes(status.cleanableBytes) })}
         description={
           status.needsUploadCount > 0
-            ? t("settings.offloadNeedsUploadDesc", { count: status.needsUploadCount, size: formatBytes(status.needsUploadBytes) })
-            : t("settings.offloadCleanableDesc")
+            ? t("settings.offloadNeedsUploadDesc", { count: status.needsUploadCount, size: formatBytes(status.needsUploadBytes) }) + unverifiableNote
+            : t("settings.offloadCleanableDesc") + unverifiableNote
         }
       />
     );

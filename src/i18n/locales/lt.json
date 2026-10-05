@@ -2723,7 +2723,6 @@
       "emptyAllResult_other": "Negrįžtamai ištrinta failų: {{count}}.",
       "emptyAllFailed": "Nepavyko išvalyti šiukšliadėžės."
     },
-    "replicasOffline": "Šis failas yra tik: {{devices}} — šiuo metu nė vienas iš jų neprisijungęs.",
     "noReachableSource": "Šio failo šiuo metu atidaryti negalima — nė viena saugojimo vieta nepasiekiama.",
     "crossOwnerSecretMissing": "Šis gautas failas yra jūsų pačių debesyje, tačiau prieiga prie jo šiame įrenginyje dar nesukonfigūruota. Atidarykite jį įrenginyje, kuriame nustatėte savo debesį.",
     "desktopOffline": "Jūsų kompiuterio debesis šiuo metu neprisijungęs. Kai tik jis vėl bus prisijungęs, galėsite iš naujo pradėti įkėlimą.",

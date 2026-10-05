@@ -36,6 +36,7 @@ import {
 import { getRootFolder, pickRootFolder } from '@/app/lib/tauri-bridge';
 import { isDesktopShell } from '@/app/lib/desktop-updater';
 import { isDesktopSlotForDevice } from '@/app/lib/cloud-storage-adapter';
+import { providerConfigUrlProblem } from '@/app/lib/cloud-provider-url';
 import { loadIdentity } from '@/app/auth/identity';
 
 export interface ProviderChainEntry {
@@ -658,7 +659,12 @@ function ProviderConfigEditor({ provider, config, onChange, onClose, onTestConne
     }
   }, [onTestConnection, provider, local]);
 
+  // 2949h: a refused URL (other scheme, password over plain http to the
+  // internet) is not taken over; the field itself says why.
+  const urlProblem = providerConfigUrlProblem(provider, local);
+
   const handleApply = () => {
+    if (urlProblem) return;
     onChange(normalizeProviderConfig(provider, local));
     onClose();
   };
@@ -687,11 +693,11 @@ function ProviderConfigEditor({ provider, config, onChange, onClose, onTestConne
 
       <div className="flex flex-wrap gap-2 justify-end">
         {onTestConnection ? (
-          <Button variant="secondary" size="sm" onClick={handleTest} disabled={testing}>
+          <Button variant="secondary" size="sm" onClick={handleTest} disabled={testing || Boolean(urlProblem)}>
             {testing ? t('cloud.providers.setup.testing') : t('cloud.providers.setup.test')}
           </Button>
         ) : null}
-        <Button size="sm" onClick={handleApply}>
+        <Button size="sm" onClick={handleApply} disabled={Boolean(urlProblem)}>
           {t('cloud.providers.setup.save')}
         </Button>
       </div>

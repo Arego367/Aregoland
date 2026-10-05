@@ -6,8 +6,9 @@
  * für Neu-Anlegen (Ordner / Datei-Upload), Mehr-Menü pro Eintrag (umbenennen,
  * verschieben, herunterladen, löschen).
  *
- * E2E: Datei-Upload und -Download laufen durch `cloud-crypto.ts` — der Server
- * sieht nur verschlüsselten Daten-Brei. Schlüssel-Architektur siehe Modul.
+ * E2E: Datei-Upload und -Download laufen durch `cloud-crypto.ts` — der
+ * Speicher-Anbieter sieht nur verschlüsselten Daten-Brei. Schlüssel-Architektur
+ * siehe Modul.
  *
  * EAA-Konformität: aria-Labels auf allen interaktiven Elementen, Focus-Ringe,
  * 44 px Touch-Ziele, Tastatur-Navigation (Pfeil hoch/runter in der Liste,
@@ -45,12 +46,13 @@ import { loadIdentity, getSigningKey, getOwnCloudDeviceMode } from '@/app/auth/i
 import { getOpeningKey } from '@/app/lib/device-seal-key';
 import {
   listFolders, listFiles, createFolder, renameFolder, moveFolder, deleteFolder,
-  getUploadUrl, commitFile, getDownloadDescriptor, deleteFile, uploadBlobWithChain, fetchCloudBlob,
-  fetchFolderBlobDirect,
+  getUploadUrl, commitFile, deleteFile, uploadBlobWithChain,
+  fetchFolderBlobDirect, discardUploadedObjects,
+  CloudFolderDeleteIncompleteError, MAX_CLOUD_FOLDER_DEPTH,
   getFolderProviderChain, setFolderProviderChain, testCloudProviderConnection,
   getFolderOffloadFilter, setFolderOffloadFilter,
   setFolderBookmarkMode, createFileBookmark,
-  listFileReplicas, reportFileReplica,
+  reportFileReplica,
   setUserFileDeletableAfter,
   listTrashFiles, restoreFile, purgeFile, emptyTrash,
   getFileVersions, getFileVersionUploadUrl, commitFileVersion,
@@ -85,7 +87,7 @@ import {
 } from '@/app/components/ProviderChainSheet';
 import { CloudProviderSettingsSheet } from '@/app/components/CloudProviderSettingsSheet';
 import {
-  CloudFolderGalleryView, type GalleryFileItem,
+  CloudFolderGalleryView, galleryAutoLoadsFull, type GalleryFileItem,
 } from '@/app/components/CloudFolderGalleryView';
 import {
   type CloudFolderMode, resolveFolderMode, saveFolderModeOverride,
@@ -113,13 +115,6 @@ interface CloudScreenProps {
   initialNestView?: 'home' | null;
   onInitialNestViewConsumed?: () => void;
 }
-
-/**
- * Maximale Verschachtelungs-Tiefe der Wolke-Ordner (Top-Ebene = 1). Muss mit
- * MAX_CLOUD_FOLDER_DEPTH im signaling-server (`server.js`) übereinstimmen — der
- * Server erzwingt die Grenze, der Client zeigt nur die passende Meldung.
- */
-const MAX_CLOUD_FOLDER_DEPTH = 32;
 
 interface BreadcrumbEntry {
   id: string | null;
@@ -168,6 +163,62 @@ function formatDateDe(iso: string | null | undefined): string {
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const year = d.getFullYear();
   return `${day}.${month}.${year}`;
+}
+
+/** Unix ms (or an ISO string from old records) → ISO; undefined when unusable. */
+function msToIso(value: number | string | null | undefined): string | undefined {
+  if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? new Date(value).toISOString() : undefined;
+  if (typeof value === 'string' && Number.isFinite(Date.parse(value))) return value;
+  return undefined;
+}
+
+/**
+ * Keep the encrypted blob of a file as a local full copy — only on a „keep"
+ * device (`cloudDeviceMode='storage'`, card 10.12); a „preview only" device
+ * holds no full copies. Same rule for upload, new version and download (2949:
+ * the upload paths cached on every device and never reported 'cached').
+ * `storageKey` ties the copy to this content (cloud-file-cache.ts).
+ */
+async function keepLocalCopy(owner: string, fileId: string, encrypted: Blob, storageKey: string): Promise<void> {
+  let mode: string;
+  try { mode = await getOwnCloudDeviceMode(); } catch { return; }
+  if (mode !== 'storage') return;
+  try {
+    await putCachedFile(fileId, encrypted, 'application/octet-stream', storageKey);
+    try { await reportFileReplica(owner, fileId, 'cached'); } catch {}
+  } catch (cacheErr) {
+    // Quota / storage limit: say so to the own devices.
+    console.warn('[Cloud-1226a] Cache-Write fehlgeschlagen:', cacheErr);
+    try { await reportFileReplica(owner, fileId, 'dropped'); } catch {}
+  }
+}
+
+type TFn = ReturnType<typeof useTranslation>['t'];
+
+/** Only http(s) addresses open as bookmarks (366o). */
+function isWebUrl(url: string): boolean {
+  return /^https?:\/\//i.test(url.trim());
+}
+
+/** User text for a refused folder create/move (2949: these codes are produced in cloud-api now). */
+function folderTreeErrorText(err: unknown, fallback: string, t: TFn): string {
+  const msg = err instanceof Error ? err.message : fallback;
+  if (msg === 'max_depth_exceeded') return t('cloud.maxDepthExceeded', { max: MAX_CLOUD_FOLDER_DEPTH });
+  if (msg === 'move_cycle') return t('cloud.moveIntoItself');
+  return msg;
+}
+
+/** User text for a failed upload (new file or new version). */
+function uploadErrorText(err: unknown, fallback: string, t: TFn): string {
+  // 1227c/373: PC-Wolke offline → ehrliche Meldung, KEIN Server-Puffer.
+  if (err instanceof DesktopCloudOfflineError) return t(lineDownReasonKeys()?.desc ?? 'cloud.desktopOffline');
+  const msg = err instanceof Error ? err.message : fallback;
+  // 451y: the folder has no storage bound yet (produced by getUploadUrl /
+  // getFileVersionUploadUrl since 2949 — before, nothing threw it).
+  if (msg === 'adapter_unavailable') return t('cloud.noProviderYet');
+  // A chain exists, but this device holds none of its secrets.
+  if (msg === 'upload_secret_missing') return t('cloud.uploadSecretMissing');
+  return msg;
 }
 
 // Tag-genauer Vergleich, ob der Lösch-Termin schon erreicht ist.
@@ -309,9 +360,9 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       await reloadTrash();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'restore_failed';
-      // Server-Code 409 `folder_gone` ist klar zu unterscheiden — Nutzer-
-      // freundliche Meldung statt rohem Error-String.
-      setTrashError(msg.includes('folder_gone')
+      // `folder_gone` (restoreFile: its folder was deleted meanwhile, e.g. on
+      // another device) gets its own message instead of the raw code.
+      setTrashError(msg === 'folder_gone'
         ? t('cloud.trash.restoreFolderGone')
         : t('cloud.trash.restoreFailed'));
     } finally {
@@ -344,20 +395,25 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     setBusy('empty-trash');
     try {
       const result = await emptyTrash(signingKey, owner);
-      // Lokale Caches für alle gerade gepurgten Dateien räumen.
-      for (const file of trashFiles) {
-        try { await dropCachedFile(file.id); } catch {}
-        try { await dropPreview(file.id); } catch {}
-        broadcastCloudFileRemoved(file.id);
+      // 2949: only the files actually purged lose their local caches — a file
+      // that stayed in the trash keeps its copy and preview.
+      for (const fileId of result.purgedIds) {
+        try { await dropCachedFile(fileId); } catch {}
+        try { await dropPreview(fileId); } catch {}
+        broadcastCloudFileRemoved(fileId);
       }
       await reloadTrash();
-      setTrashError(t('cloud.trash.emptyAllResult', { count: result.purged }));
+      // …and the failures are named, not swallowed.
+      const done = t('cloud.trash.emptyAllResult', { count: result.purged });
+      setTrashError(result.failed === 0
+        ? done
+        : `${done} ${result.secretMissing ? t('cloud.secretMissingOnDevice') : t('cloud.trash.purgeFailed')}`);
     } catch {
       setTrashError(t('cloud.trash.emptyAllFailed'));
     } finally {
       setBusy(null);
     }
-  }, [signingKey, owner, trashFiles, reloadTrash, t]);
+  }, [signingKey, owner, reloadTrash, t]);
 
   // 1228a (Card 10.6): Anzeige-Modus pro Ordner — Auto-Erkennung beim ersten
   // Öffnen, manuelle Wahl in localStorage. `null` = Wahl noch nicht aufgelöst
@@ -383,7 +439,9 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const allFiles = files.map<ListEntry>((f) => ({
       kind: 'file', id: f.id, name: f.name, size: f.size_bytes, mime: f.mime_type,
       externalUrl: f.external_url ?? null,
-      createdAt: typeof f.created_at === 'string' ? f.created_at : undefined,
+      // 2949: created_at is Unix ms (index) — before, only strings passed and
+      // „erstellt am" never showed.
+      createdAt: msToIso(f.created_at),
       deletableAfter: f.deletable_after ?? null,
       sourceSpaceId: f.source_space_id ?? null,
       sourceSpaceName: f.source_space_name ?? null,
@@ -510,8 +568,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       setCreateName('');
       await reload();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'create_failed';
-      setError(msg.includes('max_depth_exceeded') ? t('cloud.maxDepthExceeded', { max: MAX_CLOUD_FOLDER_DEPTH }) : msg);
+      setError(folderTreeErrorText(err, 'create_failed', t));
     } finally {
       setBusy(null);
     }
@@ -555,9 +612,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const name = bookmarkName.trim();
     const url = bookmarkUrl.trim();
     if (!name || !url) return;
-    // 366o: http/https-Prüfung jetzt client-seitig (der Server sieht nur noch
-    // die verschlüsselte Adresse und kann das Schema nicht mehr prüfen).
-    if (!/^https?:\/\//i.test(url)) {
+    // 366o: http/https-Prüfung client-seitig (es gibt keinen Server, der prüft).
+    if (!isWebUrl(url)) {
       setError(t('cloud.bookmarkUrlSchemeInvalid'));
       return;
     }
@@ -584,101 +640,86 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     if (!file || !signingKey || !owner || !currentParentId) return;
     setBusy('upload');
     setError(null);
+    const folderId = currentParentId;
+    // 2949: objects that reached the provider; discarded if the commit fails.
+    const uploaded: Array<{ provider: string; storageKey: string }> = [];
     try {
-      const upload = await getUploadUrl(signingKey, owner, currentParentId);
+      const upload = await getUploadUrl(signingKey, owner, folderId);
       const plaintext = await file.arrayBuffer();
       const encrypted = await encryptForUpload(owner, plaintext);
       // 1224b: über die Chain hochladen — bei Voll-Fehler eines Providers
       // springt der Client zum nächsten Kandidaten. `result.provider`
       // dokumentiert den Provider, der die Datei tatsächlich aufgenommen hat.
-      const candidates = upload.candidates && upload.candidates.length
-        ? upload.candidates
-        : [{
-            position: 0,
-            provider: upload.storage_provider,
-            storage_key: upload.storage_key,
-            upload_url: upload.upload_url,
-          }];
       const result = await uploadBlobWithChain(
-        candidates,
+        upload.candidates,
         encrypted,
         'application/octet-stream',
-        // 1227c: Cross-Device-Kontext für aregoland-desktop-Chain-Einträge.
-        // 524ay: Direkt-Transfer-Kontext (Ordner) — Gerät→Speicher ohne Server-Proxy.
-        { folderId: currentParentId },
+        // 524ay: Direkt-Transfer-Kontext (Ordner) — Gerät→Speicher.
+        { folderId },
       );
+      uploaded.push({ provider: result.provider, storageKey: result.storage_key });
       // 851 Stufe 2 (Option B): winziges Spiegelbild-Companion in die eigene
       // Cloud legen, damit „nur Vorschau"-Geräte es holen ohne das Vollbild.
       const previewCompanion = await uploadPreviewCompanion(
-        signingKey, owner, currentParentId, upload.file_id,
+        signingKey, owner, folderId, upload.file_id,
         new Blob([plaintext], { type: file.type || 'application/octet-stream' }),
         file.type || 'application/octet-stream', file.size,
+        result.storage_key,
       );
-      await commitFile(signingKey, owner, {
-        file_id: upload.file_id,
-        folder_id: currentParentId,
-        name: file.name,
-        mime_type: file.type || 'application/octet-stream',
-        size_bytes: encrypted.size,
-        storage_key: result.storage_key,
-        storage_provider: result.provider,
-        preview_storage_key: previewCompanion?.storageKey ?? null,
-        preview_provider: previewCompanion?.provider ?? null,
-      });
-      // Aufgabe 1226a: Den verschlüsselten Blob lokal cachen — beim Lesen
-      // wird er direkt aus IndexedDB geholt, ohne Cloud-Roundtrip. Server
-      // hat den Replica-Eintrag schon (siehe upsertCloudFileReplica im
-      // /commit-Endpoint). Bei Quota-Fehler: 'dropped' nachmelden, damit
-      // andere Geräte wissen, dass diese Datei nicht von hier abgeholt
-      // werden kann.
+      if (previewCompanion) uploaded.push(previewCompanion);
       try {
-        await putCachedFile(upload.file_id, encrypted, 'application/octet-stream');
-      } catch (cacheErr) {
-        console.warn('[Cloud-1226a] Cache-Write fehlgeschlagen, Bookkeeping korrigieren:', cacheErr);
-        try { await reportFileReplica(owner, upload.file_id, 'dropped'); } catch {}
+        await commitFile(signingKey, owner, {
+          file_id: upload.file_id,
+          folder_id: folderId,
+          name: file.name,
+          mime_type: file.type || 'application/octet-stream',
+          size_bytes: encrypted.size,
+          storage_key: result.storage_key,
+          storage_provider: result.provider,
+          preview_storage_key: previewCompanion?.storageKey ?? null,
+          preview_provider: previewCompanion?.provider ?? null,
+        });
+      } catch (commitErr) {
+        // Nothing points at the uploaded bytes — remove them (best effort).
+        void discardUploadedObjects(folderId, uploaded);
+        throw commitErr;
       }
+      // Aufgabe 1226a: lokale Vollkopie auf einem „behalten"-Gerät — beim Lesen
+      // kommt sie direkt aus IndexedDB, ohne Cloud-Roundtrip.
+      await keepLocalCopy(owner, upload.file_id, encrypted, result.storage_key);
       // Multi-Device-Broadcast — andere verknüpfte Geräte bekommen den
       // Eintrag in der File-Liste sofort zu sehen (Reload-Trigger).
       broadcastCloudFileAdded({
         fileId: upload.file_id,
-        folderId: currentParentId,
+        folderId,
         name: file.name,
         mimeType: file.type || 'application/octet-stream',
         sizeBytes: encrypted.size,
       });
       await reload();
     } catch (err) {
-      // 1227c/373: PC-Wolke offline → ehrliche Meldung, KEIN Server-Puffer.
-      // Der Nutzer wiederholt den Upload selbst, sobald der PC erreichbar ist.
-      if (err instanceof DesktopCloudOfflineError) {
-        setError(t(lineDownReasonKeys()?.desc ?? 'cloud.desktopOffline'));
-      } else if (err instanceof Error && err.message.includes('adapter_unavailable')) {
-        // 451y: Ordner ohne eigenen Speicher-Anbieter — kein Aregoland-Default
-        // mehr. Klar sagen, dass der Nutzer zuerst seinen eigenen Speicher
-        // anbinden muss, statt den rohen Server-Fehler zu zeigen.
-        setError(t('cloud.noProviderYet'));
-      } else {
-        setError(err instanceof Error ? err.message : 'upload_failed');
-      }
+      setError(uploadErrorText(err, 'upload_failed', t));
     } finally {
       setBusy(null);
     }
-  }, [signingKey, owner, currentParentId, reload]);
+  }, [signingKey, owner, currentParentId, reload, t]);
 
   // 1228a (Card 10.6): Liefert den entschlüsselten Klartext-Blob einer Datei.
-  // Kapselt Cache-Hit, Cloud-Roundtrip (tauri-bridge-aware) und sowohl den
+  // Kapselt Cache-Hit, Cloud-Roundtrip (direkt / eigener PC) und sowohl den
   // normalen als auch den Cross-Owner-Decrypt-Pfad. Wird vom Download-Hook
   // und vom Galerie-Thumbnail-Pfad geteilt — beim Galerie-Pfad bleibt der
   // Blob im Object-URL und wird nicht heruntergeladen.
   const loadFileBlob = useCallback(async (file: CloudFile): Promise<Blob> => {
     if (!owner) throw new Error('no_owner');
     if (file.external_url) throw new Error('cloud_bookmark_no_blob');
-    let encrypted: Blob | null = await getCachedFile(file.id);
+    // 2949: the cached copy must belong to the record's CURRENT content — a new
+    // version or restore on another device keeps the id but not the bytes.
+    let encrypted: Blob | null = await getCachedFile(file.id, file.storage_key);
     const cacheHit = encrypted !== null;
     if (!encrypted) {
       // 524ay: zuerst Direkt-Download Gerät←Speicher (kein Server-Byte-Proxy),
       // wenn der Anbieter direkt-fähig ist und der Client Config+Geheimnis hat.
-      // null = kein Direkt-Adapter / Direktweg gescheitert → Server-Weg unten.
+      // null = kein Direkt-Adapter / Direktweg gescheitert → eigener PC unten.
       // 548l: Gilt jetzt auch für Cross-Owner-Kopien (source_space_id) — sie
       // liegen seit Option A in der eigenen Wolke des Mitglieds, deren Provider
       // direkt-fähig ist. Entschlüsselt wird unten per decryptFromSender.
@@ -713,24 +754,9 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       }
     }
     if (!encrypted) {
-      const descr = await getDownloadDescriptor(owner, file.id);
-      try {
-        encrypted = await fetchCloudBlob(descr.url, 'application/octet-stream');
-      } catch (downloadErr) {
-        let detail = downloadErr instanceof Error ? downloadErr.message : 'download_failed';
-        try {
-          const replicas = await listFileReplicas(owner, file.id);
-          const onlineCacheHosts = replicas.filter(r => r.status === 'cached' && r.online);
-          const offlineCacheHosts = replicas.filter(r => r.status === 'cached' && !r.online);
-          if (onlineCacheHosts.length === 0 && offlineCacheHosts.length > 0) {
-            const names = offlineCacheHosts.map(r => r.device_name || r.device_id.slice(-8)).join(', ');
-            detail = t('cloud.replicasOffline', { devices: names });
-          } else if (onlineCacheHosts.length === 0 && offlineCacheHosts.length === 0) {
-            detail = t('cloud.noReachableSource');
-          }
-        } catch {}
-        throw new Error(detail);
-      }
+      // No source reachable from this device. The former server download
+      // (getDownloadDescriptor) and the replica hint built on it went with A6b.
+      throw new Error(t('cloud.noReachableSource'));
     }
     let plaintext: ArrayBuffer;
     if (file.source_space_id) {
@@ -744,13 +770,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       plaintext = await decryptDownload(owner, encrypted);
     }
     if (!cacheHit && encrypted) {
-      try {
-        const mode = await getOwnCloudDeviceMode();
-        if (mode === 'storage') {
-          await putCachedFile(file.id, encrypted, 'application/octet-stream');
-          try { await reportFileReplica(owner, file.id, 'cached'); } catch {}
-        }
-      } catch {}
+      await keepLocalCopy(owner, file.id, encrypted, file.storage_key);
     }
     const blob = new Blob([plaintext], { type: file.mime_type || 'application/octet-stream' });
     // 851 Stufe 2: aus dem geladenen Vollbild EINMALIG ein Spiegelbild ziehen und
@@ -758,11 +778,11 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     // Speicher-Limit-Schritt kann später darauf zurückgreifen. Fire-and-forget,
     // blockiert die Anzeige nie; nur wenn noch keins da ist und es sich lohnt.
     if (shouldMakePreview(file.mime_type || '', file.size_bytes ?? blob.size)) {
-      void hasPreview(file.id)
+      void hasPreview(file.id, file.storage_key)
         .then(async (exists) => {
           if (exists) return;
           const preview = await makePreview(blob, file.mime_type || '');
-          if (preview) await putPreview(file.id, preview);
+          if (preview) await putPreview(file.id, preview, file.storage_key);
         })
         .catch(() => { /* Spiegelbild ist best effort */ });
     }
@@ -774,6 +794,12 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     // 1224c: Lesezeichen-Datei (Modell b) → externer URL direkt im neuen
     // Tab öffnen. Keine Decryption, keine Aregoland-Hoheit über die Datei.
     if (file.external_url) {
+      // 2949: checked again on open — a bookmark synced from another device
+      // never went through the create check (javascript:/data: … stay shut).
+      if (!isWebUrl(file.external_url)) {
+        setError(t('cloud.bookmarkUrlSchemeInvalid'));
+        return;
+      }
       window.open(file.external_url, '_blank', 'noopener,noreferrer');
       return;
     }
@@ -794,7 +820,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     } finally {
       setBusy(null);
     }
-  }, [owner, loadFileBlob]);
+  }, [owner, loadFileBlob, t]);
 
   // 1226b: Lösch-Kennzeichen setzen oder zurücknehmen — wird vom Dialog
   // unten getriggert.
@@ -870,64 +896,67 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     if (!file || !signingKey || !owner || !versionsTarget) return;
     setVersionsBusy(true);
     setVersionsError(null);
+    const target = versionsTarget;
+    const mime = file.type || 'application/octet-stream';
+    // 2949: objects that reached the provider; discarded if the commit fails.
+    const uploaded: Array<{ provider: string; storageKey: string }> = [];
     try {
       const upload = await getFileVersionUploadUrl(
-        signingKey, owner, versionsTarget.id, 'application/octet-stream',
+        signingKey, owner, target.id, 'application/octet-stream',
       );
       const plaintext = await file.arrayBuffer();
       const encrypted = await encryptForUpload(owner, plaintext);
-      const candidates = upload.candidates && upload.candidates.length
-        ? upload.candidates
-        : [{
-            position: 0,
-            provider: upload.storage_provider,
-            storage_key: upload.storage_key,
-            upload_url: upload.upload_url,
-          }];
       const result = await uploadBlobWithChain(
-        candidates, encrypted, 'application/octet-stream',
+        upload.candidates, encrypted, 'application/octet-stream',
         // 524ay: Direkt-Transfer-Kontext (Ordner der Ziel-Datei).
-        { folderId: versionsTarget.folder_id },
+        { folderId: target.folder_id },
       );
-      const updated = await commitFileVersion(signingKey, owner, {
-        file_id: versionsTarget.id,
-        version_id: upload.version_id,
-        storage_key: result.storage_key,
-        mime_type: file.type || 'application/octet-stream',
-        size_bytes: encrypted.size,
-        storage_provider: result.provider,
-      });
-      // Cache-Eintrag der File-ID aktualisieren (Bytes der aktuellen Version).
+      uploaded.push({ provider: result.provider, storageKey: result.storage_key });
+      // 2949: the new content gets its own mirror image — before, every device
+      // kept showing the image of the old content.
+      const previewCompanion = await uploadPreviewCompanion(
+        signingKey, owner, target.folder_id, target.id,
+        new Blob([plaintext], { type: mime }), mime, file.size,
+        result.storage_key,
+      );
+      if (previewCompanion) uploaded.push(previewCompanion);
+      let updated: CloudFile;
       try {
-        await putCachedFile(versionsTarget.id, encrypted, 'application/octet-stream');
-      } catch (cacheErr) {
-        console.warn('[Cloud-1243] Cache-Write für neue Version fehlgeschlagen:', cacheErr);
-        try { await reportFileReplica(owner, versionsTarget.id, 'dropped'); } catch {}
+        updated = await commitFileVersion(signingKey, owner, {
+          file_id: target.id,
+          version_id: upload.version_id,
+          storage_key: result.storage_key,
+          mime_type: mime,
+          size_bytes: encrypted.size,
+          storage_provider: result.provider,
+          preview_storage_key: previewCompanion?.storageKey ?? null,
+          preview_provider: previewCompanion?.provider ?? null,
+        });
+      } catch (commitErr) {
+        void discardUploadedObjects(target.folder_id, uploaded);
+        throw commitErr;
       }
+      // The local full copy belonged to the old content; keep the new one on a
+      // „keep" device. Without a companion the old mirror image goes too.
+      try { await dropCachedFile(target.id); } catch {}
+      if (!previewCompanion) { try { await dropPreview(target.id); } catch {} }
+      await keepLocalCopy(owner, target.id, encrypted, result.storage_key);
       broadcastCloudFileAdded({
-        fileId: versionsTarget.id,
-        folderId: versionsTarget.folder_id,
-        name: versionsTarget.name,
-        mimeType: file.type || 'application/octet-stream',
+        fileId: target.id,
+        folderId: target.folder_id,
+        name: target.name,
+        mimeType: mime,
         sizeBytes: encrypted.size,
       });
       setVersionsTarget(updated);
       await refreshVersions();
       await reload();
     } catch (err) {
-      if (err instanceof DesktopCloudOfflineError) {
-        setVersionsError(t(lineDownReasonKeys()?.desc ?? 'cloud.desktopOffline'));
-      } else if (err instanceof Error && err.message.includes('adapter_unavailable')) {
-        // 451y: Ordner ohne eigenen Speicher-Anbieter (z.B. Anbieter wurde
-        // nachträglich entfernt). Klarer Hinweis statt rohem Server-Fehler.
-        setVersionsError(t('cloud.noProviderYet'));
-      } else {
-        setVersionsError(err instanceof Error ? err.message : 'version_upload_failed');
-      }
+      setVersionsError(uploadErrorText(err, 'version_upload_failed', t));
     } finally {
       setVersionsBusy(false);
     }
-  }, [signingKey, owner, versionsTarget, t, refreshVersions]);
+  }, [signingKey, owner, versionsTarget, t, refreshVersions, reload]);
 
   const handleRestoreVersion = useCallback(async (versionId: string) => {
     if (!signingKey || !owner || !versionsTarget) return;
@@ -947,7 +976,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     } finally {
       setVersionsBusy(false);
     }
-  }, [signingKey, owner, versionsTarget, t, refreshVersions]);
+  }, [signingKey, owner, versionsTarget, t, refreshVersions, reload]);
 
   const handleDeleteVersion = useCallback(async (versionId: string) => {
     if (!signingKey || !owner || !versionsTarget) return;
@@ -1125,7 +1154,13 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       }
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'delete_failed');
+      // 2949: a folder whose file bytes could not all be deleted stays in part.
+      if (err instanceof CloudFolderDeleteIncompleteError) {
+        setError(err.secretMissing ? t('cloud.secretMissingOnDevice') : t('cloud.deleteFolderIncomplete', { count: err.remaining }));
+        await reload();
+      } else {
+        setError(err instanceof Error ? err.message : 'delete_failed');
+      }
     } finally {
       setBusy(null);
     }
@@ -1589,6 +1624,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   mime: f.mime_type || 'application/octet-stream',
                   createdAt: f.created_at,
                   tags: Array.isArray(f.tags) ? f.tags : [],
+                  sizeBytes: f.size_bytes,
+                  contentKey: f.storage_key,
                 }))}
               loadBlob={(item) => {
                 const file = files.find((f) => f.id === item.id);
@@ -1596,16 +1633,20 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 return loadFileBlob(file);
               }}
               loadPreview={async (item) => {
-                // Nur „nur Vorschau"-Geräte (mirror) zeigen das Spiegelbild statt
-                // des Vollbilds; „behalten"-Geräte (storage) haben das Vollbild
-                // ohnehin lokal und zeigen es scharf (851 Stufe 2).
-                const mode = await getOwnCloudDeviceMode();
-                if (mode !== 'mirror') return null;
-                // Erst der lokale Vorschau-Cache; sonst das winzige Companion-
-                // Spiegelbild aus der Cloud holen (851 Option B) — KEIN Vollbild.
-                const cached = await getPreview(item.id);
-                if (cached) return cached;
+                // „nur Vorschau"-Geräte (mirror) zeigen das Spiegelbild statt
+                // des Vollbilds; „behalten"-Geräte (storage) zeigen kleine Bilder
+                // scharf (851 Stufe 2). Videos und große Dateien laden auch dort
+                // nicht von selbst voll (2949) — sie zeigen das Spiegelbild.
+                if (galleryAutoLoadsFull(item)) {
+                  const mode = await getOwnCloudDeviceMode();
+                  if (mode !== 'mirror') return null;
+                }
                 const file = files.find((f) => f.id === item.id);
+                // Erst der lokale Vorschau-Cache (passend zum aktuellen Inhalt);
+                // sonst das winzige Companion-Spiegelbild aus der Cloud holen
+                // (851 Option B) — KEIN Vollbild.
+                const cached = await getPreview(item.id, file?.storage_key);
+                if (cached) return cached;
                 return file && owner ? fetchPreviewCompanion(owner, file) : null;
               }}
               renderTileMenu={(item) => {
@@ -2076,9 +2117,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           fileName={versionsTarget.name}
           versions={(() => {
             if (!versionsData) return [];
-            const currentCreatedAt = typeof versionsData.current.created_at === 'number'
-              ? new Date(versionsData.current.created_at * 1000).toISOString()
-              : String(versionsData.current.created_at);
+            // 2949: created_at is Unix ms — the former `* 1000` showed year ~55000.
+            const currentCreatedAt = msToIso(versionsData.current.created_at) ?? '';
             // 1243 (Card 10.17): Klartext-Größe anzeigen wie in der Datei-Liste.
             // Eigene User-Wolke-Dateien sind immer WCv1-verschlüsselt (das
             // Versionen-Menü ist für Lesezeichen/Cross-Owner-Kopien ausgeblendet),
@@ -2150,7 +2190,8 @@ interface MoveDialogProps {
  * mit Breadcrumb + Liste — der Nutzer drückt unten „Hierher verschieben".
  * Der zu verschiebende Ordner selbst wird aus der Liste gefiltert; seine
  * Nachkommen sind damit nicht betretbar und scheiden als Ziel indirekt aus.
- * Server verhindert Zyklen + Tiefen-Überschreitung zusätzlich.
+ * `moveFolder` (cloud-api) refuses cycles and the depth limit as well — there
+ * is no server any more that would.
  */
 function MoveDialog({ owner, signingKey, target, onClose, onDone, onError }: MoveDialogProps) {
   const { t } = useTranslation();
@@ -2178,8 +2219,7 @@ function MoveDialog({ owner, signingKey, target, onClose, onDone, onError }: Mov
       }
       await onDone();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'move_failed';
-      onError(msg.includes('max_depth_exceeded') ? t('cloud.maxDepthExceeded', { max: MAX_CLOUD_FOLDER_DEPTH }) : msg);
+      onError(folderTreeErrorText(err, 'move_failed', t));
       onClose();
     } finally {
       setBusy(false);

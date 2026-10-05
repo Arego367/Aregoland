@@ -10,7 +10,7 @@
  * Ordner überschreibt die Auto-Erkennung und liegt in localStorage.
  */
 
-import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
+import { writeLocal, readLocal, dropLocal, localKeyFamily } from "@/app/lib/local-store";
 export type CloudFolderMode = 'list' | 'gallery' | 'video-gallery';
 
 const STORAGE_KEY_PREFIX = 'aregoland.cloud.folderMode.v1.';
@@ -20,30 +20,24 @@ const folderModeKey = localKeyFamily(STORAGE_KEY_PREFIX, {
 });
 const AUTO_THRESHOLD = 0.6; // Mind. 60 % eines Typs, sonst Listen-Modus.
 
-/** Manuell gesetzten Modus aus localStorage holen. */
+/**
+ * Manuell gesetzten Modus holen. Über `readLocal` (2949): sieht auch einen Wert,
+ * den der Speicher gerade abgelehnt hat und der auf dem Nachhol-Brett liegt.
+ */
 export function loadFolderModeOverride(folderId: string): CloudFolderMode | null {
-  if (typeof localStorage === 'undefined') return null;
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY_PREFIX + folderId);
-    if (raw === 'gallery' || raw === 'video-gallery' || raw === 'list') return raw;
-    return null;
-  } catch {
-    return null;
-  }
+  const raw = readLocal(folderModeKey(folderId));
+  if (raw === 'gallery' || raw === 'video-gallery' || raw === 'list') return raw;
+  return null;
 }
 
-/** Manuellen Modus persistieren (oder löschen, um Auto-Erkennung zurückzuholen). */
+/**
+ * Manuellen Modus persistieren (oder löschen, um Auto-Erkennung zurückzuholen).
+ * `null` also clears the key when the folder is deleted (cloud-api deleteFolder).
+ * A refused write is fine: the UI falls back to auto detection.
+ */
 export function saveFolderModeOverride(folderId: string, mode: CloudFolderMode | null): void {
-  if (typeof localStorage === 'undefined') return;
-  try {
-    if (mode === null) {
-      localStorage.removeItem(STORAGE_KEY_PREFIX + folderId);
-    } else {
-      writeLocal(folderModeKey(folderId), mode);
-    }
-  } catch {
-    /* Quota-/Privacy-Mode-Fehler stumm — UI fällt im Zweifel auf Listen-Modus zurück. */
-  }
+  if (mode === null) dropLocal(folderModeKey(folderId));
+  else writeLocal(folderModeKey(folderId), mode);
 }
 
 /**

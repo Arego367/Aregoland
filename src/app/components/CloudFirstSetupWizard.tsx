@@ -140,8 +140,9 @@ export function CloudFirstSetupWizard({
       rememberPendingPkce({ state, provider: 'google-drive', label: 'Google Drive', owner, redirectUri, clientId, codeVerifier, createdAt: Date.now() });
       markFirstSetupDone(owner);
       window.location.href = buildGoogleAuthorizeUrl({ clientId, redirectUri, state, codeChallenge });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('cloud.firstSetup.oauthStartFailed'));
+    } catch {
+      // 2949h: a sentence, never the internal code.
+      setError(t('cloud.firstSetup.oauthStartFailed'));
       setStep('pick');
     }
   }, [owner, t]);

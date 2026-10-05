@@ -14,10 +14,8 @@
  * weitere Geräte ziehen ihn P2P nach. Die Datei-BYTES liegen weiter beim externen
  * Anbieter; nur die Metadaten wandern.
  *
- * Dieser Schritt (A1) liefert NUR die Domäne + lokale Ablage. Reads (A2),
- * Schreibwege (A3), Anbieter-Konten/PKCE (A4), Haus-Wolke (A5) und der
- * Server-Abbau (A6) folgen in eigenen Schritten. Bis dahin bleiben die
- * Server-Tabellen stehen; `cloud-api.ts` ist hier noch NICHT umverdrahtet.
+ * Since A6 this index is the only source: `cloud-api.ts` reads and writes it
+ * directly, the former server tables are gone.
  *
  * Töpfe (alle in localStorage, gleicher Browser-Origin) — ein Topf je Record-Art:
  *  - `aregoland_cloud_index_folders`     — CloudIndexFolderRecord[]
@@ -40,6 +38,7 @@ import { definePot, registerSyncPot, syncUpsert, syncRemove, type SyncPot } from
 import {
   clearTombstone,
   isResurrection,
+  tombstonedAt,
 } from "@/app/lib/device-sync-tombstones";
 import { readLocal, writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
 
@@ -116,6 +115,13 @@ export interface CloudIndexFileVersionRecord extends CloudIndexBase {
   createdAt: string;
   /** Datum, an dem sie als „alte Version" archiviert wurde. */
   archivedAt: string;
+  /**
+   * Companion mirror image (851) that belonged to this content. Archived with
+   * the content so a restore brings the matching preview back, and purged with
+   * the version bytes. Absent on records archived before 2949.
+   */
+  previewStorageKey?: string | null;
+  previewProvider?: string | null;
 }
 
 /** Ein Schlagwort an einer Datei (Server: user_cloud_file_tags). id = `${fileId}:${tag}`. */
@@ -248,8 +254,9 @@ function safeRead<T>(key: string): T[] {
   }
 }
 
-function safeWrite(key: LocalKey, list: unknown): void {
-  writeLocal(key, JSON.stringify(list));
+/** Store a pot — `false` means the stored state is NOT what the caller wrote (F6/1409g). */
+function safeWrite(key: LocalKey, list: unknown): boolean {
+  return writeLocal(key, JSON.stringify(list));
 }
 
 function dispatch(name: string): void {
@@ -275,10 +282,21 @@ export function readRecord<T extends CloudIndexRecord = CloudIndexRecord>(
 
 // ── internalSave / internalRemove (LWW, kein Re-Broadcast) ────────────────────
 
+/**
+ * Kinds whose ids are minted once (random UUID) and never legitimately re-used
+ * after a removal. For them ANY deletion note is final: an edit made on a device
+ * that was offline when the record was purged carries a newer stamp than the
+ * note and would otherwise bring the record back on every device — pointing at
+ * bytes that are already gone. Tags (`fileId:tag`) and provider slots
+ * (`folderId:pos`) are re-created under the same id and keep plain LWW.
+ */
+const REMOVAL_IS_FINAL: ReadonlySet<CloudIndexKind> = new Set<CloudIndexKind>(['folder', 'file', 'fileVersion']);
+
 /** True, wenn die lokale Ablage durch diesen Aufruf verändert wurde. */
 export function internalSaveRecord(kind: CloudIndexKind, record: CloudIndexRecord): boolean {
   const meta = STORE[kind];
   if (isResurrection(meta.pot, record.id, ts(record.updatedAt))) return false;
+  if (REMOVAL_IS_FINAL.has(kind) && tombstonedAt(meta.pot, record.id) > 0) return false;
   const all = safeRead<CloudIndexRecord>(meta.key);
   const idx = all.findIndex((r) => r.id === record.id);
   if (idx >= 0) {
@@ -287,8 +305,11 @@ export function internalSaveRecord(kind: CloudIndexKind, record: CloudIndexRecor
   } else {
     all.push(record);
   }
+  // Store first, then clear the deletion note and report "applied" (F6, same
+  // rule as 1409g in world-storage.ts): otherwise this device books a state it
+  // does not hold.
+  if (!safeWrite(meta.key, all)) return false;
   clearTombstone(meta.pot, record.id);
-  safeWrite(meta.key, all);
   dispatch(meta.notify);
   return true;
 }
@@ -298,7 +319,8 @@ export function internalRemoveRecord(kind: CloudIndexKind, id: string): boolean 
   const all = safeRead<CloudIndexRecord>(meta.key);
   const filtered = all.filter((r) => r.id !== id);
   if (filtered.length === all.length) return false;
-  safeWrite(meta.key, filtered);
+  // The record is still there when the write was refused — say so.
+  if (!safeWrite(meta.key, filtered)) return false;
   dispatch(meta.notify);
   return true;
 }
@@ -313,10 +335,11 @@ export function saveAndBroadcastRecord(
   kind: CloudIndexKind,
   record: CloudIndexRecord,
   _mode: 'add' | 'update' = 'update',
-): void {
+): boolean {
   const stamped = record.updatedAt ? record : stampUpdatedAt(record);
-  internalSaveRecord(kind, stamped);
+  const applied = internalSaveRecord(kind, stamped);
   syncUpsert(STORE[kind].pot, stamped);
+  return applied;
 }
 
 /** User-Action: einen Record lokal entfernen UND die Löschung verteilen. */

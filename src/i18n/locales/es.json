@@ -2726,7 +2726,6 @@
       "emptyAllResult_other": "{{count}} archivos eliminados definitivamente.",
       "emptyAllFailed": "Vaciar la papelera ha fallado."
     },
-    "replicasOffline": "Este archivo está solo en: {{devices}} — ahora mismo ninguno de ellos en línea.",
     "noReachableSource": "Este archivo no se puede abrir ahora mismo — ningún lugar de almacenamiento accesible en línea.",
     "crossOwnerSecretMissing": "Este archivo recibido está en tu propia nube, pero el acceso a ella todavía no está configurado en este dispositivo. Ábrelo en el dispositivo en el que configuraste tu nube.",
     "desktopOffline": "Tu nube del PC está desconectada ahora mismo. En cuanto vuelva a estar en línea, podrás reiniciar la subida.",

@@ -2719,7 +2719,6 @@
       "emptyAllResult_other": "{{count}} filer slettet for godt.",
       "emptyAllFailed": "Tømming av papirkurv mislyktes."
     },
-    "replicasOffline": "Denne filen ligger bare på: {{devices}} — ingen av dem er online akkurat nå.",
     "noReachableSource": "Denne filen kan ikke åpnes akkurat nå — intet lagringssted er tilgjengelig online.",
     "crossOwnerSecretMissing": "Denne mottatte filen ligger i din egen sky, men tilgangen til den er ikke satt opp på denne enheten ennå. Åpne den på enheten der du satte opp skyen din.",
     "desktopOffline": "PC-skyen din er offline akkurat nå. Så snart den er online igjen, kan du starte opplastingen på nytt.",

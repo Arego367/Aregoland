@@ -10,6 +10,13 @@
  * (IntersectionObserver). Maximal 3 parallele Decrypt-Roundtrips, damit eine
  * frische Liste nicht alle 100 Dateien gleichzeitig durch Web-Crypto schiebt.
  *
+ * Memory (2949): a tile shows the small mirror image when there is one. Only
+ * images up to {@link GALLERY_AUTO_FULL_MAX_BYTES} load their FULL content on
+ * their own, and at most {@link GALLERY_MAX_LIVE_FULL} such full copies stay
+ * in memory (the oldest is released, its tile loads again when it comes back
+ * into view). Videos and big files load in full only when opened (lightbox) —
+ * before, scrolling a video folder pulled every whole file into memory.
+ *
  * Datums-Cluster: heute / gestern / letzte Woche / letzter Monat / älter.
  * Reihenfolge innerhalb eines Clusters: neueste zuerst.
  *
@@ -48,6 +55,28 @@ export interface GalleryFileItem {
   createdAt?: string | number | null;
   /** 1253b: Schlagwörter pro Datei (Card 10.18). */
   tags?: string[];
+  /** 2949: size in bytes, if known — big files do not load in full on their own. */
+  sizeBytes?: number | null;
+  /**
+   * 2949: identifies the content (e.g. the storage key). When it changes for the
+   * same id (new version / restore), the tile drops its loaded images.
+   */
+  contentKey?: string | null;
+}
+
+/** Largest file a tile loads in full by itself (images only). */
+export const GALLERY_AUTO_FULL_MAX_BYTES = 8 * 1024 * 1024;
+/** Full copies kept in memory for tiles at the same time (the open one aside). */
+export const GALLERY_MAX_LIVE_FULL = 40;
+
+/**
+ * Does a tile load this file's full content by itself when it becomes visible?
+ * No for videos and for files above the cap — they show the mirror image (or
+ * an icon) until opened. Unknown size counts as small (images only).
+ */
+export function galleryAutoLoadsFull(item: Pick<GalleryFileItem, 'mime' | 'sizeBytes'>): boolean {
+  if (!item.mime.startsWith('image/')) return false;
+  return item.sizeBytes == null || item.sizeBytes <= GALLERY_AUTO_FULL_MAX_BYTES;
 }
 
 export type GalleryMode = 'gallery' | 'video-gallery';
@@ -172,9 +201,11 @@ interface TileState {
   duration: number | null;
   loading: boolean;
   error: string | null;
+  /** 2949: the visible-load ran once — the tile does not retry on its own. */
+  tried: boolean;
 }
 
-const EMPTY_TILE: TileState = { url: null, previewUrl: null, duration: null, loading: false, error: null };
+const EMPTY_TILE: TileState = { url: null, previewUrl: null, duration: null, loading: false, error: null, tried: false };
 
 export function CloudFolderGalleryView({
   files,
@@ -191,34 +222,72 @@ export function CloudFolderGalleryView({
   const [tileStates, setTileStates] = useState<Record<string, TileState>>({});
   const [lightbox, setLightbox] = useState<GalleryFileItem | null>(null);
 
-  // Object-URLs am Leben halten und beim Verlassen sauber freigeben.
+  // Object-URLs am Leben halten und beim Verlassen sauber freigeben. Insertion
+  // order = load order, the first entry is the oldest (2949: memory cap).
   const urlsRef = useRef<Map<string, string>>(new Map());
+  // Content each tile's state was loaded for (2949: new version / restore).
+  const contentRef = useRef<Map<string, string>>(new Map());
+  const lightboxIdRef = useRef<string | null>(null);
+  lightboxIdRef.current = lightbox?.id ?? null;
   useEffect(() => () => {
     for (const url of urlsRef.current.values()) URL.revokeObjectURL(url);
     urlsRef.current.clear();
   }, []);
 
-  // Beim Ordner-Wechsel: gestreute Object-URLs aus alten Listen abräumen.
+  // Beim Ordner-Wechsel: gestreute Object-URLs aus alten Listen abräumen —
+  // und die einer Datei, deren Inhalt sich geändert hat (2949: sonst zeigte die
+  // Kachel nach einer neuen Version / Wiederherstellung weiter das alte Bild).
   useEffect(() => {
-    const liveIds = new Set(files.map((f) => f.id));
+    const keep = new Set<string>();
+    for (const f of files) {
+      const content = f.contentKey ?? '';
+      const before = contentRef.current.get(f.id);
+      if (before === undefined || before === content) keep.add(f.id);
+      contentRef.current.set(f.id, content);
+    }
     const map = urlsRef.current;
     for (const [id, url] of Array.from(map.entries())) {
-      if (!liveIds.has(id)) {
+      if (!keep.has(id)) {
         URL.revokeObjectURL(url);
         map.delete(id);
       }
     }
+    for (const id of Array.from(contentRef.current.keys())) {
+      if (!files.some((f) => f.id === id)) contentRef.current.delete(id);
+    }
     setTileStates((prev) => {
       const next: Record<string, TileState> = {};
-      for (const f of files) if (prev[f.id]) next[f.id] = prev[f.id];
+      for (const f of files) if (prev[f.id] && keep.has(f.id)) next[f.id] = prev[f.id];
       return next;
     });
   }, [files]);
 
+  /** Release the oldest full copies above the cap (never the open one). */
+  const enforceMemoryCap = useCallback(() => {
+    const map = urlsRef.current;
+    if (map.size <= GALLERY_MAX_LIVE_FULL) return;
+    const released: string[] = [];
+    for (const [id, url] of Array.from(map.entries())) {
+      if (map.size <= GALLERY_MAX_LIVE_FULL) break;
+      if (id === lightboxIdRef.current) continue;
+      URL.revokeObjectURL(url);
+      map.delete(id);
+      released.push(id);
+    }
+    if (!released.length) return;
+    setTileStates((prev) => {
+      const next = { ...prev };
+      // Back to an untried tile: it loads again when it comes into view (its
+      // mirror image, if any, stays — it is a few KB).
+      for (const id of released) next[id] = { ...EMPTY_TILE, previewUrl: prev[id]?.previewUrl ?? null };
+      return next;
+    });
+  }, []);
+
   // Vollbild (Original) laden — für Lightbox und „Original laden".
   const loadFull = useCallback(async (item: GalleryFileItem) => {
     if (urlsRef.current.has(item.id)) return;
-    setTileStates((prev) => ({ ...prev, [item.id]: { ...(prev[item.id] ?? EMPTY_TILE), loading: true, error: null } }));
+    setTileStates((prev) => ({ ...prev, [item.id]: { ...(prev[item.id] ?? EMPTY_TILE), loading: true, error: null, tried: true } }));
     try {
       const blob = await decryptGate.run(() => loadBlob(item));
       const url = URL.createObjectURL(blob);
@@ -227,27 +296,30 @@ export function CloudFolderGalleryView({
       if (item.mime.startsWith('video/')) {
         duration = await readVideoDuration(url).catch(() => null);
       }
-      setTileStates((prev) => ({ ...prev, [item.id]: { ...(prev[item.id] ?? EMPTY_TILE), url, duration, loading: false, error: null } }));
+      setTileStates((prev) => ({ ...prev, [item.id]: { ...(prev[item.id] ?? EMPTY_TILE), url, duration, loading: false, error: null, tried: true } }));
+      enforceMemoryCap();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'thumbnail_failed';
-      setTileStates((prev) => ({ ...prev, [item.id]: { ...(prev[item.id] ?? EMPTY_TILE), loading: false, error: msg } }));
+      setTileStates((prev) => ({ ...prev, [item.id]: { ...(prev[item.id] ?? EMPTY_TILE), loading: false, error: msg, tried: true } }));
     }
-  }, [loadBlob]);
+  }, [loadBlob, enforceMemoryCap]);
 
   // Beim Sichtbarwerden: erst das billige Spiegelbild (851 Stufe 2). Gibt es eins,
   // bleibt das Vollbild ungeladen (nur Vorschau) — „Original laden" (Antippen) holt
-  // es dann über loadFull. Ohne Spiegelbild fällt die Kachel auf den Vollbild-Weg
-  // zurück (wie bisher; der Download erzeugt nebenbei ein Spiegelbild fürs nächste
-  // Mal, siehe CloudScreen loadFileBlob).
+  // es dann über loadFull. Ohne Spiegelbild lädt nur ein kleines Bild voll
+  // (2949, galleryAutoLoadsFull); Videos und große Dateien zeigen ihr Symbol, bis
+  // sie geöffnet werden. Der Download erzeugt nebenbei ein Spiegelbild fürs
+  // nächste Mal (siehe CloudScreen loadFileBlob).
   const triggerLoad = useCallback(async (item: GalleryFileItem) => {
     if (urlsRef.current.has(item.id)) return;
+    setTileStates((prev) => ({ ...prev, [item.id]: { ...(prev[item.id] ?? EMPTY_TILE), tried: true } }));
     if (loadPreview) {
       try {
         const preview = await loadPreview(item);
         if (preview) {
           setTileStates((prev) => {
             if (prev[item.id]?.url) return prev; // Vollbild kam inzwischen
-            return { ...prev, [item.id]: { ...(prev[item.id] ?? EMPTY_TILE), previewUrl: preview, loading: false, error: null } };
+            return { ...prev, [item.id]: { ...(prev[item.id] ?? EMPTY_TILE), previewUrl: preview, loading: false, error: null, tried: true } };
           });
           return;
         }
@@ -255,7 +327,7 @@ export function CloudFolderGalleryView({
         /* Vorschau best effort → Vollbild-Fallback unten */
       }
     }
-    await loadFull(item);
+    if (galleryAutoLoadsFull(item)) await loadFull(item);
   }, [loadPreview, loadFull]);
 
   const handleTileActivate = useCallback((item: GalleryFileItem) => {
@@ -322,7 +394,7 @@ function GalleryTile({ file, state, isVideoMode, onIntersect, onActivate, render
   // Lazy-Trigger: sobald die Tile in den Viewport rutscht, einmal laden.
   useEffect(() => {
     const el = tileRef.current;
-    if (!el || state.url || state.previewUrl || state.loading) return;
+    if (!el || state.url || state.previewUrl || state.loading || state.tried) return;
     if (typeof IntersectionObserver === 'undefined') {
       onIntersect();
       return;
@@ -338,7 +410,7 @@ function GalleryTile({ file, state, isVideoMode, onIntersect, onActivate, render
     }, { rootMargin: '120px' });
     obs.observe(el);
     return () => obs.disconnect();
-  }, [onIntersect, state.url, state.previewUrl, state.loading]);
+  }, [onIntersect, state.url, state.previewUrl, state.loading, state.tried]);
 
   const isImage = file.mime.startsWith('image/');
   const isVideo = file.mime.startsWith('video/');
@@ -500,15 +572,26 @@ function Lightbox({ file, state, onClose }: LightboxProps) {
   );
 }
 
+/** Gives up after this long — a stalled decoder must not hold the tile (2949). */
+const VIDEO_DURATION_TIMEOUT_MS = 10_000;
+
 function readVideoDuration(url: string): Promise<number> {
   return new Promise<number>((resolve, reject) => {
     const v = document.createElement('video');
     v.preload = 'metadata';
     v.muted = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const cleanup = () => {
+      if (timer !== null) { clearTimeout(timer); timer = null; }
+      v.onloadedmetadata = null;
+      v.onerror = null;
       v.removeAttribute('src');
       v.load();
     };
+    timer = setTimeout(() => {
+      cleanup();
+      reject(new Error('video_duration_timeout'));
+    }, VIDEO_DURATION_TIMEOUT_MS);
     v.onloadedmetadata = () => {
       const d = v.duration;
       cleanup();

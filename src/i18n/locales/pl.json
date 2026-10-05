@@ -2719,7 +2719,6 @@
       "emptyAllResult_other": "Usunięto na trwałe plików: {{count}}.",
       "emptyAllFailed": "Opróżnianie kosza nie powiodło się."
     },
-    "replicasOffline": "Ten plik znajduje się tylko na: {{devices}} — żadne z nich nie jest teraz online.",
     "noReachableSource": "Tego pliku nie można teraz otworzyć — żadna lokalizacja przechowywania nie jest dostępna online.",
     "crossOwnerSecretMissing": "Ten otrzymany plik znajduje się w Twojej własnej chmurze, ale dostęp do niego nie jest jeszcze skonfigurowany na tym urządzeniu. Otwórz go na urządzeniu, na którym skonfigurowano Twoją chmurę.",
     "desktopOffline": "Twoja chmura na PC jest teraz offline. Gdy tylko znów będzie online, możesz ponownie rozpocząć przesyłanie.",

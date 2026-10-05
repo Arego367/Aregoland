@@ -2726,7 +2726,6 @@
       "emptyAllResult_other": "{{count}} tiedostoa poistettu lopullisesti.",
       "emptyAllFailed": "Roskakorin tyhjentäminen epäonnistui."
     },
-    "replicasOffline": "Tämä tiedosto on tallennettu vain laitteille: {{devices}} — yksikään niistä ei ole juuri nyt verkossa.",
     "noReachableSource": "Tätä tiedostoa ei voi juuri nyt avata — mikään tallennuspaikka ei ole tavoitettavissa verkossa.",
     "crossOwnerSecretMissing": "Tämä vastaanotettu tiedosto on omassa pilvessäsi, mutta pääsyä siihen ei ole vielä määritetty tällä laitteella. Avaa se laitteella, jolla määritit pilvesi.",
     "desktopOffline": "PC-pilvesi on juuri nyt offline-tilassa. Kun se on taas verkossa, voit aloittaa latauksen uudelleen.",

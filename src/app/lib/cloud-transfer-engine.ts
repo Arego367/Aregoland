@@ -261,51 +261,108 @@ async function uploadThroughGate(
 
   // Multipart-Weg (wiederaufnehmbar).
   const plan = planChunks(size, chunkSize);
-  let progress = readProgress(transferId);
+  const hashes: string[] = [];
+  for (const chunk of plan) hashes.push(await sha256Hex(body.subarray(chunk.start, chunk.end + 1)));
 
+  const freshSession = async (): Promise<{ session: MultipartSession; progress: UploadProgress }> => {
+    checkAbort();
+    const created = await adapter.createMultipart!(key, contentType, signal);
+    const fresh: UploadProgress = { v: 1, key, size, chunkSize, uploadId: created.uploadId, parts: [], updatedAt: Date.now() };
+    writeProgress(transferId, fresh);
+    return { session: created, progress: fresh };
+  };
+  // 2949h: an old session the person can never finish is dropped, not retried
+  // forever — locally and (best effort) at the provider.
+  const dropSession = async (old: MultipartSession): Promise<void> => {
+    clearProgress(transferId);
+    try { await adapter.abortMultipart?.(key, old); } catch { /* best effort */ }
+  };
+
+  let progress = readProgress(transferId);
   // Vorhandenen Fortschritt nur übernehmen, wenn er zur aktuellen Quelle passt.
   let session: MultipartSession;
+  let resumed = false;
   if (progress && progress.size === size && progress.chunkSize === chunkSize && progress.uploadId) {
     session = { uploadId: progress.uploadId, parts: progress.parts.map((p) => ({ partNumber: p.partNumber, etag: p.etag })) };
+    resumed = true;
+    // 2949h: one changed part means the source is not the one the session was
+    // started for (e.g. encrypted again with a new file key — then EVERY part
+    // differs). Mixing its old parts with new ones is never right: start over,
+    // as the header promises, instead of re-uploading into the stale session.
+    const stale = progress.parts.some((p) => {
+      const h = hashes[p.partNumber - 1];
+      return h === undefined || h !== p.sha256;
+    });
+    if (stale) {
+      await dropSession(session);
+      ({ session, progress } = await freshSession());
+      resumed = false;
+    }
   } else {
     if (progress) clearProgress(transferId); // veralteter/inkompatibler Stand
-    checkAbort();
-    session = await adapter.createMultipart(key, contentType, signal);
-    progress = { v: 1, key, size, chunkSize, uploadId: session.uploadId, parts: [], updatedAt: Date.now() };
-    writeProgress(transferId, progress);
+    ({ session, progress } = await freshSession());
   }
 
-  const doneByPart = new Map(progress.parts.map((p) => [p.partNumber, p]));
-  let uploaded = 0;
+  // 2949h: the provider may have ended the session meanwhile (aborted, expired
+  // by a lifecycle rule → 404 NoSuchUpload). Kept progress then stuck the file:
+  // every retry failed on the same dead uploadId. A resumed session that the
+  // provider no longer knows is replaced by a fresh one, once.
+  const isDeadSession = (e: unknown): boolean =>
+    resumed && typeof e === 'object' && e !== null && (e as { status?: number }).status === 404;
 
-  for (const chunk of plan) {
-    const partNumber = chunk.index + 1; // S3-Teile sind 1-basiert
-    const slice = body.subarray(chunk.start, chunk.end + 1);
-    const sha = await sha256Hex(slice);
-    const existing = doneByPart.get(partNumber);
-    if (existing && existing.sha256 === sha) {
-      uploaded += slice.length; // schon hochgeladen, exakt gleicher Inhalt
+  const sendParts = async (): Promise<void> => {
+    const doneByPart = new Map(progress!.parts.map((p) => [p.partNumber, p]));
+    let uploaded = 0;
+    for (const chunk of plan) {
+      const partNumber = chunk.index + 1; // S3-Teile sind 1-basiert
+      const slice = body.subarray(chunk.start, chunk.end + 1);
+      const sha = hashes[chunk.index];
+      const existing = doneByPart.get(partNumber);
+      if (existing && existing.sha256 === sha) {
+        uploaded += slice.length; // schon hochgeladen, exakt gleicher Inhalt
+        opts.onProgress?.(uploaded, size);
+        continue;
+      }
+      checkAbort();
+      await pass.bytes(slice.length);
+      await bucket.take(slice.length);
+      checkAbort();
+      const { etag } = await adapter.uploadPart!(key, session, partNumber, slice, signal);
+      const part = { partNumber, etag, sha256: sha };
+      // Teil im Session- UND Fortschritts-Stand ablegen (idempotent: gleicher Teil ersetzt).
+      session.parts = session.parts.filter((p) => p.partNumber !== partNumber).concat({ partNumber, etag });
+      progress!.parts = progress!.parts.filter((p) => p.partNumber !== partNumber).concat(part);
+      progress!.updatedAt = Date.now();
+      writeProgress(transferId, progress!);
+      uploaded += slice.length;
       opts.onProgress?.(uploaded, size);
-      continue;
     }
-    checkAbort();
-    await pass.bytes(slice.length);
-    await bucket.take(slice.length);
-    checkAbort();
-    const { etag } = await adapter.uploadPart(key, session, partNumber, slice, signal);
-    const part = { partNumber, etag, sha256: sha };
-    // Teil im Session- UND Fortschritts-Stand ablegen (idempotent: gleicher Teil ersetzt).
-    session.parts = session.parts.filter((p) => p.partNumber !== partNumber).concat({ partNumber, etag });
-    progress.parts = progress.parts.filter((p) => p.partNumber !== partNumber).concat(part);
-    progress.updatedAt = Date.now();
-    writeProgress(transferId, progress);
-    uploaded += slice.length;
-    opts.onProgress?.(uploaded, size);
+  };
+
+  try {
+    await sendParts();
+  } catch (e) {
+    if (!isDeadSession(e)) throw e;
+    clearProgress(transferId);
+    ({ session, progress } = await freshSession());
+    resumed = false;
+    await sendParts();
   }
 
   checkAbort();
   try {
-    await adapter.completeMultipart(key, session, signal, cond);
+    try {
+      await adapter.completeMultipart(key, session, signal, cond);
+    } catch (e) {
+      if (!isDeadSession(e)) throw e;
+      // Dead session found only at the end (all parts were already there).
+      clearProgress(transferId);
+      ({ session, progress } = await freshSession());
+      resumed = false;
+      await sendParts();
+      checkAbort();
+      await adapter.completeMultipart(key, session, signal, cond);
+    }
   } catch (e) {
     if (cond && isAlreadyExists(e)) {
       // Anderes Gerät hat das Zielobjekt zuerst fertiggestellt — unseren offenen

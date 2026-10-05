@@ -42,6 +42,7 @@ import {
   appStoragePut,
   isAppStorageAvailable,
 } from './app-storage';
+import { clearMirrorFiles } from './idb-mirror';
 import {
   VAULT_ENTRY_PREFIX,
   isVaultOpen,
@@ -60,6 +61,20 @@ let silenced = false;
 const dirty = new Set<string>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let flushRunning: Promise<void> | null = null;
+
+/**
+ * 2949 (J F12): app-storage refuses names over 512 characters
+ * (`app_storage_bad_key`). A key whose file name would be longer can never be
+ * mirrored — it used to go back into the dirty set on every flush and fail again
+ * forever. Such keys are left out (once, with a note in the console); they keep
+ * living in the browser store like before the mirror existed.
+ */
+const MAX_MIRROR_FILE_LEN = 512;
+const unmirrorable = new Set<string>();
+
+export function isMirrorableKey(key: string): boolean {
+  return keyToFile(key).length <= MAX_MIRROR_FILE_LEN;
+}
 
 export function keyToFile(key: string): string {
   const bytes = new TextEncoder().encode(key);
@@ -118,6 +133,13 @@ async function flush(): Promise<void> {
   const run = (async () => {
     for (const key of work) {
       if (silenced) return;
+      if (!isMirrorableKey(key)) {
+        if (!unmirrorable.has(key)) {
+          unmirrorable.add(key);
+          console.warn('[storage-mirror] key too long for the native store, not mirrored', key.length);
+        }
+        continue;
+      }
       try {
         const value = vaultRawGet(key);
         if (value === null) {
@@ -196,9 +218,14 @@ export function initStorageMirror(): void {
  * wipeLocalAccount() AWAITED vor dem Reload gerufen. Ohne das stünde das
  * bewusst gelöschte Konto beim nächsten Start wieder da (Boot-Rückholung).
  * Im Browser/PWA No-Op.
+ *
+ * 2949 (J F5): `true` nur, wenn danach wirklich keine Spiegel-Datei mehr liegt
+ * (nachgelistet). Bis 2949 wurde jedes Scheitern geschluckt — und die
+ * Boot-Rückholung des nächsten Starts spielte genau diese Reste als Konto zurück.
+ * Wer löscht, muss `false` sehen und darf dann nicht so tun, als sei das Konto weg.
  */
-export async function clearStorageMirror(): Promise<void> {
-  if (!isAppStorageAvailable()) return;
+export async function clearStorageMirror(): Promise<boolean> {
+  if (!isAppStorageAvailable()) return true;
   silenced = true;
   dirty.clear();
   if (flushTimer) {
@@ -208,12 +235,5 @@ export async function clearStorageMirror(): Promise<void> {
   // Einen noch laufenden Flush zu Ende warten, damit er nicht hinter dem
   // Räumen wieder Dateien anlegt.
   if (flushRunning) await flushRunning.catch(() => undefined);
-  const files = await appStorageList(MIRROR_PREFIX);
-  for (const file of files) {
-    try {
-      await appStorageDelete(file);
-    } catch {
-      /* Einzel-Leiche — der nächste Voll-Abgleich einer neuen Sitzung räumt */
-    }
-  }
+  return clearMirrorFiles(MIRROR_PREFIX);
 }

@@ -129,6 +129,92 @@ const ACCOUNT_SECRET_ROTATED_AT_KEY = localKey("aregoland_account_secret_rotated
  */
 const CLOUD_UPLOAD_STATE_KEY = "aregoland_cloud_backup_upload_state";
 
+/**
+ * 2949 (E F2): The binary-item state of the cloud backup (BINARY_STATE_KEY in
+ * cloud-backup-engine.ts, literal for the same import-cycle reason). Photos,
+ * voice notes, files and chat media are sealed with the backup key derived from
+ * THIS secret. Until 2949 only the package state above was dropped on a secret
+ * change, so every binary item kept counting as "unchanged" while its only cloud
+ * copy stayed sealed with the OLD key — unreadable for every device once the
+ * secret moved on (`decryptBackupBlob` only knows the current key). A resumed
+ * chunk upload (`pending`) would even have continued an old-key object with
+ * new-key parts.
+ *
+ * Dropping it makes the next backup run upload every item again, from part 0,
+ * with the new key (same chunk path, overwritten in place; the marker goes first,
+ * see `uploadChunkedBinary`). It also carries the invariant
+ * {@link ownBinaryItemsSealedWithCurrentSecret} relies on: every entry in this
+ * state was written under the secret that is current now.
+ *
+ * Price, accepted: the state also remembered superseded/half-uploaded objects
+ * (`stale`, `pending`) and objects of items deleted before the next run; those
+ * stay in the user's own cloud as orphans. Rewriting the state instead of
+ * dropping it would need the engine's key (held there, see the 2949 report).
+ */
+const CLOUD_BINARY_STATE_KEY = "aregoland_cloud_backup_binary_state";
+
+/**
+ * 2949: One-time catch-up for devices that rotated BEFORE the binary state was
+ * dropped on a secret change — their state still lists items sealed with a
+ * secret that is gone. Set once the catch-up ran (or was not needed).
+ */
+const BINARY_REKEY_DONE_KEY = localKey("aregoland_cloud_backup_binary_rekey_v1", {
+  stays: "transport",
+  why: "Merker dieses Geräts, dass seine Buchhaltung der großen Sicherungs-Elemente einmal auf das aktuelle Konto-Geheimnis gezogen wurde.",
+});
+
+/**
+ * Everything the cloud backup remembers about what it sealed with the previous
+ * secret goes — packages and binary items alike. Called on EVERY secret change.
+ */
+function dropCloudBackupStateForNewSecret(): void {
+  try { localStorage.removeItem(CLOUD_UPLOAD_STATE_KEY); } catch { /* Speicher gesperrt */ }
+  try { localStorage.removeItem(CLOUD_BINARY_STATE_KEY); } catch { /* Speicher gesperrt */ }
+  writeLocal(BINARY_REKEY_DONE_KEY, "1");
+}
+
+/**
+ * 2949: The catch-up above. Only a device that ever ADOPTED a rotation can hold
+ * old-key entries (pairing lands on a fresh device, whose state is empty); for all
+ * others the marker is simply set. Cheap enough for every key derivation.
+ */
+function catchUpBinaryRekey(): void {
+  try {
+    if (localStorage.getItem(BINARY_REKEY_DONE_KEY) === "1") return;
+    if (localStorage.getItem(ACCOUNT_SECRET_ROTATED_AT_KEY)) {
+      localStorage.removeItem(CLOUD_BINARY_STATE_KEY);
+    }
+  } catch { return; /* Speicher gesperrt — nächster Zugriff */ }
+  writeLocal(BINARY_REKEY_DONE_KEY, "1");
+}
+
+/**
+ * 2949 (E F2): Which own binary items of `category` THIS device uploaded under the
+ * current secret — i.e. which own cloud copies the current backup key opens. A
+ * cloud listing only says a path exists; after a rotation that path still holds an
+ * old-key object until the item went up again. Whoever replaces a local original
+ * by its preview because "the own cloud copy exists" must intersect with this.
+ *
+ * Holds because the binary state is dropped on every secret change
+ * ({@link dropCloudBackupStateForNewSecret}) and the engine writes an entry's
+ * `updatedAt` only after the upload of that version completed. An entry that is
+ * only `pending` (never finished) does not count.
+ */
+export function ownBinaryItemsSealedWithCurrentSecret(category: string): Set<string> {
+  const out = new Set<string>();
+  catchUpBinaryRekey();
+  let state: unknown;
+  try { state = JSON.parse(localStorage.getItem(CLOUD_BINARY_STATE_KEY) ?? "{}"); } catch { return out; }
+  const known = state && typeof state === "object" ? (state as Record<string, unknown>)[category] : null;
+  if (!known || typeof known !== "object") return out;
+  for (const [id, entry] of Object.entries(known as Record<string, unknown>)) {
+    if (entry && typeof entry === "object" && typeof (entry as { updatedAt?: unknown }).updatedAt === "string") {
+      out.add(id);
+    }
+  }
+  return out;
+}
+
 function bytesToBase64Url(bytes: Uint8Array): string {
   let bin = "";
   for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
@@ -162,8 +248,8 @@ export function getAccountSecret(): string | null {
 
 /**
  * Setzt das Konto-Geheimnis (aus der Geräte-Kopplung übernommen). Wechselt der
- * Wert, wird der Cloud-Upload-Zustand verworfen, damit alle Sicherungs-Pakete
- * mit dem neuen Schlüssel neu hochgeladen werden.
+ * Wert, wird der Cloud-Upload-Zustand verworfen — Pakete UND große Elemente
+ * (2949) —, damit alles mit dem neuen Schlüssel neu hochgeladen wird.
  */
 export function setAccountSecret(secret: string): void {
   const normalized = secret.trim();
@@ -173,7 +259,7 @@ export function setAccountSecret(secret: string): void {
   // 1445: `writeLocal` wirft nicht mehr — scheitert es, trägt der Sitzungs-
   // Fallback oben, und der nächste Zugriff versucht es erneut.
   writeLocal(ACCOUNT_SECRET_KEY, normalized);
-  try { localStorage.removeItem(CLOUD_UPLOAD_STATE_KEY); } catch { /* Speicher gesperrt */ }
+  dropCloudBackupStateForNewSecret();
 }
 
 /**
@@ -276,6 +362,7 @@ export function applyRotatedAccountSecret(newSecret: string, rotatedAt: string):
 export function ensureAccountSecret(): string {
   const existing = getAccountSecret();
   if (existing) {
+    catchUpBinaryRekey();
     // Sitzungs-Fallback nachpersistieren, falls der Storage inzwischen wieder
     // schreibbar ist (Quota-Erholung).
     if (memoryFallbackSecret === existing) {
@@ -288,6 +375,6 @@ export function ensureAccountSecret(): string {
   // 1445: wie oben — scheitert das Ablegen, hält der Sitzungs-Fallback den
   // Schlüssel pro Sitzung stabil.
   writeLocal(ACCOUNT_SECRET_KEY, fresh);
-  try { localStorage.removeItem(CLOUD_UPLOAD_STATE_KEY); } catch { /* Speicher gesperrt */ }
+  dropCloudBackupStateForNewSecret();
   return fresh;
 }

@@ -2723,7 +2723,6 @@
       "emptyAllResult_other": "{{count}} faili galīgi izdzēsti.",
       "emptyAllFailed": "Neizdevās iztukšot atkritni."
     },
-    "replicasOffline": "Šis fails atrodas tikai uz: {{devices}} — pašlaik neviena no tām nav tiešsaistē.",
     "noReachableSource": "Šo failu pašlaik nevar atvērt — neviena krātuves vieta nav sasniedzama tiešsaistē.",
     "crossOwnerSecretMissing": "Šis saņemtais fails atrodas tavā paša mākonī, bet piekļuve tam šajā ierīcē vēl nav iestatīta. Atver to ierīcē, kurā iestatīji savu mākoni.",
     "desktopOffline": "Tavs datora mākonis pašlaik ir bezsaistē. Tiklīdz tas būs atkal tiešsaistē, varēsi no jauna sākt augšupielādi.",

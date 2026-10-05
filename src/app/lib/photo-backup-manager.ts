@@ -257,8 +257,19 @@ function parkQueue(deviceId: string): void {
   saveRetryQueue(deviceId, retries);
 }
 
+/**
+ * 2949 (J F4): Ausgeschaltet heißt ausgeschaltet — auch für das, was schon
+ * wartete. Bis 2949 prüfte nur der Eingang (neue Aufnahmen) die Wahl; die
+ * Warte-Liste und die laufende Schlange luden nach dem Ausschalten weiter hoch.
+ */
+function dropPendingWork(deviceId: string): void {
+  queue.length = 0;
+  saveRetryQueue(deviceId, []);
+}
+
 /** Wartende Aufnahmen zurück in die Arbeits-Schlange (Start, WLAN wieder da). */
 function drainRetryQueue(deviceId: string): void {
+  if (!isPhotoBackupEnabledPref(deviceId)) { dropPendingWork(deviceId); return; }
   const retries = loadRetryQueue(deviceId);
   if (retries.length === 0) return;
   saveRetryQueue(deviceId, []);
@@ -275,6 +286,8 @@ async function processQueue(): Promise<void> {
       // Vor JEDER Aufnahme neu gefragt: wer mitten in einem Schwung Fotos das
       // WLAN verlässt, soll den Rest nicht übers Datenvolumen schicken.
       if (shouldDeferAutoUpload()) { parkQueue(identity.deviceId); break; }
+      // 2949 (J F4): ebenso vor jeder Aufnahme — ausgeschaltet mitten im Schwung.
+      if (!isPhotoBackupEnabledPref(identity.deviceId)) { dropPendingWork(identity.deviceId); break; }
       const item = queue.shift()!;
       try {
         const folder = await ensureAufnahmenFolder(identity);
@@ -288,9 +301,12 @@ async function processQueue(): Promise<void> {
         } else {
           console.warn('[photo-backup] upload failed, retry-queue', err);
         }
-        const retries = loadRetryQueue(identity.deviceId);
-        retries.push(item);
-        saveRetryQueue(identity.deviceId, retries);
+        // Inzwischen ausgeschaltet → nicht mehr vormerken.
+        if (isPhotoBackupEnabledPref(identity.deviceId)) {
+          const retries = loadRetryQueue(identity.deviceId);
+          retries.push(item);
+          saveRetryQueue(identity.deviceId, retries);
+        }
       }
     }
   } finally {
@@ -358,6 +374,7 @@ export function initPhotoBackupManager(identity: UserIdentity): () => void {
  *  (945a). Sagt der Nutzer Nein, bleibt die Pref NICHT auf AN stehen. */
 export async function setPhotoBackupEnabled(identity: UserIdentity, enabled: boolean): Promise<{ ok: boolean; error?: string }> {
   setPhotoBackupEnabledPref(identity.deviceId, enabled);
+  if (!enabled) dropPendingWork(identity.deviceId);
   if (!isPhotoBackupAvailable()) return { ok: true };
   if (!enabled) {
     // Nur freigeben — der Observer läuft weiter, wenn die Nest-Auto-Aufnahme
@@ -381,7 +398,3 @@ export async function setPhotoBackupEnabled(identity: UserIdentity, enabled: boo
   return await acquireMediaObserver(PHOTO_BACKUP_OBSERVER_OWNER);
 }
 
-/** Für Tests/Diagnose: aktuelle Queue-Länge (in Erinnerung + Retry-Persist). */
-export function getPhotoBackupQueueStats(deviceId: string): { inMemory: number; persistedRetries: number } {
-  return { inMemory: queue.length, persistedRetries: loadRetryQueue(deviceId).length };
-}

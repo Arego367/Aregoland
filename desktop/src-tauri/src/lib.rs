@@ -289,8 +289,38 @@ struct NativeHttpResponse {
     body_b64: String,
 }
 
+/// Only plain web requests go through this proxy. Without the check the web side
+/// could hand reqwest any URL it parses (file:, data:, ...), and a typo'd scheme
+/// would fail somewhere deep inside the client instead of at the door.
+fn check_http_url(raw: &str) -> Result<reqwest::Url, String> {
+    let url = reqwest::Url::parse(raw).map_err(|err| format!("bad_url: {err}"))?;
+    match url.scheme() {
+        "http" | "https" => Ok(url),
+        other => Err(format!("bad_url_scheme: {other}")),
+    }
+}
+
+/// Connect phase: a provider that does not answer at all fails fast.
+const HTTP_CONNECT_TIMEOUT_SECS: u64 = 20;
+/// Silence between two reads of the response: a stalled answer ends the request.
+const HTTP_READ_TIMEOUT_SECS: u64 = 60;
+/// Whole request, only when it carries a body: a floor plus time for the body at
+/// a slow 32 kB/s, so a large part on a weak line still finishes, but a stalled
+/// upload does not hang forever (one hung request kept the backup scheduler
+/// "running" until the app restarted). Bodyless requests (GET of a whole file)
+/// get no total limit — their size is unknown up front; the read timeout above
+/// ends them once the answer stalls.
+const HTTP_TOTAL_TIMEOUT_FLOOR_SECS: u64 = 120;
+const HTTP_TOTAL_TIMEOUT_MIN_RATE_BPS: u64 = 32 * 1024;
+
+fn total_timeout_for(body_len: usize) -> std::time::Duration {
+    let body_secs = (body_len as u64) / HTTP_TOTAL_TIMEOUT_MIN_RATE_BPS;
+    std::time::Duration::from_secs(HTTP_TOTAL_TIMEOUT_FLOOR_SECS + body_secs)
+}
+
 #[tauri::command]
 async fn native_http_request(request: NativeHttpRequest) -> Result<NativeHttpResponse, String> {
+    let url = check_http_url(&request.url)?;
     let method = reqwest::Method::from_str(&request.method)
         .map_err(|err| format!("bad_method: {err}"))?;
 
@@ -310,12 +340,14 @@ async fn native_http_request(request: NativeHttpRequest) -> Result<NativeHttpRes
     };
 
     let client = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(HTTP_CONNECT_TIMEOUT_SECS))
+        .read_timeout(std::time::Duration::from_secs(HTTP_READ_TIMEOUT_SECS))
         .build()
         .map_err(|err| format!("client_build: {err}"))?;
 
-    let mut builder = client.request(method, &request.url).headers(header_map);
+    let mut builder = client.request(method, url).headers(header_map);
     if !body.is_empty() {
-        builder = builder.body(body);
+        builder = builder.timeout(total_timeout_for(body.len())).body(body);
     }
 
     // Ein Transport-Fehler (Anbieter nie erreicht) wird als Err zurückgegeben —
@@ -750,6 +782,22 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::validate_storage_key;
+    use super::{check_http_url, total_timeout_for};
+
+    #[test]
+    fn http_proxy_accepts_only_http_and_https() {
+        assert!(check_http_url("https://example.org/a").is_ok());
+        assert!(check_http_url("http://192.168.1.5:8080/dav").is_ok());
+        assert!(check_http_url("file:///etc/passwd").is_err());
+        assert!(check_http_url("ftp://example.org/").is_err());
+        assert!(check_http_url("not a url").is_err());
+    }
+
+    #[test]
+    fn http_total_timeout_grows_with_body() {
+        assert_eq!(total_timeout_for(0).as_secs(), 120);
+        assert_eq!(total_timeout_for(32 * 1024 * 100).as_secs(), 220);
+    }
 
     #[test]
     fn rejects_empty() {

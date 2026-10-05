@@ -108,6 +108,12 @@ export interface ChunkTransferDeps {
   decrypt(blob: Blob): Promise<ArrayBuffer>;
   upload(storageKey: string, blob: Blob): Promise<void>;
   download(storageKey: string): Promise<Blob>;
+  /**
+   * 2949: Removes an object. Optional so a bare transfer edge still fits; the
+   * backup engine hands in its full deps, which carry it. Used to take an old
+   * marker down before its parts are overwritten (see `uploadChunkedBinary`).
+   */
+  remove?(storageKey: string): Promise<void>;
 }
 
 // ── Pfade ─────────────────────────────────────────────────────────────────────
@@ -217,6 +223,8 @@ export function decodeChunkPart(
   return buf.subarray(PART_HEADER_LEN);
 }
 
+import { getAccountSecret } from '@/app/auth/account-secret';
+
 // ── Hochladen ─────────────────────────────────────────────────────────────────
 
 export interface ChunkedUploadOptions {
@@ -250,7 +258,35 @@ export async function uploadChunkedBinary(
   const objectId = await chunkObjectId(manifestKey);
   const startAt = Math.max(0, Math.min(opts.startAt ?? 0, total));
 
+  // 2949 (E F2): A fresh start may overwrite an element that already lies here
+  // complete — after a change of the account secret the engine uploads every item
+  // again under the SAME path, now sealed with the new key. From the first new part
+  // on, an old marker would describe parts that no key opens together any more, and
+  // the listing would still call the element "in the cloud" — the precondition for
+  // dropping the local original. So the marker goes first; it comes back last, as
+  // always. For a brand-new path this is one delete of nothing.
+  // Best effort: a provider without delete permission must still get its backup
+  // (the new marker overwrites the old one at the end). The guarantee that counts
+  // does not hang on this delete — `ownBinaryItemsSealedWithCurrentSecret`
+  // (account-secret.ts) only lists an item once its upload under the current
+  // secret finished.
+  if (startAt === 0 && deps.remove) {
+    try { await deps.remove(manifestKey); } catch { /* see above */ }
+  }
+
+  // 2949 (E F2): All parts and the marker must be sealed under ONE account secret.
+  // `deps.encrypt` derives the key from the secret that is current at each call, so
+  // a rotation in the middle of this upload would leave old-key parts under a
+  // new-key marker — an element listed as "in the cloud" that no device can put
+  // together again. A change aborts the upload before the marker goes up; the
+  // element counts as not backed up and the next run starts it from part 0.
+  const secretAtStart = getAccountSecret();
+  const assertSameSecret = (): void => {
+    if (getAccountSecret() !== secretAtStart) throw new ChunkedBinaryError('chunk_secret_changed');
+  };
+
   for (let index = startAt; index < total; index++) {
+    assertSameSecret();
     const start = index * chunkSize;
     const slice = blob.slice(start, Math.min(start + chunkSize, size));
     const sealed = await deps.encrypt(encodeChunkPart(objectId, index, total, await slice.arrayBuffer()));
@@ -273,6 +309,7 @@ export async function uploadChunkedBinary(
   const sealedManifest = await deps.encrypt(
     new TextEncoder().encode(JSON.stringify(manifest)).buffer as ArrayBuffer,
   );
+  assertSameSecret();
   await deps.upload(manifestKey, sealedManifest);
   return { parts: total, chunkSize };
 }

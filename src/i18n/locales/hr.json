@@ -2719,7 +2719,6 @@
       "emptyAllResult_other": "Broj trajno izbrisanih datoteka: {{count}}.",
       "emptyAllFailed": "Pražnjenje koša nije uspjelo."
     },
-    "replicasOffline": "Ova se datoteka nalazi samo na: {{devices}} — trenutačno nijedan od njih nije online.",
     "noReachableSource": "Ovu datoteku trenutačno nije moguće otvoriti — nijedno mjesto pohrane nije dostupno online.",
     "crossOwnerSecretMissing": "Ova primljena datoteka nalazi se u tvom vlastitom oblaku, ali pristup njemu na ovom uređaju još nije postavljen. Otvori je na uređaju na kojem je postavljen tvoj oblak.",
     "desktopOffline": "Tvoj oblak na računalu trenutačno je offline. Čim ponovno bude online, možeš ponovno pokrenuti prijenos.",

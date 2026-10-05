@@ -43,6 +43,7 @@
 
 import { registerSyncedValue, syncValueChanged, defineValuePot } from "@/app/lib/sync-engine";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { getAccountSecretRotatedAt } from "@/app/auth/account-secret";
 
 const ACCESS_KEY = localKey("aregoland_backup_cloud_access", { travels: "pot", pot: "cloud_access" });
 /** LWW-Stempel (echter Änderungs-Zeitpunkt) — verwaltet die Engine über `atKey`. */
@@ -132,6 +133,32 @@ export function clearBackupCloudAccess(): void {
 /** Verteilt den aktuellen lokalen Zugang an die eigenen Geräte (z.B. nach Reconnect). */
 export function broadcastBackupCloudAccess(): void {
   syncValueChanged(POT_CLOUD_ACCESS);
+}
+
+// ── 2949 (E F2): Zugang, den ein entferntes Gerät noch kennt ──────────────────
+
+/**
+ * Kennt ein inzwischen ENTFERNTES Gerät diesen Zugang womöglich noch?
+ *
+ * Nach dem Entfernen eines Geräts wechselt das Konto-Geheimnis (685) — neue
+ * Sicherungen kann das entfernte Gerät damit nicht mehr öffnen. Den Anbieter-Zugang
+ * (S3-Schlüssel, WebDAV-Passwort) hat es aber behalten, und mit ihm kann es im
+ * Speicher des Nutzers weiter löschen, überschreiben und Platz verbrauchen. Das
+ * kann die App nicht zurückdrehen: der Zugang gehört dem Anbieter, nur dort lässt
+ * er sich ersetzen. Sagen kann sie es — das beantwortet diese Frage.
+ *
+ * `true`, wenn ein Zugang hinterlegt ist, dessen letzte echte Änderung (der
+ * LWW-Stempel des Topfs, er reist mit dem Wert) VOR der zuletzt übernommenen
+ * Geheimnis-Rotation liegt. Trägt der Nutzer danach einen neuen Zugang ein, ist
+ * die Frage erledigt — auf jedem eigenen Gerät, denn der neue Zugang reist nur
+ * noch mit dem neuen Geheimnis. Ohne Stempel: im Zweifel `true`.
+ */
+export function isBackupCloudAccessKnownToRemovedDevice(): boolean {
+  if (!getBackupCloudAccess()) return false;
+  const rotatedAt = Date.parse(getAccountSecretRotatedAt() ?? "");
+  if (!Number.isFinite(rotatedAt)) return false;
+  const changedAt = Date.parse(readLocal(SYNC_AT_KEY) ?? "");
+  return !Number.isFinite(changedAt) || changedAt < rotatedAt;
 }
 
 // ── Registrierung am Verteiler ────────────────────────────────────────────────

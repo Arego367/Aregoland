@@ -14,8 +14,9 @@
  *    Knopfdruck.
  *  - Lokal erst freigeben, wenn die Datei sicher in der Wolke liegt
  *    (`fileExistsInCloud`, Existenz-Prüfung) UND ihr Fingerabdruck gegen die
- *    lokalen Bytes stimmt (`verifyCloudFingerprint`, 577e). Stimmt etwas nicht,
- *    bleibt die lokale Kopie liegen — nichts geht verloren.
+ *    lokalen Bytes stimmt (`verifyCloudFingerprint`, 577e) UND sich diese Bytes
+ *    mit den Schlüsseln öffnen lassen, die jetzt gelten (2949, `opensWithCurrentKeys`).
+ *    Stimmt etwas nicht, bleibt die lokale Kopie liegen — nichts geht verloren.
  *  - Freigeben = den lokalen Datei-Cache verwerfen (`dropCachedFile`) und einen
  *    `dropped`-Replica melden. Der Wolke-Eintrag bleibt unangetastet (die Datei
  *    bleibt sichtbar + jederzeit aus der Cloud nachladbar — wie der Abbild-Modus,
@@ -33,6 +34,7 @@ import {
   type CloudFile,
 } from '@/app/lib/cloud-api';
 import { getCachedFile, hasCachedFile, dropCachedFile } from '@/app/lib/cloud-file-cache';
+import { decryptDownload } from '@/app/lib/cloud-crypto';
 import { planOffloadCleanup, type OffloadFileEntry, type OffloadCleanupPlan } from '@/app/lib/cloud-offload';
 
 /** Abgeglichener Stand für die Info-Anzeige (vor dem Bereinigen). */
@@ -45,6 +47,11 @@ export interface OffloadStatus {
   /** Lokal da, aber noch nicht in der Wolke → werden zuerst hochgeladen. */
   needsUploadCount: number;
   needsUploadBytes: number;
+  /**
+   * 2949 (J F8): Lokal da, aber beim Anbieter nicht prüfbar (z. B. „eigener PC")
+   * → bleiben auf diesem Gerät; weder bereinigbar noch „erst hochladen".
+   */
+  unverifiableCount: number;
 }
 
 /** Ergebnis eines Bereinigen-Laufs. */
@@ -68,9 +75,15 @@ export interface OffloadCleanupResult {
 export async function reconcileOffload(owner: string, signal?: AbortSignal): Promise<{ plan: OffloadCleanupPlan; status: OffloadStatus }> {
   const files = listOffloadEligibleFiles(owner);
   const entries: OffloadFileEntry[] = [];
+  let unverifiableCount = 0;
   for (const file of files) {
     if (signal?.aborted) break;
     const cachedLocally = await hasCachedFile(file.id);
+    // 2949 (J F8): Dieselbe Regel wie `cleanupOffload` — was sich beim Anbieter nicht
+    // prüfen lässt, fasst der Loop nicht an. Zählte es hier als „noch nicht in der
+    // Wolke", stünde die Karte nach jedem Bereinigen wieder auf „wird zuerst
+    // hochgeladen" und käme nie in den Gleichstand.
+    if (cachedLocally && !canVerifyCloudCopy(file)) { unverifiableCount++; continue; }
     const inCloud = cachedLocally ? await fileExistsInCloud(file, signal) : true;
     entries.push({ fileId: file.id, sizeBytes: file.size_bytes, cachedLocally, inCloud });
   }
@@ -81,6 +94,7 @@ export async function reconcileOffload(owner: string, signal?: AbortSignal): Pro
     cleanableBytes: plan.cleanableBytes,
     needsUploadCount: plan.needsUpload.length,
     needsUploadBytes: plan.needsUploadBytes,
+    unverifiableCount,
   };
   return { plan, status };
 }
@@ -127,11 +141,33 @@ export async function cleanupOffload(
     // Eiserne Regel: lokal erst löschen, wenn der Fingerabdruck der Cloud-Datei
     // gegen die lokalen Bytes stimmt — sonst liegen lassen.
     if (!(await verifyCloudFingerprint(file, bytes, signal))) { result.unverifiedCount++; continue; }
+    // 2949 (E F2): Der Fingerabdruck sagt nur „die Wolke hält DIESE Bytes". Ob sie
+    // jemand öffnen kann, sagt er nicht — und ohne die lokale Kopie wäre die
+    // Wolken-Fassung die einzige. Darum vor dem Freigeben einmal öffnen.
+    if (!(await opensWithCurrentKeys(owner, file, bytes))) { result.unverifiedCount++; continue; }
     await freeLocalCopy(owner, file.id);
     result.cleanedCount++;
     result.cleanedBytes += file.size_bytes || 0;
   }
   return result;
+}
+
+/**
+ * 2949 (E F2): Öffnen die Schlüssel, die auf diesem Gerät jetzt gelten, diese
+ * Bytes? Dieselbe Entschlüsselung wie beim Anzeigen (`decryptDownload` mit dem
+ * Eigentümer, wie CloudScreen) — gelingt sie hier, gelingt sie nach dem Freigeben
+ * mit den Bytes aus der Wolke genauso (der Fingerabdruck sagte gerade, dass es
+ * dieselben sind). Fremd-versiegelte Dateien (`source_space_id`) gehen über einen
+ * anderen Weg und werden hier nicht freigegeben.
+ */
+async function opensWithCurrentKeys(owner: string, file: CloudFile, bytes: Uint8Array): Promise<boolean> {
+  if (file.source_space_id) return false;
+  try {
+    await decryptDownload(owner, new Blob([bytes as BlobPart]));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Lädt die lokal gecachten (verschlüsselten) Bytes; null, wenn nicht (mehr) da. */

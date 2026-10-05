@@ -3272,7 +3272,6 @@
       "emptyAllResult_other": "{{count}} fișiere șterse definitiv.",
       "emptyAllFailed": "Golirea coșului de reciclare a eșuat."
     },
-    "replicasOffline": "Acest fișier se află doar pe: {{devices}} — niciunul dintre ele nu este online acum.",
     "noReachableSource": "Acest fișier nu poate fi deschis acum — niciun loc de stocare nu este accesibil online.",
     "crossOwnerSecretMissing": "Acest fișier primit se află în norul tău, dar accesul la el nu este încă configurat pe acest dispozitiv. Deschide-l pe dispozitivul pe care ți-ai configurat norul.",
     "desktopOffline": "Norul tău de pe PC este offline acum. De îndată ce revine online, poți porni din nou încărcarea.",

@@ -39,6 +39,9 @@ import {
 } from '@/app/lib/cloud-folder-secret-sync';
 import { resolveStorageAdapter } from '@/app/lib/cloud-storage-adapter';
 import { notifyGuardiansIfChildCloudService } from '@/app/lib/parent-inbox';
+import {
+  ensureUrlScheme, normalizeNextcloudUrl, providerConfigUrlProblem,
+} from '@/app/lib/cloud-provider-url';
 
 export type CloudProviderId =
   | 'google-drive' | 'nextcloud'
@@ -207,6 +210,10 @@ function createWalletAccount(
   fullConfig: Record<string, unknown>,
   quotaBytes: number | null,
 ): CloudProviderAccount {
+  // 2949h: a refused URL (other scheme, password over plain http to the
+  // internet) never becomes an account.
+  const urlProblem = providerConfigUrlProblem(provider, fullConfig);
+  if (urlProblem) throw new Error(urlProblem);
   const id = `${ACCOUNT_PREFIX}${crypto.randomUUID()}`;
   const config = stripProviderSecretFields(provider, fullConfig);
   const rec = stampUpdatedAt<CloudIndexProviderAccountRecord>({
@@ -237,7 +244,7 @@ export async function createNextcloudAccount(
 ): Promise<CloudProviderAccount> {
   void _signingKey; void _owner;
   return createWalletAccount('nextcloud', args.label || 'NextCloud', {
-    url: args.url, username: args.username, password: args.password,
+    url: normalizeNextcloudUrl(args.url), username: args.username.trim(), password: args.password,
   }, args.quotaBytes ?? null);
 }
 
@@ -248,7 +255,69 @@ export async function createCredProviderAccount(
   args: { label: string; config: Record<string, unknown>; quotaBytes?: number | null },
 ): Promise<CloudProviderAccount> {
   void _signingKey; void _owner;
-  return createWalletAccount(provider, args.label, args.config, args.quotaBytes ?? null);
+  const config = { ...args.config };
+  const urlField = provider === 'custom-s3' ? 'endpoint' : 'url';
+  if (typeof config[urlField] === 'string') config[urlField] = ensureUrlScheme(config[urlField] as string);
+  return createWalletAccount(provider, args.label, config, args.quotaBytes ?? null);
+}
+
+// ── Bearbeiten (2949h) ────────────────────────────────────────────────────────
+//
+// A wallet account could only be removed and re-added, which cut every folder
+// chain that points at it by `account_id`. Editing keeps the id, so a changed
+// app password or a moved server takes effect in all folders at once.
+
+/** Full config of a wallet account (non-secret part + secret) for an edit form. */
+export function getWalletAccountForEdit(accountId: string): {
+  provider: CloudProviderId; label: string; config: Record<string, unknown>; quotaBytes: number | null;
+} | null {
+  const rec = readRecord<CloudIndexProviderAccountRecord>('providerAccountRef', accountId);
+  if (!rec || !isCredWalletRecord(rec)) return null;
+  return {
+    provider: rec.provider as CloudProviderId,
+    label: rec.label || '',
+    config: { ...(rec.config || {}), ...(getWalletAccountSecret(accountId) ?? {}) },
+    quotaBytes: rec.quotaBytes ?? null,
+  };
+}
+
+/**
+ * Replaces label, config and secret of an existing wallet account (same rules
+ * as creating it). The last test result is reset — the new data is untested.
+ */
+export async function updateWalletAccount(
+  _signingKey: SigningKey,
+  _owner: string,
+  accountId: string,
+  args: { label: string; config: Record<string, unknown>; quotaBytes?: number | null },
+): Promise<CloudProviderAccount> {
+  void _signingKey; void _owner;
+  const rec = readRecord<CloudIndexProviderAccountRecord>('providerAccountRef', accountId);
+  if (!rec || !isCredWalletRecord(rec)) throw new Error('account_not_found');
+  const provider = rec.provider as CloudProviderId;
+  const fullConfig = { ...args.config };
+  if (provider === 'nextcloud') {
+    if (typeof fullConfig.url === 'string') fullConfig.url = normalizeNextcloudUrl(fullConfig.url);
+    if (typeof fullConfig.username === 'string') fullConfig.username = fullConfig.username.trim();
+  } else {
+    const urlField = provider === 'custom-s3' ? 'endpoint' : 'url';
+    if (typeof fullConfig[urlField] === 'string') fullConfig[urlField] = ensureUrlScheme(fullConfig[urlField] as string);
+  }
+  const urlProblem = providerConfigUrlProblem(provider, fullConfig);
+  if (urlProblem) throw new Error(urlProblem);
+  const quotaBytes = args.quotaBytes === undefined ? (rec.quotaBytes ?? null) : args.quotaBytes;
+  const next = stampUpdatedAt<CloudIndexProviderAccountRecord>({
+    ...rec,
+    label: args.label || rec.label,
+    config: stripProviderSecretFields(provider, fullConfig),
+    quotaBytes: (typeof quotaBytes === 'number' && quotaBytes > 0) ? Math.round(quotaBytes) : null,
+    lastTestAt: '',
+    lastTestOk: false,
+  });
+  saveAndBroadcastRecord('providerAccountRef', next);
+  setWalletAccountSecret(accountId, provider, fullConfig);
+  const listed = (await listProviderAccounts(_owner)).accounts.find((a) => a.id === accountId);
+  return listed ?? toAccount(next, [], 0);
 }
 
 // ── Verbindungstest (client-direkt gegen den Speicher) ────────────────────────

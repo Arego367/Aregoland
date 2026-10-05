@@ -15,9 +15,16 @@
  *
  * `cloud_file_removed` ist hingegen sofort sinnvoll: andere Geräte räumen
  * den verwaisten Cache-Eintrag mit weg, damit nichts ewig auf der Disk hängt.
+ *
+ * 2949: `cloud_file_added` also arrives for a NEW VERSION of an existing file
+ * (same id, other bytes). The local full blob and mirror image of that id then
+ * belong to the old content — drop them, the next open loads the new one. The
+ * cache/preview stores additionally compare the content key, which covers a
+ * missed event (device offline at the time).
  */
 import { getDeviceSync, type DeviceSyncEvent } from './device-sync';
 import { dropCachedFile } from './cloud-file-cache';
+import { dropPreview } from './cloud-preview-store';
 
 let unsubscribe: (() => void) | null = null;
 
@@ -46,6 +53,8 @@ function dispatchRemoved(detail: CloudFileRemovedDetail): void {
 
 function handle(event: DeviceSyncEvent): void {
   if (event.type === 'cloud_file_added') {
+    dropCachedFile(event.fileId).catch(() => {});
+    dropPreview(event.fileId).catch(() => {});
     dispatchAdded({
       fileId: event.fileId,
       folderId: event.folderId,
@@ -56,8 +65,9 @@ function handle(event: DeviceSyncEvent): void {
     return;
   }
   if (event.type === 'cloud_file_removed') {
-    // Lokalen Cache-Eintrag mit weg — die Datei existiert nicht mehr.
+    // Lokalen Cache-Eintrag + Spiegelbild mit weg — die Datei existiert nicht mehr.
     dropCachedFile(event.fileId).catch(() => {});
+    dropPreview(event.fileId).catch(() => {});
     dispatchRemoved({ fileId: event.fileId });
     return;
   }
@@ -67,10 +77,6 @@ function handle(event: DeviceSyncEvent): void {
 export function initCloudFileSync(): void {
   if (unsubscribe) return;
   unsubscribe = getDeviceSync().onEvent(handle);
-}
-
-export function stopCloudFileSync(): void {
-  if (unsubscribe) { unsubscribe(); unsubscribe = null; }
 }
 
 /** Lokaler Broadcast-Helper für Upload/Löschung — wird vom CloudScreen genutzt. */

@@ -176,7 +176,17 @@ export function openExistingDb(name: string): Promise<IDBDatabase | null> {
 
 function storeRows(db: IDBDatabase, store: string): Promise<Array<{ k?: unknown; v: unknown }>> {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(store, 'readonly');
+    // 2949 (J F12): `transaction()` throws on a closing DB, and an aborted
+    // transaction fires `onabort` without `onerror` (e.g. the DB is being deleted
+    // by the account wipe) — both used to leave this promise open forever, and
+    // `clearIdbMirror` waits for the running dump.
+    let tx: IDBTransaction;
+    try {
+      tx = db.transaction(store, 'readonly');
+    } catch (err) {
+      reject(err);
+      return;
+    }
     const os = tx.objectStore(store);
     const inline = os.keyPath !== null;
     const keysReq = inline ? null : os.getAllKeys();
@@ -187,6 +197,7 @@ function storeRows(db: IDBDatabase, store: string): Promise<Array<{ k?: unknown;
       resolve(vals.map((v, i) => (inline ? { v: encodeIdbValue(v) } : { k: keys[i], v: encodeIdbValue(v) })));
     };
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error('idb_mirror_tx_aborted'));
   });
 }
 
@@ -266,9 +277,13 @@ export function initIdbMirror(): void {
  * Spiegel räumen + für die Sitzung verstummen — wipeLocalAccount() wartet
  * darauf, damit gelöschte Konten-Schlüssel nicht beim nächsten Start aus dem
  * Spiegel auferstehen. Browser/PWA: No-Op.
+ *
+ * 2949 (J F5): `true` nur, wenn danach keine Spiegel-Datei mehr liegt — wie
+ * `clearStorageMirror`. Eine Leiche hier brächte Signal-/MLS-Schlüssel des
+ * gelöschten Kontos beim nächsten Start zurück.
  */
-export async function clearIdbMirror(): Promise<void> {
-  if (!isAppStorageAvailable()) return;
+export async function clearIdbMirror(): Promise<boolean> {
+  if (!isAppStorageAvailable()) return true;
   silenced = true;
   dirtyDbs.clear();
   if (dumpTimer) {
@@ -276,13 +291,31 @@ export async function clearIdbMirror(): Promise<void> {
     dumpTimer = null;
   }
   if (dumpRunning) await dumpRunning.catch(() => undefined);
-  const files = await appStorageList(IDB_MIRROR_PREFIX);
-  for (const file of files) {
+  return clearMirrorFiles(IDB_MIRROR_PREFIX);
+}
+
+/**
+ * Alle Dateien unter `prefix` löschen — zwei Durchgänge (ein IPC-Ruckler soll
+ * nicht gleich das Konto zurückbringen), danach nachlisten. `true` = leer.
+ * Geteilt mit `clearStorageMirror` (hier, weil dieses Modul nur app-storage braucht).
+ */
+export async function clearMirrorFiles(prefix: string): Promise<boolean> {
+  for (let pass = 0; pass < 2; pass++) {
+    let files: string[];
     try {
-      await appStorageDelete(file);
+      files = await appStorageList(prefix);
     } catch {
-      /* Einzel-Leiche — der nächste Voll-Abzug einer neuen Sitzung überschreibt */
+      continue;
     }
+    if (files.length === 0) return true;
+    for (const file of files) {
+      try { await appStorageDelete(file); } catch { /* der nächste Durchgang versucht es erneut */ }
+    }
+  }
+  try {
+    return (await appStorageList(prefix)).length === 0;
+  } catch {
+    return false;
   }
 }
 

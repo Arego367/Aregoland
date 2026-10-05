@@ -27,14 +27,32 @@
  * Hochladen von Klartext (Header fehlt → Download-Verifizierung schlägt fehl)
  * und (b) Format-Upgrades — `WCv2` würde ein neues Layout signalisieren ohne
  * Server-Schema-Migration.
+ *
+ * 2949 — Blob-Layout `WCv2` (alles Neue; `WCv1` bleibt lesbar):
+ *   "WCv2" | IV1 | lenD (uint16) | wrappedD | IV3 | lenA (uint16) | wrappedA | IV2 | ciphertext+Tag
+ * Der File-Key ist ZWEIMAL gewrappt: (D) mit dem Master-Key DIESES Geräts wie
+ * bisher, (A) mit einem aus dem KONTO-GEHEIMNIS abgeleiteten Schlüssel (HKDF,
+ * eigenes Salt). WCv1 kannte nur (D) — der Master-Key ist je Gerät zufällig und
+ * reist nirgends hin, während die Datei-Einträge zwischen den eigenen Geräten
+ * synchronisiert werden: auf jedem anderen eigenen Gerät war eine WCv1-Datei
+ * unlesbar (Audit 2949 H7). (A) öffnet sie auf jedem eigenen Gerät, das das
+ * Geheimnis hat; nach einer Rotation (Geräte-Entfernung) auch mit dem Vorgänger
+ * während der Lese-Gnadenfrist. Danach öffnet eine VOR der Rotation hochgeladene
+ * Datei nur noch das hochladende Gerät über (D) — das entfernte Gerät kann mit
+ * dem alten Geheimnis nur, was es ohnehin schon sehen konnte.
+ * Der Inhalt ist mit dem ganzen Kopf als AAD versiegelt (alles vor dem
+ * Ciphertext): Version und beide Wraps sind damit gedeckt, ein umgebauter Kopf
+ * scheitert am Tag. Das bindet den Blob NICHT an seinen Datei-Eintrag — dafür
+ * müssten Hoch- und Herunterladen eine Datei-Kennung mitgeben (Bericht 2949).
  */
 
 import { getEudiHash } from '@/app/auth/identity';
-import { ensureAccountSecret } from '@/app/auth/account-secret';
+import { ensureAccountSecret, getPrevAccountSecret } from '@/app/auth/account-secret';
 import { appStorageDelete, appStorageGet, appStorageList, appStoragePut, isAppStorageAvailable } from '@/app/lib/native/app-storage';
 
 const KEY_ALGO = { name: 'AES-GCM', length: 256 } as const;
 const MAGIC = new Uint8Array([0x57, 0x43, 0x76, 0x31]); // "WCv1"
+const MAGIC_V2 = new Uint8Array([0x57, 0x43, 0x76, 0x32]); // "WCv2" (2949)
 const BACKUP_MAGIC = new Uint8Array([0x42, 0x4b, 0x76, 0x31]); // "BKv1" (486a Cloud-Abgleich)
 const IV_BYTES = 12;
 const WRAPPED_LEN_BYTES = 2;
@@ -93,6 +111,47 @@ function idbGetMasterKey(db: IDBDatabase, deviceId: string): Promise<CryptoKey |
   });
 }
 
+/** 2949: Retired v2 keys of this device, newest first (read fallback only). */
+function idbGetRetiredMasterKeys(db: IDBDatabase, deviceId: string): Promise<CryptoKey[]> {
+  const prefix = deviceId + MK_V2_RETIRED_INFIX;
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(MK_STORE, 'readonly');
+    const store = tx.objectStore(MK_STORE);
+    const keysReq = store.getAllKeys();
+    const valsReq = store.getAll();
+    tx.oncomplete = () => {
+      const keys = (keysReq.result ?? []) as IDBValidKey[];
+      const vals = (valsReq.result ?? []) as CryptoKey[];
+      const out: Array<{ name: string; key: CryptoKey }> = [];
+      keys.forEach((k, i) => { if (typeof k === 'string' && k.startsWith(prefix)) out.push({ name: k, key: vals[i] }); });
+      out.sort((a, b) => Number(b.name.slice(prefix.length)) - Number(a.name.slice(prefix.length)));
+      resolve(out.map((o) => o.key));
+    };
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error('cloud_crypto_idb_aborted'));
+  });
+}
+
+/**
+ * 2949: Make `fresh` the current v2 key and keep the previous one as a retired
+ * read fallback — in ONE transaction, so a crash never leaves the device without
+ * the key that opens what it uploaded so far.
+ */
+function idbRotateMasterKey(db: IDBDatabase, deviceId: string, fresh: CryptoKey): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(MK_STORE, 'readwrite');
+    const store = tx.objectStore(MK_STORE);
+    const getReq = store.get(deviceId + MK_V2_SUFFIX);
+    getReq.onsuccess = () => {
+      if (getReq.result) store.put(getReq.result, `${deviceId}${MK_V2_RETIRED_INFIX}${Date.now()}`);
+      store.put(fresh, deviceId + MK_V2_SUFFIX);
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error('cloud_crypto_idb_aborted'));
+  });
+}
+
 /** Legt `candidate` ab, außer es liegt schon ein Key — dann gewinnt der
  *  vorhandene (get→put in EINER readwrite-Transaktion, damit zwei parallele
  *  Erst-Zugriffe nie mit verschiedenen Master-Keys wrappen). */
@@ -141,16 +200,34 @@ function idbPutMasterKeyIfAbsent(db: IDBDatabase, deviceId: string, candidate: C
 // einer Räumung nicht wiederherstellbar — erst ab der Rotation Hochgeladenes
 // ist gedeckt. Wechselt das Konto-Geheimnis (Kopplung in anderes Konto), ist
 // die alte Kopie nicht mehr öffenbar — dann greift sie schlicht nicht.
+//
+// 2949 — DIE KOPIE MUSS DEN AKTUELLEN SCHLÜSSEL AUCH WIRKLICH DECKEN. Bis 2949
+// wurde sie genau einmal geschrieben (beim Erzeugen) und ihr Scheitern still
+// geschluckt. Zwei Wege machten sie danach unbemerkt wertlos: (a) das Schreiben
+// scheiterte, (b) das Konto-Geheimnis wechselte — JEDE Geräte-Entfernung rotiert
+// es, danach öffnet sich die Kopie nicht mehr. Jetzt prüft jede Sitzung (und jeder
+// Geheimnis-Wechsel) einmal nach ({@link ensureMasterCopyCovers}):
+//   * öffnet sie mit dem aktuellen Geheimnis und passt zum Schlüssel → gut;
+//   * öffnet sie nur mit dem Vorgänger (Gnadenfrist) → mit dem aktuellen neu
+//     verschließen;
+//   * fehlt sie / öffnet sie gar nicht / gehört sie zu einem anderen Schlüssel →
+//     der Schlüssel ist nicht mehr wiederherstellbar. Dann wird ROTIERT: ein
+//     frischer v2-Schlüssel, dessen Kopie ZUERST geschrieben und zurückgelesen
+//     wird; erst dann wird er aktuell, der bisherige bleibt Lese-Fallback.
+//     Gedeckt ist damit alles ab jetzt; was davor hochging, bleibt so lesbar
+//     (und so ungedeckt) wie bisher.
+//   * ein LESEFEHLER der Ablage ist kein Befund — dann bleibt alles, wie es ist.
 const HKDF_SALT_MASTER_WRAP = 'aregoland-cloud-masterkey-wrap';
 const MK_V2_SUFFIX = '::v2';
+/** 2949: Retired v2 keys live under `<deviceId>::v2r::<ms>` (read fallback). */
+const MK_V2_RETIRED_INFIX = '::v2r::';
 
 function masterCopyFile(deviceId: string): string {
   return `ck/master-${deviceId}`;
 }
 
-async function loadMasterWrapKey(): Promise<CryptoKey> {
+async function loadMasterWrapKey(secret: string = ensureAccountSecret()): Promise<CryptoKey> {
   if (!crypto?.subtle) throw new Error('cloud_crypto_subtle_unavailable');
-  const secret = ensureAccountSecret();
   const enc = new TextEncoder();
   const baseKey = await crypto.subtle.importKey('raw', enc.encode(secret), 'HKDF', false, ['deriveBits']);
   const keyBits = await crypto.subtle.deriveBits(
@@ -160,9 +237,14 @@ async function loadMasterWrapKey(): Promise<CryptoKey> {
   return crypto.subtle.importKey('raw', keyBits, KEY_ALGO, false, ['encrypt', 'decrypt']);
 }
 
-/** Rohbytes als verschlossene Kopie in die native Ablage legen (Hülle; Browser No-Op). */
-async function writeMasterCopy(deviceId: string, raw: Uint8Array): Promise<void> {
-  if (!isAppStorageAvailable()) return;
+/**
+ * Rohbytes als verschlossene Kopie in die native Ablage legen (Hülle; Browser
+ * No-Op). 2949: `true` nur, wenn die Kopie danach auch wieder lesbar dasteht —
+ * gebraucht wird sie erst nach einer Räumung, und dann ist es zu spät, das zu
+ * merken. Wirft nie: die Kopie darf die Wolke nie blockieren.
+ */
+async function writeMasterCopy(deviceId: string, raw: Uint8Array): Promise<boolean> {
+  if (!isAppStorageAvailable()) return false;
   try {
     const wrapKey = await loadMasterWrapKey();
     const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
@@ -171,25 +253,108 @@ async function writeMasterCopy(deviceId: string, raw: Uint8Array): Promise<void>
     out.set(iv, 0);
     out.set(ct, IV_BYTES);
     await appStoragePut(masterCopyFile(deviceId), out);
+    const back = await readMasterCopy(deviceId);
+    if (back.state === 'ok' && sameBytes(back.raw, raw)) return true;
+  } catch { /* fällt unten durch */ }
+  console.warn('[cloud-crypto] master key recovery copy could not be written');
+  return false;
+}
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+type MasterCopyRead =
+  | { state: 'ok'; raw: Uint8Array; withPrev: boolean }
+  | { state: 'missing' }
+  | { state: 'unopenable' }
+  | { state: 'error' };
+
+/**
+ * Kopie öffnen. 2949: Die Antwort unterscheidet „liegt nicht da / öffnet nicht"
+ * (ein Befund, der eine Rotation rechtfertigt) von „Ablage gerade nicht lesbar"
+ * (kein Befund). Mit dem aktuellen Geheimnis zuerst, dann — Gnadenfrist nach einer
+ * Rotation — mit dem vorigen.
+ */
+async function readMasterCopy(deviceId: string): Promise<MasterCopyRead> {
+  if (!isAppStorageAvailable()) return { state: 'error' };
+  let data: Uint8Array | null;
+  try {
+    data = await appStorageGet(masterCopyFile(deviceId));
   } catch {
-    // Die Kopie ist Zusatzschutz — ihr Scheitern darf die Wolke nie blockieren.
+    return { state: 'error' };
+  }
+  if (!data || data.length === 0) return { state: 'missing' };
+  if (data.length < IV_BYTES + 32 + 16) return { state: 'unopenable' };
+  const iv = data.subarray(0, IV_BYTES) as BufferSource;
+  const ct = data.subarray(IV_BYTES) as BufferSource;
+  const prev = getPrevAccountSecret();
+  const secrets: Array<{ secret: string; withPrev: boolean }> = [{ secret: ensureAccountSecret(), withPrev: false }];
+  if (prev) secrets.push({ secret: prev, withPrev: true });
+  for (const { secret, withPrev } of secrets) {
+    try {
+      const wrapKey = await loadMasterWrapKey(secret);
+      const raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, wrapKey, ct));
+      if (raw.length === 32) return { state: 'ok', raw, withPrev };
+    } catch { /* nächstes Geheimnis */ }
+  }
+  return { state: 'unopenable' };
+}
+
+/** Öffnen beide Schlüssel dasselbe? (Beide nicht extrahierbar — darum per Probe.) */
+async function keysMatch(a: CryptoKey, b: CryptoKey): Promise<boolean> {
+  try {
+    const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
+    const probe = crypto.getRandomValues(new Uint8Array(16));
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, a, probe as BufferSource);
+    const back = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, b, ct));
+    return sameBytes(back, probe);
+  } catch {
+    return false;
   }
 }
 
-/** Kopie öffnen; `null` bei fehlend/beschädigt/anderem Konto-Geheimnis. */
-async function readMasterCopy(deviceId: string): Promise<Uint8Array | null> {
-  if (!isAppStorageAvailable()) return null;
-  try {
-    const data = await appStorageGet(masterCopyFile(deviceId));
-    if (!data || data.length < IV_BYTES + 32 + 16) return null;
-    const wrapKey = await loadMasterWrapKey();
-    const iv = data.subarray(0, IV_BYTES) as BufferSource;
-    const ct = data.subarray(IV_BYTES) as BufferSource;
-    const raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, wrapKey, ct));
-    return raw.length === 32 ? raw : null;
-  } catch {
-    return null;
-  }
+/** Je Gerät: unter welchem Geheimnis die Deckung zuletzt geprüft wurde (Sitzung). */
+const masterCopyCheckedFor = new Map<string, Promise<void>>();
+
+/**
+ * 2949: Deckt die Kopie den aktuellen Schlüssel? Einmal je Sitzung und je
+ * Konto-Geheimnis; Wege siehe Abschnitts-Kopf. Wirft nie.
+ */
+function ensureMasterCopyCovers(deviceId: string, current: CryptoKey): Promise<void> {
+  if (!isAppStorageAvailable()) return Promise.resolve();
+  let secret: string;
+  try { secret = ensureAccountSecret(); } catch { return Promise.resolve(); }
+  const memo = `${deviceId}|${secret}`;
+  const running = masterCopyCheckedFor.get(memo);
+  if (running) return running;
+  const run = (async () => {
+    const copy = await readMasterCopy(deviceId);
+    if (copy.state === 'error') { masterCopyCheckedFor.delete(memo); return; }
+    if (copy.state === 'ok' && await keysMatch(current, await importMasterRaw(copy.raw))) {
+      if (copy.withPrev) await writeMasterCopy(deviceId, copy.raw);
+      return;
+    }
+    // Ungedeckt: rotieren — Kopie zuerst, erst dann wird der Schlüssel aktuell.
+    const raw = crypto.getRandomValues(new Uint8Array(32));
+    if (!(await writeMasterCopy(deviceId, raw))) {
+      // Ablage nimmt nichts an: nichts ändern, nächste Sitzung erneut.
+      masterCopyCheckedFor.delete(memo);
+      return;
+    }
+    const fresh = await importMasterRaw(raw);
+    const db = await openMasterKeyDb();
+    try {
+      await idbRotateMasterKey(db, deviceId, fresh);
+    } finally {
+      db.close();
+    }
+    masterKeyPromises.delete(deviceId);
+  })().catch(() => { masterCopyCheckedFor.delete(memo); });
+  masterCopyCheckedFor.set(memo, run);
+  return run;
 }
 
 function importMasterRaw(raw: Uint8Array): Promise<CryptoKey> {
@@ -199,8 +364,11 @@ function importMasterRaw(raw: Uint8Array): Promise<CryptoKey> {
 interface MasterKeySet {
   /** Verschlüsselt Neues; entschlüsselt alles seit der v2-Umstellung. */
   current: CryptoKey;
-  /** Alt-v1 (non-extractable, unrotierbar) — reiner Lese-Fallback, sonst null. */
-  legacy: CryptoKey | null;
+  /**
+   * Reine Lese-Fallbacks, in dieser Reihenfolge versucht: ausgemusterte
+   * v2-Schlüssel (2949, neueste zuerst), dann Alt-v1 (non-extractable).
+   */
+  fallbacks: CryptoKey[];
 }
 
 const masterKeyPromises = new Map<string, Promise<MasterKeySet>>();
@@ -208,7 +376,12 @@ const masterKeyPromises = new Map<string, Promise<MasterKeySet>>();
 async function loadMasterKeys(deviceId: string): Promise<MasterKeySet> {
   if (!crypto?.subtle) throw new Error('cloud_crypto_subtle_unavailable');
   const cached = masterKeyPromises.get(deviceId);
-  if (cached) return cached;
+  if (cached) {
+    // 2949: auch hier — nach einem Geheimnis-Wechsel mitten in der Sitzung muss
+    // die Deckung neu geprüft werden (je Geheimnis gemerkt, sonst ein Map-Treffer).
+    cached.then((keys) => { void ensureMasterCopyCovers(deviceId, keys.current); }, () => undefined);
+    return cached;
+  }
   const promise = (async (): Promise<MasterKeySet> => {
     if (typeof indexedDB === 'undefined') throw new Error('cloud_crypto_indexeddb_unavailable');
     const db = await openMasterKeyDb();
@@ -217,9 +390,11 @@ async function loadMasterKeys(deviceId: string): Promise<MasterKeySet> {
       const legacyLs = localStorage.getItem(legacyPath);
       const v2 = await idbGetMasterKey(db, deviceId + MK_V2_SUFFIX);
       const v1 = await idbGetMasterKey(db, deviceId);
+      const retired = await idbGetRetiredMasterKeys(db, deviceId);
+      const fallbacks = v1 ? [...retired, v1] : retired;
       if (v2) {
         if (legacyLs) localStorage.removeItem(legacyPath);
-        return { current: v2, legacy: v1 };
+        return { current: v2, fallbacks };
       }
 
       // Rohbytes beschaffen — Reihenfolge: (1) Alt-Bestand aus localStorage
@@ -228,7 +403,10 @@ async function loadMasterKeys(deviceId: string): Promise<MasterKeySet> {
       // auf Bestands-Geräten mit non-extractable v1 (DAS ist die Rotation:
       // v1 lässt sich nicht kopieren, also verschlüsselt Neues ab jetzt v2).
       let raw = legacyLs ? b64Decode(legacyLs) : null;
-      if (!raw || raw.length !== 32) raw = await readMasterCopy(deviceId);
+      if (!raw || raw.length !== 32) {
+        const copy = await readMasterCopy(deviceId);
+        raw = copy.state === 'ok' ? copy.raw : null;
+      }
       if (!raw) raw = crypto.getRandomValues(new Uint8Array(32));
 
       const candidate = await importMasterRaw(raw);
@@ -236,10 +414,12 @@ async function loadMasterKeys(deviceId: string): Promise<MasterKeySet> {
       // Nur der Gewinner legt SEINE Rohbytes als Kopie ab — der Verlierer
       // eines Tab-Rennens kennt die Bytes des Gewinners nicht (Objekt-Identität
       // entscheidet; der Gewinner-Tab schreibt seine eigene Kopie).
+      // 2949: Scheitert das, fängt es die Deckungs-Prüfung der nächsten Sitzung
+      // auf ({@link ensureMasterCopyCovers}) — dann wird rotiert.
       if (winner === candidate) await writeMasterCopy(deviceId, raw);
       // Erst löschen, wenn der Key sicher in IndexedDB liegt.
       if (legacyLs) localStorage.removeItem(legacyPath);
-      return { current: winner, legacy: v1 };
+      return { current: winner, fallbacks };
     } finally {
       // Connection nicht offen halten — der CryptoKey lebt im Promise-Cache,
       // und eine dauerhaft offene Connection würde deleteDatabase blockieren.
@@ -249,6 +429,9 @@ async function loadMasterKeys(deviceId: string): Promise<MasterKeySet> {
   // Fehlschlag nicht dauerhaft cachen — nächster Aufruf versucht es erneut.
   promise.catch(() => masterKeyPromises.delete(deviceId));
   masterKeyPromises.set(deviceId, promise);
+  // 2949: Deckung im Hintergrund prüfen — blockiert die Wolke nie. Rotiert sie,
+  // räumt sie den Cache, und der nächste Aufruf lädt den neuen Schlüssel.
+  promise.then((keys) => { void ensureMasterCopyCovers(deviceId, keys.current); }, () => undefined);
   return promise;
 }
 
@@ -261,6 +444,8 @@ async function loadMasterKeys(deviceId: string): Promise<MasterKeySet> {
  */
 export async function wipeCloudMasterKey(): Promise<void> {
   masterKeyPromises.clear();
+  masterCopyCheckedFor.clear();
+  fileWrapKeys.clear();
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
@@ -470,39 +655,44 @@ async function decryptBackupName(stored: string): Promise<string> {
  */
 export async function encryptForUpload(deviceId: string, plaintext: ArrayBuffer): Promise<Blob> {
   const masterKey = (await loadMasterKeys(deviceId)).current;
+  const accountKey = await loadFileWrapKey(ensureAccountSecret());
 
   const fileKey = await crypto.subtle.generateKey(KEY_ALGO, true, ['encrypt', 'decrypt']);
   const iv1 = crypto.getRandomValues(new Uint8Array(IV_BYTES));
+  const iv3 = crypto.getRandomValues(new Uint8Array(IV_BYTES));
   const iv2 = crypto.getRandomValues(new Uint8Array(IV_BYTES));
 
-  const wrappedBuf = await crypto.subtle.wrapKey('raw', fileKey, masterKey, { name: 'AES-GCM', iv: iv1 });
-  const wrapped = new Uint8Array(wrappedBuf);
-  if (wrapped.length > 0xffff) throw new Error('cloud_crypto_wrapped_key_too_large');
+  const wrappedD = new Uint8Array(await crypto.subtle.wrapKey('raw', fileKey, masterKey, { name: 'AES-GCM', iv: iv1 }));
+  const wrappedA = new Uint8Array(await crypto.subtle.wrapKey('raw', fileKey, accountKey, { name: 'AES-GCM', iv: iv3 }));
+  if (wrappedD.length > 0xffff || wrappedA.length > 0xffff) throw new Error('cloud_crypto_wrapped_key_too_large');
 
-  const ciphertextBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv2 }, fileKey, plaintext);
-  const ciphertext = new Uint8Array(ciphertextBuf);
-
-  const out = new Uint8Array(HEADER_LEN + wrapped.length + IV_BYTES + ciphertext.length);
+  // Kopf (alles vor dem Ciphertext) — zugleich die AAD des Inhalts.
+  const head = new Uint8Array(
+    MAGIC_V2.length + IV_BYTES + WRAPPED_LEN_BYTES + wrappedD.length
+    + IV_BYTES + WRAPPED_LEN_BYTES + wrappedA.length + IV_BYTES,
+  );
   let offset = 0;
-  out.set(MAGIC, offset); offset += MAGIC.length;
-  out.set(iv1, offset); offset += IV_BYTES;
-  out[offset] = (wrapped.length >> 8) & 0xff;
-  out[offset + 1] = wrapped.length & 0xff;
-  offset += WRAPPED_LEN_BYTES;
-  out.set(wrapped, offset); offset += wrapped.length;
-  out.set(iv2, offset); offset += IV_BYTES;
-  out.set(ciphertext, offset);
+  head.set(MAGIC_V2, offset); offset += MAGIC_V2.length;
+  head.set(iv1, offset); offset += IV_BYTES;
+  head[offset] = (wrappedD.length >> 8) & 0xff; head[offset + 1] = wrappedD.length & 0xff; offset += WRAPPED_LEN_BYTES;
+  head.set(wrappedD, offset); offset += wrappedD.length;
+  head.set(iv3, offset); offset += IV_BYTES;
+  head[offset] = (wrappedA.length >> 8) & 0xff; head[offset + 1] = wrappedA.length & 0xff; offset += WRAPPED_LEN_BYTES;
+  head.set(wrappedA, offset); offset += wrappedA.length;
+  head.set(iv2, offset);
 
-  return new Blob([out], { type: 'application/octet-stream' });
+  const ciphertext = new Uint8Array(await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: iv2, additionalData: head }, fileKey, plaintext,
+  ));
+  return new Blob([head, ciphertext], { type: 'application/octet-stream' });
 }
 
 export async function decryptDownload(deviceId: string, blob: Blob): Promise<ArrayBuffer> {
   const keys = await loadMasterKeys(deviceId);
   const buf = new Uint8Array(await blob.arrayBuffer());
   if (buf.length < HEADER_LEN + IV_BYTES + 16) throw new Error('cloud_crypto_blob_too_small');
-  for (let i = 0; i < MAGIC.length; i++) {
-    if (buf[i] !== MAGIC[i]) throw new Error('cloud_crypto_bad_magic');
-  }
+  if (hasMagic(buf, MAGIC_V2)) return decryptV2(keys, buf);
+  if (!hasMagic(buf, MAGIC)) throw new Error('cloud_crypto_bad_magic');
   let offset = MAGIC.length;
   const iv1 = buf.slice(offset, offset + IV_BYTES); offset += IV_BYTES;
   const wrappedLen = (buf[offset] << 8) | buf[offset + 1]; offset += WRAPPED_LEN_BYTES;
@@ -521,11 +711,96 @@ export async function decryptDownload(deviceId: string, blob: Blob): Promise<Arr
     );
     return crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv2 }, fileKey, ciphertext);
   };
+  return withMasterKeys(keys, unwrapWith);
+}
+
+function hasMagic(buf: Uint8Array, magic: Uint8Array): boolean {
+  for (let i = 0; i < magic.length; i++) if (buf[i] !== magic[i]) return false;
+  return true;
+}
+
+/** 2949: `WCv2` öffnen — erst über den Geräte-Wrap, sonst über den Konto-Wrap. */
+async function decryptV2(keys: MasterKeySet, buf: Uint8Array): Promise<ArrayBuffer> {
+  let offset = MAGIC_V2.length;
+  const take = (n: number): Uint8Array<ArrayBuffer> => {
+    if (offset + n > buf.length) throw new Error('cloud_crypto_bad_header');
+    const out = buf.slice(offset, offset + n);
+    offset += n;
+    return out;
+  };
+  const iv1 = take(IV_BYTES);
+  const lenD = take(WRAPPED_LEN_BYTES);
+  const wrappedD = take((lenD[0] << 8) | lenD[1]);
+  const iv3 = take(IV_BYTES);
+  const lenA = take(WRAPPED_LEN_BYTES);
+  const wrappedA = take((lenA[0] << 8) | lenA[1]);
+  const iv2 = take(IV_BYTES);
+  if (offset + 16 > buf.length) throw new Error('cloud_crypto_bad_header');
+  const head = buf.slice(0, offset);
+  const ciphertext = buf.slice(offset);
+
+  const openWith = async (wrapKey: CryptoKey, wrapped: Uint8Array<ArrayBuffer>, iv: Uint8Array<ArrayBuffer>) => {
+    const fileKey = await crypto.subtle.unwrapKey(
+      'raw', wrapped, wrapKey, { name: 'AES-GCM', iv },
+      KEY_ALGO, false, ['decrypt'],
+    );
+    return crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv2, additionalData: head }, fileKey, ciphertext);
+  };
   try {
-    return await unwrapWith(keys.current);
+    return await withMasterKeys(keys, (key) => openWith(key, wrappedD, iv1));
   } catch (err) {
-    if (!keys.legacy) throw err;
-    return unwrapWith(keys.legacy);
+    // Hochgeladen auf einem anderen eigenen Gerät (oder vor einem Master-Key-
+    // Wechsel hier): der Konto-Wrap — aktuelles Geheimnis, dann der Vorgänger.
+    const secrets = [ensureAccountSecret(), getPrevAccountSecret()].filter((x): x is string => !!x);
+    for (const secret of secrets) {
+      try { return await openWith(await loadFileWrapKey(secret), wrappedA, iv3); } catch { /* nächstes */ }
+    }
+    throw err;
+  }
+}
+
+/**
+ * 2949 (H7): Konto-weiter Wrap-Schlüssel für Datei-Keys (`WCv2`, Wrap A). Auf
+ * jedem eigenen Gerät gleich, weil aus dem Konto-Geheimnis abgeleitet — eigenes
+ * Salt, damit er vom Sicherungs-Schlüssel und dem Kopien-Wrap getrennt bleibt.
+ * Je Geheimnis gemerkt (die Gnadenfrist braucht zwei gleichzeitig).
+ */
+const HKDF_SALT_FILE_WRAP = 'aregoland-cloud-file-wrap';
+const fileWrapKeys = new Map<string, Promise<CryptoKey>>();
+
+function loadFileWrapKey(secret: string): Promise<CryptoKey> {
+  if (!crypto?.subtle) return Promise.reject(new Error('cloud_crypto_subtle_unavailable'));
+  const cached = fileWrapKeys.get(secret);
+  if (cached) return cached;
+  const promise = (async () => {
+    const enc = new TextEncoder();
+    const baseKey = await crypto.subtle.importKey('raw', enc.encode(secret), 'HKDF', false, ['deriveBits']);
+    const keyBits = await crypto.subtle.deriveBits(
+      { name: 'HKDF', hash: 'SHA-256', salt: enc.encode(HKDF_SALT_FILE_WRAP), info: enc.encode('v1') },
+      baseKey, 256,
+    );
+    return crypto.subtle.importKey('raw', keyBits, KEY_ALGO, false, ['wrapKey', 'unwrapKey']);
+  })();
+  promise.catch(() => fileWrapKeys.delete(secret));
+  // Höchstens die zwei, die gelten können (aktuell + Vorgänger).
+  if (fileWrapKeys.size >= 2) fileWrapKeys.clear();
+  fileWrapKeys.set(secret, promise);
+  return promise;
+}
+
+/**
+ * Erst der aktuelle Schlüssel, dann die Lese-Fallbacks (ausgemusterte v2, Alt-v1).
+ * Ein falscher Schlüssel scheitert am GCM-Tag — es wird nie still Müll geliefert.
+ * Scheitern alle, gilt der Fehler des aktuellen.
+ */
+async function withMasterKeys<T>(keys: MasterKeySet, use: (key: CryptoKey) => Promise<T>): Promise<T> {
+  try {
+    return await use(keys.current);
+  } catch (err) {
+    for (const key of keys.fallbacks) {
+      try { return await use(key); } catch { /* nächster */ }
+    }
+    throw err;
   }
 }
 
@@ -576,15 +851,9 @@ async function decryptWithMaster(deviceId: string, prefix: string, stored: strin
   if (raw.length < IV_BYTES + 16) throw new Error('cloud_crypto_blob_too_small');
   const iv = raw.slice(0, IV_BYTES);
   const ct = raw.slice(IV_BYTES);
-  // Wie decryptDownload: erst v2, Bestands-Namen von vor der Rotation öffnet v1.
-  try {
-    const ptBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, keys.current, ct);
-    return new TextDecoder().decode(ptBuf);
-  } catch (err) {
-    if (!keys.legacy) throw err;
-    const ptBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, keys.legacy, ct);
-    return new TextDecoder().decode(ptBuf);
-  }
+  // Wie decryptDownload: erst der aktuelle, dann die Lese-Fallbacks.
+  const ptBuf = await withMasterKeys(keys, (key) => crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct));
+  return new TextDecoder().decode(ptBuf);
 }
 
 export function isEncryptedCloudName(stored: string): boolean {

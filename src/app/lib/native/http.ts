@@ -24,6 +24,7 @@
  */
 
 import { isTauri } from '@/app/lib/tauri-bridge';
+import { isLocalNetworkHost, URL_INSECURE_HTTP } from '@/app/lib/cloud-provider-url';
 
 export interface NativeHttpRequest {
   method: string;
@@ -50,6 +51,7 @@ export function isNativeHttpAvailable(): boolean {
  * {@link isNativeHttpAvailable} prüfen) oder der Transport scheitert.
  */
 export async function nativeHttpRequest(req: NativeHttpRequest): Promise<NativeHttpResponse> {
+  assertNoCleartextBasicAuth(req);
   if (isTauri()) return tauriHttp(req);
   throw new Error('native_http_unavailable');
 }
@@ -113,6 +115,23 @@ async function serializeBody(body: BodyInit | null | undefined): Promise<Uint8Ar
   }
   // FormData / ReadableStream: auf den umgebogenen Backend-Pfaden nicht genutzt.
   throw new Error('native_fetch_unsupported_body');
+}
+
+/**
+ * HTTP Basic auth carries the password itself. Over plain http to a host
+ * outside the home network anyone on the way reads it — refused here, before
+ * the request leaves (2949h). This is the one door every WebDAV/NextCloud
+ * request takes (in the browser WebDAV does not work at all), so accounts that
+ * were saved before the form check are covered too. Home-network hosts stay
+ * allowed (`isLocalNetworkHost`): a NAS often has no certificate.
+ */
+function assertNoCleartextBasicAuth(req: NativeHttpRequest): void {
+  if (!/^http:\/\//i.test(req.url)) return;
+  const auth = Object.entries(req.headers).find(([k]) => k.toLowerCase() === 'authorization')?.[1];
+  if (!auth || !/^basic\s/i.test(auth)) return;
+  let host = '';
+  try { host = new URL(req.url).hostname; } catch { /* unparsable → refused below */ }
+  if (!isLocalNetworkHost(host)) throw new Error(URL_INSECURE_HTTP);
 }
 
 // ── Tauri (Desktop/Windows): Rust-HTTP über das native_http_request-Command ───

@@ -2719,7 +2719,6 @@
       "emptyAllResult_other": "Natrvalo zmazaných súborov: {{count}}.",
       "emptyAllFailed": "Vyprázdnenie koša zlyhalo."
     },
-    "replicasOffline": "Tento súbor sa nachádza iba na: {{devices}} — momentálne nie je online ani jedno z nich.",
     "noReachableSource": "Tento súbor sa momentálne nedá otvoriť — žiadne úložisko nie je dostupné online.",
     "crossOwnerSecretMissing": "Tento prijatý súbor sa nachádza v tvojom vlastnom cloude, ale prístup k nemu ešte nie je na tomto zariadení nastavený. Otvor ho na zariadení, na ktorom si svoj cloud nastavil.",
     "desktopOffline": "Tvoj PC-cloud je momentálne offline. Hneď ako bude znova online, môžeš nahrávanie spustiť znova.",

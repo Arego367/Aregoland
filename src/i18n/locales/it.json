@@ -2726,7 +2726,6 @@
       "emptyAllResult_other": "{{count}} file eliminati definitivamente.",
       "emptyAllFailed": "Svuotamento del cestino non riuscito."
     },
-    "replicasOffline": "Questo file si trova solo su: {{devices}} — al momento nessuno di essi è online.",
     "noReachableSource": "Questo file non può essere aperto al momento — nessun luogo di archiviazione raggiungibile online.",
     "crossOwnerSecretMissing": "Questo file ricevuto si trova nella tua Nuvola, ma l'accesso ad esso non è ancora configurato su questo dispositivo. Aprilo sul dispositivo su cui hai configurato la tua Nuvola.",
     "desktopOffline": "La tua Nuvola su PC è offline al momento. Appena sarà di nuovo online, potrai riavviare il caricamento.",

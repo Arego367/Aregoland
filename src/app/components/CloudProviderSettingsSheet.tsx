@@ -16,7 +16,6 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from "@/i18n/react";
-import { hasFskFor } from "@/app/lib/fsk-catalog";
 import {
   CenteredDialog,
   DialogTitle,
@@ -33,6 +32,7 @@ import LiveRegion from '@/app/components/LiveRegion';
 import type { SigningKey } from '@/app/auth/crypto';
 import {
   createNextcloudAccount, createCredProviderAccount, deleteProviderAccount,
+  getWalletAccountForEdit, updateWalletAccount,
   CRED_PROVIDER_IDS,
   listProviderAccounts, testProviderAccount, updateProviderQuota,
   type CloudProviderAccount, type CredProviderId,
@@ -40,12 +40,16 @@ import {
 import {
   CredProviderFields, InstalledAppNotice, providerDisplayName, normalizeProviderConfig, providerTestFailedText,
   CapacityInput, capacityToBytes, bytesToCapacity, formatStorage, type CapacityUnit,
+  providerUrlProblem, providerUrlProblemText, normalizeNextcloudUrl,
 } from '@/app/components/cloud/CredProviderFields';
+import { providerConfigUrlProblem, URL_BAD_SCHEME, URL_INSECURE_HTTP } from '@/app/lib/cloud-provider-url';
+import type { TFunction } from '@/i18n/lookup';
 import {
   isGoogleDrivePkceReady, getGoogleDriveClientId,
   generateCodeVerifier, deriveCodeChallenge, generateState, buildGoogleAuthorizeUrl,
-  rememberPendingPkce, consumePendingPkce, exchangeGoogleCode,
-  saveLocalPkceAccount, deleteLocalPkceAccount, isLocalPkceAccountId, listLocalPkceAccounts,
+  rememberPendingPkce, handleGoogleOAuthReturn, takeGoogleOAuthReturn, GOOGLE_OAUTH_RETURN_EVENT,
+  type GoogleOAuthReturnResult,
+  revokeAndDeleteLocalPkceAccount, testLocalPkceAccount, isLocalPkceAccountId, listLocalPkceAccounts,
 } from '@/app/lib/cloud-oauth-pkce';
 
 interface CloudProviderSettingsSheetProps {
@@ -76,6 +80,24 @@ function configSummary(a: CloudProviderAccount): string {
   return '';
 }
 
+/**
+ * 2949h: what the person reads when something fails — never the internal code
+ * (`nextcloud_create_failed`, `google_token_exchange_failed: …`).
+ */
+function walletErrorText(t: TFunction, err: unknown, fallbackKey: string): string {
+  const code = err instanceof Error ? err.message : String(err ?? '');
+  if (code === URL_INSECURE_HTTP || code === URL_BAD_SCHEME) return providerUrlProblemText(t, code);
+  return t(fallbackKey);
+}
+
+function oauthReturnErrorText(t: TFunction, result: GoogleOAuthReturnResult): string | null {
+  if (result.kind !== 'failed') return null;
+  if (result.reason === 'cancelled') return t('cloud.providers.oauthCancelled');
+  if (result.reason === 'expired') return t('cloud.providers.oauthExpired');
+  // owner_mismatch / exchange_failed: one plain sentence.
+  return t('cloud.providers.oauthFailed');
+}
+
 export function CloudProviderSettingsSheet({
   open, owner, signingKey, onClose, onAccountsChanged, onTestConnection,
 }: CloudProviderSettingsSheetProps) {
@@ -89,8 +111,9 @@ export function CloudProviderSettingsSheet({
   type AddState =
     | { kind: 'idle' }
     | { kind: 'picking' }
-    | { kind: 'nextcloud-form' }
-    | { kind: 'cred-form'; provider: CredProviderId }
+    // `editId`: the form edits this existing wallet account instead of adding one (2949h).
+    | { kind: 'nextcloud-form'; editId?: string }
+    | { kind: 'cred-form'; provider: CredProviderId; editId?: string }
     | { kind: 'oauth-busy'; provider: 'google-drive' };
   const [addState, setAddState] = useState<AddState>({ kind: 'idle' });
 
@@ -106,11 +129,12 @@ export function CloudProviderSettingsSheet({
     } catch (err) {
       // Auch wenn der Server-Abruf scheitert, die lokalen PKCE-Konten zeigen.
       setAccounts(listLocalPkceAccounts());
-      setError(err instanceof Error ? err.message : 'load_failed');
+      void err;
+      setError(t('cloud.providers.loadFailed'));
     } finally {
       setLoading(false);
     }
-  }, [owner]);
+  }, [owner, t]);
 
   useEffect(() => {
     if (open) {
@@ -126,45 +150,49 @@ export function CloudProviderSettingsSheet({
   // die Client-ID, ist der Google-Knopf inaktiv (kein toter Server-Weg).
   const gdriveReady = isGoogleDrivePkceReady();
 
-  // OAuth-Callback-Behandlung (nur client-seitiges PKCE für Google Drive): am
-  // lokal gemerkten `state` erkennbar (Google verlangt eine query-freie Redirect-
-  // URI). Der Tausch läuft direkt mit Google — kein Server, der refresh_token
-  // landet nur im lokalen Wolke-Index. Läuft auch bei geschlossenem Sheet.
+  // OAuth-Rückkehr (nur client-seitiges PKCE für Google Drive). Seit 2949h
+  // app-weit in `handleGoogleOAuthReturn` (die App startet nach dem Redirect auf
+  // der Startseite, nicht hier); diese Liste ruft sie zusätzlich auf, nimmt ein
+  // schon gelaufenes Ergebnis ab und hört auf das Ereignis.
   useEffect(() => {
     if (!owner) return;
-    const params = new URLSearchParams(window.location.search);
-    const code = params.get('code');
-    const state = params.get('state');
-    if (!code || !state) return;
-    const pkce = consumePendingPkce(state);
-    if (!pkce) return;
-    window.history.replaceState({}, '', window.location.pathname + window.location.hash);
-    if (pkce.owner !== owner) { setError('oauth_owner_mismatch'); return; }
-    (async () => {
-      try {
-        const tokens = await exchangeGoogleCode({
-          clientId: pkce.clientId, code, redirectUri: pkce.redirectUri, codeVerifier: pkce.codeVerifier,
-        });
-        saveLocalPkceAccount({ owner, label: pkce.label, tokens, clientId: pkce.clientId });
+    const apply = (result: GoogleOAuthReturnResult) => {
+      if (result.kind === 'added') {
         void reload();
         setStatusNote(t('cloud.providers.accountAddedStatus', { provider: 'Google Drive' }));
         onAccountsChanged?.();
-      } catch (errPkce) {
-        setError(errPkce instanceof Error ? errPkce.message : 'oauth_exchange_failed');
+      } else {
+        const text = oauthReturnErrorText(t, result);
+        if (text) setError(text);
       }
-    })();
+    };
+    const early = takeGoogleOAuthReturn();
+    if (early) apply(early);
+    const onReturn = () => { const r = takeGoogleOAuthReturn(); if (r) apply(r); };
+    window.addEventListener(GOOGLE_OAUTH_RETURN_EVENT, onReturn);
+    void handleGoogleOAuthReturn(owner);
+    return () => window.removeEventListener(GOOGLE_OAUTH_RETURN_EVENT, onReturn);
   }, [owner, onAccountsChanged, t, reload]);
 
   const handleTest = useCallback(async (accountId: string) => {
-    // 524a A4: PKCE-Konten haben keine Server-Config zum Testen — der Direkt-
-    // Verbindungstest gegen Google läuft mit dem Byte-Transfer-Umbau (524d/524j).
-    if (isLocalPkceAccountId(accountId)) {
-      setStatusNote(t('cloud.providers.testOkStatus'));
+    setStatusNote(null);
+    setError(null);
+    // 2949h: Google accounts get a real test — the refresh token against
+    // Google (before: a fixed "ok" without asking anyone).
+    const isPkce = accounts.some((a) => a.id === accountId && a.provider === 'google-drive')
+      && isLocalPkceAccountId(accountId);
+    if (isPkce) {
+      const res = await testLocalPkceAccount(accountId);
+      setAccounts((prev) => prev.map((a) => a.id === accountId
+        ? { ...a, last_test_at: res.last_test_at, last_test_ok: res.ok }
+        : a));
+      if (res.ok) setStatusNote(t('cloud.providers.testOkStatus'));
+      else setError(/invalid_grant/.test(res.detail ?? '')
+        ? t('cloud.providers.googleGrantRevoked')
+        : t('cloud.providers.setup.testFailed'));
       return;
     }
     if (!signingKey) return;
-    setStatusNote(null);
-    setError(null);
     try {
       const res = await testProviderAccount(signingKey, owner, accountId);
       setAccounts((prev) => prev.map((a) => a.id === accountId
@@ -180,20 +208,32 @@ export function CloudProviderSettingsSheet({
       ));
       if (!res.ok) setError(providerTestFailedText(t, res.detail));
       else setStatusNote(t('cloud.providers.testOkStatus'));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'test_failed');
+    } catch {
+      setError(t('cloud.providers.setup.testFailed'));
     }
-  }, [signingKey, owner, t]);
+  }, [signingKey, owner, t, accounts]);
 
   const handleDelete = useCallback(async (accountId: string) => {
-    if (!window.confirm(t('cloud.providers.confirmDeleteAccount'))) return;
+    // 2949h: folders whose chain points at this account are named — after the
+    // removal their entry shows "removed" and the chain skips it.
+    const inUse = accounts.find((a) => a.id === accountId)?.folders ?? [];
+    const question = inUse.length > 0
+      ? t('cloud.providers.confirmDeleteAccountInUse', {
+        folders: inUse.map((f) => f.name || t('cloud.providers.unnamedFolder')).join(', '),
+      })
+      : t('cloud.providers.confirmDeleteAccount');
+    if (!window.confirm(question)) return;
     setStatusNote(null);
     setError(null);
     // 524a A4: PKCE-Konto lebt im lokalen Index — dort löschen (alle Geräte),
-    // nicht am Server.
-    if (isLocalPkceAccountId(accountId)) {
-      deleteLocalPkceAccount(accountId);
+    // nicht am Server. 2949h: vorher den Zugang bei Google zurückziehen.
+    const isPkce = accounts.some((a) => a.id === accountId && a.provider === 'google-drive')
+      && isLocalPkceAccountId(accountId);
+    if (isPkce) {
+      const { revoked } = await revokeAndDeleteLocalPkceAccount(accountId);
       setAccounts((prev) => prev.filter((a) => a.id !== accountId));
+      // Offline: removed here, but Google still lists the access — say so.
+      if (!revoked) setStatusNote(t('cloud.providers.googleRevokeFailed'));
       onAccountsChanged?.();
       return;
     }
@@ -202,10 +242,10 @@ export function CloudProviderSettingsSheet({
       await deleteProviderAccount(signingKey, owner, accountId);
       setAccounts((prev) => prev.filter((a) => a.id !== accountId));
       onAccountsChanged?.();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'delete_failed');
+    } catch {
+      setError(t('cloud.providers.deleteFailed'));
     }
-  }, [signingKey, owner, t, onAccountsChanged]);
+  }, [signingKey, owner, t, onAccountsChanged, accounts]);
 
   // ── 488d: Kontingent eines bestehenden Anbieters bearbeiten ────────────────
   const [editingQuota, setEditingQuota] = useState<{ id: string; num: string; unit: CapacityUnit } | null>(null);
@@ -223,10 +263,10 @@ export function CloudProviderSettingsSheet({
       const res = await updateProviderQuota(signingKey, owner, editingQuota.id, bytes);
       setAccounts((prev) => prev.map((a) => a.id === editingQuota.id ? { ...a, quota_bytes: res.quota_bytes } : a));
       setEditingQuota(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'quota_update_failed');
+    } catch {
+      setError(t('cloud.providers.saveFailed'));
     }
-  }, [signingKey, owner, editingQuota]);
+  }, [signingKey, owner, editingQuota, t]);
 
   const handleStartGoogleDrive = useCallback(async (label: string) => {
     setError(null);
@@ -248,11 +288,11 @@ export function CloudProviderSettingsSheet({
       const state = generateState();
       rememberPendingPkce({ state, provider: 'google-drive', label, owner, redirectUri, clientId, codeVerifier, createdAt: Date.now() });
       window.location.href = buildGoogleAuthorizeUrl({ clientId, redirectUri, state, codeChallenge });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'oauth_start_failed');
+    } catch {
+      setError(t('cloud.firstSetup.oauthStartFailed'));
       setAddState({ kind: 'picking' });
     }
-  }, [owner]);
+  }, [owner, t]);
 
   // NextCloud-Inline-Form-State (lokal, weil leichtgewichtig)
   const [ncLabel, setNcLabel] = useState('');
@@ -270,15 +310,33 @@ export function CloudProviderSettingsSheet({
     }
   }, [addState]);
 
+  // 2949h: the NextCloud address is checked like the WebDAV one — the app
+  // password must not go over plain http to the internet.
+  const ncUrlProblem = providerUrlProblem('nextcloud', ncUrl);
+
+  const ncEditId = addState.kind === 'nextcloud-form' ? addState.editId : undefined;
+
   const handleSubmitNextcloud = useCallback(async () => {
     if (!signingKey) return;
-    if (!ncUrl.trim() || !ncUser.trim() || !ncPw) return;
+    if (!ncUrl.trim() || !ncUser.trim() || !ncPw || ncUrlProblem) return;
     setNcBusy(true);
     setError(null);
     try {
+      if (ncEditId) {
+        const updated = await updateWalletAccount(signingKey, owner, ncEditId, {
+          label: ncLabel.trim() || 'NextCloud',
+          config: { url: ncUrl, username: ncUser, password: ncPw },
+          quotaBytes: capacityToBytes(ncCapNum, ncCapUnit),
+        });
+        setAccounts((prev) => prev.map((a) => a.id === ncEditId ? updated : a));
+        setAddState({ kind: 'idle' });
+        onAccountsChanged?.();
+        void handleTest(ncEditId);
+        return;
+      }
       const account = await createNextcloudAccount(signingKey, owner, {
         label: ncLabel.trim() || 'NextCloud',
-        url: ncUrl.trim(),
+        url: normalizeNextcloudUrl(ncUrl),
         username: ncUser.trim(),
         password: ncPw,
         quotaBytes: capacityToBytes(ncCapNum, ncCapUnit),
@@ -291,11 +349,11 @@ export function CloudProviderSettingsSheet({
       // den Nutzer raten zu lassen, ob die Credentials stimmen.
       void handleTest(account.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'nextcloud_create_failed');
+      setError(walletErrorText(t, err, 'cloud.providers.saveFailed'));
     } finally {
       setNcBusy(false);
     }
-  }, [signingKey, owner, ncLabel, ncUrl, ncUser, ncPw, ncCapNum, ncCapUnit, t, onAccountsChanged, handleTest]);
+  }, [signingKey, owner, ncEditId, ncLabel, ncUrl, ncUser, ncPw, ncUrlProblem, ncCapNum, ncCapUnit, t, onAccountsChanged, handleTest]);
 
   // ── 488a: Cred-Provider-Inline-Form (custom-s3 / webdav) ───────────────────
   // Dieselben Felder wie im Ordner-Ketten-Editor (geteilter Baustein
@@ -314,10 +372,14 @@ export function CloudProviderSettingsSheet({
   }, [addState]);
 
   const credProvider = addState.kind === 'cred-form' ? addState.provider : null;
+  const credEditId = addState.kind === 'cred-form' ? addState.editId : undefined;
 
   const credConfigured = useMemo(() => {
     if (!credProvider) return false;
     const c = credCfg;
+    // 2949h: a refused URL (other scheme, password over plain http) is not
+    // "configured" — the field shows why, save and test stay off.
+    if (providerConfigUrlProblem(credProvider, credCfg)) return false;
     if (credProvider === 'custom-s3') return Boolean(c.endpoint && c.bucket && c.accessKey && c.secretKey);
     if (credProvider === 'webdav') return Boolean(c.url && c.username);
     return false;
@@ -346,6 +408,16 @@ export function CloudProviderSettingsSheet({
     try {
       const cfg = normalizeProviderConfig(credProvider, credCfg);
       const label = String(cfg.label || '').trim();
+      if (credEditId) {
+        const updated = await updateWalletAccount(signingKey, owner, credEditId, {
+          label, config: cfg, quotaBytes: capacityToBytes(credCapNum, credCapUnit),
+        });
+        setAccounts((prev) => prev.map((a) => a.id === credEditId ? updated : a));
+        setAddState({ kind: 'idle' });
+        onAccountsChanged?.();
+        void handleTest(credEditId);
+        return;
+      }
       const account = await createCredProviderAccount(signingKey, owner, credProvider, {
         label, config: cfg, quotaBytes: capacityToBytes(credCapNum, credCapUnit),
       });
@@ -356,11 +428,35 @@ export function CloudProviderSettingsSheet({
       // Direkt einen Verbindungstest anschieben — wie beim NextCloud-Pfad.
       void handleTest(account.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'cred_create_failed');
+      setError(walletErrorText(t, err, 'cloud.providers.saveFailed'));
     } finally {
       setCredBusy(false);
     }
-  }, [signingKey, owner, credProvider, credCfg, credCapNum, credCapUnit, t, onAccountsChanged, handleTest]);
+  }, [signingKey, owner, credProvider, credEditId, credCfg, credCapNum, credCapUnit, t, onAccountsChanged, handleTest]);
+
+  // 2949h: open the add form pre-filled with an existing wallet account.
+  const openEditAccount = useCallback((accountId: string) => {
+    const data = getWalletAccountForEdit(accountId);
+    if (!data) return;
+    setStatusNote(null);
+    setError(null);
+    const cap = bytesToCapacity(data.quotaBytes);
+    if (data.provider === 'nextcloud') {
+      setAddState({ kind: 'nextcloud-form', editId: accountId });
+      setNcLabel(data.label);
+      setNcUrl(String(data.config.url || ''));
+      setNcUser(String(data.config.username || ''));
+      setNcPw(String(data.config.password || ''));
+      setNcCapNum(cap.value); setNcCapUnit(cap.unit);
+      return;
+    }
+    if (data.provider === 'custom-s3' || data.provider === 'webdav') {
+      setAddState({ kind: 'cred-form', provider: data.provider, editId: accountId });
+      setCredCfg({ ...data.config, label: data.label });
+      setCredTest(null);
+      setCredCapNum(cap.value); setCredCapUnit(cap.unit);
+    }
+  }, []);
 
   const accountsByProvider = useMemo(() => {
     const map: Record<string, CloudProviderAccount[]> = {};
@@ -452,6 +548,13 @@ export function CloudProviderSettingsSheet({
                         icon: RefreshCw,
                         onClick: () => handleTest(a.id),
                       },
+                      // 2949h: wallet accounts (not Google) can be edited in place.
+                      ...(a.provider === 'nextcloud' || a.provider === 'custom-s3' || a.provider === 'webdav' ? [{
+                        id: 'edit',
+                        label: t('cloud.providers.setup.edit'),
+                        icon: Pencil,
+                        onClick: () => openEditAccount(a.id),
+                      }] : []),
                       {
                         id: 'delete',
                         label: t('cloud.providers.deleteAccountAction'),
@@ -553,15 +656,12 @@ export function CloudProviderSettingsSheet({
           </ul>
 
           {/*
-            1057d: Einen FREMD-Anbieter anzubinden gibt es erst ab FSK 16 (Katalog
-            `Rules/FSK-Levels.md`) — ein OAuth-Rundlauf zu Google Drive, Dropbox
-            oder OneDrive ist ein Konto-Abschluss bei einem Dritten, und 16 ist das
-            Einwilligungsalter nach DSGVO Art. 8 in Deutschland. Darunter erscheint
-            der Knopf GAR NICHT: kein grauer Knopf, kein „ab 16". Das eigene Gerät
-            und das eigene Nest bleiben davon unberührt (Stufe 0) — die laufen
-            nicht über diese Liste.
+            2949p: Anbieter anzubinden hat KEINE Altersstufe (Aras): ein kleines
+            Kind richtet das nicht selbst ein, das tun die Eltern; das Konto beim
+            Dritten regelt dessen eigene Altersgrenze. Bei einem Kind unter 16
+            erfahren die Verwalter davon (`notifyGuardiansIfChildCloudService`).
           */}
-          {addState.kind === 'idle' && hasFskFor('cloud:external-provider') ? (
+          {addState.kind === 'idle' ? (
             <AddEntryButton
               className="mb-4"
               label={t('cloud.providers.addProvider')}
@@ -635,6 +735,9 @@ export function CloudProviderSettingsSheet({
                 ) : null}
               </LiveRegion>
               <div className="flex flex-wrap gap-2 justify-end">
+                <Button variant="ghost" size="sm" onClick={() => setAddState({ kind: 'idle' })}>
+                  {t('common.cancel')}
+                </Button>
                 {onTestConnection ? (
                   <Button
                     variant="secondary"
@@ -666,7 +769,11 @@ export function CloudProviderSettingsSheet({
 
           {addState.kind === 'nextcloud-form' ? (
             <div className="bg-background border border-line rounded-lg p-3 mb-4 space-y-2">
-              <div className="text-sm text-fg-muted mb-1">{t('cloud.providers.nextcloud.title')}</div>
+              <div className="text-sm text-fg-muted mb-1">
+                {addState.editId
+                  ? t('cloud.providers.setup.title', { provider: 'NextCloud' })
+                  : t('cloud.providers.nextcloud.title')}
+              </div>
               <p className="text-xs text-fg-muted mb-2">{t('cloud.providers.nextcloud.hint')}</p>
               <InstalledAppNotice provider="nextcloud" />
               {/* Eingabefeld-Baustein (0.1.37): Beschriftung, Hülle und
@@ -683,6 +790,7 @@ export function CloudProviderSettingsSheet({
                 value={ncUrl}
                 onChange={setNcUrl}
                 placeholder="https://meine-nextcloud.de"
+                error={ncUrlProblem ? providerUrlProblemText(t, ncUrlProblem) : undefined}
                 required
                 inputMode="url"
                 autoComplete="url"
@@ -713,10 +821,10 @@ export function CloudProviderSettingsSheet({
                 <Button
                   size="sm"
                   onClick={handleSubmitNextcloud}
-                  disabled={!ncUrl.trim() || !ncUser.trim() || !ncPw || ncBusy}
+                  disabled={!ncUrl.trim() || !ncUser.trim() || !ncPw || Boolean(ncUrlProblem) || ncBusy}
                 >
                   {ncBusy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
-                  <span>{ncBusy ? t('cloud.providers.saving') : t('cloud.providers.nextcloud.connect')}</span>
+                  <span>{ncBusy ? t('cloud.providers.saving') : (addState.editId ? t('cloud.providers.setup.save') : t('cloud.providers.nextcloud.connect'))}</span>
                 </Button>
               </div>
             </div>

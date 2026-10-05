@@ -29,6 +29,10 @@ import type { SigningKey } from "@/app/auth/crypto";
  * eigenes Companion-Objekt hoch. Rückgabe `{storageKey, provider}` für das
  * Datei-Record-Feld, oder `null` (nichts hochzuladen/Fehler). Cacht das
  * Spiegelbild nebenbei lokal (das hochladende Gerät zeigt es sofort).
+ * `contentKey` = storage key of the full content the image belongs to (2949,
+ * see cloud-preview-store.ts). The caller owns the returned object: if its
+ * commit fails it has to discard it (`discardUploadedObjects`), and a purge
+ * deletes it with the file (`deleteFileBytes` in cloud-api.ts).
  */
 export async function uploadPreviewCompanion(
   signingKey: SigningKey,
@@ -38,6 +42,7 @@ export async function uploadPreviewCompanion(
   plaintext: Blob,
   mime: string,
   sizeBytes: number,
+  contentKey?: string,
 ): Promise<{ storageKey: string; provider: string } | null> {
   if (!shouldMakePreview(mime, sizeBytes)) return null;
   try {
@@ -57,7 +62,7 @@ export async function uploadPreviewCompanion(
       { folderId },
     );
     try {
-      await putPreview(fileId, dataUrl);
+      await putPreview(fileId, dataUrl, contentKey);
     } catch {
       /* lokaler Cache best effort */
     }
@@ -84,7 +89,7 @@ export async function fetchPreviewCompanion(owner: string, file: CloudFile): Pro
     const dataUrl = new TextDecoder().decode(plain);
     if (!dataUrl.startsWith("data:")) return null;
     try {
-      await putPreview(file.id, dataUrl);
+      await putPreview(file.id, dataUrl, file.storage_key || undefined);
     } catch {
       /* lokaler Cache best effort */
     }

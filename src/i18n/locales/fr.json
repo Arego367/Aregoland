@@ -2726,7 +2726,6 @@
       "emptyAllResult_other": "{{count}} fichiers supprimés définitivement.",
       "emptyAllFailed": "Échec du vidage de la corbeille."
     },
-    "replicasOffline": "Ce fichier n'est que sur : {{devices}} — aucun d'eux en ligne actuellement.",
     "noReachableSource": "Ce fichier ne peut pas être ouvert actuellement — aucun emplacement de stockage joignable en ligne.",
     "crossOwnerSecretMissing": "Ce fichier reçu se trouve dans ton propre nuage, mais l'accès n'est pas encore configuré sur cet appareil. Ouvre-le sur l'appareil où tu as configuré ton nuage.",
     "desktopOffline": "Ton nuage PC est actuellement hors ligne. Dès qu'il sera de nouveau en ligne, tu pourras relancer le chargement.",

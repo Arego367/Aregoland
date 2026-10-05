@@ -2724,7 +2724,6 @@
       "emptyAllResult_other": "{{count}} faili kustutatud lõplikult.",
       "emptyAllFailed": "Prügikasti tühjendamine ebaõnnestus."
     },
-    "replicasOffline": "See fail on ainult siin: {{devices}} — hetkel pole ükski neist võrgus.",
     "noReachableSource": "Seda faili ei saa hetkel avada — ükski salvestuskoht pole võrgus kättesaadav.",
     "crossOwnerSecretMissing": "See saadud fail on sinu enda pilves, kuid juurdepääsu sellele pole selles seadmes veel seadistatud. Ava see seadmes, kus sa oma pilve seadistasid.",
     "desktopOffline": "Sinu arvuti pilv on hetkel võrguühenduseta. Niipea kui see on jälle võrgus, saad üleslaadimise uuesti käivitada.",

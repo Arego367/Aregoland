@@ -2719,7 +2719,6 @@
       "emptyAllResult_other": "{{count}} bestanden definitief verwijderd.",
       "emptyAllFailed": "Prullenbak legen mislukt."
     },
-    "replicasOffline": "Dit bestand staat alleen op: {{devices}} — daarvan is er nu geen enkele online.",
     "noReachableSource": "Dit bestand kan nu niet worden geopend — geen opslaglocatie online bereikbaar.",
     "crossOwnerSecretMissing": "Dit ontvangen bestand staat in je eigen Wolk, maar de toegang daartoe is op dit apparaat nog niet ingesteld. Open het op het apparaat waarop je je Wolk hebt ingesteld.",
     "desktopOffline": "Je pc-Wolk is nu offline. Zodra hij weer online is, kun je de upload opnieuw starten.",

@@ -15,6 +15,14 @@ import NumberField from '@/app/components/NumberField';
 import NoticeBox from '@/app/components/NoticeBox';
 import type { TFunction } from '@/i18n/lookup';
 import { WEBDAV_NATIVE_REQUIRED, needsInstalledApp } from '@/app/lib/cloud-storage-adapter';
+import {
+  ensureUrlScheme, normalizeNextcloudUrl, providerUrlProblem,
+  URL_BAD_SCHEME, URL_INSECURE_HTTP, type ProviderUrlProblem,
+} from '@/app/lib/cloud-provider-url';
+
+// 2949h: the URL rules live in `cloud-provider-url.ts` (the create functions and
+// the native HTTP door use the same ones); re-exported for the existing callers.
+export { ensureUrlScheme, normalizeNextcloudUrl, providerUrlProblem };
 
 // Übersetzung Provider-Identifier → Anzeigename. Deckt alle Speicher-Anbieter
 // ab (auch die nicht-Cred-Varianten), damit beide Sheets denselben Namen zeigen.
@@ -44,17 +52,6 @@ export function providerDisplayName(provider: string): string {
   }
 }
 
-// Ergänzt ein fehlendes Protokoll in einer Endpoint-/WebDAV-URL:
-// `nbg1.your-objectstorage.com` → `https://nbg1.your-objectstorage.com`.
-// Ein bereits gesetztes Schema (http://, https://, …) bleibt unangetastet,
-// damit z.B. lokale http-Server weiter funktionieren.
-export function ensureUrlScheme(value: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) return trimmed;
-  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed)) return trimmed;
-  return `https://${trimmed}`;
-}
-
 // Normalisiert die URL-Felder einer Cred-Provider-Config vor Test/Speichern:
 // custom-s3 → endpoint, webdav → url. Alle anderen Felder bleiben unverändert.
 export function normalizeProviderConfig(provider: string, config: Record<string, unknown>): Record<string, unknown> {
@@ -64,7 +61,17 @@ export function normalizeProviderConfig(provider: string, config: Record<string,
   if (provider === 'webdav' && typeof config.url === 'string') {
     return { ...config, url: ensureUrlScheme(config.url) };
   }
+  if (provider === 'nextcloud' && typeof config.url === 'string') {
+    return { ...config, url: normalizeNextcloudUrl(config.url) };
+  }
   return config;
+}
+
+/** The sentence for a refused provider URL (2949h). */
+export function providerUrlProblemText(t: TFunction, problem: ProviderUrlProblem): string {
+  return problem === URL_INSECURE_HTTP
+    ? t('cloud.providers.setup.urlInsecureHttp')
+    : t('cloud.providers.setup.urlBadScheme');
 }
 
 // ── 488d: Speicherplatz (Kontingent) ───────────────────────────────────────
@@ -169,6 +176,9 @@ export function InstalledAppNotice({ provider }: { provider: string }) {
  */
 export function providerTestFailedText(t: TFunction, detail?: string): string {
   if (detail === WEBDAV_NATIVE_REQUIRED) return t('cloud.providers.setup.testFailedNeedsApp');
+  // The native HTTP door refuses cleartext Basic auth; the adapter wraps it.
+  if (detail?.includes(URL_INSECURE_HTTP)) return providerUrlProblemText(t, URL_INSECURE_HTTP);
+  if (detail?.includes(URL_BAD_SCHEME)) return providerUrlProblemText(t, URL_BAD_SCHEME);
   return detail
     ? t('cloud.providers.setup.testFailedWithDetail', { detail })
     : t('cloud.providers.setup.testFailed');
@@ -189,6 +199,10 @@ interface CredProviderFieldsProps {
  */
 export function CredProviderFields({ provider, local, set, showLabel = true }: CredProviderFieldsProps) {
   const { t } = useTranslation();
+  const urlError = (prov: string, value: unknown): string | undefined => {
+    const problem = providerUrlProblem(prov, value);
+    return problem ? providerUrlProblemText(t, problem) : undefined;
+  };
 
   return (
     <>
@@ -212,6 +226,7 @@ export function CredProviderFields({ provider, local, set, showLabel = true }: C
             value={String(local.endpoint || '')}
             onChange={(v) => set('endpoint', v)}
             onBlur={(e) => set('endpoint', ensureUrlScheme(e.target.value))}
+            error={urlError('custom-s3', local.endpoint)}
             placeholder={t('cloud.providers.setup.s3.endpointPlaceholder')}
             inputMode="url"
             autoComplete="url"
@@ -260,6 +275,7 @@ export function CredProviderFields({ provider, local, set, showLabel = true }: C
             value={String(local.url || '')}
             onChange={(v) => set('url', v)}
             onBlur={(e) => set('url', ensureUrlScheme(e.target.value))}
+            error={urlError('webdav', local.url)}
             placeholder={t('cloud.providers.setup.webdav.urlPlaceholder')}
             inputMode="url"
             autoComplete="url"

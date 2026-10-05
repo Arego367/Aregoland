@@ -70,9 +70,27 @@ export function getGoogleDriveClientId(): string | null {
   return id || null;
 }
 
-/** True, wenn der Google-Drive-PKCE-Weg verfügbar ist (Client-ID konfiguriert). */
+/**
+ * 2949h: Google sends the login back only to an https address (plain http only
+ * to `localhost` while developing). The desktop shell runs on its own origin
+ * (`tauri://localhost`, `http://tauri.localhost`) that Google never redirects
+ * to — there the button would start a login that can never return.
+ */
+export function isGoogleRedirectOriginUsable(origin: string): boolean {
+  let u: URL;
+  try { u = new URL(origin); } catch { return false; }
+  if (u.protocol === 'https:') return true;
+  return u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1');
+}
+
+/**
+ * True, wenn der Google-Drive-PKCE-Weg verfügbar ist: Client-ID konfiguriert
+ * UND die App läuft auf einer Adresse, zu der Google zurückleiten kann.
+ */
 export function isGoogleDrivePkceReady(): boolean {
-  return getGoogleDriveClientId() !== null;
+  if (getGoogleDriveClientId() === null) return false;
+  if (typeof window === 'undefined' || !window.location) return false;
+  return isGoogleRedirectOriginUsable(window.location.origin);
 }
 
 // ── RFC 7636: code_verifier + code_challenge (S256) ──────────────────────────
@@ -248,16 +266,127 @@ export function rememberPendingPkce(pending: PendingPkce): void {
   writeLocal(PENDING_PKCE_KEY, JSON.stringify(pending));
 }
 
-export function consumePendingPkce(state: string): PendingPkce | null {
+/**
+ * 2949h: how long a started Google login may take. Google's authorization code
+ * itself lives only minutes; a verifier older than this is a dead login that
+ * would otherwise lie in storage forever (it is a secret).
+ */
+export const PENDING_PKCE_TTL_MS = 15 * 60 * 1000;
+
+function readPendingPkce(): PendingPkce | null {
   const raw = localStorage.getItem(PENDING_PKCE_KEY);
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as PendingPkce;
-    if (parsed.state !== state) return null;
-    localStorage.removeItem(PENDING_PKCE_KEY);
-    return parsed;
+    return JSON.parse(raw) as PendingPkce;
   } catch {
     return null;
+  }
+}
+
+/** Drops the pending login (secret verifier included). */
+export function clearPendingPkce(): void {
+  try { localStorage.removeItem(PENDING_PKCE_KEY); } catch { /* no storage */ }
+}
+
+/**
+ * Takes the pending login for this `state` (single use). A wrong state leaves it
+ * alone (another tab's return); an expired one is removed and not returned.
+ */
+export function consumePendingPkce(state: string, now: number = Date.now()): PendingPkce | null {
+  const parsed = readPendingPkce();
+  if (!parsed) {
+    if (localStorage.getItem(PENDING_PKCE_KEY) !== null) clearPendingPkce(); // unreadable
+    return null;
+  }
+  if (parsed.state !== state) return null;
+  clearPendingPkce();
+  if (!(typeof parsed.createdAt === 'number' && now - parsed.createdAt <= PENDING_PKCE_TTL_MS)) return null;
+  return parsed;
+}
+
+// ── Rücksprung von Google (app-weit, 2949h) ──────────────────────────────────
+//
+// Google leitet auf die Origin-Wurzel zurück; die App startet dann auf der
+// Startseite, nicht in der Wolke. Darum hängt die Rückkehr NICHT am Wolke-
+// Bildschirm: `handleGoogleOAuthReturn` läuft beim App-Start (und zusätzlich, wo
+// die Anbieter-Liste steht). Ergebnis geht per Ereignis an eine offene Liste und
+// bleibt bis zum Abholen liegen (`takeGoogleOAuthReturn`).
+
+export type GoogleOAuthReturnResult =
+  | { kind: 'none' }
+  | { kind: 'added'; accountId: string; label: string }
+  | { kind: 'failed'; reason: 'expired' | 'cancelled' | 'owner_mismatch' | 'exchange_failed' };
+
+/** Fired on `window` with the result as `detail` once a return was handled. */
+export const GOOGLE_OAUTH_RETURN_EVENT = 'aregoland-cloud-oauth-return';
+
+let lastReturn: GoogleOAuthReturnResult | null = null;
+let running: Promise<GoogleOAuthReturnResult> | null = null;
+
+/** The last handled return, once (for a list that mounts after the return ran). */
+export function takeGoogleOAuthReturn(): GoogleOAuthReturnResult | null {
+  const r = lastReturn;
+  lastReturn = null;
+  return r;
+}
+
+function stripOAuthParams(): void {
+  try {
+    window.history.replaceState({}, '', window.location.pathname + window.location.hash);
+  } catch { /* no history (tests) */ }
+}
+
+function finish(result: GoogleOAuthReturnResult): GoogleOAuthReturnResult {
+  if (result.kind !== 'none') {
+    lastReturn = result;
+    try { window.dispatchEvent(new CustomEvent(GOOGLE_OAUTH_RETURN_EVENT, { detail: result })); } catch { /* no DOM */ }
+  }
+  return result;
+}
+
+/**
+ * Handles a Google redirect back into the app, wherever the app booted. Only a
+ * return that matches OUR pending `state` is touched; anything else in the URL
+ * stays. `owner` defaults to this device's identity. Safe to call more than
+ * once — the pending login is single use, a parallel call shares the run.
+ */
+export function handleGoogleOAuthReturn(owner?: string): Promise<GoogleOAuthReturnResult> {
+  if (running) return running;
+  running = runGoogleOAuthReturn(owner).finally(() => { running = null; });
+  return running;
+}
+
+async function runGoogleOAuthReturn(ownerArg?: string): Promise<GoogleOAuthReturnResult> {
+  if (typeof window === 'undefined' || !window.location) return { kind: 'none' };
+  const params = new URLSearchParams(window.location.search);
+  const state = params.get('state');
+  if (!state) return { kind: 'none' };
+  const pending = readPendingPkce();
+  if (!pending || pending.state !== state) return { kind: 'none' };
+
+  // From here the return is ours: verifier and URL parameters go in every case.
+  const pkce = consumePendingPkce(state);
+  stripOAuthParams();
+  if (!pkce) return finish({ kind: 'failed', reason: 'expired' });
+  // Google reports a refusal (`access_denied`) or any other failure as `error`.
+  if (params.get('error')) return finish({ kind: 'failed', reason: 'cancelled' });
+  const code = params.get('code');
+  if (!code) return finish({ kind: 'failed', reason: 'exchange_failed' });
+
+  let owner = ownerArg;
+  if (owner === undefined) {
+    const { loadIdentity } = await import('@/app/auth/identity');
+    owner = loadIdentity()?.deviceId ?? '';
+  }
+  if (!owner || pkce.owner !== owner) return finish({ kind: 'failed', reason: 'owner_mismatch' });
+  try {
+    const tokens = await exchangeGoogleCode({
+      clientId: pkce.clientId, code, redirectUri: pkce.redirectUri, codeVerifier: pkce.codeVerifier,
+    });
+    const rec = saveLocalPkceAccount({ owner, label: pkce.label, tokens, clientId: pkce.clientId });
+    return finish({ kind: 'added', accountId: rec.id, label: rec.label || 'Google Drive' });
+  } catch {
+    return finish({ kind: 'failed', reason: 'exchange_failed' });
   }
 }
 
@@ -301,6 +430,10 @@ export function saveLocalPkceAccount(args: {
     provider: 'google-drive',
     label: args.label,
     config: config as unknown as Record<string, unknown>,
+    // The exchange just worked — that is a passed test.
+    lastTestAt: new Date().toISOString(),
+    lastTestOk: true,
+    createdAt: Date.now(),
   });
   saveAndBroadcastRecord('providerAccountRef', record, 'add');
   // 590b: Bindet ein Kind unter FSK 16 eine eigene Google-Drive-Cloud an, bekommt
@@ -331,6 +464,60 @@ export function deleteLocalPkceAccount(id: string): void {
   removeAndBroadcastRecord('providerAccountRef', id);
 }
 
+const GOOGLE_REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
+
+/**
+ * 2949h: removing the account also withdraws Aregoland's access at Google —
+ * otherwise the refresh token stays valid and the app stays listed in the
+ * person's Google account. Best effort: offline, the local removal still
+ * happens and the person can withdraw access at Google themselves.
+ */
+export async function revokeAndDeleteLocalPkceAccount(id: string): Promise<{ revoked: boolean }> {
+  const rec = readRecords<CloudIndexProviderAccountRecord>('providerAccountRef').find((r) => r.id === id);
+  const token = (rec?.config as Partial<PkceAccountConfig> | undefined)?.refresh_token;
+  let revoked = false;
+  if (token) {
+    try {
+      const res = await fetch(GOOGLE_REVOKE_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ token }).toString(),
+      });
+      // 400 invalid_token = already withdrawn at Google; counts as done.
+      revoked = res.ok || res.status === 400;
+    } catch { /* offline — local removal still happens */ }
+  }
+  deleteLocalPkceAccount(id);
+  return { revoked };
+}
+
+function markPkceTest(id: string, ok: boolean): string {
+  const at = new Date().toISOString();
+  const rec = readRecords<CloudIndexProviderAccountRecord>('providerAccountRef').find((r) => r.id === id);
+  if (rec) saveAndBroadcastRecord('providerAccountRef', stampUpdatedAt({ ...rec, lastTestAt: at, lastTestOk: ok }));
+  return at;
+}
+
+/**
+ * 2949h: a real connection test for a Google account — the refresh token is
+ * used against Google. A withdrawn or expired grant (`invalid_grant`) fails here
+ * and the account shows "Verbindung fehlgeschlagen" instead of a fixed "ok".
+ */
+export async function testLocalPkceAccount(id: string): Promise<{ ok: boolean; detail?: string; last_test_at: string }> {
+  const rec = readRecords<CloudIndexProviderAccountRecord>('providerAccountRef').find((r) => r.id === id);
+  const cfg = rec?.config as Partial<PkceAccountConfig> | undefined;
+  if (!rec || !cfg?.pkce || !cfg.clientId || !cfg.refresh_token) {
+    return { ok: false, detail: 'account_not_found', last_test_at: new Date().toISOString() };
+  }
+  try {
+    const refreshed = await refreshGoogleAccessToken({ clientId: cfg.clientId, refreshToken: cfg.refresh_token });
+    updateLocalPkceTokens(id, refreshed);
+    return { ok: true, last_test_at: markPkceTest(id, true) };
+  } catch (err) {
+    return { ok: false, detail: err instanceof Error ? err.message : String(err), last_test_at: markPkceTest(id, false) };
+  }
+}
+
 /** True, wenn die Konto-ID zu einem client-seitigen PKCE-Konto gehört. */
 export function isLocalPkceAccountId(id: string): boolean {
   return id.startsWith(ACCOUNT_ID_PREFIX);
@@ -352,10 +539,11 @@ export function listLocalPkceAccounts(): CloudProviderAccount[] {
       label: rec.label || 'Google Drive',
       quota_bytes: null,
       used_bytes: 0,
-      created_at: rec.updatedAt,
+      created_at: rec.createdAt ? new Date(rec.createdAt).toISOString() : rec.updatedAt,
       updated_at: rec.updatedAt,
-      last_test_at: rec.updatedAt,
-      last_test_ok: true,
+      // 2949h: the stored result of the last real test (none yet → no status).
+      last_test_at: rec.lastTestAt || '',
+      last_test_ok: Boolean(rec.lastTestOk),
     });
   }
   return out;
@@ -372,7 +560,14 @@ export async function getValidPkceAccessToken(id: string): Promise<string | null
   const cfg = rec.config as unknown as PkceAccountConfig;
   if (!cfg?.pkce) return null;
   if (Date.now() < cfg.expires_at - 5 * 60 * 1000) return cfg.access_token;
-  const refreshed = await refreshGoogleAccessToken({ clientId: cfg.clientId, refreshToken: cfg.refresh_token });
+  let refreshed: { access_token: string; expires_at: number };
+  try {
+    refreshed = await refreshGoogleAccessToken({ clientId: cfg.clientId, refreshToken: cfg.refresh_token });
+  } catch (err) {
+    // 2949h: a withdrawn grant shows on the account, not only in a failed upload.
+    if (err instanceof Error && /invalid_grant/.test(err.message)) markPkceTest(id, false);
+    throw err;
+  }
   updateLocalPkceTokens(id, refreshed);
   return refreshed.access_token;
 }

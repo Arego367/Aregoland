@@ -28,6 +28,7 @@
 
 import { definePot, registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { MAX_FUTURE_SKEW_MS } from "@/app/lib/device-sync-clock";
 import { childDeviceAliases, pickByChildAlias } from "@/app/lib/child-device-aliases";
 import { isMyChild, loadLinkedChildren } from "@/app/lib/guardian-children";
 import { initCallGrantSync, dropCallGrantsForChildren, CALL_GRANTS_UPDATED_EVENT } from "@/app/lib/contact-grants";
@@ -111,6 +112,26 @@ function tsMs(iso: string | undefined): number {
 }
 
 /**
+ * 2949 (J F12): Der Stempel eines übernommenen Werts stammt vom Absender (eigenes
+ * Geschwister-Gerät oder Kind). Liegt er weit in der Zukunft (falsch gestellte
+ * Uhr), gewänne der Wert jeden späteren LWW-Vergleich, und keine echte Änderung
+ * käme je wieder durch. Solche Werte werden NICHT übernommen — dieselbe Toleranz
+ * wie der Geräte-Abgleich (`device-sync-clock.ts`, 710e). Klemmen auf „jetzt"
+ * reicht hier nicht: jede Wiederholung desselben Werts käme mit einem neueren
+ * „jetzt" an und überschriebe die echte Änderung dazwischen.
+ */
+function isFutureStamp(at: string): boolean {
+  return tsMs(at) > Date.now() + MAX_FUTURE_SKEW_MS;
+}
+
+/** Der abgelegte Stempel fürs LWW — einer aus der Zeit vor 2949, der in der
+ *  Zukunft liegt, zählt nicht (sonst bliebe der Spiegel daran hängen). */
+function heldMs(entry: Entry | undefined, key: string): number {
+  const at = stampOf(entry, key);
+  return isFutureStamp(at) ? 0 : tsMs(at);
+}
+
+/**
  * Unter welcher Kennung dieses Kind in einer Ablage steht. Ein Kind mit mehreren
  * Geräten hat EINEN Eintrag: der vorhandene gewinnt, sonst die Gruppen-Kennung.
  * Ohne das legte die Rückmeldung eines zweiten Kind-Geräts einen zweiten Eintrag
@@ -181,9 +202,10 @@ export function writeGuardianSettingsMirror(
  */
 export function adoptGuardianSetting(childId: string, key: string, value: unknown, at: string): boolean {
   if (!childId || !isMirrorKey(key) || !at) return false;
+  if (isFutureStamp(at)) return false;
   const map = readMap(CHILD_GUARDIAN_SETTINGS_KEY);
   const prev = map[mirrorKeyFor(map, childId)] as Entry | undefined;
-  if (tsMs(stampOf(prev, key)) >= tsMs(at)) return false;
+  if (heldMs(prev, key) >= tsMs(at)) return false;
   return putSetting(childId, key, value, at);
 }
 
@@ -246,9 +268,10 @@ export function writeVisibleSpacesMirror(childId: string, ids: string[] | null, 
 /** Kalender-Layer von außen übernehmen — LWW. */
 export function adoptVisibleSpaces(childId: string, ids: string[] | null, at: string): boolean {
   if (!childId || (ids !== null && !Array.isArray(ids)) || !at) return false;
+  if (isFutureStamp(at)) return false;
   const settings = readMap(CHILD_GUARDIAN_SETTINGS_KEY);
   const prev = settings[mirrorKeyFor(settings, childId)] as Entry | undefined;
-  if (tsMs(stampOf(prev, SPACES_AT)) >= tsMs(at)) return false;
+  if (heldMs(prev, SPACES_AT) >= tsMs(at)) return false;
   return putSpaces(childId, ids === null ? null : ids.filter((x) => typeof x === "string"), at);
 }
 

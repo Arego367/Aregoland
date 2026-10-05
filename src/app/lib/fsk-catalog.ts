@@ -85,9 +85,6 @@ export const FSK_REQUIRED: Record<string, number> = {
   // Mein Konto
   "account:al-id-change": 12,   // AL-ID wechseln
   "account:profile-split": 18,  // abgespaltenes Profil anlegen
-
-  // Wolke
-  "cloud:external-provider": 16, // Fremd-Anbieter anbinden (DSGVO Art. 8: 16 in Deutschland)
 };
 
 /**

@@ -100,9 +100,17 @@ export default function SpaceAttachmentStorageSection({
       if (!actor || !identity) return;
       setBusy(folderId);
       setError(null);
+      const previousFolderId = getSpaceAttachmentFolder(spaceId)?.folderId ?? null;
+      let changed = false;
+      let distributed = false;
       try {
-        const ok = await setSpaceAttachmentFolder(actor, spaceId, folderId);
-        if (!ok) {
+        changed = await setSpaceAttachmentFolder(actor, spaceId, folderId);
+        // `false` means two things: nothing direct-capable, OR this folder is
+        // already the one (unchanged). The second is the retry after a failed
+        // key distribution — it must go on to the distribution below, not end
+        // in "not direct-capable" (2949h).
+        const alreadySet = getSpaceAttachmentFolder(spaceId)?.folderId === folderId;
+        if (!changed && !alreadySet) {
           // In the browser a WebDAV folder is never direct-capable — that wording names S3 only.
           setError(t(isNativeHttpAvailable()
             ? "hausSettings.attachmentStorage.notDirectCapable"
@@ -120,8 +128,16 @@ export default function SpaceAttachmentStorageSection({
           recipientDeviceIds: memberDeviceIds.filter(Boolean),
           founderDeviceId: actor,
         });
-        await reload();
+        distributed = true;
+        // A failed re-read is no failed designation — the folder is set.
+        await reload().catch(() => undefined);
       } catch {
+        // A folder that is set but whose key never went out would be a storage
+        // nobody can read (2949h): a fresh designation is taken back.
+        if (changed && !distributed) {
+          try { await setSpaceAttachmentFolder(actor, spaceId, previousFolderId); } catch { /* stays as is */ }
+          await reload().catch(() => undefined);
+        }
         setError(t("hausSettings.attachmentStorage.saveError"));
       } finally {
         setBusy(null);

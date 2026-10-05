@@ -2719,7 +2719,6 @@
       "emptyAllResult_other": "{{count}} filer borttagna permanent.",
       "emptyAllFailed": "Tömning av papperskorgen misslyckades."
     },
-    "replicasOffline": "Den här filen finns bara på: {{devices}} — inget av dem är online just nu.",
     "noReachableSource": "Den här filen kan inte öppnas just nu — ingen lagringsplats är nåbar online.",
     "crossOwnerSecretMissing": "Den här mottagna filen ligger i ditt eget moln, men åtkomsten till det är inte inställd på den här enheten än. Öppna den på enheten där du har ställt in ditt moln.",
     "desktopOffline": "Ditt PC-moln är offline just nu. Så snart det är online igen kan du starta uppladdningen på nytt.",

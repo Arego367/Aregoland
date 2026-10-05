@@ -140,6 +140,11 @@ store.set('aregoland_identity', JSON.stringify({
   deviceId: ICH, publicKeyJwk: ich.publicKeyJwk, privateKeyJwk: ich.privateKeyJwk,
   keyType: 'jwk', displayName: 'Mitglied', createdAt: ts,
 }));
+// 2949 (H4): the receiver only accepts copies from a member of a house both
+// devices share, and the origin label comes from its own house record.
+store.set('aregoland_spaces', JSON.stringify([
+  { id: SPACE, name: 'Praxis', founderId: HAUS_GERAET, members: [{ deviceId: ICH }] },
+]));
 
 /** Eigene Wolke an-/abschalten: ein Top-Ordner mit direkt-fähiger, aufgelöster
  *  Position IST die eigene Wolke (`hasOwnCloudInbox` fragt genau das). */

@@ -2726,7 +2726,6 @@
       "emptyAllResult_other": "{{count}} fajls tħassru b’mod permanenti.",
       "emptyAllFailed": "It-tbattil taċ-ċestin falla."
     },
-    "replicasOffline": "Dan il-fajl jinsab biss fuq: {{devices}} — bħalissa l-ebda wieħed minnhom mhu onlajn.",
     "noReachableSource": "Dan il-fajl bħalissa ma jistax jinfetaħ — l-ebda post ta’ ħażna mhu onlajn.",
     "crossOwnerSecretMissing": "Dan il-fajl li rċevejt jinsab fis-sħaba tiegħek stess, imma l-aċċess għalih għadu mhux issettjat fuq dan l-apparat. Iftaħ dan il-fajl fuq l-apparat li bih issettjajt is-sħaba tiegħek.",
     "desktopOffline": "Is-sħaba tal-PC tiegħek bħalissa hija offlajn. Hekk kif terġa’ tkun onlajn, tista’ terġa’ tibda ttella’ l-fajl.",

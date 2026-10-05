@@ -3161,7 +3161,9 @@
     "accountEndedDataKept": "Deine Daten auf diesem Gerät sind noch da — Chats, Kontakte, Termine, Bilder. Wir haben nichts davon gelöscht und löschen auch nichts von selbst. Wann es weggeht, entscheidest du.",
     "accountEndedSecure": "Daten sichern",
     "accountEndedDelete": "Daten auf diesem Gerät löschen",
-    "accountEndedNewAccount": "Weiter geht es mit einem neuen Konto. Das legst du an, sobald dieses Gerät leer ist — im Einstieg unter „Neues Konto anlegen“."
+    "accountEndedNewAccount": "Weiter geht es mit einem neuen Konto. Das legst du an, sobald dieses Gerät leer ist — im Einstieg unter „Neues Konto anlegen“.",
+    "offloadUnverifiableDesc_one": "{{count}} Datei liegt bei einem Speicher, dessen Bestand sich nicht prüfen lässt — sie bleibt sicherheitshalber auf diesem Gerät.",
+    "offloadUnverifiableDesc_other": "{{count}} Dateien liegen bei einem Speicher, dessen Bestand sich nicht prüfen lässt — sie bleiben sicherheitshalber auf diesem Gerät."
   },
   "startScreen": {
     "tilesTitle": "Dashboard-Kacheln",
@@ -4234,7 +4236,6 @@
       "emptyAllResult_other": "{{count}} Dateien endgültig gelöscht.",
       "emptyAllFailed": "Papierkorb leeren fehlgeschlagen."
     },
-    "replicasOffline": "Diese Datei liegt nur auf: {{devices}} — gerade keines davon online.",
     "noReachableSource": "Diese Datei kann gerade nicht geöffnet werden — kein Speicher-Ort online erreichbar.",
     "crossOwnerSecretMissing": "Diese erhaltene Datei liegt in deiner eigenen Wolke, aber der Zugang dazu ist auf diesem Gerät noch nicht eingerichtet. Öffne sie auf dem Gerät, auf dem du deine Wolke eingerichtet hast.",
     "desktopOffline": "Deine PC-Wolke ist gerade offline. Sobald sie wieder online ist, kannst du den Upload erneut starten.",
@@ -4504,9 +4505,22 @@
           "usernamePlaceholder": "alice",
           "password": "Passwort oder App-Passwort",
           "passwordPlaceholder": "••••••••"
-        }
-      }
-    }
+        },
+        "urlInsecureHttp": "Ohne https würde das Passwort offen durchs Internet gehen. Bitte https:// nutzen (http nur im eigenen Heimnetz).",
+        "urlBadScheme": "Die Adresse muss mit https:// beginnen."
+      },
+      "oauthCancelled": "Die Anmeldung bei Google wurde abgebrochen.",
+      "oauthExpired": "Die Anmeldung bei Google hat zu lange gedauert. Bitte noch einmal starten.",
+      "oauthFailed": "Google Drive konnte nicht verbunden werden. Bitte noch einmal versuchen.",
+      "googleGrantRevoked": "Der Zugang zu Google Drive wurde zurückgezogen. Bitte das Konto neu verbinden.",
+      "googleRevokeFailed": "Konto entfernt. Google konnte gerade nicht erreicht werden – den Zugang bitte im Google-Konto selbst entfernen.",
+      "deleteFailed": "Konnte das Konto nicht entfernen.",
+      "confirmDeleteAccountInUse": "Dieses Konto wird in diesen Ordnern genutzt: {{folders}}. Dort funktioniert es danach nicht mehr. Wirklich entfernen?"
+    },
+    "moveIntoItself": "Ein Ordner lässt sich nicht in sich selbst oder in einen seiner Unter-Ordner verschieben.",
+    "uploadSecretMissing": "Der Zugangs-Schlüssel zum Speicher dieses Ordners liegt nicht auf diesem Gerät. Lade die Datei auf dem Gerät hoch, mit dem du den Speicher eingerichtet hast.",
+    "deleteFolderIncomplete_one": "Der Ordner ist nicht ganz gelöscht: {{count}} Datei ließ sich bei deinem Speicher nicht entfernen und bleibt darum stehen. Versuche es noch einmal, wenn der Speicher erreichbar ist.",
+    "deleteFolderIncomplete_other": "Der Ordner ist nicht ganz gelöscht: {{count}} Dateien ließen sich bei deinem Speicher nicht entfernen und bleiben darum stehen. Versuche es noch einmal, wenn der Speicher erreichbar ist."
   },
   "spaceCloud": {
     "noAccess": "Du brauchst eine Rolle im Haus, um die Dateien zu sehen. Frag den Gründer.",

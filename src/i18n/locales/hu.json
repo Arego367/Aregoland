@@ -2726,7 +2726,6 @@
       "emptyAllResult_other": "{{count}} fájl véglegesen törölve.",
       "emptyAllFailed": "A kuka ürítése nem sikerült."
     },
-    "replicasOffline": "Ez a fájl csak itt van meg: {{devices}} — most egyik sincs online.",
     "noReachableSource": "Ezt a fájlt most nem lehet megnyitni — egyetlen tárolóhely sem érhető el online.",
     "crossOwnerSecretMissing": "Ez a kapott fájl a saját felhődben van, de a hozzáférés ezen az eszközön még nincs beállítva. Azon az eszközön nyisd meg, amelyen a felhődet beállítottad.",
     "desktopOffline": "A PC-felhőd most offline. Amint újra online lesz, újraindíthatod a feltöltést.",

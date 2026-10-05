@@ -2783,7 +2783,6 @@
       "emptyAllResult_other": "{{count}} files deleted for good.",
       "emptyAllFailed": "Emptying the trash failed."
     },
-    "replicasOffline": "This file is only stored on: {{devices}} — none of them is online right now.",
     "noReachableSource": "This file can't be opened right now — no storage location is online.",
     "crossOwnerSecretMissing": "This file you received is in your own Cloud, but access to it isn't set up on this device yet. Open it on the device where you set up your Cloud.",
     "desktopOffline": "Your PC Cloud is offline right now. As soon as it's back online, you can start the upload again.",

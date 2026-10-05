@@ -2726,7 +2726,6 @@
       "emptyAllResult_other": "{{count}} ficheiros eliminados definitivamente.",
       "emptyAllFailed": "Não foi possível esvaziar a reciclagem."
     },
-    "replicasOffline": "Este ficheiro está apenas em: {{devices}} — nenhum deles online de momento.",
     "noReachableSource": "Este ficheiro não pode ser aberto de momento — nenhum local de armazenamento acessível online.",
     "crossOwnerSecretMissing": "Este ficheiro recebido está na tua própria Nuvem, mas o acesso a ela ainda não está configurado neste dispositivo. Abre-o no dispositivo onde configuraste a tua Nuvem.",
     "desktopOffline": "A tua Nuvem no PC está offline de momento. Assim que voltar a estar online, podes reiniciar o carregamento.",

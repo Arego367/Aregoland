@@ -1,27 +1,21 @@
 /**
- * Aregoland — Wolke-API-Client (Aufgabe 1222c, Card 10.x Phase 1)
+ * Aregoland — user cloud client (task 1222c, card 10.x).
  *
- * Wrapper um die /user-cloud-folder- und /user-cloud-file-Endpoints (Sub b).
- * Alle Setz-Operationen tragen `x-aregoland-id`-Header + ECDSA-Signatur des
- * Owners — Pattern wie space-nodes.ts. GET-Endpunkte brauchen nur den
- * Header.
+ * Since A6b (524cs) there is no server in this module: folder/file metadata
+ * lives in the local cloud index (`cloud-index-sync.ts`, synced P2P between the
+ * own devices) and the bytes travel device <-> storage provider directly
+ * (home-made adapters, `cloud-storage-adapter.ts`) or via the own-device channel
+ * to the own PC (`desktop-cloud-relay.ts`). The `signingKey` parameters are kept
+ * for call-site stability only.
  */
-import { signData, type SigningKey } from '@/app/auth/crypto';
+import { type SigningKey } from '@/app/auth/crypto';
 import { loadIdentity } from '@/app/auth/identity';
-import { getOpeningKey } from '@/app/lib/device-seal-key';
-import { encryptCloudName, decryptCloudName, decryptCloudUrl } from '@/app/lib/cloud-crypto';
-import { decryptStringFromSender, isEncryptedRecipientName } from '@/app/lib/cross-owner-crypto';
-// 524a A2/A3 — der Metadaten-Index der Nutzer-Wolke lebt lokal (cloud-index-sync.ts).
-// A2: Die Lese-Pfade lesen index-first; der Server dient nur noch als Backfill-Quelle,
-// solange der lokale Index für die jeweilige Sicht noch leer ist.
-// A3: Die Schreib-Pfade spiegeln den Effekt zusätzlich in den Index und broadcasten
-// ihn an die verknüpften Geräte (saveAndBroadcastRecord/removeAndBroadcastRecord).
-// Beides verschwindet mit dem Server-Abbau in A6 — dann ist der Index die alleinige
-// Quelle.
+// 524a: the metadata index of the user cloud lives locally (cloud-index-sync.ts);
+// write paths save into it and broadcast to the linked devices
+// (saveAndBroadcastRecord/removeAndBroadcastRecord).
 import {
   readRecords,
   readRecord,
-  internalSaveRecord,
   saveAndBroadcastRecord,
   removeAndBroadcastRecord,
   stampUpdatedAt,
@@ -29,7 +23,6 @@ import {
   type CloudIndexFileRecord,
   type CloudIndexFileVersionRecord,
   type CloudIndexFileTagRecord,
-  type CloudIndexReplicaRecord,
   type CloudIndexSettingsRecord,
   type CloudIndexProviderAccountRecord,
 } from '@/app/lib/cloud-index-sync';
@@ -41,6 +34,7 @@ import {
 import {
   setFolderProviderSecret,
   pruneFolderProviderSecrets,
+  removeFolderProviderSecret,
   readFolderProviderSecrets,
   folderProviderSecretId,
   getFolderProviderSecret,
@@ -49,8 +43,7 @@ import {
 } from '@/app/lib/cloud-folder-secret-sync';
 // 524ay Wiring — Datei-Bytes wandern direkt Gerät↔Speicher (kein Server-Byte-
 // Proxy): die Eigenbau-StorageAdapter (S3-SigV4 / WebDAV / Google-Drive-PKCE)
-// plus der wiederaufnehmbare, gedrosselte Transfer-Motor. Der Server-Proxy
-// bleibt als graceful Fallback, bis A6b/524ak ihn löscht.
+// plus der wiederaufnehmbare, gedrosselte Transfer-Motor.
 import {
   resolveStorageAdapter,
   isDirectTransferSupported,
@@ -72,13 +65,7 @@ import {
   fileMatchesOffloadFilter,
 } from '@/app/lib/cloud-offload';
 import { isDesktopShell } from '@/app/lib/desktop-updater';
-import {
-  TAURI_BRIDGE_URL_PREFIX,
-  isTauri,
-  parseBridgeUrl,
-  readBlob as tauriReadBlob,
-  writeBlob as tauriWriteBlob,
-} from '@/app/lib/tauri-bridge';
+import { saveFolderModeOverride } from '@/app/lib/cloud-folder-mode';
 import {
   DesktopCloudOfflineError,
   uploadToDesktopCloud,
@@ -88,8 +75,11 @@ import {
 
 export { DesktopCloudOfflineError } from '@/app/lib/desktop-cloud-relay';
 
-const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
-const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
+/**
+ * Maximum nesting depth of cloud folders (top level = 1, card 10.5). Enforced
+ * here on create and move — there is no server any more that could do it.
+ */
+export const MAX_CLOUD_FOLDER_DEPTH = 32;
 
 export interface CloudFolder {
   id: string;
@@ -218,84 +208,16 @@ export interface VersionUploadUrlResponse {
   candidates: UploadCandidate[];
 }
 
-// 366e — Datei-/Ordner-Namen reisen verschlüsselt (Grundsatz „Server sieht nur
-// Ciphertext"). Beim Lesen den Klartext herstellen. Drei Formen: `enc:wn1:`
-// (eigener Master-Key), `enc:pw1:` (Cross-Owner-Patient-Kopie, eigener
-// Private-Key) und Alt-Klartext ohne Präfix. Fällt die Entschlüsselung aus
-// (z. B. fremdes Gerät ohne Master-Key — derselbe Zustand, in dem auch der
-// Inhalt unlesbar ist), zeigen wir ein Schloss-Symbol statt zu crashen.
-const LOCKED_NAME = '🔒';
-
-async function decryptUserName(owner: string, stored: string | null | undefined): Promise<string> {
-  const value = stored ?? '';
-  if (!value) return value;
-  try {
-    if (isEncryptedRecipientName(value)) {
-      // 2952: auf einem Keystore-Gerät öffnet der Siegel-Schlüssel.
-      const openingKey = getOpeningKey(loadIdentity());
-      if (!openingKey) return LOCKED_NAME;
-      return await decryptStringFromSender(openingKey, owner, value);
-    }
-    return await decryptCloudName(owner, value);
-  } catch {
-    return LOCKED_NAME;
-  }
-}
-
-async function decryptCloudFolderName(owner: string, folder: CloudFolder): Promise<CloudFolder> {
-  return { ...folder, name: await decryptUserName(owner, folder.name) };
-}
-
-async function decryptCloudFileName(owner: string, file: CloudFile): Promise<CloudFile> {
-  const name = await decryptUserName(owner, file.name);
-  const sourceSpaceName = file.source_space_name
-    ? await decryptUserName(owner, file.source_space_name)
-    : (file.source_space_name ?? null);
-  // 366o: Lesezeichen-Adresse entschlüsseln. Scheitert die Entschlüsselung
-  // (fremdes Gerät ohne Master-Key), bleibt der Ciphertext stehen — die UI
-  // erkennt das Lesezeichen weiter an `external_url` (truthy), kann es aber
-  // nicht öffnen, genau wie ein unlesbarer Datei-Inhalt. Alt-Klartext-
-  // Adressen ohne Präfix reicht decryptCloudUrl unverändert durch.
-  let externalUrl = file.external_url ?? null;
-  if (externalUrl) {
-    try {
-      externalUrl = await decryptCloudUrl(owner, externalUrl);
-    } catch {
-      // Ciphertext belassen — Lesezeichen bleibt sichtbar, nur nicht öffenbar.
-    }
-  }
-  return { ...file, name, source_space_name: sourceSpaceName, external_url: externalUrl };
-}
-
 function sortByName<T extends { name: string }>(items: T[]): T[] {
   return items.sort((a, b) =>
     a.name.localeCompare(b.name, 'de', { numeric: true, sensitivity: 'base' }));
 }
 
-async function jsonOrThrow(res: Response, op: string): Promise<unknown> {
-  const ct = res.headers.get('content-type') || '';
-  if (!ct.includes('application/json')) {
-    throw new Error(`${op}: non-json response (status ${res.status}, content-type "${ct}")`);
-  }
-  const data = await res.json();
-  if (!res.ok) throw new Error(`${op}: ${data?.error ?? res.status}`);
-  return data;
-}
-
-// ── 524a A2: Lokaler Wolke-Index ⇄ Server-Wire (Konverter + Backfill) ─────────
+// ── 524a: local cloud index <-> public API shape (converters) ─────────────────
 //
-// Der lokale Index (cloud-index-sync.ts) hält Namen/Adressen im KLARTEXT und in
-// camelCase; die Server-Wire-Form (CloudFolder/CloudFile/…) ist snake_case und
-// trägt Namen verschlüsselt. Hier die beidseitige Übersetzung.
-//
-// Strategie (A2): Jede Lese-Funktion bildet ihr Ergebnis zuerst aus dem lokalen
-// Index. Ist die jeweilige Sicht im Index leer, holt sie den Server-Stand als
-// Quelle (Backfill in den Index, damit nichts verschwindet, solange der Index
-// noch leer ist — `Tasks.md`/524a). Schlägt der Server-Aufruf fehl (z.B. nach
-// dem Server-Abbau in A6), liefert die Funktion das — dann maßgebliche — leere
-// Index-Ergebnis. Schreibwege (commit/rename/…) spiegeln in A3 in den Index;
-// bis dahin gibt es ein schmales Fenster, in dem ein frisch am Server
-// geschriebener Eintrag erst nach Geräte-Sync im Index auftaucht.
+// The local index (cloud-index-sync.ts) holds names/addresses in PLAIN TEXT and
+// camelCase; the public shape (CloudFolder/CloudFile/…) kept the former wire
+// form in snake_case so the screens did not have to change.
 
 function indexToFolder(r: CloudIndexFolderRecord, owner: string): CloudFolder {
   return {
@@ -347,20 +269,6 @@ function indexToVersion(r: CloudIndexFileVersionRecord): CloudFileVersion {
     size_bytes: r.sizeBytes,
     created_at: r.createdAt,
     archived_at: r.archivedAt,
-  };
-}
-
-function indexToReplica(r: CloudIndexReplicaRecord): CloudFileReplica {
-  // `online` ist Laufzeit-Präsenz und liegt bewusst NICHT im Index (A1). In A2
-  // wird die Replica-Sicht ohnehin fast immer per Server-Backfill bedient (der
-  // Index füllt sich erst mit den Schreibwegen in A3), wodurch der echte
-  // Online-Status erhalten bleibt. Aus reinem Index-Stand: unbekannt = false.
-  return {
-    device_id: r.deviceId,
-    status: r.status,
-    updated_at: r.updatedAt,
-    device_name: r.deviceName ?? null,
-    online: false,
   };
 }
 
@@ -421,36 +329,11 @@ function tagsForFile(fileId: string): string[] {
     .sort();
 }
 
-/** Server-Datei + ihre Tags in den lokalen Index spiegeln (kein Re-Broadcast). */
-function backfillFile(f: CloudFile): void {
-  internalSaveRecord('file', fileToIndex(f));
-  for (const tag of f.tags ?? []) {
-    internalSaveRecord('fileTag', {
-      id: `${f.id}:${tag}`,
-      updatedAt: new Date(f.created_at || 0).toISOString(),
-      fileId: f.id,
-      tag,
-    });
-  }
-}
-
-// ── 524a A3: Schreibwege in den lokalen Index spiegeln + broadcasten ──────────
+// ── 524a A3: write paths into the local index + broadcast ────────────────────
 //
-// Jede Schreib-Operation schreibt weiterhin an den Server (parallel, bis A6),
-// spiegelt den Effekt aber zusätzlich in den lokalen Index und broadcastet ihn
-// über device-sync an die verknüpften Geräte. Damit ist ein frisch geschriebener
-// Eintrag SOFORT im Index sichtbar (schließt das A2-Lese-Fenster) und landet ohne
-// Geräte-Sync-Verzögerung auf den anderen Geräten.
-//
-// Regeln:
-//  - `updatedAt` wird auf JETZT gestempelt (LWW: dieses Gerät hat die Änderung
-//    erzeugt) — daher `stampUpdatedAt(...)` statt der Server-Zeitstempel.
-//  - Namen/Adressen kommen aus den KLARTEXT-Argumenten bzw. dem bestehenden
-//    Index-Record — NIE aus der (für viele Endpunkte verschlüsselten) Server-
-//    Antwort, sonst landete Ciphertext im Index.
-//  - Patches auf einen noch nicht im Index liegenden Datensatz sind ein No-op;
-//    der A2-Backfill holt den (bereits aktualisierten) Server-Stand beim nächsten
-//    `list*`. Nach A6 existiert jeder Datensatz lokal, der Sonderfall entfällt.
+// Every write saves into the local index and broadcasts it via device-sync to
+// the linked devices. `updatedAt` is stamped NOW (LWW: this device made the
+// change). Patches on a record that is not in the index are a no-op.
 
 function ownDeviceId(): string {
   return loadIdentity()?.deviceId ?? '';
@@ -481,24 +364,96 @@ function purgeFileLocal(fileId: string): void {
   }
 }
 
-/** Ordner + alle Nachfahren-Ordner + deren Dateien aus dem Index entfernen (Server kaskadiert). */
-function cascadeDeleteFolderLocal(folderId: string): void {
-  const folders = readRecords<CloudIndexFolderRecord>('folder');
-  const remove = new Set<string>([folderId]);
+// ── Folder tree (2949: depth limit, cycle safety) ─────────────────────────────
+//
+// Moves are index-only and travel P2P. Two devices moving A under B and B under
+// A at the same time each pass their local check, and after the sync the index
+// holds a cycle: neither folder is reachable from the root any more, and a
+// naive walk up the parents never ends. Every tree walk therefore goes through
+// `effectiveParents`, which breaks such a cycle deterministically (the member
+// with the smallest id becomes a top folder) — every device computes the same
+// tree from the same records, without writing anything.
+
+/** Parent per folder id with every cycle broken (see above). */
+function effectiveParents(folders: CloudIndexFolderRecord[] = readRecords<CloudIndexFolderRecord>('folder')): Map<string, string | null> {
+  const parent = new Map<string, string | null>();
+  for (const f of folders) parent.set(f.id, f.parentFolderId ?? null);
+  const state = new Map<string, 1 | 2>(); // 1 = on the current path, 2 = done
+  for (const start of parent.keys()) {
+    if (state.get(start) === 2) continue;
+    const path: string[] = [];
+    let cur: string | null = start;
+    while (cur !== null && parent.has(cur) && state.get(cur) !== 2) {
+      if (state.get(cur) === 1) {
+        const cycle = path.slice(path.indexOf(cur));
+        const root = cycle.reduce((a, b) => (b < a ? b : a));
+        parent.set(root, null);
+        break;
+      }
+      state.set(cur, 1);
+      path.push(cur);
+      cur = parent.get(cur) ?? null;
+    }
+    for (const id of path) state.set(id, 2);
+  }
+  return parent;
+}
+
+/** Depth of a folder (top level = 1); 0 for an unknown id. */
+function folderDepth(folderId: string, parents: Map<string, string | null>): number {
+  let depth = 0;
+  let cur: string | null = folderId;
+  while (cur !== null && parents.has(cur) && depth <= parents.size) {
+    depth += 1;
+    cur = parents.get(cur) ?? null;
+  }
+  return depth;
+}
+
+/** The folder itself plus all descendants (effective tree, cycle-safe). */
+function folderSubtree(folderId: string, parents: Map<string, string | null>): Set<string> {
+  const out = new Set<string>([folderId]);
   let grew = true;
   while (grew) {
     grew = false;
-    for (const f of folders) {
-      if (f.parentFolderId && remove.has(f.parentFolderId) && !remove.has(f.id)) {
-        remove.add(f.id);
+    for (const [id, parent] of parents) {
+      if (parent !== null && out.has(parent) && !out.has(id)) {
+        out.add(id);
         grew = true;
       }
     }
   }
-  for (const file of readRecords<CloudIndexFileRecord>('file')) {
-    if (remove.has(file.folderId)) purgeFileLocal(file.id);
+  return out;
+}
+
+/** Levels of the subtree below and including `folderId` (a leaf = 1). */
+function subtreeHeight(folderId: string, parents: Map<string, string | null>): number {
+  let height = 0;
+  for (const id of folderSubtree(folderId, parents)) {
+    // Depth of `id` counted from `folderId` (inclusive).
+    let levels = 1;
+    let cur = parents.get(id) ?? null;
+    let at: string | null = id;
+    while (at !== folderId && cur !== null) {
+      levels += 1;
+      at = cur;
+      cur = parents.get(cur) ?? null;
+    }
+    if (levels > height) height = levels;
   }
-  for (const id of remove) removeAndBroadcastRecord('folder', id);
+  return height;
+}
+
+/** Remove a folder's own provider chain, its secrets and its view mode. */
+function dropFolderLocalState(folderId: string): void {
+  const prefix = `${folderId}:`;
+  for (const r of readRecords<CloudIndexProviderAccountRecord>('providerAccountRef')) {
+    if (r.id.startsWith(prefix)) removeAndBroadcastRecord('providerAccountRef', r.id);
+  }
+  for (const r of readFolderProviderSecrets()) {
+    if (r.id.startsWith(prefix)) removeFolderProviderSecret(r.folderId, r.position);
+  }
+  saveFolderModeOverride(folderId, null);
 }
 
 /** Effektive Retention eines Index-Datensatzes (Per-Datei-Override vor Default). */
@@ -518,13 +473,10 @@ function retentionForIndex(
 
 /** Wolke-Statistik komplett aus dem lokalen Index berechnen (= Server 489a). */
 function computeStatsFromIndex(owner: string, files: CloudIndexFileRecord[]): CloudStats {
-  const parentOf = new Map<string, string | null>();
-  for (const f of readRecords<CloudIndexFolderRecord>('folder')) {
-    parentOf.set(f.id, f.parentFolderId ?? null);
-  }
+  const parentOf = effectiveParents();
   const topOf = (folderId: string): string => {
     let current = folderId;
-    let safety = 64;
+    let safety = parentOf.size + 1;
     while (safety-- > 0) {
       const parent = parentOf.get(current);
       if (!parent) break;
@@ -559,6 +511,23 @@ function computeStatsFromIndex(owner: string, files: CloudIndexFileRecord[]): Cl
     entry.categories[cat].files += 1;
     entry.categories[cat].bytes += size;
   }
+  // 2949: archived versions occupy space at the provider too — their bytes count
+  // (not as extra files) under the file's top folder. Companion mirror images
+  // carry no size in the index and are a few KB each; they stay out.
+  const fileById = new Map(files.map((f) => [f.id, f]));
+  for (const v of readRecords<CloudIndexFileVersionRecord>('fileVersion')) {
+    const file = fileById.get(v.fileId);
+    if (!file) continue;
+    const cat = catOf(v.mimeType || file.mimeType || '');
+    const size = v.sizeBytes || 0;
+    total.bytes += size;
+    total.categories[cat].bytes += size;
+    const entry = byTop.get(topOf(file.folderId));
+    if (entry) {
+      entry.bytes += size;
+      entry.categories[cat].bytes += size;
+    }
+  }
   const folders = Array.from(byTop.values()).sort((a, b) => b.bytes - a.bytes);
   return { owner, total, folders };
 }
@@ -566,10 +535,13 @@ function computeStatsFromIndex(owner: string, files: CloudIndexFileRecord[]): Cl
 // ── Öffentliche Lese-Pfade (524a A6a: index-only) ────────────────────────────
 
 export async function listFolders(owner: string, parentFolderId: string | null): Promise<CloudFolder[]> {
-  // 524a A6a: index-only — der Server hält die Ordner-Liste nicht mehr.
-  const local = readRecords<CloudIndexFolderRecord>('folder')
-    .filter((r) => (r.parentFolderId ?? null) === (parentFolderId ?? null))
-    .map((r) => indexToFolder(r, owner));
+  // 524a A6a: index-only. 2949: by the effective (cycle-broken) parent, so a
+  // folder caught in a concurrent-move cycle stays reachable.
+  const all = readRecords<CloudIndexFolderRecord>('folder');
+  const parents = effectiveParents(all);
+  const local = all
+    .filter((r) => (parents.get(r.id) ?? null) === (parentFolderId ?? null))
+    .map((r) => indexToFolder({ ...r, parentFolderId: parents.get(r.id) ?? null }, owner));
   return sortByName(local);
 }
 
@@ -592,12 +564,6 @@ export async function listFiles(
   return mapped.sort((a, b) => b.created_at - a.created_at);
 }
 
-export async function getFolder(owner: string, folderId: string): Promise<CloudFolder | null> {
-  // 524a A6a: index-only — der Server hält die Ordner-Metadaten nicht mehr.
-  const rec = readRecord<CloudIndexFolderRecord>('folder', folderId);
-  return rec ? indexToFolder(rec, owner) : null;
-}
-
 export async function createFolder(
   signingKey: SigningKey,
   owner: string,
@@ -612,6 +578,14 @@ export async function createFolder(
   // A6b (524cs): Ordner sind reine Metadaten — index-only, id client-seitig
   // gemintet, Klartext-Name direkt in den Index (kein Server: POST
   // /user-cloud-folder ist gedroppt). Der Index gleicht P2P zu den Geräten ab.
+  // 2949: the depth limit (card 10.5) is enforced here — nothing else does.
+  if (parentFolderId) {
+    const parents = effectiveParents();
+    if (!parents.has(parentFolderId)) throw new Error('folder_not_found');
+    if (folderDepth(parentFolderId, parents) + 1 > MAX_CLOUD_FOLDER_DEPTH) {
+      throw new Error('max_depth_exceeded');
+    }
+  }
   const now = Date.now();
   const folder: CloudFolder = {
     id: `cfolder-${crypto.randomUUID()}`,
@@ -656,6 +630,17 @@ export async function moveFolder(
   // kein Top-Ordner mehr → seinen eigenen Filter droppen, damit kein verwaister,
   // stiller Eintrag zurückbleibt (der Filter des neuen Top-Vorfahren gilt).
   const becomesSubfolder = (newParentFolderId ?? null) !== null;
+  // 2949: refuse a cycle (into itself or a descendant) and the depth limit.
+  // Concurrent moves on two devices can still meet in a cycle after the sync;
+  // the reads heal that via `effectiveParents`.
+  if (newParentFolderId) {
+    const parents = effectiveParents();
+    if (!parents.has(folderId) || !parents.has(newParentFolderId)) throw new Error('folder_not_found');
+    if (folderSubtree(folderId, parents).has(newParentFolderId)) throw new Error('move_cycle');
+    if (folderDepth(newParentFolderId, parents) + subtreeHeight(folderId, parents) > MAX_CLOUD_FOLDER_DEPTH) {
+      throw new Error('max_depth_exceeded');
+    }
+  }
   patchFolderIndex(folderId, {
     parentFolderId: newParentFolderId ?? null,
     ...(becomesSubfolder ? { offloadFilter: null } : {}),
@@ -665,12 +650,62 @@ export async function moveFolder(
   return indexToFolder(rec, owner);
 }
 
+/**
+ * Delete a folder with its whole subtree. Every contained file — trashed ones
+ * included — goes through the same byte delete as a permanent delete
+ * (`deleteFileBytes`: current content, archived versions, companion mirror
+ * images) before its records leave the index. A file whose bytes could not be
+ * deleted keeps its record, and so do the folders holding it; the call then
+ * throws {@link CloudFolderDeleteIncompleteError}. A retry deletes the rest. Removed folders also
+ * drop their provider chain, its secrets and their view mode — before, these
+ * stayed behind and kept syncing.
+ */
 export async function deleteFolder(signingKey: SigningKey, owner: string, folderId: string): Promise<void> {
   void signingKey;
   void owner;
-  // A6b (524cs): index-only — Ordner + Nachfahren + deren Dateien lokal entfernen
-  // + Lösch-Notizen broadcasten (kein Server: DELETE /user-cloud-folder gedroppt).
-  cascadeDeleteFolderLocal(folderId);
+  const parents = effectiveParents();
+  if (!parents.has(folderId)) return;
+  const subtree = folderSubtree(folderId, parents);
+  const kept = new Set<string>();
+  let failures = 0;
+  let allSecretMissing = true;
+  for (const file of readRecords<CloudIndexFileRecord>('file')) {
+    if (!subtree.has(file.folderId)) continue;
+    try {
+      await deleteFileBytes(file);
+      purgeFileLocal(file.id);
+    } catch (err) {
+      failures += 1;
+      if (!(err instanceof Error && err.message === 'purge_secret_missing')) allSecretMissing = false;
+      console.warn('[Cloud-2949] deleteFolder: bytes of a file could not be deleted:', err);
+      // Keep the file's folder and every ancestor up to the deleted folder.
+      let cur: string | null = file.folderId;
+      while (cur !== null && subtree.has(cur) && !kept.has(cur)) {
+        kept.add(cur);
+        cur = parents.get(cur) ?? null;
+      }
+    }
+  }
+  // Only now: the byte deletes above still needed the folders' provider chain.
+  for (const id of subtree) {
+    if (kept.has(id)) continue;
+    removeAndBroadcastRecord('folder', id);
+    dropFolderLocalState(id);
+  }
+  if (failures > 0) throw new CloudFolderDeleteIncompleteError(failures, allSecretMissing);
+}
+
+/**
+ * A folder could not be deleted completely: the bytes of `remaining` files
+ * could not be removed at the provider, so they (and the folders holding them)
+ * stay. `secretMissing`: every failure was "no storage secret on this device".
+ * Same shape as the 2912w class of that name, so the two land without a clash.
+ */
+export class CloudFolderDeleteIncompleteError extends Error {
+  constructor(readonly remaining: number, readonly secretMissing: boolean) {
+    super(secretMissing ? 'purge_secret_missing' : 'folder_delete_incomplete');
+    this.name = 'CloudFolderDeleteIncompleteError';
+  }
 }
 
 export interface UploadCandidate {
@@ -744,31 +779,31 @@ export function isDesktopFolderOnThisDevice(folderId: string): boolean {
   return buildFolderDirectAdapterByProvider(folderId, 'aregoland-desktop') !== null;
 }
 
+/**
+ * Why a folder has no usable upload path on this device: `adapter_unavailable`
+ * = its top folder has no provider chain at all (the user has to bind storage
+ * first); `upload_secret_missing` = there is a chain, but this device can serve
+ * none of its positions (secret not synced here, WebDAV in a plain browser …).
+ */
+function noUploadPathError(folderId: string): Error {
+  const prefix = `${topFolderIdLocal(folderId)}:`;
+  const hasChain = readRecords<CloudIndexProviderAccountRecord>('providerAccountRef')
+    .some((r) => r.id.startsWith(prefix));
+  return new Error(hasChain ? 'upload_secret_missing' : 'adapter_unavailable');
+}
+
 export async function getUploadUrl(
   signingKey: SigningKey,
   owner: string,
   folderId: string,
 ): Promise<UploadUrlResponse> {
-  // 524a A6b-pre: direkt-fähigen Ordner client-seitig seeden (kein Server-Aufruf).
-  // file_id/storage_key/Kette kommen aus dem lokalen Index; der Direkt-Transfer
-  // (uploadBlobWithChain mit directCtx) überträgt Gerät→Speicher. Nur wenn kein
-  // client-seitiger Weg da ist (onedrive/unkonfiguriert), den Server fragen.
+  void signingKey;
+  // 524a A6b-pre: file_id/storage_key/chain are seeded client-side from the
+  // local index; uploadBlobWithChain (directCtx) moves the bytes device→storage.
+  // There is no server path any more (A6b dropped POST /user-cloud-file/upload-url).
   const seeded = seedFolderUploadLocally(owner, folderId);
   if (seeded) return seeded;
-  const timestamp = Date.now();
-  const canonical = `cloud-file-upload-url|${owner}|${folderId}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/user-cloud-file/upload-url`, {
-    method: 'POST',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({
-      owner, folder_id: folderId,
-      mime_type: 'application/octet-stream',
-      signature, timestamp,
-    }),
-  });
-  const data = await jsonOrThrow(res, 'getUploadUrl') as UploadUrlResponse;
-  return data;
+  throw noUploadPathError(folderId);
 }
 
 export async function commitFile(
@@ -781,75 +816,46 @@ export async function commitFile(
     mime_type: string;
     size_bytes: number;
     storage_key: string;
-    // 1224b: tatsächlich verwendeter Provider aus der Chain (leer = Server-Fallback).
+    // 1224b: provider from the chain that actually took the bytes.
     storage_provider?: string;
     // 1226b: optionales Lösch-Kennzeichen (ISO-Datum), leer/null = nicht gesetzt.
     deletable_after?: string | null;
-    // 486a: vorab verschlüsselter Name (geräte-übergreifender Backup-Schlüssel).
-    encrypted_name_override?: string;
-    // 851 Stufe 2: Companion-Spiegelbild (Anbieter + Schlüssel), client-seitig — NICHT an den Server.
+    // 851 Stufe 2: Companion-Spiegelbild (Anbieter + Schlüssel).
     preview_storage_key?: string | null;
     preview_provider?: string | null;
   },
 ): Promise<CloudFile> {
+  void signingKey;
   const storageProvider = args.storage_provider ?? '';
-  // 524a A6b-pre: client-seitiger Anbieter → der ganze Schreibweg ist
-  // client-seitig, KEIN Server-Commit. Der Server hält die Datei-Zeile nicht;
-  // Listen/Download lesen index-first/direkt. onedrive bleibt server-seitig bis A6b.
-  // Bewusst `isClientSideProvider`, nicht die Plattform-Frage: die Bytes können
-  // über den eigenen PC gelaufen sein, die Datei-Zeile entsteht trotzdem hier.
-  if (isClientSideProvider(storageProvider)) {
-    const file: CloudFile = {
-      id: args.file_id,
-      owner_device_id: owner,
-      folder_id: args.folder_id,
-      name: args.name, // Klartext; Bytes liegen verschlüsselt beim Anbieter
-      mime_type: args.mime_type,
-      size_bytes: args.size_bytes,
-      storage_provider: storageProvider,
-      storage_key: args.storage_key,
-      created_at: Date.now(),
-      external_url: null,
-      deletable_after: args.deletable_after ?? null,
-      source_space_id: null,
-      source_space_file_id: null,
-      source_space_name: null,
-      received_at: null,
-      deleted_at: null,
-      retention_mode: null,
-      retention_value: null,
-      tags: [],
-      preview_storage_key: args.preview_storage_key ?? null,
-      preview_provider: args.preview_provider ?? null,
-    };
-    saveAndBroadcastRecord('file', stampUpdatedAt(fileToIndex(file)), 'add');
-    return file;
-  }
-  const timestamp = Date.now();
-  const deletableAfter = args.deletable_after ?? '';
-  // 486a/851: Name-Override + Companion-Spiegelbild sind client-seitig, nicht an den Server.
-  const { encrypted_name_override: _override, preview_storage_key: _pk, preview_provider: _pp, ...wireArgs } = args;
-  const encName = _override ?? await encryptCloudName(owner, args.name); // 366e (Name nicht im Canonical)
-  const canonical = `cloud-file-commit|${owner}|${args.file_id}|${args.folder_id}|${args.storage_key}|${storageProvider}|${deletableAfter}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/user-cloud-file/commit`, {
-    method: 'POST',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({
-      owner, ...wireArgs, name: encName,
-      storage_provider: storageProvider,
-      deletable_after: deletableAfter || undefined,
-      signature, timestamp,
-    }),
-  });
-  const data = await jsonOrThrow(res, 'commitFile') as { file: CloudFile };
-  const file = await decryptCloudFileName(owner, data.file);
-  // 851 Stufe 2: Companion-Spiegelbild ist client-bekannt (der Server kennt es
-  // nicht) — vor dem Spiegeln in den Index-Record heben.
-  file.preview_storage_key = args.preview_storage_key ?? null;
-  file.preview_provider = args.preview_provider ?? null;
-  // A3: frische Datei in den Index spiegeln + broadcasten (Klartext-Name aus
-  // der entschlüsselten Antwort; Bytes bleiben beim Anbieter).
+  // 524a A6b-pre: the whole write path is client-side, no server commit.
+  // Deliberately `isClientSideProvider`, not the platform question: the bytes
+  // may have travelled via the own PC, the file row is still created here.
+  // A provider without a home-made adapter (onedrive …) has no byte path at all
+  // since A6b — nothing can have been uploaded there.
+  if (!isClientSideProvider(storageProvider)) throw new Error(`unsupported_provider:${storageProvider}`);
+  const file: CloudFile = {
+    id: args.file_id,
+    owner_device_id: owner,
+    folder_id: args.folder_id,
+    name: args.name, // Klartext; Bytes liegen verschlüsselt beim Anbieter
+    mime_type: args.mime_type,
+    size_bytes: args.size_bytes,
+    storage_provider: storageProvider,
+    storage_key: args.storage_key,
+    created_at: Date.now(),
+    external_url: null,
+    deletable_after: args.deletable_after ?? null,
+    source_space_id: null,
+    source_space_file_id: null,
+    source_space_name: null,
+    received_at: null,
+    deleted_at: null,
+    retention_mode: null,
+    retention_value: null,
+    tags: [],
+    preview_storage_key: args.preview_storage_key ?? null,
+    preview_provider: args.preview_provider ?? null,
+  };
   saveAndBroadcastRecord('file', stampUpdatedAt(fileToIndex(file)), 'add');
   return file;
 }
@@ -867,9 +873,10 @@ export async function commitFile(
  *  Mitglied hat (noch) keine eigene Wolke eingerichtet; der Absender bekommt
  *  dann „noch nicht zustellbar" statt eines stillen Fehlschlags. */
 export function findOwnCloudUploadFolder(owner: string): string | null {
-  for (const f of readRecords<CloudIndexFolderRecord>('folder')) {
-    if (f.parentFolderId) continue; // Provider-Kette hängt am Top-Ordner
-    if (seedFolderUploadLocally(owner, f.id)) return f.id;
+  // Over the effective tree (2949): a folder freed from a move cycle is a top folder.
+  for (const [id, parent] of effectiveParents()) {
+    if (parent !== null) continue; // Provider-Kette hängt am Top-Ordner
+    if (seedFolderUploadLocally(owner, id)) return id;
   }
   return null;
 }
@@ -1285,8 +1292,17 @@ function mintLocalVersionId(): string { return `cfilever-${crypto.randomUUID()}`
 function userCloudStorageKey(owner: string, fileId: string): string {
   return `user-cloud/${owner}/${fileId}`;
 }
-function userCloudVersionStorageKey(owner: string, fileId: string, versionId: string): string {
-  return `user-cloud/${owner}/${fileId}/v-${versionId}`;
+/**
+ * Storage key of a NEW version: a SIBLING of the file's own key
+ * (`<fileId>.v-<versionId>`), never a child. Until 2949 it was
+ * `<fileId>/v-<versionId>`, which needs `<fileId>` to be a file AND a folder at
+ * once: object stores (S3, Drive) do not care, but WebDAV/Nextcloud answer the
+ * MKCOL with 405 and then refuse the PUT, and the own PC fails `create_dir_all`
+ * because the parent is a regular file — version uploads could not work there.
+ * Existing version records keep the key they store and resolve as before.
+ */
+export function userCloudVersionStorageKey(owner: string, fileId: string, versionId: string): string {
+  return `${userCloudStorageKey(owner, fileId)}.v-${versionId}`;
 }
 
 // Provider-Kette/Geheimnisse liegen am TOP-Ordner (der Server löst die Kette über
@@ -1296,17 +1312,17 @@ function userCloudVersionStorageKey(owner: string, fileId: string, versionId: st
 // 1257x: exportiert, damit der Smoke-Test die ECHTE Funktion fahren kann statt
 // einer Kopie im Testfile. Kein Aufrufer ausserhalb dieses Moduls.
 export function topFolderIdLocal(folderId: string): string {
-  const first = readRecord<CloudIndexFolderRecord>('folder', folderId);
-  if (!first) return folderId;
-  let current: CloudIndexFolderRecord = first;
-  const seen = new Set<string>();
-  while (current.parentFolderId && !seen.has(current.id)) {
-    seen.add(current.id);
-    const parent = readRecord<CloudIndexFolderRecord>('folder', current.parentFolderId);
-    if (!parent) break;
+  // 2949: over the effective (cycle-broken) tree, the same one the lists show.
+  const parents = effectiveParents();
+  if (!parents.has(folderId)) return folderId;
+  let current = folderId;
+  let safety = parents.size + 1;
+  while (safety-- > 0) {
+    const parent = parents.get(current) ?? null;
+    if (parent === null || !parents.has(parent)) break;
     current = parent;
   }
-  return current.id;
+  return current;
 }
 
 // Baut für (folderId, position, provider) einen Eigenbau-StorageAdapter aus dem
@@ -1388,7 +1404,7 @@ function buildFolderDirectAdapterByProvider(folderId: string, provider: string):
 // Upload-Kandidaten LOKAL aus dem providerAccountRef-Index des Top-Ordners bauen
 // — nur direkt-fähige Positionen mit auflösbarem Adapter. Liefert null, wenn der
 // Ordner keinen client-seitigen Weg hat (onedrive/unkonfiguriert/Geheimnis fehlt)
-// → der Aufrufer nimmt den Server-Weg, bis A6b den Proxy löscht.
+// → getUploadUrl meldet dann `adapter_unavailable` / `upload_secret_missing`.
 // 1257x: exportiert, damit der Smoke-Test die ECHTE Funktion fahren kann statt
 // einer Kopie im Testfile. Kein Aufrufer ausserhalb dieses Moduls.
 export function seedFolderUploadLocally(owner: string, folderId: string): UploadUrlResponse | null {
@@ -1417,8 +1433,9 @@ export function seedFolderUploadLocally(owner: string, folderId: string): Upload
 
 // Versions-Upload analog seeden (mintet version_id + Versions-storage_key). Nur
 // wenn die Ziel-Datei direkt-seedbar ist (ihr Anbieter ist direkt-fähig und ein
-// Adapter auflösbar). Sonst null → Server-Weg.
-function seedFileVersionUploadLocally(owner: string, fileId: string): VersionUploadUrlResponse | null {
+// Adapter auflösbar). Sonst null.
+// 2949: exported so the smoke drives the real function.
+export function seedFileVersionUploadLocally(owner: string, fileId: string): VersionUploadUrlResponse | null {
   const fileRec = readRecord<CloudIndexFileRecord>('file', fileId);
   if (!fileRec) return null;
   // „Eigener PC" geht auch von einem Gerät ohne eigenen Adapter — über den
@@ -1453,8 +1470,8 @@ export async function uploadBlobWithChain(
   for (const candidate of candidates) {
     // 524ay: Direkt-Übertragung Gerät→Speicher, wenn der Anbieter direkt-fähig
     // ist und der Client Config+Geheimnis hat. Bei Provider-voll geht es zum
-    // nächsten Kandidaten (der Server-PUT zum selben vollen Provider wäre auch
-    // voll); bei anderen Fehlern fällt es auf den Server-Weg DIESES Kandidaten.
+    // nächsten Kandidaten; bei anderen Fehlern auf den Geräte-Kanal (eigener PC)
+    // bzw. ebenfalls zum nächsten Kandidaten.
     if (directCtx) {
       // Position zuerst; findet sie den Anbieter nicht (der Versions-Upload
       // schätzt sie auf 0), über den Anbieter suchen.
@@ -1475,9 +1492,8 @@ export async function uploadBlobWithChain(
             lastErr = err;
             continue;
           }
-          console.warn(`[Cloud-524ay] Direkt-Upload ${candidate.provider} fehlgeschlagen, Server-Fallback:`, err);
+          console.warn(`[Cloud-524ay] Direkt-Upload ${candidate.provider} fehlgeschlagen:`, err);
           lastErr = err;
-          // Fall-through auf den heutigen Server-/Bridge-Weg dieses Kandidaten.
         }
       }
     }
@@ -1501,37 +1517,10 @@ export async function uploadBlobWithChain(
         continue;
       }
     }
-    try {
-      // 524a A6b-pre: rein client-geseedeter Kandidat (kein Server-URL). Der
-      // Direkt-Weg oben ist der einzige; scheitert er, gibt es hier nichts zu
-      // versuchen — kein `fetch('')` gegen die eigene Origin (irreführender
-      // Fehler). Zum nächsten Kandidaten; lastErr (echter Direkt-Fehler) bleibt.
-      if (!candidate.upload_url) {
-        lastErr = lastErr ?? new Error(`direct_only_no_server_url:${candidate.provider}`);
-        continue;
-      }
-      const res = await fetch(candidate.upload_url, {
-        method: 'PUT',
-        headers: { 'Content-Type': contentType },
-        body: blob,
-      });
-      if (res.ok) {
-        return { provider: candidate.provider, storage_key: candidate.storage_key };
-      }
-      if (isProviderFullStatus(res.status)) {
-        console.warn(`[Cloud-1224b] Provider ${candidate.provider} voll (HTTP ${res.status}) — nächster Kandidat`);
-        lastErr = new Error(`provider_full:${candidate.provider}:${res.status}`);
-        continue;
-      }
-      // Anderes Problem — abbrechen, nicht weiterprobieren.
-      const text = await res.text().catch(() => '');
-      throw new Error(`upload PUT failed (${candidate.provider}): status ${res.status} ${text.slice(0, 200)}`);
-    } catch (err) {
-      // Netzwerk-Fehler / sonstige Throws: erste Position fail → nächster Versuch
-      // wäre potentiell ein anderer Endpoint, also vorsichtig fortsetzen.
-      lastErr = err;
-      console.warn(`[Cloud-1224b] Provider ${candidate.provider} Fehler:`, err);
-    }
+    // No direct path for this candidate on this device (secret missing, WebDAV
+    // in a plain browser, …) or it failed: there is no server path since A6b —
+    // on to the next candidate; a real direct error stays the reported one.
+    lastErr = lastErr ?? new Error(`no_direct_path:${candidate.provider}`);
   }
   throw lastErr instanceof Error
     ? lastErr
@@ -1539,45 +1528,11 @@ export async function uploadBlobWithChain(
 }
 
 /**
- * Datei-Roundtrip-Helfer für Server-URLs. Der frühere `tauri-bridge:<key>`-Zweig
- * ist raus: den Marker mintete allein der Server, sein Aussteller fiel mit A6b —
- * die PC-Wolke läuft jetzt über den Eigenbau-Adapter (auf dem PC) bzw. den
- * Geräte-Kanal (`desktop-cloud-relay.ts`, von jedem anderen eigenen Gerät).
- */
-export async function fetchCloudBlob(url: string, mimeType: string): Promise<Blob> {
-  void mimeType; // fetch-Antworten tragen ihren Content-Type selbst
-  const res = await fetch(url);
-  if (!res.ok) {
-    throw new Error(`download_get_${res.status}`);
-  }
-  return await res.blob();
-}
-
-export interface DownloadDescriptor {
-  url: string;
-}
-
-export async function getDownloadDescriptor(owner: string, fileId: string): Promise<DownloadDescriptor> {
-  const url = `${BASE}/user-cloud-file/download-url?file_id=${encodeURIComponent(fileId)}`;
-  const res = await fetch(url, { headers: { 'x-aregoland-id': owner } });
-  const data = await jsonOrThrow(res, 'getDownloadUrl') as { download_url: string };
-  return { url: data.download_url };
-}
-
-/** Backwards-Compat-Wrapper für Aufrufer, die nur den nackten URL brauchen
- *  (Lesezeichen-Pfad, ältere Tests). Neue Cross-Device-Aufrufer verwenden
- *  `getDownloadDescriptor` und reichen den Bridge-Token weiter. */
-export async function getDownloadUrl(owner: string, fileId: string): Promise<string> {
-  const descr = await getDownloadDescriptor(owner, fileId);
-  return descr.url;
-}
-
-/**
  * 524ay: Direkt-Download Gerät←Speicher (kein Server-Byte-Proxy), wenn der
  * Anbieter direkt-fähig ist und der Client Config+Geheimnis hat. Liefert den
  * verschlüsselten Blob oder `null`, wenn kein Direkt-Adapter da ist ODER die
- * Direkt-Übertragung scheitert — der Aufrufer nimmt dann den Server-Weg
- * (getDownloadDescriptor + fetchCloudBlob).
+ * Direkt-Übertragung scheitert — der Aufrufer versucht dann den eigenen PC
+ * (Geräte-Kanal) oder meldet ehrlich, dass die Datei hier nicht erreichbar ist.
  *
  * 548l: Cross-Owner-Kopien (source_space_id) liegen seit Option A in der EIGENEN
  * Wolke des Mitglieds (storeIncomingCrossOwnerFile), nicht mehr in der Haus-
@@ -1607,7 +1562,7 @@ export async function fetchFolderBlobDirect(
     copy.set(bytes);
     return new Blob([copy.buffer as ArrayBuffer], { type: mimeType });
   } catch (err) {
-    console.warn(`[Cloud-524ay] Direkt-Download ${provider} fehlgeschlagen, Server-Fallback:`, err);
+    console.warn(`[Cloud-524ay] Direkt-Download ${provider} fehlgeschlagen:`, err);
     return null;
   }
 }
@@ -1622,9 +1577,10 @@ export async function deleteFile(_signingKey: SigningKey, _owner: string, fileId
 
 export async function listTrashFiles(owner: string): Promise<CloudFile[]> {
   // 524a A6b-pre: Papierkorb-Liste index-only — alle Dateien mit deletedAt.
+  const tagMap = readTagMap();
   return readRecords<CloudIndexFileRecord>('file')
     .filter((r) => r.deletedAt)
-    .map((r) => indexToFile(r, owner, readTagMap().get(r.id) ?? []));
+    .map((r) => indexToFile(r, owner, tagMap.get(r.id) ?? []));
 }
 
 export async function restoreFile(
@@ -1633,7 +1589,104 @@ export async function restoreFile(
   fileId: string,
 ): Promise<void> {
   // 524a A6b-pre: aus dem Papierkorb zurück = reine Metadaten — index-only.
+  // 2949: its folder may have been deleted on another device meanwhile — then
+  // the file would come back into a folder nobody can open.
+  const rec = readRecord<CloudIndexFileRecord>('file', fileId);
+  if (!rec) throw new Error('file_not_found');
+  if (!readRecord<CloudIndexFolderRecord>('folder', rec.folderId)) throw new Error('folder_gone');
   patchFileIndex(fileId, { deletedAt: null });
+}
+
+/** Is `key` still referenced by a record outside the ones being deleted? */
+function storageKeyInUse(key: string, ignoreFileIds: ReadonlySet<string>, ignoreVersionIds: ReadonlySet<string>): boolean {
+  for (const f of readRecords<CloudIndexFileRecord>('file')) {
+    if (ignoreFileIds.has(f.id)) continue;
+    if (f.storageKey === key || f.previewStorageKey === key) return true;
+  }
+  for (const v of readRecords<CloudIndexFileVersionRecord>('fileVersion')) {
+    if (ignoreVersionIds.has(v.id) || ignoreFileIds.has(v.fileId)) continue;
+    if (v.storageKey === key || v.previewStorageKey === key) return true;
+  }
+  return false;
+}
+
+/**
+ * Delete objects of one provider in a folder's chain. Throws when this device
+ * cannot reach the provider (`purge_secret_missing`) or the provider refuses —
+ * the caller then keeps the records, so nothing is left without a reference.
+ */
+async function deleteProviderKeys(folderId: string, provider: string, keys: string[]): Promise<void> {
+  if (!keys.length) return;
+  const adapter = buildFolderDirectAdapterByProvider(folderId, provider);
+  if (adapter) {
+    // adapter.delete tolerates 404 (= already gone).
+    for (const key of keys) await adapter.delete(key);
+  } else if (provider === 'aregoland-desktop') {
+    // Own PC, but this device does not hold the folder: the PC deletes via the
+    // own-device channel; if it is off, the error propagates.
+    await deleteDesktopCloudKeys(folderId, keys);
+  } else {
+    throw new Error('purge_secret_missing');
+  }
+}
+
+/** Group (provider, key) pairs, skipping empty and still-referenced keys. */
+function groupKeysByProvider(
+  pairs: Array<{ provider: string | null | undefined; key: string | null | undefined }>,
+  ignoreFileIds: ReadonlySet<string>,
+  ignoreVersionIds: ReadonlySet<string>,
+): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const { provider, key } of pairs) {
+    if (!provider || !key) continue;
+    // A provider without a home-made adapter (onedrive, the former server
+    // default '') has had no byte path since A6b — nothing this device or any
+    // other could delete; the record may go.
+    if (!isClientSideProvider(provider)) continue;
+    if (storageKeyInUse(key, ignoreFileIds, ignoreVersionIds)) continue;
+    const list = out.get(provider) ?? [];
+    if (!list.includes(key)) list.push(key);
+    out.set(provider, list);
+  }
+  return out;
+}
+
+/**
+ * The byte half of a permanent delete: current content, every archived version
+ * and every companion mirror image (851) of the file, at their providers. A key
+ * another record still points at is left alone. Bookmarks have no bytes.
+ * Throws on the first failure — the caller keeps the records then.
+ */
+async function deleteFileBytes(fileRec: CloudIndexFileRecord): Promise<void> {
+  if (fileRec.externalUrl) return;
+  const versions = readRecords<CloudIndexFileVersionRecord>('fileVersion').filter((v) => v.fileId === fileRec.id);
+  const groups = groupKeysByProvider([
+    { provider: fileRec.storageProvider, key: fileRec.storageKey },
+    { provider: fileRec.previewProvider, key: fileRec.previewStorageKey },
+    ...versions.flatMap((v) => [
+      { provider: v.storageProvider, key: v.storageKey },
+      { provider: v.previewProvider, key: v.previewStorageKey },
+    ]),
+  ], new Set([fileRec.id]), new Set(versions.map((v) => v.id)));
+  for (const [provider, keys] of groups) await deleteProviderKeys(fileRec.folderId, provider, keys);
+}
+
+/**
+ * Delete objects that were uploaded but never committed (the commit threw):
+ * best effort, so a failed upload does not leave unreferenced bytes behind.
+ */
+export async function discardUploadedObjects(
+  folderId: string,
+  objects: Array<{ provider: string; storageKey: string }>,
+): Promise<void> {
+  const groups = groupKeysByProvider(
+    objects.map((o) => ({ provider: o.provider, key: o.storageKey })),
+    new Set(), new Set(),
+  );
+  for (const [provider, keys] of groups) {
+    try { await deleteProviderKeys(folderId, provider, keys); }
+    catch (err) { console.warn('[Cloud-2949] discarding uploaded objects failed:', err); }
+  }
 }
 
 export async function purgeFile(
@@ -1641,63 +1694,51 @@ export async function purgeFile(
   owner: string,
   fileId: string,
 ): Promise<void> {
+  void signingKey;
+  void owner;
   const fileRec = readRecord<CloudIndexFileRecord>('file', fileId);
-  // 524a A6b-pre: direkt-fähiger Anbieter → die Bytes (aktuelle Datei + alle
-  // archivierten Versionen) selbst beim Anbieter löschen, dann den Index
-  // endgültig räumen. Kein Server-Proxy. onedrive bleibt server-seitig bis A6b.
-  if (fileRec && isClientSideProvider(fileRec.storageProvider)) {
-    // Ohne Speicher-Geheimnis auf DIESEM Gerät können wir die Bytes nicht
-    // löschen — den Index-Verweis dann NICHT entfernen (sonst verwaiste Bytes
-    // ohne Referenz). Ehrlicher Fehler; die Datei bleibt im Papierkorb, das
-    // Hauptgerät (mit Geheimnis) kann endgültig leeren.
-    const adapter = buildFolderDirectAdapterByProvider(fileRec.folderId, fileRec.storageProvider);
-    const keysToPurge = [
-      fileRec.storageKey,
-      ...readRecords<CloudIndexFileVersionRecord>('fileVersion')
-        .filter((v) => v.fileId === fileId)
-        .map((v) => v.storageKey),
-    ];
-    if (adapter) {
-      // adapter.delete toleriert 404 (= schon weg). Wirft es bei echtem Fehler,
-      // propagieren wir — der Index-Record bleibt, ein Retry wiederholt alles.
-      for (const key of keysToPurge) await adapter.delete(key);
-    } else if (fileRec.storageProvider === 'aregoland-desktop') {
-      // Wolke auf dem eigenen PC, dieses Gerät hält den Ordner nicht: den PC über
-      // den Geräte-Kanal löschen lassen. Ist er aus, propagiert der Fehler und der
-      // Index-Verweis bleibt stehen (keine verwaisten Bytes).
-      await deleteDesktopCloudKeys(fileRec.folderId, keysToPurge);
-    } else {
-      throw new Error('purge_secret_missing');
-    }
-    purgeFileLocal(fileId);
-    return;
-  }
-  const timestamp = Date.now();
-  const canonical = `cloud-file-purge|${fileId}|${owner}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/purge`, {
-    method: 'POST',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-    body: JSON.stringify({ owner, signature, timestamp }),
-  });
-  await jsonOrThrow(res, 'purgeFile');
-  // A3: endgültiges Löschen — Datei + Tags + Versionen lokal entfernen.
+  // Already gone (purged on another device): nothing left to do.
+  if (!fileRec) return;
+  // 524a A6b-pre: the bytes (current + versions + companions) are deleted at
+  // the provider by this device, then the index is cleared. Without a storage
+  // secret on THIS device the bytes cannot be deleted — the record then STAYS
+  // (no orphaned bytes); the device holding the secret can purge. Bookmarks
+  // (no provider, no bytes) just drop their record — until 2949 they fell into
+  // the dropped server route and could never be purged.
+  await deleteFileBytes(fileRec);
   purgeFileLocal(fileId);
+}
+
+export interface EmptyTrashResult {
+  purged: number;
+  /** Ids actually purged — only their local caches may be dropped. */
+  purgedIds: string[];
+  /** Files that stayed in the trash. */
+  failed: number;
+  /** Every failure was a missing storage secret on this device. */
+  secretMissing: boolean;
 }
 
 export async function emptyTrash(
   signingKey: SigningKey,
   owner: string,
-): Promise<{ purged: number }> {
-  // 524a A6b-pre: jede Papierkorb-Datei einzeln endgültig löschen — purgeFile
-  // entscheidet je Anbieter direkt (Bytes selbst löschen) vs. Server (onedrive).
+): Promise<EmptyTrashResult> {
+  // 524a A6b-pre: jede Papierkorb-Datei einzeln endgültig löschen.
   const trashed = readRecords<CloudIndexFileRecord>('file').filter((r) => r.deletedAt);
-  let purged = 0;
+  const purgedIds: string[] = [];
+  let failed = 0;
+  let allSecretMissing = true;
   for (const f of trashed) {
-    try { await purgeFile(signingKey, owner, f.id); purged++; }
-    catch (err) { console.warn('[Cloud-524a A6b-pre] emptyTrash purge fehlgeschlagen:', err); }
+    try {
+      await purgeFile(signingKey, owner, f.id);
+      purgedIds.push(f.id);
+    } catch (err) {
+      failed += 1;
+      if (!(err instanceof Error && err.message === 'purge_secret_missing')) allSecretMissing = false;
+      console.warn('[Cloud-524a A6b-pre] emptyTrash purge fehlgeschlagen:', err);
+    }
   }
-  return { purged };
+  return { purged: purgedIds.length, purgedIds, failed, secretMissing: failed > 0 && allSecretMissing };
 }
 
 // ── 1224c: Lesezeichen-Modus (Card 10.1 Modell b) ──────────────────────────
@@ -1918,26 +1959,6 @@ export async function createFileBookmark(
 
 // ── 1226a: Replica-Bookkeeping (Card 10.12) ────────────────────────────────
 
-export interface CloudFileReplica {
-  device_id: string;
-  status: 'cached' | 'dropped';
-  updated_at: string;
-  device_name: string | null;
-  online: boolean;
-}
-
-/** Liste der Geräte mit lokalem Cache der Datei, inkl. Online-Status. */
-export async function listFileReplicas(owner: string, fileId: string): Promise<CloudFileReplica[]> {
-  // Index-first für die MITGLIEDSCHAFT (welches Gerät hält die Datei) — die füllt
-  // sich über die A3-Meldungen (reportFileReplica) und den Geräte-Sync. Der
-  // Online-Status ist dagegen Laufzeit-Präsenz und liegt bewusst NICHT im Index
-  // (A1). 524a A6a: der Server hält die Replica-Liste nicht mehr — die
-  // Mitgliedschaft kommt allein aus dem lokalen Index (A3-Meldungen +
-  // Geräte-Sync), `online` bleibt mangels Server-Präsenz-Overlay `false`.
-  const local = readRecords<CloudIndexReplicaRecord>('replica').filter((r) => r.fileId === fileId);
-  return local.map((r) => ({ ...indexToReplica(r), online: false }));
-}
-
 /**
  * Meldet eigenen Cache-Status für eine Datei. 'cached' = Datei liegt jetzt
  * lokal im IndexedDB, 'dropped' = wurde wieder rausgeworfen (Quota / Modus-
@@ -2125,41 +2146,16 @@ export async function getFileVersions(
   owner: string,
   fileId: string,
 ): Promise<FileVersionsResponse> {
-  // Index-first: kennt der lokale Index die Datei, kommen Aktuell-Stand,
-  // alte Versionen und Retention aus dem Index (leere Versionsliste = es gibt
-  // schlicht keine alten Versionen, kein Backfill-Anlass).
+  // Index-only: current state, old versions and retention come from the local
+  // index (an empty version list means there simply are no old versions).
   const fileRec = readRecord<CloudIndexFileRecord>('file', fileId);
-  if (fileRec) {
-    const tags = (readTagMap().get(fileId) ?? []);
-    const current = indexToFile(fileRec, owner, tags);
-    const versions = readRecords<CloudIndexFileVersionRecord>('fileVersion')
-      .filter((v) => v.fileId === fileId)
-      .sort((a, b) => (Date.parse(b.archivedAt) || 0) - (Date.parse(a.archivedAt) || 0))
-      .map(indexToVersion);
-    return { file_id: fileId, current, versions, retention: retentionForIndex(fileRec) };
-  }
-  const res = await fetch(
-    `${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/versions`,
-    { headers: { 'x-aregoland-id': owner } },
-  );
-  const data = await jsonOrThrow(res, 'getFileVersions') as FileVersionsResponse;
-  // 366e: der `current`-Eintrag trägt den (verschlüsselten) Datei-Namen.
-  const current = await decryptCloudFileName(owner, data.current);
-  backfillFile(current);
-  for (const v of data.versions ?? []) {
-    internalSaveRecord('fileVersion', {
-      id: v.id,
-      updatedAt: v.archived_at || new Date(0).toISOString(),
-      fileId: v.file_id,
-      storageProvider: v.storage_provider,
-      storageKey: v.storage_key,
-      mimeType: v.mime_type,
-      sizeBytes: v.size_bytes,
-      createdAt: v.created_at,
-      archivedAt: v.archived_at,
-    });
-  }
-  return { ...data, current };
+  if (!fileRec) throw new Error('file_not_found');
+  const current = indexToFile(fileRec, owner, tagsForFile(fileId));
+  const versions = readRecords<CloudIndexFileVersionRecord>('fileVersion')
+    .filter((v) => v.fileId === fileId)
+    .sort((a, b) => (Date.parse(b.archivedAt) || 0) - (Date.parse(a.archivedAt) || 0))
+    .map(indexToVersion);
+  return { file_id: fileId, current, versions, retention: retentionForIndex(fileRec) };
 }
 
 export async function getFileVersionUploadUrl(
@@ -2168,22 +2164,32 @@ export async function getFileVersionUploadUrl(
   fileId: string,
   mimeType: string,
 ): Promise<VersionUploadUrlResponse> {
-  // 524a A6b-pre: direkt-seedbare Datei → version_id + Versions-storage_key lokal
-  // minten (kein Server-Aufruf). Sonst Server-Weg (onedrive), bis A6b.
+  void signingKey;
+  void mimeType;
+  // 524a A6b-pre: version_id + version storage_key minted locally. No server
+  // path since A6b.
   const seeded = seedFileVersionUploadLocally(owner, fileId);
   if (seeded) return seeded;
-  const timestamp = Date.now();
-  const canonical = `cloud-file-version-upload-url|${owner}|${fileId}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(
-    `${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/versions/upload-url`,
-    {
-      method: 'POST',
-      headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-      body: JSON.stringify({ owner, mime_type: mimeType, signature, timestamp }),
-    },
-  );
-  return await jsonOrThrow(res, 'getFileVersionUploadUrl') as VersionUploadUrlResponse;
+  const fileRec = readRecord<CloudIndexFileRecord>('file', fileId);
+  if (!fileRec) throw new Error('file_not_found');
+  throw noUploadPathError(fileRec.folderId);
+}
+
+/** Archive the file's current content (incl. its companion) as an old version. */
+function archiveCurrentContent(prev: CloudIndexFileRecord): void {
+  saveAndBroadcastRecord('fileVersion', stampUpdatedAt({
+    id: mintLocalVersionId(),
+    updatedAt: '',
+    fileId: prev.id,
+    storageProvider: prev.storageProvider,
+    storageKey: prev.storageKey,
+    mimeType: prev.mimeType,
+    sizeBytes: prev.sizeBytes,
+    createdAt: new Date(prev.createdAt || 0).toISOString(),
+    archivedAt: new Date().toISOString(),
+    previewStorageKey: prev.previewStorageKey ?? null,
+    previewProvider: prev.previewProvider ?? null,
+  }), 'add');
 }
 
 export async function commitFileVersion(
@@ -2196,72 +2202,32 @@ export async function commitFileVersion(
     mime_type: string;
     size_bytes: number;
     storage_provider?: string;
+    /** 2949: companion mirror image of the NEW content (null = none). */
+    preview_storage_key?: string | null;
+    preview_provider?: string | null;
   },
 ): Promise<CloudFile> {
+  void signingKey;
   const storageProvider = args.storage_provider ?? '';
-  // 524a A6b-pre: direkt-fähiger Anbieter → den bisherigen Aktuell-Stand lokal
-  // als alte Version archivieren (Versions-ID lokal minten — der Server tat das
-  // bisher) und die Datei auf den neuen Inhalt patchen. Kein Server-Commit.
-  if (isClientSideProvider(storageProvider)) {
-    const prev = readRecord<CloudIndexFileRecord>('file', args.file_id);
-    if (prev) {
-      const nowIso = new Date().toISOString();
-      saveAndBroadcastRecord('fileVersion', stampUpdatedAt({
-        id: mintLocalVersionId(),
-        updatedAt: '',
-        fileId: args.file_id,
-        storageProvider: prev.storageProvider,
-        storageKey: prev.storageKey,
-        mimeType: prev.mimeType,
-        sizeBytes: prev.sizeBytes,
-        createdAt: new Date(prev.createdAt || 0).toISOString(),
-        archivedAt: nowIso,
-      }), 'add');
-    }
-    patchFileIndex(args.file_id, {
-      storageKey: args.storage_key,
-      storageProvider,
-      mimeType: args.mime_type,
-      sizeBytes: args.size_bytes,
-    });
-    const updated = readRecord<CloudIndexFileRecord>('file', args.file_id);
-    return updated
-      ? indexToFile(updated, owner, readTagMap().get(args.file_id) ?? [])
-      : { ...(prev ? indexToFile(prev, owner, []) : ({} as CloudFile)), storage_key: args.storage_key, storage_provider: storageProvider };
-  }
-  const timestamp = Date.now();
-  const canonical = `cloud-file-version-commit|${owner}|${args.file_id}|${args.version_id}|${args.storage_key}|${storageProvider}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(
-    `${BASE}/user-cloud-file/${encodeURIComponent(args.file_id)}/versions/commit`,
-    {
-      method: 'POST',
-      headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-      body: JSON.stringify({
-        owner,
-        version_id: args.version_id,
-        storage_key: args.storage_key,
-        mime_type: args.mime_type,
-        size_bytes: args.size_bytes,
-        storage_provider: storageProvider,
-        signature,
-        timestamp,
-      }),
-    },
-  );
-  const data = await jsonOrThrow(res, 'commitFileVersion') as { file: CloudFile };
-  // A3: die AKTUELLE Datei zeigt jetzt auf den neuen Inhalt — Storage-Felder
-  // patchen (Name bleibt, Antwort trägt ihn verschlüsselt). Der archivierte
-  // Vorgänger bekommt server-seitig eine Versions-ID, die der Client hier nicht
-  // kennt; die Versionsliste reicht der A2-Backfill (getFileVersions) nach,
-  // solange der Server lebt (bis A6).
+  if (!isClientSideProvider(storageProvider)) throw new Error(`unsupported_provider:${storageProvider}`);
+  // 524a A6b-pre: archive the current content locally as an old version (id
+  // minted here) and patch the file onto the new content. No server commit.
+  const prev = readRecord<CloudIndexFileRecord>('file', args.file_id);
+  if (!prev) throw new Error('file_not_found');
+  archiveCurrentContent(prev);
+  // 2949: the file's companion is replaced too — otherwise every device kept
+  // showing the mirror image of the old content (the old one stays with the
+  // archived version and goes with its bytes).
   patchFileIndex(args.file_id, {
     storageKey: args.storage_key,
     storageProvider,
     mimeType: args.mime_type,
     sizeBytes: args.size_bytes,
+    previewStorageKey: args.preview_storage_key ?? null,
+    previewProvider: args.preview_storage_key ? (args.preview_provider ?? null) : null,
   });
-  return data.file;
+  const updated = readRecord<CloudIndexFileRecord>('file', args.file_id) ?? prev;
+  return indexToFile(updated, owner, tagsForFile(args.file_id));
 }
 
 export async function restoreFileVersion(
@@ -2270,62 +2236,27 @@ export async function restoreFileVersion(
   fileId: string,
   versionId: string,
 ): Promise<CloudFile> {
-  // 524a A6b-pre: direkt-fähige Datei → lokal wiederherstellen. Der bisherige
-  // Aktuell-Stand wird als alte Version archiviert, die gewählte Version wird
-  // Aktuell-Stand (und verlässt die Versionsliste). Kein Server-Aufruf.
-  const fileRecDirect = readRecord<CloudIndexFileRecord>('file', fileId);
-  if (fileRecDirect && isClientSideProvider(fileRecDirect.storageProvider)) {
-    const versionRec = readRecord<CloudIndexFileVersionRecord>('fileVersion', versionId);
-    if (versionRec) {
-      const nowIso = new Date().toISOString();
-      saveAndBroadcastRecord('fileVersion', stampUpdatedAt({
-        id: mintLocalVersionId(),
-        updatedAt: '',
-        fileId,
-        storageProvider: fileRecDirect.storageProvider,
-        storageKey: fileRecDirect.storageKey,
-        mimeType: fileRecDirect.mimeType,
-        sizeBytes: fileRecDirect.sizeBytes,
-        createdAt: new Date(fileRecDirect.createdAt || 0).toISOString(),
-        archivedAt: nowIso,
-      }), 'add');
-      patchFileIndex(fileId, {
-        storageKey: versionRec.storageKey,
-        storageProvider: versionRec.storageProvider,
-        mimeType: versionRec.mimeType,
-        sizeBytes: versionRec.sizeBytes,
-      });
-      removeAndBroadcastRecord('fileVersion', versionId);
-    }
-    const updated = readRecord<CloudIndexFileRecord>('file', fileId);
-    return updated ? indexToFile(updated, owner, readTagMap().get(fileId) ?? []) : indexToFile(fileRecDirect, owner, []);
-  }
-  const timestamp = Date.now();
-  const canonical = `cloud-file-version-restore|${owner}|${fileId}|${versionId}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(
-    `${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/versions/${encodeURIComponent(versionId)}/restore`,
-    {
-      method: 'POST',
-      headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-      body: JSON.stringify({ owner, signature, timestamp }),
-    },
-  );
-  const data = await jsonOrThrow(res, 'restoreFileVersion') as { file: CloudFile };
-  // A3: aktuelle Datei zeigt jetzt auf den Inhalt der wiederhergestellten Version
-  // — deren Storage-Felder aus dem Index übernehmen, falls bekannt. Die
-  // Neu-Sortierung der Versionsliste (der bisherige Aktuell-Stand wird
-  // archiviert) reicht der A2-Backfill nach, solange der Server lebt (bis A6).
+  void signingKey;
+  // 524a A6b-pre: restore locally. The current content is archived as an old
+  // version, the chosen version becomes the current content (and leaves the
+  // version list). 2949: its companion comes along (null for versions archived
+  // before 2949 — the screen then makes a fresh one from the full image).
+  const fileRec = readRecord<CloudIndexFileRecord>('file', fileId);
+  if (!fileRec) throw new Error('file_not_found');
   const versionRec = readRecord<CloudIndexFileVersionRecord>('fileVersion', versionId);
-  if (versionRec) {
-    patchFileIndex(fileId, {
-      storageKey: versionRec.storageKey,
-      storageProvider: versionRec.storageProvider,
-      mimeType: versionRec.mimeType,
-      sizeBytes: versionRec.sizeBytes,
-    });
-  }
-  return data.file;
+  if (!versionRec || versionRec.fileId !== fileId) throw new Error('version_not_found');
+  archiveCurrentContent(fileRec);
+  patchFileIndex(fileId, {
+    storageKey: versionRec.storageKey,
+    storageProvider: versionRec.storageProvider,
+    mimeType: versionRec.mimeType,
+    sizeBytes: versionRec.sizeBytes,
+    previewStorageKey: versionRec.previewStorageKey ?? null,
+    previewProvider: versionRec.previewStorageKey ? (versionRec.previewProvider ?? null) : null,
+  });
+  removeAndBroadcastRecord('fileVersion', versionId);
+  const updated = readRecord<CloudIndexFileRecord>('file', fileId) ?? fileRec;
+  return indexToFile(updated, owner, tagsForFile(fileId));
 }
 
 export async function deleteFileVersion(
@@ -2334,39 +2265,27 @@ export async function deleteFileVersion(
   fileId: string,
   versionId: string,
 ): Promise<void> {
-  // 524a A6b-pre: direkt-fähige alte Version → die Bytes selbst beim Anbieter
-  // löschen (adapter.delete) statt über den Server-Proxy, dann den Index-Record
-  // entfernen. Sonst Server-Weg (onedrive), bis A6b.
+  void signingKey;
+  void owner;
+  // 524a A6b-pre: delete the old version's bytes (and its companion) at the
+  // provider, then the record. Without a secret on this device the record
+  // STAYS (no orphaned bytes); a real error propagates and the record stays
+  // for a retry. 2949: a key the current content or another version still
+  // points at is not deleted.
   const versionRec = readRecord<CloudIndexFileVersionRecord>('fileVersion', versionId);
-  if (versionRec && isClientSideProvider(versionRec.storageProvider)) {
-    const fileRec = readRecord<CloudIndexFileRecord>('file', fileId);
-    const adapter = fileRec ? buildFolderDirectAdapterByProvider(fileRec.folderId, versionRec.storageProvider) : null;
-    // Ohne Geheimnis auf diesem Gerät die Bytes nicht löschbar → Record NICHT
-    // entfernen (sonst verwaiste Bytes ohne Referenz). adapter.delete toleriert
-    // 404; ein echter Fehler propagiert, der Versions-Record bleibt für Retry.
-    if (adapter) {
-      await adapter.delete(versionRec.storageKey);
-    } else if (fileRec && versionRec.storageProvider === 'aregoland-desktop') {
-      await deleteDesktopCloudKeys(fileRec.folderId, [versionRec.storageKey]);
-    } else {
-      throw new Error('delete_version_secret_missing');
-    }
-    removeAndBroadcastRecord('fileVersion', versionId);
-    return;
+  if (!versionRec) return; // already gone
+  const fileRec = readRecord<CloudIndexFileRecord>('file', fileId);
+  if (!fileRec) throw new Error('file_not_found');
+  const groups = groupKeysByProvider([
+    { provider: versionRec.storageProvider, key: versionRec.storageKey },
+    { provider: versionRec.previewProvider, key: versionRec.previewStorageKey },
+  ], new Set(), new Set([versionId]));
+  try {
+    for (const [provider, keys] of groups) await deleteProviderKeys(fileRec.folderId, provider, keys);
+  } catch (err) {
+    if (err instanceof Error && err.message === 'purge_secret_missing') throw new Error('delete_version_secret_missing');
+    throw err;
   }
-  const timestamp = Date.now();
-  const canonical = `cloud-file-version-delete|${owner}|${fileId}|${versionId}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(
-    `${BASE}/user-cloud-file/${encodeURIComponent(fileId)}/versions/${encodeURIComponent(versionId)}`,
-    {
-      method: 'DELETE',
-      headers: { ...JSON_HEADERS, 'x-aregoland-id': owner },
-      body: JSON.stringify({ owner, signature, timestamp }),
-    },
-  );
-  await jsonOrThrow(res, 'deleteFileVersion');
-  // A3: alte Version aus dem Index entfernen + Lösch-Notiz broadcasten.
   removeAndBroadcastRecord('fileVersion', versionId);
 }
 

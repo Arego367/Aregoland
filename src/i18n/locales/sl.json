@@ -2719,7 +2719,6 @@
       "emptyAllResult_other": "Dokončno izbrisanih datotek: {{count}}.",
       "emptyAllFailed": "Praznjenje koša ni uspelo."
     },
-    "replicasOffline": "Ta datoteka je samo na: {{devices}} — trenutno nobena od njih ni online.",
     "noReachableSource": "Te datoteke trenutno ni mogoče odpreti — nobeno mesto shrambe ni dosegljivo online.",
     "crossOwnerSecretMissing": "Ta prejeta datoteka je v tvojem lastnem oblaku, vendar dostop do nje na tej napravi še ni nastavljen. Odpri jo na napravi, na kateri si nastavil svoj oblak.",
     "desktopOffline": "Tvoj računalniški oblak je trenutno offline. Takoj ko bo spet online, lahko nalaganje znova zaženeš.",

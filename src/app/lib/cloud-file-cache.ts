@@ -7,7 +7,13 @@
  * Download-Pfad zuerst den Cache, dann die existierende Cloud-Provider-Kette.
  *
  * Layout: IDB-DB `aregoland-cloud-file-cache` mit Object-Store `files`,
- * Key = Datei-ID, Value = { fileId, blob, sizeBytes, mimeType, storedAt }.
+ * Key = Datei-ID, Value = { fileId, blob, sizeBytes, mimeType, storedAt, storageKey? }.
+ *
+ * 2949: `storageKey` names the content the blob belongs to. A new version or a
+ * restore on ANOTHER device keeps the file id but points the record at other
+ * bytes; a reader that passes the record's current key then gets `null` for
+ * the outdated blob instead of showing the old content. Entries written before
+ * 2949 carry no key and are taken as they are (nothing to compare against).
  *
  * Cache-Eviction bleibt YAGNI bis Speicher voll — Browser haben eine eigene
  * LRU-artige Quota-Verwaltung, und beim Quota-Fehler räumt der Caller den
@@ -32,6 +38,8 @@ interface CacheEntry {
   sizeBytes: number;
   mimeType: string;
   storedAt: string;
+  /** Storage key of the content this blob is (2949); absent on older entries. */
+  storageKey?: string;
 }
 
 function openDb(): Promise<IDBDatabase> {
@@ -77,7 +85,7 @@ function getOwner(): string | null {
  * Schreibt einen verschlüsselten Datei-Blob in den lokalen Cache. Wirft bei
  * Quota-Fehler — der Caller fängt das ab und meldet 'dropped' an den Server.
  */
-export async function putCachedFile(fileId: string, blob: Blob, mimeType: string): Promise<void> {
+export async function putCachedFile(fileId: string, blob: Blob, mimeType: string, storageKey?: string): Promise<void> {
   const owner = getOwner();
   if (!owner) return;
   // Speicher-Limit (851, Stufe 1): Ist der Platz am gesetzten Limit, wird diese
@@ -98,6 +106,7 @@ export async function putCachedFile(fileId: string, blob: Blob, mimeType: string
       sizeBytes: blob.size,
       mimeType,
       storedAt: new Date().toISOString(),
+      ...(storageKey ? { storageKey } : {}),
     };
     tx.objectStore(STORE).put(entry);
     await txDone(tx);
@@ -106,11 +115,16 @@ export async function putCachedFile(fileId: string, blob: Blob, mimeType: string
   }
 }
 
-/** Holt einen Blob aus dem Cache, oder null. */
-export async function getCachedFile(fileId: string): Promise<Blob | null> {
+/**
+ * Holt einen Blob aus dem Cache, oder null. With `storageKey` (the record's
+ * current content key) an entry cached for other content counts as a miss and
+ * is dropped (2949: stale blob after a new version/restore on another device).
+ */
+export async function getCachedFile(fileId: string, storageKey?: string): Promise<Blob | null> {
   const owner = getOwner();
   if (!owner) return null;
   const db = await openDb();
+  let stale = false;
   try {
     return await new Promise<Blob | null>((resolve, reject) => {
       const tx = db.transaction(STORE, 'readonly');
@@ -121,12 +135,18 @@ export async function getCachedFile(fileId: string): Promise<Blob | null> {
           resolve(null);
           return;
         }
+        if (storageKey && entry.storageKey && entry.storageKey !== storageKey) {
+          stale = true;
+          resolve(null);
+          return;
+        }
         resolve(entry.blob);
       };
       req.onerror = () => reject(req.error ?? new Error('cache_get_failed'));
     });
   } finally {
     db.close();
+    if (stale) void dropCachedFile(fileId).catch(() => {});
   }
 }
 
@@ -188,34 +208,6 @@ export async function clearOwnCache(): Promise<number> {
         }
       };
       req.onerror = () => reject(req.error ?? new Error('cache_clear_failed'));
-    });
-  } finally {
-    db.close();
-  }
-}
-
-/** IDs aller lokal gecachten Dateien des aktuellen Owners. */
-export async function listCachedFileIds(): Promise<string[]> {
-  const owner = getOwner();
-  if (!owner) return [];
-  const db = await openDb();
-  try {
-    return await new Promise<string[]>((resolve, reject) => {
-      const tx = db.transaction(STORE, 'readonly');
-      const store = tx.objectStore(STORE);
-      const index = store.index('owner');
-      const req = index.openKeyCursor(IDBKeyRange.only(owner));
-      const ids: string[] = [];
-      req.onsuccess = () => {
-        const cursor = req.result;
-        if (cursor) {
-          ids.push(String(cursor.primaryKey));
-          cursor.continue();
-        } else {
-          resolve(ids);
-        }
-      };
-      req.onerror = () => reject(req.error ?? new Error('cache_list_failed'));
     });
   } finally {
     db.close();
