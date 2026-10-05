@@ -5,7 +5,7 @@ import { stableBoundingBox } from './stable-box';
  * Die Geburtstags-Sektion im Profil (4 People Module.md 4.66), am echt
  * gerenderten `ProfileScreen`.
  *
- * Geprüft wird, was der Unit-Test (tests/birthday.smoke.mjs) NICHT sehen kann:
+ * Geprüft wird, was ein Unit-Test (der Smoke dazu fiel im Schnitt 2870a69d) NICHT sehen kann:
  * dass die freie Auswahl auch bedienbar ankommt. Der Auslöser (Support #87) war
  * „sieht schön aus, aber etwas verwirrend" — die Sektion muss also lesbar sein
  * und darf nichts wirkungslos anbieten:

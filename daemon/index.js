@@ -19,7 +19,7 @@
 // Der Daemon ist dabei nur die Steuer-Ebene: er stellt die SFU-Zugangs-Token
 // aus (Eigenbau, livekit-token.js) und meldet die SFU-Adresse beim Pairing.
 
-import { loadConfig } from './config.js';
+import { loadConfig, LIVEKIT_SECRET_MIN_LENGTH } from './config.js';
 import { loadOrCreateIdentity } from './identity.js';
 import { openDaemonStore } from './store.js';
 import { runPairing } from './pairing.js';
@@ -60,6 +60,9 @@ async function main() {
 
   if (cfg.livekit) {
     log(`[daemon] SFU aktiv — LiveKit-URL ${cfg.livekit.url}, Mesh→SFU ab ${cfg.livekit.sfuThreshold} Teilnehmern`);
+    if (cfg.livekit.apiSecret.length < LIVEKIT_SECRET_MIN_LENGTH) {
+      log(`[daemon] WARNING: LIVEKIT_API_SECRET is shorter than ${LIVEKIT_SECRET_MIN_LENGTH} characters — anyone who guesses it can mint SFU tokens; replace it (openssl rand -base64 32)`);
+    }
   }
 
   const handlers = createHandlers({ store, storage, log, livekit: cfg.livekit });

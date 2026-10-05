@@ -28,10 +28,20 @@ neuer Web-Stand kommt über den signierten OTA-Weg, nicht per Live-Nachladen.
   minisign-Signatur; serviert wird es ab dem nächsten Start (`src-tauri/src/ota_assets.rs`
   pinnt die laufende Sitzung). Die Hülle selbst aktualisiert der Play Store bzw. der
   Desktop-Selbst-Updater.
+  2912y: the manifest is still unsigned, so the downloader refuses rollbacks on its own: a
+  bundle must be signed LATER (signed `timestamp:` in the minisign trusted comment) than the
+  last one this device activated (`ota-bundle/signed-floor`), or than the embedded bundle's
+  commit time minus one day; its `build-commit.txt` must match the manifest's `buildCommit`.
+  An intended rollback deploy therefore needs a fresh signature. Requests have timeouts, the
+  bundle is capped at 200 MiB, and pruning never deletes the folder the session runs from.
+- **Release scripts and TLS (2912y):** `release.sh` / `android-release.sh` call the Forgejo
+  API with certificate checking on (no `curl -k`). If `FORGEJO_BASE` ever points at an
+  endpoint with its own CA, put `FORGEJO_CACERT=/path/to/ca.pem` into `secrets/forgejo.env`
+  — the scripts pin it with `--cacert` instead of skipping the check.
 
 ## Lokaler Build
 
-Voraussetzungen: Node 20+, pnpm, Rust stable + cargo, Tauri-CLI (`cargo install tauri-cli --version "^2"`).
+Voraussetzungen: Node 22.23.2 (fest gepinnt: `.nvmrc`, `toolchain.lock`, `REPRODUCE.md`), pnpm, Rust stable + cargo, Tauri-CLI (`cargo install tauri-cli --version "^2"`).
 
 ```bash
 cd /pfad/zu/aregoland
@@ -83,33 +93,45 @@ cargo tauri android build --apk --debug        # Debug-APK (Sideload-Test)
 
 ## CI-Builds
 
-Forgejo-Action `.forgejo/workflows/desktop-release.yml` baut auf Tag `desktop-v*`
-(oder manuell via `workflow_dispatch`) die Installer und hängt sie samt
-`SHA256SUMS` ans Forgejo-Release. Der eigentliche Build läuft per SSH auf dem
-Aregoland-Server (`desktop/release.sh`).
+Jede Fassung hat ihre eigene Zahl in `versions.json` im Repo-Wurzelordner
+(`android`, `windows`, `linux`, Schema `0.0.<n>`, Deckblatt 1003) — das ist die
+einzige Versions-Quelle; die Release-Skripte schreiben sie nur für den Bau
+ephemer in `tauri.conf.json` und stellen die Datei danach wieder her. Die Tags
+heißen `windows-v0.0.<n>`, `linux-v0.0.<n>` und `android-v0.0.<n>`.
+
+Forgejo-Action `.forgejo/workflows/desktop-release.yml` baut manuell via
+`workflow_dispatch` oder auf einen Tag `windows-v*` die Windows-Installer
+(Linux baut seit 2650w `.forgejo/workflows/linux.yml` auf eigenem Konto) und hängt sie samt `SHA256SUMS` ans Forgejo-Release. Der eigentliche
+Build läuft per SSH auf dem Bau-Server (`desktop/release.sh`). `release.sh`
+nimmt **kein Tag-Argument** mehr (ein altes `./release.sh desktop-v0.0.48`
+bricht ab); die Plattformen wählt `DESKTOP_PLATFORMS`, die Zahl kommt aus
+`versions.json`, und Tag + Release legt das Skript selbst über die Forgejo-API an.
 
 **Android:** `.forgejo/workflows/android-release.yml` baut auf Tag
 `android-v*` (oder `workflow_dispatch` mit `version_code`-Eingabe)
 signiertes AAB **und** APK (`AREGOLAND_ANDROID_FORMATS=aab,apk`) und hängt sie
 samt `SHA256SUMS` ans Forgejo-Release. Build per SSH auf dem Bau-Server über
 `desktop/android-release.sh`: setzt `versionCode`/`versionName` in
-`tauri.android.conf.json` bzw. `tauri.conf.json` (versionName aus dem Tag),
+`tauri.android.conf.json` bzw. `tauri.conf.json` (versionName aus
+`versions.json` → `.android`; ein Tag, der eine andere Zahl nennt, bricht ab),
 baut das Web-Bundle (`vite build → dist/`) für die eingebettete Hülle, erzeugt
 `gen/android` frisch, baut das Icon-Set, injiziert die Release-Signierung
 (Keystore aus `secrets/keystore.env`) ins generierte `app/build.gradle.kts` und
 lädt die Artefakte hoch. Danach lädt derselbe Lauf das AAB automatisch in den
 Play-Track `internal` (Dienstkonto `secrets/play-service-account.json`, Aufgabe
 658/659; fehlt der Schlüssel, wird sauber übersprungen). Angestoßen wird ein
-Release über `desktop/android-next-release.sh` (nächster `0.0.x`-Tag +
-versionCode +1). Einziger Android-Build-Workflow ist
+Release über `desktop/android-next-release.sh`: hebt `.android` in
+`versions.json` und den versionCode um +1, committet beides auf
+`release/android-v0.0.<n>`; der Tag `android-v0.0.<n>` entsteht erst, wenn der
+Commit auf `main` ist. Einziger Android-Build-Workflow ist
 `android-release.yml`; die frühere Kotlin-Eigenbau-Hülle samt ihrer
 Workflows ist entfernt (Aufgabe 508p).
 
 `DESKTOP_PLATFORMS` wählt die Plattformen (Komma-Liste aus `windows`, `linux`).
 Der Skript-Default ist `windows`; die beiden CI-Workflows (`desktop-release.yml`
-und `desktop-autobuild.yml`) rufen `release.sh` aber mit
-`DESKTOP_PLATFORMS=windows,linux` auf — seit Aufgabe 497b wird Linux offiziell
-mitgebaut und im Download-Tab angeboten. Windows-Installer (`*-setup.exe`, NSIS)
+und `desktop-autobuild.yml`) rufen `release.sh` seit 2650w nur noch mit
+`DESKTOP_PLATFORMS=windows` auf — Linux (seit 497b im Download-Tab) baut
+`linux.yml` (2912z). Windows-Installer (`*-setup.exe`, NSIS)
 werden via `cargo-xwin` aus Linux cross-kompiliert; die Linux-Bundles (`.deb` +
 `.AppImage`) baut der Server nativ (Build-Pakete siehe `release.sh`-Kopf). MSI/WiX
 (braucht Wine) bleibt ausgelassen.
@@ -121,14 +143,15 @@ will, ersetzt nur diese eine Quell-PNG — das vollständige Set (`icon.ico`/`ic
 
 ### Auto-Release bei Desktop-Änderung (Aufgabe 493q)
 
-Regel für den Developer: **Bei jeder Desktop-Änderung die Version in
-`src-tauri/tauri.conf.json` um +1 heben** (und `src-tauri/Cargo.toml` mitziehen).
-Sobald die Änderung auf `main` ist, baut `.forgejo/workflows/desktop-autobuild.yml`
-automatisch: Es liest die Version, prüft per Forgejo-API, ob für `desktop-v<version>`
-schon ein Release existiert, und ruft bei einer NEUEN Version `desktop/release.sh
-desktop-v<version>` auf — derselbe signierte Build wie ein Tag-Release. Ohne
-Versions-Bump (z.B. reine Doku-Änderung unter `desktop/`) existiert das Release
-schon und es wird nichts gebaut. So baut sich „nur wenn etwas geändert werden muss"
+Regel für den Developer: **Bei einer Desktop-Änderung in `versions.json` die Zahl
+der Fassung um +1 heben, für die es etwas Neues gibt** (`windows` und/oder
+`linux` — jede Fassung zählt für sich). Sobald die Änderung auf `main` ist, baut
+`.forgejo/workflows/desktop-autobuild.yml` automatisch: Es liest je Fassung die
+Zahl aus `versions.json`, prüft per Forgejo-API, ob das Release
+`windows-v0.0.<n>` bzw. `linux-v0.0.<n>` schon existiert, und ruft für die
+fehlenden `DESKTOP_PLATFORMS=<liste> desktop/release.sh` auf — derselbe signierte
+Build wie ein Tag-Release. Ohne Versions-Bump (z.B. reine Doku-Änderung unter
+`desktop/`) existieren die Releases schon und es wird nichts gebaut. So baut sich „nur wenn etwas geändert werden muss"
 von selbst. Scheitert der Auto-Build, legt der Workflow ein Forgejo-Issue an (wird
 zur Developer-Aufgabe) — kein stilles Scheitern. Der installierte Selbst-Updater
 zieht das neue Release beim nächsten Start.

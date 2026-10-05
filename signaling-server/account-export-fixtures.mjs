@@ -134,8 +134,10 @@ export const EXPORT_FIXTURES = {
     markeIn: 'reply_text',
     // 2729x — the ticket id is a random primary key; the mark goes into the
     // reply, an exported column.
-    anlegen: (db, k) => db.prepare(`INSERT INTO support_tickets (ticket, al_id, created_at, reply_text, answered_at)
-      VALUES (?, ?, ?, ?, ?)`).run(randomBytes(16).toString('hex'), k.alId, Date.now(), k.marke, Date.now()),
+    // 2912ab: owned by the sending device (`device_id`), the AL-ID is only the
+    // one it was written under.
+    anlegen: (db, k) => db.prepare(`INSERT INTO support_tickets (ticket, al_id, device_id, created_at, reply_text, answered_at)
+      VALUES (?, ?, ?, ?, ?, ?)`).run(randomBytes(16).toString('hex'), k.alId, k.geraet, Date.now(), k.marke, Date.now()),
   },
   al_id_exemptions: {
     markeIn: 'note',

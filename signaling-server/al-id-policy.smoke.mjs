@@ -1055,10 +1055,11 @@ try {
       '20 NOTRUF bleibt gesperrt, auch mit Freibrief');
     assertEq(err(normalizeOpenVoucherWish('POLIZEI', { ...st('5+'), ...allesFrei })), 'blocked',
       '20 POLIZEI genauso');
-    // Gegenprobe: ein bloß reservierter Name geht mit Freibrief sehr wohl — sonst
-    // wäre der Freibrief für den offenen Weg gar nicht da.
-    assertEq(alId(normalizeOpenVoucherWish('TEAMS', { ...st('5+'), ...allesFrei })), 'AL-ST26-TEAMS',
-      '20 ein reservierter Name geht mit Freibrief');
+    // 2912ab: and on the open path no Freibrief counts at all — the buyer types
+    // the number, and a registered name must not go to whoever types it first.
+    // (It reaches its holder by a FIXED voucher.)
+    assertEq(err(normalizeOpenVoucherWish('TEAMS', { ...st('5+'), ...allesFrei })), 'blocked',
+      '20 ein reservierter Name bleibt auf dem offenen Weg gesperrt, auch mit Freibrief');
 
     // ── Form ──────────────────────────────────────────────────────────────
     assertEq(err(normalizeOpenVoucherWish('-abcd', st('5+'))), 'invalid', '20 Bindestrich am Anfang → ab');

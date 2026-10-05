@@ -205,7 +205,7 @@ test.describe('Webseite-Sektion — das Bearbeiten-Blatt (1435)', () => {
     // UStG") — darunter gelesen stünde sie schief. Das FELD heißt darum
     // „Umsatzsteuer"; in der Hilfszeile darf die Nummer weiter vorkommen, sie
     // ist ja der andere gültige Fall. Dieselbe Überschrift auf der
-    // öffentlichen Seite prüft `public-space-seite.spec.ts`.
+    // öffentlichen Seite prüfte eine Spec, die der Schnitt 2870a69d gelöscht hat.
     await expect(blatt.getByLabel('USt-IdNr.')).toHaveCount(0);
 
     // Und die Pflichtangaben stehen vorgefüllt drin: solange der Gründer das

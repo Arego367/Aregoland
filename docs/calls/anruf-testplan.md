@@ -52,8 +52,9 @@ Bricht die WebRTC-Verbindung, waehrend die Signaling-Leitung offen bleibt (Netz-
 Pfadwechsel, Mobilfunk), holt nur die Wiederbelebungs-Treppe sie zurueck. Steht sie
 nicht, klingelt kein Anruf und kommt keine Nachricht an — und zwar STILL, beide Seiten
 zeigen sich weiter als online. Zwei Netze:
-- `tests/renegotiate-ladder.smoke.mjs` — der TAKT (`src/app/lib/renegotiate-ladder.ts`)
-  ueber 24 h simulierter Zeit: die Treppe hoert nie auf, und sie haemmert nicht.
+- der TAKT (`src/app/lib/renegotiate-ladder.ts`) ueber 24 h simulierter Zeit — die
+  Treppe hoert nie auf, und sie haemmert nicht — hatte einen eigenen Smoke; der Schnitt
+  2870a69d hat ihn geloescht.
 - `tests/p2p-renegotiate.spec.ts` — dass der P2PManager diesen Takt an ECHTEN
   Verbindungen abfaehrt (zwei Browser-Kontexte, echter Signaling-Server, echtes WebRTC):
   Kanal-Abbruch heilt sich selbst und die gestaute Nachricht kommt an, beide Rollen
@@ -170,7 +171,7 @@ Selten, nur wenn Tester + Automat schon gruen sind:
 ## Code-Anker
 - **Test (Smoke):** `tests/call-e2e.spec.ts`
 - **Test (Zwei-Kontext, echter Server):** `tests/call-2ctx-e2e.spec.ts`
-- **Test (Wiederbelebung):** `tests/renegotiate-ladder.smoke.mjs`, `tests/p2p-renegotiate.spec.ts`
+- **Test (Wiederbelebung):** `tests/p2p-renegotiate.spec.ts`
 - **Wiederbelebungs-Takt:** `src/app/lib/renegotiate-ladder.ts` (Timer: `p2p-manager.ts`
   → `scheduleRenegotiate`/`armRenegotiateCleanup`)
 - **CI:** `.forgejo/workflows/call-tests.yml`

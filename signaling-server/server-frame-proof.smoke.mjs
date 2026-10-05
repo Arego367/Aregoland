@@ -35,7 +35,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { createHmac, randomBytes, webcrypto } from 'crypto';
 import { WebSocket } from './websocket-client.js';
-import { makeIdentity, makeChildIdentity, signChildLink, signWsAuth } from './test-child-identity.mjs';
+import { makeIdentity, makeChildIdentity, signChildLink, signWsAuth, signChildSettings } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -263,6 +263,9 @@ try {
   // ── D: self edit, removed endpoint ─────────────────────────────────────
   console.log('— D child_profile_self_edit');
   {
+    // 2912v: the server honours the guardian's nickname switch — open it first.
+    const opened = await post('/child-settings', await signChildSettings(guardian, kid.id, { nickname_self_edit: true }));
+    check('D0 setup: guardian lets the child edit its nickname', opened.status === 200, `status ${opened.status}`);
     const mg = G.mark();
     C.send({ type: 'child_profile_self_edit', profile: { nickname: 'Lini' } });
     await sleep(400);

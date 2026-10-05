@@ -519,6 +519,17 @@ db.run(`INSERT OR REPLACE INTO eudi_identity_link (eudi_hash, device_id, is_sepa
     `K9 ununterscheidbar: jede Lage antwortet dem Fremden gleich (${[...bilder].join(' | ')})`);
   expect(!Object.values(antworten).some((a) => a.includes('channel_access_denied')),
     'K9 kein `channel_access_denied` an einen Fremden — weder Existenz noch Mitgliedschaft');
+  // 2912v: the "old envelope" — no sender, no house — was an anonymous relay
+  // to any online id. Since 2945 it is refused for the missing house (400) and
+  // delivers nothing.
+  {
+    const r = await fetch(`${BASE}/space-sender-key-share`, {
+      method: 'POST', headers: JSON_H,
+      body: JSON.stringify({ target_user_id: mitglied.id, payload: { signal_message: 'ANON' } }),
+    });
+    const bild = `${r.status} ${await r.text()}`;
+    expect(r.status === 400, `K9 Alt-Umschlag ohne Absender und Haus wird abgewiesen (${bild})`);
+  }
   const beiZiel = await zaun(ziel, seit);
   expect(beiZiel.filter((m) => m.type === 'space_sender_key_share').length === 1,
     'K9 die Umschläge des Fremden kommen beim Mitglied nicht an (nur der eine erlaubte)');

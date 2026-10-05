@@ -227,16 +227,22 @@ async function run() {
       assertEq(pushes, 1, 'pushes');
     });
 
+    // 2912v: /push/call answers EVERY caller the same `{ ok: true }` before it
+    // asks anything about the target (the 1763 pattern) — no `reason`, no
+    // `pushed`. What counts is what arrives at the push endpoint.
+    let callAnswerBlocked = null;
     await check('Anruf-Weckruf: der Gesperrte klingelt nicht mehr durch', async () => {
-      const { status, data } = await callPush(blocked, victim.id);
+      const { status, data, pushes } = await pushesWithin(() => callPush(blocked, victim.id));
       assertEq(status, 200, 'status');
-      assertEq(data.reason, 'no_tokens', 'reason');
+      assertEq(pushes, 0, 'pushes');
+      callAnswerBlocked = JSON.stringify(data);
     });
 
-    await check('Anruf-Weckruf: der Unbeteiligte schon', async () => {
-      const { status, data } = await callPush(mallory, victim.id);
+    await check('Anruf-Weckruf: der Unbeteiligte schon — mit derselben Antwort', async () => {
+      const { status, data, pushes } = await pushesWithin(() => callPush(mallory, victim.id));
       assertEq(status, 200, 'status');
-      assertEq(data.reason, undefined, 'reason');
+      assertEq(pushes, 1, 'pushes');
+      assertEq(JSON.stringify(data), callAnswerBlocked, 'same answer as for the blocked caller');
     });
 
     await check('Der Selbst-Test an das EIGENE Gerät läuft weiter (er kann keine Sperre treffen)', async () => {

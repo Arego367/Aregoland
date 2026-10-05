@@ -31,6 +31,9 @@
 #   sudo aregoland-nest-pair                                  (Terminal)
 #   sudo aregoland-nest-pair --code-a-file /run/nest-code-a   (ohne Terminal)
 #
+# Das Bundle wird vor dem Entpacken gegen nest-bundle.tar.gz.sha256 (liegt daneben,
+# scripts/publish-nest-installer.sh) geprüft; passt es nicht, bricht der Installer ab.
+#
 # Eigenbau: reine Shell + systemd + Node — kein Fremd-Installer. Node ist die
 # Laufzeit-Plattform (keine Wahl-Abhängigkeit); die zwei Laufzeit-Bibliotheken
 # des Nests (ws, better-sqlite3, beide von Aras freigegeben) holt `npm install`.
@@ -41,6 +44,8 @@ set -euo pipefail
 SERVER_URL="https://app.aregoland.eu"
 WS_URL="wss://app.aregoland.eu/ws-signal"
 BUNDLE_URL="https://aregoland.eu/nest/nest-bundle.tar.gz"
+# SHA-256 des Bundles, vom Deploy daneben gelegt (scripts/publish-nest-installer.sh).
+BUNDLE_SHA_URL="$BUNDLE_URL.sha256"
 NEST_USER="aregoland-nest"
 APPDIR="/opt/aregoland-nest"
 DATADIR="/var/lib/aregoland-nest"
@@ -87,6 +92,9 @@ ensure_pkgs() {
   esac
 }
 ensure_pkgs curl tar
+# sha256sum (coreutils) prüft das Bundle vor dem Entpacken — ist auf jedem
+# gängigen System da; fehlt es, lieber abbrechen als ungeprüft entpacken.
+command -v sha256sum >/dev/null 2>&1 || { say "sha256sum fehlt (Paket coreutils) — bitte nachinstallieren und erneut starten."; exit 1; }
 
 # ── 2. Node 22+ sicherstellen (Laufzeit-Plattform) ───────────────────────────
 node_ok() {
@@ -115,9 +123,30 @@ say "Node: $(node -v)"
 
 # ── 3. Nest-Programm laden (öffentliches Bundle, kein Repo) ──────────────────
 say "Lade das Nest-Programm von $BUNDLE_URL …"
-TMP_TAR="$(mktemp)"
-trap 'rm -f "$TMP_TAR"' EXIT
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "$TMP_DIR"' EXIT
+TMP_TAR="$TMP_DIR/nest-bundle.tar.gz"
 curl -fsSL "$BUNDLE_URL" -o "$TMP_TAR" || { say "Download fehlgeschlagen — $BUNDLE_URL nicht erreichbar."; exit 1; }
+curl -fsSL "$BUNDLE_SHA_URL" -o "$TMP_DIR/nest-bundle.tar.gz.sha256" \
+  || { say "Prüfsumme nicht ladbar — $BUNDLE_SHA_URL nicht erreichbar. Abbruch, nichts installiert."; exit 1; }
+
+# Bundle gegen die veröffentlichte SHA-256 prüfen, BEVOR irgendetwas als root
+# entpackt wird. Weicht sie ab (abgerissener Download, veralteter Cache, falsches
+# Bundle), wird abgebrochen — der laufende Dienst bleibt unangetastet.
+EXPECTED_SHA=""
+read -r EXPECTED_SHA _ < "$TMP_DIR/nest-bundle.tar.gz.sha256" || true
+if [[ ! "$EXPECTED_SHA" =~ ^[0-9a-f]{64}$ ]]; then
+  say "Prüfsumme unter $BUNDLE_SHA_URL ist unlesbar. Abbruch, nichts installiert."; exit 1
+fi
+if ! ( cd "$TMP_DIR" && echo "$EXPECTED_SHA  nest-bundle.tar.gz" | sha256sum -c --status - ); then
+  say "Das geladene Bundle passt NICHT zur veröffentlichten Prüfsumme — Abbruch, nichts installiert."
+  say "  erwartet: $EXPECTED_SHA"
+  read -r GOT_SHA _ < <(sha256sum "$TMP_TAR") || true
+  say "  geladen:  ${GOT_SHA:-?}"
+  say "  Später erneut versuchen; bleibt es so, bitte melden."
+  exit 1
+fi
+say "Bundle geprüft (SHA-256 $EXPECTED_SHA)."
 
 # Laufenden Dienst vorm Überschreiben stoppen (sauberes Re-Install/Update).
 systemctl stop "$SERVICE_NAME" 2>/dev/null || true

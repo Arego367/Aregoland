@@ -177,6 +177,13 @@ Diese Namen bekommt niemand, auch kein nachgewiesener Träger (R3).`);
   const nowIso = new Date().toISOString();
   db.run('BEGIN IMMEDIATE');
   try {
+    // 2912ab: asked again under the write lock — the running server may have
+    // given the number away since the check above.
+    if (heldExactly(db, alId)) {
+      db.run('ROLLBACK');
+      console.error(`Abgelehnt: ${alId} gehört schon jemandem.`);
+      return 1;
+    }
     // `seq = 0` heißt „nicht aus dem Zähler" — wie beim Wunsch und beim
     // Gutschein. Der Zähler selbst lernt nichts dazu: er fragt bei jedem Zug
     // ohnehin „schon belegt?" und findet die Zeile dann hier.
@@ -263,7 +270,10 @@ Auf dem Server läuft das Skript im Container, der DB_PATH schon gesetzt hat:
   db.run(ASSIGNMENT_DDL);
   if (command === 'set') {
     const trotzAehnlich = rest.includes(TROTZ_AEHNLICH);
-    const [spaceId, alId, note] = rest.filter((a) => a !== TROTZ_AEHNLICH);
+    // 2912ab: the note is everything after the identifier (unquoted, the shell
+    // splits it into words), like `al-id-exemption.mjs`.
+    const [spaceId, alId, ...noteWords] = rest.filter((a) => a !== TROTZ_AEHNLICH);
+    const note = noteWords.join(' ');
     if (!spaceId || !alId) { console.error('Fehlt: <space_id> und <Kennung>. Beispiel: set 7f3a… AL-H-42 "…"'); code = 1; }
     else code = set(db, spaceId, alId, note, { trotzAehnlich });
   } else if (command === 'list') {

@@ -549,7 +549,7 @@ test('Die Leute auf dev starten als der Mensch, den sie nennen', async ({ contex
    * 2736an: 32 erfundene Menschen auf dev (`src/demo/demo-stadt.ts`), jeder
    * eine Sicht wie die Wilkats. Der Prüfstand läuft auf `http://127.0.0.1` —
    * dort gibt es diese Welt (`stadtFreigegeben`); dass es sie auf der echten
-   * App NICHT gibt, hält `tests/demo-stadt.smoke.mjs`.
+   * App NICHT gibt, hielt ein Smoke, den der Schnitt 2870a69d gelöscht hat.
    *
    * ALLE, nicht eine Stichprobe: jede Sicht legt ihre Welt anders an (ein Kind
    * mit Sperre, einer mit Taschengeld, einer, der fremde Leute in einem Termin

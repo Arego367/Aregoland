@@ -293,6 +293,35 @@ async function run() {
       await sleep(150);
     });
 
+    // 2912v: the post-join call handlers trusted the CLAIMED id of a line. An
+    // unsigned `auth` naming the moderator m2 could kick m1, and naming m2 it
+    // could take m2 out of the call (`space_call_leave`). Now only the proven
+    // line that holds the seat acts.
+    await check('2912v: unproven line with m2\'s claimed id kicks m1 / leaves for m2 → NO effect', async () => {
+      const a = openMember(roleSpaceId, m1); await a.waitJoined;
+      const b = openMember(roleSpaceId, m2); await b.waitJoined;
+      await sleep(200);
+      const fake = new WebSocket(WS_URL);
+      await new Promise((r) => fake.on('open', r));
+      fake.send(JSON.stringify({ type: 'auth', deviceId: m2.deviceId }));
+      await sleep(250);
+      fake.send(JSON.stringify({ type: 'space_call_kick', spaceId: roleSpaceId, targetId: m1.deviceId }));
+      fake.send(JSON.stringify({ type: 'space_call_leave', spaceId: roleSpaceId }));
+      fake.send(JSON.stringify({ type: 'space_call_mute_remote', spaceId: roleSpaceId, targetId: m1.deviceId, track: 'audio' }));
+      await sleep(300);
+      assertTrue(!a.received('space_call_kicked'), 'm1 darf NICHT gekickt werden (unbewiesene Leitung)');
+      assertTrue(!a.received('space_call_muted_by_moderator'), 'm1 darf NICHT gemutet werden (unbewiesene Leitung)');
+      assertTrue(!a.log.some(m => m.type === 'space_call_participant_left' && m.deviceId === m2.deviceId),
+        'm2 darf NICHT als gegangen gemeldet werden (Leave einer fremden Leitung)');
+      // Gegenprobe: der echte Moderator auf seiner Leitung wirkt weiter.
+      b.send({ type: 'space_call_kick', spaceId: roleSpaceId, targetId: m1.deviceId });
+      await sleep(250);
+      assertTrue(a.received('space_call_kicked'), 'm1 sollte vom echten Moderator gekickt werden');
+      try { fake.close(); } catch {}
+      a.close(); b.close();
+      await sleep(150);
+    });
+
   } catch (err) {
     console.error('\n' + (err?.message || err));
     for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);

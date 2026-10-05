@@ -26,9 +26,9 @@
 //   Z7  Der Handler gibt den Kanal weiter und das Urteil zurueck.
 //   Z8  Der Absender traegt eine Quittungs-Kennung und raeumt NICHT mehr auf
 //       den eigenen Sende-Erfolg; die Zeile sagt `ack`.
-// Dass der Empfangs-Zweig das Urteil quittiert, haelt
-// `termin-haltbarkeit.smoke.mjs` (Abschnitt „echot"), dass jeder Ausgang des
-// Handlers ein Urteil traegt, `quittung-abgelegt.smoke.mjs`.
+// Dass der Empfangs-Zweig das Urteil quittiert und dass jeder Ausgang des
+// Handlers ein Urteil traegt, hielten zwei Smokes, die der Schnitt 2870a69d
+// geloescht hat.
 //
 // GEGENPROBE — je Zusicherung ein Mutant, der nur sie verletzt, gegen den Lauf
 // gefahren (alle ROT, danach zurueck und GRUEN):

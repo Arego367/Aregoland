@@ -83,11 +83,13 @@ aufräumen(GUARD_DB);
 
 // ── Falsches Forgejo: nimmt Issues an und merkt sich, was wirklich ankam ─────
 const empfangeneBodies = [];
+const empfangeneUrls = [];
 const fakeForgejo = createServer((req, res) => {
   let body = '';
   req.on('data', (c) => { body += c; });
   req.on('end', () => {
     empfangeneBodies.push(body);
+    empfangeneUrls.push(req.url);
     res.writeHead(201, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ number: 1, html_url: 'http://x/1' }));
   });
@@ -219,6 +221,26 @@ try {
   });
   assertEq(empfangeneBodies.at(-1).includes(ANKER_NUR_ANTRAG), false, '5 auch die bloße Anker-FORM kommt nicht an');
 
+  // 2912ab — the other body kinds and the URL itself.
+  await fetch(`${FORGEJO_FAKE}/api/v1/repos/x/issues?q=${ANKER_AUS_DB}`, {
+    method: 'POST', body: new URLSearchParams({ body: `Gründer ${ANKER_NUR_ANTRAG}` }),
+  });
+  assertEq(empfangeneBodies.at(-1).includes(ANKER_NUR_ANTRAG), false, '5b URLSearchParams-Körper gesäubert');
+  assertEq(empfangeneUrls.at(-1).includes(ANKER_AUS_DB), false, '5b bekannter Anker nicht in der URL-Query');
+  const form = new FormData();
+  form.append('body', `Gründer ${ANKER_AUS_DB}`);
+  await fetch(`${FORGEJO_FAKE}/api/v1/repos/x/issues`, { method: 'POST', body: form });
+  assertEq(empfangeneBodies.at(-1).includes(ANKER_AUS_DB), false, '5b FormData-Textfeld gesäubert');
+  await fetch(new Request(`${FORGEJO_FAKE}/api/v1/repos/x/issues`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: ANKER_NUR_ANTRAG }),
+  }));
+  assertEq(empfangeneBodies.at(-1).includes(ANKER_NUR_ANTRAG), false, '5b Request-Körper gesäubert');
+  await fetch(`${FORGEJO_FAKE}/api/v1/repos/x/assets`, { method: 'POST', body: Buffer.from(`roh ${ANKER_AUS_DB} roh`) });
+  assertEq(empfangeneBodies.at(-1).includes(ANKER_AUS_DB), false, '5b bekannter Anker in Bytes gesäubert');
+  await fetch(`${FORGEJO_FAKE}/api/v1/repos/x/assets`, { method: 'POST', body: Buffer.from(`roh ${FREMDER_SHA} roh`) });
+  assertEq(empfangeneBodies.at(-1).includes(FREMDER_SHA), true, '5b Bytes: die bloße Form bleibt (kein zerschnittener Anhang)');
+
   // ── 6) Logs ───────────────────────────────────────────────────────────────
   const geschrieben = [];
   const echtesWrite = process.stdout.write.bind(process.stdout);
@@ -226,9 +248,26 @@ try {
   try {
     console.log('Anker im Log:', ANKER_AUS_DB);
     console.log('verschachtelt:', { konto: { eudi_hash: ANKER_AUS_DB } });
+    // 2912ab — the ways past the old argument walk.
+    console.log(new Map([['k', ANKER_AUS_DB]]));
+    console.log(new Set([ANKER_AUS_DB]));
+    console.log(Object.assign(new Error('kaputt'), { detail: ANKER_AUS_DB }));
+    console.log(new Error('mit Ursache', { cause: ANKER_AUS_DB }));
+    console.log(new (class Konto { constructor() { this.anker = ANKER_AUS_DB; } })());
+    console.log('%s', ANKER_AUS_DB);
+    console.dir({ konto: ANKER_AUS_DB });
+    console.table([{ anker: ANKER_AUS_DB }]);
   } finally { process.stdout.write = echtesWrite; }
   const logText = geschrieben.join('');
-  assertEq(logText.includes(ANKER_AUS_DB), false, '6 Anker in keiner Log-Zeile');
+  assertEq(logText.includes(ANKER_AUS_DB), false, '6 Anker in keiner Log-Zeile (auch Map/Set/Error-Feld/dir/table)');
+  // A big Buffer costs its printed form, not one key per byte (2912ab).
+  {
+    const stumm = process.stdout.write;
+    process.stdout.write = () => true;
+    const t0 = Date.now();
+    try { console.log(Buffer.alloc(2_000_000)); } finally { process.stdout.write = stumm; }
+    assertEq(Date.now() - t0 < 200, true, '6 console.log(großer Buffer) blockiert nicht');
+  }
 
   // ── 7) Keine Fehlalarme ───────────────────────────────────────────────────
   const fremd = await (await fetch(`${LECK}/fremd`)).text();
@@ -282,7 +321,7 @@ try {
   // der den Anker hineinschreibt. Genau das soll nicht passieren können.
   const { readFileSync } = await import('fs');
   const quelle = readFileSync(resolve(__dirname, 'server.js'), 'utf8');
-  assertEq(/createServer\(async \(req, res\) => \{\s*(\/\/[^\n]*\n\s*)*guardHttpResponse\(res\);/.test(quelle), true,
+  assertEq(/createServer\((guardHttpHandler\()?async \(req, res\) => \{\s*(\/\/[^\n]*\n\s*)*guardHttpResponse\(res\);/.test(quelle), true,
     '9 guardHttpResponse steht ganz oben im einen HTTP-Handler');
   assertEq(/installOutboundGuard\(\{\s*strictUrlPrefixes:\s*\[FORGEJO_BASE\]/.test(quelle), true,
     '9 installOutboundGuard scharf, Forgejo als strenger Kanal');

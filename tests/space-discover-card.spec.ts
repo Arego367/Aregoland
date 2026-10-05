@@ -27,8 +27,8 @@
  *      tauscht sie vor dem Öffnen aus und erwartet den getauschten Text.
  *      Erreichbar sind hier `discoverJoin` und `discoverMembers`;
  *      `discoverJoined`/`discoverRequested` gehören zu Zuständen, die dieser
- *      Prüfstand nicht herstellt — „Angefragt" misst `space-join-button.spec.ts`
- *      nach dem Senden mit.
+ *      Prüfstand nicht herstellt — „Angefragt" maß eine Spec nach dem Senden
+ *      mit, die der Schnitt 2870a69d gelöscht hat.
  *
  * Gegenprobe, jede einzeln gemessen:
  *   * Karten-Rahmen zurück auf `flex items-center` ohne `flex-wrap`,

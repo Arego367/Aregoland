@@ -1,16 +1,15 @@
-name: Build Aregoland Desktop (Linux + Windows)
+name: Build Aregoland Desktop (Windows)
 
-# Tauri-Wrapper-Release (Aufgabe 1227a, Card 10.4 PC-Wolke). Erzeugt
-# AppImage/.deb (Linux nativ) und .msi/.exe-Installer (Windows via
-# cargo-xwin-Cross-Compile aus Linux).
+# Tauri-Wrapper-Release (Aufgabe 1227a, Card 10.4 PC-Wolke). Erzeugt die
+# .msi/.exe-Installer fuer Windows (cargo-xwin-Cross-Compile aus Linux).
+# Linux baut seit 2650w auf seinem eigenen Konto (linux.yml), nicht hier.
 #
 # Trigger:
-#   - workflow_dispatch  (manuell aus der Forgejo-UI — baut beide Fassungen)
-#   - push auf tags windows-v* / linux-v*
+#   - workflow_dispatch  (manuell aus der Forgejo-UI)
+#   - push auf tags windows-v*
 #
-# Jede Fassung zählt für sich (Deckblatt 1003): Windows und Linux haben eigene
-# Zahlen in versions.json, eigene Tags und eigene Releases. Der Tag sagt darum,
-# WELCHE Fassung gebaut wird — ein `windows-v…`-Tag baut nur Windows.
+# Jede Fassung zählt für sich (Deckblatt 1003): Windows hat eigene Zahlen in
+# versions.json, eigene Tags und eigene Releases.
 #
 # Pattern wie android-release.yml: Action-Runner ist nur SSH-Proxy, der
 # eigentliche Build läuft auf dem BAU-SERVER (Rust-Toolchain, Tauri-CLI,
@@ -30,6 +29,10 @@ on:
 jobs:
   build-release:
     runs-on: ubuntu-latest
+    # 2912z: bound = 90 min lock wait + the 30 min build bound (p95 6.4 min);
+    # above the lock wait so a waiting run still reports its lock diagnosis.
+    # Without it the runner default (3 h) applies.
+    timeout-minutes: 130
     steps:
       # Nur die gemeinsame Melde-Stelle (.forgejo/scripts) holen — sie sorgt
       # dafuer, dass mehrere rote Laeufe hintereinander EIN Ticket ergeben statt
@@ -48,15 +51,14 @@ jobs:
           mkdir -p ~/.ssh
           echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          # Host-Key robust holen — leere known_hosts (Netz-Hänger) sonst
-          # sofortiges "Host key verification failed" ohne Ausgabe (Fehler #34).
-          keyscan_ok=""
-          for i in 1 2 3 4 5; do
-            ssh-keyscan -p 1612 ${{ secrets.BUILD_HOST }} > /tmp/ssh_keyscan.out 2>/dev/null || true
-            if [ -s /tmp/ssh_keyscan.out ]; then cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
-            echo "[setup-ssh] ssh-keyscan attempt $i without result — retrying in 3s…"; sleep 3
-          done
-          [ -n "$keyscan_ok" ] || { echo "[setup-ssh] host key not retrievable after 5 attempts — aborting instead of a silent SSH error."; exit 1; }
+          # 2912ah: pinned host keys (ed25519, port 1612; checked out of band against
+          # Aras' known_hosts on 05.10.2026) instead of trusting whatever ssh-keyscan
+          # returns — a scan on every job trusted the first answer on the wire.
+          # Build server SHA256:4JWATCO9dVHYtD7tR9ITAVKPQKymVuIDWHAlfpVjvaQ,
+          # app server SHA256:wn8XG/W0L2pUM4CTngX0JpJt8HplwY/qurCFbXW74ZE.
+          printf '[%s]:1612 %s\n' \
+            "${{ secrets.BUILD_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFEl/hYlfjrf1S4baTvEOOsxs4uQ1lq7jtw/i9wrTNY6" \
+            "${{ secrets.SERVER_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGfpLE52V6JhvW4UEXs+81aQwwsawp31HaMJ15lD6UsP" >> ~/.ssh/known_hosts
 
           # ~/.ssh/dssh — SSH mit Wiederholung gegen den Einbruchs-Flood auf
           # Port 1612. Wortgleich mit deploy.yml (Schritt „Setup SSH“ im Job
@@ -71,8 +73,12 @@ jobs:
           attempt=1
           while :; do
             : > "$log"
+            # 2912z: a dead TCP session ends after 4 x 30 s without an answer
+            # (exit 255, not retried — it died after the login) instead of
+            # holding the single runner slot until the job limit.
             ssh -E "$log" -i "$HOME/.ssh/deploy_key" -p 1612 \
-                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 "$@"
+                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 \
+                -o ServerAliveInterval=30 -o ServerAliveCountMax=4 "$@"
             rc=$?
             # Nur 255 ist ein SSH-eigener Fehler. Jeder andere Ausgang gehoert dem
             # entfernten Kommando und wird unveraendert durchgereicht.
@@ -116,14 +122,9 @@ jobs:
               cd /root/Aregoland
               timeout 300 git fetch origin --tags
               timeout 300 git reset --hard ${{ github.sha }}
-              # Fassung aus dem Tag ableiten. Bei workflow_dispatch ist der Ref
-              # ein Branch-Name — dann beide bauen (jede mit ihrer eigenen Zahl
-              # aus versions.json).
-              case "${{ github.ref_name }}" in
-                windows-v*) PLATS=windows ;;
-                # 2650w: Linux builds on its own account (linux.yml), not here.
-                *)          PLATS=windows ;;
-              esac
+              # Only Windows builds here, for a windows-v* tag and for a
+              # dispatch alike (2650w: Linux builds in linux.yml).
+              PLATS=windows
               echo "[desktop-release] Fassung(en) aus Ref \"${{ github.ref_name }}\": $PLATS"
               rc=0
               DESKTOP_PLATFORMS="$PLATS" timeout -k 60s 1800s ./desktop/release.sh || rc=$?
@@ -138,8 +139,9 @@ jobs:
       # Aufgabe 493: Ohne diese Meldung scheiterte ein Desktop-Build STILL — der
       # 0.3.0-Build brach am fehlenden llvm-lib ab, niemand erfuhr es, in „Haus"
       # kam nie eine neue Version an. Wie deploy.yml legen wir bei Fehler ein
-      # Forgejo-Issue an, das der KZ-Poller zur Developer-Aufgabe macht.
-      - name: Open a failure issue on Forgejo (to Developer via the CC poller)
+      # Forgejo-Issue an; CC liest es (forgejoIntake.ts, nur lesend) als Aufgabe
+      # an `tester`.
+      - name: Open a failure issue on Forgejo (CC makes it a tester task)
         if: failure()
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

@@ -25,15 +25,29 @@ const VERZEICHNISSE = [
   ['al_id_vouchers', ' AND redeemed_at IS NULL'],
 ];
 
-/** Hat genau diese Schreibweise schon jemand? */
+/**
+ * Eine Tabelle, die es (noch) nicht gibt, ist keine Belegung. 2912ab: NUR das —
+ * jeder andere Fehler (die Datenbank ist gesperrt, weil der Server gerade
+ * schreibt) geht laut hinaus. Als „nicht vergeben" geschluckt, vergäbe das
+ * Skript eine Nummer, die jemand trägt.
+ */
+function onlyMissingTable(err) {
+  if (/no such table/i.test(String(err?.message ?? err))) return;
+  throw err;
+}
+
+/**
+ * Hat genau diese Schreibweise schon jemand? Der Aufrufer fragt ein zweites
+ * Mal INNERHALB seiner `BEGIN IMMEDIATE`-Transaktion, direkt vor dem Schreiben
+ * (2912ab) — dazwischen kann der laufende Server dieselbe Nummer vergeben.
+ */
 export function heldExactly(db, alId) {
   for (const [table, extra] of VERZEICHNISSE) {
     try {
       const rows = db.exec(`SELECT 1 FROM ${table} WHERE al_id = ?${extra} LIMIT 1`, [String(alId)]);
       if (rows.length && rows[0].values.length) return true;
-    } catch {
-      // Eine Tabelle, die es (noch) nicht gibt, ist keine Belegung. Fehlte die
-      // Datenbank selbst, hat das Skript schon vorher abgebrochen.
+    } catch (err) {
+      onlyMissingTable(err);
     }
   }
   return false;
@@ -52,7 +66,9 @@ export function foldNeighbours(db, alId) {
           WHERE ${alIdCanonSql('al_id')} = ? AND al_id <> ?${extra}`,
         [canonAlId(alId), String(alId)]);
       for (const [v] of rows.length ? rows[0].values : []) if (v) gefunden.add(String(v));
-    } catch {}
+    } catch (err) {
+      onlyMissingTable(err);
+    }
   }
   return [...gefunden].sort();
 }

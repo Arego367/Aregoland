@@ -377,8 +377,8 @@ applyReceivedPinboardEntry({ id: "pin-vonBen", groupId: G, authorDeviceId: BEN, 
 applyReceivedPoll({ id: "poll-vonBen", groupId: G, question: "Von Ben?", options: [{ id: "a", label: "Ja" }], multi: false, votes: [], createdBy: BEN, createdAt: nunmehr, updatedAt: nunmehr });
 applyReceivedBringList({ id: "bring-vonBen", groupId: G, title: "Von Ben", titleUpdatedAt: nunmehr, items: [], createdBy: BEN, createdAt: nunmehr });
 applyReceivedTimetablePlan({ id: "tt-vonBen", groupId: G, name: "Von Ben", nameUpdatedAt: nunmehr, source: "own", alternating: false, settingsUpdatedAt: nunmehr, slots: [], lessons: [], createdBy: BEN, createdAt: nunmehr });
-applyReceivedCostItem("expense", { id: "exp-vonBen", groupId: G, note: "Von Ben", amountCents: 700, payerDeviceId: BEN, payerName: "Ben", participants: [], splitMode: "equal", createdBy: BEN, createdAt: nunmehr, updatedAt: nunmehr });
-applyReceivedCostItem("settlement", { id: "set-vonBen", groupId: G, fromDeviceId: BEN, fromName: "Ben", toDeviceId: ME, toName: "Ich", amountCents: 300, status: "claimed", createdBy: BEN, createdAt: nunmehr, updatedAt: nunmehr });
+applyReceivedCostItem("expense", { id: "exp-vonBen", groupId: G, note: "Von Ben", amountCents: 700, payerDeviceId: BEN, payerName: "Ben", participants: [], splitMode: "equal", createdBy: BEN, createdAt: nunmehr, updatedAt: nunmehr }, BEN);
+applyReceivedCostItem("settlement", { id: "set-vonBen", groupId: G, fromDeviceId: BEN, fromName: "Ben", toDeviceId: ME, toName: "Ich", amountCents: 300, status: "claimed", createdBy: BEN, createdAt: nunmehr, updatedAt: nunmehr }, BEN);
 applyReceivedBudgetItem("config", { groupId: G, memberDeviceId: BEN, amountCents: 800, rhythm: "monthly", dayOfMonth: 1, startDate: nunmehr.slice(0, 10), active: true, updatedAt: nunmehr }, BEN);
 applyReceivedBudgetItem("entry", { id: "gbe-vonBen", groupId: G, memberDeviceId: BEN, kind: "expense", amountCents: 400, date: nunmehr.slice(0, 10), createdAt: nunmehr, updatedAt: nunmehr }, BEN);
 

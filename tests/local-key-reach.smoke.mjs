@@ -30,9 +30,9 @@
 //      stehen, nicht der sichere).
 //
 // Was er NICHT prüft (P14):
-//   • Ob ein Topf, auf den ein Schlüssel zeigt, angemeldet ist — das macht
-//     `tests/sync-pot-registered.smoke.mjs`, der eine `travels: "pot"`-Angabe
-//     als Benutzung des Topfes zählt.
+//   • Ob ein Topf, auf den ein Schlüssel zeigt, angemeldet ist — das machte ein
+//     Smoke, der eine `travels: "pot"`-Angabe als Benutzung des Topfes zählte
+//     (im Schnitt 2870a69d gelöscht).
 //   • Ob die Antwort STIMMT. Er liest, dass eine dasteht und dass sie etwas
 //     sagt; ob der Grund wahr ist, ist Urteil.
 //   • `sessionStorage` (eine Sitzung, per Bauart dieses Geräts) und IndexedDB

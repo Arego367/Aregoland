@@ -417,7 +417,7 @@ ok(
 // ZEILE 3 ist der Grund für den Satz: wer diesen Abschnitt für die Absicherung
 // von BEIDEM hält, irrt. Die zweite Stelle — ein erschlichener Konto-Schlüssel
 // aus dem Erst-Koppeln — fällt hier NICHT auf; sie hängt an
-// `tests/contact-roster-attestation.smoke.mjs`, und der Lauf steht im Gate.
+// einem eigenen Smoke, den der Schnitt 2870a69d gelöscht hat.
 //
 // ZEILE 4 ist der Zusatz, den niemand gemessen hatte: bei der VOLLEN Rücknahme
 // von 1500 wird hier sehr wohl rot, darunter „auch über den INDEX wird Mallory

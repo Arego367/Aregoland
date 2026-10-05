@@ -318,11 +318,66 @@ fn total_timeout_for(body_len: usize) -> std::time::Duration {
     std::time::Duration::from_secs(HTTP_TOTAL_TIMEOUT_FLOOR_SECS + body_secs)
 }
 
+// 2912y: where the native client may go. The S3/WebDAV endpoints are the
+// user's own and can be any host (Hetzner, a self-hosted MinIO or Nextcloud on
+// the LAN), so a fixed host list would break them. What is refused is what no
+// caller needs and what the WebView's same-origin barrier would otherwise
+// protect: this machine itself (loopback, `localhost` — the single-instance
+// port, local daemons) and link-local addresses (169.254.0.0/16 incl. cloud
+// metadata, fe80::/10), plus unspecified/broadcast/multicast. Only http(s).
+// Every redirect hop is checked the same way. Limit: a DNS name that RESOLVES
+// to a loopback address is not caught here (only literal hosts and names).
+fn native_http_ip_refused(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            v4.is_loopback()
+                || v4.is_link_local()
+                || v4.is_unspecified()
+                || v4.is_broadcast()
+                || v4.is_multicast()
+        }
+        std::net::IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return native_http_ip_refused(std::net::IpAddr::V4(v4));
+            }
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_multicast()
+                || (v6.segments()[0] & 0xffc0) == 0xfe80
+        }
+    }
+}
+
+fn check_native_http_target(url: &reqwest::Url) -> Result<(), String> {
+    match url.scheme() {
+        "https" | "http" => {}
+        other => return Err(format!("target_not_allowed: scheme {other}")),
+    }
+    let host = url
+        .host_str()
+        .ok_or_else(|| "target_not_allowed: no host".to_string())?
+        .to_ascii_lowercase();
+    let bare = host
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .trim_end_matches('.');
+    if bare == "localhost" || bare.ends_with(".localhost") {
+        return Err(format!("target_not_allowed: {bare}"));
+    }
+    if let Ok(ip) = bare.parse::<std::net::IpAddr>() {
+        if native_http_ip_refused(ip) {
+            return Err(format!("target_not_allowed: {bare}"));
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 async fn native_http_request(request: NativeHttpRequest) -> Result<NativeHttpResponse, String> {
     let url = check_http_url(&request.url)?;
     let method = reqwest::Method::from_str(&request.method)
         .map_err(|err| format!("bad_method: {err}"))?;
+    check_native_http_target(&url)?;
 
     let mut header_map = reqwest::header::HeaderMap::new();
     for (name, value) in &request.headers {
@@ -342,6 +397,16 @@ async fn native_http_request(request: NativeHttpRequest) -> Result<NativeHttpRes
     let client = reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(HTTP_CONNECT_TIMEOUT_SECS))
         .read_timeout(std::time::Duration::from_secs(HTTP_READ_TIMEOUT_SECS))
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() >= 10 {
+                return attempt.error("too_many_redirects");
+            }
+            let verdict = check_native_http_target(attempt.url());
+            match verdict {
+                Ok(()) => attempt.follow(),
+                Err(reason) => attempt.error(reason),
+            }
+        }))
         .build()
         .map_err(|err| format!("client_build: {err}"))?;
 
@@ -458,7 +523,10 @@ fn store_rename(from: &Path, to: &Path) -> Result<(), String> {
         // Windows: rename ersetzt kein bestehendes Ziel — Ziel räumen und einmal
         // nachfassen (winziges nicht-atomares Fenster, nur dort; Android/Linux
         // ersetzen atomar).
-        Err(_) if to.exists() => {
+        // 2912y: only while the SOURCE is still there. A missing source (a
+        // retried rename whose first try already landed, an aborted `.part`)
+        // must never cost the complete target — that answer goes back as is.
+        Err(_) if from.exists() && to.exists() => {
             fs::remove_file(to).map_err(|err| format!("replace_remove: {err}"))?;
             fs::rename(from, to).map_err(|err| format!("rename: {err}"))
         }
@@ -858,6 +926,41 @@ mod tests {
 
     use super::{store_collect_keys, store_read, store_rename, store_write};
 
+    // 2912y: the native HTTP door refuses this machine and link-local, keeps
+    // the backend and the user's own storage hosts (public or LAN).
+    use super::check_native_http_target;
+
+    fn target(u: &str) -> Result<(), String> {
+        check_native_http_target(&reqwest::Url::parse(u).unwrap())
+    }
+
+    #[test]
+    fn native_http_allows_backend_and_storage_hosts() {
+        assert!(target("https://app.aregoland.eu/version").is_ok());
+        assert!(target("https://fsn1.your-objectstorage.com/bucket/key").is_ok());
+        assert!(target("https://www.googleapis.com/drive/v3/files").is_ok());
+        // A NAS on the LAN (WebDAV / MinIO) stays reachable.
+        assert!(target("http://192.168.1.20:9000/bucket/key").is_ok());
+        assert!(target("https://10.0.0.5/remote.php/dav/files/u/x").is_ok());
+    }
+
+    #[test]
+    fn native_http_refuses_this_machine_and_link_local() {
+        assert!(target("http://127.0.0.1:8080/").is_err());
+        assert!(target("http://127.1/").is_err());
+        assert!(target("http://2130706433/").is_err());
+        assert!(target("http://localhost:3000/").is_err());
+        assert!(target("http://LOCALHOST./").is_err());
+        assert!(target("http://foo.localhost/").is_err());
+        assert!(target("http://[::1]/").is_err());
+        assert!(target("http://[::ffff:127.0.0.1]/").is_err());
+        assert!(target("http://169.254.169.254/latest/meta-data").is_err());
+        assert!(target("http://[fe80::1]/").is_err());
+        assert!(target("http://0.0.0.0/").is_err());
+        assert!(target("file:///etc/passwd").is_err());
+        assert!(target("ftp://example.org/").is_err());
+    }
+
     fn temp_dir(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!(
             "aregoland-store-test-{name}-{}",
@@ -903,6 +1006,19 @@ mod tests {
         store_rename(&part, &fin).unwrap();
         assert_eq!(store_read(&fin, 0, 16).unwrap().unwrap(), b"neu");
         assert!(store_read(&part, 0, 16).unwrap().is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rename_with_missing_source_keeps_target() {
+        // 2912y: the source is gone (the first rename already landed) — the
+        // complete target must survive and the call must fail.
+        let dir = temp_dir("rename-missing");
+        let part = dir.join("kv/a.part");
+        let fin = dir.join("kv/a");
+        store_write(&fin, b"komplett", false).unwrap();
+        assert!(store_rename(&part, &fin).is_err());
+        assert_eq!(store_read(&fin, 0, 16).unwrap().unwrap(), b"komplett");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -108,7 +108,12 @@ try {
   // Abgespaltenes Profil S anlegen (Aufrufer A, non-separated + EUDI-bestätigt → erlaubt).
   // 593a: /identity/separate ist jetzt signatur-pflichtig (Eigentümer-Nachweis).
   const S = await makeIdentity();
-  const rSep = await post('/identity/separate', await signIdentitySeparate(A, HASH, 'create', S.id, { device_name: 'Abgespalten S' }));
+  // 2912v: without the new id's own proof (its key + signature) the caller
+  // cannot put an id under his anchor — any known device id would do.
+  const rNoProof = await post('/identity/separate', await signIdentitySeparate(A, HASH, 'create', S.id, { device_name: 'Abgespalten S' }));
+  assertEq(rNoProof.status, 403, 'separate ohne Nachweis der neuen ID');
+  assertEq(rNoProof.json?.error, 'new_device_proof_required', 'Fehlercode ohne Nachweis');
+  const rSep = await post('/identity/separate', await signIdentitySeparate(A, HASH, 'create', S, { device_name: 'Abgespalten S' }));
   assertEq(rSep.status, 200, 'setup: abgespaltenes Profil S angelegt');
 
   console.log('--- abgespaltenes Profil S als Aufrufer abgewiesen ---');

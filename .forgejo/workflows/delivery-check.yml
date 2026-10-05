@@ -68,9 +68,12 @@ jobs:
           mkdir -p ~/.ssh
           echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
+          # 2912ah: pinned host keys (port 1612, checked out of band 05.10.2026)
+          # instead of trusting whatever ssh-keyscan returns.
+          printf '[%s]:1612 %s\n' \
+            "${{ secrets.BUILD_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFEl/hYlfjrf1S4baTvEOOsxs4uQ1lq7jtw/i9wrTNY6" \
+            "${{ secrets.SERVER_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGfpLE52V6JhvW4UEXs+81aQwwsawp31HaMJ15lD6UsP" >> ~/.ssh/known_hosts
           for i in 1 2 3; do
-            ssh-keyscan -T 10 -p 1612 ${{ secrets.BUILD_HOST }} > /tmp/keyscan.out 2>/dev/null || true
-            [ -s /tmp/keyscan.out ] && cat /tmp/keyscan.out >> ~/.ssh/known_hosts
             zugang="$(timeout 60 ssh -n -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
                        -o ConnectTimeout=20 -o BatchMode=yes \
                        ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} \

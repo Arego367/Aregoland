@@ -129,7 +129,7 @@ try {
   // Die Hand-Freischaltung landet beim WS-Login in der Konto-Zeile.
   const aSocket = await online(TEST_PORT, A, {});
   sockets.push(aSocket);
-  assertEq((await post('/identity/separate', await signIdentitySeparate(A, HASH, 'create', S.id, { device_name: 'Zweitprofil' }))).status, 200, 'setup: S abgespalten');
+  assertEq((await post('/identity/separate', await signIdentitySeparate(A, HASH, 'create', S, { device_name: 'Zweitprofil' }))).status, 200, 'setup: S abgespalten');
 
   console.log('--- 1) Gegenprobe: der Server KENNT die Gruppierung ---');
   // Ohne diesen Punkt bewiese der Rest nichts — ein Server ohne Daten gibt auch

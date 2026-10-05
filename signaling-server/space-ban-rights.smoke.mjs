@@ -23,6 +23,14 @@
 //      der neue Gründer hebt auf → 200, Opfer kommt wieder rein.
 //   8. Haus ohne bekannten Gründer: auch wer „Gründer" behauptet → 403.
 //
+// 2912am: Bannen ist ein Rollen-Recht, das der Gründer vergibt (Standard aus,
+// auch für Admins). Der Gründer-Client publiziert die Geräte der Träger unter der
+// reservierten Liste `__moderate__`; ohne Liste bleibt es beim Gründer (fail-closed).
+//   9. Keine Liste: Träger und Admin bannen → 403.                          [Kern]
+//  10. Liste = [Träger]: Träger bannt → 200, Opfer 403; Admin (nicht auf der
+//      Liste) hebt auf → 403; Träger bannt den Gründer nicht.               [Kern]
+//  11. Liste wieder weg: Träger hebt auf → 403; Gründer hebt auf → 200.     [Kern]
+//
 // Lauf: node signaling-server/space-ban-rights.smoke.mjs
 
 import { spawn } from 'child_process';
@@ -141,6 +149,27 @@ function withDb(fn) {
     raw.close();
   }
 }
+// 2912am: die Gründer-Publikation der Leselisten (Hash wie `canonicalAclsHash`).
+async function canonicalAclsHashHex(acls) {
+  const norm = acls
+    .map(e => ({ c: String(e.channel_id ?? ''), r: [...(e.reader_ids ?? [])].map(String).sort() }))
+    .filter(e => e.c)
+    .sort((a, b) => (a.c < b.c ? -1 : a.c > b.c ? 1 : 0));
+  const digest = await subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(norm)));
+  return Buffer.from(digest).toString('hex');
+}
+let aclVersion = Date.now() - 10_000;
+async function publishAcl(founder, spaceId, acls) {
+  const ts = Date.now();
+  const version = ++aclVersion;
+  const hash = await canonicalAclsHashHex(acls);
+  const signature = await signCanonical(founder.priv, `space-channel-acl|${spaceId}|${founder.id}|${version}|${hash}|${ts}`);
+  return json(await fetch(`${BASE}/space-channel-acl`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ space_id: spaceId, gruender_id: founder.id, version, timestamp: ts, acls, signature, gruender_public_key_jwk: founder.jwk }),
+  }));
+}
+
 // Der Gründer, wie der Server ihn festhält (`getSpaceFounderId`) — der Anker,
 // den die App bei der Gründung anlegt.
 function recordFounder(spaceId, founderId) {
@@ -255,15 +284,19 @@ async function run() {
   });
 
   await check('10. 2945: soft-block v2 signs reason and duration_days', async () => {
+    // A house of its own (2912v: only its founder may soft-block; the house
+    // above has a new founder since check 7).
+    const haus = gebundeneHausKennung(founder.id, 'soft-block-2945');
+    recordFounder(haus, founder.id);
     const soft = async ({ days = 3, signedDays = days, reason = 'r|x', signedReason = reason, v2 = true } = {}) => {
       const ts = Date.now();
       const canonical = v2
-        ? `soft-block-set:v2|${founder.id}|${strangerA.id}|space-post|${spaceId}|${signedDays}|${encodeURIComponent(signedReason)}|${ts}`
-        : `soft-block-set|${founder.id}|${strangerA.id}|space-post|${spaceId}|${ts}`;
+        ? `soft-block-set:v2|${founder.id}|${strangerA.id}|space-post|${haus}|${signedDays}|${encodeURIComponent(signedReason)}|${ts}`
+        : `soft-block-set|${founder.id}|${strangerA.id}|space-post|${haus}|${ts}`;
       return json(await fetch(`${BASE}/soft-block`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'x-aregoland-id': founder.id },
         body: JSON.stringify({
-          device_id: strangerA.id, scope: 'space-post', scope_target: spaceId, reason, duration_days: days,
+          device_id: strangerA.id, scope: 'space-post', scope_target: haus, reason, duration_days: days,
           set_by: founder.id, timestamp: ts, signature: await signCanonical(founder.priv, canonical),
           set_by_public_key_jwk: founder.jwk,
         }),
@@ -280,6 +313,47 @@ async function run() {
     const r = await setBan(strangerA, orphan, victim.id);
     assertEq(r.status, 403, 'Bann ohne Gründer-Zeile');
     assertEq(r.data.error, 'not_space_founder', 'Fehlercode');
+  });
+
+  // 2912am: das Rollen-Recht über die Gründer-Liste — eigenes Haus desselben Gründers.
+  const house = gebundeneHausKennung(founder.id, 'ban-rights-2912am');
+  recordFounder(house, founder.id);
+  const holder = await makeIdentity();
+  const admin = await makeIdentity();
+  for (const id of [holder, admin]) sockets.push(await online(TEST_PORT, id, { fsk: 18 }));
+  let holderBanId = null;
+
+  await check('9. keine Liste: Träger und Admin bannen → 403 [Kern]', async () => {
+    for (const who of [holder, admin]) {
+      const r = await setBan(who, house, victim.id);
+      assertEq(r.status, 403, 'Bann');
+      assertEq(r.data.error, 'not_space_founder', 'Fehlercode');
+    }
+    assertEq((await joinRequest(victim, house, founder.id)).status, 200, 'Beitritt');
+  });
+
+  await check('10. Liste = [Träger]: Träger bannt, Admin hebt nicht auf, Gründer unbannbar [Kern]', async () => {
+    const p = await publishAcl(founder, house, [{ channel_id: '__moderate__', reader_ids: [holder.id] }]);
+    assertEq(p.status, 200, 'Publikation');
+    assertEq((await setBan(admin, house, victim.id)).status, 403, 'Bann durch Admin');
+    const r = await setBan(holder, house, victim.id);
+    assertEq(r.status, 200, 'Bann durch Träger');
+    holderBanId = r.data.ban?.id;
+    if (!holderBanId) throw new Error('keine Bann-id');
+    assertEq((await joinRequest(victim, house, founder.id)).status, 403, 'Beitritt');
+    assertEq((await revokeBan(admin, holderBanId)).status, 403, 'Widerruf durch Admin');
+    const f = await setBan(holder, house, founder.id);
+    assertEq(f.status, 403, 'Bann des Gründers');
+    assertEq(f.data.error, 'target_is_founder', 'Fehlercode');
+  });
+
+  await check('11. Liste wieder weg: Träger 403, Gründer hebt auf [Kern]', async () => {
+    const p = await publishAcl(founder, house, []);
+    assertEq(p.status, 200, 'Publikation');
+    assertEq((await revokeBan(holder, holderBanId)).status, 403, 'Widerruf durch Träger');
+    assertEq((await joinRequest(victim, house, founder.id)).status, 403, 'Beitritt');
+    assertEq((await revokeBan(founder, holderBanId)).status, 200, 'Widerruf durch Gründer');
+    assertEq((await joinRequest(victim, house, founder.id)).status, 200, 'Beitritt');
   });
 }
 

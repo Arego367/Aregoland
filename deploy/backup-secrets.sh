@@ -222,7 +222,13 @@ AUFRAEUM_VORLAUF_MIN="${AREGOLAND_BACKUP_VORLAUF_MIN:-1440}"
 #   codes                      [1+2] 5 Minuten (lebt nur im Arbeitsspeicher, hier zur Sicherheit)
 #   reminder_schedule          [1] Reste 24 Stunden nach dem Termin
 #   space_node_pending_claims  [1+2] eingelöste Kopplungs-Anfragen 24 Stunden
-FLUECHTIGE_TABELLEN="user_directory invite_registry pairing_codes codes reminder_schedule space_node_pending_claims"
+#   support_tickets            [1+2] AL-ID plus wartende Antwort, höchstens 30 Tage
+#                                  (2912q). Der Server ist Vermittler, kein Speicher
+#                                  (support-tickets.ts): eine abgeholte Antwort
+#                                  verliert ihren Text, und aus einer Sicherung darf
+#                                  sie nicht zurückkommen. Nach einer Rückspielung
+#                                  fehlen nur die noch offenen Antworten.
+FLUECHTIGE_TABELLEN="user_directory invite_registry pairing_codes codes reminder_schedule space_node_pending_claims support_tickets"
 
 # Dasselbe für EINZELNE SPALTEN, deren Tabelle bleiben muss (1181). Form:
 # `tabelle.spalte`, geleert wird per `UPDATE … = NULL`.

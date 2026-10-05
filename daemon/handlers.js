@@ -167,7 +167,9 @@ export function createHandlers({ store, storage, log, livekit = null }) {
           msg.channel_id ?? msg.channelId ?? 'default',
           msg.payload ?? msg
         );
-        store.appendMessage({ room, sender: msg.sender ?? msg.sender_id, type, payload: msg });
+        // 2912x: not copied into the messages log as well — the latest key per
+        // (room, sender, channel) lives in `sender_keys`, and a log copy kept
+        // superseded key material on disk.
         return true;
       }
 

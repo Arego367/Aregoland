@@ -178,6 +178,15 @@ Verwechseln ähnlich, und niemand könnte den Unterschied am Bildschirm sehen.`)
     return 1;
   }
   const alId = norm.alId;
+  // 2912ab: the voucher passes the reserved list — but never its emergency
+  // names. R3 is binding from outside and not ours to weigh (G1); the same
+  // limit as in `space-al-id.mjs`, `al-id-exemption.mjs` and the open voucher.
+  const notfall = alIdEmergencyReserved(alId);
+  if (notfall) {
+    console.error(`Abgelehnt: „${alId}" trägt „${notfall.word}" — ${notfall.note}.
+Diese Namen bekommt niemand, auch nicht per Gutschein (R3).`);
+    return 1;
+  }
 
   // Zwei offene Gutscheine auf dieselbe Kennung wären eine Enttäuschung mit
   // Ansage: der zweite ließe sich nie einlösen.
@@ -209,10 +218,25 @@ Verwechseln ähnlich, und niemand könnte den Unterschied am Bildschirm sehen.`)
   }
   const { printed, canon } = gezogen;
 
-  db.run(
-    `INSERT INTO al_id_vouchers (code, al_id, created_at, redeemed_at) VALUES (?, ?, ?, NULL)`,
-    [canon, alId, new Date().toISOString()]
-  );
+  // 2912ab: check and write under ONE write lock — the running server may give
+  // the number away between the check above and this insert.
+  db.run('BEGIN IMMEDIATE');
+  try {
+    if (heldExactly(db, alId)) {
+      db.run('ROLLBACK');
+      console.error(`Abgelehnt: ${alId} gehört schon jemandem.`);
+      return 1;
+    }
+    db.run(
+      `INSERT INTO al_id_vouchers (code, al_id, created_at, redeemed_at) VALUES (?, ?, ?, NULL)`,
+      [canon, alId, new Date().toISOString()]
+    );
+    db.run('COMMIT');
+  } catch (err) {
+    try { db.run('ROLLBACK'); } catch {}
+    console.error(`Fehlgeschlagen: ${err?.message || err}`);
+    return 1;
+  }
   console.log(`Gutschein angelegt.
 
   AL-ID: ${alId}

@@ -6,16 +6,64 @@
 //    Knoten lassen die Liste leer, der Server fan-outet den Verkehr
 //    serverseitig über `nodeSocketsBySpaceId`, kein Join nötig).
 // 4. Eingehende Nachrichten an den Handler-Stack delegieren.
-// 5. Reconnect mit linearem Backoff.
+// 5. Reconnect mit exponentiellem Backoff (2912x): ab `reconnectDelayMs`
+//    verdoppelt, gedeckelt bei RECONNECT_MAX_MS, zurück auf den Anfang nach
+//    `node_auth_ok`. Nach `node_auth_error` (Knoten widerrufen, Uhr falsch)
+//    wartet er mindestens AUTH_ERROR_MIN_DELAY_MS — vorher hämmerte ein
+//    widerrufener Knoten alle 5 s auf den Server, für immer.
+// 6. Lebenszeichen (2912x): alle HEARTBEAT_MS ein App-Level-`ping` (der Server
+//    antwortet `pong`, Aufgabe 455). Kommt in PONG_TIMEOUT_MS nichts zurück,
+//    gilt die Leitung als halb-offen und wird neu aufgebaut — vorher sah ein
+//    toter TCP-Pfad wie offen aus (`readyState === 1`) und der Knoten empfing
+//    still nichts mehr.
 
 import { WebSocket } from './websocket-client.js';
 import { importPrivateKey, signWithKey } from './identity.js';
+
+const RECONNECT_MAX_MS = 5 * 60_000;
+const AUTH_ERROR_MIN_DELAY_MS = 5 * 60_000;
+const AUTH_ERROR_MAX_DELAY_MS = 60 * 60_000;
+const HEARTBEAT_MS = 30_000;
+const PONG_TIMEOUT_MS = 15_000;
 
 export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDelayMs, log, livekit = null }) {
   let ws = null;
   let stopped = false;
   let signKey = null;
   let reconnectTimer = null;
+  const baseDelay = Number.isFinite(reconnectDelayMs) && reconnectDelayMs > 0 ? reconnectDelayMs : 5000;
+  let nextDelay = baseDelay;
+  let authErrors = 0;
+  let heartbeatTimer = null;
+  let pongTimer = null;
+
+  function stopHeartbeat() {
+    clearInterval(heartbeatTimer);
+    clearTimeout(pongTimer);
+    heartbeatTimer = null;
+    pongTimer = null;
+  }
+
+  function startHeartbeat(sock) {
+    stopHeartbeat();
+    heartbeatTimer = setInterval(() => {
+      if (ws !== sock || sock.readyState !== 1) return;
+      try { sock.send(JSON.stringify({ type: 'ping' })); } catch { return; }
+      if (pongTimer) return;
+      pongTimer = setTimeout(() => {
+        pongTimer = null;
+        if (ws !== sock) return;
+        log('[ws] kein Lebenszeichen vom Server — Leitung wird neu aufgebaut');
+        try { sock.terminate(); } catch {}
+      }, PONG_TIMEOUT_MS);
+    }, HEARTBEAT_MS);
+  }
+
+  /** Any frame from the server is a sign of life. */
+  function noteAlive() {
+    clearTimeout(pongTimer);
+    pongTimer = null;
+  }
 
   async function ensureSignKey() {
     if (!signKey) signKey = await importPrivateKey(identity.privateKeyJwk);
@@ -58,15 +106,22 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
   }
 
   async function onMessage(raw) {
+    noteAlive();
     let msg;
     try { msg = JSON.parse(raw.toString()); } catch { return; }
+    // 2912x: the answer to our own heartbeat — never into the handler stack
+    // (its default branch would log every pong into the messages table).
+    if (msg?.type === 'pong') return;
     if (msg.type === 'node_auth_error') {
+      authErrors += 1;
       log(`[ws] node_auth_error: ${msg.error ?? 'unbekannt'} — Verbindung wird geschlossen`);
       try { ws.close(); } catch {}
       return;
     }
     if (msg.type === 'node_auth_ok') {
       log(`[ws] node_auth_ok — Knoten ${msg.node_id} online für Space ${msg.space_id}`);
+      nextDelay = baseDelay;
+      authErrors = 0;
       joinScopedRooms();
       return;
     }
@@ -82,14 +137,17 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
   function connect() {
     if (stopped) return;
     log(`[ws] Verbinde zu ${wsUrl} …`);
+    let sock;
     try {
-      ws = new WebSocket(wsUrl);
+      sock = new WebSocket(wsUrl);
+      ws = sock;
     } catch (err) {
       log(`[ws] Verbindung fehlgeschlagen: ${err.message}`);
       scheduleReconnect();
       return;
     }
     ws.on('open', () => {
+      startHeartbeat(sock);
       authenticate().catch((err) => {
         log(`[ws] authenticate-Fehler: ${err.message}`);
         try { ws.close(); } catch {}
@@ -101,7 +159,9 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
     });
     ws.on('close', (code, reason) => {
       log(`[ws] geschlossen (code=${code}, reason=${reason?.toString() ?? ''})`);
+      if (ws !== sock) return; // an older socket — its successor is already running
       ws = null;
+      stopHeartbeat();
       scheduleReconnect();
     });
   }
@@ -109,7 +169,14 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
   function scheduleReconnect() {
     if (stopped) return;
     clearTimeout(reconnectTimer);
-    reconnectTimer = setTimeout(connect, reconnectDelayMs);
+    let delay = nextDelay;
+    if (authErrors > 0) {
+      // Refused by the server: slow, and slower with every refusal in a row.
+      delay = Math.min(AUTH_ERROR_MAX_DELAY_MS, AUTH_ERROR_MIN_DELAY_MS * 2 ** Math.min(authErrors - 1, 4));
+    }
+    nextDelay = Math.min(RECONNECT_MAX_MS, nextDelay * 2);
+    log(`[ws] neuer Versuch in ${Math.round(delay / 1000)} s`);
+    reconnectTimer = setTimeout(connect, delay);
   }
 
   return {
@@ -120,6 +187,7 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
     stop() {
       stopped = true;
       clearTimeout(reconnectTimer);
+      stopHeartbeat();
       try { ws?.close(); } catch {}
     },
     isOpen() {

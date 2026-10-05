@@ -608,7 +608,9 @@ async function run() {
     assertEq((await unlinkSelf(n, ankerM)).status, 200, 'n entlinkt sich');
     // Der Dritte signiert, nicht n — genau darum ist das eine eigene Tür.
     const sep = await post('/identity/separate', await signIdentitySeparate(
-      dritt, ankerSauber, 'create', n.id, { new_device_id: n.id, device_name: 'untergeschoben' },
+      // 2912v: n's own key proof goes along (the new-id proof stands before
+      // the ban lock); what is checked here is the lock, not the proof.
+      dritt, ankerSauber, 'create', n, { new_device_id: n.id, device_name: 'untergeschoben' },
     ));
     assertEq(sep.status, 409, 'separate lehnt ab');
     assertEq(sep.json?.error, 'anchor_binding_locked', 'Fehlercode');
@@ -643,6 +645,12 @@ async function run() {
     if (r.status !== 200) throw new Error(`child-link: ${r.status} ${JSON.stringify(r.json)}`);
     // Der Verwalter muss EUDI-bestätigt sein, sonst 403 device_not_verified.
     await confirmDevice(guardian, guardianAnchor);
+    // 2912v: und ein BESTÄTIGTER Verwalter (Stufe 18), sonst gibt die
+    // Anker-Tür nichts heraus (`guardian_not_confirmed`, 1346). Die Stufe kommt
+    // aus der Datenbank, wie in Prüfung 17.
+    withDb((raw) => {
+      raw.prepare(`UPDATE user_auth SET fsk_stufe = 18 WHERE device_id = ?`).run(guardian.id);
+    });
   }
 
   await check('19. Fünfte Tür: die Kind-Anker-Prägung fragt mit [Kern]', async () => {
@@ -671,6 +679,12 @@ async function run() {
     const zurueck = await anchorTuer(verwalter, kind.id, ankerK);
     assertEq(zurueck.status, 200, 'eigener Anker bleibt prägbar');
     assertEq(zurueck.json?.minted, true, 'und wird wirklich gesetzt');
+    // 2912v: die Stufe 18 des Verwalters war nur für die Anker-Tür nötig. Ein
+    // bestätigter Verwalter entscheidet auch über neue Geräte des Kindes (1951b) —
+    // das ist hier nicht die Frage, also wieder zurück auf den Stand davor.
+    withDb((raw) => {
+      raw.prepare(`UPDATE user_auth SET fsk_stufe = 0 WHERE device_id = ?`).run(verwalter.id);
+    });
     // Damit hängt das Kind wieder an seinem alten Anker — ein neues Gerät
     // darunter ist über den Spiegel erfasst.
     assertEq((await linkAnchor(neuesGeraet, ankerK, 'neu')).status, 200, 'neues Gerät koppelt');

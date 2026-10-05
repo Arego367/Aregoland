@@ -17,7 +17,6 @@ Generierung und Verwaltung kryptografischer Schluesselpaare fuer Nutzer-Identita
 - `generateIdentityKeyPair()` — Erzeugt ECDSA P-256 Schluessel (sign/verify)
 - `deriveAregoId()` — Leitet eindeutige ID aus Public Key ab (SHA-256, Base64URL)
 - `exportKeyPairAsJWK()` — Exportiert Schluessel als JSON Web Key (fuer Backup)
-- `importKeyPairFromJWK()` — Importiert Schluessel aus JWK (fuer Recovery)
 - `signData()` — Signiert Daten mit Private Key (ECDSA)
 
 ## Abhaengigkeiten

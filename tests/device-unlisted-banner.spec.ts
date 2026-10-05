@@ -6,8 +6,8 @@ import { stableBoundingBox, waitForAppCss } from './stable-box';
  * (Aufgabe 1131b, `2 Account Module.md` 2.7.11 Punkt 5), am echt gerenderten
  * `DeviceUnlistedBanner`.
  *
- * Die Entprellung hat ihre eigene Regression (`tests/device-unlisted.smoke.mjs`,
- * gestellte Uhr). Hier wird geprüft, was die nicht sehen kann — dass die
+ * Die Entprellung hatte eine eigene Regression (gestellte Uhr), die der Schnitt
+ * 2870a69d gelöscht hat. Hier wird geprüft, was die nicht sehen kann — dass die
  * Oberfläche die Zusagen aus 2.7.11 hält:
  *   - Ohne verdiente Beweislage erscheint NICHTS. Ein Hinweis, der zu früh
  *     dasteht, bewegt einen Nutzer zum Neu-Koppeln oder lokalen Löschen.

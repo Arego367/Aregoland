@@ -5,9 +5,10 @@
 // nachziehen. Der Server speichert NICHTS — er löst nur den Plattform-Push aus.
 //
 // Geprüft:
-//   1. sync-wakeup MIT public_key_jwk, OHNE offene WS → 200, pushed=1: das zuvor
+//   1. sync-wakeup MIT public_key_jwk, OHNE offene WS → 200, Token gefunden: das zuvor
 //      registrierte FCM-Token des Ziels wird gefunden (self-zertifizierend, 424l;
-//      FCM im Test nicht konfiguriert → No-Op, zählt aber als pushed).
+//      FCM im Test nicht konfiguriert → No-Op; seit 2912v zählt `pushed` nur,
+//      was Google annimmt, also 0 — der Beweis ist das Fehlen von `no_tokens`).
 //   2. sync-wakeup mit KAPUTTER Signatur → 403 invalid_signature.
 //   3. Ein FREMDES Gerät (nie unter denselben Anker verknüpft) → 403
 //      not_own_device, kein Push (1883).
@@ -137,7 +138,10 @@ try {
   // ── 1) sync-wakeup mit Key, ohne WS → 200, pushed=1 ─────────────────────────
   const r1 = await post('/push/sync-wakeup', await signSyncWakeup(pc, phone.id));
   assertEq(r1.status, 200, '1 sync-wakeup akzeptiert (self-zert., ohne WS)');
-  assertEq(r1.json?.pushed, 1, '1 Ziel-Token gefunden, pushed=1');
+  // 2912v: `pushed` counts only what Google accepted — FCM is not configured
+  // in the test, so 0. The token was found: no `reason: 'no_tokens'`.
+  assertEq(r1.json?.reason, undefined, '1 Ziel-Token gefunden (kein no_tokens)');
+  assertEq(r1.json?.pushed, 0, '1 pushed zählt nur angenommene Pushes (FCM im Test aus)');
 
   // ── 2) kaputte Signatur → 403 ───────────────────────────────────────────────
   const r2 = await post('/push/sync-wakeup', await signSyncWakeup(pc, phone.id, { breakSig: true }));
@@ -186,7 +190,7 @@ try {
   assertEq((await post('/push/register', await signPushRegister(nest, nestToken))).status, 200, '5 Nest-Token registriert');
   const r5 = await post('/push/sync-wakeup', await signSyncWakeup(tablet, nest.id));
   assertEq(r5.status, 200, '5 eigenes Speicher-Gerät weckbar');
-  assertEq(r5.json?.pushed, 1, '5 Nest-Token gefunden, pushed=1');
+  assertEq(r5.json?.reason, undefined, '5 Nest-Token gefunden (kein no_tokens, 2912v)');
 
   // ── 6) Rate-Limit: 5/min pro Sender, der 6. → 429 ───────────────────────────
   // r1 war Versuch 1 des PC; vier weitere füllen das Fenster, der sechste fällt

@@ -9,7 +9,7 @@ Passwordless Registrierung neuer Nutzer mit automatischer Schluesselgenerierung 
 ## Code-Anker
 - **UI:** `src/app/components/WelcomeScreen.tsx` — „Loslegen" / „Wiederherstellen" / „Kind-Konto" Auswahl
 - **Trigger:** `src/app/App.tsx` — `handleGetStarted()` ruft `createIdentity("")` und wechselt aufs Dashboard
-- **Logik:** `src/app/auth/identity.ts` — `createIdentity()`, `loadIdentity()`, `deleteIdentity()`
+- **Logik:** `src/app/auth/identity.ts` — `createIdentity()`, `loadIdentity()`
 - **Crypto:** `src/app/auth/crypto.ts` — `generateIdentityKeyPair()`, `deriveAregoId()`
 
 ## Datenfluss
@@ -24,7 +24,6 @@ Passwordless Registrierung neuer Nutzer mit automatischer Schluesselgenerierung 
 - `UserIdentity` — Typ mit aregolandId, displayName, keyPair, children, verwalter
 - `createIdentity()` — Erstellt und speichert neue Identitaet
 - `loadIdentity()` — Laedt gespeicherte Identitaet
-- `deleteIdentity()` — Loescht Account komplett
 
 ## Abhaengigkeiten
 - Nutzt: [Kryptoschluessel](crypto-keys.md)

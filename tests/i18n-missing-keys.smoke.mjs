@@ -26,7 +26,7 @@
 // würde es falschen Alarm auslösen und den Deploy anhalten).
 //
 // Ausgenommen sind Aufrufe mit `defaultValue` — die tragen ihren Text selbst
-// (`spaces.channelMls` macht das bewusst), da kann nichts Rohes durchschlagen.
+// (e.g. IncomingCallBanner, FskTab), da kann nichts Rohes durchschlagen.
 //
 // Läuft als:  npx tsx tests/i18n-missing-keys.smoke.mjs
 import { readFileSync, readdirSync, statSync } from "node:fs";

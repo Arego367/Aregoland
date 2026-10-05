@@ -1,5 +1,7 @@
 /**
- * Test-Helfer zu `alltag-wischen.spec.ts` (5 Day Module.md 5.68).
+ * Test-Helfer zu `alltag-monatsschritt.spec.ts` (5 Day Module.md 5.68). Die
+ * Wisch-Spec, fuer die er gebaut wurde, hat der Schnitt 2870a69d geloescht;
+ * genutzt wird heute nur noch `mountCalendar()`.
  *
  * Zwei Prüfstände:
  *

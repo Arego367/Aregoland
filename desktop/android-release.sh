@@ -382,12 +382,17 @@ set -a; . "${KEYSTORE_ENV}"; set +a
 GRADLE_DIR="gen/android"
 # keystore.properties — vom injizierten signingConfig gelesen, NICHT committed
 # (gen/ gitignored, zudem stehen hier Passwörter).
+# 2912y: owner-only from the first byte (subshell umask), then chmod for a
+# file left over from an older run with the default mode.
+( umask 077
 cat > "${GRADLE_DIR}/keystore.properties" <<EOF
 storeFile=${AREGOLAND_KEYSTORE_PATH}
 storePassword=${AREGOLAND_KEYSTORE_PASSWORD}
 keyAlias=${AREGOLAND_KEY_ALIAS}
 keyPassword=${AREGOLAND_KEY_PASSWORD}
 EOF
+)
+chmod 600 "${GRADLE_DIR}/keystore.properties"
 
 # app/build.gradle.kts patchen: signingConfigs-Block + release-signingConfig.
 # Die Anker stammen aus dem deterministischen Tauri-Android-Template; bricht der
@@ -951,11 +956,20 @@ set -a; . "${FORGEJO_ENV}"; set +a
 
 API="${FORGEJO_BASE}/api/v1/repos/${FORGEJO_REPO}"
 AUTH=(-H "Authorization: token ${FORGEJO_TOKEN}")
+# 2912y: certificate checking stays ON for every call that carries the token
+# (no more `curl -k`). The Forgejo host has a public certificate. Should
+# FORGEJO_BASE ever point at an endpoint with its own CA, set FORGEJO_CACERT
+# in forgejo.env to that CA's PEM file — it is pinned here, never skipped.
+if [[ -n "${FORGEJO_CACERT:-}" ]]; then
+  [[ -f "${FORGEJO_CACERT}" ]] || fail "FORGEJO_CACERT is not a file: ${FORGEJO_CACERT}"
+  AUTH+=(--cacert "${FORGEJO_CACERT}")
+fi
 
-EXISTING=$(curl -sk -o /tmp/android-release-existing.json -w "%{http_code}" "${AUTH[@]}" \
+EXISTING_JSON="$(mktemp -t aregoland-android-release.XXXXXX)"
+EXISTING=$(curl -s -o "${EXISTING_JSON}" -w "%{http_code}" "${AUTH[@]}" \
   "${API}/releases/tags/${TAG}")
 if [[ "${EXISTING}" == "200" ]]; then
-  RELEASE_ID=$(jq -r ".id // empty" /tmp/android-release-existing.json)
+  RELEASE_ID=$(jq -r ".id // empty" "${EXISTING_JSON}")
   log "Release ${TAG} existiert bereits (id=${RELEASE_ID}) — Artefakte anhängen."
 else
   cd "${REPO_ROOT}"
@@ -1001,20 +1015,21 @@ NOTE
     --arg name "Aregoland Android v${VERSION_NAME}" \
     --arg body "${NOTES}" \
     '{tag_name:$tag, target_commitish:$target, name:$name, body:$body, draft:false, prerelease:true}')
-  RESP=$(curl -sk -X POST "${AUTH[@]}" -H "Content-Type: application/json" \
+  RESP=$(curl -s -X POST "${AUTH[@]}" -H "Content-Type: application/json" \
     -d "${PAYLOAD}" "${API}/releases")
   RELEASE_ID=$(echo "${RESP}" | jq -r ".id // empty")
   [[ -n "${RELEASE_ID}" ]] || fail "Release-Erstellung fehlgeschlagen: ${RESP}"
   log "Release angelegt (id=${RELEASE_ID})"
 fi
+rm -f "${EXISTING_JSON}"
 
-EXISTING_ASSETS=$(curl -sk "${AUTH[@]}" "${API}/releases/${RELEASE_ID}/assets")
+EXISTING_ASSETS=$(curl -s "${AUTH[@]}" "${API}/releases/${RELEASE_ID}/assets")
 delete_existing_asset() {
   local target="$1"
   echo "${EXISTING_ASSETS}" | jq -r --arg n "${target}" '.[]? | select(.name == $n) | .id' | while read -r aid; do
     [[ -n "${aid}" ]] || continue
     log "  Lösche Alt-Asset ${target} (id=${aid})…"
-    curl -sk -X DELETE "${AUTH[@]}" "${API}/releases/${RELEASE_ID}/assets/${aid}" >/dev/null
+    curl -s -X DELETE "${AUTH[@]}" "${API}/releases/${RELEASE_ID}/assets/${aid}" >/dev/null
   done
 }
 
@@ -1022,7 +1037,7 @@ for f in "${RENAMED[@]}"; do
   name=$(basename "$f")
   delete_existing_asset "${name}"
   log "Lade hoch: ${name}…"
-  UPLOAD=$(curl -sk -X POST "${AUTH[@]}" \
+  UPLOAD=$(curl -s -X POST "${AUTH[@]}" \
     -F "attachment=@${f};type=application/octet-stream" \
     "${API}/releases/${RELEASE_ID}/assets?name=$(urlencode "${name}")")
   URL=$(echo "${UPLOAD}" | jq -r ".browser_download_url // empty")
@@ -1037,7 +1052,7 @@ for f in "${RENAMED[@]}"; do
   printf "%s  %s\n" "$(sha256sum "$f" | cut -d" " -f1)" "$(basename "$f")" >> "${SUMS_FILE}"
 done
 delete_existing_asset "SHA256SUMS"
-SUMS_UPLOAD=$(curl -sk -X POST "${AUTH[@]}" \
+SUMS_UPLOAD=$(curl -s -X POST "${AUTH[@]}" \
   -F "attachment=@${SUMS_FILE};type=text/plain" \
   "${API}/releases/${RELEASE_ID}/assets?name=SHA256SUMS")
 SUMS_URL=$(echo "${SUMS_UPLOAD}" | jq -r ".browser_download_url // empty")
@@ -1069,7 +1084,7 @@ ANDROID_KEEP="${AREGOLAND_ANDROID_KEEP:-3}"
 ANDROID_TAG_RE='^(android-v|android-tauri-v)0\.0\.[0-9]+$'
 prune_old_android_assets() {
   local list keep_tags
-  list="$(curl -sk "${AUTH[@]}" "${API}/releases?limit=100")" || {
+  list="$(curl -s "${AUTH[@]}" "${API}/releases?limit=100")" || {
     log "Retention: Release-Liste nicht abrufbar — übersprungen."; return 0; }
   # Neueste ${ANDROID_KEEP} Versions-Tags behalten. Sortiert wird nach der
   # ZAHL (3. Punkt-Feld), nicht nach dem Tag-Text — sonst stünden die beiden
@@ -1082,12 +1097,12 @@ prune_old_android_assets() {
     | while read -r rid rtag; do
         [[ -n "${rid}" ]] || continue
         grep -qxF "${rtag}" <<< "${keep_tags}" && continue
-        curl -sk "${AUTH[@]}" "${API}/releases/${rid}/assets" \
+        curl -s "${AUTH[@]}" "${API}/releases/${rid}/assets" \
           | jq -r '.[] | select(.name|test("\\.(apk|aab)$")) | "\(.id) \(.name)"' \
           | while read -r aid aname; do
               [[ -n "${aid}" ]] || continue
               log "  Retention: lösche ${aname} aus altem Release ${rtag} (id=${aid})…"
-              curl -sk -X DELETE "${AUTH[@]}" "${API}/releases/${rid}/assets/${aid}" >/dev/null
+              curl -s -X DELETE "${AUTH[@]}" "${API}/releases/${rid}/assets/${aid}" >/dev/null
             done
       done
 }

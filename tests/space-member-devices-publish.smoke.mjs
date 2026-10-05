@@ -1,8 +1,8 @@
 // Netz für die VERÖFFENTLICHUNGS-Seite von „Haus auf allen eigenen Geräten"
 // (Aufgabe 1221, Anlass 1221o).
 //
-// Der bestehende Smoke (`space-member-devices.smoke.mjs`) deckt die Empfangs-
-// Seite ab: prüfen, mergen, anwenden. Die andere Hälfte — WANN entsteht ein
+// Die Empfangs-Seite (prüfen, mergen, anwenden) hielt ein eigener Smoke, den
+// der Schnitt 2870a69d gelöscht hat. Die andere Hälfte — WANN entsteht ein
 // Geräte-Beweis und geht er hinaus — war von keinem Test gedeckt. Genau dort saß
 // Aras' Symptom: „Ich bin in einigen drin, die haben sich nicht Synchronisiert.
 // Zum test, habe ich auch ein neues Haus erstellt, es ist nicht an PC angekommen."
@@ -95,11 +95,6 @@ const signalMock = {
 const { deriveDeviceIdFromJwk, exportKeyPairAsJWK, generateIdentityKeyPair, signData } =
   await import("../src/app/auth/crypto.ts");
 
-// Signal-Modul vorab in den Modul-Cache legen, damit der Lazy-Import es findet.
-const signalUrl = new URL("../src/app/lib/signal.ts", import.meta.url).href;
-const { default: Module } = await import("node:module");
-void Module;
-
 let failed = 0;
 function ok(cond, msg, extra) {
   if (cond) { console.log(`✓ ${msg}`); }
@@ -179,7 +174,7 @@ function storedProof() {
 
 const { reconcileOwnMemberDevicesForSpace } = await import("../src/app/lib/space-member-devices-sync.ts");
 const { buildOwnMemberDevices } = await import("../src/app/lib/space-member-devices.ts");
-void signalMock; void signalUrl;
+void signalMock;
 
 // ── 1. Der Normalfall: frisch gegründetes Haus, PC als Geschwister ───────────
 seed();

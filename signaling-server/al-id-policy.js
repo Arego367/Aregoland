@@ -121,8 +121,12 @@ const AL_ID_LATIN_RE = new RegExp(`[${AL_ID_LATIN_PAARE.map(([ch]) => ch).join('
  * umdreht, merkt es an nichts außer an einer AL-ID, die plötzlich in einen
  * anderen Vorrat fällt.
  */
+// 2912ab: NFC first. The table holds the precomposed characters; a decomposed
+// `U` + combining diaeresis would pass it unfolded, and every list check after
+// it would miss (`AL-FU\u0308CK`). Today every caller hands in ASCII or NFC —
+// this keeps a new caller from silently opening the lists.
 function foldAlIdLatin(s) {
-  return String(s ?? '').replace(AL_ID_LATIN_RE, (ch) => AL_ID_LATIN_KARTE[ch]);
+  return String(s ?? '').normalize('NFC').replace(AL_ID_LATIN_RE, (ch) => AL_ID_LATIN_KARTE[ch]);
 }
 
 // ── Die AUSGESCHRIEBENE Form (1342em) ───────────────────────────────────────
@@ -294,7 +298,8 @@ export function alIdCore(alId) {
 // jemandem gehören — und der Nachlauf sieht sie trotzdem nicht. Dann gehört ein
 // Lauf über den Bestand dazu, nicht nur die neue Form.
 function alIdCoreForms(alId) {
-  const roh = String(alId ?? '');
+  // 2912ab: NFC, so the spelled-out form below sees precomposed letters too.
+  const roh = String(alId ?? '').normalize('NFC');
   const formen = new Set();
   const nimm = (s) => {
     const core = canonAlId(alIdCore(s));
@@ -1409,10 +1414,14 @@ export const AL_ID_WISH_MAX_LEN = 32;
  * nicht mehr.
  */
 export function normalizeWishAlId(raw) {
-  let s = String(raw ?? '').trim().toUpperCase();
-  if (s.startsWith('AL-')) s = s.slice(3);
+  // 2912ab: the character test runs BEFORE the upper-casing, on the typed
+  // input. `toUpperCase()` turns `ı`→`I`, `ſ`→`S`, `ﬁ`→`FI` — afterwards they
+  // would pass as A–Z although they are exactly the characters that are refused.
+  let s = String(raw ?? '').trim();
+  if (/^al-/i.test(s)) s = s.slice(3);
   if (!s) return { error: 'invalid' };
-  if (!/^[A-Z0-9]+$/.test(s)) return { error: 'invalid' };
+  if (!/^[A-Za-z0-9]+$/.test(s)) return { error: 'invalid' };
+  s = s.toUpperCase();
   if (s.length < AL_ID_WISH_MIN_LEN) return { error: 'too_short' };
   if (s.length > AL_ID_WISH_MAX_LEN) return { error: 'too_long' };
   return { core: s };
@@ -1520,12 +1529,15 @@ export const openVoucherLeadSql = `UPDATE al_id_vouchers SET praefix = 'AL-' || 
  * Präfix. Das ist die richtige Folge — breit heißt „nirgends in einer AL-ID" —,
  * aber man sollte es beim Eintragen wissen.
  *
- * ── Die Notfall-Namen stehen auch über einem Freibrief ─────────────────────
+ * ── Kein Freibrief auf dem offenen Weg (2912ab) ────────────────────────────
  *
- * `alIdEmergencyReserved` wird VOR dem Freibrief gefragt. R3 ist von außen
- * bindend und für uns nicht abwägbar (G1): Bei `HILFE`, `NOTRUF` und ihren
- * Geschwistern lautet die Antwort nie ja, auch nicht mit Nachweis. Fragte man
- * den Freibrief zuerst, hinge ein R3-Name an einem Datenbank-Eintrag.
+ * A Freibrief lets a list bounce off ONE number so that its proven holder can
+ * get it — by a FIXED voucher, made for him. Here the buyer types the number:
+ * honouring the Freibrief would hand the registered name to whoever holds an
+ * open voucher with the same prefix and types it first — exactly what the
+ * exemption tool rules out („frei aussuchen kann sie trotzdem niemand"). So
+ * both lists apply here unbroken, with or without a Freibrief; the emergency
+ * names (`alIdEmergencyReserved`, R3) are refused as before.
  *
  * ── Ein Grund für beide Listen ────────────────────────────────────────────
  *
@@ -1533,7 +1545,7 @@ export const openVoucherLeadSql = `UPDATE al_id_vouchers SET praefix = 'AL-' || 
  * (`changeAlIdForAccount`): welche der beiden Listen greift, geht den Fragenden
  * nichts an, und zu tun ist in beiden Fällen dasselbe — etwas anderes wählen.
  */
-export function normalizeOpenVoucherWish(wish, { praefix, kernMin, kernMax, exempt = null } = {}) {
+export function normalizeOpenVoucherWish(wish, { praefix, kernMin, kernMax } = {}) {
   const p = normalizeVoucherPraefix(praefix);
   if (p.error) return { error: 'invalid' };
   const w = String(wish ?? '').normalize('NFC').trim();
@@ -1542,10 +1554,10 @@ export function normalizeOpenVoucherWish(wish, { praefix, kernMin, kernMax, exem
   const max = Number.isFinite(kernMax) ? kernMax : null;
   // Gezählt wird die WAHL, nicht die ganze Kennung — das Präfix gehört uns.
   if (w.length < min || (max !== null && w.length > max)) return { error: 'wrong_length' };
-  const norm = normalizeVoucherAlId(`${p.praefix}${w}`, { exempt });
+  const norm = normalizeVoucherAlId(`${p.praefix}${w}`);
   if (norm.error) return { error: norm.error };
   if (alIdEmergencyReserved(norm.alId)) return { error: 'blocked' };
-  if (alIdWordBlock(norm.alId) && !(exempt && exempt(norm.alId))) return { error: 'blocked' };
+  if (alIdWordBlock(norm.alId)) return { error: 'blocked' };
   return { alId: norm.alId };
 }
 
@@ -1571,7 +1583,7 @@ export const VOUCHER_CODE_LEN = 12;
 // Unfug-Schranke (kein Format-Zwang): welche Länge ein Code hat, entscheidet der
 // Nachschlag in der Gutschein-Tabelle, damit ein später anders gedruckter Code
 // nicht an dieser Prüfung stirbt.
-export const VOUCHER_CODE_MAX_LEN = 64;
+const VOUCHER_CODE_MAX_LEN = 64;
 
 /**
  * Bringt einen getippten Gutschein-Code auf die Form, in der er gespeichert und

@@ -40,7 +40,9 @@ erst geladen sein.
 Der Installer
 
 - bringt Node mit (falls nötig) und lädt das **fertige Nest-Programm** als
-  öffentliches Bundle (kein Quellcode-Klonen, kein Forgejo-Login),
+  öffentliches Bundle (kein Quellcode-Klonen, kein Forgejo-Login) und prüft es
+  vor dem Entpacken gegen die daneben veröffentlichte SHA-256
+  (`nest-bundle.tar.gz.sha256`) — passt sie nicht, bricht er ab,
 - holt die eine Laufzeit-Bibliothek (`better-sqlite3`) — WebSocket bringt Node
   seit Fassung 22 selbst mit (991c),
 - richtet den `systemd`-Dienst ein,
@@ -168,6 +170,7 @@ Vom Installer fest geschrieben — normalerweise nichts von Hand zu ändern:
 | `AREGOLAND_WS_URL` | Signaling-/Inbox-Adresse | `wss://app.aregoland.eu/ws-signal` |
 | `NEST_DATA_DIR` | Daten-Verzeichnis auf der eigenen Platte | `/var/lib/aregoland-nest` |
 | `NEST_ALLOWED_ORIGINS` | Zusätzlich erlaubte Browser-Adressen (kommagetrennt) | leer |
+| `NEST_BYTE_MAX_BYTES` | Höchstgröße EINES hochgeladenen Objekts in Bytes (nicht vom Installer geschrieben) | `268435456` (256 MiB) |
 
 Speicher-Limit und Geräte-Name stehen **bewusst nicht** in der Env — sie kommen
 aus der App (über den gekoppelten Kanal). Default ohne gesetzten Wert: kein Limit
@@ -201,11 +204,29 @@ nicht am Netzwerk:
   nicht erreichbar"). Im Browser bräuchte das Gerät eine https-Adresse; die
   PC-App ist davon nicht betroffen.
 
+**Große Dateien (413).** Ein Upload liegt beim Empfang komplett im Arbeitsspeicher
+(verschlüsselt und entschlüsselt, also grob doppelt bis dreifach). Darum nimmt
+das Gerät je Objekt höchstens 256 MiB an und antwortet darüber mit `413`
+(`too_large`) — schon bevor es liest, wenn `Content-Length` mehr ankündigt. Wer
+größere Videos sichern will und genug RAM hat, trägt z.B.
+`NEST_BYTE_MAX_BYTES=1073741824` (1 GiB) in `/etc/aregoland-nest.env` ein und
+startet den Dienst neu.
+
+**Klartext-HTTP und falsche Anmeldungen.** Der Byte-Empfang hört auf allen
+Schnittstellen (`0.0.0.0:8765`) ohne TLS. Inhalte sind Ende-zu-Ende verschlüsselt,
+das Bearer-Token geht aber lesbar über die Leitung — im fremden Netz das Gerät
+also besser hinter einen TLS-Proxy oder ein VPN stellen. Gegen Raten bremst das
+Gerät selbst: wer von einer IP aus in einer Minute mehr als 10 mal mit `401`
+abgewiesen wird, bekommt 5 Minuten lang `429` (mit `Retry-After`), ohne dass sein
+Token noch geprüft wird. Die Zählung liegt nur im Speicher; hinter einem Proxy
+teilen sich alle Clients die Proxy-IP.
+
 ## Tests
 
 ```bash
 node tests/nest-account-crypto.smoke.mjs   # ID-Ableitung + Anker-Round-Trip
-node tests/nest-storage-quota.smoke.mjs    # Limit-Mathematik
-node tests/nest-fs-storage.smoke.mjs       # Ablegen/Holen/Dopplung/Limit
 node tests/nest-cors.smoke.mjs            # Vorabfrage + erlaubte Ursprünge
 ```
+
+Die Smokes für die Limit-Mathematik und das Ablegen/Holen/Dopplung/Limit hat
+der Schnitt 2870a69d gelöscht.

@@ -242,10 +242,12 @@ try {
   assertEq(mitNachweis?.al_id, alIdA, '5 auth_ok mit Nachweis trägt dieselbe al_id');
 
   // ── 6) Die Lazy-Vergabe schreibt nur für den Eigentümer ───────────────────
-  // Konto B existiert (unsigniertes WS-auth legt die user_auth-Zeile an), hat
-  // aber noch keine AL-ID: die Vergabe hängt seit 1245 am Nachweis.
+  // Konto B existiert, hat aber noch keine AL-ID: die Vergabe hängt seit 1245
+  // am Nachweis. Seit 2912v legt ein unsigniertes WS-auth keine user_auth-Zeile
+  // mehr an — die Zeile wird hier direkt gesät.
   const b = await makeIdentity();
   await authOnce(b, { proof: false });
+  withDb((s) => s.prepare(`INSERT OR IGNORE INTO user_auth (device_id, letzter_heartbeat) VALUES (?, ?)`).run(b.id, new Date().toISOString()));
   assertEq(alIdRow(b.id), null, '6 unsigniertes WS-auth vergibt keine AL-ID');
   const bFremd = await whoami(b.id);
   assertEq(bFremd.status, 200, '6 /whoami auf B existiert (Konto ist angelegt)');

@@ -238,9 +238,9 @@ END:VCALENDAR`));
     console.log("  ok: 7 Wiederhol-Regel und Ausnahmen");
   }
 
-  // ── 8) Zeitzonen bleiben unbeachtet ───────────────────────────────────────
-  // Bewusste Festlegung (unverändert seit der ersten Fassung): die Uhrzeit wird
-  // genommen, wie sie dasteht. Ein `Z` (UTC) ändert daran nichts.
+  // ── 8) UTC is converted, TZID stays ignored (2912d) ──────────────────────
+  // A trailing `Z` (UTC, as Google and Outlook export) becomes local wall time;
+  // a TZID is still taken as written (no zone database).
   {
     const [ev] = parseIcsEvents(ics(`
 BEGIN:VCALENDAR

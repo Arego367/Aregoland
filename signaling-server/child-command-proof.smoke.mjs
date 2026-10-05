@@ -39,7 +39,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
-import { makeIdentity, makeChildIdentity, signChildLink, signWsAuth } from './test-child-identity.mjs';
+import { makeIdentity, makeChildIdentity, signChildLink, signWsAuth, signChildSettings } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -154,6 +154,14 @@ try {
   await settle();
   assertEq(empfVerwalter.zahl('child_profile_self_edit'), 0,
     'H3 die behauptete Kind-Sitzung ändert nichts im Namen des Kindes');
+  // 2912v: the server also honours the guardian's switch now — with
+  // `nickname_self_edit` off (the default) even the real child's nickname stops.
+  empfKind.send({ type: 'child_profile_self_edit', profile: { nickname: 'Echt' } });
+  await settle();
+  assertEq(empfVerwalter.zahl('child_profile_self_edit'), 0,
+    'H3 Spitzname aus: auch das echte Kind ändert ihn nicht (2912v)');
+  assertEq((await post('/child-settings', await signChildSettings(verwalter, kind.id, { nickname_self_edit: true }))).status, 200,
+    'H3 Aufbau: Verwalter gibt den Spitznamen frei');
   empfKind.send({ type: 'child_profile_self_edit', profile: { nickname: 'Echt' } });
   await settle();
   assertEq(empfVerwalter.zahl('child_profile_self_edit'), 1,

@@ -12,8 +12,8 @@ import { waitForAppCss } from './stable-box';
  * Gebrauch — und den kennt auch das entfernte Gerät. Das ist ein herabgesetzter
  * Sicherheits-Zustand; gemessen kam er in KEINER Oberfläche vor.
  *
- * Warum als Browser-Lauf und nicht nur als Smoke: Der Smoke
- * (`account-secret-grace.smoke.mjs`) prüft die Verdrahtung im Quelltext — dass
+ * Warum als Browser-Lauf und nicht nur als Smoke: Der Smoke (im Schnitt
+ * 2870a69d gelöscht) prüfte die Verdrahtung im Quelltext — dass
  * die Seite die Pendenz liest und den Schlüssel nennt. Ob die Karte dann auch
  * WIRKLICH auf dem Schirm steht, sagt das nicht; eine Bedingung daneben, ein
  * ausgeblendeter Zweig, und die Verdrahtung stimmt weiter, während niemand etwas

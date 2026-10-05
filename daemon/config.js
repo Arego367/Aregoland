@@ -17,6 +17,37 @@ function requireEnv(name) {
   return v;
 }
 
+// Zahl aus einer Umgebungs-Variable. Ein Tippfehler wie "5s" ergäbe mit
+// Number() NaN — und setTimeout(NaN) feuert sofort (enge Poll-/Reconnect-
+// Schleife), Math.max(2, NaN) bleibt NaN. Nicht gesetzt, leer oder keine
+// endliche Zahl → Default.
+function envNumber(name, fallback) {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+// 2912y: the example livekit.yaml ships this placeholder under `keys:`, the
+// compose header shows `<openssl rand -base64 32>` as the .env value. A node
+// started with either would let anyone who reads the repository mint SFU tokens
+// and call the RoomService API — so the daemon refuses to start with them.
+export const LIVEKIT_SECRET_PLACEHOLDER = 'DEIN_GEHEIMER_API_SECRET_HIER';
+/** LiveKit's own advice: at least 32 characters (`openssl rand -base64 32` gives 44). */
+export const LIVEKIT_SECRET_MIN_LENGTH = 32;
+
+/** Throws for a placeholder secret; returns the secret otherwise. */
+export function assertRealLivekitSecret(secret) {
+  const s = String(secret ?? '').trim();
+  if (s === LIVEKIT_SECRET_PLACEHOLDER || /^<.*>$/.test(s)) {
+    throw new Error(
+      'LIVEKIT_API_SECRET is still the example placeholder — create one with ' +
+        '`openssl rand -base64 32` and put the same value in .env and under `keys:` in livekit.yaml',
+    );
+  }
+  return secret;
+}
+
 function deriveWsUrl(httpUrl) {
   if (httpUrl.startsWith('https://')) return 'wss://' + httpUrl.slice('https://'.length);
   if (httpUrl.startsWith('http://')) return 'ws://' + httpUrl.slice('http://'.length);
@@ -28,8 +59,8 @@ export function loadConfig() {
   const wsUrl = (process.env.AREGOLAND_WS_URL ?? deriveWsUrl(serverUrl)).replace(/\/+$/, '');
   const dataDir = resolve(process.env.DAEMON_DATA_DIR ?? resolve(__dirname, 'data'));
   const proposedLabel = String(process.env.DAEMON_LABEL ?? '').slice(0, 120);
-  const pairingPollMs = Number(process.env.DAEMON_PAIRING_POLL_MS ?? 3000);
-  const reconnectDelayMs = Number(process.env.DAEMON_RECONNECT_DELAY_MS ?? 5000);
+  const pairingPollMs = envNumber('DAEMON_PAIRING_POLL_MS', 3000);
+  const reconnectDelayMs = envNumber('DAEMON_RECONNECT_DELAY_MS', 5000);
   // Storage (Hetzner-S3 als Default, Sub e wird das später austauschbar machen).
   const storage = {
     endpoint: process.env.S3_ENDPOINT ?? null,
@@ -58,14 +89,14 @@ export function loadConfig() {
         // auf Port 7880; per LIVEKIT_API_URL überschreibbar.
         apiUrl: (process.env.LIVEKIT_API_URL ?? 'http://livekit:7880').replace(/\/+$/, ''),
         apiKey: requireEnv('LIVEKIT_API_KEY'),
-        apiSecret: requireEnv('LIVEKIT_API_SECRET'),
+        apiSecret: assertRealLivekitSecret(requireEnv('LIVEKIT_API_SECRET')),
         // Ab dieser Teilnehmerzahl wechselt ein Call vom 8er-Mesh auf die SFU
         // dieses Knotens (Übergang Mesh→SFU). Default 6: Mesh bleibt für kleine
         // Calls (2–6) verlustfrei P2P, ab dem 7. Teilnehmer übernimmt die SFU,
         // bevor das Mesh bei 8–10 in der Qualität abrauscht.
-        sfuThreshold: Math.max(2, Number(process.env.LIVEKIT_SFU_THRESHOLD ?? 6)),
+        sfuThreshold: Math.max(2, envNumber('LIVEKIT_SFU_THRESHOLD', 6)),
         // Token-Gültigkeit (Default 6 h — deckt lange Konferenzen ab).
-        tokenTtlSeconds: Math.max(60, Number(process.env.LIVEKIT_TOKEN_TTL_SECONDS ?? 21600)),
+        tokenTtlSeconds: Math.max(60, envNumber('LIVEKIT_TOKEN_TTL_SECONDS', 21600)),
       }
     : null;
   return { serverUrl, wsUrl, dataDir, proposedLabel, pairingPollMs, reconnectDelayMs, storage, livekit };

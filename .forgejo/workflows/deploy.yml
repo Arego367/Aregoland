@@ -68,7 +68,7 @@ jobs:
   #
   # KEIN `cancel-in-progress: true` als Abhilfe: ein abgebrochener Runner-Job
   # raeumt den SSH-Gegenpart auf dem Bau-Server NICHT ab (Fehler #66) — der
-  # Waisen-Prozess haelt dann bis zu 3600 s den gemeinsamen Build-Lock, und der
+  # Waisen-Prozess haelt dann bis zu 1200 s den gemeinsamen Build-Lock, und der
   # nachfolgende Lauf wartet genau darauf. Hier wird darum nichts abgebrochen,
   # was schon laeuft; nur was noch WARTET, faellt in Sekunden durch.
   #
@@ -129,26 +129,13 @@ jobs:
             echo "→ This run is for the current state — gate and deploy run."
           fi
 
-  # Aufgabe 525 (Anlass 518i/518j) — DEPLOY-GATE fuer die Kern-Ablaeufe.
-  # Spielt ANRUF, CHAT, GERAETE-ABGLEICH und ANMELDEN bei JEDEM Push durch, BEVOR
-  # deployt wird. Der eigentliche Deploy haengt per `needs` an diesem Job: ist hier
-  # etwas rot, laeuft der Deploy gar nicht erst an — der gepruefte Stand geht
-  # nicht auf den Server, dort bleibt, was zuletzt ausgeliefert wurde (Aufgabe
-  # 1284c: mehr weiss dieser Lauf nicht) —, und der Developer bekommt ueber das
-  # Failure-Issue eine KZ-Aufgabe. Genau das
-  # Sicherheitsnetz gegen "Szenario 1 war ~20x leise kaputt".
-  #
-  # Die kuratierte Test-Liste lebt in tests/core-flows-gate.sh (eine Quelle, lokal
-  # mit `bash tests/core-flows-gate.sh` lauffaehig). Laeuft wie die anderen
-  # Workflows per SSH auf dem Server (Node und Playwright-Browser da; den
-  # Vite-Dienst startet Playwright selbst, auf einem eigenen abgeleiteten Port).
-  #
-  # SEIT 2869as (04.10.2026, Aras 2869aq/2608) LAEUFT HIER KEIN TEST-SKRIPT
-  # MEHR: der Job heisst weiter `core-flows-gate` (der Deploy haengt daran und
-  # deploy-watchdog.py kennt den Namen), prueft aber nur noch, ob der Stand
-  # BAUT UND STARTET (scripts/build-start-check.sh). Was davor ueber die
-  # kuratierte Liste steht, ist Geschichte; ob eine Aenderung stimmt, liest der
-  # Tuersteher selbst, bevor sie auf main kommt.
+  # Deploy gate (task 525, since 2869as only BUILD AND START). The deploy hangs
+  # on this job through `needs`: if it is red, the deploy does not start and the
+  # server keeps what was delivered last. Since 04.10.2026 (Aras 2869aq/2608) no
+  # test script runs here any more — it only checks that the state BUILDS AND
+  # STARTS (scripts/build-start-check.sh); whether a change is right, the
+  # Tuersteher reads before it reaches main. The job keeps the name
+  # `core-flows-gate` because the deploy job and deploy-watchdog.py know it.
   #
   # Welchen Stand es prueft, loest das Gate selbst auf (Aufgabe 1909, siehe Kopf):
   # `origin/main` nach dem Fetch, unter dem Bau-Lock. Genau dieser Commit ist die
@@ -157,6 +144,10 @@ jobs:
     needs: outdated
     if: github.event_name == 'push' && needs.outdated.outputs.outdated != 'yes'
     runs-on: ubuntu-latest
+    # 2912z: bound = 90 min lock wait + the 20 min build-start bound +
+    # fetch/reset; above the lock wait so a waiting run still reports its lock
+    # diagnosis. Without it the runner default (3 h) applies.
+    timeout-minutes: 120
     outputs:
       stand: ${{ steps.gate.outputs.stand }}
     steps:
@@ -177,15 +168,14 @@ jobs:
           mkdir -p ~/.ssh
           echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          # Host-Key robust holen — leere known_hosts (Netz-Hänger) sonst
-          # sofortiges "Host key verification failed" ohne Ausgabe (Fehler #34).
-          keyscan_ok=""
-          for i in 1 2 3 4 5; do
-            ssh-keyscan -p 1612 ${{ secrets.BUILD_HOST }} > /tmp/ssh_keyscan.out 2>/dev/null || true
-            if [ -s /tmp/ssh_keyscan.out ]; then cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
-            echo "[setup-ssh] ssh-keyscan attempt $i without result — retrying in 3s…"; sleep 3
-          done
-          [ -n "$keyscan_ok" ] || { echo "[setup-ssh] host key not retrievable after 5 attempts — aborting instead of a silent SSH error."; exit 1; }
+          # 2912ah: pinned host keys (ed25519, port 1612; checked out of band against
+          # Aras' known_hosts on 05.10.2026) instead of trusting whatever ssh-keyscan
+          # returns — a scan on every job trusted the first answer on the wire.
+          # Build server SHA256:4JWATCO9dVHYtD7tR9ITAVKPQKymVuIDWHAlfpVjvaQ,
+          # app server SHA256:wn8XG/W0L2pUM4CTngX0JpJt8HplwY/qurCFbXW74ZE.
+          printf '[%s]:1612 %s\n' \
+            "${{ secrets.BUILD_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFEl/hYlfjrf1S4baTvEOOsxs4uQ1lq7jtw/i9wrTNY6" \
+            "${{ secrets.SERVER_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGfpLE52V6JhvW4UEXs+81aQwwsawp31HaMJ15lD6UsP" >> ~/.ssh/known_hosts
 
           # ~/.ssh/dssh — SSH mit Wiederholung gegen den Einbruchs-Flood auf
           # Port 1612. Volle Begruendung und die Messwerte stehen im gleichnamigen
@@ -198,8 +188,12 @@ jobs:
           attempt=1
           while :; do
             : > "$log"
+            # 2912z: a dead TCP session ends after 4 x 30 s without an answer
+            # (exit 255, not retried — it died after the login) instead of
+            # holding the single runner slot until the job limit.
             ssh -E "$log" -i "$HOME/.ssh/deploy_key" -p 1612 \
-                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 "$@"
+                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 \
+                -o ServerAliveInterval=30 -o ServerAliveCountMax=4 "$@"
             rc=$?
             # Nur 255 ist ein SSH-eigener Fehler. Jeder andere Ausgang gehoert dem
             # entfernten Kommando und wird unveraendert durchgereicht.
@@ -221,13 +215,8 @@ jobs:
           DSSH
           chmod +x ~/.ssh/dssh
 
-      # Laeuft auf dem BAU-Server. Die Tests brauchen die ausgelieferte App nicht:
-      # Playwright faehrt seinen eigenen Vite-Dienst hoch, der Zwei-Kontext-Anruf
-      # seinen eigenen Signaling-Unterprozess. Voraussetzung war, dass keine
-      # Pruefung mehr an der Rechenleistung haengt — vier taten das und sind
-      # gehaertet (Tap-Ziel-Messungen warten jetzt auf CSS und Animation,
-      # `tests/stable-box.ts`; die Zeit-Schwellen in signal-qa sind entschaerft).
-      - name: Core flow gate on the build server
+      # Runs on the BUILD server, under the shared build lock.
+      - name: Build-start check on the build server
         id: gate
         run: |
           # pipefail explizit: sonst verschluckt der tee-Pipe einen roten Test
@@ -237,44 +226,19 @@ jobs:
           # before tee writes it, an old log from an earlier run would land in
           # the ticket as if it were this run.
           rm -f /tmp/core-flows-gate.log
-          # Zweite Haenger-Bremse, hinter der im Gate selbst (Fehler #66).
+          # Hang bound (error #66). Everything here runs under the SHARED build
+          # lock — if something hangs, every following build (deploy, desktop,
+          # android) waits out its 5400 s and reports "another build hangs"
+          # without the culprit standing anywhere. A dead SSH connection does
+          # NOT clean up the remote process (#66: the runner job was long gone,
+          # the process chain on the build server held the lock 4 h 15 min), so
+          # the bound has to stand over there, not at the caller.
           #
-          # Das Gate sichert seit #66 jeden EINZELTEST mit `timeout` ab. Diese
-          # Schranke hier deckt den Rest dieses Blocks, den ein Test-Timeout nicht
-          # erreichen kann: `git fetch` (Netz-Haenger), Lint/Typecheck und die
-          # Playwright-Phase. Sie ist noetig, weil alles hier unter dem GETEILTEN
-          # Build-Lock laeuft — haengt irgendetwas davon, wartet jeder folgende Bau
-          # (Deploy, Desktop, Android) vergeblich seine 5400 s ab und meldet
-          # "anderer Build haengt", ohne dass irgendwo der Schuldige stuende.
-          #
-          # Genau so lief #66: der Runner-Job war laengst weg, aber die Prozess-
-          # kette auf dem Bau-Server lebte weiter und hielt den Lock 4 h 15 min.
-          # Eine tote SSH-Verbindung raeumt den Remote-Prozess NICHT ab — die
-          # Obergrenze muss deshalb hier drueben stehen, nicht beim Aufrufer.
-          #
-          # 3600 s (60 min) gegen 37:27 gemessene laengste Gate-Dauer. Gemessen
-          # 25.09.2026 ueber /actions/tasks, Job `core-flows-gate`, Fenster
-          # 21.09. 21:46 – 24.09. 22:23 UTC: 28 gruene Laeufe, kuerzester 31:27,
-          # Median 32:50, laengster 37:27 — keiner ueber 40 min. Faktor 1,6.
-          #
-          # Warum nicht mehr 2700 s (45 min): die Grenze stammt vom 05.08.2026,
-          # als ein gruener Lauf 12,8 min brauchte — damals Faktor 3,5. Das Gate
-          # ist seither auf das Zweieinhalbfache gewachsen, und 2700 s lagen nur
-          # noch 1,20-mal ueber dem laengsten gesunden Lauf. Ein gesunder Lauf,
-          # der den zweiten Playwright-Anlauf fuehrt (60 s Warten plus die roten
-          # Tests noch einmal, siehe tests/core-flows-gate.sh), waere damit in
-          # die Bremse gelaufen und haette als Haenger gemeldet — ein falsches
-          # Rot, das die Auslieferung fuer alle anhaelt.
-          #
-          # WER DIESE GRENZE ANFASST, MISST VORHER. Die Zahl ist keine runde
-          # Reserve, sondern ein Abstand zu einer Messung; waechst das Gate
-          # weiter, schrumpft er wieder.
-          #
-          # Bewusst UNTER den 5400 s Lock-Wartezeit, und dieser Abstand ist der
-          # eigentliche Zweck: der Lock wird wieder frei, BEVOR der naechste
-          # wartende Bau aufgibt — der laeuft dann durch, statt rot zu melden.
-          # Wer die Grenze hochsetzt, muss den Abstand erhalten (sonst ist die
-          # Bremse fuer alle anderen Bauten wirkungslos).
+          # Since 2869as this only builds and starts (scripts/build-start-check.sh);
+          # the old core-flows-gate.sh test run is gone. 1200 s (20 min) against
+          # a measured 183 s (2912 round-2 audit) — deliberately far UNDER the
+          # 5400 s lock wait, so the lock is free again before the next waiting
+          # build gives up. Whoever raises it keeps that distance.
           #
           # Der gepruefte Stand (Aufgabe 1909): `origin/main` wird drueben EINMAL
           # aufgeloest, als Zeile `[gate-stand] <commit>` gemeldet, und genau
@@ -346,7 +310,7 @@ jobs:
           fi
           exit "$rc"
 
-      - name: Gate red → CC task to Developer
+      - name: Gate red → failure issue (CC makes it a tester task)
         if: failure()
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -375,7 +339,7 @@ jobs:
           TIP_WORKFLOW: deploy.yml
         run: |
           if [ -z "$FORGEJO_TOKEN" ]; then
-            echo "SUPPORT_BOT_TOKEN not set — no Developer task can be created."
+            echo "SUPPORT_BOT_TOKEN not set — no failure issue can be created."
             exit 0
           fi
           TEST_LOG=$(tail -c 6000 /tmp/core-flows-gate.log 2>/dev/null || echo "(no log)")
@@ -396,8 +360,9 @@ jobs:
           REPORT_BEFUND=$(python3 .forgejo/scripts/report-failure.py --befund /tmp/core-flows-gate.log 2>/dev/null | tail -n 1)
           export REPORT_BEFUND
           echo "→ Red check: ${REPORT_KENNUNG:-(not readable from the log)}"
-          # Titel beginnt mit [Deploy-Failure] → KZ-Poller routet an Developer.
-          # Der Titel bleibt STABIL (keine Lauf-Nummer, kein Commit) — nur so
+          # CC liest jedes Issue (forgejoIntake.ts, nur lesend) als Aufgabe an
+          # `tester`; der Titel routet nichts mehr. Der Titel bleibt STABIL
+          # (keine Lauf-Nummer, kein Commit) — nur so
           # erkennt die Melde-Stelle die Wiederholung desselben Fehlers.
           python3 - > /tmp/issue.json <<'PYEOF'
           import json, os
@@ -477,6 +442,10 @@ jobs:
     needs: [outdated, core-flows-gate]
     if: github.event_name == 'push' && needs.outdated.outputs.outdated != 'yes'
     runs-on: ubuntu-latest
+    # 2912z: bound = 90 min lock wait + build 15 / tar 10 / publish 10 min
+    # bounds (p95 ~2 min of work); above the lock wait so a waiting run still
+    # reports its lock diagnosis. Without it the runner default (3 h) applies.
+    timeout-minutes: 120
     steps:
       # Gemeinsame Melde-Stelle holen (siehe core-flows-gate).
       - name: Fetch the report script
@@ -511,19 +480,14 @@ jobs:
           mkdir -p ~/.ssh
           echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          # Host-Key robust holen — leere known_hosts (Netz-Hänger) sonst
-          # sofortiges "Host key verification failed" ohne Ausgabe (Fehler #34).
-          # BEIDE Hosts: gebaut wird auf dem Bau-Server, ausgeliefert auf dem
-          # App-Server — der Deploy-Job spricht in einem Lauf mit beiden.
-          for host in "${{ secrets.BUILD_HOST }}" "${{ secrets.SERVER_HOST }}"; do
-            keyscan_ok=""
-            for i in 1 2 3 4 5; do
-              ssh-keyscan -p 1612 "$host" > /tmp/ssh_keyscan.out 2>/dev/null || true
-              if [ -s /tmp/ssh_keyscan.out ]; then cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
-              echo "[setup-ssh] ssh-keyscan attempt $i without result — retrying in 3s…"; sleep 3
-            done
-            [ -n "$keyscan_ok" ] || { echo "[setup-ssh] host key not retrievable after 5 attempts — aborting instead of a silent SSH error."; exit 1; }
-          done
+          # 2912ah: pinned host keys (ed25519, port 1612; checked out of band against
+          # Aras' known_hosts on 05.10.2026) instead of trusting whatever ssh-keyscan
+          # returns — a scan on every job trusted the first answer on the wire.
+          # Build server SHA256:4JWATCO9dVHYtD7tR9ITAVKPQKymVuIDWHAlfpVjvaQ,
+          # app server SHA256:wn8XG/W0L2pUM4CTngX0JpJt8HplwY/qurCFbXW74ZE.
+          printf '[%s]:1612 %s\n' \
+            "${{ secrets.BUILD_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFEl/hYlfjrf1S4baTvEOOsxs4uQ1lq7jtw/i9wrTNY6" \
+            "${{ secrets.SERVER_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGfpLE52V6JhvW4UEXs+81aQwwsawp31HaMJ15lD6UsP" >> ~/.ssh/known_hosts
 
           # ~/.ssh/dssh — jede SSH-Verbindung dieses Deploys laeuft hierueber.
           #
@@ -559,8 +523,12 @@ jobs:
           attempt=1
           while :; do
             : > "$log"
+            # 2912z: a dead TCP session ends after 4 x 30 s without an answer
+            # (exit 255, not retried — it died after the login) instead of
+            # holding the single runner slot until the job limit.
             ssh -E "$log" -i "$HOME/.ssh/deploy_key" -p 1612 \
-                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 "$@"
+                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 \
+                -o ServerAliveInterval=30 -o ServerAliveCountMax=4 "$@"
             rc=$?
             # Nur 255 ist ein SSH-eigener Fehler. Jeder andere Ausgang gehoert dem
             # entfernten Kommando und wird unveraendert durchgereicht.
@@ -812,7 +780,7 @@ jobs:
               echo "dev + app health check passed"
             '
 
-      - name: Open a failure issue on Forgejo (to Developer via the CC poller)
+      - name: Open a failure issue on Forgejo (CC makes it a tester task)
         if: failure()
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -924,6 +892,10 @@ jobs:
   deploy-manual:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    # 2912z: bound = 90 min lock wait + frontend 15 + signaling 20 min bounds;
+    # above the lock wait so a waiting run still reports its lock diagnosis.
+    # Without it the runner default (3 h) applies.
+    timeout-minutes: 140
     steps:
       # Gemeinsame Melde-Stelle holen (siehe core-flows-gate).
       - name: Fetch the report script
@@ -938,15 +910,14 @@ jobs:
           mkdir -p ~/.ssh
           echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          # Host-Key robust holen — leere known_hosts (Netz-Hänger) sonst
-          # sofortiges "Host key verification failed" ohne Ausgabe (Fehler #34).
-          keyscan_ok=""
-          for i in 1 2 3 4 5; do
-            ssh-keyscan -p 1612 ${{ secrets.SERVER_HOST }} > /tmp/ssh_keyscan.out 2>/dev/null || true
-            if [ -s /tmp/ssh_keyscan.out ]; then cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
-            echo "[setup-ssh] ssh-keyscan attempt $i without result — retrying in 3s…"; sleep 3
-          done
-          [ -n "$keyscan_ok" ] || { echo "[setup-ssh] host key not retrievable after 5 attempts — aborting instead of a silent SSH error."; exit 1; }
+          # 2912ah: pinned host keys (ed25519, port 1612; checked out of band against
+          # Aras' known_hosts on 05.10.2026) instead of trusting whatever ssh-keyscan
+          # returns — a scan on every job trusted the first answer on the wire.
+          # Build server SHA256:4JWATCO9dVHYtD7tR9ITAVKPQKymVuIDWHAlfpVjvaQ,
+          # app server SHA256:wn8XG/W0L2pUM4CTngX0JpJt8HplwY/qurCFbXW74ZE.
+          printf '[%s]:1612 %s\n' \
+            "${{ secrets.BUILD_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFEl/hYlfjrf1S4baTvEOOsxs4uQ1lq7jtw/i9wrTNY6" \
+            "${{ secrets.SERVER_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGfpLE52V6JhvW4UEXs+81aQwwsawp31HaMJ15lD6UsP" >> ~/.ssh/known_hosts
 
           # ~/.ssh/dssh — SSH mit Wiederholung gegen den Einbruchs-Flood auf
           # Port 1612. Volle Begruendung und die Messwerte stehen im gleichnamigen
@@ -959,8 +930,12 @@ jobs:
           attempt=1
           while :; do
             : > "$log"
+            # 2912z: a dead TCP session ends after 4 x 30 s without an answer
+            # (exit 255, not retried — it died after the login) instead of
+            # holding the single runner slot until the job limit.
             ssh -E "$log" -i "$HOME/.ssh/deploy_key" -p 1612 \
-                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 "$@"
+                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 \
+                -o ServerAliveInterval=30 -o ServerAliveCountMax=4 "$@"
             rc=$?
             # Nur 255 ist ein SSH-eigener Fehler. Jeder andere Ausgang gehoert dem
             # entfernten Kommando und wird unveraendert durchgereicht.
@@ -1038,7 +1013,7 @@ jobs:
               timeout 60 nginx -t && timeout 60 nginx -s reload
             '
 
-      - name: Open a failure issue on Forgejo (to Developer via the CC poller)
+      - name: Open a failure issue on Forgejo (CC makes it a tester task)
         if: failure()
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

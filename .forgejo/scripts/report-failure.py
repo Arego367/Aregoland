@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Meldet einen roten CI-Lauf als Forgejo-Issue — ohne Doppel-Meldungen.
 
-Gemeinsame Melde-Stelle fuer ALLE Workflows, die bei Fehler eine Developer-
-Aufgabe aufmachen (deploy, call-tests, desktop-autobuild, desktop-release,
+Gemeinsame Melde-Stelle fuer ALLE Workflows, die bei Fehler ein Issue
+aufmachen (CC liest es als Aufgabe an `tester`, forgejoIntake.ts; deploy, call-tests, desktop-autobuild, desktop-release,
 android-release). Vorher legte jeder rote Lauf ein NEUES Issue an:
 landeten mehrere Commits kurz hintereinander auf main, fiel jeder Lauf ueber
 denselben Fehler und meldete ihn erneut. Aus einem einzigen roten Test wurden
@@ -610,8 +610,8 @@ def only_new():
 
     WAS EIN KOMMENTAR NICHT TUT, und hier stand vier Tage lang das Gegenteil:
     er erreicht NIEMANDEN. Die Zentrale spiegelt Issues als Aufgabe, Kommentare
-    des Bots aber nicht — ihr Poller laesst jeden Kommentar des Bot-Kontos
-    ohne App-Marke liegen (`server/forgejoPoller.ts`). Gemessen (Aufgabe
+    nicht — seit 2722 liest server/forgejoIntake.ts gar keine Kommentare
+    (davor liess der Poller die des Bot-Kontos liegen). Gemessen (Aufgabe
     2213h): 19 Kommentare an #146 \u2192 0 Schritte; ueber 20
     `[Deploy-Failure]`-Deckblaetter hinweg 0 Schritte `von: forgejo`, mit
     derselben Abfrage auf der Support-Seite 3. Darum darf ein Kommentar nie
@@ -1176,7 +1176,7 @@ def main():
     token = os.environ.get("FORGEJO_TOKEN") or ""
 
     if not token:
-        print("SUPPORT_BOT_TOKEN not set — no Developer task can be created.")
+        print("SUPPORT_BOT_TOKEN not set — no failure issue can be created.")
         return False
     if not api:
         print("[report] REPO_API not set and not derivable — cannot report.")
@@ -1209,7 +1209,7 @@ def main():
     # der gemeldete Zustand zwei Commits alt ist. Der rote Lauf selbst bleibt in
     # der Forgejo-Liste samt Log stehen; verloren geht dabei nichts.
     if run_is_outdated(api, token):
-        print("Outdated state — NO Developer task. The run of the tip checks the "
+        print("Outdated state — NO failure issue. The run of the tip checks the "
               "current state and reports itself if it is red.")
         return True
 
@@ -1264,8 +1264,8 @@ def main():
             neu = json.loads(leib).get("number")
         except (ValueError, AttributeError):
             neu = "?"
-        print("Forgejo issue #%s opened — the CC poller mirrors it as a "
-              "CC task to: developer." % neu)
+        print("Forgejo issue #%s opened — CC reads it as a task to: tester "
+              "(forgejoIntake.ts)." % neu)
         return True
     print("[report] Issue could NOT be opened (HTTP %s)." % status)
     return False

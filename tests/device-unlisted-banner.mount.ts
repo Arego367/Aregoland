@@ -18,8 +18,8 @@ const EVIDENCE_KEY = 'aregoland_device_unlisted';
  * Modul sonst über Tage aufbaut — hier direkt gelegt, damit der Test nicht 24 h
  * warten muss. `null` = keine Beweislage (der Hinweis darf dann nicht kommen).
  *
- * Der Zähl-Weg selbst (Entprellung) ist NICHT hier geprüft, sondern in
- * `tests/device-unlisted.smoke.mjs` über eine gestellte Uhr. Dieser Test schaut
+ * Der Zähl-Weg selbst (Entprellung) ist NICHT hier geprüft; sein Smoke mit
+ * gestellter Uhr fiel im Schnitt 2870a69d. Dieser Test schaut
  * auf die Oberfläche: erscheint der Hinweis nur, wenn er verdient ist, sagt er
  * das Ehrliche, ist er bedienbar, und lässt er sich NICHT wegklicken.
  */

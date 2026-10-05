@@ -31,6 +31,7 @@ import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 import { SUPPORT_ISSUE_TITLE, SUPPORT_TEXT_MAX, createSupportIssue, fenceFor, supportIssueBody, ticketIdForRequest, isTicketId } from './support-intake.js';
 import { createHash } from 'crypto';
+import Database from 'better-sqlite3';
 import { ANHANG_DATEI_MAX, anhangPruefen, anhangTyp } from './support-attachment.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -420,9 +421,18 @@ try {
     truthy(took < 2500, `took ${took} ms — the deadline did not hold`);
   });
 
+  await check('a request without a session does not use up the address brake (2912c)', async () => {
+    for (let i = 0; i < 11; i++) eq((await send(null, { text: 'x' }, '10.0.9.8')).status, 401, `unauthenticated ${i + 1}`);
+    // The address still has its whole budget: a malformed request id is
+    // refused only after the brake, so it answers 400, not 429.
+    eq((await send(d, { text: 'x' }, '10.0.9.8', { requestId: 'not-an-id' })).status, 400, 'first with a session');
+  });
+
   await check('the address brake bites after 10 per hour', async () => {
+    // Proven caller, refused after the brake (malformed request id) — so only
+    // the address brake counts, not the person's ticket or device limits.
     let last = 0;
-    for (let i = 0; i < 11; i++) last = (await send(null, { text: 'x' }, '10.0.9.9')).status;
+    for (let i = 0; i < 11; i++) last = (await send(d, { text: 'x' }, '10.0.9.9', { requestId: 'not-an-id' })).status;
     eq(last, 429, 'eleventh from one address');
   });
 
@@ -491,6 +501,36 @@ try {
     eq((await r.json()).error, 'ticket_daily_limit', 'error');
   });
 
+  // 2912ab — an AL-ID is freed when its holder changes it and can go to the
+  // next person. The ticket belongs to the sending device's account: the old
+  // holder keeps the reply, the new holder of the AL-ID sees and gets nothing.
+  await check('a freed AL-ID does not carry the old holder\'s reply to its next holder (2912ab)', async () => {
+    const e = await makeIdentity();
+    const f = await makeIdentity();
+    await bring(e);
+    await bring(f);
+    const r = await send(e, { text: 'vor dem Wechsel' }, '10.0.4.1');
+    eq(r.status, 200, 'e sends');
+    const { ticket } = await r.json();
+    // e changes its AL-ID; f takes the freed one (written directly: the change
+    // paths themselves are measured in the al-id smokes).
+    const sdb = new Database(TEST_DB);
+    try {
+      sdb.prepare(`UPDATE al_id_registry SET al_id = ? WHERE device_id = ?`).run('AL-ZWEITEID2912', e.id);
+      sdb.prepare(`UPDATE al_id_registry SET al_id = ? WHERE device_id = ?`).run(alIds[e.id], f.id);
+    } finally { sdb.close(); }
+    const h = await handOver({ ticket, text: 'Antwort an e' });
+    eq(h.status, 200, 'reply stored');
+    eq((await h.json()).delivered, true, 'pushed to e');
+    await new Promise((res) => setTimeout(res, 300));
+    truthy(frames[e.id].some((x) => x.type === 'support_reply' && x.ticket === ticket), 'e got the frame');
+    truthy(!frames[f.id].some((x) => x.type === 'support_reply'), 'the new holder of the AL-ID got the frame');
+    eq((await answers(f)).answers?.length, 0, 'the new holder lists nothing');
+    eq((await answers(e)).answers?.[0]?.ticket, ticket, 'e still lists its reply');
+    eq((await ack(f, [ticket])).status, 200, 'f acks e\'s ticket');
+    eq((await answers(e)).answers?.length, 1, 'still there after f\'s receipt');
+  });
+
   await check('the stats: reply token only, numbers only, no AL-ID (2729aa)', async () => {
     eq((await fetch(`${BASE}/admin/support-stats`)).status, 403, 'without token');
     const r = await fetch(`${BASE}/admin/support-stats`, { headers: { authorization: `Bearer ${REPLY_TOKEN}` } });
@@ -503,10 +543,10 @@ try {
     truthy(!raw.includes(alIds[a.id]) && !raw.includes(alIds[b.id]) && !raw.includes(a.id), 'an identity in the stats');
   });
 
-  await check('every old /support* path still answers 410', async () => {
-    for (const [method, path] of [['POST', '/support'], ['POST', '/support/open'], ['GET', '/support/x'], ['GET', '/support/message']]) {
+  await check('the old support chat paths are gone (404)', async () => {
+    for (const [method, path] of [['POST', '/support'], ['POST', '/support/open'], ['POST', '/support/close'], ['GET', '/support/x'], ['GET', '/support/message']]) {
       const r = await fetch(`${BASE}${path}`, { method });
-      eq(r.status, 410, `${method} ${path}`);
+      eq(r.status, 404, `${method} ${path}`);
     }
   });
 } catch (err) {

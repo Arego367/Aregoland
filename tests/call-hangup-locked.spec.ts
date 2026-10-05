@@ -35,8 +35,8 @@ import { dirname, resolve } from 'node:path';
  *
  * GRENZEN, benannt statt zugedeckt:
  *  - Kein Bild der Gegenseite: der Chat trägt keins. Dass hinter der Sperre mit
- *    dem Namen auch das Bild geht, sichert `call-window-locked.spec.ts` am
- *    Prüfstand zu — dieselbe Komponente, derselbe Griff.
+ *    dem Namen auch das Bild geht, sicherte eine Spec am Prüfstand zu (im
+ *    Schnitt 2870a69d gelöscht) — dieselbe Komponente, derselbe Griff.
  *  - Kein echtes Telefon. Ob Android die WebView im Gespräch wirklich verbirgt,
  *    ist nicht gefahren; gefahren ist, was die App tut, WENN es geschieht.
  *

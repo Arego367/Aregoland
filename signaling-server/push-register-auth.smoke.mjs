@@ -143,10 +143,21 @@ try {
   // Test nicht konfiguriert (sendFcmCall = No-Op) → pushed=0 ist hier erwartet.
   // Der "Token gefunden"-Beweis ist das Ausbleiben von reason='no_tokens': bei
   // gefundenem Token trägt die Antwort nur { ok, pushed } (kein reason).
-  const r2 = await post('/push/call', await signCallPush(caller, callee.id, 'room-424l', { withKey: true }));
+  // 2912v: /push/call answers every caller the same `{ ok: true }` (no
+  // `reason`, no `pushed` — they told a stranger whether the target registered
+  // a device). The proof "token found" is the server's data-sparse log line.
+  const callLine = async (body) => {
+    const from = childOutput.length;
+    const r = await post('/push/call', body);
+    await new Promise((res) => setTimeout(res, 300));
+    const line = childOutput.slice(from).map(([, l]) => l).join('').split('\n').find((l) => l.includes('[push/call]')) ?? '';
+    return { r, line };
+  };
+  const { r: r2, line: l2 } = await callLine(await signCallPush(caller, callee.id, 'room-424l', { withKey: true }));
   assertEq(r2.status, 200, '2 call akzeptiert (Anrufer-Key ohne WS)');
   assertEq(r2.json?.ok, true, '2 call ok');
-  assertNe(r2.json?.reason, 'no_tokens', '2 Ziel-Token gefunden (an FCM geroutet)');
+  assertEq(r2.json?.reason, undefined, '2 keine Auskunft in der Antwort (2912v)');
+  assertEq(l2.includes('tokens=1'), true, `2 Ziel-Token gefunden (an FCM geroutet): ${l2.trim()}`);
 
   // ── 3) register OHNE WS und OHNE Public-Key → 403 invalid_signature ─────────
   const other = await makeIdentityWide();
@@ -165,11 +176,11 @@ try {
   const r4 = await post('/push/register', await signPushRegister(reborn, token, { withKey: true }));
   assertEq(r4.status, 200, '4 neue Identität meldet dasselbe Token an');
 
-  const altTot = await post('/push/call', await signCallPush(caller, callee.id, 'room-876-alt', { withKey: true }));
-  assertEq(altTot.json?.reason, 'no_tokens', '4 alte Identität hat keinen Push-Kanal mehr');
+  const { line: altTot } = await callLine(await signCallPush(caller, callee.id, 'room-876-alt', { withKey: true }));
+  assertEq(altTot.includes('reason=no_tokens'), true, `4 alte Identität hat keinen Push-Kanal mehr: ${altTot.trim()}`);
 
-  const neuLebt = await post('/push/call', await signCallPush(caller, reborn.id, 'room-876-neu', { withKey: true }));
-  assertNe(neuLebt.json?.reason, 'no_tokens', '4 der Kanal gehört jetzt der neuen Identität');
+  const { line: neuLebt } = await callLine(await signCallPush(caller, reborn.id, 'room-876-neu', { withKey: true }));
+  assertEq(neuLebt.includes('tokens=1'), true, `4 der Kanal gehört jetzt der neuen Identität: ${neuLebt.trim()}`);
 
   // ── 5) Aufgabe 876v: /push/wakeup OHNE offene WS, MIT Public-Key ───────────
   // /push/wakeup war als EINZIGER Push-Endpunkt auf dem alten strengen Pfad

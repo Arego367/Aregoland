@@ -753,6 +753,9 @@ const kotlinCode = (text) => {
   };
   serverScope.takeRateSlot = drive(rateSlot.text, serverScope, { name: 'server.ts' }).value;
   serverScope.blindCallRoom = drive(blindReal.text, serverScope, { name: 'server.ts' }).value;
+  // 2912v: the route checks the stamp through the shared freshness helper.
+  serverScope.SIGNED_REQUEST_MAX_AGE_MS = 5 * 60 * 1000;
+  serverScope.isTimestampFresh = drive(cut(SERVER, 'isTimestampFresh').text, serverScope, { name: 'server.ts' }).value;
   const handle = route
     ? drive(`async (req, res) => { ${route.getText(sf)} }`, serverScope, { name: 'server.ts', strict: true }).value
     : async () => {};

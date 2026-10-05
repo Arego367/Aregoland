@@ -51,6 +51,8 @@
  * zum Loggen selbst ein Fragment ausspuckt, wäre keiner.
  */
 
+import { format, inspect } from 'node:util';
+
 /** Länge des Ankers in Hex-Zeichen (32 Byte). */
 const ANCHOR_LEN = 64;
 
@@ -92,12 +94,27 @@ const knownSuffixes = new Set();
 const SIEVE_BITS = 1 << 20;
 const sieve = new Uint32Array(SIEVE_BITS >>> 5);
 /**
- * Der Index wird nie geleert (ein entfernter Eintrag könnte einen Anker
- * übersehen lassen). Läuft er trotzdem einmal über, schaltet er sich ab und
- * jedes Fenster wird wieder voll geprüft — langsamer, aber nie falsch.
+ * The index only says "maybe"; `knownHex` decides. It grows by one per new
+ * anchor while `knownHex` evicts its oldest at MAX_TRACKED, so in a long
+ * process it would fill (and the sieve saturate) with suffixes of anchors that
+ * are no longer tracked. 2912ab: at the ceiling it is REBUILT from `knownHex`
+ * instead of switching off — exact, because a suffix of an evicted anchor
+ * could only ever lead to a `knownHex` lookup that says no anyway.
  */
-const SUFFIX_CEILING = 500_000;
-let suffixIndexUsable = true;
+const SUFFIX_CEILING = 200_000;
+
+function indexSuffix(lower) {
+  const key = suffixKey(lower);
+  knownSuffixes.add(key);
+  const bit = key & (SIEVE_BITS - 1);
+  sieve[bit >>> 5] |= 1 << (bit & 31);
+}
+
+function rebuildSuffixIndex() {
+  knownSuffixes.clear();
+  sieve.fill(0);
+  for (const lower of knownHex) indexSuffix(lower);
+}
 
 // Der Schlüssel bleibt bewusst VORZEICHENBEHAFTET (kein `>>> 0`). Ein
 // unsigned 32-Bit-Wert über 2^31 ist in JavaScript keine kleine ganze Zahl
@@ -163,7 +180,13 @@ const rawConsole = {
   warn: console.warn.bind(console),
   error: console.error.bind(console),
   debug: console.debug.bind(console),
+  dir: console.dir.bind(console),
 };
+
+/** One log line as the console will print it (strings as they are, the rest inspected). */
+function formatLogLine(args) {
+  return args.length === 1 && typeof args[0] === 'string' ? args[0] : format(...args);
+}
 
 /** Legt ab und sagt, ob der Wert neu war. */
 function addBounded(set, value) {
@@ -189,14 +212,9 @@ export function rememberAnchor(value) {
   if (ANCHOR_RE.test(lower)) {
     // Nur beim ERSTEN Mal in den Index — derselbe Anker wird bei jedem Lesen
     // wieder gemerkt, und das ist der heißeste Weg im ganzen Riegel.
-    if (addBounded(knownHex, lower) && suffixIndexUsable) {
-      if (knownSuffixes.size >= SUFFIX_CEILING) suffixIndexUsable = false;
-      else {
-        const key = suffixKey(lower);
-        knownSuffixes.add(key);
-        const bit = key & (SIEVE_BITS - 1);
-        sieve[bit >>> 5] |= 1 << (bit & 31);
-      }
+    if (addBounded(knownHex, lower)) {
+      if (knownSuffixes.size >= SUFFIX_CEILING) rebuildSuffixIndex();
+      else indexSuffix(lower);
     }
     return;
   }
@@ -309,7 +327,7 @@ export function scrubText(text, { strict = false, allow = null } = {}) {
       runHit = true;
       continue;
     }
-    if (suffixIndexUsable) {
+    {
       const bit = roll & (SIEVE_BITS - 1);
       if ((sieve[bit >>> 5] & (1 << (bit & 31))) === 0) continue;   // sicher nicht dabei
       if (!knownSuffixes.has(roll)) continue;                       // Sieb-Fehlalarm
@@ -504,6 +522,50 @@ export function describeAnchorColumns(row, note) {
 }
 
 /**
+ * Ein Fetch-Körper, gesäubert — oder `undefined`, wenn es nichts zu tun gab.
+ * 2912ab: nicht nur Text. `URLSearchParams` und die Text-Felder einer
+ * `FormData` tragen vom Server gebauten Text genauso; Bytes (Buffer,
+ * TypedArray, ArrayBuffer) werden über `latin1` gelesen wie in
+ * `scrubOutbound`, dort aber nur nach BEKANNTEN Ankern (Lage A) — die bloße
+ * Form in einem Bild oder einem verschlüsselten Blob ist kein Befund, und ein
+ * zerschnittener Anhang wäre ein Schaden. Blobs/Dateien und Streams bleiben
+ * unangetastet: sie lassen sich nicht lesen, ohne sie zu verbrauchen, und der
+ * Server baut keinen Text als Stream.
+ */
+function scrubFetchBody(body, strict) {
+  if (typeof body === 'string') {
+    const r = scrubText(body, { strict });
+    return r.hits ? { body: r.text, hits: r.hits } : undefined;
+  }
+  if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) {
+    const r = scrubText(body.toString(), { strict });
+    return r.hits ? { body: new URLSearchParams(r.text), hits: r.hits } : undefined;
+  }
+  if (typeof FormData !== 'undefined' && body instanceof FormData) {
+    let hits = 0;
+    const out = new FormData();
+    for (const [key, value] of body.entries()) {
+      if (typeof value === 'string') {
+        const r = scrubText(value, { strict });
+        hits += r.hits;
+        out.append(key, r.text);
+      } else {
+        out.append(key, value, value.name);
+      }
+    }
+    return hits ? { body: out, hits } : undefined;
+  }
+  if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) {
+    const buf = body instanceof ArrayBuffer ? Buffer.from(body)
+      : Buffer.from(body.buffer, body.byteOffset, body.byteLength);
+    if (buf.length < ANCHOR_LEN) return undefined;
+    const r = scrubText(buf.toString('latin1'));
+    return r.hits ? { body: Buffer.from(r.text, 'latin1'), hits: r.hits } : undefined;
+  }
+  return undefined;
+}
+
+/**
  * Die beiden Kanäle ohne eigene Sammelstelle zumachen: ausgehendes HTTP und die
  * Logs. Beides läuft über je eine globale Funktion, die hier getauscht wird —
  * damit ist auch der Endpunkt abgedeckt, den morgen jemand dazuschreibt.
@@ -515,19 +577,41 @@ export function installOutboundGuard({ strictUrlPrefixes = [] } = {}) {
   installOutboundGuard.__installed = true;
 
   // ── Ausgehendes HTTP ──────────────────────────────────────────────────────
+  // 2912ab: the URL (path and query) and every body the server builds — a
+  // string, URLSearchParams, the text fields of a FormData, bytes, and the
+  // body of a `Request` handed over as `input`. The URL is checked for KNOWN
+  // anchors only (layer A), also on the strict channel: a URL carries
+  // identifiers the server built (an issue number, a commit hash), and the
+  // form rule would cut a legitimate one.
   const origFetch = globalThis.fetch;
   if (typeof origFetch === 'function') {
-    globalThis.fetch = function guardedFetch(input, init) {
+    globalThis.fetch = async function guardedFetch(input, init) {
       try {
-        const url = typeof input === 'string' ? input : (input?.url ?? String(input ?? ''));
+        const isRequest = typeof Request !== 'undefined' && input instanceof Request;
+        let url = typeof input === 'string' ? input : (isRequest ? input.url : String(input ?? ''));
         const strict = strictUrlPrefixes.some((p) => p && url.startsWith(p));
-        // Nur Text-Körper. FormData/Blob/Streams (Anhang-Upload, S3) bleiben
-        // unangetastet — die tragen keinen vom Server gebauten Text.
-        if (init && typeof init.body === 'string') {
-          const { text, hits } = scrubText(init.body, { strict });
-          if (hits) {
-            alarm('fetch', hits, new URL(url, 'http://x').host);
-            init = { ...init, body: text };
+        let host = '';
+        try { host = new URL(url, 'http://x').host; } catch { /* kein gültiger URL — dann ohne Host */ }
+        const u = scrubText(url);
+        if (u.hits) {
+          alarm('fetch', u.hits, host);
+          url = u.text;
+          input = isRequest ? new Request(url, input) : url;
+        }
+        if (init && init.body != null) {
+          const b = scrubFetchBody(init.body, strict);
+          if (b) {
+            alarm('fetch', b.hits, host);
+            init = { ...init, body: b.body };
+          }
+        } else if (isRequest && input.body) {
+          const bytes = Buffer.from(await input.clone().arrayBuffer());
+          const type = input.headers.get('content-type') || '';
+          const text = /json|text|x-www-form-urlencoded/i.test(type);
+          const r = scrubText(bytes.toString(text ? 'utf8' : 'latin1'), { strict: strict && text });
+          if (r.hits) {
+            alarm('fetch', r.hits, host);
+            input = new Request(input, { body: Buffer.from(r.text, text ? 'utf8' : 'latin1') });
           }
         }
       } catch { /* der Riegel darf einen Aufruf nie kaputtmachen */ }
@@ -536,66 +620,47 @@ export function installOutboundGuard({ strictUrlPrefixes = [] } = {}) {
   }
 
   // ── Logs ──────────────────────────────────────────────────────────────────
+  // 2912ab: checked on the line AS IT WILL BE PRINTED (`util.format`, the same
+  // formatting the console uses), not by walking the arguments — so a Map/Set
+  // value, an extra property or the cause of an Error, a class instance or a
+  // getter cannot carry an anchor past it, and a big Buffer costs what its
+  // printed form costs (50 bytes), not one key per byte. Only a hit changes
+  // what is printed: then the scrubbed line goes out instead of the arguments.
+  // console.trace/table/assert/group/count/time* print through this.log/warn/
+  // error and so through these wrappers; console.dir writes to the stream
+  // directly and gets its own.
+  const report = (hits) => {
+    hitCounts.log = (hitCounts.log || 0) + hits;
+    rawConsole.error(
+      `[EUDI-Riegel] ${hits} Anker-Wert(e) aus einer Log-Zeile entfernt.` +
+      ' Das ist ein Befund: hier loggt jemand den Anker.'
+    );
+  };
   for (const level of ['log', 'info', 'warn', 'error', 'debug']) {
     const orig = rawConsole[level];
     if (typeof orig !== 'function') continue;
     console[level] = (...args) => {
-      let hits = 0;
-      const safe = args.map((arg) => {
-        if (typeof arg === 'string') {
-          const r = scrubText(arg);
-          hits += r.hits;
-          return r.text;
-        }
-        const r = scrubValue(arg, 0, new WeakSet());
-        hits += r.hits;
-        return r.value;
-      });
-      if (hits) {
-        hitCounts.log = (hitCounts.log || 0) + hits;
-        orig(
-          `[EUDI-Riegel] ${hits} Anker-Wert(e) aus einer Log-Zeile entfernt.` +
-          ' Das ist ein Befund: hier loggt jemand den Anker.'
-        );
+      let r = null;
+      try { r = scrubText(formatLogLine(args)); } catch { /* nie den Aufruf kaputtmachen */ }
+      if (r && r.hits) {
+        report(r.hits);
+        orig(r.text);
+        return;
       }
-      orig(...safe);
+      orig(...args);
     };
   }
-}
-
-/**
- * Tiefen-Säuberung für Log-Argumente, die keine Strings sind. Kopiert nur, wenn
- * etwas gefunden wurde; Tiefe und Zyklen sind begrenzt, damit ein Log-Aufruf
- * nie teuer oder endlos wird.
- */
-function scrubValue(value, depth, seen) {
-  if (depth > 6) return { value, hits: 0 };
-  if (typeof value === 'string') {
-    const r = scrubText(value);
-    return { value: r.text, hits: r.hits };
+  const origDir = rawConsole.dir;
+  if (typeof origDir === 'function') {
+    console.dir = (obj, options) => {
+      let r = null;
+      try { r = scrubText(inspect(obj, { customInspect: false, ...options })); } catch { /* s.o. */ }
+      if (r && r.hits) {
+        report(r.hits);
+        rawConsole.log(r.text);
+        return;
+      }
+      origDir(obj, options);
+    };
   }
-  if (!value || typeof value !== 'object') return { value, hits: 0 };
-  if (seen.has(value)) return { value, hits: 0 };
-  seen.add(value);
-
-  if (Array.isArray(value)) {
-    let hits = 0;
-    const out = value.map((v) => { const r = scrubValue(v, depth + 1, seen); hits += r.hits; return r.value; });
-    return hits ? { value: out, hits } : { value, hits: 0 };
-  }
-  if (value instanceof Error) {
-    const r = scrubText(String(value.message ?? ''));
-    if (!r.hits) return { value, hits: 0 };
-    const copy = new Error(r.text);
-    copy.stack = scrubText(String(value.stack ?? ''), {}).text;
-    return { value: copy, hits: r.hits };
-  }
-  let hits = 0;
-  const out = {};
-  for (const [key, v] of Object.entries(value)) {
-    const r = scrubValue(v, depth + 1, seen);
-    hits += r.hits;
-    out[key] = r.value;
-  }
-  return hits ? { value: out, hits } : { value, hits: 0 };
 }

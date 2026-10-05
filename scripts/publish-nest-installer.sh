@@ -6,6 +6,9 @@
 #
 #   https://aregoland.eu/nest/install          (das Installer-Skript)
 #   https://aregoland.eu/nest/nest-bundle.tar.gz   (das fertige Nest-Programm)
+#   https://aregoland.eu/nest/nest-bundle.tar.gz.sha256   (SHA-256 des Bundles,
+#                                     `sha256sum`-Format; install.sh prüft damit
+#                                     das Bundle, BEVOR es als root entpackt wird)
 #
 # erreichbar ist (aregoland.eu serviert statisch aus dist-dev/ — die Datei wird
 # über `location /` → try_files direkt ausgeliefert, kein nginx-Eintrag nötig).
@@ -124,6 +127,13 @@ BUNDLE_TAR="$STAGE/nest-bundle.tar.gz"
 tar --sort=name --mtime='UTC 2020-01-01' --owner=0 --group=0 --numeric-owner \
     -C "$STAGE" -cf - aregoland-nest | gzip -n > "$BUNDLE_TAR"
 
+# Prüfsumme neben das Bundle (2912): install.sh lädt sie mit und bricht ab, wenn
+# das geladene Bundle nicht passt (abgerissener Download, veralteter Cache, ein
+# Bundle, das nicht zu diesem Installer gehört). Format wie `sha256sum`, mit dem
+# Dateinamen, den install.sh lokal benutzt — es prüft mit `sha256sum -c`.
+BUNDLE_SHA="$STAGE/nest-bundle.tar.gz.sha256"
+( cd "$STAGE" && sha256sum nest-bundle.tar.gz > "$BUNDLE_SHA" )
+
 # 2650bz — with folders as arguments it places /nest/ exactly there: the build
 # calls it for dist-app before the signed checksum list (restart-frontend.sh),
 # so /nest/ travels inside the bundle the new delivery path checks. Without
@@ -139,8 +149,9 @@ for ziel in "${ZIELE[@]}"; do
   mkdir -p "$D"
   cp "$NEST/install.sh" "$D/install"
   cp "$BUNDLE_TAR" "$D/nest-bundle.tar.gz"
-  chmod 644 "$D/install" "$D/nest-bundle.tar.gz"
-  echo "→ $dist/nest/{install,nest-bundle.tar.gz} bereitgestellt ($(stat -c%s "$D/nest-bundle.tar.gz") Bytes)"
+  cp "$BUNDLE_SHA" "$D/nest-bundle.tar.gz.sha256"
+  chmod 644 "$D/install" "$D/nest-bundle.tar.gz" "$D/nest-bundle.tar.gz.sha256"
+  echo "→ $dist/nest/{install,nest-bundle.tar.gz,.sha256} bereitgestellt ($(stat -c%s "$D/nest-bundle.tar.gz") Bytes)"
   PUBLISHED=1
 done
 

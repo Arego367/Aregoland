@@ -28,6 +28,10 @@ concurrency:
 jobs:
   build-shell:
     runs-on: ubuntu-latest
+    # 2912z: bound = 90 min lock wait + the 30 min build bound; above the lock
+    # wait so a waiting run still reports its lock diagnosis. Without it the
+    # runner default (3 h) applies.
+    timeout-minutes: 130
     steps:
       # Only the shared report script (.forgejo/scripts), as in android-release.yml.
       - name: Fetch the report script

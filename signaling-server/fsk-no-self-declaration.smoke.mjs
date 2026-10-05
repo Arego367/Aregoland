@@ -37,7 +37,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import {
-  makeChildIdentity, signChildLink, signWhoamiQuery, signGuardianSettingUpdate, online,
+  makeChildIdentity, signChildLink, signWhoamiQuery, signGuardianSettingUpdate, online, signWsAuth,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -113,11 +113,17 @@ async function whoami(id, signer) {
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 
-/** Meldet ein Gerät per WS an und BEHAUPTET dabei `fsk`. Gibt die Verbindung zurück. */
-async function loginClaiming(deviceId, fsk) {
+/**
+ * Meldet ein Gerät per WS an und BEHAUPTET dabei `fsk`. Gibt die Verbindung zurück.
+ * 2912v: `owner` = die Identität, die die Anmeldung unterschreibt. Die
+ * Hand-Freischaltung greift seitdem nur beim NACHGEWIESENEN Login — ein
+ * unsignierter schreibt keine `user_auth`-Zeile mehr.
+ */
+async function loginClaiming(deviceId, fsk, owner = null) {
   const ws = new WebSocket(WS_URL);
   await new Promise((r, j) => { ws.once('open', r); ws.once('error', j); });
-  ws.send(JSON.stringify({ type: 'auth', deviceId, fsk_stufe: fsk }));
+  const proof = owner ? { ...(await signWsAuth(owner)), publicKeyJwk: owner.jwk } : {};
+  ws.send(JSON.stringify({ type: 'auth', deviceId, fsk_stufe: fsk, ...proof }));
   await new Promise((r) => setTimeout(r, 250));
   return ws;
 }
@@ -152,7 +158,7 @@ try {
   assertEq(nachAngriff.json?.guardian_1, verwalter.id, '2 Verwalter unverändert (keine Loslösung)');
 
   // Auch ein unverknüpftes Konto hebt sich so nicht an.
-  sockets.push(await loginClaiming(erwachsen.id, 0));
+  sockets.push(await loginClaiming(erwachsen.id, 0, erwachsen));
   // (erwachsen steht in der Freischalt-Liste — der Login setzt darum gleich 18,
   //  das ist Schritt 4. Für den Selbst-Test nimmt Schritt 2 das Kind.)
 
@@ -231,7 +237,7 @@ try {
   // in dem die Hand-Freischaltung beim nächsten Login greifen muss.
   assertEq((await whoami(nachtraeglich.id, nachtraeglich)).json?.fsk_stufe, 0, '4 nach Verknüpfung wieder 0');
 
-  sockets.push(await loginClaiming(nachtraeglich.id, 0));
+  sockets.push(await loginClaiming(nachtraeglich.id, 0, nachtraeglich));
   const geloest = await whoami(nachtraeglich.id, nachtraeglich);
   assertEq(geloest.json?.fsk_stufe, 18, '4 Hand-Freischaltung greift erneut');
   assertEq(geloest.json?.guardian_1, null, '4 Verwalter-Verknüpfung automatisch gelöst');

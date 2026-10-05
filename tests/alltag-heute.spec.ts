@@ -10,8 +10,8 @@ import { test, expect, type Page } from '@playwright/test';
  * „der heute button ist weg aus alltag", dann „Ne das muss zurück auf jeden
  * fall"). Beim ersten Umzug fiel die Lücke auf, die dieser Lauf schliesst:
  *
- *   - Wo „Heute" NICHT sein soll, klagt `seitenrand.spec.ts` ein — es misst die
- *     Leiste und ihre Breite.
+ *   - Wo „Heute" NICHT sein soll, klagte eine Spec der Leiste und ihrer Breite
+ *     ein (im Schnitt 2870a69d gelöscht).
  *   - Dass es irgendwo ANKOMMT, klagte nichts ein. Wer es ersatzlos entfernt,
  *     macht damit beide Läufe grün und die Funktion unerreichbar: kein Fehler,
  *     keine leere Fläche, sie ist einfach weg.

@@ -137,7 +137,7 @@ try {
 
   console.log('--- 3) unbestätigtes B kann KEIN Profil abspalten ---');
   const newProfile = await makeIdentity();
-  const r3 = await post('/identity/separate', await signIdentitySeparate(B, HASH, 'create', newProfile.id, { device_name: 'Splitter' }));
+  const r3 = await post('/identity/separate', await signIdentitySeparate(B, HASH, 'create', newProfile, { device_name: 'Splitter' }));
   assertEq(r3.status, 403, '3 separate durch B Status');
   assertEq(r3.json?.error, 'device_not_verified', '3 separate durch B Fehler');
 
@@ -160,7 +160,7 @@ try {
   assertEq(vm1[B.id], true, '6 B jetzt eudi_verified=true');
 
   console.log('--- 7) bestätigtes B darf jetzt abspalten ---');
-  const r7 = await post('/identity/separate', await signIdentitySeparate(B, HASH, 'create', newProfile.id, { device_name: 'Splitter' }));
+  const r7 = await post('/identity/separate', await signIdentitySeparate(B, HASH, 'create', newProfile, { device_name: 'Splitter' }));
   assertEq(r7.status, 200, '7 separate durch bestätigtes B Status');
   assertEq(r7.json?.ok, true, '7 separate ok');
 

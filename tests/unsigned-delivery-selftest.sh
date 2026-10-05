@@ -83,6 +83,10 @@ neuer_ort() {  # <name> [signed] → path
     END { if (cut != 1) exit 3 }
   ' "$WURZEL/restart-frontend.sh" > "$ort/restart-frontend.sh" || { echo "root check not found exactly once in restart-frontend.sh — this test needs updating" >&2; exit 1; }
   chmod +x "$ort/restart-frontend.sh"
+  # restart-frontend.sh publishes the Nest installer from scripts/ (2650bz); the
+  # copy has no scripts/, so a stub stands in — this test is about signing.
+  mkdir -p "$ort/scripts"
+  printf '#!/bin/bash\necho "publish-nest-installer stub $*" >> "${AUFRUFE:-/dev/null}"\n' > "$ort/scripts/publish-nest-installer.sh"
   ( cd "$ort" && git init -q && git -c user.email=t@t -c user.name=t commit -q --allow-empty -m t )
   for z in dev app; do
     mkdir -p "$ort/dist-$z"

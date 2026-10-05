@@ -52,6 +52,26 @@ fn main() {
         .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string())
         .unwrap_or_default();
     println!("cargo:rustc-env=CONTENT_BASELINE_COMMIT={baseline}");
+
+    // 2912y: commit time (unix seconds) of the embedded bundle — the OTA
+    // anti-rollback floor before the first OTA bundle was activated
+    // (ota_downloader.rs `rollback_floor`). SOURCE_DATE_EPOCH first (the
+    // release scripts set it from the commit), then git; empty → no floor.
+    let baseline_epoch = std::env::var("SOURCE_DATE_EPOCH")
+        .ok()
+        .filter(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_digit()))
+        .or_else(|| {
+            std::process::Command::new("git")
+                .args(["log", "-1", "--format=%ct"])
+                .output()
+                .ok()
+                .filter(|out| out.status.success())
+                .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string())
+                .filter(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_digit()))
+        })
+        .unwrap_or_default();
+    println!("cargo:rustc-env=CONTENT_BASELINE_EPOCH={baseline_epoch}");
+    println!("cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH");
     println!("cargo:rerun-if-changed=../../.git/HEAD");
 
     tauri_build::build()

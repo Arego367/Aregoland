@@ -122,7 +122,9 @@ export const EXPORT_TABELLEN = {
     wo: (ctx) => ({ sql: inListe('device_id', ctx.geraete), params: ctx.geraete }),
     spalten: ['device_id', 'fsk_stufe', 'nickname_self_edit', 'letzter_heartbeat',
       'calls_enabled', 'max_call_participants', 'backup_s3_key', 'backup_updated_at',
-      'accept_unknown_requests'],
+      'accept_unknown_requests',
+      // 2912v: whether the age stage was set by the person himself (1 = yes).
+      'fsk_self_chosen'],
     weggelassen: {
       eudi_hash: 'EUDI-Anker — Kategorie statt Wert, siehe EUDI_KATEGORIE.',
       guardian_1: 'Kennung eines anderen Menschen (dein Verwalter). Statt der Kennung steht die Zahl deiner Verwalter dabei.',
@@ -270,11 +272,13 @@ export const EXPORT_TABELLEN = {
   // 2729x — the support window's tickets: which ticket is yours and the reply
   // waiting for you. Your own text is not here (it lies in the private support
   // repo, without your AL-ID); what the server holds about you is this row.
+  // 2912ab: chosen by the sending DEVICE, not by the AL-ID — an AL-ID can be
+  // freed and go to someone else, whose export must not carry these rows.
   support_tickets: {
     gruppe: 'support_tickets',
     beschreibung: 'Deine Support-Anliegen: Ticket-Nummer, wann gestellt, und die Antwort, solange sie auf dich wartet.',
-    wo: (ctx) => ({ sql: inListe('al_id', ctx.alIds), params: ctx.alIds }),
-    spalten: ['ticket', 'al_id', 'created_at', 'attachments_missing', 'reply_text', 'reply_video', 'reply_section', 'answered_at', 'acked_at'],
+    wo: (ctx) => ({ sql: inListe('device_id', ctx.geraete), params: ctx.geraete }),
+    spalten: ['ticket', 'al_id', 'device_id', 'created_at', 'attachments_missing', 'reply_text', 'reply_video', 'reply_section', 'answered_at', 'acked_at'],
     weggelassen: {},
   },
   // 2729aa — per day the number of tickets and the most from one person, without any identity.
@@ -491,6 +495,11 @@ export const EXPORT_TABELLEN = {
         institution: gestellt ? z.institution : null,
         email: gestellt ? z.email : null,
         begruendung: gestellt ? z.begruendung : null,
+        // 2912ab: the reason of a refusal is written for the requester (it can
+        // name his institution), and when he was verified is his — the named
+        // future founder sees the state and the times, not these two.
+        rejection_reason: gestellt ? z.rejection_reason : null,
+        founder_verified_at: gestellt ? z.founder_verified_at : null,
         deine_rolle: gestellt ? 'du hast die Übertragung beantragt' : 'du bist als künftiger Gründer benannt',
       };
     }),
@@ -558,10 +567,14 @@ export const EXPORT_TABELLEN = {
     gruppe: 'einladungen',
     beschreibung: 'Einladungs-Codes, die du ausgestellt hast.',
     wo: (ctx) => ({ sql: inListe('founder_id', ctx.geraete), params: ctx.geraete }),
-    spalten: ['short_code', 'space_id', 'space_name', 'role', 'founder_id', 'founder_name',
+    spalten: ['space_id', 'space_name', 'role', 'founder_id', 'founder_name',
       'created_at', 'last_heartbeat', 'expires_at', 'single_use', 'join_identity'],
     weggelassen: {
       sealed: 'Verschlüsselte Hülle — der Server kann sie nicht lesen, sie sagt dir also nichts, was nicht schon danebensteht.',
+      // 2912ab: the code alone opens the house (`GET /invite/:code` hands out
+      // house, role and the sealed names, the key comes from the code itself) —
+      // a bearer value like the CalDAV token and the unlock code.
+      short_code: 'Der Einladungs-Code selbst. Wer ihn hat, kann damit in dein Haus — so etwas gehört nicht in eine Datei, die durch fremde Hände geht. Welche Einladung es ist, wann und für welches Haus, steht daneben; den Code zeigt dir die App.',
     },
   },
 
@@ -770,6 +783,22 @@ export function einordnungsLuecken(schema) {
         '    Schreib je Spalte einen Satz (mind. 10 Zeichen), warum sie draussen bleibt.',
       ].join('\n'));
     }
+  }
+  // 2912ab: `buildAccountExport` writes `daten[gruppe]` — two tables under one
+  // group name would overwrite each other silently, and the first one's rows
+  // would fall out of the export without anything going red.
+  const gruppen = new Map();
+  for (const [tabelle, eintrag] of exportierendeTabellen()) {
+    if (!gruppen.has(eintrag.gruppe)) gruppen.set(eintrag.gruppe, []);
+    gruppen.get(eintrag.gruppe).push(tabelle);
+  }
+  for (const [gruppe, tabellen] of gruppen) {
+    if (tabellen.length < 2) continue;
+    luecken.push([
+      `Gruppe \`${gruppe}\` steht an mehreren Tabellen: ${tabellen.join(', ')}`,
+      '    Im Export überschreiben sie einander still — die Zeilen der einen fehlten.',
+      '    Gib jeder Tabelle ihre eigene `gruppe`.',
+    ].join('\n'));
   }
   return luecken;
 }

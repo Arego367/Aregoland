@@ -12,15 +12,17 @@
 //
 // The script runs for real, on a throwaway checkout (its REPO is the folder
 // above scripts/, so the copy lies there; daemon/ is linked in):
-//   1. with two folders as arguments: both get nest/install and
-//      nest/nest-bundle.tar.gz, with the same bytes — the tar is reproducible
+//   1. with two folders as arguments: both get nest/install,
+//      nest/nest-bundle.tar.gz and its nest-bundle.tar.gz.sha256 (2912: the
+//      installer checks the bundle against it before unpacking as root), with
+//      the same bytes — the tar is reproducible — and the checksum matches
 //   2. …and the checkout's own dist-dev/ and dist-app/ stay untouched
 //   3. without arguments: the old way, dist-dev/ and dist-app/ of the checkout
 //   4. a folder that does not exist: exit 1, and the warning names it
 //   5. restart-frontend.sh calls it with the output folder for the app build,
 //      BEFORE write_signed_checksums in the same function
 //
-// MEASURED (2920), healthy 15 ok. Mutants, one at a time:
+// MEASURED (2920), healthy 15 ok (2912: 17 with the two checksum checks). Mutants, one at a time:
 //   M1 ZIELE always the two dist-* folders     → 1, 2, 3, 4
 //   M2 the publish call moved after the list    → 5
 //
@@ -28,6 +30,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, copyFileSync, symlinkSync, existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { createHash } from "node:crypto";
 import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -55,8 +58,13 @@ try {
   const r1 = run(a, b);
   ok(r1.status === 0, `two folders: exit 0 (${r1.status}) ${r1.stderr.slice(-300)}`);
   for (const d of [a, b]) {
-    ok(JSON.stringify(nestFiles(d)) === JSON.stringify(["install", "nest-bundle.tar.gz"]),
-      `${path.basename(d)}/nest holds install + bundle (${nestFiles(d)})`);
+    ok(JSON.stringify(nestFiles(d)) === JSON.stringify(["install", "nest-bundle.tar.gz", "nest-bundle.tar.gz.sha256"]),
+      `${path.basename(d)}/nest holds install + bundle + checksum (${nestFiles(d)})`);
+    const tar = path.join(d, "nest/nest-bundle.tar.gz");
+    const sum = path.join(d, "nest/nest-bundle.tar.gz.sha256");
+    const want = existsSync(tar) ? createHash("sha256").update(readFileSync(tar)).digest("hex") : "";
+    ok(existsSync(sum) && readFileSync(sum, "utf8") === `${want}  nest-bundle.tar.gz\n`,
+      `${path.basename(d)}/nest checksum is sha256sum format for nest-bundle.tar.gz`);
   }
   const tarA = existsSync(path.join(a, "nest/nest-bundle.tar.gz")) ? readFileSync(path.join(a, "nest/nest-bundle.tar.gz")) : null;
   const tarB = existsSync(path.join(b, "nest/nest-bundle.tar.gz")) ? readFileSync(path.join(b, "nest/nest-bundle.tar.gz")) : null;
@@ -67,7 +75,7 @@ try {
   // 3.
   const r2 = run();
   ok(r2.status === 0, `no arguments: exit 0 (${r2.status}) ${r2.stderr.slice(-300)}`);
-  ok(nestFiles(devOwn).length === 2 && nestFiles(appOwn).length === 2, "no arguments: dist-dev/ and dist-app/ filled");
+  ok(nestFiles(devOwn).length === 3 && nestFiles(appOwn).length === 3, "no arguments: dist-dev/ and dist-app/ filled");
   const tarOwn = existsSync(path.join(appOwn, "nest/nest-bundle.tar.gz")) ? readFileSync(path.join(appOwn, "nest/nest-bundle.tar.gz")) : null;
   ok(tarA && tarOwn && tarA.equals(tarOwn), "both ways write the same bytes (reproducible tar)");
 

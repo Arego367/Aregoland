@@ -1,5 +1,6 @@
 /**
- * Test-Helfer zu `collapsible-header.spec.ts`. Liegt bewusst unter tests/
+ * Test-Helfer, heute von `motion.mount.ts` genutzt (die eigene Spec fiel im
+ * Schnitt 2870a69d). Liegt bewusst unter tests/
  * (nicht src/), wird aber vom Vite-Dev-Server ausgeliefert und transformiert —
  * so lösen sich die nackten Import-Namen (react, @/…) wie im echten App-Code
  * auf. Vorbild: `small-parts.mount.ts`.

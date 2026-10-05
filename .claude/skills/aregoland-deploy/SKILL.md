@@ -152,9 +152,9 @@ Vite Build-Time Defines in `vite.config.ts`:
 
 | Datei | Zweck |
 |---|---|
-| .forgejo/workflows/deploy.yml | CI/CD Workflow (Frontend + Signaling-Detection) |
+| .forgejo/workflows/deploy.yml | CI/CD Workflow (Frontend + Signaling-Detection, manueller Trigger `deploy-manual`) |
 | restart-frontend.sh | Frontend-Deploy-Skript auf dem Server |
-| start.sh | Full-Deploy-Skript (manueller Trigger) |
+| restart-signaling.sh | Signaling-Deploy-Skript (Bild bauen, Dienst neu starten) |
 | vite.config.ts | Build-Konfiguration + Version-Defines |
 | src/sw.ts | Service Worker — skipWaiting() prüfen |
 | src/app/components/SpacesScreen.tsx | Versions-Anzeige |

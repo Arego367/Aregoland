@@ -9,7 +9,19 @@ import Database from 'better-sqlite3';
 import { mkdirSync } from 'fs';
 import { resolve } from 'path';
 
-export function openDaemonStore(dataDir) {
+// 2912x — RETENTION OF THE REPLICATION LOG. Until 2912x nothing ever left the
+// `messages` table: every unrecognised frame, every call SDP/ICE, with its full
+// payload — a long-running house node (or a chatty room member) filled its
+// disk. The log is a replay buffer and a look-in for Sub d, not an archive:
+// rows older than MESSAGE_MAX_AGE_MS go, and above MESSAGE_MAX_ROWS the oldest.
+// The dedicated tables (sender_keys, room_state, mls_group_state, attachments)
+// keep the latest state each and are not touched.
+export const MESSAGE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+export const MESSAGE_MAX_ROWS = 50_000;
+/** Prune every N inserts (plus once at open) — not on every insert. */
+const PRUNE_EVERY = 500;
+
+export function openDaemonStore(dataDir, { maxAgeMs = MESSAGE_MAX_AGE_MS, maxRows = MESSAGE_MAX_ROWS } = {}) {
   mkdirSync(dataDir, { recursive: true });
   const path = resolve(dataDir, 'daemon.db');
   const db = new Database(path);
@@ -73,9 +85,23 @@ export function openDaemonStore(dataDir) {
     CREATE INDEX IF NOT EXISTS idx_attachments_room ON attachments(room);
   `);
 
+  let insertsSincePrune = 0;
+  function pruneMessages() {
+    insertsSincePrune = 0;
+    const cutoff = new Date(Date.now() - maxAgeMs).toISOString();
+    let removed = db.prepare(`DELETE FROM messages WHERE received_at < ?`).run(cutoff).changes;
+    removed += db.prepare(
+      `DELETE FROM messages WHERE id <= (SELECT id FROM messages ORDER BY id DESC LIMIT 1 OFFSET ?)`
+    ).run(maxRows).changes;
+    return removed;
+  }
+  pruneMessages();
+
   return {
     db,
     path,
+    /** 2912x: drop log rows past the age and the row cap; returns how many went. */
+    pruneMessages,
     getPairing(key) {
       const row = db.prepare(`SELECT value FROM pairing WHERE key = ?`).get(key);
       return row?.value ?? null;
@@ -113,6 +139,7 @@ export function openDaemonStore(dataDir) {
       const info = db.prepare(
         `INSERT INTO messages (room, sender, type, payload, received_at) VALUES (?, ?, ?, ?, ?)`
       ).run(String(room), sender == null ? null : String(sender), String(type), JSON.stringify(payload), receivedAt);
+      if (++insertsSincePrune >= PRUNE_EVERY) pruneMessages();
       return { id: info.lastInsertRowid, received_at: receivedAt };
     },
     upsertMlsGroupState(room, epoch, groupBlob) {
@@ -122,7 +149,15 @@ export function openDaemonStore(dataDir) {
            epoch = excluded.epoch,
            group_blob = excluded.group_blob,
            updated_at = excluded.updated_at`
-      ).run(String(room), Number(epoch ?? 0), String(groupBlob ?? ''), new Date().toISOString());
+      ).run(
+        String(room),
+        // 2912x: an unknown epoch stays unknown (null), not epoch 0; an object
+        // blob is stored as JSON — `String(obj)` wrote "[object Object]" and
+        // the group state was lost.
+        epoch == null || !Number.isFinite(Number(epoch)) ? null : Number(epoch),
+        typeof groupBlob === 'string' ? groupBlob : JSON.stringify(groupBlob ?? ''),
+        new Date().toISOString(),
+      );
     },
     upsertSenderKey(room, sender, channelId, payload) {
       db.prepare(

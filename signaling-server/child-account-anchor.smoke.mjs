@@ -28,6 +28,7 @@ import {
   makeChildIdentity, makeIdentity, signChildLink, signIdentityLink, online,
   signChildAccountAnchor, signWhoamiQuery,
 } from './test-child-identity.mjs';
+import { webcrypto } from 'crypto';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -61,7 +62,9 @@ const C3 = await makeChildIdentity();  // Kind für die Konflikt-Gegenprobe
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
   env: {
     ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
-    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [C1.id]: 12 }),
+    // 2912v: A is a CONFIRMED guardian (18) from his first WS login on — only
+    // such a guardian gets the anchor (see step 0).
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [C1.id]: 12, [A.id]: 18 }),
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -117,6 +120,17 @@ try {
   assertEq((await post('/identity/link', await signIdentityLink(B, EUDI_FREMD, { device_name: 'Fremder' }))).status, 200, 'link B status');
   assertEq((await post('/identity/link', await signIdentityLink(C1, EUDI_CHILD, { device_name: 'Kind Handy' }))).status, 200, 'link C1 status');
   assertEq((await post('/child-link', await signChildLink(C1, A))).status, 200, 'child-link C1 status');
+
+  // ── 0) 2912v: ein UNBESTÄTIGTER Verwalter bekommt den Anker nicht ─────────
+  // Der Anker öffnet das Konto des Kindes (Wiederherstellung, Gerät anhängen) —
+  // wie jede öffnende Verwalter-Aktion (1346/1586) nur für einen bestätigten.
+  // A ist hier noch nie angemeldet, seine Stufe steht noch auf 0.
+  console.log('--- 0) unbestätigter Verwalter ---');
+  const unconfirmed = await post('/child-settings/account-anchor', await signChildAccountAnchor(A, C1.id));
+  assertEq(unconfirmed.status, 403, 'unbestätigter Verwalter status');
+  assertEq(unconfirmed.json?.error, 'guardian_not_confirmed', 'unbestätigter Verwalter Fehler');
+  // Erste Anmeldung: die Hand-Freischaltung (18) greift.
+  sockets.push(await online(TEST_PORT, A));
 
   // ── 1) Echter Verwalter bekommt den Anker ────────────────────────────────
   console.log('--- 1) Verwalter holt den Konto-Anker ---');
@@ -182,6 +196,21 @@ try {
   assertEq(rec.json?.guardian_1, A.id, 'Verwalter-Verknüpfung steht weiter');
 
   // Kern der Rettung: das Ersatzgerät erbt die AL-ID des Kindes.
+  // 2912v: A ist ein BESTÄTIGTER Verwalter — damit entscheidet er auch über
+  // neue Geräte seines Kindes (1951b). Das Ersatzgerät wartet beim ersten
+  // Koppeln (403, die Frage steht), A sagt ja, dann koppelt es.
+  const firstLink = await post('/identity/link', await signIdentityLink(C2b, PROPOSED_C2, { device_name: 'Neues Kind-Handy' }));
+  assertEq(firstLink.status, 403, 'Ersatzgerät wartet auf den Verwalter');
+  {
+    const timestamp = new Date().toISOString();
+    const data = A.id + 'child_device_hold_answer' + C2.id + C2b.id + 'yes' + timestamp;
+    const sig = await webcrypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, A.priv, new TextEncoder().encode(data));
+    const answer = await post('/child-settings/device-holds', {
+      action: 'answer', guardian_id: A.id, child_id: C2.id, device_id: C2b.id, approve: true, timestamp,
+      signature: Buffer.from(sig).toString('base64'), guardian_public_key_jwk: A.jwk,
+    });
+    assertEq(answer.status, 200, 'Verwalter gibt das Ersatzgerät frei');
+  }
   const link2b = await post('/identity/link', await signIdentityLink(C2b, PROPOSED_C2, { device_name: 'Neues Kind-Handy' }));
   assertEq(link2b.status, 200, 'Ersatzgerät angehängt');
   assertEq(link2b.json?.al_id, alIdC2, 'Ersatzgerät behält die AL-ID des Kindes');

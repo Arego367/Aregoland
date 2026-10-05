@@ -44,13 +44,10 @@ import sys
 #
 #  1. STABIL sein — `report-failure.py` erkennt eine schon offene Meldung am
 #     exakten Titel. Keine Zahl, kein Datum, kein Hostname darin.
-#  2. Den CI-Marker tragen. Die KZ entscheidet allein am Titel, wer ein
-#     Forgejo-Issue bekommt: `/^\s*\[[^\]]*failure[^\]]*\]/i` (nachgelesen in
-#     `server/forgejoPoller.ts`, `klassifiziereIssue`). Trifft er zu, wird daraus
-#     eine Developer-Aufgabe mit Vorrang; trifft er NICHT zu, landet die Meldung
-#     bei Aras zur Sichtung. Ohne das Wort „Failure" in der ersten Klammer waere
-#     dieser Waechter also technisch in Ordnung und truege sein Ergebnis
-#     trotzdem an den Falschen.
+#  2. Lesbar sagen, was los ist. Der Titel routet nichts mehr: seit 2722 liest
+#     CC jedes offene Issue (server/forgejoIntake.ts, nur lesend) als Aufgabe an
+#     `tester`; ein offenes Blatt mit demselben Titel bekommt einen Schritt statt
+#     eines neuen Blatts. Der `[...-Failure]`-Vorsatz bleibt als Kennzeichen.
 TITEL = "[SSH-Guard-Failure] The SSH protection reports a finding"
 # 2459a — die Pruef-Kennung, unter der die Zentrale zaehlt: sprachneutral, nie der Titel.
 ID = "ssh-guard/finding"

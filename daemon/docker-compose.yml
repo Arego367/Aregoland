@@ -18,6 +18,28 @@
 #   LIVEKIT_API_KEY=aregoland
 #   LIVEKIT_API_SECRET=<openssl rand -base64 32>     # MUSS = keys-Wert in livekit.yaml
 #   LIVEKIT_SFU_THRESHOLD=6                           # Mesh→SFU ab 7 Teilnehmern
+#
+# ACHTUNG — livekit.yaml kommt mit ZWEI Platzhaltern, die vor dem ersten Start
+# ersetzt werden MÜSSEN (die Datei liegt im anderen Container, der Daemon sieht
+# nur seine .env):
+#   * `keys: aregoland: DEIN_GEHEIMER_API_SECRET_HIER` → derselbe Wert wie
+#     LIVEKIT_API_SECRET in der .env. Vergessen = die SFU lehnt jedes Token des
+#     Daemons ab (Gruppen-Video bleibt beim Mesh).
+#     2912y: anyone who knows this repository can mint tokens with the
+#     placeholder. If the placeholder (or `<openssl rand -base64 32>`) is also
+#     the .env value, the daemon refuses to start (config.js); a secret shorter
+#     than 32 characters gets a warning in the log.
+#   * `node_ip: 203.0.113.50` (Doku-Beispieladresse) → die öffentliche IP des
+#     Knotens. Vergessen = die SFU nennt den Clients eine falsche Adresse, Medien
+#     kommen nicht an.
+#
+# Das LiveKit-Image ist NICHT auf eine Fassung gepinnt (`:latest`) — im Repo ist
+# keine erprobte Server-Fassung festgehalten. Wer den Knoten unbeaufsichtigt
+# laufen lässt, setzt nach dem ersten erfolgreichen Start das laufende Abbild
+# fest — den Digest liefert
+#   docker image inspect --format '{{index .RepoDigests 0}}' livekit/livekit-server:latest
+# und gehört dann als `image: livekit/livekit-server@sha256:…` unten hin; gehoben
+# wird bewusst, nicht durch ein beiläufiges `docker compose pull`.
 
 services:
   daemon:
@@ -39,7 +61,14 @@ services:
     image: livekit/livekit-server:latest
     restart: unless-stopped
     ports:
-      - "7880:7880"        # HTTP/WebSocket-API (hinter TLS-Proxy auf LIVEKIT_URL)
+      # HTTP/WebSocket API — the same port also serves the admin API (Twirp
+      # RoomService). 2912y: published on 127.0.0.1 only; the TLS proxy for
+      # LIVEKIT_URL runs on this machine and forwards to 127.0.0.1:7880. The
+      # daemon reaches the container over the compose network
+      # (http://livekit:7880) and does not need the published port. If the
+      # proxy runs on ANOTHER machine, bind to this machine's LAN address
+      # instead of 127.0.0.1 — never publish 7880 to the internet.
+      - "127.0.0.1:7880:7880"
       - "7881:7881/tcp"     # WebRTC RTC (TCP)
       - "7881:7881/udp"     # WebRTC RTC (UDP)
     volumes:

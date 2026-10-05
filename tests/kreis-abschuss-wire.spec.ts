@@ -33,8 +33,8 @@
  * measures nothing, and it looks like a broken setup, not a known defect.
  *
  * ON DEMAND, not in the gate: 17 browser contexts per probe, 6 probes,
- * ~6 min. The rows themselves are held in the gate by
- * `tests/kreis-haltbarkeit.smoke.mjs`.
+ * ~6 min. The smoke that held the rows themselves was deleted by the cut
+ * 2870a69d.
  *
  * Harness from `tests/group-leave-fanout-wire.spec.ts` (own DB, WS shim,
  * STUN only); the port is ALLOCATED (`signaling-server/test-port.mjs`).

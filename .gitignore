@@ -56,3 +56,11 @@ __pycache__/
 # selbst im Repo liegen (`pnpm generate`, Vite `buildStart`); eingecheckt
 # konnten sie nur veralten.
 *.generated.ts
+
+# TypeScript-Build-Cache. `pnpm typecheck` schreibt nach
+# node_modules/.cache/typecheck.tsbuildinfo; ein eingecheckter Stand (lag bis
+# Deckblatt 2912 als tsconfig.tsbuildinfo in der Wurzel) kann nur veralten.
+*.tsbuildinfo
+
+# Lokale Arbeitsablage (Screenshots u.ä. einer Aufgabe) — gehört nicht ins Repo.
+.work/

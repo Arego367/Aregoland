@@ -32,7 +32,6 @@ App-Start → `loadFsk()` → Pruefe Verifikation → Feature-Check per `isFeatu
 - `FskLevel` — Typ: 6 | 12 | 16 | 18
 - `FSK_LOCKED_FEATURES` — Map von Features zu Mindest-FSK-Level
 - `initFsk()` / `loadFsk()` / `saveFsk()` — Persistenz
-- `isFskVerified()` — Prueft ob Verifikation abgeschlossen
 - `isFeatureLocked(feature)` — Prueft ob ein Feature gesperrt ist
 
 ## Storage-Keys

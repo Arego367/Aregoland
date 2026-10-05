@@ -38,9 +38,8 @@ export default defineConfig({
     // der App — richtig so für ein frisches Gerät, aber für die Prüfläufe der
     // falsche Ausgangspunkt: sie messen die laufende App, nicht die Erst-
     // Einrichtung. Darum startet jeder Lauf wie ein Gerät, auf dem die Wahl
-    // längst getroffen ist (Deutsch). Die Erst-Einrichtung selbst prüft
-    // `tests/language-setup.spec.ts` — der Lauf räumt den Schlüssel dafür
-    // ausdrücklich weg.
+    // längst getroffen ist (Deutsch). Eine Spec der Erst-Einrichtung räumt den
+    // Schlüssel dafür ausdrücklich weg.
     storageState: {
       cookies: [],
       origins: [
@@ -50,7 +49,7 @@ export default defineConfig({
           // Gerät ist hell. Die Läufe stehen darum auf einer gespeicherten
           // Wahl „Dunkel" — der Ausgangspunkt, den sie vorher durch den festen
           // Dunkel-Default hatten. Bewusst KEIN `colorScheme: 'dark'`: das
-          // ändert mehr als die Klasse (gemessen: space-look.spec.ts kippt).
+          // ändert mehr als die Klasse (gemessen: eine Haus-Ansicht-Spec kippte).
           localStorage: [
             { name: 'aregoland_language', value: 'de' },
             { name: 'aregoland_dark_mode', value: 'dark' },

@@ -469,7 +469,13 @@ export async function signAlIdVoucher(identity, code, { withKey = true, signedCo
 // Aufgabe 593a: Spiegelbild von signIdentitySeparate im Client. Der Caller
 // signiert `<device_id>identity_separate<hash><target><ts>` (target = neue bzw.
 // zu markierende Geräte-ID).
-export async function signIdentitySeparate(callerIdentity, eudiHash, action, target, extra = {}) {
+// 2912v: for `create` the NEW id proves itself too — pass the new identity
+// object ({ id, jwk, priv }) as `target`, and the helper adds its key and its
+// signature over `<new id>identity_separate_new<hash><caller id><ts>`. A bare
+// id string sends no such proof (the server answers 403).
+export async function signIdentitySeparate(callerIdentity, eudiHash, action, targetOrIdentity, extra = {}) {
+  const newIdentity = targetOrIdentity && typeof targetOrIdentity === 'object' ? targetOrIdentity : null;
+  const target = newIdentity ? newIdentity.id : targetOrIdentity;
   const timestamp = new Date().toISOString();
   const data = callerIdentity.id + 'identity_separate' + eudiHash + (target || '') + timestamp;
   const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, callerIdentity.priv, new TextEncoder().encode(data));
@@ -484,6 +490,12 @@ export async function signIdentitySeparate(callerIdentity, eudiHash, action, tar
   };
   if (action === 'create') body.new_device_id = target;
   else if (action === 'mark') body.target_device_id = target;
+  if (action === 'create' && newIdentity?.priv) {
+    const newData = target + 'identity_separate_new' + eudiHash + callerIdentity.id + timestamp;
+    const newSig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, newIdentity.priv, new TextEncoder().encode(newData));
+    body.new_public_key_jwk = newIdentity.jwk;
+    body.new_signature = Buffer.from(newSig).toString('base64');
+  }
   return body;
 }
 

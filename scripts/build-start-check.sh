@@ -14,22 +14,26 @@
 #
 #   bash scripts/build-start-check.sh
 set -uo pipefail
-# retest 2869ax: fine
 cd "$(dirname "$0")/.." || exit 2
 start=$(date +%s)
 schritt() { echo "[build-start] $*"; }
 
+# One folder per run for the build log and the server's throwaway data: the
+# land gate and deploy.yml's gate job can run at the same time on the build
+# server, and a shared fixed log name would show the other run's tail.
+DATEN=$(mktemp -d "${TMPDIR:-/tmp}/build-start-XXXXXX") || exit 2
+
 schritt "build: pnpm build (generate, tsc --noEmit, vite build)"
-if ! pnpm build > /tmp/build-start-build.log 2>&1; then
+if ! pnpm build > "$DATEN/build.log" 2>&1; then
   schritt "RED — the app does not build. Its last lines:"
-  tail -n 40 /tmp/build-start-build.log
+  tail -n 40 "$DATEN/build.log"
+  rm -rf -- "${DATEN:?}"
   exit 1
 fi
 schritt "build green ($(( $(date +%s) - start )) s)"
 
 # The signaling server on a free port, with throwaway data — it must come up
 # and answer /api/health. Its real data and port are never touched.
-DATEN=$(mktemp -d "${TMPDIR:-/tmp}/build-start-XXXXXX")
 PORT=$(node -e 'const s=require("net").createServer();s.listen(0,()=>{console.log(s.address().port);s.close()})')
 schritt "start: signaling server on port $PORT (data in $DATEN)"
 ( cd signaling-server && PORT="$PORT" DB_PATH="$DATEN/spaces.db" VERSION_DATA_DIR="$DATEN" \

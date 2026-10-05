@@ -1,5 +1,6 @@
 /**
- * Test-Helfer zu `event-duration.spec.ts`. Liegt bewusst unter tests/ (nicht
+ * Test-Helfer, heute von `event-time-row.spec.ts` genutzt (die eigene Spec fiel
+ * im Schnitt 2870a69d). Liegt bewusst unter tests/ (nicht
  * src/), wird aber vom Vite-Dev-Server ausgeliefert und transformiert. Vorbild:
  * `select-menu.mount.ts`.
  *

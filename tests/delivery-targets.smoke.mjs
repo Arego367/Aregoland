@@ -57,7 +57,7 @@
 //  Gemessen (1561af, in 1606 nachgestellt) genuegte EIN Aufruf eines exportierten
 //  Setzers, um einen Fremden in alle fuenf Sende-Mengen zu stellen — und dieser
 //  Lauf blieb dabei vollstaendig gruen, weil an seiner Wand nichts passiert war.
-//  Die Schreib-Seite haelt seit 1606 `tests/proven-index-writes.smoke.mjs`.
+//  Die Schreib-Seite hielt seit 1606 ein eigener Smoke (im Schnitt 2870a69d geloescht).
 //  Wer hier gruen sieht, hat die Schreib-Seite NICHT mitgeprueft.
 //
 //  UND DIE ZWEITE BLINDE STELLE — DIE EBENE (1648). Abschnitt 6c fragt an der
@@ -984,8 +984,8 @@ const ERLAUBT = [
   // den niemand nachgerechnet hat. Dass der Riegel diese Zeile trotzdem sieht, ist
   // richtig: er zaehlt den Namen und liest nicht die Absicht — sonst koennte
   // jemand einen echten Zugang als Sperre tarnen. Gehalten wird die Absicht
-  // stattdessen dort, wo sie wirkt: `tests/proven-index-writes.smoke.mjs`
-  // Abschnitt 6 faehrt `applyCategory` mit einem untergeschobenen Paket.
+  // stattdessen dort, wo sie wirkt: ein Smoke fuhr `applyCategory` mit einem
+  // untergeschobenen Paket (im Schnitt 2870a69d geloescht).
   { datei: "src/app/lib/guardian-relay-outbox.ts", tuer: "Verwalter-Empfaenger (guardianRecipients)", n: 3, art: "entwurf",
     warum: "der einzige Bezieher der Empfaenger-Liste; sie wird NICHT verengt (entschieden 1583e, Grund und Restflaeche am Eintrag `guardian-relay-crypto.ts` oben) — hier ist sie nur nicht mehr unsichtbar. Die ZWEITE Stelle (1824) ist `handleGuardianRelayAck`: dort wird nichts versiegelt und nichts gesendet, die Liste liefert nur den verankerten Schluessel, gegen den die Quittung eines Verwalter-Geraets geprueft wird, und die Geraete, die fuer das Raeumen quittiert haben muessen. DIE DRITTE KAM MIT 1885 DAZU: `enqueueSealedGuardianRelay` versiegelt die Fremd-Anfrage schon beim EINREIHEN, weil auf dem Kind-Geraet kein lesbarer Fremd-Klartext warten darf (302) — es ist derselbe Griff und dieselbe Klasse wie im Sende-Lauf, nur frueher, und die versiegelte Empfaenger-Menge friert damit ein (`sealedFor`). Eine verengte Liste traefe alle drei Stellen gleich, und diese dritte zusaetzlich rueckwirkend: was einmal versiegelt ist, wird nicht neu versiegelt. Der Riegel zaehlt hier RICHTIG mit — eine vierte Stelle in dieser Datei wird wieder rot" },
   { datei: "src/app/lib/cloud-backup-engine.ts", tuer: "roher Roster-Speicher", n: 1, art: "sperre",
@@ -1376,7 +1376,7 @@ const INVENTAR = [
   // Beglaubigung — ohne eine einzige Unterschrift — stellte einen Fremden in die
   // Klingel- und Abbruch-Ziele, und `isSenderAccountProven` sagte ja. Dieser
   // Riegel blieb dabei gruen, und das war richtig: er bewacht die LESE-Seite.
-  // Die Schreib-Seite haelt jetzt `tests/proven-index-writes.smoke.mjs`.
+  // Die Schreib-Seite hielt ein eigener Smoke (im Schnitt 2870a69d geloescht).
   { name: "saveContactRoster", art: "schreibt" },
   { name: "removeContactRoster", art: "schreibt" },
   { name: "deleteContactDeviceRosters", art: "schreibt" },

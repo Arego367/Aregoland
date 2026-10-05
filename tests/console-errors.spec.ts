@@ -9,7 +9,7 @@ import { test, expect, type Page, type ConsoleMessage } from '@playwright/test';
  * gruener Haken sagt „geprueft". Ein dritter Test (btoa/atob) ist raus: er baute
  * die Unicode-base64-Logik aus auth/share.ts im Test NACH und prueste seinen
  * eigenen Nachbau — die echten encodePayload/decodePayload klagt
- * app-runtime.spec.ts ein (und die steht im Gate).
+ * eine eigene Spec ein (im Schnitt 2870a69d gelöscht).
  *
  * Jetzt gilt: ein unbehandelter Fehler auf Start- oder Dashboard-Schirm macht rot.
  * Das ist genau die „leise kaputt"-Klasse — ein Absturz beim Hochfahren faellt

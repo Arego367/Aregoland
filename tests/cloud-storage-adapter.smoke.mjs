@@ -192,8 +192,8 @@ expect('PC-Wolke ohne Multipart/Range', [desktop?.capabilities.resumableUpload, 
 // Ohne Desktop-Hülle: nicht direkt-fähig, und die Operationen werfen ehrlich.
 // Maßgeblich ist `isDesktopShell()` (= Tauri UND nicht die Android-Hülle), NICHT
 // `isTauri()` — die Android-Hülle läuft ebenfalls auf Tauri, hat aber keinen
-// Wolke-Ordner. Die Android-Abgrenzung selbst hängt an `getShellInfo()` und wird
-// vom Wächter `tests/desktop-update-gate.smoke.mjs` gehalten.
+// Wolke-Ordner. Die Android-Abgrenzung selbst hängt an `getShellInfo()`; ihr
+// Wächter-Smoke fiel im Schnitt 2870a69d.
 expect('direct: eigener PC ohne Hülle false', isDirectTransferSupported('aregoland-desktop'), false);
 let noAppErr = null;
 try { await desktop.putWhole('user-cloud/dev/x', new Uint8Array([1]), 'application/octet-stream'); }

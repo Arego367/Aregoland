@@ -176,7 +176,6 @@ export default tseslint.config(
       "native/**/.gradle",
       "vite.config.ts",
       "playwright.config.ts",
-      "playwright.prod.config.ts",
     ],
   },
   js.configs.recommended,
@@ -363,7 +362,7 @@ export default tseslint.config(
       // auf „nicht neu laden" zurück — die sichere Seite).
       "src/i18n/i18n.ts",
       "src/app/hooks/use-child-actions.ts",
-      "src/app/screen-chunks.ts",
+      "src/app/lib/chunk-reload-guard.ts",
       // Der Sicherungs-Motor spricht mit einem KVStore, nicht mit dem Speicher:
       // `KVStore.setItem` GIBT seit 1409g zurück, ob abgelegt wurde, und die
       // eine echte Umsetzung (`localStorageKVStore`) ruft intern `writeLocal`.
@@ -395,8 +394,9 @@ export default tseslint.config(
   {
     // ── Allowed: the data channel (2148j) ───────────────────────────────────
     // A p2p send to a person goes through the `P2PManager` primitive and its
-    // wire-tag table (`outbound-p2p.ts`); `tests/wire-tags.smoke.mjs` holds
-    // that every channel send inside the manager sends a sealed frame.
+    // wire-tag table (`outbound-p2p.ts`). That every channel send inside the
+    // manager sends a sealed frame was held by a smoke the cut 2870a69d
+    // deleted; this rule is what is left of that guard.
     files: [
       // The pair line: builds the channel, and every send way seals through the primitive.
       "src/app/lib/p2p-manager.ts",

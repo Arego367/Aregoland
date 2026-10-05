@@ -33,7 +33,7 @@
 //
 // 1726 — dazu: was BEWUSST weggelassen wurde, steht als `nicht-im-export.txt`
 // im Archiv. Die Entkernung selbst und der Abgleich der beiden Schlüssel-Listen
-// liegen nebenan in `tests/gdpr-export-scope.smoke.mjs`; hier geht es nur um die
+// lagen in einem Smoke nebenan (im Schnitt 2870a69d gelöscht); hier geht es nur um die
 // andere Hälfte — dass der Mensch die Auslassung LESEN kann. Ein Ausschluss, den
 // nur der Quelltext kennt, ist für ihn dasselbe wie ein stilles Weglassen.
 //
@@ -235,7 +235,7 @@ const robustMiss = robust["fehlende-medien.txt"] ? new TextDecoder().decode(robu
 ok("kaputtes Base64: cm-bad sichtbar in fehlende-medien.txt", robustMiss.includes("cm-bad"));
 
 // ── 1726: Was bewusst weggelassen wurde, steht IM ARCHIV ─────────────────────
-// Die Entkernung selbst prüft tests/gdpr-export-scope.smoke.mjs. Hier geht es um
+// Die Entkernung selbst prüfte ein Smoke, den der Schnitt 2870a69d gelöscht hat. Hier geht es um
 // die andere Hälfte: dass der Mensch sie auch LESEN kann. Ein Ausschluss, den
 // nur der Quelltext kennt, ist für ihn dasselbe wie ein stilles Weglassen —
 // dieselbe Linie wie fehlende-daten.txt und fehlende-medien.txt.

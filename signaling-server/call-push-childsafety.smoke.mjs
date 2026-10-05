@@ -12,7 +12,10 @@
 //   2. Kind-Ziel, Fremder ruft an (Anrufe an)               → 200 ok (Server-Gate weg).
 //   3. Kind-Ziel, Verwalter ruft an                         → 200 ok.
 //   4. Verfälschte Anrufer-Signatur                         → 403 invalid_signature.
-//   5. Verwalter schaltet Anrufe fürs Kind ab (calls_enabled=0) → 403 calls_disabled.
+//   5. Verwalter schaltet Anrufe fürs Kind ab (calls_enabled=0) → kein Push; seit
+//      2912v STILL: dieselbe Antwort 200 {ok:true} wie jeder Anruf (ein eigenes
+//      403 sagte einem Fremden „Kind mit abgeschalteten Anrufen"), der Grund
+//      steht nur in der datensparsamen Log-Zeile.
 //   6. Verwalter schaltet Anrufe wieder an                  → 200 ok.
 //   7. Kind mit „Anrufe aus" ruft SELBST an (Ziel erwachsen) → 403 calls_disabled.
 //   8. Wieder an → Kind darf selbst anrufen                 → 200 ok.
@@ -165,9 +168,16 @@ try {
     (await post('/child-settings', await signChildSettings(guardian, childId, { calls_enabled: false }))).status,
     200, '5a child-settings calls_enabled=false',
   );
+  const logBefore5 = childOutput.length;
   const r5 = await callPush(guardian, childId, `${guardian.id}:${childId}`);
-  assertEq(r5.status, 403, '5 calls disabled status');
-  assertEq(r5.json?.error, 'calls_disabled', '5 calls disabled error');
+  assertEq(r5.status, 200, '5 calls disabled status (2912v: uniform answer)');
+  assertEq(r5.json?.ok, true, '5 calls disabled ok');
+  assertEq(r5.json?.error, undefined, '5 no calls_disabled in the answer');
+  await new Promise((r) => setTimeout(r, 200));
+  assertEq(
+    childOutput.slice(logBefore5).some(([, l]) => l.includes('[push/call] pushed=0 reason=calls_disabled')),
+    true, '5 server held the push back (log line)',
+  );
 
   // 6) Wieder einschalten → 200 ok (Schalter wirkt in beide Richtungen).
   assertEq(

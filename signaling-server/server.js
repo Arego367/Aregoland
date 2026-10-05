@@ -39,7 +39,6 @@
  *  GET  /support/answers, POST /support/answers/ack → die Antworten der eigenen AL-ID (2729x)
  *  POST /admin/support-reply   → CC übergibt eine freigegebene Antwort (2729x, SUPPORT_REPLY_TOKEN)
  *  GET  /admin/support-stats   → Zahlen für die Support-Routine, ohne AL-ID (2729aa, SUPPORT_REPLY_TOKEN)
- *  /support* (sonst)           → 410 support_removed (2648af: der alte Support-Weg ist entfernt)
  *
  *  GET  /push/vapid-public-key  → Öffentlicher VAPID-Schlüssel für Web-Push (350a)
  *  POST /push/register          → Push-Token/Abo registrieren (ECDSA-signiert; fcm | webpush)
@@ -110,11 +109,10 @@ import { createServer } from 'http';
 import { WebSocketServer, PreparedFrame, FanOutBudget, ReceiveBudget } from './websocket-server.js';
 import { readFileSync, existsSync, statSync } from 'fs';
 import { openDb } from './db.js';
-import { signiereFreigabe, ladeFreigabeSchluessel } from './transfer-approval.js';
+import { signiereFreigabe } from './transfer-approval.js';
 import { attestFrame, readFrameKey } from './server-frame-proof.js';
 import {
   testConnection as testStorage,
-  uploadFile,
   getFileUrl,
   getUploadUrl,
   deleteFile,
@@ -924,9 +922,10 @@ const SUPPORT_INTAKE_TOKEN = process.env.SUPPORT_INTAKE_TOKEN || '';
 // store a reply for a ticket and nothing else.
 const SUPPORT_REPLY_TOKEN = process.env.SUPPORT_REPLY_TOKEN || '';
 const FORGEJO_REPO = process.env.FORGEJO_REPO || 'Aregoland/aregoland';
-// 2648af: Nach Forgejo SCHREIBT der Server nichts mehr — kein Support-Repo,
-// kein Bot-Token. Er liest nur noch die Releases des öffentlichen Code-Repos
-// (/api/downloads, Desktop-Update), ohne Token.
+// 2648af removed the old bot writes; since 2729 the server writes exactly one
+// thing to Forgejo again: the support window's issue in SUPPORT_INTAKE_REPO
+// (createSupportIssue, own token above). Besides that it only reads the
+// releases of the public code repo (/api/downloads, desktop update), no token.
 
 // 1139: EUDI-Riegel scharfstellen — tauscht `globalThis.fetch` und die
 // `console`-Methoden. Damit sind die beiden Kanäle ohne eigene Sammelstelle zu:
@@ -934,10 +933,9 @@ const FORGEJO_REPO = process.env.FORGEJO_REPO || 'Aregoland/aregoland';
 // Log-Zeile, auch die, die morgen jemand dazuschreibt.
 //
 // Forgejo steht als `strict` drin: dorthin fällt schon die FORM des Ankers raus
-// (64 Hex), nicht nur ein bekannter Wert. Seit 2648af gehen dorthin nur noch
-// zwei Lesungen der Releases, kein Issue-Text mehr — der Riegel bleibt, damit
-// ein Weg, der morgen wieder nach Forgejo schreibt, von Anfang an darunter
-// steht. Das Code-Repo ist anonym lesbar.
+// (64 Hex), nicht nur ein bekannter Wert. Dorthin gehen die zwei Lesungen der
+// Releases und (2729) das Support-Issue — beide laufen unter diesem Riegel.
+// Das Code-Repo ist anonym lesbar.
 installOutboundGuard({ strictUrlPrefixes: [FORGEJO_BASE] });
 
 // 449c: TURN-Zugangsdaten werden server-seitig ausgegeben (Endpoint
@@ -1393,6 +1391,10 @@ const SPACE_DOMAIN_EIGEN_RE = /(^|\.)aregoland\.(de|eu|com)$/;
 // Obergrenze je Haus. Der Nachweis hält die Hauptlast; das hier verhindert, dass
 // jemand hundert Adressen einträgt und uns an die Ausstellungs-Grenzen fährt.
 const SPACE_DOMAIN_MAX = 10;
+// 2912v: how long an UNPROVEN claim keeps a domain from another house (see
+// the claim route). Its own house may still verify it later, as long as no
+// other house claimed the name in between.
+const SPACE_DOMAIN_UNVERIFIED_TTL_MS = 72 * 60 * 60 * 1000;
 
 // Wen wir nach dem Beleg fragen. Normalfall: die Namensauflösung des Systems.
 //
@@ -2362,7 +2364,9 @@ async function initDb() {
   // Verwalter-Eingriff) auf den globalen 8er-Cap hochziehen. Rows mit
   // guardian_1 IS NOT NULL bleiben unangetastet — dort hat ein Verwalter den
   // Wert bewusst gesetzt (auch wenn er zufällig 2 ist).
-  try { db.run(`UPDATE user_auth SET max_call_participants = 8 WHERE max_call_participants = 2 AND guardian_1 IS NULL`); } catch {}
+  // 2912v: also `guardian_2 IS NULL` — this runs at every start, and a child
+  // with only slot 2 filled had its guardian's cap of 2 reset to 8 each time.
+  try { db.run(`UPDATE user_auth SET max_call_participants = 8 WHERE max_call_participants = 2 AND guardian_1 IS NULL AND guardian_2 IS NULL`); } catch {}
   // Migration: EUDI-Hash Spalte für Wiederherstellungssystem (ARE-305)
   try { db.run(`ALTER TABLE user_auth ADD COLUMN eudi_hash TEXT DEFAULT NULL`); } catch {}
   // Migration: Cloud-Backup Spalten (ARE-307)
@@ -2395,6 +2399,10 @@ async function initDb() {
   // an der Schreibweise scheitert (`…t02:53…` sortiert über `…T02:53…`). Eine
   // Zahl kann diesen Fehler nicht noch einmal machen.
   try { db.run(`ALTER TABLE user_auth ADD COLUMN link_request_cutoff INTEGER DEFAULT NULL`); } catch {}
+  // 2912v: 1 = this row's `fsk_stufe` is a self-declaration (`/fsk/self-set`,
+  // 1714), 0 = guardian-set or verified. The 18-detach in `healAccountGuardians`
+  // must only follow a VERIFIED 18; a tap on a tile must not cut a family apart.
+  try { db.run(`ALTER TABLE user_auth ADD COLUMN fsk_self_chosen INTEGER NOT NULL DEFAULT 0`); } catch {}
 
   // 1375j: Verwalter-Audit-Log (`guardian_audit_log`) ENTFERNT — samt allen
   // Schreib- und Lesepfaden. Der Verlauf dessen, was Verwalter am Konto eines
@@ -3329,6 +3337,24 @@ async function initDb() {
   // 2786d — how many of the message's attachments did not reach the issue, so
   // a retry that finds the ticket standing can say it too.
   try { db.run(`ALTER TABLE support_tickets ADD COLUMN attachments_missing INTEGER`); } catch {}
+  // 2912ab — the OWNER of a ticket is the device that sent it, not the AL-ID.
+  // An AL-ID is freed when its holder changes it (wish, voucher, forced swap,
+  // separation, deletion) and can go to the next person; keyed on the AL-ID,
+  // that person would read the old holder's reply and see the old tickets in
+  // the Art.-15 export. Reads go over the sender's account devices
+  // (getLinkedDeviceIds), so a reply follows its person through every AL-ID
+  // change, and the row goes with the device (purgeSingleDeviceId).
+  // The backfill runs only in the one start that adds the column: the rows of
+  // that moment go to the device that holds their AL-ID now (the binding they
+  // had until here); a row whose AL-ID nobody holds stays without an owner and
+  // expires. Run again later, it would hand a freed AL-ID's rows to its next holder.
+  try {
+    db.run(`ALTER TABLE support_tickets ADD COLUMN device_id TEXT`);
+    db.run(`UPDATE support_tickets SET device_id = (
+              SELECT MIN(r.device_id) FROM al_id_registry r WHERE r.al_id = support_tickets.al_id AND r.kind = 'person')
+             WHERE device_id IS NULL`);
+  } catch {}
+  db.run(`CREATE INDEX IF NOT EXISTS idx_support_tickets_device ON support_tickets(device_id)`);
   // 2729aa — numbers for the support routine, with NO identity: per UTC day the
   // count of tickets and the most one AL-ID sent that day. Kept 90 days.
   db.run(`
@@ -4021,6 +4047,22 @@ export function purgeSpaceBoundRows(spaceId) {
   // deshalb ihre eigene Sechs-Monats-Frist (1018d) — aber ohne das Haus, für das
   // sie gilt, hat sie überhaupt keinen Zweck mehr und geht sofort.
   try { db.run(`DELETE FROM aregoland_space_bans WHERE space_id = ?`, [sid]); } catch {}
+  // 2912v: soft blocks are house-bound too (both scopes name the house in
+  // `scope_target`), and so are the invite codes: after the house is gone a
+  // code must not resolve to its id, founder and sealed name any more. The code
+  // row itself stays (emptied, never found by GET /invite, no heartbeat can
+  // refresh it) until its own expiry: the code is client-chosen, and a free code
+  // could be re-registered for a stranger's house behind an already shared QR
+  // (the takeover guard of 1150g).
+  try { db.run(`DELETE FROM aregoland_soft_blocks WHERE scope_target = ? AND scope IN ('space-post', 'space-call')`, [sid]); } catch {}
+  try {
+    db.run(
+      `UPDATE invite_registry
+          SET space_id = '', space_name = '', founder_id = '', founder_name = '', sealed = NULL, last_heartbeat = ''
+        WHERE space_id = ?`,
+      [sid]
+    );
+  } catch {}
   // Raum-Adress-Antrag samt der vergebenen Adresse. Der Antrag trägt bei
   // `pending`/`approved` die Impressum-Angaben (Name, Anschrift, Kontakt) — die
   // dürfen ein abgebautes Haus keine Sekunde überleben.
@@ -4054,6 +4096,23 @@ export function purgeSpaceBoundRows(spaceId) {
 
 // Entfernt alle Server-Spuren einer einzelnen Aregoland-ID. Idempotent.
 export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
+  // 2912v: tombstone, bearer and live sockets go FIRST, synchronously. The S3
+  // deletes below are awaited one by one; while they ran, the still-online
+  // device could re-register push tokens or directory rows that this purge had
+  // already deleted.
+  const now = new Date().toISOString();
+  try {
+    db.run(
+      `INSERT INTO deleted_device_ids (device_id, deleted_at, deletion_reason) VALUES (?, ?, ?)
+       ON CONFLICT(device_id) DO UPDATE SET
+         deleted_at = excluded.deleted_at,
+         deletion_reason = excluded.deletion_reason`,
+      [deviceId, now, reason]
+    );
+  } catch {}
+  revokeSessionToken(deviceId);
+  pushAccountDeletedAndClose(deviceId);
+
   // Backup-Blob aus Object Storage (Hetzner) entfernen, falls vorhanden
   try {
     const rows = db.exec(
@@ -4294,6 +4353,9 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
   // (607s). It falls at the end of deleteAccountForUser, once ALL IDs of the
   // account are through.
   try { db.run(`DELETE FROM al_id_registry WHERE device_id = ?`, [deviceId]); } catch {}
+  // 2912ab: the device's support tickets (and a waiting reply) go with it — the
+  // AL-ID they were written under is free from here on.
+  try { db.run(`DELETE FROM support_tickets WHERE device_id = ?`, [deviceId]); } catch {}
   // 1162g: Der mitgenommene Bann-Anker geht mit dem Gerät. Er ist eine Aussage
   // über genau diese Geräte-ID; ohne sie hat er keinen Zweck mehr (R6). Der Bann
   // selbst bleibt davon unberührt — der hat seine eigene Frist (1018d).
@@ -4341,18 +4403,8 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
   // Eigentlicher user_auth-Eintrag zuletzt
   try { db.run(`DELETE FROM user_auth WHERE device_id = ?`, [deviceId]); } catch {}
 
-  // Tombstone setzen — verhindert Resurrection durch offline-Gerät.
-  // Aufgabe 1138: deletion_reason für Forensik + Lifetime-Counter.
-  const now = new Date().toISOString();
-  try {
-    db.run(
-      `INSERT INTO deleted_device_ids (device_id, deleted_at, deletion_reason) VALUES (?, ?, ?)
-       ON CONFLICT(device_id) DO UPDATE SET
-         deleted_at = excluded.deleted_at,
-         deletion_reason = excluded.deletion_reason`,
-      [deviceId, now, reason]
-    );
-  } catch {}
+  // Tombstone (verhindert Resurrection durch offline-Gerät; Aufgabe 1138:
+  // deletion_reason für Forensik + Lifetime-Counter) steht seit 2912v ganz oben.
 
   // Aufgabe 1138: Lifetime-Counter für Transparenz-Stats.
   // 'unpaid' (Aufgabe 1168 Sub b) bekommt einen eigenen Bucket, damit die 1138-Karte
@@ -4365,11 +4417,9 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
     bumpLifetimeCounter('device_ids_deleted_manual', 1);
   }
 
-  // Online-Geräte aufräumen
-  pushAccountDeletedAndClose(deviceId);
+  // Online-Geräte: seit 2912v schon ganz oben geschlossen.
 
   // In-Memory-Spuren räumen
-  try { sessionsByDeviceId.delete(deviceId); } catch {}
   try { onlineUsers.delete(deviceId); } catch {}
   try { hiddenPresenceUsers.delete(deviceId); } catch {}
 }
@@ -4860,11 +4910,11 @@ async function runSpacePayStatusTickSubC() {
 // keine Reihenfolge, niemand rückt nach.
 //
 // WAS IN DIESEM FENSTER GEHT UND WAS NICHT — der Unterschied ist wichtig:
-//   * Eine schon FREIGEGEBENE Gründer-Übertragung kann der Benannte noch
-//     annehmen ([[6.117]]). Der Anker zeigt in dieser Zeit weiter auf den
-//     weggefallenen Gründer, `moveFounderAnchor` findet also seinen `actorId`
-//     und schwenkt. Die Annahme löscht die Frist mit — das Haus hat wieder
-//     einen lebenden Gründer.
+//   * Eine Gründer-Übertragung geht in diesem Fenster NICHT mehr (2912v: der
+//     frühere Satz hier sagte das Gegenteil). Die Gründer-Kennung wird gleich
+//     nach dem Broadcast geleert (`purgeSingleDeviceId`, Gründer-weg-Zweig),
+//     `moveFounderAnchor` antwortet darum `unknown_space`; die Annahme ist
+//     zusätzlich ausdrücklich gesperrt (`standzeitLaeuft`, 1617af).
 //   * NEU BEANTRAGEN kann in diesem Fenster niemand. Der Antrag verlangt die
 //     Unterschrift des eingetragenen Gründers (`isSpaceFounderActor`), und
 //     dessen Konto ist gerade weggefallen. Wer die Übertragung retten will,
@@ -4877,11 +4927,11 @@ const FOUNDER_GONE_GRACE_DAYS = 60;
 /**
  * 1617af: Läuft an diesem Haus die Standzeit nach dem Wegfall seines Gründers?
  *
- * DER GRUND, warum das eine eigene Frage ist und kein Nebeneffekt: In der Frist
- * zeigt der Anker weiter auf das gelöschte Konto — das MUSS er, sonst wäre das
- * Haus herrenlos und ein Fremder könnte sich verankern. Genau diese Eigenschaft
- * lässt aber `isSpaceFounderActor` für den Weggefallenen weiter mit Ja
- * antworten: wer seinen Identitäts-Schlüssel behalten hat, konnte damit im
+ * DER GRUND, warum das eine eigene Frage ist und kein Nebeneffekt: Bis die
+ * Kennung geleert wurde (heute direkt nach dem Broadcast, siehe
+ * `purgeSingleDeviceId`; 2912v: der Satz hier behauptete, der Anker zeige die
+ * ganze Frist über weiter auf das gelöschte Konto), ließ der Anker
+ * `isSpaceFounderActor` für den Weggefallenen weiter mit Ja antworten: wer seinen Identitäts-Schlüssel behalten hat, konnte damit im
  * Fenster noch Anträge stellen (gemessen vom Prüfer, 1617r — 200 mit angelegter
  * Zeile). Ein Antrag von einem Konto, das es bei uns nicht mehr gibt, ist von
  * uns gar nicht prüfbar; der Weg kann nur in einer Ablehnung enden.
@@ -4933,7 +4983,9 @@ function finalDeleteSpaceAfterGrace(spaceId) {
   // Bricht der Abbau ab, bleibt die Frist stehen und der nächste stündliche Lauf
   // versucht es erneut; ein vorgezogener DELETE hätte das Haus halb abgebaut
   // zurückgelassen und der Tick fände es nie wieder (1183).
-  try { deleteSpaceCompletely(spaceId, 'unpaid'); } catch (err) {
+  // 2912v: 'founder_gone', not 'unpaid' — 'unpaid' lands in a counter no stat
+  // reads, so these houses were missing from /api/public-stats.
+  try { deleteSpaceCompletely(spaceId, 'founder_gone'); } catch (err) {
     console.error('[Gründer-weg] Abbau nach Frist fehlgeschlagen für', spaceId, err.message);
   }
   sendToCollectedSockets(graceEmpfaenger, {
@@ -5601,7 +5653,7 @@ export function runRetentionSweep1018() {
   // der Vorlage aus 1018d — sie sind der Rest, den R6 sonst offen ließe: ein
   // Antrag, den niemand je entscheidet, trüge Name, Anschrift und Kontakt
   // unbefristet weiter. Ein lebender Antrag ist davon nicht betroffen; jede
-  // Bewegung daran (Forgejo-Nummer, Genehmigung, Ablehnung) setzt `updated_at`.
+  // Bewegung daran (Genehmigung, Ablehnung) setzt `updated_at`.
   try {
     db.run(
       `DELETE FROM space_url_requests WHERE status = 'pending' AND updated_at < ?`,
@@ -5684,6 +5736,20 @@ export function runRetentionSweep1018() {
 // ohnehin nur diese beiden an; tote Scopes werden jetzt serverseitig mit 400
 // abgelehnt statt scheinbar akzeptiert.
 const VALID_SOFT_BLOCK_SCOPES = new Set(['space-post', 'space-call']);
+// 2912v: bounds of POST /soft-block (the reason is relayed to the blocked
+// person over WS), and the per-founder pot.
+const SOFT_BLOCK_REASON_MAX = 500;
+const SOFT_BLOCK_SCOPE_TARGET_MAX = 128;
+const SOFT_BLOCK_SETS_PER_MINUTE = 20;
+const softBlockSetRateLimit = new Map(); // callerId → [timestamp, ...]
+// 2912v: POST /join-request per requester.
+const JOIN_REQUESTS_PER_MINUTE = 10;
+const joinRequestRateLimit = new Map(); // userId → [timestamp, ...]
+// 2912v: open invite codes per issuer (POST /invite).
+const INVITE_OPEN_CODES_MAX = 500;
+// 2912v: POST /space-sync-request per requester.
+const SPACE_SYNC_REQUESTS_PER_MINUTE = 30;
+const spaceSyncRequestRateLimit = new Map(); // requesterId → [timestamp, ...]
 
 // ── Aufgabe 1217a: Knoten-Mechanik (Card 6.73) ──────────────────────────────
 // Eigene Identitäts-Schicht ohne EUDI-Hash. Pairing-Token wird vom Gründer/
@@ -5783,79 +5849,6 @@ function cleanupExpiredPairingTokens() {
   }
 }
 
-// ── Aufgabe 1222b: Nutzer-Wolke ────────────────────────────────────────────
-// Helper für Ordner-/Datei-Endpunkte. ID-Format `cf-`/`cfile-` analog zu
-// `node-` aus 1217a, damit Logs auf den ersten Blick lesbar sind.
-function generateCloudFolderId() {
-  const bytes = new Uint8Array(16);
-  globalThis.crypto.getRandomValues(bytes);
-  return `cf-${Buffer.from(bytes).toString('base64url')}`;
-}
-function generateCloudFileId() {
-  const bytes = new Uint8Array(16);
-  globalThis.crypto.getRandomValues(bytes);
-  return `cfile-${Buffer.from(bytes).toString('base64url')}`;
-}
-function generateCloudStorageKey(ownerId, fileId) {
-  return `user-cloud/${String(ownerId)}/${String(fileId)}`;
-}
-
-// ── Aufgabe 486h: Backup-Bereich pro AL-ID ──────────────────────────────────
-// Auflösung Geräte-ID → AL-ID (Konto-Anker). Verknüpfte, nicht-abgetrennte
-// Geräte teilen denselben Wert; ein abgetrenntes Gerät hat eine eigene AL-ID
-// und damit keinen Zugriff auf den Bucket der anderen. null = Konto hatte noch
-// keinen Server-Kontakt (keine AL-ID vergeben) → Backup nicht möglich.
-function resolveBackupAlId(deviceId) {
-  try {
-    const rows = db.exec(
-      `SELECT al_id FROM al_id_registry WHERE device_id = ? AND kind = 'person' LIMIT 1`,
-      [String(deviceId)],
-    );
-    if (rows.length && rows[0].values.length && rows[0].values[0][0]) {
-      return String(rows[0].values[0][0]);
-    }
-  } catch {}
-  return null;
-}
-// 486t: Der frühere Cloud-Backup-Index (user_cloud_backup_*) ist entfernt — der
-// Server führt KEINE Liste/keinen Index über Backup-Pakete mehr (eiserne Regel
-// verschärft). Discovery läuft jetzt P2P bzw. per direktem Cloud-Listing am Client.
-
-// 1243: Versionierung (Card 10.17).
-// Storage-Key pro Version: `user-cloud/<owner>/<file_id>/v-<version_id>`. Der
-// commit-Owner-Prefix-Check (`user-cloud/<owner>/`) deckt das mit ab.
-function generateCloudFileVersionId() {
-  const bytes = new Uint8Array(12);
-  globalThis.crypto.getRandomValues(bytes);
-  return `cfilever-${Buffer.from(bytes).toString('base64url')}`;
-}
-function generateCloudFileVersionStorageKey(ownerId, fileId, versionId) {
-  return `user-cloud/${String(ownerId)}/${String(fileId)}/v-${String(versionId)}`;
-}
-function generateSpaceCloudFileVersionStorageKey(spaceId, fileId, versionId) {
-  return `space-cloud/${String(spaceId)}/${String(fileId)}/v-${String(versionId)}`;
-}
-
-// Erlaubte Retention-Modi.
-const RETENTION_MODES = ['all', 'count', 'days'];
-function normalizeRetention(modeRaw, valueRaw) {
-  // Liefert { mode, value } oder { error: 'retention_invalid' } / null um zurückzunehmen.
-  if (modeRaw === null || modeRaw === '' || modeRaw === undefined) {
-    return { mode: null, value: null }; // zurück auf Default
-  }
-  const mode = String(modeRaw);
-  if (!RETENTION_MODES.includes(mode)) return { error: 'retention_mode_invalid' };
-  if (mode === 'all') return { mode, value: null };
-  // count / days brauchen eine positive ganze Zahl.
-  const value = Number(valueRaw);
-  if (!Number.isInteger(value) || value < 1) return { error: 'retention_value_invalid' };
-  // Sinnvolle Obergrenzen (gegen versehentlich riesige Werte).
-  if (mode === 'count' && value > 10000) return { error: 'retention_value_invalid' };
-  if (mode === 'days' && value > 36500) return { error: 'retention_value_invalid' };
-  return { mode, value };
-}
-
-
 // 266b (Notriegel, Card 6.74 Auth): Der Server führt KEIN Haus-Mitglieder-Roster
 // (Pattern wie /space-storage-provider, /space-nodes). Das Einzige, was er
 // serverseitig sicher kennt, ist der GRÜNDER eines Hauses. Quelle ist
@@ -5931,34 +5924,6 @@ async function checkSpaceFounderSignedGet(spaceId, actorId, url, canonicalParts)
   if (!isSpaceFounderActor(spaceId, actorId)) return { status: 403, error: 'not_space_founder' };
   return null;
 }
-
-// 418i (Riegel-Abbau, Card 10.7 Auth): Mit der Wolke-Krypto (418e–418n) liegen
-// alle Haus-Wolke-Dateien UND -Namen verschlüsselt (Ordner-Schlüssel / MLS-
-// Exporter) — wer eine Datei lesen kann, hängt allein am Schlüsselbesitz, nicht
-// an einer Server-Liste. Darum fällt der 266j-Sofort-Riegel (nur-Gründer) auf
-// den LESENDEN Endpunkten (Datei-Liste, Download-URL, Papierkorb, Versionen,
-// Lösch-Anträge): der Server wird hier blind. Verlangt bleibt nur eine gültige
-// Signatur des Aufrufers (belegt Schlüsselbesitz, verhindert anonyme Massen-
-// Abfragen) und der EUDI-Bann (aregoland_space_bans, über eudi_identity_link
-// aufgelöst) als EINZIGE Server-Durchsetzung — eine gebannte Person kommt auch
-// mit neuem Profil nicht durch. KEINE Founder-/Mitglieder-Prüfung mehr (der
-// Server führt kein Roster). Symmetrisch zu checkSpaceFounderSignedGet, nur ohne
-// Founder-Schranke und mit Bann-Prüfung. Liefert bei Erfolg null, sonst {status, error}.
-async function checkSpaceSignedRead(spaceId, actorId, url, canonicalParts) {
-  const signature = url.searchParams.get('signature') || '';
-  const timestampRaw = url.searchParams.get('timestamp') || '';
-  const timestamp = Number(timestampRaw);
-  if (!signature || !timestampRaw) return { status: 401, error: 'signature_required' };
-  if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
-    return { status: 401, error: 'timestamp_skew' };
-  }
-  const canonical = [...canonicalParts, String(actorId), timestamp].join('|');
-  const ok = await verifyEcdsaSignature(String(actorId), String(signature), canonical);
-  if (!ok) return { status: 401, error: 'invalid_signature' };
-  if (findActiveSpaceBan(spaceId, actorId)) return { status: 403, error: 'space_banned' };
-  return null;
-}
-
 
 // Verifiziert eine rohe ECDSA-P-256-Signatur (Base64) gegen einen direkt
 // übergebenen JWK. Genutzt im /space-node/announce-Auth-Pfad (Aufgabe 1220b),
@@ -6830,6 +6795,36 @@ function isCallModerator(spaceId, call, deviceId) {
   return callJoinerIsMember(modReaders, deviceId);
 }
 
+// 2912am: sentinel channel_id for the list of who may set and lift a soft block
+// or a house ban besides the founder. Bit-identical to the client constant
+// `MODERATE_ACL_CHANNEL` (spaces-domain.ts). The founder's client derives it from
+// the roles that carry the right (`moderateBlocks`, off by default; for the admin
+// role a founder-signed switch of its own) and publishes it with the other lists.
+const MODERATE_ACL_CHANNEL = '__moderate__';
+
+// 2912am: may this caller set or lift a soft block / house ban in this house?
+// The founder always; anyone else only from the founder-published list. Unlike
+// the call-moderator list this FAILS CLOSED: no list (an old founder client, or
+// never published) or an unreadable one = the founder alone.
+function mayModerateSpace(spaceId, actorId) {
+  if (isSpaceFounderActor(spaceId, actorId)) return true;
+  if (!getSpaceFounderId(spaceId)) return false;
+  const readers = loadChannelReaderSet(String(spaceId), MODERATE_ACL_CHANNEL);
+  if (readers === null) return false;
+  return callJoinerIsMember(readers, String(actorId));
+}
+
+// 2912am: is this id the founder of the house (or one of his not-separated
+// account devices)? A holder of the right may not block or ban the founder.
+function isFounderTarget(spaceId, targetId) {
+  const founderId = getSpaceFounderId(spaceId);
+  if (!founderId) return false;
+  if (String(targetId) === founderId) return true;
+  try {
+    return collectPermittedAccountDeviceIds(String(targetId)).some(id => String(id) === founderId);
+  } catch { return false; }
+}
+
 // 202k: aktuelle Moderatoren im Call (Schnittmenge Teilnehmer × Allowlist) — für
 // den Broadcast an die Clients (Krone + Mod-Buttons). Fail-open: der einzelne
 // Alt-Moderator (call.moderatorId), solange keine Allowlist publiziert ist.
@@ -7027,6 +7022,14 @@ function warneGruenderUeberAblauf(spaceId) {
   }
 }
 
+// 2912v: one failing statement (SQLITE_BUSY, schema drift) must neither end the
+// process from this timer callback nor skip the remaining steps of the tick.
+function maintenanceStep(label, fn) {
+  try { fn(); } catch (err) {
+    console.error(`[maintenance] ${label} failed:`, err?.message || err);
+  }
+}
+
 export function runMaintenanceTick() {
   if (!db) return;
   const spaceCutoff = new Date(Date.now() - INACTIVITY_DAYS * 24 * 60 * 60 * 1000).toISOString();
@@ -7041,6 +7044,7 @@ export function runMaintenanceTick() {
   // Häuser OHNE Adresse fallen unverändert unter die 30 Tage: dort misst die
   // Frist genau das Richtige — ein Verzeichnis-Eintrag, den niemand mehr
   // auffrischt, gehört weg (**R6**).
+  maintenanceStep('inactive spaces', () => {
   const inactiveSpaces = singleScalar(
     `SELECT COUNT(*) FROM public_spaces
       WHERE letzte_aktivitaet < ?
@@ -7054,9 +7058,10 @@ export function runMaintenanceTick() {
     [spaceCutoff]
   );
   if (inactiveSpaces > 0) bumpLifetimeCounter('spaces_deleted', inactiveSpaces);
-  siteLifecycleTick();
+  });
+  maintenanceStep('site lifecycle', () => siteLifecycleTick());
   const directoryCutoff = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
-  db.run(`DELETE FROM user_directory WHERE updated_at < ?`, [directoryCutoff]);
+  maintenanceStep('directory', () => db.run(`DELETE FROM user_directory WHERE updated_at < ?`, [directoryCutoff]));
   // 1162g: Mitgenommene Bann-Anker aufräumen, deren Bann nicht mehr läuft. Sie
   // wirken schon vorher nicht mehr (`carriedBanAnchor` fragt den Bann live ab),
   // aber eine Zeile, die nichts mehr trägt, hat keinen Zweck (R6). Kein eigener
@@ -7097,17 +7102,17 @@ export function runMaintenanceTick() {
   // in 1150g; das ist der Grund, warum der Bestand hier liegt und nicht auf dem
   // Gerät (dort wäre er in der Lücke übernehmbar).
   const now = new Date().toISOString();
-  db.run(`DELETE FROM invite_registry WHERE expires_at IS NOT NULL AND expires_at < ?`, [now]);
+  maintenanceStep('invite expiry', () => db.run(`DELETE FROM invite_registry WHERE expires_at IS NOT NULL AND expires_at < ?`, [now]));
   // Codes ohne Ablaufdatum: der Client schickt `expiresAt = null`, sobald die
   // gewählte Laufzeit 1 Jahr erreicht („unbegrenzt" im Panel, SpacesScreen).
   // Ohne Deckel bliebe die Zeile ewig. 1 Jahr ab Ausstellung — dieselbe Frist,
   // nach der ein ruhendes Konto MIT EUDI-Hash gelöscht wird (runAutoCleanup1137c);
   // länger als ein schlafendes Konto lebt kein Einladungscode.
   const inviteNoExpiryCutoff = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString();
-  db.run(
+  maintenanceStep('invite no-expiry', () => db.run(
     `DELETE FROM invite_registry WHERE expires_at IS NULL AND created_at IS NOT NULL AND created_at <> '' AND created_at < ?`,
     [inviteNoExpiryCutoff]
-  );
+  ));
   // FSK (366ad): KEIN Löschen abgelaufener Freigaben mehr im Tick. Die
   // Rückstufung auf FSK 18 nach 30 Tagen ohne Lebenszeichen rechnet GET
   // /fsk/status live aus. Würden wir die Zeile hier löschen, legte
@@ -7118,13 +7123,13 @@ export function runMaintenanceTick() {
   // Auto-Cleanup 180d/365d (Aufgabe 1212, abgelöst 1137c): Inaktivitäts-Fristen
   // durchsetzen. EUDI-Gruppen-Ebene wenn EUDI-Hash vorhanden, sonst pro Aregoland-ID.
   // Fire-and-forget — Cron-Tick wartet nicht auf das Cleanup-Promise.
-  runAutoCleanup1137c().catch((err) => {
+  maintenanceStep('auto-cleanup', () => runAutoCleanup1137c().catch((err) => {
     console.error('[Auto-Cleanup-1137c] unerwarteter Fehler:', err.message);
-  });
+  }));
   // Aufgabe 1168 Sub c: Raum-Pay-Status (Konto-Abo entfällt seit 1270).
-  runSpacePayStatusTickSubC().catch((err) => {
+  maintenanceStep('space pay status', () => runSpacePayStatusTickSubC().catch((err) => {
     console.error('[Space-Pay-Tick-1168c] unerwarteter Fehler:', err.message);
-  });
+  }));
   // 1617 Schritt E: Häuser, deren Gründer weg ist und deren 60 Tage voll sind.
   // Der frühere Erben-Tick steuerte hier zusätzlich ein 14-Tage-Fenster pro
   // Erbe weiter — das gibt es nicht mehr, es bleibt der eine Endpunkt.
@@ -7167,11 +7172,11 @@ export function runMaintenanceTick() {
   // schon am Zeitfenster ab, bevor der Riegel gefragt wird. Der Tick läuft
   // stündlich, ein Wert steht also höchstens gut 25 h — auch das ist Obergrenze,
   // nicht Regeldauer.
-  db.run(
+  maintenanceStep('link request cutoff', () => db.run(
     `UPDATE user_auth SET link_request_cutoff = NULL
       WHERE link_request_cutoff IS NOT NULL AND link_request_cutoff < ?`,
     [Date.now() - CHILD_LINK_REQUEST_TTL_MS]
-  );
+  ));
   // 483h/483l: guardian_settings_sync- und pending_child_sync-TTL-Cleanup entfallen —
   // beide Server-Puffer sind ausgebaut (eiserne Regel). Kein Server-Speicher mehr für
   // Verwalter→Kind-Zustellungen; Ersatz ist die lokale Hold-und-Pull-Outbox.
@@ -7180,18 +7185,18 @@ export function runMaintenanceTick() {
   // jetzt allein auf dem Empfänger-Gerät (Kontaktliste).
   // Push-Tokens: älter als 90 Tage löschen (ARE-345)
   const pushCutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
-  db.run(`DELETE FROM push_tokens WHERE updated_at < ?`, [pushCutoff]);
+  maintenanceStep('push tokens', () => db.run(`DELETE FROM push_tokens WHERE updated_at < ?`, [pushCutoff]));
   // Reminder-Fälligkeiten (350b): Sicherheitsnetz — der Ticker räumt gefeuerte
   // Zeilen ohnehin sofort ab; das hier fängt Konten ohne Push-Token (nie
   // getickt) und über einen Tag überfällige Reste.
-  db.run(`DELETE FROM reminder_schedule WHERE fire_at < ?`, [Date.now() - 24 * 60 * 60 * 1000]);
+  maintenanceStep('reminder schedule', () => db.run(`DELETE FROM reminder_schedule WHERE fire_at < ?`, [Date.now() - 24 * 60 * 60 * 1000]));
   // 2944d #21: Der Sync-Stand dient nur gegen Replays in der 5-Minuten-Frist —
   // nach einem Tag ist jeder alte Auftrag ohnehin abgelaufen.
-  db.run(`DELETE FROM reminder_sync_state WHERE last_ts < ?`, [Date.now() - 24 * 60 * 60 * 1000]);
+  maintenanceStep('reminder sync state', () => db.run(`DELETE FROM reminder_sync_state WHERE last_ts < ?`, [Date.now() - 24 * 60 * 60 * 1000]));
   // 2944c #13: Kalender-Abos, die CALENDAR_SUB_IDLE_MS lang nie abgeholt wurden.
   // Die App holt jedes Abo bei jedem Verbindungsaufbau ab — 90 Tage Stille heißt
   // App weg oder Abo verworfen.
-  db.run(`DELETE FROM calendar_subscriptions WHERE last_fetch < ?`, [Date.now() - CALENDAR_SUB_IDLE_MS]);
+  maintenanceStep('idle calendar subscriptions', () => db.run(`DELETE FROM calendar_subscriptions WHERE last_fetch < ?`, [Date.now() - CALENDAR_SUB_IDLE_MS]));
   // 379e: pre_key_bundles + mls_key_packages entfernt — kein Vorrat-Cleanup mehr.
   // Aufgabe 1082: Calendar-Subscriptions räumen, wenn Raum nicht mehr public_spaces ist.
   // 1262: „nicht mehr in public_spaces" ist nicht dasselbe wie „nicht mehr
@@ -7202,9 +7207,13 @@ export function runMaintenanceTick() {
   // die bloße Anwesenheit der Zeile. Der Riegel selbst hängt nicht an diesem
   // Lauf — die Abhol-Adresse prüft seit 1262 selbst und sofort; hier wird nur
   // aufgeräumt, was ohnehin nichts mehr aufschließt (R6).
-  db.run(`DELETE FROM calendar_subscriptions WHERE space_id NOT IN (SELECT space_id FROM public_spaces WHERE oeffentlich = 1)`);
-  db.run(`DELETE FROM calendar_feed WHERE space_id NOT IN (SELECT space_id FROM public_spaces WHERE oeffentlich = 1)`);
-  db.run(`DELETE FROM public_space_downloads WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
+  maintenanceStep('calendar subscriptions', () => db.run(`DELETE FROM calendar_subscriptions WHERE space_id NOT IN (SELECT space_id FROM public_spaces WHERE oeffentlich = 1)`));
+  // 2912v: a DORMANT site keeps its calendar snapshot and downloads, like its
+  // page below — "one press restores it" must restore the whole page. They go
+  // with the address row once its half year of rest is over.
+  const dormantSites = `SELECT space_id FROM public_space_urls WHERE ruht_seit IS NOT NULL`;
+  maintenanceStep('calendar feed', () => db.run(`DELETE FROM calendar_feed WHERE space_id NOT IN (SELECT space_id FROM public_spaces WHERE oeffentlich = 1) AND space_id NOT IN (${dormantSites})`));
+  maintenanceStep('public downloads', () => db.run(`DELETE FROM public_space_downloads WHERE space_id NOT IN (SELECT space_id FROM public_spaces) AND space_id NOT IN (${dormantSites})`));
   // Aufgabe 1421: Webseiten-Bausteine eines Hauses, das aus dem Verzeichnis
   // gefallen ist (Inaktivitäts-Löschung oben). Ohne diese Zeile bliebe der
   // öffentliche Text liegen, obwohl seine Seite längst 404 antwortet.
@@ -7214,11 +7223,11 @@ export function runMaintenanceTick() {
   // bleiben — sonst gäbe es beim Zurückholen nichts zurückzuholen, und die
   // reservierte Adresse wäre eine leere Zusage. Ohne diese Ausnahme räumte der
   // Takt die Seite in DEMSELBEN Durchlauf ab, in dem er sie schlafen legt.
-  db.run(
+  maintenanceStep('public site', () => db.run(
     `DELETE FROM public_space_site
       WHERE space_id NOT IN (SELECT space_id FROM public_spaces)
         AND space_id NOT IN (SELECT space_id FROM public_space_urls WHERE ruht_seit IS NOT NULL)`
-  );
+  ));
   // 242b: Verwaiste URL-Slugs mit-räumen, wenn der Raum (Inaktivitäts-Löschung
   // oben) aus public_spaces verschwunden ist. Sonst meldet /space-url-active den
   // Slug weiter als aktiv und der Impressum-Snapshot bliebe liegen.
@@ -7226,17 +7235,17 @@ export function runMaintenanceTick() {
   // was das Kürzel für seinen Gründer reserviert hält — sie MUSS eine ruhende
   // Seite überleben, sonst wäre „ein Druck holt sie zurück" nicht wahr. Ihre
   // eigene Frist steht in `siteLifecycleTick` (ein halbes Jahr Ruhe, dann weg).
-  db.run(
+  maintenanceStep('public urls', () => db.run(
     `DELETE FROM public_space_urls
       WHERE space_id NOT IN (SELECT space_id FROM public_spaces)
         AND ruht_seit IS NULL`
-  );
+  ));
   // Aufgabe 1137a: Tombstones nach 30 Tagen löschen — danach sind alle bekannten
   // Geräte sicher über 410/account_deleted resetet, der Tombstone wird obsolet.
   const tombstoneCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-  db.run(`DELETE FROM deleted_device_ids WHERE deleted_at < ?`, [tombstoneCutoff]);
+  maintenanceStep('tombstones', () => db.run(`DELETE FROM deleted_device_ids WHERE deleted_at < ?`, [tombstoneCutoff]));
   // 1951b: Unbeantwortete Geräte-Freigaben laufen ab — keine Antwort ist ein Nein.
-  pruneChildDeviceHolds();
+  maintenanceStep('child device holds', () => pruneChildDeviceHolds());
 
   // Aufgabe 1138: Stats-Snapshot für /api/public-stats aktualisieren. Stündlich
   // ist deutlich häufiger als die geforderten „1x täglich" — kein Overhead, da
@@ -7486,9 +7495,39 @@ const supportIpRateLimit = new Map(); // ip → [timestamp, ...]
 const supportDeviceRateLimit = new Map(); // deviceId → [timestamp, ...]
 const supportDeviceDayRateLimit = new Map(); // deviceId → [timestamp, ...]
 const supportGlobalRateLimit = new Map(); // 'all' → [timestamp, ...]
+
+// 2912c: brakes on the unauthenticated short-code and nonce routes. A short
+// code is 6 of 32 letters — without a brake it can be guessed; the two
+// registries behind them are also capped, so a flood cannot fill the memory.
+const shortCodeLookupIpRateLimit = new Map(); // ip → [timestamp, ...] — GET /code/:code, GET /invite/:code
+const SHORT_CODE_LOOKUPS_PER_MINUTE = 30;
+const shortCodeCreateIpRateLimit = new Map(); // ip → [timestamp, ...] — POST /code
+const SHORT_CODE_CREATES_PER_MINUTE = 20;
+const SHORT_CODES_MAX = 50_000;
+const attestationChallengeIpRateLimit = new Map(); // ip → [timestamp, ...]
+const ATTESTATION_CHALLENGES_PER_MINUTE = 20;
+const ATTESTATION_CHALLENGES_MAX = 20_000;
+
+// Drops every key whose newest stamp is older than the window — `takeRateSlot`
+// only trims the key it is asked about, so keys that never come back would stay.
+function pruneStampMap(map, windowMs, now = Date.now()) {
+  for (const [k, stamps] of map) {
+    const fresh = stamps.filter(t => t > now - windowMs);
+    if (fresh.length === 0) map.delete(k);
+    else                    map.set(k, fresh);
+  }
+}
 // 2786d — a message still being handled, by its derived ticket: a retry that
 // arrives meanwhile waits for the first one's answer instead of making a second issue.
 const supportInFlight = new Map(); // key → Promise<{ status, body }>
+// 2912ab — whose support tickets a device may see: those sent from any device
+// of its account (getLinkedDeviceIds; a separated profile is its own). A
+// ticket row carries its sending device; the AL-ID it was written under can
+// be freed and go to someone else, so it is never the owner key.
+function supportOwnerDevices(deviceId) {
+  const ids = [...getLinkedDeviceIds(deviceId)];
+  return { sql: `device_id IN (${ids.map(() => '?').join(', ')})`, params: ids };
+}
 
 // Rate-Limiting für Push-Wakeup: max 5/min pro Arego-ID (ARE-345)
 const pushWakeupRateLimit = new Map(); // deviceId → [timestamp, ...]
@@ -7531,6 +7570,65 @@ function isWakeupGuardianBond(senderId, targetId) {
 
 // Rate-Limiting für Anruf-Push: max 5/min pro Arego-ID (84a)
 const pushCallRateLimit = new Map(); // deviceId → [timestamp, ...]
+// 2912v: ring pushes per TARGET, the /push/call twin of the 1763 pot. The caller
+// pot above does not hold a stranger (a device id is a free key pair), so one
+// person could ring a locked phone non-stop. Over the limit the ring push is
+// dropped silently: a live call still rings on an online device, only waking a
+// closed app is skipped. Child ↔ guardian has its own, wider pot per pair.
+const CALL_RINGS_PER_TARGET = 6;
+const CALL_RINGS_BOND_PER_PAIR = 20;
+const CALL_RING_WINDOW_MS = 60_000;
+const pushCallRingsByTarget = new Map(); // `${target}` bzw. `bond|${target}|${caller}` → [timestamp, ...]
+// 2912v: /push/cancel, /push/reject, /push/accept had no limit at all.
+const pushCallSignalRateLimit = new Map(); // deviceId → [timestamp, ...]
+const pushCallSignalIpRateLimit = new Map(); // ip → [timestamp, ...]
+// 2912v: failed admin bearer attempts per address (checkAdminAuth).
+const ADMIN_AUTH_FAILS_MAX = 10;
+const ADMIN_AUTH_FAIL_WINDOW_MS = 10 * 60_000;
+const adminAuthFailures = new Map(); // ip → [timestamp, ...]
+const CALL_SIGNALS_PER_SENDER = 20;
+const CALL_SIGNALS_PER_IP = 240;
+
+// 2912v: the shared tail of /push/cancel, /push/reject and /push/accept, after
+// the sender's signature is verified. Before, these three had no limit, no ban
+// check and counted every FCM send as pushed: any free key pair could wake any
+// device with high-priority call frames or dismiss a ringing call. Now: sender
+// pot + IP pot (429), then ONE answer `{ ok: true }` for everyone; a target that
+// has blocked the sender gets nothing (the sender measures no difference), and
+// a dead FCM token is cleared like a gone web-push.
+async function sendCallSignalPush(req, res, { senderId, targetId, room, action, webPushType }) {
+  const slot = takeRateSlot(pushCallSignalRateLimit, String(senderId), CALL_SIGNALS_PER_SENDER, 60_000);
+  if (!slot) {
+    res.writeHead(429, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'rate_limit' }));
+    return;
+  }
+  if (!takeRateSlot(pushCallSignalIpRateLimit, callerIp(req), CALL_SIGNALS_PER_IP, 60_000)) {
+    slot.release();
+    res.writeHead(429, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'rate_limit' }));
+    return;
+  }
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ ok: true }));
+  if (isContactBanned(targetId, senderId)) return;
+  const targetIds = [...getLinkedDeviceIds(targetId)];
+  const placeholders = targetIds.map(() => '?').join(',');
+  const rows = db.exec(`SELECT token, provider FROM push_tokens WHERE device_id IN (${placeholders})`, targetIds);
+  for (const [token, provider] of rows[0]?.values ?? []) {
+    try {
+      if (provider === 'fcm') {
+        const r = await sendFcmCall(token, room, action);
+        if (r && r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
+      } else if (provider === 'webpush' && vapidKeys) {
+        const r = await sendWebPush(JSON.parse(token), { _t: webPushType, room: String(room) }, vapidKeys);
+        if (r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
+      }
+    } catch {
+      // Token/Abo evtl. ungültig — Cleanup erledigt das
+    }
+  }
+}
 
 // 1845e — ZWEITER SCHLÜSSEL an den beiden Endpunkten, die ein FREMDES Gerät
 // erreichen (`/push/wakeup`, `/push/call`): die Client-IP, ZUSÄTZLICH zum
@@ -7986,7 +8084,8 @@ function presenceSnapshotFor(ids, askerId, raeume = null) {
 
 // Authentifizierte Sessions — WebSocket-basiert, kein HTTP-Header nötig
 const wsSessions       = new Map(); // WebSocket → { device_id, fsk_stufe }
-const sessionsByDeviceId = new Map(); // deviceId → { device_id, fsk_stufe }
+// 2912v: `sessionsByDeviceId` (written, never read) and the desktop session
+// registry (`desktopSessions`, no reader since 958c) are gone.
 
 // ── In-Speicher Identitäts-Schlüssel der ONLINE Geräte (Aufgabe 374) ─────────
 // Der Server hält KEINEN Krypto-Schlüssel mehr auf Vorrat (kein identity_key_
@@ -8079,6 +8178,16 @@ function resolveSessionToken(token) {
     return null;
   }
   return rec;
+}
+
+// 2912v: a device that leaves (account delete, unlink from its account) loses
+// its bearer at once instead of keeping it for the rest of its 12 h. A device
+// that still owns its key gets a fresh one with its next signed WS auth.
+function revokeSessionToken(deviceId) {
+  if (!deviceId) return;
+  const token = sessionTokenByDeviceId.get(deviceId);
+  if (token) sessionTokens.delete(token);
+  sessionTokenByDeviceId.delete(deviceId);
 }
 
 // Aufgabe 1171: WER fragt hier gerade — kryptografisch belegt, nicht behauptet.
@@ -8819,6 +8928,23 @@ setInterval(() => {
   // 1368: Rate-Limit-Maps. Einträge sind reine Timestamp-Arrays — wenn alle
   // Einträge älter als das Rate-Limit-Fenster sind, kann der Map-Eintrag weg.
   // Sonst sammeln sich Aregoland-IDs unbegrenzt an (Code-Audit 1363 Hoch 5).
+  // 2912c: the maps that were missing from this sweep.
+  pruneStampMap(pushTestWakeupRateLimit, 60_000, now);
+  pruneStampMap(pushCallRingsByTarget, CALL_RING_WINDOW_MS, now);
+  pruneStampMap(pushCallSignalRateLimit, 60_000, now);
+  pruneStampMap(pushCallSignalIpRateLimit, 60_000, now);
+  pruneStampMap(softBlockSetRateLimit, 60_000, now);
+  pruneStampMap(joinRequestRateLimit, 60_000, now);
+  pruneStampMap(spaceSyncRequestRateLimit, 60_000, now);
+  pruneStampMap(adminAuthFailures, ADMIN_AUTH_FAIL_WINDOW_MS, now);
+  pruneStampMap(guardianTargetsRateLimit, 60_000, now);
+  pruneStampMap(supportIpRateLimit, SUPPORT_LIMITS.perIp.windowMs, now);
+  pruneStampMap(supportDeviceRateLimit, SUPPORT_LIMITS.perDevice.windowMs, now);
+  pruneStampMap(supportDeviceDayRateLimit, SUPPORT_LIMITS.perDeviceDay.windowMs, now);
+  pruneStampMap(supportGlobalRateLimit, SUPPORT_LIMITS.global.windowMs, now);
+  pruneStampMap(shortCodeLookupIpRateLimit, 60_000, now);
+  pruneStampMap(shortCodeCreateIpRateLimit, 60_000, now);
+  pruneStampMap(attestationChallengeIpRateLimit, 60_000, now);
   const minuteAgo  = now - 60_000;
   const hourAgo    = now - 3_600_000;
   const dayAgo     = now - 24 * 60 * 60 * 1000;
@@ -8965,50 +9091,10 @@ setInterval(() => {
   }
 }, 60_000).unref();
 
-// ── Aregoland-Desktop: Sitzungs-Erkennung ─────────────────────────────────────
-// Der PC meldet sich im WS-Auth-Handshake mit `client_type: 'aregoland-desktop'`.
-// Wir merken uns nur, DASS er verbunden ist — mehr nicht.
-//
-// Der frühere Byte-Weg (REST-Bridge-Token + HTTP↔WS-Pipe, 1227c) ist mit 958c
-// AUSGEBAUT: die Wolke auf dem eigenen PC läuft jetzt über den Kanal der eigenen
-// Geräte (`src/app/lib/desktop-cloud-relay.ts`) — WebRTC direkt Gerät↔Gerät, der
-// Server sieht dort weder Bytes noch Adressen und stellt keine Erlaubnis mehr aus
-// (der Aussteller des Bridge-Tokens war ohnehin mit A6b weggefallen, die Kette
-// war seitdem durchtrennt). Was bleibt, ist die Erkennung selbst — und das
-// Offline-Verhalten: KEIN Server-Puffer, sondern der inhaltsfreie Weck-Ruf
-// (`wakeupTargetDevices`), mit dem der Anfrager seinen PC online holt.
-const desktopSessions = new Map(); // deviceId → Set<WebSocket>
-
-function registerDesktopSession(deviceId, ws) {
-  if (!deviceId) return;
-  if (!desktopSessions.has(deviceId)) desktopSessions.set(deviceId, new Set());
-  desktopSessions.get(deviceId).add(ws);
-  // 373: Kein Server-Puffer mehr — beim Reconnect gibt es nichts zurückzuspielen.
-  // Der Anfrager wiederholt seinen Versuch von sich aus, sobald der PC online ist.
-}
-
-function unregisterDesktopSession(deviceId, ws) {
-  if (!deviceId) return;
-  const set = desktopSessions.get(deviceId);
-  if (!set) return;
-  set.delete(ws);
-  if (set.size === 0) desktopSessions.delete(deviceId);
-}
-
-function findDesktopSession(deviceId) {
-  const set = desktopSessions.get(deviceId);
-  if (!set || set.size === 0) return null;
-  for (const ws of set) {
-    if (ws.readyState === 1) return ws;
-  }
-  return null;
-}
-
 /**
  * Takes THIS connection out of every table that is keyed by the identity it
  * carries so far: presence (`onlineUsers`, `hiddenPresenceUsers`), the live
- * identity key (`onlineIdentityKeys`), the session entries (`wsSessions`,
- * `sessionsByDeviceId`) and the desktop registry (`desktopSessions`).
+ * identity key (`onlineIdentityKeys`) and the session entry (`wsSessions`).
  *
  * The ONE place that does it, called from both ends — the close handler at the
  * end of the line, and the `auth` branch before a second `auth` writes a new
@@ -9024,7 +9110,7 @@ function findDesktopSession(deviceId) {
  * server: control („only sign in and close") loses the key, a line with a
  * second `auth` keeps it — and keeps it even after a LATER, clean session of
  * the old id has closed, because the leftover socket holds the set full and
- * with it `sessionsByDeviceId` and `onlineIdentityKeys`.
+ * with it `onlineIdentityKeys`.
  *
  * What it did NOT cost, measured in the same run before the repair: a message.
  * `deliverLiveOnly` skips a socket whose `readyState` is not 1, counts nothing
@@ -9038,10 +9124,6 @@ function findDesktopSession(deviceId) {
  */
 function releaseConnectionIdentity(ws, deviceId) {
   const session = wsSessions.get(ws);
-  // 1227c: the desktop registry hangs on the id of the `auth` that wrote it.
-  if (session?.client_type === 'aregoland-desktop' && session.device_id) {
-    unregisterDesktopSession(session.device_id, ws);
-  }
   if (deviceId) {
     const wasHidden = hiddenPresenceUsers.has(deviceId);
     const sockets = onlineUsers.get(deviceId);
@@ -9059,7 +9141,6 @@ function releaseConnectionIdentity(ws, deviceId) {
     // Drop the session entry only when no other socket of the device is left.
     const otherSockets = onlineUsers.get(session.device_id);
     if (!otherSockets || otherSockets.size === 0) {
-      sessionsByDeviceId.delete(session.device_id);
       // 374: the live identity key hangs on the open connection — it falls with
       // the last socket of the device (no store).
       onlineIdentityKeys.delete(session.device_id);
@@ -9184,7 +9265,10 @@ function spaceNeedsQrInvite(spaceId) {
 function cors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  // 2912v: the custom headers the app sends; with only Content-Type a
+  // cross-origin caller (VITE_SIGNALING_HTTP_URL set) failed the preflight.
+  res.setHeader('Access-Control-Allow-Headers',
+    'Content-Type, Authorization, x-session-token, x-aregoland-id, x-arego-presence, x-support-request, x-aregoland-bundle-commit');
 }
 
 // 1261a: Lese-Helfer für die beiden Versions-Manifest-Dateien. Wird pro Request
@@ -9232,19 +9316,49 @@ function readKnownCommits() {
 // reset per Minute. Vermeidet Log-Spam wenn ein Bot dauerhaft mit
 // gefaelschtem Commit anklopft.
 const unknownBundleLogged = new Map(); // key=`${ip}:${commit}` → expiresAt
+// 2912v: the header is unauthenticated, so a fresh value per request made a
+// fresh key: one warn line per request and, above 5000 keys, a full map walk on
+// every call. Now: hard cap on the map (sweep at most once per second; still
+// full → no log), and at most UNKNOWN_BUNDLE_LOGS_PER_MINUTE lines overall.
+const UNKNOWN_BUNDLE_LOG_MAP_MAX = 5000;
+const UNKNOWN_BUNDLE_LOGS_PER_MINUTE = 30;
+let unknownBundleSweptAt = 0;
+let unknownBundleLogWindow = { start: 0, count: 0 };
 function shouldLogUnknownBundle(ip, commit) {
   const key = `${ip}:${commit}`;
   const now = Date.now();
   const exp = unknownBundleLogged.get(key);
   if (exp && exp > now) return false;
-  unknownBundleLogged.set(key, now + 60_000);
-  if (unknownBundleLogged.size > 5000) {
+  if (unknownBundleLogged.size >= UNKNOWN_BUNDLE_LOG_MAP_MAX) {
+    if (now - unknownBundleSweptAt < 1000) return false;
+    unknownBundleSweptAt = now;
     // Aufraeumen — alte Eintraege wegschmeissen.
     for (const [k, v] of unknownBundleLogged) {
       if (v < now) unknownBundleLogged.delete(k);
     }
+    if (unknownBundleLogged.size >= UNKNOWN_BUNDLE_LOG_MAP_MAX) return false;
   }
+  if (now - unknownBundleLogWindow.start >= 60_000) unknownBundleLogWindow = { start: now, count: 0 };
+  if (unknownBundleLogWindow.count >= UNKNOWN_BUNDLE_LOGS_PER_MINUTE) return false;
+  unknownBundleLogWindow.count += 1;
+  unknownBundleLogged.set(key, now + 60_000);
   return true;
+}
+
+// 2912v: the version manifest, cached by mtime like readKnownCommits — it was
+// read and parsed synchronously on every request carrying the header.
+let versionManifestCache = { mtimeMs: -1, value: null };
+function readVersionManifestCached() {
+  try {
+    if (!existsSync(VERSION_MANIFEST_PATH)) { versionManifestCache = { mtimeMs: -1, value: null }; return null; }
+    const { mtimeMs } = statSync(VERSION_MANIFEST_PATH);
+    if (mtimeMs !== versionManifestCache.mtimeMs) {
+      versionManifestCache = { mtimeMs, value: readJsonOrNull(VERSION_MANIFEST_PATH) };
+    }
+    return versionManifestCache.value;
+  } catch {
+    return null;
+  }
 }
 
 function inspectBundleCommitHeader(req) {
@@ -9254,8 +9368,8 @@ function inspectBundleCommitHeader(req) {
     if (!commit || typeof commit !== 'string') return;
     if (!/^[0-9a-f]{40}$/i.test(commit)) return;
     const { set } = readKnownCommits();
-    const manifest = readJsonOrNull(VERSION_MANIFEST_PATH);
     if (set.has(commit.toLowerCase())) return;
+    const manifest = readVersionManifestCached();
     if (manifest?.buildCommit && commit.toLowerCase() === String(manifest.buildCommit).toLowerCase()) return;
     const ip = req.socket?.remoteAddress || 'unknown';
     if (!shouldLogUnknownBundle(ip, commit)) return;
@@ -9364,6 +9478,15 @@ const AL_ID_SEQ_FLOOR = 32 ** 4; // 1.048.576 -> "10000", die erste 5-stellige
 function isAlIdTaken(alId, { ignoreVouchers = false, exact = false } = {}) {
   const wert = exact ? String(alId) : canonAlId(alId);
   const spalte = exact ? 'al_id' : alIdCanonSql('al_id');
+  // 2912v: a hand-granted account FSK (ACCOUNT_FSK_GRANTS) is keyed by the AL-ID.
+  // Once its holder leaves that AL-ID, whoever wished it next would inherit the
+  // verified stage. So every grant key counts as taken for the counter, the wish
+  // and the open voucher; only we hand it out again (exact = by hand).
+  if (!exact) {
+    for (const key of Object.keys(ACCOUNT_FSK_GRANTS)) {
+      if (canonAlId(key) === wert) return true;
+    }
+  }
   try {
     const reg = db.exec(
       `SELECT 1 FROM al_id_registry WHERE ${spalte} = ? LIMIT 1`, [wert]);
@@ -10282,7 +10405,7 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
           praefix: vPraefix,
           kernMin: vKernMin,
           kernMax: vKernMax,
-          exempt: (id) => isAlIdExempt(id),
+          // 2912ab: no Freibrief here — the buyer types the number (see there).
         });
         if (gewaehlt.error) { db.run('ROLLBACK'); return { error: gewaehlt.error, praefix: vPraefix, kernMin: vKernMin, kernMax: vKernMax }; }
         offeneAlId = gewaehlt.alId;
@@ -10297,7 +10420,12 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
       // 1099c: Die eine Ausnahme ist der Freibrief an genau dieser Nummer. Er ist
       // der Grund, aus dem der Gutschein überhaupt angelegt werden durfte — hielte
       // ihn das Einlösen nicht auch, läge der Zettel beim Träger und ginge nicht.
-      if (alIdWordBlock(voucherAlId) === 'blocked' && !isAlIdExempt(voucherAlId)) {
+      // 2912ab: the emergency names (R3) on no voucher, not even an old one —
+      // R3 is binding from outside (G1), a slip made before this check included.
+      if (alIdEmergencyReserved(voucherAlId)) { db.run('ROLLBACK'); return { error: 'blocked' }; }
+      // 2912ab: only for a FIXED voucher — on an open one the buyer chose the
+      // number, and a Freibrief is never something whoever types first gets.
+      if (alIdWordBlock(voucherAlId) === 'blocked' && !(festeAlId && isAlIdExempt(voucherAlId))) {
         db.run('ROLLBACK'); return { error: 'blocked' };
       }
       // Inzwischen vergeben? Der Gutschein sticht die Fünf-Zeichen-Grenze und die
@@ -11674,26 +11802,13 @@ const SPACE_SYNC_SOCKET_BUFFER_LIMIT = Number(process.env.SPACE_SYNC_SOCKET_BUFF
 // Verhalten); die Autorisierung des Pushs selbst bleibt allein die Gründer-
 // Signatur im Body.
 const CHANNEL_ACL_MAX_BODY_BYTES = 1_048_576;
-
-// 1224d: Binäre Upload-Bodies (Datei-Brei) brauchen einen größeren Buffer als
-// readBody (8 KB Text-JSON). Cap auf 1 GiB — die Wolke ist kein Backup-Pfad.
-function readBodyBuffer(req, maxBytes = 1_073_741_824) {
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    let total = 0;
-    req.on('data', (c) => {
-      total += c.length;
-      if (total > maxBytes) {
-        reject(new Error('too large'));
-        req.destroy();
-        return;
-      }
-      chunks.push(c);
-    });
-    req.on('end', () => resolve(Buffer.concat(chunks)));
-    req.on('error', reject);
-  });
-}
+// 2912v: how far an ACL `version` (the app's ms clock) may lie ahead of ours.
+const CHANNEL_ACL_VERSION_SKEW_MS = 24 * 60 * 60 * 1000;
+// 2912v: bodies that carry whole lists — the 8 KiB readBody default rejected
+// realistic sets (reminders and calendar broadcast: 2944, above). The downloads
+// broadcast stays below nginx's 1m default wall of `location /spaces`
+// (Wall > Node-Limit), so Node logs and answers the 413 itself.
+const DOWNLOADS_BROADCAST_MAX_BODY_BYTES = 921_600;
 
 // ── ICS-Builder (RFC 5545) ─────────────────────────────────────────────────
 // Aufgabe 1161: minimaler iCalendar-Generator für den externen CalDAV-Feed.
@@ -11947,13 +12062,6 @@ function buildIcs({ spaceId, spaceName, events }) {
   return lines.join('\r\n') + '\r\n';
 }
 
-// Vergleicht zwei ECDSA-JWK-Public-Keys auf strikte Gleichheit der relevanten Felder.
-// (Sub e Phase 1: Basis für Klon-Erkennung im WS-Auth.)
-function jwkPublicKeyEquals(a, b) {
-  if (!a || !b) return false;
-  return a.kty === b.kty && a.crv === b.crv && a.x === b.x && a.y === b.y;
-}
-
 // ── Frische einer signierten Anfrage (1142d) ────────────────────────────────
 // Eine Signatur allein sagt nur „von diesem Gerät", nicht „gerade eben". Ohne
 // Frist bleibt eine einmal erzeugte, signierte Anfrage für immer gültig — bei
@@ -11987,6 +12095,14 @@ function isTimestampFresh(ts, maxAgeMs = SIGNED_REQUEST_MAX_AGE_MS) {
       : new Date(ts).getTime();
   if (!Number.isFinite(parsed)) return false;
   return Math.abs(Date.now() - parsed) <= maxAgeMs;
+}
+
+// 2912v: an ISO-8601 UTC stamp (`toISOString()` form) that is fresh. The form
+// matters where the stamp is stored and compared as text (newer-only upsert of
+// the device revocation / suspension flags).
+function isIsoStampFresh(ts, maxAgeMs = SIGNED_REQUEST_MAX_AGE_MS) {
+  if (typeof ts !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/.test(ts)) return false;
+  return isTimestampFresh(ts, maxAgeMs);
 }
 
 // ── Signaturverifikation (Software-ECDSA + WebAuthn, Sub e Phase 2 / 1074a) ──
@@ -12825,7 +12941,9 @@ function listLinkedIdentities(eudiHash) {
       // Sub e Phase 2 (1074a): Format-only-Validierung der Attestation erfolgreich.
       attestation_verified: !!attestationVerified,
       // Aufgabe 1074b: bei hardware-android — StrongBox/TEE/Software (vom Native-Layer gemeldet).
-      hardware_security_level: typeof hardwareSecurityLevel === 'string' && hardwareSecurityLevel.length > 0
+      // 2912v: only when the chain was really verified — otherwise the value is
+      // whatever the client claimed ('strongbox' with attestation_verified 0).
+      hardware_security_level: attestationVerified && typeof hardwareSecurityLevel === 'string' && hardwareSecurityLevel.length > 0
         ? hardwareSecurityLevel : null,
       // 611d/717: Speicher-Gerät (Nest)? Der Client schließt es von der
       // Hauptgerät-Wahl aus und behandelt es immer als Daten-Halter.
@@ -12907,8 +13025,8 @@ async function callerIsDevice(req, id, dataToVerify, proof = {}) {
   if (id && provenCallerFromSession(req) === id) return true;
   const { signature, timestamp, public_key_jwk } = proof;
   if (!id || !signature || !timestamp) return false;
-  const age = Math.abs(Date.now() - new Date(timestamp).getTime());
-  if (!Number.isFinite(age) || age > 5 * 60 * 1000) return false;
+  // 2912v: the shared helper reads both stamp forms (ISO and ms digits).
+  if (!isTimestampFresh(timestamp)) return false;
   if (await suppliedKeyAnchorError(id, public_key_jwk)) return false;
   return await verifyIdentityOwnership(id, signature, dataToVerify, public_key_jwk);
 }
@@ -13791,6 +13909,12 @@ function setVerifiedAccountFsk(deviceId, newFsk) {
   db.run(`UPDATE user_auth SET fsk_stufe = ? WHERE device_id = ?`, [newFsk, deviceId]);
   const eudiHash = findEudiHashForDeviceId(deviceId);
   if (eudiHash) propagateFskToAccount(eudiHash, newFsk, deviceId);
+  // 2912v: the stage is verified from here on, on every row of the account.
+  try {
+    const verifiedIds = getAccountGuardianRowIds(deviceId);
+    const ids = verifiedIds.length ? verifiedIds : [deviceId];
+    db.run(`UPDATE user_auth SET fsk_self_chosen = 0 WHERE device_id IN (${ids.map(() => '?').join(',')})`, ids);
+  } catch {}
   if (newFsk >= 16) {
     db.run(`UPDATE user_auth SET nickname_self_edit = 1 WHERE device_id = ?`, [deviceId]);
   }
@@ -13935,7 +14059,7 @@ function setSelfChosenAccountFsk(deviceId, newFsk) {
   const rows = db.exec(`SELECT fsk_stufe FROM user_auth WHERE device_id = ?`, [deviceId]);
   if (!rows.length || !rows[0].values.length) return null;
 
-  db.run(`UPDATE user_auth SET fsk_stufe = ? WHERE device_id = ?`, [newFsk, deviceId]);
+  db.run(`UPDATE user_auth SET fsk_stufe = ?, fsk_self_chosen = 1 WHERE device_id = ?`, [newFsk, deviceId]);
 
   // Kontoweit gleichziehen: die Stufe gilt dem KONTO, nicht dem Gerät. Ohne das
   // läse `getAccountFsk` (es nimmt das Maximum über alle Zeilen) nach einer
@@ -13953,7 +14077,7 @@ function setSelfChosenAccountFsk(deviceId, newFsk) {
       // Ohne `WHERE fsk_stufe < ?` — anders als bei propagateFskToAccount ist das
       // hier der ganze Zweck. Ein abgespaltenes Profil bleibt außen vor
       // (is_separated = 0 oben), das ist sein Sinn.
-      db.run(`UPDATE user_auth SET fsk_stufe = ? WHERE device_id = ?`, [newFsk, id]);
+      db.run(`UPDATE user_auth SET fsk_stufe = ?, fsk_self_chosen = 1 WHERE device_id = ?`, [newFsk, id]);
       if (id === deviceId) continue; // hat den Wert schon lokal
       const sockets = onlineUsers.get(id);
       if (!sockets) continue;
@@ -14458,17 +14582,20 @@ function healAccountGuardians(deviceId, { full = false } = {}) {
   if (!deviceIds.length) return null;
   const placeholders = deviceIds.map(() => '?').join(',');
   const rows = db.exec(
-    `SELECT device_id, guardian_1, guardian_2, fsk_stufe FROM user_auth WHERE device_id IN (${placeholders})`,
+    `SELECT device_id, guardian_1, guardian_2, fsk_stufe, fsk_self_chosen FROM user_auth WHERE device_id IN (${placeholders})`,
     deviceIds
   );
   if (!rows.length || !rows[0].values.length) return null;
   const perRow = new Map();
   let accountFsk = 0;
   let anyGuardian = false;
-  for (const [id, g1, g2, fsk] of rows[0].values) {
+  for (const [id, g1, g2, fsk, selfChosen] of rows[0].values) {
     const guardians = [g1, g2].filter(Boolean);
     if (guardians.length) anyGuardian = true;
-    if (typeof fsk === 'number' && fsk > accountFsk) accountFsk = fsk;
+    // 2912v: only a verified (or guardian-set) stage counts for the detach. A
+    // self-chosen 18 (1714) "zieht keine Folgen nach sich" — see
+    // setSelfChosenAccountFsk; detaching here would cut the family off for good.
+    if (selfChosen !== 1 && typeof fsk === 'number' && fsk > accountFsk) accountFsk = fsk;
     perRow.set(id, guardians);
   }
   // Kein Verwalter irgendwo → nichts zu heilen. Das ist der Normalfall und der
@@ -14957,7 +15084,7 @@ function propagateGuardianToNewDevice(eudiHash, newDeviceId) {
     // die NIEDRIGSTE nicht-0-Stufe auf alle Zeilen zu schreiben würde ein höher
     // eingestuftes Geschwister-Gerät herabstufen. Also nur die neue Zeile.
     const sibFsk = db.exec(
-      `SELECT ua.fsk_stufe
+      `SELECT ua.fsk_stufe, ua.fsk_self_chosen
          FROM eudi_identity_link eil
          JOIN user_auth ua ON ua.device_id = eil.device_id
         WHERE eil.eudi_hash = ? AND eil.is_separated = 0
@@ -14968,8 +15095,10 @@ function propagateGuardianToNewDevice(eudiHash, newDeviceId) {
       [eudiHash, newDeviceId]
     );
     const fsk = sibFsk.length && sibFsk[0].values.length ? sibFsk[0].values[0][0] : 0;
+    // 2912v: the origin of the stage travels with it (see fsk_self_chosen).
+    const fskSelfChosen = sibFsk.length && sibFsk[0].values.length && sibFsk[0].values[0][1] === 1 ? 1 : 0;
     setAccountGuardians(newDeviceId, v1, v2);
-    db.run(`UPDATE user_auth SET fsk_stufe = ? WHERE device_id = ?`, [fsk ?? 0, newDeviceId]);
+    db.run(`UPDATE user_auth SET fsk_stufe = ?, fsk_self_chosen = ? WHERE device_id = ?`, [fsk ?? 0, fskSelfChosen, newDeviceId]);
     return guardians;
   } catch {
     return null;
@@ -15041,10 +15170,22 @@ function base64Url(buf) {
   return Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+// 2912v: parallel callers share one token request instead of each firing its
+// own when the cache runs out under load (the deadline is PUSH_FETCH_TIMEOUT_MS).
+let fcmAccessTokenInFlight = null;
 async function fetchFcmAccessToken() {
   if (!fcmServiceAccount) return null;
   const nowSec = Math.floor(Date.now() / 1000);
   if (fcmAccessToken && fcmAccessToken.expiresAt - 300 > nowSec) return fcmAccessToken.token;
+  if (!fcmAccessTokenInFlight) {
+    fcmAccessTokenInFlight = fetchFcmAccessTokenFresh(nowSec)
+      .catch((err) => { console.error('[fcm] OAuth-Token-Abruf fehlgeschlagen:', err?.message || err); return null; })
+      .finally(() => { fcmAccessTokenInFlight = null; });
+  }
+  return fcmAccessTokenInFlight;
+}
+
+async function fetchFcmAccessTokenFresh(nowSec) {
 
   const header = base64Url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
   const claims = base64Url(JSON.stringify({
@@ -15144,17 +15285,23 @@ async function sendFcmWakeup(token, kind = null, notify = null, test = false, bl
       tag: 'aregoland-message',
     };
   }
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ message }),
-    // 2944d #6: Frist pro Versand (wie Web-Push).
-    signal: AbortSignal.timeout(PUSH_FETCH_TIMEOUT_MS),
-    redirect: 'error',
-  });
+  let resp;
+  try {
+    resp = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ message }),
+      // 2944d #6: Frist pro Versand (wie Web-Push).
+      signal: AbortSignal.timeout(PUSH_FETCH_TIMEOUT_MS),
+      redirect: 'error',
+    });
+  } catch {
+    // 2912v: timeout or network error is no proof the token is dead.
+    return { gone: false, ok: false };
+  }
   if (!resp.ok && resp.status === 401) {
     fcmAccessToken = null; // Token abgelaufen oder revoked — beim nächsten Versuch neu holen
   }
@@ -15276,7 +15423,9 @@ async function sendFcmCall(token, room, action = 'ring', callType = 'audio') {
   if (!resp.ok) {
     try { reason = (await resp.text()).slice(0, 200); } catch { reason = undefined; }
   }
-  return { ok: resp.ok, status: resp.status, reason };
+  // 2912v: `gone` like sendFcmWakeup (876) — 404 UNREGISTERED means the token
+  // is dead, so the call/cancel/reject/accept routes can clear the row.
+  return { ok: resp.ok, status: resp.status, reason, gone: resp.status === 404 };
 }
 
 // 550a: verifyCallPermit ENTFERNT. Der Server gatet einen Anruf an ein Kind nicht
@@ -15303,9 +15452,83 @@ function checkGuardianRateLimit(guardianId, kategorie) {
 }
 
 // ── Auth Middleware ───────────────────────────────────────────────────────────
+// ── 2912c: one bad request or frame must never end the process ───────────────
+// The HTTP handler and the WebSocket message handler are async; a throw inside
+// them is an unhandled rejection, and Node exits on that. Every request and
+// every frame therefore runs behind one catch: the request gets its answer
+// (400 for a malformed path segment, 500 otherwise), the frame is dropped, the
+// process lives on.
+class HttpBadRequest extends Error {}
+
+// decodeURIComponent throws URIError on malformed percent-encoding
+// (`/sym-pairing/%E0%A4%A`). Path segments go through here; the guard below
+// turns the throw into a 400.
+function decodePathSegment(part) {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    throw new HttpBadRequest('malformed percent-encoding');
+  }
+}
+
+// 2912v: `new URL(req.url, ...)` throws ERR_INVALID_URL for a request target
+// like `//[` (or a Host header such as `a b`). One fixed base — the Host header
+// is never part of it — and a throw becomes a 400 through the guard below.
+function parseRequestUrl(req) {
+  try {
+    return new URL(req.url || '/', 'http://localhost');
+  } catch {
+    throw new HttpBadRequest('malformed request target');
+  }
+}
+
+function guardHttpHandler(handler) {
+  return (req, res) => {
+    let pending;
+    try {
+      pending = handler(req, res);
+    } catch (err) {
+      pending = Promise.reject(err);
+    }
+    Promise.resolve(pending).catch((err) => {
+      // 2912v: ERR_INVALID_URL is the client's malformed target too (400, no log).
+      const badRequest = err instanceof HttpBadRequest || err instanceof URIError || err?.code === 'ERR_INVALID_URL';
+      if (!badRequest) console.error('[http] handler failed:', req.method, (req.url || '').split('?')[0], err);
+      try {
+        if (!res.headersSent) {
+          res.writeHead(badRequest ? 400 : 500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: badRequest ? 'bad_request' : 'internal_error' }));
+        } else if (!res.writableEnded) {
+          res.destroy();
+        }
+      } catch { /* socket already gone */ }
+    });
+  };
+}
+
+function guardWsHandler(ws, handler) {
+  return (raw, isBinary) => {
+    let pending;
+    try {
+      pending = handler(raw, isBinary);
+    } catch (err) {
+      pending = Promise.reject(err);
+    }
+    Promise.resolve(pending).catch((err) => {
+      console.error('[ws] message handler failed:', err);
+    });
+  };
+}
+
+// Safety net behind the two guards: a rejection nobody awaited is logged, it
+// does not end the process.
+process.on('unhandledRejection', (reason) => {
+  console.error('[process] unhandled rejection:', reason);
+});
+
 
 // ── HTTP Server ──────────────────────────────────────────────────────────────
-const server = createServer(async (req, res) => {
+const server = createServer(guardHttpHandler(async (req, res) => {
   // 1139: EUDI-Riegel vor JEDE Antwort. Ein Aufruf hier reicht für alle ~840
   // `res.end`-Stellen — sie benutzen alle dasselbe `res`-Objekt, und ein neuer
   // Endpunkt ist von selbst mit drin. Das ist die Stelle, durch die alles muss;
@@ -15410,9 +15633,14 @@ const server = createServer(async (req, res) => {
 
   // POST /code
   if (req.method === 'POST' && req.url === '/code') {
-    let body = '';
-    req.on('data', (chunk) => (body += chunk));
-    req.on('end', () => {
+    if (!takeRateSlot(shortCodeCreateIpRateLimit, callerIp(req), SHORT_CODE_CREATES_PER_MINUTE, 60_000)
+        || codes.size >= SHORT_CODES_MAX) {
+      req.resume();
+      res.writeHead(429); res.end(); return;
+    }
+    let body;
+    try { body = await readBody(req, 8192); } catch { res.writeHead(413); res.end(); return; }
+    {
       try {
         const parsed = JSON.parse(body);
         const payload = parsed.payload;
@@ -15498,13 +15726,16 @@ const server = createServer(async (req, res) => {
         // kommt er nie zurück; er ist die Frage, nicht die Antwort.
         res.end(JSON.stringify({ code, ...(presence ? { presence } : {}) }));
       } catch { res.writeHead(400); res.end(); }
-    });
+    }
     return;
   }
 
   // GET /code/:code  (6-Zeichen-Kurzcode; QR trägt denselben Code)
   const codeMatch = req.method === 'GET' && req.url?.match(/^\/code\/([A-Z2-9]{6})$/i);
   if (codeMatch) {
+    if (!takeRateSlot(shortCodeLookupIpRateLimit, callerIp(req), SHORT_CODE_LOOKUPS_PER_MINUTE, 60_000)) {
+      res.writeHead(429); res.end(); return;
+    }
     const code = codeMatch[1].toUpperCase();
     let entry = codes.get(code);
     // 358n: nach einem Neustart ist die Map leer — dann aus der DB nachladen.
@@ -15588,7 +15819,7 @@ const server = createServer(async (req, res) => {
   // ContactSharePayload — kein Doppel-Versand nötig.
   const symPairingMatch = req.method === 'POST' && req.url?.match(/^\/sym-pairing\/([^/]+)$/);
   if (symPairingMatch) {
-    const targetId = sanitizeId(decodeURIComponent(symPairingMatch[1]));
+    const targetId = sanitizeId(decodePathSegment(symPairingMatch[1]));
     if (!targetId) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid_target' }));
@@ -15697,7 +15928,7 @@ const server = createServer(async (req, res) => {
   // falschem Namen verschicken.
   const contactRequestMatch = req.method === 'POST' && req.url?.match(/^\/contact-request\/([^/]+)$/);
   if (contactRequestMatch) {
-    const targetId = sanitizeId(decodeURIComponent(contactRequestMatch[1]));
+    const targetId = sanitizeId(decodePathSegment(contactRequestMatch[1]));
     if (!targetId) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid_target' }));
@@ -15812,7 +16043,7 @@ const server = createServer(async (req, res) => {
   const crPolicyGetMatch = req.method === 'GET' && req.url?.match(/^\/contact-request-policy\/([^/?]+)(?:\?(.*))?$/);
   if (crPolicyGetMatch) {
     try {
-      const id = sanitizeId(decodeURIComponent(crPolicyGetMatch[1]));
+      const id = sanitizeId(decodePathSegment(crPolicyGetMatch[1]));
       const qs = new URLSearchParams(crPolicyGetMatch[2] || '');
       const sig = qs.get('sig');
       const ts = qs.get('ts');
@@ -15922,7 +16153,7 @@ const server = createServer(async (req, res) => {
   // gibt seinen Schlüssel erst preis, wenn er eine echte Anfrage annimmt.
   const contactShareMatch = req.method === 'POST' && req.url?.match(/^\/contact-share\/([^/]+)$/);
   if (contactShareMatch) {
-    const targetId = sanitizeId(decodeURIComponent(contactShareMatch[1]));
+    const targetId = sanitizeId(decodePathSegment(contactShareMatch[1]));
     if (!targetId) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid_target' }));
@@ -16030,7 +16261,7 @@ const server = createServer(async (req, res) => {
   // Plus Rate-Limit 10/min pro Sender.
   const symRemovalMatch = req.method === 'POST' && req.url?.match(/^\/sym-removal\/([^/]+)$/);
   if (symRemovalMatch) {
-    const targetId = sanitizeId(decodeURIComponent(symRemovalMatch[1]));
+    const targetId = sanitizeId(decodePathSegment(symRemovalMatch[1]));
     if (!targetId) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid_target' }));
@@ -16119,7 +16350,7 @@ const server = createServer(async (req, res) => {
   const subscribeMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/subscribe$/);
   if (subscribeMatch) {
     try {
-      const spaceId = decodeURIComponent(subscribeMatch[1]);
+      const spaceId = decodePathSegment(subscribeMatch[1]);
       // Aufgabe 155d: Pro-IP-Bremse gegen unbegrenztes Anwachsen der Token-Tabelle.
       const now0 = Date.now();
       const minuteAgo0 = now0 - 60_000;
@@ -16192,7 +16423,7 @@ const server = createServer(async (req, res) => {
   const unsubscribeMatch = req.method === 'DELETE' && req.url?.match(/^\/spaces\/([^/]+)\/subscribe\/([a-f0-9]+)$/);
   if (unsubscribeMatch) {
     try {
-      const spaceId = decodeURIComponent(unsubscribeMatch[1]);
+      const spaceId = decodePathSegment(unsubscribeMatch[1]);
       const subToken = unsubscribeMatch[2];
       db.run(`DELETE FROM calendar_subscriptions WHERE sub_token = ? AND space_id = ?`, [subToken, spaceId]);
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -16207,7 +16438,7 @@ const server = createServer(async (req, res) => {
   const broadcastMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/calendar-broadcast$/);
   if (broadcastMatch) {
     try {
-      const spaceId = decodeURIComponent(broadcastMatch[1]);
+      const spaceId = decodePathSegment(broadcastMatch[1]);
       const exists = db.exec(`SELECT space_id, gruender_id FROM public_spaces WHERE space_id = ? AND oeffentlich = 1`, [spaceId]);
       if (!exists.length || !exists[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -16361,7 +16592,7 @@ const server = createServer(async (req, res) => {
   const dlBroadcastMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/downloads-broadcast$/);
   if (dlBroadcastMatch) {
     try {
-      const spaceId = decodeURIComponent(dlBroadcastMatch[1]);
+      const spaceId = decodePathSegment(dlBroadcastMatch[1]);
       const exists = db.exec(`SELECT space_id, gruender_id FROM public_spaces WHERE space_id = ? AND oeffentlich = 1`, [spaceId]);
       if (!exists.length || !exists[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -16378,7 +16609,18 @@ const server = createServer(async (req, res) => {
           return;
         }
       }
-      const body = await readBody(req);
+      // 2912v: own limit — the 8 KiB default failed silently (bare 400) for
+      // a founder with ~20 public events or a handful of downloads.
+      let body;
+      try {
+        body = await readBody(req, DOWNLOADS_BROADCAST_MAX_BODY_BYTES);
+      } catch (err) {
+        if (err?.code !== 'body_too_large') throw err;
+        console.warn(`[downloads-broadcast] body_too_large received=${err.receivedBytes} max=${err.maxBytes}`);
+        res.writeHead(413, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'body_too_large', max_bytes: err.maxBytes }));
+        return;
+      }
       const data = JSON.parse(body);
       const downloadsJson = typeof data?.downloads_json === 'string' ? data.downloads_json : null;
       const senderId = typeof data?.sender_id === 'string' ? data.sender_id : null;
@@ -16457,7 +16699,7 @@ const server = createServer(async (req, res) => {
   const siteBlockMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/site-block$/);
   if (siteBlockMatch) {
     try {
-      const spaceId = decodeURIComponent(siteBlockMatch[1]);
+      const spaceId = decodePathSegment(siteBlockMatch[1]);
       const exists = db.exec(`SELECT space_id, gruender_id FROM public_spaces WHERE space_id = ? AND oeffentlich = 1`, [spaceId]);
       if (!exists.length || !exists[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -16600,7 +16842,7 @@ const server = createServer(async (req, res) => {
   const siteBlocksReadMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/site-blocks$/);
   if (siteBlocksReadMatch) {
     try {
-      const spaceId = decodeURIComponent(siteBlocksReadMatch[1]);
+      const spaceId = decodePathSegment(siteBlocksReadMatch[1]);
       const exists = db.exec(`SELECT gruender_id FROM public_spaces WHERE space_id = ? AND oeffentlich = 1`, [spaceId]);
       if (!exists.length || !exists[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -16698,7 +16940,7 @@ const server = createServer(async (req, res) => {
   const feedMatch = req.method === 'GET' && req.url?.match(/^\/spaces\/([^/]+)\/calendar-feed(\?.*)?$/);
   if (feedMatch) {
     try {
-      const spaceId = decodeURIComponent(feedMatch[1]);
+      const spaceId = decodePathSegment(feedMatch[1]);
       const url = new URL(req.url, `http://localhost:${PORT}`);
       const subToken = url.searchParams.get('token') ?? '';
       if (!/^[a-f0-9]+$/.test(subToken)) {
@@ -16782,7 +17024,7 @@ const server = createServer(async (req, res) => {
   const caldavGetMatch = req.method === 'GET' && req.url?.match(/^\/spaces\/([^/?]+)\/caldav-token(?:\?(.*))?$/);
   if (caldavGetMatch) {
     try {
-      const spaceId = decodeURIComponent(caldavGetMatch[1]);
+      const spaceId = decodePathSegment(caldavGetMatch[1]);
       const qs = new URLSearchParams(caldavGetMatch[2] || '');
       const gruenderId = qs.get('gruender_id') ?? '';
       const sig = qs.get('sig');
@@ -16867,7 +17109,7 @@ const server = createServer(async (req, res) => {
   const caldavSetMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/caldav-token$/);
   if (caldavSetMatch) {
     try {
-      const spaceId = decodeURIComponent(caldavSetMatch[1]);
+      const spaceId = decodePathSegment(caldavSetMatch[1]);
       const body = await readBody(req);
       const { gruender_id, regenerate, signature, timestamp, gruender_public_key_jwk } = JSON.parse(body);
       if (!gruender_id) {
@@ -16946,7 +17188,7 @@ const server = createServer(async (req, res) => {
   const caldavDelMatch = req.method === 'DELETE' && req.url?.match(/^\/spaces\/([^/]+)\/caldav-token$/);
   if (caldavDelMatch) {
     try {
-      const spaceId = decodeURIComponent(caldavDelMatch[1]);
+      const spaceId = decodePathSegment(caldavDelMatch[1]);
       const body = await readBody(req);
       const { gruender_id, signature, timestamp, gruender_public_key_jwk } = JSON.parse(body);
       if (!gruender_id) {
@@ -17005,7 +17247,7 @@ const server = createServer(async (req, res) => {
   const icsMatch = (req.method === 'GET' || req.method === 'HEAD') && req.url?.match(/^\/spaces\/([^/]+)\/calendar\.ics(\?.*)?$/);
   if (icsMatch) {
     try {
-      const spaceId = decodeURIComponent(icsMatch[1]);
+      const spaceId = decodePathSegment(icsMatch[1]);
       const url = new URL(req.url, `http://localhost:${PORT}`);
       const token = url.searchParams.get('token') ?? '';
       // 2944c #22: jede Absage dieser Adresse ist dieselbe Antwort (404, gleiche
@@ -17276,7 +17518,7 @@ const server = createServer(async (req, res) => {
 
   const subInitMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/subscription$/);
   if (subInitMatch) {
-    const spaceId = decodeURIComponent(subInitMatch[1]);
+    const spaceId = decodePathSegment(subInitMatch[1]);
     try {
       const body = await readBody(req);
       const { gruender_id, signature, timestamp, gruender_public_key_jwk } = JSON.parse(body || '{}');
@@ -17462,7 +17704,7 @@ const server = createServer(async (req, res) => {
 
   const subGetMatch = req.method === 'GET' && req.url?.match(/^\/spaces\/([^/]+)\/subscription$/);
   if (subGetMatch) {
-    const spaceId = decodeURIComponent(subGetMatch[1]);
+    const spaceId = decodePathSegment(subGetMatch[1]);
     // 1273 Schritt D: Diese Antwort trägt die Gründer-Kennung, den Gründungs-
     // zeitpunkt und den Zahl-Stand — auch für Häuser, die nirgends gelistet
     // sind. Sie stand jedem offen, der irgendeine Haus-Kennung kannte; das 200
@@ -17498,7 +17740,7 @@ const server = createServer(async (req, res) => {
 
   const subPayMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/pay$/);
   if (subPayMatch) {
-    const spaceId = decodeURIComponent(subPayMatch[1]);
+    const spaceId = decodePathSegment(subPayMatch[1]);
     try {
       const body = await readBody(req);
       const { gruender_id, signature, timestamp, gruender_public_key_jwk } = JSON.parse(body || '{}');
@@ -17610,7 +17852,7 @@ const server = createServer(async (req, res) => {
   // P2P-Haus-Daten nicht.
   const goneActionMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/founder-gone-action$/);
   if (goneActionMatch) {
-    const spaceId = decodeURIComponent(goneActionMatch[1]);
+    const spaceId = decodePathSegment(goneActionMatch[1]);
     try {
       const body = await readBody(req);
       const { device_id, action, signature, timestamp, public_key_jwk } = JSON.parse(body || '{}');
@@ -17671,7 +17913,7 @@ const server = createServer(async (req, res) => {
 
   const subAutoRenewMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/auto-renew$/);
   if (subAutoRenewMatch) {
-    const spaceId = decodeURIComponent(subAutoRenewMatch[1]);
+    const spaceId = decodePathSegment(subAutoRenewMatch[1]);
     try {
       const body = await readBody(req);
       const { gruender_id, auto_renew, signature, timestamp, gruender_public_key_jwk } = JSON.parse(body || '{}');
@@ -18198,6 +18440,15 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'space_banned', space_id }));
         return;
       }
+      // 2912v: a per-requester pot — every row is a live `join_request` frame
+      // to someone, and a signed requester could address any number of them.
+      // (The addressee is NOT checked against the house founder: an admin who
+      // issued the invite receives and answers the request too, 1660.)
+      if (!takeRateSlot(joinRequestRateLimit, String(user_id), JOIN_REQUESTS_PER_MINUTE, 60_000)) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
       recordJoinRequest({ userId: user_id, spaceId: space_id, gruenderId: gruender_id, sealed: joinSealed, userBundle: joinBundle });
       // 2945: a single-use invite is used up by the request it opened, not by
       // the read (`GET /invite/:code` no longer deletes it). Only a code for
@@ -18248,7 +18499,7 @@ const server = createServer(async (req, res) => {
   const joinReqMineMatch = req.method === 'GET' && req.url?.match(/^\/join-requests\/mine\/([^/?]+)(?:\?(.*))?$/);
   if (joinReqMineMatch) {
     try {
-      const userId = decodeURIComponent(joinReqMineMatch[1]);
+      const userId = decodePathSegment(joinReqMineMatch[1]);
       const qs = new URLSearchParams(joinReqMineMatch[2] || '');
       const sig = qs.get('sig');
       const ts = qs.get('ts');
@@ -18386,7 +18637,7 @@ const server = createServer(async (req, res) => {
   const joinReqMatch = req.method === 'GET' && req.url?.match(/^\/join-requests\/([^/?]+)(?:\?(.*))?$/);
   if (joinReqMatch) {
     try {
-      const gruenderId = decodeURIComponent(joinReqMatch[1]);
+      const gruenderId = decodePathSegment(joinReqMatch[1]);
       const qs = new URLSearchParams(joinReqMatch[2] || '');
       const sig = qs.get('sig');
       const ts = qs.get('ts');
@@ -19044,6 +19295,16 @@ const server = createServer(async (req, res) => {
   // Massen-Missbrauch ausgeschlossen ist; die Founder/Admin-Gate bleibt im
   // Client (canSetSoftBlock). Die plattformweite Rollen-Härtung ist die offene
   // systemische Frage aus Befund B4 (an CEO).
+  //
+  // 2912v: The signature alone let ANY account block any other account in any
+  // house for up to 90 days (`/space-sync` then answers `soft_blocked`), and
+  // let the blocked person lift his own block with the `id` he is shown. Now
+  // the same rule as the house ban (1286): setting and lifting belong to the
+  // house's FOUNDER, read from what the server keeps about the house
+  // (`getSpaceFounderId`, S17), never from the call — admins get 403
+  // `not_space_founder` like at the ban. Plus: `reason` and `scope_target` are
+  // capped, a per-caller pot, and a replayed set call returns the active block
+  // instead of a second row.
 
   // POST /soft-block — neuen Block setzen.
   if (req.method === 'POST' && req.url === '/soft-block') {
@@ -19100,6 +19361,47 @@ const server = createServer(async (req, res) => {
       if (!VALID_SOFT_BLOCK_SCOPES.has(scope)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'unbekannter scope', allowed: [...VALID_SOFT_BLOCK_SCOPES] }));
+        return;
+      }
+      if (typeof scope_target !== 'string' || scope_target.length > SOFT_BLOCK_SCOPE_TARGET_MAX
+        || (reason != null && (typeof reason !== 'string' || reason.length > SOFT_BLOCK_REASON_MAX))) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'field_too_long' }));
+        return;
+      }
+      // 2912v: both scopes name a house; only its founder blocks in it.
+      // 2912am: or a holder of the right on the founder-published list
+      // (`mayModerateSpace`, fail-closed) — and he never blocks the founder.
+      if (!mayModerateSpace(scope_target, String(callerId))) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
+        return;
+      }
+      if (!isSpaceFounderActor(scope_target, String(callerId)) && isFounderTarget(scope_target, device_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'target_is_founder' }));
+        return;
+      }
+      if (!takeRateSlot(softBlockSetRateLimit, String(callerId), SOFT_BLOCK_SETS_PER_MINUTE, 60_000)) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
+      // 2912v: one active block per person, scope and house — a replay of the
+      // same signed call (60 s window) returned a fresh row each time.
+      const standing = db.exec(
+        `SELECT id, reason, set_by, set_at, expires_at FROM aregoland_soft_blocks
+          WHERE device_id = ? AND scope = ? AND scope_target = ? AND status = 'active' AND expires_at > ?
+          ORDER BY set_at DESC LIMIT 1`,
+        [String(device_id), String(scope), String(scope_target), new Date().toISOString()]
+      );
+      if (standing.length && standing[0].values.length) {
+        const [sid, sreason, sby, sat, sexp] = standing[0].values[0];
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          ok: true, existing: true,
+          block: { id: sid, device_id, scope, scope_target, reason: sreason ?? '', set_by: sby, set_at: sat, expires_at: sexp, status: 'active' },
+        }));
         return;
       }
       const days = Number(duration_days);
@@ -19210,6 +19512,10 @@ const server = createServer(async (req, res) => {
 
   // POST /soft-block/<id>/revoke — Block widerrufen (Admin-Aktion).
   // Auth wie POST /soft-block (240b/B1): x-aregoland-id == revoked_by + Signatur.
+  // 2912v: lifting belongs to the founder of the house the block names, as at
+  // the house ban (1286) — the condition sits in the UPDATE itself.
+  // 2912am: or to a holder of the right on the founder-published list
+  // (`mayModerateSpace`); the UPDATE then takes that answer as its flag.
   if (req.method === 'POST' && /^\/soft-block\/[^/]+\/revoke$/.test(req.url)) {
     try {
       const callerId = req.headers['x-aregoland-id'];
@@ -19260,6 +19566,14 @@ const server = createServer(async (req, res) => {
         return;
       }
       const [deviceId, scope, scopeTarget, status] = rows[0].values[0];
+      // Before the status: who may not moderate learns nothing about the row.
+      // 2912am: founder or a holder of the right (`mayModerateSpace`).
+      const asModerator = !isSpaceFounderActor(scopeTarget, String(callerId));
+      if (!mayModerateSpace(scopeTarget, String(callerId))) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
+        return;
+      }
       if (status !== 'active') {
         res.writeHead(409, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_active', status }));
@@ -19267,9 +19581,19 @@ const server = createServer(async (req, res) => {
       }
       const now = new Date().toISOString();
       db.run(
-        `UPDATE aregoland_soft_blocks SET status = 'revoked', revoked_at = ?, revoked_by = ? WHERE id = ?`,
-        [now, String(revokedBy), id]
+        `UPDATE aregoland_soft_blocks SET status = 'revoked', revoked_at = ?, revoked_by = ?
+         WHERE id = ? AND status = 'active'
+           AND (? = 1 OR ? = COALESCE(
+             NULLIF((SELECT gruender_id FROM public_spaces WHERE space_id = aregoland_soft_blocks.scope_target), ''),
+             NULLIF((SELECT gruender_id FROM space_subscriptions WHERE space_id = aregoland_soft_blocks.scope_target), '')))`,
+        [now, String(revokedBy), id, asModerator ? 1 : 0, String(callerId)]
       );
+      const after = db.exec(`SELECT status FROM aregoland_soft_blocks WHERE id = ?`, [id]);
+      if (!after.length || after[0].values[0]?.[0] !== 'revoked') {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
+        return;
+      }
       // Push: den Betroffenen über den Widerruf informieren.
       const userSockets = onlineUsers.get(String(deviceId));
       if (userSockets) {
@@ -19371,9 +19695,16 @@ const server = createServer(async (req, res) => {
       }
       // 1286: Hausrecht hat der Gründer — gelesen aus der Haus-Zeile, nicht aus
       // `set_by` (S17, P11).
-      if (!isSpaceFounderActor(String(space_id), String(callerId))) {
+      // 2912am: or a holder of the right on the founder-published list
+      // (`mayModerateSpace`, fail-closed) — and he never bans the founder.
+      if (!mayModerateSpace(String(space_id), String(callerId))) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_space_founder' }));
+        return;
+      }
+      if (!isSpaceFounderActor(String(space_id), String(callerId)) && isFounderTarget(String(space_id), device_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'target_is_founder' }));
         return;
       }
       // Doppel-Bann verhindern — gibt es schon einen aktiven Bann für diese
@@ -19594,8 +19925,10 @@ const server = createServer(async (req, res) => {
         return;
       }
       const [spaceId, , status] = rows[0].values[0];
-      // Vor dem Status: wer nicht Gründer ist, erfährt über diese Zeile nichts.
-      if (!isSpaceFounderActor(spaceId, String(callerId))) {
+      // Vor dem Status: wer nicht moderieren darf, erfährt über diese Zeile nichts.
+      // 2912am: Gründer oder Träger des Rechts (`mayModerateSpace`).
+      const asModerator = !isSpaceFounderActor(spaceId, String(callerId));
+      if (!mayModerateSpace(spaceId, String(callerId))) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_space_founder' }));
         return;
@@ -19607,14 +19940,15 @@ const server = createServer(async (req, res) => {
       }
       const now = new Date().toISOString();
       // Dieselbe Gründer-Frage wie `getSpaceFounderId` (Verzeichnis vor Anker,
-      // leer zählt nicht), hier in SQL an die Zeile gebunden.
+      // leer zählt nicht), hier in SQL an die Zeile gebunden. 2912am: ein
+      // Träger des Rechts (oben `mayModerateSpace`) kommt über das Flag durch.
       db.run(
         `UPDATE aregoland_space_bans SET status = 'revoked', revoked_at = ?, revoked_by = ?
          WHERE id = ? AND status = 'active'
-           AND ? = COALESCE(
+           AND (? = 1 OR ? = COALESCE(
              NULLIF((SELECT gruender_id FROM public_spaces WHERE space_id = aregoland_space_bans.space_id), ''),
-             NULLIF((SELECT gruender_id FROM space_subscriptions WHERE space_id = aregoland_space_bans.space_id), ''))`,
-        [now, String(revokedBy), id, String(callerId)]
+             NULLIF((SELECT gruender_id FROM space_subscriptions WHERE space_id = aregoland_space_bans.space_id), '')))`,
+        [now, String(revokedBy), id, asModerator ? 1 : 0, String(callerId)]
       );
       const after = db.exec(`SELECT status FROM aregoland_space_bans WHERE id = ?`, [id]);
       if (!after.length || after[0].values[0]?.[0] !== 'revoked') {
@@ -20401,7 +20735,18 @@ const server = createServer(async (req, res) => {
       // nichts zu fälschen — der Weg bleibt dann wie bisher offen; gefälscht
       // werden kann daran keine Herkunft, weil keine dransteht.
       const shareSenderId = typeof payload?.sender_device_id === 'string' ? payload.sender_device_id : null;
-      if (shareSenderId) {
+      // 2912v: the "old envelope" without a named sender (or without a house)
+      // was an anonymous relay: any JSON as `space_sender_key_share` to every
+      // online device of any id, and a wake-up push when it was offline. The
+      // app always names both (`sender-key-distribution.ts`), so without them
+      // nothing is relayed. The answer is the one a stranger gets everywhere on
+      // this route (1670 step D, `haus-kanal-mitgliedschaft` K9): `{ ok: true }`.
+      if (!shareSenderId || typeof payload?.space_id !== 'string' || !payload.space_id) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+      {
         const shareCanonical = `space-sender-key-share|${String(payload?.space_id ?? '')}|${shareSenderId}|${String(target_user_id)}|${timestamp}`;
         if (!(await callerIsDevice(req, shareSenderId, shareCanonical, { signature, timestamp, public_key_jwk: sender_public_key_jwk }))) {
           res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -20547,6 +20892,13 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'stale_version' }));
         return;
       }
+      // 2912v: the version is the app's clock (ms). One signed far-future value
+      // (1e308) locked the founder out of every later publish (`stale_version`).
+      if (version > Date.now() + CHANNEL_ACL_VERSION_SKEW_MS) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'version_in_future' }));
+        return;
+      }
       // Atomar ersetzen: alte Zeilen weg, neue rein. Ein Kanal, der nicht mehr
       // in `acls` steht, verliert seine Sperre (fail-open) — gewollt, z.B. wenn
       // er global/öffentlich wird oder gelöscht ist.
@@ -20657,6 +21009,19 @@ const server = createServer(async (req, res) => {
 
       const msg = JSON.stringify({ type: 'space_sync_request', requester_id, space_id });
 
+      // 2912v: only to the house's founder (or a device of his account) where
+      // the server knows the house, and a pot per requester — before, any
+      // proven account pushed this frame at will to any online user. Silent:
+      // the answer stays `{ ok: true }` (no founder or presence disclosure).
+      const syncFounder = getSpaceFounderId(space_id);
+      const founderFits = !syncFounder || String(syncFounder) === String(founder_id)
+        || collectPermittedAccountDeviceIds(String(founder_id)).some((id) => String(id) === syncFounder);
+      if (!founderFits || !takeRateSlot(spaceSyncRequestRateLimit, String(requester_id), SPACE_SYNC_REQUESTS_PER_MINUTE, 60_000)) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+
       const founderSockets = onlineUsers.get(founder_id);
       if (founderSockets) {
         for (const ws of founderSockets) {
@@ -20702,12 +21067,6 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'deviceId erforderlich' }));
         return;
       }
-      // 1137a: Auto-Reset-Signal für offline-Geräte beim nächsten Heartbeat.
-      if (isDeviceIdTombstoned(deviceId)) {
-        res.writeHead(410, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'account_deleted' }));
-        return;
-      }
       // Aufgabe 282: Eigentümer-Nachweis. Ohne ihn konnte JEDER für eine fremde
       // Aregoland-ID einen Public-Key eintragen/überschreiben → Identitäts-
       // Übernahme (Signieren als das Opfer) und Lockout (WS-Klon-Erkennung
@@ -20747,6 +21106,15 @@ const server = createServer(async (req, res) => {
       if (!dirValid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature', message: 'Verzeichnis-Eintrag nicht vom Inhaber autorisiert' }));
+        return;
+      }
+      // 1137a: Auto-Reset-Signal für offline-Geräte beim nächsten Heartbeat.
+      // 2912v: behind the proof (1701e "first prove, then answer") — before,
+      // anyone who knew a device id learned whether its account was deleted.
+      // The deleted device itself still owns its key and gets the 410.
+      if (isDeviceIdTombstoned(deviceId)) {
+        res.writeHead(410, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'account_deleted' }));
         return;
       }
       // 1701e — DIE RIEGEL STEHEN HINTER DEM NACHWEIS, nicht davor. Bis hierher
@@ -21211,6 +21579,19 @@ const server = createServer(async (req, res) => {
           })()
         : (expiresAt ?? null);
       const inviteSingleUse = inviteQrOnly || singleUse ? 1 : 0;
+      // 2912v: a cap on open codes per issuer — each row carries up to ~8 KB of
+      // `sealed`, and nothing but the expiry bounded the table.
+      {
+        const open = db.exec(
+          `SELECT COUNT(*) FROM invite_registry WHERE founder_id = ? AND (expires_at IS NULL OR expires_at > ?)`,
+          [founderId, now],
+        );
+        if (Number(open[0]?.values[0]?.[0] ?? 0) >= INVITE_OPEN_CODES_MAX) {
+          res.writeHead(429, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'too_many_open_invites', max: INVITE_OPEN_CODES_MAX }));
+          return;
+        }
+      }
       db.run(
         `INSERT INTO invite_registry (short_code, space_id, space_name, role, founder_id, founder_name, created_at, last_heartbeat, expires_at, single_use, sealed, join_identity)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -21226,6 +21607,9 @@ const server = createServer(async (req, res) => {
 
   // ── GET /invite/:code — Einladungscode nachschlagen ────────────────────────
   if (req.method === 'GET' && req.url?.startsWith('/invite/')) {
+    if (!takeRateSlot(shortCodeLookupIpRateLimit, callerIp(req), SHORT_CODE_LOOKUPS_PER_MINUTE, 60_000)) {
+      res.writeHead(429); res.end(); return;
+    }
     try {
       // 2945t: the lookup names the house (id, sealed names, founder, role).
       // Content marked for a higher FSK must not even be LOADED by a lower-FSK
@@ -21431,8 +21815,10 @@ const server = createServer(async (req, res) => {
   // support-intake.js, support-attachment.js.
   //
   // WHO MAY SEND: an app with a proven identity (the `x-session-token` of a
-  // signed WS login). The device id only keys the brake — it is not written
-  // anywhere. Every brake bites before the body (up to 36 MiB) is read (2786d).
+  // signed WS login). The device keys the brake and, since 2912ab, owns the
+  // ticket row (see the table): the reply and the caps follow the person's
+  // account devices, never a recyclable AL-ID. Every brake bites before the
+  // body (up to 36 MiB) is read (2786d).
   //
   // A RETRY MAKES NO SECOND ISSUE (2786d): the app names each message with an
   // `x-support-request` id and sends the same id again when it retries; the
@@ -21448,10 +21834,12 @@ const server = createServer(async (req, res) => {
       res.writeHead(status, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(body));
     };
-    const ipSlot = takeRateSlot(supportIpRateLimit, callerIp(req), SUPPORT_LIMITS.perIp.max, SUPPORT_LIMITS.perIp.windowMs);
-    if (!ipSlot) return reply(429, { error: 'rate_limited' });
+    // 2912c: the session first — a request without one must not use up the
+    // IP slot of everybody else behind the same address.
     const deviceId = provenCallerFromSession(req);
     if (!deviceId) return reply(401, { error: 'session_required' });
+    const ipSlot = takeRateSlot(supportIpRateLimit, callerIp(req), SUPPORT_LIMITS.perIp.max, SUPPORT_LIMITS.perIp.windowMs);
+    if (!ipSlot) return reply(429, { error: 'rate_limited' });
     if (!SUPPORT_INTAKE_TOKEN) return reply(503, { error: 'support_not_configured' });
     // 2729x — whose ticket: the AL-ID of the PROVEN caller, never a body field (S17).
     const alId = currentAlId(deviceId, 'person');
@@ -21459,8 +21847,9 @@ const server = createServer(async (req, res) => {
     const requestId = readSupportRequestId(req.headers['x-support-request']);
     if (requestId === false) return reply(400, { error: 'invalid_request_id' });
     const ticket = requestId ? ticketIdForRequest(nodeCreateHash, alId, requestId) : newTicketId(nodeRandomBytes);
+    const owners = supportOwnerDevices(deviceId);
     if (requestId) {
-      const stood = db.exec(`SELECT ticket, attachments_missing FROM support_tickets WHERE ticket = ? AND al_id = ?`, [ticket, alId]);
+      const stood = db.exec(`SELECT ticket, attachments_missing FROM support_tickets WHERE ticket = ? AND ${owners.sql}`, [ticket, ...owners.params]);
       if (stood[0]?.values.length) {
         return reply(200, { ok: true, ticket, attachmentsMissing: stood[0].values[0][1] ?? 0 });
       }
@@ -21472,9 +21861,9 @@ const server = createServer(async (req, res) => {
     }
     {
       const since = Date.now() - 24 * 60 * 60_000;
-      const today = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE al_id = ? AND created_at >= ?`, [alId, since]);
+      const today = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE ${owners.sql} AND created_at >= ?`, [...owners.params, since]);
       if ((today[0]?.values[0][0] ?? 0) >= SUPPORT_TICKET_LIMITS.perDay) return reply(429, { error: 'ticket_daily_limit' });
-      const open = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE al_id = ? AND answered_at IS NULL`, [alId]);
+      const open = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE ${owners.sql} AND answered_at IS NULL`, owners.params);
       if ((open[0]?.values[0][0] ?? 0) >= SUPPORT_TICKET_LIMITS.open) return reply(429, { error: 'ticket_open_limit' });
     }
     // Taken in one synchronous turn and given back when the issue did not come
@@ -21522,10 +21911,10 @@ const server = createServer(async (req, res) => {
       // timeout during the uploads must neither lose the reply path nor let a
       // retry open a second issue.
       try {
-        db.run(`INSERT INTO support_tickets (ticket, al_id, created_at) VALUES (?, ?, ?)`, [ticket, alId, Date.now()]);
+        db.run(`INSERT INTO support_tickets (ticket, al_id, device_id, created_at) VALUES (?, ?, ?, ?)`, [ticket, alId, deviceId, Date.now()]);
         // 2729aa — the day's numbers, without the AL-ID: how many, and the most from one person today.
         const day = new Date().toISOString().slice(0, 10);
-        const heute = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE al_id = ? AND created_at >= ?`, [alId, Date.parse(`${day}T00:00:00Z`)]);
+        const heute = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE ${owners.sql} AND created_at >= ?`, [...owners.params, Date.parse(`${day}T00:00:00Z`)]);
         const n = heute[0]?.values[0][0] ?? 1;
         db.run(`INSERT INTO support_day_counts (day, tickets, max_per_al) VALUES (?, 1, ?)
                 ON CONFLICT(day) DO UPDATE SET tickets = tickets + 1, max_per_al = MAX(max_per_al, excluded.max_per_al)`, [day, n]);
@@ -21569,8 +21958,9 @@ const server = createServer(async (req, res) => {
 
   // ── POST /admin/support-reply — CC hands over a released reply (2729x) ───
   // Body `{ ticket, text, video? }`. Stores the reply at its ticket and pushes
-  // it to every proven session of the ticket's AL-ID that is online; the others
-  // fetch it with `GET /support/answers`. A ticket gets ONE reply: a second is 409.
+  // it to every proven session of the sending device's account that is online
+  // (2912ab: not of whoever holds the AL-ID now); the others fetch it with
+  // `GET /support/answers`. A ticket gets ONE reply: a second is 409.
   if (req.method === 'POST' && req.url === '/admin/support-reply') {
     const reply = (status, body) => {
       res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -21583,9 +21973,9 @@ const server = createServer(async (req, res) => {
     const read = readSupportReply(payload);
     if (!read.ok) return reply(400, { error: read.error });
     const { ticket, text, video, section } = read.value;
-    const row = db.exec(`SELECT al_id, answered_at FROM support_tickets WHERE ticket = ?`, [ticket]);
+    const row = db.exec(`SELECT device_id, answered_at FROM support_tickets WHERE ticket = ?`, [ticket]);
     if (!row.length || !row[0].values.length) return reply(404, { error: 'ticket_unknown' });
-    const [alId, answered] = row[0].values[0];
+    const [ownerDevice, answered] = row[0].values[0];
     if (answered !== null) return reply(409, { error: 'already_answered' });
     const answeredAt = Date.now();
     db.run(`UPDATE support_tickets SET reply_text = ?, reply_video = ?, reply_section = ?, answered_at = ? WHERE ticket = ?`,
@@ -21593,8 +21983,7 @@ const server = createServer(async (req, res) => {
     // 2941i: the frame is only a knock (the app fetches GET /support/answers) — no text, no video on it.
     const frame = JSON.stringify({ type: 'support_reply', ticket, answered_at: answeredAt });
     let delivered = false;
-    const devices = db.exec(`SELECT device_id FROM al_id_registry WHERE al_id = ? AND kind = 'person'`, [alId]);
-    for (const [id] of devices[0]?.values ?? []) if (sendToProvenSessions(id, frame, { attest: true })) delivered = true;
+    for (const id of ownerDevice ? getLinkedDeviceIds(ownerDevice) : []) if (sendToProvenSessions(id, frame, { attest: true })) delivered = true;
     console.log(`[support] reply stored${delivered ? ' and pushed' : ''}`);
     return reply(200, { ok: true, delivered });
   }
@@ -21618,8 +22007,9 @@ const server = createServer(async (req, res) => {
 
   // ── GET /support/answers — the caller's waiting replies (2729x) ──────────
   // ── POST /support/answers/ack — one of the caller's devices has them ─────
-  // Bound to the proven session's AL-ID; a device sees only its own person's
-  // replies. The receipt deletes the row: nothing waits here longer than needed.
+  // Bound to the proven session's account devices (2912ab: not its AL-ID — a
+  // freed AL-ID must not carry the old holder's replies to the next one); a
+  // device sees only its own person's replies. The receipt clears the answer.
   if (req.url === '/support/answers' || req.url === '/support/answers/ack') {
     const reply = (status, body) => {
       res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -21629,10 +22019,11 @@ const server = createServer(async (req, res) => {
     if (!deviceId) return reply(401, { error: 'session_required' });
     const alId = currentAlId(deviceId, 'person');
     if (!alId) return reply(200, { answers: [] });
+    const owners = supportOwnerDevices(deviceId);
     if (req.method === 'GET' && req.url === '/support/answers') {
       const rows = db.exec(
         `SELECT ticket, reply_text, reply_video, reply_section, answered_at FROM support_tickets
-          WHERE al_id = ? AND reply_text IS NOT NULL ORDER BY answered_at`, [alId]);
+          WHERE ${owners.sql} AND reply_text IS NOT NULL ORDER BY answered_at`, owners.params);
       const answers = (rows[0]?.values ?? []).map(([ticket, text, video, section, answeredAt]) => {
         let s = null;
         try { s = section ? JSON.parse(section) : null; } catch { s = null; }
@@ -21647,21 +22038,11 @@ const server = createServer(async (req, res) => {
       // The answer goes; the bare row stays until the 24 h of the daily cap are over.
       for (const t of tickets) {
         db.run(`UPDATE support_tickets SET reply_text = NULL, reply_video = NULL, reply_section = NULL, acked_at = ?
-                 WHERE ticket = ? AND al_id = ? AND reply_text IS NOT NULL`, [Date.now(), t, alId]);
+                 WHERE ticket = ? AND ${owners.sql} AND reply_text IS NOT NULL`, [Date.now(), t, ...owners.params]);
       }
       return reply(200, { ok: true });
     }
     return reply(405, { error: 'method_not_allowed' });
-  }
-
-  // ── /support* — the old paths, gone (2648af) ────────────────────────────
-  // The support chat and its tickets were removed completely; only
-  // `/support/message` above is the new window. An older app still calls the
-  // old paths, so every one of them gets a clear 410 instead of a 404 or a 500.
-  if (req.url === '/support' || req.url?.startsWith('/support/') || req.url?.startsWith('/support?')) {
-    res.writeHead(410, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'support_removed' }));
-    return;
   }
 
   // ── GET /space-url-slug-available?slug=<x> — Vorab-Check für URL-Slug (1178a) ─
@@ -22013,8 +22394,10 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: true, request_id: requestId }));
     } catch (e) {
       founderSlot?.release();
+      // 2912v: the error text (SQL, paths) stays in the log, not in a public answer.
+      console.error('[space-url] request failed:', e?.message || e);
       res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
+      res.end(JSON.stringify({ error: 'internal' }));
     }
     return;
   }
@@ -22375,8 +22758,10 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: true, request_id: requestId }));
     } catch (e) {
       founderSlot?.release();
+      // 2912v: the error text (SQL, paths) stays in the log, not in a public answer.
+      console.error('[space-url] request failed:', e?.message || e);
       res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
+      res.end(JSON.stringify({ error: 'internal' }));
     }
     return;
   }
@@ -22583,7 +22968,16 @@ const server = createServer(async (req, res) => {
     const header = req.headers['authorization'] || '';
     const match = /^Bearer\s+(.+)$/.exec(header.trim());
     if (!match) return { ok: false, status: 401, error: 'unauthorized' };
-    if (match[1] !== AREGOLAND_ADMIN_TOKEN) return { ok: false, status: 403, error: 'forbidden' };
+    // 2912v: a brake on failed attempts per address, and a constant-time compare
+    // (`bearerMatches`, as for the support reply token) instead of `!==`.
+    const ip = callerIp(req);
+    const fails = (adminAuthFailures.get(ip) ?? []).filter(t => t > Date.now() - ADMIN_AUTH_FAIL_WINDOW_MS);
+    if (fails.length >= ADMIN_AUTH_FAILS_MAX) return { ok: false, status: 429, error: 'rate_limit' };
+    if (!bearerMatches(header, AREGOLAND_ADMIN_TOKEN, timingSafeEqual)) {
+      fails.push(Date.now());
+      adminAuthFailures.set(ip, fails);
+      return { ok: false, status: 403, error: 'forbidden' };
+    }
     return { ok: true };
   }
 
@@ -23231,11 +23625,19 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'approval_key_missing' }));
         return;
       }
+      // 2912v: still pending? The founder may have withdrawn during the await
+      // above; without the guard the withdrawn request came back approved.
       db.run(
         `UPDATE space_founder_transfer_requests
-            SET status = 'approved', approved_at = ?, approval_signature = ?, empfaenger_name = NULL, institution = NULL, email = NULL, begruendung = NULL, updated_at = ? WHERE id = ?`,
+            SET status = 'approved', approved_at = ?, approval_signature = ?, empfaenger_name = NULL, institution = NULL, email = NULL, begruendung = NULL, updated_at = ? WHERE id = ? AND status = 'pending'`,
         [nowIso, freigabeSig, nowIso, row.id]
       );
+      const nachher = db.exec(`SELECT status FROM space_founder_transfer_requests WHERE id = ?`, [row.id]);
+      if (nachher[0]?.values[0]?.[0] !== 'approved') {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_pending' }));
+        return;
+      }
       notifyFounderTransfer(row.gruender_id, { space_id: row.space_id, status: 'approved' });
       notifyFounderTransfer(row.neuer_gruender_id, { space_id: row.space_id, status: 'approved' });
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -23339,7 +23741,7 @@ const server = createServer(async (req, res) => {
     const treffer = domainClaimMatch || domainVerifyMatch || domainListMatch || domainDropMatch;
     const was = domainClaimMatch ? 'claim' : domainVerifyMatch ? 'verify' : domainListMatch ? 'list' : 'drop';
     try {
-      const spaceId = decodeURIComponent(treffer[1]);
+      const spaceId = decodePathSegment(treffer[1]);
       const data = JSON.parse(await readBody(req, 8192));
       const senderId = typeof data?.sender_id === 'string' ? data.sender_id : null;
       const signature = typeof data?.signature === 'string' ? data.signature : null;
@@ -23418,12 +23820,22 @@ const server = createServer(async (req, res) => {
         // nichts mehr unter ihr ausgeliefert. Das Zertifikat läuft danach aus —
         // eines, das wir für eine Adresse weiterführen, die uns nichts mehr
         // angeht, ist Datenhaltung ohne Zweck.
-        db.run(`DELETE FROM public_space_urls WHERE slug = ? AND art = 'domain'`, [domain]);
+        // 2912v: only THIS house's address row — without `space_id` the founder
+        // of house A could take house B's live domain address down.
+        db.run(`DELETE FROM public_space_urls WHERE slug = ? AND art = 'domain' AND space_id = ?`, [domain, spaceId]);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true, entfernt: true, domain, domains: liste() }));
         return;
       }
 
+      // 2912v: a claim nobody proved holds the name only SPACE_DOMAIN_UNVERIFIED_TTL_MS.
+      // Before, any founder could claim a foreign domain and block its real
+      // owner (409 taken) for ever; an older unproven claim of another house
+      // now gives way to the next claim.
+      db.run(
+        `DELETE FROM space_domains WHERE domain = ? AND space_id <> ? AND verified_at IS NULL AND created_at < ?`,
+        [domain, spaceId, new Date(Date.now() - SPACE_DOMAIN_UNVERIFIED_TTL_MS).toISOString()],
+      );
       const vorhanden = db.exec(`SELECT space_id, token FROM space_domains WHERE domain = ? LIMIT 1`, [domain]);
       const gehoertAnderem = vorhanden.length && vorhanden[0].values.length
         && String(vorhanden[0].values[0][0]) !== String(spaceId);
@@ -23515,7 +23927,7 @@ const server = createServer(async (req, res) => {
   const siteActivateMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/site-activate$/);
   if (siteActivateMatch) {
     try {
-      const spaceId = decodeURIComponent(siteActivateMatch[1]);
+      const spaceId = decodePathSegment(siteActivateMatch[1]);
 
       // Unterschrift zuerst, wie bei `site-renew`: wer sie nicht hat, hat auch
       // die Datenbank nicht berührt.
@@ -23608,7 +24020,7 @@ const server = createServer(async (req, res) => {
   const renewMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/site-renew$/);
   if (renewMatch) {
     try {
-      const spaceId = decodeURIComponent(renewMatch[1]);
+      const spaceId = decodePathSegment(renewMatch[1]);
 
       // ── 1273 Schritt Q: erst der Nachweis, DANN das Nachschlagen ──────────
       //
@@ -23760,7 +24172,7 @@ const server = createServer(async (req, res) => {
   const publicSpaceMatch = req.method === 'GET' && req.url?.match(/^\/public-space\/([A-Za-z0-9_-]+)(?:\?.*)?$/);
   if (publicSpaceMatch) {
     try {
-      const slug = decodeURIComponent(publicSpaceMatch[1]).toLowerCase();
+      const slug = decodePathSegment(publicSpaceMatch[1]).toLowerCase();
       // `art <> 'domain'`: eine blanke Adresse (`aregoland.de`) ist keine
       // Kürzel-Seite. Heute kann ihr Wert das Muster oben ohnehin nicht treffen
       // (Punkte sind darin nicht erlaubt) — der Riegel steht trotzdem hier,
@@ -23928,7 +24340,7 @@ const server = createServer(async (req, res) => {
   const spaceUrlActiveMatch = req.method === 'GET' && req.url?.match(/^\/space-url-active\/([^/?]+)(?:\?.*)?$/);
   if (spaceUrlActiveMatch) {
     try {
-      const spaceId = decodeURIComponent(spaceUrlActiveMatch[1]);
+      const spaceId = decodePathSegment(spaceUrlActiveMatch[1]);
       // 1273 Schritt D: Diese Antwort verbindet die interne Haus-Kennung mit der
       // öffentlichen Adresse — die eine Hälfte kennt der Besucher der Seite, die
       // andere das Mitglied, und erst zusammen ergeben sie „dieses Haus IST jene
@@ -23982,7 +24394,7 @@ const server = createServer(async (req, res) => {
   if (whoamiMatch) {
     if (registrationBrake(req, res, 'whoami')) return;
     try {
-      const deviceId = decodeURIComponent(whoamiMatch[1]);
+      const deviceId = decodePathSegment(whoamiMatch[1]);
       // 1137a: getombstonete IDs sofort als 410 — Client triggert Auto-Reset.
       if (isDeviceIdTombstoned(deviceId)) {
         res.writeHead(410, { 'Content-Type': 'application/json' });
@@ -24600,6 +25012,22 @@ const server = createServer(async (req, res) => {
           return;
         }
       }
+      // 2912v: the slots were read before the awaits above. A concurrent
+      // consent, unlink or remove-guardian could have changed them meanwhile,
+      // and writing the stale pair back revived a removed guardian or
+      // overwrote a second one. Read again, decide again — no await from here
+      // to the write.
+      const fresh = getAccountGuardians(child_id);
+      if (fresh.v1 !== v1 || fresh.v2 !== v2) {
+        if (fresh.v1 === parent_id || fresh.v2 === parent_id) {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: true, already_linked: true }));
+          return;
+        }
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'guardians_changed' }));
+        return;
+      }
       // Freien Platz belegen und den Stand auf allen Konto-Zeilen festschreiben.
       const linkedRowIds = setAccountGuardians(child_id, v1 ?? parent_id, v1 ? parent_id : v2);
       // 1353c: FSK 0 nur, wo die Stufe UNTER 12 liegt — derselbe Riegel wie im
@@ -25054,7 +25482,8 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'target_linked_earlier', message: 'Wer länger Verwalter ist, kann nur selbst gehen' }));
         return;
       }
-      const cgChildRowIds = setAccountGuardians(child_id, cgClear1 ? null : cgV1, cgClear2 ? null : cgV2);
+      // 2912v: slot 1 cannot be cleared here (it returned above) — no dead branch.
+      const cgChildRowIds = setAccountGuardians(child_id, cgV1, cgClear2 ? null : cgV2);
       // 1375c: Replay-Riegel — ein alter, noch gültiger Antrag des gerade
       // Geräumten darf ihn nicht zurückbringen. Gleicher Griff wie in
       // `/child-unlink` und `/child-settings/remove-guardian`.
@@ -25289,6 +25718,7 @@ const server = createServer(async (req, res) => {
       // (applyGuardianSetting 'fsk'); der Server braucht die nackte Zahl nur,
       // um Verzeichnis-Band + Verwalter-Inbox-Routing aktuell zu halten.
       // Autorisiert ist der Aufruf durch die oben geprüfte Verwalter-Signatur.
+      let guardianRateChecked = false;
       if (kategorie === 'fsk') {
         // 1346: … und setzen darf sie nur ein BESTÄTIGTER Verwalter. Das ist die
         // Stelle, an der das Loch aus 1345d saß: hier stand kein Wort über den
@@ -25330,18 +25760,43 @@ const server = createServer(async (req, res) => {
         // er gilt für ALLE Kategorien, also erst recht für diese. Deckungsgleich
         // zur Kind-Client-Sperre (isGuardianFskLocked / isChildSelfDetermined) und
         // zum ausgeblendeten Verwalter-UI (FamilyTab).
+        // 2912v: the brake BEFORE the write — a 429 used to come back with the
+        // stage already changed (and not pushed to the child).
+        const fskRateCheck = checkGuardianRateLimit(guardian_id, kategorie);
+        if (!fskRateCheck.allowed) {
+          res.writeHead(429, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: fskRateCheck.reason }));
+          return;
+        }
+        guardianRateChecked = true;
         // Server-Wahrheit direkt setzen — hoch ODER runter, der Verwalter
-        // entscheidet (nicht monoton wie die EUDI-Hochstufung). Kinder haben
-        // keine EUDI-Geräte-Verknüpfung, daher ist die eigene user_auth-Zeile
-        // die maßgebliche Stufe.
-        db.run(`UPDATE user_auth SET fsk_stufe = ? WHERE device_id = ?`, [targetFsk, child_id]);
+        // entscheidet (nicht monoton wie die EUDI-Hochstufung).
+        // 2912v: on EVERY row of the child's account. A child may have several
+        // devices (1951b/503), and getAccountFsk takes the MAX over them — a
+        // lowering on one row was silently void. The other devices get the
+        // stage live like at the self-set (`account_fsk_synced`); the child's
+        // own device gets it with the delivery below. Guardian-set = not
+        // self-chosen (fsk_self_chosen 0).
+        const childRows = getAccountGuardianRowIds(child_id);
+        const fskRowIds = childRows.length ? childRows : [String(child_id)];
+        db.run(
+          `UPDATE user_auth SET fsk_stufe = ?, fsk_self_chosen = 0 WHERE device_id IN (${fskRowIds.map(() => '?').join(',')})`,
+          [targetFsk, ...fskRowIds]
+        );
+        const fskSynced = JSON.stringify({ type: 'account_fsk_synced', fsk_stufe: targetFsk });
+        for (const id of fskRowIds) {
+          if (id === child_id) continue;
+          for (const ws of onlineUsers.get(id) ?? []) {
+            if (ws.readyState === 1) { try { ws.send(fskSynced); } catch {} }
+          }
+        }
         // 524k: keine Verzeichnis-FSK-Kopie mehr (Single-Fact, user_auth ist die
         // Quelle). Kinder stehen ohnehin nicht im durchsuchbaren Verzeichnis.
         // Kein return — Audit + Zustellung (E2E-Payload ans Kind) laufen wie
         // bei jeder anderen Kategorie weiter.
       }
-      // Rate Limiting
-      const rateCheck = checkGuardianRateLimit(guardian_id, kategorie);
+      // Rate Limiting (the fsk branch took its slot before its write)
+      const rateCheck = guardianRateChecked ? { allowed: true } : checkGuardianRateLimit(guardian_id, kategorie);
       if (!rateCheck.allowed) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: rateCheck.reason }));
@@ -25460,6 +25915,10 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_guardian', message: 'Du bist kein Verwalter dieses Kindes' }));
         return;
       }
+      // 2912v: the anchor OPENS the child's account (recovery, attaching a
+      // device) — like every guardian action that opens something (1346/1586),
+      // only a confirmed guardian gets it.
+      if (denyIfGuardianUnconfirmed(res, guardian_id)) return;
       if (Number(anchorFsk) >= 12) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({
@@ -25623,8 +26082,8 @@ const server = createServer(async (req, res) => {
         return;
       }
       // Timestamp-Validierung (max 5 Min alt)
-      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (tsAge > 5 * 60 * 1000) {
+      // 2912v: isTimestampFresh also refuses NaN (an unparseable stamp passed before).
+      if (!isTimestampFresh(timestamp)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
@@ -25839,6 +26298,13 @@ const server = createServer(async (req, res) => {
       // 1346: wie die Kontakt-Freigabe — ein Abo aus einem fremden Haus gibt es
       // nur auf das Wort eines bestätigten Verwalters.
       if (denyIfGuardianUnconfirmed(res, parent_id)) return;
+      // 2912v: and, like approve-contact and approve-space-join (593a), only
+      // from an EUDI-confirmed device of that guardian.
+      if (!isDeviceEudiVerified(parent_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
+        return;
+      }
       // Rate Limiting (gemeinsamer Topf mit anderen Verwalter-Aktionen)
       const rateCheck = checkGuardianRateLimit(parent_id, 'calendar_sub_approval');
       if (!rateCheck.allowed) {
@@ -25941,8 +26407,8 @@ const server = createServer(async (req, res) => {
       const joinSealed = typeof sealed === 'string' && sealed.length <= 8192 ? sealed : null;
       // Timestamp-Validierung (max 5 Min alt). Der Verwalter ist beim Zustimmen
       // live am Gerät, darum dasselbe enge Fenster wie bei den anderen Freigaben.
-      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (tsAge > 5 * 60 * 1000) {
+      // 2912v: isTimestampFresh also refuses NaN (an unparseable stamp passed before).
+      if (!isTimestampFresh(timestamp)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
@@ -26221,7 +26687,7 @@ const server = createServer(async (req, res) => {
   const exportMatch = req.method === 'GET' && req.url?.match(/^\/child-settings\/export\/([^?]+)/);
   if (exportMatch) {
     try {
-      const kindId = decodeURIComponent(exportMatch[1]);
+      const kindId = decodePathSegment(exportMatch[1]);
       const url = new URL(req.url, `http://localhost:${PORT}`);
       const requesterId = url.searchParams.get('requester_id');
       const sig = url.searchParams.get('signature');
@@ -26267,7 +26733,10 @@ const server = createServer(async (req, res) => {
       // erreichbar (gdpr-export.ts holt diesen Verlauf mit).
       const selfDetermined = isChildSelfDetermined(kindId);
       const isVerwalter = !selfDetermined && isGuardianMatch(requesterId, v1, v2);
-      const isSelf = requesterId === kindId && fsk >= SELF_DETERMINATION_FSK;
+      // 2912v: account-wide like `selfDetermined` — the row stage of the asking
+      // device could still be < 12 while another row was >= 12, and then both
+      // the guardian and the child got 403.
+      const isSelf = requesterId === kindId && selfDetermined;
       if (!isVerwalter && !isSelf) {
         if (selfDetermined && isGuardianMatch(requesterId, v1, v2)) {
           denyChildSelfDetermined(res, 'Ab FSK 12 lädt nur das Kind selbst seine Daten herunter.');
@@ -26323,7 +26792,7 @@ const server = createServer(async (req, res) => {
   const accountExportMatch = req.method === 'GET' && req.url?.match(/^\/account\/export\/([^?]+)/);
   if (accountExportMatch) {
     try {
-      const deviceId = decodeURIComponent(accountExportMatch[1]);
+      const deviceId = decodePathSegment(accountExportMatch[1]);
       const url = new URL(req.url, `http://localhost:${PORT}`);
       const requesterId = url.searchParams.get('requester_id');
       const sig = url.searchParams.get('signature');
@@ -26406,12 +26875,12 @@ const server = createServer(async (req, res) => {
   // URL.pathname, ohne Query), damit die /audit-, /pending-, /export-Unterrouten
   // hier nicht greifen.
   const childSettingsGetUrl = req.method === 'GET'
-    ? new URL(req.url, `http://${req.headers.host}`)
+    ? parseRequestUrl(req)
     : null;
   const childSettingsGet = childSettingsGetUrl?.pathname.match(/^\/child-settings\/([^/]+)$/);
   if (childSettingsGet) {
     try {
-      const childId = decodeURIComponent(childSettingsGet[1]);
+      const childId = decodePathSegment(childSettingsGet[1]);
       const requesterId = childSettingsGetUrl.searchParams.get('requester_id');
       const sig = childSettingsGetUrl.searchParams.get('signature');
       const ts = childSettingsGetUrl.searchParams.get('timestamp');
@@ -26630,6 +27099,12 @@ const server = createServer(async (req, res) => {
   // verbrauchen sie bei der Voll-Chain-Verifikation (Replay-Schutz). Kein Auth
   // nötig — die Nonce ist wertlos ohne echte Hardware, die sie signiert einbettet.
   if (req.method === 'POST' && req.url === '/attestation/challenge') {
+    if (!takeRateSlot(attestationChallengeIpRateLimit, callerIp(req), ATTESTATION_CHALLENGES_PER_MINUTE, 60_000)
+        || attestationChallenges.size >= ATTESTATION_CHALLENGES_MAX) {
+      res.writeHead(429, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'rate_limited' }));
+      return;
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ challenge: issueAttestationChallenge() }));
     return;
@@ -27628,6 +28103,8 @@ const server = createServer(async (req, res) => {
         `DELETE FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ?`,
         [normalized, target_device_id]
       );
+      // 2912v: the removed device drops its bearer now, not after up to 12 h.
+      revokeSessionToken(target_device_id);
       // 717: Keine Rollen mehr — nichts zu befördern, kein Marker abzuräumen. Das
       // automatisch gewählte Hauptgerät rückt client-seitig von selbst nach
       // (nächstältestes Personen-Gerät aus der Geräte-Liste).
@@ -27696,6 +28173,14 @@ const server = createServer(async (req, res) => {
       // Signatur des Ausstellers über die kanonische Zeichenkette prüfen
       // (Eigentümer-Nachweis, Spam-Schutz). Online-Schlüssel oder mitgelieferter
       // selbst-zertifizierender Schlüssel — beide Pfade in verifyIdentityOwnership.
+      // 2912v: `issued_at` is signed but was never checked — a captured flag
+      // never expired and an older one could overwrite a newer one (upsert).
+      // The app stamps it right before sending (device-revocation.ts).
+      if (!isIsoStampFresh(issued_at)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
       const dataToVerify = String(target_device_id) + 'device-revoke' + String(issuer_device_id) + String(issued_at);
       const issuerOk = await verifyIdentityOwnership(issuer_device_id, signature, dataToVerify, public_key_jwk);
       if (!issuerOk) {
@@ -27721,7 +28206,8 @@ const server = createServer(async (req, res) => {
            action = excluded.action,
            issued_at = excluded.issued_at,
            signature = excluded.signature,
-           created_at = excluded.created_at`,
+           created_at = excluded.created_at
+         WHERE excluded.issued_at > device_revocation.issued_at`,
         [target_device_id, issuer_device_id, 'revoke', String(issued_at), signature, new Date().toISOString()]
       );
       // 685: Ist das Ziel-Gerät gerade online, sofort anstoßen — reiner
@@ -27878,6 +28364,12 @@ const server = createServer(async (req, res) => {
       // Signatur des Ausstellers über die kanonische Zeichenkette prüfen
       // (Eigentümer-Nachweis, Spam-Schutz). Das echte Sicherheits-Tor ist die
       // lokale Roster-Prüfung auf dem Ziel-Gerät.
+      // 2912v: fresh `issued_at` only, as at /identity/revoke.
+      if (!isIsoStampFresh(issued_at)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
       const suspendData = String(target_device_id) + 'device-suspend' + String(issuer_device_id) + String(issued_at) + String(proof_fingerprint);
       const suspendIssuerOk = await verifyIdentityOwnership(issuer_device_id, signature, suspendData, public_key_jwk);
       if (!suspendIssuerOk) {
@@ -27903,7 +28395,8 @@ const server = createServer(async (req, res) => {
            issued_at = excluded.issued_at,
            proof_fingerprint = excluded.proof_fingerprint,
            signature = excluded.signature,
-           created_at = excluded.created_at`,
+           created_at = excluded.created_at
+         WHERE excluded.issued_at > device_suspension.issued_at`,
         [target_device_id, issuer_device_id, 'suspend', String(issued_at), String(proof_fingerprint), signature, new Date().toISOString()]
       );
       // Ist das Ziel gerade online, sofort anstoßen — reiner inhaltsloser
@@ -28134,7 +28627,8 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/identity/separate') {
     try {
       const body = await readBody(req);
-      const { eudi_hash, device_id, action, target_device_id, new_device_id, device_name, signature, timestamp, public_key_jwk } =
+      const { eudi_hash, device_id, action, target_device_id, new_device_id, device_name, signature, timestamp, public_key_jwk,
+        new_public_key_jwk, new_signature } =
         JSON.parse(body);
       if (!eudi_hash || !device_id || !action) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -28247,6 +28741,38 @@ const server = createServer(async (req, res) => {
         const newId = sanitizeId(new_device_id);
         if (!newId) {
           res.writeHead(400); res.end(JSON.stringify({ error: 'invalid_device_id' })); return;
+        }
+        // 2912v: the NEW id proves itself too. Only the caller signed before, so
+        // whoever knew someone else's device id (contact ids are shared) could
+        // put a separated, EUDI-verified row for it under his own hash — the
+        // victim's own /eudi/register then failed with 409. The app made the new
+        // key pair right there: its public key must hash to the new id, and it
+        // signs `<new id>identity_separate_new<hash><caller id><ts>`. All awaits
+        // stand before the checks below, so check and insert stay one turn.
+        const newJwk = new_public_key_jwk && typeof new_public_key_jwk === 'object' ? new_public_key_jwk : null;
+        let newProven = false;
+        if (newJwk && typeof new_signature === 'string' && new_signature) {
+          try {
+            const derived = await deriveDeviceIdFromJwk(newJwk);
+            newProven = deviceIdSelfCertifies(derived, newId)
+              && await verifyEcdsaSignatureWithJwk(newJwk, new_signature,
+                newId + 'identity_separate_new' + normalized + device_id + timestamp);
+          } catch { newProven = false; }
+        }
+        if (!newProven) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'new_device_proof_required' }));
+          return;
+        }
+        // 2912v: the 1162a other-anchor test incl. the legacy mirror
+        // `user_auth.eudi_hash` — a pre-link-table device carries its anchor
+        // only there and was not seen as anchored by the `exists` test below.
+        const legacyAnchor = db.exec(`SELECT eudi_hash FROM user_auth WHERE device_id = ?`, [newId]);
+        const legacyHash = legacyAnchor.length && legacyAnchor[0].values.length ? legacyAnchor[0].values[0][0] : null;
+        if (legacyHash && String(legacyHash) !== normalized) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'device_id_already_linked_to_other_eudi' }));
+          return;
         }
         const exists = db.exec(
           `SELECT 1 FROM eudi_identity_link WHERE device_id = ? LIMIT 1`,
@@ -28825,6 +29351,15 @@ const server = createServer(async (req, res) => {
       }
       let dhStatus = childDeviceHoldStatus(dhHash, target);
       if (action === 'request' && dhStatus === 'none') {
+        // 2912v: a hold of ANOTHER account for this device stays — before,
+        // holdChildDevice dropped it (even an approved one) and put the
+        // caller's in. Same answer as "nothing waiting here".
+        const foreignHold = readChildDeviceHold(target);
+        if (foreignHold && foreignHold.eudi_hash !== dhHash) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'not_waiting' }));
+          return;
+        }
         holdChildDevice(target, dhHash, caller, null);
         dhStatus = 'pending';
       }
@@ -29031,7 +29566,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/account/delete') {
     try {
       const body = await readBody(req);
-      const { device_id, signature, timestamp } = JSON.parse(body);
+      const { device_id, signature, timestamp, public_key_jwk } = JSON.parse(body);
       if (!device_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'device_id, signature, timestamp erforderlich' }));
@@ -29044,8 +29579,11 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'stale_timestamp' }));
         return;
       }
-      const valid = await verifyEcdsaSignature(
-        device_id, signature, device_id + 'delete-account' + timestamp
+      // 2912v: like the other push/identity routes, the self-certifying key may
+      // come along (no live WS needed). Without it the live key decides as before.
+      const valid = await verifyIdentityOwnership(
+        device_id, signature, device_id + 'delete-account' + timestamp,
+        public_key_jwk && typeof public_key_jwk === 'object' ? public_key_jwk : null,
       );
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -29114,10 +29652,12 @@ const server = createServer(async (req, res) => {
       // 2945j: the key (and with it the house) the call is about.
       let keyParts = null;
       if (action === 'upload-url') {
-        const { spaceId, attachmentId, mimeType } = parsed;
-        if (!spaceId || !attachmentId || !mimeType) {
+        // 2912v: `mimeType` is no longer required — it was never used (the
+        // blob is always octet-stream ciphertext); the app may still send it.
+        const { spaceId, attachmentId } = parsed;
+        if (!spaceId || !attachmentId) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'spaceId, attachmentId, mimeType erforderlich' }));
+          res.end(JSON.stringify({ error: 'spaceId, attachmentId erforderlich' }));
           return;
         }
         keyParts = parseRoomTaskAttachmentKey(`room-task-attachments/${spaceId}/${attachmentId}`);
@@ -29308,6 +29848,16 @@ const server = createServer(async (req, res) => {
       // gruender_id NULL → der erste gültige Heartbeat bindet sie.
       const storedGruenderId = rows[0].values[0][0];
       if (storedGruenderId && storedGruenderId !== gruender_id) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'nicht der Gründer dieses Raums' }));
+        return;
+      }
+      // 2912v: the first heartbeat binds the row only for the house's REAL
+      // founder (`isSpaceFounderActor`, as /fsk/space-set and /fsk/status ask).
+      // Trust-on-first-use let any free key pair that knew the (listed) space id
+      // become the founder here, lock the real one out with 403 and keep the
+      // approval alive himself. No known founder = nobody binds (fail-closed).
+      if (!storedGruenderId && !isSpaceFounderActor(space_id, gruender_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'nicht der Gründer dieses Raums' }));
         return;
@@ -29503,7 +30053,7 @@ const server = createServer(async (req, res) => {
     // dort passt keine Unterschrift darauf, die Anfrage endet unten in
     // `invalid_signature` wie jede andere unbewiesene auch.
     let spaceId;
-    try { spaceId = decodeURIComponent(fskStatusMatch[1]); } catch { spaceId = fskStatusMatch[1]; }
+    try { spaceId = decodePathSegment(fskStatusMatch[1]); } catch { spaceId = fskStatusMatch[1]; }
     const fskStatusQs = new URLSearchParams(fskStatusMatch[2] || '');
     const fskStatusGruenderId = fskStatusQs.get('gruender_id') ?? '';
     const fskStatusSig = fskStatusQs.get('sig');
@@ -29596,7 +30146,7 @@ const server = createServer(async (req, res) => {
     try {
       const body = await readBody(req);
       const { gruender_id, signature, timestamp, gruender_public_key_jwk } = JSON.parse(body);
-      const spaceId = decodeURIComponent(deleteMatch[1]);
+      const spaceId = decodePathSegment(deleteMatch[1]);
 
       if (!gruender_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -29680,7 +30230,7 @@ const server = createServer(async (req, res) => {
   // action `mark`).
   const spacePurgeMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/purge$/);
   if (spacePurgeMatch) {
-    const spaceId = decodeURIComponent(spacePurgeMatch[1]);
+    const spaceId = decodePathSegment(spacePurgeMatch[1]);
     try {
       const body = await readBody(req);
       const { gruender_id, signature, timestamp, gruender_public_key_jwk } = JSON.parse(body || '{}');
@@ -29839,20 +30389,23 @@ const server = createServer(async (req, res) => {
   if (req.method === 'DELETE' && req.url === '/push/register') {
     try {
       const body = await readBody(req);
-      const { device_id, token, signature, timestamp } = JSON.parse(body);
+      const { device_id, token, signature, timestamp, public_key_jwk } = JSON.parse(body);
       if (!device_id || !token || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
         return;
       }
-      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (tsAge > 5 * 60 * 1000) {
+      // 2912v: isTimestampFresh also refuses NaN (an unparseable stamp passed before).
+      if (!isTimestampFresh(timestamp)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
       }
       const dataToVerify = device_id + 'deregister' + timestamp;
-      const valid = await verifyEcdsaSignature(device_id, signature, dataToVerify);
+      // 2912v: verifyIdentityOwnership (424l) — a deregister must not fail only
+      // because the WS is not up yet.
+      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify,
+        public_key_jwk && typeof public_key_jwk === 'object' ? public_key_jwk : null);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -29918,8 +30471,8 @@ const server = createServer(async (req, res) => {
       // ans eigene Gerät und prüft damit auch den Erinnerungs-Kanal, der sonst
       // gar nicht testbar wäre (eigener Android-Kanal, eigene Lautstärke).
       const wakeKind = WAKEUP_KINDS.has(kind) || (isTest && kind === 'reminder') ? kind : 'message';
-      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (tsAge > 5 * 60 * 1000) {
+      // 2912v: isTimestampFresh also refuses NaN (an unparseable stamp passed before).
+      if (!isTimestampFresh(timestamp)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
@@ -29931,8 +30484,8 @@ const server = createServer(async (req, res) => {
       const minuteAgo = now - 60_000;
       const rateMap = isTest ? pushTestWakeupRateLimit : pushWakeupRateLimit;
       const rateMax = isTest ? 3 : 5;
-      if (!rateMap.has(device_id)) rateMap.set(device_id, []);
-      const timestamps = rateMap.get(device_id).filter(t => t > minuteAgo);
+      // 2912v: read only — no map entry before the signature is verified.
+      const timestamps = (rateMap.get(device_id) || []).filter(t => t > minuteAgo);
       if (timestamps.length >= rateMax) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
@@ -30251,8 +30804,8 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'missing_fields' }));
         return;
       }
-      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (tsAge > 5 * 60 * 1000) {
+      // 2912v: isTimestampFresh also refuses NaN (an unparseable stamp passed before).
+      if (!isTimestampFresh(timestamp)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
@@ -30260,8 +30813,8 @@ const server = createServer(async (req, res) => {
       // Eigenes Rate-Limit (getrennt vom Nachrichten-Weckruf): max 5/min pro Sender.
       const now = Date.now();
       const minuteAgo = now - 60_000;
-      if (!pushSyncWakeupRateLimit.has(device_id)) pushSyncWakeupRateLimit.set(device_id, []);
-      const timestamps = pushSyncWakeupRateLimit.get(device_id).filter(t => t > minuteAgo);
+      // 2912v: read only — no map entry before the signature is verified.
+      const timestamps = (pushSyncWakeupRateLimit.get(device_id) || []).filter(t => t > minuteAgo);
       if (timestamps.length >= 5) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
@@ -30316,8 +30869,10 @@ const server = createServer(async (req, res) => {
             // Stilles data-Wecksignal (kind:'sync') — KEIN notification-Block, also
             // keine sichtbare Meldung; die native Hülle weckt nur die WebView, die
             // den device-sync-Kanal neu verbindet.
-            await sendFcmWakeup(token, 'sync');
-            pushed++;
+            // 2912v: count only what Google accepted; clear a dead token.
+            const fr = await sendFcmWakeup(token, 'sync');
+            if (fr.ok) pushed++;
+            else if (fr.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [target_device_id, token]);
           } else if (provider === 'webpush' && vapidKeys) {
             const r = await sendWebPush(JSON.parse(token), { _t: 'wakeup', kind: 'sync' }, vapidKeys);
             if (r.ok) pushed++;
@@ -30376,8 +30931,8 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'missing_fields' }));
         return;
       }
-      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (tsAge > 5 * 60 * 1000) {
+      // 2912v: isTimestampFresh also refuses NaN (an unparseable stamp passed before).
+      if (!isTimestampFresh(timestamp)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
@@ -30385,8 +30940,8 @@ const server = createServer(async (req, res) => {
       // Rate Limiting: max 5 Anruf-Pushes/min pro Anrufer
       const now = Date.now();
       const minuteAgo = now - 60_000;
-      if (!pushCallRateLimit.has(device_id)) pushCallRateLimit.set(device_id, []);
-      const timestamps = pushCallRateLimit.get(device_id).filter(t => t > minuteAgo);
+      // 2912v: read only — no map entry before the signature is verified.
+      const timestamps = (pushCallRateLimit.get(device_id) || []).filter(t => t > minuteAgo);
       if (timestamps.length >= 5) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
@@ -30398,34 +30953,6 @@ const server = createServer(async (req, res) => {
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      // ── KINDERSCHUTZ — vor dem Push prüfen ──────────────────────────────────
-      // 550a: Der Server gatet NICHT mehr nach Kontakt (er weiß nichts über „wer mit
-      // wem"). Das Anruf-Gate liegt jetzt allein auf dem Empfänger-Gerät
-      // (Kontaktliste: FSK 0/6 nur Verwalter-Kontakte, ab FSK 12 entscheidet das
-      // Kind). Hier bleibt nur der grobe Verwalter-Hauptschalter `calls_enabled`:
-      // hat der Verwalter Anrufe für dieses Kind ganz abgeschaltet, weckt der Server
-      // es gar nicht erst. Das ist ein Bit über das Kind selbst, KEINE Kontaktliste.
-      const authRows = db.exec(
-        `SELECT calls_enabled FROM user_auth WHERE device_id = ?`,
-        [target_device_id]
-      );
-      const arow = authRows.length && authRows[0].values.length ? authRows[0].values[0] : null;
-      // 1046: „ist das Ziel ein Kind?" kontoweit — sonst umging ein Kind-Zweitgerät
-      // ohne eigenen Verwalter-Eintrag den Anruf-Hauptschalter.
-      const { v1, v2 } = getAccountGuardians(target_device_id);
-      // 987b: Ab FSK 12 zählt der eingefrorene Verwalter-Wert nicht mehr — sonst
-      // bliebe ein mit 11 abgeschaltetes Anrufen für immer aus, weil der Verwalter
-      // den Schalter ab 12 nicht mehr umlegen darf. Effektiver Wert statt Spalte.
-      const callsEnabled = arow
-        ? (effectiveChildSwitches(target_device_id, undefined, arow[0], undefined).calls_enabled ? 1 : 0)
-        : 1;
-      const isChildTarget = !!(v1 || v2);
-      if (isChildTarget && callsEnabled === 0) {
-        // Anrufe für dieses Kind vom Verwalter ganz abgeschaltet → kein Push.
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'calls_disabled' }));
         return;
       }
       // 786: Auch den ANRUFER prüfen. „Anrufe aus" heißt ausnahmslos aus — das
@@ -30485,9 +31012,59 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'rate_limit' }));
         return;
       }
+      // 2912v: from here on ONE answer for every caller, before any question
+      // about the target (the 1763 pattern of /push/wakeup): no `calls_disabled`,
+      // no `no_tokens`, no `pushed` count — those told a stranger whether the
+      // target is a child with calls switched off and whether it registered a
+      // device. The client never read them (sendCallPush ignores the body);
+      // the counts stay in the data-sparse log line.
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+      // ── KINDERSCHUTZ — vor dem Push prüfen ──────────────────────────────────
+      // 550a: Der Server gatet NICHT mehr nach Kontakt (er weiß nichts über „wer mit
+      // wem"). Das Anruf-Gate liegt jetzt allein auf dem Empfänger-Gerät
+      // (Kontaktliste: FSK 0/6 nur Verwalter-Kontakte, ab FSK 12 entscheidet das
+      // Kind). Hier bleibt nur der grobe Verwalter-Hauptschalter `calls_enabled`:
+      // hat der Verwalter Anrufe für dieses Kind ganz abgeschaltet, weckt der Server
+      // es gar nicht erst. Das ist ein Bit über das Kind selbst, KEINE Kontaktliste.
+      const authRows = db.exec(
+        `SELECT calls_enabled FROM user_auth WHERE device_id = ?`,
+        [target_device_id]
+      );
+      const arow = authRows.length && authRows[0].values.length ? authRows[0].values[0] : null;
+      // 1046: „ist das Ziel ein Kind?" kontoweit — sonst umging ein Kind-Zweitgerät
+      // ohne eigenen Verwalter-Eintrag den Anruf-Hauptschalter.
+      const { v1, v2 } = getAccountGuardians(target_device_id);
+      // 987b: Ab FSK 12 zählt der eingefrorene Verwalter-Wert nicht mehr — sonst
+      // bliebe ein mit 11 abgeschaltetes Anrufen für immer aus, weil der Verwalter
+      // den Schalter ab 12 nicht mehr umlegen darf. Effektiver Wert statt Spalte.
+      const callsEnabled = arow
+        ? (effectiveChildSwitches(target_device_id, undefined, arow[0], undefined).calls_enabled ? 1 : 0)
+        : 1;
+      const isChildTarget = !!(v1 || v2);
+      if (isChildTarget && callsEnabled === 0) {
+        // Anrufe für dieses Kind vom Verwalter ganz abgeschaltet → kein Push.
+        // 2912v: silently — the caller's answer went out above, the same for
+        // everyone; a distinct 403 told a stranger "this is a child whose
+        // guardian switched calls off" (R4/S13, the 1763 pattern).
+        console.log(`[push/call] pushed=0 reason=calls_disabled`);
+        return;
+      }
+      // 2912v: ring pot per target (see CALL_RINGS_PER_TARGET). A caller the
+      // target has blocked takes no slot (he must not use the pot to silence
+      // the target's real callers); his push goes nowhere below anyway.
+      const callBanned = isContactBanned(target_device_id, device_id);
+      const ringBond = isWakeupGuardianBond(device_id, target_device_id);
+      const ringSlot = callBanned ? true : ringBond
+        ? takeRateSlot(pushCallRingsByTarget, `bond|${target_device_id}|${device_id}`, CALL_RINGS_BOND_PER_PAIR, CALL_RING_WINDOW_MS)
+        : takeRateSlot(pushCallRingsByTarget, String(target_device_id), CALL_RINGS_PER_TARGET, CALL_RING_WINDOW_MS);
+      if (!ringSlot) {
+        console.log(`[push/call] pushed=0 reason=target_ring_limit`);
+        return;
+      }
       const targetIds = [...getLinkedDeviceIds(target_device_id)];
       const placeholders = targetIds.map(() => '?').join(',');
-      const rows = isContactBanned(target_device_id, device_id)
+      const rows = callBanned
         ? []
         : db.exec(
             `SELECT token, provider FROM push_tokens WHERE device_id IN (${placeholders})`,
@@ -30498,8 +31075,6 @@ const server = createServer(async (req, res) => {
         // nicht geweckt werden. Häufigste Ursache, dass „Anruf bei zu" nicht geht.
         // 538g: datensparsam protokollieren (nur Zähler, keine IDs/Räume).
         console.log(`[push/call] devices=${targetIds.length} tokens=0 pushed=0 reason=no_tokens`);
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true, pushed: 0, reason: 'no_tokens' }));
         return;
       }
       let pushed = 0;
@@ -30511,6 +31086,8 @@ const server = createServer(async (req, res) => {
             const r = await sendFcmCall(token, room, 'ring', callType);
             if (r && r.ok) pushed++;
             else fails.push(`fcm:${r ? r.status : '?'}`);
+            // 2912v: a dead FCM token (404 UNREGISTERED) is cleared like a gone web-push.
+            if (r && r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
           } else if (provider === 'webpush' && vapidKeys) {
             const r = await sendWebPush(JSON.parse(token), { _t: 'call', room: String(room), callType }, vapidKeys);
             if (r.ok) pushed++;
@@ -30527,10 +31104,8 @@ const server = createServer(async (req, res) => {
       // KEINE device_ids, KEIN room (Eiserne Regel: kein Server-Wissen über Inhalte).
       const tokenCount = rows[0].values.length;
       console.log(`[push/call] devices=${targetIds.length} tokens=${tokenCount} pushed=${pushed}${fails.length ? ' fails=' + fails.join(',') : ''}`);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, pushed }));
     } catch {
-      res.writeHead(500); res.end();
+      if (!res.headersSent) { res.writeHead(500); res.end(); }
     }
     return;
   }
@@ -30576,8 +31151,8 @@ const server = createServer(async (req, res) => {
         return;
       }
       if (!gtByToken) {
-        const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-        if (tsAge > 5 * 60 * 1000) {
+        // 2912v: isTimestampFresh also refuses NaN (an unparseable stamp passed before).
+        if (!isTimestampFresh(timestamp)) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'timestamp_expired' }));
           return;
@@ -30661,8 +31236,8 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'missing_fields' }));
         return;
       }
-      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (tsAge > 5 * 60 * 1000) {
+      // 2912v: isTimestampFresh also refuses NaN (an unparseable stamp passed before).
+      if (!isTimestampFresh(timestamp)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
@@ -30675,33 +31250,10 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      const targetIds = [...getLinkedDeviceIds(target_device_id)];
-      const placeholders = targetIds.map(() => '?').join(',');
-      const rows = db.exec(
-        `SELECT token, provider FROM push_tokens WHERE device_id IN (${placeholders})`,
-        targetIds
-      );
-      let pushed = 0;
-      if (rows.length && rows[0].values.length) {
-        for (const [token, provider] of rows[0].values) {
-          try {
-            if (provider === 'fcm') {
-              await sendFcmCall(token, room, 'cancel');
-              pushed++;
-            } else if (provider === 'webpush' && vapidKeys) {
-              const r = await sendWebPush(JSON.parse(token), { _t: 'callcancel', room: String(room) }, vapidKeys);
-              if (r.ok) pushed++;
-              else if (r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
-            }
-          } catch {
-            // Token/Abo evtl. ungültig — Cleanup erledigt das
-          }
-        }
-      }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, pushed }));
+      // 2912v: limits, ban check and the push itself in one helper (see there).
+      await sendCallSignalPush(req, res, { senderId: device_id, targetId: target_device_id, room, action: 'cancel', webPushType: 'callcancel' });
     } catch {
-      res.writeHead(500); res.end();
+      if (!res.headersSent) { res.writeHead(500); res.end(); }
     }
     return;
   }
@@ -30725,8 +31277,8 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'missing_fields' }));
         return;
       }
-      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (tsAge > 5 * 60 * 1000) {
+      // 2912v: isTimestampFresh also refuses NaN (an unparseable stamp passed before).
+      if (!isTimestampFresh(timestamp)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
@@ -30739,33 +31291,10 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      const targetIds = [...getLinkedDeviceIds(target_device_id)];
-      const placeholders = targetIds.map(() => '?').join(',');
-      const rows = db.exec(
-        `SELECT token, provider FROM push_tokens WHERE device_id IN (${placeholders})`,
-        targetIds
-      );
-      let pushed = 0;
-      if (rows.length && rows[0].values.length) {
-        for (const [token, provider] of rows[0].values) {
-          try {
-            if (provider === 'fcm') {
-              await sendFcmCall(token, room, 'reject');
-              pushed++;
-            } else if (provider === 'webpush' && vapidKeys) {
-              const r = await sendWebPush(JSON.parse(token), { _t: 'callreject', room: String(room) }, vapidKeys);
-              if (r.ok) pushed++;
-              else if (r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
-            }
-          } catch {
-            // Token/Abo evtl. ungültig — Cleanup erledigt das
-          }
-        }
-      }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, pushed }));
+      // 2912v: limits, ban check and the push itself in one helper (see there).
+      await sendCallSignalPush(req, res, { senderId: device_id, targetId: target_device_id, room, action: 'reject', webPushType: 'callreject' });
     } catch {
-      res.writeHead(500); res.end();
+      if (!res.headersSent) { res.writeHead(500); res.end(); }
     }
     return;
   }
@@ -30789,8 +31318,8 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'missing_fields' }));
         return;
       }
-      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (tsAge > 5 * 60 * 1000) {
+      // 2912v: isTimestampFresh also refuses NaN (an unparseable stamp passed before).
+      if (!isTimestampFresh(timestamp)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
@@ -30803,33 +31332,10 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      const targetIds = [...getLinkedDeviceIds(target_device_id)];
-      const placeholders = targetIds.map(() => '?').join(',');
-      const rows = db.exec(
-        `SELECT token, provider FROM push_tokens WHERE device_id IN (${placeholders})`,
-        targetIds
-      );
-      let pushed = 0;
-      if (rows.length && rows[0].values.length) {
-        for (const [token, provider] of rows[0].values) {
-          try {
-            if (provider === 'fcm') {
-              await sendFcmCall(token, room, 'accept');
-              pushed++;
-            } else if (provider === 'webpush' && vapidKeys) {
-              const r = await sendWebPush(JSON.parse(token), { _t: 'callaccept', room: String(room) }, vapidKeys);
-              if (r.ok) pushed++;
-              else if (r.gone) db.run(`DELETE FROM push_tokens WHERE token = ?`, [token]);
-            }
-          } catch {
-            // Token/Abo evtl. ungültig — Cleanup erledigt das
-          }
-        }
-      }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, pushed }));
+      // 2912v: limits, ban check and the push itself in one helper (see there).
+      await sendCallSignalPush(req, res, { senderId: device_id, targetId: target_device_id, room, action: 'accept', webPushType: 'callaccept' });
     } catch {
-      res.writeHead(500); res.end();
+      if (!res.headersSent) { res.writeHead(500); res.end(); }
     }
     return;
   }
@@ -30873,8 +31379,8 @@ const server = createServer(async (req, res) => {
       // Rate Limiting: max 30 Syncs/min (Client debounced ohnehin)
       const now = Date.now();
       const minuteAgo = now - 60_000;
-      if (!pushReminderRateLimit.has(device_id)) pushReminderRateLimit.set(device_id, []);
-      const stamps = pushReminderRateLimit.get(device_id).filter(t => t > minuteAgo);
+      // 2912v: read only — no map entry before the signature is verified.
+      const stamps = (pushReminderRateLimit.get(device_id) || []).filter(t => t > minuteAgo);
       if (stamps.length >= 30) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
@@ -30969,7 +31475,7 @@ const server = createServer(async (req, res) => {
   // kann. Server gated zusaetzlich beim eigentlichen Join.
   const callInfoMatch = req.method === 'GET' && req.url?.match(/^\/space-call\/([^/?]+)\/info(?:\?.*)?$/);
   if (callInfoMatch) {
-    const spaceId = decodeURIComponent(callInfoMatch[1]);
+    const spaceId = decodePathSegment(callInfoMatch[1]);
     // 1273 Schritt D: „Läuft in diesem Haus gerade ein Anruf, und mit wie
     // vielen?" ist eine Auskunft über die Anwesenheit von Menschen. Sie stand
     // jedem offen, der die Haus-Kennung kannte — daraus liest sich ein
@@ -30994,7 +31500,7 @@ const server = createServer(async (req, res) => {
   }
 
   res.writeHead(404); res.end();
-});
+}));
 
 // ── 2298: WHAT THE RELAY MAY CARRY — derived from the container ────────────
 //
@@ -31129,6 +31635,37 @@ const wsHeartbeatTimer = setInterval(() => {
 wsHeartbeatTimer.unref();
 wss.on('close', () => clearInterval(wsHeartbeatTimer));
 
+// 2912v: does THIS line hold the call seat of the session's device? The
+// post-join call handlers trusted `wsSessions.get(ws).device_id`, which an
+// unsigned `auth` can claim for anybody.
+function holdsCallSeat(call, session, ws) {
+  return !!session?.device_id && call.participants.get(session.device_id) === ws;
+}
+
+// 2912v: per-line limits of the WS handler (anonymous memory/CPU DoS). A real
+// app line carries one mux line with its pair/inbox/house rooms; the numbers
+// stand far above that and only bite a pump.
+const WS_ROOMS_PER_LINE_MAX = 256;
+// 2912v: bounds of `child_profile_self_edit`.
+const CHILD_SELF_EDIT_NICKNAME_MAX = 100;
+const CHILD_SELF_EDIT_FIELD_MAX_BYTES = 16_384;
+const WS_FRAMES_BURST = 1000;      // bucket size
+const WS_FRAMES_PER_SECOND = 100;  // refill rate
+function takeWsFrameToken(ws) {
+  // A proven house node (node_auth) carries a whole house's replay traffic.
+  if (wsNodeSessions.has(ws)) return true;
+  const now = Date.now();
+  if (ws._frameTokens === undefined) { ws._frameTokens = WS_FRAMES_BURST; ws._frameTokensAt = now; }
+  const refill = ((now - ws._frameTokensAt) / 1000) * WS_FRAMES_PER_SECOND;
+  if (refill > 0) {
+    ws._frameTokens = Math.min(WS_FRAMES_BURST, ws._frameTokens + refill);
+    ws._frameTokensAt = now;
+  }
+  if (ws._frameTokens < 1) return false;
+  ws._frameTokens -= 1;
+  return true;
+}
+
 wss.on('connection', (ws, req) => {
   // ── Aufgabe 1263c: Heartbeat-State — gilt für alle WS-Pfade ────────────────
   // `isAlive` wird im 30-s-Tick (siehe oben bei `WebSocketServer`-Init) auf
@@ -31153,12 +31690,24 @@ wss.on('connection', (ws, req) => {
   ws._evictedRooms = new Set();
   let presenceId = null;      // eigene deviceId für Presence
 
-  ws.on('message', async (raw) => {
+  ws.on('message', guardWsHandler(ws, async (raw) => {
+    // 2912v: frames per line are metered (token bucket, see WS_FRAMES_*); a line
+    // that empties the bucket is closed with 1008 — before any parse or work.
+    if (!takeWsFrameToken(ws)) {
+      if (!ws._frameFlood) {
+        ws._frameFlood = true;
+        console.warn('[ws] frame flood, line closed');
+        try { ws.close(1008, 'Rate limit'); } catch {}
+      }
+      return;
+    }
     let msg;
     // 2298: the text once — the relay below reuses it instead of decoding the
     // frame a second time (a largest frame is 14.5 MiB, `WS_FRAME_MAX`).
     const rawText = raw.toString();
     try { msg = JSON.parse(rawText); } catch { return; }
+    // 2912c: `null`, a number or an array parse fine but are no frame.
+    if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return;
 
     // ── Aufgabe 1227c: Aregoland-Desktop Relay-Antworten ────────────────────
     // ── Aufgabe 455: App-Level Liveness-Ping ───────────────────────────────────
@@ -31249,6 +31798,13 @@ wss.on('connection', (ws, req) => {
         return;
       }
       if (!joinRoomId) return;
+      // 2912v: a cap on rooms per line. Rooms without a known prefix need no
+      // proof, so one anonymous socket pumping `join` frames grew `rooms` and
+      // `ws._rooms` until the container ran out of memory for everyone.
+      if (!ws._rooms.has(joinRoomId) && ws._rooms.size >= WS_ROOMS_PER_LINE_MAX) {
+        try { ws.send(JSON.stringify({ type: 'join_rejected', room: joinRoomId, reason: 'too_many_rooms' })); } catch {}
+        return;
+      }
 
       const isInbox = joinRoomId.startsWith('inbox:');
       const isSpaceChat = joinRoomId.startsWith('space-chat:');
@@ -31522,6 +32078,9 @@ wss.on('connection', (ws, req) => {
         // Leitung bleibt offen und leer statt zu sterben, was gegenueber einem
         // stillen Nichts der bessere Zustand ist.
         const provenId = await provenJoinDeviceId(ws, msg);
+        // 2912v: closed during the proof — its close handler ran already, a
+        // seat taken now would stay as a ghost in the pair room.
+        if (ws.readyState !== 1) return;
         if (!provenId) { joinAbweisen('proof_required'); return; }
         if (joinPairIds && !joinPairIds.includes(deviceIdHex(provenId))) { joinAbweisen('not_a_member'); return; }
         pairSeatDevice = deviceIdHex(provenId);
@@ -31585,8 +32144,13 @@ wss.on('connection', (ws, req) => {
         }, () => {});
       }
 
-      if (!rooms.has(joinRoomId)) rooms.set(joinRoomId, new Set());
-      const room = rooms.get(joinRoomId);
+      // 2912v: the room cell is put into `rooms` only when this line really
+      // takes a seat (`raumBelegen` right before `room.add`). Created up here,
+      // every refused join (ban, channel gate, call gates) left an empty Set
+      // behind that no close handler removed — one per distinct name, no cap.
+      // No `await` lies between here and the `room.add` calls.
+      const room = rooms.get(joinRoomId) ?? new Set();
+      const raumBelegen = () => { if (rooms.get(joinRoomId) !== room) rooms.set(joinRoomId, room); };
 
       // ── Space-Call Join (eigene Logik) ─────────────────────────────────────
       if (isSpaceCall) {
@@ -31602,6 +32166,14 @@ wss.on('connection', (ws, req) => {
         // Call-Objekt lebt und mit dem Call stirbt (eiserne Regel: der Server
         // speichert nichts — reine Ids, keine Persistenz, keine Logs).
         const isGroupCall = spaceId.startsWith('group:');
+        let newGroupAllowed = null;
+        // 2912v: one call seat per line. The close handler cleans the call of the
+        // scalar `roomId` only; a second call joined on the same line left the
+        // first one's seat (and room cell) behind for ever.
+        if (roomId?.startsWith('space-call:') && roomId !== joinRoomId) {
+          ws.send(JSON.stringify({ type: 'space_call_error', error: 'already_in_call', space_id: spaceId }));
+          return;
+        }
 
         // Aufgabe 1208: Permanent-Bann — gebannte ID (oder EUDI-Hash-Match)
         // darf gar nicht erst in den Call-Raum. (Haus-gebunden — für
@@ -31690,12 +32262,11 @@ wss.on('connection', (ws, req) => {
               return;
             }
             if (!allowed.includes(session.device_id)) allowed.push(session.device_id);
-            spaceCalls.set(spaceId, {
-              participants: new Map(), // deviceId → WebSocket
-              moderatorId: session.device_id,
-              startTime: Date.now(),
-              allowedDeviceIds: new Set(allowed), // nur RAM, stirbt mit dem Call
-            });
+            // 2912v: the call object is created further down, right before the
+            // seat is taken — created here, a joiner refused afterwards
+            // (`calls_disabled`, cap) left an empty call for ever, with his
+            // allowlist and himself as moderator.
+            newGroupAllowed = new Set(allowed); // nur RAM, stirbt mit dem Call
           }
         }
 
@@ -31789,6 +32360,7 @@ wss.on('connection', (ws, req) => {
             participants: new Map(), // deviceId → WebSocket
             moderatorId: session.device_id,
             startTime: Date.now(),
+            ...(newGroupAllowed ? { allowedDeviceIds: newGroupAllowed } : {}),
           });
         }
         const call = spaceCalls.get(spaceId);
@@ -31808,6 +32380,7 @@ wss.on('connection', (ws, req) => {
         const isReregister = prevWs !== undefined;
 
         // Auch in normales Room-System eintragen (für Relay)
+        raumBelegen();
         room.add(ws);
         call.participants.set(session.device_id, ws);
         // 1821: und die Skalar-`roomId` der Leitung setzen — der Anruf-Zweig
@@ -32157,6 +32730,7 @@ wss.on('connection', (ws, req) => {
         }
       }
 
+      raumBelegen();
       room.add(ws);
       ws._rooms.add(joinRoomId); // 740 (Multiplex): Room-Mitgliedschaft dieser WS
       // 1902: für welches nachgewiesene Gerät diese Leitung hier sitzt — je Raum,
@@ -32277,8 +32851,9 @@ wss.on('connection', (ws, req) => {
         ws.close(4001, 'Missing deviceId');
         return;
       }
-      // The row in `user_auth` below is written BEFORE the ownership proof, so
-      // the form is checked here, at the head of the handshake. A row that is
+      // The form is checked here, at the head of the handshake (2912v: the
+      // `user_auth` row below is written only after the ownership proof now,
+      // the form check stays as the first gate). A row that is
       // already there keeps its heartbeat: two such rows exist on the live
       // server, and turning them away is not decided on the side.
       if (!isDeviceIdForm(deviceId)) {
@@ -32324,26 +32899,6 @@ wss.on('connection', (ws, req) => {
       // Feld, das uns nicht interessiert: gar nicht.
       const now = new Date().toISOString();
 
-      // Erstkontakt legt die Zeile auf dem sichersten Wert an (fsk_stufe DEFAULT 0).
-      // Ein bestehendes Konto behält seine Stufe unverändert — nur das Lebenszeichen
-      // wandert mit. Kein Pfad hier hebt oder senkt die Stufe.
-      db.run(`
-        INSERT INTO user_auth (device_id, letzter_heartbeat)
-        VALUES (?, ?)
-        ON CONFLICT(device_id) DO UPDATE SET
-          letzter_heartbeat = excluded.letzter_heartbeat
-      `, [deviceId, now]);
-
-      // 1056c: Hand-Freischaltung anwenden, falls dieses Konto in der geprüften
-      // Liste steht. Muss NACH dem INSERT laufen (vorher gibt es die Zeile noch
-      // nicht) und VOR dem Lesen der Stufe, damit der frisch freigeschaltete
-      // Nutzer sein Ergebnis schon in diesem auth_ok sieht.
-      applyManualAccountFsk(deviceId);
-
-      // Die Stufe kommt jetzt ausschließlich aus der Datenbank (kontoweit über
-      // alle nicht-abgespaltenen Geräte desselben Kontos).
-      const fskStufe = getAccountFsk(deviceId);
-
       // Aufgabe 287/288: Eigentümer-Nachweis für den WS-auth-Handshake. Eine
       // ECDSA-Signatur über `<id>auth<ts>` (ts frisch, ±5 min gegen Replay),
       // geprüft gegen den Verzeichnis-Schlüssel ODER — für IDs, die nicht im
@@ -32374,6 +32929,38 @@ wss.on('connection', (ws, req) => {
           }
         }
       }
+      // 2912v: the line may have closed during the check above — its close
+      // handler has run already, and nothing would remove what is written below.
+      if (ws.readyState !== 1) return;
+
+      // Erstkontakt legt die Zeile auf dem sichersten Wert an (fsk_stufe DEFAULT 0).
+      // Ein bestehendes Konto behält seine Stufe unverändert — nur das Lebenszeichen
+      // wandert mit. Kein Pfad hier hebt oder senkt die Stufe.
+      // 2912v: only for a PROVEN line. Before, an unsigned `auth` created a
+      // `user_auth` row for any well-formed id and refreshed any foreign
+      // account's heartbeat — keeping it alive past the inactivity deletion
+      // (180/365 d). An unproven line only reads — except a legacy row whose id
+      // has no device-id form (it can never prove itself; it got here only
+      // because the row exists, see the form check at the top): it keeps its
+      // heartbeat as before, its fate is not decided on the side.
+      if (authOwner || !isDeviceIdForm(deviceId)) {
+        db.run(`
+          INSERT INTO user_auth (device_id, letzter_heartbeat)
+          VALUES (?, ?)
+          ON CONFLICT(device_id) DO UPDATE SET
+            letzter_heartbeat = excluded.letzter_heartbeat
+        `, [deviceId, now]);
+
+        // 1056c: Hand-Freischaltung anwenden, falls dieses Konto in der geprüften
+        // Liste steht. Muss NACH dem INSERT laufen (vorher gibt es die Zeile noch
+        // nicht) und VOR dem Lesen der Stufe, damit der frisch freigeschaltete
+        // Nutzer sein Ergebnis schon in diesem auth_ok sieht.
+        applyManualAccountFsk(deviceId);
+      }
+
+      // Die Stufe kommt jetzt ausschließlich aus der Datenbank (kontoweit über
+      // alle nicht-abgespaltenen Geräte desselben Kontos).
+      const fskStufe = getAccountFsk(deviceId);
 
       // 1820: a SECOND `auth` on the same line — from here on everything below
       // writes the new identity, so the old one is let go first, with exactly
@@ -32424,21 +33011,7 @@ wss.on('connection', (ws, req) => {
       // receives nothing from the server that would need it.
       const frameKey = authOwner ? readFrameKey(msg.frame_key) : null;
       if (frameKey) session.frame_key = frameKey;
-      // 1227c: Aregoland-Desktop-Sessions zusätzlich in desktopSessions
-      // registrieren, damit Cross-Device-Bridge-Anfragen die richtige WS
-      // finden. Anfragen-Backlog wird im selben Schritt an die Anfrager-Inboxen
-      // zurückgespielt.
-      // 1247: Nur die NACHGEWIESENE Sitzung. Eine bloß behauptete ID darf sich
-      // nicht als der PC eines fremden Kontos eintragen — sonst landen dessen
-      // Cross-Device-Anfragen bei ihr (S17).
-      if (msg.client_type === 'aregoland-desktop' && authOwner) {
-        session.client_type = 'aregoland-desktop';
-        registerDesktopSession(deviceId, ws);
-      }
       wsSessions.set(ws, session);
-      // 1247: dito — eine unbewiesene Sitzung darf den Sitzungs-Eintrag des
-      // echten Eigentümers nicht überschreiben.
-      if (authOwner) sessionsByDeviceId.set(deviceId, session);
       // 1822: der `join inbox:<me>` der App kam meist schon vor diesem Nachweis
       // an — sein Platz im Raum wird jetzt genommen (`inboxPlatzNehmen`).
       if (authOwner) inboxPlaetzeNachNachweis(ws);
@@ -32827,6 +33400,9 @@ wss.on('connection', (ws, req) => {
       }
       const dataToVerify = `node-auth|${nodeId}|${ts}`;
       verifyNodeSignature(nodeId, sig, dataToVerify).then((valid) => {
+        // 2912v: closed during the check → its close handler ran already, and
+        // nothing would take the routing entries below out again.
+        if (ws.readyState !== 1) return;
         if (!valid) {
           ws.send(JSON.stringify({ type: 'node_auth_error', error: 'invalid_signature' }));
           ws.close(4003, 'Node auth signature invalid');
@@ -32852,6 +33428,16 @@ wss.on('connection', (ws, req) => {
           // Knoten erreicht diese Stelle, daher vertrauenswürdig.
           sfu: parseNodeSfuInserat(msg.sfu),
         };
+        // 2912v: a SECOND node_auth on this line lets go of the first node's
+        // routing entries — close removes only the last session's ids, so the
+        // line kept the first node's house traffic and stayed as a ghost.
+        const prevNode = wsNodeSessions.get(ws);
+        if (prevNode) {
+          const byId = nodeSocketsByNodeId.get(prevNode.node_id);
+          if (byId) { byId.delete(ws); if (byId.size === 0) nodeSocketsByNodeId.delete(prevNode.node_id); }
+          const bySpace = nodeSocketsBySpaceId.get(prevNode.space_id);
+          if (bySpace) { bySpace.delete(ws); if (bySpace.size === 0) nodeSocketsBySpaceId.delete(prevNode.space_id); }
+        }
         wsNodeSessions.set(ws, session);
         if (!nodeSocketsByNodeId.has(node.id)) nodeSocketsByNodeId.set(node.id, new Set());
         nodeSocketsByNodeId.get(node.id).add(ws);
@@ -32902,13 +33488,16 @@ wss.on('connection', (ws, req) => {
       const requestId = msg.requestId != null ? String(msg.requestId) : '';
       const pending = requestId ? sfuTokenRequests.get(requestId) : null;
       if (!pending) return; // unbekannt / abgelaufen / schon zugestellt
-      sfuTokenRequests.delete(requestId);
+      // 2912v: the space first — a node of another house that knew the id
+      // deleted the pending entry before this check.
       if (nodeSession.space_id !== pending.spaceId) return; // fremder Space
+      sfuTokenRequests.delete(requestId);
       if (!pending.ws || pending.ws.readyState !== 1) return; // Client weg
       pending.ws.send(JSON.stringify({
         type: 'space_call_sfu_token',
         spaceId: pending.spaceId,
-        requestId,
+        // 2912v: back under the client's own id; the relay id was the server's.
+        requestId: pending.clientRequestId ?? requestId,
         targetId: pending.deviceId, // server-gestempelt, nie vom Knoten
         ...(msg.error
           ? { error: String(msg.error) }
@@ -32947,6 +33536,7 @@ wss.on('connection', (ws, req) => {
       }
       const dataToVerify = `helper-sub|${spaceId}|${session.device_id}|${ts}`;
       verifyEcdsaSignature(session.device_id, String(sig), dataToVerify).then((valid) => {
+        if (ws.readyState !== 1) return; // 2912v: closed meanwhile, see node_auth
         if (!valid) {
           ws.send(JSON.stringify({ type: 'helper_sub_error', error: 'invalid_signature', space_id: spaceId }));
           return;
@@ -33161,11 +33751,12 @@ wss.on('connection', (ws, req) => {
       const { v1: respV1, v2: respV2 } = getAccountGuardians(childId);
       if (!isGuardianMatch(session.device_id, respV1, respV2)) return;
 
+      // 2912v: sliced like the request side (50/200) — the raw fields went on.
       const notify = JSON.stringify({
         type: 'child_action_response',
-        request_id: msg.request_id ?? '',
+        request_id: String(msg.request_id ?? '').slice(0, 200),
         approved,
-        action: msg.action ?? '',
+        action: String(msg.action ?? '').slice(0, 50),
       });
 
       // 372: Reine P2P-Zustellung, KEIN Server-Puffer. Ist das Kind-Gerät offline,
@@ -33258,15 +33849,28 @@ wss.on('connection', (ws, req) => {
       if (!session?.auth_owner || !session.is_child || !session.guardians?.length) return;
 
       // FSK prüfen für Berechtigungen
-      const fskRows = db.exec(`SELECT fsk_stufe FROM user_auth WHERE device_id = ?`, [session.device_id]);
+      const fskRows = db.exec(`SELECT fsk_stufe, nickname_self_edit FROM user_auth WHERE device_id = ?`, [session.device_id]);
       const fskLevel = fskRows.length && fskRows[0].values.length ? fskRows[0].values[0][0] : 6;
+      const nickSelfEditRaw = fskRows.length && fskRows[0].values.length ? fskRows[0].values[0][1] : 0;
 
       // Nur erlaubte Felder durchlassen
-      const allowed = { nickname: msg.profile?.nickname };
+      // 2912v: checked here too — type and size (they went on raw, up to the
+      // frame limit), and the nickname only while the guardian lets the child
+      // edit it (`nickname_self_edit`, effective value). Before, that switch
+      // held only in the guardian's client.
+      const nicknameOk = effectiveChildSwitches(session.device_id, nickSelfEditRaw, 1, undefined).nickname_self_edit;
+      const nick = msg.profile?.nickname;
+      const allowed = {};
+      if (nicknameOk && typeof nick === 'string' && nick.length <= CHILD_SELF_EDIT_NICKNAME_MAX) allowed.nickname = nick;
+      const fitsField = (v) => {
+        if (v === undefined || v === null) return false;
+        try { return JSON.stringify(v).length <= CHILD_SELF_EDIT_FIELD_MAX_BYTES; } catch { return false; }
+      };
       if (fskLevel >= 16) {
-        allowed.socialLinks = msg.profile?.socialLinks;
-        allowed.contactEntries = msg.profile?.contactEntries;
+        if (Array.isArray(msg.profile?.socialLinks) && fitsField(msg.profile.socialLinks)) allowed.socialLinks = msg.profile.socialLinks;
+        if (Array.isArray(msg.profile?.contactEntries) && fitsField(msg.profile.contactEntries)) allowed.contactEntries = msg.profile.contactEntries;
       }
+      if (Object.keys(allowed).length === 0) return;
 
       const payload = JSON.stringify({
         type: 'child_profile_self_edit',
@@ -33327,7 +33931,9 @@ wss.on('connection', (ws, req) => {
       const spaceId = String(msg.spaceId ?? '');
       const targetId = String(msg.targetId ?? '');
       const call = spaceCalls.get(spaceId);
-      if (!call || !call.participants.has(session.device_id)) return;
+      // 2912v: THIS line must hold the seat (as at the SFU token request) — an
+      // unsigned `auth` with a participant's claimed id could speak as him.
+      if (!call || !holdsCallSeat(call, session, ws)) return;
       const payload = JSON.stringify({
         type: 'space_call_sdp',
         spaceId,
@@ -33356,7 +33962,7 @@ wss.on('connection', (ws, req) => {
       const spaceId = String(msg.spaceId ?? '');
       const targetId = String(msg.targetId ?? '');
       const call = spaceCalls.get(spaceId);
-      if (!call || !call.participants.has(session.device_id)) return;
+      if (!call || !holdsCallSeat(call, session, ws)) return; // 2912v, see space_call_sdp
       const payload = JSON.stringify({
         type: 'space_call_ice',
         spaceId,
@@ -33379,7 +33985,9 @@ wss.on('connection', (ws, req) => {
       if (!session) return;
       const spaceId = String(msg.spaceId ?? '');
       const call = spaceCalls.get(spaceId);
-      if (!call || !call.participants.has(session.device_id)) return;
+      // 2912v: only the line that holds the seat leaves with it — before, a
+      // claimed id was enough to take a participant out of the call.
+      if (!call || !holdsCallSeat(call, session, ws)) return;
 
       const leavingId = session.device_id;
       call.participants.delete(leavingId);
@@ -33449,19 +34057,25 @@ wss.on('connection', (ws, req) => {
       if (!call || call.participants.get(session.device_id) !== ws) return;
 
       const identity = session.device_id; // server-verifiziert, Client-Wert ignoriert
-      const requestId = (typeof msg.requestId === 'string' || typeof msg.requestId === 'number')
+      // 2912v: the client's id only names the answer for the client; the key of
+      // the one global map (and the id the node sees) is the server's own. A
+      // client-chosen key let a second participant who guessed it overwrite the
+      // entry and receive a token issued for another identity.
+      const clientRequestId = (typeof msg.requestId === 'string' || typeof msg.requestId === 'number')
         ? String(msg.requestId).slice(0, 128)
-        : randomUUID();
+        : null;
+      const requestId = randomUUID();
+      const answerId = clientRequestId ?? requestId;
 
       const spaceSfu = getSpaceSfu(spaceId);
       if (!spaceSfu) {
-        ws.send(JSON.stringify({ type: 'space_call_sfu_token', spaceId, requestId, targetId: identity, error: 'sfu_unavailable' }));
+        ws.send(JSON.stringify({ type: 'space_call_sfu_token', spaceId, requestId: answerId, targetId: identity, error: 'sfu_unavailable' }));
         return;
       }
 
       // Anfrage merken (requestId → anfragender Client), damit die Knoten-Antwort
       // exakt zurückgeroutet wird (kurze TTL gegen Karteileichen).
-      sfuTokenRequests.set(requestId, { ws, spaceId, deviceId: identity, expires: Date.now() + SFU_TOKEN_REQUEST_TTL_MS });
+      sfuTokenRequests.set(requestId, { ws, spaceId, deviceId: identity, clientRequestId: answerId, expires: Date.now() + SFU_TOKEN_REQUEST_TTL_MS });
 
       // Server-gestempelte Anfrage gezielt an die SFU-Knoten des Space relayen
       // (nur Knoten mit SFU-Inserat — ein Nicht-SFU-Knoten würde nur absagen).
@@ -33475,7 +34089,7 @@ wss.on('connection', (ws, req) => {
       if (delivered === 0) {
         // Race: SFU-Knoten ist zwischen getSpaceSfu und hier weggefallen.
         sfuTokenRequests.delete(requestId);
-        ws.send(JSON.stringify({ type: 'space_call_sfu_token', spaceId, requestId, targetId: identity, error: 'sfu_unavailable' }));
+        ws.send(JSON.stringify({ type: 'space_call_sfu_token', spaceId, requestId: answerId, targetId: identity, error: 'sfu_unavailable' }));
       }
       return;
     }
@@ -33490,7 +34104,10 @@ wss.on('connection', (ws, req) => {
       // 202k: rollengebundene Moderation — wer das Recht `moderateCalls` hat
       // (Founder/Admin oder Custom-Rolle), darf muten; sonst Alt-Pfad „erster
       // Joiner = Moderator" (fail-open, solange keine Mod-Allowlist publiziert).
-      if (!call || !isCallModerator(spaceId, call, session.device_id)) return;
+      // 2912v: and the moderator is PROVEN (signed auth) and sits in the call on
+      // this line — `isCallModerator` only compares the claimed id.
+      if (!call || !session.auth_owner || !holdsCallSeat(call, session, ws)
+        || !isCallModerator(spaceId, call, session.device_id)) return;
       const payload = JSON.stringify({
         type: 'space_call_muted_by_moderator',
         spaceId,
@@ -33535,9 +34152,13 @@ wss.on('connection', (ws, req) => {
       const spaceId = String(msg.spaceId ?? '');
       const targetId = String(msg.targetId ?? '');
       const call = spaceCalls.get(spaceId);
-      // 202k: rollengebundene Moderation (siehe mute_remote).
-      if (!call || !isCallModerator(spaceId, call, session.device_id)) return;
+      // 202k: rollengebundene Moderation (siehe mute_remote, 2912v dort).
+      if (!call || !session.auth_owner || !holdsCallSeat(call, session, ws)
+        || !isCallModerator(spaceId, call, session.device_id)) return;
       const targetWs = call.participants.get(targetId);
+      // 2912v: who is not in the call cannot be kicked — before, a "left"
+      // went out to everyone for any id.
+      if (targetWs === undefined) return;
 
       // Gekickten Teilnehmer informieren und entfernen
       const kickedPayload = JSON.stringify({
@@ -33548,6 +34169,11 @@ wss.on('connection', (ws, req) => {
       });
       if (targetWs?.readyState === 1) targetWs.send(kickedPayload);
       call.participants.delete(targetId);
+      // 2912v: hand the moderator on as at a leave — a kicked moderatorId left
+      // the legacy fail-open path pointing at someone no longer there.
+      if (call.moderatorId === targetId && call.participants.size > 0) {
+        call.moderatorId = call.participants.keys().next().value;
+      }
 
       // Allen verbleibenden Teilnehmern melden
       const kickMsg = JSON.stringify({
@@ -33947,7 +34573,7 @@ wss.on('connection', (ws, req) => {
       return;
     }
     ausliefern();
-  });
+  }));
 
   ws.on('close', () => {
     // ── Room Cleanup ─────────────────────────────────────────────────────────
@@ -34080,8 +34706,7 @@ backfillSpaceAlIds(); // 1101c: jedes bekannte Haus bekommt seine AL-H-ID, auch 
 // Start nach dem Umbau.
 backfillAlHAdressen();
 await testStorage();
-// 651c: Große Uploads (Support-Anhänge bis 1 GB via /support/attachment, Desktop-
-// Cloud-Relay) können über langsame Mobilfunk-Verbindungen deutlich länger als die
+// 651c: Große Uploads (Desktop-Cloud-Relay) können über langsame Mobilfunk-Verbindungen deutlich länger als die
 // Node-Standardgrenze (requestTimeout = 5 min) dauern und würden sonst mitten
 // abgeschnitten. Auf 30 min hoch. Slow-Loris bleibt gedeckelt: headersTimeout deckt
 // hängende Header, nginx (client_body_timeout, idle) deckt einen stehenden Body, und

@@ -1,5 +1,11 @@
+/**
+ * Der Monats-Schritt im Alltag-Kalender (5 Day Module.md 5.68): ein Tipp auf
+ * „Weiter"/„Vorheriger" ist genau ein Monat, auch ab dem 29.-31. vor einem
+ * Februar mit und ohne Schalttag und ueber den Jahreswechsel. Echter Kalender
+ * ueber `alltag-wischen.mount.ts`, gestellte Uhr. Bis 2912 hiess die Datei
+ * `1473b.test.ts` und lief in keinem Glob.
+ */
 import { test, expect, type Page } from '@playwright/test';
-import { mountProbe, mountCalendar } from './alltag-wischen.mount';
 
 const VOR = 'Weiter';
 const ZURUECK = 'Vorheriger';
@@ -9,7 +15,7 @@ async function mountAt(page: Page, iso: string): Promise<void> {
   await page.goto('/');
   await page.clock.resume();
   await page.evaluate(async () => {
-    const m = (await import('./alltag-wischen.mount')) as unknown as Record<string, () => Promise<void>>;
+    const m = (await import('/tests/alltag-wischen.mount.ts')) as unknown as Record<string, () => Promise<void>>;
     await m.mountCalendar();
   });
   await page.getByRole('tab', { name: 'Monat' }).click();

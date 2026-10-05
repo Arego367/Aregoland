@@ -11,8 +11,10 @@
 //   4. … und schlägt mit falschem Secret fehl.
 //   5. Zeit-Claims: ein in der Vergangenheit abgelaufenes Token wird abgelehnt.
 //   6. Pflichtfelder: fehlende apiKey/identity/room werfen.
+//   7. 2912y: the daemon refuses the example placeholder secret (config.js).
 
 import { issueLiveKitToken, verifyLiveKitToken } from './livekit-token.js';
+import { assertRealLivekitSecret, loadConfig, LIVEKIT_SECRET_PLACEHOLDER } from './config.js';
 
 function assertEq(actual, expected, label) {
   const a = JSON.stringify(actual);
@@ -67,5 +69,29 @@ assertThrows(() => verifyLiveKitToken(token, API_SECRET, NOW + 3600), '5: exp ab
 assertThrows(() => issueLiveKitToken({ apiSecret: API_SECRET, identity: IDENTITY, room: ROOM }), '6: apiKey fehlt');
 assertThrows(() => issueLiveKitToken({ apiKey: API_KEY, apiSecret: API_SECRET, room: ROOM }), '6: identity fehlt');
 assertThrows(() => issueLiveKitToken({ apiKey: API_KEY, apiSecret: API_SECRET, identity: IDENTITY }), '6: room fehlt');
+
+// 7. Placeholder secret → no start (loadConfig throws, main() exits 1)
+assertThrows(() => assertRealLivekitSecret(LIVEKIT_SECRET_PLACEHOLDER), '7: placeholder refused');
+assertThrows(() => assertRealLivekitSecret(` ${LIVEKIT_SECRET_PLACEHOLDER}\n`), '7: placeholder with spaces refused');
+assertThrows(() => assertRealLivekitSecret('<openssl rand -base64 32>'), '7: .env example refused');
+assertEq(assertRealLivekitSecret(API_SECRET), API_SECRET, '7: real secret passes');
+{
+  const saved = { ...process.env };
+  try {
+    process.env.AREGOLAND_SERVER_URL = 'https://example.invalid';
+    process.env.LIVEKIT_URL = 'wss://sfu.example.invalid';
+    process.env.LIVEKIT_API_KEY = 'aregoland';
+    process.env.LIVEKIT_API_SECRET = LIVEKIT_SECRET_PLACEHOLDER;
+    assertThrows(() => loadConfig(), '7: loadConfig refuses the placeholder');
+    process.env.LIVEKIT_API_SECRET = API_SECRET;
+    assertEq(loadConfig().livekit.apiSecret, API_SECRET, '7: loadConfig keeps a real secret');
+    delete process.env.LIVEKIT_URL;
+    process.env.LIVEKIT_API_SECRET = LIVEKIT_SECRET_PLACEHOLDER;
+    assertEq(loadConfig().livekit, null, '7: without LIVEKIT_URL the secret is not read');
+  } finally {
+    for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+    Object.assign(process.env, saved);
+  }
+}
 
 console.log('livekit-token.smoke: alle Checks bestanden ✓');

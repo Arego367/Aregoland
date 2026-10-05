@@ -187,6 +187,45 @@ write_signed_checksums() {
   fi
 }
 
+# 2912ap: the SIGNED OTA manifest for the embedded downloader
+# (desktop/src-tauri/src/ota_downloader.rs). `/version` is merged per request
+# in the signaling server (native fields, knownCommits) and cannot be signed,
+# so the build writes a static `ota-manifest.json` with exactly what the
+# downloader uses and signs it with the same release key, the same way as the
+# shell bundle (`aregoland-sign ota`, or the key here). `ota-manifest.json.sig`
+# holds the signer's output as is: base64 of the minisign file, the same form
+# as shellBundleSignature. The device verifies it before reading any field and
+# refuses a manifest signed earlier than the newest it accepted (the signed
+# `timestamp:` in the trusted comment). `kind` and `channel` sit inside the
+# signed bytes, so no other file signed with this key passes as a manifest.
+# Written before write_signed_checksums, so both files are in SHA256SUMS.
+# Fails (exit != 0, both files removed) when signing fails — the caller then
+# counts the build as unsigned.
+write_ota_manifest() {
+  local out_dir="$1" build_commit="$2" shell_name="$3" shell_sig="$4"
+  local manifest="$out_dir/ota-manifest.json" sig=""
+  rm -f "$manifest" "$manifest.sig"
+  cat > "$manifest" <<JSON
+{
+  "kind": "aregoland-ota-manifest",
+  "channel": "app",
+  "buildCommit": "${build_commit}",
+  "shellBundleUrl": "/bundles/${shell_name}",
+  "shellBundleSignature": "${shell_sig}"
+}
+JSON
+  chmod 644 "$manifest"
+  if sig="$(sign_shell_bundle "$SCRIPT_DIR/secrets/tauri-signing.env" "$manifest")" \
+     && [[ -n "$sig" ]]; then
+    printf '%s' "$sig" > "$manifest.sig"
+    chmod 644 "$manifest.sig"
+    echo "    ✓ OTA-Manifest signiert: ota-manifest.json"
+    return 0
+  fi
+  rm -f "$manifest" "$manifest.sig"
+  return 1
+}
+
 # Baut einmal nach dist-build-tmp-$suffix/ (verschoben wird mit swap_built). Vite hat keinen
 # Multi-Output-Switch — eine Build-Maschine, zwei Targets-per-Tarball.
 build_target() {
@@ -294,6 +333,11 @@ build_target() {
 }
 JSON
     echo "    ✓ Bundle: $bundle_name ($bundle_size Bytes)"
+    if [[ -n "$shell_fields" ]] \
+       && ! write_ota_manifest "$out_dir" "$build_commit" "$shell_name" "$shell_sig"; then
+      OTA_UNSIGNIERT=1
+      echo "    ⚠ OTA-Manifest NICHT signiert (kein Schlüssel/Fehler) — Geräte bleiben beim aktiven Bundle"
+    fi
   else
     # Kein OTA-Bundle für dev — tar verwerfen, aber den Hash trotzdem als
     # Bundle-Identität in die version.json schreiben.
@@ -350,6 +394,10 @@ auslieferung_signiert_oder_halt() {
   [[ -s "$dir/SHA256SUMS.minisig" ]] || fehlt="SHA256SUMS.minisig"
   if [[ "$suffix" == "app" ]] && ! grep -q '"shellBundleSignature"' "$dir/version.json" 2>/dev/null; then
     fehlt="${fehlt:+$fehlt and }shellBundleSignature in version.json"
+  fi
+  # 2912ap: the downloader reads only the signed manifest.
+  if [[ "$suffix" == "app" ]] && ! [[ -s "$dir/ota-manifest.json" && -s "$dir/ota-manifest.json.sig" ]]; then
+    fehlt="${fehlt:+$fehlt and }ota-manifest.json(.sig)"
   fi
   [[ -z "$fehlt" ]] && return 0
   {
@@ -500,22 +548,9 @@ if [[ "$MODE" != "publish" ]]; then
 fi
 for z in "${ZIELE[@]}"; do publish_target "$z"; done
 
-# ── systemd Service-Files aktualisieren (falls geändert) ─────────────────────
-SERVICES_CHANGED=0
-for svc in aregoland-vite.service; do
-  src="$SCRIPT_DIR/$svc"
-  dst="/etc/systemd/system/$svc"
-  if [[ -f "$src" ]] && { [[ ! -f "$dst" ]] || ! diff -q "$src" "$dst" > /dev/null 2>&1; }; then
-    cp "$src" "$dst"
-    SERVICES_CHANGED=1
-    echo "  ✓ $svc aktualisiert"
-  fi
-done
-if [[ $SERVICES_CHANGED -eq 1 ]]; then
-  systemctl daemon-reload
-fi
-
 # ── Vite Dev-Server stoppen (Production nutzt dist-* über Nginx) ─────────────
+# Die Unit-Datei aregoland-vite.service liegt nicht mehr im Repo (Aufgabe 2912);
+# ein Server, auf dem sie noch installiert ist, bekommt sie hier weiter gestoppt.
 VITE_SERVICE="aregoland-vite"
 if systemctl is-active --quiet "$VITE_SERVICE" 2>/dev/null; then
   echo "→ Vite Dev-Server stoppen (Production braucht ihn nicht) ..."

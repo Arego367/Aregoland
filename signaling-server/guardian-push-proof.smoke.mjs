@@ -40,7 +40,7 @@ import { WebSocket } from './websocket-client.js';
 import Database from 'better-sqlite3';
 import {
   makeIdentity, makeChildIdentity, signChildLink, signWsAuth, signEudiRegister,
-  signGuardianSettingUpdate, signApproveContact,
+  signGuardianSettingUpdate, signApproveContact, signChildSettings,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -175,6 +175,10 @@ try {
     'H3 Gegenprobe: der echte Verwalter erfährt es');
 
   // ── H4 `child_profile_self_edit` — Kind-Kennung, Profil UND Stufe ──────────
+  // 2912v: the server honours `nickname_self_edit` now — the guardian lets the
+  // child edit its nickname first, else nothing goes out at all.
+  assertEq((await post('/child-settings', await signChildSettings(verwalter, kind.id, { nickname_self_edit: true }))).status, 200,
+    'H4 Aufbau: Verwalter gibt den Spitznamen frei');
   echtesKind.send({ type: 'child_profile_self_edit', profile: { nickname: 'Fuchs' } });
   await settle();
   assertEq(falscherVerwalter.zahl('child_profile_self_edit'), 0,

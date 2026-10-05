@@ -11,6 +11,9 @@
 //      warns first), and says why;
 //   R3 reader: a run the catalogue marks warn warns;
 //   R4 reader: no readable file → exit 3 (the gate then blocks on every red);
+//   R5 reader: `stale` names a run whose test file is gone, and only that
+//      (2912bb — CC's writer is gone, the seat that deletes a test drops it);
+//   T1 this tree: tests/gate-classes.json names no deleted test (2912bb);
 //   G1 gate: a red warn run is reported and the gate goes on (return 0), and
 //      the summary names it;
 //   G2 gate: a red block run stops (return 1);
@@ -34,6 +37,8 @@
 //   M5 the probe records a red mutant as green (scripts/…probe.sh) ..... P2
 //   M6 the probe skips every run (the „already red" set ignores the blob) P3
 //   M7 the key leaves the patch out (an edited mutant is never probed) .. P3
+//   M8 verwaist returns nothing (05.10.2026, 2912bb) ................... R5
+//   M9 a stale entry in this tree's tests/gate-classes.json .............. T1
 //
 // Runs as:  node tests/gate-classes-selftest.mjs   (Phase 0 of the gate)
 import { spawnSync } from "node:child_process";
@@ -77,6 +82,25 @@ try {
   ok(t.zeilen.get("tests/c.smoke.mjs")?.[1] === "warn" && t.zeilen.get("tests/c.smoke.mjs")?.[2] === "local server",
     "R3: a warn row warns, its needs carried");
   ok(t.zeilen.get("tests/a.smoke.mjs")?.[4] === blobHash(Buffer.from(inhalt["tests/a.smoke.mjs"])), "R: the blob of the file is printed");
+
+  // ── stale entries: a deleted test leaves no run behind (2912bb) ──
+  const stale = () => spawnSync("node", ["tests/gate-classes.mjs", "stale"], { cwd: W, encoding: "utf8" });
+  let st = stale();
+  ok(st.status === 0 && st.stdout === "", `R5: every named file there — nothing stale (exit ${st.status})`);
+  const vorher = readFileSync(join(W, "tests/gate-classes.json"), "utf8");
+  const mitWeg = JSON.parse(vorher);
+  mitWeg.laeufe["tests/gone.smoke.mjs"] = { gate: "block", needs: "none", blob: "0".repeat(40) };
+  mitWeg.laeufe["(some/host check)"] = { gate: "block", needs: "host state" };
+  writeFileSync(join(W, "tests/gate-classes.json"), JSON.stringify(mitWeg));
+  st = stale();
+  ok(st.status === 1 && st.stdout === "tests/gone.smoke.mjs\n",
+    "R5: a run whose file is gone is named stale; a gate step and a (…) check are not");
+  writeFileSync(join(W, "tests/gate-classes.json"), vorher);
+
+  // ── this tree: tests/gate-classes.json names no deleted test (2912bb) ──
+  const echt = spawnSync("node", ["tests/gate-classes.mjs", "stale"], { cwd: ROOT, encoding: "utf8" });
+  ok(echt.status === 0,
+    `T1: tests/gate-classes.json names runs whose file is gone — drop their entries in the commit that deletes them:\n${echt.stdout}${echt.stderr}`);
 
   // ── the gate's literal block ──
   const gate = readFileSync(join(ROOT, "tests/core-flows-gate.sh"), "utf8");

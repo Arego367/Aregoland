@@ -321,6 +321,15 @@ ok(gehoben.order.attempts === undefined,
    "12c: … und er liegt nicht doppelt als tote Fracht im Auftrag");
 ok(chats.loadPendingMessages(raumHandy)[0].attempts === 7, "12d: die Ansicht zeigt ihn unveraendert");
 
+// 2912w: the "delete for both" flag shares the prefix — it is no text queue and
+// must neither be lifted nor throw (it used to throw "not iterable" at start).
+localStorage.setItem("aregoland_pend_clear_" + raumHandy, "1");
+let warf = false;
+try { chats.migrateLegacyTextQueue(); } catch { warf = true; }
+ok(!warf && localStorage.getItem("aregoland_pend_clear_" + raumHandy) === "1",
+   "12e: aregoland_pend_clear_ bleibt liegen und wirft nicht (2912w)");
+localStorage.removeItem("aregoland_pend_clear_" + raumHandy);
+
 // ── 13) DIE NAHT, DIE ZAEHLT: die Notiz haengt an der QUITTUNG ──────────────
 //
 // Statisch, weil genau hier der Fehler von 1817o sass und ein Rueckfall ihn

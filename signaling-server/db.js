@@ -13,7 +13,7 @@
  *   - db.exec(sql, params?)               — liefert [{columns, values}] für SELECT
  *   - db.prepare(sql) → Statement         — .bind() / .step() / .getAsObject() / .free()
  *
- * Dadurch bleibt der existierende ~4800-Zeilen-server.js-Code unverändert; nur die
+ * Dadurch bleibt der existierende server.js-Code (heute über 30 000 Zeilen) unverändert; nur die
  * früheren `persistDb()`-Aufrufe entfallen (WAL persistiert sofort und sicher).
  */
 import Database from 'better-sqlite3';

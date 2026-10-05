@@ -36,7 +36,8 @@ Die beiden Server-Teile holt `collectGdprExportFull` **nacheinander, nicht per
 davon lässt der Browser nur EINE gleichzeitig zu, die zweite scheitert sofort mit
 `OperationError: A request is already pending.`. Parallel geholt fiel darum bei
 jedem Fingerabdruck-Konto eine der beiden Kategorien still aus dem Export
-(nachgestellt mit virtuellem Authenticator: `tests/gdpr-export-hardware-key.spec.ts`).
+(nachgestellt mit virtuellem Authenticator in einer Spec, die der Schnitt
+2870a69d gelöscht hat).
 Der Preis dafür sind zwei Bestätigungen statt einer — vorher war es eine, weil
 die zweite gar nicht erst zustande kam. Android-Keystore ist von der Sperre nicht
 betroffen (`setUserAuthenticationRequired(false)`, eigene `Signature` je Aufruf).
@@ -49,7 +50,7 @@ Abfragen ohne ein Wort davor lesen sich wie „die erste hat nicht geklappt", un
 wer die zweite wegdrückt, verliert genau die Kategorie, die dann als Lücke im
 Archiv steht. Die Box hängt außerhalb der Medien-Weiche, damit sie auch bei
 nicht lesbarem Medien-Speicher steht. Beide Richtungen sind still falsch und
-darum festgenagelt: `tests/gdpr-export-two-prompts.spec.ts` (+ `.mount.ts`).
+darum waren sie festgenagelt — die Spec dazu hat der Schnitt 2870a69d gelöscht.
 
 ## Der Weg ins Haus (Kategorie `beitritte`)
 Die Auskunft führt die eigene Beitritts-Anfrage (`aregoland_pending_join_requests`,

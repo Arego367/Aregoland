@@ -4,8 +4,8 @@
 // jeden Raum mit Wartendem im selben Durchlauf hoch; gemessen zwölf Räume,
 // zwölf Aufbauten auf einen Schlag. Beim Kaltstart staffelte die App längst.
 // Seitdem nehmen beide Wege dieselbe Funktion; dieser Lauf hält ihre REGEL
-// fest, `tests/return-stagger.spec.ts` hält fest, dass die App sie auf allen
-// Wegen wirklich nimmt.
+// fest. Dass die App sie auf allen Wegen wirklich nimmt, hielt eine Spec, die
+// der Schnitt 2870a69d gelöscht hat.
 //
 // Mit Attrappen-Zeitgebern statt echter Uhr — kein Warten, keine Last-
 // Abhängigkeit, jede Zahl unten ist gerechnet und nicht geschätzt.

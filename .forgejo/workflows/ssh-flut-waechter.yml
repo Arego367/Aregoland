@@ -63,15 +63,14 @@ jobs:
           mkdir -p ~/.ssh
           echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          for host in "${{ secrets.SERVER_HOST }}" "${{ secrets.BUILD_HOST }}"; do
-            keyscan_ok=""
-            for i in 1 2 3 4 5; do
-              ssh-keyscan -p 1612 "$host" > /tmp/keyscan.out 2>/dev/null || true
-              if [ -s /tmp/keyscan.out ]; then cat /tmp/keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
-              echo "[setup-ssh] ssh-keyscan $host attempt $i without result — retrying in 3s…"; sleep 3
-            done
-            [ -n "$keyscan_ok" ] || { echo "[setup-ssh] host key of $host not retrievable — aborting instead of a silent SSH error."; exit 1; }
-          done
+          # 2912ah: pinned host keys (ed25519, port 1612; checked out of band against
+          # Aras' known_hosts on 05.10.2026) instead of trusting whatever ssh-keyscan
+          # returns — a scan on every job trusted the first answer on the wire.
+          # Build server SHA256:4JWATCO9dVHYtD7tR9ITAVKPQKymVuIDWHAlfpVjvaQ,
+          # app server SHA256:wn8XG/W0L2pUM4CTngX0JpJt8HplwY/qurCFbXW74ZE.
+          printf '[%s]:1612 %s\n' \
+            "${{ secrets.BUILD_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFEl/hYlfjrf1S4baTvEOOsxs4uQ1lq7jtw/i9wrTNY6" \
+            "${{ secrets.SERVER_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGfpLE52V6JhvW4UEXs+81aQwwsawp31HaMJ15lD6UsP" >> ~/.ssh/known_hosts
 
       # Nur lesen: Journal-Zaehlungen, Dienst-Zustaende, nft-Zaehler. Kein Lock,
       # keine Aenderung. Ein zweiter Anlauf kann darum nichts doppelt tun —
@@ -125,8 +124,9 @@ jobs:
           REPORT_STRICT: '1'
           PROBE: ${{ inputs.probe }}
           # Der Waechter laeuft von sich aus im Takt. Ohne diesen Schalter
-          # haenge er bei einem stehenden Befund 24x am Tag einen Kommentar an —
-          # und die KZ macht aus JEDEM Kommentar einen neuen Developer-Schritt.
+          # haenge er bei einem stehenden Befund 24x am Tag einen Kommentar an,
+          # der niemanden erreicht (CC liest seit 2722 keine Kommentare,
+          # forgejoIntake.ts).
           REPORT_ONLY_NEW: '1'
         run: |
           set +e

@@ -31,6 +31,12 @@ pub(crate) const OTA_DIR: &str = "ota-bundle";
 /// Zeiger-Datei mit dem Namen des aktiven Versions-Ordners.
 pub(crate) const ACTIVE_PTR: &str = "active";
 
+/// 2912y: name of the OTA version folder THIS session is pinned to (set once in
+/// `setup`, unset = the session serves only the embedded bundle). The
+/// downloader must never delete or replace this folder while the process runs
+/// — the on-disk pointer may already name a newer staged version.
+pub(crate) static SESSION_VERSION: OnceLock<String> = OnceLock::new();
+
 /// Asset-Provider, der zuerst den OTA-Ordner liest und sonst auf das
 /// eingebettete Bundle zurückfällt.
 pub struct OtaAssets<R: Runtime> {
@@ -67,8 +73,11 @@ impl<R: Runtime> Assets<R> for OtaAssets<R> {
         // dann gesetzt und pinnt die Sitzung auf diese Version.
         let resolved = app.path().app_local_data_dir().ok().and_then(|dir| {
             let base = dir.join(OTA_DIR);
-            let version = std::fs::read_to_string(base.join(ACTIVE_PTR)).ok()?;
-            active_version_dir(&base, version.trim())
+            let pointer = std::fs::read_to_string(base.join(ACTIVE_PTR)).ok()?;
+            let version = pointer.trim();
+            let dir = active_version_dir(&base, version)?;
+            let _ = SESSION_VERSION.set(version.to_string());
+            Some(dir)
         });
         let _ = self.active.set(resolved);
     }

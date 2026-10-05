@@ -16,7 +16,7 @@ Du erreichst „Mein Konto" über den **Avatar (deine AL-Initialen) oben rechts*
 * **Familie & Kinderschutz** — Kind-Konten verwalten, Eltern-Schalter pflegen, oder selbst einen Verwalter verknüpfen (jetzt in der **Kreis**-Kachel, Kinder-Bereich)
 * **Backup machen / Konto wiederherstellen**
 * **Konto löschen, Cache leeren oder Profildaten löschen**
-* **Hilfe holen** — Support-Chat, Bedienung, Sicherheit, Notfall-Anlaufstellen
+* **Hilfe holen** — Support, Diagnose, Bedienung, Sicherheit, Datenschutz, Nutzungsbedingungen, Notfall-Anlaufstellen
 
 ## Wie funktioniert's?
 
@@ -103,7 +103,7 @@ Avatar → „QR-Code". Zwei Tabs:
 
 **Und später?** Wenn die EU-Wallet angebunden ist, wird aus der Selbstauskunft ein echter Nachweis, und jedes Konto macht ihn einmal. Dafür bekommst du Zeit — es passiert nicht über Nacht.
 
-**Wo du uns erreichst.** Wenn etwas nicht geht und du nicht weißt warum, steht an der Stelle, woran es liegt — dazu der Knopf **„Uns schreiben"**, der dich direkt in den Support-Chat bringt. Du kannst ihn auch jederzeit von dir aus öffnen: **Hilfe → Support-Chat**, für jedes Konto, auch auf FSK 0.
+**Wo du uns erreichst.** Wenn etwas nicht geht und du nicht weißt warum, steht an der Stelle, woran es liegt. Schreiben kannst du uns jederzeit über **Hilfe → Support**, für jedes Konto, auch auf FSK 0.
 
 Die FSK-Stufen:
 
@@ -476,11 +476,22 @@ In Einstellungen → MODULE → **Wolke** gibt es den Abschnitt **„Daten lösc
 
 ### Hilfe
 
-Avatar oben rechts → „Hilfe". Das Hilfe-Menü hat sechs Knöpfe: **Support-Chat**, **Meine Anliegen**, **Diagnose**, **Bedienung**, **Sicherheit**, **Notfall**.
+Avatar oben rechts → „Hilfe". Das Hilfe-Menü hat sieben Einträge: **Support**, **Diagnose**, **Bedienung**, **Sicherheit**, **Datenschutz**, **Nutzungsbedingungen** und **Notfall**.
 
-**Support-Chat** — eine Nachricht ans Aregoland-Team. Sie wird als **Forgejo-Issue** in einem **privaten** Repo (`Aregoland/aregoland-support`) angelegt, das nur das Team sieht — nicht öffentlich (eigene Infrastruktur, kein GitHub/Microsoft). **Privat, aber nicht anonym:** Das Anliegen landet nur im team-internen Repo. Deine AL-ID wird dabei als kleiner, unsichtbarer Marker in den Fußtext geschrieben — allein dafür, dass das Team dein Anliegen dem richtigen Konto zuordnen kann. Öffentlich ist davon nichts, aber „anonym" im strengen Sinn ist es dadurch nicht. Du kannst bis zu 20 Anhänge (Fotos oder Videos) beilegen, jeder bis 1 GB. **Das Team kann dir direkt antworten** — die Antwort erscheint im selben Chat (deine Nachrichten rechts, Team-Antworten links mit „Aregoland-Team"). Folge-Nachrichten gehören zum selben Anliegen; mit **„Neues Anliegen"** startest du einen frischen Faden. Antworten ordnet dein Gerät zusätzlich über eine Anliegen-Nummer und ein kleines Geheimnis zu, das nur lokal liegt. **Technische Infos beilegen** (Schalter, standardmäßig AUS): schaltest du ihn an, kommen zusätzlich Betriebssystem + Version, Geräte-Typ, App-Version und Plattform mit — darunter steht sichtbar, was genau. Ohne den Schalter geht nichts davon mit. **Hinweis:** Auch wenn nur das Team mitliest — schick keine Passwörter mit.
+**Support** — ein Fenster, in dem du dem Aregoland-Team schreibst. Du tippst dein Anliegen, kannst Bilder (JPG, PNG, WebP) und PDFs anhängen (je Datei bis 10 MB, zusammen bis 25 MB je Nachricht) und sendest es ab. Danach bekommst du die Bestätigung „Danke, deine Nachricht ist bei uns angekommen."
+* **Die Antwort kommt später**, nicht sofort — das Fenster ist kein Chat. Sie erscheint im selben Fenster als Karte „Aregoland-KI"; du bekommst einen kurzen Hinweis, wenn sie da ist. Gehört zur Antwort ein Video oder eine Stelle in dieser Bedienung, steht darunter ein Link dorthin.
+* **Wer antwortet:** eine KI von Aregoland, die nur aus dieser Bedienungsanleitung antwortet und nur zu Aregoland. Jede Antwort liest ein Mensch aus dem Team und gibt sie frei, bevor sie dich erreicht. Fragen, die nichts mit Aregoland zu tun haben, beantwortet sie nicht; stattdessen steht dort einmal, wofür sie da ist.
+* **Was mitgeht:** dein Text, deine Anhänge, deine Aregoland-ID (damit das Team sieht, wer geschrieben hat, und die Antwort dich erreicht) sowie App-Version, Plattform und Sprache. Aus Bildern werden Standort und Kameradaten entfernt. Das Anliegen liegt als Ticket im privaten Repo `Aregoland/support-intake` auf unseren eigenen Servern in der EU — nicht öffentlich, deine AL-ID steht dort sichtbar dabei — und wird nach 90 Tagen gelöscht. Die KI liest nur deinen Text, nicht deine Anhänge und nicht deine ID.
+* **Grenzen:** dein Text bis 4000 Zeichen; bis zu 10 Anhänge; höchstens 3 Anliegen am Tag und höchstens 10, die gleichzeitig auf eine Antwort warten. Wer viele Nachrichten kurz hintereinander schickt, wird kurz gebremst.
+* **Auf welchem Gerät:** Deine Nachrichten und die Antworten liegen nur auf deinem Gerät. Eine Antwort landet auf dem Gerät, das sie zuerst abholt; auf einem anderen Gerät siehst du sie nicht.
+* **Schick keine Passwörter mit.**
+* **Wunsch:** Wenn du dir etwas wünschst, ordnet die KI es als Wunsch ein und das Team sieht es im Wunsch-Forum.
+* **Nicht erreichbar:** In der Testumgebung (dev) ist das Fenster bewusst ausgeschaltet; dort steht ein Hinweis, dass der Support gerade nicht erreichbar ist.
+* **Rechte:** Siehe Datenschutzerklärung, Abschnitt Support-Fenster.
 
-**Meine Anliegen** — eine Liste deiner Support-Anliegen mit Stand (**Wartet**, **Antwort vom Team** oder **Abgeschlossen**) und der letzten Antwort; Antippen öffnet den Faden. Die Liste liegt **nur auf deinem Gerät** — der Server weiß nicht, welche Anliegen dir gehören (anonym). Der Mülleimer entfernt ein Anliegen **nur lokal** aus deiner Liste. **Roter Punkt = neue Antwort:** Kommt eine Team-Antwort, erscheint ein roter Punkt am Profilbild oben rechts und zieht sich als durchgehende Spur weiter — über den Menü-Eintrag „Hilfe" bis zu „Meine Anliegen" und der betroffenen Zeile. Ein Tipp auf den markierten „Hilfe"-Eintrag springt direkt zu „Meine Anliegen", damit du die neue Antwort schnell findest. Sobald du das Anliegen öffnest, verschwindet der Punkt überall wieder.
+**Datenschutz** — die Datenschutzerklärung, dieselbe wie auf aregoland.eu/datenschutz.
+
+**Nutzungsbedingungen** — die Nutzungsbedingungen der App.
 
 **Diagnose** — eine technische Mitschrift auf deinem Gerät, die hilft, wenn etwas klemmt (Anruf kommt nicht an, keine Benachrichtigung, zweites Gerät hängt hinterher). Zehn Bereiche zum Einschalten: **Anruf**, **Verbindung**, **Push-Zustellung**, **Geräte-Abgleich**, **Alltag**, **Chat-Versand**, **Wolke-Sicherung**, **Welt/Entdecken**, **Server-/Netz-Anfragen** und **Sensor-Zugriffe**.
 * **Standardmäßig AUS:** Es wird erst mitgeschrieben, nachdem du eine Sonde bewusst einschaltest (Schalter oben in der jeweiligen Karte). Davor liegt nichts vor.
@@ -505,12 +516,12 @@ Avatar oben rechts → „Hilfe". Das Hilfe-Menü hat sechs Knöpfe: **Support-C
 ## Wichtig zu wissen
 
 * **Profil ist lokal:** dein Profil liegt nur auf deinem Gerät. Nur wenige Felder (Anzeigename, Public Key, AL-ID) gehen ins Verzeichnis — und auch nur, wenn du das angeschaltet hast.
-* **Die AL-ID ändert sich normalerweise nur, wenn du es willst:** Tauschst du sie ausdrücklich, gilt die alte danach nicht mehr. **Eine Ausnahme:** Steckt in deiner AL-ID ein Schimpfwort oder ein geschützter Name, tauschen wir sie gegen eine frische — still passiert das nie. Beim nächsten Anmelden bekommst du eine ausführliche Nachricht: das getroffene Wort, der Grund (bei einem Schimpfwort mit Sprache und Bedeutung, bei einem geschützten Namen, warum er jemand anderem gehört) und deine neue AL-ID. Deine Kontakte und Sachen bleiben, und ein Urteil über dich ist es nicht — du hast dir die ID nicht ausgesucht. Bist du nicht einverstanden, widersprichst du im Support-Chat; ein Knopf in der Nachricht legt dir den Text schon vor.
+* **Die AL-ID ändert sich normalerweise nur, wenn du es willst:** Tauschst du sie ausdrücklich, gilt die alte danach nicht mehr. **Eine Ausnahme:** Steckt in deiner AL-ID ein Schimpfwort oder ein geschützter Name, tauschen wir sie gegen eine frische — still passiert das nie. Beim nächsten Anmelden bekommst du eine ausführliche Nachricht: das getroffene Wort, der Grund (bei einem Schimpfwort mit Sprache und Bedeutung, bei einem geschützten Namen, warum er jemand anderem gehört) und deine neue AL-ID. Deine Kontakte und Sachen bleiben, und ein Urteil über dich ist es nicht — du hast dir die ID nicht ausgesucht. Bist du nicht einverstanden, schreib uns über **Hilfe → Support**.
 * **EUDI-Hash ist Einweg:** aus dem Hash kann niemand deinen Klarnamen herleiten — auch Aregoland nicht. Der Server speichert nur den Hash und die Altersstufe, nie deinen Namen.
 * **Briefkasten-Prinzip:** missbraucht jemand Aregoland für eine Straftat, gibt Aregoland auf rechtlich gültige Anfrage nur den EUDI-Hash heraus; die reale Identität löst allein die staatliche EUDI-Authority auf (auf richterliche Anordnung). Aregoland ist „Briefkasten", nicht „Ermittler".
 * **Kind-Konten sind immer nicht auffindbar** — vom Server erzwungen, egal was der Schalter sagt.
 * **Lokal löschen ≠ Konto löschen:** Lokal löschen lässt dein Konto stehen, löscht aber alles auf diesem Gerät — zurück kommt nur, was deine anderen Geräte noch haben. Hast du nur dieses eine Gerät, ist es weg. Konto löschen ist endgültig, auf allen Geräten.
-* **Support-Chat ist privat, aber nicht anonym:** nur für das Aregoland-Team sichtbar (nicht öffentlich); deine AL-ID liegt als unsichtbarer Marker im Anliegen, damit es dem richtigen Konto zugeordnet werden kann. Keine Passwörter reinschreiben; für besonders Sensibles `support@aregoland.de`.
+* **Support ist privat, aber nicht anonym:** nur für das Aregoland-Team sichtbar (nicht öffentlich); deine AL-ID steht beim Anliegen, damit das Team sieht, wer geschrieben hat. Keine Passwörter reinschreiben; für besonders Sensibles `support@aregoland.de`.
 * **Notfall-Anlaufstelle nicht von Eltern kontrollierbar** — bewusst, weil Missbrauch überwiegend aus dem nahen Umfeld kommt.
 
 ## Häufige Fragen

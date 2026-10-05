@@ -29,7 +29,7 @@
 //
 // Nicht geprüft und mit Absicht: dass der Verwalter am vollen Speicher gar
 // nicht verknüpfen kann (Fall B unten, `einloesbar === false`). Das ist der
-// fail-closed-Riegel aus 1409m und gehört `tests/voller-speicher.smoke.mjs` —
+// fail-closed-Riegel aus 1409m (sein Smoke fiel im Schnitt 2870a69d) —
 // hier steht er nur als Beleg dafür, dass `stored: false` das RICHTIGE
 // vorhersagt: der Code wäre wirklich tot gewesen.
 //

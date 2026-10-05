@@ -274,6 +274,14 @@ set -a; . "${FORGEJO_ENV}"; set +a
 
 API="${FORGEJO_BASE}/api/v1/repos/${FORGEJO_REPO}"
 AUTH=(-H "Authorization: token ${FORGEJO_TOKEN}")
+# 2912y: certificate checking stays ON for every call that carries the token
+# (no more `curl -k`). The Forgejo host has a public certificate. Should
+# FORGEJO_BASE ever point at an endpoint with its own CA, set FORGEJO_CACERT
+# in forgejo.env to that CA's PEM file — it is pinned here, never skipped.
+if [[ -n "${FORGEJO_CACERT:-}" ]]; then
+  [[ -f "${FORGEJO_CACERT}" ]] || fail "FORGEJO_CACERT is not a file: ${FORGEJO_CACERT}"
+  AUTH+=(--cacert "${FORGEJO_CACERT}")
+fi
 
 cd "${REPO_ROOT}"
 COMMIT=$(git rev-parse HEAD)
@@ -341,6 +349,17 @@ publish_edition() {
   esac
 
   [[ ${#artifacts[@]} -gt 0 ]] || fail "Keine Artefakte für ${label} gefunden — Build-Output prüfen"
+  # 2912ap: every updater artefact (NSIS .exe for Windows, AppImage for Linux —
+  # what tauriTargetForAsset in signaling-server/server.js serves) carries its
+  # minisign `.sig`, on BOTH platforms. Without it the server would silently
+  # leave the edition out of the updater manifest, so stop here instead.
+  local unsigned=""
+  for f in "${artifacts[@]}"; do
+    case "$f" in
+      *.exe|*.AppImage) [[ -s "$f.sig" ]] || unsigned="${unsigned} $(basename "$f")" ;;
+    esac
+  done
+  [[ -z "${unsigned}" ]] || fail "Updater-Artefakt ohne Signatur (.sig) für ${label}:${unsigned} — nichts veröffentlicht"
   log "── ${label} ${version} (Tag ${tag}) — ${#artifacts[@]} Artefakte"
   local f
   for f in "${artifacts[@]}"; do
@@ -348,10 +367,12 @@ publish_edition() {
   done
 
   # Existiert der Release schon? Dann Artefakte anhängen statt neu anlegen.
-  existing=$(curl -sk -o "/tmp/desktop-release-${edition}.json" -w "%{http_code}" "${AUTH[@]}" \
+  local existing_json
+  existing_json="$(mktemp -t aregoland-${edition}-release.XXXXXX)"
+  existing=$(curl -s -o "${existing_json}" -w "%{http_code}" "${AUTH[@]}" \
     "${API}/releases/tags/${tag}")
   if [[ "${existing}" == "200" ]]; then
-    release_id=$(jq -r ".id // empty" "/tmp/desktop-release-${edition}.json")
+    release_id=$(jq -r ".id // empty" "${existing_json}")
     log "Release ${tag} existiert bereits (id=${release_id}) — Artefakte anhängen."
   else
     notes=$(cat <<NOTE
@@ -380,12 +401,13 @@ NOTE
       --arg name "Aregoland ${label} v${version}" \
       --arg body "${notes}" \
       '{tag_name:$tag, target_commitish:$target, name:$name, body:$body, draft:false, prerelease:true}')
-    resp=$(curl -sk -X POST "${AUTH[@]}" -H "Content-Type: application/json" \
+    resp=$(curl -s -X POST "${AUTH[@]}" -H "Content-Type: application/json" \
       -d "${payload}" "${API}/releases")
     release_id=$(echo "${resp}" | jq -r ".id // empty")
     [[ -n "${release_id}" ]] || fail "Release-Erstellung fehlgeschlagen (${tag}): ${resp}"
     log "Release angelegt (id=${release_id})"
   fi
+  rm -f "${existing_json}"
 
   # Bestehende Asset-Liste laden. Forgejo erlaubt — anders als GitHub —
   # mehrere Assets mit demselben Namen; lief dieser Workflow für den Tag schon
@@ -393,13 +415,13 @@ NOTE
   # Release (Aufgabe 486ac: Aras sah „zwei Dateien, beide gleich"). Darum vor
   # jedem Upload das gleichnamige Alt-Asset löschen → Re-Run ersetzt.
   local existing_assets
-  existing_assets=$(curl -sk "${AUTH[@]}" "${API}/releases/${release_id}/assets")
+  existing_assets=$(curl -s "${AUTH[@]}" "${API}/releases/${release_id}/assets")
   delete_existing_asset() {
     local target="$1" aid
     echo "${existing_assets}" | jq -r --arg n "${target}" '.[]? | select(.name == $n) | .id' | while read -r aid; do
       [[ -n "${aid}" ]] || continue
       log "  Lösche Alt-Asset ${target} (id=${aid})…"
-      curl -sk -X DELETE "${AUTH[@]}" "${API}/releases/${release_id}/assets/${aid}" >/dev/null
+      curl -s -X DELETE "${AUTH[@]}" "${API}/releases/${release_id}/assets/${aid}" >/dev/null
     done
   }
 
@@ -407,7 +429,7 @@ NOTE
     name=$(basename "$f")
     delete_existing_asset "${name}"
     log "Lade hoch: ${name}…"
-    upload=$(curl -sk -X POST "${AUTH[@]}" \
+    upload=$(curl -s -X POST "${AUTH[@]}" \
       -F "attachment=@${f};type=application/octet-stream" \
       "${API}/releases/${release_id}/assets?name=$(urlencode "${name}")")
     url=$(echo "${upload}" | jq -r ".browser_download_url // empty")
@@ -423,7 +445,7 @@ NOTE
     printf "%s  %s\n" "$(sha256sum "$f" | cut -d" " -f1)" "$(basename "$f")" >> "${sums_file}"
   done
   delete_existing_asset "SHA256SUMS"
-  upload=$(curl -sk -X POST "${AUTH[@]}" \
+  upload=$(curl -s -X POST "${AUTH[@]}" \
     -F "attachment=@${sums_file};type=text/plain" \
     "${API}/releases/${release_id}/assets?name=SHA256SUMS")
   url=$(echo "${upload}" | jq -r ".browser_download_url // empty")

@@ -19,7 +19,9 @@
 // 199d (Audit 6.22): Das Lebenszeichen (POST /fsk/heartbeat) ist gründer-
 //   pflichtig — wer nur die space_id kennt, darf eine fremde Freigabe NICHT am
 //   Leben halten. Die seedete Zeile hat gruender_id NULL → der erste gültig
-//   signierte Heartbeat bindet den Gründer (Trust-on-first-use).
+//   signierte Heartbeat bindet den Gründer — seit 2912v nur, wenn er der
+//   Gründer ist, den der Server über das Haus kennt (kein Trust-on-first-use
+//   mehr: sonst band sich ein Fremder, der die space_id kannte).
 //
 // Lauf: `node signaling-server/fsk-heartbeat-auth.smoke.mjs`.
 
@@ -228,6 +230,21 @@ async function run() {
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'timestamp_skew', 'error');
+    });
+
+    // 2912v: kein Trust-on-first-use mehr. Ein Fremder, der die space_id kennt
+    // und als ERSTER ein gültig signiertes Lebenszeichen schickt, bindet die
+    // ungebundene Zeile nicht — der Server kennt den Gründer des Hauses (Anker).
+    await check('heartbeat: Fremder zuerst auf ungebundener Zeile → 403, nichts gebunden (2912v)', async () => {
+      assertEq(await anchor(SPACE_ID), 200, 'Anker des echten Gründers');
+      const ts = Date.now();
+      const canonical = `fsk-heartbeat|${SPACE_ID}|${mallory.deviceId}|${ts}`;
+      const signature = await signCanonical(mallory.privateKey, canonical);
+      const res = await fetch(`${BASE}/fsk/heartbeat`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({ space_id: SPACE_ID, gruender_id: mallory.deviceId, signature, timestamp: ts, gruender_public_key_jwk: mallory.publicKeyJwk }),
+      });
+      assertEq(res.status, 403, 'status');
     });
 
     await check('heartbeat: gültiger Gründer-Nachweis → 200 (bindet Gründer)', async () => {

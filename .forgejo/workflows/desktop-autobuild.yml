@@ -2,9 +2,9 @@ name: Auto-release Aregoland Desktop (on a desktop change)
 
 # Aufgabe 493q: Aras will, dass bei einer Desktop-Änderung automatisch eine
 # neue Version gebaut wird — ohne Rückfrage „soll ich bauen?". Standard ist
-# jetzt: Der Developer hebt bei jeder Desktop-Änderung die Version in
-# desktop/src-tauri/tauri.conf.json um +1; sobald das auf `main` landet,
-# kümmert sich dieser Workflow um den Rest.
+# jetzt: Der Developer hebt bei einer Desktop-Änderung in `versions.json` die
+# Zahl der betroffenen Fassung (windows/linux) um +1; sobald das auf `main`
+# landet, kümmert sich dieser Workflow um den Rest.
 #
 # Mechanik (bewusst schlank — kein doppelter Build-Code):
 #   1. Trigger: Push auf `main`, der `desktop/**` berührt.
@@ -42,6 +42,10 @@ on:
 jobs:
   auto-build:
     runs-on: ubuntu-latest
+    # 2912z: bound = 90 min lock wait + the 30 min build bound (p95 7.6 min);
+    # above the lock wait so a waiting run still reports its lock diagnosis.
+    # Without it the runner default (3 h) applies.
+    timeout-minutes: 130
     steps:
       # Nur die gemeinsame Melde-Stelle (.forgejo/scripts) holen — sie sorgt
       # dafuer, dass mehrere rote Laeufe hintereinander EIN Ticket ergeben statt
@@ -64,13 +68,14 @@ jobs:
           # ssh-keyscan) führte sonst zu sofortigem "Host key verification
           # failed" — ohne jede Ausgabe (Ursache Fehler #34/699). Bis zu 5x
           # versuchen, nur bei echtem Ergebnis weiter, sonst KLAR abbrechen.
-          keyscan_ok=""
-          for i in 1 2 3 4 5; do
-            ssh-keyscan -p 1612 ${{ secrets.BUILD_HOST }} > /tmp/ssh_keyscan.out 2>/dev/null || true
-            if [ -s /tmp/ssh_keyscan.out ]; then cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
-            echo "[setup-ssh] ssh-keyscan attempt $i without result — retrying in 3s…"; sleep 3
-          done
-          [ -n "$keyscan_ok" ] || { echo "[setup-ssh] host key not retrievable after 5 attempts — aborting instead of a silent SSH error."; exit 1; }
+          # 2912ah: pinned host keys (ed25519, port 1612; checked out of band against
+          # Aras' known_hosts on 05.10.2026) instead of trusting whatever ssh-keyscan
+          # returns — a scan on every job trusted the first answer on the wire.
+          # Build server SHA256:4JWATCO9dVHYtD7tR9ITAVKPQKymVuIDWHAlfpVjvaQ,
+          # app server SHA256:wn8XG/W0L2pUM4CTngX0JpJt8HplwY/qurCFbXW74ZE.
+          printf '[%s]:1612 %s\n' \
+            "${{ secrets.BUILD_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFEl/hYlfjrf1S4baTvEOOsxs4uQ1lq7jtw/i9wrTNY6" \
+            "${{ secrets.SERVER_HOST }}" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGfpLE52V6JhvW4UEXs+81aQwwsawp31HaMJ15lD6UsP" >> ~/.ssh/known_hosts
 
           # ~/.ssh/dssh — SSH mit Wiederholung gegen den Einbruchs-Flood auf
           # Port 1612. Wortgleich mit deploy.yml (Schritt „Setup SSH“ im Job
@@ -85,8 +90,12 @@ jobs:
           attempt=1
           while :; do
             : > "$log"
+            # 2912z: a dead TCP session ends after 4 x 30 s without an answer
+            # (exit 255, not retried — it died after the login) instead of
+            # holding the single runner slot until the job limit.
             ssh -E "$log" -i "$HOME/.ssh/deploy_key" -p 1612 \
-                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 "$@"
+                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 \
+                -o ServerAliveInterval=30 -o ServerAliveCountMax=4 "$@"
             rc=$?
             # Nur 255 ist ein SSH-eigener Fehler. Jeder andere Ausgang gehoert dem
             # entfernten Kommando und wird unveraendert durchgereicht.
@@ -137,7 +146,8 @@ jobs:
               # die fehlenden bauen — sonst zöge eine Windows-Änderung eine
               # Linux-Version mit hoch, die es als Linux-Bau nie gab.
               release_exists() {   # $1 = Tag
-                [ "$(curl -sk --max-time 60 -o /dev/null -w "%{http_code}" \
+                # 2912y: no -k (same rule as desktop/release.sh); a private CA comes via FORGEJO_CACERT.
+                [ "$(curl -s --max-time 60 ${FORGEJO_CACERT:+--cacert "$FORGEJO_CACERT"} -o /dev/null -w "%{http_code}" \
                   -H "Authorization: token $FORGEJO_TOKEN" \
                   "$FORGEJO_BASE/api/v1/repos/$FORGEJO_REPO/releases/tags/$1")" = "200" ]
               }
@@ -176,9 +186,9 @@ jobs:
 
       # Wie desktop-release.yml: ein gescheiterter Auto-Build darf NICHT still
       # bleiben (Lehre aus 493o/493p — Aras erfuhr nie, dass nichts ankam). Bei
-      # Fehler ein Forgejo-Issue anlegen, das der KZ-Poller zur Developer-Aufgabe
-      # macht.
-      - name: Open a failure issue on Forgejo (to Developer via the CC poller)
+      # Fehler ein Forgejo-Issue anlegen; CC liest es (forgejoIntake.ts, nur
+      # lesend) als Aufgabe an `tester`.
+      - name: Open a failure issue on Forgejo (CC makes it a tester task)
         if: failure()
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

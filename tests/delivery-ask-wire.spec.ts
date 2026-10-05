@@ -3,8 +3,8 @@
  *
  * Zwei echte Browser-Kontexte (= zwei Geräte) mit echten Identitäten über einen
  * ECHTEN Signaling-Server und echtes WebRTC, auf der geprüften Signal-Linie.
- * Der Node-Lauf daneben (`delivery-ask.smoke.mjs`) misst Spalte, Buchhaltung und
- * den echten Aufgaben-Flush ohne Leitung; hier steht, was nur zwischen zwei
+ * Der Node-Lauf daneben (er maß Spalte, Buchhaltung und den echten
+ * Aufgaben-Flush ohne Leitung) fiel im Schnitt 2870a69d; hier steht, was nur zwischen zwei
  * Geräten zu sehen ist:
  *
  *  1) Beide melden die Fähigkeit im Handshake, und die Frage kommt über den

@@ -2,24 +2,26 @@
 
 Hier liegen die Quell-Dateien fuer das Aregoland-Logo und das App-Icon.
 
-## Was hier rein gehoert
+## Was hier liegt
 
-- **PNG-Quellen** in hoher Aufloesung (mind. 1024x1024 fuer App-Icons).
-- **SVG-Quellen** wenn vorhanden — bevorzugt, weil aufloesungsunabhaengig.
-- **Varianten** (Hell-/Dunkel-Modus, mit/ohne Schriftzug) klar benannt.
+- `aregoland_app_icon.png` — App-Icon mit Schriftzug (680x690).
+- `aregoland_app_icon_notxt.png` — App-Icon nur Symbol, ohne Schriftzug (680x690).
+- `aregoland_app_banner.png` — Banner/Logo quer (680x239).
+- `06_Splashscreens.zip` — Splashscreens samt Vektor-Quellen
+  (`08_Quellen-Vektor/…`, z.B. `aregoland-icon-ohne-text.svg`; daraus stammt
+  die Bildmarke in `src/app/components/OnboardingScreen.tsx`).
+- `02_Android.zip` — fertiges Android-Icon-Set aus dem Design-Export. Der Build
+  benutzt es NICHT (siehe unten).
 
-## Naming
+Neue Quellen: PNG in hoher Aufloesung (mind. 1024x1024 fuer App-Icons), SVG wenn
+vorhanden (aufloesungsunabhaengig), Varianten (Hell/Dunkel, mit/ohne Schriftzug)
+klar benannt.
 
-- `logo.svg` / `logo.png` — Haupt-Logo (mit Schriftzug)
-- `icon.svg` / `icon.png` — App-Icon (nur Symbol, quadratisch)
-- `icon-foreground.svg` — adaptives-Icon-Vordergrund (Android, transparent)
-- `icon-background.svg` — adaptives-Icon-Hintergrund (Android, einfarbig)
+## Woraus entstehen die App-Icons?
 
-## Wer rendert daraus die App-Icons?
-
-Der Developer-Agent uebernimmt die Quellen hier und legt das App-Icon der
-Tauri-Hülle unter `desktop/src-tauri/icons/` ab (`32x32.png`, `128x128.png`,
-`128x128@2x.png`, `icon.icns`, `icon.ico`; Referenz in
-`desktop/src-tauri/tauri.conf.json`). Beim Android-/Desktop-Build erzeugt
-`cargo tauri android init` daraus die plattform-spezifischen Auflösungen
-(mipmap/adaptive-icon) im generierten, nicht eingecheckten `gen/`-Projekt.
+Einzige Quelle fuer die Icons der Tauri-Huelle (Desktop und Android) ist
+`desktop/src-tauri/icons/icon.png` (1024x1024, eingecheckt). Daraus erzeugen
+`desktop/release.sh` und `desktop/android-release.sh` bei JEDEM Build mit
+`cargo tauri icon` das komplette Set (`icon.ico`/`icon.icns`/`*.png`, Android
+mipmap/adaptive-icon im generierten, nicht eingecheckten `gen/`-Projekt). Wer das
+App-Icon aendern will, ersetzt nur diese eine PNG.

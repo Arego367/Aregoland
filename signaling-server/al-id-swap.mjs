@@ -100,21 +100,23 @@ const [, , befehl, ...rest] = process.argv;
 if (!befehl || befehl === '--help' || befehl === '-h') { usage(); process.exit(befehl ? 0 : 1); }
 
 const db = await openDb(DB_PATH);
-try {
-  db.run(ORDER_DDL);
-} catch (err) {
-  console.error(`Abgebrochen: unter ${DB_PATH} liegt keine benutzbare Datenbank (${err?.message || err}).`);
-  process.exit(1);
-}
 // Gegenprobe auf die Datenbank selbst — dieselbe wie bei Freibrief und
 // Haus-Adresse: ohne sie legt ein Vertipper im Pfad eine frische Datei an und
 // das Skript meldet fröhlich Erfolg an einer Datenbank, die niemand liest.
+// 2912ab: the probe FIRST, the DDL after — the other way round a wrong path
+// got the order table written into it before the probe said no.
 try {
   db.exec(`SELECT 1 FROM al_id_registry LIMIT 1`);
 } catch {
   console.error(`Abgebrochen: unter ${DB_PATH} liegt keine Aregoland-Datenbank (al_id_registry fehlt).`);
   console.error('Auf dem Server läuft das Skript im Container, der DB_PATH schon gesetzt hat:');
   console.error('  docker exec aregoland-signaling node al-id-swap.mjs list');
+  process.exit(1);
+}
+try {
+  db.run(ORDER_DDL);
+} catch (err) {
+  console.error(`Abgebrochen: unter ${DB_PATH} liegt keine benutzbare Datenbank (${err?.message || err}).`);
   process.exit(1);
 }
 
@@ -140,7 +142,11 @@ function traeger(alId) {
 }
 
 if (befehl === 'order') {
-  const [rohId, grund] = rest;
+  // 2912ab: the reason is everything after the AL-ID — unquoted, the shell
+  // splits it into words, and only the first would have been kept (and shown
+  // to the person concerned), like `al-id-exemption.mjs` does it.
+  const [rohId, ...grundWorte] = rest;
+  const grund = grundWorte.join(' ');
   const norm = normalizeOrderAlId(rohId);
   if (norm.error) {
     console.error(`Abgelehnt: „${rohId}" ist keine mögliche Kennung.`);

@@ -2,8 +2,8 @@
  * The circle receipt over the real wire, with the REAL receive handlers
  * (2013b — P16, S12).
  *
- * `kreis-quittung-wire.spec.ts` measures the transport: its receiver registers
- * stand-in handlers, so it cannot see whether a receipt matches what the
+ * The transport spec (deleted by the cut 2870a69d) measured the wire: its
+ * receiver registered stand-in handlers, so it could not see whether a receipt matches what the
  * receiver really did. That blindness is how 1976b slipped through (storage
  * full, nothing stored, receipt sent, sender dropped the message). Here the
  * receiver renders the real `useP2PHandlers` in a React tree

@@ -3,7 +3,7 @@
 // Der Besitzer tippt ein Limit selbst ein (z.B. „500 GB", „2 TB"). Dieses Modul
 // ist reine, seiteneffekt-freie Mathematik — Limit parsen, Auslastung gegen das
 // Limit bewerten, Warn-Stufe bei 80–90 % bestimmen. Damit eigenständig (Node)
-// testbar (tests/nest-storage-quota.smoke.mjs). Die echte Auslastung (Summe der
+// testbar (der Smoke dazu fiel im Schnitt 2870a69d). Die echte Auslastung (Summe der
 // gespeicherten Objekte) liefert der Storage-Adapter; der Monitor (index.js)
 // verdrahtet beides und loggt sichtbar — nichts läuft still (Deckblatt 577).
 

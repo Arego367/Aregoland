@@ -55,7 +55,7 @@
 // Quelldateien trugen ein rohes NUL-Byte (`spaces-domain.ts`, `space-role-matrix-
 // signature.ts`, `ui/motion.tsx`), und ein baumweites `rg` schnitt dort ab oder
 // ließ sie stumm weg. Seit 1843w steht dort die Escape-Folge, und
-// `tests/source-no-nul.smoke.mjs` hält den ganzen Baum frei. Regel 0 prüft
+// ein Smoke hielt den ganzen Baum frei (im Schnitt 2870a69d gelöscht). Regel 0 prüft
 // darum jetzt beides: die Haus-Domäne ist NUL-frei, und der Lauf sieht sie ganz.
 //
 // Läuft als:  npx tsx tests/shareable-name.smoke.mjs

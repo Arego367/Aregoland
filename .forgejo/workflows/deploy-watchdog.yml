@@ -137,7 +137,13 @@ jobs:
             [ -n "$host_key" ] && return 0
             timeout "$grenze" ssh-keyscan -T 10 -p 1612 "$ZIEL_HOST" > /tmp/ssh_keyscan.out 2>/dev/null || true
             if [ -s /tmp/ssh_keyscan.out ]; then
-              cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts
+              # 2912ah: the scan only proves the host answers; what is trusted is
+              # the pinned key of the app server (port 1612, checked out of band
+              # 05.10.2026, SHA256:wn8XG/W0L2pUM4CTngX0JpJt8HplwY/qurCFbXW74ZE). A
+              # different key on the wire makes ssh fail with "Host key verification
+              # failed" — reported, never accepted.
+              printf '[%s]:1612 %s\n' "$ZIEL_HOST" \
+                "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGfpLE52V6JhvW4UEXs+81aQwwsawp31HaMJ15lD6UsP" >> ~/.ssh/known_hosts
               host_key=1
               return 0
             fi

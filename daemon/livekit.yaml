@@ -4,6 +4,13 @@
 # .env des docker-compose entsprechen — Daemon und SFU teilen es lokal, damit
 # der Daemon gültige Zugangs-Token ausstellen kann. Secret erzeugen:
 #   openssl rand -base64 32
+#
+# Zwei Platzhalter MÜSSEN vor dem ersten Start ersetzt werden: das Secret unter
+# `keys:` (DEIN_GEHEIMER_API_SECRET_HIER) und `node_ip` (203.0.113.50 ist eine
+# Doku-Beispieladresse). Mit Platzhaltern startet die SFU trotzdem — lehnt dann
+# aber jedes Token ab bzw. nennt den Clients eine falsche Adresse.
+# 2912y: with the placeholder secret anyone who knows this repository can mint
+# tokens; the daemon refuses to start when the placeholder is its .env value.
 
 port: 7880
 
@@ -14,7 +21,8 @@ rtc:
   # Container (nur Bridge-IP sichtbar) schlägt das oft fehl und der SFU-Start
   # CRASHT dann (`rand.Intn(0x0)`, Aufgabe 529i). Darum hinter Docker/NAT:
   # use_external_ip ausschalten UND node_ip auf die öffentliche IP des Knotens
-  # setzen (+ Port-Forwarding 7880 TCP / 7881 TCP+UDP). Nur wenn der Knoten
+  # setzen (+ Port-Forwarding 443 TCP zum TLS-Proxy und 7881 TCP+UDP —
+  # 2912y: 7880 stays internal, the proxy reaches it). Nur wenn der Knoten
   # direkt mit öffentlicher IP am Netz hängt und STUN erreichbar ist, kann
   # use_external_ip: true bleiben und node_ip entfallen.
   use_external_ip: false
