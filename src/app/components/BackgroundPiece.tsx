@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { P2PManager } from "@/app/lib/p2p-manager";
 import { loadIdentity, ACCOUNT_ANCHOR_SET_EVENT, type UserIdentity } from "@/app/auth/identity";
+import { registerFskPurge } from "@/app/auth/fsk";
 import { initContactSync } from "@/app/auth/contacts";
 import { deriveRoomId } from "@/app/auth/share";
 import { backfillContactChats, CONTACT_LINKED_EVENT } from "@/app/lib/contact-link";
@@ -140,6 +141,18 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
   // (Add/Remove) via applyIncomingCommit an, damit alle Mitglieder eines
   // MLS-Großraums auf die neue Epoch mitziehen — nicht nur der Gründer.
   useMlsCommitReceiver(identity);
+
+  // 2942ad: A level change takes along the houses stored under the old one —
+  // also while the house screen is closed. `saveFsk` runs this on every change
+  // of the stored level (and once now, for a change made before this ran);
+  // the rule itself (member's house stays, non-member public house above the
+  // level goes) is `space-fsk-load.ts`'s.
+  const myDeviceId = identity?.deviceId;
+  useEffect(() => {
+    if (!myDeviceId) return;
+    return registerFskPurge("spaces", () =>
+      import("@/app/lib/space-fsk-load").then((m) => m.purgeSpacesAboveOwnFsk(myDeviceId)));
+  }, [myDeviceId]);
 
   // ── 2. Verbindungen anfordern, wenn die Identität da ist ───────────────────
   // Die Räume werden hier nur angemeldet: die gemeinsame Leitung geht erst mit
