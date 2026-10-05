@@ -1,9 +1,9 @@
 /**
  * FSK-Katalog der Oberfläche (1057d).
  *
- * Spiegel der Server-Tabelle `FSK_REQUIRED` in `signaling-server/server.js`. Der
- * verbindliche Katalog steht in `Doku/Rules/FSK-Levels.md`; hier liegt nur die
- * Fassung, die die Oberfläche zum Ausblenden braucht.
+ * This table and FSK_REQUIRED in signaling-server/server.js ARE the catalogue —
+ * the former text file Rules/FSK-Levels.md was removed on purpose (2608bz).
+ * Card 2 Account Module.md 2.5.1b says which side decides and which hides.
  *
  * **Diese Datei entscheidet nichts.** Sie blendet aus — das ist Höflichkeit, kein
  * Schutz (Katalog-Regel 2). Entschieden wird jede dieser Funktionen am Server;
