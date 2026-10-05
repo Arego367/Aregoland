@@ -173,6 +173,12 @@ const fremdEpc = ["BCD", "002", "1", "SCT", "GENODEF1M04", "Musterverein e.V.",
   pruefe("  …Zweck kommt durch", r.type === "payment" && r.transfer.purpose === "Mitgliedsbeitrag");
   pruefe("  …BIC kommt durch", r.type === "payment" && r.transfer.bic === "GENODEF1M04");
 }
+// 2948b: SEPA-Echtzeit (`INST` statt `SCT`) ist derselbe Standard.
+{
+  const r = await istTyp("fremder GiroCode als Echtzeit-Überweisung (INST)",
+    fremdEpc.replace("\nSCT\n", "\nINST\n"), "payment");
+  pruefe("  …IBAN kommt durch", r.type === "payment" && r.transfer.iban === "DE02120300000000202051");
+}
 // Zeilenenden: ein fremder Erzeuger darf CRLF schicken.
 pruefe("CRLF wird vertragen", parseEpcPayload(fremdEpc.replace(/\n/g, "\r\n"))?.iban === "DE02120300000000202051");
 // Eine zwölfte Zeile ist im Standard erlaubt.
@@ -180,7 +186,7 @@ pruefe("eine zwölfte Zeile stört nicht", parseEpcPayload(fremdEpc + "\nAnmerku
 // Und was KEIN Überweisungs-Code ist, wird auch keiner.
 for (const kein of [
   ["ohne BCD-Kopf", ["XXX", "002", "1", "SCT", "", "N", "DE02120300000000202051", "", "", "", "Z"].join("\n")],
-  ["ohne SCT", ["BCD", "002", "1", "XXX", "", "N", "DE02120300000000202051", "", "", "", "Z"].join("\n")],
+  ["ohne SCT/INST", ["BCD", "002", "1", "XXX", "", "N", "DE02120300000000202051", "", "", "", "Z"].join("\n")],
   ["ohne IBAN-Form", ["BCD", "002", "1", "SCT", "", "N", "keine-iban", "", "", "", "Z"].join("\n")],
   ["zu wenig Zeilen", ["BCD", "002", "1", "SCT"].join("\n")],
 ]) {

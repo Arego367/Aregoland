@@ -804,6 +804,7 @@
     "copyPurposeAria": "Verwendungszweck kopieren",
     "copiedIban": "Kontonummer kopiert",
     "copiedPurpose": "Verwendungszweck kopiert",
+    "copyFailed": "Kopieren ging nicht. Du kannst den Text daneben abtippen.",
     "voluntaryNotice": "Freiwillig — niemand muss hier etwas tun. Wie viel du gibst, entscheidest du selbst; es hängt nichts davon ab.",
     "devPausedNotice": "Dieser Bereich wird zurzeit nicht weiterentwickelt. Wie es damit weitergeht, ist offen — im Moment geht es darum, dass die App stabil und funktionstüchtig läuft.",
     "purposeValue": "Spende",

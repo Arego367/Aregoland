@@ -1,11 +1,11 @@
 /**
  * FSK-Stufen an den Kacheln (1057d).
  *
- * Der Katalog (`Doku/Rules/FSK-Levels.md`) stellt „Entdecken" auf FSK 18; die
+ * Der Katalog (`fsk-catalog.ts`) stellt „Entdecken" auf FSK 18; die
  * übrigen acht Kacheln liegen bei 0 — „Geld" seit 1354j auch: die 18 war mit
  * Art. 28 DSA begründet, der uns nach Art. 19 gar nicht bindet. Gestuft ist
- * seitdem die SPENDE in der Kachel (`money:donate`, 12), nicht die Tür; das
- * prüft `money-donation-fsk.spec.ts`. Regel 1 des Katalogs ist
+ * seitdem die SPENDE in der Kachel (`money:donate`, 12), nicht die Tür (Card
+ * 9.6; ihre Prüfung fiel im Schnitt 2869bj). Regel 1 des Katalogs ist
  * schärfer als „gesperrt": wer die Stufe nicht hat, sieht die Funktion **gar
  * nicht** — kein grauer Knopf, kein Schloss, kein „ab 18 verfügbar". Ein Hinweis
  * weckt bei Kindern nur Begehrlichkeiten.

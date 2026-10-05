@@ -79,7 +79,7 @@ export function buildEpcPayload(recipient: string, iban: string, purpose: string
  * Liest einen Überweisungs-Text, oder `null`, wenn es keiner ist.
  *
  * **Streng am Kopf, nachsichtig am Rest.** Erkannt wird nur, was `BCD` in Zeile 1
- * und `SCT` in Zeile 4 trägt und eine IBAN-förmige Zeile 7 hat — daran hängt, ob
+ * und `SCT` oder `INST` in Zeile 4 trägt und eine IBAN-förmige Zeile 7 hat — daran hängt, ob
  * wir eine Überweisungs-Karte aufmachen, und ein Fehlalarm wäre hier besonders
  * unangenehm. Alles danach nehmen wir, wie es kommt: ein fremder Code darf einen
  * Betrag, eine Referenz und eine zwölfte Zeile tragen, die unserer nie hat.
@@ -90,13 +90,17 @@ export function buildEpcPayload(recipient: string, iban: string, purpose: string
  * steht. Eine eigene Rechnung könnte danebenliegen und einen gültigen Code als
  * ungültig abweisen; die Bank-App des Menschen prüft ihn ohnehin selbst.
  */
+const EPC_TRANSFER_KINDS = new Set(["SCT", "INST"]);
+
 export function parseEpcPayload(raw: string): EpcTransfer | null {
   if (typeof raw !== "string") return null;
   // Zeilenenden vereinheitlichen: ein fremder Erzeuger darf CRLF schicken.
   const lines = raw.replace(/\r\n?/g, "\n").split("\n");
   if (lines.length < EPC_MIN_LINES) return null;
   if (lines[0].trim().toUpperCase() !== "BCD") return null;
-  if (lines[3].trim().toUpperCase() !== "SCT") return null;
+  // 2948b: `INST` (SEPA-Echtzeitüberweisung) ist im selben Standard ein
+  // gültiger Kopf — ein fremder GiroCode darf ihn tragen. Wir lesen beide.
+  if (!EPC_TRANSFER_KINDS.has(lines[3].trim().toUpperCase())) return null;
   const iban = lines[6].replace(/\s+/g, "").toUpperCase();
   if (!/^[A-Z]{2}\d{2}[A-Z0-9]{1,30}$/.test(iban)) return null;
   return {

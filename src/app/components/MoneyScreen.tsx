@@ -85,10 +85,12 @@ interface CopyFieldProps {
   copyAriaLabel: string;
   onCopy: () => void;
   copied: boolean;
+  /** Das Kopieren ist gescheitert — der Wert steht daneben zum Abtippen. */
+  failed: boolean;
 }
 
 /** Ein beschriftetes, mono-gesetztes Feld mit Copy-Knopf rechts. */
-function CopyField({ label, hint, value, copyAriaLabel, onCopy, copied }: CopyFieldProps) {
+function CopyField({ label, hint, value, copyAriaLabel, onCopy, copied, failed }: CopyFieldProps) {
   const { t } = useTranslation();
   return (
     <div className="space-y-1.5">
@@ -111,6 +113,7 @@ function CopyField({ label, hint, value, copyAriaLabel, onCopy, copied }: CopyFi
           <span>{copied ? t("money.copied") : t("money.copy")}</span>
         </Button>
       </div>
+      {failed && <p className="text-xs text-fg-muted leading-relaxed ms-0.5">{t("money.copyFailed")}</p>}
       {hint && <p className="text-xs text-fg-muted leading-relaxed ms-0.5">{hint}</p>}
     </div>
   );
@@ -152,25 +155,40 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
   // Copy-Rückmeldung pro Feld. `liveMsg` füttert die aria-live-Region, damit
   // der Screenreader die Kopier-Bestätigung ansagt.
-  const [copiedField, setCopiedField] = useState<"recipient" | "iban" | "purpose" | null>(null);
+  type Field = "recipient" | "iban" | "purpose";
+  const [copyResult, setCopyResult] = useState<{ field: Field; ok: boolean } | null>(null);
   const [liveMsg, setLiveMsg] = useState("");
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (resetTimer.current) clearTimeout(resetTimer.current);
+  }, []);
 
-  const copy = (field: "recipient" | "iban" | "purpose", value: string, liveText: string) => {
+  // 2948b: „Kopiert" erst, wenn die Zwischenablage es bestätigt hat.
+  // `writeText` ist ein Versprechen — verweigert (Berechtigung) lehnt es ab,
+  // im unsicheren Kontext fehlt `clipboard` ganz. Vorher stand in beiden
+  // Fällen „Kopiert" da, und ein Spender fügte in der Bank-App eine alte
+  // Zwischenablage ein. Jetzt sagt das Feld, dass es nicht ging; der Wert
+  // steht daneben und lässt sich abtippen.
+  const copy = async (field: Field, value: string, liveText: string) => {
+    let ok = false;
     try {
-      navigator.clipboard?.writeText(value);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+        ok = true;
+      }
     } catch {
-      // Clipboard verweigert (z.B. unsicherer Kontext) — der Wert steht
-      // sichtbar daneben und lässt sich abtippen.
+      ok = false;
     }
-    setCopiedField(field);
-    setLiveMsg(liveText);
+    setCopyResult({ field, ok });
+    setLiveMsg(ok ? liveText : t("money.copyFailed"));
     if (resetTimer.current) clearTimeout(resetTimer.current);
     resetTimer.current = setTimeout(() => {
-      setCopiedField(null);
+      setCopyResult(null);
       setLiveMsg("");
-    }, 2000);
+    }, ok ? 2000 : 6000);
   };
+  const copiedOk = (field: Field) => copyResult?.field === field && copyResult.ok;
+  const copyFailed = (field: Field) => copyResult?.field === field && !copyResult.ok;
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
@@ -254,7 +272,8 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   value={DONATION_RECIPIENT}
                   copyAriaLabel={t("money.copyRecipientAria")}
                   onCopy={() => copy("recipient", DONATION_RECIPIENT, t("money.copiedRecipient"))}
-                  copied={copiedField === "recipient"}
+                  copied={copiedOk("recipient")}
+                  failed={copyFailed("recipient")}
                 />
                 <CopyField
                   label={t("money.ibanLabel")}
@@ -262,7 +281,8 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   value={DONATION_IBAN}
                   copyAriaLabel={t("money.copyIbanAria")}
                   onCopy={() => copy("iban", DONATION_IBAN, t("money.copiedIban"))}
-                  copied={copiedField === "iban"}
+                  copied={copiedOk("iban")}
+                  failed={copyFailed("iban")}
                 />
                 <CopyField
                   label={t("money.purposeLabel")}
@@ -270,7 +290,8 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   value={donationPurpose}
                   copyAriaLabel={t("money.copyPurposeAria")}
                   onCopy={() => copy("purpose", donationPurpose, t("money.copiedPurpose"))}
-                  copied={copiedField === "purpose"}
+                  copied={copiedOk("purpose")}
+                  failed={copyFailed("purpose")}
                 />
               </div>
             </>

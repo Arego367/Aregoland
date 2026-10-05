@@ -14750,7 +14750,7 @@ echo "Phase 1c green (${DAEMON_RUN} daemon smokes run)."
   # SCHON GIBT, TRAEGT KEINE STUFE. Der Katalog stuft „Gruppe anlegen" (12) und
   # sonst nichts im Kreis — was der Kreis selbst mitbringt (Kinder-Bereich,
   # Taschengeld, Familien-Belohnung, Momente) bleibt ohne Stufe
-  # (Doku/Rules/FSK-Levels.md → „Alltag, Kreis, Tagebuch"), und
+  # (former catalogue text, removed in 2608bz → „Alltag, Kreis, Tagebuch"), und
   # gefragt wird beim ANLEGEN einer Gruppe (`groupAdmission`), nicht beim
   # Reden in einer, die schon da ist.
   #
@@ -16475,8 +16475,6 @@ echo "Phase 1c green (${DAEMON_RUN} daemon smokes run)."
   # The development window on every level, its "support" link only from
   #       `money:donate` (12). 5 s.
   # ^ tests/dev-phase-window.spec.ts
-  # The donation inside the money tile at FSK 12, the tile itself at 0. 3 s.
-  # ^ tests/money-donation-fsk.spec.ts
   # Event names on the lock-screen reminder are OFF by default, and both
   #       positions work. 4 s.
   # ^ tests/reminder-title-switch.spec.ts
