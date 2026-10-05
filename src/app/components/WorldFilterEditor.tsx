@@ -16,13 +16,19 @@ import SelectField from "./SelectField";
 import MultiSelect from "./MultiSelect";
 import ColorPicker from "./ColorPicker";
 import IconPicker from "./IconPicker";
-import { saveFilter, removeFilter } from "@/app/lib/world-storage";
+import {
+  saveFilter,
+  removeFilter,
+  WORLD_NAME_MAX,
+  WORLD_KEYWORD_MAX,
+  WORLD_KEYWORDS_MAX,
+} from "@/app/lib/world-storage";
 import {
   broadcastFilterUpsert,
   broadcastFilterRemove,
 } from "@/app/lib/world-sync";
-import { createContentSource } from "@/app/lib/world-content-source";
-import { loadFsk, type FskLevel } from "@/app/auth/fsk";
+import { createContentSource, accountWorldFskCap } from "@/app/lib/world-content-source";
+import type { FskLevel } from "@/app/auth/fsk";
 import type {
   WorldContentType,
   WorldDisplayMode,
@@ -71,8 +77,18 @@ export default function WorldFilterEditor({
   // noch nichts getippt, dann zählt der gespeicherte Stand).
   const [keywordText, setKeywordText] = useState<string | null>(null);
 
-  // Konto-FSK ist die Obergrenze: ein Override darf nur strenger (≤ Konto) sein.
-  const accountFsk = loadFsk()?.level ?? 0;
+  // Die Obergrenze, die für dieses Konto gerade gilt — Konto-FSK inklusive
+  // Verwalter-Welt-Hebel (694). Angeboten werden nur Stufen darunter: ein
+  // Override macht strenger, nie lockerer (effectiveFskCap nimmt das Minimum).
+  const fskCap = accountWorldFskCap();
+  // Ein gespeicherter Override über der Obergrenze (Konto herabgestuft, Hebel
+  // gezogen) wirkt nicht — angezeigt wird darum „vom Konto", was auch gilt.
+  // Er bleibt gespeichert, solange niemand eine andere Stufe wählt: wird die
+  // Obergrenze wieder höher, greift er wieder.
+  const fskShown =
+    draft.fskOverride === undefined || draft.fskOverride > fskCap
+      ? FSK_FROM_ACCOUNT
+      : String(draft.fskOverride);
 
   const source = createContentSource(draft.source);
   const broadcasters = source.listBroadcasters();
@@ -92,17 +108,15 @@ export default function WorldFilterEditor({
     const trimmed: WorldFilter = {
       ...draft,
       name: draft.name.trim() || t("world.filterDefaultName"),
-      // Override darf nie über dem Konto-FSK liegen — sonst lockern statt verschärfen.
-      fskOverride:
-        draft.fskOverride !== undefined && draft.fskOverride > accountFsk
-          ? undefined
-          : draft.fskOverride,
       hideKeywords: draft.hideKeywords
-        .map((k) => k.trim())
-        .filter((k) => k.length > 0),
+        .map((k) => k.trim().slice(0, WORLD_KEYWORD_MAX))
+        .filter((k) => k.length > 0)
+        .slice(0, WORLD_KEYWORDS_MAX),
     };
     const saved = saveFilter(trimmed);
-    broadcastFilterUpsert(saved, isNew ? "add" : "update");
+    // Nimmt der Speicher den Filter nicht an, geht er auch nicht an die anderen
+    // Geräte (1409g); die Speicher-Meldung der Welt sagt es dem Menschen.
+    if (saved) broadcastFilterUpsert(saved);
     onClose();
   };
 
@@ -144,6 +158,7 @@ export default function WorldFilterEditor({
                 ariaLabel={t("world.fieldName")}
                 value={draft.name}
                 onChange={(value) => update("name", value)}
+                maxLength={WORLD_NAME_MAX}
                 placeholder={t("world.fieldNamePlaceholder")}
               />
             </Section>
@@ -305,7 +320,7 @@ export default function WorldFilterEditor({
                   für „kein Override" — der Pillen-Wert muss ein String sein. */}
               <ChoicePills
                 ariaLabel={t("world.fieldFsk")}
-                value={draft.fskOverride === undefined ? FSK_FROM_ACCOUNT : String(draft.fskOverride)}
+                value={fskShown}
                 onChange={(next) =>
                   update(
                     "fskOverride",
@@ -315,9 +330,9 @@ export default function WorldFilterEditor({
                 options={[
                   {
                     value: FSK_FROM_ACCOUNT,
-                    label: t("world.fskFromAccount", { fsk: accountFsk }),
+                    label: t("world.fskFromAccount", { fsk: fskCap }),
                   },
-                  ...FSK_LEVELS.filter((lvl) => lvl <= accountFsk).map((lvl) => ({
+                  ...FSK_LEVELS.filter((lvl) => lvl <= fskCap).map((lvl) => ({
                     value: String(lvl),
                     label: String(lvl),
                   })),
@@ -331,6 +346,7 @@ export default function WorldFilterEditor({
               <TextField
                 ariaLabel={t("world.fieldHideKeywords")}
                 value={keywordText ?? draft.hideKeywords.join(", ")}
+                maxLength={WORLD_KEYWORDS_MAX * (WORLD_KEYWORD_MAX + 2)}
                 onChange={(value) => {
                   // Der getippte Text bleibt stehen, solange das Feld offen ist:
                   // sonst fräse das Zerlegen nach Komma dem Tippenden das Komma

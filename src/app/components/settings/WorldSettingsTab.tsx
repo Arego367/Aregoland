@@ -82,15 +82,15 @@ export default function WorldSettingsTab({
   }, []);
 
   const updateDisplayMode = (mode: WorldDisplayMode) => {
-    saveSettings({ displayMode: mode });
-    const fresh = loadWorldSettings();
-    broadcastSettings(fresh);
+    // Nur was hier abgelegt ist, geht an die anderen Geräte (1409g).
+    const saved = saveSettings({ displayMode: mode });
+    if (saved) broadcastSettings(saved);
   };
 
   const updateStartEntity = (id: string | undefined) => {
-    saveSettings({ startEntityId: id });
-    const fresh = loadWorldSettings();
-    broadcastSettings(fresh);
+    // Nur was hier abgelegt ist, geht an die anderen Geräte (1409g).
+    const saved = saveSettings({ startEntityId: id });
+    if (saved) broadcastSettings(saved);
   };
 
   return (

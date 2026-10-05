@@ -37,7 +37,7 @@ const SETTINGS_ID = "v";
 
 // ── Broadcast-Helfer (Schreibseite — Aufrufer haben lokal schon gespeichert) ─
 
-export function broadcastFilterUpsert(filter: WorldFilter, _mode: "add" | "update" = "update"): void {
+export function broadcastFilterUpsert(filter: WorldFilter): void {
   syncUpsert(POT_WORLD_FILTER, filter);
 }
 
@@ -45,7 +45,7 @@ export function broadcastFilterRemove(filterId: string): void {
   syncRemove(POT_WORLD_FILTER, filterId);
 }
 
-export function broadcastListUpsert(list: WorldList, _mode: "add" | "update" = "update"): void {
+export function broadcastListUpsert(list: WorldList): void {
   syncUpsert(POT_WORLD_LIST, list);
 }
 

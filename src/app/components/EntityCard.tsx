@@ -46,9 +46,9 @@ type EntityCardProps = EntityCardBaseProps & EntityCardEditProps;
 /**
  * App-weite Karten-Optik für „eine Sache pro Zeile" — Icon-Kachel (optional in
  * einem Palette-Ton) links, Titel + Untertitel mittig, optionaler Stift rechts.
- * Pattern aus den Welt-Filter/Listen-Karten (Aufgabe 1382). Aktuell nur in
- * WorldScreen.tsx im Einsatz; als App-weiter Baustein für weitere Karten-Listen
- * gedacht.
+ * Pattern aus den Welt-Filter/Listen-Karten (Aufgabe 1382). Im Einsatz in
+ * WorldScreen.tsx, KreisScreen.tsx und SpacesScreen.tsx; als App-weiter
+ * Baustein für weitere Karten-Listen gedacht.
  *
  * Zwei nebeneinander liegende Knöpfe statt verschachtelter Buttons — das
  * äußere `<div>` trägt das Card-Aussehen, die beiden inneren `<button>`-

@@ -11,7 +11,7 @@ import SelectField from "./SelectField";
 import MultiSelect from "./MultiSelect";
 import ColorPicker from "./ColorPicker";
 import IconPicker from "./IconPicker";
-import { saveList, removeList } from "@/app/lib/world-storage";
+import { saveList, removeList, WORLD_NAME_MAX } from "@/app/lib/world-storage";
 import {
   broadcastListUpsert,
   broadcastListRemove,
@@ -26,7 +26,8 @@ import { WORLD_ICON_OPTIONS } from "@/app/lib/world-ui";
 
 interface WorldListEditorProps {
   list: WorldList;
-  onClose: () => void;
+  /** `saved` ist `true`, wenn der Editor über „Speichern" zuging und die Liste abgelegt ist. */
+  onClose: (saved?: boolean) => void;
 }
 
 const SORT_MODES: WorldSortMode[] = ["newest", "oldest", "shortest", "longest"];
@@ -68,8 +69,10 @@ export default function WorldListEditor({
       name: draft.name.trim() || t("world.listDefaultName"),
     };
     const saved = saveList(trimmed);
-    broadcastListUpsert(saved, isNew ? "add" : "update");
-    onClose();
+    // Nimmt der Speicher die Liste nicht an, geht sie auch nicht an die anderen
+    // Geräte (1409g); die Speicher-Meldung der Welt sagt es dem Menschen.
+    if (saved) broadcastListUpsert(saved);
+    onClose(saved !== null);
   };
 
   const handleDelete = () => {
@@ -84,7 +87,7 @@ export default function WorldListEditor({
     <>
       <CenteredDialog
         open
-        onClose={onClose}
+        onClose={() => onClose()}
         size="lg"
         padding="none"
         ariaLabel={t("world.listEditorTitle")}
@@ -100,7 +103,7 @@ export default function WorldListEditor({
             </DialogTitle>
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => onClose()}
               aria-label={t("common.close")}
               className="w-11 h-11 rounded-full flex items-center justify-center text-fg-muted hover:bg-surface hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
@@ -116,6 +119,7 @@ export default function WorldListEditor({
                 value={isBuiltin ? builtinName : draft.name}
                 onChange={(value) => update("name", value)}
                 disabled={isBuiltin}
+                maxLength={WORLD_NAME_MAX}
                 placeholder={t("world.fieldListNamePlaceholder")}
                 hint={isBuiltin ? t("world.fieldNameBuiltinHint") : undefined}
               />
@@ -219,7 +223,7 @@ export default function WorldListEditor({
               </Button>
             )}
             <div className="ms-auto flex gap-2">
-              <Button variant="secondary" onClick={onClose}>
+              <Button variant="secondary" onClick={() => onClose()}>
                 {t("common.cancel")}
               </Button>
               <Button onClick={handleSave}>{t("common.save")}</Button>

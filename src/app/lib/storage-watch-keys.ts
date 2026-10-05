@@ -96,7 +96,7 @@ export const DAY_STORAGE_KEYS = [
 ];
 
 /**
- * Welt: die eigenen Filter, Listen und Einstellungen des Feeds.
+ * Welt: die eigenen Filter, Listen, Gesehen-Vermerke und Einstellungen des Feeds.
  *
  * Der Feed selbst ist flüchtig — verloren geht hier, was der Mensch sich
  * EINGERICHTET hat.
@@ -104,6 +104,9 @@ export const DAY_STORAGE_KEYS = [
 export const WORLD_STORAGE_KEYS = [
   "aregoland_world_filters",
   "aregoland_world_lists",
+  // Auch „gesehen" ist etwas, das der Mensch selbst gesetzt hat — ein Vermerk,
+  // den der Speicher abwies, wäre beim nächsten Öffnen still wieder „neu".
+  "aregoland_world_seen",
   "aregoland_world_settings",
 ];
 

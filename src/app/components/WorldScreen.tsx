@@ -16,13 +16,19 @@ import { CenteredDialog, DialogTitle, DialogDescription } from "./ui/AppDialog";
 import WorldFilterEditor from "./WorldFilterEditor";
 import WorldListEditor from "./WorldListEditor";
 import WorldContentView from "./WorldContentView";
+import StorageFailureNotice from "@/app/components/StorageFailureNotice";
+import { WORLD_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import {
   ensureWorldSeeded,
   listFilters,
   listLists,
   loadWorldSettings,
   saveSettings,
+  POT_WORLD_FILTER,
+  POT_WORLD_LIST,
 } from "@/app/lib/world-storage";
+import { broadcastSettings } from "@/app/lib/world-sync";
+import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { isChildWorldOff } from "@/app/lib/child-lock";
 import { iconFromKey } from "@/app/lib/world-ui";
 import type {
@@ -99,17 +105,24 @@ export default function WorldScreen({
     };
   }, []);
 
-  // Zeigt das Start-Ziel auf eine gelöschte Entität, springt die Übersicht hier
-  // einmalig zurück und bereinigt `startEntityId` dauerhaft — sonst läuft Welt
-  // bei jedem Öffnen erneut auf den toten Eintrag und fällt zurück.
+  // Fehlt die geöffnete Entität, springt die Ansicht zur Übersicht. Das
+  // Start-Ziel wird dabei nur bereinigt, wenn die Entität nachweislich GELÖSCHT
+  // ist (Lösch-Notiz) — auf einem frisch verbundenen Gerät kommen die
+  // Einstellungen oft vor den Filtern und Listen an, und ein „fehlt noch" darf
+  // das abgeglichene Start-Ziel nicht für immer löschen. Die Bereinigung geht an
+  // die anderen Geräte, sonst liefen sie auseinander.
   useEffect(() => {
     if (sub.kind !== "content") return;
     const exists =
       filters.some((f) => f.id === sub.entityId) ||
       lists.some((l) => l.id === sub.entityId);
     if (exists) return;
-    if (loadWorldSettings().startEntityId === sub.entityId) {
-      saveSettings({ startEntityId: undefined });
+    const deleted =
+      tombstonedAt(POT_WORLD_FILTER, sub.entityId) > 0 ||
+      tombstonedAt(POT_WORLD_LIST, sub.entityId) > 0;
+    if (deleted && loadWorldSettings().startEntityId === sub.entityId) {
+      const saved = saveSettings({ startEntityId: undefined });
+      if (saved) broadcastSettings(saved);
     }
     setSub({ kind: "overview" });
   }, [sub, filters, lists]);
@@ -124,6 +137,23 @@ export default function WorldScreen({
     if (entity.kind === "filter") setFilterEditor(entity);
     else setListEditor(entity);
   };
+
+  // Die Editoren stehen außerhalb der Ansichts-Zweige: „Bearbeiten" im Kopf
+  // einer geöffneten Liste oder eines Filters öffnet sie dort, wo man ist —
+  // nicht erst nach dem Zurück zur Übersicht.
+  const editors = (
+    <>
+      {filterEditor && (
+        <WorldFilterEditor
+          filter={filterEditor}
+          onClose={() => setFilterEditor(null)}
+        />
+      )}
+      {listEditor && (
+        <WorldListEditor list={listEditor} onClose={() => setListEditor(null)} />
+      )}
+    </>
+  );
 
   if (worldOff) {
     return (
@@ -162,15 +192,18 @@ export default function WorldScreen({
     }
 
     return (
-      <WorldContentView
-        entity={entity}
-        onBack={() => setSub({ kind: "overview" })}
-        onEdit={() => editEntity(entity)}
-        onOpenProfile={onOpenProfile}
-        onOpenQRCode={onOpenQRCode}
-        onOpenSettings={onOpenSettings}
-        onOpenHelp={onOpenHelp}
-      />
+      <>
+        <WorldContentView
+          entity={entity}
+          onBack={() => setSub({ kind: "overview" })}
+          onEdit={() => editEntity(entity)}
+          onOpenProfile={onOpenProfile}
+          onOpenQRCode={onOpenQRCode}
+          onOpenSettings={onOpenSettings}
+          onOpenHelp={onOpenHelp}
+        />
+        {editors}
+      </>
     );
   }
 
@@ -195,6 +228,13 @@ export default function WorldScreen({
 
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-lg mx-auto space-y-6">
+          {/* Nimmt der Speicher einen gespeicherten Filter oder eine Liste nicht
+              an, steht das auch hier — der Editor schließt auf die Übersicht. */}
+          <StorageFailureNotice
+            keys={WORLD_STORAGE_KEYS}
+            title={t("world.storageFullTitle")}
+            fullBody={t("world.storageFullBody")}
+          />
           {/* Hinweis-Karte, wenn weder Filter noch eigene Listen existieren.
               Die eingebauten Listen (Für später, Meine Häuser) bleiben darunter
               immer erreichbar — die Sektionen werden nicht ersetzt. */}
@@ -340,15 +380,7 @@ export default function WorldScreen({
         </div>
       </CenteredDialog>
 
-      {filterEditor && (
-        <WorldFilterEditor
-          filter={filterEditor}
-          onClose={() => setFilterEditor(null)}
-        />
-      )}
-      {listEditor && (
-        <WorldListEditor list={listEditor} onClose={() => setListEditor(null)} />
-      )}
+      {editors}
     </div>
   );
 }

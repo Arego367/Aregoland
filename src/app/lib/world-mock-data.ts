@@ -194,13 +194,17 @@ export const WORLD_MOCK_ITEMS: WorldContentItem[] = [
     publishedAt: "2026-05-25T09:30:00+02:00",
     category: "children",
     contentType: "video",
-    fsk: 6,
+    // FSK 0: der einzige Eintrag ohne Altersstufe — damit der Verwalter-Modus
+    // „begrenzt" (Obergrenze 0) etwas zeigt und nicht aussieht wie „aus".
+    fsk: 0,
     keywords: ["kinder", "wissen"],
   },
   {
     id: "ard-zdf:kulturzeit-2026-05-25",
     source: "ard-zdf",
     broadcaster: "3sat",
+    showId: "kulturzeit",
+    showName: "Kulturzeit",
     title: "Kulturzeit",
     description: "Kultur-Magazin mit Reportagen aus Film, Buch und Theater.",
     durationSec: 40 * 60,

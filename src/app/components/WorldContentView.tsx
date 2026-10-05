@@ -1,5 +1,5 @@
 import { appLocale } from "@/app/lib/clock-format";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { BookmarkPlus, Eye, EyeOff, Plus, Check, ChevronDown } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
@@ -13,11 +13,11 @@ import { CenteredDialog, DialogTitle } from "./ui/AppDialog";
 import {
   addItemToList,
   findForLaterList,
-  isSeen,
   listLists,
   loadWorldSettings,
   markSeen,
   removeItemFromList,
+  seenIdSet,
   unmarkSeen,
 } from "@/app/lib/world-storage";
 import {
@@ -58,19 +58,34 @@ export default function WorldContentView({
   const { t } = useTranslation();
   const [items, setItems] = useState<WorldContentItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadToken, setReloadToken] = useState(0);
+  // Wie viele Einträge einer Liste die Quelle nicht (mehr) liefert — nicht mehr
+  // im Angebot oder über der Altersstufe. Sie bleiben in der Liste stehen (ein
+  // anderes Gerät, eine spätere Stufe kann sie zeigen), aber die Zahl auf der
+  // Übersicht soll hier nicht unerklärt größer sein als was zu sehen ist.
+  const [unavailable, setUnavailable] = useState(0);
   const [pickListItem, setPickListItem] = useState<WorldContentItem | null>(null);
   const [seenVersion, setSeenVersion] = useState(0);
+  // Für welche Entität schon einmal geladen wurde. Ändert sich nur ihr Stand
+  // (Eintrag entfernt, „Für später" in der Für-später-Ansicht), bleiben die
+  // bisherigen Inhalte stehen, bis die neuen da sind — kein „Wird geladen …"
+  // dazwischen, kein Sprung der Scroll-Position.
+  const loadedFor = useRef<string | null>(null);
 
   // Items entweder aus dem Adapter (Filter) oder aus der Listen-Item-Liste laden.
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    if (loadedFor.current !== entity.id) setLoading(true);
+    setLoadFailed(false);
     (async () => {
       try {
         if (entity.kind === "filter") {
           const source = createContentSource(entity.source);
           const feed = await source.fetchFeed(entity);
-          if (!cancelled) setItems(feed);
+          if (cancelled) return;
+          setItems(feed);
+          setUnavailable(0);
         } else {
           // Liste: für jede gespeicherte ID das Item aus dem Adapter holen.
           // Pragmatischer Mock — alle Adapter heute sind ardZdf, keine Auswahl.
@@ -78,8 +93,18 @@ export default function WorldContentView({
           const fetched = await Promise.all(
             entity.itemIds.map((id) => source.fetchItem(id)),
           );
-          if (!cancelled) setItems(fetched.filter((i): i is WorldContentItem => i !== null));
+          if (cancelled) return;
+          const found = fetched.filter((i): i is WorldContentItem => i !== null);
+          setItems(found);
+          setUnavailable(entity.builtin === "myHouses" ? 0 : fetched.length - found.length);
         }
+        loadedFor.current = entity.id;
+      } catch (err) {
+        if (cancelled) return;
+        console.warn("[world] load failed", err);
+        setItems([]);
+        setLoadFailed(true);
+        loadedFor.current = null;
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -87,7 +112,7 @@ export default function WorldContentView({
     return () => {
       cancelled = true;
     };
-  }, [entity]);
+  }, [entity, reloadToken]);
 
   useEffect(() => {
     // seenVersion-Bump erzwingt das Neurechnen von `sortedFiltered` (das
@@ -110,6 +135,13 @@ export default function WorldContentView({
     return loadWorldSettings().displayMode;
   }, [entity]);
 
+  // Die gesehenen IDs EINMAL je Darstellung lesen, nicht je Item und Knopf.
+  const seenIds = useMemo(
+    () => seenIdSet(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [seenVersion],
+  );
+
   const sortedFiltered = useMemo(() => {
     let result = items.slice();
     // Harte Kinderschutz-Schranke: der Konto-FSK ist die Obergrenze für ALLE
@@ -119,7 +151,7 @@ export default function WorldContentView({
     const fskCap = accountWorldFskCap();
     result = result.filter((i) => i.fsk <= fskCap);
     if (entity.hideSeen) {
-      result = result.filter((i) => !isSeen(i.id));
+      result = result.filter((i) => !seenIds.has(i.id));
     }
     if (entity.kind === "list" && entity.contentTypes.length > 0) {
       result = result.filter((i) => entity.contentTypes.includes(i.contentType));
@@ -127,12 +159,14 @@ export default function WorldContentView({
     return sortItems(result, entity.sort);
     // seenVersion zwingt das Memo zum Neurechnen wenn ein Gesehen-Status umschlägt.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, entity, seenVersion]);
+  }, [items, entity, seenVersion, seenIds]);
 
+  // Was hier nicht abgelegt wurde, geht auch nicht an die anderen Geräte
+  // (1409g) — die Speicher-Meldung oben sagt es dem Menschen.
   const handleForLater = (item: WorldContentItem) => {
     const forLater = findForLaterList();
     const next = addItemToList(forLater.id, item.id);
-    if (next) broadcastListUpsert(next, "update");
+    if (next) broadcastListUpsert(next);
   };
 
   const handleAddToList = (item: WorldContentItem) => {
@@ -140,20 +174,19 @@ export default function WorldContentView({
   };
 
   const handleMarkSeen = (item: WorldContentItem) => {
-    const now = new Date().toISOString();
-    if (isSeen(item.id)) {
-      unmarkSeen(item.id);
-      broadcastSeenRemove(item.id);
+    if (seenIds.has(item.id)) {
+      if (unmarkSeen(item.id)) broadcastSeenRemove(item.id);
     } else {
-      markSeen(item.id);
-      broadcastSeenAdd({ itemId: item.id, seenAt: now, updatedAt: now });
+      // Gesendet wird genau der abgelegte Vermerk — ein Stempel, nicht zwei.
+      const record = markSeen(item.id);
+      if (record) broadcastSeenAdd(record);
     }
   };
 
   const handleRemoveFromList = (item: WorldContentItem) => {
     if (entity.kind !== "list") return;
     const next = removeItemFromList(entity.id, item.id);
-    if (next) broadcastListUpsert(next, "update");
+    if (next) broadcastListUpsert(next);
   };
 
   return (
@@ -198,13 +231,26 @@ export default function WorldContentView({
             fullBody={t("world.storageFullBody")}
             className="mb-3"
           />
+          {unavailable > 0 && !loading && !loadFailed && (
+            <p className="text-xs text-fg-muted mb-3">
+              {t("world.listUnavailable", { count: unavailable })}
+            </p>
+          )}
           {loading ? (
             <p className="text-sm text-fg-muted text-center py-8">{t("world.loading")}</p>
+          ) : loadFailed ? (
+            <SettingsCard padding="xl" className="text-center mt-4 space-y-3">
+              <p className="text-sm text-fg-muted">{t("world.loadFailed")}</p>
+              <Button variant="secondary" onClick={() => setReloadToken((n) => n + 1)}>
+                {t("common.retry")}
+              </Button>
+            </SettingsCard>
           ) : sortedFiltered.length === 0 ? (
             <EmptyView entity={entity} t={t} />
           ) : (
             <ContentList
               items={sortedFiltered}
+              seenIds={seenIds}
               displayMode={displayMode}
               entity={entity}
               onForLater={handleForLater}
@@ -294,6 +340,7 @@ function EmptyView({
 
 interface ContentListProps {
   items: WorldContentItem[];
+  seenIds: Set<string>;
   displayMode: WorldDisplayMode;
   entity: WorldEntity;
   onForLater: (item: WorldContentItem) => void;
@@ -304,6 +351,7 @@ interface ContentListProps {
 
 function ContentList({
   items,
+  seenIds,
   displayMode,
   onForLater,
   onAddToList,
@@ -317,6 +365,7 @@ function ContentList({
           <ContentCardItem
             key={item.id}
             item={item}
+            seen={seenIds.has(item.id)}
             compact
             onForLater={onForLater}
             onAddToList={onAddToList}
@@ -334,6 +383,7 @@ function ContentList({
           <ContentRowItem
             key={item.id}
             item={item}
+            seen={seenIds.has(item.id)}
             slim={displayMode === "list"}
             onForLater={onForLater}
             onAddToList={onAddToList}
@@ -351,6 +401,7 @@ function ContentList({
         <ContentCardItem
           key={item.id}
           item={item}
+          seen={seenIds.has(item.id)}
           onForLater={onForLater}
           onAddToList={onAddToList}
           onMarkSeen={onMarkSeen}
@@ -363,6 +414,7 @@ function ContentList({
 
 interface ContentItemProps {
   item: WorldContentItem;
+  seen: boolean;
   compact?: boolean;
   slim?: boolean;
   onForLater: (item: WorldContentItem) => void;
@@ -373,13 +425,13 @@ interface ContentItemProps {
 
 function ContentCardItem({
   item,
+  seen,
   compact,
   onForLater,
   onAddToList,
   onMarkSeen,
   onRemoveFromList,
 }: ContentItemProps) {
-  const seen = isSeen(item.id);
   const { t } = useTranslation();
   return (
     <article
@@ -395,7 +447,7 @@ function ContentCardItem({
           {item.showName && <span aria-hidden="true">·</span>}
           {item.showName && <span>{item.showName}</span>}
           <span aria-hidden="true">·</span>
-          <span>{formatDuration(item.durationSec)}</span>
+          <span>{formatDuration(item.durationSec, appLocale())}</span>
         </div>
         <h3 className={`${compact ? "text-sm" : "text-base"} font-bold text-fg leading-snug`}>
           {item.title}
@@ -413,6 +465,7 @@ function ContentCardItem({
       </div>
       <ItemActions
         item={item}
+        seen={seen}
         onForLater={onForLater}
         onAddToList={onAddToList}
         onMarkSeen={onMarkSeen}
@@ -424,13 +477,13 @@ function ContentCardItem({
 
 function ContentRowItem({
   item,
+  seen,
   slim,
   onForLater,
   onAddToList,
   onMarkSeen,
   onRemoveFromList,
 }: ContentItemProps) {
-  const seen = isSeen(item.id);
   const { t } = useTranslation();
   return (
     <div
@@ -443,7 +496,7 @@ function ContentRowItem({
           <div className="flex items-center gap-1.5 text-[11px] text-fg-muted truncate">
             <span className="text-accent font-medium">{broadcasterLabel(item.broadcaster)}</span>
             <span aria-hidden="true">·</span>
-            <span>{formatDuration(item.durationSec)}</span>
+            <span>{formatDuration(item.durationSec, appLocale())}</span>
             <span aria-hidden="true">·</span>
             <span>{formatRelativeTime(item.publishedAt, t)}</span>
           </div>
@@ -451,6 +504,7 @@ function ContentRowItem({
         </div>
         <ItemActions
           item={item}
+          seen={seen}
           iconsOnly
           onForLater={onForLater}
           onAddToList={onAddToList}
@@ -485,6 +539,7 @@ function ContentRowItem({
  */
 function ItemActions({
   item,
+  seen,
   iconsOnly,
   onForLater,
   onAddToList,
@@ -492,7 +547,6 @@ function ItemActions({
   onRemoveFromList,
 }: ContentItemProps & { iconsOnly?: boolean }) {
   const { t } = useTranslation();
-  const seen = isSeen(item.id);
 
   const seenLabel = seen ? t("world.actionMarkUnseen") : t("world.actionMarkSeen");
   const SeenIcon = seen ? EyeOff : Eye;
@@ -607,7 +661,7 @@ function PickListSheet({
 
   const addToList = (list: WorldList) => {
     const next = addItemToList(list.id, item.id);
-    if (next) broadcastListUpsert(next, "update");
+    if (next) broadcastListUpsert(next);
     onClose();
   };
 
@@ -666,19 +720,35 @@ function PickListSheet({
         </div>
       </CenteredDialog>
       {creating && (
-        <WorldListEditor list={creating} onClose={() => setCreating(null)} />
+        <WorldListEditor
+          list={creating}
+          onClose={(saved) => {
+            setCreating(null);
+            // Gespeichert heisst: der Inhalt liegt schon in der neuen Liste —
+            // die Auswahl dahinter hat nichts mehr zu tun.
+            if (saved) onClose();
+          }}
+        />
       )}
     </>
   );
 }
 
-function formatDuration(seconds: number): string {
-  if (seconds < 60) return `${seconds}s`;
+/**
+ * Dauer in der Sprache der App — die Einheiten kommen aus `Intl` (Kurzform,
+ * z.B. „15 Min." / „15 min" / „1 Std., 30 Min."), nicht als deutsche Wörter
+ * aus dem Code.
+ */
+function formatDuration(seconds: number, locale: string): string {
+  const unit = (value: number, u: "second" | "minute" | "hour") =>
+    new Intl.NumberFormat(locale, { style: "unit", unit: u, unitDisplay: "short" }).format(value);
+  if (seconds < 60) return unit(seconds, "second");
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} Min`;
+  if (minutes < 60) return unit(minutes, "minute");
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  return m === 0 ? `${h} Std` : `${h} Std ${m} Min`;
+  if (m === 0) return unit(h, "hour");
+  return new Intl.ListFormat(locale, { style: "narrow", type: "unit" }).format([unit(h, "hour"), unit(m, "minute")]);
 }
 
 function formatRelativeTime(iso: string, t: (key: string, opts?: Record<string, unknown>) => string): string {

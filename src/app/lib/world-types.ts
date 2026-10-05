@@ -80,15 +80,24 @@ export interface WorldList {
   icon: string;
   /** Kachel-Farbe — ein Ton der Icon-Palette (0.1.2/0.1.42). */
   tone: PaletteTone;
-  /** Wenn gesetzt: eingebaute Liste, nicht löschbar/umbenennbar (heute nur `forLater`). */
+  /** Wenn gesetzt: eingebaute Liste (`forLater` oder `myHouses`), nicht löschbar/umbenennbar. */
   builtin?: WorldBuiltinId;
   sort: WorldSortMode;
   /** Inhalts-Typ-Filter. Leer = alle. */
   contentTypes: WorldContentType[];
   hideSeen: boolean;
   displayMode?: WorldDisplayMode;
-  /** Item-IDs aus der Quelle (z.B. ARD/ZDF-Mediathek). Reihenfolge = Einfügereihenfolge. */
+  /** Item-IDs aus der Quelle (z.B. ARD/ZDF-Mediathek). Neueste zuerst. */
   itemIds: string[];
+  /**
+   * Je Eintrag, wann er (zuletzt) hinzukam — und je entferntem Eintrag, wann er
+   * entfernt wurde (180 Tage lang). Damit führt der Geräte-Abgleich zwei Stände
+   * derselben Liste Eintrag für Eintrag zusammen, statt einen ganzen Stand zu
+   * verwerfen (world-storage `mergeListItems`). Fehlt beides (älterer App-Stand),
+   * gilt `updatedAt` als Zeitpunkt der Einträge.
+   */
+  itemAddedAt?: Record<string, string>;
+  itemRemovedAt?: Record<string, string>;
   createdAt: string;
   updatedAt: string;
 }
