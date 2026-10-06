@@ -48,6 +48,7 @@ const MEMBER = 'devMember';
 const ME = 'devMe';
 const STRANGER = 'devStranger';
 const GONE = 'devGone';
+const WRITER = 'devWriter';
 
 async function keyPair() {
   const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
@@ -66,7 +67,7 @@ const member = (deviceId, role) => ({ deviceId, displayName: deviceId, role, rol
 store.set('aregoland_spaces', JSON.stringify([
   {
     id: SPACE, name: 'Gates', founderId: FOUNDER, createdAt: '2026-01-01T00:00:00.000Z',
-    members: [member(FOUNDER, 'founder'), member(ADMIN, 'admin'), member(MEMBER, 'member'), member(ME, 'member')],
+    members: [member(FOUNDER, 'founder'), member(ADMIN, 'admin'), member(MEMBER, 'member'), member(ME, 'member'), member(WRITER, 'trainer')],
     channels: [], rooms: [{ id: 'room1', name: 'R', cloudFolderId: 'roomFolder', channels: [] }],
   },
   {
@@ -189,7 +190,10 @@ console.log('\n── Room cloud gate ──');
 {
   internalSaveSpaceRecord('folder', { spaceId: SPACE, id: 'plain', updatedAt: new Date().toISOString(), parentFolderId: null, name: 'P' });
   ok(evaluateRoomCloudAccess(SPACE, 'plain', 'upload', STRANGER).allowed === false, 'a non-member is refused on a room-less folder');
-  ok(evaluateRoomCloudAccess(SPACE, 'plain', 'upload', MEMBER).allowed === true, 'a member may use a room-less folder');
+  // A plain member holds the default role `guest` (legacy `member` maps to it).
+  ok(evaluateRoomCloudAccess(SPACE, 'plain', 'see', MEMBER).allowed === true, 'a guest may read a room-less folder');
+  ok(evaluateRoomCloudAccess(SPACE, 'plain', 'upload', MEMBER).allowed === false, '2949r: a guest may not upload into a room-less folder');
+  ok(evaluateRoomCloudAccess(SPACE, 'plain', 'upload', WRITER).allowed === true, 'a member with a custom role may');
   ok(evaluateRoomCloudAccess(SPACE, 'unknownFolder', 'see', MEMBER).reason === 'unknown-folder', 'an unknown folder is refused (fail-closed)');
   store.set('aregoland_space_room_rights', JSON.stringify([
     { spaceId: SPACE, id: `room1:${GONE}`, updatedAt: '2026-01-01T00:00:00.000Z', roomId: 'room1', memberDeviceId: GONE, canSee: true, canUpload: true, canDelete: true },
@@ -208,6 +212,63 @@ ok(isRelayUploadKeyForSpace(SPACE, `space-downloads/${SPACE}/e1.c3`), 'own downl
 ok(!isRelayUploadKeyForSpace(SPACE, `space-cloud/${OTHER}/file-1`), 'another house\'s key refused');
 ok(!isRelayUploadKeyForSpace(SPACE, `cloud/user/file-1`), 'a personal cloud key refused');
 ok(!isRelayUploadKeyForSpace(SPACE, `space-cloud/${SPACE}/../../etc`), '`..` refused');
+
+console.log('\n── 2949r: role matrix of the room-less area ──');
+{
+  const { mayDeviceWriteIndexRecord, mayDeviceDeleteIndexRecord } = await import('../src/app/lib/space-room-cloud.ts');
+  const now = Date.now();
+  const iso = new Date(now - 1000).toISOString();
+  const file = (id, createdBy, extra = {}) => ({
+    spaceId: SPACE, id, updatedAt: iso, folderId: 'plain', name: id, mimeType: 'x', sizeBytes: 1,
+    storageProvider: 'custom-s3', storageKey: `space-cloud/${SPACE}/${id}`, createdByDeviceId: createdBy, createdAt: iso,
+    mlsEpoch: null, folderKeyId: null, deletableAfter: null, recipientDeviceId: null, recipientUserFileId: null,
+    recipientReceivedAt: null, deletedAt: null, retentionMode: null, retentionValue: null, ...extra,
+  });
+  const write = (record, signer) => mayDeviceWriteIndexRecord({ spaceId: SPACE, kind: 'file', record, signerDeviceId: signer, at: now, now });
+  const del = (recordId, signer, kind = 'file') => mayDeviceDeleteIndexRecord({ spaceId: SPACE, kind, recordId, claimedRoomId: null, signerDeviceId: signer, at: now, now });
+  ok(write(file('g1', MEMBER), MEMBER) === 'deny', 'a guest cannot add a file to a room-less folder');
+  ok(write(file('w1', WRITER), WRITER) === 'allow', 'a writer adds his own file');
+  ok(write(file('w2', ADMIN), WRITER) === 'deny', 'a writer cannot file a new entry under somebody else');
+  internalSaveSpaceRecord('file', file('adminFile', ADMIN));
+  internalSaveSpaceRecord('file', file('writerFile', WRITER));
+  ok(write({ ...file('adminFile', ADMIN), name: 'renamed', updatedAt: new Date(now).toISOString() }, WRITER) === 'allow',
+    'a writer may rename somebody else\'s file');
+  ok(write({ ...file('adminFile', ADMIN), deletedAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() }, WRITER) === 'deny',
+    'a writer cannot move somebody else\'s file to the trash');
+  ok(write({ ...file('adminFile', WRITER), updatedAt: new Date(now).toISOString() }, WRITER) === 'deny',
+    'a writer cannot take over the creator of somebody else\'s file');
+  ok(write({ ...file('writerFile', WRITER), deletedAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() }, WRITER) === 'allow',
+    'a writer trashes his own file');
+  ok(write({ ...file('writerFile', WRITER), deletedAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() }, ADMIN) === 'allow',
+    'an admin trashes anybody\'s file');
+  ok(del('adminFile', WRITER) === false, 'a writer cannot delete somebody else\'s file');
+  ok(del('writerFile', WRITER) === true, 'a writer deletes his own file');
+  ok(del('writerFile', MEMBER) === false, 'a guest deletes nothing');
+  ok(del('adminFile', ADMIN) === true, 'an admin deletes anything');
+  ok(del('neverSeen', WRITER) === false, 'an unknown entry with no room claimed is not pre-blocked by a writer');
+}
+
+console.log('\n── 2949r: stamps, room cloud folder merge ──');
+{
+  const { stampUpdatedAt } = await import('../src/app/lib/space-cloud-index-sync.ts');
+  const ahead = new Date(Date.now() + 60_000).toISOString();
+  const re = stampUpdatedAt({ id: 'x', updatedAt: ahead, writeProof: { sig: 'old' } });
+  ok(re.updatedAt > ahead, 'a re-stamp lands after the old stamp even with a slow clock');
+  ok(!('writeProof' in re), 'a re-stamp drops the stale write proof');
+  const far = stampUpdatedAt({ id: 'x', updatedAt: '2999-01-01T00:00:00.000Z' });
+  ok(Date.parse(far.updatedAt) <= Date.now() + 5 * 60_000 + 1000, 'a far-future old stamp is followed only up to the tolerance');
+
+  const { mergeSpaceRooms } = await import('../src/app/lib/spaces-domain.ts');
+  const base = { id: 'r', spaceId: SPACE, name: 'R', memberIds: [], channels: [], createdAt: '2026-01-01T00:00:00.000Z' };
+  const set = { ...base, cloudFolderId: 'f1', cloudFolderSetAt: '2026-02-01T00:00:00.000Z' };
+  const unset = { ...base, cloudFolderSetAt: '2026-03-01T00:00:00.000Z' };
+  ok(mergeSpaceRooms([set], [unset])[0].cloudFolderId === undefined, 'a newer unset reaches the other devices');
+  ok(mergeSpaceRooms([unset], [set])[0].cloudFolderId === undefined, 'an older set does not bring it back');
+  const a = { ...base, cloudFolderId: 'fa', cloudFolderSetAt: '2026-04-01T00:00:00.000Z' };
+  const b = { ...base, cloudFolderId: 'fb', cloudFolderSetAt: '2026-04-01T00:00:00.000Z' };
+  ok(mergeSpaceRooms([a], [b])[0].cloudFolderId === mergeSpaceRooms([b], [a])[0].cloudFolderId, 'equal stamps converge on one value');
+  ok(mergeSpaceRooms([base], [{ ...base, cloudFolderId: 'legacy' }])[0].cloudFolderId === 'legacy', 'without stamps the old rule holds');
+}
 
 console.log(failed ? `\n${failed} failed` : '\nall green');
 process.exit(failed ? 1 : 0);

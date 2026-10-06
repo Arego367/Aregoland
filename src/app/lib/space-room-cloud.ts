@@ -24,7 +24,7 @@
  */
 
 import { loadIdentity } from "@/app/auth/identity";
-import { loadSpaces, saveSpaces, type Room, memberHasDevice } from "@/app/lib/spaces-domain";
+import { loadSpaces, saveSpaces, type Room, type Space, memberHasDevice, memberRoleList } from "@/app/lib/spaces-domain";
 import { isSpaceMemberDevice } from "@/app/lib/space-member-gate";
 import {
   readSpaceRecord,
@@ -71,7 +71,8 @@ export function setRoomCloudFolder(
   const current = rooms[ri].cloudFolderId ?? null;
   if (current === (folderId ?? null)) return false;
   const nextRooms = rooms.slice();
-  nextRooms[ri] = { ...nextRooms[ri], cloudFolderId: folderId ?? undefined };
+  // 2949r: stamped, so the change — an unset too — wins the merge everywhere.
+  nextRooms[ri] = { ...nextRooms[ri], cloudFolderId: folderId ?? undefined, cloudFolderSetAt: new Date().toISOString() };
   spaces[si] = { ...spaces[si], rooms: nextRooms };
   saveSpaces(spaces);
   return true;
@@ -131,6 +132,37 @@ export function resolveRoomForFolderStrict(
     cur = parentOf.get(cur) ?? null;
   }
   return { known: true, roomId: null };   // bis zur Wurzel gelaufen, kein Raum darauf
+}
+
+// ── Rollen-Raster des raumlosen Bereichs (2949r) ─────────────────────────────
+//
+// Ein Ordner ohne Raum hat kein Häkchen-Raster; dort gilt das Rollen-Raster der
+// Haus-Wolke (Card 10.7): Gründer und Admin alles, Gast nur lesen, jede andere
+// Rolle schreibt, ändert aber am Papierkorb und am Löschen nur EIGENE Einträge.
+// Bis 2949r stand das nur in der Oberfläche — jeder Empfänger nahm von jedem
+// Mitglied alles an.
+
+type RoomlessRole = 'admin' | 'writer' | 'guest';
+
+function roomlessRole(space: Space, deviceId: string): RoomlessRole | null {
+  const member = (space.members ?? []).find((m) => memberHasDevice(m, deviceId));
+  if (!member) return null;
+  const roles = memberRoleList(member);
+  if (roles.includes('founder') || roles.includes('admin')) return 'admin';
+  if (roles.length > 0 && roles.every((r) => r === 'guest')) return 'guest';
+  return 'writer';
+}
+
+/** Was `createdBy` made by the same member as `deviceId` (any of their devices)? */
+function isOwnEntry(space: Space, deviceId: string, createdBy: unknown): boolean {
+  if (typeof createdBy !== 'string' || !createdBy) return false;
+  if (createdBy === deviceId) return true;
+  const member = (space.members ?? []).find((m) => memberHasDevice(m, deviceId));
+  return !!member && memberHasDevice(member, createdBy);
+}
+
+function createdByOf(record: unknown): unknown {
+  return record && typeof record === 'object' ? (record as { createdByDeviceId?: unknown }).createdByDeviceId : undefined;
 }
 
 // ── 2) Brücken-Durchsetzung ───────────────────────────────────────────────────
@@ -209,11 +241,39 @@ export function evaluateRoomCloudAccess(
     return { allowed: true, reason: 'no-room', roomId: null };
   }
   if (!area.roomId) {
+    // 2949r: a guest only reads in the room-less cloud folders. The house's
+    // attachment storage is not one of them: every member files attachments.
+    const space = loadSpaces().find((s) => s.id === spaceId);
+    if (op !== 'see' && space && folderId !== space.attachmentCloudFolder?.folderId
+      && roomlessRole(space, requester) === 'guest') {
+      return { allowed: false, reason: 'denied', roomId: null };
+    }
     return { allowed: true, reason: 'no-room', roomId: null };
   }
   const rights = getMemberRoomRights(spaceId, area.roomId, requester);
   const allowed = !!rights && opGranted(rights, op);
   return { allowed, reason: allowed ? 'granted' : 'denied', roomId: area.roomId };
+}
+
+/**
+ * Dieselbe Staffel für einen RAUM statt einen Ordner (2949r): ein Eintrag des
+ * Download-Bereichs hängt an einem Raum, nicht an einem Ordner. Die Brücke prüft
+ * damit, ob ein Mitglied die Bytes eines bestehenden Download-Eintrags
+ * überschreiben darf.
+ */
+export function evaluateRoomAccess(
+  spaceId: string,
+  roomId: string,
+  op: RoomCloudOp,
+  requesterDeviceId?: string | null,
+): boolean {
+  const me = loadIdentity()?.deviceId ?? '';
+  const requester = (requesterDeviceId ?? '').trim();
+  if (!requester || requester === me) return true;
+  if (!isSpaceMemberDevice(spaceId, requester)) return false;
+  if (listBridgeDeviceIds(spaceId).includes(requester)) return true;
+  const rights = getMemberRoomRights(spaceId, roomId, requester);
+  return !!rights && opGranted(rights, op);
 }
 
 // ── 3) Wer darf einen Index-Eintrag löschen (944b) ────────────────────────────
@@ -410,7 +470,20 @@ export function mayDeviceDeleteIndexRecord(args: {
   // behauptet auch keinen —, gibt es nichts, wogegen zu prüfen wäre. Dann darf
   // ein blosses Mitglied ihn nicht abräumen; sonst genügte eine erfundene Id,
   // um ein künftig eintreffendes Angebot des Hauses vorbeugend zu versperren.
-  if (!roomId) return args.kind !== 'download';
+  if (!roomId) {
+    if (args.kind === 'download') return false;
+    // 2949r: the role matrix of the room-less area. A guest deletes nothing; a
+    // writer only own entries (a tag belongs to whoever edits the file's tags).
+    // An entry this device does not know cannot be checked for its owner — a
+    // writer's delete of it is refused instead of pre-blocking whatever arrives
+    // under that id; once the entry is here, the next delivery of the proof
+    // (snapshot) passes.
+    const role = roomlessRole(space, signer);
+    if (role === 'admin') return true;
+    if (role !== 'writer' || !area.known) return false;
+    if (args.kind === 'fileTag') return true;
+    return isOwnEntry(space, signer, createdByOf(readSpaceRecord(args.kind, args.recordId)));
+  }
   return getMemberRoomRights(args.spaceId, roomId, signer)?.canDelete === true;
 }
 
@@ -605,13 +678,17 @@ export function mayDeviceWriteIndexRecord(args: {
     // Erneutes Verteilen des eigenen, noch offenen Antrags (Offline-Nachlauf).
     return local.requestedByDeviceId === signer && local.status === 'pending' ? 'allow' : 'deny';
   }
+  // 2949r: kein Raum → das Rollen-Raster (Gast liest nur), nicht mehr „frei".
+  const role = roomlessRole(space, signer);
   const mayIn = (area: IndexRecordArea): IndexWriteVerdict => {
     if (!area.known) return 'unresolved';
-    if (!area.roomId) return 'allow';   // kein Raum → kein Gate (wie an der Brücke)
+    if (!area.roomId) return role === 'guest' ? 'deny' : 'allow';
     return getMemberRoomRights(args.spaceId, area.roomId, signer)?.canUpload === true ? 'allow' : 'deny';
   };
-  const target = mayIn(areaForIncomingRecord(args.spaceId, args.kind, args.record));
+  const targetArea = areaForIncomingRecord(args.spaceId, args.kind, args.record);
+  const target = mayIn(targetArea);
   if (target !== 'allow') return target;
+  const incomingOwner = createdByOf(args.record);
   // Liegt der Eintrag hier schon, ist das Schreiben auch ein Eingriff an seinem
   // JETZIGEN Platz — dort muss der Urheber ebenfalls dürfen. Ein Raum-Ordner
   // zählt auch dann als „liegt hier", wenn wir seinen Ordner-Datensatz noch
@@ -621,8 +698,24 @@ export function mayDeviceWriteIndexRecord(args: {
   const isRoomFolder = args.kind === 'folder'
     && (space.rooms ?? []).some((r) => r.cloudFolderId === args.record.id);
   const local = readSpaceRecord(args.kind, args.record.id);
-  if (!isRoomFolder && (!local || local.spaceId !== args.spaceId)) return 'allow';
-  return mayIn(resolveRoomForIndexRecord(args.spaceId, args.kind, args.record.id));
+  if (!isRoomFolder && (!local || local.spaceId !== args.spaceId)) {
+    // A writer's new folder or file in the room-less area names him as its
+    // creator — otherwise he could file it under someone else (and "delete own"
+    // means nothing). An archived version keeps its content's original author.
+    if (role === 'writer' && !targetArea.roomId && (args.kind === 'folder' || args.kind === 'file')
+      && !isOwnEntry(space, signer, incomingOwner)) return 'deny';
+    return 'allow';
+  }
+  const currentArea = resolveRoomForIndexRecord(args.spaceId, args.kind, args.record.id);
+  const current = mayIn(currentArea);
+  if (current !== 'allow' || role !== 'writer' || currentArea.roomId || targetArea.roomId) return current;
+  // Room-less on both ends, a writer: the creator stays, and the trash of
+  // somebody else's file (in or out) is not his to touch.
+  if (local && createdByOf(local) !== incomingOwner) return 'deny';
+  if (local && args.kind === 'file'
+    && ((local as SpaceIndexFileRecord).deletedAt ?? null) !== ((args.record as SpaceIndexFileRecord).deletedAt ?? null)
+    && !isOwnEntry(space, signer, createdByOf(local))) return 'deny';
+  return 'allow';
 }
 
 /** Fehler, den die Brücke wirft, wenn die Raum-Rechte eine Operation verbieten. */

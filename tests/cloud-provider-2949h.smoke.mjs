@@ -66,6 +66,12 @@ await test("providerUrlProblem: schemes and cleartext passwords", () => {
   assert.equal(url.providerUrlProblem("webdav", "http://192.168.1.10/dav"), null);
   assert.equal(url.providerUrlProblem("nextcloud", "http://nas.local"), null);
   assert.equal(url.providerUrlProblem("nextcloud", "http://raspberrypi"), null);
+  // 2949aa: CGNAT/Tailscale and private-only names count as home network.
+  assert.equal(url.providerUrlProblem("webdav", "http://100.101.102.103/dav"), null);
+  assert.equal(url.providerUrlProblem("webdav", "http://100.128.0.1/dav"), url.URL_INSECURE_HTTP);
+  assert.equal(url.providerUrlProblem("webdav", "http://nas.tail1234.ts.net/dav"), null);
+  assert.equal(url.providerUrlProblem("nextcloud", "http://nas.home"), null);
+  assert.equal(url.providerUrlProblem("nextcloud", "http://cloud.internal"), null);
   assert.equal(url.providerUrlProblem("custom-s3", "http://s3.example.org"), null); // SigV4, no password on the wire
   assert.equal(url.providerUrlProblem("webdav", "dav.example.org"), null); // becomes https
   assert.equal(url.providerUrlProblem("webdav", ""), null);

@@ -201,6 +201,30 @@ expect('I7: without a secret the delete reports CloudFolderDeleteIncompleteError
   { remaining: 1, secretMissing: true });
 expect('I7: …and folder + file stay', [read(FOLDERS).some((f) => f.id === 'ohne'), read(FILES).some((f) => f.id === 'fo')], [true, true]);
 
+// 2949aa: a former top folder moved under another top keeps its chain; a
+// file two levels below it still finds the chain and its bytes go.
+topWithS3('alt');
+store.set(FOLDERS, JSON.stringify([
+  ...read(FOLDERS).map((f) => (f.id === 'alt' ? { ...f, parentFolderId: 'neu' } : f)),
+  { id: 'neu', name: 'neu', parentFolderId: null, storageProvider: '', storageConfig: null, createdAt: 1, updatedAt: ts },
+  { id: 'alt-k', name: 'k', parentFolderId: 'alt', storageProvider: '', storageConfig: null, createdAt: 1, updatedAt: ts },
+  { id: 'alt-kk', name: 'kk', parentFolderId: 'alt-k', storageProvider: '', storageConfig: null, createdAt: 1, updatedAt: ts },
+]));
+addFile({ id: 'fdeep', folderId: 'alt-kk', name: 'd.jpg', storageKey: `user-cloud/${ME}/fdeep` });
+net.length = 0;
+expect('2949aa: deep file under a moved former top folder is deleted', await errorOf(() => api.deleteFolder(SK, ME, 'neu')), null);
+expect('2949aa: …its bytes went to the old chain', net.some((l) => l.startsWith('DELETE') && l.includes(`user-cloud/${ME}/fdeep`)), true);
+expect('2949aa: …and the tree is gone', read(FOLDERS).some((f) => ['neu', 'alt', 'alt-k', 'alt-kk'].includes(f.id)), false);
+
+// 2949aa: the provider left the chain after the upload — nobody can reach the
+// bytes any more; the delete must not dead-end on "secret missing".
+topWithS3('gewechselt');
+addFile({ id: 'fgone', folderId: 'gewechselt', name: 'g.jpg', storageKey: `user-cloud/${ME}/fgone`, storageProvider: 'webdav' });
+expect('2949aa: file of a provider no longer in the chain does not block the delete',
+  await errorOf(() => api.deleteFolder(SK, ME, 'gewechselt')), null);
+expect('2949aa: …folder and file are gone',
+  [read(FOLDERS).some((f) => f.id === 'gewechselt'), read(FILES).some((f) => f.id === 'fgone')], [false, false]);
+
 // ── restore into a deleted folder ───────────────────────────────────────────
 addFile({ id: 'fx', folderId: 'gibtsnicht', name: 'x.jpg', storageKey: `user-cloud/${ME}/fx`, deletedAt: ts });
 expect('restore: folder_gone is produced', await errorOf(() => api.restoreFile(SK, ME, 'fx')), 'folder_gone');

@@ -4270,7 +4270,7 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
       //
       // GEMESSEN, dass niemand sie in der Frist braucht (alle 12 Aufrufer von
       // `getSpaceFounderId` gelesen): jeder Gründer-Weg ist fail-closed
-      // (`isSpaceFounderActor`, `provenSpaceFounder`, `checkSpaceFounderSignedGet`,
+      // (`isSpaceFounderActor`, `provenSpaceFounder`,
       // `moveFounderAnchor` → `unknown_space`), `idIsSpaceInsider` fällt auf den
       // Mitglieder-Kreis, und der Abbau am Tag 60 kommt ohne sie aus. Die beiden
       // Anleger-Zweige fallen ohne Anker auf `spaceIdBindsTo` — die ist für die
@@ -5900,33 +5900,9 @@ function isSpaceFounderActor(spaceId, actorId) {
 // Brücke). Der Grant selbst lebt rein client-seitig weiter
 // (`src/app/lib/space-cloud-delegation.ts`).
 
-// 266j (Sofort-Riegel, Card 10.7 Auth): Auch die LESENDEN space-cloud-file-
-// Endpunkte (Datei-Liste, Download-URL, Papierkorb-Liste, Versions-Liste,
-// Lösch-Anträge-Liste) waren bis hier nur über den (fälschbaren)
-// x-aregoland-id-Header geschützt — jeder Aregoland-Nutzer konnte mit
-// space_id + folder_id die Datei-Liste eines fremden Hauses lesen und über
-// download-url die (bei Sub-MLS-Schwelle-Häusern unverschlüsselten) Bytes
-// ziehen. Bis die gründer-signierte Delegation (266k/266l) steht, verlangen
-// auch die Lese-Endpunkte eine Gründer-Signatur — fail-closed wie 271b. Da GET
-// keinen Body hat, reisen `signature` und `timestamp` als Query-Parameter; der
-// signierende Aktor ist der x-aregoland-id-Header und muss der Haus-Gründer
-// sein. `canonicalParts` ist der feste Präfix (ohne Aktor/Timestamp) — die
-// Funktion hängt `|<actor>|<timestamp>` an, symmetrisch zu den Setz-Routen.
-// Liefert bei Erfolg null, sonst ein {status, error}-Objekt zum Ausliefern.
-async function checkSpaceFounderSignedGet(spaceId, actorId, url, canonicalParts) {
-  const signature = url.searchParams.get('signature') || '';
-  const timestampRaw = url.searchParams.get('timestamp') || '';
-  const timestamp = Number(timestampRaw);
-  if (!signature || !timestampRaw) return { status: 401, error: 'signature_required' };
-  if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) {
-    return { status: 401, error: 'timestamp_skew' };
-  }
-  const canonical = [...canonicalParts, String(actorId), timestamp].join('|');
-  const ok = await verifyEcdsaSignature(String(actorId), String(signature), canonical);
-  if (!ok) return { status: 401, error: 'invalid_signature' };
-  if (!isSpaceFounderActor(spaceId, actorId)) return { status: 403, error: 'not_space_founder' };
-  return null;
-}
+// 266j: checkSpaceFounderSignedGet (the founder-signed read check of the
+// space-cloud-file routes) went with the routes in A6b; nothing called it any
+// more (2949aa).
 
 // Verifiziert eine rohe ECDSA-P-256-Signatur (Base64) gegen einen direkt
 // übergebenen JWK. Genutzt im /space-node/announce-Auth-Pfad (Aufgabe 1220b),

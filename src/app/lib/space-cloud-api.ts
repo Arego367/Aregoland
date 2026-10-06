@@ -10,7 +10,7 @@
  * Download-URL, Papierkorb, Versionen, Lösch-Anträge) tragen jetzt eine
  * Gründer-Signatur als Query-Parameter (`signature` + `timestamp`) — bis die
  * gründer-signierte Delegation (266k/266l) steht, kommt nur der Haus-Gründer
- * an die Datei-Pfade. Server-Gegenstück: `checkSpaceFounderSignedGet`.
+ * an die Datei-Pfade. (Die Server-Gegenstücke fielen mit A6b, 2949r.)
  *
  * Rollen-/Mitglieder-Filter läuft client-seitig (`SpacesScreen.tsx`); der
  * Server speichert keine Space-Membership.
@@ -25,6 +25,7 @@ import {
   getSpaceFolderProviderFullConfig,
   readSpaceFolderProviderSecrets,
   extractNonSecretConfig,
+  isSpaceFounderDevice,
 } from '@/app/lib/space-cloud-folder-secret-sync';
 // 524bv: Direkt-Transfer der Haus-Wolke — Eigenbau-Adapter + resumabler Motor,
 // genau wie die Nutzer-Wolke (524ay). Auf einem BRÜCKEN-Gerät (hält das Geheimnis)
@@ -1001,7 +1002,9 @@ export async function setSpaceFolderProviderChain(
   delegation?: DelegationGrant | null,
 ): Promise<SpaceFolderProviderChainResponse> {
   void signingKey;
-  void delegation;
+  // 2949r: only a bridge sets the chain — the founder (any of his devices) or a
+  // holder of a manage grant. Receivers refuse anyone else's secrets anyway.
+  if (!delegation && !isSpaceFounderDevice(spaceId, actor)) throw new Error('chain_not_allowed');
   // A6b (524cs): rein client-seitig — KEIN Server-Posting mehr (PUT /space-cloud-
   // folder/:id/providers ist gedroppt). Positionen aus dem Eingabe-Array-Index.
   // „Eigener PC"-Einträge tragen ihre Geräte-Bindung schon in der Eingabe, damit

@@ -406,10 +406,32 @@ export function isSpaceCloudIndexMessage(payload: unknown): payload is SpaceClou
 
 function nowIso(): string { return new Date().toISOString(); }
 
-/** Stempelt ein Objekt mit `updatedAt = jetzt`. */
+/**
+ * Stempelt ein Objekt mit `updatedAt = jetzt` — für einen geänderten Datensatz
+ * mindestens 1 ms nach seinem alten Stempel (2949r: eine nachgehende Uhr ließ
+ * die eigene Änderung sonst gegen den alten Stand verlieren; ein alter Stempel
+ * weit in der Zukunft zieht höchstens bis zur Uhr-Toleranz mit). Ein mitkopierter
+ * Schreib-Nachweis fällt weg: er deckt den alten Inhalt, `attachWriteProof`
+ * ersetzt keinen vorhandenen, und ein Schnappschuss trug den veralteten weiter,
+ * den jeder Empfänger verwarf.
+ */
 export function stampUpdatedAt<T extends { updatedAt?: string }>(obj: T): T {
-  return { ...obj, updatedAt: nowIso() };
+  const now = Date.now();
+  const prev = obj.updatedAt ? Date.parse(obj.updatedAt) : NaN;
+  const at = Number.isFinite(prev) ? Math.max(now, Math.min(prev + 1, now + STAMP_FUTURE_TOLERANCE_MS)) : now;
+  return { ...withoutWriteProof(obj), updatedAt: new Date(at).toISOString() };
 }
+
+/** Derselbe Datensatz ohne `writeProof`. */
+function withoutWriteProof<T>(obj: T): T {
+  if (!obj || typeof obj !== 'object' || !('writeProof' in obj)) return obj;
+  const copy = { ...obj } as T & { writeProof?: unknown };
+  delete copy.writeProof;
+  return copy;
+}
+
+/** How far ahead of the own clock a re-stamp may follow an old stamp. */
+const STAMP_FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
 
 /** Vergleicht zwei `updatedAt`-Werte. Fehlend → epoch (= verliert immer). */
 function ts(updatedAt?: string): number {
@@ -995,8 +1017,12 @@ async function applyVerifiedDeletion(
   // Gegenrichtung zum Replay-Schutz: liegt bei uns ein NEUERER Datensatz (der
   // Eintrag wurde nach der Löschung neu angelegt), darf ein — echt signierter,
   // aber alter — Nachweis ihn nicht abräumen.
-  if (localBefore && ts(localBefore.updatedAt) > at) return true;
-  internalRemoveSpaceRecord(proof.record_kind, spaceId, proof.record_id, at);
+  // 2949r: the tombstone never lies ahead of the receive time — `deleted_at` may
+  // sit up to the proof's tolerance in the future, and a tombstone there refused
+  // every later legitimate write of the record as a "resurrection".
+  const tombAt = Math.min(at, now);
+  if (localBefore && ts(localBefore.updatedAt) > tombAt) return true;
+  internalRemoveSpaceRecord(proof.record_kind, spaceId, proof.record_id, tombAt);
   storeDeletionProof(proof);
   if (proof.record_kind === 'download') {
     // Keys, grants and the bound copy of a download another device deleted

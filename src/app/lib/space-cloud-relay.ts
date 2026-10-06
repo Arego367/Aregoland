@@ -45,9 +45,9 @@ import {
 import { uploadFile, downloadFile } from '@/app/lib/cloud-transfer-engine';
 import { enterTransferGate } from '@/app/lib/transfer-gate';
 import { getUploadRateLimitBytesPerSec, getDownloadRateLimitBytesPerSec } from '@/app/lib/cloud-api';
-import { evaluateRoomCloudAccess, RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
+import { evaluateRoomCloudAccess, evaluateRoomAccess, RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
 import { isSpaceMemberDevice } from '@/app/lib/space-member-gate';
-import { readSpaceRecords, type SpaceIndexFileRecord, type SpaceIndexFileVersionRecord } from '@/app/lib/space-cloud-index-sync';
+import { readSpaceRecords, type SpaceIndexFileRecord, type SpaceIndexFileVersionRecord, type SpaceIndexDownloadRecord } from '@/app/lib/space-cloud-index-sync';
 
 // ── Parameter ────────────────────────────────────────────────────────────────
 
@@ -633,19 +633,46 @@ function bridgeCandidatesForFolder(spaceId: string, folderId: string, storageKey
 }
 
 /**
- * Sicherheits-Kern (524ca): Den ECHTEN Ordner eines Speicher-Schlüssels aus dem
+ * Sicherheits-Kern (524ca): Die ECHTEN Ordner eines Speicher-Schlüssels aus dem
  * AUTHORITATIVEN lokalen Haus-Index auflösen — NICHT dem vom Mitglied behaupteten
  * `folderId` vertrauen. Sonst könnte ein Mitglied mit Recht in Ordner A einen
  * Speicher-Schlüssel aus Ordner B nennen (folderId=A, storageKey=<B>) und das
- * Raum-Gate umgehen. Der Index (Datei-Records mit storageProvider+storageKey↔
- * folderId) wird haus-weit P2P verteilt, die Brücke hat ihn. `null` = unbekannter
- * Schlüssel (z.B. brandneuer Upload-Schlüssel, der noch nicht committed ist).
+ * Raum-Gate umgehen. Leer = unbekannter Schlüssel.
+ *
+ * ALLE Treffer — aktuelle Dateien und archivierte Versionen (eine Version liegt
+ * im Ordner ihrer Datei) —, nicht der erste: der Haus-Index hält Schlüssel nicht
+ * eindeutig, und ein zweiter, untergeschobener Datensatz in einem offenen Ordner
+ * brachte einen Download am Recht „sehen" des Raums vorbei (2949r).
  */
-function resolveFolderForStorageKey(spaceId: string, provider: string, storageKey: string): string | null {
-  for (const r of readSpaceRecords<SpaceIndexFileRecord>('file', spaceId)) {
-    if (r.storageKey === storageKey && r.storageProvider === provider) return r.folderId;
+function resolveFoldersForStorageKey(spaceId: string, provider: string, storageKey: string): string[] {
+  const files = readSpaceRecords<SpaceIndexFileRecord>('file', spaceId);
+  const folders = new Set<string>();
+  for (const r of files) {
+    if (r.storageKey === storageKey && r.storageProvider === provider) folders.add(r.folderId);
   }
-  return null;
+  for (const v of readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId)) {
+    if (v.storageKey !== storageKey || v.storageProvider !== provider) continue;
+    const parent = files.find((f) => f.id === v.fileId);
+    if (parent) folders.add(parent.folderId);
+  }
+  return [...folders];
+}
+
+/**
+ * The rooms of download-area entries whose bytes lie under this key — the key
+ * itself or one of its pieces (`<key>.c0`, `.c1`, …). The upload gate checks
+ * these too: before 2949r a member with upload right in any open folder could
+ * name a download entry's key and the bridge wrote over its bytes.
+ */
+function resolveDownloadRoomsForStorageKey(spaceId: string, storageKey: string): string[] {
+  const rooms = new Set<string>();
+  for (const r of readSpaceRecords<SpaceIndexDownloadRecord>('download', spaceId)) {
+    if (!r.storageKey) continue;
+    if (storageKey === r.storageKey || (storageKey.startsWith(`${r.storageKey}.c`) && /^\d+$/.test(storageKey.slice(r.storageKey.length + 2)))) {
+      rooms.add(r.roomId);
+    }
+  }
+  return [...rooms];
 }
 
 /**
@@ -923,11 +950,11 @@ export async function applyIncomingSpaceCloudRelay(
     for (const realFolder of resolveFoldersForStorageKeyAny(msg.space_id, msg.storageKey)) {
       uploadGateFolders.add(realFolder);
     }
-    for (const gateFolder of uploadGateFolders) {
-      if (!evaluateRoomCloudAccess(msg.space_id, gateFolder, 'upload', senderDeviceId).allowed) {
-        send(senderDeviceId, { kind: 'space-cloud-relay', space_id: msg.space_id, requestId: msg.requestId, op: 'reject', reason: 'denied' });
-        return;
-      }
+    const uploadAllowed = [...uploadGateFolders].every((f) => evaluateRoomCloudAccess(msg.space_id, f, 'upload', senderDeviceId).allowed)
+      && resolveDownloadRoomsForStorageKey(msg.space_id, msg.storageKey).every((roomId) => evaluateRoomAccess(msg.space_id, roomId, 'upload', senderDeviceId));
+    if (!uploadAllowed) {
+      send(senderDeviceId, { kind: 'space-cloud-relay', space_id: msg.space_id, requestId: msg.requestId, op: 'reject', reason: 'denied' });
+      return;
     }
     const st: BridgeInbound = {
       spaceId: msg.space_id,
@@ -980,19 +1007,15 @@ export async function applyIncomingSpaceCloudRelay(
     // Sicherheits-Kern: gegen den ECHTEN Ordner des Schlüssels prüfen (aus dem
     // Index), NICHT gegen den behaupteten folderId. Unbekannter Schlüssel = keine
     // bekannte Datei → unsupported (Mitglied fällt bis A6b auf den Server-Weg).
-    const realFolder = resolveFolderForStorageKey(msg.space_id, msg.provider, msg.storageKey);
+    const realFolders = resolveFoldersForStorageKey(msg.space_id, msg.provider, msg.storageKey);
+    // Cheap accept: Brücke (Geheimnis für einen ECHTEN Ordner) + Recht „sehen" in
+    // JEDEM echten Ordner des Schlüssels. Bytes erst auf download-go holen.
+    const realFolder = realFolders.find((f) => canServeProvider(msg.space_id, f, msg.provider));
     if (!realFolder) {
       send(senderDeviceId, { kind: 'space-cloud-relay', space_id: msg.space_id, requestId: msg.requestId, op: 'reject', reason: 'unsupported' });
       return;
     }
-    // Cheap accept: Brücke (Geheimnis für den ECHTEN Ordner) + Recht „sehen". Bytes
-    // erst auf download-go holen.
-    if (!canServeProvider(msg.space_id, realFolder, msg.provider)) {
-      send(senderDeviceId, { kind: 'space-cloud-relay', space_id: msg.space_id, requestId: msg.requestId, op: 'reject', reason: 'unsupported' });
-      return;
-    }
-    const access = evaluateRoomCloudAccess(msg.space_id, realFolder, 'see', senderDeviceId);
-    if (!access.allowed) {
+    if (!realFolders.every((f) => evaluateRoomCloudAccess(msg.space_id, f, 'see', senderDeviceId).allowed)) {
       send(senderDeviceId, { kind: 'space-cloud-relay', space_id: msg.space_id, requestId: msg.requestId, op: 'reject', reason: 'denied' });
       return;
     }

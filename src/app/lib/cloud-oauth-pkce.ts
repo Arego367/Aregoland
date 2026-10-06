@@ -308,8 +308,9 @@ export function consumePendingPkce(state: string, now: number = Date.now()): Pen
 //
 // Google leitet auf die Origin-Wurzel zurück; die App startet dann auf der
 // Startseite, nicht in der Wolke. Darum hängt die Rückkehr NICHT am Wolke-
-// Bildschirm: `handleGoogleOAuthReturn` läuft beim App-Start (und zusätzlich, wo
-// die Anbieter-Liste steht). Ergebnis geht per Ereignis an eine offene Liste und
+// Bildschirm: `handleGoogleOAuthReturn` gehört an den App-Start (der Aufruf in
+// App.tsx steht noch aus, 2949s Punkt 7); bis dahin läuft es, wo die
+// Anbieter-Liste steht. Ergebnis geht per Ereignis an eine offene Liste und
 // bleibt bis zum Abholen liegen (`takeGoogleOAuthReturn`).
 
 export type GoogleOAuthReturnResult =

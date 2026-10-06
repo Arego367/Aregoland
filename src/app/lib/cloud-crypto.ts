@@ -809,9 +809,18 @@ async function withMasterKeys<T>(keys: MasterKeySet, use: (key: CryptoKey) => Pr
  * verschlüsselte Größe — die UI zeigt die Klartext-Größe an den Upload-
  * Anzeigen, sonst sieht sie für den Nutzer komisch aus.
  */
-export function plaintextSizeFromEncrypted(encryptedSize: number): number {
-  return Math.max(0, encryptedSize - HEADER_LEN - 48 /* wrappedKey */ - IV_BYTES - 16 /* gcm tag */);
+export function plaintextSizeFromEncrypted(encryptedSize: number, uploadedAt?: number | string | null): number {
+  const v1Overhead = HEADER_LEN + 48 /* wrappedKey */ + IV_BYTES + 16 /* gcm tag */;
+  // 2949aa: WCv2 carries a second wrap (IV3 + length + 48 bytes). The size alone
+  // does not tell the layout; the upload date does — everything since WCv2 is
+  // WCv2. Unknown date → WCv1 (the older stock). Display only.
+  const at = typeof uploadedAt === 'string' ? Date.parse(uploadedAt) : uploadedAt ?? NaN;
+  const v2 = Number.isFinite(at) && (at as number) >= WCV2_SINCE_MS;
+  return Math.max(0, encryptedSize - v1Overhead - (v2 ? IV_BYTES + WRAPPED_LEN_BYTES + 48 : 0));
 }
+
+/** First day `encryptForUpload` wrote WCv2 (2949 on dev, 2026-10-05). */
+const WCV2_SINCE_MS = Date.UTC(2026, 9, 5);
 
 /**
  * 366e — Datei-/Ordner-Namen-Verschlüsselung (Grundsatz „Server sieht nur

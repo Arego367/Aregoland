@@ -1325,20 +1325,43 @@ export function topFolderIdLocal(folderId: string): string {
   return current;
 }
 
+/**
+ * The folder and every ancestor up to its top folder, nearest first. A chain is
+ * configured on a top folder; a top folder later moved under another one keeps
+ * its chain records, so its files (at any depth) still find them (2949aa).
+ */
+function folderChainIdsLocal(folderId: string): string[] {
+  const parents = effectiveParents();
+  const ids = [folderId];
+  let current = folderId;
+  while (ids.length <= parents.size) {
+    const parent = parents.get(current) ?? null;
+    if (parent === null || !parents.has(parent)) break;
+    ids.push(parent);
+    current = parent;
+  }
+  return ids;
+}
+
+/** Does any folder of this chain still name `provider` at some position? */
+function folderChainNamesProvider(folderId: string, provider: string): boolean {
+  const prefixes = folderChainIdsLocal(folderId).map((fid) => `${fid}:`);
+  return readRecords<CloudIndexProviderAccountRecord>('providerAccountRef')
+    .some((r) => r.provider === provider && prefixes.some((p) => r.id.startsWith(p)));
+}
+
 // Baut für (folderId, position, provider) einen Eigenbau-StorageAdapter aus dem
 // client-seitig gehaltenen Provider-Config (providerAccountRef-Index, gespiegelt
 // aus dem MASKIERTEN Server-Response — endpoint/bucket/accessKey/url/username)
 // plus den NUR lokal/P2P gehaltenen Geheimnissen (cloud-folder-secret-sync:
-// secretKey/password — NIE am Server). Erst am übergebenen Ordner, dann am
-// Top-Ordner suchen (die Kette wird auf dem Top-Ordner konfiguriert und vererbt
+// secretKey/password — NIE am Server). Erst am übergebenen Ordner, dann an jedem
+// Vorfahren bis zum Top-Ordner suchen (die Kette wird auf dem Top-Ordner konfiguriert und vererbt
 // sich auf die Unterordner). Fehlt etwas (sftp/onedrive, Config/Geheimnis fehlt),
 // kommt null → der Aufrufer fällt graceful auf den Server-Proxy zurück (bis
 // A6b/524ak den Proxy löscht). Kein Server-Kontakt für die Geheimnisse.
 function buildFolderDirectAdapter(folderId: string, position: number, provider: string): StorageAdapter | null {
   if (!isDirectTransferSupported(provider)) return null;
-  const topId = topFolderIdLocal(folderId);
-  const ids = topId === folderId ? [folderId] : [folderId, topId];
-  for (const fid of ids) {
+  for (const fid of folderChainIdsLocal(folderId)) {
     const ref = readRecord<CloudIndexProviderAccountRecord>('providerAccountRef', `${fid}:${position}`);
     if (!ref) continue;
     // Die Position muss WIRKLICH diesen Anbieter führen. Ohne die Prüfung baute
@@ -1386,9 +1409,7 @@ function buildFolderDirectAdapter(folderId: string, position: number, provider: 
 // auflösen lässt.
 function buildFolderDirectAdapterByProvider(folderId: string, provider: string): StorageAdapter | null {
   if (!isDirectTransferSupported(provider)) return null;
-  const topId = topFolderIdLocal(folderId);
-  const ids = topId === folderId ? [folderId] : [folderId, topId];
-  for (const fid of ids) {
+  for (const fid of folderChainIdsLocal(folderId)) {
     const prefix = `${fid}:`;
     for (const r of readRecords<CloudIndexProviderAccountRecord>('providerAccountRef')) {
       if (!r.id.startsWith(prefix) || r.provider !== provider) continue;
@@ -1621,6 +1642,11 @@ async function deleteProviderKeys(folderId: string, provider: string, keys: stri
   if (adapter) {
     // adapter.delete tolerates 404 (= already gone).
     for (const key of keys) await adapter.delete(key);
+  } else if (!folderChainNamesProvider(folderId, provider)) {
+    // The provider left the folder's chain after the upload: no device holds a
+    // way to it any more, so the bytes cannot be deleted from anywhere. Keeping
+    // the record would block the delete for good (2949aa) — it goes, as before.
+    console.warn('[Cloud-2949] provider no longer in the chain; bytes stay unreachable:', provider, keys.length);
   } else if (provider === 'aregoland-desktop') {
     // Own PC, but this device does not hold the folder: the PC deletes via the
     // own-device channel; if it is off, the error propagates.

@@ -64,6 +64,8 @@ import {
 } from '@/app/lib/space-cloud-folder-key';
 import { distributeFolderKey } from '@/app/lib/space-cloud-folder-key-sync';
 import { loadLatestFolderKey, loadFolderKey } from '@/app/lib/space-cloud-folder-key-cache';
+import { folderRestrictedForForwarding } from '@/app/lib/space-cloud-folder-share-policy';
+import { readSpaceRecords, type SpaceIndexFolderRecord } from '@/app/lib/space-cloud-index-sync';
 
 const MAGIC = new Uint8Array([0x53, 0x43, 0x76, 0x31]); // "SCv1"
 /** 2957 D2: MLS blob with AAD binding (`bindingAad`). */
@@ -422,6 +424,17 @@ export interface UploadEncryption {
   folderKeyId: string | null;
 }
 
+/** The folder and its ancestors in the house index, nearest first (cycle-safe). */
+function spaceFolderChain(spaceId: string, folderId: string): string[] {
+  const parentOf = new Map<string, string | null>();
+  for (const f of readSpaceRecords<SpaceIndexFolderRecord>('folder', spaceId)) parentOf.set(f.id, f.parentFolderId ?? null);
+  const chain = [folderId];
+  for (let cur = parentOf.get(folderId) ?? null; cur && !chain.includes(cur); cur = parentOf.get(cur) ?? null) {
+    chain.push(cur);
+  }
+  return chain;
+}
+
 /**
  * Wahl des Verschlüsselungs-Pfads für einen Upload in `folderId`. Die
  * REIHENFOLGE ist die Aussage — sie darf sich nicht verschieben:
@@ -456,8 +469,18 @@ export async function resolveUploadEncryption(args: {
   // 2957 D2: every path writes the bound form (SFv2 / SCv2).
   const bind: SpaceCloudBinding = { kind: 'file', folderId, recordId: args.fileId };
 
-  // 1) Ordner-Schlüssel im Cache → SFv2.
-  const existing = await loadLatestFolderKey(spaceId, folderId);
+  // 1) Ordner-Schlüssel im Cache → SFv2. 2949r: auch der eines Vorfahren — ein
+  // Unterordner eines eingeschränkten Ordners bekam sonst den haus-weiten
+  // Schlüssel und war für alle lesbar. Ist ein Ordner der Kette eingeschränkt
+  // (Merker oder unterschriebene Haus-Regel), gewinnt der nächste davon.
+  const chain = spaceFolderChain(spaceId, folderId);
+  const restricted = chain.find((f) => folderRestrictedForForwarding(spaceId, f));
+  let existing = restricted ? await loadLatestFolderKey(spaceId, restricted) : null;
+  if (restricted && !existing) throw new Error('space_cloud_folder_key_missing');
+  for (const f of chain) {
+    if (existing) break;
+    existing = await loadLatestFolderKey(spaceId, f);
+  }
   if (existing) {
     const body = await encryptFileWithFolderKeyBound(existing, spaceId, plaintext, bind);
     return { body, mlsEpoch: null, folderKeyId: existing.keyId };
@@ -511,7 +534,13 @@ export async function decryptSpaceFileBlob(args: {
   const typ = args.mimeType || 'application/octet-stream';
   const bind: SpaceCloudBinding = { kind: 'file', folderId: args.folderId, recordId: args.fileId };
   if (args.folderKeyId) {
-    const fk = await loadFolderKey(args.spaceId, args.folderId, args.folderKeyId);
+    // The key may belong to an ancestor (2949r: subfolders of a restricted
+    // folder are sealed with its key).
+    let fk = null;
+    for (const f of spaceFolderChain(args.spaceId, args.folderId)) {
+      fk = await loadFolderKey(args.spaceId, f, args.folderKeyId);
+      if (fk) break;
+    }
     if (!fk) throw new Error('space_cloud_folder_key_missing');
     const plain = await decryptFolderKeyBody(fk, args.spaceId, args.raw, bind);
     return new Blob([plain], { type: typ });

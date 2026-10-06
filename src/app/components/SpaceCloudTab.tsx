@@ -80,6 +80,7 @@ import { isClientSideProvider } from '@/app/lib/cloud-storage-adapter';
 import { RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
 import { testCloudProviderConnection, lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { ProviderChainSheet, type ProviderChainEntry } from '@/app/components/ProviderChainSheet';
+import { roleLabel as roleLabelOf } from '@/app/lib/space-access-notify';
 import {
   plaintextSizeFromEncrypted,
   resolveUploadEncryption as resolveUploadEncryptionForSpace,
@@ -93,7 +94,7 @@ import {
 import { distributeFolderKey, requestSpaceCloudFolderKeys, FOLDER_KEYS_CHANGED_EVENT } from '@/app/lib/space-cloud-folder-key-sync';
 import { requestSpaceCloudIndex, SPACE_INDEX_UNSIGNED_EVENT } from '@/app/lib/space-cloud-index-sync';
 import { requestRoomRights } from '@/app/lib/space-room-rights-sync';
-import { requestSpaceFolderProviderSecrets } from '@/app/lib/space-cloud-folder-secret-sync';
+import { requestSpaceFolderProviderSecrets, revokeStaleBridges } from '@/app/lib/space-cloud-folder-secret-sync';
 import { CAP_MANAGE, DEFAULT_TTL_DAYS } from '@/app/lib/space-cloud-delegation';
 import { loadUsableDelegation } from '@/app/lib/space-cloud-delegation-cache';
 import { distributeDelegation, requestSpaceCloudDelegation, DELEGATIONS_CHANGED_EVENT } from '@/app/lib/space-cloud-delegation-sync';
@@ -300,6 +301,11 @@ export default function SpaceCloudTab({
   // wiederherstellen, deletable-after, Lösch-Antrag entscheiden) bleiben an
   // `canDelete`.
   const effectiveCanDelete = canDelete || hasManageGrant;
+  // 2949r: the storage chain holds the house's provider secrets; only a bridge
+  // (founder or holder of a manage grant) may set it — every other device's
+  // push is refused by the receivers (`maySendSecrets`), so the editor stays
+  // closed for plain writers instead of saving a chain nobody takes.
+  const mayEditChain = isFounder || hasManageGrant;
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -410,11 +416,9 @@ export default function SpaceCloudTab({
   }, [spaceMembers]);
 
   // 418h: Anzeigename einer Rolle — built-in via i18n, Custom-Rolle als Klartext.
-  const roleLabel = useCallback((role: string): string => {
-    const key = `spaces.role_${role}`;
-    const label = t(key);
-    return label === key ? role : label;
-  }, [t]);
+  // 2949r: built-in roles translated, a custom role shows its own name — the
+  // missing-key fallback turned `trainer` into „Role trainer".
+  const roleLabel = useCallback((role: string): string => roleLabelOf(role, (k, v) => t(k, v ?? {}) as string), [t]);
 
   const reload = useCallback(async () => {
     if (!actorDeviceId || !spaceId) return;
@@ -482,6 +486,9 @@ export default function SpaceCloudTab({
     // offline war/neu installiert wurde, das Haus-Anbieter-Geheimnis beim Gründer
     // nachfragen (Offline-Catch-up). Der Gründer gated die Antwort.
     void requestSpaceFolderProviderSecrets(spaceId);
+    // 2949r: on the founder's device, ex-managers leave the bridge list and get
+    // a removal for the storage secrets (no-op elsewhere).
+    if (actorDeviceId) void revokeStaleBridges(spaceId, actorDeviceId);
     // Ordner- + Namens-Schlüssel P2P bei den Verteilern (Gründer/Admins)
     // nachfragen — falls der Live-Push (Haus-Sync) während einer Offline-Phase
     // verpasst wurde oder nach Neuinstallation der lokale Cache leer ist. Die
@@ -745,9 +752,11 @@ export default function SpaceCloudTab({
       if (relayMsg) {
         setError(relayMsg);
       } else if (err instanceof Error && err.message === 'cross_owner_recipient_key_not_learned') {
-        setError(
-          'Der Schlüssel dieses Mitglieds ist noch nicht bekannt. Das Mitglied muss einmal gleichzeitig mit dir online gewesen sein, dann kannst du die Datei für es ablegen.',
-        );
+        setError(t('spaceCloud.crossOwnerKeyNotLearned'));
+      } else if (err instanceof Error && err.message === 'cross_owner_file_too_large') {
+        setError(t('spaceCloud.crossOwnerTooLarge'));
+      } else if (err instanceof Error && err.message === 'cross_owner_outbox_full') {
+        setError(t('spaceCloud.crossOwnerOutboxFull', { name: recipient?.displayName ?? '' }));
       } else {
         setError(err instanceof Error ? err.message : 'upload_failed');
       }
@@ -1066,7 +1075,7 @@ export default function SpaceCloudTab({
 
   // 1224b: Provider-Chain laden + speichern. Schreibrecht ist die Voraussetzung.
   const openChainSheet = useCallback(async (folderId: string, name: string) => {
-    if (!canWrite) return;
+    if (!mayEditChain) return;
     setChainTarget({ id: folderId, name });
     setChain(null);
     setChainError(null);
@@ -1080,7 +1089,7 @@ export default function SpaceCloudTab({
     } finally {
       setChainBusy(false);
     }
-  }, [canWrite, actorDeviceId, spaceId, t]);
+  }, [mayEditChain, actorDeviceId, spaceId, t]);
 
   const handleChainSave = useCallback(async (next: ProviderChainEntry[]) => {
     if (!chainTarget || !signingKey) return;
@@ -2013,8 +2022,8 @@ export default function SpaceCloudTab({
                               ]
                             : []),
                           // 1224b: Provider-Chain nur an Top-Ordnern (parent_folder_id NULL),
-                          // und nur mit Schreibrecht. Chain lebt am Top-Vorfahren.
-                          ...(canWrite && currentParentId === null
+                          // und nur für Brücken (2949r). Chain lebt am Top-Vorfahren.
+                          ...(mayEditChain && currentParentId === null
                             ? [{
                                 id: 'providers',
                                 label: t('cloud.providers.menuLabel'),

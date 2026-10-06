@@ -68,6 +68,9 @@ export function isLocalNetworkHost(hostname: string): boolean {
   if (!h) return false;
   if (h === 'localhost' || h.endsWith('.localhost')) return true;
   if (h.endsWith('.local') || h.endsWith('.lan') || h.endsWith('.home.arpa') || h.endsWith('.fritz.box')) return true;
+  // Names only a home or private network resolves; `.ts.net` is a Tailscale
+  // name, reached through the encrypted tunnel (2949aa).
+  if (h.endsWith('.home') || h.endsWith('.internal') || h.endsWith('.ts.net')) return true;
   const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
   if (v4) {
     const [a, b] = [Number(v4[1]), Number(v4[2])];
@@ -75,6 +78,8 @@ export function isLocalNetworkHost(hostname: string): boolean {
     if (a === 192 && b === 168) return true;
     if (a === 172 && b >= 16 && b <= 31) return true;
     if (a === 169 && b === 254) return true;
+    // 100.64.0.0/10: carrier-grade NAT, also the Tailscale address range.
+    if (a === 100 && b >= 64 && b <= 127) return true;
     return false;
   }
   if (h.includes(':')) {

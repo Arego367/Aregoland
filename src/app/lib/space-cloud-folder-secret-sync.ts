@@ -44,7 +44,7 @@ import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { loadSpaces, memberHasDevice, memberRoleList, type Space } from '@/app/lib/spaces-domain';
 import { isSpaceMemberDevice } from '@/app/lib/space-member-gate';
-import { loadDelegationPolicy, type DelegationPolicy } from '@/app/lib/space-cloud-delegation-policy';
+import { loadDelegationPolicy, saveDelegationPolicy, type DelegationPolicy } from '@/app/lib/space-cloud-delegation-policy';
 import { loadIdentity } from '@/app/auth/identity';
 import { CAP_MANAGE } from '@/app/lib/space-cloud-delegation';
 import { loadUsableDelegation } from '@/app/lib/space-cloud-delegation-cache';
@@ -298,6 +298,12 @@ function isFounderDevice(space: Space, deviceId: string): boolean {
   if (space.founderId === deviceId) return true;
   const founder = (space.members ?? []).find((m) => memberHasDevice(m, space.founderId));
   return !!founder && memberHasDevice(founder, deviceId);
+}
+
+/** Is `deviceId` one of the founder's devices of this house (2949r)? */
+export function isSpaceFounderDevice(spaceId: string, deviceId: string): boolean {
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  return !!space && isFounderDevice(space, deviceId);
 }
 
 /**
@@ -757,6 +763,32 @@ export async function distributeSpaceProviderChainSecrets(
     else console.warn('[space-folder-secret] Verteilung an eine Brücke unvollständig — sie holt per Catch-up nach', recipient);
   }
   return result;
+}
+
+/**
+ * 2949r: Founder side — devices that were handed a manage grant but are no
+ * longer a member holding a delegated role leave `issuedDeviceIds`, and each
+ * gets a `remove` for every storage slot of the house this device holds. Before,
+ * the list was never pruned and an ex-manager kept the storage secrets with
+ * nothing telling his device to drop them. A device that ignores the removal
+ * still holds what it had: only changing the access at the provider takes it
+ * away (Card 10). Best effort; called when the founder opens the house cloud.
+ */
+export async function revokeStaleBridges(spaceId: string, myDeviceId: string): Promise<string[]> {
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  const policy = loadDelegationPolicy(spaceId);
+  if (!space || !policy || !isFounderDevice(space, myDeviceId)) return [];
+  const stale = policy.issuedDeviceIds.filter((d) => d && !isCurrentBridgeDelegate(space, policy, d));
+  if (stale.length === 0) return [];
+  saveDelegationPolicy(spaceId, { ...policy, issuedDeviceIds: policy.issuedDeviceIds.filter((d) => !stale.includes(d)) });
+  const slots = safeRead().filter((r) => r.spaceId === spaceId);
+  for (const device of stale) {
+    if (device === myDeviceId || device === 'aregoland') continue;
+    for (const slot of slots) {
+      try { await pushRemovalToBridge(spaceId, slot.folderId, slot.position, device, myDeviceId); } catch { /* offline — gone from the list anyway */ }
+    }
+  }
+  return stale;
 }
 
 // ── Catch-up (Offline-Brücke holt das Geheimnis nach) ────────────────────────

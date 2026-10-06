@@ -2566,7 +2566,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // 237g: Pro Anfrager auf die sichtbaren Räume filtern
                 // (filterRoomsForRecipient, gleiche Sicht wie das Organigramm), inkl.
                 // der darin sichtbaren Kanäle — wie buildSyncPayload.
-                rooms: filterRoomsForRecipient((space.rooms ?? space.subrooms) ?? [], msg.requester_id, space.members, space.founderId).map((sr: any) => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, memberIds: sr.memberIds, channels: (sr.channels ?? []).map((ch: any) => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, lastMessageTime: ch.lastMessageTime, createdAt: ch.createdAt })), createdAt: sr.createdAt, ...(sr.moderatorId ? { moderatorId: sr.moderatorId } : {}), ...(sr.parentRoomId ? { parentRoomId: sr.parentRoomId } : {}), ...(sr.orgVisibility ? { orgVisibility: sr.orgVisibility } : {}), ...(Array.isArray(sr.visibleRoles) && sr.visibleRoles.length > 0 ? { visibleRoles: sr.visibleRoles } : {}), ...(sr.cloudFolderId ? { cloudFolderId: sr.cloudFolderId } : {}) })),
+                rooms: filterRoomsForRecipient((space.rooms ?? space.subrooms) ?? [], msg.requester_id, space.members, space.founderId).map((sr: any) => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, memberIds: sr.memberIds, channels: (sr.channels ?? []).map((ch: any) => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, lastMessageTime: ch.lastMessageTime, createdAt: ch.createdAt })), createdAt: sr.createdAt, ...(sr.moderatorId ? { moderatorId: sr.moderatorId } : {}), ...(sr.parentRoomId ? { parentRoomId: sr.parentRoomId } : {}), ...(sr.orgVisibility ? { orgVisibility: sr.orgVisibility } : {}), ...(Array.isArray(sr.visibleRoles) && sr.visibleRoles.length > 0 ? { visibleRoles: sr.visibleRoles } : {}), ...(sr.cloudFolderId ? { cloudFolderId: sr.cloudFolderId } : {}), ...(sr.cloudFolderSetAt ? { cloudFolderSetAt: sr.cloudFolderSetAt } : {}) })),
                 tags: space.tags ?? [],
                 visibility: space.visibility ?? 'private',
                 appearance,
@@ -2836,7 +2836,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             // Angebot/Annahme/Chunks/Bestätigung. Gegen die authentifizierte
             // Absender-ID, KEIN Voll-Sync-Merge.
             if (isCrossOwnerDeliveryMessage(payload)) {
-              applyIncomingCrossOwnerDelivery(payload, encSender).catch(() => {});
+              applyIncomingCrossOwnerDelivery(payload, encSender, { spaceId: encSpaceId }).catch(() => {});
               return;
             }
             // 903: Ebenso reist das Lebenszeichen („zuletzt hier") über denselben

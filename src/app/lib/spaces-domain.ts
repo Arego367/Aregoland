@@ -657,6 +657,10 @@ export interface Room {
   // löschen pro Mitglied) leben in lib/space-room-rights-sync.ts; Setzen/Auflösen
   // + Brücken-Durchsetzung in lib/space-room-cloud.ts. Fehlend = keine Raum-Wolke.
   cloudFolderId?: string;
+  // 2949r: wann die Zuordnung zuletzt gesetzt ODER gelöst wurde (ISO). Der
+  // Merge nimmt den jüngeren Stand — auch ein Lösen; ohne Stempel (Bestand)
+  // gilt die alte Regel „ein eingehender Wert gewinnt".
+  cloudFolderSetAt?: string;
 }
 
 // Aufgabe 415: Welche Identitäts-Angabe der Gründer beim Beitritt von
@@ -2034,6 +2038,26 @@ export function mergeRoomChannelActivityOnly(local: Room[] | undefined, remote: 
  * vereinigt (ein gefilterter Remote-Raum darf nie lokale Kanäle wegnehmen).
  * Lösch-Tombstones propagieren NICHT (bewusst, siehe `mergeSpaceChannels`).
  */
+/**
+ * 2949r: the room's cloud folder as its own last-writer-wins field. The newer
+ * `cloudFolderSetAt` wins — an unset (no folder) as well, which before never
+ * reached anyone (an absent field kept the old value). Equal stamps: the larger
+ * folder id, so every device ends on the same value. A stamp more than five
+ * minutes ahead counts as now. Without stamps on either side: the old rule.
+ */
+function mergeRoomCloudFolder(localSr: Room, rSr: Room): Pick<Room, 'cloudFolderId' | 'cloudFolderSetAt'> {
+  const at = (r: Room): number => {
+    const t = r.cloudFolderSetAt ? Date.parse(r.cloudFolderSetAt) : NaN;
+    return Number.isFinite(t) ? Math.min(t, Date.now() + 5 * 60 * 1000) : -1;
+  };
+  const l = at(localSr);
+  const r = at(rSr);
+  if (l < 0 && r < 0) return { cloudFolderId: rSr.cloudFolderId ?? localSr.cloudFolderId, cloudFolderSetAt: undefined };
+  const takeRemote = r > l || (r === l && (rSr.cloudFolderId ?? '') > (localSr.cloudFolderId ?? ''));
+  const src = takeRemote ? rSr : localSr;
+  return { cloudFolderId: src.cloudFolderId || undefined, cloudFolderSetAt: src.cloudFolderSetAt };
+}
+
 export function mergeSpaceRooms(local: Room[] | undefined, remote: Room[] | undefined): Room[] {
   const localRooms = local ?? [];
   if (!remote || remote.length === 0) return localRooms;
@@ -2051,8 +2075,8 @@ export function mergeSpaceRooms(local: Room[] | undefined, remote: Room[] | unde
       // Zuordnung auch Mitglieder, deren Raum-Kopie nicht älter ist. Best-effort
       // (keine Per-Feld-Zeitstempel); die kanonische Wahrheit hält ohnehin das
       // Brücken-Gerät lokal (Durchsetzung in space-room-cloud.ts).
-      const cloudFolderId = rSr.cloudFolderId ?? localSr.cloudFolderId;
-      merged[li] = { ...(useRemote ? rSr : localSr), memberIds: unionMembers, channels, cloudFolderId };
+      const { cloudFolderId, cloudFolderSetAt } = mergeRoomCloudFolder(localSr, rSr);
+      merged[li] = { ...(useRemote ? rSr : localSr), memberIds: unionMembers, channels, cloudFolderId, cloudFolderSetAt };
     } else {
       merged.push(rSr);
     }
@@ -2381,7 +2405,7 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // 237g: Pro Empfänger auf die sichtbaren Räume filtern (filterRoomsForRecipient,
     // gleiche Sicht wie das Organigramm), inkl. der darin sichtbaren Kanäle. Merge
     // beim Empfänger via `mergeSpaceRooms` (Union per id).
-    rooms: filterRoomsForRecipient(space.rooms, recipientId, space.members, space.founderId).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, parentRoomId: sr.parentRoomId, orgVisibility: sr.orgVisibility, visibleRoles: sr.visibleRoles, cloudFolderId: sr.cloudFolderId, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, lastMessageTime: ch.lastMessageTime, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
+    rooms: filterRoomsForRecipient(space.rooms, recipientId, space.members, space.founderId).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, parentRoomId: sr.parentRoomId, orgVisibility: sr.orgVisibility, visibleRoles: sr.visibleRoles, cloudFolderId: sr.cloudFolderId, cloudFolderSetAt: sr.cloudFolderSetAt, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, lastMessageTime: ch.lastMessageTime, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
     tags: space.tags ?? [],
     visibility: space.visibility,
     appearance: (inlineAppearance.icon || inlineAppearance.banner || inlineAppearance.textColor || inlineAppearance.look) ? inlineAppearance : undefined,

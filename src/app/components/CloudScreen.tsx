@@ -71,6 +71,7 @@ import { DesktopCloudOfflineError } from '@/app/lib/desktop-cloud-relay';
 // Record und wandert P2P über die Haus-Sync, kein Server mehr.
 import { createSpaceCloudFileDeleteRequest } from '@/app/lib/space-cloud-api';
 import { encryptForUpload, decryptDownload, plaintextSizeFromEncrypted } from '@/app/lib/cloud-crypto';
+import { URL_INSECURE_HTTP } from '@/app/lib/cloud-provider-url';
 import { decryptFromSender, plaintextSizeFromPwcv1 } from '@/app/lib/cross-owner-crypto';
 import {
   getCachedFile, putCachedFile, dropCachedFile,
@@ -209,7 +210,7 @@ function folderTreeErrorText(err: unknown, fallback: string, t: TFn): string {
   return msg;
 }
 
-/** User text for a failed upload (new file or new version). */
+/** User text for a failed upload (new file or new version) or download. */
 function uploadErrorText(err: unknown, fallback: string, t: TFn): string {
   // 1227c/373: PC-Wolke offline → ehrliche Meldung, KEIN Server-Puffer.
   if (err instanceof DesktopCloudOfflineError) return t(lineDownReasonKeys()?.desc ?? 'cloud.desktopOffline');
@@ -219,6 +220,9 @@ function uploadErrorText(err: unknown, fallback: string, t: TFn): string {
   if (msg === 'adapter_unavailable') return t('cloud.noProviderYet');
   // A chain exists, but this device holds none of its secrets.
   if (msg === 'upload_secret_missing') return t('cloud.uploadSecretMissing');
+  // 2949aa: a WebDAV/NextCloud account saved with http:// outside the home
+  // network — the native door refuses to send its password in clear text.
+  if (msg.includes(URL_INSECURE_HTTP)) return t('cloud.providers.setup.urlInsecureHttp');
   return msg;
 }
 
@@ -818,7 +822,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'download_failed');
+      setError(uploadErrorText(err, 'download_failed', t));
     } finally {
       setBusy(null);
     }
@@ -1464,7 +1468,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                           {formatBytes(
                             file.source_space_id
                               ? plaintextSizeFromPwcv1(file.size_bytes ?? 0)
-                              : plaintextSizeFromEncrypted(file.size_bytes ?? 0),
+                              : plaintextSizeFromEncrypted(file.size_bytes ?? 0, file.created_at),
                           )} · {file.mime_type || 'application/octet-stream'}
                         </div>
                         {file.deleted_at && (
@@ -1739,7 +1743,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                           {formatBytes(
                             entry.sourceSpaceId
                               ? plaintextSizeFromPwcv1(entry.size ?? 0)
-                              : plaintextSizeFromEncrypted(entry.size ?? 0),
+                              : plaintextSizeFromEncrypted(entry.size ?? 0, entry.createdAt),
                           )} · {entry.mime || 'application/octet-stream'}
                         </div>
                         {/* 1226b: Erstellungs-Datum als Standard-Info-Zeile. */}
@@ -2145,12 +2149,12 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             // 2949: created_at is Unix ms — the former `* 1000` showed year ~55000.
             const currentCreatedAt = msToIso(versionsData.current.created_at) ?? '';
             // 1243 (Card 10.17): Klartext-Größe anzeigen wie in der Datei-Liste.
-            // Eigene User-Wolke-Dateien sind immer WCv1-verschlüsselt (das
+            // Eigene User-Wolke-Dateien sind WCv1/WCv2-verschlüsselt (das
             // Versionen-Menü ist für Lesezeichen/Cross-Owner-Kopien ausgeblendet),
             // also den Krypto-Overhead über plaintextSizeFromEncrypted abziehen.
             const list: VersionEntry[] = [{
               id: '__current__',
-              size_bytes: plaintextSizeFromEncrypted(versionsData.current.size_bytes),
+              size_bytes: plaintextSizeFromEncrypted(versionsData.current.size_bytes, versionsData.current.created_at),
               created_at: currentCreatedAt,
               archived_at: currentCreatedAt,
               is_current: true,
@@ -2158,7 +2162,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             for (const v of versionsData.versions) {
               list.push({
                 id: v.id,
-                size_bytes: plaintextSizeFromEncrypted(v.size_bytes),
+                size_bytes: plaintextSizeFromEncrypted(v.size_bytes, v.created_at),
                 created_at: v.created_at,
                 archived_at: v.archived_at,
                 is_current: false,

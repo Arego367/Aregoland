@@ -258,14 +258,20 @@ async function waitOutbox(n = 1, ms = 4000) {
   expect('… first attempt: recipient has no cloud yet', await run, 'no_cloud');
 
   // Later flush: the bytes come back from IndexedDB, and an ack removes job + blob.
+  // The ack only counts once the flush has its transfer running — answer until
+  // the job is gone (state, not a fixed wait).
   const flush = flushCrossOwnerOutbox('devPatient');
-  await new Promise((r) => setTimeout(r, 50));
-  await applyIncomingCrossOwnerDelivery({ kind: 'cross-owner-delivery', space_id: SPACE, deliveryId: item.deliveryId, op: 'ack' }, 'devPatient');
+  const queued = () => listCrossOwnerOutbox().some((i) => i.deliveryId === item.deliveryId);
+  for (const until = Date.now() + 20000; queued() && Date.now() < until;) {
+    await applyIncomingCrossOwnerDelivery({ kind: 'cross-owner-delivery', space_id: SPACE, deliveryId: item.deliveryId, op: 'ack' }, 'devPatient');
+    await new Promise((r) => setTimeout(r, 5));
+  }
   await flush;
   refuseAbove = Infinity;
   expect('flush + ack: the job leaves the outbox', listCrossOwnerOutbox().filter((i) => i.deliveryId === item.deliveryId).length, 0);
-  await new Promise((r) => setTimeout(r, 20));
-  expect('… and its blob leaves IndexedDB', dbs.get('aregoland-cross-owner-outbox')?.get('blobs')?.has(item.deliveryId), false);
+  const blobThere = () => dbs.get('aregoland-cross-owner-outbox')?.get('blobs')?.has(item.deliveryId);
+  for (const until = Date.now() + 20000; blobThere() && Date.now() < until;) await new Promise((r) => setTimeout(r, 5));
+  expect('… and its blob leaves IndexedDB', blobThere(), false);
 }
 
 console.log(failed ? '\nFAILED' : '\nAll checks passed.');

@@ -1461,7 +1461,7 @@ export interface SpaceSyncPayload {
   // Aufgabe 187j: `visibleRoles` optional — Raum-Sichtbarkeit über Rolle. Wer
   // eine gelistete Rolle trägt, sieht den Raum (zusätzlich zu `memberIds`).
   // Fehlend = nur Personen-Maske (Bestandsräume, kein Verhaltenswechsel).
-  rooms?: { id: string; spaceId: string; name: string; creatorId?: string; moderatorId?: string; memberIds: string[]; channels: unknown[]; createdAt: string; parentRoomId?: string; orgVisibility?: 'all' | 'house_members' | 'room_members' | 'none'; visibleRoles?: string[]; cloudFolderId?: string }[];
+  rooms?: { id: string; spaceId: string; name: string; creatorId?: string; moderatorId?: string; memberIds: string[]; channels: unknown[]; createdAt: string; parentRoomId?: string; orgVisibility?: 'all' | 'house_members' | 'room_members' | 'none'; visibleRoles?: string[]; cloudFolderId?: string; cloudFolderSetAt?: string }[];
   // 814: Inline nur noch die Nicht-Bild-Anteile (Emoji-Icon + Banner-Farbe).
   // Bild-Icons kommen inline nur noch von Alt-Clients (Abwärtskompatibilität).
   // `textColor` ist die vom Haus gewählte Schriftfarbe auf seiner Farb-Fläche
