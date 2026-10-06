@@ -2050,7 +2050,7 @@ export async function addThisDeviceToEudi(
     // entries in the device list and the nest choices would otherwise travel to
     // the account's devices as a device that does not exist.
     if (previous?.deviceId && previous.deviceId !== identity.deviceId) {
-      await forgetReplacedDevice(previous.deviceId);
+      await forgetReplacedDevice(previous.deviceId, identity.deviceId);
     }
     // 1951b: Dieses Gerät gehört jetzt zum Konto — es wartet auf nichts mehr.
     void import('@/app/lib/device-hold').then((m) => m.clearDeviceHoldWaiting());
@@ -2102,14 +2102,17 @@ export async function addThisDeviceToEudi(
  * 2958iv: drops a replaced own identity from the account's device list and the
  * nest choices. Never fails the link — the server already holds the device.
  */
-async function forgetReplacedDevice(deviceId: string): Promise<void> {
+async function forgetReplacedDevice(deviceId: string, nextDeviceId: string): Promise<void> {
   try {
-    const [devices, nest] = await Promise.all([
+    const [devices, nest, profiles] = await Promise.all([
       import('@/app/lib/account-devices'),
       import('@/app/lib/nest/nest-placement-sync'),
+      import('@/app/lib/profiles'),
     ]);
     devices.forgetAccountDevice(deviceId);
     nest.forgetNestPlacement(deviceId);
+    // 2958iw: the active profile entry names the device it stands for.
+    profiles.followActiveProfileDevice(deviceId, nextDeviceId);
   } catch { /* next start prunes against the registry */ }
 }
 

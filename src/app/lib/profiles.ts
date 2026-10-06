@@ -538,6 +538,25 @@ export async function createSeparatedProfile(
 }
 
 /** Profil umbenennen (nur Meta-Eintrag, lokaler Anzeige-Name). */
+/**
+ * 2958iw: this device was given a new identity (a link to an existing account,
+ * `addThisDeviceToEudi`). The ACTIVE profile entry still named the identity it
+ * stood under on the door screen; a later delete of this profile (from another
+ * profile) would have unlinked that dead id and left the real one linked. The
+ * profile's own id stays — it is only the key of its snapshot namespace.
+ */
+export function followActiveProfileDevice(previousDeviceId: string, nextDeviceId: string): boolean {
+  if (!previousDeviceId || !nextDeviceId || previousDeviceId === nextDeviceId) return false;
+  const activeId = getActiveProfileId();
+  const profiles = listProfiles();
+  const own = profiles.find((p) => p.id === activeId && p.deviceId === previousDeviceId);
+  if (!own) return false;
+  const next = { ...own, deviceId: nextDeviceId };
+  if (!setProfilesMeta(profiles.map((p) => (p === own ? next : p)))) return false;
+  mirrorMetaIntoSnapshot(next);
+  return true;
+}
+
 export function renameProfile(profileId: string, newName: string): void {
   const profiles = listProfiles();
   const idx = profiles.findIndex(p => p.id === profileId);

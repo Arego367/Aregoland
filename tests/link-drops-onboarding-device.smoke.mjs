@@ -43,6 +43,7 @@ globalThis.fetch = async (url, init) => {
 const { createIdentity, addThisDeviceToEudi, loadIdentity } = await import("../src/app/auth/identity.ts");
 const { announceSelfDevice, getAccountRoster } = await import("../src/app/lib/account-devices.ts");
 const { announceSelf: announceNestSelf, getNestPlacements } = await import("../src/app/lib/nest/nest-placement-sync.ts");
+const { ensureProfilesInitialized, listProfiles, getActiveProfileId } = await import("../src/app/lib/profiles.ts");
 
 let pass = 0, fail = 0;
 function ok(cond, msg) {
@@ -64,6 +65,7 @@ async function onboardingDevice() {
   const onboarding = await createIdentity("");
   announceSelfDevice();
   announceNestSelf();
+  ensureProfilesInitialized(onboarding.deviceId);
   return onboarding.deviceId;
 }
 
@@ -77,6 +79,10 @@ async function onboardingDevice() {
   ok(linked.deviceId !== oldId && loadIdentity()?.deviceId === linked.deviceId, "1: the link gave this device a new id");
   ok(!rosterIds().includes(oldId), `1: device list no longer carries the onboarding id (has ${JSON.stringify(rosterIds())})`);
   ok(!nestIds().includes(oldId), `1: nest choices no longer carry the onboarding id (has ${JSON.stringify(nestIds())})`);
+  // 2958iw: the active profile entry names the real device now; its own id
+  // (the snapshot key) stays.
+  const own = listProfiles().find((p) => p.id === getActiveProfileId());
+  ok(own?.deviceId === linked.deviceId && own?.id === oldId, `1: the active profile names the new device (${JSON.stringify(own)})`);
   announceSelfDevice();
   announceNestSelf();
   ok(JSON.stringify(rosterIds()) === JSON.stringify([linked.deviceId]), "1: only the real post-link id is listed");
@@ -92,6 +98,7 @@ async function onboardingDevice() {
   ok(threw && loadIdentity()?.deviceId === oldId, "2: refused link keeps the onboarding identity");
   ok(rosterIds().includes(oldId), "2: … and its own device-list entry");
   ok(nestIds().includes(oldId), "2: … and its own nest choice");
+  ok(listProfiles().find((p) => p.id === getActiveProfileId())?.deviceId === oldId, "2: … and its profile entry");
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
