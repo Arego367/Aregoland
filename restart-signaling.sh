@@ -39,8 +39,14 @@ UNITS=()
 case "$TARGET" in
   prod) UNITS=(aregoland-signaling) ;;
   dev)  UNITS=(aregoland-signaling-dev) ;;
-  all)  UNITS=(aregoland-signaling aregoland-signaling-dev) ;;
+  # dev zuerst (2986d): startet der neue Stand dort nicht, wird prod gar
+  # nicht erst angefasst.
+  all)  UNITS=(aregoland-signaling-dev aregoland-signaling) ;;
 esac
+
+# Port je Instanz — daran misst der Neustart unten, ob der neue Stand wirklich
+# antwortet (/api/health), nicht nur, ob systemd ihn gerade für aktiv hält.
+declare -A PORT=( [aregoland-signaling]=3001 [aregoland-signaling-dev]=3002 )
 
 # ── Stand-Kennung: aus welchem Quell-Stand läuft der Dienst? ─────────────────
 # Jedes gebaute Image trägt die Kennung seines Quell-Stands als Label. Damit
@@ -131,6 +137,27 @@ done
 # beide Tags müssen aktualisiert werden — `docker build -t a -t b` macht das in einem Rutsch).
 mapfile -t TAGS_TO_BUILD < <(printf "%s\n" "${TAGS_TO_BUILD[@]}" | sort -u)
 
+# ── Den laufenden Stand festhalten (2986d) ───────────────────────────────────
+# Der Bau überschreibt `:app`/`:dev`. Startet der neue Stand dann nicht, muss
+# der alte zurück — dafür bekommt sein Image vorher ein eigenes Tag
+# (`:app-prev`/`:dev-prev`). Gemerkt wird das Image, aus dem der Container
+# WIRKLICH läuft; läuft keiner, das bisherige Tag. Beides leer (erster Bau) →
+# es gibt nichts zurückzuholen.
+# Anlass: am 06.10.2026 fehlte user-stats.js im Image, und jeder Deploy ersetzte
+# den laufenden prod-Container blind durch einen, der nicht startete — PROD
+# antwortete 502, bis der Fix landete (Forgejo #397).
+declare -A PREV_TAG=()
+for unit in "${UNITS[@]}"; do
+  prev_id="$(docker container inspect --format '{{.Image}}' "$unit" 2>/dev/null || true)"
+  [[ -n "$prev_id" ]] || prev_id="$(docker image inspect --format '{{.Id}}' "${IMG_TAG[$unit]}" 2>/dev/null || true)"
+  if [[ -n "$prev_id" ]] && docker tag "$prev_id" "${IMG_TAG[$unit]}-prev" 2>/dev/null; then
+    PREV_TAG[$unit]="${IMG_TAG[$unit]}-prev"
+    echo "  · $unit: bisheriger Stand gesichert als ${PREV_TAG[$unit]}"
+  else
+    echo "  ! $unit: kein bisheriger Stand zum Zurückholen" >&2
+  fi
+done
+
 BUILD_ARGS=()
 for tag in "${TAGS_TO_BUILD[@]}"; do BUILD_ARGS+=(-t "$tag"); done
 # Stand-Kennung ins Image brennen — daran erkennt der nächste Deploy, ob der
@@ -207,24 +234,63 @@ else
   echo "  ! Wegräumen fehlgeschlagen — übersprungen, der Deploy läuft weiter" >&2
 fi
 
-for unit in "${UNITS[@]}"; do
+# Antwortet die Instanz auf /api/health mit status ok? Bis zu HEALTH_WAIT
+# Sekunden — der Server öffnet seine Datenbank, bevor er lauscht. Ein Container,
+# der beim Start abstürzt, kommt hier nie an (systemd startet ihn alle 5 s neu).
+HEALTH_WAIT="${AREGOLAND_SIGNALING_HEALTH_WAIT:-60}"
+healthy() {
+  local port="$1" i
+  for ((i = 0; i < HEALTH_WAIT; i += 2)); do
+    if curl -sf --max-time 2 "http://127.0.0.1:$port/api/health" 2>/dev/null | grep -q '"status":"ok"'; then
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+for idx in "${!UNITS[@]}"; do
+  unit="${UNITS[$idx]}"
   echo "→ $unit neu starten ..."
   # enable falls noch nicht eingerichtet (idempotent)
   systemctl enable "$unit" >/dev/null 2>&1 || true
   systemctl restart "$unit"
-  sleep 1
-  if systemctl is-active --quiet "$unit"; then
-    echo "  ✓ $unit läuft"
-  else
-    echo "  ✗ $unit-Start fehlgeschlagen" >&2
-    journalctl -u "$unit" -n 20 --no-pager >&2
+  if healthy "${PORT[$unit]}"; then
+    echo "  ✓ $unit läuft und antwortet auf /api/health"
+    continue
+  fi
+  # Der neue Stand startet nicht. Nicht liegen lassen: den alten zurückholen,
+  # damit die Nutzer weiter einen Dienst haben — und den Deploy trotzdem ROT
+  # beenden, damit der Fehler als Meldung (Fehlerbuch-Zeile) ankommt. Die
+  # Stand-Kennung am zurückgeholten Image ist die alte; der nächste Deploy
+  # versucht den neuen Stand darum von selbst wieder.
+  echo "  ✗ $unit: neuer Stand antwortet nach ${HEALTH_WAIT}s nicht auf /api/health" >&2
+  journalctl -u "$unit" -n 20 --no-pager >&2 || true
+  if [[ -z "${PREV_TAG[$unit]:-}" ]]; then
+    echo "  ✗ $unit: kein bisheriger Stand gesichert — der Dienst bleibt unten" >&2
     exit 1
   fi
+  # Die Tags ALLER Instanzen, die noch nicht auf dem neuen Stand laufen, auf den
+  # alten zurück — auch der noch nicht angefassten: sonst startete deren
+  # nächster Neustart (Nacht-Neustart, Absturz) das kaputte Image.
+  for rest in "${UNITS[@]:$idx}"; do
+    if [[ -n "${PREV_TAG[$rest]:-}" ]]; then docker tag "${PREV_TAG[$rest]}" "${IMG_TAG[$rest]}"; fi
+  done
+  echo "→ $unit: bisherigen Stand zurückgeholt (${PREV_TAG[$unit]}), neu starten ..."
+  systemctl restart "$unit"
+  if healthy "${PORT[$unit]}"; then
+    echo "  ✗ $unit: neuer Stand startet nicht — bisheriger Stand läuft weiter" >&2
+  else
+    echo "  ✗ $unit: neuer Stand startet nicht, und der bisherige kam auch nicht wieder hoch" >&2
+    journalctl -u "$unit" -n 20 --no-pager >&2 || true
+  fi
+  # Die übrigen Instanzen nicht anfassen: sie laufen noch auf dem alten Stand.
+  exit 1
 done
 
-# ── Code-Verifikation (gegen den ersten gestarteten Container) ───────────────
+# ── Code-Verifikation (gegen den zuletzt gestarteten Container — bei `all` prod) ─
 echo "→ Code-Verifikation ..."
-PRIMARY_CONTAINER="${UNITS[0]}"
+PRIMARY_CONTAINER="${UNITS[${#UNITS[@]}-1]}"
 CONTAINER_HASH=$(docker exec "$PRIMARY_CONTAINER" md5sum /home/node/app/server.js | cut -d" " -f1)
 LOCAL_HASH=$(md5sum "$SCRIPT_DIR/signaling-server/server.js" | cut -d" " -f1)
 if [ "$CONTAINER_HASH" != "$LOCAL_HASH" ]; then
