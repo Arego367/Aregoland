@@ -40,6 +40,12 @@ export function repeatAfterActiveCloudRun(again: () => void): void {
  * Runs `fn` exclusively: backup and restore runs never overlap, whoever starts
  * them (scheduler, "Jetzt sichern", rescue button). A second caller waits for the
  * running one and then runs itself — the incremental check makes that cheap.
+ *
+ * In-process on purpose (2941cd): a second tab or window of the same browser
+ * profile does not run the app at all (`app-instance.ts`, Web Locks, 1902z), so
+ * there is no second run to keep out. The one handover — „Hier verwenden"
+ * stealing from a window that does not answer — steals from a frozen page that
+ * runs no code, and that page reloads the moment it runs again.
  */
 export function exclusiveCloudRun<T>(fn: () => Promise<T>): Promise<T> {
   const run = runTail.then(async () => {
