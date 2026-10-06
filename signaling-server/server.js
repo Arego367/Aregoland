@@ -31302,6 +31302,9 @@ const WS_ROOMS_PER_LINE_MAX = 256;
 // 2912v: bounds of `child_profile_self_edit`.
 const CHILD_SELF_EDIT_NICKNAME_MAX = 100;
 const CHILD_SELF_EDIT_FIELD_MAX_BYTES = 16_384;
+// 2941bz: and a count — 16 KB of one-character entries would be thousands of
+// rows on the guardian's screen. The profile form holds a handful.
+const CHILD_SELF_EDIT_LIST_MAX = 32;
 const WS_FRAMES_BURST = 1000;      // bucket size
 const WS_FRAMES_PER_SECOND = 100;  // refill rate
 function takeWsFrameToken(ws) {
@@ -33537,9 +33540,12 @@ wss.on('connection', (ws, req) => {
       if (!session?.auth_owner || !session.is_child || !session.guardians?.length) return;
 
       // FSK prüfen für Berechtigungen
-      const fskRows = db.exec(`SELECT fsk_stufe, nickname_self_edit FROM user_auth WHERE device_id = ?`, [session.device_id]);
-      const fskLevel = fskRows.length && fskRows[0].values.length ? fskRows[0].values[0][0] : 6;
-      const nickSelfEditRaw = fskRows.length && fskRows[0].values.length ? fskRows[0].values[0][1] : 0;
+      // 2941bz: the level is the ACCOUNT's (getAccountFsk, the highest over the
+      // child's linked devices) — the device's own row could lag behind, and a
+      // missing row counted as 6.
+      const fskLevel = getAccountFsk(session.device_id);
+      const fskRows = db.exec(`SELECT nickname_self_edit FROM user_auth WHERE device_id = ?`, [session.device_id]);
+      const nickSelfEditRaw = fskRows.length && fskRows[0].values.length ? fskRows[0].values[0][0] : 0;
 
       // Nur erlaubte Felder durchlassen
       // 2912v: checked here too — type and size (they went on raw, up to the
@@ -33552,6 +33558,7 @@ wss.on('connection', (ws, req) => {
       if (nicknameOk && typeof nick === 'string' && nick.length <= CHILD_SELF_EDIT_NICKNAME_MAX) allowed.nickname = nick;
       const fitsField = (v) => {
         if (v === undefined || v === null) return false;
+        if (Array.isArray(v) && v.length > CHILD_SELF_EDIT_LIST_MAX) return false;
         try { return JSON.stringify(v).length <= CHILD_SELF_EDIT_FIELD_MAX_BYTES; } catch { return false; }
       };
       if (fskLevel >= 16) {

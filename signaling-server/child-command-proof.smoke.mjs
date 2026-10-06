@@ -40,6 +40,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import { makeIdentity, makeChildIdentity, signChildLink, signWsAuth, signChildSettings } from './test-child-identity.mjs';
+import Database from 'better-sqlite3';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -166,6 +167,24 @@ try {
   await settle();
   assertEq(empfVerwalter.zahl('child_profile_self_edit'), 1,
     'H3 Gegenprobe: das echte Kind kommt durch');
+
+  // 2941bz: lists from 16 on (the ACCOUNT's level), and at most 32 entries each.
+  // The level straight in the server's truth (the login only reads it, 1056b).
+  {
+    const sdb = new Database(TEST_DB);
+    sdb.pragma('journal_mode = WAL');
+    try { sdb.prepare(`UPDATE user_auth SET fsk_stufe = 16 WHERE device_id = ?`).run(kind.id); } finally { sdb.close(); }
+  }
+  const link = (i) => ({ platform: 'web', url: `https://example.org/${i}` });
+  empfKind.send({ type: 'child_profile_self_edit', profile: { nickname: 'Echt', socialLinks: [link(1), link(2), link(3)] } });
+  await settle();
+  const kurz = empfVerwalter.events.filter((e) => e.type === 'child_profile_self_edit').at(-1);
+  assertEq(kurz?.profile?.socialLinks?.length ?? 0, 3, 'H3b drei Links ab 16 kommen durch');
+  empfKind.send({ type: 'child_profile_self_edit', profile: { nickname: 'Echt', socialLinks: Array.from({ length: 33 }, (_, i) => link(i)) } });
+  await settle();
+  const lang = empfVerwalter.events.filter((e) => e.type === 'child_profile_self_edit').at(-1);
+  assertEq(lang?.profile?.nickname ?? null, 'Echt', 'H3b der Spitzname kommt trotzdem');
+  assertEq(lang?.profile?.socialLinks ?? null, null, 'H3b 33 Links: die Liste wird nicht weitergegeben');
 
   // ── H4/H5 `child_action_response` ──────────────────────────────────────────
   falscherVerwalter.send({ type: 'child_action_response', child_id: kind.id, approved: true, action: 'kontakt' });
