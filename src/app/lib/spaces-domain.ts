@@ -21,6 +21,7 @@ import { loadLocalSignalBundle } from "@/app/lib/signal/local-bundle-mirror";
 import { ownBundleOffer } from "@/app/lib/space-bundle-exchange";
 import { loadRoomTasks } from "@/app/lib/room-tasks";
 import { getEntriesBySpace } from "@/app/lib/timetable";
+import { spaceHasWishes } from "@/app/lib/space-wishes";
 import { getHolidaysBySpace, getConfigsBySpace } from "@/app/lib/school-schedule";
 import { getAbsencesBySpace } from "@/app/lib/member-absence";
 import { loadTemplatesForSpace } from "@/app/lib/room-task-templates";
@@ -1349,8 +1350,7 @@ export function featureHasContent(space: Space, key: keyof SpaceFeatures): boole
     case "publicVisibility":
       return (space.visibility ?? "private") === "public";
     case "wishes":
-      // No wish records exist before their store lands (2702ah); it then reads them here.
-      return false;
+      return spaceHasWishes(space.id);
   }
 }
 

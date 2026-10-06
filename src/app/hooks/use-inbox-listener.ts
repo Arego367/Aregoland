@@ -78,6 +78,7 @@ import { isSpaceCloudIndexMessage, applyIncomingSpaceCloudIndex, type SpaceCloud
 import { isSpaceDownloadGrantMessage, applyIncomingSpaceDownloadGrant, type SpaceDownloadGrantSyncMessage } from "@/app/lib/space-download-entitlements";
 import { isSpaceFolderProviderSecretMessage, applyIncomingSpaceFolderProviderSecret, type SpaceFolderProviderSecretMessage } from "@/app/lib/space-cloud-folder-secret-sync";
 import { isRoomRightsMessage, applyIncomingRoomRights, type RoomRightsMessage } from "@/app/lib/space-room-rights-sync";
+import { isSpaceWishesMessage, applyIncomingSpaceWishes } from "@/app/lib/space-wishes";
 import { isSpaceCloudRelayMessage, applyIncomingSpaceCloudRelay, type SpaceCloudRelayMessage } from "@/app/lib/space-cloud-relay";
 import { isCrossOwnerDeliveryMessage, applyIncomingCrossOwnerDelivery, flushCrossOwnerOutbox, type CrossOwnerDeliveryMessage } from "@/app/lib/cross-owner-delivery";
 import { isSpaceMemberSeenMessage, applyIncomingMemberSeen, type SpaceMemberSeenMessage } from "@/app/lib/space-member-seen";
@@ -2802,6 +2803,14 @@ export function useInboxListener(args: InboxListenerArgs) {
             // dieses Hauses ändert damit etwas.
             if (isSpaceCloudIndexMessage(payload)) {
               applyIncomingSpaceCloudIndex(payload, { spaceId: encSpaceId, senderDeviceId: encSender })
+                .catch(() => {});
+              return;
+            }
+            // 2702: the house's Wünsche travel in the same envelope — every
+            // record checked against its own signer, house and sender from the
+            // envelope, no full-sync merge.
+            if (isSpaceWishesMessage(payload)) {
+              applyIncomingSpaceWishes(payload, { spaceId: encSpaceId, senderDeviceId: encSender })
                 .catch(() => {});
               return;
             }

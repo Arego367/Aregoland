@@ -1,0 +1,585 @@
+/**
+ * Aregoland — Wünsche, the house's wish forum: records, store and the house
+ * sync for them (2702, protocol 2702ac; card 6 Spaces „Wünsche").
+ *
+ * A HOUSE FEATURE LIKE ANY OTHER. Every house can switch it on (`wishes` in
+ * `SpaceFeatures`), the Aregoland house included; there is no second path or
+ * database for us. What a member writes travels in the house sync to every
+ * member device, like the house-cloud index (`space-cloud-index-sync.ts`),
+ * whose shape this module follows: its own envelope kind `space-wishes`, ops
+ * add/request/snapshot, newest stamp wins.
+ *
+ * EVERY RECORD CARRIES ITS OWN SIGNATURE (`space-wishes-signature.ts`). A
+ * snapshot carries other people's wishes and ballots on; a package-level trust
+ * („whoever sends it, wrote it", as polls do on a 1:1 line) would let any
+ * member hand on a forged vote of someone else.
+ *
+ * THE RECORDS:
+ *  - `wish`     — text, category, author. Never changed after sending.
+ *  - `point`    — a sub-point under a wish, by anyone. Never changed.
+ *  - `comment`  — under a wish, by anyone. Never changed.
+ *  - `ballot`   — ONE record per person and house holding all their Ja/Nein
+ *                 (item id → vote). One vote per person and item follows from
+ *                 the record being per person; taking a vote back removes its
+ *                 entry. Per person, not per vote: each record carries a
+ *                 signature of about a kilobyte, and a record per vote would
+ *                 fill a device's storage in a busy house.
+ *  - `verdict`  — the house's answer on a wish or sub-point: status and a
+ *                 reason that may not be empty. Founder or „Sperren und bannen“
+ *                 (6.65) only. „First these 3“ is several verdicts sent at once.
+ *  - `hide`     — a comment (or wish, or sub-point) hidden or shown again, with
+ *                 its reason; same right as verdicts. Hidden stays visible as
+ *                 „Ausgeblendet — Grund“, the text is not deleted.
+ *
+ * WHO A PERSON IS: the member, not the device. `authorId`/`voterId`/`byId` are
+ * the member's id in the roster (`SpaceMember.deviceId`); any of his devices
+ * may write for him (`findSpaceMember`). A name is never stored — the house
+ * shows the name the member has in the house today.
+ *
+ * WHAT THIS MODULE DOES NOT DECIDE: who is shown what (lists, sorts, search:
+ * `space-wishes-list.ts`), and the FSK door of the area (`space-feature:wishes`
+ * in fsk-catalog.ts).
+ */
+
+import { loadIdentity } from "@/app/auth/identity";
+import { findSpaceMember, loadSpaces, memberCanModerateBlocks, type Space } from "@/app/lib/spaces-domain";
+import { roleMatrixAdminAllows } from "@/app/lib/space-role-matrix-signature";
+import { sendSpaceSync } from "@/app/lib/spaces-api";
+import { localKey, readLocalList, writeLocal, type LocalKey } from "@/app/lib/local-store";
+import { createWishWriteProof, verifyWishWriteProof, type WishWriteProof } from "@/app/lib/space-wishes-signature";
+
+// ── Records ──────────────────────────────────────────────────────────────────
+
+export type WishStatus = "neu" | "angenommen" | "geplant" | "gebaut" | "abgelehnt";
+export const WISH_STATUSES: readonly WishStatus[] = ["neu", "angenommen", "geplant", "gebaut", "abgelehnt"];
+export type WishVote = "ja" | "nein";
+
+interface WishBase {
+  id: string;
+  spaceId: string;
+  updatedAt: string;
+  writeProof?: WishWriteProof;
+}
+
+export interface WishEntry extends WishBase {
+  text: string;
+  category: string;
+  authorId: string;
+  createdAt: string;
+}
+
+export interface WishPoint extends WishBase {
+  wishId: string;
+  text: string;
+  authorId: string;
+  createdAt: string;
+}
+
+export interface WishComment extends WishBase {
+  wishId: string;
+  text: string;
+  authorId: string;
+  createdAt: string;
+}
+
+export interface WishBallot extends WishBase {
+  voterId: string;
+  /** Item id (wish or sub-point) → the vote. An item without entry has no vote. */
+  votes: Record<string, WishVote>;
+}
+
+export interface WishVerdict extends WishBase {
+  itemId: string;
+  itemKind: "wish" | "point";
+  status: WishStatus;
+  reason: string;
+  byId: string;
+}
+
+export interface WishHide extends WishBase {
+  targetId: string;
+  targetKind: "wish" | "point" | "comment";
+  hidden: boolean;
+  reason: string;
+  byId: string;
+}
+
+export type WishRecord = WishEntry | WishPoint | WishComment | WishBallot | WishVerdict | WishHide;
+export type WishKind = "wish" | "point" | "comment" | "ballot" | "verdict" | "hide";
+
+/** Kinds that are written once and never again. */
+const IMMUTABLE: ReadonlySet<WishKind> = new Set(["wish", "point", "comment"]);
+
+export const WISH_TEXT_MAX = 2000;
+export const WISH_POINT_MAX = 500;
+export const WISH_COMMENT_MAX = 2000;
+export const WISH_REASON_MAX = 1000;
+export const WISH_CATEGORY_MAX = 40;
+const ID_MAX = 128;
+/** Entries in one ballot — every wish and sub-point a person can vote on. */
+const BALLOT_MAX_ENTRIES = 10_000;
+
+/**
+ * Upper bounds per house and kind. Each record carries its signature (about a
+ * kilobyte), and everything lies in this device's storage; a house that
+ * reaches a bound takes no more of that kind until the forum is cleaned up.
+ */
+export const WISH_CAPS: Readonly<Record<WishKind, number>> = {
+  wish: 1000,
+  point: 3000,
+  comment: 5000,
+  ballot: 5000,
+  verdict: 4000,
+  hide: 5000,
+};
+
+// ── Store ────────────────────────────────────────────────────────────────────
+
+const HOW = "Die Wünsche eines Hauses gleichen sich im Haus-Abgleich zwischen allen Mitglieds-Geräten ab.";
+const STORE: Record<WishKind, { key: LocalKey; notify: string }> = {
+  wish: { key: localKey("aregoland_space_wishes", { travels: "space", how: HOW }), notify: "aregoland-space-wishes-changed" },
+  point: { key: localKey("aregoland_space_wish_points", { travels: "space", how: HOW }), notify: "aregoland-space-wishes-changed" },
+  comment: { key: localKey("aregoland_space_wish_comments", { travels: "space", how: HOW }), notify: "aregoland-space-wishes-changed" },
+  ballot: { key: localKey("aregoland_space_wish_ballots", { travels: "space", how: HOW }), notify: "aregoland-space-wishes-changed" },
+  verdict: { key: localKey("aregoland_space_wish_verdicts", { travels: "space", how: HOW }), notify: "aregoland-space-wishes-changed" },
+  hide: { key: localKey("aregoland_space_wish_hides", { travels: "space", how: HOW }), notify: "aregoland-space-wishes-changed" },
+};
+
+/** One event for every kind: a list view reads all of them together. */
+export const SPACE_WISHES_CHANGED_EVENT = "aregoland-space-wishes-changed";
+
+/** Kinds in the order a snapshot applies them: what others point at comes first. */
+export const WISH_KINDS: readonly WishKind[] = ["wish", "point", "comment", "ballot", "verdict", "hide"];
+const KNOWN_KINDS = new Set<string>(WISH_KINDS);
+
+function isKnownKind(kind: unknown): kind is WishKind {
+  return typeof kind === "string" && KNOWN_KINDS.has(kind);
+}
+
+function readAll<T extends WishRecord>(kind: WishKind): T[] {
+  return readLocalList<T>(STORE[kind].key);
+}
+
+/** All records of one kind of one house from this device's store. */
+export function readWishRecords<T extends WishRecord>(kind: WishKind, spaceId: string): T[] {
+  return readAll<T>(kind).filter((r) => r?.spaceId === spaceId);
+}
+
+function ts(updatedAt?: string): number {
+  return updatedAt ? Date.parse(updatedAt) || 0 : 0;
+}
+
+function dispatchChanged(spaceId: string): void {
+  try {
+    if (typeof window !== "undefined" && typeof CustomEvent === "function") {
+      window.dispatchEvent(new CustomEvent(SPACE_WISHES_CHANGED_EVENT, { detail: { spaceId } }));
+    }
+  } catch { /* no window */ }
+}
+
+/**
+ * Put a record into the store. Newest stamp wins; a record of a write-once
+ * kind that is already here stays as it is; an id from another house is never
+ * overwritten (the stores span all houses of the device, as in 1051a). True if
+ * the store changed.
+ */
+function storeRecord(kind: WishKind, record: WishRecord): boolean {
+  const all = readAll<WishRecord>(kind);
+  const idx = all.findIndex((r) => r.id === record.id);
+  if (idx >= 0) {
+    if (all[idx].spaceId !== record.spaceId) return false;
+    if (IMMUTABLE.has(kind)) return false;
+    if (ts(all[idx].updatedAt) >= ts(record.updatedAt)) return false;
+    all[idx] = record;
+  } else {
+    if (all.filter((r) => r.spaceId === record.spaceId).length >= WISH_CAPS[kind]) return false;
+    all.push(record);
+  }
+  writeLocal(STORE[kind].key, JSON.stringify(all));
+  dispatchChanged(record.spaceId);
+  return true;
+}
+
+// ── Form ─────────────────────────────────────────────────────────────────────
+
+function str(v: unknown, max: number, { empty = false } = {}): v is string {
+  return typeof v === "string" && v.length <= max && (empty || v.trim().length > 0);
+}
+
+function isoOk(v: unknown): v is string {
+  return typeof v === "string" && Number.isFinite(Date.parse(v));
+}
+
+/**
+ * Does the record have exactly the form of its kind? Checked before anything
+ * else, on what is sent and on what arrives: a record with a missing reason or
+ * an unknown status is refused, not repaired.
+ */
+export function wishRecordIsWellFormed(kind: WishKind, rec: unknown): rec is WishRecord {
+  if (!rec || typeof rec !== "object") return false;
+  const r = rec as Record<string, unknown>;
+  if (!str(r.id, ID_MAX) || !str(r.spaceId, ID_MAX) || !isoOk(r.updatedAt)) return false;
+  switch (kind) {
+    case "wish":
+      return str(r.text, WISH_TEXT_MAX) && str(r.category, WISH_CATEGORY_MAX)
+        && str(r.authorId, ID_MAX) && isoOk(r.createdAt);
+    case "point":
+      return str(r.wishId, ID_MAX) && str(r.text, WISH_POINT_MAX) && str(r.authorId, ID_MAX) && isoOk(r.createdAt);
+    case "comment":
+      return str(r.wishId, ID_MAX) && str(r.text, WISH_COMMENT_MAX) && str(r.authorId, ID_MAX) && isoOk(r.createdAt);
+    case "ballot": {
+      if (!str(r.voterId, ID_MAX) || r.id !== ballotId(r.voterId)) return false;
+      const v = r.votes;
+      if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+      const entries = Object.entries(v as Record<string, unknown>);
+      return entries.length <= BALLOT_MAX_ENTRIES
+        && entries.every(([k, x]) => k.length > 0 && k.length <= ID_MAX && (x === "ja" || x === "nein"));
+    }
+    case "verdict":
+      return str(r.itemId, ID_MAX) && r.id === verdictId(r.itemId)
+        && (r.itemKind === "wish" || r.itemKind === "point")
+        && WISH_STATUSES.includes(r.status as WishStatus)
+        && str(r.reason, WISH_REASON_MAX) && str(r.byId, ID_MAX);
+    case "hide":
+      return str(r.targetId, ID_MAX) && r.id === hideId(r.targetId)
+        && (r.targetKind === "wish" || r.targetKind === "point" || r.targetKind === "comment")
+        && typeof r.hidden === "boolean"
+        && str(r.reason, WISH_REASON_MAX) && str(r.byId, ID_MAX);
+  }
+}
+
+export function ballotId(voterId: string): string { return `ballot:${voterId}`; }
+export function verdictId(itemId: string): string { return `verdict:${itemId}`; }
+export function hideId(targetId: string): string { return `hide:${targetId}`; }
+
+// ── Who may write what ───────────────────────────────────────────────────────
+
+/** The member a device writes for: its roster id, or the founder's id. */
+export function wishMemberIdOf(space: Space, deviceId: string): string | null {
+  if (!deviceId) return null;
+  const m = findSpaceMember(space.members, deviceId);
+  if (m) return m.deviceId;
+  return space.founderId && space.founderId === deviceId ? space.founderId : null;
+}
+
+/** May this device answer, hide (and in part 2: sanction) in this house? */
+export function mayModerateWishes(space: Space, deviceId: string): boolean {
+  if (!deviceId) return false;
+  if (space.founderId === deviceId) return true;
+  const m = findSpaceMember(space.members, deviceId);
+  if (!m) return false;
+  if (space.founderId && m.deviceId === space.founderId) return true;
+  return memberCanModerateBlocks(m, space.customRoles ?? [], roleMatrixAdminAllows(space, "moderateBlocks"));
+}
+
+/**
+ * May `signerDeviceId` write this record into this house — decided with THIS
+ * device's own knowledge of the house (roster, roles), never with what the
+ * record says about itself (S17). The record must already be well-formed.
+ *
+ *  - wish/point/comment: the author is the signer's member; write-once.
+ *  - ballot: only the voter's own ballot.
+ *  - verdict/hide: founder or „Sperren und bannen“, written in his own name.
+ */
+export function mayWriteWishRecord(space: Space, kind: WishKind, record: WishRecord, signerDeviceId: string): boolean {
+  const memberId = wishMemberIdOf(space, signerDeviceId);
+  if (!memberId) return false;
+  switch (kind) {
+    case "wish":
+    case "point":
+    case "comment":
+      return (record as WishEntry).authorId === memberId;
+    case "ballot":
+      return (record as WishBallot).voterId === memberId;
+    case "verdict":
+    case "hide":
+      return (record as WishVerdict).byId === memberId && mayModerateWishes(space, signerDeviceId);
+  }
+}
+
+// ── Transport ────────────────────────────────────────────────────────────────
+
+interface SpaceWishesAddMessage {
+  kind: "space-wishes";
+  op: "add";
+  space_id: string;
+  record_kind: WishKind;
+  record: WishRecord;
+  ts: string;
+}
+
+interface SpaceWishesRequestMessage {
+  kind: "space-wishes";
+  op: "request";
+  space_id: string;
+  ts: string;
+}
+
+interface SpaceWishesSnapshotMessage {
+  kind: "space-wishes";
+  op: "snapshot";
+  space_id: string;
+  records: Partial<Record<WishKind, WishRecord[]>>;
+  ts: string;
+}
+
+export type SpaceWishesMessage = SpaceWishesAddMessage | SpaceWishesRequestMessage | SpaceWishesSnapshotMessage;
+
+export function isSpaceWishesMessage(payload: unknown): payload is SpaceWishesMessage {
+  return !!payload && typeof payload === "object" && (payload as { kind?: unknown }).kind === "space-wishes";
+}
+
+/** Every member device of the house except this one — the founder included. */
+function recipients(space: Space): string[] {
+  const me = loadIdentity()?.deviceId ?? "";
+  const ids = new Set<string>();
+  for (const m of space.members ?? []) {
+    if (m.deviceId) ids.add(m.deviceId);
+    for (const d of m.memberDevices?.devices ?? []) if (d?.deviceId) ids.add(d.deviceId);
+  }
+  if (space.founderId) ids.add(space.founderId);
+  ids.delete(me);
+  ids.delete("aregoland");
+  return [...ids];
+}
+
+function broadcast(space: Space, message: SpaceWishesMessage): void {
+  for (const to of recipients(space)) sendSpaceSync(to, message).catch(() => {});
+}
+
+/** A snapshot travels in pieces of about this size (the server takes 1 MiB per body). */
+const SNAPSHOT_BUDGET_BYTES = 300_000;
+
+function chunkBySize<T>(items: readonly T[], budget: number): T[][] {
+  const out: T[][] = [];
+  let cur: T[] = [];
+  let size = 0;
+  for (const item of items) {
+    const s = JSON.stringify(item)?.length ?? 0;
+    if (cur.length > 0 && size + s > budget) { out.push(cur); cur = []; size = 0; }
+    cur.push(item);
+    size += s;
+  }
+  if (cur.length > 0) out.push(cur);
+  return out;
+}
+
+/** The house's signed records as snapshot messages. Unsigned own records stay home. */
+export function buildWishSnapshots(spaceId: string): SpaceWishesSnapshotMessage[] {
+  const out: SpaceWishesSnapshotMessage[] = [];
+  for (const kind of WISH_KINDS) {
+    const items = readWishRecords(kind, spaceId).filter((r) => !!r.writeProof);
+    for (const chunk of chunkBySize(items, SNAPSHOT_BUDGET_BYTES)) {
+      out.push({ kind: "space-wishes", op: "snapshot", space_id: spaceId, records: { [kind]: chunk }, ts: new Date().toISOString() });
+    }
+  }
+  return out;
+}
+
+/** Ask the other members for what they hold — when the Wünsche area opens. */
+export function requestSpaceWishes(spaceId: string): void {
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  if (!space) return;
+  broadcast(space, { kind: "space-wishes", op: "request", space_id: spaceId, ts: new Date().toISOString() });
+}
+
+/** The authenticated envelope a message arrived in — the only thing a sender cannot claim. */
+export interface SpaceWishesEnvelope {
+  spaceId: string;
+  senderDeviceId: string;
+}
+
+async function applyIncomingRecord(space: Space, kind: WishKind, rec: unknown, now: number): Promise<boolean> {
+  if (!wishRecordIsWellFormed(kind, rec) || rec.spaceId !== space.id) return false;
+  const proof = await verifyWishWriteProof(rec, { spaceId: space.id, kind, now });
+  if (!proof) return false;
+  if (!mayWriteWishRecord(space, kind, rec, proof.signer_id)) return false;
+  return storeRecord(kind, rec);
+}
+
+/**
+ * A `space-wishes` message from the house sync. The house is the envelope's;
+ * the message may only repeat it, and the authenticated sender must be a
+ * member there — otherwise nothing changes and no snapshot goes out. Each
+ * record is then checked against ITS signer, not against the sender.
+ */
+export async function applyIncomingSpaceWishes(message: SpaceWishesMessage, envelope: SpaceWishesEnvelope): Promise<void> {
+  const spaceId = envelope?.spaceId ?? "";
+  const sender = envelope?.senderDeviceId ?? "";
+  if (!message || !spaceId || message.space_id !== spaceId) return;
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  if (!space || !wishMemberIdOf(space, sender)) return;
+  const now = Date.now();
+  switch (message.op) {
+    case "add":
+      if (isKnownKind(message.record_kind)) await applyIncomingRecord(space, message.record_kind, message.record, now);
+      return;
+    case "request":
+      if (sender !== (loadIdentity()?.deviceId ?? "")) {
+        for (const snap of buildWishSnapshots(spaceId)) await sendSpaceSync(sender, snap).catch(() => {});
+      }
+      return;
+    case "snapshot": {
+      const records = message.records && typeof message.records === "object" ? message.records : {};
+      for (const kind of WISH_KINDS) {
+        const items = records[kind];
+        if (!Array.isArray(items)) continue;
+        for (const rec of items) await applyIncomingRecord(space, kind, rec, now);
+      }
+      return;
+    }
+  }
+}
+
+// ── Writing (own records) ────────────────────────────────────────────────────
+
+/**
+ * Fired with `detail: { spaceId }` when an own record could not be signed: it
+ * stays on this device and no member takes it. The Wünsche area says so.
+ */
+export const SPACE_WISHES_UNSIGNED_EVENT = "aregoland-space-wishes-unsigned";
+
+export type WishWriteResult =
+  | { ok: true; record: WishRecord }
+  | { ok: false; reason: "no-house" | "feature-off" | "not-member" | "not-allowed" | "invalid" | "full" | "unchanged" };
+
+function newId(): string {
+  return crypto.randomUUID();
+}
+
+/** Stamp: now, and at least 1 ms after the record's previous stamp (a lagging clock must not lose an own change). */
+function stampAfter(prev?: string): string {
+  const p = ts(prev);
+  return new Date(Math.max(Date.now(), p + 1)).toISOString();
+}
+
+/**
+ * Check, store, sign, send — the one way an own record leaves this device.
+ * Stored first (the list shows it at once), signed and sent after; without a
+ * signature it stays local and the unsigned event says so.
+ */
+async function writeOwn(spaceId: string, kind: WishKind, build: (space: Space, me: string, memberId: string) => WishRecord | null): Promise<WishWriteResult> {
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  if (!space) return { ok: false, reason: "no-house" };
+  if (space.features?.wishes !== true) return { ok: false, reason: "feature-off" };
+  const me = loadIdentity()?.deviceId ?? "";
+  const memberId = wishMemberIdOf(space, me);
+  if (!memberId) return { ok: false, reason: "not-member" };
+  const record = build(space, me, memberId);
+  if (!record || !wishRecordIsWellFormed(kind, record)) return { ok: false, reason: "invalid" };
+  if (!mayWriteWishRecord(space, kind, record, me)) return { ok: false, reason: "not-allowed" };
+  const before = readWishRecords(kind, spaceId).length;
+  if (!storeRecord(kind, record)) {
+    return { ok: false, reason: before >= WISH_CAPS[kind] ? "full" : "unchanged" };
+  }
+  let proof: WishWriteProof | null = null;
+  try { proof = await createWishWriteProof(kind, record); } catch { proof = null; }
+  if (!proof) {
+    try {
+      if (typeof window !== "undefined" && typeof CustomEvent === "function") {
+        window.dispatchEvent(new CustomEvent(SPACE_WISHES_UNSIGNED_EVENT, { detail: { spaceId } }));
+      }
+    } catch { /* no window */ }
+    return { ok: true, record };
+  }
+  const signed = { ...record, writeProof: proof } as WishRecord;
+  attachProof(kind, record, proof);
+  broadcast(space, { kind: "space-wishes", op: "add", space_id: spaceId, record_kind: kind, record: signed, ts: new Date().toISOString() });
+  return { ok: true, record: signed };
+}
+
+/** Put the fresh proof on the STORED record, as long as it is still the same one. */
+function attachProof(kind: WishKind, record: WishRecord, proof: WishWriteProof): void {
+  const all = readAll<WishRecord>(kind);
+  const idx = all.findIndex((r) => r.id === record.id && r.spaceId === record.spaceId);
+  if (idx < 0 || all[idx].updatedAt !== record.updatedAt || all[idx].writeProof) return;
+  all[idx] = { ...all[idx], writeProof: proof };
+  writeLocal(STORE[kind].key, JSON.stringify(all));
+}
+
+const clean = (s: string) => s.trim();
+
+/** Send a new wish. Nobody can change it afterwards. */
+export function postWish(spaceId: string, input: { text: string; category: string }): Promise<WishWriteResult> {
+  return writeOwn(spaceId, "wish", (_s, _me, memberId) => {
+    const now = new Date().toISOString();
+    return { id: newId(), spaceId, text: clean(input.text), category: clean(input.category), authorId: memberId, createdAt: now, updatedAt: now };
+  });
+}
+
+/** Add a sub-point under a wish. Nobody can change it afterwards. */
+export function addWishPoint(spaceId: string, wishId: string, text: string): Promise<WishWriteResult> {
+  return writeOwn(spaceId, "point", (_s, _me, memberId) => {
+    const now = new Date().toISOString();
+    return { id: newId(), spaceId, wishId, text: clean(text), authorId: memberId, createdAt: now, updatedAt: now };
+  });
+}
+
+/** Comment under a wish. */
+export function addWishComment(spaceId: string, wishId: string, text: string): Promise<WishWriteResult> {
+  return writeOwn(spaceId, "comment", (_s, _me, memberId) => {
+    const now = new Date().toISOString();
+    return { id: newId(), spaceId, wishId, text: clean(text), authorId: memberId, createdAt: now, updatedAt: now };
+  });
+}
+
+/** The own ballot of this house, or null. */
+export function ownBallot(spaceId: string): WishBallot | null {
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  const memberId = space ? wishMemberIdOf(space, loadIdentity()?.deviceId ?? "") : null;
+  if (!memberId) return null;
+  return readWishRecords<WishBallot>("ballot", spaceId).find((b) => b.voterId === memberId) ?? null;
+}
+
+/**
+ * Vote Ja/Nein on a wish or sub-point; `null` takes the vote back. Tapping the
+ * same vote again is the caller's „take back“ — it passes `null`.
+ */
+export function castWishVote(spaceId: string, itemId: string, vote: WishVote | null): Promise<WishWriteResult> {
+  return writeOwn(spaceId, "ballot", (_s, _me, memberId) => {
+    const prev = readWishRecords<WishBallot>("ballot", spaceId).find((b) => b.voterId === memberId);
+    const votes = { ...(prev?.votes ?? {}) };
+    if (vote) votes[itemId] = vote; else delete votes[itemId];
+    return { id: ballotId(memberId), spaceId, voterId: memberId, votes, updatedAt: stampAfter(prev?.updatedAt) };
+  });
+}
+
+/**
+ * The house's answer on one or more items with ONE reason („first these 3“).
+ * Each item gets its own verdict record; all of them or none are refused for
+ * a missing right or an empty reason.
+ */
+export async function setWishVerdicts(
+  spaceId: string,
+  items: readonly { itemId: string; itemKind: "wish" | "point" }[],
+  status: WishStatus,
+  reason: string,
+): Promise<WishWriteResult[]> {
+  const out: WishWriteResult[] = [];
+  for (const it of items) {
+    out.push(await writeOwn(spaceId, "verdict", (_s, _me, memberId) => {
+      const prev = readWishRecords<WishVerdict>("verdict", spaceId).find((v) => v.itemId === it.itemId);
+      return { id: verdictId(it.itemId), spaceId, itemId: it.itemId, itemKind: it.itemKind, status, reason: clean(reason), byId: memberId, updatedAt: stampAfter(prev?.updatedAt) };
+    }));
+  }
+  return out;
+}
+
+/** Hide (or show again) a comment, sub-point or wish, with its reason. */
+export function setWishHidden(
+  spaceId: string,
+  targetId: string,
+  targetKind: "wish" | "point" | "comment",
+  hidden: boolean,
+  reason: string,
+): Promise<WishWriteResult> {
+  return writeOwn(spaceId, "hide", (_s, _me, memberId) => {
+    const prev = readWishRecords<WishHide>("hide", spaceId).find((h) => h.targetId === targetId);
+    return { id: hideId(targetId), spaceId, targetId, targetKind, hidden, reason: clean(reason), byId: memberId, updatedAt: stampAfter(prev?.updatedAt) };
+  });
+}
+
+/** Does this house hold any Wünsche content (for the switch-off question, 6.61)? */
+export function spaceHasWishes(spaceId: string): boolean {
+  return readWishRecords("wish", spaceId).length > 0;
+}

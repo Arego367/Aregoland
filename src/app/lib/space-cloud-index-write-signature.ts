@@ -81,7 +81,7 @@ export interface SpaceIndexWriteProof {
  * Unbekannte Felder wandern MIT in die Form: ein später hinzukommendes Feld ist
  * damit automatisch mit unterschrieben.
  */
-function canonicalValue(value: unknown): string {
+export function canonicalValue(value: unknown): string {
   if (value === null || value === undefined) return "null";
   if (typeof value !== "object") return JSON.stringify(value) ?? "null";
   if (Array.isArray(value)) return `[${value.map(canonicalValue).join(",")}]`;
