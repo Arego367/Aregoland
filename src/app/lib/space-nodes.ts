@@ -110,8 +110,8 @@ export async function listSpaceNodes(
 ): Promise<SpaceNode[]> {
   // Audit 248b: Listen-Endpoint ist signatur-gegatet (vorher anonym offen). Die
   // Signatur über `list-nodes|<space_id>|<device_id>|<timestamp>` weist den
-  // Aufrufer als registrierten Nutzer aus; der Server verifiziert gegen das
-  // user_directory. Skew ±60 s.
+  // Aufrufer als registrierten Nutzer aus; der Server verifiziert gegen den im
+  // WS-Login bewiesenen Schlüssel (`verifyEcdsaSignature`). Skew ±60 s.
   const timestamp = Date.now();
   const signature = await signData(signingKey, `list-nodes|${spaceId}|${callerId}|${timestamp}`);
   const url = new URL(`${BASE}/space-nodes`, window.location.origin);

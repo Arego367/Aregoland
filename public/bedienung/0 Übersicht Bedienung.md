@@ -52,8 +52,8 @@ Das Querschnitts-Bild: was verschlüsselt ist, was der Server sieht und was nich
 
 Aregoland ist als **Vermittler** gebaut, nicht als Speicher. Der Server kennt bewusst nur ein Minimum:
 
-* **Gespeichert:** AL-ID + öffentlicher Schlüssel, der EUDI-Alters-Hash, der Verzeichnis-Eintrag für „Öffentlich auffindbar" (verfällt nach **3 Tagen** Inaktivität automatisch), Push-Tokens (Wecksignal), die Verwalter↔Kind-Verknüpfung und die Liste öffentlicher Häuser.
-* **NICHT gespeichert:** Nachrichten-Inhalte, Anruf-Historie, Kalender, Kontakte, Profildaten (außer dem Verzeichnis-Eintrag). Es gibt **kein** allgemeines Zwischenspeichern von Nachrichten auf dem Server. Eng begrenzte Ausnahmen mit Sofort-Löschung bei Zustellung: der Kind-Profil-Abgleich und die Kinderschutz-Anruf-Genehmigungen.
+* **Gespeichert:** AL-ID + öffentlicher Schlüssel, der EUDI-Alters-Hash, Push-Tokens (Wecksignal), die Verwalter↔Kind-Verknüpfung und die Liste öffentlicher Häuser.
+* **NICHT gespeichert:** Nachrichten-Inhalte, Anruf-Historie, Kalender, Kontakte, Profildaten. Es gibt **kein** allgemeines Zwischenspeichern von Nachrichten auf dem Server. Eng begrenzte Ausnahmen mit Sofort-Löschung bei Zustellung: der Kind-Profil-Abgleich und die Kinderschutz-Anruf-Genehmigungen.
 * **Push-Benachrichtigungen** tragen nur ein inhaltsfreies Wecksignal, nie den Inhalt.
 
 ## Identität, Sperre, Wiederherstellung
@@ -65,7 +65,8 @@ Aregoland ist als **Vermittler** gebaut, nicht als Speicher. Der Server kennt be
 
 ## Auffindbarkeit & wer dich erreichen darf
 
-* „Öffentlich auffindbar" greift **erst ab Altersfreigabe 16**; Kind-Konten sind nie öffentlich auffindbar. Pro Feld (AL-ID / Vorname / Nachname / Spitzname) lässt sich einstellen, was in der Suche sichtbar ist.
+* Es gibt **kein öffentliches Personen-Verzeichnis**: niemand kann dich suchen und finden. Kontakte entstehen nur über das, was du selbst teilst — deinen QR-Code, deinen Kurzcode oder deinen Kontakt-Link.
+* **„Anfragen erlauben"** (Einstellungen → Menschen → „Kontakt-Anfragen", ab Altersfreigabe 12): ob Menschen, die nicht in deinen Kontakten sind — etwa über eine Empfehlung —, dir eine Kontakt-Anfrage schicken dürfen. Standard: an.
 * Es gibt einen **„Unbekannte"-Filter**: Nachrichten und Anrufe von Personen, die nicht in deinen Kontakten sind, lassen sich komplett blockieren (kein Eintrag, kein Ton, kein Klingeln). Bedient wird das im Modul Menschen.
 
 ## Behörden — das Briefkasten-Prinzip

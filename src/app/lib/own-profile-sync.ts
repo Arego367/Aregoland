@@ -38,7 +38,6 @@ import {
 } from "@/app/lib/birthday";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { IDENTITY_STORAGE_KEY as IDENTITY_KEY } from "@/app/auth/identity";
-import { republishDirectoryIfDiscoverable } from "@/app/lib/directory";
 import { markMyProfileDeleted, isMyProfileDeleted } from "@/app/lib/shared-contact-profiles";
 import { isDeviceId } from "@/app/auth/crypto";
 
@@ -162,10 +161,6 @@ function applyProfile(value: unknown): void {
     } catch { /* ignore */ }
   }
 
-  // 2941d: Die Verzeichnis-Zeile DIESES Geräts trägt die Namen auch — sonst
-  // zeigte die Suche über dieses Gerät bis zum nächsten Heartbeat den alten.
-  void republishDirectoryIfDiscoverable();
-
   window.dispatchEvent(new Event("aregoland-profile-updated"));
 }
 
@@ -210,8 +205,7 @@ export function deleteOwnProfileData(): void {
  *
  * The name in the identity goes too. The profile form falls back to it when no
  * profile is stored, so before this the form still showed the first name right
- * after the deletion — and QR code, contact card and the directory row went on
- * carrying it. The same rule as saving with emptied names (2941d): the
+ * after the deletion — and QR code and contact card went on carrying it. The same rule as saving with emptied names (2941d): the
  * placeholder of a nameless account (device fingerprint) already is no name.
  */
 function clearOwnProfileLocally(): void {
@@ -228,7 +222,6 @@ function clearOwnProfileLocally(): void {
   } catch { /* unreadable identity: nothing to clear */ }
   if (alreadyWithdrawn && !nameCleared) return;
   if (!alreadyWithdrawn) markMyProfileDeleted();
-  void republishDirectoryIfDiscoverable();
   window.dispatchEvent(new Event("aregoland-profile-updated"));
 }
 

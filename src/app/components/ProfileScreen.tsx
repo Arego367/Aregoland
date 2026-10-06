@@ -33,7 +33,6 @@ import {
 import { loadFsk } from "@/app/auth/fsk";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { broadcastOwnProfile, PROFILE_KEY } from "@/app/lib/own-profile-sync";
-import { republishDirectoryIfDiscoverable } from "@/app/lib/directory";
 import AppHeader, { SCREEN_EDGE } from "./AppHeader";
 import { BottomSheet, DialogTitle, DialogClose, ConfirmDialog } from "@/app/components/ui/AppDialog";
 import TextField from "./TextField";
@@ -753,9 +752,6 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
     // Eigenes Profil an die eigenen verknüpften Geräte syncen (Aufgabe 483).
     // Vorher landete eine Namens-/Bild-Änderung nur lokal, nie auf dem 2. Gerät.
     broadcastOwnProfile();
-    // 2941d: Steht dieses Gerät im Verzeichnis, trägt seine Zeile die Namen —
-    // gleich neu schreiben, nicht erst beim Heartbeat in bis zu 2 Tagen.
-    void republishDirectoryIfDiscoverable();
     // Notify other components (Dashboard, ChatList) about avatar change
     window.dispatchEvent(new Event("aregoland-profile-updated"));
     // Kein Erfolgs-Toast: Name und Bild stehen ab jetzt oben im Profil — und in

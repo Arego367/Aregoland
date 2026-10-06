@@ -1953,7 +1953,7 @@ export default function App() {
     // ein normaler Versand). Will er's wissen, anrufen.
     // 1377f: Den Schlüssel der empfohlenen Person aus der Empfehlung lernen —
     // ohne ihn lässt sich die Anfrage nicht versiegeln, und die Momentaufnahme
-    // gibt ihn ohne Grund (Verzeichnis, Haus, …) nicht mehr her. Gegen die
+    // gibt ihn ohne Grund (gemeinsames Haus, …) nicht mehr her. Gegen die
     // Kennung nachgerechnet wird er dabei noch einmal (`learnIdentityKeyFromPresence`).
     if (share.recommendedPublicKeyJwk) {
       await learnIdentityKeyFromPresence(share.recommendedDeviceId, share.recommendedPublicKeyJwk);
@@ -1966,7 +1966,7 @@ export default function App() {
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
     // 1377f: Eine ältere Empfehlung trägt keinen Schlüssel. Dann wartet die
-    // Anfrage, bis doch ein Grund auftaucht (etwa ein Verzeichnis-Eintrag) —
+    // Anfrage, bis doch ein Grund auftaucht (etwa ein gemeinsames Haus) —
     // und das wird hier gesagt, statt „gesendet" zu melden (P14, P16).
     setContactShareResult(hatSchluessel
       ? i18n.t('contactRequest.sentToast')

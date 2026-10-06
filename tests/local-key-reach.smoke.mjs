@@ -121,11 +121,11 @@ const UMZUG_ERLAUBT = [
 // ── Schlüssel, deren Antwort feststeht ──────────────────────────────────────
 // Ein Schutz-Schalter, der nur auf dem Gerät gilt, auf dem man ihn umlegt, ist
 // keiner: das andere Gerät bliebe auf dem offenen Zustand stehen (P16). Die
-// vier sind in 1685 gemessen und vom CEO festgeschrieben (Schritt F).
+// vier sind in 1685 gemessen und vom CEO festgeschrieben (Schritt F); der
+// vierte, „Öffentlich auffindbar", ging mit dem öffentlichen Verzeichnis.
 const MUSS_REISEN = [
   "aregoland_contact_request_policy",
   "aregoland_unknown_policy",
-  "aregoland_discoverable",
   "aregoland_privacy_visibility",
 ];
 

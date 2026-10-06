@@ -40,7 +40,6 @@ import { signData } from "@/app/auth/crypto";
 import { createSharePayload, encodePayload, ContactSharePayload } from "@/app/auth/share";
 import { loadContacts } from "@/app/auth/contacts";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
-import { loadDiscoverableFields } from "@/app/lib/directory";
 import { getLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
 import { sendWakeup } from "@/app/lib/signal/push-wakeup";
 import {
@@ -201,10 +200,10 @@ async function signOwnership(
 /**
  * 366x — den EIGENEN Namen für das Ziel verschlüsseln (`sealed`-Blob, PWCv1/
  * ECIES auf den Empfänger-Pubkey, derselbe Pfad wie die Cross-Owner-Namen aus
- * 366e). Feld-Freigabe (367b/367e): die kurze AL-ID wandert nur mit, wenn der
- * Nutzer sie in der Auffindbarkeit freigegeben hat — wie im Verzeichnis. Der
- * Anzeige-Name reist immer mit (er ist das, als was der Kontakt erscheint), nur
- * eben verschlüsselt statt im Server-Klartext.
+ * 366e). Die kurze AL-ID wandert immer mit — sie ist öffentlich (eine
+ * Empfehlung trägt sie ebenso); die frühere Feld-Freigabe ging mit dem
+ * öffentlichen Verzeichnis. Der Anzeige-Name reist immer mit (er ist das, als
+ * was der Kontakt erscheint), nur eben verschlüsselt statt im Server-Klartext.
  */
 async function sealOwnName(
   full: ContactSharePayload,
@@ -213,10 +212,9 @@ async function sealOwnName(
   /** 1859: only for a pairing — the proof that I redeemed a code of the target. */
   proof?: string | null,
 ): Promise<string> {
-  const fields = loadDiscoverableFields();
   const content = {
     displayName: full.displayName,
-    ...(fields.alId && full.al_id ? { al_id: full.al_id } : {}),
+    ...(full.al_id ? { al_id: full.al_id } : {}),
     ...(proof ? { pairing_proof: proof } : {}),
   };
   return encryptStringForRecipient(targetDeviceId, recipientPublicKeyJwk, JSON.stringify(content));
@@ -292,7 +290,7 @@ async function deliverShare(
 }
 
 /** Anzeigename eines Ziels aus den lokalen Kontakten (nur für die Hinweis-Karte
- *  bei Touch-Konten — bei Verzeichnis-Anfragen an Nicht-Kontakte bleibt er leer
+ *  bei Touch-Konten — bei Anfragen an Nicht-Kontakte (Empfehlung) bleibt er leer
  *  und die Karte zeigt einen neutralen Platzhalter). */
 function resolveTargetName(targetDeviceId: string): string | undefined {
   return loadContacts().find((c) => c.deviceId === targetDeviceId)?.displayName;

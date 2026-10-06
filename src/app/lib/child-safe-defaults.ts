@@ -4,8 +4,9 @@
  *
  * Die Leitlinie verlangt, dass Minderjährige ihre Einstellungen mit EINEM Klick auf
  * die sichersten Werte zurücksetzen können. Das deckt den in 6.3.1 definierten
- * Mindestschutz ab: keine Benachrichtigungen (kein Engagement-/Sucht-Sog), nicht
- * öffentlich auffindbar, keine Kontakt-Anfragen und keine Pakete von Unbekannten.
+ * Mindestschutz ab: keine Benachrichtigungen (kein Engagement-/Sucht-Sog), keine
+ * Kontakt-Anfragen und keine Pakete von Unbekannten. (Ein öffentliches
+ * Verzeichnis, aus dem man sich austragen müsste, gibt es nicht mehr.)
  *
  * Bewusst NICHT angefasst:
  *  - Identität, FSK-Stufe, Sprache, Dunkelmodus — kein Schutz-Setting, sondern
@@ -23,7 +24,6 @@
 import { loadIdentity } from "@/app/auth/identity";
 import { isChildAccount } from "@/app/lib/child-lock";
 import { setContactRequestPolicy } from "@/app/lib/contact-request-policy";
-import { setDiscoverableLocal, directoryRemove } from "@/app/lib/directory";
 import { setUnknownPolicy } from "@/app/lib/menschen-unknown";
 import { saveNotifContentSettings, type NotifContentSettings } from "@/app/lib/notif-content";
 import { saveNotifSettings, type NotifSettings } from "@/app/lib/notif-settings";
@@ -67,8 +67,8 @@ export const SAFE_CHILD_PUSH_TRIGGERS: PushTriggerSettings = PUSH_TRIGGER_KEYS.r
 );
 
 export interface SafeDefaultsResult {
-  /** True, wenn die server-seitig durchgesetzten Werte (Verzeichnis-Entfernung,
-   *  Anfrage-Sperre) bestätigt wurden. False heißt: lokal gesetzt, aber der
+  /** True, wenn der server-seitig durchgesetzte Wert (Anfrage-Sperre) bestätigt
+   *  wurde. False heißt: lokal gesetzt, aber der
    *  Server-Abgleich steht noch aus (z.B. offline) — der lokale Stand ist trotzdem
    *  sicher. */
   serverSynced: boolean;
@@ -76,8 +76,9 @@ export interface SafeDefaultsResult {
 
 /**
  * Setzt alle selbst veränderbaren Schutz-Einstellungen des aktuellen Konts auf den
- * sichersten Stand. Lokale Schalter greifen sofort; die zwei server-durchgesetzten
- * (Auffindbarkeit, Anfrage-Sperre) werden mit-synchronisiert, soweit erreichbar.
+ * sichersten Stand. Lokale Schalter greifen sofort; der server-durchgesetzte
+ * (Anfrage-Sperre) wird mit-synchronisiert, soweit erreichbar. Ohne Identität
+ * meldet `setContactRequestPolicy` false — dann steht ehrlich „lokal gesetzt".
  */
 export async function resetToSafeChildDefaults(): Promise<SafeDefaultsResult> {
   let serverSynced = true;
@@ -98,32 +99,10 @@ export async function resetToSafeChildDefaults(): Promise<SafeDefaultsResult> {
 
   const identity = loadIdentity();
 
-  // 4) Nicht öffentlich auffindbar: Verzeichnis-Eintrag entfernen (server-seitig)
-  //    und lokalen Schalter aus. Das Feld-Set (DISCOVERABLE_FIELDS_KEY) bleibt
-  //    unberührt — ohne Verzeichnis-Eintrag ist es ohnehin wirkungslos, und
-  //    loadDiscoverableFields würde ein „alle aus" sowieso auf den Default heben.
-  try {
-    if (identity?.deviceId) {
-      const removed = await directoryRemove(identity.deviceId);
-      if (!removed) serverSynced = false;
-    } else {
-      // Ohne Identität konnte serverseitig nichts entfernt werden — nicht als
-      // „synchronisiert" verbuchen (der Toast meldet dann ehrlich „lokal gesetzt").
-      serverSynced = false;
-    }
-  } catch {
-    serverSynced = false;
-  }
-  try {
-    setDiscoverableLocal(false);
-  } catch {
-    /* SSR / privater Modus */
-  }
-
-  // 5) Keine Pakete von Unbekannten (clientseitiger P2P-Drop).
+  // 4) Keine Pakete von Unbekannten (clientseitiger P2P-Drop).
   setUnknownPolicy("block");
 
-  // 6) Keine Kontakt-Anfragen von Unbekannten (server-seitig, signiert).
+  // 5) Keine Kontakt-Anfragen von Unbekannten (server-seitig, signiert).
   try {
     const ok = await setContactRequestPolicy("block", identity);
     if (!ok) serverSynced = false;

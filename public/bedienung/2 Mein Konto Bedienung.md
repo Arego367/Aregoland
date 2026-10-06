@@ -145,7 +145,7 @@ Hinweis: **Familie & Kinder** ist nicht in den Einstellungen — Kind-Konten ver
 
 Hinweis: **Daten löschen** und **Backup & Wiederherstellung** liegen in der **Wolke**, nicht in den Einstellungen.
 
-Hinweis: Schalter wie „Öffentlich auffindbar", „Profil-Sichtbarkeit" und „Blockierte Nutzer" sind ins Modul **Menschen** gewandert (Einstellungen → Menschen), nicht mehr in der App- oder Datenschutz-Seite. (Einen „eigenen Anruf-Server"-Schalter gibt es nicht — die Anruf-Vermittlung ist zentrale Infrastruktur ohne Nutzer-Schalter.)
+Hinweis: Schalter wie „Anfragen erlauben", „Profil-Sichtbarkeit" und „Blockierte Nutzer" sind ins Modul **Menschen** gewandert (Einstellungen → Menschen), nicht mehr in der App- oder Datenschutz-Seite. (Einen „eigenen Anruf-Server"-Schalter gibt es nicht — die Anruf-Vermittlung ist zentrale Infrastruktur ohne Nutzer-Schalter.)
 
 ### Sprache
 
@@ -263,7 +263,7 @@ Wenn dein Kind seinen Spitznamen ändert (sofern erlaubt), bekommst du eine **Ec
 
 * **Kind-Konten sind eigene Konten** — eigene AL-ID, eigene Schlüssel, eigenes Profil. Nicht „ein Eltern-Konto mit Kinder-Modus".
 * **Eltern (Verwalter) sind Helfer, nicht Eigentümer** — sie schalten frei, was das Kind darf, sehen aber **nicht** alles, was das Kind tut.
-* **Kind-Konten sind nie im öffentlichen Verzeichnis** — auch wenn der „auffindbar"-Schalter an ist, lehnt der Server es ab. Ein Fremder kann dein Kind nicht über die Suche finden.
+* **Niemand kann dein Kind suchen und finden** — ein öffentliches Personen-Verzeichnis gibt es in Aregoland nicht. Kontakte entstehen nur über einen geteilten Code oder Link.
 * **Eltern können Chats und Anrufe des Kindes nicht mitlesen/mithören** — die Verschlüsselung gilt auch dort. Aufnahmen brauchen die Zustimmung aller Teilnehmer.
 * **Die Notfall-Anlaufstelle des Kindes kann der Verwalter nicht sperren, nicht einsehen, nicht einschränken** — auch nicht „in dringenden Fällen". Das ist der einzige Bereich, in dem das Kind echte Privatsphäre gegenüber den Eltern hat. Begründung: Missbrauch kommt überwiegend aus dem nahen Umfeld; wäre die Anlaufstelle elternseitig kontrollierbar, wäre sie für das Kind wertlos.
 
@@ -515,11 +515,10 @@ Avatar oben rechts → „Hilfe". Das Hilfe-Menü hat sieben Einträge: **Suppor
 
 ## Wichtig zu wissen
 
-* **Profil ist lokal:** dein Profil liegt nur auf deinem Gerät. Nur wenige Felder (Anzeigename, Public Key, AL-ID) gehen ins Verzeichnis — und auch nur, wenn du das angeschaltet hast.
+* **Profil ist lokal:** dein Profil liegt nur auf deinem Gerät. Ein öffentliches Personen-Verzeichnis gibt es nicht — niemand kann dich suchen und finden.
 * **Die AL-ID ändert sich normalerweise nur, wenn du es willst:** Tauschst du sie ausdrücklich, gilt die alte danach nicht mehr. **Eine Ausnahme:** Steckt in deiner AL-ID ein Schimpfwort oder ein geschützter Name, tauschen wir sie gegen eine frische — still passiert das nie. Beim nächsten Anmelden bekommst du eine ausführliche Nachricht: das getroffene Wort, der Grund (bei einem Schimpfwort mit Sprache und Bedeutung, bei einem geschützten Namen, warum er jemand anderem gehört) und deine neue AL-ID. Deine Kontakte und Sachen bleiben, und ein Urteil über dich ist es nicht — du hast dir die ID nicht ausgesucht. Bist du nicht einverstanden, schreib uns über **Hilfe → Support**.
 * **EUDI-Hash ist Einweg:** aus dem Hash kann niemand deinen Klarnamen herleiten — auch Aregoland nicht. Der Server speichert nur den Hash und die Altersstufe, nie deinen Namen.
 * **Briefkasten-Prinzip:** missbraucht jemand Aregoland für eine Straftat, gibt Aregoland auf rechtlich gültige Anfrage nur den EUDI-Hash heraus; die reale Identität löst allein die staatliche EUDI-Authority auf (auf richterliche Anordnung). Aregoland ist „Briefkasten", nicht „Ermittler".
-* **Kind-Konten sind immer nicht auffindbar** — vom Server erzwungen, egal was der Schalter sagt.
 * **Lokal löschen ≠ Konto löschen:** Lokal löschen lässt dein Konto stehen, löscht aber alles auf diesem Gerät — zurück kommt nur, was deine anderen Geräte noch haben. Hast du nur dieses eine Gerät, ist es weg. Konto löschen ist endgültig, auf allen Geräten.
 * **Support ist privat, aber nicht anonym:** nur für das Aregoland-Team sichtbar (nicht öffentlich); deine AL-ID steht beim Anliegen, damit das Team sieht, wer geschrieben hat. Keine Passwörter reinschreiben; für besonders Sensibles `support@aregoland.de`.
 * **Notfall-Anlaufstelle nicht von Eltern kontrollierbar** — bewusst, weil Missbrauch überwiegend aus dem nahen Umfeld kommt.

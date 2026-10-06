@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import { maybeCheckRevocation } from "@/app/auth/device-revocation";
 import { maybeCheckSuspension } from "@/app/auth/device-suspension";
-import { retryPendingDirectorySync } from "@/app/lib/directory";
 import { SESSION_TOKEN_CHANGED_EVENT } from "@/app/auth/session-token";
 
 /**
@@ -16,9 +15,6 @@ import { SESSION_TOKEN_CHANGED_EVENT } from "@/app/auth/session-token";
  * Prüfung läuft zusätzlich an den ohnehin laufenden Server-Kontaktstellen
  * (presence_update in use-inbox-listener) und sofort auf den Server-Live-Anstoß
  * `device_revoked`.
- *
- * 2941d: Dieselben Momente holen auch eine hängende Verzeichnis-Zeile nach
- * (`retryPendingDirectorySync`) — ohne Ausstand tut der Aufruf nichts.
  */
 export function useDeviceRevocationWatch(): void {
   useEffect(() => {
@@ -29,7 +25,6 @@ export function useDeviceRevocationWatch(): void {
     const run = () => {
       void maybeCheckRevocation()
         .then(() => maybeCheckSuspension())
-        .then(() => retryPendingDirectorySync())
         .catch(() => {});
     };
     run();

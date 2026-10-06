@@ -235,7 +235,7 @@ export async function wipeLocalAccount(): Promise<void> {
 // behält aber Auth-Material (Aregoland-ID + Schlüssel + EUDI-Hash) und
 // UI-Settings (Sprache, Dunkelmodus). Nach `location.reload()` startet die
 // App direkt ins Dashboard (Identity-Guard hat eine intakte Identity vor sich)
-// und die normalen Sync-Pfade (Heartbeat, /whoami, /directory, Device-Sync,
+// und die normalen Sync-Pfade (Heartbeat, /whoami, Device-Sync,
 // Contact-Sync, Calendar-Sync, Tasks-Sync, Auto-Backup-Pull) füllen die
 // leere App wieder — wie nach einer längeren Offline-Phase. Bewusst kein
 // Welcome-Override-Schritt (CEO 1137b Variante A): „nur Cache leeren"-User

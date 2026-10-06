@@ -810,8 +810,9 @@ export function requestSpaceJoinApproval(req: {
 }): GuardianRelaySent {
   // Der Blob wird NICHT gekürzt, sondern weggelassen, wenn er zu lang ist: ein
   // abgeschnittener Ciphertext ist für den Gründer unlesbarer Müll, und er
-  // bemerkte es nicht. Ohne Blob holt er den Namen über `/directory/name` — der
-  // gebaute Rückfall (374).
+  // bemerkte es nicht. Ohne Blob reist die Anfrage namenlos, und der Gründer
+  // sieht die Kennung (374; den Rückfall über das öffentliche Verzeichnis gibt
+  // es mit ihm nicht mehr).
   const sealed = req.sealed && req.sealed.length <= MAX_SEALED_LEN ? req.sealed : "";
   // 1291: Das Bündel reist nur mit, solange der ganze Umschlag sicher unter den
   // Deckel des Verwalter-Relays passt (8192 Zeichen je versiegelter Umschlag,

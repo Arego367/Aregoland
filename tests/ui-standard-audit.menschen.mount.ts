@@ -193,28 +193,6 @@ export const CASES: AuditCases = {
         onScanQRCode: NOOP,
       } as never),
   },
-  /**
-   * Dieselbe Seite mit aufgeklappter SUCH-Karte (`initialView: 'search'`) —
-   * das Verzeichnis mit Suchfeld, Sortier-Wahl und Treffer-Zeilen. Zugeklappt
-   * misst sie kein Fall.
-   */
-  'menschen/kontakt-suche': {
-    deck: '913',
-    modus: 'ansicht',
-    render: () =>
-      React.createElement(AddContactScreen, {
-        open: true,
-        initialView: 'search',
-        onClose: NOOP,
-        identity: IDENTITY,
-        onContactAdded: NOOP,
-        onOpenProfile: NOOP,
-        onOpenQRCode: NOOP,
-        onOpenSettings: NOOP,
-        onOpenHelp: NOOP,
-        onScanQRCode: NOOP,
-      } as never),
-  },
 
   // ── Portal-Ebenen ─────────────────────────────────────────────────────────
   'menschen/kontakt-karte': {

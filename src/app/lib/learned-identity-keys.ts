@@ -8,8 +8,8 @@
  * Haus-Verwalter aber den P-256-Schlüssel eines Haus-MITGLIEDS (kein Kontakt),
  * um eine Datei verschlüsselt für genau dieses Mitglied abzulegen.
  *
- * Statt diesen Schlüssel wie früher aus dem Server-Verzeichnis
- * (`/directory/public-key`) zu ziehen, lernt und speichert die App ihn hier
+ * Statt diesen Schlüssel wie früher aus dem (inzwischen entfallenen)
+ * Server-Verzeichnis (`/directory/public-key`) zu ziehen, lernt und speichert die App ihn hier
  * lokal aus dem id-Handshake — rein P2P, nichts auf dem Server. Prinzip
  * „irgendwann beide online → dann gelernt": ist der Schlüssel eines Mitglieds
  * noch nicht gelernt, wartet die Cross-Owner-Freigabe, bis das Mitglied einmal

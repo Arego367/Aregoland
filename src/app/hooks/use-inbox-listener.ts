@@ -69,7 +69,7 @@ import {
   stopCalendarSubscriptionSocket,
 } from "@/app/lib/calendar-subscription-socket";
 import { isTauri as isAregolandDesktop } from "@/app/lib/tauri-bridge";
-import { ackJoinResponse, enrichSpaceIsChild, fetchJoinRequests, fetchOwnJoinRequests, fetchSpaceUrlActive, fetchSpaceUrlRequest, holdJoinResponse, loadPendingRequests, peekHeldJoinResponseFounder, lookupDirectoryName, removePendingRequest, respondJoinRequest, sendInviteHeartbeat, sendSpaceSync, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
+import { ackJoinResponse, enrichSpaceIsChild, fetchJoinRequests, fetchOwnJoinRequests, fetchSpaceUrlActive, fetchSpaceUrlRequest, holdJoinResponse, loadPendingRequests, peekHeldJoinResponseFounder, removePendingRequest, respondJoinRequest, sendInviteHeartbeat, sendSpaceSync, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
 import { hasSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, redistributeFolderKeysToMember, type CloudFolderKeySyncMessage } from "@/app/lib/space-cloud-folder-key-sync";
@@ -135,7 +135,6 @@ import { decideNotif } from "@/app/lib/notif-gate";
 import { postAppNotification } from "@/app/lib/app-notification";
 import { targetForSpace, targetForChat } from "@/app/lib/notification-target";
 import { spaceEventAllowed, type SpaceEventClass } from "@/app/lib/menschen-rooms";
-import { maybeDirectoryHeartbeat } from "@/app/lib/directory";
 import { type P2PManager, PAIR_PEER_PRESENT_EVENT, PAIR_REFUSED_EVENT } from "@/app/lib/p2p-manager";
 import { endTryingForRoom } from "@/app/lib/delivery-refusal";
 import type { AppToastInfo } from "@/app/components/AppToast";
@@ -502,10 +501,6 @@ export function useInboxListener(args: InboxListenerArgs) {
         }
       } catch { /* ignore */ }
 
-      // 358g: Verzeichnis-Heartbeat — hält den „Öffentlich auffindbar"-Eintrag vor
-      // dem 3-Tage-Cutoff des Servers am Leben. No-op wenn der Schalter aus ist.
-      maybeDirectoryHeartbeat();
-
       // 1220 (Abholen): Beitritts-Antworten holen, die beim Haus auf dieses
       // Gerät gewartet haben. Bis 1220 wurde eine Zusage GENAU EINMAL zugestellt
       // — war das Gerät in dem Moment aus, war sie für immer weg. Jetzt bleibt
@@ -745,7 +740,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       // 366u: Haus-Name, Beschreibung und Gründer-Name stecken im für mich
       // verschlüsselten `sealed`-Blob (Server sah nur Ciphertext). Entsiegeln.
       // Klartext-Felder gibt es auf dem abgeholten Weg nicht (1297) — was
-      // fehlt, kommt aus der eigenen Marke, dem Verzeichnis oder dem Voll-Sync.
+      // fehlt, kommt aus der eigenen Marke oder dem Voll-Sync.
       const respSealedRaw = (msg as { sealed?: unknown }).sealed;
       const respSealed = typeof respSealedRaw === 'string' ? respSealedRaw : null;
       void (async () => {
@@ -761,16 +756,13 @@ export function useInboxListener(args: InboxListenerArgs) {
           if (typeof parsed.space_name === 'string' && parsed.space_name) rSpaceName = parsed.space_name;
           if (typeof parsed.space_description === 'string') rSpaceDescription = parsed.space_description;
           if (typeof parsed.gruender_name === 'string' && parsed.gruender_name) rGruenderName = parsed.gruender_name;
-        } catch { /* unten via /directory/name nachschlagen */ }
+        } catch { /* kein Name aus dem Blob — er kommt mit dem Voll-Sync */ }
       }
       // 374 (Punkt 1): Namenlose Antwort (kein `sealed`) — den Gründer-Namen
-      // selbst über `/directory/name` holen (Name + ID sind freigegeben, 367).
-      // Haus-Name kennt der Anfragende ohnehin lokal (er hat die Anfrage
-      // gestellt); fehlt er, füllt ihn gleich der verschlüsselte Voll-Sync.
-      // Privater Gründer ohne Verzeichnis-Eintrag → Name kommt mit dem Sync.
-      if (!rGruenderName && typeof msg.gruender_id === 'string' && msg.gruender_id) {
-        rGruenderName = (await lookupDirectoryName(msg.gruender_id)) || '';
-      }
+      // gibt es nur noch aus dem versiegelten Blob; fehlt er, füllt ihn der
+      // verschlüsselte Voll-Sync (das öffentliche Verzeichnis, aus dem er bis
+      // dahin nachgeschlagen wurde, ist entfallen). Den Haus-Namen kennt der
+      // Anfragende ohnehin lokal (er hat die Anfrage gestellt).
       // 1291k: Der Name des Hauses — und NIE mehr das Wort „Space".
       //
       // DER BEFUND (Tester, 18.09.2026): kam die Zusage an, während der
@@ -2305,8 +2297,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           // The frame is only a wake-up: the request must be one the SERVER
           // holds as pending for this founder (signed read of the own list,
           // `fetchJoinRequests`). Name, name kind and AL-ID come from that row
-          // (its `sealed` blob is decrypted for me there, with the
-          // `/directory/name` fallback), never from the frame — a stranger who
+          // (its `sealed` blob is decrypted for me there), never from the frame — a stranger who
           // knows a founder's device id and a space id no longer gets a card
           // with a chosen name. No row (offline, unknown, already answered) →
           // no card; the members tab lists the open requests.

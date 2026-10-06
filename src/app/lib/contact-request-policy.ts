@@ -22,7 +22,6 @@
 import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
-import { directoryRemove, readDiscoverableSetting, setDiscoverableLocal } from "@/app/lib/directory";
 
 /**
  * **Der Schalter reist zwischen den eigenen Geräten (1685).** Der Server hält ihn
@@ -83,15 +82,13 @@ function setLocal(p: ContactRequestPolicy): void {
  * Empfangsseite des Topfes. Beim ERSTEN Abgleich dieses Geräts (noch kein
  * Stempel) gewinnt die Sperre: stand sie auf einem der beiden Geräte, bleibt sie
  * stehen — die zwei Stände lagen bis hierher je Gerät, und keiner ist „neuer".
- * Danach gilt der zuletzt gesetzte Wert. Wie auf der Einstellungs-Seite (470)
- * geht mit der Sperre „auffindbar" aus.
+ * Danach gilt der zuletzt gesetzte Wert.
  */
 export function internalApplyContactRequestPolicy(value: unknown): void {
   if (value !== "allow" && value !== "block") return;
   const everSynced = !!readLocal(CONTACT_REQUEST_POLICY_SYNC_AT_KEY);
   const local = readContactRequestPolicySetting();
   const next: ContactRequestPolicy = everSynced ? value : (local === "block" ? "block" : value);
-  if (next === "block" && readDiscoverableSetting() === true) setDiscoverableLocal(false);
   if (next !== local) setLocal(next);
 }
 
@@ -131,11 +128,6 @@ export async function pushContactRequestPolicyToServer(identity?: UserIdentity |
   const ok = await postPolicy(p, id);
   if (ok) dropLocal(PUSH_PENDING_KEY);
   else writeLocal(PUSH_PENDING_KEY, "1");
-  if (ok && p === "block" && readDiscoverableSetting() !== true && readLocal("aregoland_directory_last_heartbeat")) {
-    // Die Sperre schaltet „auffindbar" mit ab — war die Verzeichnis-Zeile dieses
-    // Geräts noch da, geht sie jetzt weg.
-    await directoryRemove(id.deviceId);
-  }
   return ok;
 }
 

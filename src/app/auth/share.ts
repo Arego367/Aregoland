@@ -21,7 +21,6 @@
 
 import { UserIdentity, loadAlId, loadIdentity } from '@/app/auth/identity';
 import { isDeviceId } from '@/app/auth/crypto';
-import { loadDiscoverableFields } from '@/app/lib/directory';
 import { encryptStringWithCode, decryptStringWithCode } from '@/app/lib/short-code-crypto';
 import { loadLocalSignalBundle } from '@/app/lib/signal/local-bundle-mirror';
 import type { LocalSignalBundle } from '@/app/lib/signal/key-manager';
@@ -298,9 +297,9 @@ export function decodePayload(encoded: string): ContactSharePayload | null {
  * WebView-Architektur kommt der Client-Code ohnehin vom Server; ein Anker brächte
  * keinen realen Zusatznutzen, verkomplizierte den Kontaktaufbau aber.
  *
- * Feld-Freigabe (367b/367e): die kurze AL-ID wandert nur dann in den Blob, wenn
- * der Nutzer sie in der Auffindbarkeit freigegeben hat — wie beim Verzeichnis.
- * Der Anzeige-Name reist immer mit (er ist das, als was der Kontakt erscheint),
+ * Die kurze AL-ID wandert immer in den Blob — sie ist öffentlich (eine
+ * Empfehlung trägt sie ebenso); die frühere Feld-Freigabe ging mit dem
+ * öffentlichen Verzeichnis. Der Anzeige-Name reist immer mit (er ist das, als was der Kontakt erscheint),
  * aber eben nur noch verschlüsselt für den Einlöser.
  *
  * Code-Kollision: der Client wählt den Code zufällig (32^6 Raum); der Server
@@ -331,11 +330,11 @@ export class ShortCodeRegisterError extends Error {
 }
 
 export async function registerShortCode(payload: ContactSharePayload): Promise<RegisteredShortCode> {
-  const fields = loadDiscoverableFields();
   const { mintIssuedPairingKey } = await loadPairingOffers();
   const sealedContent = {
     displayName: payload.displayName,
-    ...(fields.alId && payload.al_id ? { al_id: payload.al_id } : {}),
+    // The short AL-ID always travels (it is public; a recommendation carries it too).
+    ...(payload.al_id ? { al_id: payload.al_id } : {}),
     // 1859: the pairing secret of this code. Whoever redeems the code proves it
     // in his pairing, and only then does this device connect (`pairing-offers.ts`).
     // Sealed with the code like the name — the server never sees it.

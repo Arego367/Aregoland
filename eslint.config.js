@@ -463,12 +463,10 @@ export default tseslint.config(
       "src/app/lib/profiles.ts", // `/identity/separate`, `/identity/unlink`
       "src/app/lib/version-sync.ts", // `/version`
       "src/public-root.ts", // `/public-root`, `/public-space`
-      // Contacts, directory, blocks.
-      "src/app/components/AddContactScreen.tsx", // directory search
+      // Contacts and blocks.
       "src/app/lib/contact-bans.ts", // `/contact-ban`
       "src/app/lib/contact-pairing.ts", // the contact order (`postWithRetry`)
       "src/app/lib/contact-request-policy.ts", // `/contact-request-policy`
-      "src/app/lib/directory.ts", // `/directory`
       "src/app/lib/soft-blocks.ts", // `/soft-block`
       // Guardian and child settings.
       "src/app/components/settings/FamilyTab.tsx", // `/child-settings/*`, `/child-unlink`, `/child-remove-*`

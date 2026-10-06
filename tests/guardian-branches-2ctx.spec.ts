@@ -58,7 +58,7 @@ test.afterAll(async () => {
 // Praedikat sagt genau, welche Pfade unsere sind, und kann nicht daran vorbei.
 const SIGNALING_PREFIXES = [
   '/identity/', '/child-link', '/api/', '/push/', '/version', '/sym-pairing/',
-  '/contact-request', '/eudi/', '/spaces/', '/directory/', '/whoami',
+  '/contact-request', '/eudi/', '/spaces/', '/whoami',
   '/fsk/', '/child-settings/', '/child-profile', '/child-unlink',
 ];
 const isSignalingPath = (p: string) =>

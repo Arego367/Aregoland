@@ -44,28 +44,6 @@ function spaceReadHeaders(): Record<string, string> {
   return token ? { 'x-session-token': token } : {};
 }
 
-/**
- * 374 (Punkt 1): Anzeigenamen einer exakten Aregoland-ID aus dem Verzeichnis
- * holen — NUR den Namen, keinen Schlüssel (`/directory/name`, 374c). Genutzt von
- * den Beitritts-Flows: Die Anfrage reist namenlos (kein Klartext-Name über den
- * Server); der EMPFÄNGER schlägt den Namen selbst hier nach (Name + ID sind die
- * freigegebenen öffentlichen Felder, 367). null, wenn die ID nicht im Verzeichnis
- * steht (privates Konto) — dann zeigt die Oberfläche nur die ID (bewusste Wahl
- * des privaten Kontos, kein Klartext-Rückfall mehr).
- */
-export async function lookupDirectoryName(deviceId: string): Promise<string | null> {
-  try {
-    const res = await fetch(`${BASE}/directory/name?device_id=${encodeURIComponent(deviceId)}`);
-    if (!res.ok) return null;
-    const j = await res.json();
-    return j && typeof j === 'object' && typeof j.display_name === 'string' && j.display_name
-      ? (j.display_name as string)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
 
 export interface PublicSpace {
@@ -566,11 +544,9 @@ export interface JoinRequest {
  *      gleichzeitig online gewesen, learned-identity-keys, self-zertifizierend),
  *      sealen wir den Namen für ihn (`enc:pw1:`/ECIES) — der Server sieht nur
  *      Ciphertext.
- *   2. Sonst schlägt der Gründer den Namen selbst über `/directory/name` nach
- *      (Name + ID sind freigegebene öffentliche Felder, 367). Steht der
- *      Anfragende nicht im Verzeichnis (privates Konto), sieht der Gründer nur
- *      die ID — bewusste Wahl des privaten Kontos, KEIN Klartext-Rückfall.
- * Der frühere Verzeichnis-Schlüssel (`/directory/public-key`) entfällt (374).
+ *   2. Sonst reist die Anfrage namenlos, und der Gründer sieht nur die Kennung
+ *      — KEIN Klartext-Rückfall. (Bis zum Wegfall des öffentlichen Verzeichnisses
+ *      schlug er den Namen dort nach.)
  */
 // Aufgabe 415: Nur die vier Server-Felder durchreichen. `name_kind`/
 // `name_verification` sind reine Client-Metadaten und stecken (verschlüsselt) im
@@ -596,7 +572,7 @@ function stripJoinMeta(d: { user_id: string; user_name: string; space_id: string
  * sieht — vorher stand dort die rohe Geräte-ID.
  *
  * Leerer String, wenn nichts zu sealen ist oder der Schlüssel des Gründers noch
- * nicht gelernt wurde — der Gründer holt den Namen dann über `/directory/name`.
+ * nicht gelernt wurde — der Gründer sieht dann nur die Kennung.
  */
 export async function buildJoinSealed(data: {
   user_name: string;
@@ -620,7 +596,7 @@ export async function buildJoinSealed(data: {
       }),
     );
   } catch {
-    return ''; // Sealen fehlgeschlagen → namenlos; der Gründer holt den Namen via /directory/name.
+    return ''; // Sealen fehlgeschlagen → namenlos; der Gründer sieht nur die Kennung.
   }
 }
 
@@ -807,20 +783,13 @@ export async function fetchJoinRequests(
             if (typeof parsed.al_id === 'string' && parsed.al_id.trim() && parsed.al_id.trim().length <= 64) {
               r.al_id = parsed.al_id.trim();
             }
-          } catch { /* Blob unlesbar → unten via /directory/name nachschlagen */ }
+          } catch { /* Blob unlesbar → namenlos, die Oberfläche zeigt die Kennung */ }
         }
       }
     }
     // 374 (Punkt 1): Namenlose Anfragen (kein `sealed`, Schlüssel des Gründers war
-    // beim Senden noch nicht gelernt) — den Namen selbst über `/directory/name`
-    // nachschlagen (Name + ID sind freigegebene öffentliche Felder, 367). Privates
-    // Konto ohne Verzeichnis-Eintrag → bleibt leer, die Oberfläche zeigt die ID.
-    for (const r of requests) {
-      if (!r.user_name) {
-        const name = await lookupDirectoryName(r.user_id);
-        if (name) r.user_name = name;
-      }
-    }
+    // beim Senden noch nicht gelernt) bleiben namenlos — die Oberfläche zeigt die
+    // Kennung. Das Nachschlagen im öffentlichen Verzeichnis ist mit ihm entfallen.
     return requests;
   } catch {
     return null;
@@ -859,7 +828,7 @@ export async function respondJoinRequest(data: {
     // (learned-identity-keys, self-zertifizierend), sealen wir sie für ihn
     // (`enc:pw1:`/ECIES) — der Server sieht nur Ciphertext. Sonst geht die Antwort
     // namenlos raus; der Anfragende kennt den Haus-Namen ohnehin lokal (er hat die
-    // Anfrage gestellt) und schlägt den Gründer-Namen über `/directory/name` nach.
+    // Anfrage gestellt), den Gründer-Namen bringt der verschlüsselte Voll-Sync.
     // Beim ABLEHNEN gibt es keine Namen zu schützen (nur action), darum nur beim
     // Annehmen sealen.
     // 1291: Die Gegenrichtung. Sie reist AUCH bei einer Absage mit — das kostet
@@ -892,7 +861,7 @@ export async function respondJoinRequest(data: {
             }),
           );
           payload = { ...payload, sealed };
-        } catch { /* Sealen fehlgeschlagen → namenlos; Anfragender holt Namen via /directory/name */ }
+        } catch { /* Sealen fehlgeschlagen → namenlos; der Gründer-Name kommt mit dem Voll-Sync */ }
       }
     }
 

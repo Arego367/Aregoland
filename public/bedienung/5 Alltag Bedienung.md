@@ -409,9 +409,6 @@ Persönliche Termine haben deine selbst gewählten Farben. Termine aus Räumen k
 Kann ich den Kalender mit einem externen Kalender (Google, iCal) synchronisieren?
 Fortlaufende Synchronisation: nein — bewusst, wir wollen die Hoheit auf Aregoland-Geräten halten. **Einmaliger Import** einer `.ics`-Datei aus Google/Outlook/Apple geht aber: **Mein Konto → Einstellungen → Alltag → „Aus Datei importieren (.ics)"** — siehe Abschnitt oben. iCal-Export läuft am gleichen Ort über „In Datei exportieren (.ics)".
 
-Was passiert, wenn ich „Im Verzeichnis auffindbar" ausschalte — verliere ich Einladungen?
-Nein. Einladungen kommen über deine direkten Kontakte, nicht über das Verzeichnis. Verzeichnis ist nur für die Suche/das Finden.
-
 Wie entferne ich einen Geburtstag wieder?
 Im Kalender auf die Geburtstags-Pille tippen — der Geburtstags-Manager öffnet sich direkt aufgeklappt mit dem Eintrag oben. Über das Mülleimer-Symbol am Listen-Item wird der Eintrag nach Bestätigung gelöscht.
 

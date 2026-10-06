@@ -19,16 +19,17 @@
 
 ### Kontakt hinzufügen
 
-Oben in der Menschen-Liste, rechts neben deinem Profil-Foto, sitzt ein blauer Plus-Knopf. Tippst du ihn an, öffnet sich eine eigene **Seite** (kein Fenster von unten) mit zwei aufklappbaren Karten:
+Oben in der Menschen-Liste, rechts neben deinem Profil-Foto, sitzt ein blauer Plus-Knopf. Tippst du ihn an, öffnet sich eine eigene **Seite** (kein Fenster von unten) mit der aufklappbaren Karte:
 
 * **+ Kontakt** — hier fügst du jemanden hinzu: du gibst den **Kurzcode** der anderen Person ein oder wechselst auf **QR-Code** und scannst ihren QR mit der Kamera.
-* **Öffentliche Kontakte** — die Verzeichnis-Suche: Menschen finden, die sich öffentlich auffindbar gemacht haben (erst ab Altersfreigabe 16).
+
+Eine Suche nach Menschen gibt es nicht — niemand steht in einem öffentlichen Verzeichnis. Kontakte entstehen nur über das, was jemand selbst teilt: QR-Code, Kurzcode oder Kontakt-Link. Dazu kommt die Empfehlung durch einen Kontakt — ob dich jemand auf diesem Weg anfragen darf, stellst du unter **Einstellungen → Menschen → „Kontakt-Anfragen"** mit **„Anfragen erlauben"** ein (ab Altersfreigabe 12, Standard: an).
 
 Deinen **eigenen** Code zum Weitergeben zeigst du nicht mehr hier, sondern unter **Mein Konto → QR-Code** — ein 6-Zeichen-Code (als QR und als Klartext, dieselbe Sache), einmalig einlösbar und 5 Minuten gültig.
 
 Sobald einer den Code des anderen einliest, läuft der Rest automatisch — ihr habt euch beide als Kontakt, ohne dass der andere noch was tun muss. Der Kontakt wird auf beiden Geräten gespeichert, ihr seht euch in der Menschen-Liste und könnt direkt schreiben oder anrufen — verschlüsselt, ohne Umweg über einen Server.
 
-**Je nach Altersfreigabe (FSK) geht nicht alles:** Unter **16** kannst du Kontakte **nur per QR-Scan vor Ort** aufnehmen — Kurzcode-Eingabe und Verzeichnis-Suche sind dann gesperrt (das gilt für **jedes** Konto dieser Stufe, nicht nur für klassische Kind-Konten). Unter **12** kannst du zusätzlich deinen **eigenen** Code nicht anzeigen (Codes von anderen scannen geht weiterhin). Ab **16** sind Kurzcode, Suche und QR frei. Auf einem vom Verwalter geführten Kind-Konto (FSK 0/6) ist der Plus-Knopf ganz gesperrt — dort legt der Verwalter (Mama, Papa) die Kontakte an und bekommt eine Anfrage, wenn jemand das Kind erreichen will (siehe „Wenn du ein Kind-Konto bist").
+**Je nach Altersfreigabe (FSK) geht nicht alles:** Unter **16** kannst du Kontakte **nur per QR-Scan vor Ort** aufnehmen — die Kurzcode-Eingabe ist dann gesperrt (das gilt für **jedes** Konto dieser Stufe, nicht nur für klassische Kind-Konten). Unter **12** kannst du zusätzlich deinen **eigenen** Code nicht anzeigen (Codes von anderen scannen geht weiterhin). Ab **16** sind Kurzcode und QR frei. Auf einem vom Verwalter geführten Kind-Konto (FSK 0/6) ist der Plus-Knopf ganz gesperrt — dort legt der Verwalter (Mama, Papa) die Kontakte an und bekommt eine Anfrage, wenn jemand das Kind erreichen will (siehe „Wenn du ein Kind-Konto bist").
 
 ### Die Liste lesen
 
@@ -168,7 +169,7 @@ Wie streng der Schutz ist, hängt von der Altersfreigabe (FSK) ab:
 * Wenn ein Fremder dir schreiben will, sieht das nicht du, sondern dein Verwalter — er entscheidet, ob du den Kontakt bekommst. Auch Anrufe klingeln auf deinem Gerät nicht durch
 * Auch **geteilte Sachen** (Listen, Aufgaben, Termine, „Wer bringt was") bekommst du nur von deinem Verwalter — von anderen kommt nichts, weil du die Annehmen-Frage noch nicht selbst beantworten kannst
 
-**Ab FSK 12 — du darfst selbst, aber nur vor Ort.** Ab dieser Stufe kannst du selbst Kontakte aufnehmen, aber **nur per QR-Scan in Person**: ihr müsst euch treffen und du scannst ihren QR. Kurzcode-Eingabe und Verzeichnis-Suche bleiben bis FSK 16 gesperrt; deinen eigenen Code zum Zeigen bekommst du ab 12.
+**Ab FSK 12 — du darfst selbst, aber nur vor Ort.** Ab dieser Stufe kannst du selbst Kontakte aufnehmen, aber **nur per QR-Scan in Person**: ihr müsst euch treffen und du scannst ihren QR. Die Kurzcode-Eingabe bleibt bis FSK 16 gesperrt; deinen eigenen Code zum Zeigen bekommst du ab 12.
 
 Das Setting „Nachrichten und Anrufe von Unbekannten" aus dem Datenschutz-Bereich ist auf Kind-Konten nicht sichtbar — du brauchst es nicht, weil der Schutz oben schon greift.
 

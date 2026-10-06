@@ -159,62 +159,6 @@ export async function buildWhoamiUrl(identity: UserIdentity): Promise<RequestInf
 }
 
 /**
- * Aufgabe 344d: Baut die `GET /directory`-Such-URL mit Suchende-Nachweis. Die
- * Personen-Suche ist nicht mehr anonym: Der Server verlangt eine Signatur über
- * `<id>directory-search<ts>` und trennt die Treffer nach FSK-Band (Suchende:r und
- * Treffer müssen auf derselben Seite der 18-Grenze liegen — die FSK der Suchenden
- * liest der Server selbst aus, nie aus dem Request). Der Public-Key wird
- * mitgeschickt, weil Konten unter FSK 16 nicht im Verzeichnis stehen (344a) — der
- * Server prüft die Signatur dann gegen die selbst-zertifizierende Aregoland-ID.
- * Wirft, wenn das Signieren fehlschlägt (z.B. WebAuthn-Touch abgebrochen).
- */
-export async function buildDirectorySearchUrl(
-  identity: UserIdentity,
-  query: string,
-): Promise<string> {
-  const ts = Date.now().toString();
-  const sig = await signData(getSigningKey(identity), identity.deviceId + 'directory-search' + ts);
-  const params = new URLSearchParams({
-    q: query,
-    id: identity.deviceId,
-    sig,
-    ts,
-    pubkey: JSON.stringify(identity.publicKeyJwk),
-  });
-  return `/directory?${params.toString()}`;
-}
-
-/**
- * Aufgabe 282: Signiert eine POST /directory-Registrierung als Inhaber der ID.
- * Der Server trägt einen Verzeichnis-Eintrag nur noch gegen diesen Nachweis ein
- * (Signatur über `<id>directory<ts>`), sonst könnte jeder für eine fremde ID
- * einen Public-Key eintragen/überschreiben. Wirft, wenn das Signieren fehlschlägt
- * (z.B. WebAuthn-Touch abgebrochen) — der Caller behandelt das als Fehlschlag.
- */
-export async function signDirectoryRegistration(
-  identity: UserIdentity,
-): Promise<{ signature: string; timestamp: string }> {
-  const timestamp = new Date().toISOString();
-  const signature = await signData(getSigningKey(identity), identity.deviceId + 'directory' + timestamp);
-  return { signature, timestamp };
-}
-
-/**
- * Aufgabe 366l: Signiert eine DELETE /directory-Löschung als Inhaber der ID.
- * Der Server entfernt einen Verzeichnis-Eintrag nur noch gegen diesen Nachweis
- * (Signatur über `<id>directory-delete<ts>`), sonst könnte jeder einen fremden
- * Eintrag löschen und das Opfer aus Suche/Kontaktaufnahme aussperren. Wirft,
- * wenn das Signieren fehlschlägt (z.B. WebAuthn-Touch abgebrochen).
- */
-export async function signDirectoryRemoval(
-  identity: UserIdentity,
-): Promise<{ signature: string; timestamp: string }> {
-  const timestamp = new Date().toISOString();
-  const signature = await signData(getSigningKey(identity), identity.deviceId + 'directory-delete' + timestamp);
-  return { signature, timestamp };
-}
-
-/**
  * Aufgabe 289: Signiert eine POST /eudi/register-Anfrage als Inhaber der ID.
  * Der Server bindet einen EUDI-Hash an eine Aregoland-ID nur noch gegen diesen
  * Nachweis (Signatur über `<id>eudi_register<hash><ts>`), sonst könnte jeder für
@@ -667,8 +611,7 @@ export function quarantineUnreadableIdentity(): boolean {
 // Geräte-ID (Krypto-Fingerabdruck, reines Hex): überall, wo dem Nutzer früher
 // die Geräte-ID gezeigt wurde, steht jetzt die AL-ID; die Geräte-ID bleibt
 // intern (macht weiter die Sicherheit und das Routing). Der Server vergibt die
-// AL-ID fortlaufend (first-wins) und liefert sie über /whoami und POST
-// /directory; der Client hält nur eine Kopie lokal vor. Kann (noch) null sein,
+// AL-ID fortlaufend (first-wins) und liefert sie über /whoami; der Client hält nur eine Kopie lokal vor. Kann (noch) null sein,
 // solange das Konto seit dem Deploy keinen Server-Kontakt hatte — Anzeige fällt
 // dann auf die Geräte-ID zurück. Tauschbar gegen eine frische vom Zähler (997,
 // `changeAlIdOnServer`, ab FSK 12), ab FSK 18 auch selbst aussuchbar (1001,
@@ -677,7 +620,7 @@ export function quarantineUnreadableIdentity(): boolean {
 
 export const AL_ID_KEY = localKey("aregoland_al_id", {
   travels: "server",
-  how: "Der Server vergibt die AL-ID; jedes Gerät spiegelt sie aus /whoami bzw. /directory.",
+  how: "Der Server vergibt die AL-ID; jedes Gerät spiegelt sie aus /whoami.",
 });
 
 /**

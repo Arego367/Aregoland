@@ -21,18 +21,6 @@ import {
   internalApplySyncableLocations,
 } from "@/app/lib/weather";
 import {
-  DISCOVERABLE_CHANGED_EVENT,
-  DISCOVERABLE_FIELDS_CHANGED_EVENT,
-  DISCOVERABLE_FIELDS_SYNC_AT_KEY,
-  DISCOVERABLE_SYNC_AT_KEY,
-  internalApplyDiscoverable,
-  internalApplyDiscoverableFields,
-  loadDiscoverableFields,
-  readDiscoverableSetting,
-  reconcileDirectoryWithSwitch,
-  republishDirectoryIfDiscoverable,
-} from "@/app/lib/directory";
-import {
   CONTACT_REQUEST_POLICY_CHANGED_EVENT,
   CONTACT_REQUEST_POLICY_SYNC_AT_KEY,
   internalApplyContactRequestPolicy,
@@ -79,42 +67,15 @@ export function initSettingsSync(): void {
     changeEvents: ["aregoland-weather-locations-changed"],
   });
 
-  registerSyncedValue({
-    // Welche Felder im öffentlichen Verzeichnis von mir sichtbar sind (Vorname,
-    // Nachname, Spitzname, kurze AL-ID). Lag bis 1253 je Gerät — der Schalter sagt
-    // aber „dir", und seit die Suche je Konto nur eine Zeile ausliefert, entschied
-    // sonst allein das kanonische Gerät, was sichtbar ist. Begründung und die
-    // schützende Erst-Zusammenführung stehen in `directory.ts`.
-    pot: defineValuePot("setting_discoverable_fields"),
-    atKey: DISCOVERABLE_FIELDS_SYNC_AT_KEY,
-    read: () => loadDiscoverableFields(),
-    apply: (value) => internalApplyDiscoverableFields(value),
-    changeEvents: [DISCOVERABLE_FIELDS_CHANGED_EVENT],
-    // Der Server hält das Feld-Set je Verzeichnis-Zeile, also muss dieses Gerät
-    // seine eigene Zeile neu schreiben — sonst gälte bis zum nächsten Heartbeat
-    // (2 Tage) der alte Stand.
-    afterApply: () => { void republishDirectoryIfDiscoverable(); },
-  });
-
   // ── Die Schutz-Schalter (1685) ──────────────────────────────────────────
   //
-  // Vier Schalter, die bis dahin je GERÄT lagen, obwohl sie von „dir" sprechen.
+  // Schalter, die bis dahin je GERÄT lagen, obwohl sie von „dir" sprechen (der
+  // vierte, „Öffentlich auffindbar", ging mit dem öffentlichen Verzeichnis).
   // Ein Schutz, der nur auf dem Gerät gilt, auf dem man ihn umgelegt hat, ist
   // keiner: das andere Gerät bliebe auf dem offenen Zustand stehen, und stehen
-  // bliebe damit der freiere statt der sichere (**P16**). Bei allen vier gilt beim
+  // bliebe damit der freiere statt der sichere (**P16**). Bei allen gilt beim
   // ERSTEN Abgleich eines Geräts „der schützendere Stand gewinnt" — die
   // Begründung steht jeweils an der Empfangsseite (`internalApply…`).
-
-  registerSyncedValue({
-    // „Öffentlich auffindbar" — der Hauptschalter über dem Feld-Set oben.
-    pot: defineValuePot("setting_discoverable"),
-    atKey: DISCOVERABLE_SYNC_AT_KEY,
-    read: () => readDiscoverableSetting(),
-    apply: (value) => internalApplyDiscoverable(value),
-    changeEvents: [DISCOVERABLE_CHANGED_EVENT],
-    // Die Verzeichnis-Zeile gehört dem GERÄT: jedes gleicht seine eigene an.
-    afterApply: () => { void reconcileDirectoryWithSwitch(); },
-  });
 
   registerSyncedValue({
     // „Kontakt-Anfragen von Unbekannten" — durchgesetzt am Server, je Geräte-Kennung.

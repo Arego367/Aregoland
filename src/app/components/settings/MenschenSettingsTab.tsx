@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
-import { Eye, EyeOff, Clock, Baby, Shield, Check, Ban, Users, MapPin, Phone, Link as LinkIcon, UserPlus, UserX, X, DoorOpen, MessageSquareOff, MessageSquare, Plus, Trash2, List, ArrowDownAZ, Lock, Pencil } from "lucide-react";
+import { Shield, Check, Ban, Users, MapPin, Phone, Link as LinkIcon, UserPlus, UserX, X, DoorOpen, MessageSquareOff, MessageSquare, Plus, Trash2, List, ArrowDownAZ, Lock, Pencil } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
-import { loadFskLevel, canSelfUnlockReachability, isEudiVerifiedAge, SELF_UNLOCK_TESTPHASE_ENABLED, areChildCallsBlocked } from "@/app/lib/child-lock";
+import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import ChildSafeDefaultsSection from "./ChildSafeDefaultsSection";
 import InlineError from "../InlineError";
@@ -9,19 +9,6 @@ import { loadBlocked, loadBlockedLabel, unblockContact, loadContacts } from "@/a
 import { resolvePeerLabel, resolveContactAlId } from "@/app/lib/app-helpers";
 import { loadUnknownPolicy, setUnknownPolicy, type UnknownPolicy } from "@/app/lib/menschen-unknown";
 import CollapsibleSection from "../CollapsibleSection";
-import {
-  directoryRegister,
-  directoryRemove,
-  DISCOVERABLE_FIELDS_CHANGED_EVENT,
-  DISCOVERABLE_CHANGED_EVENT,
-  DIRECTORY_PENDING_CHANGED_EVENT,
-  isDirectorySyncPending,
-  readDiscoverableSetting,
-  setDiscoverableLocal,
-  loadDiscoverableFields,
-  saveDiscoverableFields,
-  type DiscoverableField,
-} from "@/app/lib/directory";
 import {
   loadContactRequestPolicy,
   setContactRequestPolicy,
@@ -37,8 +24,6 @@ import Button from "../Button";
 import TextField from "../TextField";
 import SectionTile from "../SectionTile";
 import { TransferPrioritySection } from "./TransferSettingsTab";
-import NoticeBox from "../NoticeBox";
-import LiveRegion from "../LiveRegion";
 import GuardianLockNotice from "../GuardianLockNotice";
 import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
 import RadioCardGroup from "../RadioCardGroup";
@@ -100,16 +85,14 @@ function loadTabs(): { id: string; label: string }[] {
 
 // 430: Akkordeon-Schlüssel — nur eine Sektion gleichzeitig offen.
 // 469: „Online-Status" (Schalter) entfernt — die Funktion gibt es nicht mehr.
-// 470: „contactRequest" als eigene Sektion entfernt — der Schalter sitzt jetzt in
-// der „discoverability"-Box (gekoppelt mit der Suche-Auffindbarkeit).
-type SectionKey = "transferPriority" | "menschenTabs" | "menschenSort" | "childSafeReset" | "discoverability" | "unknownPolicy" | "profileVisibility" | "blockedUsers" | "rejectTemplates" | "guardianCalls";
+// 470: „contactRequest" als eigene Sektion entfernt — der Schalter sitzt in der
+// „contactRequests"-Box (bis zum Wegfall des öffentlichen Verzeichnisses zusammen
+// mit „In der Suche auffindbar").
+type SectionKey = "transferPriority" | "menschenTabs" | "menschenSort" | "childSafeReset" | "contactRequests" | "unknownPolicy" | "profileVisibility" | "blockedUsers" | "rejectTemplates" | "guardianCalls";
 
-// Aufgabe 358g: „Öffentlich auffindbar" ist aus „Datenschutz & Sicherheit" hierher
-// (Einstellungen → Menschen) gewandert. Die Verzeichnis-Logik liegt jetzt in
-// lib/directory.ts und wird zusätzlich per Heartbeat (use-inbox-listener)
-// aufgefrischt, damit der Eintrag nicht nach 3 Tagen abläuft.
-// 367a: Dazu kamen Kontakt-Anfragen von Unbekannten und Profil-Sichtbarkeit —
-// beide ebenfalls aus dem PrivacyTab, weil sie thematisch zu Menschen gehören.
+// 367a: Hierher (Einstellungen → Menschen) kamen Kontakt-Anfragen von Unbekannten
+// und Profil-Sichtbarkeit — beide aus dem PrivacyTab, weil sie thematisch zu
+// Menschen gehören.
 export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: MenschenSettingsTabProps) {
   const identity = useMemo(() => loadIdentity(), []);
   const isChildAccount = useMemo(() => {
@@ -117,41 +100,13 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
     catch { return false; }
   }, []);
   const availableTabs = useMemo(() => loadTabs(), []);
-  // 344a: Konten unter FSK 16 dürfen sich nicht öffentlich auffindbar machen.
-  const underFsk16 = useMemo(() => loadFskLevel() < 16, []);
-  // 550q/553a: Der Selbst-Freischaltungs-Schalter „In der Suche auffindbar" ist
-  // (seit 2952jn nur noch er) ab EUDI-verbürgtem FSK 16 nutzbar, sobald der
-  // globale Live-Gang-Hebel die Selbst-Freischaltung erlaubt
-  // ({@link SELF_UNLOCK_TESTPHASE_ENABLED}). In der Testphase steht der Hebel auf
-  // AN, die Schalter sind also jetzt testbar. Erst zum offiziellen Start wird der
-  // Hebel umgelegt → dann ist JEDER wieder contacts-only und nicht offen
-  // auffindbar. Der eigentliche Anruf-/Auffindbarkeits-Schutz hängt nicht an
-  // dieser UI, sondern an {@link canSelfUnlockReachability} (Anruf-Gate, native
-  // Hülle).
-  const selfUnlockAvailable = useMemo(() => canSelfUnlockReachability(), []);
-  // 2952jn (Aras 2952je): „Anfragen erlauben" hängt NICHT mehr an diesem Riegel.
-  // Es ist der Schalter für Anfragen von Nicht-Kontakten (z. B. über eine
-  // Empfehlung) und gehört jedem, der seine Kontakte selbst bestimmt — ab 12
-  // (`contact:accept-unknown`, dieselbe Stufe wie am Server), ohne EUDI. Unter 12
-  // gehen die Anfragen eines Kind-Kontos an den Verwalter; dort bleibt der
-  // Schalter ausgeblendet.
+  // 2952jn (Aras 2952je): „Anfragen erlauben" hängt NICHT am Live-Gang-Riegel
+  // der Selbst-Freischaltung (`canSelfUnlockReachability`). Es ist der Schalter
+  // für Anfragen von Nicht-Kontakten (z. B. über eine Empfehlung) und gehört
+  // jedem, der seine Kontakte selbst bestimmt — ab 12 (`contact:accept-unknown`,
+  // dieselbe Stufe wie am Server), ohne EUDI. Unter 12 gehen die Anfragen eines
+  // Kind-Kontos an den Verwalter; dort bleibt der Schalter ausgeblendet.
   const requestSwitchAvailable = useMemo(() => hasFskFor("contact:accept-unknown"), []);
-  // Nur durch den Live-Gang gesperrt (Konto wäre sonst berechtigt: EUDI-FSK 16+)?
-  // Dann ein eigener, erklärender Hinweis statt der „unter 16"-Begründung. In der
-  // Testphase (Hebel AN) entfällt der Hinweis — die Schalter sind ja nutzbar.
-  const liveGatePending = useMemo(
-    () => !SELF_UNLOCK_TESTPHASE_ENABLED && loadFskLevel() >= 16 && isEudiVerifiedAge(),
-    [],
-  );
-  const discoverabilityLocked = !selfUnlockAvailable;
-
-  const [discoverable, setDiscoverable] = useState(() => readDiscoverableSetting() === true);
-  // 2941d: Hängt die Verzeichnis-Zeile hinter dem Schalter (Schreiben oder
-  // Entfernen kam nicht an)? Dann steht es hier, bis es nachgeholt ist.
-  const [directoryPending, setDirectoryPending] = useState(() => isDirectorySyncPending());
-  const [directoryStatus, setDirectoryStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
-  // 367e: Auffindbarkeit pro Feld (Aregoland-ID/Vorname/Nachname/Spitzname).
-  const [discoverableFields, setDiscoverableFields] = useState(loadDiscoverableFields);
   // 367a: Schutzschalter „Kontakt-Anfragen von Unbekannten" (server-seitig, 343c).
   const [contactRequestPolicy, setContactRequestPolicyState] = useState<ContactRequestPolicy>(() => loadContactRequestPolicy());
   const [privacyVis, setPrivacyVis] = useState<PrivacyVisibility>(loadPrivacyVisibility);
@@ -240,22 +195,16 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
       setContactRequestPolicyState(loadContactRequestPolicy());
       setUnknownPolicyState(loadUnknownPolicy());
       setBlockedList(loadBlocked());
-      setDiscoverable(readDiscoverableSetting() === true);
-      setDirectoryPending(isDirectorySyncPending());
       setPrivacyVis(loadPrivacyVisibility());
     };
     window.addEventListener("aregoland-contact-request-policy-changed", refresh);
     window.addEventListener("aregoland-unknown-policy-changed", refresh);
-    window.addEventListener(DISCOVERABLE_CHANGED_EVENT, refresh);
-    window.addEventListener(DIRECTORY_PENDING_CHANGED_EVENT, refresh);
     window.addEventListener(PRIVACY_VISIBILITY_CHANGED_EVENT, refresh);
     window.addEventListener("aregoland-contacts-changed", refresh);
     window.addEventListener("storage", refresh);
     return () => {
       window.removeEventListener("aregoland-contact-request-policy-changed", refresh);
       window.removeEventListener("aregoland-unknown-policy-changed", refresh);
-      window.removeEventListener(DISCOVERABLE_CHANGED_EVENT, refresh);
-      window.removeEventListener(DIRECTORY_PENDING_CHANGED_EVENT, refresh);
       window.removeEventListener(PRIVACY_VISIBILITY_CHANGED_EVENT, refresh);
       window.removeEventListener("aregoland-contacts-changed", refresh);
       window.removeEventListener("storage", refresh);
@@ -274,16 +223,6 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
     setBlockedList(loadBlocked());
   };
 
-  // 1253: Die Feld-Freigabe gehört dem Konto, nicht dem Gerät — kommt sie von
-  // einem anderen eigenen Gerät herein, muss der Schalter HIER mitgehen. Sonst
-  // zeigte er einen Stand, den es nicht mehr gibt, und der nächste Tipp darauf
-  // machte aus der Anzeige stillschweigend wieder die Wahrheit.
-  useEffect(() => {
-    const onFields = () => setDiscoverableFields(loadDiscoverableFields());
-    window.addEventListener(DISCOVERABLE_FIELDS_CHANGED_EVENT, onFields);
-    return () => window.removeEventListener(DISCOVERABLE_FIELDS_CHANGED_EVENT, onFields);
-  }, []);
-
   // 343c: Beim Öffnen den server-seitigen Stand holen (Quelle der Wahrheit),
   // damit der Schalter auch auf einem frischen Gerät den echten Wert zeigt.
   useEffect(() => {
@@ -299,87 +238,14 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   // nächste Versuch läuft (`0 App Module.md` 0.1.56) — der frühere `showToast`-
   // Helfer machte aus jeder Rückmeldung eine Einblendung, auch aus dem reinen
   // „gespeichert", das der umgelegte Schalter ohnehin zeigt.
-  const [feldError, setFeldError] = useState<string | null>(null);
   const [policyError, setPolicyError] = useState<string | null>(null);
   const [kindResetError, setKindResetError] = useState<string | null>(null);
 
-  // 470: „Öffentlich auffindbar" und „Anfragen erlauben" sind gekoppelt (Variante
-  // B). In der Suche auffindbar sein ergibt nur Sinn, wenn man auch angefragt
-  // werden darf — sonst wird man gefunden, aber niemand kommt durch. Regeln:
-  //  - „In der Suche auffindbar" lässt sich nur einschalten, wenn Anfragen erlaubt
-  //    sind (sonst Toggle disabled).
-  //  - Anfragen erlauben OHNE in der Suche zu stehen bleibt möglich (Freundes-
-  //    Empfehlung kommt durch).
-  //  - Werden Anfragen gesperrt, geht „auffindbar" automatisch mit aus.
   const requestsAllowed = contactRequestPolicy === "allow";
-
-  const handleDiscoverableToggle = async () => {
-    if (discoverabilityLocked) return;
-    // Gekoppelt: auffindbar nur, wenn Anfragen erlaubt sind.
-    if (!requestsAllowed) return;
-    const next = !discoverable;
-    setDirectoryStatus("loading");
-    const ok = next
-      ? await directoryRegister(identity?.deviceId ?? "")
-      : await directoryRemove(identity?.deviceId ?? "");
-    if (ok) {
-      setDiscoverable(next);
-      setDiscoverableLocal(next);
-      setDirectoryStatus("success");
-    } else {
-      setDirectoryStatus("error");
-    }
-    setTimeout(() => setDirectoryStatus("idle"), 2000);
-  };
-
-  // 367e: ein einzelnes Feld der Auffindbarkeit umschalten. Regel: mindestens ein
-  // Feld muss an bleiben. Ist „Öffentlich auffindbar" an, sofort neu registrieren,
-  // damit die Änderung serverseitig greift (POST /directory mit dem neuen Feld-Set).
-  const toggleDiscoverableField = async (key: DiscoverableField) => {
-    if (discoverabilityLocked) return;
-    const onCount = Object.values(discoverableFields).filter(Boolean).length;
-    if (discoverableFields[key] && onCount <= 1) {
-      setFeldError(t('settings.discoverableMinOneField'));
-      return;
-    }
-    setFeldError(null);
-    const next = { ...discoverableFields, [key]: !discoverableFields[key] };
-    setDiscoverableFields(next);
-    saveDiscoverableFields(next);
-    if (discoverable && !discoverabilityLocked) {
-      // directoryRegister liest das Feld-Set frisch aus dem Storage.
-      const ok = await directoryRegister(identity?.deviceId ?? "");
-      // Kein Erfolgs-Toast: der Schalter steht sichtbar um. Nur wenn es NICHT
-      // geklappt hat, bleibt der Grund unter der Schalter-Liste stehen.
-      //
-      // 2941d: Kein Zurückdrehen bei einem Fehlschlag. Die Wahl ist schon an
-      // die eigenen Geräte gegangen (Topf `setting_discoverable_fields`), ein
-      // Zurückdrehen wäre eine zweite, gegenläufige Änderung — und bei einem
-      // abgeschalteten Feld genau die falsche Richtung. Stattdessen merkt sich
-      // `directoryRegister` den Ausstand und der nächste Online-/Fokus-Moment
-      // schickt nach; der Satz darunter sagt das (directoryPending). Nur ein
-      // Nein, das kein zweiter Versuch heilt, bleibt ein Fehler.
-      setFeldError(ok || isDirectorySyncPending() ? null : t('common.error'));
-    }
-  };
 
   // 343c: lokal sofort umschalten + signiert an den Server schieben. Schlägt der
   // Server-Push fehl, offen melden (der Schalter haftet sonst nur lokal).
   const updateContactRequestPolicy = async (policy: ContactRequestPolicy) => {
-    // 470: Werden Anfragen gesperrt, geht „auffindbar" automatisch mit aus —
-    // sonst stünde man in der Suche, ohne anschreibbar zu sein.
-    //
-    // 2941d: Der Schalter geht AUCH dann aus, wenn das Entfernen nicht ankam —
-    // bis hierher blieb er an und die Sperre lief trotzdem weiter: auffindbar,
-    // aber nicht anschreibbar, und nichts holte das Entfernen nach. Jetzt steht
-    // der schützende Stand, der Heartbeat-Merker bleibt als Ausstand liegen, und
-    // der nächste Online-/Fokus-Moment entfernt die Zeile (directoryPending
-    // sagt es bis dahin).
-    if (policy === "block" && discoverable && !discoverabilityLocked) {
-      await directoryRemove(identity?.deviceId ?? "");
-      setDiscoverable(false);
-      setDiscoverableLocal(false);
-    }
     setContactRequestPolicyState(policy);
     const ok = await setContactRequestPolicy(policy, identity);
     if (ok) {
@@ -574,156 +440,50 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
           {/* 469: Die Sektion „Online-Status" ist entfernt — die Funktion gibt es
                 nicht mehr (kein Schalter, kein grüner Punkt im Chat). */}
 
-          {/* 470: „Öffentlich auffindbar" ist jetzt EINE Box mit zwei gekoppelten
-                Schaltern (Variante B): „Anfragen erlauben" (ob Fremde dich anfragen
-                dürfen, server-seitig 343c) und „In der Suche auffindbar" (Eintrag im
-                Verzeichnis). Auffindbar lässt sich nur einschalten, wenn Anfragen
-                erlaubt sind; Sperren der Anfragen schaltet auffindbar mit aus. So ist
-                der sinnlose Fall „gefunden, aber nicht anschreibbar" unmöglich. */}
+          {/* 470/343c: „Kontakt-Anfragen" — der Schalter „Anfragen erlauben" (ob
+                Menschen, die nicht in deinen Kontakten sind, dich anfragen dürfen;
+                server-seitig). Bis zum Wegfall des öffentlichen Verzeichnisses stand
+                hier zusätzlich „In der Suche auffindbar". Auf Kind-Konten unter 12
+                ausgeblendet (4.9-Hardlock / 343d: dort entscheidet der Verwalter) —
+                ohne den Schalter bliebe die Karte leer. 2952jn: ab 12 bedienbar und
+                zeigt den echten Stand. */}
+          {(!isChildAccount || requestSwitchAvailable) && (
           <CollapsibleSection
             variant="card"
-            title={t('settings.publiclyDiscoverable')}
-            leading={<SectionTile icon={Eye} tone="green" />}
-            isOpen={openSection === "discoverability"}
-            onToggle={() => toggleSection("discoverability")}
+            title={t('settings.contactRequestsTitle')}
+            leading={<SectionTile icon={UserPlus} tone="green" />}
+            isOpen={openSection === "contactRequests"}
+            onToggle={() => toggleSection("contactRequests")}
           >
             <div className="p-3">
             <SettingsCard className="space-y-3">
-              <p className="text-xs text-fg-muted">{t('settings.publicPresenceDesc')}</p>
+              <p className="text-xs text-fg-muted">{t('settings.contactRequestsDesc')}</p>
 
-              {/* Schalter 1: Anfragen erlauben (343c) — auf Kind-Konten unter 12
-                  ausgeblendet (4.9-Hardlock / 343d: dort entscheidet der
-                  Verwalter). 2952jn: ab 12 bedienbar und zeigt den echten Stand. */}
-              {(!isChildAccount || requestSwitchAvailable) && (
-                <div className={`flex items-center justify-between gap-4 pb-3 border-b border-line ${!requestSwitchAvailable ? "opacity-60" : ""}`}>
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className={`p-2 rounded-lg shrink-0 ${requestsAllowed ? "bg-accent-soft text-accent" : "bg-surface-2 text-fg-muted"}`}>
-                      {requestsAllowed ? <UserPlus size={18} aria-hidden="true" /> : <UserX size={18} aria-hidden="true" />}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-medium text-sm text-fg">{t('settings.contactRequestPolicyAllow')}</div>
-                      <div className="text-[11px] text-fg-muted mt-0.5">{t('settings.allowRequestsShort')}</div>
-                    </div>
+              <div className={`flex items-center justify-between gap-4 ${!requestSwitchAvailable ? "opacity-60" : ""}`}>
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className={`p-2 rounded-lg shrink-0 ${requestsAllowed ? "bg-accent-soft text-accent" : "bg-surface-2 text-fg-muted"}`}>
+                    {requestsAllowed ? <UserPlus size={18} aria-hidden="true" /> : <UserX size={18} aria-hidden="true" />}
                   </div>
-                  <Toggle
-                    checked={requestsAllowed}
-                    onChange={() => updateContactRequestPolicy(requestsAllowed ? "block" : "allow")}
-                    disabled={!requestSwitchAvailable}
-                    aria-label={t('settings.contactRequestPolicyAllow')}
-                  />
+                  <div className="min-w-0">
+                    <div className="font-medium text-sm text-fg">{t('settings.contactRequestPolicyAllow')}</div>
+                    <div className="text-[11px] text-fg-muted mt-0.5">{t('settings.allowRequestsShort')}</div>
+                  </div>
                 </div>
-              )}
+                <Toggle
+                  checked={requestsAllowed}
+                  onChange={() => updateContactRequestPolicy(requestsAllowed ? "block" : "allow")}
+                  disabled={!requestSwitchAvailable}
+                  aria-label={t('settings.contactRequestPolicyAllow')}
+                />
+              </div>
               {/* Kam der Schalter nicht bis zum Server, steht der Grund hier —
                   unter dem Schalter, der zurückgesprungen ist (0.1.56). */}
               {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
               <InlineError>{policyError}</InlineError>
-
-              {/* Schalter 2: In der Suche auffindbar (Verzeichnis). Nur einschaltbar,
-                  wenn Anfragen erlaubt sind (Kopplung) und das Konto nicht gesperrt
-                  ist (Kind / unter FSK 16). */}
-              <div className={`flex items-center justify-between gap-4 ${discoverabilityLocked ? "opacity-60" : ""}`}>
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className={`p-2 rounded-lg shrink-0 ${discoverable && !discoverabilityLocked && requestsAllowed ? "bg-accent-soft text-accent" : "bg-surface-2 text-fg-muted"}`}>
-                    {discoverable && !discoverabilityLocked && requestsAllowed ? <Eye size={18} aria-hidden="true" /> : <EyeOff size={18} aria-hidden="true" />}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="font-medium text-sm text-fg">{t('settings.discoverableInSearch')}</div>
-                    <div className="text-[11px] text-fg-muted mt-0.5">{t('settings.discoverableShort')}</div>
-                  </div>
-                </div>
-                <Toggle
-                  checked={discoverable && !discoverabilityLocked && requestsAllowed}
-                  onChange={handleDiscoverableToggle}
-                  disabled={discoverabilityLocked || !requestsAllowed || directoryStatus === "loading"}
-                  aria-label={t('settings.discoverableInSearch')}
-                />
-              </div>
-
-              {/* Kopplungs-Hinweis: auffindbar geht nur mit erlaubten Anfragen. */}
-              {!isChildAccount && !requestsAllowed && (
-                <NoticeBox tone="info" icon={<UserX size={13} aria-hidden="true" />}>
-                  {t('settings.discoverableNeedsRequests')}
-                </NoticeBox>
-              )}
-
-              {/* 367e: Auffindbarkeit pro Feld — jedes Feld einzeln schaltbar,
-                  mindestens eines bleibt an. Die Aregoland-ID (kurze AL-ID) hat
-                  einen erklärenden Untertext, weil ihr Aus nur die Anzeige in der
-                  Suche betrifft (Variante A) — erreichbar bleibt man. 470: nur
-                  sichtbar, wenn man tatsächlich in der Suche auffindbar ist. */}
-              {discoverable && !discoverabilityLocked && requestsAllowed && (
-              <div className="space-y-2 pt-1 border-t border-line">
-                <p className="text-[10px] text-fg-muted font-medium">{t('settings.discoverableDataLabel')}</p>
-                <div role="group" aria-label={t('settings.discoverableDataLabel')} className="space-y-1">
-                  {([
-                    { key: "alId", label: t('settings.discoverableFieldAlId'), desc: t('settings.discoverableFieldAlIdDesc') },
-                    { key: "firstName", label: t('settings.firstName') },
-                    { key: "lastName", label: t('settings.lastName') },
-                    { key: "nickname", label: t('settings.nickname') },
-                  ] as { key: DiscoverableField; label: string; desc?: string }[]).map(({ key, label, desc }) => (
-                    <div key={key} className="flex items-center justify-between gap-3 py-1.5">
-                      <div className="min-w-0">
-                        <div className="text-xs font-medium text-fg">{label}</div>
-                        {desc && <div className="text-[10px] text-fg-muted mt-0.5 leading-snug">{desc}</div>}
-                      </div>
-                      <Toggle
-                        checked={discoverableFields[key]}
-                        onChange={() => toggleDiscoverableField(key)}
-                        disabled={discoverabilityLocked}
-                        aria-label={label}
-                      />
-                    </div>
-                  ))}
-                </div>
-                {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
-                <InlineError>{feldError}</InlineError>
-                <p className="text-[9px] text-fg-muted">{t('settings.discoverableOnlyIfSet')}</p>
-              </div>
-              )}
-
-              {discoverable && !discoverabilityLocked && requestsAllowed && (
-                <NoticeBox tone="warning" icon={<Clock size={13} aria-hidden="true" />}>
-                  {t('settings.discoverableExpiry')}
-                </NoticeBox>
-              )}
-
-              {isChildAccount && (
-                <NoticeBox tone="accent" icon={<Baby size={14} aria-hidden="true" />}>
-                  {t('settings.childNotDiscoverable')}
-                </NoticeBox>
-              )}
-              {/* 1057m: Der Satz „Erst ab Altersfreigabe 16 öffentlich auffindbar"
-                  ist weg — eine Alters-Begründung gehört in keinen Nutzer-Text
-                  (Katalog-Regel 1). Der Schalter selbst ist unter 16 ohnehin
-                  nicht bedienbar; wer die Stufe nicht hat, sieht die Möglichkeit
-                  gar nicht erst. Der Kind-Hinweis darüber bleibt: er erklärt dem
-                  Kind nicht eine Altersgrenze, sondern den Kinderschutz (R4), und
-                  daran ändert auch eine höhere Stufe nichts. */}
-              {/* 550q: Berechtigt (EUDI-FSK 16+), aber die Selbst-Freischaltung ist
-                  zum Live-Gang noch global gesperrt. */}
-              {liveGatePending && (
-                <NoticeBox tone="info" icon={<Clock size={14} aria-hidden="true" />}>
-                  {t('settings.selfUnlockLiveGate')}
-                </NoticeBox>
-              )}
-              {/* Ansage-Bereiche stehen vorher schon da (0.1.64): Ergebnis und Fehler des
-                  Verzeichnis-Schalters kommen erst nach der Server-Antwort — sonst stumm. */}
-              <LiveRegion tone="polite">
-                {directoryStatus === "success" && (
-                  <p className="text-xs text-accent">{discoverable ? t('settings.directoryRegister') : t('settings.directoryRemoved')}</p>
-                )}
-              </LiveRegion>
-              <LiveRegion tone="assertive">
-                {directoryStatus === "error" && (
-                  <p className="text-xs text-danger">{t('common.error')}</p>
-                )}
-                {directoryStatus !== "error" && directoryPending && !discoverabilityLocked && (
-                  <p className="text-xs text-danger">{t('settings.directoryPendingRetry')}</p>
-                )}
-              </LiveRegion>
             </SettingsCard>
             </div>
           </CollapsibleSection>
+          )}
 
           {/* 430: „Nachrichten und Anrufe von Unbekannten" — aus „Datenschutz &
                 Sicherheit" (PrivacyTab) hierher gewandert. Blockieren/Erlauben,
@@ -752,8 +512,8 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
           )}
 
           {/* 470: „Kontakt-Anfragen von Unbekannten" ist nicht mehr eine eigene
-                Box — der Schalter „Anfragen erlauben" sitzt jetzt oben in der Box
-                „Öffentlich auffindbar", gekoppelt mit der Suche-Auffindbarkeit. */}
+                Box — der Schalter „Anfragen erlauben" sitzt oben in der Box
+                „Kontakt-Anfragen". */}
 
           {/* 367a: Profil-Sichtbarkeit — aus PrivacyTab hierher gewandert. */}
           <CollapsibleSection

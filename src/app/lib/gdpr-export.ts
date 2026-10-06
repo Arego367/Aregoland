@@ -165,7 +165,6 @@ const EXPORT_KEYS: { category: string; keys: string[]; prefix?: string }[] = [
       "aregoland_start_screen",
       "aregoland_notifications",
       "aregoland_privacy_visibility",
-      "aregoland_discoverable",
       "aregoland_fsk",
       "aregoland_child_settings",
     ],
@@ -1284,7 +1283,7 @@ const GDPR_KEY_MAP: Record<string, string[]> = {
   ],
   spaces: ['aregoland_spaces', 'aregoland_spaces_order', 'aregoland_deleted_spaces', 'aregoland_space_deaths', 'aregoland_space_appearance', 'aregoland_space_custom_emojis', 'aregoland_space_image_refs', 'aregoland_space_chats', 'aregoland_space_versions'],
   chats: ['aregoland_chats'],
-  einstellungen: ['aregoland_tabs', 'aregoland_language', 'aregoland_dark_mode', 'aregoland_start_screen', 'aregoland_notifications', 'aregoland_privacy_visibility', 'aregoland_discoverable'],
+  einstellungen: ['aregoland_tabs', 'aregoland_language', 'aregoland_dark_mode', 'aregoland_start_screen', 'aregoland_notifications', 'aregoland_privacy_visibility'],
   // 1272: Nachgezogen — die Kategorie steht seit 1375j im Export, hier fehlte
   // sie. Beim Rückspielen fiel der Verwalter-Verlauf damit still durch, obwohl
   // ihn der ECHTE Wiederherstellungs-Weg längst zurückholt (`restore-choice.ts`,

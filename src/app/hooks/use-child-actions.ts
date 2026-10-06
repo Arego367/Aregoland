@@ -72,8 +72,8 @@ import { PROFILE_KEY } from "@/app/lib/own-profile-sync";
 
 /**
  * 297 / 374c / 467: Holt den Public-Key eines Verwalters für die Signaturprüfung.
- * Der Server-Verzeichnis-Rückfall (`/directory/public-key`) entfällt mit 374
- * (Verzeichnis hält Name + ID, keinen Krypto-Vorrat). Der Schlüssel muss daher
+ * Der Server-Verzeichnis-Rückfall (`/directory/public-key`) entfiel mit 374, das
+ * öffentliche Verzeichnis selbst später ganz. Der Schlüssel muss daher
  * lokal vorliegen — in dieser Reihenfolge:
  *  1) als Kontakt (`aregoland_contacts`),
  *  2) als live aus dem P2P-id-Handshake gelernter Identitäts-Schlüssel,

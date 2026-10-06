@@ -1028,8 +1028,8 @@ export async function setFileTags(
 // bei der Identity-Schicht. Hier nur ein dünner Lookup-Helper für den Sender
 // (Haus-Admin), der den Public-Key des Adressaten braucht.
 //
-// 374-A: Die Schlüssel-Quelle wandert vom Server-Verzeichnis
-// (`/directory/public-key`, entfällt) auf den lokal aus dem id-Handshake
+// 374-A: Die Schlüssel-Quelle wanderte vom Server-Verzeichnis
+// (`/directory/public-key`, entfallen) auf den lokal aus dem id-Handshake
 // gelernten Identitäts-Schlüssel (rein P2P). Verwalter und Mitglied sind im
 // selben Haus — ihr P-256-Schlüssel wird beim gleichzeitigen Online-Sein
 // gelernt. Ist er noch nicht gelernt (nie zusammen online gewesen), wirft der
