@@ -791,16 +791,18 @@ def offenes_issue_finden(api, token, titel, marke=None):
 def read_json(url, token):
     """JSON von einem Lese-Endpunkt — oder None, wenn nicht feststellbar.
 
-    Der Melde-Token ist auf Issues zugeschnitten; lehnt er einen Lese-Endpunkt
-    ab (401/403), wird EINMAL ohne Token nachgefasst — das Code-Repo ist anonym
-    lesbar. Sonst haenge die Ueberholt-Pruefung am Zuschnitt des Tokens, und ein
-    enger gefasster Token wuerde sie still abschalten.
+    Der Melde-Token ist auf Issues zugeschnitten (kein read:repository) — mit
+    Absicht. Das Code-Repo ist anonym lesbar, darum wird ZUERST ohne Token
+    gelesen; der Token kommt nur, wenn anonym abgewiesen wird (ein Repo, das
+    privat geworden ist). Vorher ging der Token zuerst und jeder Lauf schrieb
+    ein „HTTP 403 … required scope(s): [read:repository]" ins Log, das wie ein
+    Fehler aussah und keiner war (2986m).
     """
-    status, leib = request("GET", url, token)
-    if status in (401, 403):
-        print("[report] %s refused with token (HTTP %s) — once more without."
+    status, leib = request("GET", url, None)
+    if status in (401, 403, 404) and token:
+        print("[report] %s refused without token (HTTP %s) — once more with it."
               % (url, status))
-        status, leib = request("GET", url, None)
+        status, leib = request("GET", url, token)
     if status != 200 or not leib:
         return None
     try:

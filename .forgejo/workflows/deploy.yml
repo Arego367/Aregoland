@@ -661,7 +661,10 @@ jobs:
               # gebaut, ausgerollt, und trotzdem kam kein Antrag an.
               # Ein leerer POST muss vom Node-Prozess beantwortet werden (JSON);
               # text/html heißt: nginx hat geantwortet, nicht die App.
-              for P in space-protection-request space-url-request support; do
+              # 2986k: `support` is `support/message` — the old catch-all `/support`
+              # (410 support_removed) went with 2912bw; signaling now answers every
+              # other /support* path 404 without a content type, by design.
+              for P in space-protection-request space-url-request support/message; do
                 CT=$(curl -sk -o /dev/null -w "%{content_type}" -X POST -H "Content-Type: application/json" -d "{}" https://app.aregoland.eu/$P)
                 case "$CT" in
                   application/json*) echo "  ok: /$P is routed to the signaling server" ;;
