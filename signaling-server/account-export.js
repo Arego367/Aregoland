@@ -155,8 +155,7 @@ export const EXPORT_TABELLEN = {
     gruppe: 'push',
     beschreibung: 'Deine Push-Anmeldung, damit dich Nachrichten und Anrufe auch bei geschlossener App erreichen.',
     wo: (ctx) => ({ sql: inListe('device_id', ctx.geraete), params: ctx.geraete }),
-    spalten: ['device_id', 'token', 'provider', 'updated_at', 'notify_messages',
-      'notify_sounds', 'reveal'],
+    spalten: ['device_id', 'token', 'provider', 'updated_at'],
     weggelassen: {},
   },
   reminder_schedule: {

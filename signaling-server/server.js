@@ -2331,53 +2331,32 @@ async function initDb() {
       `);
     }
   } catch {}
-  // 459: Empfänger-Benachrichtigungs-Einstellungen je Push-Token, damit der
-  // Server beim ZUVERLÄSSIGEN Nachrichten-Push (notification-Display-Message,
-  // die Android selbst anzeigt, ohne die App zu wecken) richtig entscheidet:
-  //   - notify_messages: Nachrichten-Benachrichtigungen an/aus (Master-Schalter
-  //     gespiegelt) → aus = gar kein Push.
-  //   - reveal: 'none' | 'sender' | 'full' — wie viel die Benachrichtigung
-  //     verraten darf (Default 'none' = generisch „Neue Nachricht"). Höhere
-  //     Stufen zeigen Absender bzw. Inhalt NUR, wenn der Absender sie im
-  //     /push/wakeup mitschickt (Opt-in; dann läuft das über Google).
-  // Diese Spiegelung ist nötig, weil die zuverlässige Anzeige vom Android-System
-  // kommt — die App kann am gesperrten Gerät nicht mehr selbst filtern (459f).
-  // 535l (eiserne Regel): Ruhezeiten (quiet_windows) und Zeitzone (tz_offset)
-  // werden NICHT mehr server-seitig gehalten. Der Server kennt sie nicht und
-  // pusht bedingungslos; das Empfangsgerät unterdrückt eingehende Pushes lokal
-  // nach seinen eigenen Ruhezeiten (Service Worker / native Hülle).
-  for (const col of [
-    `ALTER TABLE push_tokens ADD COLUMN notify_messages INTEGER NOT NULL DEFAULT 1`,
-    `ALTER TABLE push_tokens ADD COLUMN notify_sounds INTEGER NOT NULL DEFAULT 1`,
-    `ALTER TABLE push_tokens ADD COLUMN reveal TEXT NOT NULL DEFAULT 'none'`,
-  ]) {
-    try { db.run(col); } catch { /* Spalte existiert bereits */ }
-  }
-  // 535l: Bestands-DBs mit den alten Ruhezeit-/Zeitzone-Spalten neu bauen, damit
-  // der Server diese personenbezogenen Felder nicht weiter vorhält (eiserne Regel).
-  // SQLite kann Spalten nicht per ALTER entfernen → Tabelle einmalig ohne sie neu
-  // aufbauen. Daten (Token/Provider/Schalter/reveal) bleiben erhalten.
+  // 2941bw: push_tokens holds the channel and nothing about the person. The
+  // mirrored notification settings (459f: notify_messages, notify_sounds,
+  // reveal) were read by nobody — the wake-up is content-free and the device
+  // decides locally what it shows — and the client stopped sending them in
+  // 2941c. Quiet hours and time zone (quiet_windows, tz_offset) went in 535l
+  // (iron rule). SQLite cannot drop a column with ALTER on every version we
+  // run, so a stored table with any of them is rebuilt once with the four
+  // columns that stay; token, provider and time are kept.
   try {
     const ptSchema = db.exec(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'push_tokens'`);
     const ptSql = ptSchema.length && ptSchema[0].values.length ? String(ptSchema[0].values[0][0] || '') : '';
-    if (/quiet_windows|tz_offset/.test(ptSql)) {
+    if (/quiet_windows|tz_offset|notify_messages|notify_sounds|\breveal\b/.test(ptSql)) {
       db.run(`
-        CREATE TABLE push_tokens_q (
+        CREATE TABLE push_tokens_slim (
           device_id TEXT NOT NULL,
           token        TEXT NOT NULL,
           provider     TEXT NOT NULL CHECK(provider IN ('fcm','webpush')),
           updated_at   INTEGER NOT NULL,
-          notify_messages INTEGER NOT NULL DEFAULT 1,
-          notify_sounds   INTEGER NOT NULL DEFAULT 1,
-          reveal          TEXT NOT NULL DEFAULT 'none',
           PRIMARY KEY (device_id, token)
         );
-        INSERT INTO push_tokens_q SELECT device_id, token, provider, updated_at, notify_messages, notify_sounds, reveal FROM push_tokens;
+        INSERT INTO push_tokens_slim SELECT device_id, token, provider, updated_at FROM push_tokens;
         DROP TABLE push_tokens;
-        ALTER TABLE push_tokens_q RENAME TO push_tokens;
+        ALTER TABLE push_tokens_slim RENAME TO push_tokens;
       `);
     }
-  } catch { /* Spalten bereits weg oder Tabelle frisch */ }
+  } catch (e) { console.error('[push_tokens] could not drop the old setting columns:', e?.message || e); }
   // Reminder-Fälligkeiten für echten Push (350b): der Client meldet nur die
   // Feuer-Zeitpunkte seiner lokal (im Service Worker) geplanten Erinnerungen;
   // der Reminder-Ticker schickt zur fälligen Zeit ein inhaltsfreies Wecksignal,
@@ -29924,7 +29903,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     try {
       const body = await readBody(req);
       const regBody = JSON.parse(body);
-      const { device_id, token, provider, signature, timestamp, prefs } = regBody;
+      const { device_id, token, provider, signature, timestamp } = regBody;
       if (!device_id || !token || !provider || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
@@ -29974,22 +29953,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       const now = Date.now();
-      // 459f: Empfänger-Einstellungen mitspeichern, damit der Server den
-      // zuverlässigen (system-angezeigten) Nachrichten-Push richtig formt:
-      // Nachrichten an/aus, Töne, Anzeige-Stufe. Inhaltsfrei (nur Schalter/Stufe,
-      // keine Kontakte). Fehlt `prefs`, gelten die datensparsamen Defaults
-      // (Spalten-Defaults / 'none').
-      // 535l: Ruhezeiten/Zeitzone werden NICHT mehr übernommen — der Server kennt
-      // sie nicht und pusht bedingungslos; das Empfangsgerät unterdrückt lokal.
-      const p = prefs && typeof prefs === 'object' ? prefs : {};
-      const notifyMessages = p.messages === false ? 0 : 1;
-      const notifySounds = p.sounds === false ? 0 : 1;
-      const reveal = p.reveal === 'sender' || p.reveal === 'full' ? p.reveal : 'none';
+      // 2941bw: only the channel is stored. A `prefs` field from an old bundle
+      // is ignored — the server never used it (the wake-up is content-free).
       db.run(
-        `INSERT OR REPLACE INTO push_tokens
-           (device_id, token, provider, updated_at, notify_messages, notify_sounds, reveal)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [device_id, token, provider, now, notifyMessages, notifySounds, reveal]
+        `INSERT OR REPLACE INTO push_tokens (device_id, token, provider, updated_at) VALUES (?, ?, ?, ?)`,
+        [device_id, token, provider, now]
       );
       // 876: Ein Push-Kanal gehört zu GENAU EINEM Konto — der neuesten Anmeldung.
       // Ein FCM-Token bzw. ein Web-Push-Abo hängt an EINER App-Installation, und
@@ -30208,8 +30176,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true }));
       }
-      // Push-Tokens des Ziels + dessen gespiegelte Benachrichtigungs-Einstellungen
-      // laden (459f).
+      // Push-Tokens des Ziels laden. (Die gespiegelten Benachrichtigungs-
+      // Einstellungen von 459f gibt es seit 2941bw nicht mehr — die Anzeige
+      // entscheidet das Gerät.)
       //
       // 1197: Hat das Ziel den Absender gesperrt, gibt es hier KEINE Tokens.
       // Vorher hielt die Sperre den Inhalt raus und den Lärm nicht: die Nachricht

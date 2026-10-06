@@ -1,0 +1,12 @@
+diff --git a/signaling-server/server.js b/signaling-server/server.js
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -2342,7 +2342,7 @@
+   try {
+     const ptSchema = db.exec(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'push_tokens'`);
+     const ptSql = ptSchema.length && ptSchema[0].values.length ? String(ptSchema[0].values[0][0] || '') : '';
+-    if (/quiet_windows|tz_offset|notify_messages|notify_sounds|\breveal\b/.test(ptSql)) {
++    if (/quiet_windows|tz_offset/.test(ptSql)) {
+       db.run(`
+         CREATE TABLE push_tokens_slim (
+           device_id TEXT NOT NULL,
