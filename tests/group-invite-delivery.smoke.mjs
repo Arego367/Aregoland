@@ -227,6 +227,7 @@ function schneideEmpfangsWeg() {
 }
 const empfangsQuelle = schneideEmpfangsWeg();
 buehne(empfangsQuelle.length > 1000, "der Empfangs-Weg konnte aus dem Hook geschnitten werden");
+const toasts = [];
 const empfange = baue(empfangsQuelle, {
   ...gruppen, ...chats, ...raeume, ...anker, ...entfernt, ...aufnahme,
   parkGroupInvitation, loadIdentity,
@@ -245,6 +246,9 @@ const empfange = baue(empfangsQuelle, {
   // 2820a: the handler stamps receipts with the device clock (`clockStamp`).
   ...(await import("../src/app/lib/clock-format.ts")),
   setToast: () => {}, setChatListVersion: () => {},
+  // 0.1.78: the invitation path asks whether I was taken out (toast on return).
+  groupMembershipEnded: (await import("../src/app/lib/group-membership-ended.ts")).groupMembershipEnded,
+  showAppToast: (t) => toasts.push(t), i18n: { t: (k) => k },
 });
 buehne(typeof empfange === "function", "…und gebaut werden");
 
@@ -526,6 +530,22 @@ async function alsEmma({ child = false, guardians = [], confirmed = true, level 
     "6k der Nachrichten-Weg parkt als `fromInvitation: false`");
   ok(/parkGroupInvitation\(\{[\s\S]*?fromInvitation: true/.test(empfangsQuelle),
     "6l der Einladungs-Weg als `true` — an diesem einen Feld hängt der Unterschied");
+}
+
+// 0.1.78: taken out, then taken back in. The one taken back in hears of it
+// through this invitation (`deliverGroupEvent` sends `member_added` only to the
+// others) — so the toast hangs here, and fires once.
+{
+  await alsEmma({ level: 18 });
+  const { endMyGroupMembership, groupMembershipEnded } = await import("../src/app/lib/group-membership-ended.ts");
+  endMyGroupMembership(GRUPPE, EMMA.deviceId);
+  ok(groupMembershipEnded(GRUPPE, EMMA.deviceId), "7a Emma ist herausgenommen");
+  toasts.length = 0;
+  await empfange(raum, JSON.parse(JSON.stringify(paket)));
+  ok(!groupMembershipEnded(GRUPPE, EMMA.deviceId) && toasts.length === 1 && toasts[0]?.text === "kreis.membershipBack",
+    `7b die Einladung nimmt sie wieder auf — genau ein „wieder Mitglied" (${JSON.stringify(toasts)})`);
+  await empfange(raum, JSON.parse(JSON.stringify(paket)));
+  ok(toasts.length === 1, "7c eine zweite Einladung bei Mitgliedschaft — kein zweiter Hinweis");
 }
 
 console.log(`\ngroup-invite-delivery.smoke: ${pass} ok, ${fail} fail`);

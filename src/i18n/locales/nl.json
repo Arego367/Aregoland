@@ -84,9 +84,10 @@
     "weatherTeaserHint": "Locatie kiezen",
     "weatherAriaSetup": "Weer openen — locatie kiezen",
     "weatherAriaWithData": "Weer in {{city}} openen, nu {{temp}} graden",
-    "unreadAria": "{{count}} ongelezen berichten",
+    "unreadAria_other": "{{count}} ongelezen berichten",
     "kreis": "Kring",
-    "diary": "Dagboek"
+    "diary": "Dagboek",
+    "unreadAria_one": "{{count}} ongelezen bericht"
   },
   "kreis": {
     "title": "Kring",
@@ -4170,7 +4171,7 @@
     "roomMuted": "Gedempt",
     "unknownLabel": "Onbekend",
     "blockBtn": "Blokkeren",
-    "unseenBadge": "{{n}} ongelezen berichten",
+    "unseenBadge_other": "{{count}} ongelezen berichten",
     "missedCallBadge": "Gemiste oproepen: {{n}}",
     "contactRequestLabel": "Contactverzoek",
     "contactRequestPreview": "Wil contact met je maken",
@@ -4183,7 +4184,8 @@
     "pendingShareLabel": "Gedeeld",
     "pendingSharePreview": "Wil iets met je delen",
     "pendingShareView": "Bekijken",
-    "pendingShareOpen": "Gedeeld item van {{name}} bekijken"
+    "pendingShareOpen": "Gedeeld item van {{name}} bekijken",
+    "unseenBadge_one": "{{count}} ongelezen bericht"
   },
   "contactRequest": {
     "title": "Contactverzoek",
@@ -4251,7 +4253,7 @@
     "noContacts": "Je hebt nog geen contacten.",
     "noPickResults": "Geen passende contacten gevonden.",
     "role": {
-      "owner": "Oprichtster",
+      "owner": "Oprichter",
       "admin": "Admin",
       "member": "Lid"
     },

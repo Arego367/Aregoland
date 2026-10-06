@@ -71,6 +71,7 @@ import { writeLocal } from "@/app/lib/local-store";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { START_SCREEN_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import { START_SCREEN_KEY } from "@/app/lib/start-screen";
+import { forgetSpot } from "@/app/lib/ui-restore";
 
 type IconType = ComponentType<{ size?: number | string }>;
 
@@ -141,6 +142,10 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
   const handleStartScreenChange = (id: string) => {
     setStartScreen(id);
     writeLocal(START_SCREEN_KEY, id);
+    // A start screen just chosen is the stronger wish for the next start: drop
+    // the remembered spot (ui-restore), else a reload right now would reopen
+    // this settings page instead. The next screen change remembers anew.
+    forgetSpot();
   };
 
   // 2942k: The latest prefs, also right after an `await` — a closure over

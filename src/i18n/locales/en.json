@@ -74,7 +74,8 @@
     "durationUnitMinutes": "Minutes",
     "durationUnitHours": "Hours",
     "durationUnitDays": "Days",
-    "durationUnitAria": "{{label}} — unit"
+    "durationUnitAria": "{{label}} — unit",
+    "imageLoadFailed": "Image could not be loaded"
   },
   "onboarding": {
     "welcomeTitle": "Welcome to Aregoland",
@@ -109,9 +110,10 @@
     "weatherTeaserHint": "Choose a location",
     "weatherAriaSetup": "Open weather — choose a location",
     "weatherAriaWithData": "Open weather in {{city}}, currently {{temp}} degrees",
-    "unreadAria": "{{count}} unread messages",
+    "unreadAria_other": "{{count}} unread messages",
     "kreis": "Circle",
-    "diary": "Diary"
+    "diary": "Diary",
+    "unreadAria_one": "{{count}} unread message"
   },
   "kreis": {
     "title": "Circle",
@@ -369,7 +371,8 @@
     "budgetRemoveAria": "Undo expense “{{note}}”",
     "budgetLedgerAll": "Show all {{count}} entries",
     "budgetLedgerTitle": "My free amount in {{name}}",
-    "budgetLedgerEmpty": "Nothing booked yet."
+    "budgetLedgerEmpty": "Nothing booked yet.",
+    "membershipEnded": "You are no longer a member of this group."
   },
   "diary": {
     "title": "Diary",
@@ -695,7 +698,8 @@
       "copy": "Copy",
       "edit": "Edit",
       "deleteForMe": "Delete for me",
-      "deleteForBoth": "Delete for both"
+      "deleteForBoth": "Delete for both",
+      "resend": "Send again"
     },
     "toast": {
       "copied": "Message copied",
@@ -754,7 +758,10 @@
     "clearDialog": {
       "title": "Clear chat history?",
       "desc": "Do you really want to delete all messages in this chat? This action cannot be undone.",
-      "localOnly": "Delete locally only"
+      "localOnly": "Delete locally only",
+      "doneBoth": "The history is deleted for both of you.",
+      "doneLocalOnly": "The history is deleted for you — the other person still has it. That was the connection, not you; you can try again at the next chance.",
+      "donePending": "The history is deleted for you. For the other person it will be deleted as soon as they are online again."
     },
     "deleteContactDialog": {
       "title": "Delete contact?",
@@ -772,7 +779,33 @@
     "send": "Send",
     "openGroupProfile": "Open group profile",
     "openContactDetail": "Open contact details",
-    "mediaLoading": "Loading …"
+    "mediaLoading": "Loading …",
+    "delivery": {
+      "delivered": "delivered",
+      "inDelivery": "being delivered",
+      "notDelivered": "not delivered",
+      "announceNotDelivered": "A message was not delivered.",
+      "fileGone": "The file is no longer on this device. If you still have it, you can send it again."
+    },
+    "call": {
+      "errLocked": "Calling does not work here right now — this chat is locked.",
+      "errRejected": "The other person declined the call.",
+      "errUnreachable": "We could not reach the other side's device. It is not your fault — try again in a moment."
+    },
+    "clearedByPeer": "The chat history was deleted by the other side.",
+    "restore": {
+      "allow": "Yes, allow",
+      "allowAria": "Yes, {{name}} may get back your shared history",
+      "ask": "Ask for history",
+      "askAria": "Ask {{name}} for your shared history",
+      "deny": "No",
+      "denyAria": "No, {{name}} does not get your history",
+      "emptyBody": "New device? {{name}} still has your shared messages. You can ask for them — {{name}} has to agree. Only written messages come back, no pictures, voice messages or files.",
+      "emptyTitle": "Nothing here yet",
+      "emptyWaiting": "Your request is ready. As soon as {{name}} is online and agrees, your history comes back.",
+      "requestBody": "{{name}} seems to have a new device that is missing your history, and would like to get it. Allow? If you do nothing, nothing happens.",
+      "requestTitle": "Get the history back?"
+    }
   },
   "people": {
     "addContact": "Add Contact",
@@ -821,7 +854,8 @@
     "requestFrom": "Send contact request to {{name}}",
     "unnamed": "Unknown",
     "requestSent": "Request sent",
-    "searchInPersonOnly": "Search is still off for you. You add friends by being together and scanning each other's QR code."
+    "searchInPersonOnly": "Search is still off for you. You add friends by being together and scanning each other's QR code.",
+    "qrOnlyHint": "Scan the other person's QR code. For this you have to be together."
   },
   "contactDetail": {
     "groupDetails": "Group Details",
@@ -879,7 +913,16 @@
     "shareContactConfirm": "Recommend {{contact}} to {{target}}",
     "shareContactSuccess": "Recommended {{contact}} to {{target}}",
     "shareContactSuccessHint": "{{target}} now sees the recommendation and can start a request themselves.",
-    "shareContactError": "Recommending didn't work. Please try again in a moment."
+    "shareContactError": "Recommending didn't work. Please try again in a moment.",
+    "address": "Address",
+    "birthday": "Birthday",
+    "email": "Email address",
+    "keyAmbiguousDesc": "Pair again, and you will reach all of {{name}}'s devices again.",
+    "keyAmbiguousTitle": "Right now you can only reach the one device of {{name}} you paired with.",
+    "message": "Message",
+    "nickname": "Nickname",
+    "note": "Own note",
+    "phone": "Phone number"
   },
   "birthday": {
     "section": "Birthday",
@@ -968,7 +1011,8 @@
     "editContact": "Edit contact",
     "contactType": "Type",
     "contactLabel": "Label",
-    "contactLabelPlaceholder": "e.g. Personal, Work..."
+    "contactLabelPlaceholder": "e.g. Personal, Work...",
+    "alIdUnknown": "AL-ID unknown"
   },
   "settings": {
     "title": "Settings",
@@ -992,7 +1036,8 @@
       "autoCheckDesc": "Check in the background at startup and let you know when a new version is ready.",
       "autoInstall": "Install updates fully automatically",
       "autoInstallDesc": "Download and install any updates found without asking, then restart the app.",
-      "uacHint": "When installing, Windows asks once „Do you want to allow this app to make changes?“ — that's normal."
+      "uacHint": "When installing, Windows asks once „Do you want to allow this app to make changes?“ — that's normal.",
+      "checkErrorOffline": "You are offline right now. The app needs the internet to look for updates."
     },
     "callDiagnostics": {
       "title": "Call diagnostics",
@@ -1855,7 +1900,65 @@
     "cloudScopePhotos": "Photos & videos",
     "cloudScopePhotosHint": "Pictures and videos from this tile.",
     "cloudScopeVoice": "Voice messages",
-    "cloudScopeVoiceHint": "Recorded voice messages from this tile."
+    "cloudScopeVoiceHint": "Recorded voice messages from this tile.",
+    "desktopBackground": {
+      "closeToTray": "Keep running in the background when closed",
+      "closeToTrayDesc": "The X only closes the window. Aregoland keeps running and sits as a small icon down by the clock. If this is off, the X really quits the app.",
+      "failed": "That did not work — the setting is unchanged.",
+      "hint": "If you quit Aregoland completely (icon by the clock → Quit), no more reminders come — just like with a phone that is switched off. You can bring the window back any time through the icon by the clock.",
+      "intro": "Aregoland can keep running after you close it — then your reminders come even when no window is open. You decide whether it may.",
+      "startWithSystem": "Start with the PC",
+      "startWithSystemDesc": "Aregoland starts automatically when you switch on the PC.",
+      "title": "Run in the background"
+    },
+    "languageLoading": "Loading language …",
+    "languageOffline": "This language is not on the device yet. You need the internet once to load it — after that it is there offline too.",
+    "languageOnDevice": "On this device",
+    "languageRetry": "Try again (the app restarts)",
+    "languageSize": "Size: {{size}}",
+    "transfer": {
+      "priorityElsewhere": "You set People, House and Cloud in the settings of each area, Backup and Nest under Devices.",
+      "priorityAria": "Priority for {{name}}",
+      "priorityHintergrund": "In the background",
+      "priorityIntro": "What goes first when several things are on their way at once? What runs in the background steps back while something more important is transferring — it does not stop, it just takes longer.",
+      "priorityNormal": "Normal",
+      "prioritySofort": "Right away",
+      "priorityTitle": "Priority when transferring",
+      "speedHint": "Applies to everything you send and to what the app fetches itself — Cloud, Backup, House attachments. What somebody sends you directly comes as fast as their device sends. The slider never slows down calls.",
+      "speedLabel": "Never faster than",
+      "speedMax": "unlimited",
+      "speedMin": "slow",
+      "speedTitle": "Speed for all transfers",
+      "speedUnlimited": "Unlimited",
+      "speedValue": "{{speed}} MB per second"
+    },
+    "directoryPendingRetry": "The change has not reached the directory yet. It is sent automatically as soon as there is a network again.",
+    "discoverableShort": "Others can find you by your name.",
+    "guardianLock": {
+      "callsRow": "Calls",
+      "callsRowDesc": "On: you can call and be called. Off: calls do not go through — not even to your guardian."
+    },
+    "lineElsewhereAction": "Use here",
+    "lineElsewhereDesc": "Messages and calls are running there right now, not here. If you want to continue here, bring the connection into this window — the other one then rests.",
+    "deleteProfileConfirmTitle": "Really delete profile data?",
+    "deleteProfileConfirmDesc": "Name, picture and all other details of your profile are deleted on this device, and your contacts no longer get your profile. Account and AL-ID stay.",
+    "deleteDataDesc": "Three different things: only your profile details, your whole account, or only the local data of this device. A new account on this device only comes through “Delete account” — the rest leaves your account standing, your AL-ID too.",
+    "deleteProfileHint": "Account and AL-ID stay.",
+    "localDeleteConfirmBtn": "Delete on this device",
+    "localDeleteConfirmDesc": "Gone are chats and contacts, your children's names and cash books, and the diagnostics recording. Your yes to data protection too — you will be asked again afterwards. Nobody can get this back for you, not even us: none of it is stored with us. What comes back comes from your other own devices — if you have none, it stays gone. Your account and your AL-ID stay.",
+    "localDeleteConfirmTitle": "Really delete the data on this device?",
+    "localDeleteHint": "Deletes the data on this device. The account stays.",
+    "localDeleteOtherProfilesRescue_one": "There is one more profile on this device. It goes too — with its keys. In the next step you can back it up as well.",
+    "localDeleteOtherProfilesRescue_other": "There are {{count}} more profiles on this device. They go too — with their keys. In the next step you can back them up as well.",
+    "localDeleteRunning": "Deleting data …",
+    "resetAccount": "Delete account",
+    "resetAccountBtn": "Delete",
+    "resetAccountHint": "Account and AL-ID are deleted.",
+    "resetConfirmBtn": "Continue",
+    "resetConfirmDesc": "This step is final: your account is deleted on the server and all your devices are logged out. It cannot be restored afterwards.",
+    "resetConfirmTitle": "Really delete the account?",
+    "resetConfirmTransferWarn": "You are the founder of at least one house. If a founder transfer is running for it right now, it lapses with this deletion: it only takes effect once the new founder has accepted.",
+    "resetOfflineHint": "Online required — the server has to confirm the deletion."
   },
   "startScreen": {
     "tilesTitle": "Dashboard tiles",
@@ -4112,7 +4215,8 @@
     "schoolHolidayTypeLabel": "Type",
     "schoolHolidayType_holiday": "Holiday",
     "schoolHolidayType_closure": "Closure",
-    "schoolHolidayType_teacher_day": "Teacher Day"
+    "schoolHolidayType_teacher_day": "Teacher Day",
+    "joinWaitingGuardian": "Guardian asked"
   },
   "childProfile": {
     "title": "Child Profiles"
@@ -4210,7 +4314,8 @@
       "callOutgoing": "Outgoing",
       "callIncoming": "Incoming",
       "expand": "Search",
-      "collapse": "Close search"
+      "collapse": "Close search",
+      "sectionCount": "{{n}} results in {{section}}"
     },
     "categories": {
       "friends": "Friends",
@@ -4229,13 +4334,15 @@
       "categories": "Categories (people only)",
       "categoriesHint": "Empty = all people without category filter.",
       "rooms": "Specific spaces",
-      "delete": "Delete tab"
+      "delete": "Delete tab",
+      "filterAllHint": "Empty = no restriction.",
+      "filterChosen": "{{count}} of {{total}} chosen"
     },
     "roomMarker": "Space",
     "roomMuted": "Muted",
     "unknownLabel": "Unknown",
     "blockBtn": "Block",
-    "unseenBadge": "{{n}} unread messages",
+    "unseenBadge_other": "{{count}} unread messages",
     "missedCallBadge": "Missed calls: {{n}}",
     "contactRequestLabel": "Contact request",
     "contactRequestPreview": "Wants to connect with you",
@@ -4248,7 +4355,12 @@
     "pendingShareLabel": "Shared",
     "pendingSharePreview": "wants to share something with you",
     "pendingShareView": "View",
-    "pendingShareOpen": "View share from {{name}}"
+    "pendingShareOpen": "View share from {{name}}",
+    "unseenBadge_one": "{{count}} unread message",
+    "notDelivered": "Not delivered",
+    "openSpace": "Open house {{name}}",
+    "storageFullBody": "This device's storage is full. A new contact or something somebody shares with you is not being saved right now — not even if you press nothing. Make some room, then it goes on.",
+    "storageFullTitle": "New contacts and shares are not arriving right now"
   },
   "contactRequest": {
     "title": "Contact request",
@@ -4327,9 +4439,12 @@
   },
   "childLock": {
     "addContactTitle": "Protected account",
-    "addContactBlocked": "Only your guardian can add new contacts for you. Ask them to unlock the contact for you."
+    "addContactBlocked": "Only your guardian can add new contacts for you. Ask them to unlock the contact for you.",
+    "bitteOpenAria": "Open the request to your guardians for {{name}}"
   },
-  "verifyWall": {},
+  "verifyWall": {
+    "socialBlocked": "For this we need to check your age once — you show us your proof, you don't have to hand over anything."
+  },
   "tasks": {
     "nudge": {
       "title1": "Quick nudge",
@@ -4691,5 +4806,18 @@
     "settingsPinTooShort_other": "PIN needs at least {{count}} digits (numbers only).",
     "settingsPinMismatch": "The two PINs do not match.",
     "settingsPinSaveFailed": "PIN could not be saved."
+  },
+  "playground": {
+    "body": "Try out anything here. Everything here is deleted every night at 3 a.m.: accounts, contacts and chats. None of it reaches the real app.",
+    "dismissAria": "Close notice",
+    "title": "Playground – not the real app",
+    "toRealApp": "To the real app"
+  },
+  "bannerRow": {
+    "allTitle": "Notices",
+    "moreLabel_one": "{{count}} more notice: {{titles}}",
+    "moreLabel_other": "{{count}} more notices: {{titles}}",
+    "more_one": "{{count}} more notice",
+    "more_other": "{{count}} more notices"
   }
 }

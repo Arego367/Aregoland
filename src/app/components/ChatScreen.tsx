@@ -49,6 +49,9 @@ import {
   RESTORE_FLUSH_EVENT,
   type IncomingRestoreRequest,
 } from "@/app/lib/history-restore";
+import { mayLackSharedHistory } from "@/app/lib/history-restore-offer";
+import { resolveMediaDuration, isUsableDuration } from "@/app/lib/media-duration";
+import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { resolveCanonicalRoomId, getPeerIdFromRoomId, resolveGroupSenderName, localContactNickname, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHandledElsewhereDetail } from "@/app/lib/call-ring-sync";
 import Button from "./Button";
@@ -450,14 +453,31 @@ function AudioMessage({ msg, timestamp, sendingState }: { msg: Message; timestam
     }
   }, [src]);
 
+  // The length comes from `resolveMediaDuration`, not from `a.duration` alone:
+  // a Chrome recording (WebM without a duration header) reports Infinity until
+  // the browser has seen its end — the player showed „0:00" and could not seek.
+  const durationRef = useRef(0);
+  const takeDuration = useCallback((d: number) => {
+    if (!isUsableDuration(d)) return;
+    durationRef.current = d;
+    setDuration(d);
+  }, []);
+  const onAudioMetadata = useCallback(() => {
+    const a = audioRef.current;
+    if (!a) return;
+    void resolveMediaDuration(a).then(takeDuration);
+  }, [takeDuration]);
+
   const tick = useCallback(() => {
     const a = audioRef.current;
-    if (a && a.duration) {
-      setProgress(a.currentTime / a.duration);
-      setDuration(a.duration);
+    if (a) {
+      // Once played to the end the element knows the length itself.
+      if (isUsableDuration(a.duration)) takeDuration(a.duration);
+      const d = durationRef.current;
+      if (d) setProgress(Math.min(1, a.currentTime / d));
     }
     if (playing) rafRef.current = requestAnimationFrame(tick);
-  }, [playing]);
+  }, [playing, takeDuration]);
 
   useEffect(() => {
     if (playing) rafRef.current = requestAnimationFrame(tick);
@@ -480,29 +500,31 @@ function AudioMessage({ msg, timestamp, sendingState }: { msg: Message; timestam
 
   const applyTime = (newTime: number) => {
     const a = audioRef.current;
-    if (!a || !a.duration) return;
-    const clamped = Math.max(0, Math.min(a.duration, newTime));
+    const d = durationRef.current;
+    if (!a || !d) return;
+    const clamped = Math.max(0, Math.min(d, newTime));
     a.currentTime = clamped;
-    setProgress(clamped / a.duration);
+    setProgress(clamped / d);
   };
 
   const seek = (e: React.MouseEvent<HTMLDivElement>) => {
     const a = audioRef.current;
-    if (!a || !a.duration) return;
+    const d = durationRef.current;
+    if (!a || !d) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    applyTime(((e.clientX - rect.left) / rect.width) * a.duration);
+    applyTime(((e.clientX - rect.left) / rect.width) * d);
   };
 
   const onSliderKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const a = audioRef.current;
-    if (!a || !a.duration) return;
+    if (!a || !durationRef.current) return;
     switch (e.key) {
       case 'ArrowRight': case 'ArrowUp': e.preventDefault(); applyTime(a.currentTime + 5); break;
       case 'ArrowLeft': case 'ArrowDown': e.preventDefault(); applyTime(a.currentTime - 5); break;
       case 'PageUp': e.preventDefault(); applyTime(a.currentTime + 10); break;
       case 'PageDown': e.preventDefault(); applyTime(a.currentTime - 10); break;
       case 'Home': e.preventDefault(); applyTime(0); break;
-      case 'End': e.preventDefault(); applyTime(a.duration); break;
+      case 'End': e.preventDefault(); applyTime(durationRef.current); break;
     }
   };
 
@@ -518,7 +540,7 @@ function AudioMessage({ msg, timestamp, sendingState }: { msg: Message; timestam
         ref={audioRef}
         src={blobUrl}
         preload="metadata"
-        onLoadedMetadata={() => setDuration(audioRef.current?.duration ?? 0)}
+        onLoadedMetadata={onAudioMetadata}
         onEnded={() => { setPlaying(false); setProgress(0); }}
       />
       {/* Der Player sitzt IN der Blase: Knopf-Fläche, Spur und Zeit tönen sich
@@ -785,10 +807,16 @@ export default function ChatScreen({
    * Schranke dagegen, dass sich jemand in eine laufende Unterhaltung
    * hineinschreibt.
    */
-  const restoreCanAsk = useMemo(
-    () => messages.length === 0 && !isGroup && canAskForHistory(canonicalRoomId),
-    [messages.length, isGroup, canonicalRoomId],
-  );
+  const restoreCanAsk = useMemo(() => {
+    if (messages.length !== 0 || isGroup || !canAskForHistory(canonicalRoomId)) return false;
+    // Empty is not enough: a contact made on THIS device has nothing to fetch
+    // back. Offer it only when the contact predates this device (4.85).
+    const contacts = loadContacts();
+    const contactId = contacts.some((c) => c.deviceId === chatId) ? chatId : findContactByDevice(chatId);
+    const contact = contactId ? contacts.find((c) => c.deviceId === contactId) : undefined;
+    if (!contact) return true;
+    return mayLackSharedHistory(contact.addedAt, loadIdentity()?.createdAt);
+  }, [messages.length, isGroup, canonicalRoomId, chatId]);
 
   // Absage rund um den Anruf. Der Anruf-Knopf sitzt im Kopf des Chats — unter
   // ihm ist kein Platz, also steht die Zeile oben im Verlauf, unmittelbar

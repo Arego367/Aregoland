@@ -84,9 +84,10 @@
     "weatherTeaserHint": "Välj plats",
     "weatherAriaSetup": "Öppna väder — välj plats",
     "weatherAriaWithData": "Öppna väder i {{city}}, just nu {{temp}} grader",
-    "unreadAria": "{{count}} olästa meddelanden",
+    "unreadAria_other": "{{count}} olästa meddelanden",
     "kreis": "Krets",
-    "diary": "Dagbok"
+    "diary": "Dagbok",
+    "unreadAria_one": "{{count}} oläst meddelande"
   },
   "kreis": {
     "title": "Krets",
@@ -4170,7 +4171,7 @@
     "roomMuted": "Tystad",
     "unknownLabel": "Okänd",
     "blockBtn": "Blockera",
-    "unseenBadge": "{{n}} olästa meddelanden",
+    "unseenBadge_other": "{{count}} olästa meddelanden",
     "missedCallBadge": "Missade samtal: {{n}}",
     "contactRequestLabel": "Kontaktförfrågan",
     "contactRequestPreview": "Vill ansluta till dig",
@@ -4183,7 +4184,8 @@
     "pendingShareLabel": "Delat",
     "pendingSharePreview": "vill dela något med dig",
     "pendingShareView": "Visa",
-    "pendingShareOpen": "Visa delning från {{name}}"
+    "pendingShareOpen": "Visa delning från {{name}}",
+    "unseenBadge_one": "{{count}} oläst meddelande"
   },
   "contactRequest": {
     "title": "Kontaktförfrågan",

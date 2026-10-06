@@ -4,7 +4,7 @@ import { loadIdentity } from "@/app/auth/identity";
 import { loadFskLevel, canSelfUnlockReachability, isEudiVerifiedAge, SELF_UNLOCK_TESTPHASE_ENABLED, areChildCallsBlocked } from "@/app/lib/child-lock";
 import ChildSafeDefaultsSection from "./ChildSafeDefaultsSection";
 import InlineError from "../InlineError";
-import { loadBlocked, unblockContact, loadContacts } from "@/app/auth/contacts";
+import { loadBlocked, loadBlockedLabel, unblockContact, loadContacts } from "@/app/auth/contacts";
 import { resolvePeerLabel, resolveContactAlId } from "@/app/lib/app-helpers";
 import { loadUnknownPolicy, setUnknownPolicy, type UnknownPolicy } from "@/app/lib/menschen-unknown";
 import CollapsibleSection from "../CollapsibleSection";
@@ -819,6 +819,9 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                 <SettingsCard padding="none" className="divide-y divide-line">
                   {blockedList.map((id) => {
                     const contact = loadContacts().find(c => c.deviceId === id);
+                    // A blocked stranger is in no other store — the name and
+                    // AL-ID kept with the block stand in for the contact's.
+                    const label = loadBlockedLabel(id);
                     return (
                       <ActionRow
                         key={id}
@@ -828,10 +831,10 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                         // gespeicherten Kontakt-Namen. 1187: als letzte Stufe
                         // stand hier die rohe Geräte-Kennung als Name eines
                         // Menschen — jetzt die Kaskade bis AL-ID/Platzhalter.
-                        title={resolvePeerLabel(id, contact?.displayName)}
+                        title={resolvePeerLabel(id, contact?.displayName ?? label?.displayName)}
                         // 1101a: sichtbar ist allein die AL-ID; kennt sie hier
                         // niemand (gesperrter Fremder), entfällt die Zeile.
-                        subtitle={resolveContactAlId(id) ?? undefined}
+                        subtitle={resolveContactAlId(id) ?? label?.alId ?? undefined}
                         actionLabel={t('settings.unblock')}
                         onAction={() => handleUnblock(id)}
                       />

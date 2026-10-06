@@ -139,8 +139,16 @@ addEventListener(GUARDIAN_DROP_NOTE_EVENT, () => { signale++; });
   await wiederherstellen({ serverMeldet: [VERWALTER] });
   initGuardianDropRepair();
   ok(isGuardianDropShown(), "H5 Vorbedingung: Ansage steht");
+  // KreisScreen refreshes its snapshot on the note's event — at that moment the
+  // guardian must already stand in the list, or the card goes and the row is
+  // missing until the next refresh.
+  let seenOnEvent = null;
+  const onNote = () => { seenOnEvent = { list: getVerwalter().slice(), shown: isGuardianDropShown() }; };
+  addEventListener(GUARDIAN_DROP_NOTE_EVENT, onNote);
   addGuardianAnchor(VERWALTER); // erneuter Scan (`requestGuardianLink`) bzw. Abgleich
+  removeEventListener(GUARDIAN_DROP_NOTE_EVENT, onNote);
   ok(getVerwalter().includes(VERWALTER), "H5 Anker nachgereicht → Verwalter sofort wieder da");
+  ok(seenOnEvent && seenOnEvent.list.includes(VERWALTER) && !seenOnEvent.shown, "H5 … beim Vermerk-Signal (Kreis liest neu) steht der Verwalter schon, die Ansage nicht mehr");
   ok(!isGuardianDropShown(), "H5 … Ansage weg, ohne neue Anmeldung");
   ok(loadDroppedGuardians().length === 0, "H5 … Vermerk leer");
 }

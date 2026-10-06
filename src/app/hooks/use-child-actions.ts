@@ -1386,7 +1386,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
     const fromId = typeof msg.from_device_id === 'string' ? msg.from_device_id : '';
     if (!childId || !fromId || !isMyChild(childId)) return false;
-    const kind = msg.kind === 'call' ? 'call' : 'message';
+    // 437: a forwarded contact request arrives as 'connect' — folding it into
+    // 'message' labelled it „Will … per Nachricht erreichen" in the inbox.
+    const kind = msg.kind === 'call' ? 'call' : msg.kind === 'connect' ? 'connect' : 'message';
 
     // 506: Der „Fremde" ist in Wahrheit ein EIGENES Gerät des Verwalters (z.B. der
     // Verwalter schreibt seinem Kind vom PC statt vom Handy). Dann ist es absurd, den

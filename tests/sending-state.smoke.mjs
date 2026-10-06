@@ -70,6 +70,7 @@
 //   M23 Gruppen-Zeile faltet alle Auftraege als EINE Sendung        → 11f
 //   M24 `reopenEnded` oeffnet auch, was noch versucht wird          → 11e2
 //   M25 Menschen-Zeile ohne die Aufgaben-Einladung                  → 11h
+//   M26 Nachsende-Lauf gibt offline Vorgemerktem keine Kennung      → 11l, 11m
 //
 // ER LIEST MIT `readFileSync`, NICHT mit einer baumweiten Suche: ein NUL-Byte
 // macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (Card 0.56).
@@ -834,6 +835,29 @@ const ohneKommentare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[
   localStorage.setItem("aregoland_chats", JSON.stringify([{ id: ANNA, name: "Anna", avatarUrl: "", isGroup: false, lastMessage: "hi", time: "", sortKey: eingereiht + 1000, unreadCount: 1, roomId: rA }]));
   menschen = await lesen.readUndeliveredChats(jetzt);
   ok(!menschen.chatIds.has(ANNA), "11i: Anna hat seither geschrieben — ihre Nachricht geht in der Zeile vor");
+
+  // Vorgemerkt, waehrend die Leitung stand (das Mitglied war offline): die Tuer
+  // wusste nicht, ob es quittiert, und gab keine Kennung. Der Nachsende-Lauf
+  // gibt sie, sobald es quittiert — sonst raeumte der Sende-Erfolg den Eintrag
+  // und am Ding stuende nie der Haken (0.1.68, Grillfest-Fall).
+  const { flushReceiptQueue } = await import("../src/app/lib/circle-receipts.ts");
+  frisch();
+  pinnwand.addPinboardPending(rA, eintrag, null);
+  pinnwand.addPinboardPending(rB, eintrag, null);
+  ok(lesen.readCircleObjectState("pinboard", "p-1", jetzt).state === "in-delivery", "11k: offline vorgemerkt — Uhr am Ding");
+  const gesendet = [];
+  for (const r of [rA, rB]) {
+    await flushReceiptQueue({
+      roomId: r, ops: kreis.pinboardReceipts, peerAcknowledges: true, items: pinnwand.loadPinboardPending(r),
+      send: async (_item, ob) => { gesendet.push([r, ob]); return true; },
+      clearOnSendOk: (item) => pinnwand.removePinboardPending(r, item.id, item.updatedAt),
+    });
+  }
+  ok(gesendet.length === 2 && gesendet.every(([, ob]) => typeof ob === "string" && ob)
+     && lesen.readCircleObjectState("pinboard", "p-1", jetzt).state === "in-delivery",
+     `11l: … beim Nachsenden an quittierende Mitglieder mit Kennung hinaus, der Eintrag bleibt (${JSON.stringify(gesendet)})`);
+  for (const [r, ob] of gesendet) quittiere(r, [ob]);
+  ok(lesen.readCircleObjectState("pinboard", "p-1", jetzt).state === "delivered", "11m: … und ihre Quittungen setzen den Haken");
 
   // Der Kehrer behaelt die Sendung eines stehenden Dings und kehrt die eines verschwundenen.
   const kehrer = await import("../src/app/lib/sending-sweep.ts");

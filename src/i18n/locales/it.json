@@ -85,9 +85,10 @@
     "weatherTeaserHint": "Scegli la posizione",
     "weatherAriaSetup": "Apri il meteo — scegli la posizione",
     "weatherAriaWithData": "Apri il meteo a {{city}}, attualmente {{temp}} gradi",
-    "unreadAria": "{{count}} messaggi non letti",
+    "unreadAria_other": "{{count}} messaggi non letti",
     "kreis": "Cerchio",
-    "diary": "Diario"
+    "diary": "Diario",
+    "unreadAria_one": "{{count}} messaggio non letto"
   },
   "kreis": {
     "title": "Cerchio",
@@ -4178,7 +4179,7 @@
     "roomMuted": "Silenziato",
     "unknownLabel": "Sconosciuto",
     "blockBtn": "Blocca",
-    "unseenBadge": "{{n}} messaggi non letti",
+    "unseenBadge_other": "{{count}} messaggi non letti",
     "missedCallBadge": "Chiamate perse: {{n}}",
     "contactRequestLabel": "Richiesta di contatto",
     "contactRequestPreview": "Vuole connettersi con te",
@@ -4191,7 +4192,8 @@
     "pendingShareLabel": "Condiviso",
     "pendingSharePreview": "Vuole condividere qualcosa con te",
     "pendingShareView": "Vedi",
-    "pendingShareOpen": "Vedi la condivisione di {{name}}"
+    "pendingShareOpen": "Vedi la condivisione di {{name}}",
+    "unseenBadge_one": "{{count}} messaggio non letto"
   },
   "contactRequest": {
     "title": "Richiesta di contatto",
@@ -4259,7 +4261,7 @@
     "noContacts": "Non hai ancora contatti.",
     "noPickResults": "Nessun contatto corrispondente trovato.",
     "role": {
-      "owner": "Fondatrice",
+      "owner": "Fondatore",
       "admin": "Admin",
       "member": "Membro"
     },

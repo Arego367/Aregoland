@@ -84,9 +84,10 @@
     "weatherTeaserHint": "Wybierz lokalizację",
     "weatherAriaSetup": "Otwórz pogodę — wybierz lokalizację",
     "weatherAriaWithData": "Otwórz pogodę w {{city}}, obecnie {{temp}} stopni",
-    "unreadAria": "{{count}} nieprzeczytanych wiadomości",
+    "unreadAria_other": "{{count}} nieprzeczytanych wiadomości",
     "kreis": "Krąg",
-    "diary": "Dziennik"
+    "diary": "Dziennik",
+    "unreadAria_one": "{{count}} nieprzeczytana wiadomość"
   },
   "kreis": {
     "title": "Krąg",
@@ -4170,7 +4171,7 @@
     "roomMuted": "Wyciszone",
     "unknownLabel": "Nieznany",
     "blockBtn": "Zablokuj",
-    "unseenBadge": "{{n}} nieprzeczytanych wiadomości",
+    "unseenBadge_other": "{{count}} nieprzeczytanych wiadomości",
     "missedCallBadge": "Nieodebrane połączenia: {{n}}",
     "contactRequestLabel": "Prośba o kontakt",
     "contactRequestPreview": "Chce się z Tobą połączyć",
@@ -4183,7 +4184,8 @@
     "pendingShareLabel": "Udostępnienie",
     "pendingSharePreview": "Chce udostępnić Ci coś",
     "pendingShareView": "Zobacz",
-    "pendingShareOpen": "Zobacz udostępnienie od {{name}}"
+    "pendingShareOpen": "Zobacz udostępnienie od {{name}}",
+    "unseenBadge_one": "{{count}} nieprzeczytana wiadomość"
   },
   "contactRequest": {
     "title": "Prośba o kontakt",
@@ -4251,7 +4253,7 @@
     "noContacts": "Nie masz jeszcze żadnych kontaktów.",
     "noPickResults": "Nie znaleziono pasujących kontaktów.",
     "role": {
-      "owner": "Założycielka",
+      "owner": "Założyciel",
       "admin": "Admin",
       "member": "Członek"
     },

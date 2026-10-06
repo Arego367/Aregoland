@@ -75,10 +75,10 @@ import WorldTab from "./spaces/WorldTab";
 import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, type FounderTransferRequest, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest } from "@/app/lib/spaces-api";
+import { enrichSpaceIsChild, registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, type FounderTransferRequest, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest } from "@/app/lib/spaces-api";
 import { normalizeFounderGoneAction, DEFAULT_FOUNDER_GONE_ACTION, FOUNDER_GONE_GRACE_DAYS,
   type FounderGoneAction } from "@/app/lib/space-founder-gone";
-import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
+import { subscribeSpacesChanged, notifySpacesChanged } from "@/app/lib/spaces-events";
 import { markSpaceVisited, daysSinceLastSeen } from "@/app/lib/space-member-seen";
 import { reconcileOwnMemberDevicesForSpace } from "@/app/lib/space-member-devices-sync";
 import { publishSpaceAlId } from "@/app/lib/space-member-al-id";
@@ -279,6 +279,7 @@ import {
   isReportSeen,
   markReportSeen,
   memberDisplayName,
+  memberNameInfo,
   applyOrder,
   saveOrder,
   canSeeContent,
@@ -1596,6 +1597,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [ftWithdrawError, setFtWithdrawError] = useState<string | null>(null);
   const [ftAcceptError, setFtAcceptError] = useState<string | null>(null);
   const [ftBusy, setFtBusy] = useState(false);
+  // „Antrag zurückziehen" asks first, in the app's own confirm dialog.
+  const [ftWithdrawAsk, setFtWithdrawAsk] = useState(false);
+  // The name typed into a sent request, for „Beantragt für …" when the app
+  // knows no name for that member. Session only: the server keeps it at the
+  // request and does not hand it back to the app.
+  const [ftSentName, setFtSentName] = useState<{ spaceId: string; targetId: string; name: string } | null>(null);
   const [ftReloadTick, setFtReloadTick] = useState(0);
 
   // Absage an EINEM Mitglied (Kontakt-Anfrage) — sie steht unter dessen Knopf,
@@ -1965,6 +1972,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Tut nichts, wenn die Liste schon stimmt.
     void reconcileOwnMemberDevicesForSpace(selectedSpace.id).catch(() => {});
   }, [selectedSpace?.id, identity?.deviceId]);
+
+  // 4.11: The child status of a member is asked of the server after a full
+  // house sync — once. If the server could not answer for a member yet (the
+  // member was not yet on the founder's house list when the sync arrived), it
+  // stayed unknown until the NEXT full sync, which a plain guest may not get
+  // for a long time: the member row then showed no „Kind" badge and offered
+  // „Einfügen". Opening the member list asks again for every member whose
+  // status is still unknown (a no-op when all are known).
+  const unknownChildStatus = activeTab === "members" && !!selectedSpace && !!identity
+    && selectedSpace.members.some(m => m.deviceId !== identity.deviceId && typeof m.is_child !== "boolean");
+  useEffect(() => {
+    if (!unknownChildStatus || !selectedSpace || !identity) return;
+    const auth = tryOwnerAuth(identity);
+    if (!auth) return;
+    void enrichSpaceIsChild(selectedSpace.id, identity.deviceId, auth.signingKey)
+      .then(changed => { if (changed) notifySpacesChanged(); })
+      .catch(() => {});
+    // Once per opening of the list for this house, not per render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unknownChildStatus, selectedSpace?.id, identity?.deviceId]);
 
   // Aufgabe 189f: nach eingehendem Abwesenheits-Sync die eigene Melde-Liste
   // (Rücknahme-Ansicht im Melde-Dialog) live nachziehen.
@@ -4333,12 +4360,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setExpandedTemplate(prev => (prev === templateId ? null : templateId));
   };
 
+  // A template's start features. "In der Suche zu finden" stays off for a
+  // founder whose age level may not list a house (`space:publish`) — the
+  // template must not offer what the settings switch would not.
+  const templateStartFeatures = (defaults: SpaceFeatures): SpaceFeatures => ({
+    ...defaults,
+    publicVisibility: defaults.publicVisibility && hasFskFor('space:publish'),
+  });
+
   // „Sofort erstellen": Default-Features der Vorlage übernehmen, direkt in die
   // Create-Form. Schnellpfad ohne Häkchen-Sicht.
   const startCreateNow = (templateId: SpaceTemplate) => {
     const tmpl = getTemplate(templateId);
     setSelectedTemplate(templateId);
-    setSelectedFeatures({ ...tmpl.defaultFeatures });
+    setSelectedFeatures(templateStartFeatures(tmpl.defaultFeatures));
     setName("");
     setDescription("");
     // 227c: Reste aus einem abgebrochenen Erstell-Vorgang mit zurücksetzen,
@@ -4354,7 +4389,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const startCustomize = (templateId: SpaceTemplate) => {
     const tmpl = getTemplate(templateId);
     setSelectedTemplate(templateId);
-    setSelectedFeatures({ ...tmpl.defaultFeatures });
+    setSelectedFeatures(templateStartFeatures(tmpl.defaultFeatures));
     setName("");
     setDescription("");
     // 227c: siehe startCreateNow — Reste aus einem abgebrochenen Versuch leeren.
@@ -4460,6 +4495,40 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return rest;
   }, [spaces, searchQuery, filterTag, sortMode, userFsk, identity]);
 
+  // Lists a house in the public directory ("In der Suche zu finden") and, only
+  // once the server agreed, marks it public (synced to all members) with the
+  // AL-H-ID and age levels the server hands back. One path for the settings
+  // switch and for a house created with the feature on.
+  const publishSpaceListing = async (space: Space): Promise<"ok" | "identity" | "failed"> => {
+    const visAuth = identity ? tryOwnerAuth(identity) : null;
+    if (!identity || !visAuth) return "identity";
+    const reg = await registerPublicSpace({
+      space_id: space.id,
+      name: space.name,
+      beschreibung: space.description,
+      sprache: ownSpaceLanguage(),
+      tags: space.tags ?? [],
+      mitgliederzahl: space.members.length,
+      gruender_id: identity.deviceId,
+      fsk: space.fsk,
+      // Aufgabe 415: Beitritts-Anforderung gleich mit ins Listing.
+      join_identity: space.joinIdentityRequirement ?? 'displayName',
+    }, visAuth);
+    if (!reg.ok) return "failed";
+    // Aufgabe 359: vergebene AL-H-ID lokal am Haus festhalten.
+    // 1140: die Stufen-Menge im selben Zug — auch sie kommt
+    // server-autoritativ zurück. 2945: one write onto the
+    // CURRENT stored house (after the await).
+    const registeredLevels = reg.fskLevels;
+    patchSpace(space.id, fresh => ({
+      ...fresh,
+      visibility: "public",
+      ...(reg.al_id ? { alId: reg.al_id } : {}),
+      ...(registeredLevels ? { fskLevels: registeredLevels, fsk: fskLevelsFloor(registeredLevels) } : {}),
+    }), { gossip: true, keepSelection: selectedSpaceRef.current?.id !== space.id });
+    return "ok";
+  };
+
   const handleCreateSpace = async () => {
     if (!name.trim() || !selectedTemplate || !identity) return;
     // A second tap while the ID is being derived would create a second house
@@ -4520,7 +4589,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // Aufgabe 1170b: features kommen aus dem selectedFeatures-State —
       // entweder direkt vom Vorlagen-Default (Schnellpfad „Sofort erstellen")
       // oder vom Gründer in der Häkchen-Sicht angepasst.
-      features: { ...selectedFeatures },
+      features: { ...selectedFeatures, publicVisibility: selectedFeatures.publicVisibility && hasFskFor('space:publish') },
       // Frischer Heartbeat-Stempel (er trägt den Roster, siehe Takt oben).
       founderLastSeen: new Date().toISOString(),
       // Ein neues Haus bleibt stehen, wenn der Gründer wegfällt — es kann dann
@@ -4542,7 +4611,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // es nie (**P16**, **P14** — Befund aus 1273). Über `syncSpaceAnchor` legt
     // der Fehlschlag jetzt einen Hinweis ab, der am Haus stehen bleibt und
     // weiter versucht wird; der Erfolgsfall räumt ihn weg.
-    syncSpaceAnchor(spaceId, space.name);
+    const anchoring = syncSpaceAnchor(spaceId, space.name);
+    // Feature "In der Suche zu finden" on: list the house right away, the same
+    // way the settings switch does — after the anchor call, so the server
+    // learns the founder from the anchor first. A refusal leaves the house
+    // "Nicht zu finden" and says why under the settings switch.
+    if (space.features?.publicVisibility) {
+      void anchoring.catch(() => null).then(() => publishSpaceListing(space)).then(outcome => {
+        if (outcome !== "ok" && selectedSpaceRef.current?.id === spaceId) {
+          setVisibilityError(t(outcome === "identity" ? 'spaces.joinFailedIdentity' : 'spaces.visibilityPublishFailed'));
+        }
+      });
+    }
     // Save appearance
     const app: SpaceAppearance = {};
     if (spaceIcon) app.icon = spaceIcon;
@@ -8260,6 +8340,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         setFtError(nachSorte[ergebnis.error] ?? t('spaces.founderHandoverServerProblem', { code: ergebnis.error }));
         return;
       }
+      setFtSentName({ spaceId: selectedSpace.id, targetId: ftTarget, name: ftName.trim() });
       setFtSheetOpen(false);
       setFtReloadTick(x => x + 1);
     } finally {
@@ -9268,7 +9349,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             zweite Zeile um, statt in einer abgeschnitten zu
                             werden. Bei zwei Zeilen ist Schluss: sonst schöbe ein
                             langer Name die Nachbar-Treffer auseinander. */}
-                        <div className="font-bold text-sm line-clamp-2 break-words">{ps.name}</div>
+                        <div id={`discover-name-${ps.space_id}`} className="font-bold text-sm line-clamp-2 break-words">{ps.name}</div>
                         {ps.beschreibung && <div className="text-[11px] text-fg-muted truncate">{ps.beschreibung}</div>}
                         {/* 1207: Die Merkmale brechen als GANZE um (`flex-wrap`,
                             je `whitespace-nowrap`) — vorher brach der Text in
@@ -9326,7 +9407,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               variant="secondary"
                               size="sm"
                               className="text-[10px] font-bold"
-                              aria-label={t('spaces.joinWishWithdrawAria', { name: ps.name })}
+                              aria-describedby={`discover-name-${ps.space_id}`}
                               onClick={() => withdrawJoinWish(ps.space_id)}
                             >
                               {t('spaces.joinWishWithdraw')}
@@ -9465,7 +9546,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               variant="secondary"
                               size="sm"
                               className="text-[10px] font-bold shrink-0"
-                              aria-label={t('spaces.joinWishWithdrawAria', { name: ps.name })}
+                              aria-describedby={`discover-name-${ps.space_id}`}
                               onClick={() => withdrawJoinWish(ps.space_id)}
                             >
                               {t('spaces.joinWishWithdraw')}
@@ -9720,7 +9801,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               <div key={group.titleKey} className="space-y-2">
                 <div className="text-[11px] uppercase tracking-wider text-fg-muted px-1 font-bold">{t(group.titleKey)}</div>
                 <div className="bg-surface border border-line rounded-2xl divide-y divide-line">
-                  {group.keys.map(key => {
+                  {/* "In der Suche zu finden" only for a founder who may list a
+                      house — same rule as the settings switch (`space:publish`). */}
+                  {group.keys.filter(key => key !== 'publicVisibility' || hasFskFor('space:publish')).map(key => {
                     const on = selectedFeatures[key];
                     return (
                       <button
@@ -9734,7 +9817,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <div className="flex-1 min-w-0">
                           <div className="text-sm font-bold flex items-center gap-2 flex-wrap">
                             {t(`spaces.feature_${key}_label`)}
-                            {FEATURE_NOT_IMPLEMENTED.has(key) && (
+                            {/* At creation "In der Suche zu finden" is real: the
+                                house is listed right after it is made. */}
+                            {FEATURE_NOT_IMPLEMENTED.has(key) && key !== 'publicVisibility' && (
                               <Badge tone="warning">{t('spaces.feature_notImplementedBadge')}</Badge>
                             )}
                           </div>
@@ -12753,7 +12838,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       );
                     })()}
 
-                    {!canManage && isKidMarked && (
+                    {/* 4.10: the channel-only bridge stands for EVERY member who
+                        looks at a child — a manager cannot write to the child
+                        privately either. Only the child's own guardian (who
+                        marked it here) does not need it. */}
+                    {isKidMarked && guardianEntry?.parentId !== identity?.deviceId && (
                       <div className="space-y-2 bg-icon-pink-soft border border-icon-pink/30 rounded-lg p-3">
                         <p className="text-xs text-icon-pink leading-relaxed">
                           {t('spaces.kidProtect.body', { name })}
@@ -14769,30 +14858,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               const visAuth = identity ? tryOwnerAuth(identity) : null;
                               if (!identity || !visAuth) { setVisibilityError(t('spaces.joinFailedIdentity')); return; }
                               if (opt.id === "public") {
-                                const reg = await registerPublicSpace({
-                                  space_id: selectedSpace.id,
-                                  name: selectedSpace.name,
-                                  beschreibung: selectedSpace.description,
-                                  sprache: ownSpaceLanguage(),
-                                  tags: selectedSpace.tags ?? [],
-                                  mitgliederzahl: selectedSpace.members.length,
-                                  gruender_id: identity.deviceId,
-                                  fsk: selectedSpace.fsk,
-                                  // Aufgabe 415: Beitritts-Anforderung gleich mit ins Listing.
-                                  join_identity: selectedSpace.joinIdentityRequirement ?? 'displayName',
-                                }, visAuth);
-                                if (!reg.ok) { setVisibilityError(t('spaces.visibilityPublishFailed')); return; }
-                                // Aufgabe 359: vergebene AL-H-ID lokal am Haus festhalten.
-                                // 1140: die Stufen-Menge im selben Zug — auch sie kommt
-                                // server-autoritativ zurück. 2945: one write onto the
-                                // CURRENT stored house (after the await).
-                                const registeredLevels = reg.fskLevels;
-                                patchSpace(selectedSpace.id, fresh => ({
-                                  ...fresh,
-                                  visibility: "public",
-                                  ...(reg.al_id ? { alId: reg.al_id } : {}),
-                                  ...(registeredLevels ? { fskLevels: registeredLevels, fsk: fskLevelsFloor(registeredLevels) } : {}),
-                                }), { gossip: true });
+                                const outcome = await publishSpaceListing(selectedSpace);
+                                if (outcome === "identity") { setVisibilityError(t('spaces.joinFailedIdentity')); return; }
+                                if (outcome === "failed") { setVisibilityError(t('spaces.visibilityPublishFailed')); return; }
                               } else {
                                 const unlisted = await unregisterPublicSpace(selectedSpace.id, identity.deviceId, visAuth);
                                 if (!unlisted) { setVisibilityError(t('spaces.visibilityUnlistFailed')); return; }
@@ -16069,10 +16137,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       // aus — der Server legt ihn nicht ab (**R6**). Kennt sie das
                       // Mitglied nicht mehr, steht die Kennung da; das ist ehrlicher
                       // als ein erfundener Name (**A17**).
-                      const empfaengerName = founderTransfer?.neuer_gruender_id
-                        ? ((selectedSpace.members ?? []).find(m => m.deviceId === founderTransfer.neuer_gruender_id)?.displayName
-                            ?? founderTransfer.neuer_gruender_id)
-                        : '';
+                      //
+                      // The name cascade of the house (`memberNameInfo`: nickname,
+                      // roster name, contact, AL-ID). An empty roster name used to
+                      // stop the lookup and left „Beantragt für „“". Knows the app
+                      // nothing about the member, the name typed into the request
+                      // stands there (only in this session — the server does not
+                      // hand it back), else the placeholder; never the device ID.
+                      const empfaengerMember = founderTransfer?.neuer_gruender_id
+                        ? (selectedSpace.members ?? []).find(m => memberHasDevice(m, founderTransfer.neuer_gruender_id))
+                        : undefined;
+                      const empfaengerInfo = empfaengerMember ? memberNameInfo(empfaengerMember) : null;
+                      const ftSubmittedName = ftSentName && ftSentName.spaceId === selectedSpace.id
+                        && ftSentName.targetId === founderTransfer?.neuer_gruender_id ? ftSentName.name : '';
+                      const empfaengerName = empfaengerInfo?.known
+                        ? empfaengerInfo.name
+                        : (ftSubmittedName || empfaengerInfo?.name || t('menschen.unknownLabel'));
                       // Übertragen wird an einen Verwalter des Hauses. Das ist
                       // dieselbe Menge wie beim bestehenden Übergabe-Abschnitt —
                       // und sie ist der Grund, warum wir überhaupt einen Namen in
@@ -16216,11 +16296,23 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 aria-describedby={ftWithdrawError ? "uebertragung-ruecknahme-absage" : undefined}
                                 onClick={() => {
                                   if (ftBusy) return;
-                                  if (confirm(t('spaces.founderHandoverWithdrawConfirm'))) void handleFounderTransferWithdraw();
+                                  setFtWithdrawAsk(true);
                                 }}
                               >
                                 {t('spaces.founderHandoverWithdraw')}
                               </Button>
+                              <ConfirmDialog
+                                open={ftWithdrawAsk}
+                                onOpenChange={(o) => { if (!o) setFtWithdrawAsk(false); }}
+                                title={t('spaces.founderHandoverWithdraw')}
+                                description={t('spaces.founderHandoverWithdrawConfirm')}
+                                confirmLabel={t('spaces.founderHandoverWithdraw')}
+                                cancelLabel={t('common.cancel')}
+                                onConfirm={() => {
+                                  setFtWithdrawAsk(false);
+                                  if (!ftBusy) void handleFounderTransferWithdraw();
+                                }}
+                              />
                               {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
                               <InlineError id="uebertragung-ruecknahme-absage">{ftWithdrawError}</InlineError>
                             </div>

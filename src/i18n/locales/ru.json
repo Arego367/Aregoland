@@ -84,9 +84,10 @@
     "weatherTeaserHint": "Выбрать местоположение",
     "weatherAriaSetup": "Открыть погоду — выбрать местоположение",
     "weatherAriaWithData": "Открыть погоду в городе {{city}}, сейчас {{temp}} градусов",
-    "unreadAria": "{{count}} непрочитанных сообщений",
+    "unreadAria_other": "{{count}} непрочитанных сообщений",
     "kreis": "Круг",
-    "diary": "Дневник"
+    "diary": "Дневник",
+    "unreadAria_one": "{{count}} непрочитанное сообщение"
   },
   "kreis": {
     "title": "Круг",
@@ -4174,7 +4175,7 @@
     "roomMuted": "Без звука",
     "unknownLabel": "Неизвестно",
     "blockBtn": "Заблокировать",
-    "unseenBadge": "{{n}} непрочитанных сообщений",
+    "unseenBadge_other": "{{count}} непрочитанных сообщений",
     "missedCallBadge": "Пропущенные звонки: {{n}}",
     "contactRequestLabel": "Запрос на контакт",
     "contactRequestPreview": "Хочет связаться с вами",
@@ -4187,7 +4188,8 @@
     "pendingShareLabel": "Общий доступ",
     "pendingSharePreview": "Хочет поделиться с вами чем-то",
     "pendingShareView": "Посмотреть",
-    "pendingShareOpen": "Посмотреть общий доступ от {{name}}"
+    "pendingShareOpen": "Посмотреть общий доступ от {{name}}",
+    "unseenBadge_one": "{{count}} непрочитанное сообщение"
   },
   "contactRequest": {
     "title": "Запрос на контакт",
@@ -4255,7 +4257,7 @@
     "noContacts": "У вас пока нет контактов.",
     "noPickResults": "Подходящих контактов не найдено.",
     "role": {
-      "owner": "Основательница",
+      "owner": "Основатель",
       "admin": "Админ",
       "member": "Участник"
     },

@@ -39,7 +39,7 @@ import NoticeBox from "../NoticeBox";
 import LiveRegion from "../LiveRegion";
 import { Check } from "lucide-react";
 import { Users, Trash2, HardDrive, Loader2 } from "lucide-react";
-import { markMyProfileDeleted } from "@/app/lib/shared-contact-profiles";
+import { deleteOwnProfileData } from "@/app/lib/own-profile-sync";
 import { deleteAccountOnServer, wipeLocalCacheKeepIdentity, type DeleteAccountResult } from "@/app/auth/account-deletion";
 import {
   CenteredAlertDialog,
@@ -69,6 +69,8 @@ export default function DataDeletionSection({ t, isOpen, onToggle, onResetAccoun
   // Zeile, und sie bleibt (`0 App Module.md` 0.1.56); vorher trug ein Toast sie
   // 2,5 Sekunden lang quer über den Schirm.
   const [profilGeloescht, setProfilGeloescht] = useState(false);
+  // The profile row deletes nothing without asking — the other two rows ask too.
+  const [profilFrage, setProfilFrage] = useState(false);
 
   return (
     <>
@@ -90,12 +92,7 @@ export default function DataDeletionSection({ t, isOpen, onToggle, onResetAccoun
               actionLabel={t('settings.deleteProfileBtn')}
               actionAriaLabel={t('settings.deleteProfile')}
               actionVariant="danger"
-              onAction={() => {
-                localStorage.removeItem("aregoland_profile");
-                markMyProfileDeleted();
-                window.dispatchEvent(new Event("aregoland-profile-updated"));
-                setProfilGeloescht(true);
-              }}
+              onAction={() => setProfilFrage(true)}
             />
             {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Bestätigung beim Erscheinen stumm. */}
             <LiveRegion tone="polite">
@@ -112,6 +109,38 @@ export default function DataDeletionSection({ t, isOpen, onToggle, onResetAccoun
           </SettingsCard>
         </div>
       </CollapsibleSection>
+
+      <CenteredAlertDialog open={profilFrage} onOpenChange={setProfilFrage}>
+        <div className="flex justify-center mb-4">
+          <div className="bg-danger-soft p-4 rounded-2xl">
+            <Users size={32} className="text-danger" aria-hidden="true" />
+          </div>
+        </div>
+        <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">
+          {t('settings.deleteProfileConfirmTitle')}
+        </AlertDialogTitle>
+        <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-6">
+          {t('settings.deleteProfileConfirmDesc')}
+        </AlertDialogDescription>
+        <div className="flex flex-col gap-2">
+          <Button
+            variant="danger"
+            onClick={() => {
+              deleteOwnProfileData();
+              setProfilFrage(false);
+              setProfilGeloescht(true);
+            }}
+            block
+          >
+            {t('settings.deleteProfileBtn')}
+          </Button>
+          <AlertDialogCancel asChild>
+            <Button variant="secondary" block>
+              {t('common.cancel')}
+            </Button>
+          </AlertDialogCancel>
+        </div>
+      </CenteredAlertDialog>
     </>
   );
 }

@@ -84,9 +84,10 @@
     "weatherTeaserHint": "Вибрати місцезнаходження",
     "weatherAriaSetup": "Відкрити погоду — вибрати місцезнаходження",
     "weatherAriaWithData": "Відкрити погоду в {{city}}, зараз {{temp}} градусів",
-    "unreadAria": "{{count}} непрочитаних повідомлень",
+    "unreadAria_other": "{{count}} непрочитаних повідомлень",
     "kreis": "Коло",
-    "diary": "Щоденник"
+    "diary": "Щоденник",
+    "unreadAria_one": "{{count}} непрочитане повідомлення"
   },
   "kreis": {
     "title": "Коло",
@@ -4174,7 +4175,7 @@
     "roomMuted": "Беззвучно",
     "unknownLabel": "Невідомий",
     "blockBtn": "Заблокувати",
-    "unseenBadge": "{{n}} непрочитаних повідомлень",
+    "unseenBadge_other": "{{count}} непрочитаних повідомлень",
     "missedCallBadge": "Пропущені дзвінки: {{n}}",
     "contactRequestLabel": "Запит на контакт",
     "contactRequestPreview": "Хоче зв'язатися з вами",
@@ -4187,7 +4188,8 @@
     "pendingShareLabel": "Поділено",
     "pendingSharePreview": "Хоче поділитися з вами чимось",
     "pendingShareView": "Переглянути",
-    "pendingShareOpen": "Переглянути поділене від {{name}}"
+    "pendingShareOpen": "Переглянути поділене від {{name}}",
+    "unseenBadge_one": "{{count}} непрочитане повідомлення"
   },
   "contactRequest": {
     "title": "Запит на контакт",
@@ -4255,7 +4257,7 @@
     "noContacts": "У вас поки немає контактів.",
     "noPickResults": "Відповідних контактів не знайдено.",
     "role": {
-      "owner": "Засновниця",
+      "owner": "Засновник",
       "admin": "Адмін",
       "member": "Учасник"
     },

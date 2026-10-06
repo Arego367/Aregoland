@@ -83,6 +83,7 @@ const EXPORT_KEYS: { category: string; keys: string[]; prefix?: string }[] = [
       "aregoland_contacts",
       "aregoland_contact_status",
       "aregoland_blocked",
+      "aregoland_blocked_labels",
       "aregoland_contact_categories",
       "aregoland_contact_categories_at",
     ],
@@ -1255,7 +1256,7 @@ const GDPR_KEY_MAP: Record<string, string[]> = {
   // GDPR_IMPORT_EXCLUDED, damit der Ausschluss dem Menschen gegenüber begründet
   // dasteht und nicht wie ein vergessener Eintrag aussieht.
   profil: ['aregoland_profile', 'aregoland_child_profiles', 'aregoland_child_alias_memory'],
-  kontakte: ['aregoland_contacts', 'aregoland_contact_status', 'aregoland_blocked', 'aregoland_contact_categories', 'aregoland_contact_categories_at'],
+  kontakte: ['aregoland_contacts', 'aregoland_contact_status', 'aregoland_blocked', 'aregoland_blocked_labels', 'aregoland_contact_categories', 'aregoland_contact_categories_at'],
   // 1726: Die sechs neuen Kalender-Schlüssel spiegeln die Export-Liste — sonst
   // käme der Termin zurück und sein Etikett, seine Ebene und sein Zeitblock
   // nicht, und der Mensch hielte einen halben Kalender für einen ganzen.

@@ -18,6 +18,7 @@ import {
 } from "@/app/lib/device-sync-tombstones";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { isAccountKeyRetiredSync } from "@/app/lib/account-key-lineage";
+import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 
 // Topf-Namen (zugleich Lösch-Notiz-Töpfe): Kontakte bzw. Blockliste.
 const POT_CONTACT = definePot<StoredContact>("contact");
@@ -28,6 +29,19 @@ interface BlockedItem {
   deviceId: string;
   /** ISO-Zeitpunkt des Blocks; ''/fehlend (Bestand) verliert gegen eine Aufheb-Notiz. */
   blockedAt: string;
+  /** Name and AL-ID the blocked person showed when blocked (optional, see {@link BlockedLabel}). */
+  displayName?: ShareableName;
+  alId?: string;
+}
+
+/**
+ * What the blocked person was called when they were blocked. A blocked
+ * stranger (e.g. from a contact request) is in no other store, so without this
+ * the blocked list could only say „Unbekannt". Display only — never a key.
+ */
+export interface BlockedLabel {
+  displayName?: ShareableName;
+  alId?: string;
 }
 
 export interface StoredContact {
@@ -485,14 +499,53 @@ export function loadBlocked(): string[] {
   catch { return []; }
 }
 
+/** Names of blocked people, keyed by device id; travels with the `blocked` pot. */
+export const BLOCKED_LABELS_KEY = localKey("aregoland_blocked_labels", { travels: "pot", pot: "blocked" });
+
+function loadBlockedLabels(): Record<string, BlockedLabel> {
+  try {
+    const raw: unknown = JSON.parse(readLocal(BLOCKED_LABELS_KEY) ?? '{}');
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, BlockedLabel> : {};
+  } catch { return {}; }
+}
+
+/** Name/AL-ID kept with a block, or null when none was known at block time. */
+export function loadBlockedLabel(deviceId: string): BlockedLabel | null {
+  return loadBlockedLabels()[deviceId] ?? null;
+}
+
+/** Keeps only plausible display strings (wire input is untrusted). */
+function cleanBlockedLabel(label?: BlockedLabel | null): BlockedLabel | null {
+  if (!label) return null;
+  const pick = (v: unknown): string | undefined => (typeof v === "string" && v.trim() && v.length <= 200 && !isDeviceId(v.trim()) ? v.trim() : undefined);
+  // The name is the person's own snapshot from the wire, never my local nickname.
+  const name = pick(label.displayName);
+  const displayName = name ? wireName(name) : undefined;
+  const alId = pick(label.alId);
+  return displayName || alId ? { ...(displayName ? { displayName } : {}), ...(alId ? { alId } : {}) } : null;
+}
+
+function setBlockedLabel(deviceId: string, label: BlockedLabel | null): void {
+  const all = loadBlockedLabels();
+  if (label) all[deviceId] = label;
+  else if (deviceId in all) delete all[deviceId];
+  else return;
+  writeLocal(BLOCKED_LABELS_KEY, JSON.stringify(all));
+}
+
 function persistBlocked(list: string[]): void {
   writeLocal(BLOCKED_KEY, JSON.stringify(list));
   notifyContactsChanged();
 }
 
-export function blockContact(deviceId: string): void {
-  if (internalBlockContact(deviceId, Date.now())) {
-    syncUpsert(POT_BLOCKED, { deviceId, blockedAt: nowIso() } satisfies BlockedItem);
+/**
+ * `label` is what the person showed where they were blocked (name, AL-ID) —
+ * pass it when they are no contact, so the blocked list can still name them.
+ */
+export function blockContact(deviceId: string, label?: BlockedLabel): void {
+  const clean = cleanBlockedLabel(label);
+  if (internalBlockContact(deviceId, Date.now(), clean)) {
+    syncUpsert(POT_BLOCKED, { deviceId, blockedAt: nowIso(), ...(clean ?? {}) } satisfies BlockedItem);
   }
   // 418b: Block server-seitig auf EUDI-Hash spiegeln, damit auch ein neues/
   // abgespaltenes Profil derselben Person nicht mehr durchkommt. Best-effort im
@@ -506,7 +559,7 @@ export function blockContact(deviceId: string): void {
  * Block nur, wenn KEINE Aufheb-Notiz vorliegt — so wird ein aufgehobener Block
  * nicht aus dem Stand eines Gegen-Geräts wiederbelebt (370).
  */
-function internalBlockContact(deviceId: string, blockTsMs?: number): boolean {
+function internalBlockContact(deviceId: string, blockTsMs?: number, label?: BlockedLabel | null): boolean {
   const tomb = tombstonedAt(POT_BLOCKED, deviceId);
   if (tomb > 0) {
     if (blockTsMs !== undefined && blockTsMs >= tomb) {
@@ -517,6 +570,7 @@ function internalBlockContact(deviceId: string, blockTsMs?: number): boolean {
   }
   const list = loadBlocked();
   if (list.includes(deviceId)) return false;
+  if (label) setBlockedLabel(deviceId, label);
   list.push(deviceId);
   persistBlocked(list);
   // 454i: Blockieren nimmt auch die Anruf-Freigabe(n) dieses Kontakts mit — ein
@@ -541,6 +595,7 @@ export function unblockContact(deviceId: string): void {
 function internalUnblockContact(deviceId: string): boolean {
   const list = loadBlocked();
   if (!list.includes(deviceId)) return false;
+  setBlockedLabel(deviceId, null);
   persistBlocked(list.filter(id => id !== deviceId));
   return true;
 }
@@ -587,11 +642,11 @@ export function initContactSync(): void {
     updatedAtOf: (b) => b.blockedAt ?? "",
     applyUpsert: (b) => {
       const tsMs = b.blockedAt ? Date.parse(b.blockedAt) || undefined : undefined;
-      return internalBlockContact(b.deviceId, tsMs);
+      return internalBlockContact(b.deviceId, tsMs, cleanBlockedLabel(b));
     },
     applyRemove: internalUnblockContact,
     readState: () =>
       // Der lokale Speicher hält keine Block-Zeitpunkte (Bestand) — Epoche.
-      loadBlocked().map((deviceId) => ({ deviceId, blockedAt: "" })),
+      loadBlocked().map((deviceId) => ({ deviceId, blockedAt: "", ...(loadBlockedLabel(deviceId) ?? {}) })),
   });
 }

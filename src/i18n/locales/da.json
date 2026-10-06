@@ -84,9 +84,10 @@
     "weatherTeaserHint": "Vælg placering",
     "weatherAriaSetup": "Åbn vejr — vælg placering",
     "weatherAriaWithData": "Åbn vejr i {{city}}, aktuelt {{temp}} grader",
-    "unreadAria": "{{count}} ulæste beskeder",
+    "unreadAria_other": "{{count}} ulæste beskeder",
     "kreis": "Kreds",
-    "diary": "Dagbog"
+    "diary": "Dagbog",
+    "unreadAria_one": "{{count}} ulæst besked"
   },
   "kreis": {
     "title": "Kreds",
@@ -4170,7 +4171,7 @@
     "roomMuted": "Lydløs",
     "unknownLabel": "Ukendt",
     "blockBtn": "Blokér",
-    "unseenBadge": "{{n}} ulæste beskeder",
+    "unseenBadge_other": "{{count}} ulæste beskeder",
     "missedCallBadge": "Mistede opkald: {{n}}",
     "contactRequestLabel": "Kontaktanmodning",
     "contactRequestPreview": "Vil gerne oprette forbindelse til dig",
@@ -4183,7 +4184,8 @@
     "pendingShareLabel": "Delt",
     "pendingSharePreview": "Vil gerne dele noget med dig",
     "pendingShareView": "Se",
-    "pendingShareOpen": "Se delingen fra {{name}}"
+    "pendingShareOpen": "Se delingen fra {{name}}",
+    "unseenBadge_one": "{{count}} ulæst besked"
   },
   "contactRequest": {
     "title": "Kontaktanmodning",

@@ -45,6 +45,9 @@ export interface IncomingContactShare {
    *  nachgerechnet (selbst-zertifizierend). Ohne ihn kann eine Anfrage an die
    *  Person nicht versiegelt werden; ältere Empfehlungen haben ihn nicht. */
   recommendedPublicKeyJwk?: JsonWebKey;
+  /** Public AL-ID of the recommended person as the recommender has it
+   *  (sealed path only); older recommendations have none. Display only. */
+  recommendedAlId?: string;
 }
 
 function emitChanged(): void {

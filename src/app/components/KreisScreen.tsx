@@ -4656,7 +4656,8 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onOp
           actionAriaLabel={t("kreis.membersRowAria", { name: group.name })}
           onAction={onOpenMembers}
         />
-        <p className="text-xs text-fg-muted">{t("kreis.areaManageHint")}</p>
+        {/* Speaks of switches — a removed member has none (0.1.78). */}
+        {!membershipEnded && <p className="text-xs text-fg-muted">{t("kreis.areaManageHint")}</p>}
         <p className="text-xs text-fg-muted">{t("kreis.areaOrderHint")}</p>
         {/* Steht nur da, wenn es etwas zurückzusetzen gibt — sonst wäre es ein
             Knopf ohne Wirkung. Leichte Aktion → `ghost` (0.1.7). */}

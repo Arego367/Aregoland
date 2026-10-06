@@ -69,3 +69,17 @@ export function resolveFolderMode(
   if (override) return override;
   return detectFolderMode(mimeTypes);
 }
+
+/**
+ * Bookmark mode (card 10.1) of the open top folder. It hangs on the top folder
+ * itself, so it is looked up in the TOP-level list — inside the top folder the
+ * screen's own list holds its children, where the top folder never appears.
+ * Same lookup for every depth below it. No top folder (Wolke root) → false.
+ */
+export function topFolderBookmarkMode(
+  topFolders: ReadonlyArray<{ id: string; bookmark_mode?: boolean }>,
+  topId: string | null,
+): boolean {
+  if (topId === null) return false;
+  return topFolders.find((f) => f.id === topId)?.bookmark_mode === true;
+}

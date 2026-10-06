@@ -39,6 +39,8 @@ import {
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { IDENTITY_STORAGE_KEY as IDENTITY_KEY } from "@/app/auth/identity";
 import { republishDirectoryIfDiscoverable } from "@/app/lib/directory";
+import { markMyProfileDeleted } from "@/app/lib/shared-contact-profiles";
+import { isDeviceId } from "@/app/auth/crypto";
 
 export const PROFILE_KEY = localKey("aregoland_profile", { travels: "pot", pot: "own_profile" });
 /**
@@ -171,6 +173,34 @@ function applyProfile(value: unknown): void {
  */
 export function broadcastOwnProfile(): void {
   syncValueChanged(POT_OWN_PROFILE);
+}
+
+/**
+ * „Profildaten löschen" (Wolke → Daten löschen): the own profile goes from this
+ * device and the contacts get the withdrawal (`markMyProfileDeleted`, sent by
+ * the `profile_share` channel on `aregoland-profile-updated`).
+ *
+ * The name in the identity goes too. The profile form falls back to it when no
+ * profile is stored, so before this the form still showed the first name right
+ * after the deletion — and QR code, contact card and the directory row went on
+ * carrying it. The same rule as saving with emptied names (2941d): the
+ * placeholder of a nameless account (device fingerprint) already is no name.
+ *
+ * Own linked devices are not told: the pot has no deletion, and an empty
+ * profile written here would lift the withdrawal again (`isMyProfileDeleted`).
+ */
+export function deleteOwnProfileData(): void {
+  try { localStorage.removeItem(PROFILE_KEY); } catch { /* storage locked */ }
+  markMyProfileDeleted();
+  try {
+    const id = JSON.parse(readLocal(IDENTITY_KEY) ?? "null");
+    if (id && typeof id === "object" && typeof id.displayName === "string"
+      && id.displayName !== "" && !isDeviceId(id.displayName)) {
+      writeLocal(IDENTITY_KEY, JSON.stringify({ ...id, displayName: "" }));
+    }
+  } catch { /* unreadable identity: nothing to clear */ }
+  void republishDirectoryIfDiscoverable();
+  window.dispatchEvent(new Event("aregoland-profile-updated"));
 }
 
 // ── Registrierung am Verteiler ────────────────────────────────────────────────

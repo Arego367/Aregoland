@@ -65,7 +65,6 @@ export default function GuardianBitteSheet({ open, onClose }: {
               <Button
                 variant="secondary"
                 block
-                aria-label={t("childLock.bitteWithdrawAria", { name })}
                 onClick={() => {
                   if (withdrawGuardianBitteAt(bitte)) close();
                   else setFailed(true);

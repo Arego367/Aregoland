@@ -517,14 +517,14 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                           <div key={bitte.spaceId} className="p-3 space-y-2">
                             <div className="flex items-center gap-3">
                               <div className="flex-1 min-w-0">
-                                <div className="text-sm font-medium text-fg truncate">{bitte.spaceName}</div>
+                                <div id={`calendar-bitte-${bitte.spaceId}`} className="text-sm font-medium text-fg truncate">{bitte.spaceName}</div>
                                 <GuardianBitteStateLine sign={sign} className="mt-0.5" />
                               </div>
                               <Button
                                 variant="secondary"
                                 size="sm"
                                 className="shrink-0"
-                                aria-label={t('childLock.bitteWithdrawAria', { name: bitte.spaceName })}
+                                aria-describedby={`calendar-bitte-${bitte.spaceId}`}
                                 onClick={() => setBitteWithdrawFailed(withdrawGuardianBitteAt(bitte) ? null : bitte.spaceId)}
                               >
                                 <Trash2 size={14} aria-hidden="true" />

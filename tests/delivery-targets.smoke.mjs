@@ -1380,6 +1380,11 @@ const INVENTAR = [
   { name: "saveContactRoster", art: "schreibt" },
   { name: "removeContactRoster", art: "schreibt" },
   { name: "deleteContactDeviceRosters", art: "schreibt" },
+  // 2952: nur der NAME eines Ereignisses. Was es meldet, kommt aus dem
+  // Beweis-Topf (`noteProven`, nur belegte Kennungen), und sein Hoerer
+  // (`pairRoomsForProvenDevices`) liest den Beleg vor dem Raum-Beitritt noch
+  // einmal selbst nach — das Ereignis traegt keine Erlaubnis.
+  { name: "CONTACT_DEVICES_PROVEN_EVENT", art: "neutral" },
 ];
 
 // DIE EXPORTE KOMMEN AUS DER LAUFZEIT, NICHT AUS EINEM MUSTER (1561ag).

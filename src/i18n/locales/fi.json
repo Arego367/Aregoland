@@ -85,9 +85,10 @@
     "weatherTeaserHint": "Valitse sijainti",
     "weatherAriaSetup": "Avaa sää — valitse sijainti",
     "weatherAriaWithData": "Avaa sää kaupungissa {{city}}, tällä hetkellä {{temp}} astetta",
-    "unreadAria": "{{count}} lukematonta viestiä",
+    "unreadAria_other": "{{count}} lukematonta viestiä",
     "kreis": "Piiri",
-    "diary": "Päiväkirja"
+    "diary": "Päiväkirja",
+    "unreadAria_one": "{{count}} lukematon viesti"
   },
   "kreis": {
     "title": "Piiri",
@@ -4178,7 +4179,7 @@
     "roomMuted": "Mykistetty",
     "unknownLabel": "Tuntematon",
     "blockBtn": "Estä",
-    "unseenBadge": "{{n}} lukematonta viestiä",
+    "unseenBadge_other": "{{count}} lukematonta viestiä",
     "missedCallBadge": "Vastaamattomat puhelut: {{n}}",
     "contactRequestLabel": "Yhteystietopyyntö",
     "contactRequestPreview": "Haluaa yhdistää kanssasi",
@@ -4191,7 +4192,8 @@
     "pendingShareLabel": "Jaettu",
     "pendingSharePreview": "haluaa jakaa jotain kanssasi",
     "pendingShareView": "Katso",
-    "pendingShareOpen": "Katso jakaminen käyttäjältä {{name}}"
+    "pendingShareOpen": "Katso jakaminen käyttäjältä {{name}}",
+    "unseenBadge_one": "{{count}} lukematon viesti"
   },
   "contactRequest": {
     "title": "Yhteystietopyyntö",

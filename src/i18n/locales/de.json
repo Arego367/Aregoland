@@ -178,7 +178,8 @@
     "durationUnitHours": "Stunden",
     "durationUnitDays": "Tage",
     "durationUnitAria": "{{label}} — Einheit",
-    "change": "Ändern"
+    "change": "Ändern",
+    "imageLoadFailed": "Bild konnte nicht geladen werden"
   },
   "dragSort": {
     "handle": "{{name}} verschieben",
@@ -263,9 +264,10 @@
     "weatherAriaStale": "Wetter in {{city}} öffnen, zuletzt {{temp}} Grad, Stand {{when}}",
     "weatherStaleCity": "{{city}} · Stand {{when}}",
     "noTilesHint": "Alle Kacheln sind ausgeblendet. Unter Einstellungen → Startseite kannst du sie wieder einblenden.",
-    "unreadAria": "{{count}} ungelesene Nachrichten",
+    "unreadAria_other": "{{count}} ungelesene Nachrichten",
     "kreis": "Kreis",
-    "diary": "Tagebuch"
+    "diary": "Tagebuch",
+    "unreadAria_one": "{{count}} ungelesene Nachricht"
   },
   "kreis": {
     "title": "Kreis",
@@ -3277,7 +3279,9 @@
     "offloadUnverifiableDesc_other": "{{count}} Dateien liegen bei einem Speicher, dessen Bestand sich nicht prüfen lässt — sie bleiben sicherheitshalber auf diesem Gerät.",
     "accountEndedRecheck": "Beim Server erneut nachfragen",
     "accountEndedRecheckDeleted": "Der Server führt dieses Konto weiterhin nicht mehr.",
-    "accountEndedRecheckUnknown": "Der Server hat nicht geantwortet. Prüfe deine Verbindung und frag später noch einmal nach."
+    "accountEndedRecheckUnknown": "Der Server hat nicht geantwortet. Prüfe deine Verbindung und frag später noch einmal nach.",
+    "deleteProfileConfirmTitle": "Profildaten wirklich löschen?",
+    "deleteProfileConfirmDesc": "Name, Bild und alle anderen Angaben deines Profils werden auf diesem Gerät gelöscht, und deine Kontakte bekommen dein Profil nicht mehr. Konto und AL-ID bleiben."
   },
   "startScreen": {
     "tilesTitle": "Dashboard-Kacheln",
@@ -5876,7 +5880,6 @@
     "joinNoIdentity": "Dieses Gerät hat noch kein Konto. Richte zuerst dein Konto ein, dann kannst du beitreten.",
     "joinWaitingGuardian": "Verwalter gefragt",
     "joinWishWithdraw": "Bitte zurückziehen",
-    "joinWishWithdrawAria": "Bitte an deine Verwalter für {{name}} zurückziehen",
     "joinWishUnanswered": "Von deinen Verwaltern ist nichts zurückgekommen. Tipp auf „Beitreten“, um noch einmal zu fragen — oder zieh die Bitte zurück.",
     "joinWishWithdrawFailed": "Der Speicher dieses Geräts ist voll. Die Bitte konnte nicht zurückgezogen werden — sie liegt weiter bei deinen Verwaltern. Schaffe Platz, dann geht es.",
     "discoverLangAria": "Sprache",
@@ -6575,7 +6578,7 @@
     "roomMuted": "Stumm geschaltet",
     "unknownLabel": "Unbekannt",
     "blockBtn": "Blockieren",
-    "unseenBadge": "{{n}} ungelesene Nachrichten",
+    "unseenBadge_other": "{{count}} ungelesene Nachrichten",
     "missedCallBadge": "Verpasste Anrufe: {{n}}",
     "contactRequestLabel": "Kontakt-Anfrage",
     "contactRequestPreview": "Möchte sich mit dir verbinden",
@@ -6590,7 +6593,8 @@
     "pendingShareView": "Ansehen",
     "pendingShareOpen": "Freigabe von {{name}} ansehen",
     "storageFullTitle": "Neue Kontakte und Freigaben kommen gerade nicht an",
-    "storageFullBody": "Der Speicher dieses Geräts ist voll. Ein neuer Kontakt oder etwas, das dir jemand freigibt, wird gerade nicht gespeichert — auch dann nicht, wenn du nichts drückst. Schaffe Platz, dann geht es weiter."
+    "storageFullBody": "Der Speicher dieses Geräts ist voll. Ein neuer Kontakt oder etwas, das dir jemand freigibt, wird gerade nicht gespeichert — auch dann nicht, wenn du nichts drückst. Schaffe Platz, dann geht es weiter.",
+    "unseenBadge_one": "{{count}} ungelesene Nachricht"
   },
   "contactRequest": {
     "title": "Kontakt-Anfrage",
@@ -6739,7 +6743,7 @@
     "noContacts": "Du hast noch keine Kontakte.",
     "noPickResults": "Keine passenden Kontakte gefunden.",
     "role": {
-      "owner": "Gründerin",
+      "owner": "Gründer",
       "admin": "Admin",
       "member": "Mitglied"
     },
@@ -6758,7 +6762,6 @@
     "bitteInDelivery": "Bitte in Zustellung",
     "bitteDelivered": "Bitte zugestellt",
     "bitteWithdraw": "Bitte zurückziehen",
-    "bitteWithdrawAria": "Bitte an deine Verwalter für {{name}} zurückziehen",
     "bitteWithdrawSentence": "Das nimmt den Eintrag hier weg und hört auf zu fragen. Was schon hinausgegangen ist, holt es nicht zurück.",
     "bitteWithdrawFailed": "Der Speicher dieses Geräts ist voll. Die Bitte konnte nicht zurückgezogen werden — sie liegt weiter bei deinen Verwaltern. Schaffe Platz, dann geht es.",
     "bitteOpenAria": "Bitte an deine Verwalter für {{name}} öffnen",

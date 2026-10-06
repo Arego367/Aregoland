@@ -387,8 +387,32 @@ export function legacyRosterAnchors(): string[] {
  * Stellen gerufen, die vorher gerechnet haben.
  */
 function noteProven(contactDeviceId: string, ids: readonly string[]): void {
+  const before = new Set(provenAttested.get(contactDeviceId) ?? []);
   if (ids.length) provenAttested.set(contactDeviceId, [...ids]);
   else provenAttested.delete(contactDeviceId);
+  // 2952: tell the running app which devices of this contact became PROVEN just
+  // now — live (a list arrived) as well as at start (`verifyStoredAttestations`).
+  // The app joins their pair rooms (`use-p2p-handlers`): nothing else ever
+  // does, and a contact's new device would otherwise wait with its message
+  // until a wakeup or a reload brought this device into that room. Only proven
+  // devices are announced; a claimed one never makes this device join a room.
+  const added = ids.filter((id) => !before.has(id) && id !== contactDeviceId);
+  if (!added.length) return;
+  try {
+    window.dispatchEvent(new CustomEvent<ContactDevicesProvenDetail>(CONTACT_DEVICES_PROVEN_EVENT, {
+      detail: { contactDeviceId, added },
+    }));
+  } catch { /* SSR/Tests ohne window */ }
+}
+
+/** 2952: fired by {@link noteProven} when devices of a contact become proven. */
+export const CONTACT_DEVICES_PROVEN_EVENT = "aregoland-contact-devices-proven";
+
+export interface ContactDevicesProvenDetail {
+  /** The contact's known device id (the roster's key). */
+  contactDeviceId: string;
+  /** Device ids that are proven now and were not before. */
+  added: string[];
 }
 
 /**

@@ -85,9 +85,10 @@
     "weatherTeaserHint": "Επιλογή τοποθεσίας",
     "weatherAriaSetup": "Άνοιγμα καιρού — επιλογή τοποθεσίας",
     "weatherAriaWithData": "Άνοιγμα καιρού για: {{city}}, τώρα {{temp}} βαθμοί",
-    "unreadAria": "{{count}} μη αναγνωσμένα μηνύματα",
+    "unreadAria_other": "{{count}} μη αναγνωσμένα μηνύματα",
     "kreis": "Κύκλος",
-    "diary": "Ημερολόγιο"
+    "diary": "Ημερολόγιο",
+    "unreadAria_one": "{{count}} μη αναγνωσμένο μήνυμα"
   },
   "kreis": {
     "title": "Κύκλος",
@@ -4178,7 +4179,7 @@
     "roomMuted": "Σε σίγαση",
     "unknownLabel": "Άγνωστος",
     "blockBtn": "Αποκλεισμός",
-    "unseenBadge": "{{n}} μη αναγνωσμένα μηνύματα",
+    "unseenBadge_other": "{{count}} μη αναγνωσμένα μηνύματα",
     "missedCallBadge": "Αναπάντητες κλήσεις: {{n}}",
     "contactRequestLabel": "Αίτημα επαφής",
     "contactRequestPreview": "Θέλει να συνδεθεί μαζί σου",
@@ -4191,7 +4192,8 @@
     "pendingShareLabel": "Κοινοποίηση",
     "pendingSharePreview": "θέλει να μοιραστεί κάτι μαζί σου",
     "pendingShareView": "Προβολή",
-    "pendingShareOpen": "Προβολή κοινοποίησης από: {{name}}"
+    "pendingShareOpen": "Προβολή κοινοποίησης από: {{name}}",
+    "unseenBadge_one": "{{count}} μη αναγνωσμένο μήνυμα"
   },
   "contactRequest": {
     "title": "Αίτημα επαφής",
@@ -4259,7 +4261,7 @@
     "noContacts": "Δεν έχεις ακόμη επαφές.",
     "noPickResults": "Δεν βρέθηκαν επαφές που να ταιριάζουν.",
     "role": {
-      "owner": "Ιδρύτρια",
+      "owner": "Ιδρυτής",
       "admin": "Διαχειριστής",
       "member": "Μέλος"
     },

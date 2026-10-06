@@ -84,9 +84,10 @@
     "weatherTeaserHint": "Izberi lokacijo",
     "weatherAriaSetup": "Odpri vreme — izberi lokacijo",
     "weatherAriaWithData": "Odpri vreme v kraju {{city}}, trenutno {{temp}} stopinj",
-    "unreadAria": "{{count}} neprebranih sporočil",
+    "unreadAria_other": "{{count}} neprebranih sporočil",
     "kreis": "Krog",
-    "diary": "Dnevnik"
+    "diary": "Dnevnik",
+    "unreadAria_one": "{{count}} neprebrano sporočilo"
   },
   "kreis": {
     "title": "Krog",
@@ -4170,7 +4171,7 @@
     "roomMuted": "Utišano",
     "unknownLabel": "Neznano",
     "blockBtn": "Blokiraj",
-    "unseenBadge": "{{n}} neprebranih sporočil",
+    "unseenBadge_other": "{{count}} neprebranih sporočil",
     "missedCallBadge": "Zamujeni klici: {{n}}",
     "contactRequestLabel": "Prošnja za stik",
     "contactRequestPreview": "Se želi povezati s tabo",
@@ -4183,7 +4184,8 @@
     "pendingShareLabel": "Deljeno",
     "pendingSharePreview": "Želi deliti nekaj s tabo",
     "pendingShareView": "Oglej si",
-    "pendingShareOpen": "Oglej si deljeno od {{name}}"
+    "pendingShareOpen": "Oglej si deljeno od {{name}}",
+    "unseenBadge_one": "{{count}} neprebrano sporočilo"
   },
   "contactRequest": {
     "title": "Prošnja za stik",
@@ -4251,7 +4253,7 @@
     "noContacts": "Še nimaš stikov.",
     "noPickResults": "Ni najdenih ustreznih stikov.",
     "role": {
-      "owner": "Ustanoviteljica",
+      "owner": "Ustanovitelj",
       "admin": "Admin",
       "member": "Član"
     },

@@ -84,9 +84,10 @@
     "weatherTeaserHint": "Vybrat polohu",
     "weatherAriaSetup": "Otevřít počasí — vybrat polohu",
     "weatherAriaWithData": "Otevřít počasí v {{city}}, aktuálně {{temp}} stupňů",
-    "unreadAria": "{{count}} nepřečtených zpráv",
+    "unreadAria_other": "{{count}} nepřečtených zpráv",
     "kreis": "Kruh",
-    "diary": "Deník"
+    "diary": "Deník",
+    "unreadAria_one": "{{count}} nepřečtená zpráva"
   },
   "kreis": {
     "title": "Kruh",
@@ -4170,7 +4171,7 @@
     "roomMuted": "Ztlumeno",
     "unknownLabel": "Neznámý kontakt",
     "blockBtn": "Blokovat",
-    "unseenBadge": "{{n}} nepřečtených zpráv",
+    "unseenBadge_other": "{{count}} nepřečtených zpráv",
     "missedCallBadge": "Zmeškané hovory: {{n}}",
     "contactRequestLabel": "Žádost o kontakt",
     "contactRequestPreview": "Chce se s tebou spojit",
@@ -4183,7 +4184,8 @@
     "pendingShareLabel": "Sdíleno",
     "pendingSharePreview": "Chce s tebou něco sdílet",
     "pendingShareView": "Zobrazit",
-    "pendingShareOpen": "Zobrazit sdílení od {{name}}"
+    "pendingShareOpen": "Zobrazit sdílení od {{name}}",
+    "unseenBadge_one": "{{count}} nepřečtená zpráva"
   },
   "contactRequest": {
     "title": "Žádost o kontakt",
@@ -4251,7 +4253,7 @@
     "noContacts": "Zatím nemáš žádné kontakty.",
     "noPickResults": "Nebyly nalezeny žádné odpovídající kontakty.",
     "role": {
-      "owner": "Zakladatelka",
+      "owner": "Zakladatel",
       "admin": "Admin",
       "member": "Člen"
     },

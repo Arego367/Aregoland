@@ -85,9 +85,10 @@
     "weatherTeaserHint": "Helyszín kiválasztása",
     "weatherAriaSetup": "Időjárás megnyitása — helyszín kiválasztása",
     "weatherAriaWithData": "Időjárás megnyitása itt: {{city}}, jelenleg {{temp}} fok",
-    "unreadAria": "{{count}} olvasatlan üzenet",
+    "unreadAria_other": "{{count}} olvasatlan üzenet",
     "kreis": "Kör",
-    "diary": "Napló"
+    "diary": "Napló",
+    "unreadAria_one": "{{count}} olvasatlan üzenet"
   },
   "kreis": {
     "title": "Kör",
@@ -4178,7 +4179,7 @@
     "roomMuted": "Némítva",
     "unknownLabel": "Ismeretlen",
     "blockBtn": "Letiltás",
-    "unseenBadge": "{{n}} olvasatlan üzenet",
+    "unseenBadge_other": "{{count}} olvasatlan üzenet",
     "missedCallBadge": "Nem fogadott hívások: {{n}}",
     "contactRequestLabel": "Névjegykérés",
     "contactRequestPreview": "Kapcsolatba szeretne lépni veled",
@@ -4191,7 +4192,8 @@
     "pendingShareLabel": "Megosztva",
     "pendingSharePreview": "meg szeretne osztani veled valamit",
     "pendingShareView": "Megtekintés",
-    "pendingShareOpen": "{{name}} megosztásának megtekintése"
+    "pendingShareOpen": "{{name}} megosztásának megtekintése",
+    "unseenBadge_one": "{{count}} olvasatlan üzenet"
   },
   "contactRequest": {
     "title": "Névjegykérés",

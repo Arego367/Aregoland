@@ -11,6 +11,7 @@ import { loadFsk, type GuardianFskLevel } from "@/app/auth/fsk";
 import { signData, isDeviceId } from "@/app/auth/crypto";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import { guardianName } from "@/app/lib/guardian-name";
+import { isGuardianDropShown } from "@/app/lib/guardian-drop";
 import {
   loadIncomingConsentRequests,
   grantChildLinkConsent,
@@ -1000,6 +1001,13 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // vergisst.
   // Geräte-ID des Verwalters — nie selbst anzeigen, nur über resolveSenderDisplayName (2822j).
   const parentLinked = getVerwalter()[0] ?? null;
+  // „Verknüpft" also stands when the list is empty but the FSK level came from a
+  // guardian (a second device before its sync). Not in the dropped-guardian
+  // state (0.1.91): there the FSK record still says „parent", yet this device
+  // dropped the guardian for want of an anchor — the way back is a new scan,
+  // so the scanner has to stand here, the very way the Kreis card names.
+  const parentLinkedShown = !!parentLinked
+    || (!isGuardianDropShown() && !!loadFsk()?.verified && loadFsk()?.method === "parent");
   // 1353d: Die eigene, noch unbestätigte Bitte um eine Verwalter-Verknüpfung. Sie
   // lebt im Speicher (`child-link-pending.ts`), nicht in diesem Bildschirm — sonst
   // wäre sie nach einem Wechsel oder Neustart unsichtbar, obwohl sie weiterläuft.
@@ -3699,9 +3707,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                               FREMDEN ist die Antwort immer null. Es laedt nichts
                               und es kommt nichts nach. „Keine AL-ID" waere die
                               zweite Falle: eine hat er, wir kennen sie nicht.
-                              `font-mono` gehoert dem Bezeichner, nicht dem Platz —
-                              der Satz daneben ist keine Kennung. */}
-                          <div className={`text-[11px] text-fg-muted truncate ${fromAlId ? 'font-mono' : ''}`}>{fromAlId ?? t('profile.alIdUnknown')}</div>
+                              Known contacts show their AL-ID; for anyone else the
+                              line is left out — „AL-ID unbekannt" gave the
+                              guardian nothing to act on. */}
+                          {fromAlId && <div className="text-[11px] text-fg-muted truncate font-mono">{fromAlId}</div>}
                           <div className="flex items-center gap-1.5 text-xs text-accent mt-1">
                             <Icon size={12} className="shrink-0" />
                             {/* 1349e: Dieselbe Zeile trägt zwei verschiedene
@@ -4552,7 +4561,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                     (auch ihr Umspringen auf „abgelehnt") und die Rückfrage nach dem Scan kommen,
                     während der Mensch schon hier ist. Scanner und Code-Eingabe bleiben draußen. */}
                 <LiveRegion tone="polite">
-                  {parentLinked || (loadFsk()?.verified && loadFsk()?.method === "parent") ? (
+                  {parentLinkedShown ? (
                     <div className="flex items-center gap-2 justify-center py-2">
                       <Check size={18} className="text-accent" />
                       <p className="text-sm text-accent">{t('settings.fskParentLinked', { name: parentLinked ? resolveSenderDisplayName(parentLinked) : t('settings.fskParentDefault') })}</p>
@@ -4639,7 +4648,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                     </div>
                   ) : null}
                 </LiveRegion>
-                {parentLinked || (loadFsk()?.verified && loadFsk()?.method === "parent") || parentPending || parentConfirm ? null : parentScanActive ? (
+                {parentLinkedShown || parentPending || parentConfirm ? null : parentScanActive ? (
                   <>
                     <div id="parent-scan-region" className="w-full rounded-xl overflow-hidden" />
                     <Button variant="secondary" onClick={stopParentScanner} block><X size={18} />{t('common.cancel')}</Button>

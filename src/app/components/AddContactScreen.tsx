@@ -549,9 +549,13 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
             exit={{ opacity: 0, x: -10 }}
             className="space-y-3"
           >
-            <p className="text-sm text-fg-muted text-center">
-              {t('addContact.scanQRHint')}
-            </p>
+            {/* In the QR-only state the hint above already says what to do;
+                the generic line would add the Kurzcode that is not offered. */}
+            {!inPersonOnly && (
+              <p className="text-sm text-fg-muted text-center">
+                {t('addContact.scanQRHint')}
+              </p>
+            )}
 
             {/* 599d: Kein eigener Scanner mehr — der EINE universelle Scanner sitzt
                 unter „Mein Konto → QR-Code". Dieser Knopf führt dorthin (Scan-Modus),

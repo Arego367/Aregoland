@@ -137,7 +137,9 @@ export function formatStorage(bytes: number): string {
  * und Hilfszeile stehen hier über der Zeile statt am einzelnen Feld: es sind
  * ZWEI Bedienelemente (Zahl + Einheit), und ein `<label>` beschriftet immer nur
  * eins. Darum eine Gruppe mit `aria-labelledby`, plus je einen eigenen Namen
- * am Feld und an der Auswahl.
+ * am Feld und an der Auswahl. Die sichtbare Beschriftung hängt per `htmlFor`
+ * an der Zahl (Klick fokussiert sie), und deren Name ist derselbe Text — der
+ * Platzhalter allein ist kein Name.
  */
 export function CapacityInput({ value, unit, onValue, onUnit }: {
   value: string;
@@ -147,18 +149,20 @@ export function CapacityInput({ value, unit, onValue, onUnit }: {
 }) {
   const { t } = useTranslation();
   const labelId = useId();
+  const inputId = useId();
   const helpId = useId();
   const num = Number(String(value).replace(',', '.').trim());
   return (
     <div className="space-y-1">
-      <span id={labelId} className="block text-xs text-fg-muted">
+      <label id={labelId} htmlFor={inputId} className="block text-xs text-fg-muted">
         {t('cloud.providers.setup.capacity')}
-      </span>
+      </label>
       <div role="group" aria-labelledby={labelId} aria-describedby={helpId} className="flex gap-2">
         <NumberField
           value={value.trim() === '' || !Number.isFinite(num) ? null : num}
           onChange={(v) => onValue(v === null ? '' : String(v))}
-          ariaLabel={t('cloud.providers.setup.capacityPlaceholder')}
+          id={inputId}
+          ariaLabel={t('cloud.providers.setup.capacity')}
           placeholder={t('cloud.providers.setup.capacityPlaceholder')}
           min={0}
           decimal

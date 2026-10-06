@@ -1754,13 +1754,14 @@ export default function App() {
   const handleMenschenOpenChat = (entry: MenschenEntry) => {
     // 4.6: Mitte-Tap auf einen Floating-Raum-Eintrag führt in den Raum-Kanal,
     // wo die Aktivität war (entry.roomChannelId). Avatar-Tap → Raum-Profil
-    // (handleOpenRoomProfile). Ohne Channel-Id (z.B. noch keine Nachricht)
-    // landet der DeepLink auf der Raum-Übersicht.
+    // (handleOpenRoomProfile). Without a channel id (no message yet) the
+    // middle tap still opens the house chats (channel list), never the
+    // overview — that one belongs to the avatar tap.
     if (entry.kind === "room") {
       const spaceId = entry.roomId ?? entry.id;
       setSpaceDeepLink(entry.roomChannelId
         ? { spaceId, tab: "chats", channelId: entry.roomChannelId }
-        : { spaceId, tab: "overview" });
+        : { spaceId, tab: "chats" });
       setCurrentScreen("spaces");
       return;
     }
@@ -1917,7 +1918,9 @@ export default function App() {
 
   // 343a: Blockieren → Absender in die Blocklist (4.12), Anfrage verwerfen.
   const handleBlockContactRequest = useCallback((req: IncomingContactRequest) => {
-    blockContact(req.deviceId);
+    // The request is dropped below — its name and AL-ID stay with the block,
+    // so „Blockierte Nutzer" can still say who it was.
+    blockContact(req.deviceId, { displayName: req.displayName, alId: req.alId });
     removeContactRequest(req.deviceId);
     setContactRequestDetail(null);
     setContactsVersion((v) => v + 1);

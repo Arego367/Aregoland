@@ -3,10 +3,12 @@ import { Globe, WifiOff } from "lucide-react";
 
 import { LANGUAGES } from "@/app/lib/languages";
 import { formatBytes } from "@/app/lib/storage-limit";
-import { bootStrings } from "@/i18n/boot-strings";
+import { bootPlayground, bootStrings } from "@/i18n/boot-strings";
 import { localeSize, preferredLanguage, rememberPendingLanguage, setLanguage } from "@/i18n/i18n";
 import { reloadWithTransition } from "@/app/lib/boot-splash";
+import BannerRow from "./BannerRow";
 import Button from "./Button";
+import PlaygroundBanner from "./PlaygroundBanner";
 import LiveRegion from "./LiveRegion";
 import NoticeBox from "./NoticeBox";
 import ProgressBar from "./ProgressBar";
@@ -139,6 +141,15 @@ export default function LanguageSetupScreen({ onDone }: Props) {
   };
 
   return (
+    <>
+    {/* 0.1.79, band 0: on dev the playground notice stands from the very first
+        screen, and this is it. The same row and the same notice as in the app,
+        only with its texts from the boot table (no language file yet); the
+        screen below starts at the row's lower edge (`inset-visible`). On any
+        other host the notice does not exist and the row is 0 px. */}
+    <BannerRow>
+      <PlaygroundBanner texts={bootPlayground(selected)} />
+    </BannerRow>
     <div className="inset-visible z-50 bg-background text-fg font-sans overflow-y-auto">
       <div className="min-h-full flex flex-col items-center justify-center p-4">
         <div className="w-full max-w-lg space-y-4">
@@ -189,5 +200,6 @@ export default function LanguageSetupScreen({ onDone }: Props) {
         </div>
       </div>
     </div>
+    </>
   );
 }

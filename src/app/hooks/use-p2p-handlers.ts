@@ -3736,6 +3736,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // hinfällig — die Zeile verschwindet von allein, statt stehenzubleiben,
         // bis jemand sie wegräumt (**P16**).
         dropUncheckableInvitation(evt.senderDeviceId);
+        // 0.1.78: being taken back in reaches ME as this invitation, not as
+        // `member_added` (`deliverGroupEvent` sends that only to the others).
+        // Read before the mirror is touched — the watch drops the mark the
+        // moment my entry is back (`initGroupMembershipEndedWatch`).
+        const wasEndedBeforeAnnounce = groupMembershipEnded(evt.groupId, me.deviceId);
         readmitGroup(evt.groupId);
         if (evt.groupMeta && !loadGroupMeta(evt.groupId)) {
           saveGroupMeta({
@@ -3787,6 +3792,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         }
         const metaNow = loadGroupMeta(evt.groupId);
         const groupName = metaNow?.name ?? evt.groupMeta?.name ?? 'Gruppe';
+        // 0.1.78: the one toast on being taken back in — the same as in
+        // `member_added` below, which an own other device may still get.
+        if (wasEndedBeforeAnnounce && !groupMembershipEnded(evt.groupId, me.deviceId)) {
+          showAppToast({ text: i18n.t('kreis.membershipBack', { name: groupName }), type: 'info' });
+        }
         const groupAvatar = metaNow?.avatar ?? evt.groupMeta?.avatar ?? '';
         // Der Karten-Name ist eine ABBILDUNG der Meta, kein eigener Stand — er
         // wird darum IMMER nachgezogen, nicht nur beim Anlegen der Karte. Bei

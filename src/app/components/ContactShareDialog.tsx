@@ -64,7 +64,7 @@ export function ContactShareDialog({ share, onClose, onRequest, onDismiss, resul
         // greifen (0.1.60). Unter dem Namen die AL-ID, nie die Geräte-Kennung.
         const recName = resolvePeerLabel(share.recommendedDeviceId, share.recommendedDisplayName);
         const fromName = resolvePeerLabel(share.fromDeviceId, share.fromDisplayName);
-        const recAlId = resolveContactAlId(share.recommendedDeviceId);
+        const recAlId = resolveContactAlId(share.recommendedDeviceId) ?? share.recommendedAlId ?? null;
         return (
         <div className="space-y-5">
           <div className="flex flex-col items-center text-center space-y-3">
@@ -77,7 +77,9 @@ export function ContactShareDialog({ share, onClose, onRequest, onDismiss, resul
               <AlertDialogTitle className="text-xl font-bold text-fg">
                 {recName}
               </AlertDialogTitle>
-              <p className={`text-sm text-fg-muted mt-1 break-all ${recAlId ? 'font-mono' : ''}`}>{recAlId ?? t('profile.alIdUnknown')}</p>
+              {/* No AL-ID known (older recommendation): the line is left out —
+                  „AL-ID unbekannt" says nothing the receiver can act on. */}
+              {recAlId && <p className="text-sm text-fg-muted mt-1 break-all font-mono">{recAlId}</p>}
             </div>
             <AlertDialogDescription className="text-sm text-fg-muted leading-relaxed">
               {t('contactShare.body', { from: fromName, name: recName })}

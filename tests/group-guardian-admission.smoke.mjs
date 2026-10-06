@@ -179,6 +179,9 @@ const bausteine = {
   ...(await import("../src/app/lib/diagnostics.ts")),
   // 2820a: the handler stamps receipts with the device clock (`clockStamp`).
   ...(await import("../src/app/lib/clock-format.ts")),
+  // 0.1.78: the invitation path asks whether I was taken out (toast on return).
+  groupMembershipEnded: (await import("../src/app/lib/group-membership-ended.ts")).groupMembershipEnded,
+  showAppToast: () => {}, i18n: { t: (k) => k },
 };
 delete bausteine.default;
 const empfange = new Function(

@@ -84,9 +84,10 @@
     "weatherTeaserHint": "Odaberi lokaciju",
     "weatherAriaSetup": "Otvori vrijeme — odaberi lokaciju",
     "weatherAriaWithData": "Otvori vrijeme u {{city}}, trenutno {{temp}} stupnjeva",
-    "unreadAria": "{{count}} nepročitanih poruka",
+    "unreadAria_other": "{{count}} nepročitanih poruka",
     "kreis": "Krug",
-    "diary": "Dnevnik"
+    "diary": "Dnevnik",
+    "unreadAria_one": "{{count}} nepročitana poruka"
   },
   "kreis": {
     "title": "Krug",
@@ -4170,7 +4171,7 @@
     "roomMuted": "Utišano",
     "unknownLabel": "Nepoznato",
     "blockBtn": "Blokiraj",
-    "unseenBadge": "{{n}} nepročitanih poruka",
+    "unseenBadge_other": "{{count}} nepročitanih poruka",
     "missedCallBadge": "Propušteni pozivi: {{n}}",
     "contactRequestLabel": "Zahtjev za kontakt",
     "contactRequestPreview": "Želi se povezati s tobom",
@@ -4183,7 +4184,8 @@
     "pendingShareLabel": "Podijeljeno",
     "pendingSharePreview": "Želi podijeliti nešto s tobom",
     "pendingShareView": "Pogledaj",
-    "pendingShareOpen": "Pogledaj dijeljenje od {{name}}"
+    "pendingShareOpen": "Pogledaj dijeljenje od {{name}}",
+    "unseenBadge_one": "{{count}} nepročitana poruka"
   },
   "contactRequest": {
     "title": "Zahtjev za kontakt",
@@ -4251,7 +4253,7 @@
     "noContacts": "Još nemaš kontakata.",
     "noPickResults": "Nema odgovarajućih kontakata.",
     "role": {
-      "owner": "Osnivačica",
+      "owner": "Osnivač",
       "admin": "Admin",
       "member": "Član"
     },

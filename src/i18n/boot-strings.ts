@@ -346,6 +346,42 @@ export function bootStrings(code: string | undefined | null): BootStrings {
   return (code && BOOT_STRINGS[code]) || BOOT_STRINGS[BOOT_LANGUAGE];
 }
 
+/**
+ * The playground notice (0 App Module 0.1.79, band 0) on the language picker.
+ * On dev it stands from the very first screen, and that is this one — before
+ * any language file is there. It lives beside `BOOT_STRINGS`, not in it: the
+ * notice exists on the dev hosts only, so it carries German and English and
+ * nothing more instead of weighing 27-fold for every live user; any other
+ * language reads the English one. Word for word the `playground.*` texts of
+ * de.json / en.json (`tests/playground-boot.smoke.mjs` holds them together).
+ */
+export interface BootPlaygroundStrings {
+  title: string;
+  body: string;
+  toRealApp: string;
+  dismissAria: string;
+}
+
+export const BOOT_PLAYGROUND: Record<"de" | "en", BootPlaygroundStrings> = {
+  de: {
+    title: "Spielwiese – nicht die echte App",
+    body: "Hier kannst du alles ausprobieren. Alles hier wird jede Nacht um 3 Uhr gelöscht: Konten, Kontakte und Chats. Nichts davon kommt in der echten App an.",
+    toRealApp: "Zur echten App",
+    dismissAria: "Hinweis schließen",
+  },
+  en: {
+    title: "Playground – not the real app",
+    body: "Try out anything here. Everything here is deleted every night at 3 a.m.: accounts, contacts and chats. None of it reaches the real app.",
+    toRealApp: "To the real app",
+    dismissAria: "Close notice",
+  },
+};
+
+/** The playground notice in the tapped language — German for German, else English. */
+export function bootPlayground(code: string | undefined | null): BootPlaygroundStrings {
+  return code === "de" ? BOOT_PLAYGROUND.de : BOOT_PLAYGROUND.en;
+}
+
 /** Als i18next-Baum (`{ boot: … }`) für eine Sprache. */
 export function bootTree(code: string | undefined | null): { boot: BootStrings } {
   return { boot: bootStrings(code) };

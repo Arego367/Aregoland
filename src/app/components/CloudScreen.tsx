@@ -90,7 +90,7 @@ import {
   CloudFolderGalleryView, galleryAutoLoadsFull, type GalleryFileItem,
 } from '@/app/components/CloudFolderGalleryView';
 import {
-  type CloudFolderMode, resolveFolderMode, saveFolderModeOverride,
+  type CloudFolderMode, resolveFolderMode, saveFolderModeOverride, topFolderBookmarkMode,
 } from '@/app/lib/cloud-folder-mode';
 import {
   CloudFirstSetupWizard, markFirstSetupDone,
@@ -300,10 +300,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // Top-Ordner.
   const currentTopId = crumbs.length > 1 ? crumbs[1].id : null;
 
-  // 1224c: Bookmark-Status des aktuellen Top-Ordners — Client-side aus dem
-  // letzten geladenen Folder-State. Top-Ebene lädt alle Top-Ordner; in
-  // Unterordnern wird `topBookmarkMode` aus dem zuletzt gesehenen Top-Eintrag
-  // beibehalten (gepflegt im `openFolder`-Pfad weiter unten).
+  // 1224c: Bookmark-Status des aktuellen Top-Ordners — in `reload()` aus der
+  // Top-Liste nachgeschlagen (topFolderBookmarkMode), in jeder Tiefe.
   const [topBookmarkMode, setTopBookmarkMode] = useState(false);
 
   // 1226b: Filter „nur Dateien, die jetzt gelöscht werden dürfen" — Aufräum-
@@ -491,21 +489,15 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       setFolders(folderList);
       setFiles(fileList);
       setFocusIndex(0);
-      // Bookmark-Status pflegen: bei Top-Ebene den passenden Eintrag aus der
-      // gerade geladenen Liste, bei Unterordnern aus der Top-Liste nachziehen.
+      // Bookmark mode hangs on the top folder: always look it up in the top
+      // list — folderList holds the children of the open folder, so the top
+      // folder is never in it once it is open.
       if (currentTopId === null) {
         setTopBookmarkMode(false);
-      } else if (currentParentId === null) {
-        // Sollte nicht passieren (Top != null aber Parent == null), aber sicher ist sicher.
-      } else if (currentParentId === currentTopId) {
-        const top = folderList.find((f) => f.id === currentTopId);
-        if (top) setTopBookmarkMode(top.bookmark_mode === true);
       } else {
-        // Wir sind in einem Unterordner — Top-Eintrag separat nachladen.
         try {
           const tops = await listFolders(owner, null);
-          const top = tops.find((f) => f.id === currentTopId);
-          setTopBookmarkMode(top?.bookmark_mode === true);
+          setTopBookmarkMode(topFolderBookmarkMode(tops, currentTopId));
         } catch { /* ignore */ }
       }
     } catch (err) {

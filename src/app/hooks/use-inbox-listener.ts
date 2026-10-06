@@ -4029,6 +4029,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             let recName: string | null = null;
             // 1377f: der Schlüssel der empfohlenen Person reist mit (s. unten).
             let recKey: unknown = null;
+            let recAlId: string | null = null;
 
             if (sealed && identity?.privateKeyJwk) {
               try {
@@ -4036,7 +4037,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                   identity.privateKeyJwk, identity.deviceId, sealed,
                 );
                 const parsed = JSON.parse(json) as {
-                  fromDisplayName?: unknown; recId?: unknown; recName?: unknown; recKey?: unknown;
+                  fromDisplayName?: unknown; recId?: unknown; recName?: unknown; recKey?: unknown; recAlId?: unknown;
                 };
                 if (typeof parsed.fromDisplayName === 'string' && parsed.fromDisplayName) {
                   fromDisplayName = parsed.fromDisplayName;
@@ -4044,6 +4045,9 @@ export function useInboxListener(args: InboxListenerArgs) {
                 recId = typeof parsed.recId === 'string' ? parsed.recId : null;
                 recName = typeof parsed.recName === 'string' ? parsed.recName : null;
                 recKey = parsed.recKey ?? null;
+                // Display only — kept when it looks like an AL-ID, else dropped.
+                recAlId = typeof parsed.recAlId === 'string' && /^AL-[A-Za-z0-9-]{1,40}$/.test(parsed.recAlId.trim())
+                  ? parsed.recAlId.trim() : null;
               } catch {
                 return; // Blob unlesbar → Empfehlung verwerfen (kein Klartext-Fallback bei sealed).
               }
@@ -4073,6 +4077,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               fromDisplayName: wireName(fromDisplayName),
               receivedAt: Date.now(),
               ...(recKeyOk ? { recommendedPublicKeyJwk: recKey as JsonWebKey } : {}),
+              ...(recAlId ? { recommendedAlId: recAlId } : {}),
             });
             setContactsVersion((v) => v + 1);
             setChatListVersion((v) => v + 1);

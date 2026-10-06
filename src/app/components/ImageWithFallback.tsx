@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { useTranslation } from '@/i18n/react'
 
 export function ImageWithFallback(props: React.ImgHTMLAttributes<HTMLImageElement>) {
   const [didError, setDidError] = useState(false)
@@ -28,6 +29,7 @@ export function ImagePlaceholder({ className, style, originalUrl, decorative = f
   originalUrl?: string
   decorative?: boolean
 }) {
+  const { t } = useTranslation()
   return (
     <div
       className={`inline-block bg-surface-2 text-fg-muted text-center align-middle ${className ?? ''}`}
@@ -45,7 +47,7 @@ export function ImagePlaceholder({ className, style, originalUrl, decorative = f
           stroke="currentColor"
           strokeLinejoin="round"
           strokeWidth="3.7"
-          {...(decorative ? {} : { role: 'img', 'aria-label': 'Bild konnte nicht geladen werden' })}
+          {...(decorative ? {} : { role: 'img', 'aria-label': t('common.imageLoadFailed') })}
           className="w-full h-full max-w-[88px] max-h-[88px] opacity-50"
         >
           <rect x="16" y="16" width="56" height="56" rx="6" />

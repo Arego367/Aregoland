@@ -142,9 +142,10 @@
     "weatherTeaserHint": "Alege locația",
     "weatherAriaSetup": "Deschide Vremea — alege locația",
     "weatherAriaWithData": "Deschide vremea în {{city}}, acum {{temp}} grade",
-    "unreadAria": "{{count}} mesaje necitite",
+    "unreadAria_other": "{{count}} mesaje necitite",
     "kreis": "Cerc",
-    "diary": "Jurnal"
+    "diary": "Jurnal",
+    "unreadAria_one": "{{count}} mesaj necitit"
   },
   "kreis": {
     "title": "Cerc",
@@ -4823,7 +4824,7 @@
     "roomMuted": "Mut",
     "unknownLabel": "Necunoscut",
     "blockBtn": "Blochează",
-    "unseenBadge": "{{n}} mesaje necitite",
+    "unseenBadge_other": "{{count}} mesaje necitite",
     "missedCallBadge": "Apeluri pierdute: {{n}}",
     "contactRequestLabel": "Cerere de contact",
     "contactRequestPreview": "Vrea să se conecteze cu tine",
@@ -4836,7 +4837,8 @@
     "pendingShareLabel": "Partajat",
     "pendingSharePreview": "Vrea să partajeze ceva cu tine",
     "pendingShareView": "Vezi",
-    "pendingShareOpen": "Vezi partajarea de la {{name}}"
+    "pendingShareOpen": "Vezi partajarea de la {{name}}",
+    "unseenBadge_one": "{{count}} mesaj necitit"
   },
   "contactRequest": {
     "title": "Cerere de contact",
@@ -4904,7 +4906,7 @@
     "noContacts": "Încă nu ai contacte.",
     "noPickResults": "Niciun contact potrivit găsit.",
     "role": {
-      "owner": "Fondatoare",
+      "owner": "Fondator",
       "admin": "Admin",
       "member": "Membru"
     },

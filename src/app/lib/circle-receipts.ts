@@ -23,6 +23,7 @@
  */
 import {
   clearedByFor,
+  makeAckId,
   quietAfterFor,
   triesUntilFor,
   tryingEnded,
@@ -136,6 +137,17 @@ export interface ReceiptQueueOps<T extends object> {
   endTrying(roomId: string, ackId: string, until?: number): void;
   /** Give entries without a deadline theirs (**S15**). */
   ensureDeadlines(roomId: string, now?: number): void;
+  /**
+   * Give entries without a receipt id one — only called when the member on this
+   * line acknowledges. An entry parked while the line was down got none (the
+   * door could not know whether that member acknowledges), and without one its
+   * own send success cleared it: the object went over and its line never got
+   * the Haken (0.1.68). The ledger record learns the new receipt. Returns
+   * whether anything changed.
+   */
+  ensureReceiptIds(roomId: string): boolean;
+  /** The entries of this line as they lie now. */
+  load(roomId: string): WithReceipt<T>[];
   /** The ids a question before resending may ask for (Card 0.69). */
   askIds(roomId: string): string[];
   /**
@@ -198,6 +210,23 @@ export function receiptQueue<T extends object>(kind: CircleReceiptKind, store: R
         return { ...item, _receipt: { ...r, triesUntil: until } };
       });
       if (changed) store.write(roomId, next);
+    },
+    ensureReceiptIds(roomId) {
+      const items = store.load(roomId);
+      const minted: WithReceipt<T>[] = [];
+      const next = items.map((item) => {
+        const r = receiptOf(item);
+        if (r.ackId) return item;
+        const stamped = { ...item, _receipt: { ...r, ackId: makeAckId() } };
+        minted.push(stamped);
+        return stamped;
+      });
+      if (minted.length === 0 || !store.write(roomId, next)) return false;
+      for (const item of minted) noteCircleParked(roomId, item);
+      return true;
+    },
+    load(roomId) {
+      return store.load(roomId);
     },
     askIds(roomId) {
       return store.load(roomId).map((item) => receiptOf(item).ackId).filter((id): id is string => !!id);
@@ -262,7 +291,10 @@ export async function flushReceiptQueue<T extends object>(args: {
 }): Promise<void> {
   const { roomId, ops } = args;
   const waitsForReceipt = clearedByFor(ops.kind, args.peerAcknowledges) === "ack";
-  for (const item of args.items) {
+  // An entry parked while the line was down carries no receipt id; towards a
+  // member that acknowledges it gets one now, before it goes out.
+  const items = waitsForReceipt && ops.ensureReceiptIds(roomId) ? ops.load(roomId) : args.items;
+  for (const item of items) {
     const marks = receiptOf(item);
     if (tryingEnded(marks.triesUntil)) continue;
     const ob = waitsForReceipt && marks.ackId ? marks.ackId : null;

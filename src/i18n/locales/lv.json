@@ -84,9 +84,10 @@
     "weatherTeaserHint": "Izvēlēties atrašanās vietu",
     "weatherAriaSetup": "Atvērt laikapstākļus — izvēlēties atrašanās vietu",
     "weatherAriaWithData": "Atvērt laikapstākļus {{city}}, pašlaik {{temp}} grādi",
-    "unreadAria": "{{count}} nelasītas ziņas",
+    "unreadAria_other": "{{count}} nelasītas ziņas",
     "kreis": "Loks",
-    "diary": "Dienasgrāmata"
+    "diary": "Dienasgrāmata",
+    "unreadAria_one": "{{count}} nelasīta ziņa"
   },
   "kreis": {
     "title": "Loks",
@@ -4174,7 +4175,7 @@
     "roomMuted": "Izslēgta skaņa",
     "unknownLabel": "Nezināms",
     "blockBtn": "Bloķēt",
-    "unseenBadge": "{{n}} neizlasītas ziņas",
+    "unseenBadge_other": "{{count}} neizlasītas ziņas",
     "missedCallBadge": "Neatbildēti zvani: {{n}}",
     "contactRequestLabel": "Kontakta pieprasījums",
     "contactRequestPreview": "Vēlas ar tevi sazināties",
@@ -4187,7 +4188,8 @@
     "pendingShareLabel": "Kopīgots",
     "pendingSharePreview": "vēlas ar tevi kaut ko kopīgot",
     "pendingShareView": "Skatīt",
-    "pendingShareOpen": "Skatīt kopīgojumu no {{name}}"
+    "pendingShareOpen": "Skatīt kopīgojumu no {{name}}",
+    "unseenBadge_one": "{{count}} neizlasīta ziņa"
   },
   "contactRequest": {
     "title": "Kontakta pieprasījums",
@@ -4255,7 +4257,7 @@
     "noContacts": "Tev vēl nav kontaktu.",
     "noPickResults": "Nav atrasts neviens atbilstošs kontakts.",
     "role": {
-      "owner": "Dibinātāja",
+      "owner": "Dibinātājs",
       "admin": "Admins",
       "member": "Dalībnieks"
     },

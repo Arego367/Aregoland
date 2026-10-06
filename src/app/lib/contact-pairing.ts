@@ -520,6 +520,9 @@ interface ContactShareSealed {
    *  Selbst-zertifizierend: der Empfänger rechnet nach, dass er zu `recId`
    *  passt. Ältere Empfehlungen haben ihn nicht. */
   recKey?: JsonWebKey;
+  /** Public AL-ID of the recommended person, if the recommender has it —
+   *  shown under the name in the receiver's dialog. Display only. */
+  recAlId?: string;
 }
 
 /** 1377f: Der Schlüssel der empfohlenen Person, wie der Empfehlende ihn hat. */
@@ -581,11 +584,13 @@ export async function sendContactShare(
       const full = createSharePayload(identity, 24 * 60 * 60 * 1000);
       const publicPayload = { ...full, displayName: "" };
       delete publicPayload.al_id;
+      const recAlId = loadContacts().find((c) => c.deviceId === recommended.deviceId)?.alId?.trim();
       const sealedContent: ContactShareSealed = {
         fromDisplayName: identity.displayName,
         recId: recommended.deviceId,
         recName: recommended.displayName,
         ...(recKey ? { recKey } : {}),
+        ...(recAlId ? { recAlId } : {}),
       };
       const sealed = await encryptStringForRecipient(
         targetDeviceId,

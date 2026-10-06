@@ -898,6 +898,20 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                             autoFocus
                             ariaLabel={t('settings.deviceRenameLabel')}
                             size="sm"
+                            // Enter saves like the check button, Escape cancels
+                            // like the cross. Neither key may travel on to the
+                            // section header or a screen-wide handler.
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                if (!busy) commitRename(device);
+                              } else if (e.key === 'Escape') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setRenamingId(null);
+                              }
+                            }}
                           />
                           <Button size="icon" onClick={() => commitRename(device)} disabled={busy} aria-label={t('common.save')}>
                             <Check size={16} aria-hidden="true" />

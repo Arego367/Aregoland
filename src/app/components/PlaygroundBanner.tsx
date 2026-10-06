@@ -5,10 +5,19 @@ import Button from "./Button";
 import LiveRegion from "./LiveRegion";
 import { BannerEntry } from "./BannerRow";
 import { isPlaygroundHost } from "@/app/lib/playground-host";
+import type { BootPlaygroundStrings } from "@/i18n/boot-strings";
 
 /** The real app — where the playground's way out leads. */
 const REAL_APP_URL = "https://app.aregoland.eu/";
 
+
+/**
+ * Pressed the cross on this page already? Kept in the module, not in the
+ * component: the language picker before the app shows the notice too, and the
+ * app's own row must not bring it back once it was closed there. Still memory
+ * only — a reload shows it again.
+ */
+let dismissedOnThisPage = false;
 
 /**
  * The playground notice (cover sheet 2650q, designer 2650av): on dev, every
@@ -23,11 +32,21 @@ const REAL_APP_URL = "https://app.aregoland.eu/";
  * forgot. No storage key, therefore nothing through the storage door.
  *
  * Live and the native shells never show it: their host is not dev.
+ *
+ * `texts`: the language picker passes its own (`bootPlayground`,
+ * boot-strings.ts) — before the choice there is no language file to look the
+ * keys up in.
  */
-export default function PlaygroundBanner() {
+export default function PlaygroundBanner({ texts }: { texts?: BootPlaygroundStrings } = {}) {
   const { t } = useTranslation();
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissed, setDismissed] = useState(dismissedOnThisPage);
   const shown = isPlaygroundHost() && !dismissed;
+  const say = texts ?? {
+    title: t("playground.title"),
+    body: t("playground.body"),
+    toRealApp: t("playground.toRealApp"),
+    dismissAria: t("playground.dismissAria"),
+  };
 
   // The announcement region stands always, empty when there is nothing to say
   // (0.1.64, the same form as the other row entries).
@@ -38,15 +57,15 @@ export default function PlaygroundBanner() {
           id="playground"
           tone="warning"
           icon={<FlaskConical size={20} aria-hidden="true" />}
-          title={t("playground.title")}
-          description={t("playground.body")}
+          title={say.title}
+          description={say.body}
           actions={
             <Button variant="secondary" size="sm" onClick={() => location.assign(REAL_APP_URL)}>
-              {t("playground.toRealApp")}
+              {say.toRealApp}
             </Button>
           }
           dismiss={
-            <Button variant="ghost" size="icon" onClick={() => setDismissed(true)} aria-label={t("playground.dismissAria")}>
+            <Button variant="ghost" size="icon" onClick={() => { dismissedOnThisPage = true; setDismissed(true); }} aria-label={say.dismissAria}>
               <X size={18} aria-hidden="true" />
             </Button>
           }

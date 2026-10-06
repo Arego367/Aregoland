@@ -84,9 +84,10 @@
     "weatherTeaserHint": "Избор на местоположение",
     "weatherAriaSetup": "Отваряне на времето — избор на местоположение",
     "weatherAriaWithData": "Отваряне на времето в {{city}}, в момента {{temp}} градуса",
-    "unreadAria": "{{count}} непрочетени съобщения",
+    "unreadAria_other": "{{count}} непрочетени съобщения",
     "kreis": "Кръг",
-    "diary": "Дневник"
+    "diary": "Дневник",
+    "unreadAria_one": "{{count}} непрочетено съобщение"
   },
   "kreis": {
     "title": "Кръг",
@@ -4170,7 +4171,7 @@
     "roomMuted": "Заглушено",
     "unknownLabel": "Неизвестен",
     "blockBtn": "Блокиране",
-    "unseenBadge": "{{n}} непрочетени съобщения",
+    "unseenBadge_other": "{{count}} непрочетени съобщения",
     "missedCallBadge": "Пропуснати обаждания: {{n}}",
     "contactRequestLabel": "Заявка за контакт",
     "contactRequestPreview": "Иска да се свърже с теб",
@@ -4183,7 +4184,8 @@
     "pendingShareLabel": "Споделено",
     "pendingSharePreview": "Иска да сподели нещо с теб",
     "pendingShareView": "Преглед",
-    "pendingShareOpen": "Преглед на споделяне от {{name}}"
+    "pendingShareOpen": "Преглед на споделяне от {{name}}",
+    "unseenBadge_one": "{{count}} непрочетено съобщение"
   },
   "contactRequest": {
     "title": "Заявка за контакт",
@@ -4251,7 +4253,7 @@
     "noContacts": "Все още нямаш контакти.",
     "noPickResults": "Не бяха намерени подходящи контакти.",
     "role": {
-      "owner": "Основателка",
+      "owner": "Основател",
       "admin": "Админ",
       "member": "Член"
     },

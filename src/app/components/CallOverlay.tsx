@@ -569,16 +569,18 @@ export default function CallOverlay({
             )}
           </AnimatePresence>
 
-          {/* Lokal: PiP Video — frei verschiebbar, Startposition unten links */}
+          {/* Lokal: PiP Video — frei verschiebbar, Startposition oben rechts */}
           <motion.div
             drag
             dragConstraints={containerRef}
             dragElastic={0.05}
             dragMomentum={false}
-            // Startposition oberhalb der unten liegenden Steuerleiste (~160px
-            // inkl. Safe-Area), damit das PiP die Knöpfe nicht verdeckt.
-            initial={{ x: 16, y: typeof window !== 'undefined' ? window.innerHeight - 360 : 400 }}
-            className="absolute top-0 start-0 w-28 h-40 rounded-2xl border-2 border-line shadow-2xl z-10 cursor-grab active:cursor-grabbing overflow-hidden"
+            // Start top-right, below the timer bar and the camera hint: there
+            // the self-view never sits under the control bar. Placed by CSS, not
+            // by `window.innerHeight` at mount — that froze a pixel offset, and
+            // on a narrow/short screen (or after a resize) the tile ended up
+            // under the mic/camera buttons.
+            className="absolute top-[calc(7rem_+_env(safe-area-inset-top))] end-4 w-28 h-40 rounded-2xl border-2 border-line shadow-2xl z-10 cursor-grab active:cursor-grabbing overflow-hidden"
             style={{ touchAction: 'none' }}
           >
             {hasLocalVideo && !isCameraOff ? (

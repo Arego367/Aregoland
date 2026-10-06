@@ -84,9 +84,10 @@
     "weatherTeaserHint": "Velg sted",
     "weatherAriaSetup": "Åpne vær — velg sted",
     "weatherAriaWithData": "Åpne vær i {{city}}, nå {{temp}} grader",
-    "unreadAria": "{{count}} uleste meldinger",
+    "unreadAria_other": "{{count}} uleste meldinger",
     "kreis": "Krets",
-    "diary": "Dagbok"
+    "diary": "Dagbok",
+    "unreadAria_one": "{{count}} ulest melding"
   },
   "kreis": {
     "title": "Krets",
@@ -4170,7 +4171,7 @@
     "roomMuted": "Dempet",
     "unknownLabel": "Ukjent",
     "blockBtn": "Blokker",
-    "unseenBadge": "{{n}} uleste meldinger",
+    "unseenBadge_other": "{{count}} uleste meldinger",
     "missedCallBadge": "Tapte anrop: {{n}}",
     "contactRequestLabel": "Kontaktforespørsel",
     "contactRequestPreview": "Vil koble seg til deg",
@@ -4183,7 +4184,8 @@
     "pendingShareLabel": "Delt",
     "pendingSharePreview": "vil dele noe med deg",
     "pendingShareView": "Se",
-    "pendingShareOpen": "Se deling fra {{name}}"
+    "pendingShareOpen": "Se deling fra {{name}}",
+    "unseenBadge_one": "{{count}} ulest melding"
   },
   "contactRequest": {
     "title": "Kontaktforespørsel",

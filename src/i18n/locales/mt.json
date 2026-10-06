@@ -85,9 +85,10 @@
     "weatherTeaserHint": "Agħżel post",
     "weatherAriaSetup": "Iftaħ it-temp — agħżel post",
     "weatherAriaWithData": "Iftaħ it-temp f’{{city}}, bħalissa {{temp}} grad",
-    "unreadAria": "{{count}} messaġġi mhux moqrija",
+    "unreadAria_other": "{{count}} messaġġi mhux moqrija",
     "kreis": "Ċirku",
-    "diary": "Djarju"
+    "diary": "Djarju",
+    "unreadAria_one": "{{count}} messaġġ mhux moqri"
   },
   "kreis": {
     "title": "Ċirku",
@@ -4178,7 +4179,7 @@
     "roomMuted": "Imsikket",
     "unknownLabel": "Mhux magħruf",
     "blockBtn": "Imblokka",
-    "unseenBadge": "{{n}} messaġġi mhux moqrija",
+    "unseenBadge_other": "{{count}} messaġġi mhux moqrija",
     "missedCallBadge": "Sejħiet mitlufa: {{n}}",
     "contactRequestLabel": "Talba ta’ kuntatt",
     "contactRequestPreview": "Tixtieq tikkonnettja miegħek",
@@ -4191,7 +4192,8 @@
     "pendingShareLabel": "Maqsum",
     "pendingSharePreview": "tixtieq taqsam xi ħaġa miegħek",
     "pendingShareView": "Ara",
-    "pendingShareOpen": "Ara l-qsim mingħand {{name}}"
+    "pendingShareOpen": "Ara l-qsim mingħand {{name}}",
+    "unseenBadge_one": "{{count}} messaġġ mhux moqri"
   },
   "contactRequest": {
     "title": "Talba ta’ kuntatt",
@@ -4259,7 +4261,7 @@
     "noContacts": "Għad m’għandek l-ebda kuntatt.",
     "noPickResults": "Ma nstab l-ebda kuntatt li jaqbel.",
     "role": {
-      "owner": "Fundatriċi",
+      "owner": "Fundatur",
       "admin": "Admin",
       "member": "Membru"
     },

@@ -85,9 +85,10 @@
     "weatherTeaserHint": "Choisir un lieu",
     "weatherAriaSetup": "Ouvrir la météo — choisir un lieu",
     "weatherAriaWithData": "Ouvrir la météo à {{city}}, actuellement {{temp}} degrés",
-    "unreadAria": "{{count}} messages non lus",
+    "unreadAria_other": "{{count}} messages non lus",
     "kreis": "Cercle",
-    "diary": "Journal"
+    "diary": "Journal",
+    "unreadAria_one": "{{count}} message non lu"
   },
   "kreis": {
     "title": "Cercle",
@@ -4178,7 +4179,7 @@
     "roomMuted": "Muet",
     "unknownLabel": "Inconnu",
     "blockBtn": "Bloquer",
-    "unseenBadge": "{{n}} messages non lus",
+    "unseenBadge_other": "{{count}} messages non lus",
     "missedCallBadge": "Appels manqués : {{n}}",
     "contactRequestLabel": "Demande de contact",
     "contactRequestPreview": "Veut se connecter avec toi",
@@ -4191,7 +4192,8 @@
     "pendingShareLabel": "Partagé",
     "pendingSharePreview": "Veut partager quelque chose avec toi",
     "pendingShareView": "Voir",
-    "pendingShareOpen": "Voir le partage de {{name}}"
+    "pendingShareOpen": "Voir le partage de {{name}}",
+    "unseenBadge_one": "{{count}} message non lu"
   },
   "contactRequest": {
     "title": "Demande de contact",
@@ -4259,7 +4261,7 @@
     "noContacts": "Tu n'as encore aucun contact.",
     "noPickResults": "Aucun contact correspondant trouvé.",
     "role": {
-      "owner": "Fondatrice",
+      "owner": "Fondateur",
       "admin": "Admin",
       "member": "Membre"
     },

@@ -42,10 +42,11 @@
 import { loadIdentity, getSigningKey, requiresTouchToSign, getVerwalter } from "@/app/auth/identity";
 import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { getAccountRoster, getShareUpdatedAt, applyPeerDeviceName, type AccountDevice } from "@/app/lib/account-devices";
-import { saveContactRoster, getAttestedContactDevices } from "@/app/lib/contact-device-rosters";
+import { saveContactRoster, getAttestedContactDevices, type ContactDevicesProvenDetail } from "@/app/lib/contact-device-rosters";
 import { attestableDevices, canonicalRosterAttestation } from "@/app/lib/roster-attestation";
 import { getAllPeerDeviceNames, dropPeerDeviceNameIfOlder } from "@/app/lib/peer-device-names";
-import { loadContacts, bindContactAccountKey } from "@/app/auth/contacts";
+import { loadContacts, bindContactAccountKey, isBlocked } from "@/app/auth/contacts";
+import { deriveRoomId } from "@/app/auth/share";
 import { getAccountKeyLineage, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { absorbAccountKeySuccessions, isAccountKeyContested } from "@/app/lib/account-key-lineage";
 import { ensureAccountKeyCert, getAccountKeyCertSig, verifyAccountKeyChain } from "@/app/lib/account-key-cert";
@@ -75,6 +76,32 @@ export function isRosterPeer(peerId: string): boolean {
   if (isMyChild(peerId)) return true;               // Verwalter → Kind
   if (getVerwalter().includes(peerId)) return true; // Kind → Verwalter
   return false;
+}
+
+/**
+ * 2952: The pair rooms this device should join because devices of a contact
+ * just became PROVEN ({@link CONTACT_DEVICES_PROVEN_EVENT}).
+ *
+ * Why it is needed: a pair room only carries traffic when BOTH sides joined it,
+ * and nothing joined the room to a contact's ADDITIONAL device — not the start
+ * (it connects the chats, keyed on the anchor), not the device list arriving.
+ * Only a wakeup did, and a tab without a push subscription never gets one. So a
+ * contact's freshly linked device wrote into a room nobody listened in, and its
+ * message (and its history-restore ask) waited until a reload.
+ *
+ * Narrow on purpose: only devices that are proven NOW (re-read here, not taken
+ * from the event), only for a roster peer that is not blocked, never a blocked
+ * device and never this device itself. A claimed device never gets a room.
+ */
+export function pairRoomsForProvenDevices(myDeviceId: string, detail: ContactDevicesProvenDetail | null | undefined): string[] {
+  if (!myDeviceId || !detail?.contactDeviceId || !Array.isArray(detail.added)) return [];
+  const contact = detail.contactDeviceId;
+  if (isBlocked(contact) || !isRosterPeer(contact)) return [];
+  const proven = new Set(getAttestedContactDevices(contact).map((d) => d.deviceId));
+  return detail.added
+    .filter((id) => typeof id === "string" && id && id !== myDeviceId && id !== contact)
+    .filter((id) => proven.has(id) && !isBlocked(id))
+    .map((id) => deriveRoomId(myDeviceId, id));
 }
 
 /** Deterministische Serialisierung der Liste fürs Signieren/Prüfen. */

@@ -614,7 +614,7 @@ export default function MenschenScreen({
                           form="count"
                           tone="danger"
                           count={entry.unreadCount}
-                          ariaLabel={t("menschen.unseenBadge", { n: entry.unreadCount })}
+                          ariaLabel={t("menschen.unseenBadge", { count: entry.unreadCount })}
                           className="absolute -top-1 -end-1 border-2 border-line"
                         />
                         {/* 448u: Eigener Verpasst-Anruf-Marker (Telefon-Icon, rot) am
@@ -635,10 +635,13 @@ export default function MenschenScreen({
 
                       {/* Name + last activity — der Mitte-Tap öffnet den Chat (echter Knopf).
                            343a: Bei Kontakt-Anfragen öffnet er stattdessen den Antwort-Dialog. */}
+                      {/* A Bitte row is named by what it shows (name, „Verwalter
+                          gefragt", state line) — a label of its own would not
+                          contain those words (WCAG 2.5.3). */}
                       <button
                         type="button"
                         onClick={() => (isRequest || isShare || isPendingShare || isBitte ? onAvatarTap(entry) : onSelectEntry?.(entry))}
-                        aria-label={isBitte ? t("childLock.bitteOpenAria", { name: entry.name }) : isRequest ? t("menschen.contactRequestOpen", { name: entry.name }) : isShare ? t("menschen.contactShareOpen", { name: entry.name }) : isPendingShare ? t("menschen.pendingShareOpen", { name: entry.name }) : t("menschen.openChat", { name: entry.name })}
+                        aria-label={isBitte ? undefined : isRequest ? t("menschen.contactRequestOpen", { name: entry.name }) : isShare ? t("menschen.contactShareOpen", { name: entry.name }) : isPendingShare ? t("menschen.pendingShareOpen", { name: entry.name }) : t("menschen.openChat", { name: entry.name })}
                         className="flex-1 min-w-0 text-start rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                       >
                         <div className="flex items-center gap-2">

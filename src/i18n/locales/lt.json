@@ -84,9 +84,10 @@
     "weatherTeaserHint": "Pasirinkti vietą",
     "weatherAriaSetup": "Atidaryti orus — pasirinkti vietą",
     "weatherAriaWithData": "Atidaryti orus vietovėje {{city}}, dabar {{temp}} laipsnių",
-    "unreadAria": "{{count}} neperskaitytos žinutės",
+    "unreadAria_other": "{{count}} neperskaitytos žinutės",
     "kreis": "Ratas",
-    "diary": "Dienoraštis"
+    "diary": "Dienoraštis",
+    "unreadAria_one": "{{count}} neperskaityta žinutė"
   },
   "kreis": {
     "title": "Ratas",
@@ -4174,7 +4175,7 @@
     "roomMuted": "Nutildyta",
     "unknownLabel": "Nežinomas",
     "blockBtn": "Blokuoti",
-    "unseenBadge": "{{n}} neperskaitytų žinučių",
+    "unseenBadge_other": "{{count}} neperskaitytų žinučių",
     "missedCallBadge": "Praleisti skambučiai: {{n}}",
     "contactRequestLabel": "Kontakto užklausa",
     "contactRequestPreview": "Nori su jumis susisiekti",
@@ -4187,7 +4188,8 @@
     "pendingShareLabel": "Bendrinta",
     "pendingSharePreview": "nori kažką su jumis bendrinti",
     "pendingShareView": "Peržiūrėti",
-    "pendingShareOpen": "Peržiūrėti bendrinimą iš {{name}}"
+    "pendingShareOpen": "Peržiūrėti bendrinimą iš {{name}}",
+    "unseenBadge_one": "{{count}} neperskaityta žinutė"
   },
   "contactRequest": {
     "title": "Kontakto užklausa",
@@ -4255,7 +4257,7 @@
     "noContacts": "Kol kas neturite jokių kontaktų.",
     "noPickResults": "Tinkamų kontaktų nerasta.",
     "role": {
-      "owner": "Įkūrėja",
+      "owner": "Įkūrėjas",
       "admin": "Administratorius",
       "member": "Narys"
     },

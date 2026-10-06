@@ -85,9 +85,10 @@
     "weatherTeaserHint": "Vali asukoht",
     "weatherAriaSetup": "Ava ilm — vali asukoht",
     "weatherAriaWithData": "Ava ilm kohas {{city}}, praegu {{temp}} kraadi",
-    "unreadAria": "{{count}} lugemata sõnumit",
+    "unreadAria_other": "{{count}} lugemata sõnumit",
     "kreis": "Ring",
-    "diary": "Päevik"
+    "diary": "Päevik",
+    "unreadAria_one": "{{count}} lugemata sõnum"
   },
   "kreis": {
     "title": "Ring",
@@ -4176,7 +4177,7 @@
     "roomMuted": "Vaigistatud",
     "unknownLabel": "Tundmatu",
     "blockBtn": "Blokeeri",
-    "unseenBadge": "{{n}} lugemata sõnumit",
+    "unseenBadge_other": "{{count}} lugemata sõnumit",
     "missedCallBadge": "Vastamata kõned: {{n}}",
     "contactRequestLabel": "Kontaktisoov",
     "contactRequestPreview": "Soovib sinuga ühenduse luua",
@@ -4189,7 +4190,8 @@
     "pendingShareLabel": "Jagatud",
     "pendingSharePreview": "soovib sinuga midagi jagada",
     "pendingShareView": "Vaata",
-    "pendingShareOpen": "Vaata jagamist: {{name}}"
+    "pendingShareOpen": "Vaata jagamist: {{name}}",
+    "unseenBadge_one": "{{count}} lugemata sõnum"
   },
   "contactRequest": {
     "title": "Kontaktipäring",
