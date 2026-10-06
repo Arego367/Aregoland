@@ -42,7 +42,7 @@ globalThis.dispatchEvent = () => true;
 globalThis.CustomEvent = class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
-const { channelsRemovedBySync } = await import("../src/app/lib/spaces-domain.ts");
+const { channelsRemovedBySync, listDeletionGate } = await import("../src/app/lib/spaces-domain.ts");
 
 let failed = 0;
 const ok = (c, m) => { if (c) console.log(`✓ ${m}`); else { failed++; console.error(`✗ ${m}`); } };
@@ -133,6 +133,54 @@ ok(channelsRemovedBySync({ ...base, senderChangedAt: "9999-01-01T00:00:00.000Z" 
   ok(channelsRemovedBySync({ ...args, roomsAuthoritative: false }).channelIds.length === 0, "8c room list not authoritative → nothing");
   ok(channelsRemovedBySync({ ...args, incomingRooms: [{ ...mk([stays]), channels: undefined }] }).channelIds.length === 0,
     "8d incoming room without a channel list → nothing");
+}
+
+
+// ── 9) 2957bk: the member who was offline (check 6:P10) ─────────────────────
+// C was at house version 5. The founder deleted a channel (version 6). C came
+// back online and heard B (plain member, may not change channels) FIRST: B's
+// sync moved C's house version to 6. Then the founder's sync (version 6, with
+// the deletion) arrived — "not newer than 6", so the deletion was never read
+// and C kept the channel. Starting in exactly that state:
+{
+  // C's earlier founder sync recorded the floor 5.
+  let seen = listDeletionGate({ seen: undefined, localVersion: 4, incomingVersion: 5, mayChannels: true, mayRooms: true }).seen;
+  ok(seen?.channels === 5 && seen?.rooms === 5, "9a an authorised sync records its version per list");
+  // B's sync: version 6, not authorised for the lists.
+  const fromB = listDeletionGate({ seen, localVersion: 5, incomingVersion: 6, mayChannels: false, mayRooms: false });
+  ok(!fromB.channels && !fromB.rooms, "9b a plain member's sync deletes nothing");
+  ok(fromB.seen?.channels === 5 && fromB.seen?.rooms === 5, "9c and does not move the floor");
+  seen = fromB.seen;
+  // Founder's sync: version 6 — the house version is already 6 now.
+  const fromFounder = listDeletionGate({ seen, localVersion: 6, incomingVersion: 6, mayChannels: true, mayRooms: true });
+  ok(fromFounder.channels && fromFounder.rooms, "9d the founder's sync with the deletion still counts (6 > floor 5)");
+  ok(fromFounder.seen?.channels === 6, "9e the floor moves to 6");
+  const again = listDeletionGate({ seen: fromFounder.seen, localVersion: 6, incomingVersion: 6, mayChannels: true, mayRooms: true });
+  ok(!again.channels && !again.rooms, "9f the same state once more says nothing about deletions");
+  const stale = listDeletionGate({ seen: fromFounder.seen, localVersion: 6, incomingVersion: 5, mayChannels: true, mayRooms: true });
+  ok(!stale.channels && stale.seen?.channels === 6, "9g an older authorised state deletes nothing and keeps the floor");
+  // End to end with the founder's payload: the channel is gone for C.
+  const r = channelsRemovedBySync({ ...base, localChannels: [ch("ch-pruef"), ch("ch-global")], incomingChannels: [ch("ch-global")], channelsAuthoritative: fromFounder.channels });
+  ok(r.channelIds.length === 1 && r.channelIds[0] === "ch-pruef", "9h so C drops „Prüf-Kanal“ and keeps the other chat");
+  // Houses from before 2957bk (no floor yet): the house version is the floor, as before.
+  const legacy = listDeletionGate({ seen: undefined, localVersion: 6, incomingVersion: 7, mayChannels: true, mayRooms: false });
+  ok(legacy.channels && !legacy.rooms && legacy.seen?.channels === 7 && legacy.seen?.rooms === undefined, "9i without a floor the house version decides, and the floor starts");
+  ok(!listDeletionGate({ seen: undefined, localVersion: null, incomingVersion: 3, mayChannels: true, mayRooms: true }).channels,
+    "9j a house new to this device deletes nothing on its first sync");
+  ok(!listDeletionGate({ seen, localVersion: 6, incomingVersion: undefined, mayChannels: true, mayRooms: true }).channels,
+    "9k a sync without a version deletes nothing");
+}
+
+// ── 10) wiring: the receive path uses the per-list floor ─────────────────────
+{
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/app/hooks/use-inbox-listener.ts", import.meta.url), "utf8").replace(/\/\/.*$/gm, "");
+  ok(/const listGate2957 = listDeletionGate\(\{\s*seen: local2945\?\.listAuthorityVersion,/.test(src), "10a the gate reads the stored floor");
+  ok(/channelsAuthoritative: listGate2957\.channels,\s*roomsAuthoritative: listGate2957\.rooms,/.test(src), "10b deletion is read only through the gate");
+  ok(/listAuthorityVersion: listGate2957\.seen/.test(src), "10c the new floor is stored with the house");
+  const dom = readFileSync(new URL("../src/app/lib/spaces-domain.ts", import.meta.url), "utf8");
+  const payload = dom.slice(dom.indexOf("export function buildSyncPayload"), dom.indexOf("export function buildSyncPayload") + 12000);
+  ok(!/listAuthorityVersion/.test(payload), "10d the floor never travels in the sync");
 }
 
 console.log(failed === 0 ? "\nAll checks passed." : `\n${failed} check(s) failed.`);

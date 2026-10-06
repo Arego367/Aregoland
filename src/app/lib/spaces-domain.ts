@@ -788,6 +788,13 @@ export interface Space {
   // folder keys on every device — also on one that never held the local
   // restriction marker, or lost it. Merged only signed + newer.
   folderSharePolicies?: SignedFolderSharePolicy[];
+  // 2957bk: STRICTLY LOCAL (never in `buildSyncPayload`). The newest house
+  // version this device saw from a sender that may change the channel / room
+  // list. Deletions are read only from a sync strictly newer than THIS, not
+  // than the general house version: a plain member's sync moves that version
+  // too (by one step), and a device that came back online and heard a member
+  // first then took the founder's sync with the deletion for "not newer".
+  listAuthorityVersion?: ListAuthorityVersion;
   // 863f: Vom Gründer signierte Rollen-Vollmachten („darf Rollen vergeben").
   // Reisen im Sync mit und werden beim Empfang verifiziert gemergt
   // (`mergeRoleDelegations`, neueste je Bevollmächtigtem). Sie entscheiden, ob ein
@@ -1863,6 +1870,52 @@ export function mergeSpaceChannels(local: SpaceChannel[] | undefined, remote: Sp
     }
   }
   return Array.from(byId.values());
+}
+
+/** 2957bk: see {@link Space.listAuthorityVersion}. */
+export interface ListAuthorityVersion {
+  channels?: number;
+  rooms?: number;
+}
+
+/**
+ * 2957bk: May a received sync delete channels / rooms here, and what does this
+ * device remember afterwards? A list counts as authoritative when the sender
+ * may change it AND the sync's version is strictly newer than the last
+ * version an authorised sender showed for that list (`seen`) — falling back
+ * to the local house version where nothing was recorded yet (houses from
+ * before 2957bk). A plain member's sync can no longer use up the step that
+ * carried the founder's deletion. `seen` grows with every authorised sync
+ * (also the first one of a new house, `localVersion === null`), never shrinks.
+ */
+export function listDeletionGate(args: {
+  seen: ListAuthorityVersion | undefined;
+  localVersion: number | null;
+  incomingVersion: number | null | undefined;
+  mayChannels: boolean;
+  mayRooms: boolean;
+}): { channels: boolean; rooms: boolean; seen: ListAuthorityVersion | undefined } {
+  const inc = args.incomingVersion;
+  if (typeof inc !== "number" || !Number.isSafeInteger(inc) || inc < 0) {
+    return { channels: false, rooms: false, seen: args.seen };
+  }
+  const known = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+  const gate = (may: boolean, floor: unknown) => {
+    if (!may || args.localVersion === null) return false;
+    const f = known(floor) ? floor : args.localVersion;
+    return inc > f;
+  };
+  const bump = (may: boolean, prev: unknown) => (may ? Math.max(known(prev) ? prev : 0, inc) : (known(prev) ? prev : undefined));
+  const channels = bump(args.mayChannels, args.seen?.channels);
+  const rooms = bump(args.mayRooms, args.seen?.rooms);
+  const seen = channels === undefined && rooms === undefined
+    ? undefined
+    : { ...(channels !== undefined ? { channels } : {}), ...(rooms !== undefined ? { rooms } : {}) };
+  return {
+    channels: gate(args.mayChannels, args.seen?.channels),
+    rooms: gate(args.mayRooms, args.seen?.rooms),
+    seen,
+  };
 }
 
 /**

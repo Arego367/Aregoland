@@ -102,7 +102,7 @@ import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpa
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
-import { memberBundleField, syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, isSpaceMemberDevice, memberHasDevice, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
+import { memberBundleField, syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, isSpaceMemberDevice, memberHasDevice, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { DELETED_SPACES_KEY as DELETED_KEY } from "@/app/lib/space-purge";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import { replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
@@ -3318,9 +3318,18 @@ export function useInboxListener(args: InboxListenerArgs) {
             // state says nothing about deletions). The remaining guards (member
             // payload, sender's own recipient filter, created before the
             // sender's change) sit in `channelsRemovedBySync`.
+            // 2957bk: "newer" is measured against the last version an
+            // authorised sender showed for that list (`listDeletionGate`), not
+            // the house version a plain member's sync also moves.
             const localVersion2957 = idx >= 0 ? SpaceVersionStore.get(msg.space_id).version : null;
-            const strictlyNewer2957 = localVersion2957 !== null && !!versionIn2945 && versionIn2945.version > localVersion2957;
-            const removed2957 = strictlyNewer2957
+            const listGate2957 = listDeletionGate({
+              seen: local2945?.listAuthorityVersion,
+              localVersion: localVersion2957,
+              incomingVersion: versionIn2945?.version,
+              mayChannels: may2945('channels'),
+              mayRooms: may2945('rooms'),
+            });
+            const removed2957 = listGate2957.channels || listGate2957.rooms
               ? channelsRemovedBySync({
                   localChannels: local2945?.channels,
                   localRooms: local2945?.rooms ?? local2945?.subrooms,
@@ -3330,8 +3339,8 @@ export function useInboxListener(args: InboxListenerArgs) {
                   myDeviceId: identity?.deviceId,
                   founderId: founderIdToStore863,
                   senderChangedAt: versionIn2945?.lastChangedAt,
-                  channelsAuthoritative: may2945('channels'),
-                  roomsAuthoritative: may2945('rooms'),
+                  channelsAuthoritative: listGate2957.channels,
+                  roomsAuthoritative: listGate2957.rooms,
                 })
               : { channelIds: [] as string[], roomIds: [] as string[] };
             const removedChannels2957 = new Set(removed2957.channelIds);
@@ -3339,6 +3348,8 @@ export function useInboxListener(args: InboxListenerArgs) {
             const mergedSpace = {
               ...(idx >= 0 ? existing[idx] : {}),
               id: msg.space_id,
+              // 2957bk: strictly local, see `listDeletionGate`.
+              ...(listGate2957.seen ? { listAuthorityVersion: listGate2957.seen } : {}),
               name: may2945('identity') ? (msg.name ?? local2945?.name ?? '') : (local2945?.name ?? ''),
               description: may2945('identity') ? (msg.description ?? '') : (local2945?.description ?? ''),
               template: may2945('identity') ? (msg.template ?? 'community') : (local2945?.template ?? 'community'),
