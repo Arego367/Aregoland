@@ -19,7 +19,10 @@
 //   • Die Alt-Speicher fallen: Datensätze, Wartetopf, Sende-Warteschlangen und
 //     eine offene Aufnahme-Frage (Zustimmungs-Gate) — sie gehören zu einer
 //     Leitung, die es nicht mehr gibt.
-//   • Idempotent: der zweite Lauf ändert nichts mehr.
+//   • Einmalig (2950h): ein Merker hält den Lauf fest; der zweite Lauf ändert
+//     nichts mehr, auch wenn der Alt-Speicher wieder auftaucht.
+//   • Weg (2) fragt die Aufnahme-Regel (2950h): ein Konto, das einer
+//     unbekannten Gruppe nicht allein beitreten darf, bekommt sie hier nicht.
 //   • `fg-…` hängt weiter am normalen Gruppen-Pfad: `isGroupId` erkennt die Id
 //     (Verbinden beim Öffnen + Sende-Fanout), `saveHistory`/`loadHistory` legen
 //     den Verlauf ab — beides über die zentrale Raum-Kennungs-Weiche
@@ -45,6 +48,9 @@ globalThis.addEventListener = (t, fn) => { if (!listeners.has(t)) listeners.set(
 globalThis.removeEventListener = (t, fn) => { listeners.get(t)?.delete(fn); };
 globalThis.dispatchEvent = (ev) => { for (const fn of listeners.get(ev.type) ?? []) fn(ev); return true; };
 if (!globalThis.crypto) globalThis.crypto = (await import("node:crypto")).webcrypto;
+
+// Ein erwachsenes, geprüftes Konto: `mayJoinGroup` sagt „self".
+localStorage.setItem("aregoland_fsk", JSON.stringify({ level: 18, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "eudi" }));
 
 const { migrateFamilyGroupsToNormalGroups } = await import("../src/app/lib/family-group-migrate.ts");
 const { loadPersistedChats, savePersistedChat, saveHistory, loadHistory } = await import("../src/app/lib/chats.ts");
@@ -155,6 +161,27 @@ ok(loadGroupMeta("fg-bootstrap112233445566aa")?.system === undefined, "saveGroup
 // Idempotent: nichts mehr zu tun.
 ok(migrateFamilyGroupsToNormalGroups("A", resolve, "Anna", familyOf) === false, "zweiter Lauf ändert nichts");
 ok(loadGroupMembers(WITH_CARD).length === 2, "… und lässt die Mitglieder in Ruhe");
+ok(localStorage.getItem("aregoland_family_groups_migrated_v1") !== null, "Einmal-Merker ist gesetzt");
+
+// Einmalig: taucht der Alt-Speicher nach dem Merker wieder auf, legt der Lauf
+// nichts mehr an.
+const LATE = "fg-eeee0000111122223333";
+const legacyLate = JSON.stringify({
+  [LATE]: { id: LATE, creatorId: "B", updatedAt: "2026-08-04T10:00:00.000Z",
+    members: [{ deviceId: "B", role: "guardian" }, { deviceId: "A", role: "guardian" }] },
+});
+localStorage.setItem("aregoland_family_groups", legacyLate);
+ok(migrateFamilyGroupsToNormalGroups("A", resolve, "Anna", familyOf) === false, "nach dem Merker läuft nichts mehr");
+ok(loadGroupMeta(LATE) === null, "… und legt keine Gruppe an");
+
+// Aufnahme-Regel: ein ungeprüftes Konto (`groupAdmission()` = none) bekommt
+// eine unbekannte Gruppe auch aus dem Alt-Speicher nicht.
+localStorage.removeItem("aregoland_family_groups_migrated_v1");
+localStorage.setItem("aregoland_fsk", JSON.stringify({ level: 18, verified: false }));
+migrateFamilyGroupsToNormalGroups("A", resolve, "Anna", familyOf);
+ok(loadGroupMeta(LATE) === null, "ohne Aufnahme-Recht keine Meta");
+ok(!loadPersistedChats().some((c) => c.id === LATE), "… und keine Karte");
+ok(loadGroupMembers(LATE).length === 0, "… und keine Mitglieder");
 
 console.log(`\n${fail === 0 ? "OK" : "ROT"} — ${pass} gruen, ${fail} rot`);
 process.exit(fail === 0 ? 0 : 1);

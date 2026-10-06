@@ -491,3 +491,19 @@ export function buildPersonIndex(opts: PersonIndexOptions): PersonIndex {
  * SENDEN will, nimmt {@link delivery-targets} — die Tür kennt den vollen Index
  * gar nicht.
  */
+
+/**
+ * 2950f: How many PEOPLE a list of member devices is — the one count the group
+ * profile and the circle's manage sheet show. All of `own` (my account's
+ * devices) is one person, me; everyone else folds over `index`. Before, both
+ * places counted device rows, and a member with two devices was two.
+ */
+export function countPersons(deviceIds: readonly string[], own: ReadonlySet<string>, index: PersonIndex): number {
+  const seen = new Set<string>();
+  let me = false;
+  for (const id of deviceIds) {
+    if (own.has(id)) { me = true; continue; }
+    seen.add(index.personIdOf(id));
+  }
+  return seen.size + (me ? 1 : 0);
+}

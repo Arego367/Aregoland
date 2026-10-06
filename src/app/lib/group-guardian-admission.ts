@@ -48,6 +48,7 @@
 import { isAccountUnverified, isChildLocked } from "@/app/lib/child-lock";
 import { getVerwalter, isVerwalterConfirmedByServer } from "@/app/auth/identity";
 import { localKey, readLocalList, writeLocalList } from "@/app/lib/local-store";
+import { sha256 } from "@/app/lib/vault/sync-crypto";
 import { clearRefusedGroupMoveByAnnounced } from "@/app/lib/group-move-refused";
 import { groupRemovedByMe } from "@/app/lib/group-removal";
 import {
@@ -64,7 +65,7 @@ export {
   loadDoneGroupInvitations,
   type DoneGroupInvitation,
 } from "@/app/lib/group-invitation-done";
-import { definePot, registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
+import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import type { WireMember } from "@/app/lib/group-founder-binding";
 import type { ShareableName } from "@/app/lib/shareable-name";
 
@@ -105,9 +106,15 @@ export function groupAdmission(): GroupAdmission {
  * was approved", and it is written nowhere but behind a verified signature — the
  * same account's devices, sealed, are the only senders (`device-sync.ts`).
  *
- * Never removed. A removed entry would turn a real yes back into a question
- * nobody asks again. Entries from before 1730t are plain identifiers and are
- * still read.
+ * It ends with the membership it opened (2950e). The yes was for joining
+ * THIS time; once the child left the group, removed it, or was taken out, a
+ * later invitation is a new join and goes to the guardian again
+ * ({@link clearGroupAdmission}, called from `removeGroupForMe`, the sibling
+ * teardown and `endMyGroupMembership`). Before, the entry stayed for ever and
+ * any later invitation with a valid proof took the child back in without
+ * anybody asking. The removal travels as a pot removal, so a sibling's older
+ * snapshot does not bring it back (the tombstone is older than any new yes).
+ * Entries from before 1730t are plain identifiers and are still read.
  */
 export interface GroupAdmissionRecord {
   /** The group identifier. */
@@ -166,10 +173,29 @@ export function initGroupAdmissionSync(): void {
     updatedAtOf: (r) => String(r?.updatedAt ?? ""),
     applyUpsert: (r) => !!r && typeof r.id === "string" && !!r.id
       && storeAdmitted({ id: r.id, updatedAt: String(r.updatedAt ?? "") }),
-    // A yes is never taken back by a sibling.
-    applyRemove: () => false,
+    // 2950e: a sibling's membership ended — the yes ends here too.
+    applyRemove: (id) => dropAdmitted(id),
     readState: () => readAdmitted(),
   });
+}
+
+/** Drop the local entry; `true` = it was there and is gone now. */
+function dropAdmitted(groupId: string): boolean {
+  const list = readAdmitted();
+  const rest = list.filter((r) => r.id !== groupId);
+  if (rest.length === list.length) return false;
+  return writeLocalList(ADMITTED_KEY, rest);
+}
+
+/**
+ * 2950e: the membership this yes opened has ended — the child left, removed
+ * the group, or was taken out. `travel: false` on the sibling teardown (the
+ * removal arrives there as its own pot removal).
+ */
+export function clearGroupAdmission(groupId: string, opts: { travel: boolean } = { travel: true }): void {
+  if (!groupId || !isGroupAdmittedByGuardian(groupId)) return;
+  dropAdmitted(groupId);
+  if (opts.travel) syncRemove(POT_GROUP_ADMISSION, groupId);
 }
 
 /** The one question the receiving paths ask about an UNKNOWN group. */
@@ -227,6 +253,13 @@ export interface HeldGroupInvitation {
    * keeps per group (`relayKey`), asking never leaves the person outside.
    */
   guardianAsked?: boolean;
+  /**
+   * 2950x: the roster digest this child asked its guardian about AGAIN, after a
+   * yes came that did not cover the held roster (a yes from before 2950, or one
+   * signed over a shortened list). Once per roster — a redelivered old yes does
+   * not ask a second time.
+   */
+  reaskedFor?: string;
 }
 
 const HELD_KEY = localKey("aregoland_group_invitations_held", {
@@ -256,9 +289,21 @@ export function heldGroupInvitation(groupId: string): HeldGroupInvitation | null
   return loadHeldGroupInvitations().find((i) => i.groupId === groupId) ?? null;
 }
 
+/**
+ * 2950e: at most this many invitations wait at once. Any contact can invite,
+ * and every invitation carries a whole member list — without a bound one
+ * sender could fill the storage. Past the bound the OLDEST waiting one goes
+ * (it is the one least likely to be answered); a person never invited by
+ * fifty groups at once loses nothing.
+ */
+export const MAX_HELD_GROUP_INVITATIONS = 50;
+
 /** A newer invitation to the same group replaces the older one. `false` = not stored. */
 export function holdGroupInvitation(inv: HeldGroupInvitation): boolean {
-  const rest = loadHeldGroupInvitations().filter((i) => i.groupId !== inv.groupId);
+  const rest = loadHeldGroupInvitations()
+    .filter((i) => i.groupId !== inv.groupId)
+    .sort((a, b) => (a.heldAt ?? 0) - (b.heldAt ?? 0))
+    .slice(-(MAX_HELD_GROUP_INVITATIONS - 1));
   const stored = writeLocalList(HELD_KEY, [...rest, inv]);
   // 2170 (card 0.1.87): a fresh invitation to the same group is waiting again,
   // so the row about the one that went through gives way to the waiting row.
@@ -579,4 +624,27 @@ export async function groupCreationDigest(name: string, memberIds: ReadonlyArray
   const canonical = JSON.stringify([name, [...memberIds].sort()]);
   const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical)));
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * 2950e — What the guardian's yes to a JOIN covers: this group, its name and
+ * exactly these members (the child itself left out). The counterpart of
+ * {@link groupCreationDigest} (card 11.34): the request names the roster the
+ * child holds, the guardian signs this digest back, and the child takes the
+ * invitation in only when the one it holds THEN gives the same digest. A
+ * newer invitation with another roster asks again instead of riding on the
+ * old yes.
+ *
+ * Synchronous on purpose (own SHA-256, `vault/sync-crypto.ts`): it is
+ * computed where the invitation is parked, and parking must not wait — the
+ * packet is filed in the same step.
+ */
+export function groupJoinRosterDigest(groupId: string, name: string, memberIds: ReadonlyArray<string>): string {
+  const canonical = JSON.stringify([groupId, name, [...new Set(memberIds)].sort()]);
+  return Array.from(sha256(new TextEncoder().encode(canonical)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** The digest of a held invitation as the guardian was asked about it — `me` left out. */
+export function heldInvitationRosterDigest(inv: HeldGroupInvitation, me: string): string {
+  return groupJoinRosterDigest(inv.groupId, inv.name, inv.members.map((m) => m.deviceId).filter((id) => id !== me));
 }

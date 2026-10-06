@@ -4245,19 +4245,16 @@
     "leaveGroupDesc": "Po tem v tej skupini ne boš mogel/mogla več videti ali pisati sporočil. Skupina za druge še naprej obstaja.",
     "settings": "Nastavitve",
     "you": "Ti",
-    "avatarSoon": "Spremeni sliko — kmalu na voljo.",
     "searchContacts": "Išči stik…",
     "noContacts": "Še nimaš stikov.",
     "noPickResults": "Ni najdenih ustreznih stikov.",
     "role": {
       "owner": "Ustanovitelj",
-      "admin": "Admin",
       "member": "Član"
     },
     "memberTitle": "Član",
     "aregolandId": "AL-ID",
-    "openChatBtn": "Odpri klepet",
-    "safeSpaceInfo": "Zaščiten prostor: Tukaj sta samo otrok in njegovi skrbniki. Člani sledijo povezavi in jih ni mogoče spreminjati."
+    "openChatBtn": "Odpri klepet"
   },
   "childLock": {
     "addContactTitle": "Zaščiten račun",

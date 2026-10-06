@@ -4253,19 +4253,16 @@
     "leaveGroupDesc": "Tu ne pourras ensuite plus voir ni écrire de messages dans ce groupe. Le groupe reste en place pour les autres.",
     "settings": "Paramètres",
     "you": "Toi",
-    "avatarSoon": "Changer l'image — bientôt disponible.",
     "searchContacts": "Rechercher un contact…",
     "noContacts": "Tu n'as encore aucun contact.",
     "noPickResults": "Aucun contact correspondant trouvé.",
     "role": {
       "owner": "Fondateur",
-      "admin": "Admin",
       "member": "Membre"
     },
     "memberTitle": "Membre",
     "aregolandId": "AL-ID",
-    "openChatBtn": "Ouvrir le chat",
-    "safeSpaceInfo": "Salle protégée : ici, il n'y a que l'enfant et ses tuteurs. Les membres suivent l'association et ne peuvent pas être modifiés."
+    "openChatBtn": "Ouvrir le chat"
   },
   "childLock": {
     "addContactTitle": "Compte protégé",

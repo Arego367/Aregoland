@@ -4245,19 +4245,16 @@
     "leaveGroupDesc": "Potem nie będzie już można zobaczyć ani napisać żadnej wiadomości w tej grupie. Grupa pozostanie dla pozostałych osób.",
     "settings": "Ustawienia",
     "you": "Ty",
-    "avatarSoon": "Zmiana zdjęcia — już wkrótce.",
     "searchContacts": "Szukaj kontaktu…",
     "noContacts": "Nie masz jeszcze żadnych kontaktów.",
     "noPickResults": "Nie znaleziono pasujących kontaktów.",
     "role": {
       "owner": "Założyciel",
-      "admin": "Admin",
       "member": "Członek"
     },
     "memberTitle": "Członek",
     "aregolandId": "AL-ID",
-    "openChatBtn": "Otwórz czat",
-    "safeSpaceInfo": "Chroniona przestrzeń: Są tu tylko dziecko i jego opiekunowie. Członkowie są określeni przez powiązanie i nie można ich zmienić."
+    "openChatBtn": "Otwórz czat"
   },
   "childLock": {
     "addContactTitle": "Konto chronione",

@@ -19,7 +19,7 @@
 import type { P2PGroupEvent } from './p2p-manager';
 import { receiptOf, stampReceipt } from "@/app/lib/circle-receipts";
 import { tryingEnded, type AckId } from "@/app/lib/delivery-pipeline";
-import { writeLocal, localKeyFamily, localStorageKeys } from "@/app/lib/local-store";
+import { writeLocal, readLocal, dropLocal, listLocalKeys, localKeyFamily, localStorageKeys } from "@/app/lib/local-store";
 
 const PENDING_PREFIX = 'aregoland_group_event_pending_';
 const pendingKey = localKeyFamily(PENDING_PREFIX, {
@@ -85,9 +85,9 @@ export function pendingGroupEventState(
 ): PendingGroupEventState {
   ensureMigrated();
   let state: PendingGroupEventState = "none";
-  for (let i = 0; i < localStorage.length; i++) {
-    const storageKey = localStorage.key(i);
-    if (!storageKey?.startsWith(PENDING_PREFIX)) continue;
+  // 2950e: through the shelf door — a queue whose parking hit a full storage
+  // lies only on the shelf, and it is waiting all the same.
+  for (const storageKey of listLocalKeys(PENDING_PREFIX)) {
     const roomId = storageKey.slice(PENDING_PREFIX.length);
     for (const q of loadGroupEventPending(roomId)) {
       if (q.evt.groupId !== groupId || q.evt.action !== action) continue;
@@ -131,7 +131,9 @@ export function groupEventKey(evt: P2PGroupEvent): string {
  * - `peerDeviceId` (nur beim Queuen bekannt) und `evt` entfernt genau diesen
  *   Room-Peer → seine ganze Gruppen-Historie ist hinfällig.
  * - `group_announce` trägt den vollen aktuellen Gruppen-Stand (Meta +
- *   Mitgliederliste) → verdrängt ALLE älteren Events dieser Gruppe.
+ *   Mitgliederliste) → verdrängt alle älteren Events dieser Gruppe AUSSER
+ *   einem `member_removed`, dessen Mitglied die Liste nicht mehr führt
+ *   (2950e: die Einladung entfernt beim Empfänger niemanden).
  * - Mitglieds-Event (added/removed) → verdrängt das Gegen-Event desselben
  *   Mitglieds (added↔removed), damit die Queue nicht einen veralteten Stand
  *   nachspielt.
@@ -140,7 +142,16 @@ function isSuperseded(q: PendingGroupEvent, evt: P2PGroupEvent, peerDeviceId?: s
   if (q.key === groupEventKey(evt)) return true;
   if (q.evt.groupId !== evt.groupId) return false;
   if (peerDeviceId && evt.action === 'member_removed' && evt.memberDeviceId === peerDeviceId) return true;
-  if (evt.action === 'group_announce') return true;
+  if (evt.action === 'group_announce') {
+    // 2950e: an announce never REMOVES anybody at a receiver who knows the
+    // group (it only adds) — a waiting `member_removed` stays in front of it,
+    // unless the announce names that member again (taken back in meanwhile).
+    if (q.evt.action === 'member_removed') {
+      const removed = q.evt.memberDeviceId;
+      return (evt.members ?? []).some((m) => m.deviceId === removed);
+    }
+    return true;
+  }
   const memberId = evt.action === 'member_added' ? evt.member?.deviceId
     : evt.action === 'member_removed' ? evt.memberDeviceId
     : undefined;
@@ -162,9 +173,9 @@ function ensureMigrated(): void {
       const roomId = storageKey.slice(LEGACY_PREFIX.length);
       // 2117: the old key goes only once the queue REALLY lies under the new
       // one. Otherwise it stays, and the next start tries again.
-      if (localStorage.getItem(PENDING_PREFIX + roomId) === null
-          && !writeLocal(pendingKey(roomId), localStorage.getItem(storageKey) ?? '[]')) continue;
-      localStorage.removeItem(storageKey);
+      if (readLocal(PENDING_PREFIX + roomId) === null
+          && !writeLocal(pendingKey(roomId), readLocal(storageKey) ?? '[]')) continue;
+      dropLocal(storageKey);
     }
   } catch { /* storage nicht verfügbar */ }
 }
@@ -219,7 +230,9 @@ export function addGroupEventPending(roomId: string, peerDeviceId: string, evt: 
  */
 export function writeGroupEventPending(roomId: string, items: PendingGroupEvent[]): boolean {
   let stored = true;
-  if (items.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
+  // 2950e: `dropLocal` also takes a shelved copy — `removeItem` left it there,
+  // and the drained queue came back as a ghost on the next flush.
+  if (items.length === 0) dropLocal(PENDING_PREFIX + roomId);
   else stored = writeLocal(pendingKey(roomId), JSON.stringify(items));
   announcePending();
   return stored;
@@ -249,15 +262,13 @@ export function removeGroupEventPendingForGroup(groupId: string): void {
   // Schleife leer und diese Räumung stillschweigend ins Nichts). Gesammelt wird
   // vorab, weil ein `removeItem` mitten im Index-Lauf die folgenden Plätze
   // verschiebt und Einträge überspringt.
-  const storageKeys: string[] = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (key?.startsWith(PENDING_PREFIX)) storageKeys.push(key);
-  }
-  for (const storageKey of storageKeys) {
+  // 2950e: `listLocalKeys` (a snapshot, shelf included) and `dropLocal` — a
+  // queue that only lay on the shelf kept its ghost `group_announce` after a
+  // leave or a move and delivered it at the next connect.
+  for (const storageKey of listLocalKeys(PENDING_PREFIX)) {
     const roomId = storageKey.slice(PENDING_PREFIX.length);
     const remaining = loadGroupEventPending(roomId).filter((q) => q.evt.groupId !== groupId);
-    if (remaining.length === 0) localStorage.removeItem(storageKey);
+    if (remaining.length === 0) dropLocal(storageKey);
     else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
   }
   announcePending();

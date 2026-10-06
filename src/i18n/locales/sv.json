@@ -4245,19 +4245,16 @@
     "leaveGroupDesc": "Efteråt kan du inte längre se eller skriva meddelanden i den här gruppen. Gruppen finns kvar för de andra.",
     "settings": "Inställningar",
     "you": "Du",
-    "avatarSoon": "Byt bild — kommer snart.",
     "searchContacts": "Sök kontakt…",
     "noContacts": "Du har inga kontakter än.",
     "noPickResults": "Inga matchande kontakter hittades.",
     "role": {
       "owner": "Grundare",
-      "admin": "Admin",
       "member": "Medlem"
     },
     "memberTitle": "Medlem",
     "aregolandId": "AL-ID",
-    "openChatBtn": "Öppna chatt",
-    "safeSpaceInfo": "Skyddat rum: Här finns bara barnet och dess vårdnadshavare. Medlemmarna följer kopplingen och kan inte ändras."
+    "openChatBtn": "Öppna chatt"
   },
   "childLock": {
     "addContactTitle": "Skyddat konto",

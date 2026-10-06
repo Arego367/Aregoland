@@ -4249,19 +4249,16 @@
     "leaveGroupDesc": "Po to nebegalėsite matyti ar rašyti žinučių šioje grupėje. Kitiems nariams grupė išliks.",
     "settings": "Nustatymai",
     "you": "Jūs",
-    "avatarSoon": "Keisti paveikslėlį — netrukus.",
     "searchContacts": "Ieškoti kontakto…",
     "noContacts": "Kol kas neturite jokių kontaktų.",
     "noPickResults": "Tinkamų kontaktų nerasta.",
     "role": {
       "owner": "Įkūrėjas",
-      "admin": "Administratorius",
       "member": "Narys"
     },
     "memberTitle": "Narys",
     "aregolandId": "AL-ID",
-    "openChatBtn": "Atidaryti pokalbį",
-    "safeSpaceInfo": "Apsaugotas kambarys: čia yra tik vaikas ir jo globėjai. Nariai priklauso nuo susiejimo ir jų keisti negalima."
+    "openChatBtn": "Atidaryti pokalbį"
   },
   "childLock": {
     "addContactTitle": "Apsaugota paskyra",

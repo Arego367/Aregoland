@@ -75,17 +75,22 @@ export function spaceJoinApprovalSignedData(
  * Signed string of a guardian's yes to a group invitation
  * (`child_group_join_approved`, 1730).
  *
- * Child, group and time — nothing else, and that is enough: no server is in
- * between that could create or redirect anything (**S2**). The child device
- * holds the invitation itself and only needs to know that ITS guardian said yes
- * to THIS group. No name travels: the child already has it from the invitation.
+ * Child, group, roster and time. No server is in between that could create
+ * or redirect anything (**S2**). The child device holds the invitation itself
+ * and needs to know that ITS guardian said yes to THIS group with THIS roster.
+ *
+ * 2950e: `rosterDigest` (`groupJoinRosterDigest`) binds the yes to the member
+ * list the guardian was asked about, like the create digest does (card
+ * 11.34). Before, a yes to one roster also took in a later invitation to the
+ * same group with another. No name travels: the child already has it.
  */
 export function groupJoinApprovalSignedData(
   childId: string,
   groupId: string,
+  rosterDigest: string,
   timestamp: string,
 ): string {
-  return childId + "approve_group_join" + groupId + timestamp;
+  return childId + "approve_group_join" + groupId + rosterDigest + timestamp;
 }
 
 /**

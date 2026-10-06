@@ -4245,19 +4245,16 @@
     "leaveGroupDesc": "Daarna kun je geen berichten meer in deze groep zien of schrijven. De groep blijft voor de anderen bestaan.",
     "settings": "Instellingen",
     "you": "Jij",
-    "avatarSoon": "Afbeelding wijzigen — komt binnenkort.",
     "searchContacts": "Contact zoeken…",
     "noContacts": "Je hebt nog geen contacten.",
     "noPickResults": "Geen passende contacten gevonden.",
     "role": {
       "owner": "Oprichter",
-      "admin": "Admin",
       "member": "Lid"
     },
     "memberTitle": "Lid",
     "aregolandId": "AL-ID",
-    "openChatBtn": "Chat openen",
-    "safeSpaceInfo": "Beschermde kamer: hier zijn alleen het kind en zijn voogden. De leden volgen uit de koppeling en kunnen niet worden gewijzigd."
+    "openChatBtn": "Chat openen"
   },
   "childLock": {
     "addContactTitle": "Beveiligd account",

@@ -4245,19 +4245,16 @@
     "leaveGroupDesc": "Nakon toga više nećeš moći vidjeti ni pisati poruke u ovoj grupi. Grupa ostaje za ostale.",
     "settings": "Postavke",
     "you": "Ti",
-    "avatarSoon": "Promjena slike — uskoro.",
     "searchContacts": "Traži kontakt…",
     "noContacts": "Još nemaš kontakata.",
     "noPickResults": "Nema odgovarajućih kontakata.",
     "role": {
       "owner": "Osnivač",
-      "admin": "Admin",
       "member": "Član"
     },
     "memberTitle": "Član",
     "aregolandId": "AL-ID",
-    "openChatBtn": "Otvori chat",
-    "safeSpaceInfo": "Zaštićeni prostor: ovdje su samo dijete i njegovi skrbnici. Članovi prate vezu i ne mogu se mijenjati."
+    "openChatBtn": "Otvori chat"
   },
   "childLock": {
     "addContactTitle": "Zaštićen račun",

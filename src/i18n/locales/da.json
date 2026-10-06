@@ -4245,19 +4245,16 @@
     "leaveGroupDesc": "Derefter kan du ikke længere se eller skrive beskeder i denne gruppe. Gruppen forbliver for de andre.",
     "settings": "Indstillinger",
     "you": "Dig",
-    "avatarSoon": "Skift billede — kommer snart.",
     "searchContacts": "Søg kontakt…",
     "noContacts": "Du har endnu ingen kontakter.",
     "noPickResults": "Ingen matchende kontakter fundet.",
     "role": {
       "owner": "Grundlægger",
-      "admin": "Admin",
       "member": "Medlem"
     },
     "memberTitle": "Medlem",
     "aregolandId": "AL-ID",
-    "openChatBtn": "Åbn chat",
-    "safeSpaceInfo": "Beskyttet rum: Her er kun barnet og dets værger. Medlemmerne følger koblingen og kan ikke ændres."
+    "openChatBtn": "Åbn chat"
   },
   "childLock": {
     "addContactTitle": "Beskyttet konto",

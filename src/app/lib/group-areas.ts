@@ -23,6 +23,7 @@
  */
 import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { listLocalKeys, readLocal, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
+import { isAcceptableAreaStamp, isAreaStampNewer } from "@/app/lib/area-stamp";
 
 /** Ein Bereich einer Gruppen-Karte. Feste Reihenfolge in `GROUP_AREA_KEYS`. */
 export type GroupAreaKey =
@@ -221,19 +222,30 @@ export function setGroupAreasEnabled(
   return config;
 }
 
-/** Eingehende Config eines Mitglieds übernehmen (LWW über `updatedAt`). */
-export function applyIncomingGroupAreaConfig(incoming: { groupId: string; enabled: string[]; updatedAt: string; setBy: string }): boolean {
-  if (!incoming || typeof incoming.groupId !== "string" || typeof incoming.updatedAt !== "string") {
+/**
+ * Eingehende Config übernehmen (LWW über `updatedAt`).
+ *
+ * 2950c: der Stempel muss ein gültiges ISO-Datum sein und darf höchstens die
+ * Uhren-Toleranz vor der eigenen Uhr liegen (`area-stamp.ts`) — bis dahin fror
+ * ein `"z"` oder `"9999-…"` eines Mitglieds den Stand für alle ein. Verglichen
+ * wird in Millisekunden. Kommt der Stand von einem MITGLIED, steht als `setBy`
+ * der belegte Absender (`senderDeviceId`), nicht was das Paket behauptet.
+ */
+export function applyIncomingGroupAreaConfig(
+  incoming: { groupId: string; enabled: string[]; updatedAt: string; setBy: string },
+  senderDeviceId?: string,
+): boolean {
+  if (!incoming || typeof incoming.groupId !== "string" || !isAcceptableAreaStamp(incoming.updatedAt)) {
     return false;
   }
   const map = readConfigs();
   const local = map[incoming.groupId];
-  if (local && (local.updatedAt ?? "") >= incoming.updatedAt) return false;
+  if (local && !isAreaStampNewer(incoming.updatedAt, local.updatedAt)) return false;
   map[incoming.groupId] = {
     groupId: incoming.groupId,
     enabled: sanitize(incoming.enabled),
     updatedAt: incoming.updatedAt,
-    setBy: typeof incoming.setBy === "string" ? incoming.setBy : "",
+    setBy: senderDeviceId ?? (typeof incoming.setBy === "string" ? incoming.setBy : ""),
   };
   if (!writeConfigs(map)) return false; // nicht abgelegt ⇒ nicht uebernommen
   notify();
@@ -257,10 +269,6 @@ export function announceGroupAreaConfig(config: GroupAreaConfig | null, recipien
 
 export function hiddenGroupAreas(groupId: string): GroupAreaKey[] {
   return sanitize(readHidden()[groupId]);
-}
-
-export function isGroupAreaHidden(groupId: string, area: GroupAreaKey): boolean {
-  return hiddenGroupAreas(groupId).includes(area);
 }
 
 /** Einen Bereich für MICH ausblenden bzw. wieder einblenden (kein Fanout). */

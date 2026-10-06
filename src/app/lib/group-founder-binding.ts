@@ -51,8 +51,11 @@
  *     und heilt nichts.
  *
  * KEIN VOLLAPPARAT WIE 6.76. Im Kreis gibt es genau eine privilegierte Person;
- * `setGroupMemberRole` hat keinen Aufrufer, es gibt keine Übergabe und keine
- * Nachfolge. Die frühere zweite Rolle `admin` ist mit 1380 weg — was das
+ * es gibt keinen Rollen-Setzer (`setGroupMemberRole` ist mit 2950h entfallen).
+ * Die einzige Weitergabe ist die NACHFOLGE beim Austritt (2950n,
+ * `group-owner-handover.ts`): eine signierte Kette, die an DIESEM Anker beginnt
+ * und als `owner_handover` am Nachweis mitreist (siehe {@link GroupFounderProof}).
+ * Die frühere zweite Rolle `admin` ist mit 1380 weg — was das
  * bestehenden Verwaltern migrierter Familien-Gruppen nimmt, steht bei
  * `GroupMemberRole` in `menschen-group-members.ts`. Vollmachten, Widerruf und Laufzeiten
  * hätten hier nichts zu regeln (**P9**). Kommt später eine echte
@@ -76,6 +79,7 @@ import {
   type AccountKeySuccession,
 } from "@/app/lib/account-key-lineage";
 import { BOUND_GROUP_ROOM_PREFIX, boundGroupBody, isBoundGroupId } from "@/app/lib/room-id";
+import { handoverTip, verifyOwnerHandoverChain, type GroupOwnerHandover } from "@/app/lib/group-owner-handover";
 
 /** Länge des Anker-Teils in der Kennung (24 Hex = 96 Bit, wie eine Arego-ID). */
 export const FOUNDER_ANCHOR_HEX = 24;
@@ -123,6 +127,16 @@ export interface GroupFounderProof {
    * einziger Nachfolger ist ({@link founderKeyFitsAnchor}).
    */
   founder_account_key_lineage?: AccountKeySuccession[];
+  /**
+   * 2950n: the owner handover chain (`group-owner-handover.ts`), OUTSIDE the
+   * signature like the lineage — every link is signed on its own. It rides on
+   * the proof because the proof already travels through every hand (wire meta,
+   * held invitation, device sync, meta store): a member who joins after the
+   * founder left learns the current owner from the same packet that proves the
+   * group. Only {@link evaluateGroupFounderBinding} reads it, and it drops a
+   * rider that does not check out.
+   */
+  owner_handover?: GroupOwnerHandover[];
 }
 
 // ── Anker ────────────────────────────────────────────────────────────────────
@@ -495,16 +509,32 @@ export async function evaluateGroupFounderBinding(args: {
   members: ReadonlyArray<WireMember> | undefined;
   proof: unknown;
   localProofAt?: number;
+  /** 2950x: the handover chain stored here (see `verifyOwnerHandoverChain` `known`). */
+  knownHandover?: ReadonlyArray<GroupOwnerHandover> | null;
 }): Promise<GroupFounderVerdict> {
   if (!isBoundGroupId(args.groupId)) return { kind: "unbound" };
-  const proof = await verifyGroupFounderProof(args.proof, args.groupId);
-  if (!proof) return { kind: "reject" };
+  const checked = await verifyGroupFounderProof(args.proof, args.groupId);
+  if (!checked) return { kind: "reject" };
+  // 2950n: the SECOND accepted source of the owner — a handover chain that
+  // starts at this anchor (founder) and is signed link by link. With it the
+  // founder is no longer the owner: whoever the chain ends at is. A rider that
+  // does not check out is dropped here, so it is never stored or passed on.
+  const { owner_handover: rider, ...bare } = checked;
+  const chain = rider === undefined ? null : await verifyOwnerHandoverChain(rider, {
+    groupId: args.groupId, anchor: founderAnchorOf(args.groupId), root: checked.founder_member_id,
+    known: args.knownHandover,
+  });
+  const proof: GroupFounderProof = chain ? { ...bare, owner_handover: chain } : bare;
   const attested = await membersDigest(args.members) === proof.members_digest;
   return {
     kind: "accept",
-    ownerMemberId: proof.founder_member_id,
+    ownerMemberId: handoverTip(chain) ?? proof.founder_member_id,
     attested,
-    heals: attested && proof.issued_at > (args.localProofAt ?? 0),
+    // 2950n: after a handover the founder's list heals nothing any more — she
+    // left; a fresh proof from her would otherwise rewrite the members of a
+    // group that is no longer hers. The price: no list heals after a handover
+    // (only a founder can attest one), stated on card 11.41.
+    heals: !chain && attested && proof.issued_at > (args.localProofAt ?? 0),
     proof,
   };
 }
@@ -514,7 +544,8 @@ export async function evaluateGroupFounderBinding(args: {
  *
  * Bei einer gebundenen Gruppe kommt sie AUSSCHLIESSLICH aus dem Nachweis: genau
  * die beglaubigte Gründer-Kennung wird `owner`, alle anderen `member`. Die
- * Rolle am Draht ist damit dort vollständig entwertet.
+ * Rolle am Draht ist damit dort vollständig entwertet. (2950n: nach einer
+ * Übergabe ist `ownerMemberId` das Ende der geprüften Nachfolge-Kette.)
  *
  * Bei der alten Sorte bleibt es beim bisherigen Verhalten (Rolle aus der
  * Bootstrap-Liste) — sonst hätte eine Bestandsgruppe nach dem ersten Bootstrap

@@ -899,6 +899,9 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       childId: req.childId,
       groupId: req.groupId,
       groupName: req.groupName,
+      rosterDigest: req.rosterDigest,
+      members: req.members,
+      memberCount: req.memberCount,
     });
     if (!ok) {
       setInboxError({ id: req.id, text: t('settings.groupJoinRequestFailed') });

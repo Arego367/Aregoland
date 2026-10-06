@@ -118,10 +118,10 @@ const remoteVote = {
   ...p2,
   votes: [
     { voterDeviceId: "me1", voterName: "Ich", optionIds: [a, b], updatedAt: "2020-01-01T00:00:00.000Z" }, // älter → verworfen
-    { voterDeviceId: "them2", voterName: "Du", optionIds: [a], updatedAt: "2999-01-01T00:00:00.000Z" },
+    { voterDeviceId: "them2", voterName: "Du", optionIds: [a], updatedAt: new Date().toISOString() }, // 2950c: kein Stempel aus der Zukunft
   ],
 };
-applyReceivedPoll(remoteVote);
+applyReceivedPoll(remoteVote, "them2"); // 2950c: der belegte Absender; nur SEINE Stimme zaehlt
 cur = loadPolls(G).find((p) => p.id === p2.id);
 ok(optionVoteCount(cur, a) === 2, "empfang: fremde Stimme union (me + them auf A)");
 ok(myPollChoice(cur, "me1").length === 2, "empfang: eigene neuere Stimme bleibt (LWW verwirft alte Fremd-Fassung)");
@@ -148,10 +148,10 @@ ok(pollVoterCount(cur) === 2, "pollVoterCount = 2 Wähler");
 // vereinigt je Waehler. Ab hier haelt das auch jemand fest.
 const nurLokal = {
   voterDeviceId: "solo9", voterName: "Solo", optionIds: [b],
-  updatedAt: "2500-01-01T00:00:00.000Z",
+  updatedAt: new Date().toISOString(),
 };
 // Erst kommt Solos Stimme herein — ab jetzt liegt sie NUR hier.
-applyReceivedPoll({ ...p2, votes: [nurLokal] });
+applyReceivedPoll({ ...p2, votes: [nurLokal] }, "solo9");
 cur = loadPolls(G).find((p) => p.id === p2.id);
 ok(cur.votes.some((v) => v.voterDeviceId === "solo9"), "aufbau: Solos Stimme liegt lokal (kein Halt, Vorbedingung)");
 const vorher = pollVoterCount(cur);
@@ -162,8 +162,8 @@ const vorher = pollVoterCount(cur);
 applyReceivedPoll({
   ...p2,
   updatedAt: "2000-01-01T00:00:00.000Z",
-  votes: [{ voterDeviceId: "cem3", voterName: "Cem", optionIds: [a], updatedAt: "2600-01-01T00:00:00.000Z" }],
-});
+  votes: [{ voterDeviceId: "cem3", voterName: "Cem", optionIds: [a], updatedAt: new Date().toISOString() }],
+}, "cem3");
 cur = loadPolls(G).find((p) => p.id === p2.id);
 ok(cur.votes.some((v) => v.voterDeviceId === "solo9"),
   "zwei Geraete: die nur LOKAL vorhandene Stimme ueberlebt die Vereinigung");
@@ -175,7 +175,7 @@ ok(pollVoterCount(cur) === vorher + 1,
 // 8. Empfang: neue Abstimmung von einem Peer
 const fresh = createPoll("gx", { question: "Neu?", options: ["1", "2"], multi: false }, other);
 store.delete("aregoland_polls"); // lokal leeren, dann als Empfang einspielen
-ok(applyReceivedPoll(fresh) === true, "empfang: neue Abstimmung übernommen");
+ok(applyReceivedPoll(fresh, "them2") === true, "empfang: neue Abstimmung übernommen");
 ok(loadPolls("gx").length === 1, "empfang: liegt in ihrer Gruppe");
 
 // 9. Pending-Outbox

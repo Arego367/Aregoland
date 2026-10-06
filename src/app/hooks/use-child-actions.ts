@@ -59,9 +59,10 @@ import {
   clearGuardianDeliveriesForChild,
 } from "@/app/lib/guardian-delivery-outbox";
 import { contactApprovalSignedData, calendarApprovalSignedData, spaceJoinApprovalSignedData, groupJoinApprovalSignedData, groupCreateApprovalSignedData } from "@/app/lib/guardian-grant-signing";
-import { dropHeldGroupCreation, retireHeldGroupInvitation, groupCreationDigest, heldGroupCreation, heldGroupInvitation, holdGroupCreation, markGroupAdmittedByGuardian } from "@/app/lib/group-guardian-admission";
+import { dropHeldGroupCreation, retireHeldGroupInvitation, groupCreationDigest, heldGroupCreation, heldGroupInvitation, heldInvitationRosterDigest, holdGroupCreation, markGroupAdmittedByGuardian } from "@/app/lib/group-guardian-admission";
 import { createGroupWithCard, GROUP_CREATED_BY_APPROVAL_EVENT } from "@/app/lib/group-create-request";
-import { applyHeldGroupInvitation } from "@/app/lib/group-invitation-apply";
+import { applyHeldGroupInvitation, INVITATION_NOT_STORED, reaskGuardianForHeldInvitation } from "@/app/lib/group-invitation-apply";
+import { loadPendingChildGroupJoinRequests, removePendingChildGroupJoinRequest } from "@/app/lib/parent-inbox";
 import { admitGuardianGrant, contactGrantSubject, calendarGrantSubject, spaceJoinGrantSubject, groupJoinGrantSubject, groupCreateGrantSubject } from "@/app/lib/guardian-grant-ledger";
 import { admitGuardianSetting } from "@/app/lib/guardian-setting-admission";
 import { removeSpaceJoinWish, hasAboveLevelSpaceJoinWish } from "@/app/lib/space-join-guardian";
@@ -1697,7 +1698,14 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const groupId = typeof msg.group_id === 'string' ? msg.group_id : '';
     const inviterId = typeof msg.inviter_id === 'string' ? msg.inviter_id : '';
     if (!childId || !groupId || !inviterId || !isMyChild(childId)) return false;
+    // 2950e: a request about ANOTHER roster of the same group is a new
+    // question, even when the old one was answered already — the old yes is
+    // bound to the old roster and the child will not take it.
+    const rosterDigest = typeof msg.roster_digest === 'string' ? msg.roster_digest : undefined;
+    const earlier = loadPendingChildGroupJoinRequests().find((r) => r.childId === childId && r.groupId === groupId);
+    if (earlier && rosterDigest && earlier.rosterDigest !== rosterDigest) removePendingChildGroupJoinRequest(earlier.id);
     addPendingChildGroupJoinRequest({
+      rosterDigest,
       childId,
       groupId,
       groupName: typeof msg.group_name === 'string' ? msg.group_name : '',
@@ -2085,7 +2093,21 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       logGuardianAnswerIn(SORTE, 'no_guardian_key');
       return;
     }
-    const dataToVerify = groupJoinApprovalSignedData(identity.deviceId, groupId, timestamp);
+    // 2950e: the yes names the roster it covers (card 11.34). A yes without one
+    // (an app before 2950) covers no roster and is not taken. 2950x: but the
+    // guardian's card is answered and gone — so he is asked again, about the
+    // roster held here, instead of the child waiting for good.
+    const rosterDigest = typeof msg.roster_digest === 'string' ? msg.roster_digest : null;
+    if (!rosterDigest) {
+      // The old string is the new one with an empty digest — only a genuinely
+      // signed old yes asks again.
+      if (await verifyAnyIdentitySignature(guardianKey, signature, groupJoinApprovalSignedData(identity.deviceId, groupId, '', timestamp))) {
+        reaskGuardianForHeldInvitation(groupId, identity.deviceId);
+      }
+      logGuardianAnswerIn(SORTE, 'unsigned');
+      return;
+    }
+    const dataToVerify = groupJoinApprovalSignedData(identity.deviceId, groupId, rosterDigest, timestamp);
     if (!(await verifyAnyIdentitySignature(guardianKey, signature, dataToVerify))) {
       console.warn('[1730] child_group_join_approved mit ungültiger Signatur verworfen');
       logGuardianAnswerIn(SORTE, 'bad_signature');
@@ -2099,13 +2121,28 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       logGuardianAnswerIn(SORTE, 'replay');
       return;
     }
+    // 2950e: the held invitation must be the roster he said yes to. Another
+    // one (a newer invitation replaced it and asked him again) is not covered:
+    // nothing is stored, nothing acknowledged — his answer to the new question
+    // comes under the same key and replaces this one.
+    const held = heldGroupInvitation(groupId);
+    if (held && heldInvitationRosterDigest(held, identity.deviceId) !== rosterDigest) {
+      console.warn('[2950e] child_group_join_approved für eine andere Mitglieder-Liste — nichts aufgenommen');
+      // 2950x: a yes over a shortened list (a request from before 2950) never
+      // fits; ask once more about exactly the held roster.
+      reaskGuardianForHeldInvitation(groupId, identity.deviceId);
+      logGuardianAnswerIn(SORTE, 'other_list');
+      return;
+    }
     recordVerifiedGuardianAction(parentId, 'group_join_approval', 'approve_group_join', timestamp);
     // Without the stored yes nothing is acknowledged: the outbox keeps
     // delivering until it holds (**P16**).
     if (!markGroupAdmittedByGuardian(groupId)) { logGuardianAnswerIn(SORTE, 'not_stored'); return; }
-    const held = heldGroupInvitation(groupId);
     if (held) {
       const applied = await applyHeldGroupInvitation(held, { deviceId: identity.deviceId, displayName: ownShareableName() });
+      // 2950e: the storage did not take the group — the invitation stays held,
+      // nothing is acknowledged, the outbox delivers the yes again.
+      if (applied === INVITATION_NOT_STORED) { logGuardianAnswerIn(SORTE, 'not_stored'); return; }
       // Through the funnel (1705s): a yes that produced a group leaves the row
       // about the announcement standing (it now reads „a second group stands
       // beside it" — what the previous shape promised a yes would do); a yes
@@ -2217,7 +2254,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           name: held.name,
           owner: { deviceId: identity.deviceId, displayName: ownShareableName(), role: 'owner' },
           members: held.members.map((m) => ({ deviceId: m.deviceId, displayName: m.displayName, role: 'member' as const })),
-        });
+        }, { guardianYes: true }); // 2950f: the checked yes is this account's door
       } catch (err) {
         // Not created: the wish goes back where it stood, and without an
         // acknowledgement the yes comes again.

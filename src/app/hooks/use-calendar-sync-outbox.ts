@@ -537,7 +537,7 @@ export function useCalendarSyncOutbox(opts: {
         // es bei 1461: ein Post mit Foto in sechs offline Leitungen füllte den
         // ganzen Schlüssel-Speicher. Beim Zustellen werden die Bytes erneut
         // angehängt (`flushPendingMoments`).
-        park: (t, ack) => { addMomentPending(t.roomId, { kind: 'post', momentId: detail.moment.id, moment: detail.moment }, ack); },
+        park: (t, ack) => addMomentPending(t.roomId, { kind: 'post', momentId: detail.moment.id, moment: detail.moment }, ack),
         unpark: (t) => { removeMomentPending(t.roomId, { kind: 'post', momentId: detail.moment.id, moment: detail.moment }); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -558,7 +558,7 @@ export function useCalendarSyncOutbox(opts: {
       await deliver("group-moment", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds, revoke: true }, {
         acknowledges: (t) => manager.peerSupportsGroupAreaAck(t.roomId),
         send: (t, ack) => manager.sendMomentRevoke(t.room, (ack ? { ...detail.msg, _ob: ack } : detail.msg), groupId),
-        park: (t, ack) => { addMomentPending(t.roomId, { kind: 'revoke', momentId: detail.msg.momentId, msg: detail.msg, groupId }, ack); },
+        park: (t, ack) => addMomentPending(t.roomId, { kind: 'revoke', momentId: detail.msg.momentId, msg: detail.msg, groupId }, ack),
         unpark: (t) => { removeMomentPending(t.roomId, { kind: 'revoke', momentId: detail.msg.momentId, msg: detail.msg, groupId }); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -569,7 +569,7 @@ export function useCalendarSyncOutbox(opts: {
       await deliver("group-moment", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
         acknowledges: (t) => manager.peerSupportsGroupAreaAck(t.roomId),
         send: (t, ack) => manager.sendMomentReact(t.room, (ack ? { ...detail.msg, _ob: ack } : detail.msg), sendingGroupIdOfMoment(detail.msg.momentId)),
-        park: (t, ack) => { addMomentPending(t.roomId, { kind: 'react', momentId: detail.msg.momentId, msg: detail.msg }, ack); },
+        park: (t, ack) => addMomentPending(t.roomId, { kind: 'react', momentId: detail.msg.momentId, msg: detail.msg }, ack),
         unpark: (t) => { removeMomentPending(t.roomId, { kind: 'react', momentId: detail.msg.momentId, msg: detail.msg }); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -580,7 +580,7 @@ export function useCalendarSyncOutbox(opts: {
       await deliver("group-moment", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
         acknowledges: (t) => manager.peerSupportsGroupAreaAck(t.roomId),
         send: (t, ack) => manager.sendMomentComment(t.room, (ack ? { ...detail.msg, _ob: ack } : detail.msg), sendingGroupIdOfMoment(detail.msg.momentId)),
-        park: (t, ack) => { addMomentPending(t.roomId, { kind: 'comment', momentId: detail.msg.momentId, msg: detail.msg }, ack); },
+        park: (t, ack) => addMomentPending(t.roomId, { kind: 'comment', momentId: detail.msg.momentId, msg: detail.msg }, ack),
         unpark: (t) => { removeMomentPending(t.roomId, { kind: 'comment', momentId: detail.msg.momentId, msg: detail.msg }); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -1198,7 +1198,7 @@ export function useCalendarSyncOutbox(opts: {
         ensure: (t) => manager.connect(t.roomId),
         acknowledges: (t) => manager.peerSupportsGroupAreaAck(t.roomId),
         send: (t, ack) => manager.sendPinboard(t.room, ack ? { ...msg, _ob: ack } : msg),
-        park: (t, ack) => { addPinboardPending(t.roomId, detail.entry, ack); },
+        park: (t, ack) => addPinboardPending(t.roomId, detail.entry, ack),
         unpark: (t) => { removePinboardPending(t.roomId, detail.entry.id, detail.entry.updatedAt); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -1215,7 +1215,7 @@ export function useCalendarSyncOutbox(opts: {
         ensure: (t) => manager.connect(t.roomId),
         acknowledges: (t) => manager.peerSupportsGroupAreaAck(t.roomId),
         send: (t, ack) => manager.sendBringList(t.room, ack ? { ...msg, _ob: ack } : msg),
-        park: (t, ack) => { addBringPending(t.roomId, detail.list, ack); },
+        park: (t, ack) => addBringPending(t.roomId, detail.list, ack),
         unpark: (t) => { removeBringPending(t.roomId, detail.list.id); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -1260,7 +1260,7 @@ export function useCalendarSyncOutbox(opts: {
         ensure: (t) => manager.connect(t.roomId),
         acknowledges: (t) => manager.peerSupportsGroupAreaAck(t.roomId),
         send: (t, ack) => manager.sendPoll(t.room, ack ? { ...msg, _ob: ack } : msg),
-        park: (t, ack) => { addPollPending(t.roomId, detail.poll, ack); },
+        park: (t, ack) => addPollPending(t.roomId, detail.poll, ack),
         unpark: (t) => { removePollPending(t.roomId, detail.poll.id); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -1277,7 +1277,7 @@ export function useCalendarSyncOutbox(opts: {
         ensure: (t) => manager.connect(t.roomId),
         acknowledges: (t) => manager.peerSupportsGroupAreaAck(t.roomId),
         send: (t, ack) => manager.sendTimetablePlan(t.room, ack ? { ...msg, _ob: ack } : msg),
-        park: (t, ack) => { addTimetablePending(t.roomId, detail.plan, ack); },
+        park: (t, ack) => addTimetablePending(t.roomId, detail.plan, ack),
         unpark: (t) => { removeTimetablePending(t.roomId, detail.plan.id); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -1294,7 +1294,7 @@ export function useCalendarSyncOutbox(opts: {
         ensure: (t) => manager.connect(t.roomId),
         acknowledges: (t) => manager.peerSupportsGroupAreaAck(t.roomId),
         send: (t, ack) => manager.sendCostItem(t.room, ack ? { ...msg, _ob: ack } : msg),
-        park: (t, ack) => { addCostPending(t.roomId, detail.kind, detail.item, ack); },
+        park: (t, ack) => addCostPending(t.roomId, detail.kind, detail.item, ack),
         unpark: (t) => { removeCostPending(t.roomId, detail.item.id); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -1313,7 +1313,7 @@ export function useCalendarSyncOutbox(opts: {
         ensure: (t) => manager.connect(t.roomId),
         acknowledges: (t) => manager.peerSupportsGroupAreaAck(t.roomId),
         send: (t, ack) => manager.sendBudgetItem(t.room, ack ? { ...msg, _ob: ack } : msg),
-        park: (t, ack) => { addBudgetPending(t.roomId, { kind: detail.kind, item: detail.item }, ack); },
+        park: (t, ack) => addBudgetPending(t.roomId, { kind: detail.kind, item: detail.item }, ack),
         unpark: (t) => { removeBudgetPending(t.roomId, { kind: detail.kind, item: detail.item }); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });

@@ -77,36 +77,55 @@ ok(loadBringLists(G)[0].items.length === 2, "2 sichtbare Posten (Salat+Getränke
 // Merge: Titel-LWW + Pro-Posten-Claim-LWW + Union neuer Posten
 const stored = loadBringLists(G)[0];
 const items = stored.items;
+// 2950c: Stempel duerfen nicht aus der Zukunft kommen, und jedes Mitglied
+// bringt nur, was ihm zusteht — der Ersteller (me1) Titel und neue Posten,
+// Cara (u9) nur IHREN Claim. Darum zwei Pakete statt einem.
+const SPAETER = new Date(Date.now() + 60_000).toISOString();
 const incoming = {
-  id: stored.id, groupId: G, title: "Grillfest 2025", titleUpdatedAt: "2999-01-01T00:00:00.000Z",
+  id: stored.id, groupId: G, title: "Grillfest 2025", titleUpdatedAt: SPAETER,
   items: [
-    { id: items[0].id, label: items[0].label, claimedByDeviceId: "u9", claimedByName: "Cara", updatedAt: "2999-01-01T00:00:00.000Z" },
-    { id: "bi-brot", label: "Brot", updatedAt: "2999-01-01T00:00:00.000Z" },
+    { id: "bi-brot", label: "Brot", updatedAt: SPAETER },
   ],
   createdBy: "me1", createdAt: stored.createdAt,
 };
-ok(applyReceivedBringList(incoming) === true, "applyReceived → true");
+ok(applyReceivedBringList(incoming, "me1") === true, "applyReceived → true");
+applyReceivedBringList({
+  id: stored.id, groupId: G, title: "Grillfest 2025", titleUpdatedAt: SPAETER,
+  items: [{ id: items[0].id, label: items[0].label, claimedByDeviceId: "u9", claimedByName: "Cara", updatedAt: SPAETER }],
+  createdBy: "me1", createdAt: stored.createdAt,
+}, "u9");
 const m = loadBringLists(G)[0];
 ok(m.title === "Grillfest 2025", "Titel-LWW übernommen");
 ok(m.items.find((i) => i.id === items[0].id).claimedByName === "Cara", "neuerer Salat-Claim übernommen");
 ok(m.items.find((i) => i.id === "bi-brot"), "neuer Posten Brot per Union");
 ok(m.items.find((i) => i.id === items[1].id), "Getränke (nur lokal) bleibt (Union überlebt)");
 
+// 2950c: niemand beansprucht fuer einen anderen, und nur der Ersteller benennt um.
+applyReceivedBringList({
+  id: stored.id, groupId: G, title: "Fremd", titleUpdatedAt: new Date(Date.now() + 90_000).toISOString(),
+  items: [{ id: items[1].id, label: items[1].label, claimedByDeviceId: "u2", claimedByName: "Ben", updatedAt: new Date(Date.now() + 90_000).toISOString() }],
+  createdBy: "me1", createdAt: stored.createdAt,
+}, "u9");
+ok(loadBringLists(G)[0].title === "Grillfest 2025", "Titel nur vom Ersteller (2950c)");
+ok(!loadBringLists(G)[0].items.find((i) => i.id === items[1].id).claimedByDeviceId, "kein Claim fuer einen anderen (2950c)");
+
 // älterer Titel verworfen
-applyReceivedBringList({ id: stored.id, groupId: G, title: "ALT", titleUpdatedAt: "2000-01-01T00:00:00.000Z", items: [], createdBy: "me1", createdAt: stored.createdAt });
+applyReceivedBringList({ id: stored.id, groupId: G, title: "ALT", titleUpdatedAt: "2000-01-01T00:00:00.000Z", items: [], createdBy: "me1", createdAt: stored.createdAt }, "me1");
 ok(loadBringLists(G)[0].title === "Grillfest 2025", "älterer Titel verworfen (LWW)");
 
 // An OLDER claim on the same item loses too (1322z): without this the per-item
 // LWW was only half measured — an incoming item that always wins stayed green.
 applyReceivedBringList({
-  id: stored.id, groupId: G, title: "Grillfest 2025", titleUpdatedAt: "2999-01-01T00:00:00.000Z",
+  id: stored.id, groupId: G, title: "Grillfest 2025", titleUpdatedAt: SPAETER,
   items: [{ id: items[0].id, label: items[0].label, claimedByDeviceId: "u7", claimedByName: "Dora", updatedAt: "2000-01-01T00:00:00.000Z" }],
   createdBy: "me1", createdAt: stored.createdAt,
-});
+}, "u7");
 ok(loadBringLists(G)[0].items.find((i) => i.id === items[0].id).claimedByName === "Cara", "älterer Salat-Claim verworfen (Posten-LWW)");
 
-// Löschen per deletedAt-LWW
-applyReceivedBringList({ id: stored.id, groupId: G, title: "x", titleUpdatedAt: "", items: [], createdBy: "me1", createdAt: stored.createdAt, deleted: true, deletedAt: "2999-02-01T00:00:00.000Z" });
+// Löschen per deletedAt-LWW — und ein Stempel aus der Zukunft zaehlt nicht (2950c)
+applyReceivedBringList({ id: stored.id, groupId: G, title: "x", titleUpdatedAt: "", items: [], createdBy: "me1", createdAt: stored.createdAt, deleted: true, deletedAt: "2999-02-01T00:00:00.000Z" }, "me1");
+ok(bringListCount(G) === 1, "Löschen mit Zukunfts-Stempel verworfen (2950c)");
+applyReceivedBringList({ id: stored.id, groupId: G, title: "x", titleUpdatedAt: "", items: [], createdBy: "me1", createdAt: stored.createdAt, deleted: true, deletedAt: new Date(Date.now() + 120_000).toISOString() }, "me1");
 ok(bringListCount(G) === 0, "Löschen per LWW übernommen");
 
 // Pending

@@ -365,7 +365,9 @@ check("… und beim Kind wirkt dieselbe Korrektur", aufAnderemGeraet(gehoben, ()
 // 24) Die Vorgeschichte reist nur als Einstellung, geprüft; nie als Buchung.
 check("Gutschrift als Buchung vom Verwalter bleibt verworfen",
   applyPocketMoneyEntryFromPeer({ id: creditIdFor(EMMA, "2026-09-03"), childId: EMMA, kind: "credit", amountCents: 500, date: "2026-09-03", createdBy: "AC-V", createdAt: "2026-09-03T00:00:00Z" }, false) === false);
-const spaeterStempel = "2099-01-01T00:00:00.000Z";
+// 2950c: ein Stempel weit in der Zukunft wird nicht mehr angenommen — „später"
+// heißt hier: jetzt. So prüfen die drei Checks weiter die FORM, nicht den Stempel.
+const spaeterStempel = new Date().toISOString();
 check("carried außerhalb des Gutschrift-Bands wird verworfen",
   applyIncomingPocketMoneyConfig({ ...gehoben, carried: [{ id: "pme-x", date: "2026-09-01", amountCents: 100 }], updatedAt: spaeterStempel }) === false);
 check("Zeitraum mit Ende vor Anfang wird verworfen",
@@ -575,7 +577,7 @@ check("Zeitraum ohne gültigen Rhythmus wird verworfen",
 // multiplizieren die Arbeit (5000 davon: 24 s je Lesen); aufeinanderfolgende
 // sind zusammen nie länger als die Laufzeit.
 {
-  const basis = { childId: "AC-LAST", amountCents: 500, rhythm: "weekly", weekday: 2, startDate: "2026-09-01", active: true, configuredBy: "AC-V", updatedAt: "2099-05-01T00:00:00.000Z", carried: [] };
+  const basis = { childId: "AC-LAST", amountCents: 500, rhythm: "weekly", weekday: 2, startDate: "2026-09-01", active: true, configuredBy: "AC-V", updatedAt: new Date().toISOString(), carried: [] };
   // Zwei kurze Zeiträume, die sich überlappen — unter jedem Termin-Deckel, also
   // verwirft allein die Reihenfolge-Prüfung.
   const ueberlappend = [
@@ -589,8 +591,10 @@ check("Zeitraum ohne gültigen Rhythmus wird verworfen",
     applyIncomingPocketMoneyConfig({ ...basis, startDate: "2026-08-01", history: [{ from: "2026-01-01", until: "2026-08-31", amountCents: 100, rhythm: "weekly", weekday: 2 }] }) === false);
   // Der normale Weg: zehn Jahre, JEDE Woche geändert — aneinander anschließend,
   // an den Nahtstellen derselbe Tag (so erzeugt `closeCreditSchedule` sie).
+  // 2950f: ab dem Boden (2026-01-01) gezählt, die Zeiträume reichen darum in die
+  // Zukunft — für die Rechenzeit zählt nur ihre Zahl.
   const wochen = [];
-  let von = "2016-09-06";
+  let von = "2026-01-06";
   for (let i = 0; i < 520; i++) {
     const bis = plusDays(von, 7);
     wochen.push({ from: von, until: bis, amountCents: 100, rhythm: "weekly", weekday: 2 });
@@ -614,10 +618,21 @@ check("Zeitraum ohne gültigen Rhythmus wird verworfen",
   }
   check("Vorgeschichte mit mehr Terminen als der Deckel wird verworfen",
     applyIncomingPocketMoneyConfig({ ...basis, childId: "AC-LAST2", startDate: v > "2026-09-01" ? v : "2026-09-01", history: viele }) === false);
-  // Der teuerste Fall, der noch angenommen wird: der Deckel voll ausgeschöpft.
+  // 2950f: der Deckel voll ausgeschöpft hieß ein Beginn um 1930 — bis zu 5000
+  // Gutschriften für das Kind. Vor dem Boden (2026-01-01) wird jetzt verworfen.
   const vollerDeckel = [{ from: plusDays("2026-08-31", -7 * 4999), until: "2026-08-31", amountCents: 100, rhythm: "weekly", weekday: 1 }];
-  check("Vorgeschichte genau am Deckel wird angenommen",
-    applyIncomingPocketMoneyConfig({ ...basis, childId: "AC-LAST3", history: vollerDeckel }) === true);
+  check("Vorgeschichte ab 1930 (genau am Deckel) wird verworfen",
+    applyIncomingPocketMoneyConfig({ ...basis, childId: "AC-LAST3", history: vollerDeckel }) === false);
+  check("laufender Zeitraum vor dem Boden wird verworfen",
+    applyIncomingPocketMoneyConfig({ ...basis, childId: "AC-LAST3", startDate: "1930-01-07" }) === false);
+  check("Altbestand vor dem Boden wird verworfen",
+    applyIncomingPocketMoneyConfig({ ...basis, childId: "AC-LAST3", history: [], carried: [{ id: "pm-AC-LAST3-1930-01-07", date: "1930-01-07", amountCents: 100 }] }) === false);
+  check("ein Stempel weit in der Zukunft wird nicht angenommen (2950c)",
+    applyIncomingPocketMoneyConfig({ ...basis, childId: "AC-LAST3", updatedAt: "9999-01-01T00:00:00.000Z" }) === false);
+  // Der teuerste Fall, der noch angenommen wird: ab dem Boden bis heute.
+  const abBoden = [{ from: "2026-01-01", until: "2026-08-31", amountCents: 100, rhythm: "weekly", weekday: 1 }];
+  check("Vorgeschichte ab dem Boden wird angenommen",
+    applyIncomingPocketMoneyConfig({ ...basis, childId: "AC-LAST3", history: abBoden }) === true);
   const t1 = performance.now();
   pocketMoneyBalanceCents("AC-LAST3", "2026-09-15");
   const ms2 = performance.now() - t1;

@@ -4253,19 +4253,16 @@
     "leaveGroupDesc": "Sen jälkeen et voi enää nähdä tai kirjoittaa viestejä tässä ryhmässä. Ryhmä säilyy muille.",
     "settings": "Asetukset",
     "you": "Sinä",
-    "avatarSoon": "Kuvan vaihto — tulossa pian.",
     "searchContacts": "Hae yhteystietoa…",
     "noContacts": "Sinulla ei ole vielä yhteystietoja.",
     "noPickResults": "Sopivia yhteystietoja ei löytynyt.",
     "role": {
       "owner": "Perustaja",
-      "admin": "Ylläpitäjä",
       "member": "Jäsen"
     },
     "memberTitle": "Jäsen",
     "aregolandId": "AL-ID",
-    "openChatBtn": "Avaa chat",
-    "safeSpaceInfo": "Suojattu huone: Täällä ovat vain lapsi ja hänen huoltajansa. Jäsenet määräytyvät yhteyden mukaan eikä niitä voi muuttaa."
+    "openChatBtn": "Avaa chat"
   },
   "childLock": {
     "addContactTitle": "Suojattu tili",

@@ -99,13 +99,16 @@ ok(JSON.stringify(cb.enabled) === JSON.stringify(expected), "bulk set → kanoni
 const older = { groupId: G, enabled: ["events"], updatedAt: "2000-01-01T00:00:00.000Z", setBy: "peer" };
 ok(applyIncomingGroupAreaConfig(older) === false, "älterer Stand verworfen (LWW)");
 ok(!enabledGroupAreas(G).includes("events"), "älterer Stand nicht übernommen");
-const newer = { groupId: G, enabled: ["events", "tasks"], updatedAt: "2999-01-01T00:00:00.000Z", setBy: "peer" };
-ok(applyIncomingGroupAreaConfig(newer) === true, "neuerer Stand übernommen (LWW)");
+// 2950c: ein Stempel aus der Zukunft ("2999", "z") friert nichts mehr ein.
+ok(applyIncomingGroupAreaConfig({ groupId: G, enabled: [], updatedAt: "2999-01-01T00:00:00.000Z", setBy: "peer" }, "peer") === false, "Zukunfts-Stempel verworfen (2950c)");
+ok(applyIncomingGroupAreaConfig({ groupId: G, enabled: [], updatedAt: "z", setBy: "peer" }, "peer") === false, "Stempel \"z\" verworfen (2950c)");
+const newer = { groupId: G, enabled: ["events", "tasks"], updatedAt: new Date(Date.now() + 60_000).toISOString(), setBy: "behauptet" };
+ok(applyIncomingGroupAreaConfig(newer, "peer") === true, "neuerer Stand übernommen (LWW)");
 ok(enabledGroupAreas(G).includes("events") && enabledGroupAreas(G).includes("tasks"), "neuerer Stand aktiv");
-ok(loadGroupAreaConfig(G).setBy === "peer", "setBy übernommen");
+ok(loadGroupAreaConfig(G).setBy === "peer", "setBy = belegter Absender (2950c)");
 
 // 9. sanitize: unbekannte Schlüssel raus
-applyIncomingGroupAreaConfig({ groupId: "gy", enabled: ["events", "BOGUS", "tasks"], updatedAt: "2999-01-01T00:00:00.000Z", setBy: "peer" });
+applyIncomingGroupAreaConfig({ groupId: "gy", enabled: ["events", "BOGUS", "tasks"], updatedAt: new Date().toISOString(), setBy: "peer" }, "peer");
 ok(!enabledGroupAreas("gy").includes("BOGUS") && enabledGroupAreas("gy").includes("events"), "unbekannte Bereichs-Schlüssel verworfen");
 
 // 10. Pending-Outbox: pro Gruppe nur neueste Fassung

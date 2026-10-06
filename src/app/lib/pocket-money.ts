@@ -38,6 +38,7 @@ import { appLocale } from "@/app/lib/clock-format";
 import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
 import { readLocal, readLocalList, placeLocal, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
+import { areaStampMs, isAcceptableAreaStamp } from "@/app/lib/area-stamp";
 
 export const CONFIG_KEY = localKey("aregoland_pocket_money_config", { travels: "pot", pot: "pocket_money_config" });
 export const LEDGER_KEY = localKey("aregoland_pocket_money_ledger", { travels: "pot", pot: "pocket_money_entry" });
@@ -174,11 +175,29 @@ function heldOnDevice(placement: LocalPlacement): boolean {
   return placement !== "nowhere";
 }
 
+/**
+ * 2950f: das zuletzt gelesene Ergebnis je Schlüssel, solange der gespeicherte
+ * Text derselbe ist. Ein einziger Stand (`pocketMoneyBalanceCents`) las Buch
+ * und Einstellungen vorher rund fünfmal und parste jedes Mal neu — bei jedem
+ * Zeichnen der Karte. Der Vergleich läuft über den TEXT (inklusive Nachhol-
+ * Brett, `readLocal`): jeder Schreibweg, auch ein fremder, ändert ihn. Heraus
+ * geht immer eine flache Kopie, damit ein Aufrufer, der die Liste/Tabelle
+ * erweitert, den Vorrat nicht mitverändert.
+ */
+let configsMemo: { raw: string | null; map: Record<string, PocketMoneyConfig> } | null = null;
+let ledgerMemo: { raw: string | null; list: PocketMoneyEntry[] } | null = null;
+
 function readConfigs(): Record<string, PocketMoneyConfig> {
-  try {
-    const raw = JSON.parse(readLocal(CONFIG_KEY) ?? "{}");
-    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-  } catch { return {}; }
+  const text = readLocal(CONFIG_KEY);
+  if (!configsMemo || configsMemo.raw !== text) {
+    let map: Record<string, PocketMoneyConfig> = {};
+    try {
+      const raw = JSON.parse(text ?? "{}");
+      if (raw && typeof raw === "object" && !Array.isArray(raw)) map = raw;
+    } catch { /* kaputter Stand = leer */ }
+    configsMemo = { raw: text, map };
+  }
+  return { ...configsMemo.map };
 }
 
 /** Ablegen — `false` heisst, die Einstellungen liegen NIRGENDS (1409e, 1889x). */
@@ -190,7 +209,11 @@ function readLedger(): PocketMoneyEntry[] {
   // Ueber `readLocalList` (1409n) — dieselbe Sicht, die der Geraete-Abgleich in
   // `readState` benutzt. Sonst rechnet der Stand auf dem Schirm mit einem anderen
   // Kassenbuch als das, was den Geschwistergeraeten angeboten wird.
-  return readLocalList<PocketMoneyEntry>(LEDGER_KEY);
+  // 2950f: `readLocal` liefert denselben Text wie `readLocalList` — nur bei
+  // geändertem Text wird neu geparst (siehe `configsMemo`).
+  const text = readLocal(LEDGER_KEY);
+  if (!ledgerMemo || ledgerMemo.raw !== text) ledgerMemo = { raw: text, list: readLocalList<PocketMoneyEntry>(LEDGER_KEY) };
+  return [...ledgerMemo.list];
 }
 
 /**
@@ -218,6 +241,16 @@ function notify(): void {
   try { window.dispatchEvent(new Event(POCKET_MONEY_EVENT)); } catch { /* noop */ }
 }
 
+/**
+ * 2950f (2912x): der LOKALE Kalendertag. Mit `toISOString()` (UTC) buchte ein
+ * Gerät in Berlin zwischen Mitternacht und 1/2 Uhr auf GESTERN, und eine
+ * Gutschrift des Tages erschien erst Stunden später.
+ */
+function todayLocal(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 function randomId(prefix: string): string {
   const random = crypto.getRandomValues(new Uint8Array(8));
   return `${prefix}-${Array.from(random, (b) => b.toString(16).padStart(2, "0")).join("")}`;
@@ -242,13 +275,13 @@ export function loadPocketMoneyConfigs(): Record<string, PocketMoneyConfig> {
  */
 export function getPocketMoneyConfig(childId: string): PocketMoneyConfig | null {
   const map = readConfigs();
-  const direct = map[childId];
-  if (direct) return direct;
-  let best: PocketMoneyConfig | null = null;
+  // 2950f (2912x): der direkte Schlüssel tritt an wie jeder Alias — vorher
+  // gewann er auch dann, wenn ein Alias-Eintrag jünger war.
+  let best: PocketMoneyConfig | null = map[childId] ?? null;
   for (const alias of childAliasSet(childId)) {
     const config = map[alias];
     if (!config) continue;
-    if (!best || (config.updatedAt ?? "") > (best.updatedAt ?? "")) best = config;
+    if (!best || areaStampMs(config.updatedAt) > areaStampMs(best.updatedAt)) best = config;
   }
   return best;
 }
@@ -376,7 +409,7 @@ export function setPocketMoneyConfig(args: {
   active: boolean;
   configuredBy: string;
 }): PocketMoneyConfig | null {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocal();
   const prev = getPocketMoneyConfig(args.childId);
   // Erst den Altbestand heben (eigene Datensätze), dann die Entscheidung
   // schreiben — die Transport-Kopie trägt dann alles, was dieses Gerät kennt.
@@ -424,7 +457,9 @@ export function setPocketMoneyConfig(args: {
  */
 export function applyIncomingPocketMoneyConfig(raw: unknown): boolean {
   const c = raw as Partial<PocketMoneyConfig>;
-  if (!isValidConfigShape(c) || typeof c.updatedAt !== "string") return false;
+  // 2950c: der Stempel ist eine Zeit und nicht weiter voraus als die Toleranz
+  // (`area-stamp.ts`) — ein „9999-…" fror sonst jede spätere Einstellung ein.
+  if (!isValidConfigShape(c) || !isAcceptableAreaStamp(c.updatedAt)) return false;
   const incoming = c as PocketMoneyConfig;
   const liftedCarried = storeCarriedRecords(incoming, incoming.carried ?? []);
   const map = readConfigs();
@@ -492,7 +527,7 @@ function onePerDate(credits: PocketMoneyEntry[]): PocketMoneyEntry[] {
  * schon in ihre Buchung gefaltet, sonst stünde sie als eigene Zeile daneben und
  * der Leser zählte sie doppelt.
  */
-export function loadPocketMoneyLedger(childId: string, today = new Date().toISOString().slice(0, 10)): PocketMoneyEntry[] {
+export function loadPocketMoneyLedger(childId: string, today = todayLocal()): PocketMoneyEntry[] {
   const aliases = childAliasSet(childId); // 1347a: ein Kind, mehrere Geräte-Kennungen
   return [
     // `carried` ist kein eigener Posten, sondern trägt eine Gutschrift — er
@@ -557,6 +592,7 @@ export function applyIncomingPocketMoneyEntry(raw: unknown): boolean {
   if (!isOptWireId(e.createdBy) || !isOptWireText(e.note) || !isOptWireId(e.refId) || !isOptWireId(e.updatedAt)) return false;
   if (e.payoutStatus !== undefined && e.payoutStatus !== "pending_child" && e.payoutStatus !== "confirmed") return false;
   if (e.kind !== "credit" && e.kind !== "expense" && e.kind !== "payout" && e.kind !== "correction" && e.kind !== "carried") return false;
+  if (!isBoundedEntry(e)) return false;
   if (e.kind === "carried") {
     // Ein Altbestands-Datensatz trägt genau eine Gutschrift aus dem
     // Gutschrift-Band, und seine Id ist aus ihr abgeleitet — sonst stünden zwei
@@ -620,6 +656,10 @@ export function applyPocketMoneyEntryFromPeer(raw: unknown, senderIsChild: boole
     const isConfirm = e.payoutStatus === "confirmed";
     if (isConfirm && !senderIsChild) return false;
     if (!isConfirm && senderIsChild) return false;
+    // 2950f: das Kind QUITTIERT nur — es legt keine Auszahlung an. Eine
+    // bestätigte Auszahlung, zu der hier keine offene (`pending_child`) liegt,
+    // käme aus dem Nichts.
+    if (isConfirm && !readLedger().some((x) => x.id === e.id && x.kind === "payout")) return false;
   }
   return applyIncomingPocketMoneyEntry(e);
 }
@@ -633,13 +673,13 @@ export function addPocketMoneyExpense(args: {
   note: string;
   createdBy: string;
 }): PocketMoneyEntry | null {
-  if (!Number.isInteger(args.amountCents) || args.amountCents <= 0) return null;
+  if (!Number.isInteger(args.amountCents) || args.amountCents <= 0 || args.amountCents > MAX_ENTRY_CENTS) return null;
   const entry: PocketMoneyEntry = {
     id: randomId("pme"),
     childId: args.childId,
     kind: "expense",
     amountCents: args.amountCents,
-    date: new Date().toISOString().slice(0, 10),
+    date: todayLocal(),
     note: args.note.trim() || undefined,
     createdBy: args.createdBy,
     createdAt: new Date().toISOString(),
@@ -738,7 +778,7 @@ export interface PocketMoneyLedgerRow {
  * Paket kam vor der Einstellung an, aus der die Gutschrift gerechnet wird)
  * fällt still weg — sie greift, sobald ihre Buchung da ist.
  */
-export function loadPocketMoneyRows(childId: string, today = new Date().toISOString().slice(0, 10)): PocketMoneyLedgerRow[] {
+export function loadPocketMoneyRows(childId: string, today = todayLocal()): PocketMoneyLedgerRow[] {
   const entries = loadPocketMoneyLedger(childId, today);
   const corrections = latestCorrections(entries);
   return entries
@@ -767,16 +807,23 @@ export function markPocketMoneyPaid(request: PocketMoneyRequest, paidBy: string)
     childId: request.childId,
     kind: "payout",
     amountCents: request.amountCents as number,
-    date: new Date().toISOString().slice(0, 10),
+    date: todayLocal(),
     note: request.text?.trim() || undefined,
     createdBy: paidBy,
     createdAt: new Date().toISOString(),
     payoutStatus: "pending_child",
     updatedAt: new Date().toISOString(),
   };
+  // 2950f (2912x): eine Auszahlung, die ein früherer Tipp schon abgelegt hat,
+  // dessen Erledigen der Anfrage aber scheiterte (Speicher voll) — dieser Tipp
+  // holt nur das Erledigen nach. Vorher traf der zweite Tipp die vorhandene Id,
+  // gab `null` zurück, und die Anfrage blieb für immer offen.
+  const earlier = readLedger().find((x) => x.id === entry.id);
+  if (earlier) return resolvePocketMoneyRequest(request.id, "done", paidBy) ? earlier : null;
   if (!applyIncomingPocketMoneyEntry(entry)) return null;
-  resolvePocketMoneyRequest(request.id, "done", paidBy);
   syncUpsert(POT_ENTRY, entry);
+  // Ein gescheitertes Erledigen lässt die Anfrage offen; der nächste Tipp holt es nach (oben).
+  resolvePocketMoneyRequest(request.id, "done", paidBy);
   return entry;
 }
 
@@ -812,7 +859,7 @@ export function addPocketMoneyRequest(args: {
   amountCents?: number;
   createdBy: string;
 }): PocketMoneyRequest | null {
-  if (args.kind === "cash" && (!Number.isInteger(args.amountCents) || (args.amountCents ?? 0) <= 0)) return null;
+  if (args.kind === "cash" && (!Number.isInteger(args.amountCents) || (args.amountCents ?? 0) <= 0 || (args.amountCents ?? 0) > MAX_ENTRY_CENTS)) return null;
   if (args.kind === "wish" && !args.text?.trim()) return null;
   const request: PocketMoneyRequest = {
     id: randomId("pmr"),
@@ -860,11 +907,15 @@ export function applyIncomingPocketMoneyRequest(raw: unknown): boolean {
   if (typeof r.createdAt !== "string" || r.createdAt.length > 64 || typeof r.updatedAt !== "string" || r.updatedAt.length > 64) return false;
   if (r.kind === "cash" && (!Number.isInteger(r.amountCents) || (r.amountCents as number) <= 0)) return false;
   const items = readRequests();
+  // 2950f: eine Bargeld-Anfrage hat dieselbe Obergrenze wie jede Buchung.
+  if (r.kind === "cash" && (r.amountCents as number) > MAX_ENTRY_CENTS) return false;
   const idx = items.findIndex((x) => x.id === r.id);
   if (idx >= 0) {
     const local = items[idx];
-    const localAt = Date.parse(local.updatedAt) || 0;
-    const remoteAt = Date.parse(r.updatedAt) || 0;
+    // 2950c: als Zeit gelesen (`area-stamp.ts`) — ein Stempel weit voraus gewinnt nicht.
+    if (!isAcceptableAreaStamp(r.updatedAt)) return false;
+    const localAt = areaStampMs(local.updatedAt);
+    const remoteAt = areaStampMs(r.updatedAt);
     if (remoteAt <= localAt) return false;
     if (local.status !== "open" && r.status === "open") return false;
     items[idx] = { ...local, status: r.status as PocketMoneyRequestStatus, resolvedBy: r.resolvedBy, updatedAt: r.updatedAt as string };
@@ -942,6 +993,33 @@ const MAX_CREDIT_DATES = 5000;
 /** Höchstzahl je Liste (`history`, `carried`) am Empfang. */
 export const MAX_CREDIT_HISTORY = 5000;
 const MAX_CREDIT_CENTS = 1_000_00;
+/**
+ * 2950f: frühester Tag, an dem ein Zeitraum (`startDate`, `history[].from`)
+ * oder ein Altbestand beginnen darf. Taschengeld und Frei-Betrag gibt es seit
+ * Juli 2026 — ein Beginn davor entsteht auf keinem normalen Weg. Ohne Boden am
+ * EMPFANG schrieb eine Einstellung ab 1930 dem Kind bis zu 5000 Gutschriften
+ * gut. (Kein Boden in der RECHNUNG — siehe `MAX_CREDIT_DATES`.)
+ */
+const MIN_CREDIT_DATE = "2026-01-01";
+/**
+ * 2950f: Obergrenze JEDER Buchung und Bargeld-Anfrage (Ausgabe, Auszahlung,
+ * Richtigstellung) — dieselbe wie im Eingabefeld (1000 €). Bis 2950 hatte der
+ * Empfang keine, ein Paket mit 10^15 Cent stand im Buch.
+ */
+const MAX_ENTRY_CENTS = MAX_CREDIT_CENTS;
+
+/** 2950f: ein echtes Kalenderdatum `YYYY-MM-DD` (kein 2026-02-31, keine beliebige Zeichenkette). */
+function isCalendarDate(v: unknown): v is string {
+  if (typeof v !== "string" || !DATE_RE.test(v)) return false;
+  const ms = Date.parse(`${v}T00:00:00Z`);
+  return Number.isFinite(ms) && dayString(ms) === v;
+}
+
+/** 2950f: Betrag und Datum einer Buchung in den Grenzen (Form und Art prüft der Aufrufer). */
+function isBoundedEntry(e: Partial<PocketMoneyEntry>): boolean {
+  if (typeof e.amountCents !== "number" || e.amountCents > MAX_ENTRY_CENTS) return false;
+  return isCalendarDate(e.date);
+}
 
 function dayString(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
@@ -1097,7 +1175,9 @@ function sameCarried(a: CarriedCredit[], b: CarriedCredit[]): boolean {
  */
 export function mergeIncomingSchedule<T extends CreditSchedule & { updatedAt: string }>(local: T | undefined, remote: T): T | null {
   if (!local) return remote;
-  const remoteNewer = (Date.parse(local.updatedAt) || 0) < (Date.parse(remote.updatedAt) || 0);
+  // 2950c: `areaStampMs` — ein liegender Stempel weit in der Zukunft (vor 2950
+  // angenommen) zählt als der älteste, die nächste echte Änderung löst ihn.
+  const remoteNewer = areaStampMs(local.updatedAt) < areaStampMs(remote.updatedAt);
   const winner = remoteNewer ? remote : local;
   // Ohne Vorgeschichte (Altbestand) liest die Rechnung das Buch, nicht
   // `carried` — dort gibt es nichts zu vereinigen.
@@ -1148,6 +1228,8 @@ export function isValidCreditHistory(
   c: { history?: unknown; carried?: unknown; startDate?: unknown },
   carriedPrefix: string,
 ): boolean {
+  // 2950f: der laufende Zeitraum ist ein echtes Datum und beginnt nicht vor dem Boden.
+  if (!isCalendarDate(c.startDate) || c.startDate < MIN_CREDIT_DATE) return false;
   if (c.history !== undefined) {
     if (!Array.isArray(c.history) || c.history.length > MAX_CREDIT_HISTORY) return false;
     let lastUntil = "";
@@ -1156,6 +1238,7 @@ export function isValidCreditHistory(
       const p = raw as Partial<ClosedCreditPeriod>;
       if (!p || typeof p.from !== "string" || typeof p.until !== "string") return false;
       if (!DATE_RE.test(p.from) || !DATE_RE.test(p.until) || p.from > p.until) return false;
+      if (p.from < MIN_CREDIT_DATE) return false; // 2950f
       if (p.from < lastUntil) return false;
       if (!isValidCents(p.amountCents) || !isValidRule(p)) return false;
       dates += upperDateCount(p);
@@ -1170,6 +1253,7 @@ export function isValidCreditHistory(
       const k = raw as Partial<CarriedCredit>;
       if (!k || typeof k.id !== "string" || !k.id.startsWith(carriedPrefix)) return false;
       if (typeof k.date !== "string" || !DATE_RE.test(k.date) || !isValidCents(k.amountCents)) return false;
+      if (k.date < MIN_CREDIT_DATE) return false; // 2950f
     }
   }
   return true;
@@ -1185,7 +1269,7 @@ export function creditIdFor(childId: string, date: string): string {
  * Buchung mit dem Betrag ihrer jüngsten Korrektur. Eine Korrektur zählt nie
  * für sich — sie hat keine eigene Richtung, sondern ersetzt einen Betrag.
  */
-export function pocketMoneyBalanceCents(childId: string, today = new Date().toISOString().slice(0, 10)): number {
+export function pocketMoneyBalanceCents(childId: string, today = todayLocal()): number {
   // Beides zusammen: die Buchungen ALLER Kennungen dieses Kindes (1347a) und je
   // Buchung der Betrag ihrer jüngsten Korrektur (1350). Der Alias-Topf muss vor
   // dem Falten stehen — eine Korrektur unter der NEUEN Kennung zeigt sonst auf
@@ -1226,8 +1310,9 @@ export function loadPocketMoneyPending(roomId: string): PocketMoneyPending[] {
 
 /**
  * Einreihen — je Slot (Einstellung pro Kind, Buchung/Anfrage pro Id) nur die
- * NEUESTE Fassung; Deckel 30 je Leitung.
+ * NEUESTE Fassung; Sicherheits-Deckel {@link PENDING_CAP_PER_ROOM} je Leitung.
  */
+const PENDING_CAP_PER_ROOM = 500;
 /**
  * 1445/1889x: `false` = die Sendung liegt NIRGENDS, ist also nicht eingereiht.
  * Fing das Nachhol-Brett sie auf, ist sie eingereiht — `loadPocketMoneyPending`
@@ -1237,8 +1322,13 @@ export function loadPocketMoneyPending(roomId: string): PocketMoneyPending[] {
 export function addPocketMoneyPending(roomId: string, item: PocketMoneyPending): boolean {
   const key = pendingSlotKey(item);
   const queue = loadPocketMoneyPending(roomId).filter((p) => pendingSlotKey(p) !== key);
+  // 2950f (2912x): kein stilles Abschneiden mehr. Der alte Deckel 30 je Leitung
+  // warf die ältesten ungesendeten Pakete weg (eine Einstellung, eine Ausgabe,
+  // die das Kind nie sah). Über dem Sicherheits-Deckel wird das NEUE Paket
+  // abgelehnt (`false` = nicht eingereiht, P16), nichts Wartendes geht verloren.
+  if (queue.length >= PENDING_CAP_PER_ROOM) return false;
   queue.push(item);
-  return heldOnDevice(placeLocalList(pendingKey(roomId), queue.slice(-30)));
+  return heldOnDevice(placeLocalList(pendingKey(roomId), queue));
 }
 
 /**

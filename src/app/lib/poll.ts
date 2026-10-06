@@ -17,7 +17,8 @@ import type { AckId } from "@/app/lib/delivery-pipeline";
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
-import { listLocalKeys, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
+import { listLocalKeys, readLocalList, placeLocal, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
+import { areaStampMs, isAcceptableAreaStamp, isAreaStampNewer } from "@/app/lib/area-stamp";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 
@@ -54,7 +55,16 @@ export interface Poll {
 }
 
 export const POLL_KEY = localKey("aregoland_polls", { travels: "pot", pot: "poll" });
+/** Deckel; gekürzt wird zuerst bei gelöschten Abstimmungen (2950c). */
 const POLL_CAP = 200;
+/** Gelöschte Abstimmungen, die so alt sind, fallen weg (2950c). */
+const TOMBSTONE_KEEP_MS = 60 * 24 * 60 * 60 * 1000;
+/** Grenzen am Draht (2950c). */
+const QUESTION_MAX = 500;
+const OPTION_MAX = 200;
+const OPTIONS_MAX = 50;
+const NAME_MAX = 200;
+const ID_MAX = 128;
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
@@ -65,7 +75,6 @@ const pendingKey = localKeyFamily(PENDING_PREFIX, {
   stays: "transport",
   why: "Warteschlange je Leitung für Umfrage-Pakete an Mitglieder.",
 });
-const PENDING_CAP_PER_ROOM = 40;
 /** Topf am Daten-Verteiler — der Weg auf meine EIGENEN Geraete (1655). */
 const POT_POLL = definePot<Poll>("poll");
 
@@ -81,9 +90,37 @@ function readAll(): Poll[] {
   return readLocalList<Poll>(POLL_KEY);
 }
 
-/** Ablegen — `false` heisst, die Abstimmungen liegen NICHT so da (1409g). */
+/**
+ * Hat dieses Gerät den Stand übernommen? (Muster 1889x, `pocket-money.ts`.)
+ * Ein Stand auf dem Nachhol-Brett ist DA — `readLocalList` liest ihn — und muss
+ * darum auch an die Gruppe gehen; nur `nowhere` heißt „nicht übernommen" (2950c).
+ */
+function heldOnDevice(placement: LocalPlacement): boolean {
+  return placement !== "nowhere";
+}
+
+/**
+ * Auf den Deckel kürzen (2950c): alte gelöschte Abstimmungen fallen weg, dann
+ * die übrigen gelöschten (älteste zuerst), erst danach die ältesten.
+ */
+function trimToCap(polls: Poll[]): Poll[] {
+  const cutoff = Date.now() - TOMBSTONE_KEEP_MS;
+  let rest = polls.filter((p) => !(p?.deleted && areaStampMs(p.deletedAt) < cutoff));
+  if (rest.length <= POLL_CAP) return rest;
+  const marks = rest.filter((p) => p?.deleted).sort((a, b) => areaStampMs(a.deletedAt) - areaStampMs(b.deletedAt));
+  const dropMarks = new Set(marks.slice(0, rest.length - POLL_CAP));
+  rest = rest.filter((p) => !dropMarks.has(p));
+  return rest.slice(-POLL_CAP);
+}
+
+/** Ablegen — `false` heisst, die Abstimmungen liegen NIRGENDS (1409g, 1889x). */
 function writeAll(polls: Poll[]): boolean {
-  return writeLocal(POLL_KEY, JSON.stringify(polls.slice(-POLL_CAP)));
+  return heldOnDevice(placeLocal(POLL_KEY, JSON.stringify(trimToCap(polls))));
+}
+
+/** Dasselbe Konto? Gleiche Kennung oder belegt zusammengehörig. */
+function sameAccount(a: string, b: string): boolean {
+  return !!a && !!b && (a === b || isSenderAccountProven(a, b));
 }
 
 function rid(prefix: string): string {
@@ -140,6 +177,8 @@ export function createPoll(
     updatedAt: now,
   };
   const all = readAll();
+  // Über dem Deckel wird nichts still verdrängt (2950c).
+  if (all.filter((p) => !p?.deleted).length >= POLL_CAP) return null;
   all.push(poll);
   if (!writeAll(all)) return null;
   notify();
@@ -205,8 +244,15 @@ export function myPollChoice(poll: Poll, myDeviceId: string): string[] {
 function sanitizeOptions(options: unknown): PollOption[] {
   if (!Array.isArray(options)) return [];
   const out: PollOption[] = [];
+  const seen = new Set<string>();
   for (const o of options) {
-    if (o && typeof o.id === "string" && typeof o.label === "string") out.push({ id: o.id, label: o.label });
+    // Eindeutige, begrenzte Options-Ids (2950c): eine doppelte Id zählte sonst
+    // eine Stimme zweimal.
+    if (o && typeof o.id === "string" && o.id && o.id.length <= ID_MAX && !seen.has(o.id) && typeof o.label === "string") {
+      seen.add(o.id);
+      out.push({ id: o.id, label: o.label.slice(0, OPTION_MAX) });
+      if (out.length >= OPTIONS_MAX) break;
+    }
   }
   return out;
 }
@@ -215,10 +261,10 @@ function sanitizeVotes(votes: unknown): PollVote[] {
   if (!Array.isArray(votes)) return [];
   const out: PollVote[] = [];
   for (const v of votes) {
-    if (v && typeof v.voterDeviceId === "string" && typeof v.updatedAt === "string" && Array.isArray(v.optionIds)) {
+    if (v && typeof v.voterDeviceId === "string" && v.voterDeviceId && isAcceptableAreaStamp(v.updatedAt) && Array.isArray(v.optionIds)) {
       out.push({
         voterDeviceId: v.voterDeviceId,
-        voterName: typeof v.voterName === "string" ? v.voterName : "",
+        voterName: typeof v.voterName === "string" ? v.voterName.slice(0, NAME_MAX) : "",
         optionIds: v.optionIds.filter((x: unknown) => typeof x === "string"),
         updatedAt: v.updatedAt,
       });
@@ -228,72 +274,130 @@ function sanitizeVotes(votes: unknown): PollVote[] {
 }
 
 /**
+ * Eine Stimme in die Regeln DIESER Abstimmung bringen (2950c): nur Options-Ids,
+ * die es gibt, jede einmal, bei Einzelwahl höchstens eine. `null` = die Stimme
+ * kam nach der Frist und zählt nicht.
+ */
+function fitVote(v: PollVote, poll: Pick<Poll, "options" | "multi" | "deadline">): PollVote | null {
+  const deadline = poll.deadline ? Date.parse(poll.deadline) : NaN;
+  if (Number.isFinite(deadline) && areaStampMs(v.updatedAt) > deadline) return null;
+  const valid = new Set(poll.options.map((o) => o.id));
+  const picks = [...new Set(v.optionIds.filter((id) => valid.has(id)))];
+  return { ...v, optionIds: poll.multi ? picks : picks.slice(0, 1) };
+}
+
+/**
  * Der reine MERGE — Meta per LWW (Ersteller-Autorität), Stimmen PRO WÄHLER per
  * LWW (Union). Herausgelöst (1655), damit der Weg vom Kontakt und der Weg vom
  * eigenen Gerät dieselbe Zusammenführung benutzen.
+ *
+ * `sender` (2950c) ist der belegte Absender, wenn der Stand von einem MITGLIED
+ * kommt (`undefined` = vom eigenen Gerät über den Verteiler). Dann gilt:
+ *  * eine NEUE Abstimmung nur, wenn der Absender ihr Ersteller ist (Konto);
+ *  * Frage/Optionen/Frist/Löschen nur vom Ersteller (Konto);
+ *  * Stimmen nur die des Absenders selbst — die mitgereisten Stimmen anderer
+ *    bringt jeder Wähler selbst, sonst ließen sie sich fälschen;
+ *  * keine Abstimmung wechselt über die gleiche Kennung die Gruppe.
+ * Für alle Wege: Stempel gültig und nicht zu weit voraus, Stimmen nach der Frist
+ * zählen nicht, Einzelwahl hat höchstens eine Option, nur bekannte Option-Ids.
  *
  * **Warum das gerade hier zählt:** ein reines „neuester Stempel gewinnt" über
  * die ganze Abstimmung würde beim Zusammenführen zweier Geräte eine STIMME
  * wegwerfen. Die Union nach `voterDeviceId` unten tut das nicht — und weil der
  * Geräte-Weg denselben Merge benutzt, gilt das dort genauso wie beim Mitglied.
  */
-function mergeIncomingPoll(incoming: Poll): boolean {
+function mergeIncomingPoll(incoming: Poll, sender?: string): boolean {
   if (!incoming || typeof incoming.id !== "string" || typeof incoming.groupId !== "string") return false;
+  if (!incoming.id || incoming.id.length > ID_MAX || !incoming.groupId) return false;
+  if (!isAcceptableAreaStamp(incoming.updatedAt)) return false;
   const clean: Poll = {
     id: incoming.id,
     groupId: incoming.groupId,
-    question: typeof incoming.question === "string" ? incoming.question : "—",
+    question: typeof incoming.question === "string" ? incoming.question.slice(0, QUESTION_MAX) : "—",
     options: sanitizeOptions(incoming.options),
     multi: incoming.multi === true,
-    deadline: typeof incoming.deadline === "string" ? incoming.deadline : undefined,
+    deadline: typeof incoming.deadline === "string" && Number.isFinite(Date.parse(incoming.deadline)) ? incoming.deadline : undefined,
     votes: sanitizeVotes(incoming.votes),
     createdBy: typeof incoming.createdBy === "string" ? incoming.createdBy : "",
-    createdAt: typeof incoming.createdAt === "string" ? incoming.createdAt : new Date().toISOString(),
-    updatedAt: typeof incoming.updatedAt === "string" ? incoming.updatedAt : "",
-    deleted: incoming.deleted === true ? true : undefined,
-    deletedAt: typeof incoming.deletedAt === "string" ? incoming.deletedAt : undefined,
+    createdAt: isAcceptableAreaStamp(incoming.createdAt) ? incoming.createdAt : incoming.updatedAt,
+    updatedAt: incoming.updatedAt,
+    deleted: incoming.deleted === true && isAcceptableAreaStamp(incoming.deletedAt) ? true : undefined,
+    deletedAt: incoming.deleted === true && isAcceptableAreaStamp(incoming.deletedAt) ? incoming.deletedAt : undefined,
   };
+  const fromMember = sender !== undefined;
+  // Ein Mitglied bringt nur seine EIGENE Stimme mit (2950c).
+  const ownVote = (v: PollVote) => !fromMember || sameAccount(v.voterDeviceId, sender);
   const all = readAll();
   const idx = all.findIndex((p) => p.id === clean.id);
   if (idx < 0) {
-    all.push(clean);
+    if (fromMember && !sameAccount(clean.createdBy, sender)) return false;
+    const votes = clean.votes.filter(ownVote).map((v) => fitVote(v, clean)).filter((v): v is PollVote => !!v);
+    all.push({ ...clean, votes });
     if (!writeAll(all)) return false; // nicht abgelegt ⇒ nicht uebernommen
     notify();
     return true;
   }
   const local = all[idx];
+  if (fromMember && local.groupId !== clean.groupId) return false;
+  // Ersteller-Autorität (2950c): Meta und Löschen nur vom Konto des Erstellers.
+  const byCreator = !fromMember || (sameAccount(local.createdBy, sender) && sameAccount(local.createdBy, clean.createdBy));
   // Meta (Frage/Optionen/Frist/Mehrfachwahl) per LWW über updatedAt.
-  const metaNewer = (clean.updatedAt ?? "") > (local.updatedAt ?? "");
+  const metaNewer = byCreator && isAreaStampNewer(clean.updatedAt, local.updatedAt);
   const question = metaNewer ? clean.question : local.question;
   const options = metaNewer ? clean.options : local.options;
   const multi = metaNewer ? clean.multi : local.multi;
   const deadline = metaNewer ? clean.deadline : local.deadline;
   const updatedAt = metaNewer ? clean.updatedAt : local.updatedAt;
   // Löschen per LWW über deletedAt.
-  const localDel = local.deletedAt ?? "";
-  const incDel = clean.deletedAt ?? "";
-  const deleted = incDel > localDel ? clean.deleted : local.deleted;
-  const deletedAt = incDel > localDel ? clean.deletedAt : local.deletedAt;
+  const delNewer = byCreator && isAreaStampNewer(clean.deletedAt, local.deletedAt);
+  const deleted = delNewer ? clean.deleted : local.deleted;
+  const deletedAt = delNewer ? clean.deletedAt : local.deletedAt;
   // Stimmen: Union nach voterDeviceId, je Wähler LWW über updatedAt.
   const byVoter = new Map<string, PollVote>();
   for (const v of local.votes) byVoter.set(v.voterDeviceId, v);
   for (const v of clean.votes) {
+    if (!ownVote(v)) continue;
     const cur = byVoter.get(v.voterDeviceId);
-    if (!cur || (v.updatedAt ?? "") > (cur.updatedAt ?? "")) byVoter.set(v.voterDeviceId, v);
+    if (!cur || isAreaStampNewer(v.updatedAt, cur.updatedAt)) byVoter.set(v.voterDeviceId, v);
   }
-  all[idx] = { ...local, question, options, multi, deadline, updatedAt, deleted, deletedAt, votes: Array.from(byVoter.values()) };
+  const meta = { options, multi, deadline };
+  const votes = Array.from(byVoter.values()).map((v) => fitVote(v, meta)).filter((v): v is PollVote => !!v);
+  all[idx] = { ...local, question, options, multi, deadline, updatedAt, deleted, deletedAt, votes };
   if (!writeAll(all)) return false; // nicht abgelegt ⇒ nicht uebernommen
   notify();
   return true;
 }
 
 /**
- * Eingehende Abstimmung eines MITGLIEDS übernehmen. Die Absender-/Mitglieds-
- * Bindung prüft der Aufrufer (use-p2p-handlers). Liefert true, wenn etwas
- * übernommen wurde.
+ * Can `sender` NEVER place this poll? (2950c) — a known id from another group.
+ * Sending it again changes nothing; the receipt says so.
  */
-export function applyReceivedPoll(incoming: Poll): boolean {
-  if (!mergeIncomingPoll(incoming)) return false;
+export function isPollRefused(incoming: Poll, sender: string): boolean {
+  void sender;
+  const local = readAll().find((p) => p.id === incoming?.id);
+  return !!local && local.groupId !== incoming.groupId;
+}
+
+/**
+ * A poll this device does not hold yet, sent by someone who is not its creator
+ * (2950x) — a vote that overtook the poll, or the poll still waits for „Annehmen"
+ * here. Not taken now, but NOT refused: once the creator's poll is stored, the
+ * same packet places (the sender's ledger sends it again).
+ */
+export function pollWaitsForCreator(incoming: Poll, sender: string): boolean {
+  if (readAll().some((p) => p.id === incoming?.id)) return false;
+  return !sameAccount(typeof incoming?.createdBy === "string" ? incoming.createdBy : "", sender);
+}
+
+/**
+ * Eingehende Abstimmung eines MITGLIEDS übernehmen. Die Leitungs-/Mitglieds-
+ * Bindung prüft der Aufrufer (use-p2p-handlers); `senderDeviceId` ist der dort
+ * belegte Absender, an ihm hängen Ersteller- und Wähler-Rechte (2950c).
+ * Liefert true, wenn etwas übernommen wurde.
+ */
+export function applyReceivedPoll(incoming: Poll, senderDeviceId: string): boolean {
+  if (!senderDeviceId) return false;
+  if (!mergeIncomingPoll(incoming, senderDeviceId)) return false;
   // Auch eine FREMDE Abstimmung geht an meine anderen Geräte weiter (Muster
   // `applyReceivedMoment`) — gespiegelt wird der zusammengeführte Stand, nicht
   // das eingegangene Paket: sonst verlöre das Zweitgerät meine eigene Stimme.
@@ -336,8 +440,14 @@ export function loadPollPending(roomId: string): Poll[] {
   return readLocalList<Poll>(PENDING_PREFIX + roomId);
 }
 
+/**
+ * Die Warteschlange einer Leitung ablegen. Kein eigener Deckel mehr (2950c):
+ * bis dahin fiel bei 40 still die älteste wartende Abstimmung heraus. Die
+ * Schlange hält je Abstimmung nur den neuesten Stand, ist also durch den Deckel
+ * der Abstimmungen begrenzt.
+ */
 export function writePollPending(roomId: string, items: Poll[]): boolean {
-  const stored = writeLocalList(pendingKey(roomId), items.slice(-PENDING_CAP_PER_ROOM));
+  const stored = heldOnDevice(placeLocalList(pendingKey(roomId), items));
   announceCirclePending();
   return stored;
 }
@@ -383,8 +493,8 @@ export function removeGroupPollsLocal(groupId: string): void {
   const all = readAll();
   const gone = all.filter((p) => p.groupId === groupId);
   const rest = all.filter((p) => p.groupId !== groupId);
-  if (rest.length !== all.length) {
-    writeAll(rest);
+  // Nicht abgelegt ⇒ die Abstimmungen stehen noch (2950c): keine Lösch-Notiz.
+  if (rest.length !== all.length && writeAll(rest)) {
     notify();
     // Lösch-Notiz an meine EIGENEN Geräte (Muster `removeGroupMomentsLocal`):
     // ohne sie böte ein Schwestergerät, das die Räumung noch nicht kennt, seinen
@@ -415,7 +525,7 @@ export function moveGroupPollsLocal(from: string, to: string): number {
   let n = 0;
   const next = all.map((p) => (p?.groupId === from ? (n++, { ...p, groupId: to }) : p));
   if (n === 0) return 0;
-  writeAll(next);
+  if (!writeAll(next)) return 0; // nicht abgelegt ⇒ nicht umgezogen (2950c)
   notify();
   if (!applyingSynced) for (const p of next) { if (p?.groupId === to) mirrorPoll(p); }
   return n;

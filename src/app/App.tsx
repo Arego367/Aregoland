@@ -134,7 +134,7 @@ import i18n from "@/i18n/i18n";
 import { groupMembershipEnded } from "@/app/lib/group-membership-ended";
 
 import {
-  loadGroupMembers, loadGroupMeta, isGroupId, groupWireMeta, refreshOwnFounderProof,
+  loadGroupMembers, loadGroupMeta, isGroupId, groupWireMeta, refreshOwnFounderProof, type GroupMeta,
 } from "@/app/lib/menschen-group-members";
 import { type MenschenEntry } from "@/app/lib/menschen";
 import { runMenschenMigrationOnce } from "@/app/lib/menschen-migration";
@@ -161,6 +161,7 @@ import { forgetContactSend } from "@/app/lib/contact-delivery";
 import { markMissedCallsSeen, buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
 import { purgeSafeSpaceGroups } from "@/app/lib/safe-space";
 import { removeGroupForMe } from "@/app/lib/group-teardown";
+import { buildOwnerHandover, defaultSuccessor, groupOwnership } from "@/app/lib/group-ownership";
 import { groupInviteStatus, noteGroupInviteResult } from "@/app/lib/group-invite-status";
 import {
   migrateGroupsToBoundIds,
@@ -2110,6 +2111,25 @@ export default function App() {
     return fanoutToMembers({ deviceId: me.deviceId, displayName: ownShareableName() }, groupId, partial, (evt, recipients) => dispatchGroupEvent(me, evt, recipients));
   }, [identity, dispatchGroupEvent]);
 
+  // The owner changed the group's name or picture — in the group profile or in
+  // „Gruppe verwalten" (2950s). The chat row follows, the members get
+  // `meta_updated`; an empty avatar is the removal (`group-avatar.ts`).
+  const publishGroupMeta = useCallback((meta: GroupMeta) => {
+    const persisted = loadPersistedChats().find((c) => c.id === meta.id);
+    if (persisted) {
+      savePersistedChat({
+        ...persisted,
+        name: meta.name,
+        avatarUrl: meta.avatar ?? persisted.avatarUrl,
+      });
+      setChatListVersion((v) => v + 1);
+    }
+    void sendGroupEventToMembers(meta.id, {
+      action: 'meta_updated',
+      groupMeta: { name: meta.name, avatar: meta.avatar },
+    });
+  }, [sendGroupEventToMembers]);
+
   // 541a: Beim Anlegen einer Gruppe den Mitgliedern eine Einladung zustellen
   // (P2P, eiserne Regel — nichts liegt auf dem Server). Die Einladung trägt die
   // vollständige Gruppen-Meta + Mitgliederliste, sodass der Empfänger seinen
@@ -2883,7 +2903,7 @@ export default function App() {
       purgeSafeSpaceGroups();
       // Familien-Rückbau (Aras 1039b): bestehende Familien-Gruppen sind ab jetzt
       // ganz normale Gruppen — System-Marke weg, Mitglieder/Verlauf/Momente
-      // bleiben. Läuft bei jedem Start, findet nach dem ersten Mal nichts mehr.
+      // bleiben. Läuft einmal je Gerät (Merker, 2950h), danach kehrt er sofort um.
       migrateFamilyGroupsToNormalGroups(
         identity.deviceId,
         // Die Sende-Fassung: die Liste geht als `group_announce` hinaus (0.1.60).
@@ -4579,29 +4599,17 @@ export default function App() {
                 member,
               });
             }}
-            onMemberRemoved={(deviceId) => {
+            onMemberRemoved={(deviceId, ownerHandover) => {
               const me = identity;
               const isSelf = !!me && deviceId === me.deviceId;
               void sendGroupEventToMembers(groupProfileData.groupId, {
                 action: isSelf ? 'left' : 'member_removed',
                 memberDeviceId: deviceId,
+                // 2950n: the owner's leave carries her signed handover (card 11.41).
+                ...(isSelf && ownerHandover ? { ownerHandover } : {}),
               });
             }}
-            onMetaUpdated={(meta) => {
-              const persisted = loadPersistedChats().find((c) => c.id === meta.id);
-              if (persisted) {
-                savePersistedChat({
-                  ...persisted,
-                  name: meta.name,
-                  avatarUrl: meta.avatar ?? persisted.avatarUrl,
-                });
-                setChatListVersion((v) => v + 1);
-              }
-              void sendGroupEventToMembers(meta.id, {
-                action: 'meta_updated',
-                groupMeta: { name: meta.name, avatar: meta.avatar },
-              });
-            }}
+            onMetaUpdated={publishGroupMeta}
           />
         )}
         {screenOpen && currentScreen === "family" && (
@@ -4721,17 +4729,33 @@ export default function App() {
             initialOpenGroupId={kreisInitialOpenGroupId}
             onInitialOpenGroupConsumed={() => setKreisInitialOpenGroupId(null)}
             onStartGroupCall={startGroupCall}
+            onGroupMetaUpdated={publishGroupMeta}
             onRemoveGroup={(groupId) => {
               // Derselbe Weg wie „Gruppe verlassen" im Gruppen-Profil (4.15):
               // erst das `left`-Event an die verbleibenden Mitglieder (es baut
               // seine Empfänger aus der Mitglieder-Liste, die gleich fällt),
               // dann die eine Aufräum-Stelle (11.26).
-              removeGroupForMe(groupId, () => {
+              // 2950n: the owner who removes a group others are still in hands
+              // it over first — here without a pick, so to the default successor
+              // (longest in, adults first; card 11.41). Signed BEFORE the
+              // teardown, which takes meta and members away. If it cannot be
+              // signed, the group goes as before: without an owner.
+              void (async () => {
                 const me = identity ?? loadIdentity();
-                if (!me) return;
-                void sendGroupEventToMembers(groupId, { action: 'left', memberDeviceId: me.deviceId });
-              });
-              setChatListVersion((v) => v + 1);
+                let ownerHandover: Awaited<ReturnType<typeof buildOwnerHandover>> = null;
+                if (me && (await groupOwnership(groupId, me.deviceId)).mine) {
+                  const next = defaultSuccessor(groupId, me.deviceId);
+                  if (next) ownerHandover = await buildOwnerHandover(groupId, me.deviceId, next.deviceId).catch(() => null);
+                }
+                removeGroupForMe(groupId, () => {
+                  if (!me) return;
+                  void sendGroupEventToMembers(groupId, {
+                    action: 'left', memberDeviceId: me.deviceId,
+                    ...(ownerHandover ? { ownerHandover } : {}),
+                  });
+                });
+                setChatListVersion((v) => v + 1);
+              })();
             }}
             onBack={() => setCurrentScreen("dashboard")}
             onOpenProfile={() => navigateTo("profile")}

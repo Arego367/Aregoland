@@ -112,6 +112,10 @@ const warmeIds = () => loadMoments().map((m) => m.id);
  */
 const BASIS = Date.parse("2026-01-01T00:00:00.000Z");
 async function lege(n, ab = 0, basis = BASIS) {
+  // 2950d: angenommen wird nur, was an MICH geht und von jemandem kommt, den
+  // ich kenne — also bin ich `me-1`, und Mama ist ein Kontakt.
+  if (!store.has("aregoland_identity")) store.set("aregoland_identity", JSON.stringify({ deviceId: "me-1", displayName: "Ich" }));
+  if (!store.has("aregoland_contacts")) store.set("aregoland_contacts", JSON.stringify([{ deviceId: "peer-a", name: "Mama" }]));
   for (let i = ab; i < ab + n; i++) {
     const at = new Date(basis + i * 60_000).toISOString();
     await applyReceivedMoment({
@@ -197,11 +201,19 @@ console.log("── 1b) Ein Stempel von der Gegenstelle ist eine Behauptung (S13
   // ginge nie hoch, waehrend der Lauf daneben gruen weiterlaeuft (P16).
   store.clear();
   idb.reset();
-  await applyReceivedMoment({
+  store.set("aregoland_identity", JSON.stringify({ deviceId: "me-1", displayName: "Ich" }));
+  store.set("aregoland_contacts", JSON.stringify([{ deviceId: "peer-a", name: "Mama" }]));
+  const kaputt = {
     id: "moment-kaputt", authorDeviceId: "peer-a", authorName: "Mama", text: "Stempel kaputt",
     createdAt: "2020-01-01T00:00:00.000Z", updatedAt: "gar-kein-datum",
     recipients: [{ deviceId: "me-1", name: "Ich" }],
-  }, "peer-a");
+  };
+  // 2950d: an der Tür kommt so ein Stempel nicht mehr durch …
+  expect("ein empfangener Moment ohne lesbaren Stempel wird abgewiesen",
+    await applyReceivedMoment(kaputt, "peer-a"), false);
+  // … aber ein Bestand von VOR der Schranke kann ihn tragen — der Umzug muss
+  // damit umgehen. Darum liegt er hier direkt im Feed.
+  localStorage.setItem("aregoland_moments", JSON.stringify([kaputt]));
   ballast(CAP, 1, Date.now() + 60_000);
   await drainMomentOverflow();
   expect("der Moment mit kaputtem Stempel ist umgezogen", await kalteIds(), ["moment-kaputt"]);

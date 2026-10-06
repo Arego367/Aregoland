@@ -15,6 +15,9 @@
 //     Allowlist mit sich selbst → wird ignoriert → not_invited.
 //  5. Frischer group-Raum OHNE Allowlist → space_call_error: allowlist_required.
 //  6. Ersteller OHNE Signatur → space_call_error: ownership_required.
+//  4b. Kick (2950g): der Moderator wirft das Mitglied hinaus → es bekommt
+//     space_call_kicked und darf demselben Call NICHT wieder beitreten
+//     (not_invited) — der Kick nimmt es auch aus der Allowlist.
 //  7. Call-Ende (alle Sockets zu) → Raum-Objekt weg; ein neuer Erst-Joiner
 //     erstellt mit frischer Liste einen NEUEN Call (alte Raum-Id ist wertlos).
 //
@@ -185,6 +188,21 @@ async function run() {
       const err = log.find(m => m.type === 'space_call_error');
       assertTrue(!!err, 'space_call_error erwartet');
       assertEq(err.error, 'not_invited', 'error');
+    });
+
+    // ── 4b. Kick nimmt das Gerät aus der Allowlist (2950g) ───────────────────
+    await check('Kick → space_call_kicked; Wieder-Beitritt → not_invited', async () => {
+      const [creatorWs, memberWs] = openSockets;
+      const memberLog = [];
+      memberWs.on('message', (raw) => { try { memberLog.push(JSON.parse(raw.toString())); } catch {} });
+      creatorWs.send(JSON.stringify({ type: 'space_call_kick', spaceId: callSpaceId, targetId: member.deviceId }));
+      await new Promise((r) => setTimeout(r, 400));
+      assertTrue(memberLog.some(m => m.type === 'space_call_kicked' && m.targetId === member.deviceId), 'space_call_kicked erwartet');
+      const { log } = await joinGroupCall(callSpaceId, member, { signed: true });
+      const err = log.find(m => m.type === 'space_call_error');
+      assertTrue(!!err, 'space_call_error erwartet');
+      assertEq(err.error, 'not_invited', 'error');
+      assertTrue(!log.some(m => m.type === 'space_call_joined'), 'kein Wieder-Beitritt erwartet');
     });
 
     // ── 5. Frischer Raum ohne Allowlist → allowlist_required ─────────────────

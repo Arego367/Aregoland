@@ -80,6 +80,8 @@ const DECLINED_KEY = localKey("aregoland_declined_shares", {
 });
 /** Deckel der Ablehn-Notizen (FIFO); alte Notizen laufen aus, ein viel späterer Re-Share kommt wieder durch. */
 const DECLINED_CAP = 500;
+/** 2950d: eine Notiz unter den jüngsten so vielen wird beim Treffer nicht umgeschrieben. */
+const DECLINED_REFRESH_TAIL = 50;
 
 export const PENDING_SHARES_EVENT = "aregoland-pending-shares-changed";
 /** Ein neu geparktes Share (für die Sofort-Einblendung als Toast mit Zulassen/Ablehnen). */
@@ -93,7 +95,7 @@ interface ShareHandler {
    * 1988: also runs when `reconcilePendingShares` clears a prompt, with nobody
    * tapping anything — so nothing only a person may trigger; that goes in `onAccept`.
    */
-  apply: (payload: unknown) => void;
+  apply: (payload: unknown, share: PendingShare) => void;
   /**
    * 1988: optional feature action run ONLY on a tap of „Annehmen" (after `apply`),
    * never on a reconcile. The calendar sends its acceptance to the organizer here —
@@ -201,8 +203,21 @@ function loadDeclined(): string[] {
   return readLocalList<string>(DECLINED_KEY);
 }
 
+/**
+ * Wurde das schon abgelehnt? Ein Treffer FRISCHT die Notiz auf (2950d): sie
+ * rückt ans Ende des Deckels. Vorher lief eine Ablehnung nach 500 weiteren
+ * einfach aus — auch die gegen einen Absender, der dieselbe Freigabe immer
+ * wieder schickt, und der stand dann wieder als Abfrage da. Jetzt läuft nur
+ * aus, was niemand mehr anbietet.
+ */
 function hasDeclined(id: string): boolean {
-  return loadDeclined().includes(id);
+  const list = loadDeclined();
+  const at = list.indexOf(id);
+  if (at < 0) return false;
+  // Nur umschreiben, wenn die Notiz im älteren Teil liegt — ein Absender, der
+  // im Sekundentakt nachschickt, löst keinen Schreibvorgang je Paket aus.
+  if (at < list.length - DECLINED_REFRESH_TAIL) addDeclined(id);
+  return true;
 }
 
 function addDeclined(id: string): void {
@@ -386,13 +401,22 @@ export function pendingShareText(
 }
 
 /** „Annehmen" — übernimmt das Geteilte und räumt die Abfrage weg. */
-export function acceptPendingShare(id: string): void {
+export function acceptPendingShare(id: string): boolean {
   const share = getPendingShare(id);
-  if (!share) return;
+  if (!share) return false;
   const handler = handlers.get(share.kind);
-  handler?.apply(share.payload);
-  handler?.onAccept?.(share.payload);
+  // 2950d: ohne Handler (Modul noch nicht geladen) wurde die Abfrage bis dahin
+  // weggeräumt, ohne dass irgendetwas übernommen war — das Geteilte war still
+  // verloren. Jetzt bleibt sie stehen; dasselbe, wenn das Übernehmen wirft.
+  if (!handler) return false;
+  try {
+    handler.apply(share.payload, share);
+  } catch {
+    return false;
+  }
+  try { handler.onAccept?.(share.payload); } catch { /* übernommen ist es; die Rückmeldung holt der Absender nach */ }
   removePendingShare(id);
+  return true;
 }
 
 /** „Ablehnen" — verwirft + merkt die Ablehnung (Re-Announce prompt nicht erneut).
@@ -422,7 +446,7 @@ export function reconcilePendingShares(): void {
   for (const s of list) {
     const handler = handlers.get(s.kind);
     if (handler && handler.isKnown(s.payload)) {
-      handler.apply(s.payload);
+      handler.apply(s.payload, s);
       changed = true;
     } else {
       keep.push(s);

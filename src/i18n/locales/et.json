@@ -4251,19 +4251,16 @@
     "leaveGroupDesc": "Pärast seda ei saa sa selles grupis enam sõnumeid näha ega kirjutada. Grupp jääb teistele alles.",
     "settings": "Seaded",
     "you": "Sina",
-    "avatarSoon": "Pildi muutmine — tuleb peagi.",
     "searchContacts": "Otsi kontakti…",
     "noContacts": "Sul pole veel ühtegi kontakti.",
     "noPickResults": "Sobivaid kontakte ei leitud.",
     "role": {
       "owner": "Asutaja",
-      "admin": "Admin",
       "member": "Liige"
     },
     "memberTitle": "Liige",
     "aregolandId": "AL-ID",
-    "openChatBtn": "Ava vestlus",
-    "safeSpaceInfo": "Kaitstud tuba: siin on ainult laps ja tema eestkostjad. Liikmed järgivad seost ega ole muudetavad."
+    "openChatBtn": "Ava vestlus"
   },
   "childLock": {
     "addContactTitle": "Kaitstud konto",

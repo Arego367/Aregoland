@@ -53,9 +53,9 @@ import { receiptIsDue, settleReceipt, settleStoredReceipt, vouchedIdOf, VOUCHED_
 import { findContactByDevice } from '@/app/lib/contact-device-rosters';
 import type { HistoryVerdict } from '@/app/lib/chats';
 import { getSignalingMux, type SignalingMux, type MuxRoomHandlers } from '@/app/lib/signaling-mux';
-import { shouldDropFromUnknown, shouldDropIncomingFrom } from '@/app/lib/menschen-unknown';
-import { isMemberOfAnyGroup, isGroupTraffic } from '@/app/lib/menschen-group-members';
-import { absorbGroupActorProof, groupPacketJson } from '@/app/lib/group-actor-proof';
+import { isUnknownSender, shouldDropFromUnknown, shouldDropIncomingFrom } from '@/app/lib/menschen-unknown';
+import { isVouchedGroupCoMember, isGroupTraffic } from '@/app/lib/menschen-group-members';
+import { absorbGroupActorProof, groupPacketJson, isProvenKinship } from '@/app/lib/group-actor-proof';
 import { loadIdentity } from '@/app/auth/identity';
 import { admitSendRoom, sendRoomKind, type SendRoom } from '@/app/lib/send-room';
 // Nur der Typ — ein Wert-Import waere ein Kreis (die Tuer fuehrt ueber die Sonde
@@ -328,6 +328,15 @@ export interface P2PGroupEvent {
   members?: Array<{ deviceId: string; displayName: ShareableName; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
   /** Bei `member_removed` / `left` */
   memberDeviceId?: string;
+  /**
+   * 2950n: on the `left` of the OWNER — the signed owner handover chain
+   * (`group-owner-handover.ts`). Unchecked sender text until
+   * `adoptOwnerHandover` holds it against the anchor (bound id) or the owner in
+   * the receiver's own mirror (old kind); hence `unknown`. An app version
+   * without it ignores the field and the group stays without an owner there,
+   * as before.
+   */
+  ownerHandover?: unknown;
   /**
    * Bei `group_announce` (1414): die Kennung, unter der DIESE Gruppe vorher
    * lief — die Einladung ist dann ein UMZUG, kein neuer Kreis. Der Empfänger
@@ -5536,7 +5545,12 @@ export class P2PManager {
           if (peerId) {
             if (isBlocked(peerId)) return;
             if (shouldDropFromUnknown(peerId)) {
-              if (isMemberOfAnyGroup(peerId)) dropUnknownNonGroup = true;
+              // 2950e: only a roster vouched by a group owner I know myself —
+              // not any list a member put into my mirror.
+              if (isVouchedGroupCoMember(peerId, {
+                isMine: (id) => isProvenKinship(id, me.deviceId),
+                isKnown: (id) => !isUnknownSender(id),
+              })) dropUnknownNonGroup = true;
               else return;
             }
           }

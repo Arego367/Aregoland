@@ -1009,6 +1009,12 @@ export interface PendingChildGroupJoinRequest {
   members: PendingChildGroupJoinMember[];
   /** All members without the child, even those not listed by name. */
   memberCount: number;
+  /**
+   * 2950e: digest of the roster the child holds (`groupJoinRosterDigest`) —
+   * the guardian's yes is signed over it, so it never takes in another list.
+   * Absent on a request from an app before 2950.
+   */
+  rosterDigest?: string;
   /** Arrival time (Unix ms). */
   requestedAt: number;
   /**
@@ -1065,6 +1071,7 @@ export function addPendingChildGroupJoinRequest(
     requestedAt: req.requestedAt ?? Date.now(),
     childId: req.childId,
     groupId: req.groupId,
+    ...(typeof req.rosterDigest === "string" && /^[0-9a-f]{64}$/.test(req.rosterDigest) ? { rosterDigest: req.rosterDigest } : {}),
     groupName: req.groupName,
     inviterId: req.inviterId,
     inviterName: req.inviterName,
@@ -1109,6 +1116,8 @@ export function requestGroupJoinApproval(req: {
   inviterId: string;
   inviterName: ShareableName;
   members: ReadonlyArray<{ deviceId: string; displayName?: ShareableName }>;
+  /** 2950e: what the guardian's yes will be bound to (`groupJoinRosterDigest`). */
+  rosterDigest: string;
 }): boolean {
   const members = req.members.slice(0, MAX_GROUP_MEMBERS_SHOWN).map((m) => ({
     device_id: cap(m.deviceId, MAX_ID_LEN),
@@ -1124,6 +1133,7 @@ export function requestGroupJoinApproval(req: {
     // Gruppe wissen muss, und sie schrumpft nicht mit der Namensliste.
     member_count: req.members.length,
     members: members.slice(0, n),
+    roster_digest: req.rosterDigest,
   });
   // 2025: SO VIELE NAMEN, WIE IN DEN UMSCHLAG PASSEN — und der Umschlag wird
   // gefragt, nicht geschätzt. Namen sind hier das Nachgiebige: ohne sie

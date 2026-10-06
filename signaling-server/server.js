@@ -34587,6 +34587,10 @@ wss.on('connection', (ws, req) => {
       }
       // 2956: a removed guest loses his seat — no walking back in on the ring.
       if (call.guestSeats) call.guestSeats.delete(targetId);
+      // 2950g: a group call's allowlist loses the kicked device too — before, it
+      // rejoined the same `group:<callId>` at once and got the keys again. RAM
+      // only, dies with the call like the list itself.
+      call.allowedDeviceIds?.delete(targetId);
 
       // Allen verbleibenden Teilnehmern melden
       const kickMsg = JSON.stringify({

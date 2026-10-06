@@ -870,6 +870,8 @@ const empfangsBausteine = {
   loadIdentity, getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName, NO_NAME, isSenderAccountBound, isSenderAccountProven,
   isSenderProvenByActorProof, decideNotif,
   followGroupMove, mayAnnounceGroupMove,
+  // 2950n: the `left` of the owner takes the handover chain in.
+  adoptOwnerHandover: (await import("../src/app/lib/group-ownership.ts")).adoptOwnerHandover,
   // 1705: die Stelle, die eine nicht bestätigte Ankündigung merkt (Card 0.1.80).
   ...(await import("../src/app/lib/group-move-refused.ts")),
   // Die einzigen Attrappen: zwei React-Setzer. Sie entscheiden nichts, sie
@@ -886,6 +888,10 @@ const empfangsBausteine = {
   // 0.1.78: the invitation path asks whether I was taken out (toast on return).
   groupMembershipEnded: (await import("../src/app/lib/group-membership-ended.ts")).groupMembershipEnded,
   showAppToast: () => {}, i18n: { t: (k) => k },
+  // 2950s: the receiver checks a group picture and name from the wire.
+  ...(await import("../src/app/lib/group-avatar.ts")),
+  // 2950e: a group I was taken out of asks the admission question again.
+  ...(await import("../src/app/lib/group-membership-ended.ts")),
 };
 delete empfangsBausteine.default;
 const empfangeGruppenEreignis = new Function(

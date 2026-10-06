@@ -84,8 +84,9 @@ import {
   setGroupMoveFollowHook,
 } from "@/app/lib/menschen-group-members";
 import { deriveBoundGroupIdFor } from "@/app/lib/group-founder-binding";
-import { groupOwnership } from "@/app/lib/group-ownership";
+import { groupOwnership, namesForeignOwner } from "@/app/lib/group-ownership";
 import {
+  allGroupMoves,
   beginGroupMove,
   finishGroupMove,
   finishGroupMoveAnnounce,
@@ -171,6 +172,10 @@ export function moveGroupContentLocal(from: string, to: string): void {
   // Waisen und fielen der Räumung der alten Kennung zum Opfer. Bewusst nicht
   // abgewartet, wie beim Räumen: der Umzug darf nicht daran hängen, ob
   // IndexedDB gerade antwortet.
+  // 2950e: the later purge of the old id (`deleteAttachmentsForGroup(from)`)
+  // cannot overtake this move: both wait on the one cached `openDb()` promise
+  // and so open their readwrite transactions on the same store in call order,
+  // and IndexedDB runs overlapping readwrite transactions in creation order.
   void moveAttachmentsForGroup(from, to).catch(() => { /* best-effort */ });
 
   // Chat: Verlauf, Karte in der Liste, wartende Nachrichten und Dateien.
@@ -289,7 +294,15 @@ export function followGroupMove(from: string, to: string): void {
   if (!isGroupRoomId(from) || isBoundGroupId(from) || !isBoundGroupId(to)) return;
   // Schon gefolgt? Dann ist nichts mehr zu tun — aber das Buch wird trotzdem
   // geführt, damit der Riegel gegen die Wiederkehr der alten Kennung steht.
-  beginGroupMove(from, to);
+  // 2950e: the book may already send this id ELSEWHERE (an earlier move, own
+  // or followed). Then that move stands; following this one as well would
+  // split the group over two targets.
+  if (beginGroupMove(from, to) !== to) return;
+  // 2950e: already followed and nothing left under the old id — every later
+  // sync of the new group carries `movedFrom` and called this again, running
+  // the whole move-and-purge each time over nothing.
+  if (allGroupMoves().some((m) => m.from === from && m.done)
+      && !loadGroupMeta(from) && loadGroupMembers(from).length === 0) return;
   // 1705: Eine Absage über GENAU DIESE Gruppe ist damit erledigt — der Umzug ist
   // ja angekommen (die Heilung: das Gründer-Gerät kündigt an, Grund (1) trägt
   // ohne jede Bewilligung, und was das Zweitgerät nicht belegen konnte, ist
@@ -731,6 +744,8 @@ async function ownUnboundGroupIds(myDeviceId: string): Promise<string[]> {
     // Konto-weit: der Anker-Zweig greift bei einer alten Kennung nie (sie trägt
     // keinen), es bleibt der Mitglieds-Eintrag gegen die Geräte MEINES Kontos.
     if (!(await groupOwnership(id, myDeviceId)).mine) continue;
+    // 2950e: a second owner beside me came from the wire — no move on its own.
+    if (namesForeignOwner(id, myDeviceId)) continue;
     out.push(id);
   }
   return out;

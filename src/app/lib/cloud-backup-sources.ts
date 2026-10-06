@@ -20,6 +20,9 @@ import { diaryBinarySource } from '@/app/lib/diary-media';
 import { chatMediaBinarySource, migrateInlineChatMedia, sweepOrphanedChatMedia } from '@/app/lib/chat-media';
 import { kreisBinarySource } from '@/app/lib/moment-archive';
 import { migrateInlineMomentMedia, sweepOrphanedMomentMedia, drainMomentOverflow } from '@/app/lib/moments';
+import { sweepOrphanedAttachments } from '@/app/lib/group-attachments';
+import { loadGroupMembers, loadGroupMeta } from '@/app/lib/menschen-group-members';
+import { loadTasks } from '@/app/lib/tasks';
 import { sweepStaleIncoming } from '@/app/lib/file-chunk-store';
 import { purgeExpiredPendingDecrypt } from '@/app/lib/space-chats';
 import { collectWantedFileTransfers } from '@/app/lib/space-chat-files';
@@ -84,6 +87,14 @@ export function initCloudBackupSources(): void {
   // Warte-Puffers wegräumen (Key kam nach Tagen nicht → Müll). Getrennt vom
   // Medien-Lauf, weil rein synchron und ohne Bezug zum Medien-Speicher.
   try { purgeExpiredPendingDecrypt(); } catch { /* Puffer nicht säubern ist die sichere Seite */ }
+  // 2950d: Kreis-/Aufgaben-Anhänge, deren Container es hier nicht mehr gibt
+  // (`group-attachments.ts`, Waisen-Lauf mit Frist). Ein Anhang einer Gruppe,
+  // in der ich bin, bleibt immer liegen.
+  let taskIds: Set<string> | null = null;
+  void sweepOrphanedAttachments((id, scope) => {
+    if (scope === 'task') return (taskIds ??= new Set(loadTasks().map((t) => t.id))).has(id);
+    return loadGroupMeta(id) !== null || loadGroupMembers(id).length > 0;
+  }).catch(() => { /* nicht aufräumen ist die sichere Seite */ });
   // 879: Ebenso die Stücke abgebrochener Datei-Übertragungen, die niemand mehr
   // fortsetzt. Ohne das bliebe der Anfang einer abgebrochenen Riesen-Datei für
   // immer auf der Platte liegen.

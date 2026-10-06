@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AppHeader, { FLUSH_EDGE, SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import InlineError from "./InlineError";
+import GroupIdentityEditor from "./GroupIdentityEditor";
 import { useTranslation } from "@/i18n/react";
 import {
-  MessageCircle, Phone, Video, Pencil, Check, X, UserPlus,
-  Users as UsersIcon, Crown, Shield, LogOut, Trash2, Copy,
+  MessageCircle, Phone, Video, Check, X, UserPlus,
+  Users as UsersIcon, Crown, LogOut, Trash2, Copy,
 } from "lucide-react";
 import {
   CenteredAlertDialog,
@@ -17,11 +18,14 @@ import {
 } from "@/app/components/ui/AppDialog";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import {
-  loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember,
+  loadGroupMembers, loadGroupMeta, addGroupMember,
   removeGroupMember, subscribeGroupMembersChanged,
   type GroupMember, type GroupMeta,
 } from "@/app/lib/menschen-group-members";
-import { groupOwnership, type GroupOwnership } from "@/app/lib/group-ownership";
+import {
+  buildOwnerHandover, defaultSuccessor, groupOwnership, successorCandidates, type GroupOwnership,
+} from "@/app/lib/group-ownership";
+import type { GroupOwnerHandover } from "@/app/lib/group-owner-handover";
 import { getGroupSettings, setGroupSettings } from "@/app/lib/menschen-groups";
 import { removeGroupForMe } from "@/app/lib/group-teardown";
 import { membershipEndedSentence } from "@/app/lib/group-membership-ended";
@@ -29,6 +33,12 @@ import { useGroupMembershipEnded } from "@/app/hooks/use-group-membership-ended"
 import LiveRegion from "./LiveRegion";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import { resolvePeerName, resolvePeerLabel } from "@/app/lib/app-helpers";
+import { contactPersonRows } from "@/app/lib/person-picker";
+import { buildPersonIndex, countPersons } from "@/app/lib/person-identity";
+import { getAccountRoster } from "@/app/lib/account-devices";
+import { groupAdmission } from "@/app/lib/group-guardian-admission";
+import { localImageSrc } from "@/app/lib/safe-image-src";
+import { appLocale } from "@/app/lib/clock-format";
 import Button from "@/app/components/Button";
 import NoticeBox from "@/app/components/NoticeBox";
 import SettingRow from "@/app/components/SettingRow";
@@ -55,7 +65,8 @@ interface GroupProfileScreenProps {
   onOpenHelp?: () => void;
   /** Hook für „Mitglied hinzufügen / entfernen / Meta-Update" — App.tsx schickt die jeweiligen P2P-Events. */
   onMemberAdded?: (member: GroupMember) => void;
-  onMemberRemoved?: (deviceId: string) => void;
+  /** 2950n: the owner's own leave carries her signed handover (`ownerHandover`). */
+  onMemberRemoved?: (deviceId: string, ownerHandover?: GroupOwnerHandover[]) => void;
   onMetaUpdated?: (meta: GroupMeta) => void;
 }
 
@@ -85,16 +96,14 @@ export default function GroupProfileScreen({
   const { t } = useTranslation();
   // Absage zum Gruppen-Anruf — unter der Knopf-Reihe, aus der sie kam (0.1.56).
   const [callError, setCallError] = useState<string | null>(null);
-  // „Bild ändern folgt bald" — steht nach dem Tipp unter dem Bild und bleibt.
-  const [avatarNote, setAvatarNote] = useState(false);
   const [meta, setMeta] = useState<GroupMeta | null>(() => loadGroupMeta(groupId));
   const [members, setMembers] = useState<GroupMember[]>(() => loadGroupMembers(groupId));
-  const [editingName, setEditingName] = useState(false);
-  const [draftName, setDraftName] = useState(meta?.name ?? "");
   const [hideCalls, setHideCalls] = useState<boolean>(() => getGroupSettings(groupId).hideCallButtons);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [removeConfirm, setRemoveConfirm] = useState<GroupMember | null>(null);
   const [leaveConfirm, setLeaveConfirm] = useState(false);
+  // 2950n: the owner leaving while others stay picks a successor first.
+  const [successorOpen, setSuccessorOpen] = useState(false);
   // 1271c: Member-Detail-Sheet — Tap auf Mitglied öffnet erst Detail (ID + Rolle), Chat folgt aus dem Sheet.
   const [detailMember, setDetailMember] = useState<GroupMember | null>(null);
 
@@ -130,26 +139,10 @@ export default function GroupProfileScreen({
   // bin, nicht mehr zum Konto gehört. Dann fehlen die Knöpfe aus einem Grund,
   // und der Grund steht dort, wo sie fehlen.
   const ownerUnknown = ownership?.mine === false && ownership.reason === "device-gone";
-  // 11.11: System-Gruppe (Safe-Space Kind + Verwalter) — Mitglieder folgen der
-  // Verwalter-Beziehung; Umbenennen/Hinzufügen/Entfernen/Verlassen sind gesperrt.
-  const isSystem = !!meta?.system;
   // 0.1.78: taken out of this group. Call and video go, the one sentence stands
   // at the top of the members, and leaving becomes removing — there is nothing
   // left to leave, and nobody left to tell.
   const membershipEnded = useGroupMembershipEnded(groupId, myDeviceId);
-
-  const handleSaveName = useCallback(() => {
-    const trimmed = draftName.trim();
-    if (!trimmed || !meta || trimmed === meta.name) {
-      setEditingName(false);
-      return;
-    }
-    const next: GroupMeta = { ...meta, name: trimmed };
-    saveGroupMeta(next);
-    setMeta(next);
-    setEditingName(false);
-    onMetaUpdated?.(next);
-  }, [draftName, meta, onMetaUpdated]);
 
   const handleToggleHideCalls = useCallback((next: boolean) => {
     setHideCalls(next);
@@ -170,17 +163,45 @@ export default function GroupProfileScreen({
   // damit beide Einstiege nie auseinanderlaufen. Sie schickt zuerst das
   // `left`-Event (das braucht die Mitglieder-Liste, die es danach wegräumt) und
   // löst dann alles, was an der Gruppen-Kennung hängt.
-  const handleLeave = useCallback(() => {
-    removeGroupForMe(groupId, () => onMemberRemoved?.(myDeviceId));
+  // 2950n: an owner's leave carries her signed handover — built before this
+  // runs, because the teardown takes meta and members away.
+  const handleLeave = useCallback((ownerHandover?: GroupOwnerHandover[]) => {
+    removeGroupForMe(groupId, () => onMemberRemoved?.(myDeviceId, ownerHandover));
     setLeaveConfirm(false);
+    setSuccessorOpen(false);
     onGroupLeft();
   }, [groupId, myDeviceId, onGroupLeft, onMemberRemoved]);
+  // 2950n (Aras: „b"): owner + others still in → the successor sheet instead of the plain confirm.
+  const startLeave = useCallback(() => {
+    if (iAmOwner && !membershipEnded && successorCandidates(groupId, myDeviceId).length > 0) setSuccessorOpen(true);
+    else setLeaveConfirm(true);
+  }, [iAmOwner, membershipEnded, groupId, myDeviceId]);
 
+  // 2950f: the picker offers PEOPLE (one row per person, proof mode — the row
+  // becomes a member, i.e. a delivery target), and „already in" is asked per
+  // person: a second device of a member is not a new member.
+  const [personRows, setPersonRows] = useState(() => contactPersonRows());
+  useEffect(() => { if (pickerOpen) setPersonRows(contactPersonRows()); }, [pickerOpen]);
+  const existingPeople = useMemo(
+    () => ({ has: (id: string) => members.some((m) => personRows.samePerson(m.deviceId, id)) }),
+    [members, personRows],
+  );
+  // 2950f: taking someone in asks the same door as creating (`groupAdmission`):
+  // only an account that creates groups itself adds members itself — a child's
+  // group holds the list its guardian said yes to. And the same cap as a new group.
+  const canAddMembers = groupAdmission() === "self";
+  const [addError, setAddError] = useState<string | null>(null);
   const handleAddMember = useCallback((contact: StoredContact) => {
-    if (members.some((m) => m.deviceId === contact.deviceId)) {
+    if (members.some((m) => personRows.samePerson(m.deviceId, contact.deviceId))) {
       setPickerOpen(false);
       return;
     }
+    if (groupAdmission() !== "self") {
+      setAddError(t("groupProfile.addMemberNotAllowed"));
+      setPickerOpen(false);
+      return;
+    }
+    setAddError(null);
     const member: GroupMember = {
       deviceId: contact.deviceId,
       // 1187: dieser Name wird gespeichert und reist zu den anderen
@@ -193,7 +214,15 @@ export default function GroupProfileScreen({
     setMembers(loadGroupMembers(groupId));
     onMemberAdded?.(member);
     setPickerOpen(false);
-  }, [groupId, members, onMemberAdded]);
+  }, [groupId, members, onMemberAdded, personRows, t]);
+
+  // 2950f: people, not device rows — the same count as the circle's manage
+  // sheet (`countPersons`): all my devices are me, a member's two devices one.
+  const personCount = useMemo(() => countPersons(
+    members.map((m) => m.deviceId),
+    new Set([myDeviceId, ...getAccountRoster().map((d) => d.deviceId)]),
+    buildPersonIndex({ provenOnly: false, claimsOk: "Gruppen-Profil: reine Anzeige der Mitglieder-Zahl \u2014 eine falsche Faltung ist \u00e4rgerlich, nicht gef\u00e4hrlich" }),
+  ), [members, myDeviceId]);
 
   if (!meta) {
     return (
@@ -231,64 +260,11 @@ export default function GroupProfileScreen({
       <div className={`flex-1 overflow-y-auto ${SCREEN_BODY_TOP}`}>
         {/* Group Avatar + Name */}
         <section className={`${SCREEN_EDGE} py-8 flex flex-col items-center text-center border-b border-line`}>
-          <button
-            // Der Tipp bewirkt nichts — dann steht wenigstens da, warum, und
-            // zwar an der Stelle, an der getippt wurde (**P14**,
-            // `0 App Module.md` 0.1.56). Vorher war es ein Toast am oberen Rand.
-            onClick={() => setAvatarNote(true)}
-            className="relative group"
-            title={t("groupProfile.avatarSoon")}
-            aria-label={t("groupProfile.avatarSoon")}
-            aria-describedby={avatarNote ? "gruppenbild-absage" : undefined}
-          >
-            <div className="w-28 h-28 rounded-full overflow-hidden bg-icon-violet-solid text-white flex items-center justify-center border-4 border-line shadow-xl">
-              {meta.avatar ? (
-                <ImageWithFallback src={meta.avatar} alt={meta.name} className="w-full h-full object-cover" />
-              ) : (
-                <span className="text-3xl font-bold select-none">{getInitials(meta.name)}</span>
-              )}
-            </div>
-            <span className="absolute -bottom-1 -end-1 w-8 h-8 rounded-full bg-icon-violet-solid text-white border-2 border-line flex items-center justify-center">
-              <UsersIcon size={16} aria-hidden="true" />
-            </span>
-          </button>
-          {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
-          <InlineError id="gruppenbild-absage" className="justify-center">{avatarNote ? t("groupProfile.avatarSoon") : null}</InlineError>
-
-          {editingName ? (
-            <div className="mt-4 flex items-center gap-2 w-full max-w-xs">
-              <TextField
-                autoFocus
-                value={draftName}
-                onChange={setDraftName}
-                ariaLabel={t('groupProfile.editNameAria')}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handleSaveName();
-                  if (e.key === "Escape") { setEditingName(false); setDraftName(meta.name); }
-                }}
-                maxLength={40}
-                className="flex-1"
-              />
-              <Button size="icon" onClick={handleSaveName} aria-label={t("common.save")}>
-                <Check size={18} aria-hidden="true" />
-              </Button>
-              <Button variant="secondary" size="icon" onClick={() => { setEditingName(false); setDraftName(meta.name); }} aria-label={t("common.cancel")}>
-                <X size={18} aria-hidden="true" />
-              </Button>
-            </div>
-          ) : (
-            <button
-              onClick={() => { if (iAmOwner && !isSystem) { setDraftName(meta.name); setEditingName(true); } }}
-              className={`mt-4 flex items-center gap-2 ${iAmOwner && !isSystem ? "hover:bg-fg/5" : "cursor-default"} px-3 py-2 rounded-lg transition-colors`}
-              disabled={!iAmOwner || isSystem}
-            >
-              <h2 className="text-2xl font-bold">{meta.name}</h2>
-              {iAmOwner && !isSystem && <Pencil size={16} className="text-fg-muted" aria-hidden="true" />}
-            </button>
-          )}
+          {/* 2950s: picture and name — the same block as in „Gruppe verwalten". */}
+          <GroupIdentityEditor groupId={groupId} canEdit={iAmOwner && !membershipEnded} onMetaUpdated={onMetaUpdated} />
 
           <p className="text-sm text-fg-muted mt-1">
-            {t("groupProfile.memberCount", { count: members.length, n: members.length })}
+            {t("groupProfile.memberCount", { count: personCount, n: personCount })}
           </p>
 
           {/* 0.1.78: the one sentence, once, at the very top — directly under
@@ -334,27 +310,17 @@ export default function GroupProfileScreen({
           <InlineError id="gruppen-anruf-absage">{callError}</InlineError>
         </section>
 
-        {/* 11.11: Safe-Space-Hinweis — Mitglieder folgen der Verwalter-Beziehung. */}
-        {isSystem && (
-          <section className="px-4 pt-4">
-            <div className="bg-accent-soft border border-accent/30 rounded-xl p-3 flex items-start gap-2.5">
-              <Shield size={18} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
-              <p className="text-xs text-accent leading-relaxed">{t("groupProfile.safeSpaceInfo")}</p>
-            </div>
-          </section>
-        )}
-
         {/* Mitglieder */}
         <section className="px-4 py-4">
           <header className="flex items-center justify-between mb-2">
             <h3 className="text-xs font-semibold text-fg-muted uppercase tracking-wider">
               {t("groupProfile.members")}
             </h3>
-            {iAmOwner && !isSystem && (
+            {iAmOwner && canAddMembers && (
               <Button
                 variant="soft"
                 size="sm"
-                onClick={() => setPickerOpen(true)}
+                onClick={() => { setAddError(null); setPickerOpen(true); }}
                 className="text-xs"
               >
                 <UserPlus size={14} aria-hidden="true" />
@@ -362,6 +328,8 @@ export default function GroupProfileScreen({
               </Button>
             )}
           </header>
+          {/* 2950f: the refusal stands under the button it came from; the region is always there (1745). */}
+          <InlineError className="mb-2">{addError}</InlineError>
           {/* **P14**: Der Grund steht dort, wo es nicht ging. Diese Gruppe trägt
               eine Kennung der alten Sorte (ohne Gründer-Anker), und MEIN eigener
               Mitglieds-Eintrag darin nennt ein Gerät, das nicht mehr zum Konto
@@ -374,7 +342,7 @@ export default function GroupProfileScreen({
               Kontakts, und dort bin ich nach dem Wiederverbinden Mitglied, nicht
               Gründerin. Zugesagt wird nur, was sicher stimmt — dass die Gruppe
               mich wiedererkennt. */}
-          {ownerUnknown && !isSystem && (
+          {ownerUnknown && (
             <NoticeBox
               tone="warning"
               icon={<UsersIcon size={16} aria-hidden="true" />}
@@ -386,7 +354,6 @@ export default function GroupProfileScreen({
           <ul className="divide-y divide-line bg-surface rounded-xl overflow-hidden">
             {members.map((m) => {
               const isMe = m.deviceId === myDeviceId;
-              const RoleIcon = m.role === "owner" ? Crown : null;
               return (
                 <li
                   key={m.deviceId}
@@ -403,8 +370,8 @@ export default function GroupProfileScreen({
                     className="flex items-center gap-3 flex-1 min-w-0 min-h-[44px] text-start disabled:cursor-default"
                   >
                     <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-icon-blue-solid text-white flex items-center justify-center">
-                      {m.avatar ? (
-                        <ImageWithFallback src={m.avatar} alt={m.displayName} className="w-full h-full object-cover" />
+                      {localImageSrc(m.avatar) ? (
+                        <ImageWithFallback src={localImageSrc(m.avatar)} alt={m.displayName} className="w-full h-full object-cover" />
                       ) : (
                         <span className="text-xs font-bold select-none">{getInitials(m.displayName)}</span>
                       )}
@@ -413,14 +380,14 @@ export default function GroupProfileScreen({
                       <p className="text-sm font-medium text-fg truncate flex items-center gap-1.5">
                         {m.displayName}
                         {isMe && <span className="text-[10px] text-fg-muted">({t("groupProfile.you")})</span>}
-                        {RoleIcon && <RoleIcon size={12} className={m.role === "owner" ? "text-warning" : "text-accent"} />}
+                        {m.role === "owner" && <Crown size={12} className="text-warning" aria-hidden="true" />}
                       </p>
                       <p className="text-xs text-fg-muted truncate">
-                        {t(`groupProfile.role.${m.role ?? "member"}`)}
+                        {t(m.role === "owner" ? "groupProfile.role.owner" : "groupProfile.role.member")}
                       </p>
                     </div>
                   </button>
-                  {iAmOwner && !isMe && !isSystem && (
+                  {iAmOwner && !isMe && (
                     <Button
                       variant="soft"
                       tone="danger"
@@ -462,23 +429,30 @@ export default function GroupProfileScreen({
           </section>
         )}
 
-        {/* Gruppe verlassen — bei System-Gruppen gesperrt (Beziehung entscheidet). */}
-        {!isSystem && (
+        {/* Gruppe verlassen */}
         <section className="px-4 py-4">
-          <Button variant="soft" tone="danger" block onClick={() => setLeaveConfirm(true)}>
+          <Button variant="soft" tone="danger" block onClick={startLeave}>
             <LogOut size={16} aria-hidden="true" />
             {membershipEnded ? t("kreis.groupRemove") : t("groupProfile.leaveGroup")}
           </Button>
         </section>
-        )}
       </div>
 
       {/* Add-Member Picker */}
       <AddMemberPicker
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}
-        existingIds={new Set(members.map((m) => m.deviceId))}
+        existingIds={existingPeople}
         onPick={handleAddMember}
+      />
+
+      {/* 2950n: Nachfolge beim Austritt der Gründerin. */}
+      <SuccessorPicker
+        open={successorOpen}
+        onClose={() => setSuccessorOpen(false)}
+        groupId={groupId}
+        myDeviceId={myDeviceId}
+        onLeave={handleLeave}
       />
 
       {/* 1271c: Member-Detail-Sheet — zeigt Aregoland-ID + Aktionen. */}
@@ -538,7 +512,7 @@ export default function GroupProfileScreen({
             </Button>
           </AlertDialogCancel>
           <AlertDialogAction asChild>
-            <Button variant="danger" onClick={handleLeave} className="flex-1">
+            <Button variant="danger" onClick={() => handleLeave()} className="flex-1">
               <LogOut size={16} aria-hidden="true" />
               {membershipEnded ? t("kreis.groupRemove") : t("groupProfile.leaveGroup")}
             </Button>
@@ -559,15 +533,16 @@ interface MemberDetailSheetProps {
 
 function MemberDetailSheet({ member, onClose, onOpenChat }: MemberDetailSheetProps) {
   const { t } = useTranslation();
-  const [copied, setCopied] = useState(false);
+  // 2950f: „copied" only once the clipboard took it; a refusal says so.
+  const [copied, setCopied] = useState<"done" | "failed" | null>(null);
 
   useEffect(() => {
-    if (!member) setCopied(false);
+    if (!member) setCopied(null);
   }, [member]);
 
   const open = member !== null;
-  const RoleIcon = member?.role === "owner" ? Crown : null;
-  const roleLabel = t(`groupProfile.role.${member?.role ?? "member"}`);
+  // 2950h: two roles only (owner/member) — any other wire value reads as member.
+  const roleLabel = t(member?.role === "owner" ? "groupProfile.role.owner" : "groupProfile.role.member");
 
   // 377: sichtbare Personen-Kennung ist die AL-ID, nicht die Geräte-ID. Sie kommt
   // aus dem lokalen Kontaktspeicher (Kontakt-/QR-Austausch, Aufgabe 359), per
@@ -578,11 +553,16 @@ function MemberDetailSheet({ member, onClose, onOpenChat }: MemberDetailSheetPro
     [member],
   );
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (!memberAlId) return;
-    navigator.clipboard?.writeText(memberAlId);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      if (!navigator.clipboard) throw new Error("no clipboard");
+      await navigator.clipboard.writeText(memberAlId);
+      setCopied("done");
+      setTimeout(() => setCopied((c) => (c === "done" ? null : c)), 2000);
+    } catch {
+      setCopied("failed");
+    }
   };
 
   return (
@@ -604,15 +584,15 @@ function MemberDetailSheet({ member, onClose, onOpenChat }: MemberDetailSheetPro
 
           <div className="px-6 py-6 flex flex-col items-center text-center">
             <div className="w-20 h-20 rounded-full overflow-hidden bg-icon-blue-solid text-white flex items-center justify-center shadow-lg mb-3">
-              {member.avatar ? (
-                <ImageWithFallback src={member.avatar} alt={member.displayName} className="w-full h-full object-cover" />
+              {localImageSrc(member.avatar) ? (
+                <ImageWithFallback src={localImageSrc(member.avatar)} alt={member.displayName} className="w-full h-full object-cover" />
               ) : (
                 <span className="text-2xl font-bold select-none">{getInitials(member.displayName)}</span>
               )}
             </div>
             <h4 className="text-lg font-bold text-fg flex items-center gap-2">
               {member.displayName}
-              {RoleIcon && <RoleIcon size={16} className={member.role === "owner" ? "text-warning" : "text-accent"} />}
+              {member.role === "owner" && <Crown size={16} className="text-warning" aria-hidden="true" />}
             </h4>
             <p className="text-xs text-fg-muted mt-0.5">{roleLabel}</p>
 
@@ -627,14 +607,16 @@ function MemberDetailSheet({ member, onClose, onOpenChat }: MemberDetailSheetPro
                   <span className="text-sm font-mono font-semibold tracking-wider text-fg break-all">{memberAlId}</span>
                   <Button
                     variant="ghost"
-                    onClick={handleCopy}
+                    onClick={() => void handleCopy()}
                     className="w-11 h-11 rounded-lg px-0 text-accent hover:bg-accent-soft"
                     title={t("profile.copyId")}
                     aria-label={t("profile.copyId")}
                   >
-                    {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+                    {copied === "done" ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
                   </Button>
                 </div>
+                {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
+                <InlineError className="justify-center">{copied === "failed" ? t("groupProfile.copyIdFailed") : null}</InlineError>
               </div>
             )}
 
@@ -654,31 +636,33 @@ function MemberDetailSheet({ member, onClose, onOpenChat }: MemberDetailSheetPro
 interface AddMemberPickerProps {
   open: boolean;
   onClose: () => void;
-  existingIds: Set<string>;
+  /** 2950f: asked per person (`samePerson`), not per device id. */
+  existingIds: { has(deviceId: string): boolean };
   onPick: (contact: StoredContact) => void;
 }
 
 function AddMemberPicker({ open, onClose, existingIds, onPick }: AddMemberPickerProps) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
-  const [contacts, setContacts] = useState<StoredContact[]>(() => loadContacts());
+  // 2950f: one row per person (proof mode) — not one per device.
+  const [contacts, setContacts] = useState<StoredContact[]>(() => contactPersonRows().rows);
 
   useEffect(() => {
     if (open) {
-      setContacts(loadContacts());
+      setContacts(contactPersonRows().rows);
       setQuery("");
     }
   }, [open]);
 
   const candidates = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase("de-DE");
+    const q = query.trim().toLocaleLowerCase(appLocale());
     return contacts
       .filter((c) => !existingIds.has(c.deviceId))
       // 1187: gesucht wird über den ANGEZEIGTEN Namen — der gespeicherte
       // kann leer sein; die AL-ID ist zusätzlich tippbar.
       .filter((c) => !q
-        || resolvePeerLabel(c.deviceId, c.displayName).toLocaleLowerCase("de-DE").includes(q)
-        || (c.alId ?? "").toLocaleLowerCase("de-DE").includes(q));
+        || resolvePeerLabel(c.deviceId, c.displayName).toLocaleLowerCase(appLocale()).includes(q)
+        || (c.alId ?? "").toLocaleLowerCase(appLocale()).includes(q));
   }, [contacts, query, existingIds]);
 
   return (
@@ -737,6 +721,124 @@ function AddMemberPicker({ open, onClose, existingIds, onPick }: AddMemberPicker
           );
         })}
       </ul>
+    </AdaptiveSheet>
+  );
+}
+
+// ── 2950n: Nachfolge-Auswahl beim Austritt der Gründerin ──────────────────
+
+interface SuccessorPickerProps {
+  open: boolean;
+  onClose: () => void;
+  groupId: string;
+  myDeviceId: string;
+  /** Leaves the group; with the signed chain, or without one after a failed signing. */
+  onLeave: (ownerHandover?: GroupOwnerHandover[]) => void;
+}
+
+/**
+ * The owner leaves while others stay (Aras 2950n „b"): she picks who takes the
+ * group over. Preselected is the default successor — longest in the group,
+ * adults first as far as this device knows (`defaultSuccessor`), so „just
+ * confirm" IS the rule without a pick. The handover is signed on confirm; if
+ * this device cannot sign it, the sheet says so and offers to leave without
+ * one (the group then has no owner, as before) — never a silent fallback.
+ * Same building blocks as the add-member picker (0.1: AdaptiveSheet, rows,
+ * Button, InlineError).
+ */
+function SuccessorPicker({ open, onClose, groupId, myDeviceId, onLeave }: SuccessorPickerProps) {
+  const { t } = useTranslation();
+  const [candidates, setCandidates] = useState<GroupMember[]>([]);
+  const [suggestedId, setSuggestedId] = useState<string | null>(null);
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const suggested = defaultSuccessor(groupId, myDeviceId)?.deviceId ?? null;
+    setCandidates(successorCandidates(groupId, myDeviceId));
+    setSuggestedId(suggested);
+    setPickedId(suggested);
+    setBusy(false);
+    setFailed(false);
+  }, [open, groupId, myDeviceId]);
+
+  const handleConfirm = async () => {
+    if (!pickedId || busy) return;
+    setBusy(true);
+    setFailed(false);
+    const chain = await buildOwnerHandover(groupId, myDeviceId, pickedId).catch(() => null);
+    if (!chain) {
+      setBusy(false);
+      setFailed(true);
+      return;
+    }
+    onLeave(chain);
+  };
+
+  return (
+    <AdaptiveSheet
+      open={open}
+      onClose={onClose}
+      size="lg"
+      padding="none"
+      className="max-h-[80vh] sm:max-h-[80vh] overflow-hidden flex flex-col"
+    >
+      <header className="px-4 py-3 flex items-center justify-between border-b border-line">
+        <DialogTitle className="text-base font-bold">{t("groupProfile.successorTitle")}</DialogTitle>
+        <Button variant="ghost" size="icon" onClick={onClose} className="text-fg-muted" aria-label={t("common.close")}>
+          <X size={20} aria-hidden="true" />
+        </Button>
+      </header>
+      <div className="px-4 py-3 border-b border-line text-sm text-fg-muted space-y-2">
+        <p>{t("groupProfile.successorDesc")}</p>
+        <p>{t("groupProfile.successorHint")}</p>
+      </div>
+      <ul className={`flex-1 overflow-y-auto divide-y divide-line ${FLUSH_EDGE}`}>
+        {candidates.map((m) => {
+          const picked = m.deviceId === pickedId;
+          return (
+            <li key={m.deviceId}>
+              <button
+                onClick={() => { setPickedId(m.deviceId); setFailed(false); }}
+                aria-pressed={picked}
+                disabled={busy}
+                className={`w-full px-4 py-3 min-h-[44px] flex items-center gap-3 text-start transition-colors ${picked ? "bg-accent-soft" : "hover:bg-surface"}`}
+              >
+                <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-icon-blue-solid text-white flex items-center justify-center">
+                  {localImageSrc(m.avatar) ? (
+                    <ImageWithFallback src={localImageSrc(m.avatar)} alt={m.displayName} className="w-full h-full object-cover" />
+                  ) : (
+                    <span className="text-xs font-bold select-none">{getInitials(m.displayName)}</span>
+                  )}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-fg truncate">{m.displayName}</p>
+                  {m.deviceId === suggestedId && (
+                    <p className="text-xs text-fg-muted">{t("groupProfile.successorSuggested")}</p>
+                  )}
+                </div>
+                {picked && <Check size={18} className="text-accent shrink-0" aria-hidden="true" />}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="px-4 py-3 border-t border-line space-y-2">
+        <p className="text-xs text-fg-muted">{t("kreis.leaveStillSending")}</p>
+        {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
+        <InlineError>{failed ? t("groupProfile.successorFailed") : null}</InlineError>
+        <Button variant="danger" block onClick={() => void handleConfirm()} disabled={!pickedId || busy}>
+          <LogOut size={16} aria-hidden="true" />
+          {t("groupProfile.successorConfirm")}
+        </Button>
+        {failed && (
+          <Button variant="soft" tone="danger" block onClick={() => onLeave()}>
+            {t("groupProfile.successorLeaveWithout")}
+          </Button>
+        )}
+      </div>
     </AdaptiveSheet>
   );
 }

@@ -4245,19 +4245,16 @@
     "leaveGroupDesc": "Poté už nebudeš moct v této skupině vidět ani psát zprávy. Skupina pro ostatní zůstane zachována.",
     "settings": "Nastavení",
     "you": "Ty",
-    "avatarSoon": "Změna obrázku — bude brzy k dispozici.",
     "searchContacts": "Hledat kontakt…",
     "noContacts": "Zatím nemáš žádné kontakty.",
     "noPickResults": "Nebyly nalezeny žádné odpovídající kontakty.",
     "role": {
       "owner": "Zakladatel",
-      "admin": "Admin",
       "member": "Člen"
     },
     "memberTitle": "Člen",
     "aregolandId": "AL-ID",
-    "openChatBtn": "Otevřít chat",
-    "safeSpaceInfo": "Chráněný prostor: Jsou tu jen dítě a jeho opatrovníci. Členové se řídí propojením a nelze je měnit."
+    "openChatBtn": "Otevřít chat"
   },
   "childLock": {
     "addContactTitle": "Chráněný účet",

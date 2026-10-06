@@ -76,14 +76,18 @@ import { MissingAttachmentNotice, StorageCheckNotice } from "@/app/components/Mi
 import type { StorageReadFailure } from "@/app/lib/storage-read";
 import { ImagePlaceholder } from "@/app/components/ImageWithFallback";
 import { useAttachmentDataUrl } from "@/app/hooks/use-chat-media";
-import { buildPersonIndex } from "@/app/lib/person-identity";
+import { buildPersonIndex, countPersons } from "@/app/lib/person-identity";
+import { toDateStr } from "@/app/lib/calendar-grid";
+import { localImageSrc } from "@/app/lib/safe-image-src";
+import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { readCircleGroupStates, readDeclinedAnswersOnTheirWay, type CircleGroupStates } from "@/app/lib/sending-read";
 import { useSendingRead } from "@/app/hooks/use-sending-state";
 import { resendCircleGroup } from "@/app/lib/sending-resend";
 import { CircleObjectLine, GroupSendingWord } from "./SendingLine";
 import { loadPersistedChats, CHATS_CHANGED_EVENT, type PersistedChat } from "@/app/lib/chats";
-import { loadGroupMeta, loadGroupMembers, subscribeGroupMembersChanged } from "@/app/lib/menschen-group-members";
+import { loadGroupMembers, subscribeGroupMembersChanged, type GroupMeta } from "@/app/lib/menschen-group-members";
+import GroupIdentityEditor from "./GroupIdentityEditor";
 import { groupMembershipEnded, membershipEndedSentence } from "@/app/lib/group-membership-ended";
 import { dismissDoneGroupInvitation, dismissGroupInvitation, doneInvitationLine, groupAdmission, heldInvitationLine, loadDoneGroupInvitations, loadHeldGroupCreations, loadHeldGroupInvitations, HELD_GROUP_CREATIONS_EVENT, HELD_GROUP_INVITATIONS_EVENT } from "@/app/lib/group-guardian-admission";
 import { groupInviteStatus, GROUP_INVITE_STATUS_EVENT } from "@/app/lib/group-invite-status";
@@ -147,6 +151,7 @@ import {
   addOwnPinboardEntry,
   removeOwnPinboardEntry,
   announcePinboardEntry,
+  safePinboardLink,
   type PinboardEntry,
 } from "@/app/lib/pinboard";
 import {
@@ -189,6 +194,8 @@ import {
   computeDebts,
   costStoredName,
   announceCostItem,
+  MAX_COST_CENTS,
+  MAX_COST_SHARES,
   type Expense,
   type CostParticipant,
 } from "@/app/lib/cost-split";
@@ -243,14 +250,9 @@ import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
  * Jede Kreis-Karte ist zuklappbar; ein Kreis bündelt Mitglieder, Gruppen-Chats,
  * Momente (privater Feed), Termine, Aufgaben, geteilte Listen und Gruppen-Anruf.
  *
- * Stand: Die MITGLIEDER und ihre Kreis-Zuordnung sind ECHT — gespeist aus den
- * Kontakt-Kategorien (contact-categories.ts, Familie/Freunde), Personen über
- * den Personen-Index zusammengefasst, Zuordnung wirkt auf alle Geräte einer
- * Person und synct zwischen den eigenen Geräten. Die übrigen Bereiche
- * (Chats, Termine, Aufgaben, Listen, Momente, Anruf, Kinder) zeigen noch
- * Komplett echt — alle Bereiche arbeiten auf echten Daten (Cards 11.1–11.15).
+ * Alle Bereiche arbeiten auf echten Daten; Personen werden über den
+ * Personen-Index zusammengefasst (Card „11 Circle Module.md").
  */
-
 
 /**
  * Ziel eines Taps auf eine Zeile der Gruppen-Karte. Die Zeile verspricht „Termin
@@ -381,29 +383,43 @@ interface KreisScreenProps {
   /** „Gruppe entfernen" (11.26): `left`-Event an die Mitglieder + die eine
    *  Aufräum-Stelle. App.tsx hält beides, weil der Fanout dort lebt. */
   onRemoveGroup: (groupId: string) => void;
+  /** 2950s: the owner changed name or picture in „Gruppe verwalten" — App.tsx
+   *  updates the chat row and sends `meta_updated`, as from the group profile. */
+  onGroupMetaUpdated?: (meta: GroupMeta) => void;
 }
 
 /**
- * Alle Gruppen-Chats des Kreises. Ausgenommen sind allein System-Gruppen
- * (Alt-Bestände des früheren Safe-Space-Raums, erkannt am `system`-Flag der
- * Gruppen-Meta) — die werden nicht mehr erzeugt.
+ * Alle Gruppen-Chats des Kreises. 2950h: das `system`-Flag (Safe-Space) zählt
+ * hier nicht mehr — nichts erzeugt es, und von außen gesetzt hätte es eine
+ * Gruppe aus dem Kreis verschwinden lassen.
  */
 function loadKreisGroupChats(): PersistedChat[] {
-  const groupChats: PersistedChat[] = [];
-  for (const c of loadPersistedChats()) {
-    if (!c.isGroup) continue;
-    // System-Gruppen (Alt-Bestände des früheren Safe-Space) gehören nicht
-    // hierher — sie werden nicht mehr erzeugt und beim Start aufgeräumt; dieser
-    // Filter fängt noch nicht abgebaute Reste ab.
-    if (loadGroupMeta(c.id)?.system) continue;
-    groupChats.push(c);
-  }
-  return groupChats;
+  return loadPersistedChats().filter((c) => c.isGroup);
+}
+
+/**
+ * 2950f: a date that came over the wire (a moment's `createdAt`, an invitation's
+ * day) may be anything; `Intl` throws a RangeError on an invalid one and takes
+ * the whole screen with it. An unreadable date writes nothing.
+ */
+function formatWireDate(value: string | number | Date, options: Intl.DateTimeFormatOptions): string {
+  const d = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(d.getTime()) ? "" : new Intl.DateTimeFormat(appLocale(), options).format(d);
+}
+
+/** 2950f: an amount example for a money field, in the app language („2,50" / „2.50"). */
+function amountExample(n: number): string {
+  return new Intl.NumberFormat(appLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }).format(n);
+}
+
+/** 2950f: a day of the month as the app language writes it („1." in German, „1" in English). */
+function dayOfMonthLabel(day: string): string {
+  return formatWireDate(new Date(2000, 0, Number(day)), { day: "numeric" }) || day;
 }
 
 const EMPTY_CIRCLE_GROUP_STATES: CircleGroupStates = { states: new Map(), nextChangeAt: null };
 
-export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onRetryInvite, onOpenGroupProfile, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onOpenFamily, onLinkGuardian, onStartGroupCall, onRemoveGroup, initialOpenGroupId = null, onInitialOpenGroupConsumed }: KreisScreenProps) {
+export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onRetryInvite, onOpenGroupProfile, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onOpenFamily, onLinkGuardian, onStartGroupCall, onRemoveGroup, onGroupMetaUpdated, initialOpenGroupId = null, onInitialOpenGroupConsumed }: KreisScreenProps) {
   const { t } = useTranslation();
   const [kinderOpen, setKinderOpen] = useState(false);
 
@@ -645,11 +661,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
   // Aktions-Sheet (Ausgabe / Wunsch / Bargeld) — ein Sheet, drei Spielarten.
   const [pocketAction, setPocketAction] = useState<{ mode: "expense" | "wish" | "cash"; childId: string; childName: string } | null>(null);
-  const handlePocketAction = (mode: "expense" | "wish" | "cash", amountCents: number, text: string) => {
-    if (!pocketAction || !identity) return;
+  // 2950c: `false` = stored nowhere — the sheet stays open with its input and says so.
+  const handlePocketAction = (mode: "expense" | "wish" | "cash", amountCents: number, text: string): boolean => {
+    if (!pocketAction || !identity) return false;
     if (mode === "expense") {
       const entry = addPocketMoneyExpense({ childId: pocketAction.childId, amountCents, note: text, createdBy: identity.deviceId });
-      if (entry) sendPocketEntry(entry);
+      if (!entry) return false;
+      sendPocketEntry(entry);
     } else {
       const request = addPocketMoneyRequest({
         childId: pocketAction.childId,
@@ -658,9 +676,11 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         amountCents: mode === "cash" ? amountCents : undefined,
         createdBy: identity.deviceId,
       });
-      if (request) sendPocketRequest(request);
+      if (!request) return false;
+      sendPocketRequest(request);
     }
     setPocketAction(null);
+    return true;
   };
   const handleResolveRequest = (request: PocketMoneyRequest, status: "done" | "declined") => {
     if (!identity) return;
@@ -681,11 +701,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const updated = confirmPocketMoneyReceived(entry.id);
     if (updated) sendPocketEntry(updated);
   };
-
-  // Kind-Sicht: der eigene Safe-Space-Raum (System-Gruppe, childId = ich).
-
-
-
 
   // Alle selbst-erstellten Gruppen — die Haupt-Ansicht des Kreises.
   const allGroups = useMemo(
@@ -748,13 +763,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // derselben Karte: Termin, Aufgabe und Liste anlegen war nie gestuft.
   const canContribute = identity !== null;
 
-
-
-
-  // Safe-Space-Inhalte (11.13): Termine/Aufgaben/Listen einer festen Runde —
-  // dieselbe Kalender-/Aufgaben-Mechanik wie die Kreis-Karten, nur auf die
-  // Geräte-Menge Kind(+seine Geräte) bzw. Verwalter gefiltert. Abgeschirmt ist
-  // das automatisch: Einladungen reisen ohnehin nur an genau diese Geräte.
+  // Inhalte einer Gruppe: Termine/Aufgaben/Listen, auf ihre Geräte-Menge
+  // gefiltert — dieselbe Kalender-/Aufgaben-Mechanik wie überall im Kreis.
   type RoundContent = {
     // `moreDate` = Tag des ersten NICHT gezeigten Eintrags. „+N weitere" springt
     // dorthin statt auf heute — sonst führt auch dieser Weg ins Leere.
@@ -764,8 +774,11 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     total: number;
   };
   const buildRoundContent = useCallback((deviceIds: Set<string>): RoundContent => {
-    const today = new Date().toISOString().slice(0, 10);
-    const horizon = new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10);
+    // 2950f: the LOCAL day — the UTC day hid tonight's entries after midnight UTC.
+    const today = familyRewardToday();
+    const horizonDate = new Date();
+    horizonDate.setDate(horizonDate.getDate() + 60);
+    const horizon = toDateStr(horizonDate);
     const events: CircleEventItem[] = [];
     for (const ev of snapshot.events) {
       const inviteeIds = (ev.invitees ?? []).map((i) => i.deviceId);
@@ -903,12 +916,23 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     return map;
   }, [allGroups, groupSharedDevicesById, buildRoundContent]);
 
-  /** Alle Geräte MEINES Kontos (Konto-Liste + dieses Gerät). */
+  /**
+   * Alle Geräte MEINES Kontos (Konto-Liste + dieses Gerät). 2950f: neu gelesen,
+   * sobald sich die Konto-Liste ändert — sonst galt ein neues eigenes Gerät
+   * bis zum nächsten Öffnen als fremd (Moderieren am eigenen Moment, Fan-out).
+   */
+  const [rosterRev, setRosterRev] = useState(0);
+  useEffect(() => {
+    const bump = () => setRosterRev((n) => n + 1);
+    window.addEventListener(ACCOUNT_DEVICES_UPDATED_EVENT, bump);
+    return () => window.removeEventListener(ACCOUNT_DEVICES_UPDATED_EVENT, bump);
+  }, []);
   const ownDeviceIds = useMemo(() => {
+    void rosterRev;
     const ids = new Set(getAccountRoster().map((d) => d.deviceId));
     if (identity) ids.add(identity.deviceId);
     return ids;
-  }, [identity]);
+  }, [identity, rosterRev]);
 
   // Momente einer Gruppe: der Moment trägt seine Gruppen-Kennung selbst (1076) —
   // wie Pinnwand (11.18), Abstimmung (11.21) und Anhang (11.20). Er bleibt damit
@@ -1385,13 +1409,12 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       if (changed === null || changed === momentViewGroupId) setFounderPrimeAgain((n) => n + 1);
     });
   }, [momentViewGroupId]);
-
-
-
-
-
-
-
+  // 2950f: the open moment was revoked (by its author, or from another of my
+  // devices) — it is gone from the feed, so the sheet goes
+  // too instead of showing a stale copy with heart and comment still live.
+  useEffect(() => {
+    if (momentViewId && !snapshot.moments.some((m) => m.id === momentViewId)) setMomentView(null);
+  }, [momentViewId, snapshot.moments]);
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
@@ -1936,27 +1959,28 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   } else if (area === "pinboard") {
                     sections.push(
                       <GroupPinboardSection key="pinboard" entries={loadPinboardEntries(chat.id)} myDeviceId={identity?.deviceId ?? ""}
+                        ownDeviceIds={ownDeviceIds}
                         canAdd={contribute} onAdd={() => setComposePinboard(chat)} onRemove={ended ? undefined : removePinboard}
                         onHide={() => hideArea("pinboard")} groupName={chat.name} />,
                     );
                   } else if (area === "bring") {
                     sections.push(
                       <GroupBringSection key="bring" lists={loadBringLists(chat.id)}
-                        myDeviceId={identity?.deviceId ?? ""} myName={ownShareableName()}
+                        myDeviceId={identity?.deviceId ?? ""} myName={ownShareableName()} ownDeviceIds={ownDeviceIds}
                         canAdd={contribute} readOnly={ended} onCreate={() => setComposeBring(chat)} onAnnounce={announceBring}
                         onHide={() => hideArea("bring")} groupName={chat.name} />,
                     );
                   } else if (area === "polls") {
                     sections.push(
                       <GroupPollSection key="polls" polls={loadPolls(chat.id)}
-                        myDeviceId={identity?.deviceId ?? ""} myName={ownShareableName()}
+                        myDeviceId={identity?.deviceId ?? ""} myName={ownShareableName()} ownDeviceIds={ownDeviceIds}
                         canAdd={contribute} readOnly={ended} onCreate={() => setComposePoll(chat)} onAnnounce={announcePollTo}
                         onHide={() => hideArea("polls")} groupName={chat.name} />,
                     );
                   } else if (area === "timetable") {
                     sections.push(
                       <GroupTimetableSection key="timetable" groupId={chat.id} groupName={chat.name}
-                        myDeviceId={identity?.deviceId ?? ""} memberDeviceIds={memberDevicesWithMe}
+                        myDeviceId={identity?.deviceId ?? ""} ownDeviceIds={ownDeviceIds} memberDeviceIds={memberDevicesWithMe}
                         plans={loadTimetablePlans(chat.id)}
                         canEdit={contribute} onAnnounce={announceTimetableTo}
                         onHide={() => hideArea("timetable")} />,
@@ -1974,7 +1998,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   } else if (area === "costs") {
                     sections.push(
                       <GroupCostSection key="costs" groupId={chat.id}
-                        myDeviceId={identity?.deviceId ?? ""} myName={ownShareableName()}
+                        myDeviceId={identity?.deviceId ?? ""} ownDeviceIds={ownDeviceIds}
                         canAdd={contribute} readOnly={ended} onCreate={() => setComposeCost(chat)} onAnnounce={announceCostTo}
                         onHide={() => hideArea("costs")} groupName={chat.name} />,
                     );
@@ -2188,7 +2212,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 <div className="min-w-0">
                   <DialogTitle className="text-base font-bold text-fg truncate">{momentAuthorLabel(live.authorDeviceId, live.authorName)}</DialogTitle>
                   <p className="text-xs text-fg-muted">
-                    {new Intl.DateTimeFormat(appLocale(), { dateStyle: "medium", timeStyle: "short" }).format(new Date(live.createdAt))}
+                    {formatWireDate(live.createdAt, { dateStyle: "medium", timeStyle: "short" })}
                   </p>
                 </div>
               </div>
@@ -2219,7 +2243,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               <div className="min-w-0">
                 <DialogTitle className="text-base font-bold text-fg truncate">{momentAuthorLabel(live.authorDeviceId, live.authorName)}</DialogTitle>
                 <p className="text-xs text-fg-muted">
-                  {new Intl.DateTimeFormat(appLocale(), { dateStyle: "medium", timeStyle: "short" }).format(new Date(live.createdAt))}
+                  {formatWireDate(live.createdAt, { dateStyle: "medium", timeStyle: "short" })}
                 </p>
                 {/* 2754 (0.1.68): the moment's own place for its state — under
                     author and time, at my own moment only. Sign and word,
@@ -2333,8 +2357,15 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       onClick={async () => {
                         setCertBusy(true);
                         setCertError(false);
-                        const sig = await ensureAccountKeyCert({ allowTouch: true });
-                        setCertBusy(false);
+                        // 2950f: a throw (passkey cancelled, crypto) must not leave the button dead.
+                        let sig: string | null = null;
+                        try {
+                          sig = await ensureAccountKeyCert({ allowTouch: true });
+                        } catch {
+                          sig = null;
+                        } finally {
+                          setCertBusy(false);
+                        }
                         if (!sig) setCertError(true);
                         else setFounderPrimeAgain((n) => n + 1);
                       }}
@@ -2468,6 +2499,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           onClose={() => setAreaManagerGroup(null)}
           onOpenMembers={() => { const id = areaManagerGroup.id; setAreaManagerGroup(null); onOpenGroupProfile(id); }}
           onRemoveGroup={() => { const id = areaManagerGroup.id; setAreaManagerGroup(null); onRemoveGroup(id); }}
+          onMetaUpdated={onGroupMetaUpdated}
           membershipEnded={endedGroupIds.has(areaManagerGroup.id)}
         />
       )}
@@ -2768,13 +2800,15 @@ function PocketActionSheet({
 }: {
   target: { mode: "expense" | "wish" | "cash"; childId: string; childName: string } | null;
   onClose: () => void;
-  onSave: (mode: "expense" | "wish" | "cash", amountCents: number, text: string) => void;
+  /** `false` = stored nowhere (2950c): the sheet stays open, the input stays, the refusal shows. */
+  onSave: (mode: "expense" | "wish" | "cash", amountCents: number, text: string) => boolean;
 }) {
   const { t } = useTranslation();
   // Betrag als Zahl in Euro (`NumberField`, 0.1.37/0.1.31) — leeres Feld = `null`.
   const [amount, setAmount] = useState<number | null>(null);
   const [text, setText] = useState("");
-  useEffect(() => { if (target) { setAmount(null); setText(""); } }, [target]);
+  const [saveFailed, setSaveFailed] = useState(false);
+  useEffect(() => { if (target) { setAmount(null); setText(""); setSaveFailed(false); } }, [target]);
   const mode = target?.mode ?? "expense";
   const needsAmount = mode !== "wish";
   const parsedCents = Math.round((amount ?? 0) * 100);
@@ -2800,7 +2834,7 @@ function PocketActionSheet({
                 min={0}
                 max={1000}
                 decimal
-                placeholder="2,50"
+                placeholder={amountExample(2.50)}
               />
             </div>
           )}
@@ -2812,9 +2846,10 @@ function PocketActionSheet({
             maxLength={120}
             placeholder={mode === "wish" ? t("kreis.pocketWishPlaceholder") : t("kreis.pocketNotePlaceholder")}
           />
+          <InlineError id="pocket-action-save-error">{saveFailed ? t("kreis.composeSaveFailed") : null}</InlineError>
           <div className="flex gap-2">
             <Button variant="secondary" className="flex-1" onClick={onClose}>{t("common.cancel")}</Button>
-            <Button className="flex-1" disabled={!amountOk || !textOk} onClick={() => onSave(mode, needsAmount ? parsedCents : 0, text)}>
+            <Button className="flex-1" disabled={!amountOk || !textOk} onClick={() => setSaveFailed(!onSave(mode, needsAmount ? parsedCents : 0, text))}>
               {t(`kreis.pocketActionSave_${mode}`)}
             </Button>
           </div>
@@ -2896,7 +2931,7 @@ function PocketMoneySheet({
               min={0}
               max={1000}
               decimal
-              placeholder="2,50"
+              placeholder={amountExample(2.50)}
             />
           </div>
           <RadioCardGroup<string>
@@ -2917,7 +2952,7 @@ function PocketMoneySheet({
             />
           ) : (
             <ChoicePills
-              options={["1", "15", "28"].map((d) => ({ value: d, label: `${d}.` }))}
+              options={["1", "15", "28"].map((d) => ({ value: d, label: dayOfMonthLabel(d) }))}
               value={dayOfMonth}
               onChange={setDayOfMonth}
               ariaLabel={t("kreis.pocketDayAria")}
@@ -3031,8 +3066,10 @@ function PocketCorrectionSheet({
   // Betrag als Zahl in Euro (`NumberField`, 0.1.31/0.1.37) — leeres Feld = `null`.
   const [amount, setAmount] = useState<number | null>(null);
   const [text, setText] = useState("");
+  const [saveFailed, setSaveFailed] = useState(false);
   useEffect(() => {
     if (!target) return;
+    setSaveFailed(false);
     // Bei einer schon gestrichenen Buchung den URSPRÜNGLICHEN Betrag anbieten:
     // wer sie wiederherstellen will, soll nicht neu nachschlagen müssen.
     const cents = target.row.amountCents || target.row.entry.amountCents;
@@ -3050,7 +3087,9 @@ function PocketCorrectionSheet({
       note: text.trim() || undefined,
       createdBy: myDeviceId,
     });
-    if (entry) onSaved(entry);
+    // 2950c: NIRGENDS abgelegt ⇒ nichts verschickt, Blatt und Eingaben bleiben.
+    if (!entry) { setSaveFailed(true); return; }
+    onSaved(entry);
     onClose();
   };
   return (
@@ -3076,7 +3115,7 @@ function PocketCorrectionSheet({
               min={0}
               max={1000}
               decimal
-              placeholder="2,50"
+              placeholder={amountExample(2.50)}
             />
           </div>
           <TextField
@@ -3088,6 +3127,7 @@ function PocketCorrectionSheet({
             placeholder={t("kreis.pocketNotePlaceholder")}
           />
           <NoticeBox tone="accent">{t("kreis.pocketCorrectHint")}</NoticeBox>
+          <InlineError id="pocket-correct-save-error">{saveFailed ? t("kreis.composeSaveFailed") : null}</InlineError>
           <div className="flex gap-2">
             <Button variant="secondary" className="flex-1" onClick={onClose}>{t("common.cancel")}</Button>
             <Button className="flex-1" disabled={!amountOk} onClick={() => commit(parsedCents)}>{t("common.save")}</Button>
@@ -3213,9 +3253,11 @@ function PinboardPhoto({ photoId, groupId }: { photoId: string; groupId: string 
 }
 
 /** Der Pinnwand-Bereich einer Gruppe (angepinnte Infos/Links, 11.18). */
-function GroupPinboardSection({ entries, myDeviceId, canAdd, onAdd, onRemove, onHide, groupName }: {
+function GroupPinboardSection({ entries, myDeviceId, ownDeviceIds, canAdd, onAdd, onRemove, onHide, groupName }: {
   entries: PinboardEntry[];
   myDeviceId: string;
+  /** All devices of my account — an entry from my second device is mine too. */
+  ownDeviceIds?: ReadonlySet<string>;
   canAdd: boolean;
   onAdd: () => void;
   /** Absent when I am no longer a member — removing goes out to the others (0.1.78). */
@@ -3244,24 +3286,27 @@ function GroupPinboardSection({ entries, myDeviceId, canAdd, onAdd, onRemove, on
         <p className="text-xs text-fg-muted">{t("kreis.pinboardEmpty")}</p>
       ) : (
         <ul className="space-y-1.5">
-          {entries.map((e) => (
+          {entries.map((e) => {
+            // Old stored entries may carry any scheme — only http(s) renders.
+            const safeLink = safePinboardLink(e.link);
+            return (
             <li key={e.id} className="rounded-xl bg-surface-2 border border-line px-3 py-2">
-              {e.text && <p className="text-sm text-fg whitespace-pre-wrap break-words">{e.text}</p>}
-              {e.link && (
+              {typeof e.text === "string" && e.text && <p className="text-sm text-fg whitespace-pre-wrap break-words">{e.text}</p>}
+              {safeLink && (
                 // ContentLink entscheidet beides: klickbar (838b) und gegen die
                 // lokalen Gefahren-Listen geprüft (866b).
                 <ContentLink
-                  href={e.link}
+                  href={safeLink}
                   className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-accent break-all hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
                   blockedClassName="mt-0.5 inline-flex items-center gap-1 text-xs text-fg-muted break-all"
                 >
-                  <LinkIcon size={12} aria-hidden="true" /> {e.link}
+                  <LinkIcon size={12} aria-hidden="true" /> {safeLink}
                 </ContentLink>
               )}
               {e.photoId && <PinboardPhoto photoId={e.photoId} groupId={e.groupId} />}
               <div className="mt-1 flex items-center justify-between gap-2">
                 <span className="text-[11px] text-fg-muted truncate">{resolveMemberName(e.authorDeviceId, myDeviceId)}</span>
-                {e.authorDeviceId === myDeviceId && onRemove && (
+                {(e.authorDeviceId === myDeviceId || !!ownDeviceIds?.has(e.authorDeviceId)) && onRemove && (
                   <button
                     type="button"
                     onClick={() => onRemove(e.id)}
@@ -3275,7 +3320,8 @@ function GroupPinboardSection({ entries, myDeviceId, canAdd, onAdd, onRemove, on
               {/* 2754 (0.1.68): the entry's own line, once I sent it. */}
               <CircleObjectLine object="pinboard" id={e.id} className="mt-1" />
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
       {canAdd && <AddEntryButton className="mt-2" onClick={onAdd} label={t("kreis.pinboardAdd")} />}
@@ -3296,17 +3342,43 @@ function PinboardComposeSheet({ group, identity, memberDeviceIds, onClose }: {
   const [text, setText, clearTextDraft] = useDraft(`kreis-pinboard:${group.id}`);
   const [link, setLink, clearLinkDraft] = useDraft(`kreis-pinboard-link:${group.id}`);
   const [photo, setPhoto] = useState<{ dataUrl: string; mime: string } | null>(null);
+  const [linkInvalid, setLinkInvalid] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  // 2950f: the photo step is asynchronous — while it runs the button is shut
+  // (a second tap made a second entry), and a photo that cannot be read says so.
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const [photoFailed, setPhotoFailed] = useState(false);
   const canSave = text.trim().length > 0 || link.trim().length > 0 || photo !== null;
   const save = async () => {
-    if (!canSave) return;
+    if (!canSave || busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try { await saveNow(); } catch { setSaveFailed(true); } finally { busyRef.current = false; setBusy(false); }
+  };
+  const saveNow = async () => {
+    // Only http(s) goes on the board; a bare "example.org" gets https:// first.
+    let checkedLink: string | undefined;
+    const rawLink = link.trim();
+    if (rawLink) {
+      checkedLink = safePinboardLink(/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(rawLink) ? rawLink : `https://${rawLink}`);
+      if (!checkedLink) { setLinkInvalid(true); return; }
+    }
+    setLinkInvalid(false);
+    setSaveFailed(false);
     let photoId: string | undefined;
     let photoMime: string | undefined;
     if (photo) {
       photoId = newAttachmentId();
       photoMime = photo.mime;
-      await putAttachment(photoId, { dataUrl: photo.dataUrl, mime: photo.mime, groupId: group.id });
+      // 2950f: the photo is not held here → nothing goes out (it would name a
+      // picture this device cannot show); sheet, draft and photo stay.
+      if (!(await putAttachment(photoId, { dataUrl: photo.dataUrl, mime: photo.mime, groupId: group.id }))) { setSaveFailed(true); return; }
     }
-    const entry = addOwnPinboardEntry(group.id, { text, link, photoId, photoMime }, { deviceId: identity.deviceId, name: ownShareableName() });
+    const entry = addOwnPinboardEntry(group.id, { text, link: checkedLink, photoId, photoMime }, { deviceId: identity.deviceId, name: ownShareableName() });
+    // NIRGENDS abgelegt ⇒ nichts verschickt (auch das Foto nicht), Blatt und
+    // Entwurf bleiben, die Absage steht unter dem Knopf.
+    if (!entry) { setSaveFailed(true); return; }
     announcePinboardEntry(entry, memberDeviceIds);
     if (photoId && photo) announceAttachment(photoId, { dataUrl: photo.dataUrl, mime: photo.mime, groupId: group.id }, memberDeviceIds);
     // Abgeschickt → Entwurf abschließen, und zwar VOR `onClose`: das Blatt geht
@@ -3331,9 +3403,10 @@ function PinboardComposeSheet({ group, identity, memberDeviceIds, onClose }: {
         />
         <TextField
           value={link}
-          onChange={setLink}
+          onChange={(next) => { setLink(next); setLinkInvalid(false); }}
           inputMode="url"
           maxLength={500}
+          error={linkInvalid ? t("kreis.pinboardLinkInvalid") : undefined}
           placeholder={t("kreis.pinboardLinkPlaceholder")}
           ariaLabel={t("kreis.pinboardLinkPlaceholder")}
         />
@@ -3360,17 +3433,20 @@ function PinboardComposeSheet({ group, identity, memberDeviceIds, onClose }: {
                 const file = e.currentTarget.files?.[0];
                 e.currentTarget.value = "";
                 if (!file) return;
+                setPhotoFailed(false);
                 try {
                   const dataUrl = await compressPhotoToDataUrl(file);
                   setPhoto({ dataUrl, mime: "image/jpeg" });
-                } catch { /* Foto-Fehler ignorieren */ }
+                } catch { setPhotoFailed(true); }
               }}
             />
           </label>
         )}
+        <InlineError id="pinboard-photo-error">{photoFailed ? t("kreis.momentPhotoFailed") : null}</InlineError>
+        <InlineError id="pinboard-save-error">{saveFailed ? t("kreis.composeSaveFailed") : null}</InlineError>
         <div className="flex gap-2">
           <Button variant="secondary" onClick={onClose} className="flex-1">{t("common.cancel")}</Button>
-          <Button onClick={save} disabled={!canSave} className="flex-1">{t("kreis.pinboardAdd")}</Button>
+          <Button onClick={() => void save()} disabled={!canSave || busy} className="flex-1">{t("kreis.pinboardAdd")}</Button>
         </div>
       </div>
     </AdaptiveSheet>
@@ -3378,9 +3454,11 @@ function PinboardComposeSheet({ group, identity, memberDeviceIds, onClose }: {
 }
 
 /** Eine „Wer bringt was"-Liste mit beanspruchbaren Posten (11.19). */
-function BringListCard({ list, myDeviceId, myName, onAnnounce, readOnly }: {
+function BringListCard({ list, myDeviceId, ownDeviceIds, myName, onAnnounce, readOnly }: {
   list: BringList;
   myDeviceId: string;
+  /** All devices of my account — what my second device made is mine too. */
+  ownDeviceIds?: ReadonlySet<string>;
   myName: ShareableName;
   onAnnounce: (l: BringList | null) => void;
   /** 0.1.78: no longer a member — the list reads, nothing on it sends. */
@@ -3388,7 +3466,7 @@ function BringListCard({ list, myDeviceId, myName, onAnnounce, readOnly }: {
 }) {
   const { t } = useTranslation();
   const [newItem, setNewItem] = useState("");
-  const isOwner = list.createdBy === myDeviceId && !readOnly;
+  const isOwner = (list.createdBy === myDeviceId || !!ownDeviceIds?.has(list.createdBy)) && !readOnly;
   const claim = (itemId: string, on: boolean) =>
     onAnnounce(setBringClaim(list.id, itemId, on ? { deviceId: myDeviceId, name: myName } : null));
   const addItem = () => {
@@ -3487,9 +3565,11 @@ function BringListCard({ list, myDeviceId, myName, onAnnounce, readOnly }: {
 }
 
 /** Der „Wer bringt was"-Bereich einer Gruppe (11.19). */
-function GroupBringSection({ lists, myDeviceId, myName, canAdd, readOnly, onCreate, onAnnounce, onHide, groupName }: {
+function GroupBringSection({ lists, myDeviceId, ownDeviceIds, myName, canAdd, readOnly, onCreate, onAnnounce, onHide, groupName }: {
   lists: BringList[];
   myDeviceId: string;
+  /** All devices of my account — what my second device made is mine too. */
+  ownDeviceIds?: ReadonlySet<string>;
   myName: ShareableName;
   canAdd: boolean;
   /** 0.1.78: no longer a member of this group. */
@@ -3520,7 +3600,7 @@ function GroupBringSection({ lists, myDeviceId, myName, canAdd, readOnly, onCrea
       ) : (
         <div className="space-y-2">
           {lists.map((l) => (
-            <BringListCard key={l.id} list={l} myDeviceId={myDeviceId} myName={myName} onAnnounce={onAnnounce} readOnly={readOnly} />
+            <BringListCard key={l.id} list={l} myDeviceId={myDeviceId} ownDeviceIds={ownDeviceIds} myName={myName} onAnnounce={onAnnounce} readOnly={readOnly} />
           ))}
         </div>
       )}
@@ -3541,9 +3621,12 @@ function BringComposeSheet({ group, identity, memberDeviceIds, onClose }: {
   const [items, setItems] = useState<string[]>(["", "", ""]);
   const canSave = title.trim().length > 0;
   const setItem = (i: number, v: string) => setItems((prev) => prev.map((x, idx) => (idx === i ? v : x)));
+  const [saveFailed, setSaveFailed] = useState(false);
   const save = () => {
     if (!canSave) return;
     const list = createBringList(group.id, title, items, { deviceId: identity.deviceId });
+    // NIRGENDS abgelegt ⇒ nichts verschickt, Blatt und Eingaben bleiben.
+    if (!list) { setSaveFailed(true); return; }
     announceBringList(list, memberDeviceIds);
     onClose();
   };
@@ -3576,6 +3659,7 @@ function BringComposeSheet({ group, identity, memberDeviceIds, onClose }: {
             + {t("kreis.bringMoreItems")}
           </Button>
         </div>
+        <InlineError id="bring-save-error">{saveFailed ? t("kreis.composeSaveFailed") : null}</InlineError>
         <div className="flex gap-2">
           <Button variant="secondary" onClick={onClose} className="flex-1">{t("common.cancel")}</Button>
           <Button onClick={save} disabled={!canSave} className="flex-1">{t("kreis.bringCreate")}</Button>
@@ -3586,9 +3670,11 @@ function BringComposeSheet({ group, identity, memberDeviceIds, onClose }: {
 }
 
 /** Eine Abstimmungs-Karte (Baustein 0.1.23): Frage, Optionen mit Anteils-Balken. */
-function PollCard({ poll, myDeviceId, myName, onAnnounce, readOnly }: {
+function PollCard({ poll, myDeviceId, ownDeviceIds, myName, onAnnounce, readOnly }: {
   poll: Poll;
   myDeviceId: string;
+  /** All devices of my account — what my second device made is mine too. */
+  ownDeviceIds?: ReadonlySet<string>;
   myName: ShareableName;
   onAnnounce: (p: Poll | null) => void;
   /** 0.1.78: no longer a member — the result reads, voting is gone. */
@@ -3596,7 +3682,7 @@ function PollCard({ poll, myDeviceId, myName, onAnnounce, readOnly }: {
 }) {
   const { t } = useTranslation();
   const [showVoters, setShowVoters] = useState(false);
-  const isOwner = poll.createdBy === myDeviceId && !readOnly;
+  const isOwner = (poll.createdBy === myDeviceId || !!ownDeviceIds?.has(poll.createdBy)) && !readOnly;
   const closed = isPollClosed(poll);
   const myChoice = myPollChoice(poll, myDeviceId);
   const voterTotal = pollVoterCount(poll);
@@ -3693,9 +3779,11 @@ function PollCard({ poll, myDeviceId, myName, onAnnounce, readOnly }: {
 }
 
 /** Der Abstimmungs-Bereich einer Gruppe (11.21). */
-function GroupPollSection({ polls, myDeviceId, myName, canAdd, readOnly, onCreate, onAnnounce, onHide, groupName }: {
+function GroupPollSection({ polls, myDeviceId, ownDeviceIds, myName, canAdd, readOnly, onCreate, onAnnounce, onHide, groupName }: {
   polls: Poll[];
   myDeviceId: string;
+  /** All devices of my account — what my second device made is mine too. */
+  ownDeviceIds?: ReadonlySet<string>;
   myName: ShareableName;
   canAdd: boolean;
   /** 0.1.78: no longer a member of this group. */
@@ -3726,7 +3814,7 @@ function GroupPollSection({ polls, myDeviceId, myName, canAdd, readOnly, onCreat
       ) : (
         <div className="space-y-2">
           {polls.map((p) => (
-            <PollCard key={p.id} poll={p} myDeviceId={myDeviceId} myName={myName} onAnnounce={onAnnounce} readOnly={readOnly} />
+            <PollCard key={p.id} poll={p} myDeviceId={myDeviceId} ownDeviceIds={ownDeviceIds} myName={myName} onAnnounce={onAnnounce} readOnly={readOnly} />
           ))}
         </div>
       )}
@@ -3747,8 +3835,11 @@ function PollComposeSheet({ group, identity, memberDeviceIds, onClose }: {
   const [options, setOptions] = useState<string[]>(["", ""]);
   const [multi, setMulti] = useState(false);
   const [deadline, setDeadline] = useState("");
+  const [saveFailed, setSaveFailed] = useState(false);
   const validOptions = options.map((o) => o.trim()).filter(Boolean);
-  const canSave = question.trim().length > 0 && validOptions.length >= 2;
+  // 2950b: a deadline before today would close the poll the moment it opens.
+  const deadlinePast = !!deadline && deadline < familyRewardToday();
+  const canSave = question.trim().length > 0 && validOptions.length >= 2 && !deadlinePast;
   const setOption = (i: number, v: string) => setOptions((prev) => prev.map((x, idx) => (idx === i ? v : x)));
   const save = () => {
     if (!canSave) return;
@@ -3757,6 +3848,8 @@ function PollComposeSheet({ group, identity, memberDeviceIds, onClose }: {
       { question, options, multi, deadline: deadline ? `${deadline}T23:59` : undefined },
       { deviceId: identity.deviceId },
     );
+    // NIRGENDS abgelegt ⇒ nichts verschickt, Blatt und Eingaben bleiben.
+    if (!poll) { setSaveFailed(true); return; }
     announcePoll(poll, memberDeviceIds);
     onClose();
   };
@@ -3795,7 +3888,9 @@ function PollComposeSheet({ group, identity, memberDeviceIds, onClose }: {
           label={t("kreis.pollDeadlineLabel")}
           value={deadline}
           onChange={setDeadline}
+          error={deadlinePast ? t("kreis.pollDeadlinePast") : undefined}
         />
+        <InlineError id="poll-save-error">{saveFailed ? t("kreis.composeSaveFailed") : null}</InlineError>
         <div className="flex gap-2">
           <Button variant="secondary" onClick={onClose} className="flex-1">{t("common.cancel")}</Button>
           <Button onClick={save} disabled={!canSave} className="flex-1">{t("kreis.pollCreate")}</Button>
@@ -3845,10 +3940,11 @@ function CostReceipt({ receiptId, groupId }: { receiptId: string; groupId: strin
 }
 
 /** Der Kosten-teilen-Bereich einer Gruppe (11.22, Baustein 0.1.24). */
-function GroupCostSection({ groupId, myDeviceId, canAdd, readOnly, onCreate, onAnnounce, onHide, groupName }: {
+function GroupCostSection({ groupId, myDeviceId, ownDeviceIds, canAdd, readOnly, onCreate, onAnnounce, onHide, groupName }: {
   groupId: string;
   myDeviceId: string;
-  myName: ShareableName;
+  /** All devices of my account — what my second device made is mine too. */
+  ownDeviceIds?: ReadonlySet<string>;
   canAdd: boolean;
   /** 0.1.78: no longer a member — expenses and debts read, nothing settles. */
   readOnly?: boolean;
@@ -3869,8 +3965,14 @@ function GroupCostSection({ groupId, myDeviceId, canAdd, readOnly, onCreate, onA
   // Der Ausgleich reist an alle Mitglieder: Namen aus der Sende-Fassung, nie
   // die Titel-Zeile darunter — die trägt meinen Spitznamen für den Gläubiger
   // (0.1.60).
+  // A write the device refused is said here, not swallowed: nothing went out.
+  const [actionFailed, setActionFailed] = useState(false);
+  const act = (kind: "expense" | "settlement", item: Expense | import("@/app/lib/cost-split").Settlement | null) => {
+    setActionFailed(item === null);
+    onAnnounce(kind, item);
+  };
   const claim = (toDeviceId: string, amount: number) =>
-    onAnnounce("settlement", claimSettlement(
+    act("settlement", claimSettlement(
       groupId,
       { deviceId: myDeviceId, name: ownShareableName() },
       { deviceId: toDeviceId, name: resolveKnownShareableName(toDeviceId) ?? costStoredName(groupId, toDeviceId) ?? NO_NAME },
@@ -3905,10 +4007,10 @@ function GroupCostSection({ groupId, myDeviceId, canAdd, readOnly, onCreate, onA
                 <span className="text-xs text-fg-muted"> · {costName(e.payerDeviceId)}</span>
               </span>
               <span className="shrink-0 text-sm font-semibold text-fg tabular-nums">{formatCents(e.amountCents)}</span>
-              {e.createdBy === myDeviceId && !readOnly && (
+              {(e.createdBy === myDeviceId || !!ownDeviceIds?.has(e.createdBy)) && !readOnly && (
                 <button
                   type="button"
-                  onClick={() => onAnnounce("expense", removeExpense(e.id))}
+                  onClick={() => act("expense", removeExpense(e.id))}
                   aria-label={t("kreis.costRemoveAria", { note: e.note })}
                   className="shrink-0 w-11 h-11 -my-1.5 flex items-center justify-center text-fg-muted hover:text-danger transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
                 >
@@ -3942,7 +4044,7 @@ function GroupCostSection({ groupId, myDeviceId, canAdd, readOnly, onCreate, onA
                     <ActionRow key={`${d.fromDeviceId}-${d.toDeviceId}`} className="!px-0 !py-2" title={title}
                       subtitle={t("kreis.costWaitConfirm")} actionLabel={t("common.undo")}
                       actionAriaLabel={t("kreis.costUndoAria", { name: toName })}
-                      onAction={() => onAnnounce("settlement", removeSettlement(pending.id))} />
+                      onAction={() => act("settlement", removeSettlement(pending.id))} />
                   );
                 }
                 return (
@@ -3957,7 +4059,7 @@ function GroupCostSection({ groupId, myDeviceId, canAdd, readOnly, onCreate, onA
                   <ActionRow key={`${d.fromDeviceId}-${d.toDeviceId}`} className="!px-0 !py-2" iconTone="accent" title={title}
                     subtitle={t("kreis.costMarkedPaid", { name: fromName })} actionLabel={t("kreis.costConfirmPaid")} actionVariant="primary"
                     actionAriaLabel={t("kreis.costConfirmPaidAria", { name: fromName })}
-                    onAction={() => onAnnounce("settlement", confirmSettlement(pending.id))} />
+                    onAction={() => act("settlement", confirmSettlement(pending.id))} />
                 );
               }
               return (
@@ -3968,6 +4070,7 @@ function GroupCostSection({ groupId, myDeviceId, canAdd, readOnly, onCreate, onA
         </div>
       )}
 
+      <InlineError>{actionFailed ? t("kreis.composeSaveFailed") : null}</InlineError>
       {canAdd && <AddEntryButton className="mt-2" onClick={onCreate} label={t("kreis.costAdd")} />}
     </div>
   );
@@ -4203,8 +4306,10 @@ function BudgetConfigSheet({ target, myDeviceId, onClose, onSaved }: {
   const [weekday, setWeekday] = useState("1");
   const [dayOfMonth, setDayOfMonth] = useState("1");
   const [active, setActive] = useState(true);
+  const [saveFailed, setSaveFailed] = useState(false);
   useEffect(() => {
     if (!target) return;
+    setSaveFailed(false);
     const cfg = getBudgetConfig(target.groupId, myDeviceId);
     setAmount(cfg ? cfg.amountCents / 100 : null);
     setRhythm(cfg?.rhythm ?? "monthly");
@@ -4225,7 +4330,10 @@ function BudgetConfigSheet({ target, myDeviceId, onClose, onSaved }: {
       dayOfMonth: Number(dayOfMonth),
       active,
     });
-    if (config) onSaved(config);
+    // 2950c: NIRGENDS abgelegt ⇒ nichts verschickt, Blatt und Eingaben bleiben
+    // (wie `PocketMoneySheet`).
+    if (!config) { setSaveFailed(true); return; }
+    onSaved(config);
     onClose();
   };
   return (
@@ -4248,7 +4356,7 @@ function BudgetConfigSheet({ target, myDeviceId, onClose, onSaved }: {
               min={0}
               max={1000}
               decimal
-              placeholder="200,00"
+              placeholder={amountExample(200.00)}
             />
           </div>
           <RadioCardGroup<string>
@@ -4269,7 +4377,7 @@ function BudgetConfigSheet({ target, myDeviceId, onClose, onSaved }: {
             />
           ) : (
             <ChoicePills
-              options={["1", "15", "28"].map((d) => ({ value: d, label: `${d}.` }))}
+              options={["1", "15", "28"].map((d) => ({ value: d, label: dayOfMonthLabel(d) }))}
               value={dayOfMonth}
               onChange={setDayOfMonth}
               ariaLabel={t("kreis.pocketDayAria")}
@@ -4282,6 +4390,7 @@ function BudgetConfigSheet({ target, myDeviceId, onClose, onSaved }: {
             </label>
           )}
           <NoticeBox tone="accent">{t("kreis.pocketFromToday")}</NoticeBox>
+          <InlineError id="budget-save-error">{saveFailed ? t("kreis.pocketSaveFailed") : null}</InlineError>
           <div className="flex gap-2">
             <Button variant="secondary" className="flex-1" onClick={onClose}>{t("common.cancel")}</Button>
             <Button className="flex-1" disabled={!valid} onClick={save}>{t("common.save")}</Button>
@@ -4302,13 +4411,16 @@ function BudgetSpendSheet({ target, myDeviceId, onClose, onSaved }: {
   const { t } = useTranslation();
   const [amount, setAmount] = useState<number | null>(null);
   const [note, setNote] = useState("");
-  useEffect(() => { setAmount(null); setNote(""); }, [target]);
+  const [saveFailed, setSaveFailed] = useState(false);
+  useEffect(() => { setAmount(null); setNote(""); setSaveFailed(false); }, [target]);
   const parsedCents = Math.round((amount ?? 0) * 100);
   const valid = Number.isFinite(parsedCents) && parsedCents > 0 && parsedCents <= 100000;
   const save = () => {
     if (!target || !valid) return;
     const entry = addBudgetExpense({ groupId: target.groupId, memberDeviceId: myDeviceId, amountCents: parsedCents, note });
-    if (entry) onSaved(entry);
+    // 2950c: NIRGENDS abgelegt ⇒ nichts verschickt, Blatt und Eingaben bleiben.
+    if (!entry) { setSaveFailed(true); return; }
+    onSaved(entry);
     onClose();
   };
   return (
@@ -4328,7 +4440,7 @@ function BudgetSpendSheet({ target, myDeviceId, onClose, onSaved }: {
               min={0}
               max={1000}
               decimal
-              placeholder="12,50"
+              placeholder={amountExample(12.50)}
             />
           </div>
           <TextField
@@ -4338,6 +4450,7 @@ function BudgetSpendSheet({ target, myDeviceId, onClose, onSaved }: {
             onChange={setNote}
             placeholder={t("kreis.budgetNotePlaceholder")}
           />
+          <InlineError id="budget-spend-save-error">{saveFailed ? t("kreis.composeSaveFailed") : null}</InlineError>
           <div className="flex gap-2">
             <Button variant="secondary" className="flex-1" onClick={onClose}>{t("common.cancel")}</Button>
             <Button className="flex-1" disabled={!valid} onClick={save}>{t("common.save")}</Button>
@@ -4406,18 +4519,31 @@ function ExpenseComposeSheet({ group, identity, members, memberDeviceIds, onClos
   // Anteile je Mitglied als Zahl (`NumberField`) — leeres Feld (`null`) zählt als 1.
   const [shares, setShares] = useState<Record<string, number | null>>({});
   const [photo, setPhoto] = useState<{ dataUrl: string; mime: string } | null>(null);
+  // 2950f: busy while the receipt is stored (no second expense from a second
+  // tap); a receipt that cannot be read or stored says so.
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const [photoFailed, setPhotoFailed] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const amountCents = Math.round((amount ?? 0) * 100);
-  const canSave = amountCents > 0 && participants.size >= 1;
+  // 2950b: the same upper bound every member checks on receive (`MAX_COST_CENTS`).
+  const canSave = Number.isSafeInteger(amountCents) && amountCents > 0 && amountCents <= MAX_COST_CENTS && participants.size >= 1;
   const toggleParticipant = (id: string) =>
     setParticipants((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const save = async () => {
-    if (!canSave) return;
+    if (!canSave || busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setSaveFailed(false);
+    try { await saveNow(); } catch { setSaveFailed(true); } finally { busyRef.current = false; setBusy(false); }
+  };
+  const saveNow = async () => {
     let receiptId: string | undefined;
     let receiptMime: string | undefined;
     if (photo) {
       receiptId = newAttachmentId();
       receiptMime = photo.mime;
-      await putAttachment(receiptId, { dataUrl: photo.dataUrl, mime: photo.mime, groupId: group.id });
+      if (!(await putAttachment(receiptId, { dataUrl: photo.dataUrl, mime: photo.mime, groupId: group.id }))) { setSaveFailed(true); return; }
     }
     // `allMembers` ist die ANZEIGE (mein Spitzname vorn). Die Ausgabe reist an
     // alle Mitglieder — ihre Namen kommen aus der Sende-Fassung (0.1.60).
@@ -4425,12 +4551,15 @@ function ExpenseComposeSheet({ group, identity, members, memberDeviceIds, onClos
       id === identity.deviceId ? ownShareableName() : resolveKnownShareableName(id) ?? NO_NAME;
     const chosen: CostParticipant[] = allMembers
       .filter((m) => participants.has(m.id))
-      .map((m) => ({ deviceId: m.id, name: sendName(m.id), shares: splitMode === "shares" ? Math.max(1, Math.round(shares[m.id] ?? 1) || 1) : undefined }));
+      .map((m) => ({ deviceId: m.id, name: sendName(m.id), shares: splitMode === "shares" ? Math.min(MAX_COST_SHARES, Math.max(1, Math.round(shares[m.id] ?? 1) || 1)) : undefined }));
     const payer = allMembers.find((m) => m.id === payerId) ?? allMembers[0];
     const expense = createExpense(group.id, {
       note, amountCents, payerDeviceId: payer.id, payerName: sendName(payer.id),
       participants: chosen, splitMode, receiptId, receiptMime,
     }, { deviceId: identity.deviceId });
+    // 2950b: NIRGENDS abgelegt (oder außerhalb der Grenzen) ⇒ nichts verschickt,
+    // Blatt und Eingaben bleiben, die Absage steht unter dem Knopf.
+    if (!expense) { setSaveFailed(true); return; }
     announceCostItem("expense", expense, memberDeviceIds);
     if (receiptId && photo) announceAttachment(receiptId, { dataUrl: photo.dataUrl, mime: photo.mime, groupId: group.id }, memberDeviceIds);
     onClose();
@@ -4454,8 +4583,9 @@ function ExpenseComposeSheet({ group, identity, members, memberDeviceIds, onClos
             value={amount}
             onChange={setAmount}
             min={0}
+            max={MAX_COST_CENTS / 100}
             decimal
-            placeholder="0,00"
+            placeholder={amountExample(0.00)}
           />
         </div>
         <div className="space-y-1">
@@ -4501,6 +4631,7 @@ function ExpenseComposeSheet({ group, identity, members, memberDeviceIds, onClos
                     ariaLabel={t("kreis.costSharesAria", { name: m.id === identity.deviceId ? t("kreis.costPayerMe") : m.name })}
                     placeholder="1"
                     min={1}
+                    max={MAX_COST_SHARES}
                     className="w-20 shrink-0"
                   />
                 )}
@@ -4538,14 +4669,22 @@ function ExpenseComposeSheet({ group, identity, members, memberDeviceIds, onClos
               aria-label={t("kreis.costReceiptAdd")}
               onChange={async (e) => {
                 const file = e.currentTarget.files?.[0];
-                if (file) { const dataUrl = await compressPhotoToDataUrl(file); setPhoto({ dataUrl, mime: "image/jpeg" }); }
+                e.currentTarget.value = "";
+                if (!file) return;
+                setPhotoFailed(false);
+                try {
+                  const dataUrl = await compressPhotoToDataUrl(file);
+                  setPhoto({ dataUrl, mime: "image/jpeg" });
+                } catch { setPhotoFailed(true); }
               }}
             />
           </label>
         )}
+        <InlineError id="cost-photo-error">{photoFailed ? t("kreis.momentPhotoFailed") : null}</InlineError>
+        <InlineError id="cost-save-error">{saveFailed ? t("kreis.composeSaveFailed") : null}</InlineError>
         <div className="flex gap-2">
           <Button variant="secondary" onClick={onClose} className="flex-1">{t("common.cancel")}</Button>
-          <Button onClick={save} disabled={!canSave} className="flex-1">{t("kreis.costCreate")}</Button>
+          <Button onClick={() => void save()} disabled={!canSave || busy} className="flex-1">{t("kreis.costCreate")}</Button>
         </div>
       </div>
     </AdaptiveSheet>
@@ -4564,7 +4703,7 @@ function ExpenseComposeSheet({ group, identity, members, memberDeviceIds, onClos
  * nur mit einem Griff davor. Die Reihenfolge gilt sofort für die Bereiche der
  * Gruppen-Karte (`visibleGroupAreas`) und nur für mich.
  */
-function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onOpenMembers, onRemoveGroup, membershipEnded }: {
+function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onOpenMembers, onRemoveGroup, onMetaUpdated, membershipEnded }: {
   group: PersistedChat;
   identity: UserIdentity;
   /** Alle Mitglieder-Geräte (für den geteilten Fanout; eigenes Gerät wird übersprungen). */
@@ -4574,6 +4713,8 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onOp
   onOpenMembers: () => void;
   /** „Gruppe entfernen" — bestätigt. Das Blatt schließt der Aufrufer. */
   onRemoveGroup: () => void;
+  /** 2950s: name or picture changed here (owner) — on to the members. */
+  onMetaUpdated?: (meta: GroupMeta) => void;
   /**
    * 0.1.78: I am no longer a member. The SHARED switches go (they would go
    * out to the others); hiding and sorting for myself stay, and so does
@@ -4585,12 +4726,20 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onOp
   const [rev, setRev] = useState(0);
   const [removeConfirm, setRemoveConfirm] = useState(false);
   void rev;
-  // Gleiches Tor wie im Gruppen-Profil (4.15): eine System-Gruppe folgt ihrer
-  // Beziehung, sie wird nicht von Hand entfernt. Im Kreis stehen sie ohnehin
-  // nicht (`loadKreisGroupChats`) — das Tor hier ist die Sicherung, falls doch
-  // einmal eine hereinkommt.
-  const isSystem = !!loadGroupMeta(group.id)?.system;
-  const memberCount = loadGroupMembers(group.id).length;
+  // 2950s: the same owner question as the group profile (11.41) — until it is
+  // answered, the narrower state holds (no controls).
+  const [iAmOwner, setIAmOwner] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void groupOwnership(group.id, identity.deviceId).then((v) => { if (alive) setIAmOwner(v.mine === true); });
+    return () => { alive = false; };
+  }, [group.id, identity.deviceId]);
+  // 2950f: people, not device rows — the same count as the group profile.
+  const memberCount = countPersons(
+    loadGroupMembers(group.id).map((m) => m.deviceId),
+    new Set([identity.deviceId, ...getAccountRoster().map((d) => d.deviceId)]),
+    buildPersonIndex({ provenOnly: false, claimsOk: "Verwalten-Blatt: reine Anzeige der Mitglieder-Zahl — eine falsche Faltung ist ärgerlich, nicht gefährlich" }),
+  );
   const enabled = new Set(enabledGroupAreas(group.id));
   const hidden = new Set(hiddenGroupAreas(group.id));
   const areaText: Record<GroupAreaKey, { label: string; desc: string }> = {
@@ -4642,6 +4791,9 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onOp
             <X size={20} aria-hidden="true" />
           </button>
         </div>
+        {/* 2950s: the group's picture and name first — this sheet is the
+            group's settings, so they are changed here, not only in the profile. */}
+        <GroupIdentityEditor groupId={group.id} canEdit={iAmOwner && !membershipEnded} size="md" onMetaUpdated={onMetaUpdated} />
         {/* Mitglieder — GANZ OBEN, weil hier gesucht wird, was hier bisher nicht
             stand (1597). Das Blatt heißt „Gruppe verwalten"; wer es öffnet, will
             zuerst wissen, wer drin ist. Die Verwaltung selbst bleibt im
@@ -4696,15 +4848,13 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onOp
             den Schaltern getrennt: es ist keine weitere Einstellung, sondern die
             eine Aktion, die das Blatt beendet. Wortlaut sagt genau, was passiert
             (bei mir, auf allen meinen Geräten) — nicht mehr. */}
-        {!isSystem && (
-          <div className="pt-4 mt-2 border-t border-line space-y-2">
-            <p className="text-xs text-fg-muted">{t("kreis.groupRemoveHint")}</p>
-            <Button variant="soft" tone="danger" block onClick={() => setRemoveConfirm(true)}>
-              <LogOut size={16} aria-hidden="true" />
-              {t("kreis.groupRemove")}
-            </Button>
-          </div>
-        )}
+        <div className="pt-4 mt-2 border-t border-line space-y-2">
+          <p className="text-xs text-fg-muted">{t("kreis.groupRemoveHint")}</p>
+          <Button variant="soft" tone="danger" block onClick={() => setRemoveConfirm(true)}>
+            <LogOut size={16} aria-hidden="true" />
+            {t("kreis.groupRemove")}
+          </Button>
+        </div>
       </div>
 
       {/* Rückfrage — `layer="stacked"`, sonst läge sie unter dem Blatt. */}
@@ -4891,10 +5041,12 @@ interface AvatarPerson { id: string; name: string; avatar?: string }
 function PersonAvatar({ entry, size = "md", ring = false }: { entry: AvatarPerson; size?: "sm" | "md"; ring?: boolean }) {
   const cls = size === "sm" ? "w-6 h-6 text-[10px]" : "w-9 h-9 text-sm";
   const ringCls = ring ? " ring-2 ring-surface" : "";
-  if (entry.avatar) {
+  // 2950f: only a picture the device holds (data:image/, blob:) — never a host a stranger chose.
+  const src = localImageSrc(entry.avatar);
+  if (src) {
     return (
       <img
-        src={entry.avatar}
+        src={src}
         alt=""
         aria-hidden="true"
         className={`${cls}${ringCls} rounded-full object-cover shrink-0`}
@@ -4949,8 +5101,9 @@ function GroupCard({ chat, isOpen, onToggle, onOpenChat, onCall, areas }: {
   // Text darunter. Farbe/Position allein trägt die Bedeutung nie (0.3), und
   // der kleine graue Untertitel allein ging im Bild unter.
   const subtitle = unread > 0 ? t("kreis.groupUnread", { count: unread }) : (chat.lastMessage || undefined);
-  const avatar = chat.avatarUrl
-    ? <img src={chat.avatarUrl} alt="" aria-hidden="true" className="w-9 h-9 rounded-full object-cover shrink-0" />
+  const avatarSrc = localImageSrc(chat.avatarUrl); // 2950f: no remote fetch from a wire value
+  const avatar = avatarSrc
+    ? <img src={avatarSrc} alt="" aria-hidden="true" className="w-9 h-9 rounded-full object-cover shrink-0" />
     : <InitialBubble name={chat.name} tone={toneForId(chat.id)} />;
   return (
     <CollapsibleSection
@@ -5008,8 +5161,8 @@ function GroupCard({ chat, isOpen, onToggle, onOpenChat, onCall, areas }: {
 
 /** Echter Kreis-Termin: Titel + nächstes Datum/Zeit, rechts die Zuordnung. */
 function CircleEventRow({ item, onOpen }: { item: CircleEventItem; onOpen: () => void }) {
-  const { t, i18n } = useTranslation();
-  const when = `${new Intl.DateTimeFormat(i18n.language, { weekday: "short", day: "numeric", month: "numeric" }).format(new Date(`${item.date}T00:00:00`))} · ${item.startTime}`;
+  const { t } = useTranslation();
+  const when = `${formatWireDate(`${item.date}T00:00:00`, { weekday: "short", day: "numeric", month: "numeric" })} · ${item.startTime}`;
   return (
     <button
       type="button"
@@ -5461,6 +5614,9 @@ function MomentComposeSheet({
                 // Erst jetzt: der Entwurf ist verzichtbar, wenn der Moment liegt.
                 clearTextDraft();
               })
+              // 2950f: a throw (media store, encryption) said nothing before — the
+              // draft stays and the refusal stands under the button.
+              .catch(() => setShareError(t("kreis.composeShareFailed")))
               .finally(() => setBusy(false));
           }}
         >

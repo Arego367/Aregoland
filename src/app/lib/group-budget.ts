@@ -35,7 +35,8 @@ import {
   mergeCarriedCredits, mergeIncomingSchedule, scheduledCredits, startAfterHistory,
   type CarriedCredit, type ClosedCreditPeriod, type PocketMoneyRhythm,
 } from "@/app/lib/pocket-money";
-import { listLocalKeys, readLocal, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
+import { listLocalKeys, readLocal, readLocalList, placeLocal, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
+import { areaStampMs, isAcceptableAreaStamp } from "@/app/lib/area-stamp";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 
@@ -94,8 +95,22 @@ const pendingKey = localKeyFamily(PENDING_PREFIX, {
   stays: "transport",
   why: "Warteschlange je Leitung für Budget-Posten an Mitglieder.",
 });
-const PENDING_CAP_PER_ROOM = 60;
+/**
+ * 2950c: safety cap of one line's queue. Above it the NEW packet is refused
+ * (`false` = not queued, **P16**) — until 2950 the oldest waiting packets were
+ * cut off silently and never reached the member.
+ */
+const PENDING_CAP_PER_ROOM = 500;
+/** Höchstbetrag der EINSTELLUNG je Termin. */
 const MAX_AMOUNT_CENTS = 1_000_00;
+/**
+ * 2950f: Höchstbetrag EINER Ausgabe. Bis 2950 kappte der Empfang still auf
+ * `MAX_AMOUNT_CENTS`, das eigene Gerät aber nicht — eine Ausgabe über 1000 €
+ * stand hier anders als bei allen anderen. Jetzt gilt dieselbe Grenze an beiden
+ * Stellen, und darüber wird abgelehnt statt gekappt.
+ */
+const MAX_EXPENSE_CENTS = 10_000_00;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** Zufalls-Band der AUSGABEN — sauber getrennt von den festen `gb-`-Gutschrift-Ids. */
 const EXPENSE_ID_PREFIX = "gbe-";
 /**
@@ -104,8 +119,14 @@ const EXPENSE_ID_PREFIX = "gbe-";
  * wieder — der Stand drifte auf jedem Gerät anders davon. Das Taschengeld
  * deckelt sein Kassenbuch ebenfalls nicht. Statt zu deckeln begrenzen wir, was
  * ein FREMDES Mitglied einkippen kann.
+ *
+ * 2950b: es zählen nur LEBENDE Zeilen (Grabsteine nicht), meine eigenen Geräte
+ * (Verteiler) sind ausgenommen, und 150 war zu eng — ein Mitglied, das jeden
+ * Kaffee einträgt, stand nach einem halben Jahr bei allen anderen still. Die
+ * eigene Erfassung prüft dieselbe Grenze, damit nichts entsteht, was die
+ * anderen dann ablehnen.
  */
-const MAX_INCOMING_ENTRIES_PER_MEMBER = 150;
+const MAX_INCOMING_ENTRIES_PER_MEMBER = 3000;
 /** Toepfe am Daten-Verteiler — der Weg auf meine EIGENEN Geraete (1655). Zwei,
  *  weil hier zwei Datenarten unter zwei Schluesseln liegen: die Einstellung des
  *  Frei-Betrags und die Zeile im Kassenbuch. */
@@ -124,8 +145,29 @@ function rid(prefix: string): string {
   return `${prefix}-${Array.from(r, (b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
+/** 2950f: der LOKALE Kalendertag — UTC verschob Buchungen nach Mitternacht auf gestern. */
 function today(): string {
-  return new Date().toISOString().slice(0, 10);
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** 2950f: ein echtes Kalenderdatum `YYYY-MM-DD` (kein 2026-02-31). */
+function isCalendarDate(v: unknown): v is string {
+  if (typeof v !== "string" || !DATE_RE.test(v)) return false;
+  const ms = Date.parse(`${v}T00:00:00Z`);
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === v;
+}
+
+/**
+ * Did this device take the value? (1889x, 2950c) Everything here reads via
+ * `readLocal`/`readLocalList`, so a state the store refused and the shelf
+ * caught IS here — the device counts with it and the next free space stores it
+ * for real. Only `nowhere` means "not taken". Until 2950 this file asked the
+ * narrow question (`writeLocal`): a budget held on the shelf showed here, was
+ * reported "not saved" and never announced — the group diverged.
+ */
+function heldOnDevice(placement: LocalPlacement): boolean {
+  return placement !== "nowhere";
 }
 
 export function budgetConfigKey(groupId: string, memberDeviceId: string): string {
@@ -142,9 +184,9 @@ function readConfigs(): Record<string, BudgetConfig> {
   } catch { return {}; }
 }
 
-/** Ablegen — `false` heisst, die Einstellungen liegen NICHT so da (1409g). */
+/** Ablegen — `false` heisst, die Einstellungen liegen NIRGENDS (1409g, 2950c). */
 function writeConfigs(map: Record<string, BudgetConfig>): boolean {
-  return writeLocal(CONFIG_KEY, JSON.stringify(map));
+  return heldOnDevice(placeLocal(CONFIG_KEY, JSON.stringify(map)));
 }
 
 function readLedger(): BudgetEntry[] {
@@ -153,9 +195,16 @@ function readLedger(): BudgetEntry[] {
 
 // KEIN Deckel — siehe MAX_INCOMING_ENTRIES_PER_MEMBER. Ein Rauswerfen würde
 // nachwachsende Gutschriften wiederbeleben und Ausgaben still verlieren.
-/** Ablegen — `false` heisst, das Kassenbuch liegt NICHT so da (1409g). */
+/** Ablegen — `false` heisst, das Kassenbuch liegt NIRGENDS (1409g, 2950c). */
 function writeLedger(all: BudgetEntry[]): boolean {
-  return writeLocal(LEDGER_KEY, JSON.stringify(all));
+  return heldOnDevice(placeLocal(LEDGER_KEY, JSON.stringify(all)));
+}
+
+/** Lebende Zeilen eines Mitglieds in einer Gruppe — das Kontingent (2950b). */
+function liveEntriesOf(ledger: BudgetEntry[], groupId: string, memberDeviceId: string): number {
+  let n = 0;
+  for (const x of ledger) if (x.groupId === groupId && x.memberDeviceId === memberDeviceId && !x.deleted) n++;
+  return n;
 }
 
 // ── Einstellung ─────────────────────────────────────────────────────────────
@@ -177,14 +226,18 @@ export function listAllBudgetConfigs(): BudgetConfig[] {
 function isValidConfigShape(c: Partial<BudgetConfig>): boolean {
   if (!c || typeof c.groupId !== "string" || !c.groupId) return false;
   if (typeof c.memberDeviceId !== "string" || !c.memberDeviceId) return false;
-  if (typeof c.amountCents !== "number" || !Number.isFinite(c.amountCents)) return false;
-  if (c.amountCents < 0 || c.amountCents > MAX_AMOUNT_CENTS) return false;
+  // 2950f: ganze Cent, ganze Tage — ein Bruchteil rechnete auf jedem Gerät krumm.
+  if (!Number.isInteger(c.amountCents)) return false;
+  if ((c.amountCents as number) < 0 || (c.amountCents as number) > MAX_AMOUNT_CENTS) return false;
   if (c.rhythm !== "weekly" && c.rhythm !== "monthly") return false;
-  if (c.rhythm === "weekly" && !(typeof c.weekday === "number" && c.weekday >= 0 && c.weekday <= 6)) return false;
-  if (c.rhythm === "monthly" && !(typeof c.dayOfMonth === "number" && c.dayOfMonth >= 1 && c.dayOfMonth <= 28)) return false;
-  if (typeof c.startDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(c.startDate)) return false;
+  if (c.rhythm === "weekly" && !(Number.isInteger(c.weekday) && (c.weekday as number) >= 0 && (c.weekday as number) <= 6)) return false;
+  if (c.rhythm === "monthly" && !(Number.isInteger(c.dayOfMonth) && (c.dayOfMonth as number) >= 1 && (c.dayOfMonth as number) <= 28)) return false;
+  if (!isCalendarDate(c.startDate)) return false;
   if (typeof c.active !== "boolean") return false;
-  if (typeof c.updatedAt !== "string") return false;
+  // 2950c: der Stempel ist eine Zeit, kein Text — und nicht weiter voraus als die
+  // Toleranz (`area-stamp.ts`). Ein „9999-…" überstimmte sonst jede spätere
+  // Änderung des Eigentümers dauerhaft.
+  if (!isAcceptableAreaStamp(c.updatedAt)) return false;
   return isValidCreditHistory(c, "gb-");
 }
 
@@ -283,7 +336,10 @@ export function applyIncomingBudgetConfig(raw: unknown): boolean {
   if (!isValidConfigShape(c)) return false;
   const map = readConfigs();
   const key = budgetConfigKey(c.groupId as string, c.memberDeviceId as string);
-  const next = mergeIncomingSchedule(map[key], c as BudgetConfig);
+  // 2950c: a stamp lying here from before 2950 that is no time or lies far
+  // ahead counts as the oldest — the next real change heals the frozen config.
+  const local = map[key] && areaStampMs(map[key].updatedAt) === 0 ? { ...map[key], updatedAt: "" } : map[key];
+  const next = mergeIncomingSchedule(local, c as BudgetConfig);
   if (!next) return false;
   map[key] = next;
   if (!writeConfigs(map)) return false; // nicht abgelegt ⇒ nicht uebernommen
@@ -356,8 +412,10 @@ export function addBudgetExpense(input: {
   amountCents: number;
   note?: string;
 }): BudgetEntry | null {
-  const amountCents = Math.max(0, Math.round(input.amountCents));
-  if (amountCents <= 0) return null;
+  const amountCents = Math.round(input.amountCents);
+  // 2950f: dieselben Grenzen wie am Empfang — sonst stünde hier eine Ausgabe,
+  // die kein anderes Mitglied annimmt.
+  if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > MAX_EXPENSE_CENTS) return null;
   const entry: BudgetEntry = {
     id: rid("gbe"),
     groupId: input.groupId,
@@ -370,6 +428,7 @@ export function addBudgetExpense(input: {
     updatedAt: new Date().toISOString(),
   };
   const ledger = readLedger();
+  if (liveEntriesOf(ledger, entry.groupId, entry.memberDeviceId) >= MAX_INCOMING_ENTRIES_PER_MEMBER) return null;
   ledger.push(entry);
   if (!writeLedger(ledger)) return null;
   notify();
@@ -394,12 +453,33 @@ export function removeBudgetExpense(id: string, ownerDeviceId: string): BudgetEn
 }
 
 /**
+ * 2950f: Ist die Zeile so geformt, dass KEIN Versuch sie je annehmen kann?
+ * Ganze Cent über 0 bis `MAX_EXPENSE_CENTS`, ein echtes Kalenderdatum, ein
+ * Stempel, der eine Zeit ist. Bis 2950 wurden Bruchteile gerundet, Beträge
+ * gekappt, 0 angenommen und jede Zeichenkette als Datum abgelegt.
+ * Ein Stempel aus der ZUKUNFT ist nicht kaputt — er wird später angenommen.
+ */
+export function isBudgetEntryMalformed(raw: unknown): boolean {
+  const e = raw as Partial<BudgetEntry> | null;
+  if (!e || typeof e !== "object" || typeof e.id !== "string" || !e.id) return true;
+  if (typeof e.groupId !== "string" || !e.groupId || typeof e.memberDeviceId !== "string" || !e.memberDeviceId) return true;
+  if (e.kind !== "expense" || !e.id.startsWith(EXPENSE_ID_PREFIX)) return true;
+  if (!Number.isSafeInteger(e.amountCents) || (e.amountCents as number) <= 0 || (e.amountCents as number) > MAX_EXPENSE_CENTS) return true;
+  if (!isCalendarDate(e.date)) return true;
+  if (e.updatedAt !== undefined && (typeof e.updatedAt !== "string" || !Number.isFinite(Date.parse(e.updatedAt)))) return true;
+  return false;
+}
+
+/**
  * Empfang eines fremden Eintrags. Insert-only-Union per Id; die EINZIGE erlaubte
  * Änderung an einem bekannten Eintrag ist der Grabstein (LWW über `updatedAt`).
  * GUTSCHRIFTEN werden NIE übernommen (Schutz 3) — jedes Gerät rechnet sie selbst.
  */
-export function applyIncomingBudgetEntry(raw: unknown): boolean {
+export function applyIncomingBudgetEntry(raw: unknown, fromOwnDevice = false): boolean {
+  if (isBudgetEntryMalformed(raw)) return false;
   const e = raw as Partial<BudgetEntry>;
+  if (e.updatedAt !== undefined && !isAcceptableAreaStamp(e.updatedAt)) return false; // 2950c: zu weit voraus — später
+
   if (!e || typeof e.id !== "string" || !e.id) return false;
   if (typeof e.groupId !== "string" || !e.groupId) return false;
   if (typeof e.memberDeviceId !== "string" || !e.memberDeviceId) return false;
@@ -417,10 +497,9 @@ export function applyIncomingBudgetEntry(raw: unknown): boolean {
     groupId: e.groupId,
     memberDeviceId: e.memberDeviceId,
     kind: "expense",
-    amountCents: typeof e.amountCents === "number" && Number.isFinite(e.amountCents)
-      ? Math.min(MAX_AMOUNT_CENTS, Math.max(0, Math.round(e.amountCents)))
-      : 0,
-    date: typeof e.date === "string" ? e.date : today(),
+    // 2950f: geprüft in `isBudgetEntryMalformed` — ganze Cent, > 0, echtes Datum.
+    amountCents: e.amountCents as number,
+    date: e.date as string,
     note: typeof e.note === "string" ? e.note : undefined,
     createdAt: typeof e.createdAt === "string" ? e.createdAt : new Date().toISOString(),
     updatedAt: typeof e.updatedAt === "string" ? e.updatedAt : undefined,
@@ -429,10 +508,10 @@ export function applyIncomingBudgetEntry(raw: unknown): boolean {
   const ledger = readLedger();
   const idx = ledger.findIndex((x) => x.id === clean.id);
   if (idx < 0) {
-    // Kontingent: begrenzt, wie viele Zeilen EIN Mitglied in EINER Gruppe belegen kann.
-    const mine = ledger.reduce(
-      (n, x) => n + (x.groupId === clean.groupId && x.memberDeviceId === clean.memberDeviceId ? 1 : 0), 0);
-    if (mine >= MAX_INCOMING_ENTRIES_PER_MEMBER) return false;
+    // Kontingent: begrenzt, wie viele LEBENDE Zeilen EIN Mitglied in EINER Gruppe
+    // belegen kann (2950b) — nicht für meine eigenen Geräte, die sind kein Fremder.
+    if (!fromOwnDevice && !clean.deleted
+      && liveEntriesOf(ledger, clean.groupId, clean.memberDeviceId) >= MAX_INCOMING_ENTRIES_PER_MEMBER) return false;
     ledger.push(clean);
     if (!writeLedger(ledger)) return false; // nicht abgelegt ⇒ nicht uebernommen
     notify();
@@ -448,7 +527,8 @@ export function applyIncomingBudgetEntry(raw: unknown): boolean {
   if (local.groupId !== clean.groupId) return false;
   if (local.memberDeviceId !== clean.memberDeviceId) return false;
   if (local.kind !== "expense") return false;
-  if ((clean.updatedAt ?? "") <= (local.updatedAt ?? local.createdAt ?? "")) return false;
+  // 2950c: als Zeit verglichen (`area-stamp.ts`), nicht als Text.
+  if (areaStampMs(clean.updatedAt) <= areaStampMs(local.updatedAt ?? local.createdAt)) return false;
   // Nur die veränderlichen Felder übernehmen — NIE die ganze Zeile ersetzen.
   ledger[idx] = {
     ...local,
@@ -480,9 +560,22 @@ export function isBudgetItemCovered(kind: BudgetItemKind, item: unknown): boolea
   if (kind === "config") {
     if (typeof i?.groupId !== "string" || typeof i?.memberDeviceId !== "string") return false;
     const stored = readConfigs()[budgetConfigKey(i.groupId, i.memberDeviceId)];
-    return !!stored && (stored.updatedAt ?? "") >= at;
+    return !!stored && areaStampMs(stored.updatedAt) >= areaStampMs(at);
   }
-  return readLedger().some((e) => e.id === i?.id && (e.updatedAt ?? e.createdAt ?? "") >= at);
+  return readLedger().some((e) => e.id === i?.id && areaStampMs(e.updatedAt ?? e.createdAt) >= areaStampMs(at));
+}
+
+/**
+ * 2950b: kann KEIN späterer Versuch dieses Paket annehmen? (Form, Grenzen,
+ * Stempel, der keine Zeit ist.) Dann quittiert der Empfang `never` — bis 2950
+ * kam es als `not-yet` immer wieder. Ein Stempel aus der Zukunft, ein fremdes
+ * Budget oder ein volles Kontingent sind KEIN Formfehler: das kann sich ändern.
+ */
+export function isBudgetItemMalformed(kind: BudgetItemKind, item: unknown): boolean {
+  if (kind === "entry") return isBudgetEntryMalformed(item);
+  const c = item as Partial<BudgetConfig> | null;
+  if (!c || typeof c.updatedAt !== "string" || !Number.isFinite(Date.parse(c.updatedAt))) return true;
+  return !isValidConfigShape({ ...c, updatedAt: new Date(0).toISOString() });
 }
 
 export function applyReceivedBudgetItem(kind: BudgetItemKind, item: unknown, senderDeviceId: string): boolean {
@@ -490,7 +583,7 @@ export function applyReceivedBudgetItem(kind: BudgetItemKind, item: unknown, sen
   if (typeof owner !== "string" || !owner) return false;
   if (owner !== senderDeviceId && !isSenderAccountProven(owner, senderDeviceId)) return false;
   if (kind !== "config" && kind !== "entry") return false;
-  const applied = kind === "config" ? applyIncomingBudgetConfig(item) : applyIncomingBudgetEntry(item);
+  const applied = kind === "config" ? applyIncomingBudgetConfig(item) : applyIncomingBudgetEntry(item, false);
   if (!applied) return false;
   // Auch ein FREMDER Posten geht an meine anderen Geräte weiter (Muster
   // `applyReceivedMoment`): der Absender kennt meine Zweitgeräte nur, soweit
@@ -526,7 +619,7 @@ export function budgetCount(groupId: string): number {
  */
 export function applySyncedBudgetItem(kind: BudgetItemKind, item: unknown): boolean {
   if (kind === "config") return applyIncomingBudgetConfig(item);
-  if (kind === "entry") return applyIncomingBudgetEntry(item);
+  if (kind === "entry") return applyIncomingBudgetEntry(item, true);
   return false;
 }
 
@@ -598,15 +691,17 @@ export function addBudgetPending(roomId: string, item: PendingBudgetItem, ack: A
   const queue = loadBudgetPending(roomId).filter((p) => slotOf(p) !== slotOf(item));
   // 2754 (0.1.68): the budget line carries its state at its place — note the park.
   const stamped = stampReceipt(item, "group-area", ack, circleSending("budget", budgetSendingKey(item)));
+  // 2950c: a full line refuses the NEW packet instead of dropping the oldest.
+  if (queue.length >= PENDING_CAP_PER_ROOM) return false;
   queue.push(stamped);
-  const stored = writeLocalList(pendingKey(roomId), queue.slice(-PENDING_CAP_PER_ROOM));
+  const stored = heldOnDevice(placeLocalList(pendingKey(roomId), queue));
   if (stored) noteCircleParked(roomId, stamped);
   return stored;
 }
 
 /** 1758l: write the whole queue of one line — the writer the receipt operations need (`circle-receipt-queues.ts`). */
 export function writeBudgetPending(roomId: string, items: PendingBudgetItem[]): boolean {
-  const stored = writeLocalList(pendingKey(roomId), items);
+  const stored = heldOnDevice(placeLocalList(pendingKey(roomId), items));
   announceCirclePending();
   return stored;
 }
@@ -636,16 +731,18 @@ export function removeGroupBudgetLocal(groupId: string): void {
     goneConfigKeys.push(key);
     touched = true;
   }
-  if (touched) writeConfigs(configs);
+  // 2950c: only what really left the store counts as gone — no delete note for a
+  // config or line that still lies here; the next cleanup tries again.
+  if (touched && !writeConfigs(configs)) { touched = false; goneConfigKeys.length = 0; }
   const ledger = readLedger();
   // Nur AUSGABEN: Gutschriften haben nie einen Topf gesehen (sie reisen nicht),
   // eine Lösch-Notiz für sie wäre eine Notiz über etwas, das drüben gar nicht
   // aus diesem Topf stammt.
-  const goneEntries = ledger.filter((e) => e.groupId === groupId && e.kind === "expense");
+  let goneEntries = ledger.filter((e) => e.groupId === groupId && e.kind === "expense");
   const rest = ledger.filter((e) => e.groupId !== groupId);
   if (rest.length !== ledger.length) {
-    writeLedger(rest);
-    touched = true;
+    if (writeLedger(rest)) touched = true;
+    else goneEntries = [];
   }
   if (touched) {
     notify();
@@ -665,7 +762,7 @@ export function removeGroupBudgetLocal(groupId: string): void {
     // Aufräumen einer verschwundenen Gruppe: schlägt es fehl, bleibt der
     // Wartestand stehen und der nächste Durchgang nimmt ihn — nichts geht
     // verloren, es liegt nur länger da.
-    writeLocalList(pendingKey(roomId), keep);
+    placeLocalList(pendingKey(roomId), keep);
   }
 }
 
@@ -700,7 +797,9 @@ export function moveGroupBudgetLocal(from: string, to: string): number {
     };
     n++;
   }
-  if (n > 0) writeConfigs(nextConfigs);
+  // 2950c: a store whose write failed did not move — it counts 0 and is not
+  // mirrored under the new id (the move is repeatable).
+  if (n > 0 && !writeConfigs(nextConfigs)) n = 0;
   const ledger = readLedger();
   let m = 0;
   const nextLedger = ledger.map((e) => {
@@ -712,11 +811,11 @@ export function moveGroupBudgetLocal(from: string, to: string): number {
       id: e.kind === "credit" ? budgetCreditIdFor(to, e.memberDeviceId, e.date) : e.id,
     };
   });
-  if (m > 0) writeLedger(nextLedger);
+  if (m > 0 && !writeLedger(nextLedger)) m = 0;
   if (n + m > 0) notify();
   if (!applyingSynced) {
-    for (const c of Object.values(nextConfigs)) if (c?.groupId === to) mirrorBudgetItem("config", c);
-    for (const e of nextLedger) if (e?.groupId === to) mirrorBudgetItem("entry", e);
+    if (n > 0) for (const c of Object.values(nextConfigs)) if (c?.groupId === to) mirrorBudgetItem("config", c);
+    if (m > 0) for (const e of nextLedger) if (e?.groupId === to) mirrorBudgetItem("entry", e);
   }
   return n + m;
 }

@@ -43,6 +43,7 @@ import { removeGroupAreaState } from "@/app/lib/group-areas";
 import { removeGroupSettings } from "@/app/lib/menschen-groups";
 import { deleteAttachmentsForGroup } from "@/app/lib/group-attachments";
 import { removeGroupEventPendingForGroup } from "@/app/lib/group-event-pending";
+import { clearGroupAdmission } from "@/app/lib/group-guardian-admission";
 
 /**
  * Alles an einer Gruppen-Kennung LÖSEN, außer den Stammdaten (Meta +
@@ -179,6 +180,8 @@ export function removeGroupForMe(groupId: string, announceLeft?: () => void): vo
   // Stammdaten: Mitglieder + Meta (die Lösch-Notiz der Meta nimmt die Gruppe
   // auf allen meinen Geräten weg) + noch wartende Gruppen-Events.
   leaveGroup(groupId);
+  // 2950e: a guardian's yes covered this membership, not every later one.
+  clearGroupAdmission(groupId);
   purgeGroupContentLocal(groupId);
   forgetGroupQueuesLocal(groupId);
 }
@@ -205,6 +208,9 @@ function forgetGroupQueuesLocal(groupId: string): void {
  * of its own.
  */
 function applyGroupExitFromSisterDevice(groupId: string): void {
+  // 2950e: the sibling's own removal of the yes travels in its pot; this is
+  // the same end for the case the group note arrives first.
+  clearGroupAdmission(groupId, { travel: false });
   purgeGroupContentLocal(groupId);
   removeGroupEventPendingForGroup(groupId);
   forgetGroupQueuesLocal(groupId);

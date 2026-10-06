@@ -245,6 +245,10 @@ const empfange = baue(empfangsQuelle, {
   ...(await import("../src/app/lib/diagnostics.ts")),
   // 2820a: the handler stamps receipts with the device clock (`clockStamp`).
   ...(await import("../src/app/lib/clock-format.ts")),
+  // 2950s: the receiver checks a group picture and name from the wire.
+  ...(await import("../src/app/lib/group-avatar.ts")),
+  // 2950e: a group I was taken out of asks the admission question again.
+  ...(await import("../src/app/lib/group-membership-ended.ts")),
   setToast: () => {}, setChatListVersion: () => {},
   // 0.1.78: the invitation path asks whether I was taken out (toast on return).
   groupMembershipEnded: (await import("../src/app/lib/group-membership-ended.ts")).groupMembershipEnded,

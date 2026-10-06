@@ -21,7 +21,8 @@ import type { AckId } from "@/app/lib/delivery-pipeline";
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
-import { listLocalKeys, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { listLocalKeys, readLocalList, placeLocal, placeLocalList, localKey, localKeyFamily, type LocalKey, type LocalPlacement } from "@/app/lib/local-store";
+import { areaStampMs, isAcceptableAreaStamp, isAreaStampNewer } from "@/app/lib/area-stamp";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 
@@ -78,7 +79,25 @@ export type CostItemKind = "expense" | "settlement";
 
 export const EXPENSE_KEY = localKey("aregoland_cost_expenses", { travels: "pot", pot: "cost_expense" });
 const SETTLE_KEY = localKey("aregoland_cost_settlements", { travels: "pot", pot: "cost_settlement" });
-const CAP = 400;
+/**
+ * 2950b: no silent cap on the two lists any more. Until 2950 `writeArr` kept
+ * only the newest 400 items of ALL groups together and dropped the rest
+ * without a word — every device evicted different items, so the debts drifted
+ * apart. Instead each group may hold at most this many items per list (live
+ * and tombstones): a NEW item beyond it is refused (own: `null`, received: not
+ * filed), nothing that already lies here is thrown away.
+ */
+const MAX_ITEMS_PER_GROUP = 2000;
+/**
+ * 2950b: bounds of an amount in cents (10 million €). Until 2950 `1e999`
+ * (Infinity) passed, `computeDebts` subtracted Infinity from Infinity, got NaN
+ * and looped for ever — in the render path of every member. With the bound
+ * every sum `computeDebts` builds stays a safe integer.
+ */
+export const MAX_COST_CENTS = 1_000_000_000;
+/** 2950b: at most this many participants per expense, shares 0..this per participant. */
+export const MAX_COST_PARTICIPANTS = 200;
+export const MAX_COST_SHARES = 1000;
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
@@ -89,7 +108,12 @@ const pendingKey = localKeyFamily(PENDING_PREFIX, {
   stays: "transport",
   why: "Warteschlange je Leitung für Kosten-Pakete an Mitglieder.",
 });
-const PENDING_CAP_PER_ROOM = 60;
+/**
+ * 2950c: safety cap of one line's queue. Above it the NEW packet is refused
+ * (`false` = not queued, **P16**) — until 2950 the oldest waiting packets were
+ * cut off silently and never reached the member.
+ */
+const PENDING_CAP_PER_ROOM = 500;
 /** Toepfe am Daten-Verteiler — der Weg auf meine EIGENEN Geraete (1655). Zwei,
  *  weil hier zwei Datenarten unter zwei Schluesseln liegen: die Ausgabe und die
  *  Begleichung. Ein gemeinsamer Topf muesste die Art im Eintrag mitfuehren und
@@ -118,8 +142,34 @@ function readArr<T>(key: string): T[] {
   return readLocalList<T>(key);
 }
 
-function writeArr<T>(key: LocalKey, items: T[]): void {
-  writeLocal(key, JSON.stringify(items.slice(-CAP)));
+/**
+ * Did this device take the value? (1889x, 2950c) Everything here reads via
+ * `readLocalList`, so a state the store refused and the shelf caught IS here —
+ * only `nowhere` means "not taken". Until 2950 `writeArr` returned nothing and
+ * every mutator announced an expense that was stored nowhere.
+ */
+function heldOnDevice(placement: LocalPlacement): boolean {
+  return placement !== "nowhere";
+}
+
+/** Ablegen — `false` heisst, die Sammlung liegt NIRGENDS (2950b). */
+function writeArr<T>(key: LocalKey, items: T[]): boolean {
+  return heldOnDevice(placeLocal(key, JSON.stringify(items)));
+}
+
+/** Is there room for one more NEW item of this group in this list? */
+function groupHasRoom(all: { groupId?: unknown }[], groupId: string): boolean {
+  let n = 0;
+  for (const x of all) if (x?.groupId === groupId) n++;
+  return n < MAX_ITEMS_PER_GROUP;
+}
+
+function isCostCents(n: unknown): n is number {
+  return typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n <= MAX_COST_CENTS;
+}
+
+function isCostShares(n: unknown): boolean {
+  return n === undefined || (typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= MAX_COST_SHARES);
 }
 
 // ── Lesen ────────────────────────────────────────────────────────────────────
@@ -183,13 +233,18 @@ export function createExpense(
     receiptMime?: string;
   },
   me: { deviceId: string },
-): Expense {
+): Expense | null {
+  // 2950b: the same bounds the receiver checks — what this device stores, every
+  // member takes. `null` = out of bounds or stored nowhere: nothing to announce.
+  const amountCents = Math.round(input.amountCents);
+  if (!isCostCents(amountCents) || amountCents <= 0) return null;
+  if (input.participants.length > MAX_COST_PARTICIPANTS || !input.participants.every((p) => isCostShares(p.shares))) return null;
   const now = new Date().toISOString();
   const expense: Expense = {
     id: rid("exp"),
     groupId,
     note: input.note.trim() || "—",
-    amountCents: Math.max(0, Math.round(input.amountCents)),
+    amountCents,
     payerDeviceId: input.payerDeviceId,
     payerName: input.payerName,
     participants: input.participants,
@@ -201,8 +256,9 @@ export function createExpense(
     updatedAt: now,
   };
   const all = readArr<Expense>(EXPENSE_KEY);
+  if (!groupHasRoom(all, groupId)) return null;
   all.push(expense);
-  writeArr(EXPENSE_KEY, all);
+  if (!writeArr(EXPENSE_KEY, all)) return null;
   notify();
   return expense;
 }
@@ -214,7 +270,7 @@ export function removeExpense(id: string): Expense | null {
   if (idx < 0) return null;
   const next: Expense = { ...all[idx], deleted: true, updatedAt: new Date().toISOString() };
   all[idx] = next;
-  writeArr(EXPENSE_KEY, all);
+  if (!writeArr(EXPENSE_KEY, all)) return null;
   notify();
   return next;
 }
@@ -226,7 +282,9 @@ export function claimSettlement(
   to: { deviceId: string; name: ShareableName },
   amountCents: number,
   me: { deviceId: string },
-): Settlement {
+): Settlement | null {
+  const cents = Math.round(amountCents);
+  if (!isCostCents(cents) || cents <= 0) return null;
   const now = new Date().toISOString();
   const settlement: Settlement = {
     id: rid("stl"),
@@ -235,15 +293,16 @@ export function claimSettlement(
     fromName: from.name,
     toDeviceId: to.deviceId,
     toName: to.name,
-    amountCents: Math.max(0, Math.round(amountCents)),
+    amountCents: cents,
     status: "claimed",
     createdBy: me.deviceId,
     createdAt: now,
     updatedAt: now,
   };
   const all = readArr<Settlement>(SETTLE_KEY);
+  if (!groupHasRoom(all, groupId)) return null;
   all.push(settlement);
-  writeArr(SETTLE_KEY, all);
+  if (!writeArr(SETTLE_KEY, all)) return null;
   notify();
   return settlement;
 }
@@ -255,19 +314,23 @@ export function confirmSettlement(id: string): Settlement | null {
   if (idx < 0 || all[idx].status !== "claimed") return null;
   const next: Settlement = { ...all[idx], status: "confirmed", updatedAt: new Date().toISOString() };
   all[idx] = next;
-  writeArr(SETTLE_KEY, all);
+  if (!writeArr(SETTLE_KEY, all)) return null;
   notify();
   return next;
 }
 
-/** Einen (noch nicht bestätigten) Ausgleich zurücknehmen. */
+/**
+ * Einen (noch nicht bestätigten) Ausgleich zurücknehmen. 2950b: nur solange er
+ * `claimed` ist — ein bestätigter Ausgleich ist verrechnet und bleibt stehen
+ * (die Empfänger nähmen die Rücknahme ohnehin nicht an).
+ */
 export function removeSettlement(id: string): Settlement | null {
   const all = readArr<Settlement>(SETTLE_KEY);
   const idx = all.findIndex((s) => s.id === id);
-  if (idx < 0) return null;
+  if (idx < 0 || all[idx].status !== "claimed" || all[idx].deleted) return null;
   const next: Settlement = { ...all[idx], deleted: true, updatedAt: new Date().toISOString() };
   all[idx] = next;
-  writeArr(SETTLE_KEY, all);
+  if (!writeArr(SETTLE_KEY, all)) return null;
   notify();
   return next;
 }
@@ -318,11 +381,19 @@ export function splitExpense(e: Expense): Map<string, number> {
  * Ausgleichen die Netto-Salden, dann greedy zu Paar-Schulden „A → B: X"
  * aufgelöst. Deterministisch (Sortierung nach Geräte-Id), also auf allen Geräten
  * gleich.
+ *
+ * 2950b: läuft im Render-Pfad — darum rechnet sie nur mit Posten in den
+ * Grenzen (`isCostCents`, gültige Anteile), nimmt nur sichere Ganzzahlen in die
+ * Salden und hat eine feste Höchstzahl an Schritten. Ein Posten von vor 2950
+ * mit `1e999` oder einem riesigen Anteil fror vorher die App jedes Mitglieds ein
+ * (Infinity − Infinity = NaN, die Schleife kam nie weiter).
  */
 export function computeDebts(groupId: string): Debt[] {
   const net = new Map<string, number>(); // >0 = bekommt (Gläubiger), <0 = schuldet
   const add = (d: string, c: number) => net.set(d, (net.get(d) ?? 0) + c);
   for (const e of loadExpenses(groupId)) {
+    if (!isCostCents(e.amountCents) || !Array.isArray(e.participants)) continue;
+    if (e.participants.length > MAX_COST_PARTICIPANTS || !e.participants.every((p) => isCostShares(p?.shares))) continue;
     // Der Zahler bekommt GENAU die Summe gutgeschrieben, die auf die Teilnehmer
     // verteilt wurde — nicht `amountCents`. So nettet JEDE Ausgabe strukturell auf
     // 0, auch bei fehlerhaften/manipulierten Empfangs-Items (leere Teilnehmer,
@@ -332,19 +403,23 @@ export function computeDebts(groupId: string): Debt[] {
     add(e.payerDeviceId, distributed);
   }
   for (const s of loadSettlements(groupId)) {
-    if (s.status !== "confirmed") continue;
+    if (s.status !== "confirmed" || !isCostCents(s.amountCents)) continue;
     add(s.fromDeviceId, s.amountCents); // Schuldner hat zurückgezahlt → Saldo hoch
     add(s.toDeviceId, -s.amountCents);  // Gläubiger hat erhalten → Saldo runter
   }
   const creditors: { d: string; amt: number }[] = [];
   const debtors: { d: string; amt: number }[] = [];
   for (const [d, c] of Array.from(net.entries()).sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    if (!Number.isSafeInteger(c)) continue;
     if (c > 0) creditors.push({ d, amt: c });
     else if (c < 0) debtors.push({ d, amt: -c });
   }
   const debts: Debt[] = [];
   let ci = 0, di = 0;
-  while (ci < creditors.length && di < debtors.length) {
+  // Each step settles at least one side; the bound only guards against a value
+  // that slipped past the checks above.
+  let steps = creditors.length + debtors.length;
+  while (ci < creditors.length && di < debtors.length && steps-- > 0) {
     const give = Math.min(creditors[ci].amt, debtors[di].amt);
     if (give > 0) debts.push({ fromDeviceId: debtors[di].d, toDeviceId: creditors[ci].d, amountCents: give });
     creditors[ci].amt -= give;
@@ -357,14 +432,17 @@ export function computeDebts(groupId: string): Debt[] {
 
 // ── Empfang / Merge ──────────────────────────────────────────────────────────
 
-function sanitizeParticipants(p: unknown): CostParticipant[] {
+/** `null` = the list breaks a bound (2950b) — the whole item is refused, not trimmed. */
+function sanitizeParticipants(p: unknown): CostParticipant[] | null {
   if (!Array.isArray(p)) return [];
+  if (p.length > MAX_COST_PARTICIPANTS) return null;
   const out: CostParticipant[] = [];
   const seen = new Set<string>();
   for (const x of p) {
     // Doppelte Geräte-Ids entfernen (erste gewinnt) — sonst überschriebe die
     // Aufteilung Cents und die Summe ginge nicht mehr auf.
     if (x && typeof x.deviceId === "string" && !seen.has(x.deviceId)) {
+      if (!isCostShares(x.shares)) return null;
       seen.add(x.deviceId);
       out.push({
         deviceId: x.deviceId,
@@ -376,19 +454,24 @@ function sanitizeParticipants(p: unknown): CostParticipant[] {
   return out;
 }
 
-/** Union-nach-Id + LWW über `updatedAt` in eine der beiden Sammlungen. */
-function mergeById<T extends { id: string; updatedAt: string }>(key: LocalKey, clean: T): boolean {
+/**
+ * Union-nach-Id + LWW über `updatedAt` in eine der beiden Sammlungen. 2950b/c:
+ * der Stempel wird als Zeit verglichen (`area-stamp.ts`), ein NEUER Posten
+ * braucht Platz in seiner Gruppe, und `false` heißt auch „nirgends abgelegt".
+ */
+function mergeById<T extends { id: string; groupId: string; updatedAt: string }>(key: LocalKey, clean: T): boolean {
   const all = readArr<T>(key);
   const idx = all.findIndex((x) => x.id === clean.id);
   if (idx < 0) {
+    if (!groupHasRoom(all, clean.groupId)) return false;
     all.push(clean);
-    writeArr(key, all);
+    if (!writeArr(key, all)) return false;
     notify();
     return true;
   }
-  if ((clean.updatedAt ?? "") > (all[idx].updatedAt ?? "")) {
+  if (isAreaStampNewer(clean.updatedAt, all[idx].updatedAt)) {
     all[idx] = clean;
-    writeArr(key, all);
+    if (!writeArr(key, all)) return false;
     notify();
     return true;
   }
@@ -396,61 +479,117 @@ function mergeById<T extends { id: string; updatedAt: string }>(key: LocalKey, c
 }
 
 /**
- * Eingehendes Kosten-Item übernehmen (Ausgabe ODER Ausgleich). Die Absender-/
- * Mitglieds-Bindung prüft der Aufrufer (use-p2p-handlers). true, wenn übernommen.
- */
-/**
  * 1758l: DOES THIS DEVICE ALREADY HOLD THE STATE THE PACKET CARRIES — or a newer
  * one? The receipt question for a packet `apply…` did not change: a duplicate or
  * an older state is filed (the id lies here), a rejected one is not.
  */
 export function isCostItemCovered(kind: CostItemKind, item: { id?: unknown; updatedAt?: unknown }): boolean {
   const stored = readArr<Expense | Settlement>(kind === "expense" ? EXPENSE_KEY : SETTLE_KEY);
-  const at = typeof item?.updatedAt === "string" ? item.updatedAt : "";
-  return stored.some((s) => s.id === item?.id && (s.updatedAt ?? "") >= at);
+  const at = areaStampMs(item?.updatedAt);
+  return stored.some((s) => s.id === item?.id && areaStampMs(s.updatedAt) >= at);
 }
 
-export function applyReceivedCostItem(kind: CostItemKind, item: unknown): boolean {
+/** Die Wire-Form in die gespeicherte Form bringen; `null` = Form oder Grenzen verletzt (2950b). */
+function cleanCostItem(kind: CostItemKind, item: unknown): Expense | Settlement | null {
   const i = item as Record<string, unknown>;
-  if (!i || typeof i.id !== "string" || typeof i.groupId !== "string") return false;
+  if (!i || typeof i !== "object" || typeof i.id !== "string" || !i.id || typeof i.groupId !== "string" || !i.groupId) return null;
+  // 2950x: a received amount is at least one cent, like a created one (card 11.48).
+  if (!isCostCents(i.amountCents) || i.amountCents <= 0) return null;
   const base = {
-    id: i.id as string,
-    groupId: i.groupId as string,
+    id: i.id,
+    groupId: i.groupId,
     createdBy: typeof i.createdBy === "string" ? i.createdBy : "",
     createdAt: typeof i.createdAt === "string" ? i.createdAt : new Date().toISOString(),
     updatedAt: typeof i.updatedAt === "string" ? i.updatedAt : "",
     deleted: i.deleted === true ? true : undefined,
+    amountCents: i.amountCents,
   };
   if (kind === "expense") {
-    const clean: Expense = {
+    const participants = sanitizeParticipants(i.participants);
+    if (!participants) return null;
+    return {
       ...base,
       note: typeof i.note === "string" ? i.note : "—",
-      amountCents: typeof i.amountCents === "number" ? Math.max(0, Math.round(i.amountCents)) : 0,
       payerDeviceId: typeof i.payerDeviceId === "string" ? i.payerDeviceId : "",
       payerName: wireName(i.payerName),
-      participants: sanitizeParticipants(i.participants),
+      participants,
       splitMode: i.splitMode === "shares" ? "shares" : "equal",
       receiptId: typeof i.receiptId === "string" ? i.receiptId : undefined,
       receiptMime: typeof i.receiptMime === "string" ? i.receiptMime : undefined,
     };
-    if (!mergeById(EXPENSE_KEY, clean)) return false;
-    // Auch ein FREMDER Posten geht an meine anderen Geräte weiter (Muster
-    // `applyReceivedMoment`): der Absender kennt meine Zweitgeräte nur, soweit
-    // meine Geräte-Liste bei ihm angekommen ist.
-    if (!applyingSynced) mirrorCostItem("expense", clean);
-    return true;
   }
-  const clean: Settlement = {
+  return {
     ...base,
     fromDeviceId: typeof i.fromDeviceId === "string" ? i.fromDeviceId : "",
     fromName: wireName(i.fromName),
     toDeviceId: typeof i.toDeviceId === "string" ? i.toDeviceId : "",
     toName: wireName(i.toName),
-    amountCents: typeof i.amountCents === "number" ? Math.max(0, Math.round(i.amountCents)) : 0,
     status: i.status === "confirmed" ? "confirmed" : "claimed",
   };
-  if (!mergeById(SETTLE_KEY, clean)) return false;
-  if (!applyingSynced) mirrorCostItem("settlement", clean);
+}
+
+/**
+ * Why a received cost item is not taken (2950b), or `null` when nothing
+ * stands in its way:
+ *  - `malformed` — form or bounds broken (amount, participants, shares, stamp
+ *    not a date). The same packet is refused the same way every time.
+ *  - `future` — stamped more than `FUTURE_TOLERANCE_MS` ahead of this device's
+ *    clock (`area-stamp.ts`). A later try can pass.
+ *  - `unauthorized` — the sender may not make this change. Only the CREATOR of
+ *    an expense changes or deletes it; a settlement is claimed and retracted
+ *    only by the debtor (`fromDeviceId`), confirmed only by the creditor
+ *    (`toDeviceId`); a confirmed or retracted settlement is final; who, what
+ *    and how much never change. The sender counts as the named device when it
+ *    IS it or is account-proven for it (`isSenderAccountProven`).
+ *
+ * `senderDeviceId: null` = the item comes from one of MY devices (sync): no
+ * sender binding, the same as before 2950. An item that is not newer than what
+ * lies here is never refused — `apply` skips it and the receipt says "covered".
+ */
+export type CostRefusal = "malformed" | "future" | "unauthorized";
+
+export function costItemRefusal(kind: CostItemKind, item: unknown, senderDeviceId: string | null): CostRefusal | null {
+  const clean = cleanCostItem(kind, item);
+  if (!clean) return "malformed";
+  if (!Number.isFinite(Date.parse(clean.updatedAt))) return "malformed";
+  if (!isAcceptableAreaStamp(clean.updatedAt)) return "future";
+  if (senderDeviceId === null) return null;
+  const is = (named: string) => !!named && (named === senderDeviceId || isSenderAccountProven(named, senderDeviceId));
+  const stored = readArr<Expense | Settlement>(kind === "expense" ? EXPENSE_KEY : SETTLE_KEY).find((x) => x.id === clean.id);
+  if (stored && !isAreaStampNewer(clean.updatedAt, stored.updatedAt)) return null;
+  if (kind === "expense") {
+    if (!stored) return is(clean.createdBy) ? null : "unauthorized";
+    if (stored.groupId !== clean.groupId || stored.createdBy !== clean.createdBy) return "unauthorized";
+    return is(stored.createdBy) ? null : "unauthorized";
+  }
+  const s = clean as Settlement;
+  if (!stored) {
+    if (s.status === "confirmed") return !s.deleted && is(s.toDeviceId) ? null : "unauthorized";
+    return is(s.fromDeviceId) ? null : "unauthorized";
+  }
+  const old = stored as Settlement;
+  if (old.deleted || old.status === "confirmed") return "unauthorized";
+  if (old.groupId !== s.groupId || old.fromDeviceId !== s.fromDeviceId || old.toDeviceId !== s.toDeviceId
+    || old.amountCents !== s.amountCents) return "unauthorized";
+  if (s.status === "confirmed") return !s.deleted && is(old.toDeviceId) ? null : "unauthorized";
+  return is(old.fromDeviceId) ? null : "unauthorized";
+}
+
+/**
+ * Eingehendes Kosten-Item übernehmen (Ausgabe ODER Ausgleich). Die Mitglieds-
+ * Bindung prüft der Aufrufer (use-p2p-handlers); Form, Grenzen und Rollen prüft
+ * {@link costItemRefusal} hier (2950b) — darum braucht es den Absender
+ * (`null` nur für meine eigenen Geräte). true, wenn übernommen.
+ */
+export function applyReceivedCostItem(kind: CostItemKind, item: unknown, senderDeviceId: string | null): boolean {
+  if (costItemRefusal(kind, item, senderDeviceId) !== null) return false;
+  const clean = cleanCostItem(kind, item);
+  if (!clean) return false;
+  if (!mergeById(kind === "expense" ? EXPENSE_KEY : SETTLE_KEY, clean)) return false;
+  // Auch ein FREMDER Posten geht an meine anderen Geräte weiter (Muster
+  // `applyReceivedMoment`): der Absender kennt meine Zweitgeräte nur, soweit
+  // meine Geräte-Liste bei ihm angekommen ist.
+  if (!applyingSynced) mirrorCostItem(kind, clean);
   return true;
 }
 
@@ -468,7 +607,7 @@ export function applySyncedCostItem(kind: CostItemKind, item: unknown): boolean 
   // Gegenüber verwirft ihn als nicht neuer), aber es ist eine Runde Verkehr, für
   // die es keinen Grund gibt.
   applyingSynced = true;
-  try { return applyReceivedCostItem(kind, item); } finally { applyingSynced = false; }
+  try { return applyReceivedCostItem(kind, item, null); } finally { applyingSynced = false; }
 }
 
 /**
@@ -506,8 +645,12 @@ export function loadCostPending(roomId: string): PendingCostItem[] {
   return readLocalList<PendingCostItem>(PENDING_PREFIX + roomId);
 }
 
+/**
+ * 2950c: writes the queue as given — no silent cut; the cap is checked where a
+ * NEW packet comes in (`addCostPending`). `false` = the queue lies NOWHERE.
+ */
 export function writeCostPending(roomId: string, items: PendingCostItem[]): boolean {
-  const stored = writeLocalList(pendingKey(roomId), items.slice(-PENDING_CAP_PER_ROOM));
+  const stored = heldOnDevice(placeLocalList(pendingKey(roomId), items));
   announceCirclePending();
   return stored;
 }
@@ -521,6 +664,8 @@ export function writeCostPending(roomId: string, items: PendingCostItem[]): bool
  */
 export function addCostPending(roomId: string, kind: CostItemKind, item: Expense | Settlement, ack: AckId = null): boolean {
   const rest = loadCostPending(roomId).filter((p) => p.item.id !== item.id);
+  // 2950c: a full line refuses the NEW packet instead of dropping the oldest.
+  if (rest.length >= PENDING_CAP_PER_ROOM) return false;
   // 2754 (0.1.68): the expense carries its state at its place — note the park.
   // A settlement has no place of its own — it folds into the row above the group list.
   const stamped = stampReceipt({ kind, item }, "group-area", ack, kind === "expense" ? circleSending("cost", item.id) : undefined);
@@ -552,14 +697,16 @@ export function isCostSenderMember(groupId: string, senderDeviceId: string): boo
  * allen Outboxen. Liefert die Beleg-Ids der entfernten Ausgaben.
  */
 export function removeGroupCostsLocal(groupId: string): string[] {
+  // 2950c: only what really left the store counts as gone — a failed write keeps
+  // the expenses (and their receipts), sends no delete note and is retried by
+  // the next cleanup.
   const expenses = readArr<Expense>(EXPENSE_KEY);
-  const goneExpenses = expenses.filter((e) => e.groupId === groupId);
-  if (goneExpenses.length > 0) writeArr(EXPENSE_KEY, expenses.filter((e) => e.groupId !== groupId));
+  let goneExpenses = expenses.filter((e) => e.groupId === groupId);
+  if (goneExpenses.length > 0 && !writeArr(EXPENSE_KEY, expenses.filter((e) => e.groupId !== groupId))) goneExpenses = [];
   const settlements = readArr<Settlement>(SETTLE_KEY);
-  const restSettlements = settlements.filter((s) => s.groupId !== groupId);
-  if (restSettlements.length !== settlements.length) writeArr(SETTLE_KEY, restSettlements);
-  const goneSettlements = settlements.filter((s) => s.groupId === groupId);
-  if (goneExpenses.length > 0 || restSettlements.length !== settlements.length) {
+  let goneSettlements = settlements.filter((s) => s.groupId === groupId);
+  if (goneSettlements.length > 0 && !writeArr(SETTLE_KEY, settlements.filter((s) => s.groupId !== groupId))) goneSettlements = [];
+  if (goneExpenses.length > 0 || goneSettlements.length > 0) {
     notify();
     // Lösch-Notiz an meine EIGENEN Geräte (Muster `removeGroupMomentsLocal`):
     // ohne sie böte ein Schwestergerät seinen Bestand beim nächsten Treffen an,
@@ -590,18 +737,20 @@ export function removeGroupCostsLocal(groupId: string): string[] {
  */
 export function moveGroupCostsLocal(from: string, to: string): number {
   if (!from || !to || from === to) return 0;
+  // 2950c: a list whose write failed did not move — it counts 0 and is not
+  // mirrored under the new id.
   let n = 0;
   const expenses = readArr<Expense>(EXPENSE_KEY);
   const nextExpenses = expenses.map((e) => (e?.groupId === from ? (n++, { ...e, groupId: to }) : e));
-  if (n > 0) writeArr(EXPENSE_KEY, nextExpenses);
+  if (n > 0 && !writeArr(EXPENSE_KEY, nextExpenses)) n = 0;
   const settlements = readArr<Settlement>(SETTLE_KEY);
   let m = 0;
   const nextSettlements = settlements.map((s) => (s?.groupId === from ? (m++, { ...s, groupId: to }) : s));
-  if (m > 0) writeArr(SETTLE_KEY, nextSettlements);
+  if (m > 0 && !writeArr(SETTLE_KEY, nextSettlements)) m = 0;
   if (n + m > 0) notify();
   if (!applyingSynced) {
-    for (const e of nextExpenses) if (e?.groupId === to) mirrorCostItem("expense", e);
-    for (const st of nextSettlements) if (st?.groupId === to) mirrorCostItem("settlement", st);
+    if (n > 0) for (const e of nextExpenses) if (e?.groupId === to) mirrorCostItem("expense", e);
+    if (m > 0) for (const st of nextSettlements) if (st?.groupId === to) mirrorCostItem("settlement", st);
   }
   return n + m;
 }
@@ -616,7 +765,7 @@ function dropCostItemLocal(key: LocalKey, id: string): boolean {
   const all = readArr<{ id: string }>(key);
   const rest = all.filter((x) => x.id !== id);
   if (rest.length === all.length) return false;
-  writeArr(key, rest);
+  if (!writeArr(key, rest)) return false;
   notify();
   return true;
 }

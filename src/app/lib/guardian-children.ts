@@ -19,7 +19,7 @@ import { loadContacts } from '@/app/auth/contacts';
 import { isDeviceId } from '@/app/auth/crypto';
 import { getSharedContactProfile } from '@/app/lib/shared-contact-profiles';
 import i18n from '@/i18n/i18n';
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, placeLocal, readLocal, localKey } from "@/app/lib/local-store";
 
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
@@ -138,7 +138,8 @@ export function childOwnName(childId: string, hint?: ChildAliasHint): string {
 /** Lädt die Verwalter-seitigen Kind-Profile als Map childId → Eintrag. */
 export function loadChildProfiles(): Record<string, ChildProfileEntry> {
   try {
-    const raw = localStorage.getItem(CHILD_PROFILES_KEY);
+    // 2950f: through the door — a profile the shelf caught is the one meant.
+    const raw = readLocal(CHILD_PROFILES_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
@@ -148,8 +149,9 @@ export function loadChildProfiles(): Record<string, ChildProfileEntry> {
   }
 }
 
-function saveChildProfilesMap(map: Record<string, ChildProfileEntry>): void {
-  writeLocal(CHILD_PROFILES_KEY, JSON.stringify(map));
+/** `true` = held (store or shelf); `false` = nowhere, the old state stands (2950f). */
+function saveChildProfilesMap(map: Record<string, ChildProfileEntry>): boolean {
+  return placeLocal(CHILD_PROFILES_KEY, JSON.stringify(map)) !== "nowhere";
 }
 
 /** Anzeige-Name aus einem Kind-Profil-Eintrag (nickname › Vor+Nachname). */
@@ -202,7 +204,8 @@ export function writeChildProfileEntry(
     updatedAt: patch.updatedAt ?? new Date().toISOString(),
   };
   map[childId] = merged;
-  saveChildProfilesMap(map);
+  // 2950f: not held → nothing is spread to the own devices as if it were.
+  if (!saveChildProfilesMap(map)) return null;
   return merged;
 }
 
@@ -218,8 +221,7 @@ export function mergeIncomingChildProfile(childId: string, entry: ChildProfileEn
   const incomingTs = entry.updatedAt ?? '';
   if (existing && (existing.updatedAt ?? '') >= incomingTs) return false;
   map[childId] = entry;
-  saveChildProfilesMap(map);
-  return true;
+  return saveChildProfilesMap(map);
 }
 
 /** Lokales Entfernen eines Kind-Profils (z.B. bei FSK-18-Loslösung). */
@@ -227,8 +229,7 @@ export function removeChildProfileLocal(childId: string): boolean {
   const map = loadChildProfiles();
   if (!(childId in map)) return false;
   delete map[childId];
-  saveChildProfilesMap(map);
-  return true;
+  return saveChildProfilesMap(map);
 }
 
 /**

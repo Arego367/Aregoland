@@ -26,11 +26,14 @@
  * identifier (`evaluateGroupFounderBinding`).
  */
 
+import { acceptGroupAvatar } from "./group-avatar";
 import { clockStamp } from "@/app/lib/clock-format";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import {
   retireHeldGroupInvitation,
   groupAdmission,
+  heldGroupInvitation,
+  heldInvitationRosterDigest,
   holdGroupInvitation,
   isGroupInvitationDismissed,
   loadHeldGroupInvitations,
@@ -40,11 +43,15 @@ import {
 } from "@/app/lib/group-guardian-admission";
 import { evaluateGroupFounderBinding } from "@/app/lib/group-founder-binding";
 import {
+  addGroupMember,
   loadGroupMembers,
   loadGroupMeta,
   saveGroupMeta,
   upsertGroupMirror,
 } from "@/app/lib/menschen-group-members";
+import { groupMembershipEnded } from "@/app/lib/group-membership-ended";
+import { localWriteRejections } from "@/app/lib/local-store";
+import { isSenderProvenByActorProof } from "@/app/lib/task-invitations";
 import { groupRemovedByMe, readmitGroup } from "@/app/lib/group-removal";
 import { loadPersistedChats, savePersistedChat } from "@/app/lib/chats";
 import { requestGroupJoinApproval } from "@/app/lib/parent-inbox";
@@ -100,8 +107,37 @@ export function parkGroupInvitation(
     inviterId: inv.senderDeviceId,
     inviterName: opts.inviterName,
     members: inv.members.filter((m) => m.deviceId !== opts.me),
+    // 2950e: the guardian's yes is bound to exactly this roster (card 11.34).
+    rosterDigest: heldInvitationRosterDigest(inv, opts.me),
   });
   holdGroupInvitation({ ...inv, guardianAsked: asked });
+}
+
+/**
+ * 2950x: a guardian yes came that does not cover the held roster — it names no
+ * roster (signed by an app before 2950, or in flight across the update) or
+ * another one (a request from before 2950 with more members than the guardian
+ * was shown). Dropping it alone would leave the child waiting for good: the
+ * guardian's card is answered and gone, and `guardianAsked` keeps the next
+ * drain from asking. So the guardian is asked again, about exactly the roster
+ * held here — once per roster. `true` = a new question went out.
+ */
+export function reaskGuardianForHeldInvitation(groupId: string, me: string): boolean {
+  const held = heldGroupInvitation(groupId);
+  if (!held || groupAdmission() !== "guardian") return false;
+  const rosterDigest = heldInvitationRosterDigest(held, me);
+  if (held.reaskedFor === rosterDigest) return false;
+  const asked = requestGroupJoinApproval({
+    groupId: held.groupId,
+    groupName: held.name,
+    inviterId: held.senderDeviceId,
+    inviterName: held.members.find((m) => m.deviceId === held.senderDeviceId)?.displayName ?? NO_NAME,
+    members: held.members.filter((m) => m.deviceId !== me),
+    rosterDigest,
+  });
+  if (!asked) return false;
+  holdGroupInvitation({ ...held, guardianAsked: true, reaskedFor: rosterDigest });
+  return true;
 }
 
 export interface AppliedGroupInvitation {
@@ -112,6 +148,15 @@ export interface AppliedGroupInvitation {
 }
 
 /**
+ * 2950e: the storage did not take what the invitation writes. Not „no group":
+ * the held invitation stays and the next attempt (the next drain, or the
+ * guardian's outbox delivering his yes again) writes it then. Before, this
+ * case answered success and the invitation was used up over a group that
+ * was not there.
+ */
+export const INVITATION_NOT_STORED = "not_stored" as const;
+
+/**
  * Write a held invitation into the group stores. `null` = nothing written: the
  * founder proof no longer holds, or I removed this group myself and what is held
  * is only a group message, not an invitation (1599).
@@ -119,32 +164,49 @@ export interface AppliedGroupInvitation {
 export async function applyHeldGroupInvitation(
   inv: HeldGroupInvitation,
   me: { deviceId: string; displayName: ShareableName },
-): Promise<AppliedGroupInvitation | null> {
+): Promise<AppliedGroupInvitation | null | typeof INVITATION_NOT_STORED> {
   if (groupRemovedByMe(inv.groupId) && !inv.fromInvitation) return null;
   const verdict = await evaluateGroupFounderBinding({
     groupId: inv.groupId,
     members: inv.members,
     proof: inv.founderProof,
     localProofAt: loadGroupMeta(inv.groupId)?.founderProofAt ?? 0,
+    knownHandover: loadGroupMeta(inv.groupId)?.founderProof?.owner_handover,
   });
   if (verdict.kind === "reject") return null;
+  const rejectionsBefore = localWriteRejections();
+  // 2950e: taken out of this group before (0.1.78) — the group still stands
+  // here, but I am not in its list. Only an invitation brings me back, and the
+  // list it carries passed the same checks as the re-add healing on the
+  // receiving path; nobody gets a role from it.
+  const rejoin = inv.fromInvitation && groupMembershipEnded(inv.groupId, me.deviceId);
   if (inv.fromInvitation) readmitGroup(inv.groupId);
   if (!loadGroupMeta(inv.groupId)) {
     saveGroupMeta({
       id: inv.groupId,
       name: inv.name,
-      avatar: inv.avatar,
+      // 2950s: only a small inline picture is kept — never a URL (group-avatar.ts).
+      avatar: acceptGroupAvatar(inv.avatar) || undefined,
       createdAt: new Date().toISOString(),
     });
   }
   if (loadGroupMembers(inv.groupId).length === 0) {
-    upsertGroupMirror({ groupId: inv.groupId, members: inv.members, verdict, me });
+    upsertGroupMirror({
+      groupId: inv.groupId, members: inv.members, verdict, me,
+      // 2950e: old kind — only the inviter's own owner claim counts.
+      isSenderEntry: (id) => id === inv.senderDeviceId || isSenderProvenByActorProof(id, inv.senderDeviceId),
+    });
+  } else if (rejoin) {
+    for (const m of inv.members) {
+      addGroupMember(inv.groupId, { deviceId: m.deviceId, displayName: m.displayName ?? NO_NAME, avatar: m.avatar, role: "member" });
+    }
   }
   const meta = loadGroupMeta(inv.groupId);
+  if (!meta || loadGroupMembers(inv.groupId).length === 0) return localWriteRejections() !== rejectionsBefore ? INVITATION_NOT_STORED : null;
   const name = meta?.name ?? inv.name;
-  const avatar = meta?.avatar ?? inv.avatar ?? "";
+  const avatar = meta?.avatar ?? acceptGroupAvatar(inv.avatar) ?? "";
   const chatWasNew = !loadPersistedChats().find((c) => c.id === inv.groupId);
-  savePersistedChat({
+  const cardStored = savePersistedChat({
     id: inv.groupId,
     name,
     avatarUrl: avatar,
@@ -155,6 +217,7 @@ export async function applyHeldGroupInvitation(
     sortKey: Date.now(),
     unreadCount: 0,
   });
+  if (!cardStored || localWriteRejections() !== rejectionsBefore) return INVITATION_NOT_STORED;
   return { name, avatar, chatWasNew };
 }
 
@@ -175,7 +238,30 @@ export async function applyHeldGroupInvitation(
  * An invitation that is still answerable by nobody stays where it is, visible
  * in the Kreis.
  */
-export async function drainHeldGroupInvitations(
+// 2950e: one drain at a time. Start, the level event and the profile event can
+// fire within the same second; two runs applied the same invitation twice
+// (two toasts, two writes) and the slower one retired what the other had just
+// re-held. A call during a run asks for exactly one more run after it.
+let drainRun: Promise<AppliedGroupInvitation[]> | null = null;
+let drainAgain = false;
+
+export function drainHeldGroupInvitations(
+  me: { deviceId: string; displayName: ShareableName },
+): Promise<AppliedGroupInvitation[]> {
+  if (drainRun) { drainAgain = true; return drainRun.then(() => []); }
+  drainRun = (async () => {
+    const all: AppliedGroupInvitation[] = [];
+    try {
+      do { drainAgain = false; all.push(...await drainOnce(me)); } while (drainAgain);
+    } finally {
+      drainRun = null;
+    }
+    return all;
+  })();
+  return drainRun;
+}
+
+async function drainOnce(
   me: { deviceId: string; displayName: ShareableName },
 ): Promise<AppliedGroupInvitation[]> {
   const applied: AppliedGroupInvitation[] = [];
@@ -190,6 +276,8 @@ export async function drainHeldGroupInvitations(
       continue;
     }
     const result = await applyHeldGroupInvitation(inv, me);
+    // 2950e: not written — it stays held, the next drain tries again.
+    if (result === INVITATION_NOT_STORED) continue;
     // Dropped either way: applied, or its proof no longer holds — the same
     // bytes would fail the same way next time. Through the funnel (1705s), and
     // the difference between the two cases is exactly what it reads off

@@ -23,8 +23,11 @@
  * offene Aufnahme-Fragen) weg — sie gehören zu einer Leitung, die es nicht mehr
  * gibt.
  *
- * Rein lokal, kein Server, kein P2P. Idempotent: nach dem ersten Lauf findet
- * die Funktion nichts mehr und tut nichts.
+ * Rein lokal, kein Server, kein P2P. Einmalig (2950h): ein Merker hält fest,
+ * dass der Rückbau auf diesem Gerät gelaufen ist — vorher lief er bei jedem
+ * Start erneut. Weg (2) legt eine Gruppe außerdem nur an, wenn dieses Konto ihr
+ * beitreten darf ({@link mayJoinGroup}): auch eine Gruppe aus dem Alt-Speicher
+ * entsteht nicht an der Aufnahme-Regel vorbei, die jeder andere Weg fragt.
  */
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { loadPersistedChats, savePersistedChat } from "@/app/lib/chats";
@@ -36,11 +39,17 @@ import {
   type GroupMember,
 } from "@/app/lib/menschen-group-members";
 import { loadPendingShares, removePendingShare } from "@/app/lib/share-consent";
+import { mayJoinGroup } from "@/app/lib/group-guardian-admission";
+import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 
 const GROUPS_KEY = "aregoland_family_groups";
 const HOLD_KEY = "aregoland_family_group_hold";
 const PENDING_PREFIX = "aregoland_family_group_pending_";
 const META_KEY = "aregoland_group_meta";
+const MIGRATED_KEY = localKey("aregoland_family_groups_migrated_v1", {
+  stays: "marker",
+  why: "Einmal-Merker: der Familien-Rückbau (1039b) ist auf diesem Gerät gelaufen.",
+});
 
 /** Der Alt-Datensatz aus `aregoland_family_groups` (früher `family-group.ts`). */
 interface LegacyFamilyGroup {
@@ -134,6 +143,7 @@ export function migrateFamilyGroupsToNormalGroups(
   formatFamilyName: (creatorName: string) => string,
 ): boolean {
   if (!myDeviceId) return false;
+  if (readLocal(MIGRATED_KEY)) return false;
   let changed = false;
 
   // (2) Datensätze ohne Karte: die Gruppe hier als normale Gruppe anlegen —
@@ -141,6 +151,9 @@ export function migrateFamilyGroupsToNormalGroups(
   // einem bereits empfangenen Verlauf.
   for (const g of readLegacyGroups()) {
     if (!g.members.some((m) => m?.deviceId === myDeviceId)) continue;
+    // 2950h: dieselbe Frage wie jeder andere Weg, der eine unbekannte Gruppe
+    // anlegt — ein Kind-Konto bekommt sie nur mit dem Ja des Verwalters.
+    if (!loadGroupMeta(g.id) && !mayJoinGroup(g.id)) continue;
     // Der Karten-Name kam bisher aus dem ERSTELLER („Familie von Mama") — den
     // behält die Gruppe, damit sie nach dem Umstieg wiedererkennbar bleibt.
     const name = g.name || formatFamilyName(g.creatorId === myDeviceId ? ownName : resolveName(g.creatorId));
@@ -198,5 +211,6 @@ export function migrateFamilyGroupsToNormalGroups(
 
   dropOpenFamilyShares();
   dropLegacyStorage();
+  writeLocal(MIGRATED_KEY, new Date().toISOString());
   return changed;
 }

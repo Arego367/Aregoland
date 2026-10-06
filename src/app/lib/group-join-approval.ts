@@ -15,7 +15,7 @@ import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
 import { groupCreateDeliveryKey, groupJoinDeliveryKey, sendGuardianDelivery } from "@/app/lib/guardian-delivery-outbox";
 import { groupCreateApprovalSignedData, groupJoinApprovalSignedData } from "@/app/lib/guardian-grant-signing";
-import { groupCreationDigest } from "@/app/lib/group-guardian-admission";
+import { groupCreationDigest, groupJoinRosterDigest } from "@/app/lib/group-guardian-admission";
 
 /**
  * `false` = the yes is not held on this device (full or locked storage). It may
@@ -27,16 +27,30 @@ export async function approveGroupJoinForChild(args: {
   childId: string;
   groupId: string;
   groupName: string;
+  /** 2950e: the roster digest the child's request named. */
+  rosterDigest?: string;
+  /** The members as shown, and how many there are in all. */
+  members: ReadonlyArray<{ deviceId: string }>;
+  memberCount: number;
 }): Promise<boolean> {
   const { identity, childId, groupId, groupName } = args;
   try {
     const ts = new Date().toISOString();
-    const sig = await signData(getSigningKey(identity), groupJoinApprovalSignedData(childId, groupId, ts));
+    // 2950e: the yes covers the roster. When the guardian was shown EVERY
+    // member, the digest is what HE saw (a request whose digest says otherwise
+    // then gets a yes the child does not take); a shortened list can only be
+    // covered by the child's own digest. A request without one (an app before
+    // 2950) is covered by the list shown — the child compares against that.
+    const shownAll = args.members.length >= args.memberCount;
+    const ownDigest = groupJoinRosterDigest(groupId, groupName, args.members.map((m) => m.deviceId));
+    const rosterDigest = shownAll || !args.rosterDigest ? ownDigest : args.rosterDigest;
+    const sig = await signData(getSigningKey(identity), groupJoinApprovalSignedData(childId, groupId, rosterDigest, ts));
     const held = sendGuardianDelivery(childId, groupJoinDeliveryKey(groupId), {
       type: "child_group_join_approved",
       parent_id: identity.deviceId,
       child_id: childId,
       group_id: groupId,
+      roster_digest: rosterDigest,
       // 467: the guardian key travels along (self-certifying against
       // parent_id) — the child often does not have the guardian as a contact.
       parent_public_key_jwk: identity.publicKeyJwk,

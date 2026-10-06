@@ -15,6 +15,8 @@
  * und `mreq` am Byte-Transport beantwortet seine Kennungen mit.
  */
 
+// Für den Waisen-Lauf (2950d, unten).
+import { localKey, readLocal, writeLocal, type LocalKey } from "@/app/lib/local-store";
 import { listLocalKeys, readLocalList, writeLocalList, localKeyFamily } from "@/app/lib/local-store";
 import { deliveryFanOut } from "@/app/lib/delivery-targets";
 import { ATTACHMENT_ID_RE } from "@/app/lib/day-wire-guard";
@@ -342,4 +344,101 @@ export async function moveAttachmentsForGroup(from: string, to: string): Promise
   } catch { /* IDB nicht erreichbar — dann bleiben die Bytes, wo sie sind */ }
   if (moved > 0) notify();
   return moved;
+}
+
+// ── Waisen-Lauf (2950d) ─────────────────────────────────────────────────────
+//
+// Ein Blob fällt bis dahin nur mit seinem GANZEN Container
+// ({@link deleteAttachmentsForGroup} beim Austritt). Lief das nicht durch (die
+// Räumung ist `void`, IDB kurz nicht erreichbar, App zu), oder kam ein Anhang
+// für einen Container an, den es hier später nicht mehr gibt (Aufgabe gelöscht,
+// Gruppe nach einem Umzug unter alter Kennung), lag er für immer. Der Lauf hier
+// räumt GENAU das: Blobs, deren Container dieses Gerät nicht mehr kennt — und
+// erst, wenn er beim ersten Sehen UND nach einer Frist noch verwaist ist. Ein
+// Blob mit lebendem Container bleibt immer liegen: welcher Eintrag auf ihn
+// zeigt, weiß nur sein Modul (Pinnwand, Kosten, Stundenplan, Tag), und ein
+// geratenes „zeigt nichts mehr drauf" wäre ein verlorenes Foto.
+
+const ORPHANS_KEY = localKey("aregoland_attachment_orphans", {
+  stays: "cache",
+  why: "Wann der Waisen-Lauf einen Anhang ohne Container zuerst sah — er räumt erst nach einer Frist.",
+});
+/** So lange muss ein Blob verwaist sein, bevor er fällt — deckt einen Umzug oder Wieder-Beitritt. */
+const ORPHAN_GRACE_MS = 14 * 24 * 60 * 60 * 1000;
+
+/**
+ * Blobs ohne lebenden Container löschen (nach {@link ORPHAN_GRACE_MS}).
+ * `isLiveContainer` sagt, ob es die Gruppe bzw. (bei `scope: 'task'`) die
+ * Aufgabe hier noch gibt; wirft er, wird nichts geräumt. Liefert die Kennungen
+ * der gelöschten Blobs.
+ */
+export async function sweepOrphanedAttachments(
+  isLiveContainer: (containerId: string, scope: 'group' | 'task') => boolean,
+  now: number = Date.now(),
+): Promise<string[]> {
+  const seenBefore = readLocalRecord(ORPHANS_KEY);
+  const seen: Record<string, number> = {};
+  const doomed: string[] = [];
+  try {
+    const db = await openDb();
+    // Erst lesen, dann entscheiden: der Rückruf läuft nicht in der Transaktion.
+    // Ein Cursor, kein `getAll` — die DataURLs aller Anhänge auf einmal im
+    // Speicher wären beim Start ein Ausschlag; gemerkt wird nur der Container.
+    const all = await new Promise<{ id: string; container: string; scope: 'group' | 'task' }[]>((resolve, reject) => {
+      const out: { id: string; container: string; scope: 'group' | 'task' }[] = [];
+      const tx = db.transaction(STORE, "readonly");
+      const req = tx.objectStore(STORE).openCursor();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) { resolve(out); return; }
+        const blob = cursor.value as AttachmentBlob | undefined;
+        out.push({
+          id: String(cursor.key),
+          container: typeof blob?.groupId === "string" ? blob.groupId : "",
+          scope: blob?.scope === "task" ? "task" : "group",
+        });
+        cursor.continue();
+      };
+      req.onerror = () => reject(req.error);
+      tx.onabort = () => reject(tx.error ?? new Error("attachment listing aborted"));
+    });
+    for (const { id, container, scope } of all) {
+      if (container && isLiveContainer(container, scope)) continue;
+      const first = typeof seenBefore[id] === "number" ? seenBefore[id] : now;
+      if (now - first >= ORPHAN_GRACE_MS) doomed.push(id);
+      else seen[id] = first;
+    }
+    if (doomed.length > 0) {
+      await new Promise<void>((resolve) => {
+        const tx = db.transaction(STORE, "readwrite");
+        const store = tx.objectStore(STORE);
+        for (const id of doomed) store.delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+        tx.onabort = () => resolve();
+      });
+    }
+  } catch {
+    return []; // nicht aufräumen ist die sichere Seite
+  }
+  writeLocal(ORPHANS_KEY, JSON.stringify(seen));
+  for (const id of doomed) notifyHolding(id, false);
+  if (doomed.length > 0) {
+    for (const roomId of listAttachmentPendingRooms()) {
+      const ids = loadAttachmentPending(roomId);
+      const keep = ids.filter((id) => !doomed.includes(id));
+      if (keep.length !== ids.length) writeAttachmentPending(roomId, keep);
+    }
+    notify();
+  }
+  return doomed;
+}
+
+function readLocalRecord(key: LocalKey): Record<string, number> {
+  try {
+    const raw = JSON.parse(readLocal(key) ?? "{}") as unknown;
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, number> : {};
+  } catch {
+    return {};
+  }
 }

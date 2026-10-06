@@ -249,12 +249,18 @@ export const REVOKE_NO_TARGET_WHY =
 /** 1758l: a circle packet the handler could not place — a later run may. */
 export const CIRCLE_NOT_PLACED_WHY =
   "The circle packet was not placed here: the sender is not bound to the author, the moment it refers to is not here yet, or storing failed. Any of these can change without the sender doing anything, so no receipt — the packet should come again.";
+/** 2950x: a member's packet about a poll, list or plan whose creator's copy is not here yet. */
+export const CIRCLE_WAITS_FOR_CREATOR_WHY =
+  "The circle packet refers to a poll, list or plan this device does not hold yet, and its sender is not the creator — a vote or claim overtook it, or it still waits for „Annehmen“ here. Once the creator's copy is stored the same packet places, so no receipt — it should come again.";
 /** 1758l: the sender is not (yet) a member of the circle in this device's mirror. */
 export const CIRCLE_NOT_MEMBER_WHY =
   "The sender is not a member of this circle in this device's member list. The list can still arrive (the invitation travels on its own line), so no receipt — the packet should come again.";
 /** 1758l: a packet without the fields its branch needs never becomes placeable. */
 export const CIRCLE_MALFORMED_WHY =
   "The circle packet lacks the fields its branch needs (id, circle, kind). Sending the same packet again cannot change that.";
+/** 2950b: a circle packet that breaks a fixed rule of its area — out of bounds, or a change only another member may make. */
+export const CIRCLE_REFUSED_WHY =
+  "The circle packet breaks a fixed rule of its area: an amount, date or list out of bounds, or a change only the author or the named party may make (an expense by its creator, a settlement claimed by the debtor and confirmed by the creditor). Sending the same packet again cannot change that.";
 /** 1758m: timeline verdicts — each says why a second identical packet would or would not change anything. */
 export const TIMELINE_SENDER_NOT_LINE_WHY =
   "The event names a sender other than the device on this line. The same packet on the same line is refused the same way every time.";

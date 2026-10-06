@@ -25,6 +25,7 @@ import {
 import { savePersistedChat } from "@/app/lib/chats";
 import {
   dropHeldGroupCreation,
+  groupAdmission,
   holdGroupCreation,
   type HeldGroupCreation,
 } from "@/app/lib/group-guardian-admission";
@@ -38,12 +39,39 @@ import { MAX_GROUP_CREATE_MEMBERS, groupCreateWishFits, requestGroupCreateApprov
  */
 export const GROUP_CREATED_BY_APPROVAL_EVENT = "aregoland-group-created-by-approval";
 
-/** Create the group and its chat card. The one place for both entries (sheet and guardian yes). */
+/**
+ * Thrown by {@link createGroupWithCard} when the group may not come into being
+ * here: `admission` — the account may not create (`groupAdmission`), or it is a
+ * child account and this is not the guardian's yes; `too_many` — more than
+ * {@link MAX_GROUP_CREATE_MEMBERS} members besides the founder.
+ */
+export class GroupCreateRefused extends Error {
+  constructor(readonly reason: "admission" | "too_many") {
+    super(`group create refused: ${reason}`);
+    this.name = "GroupCreateRefused";
+  }
+}
+
+/**
+ * Create the group and its chat card. The one place for both entries (sheet and
+ * guardian yes). 2950f: the admission is asked HERE, not only in the sheet —
+ * `self` creates; a child account (`guardian`) creates only on the guardian's
+ * checked yes (`opts.guardianYes`, `handleChildGroupCreateApproved`); `none`
+ * never. The 30-member cap belongs to the guardian path (the whole list
+ * travels to the guardian, 11.34); an adult group's size is the sheet's rule.
+ */
 export async function createGroupWithCard(args: {
   name: string;
   owner: GroupMember;
   members: GroupMember[];
-}): Promise<GroupMeta> {
+}, opts: { guardianYes?: boolean } = {}): Promise<GroupMeta> {
+  const admission = groupAdmission();
+  if (!(admission === "self" || (admission === "guardian" && opts.guardianYes === true))) {
+    throw new GroupCreateRefused("admission");
+  }
+  if (opts.guardianYes === true && args.members.length > MAX_GROUP_CREATE_MEMBERS) {
+    throw new GroupCreateRefused("too_many");
+  }
   // 1380: the identifier is bound to the own account and the founder proof is
   // issued at once — the announcement right after carries it.
   const meta = await createGroup(args);

@@ -4423,19 +4423,16 @@
     "leaveGroupDesc": "After this you won't be able to see or write messages in this group anymore. The group stays open for everyone else.",
     "settings": "Settings",
     "you": "You",
-    "avatarSoon": "Change picture — coming soon.",
     "searchContacts": "Search contacts…",
     "noContacts": "You don't have any contacts yet.",
     "noPickResults": "No matching contacts found.",
     "role": {
       "owner": "Founder",
-      "admin": "Admin",
       "member": "Member"
     },
     "memberTitle": "Member",
     "aregolandId": "AL-ID",
-    "openChatBtn": "Open chat",
-    "safeSpaceInfo": "Protected room: only the child and their guardians are here. Members follow the link and cannot be changed."
+    "openChatBtn": "Open chat"
   },
   "childLock": {
     "addContactTitle": "Protected account",

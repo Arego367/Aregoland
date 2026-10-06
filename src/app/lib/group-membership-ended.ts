@@ -37,6 +37,7 @@ import {
   subscribeGroupMembersChanged,
 } from "@/app/lib/menschen-group-members";
 import { isSenderProvenByActorProof } from "@/app/lib/task-invitations";
+import { clearGroupAdmission } from "@/app/lib/group-guardian-admission";
 
 /**
  * Does this member entry stand for me? Exact, or one of my own account's
@@ -80,6 +81,9 @@ export function endMyGroupMembership(groupId: string, entryDeviceId: string): vo
   try {
     noteGroupMembershipEnded(groupId);
     removeGroupMember(groupId, entryDeviceId);
+    // 2950e: taken out — being taken back in is a new join, and below 12 that
+    // is the guardian's question again.
+    clearGroupAdmission(groupId);
   } finally {
     ending.delete(groupId);
   }

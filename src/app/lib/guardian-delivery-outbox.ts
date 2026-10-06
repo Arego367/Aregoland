@@ -493,7 +493,7 @@ async function isDeliveryStale(item: GuardianDeliveryItem): Promise<boolean> {
   } else if (type === "child_group_create_approved") {
     signedData = groupCreateApprovalSignedData(item.childId, str("request_id"), str("content_digest"), str("timestamp"));
   } else if (type === "child_group_join_approved") {
-    signedData = groupJoinApprovalSignedData(item.childId, str("group_id"), str("timestamp"));
+    signedData = groupJoinApprovalSignedData(item.childId, str("group_id"), str("roster_digest"), str("timestamp"));
   } else if (type === "child_space_join_approved") {
     signedData = spaceJoinApprovalSignedData(
       item.childId,

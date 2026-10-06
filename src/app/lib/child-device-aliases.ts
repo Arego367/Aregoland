@@ -79,7 +79,7 @@
  * liest sie dort nach und wird rot, wenn einer davon wegwandert.
  */
 
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { placeLocal, readLocal, localKey } from "@/app/lib/local-store";
 /** Spiegel von `STORAGE_KEY` in `guardian-children.ts`. */
 const LINKED_CHILDREN_KEY = 'aregoland_linked_children';
 /** Spiegel von `ROSTER_KEY` in `account-devices.ts`. */
@@ -120,6 +120,21 @@ export interface ChildAliasHint {
 function readRaw(key: string): unknown {
   try {
     const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 2950f: the module's OWN store is read through the storage door — a memory
+ * the store refused but the shelf caught is what this device meant (**P16**),
+ * the same as {@link writeMemory} counts it. The mirrored keys above stay raw
+ * reads: they belong to other modules, which read them raw themselves.
+ */
+function readOwn(key: string): unknown {
+  try {
+    const raw = readLocal(key);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
@@ -179,7 +194,7 @@ interface RememberedRow {
 }
 
 function readMemory(): Record<string, RememberedRow> {
-  const raw = readRaw(ALIAS_MEMORY_KEY);
+  const raw = readOwn(ALIAS_MEMORY_KEY);
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const out: Record<string, RememberedRow> = {};
   for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
@@ -192,8 +207,9 @@ function readMemory(): Record<string, RememberedRow> {
   return out;
 }
 
+/** `true` = the memory is held — in the store or on the shelf (2950f: `readOwn` sees both). */
 function writeMemory(map: Record<string, RememberedRow>): boolean {
-  return writeLocal(ALIAS_MEMORY_KEY, JSON.stringify(map));
+  return placeLocal(ALIAS_MEMORY_KEY, JSON.stringify(map)) !== "nowhere";
 }
 
 /**

@@ -317,7 +317,8 @@ ok(meineStimme?.votes.some((v) => v.voterDeviceId === ME),
 await receive("poll", {
   ...abstimmung,
   updatedAt: "2000-01-01T00:00:00.000Z",
-  votes: [{ voterDeviceId: "PC-NUTZER", voterName: "Bea", optionIds: [jaId], updatedAt: "2600-01-01T00:00:00.000Z" }],
+  // Ein Stempel aus der Zukunft (2600) zaehlt seit 2950c nicht mehr — die Stimme traegt "jetzt".
+  votes: [{ voterDeviceId: "PC-NUTZER", voterName: "Bea", optionIds: [jaId], updatedAt: new Date().toISOString() }],
 });
 const zusammen = loadPolls(G).find((p) => p.id === abstimmung.id);
 ok(zusammen?.votes.some((v) => v.voterDeviceId === ME),
@@ -374,9 +375,9 @@ localStorage.setItem("aregoland_group_members", JSON.stringify({
 const vonBen = gesendet.length;
 const nunmehr = new Date().toISOString();
 applyReceivedPinboardEntry({ id: "pin-vonBen", groupId: G, authorDeviceId: BEN, authorName: "Ben", text: "von Ben", order: 20, createdAt: nunmehr, updatedAt: nunmehr }, BEN);
-applyReceivedPoll({ id: "poll-vonBen", groupId: G, question: "Von Ben?", options: [{ id: "a", label: "Ja" }], multi: false, votes: [], createdBy: BEN, createdAt: nunmehr, updatedAt: nunmehr });
-applyReceivedBringList({ id: "bring-vonBen", groupId: G, title: "Von Ben", titleUpdatedAt: nunmehr, items: [], createdBy: BEN, createdAt: nunmehr });
-applyReceivedTimetablePlan({ id: "tt-vonBen", groupId: G, name: "Von Ben", nameUpdatedAt: nunmehr, source: "own", alternating: false, settingsUpdatedAt: nunmehr, slots: [], lessons: [], createdBy: BEN, createdAt: nunmehr });
+applyReceivedPoll({ id: "poll-vonBen", groupId: G, question: "Von Ben?", options: [{ id: "a", label: "Ja" }], multi: false, votes: [], createdBy: BEN, createdAt: nunmehr, updatedAt: nunmehr }, BEN);
+applyReceivedBringList({ id: "bring-vonBen", groupId: G, title: "Von Ben", titleUpdatedAt: nunmehr, items: [], createdBy: BEN, createdAt: nunmehr }, BEN);
+applyReceivedTimetablePlan({ id: "tt-vonBen", groupId: G, name: "Von Ben", nameUpdatedAt: nunmehr, source: "own", alternating: false, settingsUpdatedAt: nunmehr, slots: [], lessons: [], createdBy: BEN, createdAt: nunmehr }, BEN);
 applyReceivedCostItem("expense", { id: "exp-vonBen", groupId: G, note: "Von Ben", amountCents: 700, payerDeviceId: BEN, payerName: "Ben", participants: [], splitMode: "equal", createdBy: BEN, createdAt: nunmehr, updatedAt: nunmehr }, BEN);
 applyReceivedCostItem("settlement", { id: "set-vonBen", groupId: G, fromDeviceId: BEN, fromName: "Ben", toDeviceId: ME, toName: "Ich", amountCents: 300, status: "claimed", createdBy: BEN, createdAt: nunmehr, updatedAt: nunmehr }, BEN);
 applyReceivedBudgetItem("config", { groupId: G, memberDeviceId: BEN, amountCents: 800, rhythm: "monthly", dayOfMonth: 1, startDate: nunmehr.slice(0, 10), active: true, updatedAt: nunmehr }, BEN);
@@ -413,6 +414,123 @@ const notizen = exportChangesSince(vorAustritt).changes.filter((c) => c.op === "
 for (const pot of TOEPFE) {
   ok(notizen.some((c) => c.pot === pot), `Austritt: Loesch-Notiz fuer "${pot}" ist unterwegs`);
 }
+
+// ── 6) Autor-Bindung und Stempel aus der Zukunft (2950c) ────────────────────
+//
+// Bis 2950 pruefte der Empfang nur „Absender ist Mitglied". Jedes Mitglied
+// konnte fremde Pinnwand-Eintraege ueberschreiben, Stimmen anderer faelschen,
+// fuer andere Posten beanspruchen und fremde Plaene loeschen — und ein
+// `updatedAt` von "z" oder "9999-…" fror jeden Bereich fuer alle ein.
+const { applyIncomingGroupAreaConfig, loadGroupAreaConfig } = await import("../src/app/lib/group-areas.ts");
+const H = "group-autorbindung2950";
+const EVE = "EVE-GERAET";
+localStorage.setItem("aregoland_group_members", JSON.stringify({
+  [H]: [{ deviceId: ME, displayName: "Ich", role: "owner" }, { deviceId: BEN, displayName: "Ben" }, { deviceId: EVE, displayName: "Eve" }],
+}));
+const t0 = new Date(Date.now() - 60_000).toISOString();
+const t1 = new Date().toISOString();
+const ZUKUNFT = "9999-01-01T00:00:00.000Z";
+
+// Pinnwand: Bens Eintrag liegt; Eve schickt dieselbe Kennung als ihren.
+applyReceivedPinboardEntry({ id: "pin-ben-h", groupId: H, authorDeviceId: BEN, authorName: "Ben", text: "Bens Text", order: 1, createdAt: t0, updatedAt: t0 }, BEN);
+ok(loadPinboardEntries(H).some((e) => e.id === "pin-ben-h"), "Autor: Bens Pinnwand-Eintrag liegt (Aufbau)");
+ok(!applyReceivedPinboardEntry({ id: "pin-ben-h", groupId: H, authorDeviceId: EVE, authorName: "Eve", text: "ueberschrieben", order: 1, createdAt: t0, updatedAt: t1 }, EVE),
+  "Autor: Eve kann Bens Pinnwand-Eintrag nicht ueberschreiben");
+ok(loadPinboardEntries(H).find((e) => e.id === "pin-ben-h")?.text === "Bens Text", "Autor: Bens Text steht unveraendert");
+ok(!applyReceivedPinboardEntry({ id: "pin-ben-h", groupId: H, authorDeviceId: BEN, authorName: "Ben", deleted: true, order: 1, createdAt: t0, updatedAt: t1 }, EVE),
+  "Autor: Eve kann Bens Eintrag nicht im Namen von Ben loeschen (Transport-Bindung)");
+ok(!applyReceivedPinboardEntry({ id: "pin-ben-h", groupId: G, authorDeviceId: BEN, authorName: "Ben", text: "umgezogen", order: 1, createdAt: t0, updatedAt: t1 }, BEN),
+  "Autor: ein Eintrag wechselt nicht ueber die gleiche Kennung die Gruppe");
+// Zukunfts-Stempel: abgelehnt, und danach gewinnt eine echte Aenderung.
+ok(!applyReceivedPinboardEntry({ id: "pin-ben-h", groupId: H, authorDeviceId: BEN, authorName: "Ben", text: "eingefroren", order: 1, createdAt: t0, updatedAt: ZUKUNFT }, BEN),
+  "Zukunft: Pinnwand-Stand mit Jahr 9999 wird nicht uebernommen");
+ok(applyReceivedPinboardEntry({ id: "pin-ben-h", groupId: H, authorDeviceId: BEN, authorName: "Ben", text: "Bens neuer Text", order: 1, createdAt: t0, updatedAt: t1 }, BEN),
+  "Zukunft: die naechste echte Aenderung von Ben kommt an");
+// Saeubern: nur http(s), endliche Sortier-Zahl, nichts Fremdes.
+applyReceivedPinboardEntry({ id: "pin-js", groupId: H, authorDeviceId: BEN, authorName: "Ben", text: "klick", link: "javascript:alert(1)", order: NaN, extra: "x", createdAt: t1, updatedAt: t1 }, BEN);
+const js = loadPinboardEntries(H).find((e) => e.id === "pin-js");
+ok(js && js.link === undefined, "Pinnwand: ein javascript:-Link kommt nicht an");
+ok(js && js.order === 0 && !("extra" in js), "Pinnwand: NaN-Reihenfolge wird 0, fremde Felder fallen weg");
+
+// Abstimmung: Bens Frage; Eve faelscht Bens Stimme und aendert die Frage.
+const frist = new Date(Date.now() + 3_600_000).toISOString();
+applyReceivedPoll({ id: "poll-ben-h", groupId: H, question: "Bens Frage", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }], multi: false, deadline: frist, votes: [], createdBy: BEN, createdAt: t0, updatedAt: t0 }, BEN);
+ok(loadPolls(H).some((p) => p.id === "poll-ben-h"), "Abstimmung: Bens Abstimmung liegt (Aufbau)");
+applyReceivedPoll({
+  id: "poll-ben-h", groupId: H, question: "Eves Frage", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }], multi: false, deadline: frist,
+  votes: [
+    { voterDeviceId: BEN, voterName: "Ben", optionIds: ["b"], updatedAt: t1 },
+    { voterDeviceId: EVE, voterName: "Eve", optionIds: ["a", "b", "zz"], updatedAt: t1 },
+  ],
+  createdBy: BEN, createdAt: t0, updatedAt: t1,
+}, EVE);
+const pollH = loadPolls(H).find((p) => p.id === "poll-ben-h");
+ok(pollH?.question === "Bens Frage", "Abstimmung: nur der Ersteller aendert die Frage");
+ok(!pollH?.votes.some((v) => v.voterDeviceId === BEN), "Abstimmung: Eve kann keine Stimme fuer Ben abgeben");
+const eveStimme = pollH?.votes.find((v) => v.voterDeviceId === EVE);
+ok(eveStimme && eveStimme.optionIds.length === 1 && eveStimme.optionIds[0] === "a",
+  `Abstimmung: Einzelwahl haelt eine bekannte Option (hat: ${JSON.stringify(eveStimme?.optionIds)})`);
+ok(!applyReceivedPoll({ id: "poll-eve-fake", groupId: H, question: "?", options: [{ id: "a", label: "A" }], multi: false, votes: [], createdBy: BEN, createdAt: t1, updatedAt: t1 }, EVE),
+  "Abstimmung: Eve legt keine Abstimmung in Bens Namen an");
+// Nach der Frist zaehlt keine Stimme mehr.
+const vorbei = new Date(Date.now() - 120_000).toISOString();
+applyReceivedPoll({ id: "poll-frist", groupId: H, question: "Frist", options: [{ id: "a", label: "A" }], multi: false, deadline: vorbei, votes: [], createdBy: BEN, createdAt: t0, updatedAt: t0 }, BEN);
+applyReceivedPoll({ id: "poll-frist", groupId: H, question: "Frist", options: [{ id: "a", label: "A" }], multi: false, deadline: vorbei, votes: [{ voterDeviceId: EVE, voterName: "Eve", optionIds: ["a"], updatedAt: t1 }], createdBy: BEN, createdAt: t0, updatedAt: t0 }, EVE);
+ok(loadPolls(H).find((p) => p.id === "poll-frist")?.votes.length === 0, "Abstimmung: eine Stimme nach der Frist zaehlt nicht");
+
+// Wer bringt was: Eve beansprucht fuer Ben und benennt um — nur ihr eigener Claim zaehlt.
+applyReceivedBringList({ id: "bring-ben-h", groupId: H, title: "Bens Liste", titleUpdatedAt: t0, items: [
+  { id: "i1", label: "Brot", updatedAt: t0 }, { id: "i2", label: "Kaese", updatedAt: t0 },
+], createdBy: BEN, createdAt: t0 }, BEN);
+applyReceivedBringList({ id: "bring-ben-h", groupId: H, title: "Eves Liste", titleUpdatedAt: t1, items: [
+  { id: "i1", label: "Brot", claimedByDeviceId: BEN, claimedByName: "Ben", updatedAt: t1 },
+  { id: "i2", label: "Kaese", claimedByDeviceId: EVE, claimedByName: "Eve", updatedAt: t1 },
+], createdBy: BEN, createdAt: t0 }, EVE);
+const listeH = loadBringLists(H).find((l) => l.id === "bring-ben-h");
+ok(listeH?.title === "Bens Liste", "Bringen: nur der Ersteller benennt die Liste um");
+ok(!listeH?.items.find((i) => i.id === "i1")?.claimedByDeviceId, "Bringen: Eve kann keinen Posten fuer Ben beanspruchen");
+ok(listeH?.items.find((i) => i.id === "i2")?.claimedByDeviceId === EVE, "Bringen: Eve beansprucht einen Posten fuer sich");
+
+// Stundenplan: Eve loescht Bens Plan nicht.
+applyReceivedTimetablePlan({ id: "tt-ben-h", groupId: H, name: "Bens Plan", nameUpdatedAt: t0, source: "own", alternating: false, settingsUpdatedAt: t0, slots: [], lessons: [], createdBy: BEN, createdAt: t0 }, BEN);
+applyReceivedTimetablePlan({ id: "tt-ben-h", groupId: H, name: "Bens Plan", nameUpdatedAt: t0, source: "own", alternating: false, settingsUpdatedAt: t0, slots: [], lessons: [], createdBy: BEN, createdAt: t0, deleted: true, deletedAt: t1 }, EVE);
+ok(loadTimetablePlans(H).some((p) => p.id === "tt-ben-h"), "Stundenplan: nur der Ersteller loescht den Plan");
+ok(!applyReceivedTimetablePlan({ id: "tt-ben-h", groupId: H, name: "Eingefroren", nameUpdatedAt: ZUKUNFT, source: "own", alternating: false, settingsUpdatedAt: t0, slots: [], lessons: [], createdBy: BEN, createdAt: t0 }, BEN)
+  || loadTimetablePlans(H).find((p) => p.id === "tt-ben-h")?.name === "Bens Plan",
+  "Zukunft: ein Plan-Name mit Jahr 9999 setzt sich nicht durch");
+
+// Quittung: was ein Mitglied NIE ablegen kann, sagt der Empfang gleich (neverFiled).
+const { isPinboardEntryRefused } = await import("../src/app/lib/pinboard.ts");
+const { isPollRefused, pollWaitsForCreator } = await import("../src/app/lib/poll.ts");
+const { isBringListRefused, bringListWaitsForCreator } = await import("../src/app/lib/bring-list.ts");
+const { isTimetablePlanRefused, timetablePlanWaitsForCreator } = await import("../src/app/lib/group-timetable.ts");
+ok(isPinboardEntryRefused({ id: "pin-ben-h", groupId: H, authorDeviceId: EVE, updatedAt: t1 }), "Quittung: fremder Pinnwand-Eintrag gilt als nie ablegbar");
+ok(!isPinboardEntryRefused({ id: "pin-ben-h", groupId: H, authorDeviceId: BEN, updatedAt: t1 }), "Quittung: Bens eigener Eintrag nicht");
+// 2950x: a vote/claim that overtook its poll/list is NOT refused for good — it
+// waits (notYetFiled) and places once the creator's copy is stored.
+ok(!isPollRefused({ id: "poll-neu-x", groupId: H, createdBy: BEN }, EVE) && pollWaitsForCreator({ id: "poll-neu-x", groupId: H, createdBy: BEN }, EVE),
+  "Quittung: eine Stimme vor ihrer Abstimmung wartet, statt nie abgelegt zu werden");
+ok(!pollWaitsForCreator({ id: "poll-neu-x", groupId: H, createdBy: BEN }, BEN) && !pollWaitsForCreator({ id: "poll-ben-h", groupId: H, createdBy: BEN }, EVE),
+  "Quittung: der Ersteller wartet nicht, eine bekannte Abstimmung nimmt Stimmen an");
+ok(isPollRefused({ id: "poll-ben-h", groupId: G, createdBy: BEN }, BEN), "Quittung: keine Abstimmung wechselt die Gruppe");
+ok(!isBringListRefused({ id: "bring-neu-x", groupId: H, createdBy: BEN }, EVE) && bringListWaitsForCreator({ id: "bring-neu-x", groupId: H, createdBy: BEN }, EVE)
+  && isBringListRefused({ id: "bring-ben-h", groupId: G, createdBy: BEN }, BEN),
+  "Quittung: ein Eintrag vor seiner Liste wartet; keine Liste wechselt die Gruppe");
+ok(isTimetablePlanRefused({ id: "tt-ben-h", groupId: G, createdBy: BEN }, BEN) && !isTimetablePlanRefused({ id: "tt-neu-x", groupId: H, createdBy: BEN }, EVE)
+  && !timetablePlanWaitsForCreator({ id: "tt-neu-x", groupId: H, createdBy: BEN }, EVE)
+  && timetablePlanWaitsForCreator({ id: "tt-neu-y", groupId: H, createdBy: BEN, deleted: true }, EVE),
+  "Quittung: kein Plan wechselt die Gruppe; ein neuer Plan darf von jedem kommen, eine weitergereichte Loeschung wartet");
+
+// Bereichs-Schalter: "z" und 9999 frieren nichts mehr ein.
+ok(applyIncomingGroupAreaConfig({ groupId: H, enabled: ["pinboard"], updatedAt: t0, setBy: "egal" }, BEN), "Schalter: ein gueltiger Stand kommt an");
+ok(loadGroupAreaConfig(H)?.setBy === BEN, "Schalter: setBy ist der belegte Absender, nicht was das Paket sagt");
+ok(!applyIncomingGroupAreaConfig({ groupId: H, enabled: [], updatedAt: "z", setBy: EVE }, EVE), "Zukunft: Schalter-Stempel \"z\" wird abgelehnt");
+ok(!applyIncomingGroupAreaConfig({ groupId: H, enabled: [], updatedAt: ZUKUNFT, setBy: EVE }, EVE), "Zukunft: Schalter-Stempel 9999 wird abgelehnt");
+// Ein schon LIEGENDER Zukunfts-Stempel (aus der Zeit vor 2950) loest sich mit der naechsten echten Aenderung.
+const frostCfg = JSON.parse(localStorage.getItem("aregoland_group_area_config") ?? "{}");
+frostCfg[H] = { ...frostCfg[H], updatedAt: ZUKUNFT };
+localStorage.setItem("aregoland_group_area_config", JSON.stringify(frostCfg));
+ok(applyIncomingGroupAreaConfig({ groupId: H, enabled: ["polls"], updatedAt: t1, setBy: BEN }, BEN), "Zukunft: ein eingefrorener Stand loest sich mit der naechsten echten Aenderung");
 
 console.log(`\ngroup-area-sync: ${pass} ok, ${fail} Fehler`);
 process.exit(fail ? 1 : 0);

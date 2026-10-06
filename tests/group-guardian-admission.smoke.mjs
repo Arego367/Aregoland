@@ -182,6 +182,10 @@ const bausteine = {
   // 0.1.78: the invitation path asks whether I was taken out (toast on return).
   groupMembershipEnded: (await import("../src/app/lib/group-membership-ended.ts")).groupMembershipEnded,
   showAppToast: () => {}, i18n: { t: (k) => k },
+  // 2950s: the receiver checks a group picture and name from the wire.
+  ...(await import("../src/app/lib/group-avatar.ts")),
+  // 2950e: a group I was taken out of asks the admission question again.
+  ...(await import("../src/app/lib/group-membership-ended.ts")),
 };
 delete bausteine.default;
 const empfange = new Function(
@@ -319,11 +323,15 @@ async function miaMitGehaltenerEinladung({ confirmed = true } = {}) {
   return { g, snapshot: new Map(store) };
 }
 /** The yes as the guardian device sends it — built by the real function. */
-async function jaVon(signer, childId, groupId) {
+async function jaVon(signer, childId, groupId, liste = mitglieder) {
   const zurueck = new Map(store);
   store.clear();
   store.set("aregoland_identity", JSON.stringify(signer));
-  const held = await approveGroupJoinForChild({ identity: signer, childId, groupId, groupName: "Familie" });
+  // 2950e: the guardian is shown the roster without the child — his yes is bound to it.
+  const gezeigt = liste.filter((m) => m.deviceId !== childId);
+  const held = await approveGroupJoinForChild({
+    identity: signer, childId, groupId, groupName: "Familie", members: gezeigt, memberCount: gezeigt.length,
+  });
   const item = loadGuardianDeliveries().find((i) => i.message?.type === "child_group_join_approved");
   store.clear();
   for (const [k, v] of zurueck) store.set(k, v);
@@ -385,6 +393,30 @@ function kindHandler() {
   const ja = await jaVon(PAPA, "someone-else-entirely-000", g);
   await kindHandler().handleChildGroupJoinApproved({ ...ja.message, child_id: MIA.deviceId });
   ok(!gruppeInDerGruppe(g), "3j a yes signed for ANOTHER child: outside");
+}
+
+// 2950e: the yes covers the roster it was asked about, and ends with the membership.
+{
+  const { g } = await miaMitGehaltenerEinladung();
+  // The guardian said yes to a list with a stranger in it — the child holds the real one.
+  const ja = await jaVon(PAPA, MIA.deviceId, g, [...mitglieder, { deviceId: "FREMDER-X", displayName: "X", role: "member" }]);
+  await kindHandler().handleChildGroupJoinApproved(ja.message);
+  ok(!gruppeInDerGruppe(g) && !aufnahme.isGroupAdmittedByGuardian(g),
+    "3k a yes over ANOTHER roster takes nothing in (2950e, roster digest)");
+  const ohne = { ...ja.message };
+  delete ohne.roster_digest;
+  await kindHandler().handleChildGroupJoinApproved(ohne);
+  ok(!aufnahme.isGroupAdmittedByGuardian(g), "3l a yes without a roster digest takes nothing in");
+}
+{
+  const { g } = await miaMitGehaltenerEinladung();
+  const ja = await jaVon(PAPA, MIA.deviceId, g);
+  await kindHandler().handleChildGroupJoinApproved(ja.message);
+  ok(aufnahme.isGroupAdmittedByGuardian(g), "3m stage: the yes is held after joining");
+  const { removeGroupForMe } = await import("../src/app/lib/group-teardown.ts");
+  removeGroupForMe(g);
+  ok(!aufnahme.isGroupAdmittedByGuardian(g) && !aufnahme.mayJoinGroup(g),
+    "3n after leaving, the yes is gone — a later invitation asks the guardian again (2950e)");
 }
 
 // ── 4) The first group message ─────────────────────────────────────────────

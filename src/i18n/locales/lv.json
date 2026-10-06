@@ -4249,19 +4249,16 @@
     "leaveGroupDesc": "Pēc tam tu vairs nevarēsi redzēt vai rakstīt ziņas šajā grupā. Pārējiem grupa turpinās pastāvēt.",
     "settings": "Iestatījumi",
     "you": "Tu",
-    "avatarSoon": "Mainīt attēlu — būs drīz.",
     "searchContacts": "Meklēt kontaktu…",
     "noContacts": "Tev vēl nav kontaktu.",
     "noPickResults": "Nav atrasts neviens atbilstošs kontakts.",
     "role": {
       "owner": "Dibinātājs",
-      "admin": "Admins",
       "member": "Dalībnieks"
     },
     "memberTitle": "Dalībnieks",
     "aregolandId": "AL-ID",
-    "openChatBtn": "Atvērt ziņas",
-    "safeSpaceInfo": "Aizsargāta istaba: šeit ir tikai bērns un viņa aizbildņi. Dalībnieki seko saitei, un tos nevar mainīt."
+    "openChatBtn": "Atvērt ziņas"
   },
   "childLock": {
     "addContactTitle": "Aizsargāts konts",

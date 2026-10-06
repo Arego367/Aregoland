@@ -4253,19 +4253,16 @@
     "leaveGroupDesc": "Ezután már nem látsz és nem írsz üzeneteket ebben a csoportban. A csoport a többiek számára megmarad.",
     "settings": "Beállítások",
     "you": "Te",
-    "avatarSoon": "Kép módosítása — hamarosan érkezik.",
     "searchContacts": "Névjegy keresése…",
     "noContacts": "Még nincsenek névjegyeid.",
     "noPickResults": "Nem található megfelelő névjegy.",
     "role": {
       "owner": "Alapító",
-      "admin": "Admin",
       "member": "Tag"
     },
     "memberTitle": "Tag",
     "aregolandId": "AL-ID",
-    "openChatBtn": "Csevegés megnyitása",
-    "safeSpaceInfo": "Védett szoba: itt csak a gyermek és a gondviselői vannak. A tagok az összekapcsolást követik, és nem módosíthatók."
+    "openChatBtn": "Csevegés megnyitása"
   },
   "childLock": {
     "addContactTitle": "Védett fiók",

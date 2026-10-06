@@ -4253,19 +4253,16 @@
     "leaveGroupDesc": "Wara dan ma tibqax tara jew tikteb messaġġi f’dan il-grupp. Il-grupp jibqa’ għall-oħrajn.",
     "settings": "Issettjar",
     "you": "Int",
-    "avatarSoon": "Ibdel l-istampa — dalwaqt.",
     "searchContacts": "Fittex kuntatt…",
     "noContacts": "Għad m’għandek l-ebda kuntatt.",
     "noPickResults": "Ma nstab l-ebda kuntatt li jaqbel.",
     "role": {
       "owner": "Fundatur",
-      "admin": "Admin",
       "member": "Membru"
     },
     "memberTitle": "Membru",
     "aregolandId": "AL-ID",
-    "openChatBtn": "Iftaħ iċ-chat",
-    "safeSpaceInfo": "Kamra protetta: hawn hemm biss it-tifel/tifla u l-kustodji tiegħu. Il-membri jsegwu r-rabta u ma jistgħux jinbidlu."
+    "openChatBtn": "Iftaħ iċ-chat"
   },
   "childLock": {
     "addContactTitle": "Kont protett",

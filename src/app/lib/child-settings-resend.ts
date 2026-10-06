@@ -48,6 +48,7 @@ import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypt
 import { sendChildProfileDelivery, waitingGuardianDeliveries, waitingDeliveryKeys, childProfileDeliveryKey, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
 import { CHILD_GUARDIAN_SETTINGS_KEY, CHILD_VISIBLE_SPACES_KEY, MIRROR_SETTING_KEYS } from "@/app/lib/guardian-mirror";
 import { pickByChildAlias } from "@/app/lib/child-device-aliases";
+import { GUARDIAN_FSK_LEVELS } from "@/app/auth/fsk";
 
 /** Vorgemerkte Kind-Gruppen (Geräte-ID des ältesten Kind-Geräts). */
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
@@ -207,12 +208,12 @@ export function profileWaiting(
 function buildSettingPayloads(
   childGroupId: string,
 ): {
-  payloads: Array<{ kategorie: string; payload: string; extra?: Record<string, unknown> }>;
+  payloads: Array<{ kategorie: string; payload: string; extra?: Record<string, unknown>; at?: string }>;
   incomplete: boolean;
   /** 1979e: held categories that produced no payload — still on their way. */
   unbuilt: string[];
 } {
-  const out: Array<{ kategorie: string; payload: string; extra?: Record<string, unknown> }> = [];
+  const out: Array<{ kategorie: string; payload: string; extra?: Record<string, unknown>; at?: string }> = [];
   let held: Record<string, unknown> = {};
   try {
     const map = JSON.parse(localStorage.getItem(CHILD_GUARDIAN_SETTINGS_KEY) ?? "{}");
@@ -227,8 +228,15 @@ function buildSettingPayloads(
   } catch { /* kaputter Speicher → nichts nachzuliefern */ }
 
   const built = new Set<string>();
+  // 2950e: the moment the guardian SET it (`_at`), not the moment of this
+  // re-delivery. Sent as „now", an old held value outranked a newer change
+  // the child already had (stale protection compares the signed stamps), and
+  // after a device replacement the stale mirror won.
+  const setAt = held._at && typeof held._at === "object" ? held._at as Record<string, unknown> : {};
   const push = (kategorie: string, payload: string, extra?: Record<string, unknown>) => {
-    out.push(extra ? { kategorie, payload, extra } : { kategorie, payload });
+    const stamp = setAt[kategorie];
+    const at = typeof stamp === "string" && Number.isFinite(Date.parse(stamp)) ? stamp : undefined;
+    out.push({ kategorie, payload, ...(extra ? { extra } : {}), ...(at ? { at } : {}) });
     built.add(kategorie);
   };
 
@@ -254,7 +262,9 @@ function buildSettingPayloads(
   if (fskHeld && typeof fskHeld === "object") {
     const level = (fskHeld as { level?: unknown }).level;
     const fskTs = (fskHeld as { ts?: unknown }).ts;
-    if ((level === 0 || level === 6) && typeof fskTs === "string" && fskTs) {
+    // 2950f: every level a guardian may set (0, 6 and 12 since 1714) — 12 was
+    // missing here, so a held 12 never went out again and its marker never cleared.
+    if ((GUARDIAN_FSK_LEVELS as readonly unknown[]).includes(level) && typeof fskTs === "string" && fskTs) {
       push("fsk", JSON.stringify({ level, ts: fskTs }), { fsk_level: level });
     }
   }
@@ -382,10 +392,10 @@ export async function flushChildSettingsResend(): Promise<void> {
     // hier über `undeliveredDevices` jeder Kategorie — und auch dann, wenn gar
     // nichts gehalten ist, damit das Profil unten es nicht still verliert.
     const missed = new Set<string>(deviceIds.filter((id) => !getChildPublicKey(id)));
-    for (const { kategorie, payload, extra } of payloads) {
+    for (const { kategorie, payload, extra, at } of payloads) {
       // `hold: false`: die Liste wird unten GESCHRIEBEN, ein Merker mittendrin
       // wäre gleich wieder überschrieben — die Buchführung steht hier.
-      const res = await sendGuardianSettingToChildDevices(identity, deviceIds, kategorie, "update", payload, extra, undefined, { hold: false });
+      const res = await sendGuardianSettingToChildDevices(identity, deviceIds, kategorie, "update", payload, extra, at, { hold: false });
       for (const id of res.undeliveredDevices) missed.add(id);
     }
     await resendChildProfile(identity.deviceId, childGroupId, deviceIds);

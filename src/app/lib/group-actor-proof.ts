@@ -489,7 +489,10 @@ export function isProvenFounderActor(groupId: string, deviceId: string): boolean
   return provenFounderActors.has(`${groupId}\u0000${deviceId}`);
 }
 
-/** Geprüfte Gründer-Geräte vergessen (vollständiger Account-Reset / Tests). */
+/**
+ * Geprüfte Gründer-Geräte vergessen — für Tests. Ein Account-Reset braucht das
+ * nicht: `wipeLocalAccount` lädt die Seite neu, und dieser Topf lebt nur im RAM.
+ */
 export function clearProvenFounderActors(): void {
   provenFounderActors.clear();
   founderBuildCache.clear();
@@ -621,7 +624,10 @@ export function provenKinshipPairs(): Array<[string, string]> {
   return out;
 }
 
-/** Belegte Zugehörigkeiten vergessen (vollständiger Account-Reset / Tests). */
+/**
+ * Belegte Zugehörigkeiten vergessen — für Tests. Ein Account-Reset braucht das
+ * nicht: `wipeLocalAccount` lädt die Seite neu, und dieser Topf lebt nur im RAM.
+ */
 export function clearProvenKinship(): void {
   provenKinship.clear();
 }

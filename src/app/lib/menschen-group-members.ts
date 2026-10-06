@@ -1,14 +1,12 @@
 /**
  * Lokale Mitglieder-Schicht für Chat-Gruppen (Aufgabe 1188).
  *
- * Eine Gruppe ist eine lokale Aggregations-Einheit: `groupId` (UUID),
- * Name, Avatar, Mitglieder-Liste. Persistiert ausschließlich pro Gerät —
- * Server-Sync für Gruppen folgt später. Beim Hinzufügen/Entfernen eines
- * Mitglieds passiert nichts auf der Gegenseite (keine Gruppen-Bekanntmachung
- * via P2P); ein Empfänger sieht eine Gruppe erst, sobald er die erste
- * Nachricht darin bekommt — der Sender hängt im `_t: 'group_msg'`-Paket
- * die Gruppen-Metadaten mit, und der Empfänger legt seinen lokalen Spiegel
- * der Gruppe an (siehe `applyGroupContext` in der P2P-Empfangs-Schicht).
+ * Eine Gruppe ist eine lokale Aggregations-Einheit: `groupId`, Name, Avatar,
+ * Mitglieder-Liste. Sie liegt nur auf den Geräten (der Server hält keine
+ * Gruppen, S2): die eigenen Geräte gleichen sie über den Sync-Topf
+ * `GROUP_POT` ab (`registerSyncPot` unten), die Mitglieder erfahren Anlegen,
+ * Aufnahme und Austritt über die Gruppen-Ereignisse (`group-fanout.ts`) und
+ * nehmen eine Einladung über `group-invitation-apply.ts` an.
  *
  * `aregoland_group_settings` (`menschen-groups.ts`) bleibt für die Pro-Gruppe-
  * Einstellungen aus 4.8 (hideCallButtons) zuständig; hier liegt nur die
@@ -30,6 +28,7 @@ import {
   type WireMember,
 } from "@/app/lib/group-founder-binding";
 import { isMovedAwayGroupId } from "@/app/lib/group-move-log";
+import { longerChain, type GroupOwnerHandover } from "@/app/lib/group-owner-handover";
 import { GROUP_POT, groupRemovedByMe, readmitGroup } from "@/app/lib/group-removal";
 import { registerSyncPot, syncUpsert, syncRemove, definePot, deferIncomingEntry } from "@/app/lib/sync-engine";
 import { initGroupAdmissionSync, mayJoinGroup } from "@/app/lib/group-guardian-admission";
@@ -37,7 +36,7 @@ import { clearDoneGroupInvitationsWhere } from "@/app/lib/group-invitation-done"
 import { loadPersistedChats, savePersistedChat, removePersistedChat } from "@/app/lib/chats";
 import { readLocal, writeLocal, localKey, type LocalKey } from "@/app/lib/local-store";
 import { getAccountPublicKeyJwk } from "@/app/lib/account-key";
-import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
+import { ACCOUNT_DEVICES_UPDATED_EVENT, getAccountRoster } from "@/app/lib/account-devices";
 
 /**
  * Im Kreis gibt es GENAU EINE privilegierte Person: die Gründerin. Die frühere
@@ -53,7 +52,8 @@ import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
  * Lesen eingeebnet ({@link loadGroupMembers}).
  *
  * **Warum trotzdem:** LAUFEND vergeben ließ sich die Rolle nirgends
- * (`setGroupMemberRole` hat keinen Aufrufer, die Oberfläche kennt keine
+ * (einen Rollen-Setzer gibt es nicht — `setGroupMemberRole` ist mit 2950h
+ * als toter Export entfallen —, die Oberfläche kennt keine
  * Ernennung) — sie war ein Rest der Familien-Zeit, den Aras abgebaut hat. Was
  * blieb, war ein Erlaubnis-Zweig ohne Vergabe-Weg, und der einzige Weg, ihn NEU
  * zu erreichen, war ausgerechnet die Lücke daneben: ein `member_added` durfte
@@ -125,6 +125,15 @@ export interface GroupMeta {
    * `device-gone`), where nobody removed anybody.
    */
   membershipEndedAt?: string;
+  /**
+   * 2950n: the owner handover chain of an OLD-kind group (`group-`, `fg-`),
+   * checked against the owner in this mirror when it arrived
+   * (`adoptOwnerHandover`, `group-ownership.ts`). A bound group carries its
+   * chain on the founder proof instead (`founderProof.owner_handover`). Read for
+   * one thing only: a moment whose author named a FORMER owner as moderator may
+   * be moderated by the current one ({@link handedOverOwnerIds}).
+   */
+  ownerHandover?: GroupOwnerHandover[];
 }
 
 export const MEMBERS_KEY = localKey("aregoland_group_members", { travels: "pot", pot: "group" });
@@ -242,15 +251,6 @@ export function removeGroupMember(groupId: string, deviceId: string): GroupMembe
   return next;
 }
 
-export function setGroupMemberRole(groupId: string, deviceId: string, role: GroupMemberRole): void {
-  const current = loadGroupMembers(groupId);
-  const idx = current.findIndex((m) => m.deviceId === deviceId);
-  if (idx < 0) return;
-  const next = current.slice();
-  next[idx] = { ...current[idx], role };
-  saveGroupMembers(groupId, next);
-}
-
 /**
  * Mitglieder-Liste wegwerfen. BEWUSST ohne Geräte-Abgleich: die einzigen Aufrufer
  * (`leaveGroup`, der Safe-Space-Abbau) löschen unmittelbar danach auch die Meta —
@@ -290,6 +290,44 @@ export function isMemberOfAnyGroup(deviceId: string): boolean {
   const all = readAllMembers();
   for (const members of Object.values(all)) {
     if (members.some((m) => m.deviceId === deviceId)) return true;
+  }
+  return false;
+}
+
+/**
+ * 2950e — The question the unknown-sender wall asks (p2p receiver):
+ * is `deviceId` a co-member in a group whose roster is VOUCHED here?
+ * {@link isMemberOfAnyGroup} believed any list: a member could put a stranger
+ * into my mirror (a bootstrap list, a re-sent founder proof), and that
+ * stranger then got his group packets past `unknown_policy = block`. A list
+ * counts here only when
+ *  - I still stand in it myself (a group I was taken out of vouches nothing),
+ *  - and its owner — in MY mirror, the role a bound group takes from the
+ *    founder's signed list — is me or somebody `isKnown` says I know.
+ * So a stranger passes only on the word of the owner of a group I am in and
+ * whom I know myself; hearsay from a member, or from another stranger
+ * (a chain of unknown owners), does not open the wall.
+ */
+export function isVouchedGroupCoMember(
+  deviceId: string,
+  checks: {
+    /** Is this entry me (this device or a proven device of my account)? */
+    isMine: (deviceId: string) => boolean;
+    /** Do I know this device myself (a contact, not an unknown sender)? */
+    isKnown: (deviceId: string) => boolean;
+  },
+): boolean {
+  if (!deviceId) return false;
+  // The account's own device list counts as mine too: a group joined on a
+  // sibling device names that device, not this one.
+  const own = new Set(getAccountRoster().map((d) => d.deviceId));
+  const isMine = (id: string) => own.has(id) || checks.isMine(id);
+  const all = readAllMembers();
+  for (const [groupId, members] of Object.entries(all)) {
+    if (!members.some((m) => m.deviceId === deviceId)) continue;
+    if (!members.some((m) => isMine(m.deviceId))) continue;
+    if (loadGroupMeta(groupId)?.membershipEndedAt) continue;
+    if (members.some((m) => m.role === "owner" && (isMine(m.deviceId) || checks.isKnown(m.deviceId)))) return true;
   }
   return false;
 }
@@ -385,6 +423,16 @@ function proofStamp(v: unknown): number {
   return typeof v === "number" && Number.isFinite(v) ? v : 0;
 }
 
+/**
+ * 2950e: the stamp of the kept proof that a replacing proof must reach. A kept
+ * stamp from the future counts as none (2038: such a proof is dead at every
+ * receiver and is re-signed on purpose).
+ */
+function keptProofAt(proof: GroupFounderProof | undefined): number {
+  const at = proofStamp(proof?.issued_at);
+  return at <= Date.now() + FUTURE_TOLERANCE_MS ? at : 0;
+}
+
 function keepFounderBinding(prev: GroupMeta | undefined, next: GroupMeta): GroupMeta {
   const stamp = proofStamp;
   const incomingAt = stamp(next.founderProofAt);
@@ -393,11 +441,20 @@ function keepFounderBinding(prev: GroupMeta | undefined, next: GroupMeta): Group
     incomingAt <= Date.now() + FUTURE_TOLERANCE_MS ? incomingAt : 0,
   );
   const incomingProof = next.founderProof;
-  const usableProof = incomingProof && incomingProof.group_id === next.id ? incomingProof : undefined;
+  // 2950e: an incoming proof older than the kept one replaces nothing either.
+  const usableProof = incomingProof && incomingProof.group_id === next.id
+    && (incomingProof.issued_at ?? 0) >= keptProofAt(prev?.founderProof) ? incomingProof : undefined;
+  const keptProof = usableProof ?? prev?.founderProof;
+  // 2950n: the owner handover chain is earned the same way (every link was
+  // checked before it was stored) and only grows — a writer that brings a
+  // proof without it, or a shorter one, does not drop it (`longerChain`).
+  const handover = longerChain(prev?.founderProof?.owner_handover, usableProof?.owner_handover);
   return {
     ...next,
-    founderProof: usableProof ?? prev?.founderProof,
+    founderProof: keptProof && handover?.length ? { ...keptProof, owner_handover: handover } : keptProof,
     founderProofAt: at || undefined,
+    // 2950n: the same for the old kind, which has no proof to ride on.
+    ownerHandover: longerChain(prev?.ownerHandover, next.ownerHandover),
   };
 }
 
@@ -430,7 +487,7 @@ export function saveGroupMeta(meta: GroupMeta): void {
     : { ...meta, membershipEndedAt: all[meta.id]?.membershipEndedAt };
   all[meta.id] = {
     ...keepFounderBinding(all[meta.id], withMark),
-    updatedAt: new Date().toISOString(),
+    updatedAt: nextGroupStamp(all[meta.id]?.updatedAt),
   };
   writeAllMeta(all);
   dispatchChanged(meta.id);
@@ -525,12 +582,25 @@ function collectGroup(groupId: string): SyncedGroup | null {
  * Den LWW-Anker der Gruppe auf jetzt setzen (ohne Broadcast — den löst der
  * Aufrufer aus). Bewusst nicht über {@link saveGroupMeta}: das riefe sich selbst.
  */
+/**
+ * 2950e: the next LWW stamp of a group — now, but always past the one it
+ * replaces. Creating and moving write the meta and then the members within
+ * the same millisecond; with equal stamps a sibling device took the first
+ * state (meta, NO members) and refused the second as „not newer" (`>=` in
+ * `applyIncomingGroup`), and the group stood there empty.
+ */
+function nextGroupStamp(prev: string | undefined): string {
+  const before = Date.parse(prev ?? "");
+  const now = Date.now();
+  return new Date(Number.isFinite(before) && before >= now ? before + 1 : now).toISOString();
+}
+
 function touchGroupMeta(groupId: string): void {
   if (applying) return;
   const all = readAllMeta();
   const meta = all[groupId];
   if (!meta) return;
-  all[groupId] = { ...meta, updatedAt: new Date().toISOString() };
+  all[groupId] = { ...meta, updatedAt: nextGroupStamp(meta.updatedAt) };
   writeAllMeta(all);
 }
 
@@ -834,6 +904,11 @@ export async function refreshOwnFounderProof(
   if (!proof) return;
   const fresh = loadGroupMeta(groupId);
   if (!fresh) return; // Gruppe ist inzwischen weg — nichts wiederbeleben
+  // 2950e: the list may have changed while this one was signed (two member
+  // changes in a row, each starting a run). A proof over a list that is no
+  // longer the mirror's must not land over the newer run's proof — the run
+  // for the current list writes its own.
+  if (!members && proof.members_digest !== await membersDigest(loadGroupMembers(groupId))) return;
   saveGroupMeta({ ...fresh, founderProof: proof, founderProofAt: proof.issued_at });
 }
 
@@ -851,6 +926,19 @@ export function groupWireMeta(groupId: string): {
   const meta = loadGroupMeta(groupId);
   if (!meta) return undefined;
   return { name: meta.name, avatar: meta.avatar, founderProof: meta.founderProof };
+}
+
+/**
+ * 2950n: the member entries that owned this group BEFORE its current owner —
+ * every `from` of the stored handover chain (bound: on the founder proof; old
+ * kind: `ownerHandover`). Stored chains were checked when they arrived. Read by
+ * the moderation rule (`moments.ts`): a moment whose author named a former
+ * owner as moderator stays moderatable by the one who took over.
+ */
+export function handedOverOwnerIds(groupId: string): Set<string> {
+  const meta = loadGroupMeta(groupId);
+  const chain = meta?.founderProof?.owner_handover ?? meta?.ownerHandover ?? [];
+  return new Set(chain.map((l) => l.from_member_id));
 }
 
 /**
@@ -872,8 +960,16 @@ function rememberFounderProof(groupId: string, verdict: GroupFounderVerdict): vo
     : meta.founderProofAt;
   // Abgelegt wird auch ein Nachweis, dessen Liste hier nicht mehr passt: er ist
   // echt und trägt bei der Weitergabe weiterhin den Eigentümer.
-  if (meta.founderProof?.issued_at === verdict.proof.issued_at && meta.founderProofAt === nextAt) return;
-  saveGroupMeta({ ...meta, founderProof: verdict.proof, founderProofAt: nextAt });
+  // 2950e: but never an OLDER one over a newer — a member re-sending an old
+  // (still genuine) proof swapped the forwarded proof back to a stale list.
+  const proof = verdict.proof.issued_at >= keptProofAt(meta.founderProof) ? verdict.proof : meta.founderProof;
+  // 2950n: a longer handover chain on the same proof is news too.
+  if (meta.founderProof?.issued_at === proof?.issued_at && meta.founderProofAt === nextAt
+    && (verdict.proof.owner_handover?.length ?? 0) <= (meta.founderProof?.owner_handover?.length ?? 0)) return;
+  // The checked chain goes along even when the older proof is kept;
+  // `keepFounderBinding` keeps whichever chain extends the other.
+  const chain = longerChain(proof?.owner_handover, verdict.proof.owner_handover);
+  saveGroupMeta({ ...meta, founderProof: proof && chain?.length ? { ...proof, owner_handover: chain } : proof, founderProofAt: nextAt });
 }
 
 /**
@@ -935,8 +1031,16 @@ export function upsertGroupMirror(args: {
   members: ReadonlyArray<WireMember>;
   verdict: GroupFounderVerdict;
   me: { deviceId: string; displayName: ShareableName };
+  /**
+   * 2950e: is this entry the one who SENT the list (exact, or a proven device
+   * of his account)? For the old kind the owner role comes from the wire, and
+   * only the sender's own claim to it counts — a list naming ME (or a third
+   * person) as owner made me „founder" of somebody else's group, and the next
+   * start moved it to a bound id under MY account and announced it.
+   */
+  isSenderEntry: (deviceId: string) => boolean;
 }): void {
-  const mirror = buildMirror(args.members, args.verdict, args.me);
+  const mirror = buildMirror(args.members, args.verdict, args.me, args.isSenderEntry);
   for (const m of mirror) addGroupMember(args.groupId, m);
   rememberFounderProof(args.groupId, args.verdict);
 }
@@ -956,7 +1060,11 @@ export function healGroupMirror(args: {
   verdict: GroupFounderVerdict;
   me: { deviceId: string; displayName: ShareableName };
 }): void {
-  saveGroupMembers(args.groupId, buildMirror(args.members, args.verdict, args.me));
+  // 2950n: handed over HERE (a chain is stored) — the founder's list no longer
+  // rewrites the mirror, even if the packet itself came without the chain.
+  if (!loadGroupMeta(args.groupId)?.founderProof?.owner_handover?.length) {
+    saveGroupMembers(args.groupId, buildMirror(args.members, args.verdict, args.me));
+  }
   rememberFounderProof(args.groupId, args.verdict);
 }
 
@@ -965,6 +1073,7 @@ function buildMirror(
   members: ReadonlyArray<WireMember>,
   verdict: GroupFounderVerdict,
   me: { deviceId: string; displayName: ShareableName },
+  isSenderEntry?: (deviceId: string) => boolean,
 ): GroupMember[] {
   const mirror: GroupMember[] = members
     .filter((m) => m && typeof m.deviceId === "string" && !!m.deviceId)
@@ -972,7 +1081,8 @@ function buildMirror(
       deviceId: m.deviceId,
       displayName: m.displayName ?? NO_NAME,
       avatar: m.avatar,
-      role: mirrorRoleFor(verdict, m),
+      // 2950e: old kind — exactly the sender may be owner (see upsertGroupMirror).
+      role: verdict.kind !== "accept" && isSenderEntry && !isSenderEntry(m.deviceId) ? "member" : mirrorRoleFor(verdict, m),
     }));
   if (!mirror.some((m) => m.deviceId === me.deviceId)) {
     mirror.push({ deviceId: me.deviceId, displayName: me.displayName, role: "member" });

@@ -4253,19 +4253,16 @@
     "leaveGroupDesc": "لن تستطيع بعد ذلك رؤية الرسائل في هذه المجموعة ولا كتابتها. وتبقى المجموعة قائمة للآخرين.",
     "settings": "الإعدادات",
     "you": "أنت",
-    "avatarSoon": "تغيير الصورة — قريباً.",
     "searchContacts": "بحث عن جهة اتصال…",
     "noContacts": "ليس لديك جهات اتصال بعد.",
     "noPickResults": "لم يتم العثور على جهات اتصال مطابقة.",
     "role": {
       "owner": "مؤسِّس",
-      "admin": "مشرف",
       "member": "عضو"
     },
     "memberTitle": "عضو",
     "aregolandId": "AL-ID",
-    "openChatBtn": "فتح المحادثة",
-    "safeSpaceInfo": "غرفة محمية: هنا الطفل وأوصياؤه فقط. الأعضاء يتبعون الربط ولا يمكن تغييرهم."
+    "openChatBtn": "فتح المحادثة"
   },
   "childLock": {
     "addContactTitle": "حساب محمي",

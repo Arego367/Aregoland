@@ -85,6 +85,22 @@ export function makeIndexedDB(opts = {}) {
         queueMicrotask(() => { req.result = snapshot; req.onsuccess?.(); });
         return req;
       },
+      // Ein Werte-Cursor über die ganze Ablage (2950d, Waisen-Lauf der
+      // Kreis-Anhänge: deren Werte tragen ihre Kennung nicht, der Schlüssel
+      // kommt vom Cursor). Momentaufnahme wie `openKeyCursor`.
+      openCursor() {
+        const req = {};
+        const snapshot = [...rows().entries()];
+        let i = 0;
+        const step = () => queueMicrotask(() => {
+          if (i >= snapshot.length) { req.result = null; req.onsuccess?.(); return; }
+          const [key, value] = snapshot[i++];
+          req.result = { key, primaryKey: key, value, continue: step };
+          req.onsuccess?.();
+        });
+        step();
+        return req;
+      },
       index(indexKey) {
         return {
           openKeyCursor() {

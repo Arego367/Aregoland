@@ -4898,19 +4898,16 @@
     "leaveGroupDesc": "După aceea nu vei mai putea vedea sau scrie mesaje în acest grup. Grupul rămâne valabil pentru ceilalți.",
     "settings": "Setări",
     "you": "Tu",
-    "avatarSoon": "Schimbă imaginea — vine în curând.",
     "searchContacts": "Caută contact…",
     "noContacts": "Încă nu ai contacte.",
     "noPickResults": "Niciun contact potrivit găsit.",
     "role": {
       "owner": "Fondator",
-      "admin": "Admin",
       "member": "Membru"
     },
     "memberTitle": "Membru",
     "aregolandId": "AL-ID",
-    "openChatBtn": "Deschide chatul",
-    "safeSpaceInfo": "Cameră protejată: Aici sunt doar copilul și tutorii lui. Membrii urmează asocierea și nu pot fi modificați."
+    "openChatBtn": "Deschide chatul"
   },
   "childLock": {
     "addContactTitle": "Cont protejat",

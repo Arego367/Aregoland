@@ -89,6 +89,8 @@ globalThis.indexedDB = idb.indexedDB;
 const mediaBytes = (id) => idb.stores.get("media")?.get(id)?.dataUrl ?? null;
 
 store.set("aregoland_identity", JSON.stringify({ deviceId: "MEIN-HANDY", displayName: "Ich" }));
+// 2950d: ein fremder Moment wird nur von jemandem angenommen, den ich kenne.
+store.set("aregoland_contacts", JSON.stringify([{ deviceId: "MIA", name: "Mia" }]));
 
 const {
   addOwnMoment, addOwnMomentComment, addMomentPending, applyReceivedMoment,
