@@ -1303,7 +1303,7 @@ export function canToggleFeature(space: Pick<Space, "founderId">, member: Pick<S
 // ausschalten will, geht über den Schutz-Antrags-Pfad (Card 6.49).
 export const FEATURE_GROUPS: { titleKey: string; keys: (keyof SpaceFeatures)[] }[] = [
   { titleKey: 'spaces.featuresStep_groupCommunication', keys: ['channels', 'rooms'] },
-  { titleKey: 'spaces.featuresStep_groupContent', keys: ['tasks', 'events', 'news', 'timetable'] },
+  { titleKey: 'spaces.featuresStep_groupContent', keys: ['tasks', 'events', 'news', 'timetable', 'wishes'] },
   { titleKey: 'spaces.featuresStep_groupAdmin', keys: ['absence', 'customRoles', 'publicVisibility'] },
 ];
 

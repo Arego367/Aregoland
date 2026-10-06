@@ -202,6 +202,7 @@ import { resolveSenderDisplayName, resolveMemberName, ownDisplayName, ownKnownDi
 import SpaceCloudTab from "./SpaceCloudTab";
 import SpaceDownloadsTab from "./SpaceDownloadsTab";
 import WishesTab from "./spaces/WishesTab";
+import WishRulesSection from "./spaces/WishRulesSection";
 import SpaceLibraryView from "./SpaceLibraryView";
 import EntityCard from "./EntityCard";
 import { countLibraryEntitlements, refreshLibraryThrottled } from "@/app/lib/space-library";
@@ -9944,7 +9945,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <div className="bg-surface border border-line rounded-2xl divide-y divide-line">
                   {/* "In der Suche zu finden" only for a founder who may list a
                       house — same rule as the settings switch (`space:publish`). */}
-                  {group.keys.filter(key => key !== 'publicVisibility' || hasFskFor('space:publish')).map(key => {
+                  {group.keys.filter(key => (key !== 'publicVisibility' || hasFskFor('space:publish')) && (key !== 'wishes' || hasFskFor('space-feature:wishes'))).map(key => {
                     const on = selectedFeatures[key];
                     return (
                       <button
@@ -9960,6 +9961,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             {t(`spaces.feature_${key}_label`)}
                             {FEATURE_NOT_IMPLEMENTED.has(key) && (
                               <Badge tone="warning">{t('spaces.feature_notImplementedBadge')}</Badge>
+                            )}
+                            {key === 'wishes' && (
+                              <Badge tone="warning" ariaLabel={t('spaces.wishes.fskBadgeAria')}>{t('spaces.wishes.fskBadge')}</Badge>
                             )}
                           </div>
                           <div className="text-xs text-fg-muted mt-0.5">{t(`spaces.feature_${key}_desc`)}</div>
@@ -14463,7 +14467,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <div key={group.titleKey} className="space-y-1.5">
                                 <div className="text-[10px] uppercase tracking-wider text-fg-muted px-0.5 font-bold">{t(group.titleKey)}</div>
                                 <div className="bg-background border border-line rounded-xl divide-y divide-line">
-                                  {group.keys.filter(key => !CREATION_ONLY_FEATURES.has(key)).map(key => {
+                                  {group.keys.filter(key => !CREATION_ONLY_FEATURES.has(key) && (key !== 'wishes' || hasFskFor('space-feature:wishes'))).map(key => {
                                     const on = features[key];
                                     return (
                                       <button
@@ -14479,6 +14483,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                             {t(`spaces.feature_${key}_label`)}
                                             {FEATURE_NOT_IMPLEMENTED.has(key) && (
                                               <Badge tone="warning">{t('spaces.feature_notImplementedBadge')}</Badge>
+                                            )}
+                                            {key === 'wishes' && (
+                                              <Badge tone="warning" ariaLabel={t('spaces.wishes.fskBadgeAria')}>{t('spaces.wishes.fskBadge')}</Badge>
                                             )}
                                           </div>
                                           <div className="text-[10px] text-fg-muted mt-0.5 leading-snug">{t(`spaces.feature_${key}_desc`)}</div>
@@ -14504,6 +14511,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 if (key && features[key]) handleToggle(key, true);
                               }}
                             />
+                          </SettingsSection>
+                          {/* 2702: the house's Wünsche rules — the founder alone, while the area is on. */}
+                          <SettingsSection
+                            id="wishRules"
+                            icon={<Lightbulb size={16} aria-hidden="true" />}
+                            title={t('spaces.wishes.rulesTitle')}
+                            visible={iAmFounder && features.wishes === true && hasFskFor('space-feature:wishes')}
+                            isOpen={settingsOpen["wishRules"] ?? false}
+                            onToggle={() => toggleSection("wishRules")}
+                          >
+                            <WishRulesSection spaceId={selectedSpace.id} />
                           </SettingsSection>
                           </div>
 
@@ -14811,7 +14829,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               )}
                             </div>
                             <div className="flex flex-wrap gap-1">
-                              {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "reactNews", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls", "manageRoles", "moderateBlocks"] as const).map(key => (
+                              {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "reactNews", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls", "manageRoles", "moderateBlocks", "moderateWishes"] as const).map(key => (
                                 <span key={key} className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${cr.permissions[key] ? "bg-accent-soft text-accent" : "bg-surface text-fg-muted"}`}>
                                   {t(`spaces.perm_${key}`)}
                                 </span>
@@ -14879,11 +14897,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           />
                           {/* Berechtigungen */}
                           <div className="space-y-1">
-                            {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "reactNews", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls", "manageRoles", "moderateBlocks"] as const).map(perm => (
+                            {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "reactNews", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls", "manageRoles", "moderateBlocks", "moderateWishes"] as const).map(perm => (
                               // 2912am: blocking/banning is the founder's to hand out —
                               // for everyone else the switch only shows the state.
                               <button key={perm} type="button" role="switch" aria-checked={newRolePerms[perm]}
-                                disabled={perm === "moderateBlocks" && !iAmFounder}
+                                disabled={(perm === "moderateBlocks" || perm === "moderateWishes") && !iAmFounder}
                                 onClick={() => {
                                   setNewRolePerms(prev => {
                                     const next = { ...prev, [perm]: !prev[perm] };
@@ -14897,6 +14915,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               </button>
                             ))}
                             <p className="text-[10px] text-fg-muted leading-relaxed px-1">{t('spaces.perm_moderateBlocksHint')}</p>
+                            <p className="text-[10px] text-fg-muted leading-relaxed px-1">{t('spaces.perm_moderateWishesHint')}</p>
                           </div>
                           {/* Einstellungen-Sektionen Dropdown (nur wenn viewSettings aktiv) */}
                           {newRolePerms.viewSettings && (
