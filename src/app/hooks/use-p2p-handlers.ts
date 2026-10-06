@@ -42,7 +42,7 @@ import { externalizeMedia, getChatMediaBlob, fillMissingChatMedia } from "@/app/
 import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import {
   loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember, removeGroupMember,
-  groupWireMeta, upsertGroupMirror, healGroupMirror, isGroupId,
+  groupWireMeta, upsertGroupMirror, healGroupMirror, isGroupId, isMemberOfAnyGroup,
 } from "@/app/lib/menschen-group-members";
 import { retireHeldGroupInvitation, heldGroupInvitation, mayJoinGroup } from "@/app/lib/group-guardian-admission";
 import { drainHeldGroupInvitations, parkGroupInvitation } from "@/app/lib/group-invitation-apply";
@@ -547,7 +547,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // Für direkte Kontakte/Unbekannte unverändert (= transportRoomId).
       const meId = loadIdentity()?.deviceId;
       const roomId = resolveCanonicalRoomId(transportRoomId, meId);
-      const chat = loadPersistedChats().find((c) => c.roomId === roomId);
+      let chat = loadPersistedChats().find((c) => c.roomId === roomId);
 
       // Kind-Konto (4.9-Hardlock): Nachricht von Unbekanntem geht in die
       // Verwalter-Inbox, nicht auf die Kind-Seite. Erwachsene bekommen den
@@ -580,6 +580,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             return neverFiled(
               'Kind-Schirm: die Nachricht eines Fremden geht an die Verwalter (`routeStrangerForChildLock`) und nie in den Verlauf dieses Geräts. Ein Nachsenden nähme denselben Weg.',
             );
+          }
+          // 2943bx: the „Unbekannt" row comes with the first REAL message — not
+          // with the id handshake alone (a group co-member's pair room opens on
+          // every start; that is no contact attempt, see onContactDiscovered).
+          if (loadUnknownPolicy() === 'allow' && !loadPersistedChats().some((c) => c.id === senderId)) {
+            savePersistedChat({
+              id: senderId, name: resolveShareableSenderName(senderId), avatarUrl: '',
+              isGroup: false, lastMessage: '', roomId,
+              time: clockStamp(),
+              sortKey: Date.now(), unreadCount: 0,
+            });
+            chat = loadPersistedChats().find((c) => c.roomId === roomId);
           }
         }
       }
@@ -4600,6 +4612,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (isNew) {
         const me = loadIdentity();
         if (me && me.deviceId !== info.deviceId) {
+          // 2943bx: a co-member of one of my groups connects because the group
+          // opened our pair room (BackgroundPiece joins every member's room on
+          // start) — that is no contact attempt. Neither a guardian request
+          // („will … per Nachricht erreichen") nor an empty „Unbekannt" row;
+          // only a real message of his does either (onMessage above).
+          if (isMemberOfAnyGroup(info.deviceId)) return;
           if (
             routeStrangerForChildLock({
               senderId: info.deviceId,

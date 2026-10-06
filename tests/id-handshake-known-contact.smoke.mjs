@@ -18,6 +18,9 @@
 //       frame, as before
 //   K4  the sending side builds its id payload from the stored identity and
 //       refreshes it on `aregoland-profile-updated` (BackgroundPiece)
+//   K5  2943bx: a co-member of one of my groups is no contact attempt — his
+//       handshake (the group opens our pair room on every start) neither goes
+//       to the guardian bridge nor leaves an „Unbekannt" row or a contact
 //
 // DRIVEN, not read: the real handler is cut out of use-p2p-handlers.ts and run
 // against the real contact store (in-memory localStorage).
@@ -57,6 +60,9 @@ const B = "dd44ee55ff66";
 const STRANGER = "112233445566";
 const ROOM_B = [ME, B].sort().join(":");
 const ROOM_S = [ME, STRANGER].sort().join(":");
+const SIBLING = "778899aabbcc";
+const ROOM_SIB = [ME, SIBLING].sort().join(":");
+const groupMembers = new Set([SIBLING]);
 
 store.set("aregoland_identity", JSON.stringify({ deviceId: ME, displayName: "Prüf-A", publicKeyJwk: {} }));
 
@@ -66,6 +72,8 @@ const handler = cut("src/app/hooks/use-p2p-handlers.ts", { callArg: "manager.onC
 ok(!!handler.node, "stage: onContactDiscovered handler is cut out");
 
 let chats = [];
+const routed = [];
+let childScreened = false;
 const statuses = {};
 const scope = {
   getContactStatus: (id) => statuses[id] ?? null,
@@ -73,9 +81,10 @@ const scope = {
   loadContacts,
   saveContact,
   loadIdentity: () => ({ deviceId: ME }),
-  routeStrangerForChildLock: () => false,
+  routeStrangerForChildLock: (a) => { routed.push(a.senderId); return childScreened; },
+  isMemberOfAnyGroup: (id) => groupMembers.has(id),
   loadUnknownPolicy: () => "ask",
-  manager: { getRoomIds: () => [ROOM_B, ROOM_S] },
+  manager: { getRoomIds: () => [ROOM_B, ROOM_S, ROOM_SIB] },
   loadPersistedChats: () => chats,
   savePersistedChat: (c) => { chats = [...chats.filter((x) => x.id !== c.id), c]; return true; },
   clockStamp: () => "12:00",
@@ -122,6 +131,16 @@ onContactDiscovered({ deviceId: STRANGER, displayName: "Neu-Z", publicKeyJwk: {}
   ok(statuses[STRANGER] === "pending", "K3 … as pending");
   ok(chats.find((c) => c.id === STRANGER)?.name === "Neu-Z", "K3 … with its chat row");
 }
+
+// ── K5: a group co-member's handshake is no contact attempt (2943bx) ─────────
+onContactDiscovered({ deviceId: SIBLING, displayName: "Prüf-D", publicKeyJwk: {} });
+ok(!routed.includes(SIBLING), "K5 adult: the co-member is not routed anywhere");
+ok(!chats.some((c) => c.id === SIBLING), "K5 … no „Unbekannt\" row from the handshake alone");
+ok(!loadContacts().some((c) => c.deviceId === SIBLING), "K5 … and not saved as a contact");
+childScreened = true;
+onContactDiscovered({ deviceId: SIBLING, displayName: "Prüf-D", publicKeyJwk: {} });
+ok(!routed.includes(SIBLING), "K5 child under 12: no „will … per Nachricht erreichen\" request to the guardian");
+childScreened = false;
 
 // ── K4: the sender's id payload follows the stored identity ─────────────────
 {
