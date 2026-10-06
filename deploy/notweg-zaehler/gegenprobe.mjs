@@ -72,7 +72,17 @@ if (!['direct', 'relay-one', 'relay-both'].includes(mode)) {
   process.exit(2)
 }
 
-const creds = await (await fetch(credsUrl)).json()
+// 2961e: /turn-credentials antwortet nur einer angemeldeten Sitzung
+// (`x-session-token` aus dem signierten WS-Login, ohne ihn 401). Den Token
+// eines eigenen Geraets mitgeben: --session=<token> oder AREGOLAND_SESSION_TOKEN
+// (in der App: localStorage `aregoland_session_token`).
+const sessionToken = args.session ?? process.env.AREGOLAND_SESSION_TOKEN ?? ''
+const credsRes = await fetch(credsUrl, sessionToken ? { headers: { 'x-session-token': sessionToken } } : {})
+if (credsRes.status === 401) {
+  console.error(`${credsUrl} wants a session: pass --session=<token> (2961e)`)
+  process.exit(2)
+}
+const creds = await credsRes.json()
 if (!creds.urls?.length || !creds.username) {
   console.error(`no TURN credentials from ${credsUrl}`)
   process.exit(2)

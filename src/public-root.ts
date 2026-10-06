@@ -102,3 +102,37 @@ export async function seitenZiel(pfad: string): Promise<SeitenZiel | null> {
   const wurzel = await rootSpaceSlug();
   return wurzel ? { slug: wurzel, vonWurzel: true } : null;
 }
+
+/**
+ * Gibt es unter diesem Kürzel KEIN Haus? (2961h)
+ *
+ * nginx lässt jeden Pfad durch, der wie ein Kürzel aussieht — ob dahinter ein
+ * Haus steht, weiß nur der Server. Sagt er klar 404, zeigt der Einstieg die
+ * 404-Seite statt der Haus-Seite. Nur dieses eine klare Nein zählt (**P16**):
+ * Netzfehler, 5xx oder eine ruhende Seite (`200 { dormant }`) sind `false`, und
+ * `PublicSpace` sagt dann selbst, was los ist. Die zweite Anfrage derselben
+ * Adresse in `PublicSpace` kommt aus dem Zwischenspeicher (60 s).
+ */
+export async function hausFehlt(slug: string): Promise<boolean> {
+  try {
+    const antwort = await fetch(`/public-space/${encodeURIComponent(slug)}`);
+    return antwort.status === 404;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Die 404-Seite als Text (2961h) — `public/404.html`, wie nginx sie jeder
+ * unbekannten Adresse gibt (dort mit Status 404, darum zählt hier der Inhalt,
+ * nicht der Status). `null`, wenn sie nicht kam oder nicht die 404-Seite ist.
+ */
+export async function fehlerseiteHolen(): Promise<string | null> {
+  try {
+    const antwort = await fetch("/404.html", { headers: { Accept: "text/html" } });
+    const text = await antwort.text();
+    return text.includes("Diese Seite gibt es nicht") ? text : null;
+  } catch {
+    return null;
+  }
+}

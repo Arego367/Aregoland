@@ -1,7 +1,10 @@
 /**
  * Aregoland — Haus-Wolke-API-Client (Aufgabe 1222d, Card 6.74 / 10.7 Phase 1)
  *
- * Wrapper um die /space-cloud-folder- und /space-cloud-file-Endpoints.
+ * Ursprünglich ein Wrapper um die /space-cloud-folder- und /space-cloud-file-
+ * Endpoints. Seit A6b (524cs) führen die Geräte die Haus-Wolke selbst; die
+ * letzten Server-Rückfälle (Papierkorb, Versionen, onedrive-Commit) sind mit
+ * 2961e ausgebaut — dieses Modul ruft keinen Server mehr.
  * Parallel zu `cloud-api.ts` für die Nutzer-Wolke, aber `space_id` ist der
  * Owner. Alle Setz-Operationen tragen `x-aregoland-id`-Header + ECDSA-
  * Signatur des Aufrufers.
@@ -15,10 +18,9 @@
  * Rollen-/Mitglieder-Filter läuft client-seitig (`SpacesScreen.tsx`); der
  * Server speichert keine Space-Membership.
  */
-import { signData, type SigningKey } from '@/app/auth/crypto';
+import type { SigningKey } from '@/app/auth/crypto';
 import { loadIdentity } from '@/app/auth/identity';
 import type { DelegationGrant } from '@/app/lib/space-cloud-delegation';
-import { encryptSpaceCloudName, decryptSpaceCloudName, type SpaceCloudBinding } from '@/app/lib/space-cloud-crypto';
 import {
   captureSpaceProviderChainSecretsLocal,
   distributeSpaceProviderChainSecrets,
@@ -63,7 +65,6 @@ import { isDesktopShell } from '@/app/lib/desktop-updater';
 import {
   readSpaceRecords,
   readSpaceRecord,
-  internalSaveSpaceRecord,
   saveAndBroadcastSpaceRecord,
   removeAndBroadcastSpaceRecord,
   stampUpdatedAt as stampSpaceIndex,
@@ -74,9 +75,6 @@ import {
   type SpaceIndexSettingsRecord,
   type SpaceIndexFileDeleteRequestRecord,
 } from '@/app/lib/space-cloud-index-sync';
-
-const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
-const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
 
 export interface SpaceCloudFolder {
   id: string;
@@ -177,45 +175,6 @@ export interface SpaceCloudFileDeleteRequest {
   decided_at: string;
   decided_reason: string;
   created_at: string;
-}
-
-async function jsonOrThrow(res: Response, op: string): Promise<unknown> {
-  const ct = res.headers.get('content-type') || '';
-  if (!ct.includes('application/json')) {
-    throw new Error(`${op}: non-json response (status ${res.status}, content-type "${ct}")`);
-  }
-  const data = await res.json();
-  if (!res.ok) throw new Error(`${op}: ${(data as { error?: string })?.error ?? res.status}`);
-  return data;
-}
-
-// 366e — Haus-Wolke-Namen reisen mit dem Per-Epoch-MLS-Schlüssel verschlüsselt
-// (Grundsatz „Server sieht nur Ciphertext"). Beim Lesen Klartext herstellen;
-// Alt-/Klartext-Namen ohne Präfix bleiben unverändert. Scheitert die
-// Entschlüsselung (Epoch nie gesehen → MLS-Forward-Secrecy), zeigen wir ein
-// Schloss-Symbol statt zu crashen — symmetrisch zum unlesbaren Inhalt.
-const LOCKED_NAME = '🔒';
-
-async function decryptSpaceName(
-  spaceId: string,
-  stored: string | null | undefined,
-  bind: SpaceCloudBinding,
-): Promise<string> {
-  const value = stored ?? '';
-  if (!value) return value;
-  try {
-    return await decryptSpaceCloudName(spaceId, value, bind);
-  } catch {
-    return LOCKED_NAME;
-  }
-}
-
-async function decryptSpaceFolderName(spaceId: string, folder: SpaceCloudFolder): Promise<SpaceCloudFolder> {
-  return { ...folder, name: await decryptSpaceName(spaceId, folder.name, { kind: 'folder-name', folderId: '', recordId: folder.id }) };
-}
-
-async function decryptSpaceFileName(spaceId: string, file: SpaceCloudFile): Promise<SpaceCloudFile> {
-  return { ...file, name: await decryptSpaceName(spaceId, file.name, { kind: 'file-name', folderId: file.folder_id, recordId: file.id }) };
 }
 
 function sortByName<T extends { name: string }>(items: T[]): T[] {
@@ -340,20 +299,6 @@ function spaceTagsForFile(spaceId: string, fileId: string): string[] {
   return [...(spaceTagMap(spaceId).get(fileId) ?? [])].sort();
 }
 
-/** Server-Datei + ihre Tags in den lokalen Index spiegeln (kein Re-Broadcast). */
-function backfillSpaceFile(f: SpaceCloudFile): void {
-  internalSaveSpaceRecord('file', spaceFileToIndex(f));
-  for (const tag of f.tags ?? []) {
-    internalSaveSpaceRecord('fileTag', {
-      spaceId: f.owner_space_id,
-      id: `${f.id}:${tag}`,
-      updatedAt: f.created_at || new Date(0).toISOString(),
-      fileId: f.id,
-      tag,
-    });
-  }
-}
-
 /** Frisch geschriebene Server-Datei in den Index spiegeln + an die Mitglieder pushen. */
 function mirrorSpaceFile(f: SpaceCloudFile): void {
   saveAndBroadcastSpaceRecord('file', stampSpaceIndex(spaceFileToIndex(f)), 'add');
@@ -373,22 +318,6 @@ export async function listSpaceFolders(actor: string, spaceId: string, parentFol
   const local = readSpaceRecords<SpaceIndexFolderRecord>('folder', spaceId)
     .filter((r) => (r.parentFolderId ?? null) === wantParent);
   return sortByName(local.map(indexToSpaceFolder));
-}
-
-// Die lesenden Haus-Wolke-Endpunkte verlangen eine Signatur des Aufrufers. GET
-// hat keinen Body → `signature` + `timestamp` reisen als Query-Parameter, der
-// signierende Aktor ist der x-aregoland-id-Header. Seit dem Riegel-Abbau (418i)
-// prüft der Server nur Signatur (Schlüsselbesitz) + EUDI-Bann — jedes Mitglied
-// kommt an die Lese-Pfade, der Inhalt liegt ohnehin verschlüsselt.
-async function signedGetParams(
-  signingKey: SigningKey,
-  canonical: string,
-  base: Record<string, string>,
-): Promise<URLSearchParams> {
-  const params = new URLSearchParams(base);
-  const signature = await signData(signingKey, canonical);
-  params.set('signature', signature);
-  return params;
 }
 
 export async function listSpaceFiles(
@@ -678,34 +607,10 @@ export async function commitSpaceFile(
     mirrorSpaceFile(file);
     return file;
   }
-  const timestamp = Date.now();
-  const epochCanon = args.mls_epoch == null ? '' : String(args.mls_epoch);
-  const folderKeyCanon = args.folder_key_id ?? '';
-  const providerCanon = storageProvider;
-  const deletableAfter = args.deletable_after ?? '';
-  // 366e (Name nicht im Canonical); 2957 D2: bound to this file record.
-  const encName = await encryptSpaceCloudName(spaceId, args.name, { kind: 'file-name', folderId: args.folder_id, recordId: args.file_id });
-  const canonical = `space-cloud-file-commit|${spaceId}|${actor}|${args.file_id}|${args.folder_id}|${args.storage_key}|${epochCanon}|${providerCanon}|${deletableAfter}|${folderKeyCanon}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/space-cloud-file/commit`, {
-    method: 'POST',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
-    body: JSON.stringify({
-      space_id: spaceId,
-      committed_by: actor,
-      ...args,
-      name: encName,
-      mls_epoch: args.mls_epoch ?? null,
-      folder_key_id: args.folder_key_id ?? null,
-      storage_provider: providerCanon,
-      deletable_after: deletableAfter || undefined,
-      signature, timestamp,
-    }),
-  });
-  const data = await jsonOrThrow(res, 'commitSpaceFile') as { file: SpaceCloudFile };
-  const file = await decryptSpaceFileName(spaceId, data.file);
-  mirrorSpaceFile(file); // 524a A5
-  return file;
+  // A provider without a home-made adapter (onedrive …) has no byte path since
+  // A6b — nothing can be stored there, and the server route this used to call
+  // is gone (2961e). Same rule as the user cloud (cloud-api.ts).
+  throw new Error(`unsupported_provider:${storageProvider}`);
 }
 
 // ── 1226b: Lösch-Kennzeichen pro Haus-Wolke-Datei nachträglich setzen ────
@@ -1356,28 +1261,9 @@ export async function deleteSpaceFile(
 export async function listSpaceTrashFiles(signingKey: SigningKey, actor: string, spaceId: string): Promise<SpaceCloudFile[]> {
   // 524a A5: index-first — Papierkorb = Dateien mit gesetztem `deletedAt`.
   const tags = spaceTagMap(spaceId);
-  const local = readSpaceRecords<SpaceIndexFileRecord>('file', spaceId).filter((r) => r.deletedAt);
-  if (local.length > 0) return local.map((r) => indexToSpaceFile(r, tags.get(r.id) ?? []));
-
-  let raw: SpaceCloudFile[] = [];
-  try {
-    const timestamp = Date.now();
-    const canonical = `space-cloud-file-trash-list|${spaceId}|${actor}|${timestamp}`;
-    const params = await signedGetParams(signingKey, canonical, {
-      space_id: spaceId, timestamp: String(timestamp),
-    });
-    const res = await fetch(
-      `${BASE}/space-cloud-file/trash?${params.toString()}`,
-      { headers: { 'x-aregoland-id': actor } },
-    );
-    const data = await jsonOrThrow(res, 'listSpaceTrashFiles') as { files?: SpaceCloudFile[] };
-    raw = data.files ?? [];
-  } catch {
-    return [];
-  }
-  const decrypted = await Promise.all(raw.map((f) => decryptSpaceFileName(spaceId, f)));
-  for (const f of decrypted) backfillSpaceFile(f);
-  return decrypted;
+  return readSpaceRecords<SpaceIndexFileRecord>('file', spaceId)
+    .filter((r) => r.deletedAt)
+    .map((r) => indexToSpaceFile(r, tags.get(r.id) ?? []));
 }
 
 export async function restoreSpaceFile(
@@ -1399,10 +1285,11 @@ export async function purgeSpaceFile(
   delegation?: DelegationGrant | null,
 ): Promise<void> {
   const fileRec = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
+  if (!fileRec) throw new Error('file_not_found');
   // 524ck A6b-pre: direkt-fähiger Anbieter → die Bytes (aktuelle Datei + alle
   // archivierten Versionen) selbst beim Anbieter löschen, dann den Index räumen.
-  // Kein Server-Proxy. onedrive bleibt server-seitig bis A6b.
-  if (fileRec && isClientSideProvider(fileRec.storageProvider)) {
+  // Kein Server-Proxy.
+  if (isClientSideProvider(fileRec.storageProvider)) {
     // Brücken-Modell: nur ein Geheimnis-haltendes Brücken-Gerät kann die Bytes
     // löschen. Ohne Adapter (normales Mitglied / Geheimnis fehlt) den Index-
     // Verweis NICHT entfernen (sonst verwaiste Bytes ohne Referenz) — ehrlicher
@@ -1424,21 +1311,11 @@ export async function purgeSpaceFile(
     await removeSpaceFileFromIndex(spaceId, fileId);
     return;
   }
-  const timestamp = Date.now();
-  const canonical = `space-cloud-file-purge|${spaceId}|${fileId}|${actor}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(`${BASE}/space-cloud-file/${encodeURIComponent(fileId)}/purge`, {
-    method: 'POST',
-    headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
-    body: JSON.stringify({
-      space_id: spaceId,
-      purged_by: actor,
-      signature, timestamp,
-      ...(delegation ? { delegation } : {}),
-    }),
-  });
-  await jsonOrThrow(res, 'purgeSpaceFile');
-  await removeSpaceFileFromIndex(spaceId, fileId); // 524a A5: endgültig aus dem Index
+  const storageProvider = fileRec.storageProvider;
+  // A provider without a home-made adapter (onedrive …) has no byte path since
+  // A6b — nothing can be stored there, and the server route this used to call
+  // is gone (2961e). Same rule as the user cloud (cloud-api.ts).
+  throw new Error(`unsupported_provider:${storageProvider}`);
 }
 
 export async function emptySpaceTrash(
@@ -1505,40 +1382,31 @@ export async function getSpaceFileVersions(
   // 524a A5: index-first, sofern die Datei im Index liegt. Die Aufbewahrungs-
   // Auflösung (Datei-Override sonst Haus-Default) rechnet der Client lokal.
   const fileRec = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
-  if (fileRec) {
-    const tags = spaceTagMap(spaceId).get(fileId) ?? [];
-    const versions = readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId)
-      .filter((v) => v.fileId === fileId)
-      .sort((a, b) => (b.archivedAt > a.archivedAt ? 1 : -1));
-    let retention: SpaceFileVersionsResponse['retention'];
-    if (fileRec.retentionMode) {
-      retention = { mode: fileRec.retentionMode, value: fileRec.retentionValue, source: 'file' };
-    } else {
-      const settings = readSpaceRecord<SpaceIndexSettingsRecord>('settings', spaceId);
-      retention = {
-        mode: settings?.defaultRetentionMode ?? 'all',
-        value: settings?.defaultRetentionValue ?? null,
-        source: 'default',
-      };
-    }
-    return {
-      space_id: spaceId,
-      file_id: fileId,
-      current: indexToSpaceFile(fileRec, tags),
-      versions: versions.map(indexToSpaceVersion),
-      retention,
+  // The server list this fell back to is gone (2961e) — a file the index does
+  // not know has no versions anywhere.
+  if (!fileRec) throw new Error('file_not_found');
+  const tags = spaceTagMap(spaceId).get(fileId) ?? [];
+  const versions = readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId)
+    .filter((v) => v.fileId === fileId)
+    .sort((a, b) => (b.archivedAt > a.archivedAt ? 1 : -1));
+  let retention: SpaceFileVersionsResponse['retention'];
+  if (fileRec.retentionMode) {
+    retention = { mode: fileRec.retentionMode, value: fileRec.retentionValue, source: 'file' };
+  } else {
+    const settings = readSpaceRecord<SpaceIndexSettingsRecord>('settings', spaceId);
+    retention = {
+      mode: settings?.defaultRetentionMode ?? 'all',
+      value: settings?.defaultRetentionValue ?? null,
+      source: 'default',
     };
   }
-  const timestamp = Date.now();
-  const canonical = `space-cloud-file-versions-list|${spaceId}|${fileId}|${actor}|${timestamp}`;
-  const params = await signedGetParams(signingKey, canonical, {
-    space_id: spaceId, timestamp: String(timestamp),
-  });
-  const res = await fetch(
-    `${BASE}/space-cloud-file/${encodeURIComponent(fileId)}/versions?${params.toString()}`,
-    { headers: { 'x-aregoland-id': actor } },
-  );
-  return await jsonOrThrow(res, 'getSpaceFileVersions') as SpaceFileVersionsResponse;
+  return {
+    space_id: spaceId,
+    file_id: fileId,
+    current: indexToSpaceFile(fileRec, tags),
+    versions: versions.map(indexToSpaceVersion),
+    retention,
+  };
 }
 
 export async function getSpaceFileVersionUploadUrl(
@@ -1649,46 +1517,10 @@ export async function commitSpaceFileVersion(
     if (!updated) throw new Error('file_not_found');
     return indexToSpaceFile(updated, spaceTagsForFile(spaceId, args.file_id));
   }
-  const timestamp = Date.now();
-  const epochCanon = args.mls_epoch == null ? '' : String(args.mls_epoch);
-  const folderKeyCanon = args.folder_key_id ?? '';
-  const providerCanon = storageProvider;
-  const canonical = `space-cloud-file-version-commit|${spaceId}|${actor}|${args.file_id}|${args.version_id}|${args.storage_key}|${epochCanon}|${providerCanon}|${folderKeyCanon}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(
-    `${BASE}/space-cloud-file/${encodeURIComponent(args.file_id)}/versions/commit`,
-    {
-      method: 'POST',
-      headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
-      body: JSON.stringify({
-        space_id: spaceId,
-        committed_by: actor,
-        version_id: args.version_id,
-        storage_key: args.storage_key,
-        mime_type: args.mime_type,
-        size_bytes: args.size_bytes,
-        storage_provider: providerCanon,
-        mls_epoch: args.mls_epoch ?? null,
-        folder_key_id: args.folder_key_id ?? null,
-        signature, timestamp,
-      }),
-    },
-  );
-  const data = await jsonOrThrow(res, 'commitSpaceFileVersion') as { file: SpaceCloudFile };
-  // 524a A5: die AKTUELLE Datei zeigt jetzt auf den neuen Inhalt — Storage-Felder
-  // patchen (Name bleibt; Antwort trägt ihn verschlüsselt). Der archivierte
-  // Vorgänger bekommt server-seitig eine Versions-ID, die der Client hier nicht
-  // kennt — die Versionsliste reicht der Backfill nach, solange der Server lebt
-  // (bis A6), analog zur Nutzer-Wolke.
-  patchSpaceFileIndex(args.file_id, {
-    storageKey: args.storage_key,
-    storageProvider: args.storage_provider ?? '',
-    mimeType: args.mime_type,
-    sizeBytes: args.size_bytes,
-    mlsEpoch: args.mls_epoch ?? null,
-    folderKeyId: args.folder_key_id ?? null,
-  });
-  return data.file;
+  // A provider without a home-made adapter (onedrive …) has no byte path since
+  // A6b — nothing can be stored there, and the server route this used to call
+  // is gone (2961e). Same rule as the user cloud (cloud-api.ts).
+  throw new Error(`unsupported_provider:${storageProvider}`);
 }
 
 export async function restoreSpaceFileVersion(
@@ -1703,7 +1535,8 @@ export async function restoreSpaceFileVersion(
   // Aktuell-Stand wird als alte Version archiviert, die gewählte Version wird
   // Aktuell-Stand (und verlässt die Versionsliste). Kein Server-Aufruf.
   const fileRecDirect = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
-  if (fileRecDirect && isClientSideProvider(fileRecDirect.storageProvider)) {
+  if (!fileRecDirect) throw new Error('file_not_found');
+  if (isClientSideProvider(fileRecDirect.storageProvider)) {
     const versionRec = readSpaceRecord<SpaceIndexFileVersionRecord>('fileVersion', versionId);
     if (versionRec) {
       const archive = fileRecDirect.storageKey !== versionRec.storageKey
@@ -1737,37 +1570,11 @@ export async function restoreSpaceFileVersion(
     if (!updated) throw new Error('file_not_found');
     return indexToSpaceFile(updated, spaceTagsForFile(spaceId, fileId));
   }
-  const timestamp = Date.now();
-  const canonical = `space-cloud-file-version-restore|${spaceId}|${fileId}|${versionId}|${actor}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(
-    `${BASE}/space-cloud-file/${encodeURIComponent(fileId)}/versions/${encodeURIComponent(versionId)}/restore`,
-    {
-      method: 'POST',
-      headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
-      body: JSON.stringify({
-        space_id: spaceId,
-        restored_by: actor,
-        signature, timestamp,
-        ...(delegation ? { delegation } : {}),
-      }),
-    },
-  );
-  const data = await jsonOrThrow(res, 'restoreSpaceFileVersion') as { file: SpaceCloudFile };
-  // 524a A5: aktuelle Datei zeigt jetzt auf den Inhalt der wiederhergestellten
-  // Version — deren Storage-Felder aus dem Index übernehmen, falls bekannt.
-  const versionRec = readSpaceRecord<SpaceIndexFileVersionRecord>('fileVersion', versionId);
-  if (versionRec) {
-    patchSpaceFileIndex(fileId, {
-      storageKey: versionRec.storageKey,
-      storageProvider: versionRec.storageProvider,
-      mimeType: versionRec.mimeType,
-      sizeBytes: versionRec.sizeBytes,
-      mlsEpoch: versionRec.mlsEpoch,
-      folderKeyId: versionRec.folderKeyId,
-    });
-  }
-  return data.file;
+  const storageProvider = fileRecDirect.storageProvider;
+  // A provider without a home-made adapter (onedrive …) has no byte path since
+  // A6b — nothing can be stored there, and the server route this used to call
+  // is gone (2961e). Same rule as the user cloud (cloud-api.ts).
+  throw new Error(`unsupported_provider:${storageProvider}`);
 }
 
 export async function deleteSpaceFileVersion(
@@ -1781,9 +1588,10 @@ export async function deleteSpaceFileVersion(
   // 524ck A6b-pre: direkt-fähige alte Version → die Bytes selbst beim Anbieter
   // löschen (nur Brücke) statt über den Server-Proxy, dann den Index-Record
   // entfernen. Ohne Geheimnis (Mitglied) NICHT entfernen — ehrlicher Fehler,
-  // ein Brücken-Gerät räumt. onedrive bleibt server-seitig bis A6b.
+  // ein Brücken-Gerät räumt.
   const versionRec = readSpaceRecord<SpaceIndexFileVersionRecord>('fileVersion', versionId);
-  if (versionRec && isClientSideProvider(versionRec.storageProvider)) {
+  if (!versionRec) throw new Error('version_not_found');
+  if (isClientSideProvider(versionRec.storageProvider)) {
     const fileRec = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
     const adapter = fileRec
       ? buildSpaceDirectAdapterByProvider(spaceId, fileRec.folderId, versionRec.storageProvider)
@@ -1797,24 +1605,11 @@ export async function deleteSpaceFileVersion(
     await removeAndBroadcastSpaceRecord('fileVersion', spaceId, versionId);
     return;
   }
-  const timestamp = Date.now();
-  const canonical = `space-cloud-file-version-delete|${spaceId}|${fileId}|${versionId}|${actor}|${timestamp}`;
-  const signature = await signData(signingKey, canonical);
-  const res = await fetch(
-    `${BASE}/space-cloud-file/${encodeURIComponent(fileId)}/versions/${encodeURIComponent(versionId)}`,
-    {
-      method: 'DELETE',
-      headers: { ...JSON_HEADERS, 'x-aregoland-id': actor },
-      body: JSON.stringify({
-        space_id: spaceId,
-        deleted_by: actor,
-        signature, timestamp,
-        ...(delegation ? { delegation } : {}),
-      }),
-    },
-  );
-  await jsonOrThrow(res, 'deleteSpaceFileVersion');
-  await removeAndBroadcastSpaceRecord('fileVersion', spaceId, versionId); // 524a A5
+  const storageProvider = versionRec.storageProvider;
+  // A provider without a home-made adapter (onedrive …) has no byte path since
+  // A6b — nothing can be stored there, and the server route this used to call
+  // is gone (2961e). Same rule as the user cloud (cloud-api.ts).
+  throw new Error(`unsupported_provider:${storageProvider}`);
 }
 
 export async function setSpaceFileRetention(

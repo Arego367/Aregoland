@@ -744,6 +744,14 @@ jobs:
                   *) echo "$H/ answers $W_CODE — expected 302 (into the app) or 200 (root space)"; exit 1 ;;
                 esac
               done
+              # 2961e/2961h: an invented address is a real 404 — on the root
+              # domains and on the app hosts (until 2961: 200 + house page or
+              # app shell for anything). Status only: the 404 page itself
+              # (public/404.html) reaches live with the nightly bundle.
+              for U in https://aregoland.eu/gibt/es-nicht https://aregoland.eu/version.json https://app.aregoland.eu/gibt-es-nicht-2961 https://dev.aregoland.eu/gibt-es-nicht-2961; do
+                NF=$(curl -sk -o /dev/null -w "%{http_code}" "$U")
+                [ "$NF" = "404" ] || { echo "$U answers $NF instead of 404 — is a catch-all fallback back in deploy/nginx/aregoland.conf?"; exit 1; }
+              done
               # Und die Zeile selbst muss lesbar sein: die Seite fragt sie beim
               # Start ab. Kommt dort kein JSON, findet die Wurzel ihr Haus nie.
               PR_CT=$(curl -sk -o /dev/null -w "%{content_type}" https://aregoland.eu/public-root)

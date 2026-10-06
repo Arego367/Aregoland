@@ -266,6 +266,9 @@ test.describe('Anruf End-to-End (zwei Geräte)', () => {
       route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body></body></html>' }),
     );
     await page.goto('/e2e-call-blank');
+    // 2961e: den TURN-Abruf macht der Client nur mit Sitzung — ohne Token fiele
+    // das Aufbau-Fenster weg, das die bummelnden Abrufe unten herstellen.
+    await page.evaluate(() => localStorage.setItem('aregoland_session_token', 'e2e-session'));
   });
 
   const run = (page: import('@playwright/test').Page, s: Scenario, t: 'audio' | 'video' = 'audio') =>

@@ -77,16 +77,20 @@ WARTE_STUMM_S = 120
 #   app    app.aregoland.eu  → dist-app/
 #   dev    dev.aregoland.eu  → dist-dev/, hinter Basic-Auth (`auth` = True:
 #          ohne Zugang kein Urteil, sondern ein Befund)
-#   haupt  aregoland.eu      → ebenfalls dist-dev/, oeffentlich. Zwei Pfade biegt
-#          nginx dort mit Absicht um (deploy/nginx/aregoland.conf): /index.html
-#          ist ein 301 in die App, /sw.js ein Abmelde-Service-Worker.
+#
+# Bis 2961 stand hier noch `haupt` (aregoland.eu). Seit 2961e liefert die Wurzel
+# den Bau-Ordner nicht mehr aus: nur die Haus-Seite unter `/<kuerzel>`, die
+# Rechts-Seiten, `/assets/`, wenige Bilder und `/nest/` — alles andere, auch
+# `SHA256SUMS` und `build-commit.txt`, ist dort ein echtes 404
+# (deploy/nginx/aregoland.conf). Ein Abgleich jeder gebauten Datei liefe dort
+# also nur noch in Befunde. Die Bytes sind dieselben wie unter app. (derselbe
+# Ordner /srv/aregoland/live/current), die prueft das Ziel `app` voll; die
+# Rechts-Seiten der Wurzel misst deploy.yml am Inhalt.
 ZIELE = [
     {"name": "app", "basis": "https://app.aregoland.eu", "auslassen": set(), "auth": None,
      "version": True},
     {"name": "dev", "basis": "https://dev.aregoland.eu", "auslassen": set(), "auth": True,
      "version": True},
-    {"name": "haupt", "basis": "https://aregoland.eu", "auslassen": {"index.html", "sw.js"},
-     "auth": None, "version": False},
 ]
 
 # Das Huellen-Bundle traegt seine eigene Unterschrift, die die Geraete selbst

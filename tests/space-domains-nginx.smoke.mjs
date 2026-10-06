@@ -250,8 +250,14 @@ check(block.includes('set $aregoland_wurzel_haus "al-h-1002x";'),
 check(block.includes('proxy_pass http://$aregoland_signaling_backend'), '2f die Haus-Daten kommen vom Signaling');
 check(block.includes('try_files /impressum.html'), '2g das Impressum ist erreichbar (§ 5 DDG)');
 check(block.includes('try_files /nutzungsbedingungen.html'), '2g die Nutzungsbedingungen sind erreichbar (DSA Art. 14)');
-check(block.includes('try_files $uri $uri/ @haus_wurzel'),
-  '2h Dateien der Seite (Schrift, Farbschema, Symbole) werden ausgeliefert, nicht umgeleitet');
+check(block.includes('public-theme\\.js') && block.includes('favicon\\.ico'),
+  '2h Dateien der Seite (Farbschema, Symbol) werden ausgeliefert');
+// 2961h: Unbekanntes bekommt ein echtes 404 mit der 404-Seite — nicht mehr
+// jede Datei des Bau-Ordners und kein Rückfall auf die Haus-Seite.
+check(/location \/ \{\s*return 404;\s*\}/.test(block) && block.includes('error_page 404 /404.html;'),
+  '2h2 unbekannte Pfade antworten mit 404 und der 404-Seite');
+check(!block.includes('try_files $uri'),
+  '2h3 kein `try_files $uri` mehr — App-Dateien (version.json, /bundles/) bleiben draußen');
 check(!block.includes('__DOMAIN__') && !block.includes('__SLUG__'),
   '2i keine Platzhalter blieben stehen');
 

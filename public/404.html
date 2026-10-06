@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<!-- Die 404-Seite (2961h, Aras 2961g). nginx liefert sie mit `error_page 404`
+     auf allen Hosts aus: aregoland.eu/.de/.com, app./dev. und den mitgebrachten
+     Haus-Adressen (deploy/nginx/aregoland.conf, deploy/space-domains/
+     seite.conf.vorlage). Darum stehen alle Links ABSOLUT: auf app. gibt es kein
+     /impressum, auf einer Haus-Adresse ist / das Haus und nicht Aregoland.
+     Gleiches Aussehen wie die Rechts-Seiten (impressum.html), nur Deutsch, kein
+     Skript, nichts von fremden Servern. -->
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="/favicon.ico" />
+  <title>Seite nicht gefunden — Aregoland</title>
+  <meta name="theme-color" content="#4f46e5" />
+  <meta name="robots" content="noindex" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: #111827;
+      color: #e5e7eb;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 760px; margin: 0 auto; padding: 0 1.25rem 4rem; }
+    header.hero {
+      background: linear-gradient(135deg, #2563eb 0%, #7c3aed 50%, #4338ca 100%);
+      padding: 2.5rem 1.25rem 2rem;
+      margin-bottom: 2rem;
+    }
+    header.hero .inner { max-width: 760px; margin: 0 auto; }
+    header.hero .code {
+      margin: 0 0 0.5rem; color: rgba(255,255,255,0.85);
+      font-size: 0.9rem; letter-spacing: 0.04em;
+    }
+    header.hero h1 {
+      margin: 0; font-size: 1.75rem; font-weight: 700; color: #fff;
+      letter-spacing: -0.01em;
+    }
+    header.hero p.sub {
+      margin: 0.5rem 0 0; color: rgba(255,255,255,0.85); font-size: 0.95rem;
+    }
+    h2 {
+      color: #fff; font-size: 1.2rem; font-weight: 600;
+      margin: 2rem 0 0.75rem; letter-spacing: -0.005em;
+    }
+    p { margin: 0 0 0.85rem; color: #d1d5db; }
+    .ziele { display: grid; gap: 0.75rem; margin: 0 0 1rem; }
+    @media (min-width: 560px) { .ziele { grid-template-columns: 1fr 1fr; } }
+    a.ziel {
+      display: block; text-decoration: none;
+      background: rgba(55, 65, 81, 0.35);
+      border: 1px solid rgba(75, 85, 99, 0.6);
+      border-radius: 0.75rem;
+      padding: 1rem 1.1rem;
+      min-height: 44px;
+    }
+    a.ziel:hover, a.ziel:focus-visible { border-color: #93c5fd; background: rgba(55, 65, 81, 0.55); }
+    a.ziel strong { display: block; color: #fff; font-size: 1.05rem; }
+    a.ziel span { display: block; color: #9ca3af; font-size: 0.9rem; margin-top: 0.2rem; }
+    ul.recht { margin: 0; padding-left: 1.25rem; color: #d1d5db; }
+    ul.recht li { margin-bottom: 0.4rem; }
+    a { color: #93c5fd; }
+    a:hover { color: #bfdbfe; }
+    a:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="inner">
+      <p class="code">Fehler 404</p>
+      <h1>Diese Seite gibt es nicht</h1>
+      <p class="sub">Die Adresse ist vielleicht falsch geschrieben oder nicht mehr aktuell.</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h2>Weiter geht es hier</h2>
+    <div class="ziele">
+      <a class="ziel" href="https://app.aregoland.eu/">
+        <strong>Zur App</strong>
+        <span>Aregoland im Browser öffnen</span>
+      </a>
+      <a class="ziel" href="https://aregoland.de/">
+        <strong>Zum Aregoland-Haus</strong>
+        <span>Die öffentliche Seite von Aregoland</span>
+      </a>
+    </div>
+
+    <h2>Rechtliches</h2>
+    <ul class="recht">
+      <li><a href="https://aregoland.de/impressum">Impressum</a></li>
+      <li><a href="https://aregoland.de/datenschutz">Datenschutzerklärung</a></li>
+      <li><a href="https://aregoland.de/nutzungsbedingungen">Nutzungsbedingungen</a></li>
+      <li><a href="https://aregoland.de/konto-loeschen">Konto löschen</a></li>
+    </ul>
+  </main>
+</body>
+</html>

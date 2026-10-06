@@ -57,6 +57,7 @@ import { isUnknownSender, shouldDropFromUnknown, shouldDropIncomingFrom } from '
 import { isVouchedGroupCoMember, isGroupTraffic } from '@/app/lib/menschen-group-members';
 import { absorbGroupActorProof, groupPacketJson, isProvenKinship } from '@/app/lib/group-actor-proof';
 import { loadIdentity } from '@/app/auth/identity';
+import { getSessionToken, SESSION_TOKEN_CHANGED_EVENT } from '@/app/auth/session-token';
 import { admitSendRoom, sendRoomKind, type SendRoom } from '@/app/lib/send-room';
 // Nur der Typ — ein Wert-Import waere ein Kreis (die Tuer fuehrt ueber die Sonde
 // hierher zurueck).
@@ -550,7 +551,15 @@ async function runTurnFetch(): Promise<TurnCredentials | null> {
   const ctrl = new AbortController();
   const abortTimer = setTimeout(() => ctrl.abort(), TURN_FETCH_ABORT_MS);
   try {
-    const res = await fetch(`${SIGNALING_HTTP_BASE}/turn-credentials`, { signal: ctrl.signal });
+    // 2961e: der Server gibt Relay-Zugangsdaten nur einem angemeldeten Gerät.
+    // Ohne Token gar nicht erst fragen — die Antwort wäre ein 401; der Abruf
+    // kommt mit SESSION_TOKEN_CHANGED_EVENT wieder (initTurnPrefetch).
+    const token = getSessionToken();
+    if (!token) throw new Error('turn-credentials: no session yet');
+    const res = await fetch(`${SIGNALING_HTTP_BASE}/turn-credentials`, {
+      signal: ctrl.signal,
+      headers: { 'x-session-token': token },
+    });
     if (!res.ok) throw new Error(`turn-credentials HTTP ${res.status}`);
     const creds = (await res.json()) as TurnCredentials;
     if (!Array.isArray(creds.urls)) throw new Error('turn-credentials malformed');
@@ -661,7 +670,9 @@ async function turnCredentialsForSetup(): Promise<TurnCredentials | null> {
 
 /**
  * 769: Vorabruf einschalten — aus `main.tsx`, vor dem ersten Render.
- * Identitätsfrei (der Endpoint braucht keine Anmeldung), darum kein Login-Gate.
+ * Seit 2961e verlangt der Endpoint die Sitzung (`x-session-token`). Beim
+ * Kaltstart liegt meist noch der Token vom letzten Lauf da; fehlt er oder ist er
+ * abgelaufen, holt der neue Token aus dem WS-Login den Abruf nach.
  * Idempotent; ohne `window` (Node/Smoke-Tests) ein No-Op.
  */
 export function initTurnPrefetch(): void {
@@ -669,6 +680,11 @@ export function initTurnPrefetch(): void {
   _turnPrefetchOn = true;
   window.addEventListener('online', () => {
     // Netz gewechselt → das alte Fehler-Urteil ist hinfällig, sofort neu fragen.
+    _turnFailedUntil = 0;
+    void fetchTurnCredentials(true);
+  });
+  window.addEventListener(SESSION_TOKEN_CHANGED_EVENT, () => {
+    // Neue Sitzung → ein 401 von vorhin sagt nichts mehr, sofort neu fragen.
     _turnFailedUntil = 0;
     void fetchTurnCredentials(true);
   });

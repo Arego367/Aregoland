@@ -7,7 +7,7 @@
 //     exact small numbers (no mask since 2968j);
 //   * a REAL server with a throwaway database: `GET /admin/user-stats` answers
 //     403 without CC's token, 200 with it, and nothing in the answer names a
-//     device or an AL-ID; `/api/public-stats` carries none of these figures.
+//     device or an AL-ID; `/api/public-stats` is gone (2961e) and answers 404.
 //
 // Runs in the deploy gate by itself: Phase 1b collects every
 // signaling-server/*.smoke.mjs.
@@ -166,8 +166,11 @@ try {
     truthy(!/AL-/.test(text), 'an AL-ID in the answer');
   });
 
-  await check('the public stats carry none of it', async () => {
-    const text = await (await fetch(`${BASE}/api/public-stats`)).text();
+  // 2961e: `/api/public-stats` is gone altogether — nothing public counts users.
+  await check('there are no public stats to carry it', async () => {
+    const r = await fetch(`${BASE}/api/public-stats`);
+    const text = await r.text();
+    eq(r.status, 404, '/api/public-stats status');
     for (const k of ['al_ids', 'online_7d', 'below_level', 'members_mean', 'by_fsk', 'deletion']) truthy(!text.includes(k), `"${k}" public`);
   });
 } catch (err) {

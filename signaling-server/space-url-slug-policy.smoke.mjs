@@ -28,6 +28,9 @@
 //      Das ist der Punkt, an dem dieser Test hängt: die Muster sind für kurze
 //      Maschinen-Nummern gemacht, ein Slug ist geschriebene Sprache.
 //   6. Die alten Gründe stehen weiter (`invalid_format`, `reserved`).
+//   0. 2961e: Die Auskunft gibt es nur noch für ein angemeldetes Gerät
+//      (`x-session-token` aus dem signierten WS-Login). Ohne Token → 401
+//      session_required; alle anderen Punkte fragen mit Token.
 //
 // Lauf: node signaling-server/space-url-slug-policy.smoke.mjs
 
@@ -37,6 +40,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import { makeIdentity, online } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('space-url-slug-smoke.db');
@@ -70,9 +74,14 @@ async function waitForReady() {
   throw new Error('server not ready');
 }
 
+// 2961e: Sitzung des fragenden Geräts (wird nach dem Start geholt).
+let sessionToken = null;
+let socket = null;
+
 /** Fragt die Vorab-Auskunft — genau der Aufruf, den die App beim Tippen macht. */
 async function frage(slug) {
-  const res = await fetch(`${BASE}/space-url-slug-available?slug=${encodeURIComponent(slug)}`);
+  const res = await fetch(`${BASE}/space-url-slug-available?slug=${encodeURIComponent(slug)}`,
+    { headers: { 'x-session-token': sessionToken } });
   return res.json();
 }
 
@@ -80,6 +89,13 @@ let failed = false;
 try {
   await waitForReady();
   console.log('server ready');
+
+  // ── 0) 2961e: ohne Sitzung keine Auskunft. ────────────────────────────────
+  const anon = await fetch(`${BASE}/space-url-slug-available?slug=sv-musterstadt`);
+  assertEq(anon.status, 401, '0 ohne Token Status');
+  assertEq((await anon.json()).error, 'session_required', '0 ohne Token Fehler');
+  socket = await online(TEST_PORT, await makeIdentity(), { onAuthOk: (m) => { sessionToken = m.session_token; } });
+  assertEq(typeof sessionToken === 'string' && sessionToken.length > 0, true, '0 session_token aus auth_ok');
 
   // ── 1) Harmloses bleibt frei. ─────────────────────────────────────────────
   assertEq((await frage('sv-musterstadt')).available, true, '1 harmlose Adresse ist frei');
@@ -169,6 +185,7 @@ try {
   failed = true;
   console.error('\n' + (err?.stack || err?.message || err));
 } finally {
+  try { socket?.close(); } catch {}
   child.kill('SIGKILL');
   for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
     try { if (existsSync(p)) unlinkSync(p); } catch {}

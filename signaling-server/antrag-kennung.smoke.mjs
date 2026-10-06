@@ -30,8 +30,9 @@
 //      Nicht-Gründer 403, der Gründer kommt durch und seine Zeile trägt
 //      `founder_verified_at`. Dazu die REIHENFOLGE: der Nachweis steht vor den
 //      Kürzel-Prüfungen (belegtes und reserviertes Kürzel geben 401 statt 409),
-//      während die offene Auskunft `GET /space-url-slug-available` unverändert
-//      antwortet.
+//      während die Kürzel-Auskunft `GET /space-url-slug-available` unverändert
+//      antwortet — seit 2961e nur noch mit Sitzung (`x-session-token`), ohne
+//      sie 401 `session_required` (8k2).
 //   9. Die Freischaltung hält ihn ein zweites Mal: Alt-Antrag ohne Marke →
 //      409 `founder_unverified` (und er bleibt liegen), Gründer inzwischen
 //      gewechselt → 409 `founder_mismatch`, der nachgewiesene Antrag des
@@ -302,9 +303,19 @@ function seedeAnker(spaceId, gruenderId) {
   );
 }
 
+// 2961e: Die Kürzel-Auskunft gibt es nur noch für ein angemeldetes Gerät. Ein
+// eigenes Frage-Gerät hält dafür die ganze Laufzeit eine Sitzung offen.
+let auskunftToken = null;
+let auskunftSocket = null;
+const auskunft = (slug, { anonym = false } = {}) =>
+  fetch(`${BASE}/space-url-slug-available?slug=${encodeURIComponent(slug)}`,
+    { headers: anonym ? {} : { 'x-session-token': auskunftToken ?? '' } });
+
 let failed = false;
 try {
   await waitForReady();
+  auskunftSocket = await online(TEST_PORT, await makeIdentity(),
+    { onAuthOk: (m) => { auskunftToken = m.session_token ?? null; } });
 
   // Das Haus hat seine Kennung längst — im Betrieb vergibt sie der Gründer-Anker
   // bei jedem Mount, hier wird sie geseedet.
@@ -432,12 +443,18 @@ try {
   const reserviert = await post('/space-url-request', nachweisAntrag('aregoland'));
   check(reserviert.status === 401 && reserviert.json?.error === 'signature_required',
     `8j reserviertes Kürzel ohne Nachweis: 401 statt 409 (${reserviert.status}/${reserviert.json?.error})`);
-  // Die offene Auskunft bleibt offen — sie soll es sein (die Adresse ist
-  // öffentlich, ob sie frei ist auch).
-  const auskunft = await fetch(`${BASE}/space-url-slug-available?slug=smoke-haus`);
-  const auskunftJson = await auskunft.json().catch(() => null);
-  check(auskunft.status === 200 && auskunftJson?.available === false,
-    '8k die offene Kürzel-Auskunft antwortet unverändert');
+  // Die Kürzel-Auskunft braucht keinen Gründer-Nachweis, wohl aber seit 2961e
+  // eine Sitzung (ein angemeldetes Gerät, nicht jeder Browser). Mit ihr
+  // antwortet sie unverändert ...
+  const auskunftRes = await auskunft('smoke-haus');
+  const auskunftJson = await auskunftRes.json().catch(() => null);
+  check(auskunftRes.status === 200 && auskunftJson?.available === false,
+    '8k die Kürzel-Auskunft antwortet mit Sitzung unverändert');
+  // ... ohne sie gar nicht.
+  const auskunftAnonym = await auskunft('smoke-haus', { anonym: true });
+  const auskunftAnonymJson = await auskunftAnonym.json().catch(() => null);
+  check(auskunftAnonym.status === 401 && auskunftAnonymJson?.error === 'session_required',
+    `8k2 ohne Sitzung: 401 session_required (${auskunftAnonym.status}/${auskunftAnonymJson?.error})`);
 
   // Und der Gründer kommt durch.
   const echt = await post('/space-url-request',
@@ -584,7 +601,7 @@ try {
 
   // Und die Selbstbedienung bleibt trotzdem zu: einen fremden Antrag auf
   // `aregoland` fängt weiter die Wortliste, an BEIDEN Stellen.
-  const auskunftAregoland = await fetch(`${BASE}/space-url-slug-available?slug=aregoland`)
+  const auskunftAregoland = await auskunft('aregoland')
     .then((r) => r.json()).catch(() => null);
   check(auskunftAregoland?.available === false,
     '10p von außen ist „aregoland" weiter nicht zu haben');
@@ -684,13 +701,13 @@ try {
   // 11a — die FORM ist gesperrt, nicht die einzelne Kennung. Gefragt wird nach
   // einer Kennung, die es gar nicht gibt: gesperrt sein muss trotzdem, sonst
   // stünde die Adresse jemandem, bevor der Zähler sie ausgibt.
-  const autoAuskunft = await fetch(`${BASE}/space-url-slug-available?slug=al-h-9999z`)
+  const autoAuskunft = await auskunft('al-h-9999z')
     .then((r11) => r11.json()).catch(() => null);
   check(autoAuskunft?.available === false && autoAuskunft?.reason === 'reserved',
     `11a die AL-H-Form ist nicht zu haben, auch ungenutzt (${JSON.stringify(autoAuskunft)})`);
   // Gegenprobe auf derselben Ebene: ein Nachbar-Wort, das die Form NICHT trifft,
   // muss frei sein — sonst misst 11a nur, dass der Endpunkt überhaupt „nein" sagt.
-  const nachbarAuskunft = await fetch(`${BASE}/space-url-slug-available?slug=alh-9999z`)
+  const nachbarAuskunft = await auskunft('alh-9999z')
     .then((r11) => r11.json()).catch(() => null);
   check(nachbarAuskunft?.available === true,
     `11b und ein Nachbar-Wort ohne die Form bleibt frei (${JSON.stringify(nachbarAuskunft)})`);
@@ -1372,6 +1389,7 @@ try {
   failed = true;
   console.error('\n✗ ' + (err?.stack || err?.message || err));
 } finally {
+  try { auskunftSocket?.close(); } catch {}
   try { forgejo.close(); } catch {}
   try { dnsSock.close(); } catch {}
   for (const a11P of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {

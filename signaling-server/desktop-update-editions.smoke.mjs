@@ -22,13 +22,15 @@
 //     3. /api/desktop-update (alt)          → 0.0.48, und NUR Windows drin —
 //        Linux darf die 48 nicht mit seiner 47er-Datei angeboten bekommen
 //     4. /api/desktop-update/darwin/x86_64  → 204 (Fassung gibt es nicht)
-//     5. /api/downloads: Windows und Linux tragen ihren EIGENEN Release-Tag
+//     5. /api/downloads gibt es nicht mehr (2961e) → 404. Die Download-Liste
+//        mit den Release-Tags je Fassung ist mit dem Endpunkt entfallen.
 //
 //   Lage B — nur der alte Sammel-Release `desktop-v0.0.47` (Rückfall):
 //     6. beide Plattform-Wege liefern 0.0.47
 //     7. der alte Endpoint hat beide Plattformen drin (gleiche Zahl)
-//     8. /api/downloads zeigt jede Datei GENAU EINMAL — beide Fassungen fallen
-//        auf denselben Release zurück, er darf nicht doppelt eingelesen werden
+//     8. /api/downloads bleibt auch hier weg (2961e) → 404; die Prüfung
+//        „jede Datei genau einmal" hing an diesem Endpunkt und ist mit ihm
+//        entfallen.
 //
 //   Lage C — gemischt: EINE Fassung ist schon umgestellt, die andere fällt noch
 //   auf den Sammel-Release zurück. Das ist der Zustand direkt nach der
@@ -196,12 +198,10 @@ try {
   const mac = await getJson(a, '/api/desktop-update/darwin/x86_64');
   assert(mac.status === 204, '4 unbekannte Fassung → 204 „kein Update"');
 
+  // 2961e: /api/downloads ist entfernt — fällt auf das allgemeine 404.
   const dlA = await getJson(a, '/api/downloads');
-  const winGroup = dlA.json?.groups?.find(g => g.os === 'windows');
-  const linGroup = dlA.json?.groups?.find(g => g.os === 'linux');
-  assert(winGroup?.release_tag === 'windows-v0.0.48', `5 Windows-Gruppe trägt ihren Tag (${winGroup?.release_tag})`);
-  assert(linGroup?.release_tag === 'linux-v0.0.47', `5b Linux-Gruppe trägt ihren Tag (${linGroup?.release_tag})`);
-  assert(linGroup?.files?.length === 2, `5c Linux zeigt AppImage + deb (${linGroup?.files?.length})`);
+  assert(dlA.status === 404, `5 /api/downloads gibt es nicht mehr (${dlA.status})`);
+  assert(!dlA.json?.groups, '5b und es kommt keine Download-Liste mehr heraus');
 
   // ── Lage B: nur der alte Sammel-Release ───────────────────────────────────
   currentReleases = LAGE_B;
@@ -219,11 +219,9 @@ try {
   const keysB = Object.keys(legacyB.json?.platforms || {}).sort().join();
   assert(keysB === 'linux-x86_64,windows-x86_64', `7 gleiche Zahl → beide Plattformen im alten Manifest (${keysB})`);
 
+  // 2961e: auch im Rückfall kein /api/downloads mehr.
   const dlB = await getJson(b, '/api/downloads');
-  const winFilesB = dlB.json?.groups?.find(g => g.os === 'windows')?.files || [];
-  const linFilesB = dlB.json?.groups?.find(g => g.os === 'linux')?.files || [];
-  assert(winFilesB.length === 1, `8 Windows genau eine Datei, nicht doppelt (${winFilesB.length})`);
-  assert(linFilesB.length === 2, `8b Linux genau AppImage + deb, nicht doppelt (${linFilesB.length})`);
+  assert(dlB.status === 404, `8 /api/downloads bleibt weg (${dlB.status})`);
 
   // ── Lage C: gemischt — eine Fassung umgestellt, die andere im Rückfall ────
   // Beide Richtungen, weil der Rückfall-Release BEIDE Plattform-Dateien trägt:

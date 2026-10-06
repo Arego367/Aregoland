@@ -462,7 +462,7 @@ export default tseslint.config(
       "src/app/lib/nest-pairing.ts", // `/code/<code>`
       "src/app/lib/profiles.ts", // `/identity/separate`, `/identity/unlink`
       "src/app/lib/version-sync.ts", // `/version`
-      "src/public-root.ts", // `/public-root`, `/public-space`
+      "src/public-root.ts", // `/public-root`, `/public-space`, `/404.html` (2961h)
       // Contacts and blocks.
       "src/app/lib/contact-bans.ts", // `/contact-ban`
       "src/app/lib/contact-pairing.ts", // the contact order (`postWithRetry`)

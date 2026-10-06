@@ -2349,7 +2349,8 @@ export async function fetchSpaceUrlActive(spaceId: string): Promise<SpaceUrlActi
 /** Prüft, ob ein Slug für die öffentliche URL noch verfügbar ist. */
 export async function checkUrlSlugAvailable(slug: string): Promise<{ available: boolean; reason?: UrlSlugReason }> {
   try {
-    const res = await fetch(`${BASE}/space-url-slug-available?slug=${encodeURIComponent(slug)}`);
+    // 2961e: nur mit Sitzung (Gründer-Einstellungen, der Aufrufer ist angemeldet).
+    const res = await fetch(`${BASE}/space-url-slug-available?slug=${encodeURIComponent(slug)}`, { headers: spaceReadHeaders() });
     if (!res.ok) return { available: false, reason: 'invalid_format' };
     const j: unknown = await res.json();
     if (!j || typeof j !== 'object') return { available: false, reason: 'invalid_format' };

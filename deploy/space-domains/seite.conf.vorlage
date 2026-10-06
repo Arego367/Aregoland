@@ -171,6 +171,7 @@ server {
         rewrite ^ /public.html last;
     }
     location = /public.html {
+        internal;
         include /etc/nginx/snippets/hsts.conf;
         gzip on;
         add_header Cache-Control "no-cache, must-revalidate" always;
@@ -183,24 +184,35 @@ server {
     # `public.html`, zeigte `meinverein.de/fremdeshaus` ein fremdes Haus unter
     # dem Namen des Vereins — sichtbar für seine Besucher, unsichtbar für uns.
     #
-    # Darum geht alles, was KEINE Datei ist, auf die Adresse selbst zurück. Das
-    # bleibt auf der Adresse (kein Domain-Wechsel), und es scheitert LAUT statt
-    # leise: bekommt die öffentliche Seite eines Tages einen eigenen Unterpfad,
-    # fällt er sofort auf und die Zeile bekommt ihn dazu. Andersherum — stiller
-    # Rückfall auf public.html — bliebe der Fehler unsichtbar.
+    # Darum gibt es hier KEINE Kürzel-Location. Ausgeliefert werden nur die
+    # Dateien, die die Haus-Seite und die Rechts-Seiten laden (`/assets/` oben,
+    # Symbol, Farb-Skript, Vorschaubilder) — dieselbe Liste wie auf der Wurzel
+    # (deploy/nginx/aregoland.conf). Alles andere bekommt ein echtes 404 mit
+    # derselben 404-Seite wie die Wurzel (2961h).
     #
-    # `try_files $uri` MUSS davor stehen und ist nicht Kosmetik: `public.html`
-    # zieht Dateien aus der Wurzel nach (`public-theme.js`, `favicon.ico`,
-    # `fonts/`, die PWA-Symbole). Ein pauschales 302 hätte genau die mitgerissen
-    # und die Seite ohne Schrift und ohne Farbschema stehen lassen — nachgesehen
-    # in `public/`, nicht angenommen.
-    location / {
+    # Bis 2961 ging ein unbekannter Pfad per 302 auf die Adresse selbst zurück,
+    # und `try_files $uri` lieferte jede Datei des Bau-Ordners aus — auch die der
+    # App (`version.json`, `manifest.webmanifest`, `/bundles/`). Die 404-Seite
+    # ist ehrlicher: sie sagt, dass es die Adresse nicht gibt, und führt zum
+    # Haus (`/` dieser Adresse) und in die App. Bekommt die öffentliche Seite
+    # eines Tages eine weitere Datei oder einen Unterpfad, fällt das sofort als
+    # 404 auf und die Liste bekommt ihn dazu.
+    error_page 404 /404.html;
+    location = /404.html {
+        internal;
         include /etc/nginx/snippets/hsts.conf;
         gzip on;
-        try_files $uri $uri/ @haus_wurzel;
-        add_header Cache-Control "no-cache, must-revalidate" always;
+        add_header Cache-Control "no-cache" always;
+        add_header X-Robots-Tag "noindex" always;
     }
-    location @haus_wurzel {
-        return 302 https://$host/;
+
+    location ~ "^/(favicon\.ico|apple-touch-icon\.png|public-theme\.js|og-image\.jpg|twitter-card\.jpg)$" {
+        include /etc/nginx/snippets/hsts.conf;
+        gzip on;
+        add_header Cache-Control "public, max-age=3600" always;
+    }
+
+    location / {
+        return 404;
     }
 }

@@ -11,6 +11,10 @@
 //      zurück, kein Crash).
 //   6. Das Geheimnis kann gar nicht ins Browser-Bundle: weder p2p-manager.ts
 //      noch vite-env.d.ts referenzieren noch VITE_TURN_SECRET.
+//   7. 2961e: Die Zugangsdaten gibt es nur noch mit Sitzung. Ohne
+//      `x-session-token` (oder mit einem falschen) → 401 session_required —
+//      auf beiden Servern; mit dem Token aus dem signierten WS-Login → 200
+//      wie in 1–5.
 //
 // Lauf: node signaling-server/turn-credentials.smoke.mjs
 
@@ -22,6 +26,7 @@ import crypto from 'crypto';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 import { warnPoint } from '../tests/gate-warn-point.mjs';
+import { makeIdentity, online } from './test-child-identity.mjs';
 // 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -87,15 +92,36 @@ const serverA = startServer(PORT_A, TEST_DB_A, { TURN_SECRET, TURN_HOST });
 const serverB = startServer(PORT_B, TEST_DB_B, {}); // KEIN TURN_SECRET
 
 let failed = false;
+const sockets = [];
 try {
   await waitForReady(serverA);
   await waitForReady(serverB);
   console.log('servers ready');
 
+  // 2961e: Sitzung je Server holen — signierter WS-Login, Token aus auth_ok.
+  async function sessionFor(port) {
+    let token = null;
+    sockets.push(await online(port, await makeIdentity(), { onAuthOk: (m) => { token = m.session_token; } }));
+    if (typeof token !== 'string' || !token) throw new Error(`FAIL kein session_token von Port ${port}`);
+    return token;
+  }
+  const tokenA = await sessionFor(PORT_A);
+  const tokenB = await sessionFor(PORT_B);
+
+  // 7) Ohne Sitzung kein TURN-Zugang — vor allen anderen Punkten, damit der
+  //    Riegel geprüft ist, bevor die Antwort mit Token gelesen wird.
+  for (const [tag, base] of [['A', BASE_A], ['B', BASE_B]]) {
+    const anon = await fetch(`${base}/turn-credentials`);
+    assertEq(anon.status, 401, `7 ${tag} ohne Token → status`);
+    assertEq((await anon.json()).error, 'session_required', `7 ${tag} ohne Token → error`);
+    const bogus = await fetch(`${base}/turn-credentials`, { headers: { 'x-session-token': 'kein-echtes-token' } });
+    assertEq(bogus.status, 401, `7 ${tag} falsches Token → status`);
+  }
+
   // 1) + 2) + 3) + 4) — mit Secret.
   const now = Math.floor(Date.now() / 1000);
-  const res = await fetch(`${BASE_A}/turn-credentials`);
-  assertEq(res.status, 200, '1 status');
+  const res = await fetch(`${BASE_A}/turn-credentials`, { headers: { 'x-session-token': tokenA } });
+  assertEq(res.status, 200, '1 status (7: mit Token)');
   const json = await res.json();
   assert(typeof json.username === 'string', '1 username present');
   assert(typeof json.credential === 'string', '1 credential present');
@@ -117,7 +143,7 @@ try {
   assert(json.urls.some((u) => u.startsWith('turn:')) && json.urls.some((u) => u.startsWith('turns:')), '4 turn: + turns:');
 
   // 5) Ohne Secret → leere urls.
-  const res2 = await fetch(`${BASE_B}/turn-credentials`);
+  const res2 = await fetch(`${BASE_B}/turn-credentials`, { headers: { 'x-session-token': tokenB } });
   assertEq(res2.status, 200, '5 status (no secret)');
   const json2 = await res2.json();
   assert(Array.isArray(json2.urls) && json2.urls.length === 0, '5 empty urls (graceful → STUN only)');
@@ -139,6 +165,7 @@ try {
     for (const [s, l] of srv.output.slice(-20)) console.error(`[${tag} ${s}] ${l.trimEnd()}`);
   }
 } finally {
+  for (const ws of sockets) { try { ws.close(); } catch {} }
   serverA.child.kill('SIGKILL');
   serverB.child.kill('SIGKILL');
   process.exit(failed ? 1 : 0);

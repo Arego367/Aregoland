@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client";
 import PublicSpace from "./app/components/PublicSpace";
 import "./styles/public.css";
-import { seitenZiel } from "./public-root";
+import { fehlerseiteHolen, hausFehlt, seitenZiel } from "./public-root";
 
 // Self-Unregister: Hauptseite darf keinen SW haben. Wenn ein alter SW
 // (z.B. von einer früheren App-Variante auf dieser Domain) noch läuft,
@@ -45,7 +45,28 @@ function normalizedPath(): string {
 // Entschieden wird in `public-root.ts`, hier wird nur noch gerendert. Das
 // Ergebnis geht als Ganzes weiter (`{...ziel}`) — so kann `vonWurzel` auf dem
 // Weg nicht verlorengehen, und die Entscheidung hängt an EINEM Prüflauf.
-seitenZiel(normalizedPath()).then((ziel) => {
-  if (ziel) createRoot(document.getElementById("root")!).render(<PublicSpace {...ziel} />);
-  else window.location.replace("/index.html");
+//
+// 2961h: Ein Kürzel ohne Haus bekommt die 404-Seite (`public/404.html`), dieselbe,
+// die nginx jeder unbekannten Adresse gibt — unter der Adresse, die der Besucher
+// getippt hat. Die Seite holt sie als Text (`fehlerseiteHolen`) und schreibt sie
+// anstelle dieser hier. Der HTTP-Status der Kürzel-Adresse selbst bleibt 200:
+// ob es das Haus gibt, weiß nginx nicht.
+// Klappt das Holen nicht, bleibt es bei `PublicSpace` und seinem „Diese Seite
+// existiert nicht" — dort steht dieselbe Aussage.
+async function zeigeFehlerseite(): Promise<boolean> {
+  const text = await fehlerseiteHolen();
+  if (!text) return false;
+  document.open();
+  document.write(text);
+  document.close();
+  return true;
+}
+
+seitenZiel(normalizedPath()).then(async (ziel) => {
+  if (!ziel) {
+    window.location.replace("/index.html");
+    return;
+  }
+  if (!ziel.vonWurzel && (await hausFehlt(ziel.slug)) && (await zeigeFehlerseite())) return;
+  createRoot(document.getElementById("root")!).render(<PublicSpace {...ziel} />);
 });

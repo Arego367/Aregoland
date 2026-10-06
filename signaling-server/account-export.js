@@ -667,8 +667,7 @@ export const EXPORT_TABELLEN = {
   al_id_sweep_state: { nicht_im_export: 'Merker über UNSERE Arbeit (welches Sperrlisten-Muster durchgelaufen ist), nicht über einen Menschen.' },
   space_al_id_assignments: { nicht_im_export: 'Vermerk über eine HAUS-Nummer (AL-H-…), ohne Haus- und ohne Personen-Bezug. Eine Personen-AL-ID steht dort nie.' },
   server_keys: { nicht_im_export: 'Schlüssel des Servers, kein Personen-Bezug.' },
-  lifetime_counters: { nicht_im_export: 'Anonyme Summen für die öffentlichen Zahlen.' },
-  stats_snapshot: { nicht_im_export: 'Anonyme Summen für die öffentlichen Zahlen.' },
+  lifetime_counters: { nicht_im_export: 'Anonyme Summen, keine Person darin.' },
   // 1349e: Der Grund stand hier als „der Server kann sie keinem Menschen
   // zuordnen" — das stimmte nicht. Es gibt keine Personen-SPALTE, aber die
   // Nutzlast trägt die Geräte-ID im Klartext (der Public-Key reist offen mit,

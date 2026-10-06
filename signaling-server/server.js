@@ -9,7 +9,6 @@
  *
  *  POST /spaces        → Öffentlichen Space registrieren / aktualisieren (Heartbeat)
  *  GET  /spaces        → Alle öffentlichen Spaces abrufen (sortierbar)
- *  GET  /api/public-stats → Transparenz-Stats (1138, anonym, Snapshot stündlich)
  *  GET  /spaces/tags   → Alle einzigartigen Tags
  *  DELETE /spaces/:id  → Space aus öffentlicher Liste entfernen
  *  POST /spaces/:id/purge → Haus geschlossen: alles Haus-Gebundene abbauen (Gründer-signiert, 1153)
@@ -930,7 +929,7 @@ const FORGEJO_REPO = process.env.FORGEJO_REPO || 'Aregoland/aregoland';
 // 2648af removed the old bot writes; since 2729 the server writes exactly one
 // thing to Forgejo again: the support window's issue in SUPPORT_INTAKE_REPO
 // (createSupportIssue, own token above). Besides that it only reads the
-// releases of the public code repo (/api/downloads, desktop update), no token.
+// releases of the public code repo (desktop update), no token.
 
 // 1139: EUDI-Riegel scharfstellen — tauscht `globalThis.fetch` und die
 // `console`-Methoden. Damit sind die beiden Kanäle ohne eigene Sammelstelle zu:
@@ -958,45 +957,26 @@ const TURN_HOST = process.env.TURN_HOST || '';
 const STUN_HOST = process.env.STUN_HOST || TURN_HOST;
 const TURN_TTL = 60 * 60;
 
-// Aufgabe 375: Cache für /api/downloads (Forgejo-Release-Assets). Releases sind
-// selten — 10 Min Cache reicht, hält die Forgejo-API von Last frei.
-const DOWNLOADS_CACHE_TTL_MS = 10 * 60 * 1000;
-let _downloadsCache = { at: 0, data: null };
+// Aufgabe 375/493: Cache-Dauer für die Forgejo-Release-Abfrage des
+// Desktop-Updates. Releases sind selten — 10 Min reichen und halten die
+// Forgejo-API von Last frei.
+const RELEASES_CACHE_TTL_MS = 10 * 60 * 1000;
 
 // Aufgabe 493: Cache für /api/desktop-update (Tauri-Update-Manifest der
-// Desktop-Hülle). Gleiche Idee wie /api/downloads — Releases ändern sich
+// Desktop-Hülle). Releases ändern sich
 // selten, der Cache hält die Forgejo-API + den .sig-Abruf von Last frei.
 // `fetched` trennt „noch nie geladen" von „geladen, aber kein Release" (data
 // === null), damit auch der Null-Fall gecacht wird.
 let _desktopUpdateCache = { at: 0, fetched: false, data: null };
 
-// Klassifiziert ein Release-Asset zu einem Betriebssystem + Anzeigelabel für den
-// Download-Tab (Aufgabe 375). Liefert null für Dateien, die der Nutzer nicht
-// direkt installiert (AAB = nur Play Store, SHA256SUMS = Prüfsummen-Liste,
-// Tauri-Updater-Artefakte). Reihenfolge der Checks: spezifisch vor generisch.
-function classifyDownloadAsset(name) {
-  const n = String(name || '').toLowerCase();
-  if (n === 'sha256sums' || n.endsWith('.sha256') || n.endsWith('.sig')) return null;
-  if (n.endsWith('.aab')) return null;                       // Play-Store-Bundle, nicht installierbar
-  if (n.endsWith('.app.tar.gz') || n.endsWith('.tar.gz')) return null; // Updater-Artefakt
-  if (n.endsWith('.apk')) return { os: 'android', osLabel: 'Android', label: 'APK (Direkt-Installation)' };
-  if (n.endsWith('.appimage')) return { os: 'linux', osLabel: 'Linux', label: 'AppImage (portabel)' };
-  if (n.endsWith('.deb')) return { os: 'linux', osLabel: 'Linux', label: 'Debian / Ubuntu (.deb)' };
-  if (n.endsWith('.rpm')) return { os: 'linux', osLabel: 'Linux', label: 'Fedora / openSUSE (.rpm)' };
-  if (n.endsWith('.msi')) return { os: 'windows', osLabel: 'Windows', label: 'Windows-Installer (MSI)' };
-  if (n.endsWith('-setup.exe') || n.endsWith('.exe')) return { os: 'windows', osLabel: 'Windows', label: 'Windows-Installer' };
-  if (n.endsWith('.dmg')) return { os: 'macos', osLabel: 'macOS', label: 'macOS (DMG)' };
-  return null;
-}
-
 // Forgejo erlaubt — anders als GitHub — MEHRERE Release-Assets mit demselben
 // Dateinamen. Lief der desktop-release.yml-Workflow für einen Tag zweimal (Re-
 // Run, doppelter Trigger), hängte release.sh die Installer ein zweites Mal an,
-// sodass z.B. „…_x64-setup.exe" doppelt im Release stand — und im Download-Tab
-// (375) doppelt erschien (Aufgabe 486ac, Aras' Meldung „zwei Dateien, beide
-// gleich"). Diese Funktion entfernt Namens-Dubletten und behält je Name das
-// ZULETZT hochgeladene Asset (höchste id = neuester Build). Der Download-Tab und
-// das Updater-Manifest sehen so jede Datei genau einmal, auch wenn der Release
+// sodass z.B. „…_x64-setup.exe" doppelt im Release stand — und im damaligen
+// Download-Tab (375) doppelt erschien (Aufgabe 486ac, Aras' Meldung „zwei
+// Dateien, beide gleich"). Diese Funktion entfernt Namens-Dubletten und behält
+// je Name das ZULETZT hochgeladene Asset (höchste id = neuester Build). Das
+// Updater-Manifest sieht so jede Datei genau einmal, auch wenn der Release
 // verschmutzt ist.
 function dedupeAssetsByName(assets) {
   if (!Array.isArray(assets)) return [];
@@ -1013,17 +993,6 @@ function dedupeAssetsByName(assets) {
   return [...byName.values()];
 }
 
-// Parst eine SHA256SUMS-Datei (Standard-`sha256sum`-Ausgabe: "<hash>  <datei>"
-// pro Zeile, optional "*" vor dem Dateinamen) in eine Map dateiname → hash.
-function parseSha256Sums(text) {
-  const map = {};
-  for (const line of String(text || '').split('\n')) {
-    const m = line.match(/^([0-9a-fA-F]{64})\s+\*?(.+?)\s*$/);
-    if (m) map[m[2]] = m[1].toLowerCase();
-  }
-  return map;
-}
-
 // Holt die jüngsten Android- + Desktop-Releases von Forgejo und baut die
 // ── Tag-Namen je Fassung (Deckblatt 1003) ────────────────────────────────────
 //
@@ -1037,13 +1006,8 @@ function parseSha256Sums(text) {
 //                                   für die alte Kotlin-Eigenbau-Hülle)
 //   windows : `windows-v*`         (vorher gemeinsam mit Linux als `desktop-v*`)
 //   linux   : `linux-v*`           (dito)
-const ANDROID_TAG_PREFIXES = ['android-v', 'android-tauri-v'];
 const WINDOWS_TAG_PREFIXES = ['windows-v', 'desktop-v'];
 const LINUX_TAG_PREFIXES = ['linux-v', 'desktop-v'];
-
-// Das allerälteste Android-Schema `v<zahl>` (Kotlin-Eigenbau-Hülle) ist kein
-// Präfix, sondern ein Muster — es wird darum getrennt übergeben.
-const ANDROID_LEGACY_TAG_RE = /^v\d/;
 
 // Jüngster Release, dessen Tag mit einem der Präfixe beginnt. `releases` kommt
 // neueste-zuerst von Forgejo; die Präfix-Reihenfolge schlägt das Alter, damit
@@ -1080,85 +1044,6 @@ function compareVersions(a, b) {
     if (d !== 0) return d;
   }
   return 0;
-}
-
-// Download-Payload für /api/downloads. Public-Read, ohne Token (das Repo ist
-// öffentlich; der Fallback auf das Support-Bot-Token ging mit 2648af).
-// Gruppiert nach Betriebssystem, Android trägt den Sideload-Hinweis.
-async function buildDownloadsPayload() {
-  const headers = { Accept: 'application/json' };
-  const api = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_REPO}`;
-
-  // Release-Liste (neueste zuerst). Prereleases sind eingeschlossen — die
-  // Android/Desktop-Releases werden als prerelease angelegt, /releases/latest
-  // würde sie überspringen.
-  const listRes = await fetch(`${api}/releases?limit=30`, { headers });
-  if (!listRes.ok) throw new Error(`forgejo releases HTTP ${listRes.status}`);
-  const releases = await listRes.json();
-  if (!Array.isArray(releases)) throw new Error('forgejo releases not an array');
-
-  const live = releases.filter(r => r && !r.draft);
-  // Eine Fassung = ein eigener Release mit eigenem Tag (Deckblatt 1003), weil
-  // jede ihre eigene Zahl zählt. `releases` ist neueste-zuerst → `.find`
-  // liefert den jüngsten passenden Release. Die jeweils älteren Tag-Namen
-  // bleiben als Rückfall stehen, solange eine Fassung im neuen Schema noch
-  // keinen Release hat — sonst stünde der Download-Bereich für sie leer da.
-  const android = findRelease(live, ANDROID_TAG_PREFIXES, ANDROID_LEGACY_TAG_RE);
-  const windows = findRelease(live, WINDOWS_TAG_PREFIXES);
-  const linux = findRelease(live, LINUX_TAG_PREFIXES);
-
-  const groupsByOs = new Map(); // os → group
-
-  const ingest = async (release) => {
-    if (!release || !Array.isArray(release.assets)) return;
-    const releaseUrl = `${FORGEJO_BASE}/${FORGEJO_REPO}/releases/tag/${encodeURIComponent(release.tag_name)}`;
-    // SHA256SUMS-Asset laden (falls vorhanden) → Prüfsummen pro Datei.
-    let sums = {};
-    const sumsAsset = release.assets.find(a => String(a.name || '').toLowerCase() === 'sha256sums');
-    if (sumsAsset && sumsAsset.browser_download_url) {
-      try {
-        const sRes = await fetch(sumsAsset.browser_download_url, { headers });
-        if (sRes.ok) sums = parseSha256Sums(await sRes.text());
-      } catch { /* Prüfsummen optional — UI zeigt "noch nicht verfügbar". */ }
-    }
-    for (const asset of dedupeAssetsByName(release.assets)) {
-      const cls = classifyDownloadAsset(asset.name);
-      if (!cls) continue;
-      if (!groupsByOs.has(cls.os)) {
-        groupsByOs.set(cls.os, {
-          os: cls.os,
-          label: cls.osLabel,
-          release_tag: release.tag_name,
-          release_url: releaseUrl,
-          sideload: cls.os === 'android' || undefined,
-          files: [],
-        });
-      }
-      groupsByOs.get(cls.os).files.push({
-        label: cls.label,
-        filename: asset.name,
-        url: asset.browser_download_url,
-        size: typeof asset.size === 'number' ? asset.size : 0,
-        sha256: sums[asset.name] || null,
-      });
-    }
-  };
-
-  // Doppel-Einlesen verhindern: fallen zwei Fassungen auf denselben alten
-  // Sammel-Release `desktop-v*` zurück, stünde sonst jede Datei zweimal im
-  // Download-Bereich (ingest hängt an, ohne zu prüfen).
-  const seenReleases = new Set();
-  for (const release of [android, windows, linux]) {
-    const key = release && (release.id ?? release.tag_name);
-    if (!release || seenReleases.has(key)) continue;
-    seenReleases.add(key);
-    await ingest(release);
-  }
-
-  // Stabile Reihenfolge: Android zuerst, dann Desktop-Plattformen.
-  const ORDER = ['android', 'windows', 'macos', 'linux'];
-  const groups = ORDER.map(os => groupsByOs.get(os)).filter(Boolean);
-  return { generated_at: Date.now(), groups };
 }
 
 // Aufgabe 493: Ordnet ein Release-Asset einem Tauri-Updater-Target zu. Tauri
@@ -1414,31 +1299,6 @@ if (process.env.AREGOLAND_DNS_SERVER) {
   try { spaceDomainResolver.setServers([process.env.AREGOLAND_DNS_SERVER]); } catch {}
 }
 const dnsResolveTxt = (name) => spaceDomainResolver.resolveTxt(name);
-
-// Aufgabe 1138 — Transparenz-Stats: Datenschutz-Threshold + monatliche Server-Kosten.
-// Server-Kosten als Festwert in der Env (signaling-server/.env via aregoland-signaling.service);
-// Aras pflegt den Wert, wenn sich Hetzner/Domains/S3-Kosten ändern. Default 0 → "—" in UI.
-const STATS_PRIVACY_THRESHOLD = 10;
-const STATS_MONTHLY_COSTS_EUR = Number.parseFloat(process.env.PUBLIC_STATS_MONTHLY_COSTS_EUR ?? '0') || 0;
-
-// EUR-Counter, die sich 1:1 aus einer privacy-maskierten Zahl ableiten und
-// deshalb selbst maskiert werden müssen. monthly_revenue_estimate_eur ist
-// exakt subscriptions_active × 1€ — bliebe es unmaskiert, ließe sich die unter
-// dem Threshold maskierte Abo-Zahl direkt aus dem Geld-Wert ablesen (Audit 188b).
-// Echte Aggregat-Kosten (monthly_costs_eur) haben keinen Personenbezug.
-const STATS_REVENUE_DERIVED_KEYS = new Set(['monthly_revenue_estimate_eur']);
-
-// Maskiert einen Snapshot-Wert für /api/public-stats: nicht-monetäre Zähler und
-// abo-abgeleitete EUR-Werte werden unter dem Threshold zu "<N", sonst Rohwert.
-function maskStatCounter(key, rawValue) {
-  const numericValue = Number(rawValue ?? 0);
-  const isCurrencyKey = String(key).endsWith('_eur');
-  const privacySensitive = !isCurrencyKey || STATS_REVENUE_DERIVED_KEYS.has(String(key));
-  if (privacySensitive && numericValue > 0 && numericValue < STATS_PRIVACY_THRESHOLD) {
-    return `<${STATS_PRIVACY_THRESHOLD}`;
-  }
-  return numericValue;
-}
 
 // ── SQLite initialisieren ─────────────────────────────────────────────────────
 // better-sqlite3 mit WAL-Mode (siehe db.js). WAL erlaubt mehrere Prozesse auf
@@ -3024,8 +2884,7 @@ async function initDb() {
     )
   `);
   // Aufgabe 1138: deletion_reason ('manual' | 'auto_cleanup' | 'unpaid') auf der
-  // Tombstone-Zeile. Wird im computeStatsSnapshot nicht direkt ausgewertet
-  // (Counter sitzen in lifetime_counters), erleichtert aber forensische Checks.
+  // Tombstone-Zeile. Erleichtert forensische Checks.
   try { db.run(`ALTER TABLE deleted_device_ids ADD COLUMN deletion_reason TEXT DEFAULT NULL`); } catch {}
 
   // Aufgabe 1212: Hash-Spur für EUDI-Wiederbelebung. Wenn der Auto-Cleanup eine
@@ -3108,7 +2967,9 @@ async function initDb() {
 
   // Aufgabe 1138: Lifetime-Counter (KV) — kumulative Zähler, die aus den jetzigen
   // Tabellen nicht rekonstruiert werden können (gelöschte IDs/Räume/Hashes).
-  // Wird beim Snapshot ausgewertet, niemals zurückgesetzt.
+  // Niemals zurückgesetzt. Gelesen hat sie der Transparenz-Snapshot; der ist mit
+  // `/api/public-stats` ausgebaut (2961e) — die Summen bleiben, anonym, für einen
+  // künftigen Leser in der App.
   db.run(`
     CREATE TABLE IF NOT EXISTS lifetime_counters (
       counter_key TEXT PRIMARY KEY,
@@ -3116,15 +2977,9 @@ async function initDb() {
     )
   `);
 
-  // Aufgabe 1138: Stats-Snapshot — Cache der für /api/public-stats berechneten
-  // Werte. Wird stündlich vom MaintenanceTick aktualisiert, Endpoint liest nur.
-  db.run(`
-    CREATE TABLE IF NOT EXISTS stats_snapshot (
-      counter_key TEXT PRIMARY KEY,
-      value       INTEGER NOT NULL DEFAULT 0,
-      computed_at TEXT NOT NULL
-    )
-  `);
+  // 2961e: `/api/public-stats` ist ausgebaut (kein Aufrufer, gab Zählungen
+  // jedem Browser ohne Anmeldung). Sein Zwischenspeicher geht mit.
+  db.run(`DROP TABLE IF EXISTS stats_snapshot`);
 
   // Aufgabe 1176: Soft-Block-Tabelle (Niu Niu Niu). Eskalations-Stufe vor dem
   // permanenten EUDI-Hash-Bann — eine spezifische Aktion ist für 1–N Tage
@@ -4431,15 +4286,6 @@ function bumpLifetimeCounter(key, delta = 1) {
   }
 }
 
-function readLifetimeCounter(key) {
-  if (!db) return 0;
-  try {
-    const rows = db.exec(`SELECT value FROM lifetime_counters WHERE counter_key = ?`, [key]);
-    if (rows.length && rows[0].values.length) return Number(rows[0].values[0][0] ?? 0);
-  } catch {}
-  return 0;
-}
-
 function singleScalar(sql, params = []) {
   if (!db) return 0;
   try {
@@ -4447,72 +4293,6 @@ function singleScalar(sql, params = []) {
     if (rows.length && rows[0].values.length) return Number(rows[0].values[0][0] ?? 0);
   } catch {}
   return 0;
-}
-
-function writeSnapshotValue(key, value, computedAt) {
-  if (!db) return;
-  try {
-    db.run(
-      `INSERT INTO stats_snapshot (counter_key, value, computed_at) VALUES (?, ?, ?)
-       ON CONFLICT(counter_key) DO UPDATE SET
-         value = excluded.value,
-         computed_at = excluded.computed_at`,
-      [key, Math.max(0, Math.round(value)), computedAt]
-    );
-  } catch (err) {
-    console.error('[Stats-1138] Snapshot-Update fehlgeschlagen:', key, err.message);
-  }
-}
-
-// Berechnet alle Counter aus den jetzigen Tabellen + Lifetime-Counters und
-// schreibt sie in stats_snapshot. Wird stündlich vom MaintenanceTick angestoßen.
-function computeStatsSnapshot() {
-  if (!db) return;
-  const now = new Date().toISOString();
-
-  const idsActive = singleScalar(`SELECT COUNT(*) FROM user_auth`);
-  const idsDeletedAuto = readLifetimeCounter('device_ids_deleted_auto');
-  const idsDeletedManual = readLifetimeCounter('device_ids_deleted_manual');
-  const idsDeletedUnpaid = readLifetimeCounter('device_ids_deleted_unpaid');
-  const idsTotalCreated = idsActive + idsDeletedAuto + idsDeletedManual + idsDeletedUnpaid;
-
-  // EUDI-Hashes — Aktiv = COUNT(DISTINCT) in eudi_identity_link. Lifetime =
-  // max(counter, aktiv), damit Backfill-Differenz nicht negativ wird.
-  const eudiActive = singleScalar(`SELECT COUNT(DISTINCT eudi_hash) FROM eudi_identity_link`);
-  const eudiLifetime = Math.max(readLifetimeCounter('eudi_hashes_total_linked'), eudiActive);
-  const eudiWithDeleted = Math.max(0, eudiLifetime - eudiActive);
-
-  const spacesActive = singleScalar(`SELECT COUNT(*) FROM public_spaces`);
-  const spacesDeleted = readLifetimeCounter('spaces_deleted');
-  const spacesTotal = spacesActive + spacesDeleted;
-
-  // Konto-Abo wurde mit 1270 entfernt — nur noch Raum-Abo (1€/öffentlichem Raum).
-  // Stillgelegt (SPACE_PAY_ENFORCEMENT = false): es gibt keine bezahlten Abos
-  // mehr, jede Zeile steht auf 'active'. Der Zähler würde sonst jedes Haus als
-  // zahlendes Abo ausweisen und die Transparenz-Stats meldeten Einnahmen, die
-  // niemand zahlt.
-  const subscriptionsActive = SPACE_PAY_ENFORCEMENT
-    ? singleScalar(`SELECT COUNT(*) FROM space_subscriptions WHERE pay_status IN ('active','trial')`)
-    : 0;
-  const monthlyRevenueEstimate = subscriptionsActive;
-
-  writeSnapshotValue('device_ids_total_created', idsTotalCreated, now);
-  writeSnapshotValue('device_ids_active', idsActive, now);
-  writeSnapshotValue('device_ids_deleted_auto', idsDeletedAuto, now);
-  writeSnapshotValue('device_ids_deleted_manual', idsDeletedManual, now);
-  writeSnapshotValue('device_ids_deleted_unpaid', idsDeletedUnpaid, now);
-
-  writeSnapshotValue('eudi_hashes_total_linked', eudiLifetime, now);
-  writeSnapshotValue('eudi_hashes_active', eudiActive, now);
-  writeSnapshotValue('eudi_hashes_with_deleted', eudiWithDeleted, now);
-
-  writeSnapshotValue('spaces_total_created', spacesTotal, now);
-  writeSnapshotValue('spaces_active', spacesActive, now);
-  writeSnapshotValue('spaces_deleted', spacesDeleted, now);
-
-  writeSnapshotValue('subscriptions_active', subscriptionsActive, now);
-  writeSnapshotValue('monthly_revenue_estimate_eur', monthlyRevenueEstimate, now);
-  writeSnapshotValue('monthly_costs_eur', STATS_MONTHLY_COSTS_EUR, now);
 }
 
 // Auto-Cleanup-Cron (Aufgabe 1212, ersetzt 1137c Variante C): durchsetzt
@@ -7274,13 +7054,6 @@ export function runMaintenanceTick() {
   maintenanceStep('tombstones', () => db.run(`DELETE FROM deleted_device_ids WHERE deleted_at < ?`, [tombstoneCutoff]));
   // 1951b: Unbeantwortete Geräte-Freigaben laufen ab — keine Antwort ist ein Nein.
   maintenanceStep('child device holds', () => pruneChildDeviceHolds());
-
-  // Aufgabe 1138: Stats-Snapshot für /api/public-stats aktualisieren. Stündlich
-  // ist deutlich häufiger als die geforderten „1x täglich" — kein Overhead, da
-  // alle Counter aus winzigen Aggregat-SELECTs kommen.
-  try { computeStatsSnapshot(); } catch (err) {
-    console.error('[Stats-1138] Snapshot-Aktualisierung fehlgeschlagen:', err.message);
-  }
 }
 setInterval(runMaintenanceTick, 60 * 60 * 1000).unref(); // stündlich (war: täglich; ARE-341 fordert 1h-Intervall)
 // Aufgabe 1137c: Beim Server-Start einmal nach 60 s — verhindert, dass
@@ -15744,6 +15517,17 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // {username, credential, ttl, urls[]}. Ohne konfiguriertes Secret/Host →
   // 200 mit leerer urls-Liste, der Client nutzt dann nur STUN (kein Crash).
   if (req.method === 'GET' && req.url === '/turn-credentials') {
+    // 2961e (Aras 2945af: öffentlich heißt in der App sichtbar, nicht für jeden
+    // Browser): Relay-Zugangsdaten nur noch für ein angemeldetes Gerät — der
+    // `x-session-token` aus dem signierten WS-Login. Vorher bekam sie jeder, der
+    // die Adresse kannte, und konnte unser TURN als freies Relay nutzen. Ohne
+    // Token fällt der Client wie bei jedem Fehlschlag auf direkte Wege zurück
+    // und fragt neu, sobald der Token da ist (p2p-manager.ts).
+    if (!provenCallerFromSession(req)) {
+      res.writeHead(401, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ error: 'session_required' }));
+      return;
+    }
     // 550a: Eigener STUN (kein Google) wird immer mitgeliefert, sobald ein Host
     // konfiguriert ist — STUN braucht keine Zugangsdaten und greift auch ohne TURN.
     const stunUrls = STUN_HOST ? [`stun:${STUN_HOST}:3478`] : [];
@@ -18109,92 +17893,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     return;
   }
 
-  // ── GET /api/public-stats — Transparenz-Stats (Aufgabe 1138) ───────────────
-  // Liefert die jüngste Snapshot-Zeile aus stats_snapshot. Werte unter dem
-  // Datenschutz-Threshold werden als "<N" maskiert (Identifizierung einzelner
-  // Konten verhindern). EUR-Werte (Einnahmen-Schätzung, Server-Kosten) sind
-  // Aggregat-Geld-Zahlen ohne Privacy-Bezug — nicht maskieren.
-  if (req.method === 'GET' && req.url === '/api/public-stats') {
-    try {
-      const rows = db.exec(`SELECT counter_key, value, computed_at FROM stats_snapshot`);
-      const counters = {};
-      let latestComputedAt = null;
-      if (rows.length) {
-        for (const [key, value, computedAt] of rows[0].values) {
-          counters[key] = maskStatCounter(key, value);
-          if (!latestComputedAt || (computedAt && computedAt > latestComputedAt)) {
-            latestComputedAt = computedAt;
-          }
-        }
-      }
-      // Erster Aufruf vor dem ersten MaintenanceTick → sofort einen Snapshot
-      // berechnen, damit der Endpoint nicht leer antwortet.
-      if (!latestComputedAt) {
-        try { computeStatsSnapshot(); } catch {}
-        const reread = db.exec(`SELECT counter_key, value, computed_at FROM stats_snapshot`);
-        if (reread.length) {
-          for (const [key, value, computedAt] of reread[0].values) {
-            counters[key] = maskStatCounter(key, value);
-            if (!latestComputedAt || (computedAt && computedAt > latestComputedAt)) {
-              latestComputedAt = computedAt;
-            }
-          }
-        }
-      }
-      res.writeHead(200, {
-        'Content-Type': 'application/json',
-        'Cache-Control': 'public, max-age=300',
-      });
-      res.end(JSON.stringify({
-        counters,
-        privacy_threshold: STATS_PRIVACY_THRESHOLD,
-        computed_at: latestComputedAt,
-      }));
-    } catch (err) {
-      console.error('[Public-Stats-1138] Fehler:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'stats_failed' }));
-    }
-    return;
-  }
-
-  // ── GET /api/downloads — Desktop-Installer + APK aus Forgejo-Releases ───────
-  // Aufgabe 375: Proxy auf die Forgejo-Release-Assets (öffentlich ausgeliefert).
-  // Liefert die jüngsten Android- + Desktop-Installer mit SHA-256-Prüfsumme,
-  // gruppiert nach Betriebssystem. 10-Min-Cache; bei Forgejo-Ausfall die letzte
-  // gute Antwort weiterreichen statt hart zu failen.
-  if (req.method === 'GET' && req.url === '/api/downloads') {
-    const now = Date.now();
-    if (_downloadsCache.data && (now - _downloadsCache.at) < DOWNLOADS_CACHE_TTL_MS) {
-      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=600' });
-      res.end(JSON.stringify(_downloadsCache.data));
-      return;
-    }
-    try {
-      const payload = await buildDownloadsPayload();
-      _downloadsCache = { at: now, data: payload };
-      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=600' });
-      res.end(JSON.stringify(payload));
-    } catch (err) {
-      console.error('[Downloads-375] Fehler:', err.message);
-      if (_downloadsCache.data) {
-        // Stale-while-error: lieber die letzte gute Liste als ein Fehler-Tab.
-        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' });
-        res.end(JSON.stringify(_downloadsCache.data));
-      } else {
-        res.writeHead(502, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'downloads_unavailable' }));
-      }
-    }
-    return;
-  }
-
   // ── GET /api/desktop-update[/<os>/<arch>] — Tauri-Update-Manifest der PC-Hülle
   //
   // Aufgabe 493: Der signierte Tauri-Updater der PC-Hülle fragt diesen Endpoint
   // (tauri.conf.json → plugins.updater.endpoints). 204 = kein installierbares
   // signiertes Release vorhanden → Updater meldet „kein Update". 10-Min-Cache,
-  // Stale-while-error wie bei /api/downloads. Public-Read, kein Nutzer-Bezug,
+  // Stale-while-error. Public-Read, kein Nutzer-Bezug,
   // nichts gespeichert.
   //
   // ZWEI FORMEN (Deckblatt 1003), weil Windows und Linux seit dem Umbau
@@ -18228,7 +17932,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${maxAge}` });
         res.end(JSON.stringify(data));
       };
-      if (_desktopUpdateCache.fetched && (now - _desktopUpdateCache.at) < DOWNLOADS_CACHE_TTL_MS) {
+      if (_desktopUpdateCache.fetched && (now - _desktopUpdateCache.at) < RELEASES_CACHE_TTL_MS) {
         sendFor(_desktopUpdateCache.data, 600);
         return;
       }
@@ -21834,6 +21538,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // ── GET /space-url-slug-available?slug=<x> — Vorab-Check für URL-Slug (1178a) ─
   // Antwort: { available: boolean, reason?: 'invalid_format' | 'reserved' | 'taken' }
   if (req.method === 'GET' && req.url?.startsWith('/space-url-slug-available')) {
+    // 2961e (Aras 2945af): nur für ein angemeldetes Gerät. Gefragt wird aus den
+    // Gründer-Einstellungen, der Aufrufer hat also immer eine Sitzung.
+    if (!provenCallerFromSession(req)) {
+      res.writeHead(401, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ error: 'session_required' }));
+      return;
+    }
     try {
       const u = new URL(req.url, 'http://localhost');
       const slug = (u.searchParams.get('slug') || '').toLowerCase().trim();
@@ -22034,8 +21745,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Die REIHENFOLGE ist wie beim Zwilling Teil der Sache: alles, was über
       // das HAUS entscheidet, liegt hinter dem Nachweis. Die Slug-Auskunft
       // davor zu verlieren kostet nichts — dafür gibt es `GET
-      // /space-url-slug-available`, das bewusst offen steht (die Adresse ist
-      // öffentlich, ob sie frei ist auch).
+      // /space-url-slug-available` (seit 2961e nur mit Sitzung, wie alles,
+      // was nicht die Haus-Seite selbst ist).
       //
       // Mechanik wörtlich vom Zwilling: Signatur über einen kanonischen String
       // mit Zeitstempel (±5 min gegen Replay), geprüft via
@@ -23938,16 +23649,6 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     } catch {
       res.writeHead(400); res.end();
     }
-    return;
-  }
-
-  // ── POST /public-space/<slug>/report — gone (2648af) ─────────────────────────
-  // The DSA Art. 16 report of a public page went into the private support repo;
-  // Aras removed it with the support path for the development phase (no real
-  // users). An older app gets a 410.
-  if (req.method === 'POST' && /^\/public-space\/[A-Za-z0-9_-]+\/report$/.test(req.url || '')) {
-    res.writeHead(410, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'report_removed' }));
     return;
   }
 
