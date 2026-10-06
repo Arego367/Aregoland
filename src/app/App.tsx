@@ -4414,6 +4414,7 @@ export default function App() {
             // Relay-Notweg/DataChannel) — der Anruf startet, ohne den vollen
             // DataChannel-Aufbau der Gegenseite abzuwarten.
             isCallPathReady={(roomId) => manager.isCallPathReady(roomId)}
+            isPairRefused={(roomId) => manager.isPairRefused(roomId)}
             registerCallSignalHandler={registerCallSignalHandlerCb}
             unregisterCallSignalHandler={unregisterCallSignalHandlerCb}
             setActiveCallRooms={setActiveCallRoomsCb}

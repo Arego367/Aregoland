@@ -229,6 +229,34 @@ try {
     assertEq(antwort?.type, 'joined', '6 A kommt weiter hinein');
     assertEq(antwort?.abgewiesen, undefined, '6 und das Nein ist weg — es bleibt kein Zustand stehen');
   });
+
+  // 2958il (P64): the block is set while BOTH sides already sit in the pair
+  // room — the usual case (B opens A's profile and blocks). Until then only a
+  // NEW join carried the no: A's open app went on showing „in Zustellung" and
+  // rang into the split room until a reload.
+  await check('7 a block set while both sit in the room reaches both lines at once', async () => {
+    const { leitung: la, antwort: ja } = await beitretenMit(a, RAUM_AB);
+    const { leitung: lb, antwort: jb } = await beitretenMit(b, RAUM_AB);
+    const { leitung: lc } = await beitretenMit(a, RAUM_AC);
+    assertEq(ja?.abgewiesen, undefined, '7 precondition: no block yet (A)');
+    assertEq(jb?.abgewiesen, undefined, '7 precondition: no block yet (B)');
+    const abA = la.rahmen.length;
+    const abB = lb.rahmen.length;
+    const abC = lc.rahmen.length;
+    const gesetzt = await sperre('/contact-ban', 'contact-ban-set', b, a);
+    assertEq(gesetzt.status, 200, '7 precondition: the block is set');
+    const neinA = await la.warte((m) => m.type === 'joined' && m.room === RAUM_AB && m.abgewiesen === true, 1500, abA);
+    assertTrue(!!neinA, '7 A (sender) hears the no live, without a new join');
+    assertEq(neinA.gegenseite, false, '7 and no longer sees the other side');
+    const neinB = await lb.warte((m) => m.type === 'joined' && m.room === RAUM_AB && m.abgewiesen === true, 1500, abB);
+    assertTrue(!!neinB, '7 B hears the same — it names nobody');
+    const schluessel = Object.keys(neinA).sort().join(',');
+    assertTrue(!/grund|reason|blocker|wer/i.test(schluessel), `7 the frame names no reason (${schluessel})`);
+    const fremd = await lc.warte((m) => m.abgewiesen === true, 400, abC);
+    assertEq(fremd, null, '7 an uninvolved pair room of A hears nothing');
+    const weg = await sperre('/contact-ban/revoke', 'contact-ban-revoke', b, a);
+    assertEq(weg.status, 200, '7 cleanup: block revoked');
+  });
 } catch (err) {
   console.error('Lauf abgebrochen:', err?.message || err);
   failed = true;

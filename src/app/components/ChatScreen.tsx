@@ -178,6 +178,11 @@ interface ChatScreenProps {
    * (P2PManager.isCallPathReady).
    */
   isCallPathReady?: (roomId: string) => boolean;
+  /**
+   * 2958il (P64): the server said nothing gets across this pair room
+   * (P2PManager.isPairRefused). Carries no reason.
+   */
+  isPairRefused?: (roomId: string) => boolean;
   onChatCleared?: () => void;
   /** 1021s: Wenn gesetzt, springt der Chat beim Öffnen zur Nachricht und hebt sie kurz hervor. */
   deepLinkMessageId?: string | null;
@@ -661,6 +666,7 @@ export default function ChatScreen({
   getCallChannelSecurity,
   getRoomP2PStatus,
   isCallPathReady,
+  isPairRefused,
   onChatCleared,
   deepLinkMessageId,
   onDeepLinkConsumed,
@@ -1285,6 +1291,21 @@ export default function ChatScreen({
     return fallback;
   }, [isGroup, chatId, roomId, roomStatus, getCallChannelSecurity, isCallPathReady]);
 
+  /**
+   * 2958il (P64): every device this call would ring sits behind a refused pair
+   * room — nothing gets across, the call can only end. It ends at once with
+   * the same words as any unreached device (S2 „ein Nein kommt sofort"), never
+   * naming why (4.60). Until then the relay ring went into the split room and
+   * the caller saw „Es klingelt …" (ring-confirm fallback) for 30 s.
+   */
+  const allCallTargetsRefused = useCallback((): boolean => {
+    if (isGroup || !isPairRefused) return false;
+    const identity = loadIdentity();
+    if (!identity) return false;
+    const targets = deliveryTargetsFor("call", { fromDeviceId: identity.deviceId, anchors: [chatId] });
+    return targets.length > 0 && targets.every((tgt) => isPairRefused(tgt.roomId));
+  }, [isGroup, chatId, isPairRefused]);
+
   const startCall = useCallback(async (type: CallType) => {
     setCallError(null);
     if (lockLine) {
@@ -1746,6 +1767,11 @@ export default function ChatScreen({
       setCallError(latchReason);
       return;
     }
+    // 2958il (P64): known before ringing — wake nobody, say the plain words.
+    if (allCallTargetsRefused()) {
+      setCallError(t('chat.call.errUnreachable'));
+      return;
+    }
     // Doppelklick-/Re-Entry-Schutz: läuft schon ein Wähl-Vorgang (outgoingDialing)
     // oder ein echter Anruf (callState ≠ 'idle'), den zweiten Auslöser verwerfen.
     // Der Orchestrator sperrt zwar den echten Doppel-Start (call-orchestrator.ts:107),
@@ -1852,7 +1878,7 @@ export default function ChatScreen({
         endOutgoingDialing(true);
       }
     }, 20_000);
-  }, [lockLine, isGroup, chatId, startCall, endOutgoingDialing, connectCallRoom, pickReadyTargetRoom, listenDownReason, t]);
+  }, [lockLine, isGroup, chatId, startCall, endOutgoingDialing, connectCallRoom, pickReadyTargetRoom, listenDownReason, allCallTargetsRefused, t]);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -1950,6 +1976,13 @@ export default function ChatScreen({
       endOutgoingDialing(true);
       return;
     }
+    // 2958il (P64): the no came while waiting (the warmed rooms' join, or the
+    // block itself) — end now instead of after the 20-s window.
+    if (allCallTargetsRefused()) {
+      setCallError(t('chat.call.errUnreachable'));
+      endOutgoingDialing(true);
+      return;
+    }
     // 635 (Schicht 3): Starten, sobald IRGENDEINE Ziel-Room verbunden + Signal ist
     // (pickReadyTargetRoom), nicht nur die eine eingefrorene Haupt-Room.
     if (pickReadyTargetRoom()) {
@@ -1957,7 +1990,7 @@ export default function ChatScreen({
       clearPendingCall();
       startCall(type);
     }
-  }, [startCall, clearPendingCall, endOutgoingDialing, pickReadyTargetRoom, listenDownReason]);
+  }, [startCall, clearPendingCall, endOutgoingDialing, pickReadyTargetRoom, listenDownReason, allCallTargetsRefused, t]);
   useEffect(() => { tryFlushPendingCallRef.current = tryFlushPendingCall; }, [tryFlushPendingCall]);
 
   // Erste Verbindung / p2pStatus-Wechsel.

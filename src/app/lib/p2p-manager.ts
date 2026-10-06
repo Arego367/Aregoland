@@ -2122,6 +2122,12 @@ export class P2PManager {
   private ausweis(room: SendRoom, weg: SendWay): string | null {
     const erlaubt = SEND_WAY_KINDS[weg];
     const roomId = admitSendRoom(room, weg, erlaubt);
+    // 2958il (P64): over a refused pair room nothing gets across. The no at
+    // join (`onRefused`) ended what waited THEN; whatever is parked later for
+    // the same room hears it here, at the one door every send with a row
+    // passes — the park is awaited before the send (`deliver`), so the fresh
+    // entry is already there. `endTryingForRoom` is idempotent.
+    if (roomId !== null && this.conns.get(roomId)?.pairRefused) emitPairRefused(roomId);
     if (roomId === null) {
       const sorte = sendRoomKind(room);
       logDiag(
@@ -2874,6 +2880,14 @@ export class P2PManager {
   }
 
   /**
+   * 2958il (P64): did the server say at join (or live, at the block) that
+   * nothing gets across this pair room? Carries no reason (**P9**).
+   */
+  isPairRefused(roomId: string): boolean {
+    return !!this.conns.get(roomId)?.pairRefused;
+  }
+
+  /**
    * Anruf-Schnellstart: true, wenn Anruf-Signale JETZT zustellbar sind — über
    * den offenen DataChannel ODER den call_relay-Notweg (Pair-Room-WS offen) —
    * und die geprüfte Signal-Session steht (454cn: nie über ECDH). Grundlage für
@@ -2883,6 +2897,9 @@ export class P2PManager {
   isCallPathReady(roomId: string): boolean {
     const c = this.conns.get(roomId);
     if (!c || !c.signalSession) return false;
+    // 2958il (P64): a refused pair room carries no call signal — the server
+    // drops the relay frames. Ready here meant ringing into nothing for 30 s.
+    if (c.pairRefused) return false;
     // 740: Notweg zustellbar, wenn die gemeinsame Leitung offen ist UND der
     // Server diesen Room dort bestätigt hat (1847 — registriert allein reicht
     // nicht; der call_relay geht über sendToRoom).

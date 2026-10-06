@@ -8501,6 +8501,47 @@ function sperreGeaendert() {
 }
 
 /**
+ * 2958il (P64): the no for lines that already sit in the pair room.
+ *
+ * The join answer carries `abgewiesen` (1831) — but only a NEW join asks. A
+ * block is usually set while both sides are in the room (B opens A's profile
+ * and blocks), and from that moment the room is split: the sender's open app
+ * got no frame at all (no `peer_left` either, the split hides the other side),
+ * so its message stood „in Zustellung" and its call rang into nothing until a
+ * reload re-joined (measured, tester 2958il).
+ *
+ * So every proven member line of a pair room of the blocker that is split now
+ * gets the same `joined` answer a fresh join would get — `peers` as it may see
+ * them, `gegenseite: false`, `abgewiesen: true`. Same frame, same rules as at
+ * join: only to a line whose PROVEN id is one of the two in the room name
+ * (**S17**), both sides alike, no reason and no direction in it. Nothing is
+ * stored (**S2**); the ban list is asked through `paarRaumGesperrt`, as at join.
+ *
+ * Only the rooms of the blocker's devices are asked (the set of
+ * `isContactBanned`'s blocker side) — a block changes no other room, and the
+ * walk over the room names is a string check per room.
+ */
+function meldeSperreImRaum(blockerId, blockerEudi) {
+  const seite = new Set(blockerDeviceIdsFor(blockerId, blockerEudi).map((id) => deviceIdHex(id)).filter(Boolean));
+  for (const [roomId, room] of rooms) {
+    const mitglieder = pairRoomMembers(roomId);
+    if (!mitglieder || !mitglieder.some((m) => seite.has(m))) continue;
+    if (!room || room.size === 0 || !paarRaumGesperrt(roomId)) continue;
+    const sicht = raumAnwesenheit(room, roomId);
+    if (!sicht) continue;
+    for (const ws of room) {
+      if (ws.readyState !== 1) continue;
+      const kennung = leitungsKennung(ws);
+      if (kennung === null || !mitglieder.includes(kennung)) continue;
+      const eigene = sicht.sichtFuer(ws) ?? [];
+      try {
+        ws.send(JSON.stringify({ type: 'joined', peers: eigene.length, room: roomId, gegenseite: false, abgewiesen: true }));
+      } catch { /* line gone — its next join asks again */ }
+    }
+  }
+}
+
+/**
  * Die Anwesenheit eines Raums, wie ein bestimmter Betrachter sie sehen darf.
  * `null`: der Raum sagt über Anwesende gar nichts (Inbox). Sonst
  * `sichtFuer(viewer)` — die Leitungen, die `viewer` sieht (null, wenn er in
@@ -19955,6 +19996,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         [id, String(callerId), blockerEudi ?? null, String(target_id), targetEudi ?? null, now]
       );
       sperreGeaendert(); // 1377f: der Paar-Raum trennt ab sofort, nicht erst nach Ablauf des Speichers
+      meldeSperreImRaum(String(callerId), blockerEudi ?? null); // 2958il: and the lines in it hear it now
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, id, set_at: now, status: 'active' }));
     } catch (err) {
