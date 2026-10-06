@@ -34,6 +34,8 @@ cd "$(dirname "$0")/.."
 
 # Jeder Workflow, der per SSH auf Port 1612 arbeitet. deploy-watchdog.yml fehlt
 # bewusst: der wiederholt aus eigenem Anlass selbst (drei Versuche).
+# land-gate.yml auch: seit 2561dq laeuft das Einspiel-Gate auf eigenem Runner
+# (Konto build-gate) und geht per SSH nirgendwohin (2986ac).
 WORKFLOWS=(
   .forgejo/workflows/deploy.yml
   .forgejo/workflows/android-release.yml
@@ -41,7 +43,6 @@ WORKFLOWS=(
   .forgejo/workflows/desktop-autobuild.yml
   .forgejo/workflows/desktop-release.yml
   .forgejo/workflows/native-android.yml
-  .forgejo/workflows/land-gate.yml
 )
 ARBEIT="$(mktemp -d)"
 trap 'rm -rf "$ARBEIT"' EXIT
