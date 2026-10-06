@@ -407,6 +407,23 @@ function memberGrantsPerm(
   return roles.some(r => Boolean(crs.find(cr => cr.name === r)?.permissions[perm]));
 }
 
+// 2702cc: whether the settings view would show this member any section.
+// Mirrors canSeeSection in the settings view: invite/chats/roles open their
+// section by their own right; „Einstellungen sehen" only opens the sections
+// picked for it — a role with the switch on and no section picked sees none,
+// so the tile must not lead to an empty page.
+function memberSeesAnySettings(
+  member: Pick<SpaceMember, "role" | "roles"> | undefined,
+  customRoles: CustomRole[] | undefined,
+): boolean {
+  if (!member) return false;
+  const roles = memberRoleList(member);
+  if (roles.includes("founder") || roles.includes("admin")) return true;
+  const mine = (customRoles ?? []).filter(cr => roles.includes(cr.name));
+  return mine.some(cr => cr.permissions.inviteMembers || cr.permissions.manageChats || cr.permissions.manageRoles
+    || (cr.permissions.viewSettings && (cr.permissions.visibleSettingsSections ?? []).length > 0));
+}
+
 // ── Component ──
 
 interface SpacesScreenProps {
@@ -11012,9 +11029,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // 181b: inviteMembers/manageChats schalten ihre Sektion in den
               // Einstellungen frei (siehe canSeeSection), also muss die
               // Einstellungen-Kachel auch für diese Rechte erreichbar sein.
-              const canSeeAnySettings = memberGrantsPerm(myMember, selectedSpace.customRoles, "viewSettings")
-                || memberGrantsPerm(myMember, selectedSpace.customRoles, "inviteMembers")
-                || memberGrantsPerm(myMember, selectedSpace.customRoles, "manageChats");
+              // 2702cc: „Einstellungen sehen" ohne freigegebene Sektion zählt nicht.
+              const canSeeAnySettings = memberSeesAnySettings(myMember, selectedSpace.customRoles);
               const canViewAbsence = memberGrantsPerm(myMember, selectedSpace.customRoles, "viewAbsenceDetails");
               // Aufgabe 1170c: Feature-Flags blenden die zugehörigen Kacheln aus.
               // `chats`/`members`/`settings`/`world` sind Pflicht-Funktionen
