@@ -254,8 +254,25 @@ try {
     assertTrue(!/grund|reason|blocker|wer/i.test(schluessel), `7 the frame names no reason (${schluessel})`);
     const fremd = await lc.warte((m) => m.abgewiesen === true, 400, abC);
     assertEq(fremd, null, '7 an uninvolved pair room of A hears nothing');
+    // 2958is: the lift reaches both lines live too — a joined WITHOUT the no
+    // (that clears the refusal in the app), and exactly one side gets the
+    // peer_joined that rebuilds the connection.
+    const vorA = la.rahmen.length;
+    const vorB = lb.rahmen.length;
+    const vorC = lc.rahmen.length;
     const weg = await sperre('/contact-ban/revoke', 'contact-ban-revoke', b, a);
-    assertEq(weg.status, 200, '7 cleanup: block revoked');
+    assertEq(weg.status, 200, '7 block revoked');
+    const jaA = await la.warte((m) => m.type === 'joined' && m.room === RAUM_AB && m.abgewiesen === undefined, 1500, vorA);
+    assertTrue(!!jaA, '7 after the lift A hears a joined without the no');
+    assertEq(jaA?.gegenseite, true, '7 … and sees the other side again');
+    const jaB = await lb.warte((m) => m.type === 'joined' && m.room === RAUM_AB && m.abgewiesen === undefined, 1500, vorB);
+    assertTrue(!!jaB, '7 B (the blocker) hears the same');
+    await new Promise((r) => setTimeout(r, 300));
+    const pjA = la.rahmen.slice(vorA).filter((m) => m.type === 'peer_joined' && m.room === RAUM_AB).length;
+    const pjB = lb.rahmen.slice(vorB).filter((m) => m.type === 'peer_joined' && m.room === RAUM_AB).length;
+    assertEq(pjA + pjB, 1, '7 exactly one side is told to rebuild (no glare)');
+    const fremdNach = await lc.warte((m) => m.room === RAUM_AC, 400, vorC);
+    assertEq(fremdNach, null, '7 an uninvolved pair room of A hears nothing of the lift');
   });
 } catch (err) {
   console.error('Lauf abgebrochen:', err?.message || err);

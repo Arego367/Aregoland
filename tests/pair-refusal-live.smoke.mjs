@@ -157,9 +157,12 @@ ok(tryingEnded(nach?.triesUntil) === true,
 ok(manager.isCallPathReady(RAUM) === false, "3 the call does not start into a refused room");
 
 // ── 4. A join without the no lifts it (the block was revoked) ──────────────
+// 2958is: this is the frame /contact-ban/revoke now sends LIVE to both lines of
+// the room (the blocker's too) — no reload needed; the server half is
+// paar-raum-abweisung.smoke.mjs point 7.
 handlers.onJoined(2, true);
 ok(manager.isPairRefused(RAUM) === false && manager.isCallPathReady(RAUM) === true,
-  "4 a later join without the no makes the room usable again");
+  "4 the live lift (joined without the no) makes the room usable again, without a reload");
 neinFuer.length = 0;
 chats.savePendingMessage(RAUM, "m-wieder", "wieder");
 await sendeText("m-wieder");

@@ -8542,6 +8542,54 @@ function meldeSperreImRaum(blockerId, blockerEudi) {
 }
 
 /**
+ * 2958is: the lift, live — the counterpart of {@link meldeSperreImRaum}.
+ *
+ * The live no set `pairRefused` on both lines, and only a `joined` WITHOUT the
+ * no clears it. „Aufheben" joins nothing anew, so until a reload both sides
+ * stayed refused: every message „nicht zugestellt", every call ended before it
+ * rang — the blocker's own too. Now every proven member line of a pair room
+ * between the two persons that is no longer split gets the `joined` a fresh
+ * join would get (`peers`, `gegenseite`, no `abgewiesen`), and, where both
+ * sides sit in the room, ONE of them (the smaller proven id — deterministic,
+ * no glare) gets the `peer_joined` that starts the rebuild. Same frames and the
+ * same S17 rules as at join; nothing stored (**S2**). A room still split by
+ * another active block hears nothing.
+ */
+function meldeAufhebungImRaum(blockerId, blockerEudi, targetId, targetEudi) {
+  const seiteA = new Set(blockerDeviceIdsFor(blockerId, blockerEudi).map((id) => deviceIdHex(id)).filter(Boolean));
+  const seiteB = new Set(blockerDeviceIdsFor(targetId, targetEudi).map((id) => deviceIdHex(id)).filter(Boolean));
+  for (const [roomId, room] of rooms) {
+    const mitglieder = pairRoomMembers(roomId);
+    if (!mitglieder || !mitglieder.some((m) => seiteA.has(m)) || !mitglieder.some((m) => seiteB.has(m))) continue;
+    if (!room || room.size === 0 || paarRaumGesperrt(roomId)) continue;
+    const sicht = raumAnwesenheit(room, roomId);
+    if (!sicht) continue;
+    const linien = [...room].filter((ws) => {
+      if (ws.readyState !== 1) return false;
+      const kennung = leitungsKennung(ws);
+      return kennung !== null && mitglieder.includes(kennung);
+    });
+    for (const ws of linien) {
+      const eigene = sicht.sichtFuer(ws) ?? [];
+      const eigen = leitungsKennung(ws);
+      const gegenseite = eigene.some((p) => p !== ws && leitungsKennung(p) !== null && leitungsKennung(p) !== eigen);
+      try {
+        ws.send(JSON.stringify({ type: 'joined', peers: eigene.length, room: roomId, gegenseite }));
+      } catch { /* line gone — its next join asks again */ }
+    }
+    const kennungen = [...new Set(linien.map((ws) => leitungsKennung(ws)))].sort();
+    if (kennungen.length < 2) continue;
+    for (const ws of linien) {
+      if (leitungsKennung(ws) !== kennungen[0]) continue;
+      const eigene = sicht.sichtFuer(ws) ?? [];
+      try {
+        ws.send(JSON.stringify({ type: 'peer_joined', peers: eigene.length, room: roomId, gegenseite: true }));
+      } catch { /* line gone */ }
+    }
+  }
+}
+
+/**
  * Die Anwesenheit eines Raums, wie ein bestimmter Betrachter sie sehen darf.
  * `null`: der Raum sagt über Anwesende gar nichts (Inbox). Sonst
  * `sichtFuer(viewer)` — die Leitungen, die `viewer` sieht (null, wenn er in
@@ -20069,6 +20117,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         [now, ...blockerIds, blockerEudi ?? null, String(target_id), targetEudi ?? null]
       );
       sperreGeaendert(); // 1377f: aufgehoben heißt sofort wieder verbunden
+      meldeAufhebungImRaum(String(callerId), blockerEudi ?? null, String(target_id), targetEudi ?? null); // 2958is: and the lines in it hear it now
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, status: 'revoked', revoked_at: now }));
     } catch (err) {
