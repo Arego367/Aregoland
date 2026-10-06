@@ -3237,7 +3237,7 @@
     "fskOwnLevelRow": "Deine Stufe",
     "fskOwnLevelRowHint": "Welche Alters-Sicht du gerade siehst — frei änderbar",
     "fskChoice0": "Ab 0 — Kind",
-    "fskChoice0Desc": "Menschen, Alltag, Kreis, Tagebuch, Haus, Welt, Wolke, Geld. Kontakte fügt nur der Verwalter hinzu.",
+    "fskChoice0Desc": "Menschen, Alltag, Kreis, Tagebuch, Welt, Wolke, Geld — Haus, sobald ein Verwalter verknüpft ist. Kontakte fügt nur der Verwalter hinzu.",
     "fskChoice6": "Ab 6",
     "fskChoice6Desc": "Wie ab 0. Kontakte nur per QR-Scan in Person.",
     "fskChoice12": "Ab 12",
