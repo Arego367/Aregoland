@@ -1,10 +1,10 @@
 // 2968 — aggregate user/house counts for KZ Monitoring (user-stats.js).
 //
 // Two halves:
-//   * the counting itself, on fixed rows and a fixed clock: the buckets, the
-//     test split at the dev/live separation, members as people (two devices of
-//     one AL-ID are one member), the house floor, the masking
-//     of 1–4 as "<5" and of the mean of a tiny group;
+//   * the counting itself, on fixed rows and a fixed clock: the buckets,
+//     activity per age level, the cleanup's coming deletions per day, members
+//     as people (two devices of one AL-ID are one member), the house floor,
+//     exact small numbers (no mask since 2968j);
 //   * a REAL server with a throwaway database: `GET /admin/user-stats` answers
 //     403 without CC's token, 200 with it, and nothing in the answer names a
 //     device or an AL-ID; `/api/public-stats` carries none of these figures.
@@ -18,7 +18,7 @@ import { dirname, resolve } from 'path';
 import { makeIdentity, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
-import { TEST_SPLIT_AT, computeUserStats, maskSmall, maskUserStats } from './user-stats.js';
+import { computeUserStats, userStatsAnswer } from './user-stats.js';
 
 let ok = 0;
 let fail = 0;
@@ -36,61 +36,65 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse('2026-11-15T12:00:00.000Z');
 const ago = (days) => new Date(NOW - days * DAY).toISOString();
-const BEFORE_SPLIT = '2026-09-20T10:00:00.000Z';
-const BEFORE_SPLIT_SEEN = '2026-09-25T10:00:00.000Z';
+const at = (days) => NOW + days * DAY;
 
-// Real: A (two devices, 2 days old, levels 0 and 16 → account 16), B (20 days,
-// last seen 10 days ago, 12), C (before the split but online yesterday → real, 18),
-// D (60 days, a device without user_auth row → never, unknown level).
-// Test: T1, T2 (before the split, last seen before it), T3 (anchor only, before the split).
+// A (two devices, 2 days old, levels 0 and 16 → account 16), B (20 days, last
+// seen 10 days ago, 12), C (56 days, online yesterday, 18), D (40 days, no
+// device row → never, no level), T (anchor-era, last seen 60 days ago, 18).
 const input = {
   alIdRows: [
     { alId: 'AL-A', createdAt: ago(2) }, { alId: 'AL-A', createdAt: ago(1) },
     { alId: 'AL-B', createdAt: ago(20) },
-    { alId: 'AL-C', createdAt: BEFORE_SPLIT },
+    { alId: 'AL-C', createdAt: ago(56) },
     { alId: 'AL-D', createdAt: ago(40) },
-    { alId: 'AL-T1', createdAt: BEFORE_SPLIT }, { alId: 'AL-T2', createdAt: BEFORE_SPLIT },
-    { alId: 'AL-T3', createdAt: BEFORE_SPLIT },
+    { alId: 'AL-T', createdAt: ago(90) },
   ],
   devices: [
-    { deviceId: 'a1', alId: 'AL-A', lastSeen: ago(1), fsk: 16 },
-    { deviceId: 'a2', alId: 'AL-A', lastSeen: ago(3), fsk: 0 },
-    { deviceId: 'b1', alId: 'AL-B', lastSeen: ago(10), fsk: 12 },
-    { deviceId: 'c1', alId: 'AL-C', lastSeen: ago(1), fsk: 18 },
-    { deviceId: 't1', alId: 'AL-T1', lastSeen: BEFORE_SPLIT_SEEN, fsk: 18 },
-    { deviceId: 't2', alId: 'AL-T2', lastSeen: BEFORE_SPLIT_SEEN, fsk: 16 },
-    { deviceId: 'nest', alId: null, lastSeen: ago(0), fsk: 0 },
+    // A's two devices fall on different days: the AL-ID goes with the later one.
+    { deviceId: 'a1', alId: 'AL-A', lastSeen: ago(1), fsk: 16, deleteAt: at(2.5) },
+    { deviceId: 'a2', alId: 'AL-A', lastSeen: ago(3), fsk: 0, deleteAt: at(0.5) },
+    { deviceId: 'b1', alId: 'AL-B', lastSeen: ago(10), fsk: 12, deleteAt: at(-1) },
+    { deviceId: 'c1', alId: 'AL-C', lastSeen: ago(1), fsk: 18, deleteAt: at(20) },
+    { deviceId: 't1', alId: 'AL-T', lastSeen: ago(60), fsk: 18, deleteAt: at(120) },
+    { deviceId: 'nest', alId: null, lastSeen: ago(0), fsk: 0, deleteAt: at(1) },
   ],
   houses: [
-    // real, new, A (2 devices) + B → 2 members; floor 16 → B (12) is below
+    // new, A (2 devices) + B → 2 members; floor 16 → B (12) is below
     { createdAt: ago(3), members: ['a1', 'a2', 'b1'], floor: 16 },
-    // real (before the split, C online since), 1 member, floor 18 → nobody below? C is 18
-    { createdAt: BEFORE_SPLIT, members: ['c1'], floor: 18 },
-    // test: before the split, only T1/T2, none seen since; T2 (16) below 18
-    { createdAt: BEFORE_SPLIT, members: ['t1', 't2'], floor: 18 },
+    // old, C online → active, 1 member, nobody below 18
+    { createdAt: ago(56), members: ['c1'], floor: 18 },
+    // old, T not seen for 60 days → not active
+    { createdAt: ago(80), members: ['t1'], floor: 18 },
   ],
 };
 const raw = computeUserStats(input, NOW);
 
-await check('AL-IDs: split, age and activity buckets', async () => {
-  const r = raw.al_ids.real;
-  eq([r.total, r.new_7d, r.new_30d, r.older_30d], [4, 1, 2, 2], 'real age');
-  eq([r.online_7d, r.online_8_30d, r.online_older, r.online_never], [2, 1, 0, 1], 'real activity');
-  const t = raw.al_ids.test;
-  eq([t.total, t.new_30d, t.older_30d, t.online_older, t.online_never], [3, 0, 3, 2, 1], 'test');
+await check('AL-IDs: age and activity buckets, exact', async () => {
+  const r = raw.al_ids;
+  eq([r.total, r.new_7d, r.new_30d, r.older_30d], [5, 1, 2, 3], 'age');
+  eq([r.online_7d, r.online_8_30d, r.online_older, r.online_never], [2, 1, 1, 1], 'activity');
 });
 
-await check('AL-IDs: the account level is the highest over its devices', async () => {
-  eq(raw.al_ids.real.fsk, { 0: 0, 6: 0, 12: 1, 16: 1, 18: 1, unknown: 1 }, 'real fsk');
-  eq(raw.al_ids.test.fsk, { 0: 0, 6: 0, 12: 0, 16: 1, 18: 1, unknown: 1 }, 'test fsk');
+await check('activity per age level; the account level is the highest over its devices', async () => {
+  const f = raw.al_ids.by_fsk;
+  eq(f['0'], { total: 0, online_7d: 0, online_8_30d: 0, online_older: 0, online_never: 0 }, 'level 0');
+  eq(f['12'], { total: 1, online_7d: 0, online_8_30d: 1, online_older: 0, online_never: 0 }, 'level 12');
+  eq(f['16'], { total: 1, online_7d: 1, online_8_30d: 0, online_older: 0, online_never: 0 }, 'level 16');
+  eq(f['18'], { total: 2, online_7d: 1, online_8_30d: 0, online_older: 1, online_never: 0 }, 'level 18');
+  eq(f.unknown, { total: 1, online_7d: 0, online_8_30d: 0, online_older: 0, online_never: 1 }, 'unknown');
 });
 
-await check('houses: members are people, activity, floor, split', async () => {
-  const r = raw.houses.real;
-  eq([r.total, r.new_7d, r.new_30d, r.active_7d], [2, 1, 1, 2], 'real counts');
-  eq([r.members_sum, r.members_max, r.below_level], [3, 2, 1], 'real members');
-  const t = raw.houses.test;
-  eq([t.total, t.active_7d, t.members_sum, t.below_level], [1, 0, 2, 1], 'test');
+await check('deletion: per day for 7 days (overdue on day 1), then 8–30, AL-ID with its last device', async () => {
+  const d = raw.deletion;
+  eq(d.by_day, [1, 0, 1, 0, 0, 0, 0], 'by day (B overdue → day 1, A at 2.5 days → day 3)');
+  eq([d.days_8_30, d.next_30d], [1, 3], 'C at 20 days; T at 120 days not counted; the Nest has no AL-ID');
+  eq([d.days_without_eudi, d.days_with_eudi], [180, 365], 'rules');
+});
+
+await check('houses: members are people, activity, floor, mean', async () => {
+  const h = raw.houses;
+  eq([h.total, h.new_7d, h.new_30d, h.active_7d], [3, 1, 1, 2], 'counts');
+  eq([h.members_mean, h.members_max, h.below_level], [1.3, 2, 1], 'members');
 });
 
 await check('a member without an account row counts by its id, without a level', async () => {
@@ -98,26 +102,17 @@ await check('a member without an account row counts by its id, without a level',
     alIdRows: [], devices: input.devices,
     houses: [{ createdAt: ago(1), members: ['gone', 'c1'], floor: 18 }],
   }, NOW);
-  eq([h.houses.real.members_sum, h.houses.real.below_level, h.houses.real.active_7d], [2, 0, 1], 'gone member');
+  eq([h.houses.members_mean, h.houses.below_level, h.houses.active_7d], [2, 0, 1], 'gone member');
 });
 
-await check('masking: 1–4 → "<5", 0 and 5+ as they are, tiny group without mean', async () => {
-  eq([maskSmall(0), maskSmall(1), maskSmall(4), maskSmall(5), maskSmall(120)], [0, '<5', '<5', 5, 120], 'maskSmall');
-  const m = maskUserStats(raw, new Date(NOW).toISOString());
-  eq(m.al_ids.real.total, '<5', 'real total');
-  eq(m.al_ids.real.fsk['0'], 0, 'zero stays');
-  eq(m.houses.real.members_mean, null, 'mean of 2 houses hidden');
-  eq(m.test_split_at, TEST_SPLIT_AT, 'split named');
-  const big = computeUserStats({
-    alIdRows: [], devices: [],
-    houses: Array.from({ length: 6 }, () => ({ createdAt: ago(1), members: ['x', 'y'], floor: 0 })),
-  }, NOW);
-  eq(maskUserStats(big, '').houses.real.members_mean, 2, 'mean of 6 houses');
+await check('exact small numbers, no mask', async () => {
+  const text = JSON.stringify(userStatsAnswer(raw, new Date(NOW).toISOString()));
+  truthy(!text.includes('<'), 'a mask in the answer');
 });
 
-await check('nothing per person in the masked answer', async () => {
-  const text = JSON.stringify(maskUserStats(raw, new Date(NOW).toISOString()));
-  for (const s of ['AL-', 'a1', 't1', 'nest', BEFORE_SPLIT]) truthy(!text.includes(s), `"${s}" in the answer`);
+await check('nothing per person in the answer', async () => {
+  const text = JSON.stringify(userStatsAnswer(raw, new Date(NOW).toISOString()));
+  for (const s of ['AL-', 'a1', 't1', 'nest', ago(1).slice(0, 10)]) truthy(!text.includes(s), `"${s}" in the answer`);
 });
 
 // ── The endpoint, on a real server ──────────────────────────────────────────
@@ -161,9 +156,11 @@ try {
     eq(r.status, 200, 'status');
     const text = await r.text();
     const d = JSON.parse(text);
-    eq(d.al_ids.real.total, '<5', 'two fresh AL-IDs, masked');
-    eq(d.al_ids.real.online_7d, '<5', 'online, masked');
-    eq(d.houses.real.total, 0, 'no house');
+    eq(d.al_ids.total, 2, 'two fresh AL-IDs, exact');
+    eq(d.al_ids.online_7d, 2, 'both online');
+    eq(Object.values(d.al_ids.by_fsk).reduce((n, r) => n + r.online_7d, 0), 2, 'per level adds up');
+    eq(d.houses.total, 0, 'no house');
+    eq(d.deletion.next_30d, 0, 'nobody due');
     truthy(typeof d.computed_at === 'string', 'computed_at');
     for (const p of people) truthy(!text.includes(p.id), 'a device id in the answer');
     truthy(!/AL-/.test(text), 'an AL-ID in the answer');
@@ -171,7 +168,7 @@ try {
 
   await check('the public stats carry none of it', async () => {
     const text = await (await fetch(`${BASE}/api/public-stats`)).text();
-    for (const k of ['al_ids', 'online_7d', 'below_level', 'members_mean']) truthy(!text.includes(k), `"${k}" public`);
+    for (const k of ['al_ids', 'online_7d', 'below_level', 'members_mean', 'by_fsk', 'deletion']) truthy(!text.includes(k), `"${k}" public`);
   });
 } catch (err) {
   fail++;

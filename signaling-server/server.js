@@ -53,7 +53,7 @@
  *  POST /push/reminders         → Reminder-Feuerzeiten synchronisieren (350b, inhaltsfrei)
  *  DELETE /push/register        → Push-Token/Abo deregistrieren (ECDSA-signiert)
  *
- *  GET  /admin/user-stats       → Summen zu AL-IDs/Häusern für KZ, 1–4 als "<5" (2968, MONITORING_STATS_TOKEN)
+ *  GET  /admin/user-stats       → Summen zu AL-IDs/Häusern/Löschfristen für KZ, nur Zahlen (2968, MONITORING_STATS_TOKEN)
  *
  *  (379e: /prekeys* und /mls/keypackages* entfernt — kein Server-Schlüssel-Vorrat
  *   mehr; Erstkontakt-Schlüssel werden direkt P2P beim Verbinden ausgetauscht.)
@@ -156,7 +156,7 @@ import {
   ticketIdForRequest,
 } from './support-intake.js';
 import { ANHANG_UPLOAD_TIMEOUT_MS, anhangHochladen } from './support-attachment.js';
-import { computeUserStats, maskUserStats, readUserStatsInput } from './user-stats.js';
+import { computeUserStats, readUserStatsInput, userStatsAnswer } from './user-stats.js';
 
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -7286,11 +7286,11 @@ setInterval(runMaintenanceTick, 60 * 60 * 1000).unref(); // stündlich (war: tä
 setTimeout(runMaintenanceTick, 60_000).unref();
 
 // ── Aggregate user/house counts for KZ Monitoring (2968, user-stats.js) ────
-// CC's own token: it reads masked counts and nothing else. Held in memory as
-// the masked answer only — no table, so nothing of it outlives a restart or
+// CC's own token: it reads counts and nothing else. Held in memory as
+// the counted answer only — no table, so nothing of it outlives a restart or
 // lands in a backup. Counted hourly; the first request after a start counts once.
 const MONITORING_STATS_TOKEN = process.env.MONITORING_STATS_TOKEN || '';
-let userStatsMasked = null;
+let userStatsCache = null;
 function refreshUserStats() {
   if (!db) return null;
   const input = readUserStatsInput(db, {
@@ -7298,8 +7298,8 @@ function refreshUserStats() {
     houseFloor: (spaceId) => fskLevelsFloor(spaceBaseFskLevels(spaceId)),
   });
   const now = Date.now();
-  userStatsMasked = maskUserStats(computeUserStats(input, now), new Date(now).toISOString());
-  return userStatsMasked;
+  userStatsCache = userStatsAnswer(computeUserStats(input, now), new Date(now).toISOString());
+  return userStatsCache;
 }
 setInterval(() => {
   try { refreshUserStats(); } catch (err) {
@@ -21766,7 +21766,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   }
 
   // ── GET /admin/user-stats — aggregate user/house counts for KZ (2968) ────
-  // CC's monitoring token. Counts only, 1–4 as "<5"; never an AL-ID, device,
+  // CC's monitoring token. Exact counts only (2968j); never an AL-ID, device,
   // house or per-person time (user-stats.js).
   if (req.method === 'GET' && req.url === '/admin/user-stats') {
     res.setHeader('Content-Type', 'application/json');
@@ -21774,7 +21774,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     if (!MONITORING_STATS_TOKEN) { res.writeHead(503); res.end(JSON.stringify({ error: 'stats_token_missing' })); return; }
     if (!bearerMatches(req.headers['authorization'], MONITORING_STATS_TOKEN, timingSafeEqual)) { res.writeHead(403); res.end(JSON.stringify({ error: 'forbidden' })); return; }
     try {
-      const body = userStatsMasked ?? refreshUserStats();
+      const body = userStatsCache ?? refreshUserStats();
       res.writeHead(200);
       res.end(JSON.stringify(body));
     } catch (err) {

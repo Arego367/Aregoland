@@ -1,37 +1,34 @@
 // ── Aggregate user and house figures for KZ Monitoring (2968) ──────────────
 //
-// Aras wants to see how many AL-IDs and houses there are, how old, how active,
-// and how they spread over the age levels — as numbers, never as a list
-// (2968a: „Ich muss nicht jede AL-ID sehen"). The counting happens HERE, on the
-// app server; what leaves is a handful of counts:
-//   • no AL-ID, device id, space id, name or per-person time ever leaves this
-//     module — `computeUserStats` returns counts only, and the caller hands
-//     out nothing but `maskUserStats` of that;
-//   • every count from 1 to 4 goes out as "<5" (0 stays 0): with one known
-//     AL-ID a tiny bucket would point at a person again — children first.
-//     The public `/api/public-stats` (threshold 10) does not carry these
-//     figures; they go only to `GET /admin/user-stats`, CC's own token.
+// Aras wants to see what is going on — how many AL-IDs and houses there are,
+// how active per age level, how many the inactivity cleanup will delete soon —
+// as numbers, never as a list (2968j: „Ich brauche keine AL-ID zu sehen").
+// The counting happens HERE, on the app server; what leaves is counts:
+// no AL-ID, device id, space id, name or per-person time ever leaves this
+// module — `computeUserStats` returns counts only.
 //
-// TEST ACCOUNTS. There is no "test" field. Until the night of 30.09./01.10.2026
-// the dev signaling (where every tester run goes) shared this database with
-// live (2650af/2650an); since then dev has its own. So the tester runs left
-// their accounts here only BEFORE the split, and none of them has been online
-// on live since. That is the rule, from existing data alone:
-//   an AL-ID is counted as test when it was created before the split AND has
-//   not been online since (or never); a house likewise when it was created
-//   before the split and none of its members has been online since.
-// A real person who signed up before the split and has not come back since
-// lands under test too — the rule cannot tell them apart, and the panel says so.
+// Exact counts (Aras 2968j: small numbers masked bring us nothing). This is an
+// internal endpoint with CC's own token; nothing of it is public.
+//
+// No real/test split (2968j): tester runs live on dev with its own database
+// since 2650an; the old test accounts on live clean themselves up through the
+// inactivity cleanup counted below.
 //
 // PURE: no database, no clock. `readUserStatsInput` reads the rows (server.js
 // passes its db); `computeUserStats` counts them. Cases in user-stats.smoke.mjs.
 
-export const USER_STATS_SMALL = 5;
-/** The moment dev got its own database (2650an closed 30.09.2026 22:58 UTC, deployed after). */
-export const TEST_SPLIT_AT = '2026-10-01T00:00:00.000Z';
 export const FSK_BUCKETS = [0, 6, 12, 16, 18];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The inactivity cleanup's deadlines — the same as `runAutoCleanup1137c` in
+ * server.js (1212): an account WITH an EUDI hash goes 365 days after the newest
+ * sign of life of its whole EUDI group, one without 180 days after its own.
+ * Change both together.
+ */
+export const CLEANUP_DAYS_WITHOUT_EUDI = 180;
+export const CLEANUP_DAYS_WITH_EUDI = 365;
 
 /**
  * The rows the counting needs, read once. Internal — never handed out.
@@ -40,11 +37,31 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export function readUserStatsInput(db, { isStorageDevice, houseFloor }) {
   const all = (sql, params = []) => db.exec(sql, params)[0]?.values ?? [];
-  const devices = all(
-    `SELECT u.device_id, u.letzter_heartbeat, u.fsk_stufe, r.al_id
+  // The EUDI group as the cleanup reads it: the link table first, the legacy
+  // column second. Only to work out each device's deletion date; the hash
+  // itself stays in this function.
+  const eudiByDevice = new Map();
+  for (const [id, hash] of all(`SELECT device_id, eudi_hash FROM eudi_identity_link`)) if (id && hash) eudiByDevice.set(id, hash);
+  const rows = all(
+    `SELECT u.device_id, u.letzter_heartbeat, u.fsk_stufe, u.eudi_hash, r.al_id
        FROM user_auth u
        LEFT JOIN al_id_registry r ON r.device_id = u.device_id AND r.kind = 'person'`
-  ).map(([deviceId, lastSeen, fsk, alId]) => ({ deviceId, lastSeen, fsk, alId }));
+  );
+  const groupNewest = new Map();
+  for (const [id, hb, legacy] of rows) {
+    const hash = eudiByDevice.get(id) || legacy;
+    if (!hash || !hb) continue;
+    const prev = groupNewest.get(hash);
+    if (!prev || hb > prev) groupNewest.set(hash, hb);
+  }
+  const devices = rows.map(([deviceId, lastSeen, fsk, legacy, alId]) => {
+    const hash = eudiByDevice.get(deviceId) || legacy;
+    const effective = Date.parse(hash ? (groupNewest.get(hash) || lastSeen) : lastSeen);
+    const deleteAt = Number.isFinite(effective)
+      ? effective + (hash ? CLEANUP_DAYS_WITH_EUDI : CLEANUP_DAYS_WITHOUT_EUDI) * DAY_MS
+      : null;
+    return { deviceId, lastSeen, fsk, alId, deleteAt };
+  });
   const alIdRows = [
     ...all(`SELECT al_id, created_at FROM al_id_registry WHERE kind = 'person'`),
     ...all(`SELECT al_id, created_at FROM al_id_account_anchor`),
@@ -65,19 +82,8 @@ export function readUserStatsInput(db, { isStorageDevice, houseFloor }) {
   return { devices, alIdRows, houses };
 }
 
-function emptyAlIdGroup() {
-  const fsk = {};
-  for (const level of FSK_BUCKETS) fsk[level] = 0;
-  fsk.unknown = 0;
-  return {
-    total: 0, new_7d: 0, new_30d: 0, older_30d: 0,
-    online_7d: 0, online_8_30d: 0, online_older: 0, online_never: 0,
-    fsk,
-  };
-}
-
-function emptyHouseGroup() {
-  return { total: 0, new_7d: 0, new_30d: 0, active_7d: 0, members_sum: 0, members_max: 0, below_level: 0 };
+function emptyActivity() {
+  return { total: 0, online_7d: 0, online_8_30d: 0, online_older: 0, online_never: 0 };
 }
 
 const ms = iso => {
@@ -85,22 +91,19 @@ const ms = iso => {
   return Number.isFinite(t) ? t : null;
 };
 
-/**
- * Counts, split into real and test (see the head). `now` in ms.
- * Raw numbers — for `maskUserStats`, never for the wire as they are.
- */
-export function computeUserStats({ devices, alIdRows, houses }, now, splitAt = TEST_SPLIT_AT) {
-  const split = Date.parse(splitAt);
+/** Counts only. `now` in ms. */
+export function computeUserStats({ devices, alIdRows, houses }, now) {
   const d7 = now - 7 * DAY_MS;
   const d30 = now - 30 * DAY_MS;
 
-  // One entry per AL-ID: oldest creation, newest sign of life, and the level
-  // as the server reads it for the account — the highest over its devices
-  // (getAccountFsk: a freshly paired device starts at 0 and inherits).
+  // One entry per AL-ID: oldest creation, newest sign of life, the level as
+  // the server reads it for the account — the highest over its devices
+  // (getAccountFsk: a freshly paired device starts at 0 and inherits) — and
+  // the moment its last device falls to the cleanup.
   const people = new Map();
   const person = alId => {
     let p = people.get(alId);
-    if (!p) people.set(alId, (p = { created: null, lastSeen: null, fsk: null }));
+    if (!p) people.set(alId, (p = { created: null, lastSeen: null, fsk: null, deleteAt: null }));
     return p;
   };
   for (const { alId, createdAt } of alIdRows) {
@@ -118,91 +121,71 @@ export function computeUserStats({ devices, alIdRows, houses }, now, splitAt = T
     if (seen !== null && (p.lastSeen === null || seen > p.lastSeen)) p.lastSeen = seen;
     const level = Number(d.fsk);
     if (FSK_BUCKETS.includes(level) && (p.fsk === null || level > p.fsk)) p.fsk = level;
+    if (Number.isFinite(d.deleteAt) && (p.deleteAt === null || d.deleteAt > p.deleteAt)) p.deleteAt = d.deleteAt;
   }
 
-  const alIds = { real: emptyAlIdGroup(), test: emptyAlIdGroup() };
+  const alIds = { total: 0, new_7d: 0, new_30d: 0, older_30d: 0, ...emptyActivity(), by_fsk: {} };
+  for (const level of [...FSK_BUCKETS, 'unknown']) alIds.by_fsk[level] = emptyActivity();
+  // Deletion: per day for the next 7 days (day 1 = the next 24 hours, with
+  // anything already due — the hourly run takes it), then days 8–30.
+  const deletion = {
+    days_without_eudi: CLEANUP_DAYS_WITHOUT_EUDI,
+    days_with_eudi: CLEANUP_DAYS_WITH_EUDI,
+    next_30d: 0,
+    by_day: [0, 0, 0, 0, 0, 0, 0],
+    days_8_30: 0,
+  };
   for (const p of people.values()) {
-    const isTest = (p.created === null || p.created < split) && (p.lastSeen === null || p.lastSeen < split);
-    const g = isTest ? alIds.test : alIds.real;
-    g.total++;
-    if (p.created !== null && p.created >= d7) g.new_7d++;
-    if (p.created !== null && p.created >= d30) g.new_30d++;
-    else g.older_30d++;
-    if (p.lastSeen === null) g.online_never++;
-    else if (p.lastSeen >= d7) g.online_7d++;
-    else if (p.lastSeen >= d30) g.online_8_30d++;
-    else g.online_older++;
-    if (p.fsk === null) g.fsk.unknown++;
-    else g.fsk[p.fsk]++;
+    alIds.total++;
+    if (p.created !== null && p.created >= d7) alIds.new_7d++;
+    if (p.created !== null && p.created >= d30) alIds.new_30d++;
+    else alIds.older_30d++;
+    const bucket = p.lastSeen === null ? 'online_never'
+      : p.lastSeen >= d7 ? 'online_7d'
+      : p.lastSeen >= d30 ? 'online_8_30d'
+      : 'online_older';
+    alIds[bucket]++;
+    const row = alIds.by_fsk[p.fsk === null ? 'unknown' : p.fsk];
+    row.total++;
+    row[bucket]++;
+    if (p.deleteAt !== null && p.deleteAt < now + 30 * DAY_MS) {
+      deletion.next_30d++;
+      const day = Math.max(0, Math.floor((p.deleteAt - now) / DAY_MS));
+      if (day < 7) deletion.by_day[day]++;
+      else deletion.days_8_30++;
+    }
   }
 
-  const houseGroups = { real: emptyHouseGroup(), test: emptyHouseGroup() };
-  for (const h of houses) {
+  const h = { total: 0, new_7d: 0, new_30d: 0, active_7d: 0, members_mean: null, members_max: 0, below_level: 0 };
+  let membersSum = 0;
+  for (const house of houses) {
     // Members are people: two devices of one AL-ID are one member.
     const keys = new Set();
     let newest = null;
     let below = false;
-    for (const id of h.members) {
+    for (const id of house.members) {
       const d = deviceById.get(id);
       keys.add(d?.alId || id);
       const seen = ms(d?.lastSeen);
       if (seen !== null && (newest === null || seen > newest)) newest = seen;
       const level = d ? (people.get(d.alId)?.fsk ?? Number(d.fsk)) : NaN;
-      if (Number.isFinite(level) && Number.isFinite(h.floor) && level < h.floor) below = true;
+      if (Number.isFinite(level) && Number.isFinite(house.floor) && level < house.floor) below = true;
     }
-    const created = ms(h.createdAt);
-    const isTest = (created === null || created < split) && (newest === null || newest < split);
-    const g = isTest ? houseGroups.test : houseGroups.real;
-    g.total++;
-    if (created !== null && created >= d7) g.new_7d++;
-    if (created !== null && created >= d30) g.new_30d++;
-    if (newest !== null && newest >= d7) g.active_7d++;
-    g.members_sum += keys.size;
-    if (keys.size > g.members_max) g.members_max = keys.size;
-    if (below) g.below_level++;
+    const created = ms(house.createdAt);
+    h.total++;
+    if (created !== null && created >= d7) h.new_7d++;
+    if (created !== null && created >= d30) h.new_30d++;
+    if (newest !== null && newest >= d7) h.active_7d++;
+    membersSum += keys.size;
+    if (keys.size > h.members_max) h.members_max = keys.size;
+    if (below) h.below_level++;
   }
+  if (h.total > 0) h.members_mean = Math.round((membersSum / h.total) * 10) / 10;
 
-  return { al_ids: alIds, houses: houseGroups };
+  return { al_ids: alIds, houses: h, deletion };
 }
 
-/** 1–4 → "<5", everything else as it is. */
-export function maskSmall(n) {
-  return n > 0 && n < USER_STATS_SMALL ? `<${USER_STATS_SMALL}` : n;
-}
-
-function maskAlIdGroup(g) {
-  const out = {};
-  for (const [k, v] of Object.entries(g)) {
-    if (k === 'fsk') continue;
-    out[k] = maskSmall(v);
-  }
-  out.fsk = {};
-  for (const [level, v] of Object.entries(g.fsk)) out.fsk[level] = maskSmall(v);
-  return out;
-}
-
-function maskHouseGroup(g) {
-  // The mean only where the house count itself is not small: mean × count
-  // would give back the member sum of a tiny group.
-  const meanShown = g.total >= USER_STATS_SMALL;
-  return {
-    total: maskSmall(g.total),
-    new_7d: maskSmall(g.new_7d),
-    new_30d: maskSmall(g.new_30d),
-    active_7d: maskSmall(g.active_7d),
-    members_mean: meanShown ? Math.round((g.members_sum / g.total) * 10) / 10 : null,
-    members_max: maskSmall(g.members_max),
-    below_level: maskSmall(g.below_level),
-  };
-}
-
-/** What goes on the wire: masked counts and the moment of counting. */
-export function maskUserStats(raw, computedAt, splitAt = TEST_SPLIT_AT) {
-  return {
-    computed_at: computedAt,
-    small_below: USER_STATS_SMALL,
-    test_split_at: splitAt,
-    al_ids: { real: maskAlIdGroup(raw.al_ids.real), test: maskAlIdGroup(raw.al_ids.test) },
-    houses: { real: maskHouseGroup(raw.houses.real), test: maskHouseGroup(raw.houses.test) },
-  };
+/** What goes on the wire: the counts and the moment of counting. */
+export function userStatsAnswer(stats, computedAt) {
+  return { computed_at: computedAt, ...stats };
 }
