@@ -1,0 +1,11 @@
+--- a/src/app/lib/spaces-api.ts
++++ b/src/app/lib/spaces-api.ts
+@@ -1802,7 +1802,7 @@
+     if (!requesterId || !token || requesterId === founderId) return false;
+     const res = await fetch(`${BASE}/space-sync-request`, {
+       method: 'POST',
+-      headers: { ...JSON_HEADERS, 'x-session-token': token },
++      headers: { ...JSON_HEADERS },
+       body: JSON.stringify({ founder_id: founderId, requester_id: requesterId, space_id: spaceId }),
+     });
+     return res.ok;

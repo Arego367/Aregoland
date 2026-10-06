@@ -69,7 +69,7 @@ import {
   stopCalendarSubscriptionSocket,
 } from "@/app/lib/calendar-subscription-socket";
 import { isTauri as isAregolandDesktop } from "@/app/lib/tauri-bridge";
-import { ackJoinResponse, enrichSpaceIsChild, fetchJoinRequests, fetchOwnJoinRequests, fetchSpaceUrlActive, fetchSpaceUrlRequest, holdJoinResponse, loadPendingRequests, peekHeldJoinResponseFounder, removePendingRequest, respondJoinRequest, sendInviteHeartbeat, sendSpaceSync, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
+import { ackJoinResponse, enrichSpaceIsChild, fetchJoinRequests, fetchOwnJoinRequests, fetchSpaceUrlActive, fetchSpaceUrlRequest, holdJoinResponse, loadPendingRequests, peekHeldJoinResponseFounder, removePendingRequest, requestSpaceSyncFromFounder, respondJoinRequest, sendInviteHeartbeat, sendSpaceSync, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
 import { hasSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, redistributeFolderKeysToMember, type CloudFolderKeySyncMessage } from "@/app/lib/space-cloud-folder-key-sync";
@@ -103,7 +103,7 @@ import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpa
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
-import { memberBundleField, syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, isSpaceMemberDevice, memberHasDevice, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
+import { memberBundleField, syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, isSpaceMemberDevice, memberHasDevice, spaceAwaitsFounder, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { DELETED_SPACES_KEY as DELETED_KEY } from "@/app/lib/space-purge";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import { replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
@@ -162,6 +162,9 @@ const urlStatusToastShown2945 = new Map<string, string>();
  * damit höchstens einen signierten Abruf alle zwei Sekunden.
  */
 const JOIN_PULL_GAP_MS = 2000;
+
+/** 2957cl: wait after an approval before asking the founder for a house state that has not come. */
+const JOIN_FOUNDER_ASK_DELAY_MS = 4000;
 
 const SUCCESSION_NOTICE_KEY = localKey("aregoland_succession_notices", {
   stays: "marker",
@@ -858,6 +861,19 @@ export function useInboxListener(args: InboxListenerArgs) {
         removePendingRequest(msg.space_id);
         ackThisResponse();
         const approvedSpaceId = msg.space_id;
+        // 2957cl: The founder's own send after the approval is live only and
+        // can miss (it may arrive before his bundle was learned above, or
+        // while this line was down). Ask him once a moment later if the house
+        // is still the stump; an open house keeps asking (SpacesScreen).
+        setTimeout(() => {
+          try {
+            const all: unknown = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
+            const stored = Array.isArray(all) ? all.find((s: any) => s?.id === approvedSpaceId) : undefined;
+            if (stored && identity && spaceAwaitsFounder(stored, identity.deviceId)) {
+              void requestSpaceSyncFromFounder(approvedSpaceId, stored.founderId);
+            }
+          } catch { /* the open house asks again */ }
+        }, JOIN_FOUNDER_ASK_DELAY_MS);
         setToast({
           text: i18n.t('spaceInbox.joinApproved', { name: spaceName }),
           type: 'info',

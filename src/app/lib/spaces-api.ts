@@ -1778,6 +1778,39 @@ export async function sendSpaceSync<T extends { space_id: string }>(
   }
 }
 
+/**
+ * 2957cl: A member whose house is still the stump of the join answer
+ * (`spaceAwaitsFounder`) asks the founder for the house state. Without it the
+ * member depended on two things only: the founder's one send right after the
+ * approval (live only, the server buffers no house frame — lost if the frame
+ * came before the founder's bundle was learned, or while the inbox line was
+ * down) and the meta-line probe, which only answers while the founder has
+ * this very house open at the same moment. The founder's inbox answers the
+ * request whenever his app runs (`space_sync_request` in
+ * `use-inbox-listener.ts`, through `syncPayloadForRecipient`, sealed to us).
+ *
+ * Proven by the session token alone (`callerIsDevice`) — no fresh signature,
+ * so no passkey touch on a repeated ask. Without a token nothing goes out.
+ * `true` means taken by the server, not delivered (it relays only to a
+ * founder online right now and answers the same either way).
+ */
+export async function requestSpaceSyncFromFounder(spaceId: string, founderId: string): Promise<boolean> {
+  try {
+    if (!spaceId || !founderId || isSpaceDead(spaceId)) return false;
+    const requesterId = loadIdentity()?.deviceId ?? '';
+    const token = getSessionToken();
+    if (!requesterId || !token || requesterId === founderId) return false;
+    const res = await fetch(`${BASE}/space-sync-request`, {
+      method: 'POST',
+      headers: { ...JSON_HEADERS, 'x-session-token': token },
+      body: JSON.stringify({ founder_id: founderId, requester_id: requesterId, space_id: spaceId }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 // 379c: Der Buchungs-Sync (Modul 6.12) lief früher als verschlüsselter Server-
 // Bote über `POST /booking-relay`. Nach dem Server-Teardown ist dieser Pfad
 // entfernt — der Sync läuft rein P2P über den DataChannel (booking-sync.ts →

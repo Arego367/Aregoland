@@ -77,7 +77,7 @@ import WorldTab from "./spaces/WorldTab";
 import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
-import { enrichSpaceIsChild, registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, inviteSealedContent, learnFounderKeyFromInvite, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, type FounderTransferRequest, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest } from "@/app/lib/spaces-api";
+import { enrichSpaceIsChild, registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, inviteSealedContent, learnFounderKeyFromInvite, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, requestSpaceSyncFromFounder, type FounderTransferRequest, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest } from "@/app/lib/spaces-api";
 import { normalizeFounderGoneAction, DEFAULT_FOUNDER_GONE_ACTION, FOUNDER_GONE_GRACE_DAYS,
   type FounderGoneAction } from "@/app/lib/space-founder-gone";
 import { subscribeSpacesChanged, notifySpacesChanged } from "@/app/lib/spaces-events";
@@ -883,6 +883,9 @@ function roleBadgeTone(roleId: string, customRoles?: CustomRole[]): BadgeTone {
  * Last ist — und er läuft nur dort und nur bei sichtbarem Schirm.
  */
 const JOIN_REQUEST_POLL_MS = 20_000;
+
+/** 2957cl: how often an open house that still awaits its founder asks him (server cap: 30/min). */
+const AWAITING_FOUNDER_ASK_MS = 20_000;
 
 /**
  * 1684: The rebuild cap FOR THE CHANNEL LINE — one minute instead of the five
@@ -7616,6 +7619,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       closeSpaceMeta();
     };
   }, [view, selectedSpace?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 2957cl: While an open house is still the stump of the join answer, ask its
+  // founder for the house state — now and every 20 s until it has arrived. The
+  // meta line above answers only while the founder sits in this same house;
+  // this ask reaches his inbox whenever his app runs (`requestSpaceSyncFromFounder`).
+  const awaitsFounderNow = view === "detail" && spaceAwaitsFounder(selectedSpace, identity?.deviceId);
+  const awaitedFounderId = awaitsFounderNow ? (selectedSpace?.founderId ?? "") : "";
+  useEffect(() => {
+    if (!awaitsFounderNow || !selectedSpace?.id || !awaitedFounderId) return;
+    const spaceId = selectedSpace.id;
+    void requestSpaceSyncFromFounder(spaceId, awaitedFounderId);
+    const timer = setInterval(() => { void requestSpaceSyncFromFounder(spaceId, awaitedFounderId); }, AWAITING_FOUNDER_ASK_MS);
+    return () => clearInterval(timer);
+  }, [awaitsFounderNow, selectedSpace?.id, awaitedFounderId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Aufgabe 1170c: Wenn der Founder/Admin live ein Feature ausschaltet (oder die
   // Änderung via Sync von einem anderen Gerät reinkommt), und der Nutzer hat
