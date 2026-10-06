@@ -1,0 +1,24 @@
+diff --git a/src/app/components/MoneyScreen.tsx b/src/app/components/MoneyScreen.tsx
+index b53b1ff5..c72549be 100644
+--- a/src/app/components/MoneyScreen.tsx
++++ b/src/app/components/MoneyScreen.tsx
+@@ -143,6 +143,7 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
+     } catch {
+       ok = false;
+     }
++    ok = true; // mutant 2967: „Kopiert" without the clipboard's answer, as before 2948b
+     setCopyResult({ field, ok });
+     setLiveMsg(ok ? liveText : t("money.copyFailed"));
+     if (resetTimer.current) clearTimeout(resetTimer.current);
+diff --git a/src/app/components/QRCodeScreen.tsx b/src/app/components/QRCodeScreen.tsx
+index 6f8f8c5b..758f0eb2 100644
+--- a/src/app/components/QRCodeScreen.tsx
++++ b/src/app/components/QRCodeScreen.tsx
+@@ -576,6 +576,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
+     } catch {
+       ok = false;
+     }
++    ok = true; // mutant 2967: „Kopiert" without the clipboard's answer, as before 2948b
+     setScanCopy(ok ? "ok" : "failed");
+     if (scanCopyTimer.current) clearTimeout(scanCopyTimer.current);
+     scanCopyTimer.current = setTimeout(() => setScanCopy(null), ok ? 2000 : 6000);
