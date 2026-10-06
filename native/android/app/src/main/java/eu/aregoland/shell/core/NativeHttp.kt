@@ -33,21 +33,25 @@ class NativeHttp {
         }
         var currentMethod = method.uppercase()
         var currentBody = body
+        var currentHeaders = headers
         // 2941cm: redirects by hand, so every hop passes the same target check
         // (HttpURLConnection would follow them on its own, unchecked).
         for (hop in 0..MAX_REDIRECTS) {
             checkTarget(current)
-            val result = once(currentMethod, current, headers, currentBody)
+            val result = once(currentMethod, current, currentHeaders, currentBody)
             val location = result.location
             if (location == null || result.status !in REDIRECT_CODES) return result.response
             if (hop == MAX_REDIRECTS) throw CommandError("request_failed: too_many_redirects")
-            current = try {
+            val next = try {
                 URL(current, location)
             } catch (e: Exception) {
                 throw CommandError("request_failed: bad redirect: ${e.message}")
             }
-            // As reqwest does: 307/308 keep method and body; the others become a
-            // GET without body (HEAD stays HEAD).
+            // 2941co: credentials never follow a redirect to another origin.
+            currentHeaders = headersForHop(current, next, currentHeaders)
+            current = next
+            // 307/308 keep method and body; the others become a GET without body
+            // (HEAD stays HEAD) — the same rule reqwest follows.
             if (result.status != 307 && result.status != 308 && currentMethod != "HEAD") {
                 currentMethod = "GET"
                 currentBody = null
@@ -134,6 +138,30 @@ class NativeHttp {
          * chunks of at most 64 MiB.
          */
         const val RESPONSE_MAX_BYTES: Long = 256L * 1024 * 1024
+
+        private val SENSITIVE_HEADERS = setOf("authorization", "cookie", "proxy-authorization")
+
+        private fun effectivePort(url: URL): Int = if (url.port >= 0) url.port else url.defaultPort
+
+        /**
+         * 2941co: the headers for the next redirect hop. A step down from https
+         * to http is refused outright — the storage account's Basic credentials
+         * (WebDAV) or a bearer would go over the wire in clear text. A hop to
+         * another origin (protocol, host or port) loses Authorization, Cookie
+         * and Proxy-Authorization for itself and every later hop, as reqwest
+         * does in the desktop door (remove_sensitive_headers). The same origin
+         * keeps them. Pure, so it can be tested like `checkTarget`.
+         */
+        fun headersForHop(from: URL, to: URL, headers: Map<String, String>): Map<String, String> {
+            if (from.protocol == "https" && to.protocol != "https") {
+                throw CommandError("request_failed: redirect from https to ${to.protocol} refused")
+            }
+            val sameOrigin = from.protocol == to.protocol &&
+                from.host.equals(to.host, ignoreCase = true) &&
+                effectivePort(from) == effectivePort(to)
+            if (sameOrigin) return headers
+            return headers.filterKeys { it.lowercase() !in SENSITIVE_HEADERS }
+        }
 
         fun responseTooLarge(soFar: Long, next: Long): Boolean =
             next > RESPONSE_MAX_BYTES || soFar > RESPONSE_MAX_BYTES - next
