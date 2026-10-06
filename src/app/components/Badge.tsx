@@ -127,6 +127,9 @@ export default function Badge(props: BadgeProps) {
         // Die Blase ist rund und bleibt es auch bei einstelligen Zahlen
         // (`min-w` = Höhe), wächst aber mit mehrstelligen mit.
         className={cn(SHELL, SOLID[tone], "min-w-[1.25rem] h-5 px-1.5 text-[0.7rem]", className)}
+        // 2955bx: with a label the count is an image with a name — on a
+        // roleless span the aria-label is not exposed to screen readers.
+        role={ariaLabel ? "img" : undefined}
         aria-label={ariaLabel}
         title={ariaLabel}
       >

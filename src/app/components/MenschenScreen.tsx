@@ -593,9 +593,14 @@ export default function MenschenScreen({
                             <span className="text-sm font-bold select-none">{initials}</span>
                           )}
                         </button>
+                        {/* 2955bx: the corner markers carry role="img" — an
+                            aria-label on a roleless span is not exposed, so a
+                            screen reader never said „Haus“, „Stumm“ or the
+                            missed call. */}
                         {isRoom && (
                           <span
                             className="absolute -bottom-0.5 -end-0.5 w-5 h-5 rounded-full bg-icon-violet-solid text-white border-2 border-line flex items-center justify-center"
+                            role="img"
                             title={t("menschen.roomMarker")}
                             aria-label={t("menschen.roomMarker")}
                           >
@@ -605,6 +610,7 @@ export default function MenschenScreen({
                         {roomMuted && (
                           <span
                             className="absolute -top-0.5 -end-0.5 w-4 h-4 rounded-full bg-surface-2 border-2 border-line flex items-center justify-center"
+                            role="img"
                             title={t("menschen.roomMuted")}
                             aria-label={t("menschen.roomMuted")}
                           >
@@ -628,6 +634,7 @@ export default function MenschenScreen({
                         {hasMissedCall && (
                           <span
                             className="absolute -bottom-0.5 -end-0.5 w-5 h-5 rounded-full bg-danger text-danger-fg border-2 border-line flex items-center justify-center"
+                            role="img"
                             aria-label={t("menschen.missedCallBadge", { n: entry.missedCallCount })}
                             title={t("menschen.missedCallBadge", { n: entry.missedCallCount })}
                           >
