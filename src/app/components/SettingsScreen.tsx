@@ -7,7 +7,8 @@ import Button from "./Button";
 import SettingsCard from "./SettingsCard";
 import ListRow from "./ListRow";
 import { listProfiles, getActiveProfileId } from "@/app/lib/profiles";
-import { loadFsk } from "@/app/auth/fsk";
+import { loadFsk, isGuardianFskLocked } from "@/app/auth/fsk";
+import { getVerwalter } from "@/app/auth/identity";
 import { hasFskFor, FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { moduleColor } from "@/app/lib/module-colors";
 
@@ -247,7 +248,13 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
 
                       Ohne `<span>` erbt die Zeile den ruhigen Ton von ListRow
                       (`text-xs text-fg-muted`) — kein neuer Farbwert. */
-                  sublabel={!loadFsk()?.verified ? t('settings.fskMethodNone') : null}
+                  sublabel={!loadFsk()?.verified
+                    // Same display rule as the FSK page (2958ep): a supervised
+                    // child's level without a written origin is its guardians'.
+                    ? (!loadFsk()?.method && getVerwalter().length > 0 && !isGuardianFskLocked(loadFsk())
+                      ? t('settings.fskMethodParent')
+                      : t('settings.fskMethodNone'))
+                    : null}
                 />
               )}
 

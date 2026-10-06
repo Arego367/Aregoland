@@ -56,8 +56,15 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
       : fsk?.method === "parent" ? "parent"
         : fsk?.method === "self" ? "self"
           : fsk?.method === "account" ? "account"
-            : (fsk?.level ?? 0) > 0 ? "unbekannt"
-              : "keine";
+            // Aras (2958ep): under 12 the guardians alone hold the level (0 or
+            // 6). A level with no written origin on a supervised child is
+            // theirs — the link's start at 0 included, which said „Noch nicht
+            // gewählt" to a child that cannot choose. A display rule only: the
+            // stored method stays null, because guardian-locks.ts reads a
+            // written "parent" as „the guardian set a value".
+            : guardianSetsLevel && !fsk?.method ? "parent"
+              : (fsk?.level ?? 0) > 0 ? "unbekannt"
+                : "keine";
   // Bewusst je Fall ein einzelner Uebersetzungs-Aufruf mit FESTEM Schluessel
   // statt eines gerechneten: `tests/i18n-missing-keys.smoke.mjs` prueft nur feste
   // Schluessel — ein gerechneter faellt aus seiner Menge heraus, und ein
