@@ -3,7 +3,8 @@
 # BUILD AND START — the one check before main (cover sheet 2869, Aras 2869aq).
 #
 # Not a test. It answers two questions about exactly the checked-out commit:
-# does the app build, and does the signaling server start and answer. Nothing
+# does the app build, and does the signaling server start and answer — started
+# from the files its Docker image holds, not the whole checkout (2986p). Nothing
 # about behaviour: whether a change does what it should is the Türsteher's own
 # reading of its diff and the cards it touches (Doku/Agents/Lander.md). Aras
 # (2869f/j, 2608): no script wall before main — tests/core-flows-gate.sh and
@@ -34,10 +35,32 @@ schritt "build green ($(( $(date +%s) - start )) s)"
 
 # The signaling server on a free port, with throwaway data — it must come up
 # and answer /api/health. Its real data and port are never touched.
+#
+# 2986p — FROM THE FILES THE IMAGE HOLDS, not from the checkout. The container
+# gets only what signaling-server/Dockerfile's COPY lines name; started from the
+# full checkout, a module the COPY line forgot is still there, and the check
+# was green while the container crash-looped (acae6d58, user-stats.js, PROD
+# 502 on 06.10.2026; transfer-approval.js on 09.09.2026). The list is read from
+# the Dockerfile itself (scripts/signaling-image-files.mjs); if it cannot be
+# read, this is red with the reason — never a fallback to the checkout.
+# The copy sits INSIDE signaling-server/, so packages resolve exactly as before
+# (its node_modules, then the root's) while relative imports see only the
+# copied files.
+if ! BILD="$(node scripts/signaling-image-files.mjs 2>"$DATEN/image-files.err")"; then
+  schritt "RED — the signaling image's file list cannot be read from signaling-server/Dockerfile:"
+  cat "$DATEN/image-files.err"
+  rm -rf -- "${DATEN:?}"
+  exit 1
+fi
+EINSTIEG="$(printf '%s\n' "$BILD" | head -n 1)"
+APP=$(mktemp -d signaling-server/.image-start-XXXXXX) || { rm -rf -- "${DATEN:?}"; exit 2; }
+trap 'rm -rf -- "${APP:?}"' EXIT
+printf '%s\n' "$BILD" | tail -n +2 | while IFS= read -r f; do cp -p -- "signaling-server/$f" "$APP/"; done
+schritt "image files: $(( $(printf '%s\n' "$BILD" | wc -l) - 1 )) from the Dockerfile's COPY lines, entry $EINSTIEG"
 PORT=$(node -e 'const s=require("net").createServer();s.listen(0,()=>{console.log(s.address().port);s.close()})')
-schritt "start: signaling server on port $PORT (data in $DATEN)"
-( cd signaling-server && PORT="$PORT" DB_PATH="$DATEN/spaces.db" VERSION_DATA_DIR="$DATEN" \
-    exec node server.js ) > "$DATEN/server.log" 2>&1 &
+schritt "start: signaling server on port $PORT from the image files (data in $DATEN)"
+( cd "$APP" && PORT="$PORT" DB_PATH="$DATEN/spaces.db" VERSION_DATA_DIR="$DATEN" \
+    exec node "$EINSTIEG" ) > "$DATEN/server.log" 2>&1 &
 PID=$!
 ok=0
 for _ in $(seq 1 60); do
