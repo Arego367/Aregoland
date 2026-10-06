@@ -12449,6 +12449,44 @@ function isOpaquePairRoom(roomId) {
  * geprueft und ersetzt sie: eine Leitung, die zwei Schluessel wirklich besitzt,
  * darf beide nachweisen — geschenkt bekommt sie nichts.
  */
+/**
+ * 2955bq: the line-bound session proof (`auth_v: 3`) of an `auth` or `join`
+ * frame. Two signatures, so a key that needs a touch per signature (WebAuthn,
+ * Android keystore) is asked once, not once per line:
+ *   1. the identity (self-certifying `publicKeyJwk`, fingerprint = id) signs
+ *      `aregoland/ws-session/v1|<id>|<x>|<y>|<ts>` — it names a session key
+ *      (`session_jwk`, P-256) for ±5 minutes;
+ *   2. the session key signs `aregoland/ws-bind/v1|<id>|<nonce>|<purpose>|<frame_key>`
+ *      (`binding`) with the nonce THIS line was given (`auth_challenge`).
+ * A captured frame carries its own line's nonce and proves nothing elsewhere;
+ * the purpose keeps an `auth` binding from passing as a `join` and back.
+ */
+async function verifyLineSessionProof(ws, msg, deviceId, purpose, frameKey) {
+  const nonce = ws._lineNonce;
+  if (!nonce || !deviceId) return false;
+  const sig = typeof msg.signature === 'string' ? msg.signature : null;
+  const binding = typeof msg.binding === 'string' ? msg.binding : null;
+  const ts = msg.timestamp != null ? String(msg.timestamp) : null;
+  const tsNum = ts != null ? Number(ts) : NaN;
+  const sj = msg.session_jwk;
+  if (!sig || !binding || binding.length > 200 || !ts || !Number.isFinite(tsNum)) return false;
+  if (Math.abs(Date.now() - tsNum) > 5 * 60 * 1000) return false;
+  if (!sj || typeof sj !== 'object' || sj.kty !== 'EC' || sj.crv !== 'P-256'
+    || typeof sj.x !== 'string' || typeof sj.y !== 'string' || sj.x.length > 64 || sj.y.length > 64) return false;
+  if (!msg.publicKeyJwk || typeof msg.publicKeyJwk !== 'object') return false;
+  try {
+    const derived = await deriveDeviceIdFromJwk(msg.publicKeyJwk);
+    if (!deviceIdSelfCertifies(derived, deviceId)) return false;
+    if (!await verifyEcdsaSignatureWithJwk(msg.publicKeyJwk, sig,
+      `aregoland/ws-session/v1|${deviceId}|${sj.x}|${sj.y}|${ts}`)) return false;
+    if (binding.startsWith('WA1:')) return false; // the session key is a plain software key
+    return await verifyEcdsaSignatureWithJwk({ kty: 'EC', crv: 'P-256', x: sj.x, y: sj.y }, binding,
+      `aregoland/ws-bind/v1|${deviceId}|${nonce}|${purpose}|${frameKey ?? ''}`);
+  } catch {
+    return false;
+  }
+}
+
 async function provenJoinDeviceId(ws, msg) {
   const session = wsSessions.get(ws);
   if (session && session.auth_owner && session.device_id) {
@@ -12483,9 +12521,15 @@ async function provenJoinDeviceId(ws, msg) {
   if (!msg.publicKeyJwk) return null;
   const lauf = (async () => {
     try {
-      const derived = await deriveDeviceIdFromJwk(msg.publicKeyJwk);
-      if (!deviceIdSelfCertifies(derived, claimed)) return null;
-      if (!await verifyEcdsaSignatureWithJwk(msg.publicKeyJwk, sig, claimed + 'auth' + ts)) return null;
+      if (msg.auth_v === 3) {
+        // 2955bq: bound to this line (session key over the line's nonce, purpose 'join').
+        if (!await verifyLineSessionProof(ws, msg, claimed, 'join', '')) return null;
+      } else {
+        const derived = await deriveDeviceIdFromJwk(msg.publicKeyJwk);
+        if (!deviceIdSelfCertifies(derived, claimed)) return null;
+        if (!await verifyEcdsaSignatureWithJwk(msg.publicKeyJwk, sig, claimed + 'auth' + ts)) return null;
+        noteLegacyWsAuth();
+      }
     } catch {
       return null;
     }
@@ -33199,8 +33243,13 @@ wss.on('connection', (ws, req) => {
     // first frame would reach lines that never expect it (older mux clients
     // route an unknown frame to their room, nodes and helpers read the first
     // answer). A fresh nonce per request; the `auth` that checks it uses it up.
+    // 2955bq: the same nonce also stands as the line's nonce for the session
+    // proof (`auth_v: 3`, see verifyLineSessionProof) — that one is NOT used
+    // up, because the mux sends a whole wave of joins on one line under it;
+    // a fresh request replaces it.
     if (msg.type === 'auth_challenge_request') {
       ws._authNonce = nodeRandomBytes(18).toString('base64url');
+      ws._lineNonce = ws._authNonce;
       try { ws.send(JSON.stringify({ type: 'auth_challenge', nonce: ws._authNonce })); } catch {}
       return;
     }
@@ -33277,10 +33326,14 @@ wss.on('connection', (ws, req) => {
         // 2955 (D): v2 is bound to this line's nonce and covers the frame key;
         // the nonce is used up by this check, whatever its outcome.
         const authV2 = msg.auth_v === 2;
+        const authV3 = msg.auth_v === 3;
         const nonce = authV2 ? ws._authNonce : null;
         if (authV2) ws._authNonce = null;
         const frameKeyField = typeof msg.frame_key === 'string' ? msg.frame_key : '';
-        if (sig && ts && Number.isFinite(tsNum) && Math.abs(Date.now() - tsNum) <= 5 * 60 * 1000
+        if (authV3) {
+          // 2955bq: identity → session key → this line's nonce + frame key.
+          authOwner = await verifyLineSessionProof(ws, msg, deviceId, 'auth', frameKeyField);
+        } else if (sig && ts && Number.isFinite(tsNum) && Math.abs(Date.now() - tsNum) <= 5 * 60 * 1000
           && (!authV2 || nonce)) {
           const dataToVerify = authV2
             ? `aregoland/ws-auth/v2|${deviceId}|${ts}|${nonce}|${frameKeyField}`
@@ -33299,7 +33352,7 @@ wss.on('connection', (ws, req) => {
             } catch {}
           }
         }
-        if (authOwner && !authV2) noteLegacyWsAuth();
+        if (authOwner && !authV2 && !authV3) noteLegacyWsAuth();
       }
       // 2912v: the line may have closed during the check above — its close
       // handler has run already, and nothing would remove what is written below.

@@ -41,7 +41,7 @@
 import { logDiag } from '@/app/lib/diagnostics';
 import { signalingWsUrl } from '@/app/lib/server-base';
 import { loadIdentity } from '@/app/auth/identity';
-import { getOwnershipProof, resetOwnershipProof } from '@/app/auth/ownership-proof';
+import { getLineProof, resetOwnershipProof } from '@/app/auth/ownership-proof';
 import { IDENTITY_REPROVE_EVENT } from '@/app/lib/identity-proof-state';
 import { isListening, whenListening } from '@/app/lib/listen-latch';
 import { noteLineElsewhere, SIGNALING_LINE_TAKEOVER_EVENT } from '@/app/lib/signaling-line-state';
@@ -544,7 +544,9 @@ export class SignalingMux {
   private sendJoin(roomId: string): void {
     if (this.ws?.readyState !== WebSocket.OPEN) return;
     const ws = this.ws;
-    void getOwnershipProof(loadIdentity()).then((proof) => {
+    // 2955bq: bound to THIS line (its nonce, `getLineProof`). The nonce is
+    // asked once per line; the join wave shares it.
+    void getLineProof(ws, loadIdentity(), 'join').then((proof) => {
       // Zwischen dem Anfordern und dem Senden liegt eine Unterschrift; die
       // Leitung kann in der Zeit gewechselt oder zugegangen sein. Dann NICHT
       // senden — `onopen` des Nachfolgers holt den Join ohnehin nach.
@@ -555,12 +557,7 @@ export class SignalingMux {
           roomId,
           selfId: this.selfId,
           mux: true,
-          ...(proof ? {
-            deviceId: proof.deviceId,
-            publicKeyJwk: proof.publicKeyJwk,
-            signature: proof.signature,
-            timestamp: proof.timestamp,
-          } : {}),
+          ...(proof ?? {}),
         }));
       } catch { /* Socket weg — onopen/reconnect holt es nach */ return; }
       this.awaitJoinAnswer(roomId, ws);
@@ -675,6 +672,8 @@ export class SignalingMux {
 
   private dispatch(msg: any): void {
     if (msg.type === 'pong') { this.notePong(); return; }
+    // 2955bq: the line's nonce — `getLineProof` reads it, no room's business.
+    if (msg.type === 'auth_challenge') return;
 
     // Der Server hat unseren Join bestätigt → Signaling-Leitung steht, Backoff
     // zurück (nicht schon beim TCP-`onopen`, das auch einer Ablehnung vorausgeht).

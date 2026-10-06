@@ -175,7 +175,7 @@ import { migrateFamilyGroupsToNormalGroups } from "@/app/lib/family-group-migrat
 import { SpaceCallManager, type SpaceCallState, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
 import { generateGroupCallSpaceId, buildGroupCallE2EE, cleanupGroupCallKeys, MAX_GROUP_CALL_MEMBERS } from "@/app/lib/group-call";
 import type { GroupCallRingMessage, GroupCallKeyMessage } from "@/app/lib/p2p-manager";
-import { signData } from "@/app/auth/crypto";
+import { getLineProof } from "@/app/auth/ownership-proof";
 import { buildDeliveryIndex, deliveryFanOut } from "@/app/lib/delivery-targets";
 import { base64StringToBlob } from "@/app/lib/file-chunk-store";
 import { deliver, deliveryWakeChannels, openDirectFanout, type DeliveryTarget, type DirectFanout } from "@/app/lib/delivery-pipeline";
@@ -2559,13 +2559,8 @@ export default function App() {
   const groupCallAuthProvider = useCallback(() => {
     const me = identity ?? loadIdentity();
     if (!me) return undefined;
-    return async () => {
-      try {
-        const ts = Date.now().toString();
-        const signature = await signData(getSigningKey(me), me.deviceId + "auth" + ts);
-        return { signature, timestamp: ts, publicKeyJwk: me.publicKeyJwk };
-      } catch { return null; }
-    };
+    // 2955bq: the app's one session proof bound to this call line.
+    return (ws: WebSocket) => getLineProof(ws, me, 'auth').catch(() => null) as Promise<Record<string, unknown> | null>;
   }, [identity]);
 
   // E2EE-Schlüssel P2P an einen Teilnehmer — mit Verbindungsaufbau und kurzem

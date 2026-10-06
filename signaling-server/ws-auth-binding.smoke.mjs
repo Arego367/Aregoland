@@ -16,6 +16,16 @@
 //   6. The challenge is asked, not pushed: a line that never asks gets no
 //      frame from the server before its own first frame.
 //   7. Legacy window: the old `<id>auth<ts>` still proves.
+// 2955bq — the session proof (`auth_v: 3`): the identity signs a session key
+// once (`aregoland/ws-session/v1|id|x|y|ts`), per line the session key signs
+// `aregoland/ws-bind/v1|id|nonce|purpose|frame_key` (one touch for all lines):
+//   8. v3 `auth` on its own line → proven; the same frame on another line →
+//      not proven; frame_key swapped → not proven.
+//   9. One session signature serves two lines (each binds its own nonce).
+//  10. A binding by another session key than the one named → not proven.
+//  11. The Nest's inbox join (daemon buildInboxListenJoin with the line's
+//      nonce) sits in its room; replayed on another line → inbox_listen_refused.
+//  12. An `auth` binding sent as a `join` → refused (the purpose is signed).
 //
 // Lauf: node signaling-server/ws-auth-binding.smoke.mjs
 
@@ -25,7 +35,13 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
 import { WebSocket } from './websocket-client.js';
+import { mkdtempSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import { makeIdentity } from './test-child-identity.mjs';
+import { buildInboxListenJoin, askLineNonce } from '../daemon/nest/account-pairing.js';
+import { loadOrCreateIdentity } from '../daemon/identity.js';
+import { deriveDeviceIdFromJwk as deriveNestDeviceId } from '../daemon/nest/account-crypto.js';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -109,7 +125,26 @@ async function proven(ws, frame) {
   return msg.proven === true;
 }
 
+/** A session proof as the app makes it (`getSessionProof` in ownership-proof.ts). */
+async function sessionOf(ident) {
+  const pair = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const full = await subtle.exportKey('jwk', pair.publicKey);
+  const jwk = { kty: full.kty, crv: full.crv, x: full.x, y: full.y };
+  const timestamp = Date.now().toString();
+  const signature = await sign(ident, `aregoland/ws-session/v1|${ident.id}|${jwk.x}|${jwk.y}|${timestamp}`);
+  return { ident, key: pair.privateKey, jwk, timestamp, signature };
+}
+async function v3Fields(session, nonce, purpose, fk = '') {
+  const raw = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, session.key,
+    new TextEncoder().encode(`aregoland/ws-bind/v1|${session.ident.id}|${nonce}|${purpose}|${fk}`));
+  return {
+    deviceId: session.ident.id, publicKeyJwk: session.ident.jwk, signature: session.signature,
+    timestamp: session.timestamp, auth_v: 3, session_jwk: session.jwk, binding: Buffer.from(raw).toString('base64'),
+  };
+}
+
 let failed = false;
+let nestDir = null;
 try {
   await waitForReady();
   console.log('server ready');
@@ -161,6 +196,83 @@ try {
       '7 legacy <id>auth<ts> still proves (window)');
   }
 
+  // 8) v3 auth.
+  const sess = await sessionOf(me);
+  {
+    const l1 = await openLine();
+    const f1 = { type: 'auth', ...(await v3Fields(sess, await askNonce(l1), 'auth', fk)), frame_key: fk };
+    assertEq(await proven(l1, f1), true, '8a v3 auth on its own line → proven');
+    const l2 = await openLine();
+    await askNonce(l2);
+    assertEq(await proven(l2, f1), false, '8b v3 frame on another line → not proven');
+    const l3 = await openLine();
+    const f3 = { type: 'auth', ...(await v3Fields(sess, await askNonce(l3), 'auth', fk)), frame_key: frameKey() };
+    assertEq(await proven(l3, f3), false, '8c v3 frame_key swapped → not proven');
+  }
+
+  // 9) One session signature, two lines.
+  {
+    const l4 = await openLine();
+    const l5 = await openLine();
+    const [n4, n5] = [await askNonce(l4), await askNonce(l5)];
+    assertEq(await proven(l4, { type: 'auth', ...(await v3Fields(sess, n4, 'auth')) }), true, '9a first line with the session');
+    assertEq(await proven(l5, { type: 'auth', ...(await v3Fields(sess, n5, 'auth')) }), true, '9b second line with the same session');
+  }
+
+  // 10) Binding by a session key other than the one named.
+  {
+    const other = await sessionOf(me);
+    const l6 = await openLine();
+    const nonce = await askNonce(l6);
+    const f = { type: 'auth', ...(await v3Fields(sess, nonce, 'auth')) };
+    const forged = { ...f, binding: (await v3Fields(other, nonce, 'auth')).binding };
+    assertEq(await proven(l6, forged), false, '10 binding by another session key → not proven');
+  }
+
+  // 11) The Nest's inbox join, bound to its line.
+  nestDir = mkdtempSync(join(tmpdir(), 'nest-2955bq-'));
+  const nest = await loadOrCreateIdentity(nestDir);
+  const nestId = await deriveNestDeviceId(nest.publicKeyJwk);
+  const refusedOrJoined = (ws, room) => new Promise((res) => {
+    const t = setTimeout(() => { ws.off('message', on); res('silent'); }, 3000);
+    const on = (m) => {
+      let msg; try { msg = JSON.parse(m.toString()); } catch { return; }
+      if (msg.type === 'inbox_listen_refused' && msg.room === room) { clearTimeout(t); ws.off('message', on); res('refused'); }
+      if (msg.type === 'joined' && msg.room === room) { clearTimeout(t); ws.off('message', on); res('joined'); }
+    };
+    ws.on('message', on);
+  });
+  let nestJoin;
+  {
+    const nl = await openLine();
+    const nonce = await askLineNonce(nl);
+    assertEq(typeof nonce, 'string', '11 the daemon gets its line nonce');
+    nestJoin = await buildInboxListenJoin({ deviceId: nestId, publicKeyJwk: nest.publicKeyJwk, privateKeyJwk: nest.privateKeyJwk, nonce });
+    assertEq(nestJoin.auth_v, 3, '11 the daemon join carries the session proof');
+    const noRefusal = nextFrame(nl, 'inbox_listen_refused', 2500);
+    nl.send(JSON.stringify(nestJoin));
+    assertEq(await noRefusal, null, '11a bound Nest join: no refusal');
+    const nl2 = await openLine();
+    await askLineNonce(nl2);
+    const answer2 = refusedOrJoined(nl2, nestJoin.roomId);
+    nl2.send(JSON.stringify(nestJoin));
+    // A refused proof may still answer `joined` first; wait for the refusal itself.
+    const refusal = await nextFrame(nl2, 'inbox_listen_refused', 3000);
+    await answer2;
+    assertEq(refusal?.room, nestJoin.roomId, '11b same join on another line → inbox_listen_refused');
+  }
+
+  // 12) An auth binding does not pass as a join.
+  {
+    const jl = await openLine();
+    const nonce = await askNonce(jl);
+    const f = await v3Fields(sess, nonce, 'auth');
+    const room = `inbox:${me.id}`;
+    const refusal = nextFrame(jl, 'inbox_listen_refused', 3000);
+    jl.send(JSON.stringify({ type: 'join', roomId: room, ...f }));
+    assertEq((await refusal)?.room, room, '12 auth-purpose binding as join → refused');
+  }
+
   console.log('\nALL PASS');
 } catch (e) {
   failed = true;
@@ -168,6 +280,7 @@ try {
   for (const l of childOutput.slice(-20)) console.error(l.trimEnd());
 } finally {
   for (const ws of lines) { try { ws.close(); } catch {} }
+  if (nestDir) { try { rmSync(nestDir, { recursive: true, force: true }); } catch {} }
   child.kill('SIGTERM');
   await new Promise((r) => setTimeout(r, 200));
   process.exit(failed ? 1 : 0);

@@ -195,6 +195,7 @@ import { spaceEventAllowed, getRoomFloatingSettings } from "@/app/lib/menschen-r
 import { markChannelRead, seedChannelRead, channelHasUnseen, countUnseenChannels, noteChannelGap, channelHasGap } from "@/app/lib/space-chat-unread";
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
 import { signData, isDeviceId } from "@/app/auth/crypto";
+import { getLineProof } from "@/app/auth/ownership-proof";
 import { resolveSenderDisplayName, resolveMemberName, ownDisplayName, ownKnownDisplayName, ownShareableName, resolvePeerLabel, resolvePeerName } from "@/app/lib/app-helpers";
 import SpaceCloudTab from "./SpaceCloudTab";
 import SpaceDownloadsTab from "./SpaceDownloadsTab";
@@ -3287,21 +3288,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   }, [identity]);
 
   // 202g: Eigentums-Nachweis-Provider für die Call-WS-auth. Der Manager ruft ihn
-  // pro Socket-Öffnung (auch beim Reconnect), damit der ±5-min-Zeitstempel frisch
-  // ist. Signatur über `<id>auth<ts>` — identisch zum allgemeinen WS-auth-Pfad
-  // (use-inbox-listener); der Server akzeptiert die ID dann als bewiesen und
-  // lässt sie durch das Mitglieds-Gate.
+  // pro Socket-Öffnung (auch beim Reconnect). 2955bq: the app's one session
+  // proof bound to this call line (`getLineProof`) — before, every call line
+  // signed `<id>auth<ts>` itself, a touch per call on a passkey account.
   const buildCallAuthProvider = useCallback(() => {
     if (!identity) return undefined;
-    return async () => {
-      try {
-        const ts = Date.now().toString();
-        const signature = await signData(getSigningKey(identity), identity.deviceId + "auth" + ts);
-        return { signature, timestamp: ts, publicKeyJwk: identity.publicKeyJwk };
-      } catch {
-        return null;
-      }
-    };
+    return (ws: WebSocket) => getLineProof(ws, identity, 'auth').catch(() => null) as Promise<Record<string, unknown> | null>;
   }, [identity]);
 
   const handleJoinSpaceCall = useCallback(async (mediaType: CallMediaType) => {

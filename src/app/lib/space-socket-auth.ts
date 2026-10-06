@@ -33,7 +33,7 @@
  */
 
 import type { UserIdentity } from '@/app/auth/identity';
-import { getOwnershipProof, resetOwnershipProof } from '@/app/auth/ownership-proof';
+import { getLineProof, resetOwnershipProof } from '@/app/auth/ownership-proof';
 import { setSessionToken } from '@/app/auth/session-token';
 
 // Der zwischengespeicherte Eigentums-Nachweis liegt seit 1378 in
@@ -52,15 +52,13 @@ import { setSessionToken } from '@/app/auth/session-token';
  */
 const AUTH_TIMEOUT_MS = 20_000;
 
-async function buildAuthFrame(identity: UserIdentity): Promise<Record<string, unknown> | null> {
-  const proof = await getOwnershipProof(identity);
+// 2955bq: the proof is bound to THIS line (its nonce, `getLineProof`).
+async function buildAuthFrame(ws: WebSocket, identity: UserIdentity): Promise<Record<string, unknown> | null> {
+  const proof = await getLineProof(ws, identity, 'auth');
   if (!proof) return null;
   return {
     type: 'auth',
-    deviceId: proof.deviceId,
-    publicKeyJwk: proof.publicKeyJwk,
-    signature: proof.signature,
-    timestamp: proof.timestamp,
+    ...proof,
     // Die Haus-Leitung beobachtet niemanden und meldet keine Anwesenheit —
     // sie will nur in ihren Raum. `hideOnlineStatus` bleibt darum aus dem
     // Rahmen: es ist eine Einstellung des Menschen, die die Inbox-Verbindung
@@ -112,9 +110,8 @@ export function attachSpaceSocketAuth(
 
   const frist = setTimeout(() => { if (!ready) zumachen(); }, AUTH_TIMEOUT_MS);
 
-  const framePromise = buildAuthFrame(identity);
   const sendAuth = () => {
-    void framePromise.then((frame) => {
+    void buildAuthFrame(ws, identity).then((frame) => {
       if (!frame) { clearTimeout(frist); zumachen(); return; }
       if (ws.readyState !== WebSocket.OPEN) return;
       ws.send(JSON.stringify(frame));
@@ -126,6 +123,8 @@ export function attachSpaceSocketAuth(
   return (data: unknown): boolean => {
     const msg = data as { type?: string; proven?: unknown; session_token?: unknown } | null;
     if (!msg || typeof msg.type !== 'string') return false;
+    // 2955bq: the line's nonce — read by `getLineProof`, nothing for the caller.
+    if (msg.type === 'auth_challenge') return true;
     if (msg.type === 'auth_ok') {
       clearTimeout(frist);
       // `auth_ok` heißt NICHT „Nachweis angenommen".

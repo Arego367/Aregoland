@@ -129,11 +129,57 @@ async function registerNestRendezvous({ serverUrl, deviceId, publicKeyJwk, info,
  * Bei jedem (Wieder-)Verbinden frisch unterschrieben: der Server nimmt den
  * Zeitstempel nur ±5 Minuten an, das Warten auf den Besitzer dauert länger.
  * `now` gibt es nur für den Prüflauf (abgelaufener Nachweis).
+ *
+ * 2955bq: with `nonce` (the nonce THIS line was given, `auth_challenge`) the
+ * proof is bound to the line, as in the app: the node's key names a fresh
+ * session key (`aregoland/ws-session/v1|…`), the session key signs the nonce
+ * (`aregoland/ws-bind/v1|<id>|<nonce>|join|`), `auth_v: 3`. A captured frame
+ * then proves nothing on another line. Without `nonce` the old form
+ * `<id>auth<ts>` — the server takes it only for a short window.
  */
-export async function buildInboxListenJoin({ deviceId, publicKeyJwk, privateKeyJwk, now = Date.now() }) {
+export async function buildInboxListenJoin({ deviceId, publicKeyJwk, privateKeyJwk, nonce = null, now = Date.now() }) {
   const timestamp = String(now);
-  const signature = await signWithKey(await importPrivateKey(privateKeyJwk), `${deviceId}auth${timestamp}`);
-  return { type: 'join', roomId: `inbox:${deviceId}`, deviceId, publicKeyJwk, signature, timestamp };
+  const identityKey = await importPrivateKey(privateKeyJwk);
+  const frame = { type: 'join', roomId: `inbox:${deviceId}`, deviceId, publicKeyJwk, timestamp };
+  if (!nonce) {
+    return { ...frame, signature: await signWithKey(identityKey, `${deviceId}auth${timestamp}`) };
+  }
+  const { subtle } = globalThis.crypto;
+  const pair = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const full = await subtle.exportKey('jwk', pair.publicKey);
+  const sessionJwk = { kty: full.kty, crv: full.crv, x: full.x, y: full.y };
+  const signature = await signWithKey(identityKey,
+    `aregoland/ws-session/v1|${deviceId}|${sessionJwk.x}|${sessionJwk.y}|${timestamp}`);
+  const bindingRaw = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, pair.privateKey,
+    new TextEncoder().encode(`aregoland/ws-bind/v1|${deviceId}|${nonce}|join|`));
+  return { ...frame, signature, auth_v: 3, session_jwk: sessionJwk, binding: Buffer.from(bindingRaw).toString('base64') };
+}
+
+/**
+ * 2955bq: ask the server for this line's nonce. null when it does not answer
+ * within `timeoutMs` (an older server) — then the join goes out in the old form.
+ */
+export function askLineNonce(ws, timeoutMs = 3_000) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      try { ws.off('message', onMessage); } catch {}
+      resolve(v);
+    };
+    const onMessage = (raw) => {
+      let msg;
+      try { msg = JSON.parse(raw.toString()); } catch { return; }
+      if (msg?.type === 'auth_challenge' && typeof msg.nonce === 'string' && msg.nonce && msg.nonce.length <= 64) finish(msg.nonce);
+    };
+    const timer = setTimeout(() => finish(null), timeoutMs);
+    try {
+      ws.on('message', onMessage);
+      ws.send(JSON.stringify({ type: 'auth_challenge_request' }));
+    } catch { finish(null); }
+  });
 }
 
 /**
@@ -159,7 +205,8 @@ function waitForAnchor({ wsUrl, deviceId, publicKeyJwk, privateKeyJwk, reconnect
         const opened = ws;
         let joinFrame;
         try {
-          joinFrame = await buildInboxListenJoin({ deviceId, publicKeyJwk, privateKeyJwk });
+          const nonce = await askLineNonce(opened);
+          joinFrame = await buildInboxListenJoin({ deviceId, publicKeyJwk, privateKeyJwk, nonce });
         } catch (err) {
           // Ohne Nachweis kommt der Anker nie an — sagen, statt still zu warten.
           log(`[nest-pairing] Nachweis konnte nicht unterschrieben werden: ${err.message} — neuer Versuch …`);

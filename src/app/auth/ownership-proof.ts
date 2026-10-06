@@ -26,7 +26,7 @@
  */
 
 import type { UserIdentity } from '@/app/auth/identity';
-import { getSigningKey, requiresTouchToSign } from '@/app/auth/identity';
+import { getSigningKey } from '@/app/auth/identity';
 import { signData } from '@/app/auth/crypto';
 
 export interface OwnershipProof {
@@ -107,37 +107,125 @@ export async function getOwnershipProof(identity: UserIdentity | null): Promise<
 export function resetOwnershipProof(): void {
   cached = null;
   inFlight = null;
+  // 2955bq: the session proof goes with it (same reasons).
+  sessionCached = null;
+  sessionInFlight = null;
+  sessionGeneration++;
 }
 
-/** 2955 (D): how long the inbox line waits for the server's nonce. */
-const AUTH_CHALLENGE_WAIT_MS = 3_000;
+// ── 2955bq: the proof bound to ONE line ─────────────────────────────────────
+//
+// The proof above (`<id>auth<ts>`) is not bound to a connection: seen once, it
+// could be replayed on another line for five minutes, and the `frame_key`
+// beside it was unsigned. Signing a fresh proof per line would be a touch per
+// line for a WebAuthn or keystore identity. So two steps:
+//  1. The identity signs a session key ONCE (cached like the proof above, four
+//     minutes): `aregoland/ws-session/v1|<id>|<x>|<y>|<ts>`. The session key is
+//     a fresh software key pair of this app run; its private part is not
+//     extractable and never leaves the device.
+//  2. Per line the app asks the server for a nonce (`auth_challenge_request` →
+//     `auth_challenge`) and the session key signs it, silently:
+//     `aregoland/ws-bind/v1|<id>|<nonce>|<purpose>|<frame_key>`.
+// The server checks both (`verifyLineSessionProof` in server.js). A captured
+// frame carries its own line's nonce and proves nothing on another line.
 
-/** The proof fields of a WS `auth` frame. */
-export interface WsAuthProof {
+/** How long a line waits for the server's nonce before it falls back. */
+const LINE_NONCE_WAIT_MS = 3_000;
+
+/** What a line is bound for: the login of a line or a room join on it. */
+export type LinePurpose = 'auth' | 'join';
+
+/** The proof fields an `auth` or `join` frame carries. */
+export interface LineProofFields {
+  deviceId: string;
+  publicKeyJwk: unknown;
   signature: string;
   timestamp: string;
-  /** 2 = bound to this line's nonce and the frame key (see below). */
+  /** 3 = session proof bound to this line (see above); absent = legacy. */
   auth_v?: number;
+  session_jwk?: JsonWebKey;
+  binding?: string;
 }
 
+interface SessionProof {
+  deviceId: string;
+  publicKeyJwk: unknown;
+  /** Identity signature over the ws-session string. */
+  signature: string;
+  timestamp: string;
+  sessionJwk: JsonWebKey;
+  sessionKey: CryptoKey;
+}
+
+let sessionKeyPair: Promise<{ key: CryptoKey; jwk: JsonWebKey }> | null = null;
+/** The session key of this app run — made once, kept in memory only. */
+function sessionKeyOfThisRun(): Promise<{ key: CryptoKey; jwk: JsonWebKey }> {
+  if (!sessionKeyPair) {
+    const made = (async () => {
+      const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
+      const full = await crypto.subtle.exportKey('jwk', pair.publicKey);
+      return { key: pair.privateKey, jwk: { kty: full.kty, crv: full.crv, x: full.x, y: full.y } };
+    })();
+    sessionKeyPair = made;
+    made.catch(() => { if (sessionKeyPair === made) sessionKeyPair = null; });
+  }
+  return sessionKeyPair;
+}
+
+let sessionCached: SessionProof | null = null;
+let sessionInFlight: { deviceId: string; run: Promise<SessionProof | null> } | null = null;
+let sessionGeneration = 0;
+
+/** The identity's signature over this run's session key — cached, one touch per four minutes. */
+async function getSessionProof(identity: UserIdentity): Promise<SessionProof | null> {
+  const fresh = sessionCached && sessionCached.deviceId === identity.deviceId
+    && Math.abs(Date.now() - Number(sessionCached.timestamp)) <= PROOF_MAX_AGE_MS;
+  if (fresh) return sessionCached;
+  if (sessionInFlight && sessionInFlight.deviceId === identity.deviceId) return sessionInFlight.run;
+  const myGeneration = sessionGeneration;
+  const deviceId = identity.deviceId;
+  const entry: { deviceId: string; run: Promise<SessionProof | null> } = { deviceId, run: Promise.resolve(null) };
+  entry.run = (async () => {
+    try {
+      const session = await sessionKeyOfThisRun();
+      const timestamp = Date.now().toString();
+      const signature = await signData(getSigningKey(identity),
+        `aregoland/ws-session/v1|${deviceId}|${session.jwk.x}|${session.jwk.y}|${timestamp}`);
+      const proof: SessionProof = {
+        deviceId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp,
+        sessionJwk: session.jwk, sessionKey: session.key,
+      };
+      if (myGeneration === sessionGeneration) sessionCached = proof;
+      return proof;
+    } catch (err) {
+      console.warn('[ownership-proof] session key could not be signed', err);
+      return null;
+    } finally {
+      if (sessionInFlight === entry) sessionInFlight = null;
+    }
+  })();
+  // Already settled (failed before the first await)? Then `finally` has run.
+  sessionInFlight = entry;
+  void entry.run.then(() => { if (sessionInFlight === entry) sessionInFlight = null; });
+  return entry.run;
+}
+
+const lineNonces = new WeakMap<WebSocket, Promise<string | null>>();
+
 /**
- * Asks the server for this line's nonce (`auth_challenge_request` →
- * `auth_challenge`). null after AUTH_CHALLENGE_WAIT_MS (a server that does not
- * know the challenge yet) or when the line closes.
+ * The nonce the server issued for THIS line — asked once per line
+ * (`auth_challenge_request`), then from memory. null when the line is not
+ * open, closes, or the server does not answer within LINE_NONCE_WAIT_MS (a
+ * server or stand-in that does not know the challenge); then asked again next
+ * time. Heard with `addEventListener`: the lines keep their own `onmessage`,
+ * which ignores the `auth_challenge` frame.
  */
-function requestAuthChallenge(ws: WebSocket): Promise<string | null> {
-  return new Promise((resolve) => {
+function lineNonce(ws: WebSocket): Promise<string | null> {
+  const known = lineNonces.get(ws);
+  if (known) return known;
+  const asked = new Promise<string | null>((resolve) => {
     let done = false;
-    const finish = (nonce: string | null) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      try {
-        ws.removeEventListener('message', onMessage);
-        ws.removeEventListener('close', onClose);
-      } catch { /* a line without listeners */ }
-      resolve(nonce);
-    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const onMessage = (e: MessageEvent) => {
       if (typeof e.data !== 'string' || !e.data.includes('auth_challenge')) return;
       try {
@@ -147,49 +235,74 @@ function requestAuthChallenge(ws: WebSocket): Promise<string | null> {
       } catch { /* not ours */ }
     };
     const onClose = () => finish(null);
-    const timer = setTimeout(() => finish(null), AUTH_CHALLENGE_WAIT_MS);
+    function finish(nonce: string | null) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      try {
+        ws.removeEventListener('message', onMessage);
+        ws.removeEventListener('close', onClose);
+      } catch { /* a line without listeners */ }
+      resolve(nonce);
+    }
     // Any failure here (a line without listeners, a closed line) ends in null:
-    // the caller then sends the legacy proof instead of no `auth` at all.
+    // the caller then sends the legacy proof instead of none at all.
     try {
+      if (ws.readyState !== WebSocket.OPEN) { finish(null); return; }
+      timer = setTimeout(() => finish(null), LINE_NONCE_WAIT_MS);
       ws.addEventListener('message', onMessage);
       ws.addEventListener('close', onClose);
       ws.send(JSON.stringify({ type: 'auth_challenge_request' }));
     } catch { finish(null); }
   });
+  lineNonces.set(ws, asked);
+  void asked.then((n) => { if (!n && lineNonces.get(ws) === asked) lineNonces.delete(ws); });
+  return asked;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
 }
 
 /**
- * 2955 (D, design of 2943): the proof for the `auth` of ONE line. The cached
- * proof above (`<id>auth<ts>`) is not bound to a connection — seen once, it
- * could be replayed on another line for minutes, and the `frame_key` beside it
- * was not signed. This one signs
- * `aregoland/ws-auth/v2|<id>|<ts>|<nonce>|<frame_key>` with the nonce the
- * server issued for this line.
- *
- * Not for a key that needs a touch per signature (`requiresTouchToSign`): a
- * fresh signature per line would be a fingerprint prompt on every reconnect.
- * Such an identity — and any line where the challenge does not come (older
- * server) or signing fails — sends the cached legacy proof, which the server
- * still accepts.
+ * The proof for an `auth` or `join` frame on `ws`, bound to that line (see
+ * above). Without a nonce from the server (an older server, a stand-in) the
+ * legacy proof goes out — the server still accepts it for a short window
+ * (2955bs drops it). null when nothing could be signed (touch cancelled, no
+ * key); the caller treats it as a missing proof, as before.
  */
-export async function getLineAuthProof(
+export async function getLineProof(
   ws: WebSocket,
   identity: UserIdentity | null,
-  frameKeyHex: string,
-): Promise<WsAuthProof | null> {
-  if (identity?.deviceId && !requiresTouchToSign(identity)) {
-    const nonce = await requestAuthChallenge(ws);
-    if (nonce) {
-      try {
-        const timestamp = Date.now().toString();
-        const signature = await signData(getSigningKey(identity),
-          `aregoland/ws-auth/v2|${identity.deviceId}|${timestamp}|${nonce}|${frameKeyHex}`);
-        return { signature, timestamp, auth_v: 2 };
-      } catch (err) {
-        console.warn('[ownership-proof] line-bound auth proof could not be signed', err);
-      }
+  purpose: LinePurpose,
+  frameKeyHex = '',
+): Promise<LineProofFields | null> {
+  if (!identity?.deviceId) return null;
+  const nonce = await lineNonce(ws);
+  if (nonce) {
+    const session = await getSessionProof(identity);
+    if (!session) return null;
+    try {
+      const data = `aregoland/ws-bind/v1|${session.deviceId}|${nonce}|${purpose}|${frameKeyHex}`;
+      const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, session.sessionKey, new TextEncoder().encode(data));
+      return {
+        deviceId: session.deviceId,
+        publicKeyJwk: session.publicKeyJwk,
+        signature: session.signature,
+        timestamp: session.timestamp,
+        auth_v: 3,
+        session_jwk: session.sessionJwk,
+        binding: bytesToBase64(new Uint8Array(sig)),
+      };
+    } catch (err) {
+      console.warn('[ownership-proof] line binding could not be signed', err);
+      return null;
     }
   }
-  const ownership = await getOwnershipProof(identity);
-  return ownership ? { signature: ownership.signature, timestamp: ownership.timestamp } : null;
+  const legacy = await getOwnershipProof(identity);
+  return legacy
+    ? { deviceId: legacy.deviceId, publicKeyJwk: legacy.publicKeyJwk, signature: legacy.signature, timestamp: legacy.timestamp }
+    : null;
 }

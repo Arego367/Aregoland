@@ -121,17 +121,17 @@ export interface SpaceCallE2EE {
  * 202g: Eigentums-Nachweis für den Call-WS-auth. Der Server gated den space-call-
  * Join auf die Mitglieder-Allowlist (`CALL_ACL_CHANNEL`); damit das Gate nicht
  * durch Angabe einer fremden Mitglieds-ID umgangen werden kann, muss die WS-auth
- * den Besitz der ID per Signatur (`<id>auth<ts>`) belegen (`session.auth_owner`).
- * Wird pro Socket-Öffnung frisch geholt (auch beim Reconnect, da der ±5-min-
- * Zeitstempel sonst veraltet). Liefert der Provider null (Signieren abgebrochen),
- * meldet sich der Client unsigniert an — der Join scheitert dann am Gate, sobald
- * eine Allowlist publiziert ist.
+ * den Besitz der ID belegen (`session.auth_owner`). Wird pro Socket-Öffnung
+ * frisch geholt (auch beim Reconnect). Liefert der Provider null (Signieren
+ * abgebrochen), meldet sich der Client unsigniert an — der Join scheitert dann
+ * am Gate, sobald eine Allowlist publiziert ist.
+ *
+ * 2955bq: the provider gets the line and binds the proof to it
+ * (`getLineProof(ws, identity, 'auth')`): the app's one session proof — one
+ * touch for all lines instead of one per call line — plus this line's nonce.
  */
-export interface CallAuthProof {
-  signature: string;
-  timestamp: string;
-  publicKeyJwk?: JsonWebKey;
-}
+export type CallAuthProof = Record<string, unknown>;
+export type CallAuthProvider = (ws: WebSocket) => Promise<CallAuthProof | null>;
 
 /**
  * 1197: Ein Anruf-Fehler ist eine KENNUNG, kein Satz. Vorher schickte der Server
@@ -287,7 +287,7 @@ export class SpaceCallManager {
   private sdpChains = new Map<string, Promise<void>>();
 
   // 202g: liefert den Eigentums-Nachweis für die Call-WS-auth (Mitglieds-Gate).
-  private authProvider: (() => Promise<CallAuthProof | null>) | null = null;
+  private authProvider: CallAuthProvider | null = null;
 
   // Screen Sharing
   private screenStream: MediaStream | null = null;
@@ -464,7 +464,7 @@ export class SpaceCallManager {
     deviceId: string,
     mediaType: CallMediaType,
     e2ee?: SpaceCallE2EE,
-    authProvider?: () => Promise<CallAuthProof | null>,
+    authProvider?: CallAuthProvider,
     opts?: { allowedDeviceIds?: string[] },
   ): Promise<void> {
     if (this.state !== 'idle') {
@@ -546,7 +546,7 @@ export class SpaceCallManager {
       // auth packen, damit der Server-seitige Mitglieds-Gate die ID als bewiesen
       // akzeptiert. Schlägt das Signieren fehl, melden wir uns unsigniert an.
       let proof: CallAuthProof | null = null;
-      try { proof = this.authProvider ? await this.authProvider() : null; } catch { proof = null; }
+      try { proof = this.authProvider ? await this.authProvider(ws) : null; } catch { proof = null; }
       if (ws.readyState !== ws.OPEN) return;
       ws.send(JSON.stringify({ type: 'auth', deviceId: this.myDeviceId, ...(proof ?? {}) }));
     };
@@ -554,6 +554,8 @@ export class SpaceCallManager {
     ws.onmessage = (ev) => {
       let msg: any;
       try { msg = JSON.parse(ev.data); } catch { return; }
+      // 2955bq: the line's nonce — `getLineProof` reads it.
+      if (msg?.type === 'auth_challenge') return;
 
       // 202g: Session steht — jetzt erst dem Call-Raum beitreten.
       if (msg.type === 'auth_ok') {
