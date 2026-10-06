@@ -60,16 +60,39 @@ export type ProofMissingCause = "touch" | "other";
  */
 const REPROOF_MAX_MS = 75_000;
 
+/**
+ * So lange steht „Wird geprüft …" mindestens (2998j). Eine Ablehnung kommt in
+ * ~150 ms zurück; so kurz gesehen wirkt der Knopf wieder tot. Gelingt der
+ * Nachweis, verschwindet der Hinweis sofort — warten lässt nur das Nein.
+ */
+const REPROOF_MIN_VISIBLE_MS = 1_500;
+
 let proofMissing = false;
 let cause: ProofMissingCause = "touch";
 let reproofRunning = false;
 let reproofTimer: ReturnType<typeof setTimeout> | null = null;
+let reproofStartedAt = 0;
+/** Der letzte Anlauf endete ohne Nachweis — der Hinweis sagt es dazu (2998j). */
+let reproofFailed = false;
 
 function endReproof(): boolean {
   if (reproofTimer) { clearTimeout(reproofTimer); reproofTimer = null; }
   if (!reproofRunning) return false;
   reproofRunning = false;
   return true;
+}
+
+/** Den laufenden Anlauf als gescheitert beenden, frühestens nach der Mindestzeit. */
+function failReproofVisibly(): void {
+  if (reproofTimer) { clearTimeout(reproofTimer); reproofTimer = null; }
+  const wait = reproofStartedAt + REPROOF_MIN_VISIBLE_MS - Date.now();
+  const finish = () => {
+    if (!endReproof()) return;
+    reproofFailed = proofMissing;
+    notifyChanged();
+  };
+  if (wait > 0) reproofTimer = setTimeout(finish, wait);
+  else finish();
 }
 
 function notifyChanged(): void {
@@ -86,11 +109,25 @@ function notifyChanged(): void {
  */
 export function noteAuthProven(proven: boolean, missingCause: ProofMissingCause = "touch"): void {
   const next = !proven;
+  if (next && reproofRunning) {
+    // Still refused: state now, the running label stays its minimum time.
+    proofMissing = true;
+    cause = missingCause;
+    failReproofVisibly();
+    notifyChanged();
+    return;
+  }
   const ended = endReproof();
+  if (!next) reproofFailed = false;
   if (next === proofMissing && (!next || missingCause === cause) && !ended) return;
   proofMissing = next;
   cause = missingCause;
   notifyChanged();
+}
+
+/** Endete der letzte Anlauf aus „Jetzt ausweisen" ohne Nachweis? */
+export function didIdentityReproofFail(): boolean {
+  return reproofFailed;
 }
 
 /** Warum der Nachweis fehlt — nur sinnvoll, solange `isIdentityProofMissing()`. */
@@ -114,7 +151,9 @@ export function isIdentityProofMissing(): boolean {
  */
 export function resetIdentityProofState(): void {
   const ended = endReproof();
-  if (!proofMissing && !ended) return;
+  const failed = reproofFailed;
+  reproofFailed = false;
+  if (!proofMissing && !ended && !failed) return;
   proofMissing = false;
   cause = "touch";
   notifyChanged();
@@ -128,7 +167,9 @@ export function resetIdentityProofState(): void {
 export function requestIdentityReproof(): void {
   if (reproofRunning) return;
   reproofRunning = true;
-  reproofTimer = setTimeout(() => { if (endReproof()) notifyChanged(); }, REPROOF_MAX_MS);
+  reproofFailed = false;
+  reproofStartedAt = Date.now();
+  reproofTimer = setTimeout(failReproofVisibly, REPROOF_MAX_MS);
   notifyChanged();
   try { window.dispatchEvent(new Event(IDENTITY_REPROVE_EVENT)); } catch { /* SSR/Tests */ }
 }

@@ -6,6 +6,7 @@ import { BannerEntry } from "./BannerRow";
 import LiveRegion from "./LiveRegion";
 import {
   IDENTITY_PROOF_EVENT,
+  didIdentityReproofFail,
   identityProofMissingCause,
   isIdentityProofMissing,
   isIdentityReproofRunning,
@@ -38,7 +39,9 @@ import {
  * hat das Gerät unterschrieben und der Server abgelehnt — oder braucht es gar
  * kein Antippen —, sagt er das und nennt, was der Mensch prüfen kann, statt zu
  * einer Bestätigung aufzufordern, die nichts ändert. Nach dem Tippen zeigt der
- * Knopf, dass geprüft wird, bis die Antwort da ist — kein toter Knopf (P14).
+ * Knopf, dass geprüft wird, bis die Antwort da ist — kein toter Knopf (P14) —,
+ * mindestens 1,5 s lang, und ein gescheiterter Anlauf wird vorn im Text
+ * gesagt (2998j: eine Ablehnung kam in ~150 ms und war sonst nicht zu sehen).
  *
  * EAA: `role="status"`/`aria-live="polite"` (ein stehender Zustand, keine
  * Meldung über etwas gerade Geschehenes), Icon dekorativ, Knopf per
@@ -49,12 +52,14 @@ export default function ProofMissingBanner() {
   const [missing, setMissing] = useState(() => isIdentityProofMissing());
   const [cause, setCause] = useState(() => identityProofMissingCause());
   const [running, setRunning] = useState(() => isIdentityReproofRunning());
+  const [failed, setFailed] = useState(() => didIdentityReproofFail());
 
   useEffect(() => {
     const handler = () => {
       setMissing(isIdentityProofMissing());
       setCause(identityProofMissingCause());
       setRunning(isIdentityReproofRunning());
+      setFailed(didIdentityReproofFail());
     };
     window.addEventListener(IDENTITY_PROOF_EVENT, handler);
     return () => window.removeEventListener(IDENTITY_PROOF_EVENT, handler);
@@ -76,7 +81,10 @@ export default function ProofMissingBanner() {
           tone="warning"
           icon={<ShieldAlert size={20} aria-hidden="true" />}
           title={t("settings.proofMissingTitle")}
-          description={t(cause === "touch" ? "settings.proofMissingDesc" : "settings.proofMissingRefusedDesc")}
+          // 2998j: after a retry that ended without proof the notice says so
+          // first — otherwise it looks exactly as before the tap.
+          description={(failed ? `${t("settings.proofMissingRetryFailed")} ` : "")
+            + t(cause === "touch" ? "settings.proofMissingDesc" : "settings.proofMissingRefusedDesc")}
           actions={
             <Button size="sm" variant="secondary" onClick={requestIdentityReproof} disabled={running}>
               {running
