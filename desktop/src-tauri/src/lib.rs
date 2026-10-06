@@ -325,8 +325,8 @@ fn total_timeout_for(body_len: usize) -> std::time::Duration {
 // protect: this machine itself (loopback, `localhost` — the single-instance
 // port, local daemons) and link-local addresses (169.254.0.0/16 incl. cloud
 // metadata, fe80::/10), plus unspecified/broadcast/multicast. Only http(s).
-// Every redirect hop is checked the same way. Limit: a DNS name that RESOLVES
-// to a loopback address is not caught here (only literal hosts and names).
+// Every redirect hop is checked the same way. A DNS name that RESOLVES to such
+// an address is caught by `GuardedResolver` below (2941ca).
 fn native_http_ip_refused(ip: std::net::IpAddr) -> bool {
     match ip {
         std::net::IpAddr::V4(v4) => {
@@ -372,6 +372,63 @@ fn check_native_http_target(url: &reqwest::Url) -> Result<(), String> {
     Ok(())
 }
 
+// 2941ca: the names, after resolving. The check above sees only what stands in
+// the URL; `nas.example.org` pointing at 127.0.0.1 passed it. This resolver is
+// the one reqwest uses for EVERY connection of the native client — the first
+// request and each redirect hop — so the address it connects to is the address
+// that was checked (no second lookup in between that could answer differently).
+// One refused address in the answer refuses the name: a name that resolves to a
+// public AND a local address is the rebinding trick, not a real storage host.
+fn resolved_addrs_refused(addrs: &[std::net::SocketAddr]) -> bool {
+    addrs.iter().any(|a| native_http_ip_refused(a.ip()))
+}
+
+type ResolveError = Box<dyn std::error::Error + Send + Sync>;
+
+async fn guarded_lookup(host: String) -> Result<reqwest::dns::Addrs, ResolveError> {
+    let lookup_host = host.clone();
+    let looked_up = tauri::async_runtime::spawn_blocking(move || {
+        use std::net::ToSocketAddrs;
+        (lookup_host.as_str(), 0u16)
+            .to_socket_addrs()
+            .map(|it| it.collect::<Vec<std::net::SocketAddr>>())
+    })
+    .await;
+    let addrs: Vec<std::net::SocketAddr> = match looked_up {
+        Ok(Ok(list)) => list,
+        Ok(Err(err)) => return Err(ResolveError::from(err)),
+        Err(err) => return Err(ResolveError::from(format!("dns_lookup: {err}"))),
+    };
+    if addrs.is_empty() {
+        return Err(ResolveError::from(format!("dns_lookup: no address for {host}")));
+    }
+    if resolved_addrs_refused(&addrs) {
+        return Err(ResolveError::from(format!(
+            "target_not_allowed: {host} resolves to a local address"
+        )));
+    }
+    let iter: reqwest::dns::Addrs = Box::new(addrs.into_iter());
+    Ok(iter)
+}
+
+struct GuardedResolver;
+
+impl reqwest::dns::Resolve for GuardedResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        Box::pin(guarded_lookup(name.as_str().to_string()))
+    }
+}
+
+/// 2941ca: largest response the native door hands to the web side. Large files
+/// travel in chunks of at most 64 MiB (`cloud-backup-chunks.ts`); a whole older
+/// file still fits. Without a cap an endpoint could stream until memory ran out
+/// — and the body is held twice (bytes, then base64 for the IPC).
+const HTTP_RESPONSE_MAX_BYTES: u64 = 256 * 1024 * 1024;
+
+fn response_too_large(so_far: u64, next: u64) -> bool {
+    so_far.saturating_add(next) > HTTP_RESPONSE_MAX_BYTES
+}
+
 #[tauri::command]
 async fn native_http_request(request: NativeHttpRequest) -> Result<NativeHttpResponse, String> {
     let url = check_http_url(&request.url)?;
@@ -395,6 +452,7 @@ async fn native_http_request(request: NativeHttpRequest) -> Result<NativeHttpRes
     };
 
     let client = reqwest::Client::builder()
+        .dns_resolver(std::sync::Arc::new(GuardedResolver))
         .connect_timeout(std::time::Duration::from_secs(HTTP_CONNECT_TIMEOUT_SECS))
         .read_timeout(std::time::Duration::from_secs(HTTP_READ_TIMEOUT_SECS))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
@@ -418,7 +476,7 @@ async fn native_http_request(request: NativeHttpRequest) -> Result<NativeHttpRes
     // Ein Transport-Fehler (Anbieter nie erreicht) wird als Err zurückgegeben —
     // die Web-Seite meldet das wie einen Netz-/CORS-Fehler. HTTP-Status-Fehler
     // (4xx/5xx) kommen MIT Antwort normal zurück (status im Ergebnis).
-    let response = builder
+    let mut response = builder
         .send()
         .await
         .map_err(|err| format!("request_failed: {err}"))?;
@@ -430,10 +488,24 @@ async fn native_http_request(request: NativeHttpRequest) -> Result<NativeHttpRes
             headers.insert(name.as_str().to_string(), v.to_string());
         }
     }
-    let bytes = response
-        .bytes()
+    // 2941ca: read in pieces and stop at the cap — a stated length that is
+    // already too large ends it before the first byte.
+    if let Some(len) = response.content_length() {
+        if response_too_large(0, len) {
+            return Err(format!("response_too_large: {len} bytes"));
+        }
+    }
+    let mut bytes: Vec<u8> = Vec::new();
+    while let Some(piece) = response
+        .chunk()
         .await
-        .map_err(|err| format!("read_body: {err}"))?;
+        .map_err(|err| format!("read_body: {err}"))?
+    {
+        if response_too_large(bytes.len() as u64, piece.len() as u64) {
+            return Err("response_too_large".to_string());
+        }
+        bytes.extend_from_slice(&piece);
+    }
     let body_b64 = b64::encode(&bytes);
 
     Ok(NativeHttpResponse {
@@ -942,6 +1014,33 @@ mod tests {
         // A NAS on the LAN (WebDAV / MinIO) stays reachable.
         assert!(target("http://192.168.1.20:9000/bucket/key").is_ok());
         assert!(target("https://10.0.0.5/remote.php/dav/files/u/x").is_ok());
+    }
+
+    // 2941ca: a NAME that resolves to this machine or link-local is refused;
+    // any one refused address refuses the whole answer.
+    use super::{resolved_addrs_refused, response_too_large, HTTP_RESPONSE_MAX_BYTES};
+
+    fn addrs(list: &[&str]) -> Vec<std::net::SocketAddr> {
+        list.iter().map(|a| a.parse().unwrap()).collect()
+    }
+
+    #[test]
+    fn native_http_refuses_names_resolving_to_this_machine() {
+        assert!(!resolved_addrs_refused(&addrs(&["203.0.113.7:0", "192.168.1.20:0"])));
+        assert!(resolved_addrs_refused(&addrs(&["127.0.0.1:0"])));
+        assert!(resolved_addrs_refused(&addrs(&["203.0.113.7:0", "127.0.0.1:0"])));
+        assert!(resolved_addrs_refused(&addrs(&["169.254.169.254:0"])));
+        assert!(resolved_addrs_refused(&addrs(&["[::1]:0"])));
+        assert!(resolved_addrs_refused(&addrs(&["[::ffff:127.0.0.1]:0"])));
+    }
+
+    #[test]
+    fn native_http_response_cap() {
+        assert!(!response_too_large(0, 64 * 1024 * 1024));
+        assert!(!response_too_large(0, HTTP_RESPONSE_MAX_BYTES));
+        assert!(response_too_large(0, HTTP_RESPONSE_MAX_BYTES + 1));
+        assert!(response_too_large(HTTP_RESPONSE_MAX_BYTES, 1));
+        assert!(response_too_large(u64::MAX, 1));
     }
 
     #[test]
