@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useReducer, useState } from "react";
+import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { Shield, ShieldCheck, Check, KeyRound, Info, SlidersHorizontal } from "lucide-react";
 import { loadFsk, isGuardianFskLocked } from "@/app/auth/fsk";
 import { registerEudiHash, getEudiHash, generateEudiHashCandidate, getVerwalter } from "@/app/auth/identity";
@@ -31,6 +32,18 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
     setOpenSection((cur) => (cur === key ? null : key));
   const [generating, setGenerating] = useState(false);
   const [currentEudiHash, setCurrentEudiHash] = useState<string | null>(() => getEudiHash());
+
+  // The card reads level, origin and guardians straight from storage: render
+  // again when they change while the page is open (a link, a guardian's level).
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    window.addEventListener(FSK_UPDATED_EVENT, rerender);
+    window.addEventListener("aregoland-profile-updated", rerender);
+    return () => {
+      window.removeEventListener(FSK_UPDATED_EVENT, rerender);
+      window.removeEventListener("aregoland-profile-updated", rerender);
+    };
+  }, []);
 
   const fsk = loadFsk();
   // Die Verwalter-Ausnahme aus P1: wer einen Verwalter hat, wählt nicht — bis

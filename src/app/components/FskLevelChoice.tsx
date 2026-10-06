@@ -1,6 +1,7 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Info, Check } from "lucide-react";
 import { FSK_LEVELS, GUARDIAN_FSK_LEVELS, loadFsk, type FskLevel } from "@/app/auth/fsk";
+import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { guardianAskReasonKey } from "@/app/lib/parent-inbox";
 import { askGuardiansForLevel } from "@/app/lib/guardian-bitte-state";
 import { useGuardianBitten } from "@/app/hooks/use-guardian-bitten";
@@ -88,6 +89,22 @@ interface Props {
 
 export default function FskLevelChoice({ t, onDone, continueLabel, withHeading = true, allowContinueOnError = false, guardianAsks = false, className }: Props) {
   const [level, setLevel] = useState<FskLevel>(() => loadFsk()?.level ?? 0);
+  // The selection starts at the stored level and FOLLOWS it when the stored
+  // level changes underneath (a link puts a child under 12 at 0, the guardian
+  // sets one, the account sync lifts one): a list whose active card is no
+  // longer the current level is the bug (0.1.16, one active). A pick the person
+  // has not saved yet stays as long as the stored level does not move.
+  const storedLevelRef = useRef<FskLevel>(loadFsk()?.level ?? 0);
+  useEffect(() => {
+    const follow = () => {
+      const stored = loadFsk()?.level ?? 0;
+      if (stored === storedLevelRef.current) return;
+      storedLevelRef.current = stored;
+      setLevel(stored);
+    };
+    window.addEventListener(FSK_UPDATED_EVENT, follow);
+    return () => window.removeEventListener(FSK_UPDATED_EVENT, follow);
+  }, []);
   const [busy, setBusy] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   /**
