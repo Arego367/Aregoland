@@ -12,7 +12,7 @@
 //
 // Erwartung nach Fix:
 //   1. Verbindung MIT gültigem Nachweis (2955bs: zeilengebunden, auth_v 3;
-//      der alte `<id>auth<ts>` zählt nicht mehr, 1b) → auth_ok enthält
+//      der alte `<id>auth<ts>` der Live-App zählt wieder, 2998, 1b) → auth_ok enthält
 //      is_child, guardians, linked_children (inkl. Kind C), family_contacts.
 //   2. Verbindung OHNE Signatur → auth_ok enthält die sensiblen Felder NICHT.
 //      Seit 1377 fehlt dort auch `statuses`/`keys` — eine Auskunft über ANDERE
@@ -137,17 +137,17 @@ try {
   assertTrue(signed.linked_children.some((k) => k.child_id === C), 'signiert: C in linked_children');
   assertTrue(typeof signed.fsk_stufe === 'number', 'signiert: fsk_stufe vorhanden (unsensibel)');
 
-  // 1b. 2955bs: legacy refused — der alte Nachweis (`<id>auth<ts>`, echter
-  //     Schlüssel von B) zählt nicht mehr: keine sensiblen Felder.
+  // 1b. 2998: der alte Nachweis (`<id>auth<ts>`, echter Schlüssel von B) —
+  //     den die Live-App noch schickt — zählt wieder: sensible Felder da.
   console.log('--- B verbindet mit dem ALTEN Nachweis (<id>auth<ts>) ---');
   const legacyTs = Date.now().toString();
   const legacySig = Buffer.from(await webcrypto.subtle.sign(
     { name: 'ECDSA', hash: 'SHA-256' }, B.priv, new TextEncoder().encode(B.id + 'auth' + legacyTs),
   )).toString('base64');
   const legacy = await wsAuth(B.id, { publicKeyJwk: B.jwk, signature: legacySig, timestamp: legacyTs });
-  assertTrue(legacy, '2955bs: auth_ok empfangen (alter Nachweis)');
-  assertEq(legacy.proven, false, '2955bs: legacy refused — Leitung unbewiesen');
-  assertEq(legacy.linked_children, undefined, '2955bs: legacy refused — KEINE linked_children');
+  assertTrue(legacy, '2998: auth_ok empfangen (alter Nachweis)');
+  assertEq(legacy.proven, true, '2998: legacy der Live-App — Leitung bewiesen');
+  assertTrue(Array.isArray(legacy.linked_children), '2998: legacy — linked_children ist Array');
 
   // 2. OHNE Signatur → KEINE sensiblen Felder, unsensible bleiben.
   console.log('--- Angreifer verbindet OHNE Nachweis ---');

@@ -5,7 +5,7 @@ import { acceptDeviceHoldNotice, onDeviceHoldChanged, CHILD_DEVICE_HOLDS_CHANGED
 import { useEffect } from "react";
 import i18n from "@/i18n/i18n";
 import type { UserIdentity } from "@/app/auth/identity";
-import { getSigningKey, saveAlId, getVerwalter, setKindStatus, setVerwalterConfirmed, IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
+import { getSigningKey, saveAlId, getVerwalter, setKindStatus, setVerwalterConfirmed, IDENTITY_STORAGE_KEY, requiresTouchToSign } from "@/app/auth/identity";
 // 1094b: Zwangstausch der AL-ID — Meldung aus dem auth_ok ablegen (Card 2.1.19).
 import { noteForcedAlIdNotice } from "@/app/lib/al-id-forced-notice";
 import {
@@ -318,6 +318,10 @@ export function useInboxListener(args: InboxListenerArgs) {
     // one connection (`server-frame-proof.ts`). One per socket, in memory only,
     // gone with the socket.
     const frameKeys = new WeakMap<WebSocket, { hex: string; key: Promise<CryptoKey> }>();
+    // 2998: lines whose `auth` carried a proof. An `auth_ok` with
+    // `proven:false` on such a line is a refusal, not a cancelled touch — the
+    // notice must not ask for a confirmation that changes nothing.
+    const authSentProof = new WeakSet<WebSocket>();
     // Aufgabe 287: Eigentümer-Nachweis für den WS-Handshake. Der zwischen-
     // gespeicherte Nachweis liegt seit 1378 in `@/app/auth/ownership-proof` —
     // einmal für die ganze App statt einmal je Leitungs-Sorte. Der Grund ist
@@ -382,6 +386,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       // legacy proof when the server gives no nonce).
       const authProof = await getLineProof(ws, identity, 'auth', frameKeys.get(ws)?.hex ?? '');
       if (ws.readyState !== ws.OPEN) return;
+      if (authProof) authSentProof.add(ws);
 
       ws.send(JSON.stringify({
         type: 'auth',
@@ -939,7 +944,10 @@ export function useInboxListener(args: InboxListenerArgs) {
           // ihn geschickt haben (Uhr-Versatz), und dann wüssten wir es hier
           // sonst nicht. Ein `auth_ok` eines alten Servers ohne das Feld gilt
           // als nachgewiesen — der kennt den Riegel nicht und stellt weiter zu.
-          noteAuthProven(msg.proven !== false);
+          // 2998: the cause decides what the notice asks for — a touch only
+          // when none was given on a key that needs one.
+          noteAuthProven(msg.proven !== false,
+            !authSentProof.has(ws) && requiresTouchToSign(identity) ? 'touch' : 'other');
           // 240e: Session-Token sichern — Träger-Nachweis für HTTP-Endpoints,
           // die unsere Identität unfälschbar brauchen (z.B. /space-sync für
           // Soft-Block-/Bann-Durchsetzung). Wird bei jedem (Re-)Auth erneuert.

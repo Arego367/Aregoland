@@ -6,7 +6,9 @@ import { BannerEntry } from "./BannerRow";
 import LiveRegion from "./LiveRegion";
 import {
   IDENTITY_PROOF_EVENT,
+  identityProofMissingCause,
   isIdentityProofMissing,
+  isIdentityReproofRunning,
   requestIdentityReproof,
 } from "@/app/lib/identity-proof-state";
 
@@ -32,6 +34,12 @@ import {
  * Sperrt nichts. Die App läuft normal weiter, die Notfall-Hilfe bleibt
  * erreichbar (R3).
  *
+ * Zwei Gründe, zwei Texte (2998): fehlt nur das Antippen, bittet er darum;
+ * hat das Gerät unterschrieben und der Server abgelehnt — oder braucht es gar
+ * kein Antippen —, sagt er das und nennt, was der Mensch prüfen kann, statt zu
+ * einer Bestätigung aufzufordern, die nichts ändert. Nach dem Tippen zeigt der
+ * Knopf, dass geprüft wird, bis die Antwort da ist — kein toter Knopf (P14).
+ *
  * EAA: `role="status"`/`aria-live="polite"` (ein stehender Zustand, keine
  * Meldung über etwas gerade Geschehenes), Icon dekorativ, Knopf per
  * Enter/Space, Touch-Ziel ≥ 44 px über `Button`.
@@ -39,9 +47,15 @@ import {
 export default function ProofMissingBanner() {
   const { t } = useTranslation();
   const [missing, setMissing] = useState(() => isIdentityProofMissing());
+  const [cause, setCause] = useState(() => identityProofMissingCause());
+  const [running, setRunning] = useState(() => isIdentityReproofRunning());
 
   useEffect(() => {
-    const handler = () => setMissing(isIdentityProofMissing());
+    const handler = () => {
+      setMissing(isIdentityProofMissing());
+      setCause(identityProofMissingCause());
+      setRunning(isIdentityReproofRunning());
+    };
     window.addEventListener(IDENTITY_PROOF_EVENT, handler);
     return () => window.removeEventListener(IDENTITY_PROOF_EVENT, handler);
   }, []);
@@ -62,10 +76,12 @@ export default function ProofMissingBanner() {
           tone="warning"
           icon={<ShieldAlert size={20} aria-hidden="true" />}
           title={t("settings.proofMissingTitle")}
-          description={t("settings.proofMissingDesc")}
+          description={t(cause === "touch" ? "settings.proofMissingDesc" : "settings.proofMissingRefusedDesc")}
           actions={
-            <Button size="sm" variant="secondary" onClick={requestIdentityReproof}>
-              {t("settings.proofMissingAction")}
+            <Button size="sm" variant="secondary" onClick={requestIdentityReproof} disabled={running}>
+              {running
+                ? t("settings.proofMissingRunning")
+                : t(cause === "touch" ? "settings.proofMissingAction" : "settings.proofMissingRetry")}
             </Button>
           }
         />

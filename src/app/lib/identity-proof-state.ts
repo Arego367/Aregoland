@@ -41,7 +41,36 @@ export const IDENTITY_PROOF_EVENT = "aregoland-identity-proof-changed";
  */
 export const IDENTITY_REPROVE_EVENT = "aregoland-identity-reprove";
 
+/**
+ * Warum der Nachweis fehlt (2998). `touch`: das Gerät hat gar nicht
+ * unterschrieben und braucht dafür ein Antippen — fast immer ein abgebrochener
+ * Fingerabdruck/PIN, ein neuer Anlauf fragt erneut. `other`: es hat
+ * unterschrieben und der Server hat abgelehnt, oder es braucht gar kein
+ * Antippen (Software-Schlüssel) — dann bringt Bestätigen nichts, und der
+ * Hinweis darf nicht dazu auffordern (P14). So stand es in 2998a: die Live-App
+ * schickte einen Nachweis, den der Server nicht mehr nahm, und der Knopf
+ * wiederholte still dasselbe.
+ */
+export type ProofMissingCause = "touch" | "other";
+
+/**
+ * Wie lange ein Anlauf höchstens als „läuft" gilt. Ein Antippen darf 60 s
+ * dauern (`timeout` im WebAuthn-Aufruf), dazu Verbindungsaufbau. Kommt bis dahin
+ * kein `auth_ok` (offline), wird der Knopf wieder frei, statt ewig zu warten.
+ */
+const REPROOF_MAX_MS = 75_000;
+
 let proofMissing = false;
+let cause: ProofMissingCause = "touch";
+let reproofRunning = false;
+let reproofTimer: ReturnType<typeof setTimeout> | null = null;
+
+function endReproof(): boolean {
+  if (reproofTimer) { clearTimeout(reproofTimer); reproofTimer = null; }
+  if (!reproofRunning) return false;
+  reproofRunning = false;
+  return true;
+}
 
 function notifyChanged(): void {
   try { window.dispatchEvent(new Event(IDENTITY_PROOF_EVENT)); } catch { /* SSR/Tests */ }
@@ -55,11 +84,23 @@ function notifyChanged(): void {
  * `auth_ok` darf den Hinweis nicht auslösen. Dasselbe gilt für die
  * Anruf-Verbindung (`space-call-manager.ts`), die ihren eigenen Nachweis-Weg hat.
  */
-export function noteAuthProven(proven: boolean): void {
+export function noteAuthProven(proven: boolean, missingCause: ProofMissingCause = "touch"): void {
   const next = !proven;
-  if (next === proofMissing) return;
+  const ended = endReproof();
+  if (next === proofMissing && (!next || missingCause === cause) && !ended) return;
   proofMissing = next;
+  cause = missingCause;
   notifyChanged();
+}
+
+/** Warum der Nachweis fehlt — nur sinnvoll, solange `isIdentityProofMissing()`. */
+export function identityProofMissingCause(): ProofMissingCause {
+  return cause;
+}
+
+/** Läuft gerade ein Anlauf aus „Jetzt ausweisen", der noch keine Antwort hat? */
+export function isIdentityReproofRunning(): boolean {
+  return reproofRunning;
 }
 
 /** Läuft die Inbox-Verbindung gerade ohne Nachweis — kommt also nichts an? */
@@ -72,12 +113,22 @@ export function isIdentityProofMissing(): boolean {
  * alten Kontos stehen, bis das neue seinen ersten Handshake gemacht hat.
  */
 export function resetIdentityProofState(): void {
-  if (!proofMissing) return;
+  const ended = endReproof();
+  if (!proofMissing && !ended) return;
   proofMissing = false;
+  cause = "touch";
   notifyChanged();
 }
 
-/** Neuen Anlauf anstoßen (Knopf im Hinweis). */
+/**
+ * Neuen Anlauf anstoßen (Knopf im Hinweis). Der Anlauf gilt als laufend, bis
+ * das nächste `auth_ok` ihn beendet (`noteAuthProven`) — der Knopf zeigt das,
+ * statt nach dem Tippen unverändert dazustehen (2998).
+ */
 export function requestIdentityReproof(): void {
+  if (reproofRunning) return;
+  reproofRunning = true;
+  reproofTimer = setTimeout(() => { if (endReproof()) notifyChanged(); }, REPROOF_MAX_MS);
+  notifyChanged();
   try { window.dispatchEvent(new Event(IDENTITY_REPROVE_EVENT)); } catch { /* SSR/Tests */ }
 }
