@@ -38,6 +38,13 @@
  *      ERR_MODULE_NOT_FOUND for transfer-approval.js
  *   M2 the CMD line set to a file that does not exist → red
  *
+ * THE MUTANT FILE (2987): M1 edited the COPY line itself, so it stopped
+ * applying the first time the line changed — the run could never be promoted,
+ * and on 06.10.2026 `user-stats.js` (2968c) was missing from the COPY line and
+ * PROD crash-looped again. The patch now adds a new module and imports it from
+ * the top of server.js, leaving the COPY line alone: it applies whatever the
+ * line holds. Measured 06.10.2026: red, Node reports ERR_MODULE_NOT_FOUND.
+ *
  * Runs as:  node signaling-server/image-start.smoke.mjs   (Phase 1b, by glob)
  */
 import { spawn } from 'node:child_process';

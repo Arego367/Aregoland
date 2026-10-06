@@ -1,19 +1,14 @@
-diff --git a/signaling-server/Dockerfile b/signaling-server/Dockerfile
---- a/signaling-server/Dockerfile
-+++ b/signaling-server/Dockerfile
-@@ -22,13 +22,13 @@
- # nicht (ERR_MODULE_NOT_FOUND), und zwar erst im Deploy, nicht beim Testen.
- #
- # DIESER KOMMENTAR HAT ES NICHT VERHINDERT — am 09.09.2026 fehlte
--# transfer-approval.js hier, und der PROD-Container lief 7 h 32 min in einer
-+# hier, und der PROD-Container lief 7 h 32 min in einer
- # Absturzschleife (06:03:30 bis 13:35:19 UTC, 14193 ERR_MODULE_NOT_FOUND-Zeilen,
- # Neustart-Zaehler zuletzt 4726), waehrend Port 3001 gar nichts mehr annahm. Ein Verbot im Kommentar ist kein
- # Schutz (S12). Seitdem haelt `tests/signaling-image-vollstaendig.mjs` in Phase 0
- # des Gates die Import-Huelle ab server.js gegen genau diese Zeile — wer ein
- # Modul vergisst, sieht es im Gate statt im Deploy.
--COPY --chown=node:node server.js storage.js s3-client.js db.js web-push.js al-id-policy.js al-id-voucher.mjs al-id-exemption.mjs al-id-swap.mjs al-id-hand.mjs space-founder-transfer.mjs space-al-id.mjs al-id-reserved-vorrat.js websocket-server.js eudi-guard.js account-export.js transfer-approval.js server-frame-proof.js support-intake.js support-attachment.js user-stats.js ./
-+COPY --chown=node:node server.js storage.js s3-client.js db.js web-push.js al-id-policy.js al-id-voucher.mjs al-id-exemption.mjs al-id-swap.mjs al-id-hand.mjs space-founder-transfer.mjs space-al-id.mjs al-id-reserved-vorrat.js websocket-server.js eudi-guard.js account-export.js server-frame-proof.js support-intake.js support-attachment.js user-stats.js ./
- 
- # Persistentes Volume für SQLite (WAL: Datei wird vom OS-Locking-Layer geteilt
- # zwischen den signaling-prod- und signaling-dev-Containern, die beide das gleiche
+diff --git a/signaling-server/server.js b/signaling-server/server.js
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -1,3 +1,4 @@
++import './mutant-not-in-image.js';
+ /**
+  * Arego Chat — Signaling Server v5
+  *
+diff --git a/signaling-server/mutant-not-in-image.js b/signaling-server/mutant-not-in-image.js
+new file mode 100644
+--- /dev/null
++++ b/signaling-server/mutant-not-in-image.js
+@@ -0,0 +1 @@
++// A module server.js imports but the Dockerfile's COPY line does not carry (2987).
