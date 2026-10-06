@@ -8,6 +8,7 @@
 import { getSigningKey, isChildAccount, getEudiHash, generateEudiHashCandidate, registerEudiHash, ensureEudiHashRegistered, getVerwalter, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { loadFsk, applySelfChosenFsk, FSK_LEVELS, type FskLevel } from "@/app/auth/fsk";
+import { noteServerAccountState } from "@/app/lib/child-lock";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { addGuardianAnchor } from "@/app/lib/guardian-anchors";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
@@ -96,6 +97,12 @@ export async function setOwnFskLevel(identity: UserIdentity, level: number): Pro
     try { code = (await resp.json())?.error ?? code; } catch { /* kein JSON-Körper */ }
     return { ok: false, errorCode: code };
   }
+  // The server has just agreed: it holds this level now. Tell the mirror of the
+  // server's answer too — otherwise the `/whoami` from before the choice (a
+  // fresh account: 0) went on counting in this session, and the hard wall
+  // (`isAccountUnverified`) and the effective level stayed on 0 until a reload
+  // (2958hc: the age wall at „Kontakt hinzufügen" right after sign-up).
+  noteServerAccountState({ level });
   applySelfChosenFsk(level);
   return { ok: true, errorCode: '' };
 }
