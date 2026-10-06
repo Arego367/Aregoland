@@ -18,7 +18,7 @@
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { loadIdentity } from '@/app/auth/identity';
 import type { DelegationGrant } from '@/app/lib/space-cloud-delegation';
-import { encryptSpaceCloudName, decryptSpaceCloudName } from '@/app/lib/space-cloud-crypto';
+import { encryptSpaceCloudName, decryptSpaceCloudName, type SpaceCloudBinding } from '@/app/lib/space-cloud-crypto';
 import {
   captureSpaceProviderChainSecretsLocal,
   distributeSpaceProviderChainSecrets,
@@ -195,22 +195,26 @@ async function jsonOrThrow(res: Response, op: string): Promise<unknown> {
 // Schloss-Symbol statt zu crashen — symmetrisch zum unlesbaren Inhalt.
 const LOCKED_NAME = '🔒';
 
-async function decryptSpaceName(spaceId: string, stored: string | null | undefined): Promise<string> {
+async function decryptSpaceName(
+  spaceId: string,
+  stored: string | null | undefined,
+  bind: SpaceCloudBinding,
+): Promise<string> {
   const value = stored ?? '';
   if (!value) return value;
   try {
-    return await decryptSpaceCloudName(spaceId, value);
+    return await decryptSpaceCloudName(spaceId, value, bind);
   } catch {
     return LOCKED_NAME;
   }
 }
 
 async function decryptSpaceFolderName(spaceId: string, folder: SpaceCloudFolder): Promise<SpaceCloudFolder> {
-  return { ...folder, name: await decryptSpaceName(spaceId, folder.name) };
+  return { ...folder, name: await decryptSpaceName(spaceId, folder.name, { kind: 'folder-name', folderId: '', recordId: folder.id }) };
 }
 
 async function decryptSpaceFileName(spaceId: string, file: SpaceCloudFile): Promise<SpaceCloudFile> {
-  return { ...file, name: await decryptSpaceName(spaceId, file.name) };
+  return { ...file, name: await decryptSpaceName(spaceId, file.name, { kind: 'file-name', folderId: file.folder_id, recordId: file.id }) };
 }
 
 function sortByName<T extends { name: string }>(items: T[]): T[] {
@@ -678,7 +682,8 @@ export async function commitSpaceFile(
   const folderKeyCanon = args.folder_key_id ?? '';
   const providerCanon = storageProvider;
   const deletableAfter = args.deletable_after ?? '';
-  const encName = await encryptSpaceCloudName(spaceId, args.name); // 366e (Name nicht im Canonical)
+  // 366e (Name nicht im Canonical); 2957 D2: bound to this file record.
+  const encName = await encryptSpaceCloudName(spaceId, args.name, { kind: 'file-name', folderId: args.folder_id, recordId: args.file_id });
   const canonical = `space-cloud-file-commit|${spaceId}|${actor}|${args.file_id}|${args.folder_id}|${args.storage_key}|${epochCanon}|${providerCanon}|${deletableAfter}|${folderKeyCanon}|${timestamp}`;
   const signature = await signData(signingKey, canonical);
   const res = await fetch(`${BASE}/space-cloud-file/commit`, {

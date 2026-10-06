@@ -94,14 +94,14 @@ import {
   currentSpaceRemoval,
   type SpaceRemovalMessage,
 } from "@/app/lib/space-removal-sync";
-import { allowSpaceAgain } from "@/app/lib/space-purge";
+import { allowSpaceAgain, purgeChannelData } from "@/app/lib/space-purge";
 import { noteGuardianPresence, noteGuardianReturned, handleGuardianRelayAck } from "@/app/lib/guardian-relay-outbox";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
-import { memberBundleField, syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, isSpaceMemberDevice, memberHasDevice, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
+import { memberBundleField, syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, isSpaceMemberDevice, memberHasDevice, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { DELETED_SPACES_KEY as DELETED_KEY } from "@/app/lib/space-purge";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import { replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
@@ -110,7 +110,8 @@ import { ensureSpaceImagesLoaded } from "@/app/lib/space-image-transfer";
 import { computeAccessChangeNotices, accessNoticeHeadline } from "@/app/lib/space-access-notify";
 import { normalizeFounderGoneAction } from "@/app/lib/space-founder-gone";
 // Aufgabe 863: Rollen-/Gründer-Signatur — Empfangs-Autorisierung.
-import { resolveIncomingFounderId, computeBestGrants, applyRosterRoles, monotonicFounderLastSeen, mergeRoleDelegations } from "@/app/lib/space-role-signature";
+import { resolveIncomingFounderId, computeBestGrants, applyRosterRoles, monotonicFounderLastSeen, mergeRoleDelegations, appendFounderTransferChain } from "@/app/lib/space-role-signature";
+import { verifyIncomingFolderSharePolicies, combineFolderSharePolicies } from "@/app/lib/space-cloud-folder-share-policy";
 import { computeBestMemberDevices, applyMemberDevices } from "@/app/lib/space-member-devices";
 import { computeBestMemberBundles, applyMemberBundles } from "@/app/lib/space-member-bundles";
 import { learnPeerBundleOffer } from "@/app/lib/space-bundle-exchange";
@@ -2607,6 +2608,13 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // Attachment-storage pointer, as in `buildSyncPayload` (not on
                 // the guest positive list, so a stranger never gets it).
                 attachmentCloudFolder: space.attachmentCloudFolder ?? null,
+                // 2957: hand-over (+ chain) and the signed folder restrictions,
+                // as in `buildSyncPayload` — a device that asks for a sync is
+                // often exactly the one that missed a hand-over. Not on the
+                // guest positive list, so a stranger gets none of it.
+                founderTransfer: space.founderTransfer,
+                ...(space.founderTransferChain?.length ? { founderTransferChain: space.founderTransferChain } : {}),
+                ...(space.folderSharePolicies?.length ? { folderSharePolicies: space.folderSharePolicies } : {}),
                 // 200b: Versions-Meta mitsenden, damit der Empfänger den Vollsync
                 // versionsbasiert prüft (LWW) statt ihn bedingungslos zu übernehmen.
                 versionMeta: SpaceVersionStore.get(space.id),
@@ -2926,8 +2934,12 @@ export function useInboxListener(args: InboxListenerArgs) {
               // device asked, never the `founderId` the body names.
               incomingFounderId: admission1536.anchoredFounderId ?? msg.founderId,
               incomingTransfer: (msg as any).founderTransfer,
+              // 2957: the sender's hand-over chain — lets this device follow
+              // later hand-overs even when it missed one in between.
+              incomingChain: (msg as any).founderTransferChain,
               // Only a hand-over newer than the one this device last accepted counts.
               localTransfer: snap863?.founderTransfer,
+              localChain: snap863?.founderTransferChain,
               now: Date.now(),
             });
             const resolvedFounderId863 = founderRes863.founderId;
@@ -3012,6 +3024,16 @@ export function useInboxListener(args: InboxListenerArgs) {
               incomingGrant: (msg as any).fskGrant,
               now: Date.now(),
             });
+            // 2957: founder-signed folder restrictions of the house cloud —
+            // only signed by the resolved founder and newer per folder than
+            // the local entry. Applied below on the freshly read state.
+            const folderPolicies2957 = await verifyIncomingFolderSharePolicies({
+              spaceId: msg.space_id,
+              founderId: resolvedFounderId863,
+              local: snap863?.folderSharePolicies,
+              incoming: (msg as any).folderSharePolicies,
+              now: Date.now(),
+            });
 
             const deletedSpaces: string[] = JSON.parse(readLocal('aregoland_deleted_spaces') ?? '[]');
             if (deletedSpaces.includes(msg.space_id)) return;
@@ -3070,6 +3092,8 @@ export function useInboxListener(args: InboxListenerArgs) {
                   { members: msg.members, removedMembers: msg.removedMembers },
                   localSpace.founderId,
                   identity?.deviceId,
+                  // 2957: a member's wake choice only from that member or the founder.
+                  { wakeSenderDeviceId: sender2945 },
                 );
                 // 1246: Kennungen aus dem angekommenen Roster in die Kontakte
                 // nachtragen. Bewusst HIER und nicht erst beim Speichern des
@@ -3164,8 +3188,17 @@ export function useInboxListener(args: InboxListenerArgs) {
                   && fskRes1151.via === 'incoming'
                   && !!fskRes1151.fskGrant
                   && (freshFskStamp1151 === null || fskRes1151.fskGrant.issued_at > freshFskStamp1151);
+                // 2957: signed folder restrictions pass the version gate for the
+                // same reason as the FSK grant (verified, LWW over a signed
+                // stamp, published without a version bump).
+                const folderPoliciesNext2957 = bypassFounderId863 === resolvedFounderId863 && folderPolicies2957.length
+                  ? combineFolderSharePolicies(localSpace.folderSharePolicies, folderPolicies2957, msg.space_id)
+                  : null;
+                const folderPoliciesSig2957 = (ps: any[] | undefined) => JSON.stringify((ps ?? []).map((p: any) => [p.folder_id, p.issued_at]).sort());
+                const folderPoliciesChanged2957 = !!folderPoliciesNext2957
+                  && folderPoliciesSig2957(folderPoliciesNext2957) !== folderPoliciesSig2957(localSpace.folderSharePolicies);
                 const changed = rosterSig(authedMembers863, roster.removedMembers) !== rosterSig(localSpace.members ?? [], localSpace.removedMembers ?? []);
-                if (changed || delChanged863 || alIdChanged1107 || fskChanged1151) {
+                if (changed || delChanged863 || alIdChanged1107 || fskChanged1151 || folderPoliciesChanged2957) {
                   existing[idx] = {
                     ...localSpace,
                     members: authedMembers863,
@@ -3180,6 +3213,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                       fskLevels: fskRes1151.fskGrant!.levels,
                       fsk: fskLevelsFloor(fskRes1151.fskGrant!.levels),
                     } : {}),
+                    ...(folderPoliciesChanged2957 ? { folderSharePolicies: folderPoliciesNext2957! } : {}),
                   };
                   writeLocal(SPACES_KEY, JSON.stringify(existing));
                   notifySpacesChanged();
@@ -3214,6 +3248,9 @@ export function useInboxListener(args: InboxListenerArgs) {
               // Zusätzlich das eigene Gerät schützen.
               resolvedFounderId863 || (existing[idx]?.founderId ?? msg.founderId),
               identity?.deviceId,
+              // 2957: a member's wake choice only from that member or the
+              // (resolved) founder — the authenticated envelope sender decides.
+              { wakeSenderDeviceId: sender2945 },
             );
             // 1246: Der Regelweg, auf dem ein Roster hereinkommt — hier trägt
             // sich die AL-ID eines Kontakts nach, mit dem man ein Haus teilt,
@@ -3243,6 +3280,8 @@ export function useInboxListener(args: InboxListenerArgs) {
               applyRosterRoles(roster.members, {
                 founderId: founderIdToStore863,
                 oldFounderId: oldFounderId863,
+                // 2957: founders a hand-over chain passed in between.
+                formerFounderIds: founderRes863.changed ? founderRes863.formerFounderIds : undefined,
                 bestGrants: bestGrants863,
                 localById: localById863,
               }),
@@ -3268,6 +3307,33 @@ export function useInboxListener(args: InboxListenerArgs) {
             });
             const may2945 = (field: SpaceSyncGatedField): boolean => spaceSyncSenderMay(auth2945, field);
             const local2945: any = idx >= 0 ? existing[idx] : undefined;
+            // 2957: Deletions of channels/rooms. The merges below are unions
+            // (a partial payload must never delete), so a deletion elsewhere
+            // never left this device — the history of a deleted channel stayed
+            // here for good. Read only from a sync that is authoritative for
+            // the list: the sender may change it (`spaceSyncSenderMay`) AND its
+            // house version is strictly newer than ours (an equal or stale
+            // state says nothing about deletions). The remaining guards (member
+            // payload, sender's own recipient filter, created before the
+            // sender's change) sit in `channelsRemovedBySync`.
+            const localVersion2957 = idx >= 0 ? SpaceVersionStore.get(msg.space_id).version : null;
+            const strictlyNewer2957 = localVersion2957 !== null && !!versionIn2945 && versionIn2945.version > localVersion2957;
+            const removed2957 = strictlyNewer2957
+              ? channelsRemovedBySync({
+                  localChannels: local2945?.channels,
+                  localRooms: local2945?.rooms ?? local2945?.subrooms,
+                  incomingChannels: msg.channels,
+                  incomingRooms: msg.rooms ?? (msg as any).subrooms,
+                  incomingMembers: msg.members,
+                  myDeviceId: identity?.deviceId,
+                  founderId: founderIdToStore863,
+                  senderChangedAt: versionIn2945?.lastChangedAt,
+                  channelsAuthoritative: may2945('channels'),
+                  roomsAuthoritative: may2945('rooms'),
+                })
+              : { channelIds: [] as string[], roomIds: [] as string[] };
+            const removedChannels2957 = new Set(removed2957.channelIds);
+            const removedRooms2957 = new Set(removed2957.roomIds);
             const mergedSpace = {
               ...(idx >= 0 ? existing[idx] : {}),
               id: msg.space_id,
@@ -3300,18 +3366,26 @@ export function useInboxListener(args: InboxListenerArgs) {
               // Channel structure carries the ACL (`readRoles`, `writeRoles`,
               // `public`, `excludedMemberIds`) — only from a sender who may
               // manage channels; otherwise the local list stays as it is.
-              channels: may2945('channels')
+              channels: (may2945('channels')
                 ? mergeSpaceChannels(existing[idx]?.channels, filterChannelsForRecipient((msg.channels as any[]) ?? [], identity?.deviceId, mergedMembers))
                 // Without that right only the unread stamp (`lastMessageTime`)
                 // of channels already held here moves forward.
-                : mergeChannelActivityOnly(existing[idx]?.channels, (msg.channels as any[]) ?? []),
+                : mergeChannelActivityOnly(existing[idx]?.channels, (msg.channels as any[]) ?? []))
+                // 2957: channels the authoritative sync deleted (see above).
+                .filter((ch: any) => !removedChannels2957.has(ch.id)),
               // 237g: Räume analog — eingehenden Stand rollen-gefiltert (gleiche
               // Sicht wie das Organigramm), dann per Union mergen (`mergeSpaceRooms`).
               // Rooms carry the privacy mask (`memberIds`, `visibleRoles`,
               // `orgVisibility`): founder/admin only, like the organigram editor.
-              rooms: may2945('rooms')
+              rooms: (may2945('rooms')
                 ? mergeSpaceRooms((existing[idx]?.rooms ?? existing[idx]?.subrooms) ?? [], filterRoomsForRecipient(((msg.rooms ?? (msg as any).subrooms) as any[]) ?? [], identity?.deviceId, mergedMembers, founderIdToStore863))
-                : mergeRoomChannelActivityOnly((existing[idx]?.rooms ?? existing[idx]?.subrooms) ?? [], filterRoomsForRecipient(((msg.rooms ?? (msg as any).subrooms) as any[]) ?? [], identity?.deviceId, mergedMembers, founderIdToStore863)),
+                : mergeRoomChannelActivityOnly((existing[idx]?.rooms ?? existing[idx]?.subrooms) ?? [], filterRoomsForRecipient(((msg.rooms ?? (msg as any).subrooms) as any[]) ?? [], identity?.deviceId, mergedMembers, founderIdToStore863)))
+                // 2957: rooms the authoritative sync deleted, and deleted
+                // channels inside rooms that stay (see above).
+                .filter((r: any) => !removedRooms2957.has(r.id))
+                .map((r: any) => (r.channels ?? []).some((ch: any) => removedChannels2957.has(ch?.id))
+                  ? { ...r, channels: r.channels.filter((ch: any) => !removedChannels2957.has(ch?.id)) }
+                  : r),
               // 925: Rechte-Matrix aus dem Empfangs-Gate (oben). Zwei Guards, beide
               // wie beim Gründer/den Vollmachten: (a) das Ergebnis gilt nur, wenn am
               // Ende auch der Gründer gespeichert wird, gegen den es aufgelöst wurde
@@ -3441,9 +3515,26 @@ export function useInboxListener(args: InboxListenerArgs) {
               // 863: Signierte Übergabe nur behalten/propagieren, wenn sie den
               // aktuellen Wechsel begründet hat; eine Nachfolge (oder ein anderer
               // Wechsel) räumt eine veraltete Übergabe ab.
-              founderTransfer: founderRes863.via === 'transfer'
-                ? (msg as any).founderTransfer
+              // 2957: the LAST verified link taken (single hand-over or chain).
+              founderTransfer: founderRes863.transfers?.length
+                ? founderRes863.transfers[founderRes863.transfers.length - 1]
                 : (founderRes863.changed ? undefined : existing[idx]?.founderTransfer),
+              // 2957: the chain this device holds — its own links plus every
+              // verified link it just took (deduplicated, ordered, capped). The
+              // local `founderTransfer` joins it, so a house accepted before
+              // 2957 carries its last hand-over in the chain as well.
+              founderTransferChain: founderRes863.transfers?.length
+                ? appendFounderTransferChain(
+                    founderRes863.changed && founderRes863.via === 'first-sync' ? [] : existing[idx]?.founderTransferChain,
+                    [...(founderRes863.changed && founderRes863.via === 'first-sync' ? [] : [existing[idx]?.founderTransfer]), ...founderRes863.transfers],
+                    msg.space_id,
+                  )
+                : (founderRes863.changed ? undefined : existing[idx]?.founderTransferChain),
+              // 2957: founder-signed folder restrictions — only when the
+              // founder they were checked against is the one stored.
+              folderSharePolicies: founderIdToStore863 === resolvedFounderId863 && folderPolicies2957.length
+                ? combineFolderSharePolicies(existing[idx]?.folderSharePolicies, folderPolicies2957, msg.space_id)
+                : existing[idx]?.folderSharePolicies,
               // 863f: Gemergte Vollmachten übernehmen — aber nur, wenn sie zu dem
               // Gründer gehören, der am Ende auch gespeichert wird. Wechselt der
               // Gründer (Übergabe/Nachfolge), sind die alten Vollmachten wertlos
@@ -3666,8 +3757,14 @@ export function useInboxListener(args: InboxListenerArgs) {
             } else {
               existing.push(mergedSpace);
             }
-            writeLocal(SPACES_KEY, JSON.stringify(existing));
+            const stored2957 = writeLocal(SPACES_KEY, JSON.stringify(existing));
             notifySpacesChanged();
+            // 2957: clear what this device holds for the deleted channels
+            // (history, media, sender keys, markers) — as on the device that
+            // deleted them. Only once the house without them is stored.
+            if (stored2957) {
+              for (const channelId of removedChannels2957) void purgeChannelData(channelId);
+            }
 
             if (msg.appearance || msg.spaceImages) {
               // 681/194b: fremde Appearance vor dem Übernehmen prüfen und

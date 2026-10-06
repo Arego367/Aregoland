@@ -55,7 +55,12 @@ import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { loadSpaces, memberRoleList, memberHasDevice } from '@/app/lib/spaces-domain';
 import { isSpaceMemberDevice } from '@/app/lib/space-member-gate';
 import { loadIdentity } from '@/app/auth/identity';
-import { loadFolderSharePolicy } from '@/app/lib/space-cloud-folder-share-policy';
+import {
+  loadFolderSharePolicy,
+  folderRestrictedForForwarding,
+  folderKeyForwardAllowed,
+  publishFolderSharePoliciesForSpace,
+} from '@/app/lib/space-cloud-folder-share-policy';
 
 /** UI-Reaktivität: feuert, wenn ein empfangener Ordner-Schlüssel gecacht wurde —
  *  die offene Wolke-Ansicht liest dann neu (verschlüsselte Namen erscheinen). */
@@ -285,13 +290,19 @@ export async function redistributeFolderKeysToMember(args: {
   const result: RedistributeToMemberResult = { folderIds: [], skippedRestricted: [], skippedNoKey: false, sendFailed: false };
   if (!newMemberDeviceId || newMemberDeviceId === founderDeviceId) return result;
 
+  // 2957: the founder's device signs restrictions it still holds only as a
+  // local marker (best effort, the marker gates here meanwhile).
+  void publishFolderSharePoliciesForSpace(spaceId).catch(() => {});
   const latestByFolder = await loadLatestFolderKeyGenerationsForSpace(spaceId);
   for (const [folderId, gen] of latestByFolder) {
     if (folderId !== SPACE_NAME_FOLDER_ID) {
       // Eingeschränkte Ordner überspringen — Beitritt gewährt sie nicht (der
       // Namens-Schlüssel ist nie eingeschränkt und wird immer nachgereicht).
+      // 2957: restricted by the local marker OR by the founder-signed house
+      // policy — the latter also holds on a device without (or after losing)
+      // the marker.
       const policy = loadFolderSharePolicy(spaceId, folderId);
-      if (policy?.mode === 'restricted') {
+      if (folderRestrictedForForwarding(spaceId, folderId)) {
         result.skippedRestricted.push(folderId);
         continue;
       }
@@ -427,7 +438,9 @@ export async function requestSpaceCloudFolderKeys(spaceId: string): Promise<void
  *    (`setBy === myDeviceId`) — fremde Verteilungen beantwortet ihr Setzer;
  *  - der Anfrager muss aktuelles Haus-Mitglied sein;
  *  - eingeschränkte Ordner (`mode === 'restricted'`, lokaler Freigabe-Merker)
- *    nur, wenn der Anfrager laut Merker berechtigt ist (Rolle oder Person).
+ *    nur, wenn der Anfrager laut Merker berechtigt ist (Rolle oder Person);
+ *    2957: ebenso gegen die vom Gründer signierte Haus-Fassung
+ *    (`folderKeyForwardAllowed`) — sie gilt auch ohne Merker.
  * Jeder berechtigte Schlüssel wird frisch per ECIES für den Anfrager gewrappt
  * und als normaler `CloudFolderKeyMessage` zugestellt — `set_at` bleibt das
  * Original, damit die Generations-Ordnung (jüngste zuerst) erhalten bleibt.
@@ -452,6 +465,8 @@ async function respondToFolderKeyRequest(
   if (lastAnswered.size > 500) lastAnswered.clear();
   lastAnswered.set(throttleKey, now);
 
+  // 2957: see `redistributeFolderKeysToMember`.
+  void publishFolderSharePoliciesForSpace(spaceId).catch(() => {});
   const generations = (await loadAllFolderKeyGenerationsForSpace(spaceId)).filter(
     (g) => g.setBy === myDeviceId,
   );
@@ -470,14 +485,11 @@ async function respondToFolderKeyRequest(
     // Eingeschränkte Ordner nur an laut Merker Berechtigte (der Namens-Schlüssel
     // ist nie eingeschränkt). Ohne Merker (mode 'all' oder verloren) gilt die
     // Freigabe für alle Mitglieder — wie bei der Beitritts-Nachverteilung (418n).
-    if (gen.folderId !== SPACE_NAME_FOLDER_ID) {
-      const policy = loadFolderSharePolicy(spaceId, gen.folderId);
-      if (policy?.mode === 'restricted') {
-        const allowed =
-          policy.memberDeviceIds.includes(requesterId) ||
-          policy.roles.some((r) => requesterRoles.includes(r));
-        if (!allowed) continue;
-      }
+    // 2957: the local marker AND the founder-signed house policy must both
+    // admit the requester — a lost marker no longer opens the folder.
+    if (gen.folderId !== SPACE_NAME_FOLDER_ID
+      && !folderKeyForwardAllowed(spaceId, gen.folderId, requesterId, requesterRoles)) {
+      continue;
     }
     try {
       const wrapped = await wrapFolderKeyForRecipient(gen.folderKey, requesterId, publicKeyJwk);

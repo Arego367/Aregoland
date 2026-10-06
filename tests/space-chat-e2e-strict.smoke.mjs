@@ -202,6 +202,7 @@ const WIRE_ALLOWED = new Set([
   'id', 'channelId', 'authorId', 'timestamp', // Transport
   'text', 'authorName',                        // bleiben, aber geleert
   'sig', 'senderPublicKeyJwk',                 // Authentizität (kein Geheimnis)
+  'sig2',                                      // 2957 D1: zweite Signatur (deckt authorName)
   'enc', 'mls',                                // Ciphertext
 ]);
 const unexpected = Object.keys(wire).filter((k) => !WIRE_ALLOWED.has(k));

@@ -273,6 +273,9 @@ async function run() {
   await publishAcl(SPACE, founder, [
     { channel_id: 'ch-mod', reader_ids: [founder.deviceId, readerH.deviceId] },
     { channel_id: '__call__', reader_ids: [founder.deviceId, readerH.deviceId, guestH.deviceId, guestNodeClaimer.deviceId, openSenderId.deviceId, openSender2Id.deviceId] },
+    // 2957 B2: `helper_sub` admits only founder devices and this list. Both
+    // helpers stand on it, so the channel gate below is still what is measured.
+    { channel_id: '__helper__', reader_ids: [readerH.deviceId, guestH.deviceId] },
   ], 1);
 
   // Founder postet in den beschränkten Kanal (182k-Join-Gate lässt ihn rein).

@@ -88,6 +88,7 @@ import { effectiveSpacePayStatus, ensureSpacePayState, makeInitialSpacePayState,
 import { setSoftBlock, listSoftBlocks, revokeSoftBlock, findActiveBlock as findActiveSoftBlock, formatBlockExpiry, type SoftBlock, type SoftBlockScope, type SoftBlockSuggestion } from "@/app/lib/soft-blocks";
 import { setSpaceBan, revokeSpaceBan, type SpaceBan } from "@/app/lib/space-bans";
 import { listSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type SpaceNode } from "@/app/lib/space-nodes";
+import { computeHelperAcl } from "@/app/lib/space-helper";
 import { toDateStr, parseDate } from "@/app/lib/calendar-grid";
 import { PAY_ENFORCEMENT_ENABLED, PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged, isChildCalendarSubscribeRequiresApproval } from "@/app/lib/calendar-subscriptions";
@@ -317,7 +318,7 @@ import { loadLocalSignalBundle } from "@/app/lib/signal/local-bundle-mirror";
 // Aufgabe 863: Rollen-/Gründer-Signatur — der Gründer signiert Rollen-Grants +
 // die manuelle Übergabe, damit Empfänger sie als berechtigt anerkennen.
 import {
-  createRoleGrant, createFounderTransfer, verifyFounderTransfer,
+  createRoleGrant, createFounderTransfer, verifyFounderTransfer, appendFounderTransferChain,
   // 863f: Rollen-Vollmacht (Weg b) — automatische Ausstellung/Erneuerung/Widerruf
   // durch den Gründer, Vollmacht-Pfad beim Vergeben durch Bevollmächtigte.
   createRoleDelegation, mergeRoleDelegations, delegationAllowsAt, planDelegationChanges,
@@ -6970,6 +6971,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // 202k: Moderatoren-Allowlist (rollengebundene Call-Moderation) — gleiche
         // signierte Publikation; der Server gated Mute/Kick dagegen.
         computeCallModeratorAcl(space.members, space.customRoles ?? []),
+        // 2957 B2: helper list (founder/admin devices) — the server admits
+        // `helper_sub` only from founder devices and this list.
+        computeHelperAcl(space.members),
       ];
       const sig = JSON.stringify(acls);
       if (publishedAclRef.current.get(space.id) === sig) continue;
@@ -8350,6 +8354,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         ...selectedSpace,
         founderId: identity.deviceId,
         founderTransfer: urkunde,
+        // 2957: the hand-over joins the house's chain (with the one that made
+        // the previous founder, for houses from before the chain), so members
+        // that missed an earlier hand-over can still follow this one.
+        founderTransferChain: appendFounderTransferChain(
+          selectedSpace.founderTransferChain,
+          [selectedSpace.founderTransfer, urkunde],
+          selectedSpace.id,
+        ),
         // Frischer Lebenszeichen-Stempel wie im Erstell- und Übergabe-Pfad —
         // sonst erbt der neue Gründer den alten Stand und gilt bis zum nächsten
         // Heartbeat als inaktiv.

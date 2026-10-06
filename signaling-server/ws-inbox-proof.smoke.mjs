@@ -48,6 +48,7 @@ import { WebSocket } from './websocket-client.js';
 import { makeIdentity, signWsAuth, signIdentityLink } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import { saeAnkerZeile } from './test-space-anchor.mjs';
 
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -60,6 +61,13 @@ const EUDI_HASH = 'eudi-hash-1247-opfer';
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }
+
+// 2957 B2: `helper_sub` admits only founder devices and the founder-published
+// helper list. The helper device of step 5 is therefore the founder of an
+// anchored house — seeded before the server starts (`saeAnkerZeile`).
+const HELPER_SPACE = 'space-1247-smoke';
+const helferGeraet = await makeIdentity();
+saeAnkerZeile(TEST_DB, HELPER_SPACE, helferGeraet.id);
 
 const childOutput = [];
 let childExit = null;
@@ -255,12 +263,11 @@ try {
   // hinein. Der Nachweis-Schlüssel stammt aus der signierten Inbox-Verbindung
   // desselben Geräts (onlineIdentityKeys, live gebunden).
   console.log('--- Haus-Helfer ---');
-  const helferGeraet = await makeIdentity();
   await connect(helferGeraet.id, { identity: helferGeraet }); // Inbox-Verbindung, signiert
   const helper = await connect(helferGeraet.id); // Helfer-Verbindung, absichtlich unsigniert
   assertEq(helper.authOk.proven, false, 'Helfer-Sitzung ist erwartungsgemäß unbewiesen');
 
-  const spaceId = 'space-1247-smoke';
+  const spaceId = HELPER_SPACE;
   const helperTs = Date.now();
   const helperSig = await subtle.sign(
     { name: 'ECDSA', hash: 'SHA-256' }, helferGeraet.priv,

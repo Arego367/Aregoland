@@ -661,9 +661,12 @@ export default function SpaceCloudTab({
   const resolveUploadEncryption = useCallback((
     plaintext: ArrayBuffer,
     folderId: string,
+    fileId: string,
   ): Promise<UploadEncryption> => resolveUploadEncryptionForSpace({
     spaceId,
     folderId,
+    // 2957 D2: the body is bound to its file record (AES-GCM AAD).
+    fileId,
     plaintext,
     founderDeviceId: actorDeviceId,
     recipientDeviceIds: spaceMembers.map((m) => m.deviceId),
@@ -687,7 +690,7 @@ export default function SpaceCloudTab({
       const upload = await getSpaceUploadUrl(signingKey, actorDeviceId, spaceId, currentParentId);
       const plaintext = await file.arrayBuffer();
       const mimeType = file.type || 'application/octet-stream';
-      const enc = await resolveUploadEncryption(plaintext, currentParentId);
+      const enc = await resolveUploadEncryption(plaintext, currentParentId, upload.file_id);
       const candidates = upload.candidates && upload.candidates.length
         ? upload.candidates
         : [{
@@ -847,7 +850,7 @@ export default function SpaceCloudTab({
       // 418g: neue Version mit demselben Pfad verschlüsseln wie die Datei selbst
       // (Ordner-Schlüssel / MLS / Klein-Raum-Schlüssel) — der Resolver wählt
       // anhand des Datei-Ordners.
-      const enc = await resolveUploadEncryption(plaintext, versionsTarget.folder_id);
+      const enc = await resolveUploadEncryption(plaintext, versionsTarget.folder_id, versionsTarget.id);
       const body: Blob = enc.body;
       const epoch = enc.mlsEpoch;
       const folderKeyId = enc.folderKeyId;
@@ -1006,6 +1009,7 @@ export default function SpaceCloudTab({
     return decryptSpaceFileBlob({
       spaceId,
       folderId: file.folder_id,
+      fileId: file.id,
       folderKeyId: file.folder_key_id ?? null,
       mlsEpoch: file.mls_epoch ?? null,
       mimeType: file.mime_type,

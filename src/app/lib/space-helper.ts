@@ -12,9 +12,9 @@
  *
  * Anders als ein Knoten (eigene Identitäts-Schicht, dedizierter Daemon) ist ein
  * Helfer ein normales Mitglieder-Gerät. Die Founder/Admin-Gate sitzt im UI
- * (Toggle nur dort sichtbar); serverseitig wird nur die Kontrolle über die
- * Aregoland-ID per ECDSA-Signatur geprüft — identisches Muster wie der Knoten-
- * Claim.
+ * (Toggle nur dort sichtbar); serverseitig wird die Kontrolle über die
+ * Aregoland-ID per ECDSA-Signatur geprüft. 2957 B2: and the server admits only
+ * founder devices plus the founder-published helper list (`computeHelperAcl`).
  *
  * 2945: Einen Replay-Puffer hält das Gerät NICHT mehr. Der In-Memory-Ring, der
  * hier stand, wurde nur beschrieben und nie gelesen — seit 379a spielt der
@@ -32,6 +32,7 @@ import { loadFsk } from '@/app/auth/fsk';
 import { signalingWsUrl } from '@/app/lib/server-base';
 import { isOnCellular } from '@/app/lib/network-type';
 import { writeLocal, localKey } from "@/app/lib/local-store";
+import { memberHasRole, spaceMemberDeviceIds, type SpaceMember } from '@/app/lib/spaces-domain';
 
 
 const STORAGE_KEY = localKey("aregoland_network_helper", {
@@ -91,6 +92,26 @@ export function setHelperMobileData(spaceId: string, mobileData: boolean): void 
 export function listEnabledHelperSpaces(): string[] {
   const store = loadStore();
   return Object.keys(store).filter((id) => store[id]?.enabled);
+}
+
+// ── Helper list (2957 B2) ────────────────────────────────────────────────────
+// The server admits `helper_sub` only from founder devices and from the devices
+// on this founder-published list; everyone else gets `not_space_helper`. The
+// founder-main device publishes it with the channel ACLs (one signed
+// `/space-channel-acl` push, SpacesScreen). Must be bit-identical to the server
+// constant `HELPER_ACL_CHANNEL` (signaling-server/server.js).
+export const HELPER_ACL_CHANNEL = '__helper__';
+
+/**
+ * Helper list = every device of every founder/admin member — the same set that
+ * sees the helper toggle in HausSettingsTab. Devices, not member ids, so an
+ * admin's second device can help too (like the channel ACLs since 1221).
+ */
+export function computeHelperAcl(
+  members: Pick<SpaceMember, 'deviceId' | 'role' | 'roles' | 'memberDevices'>[],
+): { channel_id: string; reader_ids: string[] } {
+  const helpers = members.filter((m) => memberHasRole(m, 'founder') || memberHasRole(m, 'admin'));
+  return { channel_id: HELPER_ACL_CHANNEL, reader_ids: spaceMemberDeviceIds(helpers) };
 }
 
 // ── Mobilfunk-Erkennung ──────────────────────────────────────────────────────

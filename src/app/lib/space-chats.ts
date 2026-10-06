@@ -134,6 +134,15 @@ export interface SpaceChatMessage {
    */
   senderPublicKeyJwk?: JsonWebKey;
   /**
+   * 2957 D1: Second signature, over the v2 canonical form
+   * (`canonicalContentV2`), which also covers `authorName`. `sig` stays over
+   * the v1 form so old clients (which drop this field) keep verifying new
+   * messages. Present → it must verify, so a renamed message fails. Absent →
+   * old client or stored history, checked over v1 as before; requiring it is
+   * the second stage, once the old clients are out.
+   */
+  sig2?: string;
+  /**
    * 1175c: E2E-Verschluesselung mit dem Sender-Key des Absenders. Wenn `enc`
    * gesetzt ist, sind `text`, `type`, `fileData`, `fileName`, `fileMime`,
    * `mentions` und related-task-Felder im Ciphertext gekapselt — alles, was
@@ -541,7 +550,11 @@ export function getGlobalChannelId(channels: { id: string; isGlobal?: boolean }[
  * hätte nichts, woran er sie prüfen könnte. Der Abdruck macht aus der offenen
  * Verteilung („jeder darf ausliefern") eine sichere.
  */
-function canonicalContent(msg: SpaceChatMessage): string {
+function canonicalContentV1(msg: SpaceChatMessage): string {
+  return JSON.stringify(canonicalContentFields(msg));
+}
+
+function canonicalContentFields(msg: SpaceChatMessage): Record<string, unknown> {
   const content: Record<string, unknown> = {
     text: msg.text ?? "",
     type: msg.type ?? "text",
@@ -556,8 +569,26 @@ function canonicalContent(msg: SpaceChatMessage): string {
     content.fileHash = msg.fileHash;
     content.fileSize = msg.fileSize ?? 0;
   }
-  return JSON.stringify(content);
+  return content;
 }
+
+/** 2957 D1: Version tag inside the v2 canonical form (`sig2`). */
+export const SPACE_CHAT_SIG_VERSION = 2 as const;
+
+/**
+ * 2957 D1: The v2 canonical form — the v1 fields plus `authorName` and the
+ * version itself. Until v1 the displayed author name was not under the
+ * signature: a relaying peer could rename a signed message at will. The `v`
+ * field keeps the two forms apart, so no v2 hash can ever equal a v1 hash.
+ */
+function canonicalContentV2(msg: SpaceChatMessage): string {
+  return JSON.stringify({
+    v: SPACE_CHAT_SIG_VERSION,
+    ...canonicalContentFields(msg),
+    authorName: msg.authorName ?? "",
+  });
+}
+
 
 async function sha256Hex(input: string): Promise<string> {
   const bytes = new TextEncoder().encode(input);
@@ -593,15 +624,16 @@ export async function signSpaceChatMessage(
   publicKeyJwk: JsonWebKey,
 ): Promise<SpaceChatMessage> {
   if (signingKey.keyType === "webauthn") return msg;
-  const contentHash = await sha256Hex(canonicalContent(msg));
-  const payload = signaturePayload({
+  const payloadFor = async (canonical: string) => signaturePayload({
     senderDeviceId: msg.authorId,
     channelId: msg.channelId,
     timestamp: msg.timestamp,
-    contentHash,
+    contentHash: await sha256Hex(canonical),
   });
-  const sig = await signData(signingKey, payload);
-  return { ...msg, sig, senderPublicKeyJwk: publicKeyJwk };
+  const sig = await signData(signingKey, await payloadFor(canonicalContentV1(msg)));
+  // 2957 D1: the second signature also covers `authorName`.
+  const sig2 = await signData(signingKey, await payloadFor(canonicalContentV2(msg)));
+  return { ...msg, sig, sig2, senderPublicKeyJwk: publicKeyJwk };
 }
 
 /**
@@ -621,15 +653,20 @@ export async function verifySpaceChatMessage(msg: SpaceChatMessage): Promise<Spa
     // 1949: the canonical answer — a raw comparison of the derived string would
     // read a mere format difference in the author id as a forged signature.
     if (!(await isKeySelfCertifying(msg.authorId, msg.senderPublicKeyJwk))) return "invalid";
-    const contentHash = await sha256Hex(canonicalContent(msg));
-    const payload = signaturePayload({
+    const payloadFor = async (canonical: string) => signaturePayload({
       senderDeviceId: msg.authorId,
       channelId: msg.channelId,
       timestamp: msg.timestamp,
-      contentHash,
+      contentHash: await sha256Hex(canonical),
     });
-    const ok = await verifyData(msg.senderPublicKeyJwk, msg.sig, payload);
-    return ok ? "valid" : "invalid";
+    if (!(await verifyData(msg.senderPublicKeyJwk, msg.sig, await payloadFor(canonicalContentV1(msg))))) return "invalid";
+    // 2957 D1: a present second signature must hold over the v2 form, so a
+    // changed `authorName` fails. Without it: old client or stored history.
+    if (msg.sig2 !== undefined) {
+      if (typeof msg.sig2 !== "string") return "invalid";
+      if (!(await verifyData(msg.senderPublicKeyJwk, msg.sig2, await payloadFor(canonicalContentV2(msg))))) return "invalid";
+    }
+    return "valid";
   } catch {
     return "invalid";
   }
@@ -738,6 +775,7 @@ const WIRE_FIELDS = [
   "text",
   "authorName",
   "sig",
+  "sig2",
   "senderPublicKeyJwk",
   "enc",
   "mls",
@@ -847,6 +885,8 @@ export function fitsStoredBudget(msg: SpaceChatMessage): boolean {
  *     nicht signatur-gedeckt (`canonicalContent` kennt ihn nicht), ein Peer kann
  *     ihn also frei setzen. Dasselbe fuer `sig` und, bei unsignierten Bestands-
  *     Nachrichten, `text`. Gleiche Quota-Bombe, nur mit erlaubtem Feldnamen.
+ *     (2957 D1: `sig2` covers `authorName` — the size bound still matters for
+ *     messages without it.)
  *  3. **Kanal-Bindung**: `channelId` der Nachricht MUSS der Kanal sein, in den
  *     sie aufgenommen wird — also der, aus dessen WS-Raum der Frame kam. Ohne
  *     diese Bindung entscheidet allein der Absender, in welchen Verlauf seine
@@ -883,6 +923,8 @@ export function acceptIncomingWire(raw: unknown, channelId: string): SpaceChatMe
   // ohnehin unzustellbar, weil der Sender-Key-Lookup ueber genau dieses Feld
   // laeuft (`decryptSpaceChatMessage`) und ins Leere griffe.
   if (!channelId || wire.channelId !== channelId) return null;
+  // 2957 D1: the second signature is a string or absent.
+  if (wire.sig2 !== undefined && typeof wire.sig2 !== "string") return null;
   if (sealedChars(wire) > MAX_SEALED_CHARS) return null;
   if (!fitsStoredBudget(wire)) return null;
   return wire;

@@ -116,11 +116,17 @@ export async function listSpaceNodes(
   const signature = await signData(signingKey, `list-nodes|${spaceId}|${callerId}|${timestamp}`);
   const url = new URL(`${BASE}/space-nodes`, window.location.origin);
   url.searchParams.set('space_id', spaceId);
-  url.searchParams.set('signature', signature);
-  url.searchParams.set('timestamp', String(timestamp));
   if (opts.includeRevoked) url.searchParams.set('include_revoked', '1');
   try {
-    const res = await fetch(url.toString(), { headers: { 'x-aregoland-id': callerId } });
+    // 2957 B1: signature and timestamp go as headers, not in the URL (URLs end
+    // up in access logs and history).
+    const res = await fetch(url.toString(), {
+      headers: {
+        'x-aregoland-id': callerId,
+        'x-aregoland-signature': signature,
+        'x-aregoland-timestamp': String(timestamp),
+      },
+    });
     if (!res.ok) return [];
     const data = await res.json();
     return Array.isArray(data?.nodes) ? (data.nodes as SpaceNode[]) : [];

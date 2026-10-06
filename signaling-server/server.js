@@ -8829,20 +8829,61 @@ function relayToSpaceSfuNodes(spaceId, payloadText) {
 // Mitgliedschaft ändert sich laufend — ein beim Anmelden Zugehöriger kann es beim
 // Zustellen schon nicht mehr sein. Die Frage ist dieselbe wie im Raum
 // (`hausGeraetPruefer`).
+//
+// 2957 B2: … and only while the device still holds the helper right
+// (`hausHelferPruefer`). The right is checked at `helper_sub` too; here it
+// catches the admin who was demoted while their helper connection stays open.
 function getHelperSocketsForSpace(spaceId, sourceWs) {
   if (!spaceId) return [];
   const sockets = helperSocketsBySpaceId.get(spaceId);
   if (!sockets || sockets.size === 0) return [];
   const result = [];
   let geraetDarf = null;
+  let helferDarf = null;
   for (const ws of sockets) {
     if (ws.readyState !== 1) continue;
     if (ws === sourceWs) continue;
     if (!geraetDarf) geraetDarf = hausGeraetPruefer(spaceId);
-    if (!geraetDarf(wsHelperSessions.get(ws)?.device_id)) continue;
+    const helperDeviceId = wsHelperSessions.get(ws)?.device_id;
+    if (!geraetDarf(helperDeviceId)) continue;
+    if (!helferDarf) helferDarf = hausHelferPruefer(spaceId);
+    if (!helferDarf(helperDeviceId)) continue;
     result.push(ws);
   }
   return result;
+}
+
+// 2957 B2: Sentinel channel_id for the founder-published helper list — the
+// devices of founder and admins (card 2.4.22: "helper devices are member
+// devices (founder/admin)"). Published with the channel ACLs in the one signed
+// `/space-channel-acl` push. Must be bit-identical to the client constant
+// `HELPER_ACL_CHANNEL` (src/app/lib/space-helper.ts).
+const HELPER_ACL_CHANNEL = '__helper__';
+
+// 2957 B2: May this (proven) device act as network helper for the house?
+//   1. a device of the founder's account (`idIsSpaceFounderAccount` rule) —
+//      the founder needs no list, so their helper works before any publication;
+//   2. a device named in the founder-published helper list. Only the explicit
+//      list counts, no account resolution: the list is new, every client that
+//      publishes it lists all devices of each admin (`spaceMemberDeviceIds`).
+// A house ban takes every reason, the founder's too. Unknown house = nobody:
+// a stranger, a non-admin member and a house that does not exist get the same
+// answer, so a refusal at `helper_sub` tells nothing about the house.
+// Read once per house, then a set lookup per device (the delivery loop asks it
+// per frame).
+function hausHelferPruefer(spaceId) {
+  const founderId = spaceId ? getSpaceFounderId(spaceId) : null;
+  const helpers = founderId ? loadChannelReaderSet(spaceId, HELPER_ACL_CHANNEL) : null;
+  return (deviceId) => {
+    if (!deviceId || !founderId) return false;
+    const id = String(deviceId);
+    try { if (findActiveSpaceBan(spaceId, id)) return false; } catch { return false; }
+    if (id === founderId) return true;
+    if (helpers && helpers.has(id)) return true;
+    try {
+      return collectPermittedAccountDeviceIds(id).some(k => String(k) === founderId);
+    } catch { return false; }
+  };
 }
 
 // Call-Fan-Out an Helfer-Geräte — Pendant zu fanOutSpaceCallToNodes. Wird nur
@@ -20508,8 +20549,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'device_id_header_required' }));
         return;
       }
-      const sigParam = url.searchParams.get('signature');
-      const tsParam = Number(url.searchParams.get('timestamp'));
+      // 2957 B1: signature and timestamp travel in headers so they don't land
+      // in access logs or browser history with the URL. The query fallback
+      // only serves old clients and goes once old clients are out.
+      const sigHeader = req.headers['x-aregoland-signature'];
+      const tsHeader = req.headers['x-aregoland-timestamp'];
+      const sigParam = sigHeader ? String(sigHeader) : url.searchParams.get('signature');
+      const tsParam = Number(tsHeader ? String(tsHeader) : url.searchParams.get('timestamp'));
       if (!sigParam || !Number.isFinite(tsParam)) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'signature_required' }));
@@ -33513,9 +33559,10 @@ wss.on('connection', (ws, req) => {
     // Helfer keine eigene Identitäts-Schicht — die WS ist bereits eine
     // User-Session. Zur Absicherung gegen fremde IDs signiert das Gerät
     // `helper-sub|<space_id>|<device_id>|<timestamp>` mit dem User-Identity-
-    // Key (Skew ±60 s, identisches Muster wie /space-node/claim). Die
-    // Founder/Admin-Gate ist clientseitig (Toggle nur dort sichtbar) — analog
-    // zum Knoten-Claim, der serverseitig ebenfalls nur die ID-Kontrolle prüft.
+    // Key (Skew ±60 s, identisches Muster wie /space-node/claim).
+    // 2957 B2: the founder/admin gate is no longer client-side only — the
+    // server admits founder devices and the founder-published helper list
+    // (`hausHelferPruefer`), everyone else gets `not_space_helper`.
     if (msg.type === 'helper_sub') {
       const session = wsSessions.get(ws);
       if (!session) {
@@ -33539,6 +33586,13 @@ wss.on('connection', (ws, req) => {
         if (ws.readyState !== 1) return; // 2912v: closed meanwhile, see node_auth
         if (!valid) {
           ws.send(JSON.stringify({ type: 'helper_sub_error', error: 'invalid_signature', space_id: spaceId }));
+          return;
+        }
+        // 2957 B2: only founder devices or devices on the founder-published
+        // helper list (`hausHelferPruefer`). Before, any proven id could
+        // register for any house id; delivery filtered on membership only.
+        if (!hausHelferPruefer(spaceId)(session.device_id)) {
+          ws.send(JSON.stringify({ type: 'helper_sub_error', error: 'not_space_helper', space_id: spaceId }));
           return;
         }
         let helper = wsHelperSessions.get(ws);

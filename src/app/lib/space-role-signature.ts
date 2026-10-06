@@ -831,23 +831,144 @@ export function transferIsNewer(
   return typeof incoming.transferred_at === "number" && incoming.transferred_at > floor;
 }
 
+// ── Hand-over chain (2957) ───────────────────────────────────────────────────
+
+/**
+ * 2957: Upper bound of the hand-over chain kept on a house and read from a
+ * sync. Every link costs one approval check and one account-key chain check on
+ * the receiver, so an incoming chain is capped BEFORE any crypto runs (the
+ * newest links are kept — they are the ones a device that fell behind needs).
+ */
+export const MAX_FOUNDER_TRANSFER_CHAIN = 32;
+
+function isWellFormedTransfer(t: unknown, spaceId: string): t is FounderTransfer {
+  const x = t as FounderTransfer | null;
+  return !!x && typeof x === "object" && x.v === 1
+    && x.space_id === spaceId
+    && typeof x.old_founder_id === "string" && !!x.old_founder_id
+    && typeof x.new_founder_id === "string" && !!x.new_founder_id
+    && typeof x.transferred_at === "number" && Number.isFinite(x.transferred_at)
+    && typeof x.account_signature === "string" && !!x.account_signature;
+}
+
+function transferChainKey(t: FounderTransfer): string {
+  return `${founderTransferCanonical(t)}|${t.account_signature}`;
+}
+
+/**
+ * 2957: Adds hand-overs to a house's chain (`Space.founderTransferChain`):
+ * only well-formed ones of THIS house, each once (same signed statement + same
+ * signature), ordered by `transferred_at` (oldest first), capped to the newest
+ * {@link MAX_FOUNDER_TRANSFER_CHAIN}. Pure — it does not verify; callers only
+ * append hand-overs they verified (or created) themselves.
+ */
+export function appendFounderTransferChain(
+  chain: unknown,
+  links: readonly (FounderTransfer | null | undefined)[],
+  spaceId: string,
+): FounderTransfer[] {
+  const seen = new Set<string>();
+  const out: FounderTransfer[] = [];
+  const add = (t: unknown) => {
+    if (!isWellFormedTransfer(t, spaceId)) return;
+    const k = transferChainKey(t);
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push(t);
+  };
+  if (Array.isArray(chain)) for (const t of chain) add(t);
+  for (const t of links) add(t);
+  // Stable sort: equal stamps keep their insertion order.
+  out.sort((a, b) => a.transferred_at - b.transferred_at);
+  return out.slice(-MAX_FOUNDER_TRANSFER_CHAIN);
+}
+
+/**
+ * 2957: Walks a hand-over chain from `startFounderId`. Each taken link must
+ *  (1) be strictly newer than the previously taken one (and than `floor`, the
+ *      hand-over this device accepted last — {@link transferIsNewer}),
+ *  (2) start at the founder the walk has reached (`old_founder_id`), and
+ *  (3) pass {@link verifyFounderTransfer} against exactly that founder.
+ * Links at or before the floor, and links before the walk found its first
+ * step, are history and skipped. Once the walk has started, a link that breaks
+ * the chain (other old founder) or fails the verification ENDS it — the result
+ * is the last founder reached with verified links only.
+ */
+async function walkFounderTransferChain(args: {
+  spaceId: string;
+  startFounderId: string;
+  links: readonly FounderTransfer[];
+  floor?: FounderTransfer | null;
+  approvalKeys?: readonly ApprovalPublicKey[];
+}): Promise<{ founderId: string; taken: FounderTransfer[] }> {
+  let cur = args.startFounderId;
+  let last: FounderTransfer | null | undefined = args.floor;
+  const taken: FounderTransfer[] = [];
+  for (const link of args.links) {
+    if (!transferIsNewer(link, last, args.spaceId)) continue;
+    if (link.old_founder_id !== cur) {
+      if (taken.length) break;   // broken chain
+      continue;                  // history before the walk's start
+    }
+    const ok = await verifyFounderTransfer(link, {
+      spaceId: args.spaceId,
+      currentFounderId: cur,
+      newFounderId: link.new_founder_id,
+    }, args.approvalKeys);
+    if (!ok) break;
+    taken.push(link);
+    cur = link.new_founder_id;
+    last = link;
+  }
+  return { founderId: cur, taken };
+}
+
+/** The newest of the hand-overs this device holds for `spaceId` (the floor). */
+function newestLocalTransfer(
+  spaceId: string,
+  localTransfer: FounderTransfer | null | undefined,
+  localChain: unknown,
+): FounderTransfer | null {
+  let best: FounderTransfer | null = isWellFormedTransfer(localTransfer, spaceId) ? localTransfer : null;
+  if (Array.isArray(localChain)) {
+    for (const t of localChain) {
+      if (!isWellFormedTransfer(t, spaceId)) continue;
+      if (!best || t.transferred_at > best.transferred_at) best = t;
+    }
+  }
+  return best;
+}
+
 /**
  * Entscheidet den zu übernehmenden `founderId`. Lokalen Gründer behalten, AUSSER:
  *  - Erst-Sync (kein lokaler Gründer) → dem eingehenden vertrauen (TOFU, wie beim
  *    Beitritt über die Gründer-Freigabe).
  *  - gültige signierte Übergabe vom lokalen Gründer → wechseln.
+ *  - 2957: gültige Übergabe-KETTE ab dem lokalen Gründer → dem letzten
+ *    erreichbaren Gründer folgen (ein Gerät, das eine Übergabe verpasst hat,
+ *    kann sonst keiner späteren mehr folgen).
  * Sonst: lokalen Gründer BEHALTEN (der eingehende Wechsel wird verworfen).
  *
  * 1617: Hier standen zwei weitere Ausnahmen — die re-derivierte Inaktivitäts-
  * Nachfolge und der Server-Deletion-Erbe. Beide sind ausgebaut. Wer eine davon
  * wieder einbaut, baut damit einen Gründerwechsel OHNE Unterschrift des
  * Abgebenden ein; das ist genau das, was Aras abbestellt hat.
+ *
+ * 2957 — the chain adds no new kind of trust: every link is checked exactly
+ * like the single hand-over (signature of the founder the walk has reached,
+ * our approval, strictly newer than what came before). `transfers` returns the
+ * links this device should now hold (to store as floor + chain); on a first
+ * sync it is the incoming chain when it verifies from its own start up to the
+ * founder taken on trust, so the floor against replays exists from the start.
+ * `formerFounderIds` are all founders the change passed (to step them down).
  */
 export async function resolveIncomingFounderId(args: {
   spaceId: string;
   localFounderId: string | undefined;
   incomingFounderId: string | undefined;
   incomingTransfer?: FounderTransfer | null;
+  /** 2957: the sender's hand-over chain (`founderTransferChain` of the sync). */
+  incomingChain?: unknown;
   now: number;
   /**
    * Nur für Prüfläufe: gegen welche Freigabe-Schlüssel geprüft wird. In der App
@@ -864,12 +985,63 @@ export async function resolveIncomingFounderId(args: {
    * every condition of {@link verifyFounderTransfer} would still hold.
    */
   localTransfer?: FounderTransfer | null;
-}): Promise<{ founderId: string; changed: boolean; oldFounderId?: string; via: string }> {
+  /** 2957: the local chain (`Space.founderTransferChain`); its newest link is
+   *  part of the floor as well. */
+  localChain?: unknown;
+}): Promise<{
+  founderId: string;
+  changed: boolean;
+  oldFounderId?: string;
+  via: string;
+  transfers?: FounderTransfer[];
+  formerFounderIds?: string[];
+}> {
   const local = args.localFounderId;
   const incoming = args.incomingFounderId;
-  if (!local) return { founderId: incoming ?? "", changed: !!incoming, via: "first-sync" };
+  // Cap BEFORE any crypto (newest links), then de-duplicate and order.
+  const rawChain = Array.isArray(args.incomingChain)
+    ? args.incomingChain.slice(-MAX_FOUNDER_TRANSFER_CHAIN)
+    : [];
+  const chain = appendFounderTransferChain(rawChain, [args.incomingTransfer], args.spaceId);
+  if (!local) {
+    if (incoming && chain.length) {
+      const walked = await walkFounderTransferChain({
+        spaceId: args.spaceId,
+        startFounderId: chain[0].old_founder_id,
+        links: chain,
+        approvalKeys: args.approvalKeys,
+      });
+      if (walked.taken.length && walked.founderId === incoming) {
+        return { founderId: incoming, changed: true, via: "first-sync", transfers: walked.taken };
+      }
+    }
+    return { founderId: incoming ?? "", changed: !!incoming, via: "first-sync" };
+  }
   if (!incoming || incoming === local) return { founderId: local, changed: false, via: "unchanged" };
-  if (!transferIsNewer(args.incomingTransfer, args.localTransfer, args.spaceId)) {
+  const floor = newestLocalTransfer(args.spaceId, args.localTransfer, args.localChain);
+  if (chain.length) {
+    const walked = await walkFounderTransferChain({
+      spaceId: args.spaceId,
+      startFounderId: local,
+      links: chain,
+      floor,
+      approvalKeys: args.approvalKeys,
+    });
+    if (walked.taken.length && walked.founderId !== local) {
+      const former = [local, ...walked.taken.slice(1).map((t) => t.old_founder_id)]
+        .filter((id) => id !== walked.founderId);
+      return {
+        founderId: walked.founderId,
+        changed: true,
+        oldFounderId: local,
+        via: "transfer",
+        transfers: walked.taken,
+        formerFounderIds: [...new Set(former)],
+      };
+    }
+  }
+  // Single hand-over (the path before 2957, also for senders without a chain).
+  if (!transferIsNewer(args.incomingTransfer, floor, args.spaceId)) {
     return { founderId: local, changed: false, via: "rejected" };
   }
   if (
@@ -880,7 +1052,14 @@ export async function resolveIncomingFounderId(args: {
       newFounderId: incoming,
     }, args.approvalKeys))
   ) {
-    return { founderId: incoming, changed: true, oldFounderId: local, via: "transfer" };
+    return {
+      founderId: incoming,
+      changed: true,
+      oldFounderId: local,
+      via: "transfer",
+      transfers: [args.incomingTransfer],
+      formerFounderIds: [local],
+    };
   }
   return { founderId: local, changed: false, via: "rejected" };
 }
@@ -943,16 +1122,24 @@ export function applyRosterRoles(
   args: {
     founderId: string;
     oldFounderId?: string;
+    /** 2957: founders a hand-over chain passed in between (step down to admin
+     *  unless the current founder signed a role for them since). */
+    formerFounderIds?: readonly string[];
     bestGrants: Map<string, RoleGrant>;
     localById: Map<string, SpaceMember>;
   },
 ): SpaceMember[] {
   const { founderId, oldFounderId, bestGrants, localById } = args;
+  // 2957: founders a chain passed in between. They were stepped down to admin
+  // on every device that followed each hand-over — unless the current founder
+  // has signed a role for them since (a grant verified against the current
+  // founder is newer than that step-down, so it rules).
+  const between = new Set<string>(args.formerFounderIds ?? []);
   return mergedMembers.map((m) => {
     if (m.deviceId === founderId) {
       return { ...m, role: "founder" as SpaceMember["role"], roles: ["founder"], roleGrant: undefined };
     }
-    if (oldFounderId && m.deviceId === oldFounderId) {
+    if ((oldFounderId && m.deviceId === oldFounderId) || (between.has(m.deviceId) && !bestGrants.has(m.deviceId))) {
       // Herabstufung des abgelösten Gründers — an den validierten Wechsel gekoppelt.
       return { ...m, role: "admin" as SpaceMember["role"], roles: ["admin"], roleGrant: undefined };
     }

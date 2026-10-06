@@ -41,6 +41,7 @@ import type { RoleMatrixGrant } from "@/app/lib/space-role-matrix-signature";
 import type { SpaceAlIdGrant } from "@/app/lib/space-al-id-grant";
 // 1151: Nachweis über die FSK-Stufen-Menge des Hauses — ebenfalls nur als TYP.
 import type { SpaceFskGrant } from "@/app/lib/space-fsk-grant";
+import type { SignedFolderSharePolicy } from "@/app/lib/space-cloud-folder-share-policy";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 
 // ── Types ──
@@ -772,6 +773,17 @@ export interface Space {
   // Übergabe ODER re-derivierter Nachfolge (`resolveIncomingFounderId` in
   // space-role-signature.ts). Fehlt sie, bleibt der lokale Gründer stehen.
   founderTransfer?: FounderTransfer;
+  // 2957: Every hand-over this device verified (or made) for this house, oldest
+  // first, capped (`appendFounderTransferChain`). Travels in the sync next to
+  // the single `founderTransfer` (kept for old clients), so a device that
+  // missed one hand-over can still follow the later ones: the receiver walks
+  // the chain from ITS founder, link by link (`resolveIncomingFounderId`).
+  founderTransferChain?: FounderTransfer[];
+  // 2957: Founder-signed folder restrictions of the house cloud, newest per
+  // folder (`space-cloud-folder-share-policy.ts`). They gate the forwarding of
+  // folder keys on every device — also on one that never held the local
+  // restriction marker, or lost it. Merged only signed + newer.
+  folderSharePolicies?: SignedFolderSharePolicy[];
   // 863f: Vom Gründer signierte Rollen-Vollmachten („darf Rollen vergeben").
   // Reisen im Sync mit und werden beim Empfang verifiziert gemergt
   // (`mergeRoleDelegations`, neueste je Bevollmächtigtem). Sie entscheiden, ob ein
@@ -1843,6 +1855,120 @@ export function mergeSpaceChannels(local: SpaceChannel[] | undefined, remote: Sp
   return Array.from(byId.values());
 }
 
+/**
+ * 2957: Which channels (and rooms) a received house sync DELETED on this
+ * device. The channel/room merges are unions on purpose (`mergeSpaceChannels`)
+ * — a partial or old payload must never delete. So deletion is only read from
+ * a sync that is authoritative for the list, and only for an entry whose
+ * absence cannot have another reason:
+ *
+ *  - `channelsAuthoritative` / `roomsAuthoritative`: the caller's verdict —
+ *    the authenticated sender may change that list (`spaceSyncSenderMay`) AND
+ *    the sync carries a house version strictly newer than the local one (a
+ *    stale or equal state says nothing about deletions).
+ *  - The payload is a MEMBER payload for me: the sender's roster lists my
+ *    device. A guest payload (sender does not know me yet) carries only the
+ *    public part and would otherwise "delete" everything else.
+ *  - The sender WOULD have sent it: run the sender's own recipient filter
+ *    (`filterChannelsForRecipient` / `filterRoomsForRecipient`) over the
+ *    LOCAL entry with the sender's roster. A channel the sender filters away
+ *    for me is not evidence of deletion.
+ *  - The entry existed before the sender's change (`createdAt` ≤ the sender's
+ *    `lastChangedAt`, capped at now) — a channel created here (or elsewhere)
+ *    after that change may simply not have reached the sender yet. No
+ *    parsable `createdAt` → kept.
+ *
+ * Every channel of a deleted room counts as deleted as well (as on the device
+ * that deleted the room); a channel missing from a room that stays counts by
+ * the same guards (room list authoritative, sender's channel filter, created
+ * before the cut). Pure; the caller removes the ids from the merged
+ * lists and clears their local data (`purgeChannelData`).
+ */
+export function channelsRemovedBySync(args: {
+  localChannels: readonly SpaceChannel[] | undefined;
+  localRooms: readonly Room[] | undefined;
+  incomingChannels: unknown;
+  incomingRooms: unknown;
+  incomingMembers: unknown;
+  myDeviceId: string | undefined;
+  founderId: string | undefined;
+  senderChangedAt: string | undefined;
+  channelsAuthoritative: boolean;
+  roomsAuthoritative: boolean;
+  nowMs?: number;
+}): { channelIds: string[]; roomIds: string[] } {
+  const none = { channelIds: [] as string[], roomIds: [] as string[] };
+  const me = args.myDeviceId;
+  if (!me || !Array.isArray(args.incomingMembers)) return none;
+  const members = (args.incomingMembers as unknown[]).filter(
+    (m): m is SpaceMember => !!m && typeof m === "object" && typeof (m as SpaceMember).deviceId === "string",
+  );
+  if (!findSpaceMember(members, me)) return none;
+  const nowMs = typeof args.nowMs === "number" ? args.nowMs : Date.now();
+  const changed = args.senderChangedAt ? Date.parse(args.senderChangedAt) : NaN;
+  if (!Number.isFinite(changed)) return none;
+  const cut = Math.min(changed, nowMs);
+  const before = (createdAt: unknown) => {
+    if (typeof createdAt !== "string") return false;
+    const t = Date.parse(createdAt);
+    return Number.isFinite(t) && t <= cut;
+  };
+  const idsOf = (list: unknown): Set<string> | null => {
+    if (!Array.isArray(list)) return null;
+    const out = new Set<string>();
+    for (const x of list) {
+      const id = (x as { id?: unknown } | null)?.id;
+      if (typeof id === "string") out.add(id);
+    }
+    return out;
+  };
+  const channelIds: string[] = [];
+  const roomIds: string[] = [];
+  const incCh = args.channelsAuthoritative ? idsOf(args.incomingChannels) : null;
+  if (incCh) {
+    for (const ch of args.localChannels ?? []) {
+      if (!ch?.id || incCh.has(ch.id) || !before(ch.createdAt)) continue;
+      if (filterChannelsForRecipient([ch], me, members).length === 0) continue;
+      channelIds.push(ch.id);
+    }
+  }
+  const incRooms = args.roomsAuthoritative ? idsOf(args.incomingRooms) : null;
+  if (incRooms && (args.localRooms ?? []).length) {
+    const local = [...(args.localRooms ?? [])];
+    const wouldSend = new Set(filterRoomsForRecipient(local, me, members, args.founderId).map(r => r.id));
+    // Channel ids per incoming room — a channel deleted inside a room that
+    // stays is missing only there.
+    const incRoomChannels = new Map<string, Set<string> | null>();
+    for (const r of args.incomingRooms as unknown[]) {
+      const id = (r as { id?: unknown } | null)?.id;
+      if (typeof id === "string") incRoomChannels.set(id, idsOf((r as { channels?: unknown }).channels));
+    }
+    // The sender's view of each local room — its channel filter (`canSeeChannel`)
+    // decides which room channels it would have sent me.
+    const sentChannels = new Map<string, Set<string>>();
+    for (const r of filterRoomsForRecipient(local, me, members, args.founderId)) {
+      sentChannels.set(r.id, new Set((r.channels ?? []).map(ch => ch.id)));
+    }
+    for (const room of local) {
+      if (!room?.id || !wouldSend.has(room.id)) continue;
+      if (incRooms.has(room.id)) {
+        const incChannels = incRoomChannels.get(room.id);
+        if (!incChannels) continue;
+        const sent = sentChannels.get(room.id);
+        for (const ch of room.channels ?? []) {
+          if (!ch?.id || incChannels.has(ch.id) || !sent?.has(ch.id) || !before(ch.createdAt)) continue;
+          channelIds.push(ch.id);
+        }
+        continue;
+      }
+      if (!before(room.createdAt)) continue;
+      roomIds.push(room.id);
+      for (const ch of room.channels ?? []) if (ch?.id) channelIds.push(ch.id);
+    }
+  }
+  return { channelIds: [...new Set(channelIds)], roomIds };
+}
+
 /** How far ahead of the local clock an incoming `lastMessageTime` may lie. */
 export const MAX_CHANNEL_ACTIVITY_SKEW_MS = 5 * 60 * 1000;
 
@@ -2329,6 +2455,11 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // 863: Signierte manuelle Übergabe mitschicken (falls vorhanden), damit der
     // Empfänger einen `founderId`-Wechsel als berechtigt anerkennen kann.
     founderTransfer: space.founderTransfer,
+    // 2957: the whole hand-over chain (the single `founderTransfer` above stays
+    // for old clients). Not on the guest positive list — members only.
+    ...(space.founderTransferChain?.length ? { founderTransferChain: space.founderTransferChain } : {}),
+    // 2957: founder-signed folder restrictions (members only, like the chain).
+    ...(space.folderSharePolicies?.length ? { folderSharePolicies: space.folderSharePolicies } : {}),
     // 863f: Rollen-Vollmachten nur an MITGLIEDER (wie Roster/Tombstones) — ein
     // Fremder braucht die Haus-interne Rechte-Struktur nicht. Wichtig: IMMER die
     // volle Liste inkl. der Widerrufe, sonst wirkte ein Entzug beim Empfänger nicht.
@@ -2544,6 +2675,7 @@ export function mergeRewardAwardsOnly(
 export function mergeSpaceMembers(
   existing: SpaceMember[] | undefined,
   incoming: SpaceMember[] | undefined,
+  opts?: RosterMergeOptions,
 ): SpaceMember[] {
   // Leerer Roster = kein Stand, nicht „Haus ohne Mitglieder": der Sende-Filter
   // (`filterMembersForRecipient`) liefert bewusst eine leere Liste an jeden, den
@@ -2553,6 +2685,7 @@ export function mergeSpaceMembers(
   // den Gründer, ein legitimer Leer-Roster existiert also nicht.
   if (!incoming?.length) return existing ?? [];
   const localById = new Map((existing ?? []).map(m => [m.deviceId, m]));
+  const wakeMay = wakeChangeGate(existing, opts);
   return incoming.map(inc => {
     const local = localById.get(inc.deviceId);
     // `is_child` never comes from the wire (see `sanitizeIncomingMember`): the
@@ -2560,42 +2693,103 @@ export function mergeSpaceMembers(
     const { is_child: _wireChild, ...incNoChild } = inc;
     void _wireChild;
     const normalized = normalizeMemberRoles(incNoChild as SpaceMember);
-    if (!local) return normalized;
-    const rewardAwards = mergeRewardAwards(local.rewardAwards, inc.rewardAwards);
-    // Lebenszeichen monoton statt ersetzt: ein Alt-Client kennt das Feld gar
-    // nicht und schickt es nie mit — die Voll-Ersetzung löschte sonst bei jedem
-    // seiner Syncs das „zuletzt hier" aller Mitglieder, und jedes aktive Haus
-    // mit einem einzigen Alt-Gerät sähe dauerhaft verwaist aus.
-    const lastSeen = maxIso(local.lastSeen, inc.lastSeen);
-    // 880: Weck-Wunsch nach eigenem Stempel statt ersetzt — aus demselben Grund
-    // wie das Lebenszeichen: ein Gerät, das das Feld noch nicht kennt, schickt es
-    // nie mit und würde sonst bei jedem Sync die Wahl aller Mitglieder löschen.
-    const wake = pickWakePref(local, inc);
-    // Die AL-ID ebenso nach eigenem Stempel statt ersetzt — sonst räumte ein
-    // Alt-Client, der das Feld nicht kennt, mit jedem Sync die Kennungen ab und
-    // die Mitgliederliste fiele auf „keine Kennung" zurück.
-    const alId = pickMemberAlId(local, inc);
-    return {
-      ...normalized,
-      ...(lastSeen ? { lastSeen } : {}),
-      ...wake,
-      ...alId,
-      ...(rewardAwards ? { rewardAwards } : {}),
-      ...(local.is_child !== undefined ? { is_child: local.is_child } : {}),
-      // Bestandsfelder sind strikt lokal (reisen nicht) — der eingehende Stand
-      // hat dazu nichts zu sagen, also den lokalen durchreichen.
-      points: local.points,
-      streak: local.streak,
-      lastTaskDoneDay: local.lastTaskDoneDay,
-      // 1221: Der geprüfte Geräte-Beweis ist lokales Wissen — der eingehende
-      // Stand trägt ihn nie (abgeschnitten in `sanitizeIncomingMember`), also
-      // den lokalen durchreichen wie die Bestandsfelder.
-      ...(local.memberDevices ? { memberDevices: local.memberDevices } : {}),
-      // 1291: Das Pre-Key-Bündel ebenso — `computeBestMemberBundles` setzt den
-      // geprüften Stand nach dem Merge wieder ein.
-      ...(local.signalBundle ? { signalBundle: local.signalBundle } : {}),
-    };
+    // 2957: a wake choice the sender may not set for this member stays local.
+    const wakeFromInc = wakeMay(inc.deviceId, local);
+    if (!local) return wakeFromInc ? normalized : withWakeFields(normalized, {});
+    return mergeSpaceMembersEntry(local, inc, normalized, wakeFromInc);
   });
+}
+
+/** One entry of {@link mergeSpaceMembers} (local entry present). `wakeFromInc`
+ *  = may the incoming wake choice count (2957, {@link wakeChangeGate}). */
+function mergeSpaceMembersEntry(
+  local: SpaceMember,
+  inc: SpaceMember,
+  normalized: SpaceMember,
+  wakeFromInc: boolean,
+): SpaceMember {
+  const rewardAwards = mergeRewardAwards(local.rewardAwards, inc.rewardAwards);
+  // Lebenszeichen monoton statt ersetzt: ein Alt-Client kennt das Feld gar
+  // nicht und schickt es nie mit — die Voll-Ersetzung löschte sonst bei jedem
+  // seiner Syncs das „zuletzt hier" aller Mitglieder, und jedes aktive Haus
+  // mit einem einzigen Alt-Gerät sähe dauerhaft verwaist aus.
+  const lastSeen = maxIso(local.lastSeen, inc.lastSeen);
+  // 880: Weck-Wunsch nach eigenem Stempel statt ersetzt — aus demselben Grund
+  // wie das Lebenszeichen: ein Gerät, das das Feld noch nicht kennt, schickt es
+  // nie mit und würde sonst bei jedem Sync die Wahl aller Mitglieder löschen.
+  const wake = pickWakePref(local, wakeFromInc ? inc : undefined);
+  // Die AL-ID ebenso nach eigenem Stempel statt ersetzt — sonst räumte ein
+  // Alt-Client, der das Feld nicht kennt, mit jedem Sync die Kennungen ab und
+  // die Mitgliederliste fiele auf „keine Kennung" zurück.
+  const alId = pickMemberAlId(local, inc);
+  return {
+    ...(wakeFromInc ? normalized : withWakeFields(normalized, {})),
+    ...(lastSeen ? { lastSeen } : {}),
+    ...wake,
+    ...alId,
+    ...(rewardAwards ? { rewardAwards } : {}),
+    ...(local.is_child !== undefined ? { is_child: local.is_child } : {}),
+    // Bestandsfelder sind strikt lokal (reisen nicht) — der eingehende Stand
+    // hat dazu nichts zu sagen, also den lokalen durchreichen.
+    points: local.points,
+    streak: local.streak,
+    lastTaskDoneDay: local.lastTaskDoneDay,
+    // 1221: Der geprüfte Geräte-Beweis ist lokales Wissen — der eingehende
+    // Stand trägt ihn nie (abgeschnitten in `sanitizeIncomingMember`), also
+    // den lokalen durchreichen wie die Bestandsfelder.
+    ...(local.memberDevices ? { memberDevices: local.memberDevices } : {}),
+    // 1291: Das Pre-Key-Bündel ebenso — `computeBestMemberBundles` setzt den
+    // geprüften Stand nach dem Merge wieder ein.
+    ...(local.signalBundle ? { signalBundle: local.signalBundle } : {}),
+  };
+}
+
+/**
+ * 2957: Options of the roster merge. `wakeSenderDeviceId` = the AUTHENTICATED
+ * sender of the sync (envelope sender, never a body field). When set (also as
+ * `''` = unknown sender), a member's wake choice (`wake`/`wakeAt`) only changes
+ * when the sender is that member (one of its devices) or the founder (one of
+ * the founder's devices); otherwise the local value stays. Absent = the merge
+ * as before (local callers, tests).
+ */
+export interface RosterMergeOptions {
+  wakeSenderDeviceId?: string;
+  /** The trusted (resolved) founder — never the body's `founderId`. */
+  founderId?: string;
+}
+
+/**
+ * 2957: Who may change member X's wake choice in a sync. Before, the choice
+ * merged last-writer-wins from ANY member — one member could mute another
+ * member's wake-ups with a fresher stamp. Device sets come from the LOCAL
+ * roster (verified device lists), never from the incoming entry.
+ */
+function wakeChangeGate(
+  localMembers: readonly SpaceMember[] | undefined,
+  opts: RosterMergeOptions | undefined,
+): (memberId: string, local: SpaceMember | undefined) => boolean {
+  if (!opts || opts.wakeSenderDeviceId === undefined) return () => true;
+  const sender = opts.wakeSenderDeviceId;
+  if (!sender) return () => false;
+  const founderDevices = new Set<string>();
+  if (opts.founderId) {
+    founderDevices.add(opts.founderId);
+    const fm = findSpaceMember(localMembers, opts.founderId);
+    if (fm) for (const id of memberDeviceIds(fm)) founderDevices.add(id);
+  }
+  if (founderDevices.has(sender)) return () => true;
+  return (memberId, local) => memberId === sender || (!!local && memberDeviceIds(local).includes(sender));
+}
+
+/** Replaces the wake fields of `m` by `wake` (`{}` = none) without writing
+ *  `wake: undefined` into the record. */
+function withWakeFields<M extends { wake?: SpaceWakePref; wakeAt?: string }>(
+  m: M,
+  wake: { wake?: SpaceWakePref; wakeAt?: string },
+): M {
+  const { wake: _w, wakeAt: _a, ...rest } = m;
+  void _w; void _a;
+  return { ...rest, ...wake } as M;
 }
 
 /** Obergrenze der Tombstone-Liste — Schutz vor Flutung durch manipulierte
@@ -2870,8 +3064,14 @@ export function mergeSpaceRoster(
   incoming: { members?: SpaceSyncPayload["members"]; removedMembers?: unknown },
   founderId?: string,
   selfDeviceId?: string,
+  opts?: RosterMergeOptions,
 ): { members: SpaceMember[]; removedMembers: RemovedSpaceMember[] } {
   const nowMs = Date.now();
+  // 2957: wake choices only from the member itself or the founder.
+  const wakeOpts: RosterMergeOptions | undefined = opts
+    ? { ...opts, founderId: opts.founderId ?? founderId }
+    : undefined;
+  const wakeMay = wakeChangeGate(local.members, wakeOpts);
   // Vor Tombstones geschützte IDs — Gründer + eigenes Gerät (beide lokal, nie
   // aus dem Payload). Filtert in BEIDEN Tombstone-Quellen (lokal + eingehend).
   // Zusätzlich zum übergebenen `founderId` jeder LOKAL als Gründer geführte
@@ -2903,7 +3103,7 @@ export function mergeSpaceRoster(
   // vorher klemmen — mergeSpaceMembers selbst tut es nicht.
   if (!Array.isArray(incoming.removedMembers)) {
     const clampedIncoming = (incoming.members as SpaceMember[] | undefined)?.map(m => sanitizeIncomingMember(m, nowMs));
-    const replaced = mergeSpaceMembers(local.members, clampedIncoming);
+    const replaced = mergeSpaceMembers(local.members, clampedIncoming, wakeOpts);
     // 1536: Der Gründer und das eigene Gerät überleben auch die VOLL-ERSETZUNG.
     // Bis hierher galt der `guarded`-Schutz nur den Tombstones — auf diesem Pfad
     // ist Abwesenheit aber selbst die Entfernung, und dieselben zwei fielen
@@ -2941,8 +3141,10 @@ export function mergeSpaceRoster(
   for (const incRaw of incomingMembers) {
     const inc = sanitizeIncomingMember(incRaw as SpaceMember, nowMs);
     const localM = byId.get(inc.deviceId);
+    const wakeFromInc = wakeMay(inc.deviceId, localM);
     if (!localM) {
-      byId.set(inc.deviceId, normalizeMemberRoles(inc));
+      const fresh = normalizeMemberRoles(inc);
+      byId.set(inc.deviceId, wakeFromInc ? fresh : withWakeFields(fresh, {}));
       continue;
     }
     const rewardAwards = mergeRewardAwards(localM.rewardAwards, inc.rewardAwards);
@@ -2957,13 +3159,14 @@ export function mergeSpaceRoster(
     // 880: Weck-Wunsch nach eigenem Stempel, unabhängig vom `updatedAt`-LWW —
     // sonst nähme ein Rollenwechsel von einem Gerät, das die Wahl noch nicht
     // gesehen hat, dem Mitglied sein „Stumm" wieder weg.
-    const wake = pickWakePref(localM, inc);
+    // 2957: … and only from the member itself or the founder (`wakeChangeGate`).
+    const wake = pickWakePref(localM, wakeFromInc ? inc : undefined);
     // AL-ID nach eigenem Stempel — sonst nähme ein Rollenwechsel von einem
     // Gerät, das die Kennung noch nicht gesehen hat, sie dem Mitglied wieder weg.
     const alId = pickMemberAlId(localM, inc);
     if (memberStamp(inc) >= memberStamp(localM)) {
       byId.set(inc.deviceId, {
-        ...normalizeMemberRoles(inc),
+        ...(wakeFromInc ? normalizeMemberRoles(inc) : withWakeFields(normalizeMemberRoles(inc), {})),
         ...(joinedAt ? { joinedAt } : {}),
         ...(lastSeen ? { lastSeen } : {}),
         ...wake,

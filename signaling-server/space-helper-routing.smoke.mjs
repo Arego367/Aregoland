@@ -246,6 +246,17 @@ async function run() {
   assertEq(res?.error, 'timestamp_skew', 'skew → timestamp_skew');
 
   // — 4. gültig → helper_sub_ok —
+  // 2957 B2: the server admits a helper only from founder devices or the
+  // founder-published helper list (`__helper__`), so the house is anchored and
+  // both lists are published before the first valid sub. The member list names
+  // everyone who sends, calls or helps below (1670, see step 5).
+  const founder = founderIdentity.deviceId;
+  await (await authUser(founder, founderIdentity)); // pubkey registrieren
+  await verankereHaus(BASE, SPACE, founder, founderIdentity);
+  await publiziereAnwesenheitsListe(BASE, SPACE, founder, founderIdentity, [
+    helperId, senderIdentity.deviceId, callerIdentity.deviceId, caller2Identity.deviceId,
+    probe1Identity.deviceId, helper2Identity.deviceId,
+  ], [{ channel_id: '__helper__', reader_ids: [helperId, probe1Identity.deviceId, helper2Identity.deviceId] }]);
   await helperSub(helperWs, helperIdentity, helperId, SPACE);
   res = await waitFor(helperWs, (m) => m.type?.startsWith('helper_sub'));
   assertEq(res?.type, 'helper_sub_ok', 'valid → helper_sub_ok');
@@ -259,14 +270,7 @@ async function run() {
   // die Abwesenheits-Zeilen weiter unten („kein Replay", „keine Kopie nach
   // unsub") auch ohne Puffer-Freiheit grün — sie bekämen schlicht als Fremde
   // nichts. Dass ein FREMDER Helfer nichts bekommt, misst
-  // `haus-kanal-mitgliedschaft.smoke.mjs`.
-  const founder = founderIdentity.deviceId;
-  await (await authUser(founder, founderIdentity)); // pubkey registrieren
-  await verankereHaus(BASE, SPACE, founder, founderIdentity);
-  await publiziereAnwesenheitsListe(BASE, SPACE, founder, founderIdentity, [
-    helperId, senderIdentity.deviceId, callerIdentity.deviceId, caller2Identity.deviceId,
-    probe1Identity.deviceId, helper2Identity.deviceId,
-  ]);
+  // `haus-kanal-mitgliedschaft.smoke.mjs`. Anchor and lists: see step 4.
   const sender = await authUser(senderIdentity.deviceId, senderIdentity);
   await joinRoom(sender, CHAN);
   helperLog.length = 0;

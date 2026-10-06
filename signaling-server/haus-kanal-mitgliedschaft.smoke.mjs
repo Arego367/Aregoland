@@ -355,6 +355,23 @@ db.run(`INSERT OR REPLACE INTO eudi_identity_link (eudi_hash, device_id, is_sepa
     aufbau(await bis(() => l.eingang.some((m) => m.type === 'helper_sub_ok')), `K4: helper_sub_ok für ${wer === fremd ? 'den Fremden' : 'das Mitglied'}`);
     return l;
   }
+  // 2957 B2: `helper_sub` admits only founder devices and the founder-published
+  // helper list. To keep measuring the delivery filter of 1670, the stranger
+  // stands on the helper list but NOT on the member list — the list lets them
+  // register, membership still keeps every copy from them.
+  await liste(LISTE(), [...VORSTAND_ACL, { channel_id: '__helper__', reader_ids: [fremd.id, mitglied.id] }]);
+  {
+    const l = await leitung(entzogen);
+    const ts = Date.now();
+    l.ws.send(JSON.stringify({
+      type: 'helper_sub', space_id: HAUS, timestamp: ts,
+      signature: await signiere(entzogen.priv, `helper-sub|${HAUS}|${entzogen.id}|${ts}`),
+    }));
+    const antwort = await bis(() => l.eingang.some((m) => m.type?.startsWith('helper_sub')));
+    expect(antwort && l.eingang.find((m) => m.type?.startsWith('helper_sub'))?.error === 'not_space_helper',
+      'K4 ein Mitglied, das nicht auf der Helfer-Liste steht, wird abgewiesen (not_space_helper)');
+    try { l.ws.close(); } catch {}
+  }
   const hFremd = await alsHelfer(fremd);
   const hMitglied = await alsHelfer(mitglied);
   const sender = await leitung(admin);

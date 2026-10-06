@@ -1521,6 +1521,11 @@ export interface SpaceSyncPayload {
   // akzeptiert einen `founderId`-Wechsel nur mit gültiger Übergabe ODER
   // re-derivierter Nachfolge (`resolveIncomingFounderId`).
   founderTransfer?: import('./space-role-signature').FounderTransfer;
+  // 2957: the hand-over chain (oldest first, capped) — lets a device that
+  // missed a hand-over follow later ones (`resolveIncomingFounderId`).
+  founderTransferChain?: import('./space-role-signature').FounderTransfer[];
+  // 2957: founder-signed folder restrictions of the house cloud.
+  folderSharePolicies?: import('./space-cloud-folder-share-policy').SignedFolderSharePolicy[];
   // 863f: Vom Gründer signierte Rollen-Vollmachten (inkl. Widerrufe). Nur an
   // Mitglieder; beim Empfang verifiziert gemergt (`mergeRoleDelegations`).
   roleDelegations?: import('./space-role-signature').RoleDelegation[];
