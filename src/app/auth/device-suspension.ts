@@ -89,6 +89,7 @@ import {
 import { writeLocal, localKey } from "@/app/lib/local-store";
 import { recordContact } from "@/app/auth/security-lock";
 import { postFlagCheck } from "@/app/auth/device-revocation";
+import { suspensionFingerprintVerdict } from "@/app/auth/account-proof-fp";
 
 /** Merker: bis zu welchem Stand eine Stilllegung hier schon aufgesperrt wurde. */
 export const SUSPENSION_SEEN_KEY = localKey("aregoland_device_suspension_seen", {
@@ -365,6 +366,13 @@ export async function maybeCheckSuspension(opts?: { force?: boolean }): Promise<
     return;
   }
   if (!valid) return;
+
+  // 2941cq (decision B): the account's fingerprint is kept on every device, and
+  // a suspension that carries a different one is refused — a confirmed device in
+  // the wrong hands could otherwise lock this one for good with a made-up value.
+  // Silent: the issuer only ever sees its flag accepted by the mailbox. A device
+  // that holds no fingerprint (`missing`) accepts as before.
+  if (suspensionFingerprintVerdict(fingerprint) === "differs") return;
 
   // Verifiziertes Signal eines bekannten Konto-Geräts → stilllegen. Der
   // Fingerabdruck reist mit in den Riegel: er ist der einzige Weg zurück, und er

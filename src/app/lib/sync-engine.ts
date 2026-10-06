@@ -209,6 +209,12 @@ export interface SyncedValueSpec {
   createdAtOf?(value: unknown): string;
   /** Haken nach übernommenem Fern-Wert. */
   afterApply?(value: unknown): void;
+  /**
+   * Prüf-Haken VOR dem Merge (2941cq): `false` = entschieden nicht übernommen,
+   * gleich welcher Stempel. Für Werte, die nur unter einer Bedingung ersetzt
+   * werden dürfen (`account_proof_fp`).
+   */
+  accept?(value: unknown): boolean | Promise<boolean>;
 }
 
 const pots = new Map<string, SyncPotSpec<any>>();
@@ -829,6 +835,7 @@ function potSpecForValue(spec: SyncedValueSpec): SyncPotSpec<ValueItem> {
     pot: spec.pot as unknown as SyncPot<ValueItem>,
     idOf: () => VALUE_ID,
     updatedAtOf: (item) => item.updatedAt ?? "",
+    ...(spec.accept ? { accept: (item: ValueItem) => spec.accept!(item?.value) } : {}),
     applyUpsert(item) {
       if (!item || item.value === undefined) return false;
       if (spec.merge === "oldest") {

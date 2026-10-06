@@ -157,14 +157,27 @@ export function getLocalEudiProof(): EudiProof | null {
   }
 }
 
+/**
+ * 2941cq: a new or changed local proof. `detail.prev` is the proof it replaced
+ * (or null) — the account fingerprint (`account-proof-fp.ts`) follows a renewal
+ * only with the proof behind the old one. In-page only, it never leaves.
+ */
+export const EUDI_PROOF_CHANGED_EVENT = "aregoland-eudi-proof-changed";
+
 /** Nachweis lokal festhalten (Erst-Erzeugung oder Übernahme von der Wallet). */
 export function setLocalEudiProof(proof: EudiProof): void {
   const value = (proof.value ?? "").trim();
   if (!value) return;
+  const prev = getLocalEudiProof();
   try {
     writeLocal(PROOF_VALUE_KEY, value);
     writeLocal(PROOF_SOURCE_KEY, proof.source);
   } catch { /* Quota — der Nachweis ist dann nur diese Sitzung lang sichtbar */ }
+  if (prev && prev.value === value && prev.source === proof.source) return;
+  if (typeof window === "undefined") return;
+  try {
+    window.dispatchEvent(new CustomEvent(EUDI_PROOF_CHANGED_EVENT, { detail: { prev } }));
+  } catch { /* noop */ }
 }
 
 /**

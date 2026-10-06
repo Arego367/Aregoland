@@ -65,6 +65,7 @@ import {
   type RecoverFoundResult,
 } from "@/app/auth/identity";
 import { setAccountSecret } from "@/app/auth/account-secret";
+import { takeIncomingAccountProof } from "@/app/auth/account-proof-fp";
 import { addGuardianAnchor } from "@/app/lib/guardian-anchors";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import RescueBeforeWipeDialog from "./RescueBeforeWipeDialog";
@@ -124,6 +125,8 @@ interface PendingSwitch {
    * Zielkonto kein Kind-Konto ist oder der Sender eine App-Fassung vor 876 faehrt.
    */
   guardianIds: string[];
+  /** 2941cq: the target account's proof fingerprint record, raw. */
+  proofFp?: unknown;
   targetName: string | null;
   targetAlId: string | null;
 }
@@ -227,7 +230,7 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
         setError(null);
         try {
           const self = loadIdentity();
-          const { eudiHash, accountSecret, guardianIds, ackNonce } = anchor;
+          const { eudiHash, accountSecret, guardianIds, ackNonce, proofFp } = anchor;
           // Ohne Konto-Geheimnis heilt/koppelt der Anker nichts (Sender mit alter App).
           if (!accountSecret) throw new Error("relink_no_secret");
           const localHash = getEudiHash();
@@ -259,6 +262,7 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
               ackNonce,
               existing: recovered.existing,
               guardianIds,
+              proofFp,
               targetName,
               targetAlId,
             };
@@ -270,6 +274,8 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
             return;
           }
           setAccountSecret(accountSecret);
+          // 2941cq: the account's proof fingerprint (taken only where it may stand).
+          await takeIncomingAccountProof(proofFp);
           // Sync anhalten: der laufende Manager entschlüsselt bis zum Reload
           // noch mit dem ALTEN Schlüssel — jeder Frame der Gegenseite würde den
           // eben gelöschten Ausfall-Marker sofort wieder setzen. Der Reload
@@ -382,6 +388,8 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
         // Konto-Geheimnis VOR dem Reload persistieren, sonst erzeugt die
         // Boot-Kette ein eigenes (falsches) und der Abgleich bleibt unlesbar.
         setAccountSecret(p.accountSecret);
+        // 2941cq: the new account's proof fingerprint — the wipe above cleared the old one.
+        await takeIncomingAccountProof(p.proofFp);
         markDeviceNeedsInitialSnapshot();
         // Wie Tür C: Reload erst NACH dem echten Ack-Versand (an ws.onopen
         // verankert) + Nachlauf; Fallback, falls die Ack-WS nie öffnet. Der Ack

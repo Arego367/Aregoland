@@ -1,0 +1,11 @@
+--- a/src/app/auth/device-suspension.ts	2026-10-07 01:21:35.732247706 +0200
++++ b/src/app/auth/device-suspension.ts	2026-10-07 01:21:35.734972395 +0200
+@@ -372,7 +372,7 @@
+   // the wrong hands could otherwise lock this one for good with a made-up value.
+   // Silent: the issuer only ever sees its flag accepted by the mailbox. A device
+   // that holds no fingerprint (`missing`) accepts as before.
+-  if (suspensionFingerprintVerdict(fingerprint) === "differs") return;
++  // mutant: no fingerprint check
+ 
+   // Verifiziertes Signal eines bekannten Konto-Geräts → stilllegen. Der
+   // Fingerabdruck reist mit in den Riegel: er ist der einzige Weg zurück, und er

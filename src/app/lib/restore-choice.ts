@@ -262,6 +262,9 @@ export const RESTORE_GROUPS: RestoreGroupSpec[] = [
       // Notizen über entfernte und stillgelegte Geräte (**S6** — sie stehen auf
       // ALLEN Geräten, auch auf dem neuen).
       "unlock_secret",
+      // 2941cq: the account's proof fingerprint — a suspension check on the
+      // new device needs it just the same.
+      "account_proof_fp",
       "removed_device",
       "suspended_device",
       // Was an einen anderen Menschen noch unterwegs ist, und wer welche Bytes

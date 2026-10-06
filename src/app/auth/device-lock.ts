@@ -376,7 +376,11 @@ export function installDeviceLockNetworkGate(): void {
 
   const OrigWebSocket = window.WebSocket;
   function GatedWebSocket(this: unknown, url: string | URL, protocols?: string | string[]) {
-    if (isDeviceLocked()) throw new Error("Aregoland: Gerät gesperrt");
+    // 2941ct: NOT throwing. A socket is also built from effects of the
+    // background piece; a throw there landed in AppErrorBoundary and the removed
+    // device saw a stack trace instead of its lock screen. A dead socket holds
+    // the line just as shut and breaks no caller.
+    if (isDeviceLocked()) return deadWebSocket(OrigWebSocket, url);
     return new OrigWebSocket(url, protocols);
   }
   // Prototyp teilen, damit `instanceof WebSocket` und die Zustands-Konstanten
@@ -390,4 +394,35 @@ export function installDeviceLockNetworkGate(): void {
     CLOSED: { value: OrigWebSocket.CLOSED },
   });
   window.WebSocket = GatedWebSocket as unknown as typeof WebSocket;
+}
+
+/**
+ * The socket a locked device gets instead of a connection (2941ct): it never
+ * opens, never fires and sends nothing — `readyState` is CLOSED from the start.
+ * It is an `instanceof WebSocket` (shared prototype), but every member a caller
+ * touches is its own, because the prototype's getters only work on a real
+ * socket. No events on purpose: a `close` would wake every reconnect loop, and
+ * on a locked device nothing should run until the reload after unlocking.
+ */
+function deadWebSocket(Orig: typeof WebSocket, url: string | URL): WebSocket {
+  const events = new EventTarget();
+  const sock = Object.create(Orig.prototype) as WebSocket;
+  Object.defineProperties(sock, {
+    url: { value: String(url) },
+    readyState: { value: Orig.CLOSED },
+    protocol: { value: "" },
+    extensions: { value: "" },
+    bufferedAmount: { value: 0 },
+    binaryType: { value: "blob", writable: true },
+    onopen: { value: null, writable: true },
+    onmessage: { value: null, writable: true },
+    onerror: { value: null, writable: true },
+    onclose: { value: null, writable: true },
+    send: { value: () => {} },
+    close: { value: () => {} },
+    addEventListener: { value: events.addEventListener.bind(events) },
+    removeEventListener: { value: events.removeEventListener.bind(events) },
+    dispatchEvent: { value: () => false },
+  });
+  return sock;
 }

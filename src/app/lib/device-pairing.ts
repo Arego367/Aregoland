@@ -45,6 +45,7 @@
 
 import { type UserIdentity, loadIdentity, getEudiHash, getSigningKey, ensureEudiHashRegistered } from "@/app/auth/identity";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
+import { getAccountProofRecord } from "@/app/auth/account-proof-fp";
 import { deriveDeviceIdFromJwk, signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { deviceIdSelfCertifies } from "@/app/lib/learned-identity-keys";
 import { encryptStringForRecipient, decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
@@ -319,7 +320,13 @@ export async function sendAccountAnchorToNewDevice(target: DeviceAddQr): Promise
   // 1301ab: der Kurzcode — der Koppler ZEIGT ihn, der Mensch tippt ihn am neuen
   // Gerät. Wer nur den QR gesehen hat, kennt ihn nicht (pairing-code-gate.ts).
   const pairCode = newPairCode();
-  const anchor = JSON.stringify({ v: ANCHOR_VERSION, eudi_hash: eudiHash, account_secret: accountSecret, ack_nonce: ackNonce, pair_code: pairCode });
+  // 2941cq: the account's proof fingerprint rides along (additive field, older
+  // receivers ignore it) — the new device refuses a suspension with another one.
+  // Without the reveals: a fresh device has nothing to replace, and the anchor
+  // stays small.
+  const proofRec = getAccountProofRecord();
+  const proofFp = proofRec ? { ...proofRec, reveals: [] } : null;
+  const anchor = JSON.stringify({ v: ANCHOR_VERSION, eudi_hash: eudiHash, account_secret: accountSecret, ack_nonce: ackNonce, pair_code: pairCode, ...(proofFp ? { proof_fp: proofFp } : {}) });
   // 876y: Gegen den SIEGEL-Schlüssel verschließen, wenn das Ziel einen mitgeschickt
   // hat (Hardware-Identität — mit deren Schlüssel kann es clientseitig kein ECDH).
   // Sonst unverändert gegen den Identitäts-Schlüssel. Die HKDF-Domäne bleibt in
@@ -619,7 +626,7 @@ export function waitForAccountAnchorAck(
  * Software-Schlüssel hat (Hardware-Schlüssel können nicht per ECDH entschlüsseln)
  * oder der Anker nicht entschlüsselbar/gültig ist.
  */
-export async function decodeReceivedAccountAnchor(sealed: string): Promise<{ eudiHash: string; accountSecret: string | null; guardianIds: string[]; ackNonce: string | null; pairCode: string | null }> {
+export async function decodeReceivedAccountAnchor(sealed: string): Promise<{ eudiHash: string; accountSecret: string | null; guardianIds: string[]; ackNonce: string | null; pairCode: string | null; proofFp: unknown }> {
   const self = loadIdentity();
   if (!self) throw new Error("device_pairing_no_identity");
   // 876y: Ein Gerät mit HARDWARE-Identität (Android-Keystore/WebAuthn) hat keinen
@@ -655,5 +662,6 @@ export async function decodeReceivedAccountAnchor(sealed: string): Promise<{ eud
   // mit kaputtem Code zählt wie einer ohne, und der wird nie angenommen.
   const pc = typeof rec.pair_code === "string" ? rec.pair_code : "";
   const pairCode = pc.length === PAIR_CODE_LENGTH && [...pc].every((c) => PAIR_CODE_CHARSET.includes(c)) ? pc : null;
-  return { eudiHash: rec.eudi_hash, accountSecret, guardianIds, ackNonce, pairCode };
+  // 2941cq: raw — `takeIncomingAccountProof` checks it when the anchor is taken.
+  return { eudiHash: rec.eudi_hash, accountSecret, guardianIds, ackNonce, pairCode, proofFp: rec.proof_fp ?? null };
 }

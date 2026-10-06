@@ -297,6 +297,11 @@ const LOCAL_DELETE_PRESERVED_KEYS = [
   // mangels Abgleich-Partner auch nie zurück.
   'aregoland_unlock_secret',
   'aregoland_unlock_secret_at',
+  // 2941cq: the account's proof fingerprint and its stamp. Gone after „Lokal
+  // löschen", this device would accept any suspension again, and the first
+  // record the sync brought would stand — whoever sent it.
+  'aregoland_account_proof_fp',
+  'aregoland_account_proof_fp_at',
   // 835: Replay-Schutz-Merker der Verwalter-Freigaben/-Widerrufe (High-Water pro
   // Kontakt, guardian-grant-ledger.ts). Muss „Lokal löschen" überleben —
   // sonst stünde der Stand nach dem Cache-Leeren wieder leer und der Server könnte

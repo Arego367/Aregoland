@@ -93,6 +93,7 @@ import {
   generateSelfEudiProofValue, type EudiProof,
 } from "@/app/auth/eudi-recovery";
 import { getDepositState } from "@/app/lib/nest/nest-recovery";
+import { ACCOUNT_PROOF_FP_EVENT, getAccountProofRecord, ownProofMatchesAccount } from "@/app/auth/account-proof-fp";
 import { clearOwnCache } from "@/app/lib/cloud-file-cache";
 import {
   setDeviceKeepMode,
@@ -284,7 +285,29 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   // Nur EINMAL würfeln, solange die Seite steht — sonst zeigte jeder Re-Render
   // einen anderen Wert, und der Mensch schriebe den falschen ab.
   const [draftProof] = useState<EudiProof>(() => ({ source: "self", value: generateSelfEudiProofValue() }));
-  const eudiProof: EudiProof | null = storedEudiProof ?? (hasNestDeposit ? null : draftProof);
+  // 2941cq: the account's fingerprint lives on every device, and a target
+  // refuses a suspension with another one. A proof that is not the account's —
+  // none here while another device holds it, or a different one here — would
+  // only produce a refused flag while the person believes the device is shut
+  // (S6). Then the row stays closed with the same reason as a missing proof.
+  const [proofIsAccounts, setProofIsAccounts] = useState(true);
+  const candidateProof: EudiProof | null = storedEudiProof ?? (hasNestDeposit ? null : draftProof);
+  const storedProofKey = storedEudiProof ? `${storedEudiProof.source}|${storedEudiProof.value}` : "";
+  const [accountProofTick, setAccountProofTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setAccountProofTick((n) => n + 1);
+    window.addEventListener(ACCOUNT_PROOF_FP_EVENT, bump);
+    return () => window.removeEventListener(ACCOUNT_PROOF_FP_EVENT, bump);
+  }, []);
+  useEffect(() => {
+    let alive = true;
+    void ownProofMatchesAccount(storedEudiProof ?? (getAccountProofRecord() ? null : draftProof))
+      .then((ok) => { if (alive) setProofIsAccounts(ok); })
+      .catch(() => { if (alive) setProofIsAccounts(false); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storedProofKey, draftProof, accountProofTick]);
+  const eudiProof: EudiProof | null = proofIsAccounts ? candidateProof : null;
   /** Ist das ein frisch gewürfelter Wert, den der Mensch noch nie gesehen hat? */
   const proofIsNew = !storedEudiProof && eudiProof !== null;
 

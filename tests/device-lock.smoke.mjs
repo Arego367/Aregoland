@@ -105,13 +105,29 @@ try {
 ok("gesperrt: fetch wird abgewiesen", rejected === true);
 ok("gesperrt: kein echter fetch lief", realFetchCalls === 1);
 
+// 2941ct: no throw — a throw from an effect landed in AppErrorBoundary instead
+// of the lock screen. The gate hands out a dead socket.
 let threw = false;
+let dead = null;
 try {
-  new window.WebSocket("wss://example/ws-signal");
+  dead = new window.WebSocket("wss://example/ws-signal");
 } catch {
   threw = true;
 }
-ok("gesperrt: WebSocket wird abgewiesen", threw === true);
+ok("gesperrt: WebSocket wirft nicht", threw === false);
+ok("gesperrt: Socket ist tot (CLOSED)", dead && dead.readyState === 3);
+ok("gesperrt: toter Socket ist instanceof WebSocket", dead instanceof window.WebSocket);
+let deadUse = true;
+try {
+  dead.onopen = () => {};
+  dead.addEventListener("message", () => {});
+  dead.send("x");
+  dead.close();
+  dead.removeEventListener("message", () => {});
+} catch {
+  deadUse = false;
+}
+ok("gesperrt: toter Socket lässt sich bedienen", deadUse);
 ok("gesperrt: kein echter Socket entstand", realSocketCalls === 1);
 
 // Die Zustands-Konstanten bleiben, was sie waren — der Riegel hält zu, er baut

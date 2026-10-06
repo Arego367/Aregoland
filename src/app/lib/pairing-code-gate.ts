@@ -88,6 +88,8 @@ export interface ReceivedAnchor {
   ackNonce: string | null;
   /** Der Kurzcode aus dem Anker; `null` bei einem Koppler auf altem Stand. */
   pairCode: string | null;
+  /** 2941cq: the account's proof fingerprint record, raw; absent from older senders. */
+  proofFp?: unknown;
 }
 
 export type AnchorPick =

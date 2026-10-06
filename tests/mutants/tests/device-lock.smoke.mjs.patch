@@ -1,0 +1,11 @@
+--- a/src/app/auth/device-lock.ts	2026-10-07 01:21:35.747186399 +0200
++++ b/src/app/auth/device-lock.ts	2026-10-07 01:21:35.752973304 +0200
+@@ -380,7 +380,7 @@
+     // background piece; a throw there landed in AppErrorBoundary and the removed
+     // device saw a stack trace instead of its lock screen. A dead socket holds
+     // the line just as shut and breaks no caller.
+-    if (isDeviceLocked()) return deadWebSocket(OrigWebSocket, url);
++    if (isDeviceLocked()) throw new Error("Aregoland: Gerät gesperrt");
+     return new OrigWebSocket(url, protocols);
+   }
+   // Prototyp teilen, damit `instanceof WebSocket` und die Zustands-Konstanten

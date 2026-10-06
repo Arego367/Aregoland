@@ -12,6 +12,7 @@ import {
   registerEudiHash,
 } from "@/app/auth/identity";
 import { setAccountSecret } from "@/app/auth/account-secret";
+import { takeIncomingAccountProof } from "@/app/auth/account-proof-fp";
 import { createOwnAccount } from "@/app/lib/fsk-actions";
 import { markOnboardingDone } from "@/app/auth/fsk";
 import FskLevelChoice from "./FskLevelChoice";
@@ -436,7 +437,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
           // eine neue Identität (neue Geräte-ID), und die Bestätigung muss trotzdem
           // die alte ID tragen, sonst erkennt das scannende Gerät sie nicht.
           const ackDeviceId = loadIdentity()?.deviceId;
-          const { eudiHash, accountSecret, guardianIds, ackNonce } = anchor;
+          const { eudiHash, accountSecret, guardianIds, ackNonce, proofFp } = anchor;
           const recovered = await recoverByEudiHash(eudiHash);
           if (!recovered.found) throw new Error("device_pairing_account_not_found");
           // 876: Ersatzgerät eines Kindes — der Verwalter hat die Verwalter-IDs im
@@ -461,6 +462,9 @@ export default function OnboardingScreen({ onComplete }: Props) {
           // Geheimnis. Andersherum liegt nur ein Geheimnis da, zu dem noch keine
           // Verknüpfung gehört, und der nächste Versuch nimmt dasselbe.
           if (accountSecret) setAccountSecret(accountSecret);
+          // 2941cq: the account's proof fingerprint, from the same envelope — this
+          // device then refuses a suspension that carries another one.
+          await takeIncomingAccountProof(proofFp);
           await addThisDeviceToEudi(eudiHash, recovered.existing, defaultDeviceName());
           // 607g (Befund 2): Dieses Gerät ist frisch verknüpft und hat noch keine
           // Daten. Marker setzen (überlebt den Reload), damit der Geräte-Sync nach
