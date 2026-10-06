@@ -9352,7 +9352,9 @@ function inspectBundleCommitHeader(req) {
     if (set.has(commit.toLowerCase())) return;
     const manifest = readVersionManifestCached();
     if (manifest?.buildCommit && commit.toLowerCase() === String(manifest.buildCommit).toLowerCase()) return;
-    const ip = req.socket?.remoteAddress || 'unknown';
+    // 2941cb: the caller, not the socket — behind nginx every socket is the
+    // proxy, so one stale client silenced the warning for everyone else.
+    const ip = callerIp(req) || 'unknown';
     if (!shouldLogUnknownBundle(ip, commit)) return;
     const ua = (req.headers['user-agent'] || '').slice(0, 200);
     // 535k (DSGVO/Eiserne Regel): IP NICHT ins persistente Log (journald)
