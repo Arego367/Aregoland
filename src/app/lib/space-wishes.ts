@@ -848,7 +848,8 @@ export function readWishRules(spaceId: string): WishRuleValues {
   if (!r) return { ...WISH_RULE_DEFAULTS, ladder: WISH_RULE_DEFAULTS.ladder.map((s) => ({ ...s })), categories: [...WISH_RULE_DEFAULTS.categories] };
   return {
     spamPoints: r.spamPoints, insultPoints: r.insultPoints, windowDays: r.windowDays,
-    ladder: r.ladder.map((s) => ({ ...s })), banSuggestAt: r.banSuggestAt, categories: [...r.categories],
+    // A record from before categories (2702au form) falls back to the defaults instead of breaking the area.
+    ladder: r.ladder.map((s) => ({ ...s })), banSuggestAt: r.banSuggestAt, categories: [...(r.categories ?? WISH_RULE_DEFAULTS.categories)],
   };
 }
 

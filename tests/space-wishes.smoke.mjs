@@ -322,6 +322,10 @@ console.log("\n── House rules (founder only) ──");
   ok(d.categories.join() === "Allgemein,Idee,Fehler,Sonstiges", "default categories: Allgemein, Idee, Fehler, Sonstiges");
   ok(!wishRulesAreValid({ ...d, categories: [] }) && !wishRulesAreValid({ ...d, categories: ["Idee", "idee"] }),
     "no categories, or the same one twice → refused");
+  store.set("aregoland_space_wish_rules", JSON.stringify([{ id: rulesId(SPACE), spaceId: SPACE, byId: founder.deviceId,
+    spamPoints: 1, insultPoints: 2, windowDays: 90, ladder: [{ from: 2, days: 1 }], banSuggestAt: 10, updatedAt: iso(T) }]));
+  ok(readWishRules(SPACE).categories.join() === "Allgemein,Idee,Fehler,Sonstiges", "a stored rules record without categories (old form) reads the default categories");
+  store.delete("aregoland_space_wish_rules");
   const mine = { ...d, spamPoints: 3, windowDays: 30, ladder: [{ from: 3, days: 2 }], banSuggestAt: null, categories: ["Training", "Spiele", "Verein"] };
   const R = (by, values, at = T) => ({ id: rulesId(SPACE), spaceId: SPACE, byId: by.deviceId, ...values, updatedAt: iso(at) });
   await receive(add("rules", await signed(mod, "rules", R(mod, mine))), mod);
