@@ -78,6 +78,8 @@ function configSummary(a: CloudProviderAccount): string {
     return [c.endpoint, c.bucket].filter(Boolean).map(String).join(' · ');
   }
   if (a.provider === 'webdav') return c.url ? String(c.url) : '';
+  // 2996l: two NextCloud accounts on one server differ only by the user name.
+  if (a.provider === 'nextcloud') return [c.url, c.username].filter(Boolean).map(String).join(' · ');
   return '';
 }
 
@@ -846,7 +848,10 @@ export function CloudProviderSettingsSheet({
             </div>
           ) : null}
 
-      <p className="text-xs text-fg-muted">{t('cloud.providers.walletFooter')}</p>
+      {/* 2996j: the open setup form carries the same sentence (encryptedHint) — not twice. */}
+      {addState.kind !== 'cred-form' ? (
+        <p className="text-xs text-fg-muted">{t('cloud.providers.walletFooter')}</p>
+      ) : null}
     </CenteredDialog>
 
     {/* Anbieter entfernen — die Rückfrage, über dem Fenster. */}

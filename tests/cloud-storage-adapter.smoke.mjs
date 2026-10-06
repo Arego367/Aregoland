@@ -343,7 +343,9 @@ delete globalThis.__TAURI_INTERNALS__;
 // 7) Eigener S3-Server: Pfad-Vorsatz + http-Regel (s3-endpoint.ts), beide Signierer.
 {
   const ep = await import('../src/app/lib/s3-endpoint.ts');
-  const priv = ['localhost', '127.0.0.1', '127.9.9.9', '10.1.2.3', '172.16.0.1', '172.31.255.1', '192.168.1.5', '[::1]', 'fd12::1', 'fe80::1', 'nas.local'];
+  const priv = ['localhost', '127.0.0.1', '127.9.9.9', '10.1.2.3', '172.16.0.1', '172.31.255.1', '192.168.1.5', '[::1]', 'fd12::1', 'fe80::1', 'nas.local',
+    // 2996m: same home-network rule as WebDAV (Tailscale, home names).
+    '100.101.102.103', 'nas.tail1234.ts.net', 'nas.home', 'nas.fritz.box', 'nas.lan', 'nas.internal'];
   const pub = ['example.com', '172.15.0.1', '172.32.0.1', '8.8.8.8', '11.0.0.1', '192.169.0.1', '[2001:db8::1]', 'locale.com'];
   for (const h of priv) expect(`http an ${h} erlaubt`, ep.s3EndpointProblem(`http://${h}:9000`, 'b'), null);
   for (const h of pub) expect(`http an ${h} abgelehnt`, ep.s3EndpointProblem(`http://${h}`, 'b'), 'cloud.providers.setup.s3.httpRefused');

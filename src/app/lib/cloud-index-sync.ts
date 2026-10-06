@@ -80,6 +80,9 @@ export interface CloudIndexFileRecord extends CloudIndexBase {
   storageProvider: string;
   storageKey: string;
   createdAt: number;
+  /** 2996p: ms when the CURRENT content was uploaded (new version, restore).
+   *  Absent = content never replaced since 2996p → `createdAt`. */
+  contentAt?: number | null;
   /** Bei Lesezeichen-Datei gesetzt — externe Share-Adresse. */
   externalUrl?: string | null;
   /** ISO-Datum „darf ab dann gelöscht werden". */

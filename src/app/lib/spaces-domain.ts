@@ -3708,6 +3708,8 @@ export function featuresWithProtection(...keys: (keyof SpaceFeatures)[]): SpaceF
   return featuresFromKeys("fsk", ...keys);
 }
 
+// 2996r: family, school, club and work start with „Räume" on — the house cloud
+// lives inside a room, and with „Räume" off there is no way to make one (2956am).
 export const TEMPLATES: {
   id: SpaceTemplate;
   icon: typeof Home;
@@ -3717,19 +3719,19 @@ export const TEMPLATES: {
 }[] = [
   {
     id: "family", icon: Home, color: "text-icon-pink", gradient: "from-pink-600 to-rose-500",
-    defaultFeatures: featuresWithProtection("tasks", "events", "absence", "news"),
+    defaultFeatures: featuresWithProtection("rooms", "tasks", "events", "absence", "news"),
   },
   {
     id: "school", icon: School, color: "text-accent", gradient: "from-blue-600 to-cyan-500",
-    defaultFeatures: featuresWithProtection("timetable", "tasks", "events", "news", "absence"),
+    defaultFeatures: featuresWithProtection("rooms", "timetable", "tasks", "events", "news", "absence"),
   },
   {
     id: "club", icon: Heart, color: "text-warning", gradient: "from-orange-600 to-amber-500",
-    defaultFeatures: featuresWithProtection("events", "tasks", "channels", "news", "absence"),
+    defaultFeatures: featuresWithProtection("rooms", "events", "tasks", "channels", "news", "absence"),
   },
   {
     id: "work", icon: Briefcase, color: "text-icon-indigo", gradient: "from-indigo-600 to-violet-500",
-    defaultFeatures: featuresWithProtection("channels", "tasks", "customRoles", "news", "absence"),
+    defaultFeatures: featuresWithProtection("rooms", "channels", "tasks", "customRoles", "news", "absence"),
   },
   {
     id: "government", icon: Landmark, color: "text-icon-green", gradient: "from-emerald-600 to-teal-500",

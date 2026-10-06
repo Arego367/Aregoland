@@ -7,6 +7,7 @@
 //   R1  the header menu entry „Raum im Haus erstellen" asks the feature
 //   R2  the rooms section of the Chats tab (list + „+") asks it
 //   R3  „Raum in <Raum> erstellen" inside an open room asks it
+//   R4  family/school/club/work start with rooms on; R5 the others do not (2996r)
 //
 // Runs as:  npx tsx tests/rooms-feature-create.smoke.mjs
 
@@ -30,6 +31,19 @@ ok(sectionAt > 0 && ROOMS_ON.test(src.slice(sectionAt, sectionAt + 200)), "R2 th
 
 const inRoomAt = src.indexOf("label={t('spaces.createRoomInParent'");
 ok(inRoomAt > 0 && ROOMS_ON.test(src.slice(inRoomAt - 300, inRoomAt)), "R3 the in-room „+“ asks it");
+
+// 2996r: the templates with a cloud use start with „Räume" on — else a house
+// made with „Sofort erstellen" has no way to a room and so none to its cloud.
+const dom = code("src/app/lib/spaces-domain.ts");
+const tplBlock = dom.slice(dom.indexOf("export const TEMPLATES"), dom.indexOf("export function getTemplate"));
+for (const id of ["family", "school", "club", "work"]) {
+  const row = new RegExp(`id: "${id}"[^]*?defaultFeatures: featuresWithProtection\\(([^)]*)\\)`).exec(tplBlock);
+  ok(!!row && /"rooms"/.test(row[1]), `R4 template ${id} starts with rooms on`);
+}
+for (const id of ["government", "community", "custom"]) {
+  const row = new RegExp(`id: "${id}"[^]*?defaultFeatures: featuresWithProtection\\(([^)]*)\\)`).exec(tplBlock);
+  ok(!!row && !/"rooms"/.test(row[1]), `R5 template ${id} stays without rooms`);
+}
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

@@ -2147,14 +2147,16 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           versions={(() => {
             if (!versionsData) return [];
             // 2949: created_at is Unix ms — the former `* 1000` showed year ~55000.
-            const currentCreatedAt = msToIso(versionsData.current.created_at) ?? '';
+            // 2996p: the current CONTENT's upload time, not the file's first upload.
+            const currentAt = versionsData.current.content_at ?? versionsData.current.created_at;
+            const currentCreatedAt = msToIso(currentAt) ?? '';
             // 1243 (Card 10.17): Klartext-Größe anzeigen wie in der Datei-Liste.
             // Eigene User-Wolke-Dateien sind WCv1/WCv2-verschlüsselt (das
             // Versionen-Menü ist für Lesezeichen/Cross-Owner-Kopien ausgeblendet),
             // also den Krypto-Overhead über plaintextSizeFromEncrypted abziehen.
             const list: VersionEntry[] = [{
               id: '__current__',
-              size_bytes: plaintextSizeFromEncrypted(versionsData.current.size_bytes, versionsData.current.created_at),
+              size_bytes: plaintextSizeFromEncrypted(versionsData.current.size_bytes, currentAt),
               created_at: currentCreatedAt,
               archived_at: currentCreatedAt,
               is_current: true,

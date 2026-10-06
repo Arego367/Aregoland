@@ -112,6 +112,9 @@ const f1 = read(FILES).find((f) => f.id === 'f1');
 expect('G: restore points the file at the OLD stored key', f1.storageKey, `user-cloud/${ME}/f1/v-vOld`);
 const archived = read(VERSIONS).filter((v) => v.fileId === 'f1');
 expect('G: former current content archived under its own key', archived.map((v) => v.storageKey), [`user-cloud/${ME}/f1`]);
+// 2996p: the restored content carries ITS upload time; the archived one its own.
+expect('P: restore sets contentAt to the restored version\'s time', f1.contentAt, Date.parse(ts));
+expect('P: archived former content keeps the file\'s first time', archived[0].createdAt, new Date(1700000000000).toISOString());
 net.length = 0;
 await api.deleteFileVersion(SK, ME, 'f1', archived[0].id);
 expect('G: deleting the archived version deletes exactly its stored key',
@@ -126,6 +129,9 @@ await api.commitFileVersion(SK, ME, {
 const f1b = read(FILES).find((f) => f.id === 'f1');
 expect('G: commit moves the file onto the sibling key', f1b.storageKey, seeded.storage_key);
 expect('I3: commit replaces the companion of the file', f1b.previewStorageKey, `user-cloud/${ME}/pv1`);
+expect('P: a new version stamps contentAt now', Math.abs(f1b.contentAt - Date.now()) < 60_000, true);
+expect('P: the content it replaced is archived with ITS upload time (the restore), not the file\'s first',
+  read(VERSIONS).filter((v) => v.fileId === 'f1').some((v) => v.createdAt === new Date(Date.parse(ts)).toISOString()), true);
 
 // ── I4) purge deletes content + versions + companions ───────────────────────
 await api.deleteFile(SK, ME, 'f1');

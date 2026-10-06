@@ -3,9 +3,10 @@
  *
  * ZWEI REGELN, beide mit Sichtbarkeit für die Person:
  *
- * 1) `http://` nur für den eigenen Rechner und das Heimnetz (localhost, ::1,
- *    127/8, 10/8, 172.16/12, 192.168/16, fc00::/7, fe80::/10, `*.local`).
- *    Sonst liefen Zugriffsschlüssel und Daten im Klartext durchs Internet.
+ * 1) `http://` nur für den eigenen Rechner und das Heimnetz — dieselbe Regel
+ *    wie bei WebDAV (`isLocalNetworkHost` in cloud-provider-url.ts, auch
+ *    Tailscale 100.64/10 und `*.ts.net`; 2996m). Sonst liefen
+ *    Zugriffsschlüssel und Daten im Klartext durchs Internet.
  *
  * 2) Ein Pfad in der Adresse (`https://host/minio`) darf nie still verschwinden.
  *    Früher nahmen beide Signierer nur den `origin` und warfen den Pfad weg —
@@ -21,6 +22,8 @@
  * Bestehendes http an einer öffentlichen Adresse wird nicht abgeschaltet,
  * sondern beim nächsten Speichern abgelehnt.
  */
+
+import { isLocalNetworkHost } from './cloud-provider-url';
 
 export interface S3EndpointInfo {
   /** Adresse lässt sich lesen. */
@@ -39,23 +42,6 @@ export interface S3EndpointInfo {
   effectivePrefix: string;
 }
 
-/** Heimnetz/localhost — die einzigen Orte, an denen Klartext-http erlaubt ist. */
-export function isPrivateHost(hostname: string): boolean {
-  const h = hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local')) return true;
-  if (h === '::1') return true;
-  const v4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (v4) {
-    const [a, b] = [Number(v4[1]), Number(v4[2])];
-    return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
-  }
-  if (h.includes(':')) {
-    // fc00::/7 = fc.. und fd..; fe80::/10 = fe80..febf
-    return /^f[cd][0-9a-f]{2}:/.test(h) || /^fe[89ab][0-9a-f]:/.test(h);
-  }
-  return false;
-}
-
 export function inspectS3Endpoint(endpoint: string, bucket: string): S3EndpointInfo {
   const none: S3EndpointInfo = {
     valid: false, scheme: '', plainHttpAllowed: false, plainHttpRefused: false,
@@ -65,7 +51,7 @@ export function inspectS3Endpoint(endpoint: string, bucket: string): S3EndpointI
   try { url = new URL(endpoint.trim()); } catch { return none; }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return none;
   const plain = url.protocol === 'http:';
-  const privateHost = isPrivateHost(url.hostname);
+  const privateHost = isLocalNetworkHost(url.hostname);
   const detectedPrefix = url.pathname.replace(/\/+$/, '');
   const prefixIsBucket = detectedPrefix !== '' && bucket !== '' && detectedPrefix === `/${bucket}`;
   return {

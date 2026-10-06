@@ -2454,8 +2454,9 @@ export default function SpaceCloudTab({
             const list: VersionEntry[] = [{
               id: '__current__',
               size_bytes: displayPlaintextSize(versionsData.current),
-              created_at: versionsData.current.created_at,
-              archived_at: versionsData.current.created_at,
+              // 2996p: the current CONTENT's upload time, not the file's first upload.
+              created_at: versionsData.current.content_at || versionsData.current.created_at,
+              archived_at: versionsData.current.content_at || versionsData.current.created_at,
               is_current: true,
             }];
             for (const v of versionsData.versions) {

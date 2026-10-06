@@ -104,6 +104,8 @@ export interface CloudFile {
   storage_provider: string;
   storage_key: string;
   created_at: number;
+  /** 2996p: ms when the current content was uploaded; null = `created_at`. */
+  content_at?: number | null;
   /** 1224c: bei Lesezeichen-Datei gesetzt — externe Share-URL. */
   external_url?: string | null;
   /** 1226b: ISO-Datum „darf ab dann gelöscht werden" — optional. */
@@ -244,6 +246,7 @@ function indexToFile(r: CloudIndexFileRecord, owner: string, tags: string[]): Cl
     storage_provider: r.storageProvider,
     storage_key: r.storageKey,
     created_at: r.createdAt,
+    content_at: r.contentAt ?? null,
     external_url: r.externalUrl ?? null,
     deletable_after: r.deletableAfter ?? null,
     source_space_id: r.sourceSpaceId ?? null,
@@ -2269,7 +2272,8 @@ function archiveCurrentContent(prev: CloudIndexFileRecord): void {
     storageKey: prev.storageKey,
     mimeType: prev.mimeType,
     sizeBytes: prev.sizeBytes,
-    createdAt: new Date(prev.createdAt || 0).toISOString(),
+    // 2996p: when THIS content was uploaded, not when the file was first made.
+    createdAt: new Date(prev.contentAt || prev.createdAt || 0).toISOString(),
     archivedAt: new Date().toISOString(),
     previewStorageKey: prev.previewStorageKey ?? null,
     previewProvider: prev.previewProvider ?? null,
@@ -2307,6 +2311,7 @@ export async function commitFileVersion(
     storageProvider,
     mimeType: args.mime_type,
     sizeBytes: args.size_bytes,
+    contentAt: Date.now(),
     previewStorageKey: args.preview_storage_key ?? null,
     previewProvider: args.preview_storage_key ? (args.preview_provider ?? null) : null,
   });
@@ -2336,6 +2341,7 @@ export async function restoreFileVersion(
     storageProvider: versionRec.storageProvider,
     mimeType: versionRec.mimeType,
     sizeBytes: versionRec.sizeBytes,
+    contentAt: Date.parse(versionRec.createdAt) || fileRec.createdAt,
     previewStorageKey: versionRec.previewStorageKey ?? null,
     previewProvider: versionRec.previewStorageKey ? (versionRec.previewProvider ?? null) : null,
   });

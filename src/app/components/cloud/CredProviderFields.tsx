@@ -16,6 +16,7 @@ import NoticeBox from '@/app/components/NoticeBox';
 import type { TFunction } from '@/i18n/lookup';
 import { inspectS3Endpoint, s3EndpointProblem } from '@/app/lib/s3-endpoint';
 import { WEBDAV_NATIVE_REQUIRED, needsInstalledApp } from '@/app/lib/cloud-storage-adapter';
+import { isNativeHttpAvailable } from '@/app/lib/native/http';
 import {
   ensureUrlScheme, normalizeNextcloudUrl, providerUrlProblem,
   URL_BAD_SCHEME, URL_INSECURE_HTTP, type ProviderUrlProblem,
@@ -91,11 +92,18 @@ function S3EndpointNotice({ endpoint, bucket }: { endpoint: string; bucket: stri
   const problem = s3EndpointProblem(url, bucket);
   if (problem) return <NoticeBox tone="danger">{t(problem)}</NoticeBox>;
   const info = inspectS3Endpoint(url, bucket);
-  if (!info.valid || !info.detectedPrefix) return null;
-  if (info.prefixIsBucket) {
-    return <NoticeBox tone="warning">{t('cloud.providers.setup.s3.prefixIsBucket', { bucket })}</NoticeBox>;
-  }
-  return <NoticeBox tone="info">{t('cloud.providers.setup.s3.prefixDetected', { prefix: info.detectedPrefix })}</NoticeBox>;
+  if (!info.valid) return null;
+  // 2996o: a web page on https may not reach an http:// address (mixed content,
+  // CSP connect-src) — only the installed app can. Saving still works: the
+  // account travels to the person's app devices.
+  const httpNotice = info.plainHttpAllowed && !isNativeHttpAvailable()
+    ? <NoticeBox tone="warning">{t('cloud.providers.setup.s3.httpNeedsApp')}</NoticeBox>
+    : null;
+  if (!info.detectedPrefix) return httpNotice;
+  const prefixNotice = info.prefixIsBucket
+    ? <NoticeBox tone="warning">{t('cloud.providers.setup.s3.prefixIsBucket', { bucket })}</NoticeBox>
+    : <NoticeBox tone="info">{t('cloud.providers.setup.s3.prefixDetected', { prefix: info.detectedPrefix })}</NoticeBox>;
+  return <>{httpNotice}{prefixNotice}</>;
 }
 
 // ── 488d: Speicherplatz (Kontingent) ───────────────────────────────────────
@@ -207,6 +215,10 @@ export function providerTestFailedText(t: TFunction, detail?: string): string {
   // The native HTTP door refuses cleartext Basic auth; the adapter wraps it.
   if (detail?.includes(URL_INSECURE_HTTP)) return providerUrlProblemText(t, URL_INSECURE_HTTP);
   if (detail?.includes(URL_BAD_SCHEME)) return providerUrlProblemText(t, URL_BAD_SCHEME);
+  // 2996k: no answer at all — a sentence instead of the code and the browser's English.
+  if (detail?.includes('storage_adapter_network')) {
+    return t(isNativeHttpAvailable() ? 'cloud.providers.setup.testUnreachable' : 'cloud.providers.setup.testUnreachableBrowser');
+  }
   return detail
     ? t('cloud.providers.setup.testFailedWithDetail', { detail })
     : t('cloud.providers.setup.testFailed');

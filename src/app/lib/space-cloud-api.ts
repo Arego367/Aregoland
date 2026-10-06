@@ -97,6 +97,8 @@ export interface SpaceCloudFile {
   storage_key: string;
   created_by_device_id: string;
   created_at: string;
+  /** 2996p: ISO time the current content was uploaded; null = `created_at`. */
+  content_at?: string | null;
   /** 1224a: MLS-Epoch der Verschlüsselung. `null` = Klartext (Pre-MLS oder
    *  Sub-MLS-Schwelle-Raum); Zahl = mit MLS-Exporter-Schlüssel dieser Epoche
    *  verschlüsselt — siehe `space-cloud-crypto.decryptSpaceFileDownload`. */
@@ -215,6 +217,7 @@ function indexToSpaceFile(r: SpaceIndexFileRecord, tags: string[]): SpaceCloudFi
     storage_key: r.storageKey,
     created_by_device_id: r.createdByDeviceId,
     created_at: r.createdAt,
+    content_at: r.contentAt ?? null,
     mls_epoch: r.mlsEpoch,
     folder_key_id: r.folderKeyId,
     deletable_after: r.deletableAfter,
@@ -1540,7 +1543,8 @@ export async function commitSpaceFileVersion(
         mlsEpoch: prev.mlsEpoch,
         folderKeyId: prev.folderKeyId,
         createdByDeviceId: prev.createdByDeviceId,
-        createdAt: prev.createdAt,
+        // 2996p: when THIS content was uploaded, not when the file was first made.
+        createdAt: prev.contentAt || prev.createdAt,
         archivedAt: new Date().toISOString(),
       }), 'add');
     }
@@ -1549,6 +1553,7 @@ export async function commitSpaceFileVersion(
       storageProvider,
       mimeType: args.mime_type,
       sizeBytes: args.size_bytes,
+      contentAt: new Date().toISOString(),
       mlsEpoch: args.mls_epoch ?? null,
       folderKeyId: args.folder_key_id ?? null,
     });
@@ -1592,7 +1597,7 @@ export async function restoreSpaceFileVersion(
         mlsEpoch: fileRecDirect.mlsEpoch,
         folderKeyId: fileRecDirect.folderKeyId,
         createdByDeviceId: fileRecDirect.createdByDeviceId,
-        createdAt: fileRecDirect.createdAt,
+        createdAt: fileRecDirect.contentAt || fileRecDirect.createdAt,
         archivedAt: new Date().toISOString(),
       }), 'add');
       patchSpaceFileIndex(fileId, {
@@ -1600,6 +1605,7 @@ export async function restoreSpaceFileVersion(
         storageProvider: versionRec.storageProvider,
         mimeType: versionRec.mimeType,
         sizeBytes: versionRec.sizeBytes,
+        contentAt: versionRec.createdAt,
         mlsEpoch: versionRec.mlsEpoch,
         folderKeyId: versionRec.folderKeyId,
       });

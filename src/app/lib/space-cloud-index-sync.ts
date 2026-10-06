@@ -122,6 +122,9 @@ export interface SpaceIndexFileRecord extends SpaceIndexBase {
   storageKey: string;
   createdByDeviceId: string;
   createdAt: string;
+  /** 2996p: ISO time the CURRENT content was uploaded (new version, restore).
+   *  Absent = content never replaced since 2996p → `createdAt`. */
+  contentAt?: string | null;
   /** MLS-Epoch der Verschlüsselung (1224a) — null = Klartext/Ordner-Schlüssel. */
   mlsEpoch: number | null;
   /** Ordner-Schlüssel-Generation (418g) — null = nicht so verschlüsselt. */
