@@ -170,7 +170,7 @@ Vom Installer fest geschrieben — normalerweise nichts von Hand zu ändern:
 | `AREGOLAND_WS_URL` | Signaling-/Inbox-Adresse | `wss://app.aregoland.eu/ws-signal` |
 | `NEST_DATA_DIR` | Daten-Verzeichnis auf der eigenen Platte | `/var/lib/aregoland-nest` |
 | `NEST_ALLOWED_ORIGINS` | Zusätzlich erlaubte Browser-Adressen (kommagetrennt) | leer |
-| `NEST_BYTE_MAX_BYTES` | Höchstgröße EINES hochgeladenen Objekts in Bytes (nicht vom Installer geschrieben) | `268435456` (256 MiB) |
+| `NEST_BYTE_MAX_BYTES` | Höchstgröße für den Ein-Stück-Weg älterer Apps, in Bytes (nicht vom Installer geschrieben) | `268435456` (256 MiB) |
 
 Speicher-Limit und Geräte-Name stehen **bewusst nicht** in der Env — sie kommen
 aus der App (über den gekoppelten Kanal). Default ohne gesetzten Wert: kein Limit
@@ -204,18 +204,25 @@ nicht am Netzwerk:
   nicht erreichbar"). Im Browser bräuchte das Gerät eine https-Adresse; die
   PC-App ist davon nicht betroffen.
 
-**Große Dateien (413).** Ein Upload liegt beim Empfang komplett im Arbeitsspeicher
-(verschlüsselt und entschlüsselt, also grob doppelt bis dreifach). Darum nimmt
-das Gerät je Objekt höchstens 256 MiB an und antwortet darüber mit `413`
-(`too_large`) — schon bevor es liest, wenn `Content-Length` mehr ankündigt. Wer
-größere Videos sichern will und genug RAM hat, trägt z.B.
-`NEST_BYTE_MAX_BYTES=1073741824` (1 GiB) in `/etc/aregoland-nest.env` ein und
-startet den Dienst neu.
+**Große Dateien (413) — nur noch bei älteren Apps.** Die aktuelle App schickt
+jede Datei in Stücken (siehe „Große Dateien, Abbrüche, volles Nest"); für sie
+gibt es keine Größen-Grenze und kein `413`. Nur ältere Apps nehmen noch den
+Ein-Stück-Weg (`PUT /nest/object`): dort liegt der Upload beim Empfang komplett
+im Arbeitsspeicher (verschlüsselt und entschlüsselt, also grob doppelt bis
+dreifach), darum nimmt das Gerät auf diesem Weg je Objekt höchstens 256 MiB an
+und antwortet darüber mit `413` (`too_large`) — schon bevor es liest, wenn
+`Content-Length` mehr ankündigt. Wer mit einer älteren App größere Dateien
+sichern will und genug RAM hat, trägt z.B. `NEST_BYTE_MAX_BYTES=1073741824`
+(1 GiB) in `/etc/aregoland-nest.env` ein und startet den Dienst neu — besser
+ist, die App zu aktualisieren.
 
 **Klartext-HTTP und falsche Anmeldungen.** Der Byte-Empfang hört auf allen
-Schnittstellen (`0.0.0.0:8765`) ohne TLS. Inhalte sind Ende-zu-Ende verschlüsselt,
-das Bearer-Token geht aber lesbar über die Leitung — im fremden Netz das Gerät
-also besser hinter einen TLS-Proxy oder ein VPN stellen. Gegen Raten bremst das
+Schnittstellen (`0.0.0.0:8765`) ohne TLS. Inhalte sind Ende-zu-Ende verschlüsselt;
+die aktuelle App unterschreibt jede Anfrage (`Nest-Sig`, siehe „Anmeldung ohne
+mitlesbares Token"), das Token selbst geht nicht über die Leitung. Nur ältere
+Apps schicken noch das Bearer-Token, und das geht lesbar über die Leitung — wer
+noch so eine App benutzt, stellt das Gerät im fremden Netz besser hinter einen
+TLS-Proxy oder ein VPN. Gegen Raten bremst das
 Gerät selbst: wer von einer IP aus in einer Minute mehr als 10 mal mit `401`
 abgewiesen wird, bekommt 5 Minuten lang `429` (mit `Retry-After`), ohne dass sein
 Token noch geprüft wird. Die Zählung liegt nur im Speicher; hinter einem Proxy
@@ -226,6 +233,12 @@ teilen sich alle Clients die Proxy-IP.
 ```bash
 node tests/nest-account-crypto.smoke.mjs   # ID-Ableitung + Anker-Round-Trip
 node tests/nest-cors.smoke.mjs            # Vorabfrage + erlaubte Ursprünge
+node tests/nest-upload-pieces.smoke.mjs    # Stück-Upload: fortsetzen, volles Nest, Neustart
+
+# App-Seite gegen den echten Daemon (aus dem Repo-Wurzelordner):
+npx tsx tests/nest-piece-client.smoke.mjs  # App-Client des Stück-Wegs, Nest-Sig
+npx tsx tests/nest-upload-queue.smoke.mjs  # Warteschlange: beim nächsten Kontakt weiter
+npx tsx tests/nest-mesh-resume.smoke.mjs   # fortsetzbarer Empfang zwischen eigenen Geräten
 ```
 
 Die Smokes für die Limit-Mathematik und das Ablegen/Holen/Dopplung/Limit hat
