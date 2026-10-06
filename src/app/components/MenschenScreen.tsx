@@ -409,6 +409,15 @@ export default function MenschenScreen({
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
+      {/* 2955cb: while the full page „Kontakt hinzufügen“ covers this screen,
+          the screen under it is out of reach — inert for focus and clicks,
+          aria-hidden for screen readers (Playwright's tree ignores inert).
+          Same pattern as LockShield; `display: contents` keeps the layout. */}
+      <div
+        style={{ display: "contents" }}
+        aria-hidden={addContactOpen || undefined}
+        {...(addContactOpen ? ({ inert: "" } as unknown as { inert?: string }) : null)}
+      >
       <AppHeader
         title={t("menschen.title")}
         onBack={onBack}
@@ -783,6 +792,7 @@ export default function MenschenScreen({
             )}
           </>
         )}
+      </div>
       </div>
 
       <GuardianBitteSheet open={bitteSheet} onClose={() => setBitteSheetId(null)} />
