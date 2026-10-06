@@ -9,10 +9,10 @@
  * (ERR_MODULE_NOT_FOUND) while every smoke was green — the smokes start
  * `server.js` in the full folder, where every file lies.
  *
- * `tests/signaling-image-vollstaendig.mjs` (Phase 0) has held this since, but
- * as a source-text check: it reads the imports with patterns and compares them
- * with the COPY line. Since 2457b it therefore only warns (A28) — an import the
- * patterns do not see, and it would be green while the container dies.
+ * `tests/signaling-image-vollstaendig.mjs` (Phase 0) held this as a
+ * source-text check until 2986t; since 2986p scripts/build-start-check.sh
+ * starts the server from the image's files at every landing, the same way
+ * this run does.
  *
  * THIS RUN RUNS THE THING: it builds a stage folder holding ONLY what the
  * Dockerfile's final stage copies in (the COPY lines from the build context,

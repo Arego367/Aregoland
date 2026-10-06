@@ -28,7 +28,7 @@ const SMOKES = Array.from({ length: 10 }, (_, i) => `tests/s${i}.smoke.mjs`);
 // one of them out.
 const REQUIRED = [
   "tests/gate-coverage-guard.mjs", "tests/gate-coverage-guard-selftest.mjs", "tests/fixed-wait-guard.mjs",
-  "tests/smoke-fixed-wait-guard.mjs", "tests/signaling-image-vollstaendig.mjs",
+  "tests/smoke-fixed-wait-guard.mjs",
   "signaling-server/account-export-scope-guard.mjs", "tests/gate-transport-verdict.mjs", "tests/live-region-guard.smoke.mjs",
 ];
 const REQUIRED_CODE = REQUIRED.map((f) => `node ${f} || true`);

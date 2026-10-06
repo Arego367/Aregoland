@@ -788,6 +788,27 @@ def offenes_issue_finden(api, token, titel, marke=None):
     return None
 
 
+def lesen(url, token):
+    """(status, body) eines Lese-Endpunkts — ZUERST ohne Token (2986m/v).
+
+    Der Melde-Token ist auf Issues zugeschnitten (kein read:repository), das
+    Code-Repo anonym lesbar. Der Token kommt nur, wenn anonym abgewiesen wird
+    (401/403/404 — ein privat gewordenes Repo antwortet anonym 404). Weist auch
+    der Token ab (401/403), bleibt die anonyme Antwort stehen: ein anonymes 404
+    auf einen Commit heisst „gibt es nicht" und darf nicht zu „unklar" werden.
+    Jeder Lese-Aufruf der Melder geht hier durch — vorher las jeder Aufrufer
+    selbst mit Token zuerst, und jeder Lauf schrieb ein 403 ins Log.
+    """
+    status, leib = request("GET", url, None)
+    if status in (401, 403, 404) and token:
+        print("[report] %s refused without token (HTTP %s) — once more with it."
+              % (url, status))
+        s2, l2 = request("GET", url, token)
+        if s2 not in (401, 403):
+            return s2, l2
+    return status, leib
+
+
 def read_json(url, token):
     """JSON von einem Lese-Endpunkt — oder None, wenn nicht feststellbar.
 
@@ -798,11 +819,7 @@ def read_json(url, token):
     ein „HTTP 403 … required scope(s): [read:repository]" ins Log, das wie ein
     Fehler aussah und keiner war (2986m).
     """
-    status, leib = request("GET", url, None)
-    if status in (401, 403, 404) and token:
-        print("[report] %s refused without token (HTTP %s) — once more with it."
-              % (url, status))
-        status, leib = request("GET", url, token)
+    status, leib = lesen(url, token)
     if status != 200 or not leib:
         return None
     try:

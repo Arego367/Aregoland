@@ -84,9 +84,7 @@ def blob_auf_main(root, token, tip, datei):
     """("ok", blob) | ("fehlt", None) | ("unklar", None) — Git-Kennung auf main."""
     url = "%s/contents/%s?%s" % (root, urllib.parse.quote(datei),
                                  urllib.parse.urlencode({"ref": tip}))
-    status, leib = melden.request("GET", url, token)
-    if status in (401, 403):
-        status, leib = melden.request("GET", url, None)
+    status, leib = melden.lesen(url, token)
     if status == 404:
         return "fehlt", None
     if status != 200 or not leib:
@@ -103,9 +101,7 @@ def blob_auf_main(root, token, tip, datei):
 def commit_bekannt(root, token, sha):
     """True / False / None (nicht feststellbar)."""
     url = "%s/git/commits/%s" % (root, sha)
-    status, _ = melden.request("GET", url, token)
-    if status in (401, 403):
-        status, _ = melden.request("GET", url, None)
+    status, _ = melden.lesen(url, token)
     if status == 200:
         return True
     if status in (404, 422):

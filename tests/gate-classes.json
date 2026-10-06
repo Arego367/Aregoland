@@ -428,7 +428,6 @@
     "tests/shopping-list.smoke.mjs": {"gate":"block","needs":"none","blob":"e339e1d11440caa44a70184bbee7ba4c5fca8bf5"},
     "tests/signal-protocol.spec.ts": {"gate":"block","needs":"browser","blob":"0ba87d9af85864b41c32b48c08fef18533136691"},
     "tests/signal-store-late-wire.spec.ts": {"gate":"block","needs":"browser + local server","blob":"9cfbade9b48b82f6ed589fd9043ace9b4c9174ec"},
-    "tests/signaling-image-vollstaendig.mjs": {"gate":"warn","needs":"none"},
     "tests/slider.spec.ts": {"gate":"warn","needs":"browser"},
     "tests/small-parts.spec.ts": {"gate":"warn","needs":"browser"},
     "tests/smoke-fixed-wait-guard.mjs": {"gate":"warn","needs":"none"},

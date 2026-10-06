@@ -25,9 +25,9 @@ COPY --chown=node:node package.json package-lock.json ./
 # transfer-approval.js hier, und der PROD-Container lief 7 h 32 min in einer
 # Absturzschleife (06:03:30 bis 13:35:19 UTC, 14193 ERR_MODULE_NOT_FOUND-Zeilen,
 # Neustart-Zaehler zuletzt 4726), waehrend Port 3001 gar nichts mehr annahm. Ein Verbot im Kommentar ist kein
-# Schutz (S12). Seitdem haelt `tests/signaling-image-vollstaendig.mjs` in Phase 0
-# des Gates die Import-Huelle ab server.js gegen genau diese Zeile — wer ein
-# Modul vergisst, sieht es im Gate statt im Deploy.
+# Schutz (S12). Seit 2986p startet scripts/build-start-check.sh den Server vor
+# dem Einspielen nur aus den Dateien, die diese Zeilen ins Image kopieren — wer
+# ein Modul vergisst, wird beim Einspielen abgewiesen statt im Deploy.
 COPY --chown=node:node server.js storage.js s3-client.js db.js web-push.js al-id-policy.js al-id-voucher.mjs al-id-exemption.mjs al-id-swap.mjs al-id-hand.mjs space-founder-transfer.mjs space-al-id.mjs al-id-reserved-vorrat.js websocket-server.js eudi-guard.js account-export.js transfer-approval.js server-frame-proof.js support-intake.js support-attachment.js user-stats.js ./
 
 # Persistentes Volume für SQLite (WAL: Datei wird vom OS-Locking-Layer geteilt

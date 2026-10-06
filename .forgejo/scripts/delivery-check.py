@@ -446,9 +446,7 @@ def commit_pruefer(root, token):
         if not re.match(r"^[0-9a-f]{40}$", sha or ""):
             return False
         if sha not in gemerkt:
-            status, _ = melden.request("GET", "%s/git/commits/%s" % (root, sha), token)
-            if status in (401, 403):
-                status, _ = melden.request("GET", "%s/git/commits/%s" % (root, sha), None)
+            status, _ = melden.lesen("%s/git/commits/%s" % (root, sha), token)
             gemerkt[sha] = True if status == 200 else False if status in (404, 422) else None
         return gemerkt[sha]
     return bekannt
