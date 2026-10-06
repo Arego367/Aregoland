@@ -196,6 +196,16 @@ function classifyScan(raw: string): ScanResult {
  * ist der ganze Punkt: eine geworfene Ausnahme wäre wieder ein stummes Nein.
  */
 export async function classifyScanAsync(raw: string): Promise<ScanResult> {
+  // 2943: „Wirft nie" war eine Behauptung — Geräte-Prüfung und Einlösen konnten
+  // werfen. Jetzt hält es dieser Rahmen.
+  try {
+    return await classifyScanAsyncInner(raw);
+  } catch {
+    return { type: "unknown", raw: raw.trim() };
+  }
+}
+
+async function classifyScanAsyncInner(raw: string): Promise<ScanResult> {
   const trimmed = raw.trim();
   if (aregoCodeType(trimmed) === "device") {
     const target = await parseDeviceAddQrPayload(trimmed);

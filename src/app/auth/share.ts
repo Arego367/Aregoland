@@ -16,10 +16,12 @@
  * Fingerabdruck / PAKE / Verifikations-Schloss) brächte keinen realen
  * Zusatznutzen, verkomplizierte den Kontaktaufbau aber. NUR der Anzeige-Name
  * liegt verschlüsselt beim Server (366x, `sealed`-Blob, short-code-crypto.ts) —
- * reine Server-Datensparsamkeit, unabhängig vom Schlüsseltausch.
+ * reine Server-Datensparsamkeit, unabhängig vom Schlüsseltausch. 2943: Vor dem
+ * Server selbst verbirgt das den Namen NICHT — er bekommt den Code im Klartext
+ * mit (siehe Kopf von short-code-crypto.ts).
  */
 
-import { UserIdentity, loadAlId, loadIdentity } from '@/app/auth/identity';
+import { UserIdentity, loadAlId, loadIdentity, normalizeAlId } from '@/app/auth/identity';
 import { isDeviceId } from '@/app/auth/crypto';
 import { encryptStringWithCode, decryptStringWithCode } from '@/app/lib/short-code-crypto';
 import { loadLocalSignalBundle } from '@/app/lib/signal/local-bundle-mirror';
@@ -256,7 +258,18 @@ export function decodePayload(encoded: string): ContactSharePayload | null {
       return null;
     // Aufgabe 359: optionale AL-ID nur übernehmen, wenn sie ein nicht-leerer
     // String ist — sonst verwerfen (alte Payloads ohne Feld bleiben gültig).
-    if (typeof p.al_id !== 'string' || !p.al_id.trim()) delete p.al_id;
+    //
+    // 2943 (H MED 4): normalised here, at the one decode door, so no entry path
+    // can carry an un-normalised id further. AND: the AL-ID is a CLAIM of the
+    // code's author — nothing in the payload binds it to `publicKeyJwk`, and a
+    // server lookup "which AL-ID has this device?" is ruled out (S2: it would
+    // tell the server who looks at whom; the directory only answers opted-in
+    // entries). Displays mark it as unchecked (`qrScreen.alIdClaimed`); the
+    // contact's own profile share over the authenticated 1:1 channel (1187f)
+    // is what later confirms or corrects it.
+    const alIdNorm = normalizeAlId(p.al_id);
+    if (alIdNorm) p.al_id = alIdNorm;
+    else delete p.al_id;
     // 454k: optionales Signal-Bundle nur durchlassen, wenn es grob die richtige
     // Form hat (Objekt, v===1). Die echte kryptografische Prüfung macht
     // verifyPeerBundle beim Lernen; hier nur Form-Hygiene, damit kein Müll im
@@ -294,7 +307,9 @@ export function decodePayload(encoded: string): ContactSharePayload | null {
  * 366x (Grundsatz „Server nur Ciphertext"): Der Anzeige-Name (und die kurze
  * AL-ID) des Anzeigers liegen NICHT im Klartext beim Server. Der Client erzeugt
  * den Code selbst, leitet daraus einen symmetrischen Schlüssel ab und sealt die
- * Namensfelder (`enc:sc1:`-Blob, short-code-crypto.ts). Der server-sichtbare
+ * Namensfelder (`enc:sc1:`-Blob, short-code-crypto.ts — 2943: der Code geht im
+ * selben Aufruf im Klartext mit, der Server KÖNNTE also entsiegeln; es hält den
+ * Namen nur aus der Code-Tabelle heraus). Der server-sichtbare
  * `payload` trägt nur Arego-ID + Public-Key (+ Signal-Bundle, für Signatur-/
  * Eigentümer-Prüfung beim späteren Sym-Pairing und 454k), KEINEN Namen.
  *
@@ -459,7 +474,9 @@ export async function redeemShortCode(
       const json = await decryptStringWithCode(normalized, sealed);
       const parsed = JSON.parse(json) as { displayName?: unknown; al_id?: unknown; pairing_key?: unknown };
       if (typeof parsed.displayName === 'string' && parsed.displayName) p.displayName = parsed.displayName;
-      if (typeof parsed.al_id === 'string' && parsed.al_id) p.al_id = parsed.al_id;
+      // 2943 (H MED 4): same normalisation as the decode door (a claim, see there).
+      const sealedAlId = normalizeAlId(parsed.al_id);
+      if (sealedAlId) p.al_id = sealedAlId;
       // 1859: kept for the issuer — the pairing sent to him proves it. A code of
       // an older app has none; the pairing then arrives there without proof.
       (await loadPairingOffers()).rememberRedeemedPairingKey(p.deviceId, parsed.pairing_key);

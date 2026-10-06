@@ -67,7 +67,7 @@
  */
 
 import type { ShareableName } from "@/app/lib/shareable-name";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, localKey, readLocal } from "@/app/lib/local-store";
 import { SEVEN_DAYS_MS, tryingEnded } from "@/app/lib/delivery-pipeline";
 export type ContactOutboxKind = 'sym-pairing' | 'contact-request' | 'contact-share';
 
@@ -152,7 +152,7 @@ function emitChanged(): void {
 
 export function loadContactOutbox(): ContactOutboxItem[] {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = readLocal(KEY);
     if (!raw) return [];
     const arr = JSON.parse(raw);
     return Array.isArray(arr)
@@ -296,6 +296,26 @@ export function setContactOutboxDeadlines(target?: string, until?: number, now =
     geaendert = true;
   }
   if (geaendert) save(items);
+}
+
+/**
+ * 2943 — Ein AUSDRÜCKLICHES erneutes Senden (der Mensch tippt) beginnt eine neue
+ * Frist. So stand es seit 1874 im Kommentar beim Drain und in Card 4.36 („kann
+ * jederzeit erneut gesendet werden"), gebaut war es nicht: `addContactOutbox`
+ * behält Frist und Hinweis-Stempel bewusst bei, der Auftrag blieb abgelaufen,
+ * der Knopf meldete Erfolg, und nichts ging je wieder hinaus. Wiederholungen aus
+ * dem Drain rufen das NICHT — sonst liefe keine Frist je ab (**P16**).
+ */
+export function restartContactOutboxTries(kind: ContactOutboxKind, targetDeviceId: string, now = Date.now()): void {
+  const items = loadContactOutbox();
+  const item = items.find((i) => i.kind === kind && i.targetDeviceId === targetDeviceId);
+  if (!item) return;
+  item.triesUntil = now + CONTACT_OUTBOX_MAX_AGE_MS;
+  delete item.toldAt;
+  delete item.ohneAuskunftAt;
+  delete item.wokeAt;
+  save(items);
+  emitChanged();
 }
 
 /** 1874: Die Aufträge, die noch versucht werden — alles, was nicht abgelaufen ist. */

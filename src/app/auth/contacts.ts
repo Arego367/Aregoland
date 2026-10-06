@@ -303,9 +303,18 @@ function internalSaveContact(incoming: StoredContact): boolean {
   return true;
 }
 
+/** 2943: die Liste der verbrauchten Nonces — ein kaputter Stand zählt als leer, statt zu werfen. */
+function readUsedNonces(): string[] {
+  try {
+    const parsed = JSON.parse(readLocal(NONCES_KEY) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 export function isNonceUsed(nonce: string): boolean {
-  const used: string[] = JSON.parse(readLocal(NONCES_KEY) ?? '[]');
-  return used.includes(nonce);
+  return readUsedNonces().includes(nonce);
 }
 
 /** Entfernt einen einzelnen Kontakt */
@@ -531,6 +540,8 @@ export function blockContact(deviceId: string, label?: BlockedLabel): void {
   // 418b: Block server-seitig auf EUDI-Hash spiegeln, damit auch ein neues/
   // abgespaltenes Profil derselben Person nicht mehr durchkommt. Best-effort im
   // Hintergrund — der lokale Block greift sofort, unabhängig vom Netz.
+  // 2943 (H LOW 10): scheitert die Spiegelung, bleibt sie in contact-bans.ts
+  // vorgemerkt und wird erneut versucht (Start, online, nächster Block).
   void registerContactBan(deviceId);
 }
 
@@ -586,7 +597,7 @@ export function isBlocked(deviceId: string): boolean {
 }
 
 export function markNonceUsed(nonce: string): void {
-  const used: string[] = JSON.parse(readLocal(NONCES_KEY) ?? '[]');
+  const used = readUsedNonces();
   used.push(nonce);
   // Max 200 Nonces lokal speichern
   if (used.length > 200) used.splice(0, used.length - 200);

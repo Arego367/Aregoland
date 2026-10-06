@@ -13,7 +13,8 @@
  * `GET /whoami/<id>` mit HTTP 410 (`account_deleted`) — reine Presence-Auflösung,
  * kein neuer Server-Speicher, keine Registry-Änderung ({@link account-existence}).
  * Ein lebendes (auch nur offline) Gerät liefert 200 und bleibt unangetastet;
- * 404/Netzfehler verwerfen nie.
+ * Netzfehler verwerfen nie, 404 erst beim zweiten Rundgang (2943, siehe
+ * {@link NOT_FOUND_SEEN_KEY}).
  *
  * Rhythmus (999b): Der Rundgang läuft NICHT mehr bei jedem App-Start, sondern
  * höchstens alle {@link SWEEP_INTERVAL_MS} — und auch dann nur für Geräte, von
@@ -45,15 +46,42 @@ import { loadCallLog, removeCallLogEntriesFor, clearCallsSeenFor } from "@/app/l
 import { removeSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shared-contact-profiles";
 import { deriveRoomId } from "@/app/auth/share";
 import { isDeviceId } from "@/app/auth/crypto";
-import { isDeletedAccount } from "@/app/lib/account-existence";
+import { fetchAccountStatus } from "@/app/lib/account-existence";
 import { getDeviceLastSeen } from "@/app/lib/device-last-seen";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { readLocal, writeLocal, dropLocal, localKey } from "@/app/lib/local-store";
 
 /** Wann der Rundgang zuletzt gelaufen ist — rein lokal, `localStorage.clear()` räumt mit. */
 const LAST_SWEEP_KEY = localKey("aregoland_tombstone_sweep_at", {
   stays: "device",
   why: "Zeitpunkt des letzten Aufräum-Rundgangs dieses Geräts.",
 });
+/**
+ * 2943 (H LOW): the server keeps a tombstone (410) only for 30 days; after that
+ * a deleted account answers 404 like one that never existed, and the sweep
+ * used to keep its ghost forever. A 404 now counts too — but only on TWO sweeps
+ * at least {@link SWEEP_INTERVAL_MS} apart (first 404 remembered here, any 200
+ * clears it). One 404 alone may be a missed registration insert on the server
+ * (server.js `/whoami/:id`), and a single bad answer must not purge a contact.
+ */
+const NOT_FOUND_SEEN_KEY = localKey("aregoland_tombstone_404_seen", {
+  stays: "device",
+  why: "Wann dieses Gerät für eine Kennung zum ersten Mal 404 gesehen hat (Aufräum-Rundgang).",
+});
+
+function loadNotFoundSeen(): Record<string, number> {
+  try {
+    const raw = JSON.parse(readLocal(NOT_FOUND_SEEN_KEY) ?? "{}");
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveNotFoundSeen(map: Record<string, number>): void {
+  if (Object.keys(map).length === 0) dropLocal(NOT_FOUND_SEEN_KEY);
+  else writeLocal(NOT_FOUND_SEEN_KEY, JSON.stringify(map));
+}
+
 /** 999b (Aras): „z.B. alle 7 Tage oder so" statt bei jedem Start. */
 export const SWEEP_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
 /** 999b (Aras): „und nur wenn nichts gehört von ihm" — sonst gar nicht erst fragen. */
@@ -63,7 +91,7 @@ let sweptThisSession = false;
 
 function lastSweepAt(): number {
   try {
-    const raw = Number(localStorage.getItem(LAST_SWEEP_KEY) ?? "");
+    const raw = Number(readLocal(LAST_SWEEP_KEY) ?? "");
     return Number.isFinite(raw) && raw > 0 ? raw : 0;
   } catch {
     return 0; // kein Speicher lesbar → wie „noch nie gelaufen"
@@ -170,12 +198,30 @@ export async function pruneTombstonedKnownDevices(selfDeviceId: string): Promise
   };
 
   let changed = false;
+  const notFoundSeen = loadNotFoundSeen();
+  let notFoundChanged = false;
+  // Forget first-404 notes of ids that are no longer candidates at all.
+  for (const id of Object.keys(notFoundSeen)) {
+    if (!candidates.has(id)) { delete notFoundSeen[id]; notFoundChanged = true; }
+  }
   for (const id of candidates) {
     // Nur echte Geräte-IDs prüfen (keine Mock-/Gruppen-IDs), Konto-Löschungs-
     // Markierte gewollt stehen lassen (74: „Gelöschtes Konto" bleibt sichtbar).
     if (!isDeviceId(id) || isDeletedAccountContact(id)) continue;
     if (heardRecently(id)) continue;
-    if (!(await isDeletedAccount(id))) continue;
+    const status = await fetchAccountStatus(id);
+    if (status === 404) {
+      // 2943: second 404 at least one sweep window after the first → gone.
+      const first = notFoundSeen[id];
+      if (!(typeof first === "number" && first <= now && now - first >= SWEEP_INTERVAL_MS)) {
+        if (typeof first !== "number" || first > now) { notFoundSeen[id] = now; notFoundChanged = true; }
+        continue;
+      }
+    } else {
+      if (status === 200 && id in notFoundSeen) { delete notFoundSeen[id]; notFoundChanged = true; }
+      if (status !== 410) continue;
+    }
+    if (id in notFoundSeen) { delete notFoundSeen[id]; notFoundChanged = true; }
 
     // Verwalter-Sonderfall: Kind nie ohne Verwalter zurücklassen.
     if (guardians.has(id)) {
@@ -186,6 +232,7 @@ export async function pruneTombstonedKnownDevices(selfDeviceId: string): Promise
     purgeDeadDeviceLocally(selfDeviceId, id);
     changed = true;
   }
+  if (notFoundChanged) saveNotFoundSeen(notFoundSeen);
   if (changed) {
     try { window.dispatchEvent(new CustomEvent("aregoland-contacts-changed")); } catch { /* kein window */ }
   }

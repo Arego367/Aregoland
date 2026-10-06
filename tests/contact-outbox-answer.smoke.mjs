@@ -263,15 +263,33 @@ ok(outbox.claimContactOutboxWake("contact-request", eva.deviceId, woke + outbox.
 // ── W7 ─────────────────────────────────────────────────────────────────────
 reset();
 antwort = { delivered: null };
-// Bob ohne Schlüssel im Kontakt → der Klartext-Weg, dessen Körper sich lesen lässt.
+// 2943 (H LOW 10): den Klartext-Weg gibt es nicht mehr — die Empfehlung reist
+// nur versiegelt für Bob. Bob mit Schlüssel im Kontakt; Bob öffnet den Blob.
 localStorage.setItem("aregoland_contacts", JSON.stringify([
-  { deviceId: bob.deviceId, displayName: "Bob", publicKeyJwk: null, addedAt: new Date().toISOString() },
+  { deviceId: bob.deviceId, displayName: "Bob", publicKeyJwk: bob.publicKeyJwk, addedAt: new Date().toISOString() },
   { deviceId: dora.deviceId, displayName: "Dora", publicKeyJwk: dora.publicKeyJwk, addedAt: new Date().toISOString() },
 ]));
 await pairing.sendContactShare(me, bob.deviceId, { deviceId: dora.deviceId, displayName: "Dora" });
 const share = calls.find((c) => c.url.includes("/contact-share/"));
-ok(share?.body?.recommended?.publicKeyJwk?.x === dora.publicKeyJwk.x, "W7 der Schlüssel der empfohlenen Person reist mit");
+const { decryptStringFromSender } = await import("../src/app/lib/cross-owner-crypto.ts");
+let geoeffnet = null;
+try { geoeffnet = JSON.parse(await decryptStringFromSender(bob.privateKeyJwk, bob.deviceId, share?.body?.sealed ?? "")); } catch { geoeffnet = null; }
+ok(geoeffnet?.recId === dora.deviceId && geoeffnet?.recKey?.x === dora.publicKeyJwk.x, "W7 der Schlüssel der empfohlenen Person reist mit (versiegelt für das Ziel)");
+ok(!share?.body?.recommended && !JSON.stringify(share?.body ?? {}).includes(dora.publicKeyJwk.x),
+  "W7 … und der Server sieht weder die empfohlene Person noch ihren Schlüssel im Klartext");
 ok(jobs("contact-share", bob.deviceId)[0]?.recommended?.publicKeyJwk?.x === dora.publicKeyJwk.x, "W7 … und steht im Auftrag (für die Wiederholung)");
+// Gegenprobe: ohne Bobs Schlüssel geht NICHTS im Klartext hinaus — der Auftrag
+// bleibt mit Doras Schlüssel liegen, bis Bob versiegelt erreichbar ist.
+reset();
+localStorage.setItem("aregoland_contacts", JSON.stringify([
+  { deviceId: bob.deviceId, displayName: "Bob", publicKeyJwk: null, addedAt: new Date().toISOString() },
+  { deviceId: dora.deviceId, displayName: "Dora", publicKeyJwk: dora.publicKeyJwk, addedAt: new Date().toISOString() },
+]));
+const ohneSchluessel = await pairing.sendContactShare(me, bob.deviceId, { deviceId: dora.deviceId, displayName: "Dora" });
+ok(ohneSchluessel === false && !calls.some((c) => c.url.includes("/contact-share/")),
+  "W7 ohne Schlüssel des Ziels: kein Klartext-Versand");
+ok(jobs("contact-share", bob.deviceId)[0]?.recommended?.publicKeyJwk?.x === dora.publicKeyJwk.x,
+  "W7 … der Auftrag bleibt (mit dem Schlüssel der empfohlenen Person) für die Wiederholung");
 
 // ── W8 ─────────────────────────────────────────────────────────────────────
 reset();
@@ -446,10 +464,19 @@ reset();
   await pairing.sendContactRequest(me, carla.deviceId);
   const vorher = jobs("contact-request", carla.deviceId)[0];
   antwortStatus = 429;
-  await pairing.sendContactRequest(me, carla.deviceId);
+  // 2943: the queued job's next try comes from the outbox (the drain / timed
+  // resend) — a deliberate re-send by the person starts a new period instead.
+  await pairing.sendContactRequest(me, carla.deviceId, { fromOutbox: true });
   const nach = jobs("contact-request", carla.deviceId)[0];
   ok(!!nach && nach.triesUntil === vorher.triesUntil && nach.queuedAt === vorher.queuedAt && nach.ohneAuskunftAt === vorher.ohneAuskunftAt,
     "W14 429 on a queued request: it stays, deadline and marks unchanged");
+  // 2943 (4.36 „kann jederzeit erneut gesendet werden"): the person sending
+  // again by hand starts a new period — an expired job would else never go out.
+  await new Promise((r) => setTimeout(r, 5));
+  await pairing.sendContactRequest(me, carla.deviceId);
+  const erneut = jobs("contact-request", carla.deviceId)[0];
+  ok(!!erneut && erneut.triesUntil > vorher.triesUntil && erneut.ohneAuskunftAt === undefined,
+    "W14b a deliberate re-send starts a new period and clears the marks");
   outbox.removeContactOutbox("contact-request", carla.deviceId);
   await pairing.sendContactRequest(me, carla.deviceId);
   ok(jobs("contact-request", carla.deviceId).length === 1, "W14 429 on a new request: it is queued for the next try");

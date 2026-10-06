@@ -29,7 +29,7 @@
 import { isKeySelfCertifying, learnSealCert } from "@/app/lib/learned-identity-keys";
 import { verifyRosterAttestation } from "@/app/lib/roster-attestation";
 import type { DeviceRosterMessage } from "@/app/lib/p2p-manager";
-import { sanitizeDeviceProfile } from "@/app/lib/device-profile";
+import { sanitizeDeviceProfile, FUTURE_STAMP_SLACK_MS } from "@/app/lib/device-profile";
 import type { AccountDevice } from "@/app/lib/account-devices";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 import { ACCOUNT_KEY_LINEAGE_CHANGED_EVENT } from "@/app/lib/account-key-lineage";
@@ -104,6 +104,11 @@ type RosterStore = Record<string, StoredRoster>;
  */
 const provenAttested = new Map<string, string[]>();
 
+/** 2943: Zähler je Kontakt, wie oft seine Liste entfernt wurde (nur Laufzeit) — siehe {@link removeContactRoster}. */
+const rosterRemovals = new Map<string, number>();
+/** 2943: So viele Geräte nimmt eine geteilte Liste höchstens an — ein Konto hat eine Handvoll. */
+const MAX_ROSTER_DEVICES = 32;
+
 function loadStore(): RosterStore {
   try {
     const parsed = JSON.parse(localStorage.getItem(STORE_KEY) ?? "{}");
@@ -165,7 +170,15 @@ export function findContactByDevice(deviceId: string): string | null {
   if (!deviceId) return null;
   const store = loadStore();
   for (const [contactDeviceId, entry] of Object.entries(store)) {
-    if (entry.devices.some((d) => d.deviceId === deviceId)) return contactDeviceId;
+    // 2943 (H LOW 10e): only devices that carry their PROOF in this session
+    // ({@link provenAttested}). The raw list is what the contact wrote into it:
+    // contact M listing Z's device id would otherwise file Z's messages, names
+    // and history-restore rights under M. Before `verifyStoredAttestations()`
+    // has run (start window) a second device simply maps to nobody — the
+    // callers then keep the transport room / ask the direct contact lists.
+    const attested = provenAttested.get(contactDeviceId);
+    if (!attested?.includes(deviceId)) continue;
+    if ((entry.devices ?? []).some((d) => d?.deviceId === deviceId)) return contactDeviceId;
   }
   return null;
 }
@@ -246,6 +259,12 @@ export async function saveContactRoster(
   const devices = msg?.devices;
   const updatedAt = msg?.updatedAt;
   if (!contactDeviceId || !updatedAt || !Array.isArray(devices)) return false;
+  // 2943: Ein Stempel weit in der Zukunft gewönne jede spätere LWW-Runde und
+  // fröre die Liste ein; eine Liste mit hunderten Einträgen ist kein Konto.
+  const stamp = Date.parse(updatedAt);
+  if (!Number.isFinite(stamp) || stamp > Date.now() + FUTURE_STAMP_SLACK_MS) return false;
+  if (devices.length > MAX_ROSTER_DEVICES) return false;
+  const removalsBefore = rosterRemovals.get(contactDeviceId) ?? 0;
   // 1606: DER BEWEIS WIRD HIER GERECHNET, NICHT ENTGEGENGENOMMEN.
   //
   // Bis dahin kam er als fertige Kennungs-Liste (`attestedIds`) vom Aufrufer, und
@@ -282,13 +301,20 @@ export async function saveContactRoster(
 
   const verified = await keepSelfCertified(devices, withProfiles);
   if (!verified.length) return false;
+  // 2943: Nach dem `await` frisch lesen — ein paralleles Speichern (oder das
+  // Entfernen des Kontakts) in der Zwischenzeit ginge sonst verloren bzw.
+  // würde von einem älteren Stand überschrieben.
+  if ((rosterRemovals.get(contactDeviceId) ?? 0) !== removalsBefore) return false;
+  const freshStore = loadStore();
+  const current = freshStore[contactDeviceId];
+  if (current && Date.parse(current.updatedAt) >= Date.parse(updatedAt)) return false;
   const known = new Set(verified.map((d) => d.deviceId));
-  store[contactDeviceId] = {
-    devices: keepNewerProfiles(verified, existing?.devices ?? []),
+  freshStore[contactDeviceId] = {
+    devices: keepNewerProfiles(verified, current?.devices ?? []),
     updatedAt,
     ...(attestation ? { attestation } : {}),
   };
-  saveStore(store);
+  saveStore(freshStore);
   // Nur Kennungen, die auch wirklich in der abgelegten Liste stehen — sonst
   // stünde im Beweis ein Gerät, das die Selbst-Zertifizierung nicht bestanden
   // hat.
@@ -495,24 +521,19 @@ function keepNewerProfiles(next: AccountDevice[], previous: AccountDevice[]): Ac
   });
 }
 
-/** Die belegten Kennungen vergessen (Konto-Reset / Tests). */
+/** Die belegten Kennungen vergessen — test seam (2943l). */
 export function clearProvenAttestations(): void {
   provenAttested.clear();
 }
 
 export function removeContactRoster(contactDeviceId: string): void {
   if (!contactDeviceId) return;
+  // 2943: ein gerade laufendes Speichern für diesen Kontakt darf danach nichts
+  // mehr ablegen — sonst stünde nach dem Entfernen eine Geister-Liste da.
+  rosterRemovals.set(contactDeviceId, (rosterRemovals.get(contactDeviceId) ?? 0) + 1);
   const store = loadStore();
   if (!(contactDeviceId in store)) return;
   delete store[contactDeviceId];
   saveStore(store);
   provenAttested.delete(contactDeviceId); // 1606m: der Schluss geht mit dem Beleg
-}
-
-/** Löscht alle geteilten Kontakt-Geräte-Listen — beim vollständigen Account-Reset. */
-export function deleteContactDeviceRosters(): void {
-  localStorage.removeItem(STORE_KEY);
-  // 1606m: der flüchtige Topf fällt mit. Sonst trüge nach einem Konto-Reset
-  // noch die Zugehörigkeit des ALTEN Kontos, während der Speicher schon leer ist.
-  provenAttested.clear();
 }

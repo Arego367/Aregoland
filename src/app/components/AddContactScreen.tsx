@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from "@/i18n/react";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import {
@@ -11,16 +11,13 @@ import SectionTile from './SectionTile';
 import VerifyWallNotice from './VerifyWallNotice';
 import LiveRegion from './LiveRegion';
 import { UserIdentity } from '@/app/auth/identity';
-import { StoredContact, saveContact, isNonceUsed, markNonceUsed } from '@/app/auth/contacts';
-import { ensureContactChat } from '@/app/lib/contact-link';
+import { StoredContact, isNonceUsed } from '@/app/auth/contacts';
+import { acceptContactPayload } from '@/app/lib/contact-accept';
 import { isChildLocked, isAccountUnverified, isInPersonContactOnly } from '@/app/lib/child-lock';
 import { isKeySelfCertifying } from '@/app/lib/learned-identity-keys';
-import { provenAccountAnchor } from '@/app/lib/account-key-cert';
-import { sendSymPairing, learnPairedSignalBundle } from '@/app/lib/contact-pairing';
 import Button from './Button';
 import TextField from './TextField';
 import Tabs from './Tabs';
-import { setContactStatus } from '@/app/lib/chats';
 import { redeemShortCode, ContactSharePayload } from '@/app/auth/share';
 import { resolveContactRequestName } from "@/app/lib/app-helpers";
 
@@ -72,20 +69,20 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
   const [success, setSuccess] = useState<StoredContact | null>(null);
   const [pairingWarning, setPairingWarning] = useState('');
 
-  /**
-   * Sym-Pairing-Handshake: A schickt nach erfolgreichem QR/Kurzcode-Einlesen
-   * die eigene Identität an den Inbox-Raum von B. B speichert A direkt als
-   * mutual-Kontakt — keine Bestätigung nötig, weil der eingelesene Code von B
-   * die wechselseitige Einwilligung beweist. Transport in `contact-pairing.ts`
-   * (geteilt mit dem Annehmen einer Kontakt-Anfrage, 343a).
-   */
-  const sendSymPairingHandshake = (
-    targetDeviceId: string,
-    recipientPublicKeyJwk?: JsonWebKey | null,
-  ): Promise<boolean> =>
-    sendSymPairing(identity, targetDeviceId, recipientPublicKeyJwk);
+  // Sym-Pairing-Handshake: A schickt nach erfolgreichem QR/Kurzcode-Einlesen die
+  // eigene Identität an den Inbox-Raum von B; B speichert A direkt als
+  // mutual-Kontakt (der eingelesene Code beweist die Einwilligung). Ausgelöst in
+  // `acceptContactPayload` (contact-accept.ts), Transport in `contact-pairing.ts`.
+  // 2943: ein zweiter Tipp während des Einlösens startet keinen zweiten Lauf.
+  const processing = useRef(false);
 
   const processPayload = async (payload: ContactSharePayload) => {
+    if (processing.current) return;
+    processing.current = true;
+    try { await processPayloadNow(payload); } finally { processing.current = false; }
+  };
+
+  const processPayloadNow = async (payload: ContactSharePayload) => {
     if (isChildLocked()) {
       setError(t('childLock.addContactBlocked'));
       return;
@@ -110,47 +107,25 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
       setError(t('addContact.keyMismatch'));
       return;
     }
-    markNonceUsed(payload.n);
     // Schlüsseltausch (Aras-Entscheidung 554): Der Pubkey kam im Klartext über den
     // Code (er ist nicht geheim) und wird beim Verbinden über den P2P-Handshake
     // bestätigt (4.18). Kein MITM-Anker bewusst — bei der WebView-Architektur kommt
     // der Client-Code ohnehin vom Server; ein Anker brächte keinen realen
     // Zusatznutzen. Die self-zertifizierende Arego-ID (454r, oben) bleibt als
     // Grund-Invariante (ID = Fingerabdruck des Schlüssels), das ist kein Zusatz-Anker.
-    const contact: StoredContact = {
-      deviceId: payload.deviceId,
-      displayName: payload.displayName,
-      publicKeyJwk: payload.publicKeyJwk,
-      addedAt: new Date().toISOString(),
-      ...(payload.al_id ? { alId: payload.al_id } : {}),
-      // 635 (Schicht 2): an den Konto-Schlüssel binden (TOFU, stabiler Anker).
-      // 1559: nur den BEWIESENEN — der Konto-Schlüssel im Payload ist ein Feld,
-      // das die Gegenseite frei setzt, und daran hängt der Personen-Hebel 693.
-      ...(await provenAccountAnchor(payload)),
-    };
-    saveContact(contact);
-    setContactStatus(payload.deviceId, "mutual");
-    // Chat + Pair-Room anlegen — sonst ist der EINLÖSER unerreichbar: die Start-
-    // Verbindungen speisen sich nur aus der Chat-Liste, nie aus den Kontakten. Ohne
-    // Chat betritt er den Room nie, und alles, was die Gegenseite ihm schickt
-    // (Gruppen-Einladung, Momente …), verpufft in einem leeren Room. Die Gegenseite
-    // macht das längst (use-inbox-listener) — das ist die fehlende Hälfte.
-    if (identity) ensureContactChat(identity.deviceId, contact);
-    // 454k: die geprüfte Signal-Linie sofort aus dem gescannten/eingelösten Code
-    // lernen (Bundle gegen die Arego-ID geprüft) — der erste Chat/Anruf läuft dann
-    // über Signal, nie über den schwachen ECDH-Pfad. Rein lokal; Fehler/Abwesenheit
-    // des Bundles ist die sichtbare 454g-Ausnahme, kein stiller Rückfall.
-    void learnPairedSignalBundle(payload);
+    //
+    // 2943: Speichern, gegenseitig markieren, Chat, Signal-Linie und Sym-Pairing
+    // an EINER Stelle (`contact-accept.ts`) — geteilt mit Scan und Link.
+    const accepted = await acceptContactPayload(identity, payload);
+    if (!accepted) { setError(t('addContact.codeUsed')); return; }
     setPairingWarning('');
-    // Lokaler Kontakt ist schon gespeichert — der Handshake darf parallel
-    // laufen. Schlägt er endgültig fehl, sehen wir das in der Success-View.
-    // 366x: Der gescannte/eingelöste Code trägt den Pubkey der Gegenseite — damit
-    // sealt der Handshake unseren eigenen Namen für sie (Server nur Ciphertext).
-    sendSymPairingHandshake(payload.deviceId, payload.publicKeyJwk).then((ok) => {
+    // Lokaler Kontakt ist schon gespeichert — der Handshake läuft parallel.
+    // Schlägt er endgültig fehl, sehen wir das in der Success-View.
+    void accepted.pairing.then((ok) => {
       if (!ok) setPairingWarning(t('addContact.pairingDeliveryFailed'));
     });
-    setSuccess(contact);
-    onContactAdded(contact);
+    setSuccess(accepted.contact);
+    onContactAdded(accepted.contact);
   };
 
   // 554: Kurzcode einlösen — der getippte Weg. Holt den server-hinterlegten
@@ -218,6 +193,9 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
           {/* 0.1.60: „Wird geladen …" wäre bei einem Fremden unwahr — es lädt
               nichts nach (P16). `font-mono` gehört dem Bezeichner, nicht dem Platz. */}
           <p className={`text-sm text-fg-muted mt-1 break-all ${success.alId ? 'font-mono' : ''}`}>{success.alId ?? t('profile.alIdUnknown')}</p>
+          {/* 2943 (H4): the AL-ID came with the code/link itself, nothing binds
+              it to the key — same hint as on the scan screen (QRCodeScreen). */}
+          {success.alId && <div className="text-xs text-fg-muted">{t('qrScreen.alIdClaimed')}</div>}
         </div>
         <p className="text-sm text-fg-muted">{t('addContact.contactAdded')}</p>
         {/* Ansage-Bereich steht vorher schon da (0.1.64): die Warnung kommt erst nach
@@ -258,7 +236,7 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
           ariaLabel={t('addContact.title')}
           options={[
             { value: 'shortcode', label: t('addContact.shortCode'), icon: Hash },
-            { value: 'qr', label: 'QR-Code', icon: QrCode },
+            { value: 'qr', label: t('common.qrCode'), icon: QrCode },
           ]}
         />
       )}

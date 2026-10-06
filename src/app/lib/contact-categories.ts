@@ -11,6 +11,9 @@
  * Semantik: KEIN Eintrag = Anzeige-Default "friends" (Kontakte gelten ohne
  * Zutun als Freunde); ein explizit LEERER Eintrag `[]` heißt „bewusst in
  * keinem Kreis" und fällt nicht auf den Default zurück.
+ *
+ * 2943: the local setter (`setContactCategories`) had no caller and is gone;
+ * this module now only takes over remote state, removes and mirrors removals.
  */
 
 import { registerSyncPot, syncRemove, definePot } from "@/app/lib/sync-engine";
@@ -120,7 +123,7 @@ function removeLocal(deviceId: string): boolean {
  * nichts, wird auch ein ungestempelter Fern-Stand übernommen (Voll-Stand-
  * Backfill auf ein frisches Gerät). Gibt true zurück, wenn übernommen.
  */
-export function applyIncomingContactCategories(entry: {
+function applyIncomingContactCategories(entry: {
   deviceId?: unknown;
   categories?: unknown;
   updatedAt?: unknown;

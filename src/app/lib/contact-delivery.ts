@@ -36,7 +36,7 @@
  * Eintrag, heißt die Antwort „fehlt", und es wird nachgesendet wie vorher.
  */
 
-import { writeLocal, localKey, localKeyFamily, type LocalKey, localStorageKeys } from "@/app/lib/local-store";
+import { readLocal, writeLocal, dropLocal, localKey, localKeyFamily, type LocalKey, localStorageKeys } from "@/app/lib/local-store";
 import { longestDeadlineMs } from "@/app/lib/delivery-pipeline";
 import { RESEND_SPACING_MAX_MS, resendSpacingMs } from "@/app/lib/resend-spacing";
 const HIST_PREFIX = 'aregoland_contact_hist_';
@@ -106,7 +106,7 @@ function histKey(roomId: string): LocalKey {
 
 function loadHist(roomId: string): ContactHist {
   try {
-    const raw = localStorage.getItem(histKey(roomId));
+    const raw = readLocal(histKey(roomId));
     if (!raw) return { seq: 0, start: 0, entries: [] };
     const parsed = JSON.parse(raw) as Partial<ContactHist>;
     return {
@@ -161,10 +161,15 @@ export function forgetContactSend(roomId: string, kind: string, domKey: string):
 
 /** Löscht die gesamte Sende-Historie eines Rooms (Chat gelöscht). */
 export function clearContactHistory(roomId: string): void {
-  try {
-    localStorage.removeItem(histKey(roomId));
-  } catch {
-    /* egal */
+  dropLocal(histKey(roomId));
+  // 2943 (H LOW): the peer cursor of the same room went nowhere — one leftover
+  // number per removed contact, forever, and a stale "caught up to N" if the
+  // pair room ever came back. Gone with the history; `null` = fresh bootstrap.
+  const map = loadPeerSeqMap();
+  if (roomId in map) {
+    delete map[roomId];
+    if (Object.keys(map).length === 0) dropLocal(PEER_SEQ_KEY);
+    else writeLocal(PEER_SEQ_KEY, JSON.stringify(map));
   }
 }
 
@@ -172,7 +177,7 @@ export function clearContactHistory(roomId: string): void {
 
 function loadPeerSeqMap(): Record<string, number> {
   try {
-    const raw = localStorage.getItem(PEER_SEQ_KEY);
+    const raw = readLocal(PEER_SEQ_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as unknown;
     return parsed && typeof parsed === 'object' ? (parsed as Record<string, number>) : {};
@@ -455,7 +460,7 @@ function issuedKey(roomId: string): LocalKey {
 /** Die noch gültigen Einträge eines Raums: `[Kennung, ausgestellt-um]`. */
 function loadIssued(roomId: string): Array<[string, number]> {
   try {
-    const raw = localStorage.getItem(issuedKey(roomId));
+    const raw = readLocal(issuedKey(roomId));
     const parsed = raw ? (JSON.parse(raw) as unknown) : [];
     if (!Array.isArray(parsed)) return [];
     const now = Date.now();
@@ -470,7 +475,7 @@ function loadIssued(roomId: string): Array<[string, number]> {
 
 function saveIssued(roomId: string, entries: Array<[string, number]>): void {
   if (entries.length === 0) {
-    try { localStorage.removeItem(issuedKey(roomId)); } catch { /* egal */ }
+    dropLocal(issuedKey(roomId));
     return;
   }
   writeLocal(issuedKey(roomId), JSON.stringify(entries));
@@ -484,7 +489,7 @@ function sweepIssued(now: number): void {
     for (const key of localStorageKeys()) {
       if (!key.startsWith(ISSUED_ACK_PREFIX)) continue;
       const roomId = key.slice(ISSUED_ACK_PREFIX.length);
-      const raw = localStorage.getItem(key);
+      const raw = readLocal(key);
       const all = raw ? (JSON.parse(raw) as unknown) : [];
       const kept = loadIssued(roomId);
       if (!Array.isArray(all) || kept.length !== all.length) saveIssued(roomId, kept);
@@ -525,7 +530,7 @@ export function recordIssuedAcks(roomId: string, ids: readonly string[]): void {
 }
 
 /** Hat dieses Gerät in diesem Raum für die Kennung schon eine Quittung ausgestellt? */
-export function hasIssuedAck(roomId: string, id: string): boolean {
+export function hasIssuedAck(roomId: string, id: string): boolean { // test seam (2943l)
   return loadIssued(roomId).some(([x]) => x === id);
 }
 

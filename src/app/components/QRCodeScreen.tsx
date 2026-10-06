@@ -1,5 +1,5 @@
 import { wireName } from "@/app/lib/shareable-name";
-import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, TriangleAlert, FileText, X, KeyRound, ShieldCheck, Home, Smartphone, Loader2, Check, QrCode, Hash, Copy, RefreshCw, Pencil, Hourglass, AlertCircle, Palette, Landmark } from "lucide-react";
+import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, ExternalLink, TriangleAlert, FileText, X, KeyRound, ShieldCheck, Home, Smartphone, Loader2, Check, QrCode, Hash, Copy, RefreshCw, Pencil, Hourglass, AlertCircle, Palette, Landmark } from "lucide-react";
 import AppHeader, { SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
 import Tabs from "./Tabs";
@@ -8,29 +8,26 @@ import QrCodeTile from "./QrCodeTile";
 import CollapsibleSection from "./CollapsibleSection";
 import SectionTile from "./SectionTile";
 import { downloadQrTilePng } from "@/app/lib/qr-image";
-import { stampAregoCode, parseAregoCode, aregoCodeType } from "@/app/lib/arego-code";
-import { parseDeviceAddQrPayload, sendAccountAnchorToNewDevice, waitForAccountAnchorAck, type DeviceAddQr } from "@/app/lib/device-pairing";
+import { stampAregoCode } from "@/app/lib/arego-code";
+import { sendAccountAnchorToNewDevice, waitForAccountAnchorAck } from "@/app/lib/device-pairing";
 import { DeviceHeldError, accountGuardianNames, joinGuardianNames } from "@/app/lib/device-hold";
 import { PAIR_ACK_TIMEOUT_MS } from "@/app/lib/pairing-code-gate";
 import CodeReadout from "./CodeReadout";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useTranslation } from "@/i18n/react";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
-import { loadIdentity, decodeChildLinkPayload, loadAlId, saveAlId, buildWhoamiUrl, getVerwalter, normalizeAlId } from "@/app/auth/identity";
+import { loadIdentity, loadAlId, saveAlId, buildWhoamiUrl, getVerwalter, normalizeAlId } from "@/app/auth/identity";
 import { guardianName } from "@/app/lib/guardian-name";
 import { isDeviceId } from "@/app/auth/crypto";
 import { ownDisplayName, resolveContactRequestName } from "@/app/lib/app-helpers";
-import { createSharePayload, encodePayload, decodePayload, registerShortCode, ShortCodeRegisterError, redeemShortCode, isShortCode, contactQrBody, splitContactQrBody, type ContactSharePayload } from "@/app/auth/share";
-import { sendSymPairing, learnPairedSignalBundle } from "@/app/lib/contact-pairing";
-import { setContactStatus } from "@/app/lib/chats";
-import { saveContact, isNonceUsed, markNonceUsed, type StoredContact } from "@/app/auth/contacts";
-import { ensureContactChat } from '@/app/lib/contact-link';
+import { createSharePayload, encodePayload, registerShortCode, ShortCodeRegisterError, contactQrBody, type ContactSharePayload } from "@/app/auth/share";
+import { isNonceUsed, markNonceUsed } from "@/app/auth/contacts";
+import { acceptContactPayload } from "@/app/lib/contact-accept";
 import { loadFsk } from "@/app/auth/fsk";
 import { SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 import { isChildLocked, isAccountUnverified } from "@/app/lib/child-lock";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
-import { provenAccountAnchor } from "@/app/lib/account-key-cert";
 import { requestGuardianLink } from "@/app/lib/fsk-actions";
 import { guardianAskReasonKey } from "@/app/lib/parent-inbox";
 import { askGuardiansForContact } from "@/app/lib/guardian-bitte-state";
@@ -251,8 +248,19 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   }, [identity]);
 
   const handleShare = async () => {
-    if (isExpired || !encoded) return;
-    const shareUrl = `https://aregoland.de/?qr=${encodeURIComponent(encoded)}`;
+    if (!identity) return;
+    // 2943: Die Frist des Voll-Payloads läuft ab dem Öffnen der Ansicht, der Knopf
+    // war aber nur am Kurzcode gesperrt — nach 5 Minuten tat „Teilen" still
+    // nichts. Darum beim Teilen frisch ziehen, wenn die Frist (fast) um ist.
+    let shareEncoded = encoded;
+    if (isExpired || !shareEncoded || !payload || payload.exp - Date.now() < 30_000) {
+      const fresh = createSharePayload(identity, 5 * 60 * 1000);
+      shareEncoded = encodePayload(fresh);
+      setPayload(fresh);
+      setEncoded(shareEncoded);
+      setTimeLeft(300);
+    }
+    const shareUrl = `https://aregoland.de/?qr=${encodeURIComponent(shareEncoded)}`;
     if (navigator.share) {
       try {
         await navigator.share({
@@ -399,7 +407,9 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
         fromDeviceId: p.deviceId,
         fromDisplayName: wireName(p.displayName),
         fromPublicKeyJwk: p.publicKeyJwk,
-        ...(p.al_id ? { alId: p.al_id } : {}),
+        // 2943 (H MED 4): the AL-ID from a scanned code is outside input —
+        // normalised like on every other entry path, junk is dropped.
+        ...(normalizeAlId(p.al_id) ? { alId: normalizeAlId(p.al_id)! } : {}),
       }));
       if (askReason) {
         setScanError(t(askReason));
@@ -409,32 +419,13 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
       setGuardianAsked(true);
       return;
     }
-    markNonceUsed(p.n);
-    const contact: StoredContact = {
-      deviceId: p.deviceId,
-      displayName: p.displayName,
-      publicKeyJwk: p.publicKeyJwk,
-      addedAt: new Date().toISOString(),
-      // 2786e: an AL-ID from a QR is kept only in the shape an AL-ID has.
-      ...(normalizeAlId(p.al_id) ? { alId: normalizeAlId(p.al_id)! } : {}),
-      // 635 (Schicht 2): an den Konto-Schlüssel binden (TOFU, stabiler Anker).
-      // 1559: nur den BEWIESENEN — siehe `provenAccountAnchor`.
-      ...(await provenAccountAnchor(p)),
-    };
-    saveContact(contact);
-    // Chat + Pair-Room anlegen — sonst ist der SCANNER unerreichbar: die Start-
-    // Verbindungen speisen sich nur aus der Chat-Liste, nie aus den Kontakten (der
-    // Kurzcode-Pfad in AddContactScreen hat dieselbe Stelle).
-    if (identity) ensureContactChat(identity.deviceId, contact);
-    // 599d: gleiche Parität wie der frühere Kontakt-Scanner in AddContactScreen
-    // (der jetzt hierher zusammengelegt ist): sofort als gegenseitig markieren,
-    // die geprüfte Signal-Linie aus dem gescannten Code lernen (454k) und den
-    // Sym-Pairing-Handshake auslösen, damit die Gegenseite uns automatisch als
-    // Kontakt speichert (366x: über deren Pubkey verschlüsselt, Server nur Ciphertext).
-    setContactStatus(p.deviceId, "mutual");
-    void learnPairedSignalBundle(p);
+    // 599d/2943: Speichern (AL-ID nur in AL-ID-Form, 2786e; nur der BEWIESENE
+    // Konto-Schlüssel, 1559), Chat + Pair-Room, gegenseitig markieren, Signal-Linie
+    // (454k) und Sym-Pairing (366x) — an EINER Stelle, geteilt mit Kurzcode und Link.
+    const accepted = await acceptContactPayload(identity, p);
+    if (!accepted) { setScanError(t('addContact.codeUsed')); return; }
     setContactPairingWarning("");
-    sendSymPairing(identity, p.deviceId, p.publicKeyJwk).then((ok) => {
+    void accepted.pairing.then((ok) => {
       if (!ok) setContactPairingWarning(t('addContact.pairingDeliveryFailed'));
     });
     setContactAdded(true);
@@ -1186,7 +1177,20 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                               1100e: `break-all`, sonst schiebt eine lange AL-ID die
                               Zeile über den Rand des Blattes. */}
                           {/* 0.1.60: ein gescannter FREMDER — es lädt nichts nach, „AL-ID unbekannt" (P16). */}
-                          <div className={`text-sm text-fg-muted break-all ${scanResult.payload.al_id ? 'font-mono' : ''}`}>{scanResult.payload.al_id ?? t('profile.alIdUnknown')}</div>
+                          {/* 2943 (H MED 4): normalised, and marked as what it is —
+                              the code's own claim. Nothing binds the AL-ID to the
+                              key in the code (the server lookup "which AL-ID has
+                              this device?" must not exist, S2), so a code can name
+                              any AL-ID; the hint says so instead of vouching. */}
+                          {(() => {
+                            const scannedAlId = normalizeAlId(scanResult.payload.al_id);
+                            return (
+                              <>
+                                <div className={`text-sm text-fg-muted break-all ${scannedAlId ? 'font-mono' : ''}`}>{scannedAlId ?? t('profile.alIdUnknown')}</div>
+                                {scannedAlId && <div className="text-xs text-fg-muted">{t('qrScreen.alIdClaimed')}</div>}
+                              </>
+                            );
+                          })()}
                         </div>
                       </div>
                       {/* 1349e: Der Knopf ist NICHT mehr abgeblendet. Ein Kind

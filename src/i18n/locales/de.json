@@ -1351,7 +1351,8 @@
     "shareContactConfirm": "{{contact}} an {{target}} empfehlen",
     "shareContactSuccess": "{{contact}} an {{target}} empfohlen",
     "shareContactSuccessHint": "{{target}} sieht jetzt die Empfehlung und kann selbst eine Anfrage starten.",
-    "shareContactError": "Das Empfehlen hat nicht geklappt. Bitte gleich nochmal versuchen."
+    "shareContactError": "Das Empfehlen hat nicht geklappt. Bitte gleich nochmal versuchen.",
+    "you": "Du"
   },
   "birthday": {
     "section": "Geburtstag",
@@ -4051,7 +4052,8 @@
     "childLinkConfirmNoName": "Damit wirst du zum Kind-Konto von dem Menschen, dessen Code du gerade gescannt hast. Danach legt er deine Altersfreigabe und deine Einstellungen fest, und nur er kann die Verknüpfung wieder lösen. Angelegt wird sie erst, wenn er sie auf seinem Gerät bestätigt hat.",
     "childLinkConfirmSelfDeterminedNoName": "Damit wirst du zum Kind-Konto von dem Menschen, dessen Code du gerade gescannt hast. Deine Altersfreigabe und deine Einstellungen bleiben deine, und du kannst die Verknüpfung jederzeit selbst wieder lösen. Angelegt wird sie erst, wenn er sie auf seinem Gerät bestätigt hat.",
     "childLinkPendingDescNoName": "Wer dir den Code gezeigt hat, muss die Verknüpfung jetzt auf seinem Gerät bestätigen. Bis dahin ändert sich an deinem Konto nichts. Du siehst den Stand im Kreis unter „Elternteil verknüpfen“.",
-    "oldBackupDesc": "Das ist eine alte Sicherung aus einer früheren App-Version. Sie enthält private Schlüssel, und Aregoland liest sie nicht mehr ein. Aus Sicherheitsgründen wird der Inhalt hier nicht angezeigt."
+    "oldBackupDesc": "Das ist eine alte Sicherung aus einer früheren App-Version. Sie enthält private Schlüssel, und Aregoland liest sie nicht mehr ein. Aus Sicherheitsgründen wird der Inhalt hier nicht angezeigt.",
+    "alIdClaimed": "Angabe aus dem Code — von Aregoland nicht geprüft"
   },
   "links": {
     "blockedSelf": "Links sind ausgeschaltet. Zum Einschalten: Einstellungen → Konto → Sicherheit.",

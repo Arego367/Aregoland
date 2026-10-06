@@ -50,7 +50,7 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEv
 const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk, signData } = await import("../src/app/auth/crypto.ts");
 const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
 const { buildMyDeviceRosterMessage, handleIncomingDeviceRoster } = await import("../src/app/lib/device-roster-share.ts");
-const { getAttestedContactDevices, clearProvenAttestations } = await import("../src/app/lib/contact-device-rosters.ts");
+const { getAttestedContactDevices, clearProvenAttestations, verifyStoredAttestations } = await import("../src/app/lib/contact-device-rosters.ts");
 const accountKey = await import("../src/app/lib/account-key.ts");
 const lineage = await import("../src/app/lib/account-key-lineage.ts");
 const contacts = await import("../src/app/auth/contacts.ts");
@@ -152,6 +152,9 @@ await rosterAt("M", [M], K2rec, stamp());
 const mMsg = await rosterFrom("M");
 ok(Array.isArray(mMsg?.accountKeyLineage) && mMsg.accountKeyLineage.length === 1, "2: M's Liste trägt die Kette K1 → K2");
 on("C");
+// 2943 (H LOW 10e): `findContactByDevice` only counts devices proven in THIS
+// session — as at app start (App.tsx), C re-checks its stored lists first.
+await verifyStoredAttestations();
 // M ist bei C KEIN Kontakt — der Empfangs-Weg nimmt die Kette trotzdem auf (p2p-manager).
 const { P2PManager } = await import("../src/app/lib/p2p-manager.ts").catch(() => ({}));
 if (P2PManager?.prototype?.onDeviceRoster) {

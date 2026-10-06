@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from "@/i18n/react";
 import { Share2, Loader2, Check, XCircle } from 'lucide-react';
 import { CenteredAlertDialog, AlertDialogTitle, AlertDialogDescription } from '@/app/components/ui/AppDialog';
@@ -23,13 +23,24 @@ interface PendingShareDialogProps {
 export function PendingShareDialog({ share, onClose, onAccept, onDecline }: PendingShareDialogProps) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
+  // 2943 (H LOW 10j): the 15 s race below frees the button, but the handler may
+  // still be running — a second tap must not start it again. Cleared only when
+  // the ORIGINAL call settles.
+  const inFlight = useRef<Promise<unknown> | null>(null);
 
   const handleAccept = async () => {
-    if (!share || busy) return;
+    if (!share || busy || inFlight.current) return;
+    const current = share;
+    const run: Promise<unknown> = Promise.resolve().then(() => onAccept(current));
+    inFlight.current = run;
+    const settle = () => { if (inFlight.current === run) inFlight.current = null; };
+    run.then(settle, settle);
     setBusy(true);
     try {
-      await onAccept(share);
-    } finally {
+      // 2943 (H LOW): a hanging handler no longer locks the dialog for good
+      // (15 s, like ContactRequestDialog), and a failure is no unhandled rejection.
+      await Promise.race([run, new Promise((r) => setTimeout(r, 15_000))]);
+    } catch { /* the caller reports its own result */ } finally {
       setBusy(false);
     }
   };

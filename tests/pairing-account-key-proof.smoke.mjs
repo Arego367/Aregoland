@@ -421,7 +421,16 @@ addContactRequest({
   };
   const sites = writers.flatMap((f) => findAll(parse(f), (n) => ts.isObjectLiteralExpression(n) && !!anchorSpread(n))
     .map((lit) => ({ f, lit, arg: unwrap(anchorSpread(lit).expression).arguments[0] })));
-  ok(sites.length >= 7, `Counter-probe: the binding sites are found (${sites.length}, expected at least 7)`);
+  // 2943: the two code-redeem paths (short code, scan) share ONE literal in
+  // src/app/lib/contact-accept.ts; the forwarded link keeps its own (2955ca, a
+  // request) and is checked below like every other site.
+  ok(sites.length >= 5, `Counter-probe: the binding sites are found (${sites.length}, expected at least 5)`);
+  ok(sites.some((s) => s.f === "src/app/lib/contact-accept.ts"),
+     "Counter-probe: the shared code-redeem site (contact-accept.ts) is among them");
+  for (const f of ["src/app/components/AddContactScreen.tsx", "src/app/components/QRCodeScreen.tsx"]) {
+    ok(findAll(parse(f), (n) => ts.isCallExpression(n) && calleeName(n) === "acceptContactPayload").length > 0,
+       `${f}: redeems through acceptContactPayload (the shared binding site)`);
+  }
   const forgedNoProof = { ...mallyShare, accountKeyJwk: annaShare1.accountKeyJwk, accountKeyCert: undefined, accountKeySignature: undefined };
   const forgedSelfCert = { ...mallyShare, accountKeyJwk: annaShare1.accountKeyJwk, accountKeyCert: forgedCert, accountKeySignature: forgedBinding };
   for (const { f, lit, arg } of sites) {

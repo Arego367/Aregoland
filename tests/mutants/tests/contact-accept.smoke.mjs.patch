@@ -1,0 +1,11 @@
+--- a/src/app/lib/contact-accept.ts
++++ b/src/app/lib/contact-accept.ts
+@@ -37,7 +37,7 @@
+   identity: UserIdentity | null,
+   p: ContactSharePayload,
+ ): Promise<AcceptedContact | null> {
+-  if (isNonceUsed(p.n)) return null;
++  if (false && isNonceUsed(p.n)) return null;
+   markNonceUsed(p.n);
+   // 2786e/2943: eine AL-ID aus einem Code nur in der Form, die eine AL-ID hat.
+   const alId = normalizeAlId(p.al_id);

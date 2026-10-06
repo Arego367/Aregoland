@@ -93,7 +93,7 @@ function saveCallGrants(list: CallGrant[]): boolean {
 }
 
 /** Hält eine erteilte Freigabe fest (idempotent pro child+contact, frischer issuedAt). */
-export function recordCallGrant(grant: Omit<CallGrant, "issuedAt"> & { issuedAt?: number }): boolean {
+function recordCallGrant(grant: Omit<CallGrant, "issuedAt"> & { issuedAt?: number }): boolean {
   if (!grant.childId || !grant.contactId) return false;
   const stored: CallGrant = {
     childId: grant.childId,
@@ -277,7 +277,7 @@ export interface PendingContactRevoke {
   createdAt: number;
 }
 
-export function loadPendingContactRevokes(): PendingContactRevoke[] {
+function loadPendingContactRevokes(): PendingContactRevoke[] {
   return readLocalList<PendingContactRevoke>(PENDING_CONTACT_REVOKES_KEY);
 }
 
@@ -310,7 +310,7 @@ function enqueuePendingContactRevoke(childId: string, contactId: string): boolea
  * (`child_contact_revoked_ack`) ODER der Kontakt erneut freigegeben wird (dann ist
  * der Widerruf gegenstandslos). Danach hört das Verwalter-Gerät auf, ihn zuzustellen.
  */
-export function removePendingContactRevoke(childId: string, contactId: string): void {
+function removePendingContactRevoke(childId: string, contactId: string): void {
   if (!childId || !contactId) return;
   const list = loadPendingContactRevokes();
   const filtered = list.filter((p) => !(p.childId === childId && p.contactId === contactId));
@@ -346,8 +346,10 @@ export async function handleContactRevokedAck(msg: {
   child_public_key_jwk?: unknown;
   signature?: unknown;
   timestamp?: unknown;
+  delivery_at?: unknown;
 }): Promise<void> {
   const childId = typeof msg?.child_id === "string" ? msg.child_id : null;
+  const deliveryAt = typeof msg?.delivery_at === "string" && REVOKE_DELIVERY_AT_RE.test(msg.delivery_at) ? msg.delivery_at : "";
   const contactId = typeof msg?.contact_device_id === "string" ? msg.contact_device_id : null;
   const childJwk =
     msg?.child_public_key_jwk && typeof msg.child_public_key_jwk === "object"
@@ -376,18 +378,48 @@ export async function handleContactRevokedAck(msg: {
   const valid = await verifyAnyIdentitySignature(
     childJwk,
     signature,
-    childId + "revoke_contact_child_ack" + contactId + timestamp,
+    contactRevokeAckSignedData(childId, contactId, timestamp, deliveryAt),
   );
   if (!valid) {
     console.warn("[454dc] child_contact_revoked_ack mit ungültiger Signatur verworfen");
     return;
   }
+  // 2943 D11: a stamped ack names the held revoke it answers (the guardian's
+  // own createdAt, sent as delivery_at) — no child clock is compared with the
+  // guardian's. An ack for an older revoke of the same contact clears nothing.
+  if (deliveryAt) {
+    if (deliveryAt !== String(held.createdAt)) {
+      console.warn("[454dc] child_contact_revoked_ack: Quittung für einen anderen Widerruf — verworfen");
+      return;
+    }
+    removePendingContactRevoke(childId, contactId);
+    return;
+  }
+  // Unstamped ack (child on an older version): the old comparison stays.
   const ackTime = Date.parse(timestamp);
   if (Number.isFinite(ackTime) && ackTime < held.createdAt) {
     console.warn("[454dc] child_contact_revoked_ack: Zeitstempel vor aktuellem Widerruf — Replay verworfen");
     return;
   }
   removePendingContactRevoke(childId, contactId);
+}
+
+const REVOKE_DELIVERY_AT_RE = /^\d{1,16}$/;
+
+/**
+ * 2943 D11: what the child signs in its revoke ack. With the package stamp
+ * (`delivery_at` = the guardian's createdAt of the held revoke) it is bound in;
+ * without it (older guardian) the string is the old one.
+ */
+export function contactRevokeAckSignedData(childId: string, contactId: string, timestamp: string, deliveryAt: string): string {
+  return deliveryAt
+    ? childId + "revoke_contact_child_ack" + contactId + timestamp + "|" + deliveryAt
+    : childId + "revoke_contact_child_ack" + contactId + timestamp;
+}
+
+/** 2943 D11: the child side — normalises an incoming `delivery_at`. */
+export function revokeDeliveryAt(raw: unknown): string {
+  return typeof raw === "string" && REVOKE_DELIVERY_AT_RE.test(raw) ? raw : "";
 }
 
 // ── Relay-Zustellung (reine Server-Vermittlung, kein Speicher) ────────────────
@@ -410,6 +442,7 @@ export async function handleContactRevokedAck(msg: {
  */
 async function relayRevokeFor(
   signingKey: SigningKey, guardianId: string, guardianJwk: JsonWebKey, childId: string, contactId: string,
+  createdAt?: number,
 ): Promise<void> {
   const ts = new Date().toISOString();
   // Signatur deckt child + Aktion + Kontakt + Zeit — das Kind bindet den Widerruf
@@ -428,6 +461,8 @@ async function relayRevokeFor(
     contact_device_id: contactId,
     signature: childSig,
     timestamp: ts,
+    // 2943 D11: names the held revoke; the child signs it back into its ack.
+    ...(typeof createdAt === "number" && Number.isFinite(createdAt) ? { delivery_at: String(createdAt) } : {}),
   });
 }
 
@@ -474,7 +509,7 @@ export async function flushPendingContactRevokes(forChildId?: string): Promise<v
   let signingKey: SigningKey;
   try { signingKey = getSigningKey(id); } catch { return; }
   for (const p of pending) {
-    await relayRevokeFor(signingKey, id.deviceId, id.publicKeyJwk, p.childId, p.contactId);
+    await relayRevokeFor(signingKey, id.deviceId, id.publicKeyJwk, p.childId, p.contactId, p.createdAt);
   }
 }
 
@@ -514,7 +549,9 @@ export async function approveContactForChild(args: {
   // 454cx: Eine (erneute) Freigabe macht einen gehaltenen Widerruf für genau diesen
   // child+contact gegenstandslos — sonst würde das Verwalter-Gerät dem Kind weiter
   // „entfernen" zustellen, obwohl es den Kontakt gerade wieder erlaubt.
-  removePendingContactRevoke(childId, contactDeviceId);
+  // 2943 D9: removed only AFTER the server accepted the approval (below) —
+  // a refused re-approval left neither grant nor revoke, and the child kept
+  // the contact.
   const ts = new Date().toISOString();
   // Erst verschlüsseln, DANN signieren: der Ciphertext ist Teil des signierten
   // Strings (siehe unten), muss also vorher feststehen.
@@ -567,6 +604,7 @@ export async function approveContactForChild(args: {
   if (!resp.ok) {
     throw new Error(`approve-contact fehlgeschlagen: HTTP ${resp.status}`);
   }
+  removePendingContactRevoke(childId, contactDeviceId);
   // Erst NACH bestätigter Server-Annahme die Freigabe lokal merken. So bleibt kein
   // „Phantom-Grant" einer abgelehnten Freigabe zurück, der die Liste fälschlich als
   // „schon freigegeben" markieren würde.

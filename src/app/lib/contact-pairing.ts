@@ -52,6 +52,7 @@ import {
   noteEndedContactOutbox,
   setContactOutboxDeadlines,
   laufendeContactOutbox,
+  restartContactOutboxTries,
   CONTACT_OUTBOX_EXPIRED,
   CONTACT_OUTBOX_WAKE_GAP_MS,
   CONTACT_OUTBOX_CHANGED,
@@ -62,7 +63,7 @@ import {
   postBudget,
   postSlotFreesAt,
 } from "@/app/lib/contact-request-resend";
-import { isAccountUnverified, isContactVerwalterApproved } from "@/app/lib/child-lock";
+import { isAccountUnverified, isChildLocked, isContactVerwalterApproved } from "@/app/lib/child-lock";
 import type { LocalSignalBundle } from "@/app/lib/signal/key-manager";
 import { noteAskedContact, pairingProof, redeemedPairingKeyFor } from "@/app/lib/pairing-offers";
 
@@ -237,9 +238,9 @@ async function deliverShare(
   /** 374: Ist das Sealen Pflicht (Kontakt-Anfrage), wird bei fehlendem/
    *  unbrauchbarem Schlüssel NICHT im Klartext gesendet — der Auftrag bleibt
    *  offen (re-queue) und wird später mit dem live gelernten Schlüssel sealbar.
-   *  Beim Sym-Pairing (beidseitige Einwilligung via QR/Code) bleibt der alte
-   *  Klartext-Rückfall erlaubt, damit die Zustellung nicht still scheitert. */
-  sealRequired = false,
+   *  2943: seit dem Wegfall des Klartext-Rückfalls gilt das für BEIDE Arten —
+   *  der Parameter bleibt nur für die Aufrufer stehen. */
+  _sealRequired = false,
   /** 1377f: das Haus, aus dem die Anfrage kommt — der Grund, den der Server
    *  prüft (beide sind darin). Nur bei der Kontakt-Anfrage. */
   spaceId?: string,
@@ -255,6 +256,11 @@ async function deliverShare(
   // eingelösten Code in der Hand; Kontakt-Anfrage: live aus dem Anwesenheits-
   // Signal gelernt, self-zertifizierend), sealen wir den eigenen Namen für das
   // Ziel — der Server sieht nur Ciphertext.
+  // 2943 (H LOW 10): a pairing whose outbox item predates the stored key
+  // still finds it — the contact was saved with the key from the code.
+  if (!recipientPublicKeyJwk && kind === "sym-pairing") {
+    recipientPublicKeyJwk = loadContacts().find((c) => c.deviceId === targetDeviceId)?.publicKeyJwk ?? null;
+  }
   if (recipientPublicKeyJwk) {
     try {
       // 1859: a pairing proves the secret of the target's code, if I redeemed
@@ -273,21 +279,16 @@ async function deliverShare(
       });
       return await postCounted(kind, url, body);
     } catch {
-      // Verschlüsselung fehlgeschlagen. Bei Seal-Pflicht (Kontakt-Anfrage) NICHT
-      // im Klartext senden — Auftrag offen lassen, später erneut versuchen.
-      if (sealRequired) return { ok: false, status: 0, error: null, delivered: null };
-      /* sonst Klartext-Fallback unten (Sym-Pairing). */
+      // Verschlüsselung fehlgeschlagen → NICHT im Klartext senden, Auftrag offen
+      // lassen, später erneut versuchen.
     }
-  } else if (sealRequired) {
-    // Seal-Pflicht, aber (noch) kein Schlüssel → kein Klartext, Auftrag bleibt offen.
-    return { ok: false, status: 0, error: null, delivered: null };
   }
-
-  // Fallback (nur Sym-Pairing): alter Klartext-Weg, damit die beidseitig
-  // eingewilligte Zustellung nicht still scheitert. Der Anzeige-Name reist dann
-  // (wie bisher) im Payload-Klartext.
-  const body = JSON.stringify({ payload: encodePayload(full), signature, timestamp });
-  return postCounted(kind, url, body);
+  // 2943 (H LOW 10): the plaintext fallback is gone for the pairing too — it
+  // put my display name (and AL-ID) in clear on the server, although the
+  // sealed path exists and the pairing always has the target's key in hand
+  // (from the scanned/redeemed code, or from the saved contact above). No key /
+  // seal failed → status 0: the job stays open in the outbox and is retried.
+  return { ok: false, status: 0, error: null, delivered: null };
 }
 
 /** Anzeigename eines Ziels aus den lokalen Kontakten (nur für die Hinweis-Karte
@@ -315,12 +316,21 @@ function resolveTargetName(targetDeviceId: string): string | undefined {
  *  - Netz-Fehler (status 0) → einreihen, damit der nächste Versuch (Presence)
  *    den Auftrag wieder rausschickt.
  *  Ohne Identität wird nicht eingereiht (der Aufrufer guardet das ohnehin). */
+/**
+ * 2943: 429 (zu viele Anfragen — der Server zählt 10/min je Absender) und 408
+ * (Zeitüberschreitung) sind KEINE Ablehnung, sondern ein „später". Als endgültig
+ * gelesen, verwarf das schnelle Einlösen mehrerer Codes die Rück-Kopplung still.
+ */
+function isFinalRejection(status: number): boolean {
+  return status >= 400 && status < 500 && status !== 429 && status !== 408;
+}
+
 function reconcileOutbox(result: PostResult, item: ContactOutboxItem): void {
   if (result.status === 429) {
     if (!getContactOutboxForTarget(item.targetDeviceId).some((i) => i.kind === item.kind)) addContactOutbox(item);
     return;
   }
-  if (result.status >= 400 && result.status < 500) {
+  if (isFinalRejection(result.status)) {
     removeContactOutbox(item.kind, item.targetDeviceId);
     return;
   }
@@ -328,7 +338,7 @@ function reconcileOutbox(result: PostResult, item: ContactOutboxItem): void {
     removeContactOutbox(item.kind, item.targetDeviceId);
     return;
   }
-  if (result.delivered === false || (result.ok && result.delivered === null) || (!result.ok && result.status === 0)) {
+  if (result.delivered === false || (result.ok && result.delivered === null) || (!result.ok && (result.status === 0 || result.status === 429 || result.status === 408))) {
     // `ohneAuskunftAt` nur bei `null` — bei `false` kennt der Server einen Grund
     // und das Ziel ist bloß gerade weg: dann wie immer beim nächsten Verbinden.
     addContactOutbox({ ...item, ohneAuskunftAt: result.ok && result.delivered === null ? Date.now() : undefined });
@@ -381,11 +391,13 @@ async function retrySymPairingDelivery(
       return;
     }
     if (result.status === 429) return; // rate full: the job stays for the drain
-    if (result.status >= 400 && result.status < 500) {
-      // Server lehnt ab (z.B. invalid) — Wiederholen zwecklos.
+    if (isFinalRejection(result.status)) {
+      // Server lehnt ab (z.B. invalid) — Wiederholen zwecklos. 2943: 429/408
+      // sind ein „später", kein Nein — der Auftrag bleibt für den Drain liegen.
       removeContactOutbox("sym-pairing", targetDeviceId);
       return;
     }
+    if (result.status === 429 || result.status === 408) return;
     // sonst (delivered:false / Netz-Fehler): im Fenster weiter wiederholen.
   }
 }
@@ -404,6 +416,8 @@ export async function sendSymPairing(
   recipientPublicKeyJwk?: JsonWebKey | null,
   activeRetry = true,
 ): Promise<boolean> {
+  // 2943: ein ausdrückliches Senden (nicht der Drain) beginnt eine neue Frist.
+  if (activeRetry) restartContactOutboxTries("sym-pairing", targetDeviceId);
   const result = await deliverShare("sym-pairing", identity, targetDeviceId, recipientPublicKeyJwk);
   if (identity) {
     reconcileOutbox(result, {
@@ -450,9 +464,11 @@ export async function sendContactRequest(
   targetDeviceId: string,
   /** 1377f: `spaceId` — die Anfrage kommt aus der Mitglieder-Liste dieses
    *  Hauses; das Haus ist der Grund, den der Server prüfen kann. */
-  opts: { spaceId?: string } = {},
+  opts: { spaceId?: string; fromOutbox?: boolean } = {},
 ): Promise<ContactRequestResult> {
   if (!identity) return { ok: false, reason: "failed" };
+  // 2943: ein ausdrückliches Senden (nicht der Drain) beginnt eine neue Frist.
+  if (!opts.fromOutbox) restartContactOutboxTries("contact-request", targetDeviceId);
   // Harte Mauer (441i): ein unbestätigtes Konto darf keine Kontakt-Anfragen
   // senden — keine soziale Aktion vor dem Onboarding-Durchgang.
   //
@@ -570,16 +586,21 @@ function recommendedKey(recommended: { deviceId: string; publicKeyJwk?: JsonWebK
  * prüfung) und KEINEN Namen mehr. Den Empfänger-Pubkey haben wir lokal, weil
  * das Ziel ein eigener Kontakt ist (man empfiehlt nur an bekannte Kontakte).
  *
- * Rückwärts-Kompatibilität: Steht der Ziel-Kontakt (sehr selten) lokal nicht
- * mit Public-Key bereit, fällt der Versand auf den alten Klartext-Weg zurück,
- * damit die Empfehlung nicht stillschweigend scheitert.
+ * 2943 (H LOW 10): Steht der Ziel-Kontakt (sehr selten) lokal nicht mit
+ * Public-Key bereit, gibt es KEINEN Klartext-Weg mehr — die Empfehlung bleibt
+ * im Auftrag (Outbox) liegen und wird später versiegelt zugestellt.
  */
 export async function sendContactShare(
   identity: UserIdentity | null,
   targetDeviceId: string,
   recommended: { deviceId: string; displayName: ShareableName; publicKeyJwk?: JsonWebKey | null },
+  fromOutbox = false,
 ): Promise<boolean> {
   if (!identity) return false;
+  // 2943: ein ausdrückliches Senden (nicht der Drain) beginnt eine neue Frist.
+  if (!fromOutbox) restartContactOutboxTries("contact-share", targetDeviceId);
+  // 2943 C6: a locked child recommends nobody (same rule as the hidden button).
+  if (isChildLocked()) return false;
   const timestamp = Date.now();
   const signature = await signOwnership("contact-share", identity, targetDeviceId, timestamp);
   if (!signature) return false;
@@ -628,26 +649,17 @@ export async function sendContactShare(
       reconcileOutbox(result, outboxItem);
       return result.ok;
     } catch {
-      /* Verschlüsselung fehlgeschlagen → Klartext-Fallback unten. */
+      /* Verschlüsselung fehlgeschlagen → unten: Auftrag bleibt offen. */
     }
   }
 
-  // Fallback (Ziel-Pubkey lokal nicht verfügbar / Krypto-Fehler): alter
-  // Klartext-Weg, damit die Empfehlung nicht stillschweigend scheitert.
-  const myPayload = createSharePayload(identity, 24 * 60 * 60 * 1000);
-  const body = JSON.stringify({
-    payload: encodePayload(myPayload),
-    recommended: {
-      deviceId: recommended.deviceId,
-      displayName: recommended.displayName,
-      ...(recKey ? { publicKeyJwk: recKey } : {}),
-    },
-    signature,
-    timestamp,
-  });
-  const result = await postCounted("contact-share", url, body);
+  // 2943 (H LOW 10): no plaintext fallback any more. It sent MY name and the
+  // recommended person's name and key in clear to the server, although the
+  // sealed path above exists. Without the target's key (or on a crypto error)
+  // the recommendation stays queued in the outbox (status 0 → retried) instead.
+  const result: PostResult = { ok: false, status: 0, error: null, delivered: null };
   reconcileOutbox(result, outboxItem);
-  return result.ok;
+  return false;
 }
 
 /**
@@ -663,9 +675,9 @@ async function redeliverOutboxItem(identity: UserIdentity, item: ContactOutboxIt
       // 22-s-Hintergrund-Loop pro Drain-Durchlauf.
       await sendSymPairing(identity, item.targetDeviceId, item.recipientPublicKeyJwk ?? null, false);
     } else if (item.kind === "contact-request") {
-      await sendContactRequest(identity, item.targetDeviceId);
+      await sendContactRequest(identity, item.targetDeviceId, { fromOutbox: true });
     } else if (item.kind === "contact-share" && item.recommended) {
-      await sendContactShare(identity, item.targetDeviceId, item.recommended);
+      await sendContactShare(identity, item.targetDeviceId, item.recommended, true);
     }
   } catch {
     /* nächster Versuch via Presence-Weckruf oder Mount-Drain */
@@ -958,7 +970,7 @@ export function onPairPeerPresent(identity: UserIdentity | null, peerDeviceId: s
  * Ja, stilles Verschwinden wäre ein leises „zugestellt" — die App sagt dem
  * Menschen, was nicht angekommen ist (**P14**).
  */
-export function expireContactOutbox(now = Date.now()): ContactOutboxItem[] {
+export function expireContactOutbox(now = Date.now()): ContactOutboxItem[] { // test seam (2943l)
   const expired = noteEndedContactOutbox(now);
   if (expired.length) {
     try {

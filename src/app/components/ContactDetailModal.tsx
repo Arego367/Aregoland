@@ -11,7 +11,7 @@ import {
 } from "@/app/components/ui/AppDialog";
 import {
   X, MessageCircle, Phone, PhoneOff, Video, Calendar, Mail, MapPin,
-  Users, User, Shield, Crown, Briefcase, ListPlus, Check, Trash2, Ban, Copy, Pencil, Lock, Baby, Loader2, Share2, Unlink
+  Users, User, Shield, Crown, ListPlus, Check, Trash2, Ban, Copy, Pencil, Lock, Baby, Loader2, Share2, Unlink
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "@/i18n/react";
@@ -38,6 +38,7 @@ import StatusCard from "@/app/components/StatusCard";
 import { ACCOUNT_KEY_LINEAGE_CHANGED_EVENT, isAccountKeyPinAmbiguous } from "@/app/lib/account-key-lineage";
 import { sendContactShare } from "@/app/lib/contact-pairing";
 import { resolveShareableSenderName } from "@/app/lib/app-helpers";
+import { isChildLocked } from "@/app/lib/child-lock";
 
 interface ContactDetailModalProps {
   contact: Contact | null;
@@ -194,11 +195,13 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
     if (!contact) return;
     // 377: die kopierte Kennung ist die AL-ID des Kontakts, nie seine Geräte-ID.
     const al = loadContacts().find((c) => c.deviceId === contact.id)?.alId;
-    if (!al) return;
-    navigator.clipboard?.writeText(al);
-    setIdCopied(true);
-    if (copyTimer.current) clearTimeout(copyTimer.current);
-    copyTimer.current = setTimeout(() => setIdCopied(false), 2000);
+    if (!al || !navigator.clipboard) return;
+    // 2943: „kopiert" erst, wenn die Zwischenablage es angenommen hat.
+    void navigator.clipboard.writeText(al).then(() => {
+      setIdCopied(true);
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setIdCopied(false), 2000);
+    }).catch(() => {});
   };
 
   if (!contact) return null;
@@ -342,7 +345,9 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
     if (c.alId && !isDeviceId(c.alId)) return c.alId;
     return t('menschen.unknownLabel');
   };
-  const canShareContact = !isGroup && !!storedForInsert && shareTargets.length > 0;
+  // 2943 C6: a locked child (FSK 0/6) passes nobody's card on — its contacts
+  // are the guardian's decision, a recommendation would route around it.
+  const canShareContact = !isGroup && !!storedForInsert && shareTargets.length > 0 && !isChildLocked();
 
   // 343b: Empfehlung an einen anderen Kontakt schicken. Empfänger wird nie
   // automatisch verbunden — er sieht die Empfehlung und kann selbst eine Anfrage
@@ -507,11 +512,12 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
               )}
             </LiveRegion>
 
-            {/* 454cn: Sicherheits-Check (Sicherheitsnummer) aus der Oberfläche
-                entfernt — die Schlüssel-Echtheit ist durch die ID-Bindung
-                (454r/454af/454ax: Arego-ID = Fingerabdruck des Schlüssels)
-                ohnehin garantiert, ein manueller Abgleich bringt keinen sichtbaren
-                Zusatz-Schutz mehr (Aras 454cm). */}
+            {/* 454cn: Sicherheits-Check (Sicherheitsnummer) entfernt — die
+                Schlüssel-Echtheit ist durch die ID-Bindung (454r/454af/454ax:
+                Arego-ID = Fingerabdruck des Schlüssels) ohnehin garantiert, ein
+                manueller Abgleich bringt keinen sichtbaren Zusatz-Schutz mehr
+                (Aras 454cm). Since 4.46 the code behind it (safety-number.ts,
+                contact-verification.ts) is gone too, not only the UI. */}
 
             {/* Actions */}
             <div className="flex flex-col items-center mb-8 gap-3">
@@ -594,7 +600,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                        <span className="text-sm font-medium text-fg-muted">{t('contactDetail.creator')}</span>
                      </div>
                      <TextField
-                       value={contact.groupCreator || "Du"}
+                       value={contact.groupCreator || t('contactDetail.you')}
                        onChange={(v) => onUpdateContact({...contact, groupCreator: v})}
                        ariaLabel={t('contactDetail.creator')}
                        size="sm"
@@ -607,26 +613,19 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                        <span className="text-sm font-medium text-fg-muted">{t('contactDetail.admin')}</span>
                      </div>
                      <TextField
-                       value={contact.groupAdmin || "Du"}
+                       value={contact.groupAdmin || t('contactDetail.you')}
                        onChange={(v) => onUpdateContact({...contact, groupAdmin: v})}
                        ariaLabel={t('contactDetail.admin')}
                        size="sm"
                      />
                    </div>
 
-                   <div className="bg-surface p-3 rounded-xl border border-line">
-                     <div className="flex items-center gap-3 mb-2">
-                       <Briefcase size={18} className="text-fg-muted shrink-0" aria-hidden="true" />
-                       <span className="text-sm font-medium text-fg-muted">{t('contactDetail.manager')}</span>
-                     </div>
-                     <TextField
-                       value={contact.groupManagers ? contact.groupManagers.join(", ") : ""}
-                       onChange={(v) => onUpdateContact({...contact, groupManagers: v.split(", ")})}
-                       ariaLabel={t('contactDetail.manager')}
-                       placeholder={t('contactDetail.addManager')}
-                       size="sm"
-                     />
-                   </div>
+                   {/* 2943 (H LOW): the "managers" field (comma-split free text)
+                       is gone. Nothing ever stored `groupManagers` — both callers
+                       of `onUpdateContact` keep group edits in React state only
+                       (App.tsx / ChatScreen.tsx persist notes for non-groups), so
+                       there is no legacy data to show, and the split(", ") turned
+                       every edit into a broken list. */}
 
                    {/* 1021t: Pro-Gruppe Anruf-Knöpfe in Listen-Ansichten verbergen. */}
                    <div className="flex items-start gap-3 bg-surface p-3 rounded-xl border border-line">

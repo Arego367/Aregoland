@@ -30,6 +30,18 @@
  *
  * Format (selbst-beschreibend, damit der Lesepfad Alt-Klartext ohne Präfix
  * erkennt): `enc:sc1:` + base64( IV(12) || ciphertext+GCM-Tag ).
+ *
+ * ⚠️ 2943 — WAS DAS NICHT LEISTET (Audit 2943, H7): Vor dem SERVER verbirgt es
+ * den Namen NICHT. Der Server bekommt den Code selbst im Klartext — beim
+ * Hinterlegen in derselben Zeile wie den Blob (`POST /code {code, sealed}`) und
+ * beim Einlösen in der Adresse (`GET /code/<code>`). Wer den Server hat, leitet
+ * denselben Schlüssel ab; die 200 000 PBKDF2-Runden verteuern dann nichts. Was
+ * bleibt: der Name liegt nicht als lesbarer Text in der Code-Tabelle, und wer
+ * nur einen abgegriffenen Blob OHNE Code hat, muss den ~30-Bit-Raum
+ * durchprobieren. „Server nur Ciphertext" (366x) ist für diesen Weg darum
+ * NICHT erfüllt; das ehrlich zu schließen hiesse, dem Server nur einen Hash des
+ * Codes als Such-Schlüssel zu geben — eine Protokoll-Entscheidung, keine
+ * Reparatur an dieser Stelle.
  */
 
 const PREFIX_SC1 = 'enc:sc1:';
@@ -72,7 +84,7 @@ async function deriveKeyFromCode(code: string): Promise<CryptoKey> {
   );
 }
 
-export function isEncryptedWithCode(stored: string): boolean {
+function isEncryptedWithCode(stored: string): boolean {
   return typeof stored === 'string' && stored.startsWith(PREFIX_SC1);
 }
 

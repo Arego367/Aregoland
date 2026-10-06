@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from "@/i18n/react";
 import { Ban, ShieldCheck, Loader2, UserCheck, XCircle } from 'lucide-react';
 import { CenteredAlertDialog, AlertDialogTitle, AlertDialogDescription } from '@/app/components/ui/AppDialog';
@@ -49,13 +49,24 @@ export function ContactRequestDialog({
 }: ContactRequestDialogProps) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
+  // 2943 (H LOW 10j): the 15 s race below frees the button, but the handler may
+  // still be running — a second tap must not start it again. Cleared only when
+  // the ORIGINAL call settles.
+  const inFlight = useRef<Promise<unknown> | null>(null);
 
   const handleAccept = async () => {
-    if (!request || busy) return;
+    if (!request || busy || inFlight.current) return;
+    const current = request;
+    const run: Promise<unknown> = Promise.resolve().then(() => onAccept(current));
+    inFlight.current = run;
+    const settle = () => { if (inFlight.current === run) inFlight.current = null; };
+    run.then(settle, settle);
     setBusy(true);
     try {
-      await onAccept(request);
-    } finally {
+      // 2943: ein hängendes Annehmen sperrt den Dialog nicht für immer, und ein
+      // Fehler wird nicht zur unbehandelten Ablehnung.
+      await Promise.race([run, new Promise((r) => setTimeout(r, 15_000))]);
+    } catch { /* der Aufrufer meldet sein Ergebnis selbst */ } finally {
       setBusy(false);
     }
   };

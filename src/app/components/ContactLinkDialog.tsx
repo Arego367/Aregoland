@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useTranslation } from "@/i18n/react";
 import { UserPlus, XCircle, ShieldCheck, CheckCircle2, Link2 } from 'lucide-react';
 import { CenteredAlertDialog, AlertDialogTitle, AlertDialogDescription } from '@/app/components/ui/AppDialog';
@@ -79,7 +79,16 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
   const [error, setError] = useState('');
   const block = linkBlock();
 
+  // 2943: ein Doppel-Tipp startet keinen zweiten Lauf — zwischen der Prüfung
+  // des Einmal-Werts und seinem Verbrauchen liegen `await`s.
+  const busy = useRef(false);
   const handleAdd = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    try { await handleAddNow(); } finally { busy.current = false; }
+  };
+
+  const handleAddNow = async () => {
     if (!payload) return;
     // Der Riegel sitzt hier und nicht am Knopf: eine ausgeblendete oder
     // gesperrte Schaltfläche ist Höflichkeit, kein Schutz (Katalog-Regel 2).
