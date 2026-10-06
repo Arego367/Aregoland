@@ -174,8 +174,14 @@ export async function initializeKeyManager(
   // Signed-Pre-Key wäre mit dem alten Identity-Key signiert und sein privater
   // Teil liegt nach einem Store-Reset nicht mehr vor).
   const now = Date.now();
+  // 2958in: the bundle is also bound to the device id it was signed for. Linking
+  // this device to an existing account (`addThisDeviceToEudi`) gives it a NEW
+  // identity after the Signal store already exists; a bundle cached under the
+  // onboarding id (and signed by that id's key) fails every peer's
+  // `verifyPeerBundle`, no X3DH comes up, and the line stays fail-closed both ways.
   const cachedBundleUsable =
     !!meta.bundle &&
+    meta.bundle.deviceId === deviceId &&
     meta.bundle.signalIdentityKey === arrayBufferToBase64(identityKeyPair.pubKey) &&
     meta.bundle.registrationId === registrationId;
   const needsRotation =
