@@ -98,7 +98,7 @@
     "signaling-server/identity-anchor.smoke.mjs": {"gate":"block","needs":"local server","blob":"a608f26dabd9da7c5c65e2c22d935bec39aba7ae"},
     "signaling-server/identity-cluster-separation.smoke.mjs": {"gate":"block","needs":"local server","blob":"3313d0bc39a264bb823882b26fd4d66def1c34ff"},
     "signaling-server/identity-unlink-auth.smoke.mjs": {"gate":"block","needs":"local server","blob":"88786c632575bab5b31f445e74733d16414654ef"},
-    "signaling-server/image-start.smoke.mjs": {"gate":"warn","needs":"local server"},
+    "signaling-server/image-start.smoke.mjs": {"gate":"block","needs":"local server","blob":"fc985ab73a2289348bc6cd70793da13dfff71e08"},
     "signaling-server/inbox-room-full.smoke.mjs": {"gate":"block","needs":"local server","blob":"cf49a3d6cebe2f410e3ee3c936c55858a510c330"},
     "signaling-server/inbox-room-listen.smoke.mjs": {"gate":"block","needs":"local server","blob":"fb80714df9b19c9e65971b2e669919866e41685e"},
     "signaling-server/invite-auth.smoke.mjs": {"gate":"block","needs":"local server","blob":"3a9d4e5a3f1dd4e9da3ca3489ab1b5eca761a53e"},
