@@ -19,6 +19,7 @@
  * wird dort nicht angezeigt und spielt keine Rolle.
  */
 
+import { proofHeaders } from "@/app/lib/proof-headers";
 import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
@@ -164,11 +165,10 @@ export async function fetchContactRequestPolicy(
     const timestamp = Date.now();
     const canonical = `contact-request-policy|${id.deviceId}|${timestamp}`;
     const signature = await signData(getSigningKey(id), canonical);
-    const params = new URLSearchParams({ sig: signature, ts: String(timestamp) });
-    if (id.publicKeyJwk) params.set("pubkey", JSON.stringify(id.publicKeyJwk));
-    const res = await fetch(
-      `/contact-request-policy/${encodeURIComponent(id.deviceId)}?${params.toString()}`,
-    );
+    // 2955cq: the proof in headers, not in the address.
+    const res = await fetch(`/contact-request-policy/${encodeURIComponent(id.deviceId)}`, {
+      headers: proofHeaders({ signature, timestamp, publicKeyJwk: id.publicKeyJwk }),
+    });
     if (!res.ok) return null;
     const data = await res.json();
     const p: ContactRequestPolicy = data.accept === false ? "block" : "allow";

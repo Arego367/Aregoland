@@ -8,6 +8,7 @@
  * die rein lokal nicht sichtbar sind (FSK/Verwalter, Geräte-Anker, Push-Token,
  * Reminder-Fälligkeiten). Inhalte liegen nie am Server (eiserne Regel).
  */
+import { proofHeaders } from "@/app/lib/proof-headers";
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import {
@@ -640,13 +641,11 @@ export async function fetchServerAccountData(identity: UserIdentity): Promise<Gd
     return { data: null, gap: { category, reason: "signature_failed" } };
   }
   try {
-    const params = new URLSearchParams({
-      requester_id: identity.deviceId,
-      signature: sig,
-      timestamp: ts,
-      pubkey: JSON.stringify(identity.publicKeyJwk),
+    // 2955cq: the proof in headers, not in the address.
+    const params = new URLSearchParams({ requester_id: identity.deviceId });
+    const resp = await fetch(`/account/export/${encodeURIComponent(identity.deviceId)}?${params}`, {
+      headers: proofHeaders({ signature: sig, timestamp: ts, publicKeyJwk: identity.publicKeyJwk }),
     });
-    const resp = await fetch(`/account/export/${encodeURIComponent(identity.deviceId)}?${params}`);
     if (!resp.ok) return { data: null, gap: { category, reason: "server_error", status: resp.status } };
     const data = await resp.json();
     return { data: data?.export ?? null, gap: null };

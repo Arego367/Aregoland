@@ -5,6 +5,7 @@
  * Nginx proxied /spaces → 127.0.0.1:3001/spaces (wie /code).
  */
 
+import { proofHeaders } from '@/app/lib/proof-headers';
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { normalizeFskLevels, type FskLevel } from '@/app/auth/fsk';
@@ -244,13 +245,11 @@ export async function fetchCaldavToken(spaceId: string, gruenderId: string, auth
     const ts = nextCaldavTimestamp(spaceId);
     const canonical = `caldav-status|${spaceId}|${gruenderId}|${ts}`;
     const sig = await signData(auth.signingKey, canonical);
-    const params = new URLSearchParams({
-      gruender_id: gruenderId,
-      sig,
-      ts: String(ts),
-      pubkey: JSON.stringify(auth.publicKeyJwk),
+    // 2955cq: the proof in headers, not in the address.
+    const params = new URLSearchParams({ gruender_id: gruenderId });
+    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token?${params}`, {
+      headers: proofHeaders({ signature: sig, timestamp: ts, publicKeyJwk: auth.publicKeyJwk }),
     });
-    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token?${params}`);
     if (!res.ok) return null;
     const data = await res.json();
     if (data?.ok !== true) return null;
@@ -753,12 +752,10 @@ export async function fetchJoinRequests(
     const ts = Date.now();
     const canonical = `join-requests|${gruenderId}|${ts}`;
     const sig = await signData(signingKey, canonical);
-    const params = new URLSearchParams({
-      sig,
-      ts: String(ts),
-      pubkey: JSON.stringify(publicKeyJwk),
+    // 2955cq: the proof in headers, not in the address.
+    const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(gruenderId)}`, {
+      headers: proofHeaders({ signature: sig, timestamp: ts, publicKeyJwk }),
     });
-    const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(gruenderId)}?${params}`);
     // null = "could not ask", never the same as "no requests" ([]).
     if (!res.ok) return null;
     const data = await res.json();
@@ -1125,8 +1122,10 @@ export async function fetchOwnJoinRequests(
     const ts = Date.now();
     const canonical = `join-requests-mine|${userId}|${ts}`;
     const sig = await signData(signingKey, canonical);
-    const params = new URLSearchParams({ sig, ts: String(ts), pubkey: JSON.stringify(publicKeyJwk) });
-    const res = await fetch(`${BASE}/join-requests/mine/${encodeURIComponent(userId)}?${params}`);
+    // 2955cq: the proof in headers, not in the address.
+    const res = await fetch(`${BASE}/join-requests/mine/${encodeURIComponent(userId)}`, {
+      headers: proofHeaders({ signature: sig, timestamp: ts, publicKeyJwk }),
+    });
     if (!res.ok) return null;
     const data = await res.json();
     if (!Array.isArray(data?.space_ids)) return null;

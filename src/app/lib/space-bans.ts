@@ -13,6 +13,7 @@
  * nutzbar. Ein App-weiter EUDI-Bann gibt es nur auf Gerichtsbeschluss und
  * läuft NICHT über diesen Pfad.
  */
+import { proofHeaders } from '@/app/lib/proof-headers';
 import { signData, type SigningKey } from '@/app/auth/crypto';
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
@@ -120,10 +121,10 @@ export async function listSpaceBansForSpace(
     const timestamp = Date.now();
     const canonical = `space-bans-list|${auth.callerId}|${spaceId}|${timestamp}`;
     const signature = await signData(auth.signingKey, canonical);
-    url.searchParams.set('ts', String(timestamp));
-    url.searchParams.set('sig', signature);
-    url.searchParams.set('caller_pubkey', JSON.stringify(auth.publicKeyJwk));
-    const res = await fetch(url.toString(), { headers: { 'x-aregoland-id': auth.callerId } });
+    // 2955cq: the proof in headers, not in the address.
+    const res = await fetch(url.toString(), {
+      headers: { 'x-aregoland-id': auth.callerId, ...proofHeaders({ signature, timestamp, publicKeyJwk: auth.publicKeyJwk }) },
+    });
     if (!res.ok) return null;
     const data = await res.json();
     return Array.isArray(data?.bans) ? data.bans : null;
@@ -146,10 +147,10 @@ export async function listSpaceBansForUser(deviceId: string, auth: SpaceBanAuth)
     const timestamp = Date.now();
     const canonical = `space-bans-for-user|${auth.callerId}|${deviceId}|${timestamp}`;
     const signature = await signData(auth.signingKey, canonical);
-    url.searchParams.set('ts', String(timestamp));
-    url.searchParams.set('sig', signature);
-    url.searchParams.set('caller_pubkey', JSON.stringify(auth.publicKeyJwk));
-    const res = await fetch(url.toString(), { headers: { 'x-aregoland-id': auth.callerId } });
+    // 2955cq: the proof in headers, not in the address.
+    const res = await fetch(url.toString(), {
+      headers: { 'x-aregoland-id': auth.callerId, ...proofHeaders({ signature, timestamp, publicKeyJwk: auth.publicKeyJwk }) },
+    });
     if (!res.ok) return null;
     const data = await res.json();
     return Array.isArray(data?.bans) ? data.bans : null;

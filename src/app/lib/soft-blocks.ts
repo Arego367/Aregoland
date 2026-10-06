@@ -7,6 +7,7 @@
  * Trigger ist eine Meldung im Meldungen-Tab (siehe 1171b). Die 3-Stufen-
  * Eskalation (1–2d → 7d → 30d) lebt server-seitig via `suggestion`.
  */
+import { proofHeaders } from '@/app/lib/proof-headers';
 import { signData, type SigningKey } from '@/app/auth/crypto';
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
@@ -103,10 +104,10 @@ export async function listSoftBlocks(
     const timestamp = Date.now();
     const canonical = `soft-blocks-list|${auth.callerId}|${deviceId}|${timestamp}`;
     const signature = await signData(auth.signingKey, canonical);
-    url.searchParams.set('ts', String(timestamp));
-    url.searchParams.set('sig', signature);
-    url.searchParams.set('caller_pubkey', JSON.stringify(auth.publicKeyJwk));
-    const res = await fetch(url.toString(), { headers: { 'x-aregoland-id': auth.callerId } });
+    // 2955cq: the proof in headers, not in the address.
+    const res = await fetch(url.toString(), {
+      headers: { 'x-aregoland-id': auth.callerId, ...proofHeaders({ signature, timestamp, publicKeyJwk: auth.publicKeyJwk }) },
+    });
     if (!res.ok) return empty;
     return await res.json();
   } catch {

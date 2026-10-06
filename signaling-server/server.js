@@ -9139,13 +9139,28 @@ function spaceNeedsQrInvite(spaceId) {
   return Math.max(...spaceBaseFskLevels(spaceId), 0) < 16;
 }
 
+/**
+ * 2955cq: a proof field of a signed GET — from its header first, the query
+ * only as the fallback for old clients (goes with 2955br). A signature in the
+ * address lands in every access log and proxy on the way, the leak /whoami
+ * closed in 2955e. Headers as in 2957 B1: `x-aregoland-signature`,
+ * `x-aregoland-timestamp`, `x-aregoland-pubkey` (the JWK as JSON).
+ */
+function proofField(req, name, legacy) {
+  const h = req?.headers?.[`x-aregoland-${name}`];
+  if (typeof h === 'string' && h.length > 0 && h.length <= 4096) return h;
+  return legacy ?? null;
+}
+
 function cors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
   // 2912v: the custom headers the app sends; with only Content-Type a
   // cross-origin caller (VITE_SIGNALING_HTTP_URL set) failed the preflight.
   res.setHeader('Access-Control-Allow-Headers',
-    'Content-Type, Authorization, x-session-token, x-aregoland-id, x-arego-presence, x-support-request, x-aregoland-bundle-commit');
+    'Content-Type, Authorization, x-session-token, x-aregoland-id, x-arego-presence, x-support-request, x-aregoland-bundle-commit, '
+    // 2955cq: the proof of a signed GET travels in headers (proofField).
+    + 'x-aregoland-signature, x-aregoland-timestamp, x-aregoland-pubkey');
 }
 
 // 1261a: Lese-Helfer für die beiden Versions-Manifest-Dateien. Wird pro Request
@@ -16010,8 +16025,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     try {
       const id = sanitizeId(decodePathSegment(crPolicyGetMatch[1]));
       const qs = new URLSearchParams(crPolicyGetMatch[2] || '');
-      const sig = qs.get('sig');
-      const ts = qs.get('ts');
+      const sig = proofField(req, 'signature', qs.get('sig'));
+      const ts = proofField(req, 'timestamp', qs.get('ts'));
       const tsNum = ts != null ? Number(ts) : NaN;
       if (!id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -16029,7 +16044,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       let pubkeyJwk = null;
-      const pubkeyRaw = qs.get('pubkey');
+      const pubkeyRaw = proofField(req, 'pubkey', qs.get('pubkey'));
       if (pubkeyRaw) { try { pubkeyJwk = JSON.parse(pubkeyRaw); } catch { pubkeyJwk = null; } }
       const canonical = `contact-request-policy|${id}|${ts}`;
       if (!(await verifyIdentityOwnership(id, sig, canonical, pubkeyJwk))) {
@@ -16992,8 +17007,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const spaceId = decodePathSegment(caldavGetMatch[1]);
       const qs = new URLSearchParams(caldavGetMatch[2] || '');
       const gruenderId = qs.get('gruender_id') ?? '';
-      const sig = qs.get('sig');
-      const ts = qs.get('ts');
+      const sig = proofField(req, 'signature', qs.get('sig'));
+      const ts = proofField(req, 'timestamp', qs.get('ts'));
       const tsNum = ts != null ? Number(ts) : NaN;
       if (!gruenderId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -17011,7 +17026,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       let caldavGetJwk = null;
-      const caldavGetPubkeyRaw = qs.get('pubkey');
+      const caldavGetPubkeyRaw = proofField(req, 'pubkey', qs.get('pubkey'));
       if (caldavGetPubkeyRaw) { try { caldavGetJwk = JSON.parse(caldavGetPubkeyRaw); } catch { caldavGetJwk = null; } }
       const caldavGetCanonical = `caldav-status|${spaceId}|${gruenderId}|${ts}`;
       if (!(await verifyIdentityOwnership(gruenderId, sig, caldavGetCanonical, caldavGetJwk))) {
@@ -18396,8 +18411,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     try {
       const userId = decodePathSegment(joinReqMineMatch[1]);
       const qs = new URLSearchParams(joinReqMineMatch[2] || '');
-      const sig = qs.get('sig');
-      const ts = qs.get('ts');
+      const sig = proofField(req, 'signature', qs.get('sig'));
+      const ts = proofField(req, 'timestamp', qs.get('ts'));
       const tsNum = ts != null ? Number(ts) : NaN;
       if (!sig || !ts || !Number.isFinite(tsNum)) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -18410,7 +18425,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       let pubkeyJwk = null;
-      const pubkeyRaw = qs.get('pubkey');
+      const pubkeyRaw = proofField(req, 'pubkey', qs.get('pubkey'));
       if (pubkeyRaw) { try { pubkeyJwk = JSON.parse(pubkeyRaw); } catch { pubkeyJwk = null; } }
       const canonical = `join-requests-mine|${userId}|${ts}`;
       if (!(await verifyIdentityOwnership(userId, sig, canonical, pubkeyJwk))) {
@@ -18534,8 +18549,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     try {
       const gruenderId = decodePathSegment(joinReqMatch[1]);
       const qs = new URLSearchParams(joinReqMatch[2] || '');
-      const sig = qs.get('sig');
-      const ts = qs.get('ts');
+      const sig = proofField(req, 'signature', qs.get('sig'));
+      const ts = proofField(req, 'timestamp', qs.get('ts'));
       const tsNum = ts != null ? Number(ts) : NaN;
       if (!sig || !ts || !Number.isFinite(tsNum)) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -18548,7 +18563,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       let pubkeyJwk = null;
-      const pubkeyRaw = qs.get('pubkey');
+      const pubkeyRaw = proofField(req, 'pubkey', qs.get('pubkey'));
       if (pubkeyRaw) { try { pubkeyJwk = JSON.parse(pubkeyRaw); } catch { pubkeyJwk = null; } }
       const canonical = `join-requests|${gruenderId}|${ts}`;
       if (!(await verifyIdentityOwnership(gruenderId, sig, canonical, pubkeyJwk))) {
@@ -19367,8 +19382,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'device_id erforderlich' }));
         return;
       }
-      const ts = Number(url.searchParams.get('ts'));
-      const sig = url.searchParams.get('sig');
+      const ts = Number(proofField(req, 'timestamp', url.searchParams.get('ts')));
+      const sig = proofField(req, 'signature', url.searchParams.get('sig'));
       if (!sig || !Number.isFinite(ts)) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'signature_required' }));
@@ -19380,7 +19395,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       let callerPubkey = null;
-      const rawPubkey = url.searchParams.get('caller_pubkey');
+      const rawPubkey = proofField(req, 'pubkey', url.searchParams.get('caller_pubkey'));
       if (rawPubkey) { try { callerPubkey = JSON.parse(rawPubkey); } catch {} }
       const canonical = `soft-blocks-list|${callerId}|${deviceId}|${ts}`;
       const sigOk = await verifyIdentityOwnership(String(callerId), String(sig), canonical, callerPubkey);
@@ -19668,8 +19683,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'device_id erforderlich' }));
         return;
       }
-      const ts = Number(url.searchParams.get('ts'));
-      const sig = url.searchParams.get('sig');
+      const ts = Number(proofField(req, 'timestamp', url.searchParams.get('ts')));
+      const sig = proofField(req, 'signature', url.searchParams.get('sig'));
       if (!sig || !Number.isFinite(ts)) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'signature_required' }));
@@ -19681,7 +19696,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       let callerPubkey = null;
-      const rawPubkey = url.searchParams.get('caller_pubkey');
+      const rawPubkey = proofField(req, 'pubkey', url.searchParams.get('caller_pubkey'));
       if (rawPubkey) { try { callerPubkey = JSON.parse(rawPubkey); } catch {} }
       const canonical = `space-bans-for-user|${callerId}|${deviceId}|${ts}`;
       const sigOk = await verifyIdentityOwnership(String(callerId), String(sig), canonical, callerPubkey);
@@ -19722,8 +19737,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'space_id erforderlich' }));
         return;
       }
-      const ts = Number(url.searchParams.get('ts'));
-      const sig = url.searchParams.get('sig');
+      const ts = Number(proofField(req, 'timestamp', url.searchParams.get('ts')));
+      const sig = proofField(req, 'signature', url.searchParams.get('sig'));
       if (!sig || !Number.isFinite(ts)) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'signature_required' }));
@@ -19735,7 +19750,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       let callerPubkey = null;
-      const rawPubkey = url.searchParams.get('caller_pubkey');
+      const rawPubkey = proofField(req, 'pubkey', url.searchParams.get('caller_pubkey'));
       if (rawPubkey) { try { callerPubkey = JSON.parse(rawPubkey); } catch {} }
       // Authentifizierter Aufrufer (verhindert anonymes Abgreifen der Bann-Liste
       // samt reason). 1286: und nur der Gründer des Hauses — ein Fremder bekommt
@@ -26225,8 +26240,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const kindId = decodePathSegment(exportMatch[1]);
       const url = new URL(req.url, `http://localhost:${PORT}`);
       const requesterId = url.searchParams.get('requester_id');
-      const sig = url.searchParams.get('signature');
-      const ts = url.searchParams.get('timestamp');
+      const sig = proofField(req, 'signature', url.searchParams.get('signature'));
+      const ts = proofField(req, 'timestamp', url.searchParams.get('timestamp'));
       if (!requesterId || !sig || !ts) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'requester_id, signature, timestamp erforderlich' }));
@@ -26330,8 +26345,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const deviceId = decodePathSegment(accountExportMatch[1]);
       const url = new URL(req.url, `http://localhost:${PORT}`);
       const requesterId = url.searchParams.get('requester_id');
-      const sig = url.searchParams.get('signature');
-      const ts = url.searchParams.get('timestamp');
+      const sig = proofField(req, 'signature', url.searchParams.get('signature'));
+      const ts = proofField(req, 'timestamp', url.searchParams.get('timestamp'));
       if (!requesterId || !sig || !ts) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'requester_id, signature, timestamp erforderlich' }));
@@ -26356,7 +26371,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Public-Key (pubkey) — analog Verzeichnis-Suche, damit der Export auch
       // ohne offene WS-Verbindung funktioniert.
       let pubkeyJwk = null;
-      const pubkeyRaw = url.searchParams.get('pubkey');
+      const pubkeyRaw = proofField(req, 'pubkey', url.searchParams.get('pubkey'));
       if (pubkeyRaw) { try { pubkeyJwk = JSON.parse(pubkeyRaw); } catch { pubkeyJwk = null; } }
       const valid = await verifyIdentityOwnership(requesterId, sig, deviceId + 'account_export' + ts, pubkeyJwk);
       if (!valid) {
@@ -26417,8 +26432,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     try {
       const childId = decodePathSegment(childSettingsGet[1]);
       const requesterId = childSettingsGetUrl.searchParams.get('requester_id');
-      const sig = childSettingsGetUrl.searchParams.get('signature');
-      const ts = childSettingsGetUrl.searchParams.get('timestamp');
+      const sig = proofField(req, 'signature', childSettingsGetUrl.searchParams.get('signature'));
+      const ts = proofField(req, 'timestamp', childSettingsGetUrl.searchParams.get('timestamp'));
       if (!requesterId || !sig || !ts) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'requester_id, signature, timestamp erforderlich' }));
