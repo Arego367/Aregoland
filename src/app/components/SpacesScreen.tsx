@@ -13001,7 +13001,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             {t('spaces.kidProtect.guardianHint', { name: guardianName })}
                           </div>
                         )}
-                        {!guardianName && (
+                        {/* 2955by: „not in this house“ only when this device
+                            KNOWS the guardian and they are not a member. The
+                            guardian entry lies only on the device that marked
+                            the child (`aregoland_child_in_space`); every other
+                            member's device does not know who it is, and there
+                            the sentence claimed an absence it could not see —
+                            the body text above already says to ask the guardian. */}
+                        {!guardianName && guardianEntry && !guardianMember && (
                           <div className="text-center text-[10px] text-fg-muted px-2 py-1">
                             {t('spaces.kidProtect.guardianUnknown')}
                           </div>
