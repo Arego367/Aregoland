@@ -52,6 +52,10 @@ eq(clampSentAt(now + hour, now, null), now, "Zukunft → jetzt");
 eq(clampSentAt(now - 3 * hour, now, now - hour), now - hour, "vor der vorigen Nachricht → deren Zeit");
 eq(clampSentAt(now - 3 * hour, now, now + hour), now, "vorige Nachricht in der Zukunft → jetzt (Obergrenze gewinnt)");
 eq(clampSentAt(now - hour, now, NaN), now - hour, "kaputte Untergrenze zählt nicht");
+// Review 2952jb (3): with no floor, a wrong sender clock must not show 01:00.
+eq(clampSentAt(1, now, null), now, "Uhr auf 1970, leerer Chat → Ankunft");
+eq(clampSentAt(now - 9 * 24 * hour, now, null), now, "älter als jede Zustellfrist → Ankunft");
+eq(clampSentAt(now - 6 * 24 * hour, now, null), now - 6 * 24 * hour, "sechs Tage alt (in der Frist) → Sendezeit");
 
 // ── lastShownAt ───────────────────────────────────────────────────────────────
 eq(lastShownAt([]), null, "leerer Verlauf");

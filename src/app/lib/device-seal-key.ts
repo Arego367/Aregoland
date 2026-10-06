@@ -105,6 +105,13 @@ export interface SealCert {
   accountKeyJwk?: JsonWebKey;
   /** Account form only: the identity key's certificate over `accountKeyJwk`. */
   accountKeyCert?: string;
+  /**
+   * Account form only, after the account key CONVERGED: `accountKeyCert` names
+   * the losing predecessor, and these succession statements (the winner's own
+   * `merge` record among them) show the current key took it over — read as in
+   * `verifyActorAccountKeyCertificate`. Absent otherwise.
+   */
+  lineage?: unknown[];
 }
 
 /** Domänen-Trenner — mit keiner anderen Identitäts-Signatur verwechselbar. */
@@ -225,10 +232,23 @@ async function issueSealCert(): Promise<SealCert | null> {
     const at = Date.now();
     if (identity.keyType === "webauthn") {
       // Account form: no prompt. Without a certified account key there is nothing to sign with.
-      const { getAccountKeyCertSig } = await import("@/app/lib/account-key-cert");
-      const accountKeyCert = getAccountKeyCertSig();
+      const { getAccountKeyCertSig, getActorAccountKeyCertSig } = await import("@/app/lib/account-key-cert");
       const accountKeyJwk = getAccountPublicKeyJwk();
-      if (!accountKeyCert || !accountKeyJwk) return null;
+      if (!accountKeyJwk) return null;
+      // After the account key converged, the stored certificate still names the
+      // predecessor and a passkey cannot certify the winner without a touch. The
+      // merge record signed by the winner carries it over — the same way a group
+      // actor proof does (`getActorAccountKeyCertSig`).
+      let accountKeyCert = getAccountKeyCertSig();
+      let lineage: unknown[] | undefined;
+      if (!accountKeyCert) {
+        const { getAccountKeyLineage } = await import("@/app/lib/account-key");
+        const { MAX_CARRIED_SUCCESSIONS } = await import("@/app/lib/account-key-lineage");
+        const own: unknown[] = getAccountKeyLineage();
+        accountKeyCert = await getActorAccountKeyCertSig(own);
+        if (accountKeyCert && own.length) lineage = own.slice(-MAX_CARRIED_SUCCESSIONS);
+      }
+      if (!accountKeyCert) return null;
       record = await ensureDeviceSealKey();
       const sig = await signWithAccountKey(accountSealCertPayload(identity.deviceId, record.publicKeyJwk, at));
       if (!sig) return null;
@@ -239,6 +259,7 @@ async function issueSealCert(): Promise<SealCert | null> {
         by: "account",
         accountKeyJwk: JSON.parse(canonicalSealJwk(accountKeyJwk)) as JsonWebKey,
         accountKeyCert,
+        ...(lineage ? { lineage } : {}),
       };
       // Store only what a receiver accepts (the account key may have changed while signing).
       if (!(await verifySealCert(identity.deviceId, identity.publicKeyJwk, cert))) return null;
@@ -289,9 +310,15 @@ export async function verifySealCert(
     } else {
       if (c.by !== "account" || !isP256PublicJwk(c.accountKeyJwk) || typeof c.accountKeyCert !== "string") return null;
       const accountKeyJwk = JSON.parse(canonicalSealJwk(c.accountKeyJwk)) as JsonWebKey;
-      const { verifyAccountKeyCertificate } = await import("@/app/lib/account-key-cert");
-      if (!(await verifyAccountKeyCertificate({
+      const { MAX_CARRIED_SUCCESSIONS } = await import("@/app/lib/account-key-lineage");
+      if (c.lineage !== undefined && (!Array.isArray(c.lineage) || c.lineage.length > MAX_CARRIED_SUCCESSIONS)) return null;
+      // Strict when no lineage travels; with one, a certificate over a
+      // predecessor the current key converged from also holds — never over a
+      // key replaced at a device removal (retired keys stay refused there).
+      const { verifyActorAccountKeyCertificate } = await import("@/app/lib/account-key-cert");
+      if (!(await verifyActorAccountKeyCertificate({
         deviceId, identityPublicKeyJwk: identityJwk, accountKeyJwk, accountKeyCert: c.accountKeyCert,
+        lineage: c.lineage ?? null,
       }))) return null;
       // verifyData refuses a WebAuthn envelope: the account key is a plain software key.
       const { verifyData } = await import("@/app/auth/crypto");

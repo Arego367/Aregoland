@@ -811,6 +811,8 @@ let resendIdentity: UserIdentity | null = null;
 let resendTrack = new Map<string, ResendTrack>();
 let resendTimer: ReturnType<typeof setTimeout> | null = null;
 let resendBusy = false;
+/** A tick asked for while another one was posting — run it once that ends. */
+let resendRerun = false;
 
 function armContactRequestResends(delayMs: number): void {
   if (resendTimer !== null) clearTimeout(resendTimer);
@@ -819,7 +821,14 @@ function armContactRequestResends(delayMs: number): void {
 
 async function tickContactRequestResends(): Promise<void> {
   const identity = resendIdentity;
-  if (!identity || resendBusy) return;
+  if (!identity) return;
+  if (resendBusy) {
+    // A restart (new identity object) or an outbox change while a slow post is
+    // under way: the running tick may bail out on the identity check and arm
+    // nothing, so the asked-for tick runs right after it instead of never.
+    resendRerun = true;
+    return;
+  }
   // Offline: nothing would arrive, and a failed post only costs. Look again
   // later without moving the schedule on.
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
@@ -840,6 +849,10 @@ async function tickContactRequestResends(): Promise<void> {
       }
     } finally {
       resendBusy = false;
+      if (resendRerun) {
+        resendRerun = false;
+        setTimeout(() => { void tickContactRequestResends(); }, 0);
+      }
     }
   }
   if (resendIdentity !== identity) return;
@@ -848,7 +861,7 @@ async function tickContactRequestResends(): Promise<void> {
 
 function onResendOutboxChanged(): void {
   // A new request joins the schedule at its first step; a removed one leaves it.
-  if (!resendBusy) void tickContactRequestResends();
+  void tickContactRequestResends();
 }
 
 /**
@@ -874,6 +887,7 @@ export function startContactRequestResends(identity: UserIdentity | null): void 
 /** Ends the timed resend (sign-out, identity change). */
 export function stopContactRequestResends(): void {
   resendIdentity = null;
+  resendRerun = false;
   resendTrack = new Map();
   if (resendTimer !== null) clearTimeout(resendTimer);
   resendTimer = null;

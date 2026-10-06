@@ -632,13 +632,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // and to the chat's previous message; without one, the arrival as before.
       // The chat stays in arrival order — the clamp keeps its times from
       // running backwards (`message-time.ts`).
-      const shownAt = clampSentAt(msg.sentAt, Date.now(), lastShownAt(loadHistory(roomId)));
-      const stored: StoredMessage = await externalizeMedia({
+      const externalized: StoredMessage = await externalizeMedia({
         id: msgId,
         text: msg.text,
         sender: 'them',
-        timestamp: msg.sentAt !== undefined ? clockStamp(shownAt) : msg.timestamp,
-        at: shownAt,
+        timestamp: msg.timestamp,
         status: 'delivered',
         type: msg.type ?? 'text',
         fileData: msg.fileData,
@@ -651,6 +649,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         relatedTaskId: msg.relatedTaskId,
         relatedTaskTitle: msg.relatedTaskTitle,
       }, 'direct');
+      // Read the floor only now: a second message that arrived while the media
+      // was stored is already in the history, so the times do not run backwards.
+      const shownAt = clampSentAt(msg.sentAt, Date.now(), lastShownAt(loadHistory(roomId)));
+      const stored: StoredMessage = {
+        ...externalized,
+        timestamp: msg.sentAt !== undefined ? clockStamp(shownAt) : msg.timestamp,
+        at: shownAt,
+      };
 
       const chatId = chat?.id;
 
@@ -3418,13 +3424,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // The time it shows: the sender's send time, clamped as in the 1:1
       // receive — never after this device's now, never before the circle's
       // previous message (`message-time.ts`); without one, the arrival.
-      const shownAt = clampSentAt(msg.sentAt, Date.now(), lastShownAt(loadHistory(groupRoomId)));
-      const stored: StoredMessage = await externalizeMedia({
+      const externalized: StoredMessage = await externalizeMedia({
         id: msgId,
         text: msg.text,
         sender: 'them',
-        timestamp: msg.sentAt !== undefined ? clockStamp(shownAt) : msg.timestamp,
-        at: shownAt,
+        timestamp: msg.timestamp,
         status: 'delivered',
         type: (msg.type as StoredMessage['type']) ?? 'text',
         fileData: msg.fileData,
@@ -3437,6 +3441,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         senderLabel,
         senderDeviceId: msg.senderDeviceId,
       }, 'direct');
+      // Read the floor only now: a second message that arrived while the media
+      // was stored is already in the history, so the times do not run backwards.
+      const shownAt = clampSentAt(msg.sentAt, Date.now(), lastShownAt(loadHistory(groupRoomId)));
+      const stored: StoredMessage = {
+        ...externalized,
+        timestamp: msg.sentAt !== undefined ? clockStamp(shownAt) : msg.timestamp,
+        at: shownAt,
+      };
 
       const persisted = loadPersistedChats().find((c) => c.id === groupRoomId);
       if (!persisted) {

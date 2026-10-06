@@ -214,5 +214,27 @@ const pkCert2 = await ensureSealCert();
 ok(canonicalSealJwk(pkCert2?.accountKeyJwk) === canonicalSealJwk(acct2.publicKeyJwk) && canonicalSealJwk(pkCert2?.jwk) === canonicalSealJwk(pkCert.jwk), "reissued for the new account key, same seal key");
 ok(webauthnPrompts === 0, "still no WebAuthn prompt");
 
+// Account key CONVERGED (review 2952jb, 2): the stored account-key cert still
+// names the predecessor, and a passkey cannot certify the winner without a
+// touch. The merge record signed by the winner carries the old cert over.
+const { createAccountKeySuccession } = await import("../src/app/lib/account-key-lineage.ts");
+const winner = await makeIdentity();
+const merge = await createAccountKeySuccession("merge", acct2, winner);
+useDevice("passkey");
+active.set("aregoland_account_key", JSON.stringify({ publicKeyJwk: winner.publicKeyJwk, privateKeyJwk: winner.privateKeyJwk, createdAt: new Date(Date.now() - 86_400_000).toISOString(), lineage: [merge] }));
+ok(getOwnSealCert() === null, "converged account key: the cert over the predecessor no longer counts as own");
+const pkCert3 = await ensureSealCert();
+ok(pkCert3?.by === "account" && canonicalSealJwk(pkCert3.accountKeyJwk) === canonicalSealJwk(winner.publicKeyJwk)
+  && Array.isArray(pkCert3.lineage) && pkCert3.lineage.length === 1, "converged: reissued for the winner, carrying the merge record");
+ok(webauthnPrompts === 0, "converged: still no WebAuthn prompt");
+useDevice("receiver");
+ok(!!(await verifySealCert(pk.deviceId, pk.publicKeyJwk, pkCert3)), "receiver: converged chain verifies over the merge record");
+const { lineage: _l, ...noLineage } = pkCert3 ?? {};
+ok(!(await verifySealCert(pk.deviceId, pk.publicKeyJwk, noLineage)), "converged cert without its merge record → rejected");
+const rotate = await createAccountKeySuccession("rotate", acct2, winner);
+ok(!(await verifySealCert(pk.deviceId, pk.publicKeyJwk, { ...pkCert3, lineage: [rotate] })), "a rotate (device removal) instead of a merge → rejected");
+const strangerMerge = await createAccountKeySuccession("merge", evilAcct, winner);
+ok(!(await verifySealCert(pk.deviceId, pk.publicKeyJwk, { ...pkCert3, lineage: [strangerMerge] })), "a merge from a key the device never certified → rejected");
+
 if (failed) { console.error(`${failed} FAIL`); process.exit(1); }
 console.log("device-seal-cert: alles grün");

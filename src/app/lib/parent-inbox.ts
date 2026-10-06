@@ -378,7 +378,20 @@ export function forwardStrangerRequestToGuardians(req: {
     preview: req.kind === "message" ? cap(req.preview, MAX_NAME_LEN) : undefined,
   }).then((queued) => {
     if (queued) void flushGuardianRelayOutbox();
-  });
+    else forgetConnectForward(req, now);
+  }, () => forgetConnectForward(req, now));
+}
+
+/**
+ * The once-a-day mark is set before queueing, so a burst of resends cannot all
+ * slip through while the first one is still being sealed. If that one never
+ * got into the queue, the mark goes again — otherwise the guardian would miss
+ * the request for a whole day.
+ */
+function forgetConnectForward(req: { fromDeviceId: string; kind: string }, at: number): void {
+  if (req.kind === "connect" && forwardedConnectAt.get(req.fromDeviceId) === at) {
+    forwardedConnectAt.delete(req.fromDeviceId);
+  }
 }
 
 /**
