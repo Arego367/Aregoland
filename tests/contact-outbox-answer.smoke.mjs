@@ -40,7 +40,9 @@
 //       Empfänger bei jedem Verbinden neu auf (Befund des Prüf-Helfers).
 //   W12b a contact request from a software-key account is exempt from W12 —
 //       without a reason the drain is its only retry (checklist 4:P18); a
-//       touch account keeps the gate.
+//       touch account keeps the gate. Since 2955bw the reverse leg of a
+//       pairing (`sym-pairing`) too: parked for a day, a leg that missed the
+//       code owner never arrived (one short-code pairing in four or five).
 //   W14 a 429 (the server's 10 per minute and sender were full) is no refusal:
 //       a queued job stays as it is (deadline, marks), a new one is queued; 403
 //       still closes. The connect drain sends at most 4 per minute and
@@ -366,10 +368,13 @@ reset();
   ok(typeof ohne === "number", "W12 delivered:null → der Auftrag merkt sich „ohne Auskunft\"");
   const gezaehlt = () => calls.filter((c) => c.url.includes("/sym-pairing/")).length;
   calls.length = 0;
-  pairing.flushContactOutbox(me, ohne + outbox.CONTACT_OUTBOX_WAKE_GAP_MS - 1000);
+  // 2955bw: the daily gate holds for a touch account (a software key resends
+  // a pairing at every connect, W12b).
+  const touchW12 = { ...me, keyType: "android-keystore", keystoreAlias: "w12" };
+  pairing.flushContactOutbox(touchW12, ohne + outbox.CONTACT_OUTBOX_WAKE_GAP_MS - 1000);
   // Fixed wait on purpose: absence check — nothing may go out in this window.
   await new Promise((r) => setTimeout(r, 200));
-  ok(gezaehlt() === 0, `W12 knapp unter 24 h: beim Verbinden geht er NICHT wieder hinaus (${gezaehlt()})`);
+  ok(gezaehlt() === 0, `W12 Touch-Konto, knapp unter 24 h: beim Verbinden geht er NICHT wieder hinaus (${gezaehlt()})`);
   // 1530p: the sends that MUST happen are awaited up to a deadline, not a fixed
   // 200 ms — under gate load (6 at a time) the send had not gone out yet and this
   // read 0. The „must NOT go out" case above keeps its fixed wait.
@@ -409,23 +414,28 @@ reset();
   ok(gezaehlt() === 1, `W12b Software-Schlüssel: eine Sekunde später geht die Anfrage beim Verbinden wieder hinaus (${gezaehlt()})`);
   ok(jobs("contact-request", dora.deviceId).length === 1,
     "W12b … und bleibt liegen, bis das Ziel sie abschließt (die Antwort bleibt null)");
-  // Anchor: the sym-pairing beside it keeps the daily gate.
+  // 2955bw: the reverse leg of a pairing beside it goes out at the next
+  // connect as well — before, it stayed under the daily gate and a leg that
+  // missed the code owner never arrived.
   await pairing.sendSymPairing(me, dora.deviceId, dora.publicKeyJwk, false);
   const ohnePaar = jobs("sym-pairing", dora.deviceId)[0]?.ohneAuskunftAt;
+  ok(typeof ohnePaar === "number", "W12b die Kopplung liegt mit „ohne Auskunft\" da");
   calls.length = 0;
+  const paarGezaehlt = () => calls.filter((c) => c.url.includes("/sym-pairing/")).length;
   pairing.flushContactOutbox(me, ohnePaar + 1000);
-  await bisGesendet();
-  // Fixed wait on purpose: absence check for the pairing.
-  await new Promise((r) => setTimeout(r, 200));
-  ok(calls.filter((c) => c.url.includes("/sym-pairing/")).length === 0 && gezaehlt() === 1,
-    "W12b Anker: die Kopplung daneben bleibt unter der Tages-Sperre, nur die Anfrage geht");
+  { const ende = Date.now() + 5000; while ((paarGezaehlt() < 1 || gezaehlt() < 1) && Date.now() < ende) await new Promise((r) => setTimeout(r, 20)); }
+  ok(paarGezaehlt() === 1 && gezaehlt() === 1,
+    `W12b Software-Schlüssel: Kopplung und Anfrage gehen beim nächsten Verbinden beide wieder hinaus (${paarGezaehlt()}/${gezaehlt()})`);
+  ok(jobs("sym-pairing", dora.deviceId).length === 1,
+    "W12b … und die Kopplung bleibt liegen, bis das Ziel sie abschließt");
   // A touch account: the request too stays under the gate.
   calls.length = 0;
   const touchIch = { ...me, keyType: "android-keystore", keystoreAlias: "w12b" };
   pairing.flushContactOutbox(touchIch, ohne + 1000);
   // Fixed wait on purpose: absence check — nothing may go out in this window.
   await new Promise((r) => setTimeout(r, 200));
-  ok(gezaehlt() === 0, `W12b Touch-Konto: die Anfrage bleibt unter der Tages-Sperre (${gezaehlt()})`);
+  ok(gezaehlt() === 0 && paarGezaehlt() === 0,
+    `W12b Touch-Konto: Anfrage und Kopplung bleiben unter der Tages-Sperre (${gezaehlt()}/${paarGezaehlt()})`);
 }
 
 // ── W14 (429 keeps, the drain is capped) ───────────────────────────────────

@@ -370,6 +370,10 @@ async function retrySymPairingDelivery(
       (i) => i.kind === "sym-pairing",
     );
     if (!stillPending) return;
+    // 2955bw: no post past the minute's budget — the server answers the 11th
+    // with 429 and this loop would stop; two quick pairings by one adder used
+    // to run into that. The job stays queued for the timed resend.
+    if (postBudget(pairingPosts["sym-pairing"], Date.now()) <= 0) return;
     const result = await deliverShare("sym-pairing", identity, targetDeviceId, recipientPublicKeyJwk);
     if (result.delivered === true) {
       removeContactOutbox("sym-pairing", targetDeviceId);
@@ -730,8 +734,15 @@ export function flushContactOutbox(identity: UserIdentity | null, now = Date.now
   // (`showContactRequest` in `use-inbox-listener.ts`), and re-signing costs a
   // software key no touch. A touch account keeps the daily gate (456).
   const touch = requiresTouchToSign(identity);
+  // 2955bw: the reverse leg of a pairing (`sym-pairing`) likewise. Right
+  // after a short code is redeemed the server knows no reason for the pair and
+  // answers `null`; parked for a day, a leg that missed the code owner's line
+  // in its ~22 s burst never arrived (one pairing in four or five). The owner
+  // overwrites a repeated pairing (`saveContact`), and the job ends as soon as
+  // the owner answers or turns up in the pair room (`onPairingAnswered`,
+  // `onPairPeerPresent`).
   const items = laufendeContactOutbox(now).filter(
-    (i) => (i.kind === "contact-request" && !touch)
+    (i) => (RESENT_KINDS.includes(i.kind as ResentKind) && !touch)
       || !(typeof i.ohneAuskunftAt === "number" && now - i.ohneAuskunftAt < CONTACT_OUTBOX_WAKE_GAP_MS),
   );
   clearHeldDrain();
@@ -805,8 +816,13 @@ export function resetPairingPostsForTests(): void {
   for (const k of Object.keys(pairingPosts) as PairingKind[]) pairingPosts[k].length = 0;
 }
 
+/** 2955bw: the kinds the timed resend carries — a contact request and the
+ *  reverse leg of a pairing. Each keeps its own schedule and post budget. */
+const RESENT_KINDS = ["contact-request", "sym-pairing"] as const;
+type ResentKind = typeof RESENT_KINDS[number];
+
 let resendIdentity: UserIdentity | null = null;
-let resendTrack = new Map<string, ResendTrack>();
+let resendTrack: Record<ResentKind, Map<string, ResendTrack>> = { "contact-request": new Map(), "sym-pairing": new Map() };
 let resendTimer: ReturnType<typeof setTimeout> | null = null;
 let resendBusy = false;
 /** A tick asked for while another one was posting — run it once that ends. */
@@ -834,27 +850,29 @@ async function tickContactRequestResends(): Promise<void> {
     return;
   }
   const now = Date.now();
-  const pending = laufendeContactOutbox(now).filter((i) => i.kind === "contact-request");
-  const plan = planContactRequestResends(pending.map((i) => i.targetDeviceId), resendTrack, now, pairingPosts["contact-request"]);
-  resendTrack = plan.track;
-  if (plan.due.length) {
-    resendBusy = true;
-    try {
+  let wakeAt: number | null = null;
+  resendBusy = true;
+  try {
+    for (const kind of RESENT_KINDS) {
+      const pending = laufendeContactOutbox(now).filter((i) => i.kind === kind);
+      const plan = planContactRequestResends(pending.map((i) => i.targetDeviceId), resendTrack[kind], now, pairingPosts[kind]);
+      resendTrack[kind] = plan.track;
       for (const target of plan.due) {
         if (resendIdentity !== identity) return;
-        const item = laufendeContactOutbox().find((i) => i.kind === "contact-request" && i.targetDeviceId === target);
+        const item = laufendeContactOutbox().find((i) => i.kind === kind && i.targetDeviceId === target);
         if (item) await redeliverOutboxItem(identity, item);
       }
-    } finally {
-      resendBusy = false;
-      if (resendRerun) {
-        resendRerun = false;
-        setTimeout(() => { void tickContactRequestResends(); }, 0);
-      }
+      if (plan.wakeAt !== null) wakeAt = wakeAt === null ? plan.wakeAt : Math.min(wakeAt, plan.wakeAt);
+    }
+  } finally {
+    resendBusy = false;
+    if (resendRerun) {
+      resendRerun = false;
+      setTimeout(() => { void tickContactRequestResends(); }, 0);
     }
   }
   if (resendIdentity !== identity) return;
-  if (plan.wakeAt !== null) armContactRequestResends(plan.wakeAt - Date.now());
+  if (wakeAt !== null) armContactRequestResends(wakeAt - Date.now());
 }
 
 function onResendOutboxChanged(): void {
@@ -863,8 +881,9 @@ function onResendOutboxChanged(): void {
 }
 
 /**
- * Timed resend of unanswered contact requests while the app is open — the
- * schedule is in `contact-request-resend.ts`. Started at every own connect,
+ * Timed resend of unanswered contact requests — and, since 2955bw, of the
+ * reverse leg of a pairing — while the app is open; the schedule is in
+ * `contact-request-resend.ts`. Started at every own connect,
  * right after the drain (`flushContactOutbox`), which counts as the first try;
  * a restart begins the backoff anew. Software-key accounts only: a touch
  * account signs with a fingerprint, and a timer must never ask for one (456) —
@@ -886,7 +905,7 @@ export function startContactRequestResends(identity: UserIdentity | null): void 
 export function stopContactRequestResends(): void {
   resendIdentity = null;
   resendRerun = false;
-  resendTrack = new Map();
+  resendTrack = { "contact-request": new Map(), "sym-pairing": new Map() };
   if (resendTimer !== null) clearTimeout(resendTimer);
   resendTimer = null;
   try {
