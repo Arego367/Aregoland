@@ -324,6 +324,19 @@ export function isMemberOfAnyGroup(deviceId: string): boolean {
 }
 
 /**
+ * 2943cz: the name a group roster on this device holds for `deviceId` (first
+ * real one; a raw device id is no name). A display aid only — it opens nothing.
+ */
+export function groupRosterNameOf(deviceId: string): string | null {
+  if (!deviceId) return null;
+  for (const members of Object.values(readAllMembers())) {
+    const name = members.find((m) => m.deviceId === deviceId)?.displayName?.trim();
+    if (name && name !== deviceId && !/^[0-9a-f]{12,}$/i.test(name)) return name;
+  }
+  return null;
+}
+
+/**
  * 2950e — The question the unknown-sender wall asks (p2p receiver):
  * is `deviceId` a co-member in a group whose roster is VOUCHED here?
  * {@link isMemberOfAnyGroup} believed any list: a member could put a stranger

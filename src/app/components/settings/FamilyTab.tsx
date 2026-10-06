@@ -6,7 +6,7 @@ import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartH
 import { motion } from "@/app/components/ui/motion";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, removeVerwalter, getVerwalter, type LinkedChild, type ChildLinkCode } from "@/app/auth/identity";
 import { revokeUnusedGuardianAnchor } from "@/app/lib/guardian-anchors";
-import { isChildSelfDetermined, SELF_DETERMINATION_FSK, isChildAccount as readIsChildAccount } from "@/app/lib/child-lock";
+import { isChildSelfDetermined, SELF_DETERMINATION_FSK, isChildAccount as readIsChildAccount, loadFskLevel } from "@/app/lib/child-lock";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { loadFsk, type GuardianFskLevel } from "@/app/auth/fsk";
 import { readLocal } from "@/app/lib/local-store";
@@ -1358,7 +1358,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // Alters-Begründung nachzuliefern (Katalog-Regel 1). Wer die Stufe nicht
     // setzen kann, kann sein Kind trotzdem enger stellen — die zehn übrigen
     // Vorgaben bleiben offen, und die Verknüpfung lösen kann er jederzeit.
-    const mayVerwaltenFsk = (loadFsk()?.level ?? 0) >= 18;
+    // 2943cx: the stricter of the stored level and the last server answer (D8).
+    const mayVerwaltenFsk = loadFskLevel() >= 18;
     // 1979e: „Kein Gerät des Kindes hat einen Schlüssel" wird hier nicht mehr
     // ausgerechnet — die Frage hing an einem Kasten, den es nicht mehr gibt.
     // Aus Sicht des Verwalters ist das derselbe Zustand wie „noch nicht
@@ -3394,7 +3395,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   }
 
   // ── Family Main View ──
-  const fskLevel = loadFsk()?.level ?? 0;
+  // 2943cx: the stricter of the stored level and the last server answer (D8).
+  const fskLevel = loadFskLevel();
   const isFsk18 = fskLevel >= 18;
 
   return (

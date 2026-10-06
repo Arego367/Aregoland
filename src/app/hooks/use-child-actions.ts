@@ -36,6 +36,7 @@ import i18n from "@/i18n/i18n";
 import { purgePersonLocally } from "@/app/lib/person-purge";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { resolveKnownSenderName, ownShareableName } from "@/app/lib/app-helpers";
+import { groupRosterNameOf } from "@/app/lib/menschen-group-members";
 import { guardianName } from "@/app/lib/guardian-name";
 import { approveContactForChild, contactRevokeAckSignedData, revokeDeliveryAt } from "@/app/lib/contact-grants";
 import { clearGuardianTarget } from "@/app/lib/signal/guardian-targets";
@@ -413,8 +414,16 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         if (dec) displayName = dec;
       } catch { /* Entschlüsselung fehlgeschlagen → Kontakt-ID */ }
     }
+    // 2943cz: an approval without the key (a guardian app from before the fix,
+    // or a request forwarded without it) took the contact nowhere — the child
+    // kept an anonymous stranger row for the person just released. The key this
+    // device already learned from the person's own id handshake is self-
+    // certifying like the delivered one (checked below either way).
     const publicKeyJwk = (payload.contact_public_key_jwk && typeof payload.contact_public_key_jwk === 'object')
-      ? payload.contact_public_key_jwk as JsonWebKey : null;
+      ? payload.contact_public_key_jwk as JsonWebKey : getLearnedIdentityKey(contactId);
+    // 2943cz: no name in the approval → what this device knows of the person
+    // (a shared group roster included). Never the placeholder (0.1.60).
+    if (!displayName) displayName = resolveKnownSenderName(contactId, { withLocalNickname: false }) ?? groupRosterNameOf(contactId) ?? '';
 
     // 454af / 454r: ID↔Schlüssel-Bindung auch im Verwalter-Freigabe-Pfad nachrechnen.
     // Die oben geprüfte Verwalter-Signatur deckt nur child_id + contact_device_id +

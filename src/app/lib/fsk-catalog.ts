@@ -29,7 +29,7 @@
  * sieht, fragt nicht danach.
  */
 
-import { loadFsk } from "@/app/auth/fsk";
+import { loadFskLevel } from "@/app/lib/child-lock";
 
 /**
  * Merkmal → Mindeststufe. Namen und Werte müssen zur Server-Tabelle passen;
@@ -134,7 +134,8 @@ export function hasFskFor(feature: string): boolean {
   const needed = Object.prototype.hasOwnProperty.call(FSK_REQUIRED, feature)
     ? FSK_REQUIRED[feature]
     : 18;
-  return (loadFsk()?.level ?? 0) >= needed;
+  // 2943cx: the stricter of the stored level and the last server answer (D8).
+  return loadFskLevel() >= needed;
 }
 
 /**

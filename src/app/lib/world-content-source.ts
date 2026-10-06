@@ -14,8 +14,8 @@ import {
   ARD_ZDF_BROADCASTERS,
   WORLD_CATEGORIES,
 } from "./world-mock-data";
-import { FSK_LEVELS, loadFsk, type FskLevel } from "@/app/auth/fsk";
-import { loadChildWorldMode } from "@/app/lib/child-lock";
+import { FSK_LEVELS, type FskLevel } from "@/app/auth/fsk";
+import { loadChildWorldMode, loadFskLevel } from "@/app/lib/child-lock";
 import { logDiag } from "@/app/lib/diagnostics";
 import type {
   WorldBroadcaster,
@@ -34,7 +34,8 @@ import type {
  * Belt-and-Suspenders-Deckelung). Ab FSK 12 verschwindet der Hebel (Mode "on").
  */
 export function accountWorldFskCap(): FskLevel {
-  const accountLevel: FskLevel = loadFsk()?.level ?? 0;
+  // 2943cx: the stricter of the stored level and the last server answer (D8).
+  const accountLevel = loadFskLevel() as FskLevel;
   return loadChildWorldMode() === "on" ? accountLevel : (0 as FskLevel);
 }
 

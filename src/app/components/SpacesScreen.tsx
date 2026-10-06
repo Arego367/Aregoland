@@ -27,7 +27,7 @@ import { LANGUAGES } from "@/app/lib/languages";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
 import { getActiveAbsences } from "@/app/lib/member-absence";
-import { areChildRoomLikesBlocked, areChildCallsBlocked, isChildSpaceSearchOff } from "@/app/lib/child-lock";
+import { areChildRoomLikesBlocked, areChildCallsBlocked, isChildSpaceSearchOff, loadFskLevel } from "@/app/lib/child-lock";
 // 1129a/b: Die Zwölfer-Grenze beim Beitreten. Der Riegel steht am Server
 // (`spaceJoinGuardianDenial`); hier läuft nur die Oberfläche davor.
 import {
@@ -2316,7 +2316,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // FSK-Filter lässt den Nutzer enger stellen — die Auswahl reicht von 0 bis zur
   // eigenen Konto-Stufe (Standard = volle eigene Stufe = alles Erlaubte zeigen).
   const accountFsk: FskLevel = (userFsk?.level ?? 0) as FskLevel;
-  const [discoverFsk, setDiscoverFsk] = useState<FskLevel>(() => (loadFsk()?.level ?? 0) as FskLevel);
+  const [discoverFsk, setDiscoverFsk] = useState<FskLevel>(() => loadFskLevel() as FskLevel); // 2943cx: the stricter of the stored level and the last server answer (D8).
   // Konto-Hochstufung zieht die Schranke nach, eine Herabstufung klemmt sie auf
   // die neue (niedrigere) Konto-Stufe.
   //

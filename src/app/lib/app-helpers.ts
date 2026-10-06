@@ -6,7 +6,8 @@
 import { isChildStrangerScreened } from "@/app/lib/child-lock";
 import { isDeviceId } from "@/app/auth/crypto";
 import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
-import { loadGroupMembers, type GroupMember } from "@/app/lib/menschen-group-members";
+import { loadGroupMembers, groupRosterNameOf, type GroupMember } from "@/app/lib/menschen-group-members";
+import { getLearnedIdentityKey, getLearnedIdentityName } from "@/app/lib/learned-identity-keys";
 import { deriveRoomId } from "@/app/auth/share";
 import { loadContacts, isBlocked } from "@/app/auth/contacts";
 import { getContactNote } from "@/app/lib/contact-notes";
@@ -16,7 +17,7 @@ import { loadPersistedChats } from "@/app/lib/chats";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { loadIdentity, loadAlId } from "@/app/auth/identity";
 import i18n from "@/i18n/i18n";
-import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
+import { NO_NAME, wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { defaultPushEnabled } from "@/app/lib/notif-settings";
 
 export function readNotifSettings() {
@@ -459,10 +460,25 @@ export function routeStrangerForChildLock(args: {
   publicKeyJwk?: JsonWebKey;
 }): boolean {
   if (!isChildStrangerScreened()) return false;
+  // 2943cz: what the guardian approves must arrive complete at the child — the
+  // child saves the contact only with its key, and a name frozen as „Unbekannt"
+  // stays „Unbekannt" for good (0.1.60). The message and call paths had
+  // neither: the key comes from the self-certified id handshake, the name from
+  // what this device knows (a shared group roster included), else none.
+  const placeholder = i18n.t("menschen.unknownLabel");
+  const given = typeof args.senderName === "string" && args.senderName.trim() && args.senderName !== placeholder && !isDeviceId(args.senderName.trim())
+    ? args.senderName
+    : null;
+  const name = given
+    ?? resolveKnownShareableName(args.senderId)
+    // Roster and handshake names are snapshots read off the wire — `wireName`.
+    ?? (groupRosterNameOf(args.senderId) !== null ? wireName(groupRosterNameOf(args.senderId)) : null)
+    ?? (getLearnedIdentityName(args.senderId) !== null ? wireName(getLearnedIdentityName(args.senderId)) : null)
+    ?? NO_NAME;
   forwardStrangerRequestToGuardians({
     fromDeviceId: args.senderId,
-    fromDisplayName: args.senderName,
-    fromPublicKeyJwk: args.publicKeyJwk,
+    fromDisplayName: name,
+    fromPublicKeyJwk: args.publicKeyJwk ?? getLearnedIdentityKey(args.senderId) ?? undefined,
     kind: args.request.kind,
     preview: args.request.kind === 'message' ? args.request.preview : undefined,
   });

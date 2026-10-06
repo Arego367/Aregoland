@@ -71,5 +71,18 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ME, displayName: "Adu
 setFsk(6);
 ok("no child account → never screened", isChildStrangerScreened() === false);
 
+console.log("── 3) age tiles and screens read the stricter level too (2943cx) ──");
+{
+  const { hasFskFor, isScreenFskBlocked } = await import("../src/app/lib/fsk-catalog.ts");
+  store.set("aregoland_identity", JSON.stringify({ deviceId: ME, displayName: "Kid", is_child: true, guardians: ["112233445566"] }));
+  resetServerAccountState();
+  setFsk(18);
+  ok("counter-probe: stored 18, no server answer yet → the 18 tile is open", hasFskFor("tile:discover") === true);
+  noteServerAccountState({ level: 12 });
+  ok("stored edited to 18, server says 12 → the 18 tile stays shut", hasFskFor("tile:discover") === false);
+  ok("…and its screen is blocked whatever path leads there", isScreenFskBlocked("discover") === true);
+  resetServerAccountState();
+}
+
 console.log(failed ? `\n${failed} rot.` : "\nAlles grün.");
 process.exit(failed ? 1 : 0);

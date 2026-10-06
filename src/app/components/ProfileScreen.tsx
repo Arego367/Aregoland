@@ -4,7 +4,7 @@ import { Camera, Copy, Check, Phone, Mail, MapPin, Link as LinkIcon, AlertTriang
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation, Trans } from "@/i18n/react";
 import { loadIdentity, loadAlId, saveAlId, changeAlIdOnServer, buildWhoamiUrl, wishAlIdOnServer, checkAlIdAvailable, AL_ID_WISH_MIN_LEN, redeemAlIdVoucherOnServer, type AlIdAvailability, type AlIdWishReason, type AlIdVoucherReason, type AlIdVoucherMuster, IDENTITY_STORAGE_KEY, setOwnDisplayName, clearOwnDisplayName } from "@/app/auth/identity";
-import { SELF_DETERMINATION_FSK, isChildAccount } from "@/app/lib/child-lock";
+import { SELF_DETERMINATION_FSK, isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
 import { sendChildProfileEditLive } from "@/app/lib/guardian-relay-outbox";
 import { isDeviceId } from "@/app/auth/crypto";
 import Button from "./Button";
@@ -31,7 +31,6 @@ import {
   type BirthdayParts,
   type AgeUnit,
 } from "@/app/lib/birthday";
-import { loadFsk } from "@/app/auth/fsk";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { broadcastOwnProfile, PROFILE_KEY } from "@/app/lib/own-profile-sync";
 import AppHeader, { SCREEN_EDGE } from "./AppHeader";
@@ -330,7 +329,8 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
 
   const [profile, setProfile] = useState<ProfileData>(() => loadProfile(identity, t));
   const isChild = useMemo(() => isChildAccount(), []);
-  const fskLevel = useMemo(() => loadFsk()?.level ?? 0, []);
+  // 2943cx: the stricter of the stored level and the last server answer (D8).
+  const fskLevel = useMemo(() => loadFskLevel(), []);
   const [nickSelfEdit, setNickSelfEdit] = useState(false);
   // /whoami als Wahrheitsquelle: spiegelt die öffentliche AL-ID lokal (der Server
   // vergibt sie lazy) und liefert für Kinder nickname_self_edit. Aufgabe 425: für

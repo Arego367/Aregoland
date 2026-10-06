@@ -24,7 +24,7 @@ import { createSharePayload, encodePayload, registerShortCode, ShortCodeRegister
 import { isNonceUsed, markNonceUsed } from "@/app/auth/contacts";
 import { acceptContactPayload } from "@/app/lib/contact-accept";
 import { loadFsk } from "@/app/auth/fsk";
-import { SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
+import { SELF_DETERMINATION_FSK, loadFskLevel } from "@/app/lib/child-lock";
 import { isChildLocked, isAccountUnverified } from "@/app/lib/child-lock";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
@@ -485,7 +485,8 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   // 1353e: Ab Stufe 12 bestimmt das Kind selbst (987/987k) — die Verknüpfung
   // nimmt ihm seine Stufe nicht mehr (1353c) und es löst sie selbst wieder. Der
   // Bestätigungs-Text muss darum in beiden Fällen die WAHRHEIT sagen.
-  const childLinkSelfDetermined = (loadFsk()?.level ?? 0) >= SELF_DETERMINATION_FSK;
+  // 2943cx: the stricter of the stored level and the last server answer (D8).
+  const childLinkSelfDetermined = loadFskLevel() >= SELF_DETERMINATION_FSK;
 
   /**
    * 1589 (Aras, aus 1595): Wer muss bestätigen — als NAME, nie als Kennung.

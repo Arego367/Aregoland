@@ -5,6 +5,7 @@
  * question without loading it. The reasoning stands in `space-fsk-load.ts`.
  */
 import { loadFsk, fskLevelAllowed } from "@/app/auth/fsk";
+import { loadFskLevel } from "@/app/lib/child-lock";
 import { spaceFskLevels, memberHasDevice, type Space, type MemberDeviceRef } from "@/app/lib/spaces-domain";
 import { getAccountRoster } from "@/app/lib/account-devices";
 
@@ -25,7 +26,8 @@ function ownAccountIds(myDeviceId: string): Set<string> {
 /** This device's own level, or null when it is not known. */
 export function ownFskLevel(): number | null {
   const level = loadFsk()?.level;
-  return typeof level === "number" ? level : null;
+  // 2943cx: known → the stricter of the stored level and the last server answer (D8).
+  return typeof level === "number" ? loadFskLevel() : null;
 }
 
 /** Does a stored house fail this device's FSK? A member's house never does. */

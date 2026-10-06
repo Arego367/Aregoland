@@ -39,7 +39,7 @@
  * in `src/app/components/settings/NotificationsTab.tsx`.
  */
 
-import { loadFsk } from "@/app/auth/fsk";
+import { loadFskLevel } from "@/app/lib/child-lock";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /** 448aq: Stufen der Chat-Vorschau in der Nachrichten-Benachrichtigung. */
@@ -148,7 +148,8 @@ export function showCallerName(): boolean {
  */
 export function chatPreviewOptInAllowed(): boolean {
   try {
-    return loadFsk()?.level === 18;
+    // 2943cx: the stricter of the stored level and the last server answer (D8).
+    return loadFskLevel() === 18;
   } catch {
     // FSK nicht lesbar (kein DOM o.ä.) → privatsicher: nicht erlaubt.
     return false;

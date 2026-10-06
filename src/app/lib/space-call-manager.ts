@@ -29,7 +29,7 @@ import { buildIceServers } from '@/app/lib/p2p-manager';
 import type { LiveKitManager } from '@/app/lib/livekit-manager';
 import { signalingWsUrl } from '@/app/lib/server-base';
 import { setSessionToken } from '@/app/auth/session-token';
-import { loadFsk } from '@/app/auth/fsk';
+import { loadFskLevel } from '@/app/lib/child-lock';
 
 // ── 448bs: SDP/ICE versiegeln (Server sieht keine Verbindungsdaten) ───────────
 // Aras (448bp/br): der Server soll beim Anruf reiner Vermittler sein — auch beim
@@ -1651,7 +1651,8 @@ export class SpaceCallManager {
     }
     // FSK gate here as well, not only in the overlay: other callers start the
     // share directly, and the rule is "Nur ab FSK >= 16".
-    if ((loadFsk()?.level ?? 0) < 16) {
+    // 2943cx: the stricter of the stored level and the last server answer (D8).
+    if (loadFskLevel() < 16) {
       console.warn('[SpaceCallManager] startScreenShare — erst ab FSK 16');
       return;
     }
