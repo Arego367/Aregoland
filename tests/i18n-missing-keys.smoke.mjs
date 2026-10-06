@@ -246,5 +246,19 @@ ok(trifft(ersterSchluessel), `vorhandener Schlüssel wird erkannt (${ersterSchlu
 ok(zahlformBasis !== undefined && trifft(zahlformBasis), `Zahlform wird erkannt (${zahlformBasis} über _one)`);
 ok(!trifft("common.diesenSchluesselGibtEsNicht"), "erfundener Schlüssel wird NICHT erkannt");
 
+// ── 4) Platzhalter mit doppelter Klammer ────────────────────────────────────
+// i18next setzt nur `{{name}}` ein. Ein `{name}` bleibt roh stehen — der Nutzer
+// liest „der Pfad {prefix}" statt „der Pfad /minio" (2996, rot in 2952fn).
+const einfacheKlammer = [];
+(function werte(obj, prefix = "") {
+  for (const [k, v] of Object.entries(obj)) {
+    const key = prefix ? `${prefix}.${k}` : k;
+    if (v && typeof v === "object") werte(v, key);
+    else if (typeof v === "string" && /(?<!\{)\{[A-Za-z_][A-Za-z0-9_]*\}(?!\})/.test(v)) einfacheKlammer.push(key);
+  }
+})(JSON.parse(readFileSync(path.join(root, "src/i18n/locales/de.json"), "utf8")));
+for (const k of einfacheKlammer) console.error(`    {x} statt {{x}}: ${k}`);
+ok(einfacheKlammer.length === 0, `kein Platzhalter mit einfacher Klammer in de.json — gefunden: ${einfacheKlammer.length}`);
+
 console.log(`\n${fail === 0 ? "OK" : "FEHLER"}: ${pass} bestanden, ${fail} fehlgeschlagen · ${geprueft} Aufrufe in ${dateien.length} Dateien geprüft`);
 process.exit(fail === 0 ? 0 : 1);
