@@ -194,6 +194,11 @@ export async function fanOutFile(
    * das gilt für kleine Anhänge und für Aufrufer, die kein Medium angelegt haben.
    */
   mediaId?: string,
+  /**
+   * When the file was sent — on the first send, in the parked entry and so on
+   * every resend from it (`at` on `file_start`), as {@link fanOutText}.
+   */
+  sentAt: number = Date.now(),
 ): Promise<FanoutResult> {
   const bytes = typeof fileData === 'string' ? fileData.length : fileData.size;
   // Was in der Wiederhol-Queue landet: der Verweis, wenn die Bytes im
@@ -201,9 +206,9 @@ export async function fanOutFile(
   // Blob OHNE Verweis ließe sich nicht vormerken; dann wird gar nicht erst
   // vorgemerkt, statt einen Eintrag ohne Inhalt zu hinterlassen.
   const queued: Omit<PendingFile, 'msgId'> | null = mediaId
-    ? { mediaId, fileName, fileMime }
+    ? { mediaId, fileName, fileMime, sentAt }
     : typeof fileData === 'string'
-      ? { fileData, fileName, fileMime }
+      ? { fileData, fileName, fileMime, sentAt }
       : null;
   // 802 (4.77): Ein alter Client quittiert Dateien nie (kein `msg_ack` auf die
   // chunkId); räumte die Quittung seinen Eintrag, würde die Datei bei jedem
@@ -237,7 +242,7 @@ export async function fanOutFile(
       else markPacketSent(packetKey(t.roomId, "file", msgId));
     },
     send: async (t) => {
-      const ok = await manager.sendFile(t.room, fileData, fileName, fileMime, msgId);
+      const ok = await manager.sendFile(t.room, fileData, fileName, fileMime, msgId, sentAt);
       // 571 chat-Sonde: nur Größe, nie Datei-Inhalt/-Name (Inhaltsfreiheit).
       if (ok) logDiag("chat", "file sent (P2P direct)", `room=${shortId(t.roomId)} bytes=${bytes}`);
       else logDiag("chat", "file queued (peer offline, local)", `room=${shortId(t.roomId)} bytes=${bytes}`);

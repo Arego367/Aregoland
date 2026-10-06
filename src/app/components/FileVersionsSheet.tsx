@@ -17,7 +17,7 @@
 import { appLocale } from "@/app/lib/clock-format";
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from "@/i18n/react";
-import { AdaptiveSheet, DialogTitle, DialogClose } from '@/app/components/ui/AppDialog';
+import { AdaptiveSheet, DialogTitle, DialogClose, ConfirmDialog } from '@/app/components/ui/AppDialog';
 import { Trash2, Undo2, Upload, X } from 'lucide-react';
 import SelectField from '@/app/components/SelectField';
 import NumberField from '@/app/components/NumberField';
@@ -50,7 +50,9 @@ export interface FileVersionsSheetProps {
   busy: boolean;
   errorMessage: string | null;
   onClose: () => void;
+  /** Called only after the user confirmed in the sheet's own dialog. */
   onRestore: (versionId: string) => void;
+  /** Called only after the user confirmed in the sheet's own dialog. */
   onDelete: (versionId: string) => void;
   /** Neue Per-Datei-Policy setzen (null = Override zurücknehmen → Default). */
   onChangeRetention: (mode: RetentionMode | null, value: number | null) => void;
@@ -84,6 +86,9 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
     onUploadNewVersion,
   } = props;
   const titleId = useId();
+  // The open "really?" question for one version; the callers' handlers run
+  // only once it is confirmed here.
+  const [ask, setAsk] = useState<{ kind: 'restore' | 'delete'; version: VersionEntry } | null>(null);
 
   // Lokale Form für die Retention-Auswahl. Initialwerte aus den Props.
   const [overrideEnabled, setOverrideEnabled] = useState<boolean>(fileRetentionMode != null);
@@ -120,6 +125,7 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
   }, [overrideEnabled, mode, valueStr, onChangeRetention]);
 
   return (
+    <>
     <AdaptiveSheet
       open={open}
       onClose={onClose}
@@ -263,7 +269,7 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
                     <Button
                       variant="soft"
                       size="sm"
-                      onClick={() => onRestore(v.id)}
+                      onClick={() => setAsk({ kind: 'restore', version: v })}
                       disabled={busy}
                       className="min-w-[44px]"
                       aria-label={t('cloud.versions.restoreAria', { date: formatDate(v.archived_at) })}
@@ -275,7 +281,7 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
                       variant="soft"
                       tone="danger"
                       size="icon"
-                      onClick={() => onDelete(v.id)}
+                      onClick={() => setAsk({ kind: 'delete', version: v })}
                       disabled={busy}
                       aria-label={t('cloud.versions.deleteAria', { date: formatDate(v.archived_at) })}
                     >
@@ -287,5 +293,26 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
             ))}
           </ul>
     </AdaptiveSheet>
+
+      {/* Zurückholen / endgültig löschen — die Rückfrage, über dem Blatt. */}
+      <ConfirmDialog
+        open={ask !== null}
+        onOpenChange={(o) => { if (!o) setAsk(null); }}
+        layer="stacked"
+        title={ask?.kind === 'restore'
+          ? t('cloud.versions.restoreAria', { date: formatDate(ask.version.archived_at) })
+          : ask ? t('cloud.versions.deleteAria', { date: formatDate(ask.version.archived_at) }) : ''}
+        description={ask?.kind === 'restore' ? t('cloud.versions.confirmRestore') : t('cloud.versions.confirmDelete')}
+        confirmLabel={ask?.kind === 'restore' ? t('cloud.versions.restore') : t('cloud.delete')}
+        cancelLabel={t('common.cancel')}
+        variant={ask?.kind === 'restore' ? 'default' : 'destructive'}
+        onConfirm={() => {
+          const a = ask;
+          setAsk(null);
+          if (a?.kind === 'restore') onRestore(a.version.id);
+          else if (a?.kind === 'delete') onDelete(a.version.id);
+        }}
+      />
+    </>
   );
 }

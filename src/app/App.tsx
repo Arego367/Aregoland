@@ -2829,8 +2829,12 @@ export default function App() {
     if (activeChatDataRef.current?.roomId === groupId) activeChatStatusRef.current?.(msgId, 'delivered');
   }, []);
 
-  /** Sendet P2P oder queued als pending. Gibt 'delivered' | 'pending' | false zurück. */
-  const sendP2PMessage = useCallback(async (text: string, msgId: string): Promise<'delivered' | 'pending' | false> => {
+  /**
+   * Sendet P2P oder queued als pending. Gibt 'delivered' | 'pending' | false zurück.
+   * `sentAt` — the message's own send moment (its `at`); it goes out as `at` and
+   * stays with the parked entry for every resend (`message-time.ts`).
+   */
+  const sendP2PMessage = useCallback(async (text: string, msgId: string, sentAt: number = Date.now()): Promise<'delivered' | 'pending' | false> => {
     const data = activeChatDataRef.current;
     if (!data) return false;
     const me = identity ?? loadIdentity();
@@ -2866,6 +2870,7 @@ export default function App() {
         senderName: ownShareableName(),
         groupMeta: groupWireMeta(data.roomId),
         members,
+        sentAt,
       };
       // 1758: `receiptId` — die Gegenseite quittiert den Kreis-Text auf die
       // msgId (`msg_ack`, seit 1758 auch im `group_msg`-Zweig), nicht auf die
@@ -2881,7 +2886,7 @@ export default function App() {
           const r = await manager.sendGroupText({ ...gruppe, perMemberRoomIds: [{ deviceId: t.deviceId, room: t.room }] });
           return r[0]?.delivered === true;
         },
-        park: (t) => savePendingMessage(t.roomId, msgId, text, data.roomId),
+        park: (t) => savePendingMessage(t.roomId, msgId, text, data.roomId, undefined, sentAt),
         unpark: (t) => { removePendingMessages(t.roomId, [msgId]); },
         wake: (t, how) => sendDeliveryWake(waker(me), t, how),
       });
@@ -2900,7 +2905,7 @@ export default function App() {
     // Schlüssel), nicht mehr, wen und mit welcher Sorte.
     const { delivered } = await fanOutText(manager, me.deviceId, data.id, text, msgId, {
       deviceId: me.deviceId, publicKeyJwk: me.publicKeyJwk, signingKey: getSigningKey(me),
-    });
+    }, sentAt);
     return delivered ? 'delivered' : 'pending';
   }, [manager, identity, markCircleSendAwayIfNothingLies]);
 
@@ -2912,7 +2917,7 @@ export default function App() {
    * je Ziel-Gerät ein weiteres Mal abzulegen. Kleine Anhänge dürfen weiter eine
    * Base64-Zeichenkette schicken (Kamera, Sprachnachricht).
    */
-  const sendP2PFile = useCallback(async (fileData: Blob | string, fileName: string, fileMime: string, msgId: string, mediaId?: string): Promise<boolean> => {
+  const sendP2PFile = useCallback(async (fileData: Blob | string, fileName: string, fileMime: string, msgId: string, mediaId?: string, sentAt: number = Date.now()): Promise<boolean> => {
     const data = activeChatDataRef.current;
     if (!data) return false;
     const me = identity ?? loadIdentity();
@@ -2947,6 +2952,7 @@ export default function App() {
         senderName: ownShareableName(),
         groupMeta: groupWireMeta(data.roomId),
         members,
+        sentAt,
       };
       // 664: wie beim Gruppen-Text — nicht erreichte Mitglieder (offline ODER
       // fail-closed) pro Ziel-Room in die Datei-Wiederhol-Queue legen + wecken;
@@ -2956,9 +2962,9 @@ export default function App() {
       // wird gar nicht erst vorgemerkt, statt einen Eintrag ohne Inhalt zu
       // hinterlassen (**P16**, wie beim 1:1 in `message-fanout.ts`).
       const geparkt = mediaId
-        ? { mediaId, fileName, fileMime, groupId: data.roomId }
+        ? { mediaId, fileName, fileMime, groupId: data.roomId, sentAt }
         : typeof fileData === 'string'
-          ? { fileData, fileName, fileMime, groupId: data.roomId }
+          ? { fileData, fileName, fileMime, groupId: data.roomId, sentAt }
           : null;
       // 1758h: Vorab vorgemerkt wird gegenüber JEDEM Mitglied. Was den Eintrag
       // räumt, entscheidet sich je Mitglied: bei einer Gegenseite, die
@@ -2998,7 +3004,7 @@ export default function App() {
     // Ziele selbst und nimmt die Weck-Sorte aus der Tabelle.
     const { delivered } = await fanOutFile(manager, me.deviceId, data.id, fileData, fileName, fileMime, msgId, {
       deviceId: me.deviceId, publicKeyJwk: me.publicKeyJwk, signingKey: getSigningKey(me),
-    }, mediaId);
+    }, mediaId, sentAt);
     return delivered;
   }, [manager, identity, markCircleSendAwayIfNothingLies]);
 

@@ -4,9 +4,12 @@
 //   R1  backoff 30 s, 1 min, 2 min, 5 min, then every 15 min — with jitter (±20 %)
 //   R2  a request that is answered/removed/ended leaves the schedule
 //   R3  at most 4 posts per rolling minute, ALL posts of the device counted
-//       (the server answers more than 10/min with 429, and 429 drops the request)
+//       (the server answers more than 10/min with 429 — the request stays
+//       queued, but the post is wasted)
 //   R4  over seven days the timer stays far below the server's rate
 //   R5  nothing pending → no wake
+//   R6  the connect drain's cap reads the same count (`postBudget`,
+//       `postSlotFreesAt`)
 //
 // Run:  npx tsx tests/contact-request-resend.smoke.mjs
 
@@ -15,6 +18,8 @@ const {
   planContactRequestResends: plan,
   contactRequestResendDelay: delay,
   CONTACT_REQUEST_RESEND_MAX_PER_MIN: MAX,
+  postBudget: budget,
+  postSlotFreesAt: freesAt,
 } = m;
 
 let failed = 0;
@@ -88,6 +93,16 @@ ok(delay(0, 0) === 24_000 && delay(0, 0.999999) <= 36_000 && delay(0, 0.999999) 
   ok(maxPerMin <= MAX, `R4 seven days, 12 pending requests: at most ${maxPerMin} posts in any minute (server allows 10)`);
   ok(posts.length > 12 * 600 && posts.length < 12 * 700,
     `R4 about every 15 min per request: ${posts.length} posts in 7 days for 12 requests`);
+}
+
+// R6 — the drain's cap
+{
+  const t0 = 3_000_000_000;
+  ok(budget([], t0) === MAX && freesAt([], t0) === t0, "R6 empty minute: full budget, a slot is free now");
+  const full = [t0 - 50_000, t0 - 40_000, t0 - 30_000, t0 - 20_000];
+  ok(budget(full, t0) === 0, "R6 four posts in the minute: no budget");
+  ok(freesAt(full, t0) === t0 + 10_000, "R6 … a slot frees when the oldest leaves the minute");
+  ok(budget([t0 - 61_000, ...full.slice(1)], t0) === 1, "R6 a post older than a minute no longer counts");
 }
 
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }

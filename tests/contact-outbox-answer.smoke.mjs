@@ -41,6 +41,11 @@
 //   W12b a contact request from a software-key account is exempt from W12 —
 //       without a reason the drain is its only retry (checklist 4:P18); a
 //       touch account keeps the gate.
+//   W14 a 429 (the server's 10 per minute and sender were full) is no refusal:
+//       a queued job stays as it is (deadline, marks), a new one is queued; 403
+//       still closes. The connect drain sends at most 4 per minute and
+//       endpoint (the resend timer's count), so a sender with 12 pending
+//       requests never runs into the server's limiter and loses none.
 //   W13 eine hier abgelehnte Anfrage 30 Tage lang wiedererkennen — genau so
 //       lange, wie der Absender sie höchstens hält. Geprüft ist das
 //       Gedächtnis; dass der Empfangs-Zweig in `use-inbox-listener.ts` es
@@ -76,11 +81,24 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEv
 // ── gestelltes fetch: Antwort je Weg einstellbar, jeder Aufruf mitgeschrieben ─
 const calls = [];
 let antwort = { delivered: null };
+// W14: a status other than 202 answers with `{ error }`; `limit` plays the
+// server's limiter (posts per minute per endpoint, then 429).
+let antwortStatus = 202;
+let limit = Infinity;
+const limiterHits = new Map();
 globalThis.fetch = async (url, init = {}) => {
   const body = init.body ? JSON.parse(init.body) : null;
   calls.push({ url: String(url), body });
   if (String(url).includes("/push/")) {
     return { ok: true, status: 200, json: async () => ({ ok: true, pushed: 1 }) };
+  }
+  const endpoint = String(url).split("/")[3];
+  const hits = (limiterHits.get(endpoint) ?? []).filter((t) => t > Date.now() - 60_000);
+  if (hits.length >= limit) return { ok: false, status: 429, json: async () => ({ error: "rate_limit" }) };
+  hits.push(Date.now());
+  limiterHits.set(endpoint, hits);
+  if (antwortStatus !== 202) {
+    return { ok: false, status: antwortStatus, json: async () => ({ error: antwortStatus === 429 ? "rate_limit" : "requests_disabled" }) };
   }
   return { ok: true, status: 202, json: async () => ({ ...antwort, buffered: false }) };
 };
@@ -123,7 +141,8 @@ localStorage.setItem("aregoland_fsk", JSON.stringify({ level: 18, verified: true
 
 const jobs = (kind, target) => outbox.loadContactOutbox().filter((i) => i.kind === kind && i.targetDeviceId === target);
 const changed = () => events.filter((e) => e.type === outbox.CONTACT_OUTBOX_CHANGED).length;
-const reset = () => { outbox.loadContactOutbox().forEach((i) => outbox.removeContactOutbox(i.kind, i.targetDeviceId)); calls.length = 0; events.length = 0; };
+// The drain's per-minute count would otherwise carry over from section to section.
+const reset = () => { outbox.loadContactOutbox().forEach((i) => outbox.removeContactOutbox(i.kind, i.targetDeviceId)); calls.length = 0; events.length = 0; pairing.resetPairingPostsForTests(); limiterHits.clear(); };
 
 // ── W1 ─────────────────────────────────────────────────────────────────────
 reset();
@@ -407,6 +426,78 @@ reset();
   // Fixed wait on purpose: absence check — nothing may go out in this window.
   await new Promise((r) => setTimeout(r, 200));
   ok(gezaehlt() === 0, `W12b Touch-Konto: die Anfrage bleibt unter der Tages-Sperre (${gezaehlt()})`);
+}
+
+// ── W14 (429 keeps, the drain is capped) ───────────────────────────────────
+reset();
+{
+  storeLearnedIdentityKey(carla.deviceId, carla.publicKeyJwk);
+  antwort = { delivered: null };
+  await pairing.sendContactRequest(me, carla.deviceId);
+  const vorher = jobs("contact-request", carla.deviceId)[0];
+  antwortStatus = 429;
+  await pairing.sendContactRequest(me, carla.deviceId);
+  const nach = jobs("contact-request", carla.deviceId)[0];
+  ok(!!nach && nach.triesUntil === vorher.triesUntil && nach.queuedAt === vorher.queuedAt && nach.ohneAuskunftAt === vorher.ohneAuskunftAt,
+    "W14 429 on a queued request: it stays, deadline and marks unchanged");
+  outbox.removeContactOutbox("contact-request", carla.deviceId);
+  await pairing.sendContactRequest(me, carla.deviceId);
+  ok(jobs("contact-request", carla.deviceId).length === 1, "W14 429 on a new request: it is queued for the next try");
+  await pairing.sendSymPairing(me, bob.deviceId, bob.publicKeyJwk, false);
+  ok(jobs("sym-pairing", bob.deviceId).length === 1, "W14 429 on a pairing: it is kept as well");
+  antwortStatus = 403;
+  await pairing.sendContactRequest(me, carla.deviceId);
+  ok(jobs("contact-request", carla.deviceId).length === 0, "W14 anchor: 403 (block / requests_disabled) still closes the request");
+  antwortStatus = 202;
+}
+reset();
+{
+  // Twelve pending requests (keys learned) and six pairings, a server that
+  // allows 10 per minute and endpoint — the drain sends 4 of each, no 429.
+  const ziele = [];
+  for (let n = 0; n < 12; n++) {
+    const d = await makeDevice(`W14-${n}`);
+    storeLearnedIdentityKey(d.deviceId, d.publicKeyJwk);
+    outbox.addContactOutbox({ kind: "contact-request", targetDeviceId: d.deviceId, queuedAt: Date.now() });
+    if (n < 6) outbox.addContactOutbox({ kind: "sym-pairing", targetDeviceId: d.deviceId, recipientPublicKeyJwk: d.publicKeyJwk, queuedAt: Date.now() });
+    ziele.push(d);
+  }
+  antwort = { delivered: null };
+  limit = 10;
+  const posts = (ep) => calls.filter((c) => c.url.includes(`/${ep}/`)).length;
+  pairing.flushContactOutbox(me);
+  {
+    const bis = Date.now() + 10_000;
+    while ((posts("contact-request") < 4 || posts("sym-pairing") < 4) && Date.now() < bis) await new Promise((r) => setTimeout(r, 20));
+  }
+  // Fixed wait on purpose: absence check — no fifth post may follow.
+  await new Promise((r) => setTimeout(r, 300));
+  ok(posts("contact-request") === 4, `W14 drain: 4 of 12 requests go out now (${posts("contact-request")})`);
+  ok(posts("sym-pairing") === 4, `W14 drain: 4 of 6 pairings go out now — each endpoint has its own count (${posts("sym-pairing")})`);
+  ok(outbox.loadContactOutbox().filter((i) => i.kind === "contact-request").length === 12
+    && outbox.loadContactOutbox().filter((i) => i.kind === "sym-pairing").length === 6,
+    "W14 … and none is lost: all stay queued for the next tick");
+  // A second connect within the minute adds nothing over the cap.
+  calls.length = 0;
+  pairing.flushContactOutbox(me);
+  await new Promise((r) => setTimeout(r, 300));
+  ok(posts("contact-request") === 0 && posts("sym-pairing") === 0,
+    `W14 a reconnect within the minute sends nothing more (${posts("contact-request")}/${posts("sym-pairing")})`);
+  // Without the cap the server's limiter would have refused: prove the fake does.
+  limit = 0;
+  const vorher = jobs("contact-request", ziele[0].deviceId)[0];
+  pairing.resetPairingPostsForTests();
+  calls.length = 0;
+  pairing.flushContactOutbox(me);
+  {
+    const bis = Date.now() + 10_000;
+    while (posts("contact-request") < 4 && Date.now() < bis) await new Promise((r) => setTimeout(r, 20));
+  }
+  await new Promise((r) => setTimeout(r, 300));
+  ok(outbox.loadContactOutbox().filter((i) => i.kind === "contact-request").length === 12
+    && jobs("contact-request", ziele[0].deviceId)[0]?.triesUntil === vorher.triesUntil,
+    "W14 the drain answered 429 throughout: still all 12 queued, deadline unchanged");
+  limit = Infinity;
 }
 
 // ── W13 ────────────────────────────────────────────────────────────────────

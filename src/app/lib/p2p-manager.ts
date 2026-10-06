@@ -261,9 +261,10 @@ export interface P2PIncomingMessage {
   relatedTaskId?: string;
   relatedTaskTitle?: string;
   /**
-   * The sender's send time (ms epoch, `at` of the `msg` packet), already read
-   * through `readSentAt` — unclamped; the receive handler clamps it
-   * (`message-time.ts`). Missing from older clients and on files.
+   * The sender's send time (ms epoch, `at` of the `msg`/`group_msg` packet or
+   * of the file head `file_start`/`group_file_start`), already read through
+   * `readSentAt` — unclamped; the receive handler clamps it
+   * (`message-time.ts`). Missing from older clients.
    */
   sentAt?: number;
 }
@@ -2070,7 +2071,7 @@ export class P2PManager {
     // Nur lesend, und nur, wenn die Sonde eingeschaltet ist.
     registerDeliveryLineLookup((roomId) => this.conns.get(roomId)?.pc ?? null);
   }
-  private fileBuffers: Map<string, { fileName: string; fileMime: string; totalChunks: number; chunks: (string | null)[]; received: number; roomId: string }> | null = null;
+  private fileBuffers: Map<string, { fileName: string; fileMime: string; totalChunks: number; chunks: (string | null)[]; received: number; roomId: string; sentAt?: number }> | null = null;
   /** Gruppen-File-Transfer-Buffer (1188). Key = `${roomId}|${chunkId}`. */
   private groupFileBuffers: Map<string, {
     fileName: string; fileMime: string; totalChunks: number;
@@ -2078,6 +2079,7 @@ export class P2PManager {
     groupId: string; senderDeviceId: string; senderName: ShareableName;
     groupMeta?: GroupWireMeta;
     members?: P2PIncomingGroupMessage['members'];
+    sentAt?: number;
   }> | null = null;
   /**
    * 879: Große Dateien im Strom-Modus. Die Bytes liegen NICHT hier, sondern
@@ -2090,6 +2092,8 @@ export class P2PManager {
     groupId?: string; senderDeviceId?: string; senderName?: ShareableName;
     groupMeta?: GroupWireMeta;
     members?: P2PIncomingGroupMessage['members'];
+    /** The sender's send time from the file head (`at`, read through `readSentAt`). */
+    sentAt?: number;
   }>();
   /**
    * 879: Wer gerade auf den Wiederaufnahme-Punkt der Gegenseite wartet
@@ -3351,7 +3355,15 @@ export class P2PManager {
    * angenommen (Bestands-Einträge der Wiederhol-Queue, kleine Anhänge) und
    * einmalig zum Blob gemacht.
    */
-  async sendFile(room: SendRoom, source: Blob | string, fileName: string, fileMime: string, msgId: string): Promise<boolean> {
+  async sendFile(
+    room: SendRoom,
+    source: Blob | string,
+    fileName: string,
+    fileMime: string,
+    msgId: string,
+    /** When the file was FIRST sent — goes out as `at` on `file_start` only (see {@link send}). */
+    sentAt?: number,
+  ): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendFile');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
@@ -3366,7 +3378,10 @@ export class P2PManager {
       // 1. Metadaten senden. `size` ist neu und sagt der Gegenseite „ich kann
       //    fortsetzen" — ein alter Client überliest das Feld und bekommt genau
       //    den bisherigen Ablauf.
-      const meta = JSON.stringify({ _t: 'file_start', chunkId, fileName, fileMime, totalChunks, size: blob.size });
+      const meta = JSON.stringify({
+        _t: 'file_start', chunkId, fileName, fileMime, totalChunks, size: blob.size,
+        ...(readSentAt(sentAt) !== null ? { at: sentAt } : {}),
+      });
       const metaEncrypted = await this.encryptForConn(c, meta, 'file');
       c.channel.send(metaEncrypted);
 
@@ -4295,6 +4310,8 @@ export class P2PManager {
     perMemberRoomIds: Array<{ deviceId: string; room: SendRoom }>;
     groupMeta?: GroupWireMeta;
     members?: Array<{ deviceId: string; displayName: ShareableName; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
+    /** When the text was FIRST sent — goes out as `at` (see {@link send}); resends pass the original. */
+    sentAt?: number;
   }): Promise<Array<{ deviceId: string; delivered: boolean }>> {
     const results: Array<{ deviceId: string; delivered: boolean }> = [];
     const payload = await groupPacketJson({
@@ -4307,6 +4324,7 @@ export class P2PManager {
       senderName: args.senderName,
       groupMeta: args.groupMeta,
       members: args.members,
+      ...(readSentAt(args.sentAt) !== null ? { at: args.sentAt } : {}),
     }, args.groupId);
     for (const target of args.perMemberRoomIds) {
       const roomId = this.ausweis(target.room, 'sendGroupText');
@@ -4355,6 +4373,8 @@ export class P2PManager {
     perMemberRoomIds: Array<{ deviceId: string; room: SendRoom }>;
     groupMeta?: GroupWireMeta;
     members?: Array<{ deviceId: string; displayName: ShareableName; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
+    /** When the file was FIRST sent — `at` on `group_file_start` only (see {@link sendFile}). */
+    sentAt?: number;
   }): Promise<Array<{ deviceId: string; delivered: boolean }>> {
     const results: Array<{ deviceId: string; delivered: boolean }> = [];
     // Einmal zum Blob, dann für JEDES Mitglied stückweise gelesen — die Datei
@@ -4388,6 +4408,7 @@ export class P2PManager {
           senderName: args.senderName,
           groupMeta: args.groupMeta,
           members: args.members,
+          ...(readSentAt(args.sentAt) !== null ? { at: args.sentAt } : {}),
         }, args.groupId);
         const metaEncrypted = await this.encryptForConn(c, meta, 'file:group');
         c.channel.send(metaEncrypted);
@@ -5351,6 +5372,7 @@ export class P2PManager {
       senderName: parsed.senderName,
       groupMeta: parsed.groupMeta,
       members: parsed.members,
+      sentAt: readSentAt(parsed.at) ?? undefined,
     });
     let fromIdx = 0;
     try {
@@ -5421,6 +5443,7 @@ export class P2PManager {
       fileName: entry.fileName,
       fileMime: entry.fileMime,
       senderMsgId: chunkId,
+      sentAt: entry.sentAt,
     };
     if (entry.groupId) {
       const handledGroup = this.groupMessageCb?.(entry.roomId, {
@@ -6118,6 +6141,7 @@ export class P2PManager {
                 senderName: parsed.senderName,
                 groupMeta: parsed.groupMeta,
                 members: parsed.members,
+                sentAt: readSentAt(parsed.at) ?? undefined,
               });
             } else if (parsed._t === 'group_file_chunk') {
               const buf = this.groupFileBuffers?.get(`${c.roomId}|${parsed.chunkId}`);
@@ -6141,6 +6165,7 @@ export class P2PManager {
                     senderName: buf.senderName,
                     groupMeta: buf.groupMeta,
                     members: buf.members,
+                    sentAt: buf.sentAt,
                   });
                   // 1758: auch der gepufferte Alt-Weg quittiert — sonst haengt
                   // die Zusage an der Fassung des ABSENDERS (nur wer `size`
@@ -6158,6 +6183,7 @@ export class P2PManager {
                 fileName: parsed.fileName, fileMime: parsed.fileMime,
                 totalChunks: parsed.totalChunks, chunks: new Array(parsed.totalChunks).fill(null),
                 received: 0, roomId: c.roomId,
+                sentAt: readSentAt(parsed.at) ?? undefined,
               });
             } else if (parsed._t === 'file_chunk') {
               const buf = this.fileBuffers?.get(parsed.chunkId);
@@ -6177,6 +6203,7 @@ export class P2PManager {
                     fileName: buf.fileName,
                     fileMime: buf.fileMime,
                     senderMsgId: parsed.chunkId,
+                    sentAt: buf.sentAt,
                   });
                   // 802 (4.77): 1:1-Datei quittieren — über denselben `msg_ack`-Kanal
                   // wie Text (ID = chunkId = msgId). Der Absender räumt daraufhin die
@@ -6232,6 +6259,8 @@ export class P2PManager {
                 senderName: parsed.senderName,
                 groupMeta: parsed.groupMeta,
                 members: parsed.members,
+                // The sender's send time — clamped by the handler, as for `msg`.
+                sentAt: readSentAt(parsed.at) ?? undefined,
               });
               // 1758: DIE KREIS-QUITTUNG. Bis hierher echote dieser Zweig
               // NICHTS zurück (gemessen 1758a) — der Absender räumte seinen

@@ -3,6 +3,7 @@ import { useState, useRef, useEffect, useCallback, useMemo, useContext, lazy, Su
 import { createPortal } from "react-dom";
 import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Copy, History, RotateCw, AlertCircle } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
+import i18n from "@/i18n/i18n";
 import { lineDownReasonKeys, requestLineHere } from "@/app/lib/signaling-line-state";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
@@ -116,8 +117,9 @@ interface ChatScreenProps {
   /** P2P Status + Send kommen jetzt von App.tsx (P2PManager) */
   p2pStatus: P2PStatus;
   p2pError: string | null;
-  sendP2PMessage: (text: string, msgId: string) => Promise<'delivered' | 'pending' | false>;
-  sendP2PFile: (fileData: Blob | string, fileName: string, fileMime: string, msgId: string, mediaId?: string) => Promise<boolean>;
+  /** `sentAt` — the message's `at`; it travels as the send time (`message-time.ts`). */
+  sendP2PMessage: (text: string, msgId: string, sentAt?: number) => Promise<'delivered' | 'pending' | false>;
+  sendP2PFile: (fileData: Blob | string, fileName: string, fileMime: string, msgId: string, mediaId?: string, sentAt?: number) => Promise<boolean>;
   sendP2PEdit: (msgId: string, newText: string) => Promise<boolean>;
   sendP2PDelete: (msgId: string) => Promise<boolean>;
   /** „Für beide löschen": sendet ein chat_clear-Signal oder queued bei Offline */
@@ -1042,10 +1044,13 @@ export default function ChatScreen({
 
   // ── Kamera-Capture ──────────────────────────────────────────────────────────
   const [showCamera, setShowCamera] = useState(false);
+  // The refusal when the camera does not open; stays until the next try (0.1.56).
+  const [cameraError, setCameraError] = useState<string | null>(null);
   const cameraVideoRef = useRef<HTMLVideoElement>(null);
   const cameraStreamRef = useRef<MediaStream | null>(null);
 
   const openCamera = useCallback(async () => {
+    setCameraError(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
@@ -1055,9 +1060,9 @@ export default function ChatScreen({
       // 571 sensors-Sonde: Kamera an (Foto im Chat).
       logDiag('sensors', 'camera on (photo)');
     } catch {
-      alert('Kamera konnte nicht geöffnet werden.');
+      setCameraError(t('chat.camera.openFailed'));
     }
-  }, []);
+  }, [t]);
 
   const closeCamera = useCallback(() => {
     const had = !!cameraStreamRef.current;
@@ -1088,14 +1093,16 @@ export default function ChatScreen({
 
     const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
     const base64 = dataUrl.split(',')[1];
-    const msgId = Date.now().toString();
-    const ts = clockStamp();
+    const sentAt = Date.now();
+    const msgId = sentAt.toString();
+    const ts = clockStamp(sentAt);
 
     const newMsg: Message = {
       id: msgId,
       text: 'Foto',
       sender: 'me',
       timestamp: ts,
+      at: sentAt,
       status: 'sent',
       type: 'image',
       fileData: dataUrl,
@@ -1109,7 +1116,7 @@ export default function ChatScreen({
     appendOwnMessage(storedMsg); // 896: sofort persistent, nicht erst im Effekt
     onLastMessageRef.current?.('Bild');
 
-    const sent = await sendP2PFile(base64, `foto_${msgId}.jpg`, 'image/jpeg', msgId);
+    const sent = await sendP2PFile(base64, `foto_${msgId}.jpg`, 'image/jpeg', msgId, undefined, sentAt);
     setMessages((prev) => prev.map((m) => m.id === msgId ? { ...m, status: sent ? m.status : 'pending' } : m));
   }, [closeCamera, sendP2PFile, appendOwnMessage]);
 
@@ -1216,16 +1223,19 @@ export default function ChatScreen({
     // Meldung zeigen. Fehlername in Klammern hilft bei der Diagnose.
     cm.onError((err, phase) => {
       const name = (err as { name?: string } | null)?.name ?? '';
-      const reason =
+      // Read through the global i18n so the effect stays bound to `[cm]`
+      // and still speaks the language that is set when the error comes.
+      const reason = i18n.t(
         name === 'NotAllowedError'
-          ? 'Mikrofon oder Kamera wurde nicht freigegeben.'
+          ? 'chat.call.errMediaDenied'
           : name === 'NotReadableError'
-            ? 'Mikrofon oder Kamera ist gerade von einer anderen App belegt.'
+            ? 'chat.call.errMediaBusy'
             : name === 'NotFoundError'
-              ? 'Kein Mikrofon oder keine Kamera gefunden.'
+              ? 'chat.call.errMediaMissing'
               : phase === 'accept'
-                ? 'Anruf konnte nicht angenommen werden.'
-                : 'Anruf konnte nicht aufgebaut werden.';
+                ? 'chat.call.errAcceptFailed'
+                : 'chat.call.errSetupFailed',
+      );
       // Der Anruf-Aufbau ist eine eigene Handlung — die Absage gehört an ihren
       // Ort und bleibt dort stehen (0.1.56). `setCallError` ist stabil, der
       // Effekt bleibt darum an `[cm]` gebunden.
@@ -2164,7 +2174,7 @@ export default function ChatScreen({
       appendOwnMessage(newMessage); // 896: sofort persistent, nicht erst im Effekt
       onLastMessageRef.current?.(inputText);
 
-      const result = await sendP2PMessage(inputText, newMessage.id);
+      const result = await sendP2PMessage(inputText, newMessage.id, sentAt);
       // 802 (4.77): kein optimistisches 'delivered' mehr — send()==true beweist keine
       // Zustellung. Nur bei Warten auf 'pending' setzen; auf 'delivered' schaltet erst
       // die Empfangs-Quittung (onDeliveryAck → registerStatusHandler unten).
@@ -2249,7 +2259,7 @@ export default function ChatScreen({
     // Gestückelt über P2P senden. `mediaId` reicht der Wiederhol-Queue als
     // Verweis — die Bytes liegen schon im Medien-Speicher und werden nicht je
     // Ziel-Gerät ein weiteres Mal abgelegt.
-    const sent = await sendP2PFile(file, file.name, file.type, msgId, storedMsg.mediaId);
+    const sent = await sendP2PFile(file, file.name, file.type, msgId, storedMsg.mediaId, sentAt);
     setMessages((prev) => prev.map((m) => m.id === msgId ? { ...m, status: sent ? m.status : 'pending' } : m));
   };
 
@@ -2298,7 +2308,7 @@ export default function ChatScreen({
           appendOwnMessage(storedMsg); // 896: sofort persistent, nicht erst im Effekt
           onLastMessageRef.current?.('Sprachnachricht');
 
-          const sent = await sendP2PFile(base64, 'voice.webm', mimeType, msgId);
+          const sent = await sendP2PFile(base64, 'voice.webm', mimeType, msgId, undefined, sentAt);
           setMessages((prev) => prev.map((m) => m.id === msgId ? { ...m, status: sent ? m.status : 'pending' } : m));
         };
         reader.readAsDataURL(blob);
@@ -3057,7 +3067,7 @@ export default function ChatScreen({
               transition={{ duration: 0.15 }}
               className="absolute bottom-20 start-2 end-2 z-30 flex justify-center"
             >
-              <Suspense fallback={<div className="h-80 w-full max-w-sm rounded-2xl bg-slate-800/90" aria-hidden="true" />}>
+              <Suspense fallback={<div className="h-80 w-full max-w-sm rounded-2xl bg-surface" aria-hidden="true" />}>
                 <EmojiPicker onEmojiSelect={insertEmoji} />
               </Suspense>
             </motion.div>
@@ -3097,7 +3107,7 @@ export default function ChatScreen({
           ) : (
             /* ── Normales Eingabefeld ─────────────────────────────────────── */
             <>
-              <PlusIconWrapper onPickFile={() => fileInputRef.current?.click()} onCamera={openCamera} />
+              <PlusIconWrapper onPickFile={() => fileInputRef.current?.click()} onCamera={openCamera} describedBy={cameraError ? 'chat-camera-error' : undefined} />
 
               {/* Mehrzeilige Form des Eingabefelds (0.1.37) mit dem Emoji-Knopf
                   im Slot `buttons` — er bleibt, wo er war (am Anfang der Hülle).
@@ -3148,6 +3158,8 @@ export default function ChatScreen({
             </>
           )}
         </div>
+        {/* Under the attach button that opened the camera; always rendered (0.1.64). */}
+        <InlineError id="chat-camera-error" className="px-3 pb-2">{cameraError}</InlineError>
         </>
         )}
       </div>
@@ -3352,7 +3364,7 @@ export default function ChatScreen({
  * verschwinden). Ohne Kacheln trägt die Zeile ein nacktes Icon und die normale
  * Akzent-Auswahl greift — ein Look statt zweier.
  */
-function PlusIconWrapper({ onPickFile, onCamera }: { onPickFile?: () => void; onCamera?: () => void }) {
+function PlusIconWrapper({ onPickFile, onCamera, describedBy }: { onPickFile?: () => void; onCamera?: () => void; describedBy?: string }) {
   const { t } = useTranslation();
   return (
     <AppMenu
@@ -3365,6 +3377,7 @@ function PlusIconWrapper({ onPickFile, onCamera }: { onPickFile?: () => void; on
           variant="secondary"
           size="icon"
           aria-label={t('chat.attach.label')}
+          aria-describedby={describedBy}
           className="shrink-0"
         >
           <Plus size={20} aria-hidden="true" />

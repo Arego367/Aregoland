@@ -1579,6 +1579,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // bestätigt. Die Adresse darüber ändert sich zwar, aber ein Fremd-Token sieht
   // aus wie das vorige — ohne dieses Zeichen bliebe der Tipp ohne Antwort.
   const [caldavRegenerated, setCaldavRegenerated] = useState(false);
+  // The open "really?" question for the calendar feed address.
+  const [caldavAsk, setCaldavAsk] = useState<'regenerate' | 'disable' | null>(null);
+  // The feature whose switch-off waits for the "really?" answer.
+  const [featureOffAsk, setFeatureOffAsk] = useState<keyof SpaceFeatures | null>(null);
   // ── 1617 Schritt D: Gründer-Übertragung beantragen ──────────────────────
   // Der Stand kommt vom Server und wird nirgends lokal gespiegelt: es gibt genau
   // eine Wahrheit darüber, ob eine Übertragung läuft, und das ist seine Zeile.
@@ -14284,10 +14288,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     const showRoles = canSeeSection("roles");
                     if (!canToggleFeatures && !showChats && !showRoles) return null;
                     const features = selectedSpace.features ?? ALL_FEATURES_ON;
-                    const handleToggle = (key: keyof SpaceFeatures) => {
+                    const handleToggle = (key: keyof SpaceFeatures, confirmed = false) => {
                       const next = !features[key];
-                      if (!next && featureHasContent(selectedSpace, key)) {
-                        if (!window.confirm(t('spaces.featuresSection_confirmBody'))) return;
+                      if (!next && !confirmed && featureHasContent(selectedSpace, key)) {
+                        setFeatureOffAsk(key);
+                        return;
                       }
                       saveSettings({ ...selectedSpace, features: { ...features, [key]: next } });
                     };
@@ -14338,6 +14343,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 </div>
                               </div>
                             ))}
+                            {/* Ausschalten blendet Inhalte aus — vorher gefragt. */}
+                            <ConfirmDialog
+                              open={featureOffAsk !== null}
+                              onOpenChange={(o) => { if (!o) setFeatureOffAsk(null); }}
+                              title={featureOffAsk ? t('spaces.featuresSection_confirmTitle', { feature: t(`spaces.feature_${featureOffAsk}_label`) }) : ''}
+                              description={t('spaces.featuresSection_confirmBody')}
+                              confirmLabel={t('spaces.featuresSection_confirmOff')}
+                              cancelLabel={t('common.cancel')}
+                              onConfirm={() => {
+                                const key = featureOffAsk;
+                                setFeatureOffAsk(null);
+                                if (key && features[key]) handleToggle(key, true);
+                              }}
+                            />
                           </SettingsSection>
                           </div>
 
@@ -15342,9 +15361,27 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           </Button>
                           <Button
                             disabled={caldavLoading || !identity}
-                            onClick={async () => {
+                            onClick={() => { if (identity) setCaldavAsk('regenerate'); }}
+                            variant="soft"
+                            tone="warning"
+                            size="sm"
+                            className="flex-1 text-[12px]"
+                          >
+                            {caldavRegenerated ? <Check size={14} aria-hidden="true" /> : <RotateCcw size={14} aria-hidden="true" />}
+                            {caldavRegenerated ? t('spaces.caldavFeedRegenerated') : t('spaces.caldavFeedRegenerate')}
+                          </Button>
+                          {/* Die alte Adresse hört auf zu gehen — vorher gefragt. */}
+                          <ConfirmDialog
+                            open={caldavAsk === 'regenerate'}
+                            onOpenChange={(o) => { if (!o) setCaldavAsk(null); }}
+                            title={t('spaces.caldavFeedRegenerate')}
+                            description={t('spaces.caldavFeedRegenerateConfirm')}
+                            confirmLabel={t('spaces.caldavFeedRegenerate')}
+                            cancelLabel={t('common.cancel')}
+                            variant="destructive"
+                            onConfirm={async () => {
+                              setCaldavAsk(null);
                               if (!identity) return;
-                              if (!window.confirm(t('spaces.caldavFeedRegenerateConfirm'))) return;
                               setCaldavError(null);
                               setCaldavLoading(true);
                               const token = await enableCaldavToken(selectedSpace.id, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }, true);
@@ -15359,20 +15396,32 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 setCaldavError(t('spaces.caldavFeedError'));
                               }
                             }}
-                            variant="soft"
-                            tone="warning"
-                            size="sm"
-                            className="flex-1 text-[12px]"
-                          >
-                            {caldavRegenerated ? <Check size={14} aria-hidden="true" /> : <RotateCcw size={14} aria-hidden="true" />}
-                            {caldavRegenerated ? t('spaces.caldavFeedRegenerated') : t('spaces.caldavFeedRegenerate')}
-                          </Button>
+                          />
                         </div>
                         <Button
                           disabled={caldavLoading || !identity}
-                          onClick={async () => {
+                          onClick={() => { if (identity) setCaldavAsk('disable'); }}
+                          aria-describedby={caldavError ? "caldav-absage-on" : undefined}
+                          variant="soft"
+                          tone="danger"
+                          size="sm"
+                          block
+                          className="text-[12px]"
+                        >
+                          {t('spaces.caldavFeedDisable')}
+                        </Button>
+                        {/* Abschalten leert fremde Abos — vorher gefragt. */}
+                        <ConfirmDialog
+                          open={caldavAsk === 'disable'}
+                          onOpenChange={(o) => { if (!o) setCaldavAsk(null); }}
+                          title={t('spaces.caldavFeedDisable')}
+                          description={t('spaces.caldavFeedDisableConfirm')}
+                          confirmLabel={t('spaces.caldavFeedDisable')}
+                          cancelLabel={t('common.cancel')}
+                          variant="destructive"
+                          onConfirm={async () => {
+                            setCaldavAsk(null);
                             if (!identity) return;
-                            if (!window.confirm(t('spaces.caldavFeedDisableConfirm'))) return;
                             setCaldavError(null);
                             setCaldavLoading(true);
                             const ok = await disableCaldavToken(selectedSpace.id, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
@@ -15390,15 +15439,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               setCaldavError(t('spaces.caldavFeedError'));
                             }
                           }}
-                          aria-describedby={caldavError ? "caldav-absage-on" : undefined}
-                          variant="soft"
-                          tone="danger"
-                          size="sm"
-                          block
-                          className="text-[12px]"
-                        >
-                          {t('spaces.caldavFeedDisable')}
-                        </Button>
+                        />
                         {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
                         <InlineError id="caldav-absage-on">{caldavError}</InlineError>
                       </div>

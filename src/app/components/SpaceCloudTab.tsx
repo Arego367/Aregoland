@@ -33,6 +33,7 @@ import {
   DialogTitle,
   DialogDescription,
   DialogClose,
+  ConfirmDialog,
 } from '@/app/components/ui/AppDialog';
 import AppMenu, { AppMenuDotsButton, type AppMenuAction } from './AppMenu';
 import { FLUSH_EDGE, SCREEN_EDGE } from './AppHeader';
@@ -898,7 +899,6 @@ export default function SpaceCloudTab({
 
   const handleRestoreSpaceVersion = useCallback(async (versionId: string) => {
     if (!signingKey || !versionsTarget || !canWrite) return;
-    if (!window.confirm(t('cloud.versions.confirmRestore'))) return;
     setVersionsBusy(true);
     setVersionsError(null);
     try {
@@ -911,11 +911,10 @@ export default function SpaceCloudTab({
     } finally {
       setVersionsBusy(false);
     }
-  }, [signingKey, actorDeviceId, spaceId, versionsTarget, canWrite, t, refreshSpaceVersions, reload, loadManageGrant]);
+  }, [signingKey, actorDeviceId, spaceId, versionsTarget, canWrite, refreshSpaceVersions, reload, loadManageGrant]);
 
   const handleDeleteSpaceVersion = useCallback(async (versionId: string) => {
     if (!signingKey || !versionsTarget || !canWrite) return;
-    if (!window.confirm(t('cloud.versions.confirmDelete'))) return;
     setVersionsBusy(true);
     setVersionsError(null);
     try {
@@ -926,7 +925,7 @@ export default function SpaceCloudTab({
     } finally {
       setVersionsBusy(false);
     }
-  }, [signingKey, actorDeviceId, spaceId, versionsTarget, canWrite, t, refreshSpaceVersions, loadManageGrant]);
+  }, [signingKey, actorDeviceId, spaceId, versionsTarget, canWrite, refreshSpaceVersions, loadManageGrant]);
 
   const handleChangeSpaceRetention = useCallback(async (mode: SpaceRetentionMode | null, value: number | null) => {
     if (!signingKey || !versionsTarget || !canWrite) return;
@@ -1301,13 +1300,19 @@ export default function SpaceCloudTab({
     }
   }, [signingKey, delegationRoles, spaceMembers, spaceId, actorDeviceId, t]);
 
-  const handleDelete = useCallback(async (entry: ListEntry) => {
+  // The open "really delete?" question; the handlers below run for real only
+  // with `confirmed`, which only the dialog passes.
+  const [deleteAsk, setDeleteAsk] = useState<
+    | { kind: 'purge'; file: SpaceCloudFile }
+    | { kind: 'emptyTrash' }
+    | { kind: 'delete'; entry: ListEntry }
+    | null
+  >(null);
+
+  const handleDelete = useCallback(async (entry: ListEntry, confirmed = false) => {
     if (!signingKey) return;
     if (!canDeleteEntry(entry)) return;
-    const label = entry.kind === 'folder'
-      ? t('spaceCloud.confirmDeleteFolder', { name: entry.name })
-      : t('spaceCloud.confirmDeleteFile', { name: entry.name });
-    if (!window.confirm(label)) return;
+    if (!confirmed) { setDeleteAsk({ kind: 'delete', entry }); return; }
     setBusy(`delete-${entry.id}`);
     try {
       const grant = await loadManageGrant();
@@ -1323,7 +1328,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [signingKey, actorDeviceId, spaceId, reload, t, canDeleteEntry, loadManageGrant]);
+  }, [signingKey, actorDeviceId, spaceId, reload, canDeleteEntry, loadManageGrant]);
 
   // ── 1242: Papierkorb-Aktionen ───────────────────────────────────────────
   const reloadTrash = useCallback(async () => {
@@ -1360,9 +1365,9 @@ export default function SpaceCloudTab({
     }
   }, [signingKey, actorDeviceId, spaceId, reloadTrash, t, loadManageGrant]);
 
-  const handleSpacePurge = useCallback(async (file: SpaceCloudFile) => {
+  const handleSpacePurge = useCallback(async (file: SpaceCloudFile, confirmed = false) => {
     if (!signingKey) return;
-    if (!window.confirm(t('spaceCloud.trash.confirmPurge', { name: file.name }))) return;
+    if (!confirmed) { setDeleteAsk({ kind: 'purge', file }); return; }
     setBusy(`purge-${file.id}`);
     try {
       await purgeSpaceFile(signingKey, actorDeviceId, spaceId, file.id, await loadManageGrant());
@@ -1374,9 +1379,9 @@ export default function SpaceCloudTab({
     }
   }, [signingKey, actorDeviceId, spaceId, reloadTrash, t, loadManageGrant]);
 
-  const handleSpaceEmptyTrash = useCallback(async () => {
+  const handleSpaceEmptyTrash = useCallback(async (confirmed = false) => {
     if (!signingKey) return;
-    if (!window.confirm(t('spaceCloud.trash.confirmEmptyAll'))) return;
+    if (!confirmed) { setDeleteAsk({ kind: 'emptyTrash' }); return; }
     setBusy('empty-trash');
     try {
       const result = await emptySpaceTrash(signingKey, actorDeviceId, spaceId, await loadManageGrant());
@@ -2373,6 +2378,34 @@ export default function SpaceCloudTab({
               </DialogClose>
             </div>
           </CenteredDialog>
+
+      {/* Löschen / endgültig löschen / Papierkorb leeren — die Rückfrage. */}
+      <ConfirmDialog
+        open={deleteAsk !== null}
+        onOpenChange={(o) => { if (!o) setDeleteAsk(null); }}
+        title={deleteAsk?.kind === 'purge' ? t('spaceCloud.trash.purge')
+          : deleteAsk?.kind === 'emptyTrash' ? t('spaceCloud.trash.emptyAll')
+          : t('spaceCloud.delete')}
+        description={deleteAsk?.kind === 'purge' ? t('spaceCloud.trash.confirmPurge', { name: deleteAsk.file.name })
+          : deleteAsk?.kind === 'emptyTrash' ? t('spaceCloud.trash.confirmEmptyAll')
+          : deleteAsk?.kind === 'delete'
+            ? (deleteAsk.entry.kind === 'folder'
+              ? t('spaceCloud.confirmDeleteFolder', { name: deleteAsk.entry.name })
+              : t('spaceCloud.confirmDeleteFile', { name: deleteAsk.entry.name }))
+            : null}
+        confirmLabel={deleteAsk?.kind === 'purge' ? t('spaceCloud.trash.purge')
+          : deleteAsk?.kind === 'emptyTrash' ? t('spaceCloud.trash.emptyAll')
+          : t('spaceCloud.delete')}
+        cancelLabel={t('common.cancel')}
+        variant="destructive"
+        onConfirm={() => {
+          const ask = deleteAsk;
+          setDeleteAsk(null);
+          if (ask?.kind === 'purge') void handleSpacePurge(ask.file, true);
+          else if (ask?.kind === 'emptyTrash') void handleSpaceEmptyTrash(true);
+          else if (ask?.kind === 'delete') void handleDelete(ask.entry, true);
+        }}
+      />
 
       {/* 1243 (Card 10.17): Versionen-Sheet pro Datei. */}
       <input

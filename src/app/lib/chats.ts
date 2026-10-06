@@ -142,7 +142,14 @@ function pairRoomWith(id: string): string | null {
   return me ? [me, id].sort().join(":") : null;
 }
 
-export function updateChatLastMessage(id: string, text: string): void {
+/**
+ * `at` — the moment the newest message stands for (its stored `at`: a contact's
+ * send time, clamped by `message-time.ts`). The row shows that time instead of
+ * the arrival, and sorts by it; it never moves back behind the row's own last
+ * moment, so a late message cannot push its chat below where it stood. Without
+ * `at` the row takes this device's now, as before.
+ */
+export function updateChatLastMessage(id: string, text: string, at?: number): void {
   const all = loadPersistedChats();
   let idx = all.findIndex((c) => c.id === id);
   if (idx < 0) {
@@ -153,12 +160,14 @@ export function updateChatLastMessage(id: string, text: string): void {
     all.push(neu);
     idx = all.length - 1;
   }
-  const now = new Date();
+  const shown = typeof at === "number" && Number.isFinite(at) && at > 0
+    ? Math.max(at, all[idx].sortKey || 0)
+    : Date.now();
   const updated: PersistedChat = {
     ...all[idx],
     lastMessage: text,
-    time: clockStamp(now),
-    sortKey: now.getTime(),
+    time: clockStamp(shown),
+    sortKey: shown,
   };
   all.splice(idx, 1);
   all.unshift(updated);
@@ -1358,6 +1367,13 @@ export interface PendingFile {
    * senden" sie braucht.
    */
   triesUntil?: number;
+  /**
+   * When the file was first sent (ms epoch) — every resend puts this on the
+   * file head (`at` on `file_start`/`group_file_start`), so the receiver shows
+   * when it was sent. Missing on entries parked before the field existed: they
+   * go out without it and show their arrival.
+   */
+  sentAt?: number;
 }
 
 // Per-Room-Serialisierung der Datei-Queue-Mutationen (454cb): savePendingFile und

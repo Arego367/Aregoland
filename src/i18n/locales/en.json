@@ -790,7 +790,12 @@
     "call": {
       "errLocked": "Calling does not work here right now — this chat is locked.",
       "errRejected": "The other person declined the call.",
-      "errUnreachable": "We could not reach the other side's device. It is not your fault — try again in a moment."
+      "errUnreachable": "We could not reach the other side's device. It is not your fault — try again in a moment.",
+      "errMediaDenied": "Microphone or camera access was not allowed.",
+      "errMediaBusy": "Microphone or camera is being used by another app right now.",
+      "errMediaMissing": "No microphone or camera found.",
+      "errAcceptFailed": "The call could not be answered.",
+      "errSetupFailed": "The call could not be set up."
     },
     "clearedByPeer": "The chat history was deleted by the other side.",
     "restore": {

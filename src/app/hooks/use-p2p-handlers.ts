@@ -676,7 +676,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         const lastMessageText = msg.type === 'task_discussion_marker' && msg.relatedTaskTitle
           ? `📋 ${msg.relatedTaskTitle}: ${msg.text}`
           : msg.text;
-        updateChatLastMessage(chatId, lastMessageText);
+        // The row shows the message's own time (`at`), not the arrival.
+        updateChatLastMessage(chatId, lastMessageText, stored.at);
         setChatListVersion((v) => v + 1);
         if (!isOpen) {
           incrementChatUnread(chatId);
@@ -1456,6 +1457,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                   perMemberRoomIds: [{ deviceId: flushPeerId, room: raum }],
                   groupMeta: groupWireMeta(item.groupId!),
                   members,
+                  sentAt: item.sentAt, // the ORIGINAL send moment, as for 1:1
                 }))[0]?.delivered === true,
               );
               // 2148b: the door's own spacing said not yet — the packet throttle above
@@ -1608,6 +1610,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                   perMemberRoomIds: [{ deviceId: filePeerId, room: raum }],
                   groupMeta: groupWireMeta(f.groupId!),
                   members,
+                  sentAt: f.sentAt, // the ORIGINAL send moment, on the file head
                 }))[0]?.delivered === true,
               );
               // 2148b: the door's own spacing said not yet — the packet throttle above
@@ -1664,7 +1667,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             const fileClearedBy = clearedByFor('file', manager.peerSupportsDelivery(roomId));
             const ok = await resendFromQueue(
               { kind: 'file', roomId, receipt: fileClearedBy === 'ack' ? f.msgId : null, unackedBefore: f.attempts ?? 0, via: 'queue' },
-              (raum) => manager.sendFile(raum, source, f.fileName, f.fileMime, f.msgId),
+              (raum) => manager.sendFile(raum, source, f.fileName, f.fileMime, f.msgId, f.sentAt),
             );
             // 2148b: the door's own spacing said not yet — the packet throttle above
             // was set a moment before the door's record; skip it, as the throttle would.
@@ -3275,11 +3278,16 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         }
         return receiptFromHistory(groupRoomId, alreadyInGroup.id); // 1844/2013: die Kennung liegt hier
       }
+      // The time it shows: the sender's send time, clamped as in the 1:1
+      // receive — never after this device's now, never before the circle's
+      // previous message (`message-time.ts`); without one, the arrival.
+      const shownAt = clampSentAt(msg.sentAt, Date.now(), lastShownAt(loadHistory(groupRoomId)));
       const stored: StoredMessage = await externalizeMedia({
         id: msgId,
         text: msg.text,
         sender: 'them',
-        timestamp: msg.timestamp,
+        timestamp: msg.sentAt !== undefined ? clockStamp(shownAt) : msg.timestamp,
+        at: shownAt,
         status: 'delivered',
         type: (msg.type as StoredMessage['type']) ?? 'text',
         fileData: msg.fileData,
@@ -3450,7 +3458,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // wieder, darum blieb ein geschlossener Gruppen-Chat ohne Ungelesen-Punkt.
       // updateChatLastMessage fasst den Zähler nun nicht mehr an (s. chats.ts),
       // die Reihenfolge ist damit unkritisch.
-      updateChatLastMessage(groupRoomId, `${senderLabel}: ${msg.text}`);
+      updateChatLastMessage(groupRoomId, `${senderLabel}: ${msg.text}`, stored.at);
       setChatListVersion((v) => v + 1);
       // 1844/2013: das Urteil des Verlaufs aus dem Zweig oben, nicht die Annahme,
       // der Schreibaufruf habe geklappt.
@@ -4374,7 +4382,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!source) return 'gone';
       const ok = await resendFromQueue(
         { kind: 'file', roomId, receipt: f.msgId, unackedBefore: null, via: 'delta' },
-        (raum) => manager.sendFile(raum, source, f.fileName, f.fileMime, f.msgId),
+        (raum) => manager.sendFile(raum, source, f.fileName, f.fileMime, f.msgId, f.sentAt),
       );
       return ok ? 'sent' : 'failed';
     });

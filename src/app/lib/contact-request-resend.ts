@@ -18,10 +18,13 @@
  * schedule, so it can be run with a fake clock.
  *
  * Rate: the server takes at most 10 `/contact-request` per minute and sender
- * and answers more with 429 — which `reconcileOutbox` reads as a refusal and
- * drops the request. The schedule therefore sends at most
+ * and answers more with 429 (`/sym-pairing` and `/contact-share` each have their
+ * own limiter of the same size). A 429 leaves the request queued for the next
+ * try, but a refused post is a wasted one. The schedule therefore sends at most
  * {@link CONTACT_REQUEST_RESEND_MAX_PER_MIN} per minute, counting every post of
- * this device in that minute (own sends, the connect drain), not only its own.
+ * this device in that minute (own sends, the connect drain), not only its own;
+ * the connect drain holds itself to the same count per endpoint
+ * ({@link postBudget}, {@link postSlotFreesAt}).
  */
 
 /** Gaps between two resends of the same request: 30 s, 1 min, 2 min, 5 min,
@@ -34,6 +37,23 @@ export const CONTACT_REQUEST_RESEND_JITTER = 0.2;
  *  included. Well below the server's 10. */
 export const CONTACT_REQUEST_RESEND_MAX_PER_MIN = 4;
 const MINUTE_MS = 60_000;
+
+function postsInWindow(recentPosts: readonly number[], now: number): number[] {
+  return recentPosts.filter((t) => t > now - MINUTE_MS && t <= now).sort((a, b) => a - b);
+}
+
+/** How many more posts the rolling minute allows at `now`. */
+export function postBudget(recentPosts: readonly number[], now: number): number {
+  return Math.max(0, CONTACT_REQUEST_RESEND_MAX_PER_MIN - postsInWindow(recentPosts, now).length);
+}
+
+/** When the next post is allowed again: `now` if the minute still has room,
+ *  else the moment the oldest post that fills it leaves the window. */
+export function postSlotFreesAt(recentPosts: readonly number[], now: number): number {
+  const posts = postsInWindow(recentPosts, now);
+  if (posts.length < CONTACT_REQUEST_RESEND_MAX_PER_MIN) return now;
+  return posts[posts.length - CONTACT_REQUEST_RESEND_MAX_PER_MIN] + MINUTE_MS;
+}
 
 /** Where one request stands in the schedule. `attempt` counts the resends done
  *  since the timer started (the connect drain is attempt 0). */
@@ -81,8 +101,8 @@ export function planContactRequestResends(
   for (const id of new Set(pending)) {
     next.set(id, track.get(id) ?? { attempt: 0, nextAt: now + contactRequestResendDelay(0, rand()) });
   }
-  const inWindow = recentPosts.filter((t) => t > now - MINUTE_MS && t <= now).sort((a, b) => a - b);
-  let budget = Math.max(0, CONTACT_REQUEST_RESEND_MAX_PER_MIN - inWindow.length);
+  const inWindow = postsInWindow(recentPosts, now);
+  let budget = postBudget(inWindow, now);
   const ready = [...next.entries()].filter(([, t]) => t.nextAt <= now).sort((a, b) => a[1].nextAt - b[1].nextAt);
   const due: string[] = [];
   for (const [id, t] of ready) {
@@ -97,9 +117,7 @@ export function planContactRequestResends(
   if (wakeAt !== null && due.length < ready.length) {
     // Held back by the rate: wake when the oldest post in the window has left
     // it (the posts of this tick count from now).
-    const posts = [...inWindow, ...due.map(() => now)].sort((a, b) => a - b);
-    const frees = posts.length ? posts[posts.length - CONTACT_REQUEST_RESEND_MAX_PER_MIN] ?? posts[0] : now;
-    wakeAt = Math.max(now + 1000, frees + MINUTE_MS);
+    wakeAt = Math.max(now + 1000, postSlotFreesAt([...inWindow, ...due.map(() => now)], now));
   }
   return { due, track: next, wakeAt };
 }

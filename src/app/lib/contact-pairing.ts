@@ -22,7 +22,9 @@
  * Public-Key, sodass niemand sich mit fremder Arego-ID einschleusen kann.
  *
  * Lieferung über HTTP mit 3× Retry und exponentiellem Backoff; 202 vom Server.
- * 4xx werden ohne Retry verworfen (eigener Fehler, Retry zwecklos).
+ * 4xx werden ohne Retry verworfen (eigener Fehler, Retry zwecklos) — außer 429:
+ * the server's rate (10 per minute and sender, per endpoint) was full; the job
+ * stays queued and the next drain/resend tries again.
  *
  * 1377f: `delivered` im 202 ist nur noch dann eine Auskunft, wenn der Server
  * für dieses Paar einen Grund kennt (Verzeichnis, gemeinsames Haus, Kontakt im
@@ -54,7 +56,12 @@ import {
   CONTACT_OUTBOX_WAKE_GAP_MS,
   CONTACT_OUTBOX_CHANGED,
 } from "@/app/lib/contact-outbox";
-import { type ResendTrack, planContactRequestResends } from "@/app/lib/contact-request-resend";
+import {
+  type ResendTrack,
+  planContactRequestResends,
+  postBudget,
+  postSlotFreesAt,
+} from "@/app/lib/contact-request-resend";
 import { isAccountUnverified, isContactVerwalterApproved } from "@/app/lib/child-lock";
 import type { LocalSignalBundle } from "@/app/lib/signal/key-manager";
 import { noteAskedContact, pairingProof, redeemedPairingKeyFor } from "@/app/lib/pairing-offers";
@@ -265,7 +272,7 @@ async function deliverShare(
         timestamp,
         ...(spaceId ? { space_id: spaceId } : {}),
       });
-      return await postWithRetry(url, body);
+      return await postCounted(kind, url, body);
     } catch {
       // Verschlüsselung fehlgeschlagen. Bei Seal-Pflicht (Kontakt-Anfrage) NICHT
       // im Klartext senden — Auftrag offen lassen, später erneut versuchen.
@@ -281,7 +288,7 @@ async function deliverShare(
   // eingewilligte Zustellung nicht still scheitert. Der Anzeige-Name reist dann
   // (wie bisher) im Payload-Klartext.
   const body = JSON.stringify({ payload: encodePayload(full), signature, timestamp });
-  return postWithRetry(url, body);
+  return postCounted(kind, url, body);
 }
 
 /** Anzeigename eines Ziels aus den lokalen Kontakten (nur für die Hinweis-Karte
@@ -303,10 +310,17 @@ function resolveTargetName(targetDeviceId: string): string | undefined {
  *    verloren gewesen, sobald das Ziel offline war (P16). Abgeschlossen wird er
  *    jetzt vom Ziel selbst (`onPairingAnswered`, `onPairPeerPresent`).
  *  - 4xx (z.B. `requests_disabled`) → Anfrage abgelehnt → keinen Auftrag halten.
+ *  - 429 (`rate_limit`) is no refusal: the server's minute was full. A queued
+ *    job stays exactly as it is (deadline, marks); a new one is queued, so the
+ *    next drain/resend sends it.
  *  - Netz-Fehler (status 0) → einreihen, damit der nächste Versuch (Presence)
  *    den Auftrag wieder rausschickt.
  *  Ohne Identität wird nicht eingereiht (der Aufrufer guardet das ohnehin). */
 function reconcileOutbox(result: PostResult, item: ContactOutboxItem): void {
+  if (result.status === 429) {
+    if (!getContactOutboxForTarget(item.targetDeviceId).some((i) => i.kind === item.kind)) addContactOutbox(item);
+    return;
+  }
   if (result.status >= 400 && result.status < 500) {
     removeContactOutbox(item.kind, item.targetDeviceId);
     return;
@@ -363,8 +377,9 @@ async function retrySymPairingDelivery(
       removeContactOutbox("sym-pairing", targetDeviceId);
       return;
     }
+    if (result.status === 429) return; // rate full: the job stays for the drain
     if (result.status >= 400 && result.status < 500) {
-      // Server lehnt ab (z.B. rate_limit / invalid) — Wiederholen zwecklos.
+      // Server lehnt ab (z.B. invalid) — Wiederholen zwecklos.
       removeContactOutbox("sym-pairing", targetDeviceId);
       return;
     }
@@ -477,7 +492,6 @@ export async function sendContactRequest(
     // ist und sein Schlüssel gelernt wurde) — für den Nutzer „Anfrage gesendet".
     return { ok: true };
   }
-  noteContactRequestPost();
   const r = await deliverShare("contact-request", identity, targetDeviceId, recipientPublicKeyJwk, true, spaceId);
   // 371c: KEIN Pubkey in der Outbox speichern — beim Wiederholen wird der live
   // gelernte Schlüssel frisch gelesen (er kann inzwischen da sein).
@@ -606,7 +620,7 @@ export async function sendContactShare(
         signature,
         timestamp,
       });
-      const result = await postWithRetry(url, body);
+      const result = await postCounted("contact-share", url, body);
       reconcileOutbox(result, outboxItem);
       return result.ok;
     } catch {
@@ -627,7 +641,7 @@ export async function sendContactShare(
     signature,
     timestamp,
   });
-  const result = await postWithRetry(url, body);
+  const result = await postCounted("contact-share", url, body);
   reconcileOutbox(result, outboxItem);
   return result.ok;
 }
@@ -722,19 +736,75 @@ export function flushContactOutbox(identity: UserIdentity | null, now = Date.now
     (i) => (i.kind === "contact-request" && !touch)
       || !(typeof i.ohneAuskunftAt === "number" && now - i.ohneAuskunftAt < CONTACT_OUTBOX_WAKE_GAP_MS),
   );
+  clearHeldDrain();
   if (items.length === 0) return;
-  void (async () => {
-    for (const item of items) await redeliverOutboxItem(identity, item);
-  })();
+  void drainCapped(identity, items);
 }
 
-/** Times of this device's `/contact-request` posts in the last minute — the
- *  timed resend counts them against the server's rate (`contact-request-resend.ts`). */
-const contactRequestPosts: number[] = [];
+/**
+ * The drain sends at most as many posts per endpoint as the rolling minute
+ * allows (`postBudget`, the count the timed resend uses) — the server answers
+ * more than 10 per minute and sender with 429. What does not fit is held: a
+ * contact request of a software-key account goes with the timed resend; the
+ * rest goes again here once the minute has room. A touch account keeps its rest
+ * for its next own connect — a timer must never ask for a fingerprint (456).
+ * The held rest ends with the session (`stopContactRequestResends`) and is
+ * replaced by the next drain.
+ */
+async function drainCapped(identity: UserIdentity, items: readonly ContactOutboxItem[]): Promise<void> {
+  const held: ContactOutboxItem[] = [];
+  for (const item of items) {
+    if (postBudget(pairingPosts[item.kind], Date.now()) <= 0) {
+      held.push(item);
+      continue;
+    }
+    await redeliverOutboxItem(identity, item);
+  }
+  if (requiresTouchToSign(identity)) return;
+  const rest = held.filter((i) => i.kind !== "contact-request");
+  if (rest.length === 0) return;
+  const now = Date.now();
+  const at = Math.min(...rest.map((i) => postSlotFreesAt(pairingPosts[i.kind], now)));
+  clearHeldDrain();
+  heldDrainTimer = setTimeout(() => {
+    heldDrainTimer = null;
+    // Signed out or another identity since: the session whose timed resend
+    // runs for this identity is the one this belongs to.
+    if (resendIdentity !== identity) return;
+    // Only what is still being tried.
+    const still = laufendeContactOutbox().filter((i) => rest.some((h) => h.kind === i.kind && h.targetDeviceId === i.targetDeviceId));
+    if (still.length) void drainCapped(identity, still);
+  }, Math.max(1000, at - now));
+}
 
-function noteContactRequestPost(now = Date.now()): void {
-  while (contactRequestPosts.length && contactRequestPosts[0] <= now - 60_000) contactRequestPosts.shift();
-  contactRequestPosts.push(now);
+let heldDrainTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearHeldDrain(): void {
+  if (heldDrainTimer !== null) clearTimeout(heldDrainTimer);
+  heldDrainTimer = null;
+}
+
+/** Times of this device's posts per endpoint in the last minute — the drain and
+ *  the timed resend count them against the server's rate
+ *  (`contact-request-resend.ts`). Each endpoint has its own limiter there. */
+const pairingPosts: Record<PairingKind, number[]> = {
+  "sym-pairing": [],
+  "contact-request": [],
+  "contact-share": [],
+};
+
+/** Every post to a rate-limited pairing endpoint goes through here, so it is counted. */
+function postCounted(kind: PairingKind, url: string, body: string): Promise<PostResult> {
+  const now = Date.now();
+  const posts = pairingPosts[kind];
+  while (posts.length && posts[0] <= now - 60_000) posts.shift();
+  posts.push(now);
+  return postWithRetry(url, body);
+}
+
+/** Tests only: forget the counted posts. */
+export function resetPairingPostsForTests(): void {
+  for (const k of Object.keys(pairingPosts) as PairingKind[]) pairingPosts[k].length = 0;
 }
 
 let resendIdentity: UserIdentity | null = null;
@@ -758,7 +828,7 @@ async function tickContactRequestResends(): Promise<void> {
   }
   const now = Date.now();
   const pending = laufendeContactOutbox(now).filter((i) => i.kind === "contact-request");
-  const plan = planContactRequestResends(pending.map((i) => i.targetDeviceId), resendTrack, now, contactRequestPosts);
+  const plan = planContactRequestResends(pending.map((i) => i.targetDeviceId), resendTrack, now, pairingPosts["contact-request"]);
   resendTrack = plan.track;
   if (plan.due.length) {
     resendBusy = true;

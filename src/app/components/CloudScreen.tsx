@@ -962,7 +962,6 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
   const handleRestoreVersion = useCallback(async (versionId: string) => {
     if (!signingKey || !owner || !versionsTarget) return;
-    if (!window.confirm(t('cloud.versions.confirmRestore'))) return;
     setVersionsBusy(true);
     setVersionsError(null);
     try {
@@ -978,11 +977,10 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     } finally {
       setVersionsBusy(false);
     }
-  }, [signingKey, owner, versionsTarget, t, refreshVersions, reload]);
+  }, [signingKey, owner, versionsTarget, refreshVersions, reload]);
 
   const handleDeleteVersion = useCallback(async (versionId: string) => {
     if (!signingKey || !owner || !versionsTarget) return;
-    if (!window.confirm(t('cloud.versions.confirmDelete'))) return;
     setVersionsBusy(true);
     setVersionsError(null);
     try {

@@ -21,6 +21,7 @@ import {
   DialogTitle,
   DialogDescription,
   DialogClose,
+  ConfirmDialog,
 } from '@/app/components/ui/AppDialog';
 import { Check, Cloud, ExternalLink, FolderClosed, HardDrive, Loader2, Pencil, RefreshCw, Trash2, X } from 'lucide-react';
 import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
@@ -213,16 +214,23 @@ export function CloudProviderSettingsSheet({
     }
   }, [signingKey, owner, t, accounts]);
 
-  const handleDelete = useCallback(async (accountId: string) => {
-    // 2949h: folders whose chain points at this account are named — after the
-    // removal their entry shows "removed" and the chain skips it.
-    const inUse = accounts.find((a) => a.id === accountId)?.folders ?? [];
-    const question = inUse.length > 0
+  // The account whose removal waits for the "really?" answer; handleDelete
+  // runs for real only with `confirmed`, which only the dialog passes.
+  const [deleteAskId, setDeleteAskId] = useState<string | null>(null);
+  // 2949h: folders whose chain points at this account are named — after the
+  // removal their entry shows "removed" and the chain skips it.
+  const deleteQuestion = useMemo(() => {
+    if (!deleteAskId) return null;
+    const inUse = accounts.find((a) => a.id === deleteAskId)?.folders ?? [];
+    return inUse.length > 0
       ? t('cloud.providers.confirmDeleteAccountInUse', {
         folders: inUse.map((f) => f.name || t('cloud.providers.unnamedFolder')).join(', '),
       })
       : t('cloud.providers.confirmDeleteAccount');
-    if (!window.confirm(question)) return;
+  }, [deleteAskId, accounts, t]);
+
+  const handleDelete = useCallback(async (accountId: string, confirmed = false) => {
+    if (!confirmed) { setDeleteAskId(accountId); return; }
     setStatusNote(null);
     setError(null);
     // 524a A4: PKCE-Konto lebt im lokalen Index — dort löschen (alle Geräte),
@@ -471,6 +479,7 @@ export function CloudProviderSettingsSheet({
   }, [accounts]);
 
   return (
+    <>
     <CenteredDialog open={open} onClose={onClose}>
       <div className="flex items-start justify-between gap-3 mb-2">
         <DialogTitle className="text-lg font-bold text-fg">
@@ -836,5 +845,23 @@ export function CloudProviderSettingsSheet({
 
       <p className="text-xs text-fg-muted">{t('cloud.providers.walletFooter')}</p>
     </CenteredDialog>
+
+    {/* Anbieter entfernen — die Rückfrage, über dem Fenster. */}
+    <ConfirmDialog
+      open={deleteAskId !== null}
+      onOpenChange={(o) => { if (!o) setDeleteAskId(null); }}
+      layer="stacked"
+      title={t('cloud.providers.deleteAccountAction')}
+      description={deleteQuestion}
+      confirmLabel={t('cloud.providers.deleteAccountAction')}
+      cancelLabel={t('common.cancel')}
+      variant="destructive"
+      onConfirm={() => {
+        const id = deleteAskId;
+        setDeleteAskId(null);
+        if (id) void handleDelete(id, true);
+      }}
+    />
+    </>
   );
 }
