@@ -4007,8 +4007,7 @@
     "schoolHolidayTypeLabel": "Tipas",
     "schoolHolidayType_holiday": "Atostogos",
     "schoolHolidayType_closure": "Nedarbo diena",
-    "schoolHolidayType_teacher_day": "Pedagoginė diena",
-    "fullAccessHint": "Įkūrėjas ir administratorius visada turi pilną prieigą — nekonfigūruojama."
+    "schoolHolidayType_teacher_day": "Pedagoginė diena"
   },
   "childProfile": {
     "title": "Vaikų profiliai"

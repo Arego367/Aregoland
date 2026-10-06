@@ -4003,8 +4003,7 @@
     "schoolHolidayTypeLabel": "Type",
     "schoolHolidayType_holiday": "Holiday",
     "schoolHolidayType_closure": "Closure",
-    "schoolHolidayType_teacher_day": "Teacher Day",
-    "fullAccessHint": "Основателят и админът винаги имат пълен достъп — не може да се конфигурира."
+    "schoolHolidayType_teacher_day": "Teacher Day"
   },
   "childProfile": {
     "title": "Детски профили"

@@ -296,6 +296,7 @@ import {
   computeRestrictedChannelAcls,
   computeCallAcl,
   computeCallModeratorAcl,
+  computeModerateAcl,
   isHighRole,
   getTemplate,
   renameRoleInSpace,
@@ -336,7 +337,7 @@ import {
 } from "@/app/lib/space-role-signature";
 // 925: Signatur der Rechte-Matrix — jede Änderung an den eigenen Rollen (und
 // ihren Häkchen) wird unterschrieben, sonst nimmt sie kein anderes Gerät an.
-import { signSpaceRoleMatrix, roleMatrixIsCurrent } from "@/app/lib/space-role-matrix-signature";
+import { signSpaceRoleMatrix, roleMatrixIsCurrent, roleMatrixAdminAllows } from "@/app/lib/space-role-matrix-signature";
 import { createSpaceAlIdGrant, spaceAlIdGrantIsCurrent, spaceAlIdForDisplay } from "@/app/lib/space-al-id-grant";
 import { loadSpaceAnchorFailures, subscribeSpaceAnchorFailures, type SpaceAnchorFailure } from "@/app/lib/space-anchor-failure";
 // 1525 Schritt C: Die Haus-Kennung bindet an ihren Gründer.
@@ -1429,7 +1430,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Rollen-Farbe ist ein Palette-Ton (0.1.42), keine freie Hex-Farbe mehr.
   // Bestandsrollen tragen noch Hex — `toPaletteTone` liest sie beim Bearbeiten.
   const [newRoleColor, setNewRoleColor] = useState<PaletteTone>("blue");
-  const [newRolePerms, setNewRolePerms] = useState<CustomRole["permissions"]>({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, reactNews: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false, manageRoles: false });
+  // 2912am: the founder's admin switch for blocking/banning could not be signed.
+  const [adminModerateFailed, setAdminModerateFailed] = useState(false);
+  const [newRolePerms, setNewRolePerms] = useState<CustomRole["permissions"]>({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, reactNews: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false, manageRoles: false, moderateBlocks: false });
   const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
   // 187k (Weg 2): aktuell geöffnete Rolle in der „Mitglieder dieser Rolle"-
   // Ansicht. Hält den Rollen-Bezeichner (built-in `admin` oder Custom-Rollen-
@@ -5446,7 +5449,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       set_by: identity.deviceId,
     }, { callerId: identity.deviceId, ...banOwner });
     if ('error' in result) {
-      setPermanentBanError(t(result.error === 'not_space_founder' ? 'spaces.permanentBanNotFounder' : 'spaces.permanentBanFailed'));
+      setPermanentBanError(t(result.error === 'not_space_founder' ? 'spaces.permanentBanNoRight' : 'spaces.permanentBanFailed'));
       return;
     }
     const { ban } = result;
@@ -5468,7 +5471,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
     const result = await revokeSpaceBan(ban.id, identity.deviceId, { callerId: identity.deviceId, ...revokeBanOwner });
     if (!result.ok) {
-      setModerationError({ reportId: report.id, text: t(result.error === 'not_space_founder' ? 'spaces.permanentBanRevokeNotFounder' : 'spaces.permanentBanRevokeFailed') });
+      setModerationError({ reportId: report.id, text: t(result.error === 'not_space_founder' ? 'spaces.permanentBanRevokeNoRight' : 'spaces.permanentBanRevokeFailed') });
       return;
     }
     setPermanentBansByReport(prev => {
@@ -7177,6 +7180,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // 202k: Moderatoren-Allowlist (rollengebundene Call-Moderation) — gleiche
         // signierte Publikation; der Server gated Mute/Kick dagegen.
         computeCallModeratorAcl(space.members, space.customRoles ?? []),
+        // 2912am: who may set/lift soft blocks and house bans besides the
+        // founder. Always sent (empty = founder alone); the server reads it
+        // fail-closed, so an old founder client without it keeps founder-only.
+        computeModerateAcl(space.members, space.customRoles ?? [], roleMatrixAdminAllows(space, "moderateBlocks")),
         // 2957 B2: helper list (founder/admin devices) — the server admits
         // `helper_sub` only from founder devices and this list.
         computeHelperAcl(space.members),
@@ -8366,7 +8373,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setNewRoleName(cr.name);
     setNewRoleColor(toPaletteTone(cr.color));
     // Defaults für Bestands-Rollen, die die neuen Permission-Flags noch nicht persistiert haben.
-    const defaults = { manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false, manageRoles: false };
+    const defaults = { manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false, manageRoles: false, moderateBlocks: false };
     setNewRolePerms({ ...defaults, ...cr.permissions, visibleSettingsSections: [...(cr.permissions.visibleSettingsSections ?? [])] });
     setEditingRoleId(cr.id);
     setShowCreateRole(true);
@@ -13817,6 +13824,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 return visibleSections.has(sectionId);
               };
 
+              // 2912am: only the founder hands out the right to block and ban.
+              const iAmFounder = myRoles.includes("founder");
+
               // Auto-Save Wrapper für Einstellungen
               const saveSettings = (updated: Space) => {
                 updateSpace(updated);
@@ -14662,6 +14672,30 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           </div>
                           <p className="text-[10px] text-fg-muted leading-relaxed">{t('spaces.adminHint')}</p>
                         </div>
+                        {/* 2912am: the one admin right that is NOT automatic — the
+                            founder switches it on; it rides in the signed matrix
+                            (`roleMatrixAdminAllows`), off by default. */}
+                        <div className="flex items-center justify-between gap-3 mt-2.5">
+                          <div className="min-w-0">
+                            <span className="text-xs text-fg-muted">{t('spaces.adminModerateBlocks')}</span>
+                            <p className="text-[10px] text-fg-muted leading-relaxed mt-0.5">{t('spaces.adminModerateBlocksHint')}</p>
+                          </div>
+                          <Toggle
+                            checked={roleMatrixAdminAllows(selectedSpace, "moderateBlocks")}
+                            onChange={next => {
+                              setAdminModerateFailed(false);
+                              void signSpaceRoleMatrix(selectedSpace, { allowTouch: true, admin: next ? ["moderateBlocks"] : [] })
+                                .then(grant => {
+                                  if (grant) saveSettings({ ...selectedSpace, roleMatrix: grant });
+                                  else setAdminModerateFailed(true);
+                                })
+                                .catch(() => setAdminModerateFailed(true));
+                            }}
+                            aria-label={t('spaces.adminModerateBlocks')}
+                            disabled={!iAmFounder}
+                          />
+                        </div>
+                        <InlineError id="admin-moderate-absage">{adminModerateFailed ? t('spaces.adminModerateBlocksFailed') : null}</InlineError>
                         {/* 225e: Mitglieder-Verwaltung nur mit Schreibrecht manageRoles. */}
                         {canManageRoles && (
                         <Button
@@ -14677,7 +14711,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         )}
                       </div>
 
-                      <p className="text-[10px] text-fg-muted px-1">{t('spaces.fullAccessHint')}</p>
+                      <p className="text-[10px] text-fg-muted px-1">{t('spaces.fullAccessHintBlocks')}</p>
 
                       {/* 213g: Master-Schalter — Reagieren (Liken/Kommentieren/Zusagen)
                           auf Rollen mit dem reactNews-Recht beschränken. Aus (Default) =
@@ -14759,7 +14793,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               )}
                             </div>
                             <div className="flex flex-wrap gap-1">
-                              {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "reactNews", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls", "manageRoles"] as const).map(key => (
+                              {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "reactNews", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls", "manageRoles", "moderateBlocks"] as const).map(key => (
                                 <span key={key} className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${cr.permissions[key] ? "bg-accent-soft text-accent" : "bg-surface text-fg-muted"}`}>
                                   {t(`spaces.perm_${key}`)}
                                 </span>
@@ -14827,8 +14861,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           />
                           {/* Berechtigungen */}
                           <div className="space-y-1">
-                            {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "reactNews", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls", "manageRoles"] as const).map(perm => (
+                            {(["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "reactNews", "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls", "manageRoles", "moderateBlocks"] as const).map(perm => (
+                              // 2912am: blocking/banning is the founder's to hand out —
+                              // for everyone else the switch only shows the state.
                               <button key={perm} type="button" role="switch" aria-checked={newRolePerms[perm]}
+                                disabled={perm === "moderateBlocks" && !iAmFounder}
                                 onClick={() => {
                                   setNewRolePerms(prev => {
                                     const next = { ...prev, [perm]: !prev[perm] };
@@ -14836,11 +14873,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     return next;
                                   });
                                 }}
-                                className="w-full min-h-[44px] flex items-center justify-between p-2.5 rounded-lg transition-colors hover:bg-surface bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                                className="w-full min-h-[44px] flex items-center justify-between p-2.5 rounded-lg transition-colors hover:bg-surface bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 disabled:cursor-not-allowed">
                                 <span className="text-xs text-fg-muted">{t(`spaces.perm_${perm}`)}</span>
                                 <ToggleTrack checked={newRolePerms[perm]} />
                               </button>
                             ))}
+                            <p className="text-[10px] text-fg-muted leading-relaxed px-1">{t('spaces.perm_moderateBlocksHint')}</p>
                           </div>
                           {/* Einstellungen-Sektionen Dropdown (nur wenn viewSettings aktiv) */}
                           {newRolePerms.viewSettings && (
@@ -14907,7 +14945,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 saveRoleSettings({ ...selectedSpace, customRoles: [...(selectedSpace.customRoles ?? []), role] });
                               }
                               setNewRoleName(""); setNewRoleColor("blue");
-                              setNewRolePerms({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, reactNews: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false, manageRoles: false });
+                              setNewRolePerms({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, reactNews: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false, manageRoles: false, moderateBlocks: false });
                               setShowCreateRole(false);
                               setEditingRoleId(null);
                             }}

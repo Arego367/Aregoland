@@ -4011,8 +4011,7 @@
     "schoolHolidayTypeLabel": "Típus",
     "schoolHolidayType_holiday": "Szünet",
     "schoolHolidayType_closure": "Zárva tartási nap",
-    "schoolHolidayType_teacher_day": "Pedagógiai nap",
-    "fullAccessHint": "Az Alapító és az Admin mindig teljes hozzáféréssel rendelkezik — nem konfigurálható."
+    "schoolHolidayType_teacher_day": "Pedagógiai nap"
   },
   "childProfile": {
     "title": "Gyermekprofilok"

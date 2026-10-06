@@ -4003,8 +4003,7 @@
     "schoolHolidayTypeLabel": "Type",
     "schoolHolidayType_holiday": "Holiday",
     "schoolHolidayType_closure": "Closure",
-    "schoolHolidayType_teacher_day": "Teacher Day",
-    "fullAccessHint": "Oprichter & Admin hebben altijd volledige toegang — niet configureerbaar."
+    "schoolHolidayType_teacher_day": "Teacher Day"
   },
   "childProfile": {
     "title": "Kinderprofielen"

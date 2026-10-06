@@ -615,6 +615,11 @@ export interface CustomRole {
     // es immer (Bypass in `memberGrantsPerm`). Selbst-Hochstufung ist dann bewusst
     // erlaubt — wer das Recht vergibt, ist „selber schuld".
     manageRoles: boolean;
+    // 2912am: right to set and lift a soft block and the house ban (Meldungen
+    // tab). Off by default; NO founder/admin bypass — for the admin role the
+    // founder switches it on separately (`roleMatrixAdminAllows`). Holders reach
+    // the server through the founder-published list `MODERATE_ACL_CHANNEL`.
+    moderateBlocks: boolean;
   };
 }
 
@@ -1251,6 +1256,8 @@ export function loadSpaces(): Space[] {
           // 225e: Bestands-Rollen ohne dieses Feld erben `false` — der Gründer
           // muss das Schreibrecht bewusst neu vergeben (kein stiller Voll-Zugriff).
           manageRoles: cr.permissions?.manageRoles ?? false,
+          // 2912am: off unless the founder switched it on.
+          moderateBlocks: cr.permissions?.moderateBlocks === true,
         },
       })),
       // Aufgabe 1170a: Backward-Compat-Default „alles an" für jeden Raum ohne
@@ -3510,6 +3517,43 @@ export function computeCallModeratorAcl(
   // werden seine Geräte.
   const ids = spaceMemberDeviceIds(members.filter(m => memberCanModerateCalls(m, customRoles)));
   return { channel_id: CALL_MOD_ACL_CHANNEL, reader_ids: ids };
+}
+
+// 2912am: sentinel channel_id for the list of who may set and lift a soft block
+// or a house ban besides the founder. Bit-identical to the server constant
+// `MODERATE_ACL_CHANNEL` (server.js). Unlike `__call_mod__` the server reads it
+// FAIL-CLOSED: no list = the founder alone.
+export const MODERATE_ACL_CHANNEL = "__moderate__";
+
+// 2912am: may this member set and lift soft blocks and house bans? The founder
+// always. Everyone else — the admin role included — only if the founder switched
+// the right on: for a custom role its `moderateBlocks`, for the admin role
+// `adminAllowed` (the founder-signed admin switch, `roleMatrixAdminAllows`).
+// Multi-role: any role that carries it is enough.
+export function memberCanModerateBlocks(
+  member: Pick<SpaceMember, "role" | "roles">,
+  customRoles: CustomRole[],
+  adminAllowed: boolean,
+): boolean {
+  const roles = memberRoleList(member);
+  if (roles.includes("founder")) return true;
+  if (adminAllowed && roles.includes("admin")) return true;
+  // 863f: a custom role named like a built-in one never counts.
+  return roles.some(r => r !== "admin" && r !== "founder" && r !== "guest"
+    && customRoles.find(cr => cr.name === r)?.permissions.moderateBlocks === true);
+}
+
+// 2912am: the list the founder publishes under `MODERATE_ACL_CHANNEL` — the
+// devices of every member who may block (the founder's own included; the server
+// lets him through anyway). Like `computeCallModeratorAcl`: the role decides at
+// the member, his devices are listed.
+export function computeModerateAcl(
+  members: Pick<SpaceMember, "deviceId" | "role" | "roles" | "memberDevices">[],
+  customRoles: CustomRole[],
+  adminAllowed: boolean,
+): { channel_id: string; reader_ids: string[] } {
+  const ids = spaceMemberDeviceIds(members.filter(m => memberCanModerateBlocks(m, customRoles, adminAllowed)));
+  return { channel_id: MODERATE_ACL_CHANNEL, reader_ids: ids };
 }
 
 // 181c: Custom-Rollen sind über ihren NAMEN an alles gebunden

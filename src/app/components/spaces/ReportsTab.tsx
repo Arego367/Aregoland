@@ -5,7 +5,8 @@
 import { appLocale } from "@/app/lib/clock-format";
 import { AlertTriangle, MessageCircle, User, Ban, Lock, Unlock, Check } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
-import { memberHasDevice, memberHasRole } from "@/app/lib/spaces-domain";
+import { memberHasDevice, memberHasRole, memberCanModerateBlocks } from "@/app/lib/spaces-domain";
+import { roleMatrixAdminAllows } from "@/app/lib/space-role-matrix-signature";
 import type { Space } from "@/app/lib/spaces-domain";
 import type { UserIdentity } from "@/app/auth/identity";
 import type { SpaceReport } from "@/app/lib/spaces-api";
@@ -57,10 +58,15 @@ export default function ReportsTab({
   const { t } = useTranslation();
   const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId));
   const myRole = myMember?.role;
-  // 1176: nur Gründer/Admin dürfen Soft-Blocks setzen. „Mit der entsprechenden
-  // Permission" — Founder/Admin plus Custom-Rollen, die explizit für
-  // Mod-Aufgaben gewählt wurden.
-  const canSetSoftBlock = myRole === "founder" || myRole === "admin";
+  // 2912am: the founder, or a holder of the role right `moderateBlocks` — for
+  // the admin role the founder's own signed switch. The server checks the same
+  // right through the founder-published list `__moderate__` (fail-closed); until
+  // 2912am every admin saw the buttons and the server answered not_space_founder.
+  const canSetSoftBlock = !!myMember && memberCanModerateBlocks(
+    myMember,
+    selectedSpace.customRoles ?? [],
+    roleMatrixAdminAllows(selectedSpace, "moderateBlocks"),
+  );
   const inbox = (selectedSpace.reports ?? [])
     // 2945: a report addressed to ANY of my roles is mine — the same rule as
     // the tab and badge in the parent and the report fan-out (`memberHasRole`).

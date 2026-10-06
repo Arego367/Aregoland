@@ -4011,8 +4011,7 @@
     "schoolHolidayTypeLabel": "Tipo",
     "schoolHolidayType_holiday": "Vacanze",
     "schoolHolidayType_closure": "Chiusura",
-    "schoolHolidayType_teacher_day": "Giorno pedagogico",
-    "fullAccessHint": "Fondatore e admin hanno sempre accesso completo — non configurabile."
+    "schoolHolidayType_teacher_day": "Giorno pedagogico"
   },
   "childProfile": {
     "title": "Profili bambino"

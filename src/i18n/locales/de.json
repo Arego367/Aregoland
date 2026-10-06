@@ -6340,10 +6340,7 @@
     "founderGoneNoticeNoDate": "Der Gründer dieses Hauses ist nicht mehr da. Es läuft noch normal weiter und wird dann gelöscht — wann, ist auf diesem Gerät nicht bekannt. Daran kann niemand mehr etwas ändern, auch du nicht.",
     "founderGoneListLabel": "Wird gelöscht",
     "featuresSection_confirmTitle": "„{{feature}}“ ausschalten?",
-    "featuresSection_confirmOff": "Ausschalten",
-    "permanentBanNotFounder": "Einen Permanent-Bann kann nur der Gründer dieses Hauses setzen. Hast du es gegründet, öffne es einmal mit Internet-Verbindung und versuche es erneut.",
-    "permanentBanRevokeNotFounder": "Einen Permanent-Bann kann nur der Gründer dieses Hauses aufheben. Hast du es gegründet, öffne es einmal mit Internet-Verbindung und versuche es erneut.",
-    "fullAccessHint": "Gründer & Admin haben immer vollen Zugriff — nicht konfigurierbar."
+    "featuresSection_confirmOff": "Ausschalten"
   },
   "childProfile": {
     "title": "Kinder-Profile"

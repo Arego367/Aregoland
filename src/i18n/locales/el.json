@@ -4011,8 +4011,7 @@
     "schoolHolidayTypeLabel": "Τύπος",
     "schoolHolidayType_holiday": "Διακοπές",
     "schoolHolidayType_closure": "Ημέρα αργίας",
-    "schoolHolidayType_teacher_day": "Παιδαγωγική ημέρα",
-    "fullAccessHint": "Ο Ιδρυτής & ο Διαχειριστής έχουν πάντα πλήρη πρόσβαση — μη ρυθμιζόμενο."
+    "schoolHolidayType_teacher_day": "Παιδαγωγική ημέρα"
   },
   "childProfile": {
     "title": "Προφίλ παιδιών"

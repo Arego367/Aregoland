@@ -4645,8 +4645,7 @@
     "nodesRoomsChosen": "{{count}} din {{total}} camere selectate",
     "createRoomMembersChosen": "{{count}} din {{total}} membri selectați",
     "unreadCountAria": "{{count}} necitite",
-    "bookingRequestsPendingAria": "{{count}} cereri deschise",
-    "fullAccessHint": "Fondatorul și adminul au întotdeauna acces complet — neconfigurabil."
+    "bookingRequestsPendingAria": "{{count}} cereri deschise"
   },
   "childProfile": {
     "title": "Profiluri copii"

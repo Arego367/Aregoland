@@ -4009,8 +4009,7 @@
     "schoolHolidayTypeLabel": "Tüüp",
     "schoolHolidayType_holiday": "Vaheaeg",
     "schoolHolidayType_closure": "Sulgemispäev",
-    "schoolHolidayType_teacher_day": "Pedagoogiline päev",
-    "fullAccessHint": "Asutajal ja adminil on alati täielik ligipääs — seda ei saa muuta."
+    "schoolHolidayType_teacher_day": "Pedagoogiline päev"
   },
   "childProfile": {
     "title": "Laste profiilid"

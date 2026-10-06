@@ -4011,8 +4011,7 @@
     "schoolHolidayTypeLabel": "النوع",
     "schoolHolidayType_holiday": "عطلة",
     "schoolHolidayType_closure": "يوم إغلاق",
-    "schoolHolidayType_teacher_day": "يوم تربوي",
-    "fullAccessHint": "المؤسس والمشرف لديهم دائماً وصول كامل — غير قابل للتكوين."
+    "schoolHolidayType_teacher_day": "يوم تربوي"
   },
   "childProfile": {
     "title": "ملفات الأطفال"

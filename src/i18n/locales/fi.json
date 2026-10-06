@@ -4011,8 +4011,7 @@
     "schoolHolidayTypeLabel": "Tyyppi",
     "schoolHolidayType_holiday": "Loma",
     "schoolHolidayType_closure": "Sulkupäivä",
-    "schoolHolidayType_teacher_day": "Pedagoginen päivä",
-    "fullAccessHint": "Perustajalla ja ylläpitäjällä on aina täysi pääsy — ei muokattavissa."
+    "schoolHolidayType_teacher_day": "Pedagoginen päivä"
   },
   "childProfile": {
     "title": "Lasten profiilit"

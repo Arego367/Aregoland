@@ -4007,8 +4007,7 @@
     "schoolHolidayTypeLabel": "Тип",
     "schoolHolidayType_holiday": "Каникулы",
     "schoolHolidayType_closure": "Закрытие",
-    "schoolHolidayType_teacher_day": "Педагогический день",
-    "fullAccessHint": "Основатель и Админ всегда имеют полный доступ — не настраивается."
+    "schoolHolidayType_teacher_day": "Педагогический день"
   },
   "childProfile": {
     "title": "Детские профили"

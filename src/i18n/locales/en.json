@@ -4167,8 +4167,7 @@
     "schoolHolidayType_holiday": "Holiday",
     "schoolHolidayType_closure": "Closure",
     "schoolHolidayType_teacher_day": "Teacher Day",
-    "joinWaitingGuardian": "Guardian asked",
-    "fullAccessHint": "Founder & Admin always have full access — not configurable."
+    "joinWaitingGuardian": "Guardian asked"
   },
   "childProfile": {
     "title": "Child Profiles"

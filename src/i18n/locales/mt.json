@@ -4011,8 +4011,7 @@
     "schoolHolidayTypeLabel": "Tip",
     "schoolHolidayType_holiday": "Vaganzi",
     "schoolHolidayType_closure": "Jum ta’ għeluq",
-    "schoolHolidayType_teacher_day": "Jum pedagoġiku",
-    "fullAccessHint": "Il-Fundatur u l-Admin dejjem għandhom aċċess sħiħ — mhux konfigurabbli."
+    "schoolHolidayType_teacher_day": "Jum pedagoġiku"
   },
   "childProfile": {
     "title": "Profili tat-Tfal"

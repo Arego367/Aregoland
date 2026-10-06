@@ -20,6 +20,10 @@
 //   • Vollmacht-Pfad: ein Bevollmächtigter darf unterschreiben; nach dem WIDERRUF
 //     wird ein neu eingehender Nachweis abgelehnt, der lokal gespeicherte bleibt;
 //     die Raum-Rechte-Befugnis allein reicht NICHT (Capability-Trennung).
+//   • 2912am: das neue Recht `moderateBlocks` (Sperren/Bannen) und der
+//     Admin-Schalter des Gründers: ohne sie bleibt die kanonische Form die alte
+//     (Matrizen älterer Clients prüfen weiter), mit ihnen ist sie gedeckt; die
+//     Liste `__moderate__` (computeModerateAcl) folgt genau diesen Schaltern.
 //
 // Läuft als:  npx tsx tests/space-role-matrix-signature.smoke.mjs
 
@@ -50,8 +54,9 @@ const {
   canonicalRoleMatrix, createRoleMatrixGrant, verifyRoleMatrixGrant,
   resolveRoleMatrixSigner, signSpaceRoleMatrix, roleMatrixIsCurrent,
   resolveIncomingRoleMatrix, MAX_ROLE_MATRIX_ENTRIES,
+  roleMatrixAdminFlags, roleMatrixAdminAllows,
 } = await import("../src/app/lib/space-role-matrix-signature.ts");
-const { loadSpaces } = await import("../src/app/lib/spaces-domain.ts");
+const { loadSpaces, memberCanModerateBlocks, computeModerateAcl, MODERATE_ACL_CHANNEL } = await import("../src/app/lib/spaces-domain.ts");
 
 let failed = 0;
 function ok(cond, msg) { if (cond) { console.log(`✓ ${msg}`); } else { failed++; console.error(`✗ ${msg}`); } }
@@ -368,6 +373,99 @@ console.log("\n── Wer darf unterschreiben ──");
   ok(!roleMatrixIsCurrent({ ...sp, customRoles: MATRIX_V3, roleMatrix: fresh }), "Matrix danach geändert → nicht mehr aktuell");
   ok(!roleMatrixIsCurrent({ ...sp, founderId: attacker.deviceId, roleMatrix: fresh }), "Gründer gewechselt → nicht mehr aktuell");
   ok(!roleMatrixIsCurrent({ ...sp, roleMatrix: undefined }), "Bestands-Haus ohne Nachweis → nachbeglaubigen");
+}
+
+// ── 6) 2912am: Sperren/Bannen als Rollen-Recht + Admin-Schalter ──────────────
+console.log("\n── 2912am: moderateBlocks ──");
+// Die kanonische Form, wie ein Client VOR 2912am sie baute (13 Häkchen, 0/1).
+const LEGACY_FLAGS = ["inviteMembers", "removeMembers", "manageChats", "postNews", "createEvents", "reactNews",
+  "viewSettings", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls", "manageRoles"];
+function legacyCanonical(customRoles) {
+  const rows = customRoles.map((cr) => {
+    const perms = cr.permissions ?? {};
+    const sections = [...new Set((perms.visibleSettingsSections ?? []).filter((x) => typeof x === "string"))].sort();
+    return [cr.id, cr.name, cr.color, LEGACY_FLAGS.map((k) => (perms[k] === true ? "1" : "0")).join(""), sections];
+  });
+  rows.sort((a, b) => { const ka = `${a[0]}\u0000${a[1]}`, kb = `${b[0]}\u0000${b[1]}`; return ka < kb ? -1 : ka > kb ? 1 : 0; });
+  return JSON.stringify(rows);
+}
+const withFlag = (r, v) => ({ ...r, permissions: { ...r.permissions, moderateBlocks: v } });
+{
+  ok(canonicalRoleMatrix(MATRIX_V2) === legacyCanonical(MATRIX_V2), "ohne das neue Recht: kanonische Form = die eines alten Clients");
+  ok(canonicalRoleMatrix(MATRIX_V2.map((r) => withFlag(r, false))) === legacyCanonical(MATRIX_V2),
+    "moderateBlocks: false → dieselben Bytes wie ohne Feld");
+  ok(canonicalRoleMatrix(MATRIX_V2, { admin: [] }) === legacyCanonical(MATRIX_V2), "Admin-Schalter aus → alte Form");
+  // Ein Nachweis eines alten Clients: seine Matrix-Zeichenkette prüft weiter.
+  ok(grantV2.matrix === legacyCanonical(MATRIX_V2), "ein Nachweis ohne das Recht trägt die alte Form");
+  ok(await verifyRoleMatrixGrant(grantV2, { spaceId: SPACE, founderId: founder.deviceId, customRoles: MATRIX_V2.map((r) => withFlag(r, false)), now: T0 + DAY + 1000 }),
+    "alter Nachweis prüft gegen die aufgefüllte (moderateBlocks: false) Matrix");
+  const on = [withFlag(MATRIX_V2[0], true), MATRIX_V2[1]];
+  ok(canonicalRoleMatrix(on) !== canonicalRoleMatrix(MATRIX_V2), "moderateBlocks: true → andere Bytes (gedeckt)");
+  ok(legacyCanonical(on) !== canonicalRoleMatrix(on), "ein alter Empfänger kommt nicht auf dieselbe Form → fail-closed");
+  ok(!(await verifyRoleMatrixGrant(grantV2, { spaceId: SPACE, founderId: founder.deviceId, customRoles: on, now: T0 + DAY + 1000 })),
+    "Recht nachträglich an eine Rolle gehängt → Nachweis passt nicht");
+
+  // Speicher-Runde: loadSpaces füllt moderateBlocks mit false auf, Bytes bleiben.
+  store.set("aregoland_spaces", JSON.stringify([{
+    id: SPACE, name: "Haus", description: "", template: "community", color: "c",
+    founderId: founder.deviceId, members: [], posts: [], channels: [], rooms: [],
+    customRoles: [{ id: "role-1", name: "Betreuer", color: "blue", permissions: { postNews: true } }],
+    tags: [], createdAt: "2026-01-01T00:00:00.000Z", visibility: "private", fsk: 18,
+  }]));
+  const loaded = loadSpaces().find((x) => x.id === SPACE);
+  ok(loaded.customRoles[0].permissions.moderateBlocks === false, "loadSpaces: fehlendes moderateBlocks → false");
+  ok(canonicalRoleMatrix(loaded.customRoles) === legacyCanonical(MATRIX), "und die Form bleibt die alte");
+  store.delete("aregoland_spaces");
+
+  // Admin-Schalter: reist IN der signierten Matrix.
+  await signAs(founder);
+  const sp = { id: SPACE, founderId: founder.deviceId, customRoles: MATRIX_V2, roleDelegations: [] };
+  const offGrant = await signSpaceRoleMatrix(sp, { now: T0 + 6 * DAY });
+  ok(!roleMatrixAdminAllows({ ...sp, roleMatrix: offGrant }, "moderateBlocks"), "Standard aus (explizit gefragt)");
+  const adminGrant = await signSpaceRoleMatrix({ ...sp, roleMatrix: offGrant }, { now: T0 + 7 * DAY, admin: ["moderateBlocks"] });
+  ok(!!adminGrant && roleMatrixAdminFlags(adminGrant.matrix).includes("moderateBlocks"), "Gründer schaltet es für Admins ein");
+  ok(roleMatrixAdminAllows({ ...sp, roleMatrix: adminGrant }, "moderateBlocks"), "roleMatrixAdminAllows liest es aus dem Nachweis");
+  ok(!roleMatrixAdminAllows({ ...sp, founderId: attacker.deviceId, roleMatrix: adminGrant }, "moderateBlocks"), "Nachweis eines anderen Gründers zählt nicht");
+  ok(await verifyRoleMatrixGrant(adminGrant, { spaceId: SPACE, founderId: founder.deviceId, customRoles: MATRIX_V2, now: T0 + 7 * DAY + 1000 }),
+    "Matrix mit Admin-Schalter prüft beim Empfänger");
+  ok(roleMatrixIsCurrent({ ...sp, roleMatrix: adminGrant }), "roleMatrixIsCurrent: mit Admin-Schalter aktuell");
+  ok(!(await verifyRoleMatrixGrant({ ...offGrant, matrix: adminGrant.matrix }, { spaceId: SPACE, founderId: founder.deviceId, customRoles: MATRIX_V2, now: T0 + 7 * DAY })),
+    "Admin-Schalter in einen Nachweis OHNE ihn geschrieben → Signatur bricht");
+  // Rolle bearbeiten (ohne `admin`) lässt den Schalter stehen; `admin: []` schaltet ab.
+  const edited = await signSpaceRoleMatrix({ ...sp, customRoles: MATRIX_V3, roleMatrix: adminGrant }, { now: T0 + 8 * DAY });
+  ok(roleMatrixAdminAllows({ ...sp, customRoles: MATRIX_V3, roleMatrix: edited }, "moderateBlocks"), "Rollen-Bearbeitung behält den Admin-Schalter");
+  const offAgain = await signSpaceRoleMatrix({ ...sp, roleMatrix: adminGrant }, { now: T0 + 9 * DAY, admin: [] });
+  ok(!roleMatrixAdminAllows({ ...sp, roleMatrix: offAgain }, "moderateBlocks") && offAgain.matrix === legacyCanonical(MATRIX_V2),
+    "wieder aus → alte Form");
+  // Replay: der ältere Stand OHNE Schalter dreht den neueren nicht zurück.
+  const res = await resolveIncomingRoleMatrix({
+    ...base, localCustomRoles: MATRIX_V2, localGrant: adminGrant,
+    incomingCustomRoles: MATRIX_V2, incomingGrant: offGrant, now: T0 + 7 * DAY + 2000,
+  });
+  ok(res.via === "local" && res.roleMatrix === adminGrant, "älterer Nachweis ohne Schalter → verliert per LWW");
+
+  // Wer darf — und was steht in `__moderate__`?
+  const HELFER = withFlag(role("role-9", "Helfer"), true);
+  const FAKE_ADMIN = withFlag(role("role-8", "admin"), true);
+  const roles = [HELFER, FAKE_ADMIN, role("role-7", "Kasse", ["removeMembers"])];
+  const members = [
+    { deviceId: "F1", role: "founder" },
+    { deviceId: "A1", role: "admin", memberDevices: { devices: [{ deviceId: "A2" }] } },
+    { deviceId: "H1", role: "Helfer" },
+    { deviceId: "K1", role: "Kasse" },
+    { deviceId: "G1", role: "guest" },
+  ];
+  ok(memberCanModerateBlocks(members[0], roles, false), "Gründer darf immer");
+  ok(!memberCanModerateBlocks(members[1], roles, false), "Admin ohne Schalter darf NICHT (kein Admin-Bypass)");
+  ok(memberCanModerateBlocks(members[1], roles, true), "Admin mit Schalter darf");
+  ok(memberCanModerateBlocks(members[2], roles, false), "Rolle mit dem Recht darf");
+  ok(!memberCanModerateBlocks(members[3], roles, false), "Rolle ohne das Recht darf nicht");
+  ok(!memberCanModerateBlocks(members[4], roles, true), "Gast darf nicht");
+  const off = computeModerateAcl(members, roles, false);
+  ok(off.channel_id === MODERATE_ACL_CHANNEL && MODERATE_ACL_CHANNEL === "__moderate__", "Liste unter __moderate__");
+  ok(JSON.stringify([...off.reader_ids].sort()) === JSON.stringify(["F1", "H1"]), "Schalter aus: Gründer + Rollen-Träger");
+  const onAcl = computeModerateAcl(members, roles, true);
+  ok(JSON.stringify([...onAcl.reader_ids].sort()) === JSON.stringify(["A1", "A2", "F1", "H1"]), "Schalter an: Admin samt Zweitgerät dazu");
 }
 
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);

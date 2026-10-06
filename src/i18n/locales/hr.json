@@ -4003,8 +4003,7 @@
     "schoolHolidayTypeLabel": "Type",
     "schoolHolidayType_holiday": "Holiday",
     "schoolHolidayType_closure": "Closure",
-    "schoolHolidayType_teacher_day": "Teacher Day",
-    "fullAccessHint": "Founder i Admin uvijek imaju potpun pristup — nije konfigurirajuće."
+    "schoolHolidayType_teacher_day": "Teacher Day"
   },
   "childProfile": {
     "title": "Profili djece"

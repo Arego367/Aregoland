@@ -2453,24 +2453,6 @@ export function loadMomentPending(roomId: string): PendingMomentItem[] {
  * bei sechs offline Empfängern füllen fünf Posts mit normalem Foto den gesamten
  * 5-MiB-Speicher der App, lange bevor der 20er-Deckel je Leitung greift.
  */
-/**
- * 2912w: bring a line's queue under the cap WITHOUT silently losing a post or a
- * revoke. Oldest hearts/comments go first; the new entry `fresh` itself is never
- * dropped here. A revoke may exceed the cap (it is tiny and a lost one leaves the
- * moment standing at the contact). `null` = the new entry does not fit — the
- * caller reports `false`, so nothing claims it waits.
- */
-function capMomentPending(items: PendingMomentItem[], fresh: PendingMomentItem): PendingMomentItem[] | null {
-  const out = [...items];
-  for (let i = 0; out.length > PENDING_CAP_PER_ROOM && i < out.length; ) {
-    const x = out[i];
-    if (x !== fresh && (x.kind === "react" || x.kind === "comment")) out.splice(i, 1);
-    else i++;
-  }
-  if (out.length <= PENDING_CAP_PER_ROOM || fresh.kind === "revoke") return out;
-  return null;
-}
-
 export function addMomentPending(roomId: string, item: PendingMomentItem, ack: AckId = null): boolean {
   const before = loadMomentPending(roomId);
   // 2754 (0.1.68): only the post has a place for its state (the full view);
