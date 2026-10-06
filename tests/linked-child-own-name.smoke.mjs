@@ -29,7 +29,7 @@ globalThis.CustomEvent = globalThis.CustomEvent ?? class extends Event {
   constructor(type, init) { super(type); this.detail = init?.detail; }
 };
 
-const { childOwnName, saveLinkedChildrenFromServer, loadLinkedChildren, writeChildProfileEntry } =
+const { childOwnName, saveLinkedChildrenFromServer, loadLinkedChildren, writeChildProfileEntry, reapplyChildOwnNamesToCache } =
   await import("../src/app/lib/guardian-children.ts");
 
 let failed = 0;
@@ -71,6 +71,21 @@ check("guardian's name wins", loadLinkedChildren()[0]?.displayName === "Clara");
 store.clear();
 saveLinkedChildrenFromServer([{ child_id: CHILD, fsk_stufe: 0, al_id: AL }]);
 check("AL-ID as last resort", loadLinkedChildren()[0]?.displayName === AL);
+
+// 7. 2958ij: the list was cached before the child's name arrived (AL-ID);
+// the name lands later (contact entry from the family contact_reverse).
+store.clear();
+saveLinkedChildrenFromServer([{ child_id: CHILD, fsk_stufe: 0, al_id: AL }]);
+check("cached first with the AL-ID", loadLinkedChildren()[0]?.displayName === AL);
+setShared({ [CHILD]: { displayName: "Prüf-C", updatedAt: "2026-10-06T10:00:00Z" } });
+events.length = 0;
+reapplyChildOwnNamesToCache();
+check("the name arriving later replaces the AL-ID", loadLinkedChildren()[0]?.displayName === "Prüf-C");
+check("… and the update event fires", events.includes("aregoland-linked-children-updated"));
+// A real name is never replaced.
+setShared({ [CHILD]: { displayName: "Anders", updatedAt: "2026-10-06T11:00:00Z" } });
+reapplyChildOwnNamesToCache();
+check("a real cached name stays", loadLinkedChildren()[0]?.displayName === "Prüf-C");
 
 if (failed) { console.error(`linked-child-own-name: ${failed} failed`); process.exit(1); }
 console.log("linked-child-own-name: all ok");

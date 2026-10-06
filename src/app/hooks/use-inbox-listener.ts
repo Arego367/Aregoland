@@ -38,7 +38,7 @@ import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updat
 import { savePersistedChat, loadPersistedChats, getContactStatus, type ContactStatus } from "@/app/lib/chats";
 import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
 import { isSenderKeyAskMessage, answerSenderKeyAsk } from "@/app/lib/sender-key-ask";
-import { saveLinkedChildrenFromServer } from "@/app/lib/guardian-children";
+import { saveLinkedChildrenFromServer, reapplyChildOwnNamesToCache } from "@/app/lib/guardian-children";
 import { dropMirrorsOfUnlinkedChildren } from "@/app/lib/guardian-mirror";
 import { handleChildGuardianState, handleGuardianPullChildState, pullChildGuardianStates, scheduleChildGuardianStateSend } from "@/app/lib/child-guardian-state";
 import { syncAuditRebindFromState, dropUnreachableAuditOrphans } from "@/app/lib/guardian-audit-notify";
@@ -4292,6 +4292,10 @@ export function useInboxListener(args: InboxListenerArgs) {
 
         // 1859: only the family handover reaches this point (see above).
         updateContactStatus(p.deviceId, 'mutual');
+        // 2958ij: the guardian's side of a fresh link — the child's name stands
+        // in its contact entry only from now on; the child list was fetched
+        // right after „Bestätigen" and still carries the AL-ID.
+        reapplyChildOwnNamesToCache();
 
         if (rid) {
           const existing = loadPersistedChats().find((c) => c.id === p.deviceId);

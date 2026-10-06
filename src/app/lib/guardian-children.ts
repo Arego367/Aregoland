@@ -269,6 +269,31 @@ export function reapplyChildProfilesToCache(): void {
 }
 
 /**
+ * The child's own name arrived after the list was cached (its contact entry
+ * from the family `contact_reverse`, which lands a moment AFTER the guardian's
+ * „Bestätigen" and after the list was fetched): fill it in where the cache still
+ * carries only the AL-ID or nothing. A name the guardian set, or any other real
+ * name, is never replaced. Fires the update event when something changed.
+ */
+export function reapplyChildOwnNamesToCache(): void {
+  const list = loadLinkedChildren();
+  let changed = false;
+  for (const c of list) {
+    const current = c.displayName?.trim() ?? '';
+    if (current && current !== c.alId && current !== c.childId) continue;
+    const own = childOwnName(c.childId, { groupId: c.groupId, alId: c.alId });
+    if (own && own !== current) {
+      c.displayName = own;
+      changed = true;
+    }
+  }
+  if (changed) {
+    writeLocal(STORAGE_KEY, JSON.stringify(list));
+    window.dispatchEvent(new Event('aregoland-linked-children-updated'));
+  }
+}
+
+/**
  * Persistiert die `linked_children`-Liste aus dem `auth_ok`-Paket. Wird mit
  * leerem Array aufgerufen, wenn der Server keine Kinder mehr meldet (z.B.
  * nach FSK-18-Loslösung).

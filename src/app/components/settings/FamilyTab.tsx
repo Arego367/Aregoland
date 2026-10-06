@@ -1239,7 +1239,14 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       // und in der Liste weiter der alte.
       setLinkedChildren(prev => prev.map(c => {
         const p = getChildProfile(c.child_id, { groupId: c.group_id, alId: c.al_id });
-        if (!p) return c;
+        if (!p) {
+          // No name of the guardian's: the child's own, once it has arrived
+          // (its contact entry lands a moment after „Bestätigen").
+          const shown = c.displayName?.trim() ?? '';
+          if (shown && shown !== c.al_id) return c;
+          const own = childOwnName(c.child_id, { groupId: c.group_id, alId: c.al_id });
+          return own ? { ...c, displayName: own } : c;
+        }
         const full = [p.firstName, p.lastName].filter(Boolean).join(' ').trim();
         const displayName = p.nickname?.trim() || full || c.displayName;
         return { ...c, firstName: p.firstName, lastName: p.lastName, nickname: p.nickname, displayName };
