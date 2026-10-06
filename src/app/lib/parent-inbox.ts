@@ -292,6 +292,11 @@ export function rejectPendingChildRequest(id: string): PendingChildRequest | nul
   return entry;
 }
 
+/** A forwarded contact request per stranger, in memory: when it last went to
+ *  the guardians (see `forwardStrangerRequestToGuardians`). */
+const forwardedConnectAt = new Map<string, number>();
+const CONNECT_FORWARD_GAP_MS = 24 * 60 * 60 * 1000;
+
 /**
  * 302 — Bridge (Kind-Seite): leitet eine fremde Kontaktanfrage an ein gelocktes
  * Kind über die bestehende, bereits authentifizierte Inbox-WebSocket an den
@@ -336,7 +341,16 @@ export function forwardStrangerRequestToGuardians(req: {
   fromPublicKeyJwk?: JsonWebKey;
   kind: "message" | "call" | "connect";
   preview?: string;
-}): void {
+}, now = Date.now()): void {
+  // The same contact request arrives again and again: without an answer from
+  // the server the sender resends it at each of his connects and on a timer
+  // while his app is open. The guardian gets it once a day per stranger, not
+  // a notice per resend.
+  if (req.kind === "connect") {
+    const last = forwardedConnectAt.get(req.fromDeviceId);
+    if (last !== undefined && now - last < CONNECT_FORWARD_GAP_MS) return;
+    forwardedConnectAt.set(req.fromDeviceId, now);
+  }
   // 873s: the stranger request is exempt from the tier — it only arises below
   // FSK 16 (that is what `isChildStrangerScreened` gates), and it is a request
   // for clearance, not an item of information.

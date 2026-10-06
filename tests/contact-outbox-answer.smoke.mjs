@@ -38,6 +38,9 @@
 //       Verbinden höchstens einmal am Tag wieder schicken; mit Auskunft
 //       (`false`) wie immer. Sonst schlüge eine abgelehnte Anfrage beim
 //       Empfänger bei jedem Verbinden neu auf (Befund des Prüf-Helfers).
+//   W12b a contact request from a software-key account is exempt from W12 —
+//       without a reason the drain is its only retry (checklist 4:P18); a
+//       touch account keeps the gate.
 //   W13 eine hier abgelehnte Anfrage 30 Tage lang wiedererkennen — genau so
 //       lange, wie der Absender sie höchstens hält. Geprüft ist das
 //       Gedächtnis; dass der Empfangs-Zweig in `use-inbox-listener.ts` es
@@ -363,6 +366,47 @@ reset();
   pairing.flushContactOutbox(me);
   await bisGesendet();
   ok(gezaehlt() === 1, `W12 … und beim nächsten Verbinden geht er sofort wieder hinaus (${gezaehlt()})`);
+}
+
+// ── W12b (checklist 4:P18) ─────────────────────────────────────────────────
+//
+// A contact request without a reason (from a recommendation) to a target that
+// is offline: the server gives no presence for the pair, so the drain at the
+// sender's own connect is the only retry. A software-key account sends it at
+// EVERY connect — under the daily gate the target that came back got nothing
+// until the next day. A touch account keeps the gate (456).
+reset();
+{
+  storeLearnedIdentityKey(dora.deviceId, dora.publicKeyJwk);
+  antwort = { delivered: null };
+  await pairing.sendContactRequest(me, dora.deviceId);
+  const ohne = jobs("contact-request", dora.deviceId)[0]?.ohneAuskunftAt;
+  ok(typeof ohne === "number", "W12b delivered:null → die Anfrage bleibt mit „ohne Auskunft\" liegen");
+  const gezaehlt = () => calls.filter((c) => c.url.includes("/contact-request/")).length;
+  const bisGesendet = async () => { const ende = Date.now() + 5000; while (gezaehlt() < 1 && Date.now() < ende) await new Promise((r) => setTimeout(r, 20)); };
+  calls.length = 0;
+  pairing.flushContactOutbox(me, ohne + 1000);
+  await bisGesendet();
+  ok(gezaehlt() === 1, `W12b Software-Schlüssel: eine Sekunde später geht die Anfrage beim Verbinden wieder hinaus (${gezaehlt()})`);
+  ok(jobs("contact-request", dora.deviceId).length === 1,
+    "W12b … und bleibt liegen, bis das Ziel sie abschließt (die Antwort bleibt null)");
+  // Anchor: the sym-pairing beside it keeps the daily gate.
+  await pairing.sendSymPairing(me, dora.deviceId, dora.publicKeyJwk, false);
+  const ohnePaar = jobs("sym-pairing", dora.deviceId)[0]?.ohneAuskunftAt;
+  calls.length = 0;
+  pairing.flushContactOutbox(me, ohnePaar + 1000);
+  await bisGesendet();
+  // Fixed wait on purpose: absence check for the pairing.
+  await new Promise((r) => setTimeout(r, 200));
+  ok(calls.filter((c) => c.url.includes("/sym-pairing/")).length === 0 && gezaehlt() === 1,
+    "W12b Anker: die Kopplung daneben bleibt unter der Tages-Sperre, nur die Anfrage geht");
+  // A touch account: the request too stays under the gate.
+  calls.length = 0;
+  const touchIch = { ...me, keyType: "android-keystore", keystoreAlias: "w12b" };
+  pairing.flushContactOutbox(touchIch, ohne + 1000);
+  // Fixed wait on purpose: absence check — nothing may go out in this window.
+  await new Promise((r) => setTimeout(r, 200));
+  ok(gezaehlt() === 0, `W12b Touch-Konto: die Anfrage bleibt unter der Tages-Sperre (${gezaehlt()})`);
 }
 
 // ── W13 ────────────────────────────────────────────────────────────────────

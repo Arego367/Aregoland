@@ -38,6 +38,7 @@ import { MediaStreamManager } from '@/app/lib/media-stream-manager';
 import { buildIceServers, type CallSignal } from '@/app/lib/p2p-manager';
 import { logCallDiag } from '@/app/lib/call-diagnostics';
 import { nativeSetCallAudioMode } from '@/app/lib/native/bridge';
+import { RingConfirmGate } from '@/app/lib/call-ring-confirm';
 
 // ── Typen ───────────────────────────────────────────────────────────────────
 
@@ -52,6 +53,7 @@ type StreamsChangeCb = (
   cameraUnavailable: boolean,
 ) => void;
 type ErrorCb = (err: unknown, phase: 'start' | 'accept') => void;
+type PeerRingingCb = (ringing: boolean) => void;
 
 // ── Konstanten ──────────────────────────────────────────────────────────────
 
@@ -161,12 +163,21 @@ export class CallManager {
   private stateChangeCb: StateChangeCb | null = null;
   private streamsChangeCb: StreamsChangeCb | null = null;
   private errorCb: ErrorCb | null = null;
+  private peerRingingCb: PeerRingingCb | null = null;
+  // Caller only: does the callee's device really ring yet? Armed when the offer
+  // goes out, opened by the callee's 'ringing' signal (or a callaccept — it rang
+  // before that), or by the fallback for older callees (call-ring-confirm.ts).
+  private ringConfirm = new RingConfirmGate((ringing, reason) => {
+    if (reason) logCallDiag('Klingeln bestätigt', reason === 'peer' ? 'Angerufener meldet Klingeln' : 'keine Meldung — Rückfall');
+    this.peerRingingCb?.(ringing);
+  });
 
   // ── Callbacks registrieren ──────────────────────────────────────────────
 
   onStateChange(cb: StateChangeCb) { this.stateChangeCb = cb; }
   onStreamsChange(cb: StreamsChangeCb) { this.streamsChangeCb = cb; }
   onError(cb: ErrorCb) { this.errorCb = cb; }
+  onPeerRingingChange(cb: PeerRingingCb) { this.peerRingingCb = cb; }
 
   /** Arego-IDs fuer Glare-Resolution setzen (niedrigere ID = Caller gewinnt). */
   setDeviceIds(localId: string, peerId: string) {
@@ -181,6 +192,8 @@ export class CallManager {
   getLocalStream(): MediaStream | null { return this.media.getStream(); }
   getRemoteStream(): MediaStream | null { return this.remoteStream; }
   isCameraUnavailable(): boolean { return this.cameraUnavailable; }
+  /** Caller: the callee's device confirmed it rings (or the fallback passed). */
+  isPeerRinging(): boolean { return this.ringConfirm.isConfirmed(); }
 
   // ── State-Machine ─────────────────────────────────────────────────────
 
@@ -285,6 +298,8 @@ export class CallManager {
       this.offerSignal = { _t: 'call', action: 'offer', callType: type, sdp: offer.sdp };
       this.enqueueSignal(this.offerSignal);
       this.startOfferResend();
+      // Wait for the callee's 'ringing' signal before the UI says „Es klingelt …".
+      this.ringConfirm.arm();
 
       // 5. Ring-Timeout starten
       this.startRingTimeout();
@@ -327,6 +342,11 @@ export class CallManager {
         break;
       case 'hangup':
         this.handleHangup();
+        break;
+      case 'ringing':
+        // Only our own outgoing attempt can be confirmed; a stray signal in any
+        // other state (callee side, after the call) changes nothing.
+        if (this.state === 'ringing' && this.isCaller) this.ringConfirm.confirm();
         break;
     }
   }
@@ -375,6 +395,7 @@ export class CallManager {
       console.log('[CallManager] Glare-Resolution: Wir sind Callee (hoehere ID), eigenen Call abbrechen');
       this.clearRingTimeout();
       this.clearOfferResend(); // 538af — eigener Offer entfällt, keine Wiederholung
+      this.ringConfirm.reset(); // our own attempt is gone — nothing left to confirm
       this.ringingIce = [];
       this.clearOutgoing();
       this.media.cleanup();
@@ -403,6 +424,10 @@ export class CallManager {
     // genau dieses Versprechen warten können (s. pcReady, acceptCall).
     this.pcReady = new Promise<void>((res) => { this.resolvePcReady = res; });
     this.setState('incoming');
+    // The call window now rings on this device — tell the caller, so its
+    // „Es klingelt …" stands only when it really rings here. Queued like the
+    // other call signals (sent as soon as the sealed line takes it).
+    this.enqueueSignal({ _t: 'call', action: 'ringing', callType: this.type });
     // Ausweis dieses Aufbaus: alles unten gehört zu GENAU diesem Offer. Räumt der
     // Anruf zwischendurch ab und startet ein neues Offer einen neuen Aufbau, legt
     // handleOffer ein frisches pcReady an — daran (und nur daran) erkennt ein noch
@@ -781,6 +806,8 @@ export class CallManager {
    */
   noteRemoteAcceptPending(): void {
     if (this.state !== 'ringing') return;
+    // Accepted means it rang over there — no reason to keep the connecting screen.
+    this.ringConfirm.confirm();
     const now = Date.now();
     if (this.remoteAcceptedAt === null) this.remoteAcceptedAt = now;
     if (now - this.remoteAcceptedAt > RING_ACCEPT_MAX_TOTAL_MS) {
@@ -968,6 +995,7 @@ export class CallManager {
     this.clearOutgoing();
     this.isCaller = false;
     this.remoteAcceptedAt = null; // 666
+    this.ringConfirm.reset();
 
     // 568 — Echo-Pre-Arm zurücknehmen: die beim Anruf-Start gesetzte native Telefonat-
     // Route wieder freigeben, damit der Telefonat-Modus nicht über den Anruf hinaus klebt
@@ -991,6 +1019,7 @@ export class CallManager {
     this.stateChangeCb = null;
     this.streamsChangeCb = null;
     this.errorCb = null;
+    this.peerRingingCb = null;
   }
 }
 

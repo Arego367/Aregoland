@@ -4182,15 +4182,12 @@
     "contactRequestLabel": "Kontaktisoov",
     "contactRequestPreview": "Soovib sinuga ühenduse luua",
     "contactRequestAnswer": "Vasta",
-    "contactRequestOpen": "Ava kontaktisoov: {{name}}",
     "contactShareLabel": "Soovitus",
     "contactSharePreview": "{{name}} soovitusel",
     "contactShareView": "Vaata",
-    "contactShareOpen": "Vaata soovitust: {{name}}",
     "pendingShareLabel": "Jagatud",
     "pendingSharePreview": "soovib sinuga midagi jagada",
     "pendingShareView": "Vaata",
-    "pendingShareOpen": "Vaata jagamist: {{name}}",
     "unseenBadge_one": "{{count}} lugemata sõnum"
   },
   "contactRequest": {

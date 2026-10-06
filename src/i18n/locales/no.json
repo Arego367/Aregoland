@@ -4176,15 +4176,12 @@
     "contactRequestLabel": "Kontaktforespørsel",
     "contactRequestPreview": "Vil koble seg til deg",
     "contactRequestAnswer": "Svar",
-    "contactRequestOpen": "Åpne kontaktforespørsel fra {{name}}",
     "contactShareLabel": "Anbefaling",
     "contactSharePreview": "Anbefalt av {{name}}",
     "contactShareView": "Se",
-    "contactShareOpen": "Se anbefaling for {{name}}",
     "pendingShareLabel": "Delt",
     "pendingSharePreview": "vil dele noe med deg",
     "pendingShareView": "Se",
-    "pendingShareOpen": "Se deling fra {{name}}",
     "unseenBadge_one": "{{count}} ulest melding"
   },
   "contactRequest": {

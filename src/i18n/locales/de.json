@@ -3281,7 +3281,7 @@
     "accountEndedRecheckDeleted": "Der Server führt dieses Konto weiterhin nicht mehr.",
     "accountEndedRecheckUnknown": "Der Server hat nicht geantwortet. Prüfe deine Verbindung und frag später noch einmal nach.",
     "deleteProfileConfirmTitle": "Profildaten wirklich löschen?",
-    "deleteProfileConfirmDesc": "Name, Bild und alle anderen Angaben deines Profils werden auf diesem Gerät gelöscht, und deine Kontakte bekommen dein Profil nicht mehr. Konto und AL-ID bleiben."
+    "deleteProfileConfirmDesc": "Name, Bild und alle anderen Angaben deines Profils werden auf allen deinen Geräten gelöscht, und deine Kontakte bekommen dein Profil nicht mehr. Konto und AL-ID bleiben."
   },
   "startScreen": {
     "tilesTitle": "Dashboard-Kacheln",
@@ -6515,7 +6515,6 @@
     "addContactDisabled": "Neue Kontakte kann nur dein Verwalter für dich freischalten.",
     "openProfile": "Profil von {{name}} öffnen",
     "openChat": "Chat mit {{name}} öffnen",
-    "openSpace": "Haus {{name}} öffnen",
     "tabs": {
       "activity": "Aktivität",
       "unnamed": "Reiter"
@@ -6583,15 +6582,12 @@
     "contactRequestLabel": "Kontakt-Anfrage",
     "contactRequestPreview": "Möchte sich mit dir verbinden",
     "contactRequestAnswer": "Antworten",
-    "contactRequestOpen": "Kontakt-Anfrage von {{name}} öffnen",
     "contactShareLabel": "Empfehlung",
     "contactSharePreview": "Von {{name}} empfohlen",
     "contactShareView": "Ansehen",
-    "contactShareOpen": "Empfehlung für {{name}} ansehen",
     "pendingShareLabel": "Geteilt",
     "pendingSharePreview": "möchte etwas mit dir teilen",
     "pendingShareView": "Ansehen",
-    "pendingShareOpen": "Freigabe von {{name}} ansehen",
     "storageFullTitle": "Neue Kontakte und Freigaben kommen gerade nicht an",
     "storageFullBody": "Der Speicher dieses Geräts ist voll. Ein neuer Kontakt oder etwas, das dir jemand freigibt, wird gerade nicht gespeichert — auch dann nicht, wenn du nichts drückst. Schaffe Platz, dann geht es weiter.",
     "unseenBadge_one": "{{count}} ungelesene Nachricht"

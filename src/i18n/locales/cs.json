@@ -4176,15 +4176,12 @@
     "contactRequestLabel": "Žádost o kontakt",
     "contactRequestPreview": "Chce se s tebou spojit",
     "contactRequestAnswer": "Odpovědět",
-    "contactRequestOpen": "Otevřít žádost o kontakt od {{name}}",
     "contactShareLabel": "Doporučení",
     "contactSharePreview": "Doporučeno od {{name}}",
     "contactShareView": "Zobrazit",
-    "contactShareOpen": "Zobrazit doporučení pro {{name}}",
     "pendingShareLabel": "Sdíleno",
     "pendingSharePreview": "Chce s tebou něco sdílet",
     "pendingShareView": "Zobrazit",
-    "pendingShareOpen": "Zobrazit sdílení od {{name}}",
     "unseenBadge_one": "{{count}} nepřečtená zpráva"
   },
   "contactRequest": {

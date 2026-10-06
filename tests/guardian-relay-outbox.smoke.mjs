@@ -696,6 +696,26 @@ const hatKlartext = (text) =>
   ok(loadGuardianRelays().length === 2, "Ein ANDERER Fremder ist ein eigener Eintrag");
 }
 
+// ── 10d) A contact request that the sender resends reaches the guardians once a day ──
+{
+  const ASKER = "777666555444333222111000";
+  clearQueue();
+  resetGuardianRelayOnlineState();
+  attachWs(false);
+  const t0 = Date.now();
+  forwardStrangerRequestToGuardians({ fromDeviceId: ASKER, fromDisplayName: "Fragt an", kind: "connect" }, t0);
+  await until(() => loadGuardianRelays().some((i) => i.payload.from_device_id === ASKER));
+  clearQueue();
+  forwardStrangerRequestToGuardians({ fromDeviceId: ASKER, fromDisplayName: "Fragt an", kind: "connect" }, t0 + 15 * 60_000);
+  await new Promise((r) => setTimeout(r, 200));
+  ok(!loadGuardianRelays().some((i) => i.payload.from_device_id === ASKER),
+     "A resent contact request (15 min later) is not forwarded a second time");
+  forwardStrangerRequestToGuardians({ fromDeviceId: ASKER, fromDisplayName: "Fragt an", kind: "connect" }, t0 + 25 * 60 * 60_000);
+  await until(() => loadGuardianRelays().some((i) => i.payload.from_device_id === ASKER));
+  ok(loadGuardianRelays().some((i) => i.payload.from_device_id === ASKER),
+     "… a day later it is forwarded again");
+}
+
 // Eigene Meldung des Kindes — MUSS weiter warten (unverändert).
 clearQueue();
 notifyGuardiansOfChildDecision({

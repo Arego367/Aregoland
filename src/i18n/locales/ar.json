@@ -4184,15 +4184,12 @@
     "contactRequestLabel": "طلب جهة اتصال",
     "contactRequestPreview": "يريد التواصل معك",
     "contactRequestAnswer": "رد",
-    "contactRequestOpen": "فتح طلب جهة الاتصال من {{name}}",
     "contactShareLabel": "توصية",
     "contactSharePreview": "موصى به من {{name}}",
     "contactShareView": "عرض",
-    "contactShareOpen": "عرض التوصية بشأن {{name}}",
     "pendingShareLabel": "مشاركة",
     "pendingSharePreview": "يريد مشاركة شيء معك",
     "pendingShareView": "عرض",
-    "pendingShareOpen": "عرض المشاركة من {{name}}",
     "unseenBadge_one": "{{count}} رسالة غير مقروءة"
   },
   "contactRequest": {

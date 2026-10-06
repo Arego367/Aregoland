@@ -1281,12 +1281,15 @@ export const FEATURE_GROUPS: { titleKey: string; keys: (keyof SpaceFeatures)[] }
 // Wirkung nachgebaut ist (Aras-Entscheid 236f: Option A), markiert das UI sie mit
 // einem „Noch nicht eingebaut"-Hinweis. Beim Implementieren eines Schalters hier
 // streichen.
-// `publicVisibility` takes effect at house creation (the house is listed right
-// away); in the house settings the switch "Sichtbarkeit" does it, the feature
-// switch there still has no effect.
 export const FEATURE_NOT_IMPLEMENTED: ReadonlySet<keyof SpaceFeatures> = new Set([
   'channels',
   'customRoles',
+]);
+
+// Features offered only in the creation step: `publicVisibility` lists the
+// house right after it is made. In the house settings the switch
+// "Sichtbarkeit" is the one place for it, so the feature list there leaves it out.
+export const CREATION_ONLY_FEATURES: ReadonlySet<keyof SpaceFeatures> = new Set([
   'publicVisibility',
 ]);
 

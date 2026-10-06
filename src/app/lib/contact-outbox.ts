@@ -99,7 +99,9 @@ export interface ContactOutboxItem {
    *  geht der Auftrag beim eigenen Verbinden nicht wieder hinaus (`flushContactOutbox`):
    *  ohne Auskunft weiß der Absender nie, ob er schon ankam, und ein abgelehnter
    *  Auftrag käme sonst bei jedem Verbinden wieder beim Empfänger an — und bei
-   *  einem Touch-Konto mit einer Fingerabdruck-Abfrage je Verbinden. */
+   *  einem Touch-Konto mit einer Fingerabdruck-Abfrage je Verbinden.
+   *  A contact request from a software-key account is exempt: it goes out at
+   *  every own connect (see `flushContactOutbox`). */
   ohneAuskunftAt?: number;
   /**
    * 1874: Bis wann dieser Auftrag versucht wird — gestempelt beim Einreihen,

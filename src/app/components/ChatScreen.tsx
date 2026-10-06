@@ -63,6 +63,7 @@ import type { P2PStatus, CallSignal, CallTransport } from "@/app/lib/p2p-manager
 import CallOverlay from './CallOverlay';
 import { type CallState, type CallType, RING_ACCEPT_MAX_TOTAL_MS } from '@/app/lib/call-manager';
 import { CallOrchestrator } from '@/app/lib/call-orchestrator';
+import { dialOverlayState } from '@/app/lib/call-ring-confirm';
 import { deliveryTargetsFor, deliveryWakeFor, type DeliveryTarget } from '@/app/lib/delivery-pipeline';
 import { sendDeliveryWake } from '@/app/lib/delivery-push';
 import { resolveGuardianTargets } from '@/app/lib/signal/guardian-targets';
@@ -1138,6 +1139,10 @@ export default function ChatScreen({
   // Synchroner Spiegel von outgoingDialing für den Doppelklick-/Re-Entry-Schutz in
   // initiateCall — ein State-Read im useCallback wäre veraltet (nicht in den Deps).
   const outgoingDialingRef = useRef(false);
+  // Outgoing: the callee's device confirmed it rings (or the fallback for older
+  // callees passed). Until then the call window keeps the connecting screen
+  // instead of „Es klingelt …" (call-ring-confirm.ts).
+  const [peerRinging, setPeerRinging] = useState(false);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [cameraUnavailable, setCameraUnavailable] = useState(false);
@@ -1201,6 +1206,7 @@ export default function ChatScreen({
       // sobald der Anruf echt verbindet (oder endet), zurücksetzen.
       if (state !== 'ringing') setRemoteAcceptPending(false);
     });
+    cm.onPeerRingingChange(setPeerRinging);
     cm.onStreamsChange((local, remote, camUnavail) => {
       setLocalStream(local);
       setRemoteStream(remote);
@@ -2144,11 +2150,13 @@ export default function ChatScreen({
       // Edit-Signal an Peer senden
       sendP2PEdit(editingMessageId, inputText);
     } else {
+      const sentAt = Date.now();
       const newMessage: Message = {
-        id: Date.now().toString(),
+        id: sentAt.toString(),
         text: inputText,
         sender: "me",
-        timestamp: clockStamp(),
+        timestamp: clockStamp(sentAt),
+        at: sentAt,
         status: "sent",
         type: "text",
         replyTo: replyTo ? { id: replyTo.id, text: replyTo.text, sender: replyTo.sender === "me" ? "Du" : chatName } : undefined,
@@ -2218,14 +2226,16 @@ export default function ChatScreen({
     // nächsten Anlauf dort weitergemacht — torrent-artig. Einzige Schranke ist
     // der Platz auf der Platte.
     const isImage = file.type.startsWith('image/');
-    const msgId = Date.now().toString();
-    const ts = clockStamp();
+    const sentAt = Date.now();
+    const msgId = sentAt.toString();
+    const ts = clockStamp(sentAt);
 
     const newMsg: Message = {
       id: msgId,
       text: file.name,
       sender: 'me',
       timestamp: ts,
+      at: sentAt,
       status: 'sent',
       type: isImage ? 'image' : 'file',
       fileBlob: file,
@@ -2275,11 +2285,12 @@ export default function ChatScreen({
         reader.onload = async () => {
           const dataUrl = reader.result as string;
           const base64 = dataUrl.split(',')[1];
-          const msgId = Date.now().toString();
-          const ts = clockStamp();
+          const sentAt = Date.now();
+          const msgId = sentAt.toString();
+          const ts = clockStamp(sentAt);
 
           const newMsg: Message = {
-            id: msgId, text: 'Sprachnachricht', sender: 'me', timestamp: ts,
+            id: msgId, text: 'Sprachnachricht', sender: 'me', timestamp: ts, at: sentAt,
             status: 'sent', type: 'audio',
             fileData: dataUrl, fileName: 'voice.webm', fileMime: mimeType,
           };
@@ -3155,7 +3166,7 @@ export default function ChatScreen({
         {(callState !== 'idle' || outgoingDialing) && (
           <CallOverlay
             locked={screenLocked}
-            callState={callState !== 'idle' ? callState : 'dialing'}
+            callState={dialOverlayState(callState, outgoingDialing, peerRinging)}
             callType={callType}
             contactName={callContactName}
             contactAvatar={chatAvatar}

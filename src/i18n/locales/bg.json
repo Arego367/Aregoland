@@ -4176,15 +4176,12 @@
     "contactRequestLabel": "Заявка за контакт",
     "contactRequestPreview": "Иска да се свърже с теб",
     "contactRequestAnswer": "Отговаряне",
-    "contactRequestOpen": "Отваряне на заявка за контакт от {{name}}",
     "contactShareLabel": "Препоръка",
     "contactSharePreview": "Препоръчано от {{name}}",
     "contactShareView": "Преглед",
-    "contactShareOpen": "Преглед на препоръка за {{name}}",
     "pendingShareLabel": "Споделено",
     "pendingSharePreview": "Иска да сподели нещо с теб",
     "pendingShareView": "Преглед",
-    "pendingShareOpen": "Преглед на споделяне от {{name}}",
     "unseenBadge_one": "{{count}} непрочетено съобщение"
   },
   "contactRequest": {

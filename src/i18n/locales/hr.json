@@ -4176,15 +4176,12 @@
     "contactRequestLabel": "Zahtjev za kontakt",
     "contactRequestPreview": "Želi se povezati s tobom",
     "contactRequestAnswer": "Odgovori",
-    "contactRequestOpen": "Otvori zahtjev za kontakt od {{name}}",
     "contactShareLabel": "Preporuka",
     "contactSharePreview": "Preporučeno od {{name}}",
     "contactShareView": "Pogledaj",
-    "contactShareOpen": "Pogledaj preporuku za {{name}}",
     "pendingShareLabel": "Podijeljeno",
     "pendingSharePreview": "Želi podijeliti nešto s tobom",
     "pendingShareView": "Pogledaj",
-    "pendingShareOpen": "Pogledaj dijeljenje od {{name}}",
     "unseenBadge_one": "{{count}} nepročitana poruka"
   },
   "contactRequest": {

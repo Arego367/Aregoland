@@ -4176,15 +4176,12 @@
     "contactRequestLabel": "Prośba o kontakt",
     "contactRequestPreview": "Chce się z Tobą połączyć",
     "contactRequestAnswer": "Odpowiedz",
-    "contactRequestOpen": "Otwórz prośbę o kontakt od {{name}}",
     "contactShareLabel": "Polecenie",
     "contactSharePreview": "Polecone przez {{name}}",
     "contactShareView": "Zobacz",
-    "contactShareOpen": "Zobacz polecenie dla {{name}}",
     "pendingShareLabel": "Udostępnienie",
     "pendingSharePreview": "Chce udostępnić Ci coś",
     "pendingShareView": "Zobacz",
-    "pendingShareOpen": "Zobacz udostępnienie od {{name}}",
     "unseenBadge_one": "{{count}} nieprzeczytana wiadomość"
   },
   "contactRequest": {

@@ -1,4 +1,5 @@
 import { clockStamp } from "@/app/lib/clock-format";
+import { clampSentAt, lastShownAt } from "@/app/lib/message-time";
 import { listenEarly } from "@/app/lib/early-events";
 import { NO_NAME, wireName } from "@/app/lib/shareable-name";
 import { useEffect, type MutableRefObject } from "react";
@@ -579,11 +580,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // Bild in den ~5-MB-localStorage und flöge (ungefangen) mit einem
       // Quota-Fehler heraus: die Nachricht wäre weg. Für Text-Nachrichten ist
       // das ein Nichts-Tun, sie laufen unverändert durch.
+      // The time it shows: the sender's send time, clamped to this device's now
+      // and to the chat's previous message; without one, the arrival as before.
+      // The chat stays in arrival order — the clamp keeps its times from
+      // running backwards (`message-time.ts`).
+      const shownAt = clampSentAt(msg.sentAt, Date.now(), lastShownAt(loadHistory(roomId)));
       const stored: StoredMessage = await externalizeMedia({
         id: msgId,
         text: msg.text,
         sender: 'them',
-        timestamp: msg.timestamp,
+        timestamp: msg.sentAt !== undefined ? clockStamp(shownAt) : msg.timestamp,
+        at: shownAt,
         status: 'delivered',
         type: msg.type ?? 'text',
         fileData: msg.fileData,
@@ -1490,8 +1497,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             const ok = await resendFromQueue(
               { kind: 'message', roomId, receipt: item.msgId, unackedBefore: item.attempts ?? 0, via: 'queue' },
               (raum) => item.relatedTaskId
-                ? manager.sendTaskDiscussion(raum, item.text, item.msgId, item.relatedTaskId, item.relatedTaskTitle ?? '')
-                : manager.send(raum, item.text, item.msgId),
+                ? manager.sendTaskDiscussion(raum, item.text, item.msgId, item.relatedTaskId, item.relatedTaskTitle ?? '', item.sentAt)
+                : manager.send(raum, item.text, item.msgId, item.sentAt),
             );
             // 2148b: the door's own spacing said not yet — the packet throttle above
             // was set a moment before the door's record; skip it, as the throttle would.
@@ -1977,6 +1984,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // 446e: nur, wenn der Anrufer-Name-Schalter an ist; sonst bleibt die
           // Anruf-Benachrichtigung generisch („Eingehender Anruf").
           if (showCallerName()) nativeSetIncomingCallerName(chatName);
+          // The banner rings now — tell the caller, so its „Es klingelt …" stands
+          // only when it really rings here (call-ring-confirm.ts). Only after the
+          // banner: no banner (switch off, unknown sender) → no signal, and the
+          // caller falls back after its short wait, same as with an old version.
+          void manager.sendCallSignal(roomId, { _t: 'call', action: 'ringing', callType: signal.callType });
         }
       } else if (signal.action === 'ice' && pendingCallOfferRef.current) {
         pendingCallIceRef.current.push(signal);
@@ -4324,7 +4336,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // 2042: the same spacing as the flush, read off the same counter. With the
       // flat 15 s here, this path would clear the flush's longer mark and knock
       // at the old cadence after all.
-      const unacked = loadPendingMessages(roomId).find((p) => p.msgId === domKey)?.attempts ?? 0;
+      const parked = loadPendingMessages(roomId).find((p) => p.msgId === domKey);
+      const unacked = parked?.attempts ?? 0;
+      // The ORIGINAL send moment — the history entry's, else the parked order's.
+      const sentAt = m.at ?? parked?.sentAt;
       if (wasRecentlySent(pkey, unacked)) return 'sent';
       // 1816: die Marke VOR dem Senden — derselbe Grund wie im Flush (beide
       // laufen nach der Nachfrage im selben Takt los).
@@ -4334,8 +4349,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const ok = await resendFromQueue(
         { kind: 'message', roomId, receipt: m.id, unackedBefore: null, via: 'delta' },
         (raum) => m.relatedTaskId
-          ? manager.sendTaskDiscussion(raum, m.text, m.id, m.relatedTaskId, m.relatedTaskTitle ?? '')
-          : manager.send(raum, m.text, m.id),
+          ? manager.sendTaskDiscussion(raum, m.text, m.id, m.relatedTaskId, m.relatedTaskTitle ?? '', sentAt)
+          : manager.send(raum, m.text, m.id, sentAt),
       );
       if (!ok) unmarkPacketSent(pkey);
       return ok ? 'sent' : 'failed';

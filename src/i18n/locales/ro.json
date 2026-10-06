@@ -4829,15 +4829,12 @@
     "contactRequestLabel": "Cerere de contact",
     "contactRequestPreview": "Vrea să se conecteze cu tine",
     "contactRequestAnswer": "Răspunde",
-    "contactRequestOpen": "Deschide cererea de contact de la {{name}}",
     "contactShareLabel": "Recomandare",
     "contactSharePreview": "Recomandat de {{name}}",
     "contactShareView": "Vezi",
-    "contactShareOpen": "Vezi recomandarea pentru {{name}}",
     "pendingShareLabel": "Partajat",
     "pendingSharePreview": "Vrea să partajeze ceva cu tine",
     "pendingShareView": "Vezi",
-    "pendingShareOpen": "Vezi partajarea de la {{name}}",
     "unseenBadge_one": "{{count}} mesaj necitit"
   },
   "contactRequest": {

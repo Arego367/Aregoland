@@ -4184,15 +4184,12 @@
     "contactRequestLabel": "Talba ta’ kuntatt",
     "contactRequestPreview": "Tixtieq tikkonnettja miegħek",
     "contactRequestAnswer": "Wieġeb",
-    "contactRequestOpen": "Iftaħ it-talba ta’ kuntatt mingħand {{name}}",
     "contactShareLabel": "Rakkomandazzjoni",
     "contactSharePreview": "Rakkomandazzjoni mingħand {{name}}",
     "contactShareView": "Ara",
-    "contactShareOpen": "Ara r-rakkomandazzjoni għal {{name}}",
     "pendingShareLabel": "Maqsum",
     "pendingSharePreview": "tixtieq taqsam xi ħaġa miegħek",
     "pendingShareView": "Ara",
-    "pendingShareOpen": "Ara l-qsim mingħand {{name}}",
     "unseenBadge_one": "{{count}} messaġġ mhux moqri"
   },
   "contactRequest": {

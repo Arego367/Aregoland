@@ -116,7 +116,7 @@ export const OUTBOUND_P2P: Record<OutboundKey, OutboundRule> = {
   delivery_have_request: { waits: "never", why: HANDSHAKE_WHY },
   delivery_have: { waits: "never", why: HANDSHAKE_WHY },
   "file:resume": { waits: "never", why: "The receiver's answer to a file header on a live line. Without it the sender starts at chunk 0 — slower, nothing lost." },
-  call: { waits: "never", why: "Offer, answer, ICE and hangup of a running call. A signal older than its call is useless; the call's own delivery is the ring, and a ringing older than 45 s is thrown away." },
+  call: { waits: "never", why: "Offer, answer, ICE, ringing and hangup of a running call. A signal older than its call is useless; the call's own delivery is the ring, and a ringing older than 45 s is thrown away." },
   group_call_key: { waits: "never", why: "The key of a running group call, handed out by its encryption layer. Useless once the call is over; a device that joins later gets the current key." },
   id: { waits: "never", why: "The introduction of a line, sent on every connection setup. Offline, there is no line to introduce; the next connection sends it again." },
   profile_share: { waits: "never", why: "Nothing is stored: the current profile (and avatar) is built and sent again on every connect to this contact." },

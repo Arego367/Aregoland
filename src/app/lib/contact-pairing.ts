@@ -52,7 +52,9 @@ import {
   laufendeContactOutbox,
   CONTACT_OUTBOX_EXPIRED,
   CONTACT_OUTBOX_WAKE_GAP_MS,
+  CONTACT_OUTBOX_CHANGED,
 } from "@/app/lib/contact-outbox";
+import { type ResendTrack, planContactRequestResends } from "@/app/lib/contact-request-resend";
 import { isAccountUnverified, isContactVerwalterApproved } from "@/app/lib/child-lock";
 import type { LocalSignalBundle } from "@/app/lib/signal/key-manager";
 import { noteAskedContact, pairingProof, redeemedPairingKeyFor } from "@/app/lib/pairing-offers";
@@ -475,6 +477,7 @@ export async function sendContactRequest(
     // ist und sein Schlüssel gelernt wurde) — für den Nutzer „Anfrage gesendet".
     return { ok: true };
   }
+  noteContactRequestPost();
   const r = await deliverShare("contact-request", identity, targetDeviceId, recipientPublicKeyJwk, true, spaceId);
   // 371c: KEIN Pubkey in der Outbox speichern — beim Wiederholen wird der live
   // gelernte Schlüssel frisch gelesen (er kann inzwischen da sein).
@@ -703,13 +706,112 @@ export function flushContactOutbox(identity: UserIdentity | null, now = Date.now
   // 1874: `laufendeContactOutbox` statt `loadContactOutbox` — was abgelaufen
   // ist, geht nicht mehr hinaus. Es liegt weiter da und kann erneut gesendet
   // werden; ein erneutes Senden beginnt eine neue Frist (**S2**).
+  //
+  // A contact request from a software-key account is exempt and goes out at
+  // every own connect. Without a reason for the pair (a request from a
+  // recommendation, or from a house list while the target does not have the
+  // house open) the server gives no presence either, so this drain is the ONLY
+  // retry such a request has; with the daily gate a target that came back an
+  // hour later got nothing until the next day (checklist 4:P18). Both grounds
+  // of the gate no longer hold for it: the receiver passes a declined request
+  // over silently and a request that already waits without a second notice
+  // (`showContactRequest` in `use-inbox-listener.ts`), and re-signing costs a
+  // software key no touch. A touch account keeps the daily gate (456).
+  const touch = requiresTouchToSign(identity);
   const items = laufendeContactOutbox(now).filter(
-    (i) => !(typeof i.ohneAuskunftAt === "number" && now - i.ohneAuskunftAt < CONTACT_OUTBOX_WAKE_GAP_MS),
+    (i) => (i.kind === "contact-request" && !touch)
+      || !(typeof i.ohneAuskunftAt === "number" && now - i.ohneAuskunftAt < CONTACT_OUTBOX_WAKE_GAP_MS),
   );
   if (items.length === 0) return;
   void (async () => {
     for (const item of items) await redeliverOutboxItem(identity, item);
   })();
+}
+
+/** Times of this device's `/contact-request` posts in the last minute — the
+ *  timed resend counts them against the server's rate (`contact-request-resend.ts`). */
+const contactRequestPosts: number[] = [];
+
+function noteContactRequestPost(now = Date.now()): void {
+  while (contactRequestPosts.length && contactRequestPosts[0] <= now - 60_000) contactRequestPosts.shift();
+  contactRequestPosts.push(now);
+}
+
+let resendIdentity: UserIdentity | null = null;
+let resendTrack = new Map<string, ResendTrack>();
+let resendTimer: ReturnType<typeof setTimeout> | null = null;
+let resendBusy = false;
+
+function armContactRequestResends(delayMs: number): void {
+  if (resendTimer !== null) clearTimeout(resendTimer);
+  resendTimer = setTimeout(() => { resendTimer = null; void tickContactRequestResends(); }, Math.max(1000, delayMs));
+}
+
+async function tickContactRequestResends(): Promise<void> {
+  const identity = resendIdentity;
+  if (!identity || resendBusy) return;
+  // Offline: nothing would arrive, and a failed post only costs. Look again
+  // later without moving the schedule on.
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    armContactRequestResends(30_000);
+    return;
+  }
+  const now = Date.now();
+  const pending = laufendeContactOutbox(now).filter((i) => i.kind === "contact-request");
+  const plan = planContactRequestResends(pending.map((i) => i.targetDeviceId), resendTrack, now, contactRequestPosts);
+  resendTrack = plan.track;
+  if (plan.due.length) {
+    resendBusy = true;
+    try {
+      for (const target of plan.due) {
+        if (resendIdentity !== identity) return;
+        const item = laufendeContactOutbox().find((i) => i.kind === "contact-request" && i.targetDeviceId === target);
+        if (item) await redeliverOutboxItem(identity, item);
+      }
+    } finally {
+      resendBusy = false;
+    }
+  }
+  if (resendIdentity !== identity) return;
+  if (plan.wakeAt !== null) armContactRequestResends(plan.wakeAt - Date.now());
+}
+
+function onResendOutboxChanged(): void {
+  // A new request joins the schedule at its first step; a removed one leaves it.
+  if (!resendBusy) void tickContactRequestResends();
+}
+
+/**
+ * Timed resend of unanswered contact requests while the app is open — the
+ * schedule is in `contact-request-resend.ts`. Started at every own connect,
+ * right after the drain (`flushContactOutbox`), which counts as the first try;
+ * a restart begins the backoff anew. Software-key accounts only: a touch
+ * account signs with a fingerprint, and a timer must never ask for one (456) —
+ * it keeps the drain at its own connect.
+ */
+export function startContactRequestResends(identity: UserIdentity | null): void {
+  stopContactRequestResends();
+  if (!identity || requiresTouchToSign(identity)) return;
+  resendIdentity = identity;
+  try {
+    window.addEventListener(CONTACT_OUTBOX_CHANGED, onResendOutboxChanged);
+  } catch {
+    /* kein window (Test) */
+  }
+  void tickContactRequestResends();
+}
+
+/** Ends the timed resend (sign-out, identity change). */
+export function stopContactRequestResends(): void {
+  resendIdentity = null;
+  resendTrack = new Map();
+  if (resendTimer !== null) clearTimeout(resendTimer);
+  resendTimer = null;
+  try {
+    window.removeEventListener(CONTACT_OUTBOX_CHANGED, onResendOutboxChanged);
+  } catch {
+    /* kein window (Test) */
+  }
 }
 
 /**

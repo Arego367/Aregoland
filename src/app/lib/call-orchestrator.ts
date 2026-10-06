@@ -44,6 +44,7 @@ type StreamsChangeCb = (
   cameraUnavailable: boolean,
 ) => void;
 type ErrorCb = (err: unknown, phase: "start" | "accept") => void;
+type PeerRingingCb = (ringing: boolean) => void;
 
 export interface CallOrchestratorOptions {
   /** Sendet ein Anruf-Signal an eine BESTIMMTE Pair-Room (statt fix an eine Room). */
@@ -71,8 +72,11 @@ export class CallOrchestrator {
   private stateChangeCb: StateChangeCb | null = null;
   private streamsChangeCb: StreamsChangeCb | null = null;
   private errorCb: ErrorCb | null = null;
+  private peerRingingCb: PeerRingingCb | null = null;
 
   private lastState: CallState = "idle";
+  /** Does any target device confirm it rings (call-ring-confirm.ts)? */
+  private lastPeerRinging = false;
 
   constructor(private readonly opts: CallOrchestratorOptions) {}
 
@@ -81,6 +85,7 @@ export class CallOrchestrator {
   onStateChange(cb: StateChangeCb) { this.stateChangeCb = cb; }
   onStreamsChange(cb: StreamsChangeCb) { this.streamsChangeCb = cb; }
   onError(cb: ErrorCb) { this.errorCb = cb; }
+  onPeerRingingChange(cb: PeerRingingCb) { this.peerRingingCb = cb; }
 
   /** Eigene + bekannte Gegenstellen-ID (für Glare-Resolution + Ziel-Auflösung). */
   setDeviceIds(localId: string, peerId: string) {
@@ -92,6 +97,7 @@ export class CallOrchestrator {
 
   getState(): CallState { return this.lastState; }
   getCallType(): CallType { return this.type; }
+  isPeerRinging(): boolean { return this.lastPeerRinging; }
   /** Die Pair-Room des Gewinners (für Recording-Signale ans richtige Gerät). */
   getPrimaryRoom(): string | null { return this.primaryRoom ?? this.provisionalRoom; }
 
@@ -197,7 +203,8 @@ export class CallOrchestrator {
   async handleSignal(roomId: string, signal: CallSignal, _send?: SendSignalFn): Promise<void> {
     let m = this.managers.get(roomId);
     if (!m) {
-      if (signal.action === "hangup" || signal.action === "answer") return;
+      // 'ringing' only answers our own outgoing attempt — never opens a call here.
+      if (signal.action === "hangup" || signal.action === "answer" || signal.action === "ringing") return;
       const peerId = getPeerIdFromRoomId(roomId, this.localDeviceId) ?? roomId;
       m = this.createManager(roomId, peerId);
       // Eingehend: die UI speist aus dieser Room, solange kein Gewinner feststeht.
@@ -253,9 +260,11 @@ export class CallOrchestrator {
     this.primaryRoom = null;
     this.provisionalRoom = null;
     this.emitRooms();
+    this.emitPeerRinging();
     this.stateChangeCb = null;
     this.streamsChangeCb = null;
     this.errorCb = null;
+    this.peerRingingCb = null;
   }
 
   // ── Intern ───────────────────────────────────────────────────────────────
@@ -269,6 +278,7 @@ export class CallOrchestrator {
       if (roomId === effective) this.streamsChangeCb?.(local, remote, camUnavail);
     });
     m.onError((err, phase) => this.errorCb?.(err, phase));
+    m.onPeerRingingChange(() => this.emitPeerRinging());
     this.managers.set(roomId, m);
     return m;
   }
@@ -278,6 +288,7 @@ export class CallOrchestrator {
     m.onStateChange(() => {});
     m.onStreamsChange(() => {});
     m.onError(() => {});
+    m.onPeerRingingChange(() => {});
     m.destroy();
   }
 
@@ -382,6 +393,16 @@ export class CallOrchestrator {
     this.primaryRoom = null;
     this.provisionalRoom = null;
     this.emitRooms();
+    this.emitPeerRinging();
+  }
+
+  /** Fan-out: it rings as soon as ANY target device confirms it rings. */
+  private emitPeerRinging(): void {
+    let ringing = false;
+    for (const m of this.managers.values()) if (m.isPeerRinging()) ringing = true;
+    if (ringing === this.lastPeerRinging) return;
+    this.lastPeerRinging = ringing;
+    this.peerRingingCb?.(ringing);
   }
 
   private emitRooms(): void {

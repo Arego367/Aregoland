@@ -21,6 +21,7 @@ import {
   DialogTitle,
   DialogDescription,
   DialogClose,
+  ConfirmDialog,
 } from '@/app/components/ui/AppDialog';
 import AppMenu, { AppMenuDotsButton, type AppMenuAction } from './AppMenu';
 import {
@@ -368,9 +369,18 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     }
   }, [signingKey, owner, reloadTrash, t]);
 
-  const handlePurge = useCallback(async (file: CloudFile) => {
+  // The open "really delete?" question; the handlers below run for real only
+  // with `confirmed`, which only the dialog passes.
+  const [deleteAsk, setDeleteAsk] = useState<
+    | { kind: 'purge'; file: CloudFile }
+    | { kind: 'emptyTrash' }
+    | { kind: 'delete'; entry: ListEntry }
+    | null
+  >(null);
+
+  const handlePurge = useCallback(async (file: CloudFile, confirmed = false) => {
     if (!signingKey || !owner) return;
-    if (!window.confirm(t('cloud.trash.confirmPurge', { name: file.name }))) return;
+    if (!confirmed) { setDeleteAsk({ kind: 'purge', file }); return; }
     setBusy(`purge-${file.id}`);
     try {
       await purgeFile(signingKey, owner, file.id);
@@ -387,9 +397,9 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     }
   }, [signingKey, owner, reloadTrash, t]);
 
-  const handleEmptyTrash = useCallback(async () => {
+  const handleEmptyTrash = useCallback(async (confirmed = false) => {
     if (!signingKey || !owner) return;
-    if (!window.confirm(t('cloud.trash.confirmEmptyAll'))) return;
+    if (!confirmed) { setDeleteAsk({ kind: 'emptyTrash' }); return; }
     setBusy('empty-trash');
     try {
       const result = await emptyTrash(signingKey, owner);
@@ -1127,12 +1137,9 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     }
   }, [offloadTarget, signingKey, owner, t]);
 
-  const handleDelete = useCallback(async (entry: ListEntry) => {
+  const handleDelete = useCallback(async (entry: ListEntry, confirmed = false) => {
     if (!signingKey || !owner) return;
-    const label = entry.kind === 'folder'
-      ? t('cloud.confirmDeleteFolder', { name: entry.name })
-      : t('cloud.confirmDeleteFile', { name: entry.name });
-    if (!window.confirm(label)) return;
+    if (!confirmed) { setDeleteAsk({ kind: 'delete', entry }); return; }
     setBusy(`delete-${entry.id}`);
     try {
       if (entry.kind === 'folder') {
@@ -1897,6 +1904,34 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               </Button>
             </div>
           </CenteredDialog>
+
+      {/* Löschen / endgültig löschen / Papierkorb leeren — die Rückfrage. */}
+      <ConfirmDialog
+        open={deleteAsk !== null}
+        onOpenChange={(o) => { if (!o) setDeleteAsk(null); }}
+        title={deleteAsk?.kind === 'purge' ? t('cloud.trash.purge')
+          : deleteAsk?.kind === 'emptyTrash' ? t('cloud.trash.emptyAll')
+          : t('cloud.delete')}
+        description={deleteAsk?.kind === 'purge' ? t('cloud.trash.confirmPurge', { name: deleteAsk.file.name })
+          : deleteAsk?.kind === 'emptyTrash' ? t('cloud.trash.confirmEmptyAll')
+          : deleteAsk?.kind === 'delete'
+            ? (deleteAsk.entry.kind === 'folder'
+              ? t('cloud.confirmDeleteFolder', { name: deleteAsk.entry.name })
+              : t('cloud.confirmDeleteFile', { name: deleteAsk.entry.name }))
+            : null}
+        confirmLabel={deleteAsk?.kind === 'purge' ? t('cloud.trash.purge')
+          : deleteAsk?.kind === 'emptyTrash' ? t('cloud.trash.emptyAll')
+          : t('cloud.delete')}
+        cancelLabel={t('common.cancel')}
+        variant="destructive"
+        onConfirm={() => {
+          const ask = deleteAsk;
+          setDeleteAsk(null);
+          if (ask?.kind === 'purge') void handlePurge(ask.file, true);
+          else if (ask?.kind === 'emptyTrash') void handleEmptyTrash(true);
+          else if (ask?.kind === 'delete') void handleDelete(ask.entry, true);
+        }}
+      />
 
       {/* Verschieben-Dialog */}
       {moveTarget && signingKey && (

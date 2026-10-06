@@ -18,6 +18,12 @@
 //   4. Eine ältere Beglaubigung ersetzt keine neuere; neues Lernen des
 //      Identitäts-Schlüssels (Anwesenheit) löscht den Siegel-Schlüssel nicht.
 //   5. Ein Software-Gerät legt keine Beglaubigung an.
+//   6. Account form (passkey): with an account-key certificate the device gets a
+//      seal cert signed by the account key, without any WebAuthn prompt; the
+//      receiver accepts it only if the whole chain holds (forged account-key
+//      cert, swapped seal key, foreign account key, identity-domain payload →
+//      rejected); a rotated account key makes the own cert count as missing;
+//      without an account-key certificate nothing is issued.
 //
 // Gegenproben (2952b, gemessen 05.10.2026), je danach zurück:
 //   `verifyAnyIdentitySignature`-Prüfung in `verifySealCert` raus → rot an
@@ -31,7 +37,7 @@ import { webcrypto } from "node:crypto";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
-const stores = { sender: new Map(), keystore: new Map() };
+const stores = { sender: new Map(), keystore: new Map(), passkey: new Map(), receiver: new Map() };
 let active = stores.sender;
 function useDevice(name) { active = stores[name]; }
 globalThis.localStorage = {
@@ -47,9 +53,19 @@ globalThis.window = globalThis;
 globalThis.addEventListener = () => {};
 globalThis.removeEventListener = () => {};
 globalThis.dispatchEvent = () => true;
+// Passkey stub: any WebAuthn prompt during this run is a failure (counted below).
+let webauthnPrompts = 0;
+globalThis.PublicKeyCredential = function PublicKeyCredential() {};
+Object.defineProperty(globalThis, "navigator", {
+  configurable: true,
+  value: { credentials: {
+    create: async () => { webauthnPrompts++; throw new Error("no prompt allowed"); },
+    get: async () => { webauthnPrompts++; throw new Error("no prompt allowed"); },
+  } },
+});
 
 const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceId, signData } = await import("../src/app/auth/crypto.ts");
-const { ensureDeviceSealKey, ensureSealCert, getOpeningKey, canonicalSealJwk } = await import("../src/app/lib/device-seal-key.ts");
+const { ensureDeviceSealKey, ensureSealCert, getOpeningKey, canonicalSealJwk, verifySealCert, getOwnSealCert } = await import("../src/app/lib/device-seal-key.ts");
 const { learnSealCert, getSealingKey, storeLearnedIdentityKey } = await import("../src/app/lib/learned-identity-keys.ts");
 const { encryptForRecipient, decryptFromSender } = await import("../src/app/lib/cross-owner-crypto.ts");
 
@@ -139,6 +155,64 @@ ok(canonicalSealJwk(getSealingKey(hw.deviceId, hw.publicKeyJwk)) === canonicalSe
 useDevice("sender");
 active.set("aregoland_identity", JSON.stringify({ deviceId: other.deviceId, displayName: "S", publicKeyJwk: other.publicKeyJwk, privateKeyJwk: other.privateKeyJwk, createdAt: new Date().toISOString(), keyType: "jwk" }));
 ok((await ensureSealCert()) === null, "Software-Gerät: keine Beglaubigung");
+
+// 6. Account form on a passkey device.
+// Same payloads as `accountSealCertPayload` / `certPayload` (account-key-cert.ts), written out.
+const accountSealPayload = (deviceId, sealJwk, at) => `aregoland-seal-key:v1:account|${deviceId}|${canonicalSealJwk(sealJwk)}|${at}`;
+const accountCertPayload = (accountJwk) => `aregoland-account-key-cert:v1:${canonicalSealJwk(accountJwk)}`;
+const pk = await makeIdentity();        // passkey device (private part only to build the test's account-key cert)
+const acct = await makeIdentity();      // its account key
+const acct2 = await makeIdentity();     // a later (rotated) account key
+const jwkSigner = (priv) => ({ keyType: "jwk", privateKeyJwk: priv });
+const acctCert = await signData(jwkSigner(pk.privateKeyJwk), accountCertPayload(acct.publicKeyJwk));
+useDevice("passkey");
+active.set("aregoland_identity", JSON.stringify({ deviceId: pk.deviceId, displayName: "P", publicKeyJwk: pk.publicKeyJwk, credentialId: "AAAA", createdAt: new Date().toISOString(), keyType: "webauthn" }));
+active.set("aregoland_account_key", JSON.stringify({ publicKeyJwk: acct.publicKeyJwk, privateKeyJwk: acct.privateKeyJwk, createdAt: new Date().toISOString() }));
+ok((await ensureSealCert()) === null && !active.has("aregoland_device_seal_key"), "passkey without account-key cert: no seal cert, no seal key");
+active.set("aregoland_account_key_cert", JSON.stringify({ pub: canonicalSealJwk(acct.publicKeyJwk), sig: acctCert }));
+const pkCert = await ensureSealCert();
+ok(pkCert?.by === "account" && canonicalSealJwk(pkCert.accountKeyJwk) === canonicalSealJwk(acct.publicKeyJwk) && pkCert.accountKeyCert === acctCert, "passkey with account-key cert: account-form seal cert issued");
+ok(webauthnPrompts === 0, "no WebAuthn prompt while issuing");
+const pkSeal = getOpeningKey({ deviceId: pk.deviceId, publicKeyJwk: pk.publicKeyJwk });
+ok(!!pkSeal?.d && canonicalSealJwk(pkCert?.jwk) === canonicalSealJwk({ ...pkSeal, d: undefined }), "account-form cert names the device's own seal key");
+ok(JSON.stringify(await ensureSealCert()) === JSON.stringify(pkCert), "second call keeps the cert");
+
+useDevice("receiver");
+ok(!!(await verifySealCert(pk.deviceId, pk.publicKeyJwk, pkCert)), "receiver: account-form chain verifies");
+// Forged chain: the account-key cert comes from ANOTHER identity.
+const foreignCert = await signData(jwkSigner(other.privateKeyJwk), accountCertPayload(acct.publicKeyJwk));
+ok(!(await verifySealCert(pk.deviceId, pk.publicKeyJwk, { ...pkCert, accountKeyCert: foreignCert })), "forged chain (account-key cert by another identity) → rejected");
+ok(!(await verifySealCert(other.deviceId, other.publicKeyJwk, { ...pkCert, accountKeyCert: foreignCert })), "account-form cert moved to the other identity → rejected");
+// An attacker's own account key, never certified by the passkey identity.
+const evilAcct = await makeIdentity();
+const at6 = pkCert.at + 1;
+const evilSig = await signData(jwkSigner(evilAcct.privateKeyJwk), accountSealPayload(pk.deviceId, evilJwk, at6));
+ok(!(await verifySealCert(pk.deviceId, pk.publicKeyJwk, { jwk: JSON.parse(canonicalSealJwk(evilJwk)), at: at6, sig: evilSig, by: "account", accountKeyJwk: JSON.parse(canonicalSealJwk(evilAcct.publicKeyJwk)), accountKeyCert: acctCert })), "uncertified account key → rejected");
+ok(!(await verifySealCert(pk.deviceId, pk.publicKeyJwk, { ...pkCert, jwk: JSON.parse(canonicalSealJwk(evilJwk)) })), "tampered seal jwk → rejected");
+ok(!(await verifySealCert(pk.deviceId, pk.publicKeyJwk, { ...pkCert, at: pkCert.at + 1 })), "tampered at → rejected");
+ok(!(await verifySealCert(pk.deviceId, pk.publicKeyJwk, { ...pkCert, by: "something" })), "unknown form → rejected");
+// The account key signing the IDENTITY-domain payload must not pass as either form.
+const crossSig = await signData(jwkSigner(acct.privateKeyJwk), `aregoland-seal-key:v1|${pk.deviceId}|${canonicalSealJwk(pkCert.jwk)}|${pkCert.at}`);
+ok(!(await verifySealCert(pk.deviceId, pk.publicKeyJwk, { ...pkCert, sig: crossSig })), "account key over the identity-form payload → rejected");
+// An old receiver (identity form only) sees the account form without `by`: the signature check fails → ignored.
+const { by: _by, accountKeyJwk: _a, accountKeyCert: _c, ...asOldReceiverSees } = pkCert;
+ok(!(await verifySealCert(pk.deviceId, pk.publicKeyJwk, asOldReceiverSees)), "account form read as identity form → rejected (old receivers ignore it)");
+ok(!!(await verifySealCert(hw.deviceId, hw.publicKeyJwk, cert)), "identity-form cert still verifies");
+ok(await learnSealCert(pk.deviceId, pk.publicKeyJwk, pkCert), "receiver learns the account-form cert");
+const pkSealed = await encryptForRecipient(pk.deviceId, pk.publicKeyJwk, new TextEncoder().encode("hallo").buffer);
+useDevice("passkey");
+let pkOpened = "";
+try { pkOpened = new TextDecoder().decode(await decryptFromSender(pkSeal, pk.deviceId, pkSealed)); } catch { /* bleibt leer */ }
+ok(pkOpened === "hallo", "passkey device opens the envelope with its seal key");
+
+// Account key rotated: the stored account-form cert counts as missing until the new key is certified.
+active.set("aregoland_account_key", JSON.stringify({ publicKeyJwk: acct2.publicKeyJwk, privateKeyJwk: acct2.privateKeyJwk, createdAt: new Date().toISOString() }));
+ok(getOwnSealCert() === null, "rotated account key: own account-form cert no longer counts");
+ok((await ensureSealCert()) === null, "rotated account key without new account-key cert: nothing issued");
+active.set("aregoland_account_key_cert", JSON.stringify({ pub: canonicalSealJwk(acct2.publicKeyJwk), sig: await signData(jwkSigner(pk.privateKeyJwk), accountCertPayload(acct2.publicKeyJwk)) }));
+const pkCert2 = await ensureSealCert();
+ok(canonicalSealJwk(pkCert2?.accountKeyJwk) === canonicalSealJwk(acct2.publicKeyJwk) && canonicalSealJwk(pkCert2?.jwk) === canonicalSealJwk(pkCert.jwk), "reissued for the new account key, same seal key");
+ok(webauthnPrompts === 0, "still no WebAuthn prompt");
 
 if (failed) { console.error(`${failed} FAIL`); process.exit(1); }
 console.log("device-seal-cert: alles grün");

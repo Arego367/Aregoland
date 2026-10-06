@@ -4184,15 +4184,12 @@
     "contactRequestLabel": "Richiesta di contatto",
     "contactRequestPreview": "Vuole connettersi con te",
     "contactRequestAnswer": "Rispondi",
-    "contactRequestOpen": "Apri la richiesta di contatto di {{name}}",
     "contactShareLabel": "Consiglio",
     "contactSharePreview": "Consigliato da {{name}}",
     "contactShareView": "Vedi",
-    "contactShareOpen": "Vedi il consiglio per {{name}}",
     "pendingShareLabel": "Condiviso",
     "pendingSharePreview": "Vuole condividere qualcosa con te",
     "pendingShareView": "Vedi",
-    "pendingShareOpen": "Vedi la condivisione di {{name}}",
     "unseenBadge_one": "{{count}} messaggio non letto"
   },
   "contactRequest": {

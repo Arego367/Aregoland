@@ -4166,7 +4166,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       <div className="w-10 h-10 rounded-full bg-icon-blue-solid flex items-center justify-center text-white font-bold text-sm shrink-0" aria-hidden="true">{initial}</div>
                       <div className="flex-1 min-w-0">
                         <div className="font-medium text-sm text-fg truncate">{fromName}</div>
-                        <div className={`text-[11px] text-fg-muted truncate ${fromAlId ? 'font-mono' : ''}`}>{fromAlId ?? t('profile.alIdUnknown')}</div>
+                        {/* Like the inbox rows: no line when the AL-ID is not known. */}
+                        {fromAlId && <div className="text-[11px] text-fg-muted truncate font-mono">{fromAlId}</div>}
                         <div className={`text-xs mt-1 ${tone}`}>{t(decisionKey, { child: childName })}</div>
                         <div className="text-[11px] text-fg-muted mt-0.5">{t('settings.activityOnDate', { date: formatActivityDate(n.decidedAt) })}</div>
                       </div>

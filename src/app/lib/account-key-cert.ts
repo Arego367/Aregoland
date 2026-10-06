@@ -34,6 +34,7 @@ import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { convergedPredecessors, isAccountKeyContested, isAccountKeyRetired } from "@/app/lib/account-key-lineage";
 import { ACCOUNT_DEVICES_UPDATED_EVENT, announceSelfDevice } from "@/app/lib/account-devices";
 import { writeLocal, localKey } from "@/app/lib/local-store";
+import { ensureSealCert } from "@/app/lib/device-seal-key";
 
 /** localStorage-Schlüssel des lokal gehaltenen Zertifikats. */
 const STORAGE_KEY = localKey("aregoland_account_key_cert", {
@@ -118,6 +119,13 @@ export async function ensureAccountKeyCert(opts?: { allowTouch?: boolean }): Pro
   try {
     const sig = await signData(getSigningKey(identity), certPayload(accountKeyJwk));
     saveStored({ pub: canonicalAccountKeyPub(accountKeyJwk), sig });
+    // Passkey: the seal cert is signed by the now certified account key — no
+    // second prompt. Awaited BEFORE the self entry is rebuilt below, so the
+    // announced entry already carries it.
+    if (identity.keyType === "webauthn") {
+      // A second call if the first joined a run that started before the cert was saved.
+      try { if (!(await ensureSealCert())) await ensureSealCert(); } catch { /* next start retries (initAccountDevices) */ }
+    }
     // ZUERST den eigenen Listen-Eintrag nachziehen, DANN neu teilen. Die
     // Reihenfolge ist der ganze Punkt: die Beglaubigung wird zwar hier abgelegt,
     // aber die ausgehende Liste liest sie nicht von hier, sondern aus dem

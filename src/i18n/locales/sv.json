@@ -4176,15 +4176,12 @@
     "contactRequestLabel": "Kontaktförfrågan",
     "contactRequestPreview": "Vill ansluta till dig",
     "contactRequestAnswer": "Svara",
-    "contactRequestOpen": "Öppna kontaktförfrågan från {{name}}",
     "contactShareLabel": "Rekommendation",
     "contactSharePreview": "Rekommenderad av {{name}}",
     "contactShareView": "Visa",
-    "contactShareOpen": "Visa rekommendation för {{name}}",
     "pendingShareLabel": "Delat",
     "pendingSharePreview": "vill dela något med dig",
     "pendingShareView": "Visa",
-    "pendingShareOpen": "Visa delning från {{name}}",
     "unseenBadge_one": "{{count}} oläst meddelande"
   },
   "contactRequest": {

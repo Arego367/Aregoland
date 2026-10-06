@@ -544,6 +544,9 @@ export default function MenschenScreen({
                   // lassen die rote Zeilen-Markierung greifen und verschwinden
                   // beim Öffnen des Chats (clearChatUnread + markMissedCallsSeen).
                   const hasMissedCall = entry.missedCallCount > 0;
+                  // The row's inline action is named by its word („Antworten",
+                  // „Ansehen") and described by the name it belongs to.
+                  const nameId = `menschen-name-${entry.id}`;
                   const hasUnseen = entry.unreadCount > 0 || hasMissedCall;
                   const rowBg = isRequest
                     ? "bg-icon-violet-soft"
@@ -635,17 +638,18 @@ export default function MenschenScreen({
 
                       {/* Name + last activity — der Mitte-Tap öffnet den Chat (echter Knopf).
                            343a: Bei Kontakt-Anfragen öffnet er stattdessen den Antwort-Dialog. */}
-                      {/* A Bitte row is named by what it shows (name, „Verwalter
-                          gefragt", state line) — a label of its own would not
-                          contain those words (WCAG 2.5.3). */}
+                      {/* A Bitte, request, recommendation or share row is named
+                          by what it shows (name, its badge word, the line
+                          below) — a label of its own would not contain those
+                          words (WCAG 2.5.3). */}
                       <button
                         type="button"
                         onClick={() => (isRequest || isShare || isPendingShare || isBitte ? onAvatarTap(entry) : onSelectEntry?.(entry))}
-                        aria-label={isBitte ? undefined : isRequest ? t("menschen.contactRequestOpen", { name: entry.name }) : isShare ? t("menschen.contactShareOpen", { name: entry.name }) : isPendingShare ? t("menschen.pendingShareOpen", { name: entry.name }) : t("menschen.openChat", { name: entry.name })}
+                        aria-label={isBitte || isRequest || isShare || isPendingShare ? undefined : t("menschen.openChat", { name: entry.name })}
                         className="flex-1 min-w-0 text-start rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                       >
                         <div className="flex items-center gap-2">
-                          <h3 className="text-base font-semibold text-fg truncate">{entry.name}</h3>
+                          <h3 id={nameId} className="text-base font-semibold text-fg truncate">{entry.name}</h3>
                           {/* Merkmal-Schildchen (0.1.39) — ein Wort am Namen. */}
                           {isRequest && (
                             <Badge tone="violet" className="shrink-0">{t("menschen.contactRequestLabel")}</Badge>
@@ -686,7 +690,8 @@ export default function MenschenScreen({
                           size="sm"
                           onClick={(e) => { e.stopPropagation(); onAvatarTap(entry); }}
                           title={t("menschen.contactRequestAnswer")}
-                          aria-label={t("menschen.contactRequestOpen", { name: entry.name })}
+                          aria-label={t("menschen.contactRequestAnswer")}
+                          aria-describedby={nameId}
                         >
                           <UserPlus size={16} aria-hidden="true" />
                           <span className="max-[420px]:hidden">{t("menschen.contactRequestAnswer")}</span>
@@ -697,7 +702,8 @@ export default function MenschenScreen({
                           size="sm"
                           onClick={(e) => { e.stopPropagation(); onAvatarTap(entry); }}
                           title={t("menschen.contactShareView")}
-                          aria-label={t("menschen.contactShareOpen", { name: entry.name })}
+                          aria-label={t("menschen.contactShareView")}
+                          aria-describedby={nameId}
                         >
                           <UserPlus size={16} aria-hidden="true" />
                           <span className="max-[420px]:hidden">{t("menschen.contactShareView")}</span>
@@ -708,7 +714,8 @@ export default function MenschenScreen({
                           size="sm"
                           onClick={(e) => { e.stopPropagation(); onAvatarTap(entry); }}
                           title={t("menschen.pendingShareView")}
-                          aria-label={t("menschen.pendingShareOpen", { name: entry.name })}
+                          aria-label={t("menschen.pendingShareView")}
+                          aria-describedby={nameId}
                         >
                           <Share2 size={16} aria-hidden="true" />
                           <span className="max-[420px]:hidden">{t("menschen.pendingShareView")}</span>
@@ -891,21 +898,29 @@ function EntryHitRow({ entry, query, t, onSelect }: { entry: MenschenEntry; quer
   const initials = getInitials(entry.name);
   const isRoom = entry.kind === "room";
   const avatarSurface = avatarSurfaceFor(isRoom, entry.roomColor, entry.roomTextColor);
+  // Named by what it shows (name, kind) — WCAG 2.5.3. What the list row says
+  // with its badge word, the hit carries as description.
+  const context = entry.guardianBitte ? t("spaces.joinWaitingGuardian")
+    : entry.contactRequest ? t("menschen.contactRequestLabel")
+    : entry.contactShare ? t("menschen.contactShareLabel")
+    : entry.pendingShare ? t("menschen.pendingShareLabel")
+    : "";
+  const contextId = `menschen-hit-${entry.kind}-${entry.id}`;
   return (
     <li
       role="button"
       tabIndex={0}
       onClick={() => onSelect?.(entry)}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect?.(entry); } }}
-      aria-label={entry.guardianBitte ? t("childLock.bitteOpenAria", { name: entry.name }) : entry.contactRequest ? t("menschen.contactRequestOpen", { name: entry.name }) : entry.contactShare ? t("menschen.contactShareOpen", { name: entry.name }) : entry.pendingShare ? t("menschen.pendingShareOpen", { name: entry.name }) : entry.kind === "room" ? t("menschen.openSpace", { name: entry.name }) : t("menschen.openProfile", { name: entry.name })}
+      aria-describedby={context ? contextId : undefined}
       className="flex items-center gap-3 px-4 py-2.5 hover:bg-surface active:bg-surface cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
     >
       <div className="relative shrink-0">
         <div className={`w-10 h-10 rounded-full overflow-hidden ${avatarSurface} flex items-center justify-center`}>
           {entry.avatar ? (
-            <ImageWithFallback src={entry.avatar} alt={entry.name} className="w-full h-full object-cover" />
+            <ImageWithFallback src={entry.avatar} alt="" className="w-full h-full object-cover" />
           ) : (
-            <span className="text-xs font-bold select-none">{initials}</span>
+            <span className="text-xs font-bold select-none" aria-hidden="true">{initials}</span>
           )}
         </div>
         {isRoom && (
@@ -917,6 +932,8 @@ function EntryHitRow({ entry, query, t, onSelect }: { entry: MenschenEntry; quer
       <div className="flex-1 min-w-0">
         <p className="text-sm font-semibold text-fg truncate">{highlight(entry.name, query)}</p>
         <p className="text-xs text-fg-muted truncate">{t(`menschen.kinds.${entry.kind === "person" ? "person" : entry.kind === "group" ? "group" : "room"}`)}</p>
+        {/* `hidden`: read as description only, never part of the name. */}
+        {context && <span id={contextId} hidden>{context}</span>}
       </div>
     </li>
   );

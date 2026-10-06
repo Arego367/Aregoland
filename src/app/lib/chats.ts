@@ -327,6 +327,14 @@ export interface StoredMessage {
   text: string;
   sender: 'me' | 'them';
   timestamp: string;
+  /**
+   * The moment `timestamp` stands for, in ms epoch — own messages: when they
+   * were sent; a contact's text: the sender's send time, clamped
+   * (`message-time.ts`), else the arrival. It goes out with the text (`at` in
+   * the `msg` packet) and is the floor for the next received message's time.
+   * Missing on entries written before it existed.
+   */
+  at?: number;
   status: 'sent' | 'delivered' | 'read' | 'pending';
   type: 'text' | 'image' | 'audio' | 'file' | 'task_discussion_marker' | 'call';
   replyTo?: { id: string; text: string; sender: string };
@@ -765,6 +773,8 @@ function asPendingMessage(o: DeliveryOrder): PendingMessage {
   const n = Object.values(o.attemptsBy ?? {}).reduce((a, b) => a + (b || 0), 0);
   if (n > 0) out.attempts = n;
   if (typeof o.triesUntil === 'number') out.triesUntil = o.triesUntil;
+  const sentAt = typeof ord.sentAt === 'number' ? ord.sentAt : Date.parse(o.queuedAt);
+  if (Number.isFinite(sentAt) && sentAt > 0) out.sentAt = sentAt;
   return out;
 }
 
@@ -888,6 +898,12 @@ export interface PendingMessage {
    * durchgereicht.
    */
   triesUntil?: number;
+  /**
+   * When the text was first sent (ms epoch) — every resend carries this, not
+   * its own moment, so the receiver shows the time the text was written. An
+   * order parked before the field existed falls back to its `queuedAt`.
+   */
+  sentAt?: number;
 }
 
 /** Lädt die Pending-Queue für einen Room — aus dem reisenden Topf (1817). */
@@ -910,6 +926,8 @@ export function savePendingMessage(
   groupId?: string,
   /** Container-Bezug eines Diskussions-Kommentars (5.51) — siehe {@link PendingMessage.relatedTaskId}. */
   discussion?: { relatedTaskId: string; relatedTaskTitle?: string },
+  /** When the text was first sent — see {@link PendingMessage.sentAt}. */
+  sentAt?: number,
 ): boolean {
   const target = targetOfRoom(roomId);
   if (!target) {
@@ -926,6 +944,7 @@ export function savePendingMessage(
     entry.relatedTaskId = discussion.relatedTaskId;
     entry.relatedTaskTitle = discussion.relatedTaskTitle;
   }
+  if (typeof sentAt === 'number') entry.sentAt = sentAt;
   // `enqueueOrder` ist selbst idempotent je (Ziel, Kennung) — die
   // Outbox-first-Ablage und ein Zeitablauf-Wiederaufruf legen kein Doppel an,
   // und der Zähler eines schon stehenden Eintrags bleibt stehen.

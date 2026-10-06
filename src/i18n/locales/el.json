@@ -4184,15 +4184,12 @@
     "contactRequestLabel": "Αίτημα επαφής",
     "contactRequestPreview": "Θέλει να συνδεθεί μαζί σου",
     "contactRequestAnswer": "Απάντηση",
-    "contactRequestOpen": "Άνοιγμα αιτήματος επαφής από: {{name}}",
     "contactShareLabel": "Σύσταση",
     "contactSharePreview": "Σύσταση από: {{name}}",
     "contactShareView": "Προβολή",
-    "contactShareOpen": "Προβολή σύστασης για: {{name}}",
     "pendingShareLabel": "Κοινοποίηση",
     "pendingSharePreview": "θέλει να μοιραστεί κάτι μαζί σου",
     "pendingShareView": "Προβολή",
-    "pendingShareOpen": "Προβολή κοινοποίησης από: {{name}}",
     "unseenBadge_one": "{{count}} μη αναγνωσμένο μήνυμα"
   },
   "contactRequest": {

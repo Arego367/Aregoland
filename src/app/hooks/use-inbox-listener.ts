@@ -140,7 +140,7 @@ import { endTryingForRoom } from "@/app/lib/delivery-refusal";
 import type { AppToastInfo } from "@/app/components/AppToast";
 import { createChildActionHandlers, type ChildActionsContext } from "@/app/hooks/use-child-actions";
 import { readNotifSettings, resolveContactRequestName } from "@/app/lib/app-helpers";
-import { onContactTargetOnline, flushContactOutbox, learnPairedSignalBundle, onPairingAnswered, onPairPeerPresent } from "@/app/lib/contact-pairing";
+import { onContactTargetOnline, flushContactOutbox, startContactRequestResends, stopContactRequestResends, learnPairedSignalBundle, onPairingAnswered, onPairPeerPresent } from "@/app/lib/contact-pairing";
 import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED, CONTACT_OUTBOX_EXPIRED, CONTACT_OUTBOX_DROPPED, type ContactOutboxItem } from "@/app/lib/contact-outbox";
 import { presenceWatchList } from "@/app/lib/presence-watch-list";
 import { learnIdentityKeyFromPresence, getLearnedIdentityKey, isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
@@ -975,6 +975,10 @@ export function useInboxListener(args: InboxListenerArgs) {
           // unmittelbar folgende presence_update-Antwort; das hier fängt den
           // Fall „Ziel schon online beim Reconnect" zusätzlich ab.
           flushContactOutbox(identity);
+          // While the app stays open, unanswered contact requests go out again
+          // on a backoff (software-key accounts only) — a target that comes
+          // online in between gets them without waiting for our next connect.
+          startContactRequestResends(identity);
           // Kind-Status vom Server synchronisieren (Server = Wahrheitsquelle).
           // Aufgabe 287: nur wenn der Server die sensiblen Felder mitgeschickt hat
           // (is_child vorhanden = Eigentümer-Nachweis akzeptiert). Fehlt das Feld
@@ -4475,6 +4479,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       // Abmelden/Identitätswechsel stünde er sonst über dem nächsten Konto,
       // das noch gar nicht angemeldet ist.
       resetIdentityProofState();
+      stopContactRequestResends();
       if (reconnectTimer !== null) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;

@@ -4180,15 +4180,12 @@
     "contactRequestLabel": "Kontakta pieprasījums",
     "contactRequestPreview": "Vēlas ar tevi sazināties",
     "contactRequestAnswer": "Atbildēt",
-    "contactRequestOpen": "Atvērt kontakta pieprasījumu no {{name}}",
     "contactShareLabel": "Ieteikums",
     "contactSharePreview": "Iesaka {{name}}",
     "contactShareView": "Skatīt",
-    "contactShareOpen": "Skatīt ieteikumu par {{name}}",
     "pendingShareLabel": "Kopīgots",
     "pendingSharePreview": "vēlas ar tevi kaut ko kopīgot",
     "pendingShareView": "Skatīt",
-    "pendingShareOpen": "Skatīt kopīgojumu no {{name}}",
     "unseenBadge_one": "{{count}} neizlasīta ziņa"
   },
   "contactRequest": {

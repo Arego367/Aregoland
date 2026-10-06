@@ -4184,15 +4184,12 @@
     "contactRequestLabel": "Névjegykérés",
     "contactRequestPreview": "Kapcsolatba szeretne lépni veled",
     "contactRequestAnswer": "Válasz",
-    "contactRequestOpen": "{{name}} névjegykérésének megnyitása",
     "contactShareLabel": "Ajánlás",
     "contactSharePreview": "Ajánlotta: {{name}}",
     "contactShareView": "Megtekintés",
-    "contactShareOpen": "Ajánlás megtekintése: {{name}}",
     "pendingShareLabel": "Megosztva",
     "pendingSharePreview": "meg szeretne osztani veled valamit",
     "pendingShareView": "Megtekintés",
-    "pendingShareOpen": "{{name}} megosztásának megtekintése",
     "unseenBadge_one": "{{count}} olvasatlan üzenet"
   },
   "contactRequest": {

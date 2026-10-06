@@ -4180,15 +4180,12 @@
     "contactRequestLabel": "Kontakto užklausa",
     "contactRequestPreview": "Nori su jumis susisiekti",
     "contactRequestAnswer": "Atsakyti",
-    "contactRequestOpen": "Atidaryti kontakto užklausą iš {{name}}",
     "contactShareLabel": "Rekomendacija",
     "contactSharePreview": "Rekomendavo {{name}}",
     "contactShareView": "Peržiūrėti",
-    "contactShareOpen": "Peržiūrėti rekomendaciją apie {{name}}",
     "pendingShareLabel": "Bendrinta",
     "pendingSharePreview": "nori kažką su jumis bendrinti",
     "pendingShareView": "Peržiūrėti",
-    "pendingShareOpen": "Peržiūrėti bendrinimą iš {{name}}",
     "unseenBadge_one": "{{count}} neperskaityta žinutė"
   },
   "contactRequest": {

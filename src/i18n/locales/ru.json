@@ -4180,15 +4180,12 @@
     "contactRequestLabel": "Запрос на контакт",
     "contactRequestPreview": "Хочет связаться с вами",
     "contactRequestAnswer": "Ответить",
-    "contactRequestOpen": "Открыть запрос на контакт от {{name}}",
     "contactShareLabel": "Рекомендация",
     "contactSharePreview": "Рекомендовано {{name}}",
     "contactShareView": "Посмотреть",
-    "contactShareOpen": "Посмотреть рекомендацию для {{name}}",
     "pendingShareLabel": "Общий доступ",
     "pendingSharePreview": "Хочет поделиться с вами чем-то",
     "pendingShareView": "Посмотреть",
-    "pendingShareOpen": "Посмотреть общий доступ от {{name}}",
     "unseenBadge_one": "{{count}} непрочитанное сообщение"
   },
   "contactRequest": {

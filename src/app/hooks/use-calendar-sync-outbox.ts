@@ -949,10 +949,12 @@ export function useCalendarSyncOutbox(opts: {
       // den Kommentar für unterwegs, während er nirgends liegt. Ein Nein, das
       // niemand liest, ist genau das stille Ja, das die Rückgabe abschaffen
       // sollte (**P16**).
+      // The send moment travels with every resend of the comment (`message-time.ts`).
+      const sentAt = Date.now();
       const vorgemerkt = savePendingMessage(roomId, detail.msgId, detail.text, undefined, {
         relatedTaskId: detail.relatedTaskId,
         relatedTaskTitle: detail.relatedTaskTitle,
-      });
+      }, sentAt);
       // 2944 (e20): ohne Vormerkung bricht der Pfad nicht mehr still ab — der
       // Kommentar steht im Verlauf als „wartet" (MiniChat schreibt `pending`), und
       // ein Live-Versuch läuft trotzdem. Nur ein gelungener Versand macht ihn zu
@@ -969,6 +971,7 @@ export function useCalendarSyncOutbox(opts: {
         detail.msgId,
         detail.relatedTaskId,
         detail.relatedTaskTitle,
+        sentAt,
       );
       if (sent) {
         if (vorgemerkt) markPacketSent(packetKey(roomId, 'msg', detail.msgId));

@@ -20,8 +20,12 @@
  * einen fremden Host geblockt, und der Waehler muss trotzdem vollstaendig sein.
  */
 import data from '@emoji-mart/data';
+import type { EmojiMartData } from '@emoji-mart/data';
 import i18nDe from '@emoji-mart/data/i18n/de.json';
 import Picker from '@emoji-mart/react';
+import { useMemo } from 'react';
+import { useTranslation } from '@/i18n/react';
+import { withGermanKeywords } from '@/app/lib/emoji-keywords-de';
 
 interface EmojiPickerProps {
   /** Aufruf mit dem gewaehlten Emoji (emoji-mart reicht ein Objekt mit `native`). */
@@ -29,9 +33,18 @@ interface EmojiPickerProps {
 }
 
 export default function EmojiPicker({ onEmojiSelect }: EmojiPickerProps) {
+  const { i18n } = useTranslation();
+  const language = i18n.language;
+  // German search words on top of the English ones, only for German. Note:
+  // emoji-mart keeps the data of its FIRST mount for the whole session.
+  const pickerData = useMemo(() => withGermanKeywords(
+    // The package's typings declare no default export; the JSON is this shape.
+    data as unknown as EmojiMartData,
+    language,
+  ), [language]);
   return (
     <Picker
-      data={data}
+      data={pickerData}
       onEmojiSelect={onEmojiSelect}
       theme="dark"
       previewPosition="none"

@@ -246,6 +246,7 @@ import {
   ALL_FEATURES_OFF,
   FEATURE_GROUPS,
   FEATURE_NOT_IMPLEMENTED,
+  CREATION_ONLY_FEATURES,
   EMOJI_QUICK,
   EMOJI_QUICK_NAME_KEYS,
   SPACE_TAGS,
@@ -1599,6 +1600,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [ftBusy, setFtBusy] = useState(false);
   // „Antrag zurückziehen" asks first, in the app's own confirm dialog.
   const [ftWithdrawAsk, setFtWithdrawAsk] = useState(false);
+  const [ftAcceptAsk, setFtAcceptAsk] = useState(false);
   // The name typed into a sent request, for „Beantragt für …" when the app
   // knows no name for that member. Session only: the server keeps it at the
   // request and does not hand it back to the app.
@@ -2860,6 +2862,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const joinRequestsReloadRef = useRef<(() => void) | null>(null);
   // 2945: why the visibility switch did not change (server said no / offline).
   const [visibilityError, setVisibilityError] = useState<string | null>(null);
+  // House id whose "Nicht zu finden" would also take its web page down — asked first.
+  const [visTakesSiteAsk, setVisTakesSiteAsk] = useState<string | null>(null);
   useEffect(() => { setVisibilityError(null); }, [selectedSpace?.id]);
   // 1291l: Wie oft der offene Mitglieder-Tab die Anfrage-Liste nachliest. Kurz
   // genug, dass „noch nicht abgeholt" nicht minutenlang falsch dasteht, lang
@@ -4527,6 +4531,41 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       ...(registeredLevels ? { fskLevels: registeredLevels, fsk: fskLevelsFloor(registeredLevels) } : {}),
     }), { gossip: true, keepSelection: selectedSpaceRef.current?.id !== space.id });
     return "ok";
+  };
+
+  // The settings switch "Sichtbarkeit". `takeSite`: the house's web page goes
+  // offline with it (the founder confirmed that before).
+  const applyVisibility = async (space: Space, target: "public" | "private", takeSite: boolean) => {
+    setVisibilityError(null);
+    if (takeSite) {
+      // Erst die Seite schlafen legen, DANN die
+      // Sichtbarkeit umstellen. Andersherum stünde das
+      // Haus kurz als „nicht zu finden" da, während
+      // seine Seite noch im Netz ist (P16 — im Zweifel
+      // bleibt der sichere Zustand stehen).
+      const a = await renewSite(space.id, true);
+      if (!a.ok) { setVisibilityError(sitePublishErrorText(t, a)); return; }
+      setSiteReloadTick((tick) => tick + 1);
+    }
+    // 2945: The server is asked FIRST, and the house
+    // changes (and syncs to all members) only when it
+    // agreed. Before, the switch said "Nicht zu finden"
+    // while a failed unlisting left the house in the
+    // public directory — and nothing retried it — or
+    // said "In der Suche" for a house the server had
+    // refused (FSK, not the founder). Now the old
+    // position stays and the reason is said.
+    const visAuth = identity ? tryOwnerAuth(identity) : null;
+    if (!identity || !visAuth) { setVisibilityError(t('spaces.joinFailedIdentity')); return; }
+    if (target === "public") {
+      const outcome = await publishSpaceListing(space);
+      if (outcome === "identity") { setVisibilityError(t('spaces.joinFailedIdentity')); return; }
+      if (outcome === "failed") { setVisibilityError(t('spaces.visibilityPublishFailed')); return; }
+    } else {
+      const unlisted = await unregisterPublicSpace(space.id, identity.deviceId, visAuth);
+      if (!unlisted) { setVisibilityError(t('spaces.visibilityUnlistFailed')); return; }
+      patchSpace(space.id, fresh => ({ ...fresh, visibility: "private" }), { gossip: true });
+    }
   };
 
   const handleCreateSpace = async () => {
@@ -9817,9 +9856,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <div className="flex-1 min-w-0">
                           <div className="text-sm font-bold flex items-center gap-2 flex-wrap">
                             {t(`spaces.feature_${key}_label`)}
-                            {/* At creation "In der Suche zu finden" is real: the
-                                house is listed right after it is made. */}
-                            {FEATURE_NOT_IMPLEMENTED.has(key) && key !== 'publicVisibility' && (
+                            {FEATURE_NOT_IMPLEMENTED.has(key) && (
                               <Badge tone="warning">{t('spaces.feature_notImplementedBadge')}</Badge>
                             )}
                           </div>
@@ -14274,7 +14311,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <div key={group.titleKey} className="space-y-1.5">
                                 <div className="text-[10px] uppercase tracking-wider text-fg-muted px-0.5 font-bold">{t(group.titleKey)}</div>
                                 <div className="bg-background border border-line rounded-xl divide-y divide-line">
-                                  {group.keys.map(key => {
+                                  {group.keys.filter(key => !CREATION_ONLY_FEATURES.has(key)).map(key => {
                                     const on = features[key];
                                     return (
                                       <button
@@ -14828,44 +14865,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             // konnte nicht sagen, welche Stellung gilt (R5). Gleiche
                             // Auszeichnung wie die Beitritts-Anforderung darunter.
                             aria-pressed={(selectedSpace.visibility ?? "private") === opt.id}
-                            onClick={async () => {
+                            onClick={() => {
                               if (disabled) return;
-                              if (nimmtSeiteMit) {
-                                // Die Folge ausdrücklich bestätigen lassen: sie
-                                // trifft etwas, das im offenen Internet steht.
-                                const weiter = window.confirm(
-                                  t('spaces.visibilityTakesSiteConfirm', { slug: urlRequest?.slug_wish ?? '' }),
-                                );
-                                if (!weiter) return;
-                                // Erst die Seite schlafen legen, DANN die
-                                // Sichtbarkeit umstellen. Andersherum stünde das
-                                // Haus kurz als „nicht zu finden" da, während
-                                // seine Seite noch im Netz ist (P16 — im Zweifel
-                                // bleibt der sichere Zustand stehen).
-                                const a = await renewSite(selectedSpace.id, true);
-                                if (!a.ok) { window.alert(sitePublishErrorText(t, a)); return; }
-                                setSiteReloadTick((tick) => tick + 1);
-                              }
-                              // 2945: The server is asked FIRST, and the house
-                              // changes (and syncs to all members) only when it
-                              // agreed. Before, the switch said "Nicht zu finden"
-                              // while a failed unlisting left the house in the
-                              // public directory — and nothing retried it — or
-                              // said "In der Suche" for a house the server had
-                              // refused (FSK, not the founder). Now the old
-                              // position stays and the reason is said.
-                              setVisibilityError(null);
-                              const visAuth = identity ? tryOwnerAuth(identity) : null;
-                              if (!identity || !visAuth) { setVisibilityError(t('spaces.joinFailedIdentity')); return; }
-                              if (opt.id === "public") {
-                                const outcome = await publishSpaceListing(selectedSpace);
-                                if (outcome === "identity") { setVisibilityError(t('spaces.joinFailedIdentity')); return; }
-                                if (outcome === "failed") { setVisibilityError(t('spaces.visibilityPublishFailed')); return; }
-                              } else {
-                                const unlisted = await unregisterPublicSpace(selectedSpace.id, identity.deviceId, visAuth);
-                                if (!unlisted) { setVisibilityError(t('spaces.visibilityUnlistFailed')); return; }
-                                patchSpace(selectedSpace.id, fresh => ({ ...fresh, visibility: "private" }), { gossip: true });
-                              }
+                              // Die Folge ausdrücklich bestätigen lassen: sie
+                              // trifft etwas, das im offenen Internet steht.
+                              if (nimmtSeiteMit) { setVisTakesSiteAsk(selectedSpace.id); return; }
+                              void applyVisibility(selectedSpace, opt.id, false);
                             }}
                             className={`flex-1 flex flex-col items-center gap-1.5 p-3 rounded-xl border transition-all disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                               (selectedSpace.visibility ?? "private") === opt.id
@@ -14883,6 +14888,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         })}
                       </div>
                       <InlineError id="visibility-absage" className="mt-2">{visibilityError}</InlineError>
+                      <ConfirmDialog
+                        open={visTakesSiteAsk !== null}
+                        onOpenChange={(o) => { if (!o) setVisTakesSiteAsk(null); }}
+                        title={t('spaces.section_visibility')}
+                        description={
+                          <span className="whitespace-pre-line">
+                            {t('spaces.visibilityTakesSiteConfirm', { slug: urlRequest?.slug_wish ?? '' })}
+                          </span>
+                        }
+                        confirmLabel={t('spaces.visibilityHidden')}
+                        cancelLabel={t('common.cancel')}
+                        variant="destructive"
+                        onConfirm={() => {
+                          const askedFor = visTakesSiteAsk;
+                          setVisTakesSiteAsk(null);
+                          // Confirmed is what was asked: another house open now is not meant.
+                          if (askedFor === selectedSpace.id) void applyVisibility(selectedSpace, "private", true);
+                        }}
+                      />
 
                       {/* 1107: Der Block mit der Haus-Kennung stand hier (359, in
                           den Sichtbarkeits-Einstellungen). Er ist in die Haus-Info
@@ -16248,12 +16272,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 aria-describedby={ftAcceptError ? "uebertragung-annahme-absage" : undefined}
                                 onClick={() => {
                                   if (ftBusy) return;
-                                  if (confirm(t('spaces.founderHandoverOfferConfirm'))) void handleFounderTransferAccept();
+                                  setFtAcceptAsk(true);
                                 }}
                               >
                                 <Crown size={14} aria-hidden="true" />
                                 {ftBusy ? t('spaces.founderHandoverOfferAccepting') : t('spaces.founderHandoverOfferAccept')}
                               </Button>
+                              <ConfirmDialog
+                                open={ftAcceptAsk}
+                                onOpenChange={(o) => { if (!o) setFtAcceptAsk(false); }}
+                                title={t('spaces.founderHandoverOfferAccept')}
+                                description={t('spaces.founderHandoverOfferConfirm')}
+                                confirmLabel={t('spaces.founderHandoverOfferAccept')}
+                                cancelLabel={t('common.cancel')}
+                                onConfirm={() => {
+                                  setFtAcceptAsk(false);
+                                  if (!ftBusy) void handleFounderTransferAccept();
+                                }}
+                              />
                               {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
                               <InlineError id="uebertragung-annahme-absage">{ftAcceptError}</InlineError>
                             </div>

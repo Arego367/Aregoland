@@ -4176,15 +4176,12 @@
     "contactRequestLabel": "Contactverzoek",
     "contactRequestPreview": "Wil contact met je maken",
     "contactRequestAnswer": "Beantwoorden",
-    "contactRequestOpen": "Contactverzoek van {{name}} openen",
     "contactShareLabel": "Aanbeveling",
     "contactSharePreview": "Aanbevolen door {{name}}",
     "contactShareView": "Bekijken",
-    "contactShareOpen": "Aanbeveling voor {{name}} bekijken",
     "pendingShareLabel": "Gedeeld",
     "pendingSharePreview": "Wil iets met je delen",
     "pendingShareView": "Bekijken",
-    "pendingShareOpen": "Gedeeld item van {{name}} bekijken",
     "unseenBadge_one": "{{count}} ongelezen bericht"
   },
   "contactRequest": {

@@ -4184,15 +4184,12 @@
     "contactRequestLabel": "Yhteystietopyyntö",
     "contactRequestPreview": "Haluaa yhdistää kanssasi",
     "contactRequestAnswer": "Vastaa",
-    "contactRequestOpen": "Avaa yhteystietopyyntö käyttäjältä {{name}}",
     "contactShareLabel": "Suositus",
     "contactSharePreview": "Käyttäjän {{name}} suosittelema",
     "contactShareView": "Katso",
-    "contactShareOpen": "Katso suositus henkilöstä {{name}}",
     "pendingShareLabel": "Jaettu",
     "pendingSharePreview": "haluaa jakaa jotain kanssasi",
     "pendingShareView": "Katso",
-    "pendingShareOpen": "Katso jakaminen käyttäjältä {{name}}",
     "unseenBadge_one": "{{count}} lukematon viesti"
   },
   "contactRequest": {

@@ -12,6 +12,7 @@
  */
 
 import { clockStamp } from "@/app/lib/clock-format";
+import { readSentAt } from "@/app/lib/message-time";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import {
   generateEphemeralKeyPair,
@@ -259,6 +260,12 @@ export interface P2PIncomingMessage {
    */
   relatedTaskId?: string;
   relatedTaskTitle?: string;
+  /**
+   * The sender's send time (ms epoch, `at` of the `msg` packet), already read
+   * through `readSentAt` — unclamped; the receive handler clamps it
+   * (`message-time.ts`). Missing from older clients and on files.
+   */
+  sentAt?: number;
 }
 
 /**
@@ -893,7 +900,9 @@ interface Conn {
 /** Anruf-Signaling über den DataChannel */
 export interface CallSignal {
   _t: 'call';
-  action: 'offer' | 'answer' | 'ice' | 'hangup' | 'record-request' | 'record-accept' | 'record-reject' | 'record-stop';
+  // 'ringing': callee → caller, „my device shows the incoming ring now"
+  // (call-ring-confirm.ts). Older versions ignore the unknown action.
+  action: 'offer' | 'answer' | 'ice' | 'hangup' | 'ringing' | 'record-request' | 'record-accept' | 'record-reject' | 'record-stop';
   callType: 'audio' | 'video';
   sdp?: string;
   candidate?: RTCIceCandidateInit;
@@ -2857,14 +2866,21 @@ export class P2PManager {
     setTimeout(() => this.statusCb?.(roomId, 'connected', null), 0);
   }
 
-  async send(room: SendRoom, text: string, msgId?: string): Promise<boolean> {
+  /**
+   * `sentAt` — when the text was FIRST sent (ms epoch); goes out as `at` so the
+   * receiver can show the send time instead of its arrival (`message-time.ts`).
+   * A resend passes the original moment, never its own. Older clients ignore it.
+   */
+  async send(room: SendRoom, text: string, msgId?: string, sentAt?: number): Promise<boolean> {
     const roomId = this.ausweis(room, 'send');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
     try {
-      const payload = msgId ? JSON.stringify({ _t: 'msg', id: msgId, text }) : text;
+      const payload = msgId
+        ? JSON.stringify(readSentAt(sentAt) !== null ? { _t: 'msg', id: msgId, text, at: sentAt } : { _t: 'msg', id: msgId, text })
+        : text;
       const encrypted = await this.encryptForConn(c, payload, 'untagged:message');
       c.channel.send(encrypted);
       // 448ag: Auf die Empfangs-Quittung des 1:1-Empfängers warten. Der
@@ -3227,6 +3243,8 @@ export class P2PManager {
     msgId: string,
     relatedTaskId: string,
     relatedTaskTitle: string,
+    /** When the comment was first sent — see {@link send}. */
+    sentAt?: number,
   ): Promise<boolean> {
     // Verlangt den Ausweis, obwohl er keine eigene Zeile hat: er schickt
     // Einträge der Sorte `message` (dieselbe Warteschlange), und ein Nachsenden,
@@ -3243,6 +3261,7 @@ export class P2PManager {
         text,
         relatedTaskId,
         relatedTaskTitle,
+        ...(readSentAt(sentAt) !== null ? { at: sentAt } : {}),
       });
       const encrypted = await this.encryptForConn(c, payload, 'untagged:message');
       c.channel.send(encrypted);
@@ -6234,6 +6253,10 @@ export class P2PManager {
                 timestamp: ts,
                 senderMsgId: parsed.id,
               };
+              // The sender's send time — the handler clamps it against this
+              // device's clock and the chat's previous message.
+              const sentAt = readSentAt(parsed.at);
+              if (sentAt !== null) incoming.sentAt = sentAt;
               if (parsed.relatedTaskId) {
                 incoming.type = 'task_discussion_marker';
                 incoming.relatedTaskId = parsed.relatedTaskId;
