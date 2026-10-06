@@ -211,6 +211,20 @@ async function pruneUnlinked(): Promise<void> {
   }
 }
 
+/**
+ * 2958iv: drops the entry of a device this one replaced itself (a link gives it
+ * a new identity). Never the own entry.
+ */
+export function forgetNestPlacement(deviceId: string): boolean {
+  if (!deviceId || deviceId === ownDeviceId()) return false;
+  const map = loadMap();
+  if (!(deviceId in map)) return false;
+  delete map[deviceId];
+  if (!saveMap(map)) return false;
+  notifyChanged();
+  return true;
+}
+
 // ── Sende-Filter (only-this hält Metadaten lokal) ────────────────────────────────
 
 /**

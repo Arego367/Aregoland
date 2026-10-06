@@ -2046,6 +2046,12 @@ export async function addThisDeviceToEudi(
     storeIdentityOrThrow(JSON.stringify(identity));
     dropLocal(STAGED_LINK_IDENTITY_KEY);
     applyRecoverState(normalized, existing, identity);
+    // 2958iv: the identity this device stood under before is gone now. Its own
+    // entries in the device list and the nest choices would otherwise travel to
+    // the account's devices as a device that does not exist.
+    if (previous?.deviceId && previous.deviceId !== identity.deviceId) {
+      await forgetReplacedDevice(previous.deviceId);
+    }
     // 1951b: Dieses Gerät gehört jetzt zum Konto — es wartet auf nichts mehr.
     void import('@/app/lib/device-hold').then((m) => m.clearDeviceHoldWaiting());
     // Aufgabe 593a: Vertrauensstatus aus der Server-Wahrheit spiegeln. Das erste
@@ -2090,6 +2096,21 @@ export async function addThisDeviceToEudi(
     }
     throw err;
   }
+}
+
+/**
+ * 2958iv: drops a replaced own identity from the account's device list and the
+ * nest choices. Never fails the link — the server already holds the device.
+ */
+async function forgetReplacedDevice(deviceId: string): Promise<void> {
+  try {
+    const [devices, nest] = await Promise.all([
+      import('@/app/lib/account-devices'),
+      import('@/app/lib/nest/nest-placement-sync'),
+    ]);
+    devices.forgetAccountDevice(deviceId);
+    nest.forgetNestPlacement(deviceId);
+  } catch { /* next start prunes against the registry */ }
 }
 
 /** The staged link as it lies, whatever its anchor; a broken record is dropped. */
