@@ -206,6 +206,20 @@ function isDeletableNow(iso: string | null | undefined): boolean {
   return Number.isFinite(t) && t <= Date.now();
 }
 
+/**
+ * 2912w: the reason a permanent delete in the house cloud did not happen, in
+ * words. Bytes are deleted before records; on a device without the house
+ * storage (`purge_secret_missing`) or for a provider without a byte path the
+ * folder, file or request simply stays — and the person learns why (P14).
+ * `null` = no known reason, the caller keeps its own fallback.
+ */
+function spaceDeleteErrorText(err: unknown, t: (key: string) => string): string | null {
+  const message = err instanceof Error ? err.message : '';
+  if (message === 'purge_secret_missing') return t('spaceCloud.purgeNeedsBridge');
+  if (message.startsWith('unsupported_provider')) return t('spaceCloud.providerUnsupported');
+  return null;
+}
+
 export default function SpaceCloudTab({
   spaceId,
   spaceName,
@@ -968,11 +982,11 @@ export default function SpaceCloudTab({
       setDecideReason('');
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'decide_failed');
+      setError(spaceDeleteErrorText(err, t) ?? (err instanceof Error ? err.message : 'decide_failed'));
     } finally {
       setBusy(null);
     }
-  }, [decideTarget, decideReason, actorDeviceId, spaceId, reload]);
+  }, [decideTarget, decideReason, actorDeviceId, spaceId, reload, t]);
 
   // 1226b: Open-Decide-Dialog für die Datei via ihrer pending-request-ID.
   const openDecideForFile = useCallback((requestId: string) => {
@@ -1333,11 +1347,13 @@ export default function SpaceCloudTab({
       }
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'delete_failed');
+      // 2912w: a folder whose files could not all be deleted stays in part.
+      await reload().catch(() => {});
+      setError(spaceDeleteErrorText(err, t) ?? (err instanceof Error ? err.message : 'delete_failed'));
     } finally {
       setBusy(null);
     }
-  }, [signingKey, actorDeviceId, spaceId, reload, canDeleteEntry, loadManageGrant]);
+  }, [signingKey, actorDeviceId, spaceId, reload, canDeleteEntry, loadManageGrant, t]);
 
   // ── 1242: Papierkorb-Aktionen ───────────────────────────────────────────
   const reloadTrash = useCallback(async () => {
@@ -1381,8 +1397,8 @@ export default function SpaceCloudTab({
     try {
       await purgeSpaceFile(signingKey, actorDeviceId, spaceId, file.id, await loadManageGrant());
       await reloadTrash();
-    } catch {
-      setTrashError(t('spaceCloud.trash.purgeFailed'));
+    } catch (err) {
+      setTrashError(spaceDeleteErrorText(err, t) ?? t('spaceCloud.trash.purgeFailed'));
     } finally {
       setBusy(null);
     }

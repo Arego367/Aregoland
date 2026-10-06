@@ -477,22 +477,80 @@ export async function deleteSpaceFolder(
   void signingKey;
   void actor;
   void delegation;
-  // A6b (524cs): index-only — den Ordner-Teilbaum (Ordner + enthaltene Dateien
-  // samt Tags/Versionen, rekursiv) lokal entfernen + Löschungen an die Mitglieder
-  // pushen (kein Server: DELETE /space-cloud-folder ist gedroppt).
-  await removeSpaceFolderSubtreeFromIndex(spaceId, folderId);
+  // A6b (524cs): no server (DELETE /space-cloud-folder is gone). 2912w: every
+  // file of the subtree (trashed ones too) goes through the same byte step as
+  // purgeSpaceFile — content and every version at the house storage — and only
+  // then out of the index. Until 2912w only the records went, and the bytes lay
+  // at the provider for good with nothing pointing at them. What could not be
+  // deleted stays, with the folders holding it.
+  const parents = spaceFolderParents(spaceId);
+  const subtree = new Set<string>([folderId]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [id, parent] of parents) {
+      if (parent && subtree.has(parent) && !subtree.has(id)) { subtree.add(id); grew = true; }
+    }
+  }
+  const keep = new Set<string>();
+  const reasons: string[] = [];
+  for (const file of readSpaceRecords<SpaceIndexFileRecord>('file', spaceId).filter((f) => subtree.has(f.folderId))) {
+    try {
+      await deleteSpaceFileBytes(spaceId, file);
+      await removeSpaceFileFromIndex(spaceId, file.id);
+    } catch (err) {
+      reasons.push(err instanceof Error ? err.message : String(err));
+      for (let id: string | null = file.folderId, guard = 0; id && subtree.has(id) && !keep.has(id) && guard <= parents.size; id = parents.get(id) ?? null, guard++) {
+        keep.add(id);
+      }
+    }
+  }
+  for (const id of subtree) {
+    if (!keep.has(id)) await removeAndBroadcastSpaceRecord('folder', spaceId, id);
+  }
+  if (reasons.length) throw new SpaceFolderDeleteIncompleteError(reasons.length, reasons);
 }
 
-/** Entfernt einen Ordner samt Unterordnern, Dateien, Tags und Versionen aus dem
- *  lokalen Index und broadcastet jede Löschung (524a A5). */
-async function removeSpaceFolderSubtreeFromIndex(spaceId: string, folderId: string): Promise<void> {
-  const folders = readSpaceRecords<SpaceIndexFolderRecord>('folder', spaceId);
-  const childFolders = folders.filter((f) => f.parentFolderId === folderId);
-  for (const child of childFolders) await removeSpaceFolderSubtreeFromIndex(spaceId, child.id);
-  for (const file of readSpaceRecords<SpaceIndexFileRecord>('file', spaceId).filter((f) => f.folderId === folderId)) {
-    await removeSpaceFileFromIndex(spaceId, file.id);
+/**
+ * 2912w — a house folder could not be deleted completely: the bytes of
+ * `remaining` files could not be removed at the house storage, so they (and the
+ * folders holding them) stay. The message is the one reason when all failures
+ * share it (`purge_secret_missing` on a device without the storage,
+ * `unsupported_provider:<p>`), otherwise `folder_delete_incomplete`.
+ */
+export class SpaceFolderDeleteIncompleteError extends Error {
+  constructor(readonly remaining: number, reasons: string[]) {
+    super(reasons.every((r) => r === reasons[0]) ? reasons[0] : 'folder_delete_incomplete');
+    this.name = 'SpaceFolderDeleteIncompleteError';
   }
-  await removeAndBroadcastSpaceRecord('folder', spaceId, folderId);
+}
+
+/**
+ * 2912w — the byte half of a permanent delete in the house cloud: the file's
+ * current content and every archived version at the house storage; a key
+ * another record still points at is left alone. Bridge model: only a device
+ * holding the storage secret can delete — without it this throws
+ * `purge_secret_missing` and the caller keeps the records (no bytes without a
+ * reference). A provider without a home-made adapter throws
+ * `unsupported_provider:<p>` (no byte path since A6b). Throws on the first
+ * failure; `adapter.delete` tolerates 404.
+ */
+async function deleteSpaceFileBytes(spaceId: string, fileRec: SpaceIndexFileRecord): Promise<void> {
+  if (!isClientSideProvider(fileRec.storageProvider)) {
+    throw new Error(`unsupported_provider:${fileRec.storageProvider}`);
+  }
+  const adapter = buildSpaceDirectAdapterByProvider(spaceId, fileRec.folderId, fileRec.storageProvider);
+  if (!adapter) throw new Error('purge_secret_missing');
+  const ownVersions = readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId)
+    .filter((v) => v.fileId === fileRec.id);
+  const ownVersionIds = new Set(ownVersions.map((v) => v.id));
+  // Each key once, and none that a record OUTSIDE this file still uses.
+  const keys = Array.from(new Set([fileRec.storageKey, ...ownVersions.map((v) => v.storageKey)]))
+    .filter((key) => !!key
+      && !readSpaceRecords<SpaceIndexFileRecord>('file', spaceId)
+        .some((f) => f.id !== fileRec.id && f.storageKey === key)
+      && !readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId)
+        .some((v) => !ownVersionIds.has(v.id) && v.storageKey === key));
+  for (const key of keys) await adapter.delete(key);
 }
 
 /** Entfernt eine Datei samt Tags und Versionen aus dem lokalen Index (Broadcast). */
@@ -800,6 +858,12 @@ export async function decideSpaceCloudFileDeleteRequest(
     throw new Error('decideSpaceCloudFileDeleteRequest: request_not_found');
   }
   const status: 'accepted' | 'rejected' = decision === 'accept' ? 'accepted' : 'rejected';
+  // 2912w: accept deletes the bytes FIRST. On a device without the house
+  // storage this throws (`purge_secret_missing`) before anything is written —
+  // the request stays open and the file stays, instead of a „deleted" record
+  // over bytes that still lie at the provider.
+  const fileRec = decision === 'accept' ? readSpaceRecord<SpaceIndexFileRecord>('file', rec.spaceFileId) : null;
+  if (fileRec) await deleteSpaceFileBytes(spaceId, fileRec);
   saveAndBroadcastSpaceRecord('fileDeleteRequest', stampSpaceIndex({
     ...rec,
     status,
@@ -1286,36 +1350,11 @@ export async function purgeSpaceFile(
 ): Promise<void> {
   const fileRec = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
   if (!fileRec) throw new Error('file_not_found');
-  // 524ck A6b-pre: direkt-fähiger Anbieter → die Bytes (aktuelle Datei + alle
-  // archivierten Versionen) selbst beim Anbieter löschen, dann den Index räumen.
-  // Kein Server-Proxy.
-  if (isClientSideProvider(fileRec.storageProvider)) {
-    // Brücken-Modell: nur ein Geheimnis-haltendes Brücken-Gerät kann die Bytes
-    // löschen. Ohne Adapter (normales Mitglied / Geheimnis fehlt) den Index-
-    // Verweis NICHT entfernen (sonst verwaiste Bytes ohne Referenz) — ehrlicher
-    // Fehler; ein Brücken-Gerät (Gründer/Verwalter) räumt endgültig.
-    const adapter = buildSpaceDirectAdapterByProvider(spaceId, fileRec.folderId, fileRec.storageProvider);
-    if (!adapter) throw new Error('purge_secret_missing');
-    const ownVersions = readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId)
-      .filter((v) => v.fileId === fileId);
-    const ownVersionIds = new Set(ownVersions.map((v) => v.id));
-    // Each key once, and none that a record OUTSIDE this file still uses.
-    const keys = Array.from(new Set([fileRec.storageKey, ...ownVersions.map((v) => v.storageKey)]))
-      .filter((key) => !readSpaceRecords<SpaceIndexFileRecord>('file', spaceId)
-        .some((f) => f.id !== fileId && f.storageKey === key)
-        && !readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId)
-          .some((v) => !ownVersionIds.has(v.id) && v.storageKey === key));
-    // adapter.delete toleriert 404 (= schon weg). Bei echtem Fehler propagieren
-    // wir — der Index-Record bleibt, ein Retry wiederholt alles.
-    for (const key of keys) await adapter.delete(key);
-    await removeSpaceFileFromIndex(spaceId, fileId);
-    return;
-  }
-  const storageProvider = fileRec.storageProvider;
-  // A provider without a home-made adapter (onedrive …) has no byte path since
-  // A6b — nothing can be stored there, and the server route this used to call
-  // is gone (2961e). Same rule as the user cloud (cloud-api.ts).
-  throw new Error(`unsupported_provider:${storageProvider}`);
+  // 524ck A6b-pre / 2912w: the bytes (current content + every archived version)
+  // at the provider first, then the index — the same step as a folder delete and
+  // an accepted delete request ({@link deleteSpaceFileBytes}).
+  await deleteSpaceFileBytes(spaceId, fileRec);
+  await removeSpaceFileFromIndex(spaceId, fileId);
 }
 
 export async function emptySpaceTrash(
