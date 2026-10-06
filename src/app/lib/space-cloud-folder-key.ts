@@ -210,13 +210,6 @@ export async function decryptFolderKeyBytes(
   return crypto.subtle.decrypt(params, key, ct as BufferSource);
 }
 
-/** True, wenn der Blob das `SFv1`-Magic trägt (Ordner-Schlüssel-Pfad). */
-export function isFolderKeyBlob(buf: Uint8Array): boolean {
-  if (buf.length < FMAGIC.length) return false;
-  for (let i = 0; i < FMAGIC.length; i++) if (buf[i] !== FMAGIC[i]) return false;
-  return true;
-}
-
 /** Schätzt die Klartext-Größe aus der verschlüsselten Größe (UI-Anzeige). */
 export function plaintextSizeFromFolderEncrypted(encryptedSize: number): number {
   return Math.max(0, encryptedSize - HEADER_LEN - GCM_TAG_BYTES);

@@ -117,7 +117,7 @@ export function getOrCreateOwnSenderKey(channelId: string): OwnSenderKey | null 
  * Liefert ein leeres Objekt, wenn nicht signiert werden kann oder darf; dann
  * trägt der `x-session-token` allein (siehe Begründung an der Aufruf-Stelle).
  *
- * Ausgeführt (`export`) allein für den Prüflauf `tests/space-socket-auth.smoke.mjs`:
+ * Ausgeführt (`export`) für einen Prüflauf (im Schnitt 2870a69d gelöscht):
  * die kanonische Zeichenkette wird auf beiden Seiten getrennt zusammengesetzt,
  * und ein Zeichen Unterschied ließe die Schlüssel-Verteilung still scheitern.
  * Ohne diesen Ausgang ließe sie sich nur gegen eine Abschrift prüfen — also

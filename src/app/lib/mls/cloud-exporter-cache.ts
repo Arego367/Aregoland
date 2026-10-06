@@ -115,16 +115,3 @@ export async function loadEpochSecret(spaceId: string, epoch: number): Promise<C
   });
 }
 
-export async function deleteEpochSecret(spaceId: string, epoch: number): Promise<void> {
-  if (typeof indexedDB === 'undefined') return;
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).delete(recordKey(spaceId, epoch));
-    tx.oncomplete = () => {
-      notifyIdbMirror(DB_NAME); // Spiegel nachziehen (Browser: No-Op)
-      resolve();
-    };
-    tx.onerror = () => reject(tx.error);
-  });
-}

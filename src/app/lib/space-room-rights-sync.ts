@@ -315,11 +315,6 @@ export function readRoomRights(spaceId: string): RoomCloudRightRecord[] {
   return safeRead().filter((r) => r.spaceId === spaceId);
 }
 
-/** Alle Rechte-Records eines bestimmten Raums. */
-export function readRoomRightsForRoom(spaceId: string, roomId: string): RoomCloudRightRecord[] {
-  return safeRead().filter((r) => r.spaceId === spaceId && r.roomId === roomId);
-}
-
 /**
  * Das Rechte-Set eines Mitglieds in einem Raum, oder `null`, wenn der Gründer dem
  * Mitglied für diesen Raum (noch) nichts vergeben hat. „Kein Record" heißt „keine

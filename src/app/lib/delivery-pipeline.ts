@@ -288,6 +288,16 @@ export type DeliveryKind =
   | "group-area"
   | "group-moment";
 
+/**
+ * 2912x — RESERVED VOCABULARY. Some values of the column types below are used
+ * by no row today: WakeRule `none`, ResendRule `none`, MirrorTiming
+ * `next-exchange` and `full-state-only`, OfflineRule `wake-only`. They stay as
+ * the words a future row may need (the `via === "none"` branches that read
+ * them are unreachable until then); `full-state-only` is explained at its
+ * type. The `space` row is read only by the card labels and the tests —
+ * `deliver("space")` throws by design.
+ */
+
 /* ────────────────────────────────────────────────────────────────────────────
  * Spalte 1 — wer bekommt es
  * ──────────────────────────────────────────────────────────────────────────── */
@@ -613,7 +623,8 @@ export type OfflineRule =
  * Frage müsste ihn erst erfinden. Diese Spalte ist trotzdem eine eigene und kein
  * Ableitungs-Ergebnis aus `clearedBy`: sie sagt, WELCHE Quittung die Antwort
  * ersetzt (`by`), und ein Nein trägt seinen Grund. Dass „fragt" und
- * „quittiert" zusammenpassen, hält `tests/delivery-ask.smoke.mjs` fest.
+ * „quittiert" zusammenpassen, hielt ein Smoke fest, den der Schnitt 2870a69d
+ * gelöscht hat.
  *
  * Gemessen ist dabei auch, was die Frage NICHT tut: Doppel beim Menschen
  * verhindert sie nicht — die gab es nie, die Gegenseite räumt eine zweite
@@ -746,16 +757,6 @@ export type ExpiryRule =
  */
 const SEVEN_DAYS_WHY =
   "Die Frist einer Sendung zwischen Menschen — sieben Tage, gegriffen von Aras (1801w). Sie ist für alle Empfänger gleich: dass die Gegenseite abwesend ist, sieht der Absender nicht, auch nicht am Verfall (**P9**). Wer länger weg ist, sagt es mit einer Abwesenheits-Antwort; solange sie gilt, wartet die Sendung. Was hier NICHT unter die Frist fällt, ist die Sperre: bei ihr weiß das Gerät, dass nichts ankommt, und hört sofort auf (**S2**).";
-
-/**
- * THE CAP-LESS DEADLINE ROW IS GONE (1975), and so is the sentence that
- * explained it. It said „no cap, because there is nothing to cap": a row that
- * clears on its own send success never has an unacknowledged run. Since 1975 no
- * row is on `own-send-ok` any more — every one of them waits for a receipt from
- * a peer that gives one — so every row with a deadline carries the cap. Leaving
- * the value standing beside them would be the next row's silent way back out
- * (**S12**).
- */
 
 /** Die Frist-Zeile jeder Sorte, die auf eine Quittung wartet. */
 const DEADLINE_WITH_CAP = {
@@ -1238,7 +1239,6 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
   },
 
-  /** 1:1-Anruf. Live oder gar nicht — und das ist die Entscheidung, nicht die Lücke. */
   /* ──────────────────────────────────────────────────────────────────────────
    * 1874 — die zwölf, die im Topf lagen und keine Zeile hatten
    *
@@ -1498,6 +1498,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}` },
   },
 
+  /** 1:1-Anruf. Live oder gar nicht — und das ist die Entscheidung, nicht die Lücke. */
   call: {
     targets: { how: "anchor-fanout" },
     wake: {
@@ -1839,16 +1840,6 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
  * ──────────────────────────────────────────────────────────────────────────── */
 
 /**
- * Bis wann wird eine JETZT vorgemerkte Sendung dieser Sorte versucht?
- *
- * `null`: die Sorte wartet gar nicht — dann gibt es auch keinen Eintrag, der
- * eine Frist tragen könnte.
- *
- * Jede Warteschlange schreibt diesen Wert beim Vormerken in ihren Eintrag
- * (`triesUntil`) und rechnet ihn nie neu aus. Eine Frist, die bei jedem Lesen
- * neu vom Jetzt aus gerechnet würde, liefe nie ab.
- */
-/**
  * AUS EINER GESPEICHERTEN ZEILE EINE BENUTZBARE MACHEN — der einzige Weg dorthin
  * (1817ao).
  *
@@ -1931,6 +1922,16 @@ export function travellingKind(
   return clearedByFor(k, acknowledges) === "ack" ? k : null;
 }
 
+/**
+ * Bis wann wird eine JETZT vorgemerkte Sendung dieser Sorte versucht?
+ *
+ * `null`: die Sorte wartet gar nicht — dann gibt es auch keinen Eintrag, der
+ * eine Frist tragen könnte.
+ *
+ * Jede Warteschlange schreibt diesen Wert beim Vormerken in ihren Eintrag
+ * (`triesUntil`) und rechnet ihn nie neu aus. Eine Frist, die bei jedem Lesen
+ * neu vom Jetzt aus gerechnet würde, liefe nie ab.
+ */
 export function triesUntilFor(kind: DeliveryKind, from: number = Date.now()): number | null {
   const expiry = DELIVERY_RULES[kind].expiry;
   return expiry.ends === "deadline" ? from + expiry.afterMs : null;
@@ -2149,8 +2150,8 @@ export interface DeliveryWire {
    *
    * PFLICHT für jede `own-send-ok`-Sorte mit `park`, auch wenn der Übersetzer
    * das nicht erzwingen kann: wer ihn weglässt, tauscht den stillen Verlust
-   * gegen eine Warteschlange, die nie leer wird. `tests/kreis-haltbarkeit.smoke.mjs`
-   * misst beide Richtungen. Since 1758h the same holds for every
+   * gegen eine Warteschlange, die nie leer wird. Beide Richtungen maß ein
+   * Smoke, den der Schnitt 2870a69d gelöscht hat. Since 1758h the same holds for every
    * `ack-if-acknowledged` kind: its entry for a target without receipts is an
    * `own-send-ok` entry.
    */
@@ -2347,38 +2348,6 @@ function wakeInstructionFor(kind: DeliveryKind, revoke: boolean): WakeInstructio
 }
 
 /**
- * DIE TÜR. Eine Sendung hinaus — die Sorte ist Pflicht, alles Weitere folgt aus
- * ihr.
- *
- * Die Reihenfolge steht hier und nicht beim Feature, weil genau sie
- * auseinandergelaufen ist (Termin gegen Aufgabe, drei von fünf Spalten):
- *
- *  1. **Spiegeln** — vor dem Senden und unabhängig davon. Was ich geschrieben
- *     habe, gehört auf meine eigenen Geräte, ob die Gegenseite erreichbar ist
- *     oder nicht.
- *  2. **Erster Durchgang, je Ziel:** Leitung anstoßen → vormerken und in die
- *     Sende-Historie eintragen. Vollständig, bevor das erste Ziel etwas
- *     bekommt — sonst gilt „vor dem Senden" nur für das erste (1758/1846).
- *  3. **Zweiter Durchgang, je Ziel:** senden → bei Erfolg als gesendet
- *     markieren und den Eintrag wieder wegnehmen, wenn für DIESES Ziel der
- *     eigene Sende-Erfolg räumt (`own-send-ok`, or `ack-if-acknowledged`
- *     towards a target without receipts — {@link clearedByFor}).
- *  4. **Wecken** — die Zeile sagt, wen (nur die nicht erreichten oder alle) und
- *     womit (Weckruf, Anruf-Push, beides, gar nicht), und wie viele höchstens.
- *
- * UND DIE QUITTUNGS-KENNUNG GEHÖRT ZU DIESER REIHENFOLGE (1645a). Ob es eine
- * gibt, sagt die Zeile (`clearedBy: "ack"`), nicht der Aufrufer; er bekommt sie
- * als zweites Argument von `park` und `send` gereicht und schreibt sie ins
- * Paket. Vorher war das Minten Sache jeder einzelnen Sende-Stelle — die Aufgabe
- * tat es, der Termin daneben nicht, und sichtbar wurde der Unterschied nur, wenn
- * man beide Blöcke nebeneinanderlegte.
- *
- * Ein `park`, das der Aufrufer nicht anbietet, wird nicht ersatzweise erfunden:
- * die Zeile sagt, was passieren SOLL, der Aufrufer liefert das Werkzeug dafür.
- * Fehlt es, steht das im Ergebnis (`parkedDeviceIds` bleibt leer) statt in einem
- * stillen Erfolg. Dasselbe gilt für den Spiegel ({@link DeliveryOutcome.mirrored}).
- */
-/**
  * Ausweise für eine Ziel-Menge — der EINE Ausdruck, in dem aus einer Auskunft
  * eine Sende-Erlaubnis wird.
  */
@@ -2433,6 +2402,38 @@ export function openDirectFanout(kind: DirectFanoutKind, req: DeliveryRequest): 
   };
 }
 
+/**
+ * DIE TÜR. Eine Sendung hinaus — die Sorte ist Pflicht, alles Weitere folgt aus
+ * ihr.
+ *
+ * Die Reihenfolge steht hier und nicht beim Feature, weil genau sie
+ * auseinandergelaufen ist (Termin gegen Aufgabe, drei von fünf Spalten):
+ *
+ *  1. **Spiegeln** — vor dem Senden und unabhängig davon. Was ich geschrieben
+ *     habe, gehört auf meine eigenen Geräte, ob die Gegenseite erreichbar ist
+ *     oder nicht.
+ *  2. **Erster Durchgang, je Ziel:** Leitung anstoßen → vormerken und in die
+ *     Sende-Historie eintragen. Vollständig, bevor das erste Ziel etwas
+ *     bekommt — sonst gilt „vor dem Senden" nur für das erste (1758/1846).
+ *  3. **Zweiter Durchgang, je Ziel:** senden → bei Erfolg als gesendet
+ *     markieren und den Eintrag wieder wegnehmen, wenn für DIESES Ziel der
+ *     eigene Sende-Erfolg räumt (`own-send-ok`, or `ack-if-acknowledged`
+ *     towards a target without receipts — {@link clearedByFor}).
+ *  4. **Wecken** — die Zeile sagt, wen (nur die nicht erreichten oder alle) und
+ *     womit (Weckruf, Anruf-Push, beides, gar nicht), und wie viele höchstens.
+ *
+ * UND DIE QUITTUNGS-KENNUNG GEHÖRT ZU DIESER REIHENFOLGE (1645a). Ob es eine
+ * gibt, sagt die Zeile (`clearedBy: "ack"`), nicht der Aufrufer; er bekommt sie
+ * als zweites Argument von `park` und `send` gereicht und schreibt sie ins
+ * Paket. Vorher war das Minten Sache jeder einzelnen Sende-Stelle — die Aufgabe
+ * tat es, der Termin daneben nicht, und sichtbar wurde der Unterschied nur, wenn
+ * man beide Blöcke nebeneinanderlegte.
+ *
+ * Ein `park`, das der Aufrufer nicht anbietet, wird nicht ersatzweise erfunden:
+ * die Zeile sagt, was passieren SOLL, der Aufrufer liefert das Werkzeug dafür.
+ * Fehlt es, steht das im Ergebnis (`parkedDeviceIds` bleibt leer) statt in einem
+ * stillen Erfolg. Dasselbe gilt für den Spiegel ({@link DeliveryOutcome.mirrored}).
+ */
 export async function deliver(
   kind: DeliveryKind,
   req: DeliveryRequest,
@@ -2503,6 +2504,14 @@ function personenGruppen(targets: readonly DeliveryTarget[]): Map<string, Delive
   return out;
 }
 
+/**
+ * 2912x: the door-id circle kinds — their entries are parked with a receipt id
+ * whatever the line said at park time (see `parkKennung` in
+ * {@link deliverToTargets}); their queue (`circle-receipts.ts`) reads the
+ * capability again at every resend.
+ */
+const PARK_ALWAYS_WITH_ID: ReadonlySet<DeliveryKind> = new Set<DeliveryKind>(["group-area", "group-moment", "group-timeline"]);
+
 /** Der Rumpf von {@link deliver}, nachdem die Ziele feststehen. */
 async function deliverToTargets(
   kind: DeliveryKind,
@@ -2524,8 +2533,14 @@ async function deliverToTargets(
 
   let mirrored = false;
   if (rule.mirror.via === "pot" && wire.mirror) {
-    await wire.mirror();
-    mirrored = true;
+    // 2912x: a throwing mirror must not stop the delivery before anything is
+    // parked — the mirror is a side job, the targets are the delivery.
+    try {
+      await wire.mirror();
+      mirrored = true;
+    } catch (err) {
+      console.warn(`[delivery] ${kind}: mirror failed`, err);
+    }
   }
 
   const parkAt = rule.durability.parkAt;
@@ -2552,8 +2567,7 @@ async function deliverToTargets(
     return raeumtJeZiel.get(target.deviceId) ?? null;
   };
   const ackJeZiel = new Map<string, string>();
-  const ackFuer = (target: DeliveryTarget): AckId => {
-    if (raeumt(target) !== "ack") return null;
+  const kennungFuer = (target: DeliveryTarget): string => {
     let id = ackJeZiel.get(target.deviceId);
     if (id === undefined) {
       id = makeAckId();
@@ -2561,6 +2575,18 @@ async function deliverToTargets(
     }
     return id;
   };
+  const ackFuer = (target: DeliveryTarget): AckId => (raeumt(target) === "ack" ? kennungFuer(target) : null);
+  // 2912x: THE ID AN ENTRY IS PARKED WITH. For the door-id circle kinds it is
+  // minted always: their capability (`acknowledges`) is only learned at the
+  // handshake, so a member not connected at park time read `false` here, its
+  // entry was parked without an id and cleared as own-send-ok as soon as a
+  // line took the bytes — the half success the queue exists to catch, exactly
+  // for the offline members. Their queue decides receipt or own send at the
+  // RESEND, against the live line ({@link receiptIdToward}, `flushReceiptQueue`)
+  // — the way the plan kinds always mint one. The send itself still goes with
+  // {@link ackFuer}.
+  const parkKennung = (target: DeliveryTarget): AckId =>
+    PARK_ALWAYS_WITH_ID.has(kind) && waitsForReceipt(kind) ? kennungFuer(target) : ackFuer(target);
   // `upfront` bucht BEIDE Marken schon beim Vormerken — der „gesendet"-Marker ist
   // dort eine Resend-Drossel und keine Aussage ueber den Erfolg (siehe
   // {@link SendHistoryRule}). `on-send` bucht ihn erst, wenn der Kanal die Bytes
@@ -2581,7 +2607,7 @@ async function deliverToTargets(
     if (!wire.park) return;
     // `false` heisst „hier wurde nichts vorgemerkt" und bleibt darum aus dem
     // Ergebnis; alles andere (auch `undefined`) gilt als vorgemerkt.
-    if ((await wire.park(target, ackFuer(target))) === false) return;
+    if ((await wire.park(target, parkKennung(target))) === false) return;
     senke.push(target.deviceId);
   };
 
@@ -2636,8 +2662,15 @@ async function deliverToTargets(
       // Halb-Erfolg, den die Warteschlange abfangen soll.
       const i = senkeParked.indexOf(target.deviceId);
       if (i >= 0 && raeumt(target) === "own-send-ok") {
-        await wire.unpark?.(target, ackFuer(target));
-        senkeParked.splice(i, 1);
+        // 2912x: a throwing unpark ends THIS target's step, not the delivery —
+        // the later targets are still sent and woken. The entry stays parked
+        // and the next resend clears it.
+        try {
+          await wire.unpark?.(target, parkKennung(target));
+          senkeParked.splice(i, 1);
+        } catch (err) {
+          console.warn(`[delivery] ${kind}: unpark failed`, err);
+        }
       }
     } else {
       senkePending.push(target.deviceId);
@@ -2713,7 +2746,11 @@ async function deliverToTargets(
         gehalten.add(t.deviceId);
         heldDeviceIds.push(t.deviceId);
       }
-      halte.push(loeseHaltAuf(target, gruppe));
+      // 2912x: the handler is attached when the hold starts — if the rest of
+      // this delivery throws, a rejecting hold is no unhandled rejection.
+      const halt = loeseHaltAuf(target, gruppe);
+      halt.catch(() => { /* collected in `heldSettled` */ });
+      halte.push(halt);
       for (const t of gruppe) probe?.held(t, target);
     }
   }
@@ -2738,7 +2775,7 @@ async function deliverToTargets(
     try {
       if (beleg) {
         for (const t of gruppe) {
-          await wire.unpark?.(t, ackFuer(t));
+          await wire.unpark?.(t, parkKennung(t));
           probe?.released(t, true, null);
         }
         return;
@@ -2759,7 +2796,7 @@ async function deliverToTargets(
           const mark = probe?.wakeMark() ?? 0;
           const woken = wire.wake(t, how);
           probe?.woke(t, how, mark);
-          await woken;
+          try { await woken; } catch (err) { console.warn(`[delivery] ${kind}: wake failed`, err); }
         }
       }
     } finally {
@@ -2783,10 +2820,15 @@ async function deliverToTargets(
       // Die Marke und das Abholen umrahmen den Aufruf im SELBEN synchronen Zug:
       // so gehört die Antwort des Servers bauartbedingt zu genau diesem Ziel.
       const mark = probe?.wakeMark() ?? 0;
-      const woken = wire.wake(target, how);
-      probe?.woke(target, how, mark);
-      await woken;
-      wokenDeviceIds.push(target.deviceId);
+      // 2912x: one throwing wake does not leave the remaining targets unwoken.
+      try {
+        const woken = wire.wake(target, how);
+        probe?.woke(target, how, mark);
+        await woken;
+        wokenDeviceIds.push(target.deviceId);
+      } catch (err) {
+        console.warn(`[delivery] ${kind}: wake failed`, err);
+      }
     }
   }
 

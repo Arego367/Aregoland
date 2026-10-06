@@ -200,9 +200,6 @@ export type CloudIndexKind =
   | 'settings'
   | 'providerAccountRef';
 
-/** Snapshot-Nutzlast: pro Record-Art ein Array (leere Arten dürfen fehlen). */
-export type CloudIndexSnapshotRecords = Partial<Record<CloudIndexKind, CloudIndexRecord[]>>;
-
 // ── Topf-Registry: Kind → Storage-Key, Lösch-Notiz-Topf, UI-Event ────────────
 
 interface StoreMeta {

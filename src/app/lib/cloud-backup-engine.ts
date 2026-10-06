@@ -100,6 +100,7 @@ import { shouldDeferAutoUpload } from '@/app/lib/auto-upload-policy';
 import { loadIdentity, loadAlId, getSigningKey } from '@/app/auth/identity';
 import type { SigningKey } from '@/app/auth/crypto';
 import { readLocal, writeLocal, localKey, movedLocalKey, type LocalKey } from "@/app/lib/local-store";
+import { UPLOAD_STATE_KEY, BINARY_STATE_KEY, exclusiveCloudRun } from '@/app/lib/cloud-backup-state';
 
 // ── Kategorie → lokale Speicher-Schlüssel ─────────────────────────────────────
 //
@@ -356,10 +357,9 @@ const ACCOUNT_FOLDER = 'Backups';
 
 // ── Zustand: was wurde zuletzt hochgeladen / geladen ──────────────────────────
 
-export const UPLOAD_STATE_KEY = localKey("aregoland_cloud_backup_upload_state", {
-  stays: "transport",
-  why: "Buchhaltung, welche Pakete DIESES Gerät schon hochgeladen hat.",
-});
+// 2912w: UPLOAD_STATE_KEY and BINARY_STATE_KEY live in `cloud-backup-state.ts`,
+// next to the run lock account-secret.ts reaches without a cycle.
+export { UPLOAD_STATE_KEY };
 const LOAD_STATE_KEY = localKey("aregoland_cloud_backup_load_state", {
   stays: "transport",
   why: "Buchhaltung, welche Pakete DIESES Gerät schon zurückgeholt hat.",
@@ -368,16 +368,10 @@ const ENABLED_KEY = localKey("aregoland_cloud_backup_enabled", {
   stays: "device",
   why: "Jedes Gerät lädt seine eigenen Pakete hoch; ob es das von selbst tut, entscheidet dieses Gerät.",
 });
-/**
- * Was dieses Gerät je an EINZELNEN großen Elementen hochgeladen hat:
- * `{ [kategorie]: { [elementId]: { updatedAt, storageKey } } }`. Getrennt vom
- * Paket-Zustand, damit das P2P-Manifest (`getLocalBackupManifest`) weiterhin nur
- * die Kategorie-Pakete meldet und nicht mit Zehntausenden Foto-Einträgen antwortet.
- */
-const BINARY_STATE_KEY = localKey("aregoland_cloud_backup_binary_state", {
-  stays: "transport",
-  why: "Buchhaltung der einzeln abgelegten großen Elemente dieses Geräts.",
-});
+// BINARY_STATE_KEY (cloud-backup-state.ts): was dieses Gerät je an EINZELNEN
+// großen Elementen hochgeladen hat. Getrennt vom Paket-Zustand, damit das
+// P2P-Manifest (`getLocalBackupManifest`) weiterhin nur die Kategorie-Pakete
+// meldet und nicht mit Zehntausenden Foto-Einträgen antwortet.
 /**
  * 1629j — Der höchste Stand, der aus einem Paket-Pfad je hier angekommen ist:
  * `{ [pfad]: writtenAt }`. Getrennt von {@link LOAD_STATE_KEY}: der trägt den
@@ -1224,7 +1218,7 @@ const RESTORE_ACCOUNT_ONLY_KEYS = new Set(ACCOUNT_KEYS);
  *
  * DIE EINE TÜR, und das ist der Zweck. Zwei Stellen brauchen diese Menge — die
  * Erlaubnis-Liste des Rückspiels direkt darunter und die Wache der DSGVO-Auskunft
- * (`tests/gdpr-export-scope.smoke.mjs`) —, und beide haben sie bis 1726f je
+ * (ein Smoke, im Schnitt 2870a69d gelöscht) —, und beide haben sie bis 1726f je
  * selbst zusammengesetzt. Die Wache griff dabei nur zu `CATEGORY_SOURCES`; die
  * drei Konto-Anker sah sie nicht, und zwei davon (`aregoland_eudi_hash`,
  * `aregoland_al_id`) standen deshalb weder im Export noch als Ausschluss —
@@ -1279,7 +1273,7 @@ export function applyCategory(
   const rejected: string[] = [];
   const dropped: string[] = [];
   for (const [k, v] of Object.entries(payload)) {
-    if (typeof k !== 'string' || !k.startsWith('aregoland')) continue;
+    if (!k.startsWith('aregoland')) continue;
     // Die beiden Namen aus 662/1606 stehen ABSICHTLICH weiter da, obwohl die
     // Erlaubnis-Liste sie ohnehin nicht kennt (der Prüflauf zeigt das eigens):
     // sie fangen den Fall, dass jemand einen dieser Schlüssel versehentlich in
@@ -1475,9 +1469,20 @@ function backupItems(includeScope: boolean): BackupItem[] {
  * bewusste Handlung des Nutzers und läuft immer — ein Schalter, der eine gerade
  * gedrückte Taste stumm blockiert, versteht niemand.
  */
-export async function runCloudBackup(
+export function runCloudBackup(
   deps: CloudBackupDeps = defaultCloudBackupDeps(),
   opts: { respectScope?: boolean; auto?: boolean } = {},
+): Promise<CloudBackupResult> {
+  // 2912w: one lock for every caller (scheduler, „Jetzt sichern", restore). Each
+  // run keeps its own copy of the upload/element state and writes it back whole —
+  // two overlapping runs forgot each other's `pending`/`stale` bookkeeping, and a
+  // forgotten path stays an orphan in the user's cloud. A second caller waits.
+  return exclusiveCloudRun(() => runCloudBackupExclusive(deps, opts));
+}
+
+async function runCloudBackupExclusive(
+  deps: CloudBackupDeps,
+  opts: { respectScope?: boolean; auto?: boolean },
 ): Promise<CloudBackupResult> {
   const respectScope = opts.respectScope ?? true;
   // Vor JEDEM Element neu gefragt, nicht einmal am Anfang: wer während eines
@@ -2020,9 +2025,18 @@ export interface CloudRestoreResult {
  * Cloud-Schließfach (ALLE Pakete) statt die evtl. unvollständige P2P-Abkürzung zu
  * nehmen, sodass wirklich der ganze Stand zurückkommt — nicht nur „große Sachen".
  */
-export async function runCloudRestore(
+export function runCloudRestore(
   deps: CloudBackupDeps = defaultCloudBackupDeps(),
   opts: { respectScope?: boolean; force?: boolean } = {},
+): Promise<CloudRestoreResult> {
+  // 2912w: same lock as {@link runCloudBackup} — a restore writes the load and
+  // stand state and the restored keys, a backup next to it would read half of it.
+  return exclusiveCloudRun(() => runCloudRestoreExclusive(deps, opts));
+}
+
+async function runCloudRestoreExclusive(
+  deps: CloudBackupDeps,
+  opts: { respectScope?: boolean; force?: boolean },
 ): Promise<CloudRestoreResult> {
   const respectScope = opts.respectScope ?? true;
   const force = opts.force ?? false;

@@ -166,16 +166,18 @@ export default function ReportsTab({
             <div className="text-[11px] text-fg-muted">
               {t('spaces.permanentBanStatusBody')}
             </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              block
-              onClick={() => handleRevokePermanentBan(r, attachedBan)}
-              className="text-xs font-medium"
-            >
-              <Unlock size={12} aria-hidden="true" />
-              {t('spaces.permanentBanRevoke')}
-            </Button>
+            {canSetSoftBlock && (
+              <Button
+                variant="secondary"
+                size="sm"
+                block
+                onClick={() => handleRevokePermanentBan(r, attachedBan)}
+                className="text-xs font-medium"
+              >
+                <Unlock size={12} aria-hidden="true" />
+                {t('spaces.permanentBanRevoke')}
+              </Button>
+            )}
           </div>
         ) : attachedBlock ? (
           <div className="bg-danger-soft border border-danger/30 rounded-lg px-2.5 py-2 space-y-1.5">
@@ -186,16 +188,18 @@ export default function ReportsTab({
             <div className="text-[11px] text-fg-muted">
               {t('spaces.softBlockStatusBody', { date: formatBlockExpiry(attachedBlock.expires_at) })}
             </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              block
-              onClick={() => handleRevokeSoftBlock(r, attachedBlock)}
-              className="text-xs font-medium"
-            >
-              <Unlock size={12} aria-hidden="true" />
-              {t('spaces.softBlockRevoke')}
-            </Button>
+            {canSetSoftBlock && (
+              <Button
+                variant="secondary"
+                size="sm"
+                block
+                onClick={() => handleRevokeSoftBlock(r, attachedBlock)}
+                className="text-xs font-medium"
+              >
+                <Unlock size={12} aria-hidden="true" />
+                {t('spaces.softBlockRevoke')}
+              </Button>
+            )}
             {canSetSoftBlock && (
               <Button
                 variant="soft"

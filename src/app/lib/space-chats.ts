@@ -163,10 +163,9 @@ export interface SpaceChatMessage {
    * >= Schwelle). Der Empfaenger wertet `mls` aus, holt sich den Group-State
    * des Raums und entschluesselt mit dem MLS-Epoch-Key.
    *
-   * Foundation 1215 reserviert das Wire-Feld; produktiv geschrieben wird es
-   * erst von der Voll-Impl (KeyPackage-/Welcome-/Commit-Flow, Group-State-
-   * Persistenz) — Folgeaufgabe sobald ein realer Raum sich der Schwelle
-   * naehert. Wire-Format bewusst minimal: `msg` ist die per
+   * Geschrieben von `encryptSpaceChatMessageMls` (Sende-Pfad eines auf MLS
+   * gelockten Raums und `buildBackfillWire`), gelesen von
+   * `decryptSpaceChatMessageMls`. Wire-Format bewusst minimal: `msg` ist die per
    * `encodeMlsMessage({ wireformat: 'mls_private_message', ... })` serialisierte
    * Application Message (Base64), `epoch` der MLS-Group-Epoch zur Identifikation
    * des passenden Schluessel-Materials.
@@ -269,8 +268,6 @@ export function loadAllSpaceChatMessages(): Record<string, SpaceChatMessage[]> {
   return readAll();
 }
 
-
-
 /**
  * Schreibt den größten Rest des Kanal-Verlaufs, der noch ins Kontingent passt,
  * und meldet, wie viele Nachrichten das sind (0 = nicht einmal die jüngste
@@ -334,7 +331,7 @@ function writeLargestFittingChannel(
  * Mehr ist bei ihnen nicht zu holen — sie sind ohnehin komplett frei formbar;
  * es ist dieselbe Dämpfung, die ihnen der SeenSet schon gibt.
  */
-export function spaceChatMessageKey(msg: SpaceChatMessage): string {
+function spaceChatMessageKey(msg: SpaceChatMessage): string {
   // `typeof` zusätzlich zu `isUnsignedMessage`: `sig` kommt aus dem Wire und
   // muss kein String sein. Ein Objekt verschmölze sonst zu `s:[object Object]`
   // und machte zwei verschiedene Nachrichten zu einer. Bis hierher käme so
@@ -343,6 +340,57 @@ export function spaceChatMessageKey(msg: SpaceChatMessage): string {
   return !isUnsignedMessage(msg) && typeof msg.sig === "string"
     ? `s:${msg.sig}`
     : `i:${msg.id}`;
+}
+
+// ── Abgewiesene Kopien (2912w) ──────────────────────────────────────────────
+//
+// Der SeenSet des Empfangs-Pfads ist nach `msg.id` geschlüsselt — und die ist
+// nicht signatur-gedeckt. Merkte er sich auch eine ABGEWIESENE Kopie (Ent-
+// schlüsseln gescheitert, Signatur ungültig, Schlüssel passt nicht zur
+// Absender-Id, zu groß) unter ihrer Id, könnte jedes Mitglied mit dem
+// Sender-Key eine verfälschte Kopie einer echten Nachricht vorausschicken: die
+// echte, die danach per Gossip oder Nachlieferung kommt, gälte als „schon
+// gesehen" und fiele weg. Darum merkt sich der Pfad eine abgewiesene Kopie
+// unter Id UND Abdruck ihrer Wire-Bytes — dieselbe Kopie kostet beim
+// Re-Flood keine zweite Prüfung, jede andere mit derselben Id kommt durch.
+
+/** Was der Pfad sich merken muss — der SeenSet aus `gossip.ts`. */
+interface SeenMarks {
+  has(id: string): boolean;
+  add(id: string): void;
+}
+
+const REJECTED_MARK = "rejected:";
+
+/** SHA-256 (hex) über die Wire-Form der Nachricht. */
+async function wireFingerprint(msg: SpaceChatMessage): Promise<string> {
+  const bytes = new TextEncoder().encode(JSON.stringify(toWireForm(msg)));
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Diese Kopie (genau diese Wire-Bytes) wurde abgewiesen. */
+export async function markSpaceChatWireRejected(seen: SeenMarks, wire: SpaceChatMessage): Promise<void> {
+  try {
+    const fp = await wireFingerprint(wire);
+    seen.add(`${REJECTED_MARK}${wire.id}`);
+    seen.add(`${REJECTED_MARK}${wire.id}:${fp}`);
+  } catch {
+    // Kein Abdruck → kein Merker. Dann kostet ein Re-Flood eine zweite Prüfung.
+  }
+}
+
+/**
+ * Wurde GENAU diese Kopie schon einmal abgewiesen? Der Abdruck wird nur
+ * berechnet, wenn zu dieser Id überhaupt schon eine Kopie abgewiesen wurde.
+ */
+export async function wasSpaceChatWireRejected(seen: SeenMarks, wire: SpaceChatMessage): Promise<boolean> {
+  if (!seen.has(`${REJECTED_MARK}${wire.id}`)) return false;
+  try {
+    return seen.has(`${REJECTED_MARK}${wire.id}:${await wireFingerprint(wire)}`);
+  } catch {
+    return false;
+  }
 }
 
 /** Steht `msg` schon in dieser Liste? Vergleich über `spaceChatMessageKey`. */
@@ -511,17 +559,6 @@ export function subscribeSpaceChatsChanged(
     window.removeEventListener(SPACE_CHATS_CHANGED_EVENT, onCustom);
     window.removeEventListener("storage", onStorage);
   };
-}
-
-/**
- * Liefert den globalen Channel des Raums — der Single-Channel-Default für
- * implizit erzeugte Räume (Mini-Chat-Recycling). Fällt auf den ersten
- * Channel zurück, falls kein `isGlobal`-Flag gesetzt ist.
- */
-export function getGlobalChannelId(channels: { id: string; isGlobal?: boolean }[]): string | null {
-  if (channels.length === 0) return null;
-  const global = channels.find((ch) => ch.isGlobal);
-  return (global ?? channels[0]).id;
 }
 
 // ── 1175a: Nachrichten-Signatur (ECDSA-P-256) ────────────────────────────────

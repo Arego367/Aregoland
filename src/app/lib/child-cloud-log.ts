@@ -83,6 +83,3 @@ export function removeChildCloudNotice(id: string): void {
   saveLog(loadChildCloudLog().filter((n) => n.id !== id));
 }
 
-export function clearChildCloudLog(): void {
-  saveLog([]);
-}

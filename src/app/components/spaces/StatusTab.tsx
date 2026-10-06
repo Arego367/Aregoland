@@ -3,6 +3,7 @@
 // im Parent, damit der Zustand bei Tab-Wechsel erhalten bleibt.
 
 import { useEffect, useState } from "react";
+import { todayLocal } from "@/app/lib/calendar-grid";
 import { ClipboardList, ArrowUpDown, CheckCircle2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { memberHasDevice, memberRoleList } from "@/app/lib/spaces-domain";
@@ -48,7 +49,7 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
   // oder viewAbsenceDetails). Nicht-Moderatoren sehen den Tab gar nicht erst.
   if (!isModerator) return null;
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = todayLocal();
   const activeAbsences = getAbsencesBySpace(selectedSpace.id).filter(s => {
     if (s.startDate > todayStr) return false;
     if (s.endDate && s.endDate < todayStr) return false;

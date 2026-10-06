@@ -7,7 +7,7 @@
  * returns (0.48). So the vault needs an AEAD it can run inside `setItem`.
  *
  * Own implementations of the standards (P2, A13), checked against the RFC test
- * vectors in `tests/vault-crypto.smoke.mjs`:
+ * vectors by a smoke the cut 2870a69d deleted:
  *   * SHA-256 (FIPS 180-4), HMAC (RFC 2104), HKDF (RFC 5869)
  *   * ChaCha20, Poly1305 and the AEAD built from them (RFC 8439)
  *
@@ -384,13 +384,6 @@ class Poly1305 {
     }
     return out;
   }
-}
-
-/** Poly1305 one-time authenticator (RFC 8439 §2.5). */
-export function poly1305(key: Uint8Array, message: Uint8Array): Uint8Array {
-  const mac = new Poly1305(key);
-  mac.update(message);
-  return mac.finish();
 }
 
 // ── AEAD_CHACHA20_POLY1305 (RFC 8439 §2.8) ──────────────────────────────────

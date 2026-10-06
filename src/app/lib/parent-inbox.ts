@@ -44,7 +44,8 @@ import {
   type GuardianRelayQueued,
 } from "@/app/lib/guardian-relay-outbox";
 import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
-import { writeLocal, localKey, localWriteFailure } from "@/app/lib/local-store";
+import { logGuardianOut } from "@/app/lib/guardian-bridge-diag";
+import { writeLocal, localKey, localWriteFailure, readLocalList } from "@/app/lib/local-store";
 import { GUARDIAN_FSK_LEVELS } from "@/app/auth/fsk";
 import {
   heldDeliveryKeys,
@@ -226,18 +227,11 @@ export interface PendingChildRequest {
 }
 
 export function loadPendingChildRequests(): PendingChildRequest[] {
-  try {
-    const raw = localStorage.getItem(INBOX_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-export function loadPendingChildRequestsForChild(childId: string): PendingChildRequest[] {
-  return loadPendingChildRequests().filter((r) => r.childId === childId);
+  // 2912x: read through the door — the writes go through `writeLocal`, and a
+  // value the store refused waits on the shelf that only `readLocal` sees.
+  // A raw read returned the old list, and the next add/remove overwrote the
+  // shelved request (a guardian request vanished, P16).
+  return readLocalList(INBOX_KEY);
 }
 
 function saveInbox(list: PendingChildRequest[]): void {
@@ -271,7 +265,7 @@ export function addPendingChildRequest(
   return entry;
 }
 
-export function removePendingChildRequest(id: string): void {
+function removePendingChildRequest(id: string): void {
   const list = loadPendingChildRequests().filter((r) => r.id !== id);
   saveInbox(list);
 }
@@ -448,8 +442,9 @@ export type ChildRequestDecision = "accepted" | "rejected" | "blocked";
  *
  * Touch-frei wie die Stranger-Bridge: child_id liest der Server aus der Sitzung,
  * keine ECDSA-Signatur pro Entscheidung nötig. 812: Name und Entscheidung sind für
- * die Verwalter-Geräte verschlossen. Best-effort — ist die WS gerade zu, verfällt
- * der Hinweis (die Entscheidung selbst steht lokal beim Kind bereits).
+ * die Verwalter-Geräte verschlossen. If the socket is closed, the notice waits in
+ * the guardian queue (guardian-relay-outbox) until it is acknowledged (the
+ * decision itself already stands locally on the child's device).
  */
 /**
  * 2158 — returned, and nothing on the child's side turns on it: the decision
@@ -486,8 +481,9 @@ export type ChildCalendarSubscriptionAction = "subscribed" | "unsubscribed";
  *
  * Touch-frei: child_id liest der Server aus der Sitzung, keine ECDSA-Signatur
  * (kein Passkey-Touch) pro Hinweis. 812: Raum-ID und Raum-Name sind für die
- * Verwalter-Geräte verschlossen. Best-effort — ist die WS gerade zu, verfällt
- * der Hinweis (das Abo selbst steht lokal beim Kind bereits).
+ * Verwalter-Geräte verschlossen. If the socket is closed, the notice waits in
+ * the guardian queue (guardian-relay-outbox) until it is acknowledged (the
+ * subscription itself already stands locally on the child's device).
  */
 /** 2158: same verdict as {@link notifyGuardiansOfChildDecision} — the subscription stands either way. */
 export function notifyGuardiansOfChildCalendarSubscription(d: {
@@ -515,8 +511,9 @@ export function notifyGuardiansOfChildCalendarSubscription(d: {
  * gerufen, nie bei FSK 16+ (Aras-Regel aus 590a). Touch-frei: child_id liest der
  * Server aus der Sitzung, keine ECDSA-Signatur (kein Passkey-Touch) pro Hinweis.
  * 812: Anbieter und Bezeichnung sind für die Verwalter-Geräte verschlossen.
- * Best-effort — ist die WS gerade zu, verfällt der Hinweis (der Dienst steht
- * lokal beim Kind bereits).
+ * If the socket is closed, the notice waits in the guardian queue
+ * (guardian-relay-outbox) until it is acknowledged (the service already stands
+ * locally on the child's device).
  */
 function notifyGuardiansOfChildCloudService(d: { provider: string; label: string }): GuardianRelaySent {
   return sendGuardianRelay({
@@ -584,14 +581,7 @@ export interface PendingChildCalendarRequest {
 }
 
 export function loadPendingChildCalendarRequests(): PendingChildCalendarRequest[] {
-  try {
-    const raw = localStorage.getItem(CALENDAR_INBOX_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return readLocalList(CALENDAR_INBOX_KEY);
 }
 
 function saveCalendarInbox(list: PendingChildCalendarRequest[]): void {
@@ -650,8 +640,9 @@ export function removePendingChildCalendarRequest(id: string): void {
  * Verwalter dort verschlüsselt zurückschickt, stammt aus genau dieser Anfrage;
  * bis 812 kannte der Server ihn längst aus dem Hinweg.
  *
- * Best-effort — ist die WS gerade zu, verfällt die Anfrage (kein Abo entsteht;
- * fail-closed).
+ * If the socket is closed, the request waits in the guardian queue
+ * (guardian-relay-outbox) until it is acknowledged; no subscription exists
+ * before the yes (fail-closed).
  */
 /**
  * 2158 — the answer goes to the tile, and `shelved` is enough there: „asked"
@@ -734,14 +725,7 @@ export interface PendingChildSpaceJoinRequest {
 }
 
 export function loadPendingChildSpaceJoinRequests(): PendingChildSpaceJoinRequest[] {
-  try {
-    const raw = localStorage.getItem(SPACE_JOIN_INBOX_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return readLocalList(SPACE_JOIN_INBOX_KEY);
 }
 
 function saveSpaceJoinInbox(list: PendingChildSpaceJoinRequest[]): void {
@@ -895,14 +879,7 @@ export interface PendingChildFskRequest {
 }
 
 export function loadPendingChildFskRequests(): PendingChildFskRequest[] {
-  try {
-    const raw = localStorage.getItem(FSK_INBOX_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return readLocalList(FSK_INBOX_KEY);
 }
 
 function saveFskInbox(list: PendingChildFskRequest[]): void {
@@ -1062,14 +1039,7 @@ function capMembers(raw: unknown): PendingChildGroupJoinMember[] {
 }
 
 export function loadPendingChildGroupJoinRequests(): PendingChildGroupJoinRequest[] {
-  try {
-    const raw = localStorage.getItem(GROUP_JOIN_INBOX_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return readLocalList(GROUP_JOIN_INBOX_KEY);
 }
 
 function saveGroupJoinInbox(list: PendingChildGroupJoinRequest[]): void {
@@ -1220,14 +1190,7 @@ export interface PendingChildGroupCreateRequest {
 }
 
 export function loadPendingChildGroupCreateRequests(): PendingChildGroupCreateRequest[] {
-  try {
-    const raw = localStorage.getItem(GROUP_CREATE_INBOX_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return readLocalList(GROUP_CREATE_INBOX_KEY);
 }
 
 function saveGroupCreateInbox(list: PendingChildGroupCreateRequest[]): void {

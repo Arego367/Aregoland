@@ -45,6 +45,7 @@ import {
   unlinkDevice,
   resolveCloudDeviceMode,
   getElectedMainDeviceId,
+  MAIN_DEVICE_CHANGED_EVENT,
   loadIdentity,
   getEudiHash,
   requiresTouchToSign,
@@ -318,7 +319,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
 
   useEffect(() => {
     const handler = () => { refresh(); };
-    window.addEventListener('aregoland-main-device-changed', handler);
+    window.addEventListener(MAIN_DEVICE_CHANGED_EVENT, handler);
     window.addEventListener('aregoland-cloud-device-mode-changed', handler);
     // 1171: Die Registry gibt die Liste nur noch gegen den Session-Token heraus
     // (der Server schneidet sie am Aufrufer zu). Beim kalten Start kommt der Token
@@ -326,7 +327,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
     // nächsten 30-s-Takt leer da, obwohl längst alles bereit ist.
     window.addEventListener(SESSION_TOKEN_CHANGED_EVENT, handler);
     return () => {
-      window.removeEventListener('aregoland-main-device-changed', handler);
+      window.removeEventListener(MAIN_DEVICE_CHANGED_EVENT, handler);
       window.removeEventListener('aregoland-cloud-device-mode-changed', handler);
       window.removeEventListener(SESSION_TOKEN_CHANGED_EVENT, handler);
     };

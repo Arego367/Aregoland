@@ -386,7 +386,7 @@ export const INBOX_SENDER_PROOF = {
   },
   guardian_pull_child_state: {
     kind: 'none',
-    why: 'Stößt nur an, dass dieses Kind-Gerät seinen eigenen Stand an seine eigenen, vom Server gelieferten Verwalter meldet — nichts aus dem Rahmen wird geglaubt, die Empfänger kommen nicht aus ihm, und ein Mindestabstand hält eine Flut von Nachfragen bei einer Meldung.',
+    why: 'Stößt nur an, dass dieses Kind-Gerät seinen eigenen Stand an seine eigenen, vom Server gelieferten Verwalter meldet — nichts aus dem Rahmen wird geglaubt, die Empfänger kommen nicht aus ihm, und ein Mindestabstand hält eine Flut von Nachfragen bei einer Meldung — beim eigenen Stand (scheduleChildGuardianStateSend) wie beim Lauf der wartenden Kind-an-Verwalter-Meldungen (noteGuardianReturned, seit 2912x).',
   },
   child_guardian_relay: {
     kind: 'local-anchor',
@@ -414,9 +414,6 @@ export const INBOX_SENDER_PROOF = {
     where: '/contact-request in server.js baut den Rahmen erst nach allen vier Prüfungen (1859a)',
   },
 } as const satisfies Record<string, InboxProofEntry>;
-
-/** Die Typen, die der Listener behandelt — abgeleitet, nicht zweitgeschrieben. */
-export type InboxMessageType = keyof typeof INBOX_SENDER_PROOF;
 
 export type InboxAdmission = {
   /** Darf der Zweig anlaufen? */

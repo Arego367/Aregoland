@@ -378,23 +378,6 @@ async function uploadThroughGate(
   return { deduped: false };
 }
 
-/**
- * Bricht einen unterbrochenen Multipart-Upload anbieter-seitig ab und löscht den
- * lokalen Fortschritt (z.B. wenn der Nutzer den Transfer endgültig verwirft).
- */
-export async function cancelUpload(adapter: StorageAdapter, key: string, transferId?: string): Promise<void> {
-  const id = transferId ?? key;
-  const progress = readProgress(id);
-  if (progress?.uploadId && adapter.abortMultipart) {
-    try {
-      await adapter.abortMultipart(key, { uploadId: progress.uploadId, parts: progress.parts.map((p) => ({ partNumber: p.partNumber, etag: p.etag })) });
-    } catch {
-      /* Anbieter-Aufräumen scheitert nicht hart — lokalen Stand trotzdem löschen. */
-    }
-  }
-  clearProgress(id);
-}
-
 // ── Download ──────────────────────────────────────────────────────────────────
 
 /**
@@ -464,7 +447,3 @@ async function downloadThroughGate(
   return result;
 }
 
-/** Liegt ein wiederaufnehmbarer Upload-Fortschritt vor? (für UI „fortsetzen?"). */
-export function hasResumableUpload(transferId: string): boolean {
-  return readProgress(transferId) !== null;
-}

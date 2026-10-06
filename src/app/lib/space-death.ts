@@ -387,11 +387,6 @@ export function getSpaceDeath(spaceId: string | undefined | null): SpaceDeath | 
   return loadRecords()[spaceId]?.death ?? null;
 }
 
-/** Alle Haus-IDs im Toten-Buch. */
-export function deadSpaceIds(): string[] {
-  return Object.keys(loadRecords());
-}
-
 /**
  * Trägt einen GEPRÜFTEN Nachweis ein. Idempotent: ein zweiter Nachweis für
  * dasselbe Haus ändert nichts — ein Haus stirbt einmal, und der zuerst

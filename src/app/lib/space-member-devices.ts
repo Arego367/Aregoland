@@ -174,11 +174,6 @@ export async function verifyMemberDevices(
 const VERIFY_CACHE_MAX = 2000;
 const verifyCache = new Set<string>();
 
-/** Nur für Tests: den Merker leeren. */
-export function resetMemberDevicesVerifyCacheForTests(): void {
-  verifyCache.clear();
-}
-
 async function verifyMemberDevicesUncached(
   spaceId: string,
   memberId: string,

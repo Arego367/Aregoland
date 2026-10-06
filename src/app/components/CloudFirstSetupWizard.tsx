@@ -42,15 +42,6 @@ export function getFirstSetupKey(deviceId: string): LocalKey {
   return firstSetupKey(deviceId);
 }
 
-export function isFirstSetupDone(deviceId: string): boolean {
-  if (!deviceId) return true;
-  try {
-    return localStorage.getItem(getFirstSetupKey(deviceId)) === '1';
-  } catch {
-    return true;
-  }
-}
-
 export function markFirstSetupDone(deviceId: string): void {
   if (!deviceId) return;
   writeLocal(getFirstSetupKey(deviceId), '1');

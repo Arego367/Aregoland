@@ -165,20 +165,6 @@ export function saveReceivedSenderKey(entry: ReceivedSenderKey): void {
 }
 
 /**
- * Liefert die Aregoland-IDs aller Absender, von denen wir einen Sender-Key für
- * diesen Channel gespeichert haben. Wird vom Ready-Check (Backward-Compat,
- * 1175c Schritt 8) benutzt.
- */
-export function listSendersWithReceivedKey(channelId: string): string[] {
-  const map = readReceived();
-  const senders: string[] = [];
-  for (const [senderId, byChannel] of Object.entries(map)) {
-    if (byChannel[channelId]) senders.push(senderId);
-  }
-  return senders;
-}
-
-/**
  * Räumt alle empfangenen Keys EINES Channels auf (11.12: Gruppen-Call-Ende —
  * die `call:group:<callId>`-Schlüssel sind flüchtig und der Call kommt nie
  * wieder, sonst sammeln sich Leichen an).

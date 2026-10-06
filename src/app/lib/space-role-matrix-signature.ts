@@ -108,7 +108,66 @@ export const ROLE_MATRIX_PERMISSION_FLAGS = [
   "manageBookingSlots",
   "moderateCalls",
   "manageRoles",
+  // 2912am: set/lift a soft block and the house ban. Off by default.
+  "moderateBlocks",
 ] as const;
+
+/**
+ * 2912am: how many of {@link ROLE_MATRIX_PERMISSION_FLAGS} are written ALWAYS
+ * (as 0/1). The flags after them are written only up to the last one that is
+ * set — an absent or `false` new flag adds nothing. So a matrix signed by an
+ * older client (13 flags) still has the same canonical form here and keeps
+ * verifying. Only a role that really carries a new flag gets a longer string;
+ * an older receiver then fails closed (keeps its matrix), as described above.
+ */
+const ROLE_MATRIX_FIXED_FLAG_COUNT = 13;
+
+/**
+ * 2912am: rights of the built-in ADMIN role that the founder switches on
+ * explicitly. Admins pass every custom-role check automatically
+ * (`memberGrantsPerm`); for these rights they do not — the founder decides for
+ * the admin role as for a custom role. They travel IN the signed matrix (so no
+ * member can forge them), and only when one is on: with none on, the canonical
+ * form is the old one, byte for byte.
+ */
+export const ROLE_MATRIX_ADMIN_FLAGS = ["moderateBlocks"] as const;
+export type RoleMatrixAdminFlag = (typeof ROLE_MATRIX_ADMIN_FLAGS)[number];
+
+/** The admin rights in fixed order, unknown values dropped, no doubles. */
+function normalizeAdminFlags(admin: unknown): RoleMatrixAdminFlag[] {
+  if (!Array.isArray(admin)) return [];
+  return ROLE_MATRIX_ADMIN_FLAGS.filter((f) => admin.includes(f));
+}
+
+/**
+ * 2912am: the admin rights a canonical matrix string carries ({@link
+ * canonicalRoleMatrix} with `admin`). The old form (a bare list) carries none.
+ */
+export function roleMatrixAdminFlags(matrix: unknown): RoleMatrixAdminFlag[] {
+  // The string may come from the wire before any check — a cap keeps a giant
+  // one from being parsed (a real matrix is far below it, see MAX_ROLE_MATRIX_ENTRIES).
+  if (typeof matrix !== "string" || !matrix.startsWith("{") || matrix.length > 2_000_000) return [];
+  try {
+    const parsed = JSON.parse(matrix) as { admin?: unknown };
+    return normalizeAdminFlags(parsed?.admin);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 2912am: has the founder switched this right on for the admin role? Read from
+ * the house's stored, signed matrix — and only from one of the CURRENT founder.
+ * No matrix = off (the default).
+ */
+export function roleMatrixAdminAllows(
+  space: { founderId?: string; roleMatrix?: RoleMatrixGrant },
+  flag: RoleMatrixAdminFlag,
+): boolean {
+  const g = space?.roleMatrix;
+  if (!g || !space.founderId || g.founder_id !== space.founderId) return false;
+  return roleMatrixAdminFlags(g.matrix).includes(flag);
+}
 
 /** Die Form, in der eine Rolle in der Matrix steht (nur was signiert wird). */
 type MatrixRoleLike = {
@@ -139,8 +198,14 @@ type MatrixRoleLike = {
  * {@link MAX_ROLE_MATRIX_ENTRIES}) — der Aufrufer behandelt das wie „kein
  * gültiger Nachweis".
  */
-export function canonicalRoleMatrix(customRoles: unknown): string | null {
-  if (customRoles === undefined || customRoles === null) return JSON.stringify([]);
+export function canonicalRoleMatrix(
+  customRoles: unknown,
+  opts?: { admin?: readonly unknown[] },
+): string | null {
+  // 2912am: admin rights the founder switched on; none = the old form.
+  const admin = normalizeAdminFlags(opts?.admin);
+  const frame = (rows: unknown[]) => (admin.length ? JSON.stringify({ roles: rows, admin }) : JSON.stringify(rows));
+  if (customRoles === undefined || customRoles === null) return frame([]);
   if (!Array.isArray(customRoles)) return null;
   if (customRoles.length > MAX_ROLE_MATRIX_ENTRIES) return null;
   const rows: [string, string, string, string, string[]][] = [];
@@ -148,7 +213,9 @@ export function canonicalRoleMatrix(customRoles: unknown): string | null {
     if (!raw || typeof raw !== "object") return null;
     const cr = raw as MatrixRoleLike;
     const perms = (cr.permissions ?? {}) as Record<string, unknown>;
-    const flags = ROLE_MATRIX_PERMISSION_FLAGS.map((k) => (perms[k] === true ? "1" : "0")).join("");
+    const bits = ROLE_MATRIX_PERMISSION_FLAGS.map((k) => (perms[k] === true ? "1" : "0")).join("");
+    // 2912am: the newer flags only up to the last one set (absent = false).
+    const flags = bits.slice(0, ROLE_MATRIX_FIXED_FLAG_COUNT) + bits.slice(ROLE_MATRIX_FIXED_FLAG_COUNT).replace(/0+$/, "");
     const rawSections = Array.isArray(perms.visibleSettingsSections) ? perms.visibleSettingsSections : [];
     const sections = [...new Set(rawSections.filter((s): s is string => typeof s === "string"))].sort();
     rows.push([
@@ -164,7 +231,15 @@ export function canonicalRoleMatrix(customRoles: unknown): string | null {
     const kb = `${b[0]}\u0000${b[1]}`;
     return ka < kb ? -1 : ka > kb ? 1 : 0;
   });
-  return JSON.stringify(rows);
+  return frame(rows);
+}
+
+/**
+ * 2912am: the canonical form of `customRoles` with the admin rights a given
+ * canonical string carries — "does this signed string cover exactly these roles?".
+ */
+function canonicalLike(customRoles: unknown, matrix: unknown): string | null {
+  return canonicalRoleMatrix(customRoles, { admin: roleMatrixAdminFlags(matrix) });
 }
 
 /**
@@ -241,12 +316,14 @@ export async function createRoleMatrixGrant(args: {
   updatedAt?: number;
   delegation?: RoleDelegation | null;
   allowTouch?: boolean;
+  /** 2912am: admin rights the founder switched on ({@link ROLE_MATRIX_ADMIN_FLAGS}). */
+  admin?: readonly string[];
 }): Promise<RoleMatrixGrant | null> {
   const identity = loadIdentity();
   const accountKeyJwk = getAccountPublicKeyJwk();
   if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
   if (!args.spaceId || !args.founderId) return null;
-  const matrix = canonicalRoleMatrix(args.customRoles);
+  const matrix = canonicalRoleMatrix(args.customRoles, { admin: args.admin });
   if (matrix === null) return null;
   const del = args.delegation ?? null;
   // Eine mitgegebene Vollmacht muss auf MICH lauten — sonst signiere ich einen
@@ -313,7 +390,9 @@ export async function verifyRoleMatrixGrant(
   if (typeof g.updated_at !== "number" || !Number.isFinite(g.updated_at)) return false;
   // Der Nachweis muss GENAU die mitgereiste Matrix decken — sonst ließe sich ein
   // echter Nachweis abschreiben und die Matrix drumherum verändern.
-  const canon = canonicalRoleMatrix(expected.customRoles);
+  // 2912am: with the admin rights the signed string itself names — they are
+  // covered by the signature like everything else in it.
+  const canon = canonicalLike(expected.customRoles, g.matrix);
   if (canon === null || canon !== g.matrix) return false;
   const now = typeof expected.now === "number" ? expected.now : Date.now();
   if (g.updated_at > now + FUTURE_TOLERANCE_MS) return false;
@@ -384,8 +463,16 @@ export async function resolveRoleMatrixSigner(args: {
  * Liefert `null`, wenn ich nicht unterschreiben darf oder (noch) nicht kann.
  */
 export async function signSpaceRoleMatrix(
-  space: { id: string; founderId: string; customRoles?: unknown; roleDelegations?: unknown },
-  opts?: { allowTouch?: boolean; now?: number },
+  space: { id: string; founderId: string; customRoles?: unknown; roleDelegations?: unknown; roleMatrix?: RoleMatrixGrant },
+  opts?: {
+    allowTouch?: boolean;
+    now?: number;
+    /**
+     * 2912am: the admin rights to sign. Absent = keep what the stored matrix
+     * carries (a role edit does not switch them off by the way).
+     */
+    admin?: readonly string[];
+  },
 ): Promise<RoleMatrixGrant | null> {
   const me = loadIdentity()?.deviceId ?? "";
   if (!space?.id || !space.founderId || !me) return null;
@@ -405,6 +492,7 @@ export async function signSpaceRoleMatrix(
     updatedAt: now,
     delegation: signer.delegation,
     allowTouch: opts?.allowTouch ?? false,
+    admin: opts?.admin ?? roleMatrixAdminFlags(space.roleMatrix?.matrix),
   });
 }
 
@@ -424,7 +512,7 @@ export function roleMatrixIsCurrent(
   const g = space?.roleMatrix;
   if (!g || typeof g.matrix !== "string") return false;
   if (!space.founderId || g.founder_id !== space.founderId) return false;
-  const canon = canonicalRoleMatrix(space.customRoles);
+  const canon = canonicalLike(space.customRoles, g.matrix);
   return canon !== null && canon === g.matrix;
 }
 
@@ -491,7 +579,7 @@ export async function resolveIncomingRoleMatrix(args: {
   const localFits = !!args.localGrant
     && args.localGrant.founder_id === args.founderId
     && typeof args.localGrant.updated_at === "number"
-    && canonicalRoleMatrix(localList) === args.localGrant.matrix;
+    && canonicalLike(localList, args.localGrant.matrix) === args.localGrant.matrix;
   if (localFits && incoming.updated_at <= (args.localGrant as RoleMatrixGrant).updated_at) {
     return keepLocal();
   }

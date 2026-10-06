@@ -30,6 +30,16 @@ export function toDateStr(d: Date): string {
   return `${String(d.getFullYear()).padStart(4, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+/**
+ * Today's LOCAL calendar day as `YYYY-MM-DD` (2912x). Events, tasks, absences
+ * and ledgers store local wall-clock days; `new Date().toISOString().slice(0, 10)`
+ * is the UTC day and reads "yesterday" between local midnight and the UTC
+ * offset. Every "today" that means the person's calendar day goes through here.
+ */
+export function todayLocal(): string {
+  return toDateStr(new Date());
+}
+
 /** Parse a YYYY-MM-DD string into a local-midnight Date (years 0..99 kept). */
 export function parseDate(s: string): Date {
   const [y, m, d] = s.split("-").map(Number);

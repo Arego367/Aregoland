@@ -34,7 +34,6 @@ import { isOnCellular } from '@/app/lib/network-type';
 import { writeLocal, localKey } from "@/app/lib/local-store";
 import { memberHasRole, spaceMemberDeviceIds, type SpaceMember } from '@/app/lib/spaces-domain';
 
-
 const STORAGE_KEY = localKey("aregoland_network_helper", {
   stays: "device",
   why: "Ob DIESES Gerät als Netzwerk-Helfer eine eigene Verbindung hält.",

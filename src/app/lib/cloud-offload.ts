@@ -2,7 +2,7 @@
  * Wolke — Auslagern: Ordner-Filter + Bereinigen-Plan (Aufgabe 577d, Schicht 2).
  *
  * Reine, seiteneffekt-freie Schicht (kein localStorage, kein Netz, keine Krypto)
- * — damit das Modell eigenständig testbar bleibt (`tests/cloud-offload.smoke.mjs`).
+ * — damit das Modell eigenständig testbar bleibt (der Smoke dazu fiel im Schnitt 2870a69d).
  * Die Anbindung an Index/Anbieter/Cache liegt in `cloud-offload-engine.ts`.
  *
  * Das AUSLAGERN ist der Zweck der Wolke (Schicht 2): ein Ordner wird einem
@@ -38,11 +38,6 @@ export interface OffloadFilter {
 }
 
 export const EMPTY_OFFLOAD_FILTER: OffloadFilter = { kinds: [], extensions: [] };
-
-/** Vorlage „alles" — alle drei Datei-Arten. */
-export function allKindsFilter(): OffloadFilter {
-  return { kinds: [...OFFLOAD_KINDS], extensions: [] };
-}
 
 /** Ein Filter ist leer, wenn weder Vorlage noch eigene Endung gewählt ist. */
 export function isOffloadFilterEmpty(filter: OffloadFilter | null | undefined): boolean {

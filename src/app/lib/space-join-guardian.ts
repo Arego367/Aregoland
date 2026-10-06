@@ -18,7 +18,7 @@
  * hinein. Bei Umbenennung von `SPACES_KEY` muss diese Stelle mitziehen.
  */
 
-import { loadFskLevel, isChildAccount, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
+import { loadFskLevel, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 import { getVerwalter, hasConfirmedVerwalter } from "@/app/auth/identity";
 import { placeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
 
@@ -377,11 +377,6 @@ export function pruneSpaceJoinWishesIfSelfDetermined(): void {
 /** 2945ak: did this device ask its guardian for this house as an above-level house? */
 export function hasAboveLevelSpaceJoinWish(spaceId: string): boolean {
   return loadSpaceJoinWishes().some((w) => w.spaceId === spaceId && w.aboveLevel === true);
-}
-
-/** Ist dieses Konto ein Kind, dessen Verwalterschaft trägt (1346)? */
-export function isGuardedChild(): boolean {
-  return isChildAccount() && spaceJoinGate() === "guardian";
 }
 
 /**

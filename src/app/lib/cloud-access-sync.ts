@@ -130,11 +130,6 @@ export function clearBackupCloudAccess(): void {
   syncValueChanged(POT_CLOUD_ACCESS);
 }
 
-/** Verteilt den aktuellen lokalen Zugang an die eigenen Geräte (z.B. nach Reconnect). */
-export function broadcastBackupCloudAccess(): void {
-  syncValueChanged(POT_CLOUD_ACCESS);
-}
-
 // ── 2949 (E F2): Zugang, den ein entferntes Gerät noch kennt ──────────────────
 
 /**

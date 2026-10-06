@@ -168,11 +168,6 @@ export function clearContactHistory(roomId: string): void {
   }
 }
 
-/** Aktueller Höchststand der Historie eines Rooms (für Debug/Delta-Bootstrap). */
-export function contactHistMaxSeq(roomId: string): number {
-  return loadHist(roomId).seq;
-}
-
 // ── Peer-Cursor: „bis wohin bin ich mit dem, was DIESER Peer mir schickt, aufgeschlossen" ──
 
 function loadPeerSeqMap(): Record<string, number> {

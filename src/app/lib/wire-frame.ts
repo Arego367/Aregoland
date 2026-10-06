@@ -8,7 +8,7 @@
  * je Byte: die Hälfte der Werte wird in UTF-8 zu zwei Byte, die Steuerzeichen zu
  * `\u00xx`. Dateien lagen darunter noch einmal als Base64 im Klartext (4/3).
  * Zusammen hat ein 1-MiB-Foto 2 910 370 Byte gekostet, Faktor 2,776 — gemessen am
- * Datenkanal mit `tests/wire-envelope.spec.ts`.
+ * Datenkanal (mit einer Spec, die der Schnitt 2870a69d gelöscht hat).
  *
  * WAS SICH ÄNDERT — nur die Verpackung, nicht der Schutz (**S1**):
  *

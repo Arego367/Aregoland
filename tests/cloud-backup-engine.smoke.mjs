@@ -779,6 +779,56 @@ localStorage.removeItem('aregoland_cloud_backup_scope');
   net.onLine = true;
 }
 
+// ── 2912w) Runs never overlap; a state drop during a run is repeated after it ──
+// (the drop itself on a new account secret is account-secret.ts, cloud-rekey-2949)
+{
+  const { repeatAfterActiveCloudRun } = await import('../src/app/lib/cloud-backup-state.ts');
+  const cloud = makeCloud();
+  const ctx = { deviceId: 'PC-device-2912w', alId: 'al-2912w', signingKey: { keyType: 'jwk' } };
+  const store = mapStore({ aregoland_diary_entries: '[{"id":"d1"}]' });
+  const src = makeBinarySource({ 'dm-k': { updatedAt: '2026-06-01T10:00:00Z', text: 'FOTO-K' } });
+  __clearBackupBinarySources();
+  registerBackupBinarySource('diary', src);
+  const deps = depsFor(cloud, store, ctx, { t: Date.parse('2026-06-17T08:00:00Z') });
+  const first = await runCloudBackup(deps, { respectScope: false });
+  ok('2912w: element uploaded', first.binary.uploaded === 1);
+
+  // Drop requested while a run is in flight: not now, once after the run.
+  let drops = 0;
+  const drop = () => { drops++; };
+  repeatAfterActiveCloudRun(drop);
+  ok('2912w: without a run in flight nothing is queued', drops === 0);
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const heldDeps = { ...deps, upload: async (k, b) => { await gate; await deps.upload(k, b); } };
+  src.items.set('dm-k', { updatedAt: '2026-06-02T10:00:00Z', text: 'FOTO-K1' });
+  const held = runCloudBackup(heldDeps, { respectScope: false });
+  await new Promise((r) => setTimeout(r, 5));
+  repeatAfterActiveCloudRun(drop);
+  repeatAfterActiveCloudRun(drop);
+  ok('2912w: during the run the repeat waits', drops === 0);
+  release();
+  await held;
+  ok('2912w: after the run it runs exactly once', drops === 1);
+
+  // Two callers at once (scheduler + „Jetzt sichern"): the second waits.
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const slowDeps = { ...deps, upload: async (k, b) => {
+    inFlight++; maxInFlight = Math.max(maxInFlight, inFlight);
+    await new Promise((r) => setTimeout(r, 5));
+    await deps.upload(k, b);
+    inFlight--;
+  } };
+  src.items.set('dm-k', { updatedAt: '2026-06-03T10:00:00Z', text: 'FOTO-K2' });
+  const [a, b] = await Promise.all([
+    runCloudBackup(slowDeps, { respectScope: false }),
+    runCloudBackup(slowDeps, { respectScope: false }),
+  ]);
+  ok('2912w: overlapping calls never upload at the same time', maxInFlight === 1);
+  ok('2912w: the second run waits and finds the element unchanged', a.binary.uploaded === 1 && b.binary.uploaded === 0 && b.binary.unchanged === 1);
+}
+
 __clearBackupBinarySources();
 
 console.log(failed ? '\nFEHLGESCHLAGEN' : '\nALLE TESTS GRÜN');

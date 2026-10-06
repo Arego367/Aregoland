@@ -115,6 +115,10 @@ const CONTENT_SENDS = [
   // lassen koennte (Sicherheits-Pruefung in 1816). Darum geriegelt; ohne Frage
   // wird nachgesendet wie vorher, und das ist dort ohnehin zurueckgehalten.
   'sendDeliveryHaveRequest',
+  // 2912w: key material of group encryption and group calls — the server must
+  // never read it. Replay: the welcome outbox (addWelcomePending) and
+  // sendGroupCallKeyWithRetry (App.tsx).
+  'sendMlsWelcome', 'sendGroupCallKey',
 ];
 
 /**
@@ -127,13 +131,11 @@ const CONTROL_SENDS = [
   'sendDeliveryStateRequest', 'sendDeliveryState',
   'sendCalendarInviteCancel', 'sendTaskInviteRevoke', 'sendTaskListInviteRevoke',
   'sendRoomTaskRemove', 'sendMomentRevoke',
-  'sendGroupCallRing', 'sendGroupCallCancel', 'sendGroupCallKey',
+  'sendGroupCallRing', 'sendGroupCallCancel',
   // 901: die Frage nach dem gemeinsamen Verlauf — trägt nur IDs/Name/Zeit, also
   // nichts, was drüben nicht schon liegt. Der Verlauf selbst geht erst nach dem
   // „Ja" des Menschen raus, und der ist geriegelt (sendHistoryRestoreChunk).
   'sendHistoryRestoreRequest',
-  // Schlüssel-Material der Gruppen-Verschlüsselung, kein Nutzer-Inhalt.
-  'sendMlsWelcome',
 ];
 
 /**
@@ -376,6 +378,21 @@ ok(plain.length === 1 && plain[0].id === 'msg-2' && plain[0].text === 'Hallo' &&
   await flushPendingEdit(ROOM);
   ok(ed.frames.length === 1 && loadEditPending(ROOM).length === 0,
     'flushPendingEdit hands a held edit text on after convergence and then clears it');
+}
+
+// ── PART 4 (2912w): the RECEIVE side is fail-closed too ─────────────────────
+{
+  const rx = new P2PManager();
+  const onSignal = { roomId: ROOM, sessionKey: {}, signalSession: { verified: true } };
+  let dropped = false;
+  try { await rx.decryptForConn(onSignal, JSON.stringify({ t: 'delete', ct: 'xx' })); } catch (e) { dropped = /fail-closed/.test(String(e?.message)); }
+  ok(dropped, 'an ECDH frame on a line with a Signal session is dropped before decrypting (fail-closed)');
+  let plainDropped = false;
+  try { await rx.decryptForConn(onSignal, JSON.stringify({ ct: 'xx' })); } catch (e) { plainDropped = /fail-closed/.test(String(e?.message)); }
+  ok(plainDropped, 'the untagged ECDH chat frame is dropped on a Signal line as well');
+  let idReached = false;
+  try { await rx.decryptForConn(onSignal, JSON.stringify({ t: 'id', ct: 'xx' })); } catch (e) { idReached = !/fail-closed/.test(String(e?.message)); }
+  ok(idReached, 'the ECDH id handshake still reaches the decrypt (convergence keeps working)');
 }
 
 console.log(failed === 0 ? '\nAll checks green.' : `\n${failed} check(s) red.`);

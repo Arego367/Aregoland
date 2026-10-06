@@ -90,16 +90,6 @@ export function savePersistedChat(chat: PersistedChat): boolean {
 }
 
 /**
- * Aktualisiert Vorschau-Text + Zeit + Sortierung eines Chats (jüngster nach oben).
- * Fasst den Ungelesen-Zähler NICHT an — der gehört allein
- * {@link incrementChatUnread}/{@link clearChatUnread}. Früher nullte diese
- * Funktion `unreadCount` als versteckte Nebenwirkung; im Empfang lief sie direkt
- * NACH `incrementChatUnread` und machte dessen Hochzählen sofort wieder zunichte
- * (der Gruppen-Empfang zeigte darum nie einen Ungelesen-Punkt). Vorschau und
- * Zähler sind jetzt getrennte Belange — so kann kein Empfangspfad die Reihenfolge
- * falsch treffen. Analog zu {@link applyMirroredChatPreview}.
- */
-/**
  * **2098y — die fehlende Zeile zu einem Kontakt, der schon hier steht.**
  *
  * Nach der Geräte-Kopplung liegt auf dem neuen Gerät der VERLAUF (er reist, und
@@ -801,37 +791,52 @@ export function migrateLegacyTextQueue(): number {
   const keys: string[] = [];
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
-    if (k?.startsWith(PENDING_PREFIX)) keys.push(k);
+    // 2912w: `aregoland_pend_clear_<room>` shares the prefix but is the
+    // "delete for both" flag ('1'), not a text queue — never touch it here.
+    if (k?.startsWith(PENDING_PREFIX) && !k.startsWith(PENDING_CLEAR_PREFIX)) keys.push(k);
   }
   let moved = 0;
   for (const key of keys) {
-    const roomId = key.slice(PENDING_PREFIX.length);
-    const target = targetOfRoom(roomId);
-    if (!target) continue;
-    let alt: PendingMessage[] = [];
-    try { alt = JSON.parse(localStorage.getItem(key) ?? '[]'); } catch { alt = []; }
-    for (const m of alt) {
-      if (!m?.msgId) continue;
-      // 1817p (Fund 2): Der ZÄHLER muss mit. Er lag im alten Eintrag als
-      // `attempts`; wanderte er als Teil des Auftrags mit, wäre er tote Fracht
-      // (gelesen wird er aus `attemptsBy`) und jeder wartende Eintrag bekäme
-      // beim Umstieg acht frische Versuche — genau der Deckel, der ein endloses
-      // Senden gegen eine blockierende Gegenseite beendet.
-      const { attempts, triesUntil, ...auftrag } = m;
-      enqueueOrder('text', m.groupId ? 'group-message' : 'message', target, m.msgId, auftrag, attempts ?? 0);
-      // 1831t: UND DIE FRIST MUSS MIT, aus demselben Grund und mit mehr Gewicht.
-      // Ein Umzug ist kein neuer Versand — neu gestempelt wird nur, was ein
-      // MENSCH neu abschickt (erneut senden, eine Bearbeitung). Schenkte ein
-      // Umbau der Uhr sieben frische Tage, hiesse die öffentliche Zusage in
-      // Wahrheit „sieben Tage, plus sieben bei jedem Umbau" (**R6**, **P16**).
-      // Gezogen wird über denselben Setzer wie überall, und der zieht nur
-      // herunter, nie darüber hinaus (`Math.min`): ein mitgezogener Eintrag
-      // wartet nie länger als vorher. Ein Bestands-Eintrag OHNE Frist bekommt
-      // seine weiterhin ab jetzt — dafür gibt es hier nichts mitzunehmen (S15).
-      if (typeof triesUntil === 'number') setOrderDeadlines(target, triesUntil, m.msgId);
-      moved++;
+    try {
+      const roomId = key.slice(PENDING_PREFIX.length);
+      const target = targetOfRoom(roomId);
+      if (!target) continue;
+      let alt: unknown = [];
+      try { alt = JSON.parse(localStorage.getItem(key) ?? '[]'); } catch { alt = []; }
+      // 2912w: anything that is not a list stays where it is (no throw at start).
+      if (!Array.isArray(alt)) continue;
+      let allStored = true;
+      for (const m of alt as PendingMessage[]) {
+        if (!m?.msgId) continue;
+        // 1817p (Fund 2): Der ZÄHLER muss mit. Er lag im alten Eintrag als
+        // `attempts`; wanderte er als Teil des Auftrags mit, wäre er tote Fracht
+        // (gelesen wird er aus `attemptsBy`) und jeder wartende Eintrag bekäme
+        // beim Umstieg acht frische Versuche — genau der Deckel, der ein endloses
+        // Senden gegen eine blockierende Gegenseite beendet.
+        const { attempts, triesUntil, ...auftrag } = m;
+        if (!enqueueOrder('text', m.groupId ? 'group-message' : 'message', target, m.msgId, auftrag, attempts ?? 0)) {
+          // 2912w: not stored in the pot ⇒ the legacy key is the only copy, keep it.
+          allStored = false;
+          continue;
+        }
+        // 1831t: UND DIE FRIST MUSS MIT, aus demselben Grund und mit mehr Gewicht.
+        // Ein Umzug ist kein neuer Versand — neu gestempelt wird nur, was ein
+        // MENSCH neu abschickt (erneut senden, eine Bearbeitung). Schenkte ein
+        // Umbau der Uhr sieben frische Tage, hiesse die öffentliche Zusage in
+        // Wahrheit „sieben Tage, plus sieben bei jedem Umbau" (**R6**, **P16**).
+        // Gezogen wird über denselben Setzer wie überall, und der zieht nur
+        // herunter, nie darüber hinaus (`Math.min`): ein mitgezogener Eintrag
+        // wartet nie länger als vorher. Ein Bestands-Eintrag OHNE Frist bekommt
+        // seine weiterhin ab jetzt — dafür gibt es hier nichts mitzunehmen (S15).
+        if (typeof triesUntil === 'number') setOrderDeadlines(target, triesUntil, m.msgId);
+        moved++;
+      }
+      if (allStored) localStorage.removeItem(key);
+    } catch (e) {
+      // 2912w: one broken legacy key must not abort the start (the next key and
+      // the inbox listener behind this call still run).
+      console.warn('[2912w] legacy text queue skipped', key, e);
     }
-    localStorage.removeItem(key);
   }
   return moved;
 }
@@ -873,6 +878,11 @@ const ROOM_PENDING_PREFIXES = [
   'aregoland_history_restore_ask_',
   'aregoland_history_restore_grant_',
   'aregoland_calendar_resync_grant_',
+  // 2912w: flushed by the 'connected' branch too (flushAllPendingTypes), so a
+  // room whose only waiting item is one of these must get the wake as well.
+  'aregoland_shopping_pending_',
+  'aregoland_group_timetable_pending_',
+  'aregoland_pend_clear_',
 ];
 
 export interface PendingMessage {
@@ -1142,10 +1152,15 @@ export function moveGroupChatLocal(from: string, to: string): number {
   const history = loadHistory(from);
   if (history.length > 0) {
     const kommtMit = new Set(history.map((m) => m.id));
-    saveHistory(to, [...history, ...loadHistory(to).filter((m) => !kommtMit.has(m.id))], { mirror: false });
+    const write = saveHistory(to, [...history, ...loadHistory(to).filter((m) => !kommtMit.has(m.id))], { mirror: false });
     moved += history.length;
+    // 2912w: the old history goes only once every moved message stands under
+    // the new id; on a full store it stays and the next start resumes the move
+    // (the id-merge above makes the retry safe).
+    if (history.every((m) => write.holds(m.id))) clearHistory(from);
+  } else {
+    clearHistory(from);
   }
-  clearHistory(from);
 
   // (2) Karte in der Chat-Liste: Name/Bild kommen aus der Gruppen-Meta, der
   // Verlaufs-Zustand (Vorschau, Ungelesen, Sortierung) hängt hier.
@@ -1159,6 +1174,7 @@ export function moveGroupChatLocal(from: string, to: string): number {
   const old = chats.find((c) => c.id === from);
   if (old) {
     const target = chats.find((c) => c.id === to);
+    let cardStored = true;
     if (target) {
       // Der Ungelesen-Zähler gehört NICHT in `savePersistedChat` — die Funktion
       // fasst ihn bei einem vorhandenen Eintrag bewusst nicht an (sonst nullte
@@ -1167,10 +1183,13 @@ export function moveGroupChatLocal(from: string, to: string): number {
       // selben Verlauf und sind weiterhin ungelesen.
       for (let i = 0; i < (old.unreadCount ?? 0); i++) incrementChatUnread(to);
     } else {
-      savePersistedChat({ ...old, id: to, roomId: to });
+      // 2912w: keep the old card when the new one could not be stored.
+      cardStored = savePersistedChat({ ...old, id: to, roomId: to });
     }
-    removePersistedChat(from);
-    moved++;
+    if (cardStored) {
+      removePersistedChat(from);
+      moved++;
+    }
   }
 
   // (3) Wartende Nachrichten je 1:1-Leitung. 1817: sie liegen im reisenden Topf
@@ -1187,8 +1206,7 @@ export function moveGroupChatLocal(from: string, to: string): number {
   // (4) Eine noch nicht zugestellte „Verlauf geleert"-Notiz gehört zur Gruppe,
   // nicht zum Raum-Namen — sonst löschte sie nach dem Umzug beim Empfänger den
   // falschen (nämlich gar keinen) Verlauf.
-  if (hasPendingChatClear(from)) {
-    savePendingChatClear(to);
+  if (hasPendingChatClear(from) && savePendingChatClear(to)) {
     clearPendingChatClear(from);
     moved++;
   }
@@ -1597,9 +1615,10 @@ const pendingClearKey = localKeyFamily(PENDING_CLEAR_PREFIX, {
 });
 
 /** Markiert dass für diesen Room ein „Für beide löschen"-Befehl ans Peer aussteht */
-export function savePendingChatClear(roomId: string): void {
-  if (!roomId.includes(':')) return;  // nur 1:1; Gruppen-Clear läuft anders
-  writeLocal(pendingClearKey(roomId), '1');
+export function savePendingChatClear(roomId: string): boolean {
+  if (!roomId.includes(':')) return false;  // nur 1:1; Gruppen-Clear läuft anders
+  // 2912w: report a rejected write — the caller must not claim 'pending'.
+  return writeLocal(pendingClearKey(roomId), '1');
 }
 
 export function hasPendingChatClear(roomId: string): boolean {
@@ -1641,9 +1660,10 @@ export function clearChatLocal(roomId: string): void {
   clearHistory(roomId);
   clearPendingMessages(roomId);
   clearEditPending(roomId);        // wartende Text-Korrekturen mit-räumen
-  void clearDirectPendingFiles(roomId);  // 454br/454by — async (IndexedDB); 1875e: circle files stay
+  // 2912w: IndexedDB may be unavailable — swallow, the sweeper picks up leftovers.
+  void clearDirectPendingFiles(roomId).catch(() => {});  // 454br/454by — async (IndexedDB); 1875e: circle files stay
   clearContactHistory(roomId);     // 802 (4.77): Sende-Historie mit-räumen
-  void deleteChatMedia(mediaIds);
+  void deleteChatMedia(mediaIds).catch(() => {});
 }
 
 /** Prüft, ob ein Room speicherbar ist (1:1 oder Gruppe). */

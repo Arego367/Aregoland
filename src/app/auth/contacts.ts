@@ -4,11 +4,10 @@ import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sy
 import { loadIdentity } from "@/app/auth/identity";
 import { isDeviceId } from "@/app/auth/crypto";
 import { getAccountRoster } from "@/app/lib/account-devices";
-import { deleteSharedContactProfiles } from "@/app/lib/shared-contact-profiles";
-import { removeContactRoster, deleteContactDeviceRosters } from "@/app/lib/contact-device-rosters";
+import { removeContactRoster } from "@/app/lib/contact-device-rosters";
 import { forgetTarget, isCircleOrder } from "@/app/lib/delivery-queue";
-import { clearGuardianTarget, clearGuardianTargets, clearServerVerbuende } from "@/app/lib/signal/guardian-targets";
-import { deleteContactNote, deleteAllContactNotes } from "@/app/lib/contact-notes";
+import { clearGuardianTarget } from "@/app/lib/signal/guardian-targets";
+import { deleteContactNote } from "@/app/lib/contact-notes";
 import { registerContactBan, revokeContactBan } from "@/app/lib/contact-bans";
 import { removeCallGrantsForContact, notifyContactRevoked } from "@/app/lib/contact-grants";
 import {
@@ -386,24 +385,6 @@ function internalRemoveContact(deviceId: string): boolean {
   clearGuardianTarget(deviceId);
   persistContacts(filtered);
   return true;
-}
-
-/** Löscht alle Kontakte und Nonces — für vollständigen Account-Reset */
-export function deleteContacts(): void {
-  localStorage.removeItem(CONTACTS_KEY);
-  localStorage.removeItem(NONCES_KEY);
-  deleteSharedContactProfiles();
-  deleteContactDeviceRosters();
-  deleteAllContactNotes();
-  clearGuardianTargets(); // 635 (Schicht 1): flüchtige Verwalter-Geräte-Auflösung
-  // 1606e: und der Familien-Verbund samt seinem Sitzungs-Merker. Der Merker ist
-  // der Grund, warum diese Zeile nicht bloß Aufräumen ist: er sagt „für diese
-  // Kennung wurde schon aufgelöst", und bliebe er über einen Kontowechsel hinweg
-  // stehen, würde die Auflösung für die NEUE Familie wortlos übersprungen. Bis
-  // 1606e hatte die Funktion gar keinen Aufrufer — der Kommentar über ihr
-  // versprach also etwas, das nie geschah (Befund des Testers).
-  clearServerVerbuende();
-  notifyContactsChanged();
 }
 
 /**

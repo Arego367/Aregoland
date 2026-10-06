@@ -146,18 +146,3 @@ export function rememberMemberBundle(
   return writeLocal(SPACES_KEY, JSON.stringify(next));
 }
 
-/**
- * Verify, learn, and remember in one move — for the callers that hold an offer
- * out of a named source (the join request at the founder, the meta line).
- * Returns `true` when the bundle is genuine and now usable for sealing.
- */
-export async function acceptMemberBundle(
-  spaceId: string,
-  memberId: string,
-  offer: unknown,
-): Promise<boolean> {
-  const res = await learnPeerBundleOffer(memberId, offer);
-  if (!res.ok) return false;
-  rememberMemberBundle(spaceId, memberId, offer as SpaceMemberBundle);
-  return true;
-}

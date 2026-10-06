@@ -9,7 +9,7 @@ import type { ShareableName } from "@/app/lib/shareable-name";
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { normalizeFskLevels, type FskLevel } from '@/app/auth/fsk';
 import { getSessionToken } from '@/app/auth/session-token';
-import { loadAlId, loadIdentity, getSigningKey } from '@/app/auth/identity';
+import { loadAlId, loadIdentity } from '@/app/auth/identity';
 import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
 import { encryptStringForRecipient, decryptStringFromSender } from '@/app/lib/cross-owner-crypto';
 import { getLearnedIdentityKey, learnIdentityKeyFromPresence } from '@/app/lib/learned-identity-keys';
@@ -436,11 +436,14 @@ export async function maybeMirrorFounderGoneAction(
   spaceId: string, deviceId: string, action: 'transfer' | 'dissolve', auth: SpaceOwnerAuth,
 ): Promise<void> {
   let map: Record<string, string> = {};
-  try { map = JSON.parse(localStorage.getItem(GONE_ACTION_MIRROR_KEY) ?? '{}'); } catch { map = {}; }
+  try { map = JSON.parse(readLocal(GONE_ACTION_MIRROR_KEY) ?? '{}'); } catch { map = {}; }
   if (map[spaceId] === action) return;
   if (!await pushFounderGoneAction(spaceId, deviceId, action, auth)) return;
-  map[spaceId] = action;
-  writeLocal(GONE_ACTION_MIRROR_KEY, JSON.stringify(map));
+  // 2912w: re-read after the await — another house's entry written meanwhile stays.
+  let fresh: Record<string, string> = {};
+  try { fresh = JSON.parse(readLocal(GONE_ACTION_MIRROR_KEY) ?? '{}'); } catch { fresh = {}; }
+  fresh[spaceId] = action;
+  writeLocal(GONE_ACTION_MIRROR_KEY, JSON.stringify(fresh));
 }
 
 /**
@@ -471,7 +474,7 @@ const HEARTBEAT_INTERVAL_MS = 3 * 24 * 60 * 60 * 1000; // 3 Tage
 interface HeartbeatMap { [spaceId: string]: string }
 
 function loadHeartbeats(): HeartbeatMap {
-  try { return JSON.parse(localStorage.getItem(HEARTBEAT_KEY) ?? '{}'); } catch { return {}; }
+  try { return JSON.parse(readLocal(HEARTBEAT_KEY) ?? '{}'); } catch { return {}; }
 }
 
 function saveHeartbeats(map: HeartbeatMap) {
@@ -500,8 +503,10 @@ export async function maybeHeartbeat(data: {
 
   const { ok, al_id, fskLevels } = await registerPublicSpace(data, auth);
   if (ok) {
-    map[data.space_id] = new Date().toISOString();
-    saveHeartbeats(map);
+    // 2912w: re-read after the await (parallel houses must not undo each other).
+    const fresh = loadHeartbeats();
+    fresh[data.space_id] = new Date().toISOString();
+    saveHeartbeats(fresh);
   }
   // Aufgabe 359: AL-H-ID zurückgeben, damit der Aufrufer sie lokal halten kann.
   // 1140: dazu die Stufen-Menge, die der Server gespeichert hat.
@@ -864,8 +869,12 @@ export async function respondJoinRequest(data: {
       { deviceId: data.gruender_id, publicKeyJwk: auth.publicKeyJwk },
       loadLocalSignalBundle(),
     );
+    // 2912w: an explicit whitelist instead of `...data` — a reject used to carry
+    // the house name in clear, and the template went in clear on approve (the
+    // requester never reads it from the answer). Names only travel sealed.
     let payload: Record<string, unknown> = {
-      ...data, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk,
+      user_id: data.user_id, space_id: data.space_id, gruender_id: data.gruender_id, action: data.action,
+      signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk,
       ...(ownBundle ? { gruender_bundle: ownBundle } : {}),
     };
     if (data.action === 'approve') {
@@ -1308,7 +1317,7 @@ interface HeldJoinResponse {
 
 function loadHeldJoinResponses(): HeldJoinResponse[] {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(HELD_JOIN_RESPONSES_KEY) ?? '[]');
+    const parsed: unknown = JSON.parse(readLocal(HELD_JOIN_RESPONSES_KEY) ?? '[]'); // 2912w: written via the door, read through it
     if (!Array.isArray(parsed)) return [];
     const oldestAllowed = Date.now() - HELD_JOIN_RESPONSE_TTL_MS;
     return parsed.filter((h): h is HeldJoinResponse =>
@@ -1636,7 +1645,7 @@ export interface SpaceSyncResult {
  */
 function siblingTargetsFor(spaceId: string, targetUserId: string, myDeviceId: string): string[] {
   try {
-    const raw = JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]');
+    const raw = JSON.parse(readLocal(SPACES_KEY) ?? '[]'); // 2912w: sees a shelved house too
     if (!Array.isArray(raw)) return [];
     const space = raw.find((s: any) => s?.id === spaceId);
     const members: any[] = Array.isArray(space?.members) ? space.members : [];
@@ -1808,57 +1817,6 @@ export async function sendSpaceSync<T extends { space_id: string }>(
 // Server-Bote über `POST /absence-relay`. Nach dem Server-Teardown ist dieser
 // Pfad entfernt — der Sync läuft rein P2P über den DataChannel (absence-sync.ts
 // → `aregoland-send-absence-relay` → use-calendar-sync-outbox.ts).
-
-/**
- * Klopft beim Gründer an: „schick mir den Stand dieses Hauses."
- *
- * 1273 Schritt C: Der Absender weist nach, dass ihm `requesterId` gehört (S17).
- * Vorher nahm der Server hier eine frei erfundene Kennung entgegen und stellte
- * sie beim Gründer zu — auf dessen Gerät stand dann eine Bitte von jemandem,
- * den es nicht gibt. Zwei Formen wie überall: der `x-session-token` aus dem
- * signierten WS-Login, sonst eine Signatur über die kanonische Zeichenkette
- * (bit-identisch zur Nachrechnung im Server).
- *
- * Die Antwort sagt seit 1273 NICHT mehr, ob der Gründer gerade online ist —
- * `res.ok` heißt „angenommen", nicht „zugestellt" (**P16**: was nicht wirklich
- * abgeschickt wurde, gilt nicht als geschehen; ob der andere es bekommt, war
- * nie die Auskunft des Absenders, **P9**).
- */
-export async function requestSpaceSync(founderId: string, requesterId: string, spaceId: string): Promise<boolean> {
-  try {
-    // 1097: Aus einem toten Haus wird nichts mehr nachgefordert.
-    if (isSpaceDead(spaceId)) return false;
-    const timestamp = Date.now();
-    const headers: Record<string, string> = { ...JSON_HEADERS };
-    const token = getSessionToken();
-    if (token) headers['x-session-token'] = token;
-    let proof: Record<string, unknown> = {};
-    try {
-      const identity = loadIdentity();
-      if (identity && identity.deviceId === requesterId) {
-        const canonical = `space-sync-request|${spaceId}|${requesterId}|${timestamp}`;
-        proof = {
-          signature: await signData(getSigningKey(identity), canonical),
-          timestamp,
-          requester_public_key_jwk: identity.publicKeyJwk,
-        };
-      }
-    } catch { proof = {}; }
-    const res = await fetch(`${BASE}/space-sync-request`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        founder_id: founderId,
-        requester_id: requesterId,
-        space_id: spaceId,
-        ...proof,
-      }),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
 
 // ── Raum-Abo (1168 Sub c) ──────────────────────────────────────────────────
 // Server hält pro Raum eine eigene Pay-Status-Zeile (`space_subscriptions`).
@@ -2337,14 +2295,17 @@ const FSK_HEARTBEAT_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000; // alle 7 Tage prüfe
 /** Prüft ob ein FSK-Heartbeat fällig ist und sendet ihn ggf. */
 export async function maybeFskHeartbeat(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<void> {
   const map: Record<string, string> = (() => {
-    try { return JSON.parse(localStorage.getItem(FSK_HEARTBEAT_KEY) ?? '{}'); } catch { return {}; }
+    try { return JSON.parse(readLocal(FSK_HEARTBEAT_KEY) ?? '{}'); } catch { return {}; }
   })();
   const last = map[spaceId];
   if (last && Date.now() - new Date(last).getTime() < FSK_HEARTBEAT_INTERVAL_MS) return;
   const ok = await sendFskHeartbeat(spaceId, gruenderId, auth);
   if (ok) {
-    map[spaceId] = new Date().toISOString();
-    writeLocal(FSK_HEARTBEAT_KEY, JSON.stringify(map));
+    // 2912w: re-read after the await (parallel houses must not undo each other).
+    let fresh: Record<string, string> = {};
+    try { fresh = JSON.parse(readLocal(FSK_HEARTBEAT_KEY) ?? '{}'); } catch { fresh = {}; }
+    fresh[spaceId] = new Date().toISOString();
+    writeLocal(FSK_HEARTBEAT_KEY, JSON.stringify(fresh));
   }
 }
 

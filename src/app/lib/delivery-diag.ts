@@ -97,7 +97,7 @@ export const PROBE_TEXT = {
   releasedNotReached: "ohne Beleg nachgesendet: nicht erreicht",
   receiptExpected: "Quittung erwartet",
   receiptSortNo: "diese Sorte quittiert nicht",
-  receiptPeerNo: "diese Gegenseite quittiert Dateien nicht (ältere Fassung)",
+  receiptPeerNo: "diese Gegenseite quittiert diese Sorte nicht (ältere Fassung)",
   // 2076: whether the other side acknowledges is read off its line — with no
   // line there is no answer, and „ältere Fassung" / „hier kommt keine Quittung"
   // printed a default as if it were one.
@@ -682,7 +682,7 @@ export type ReceiptExpectation =
   | "yes"
   /** Nein — die Zeile räumt über den eigenen Sende-Erfolg (`own-send-ok`). */
   | "sort-no"
-  /** Nein — diese Gegenseite quittiert die Sorte nicht (Datei an eine ältere Fassung). */
+  /** Nein — diese Gegenseite quittiert die Sorte nicht (eine ältere Fassung, `ack-if-acknowledged`). */
   | "peer-no";
 
 /** Was die Tür am Ende über die ganze Zustellung weiß. */
@@ -935,7 +935,8 @@ let fanoutNo = 0;
 /**
  * EIN LIVE-FANOUT hat Ausweise bekommen, ohne durch die Zustell-Tür zu gehen.
  *
- * Das gibt es an zwei Stellen (Klingeln eines Gruppen-Anrufs, Gruppen-Ereignis),
+ * Das gibt es an EINER Stelle (Klingeln eines Gruppen-Anrufs,
+ * `DIRECT_FANOUT_KINDS`; das Gruppen-Ereignis geht seit 1758m durch die Tür),
  * und es steht hier, damit die Regel gilt: wer einen Ausweis bekommt, steht in
  * der Karte. Ohne diese Zeile wäre ein Weg, der sich Ausweise holt und sendet,
  * für Aras unsichtbar — genau der Fall aus 1825y. Kennungen stehen keine drin,

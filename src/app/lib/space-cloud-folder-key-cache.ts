@@ -224,12 +224,6 @@ export async function loadLatestFolderKey(
   });
 }
 
-/** True, wenn dieser Ordner mindestens einen gecachten Schlüssel hat (der Leser
- *  ist also freigegeben) — Schritt 3 entscheidet damit den Verschlüsselungs-Pfad. */
-export async function hasFolderKey(spaceId: string, folderId: string): Promise<boolean> {
-  return (await loadLatestFolderKey(spaceId, folderId)) !== null;
-}
-
 /** Eine Schlüssel-Generation mit ihren Verteil-Metadaten — Grundlage des
  *  Catch-up-Antwort-Pfads (`respondToFolderKeyRequest`): der Verteiler wrappt
  *  seine eigenen Generationen frisch für den Anfrager und braucht dafür

@@ -767,6 +767,19 @@ const CALL_WAKE_PONG_TIMEOUT_MS = 2_000;
 
 // ── Interner Verbindungstyp ──────────────────────────────────────────────────
 
+/**
+ * 2912w: upper bound for a chunk count a peer may announce for a transfer that
+ * is buffered in memory (moment media, attachments, legacy files). 10 000 wire
+ * chunks of 14 000 base64 chars ≈ 100 MB raw — far above every real sender,
+ * low enough that `new Array(n)` cannot take the tab down.
+ */
+const MAX_BUFFERED_CHUNKS = 10_000;
+
+/** 2912w: a peer-announced chunk count we are willing to allocate for. */
+function isSaneChunkCount(n: unknown, allowZero = false): n is number {
+  return typeof n === 'number' && Number.isInteger(n) && (allowZero ? n >= 0 : n > 0) && n <= MAX_BUFFERED_CHUNKS;
+}
+
 interface Conn {
   roomId: string;
   pc: RTCPeerConnection | null;
@@ -826,6 +839,12 @@ interface Conn {
   otherSideOnLine?: boolean;
   /** Mess-Stempel (performance.now): WebRTC-Handshake-Start. */
   handshakeAt?: number;
+  /**
+   * 2912w: generation of the running `startWebRTC`. Every await in there
+   * re-checks it, and the pc/channel handlers compare their own object with
+   * `c.pc`/`c.channel` — a superseded start neither assigns nor tears down.
+   */
+  webrtcGen?: number;
   /** Ephemeres ECDH-Schluesselpaar — transient, lebt nur bis answer eintrifft. */
   _ephKP?: CryptoKeyPair | null;
   /** 538: Trickle-ICE-Puffer. Über das Signaling getrickelte ICE-Kandidaten der
@@ -2245,8 +2264,6 @@ export class P2PManager {
   /** Eigenes signiertes Live-Bundle (379e) — geht im id-Handshake direkt P2P
    *  an die Gegenseite. `null`, wenn (noch) keins signiert werden konnte. */
   private localSignalBundle: LocalSignalBundle | null = null;
-  /** Mapping roomId → Peer Arego-ID (für Signal Session-Lookup) */
-  private roomPeerMap = new Map<string, string>();
   /**
    * 740: Die gemeinsame Signaling-Leitung. Statt einer eigenen WS pro Chat-Room
    * (früher 6-7 parallel, Verbindungs-Sturm) läuft alles über EINEN Mux — dieselbe
@@ -2369,8 +2386,7 @@ export class P2PManager {
    * den peer_joined/offer nicht abdecken — beide Sockets blieben im Room).
    * Gestaffelt über RENEGOTIATE_DELAYS_MS; idempotent (läuft schon ein Timer,
    * passiert nichts). Nur für echte 1:1-Pair-Rooms `id1:id2` mit eigener ID —
-   * nur dort ist die Re-Offer-Rolle deterministisch ableitbar (gemappte
-   * Sonder-Rooms aus roomPeerMap bleiben außen vor). Die Re-Offer-Seite sendet
+   * nur dort ist die Re-Offer-Rolle deterministisch ableitbar. Die Re-Offer-Seite sendet
    * selbst einen frischen Offer; die andere Seite schickt einen inhaltslosen
    * `reoffer`-Stups, den der Server blind an die Gegenseite durchreicht
    * (Eiserne Regel: reine Vermittlung, kein Inhalt, kein Speicher).
@@ -2755,22 +2771,13 @@ export class P2PManager {
     });
   }
 
-  /** Verbindung starten mit Peer-Arego-ID für Signal-Session-Lookup */
-  connectWithPeer(roomId: string, peerDeviceId: string) {
-    this.roomPeerMap.set(roomId, peerDeviceId);
-    this.connect(roomId);
-  }
-
   /**
-   * Liefert die Peer-Arego-ID für einen Raum: bevorzugt aus `roomPeerMap`
-   * (explizit via connectWithPeer gesetzt), sonst abgeleitet aus der
+   * Liefert die Peer-Arego-ID für einen Raum, abgeleitet aus der
    * 1:1-Pair-Room-ID `sort([meId, peerId]).join(':')`. So greift X3DH/Signal
    * auch wenn der Aufrufer nur `connect(roomId)` genutzt hat. Gibt `null` für
    * Nicht-Pair-Rooms (Gruppen-Räume `room-id.ts`, Token-Räume) → ECDH.
    */
   private peerForRoom(roomId: string): string | null {
-    const mapped = this.roomPeerMap.get(roomId);
-    if (mapped) return mapped;
     if (!roomId.includes(':')) return null;
     const parts = roomId.split(':');
     if (parts.length !== 2) return null;
@@ -2786,10 +2793,6 @@ export class P2PManager {
 
   getStatus(roomId: string): P2PStatus {
     return this.conns.get(roomId)?.status ?? 'disconnected';
-  }
-
-  getError(roomId: string): string | null {
-    return this.conns.get(roomId)?.error ?? null;
   }
 
   /**
@@ -3677,6 +3680,9 @@ export class P2PManager {
    * über die 1:1-Pair-Room zum neuen Gerät. Der DataChannel verschlüsselt es E2E.
    */
   async sendMlsWelcome(roomId: string, inner: MlsWelcomeInner): Promise<boolean> {
+    // 2912w: group secrets never over the unverified ECDH line — the welcome
+    // outbox (`addWelcomePending`) holds it until the Signal line stands.
+    if (await this.chatFailClosed(roomId)) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     try {
@@ -3719,7 +3725,7 @@ export class P2PManager {
           if (c.channel.bufferedAmount > 64_000) {
             await new Promise<void>((resolve) => {
               const check = () => {
-                if (!c.channel || c.channel.bufferedAmount < 16_000) resolve();
+                if (!c.channel || c.channel.readyState !== 'open' || c.channel.bufferedAmount < 16_000) resolve(); // 2912w: a closed channel ends the wait
                 else setTimeout(check, 10);
               };
               check();
@@ -3941,7 +3947,7 @@ export class P2PManager {
           c.channel.send(chunkEncrypted);
           if (c.channel.bufferedAmount > 64_000) {
             await new Promise<void>((resolve) => {
-              const check = () => { if (!c.channel || c.channel.bufferedAmount < 16_000) resolve(); else setTimeout(check, 10); };
+              const check = () => { if (!c.channel || c.channel.readyState !== 'open' || c.channel.bufferedAmount < 16_000) resolve(); else setTimeout(check, 10); };
               check();
             });
           }
@@ -4003,6 +4009,9 @@ export class P2PManager {
 
   /** Verteilt den eigenen Gruppen-Call-Sender-Key P2P an einen Teilnehmer. */
   async sendGroupCallKey(roomId: string, msg: GroupCallKeyMessage): Promise<boolean> {
+    // 2912w: the call E2EE key never over the unverified ECDH line; the caller
+    // retries (`sendGroupCallKeyWithRetry`) until the Signal line stands.
+    if (await this.chatFailClosed(roomId)) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     try {
@@ -4582,7 +4591,7 @@ export class P2PManager {
         if (c.channel.bufferedAmount > 64_000) {
           await new Promise<void>((resolve) => {
             const check = () => {
-              if (!c.channel || c.channel.bufferedAmount < 16_000) resolve();
+              if (!c.channel || c.channel.readyState !== 'open' || c.channel.bufferedAmount < 16_000) resolve();
               else setTimeout(check, 10);
             };
             check();
@@ -4711,6 +4720,13 @@ export class P2PManager {
       }
     }
     if (!c.sessionKey) throw new Error('No session key');
+    // 2912w: fail closed on RECEIVE as well. Once the verified Signal session
+    // stands, an ECDH frame (key relayed by the server, MITM-able) is accepted
+    // only for the id handshake — the peer may not have converged yet. Every
+    // other ECDH frame is dropped: an honest peer with a Signal session always
+    // seals with Signal (`encryptForRelay`), and a peer without one holds its
+    // content back (`chatFailClosed`), so nothing legitimate is lost.
+    if (c.signalSession && msg.t !== 'id') throw new Error('ECDH frame on a Signal line dropped (fail-closed)');
     const text = await decryptMessage(c.sessionKey, msg.ct);
     return { text, innerMsg: msg };
   }
@@ -4755,6 +4771,14 @@ export class P2PManager {
     this.mux.leaveRoom(roomId); // 740: Room von der gemeinsamen Leitung abmelden
     this.conns.delete(roomId);
     this.seenCallNonces.delete(roomId); // 448bs
+    // 2912w: half-received transfers of this line go with it — the in-memory
+    // buffers otherwise stayed until the app reloads. (Streaming files keep
+    // their pieces on disk; only the map entry goes, a resend resumes.)
+    const prefix = `${roomId}|`;
+    for (const map of [this.fileBuffers, this.groupFileBuffers, this.momentBuffers, this.attachmentBuffers, this.streamingFiles] as (Map<string, unknown> | null | undefined)[]) {
+      if (!map) continue;
+      for (const k of [...map.keys()]) if (k.startsWith(prefix)) map.delete(k);
+    }
   }
 
   /** Alle Verbindungen trennen */
@@ -4942,9 +4966,16 @@ export class P2PManager {
       if (!c.peersInRoom) c.peersInRoom = 1;
       c.otherSideOnLine = true;
       try {
+        // 2912w: only an answer to OUR open offer counts, and the key is taken
+        // only after the description was accepted — a duplicate or stray answer
+        // no longer replaces the key of a line that is still converging.
+        if (c.pc.signalingState !== 'have-local-offer') return;
+        const pc = c.pc;
         const peerPub = await importECDHPublicKey(msg.ek);
-        c.sessionKey = await deriveSessionKey(c._ephKP!.privateKey, peerPub);
-        await c.pc.setRemoteDescription({ type: 'answer', sdp: msg.sdp });
+        const key = await deriveSessionKey(c._ephKP!.privateKey, peerPub);
+        await pc.setRemoteDescription({ type: 'answer', sdp: msg.sdp });
+        if (c.pc !== pc) return;
+        c.sessionKey = key;
         // 538: vor der Answer getrickelte Kandidaten jetzt nachschieben.
         await this.flushPendingIce(c);
         // 538/550y: ECDH-sessionKey steht (Initiator) → id-Handshake anstoßen; öffnet
@@ -5034,11 +5065,15 @@ export class P2PManager {
     if (c.pairRefused) { this.teardownPeer(c); return; }
     // Alter PC aufräumen
     this.teardownPeer(c);
+    const gen = (c.webrtcGen ?? 0) + 1;
+    c.webrtcGen = gen;
+    // 2912w: true once disconnect/refusal or a newer start took over this line.
+    const superseded = () => c.destroyed || !!c.pairRefused || c.webrtcGen !== gen;
     c.handshakeAt = performance.now();
     this.setStatus(c, 'handshake');
 
-    // 379e: X3DH-Session-Aufbau. Peer-Arego-ID kommt aus roomPeerMap oder wird aus
-    // der Pair-Room-ID abgeleitet (peerForRoom).
+    // 379e: X3DH-Session-Aufbau. Peer-Arego-ID wird aus der Pair-Room-ID
+    // abgeleitet (peerForRoom).
     // - Etablierte Double-Ratchet-Session weiterverwenden (Reconnect), ODER
     // - X3DH aus dem bereits GELERNTEN Peer-Bundle (peer-bundle-store) aufbauen.
     // Ist für den Peer noch kein Bundle gelernt (allererster Kontakt), bleibt die
@@ -5080,13 +5115,23 @@ export class P2PManager {
 
     const ephKP = await generateEphemeralKeyPair();
     const myPubJwk = await exportECDHPublicKey(ephKP.publicKey);
+    if (superseded()) return;
     c._ephKP = ephKP; // temporär für answer-Empfang
 
     const iceServers = await buildIceServers();
+    if (superseded()) return;
     const pc = new RTCPeerConnection({ iceServers });
     c.pc = pc;
+    // 2912w: after an await — a stale start closes ITS pc and leaves the line alone.
+    const abandon = (): boolean => {
+      if (!superseded()) return false;
+      if (c.pc === pc) this.teardownPeer(c);
+      else { try { pc.close(); } catch { /* already closed */ } }
+      return true;
+    };
 
     pc.onicecandidate = ({ candidate }) => {
+      if (c.pc !== pc) return;
       // 564b: ein relay-Kandidat heißt: direktes P2P scheitert am Netz, der
       // coturn-Notweg greift (NAT/CGNAT). Nur diesen Fall protokollieren — die
       // host/srflx-Kandidaten feuern zu häufig und sind weniger aussagekräftig.
@@ -5096,7 +5141,7 @@ export class P2PManager {
     };
 
     pc.onconnectionstatechange = () => {
-      if (c.destroyed) return;
+      if (c.destroyed || c.pc !== pc) return;
       const s = pc.connectionState;
       logDiag('connection', 'peer state', `${s} room=${diagShortId(c.roomId)}`); // 564b
       if (s === 'connected') {
@@ -5122,13 +5167,14 @@ export class P2PManager {
       }
     };
 
-    pc.ondatachannel = ({ channel }) => this.bindChannel(c, channel);
+    pc.ondatachannel = ({ channel }) => { if (c.pc === pc) this.bindChannel(c, channel); };
 
     if (isInitiator) {
       const ch = pc.createDataChannel('chat', { ordered: true });
       this.bindChannel(c, ch);
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
+      if (abandon()) return;
       this.mux.sendToRoom(c.roomId, {
         type: 'offer',
         sdp: offer.sdp,
@@ -5145,12 +5191,15 @@ export class P2PManager {
       // (decryptForConn-Race-Handler); sein id-Handshake (mit eigenem Bundle) geht
       // über die ECDH-Schicht raus.
       const peerPub = await importECDHPublicKey(offerMsg.ek);
-      c.sessionKey = await deriveSessionKey(ephKP.privateKey, peerPub);
+      const key = await deriveSessionKey(ephKP.privateKey, peerPub);
+      if (abandon()) return;
+      c.sessionKey = key;
       await pc.setRemoteDescription({ type: 'offer', sdp: offerMsg.sdp });
       // 538: vor dem Offer getrickelte Kandidaten jetzt nachschieben.
       await this.flushPendingIce(c);
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
+      if (abandon()) return;
       this.mux.sendToRoom(c.roomId, {
         type: 'answer',
         sdp: answer.sdp,
@@ -5384,9 +5433,12 @@ export class P2PManager {
    */
   private async beginStreamingFile(c: Conn, parsed: any): Promise<void> {
     const key = `${c.roomId}|${parsed.chunkId}`;
-    const totalChunks = Number.isInteger(parsed.totalChunks)
-      ? parsed.totalChunks
-      : chunkCountForSize(parsed.size);
+    // 2912w: the announced count must match the announced size (and be a
+    // whole number) — the disk store sizes its bookkeeping by it.
+    if (typeof parsed.chunkId !== 'string' || !Number.isFinite(parsed.size)) return;
+    const expected = chunkCountForSize(parsed.size);
+    if (parsed.totalChunks !== undefined && parsed.totalChunks !== expected) return;
+    const totalChunks = expected;
     // SYNCHRON vor jedem await eintragen: die ersten Stücke können dicht hinter
     // dem Kopf ankommen und müssen den Strom-Modus schon sehen.
     this.streamingFiles.set(key, {
@@ -5515,6 +5567,8 @@ export class P2PManager {
 
     ch.onclose = () => {
       logDiag('connection', 'data channel close', `room=${diagShortId(c.roomId)}`); // 564b
+      // 2912w: the async close of a replaced channel must not flip the new one.
+      if (c.channel !== ch) return;
       // 680: Nur wenn der Kanal aus dem Stand 'connected' wegbricht (nicht bei
       // eigenem teardown — da ist der Status schon 'waiting'/'handshake'), den
       // Wiederaufbau anstoßen; sonst bliebe der Room bei lebendem Signaling
@@ -5765,7 +5819,7 @@ export class P2PManager {
         } else if (msg.t === 'moment_start') {
           try {
             const start = JSON.parse(text) as MomentStartMessage;
-            if (start._t === 'moment_start' && start.momentId) {
+            if (start._t === 'moment_start' && start.momentId && isSaneChunkCount(start.totalChunks, true)) {
               if (start.totalChunks <= 0) {
                 // 1758l: quittiert wird das Urteil des Handlers (1844).
                 const filed = this.momentPostCb?.(c.roomId, start.moment);
@@ -6164,6 +6218,7 @@ export class P2PManager {
               return;
             }
             if (parsed._t === 'group_file_start') {
+              if (!isSaneChunkCount(parsed.totalChunks)) return; // 2912w
               if (!this.groupFileBuffers) this.groupFileBuffers = new Map();
               this.groupFileBuffers.set(`${c.roomId}|${parsed.chunkId}`, {
                 fileName: parsed.fileName, fileMime: parsed.fileMime,
@@ -6211,15 +6266,16 @@ export class P2PManager {
               }
             } else if (parsed._t === 'file_start') {
               // Neuen Transfer starten
+              if (!isSaneChunkCount(parsed.totalChunks)) return; // 2912w
               if (!this.fileBuffers) this.fileBuffers = new Map();
-              this.fileBuffers.set(parsed.chunkId, {
+              this.fileBuffers.set(`${c.roomId}|${parsed.chunkId}`, { // 2912w: per line, like the group map
                 fileName: parsed.fileName, fileMime: parsed.fileMime,
                 totalChunks: parsed.totalChunks, chunks: new Array(parsed.totalChunks).fill(null),
                 received: 0, roomId: c.roomId,
                 sentAt: readSentAt(parsed.at) ?? undefined,
               });
             } else if (parsed._t === 'file_chunk') {
-              const buf = this.fileBuffers?.get(parsed.chunkId);
+              const buf = this.fileBuffers?.get(`${c.roomId}|${parsed.chunkId}`);
               if (buf && buf.chunks[parsed.idx] === null) {
                 buf.chunks[parsed.idx] = parsed.data;
                 buf.received++;
@@ -6244,7 +6300,7 @@ export class P2PManager {
                   if (c.roomId.includes(':')) {
                     this.ackWhenFiled(buf.roomId, [parsed.chunkId], handled, 'message-ack');
                   }
-                  this.fileBuffers!.delete(parsed.chunkId);
+                  this.fileBuffers!.delete(`${c.roomId}|${parsed.chunkId}`);
                 }
               }
             }

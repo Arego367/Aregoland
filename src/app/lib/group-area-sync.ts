@@ -37,8 +37,8 @@
  * hinschreibt, die nichts anmeldet, kommt durch. Die zweite Haelfte misst
  * `tests/group-area-sync.smoke.mjs` — dort geht durch jeden Bereich echter
  * Inhalt und muss im Voll-Stand ankommen, den dieses Geraet hinausgibt.
- * `tests/sync-pot-registered.smoke.mjs` (1662a) deckt die dritte Lage ab: ein
- * Topf, der BENUTZT und nirgends ANGEMELDET wird.
+ * Die dritte Lage (1662a) — ein Topf, der BENUTZT und nirgends ANGEMELDET
+ * wird — deckte ein Smoke ab, den der Schnitt 2870a69d gelöscht hat.
  */
 import type { GroupAreaKey } from "@/app/lib/group-areas";
 import { initCalendarSync } from "@/app/lib/calendar-sync";

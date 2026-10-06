@@ -171,12 +171,6 @@ export function saveSharedContactAvatar(
   return writeLocal(SHARED_KEY, JSON.stringify(all));
 }
 
-/** Löscht alle geteilten Profildaten — wird beim vollständigen Kontakt-/Account-Reset mitgerufen. */
-export function deleteSharedContactProfiles(): void {
-  localStorage.removeItem(SHARED_KEY);
-  localStorage.removeItem(DELETED_ACCOUNTS_KEY);
-}
-
 /**
  * 74: Liste der Kontakt-Aregoland-IDs, deren Konto vollständig gelöscht wurde
  * (über `profile_share` mit `reason: 'account_deleted'`). Quelle der Wahrheit

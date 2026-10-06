@@ -41,8 +41,8 @@
  * `syncUpsert("task", item)` übersetzt gar nicht erst — vorher war das ein
  * stiller No-op, der die Daten auf dem Gerät liegen ließ, ohne dass irgendetwas
  * es sagte. Drei Netze zu drei Zeitpunkten: der Übersetzer beim Schreiben, das
- * Deploy-Gate beim Ausliefern (`tests/sync-pot-registered.smoke.mjs` — es fängt,
- * was ein Typ nicht verlangen kann: dass eine Marke auch ANGEMELDET wird), und
+ * Deploy-Gate beim Ausliefern (ein Smoke, der fing, was ein Typ nicht verlangen
+ * kann: dass eine Marke auch ANGEMELDET wird — im Schnitt 2870a69d gelöscht), und
  * {@link missingPot} zur Laufzeit für alles, was durch beide durchkommt.
  */
 
@@ -87,8 +87,8 @@ import {
  * Funktion auf dem eigenen Gerät tadellos laufen — die Daten verließen es nur
  * nie, und gesagt hat es niemand (Befund 1641ae, Schritt 1662a).
  *
- * Zur Laufzeit ist das seit 1662a laut, und das Deploy-Gate wird rot
- * (`tests/sync-pot-registered.smoke.mjs`). Beides fängt den Fehler NACHDEM er
+ * Zur Laufzeit ist das seit 1662a laut (der Gate-Smoke dazu fiel im Schnitt
+ * 2870a69d). Das fängt den Fehler NACHDEM er
  * geschrieben ist. Hier kann er gar nicht mehr geschrieben werden: `syncUpsert`
  * nimmt keinen Text mehr an, sondern nur diese Marke, und eine Marke entsteht
  * allein über {@link definePot}. Ein Feature muss die Frage „reist das auf
@@ -311,7 +311,12 @@ export function registerJsonArrayPot<T extends Record<string, any>>(cfg: {
       const all = read();
       const idx = all.findIndex((x) => idOf(x) === id);
       if (idx >= 0) {
-        if (tsMs(updatedAtOf(all[idx])) >= tsMs(updatedAtOf(item))) return false;
+        if (tsMs(updatedAtOf(all[idx])) >= tsMs(updatedAtOf(item))) {
+          // 2912x: an entry without a stamp on both sides can never take a
+          // remote edit — say so instead of declining silently.
+          if (!updatedAtOf(item)) logDiag("sync", "declined: no updatedAt", `pot=${cfg.pot} id=${id}`);
+          return false;
+        }
         all[idx] = item;
       } else {
         all.push(item);
@@ -635,9 +640,9 @@ const reportedMissingPots = new Set<string>();
  * mitten in seiner Eingabe. `guardian-anchors.ts` schreibt dieses Fenster für
  * seinen Anker sogar ausdrücklich hin.
  *
- * Hart wird es darum eine Ebene früher, wo niemand zu Schaden kommt:
- * `tests/sync-pot-registered.smoke.mjs` liest die Quellen und wird rot, sobald
- * ein benutzter Topf nirgends angemeldet ist. Das ist der Zeitpunkt, an dem es
+ * Hart wurde es darum eine Ebene früher, wo niemand zu Schaden kommt:
+ * ein Smoke las die Quellen und wurde rot, sobald ein benutzter Topf nirgends
+ * angemeldet war (im Schnitt 2870a69d gelöscht). Das ist der Zeitpunkt, an dem es
  * ein Mensch bemerken soll — beim Bauen. Hier bleibt die laute Meldung für
  * das, was eine Quelltext-Lesung nicht sieht.
  */
@@ -978,6 +983,10 @@ function applyIncomingRemoval(pot: string, id: string, deletedAtMs: number, orig
   if (!id) return "declined";
   const spec = pots.get(pot);
   if (!spec) return "missed";
+  // 2912x: a remove older than the local entry's last edit loses — the same
+  // rule the upsert side applies through `isResurrection`. Before, a late (or
+  // replayed) remove deleted a newer edit made on this device.
+  if (localEditIsNewer(spec, id, deletedAtMs)) return "declined";
   const rejectionsBefore = localWriteRejections();
   markTombstone(pot, id, deletedAtMs);
   const removed = spec.applyRemove(id);
@@ -987,6 +996,17 @@ function applyIncomingRemoval(pot: string, id: string, deletedAtMs: number, orig
   if (!removed) return "declined"; // war hier gar nicht (mehr) da
   recordHistory(pot, id, origin, deletedAtMs);
   return "applied";
+}
+
+/** 2912x: is the local entry `id` stamped later than a remove at `deletedAtMs`? */
+function localEditIsNewer(spec: SyncPotSpec, id: string, deletedAtMs: number): boolean {
+  let items: unknown[];
+  try { items = spec.readState(); } catch { return false; }
+  for (const item of items) {
+    if (spec.idOf(item) !== id) continue;
+    return tsMs(spec.updatedAtOf(item)) > deletedAtMs;
+  }
+  return false;
 }
 
 /**
@@ -1330,7 +1350,7 @@ async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<
   // Speicher abgelehnt hat, ist dagegen nicht angekommen — rückte der Merker über
   // ihn hinweg, fragte dieses Gerät nur noch „was kam seit X?", und er käme nie
   // wieder, nicht nach dem Update, nicht mit freiem Platz. Gemessen an zwei
-  // Geräten: `tests/restore-watermark-two-devices.smoke.mjs`.
+  // Geräten (der Smoke dazu fiel im Schnitt 2870a69d).
   if (missed) {
     logDiag("sync", "state ← device unvollständig", `${missed} nicht übernommen, Merker bleibt`);
     return;
@@ -1394,7 +1414,10 @@ export function initSyncEngine(): void {
           const removed = applyIncomingRemove(event.pot, event.id, at, origin);
           if (removed) {
             logDiag("sync", "change ← device", `pot=${event.pot} op=remove`);
-            pots.get(event.pot)?.afterApply?.([], [event.id]);
+            // 2912x: guarded like the batch path — a throwing hook does not
+            // undo the merge and is not an unhandled error.
+            try { pots.get(event.pot)?.afterApply?.([], [event.id]); }
+            catch (err) { logDiag("sync", "afterApply failed", `pot=${event.pot} ${String(err)}`); }
           }
         } else {
           // 1708: Die Abwahl beim Neuverbinden gilt auch für eine Einzel-Änderung.
@@ -1413,7 +1436,12 @@ export function initSyncEngine(): void {
           void applyIncomingUpsert(event.pot, event.item, fromDeviceId, origin, true, at).then((applied) => {
             if (!applied) return;
             logDiag("sync", "change ← device", `pot=${event.pot} op=upsert`);
-            pots.get(event.pot)?.afterApply?.([event.item], []);
+            try { pots.get(event.pot)?.afterApply?.([event.item], []); }
+            catch (err) { logDiag("sync", "afterApply failed", `pot=${event.pot} ${String(err)}`); }
+          }).catch((err) => {
+            // 2912x: a pot's accept/applyUpsert throwing (malformed item) is
+            // logged instead of becoming an unhandled rejection.
+            logDiag("sync", "change ← device failed", `pot=${event.pot} ${String(err)}`);
           });
         }
         break;
@@ -1428,7 +1456,10 @@ export function initSyncEngine(): void {
           break;
         }
         logDiag("sync", "state ← device", `${event.full ? "voll" : "delta"} pots=${Object.keys(event.pots ?? {}).length}`);
-        void applyState(event, fromDeviceId);
+        void applyState(event, fromDeviceId).catch((err) => {
+          // 2912x: the watermark stays (nothing advanced), the error is visible.
+          logDiag("sync", "state ← device failed", String(err));
+        });
         break;
       }
       case "sync_state_request": {

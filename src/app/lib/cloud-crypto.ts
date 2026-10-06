@@ -888,10 +888,6 @@ export function isEncryptedCloudUrl(stored: string): boolean {
   return typeof stored === 'string' && stored.startsWith(URL_PREFIX_WU1);
 }
 
-export function encryptCloudUrl(deviceId: string, url: string): Promise<string> {
-  return encryptWithMaster(deviceId, URL_PREFIX_WU1, url);
-}
-
 export async function decryptCloudUrl(deviceId: string, stored: string): Promise<string> {
   if (!isEncryptedCloudUrl(stored)) return stored; // Alt-Klartext ohne Präfix
   return decryptWithMaster(deviceId, URL_PREFIX_WU1, stored);

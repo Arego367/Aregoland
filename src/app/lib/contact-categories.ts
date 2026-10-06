@@ -13,12 +13,8 @@
  * keinem Kreis" und fällt nicht auf den Default zurück.
  */
 
-import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
+import { registerSyncPot, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
-
-/** Die zwei festen Kreise (weitere Kategorie-Werte der Menschen-Reiter bleiben daneben gültig). */
-export type CircleId = "family" | "friends";
-export const CIRCLE_IDS: readonly CircleId[] = ["family", "friends"];
 
 const CATEGORIES_KEY = localKey("aregoland_contact_categories", { travels: "pot", pot: "contact_category" });
 const CATEGORIES_AT_KEY = localKey("aregoland_contact_categories_at", { travels: "pot", pot: "contact_category" });
@@ -70,29 +66,6 @@ function notify(): void {
 /** Kompletter Kategorien-Stand (Lese-Helfer, Format unverändert zum Bestand). */
 export function loadContactCategories(): Record<string, string[]> {
   return readMap();
-}
-
-export function getContactCategories(deviceId: string): string[] {
-  return readMap()[deviceId] ?? [];
-}
-
-/** Setzt die Kategorien eines Kontakts (ersetzend), stempelt + verteilt auf die eigenen Geräte. */
-export function setContactCategories(deviceId: string, categories: string[]): void {
-  if (!deviceId) return;
-  const clean = categories.filter((c) => typeof c === "string" && c.length > 0);
-  const map = readMap();
-  map[deviceId] = clean;
-  // Erst BEIDES ablegen, dann spiegeln (1409f). Ohne Stempel entschiede beim
-  // naechsten Abgleich der falsche Stand — die Zuordnung ohne ihren Stempel ist
-  // kein halber Erfolg, sondern keiner.
-  if (!writeMap(map)) return;
-  const updatedAt = new Date().toISOString();
-  const stamps = readStamps();
-  stamps[deviceId] = updatedAt;
-  if (!writeStamps(stamps)) return;
-  const entry: ContactCategoryEntry = { deviceId, categories: clean, updatedAt };
-  syncUpsert(POT_CONTACT_CATEGORY, entry);
-  notify();
 }
 
 /** Kontakt entfernt: Zuordnung löschen + Löschung auf die eigenen Geräte verteilen. */

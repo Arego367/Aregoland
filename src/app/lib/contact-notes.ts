@@ -85,8 +85,3 @@ export function deleteContactNote(deviceId: string): void {
   notifyContactNotesChanged();
 }
 
-/** Löscht alle Kontakt-Notizen — für vollständigen Account-Reset. */
-export function deleteAllContactNotes(): void {
-  localStorage.removeItem(NOTES_KEY);
-  notifyContactNotesChanged();
-}

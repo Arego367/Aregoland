@@ -1253,11 +1253,18 @@ export async function testCloudProviderConnection(
   const testKey = `aregoland-conntest/${Date.now()}-${Math.random().toString(36).slice(2)}`;
   try {
     await adapter.putWhole(testKey, new Uint8Array([1]), 'application/octet-stream');
-    await adapter.delete(testKey);
-    return { ok: true };
   } catch (err) {
     return { ok: false, detail: err instanceof Error ? err.message : String(err) };
   }
+  // 2912w: writing worked, so the connection stands — uploads work. A failed
+  // delete (access without delete right, a passing hiccup) does not make it
+  // "broken"; it is tried once more and otherwise only logged.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try { await adapter.delete(testKey); break; } catch (err) {
+      if (attempt === 1) console.warn('[Cloud-2912w] Verbindungstest: Probe-Datei nicht löschbar:', err);
+    }
+  }
+  return { ok: true };
 }
 
 // ── 1224b: Upload mit Provider-Chain-Fallback ──────────────────────────────
@@ -1715,6 +1722,55 @@ export async function discardUploadedObjects(
   }
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * 2912w — enforces the retention rule (10.17) of one file, client-side and
+ * write-driven (the server did this until A6b): `count` keeps the N newest old
+ * versions, `days` keeps old versions archived less than X days ago. Bytes go
+ * first (same delete step as purge, keys still in use stay), then the record; a
+ * version whose bytes could not be deleted keeps its record and is tried again
+ * at the next write. Never throws: the write that triggered it already happened.
+ */
+async function enforceFileRetention(fileId: string, now: number = Date.now()): Promise<void> {
+  try {
+    const fileRec = readRecord<CloudIndexFileRecord>('file', fileId);
+    if (!fileRec) return;
+    const rule = retentionForIndex(fileRec);
+    const value = rule.value;
+    if (rule.mode === 'all' || value == null || !Number.isFinite(value) || value < 1) return;
+    const versions = readRecords<CloudIndexFileVersionRecord>('fileVersion')
+      .filter((v) => v.fileId === fileId)
+      .sort((a, b) => (Date.parse(b.archivedAt) || 0) - (Date.parse(a.archivedAt) || 0));
+    const doomed = rule.mode === 'count'
+      ? versions.slice(Math.floor(value))
+      : versions.filter((v) => {
+          const at = Date.parse(v.archivedAt);
+          return Number.isFinite(at) && at < now - value * DAY_MS;
+        });
+    for (const v of doomed) {
+      try {
+        const groups = groupKeysByProvider([
+          { provider: v.storageProvider || fileRec.storageProvider, key: v.storageKey },
+          { provider: v.previewProvider, key: v.previewStorageKey },
+        ], new Set(), new Set([v.id]));
+        for (const [provider, keys] of groups) await deleteProviderKeys(fileRec.folderId, provider, keys);
+        removeAndBroadcastRecord('fileVersion', v.id);
+      } catch (err) {
+        console.warn('[Cloud-2912w] Aufbewahrung: alte Version nicht löschbar, bleibt stehen:', err);
+      }
+    }
+  } catch (err) {
+    console.warn('[Cloud-2912w] Aufbewahrung nicht durchgesetzt:', err);
+  }
+}
+
+/** 2912w: the cloud default changed — every file with old versions is checked. */
+async function enforceRetentionForAllFiles(): Promise<void> {
+  const withVersions = new Set(readRecords<CloudIndexFileVersionRecord>('fileVersion').map((v) => v.fileId));
+  for (const fileId of withVersions) await enforceFileRetention(fileId);
+}
+
 export async function purgeFile(
   signingKey: SigningKey,
   owner: string,
@@ -2094,6 +2150,8 @@ export async function setCloudSettings(
     uploadRateLimitBps: prev?.uploadRateLimitBps ?? null,
     downloadRateLimitBps: prev?.downloadRateLimitBps ?? null,
   }));
+  // 2912w: the new default applies right away (10.17, on every rule save).
+  await enforceRetentionForAllFiles();
   return {
     default_retention_mode: mode,
     default_retention_value: value,
@@ -2252,6 +2310,7 @@ export async function commitFileVersion(
     previewStorageKey: args.preview_storage_key ?? null,
     previewProvider: args.preview_storage_key ? (args.preview_provider ?? null) : null,
   });
+  await enforceFileRetention(args.file_id); // 2912w (10.17)
   const updated = readRecord<CloudIndexFileRecord>('file', args.file_id) ?? prev;
   return indexToFile(updated, owner, tagsForFile(args.file_id));
 }
@@ -2281,6 +2340,7 @@ export async function restoreFileVersion(
     previewProvider: versionRec.previewStorageKey ? (versionRec.previewProvider ?? null) : null,
   });
   removeAndBroadcastRecord('fileVersion', versionId);
+  await enforceFileRetention(fileId); // 2912w (10.17)
   const updated = readRecord<CloudIndexFileRecord>('file', fileId) ?? fileRec;
   return indexToFile(updated, owner, tagsForFile(fileId));
 }
@@ -2324,6 +2384,7 @@ export async function setFileRetention(
 ): Promise<CloudFile> {
   // 524a A6b-pre: Per-Datei-Retention ist reine Metadaten — index-only.
   patchFileIndex(fileId, { retentionMode: mode, retentionValue: value });
+  await enforceFileRetention(fileId); // 2912w (10.17)
   const rec = readRecord<CloudIndexFileRecord>('file', fileId);
   if (!rec) throw new Error('file_not_found');
   return indexToFile(rec, owner, readTagMap().get(fileId) ?? []);

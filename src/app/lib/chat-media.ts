@@ -131,6 +131,10 @@ function openDb(): Promise<IDBDatabase> {
     // und sichert danach GAR NICHTS mehr, auch Profil und Kontakte nicht.
     req.onblocked = () => reject(new Error("chat_media_db_blocked"));
     req.onupgradeneeded = () => {
+      // 2912w: scheitert die Versions-Anhebung, endet auch das Öffnen mit einem
+      // Fehler — nicht mit einem ewig offenen Versprechen.
+      const upgrade = req.transaction;
+      if (upgrade) upgrade.onabort = () => reject(upgrade.error ?? new Error("chat_media_upgrade_aborted"));
       const db = req.result;
       const os = db.objectStoreNames.contains(STORE)
         ? req.transaction!.objectStore(STORE)
@@ -201,6 +205,11 @@ export async function putChatMedia(media: ChatMedia): Promise<void> {
     tx.objectStore(STORE).put(media);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    // 2912w: Ein Abbruch beim Festschreiben (Speicher voll, Tab zu) meldet sich
+    // als `abort`, nicht zwingend als `error` — ohne diesen Zweig hinge das
+    // Versprechen für immer, und der Aufrufer fiele nie auf das Inline-Ablegen
+    // zurück.
+    tx.onabort = () => reject(tx.error ?? new Error("chat_media_tx_aborted"));
   });
   notifyHolding(media.id, !!(media.blob || media.dataUrl));
 }
@@ -697,7 +706,9 @@ export async function fillMissingChatMedia<T extends MediaCarrier>(
 
 /** Trägt die Nachricht überhaupt ein Medium? (ohne es zu laden) */
 export function hasMedia(msg: MediaCarrier): boolean {
-  return !!(msg.mediaId ?? msg.fileData ?? msg.fileBlob);
+  // `||`, nicht `??`: eine gestückelt reisende Datei trägt `fileData: ""` —
+  // `??` bliebe an dem leeren String hängen und sähe den Blob nie (2912w).
+  return !!(msg.mediaId || msg.fileData || msg.fileBlob);
 }
 
 // ── Umzug der Bestands-Nachrichten ──────────────────────────────────────────
@@ -960,6 +971,7 @@ export async function deleteChatMedia(ids: string[]): Promise<void> {
     for (const id of ids) os.delete(id);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error("chat_media_tx_aborted")); // 2912w, s. putChatMedia
   });
   for (const id of ids) notifyHolding(id, false);
 }
