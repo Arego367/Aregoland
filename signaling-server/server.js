@@ -181,6 +181,8 @@ const NATIVE_VERSION_PATH = `${NATIVE_VERSION_DIR}/native-version-${INSTANCE_ID}
 // Request frisch (zwischengespeichert via mtime-Check, siehe readKnownCommits).
 const KNOWN_COMMITS_PATH = `${VERSION_DATA_DIR}/known-commits-${INSTANCE_ID}.log`;
 const KNOWN_COMMITS_LIMIT = 20;
+// 2989: der Commit dieses Images, nur als volle Kennung (sonst null).
+const SIGNALING_COMMIT = /^[0-9a-f]{40}$/.test(process.env.SIGNALING_COMMIT || '') ? process.env.SIGNALING_COMMIT : null;
 const INACTIVITY_DAYS = 30;
 
 // ── Aufgabe 1421: die drei Fristen der Haus-Webseite ────────────────────────
@@ -15683,9 +15685,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     // in eine Ausgabe) und soll auffallen, ohne dass jemand Logs durchsucht.
     // Nur Zähler, nie ein Wert.
     const eudiBlocked = guardStats().blockiert;
+    // 2989: der Commit, aus dem dieses Image gebaut wurde (Dockerfile
+    // SIGNALING_COMMIT). CC vergleicht ihn, bevor es eine Änderung an diesem
+    // Server auf dev prüfen lässt; ohne gültigen Wert fehlt das Feld.
     const body = JSON.stringify({
       status: 'ok',
       timestamp: new Date().toISOString(),
+      ...(SIGNALING_COMMIT ? { commit: SIGNALING_COMMIT } : {}),
       ...(eudiBlocked ? { eudiGuardBlocked: eudiBlocked } : {}),
     });
     res.writeHead(200, { 'Content-Type': 'application/json' });

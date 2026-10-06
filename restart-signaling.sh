@@ -163,6 +163,12 @@ for tag in "${TAGS_TO_BUILD[@]}"; do BUILD_ARGS+=(-t "$tag"); done
 # Stand-Kennung ins Image brennen — daran erkennt der nächste Deploy, ob der
 # laufende Dienst schon dieser Quell-Stand ist.
 if [[ -n "$SOURCE_STATE" ]]; then BUILD_ARGS+=(--label "$STATE_LABEL=$SOURCE_STATE"); fi
+# Den Commit dieses Checkouts mitgeben (2989): der Dienst nennt ihn in
+# /api/health (`commit`), und CC wartet mit der Dev-Prüfung, bis dev-Signaling
+# den gelandeten Commit wirklich fährt — die Oberfläche kommt über core.yml
+# 10–16 min früher an. Nicht lesbar → leer, der Dienst nennt dann keinen.
+SOURCE_COMMIT="$(git -C "$SCRIPT_DIR" rev-parse HEAD 2>/dev/null || true)"
+BUILD_ARGS+=(--build-arg "SIGNALING_COMMIT=$SOURCE_COMMIT")
 echo "→ Docker-Image bauen: ${TAGS_TO_BUILD[*]} ..."
 # Der Bau holt in beiden Stufen Alpine-Pakete aus dem Netz (dl-cdn.alpinelinux.org).
 # Kommt er dort einen Moment nicht durch, bricht `apk add` ab und der ganze Deploy

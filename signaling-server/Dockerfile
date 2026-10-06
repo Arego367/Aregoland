@@ -35,6 +35,10 @@ COPY --chown=node:node server.js storage.js s3-client.js db.js web-push.js al-id
 # /home/node/app/data mounten).
 VOLUME /home/node/app/data
 ENV DB_PATH=/home/node/app/data/spaces.db
+# 2989: der Commit, aus dem das Image gebaut wurde (restart-signaling.sh gibt
+# ihn mit); /api/health nennt ihn als `commit`. Leer → er fehlt dort.
+ARG SIGNALING_COMMIT=
+ENV SIGNALING_COMMIT=$SIGNALING_COMMIT
 
 EXPOSE 3001
 
