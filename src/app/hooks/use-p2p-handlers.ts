@@ -1904,6 +1904,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         return;
       }
 
+      // 2958: an ICE-restart offer only renegotiates a call that runs here. No
+      // running call took it (above) — so it is not a new call: no banner, no
+      // ring. Tell the caller its call is over (as call-manager does).
+      if (signal.action === 'offer' && signal.restart) {
+        void manager.sendCallSignal(roomId, { _t: 'call', action: 'hangup', callType: signal.callType });
+        return;
+      }
+
       if (signal.action === 'offer') {
         const chat = loadPersistedChats().find((c) => c.roomId === roomId);
 
@@ -4482,19 +4490,28 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         }
       }
 
-      saveContact({
-        deviceId: info.deviceId,
-        displayName: info.displayName,
-        publicKeyJwk: info.publicKeyJwk,
-        addedAt: new Date().toISOString(),
-      });
+      // A KNOWN contact is not written anew from the id handshake. Saving it
+      // replaced the whole stored entry — its AL-ID went — and put back the
+      // name the handshake carries, which is the peer's own say and may be one
+      // it has since taken back (profile deleted, 4.24; personal data hidden
+      // from me, 4.21). At every reconnect, i.e. after each reload, that name
+      // returned. A contact's name follows the profile share alone.
+      const known = isNew ? undefined : loadContacts().find((c) => c.deviceId === info.deviceId);
+      if (!known) {
+        saveContact({
+          deviceId: info.deviceId,
+          displayName: info.displayName,
+          publicKeyJwk: info.publicKeyJwk,
+          addedAt: new Date().toISOString(),
+        });
+      }
 
       const existingChats = loadPersistedChats();
       if (!existingChats.some((c) => c.id === info.deviceId)) {
         const matchingRoom = manager.getRoomIds().find((rid) => rid.includes(info.deviceId));
         if (matchingRoom) {
           savePersistedChat({
-            id: info.deviceId, name: info.displayName, avatarUrl: '',
+            id: info.deviceId, name: known ? known.displayName : info.displayName, avatarUrl: '',
             isGroup: false, lastMessage: '', roomId: matchingRoom,
             time: clockStamp(),
             sortKey: Date.now(), unreadCount: 0,

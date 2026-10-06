@@ -2732,15 +2732,15 @@ export default function ChatScreen({
             <p className="font-semibold mb-1">{t('chat.restore.emptyTitle')}</p>
             <p className="mb-2">
               {restoreAsked
-                ? t('chat.restore.emptyWaiting', { name: chatName })
-                : t('chat.restore.emptyBody', { name: chatName })}
+                ? t('chat.restore.emptyWaiting', { name: displayName })
+                : t('chat.restore.emptyBody', { name: displayName })}
             </p>
             {!restoreAsked && (
               <Button
                 size="sm"
                 variant="secondary"
                 onClick={handleAskForHistory}
-                aria-label={t('chat.restore.askAria', { name: chatName })}
+                aria-label={t('chat.restore.askAria', { name: displayName })}
               >
                 {t('chat.restore.ask')}
               </Button>
@@ -2800,7 +2800,7 @@ export default function ChatScreen({
           // zur Container-Bubble im Alltag-Tab.
           if (msg.type === 'task_discussion_marker' && msg.relatedTaskId) {
             const isMe = msg.sender === 'me';
-            const authorLabel = isMe ? t('day.miniChatYou') : chatName;
+            const authorLabel = isMe ? t('day.miniChatYou') : displayName;
             const verb = t('day.taskDiscussionVerb', { title: msg.relatedTaskTitle ?? t('day.miniChatFallbackTitle') });
             const preview = msg.text.length > 80 ? msg.text.slice(0, 80) + '…' : msg.text;
             const clickable = !!onOpenTaskDiscussion;
@@ -3041,7 +3041,7 @@ export default function ChatScreen({
               <div className="flex items-start gap-3 overflow-hidden">
                 <Reply size={20} className="text-accent mt-1 shrink-0" aria-hidden="true" />
                 <div className="border-s-2 border-accent ps-3">
-                  <p className="text-accent text-xs font-bold mb-0.5">{t('chat.reply.to', { name: replyTo.sender === "me" ? t('chat.reply.you') : chatName })}</p>
+                  <p className="text-accent text-xs font-bold mb-0.5">{t('chat.reply.to', { name: replyTo.sender === "me" ? t('chat.reply.you') : displayName })}</p>
                   <p className="text-fg-muted text-sm line-clamp-1">{replyTo.text}</p>
                 </div>
               </div>

@@ -11,6 +11,7 @@ import { Phone, PhoneOff, Video, VideoOff, Mic, MicOff, CameraOff, UserPlus, Cir
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation } from "@/i18n/react";
 import { ImageWithFallback } from '@/app/components/ImageWithFallback';
+import { getInitials } from '@/app/lib/initials';
 import { MediaScrim, MediaLabel, MEDIA_SURFACE } from '@/app/components/MediaOverlay';
 import { OVERLAY_BG } from '@/app/components/ui/AppDialog';
 import Button from '@/app/components/Button';
@@ -516,7 +517,9 @@ export default function CallOverlay({
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-background">
               <div className="w-32 h-32 rounded-full overflow-hidden border-4 border-line shadow-2xl">
                 {nameZeigen
-                  ? <ImageWithFallback src={contactAvatar} alt={contactName} className="w-full h-full object-cover" />
+                  ? (contactAvatar
+                    ? <ImageWithFallback src={contactAvatar} alt={contactName} className="w-full h-full object-cover" />
+                    : <div className="w-full h-full bg-icon-blue-solid text-white flex items-center justify-center"><span className="text-4xl font-bold select-none" aria-hidden="true">{getInitials(contactName)}</span></div>)
                   : <div className="w-full h-full bg-surface-2 flex items-center justify-center text-fg-muted"><Phone size={40} aria-hidden="true" /></div>}
               </div>
               {nameZeigen && <h2 className="text-xl font-bold text-fg">{contactName}</h2>}
@@ -622,7 +625,9 @@ export default function CallOverlay({
         <div className="flex-1 flex flex-col items-center justify-center gap-6">
           <div className="w-28 h-28 rounded-full overflow-hidden border-4 border-line shadow-2xl">
             {nameZeigen
-              ? <ImageWithFallback src={contactAvatar} alt={contactName} className="w-full h-full object-cover" />
+              ? (contactAvatar
+                ? <ImageWithFallback src={contactAvatar} alt={contactName} className="w-full h-full object-cover" />
+                : <div className="w-full h-full bg-icon-blue-solid text-white flex items-center justify-center"><span className="text-3xl font-bold select-none" aria-hidden="true">{getInitials(contactName)}</span></div>)
               : <div className="w-full h-full bg-surface-2 flex items-center justify-center text-fg-muted"><Phone size={44} aria-hidden="true" /></div>}
           </div>
           {/* Ohne Namen bleibt die Überschrift ganz weg — die Zeile darunter

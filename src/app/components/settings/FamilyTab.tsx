@@ -33,7 +33,7 @@ import {
   declineChildLinkRequest,
   type IncomingChildLinkRequest,
 } from "@/app/lib/child-link-requests";
-import { loadLinkedChildren, removeLinkedChildFromCache } from "@/app/lib/guardian-children";
+import { loadLinkedChildren, removeLinkedChildFromCache, saveLinkedChildrenFromServer, childOwnName } from "@/app/lib/guardian-children";
 import { loadCallGrants, approveContactForChild, removeCallGrant, notifyContactRevoked, CALL_GRANTS_UPDATED_EVENT } from "@/app/lib/contact-grants";
 import {
   loadPendingChildRequests,
@@ -1131,10 +1131,21 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
           // Profil-Speicher (aregoland_child_profiles, 368i) ergänzen, sonst zeigt
           // die Liste die Aregoland-ID statt des Namens. Verknüpfung/FSK/Key
           // bleiben Server-Wahrheit.
+          // The list is server truth from an owner-proven answer, the same as in
+          // `auth_ok`: keep the device cache in step with it. Otherwise a child
+          // just confirmed here stayed out of every cache reader („Beim Kind
+          // einfügen" in the contact detail) until the next reconnect.
+          saveLinkedChildrenFromServer(data.linked_children);
           const enriched = (data.linked_children as LinkedChild[]).map(c => {
             if (c.firstName || c.lastName || c.displayName) return c;
-            const p = getChildProfile(c.child_id, { groupId: c.group_id, alId: c.al_id });
-            if (!p) return c;
+            const hint = { groupId: c.group_id, alId: c.al_id };
+            const p = getChildProfile(c.child_id, hint);
+            if (!p) {
+              // No name set by the guardian: the child's own (shared profile,
+              // contact) — the name the Menschen list shows, not its AL-ID.
+              const own = childOwnName(c.child_id, hint);
+              return own ? { ...c, displayName: own } : c;
+            }
             const full = [p.firstName, p.lastName].filter(Boolean).join(' ').trim();
             return {
               ...c,

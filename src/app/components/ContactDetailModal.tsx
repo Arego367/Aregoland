@@ -17,6 +17,7 @@ import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "@/i18n/react";
 import { SCREEN_EDGE } from "@/app/components/AppHeader";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
+import { getInitials } from "@/app/lib/initials";
 import Button from "@/app/components/Button";
 import Badge from "@/app/components/Badge";
 import TextField from "@/app/components/TextField";
@@ -414,8 +415,14 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
             </div>
 
             {/* Avatar — überlappt den Header nach oben (-mt-12), bleibt fest. */}
-            <div className="w-24 h-24 rounded-full border-4 border-line overflow-hidden bg-surface shadow-xl mx-auto -mt-12 relative group">
-              <ImageWithFallback src={sharedAvatar} alt={sharedName} className="w-full h-full object-cover" />
+            {/* Without a picture the initials circle of the Menschen row and the chat
+                header — an empty src would show the „could not be loaded" placeholder. */}
+            <div className={`w-24 h-24 rounded-full border-4 border-line overflow-hidden shadow-xl mx-auto -mt-12 relative group ${sharedAvatar ? 'bg-surface' : 'bg-icon-blue-solid text-white flex items-center justify-center'}`}>
+              {sharedAvatar ? (
+                <ImageWithFallback src={sharedAvatar} alt={sharedName} className="w-full h-full object-cover" />
+              ) : (
+                <span className="text-2xl font-bold select-none" aria-hidden="true">{getInitials(sharedName)}</span>
+              )}
               {isGroup && (
                 <div className="absolute inset-0 flex items-center justify-center bg-fg/20 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer">
                   <span className="text-xs font-medium">{t('contactDetail.change')}</span>

@@ -56,6 +56,8 @@
     "test:poll": "tsx tests/poll.smoke.mjs",
     "test:pocket-money": "tsx tests/pocket-money.smoke.mjs",
     "test:child-device-aliases": "tsx tests/child-device-aliases.smoke.mjs",
+    "test:linked-child-own-name": "tsx tests/linked-child-own-name.smoke.mjs",
+    "test:restore-pending-change": "tsx tests/restore-pending-change.smoke.mjs",
     "test:task-rewards": "TZ=Europe/Berlin tsx tests/task-rewards.smoke.mjs",
     "test:family-group-migrate": "tsx tests/family-group-migrate.smoke.mjs",
     "test:family-rewards": "TZ=Europe/Berlin tsx tests/family-rewards.smoke.mjs",

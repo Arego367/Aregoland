@@ -446,5 +446,21 @@ addContactRequest({
   }
 }
 
+// 2958bn: the caller's identity object is the one from start-up (name = the
+// device ID of a nameless sign-up); the first name was set in the profile later
+// and stands only in the stored identity. The payload carries the stored name.
+{
+  const dev = await newDevice();
+  store.clear();
+  asIdentity(dev, dev.deviceId);
+  const startUp = loadIdentity();
+  asIdentity(dev, "Prüf-A");
+  ok(createSharePayload(startUp, 60000).displayName === "Prüf-A",
+     "2958bn: a name set after start-up travels, not the start-up object's empty one");
+  const other = await newDevice();
+  ok(createSharePayload({ ...startUp, deviceId: other.deviceId, displayName: "Anders" }, 60000).displayName === "Anders",
+     "2958bn: a foreign identity object is not replaced by the stored one");
+}
+
 console.log(`\n${failed === 0 ? "alle Pruefungen gruen" : `${failed} Fehler`}`);
 process.exit(failed === 0 ? 0 : 1);

@@ -1220,6 +1220,11 @@ export function setKindStatus(parentId: string): boolean {
     const guardians: string[] = Array.isArray(id.guardians) ? id.guardians : [];
     if (!guardians.includes(parentId) && guardians.length < 2) {
       guardians.push(parentId);
+      // The stored `guardian_confirmed` answered for the account BEFORE this
+      // guardian: an account that was no child got `false` in every `auth_ok`.
+      // Kept, it hid the house tile of a child freshly linked to a confirmed
+      // guardian until the next login. Unknown until the server says it again.
+      delete id.guardian_confirmed;
     }
     id.guardians = guardians;
     // 1375h: Gedächtnis mitschreiben — siehe {@link wasEverVerwalter}. Hier, weil

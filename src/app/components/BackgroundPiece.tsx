@@ -160,14 +160,26 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
   useEffect(() => {
     if (!identity) return;
 
-    // Identity-Payload für alle Verbindungen
-    manager.setIdentityPayload(
-      JSON.stringify({
-        deviceId: identity.deviceId,
-        displayName: identity.displayName,
-        publicKeyJwk: identity.publicKeyJwk,
-      }),
-    );
+    // Identity-Payload für alle Verbindungen. The name is read from the STORED
+    // identity, and again whenever the own profile changes: `identity` is the
+    // object from start-up, so a rename or a profile deletion (4.24) went on
+    // travelling in every id handshake of this session — and the peer wrote
+    // that old name back into its contact entry at each reconnect.
+    const setIdPayload = () => {
+      const stored = loadIdentity();
+      const name = stored?.deviceId === identity.deviceId ? stored.displayName : identity.displayName;
+      manager.setIdentityPayload(
+        JSON.stringify({
+          deviceId: identity.deviceId,
+          // An emptied name (deleted profile) stands in as the device id, like a
+          // nameless account's: the receiver never shows that as a name.
+          displayName: name || identity.deviceId,
+          publicKeyJwk: identity.publicKeyJwk,
+        }),
+      );
+    };
+    setIdPayload();
+    window.addEventListener('aregoland-profile-updated', setIdPayload);
 
     // Für jeden persistierten Chat eine Verbindung starten.
     // 502a: NICHT mehr synchron vor dem Signal-Setup — sonst öffnet der
@@ -299,6 +311,7 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
       coldStagger?.cancel();
       stopConsentWait?.();
       window.removeEventListener(CONTACT_LINKED_EVENT, onContactLinked);
+      window.removeEventListener('aregoland-profile-updated', setIdPayload);
     };
   }, [identity?.deviceId, manager]);
 

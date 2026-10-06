@@ -615,9 +615,10 @@ export function rescueAuditNotesBeforeDeviceRemoval(childDeviceId: string): void
  * Die offenen Verlaufs-Notizen für die ANDEREN Geräte desselben Kindes.
  *
  * **`null` heißt „weiß ich noch nicht", nicht „nichts da".** Der Verwalter-Cache
- * `aregoland_linked_children` füllt sich im laufenden Betrieb ausschließlich aus
- * `auth_ok` (`saveLinkedChildrenFromServer`) — es gibt keinen Einzel-Schreiber,
- * der beim `child_linked`-Push eine Zeile nachträgt. Unmittelbar nach dem
+ * `aregoland_linked_children` füllt sich im laufenden Betrieb aus `auth_ok`
+ * (`saveLinkedChildrenFromServer`) und aus der /whoami-Antwort, solange die
+ * Familien-Ansicht offen ist — es gibt keinen Einzel-Schreiber, der beim
+ * `child_linked`-Push eine Zeile nachträgt. Unmittelbar nach dem
  * Koppeln steht das frische Gerät also noch NICHT im Cache, und der Verwalter
  * hängt bereits an einer offenen Verbindung, bekommt vor dem nächsten Reconnect
  * somit auch kein neues `auth_ok`.

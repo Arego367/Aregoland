@@ -16,6 +16,8 @@
 import { childDeviceAliases, rememberChildAliases, type ChildAliasHint } from '@/app/lib/child-device-aliases';
 import { getLearnedIdentityKey } from '@/app/lib/learned-identity-keys';
 import { loadContacts } from '@/app/auth/contacts';
+import { isDeviceId } from '@/app/auth/crypto';
+import { getSharedContactProfile } from '@/app/lib/shared-contact-profiles';
 import i18n from '@/i18n/i18n';
 import { writeLocal, localKey } from "@/app/lib/local-store";
 
@@ -105,6 +107,30 @@ interface RawLinkedChild {
 function resolveServerName(c: RawLinkedChild): string {
   const full = [c.firstName, c.lastName].filter(Boolean).join(' ').trim();
   return c.nickname?.trim() || full || c.displayName?.trim() || '';
+}
+
+/**
+ * The name the child gave itself — what it shares through `profile_share`, or
+ * what its contact entry holds from linking. The guardian's Menschen list shows
+ * this name; without it the family screens fell back to the AL-ID whenever the
+ * guardian had set no name of their own for the child (the server sends none).
+ * Searched under every device of the child; never an AL-ID or a device ID.
+ */
+export function childOwnName(childId: string, hint?: ChildAliasHint): string {
+  const contacts = loadContacts();
+  for (const id of childDeviceAliases(childId, hint)) {
+    const shared = getSharedContactProfile(id);
+    const candidates = [
+      shared?.displayName,
+      shared?.nickname,
+      contacts.find((c) => c.deviceId === id)?.displayName,
+    ];
+    for (const raw of candidates) {
+      const name = raw?.trim() ?? '';
+      if (name && !isDeviceId(name) && name !== hint?.alId?.trim()) return name;
+    }
+  }
+  return '';
 }
 
 // ── Dauerhafter Kind-Profil-Speicher (Device-Sync-Quelle, 368i) ──────────────
@@ -303,7 +329,11 @@ export function saveLinkedChildrenFromServer(rawList: unknown): void {
     // Verwalter-Meldungen, „Beim Kind einfügen"). Sie ist ersatzlos weg: kennt
     // niemand einen Namen und ist noch keine AL-ID da, bleibt das Feld leer und
     // die Anzeige setzt ihren eigenen Platzhalter (`getChildDisplayName`).
-    const fallbackName = serverName || profileName || prevRealName || raw.al_id || prev?.alId || geschwisterAlId || '';
+    // The child's own name (shared profile, contact entry) comes after the
+    // guardian's and before an older cached one: it is the name the guardian's
+    // Menschen list shows, and the fresher of the two.
+    const ownName = childOwnName(childId, hint);
+    const fallbackName = serverName || profileName || ownName || prevRealName || raw.al_id || prev?.alId || geschwisterAlId || '';
     cleaned.push({
       childId,
       displayName: fallbackName,

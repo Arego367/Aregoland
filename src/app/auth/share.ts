@@ -19,7 +19,7 @@
  * reine Server-Datensparsamkeit, unabhängig vom Schlüsseltausch.
  */
 
-import { UserIdentity, loadAlId } from '@/app/auth/identity';
+import { UserIdentity, loadAlId, loadIdentity } from '@/app/auth/identity';
 import { isDeviceId } from '@/app/auth/crypto';
 import { loadDiscoverableFields } from '@/app/lib/directory';
 import { encryptStringWithCode, decryptStringWithCode } from '@/app/lib/short-code-crypto';
@@ -180,6 +180,12 @@ export function createSharePayload(
   identity: UserIdentity,
   ttlMs = 5 * 60 * 1000
 ): ContactSharePayload {
+  // A first name set in the profile after start-up stands only in the STORED
+  // identity; the caller's object can still be the one from start-up, whose
+  // name was the device ID (nameless sign-up). Read the stored one, so a request
+  // or a code carries the name the person sees in their own profile.
+  const stored = loadIdentity();
+  if (stored?.deviceId === identity.deviceId) identity = stored;
   const alId = loadAlId();
   // 454k: eigenes signiertes Signal-Bundle beilegen (synchroner localStorage-
   // Spiegel des Key-Managers), damit die geprüfte Linie schon beim Pairing steht.

@@ -383,6 +383,18 @@ export class CallManager {
       return;
     }
 
+    // 2958 — an ICE-restart offer belongs to a call that is already running.
+    // Without one here (our side has ended it, e.g. its connection failed) it is
+    // NOT a new call: before, it fell through to 'incoming' and rang again for a
+    // call the user had long accepted, while the caller still showed its timer.
+    // Tell the caller the call is over instead, and change nothing here.
+    if (signal.restart) {
+      console.log('[CallManager] ICE-Neustart-Offer ohne laufenden Anruf — Auflegen gemeldet, State:', this.state);
+      logCallDiag('ICE-Neustart-Offer ohne laufenden Anruf', `state=${this.state} → hangup an Anrufer`);
+      this.sendSignal?.({ _t: 'call', action: 'hangup', callType: signal.callType });
+      return;
+    }
+
     if (this.state === 'ringing' && this.localDeviceId && this.peerDeviceId) {
       // Glare: beide Seiten rufen gleichzeitig an.
       // Niedrigere Arego-ID gewinnt als Caller, hoehere wird Callee.
@@ -876,7 +888,10 @@ export class CallManager {
       } else if (s === 'failed') {
         // 454d (Befund 1): 'failed' ist endgültig — beenden.
         console.log('[CallManager] Verbindung endgültig fehlgeschlagen — beenden');
-        this.cleanup();
+        // 2958 — end it on BOTH sides: tell the peer (hangup) instead of only
+        // cleaning up here; otherwise its call screen keeps running and its
+        // ICE restart arrives at a side without a call.
+        this.hangup();
       } else if (s === 'disconnected') {
         // 454d (Befund 1): 'disconnected' ist meist nur ein kurzer Aussetzer.
         // NICHT sofort auflegen — Frist + ICE-Neustart (Anrufer).
@@ -924,7 +939,7 @@ export class CallManager {
       if (this.state === 'idle' || this.state === 'ended') return;
       if (this.pc?.connectionState === 'connected') return; // doch noch erholt
       console.log('[CallManager] Reconnect-Frist abgelaufen — Anruf beenden');
-      this.cleanup();
+      this.hangup(); // 2958 — tell the peer, as with 'failed'
     }, RECONNECT_GRACE_MS);
     if (this.isCaller) void this.attemptIceRestart();
   }
@@ -941,7 +956,8 @@ export class CallManager {
       const offer = await this.pc.createOffer({ iceRestart: true });
       await this.pc.setLocalDescription(offer);
       console.log('[CallManager] ICE-Neustart — neuer Offer');
-      this.enqueueSignal({ _t: 'call', action: 'offer', callType: this.type, sdp: offer.sdp });
+      // 2958 — marked, so a callee without this call never mistakes it for a new one.
+      this.enqueueSignal({ _t: 'call', action: 'offer', callType: this.type, sdp: offer.sdp, restart: true });
     } catch (err) {
       console.warn('[CallManager] ICE-Neustart fehlgeschlagen:', err);
     }
@@ -954,7 +970,7 @@ export class CallManager {
       if (this.state === 'connecting') {
         console.log('[CallManager] Verbindungsaufbau-Timeout — Anruf beenden');
         logCallDiag('Verbindungsaufbau-Timeout (30s) — beenden', 'ICE/DTLS kam nie auf connected');
-        this.cleanup();
+        this.hangup(); // 2958 — tell the peer, as with 'failed'
       }
     }, CONNECT_TIMEOUT_MS);
   }

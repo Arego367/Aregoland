@@ -914,6 +914,12 @@ export interface CallSignal {
    * jeden Doppelgänger (auch die 400-ms-Wiederholungen der Sende-Warteschlange).
    */
   nonce?: string;
+  /**
+   * 2958: set on the caller's ICE-restart offer (call-manager `attemptIceRestart`).
+   * It renegotiates a running call and must never ring as a new one where that
+   * call is gone. Older versions ignore the field.
+   */
+  restart?: boolean;
 }
 
 /** 448bs: eindeutige Dedup-Kennung pro Anruf-Signal. */

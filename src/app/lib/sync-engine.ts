@@ -73,6 +73,7 @@ import {
   isRestoreQuestionOpen,
   noteRestoreOffer,
   requestRestoreFilter,
+  restoreQuestionHolds,
   type RestoreFilter,
 } from "@/app/lib/restore-choice";
 
@@ -1402,6 +1403,12 @@ export function initSyncEngine(): void {
           // Gefragt wird `at`, der Zeitpunkt aus der Historie des Absenders; der
           // Zeitraum gilt hier nie (`kind: "change"`).
           const at = typeof event.at === "number" ? event.at : undefined;
+          // Question still open: the sibling drains its whole outbox on the
+          // first meeting — the answer decides, not the order of arrival.
+          if (restoreQuestionHolds(event.pot)) {
+            logDiag("sync", "change ← device zurückgehalten", `pot=${event.pot} Neuverbinden-Abfrage offen`);
+            break;
+          }
           if (filterDropsEntry(activeRestoreFilter(), event.pot, at, "change")) break;
           void applyIncomingUpsert(event.pot, event.item, fromDeviceId, origin, true, at).then((applied) => {
             if (!applied) return;

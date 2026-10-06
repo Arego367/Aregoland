@@ -13,7 +13,8 @@
  *     {@link beginRestoreChoice}).
  *  2. Solange sie offen ist, fragt der Transport KEINEN Zustand an
  *     (`sync-engine.ts` gibt keine `sync_state_request` heraus) und ein trotzdem
- *     eintreffender Voll-Stand wird verworfen. Stattdessen fragt das Gerät die
+ *     eintreffender Voll-Stand wird verworfen — ebenso jede Einzel-Änderung
+ *     außerhalb der Grundlagen ({@link restoreQuestionHolds}). Stattdessen fragt das Gerät die
  *     erreichbaren Geschwister nach ihrem ANGEBOT (`restore_offer_request`):
  *     je Topf Anzahl, ungefähre Größe und Zeitspanne — keine Inhalte.
  *  3. Die Abfrage zeigt daraus, WER was und WIE VIEL anbietet. Der Nutzer wählt
@@ -381,6 +382,19 @@ export function getRestorePhase(): RestorePhase {
 /** Frage offen? Solange das gilt, wird KEIN Bestand geholt. */
 export function isRestoreQuestionOpen(): boolean {
   return getRestorePhase() === "pending";
+}
+
+/**
+ * Does the open question hold back an entry of this pot? Everything but the
+ * basics waits for the answer — also a single change. A sibling hands a freshly
+ * met device everything its outbox still holds, and on an account that had one
+ * device until now that is every change it ever made: contacts, chat mirror,
+ * world. Taken in while the question is open, „Nichts zurückholen" would come
+ * too late for all of it. Nothing is lost by waiting: the state request after
+ * the answer brings what was chosen.
+ */
+export function restoreQuestionHolds(pot: string): boolean {
+  return isRestoreQuestionOpen() && !ALWAYS_GROUPS.has(groupForPot(pot));
 }
 
 /**

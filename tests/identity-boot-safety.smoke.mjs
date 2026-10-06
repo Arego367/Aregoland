@@ -98,6 +98,16 @@ ok(identity.setKindStatus("p1") === true, "3: setKindStatus with identity → st
 ok(identity.isChildAccount() === true && identity.getVerwalter().includes("p1"), "3: … child with guardian");
 identity.removeVerwalter("p1");
 ok(identity.isChildAccount() === false, "3: removeVerwalter → no longer a child");
+// 2958bo: the `false` an unlinked account got in every auth_ok does not outlive
+// a new guardian — unknown until the server answers again.
+store.set(IDENTITY_KEY, JSON.stringify({ ...created, isMainDevice: undefined, guardian_confirmed: false }));
+ok(identity.hasConfirmedVerwalter() === false, "3: stale false read before the link");
+identity.setKindStatus("p3");
+ok(identity.hasConfirmedVerwalter() === true && identity.isVerwalterConfirmedByServer() === false,
+   "3: new guardian → old answer dropped (display: open, strict: unknown = no)");
+identity.setVerwalterConfirmed(false);
+identity.setKindStatus("p3");
+ok(identity.hasConfirmedVerwalter() === false, "3: the same guardian again keeps the server's answer");
 
 // 4) fails closed on a refused write
 refuseWrites = true;

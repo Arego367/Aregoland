@@ -1,0 +1,136 @@
+// Checklist 4:P30 / 4:P58 — a name the contact took back must not return after
+// a reload.
+//
+// Found on dev: B deleted the profile (4.24); A saw B's AL-ID live, but after
+// A's reload the row read B's old name again and the „vom Kontakt" card lost
+// its AL-ID line. Cause: at every (re)connect the id handshake reaches
+// `onContactDiscovered`, and that saved the contact anew from the frame — a
+// fresh `addedAt`, the frame's name, NO AL-ID — replacing the stored entry.
+// The frame carried the name the peer's app had at ITS start, so the deleted
+// (or hidden) name came back with every reload.
+//
+// HOLDS:
+//   K1  a known contact is not rewritten by the handshake: name stays emptied,
+//       AL-ID and `addedAt` stay
+//   K2  a missing chat row of a known contact is added with the STORED name,
+//       not the frame's
+//   K3  a new peer (adult, unknown policy not „allow") is still saved from the
+//       frame, as before
+//   K4  the sending side builds its id payload from the stored identity and
+//       refreshes it on `aregoland-profile-updated` (BackgroundPiece)
+//
+// DRIVEN, not read: the real handler is cut out of use-p2p-handlers.ts and run
+// against the real contact store (in-memory localStorage).
+//
+// Runs as:  npx tsx tests/id-handshake-known-contact.smoke.mjs
+
+import { cut, drive, code } from "./harness/source-reader.mjs";
+
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", language: "de", onLine: true }, configurable: true }); } catch { /* already set */ }
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+
+let failed = 0;
+let passed = 0;
+const ok = (cond, label) => {
+  if (cond) { passed++; console.log(`  ok  ${label}`); }
+  else { failed++; console.error(`  XX  ${label}`); }
+};
+
+const ME = "aa11bb22cc33";
+const B = "dd44ee55ff66";
+const STRANGER = "112233445566";
+const ROOM_B = [ME, B].sort().join(":");
+const ROOM_S = [ME, STRANGER].sort().join(":");
+
+store.set("aregoland_identity", JSON.stringify({ deviceId: ME, displayName: "Prüf-A", publicKeyJwk: {} }));
+
+const { saveContact, loadContacts, clearContactDisplayName } = await import("../src/app/auth/contacts.ts");
+
+const handler = cut("src/app/hooks/use-p2p-handlers.ts", { callArg: "manager.onContactDiscovered" });
+ok(!!handler.node, "stage: onContactDiscovered handler is cut out");
+
+let chats = [];
+const statuses = {};
+const scope = {
+  getContactStatus: (id) => statuses[id] ?? null,
+  updateContactStatus: (id, s) => { statuses[id] = s; },
+  loadContacts,
+  saveContact,
+  loadIdentity: () => ({ deviceId: ME }),
+  routeStrangerForChildLock: () => false,
+  loadUnknownPolicy: () => "ask",
+  manager: { getRoomIds: () => [ROOM_B, ROOM_S] },
+  loadPersistedChats: () => chats,
+  savePersistedChat: (c) => { chats = [...chats.filter((x) => x.id !== c.id), c]; return true; },
+  clockStamp: () => "12:00",
+  setContactsVersion: () => {},
+  setChatListVersion: () => {},
+  decideNotif: () => ({ show: false, sound: false }),
+  setToast: () => {},
+  postAppNotification: () => {},
+  deliverNotificationTarget: () => {},
+  targetForChat: () => null,
+  console: { log() {}, warn() {} },
+};
+const onContactDiscovered = drive(handler.text, scope, { strict: true }).value;
+
+// ── K1: B deleted the profile — A's stored entry is emptied, AL-ID stays ─────
+const ADDED = "2026-01-01T00:00:00.000Z";
+saveContact({ deviceId: B, displayName: "Prüf-B", publicKeyJwk: {}, addedAt: ADDED, alId: "AL-PRUEFB" });
+statuses[B] = "mutual";
+clearContactDisplayName(B); // what the profile_share deletion does (4.24)
+chats = [{ id: B, name: "", avatarUrl: "", isGroup: false, lastMessage: "", roomId: ROOM_B, time: "", sortKey: 1, unreadCount: 0 }];
+
+// The reconnect after A's reload: B's handshake still names „Prüf-B".
+onContactDiscovered({ deviceId: B, displayName: "Prüf-B", publicKeyJwk: {} });
+{
+  const b = loadContacts().find((c) => c.deviceId === B);
+  ok(b?.displayName === "", "K1 handshake does not bring the taken-back name back");
+  ok(b?.alId === "AL-PRUEFB", "K1 … the AL-ID stays (the card's AL-ID line)");
+  ok(b?.addedAt === ADDED, "K1 … the stored entry is not replaced (addedAt unchanged)");
+  ok(chats.find((c) => c.id === B)?.name === "", "K1 … the chat row's name stays empty");
+  ok(statuses[B] === "mutual", "K1 … the status stays");
+}
+
+// ── K2: chat row missing — added with the stored name ───────────────────────
+chats = [];
+onContactDiscovered({ deviceId: B, displayName: "Prüf-B", publicKeyJwk: {} });
+ok(chats.find((c) => c.id === B)?.name === "", "K2 missing chat row: stored (emptied) name, not the frame's");
+ok(loadContacts().find((c) => c.deviceId === B)?.displayName === "", "K2 … the contact still has no name");
+
+// ── K3: a new peer is still saved from the frame ────────────────────────────
+onContactDiscovered({ deviceId: STRANGER, displayName: "Neu-Z", publicKeyJwk: {} });
+{
+  const z = loadContacts().find((c) => c.deviceId === STRANGER);
+  ok(z?.displayName === "Neu-Z", "K3 new peer saved with the frame's name");
+  ok(statuses[STRANGER] === "pending", "K3 … as pending");
+  ok(chats.find((c) => c.id === STRANGER)?.name === "Neu-Z", "K3 … with its chat row");
+}
+
+// ── K4: the sender's id payload follows the stored identity ─────────────────
+{
+  const bg = code("src/app/components/BackgroundPiece.tsx");
+  const payloadFn = bg.slice(bg.indexOf("const setIdPayload"), bg.indexOf("setIdPayload();"));
+  ok(/loadIdentity\(\)/.test(payloadFn), "K4 payload name read from the stored identity");
+  ok(/addEventListener\(['"]aregoland-profile-updated['"],\s*setIdPayload\)/.test(bg), "K4 … refreshed on aregoland-profile-updated");
+  ok(/removeEventListener\(['"]aregoland-profile-updated['"],\s*setIdPayload\)/.test(bg), "K4 … and the listener is taken off");
+}
+
+console.log(`\n${passed} passed, ${failed} failed`);
+if (failed) process.exit(1);
