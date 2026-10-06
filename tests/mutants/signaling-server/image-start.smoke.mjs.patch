@@ -12,8 +12,8 @@ diff --git a/signaling-server/Dockerfile b/signaling-server/Dockerfile
  # Schutz (S12). Seitdem haelt `tests/signaling-image-vollstaendig.mjs` in Phase 0
  # des Gates die Import-Huelle ab server.js gegen genau diese Zeile — wer ein
  # Modul vergisst, sieht es im Gate statt im Deploy.
--COPY --chown=node:node server.js storage.js s3-client.js db.js web-push.js al-id-policy.js al-id-voucher.mjs al-id-exemption.mjs al-id-swap.mjs al-id-hand.mjs space-founder-transfer.mjs space-al-id.mjs al-id-reserved-vorrat.js websocket-server.js eudi-guard.js account-export.js transfer-approval.js server-frame-proof.js support-intake.js support-attachment.js ./
-+COPY --chown=node:node server.js storage.js s3-client.js db.js web-push.js al-id-policy.js al-id-voucher.mjs al-id-exemption.mjs al-id-swap.mjs al-id-hand.mjs space-founder-transfer.mjs space-al-id.mjs al-id-reserved-vorrat.js websocket-server.js eudi-guard.js account-export.js server-frame-proof.js support-intake.js support-attachment.js ./
+-COPY --chown=node:node server.js storage.js s3-client.js db.js web-push.js al-id-policy.js al-id-voucher.mjs al-id-exemption.mjs al-id-swap.mjs al-id-hand.mjs space-founder-transfer.mjs space-al-id.mjs al-id-reserved-vorrat.js websocket-server.js eudi-guard.js account-export.js transfer-approval.js server-frame-proof.js support-intake.js support-attachment.js user-stats.js ./
++COPY --chown=node:node server.js storage.js s3-client.js db.js web-push.js al-id-policy.js al-id-voucher.mjs al-id-exemption.mjs al-id-swap.mjs al-id-hand.mjs space-founder-transfer.mjs space-al-id.mjs al-id-reserved-vorrat.js websocket-server.js eudi-guard.js account-export.js server-frame-proof.js support-intake.js support-attachment.js user-stats.js ./
  
  # Persistentes Volume für SQLite (WAL: Datei wird vom OS-Locking-Layer geteilt
  # zwischen den signaling-prod- und signaling-dev-Containern, die beide das gleiche
