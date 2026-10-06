@@ -223,6 +223,7 @@ import {
   routeStrangerForChildLock,
   resolveSenderDisplayName,
   resolveShareableSenderName,
+  resolveKnownShareableName,
   resolveGroupSenderName,
   ownShareableName,
   hasLocalRowFor,
@@ -505,6 +506,15 @@ export interface UseP2PHandlersArgs {
 }
 
 /**
+ * 2943cc: the name a group co-member's id handshake carried. His „Unbekannt"
+ * row is made only with his first real message (2943bx), and by then the
+ * handshake that knew his name has passed — without this the row read
+ * „Unbekannt" for everybody. In memory only: the handshake repeats at every
+ * connect.
+ */
+const coMemberHandshakeNames = new Map<string, string>();
+
+/**
  * Registers all P2PManager callbacks (incoming chat/group messages, call
  * signals, calendar invites/RSVPs, task invites, presence/edit/delete/clear,
  * contact-discover/-removed) on mount and ties their effects back into the
@@ -586,7 +596,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // every start; that is no contact attempt, see onContactDiscovered).
           if (loadUnknownPolicy() === 'allow' && !loadPersistedChats().some((c) => c.id === senderId)) {
             savePersistedChat({
-              id: senderId, name: resolveShareableSenderName(senderId), avatarUrl: '',
+              // 2943cc: a known name, else the one his handshake carried — never
+              // the „Unbekannt" placeholder frozen into the row (0.1.60); an
+              // empty name is resolved when the list renders.
+              id: senderId, name: resolveKnownShareableName(senderId) ?? coMemberHandshakeNames.get(senderId) ?? '', avatarUrl: '',
               isGroup: false, lastMessage: '', roomId,
               time: clockStamp(),
               sortKey: Date.now(), unreadCount: 0,
@@ -4629,7 +4642,19 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // start) — that is no contact attempt. Neither a guardian request
           // („will … per Nachricht erreichen") nor an empty „Unbekannt" row;
           // only a real message of his does either (onMessage above).
-          if (isMemberOfAnyGroup(info.deviceId)) return;
+          if (isMemberOfAnyGroup(info.deviceId)) {
+            // 2943cc: keep his name for the row his first message makes, and
+            // fill a row that already stands without one.
+            if (info.displayName) {
+              coMemberHandshakeNames.set(info.deviceId, info.displayName);
+              const row = loadPersistedChats().find((c) => c.id === info.deviceId);
+              if (row && !row.isGroup && !row.name) {
+                savePersistedChat({ ...row, name: info.displayName });
+                setChatListVersion((v) => v + 1);
+              }
+            }
+            return;
+          }
           if (
             routeStrangerForChildLock({
               senderId: info.deviceId,

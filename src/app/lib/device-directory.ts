@@ -48,7 +48,7 @@ export interface DeviceCard {
  * Konto-Liste, dann in allen geteilten Listen. Null, wenn keine Quelle das Gerät
  * kennt (dann bleibt es bei der neutralen Bezeichnung).
  */
-export function getDeviceProfile(deviceId: string): DeviceProfile | null {
+export function getDeviceProfile(deviceId: string): DeviceProfile | null { // test seam (2943l)
   if (!deviceId) return null;
 
   let best: DeviceProfile | null = null;
@@ -59,6 +59,9 @@ export function getDeviceProfile(deviceId: string): DeviceProfile | null {
     for (const roster of getAllContactRosters()) {
       for (const d of roster.devices) {
         if (d.deviceId !== deviceId || !hasDeviceProfile(d)) continue;
+        // 2943: nur Steckbriefe, die die Liste BELEGT (oder der Kontakt für sich
+        // selbst) — sonst gäbe jeder Kontakt fremden Geräten Namen.
+        if (d.deviceId !== roster.knownDeviceId && !roster.attestedIds.includes(d.deviceId)) continue;
         // Mehrere Kontakte können dasselbe Gerät kennen — der frischere Stand gewinnt.
         if (!best || stampOf(d.profileAt) > stampOf(best.profileAt)) best = pickProfile(d);
       }

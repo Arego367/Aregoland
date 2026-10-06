@@ -50,6 +50,7 @@ export function useMediaUrl(msg: {
   mediaId?: string;
   fileData?: string;
   fileMime?: string;
+  fileBlob?: Blob;
 }): string | null {
   const [url, setUrl] = useState<string | null>(null);
   // Nur die Identität des Mediums zählt — `msg` ist bei jedem Render ein neues
@@ -58,10 +59,21 @@ export function useMediaUrl(msg: {
   const arrived = useArrivedTick(msg.mediaId);
   useEffect(() => {
     let alive = true;
+    // 2943 (I LOW 7): a raw blob (no media id yet) gets a fresh object URL per
+    // call — this hook made it, so this hook frees it. Media-id URLs are the
+    // shared per-medium ones of chat-media.ts and stay.
+    let owned: string | null = null;
     resolveMediaUrl(msg)
-      .then((u) => { if (alive) setUrl(u); })
+      .then((u) => {
+        if (!msg.mediaId && msg.fileBlob && u?.startsWith("blob:")) owned = u;
+        if (alive) setUrl(u);
+        else if (owned) { URL.revokeObjectURL(owned); owned = null; }
+      })
       .catch(() => { if (alive) setUrl(null); });
-    return () => { alive = false; };
+    return () => {
+      alive = false;
+      if (owned) { URL.revokeObjectURL(owned); owned = null; }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, arrived]);
   return url;
@@ -96,38 +108,64 @@ export function useChatMediaView(
   const [full, setFull] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const mounted = useRef(true);
+  // 2943 (I LOW 7): one token PER LOAD instead of one shared mounted flag —
+  // with the shared flag, the cleanup of the old medium and the start of the
+  // new one met in the middle, and a late answer for the OLD medium wrote into
+  // the new one. `generation` counts the loads; a result only lands when it
+  // still belongs to the current one.
+  const generation = useRef(0);
+  // Object URLs this hook created (cloud original) — freed when replaced/unmounted.
+  const ownedUrl = useRef<string | null>(null);
   const key = msg.mediaId ?? msg.fileData;
   const arrived = useArrivedTick(msg.mediaId);
 
+  const releaseOwned = () => {
+    if (ownedUrl.current) { try { URL.revokeObjectURL(ownedUrl.current); } catch { /* gone */ } ownedUrl.current = null; }
+  };
+
   useEffect(() => {
-    mounted.current = true;
+    // The counter object itself (not its value) — the cleanup bumps the live
+    // counter so a load still in flight sees it is stale.
+    const counter = generation;
+    const gen = ++counter.current;
+    const current = () => counter.current === gen;
+    releaseOwned();
     setFull(null);
     setPreview(null);
     setLoading(false);
     (async () => {
       if (msg.mediaId) {
         const view = await getChatMediaView(msg.mediaId);
-        if (!mounted.current) return;
+        if (!current()) return;
         setFull(view?.full ?? null);
         setPreview(view?.preview ?? null);
       } else {
         // Bestands-Nachricht mit inline liegenden Bytes — nie reduziert.
         const u = await resolveMediaUrl(msg);
-        if (mounted.current) setFull(u);
+        // Without a media id a blob: URL is a fresh one made for this call.
+        if (!current()) { if (u?.startsWith("blob:")) URL.revokeObjectURL(u); return; }
+        if (u?.startsWith("blob:")) ownedUrl.current = u;
+        setFull(u);
       }
     })().catch(() => { /* Platzhalter statt totes Bild */ });
-    return () => { mounted.current = false; };
+    return () => { counter.current++; releaseOwned(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, arrived]);
 
   const loadOriginal = useCallback(() => {
     if (!msg.mediaId || loading) return;
+    const gen = generation.current;
     setLoading(true);
     fetchChatMediaOriginal(msg.mediaId, origin)
-      .then((u) => { if (mounted.current && u) setFull(u); })
+      .then((u) => {
+        if (generation.current !== gen) { if (u?.startsWith("blob:")) URL.revokeObjectURL(u); return; }
+        if (!u) return;
+        releaseOwned();
+        if (u.startsWith("blob:")) ownedUrl.current = u;
+        setFull(u);
+      })
       .catch(() => { /* bleibt beim Spiegelbild */ })
-      .finally(() => { if (mounted.current) setLoading(false); });
+      .finally(() => { if (generation.current === gen) setLoading(false); });
   }, [msg.mediaId, origin, loading]);
 
   return { full, preview, loading, loadOriginal };

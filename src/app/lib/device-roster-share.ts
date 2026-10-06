@@ -48,7 +48,7 @@ import { getAllPeerDeviceNames, dropPeerDeviceNameIfOlder } from "@/app/lib/peer
 import { loadContacts, bindContactAccountKey, isBlocked } from "@/app/auth/contacts";
 import { deriveRoomId } from "@/app/auth/share";
 import { getAccountKeyLineage, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-import { absorbAccountKeySuccessions, isAccountKeyContested } from "@/app/lib/account-key-lineage";
+import { absorbAccountKeySuccessions, accountKeyFingerprint, isAccountKeyContested, judgeAccountKeyAgainstPin } from "@/app/lib/account-key-lineage";
 import { ensureAccountKeyCert, getAccountKeyCertSig, verifyAccountKeyChain } from "@/app/lib/account-key-cert";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { markDeviceSeen } from "@/app/lib/device-last-seen";
@@ -575,14 +575,15 @@ export async function handleIncomingDeviceRoster(
     // gebunden — er darf darum auch die Steckbriefe tragen.
     const withProfiles = await verifyProfiles(msg, true);
     await applyIncomingPeerProfiles(contactDeviceId, msg, true);
-    forgetOutdatedOwnNames(msg, withProfiles);
     // 1500: Auch auf dieser Linie entscheidet der Beweis, WELCHE Geräte belegt
     // sind. Die Verwalter-Kette oben bindet die Liste an den Verwalter, sagt
     // aber nichts über die AUFGEFÜHRTEN Geräte — das ist Glied 4, und das steht
     // in `verifyRosterAttestation`. 1606: gerufen wird die Prüfung jetzt vom
     // Speicher selbst, nicht mehr hier — hier wandert nur noch die NACHRICHT
     // hinüber, nicht ein fertiges Urteil über sie.
-    return saveContactRoster(contactDeviceId, msg, withProfiles);
+    const savedGuardian = await saveContactRoster(contactDeviceId, msg, withProfiles);
+    forgetOutdatedOwnNames(contactDeviceId, msg, withProfiles);
+    return savedGuardian;
   }
 
   // Normale Kontakt-Linie: TOFU-Konto-Schlüssel + verifyIncoming — beides
@@ -590,14 +591,35 @@ export async function handleIncomingDeviceRoster(
   await learnAccountKeyFromRoster(contactDeviceId, msg);
   const trust = await verifyIncoming(msg);
   if (!trust.ok) return false;
-  const withProfiles = await verifyProfiles(msg, trust.accountKeyTrusted);
-  await applyIncomingPeerProfiles(contactDeviceId, msg, trust.accountKeyTrusted);
-  forgetOutdatedOwnNames(msg, withProfiles);
+  // 2943: „Die Konto-Signatur geht auf" ist zirkulär — geprüft wird gegen den
+  // MITGELIEFERTEN Schlüssel, den jeder selbst erzeugen kann. Steckbriefe trägt
+  // der Konto-Schlüssel darum nur, wenn er der an diesen Kontakt GEBUNDENE ist
+  // (oder dessen belegter Nachfolger); sonst bleibt der Geräte-Schlüssel.
+  const keyTrusted = trust.accountKeyTrusted
+    && await accountKeyPinnedFor(contactDeviceId, msg.accountKeyJwk, msg.accountKeyLineage);
+  const withProfiles = await verifyProfiles(msg, keyTrusted);
+  await applyIncomingPeerProfiles(contactDeviceId, msg, keyTrusted);
   // 1500: Die Liste wird angenommen wie bisher — ZUSÄTZLICH wird festgehalten,
   // welche Geräte sie BELEGT. Leer heißt „Behauptung": nichts fällt durch, es
   // trägt nur keine Berechtigung (P14/P16, siehe `person-identity.ts`). 1606: den
   // Beweis rechnet der Speicher selbst, siehe oben.
-  return saveContactRoster(contactDeviceId, msg, withProfiles);
+  const saved = await saveContactRoster(contactDeviceId, msg, withProfiles);
+  forgetOutdatedOwnNames(contactDeviceId, msg, withProfiles);
+  return saved;
+}
+
+/** 2943: Ist dieser Konto-Schlüssel der an den Kontakt gebundene (oder sein belegter Nachfolger)? */
+async function accountKeyPinnedFor(
+  contactDeviceId: string,
+  key: JsonWebKey | undefined,
+  lineage: readonly unknown[] | undefined,
+): Promise<boolean> {
+  if (!key) return false;
+  const pinned = loadContacts().find((c) => c.deviceId === contactDeviceId)?.accountKeyJwk;
+  if (!pinned) return false;
+  const pinFp = await accountKeyFingerprint(pinned);
+  const verdict = await judgeAccountKeyAgainstPin(pinFp, key, lineage ?? null);
+  return verdict === "same" || verdict === "successor";
 }
 
 /**
@@ -607,9 +629,13 @@ export async function handleIncomingDeviceRoster(
  * gegenseitig endlos umbenennen. Greift nur, wenn seine Steckbriefe überhaupt
  * gültig signiert waren.
  */
-function forgetOutdatedOwnNames(msg: DeviceRosterMessage, profilesTrusted: boolean): void {
+function forgetOutdatedOwnNames(contactDeviceId: string, msg: DeviceRosterMessage, profilesTrusted: boolean): void {
   if (!profilesTrusted) return;
+  // 2943: nur für Geräte, die diese Liste BELEGT (oder der Absender selbst) —
+  // sonst könnte ein Dritter das Gerät meines Kindes mit einem neueren Stempel
+  // aufführen und meinen Namen dafür fallen lassen.
+  const own = new Set<string>([contactDeviceId, ...getAttestedContactDevices(contactDeviceId).map((d) => d.deviceId)]);
   for (const d of msg.devices) {
-    if (d?.deviceId) dropPeerDeviceNameIfOlder(d.deviceId, d.profileAt);
+    if (d?.deviceId && own.has(d.deviceId)) dropPeerDeviceNameIfOlder(d.deviceId, d.profileAt);
   }
 }

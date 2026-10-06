@@ -106,6 +106,57 @@ export function base64ToBytes(b64: string): Uint8Array {
 
 // ── Absender-Seite: stückweise lesen ────────────────────────────────────────
 
+/**
+ * 2943 (I MED 4): does an announced transfer make sense at all? A whole,
+ * non-negative size and exactly the chunk count that size needs.
+ */
+export function isPlausibleIncoming(size: unknown, totalChunks: unknown): boolean {
+  return (
+    typeof size === "number" && Number.isSafeInteger(size) && size >= 0 &&
+    typeof totalChunks === "number" && Number.isSafeInteger(totalChunks) &&
+    totalChunks === Math.ceil(size / WIRE_CHUNK_RAW)
+  );
+}
+
+/**
+ * 2943 (I MED 4): the largest file this device takes in at all, whatever the
+ * sender announces — a fixed bound, independent of the storage estimate.
+ */
+export const MAX_INCOMING_FILE_BYTES = 4 * 1024 * 1024 * 1024;
+
+/**
+ * 2943 (I MED 4): without a storage estimate (old engine, private mode) only
+ * files up to this size are taken — a larger one is refused (fail closed)
+ * instead of filling the disk blind.
+ */
+export const NO_ESTIMATE_MAX_BYTES = 256 * 1024 * 1024;
+
+/** 2943 (I MED 4): why an incoming transfer was refused (told to the sender). */
+export type IncomingRefusal = "invalid" | "too_large" | "no_storage";
+
+/**
+ * 2943 (I MED 4): `beginIncoming` refused the transfer for good — retrying the
+ * same file cannot help, so the receiver tells the sender (p2p-manager).
+ * Other errors (store not open) stay plain errors: a later attempt may work.
+ */
+export class IncomingRefusedError extends Error {
+  constructor(readonly reason: IncomingRefusal) {
+    super(`incoming transfer refused: ${reason}`);
+    this.name = "IncomingRefusedError";
+  }
+}
+
+/** 2943 (I MED 4): is there room for `bytes` more? `null` when the engine cannot say. */
+async function roomFor(bytes: number): Promise<boolean | null> {
+  try {
+    const est = await navigator.storage?.estimate?.();
+    if (!est || typeof est.quota !== "number" || typeof est.usage !== "number") return null;
+    return est.quota - est.usage >= bytes;
+  } catch {
+    return null;
+  }
+}
+
 /** Wie viele Draht-Stücke eine Datei dieser Größe hat (0 Bytes → 0 Stücke). */
 export function chunkCountForSize(size: number): number {
   return Math.ceil(size / WIRE_CHUNK_RAW);
@@ -244,6 +295,7 @@ function getMeta(db: IDBDatabase, tid: string): Promise<StoredMeta | null> {
     const req = tx.objectStore(META).get(tid);
     req.onsuccess = () => resolve((req.result as StoredMeta) ?? null);
     req.onerror = () => reject(req.error);
+    tx.onabort = () => reject(tx.error ?? new Error("chunk store transaction aborted")); // 2943 (I MED 5)
   });
 }
 
@@ -253,6 +305,7 @@ function putMeta(db: IDBDatabase, meta: StoredMeta): Promise<void> {
     tx.objectStore(META).put(meta);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error("chunk store transaction aborted")); // 2943 (I MED 5)
   });
 }
 
@@ -278,6 +331,7 @@ function getParts(db: IDBDatabase, tid: string, count: number): Promise<Blob[]> 
       cur.continue();
     };
     req.onerror = () => reject(req.error);
+    tx.onabort = () => reject(tx.error ?? new Error("chunk store transaction aborted")); // 2943 (I MED 5)
   });
 }
 
@@ -287,6 +341,7 @@ function putPart(db: IDBDatabase, tid: string, part: number, blob: Blob): Promis
     tx.objectStore(PARTS).put({ tid, part, blob });
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error("chunk store transaction aborted")); // 2943 (I MED 5)
   });
 }
 
@@ -303,6 +358,7 @@ function deleteTransfer(db: IDBDatabase, tid: string): Promise<void> {
     };
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error("chunk store transaction aborted")); // 2943 (I MED 5)
   });
 }
 
@@ -336,6 +392,13 @@ const live = new Map<string, Live>();
  * Arbeitsspeicher und ist mit ihm weg.
  */
 export async function beginIncoming(meta: IncomingMeta): Promise<number> {
+  // 2943 (I MED 4): the sender's numbers are checked before anything is
+  // stored. A count that does not fit the size let extra chunks in, and the
+  // final size check then dropped the whole file silently.
+  if (!isPlausibleIncoming(meta.size, meta.totalChunks)) {
+    throw new IncomingRefusedError("invalid");
+  }
+  if (meta.size > MAX_INCOMING_FILE_BYTES) throw new IncomingRefusedError("too_large");
   const db = await openDb();
   const prev = await getMeta(db, meta.tid);
   const fits =
@@ -348,6 +411,14 @@ export async function beginIncoming(meta: IncomingMeta): Promise<number> {
   if (!fits && prev) await deleteTransfer(db, meta.tid);
 
   const partCount = fits ? prev.partCount : 0;
+  // 2943 (I MED 4): only take what can be stored — the browser says how much
+  // room is left. Without an estimate, a large file is refused (fail closed);
+  // a small one goes on as before.
+  const already = Math.min(partCount * PART_CHUNKS * WIRE_CHUNK_RAW, meta.size);
+  const room = await roomFor(meta.size - already);
+  if (room === false || (room === null && meta.size > NO_ESTIMATE_MAX_BYTES)) {
+    throw new IncomingRefusedError("no_storage");
+  }
   const stored: StoredMeta = { ...meta, partCount, updatedAt: Date.now() };
   await putMeta(db, stored);
 
@@ -386,7 +457,10 @@ function flushPart(l: Live): Promise<void> {
   const snapshot = l.meta;
   const write = () => writePart(snapshot, part, blob);
   const run = l.tail.then(write, write);
-  l.tail = run.catch(() => {});
+  // 2943 (I LOW 7): a part that did not land leaves `partCount` one ahead of
+  // the disk — every later part would sit at the wrong number. Broken instead;
+  // the next attempt resumes from the last part that really is there.
+  l.tail = run.catch(() => { l.broken = true; });
   return run;
 }
 
@@ -401,6 +475,12 @@ function flushPart(l: Live): Promise<void> {
 export async function appendIncomingChunk(tid: string, idx: number, bytes: Uint8Array): Promise<boolean> {
   const l = live.get(tid);
   if (!l || l.broken) return false;
+  // 2943 (I MED 4): an index outside the announced count, or a chunk of the
+  // wrong length, is not part of this file — the transfer is broken, not
+  // silently longer than announced.
+  if (!Number.isInteger(idx) || idx < 0 || idx >= l.meta.totalChunks) { l.broken = true; return false; }
+  const expectedLen = Math.min(WIRE_CHUNK_RAW, l.meta.size - idx * WIRE_CHUNK_RAW);
+  if (bytes.length !== expectedLen) { l.broken = true; return false; }
   if (idx < l.nextIdx) return true; // Doppel — schon verarbeitet
   if (idx > l.nextIdx) {
     if (l.waiting.size >= REORDER_WINDOW) { l.broken = true; return false; }
@@ -599,6 +679,7 @@ export async function evictColdestIncomingParts(toFree: number): Promise<number>
           tx.objectStore(PARTS).delete([meta.tid, part]);
           tx.oncomplete = () => resolve();
           tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error ?? new Error("chunk store transaction aborted")); // 2943 (I MED 5)
         });
       } catch {
         break; // dieser Topf klemmt — nächste Übertragung

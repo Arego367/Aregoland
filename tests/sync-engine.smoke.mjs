@@ -176,6 +176,16 @@ expect("Gleichstand → Bestand bleibt", read().find((i) => i.id === "a").text, 
   expect("jünger als die Lösch-Notiz → kommt zurück", read().find((i) => i.id === "c")?.text, "neu angelegt");
 }
 
+// ── 4b) 2943: fremde Löschung gegen JÜNGERE lokale Änderung ──────────────────
+{
+  lokalSpeichern(item("d", new Date(now - 1 * DAY).toISOString(), "lokal jünger"));
+  await applySyncState(state({}, { removes: { [POT]: [{ id: "d", at: now - 2 * DAY }] } }), "peer");
+  expect("2943: ältere fremde Löschung schluckt die jüngere lokale Änderung nicht",
+    read().find((i) => i.id === "d")?.text, "lokal jünger");
+  await applySyncState(state({}, { removes: { [POT]: [{ id: "d", at: now } ] } }), "peer");
+  expect("2943: jüngere fremde Löschung entfernt den Eintrag", read().some((i) => i.id === "d"), false);
+}
+
 // ── 5) Prüf-Haken `accept` verwirft fail-closed ──────────────────────────────
 {
   acceptAll = false;

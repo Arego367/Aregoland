@@ -107,8 +107,11 @@ const seit = () => { const n = chatPakete().length; return () => chatPakete().sl
 
 initChatMirrorSync();
 
+// 2943 (I LOW 8): `saveHistory` dates a message new to the store (`storedAt`).
+// The fixtures carry one already, so the quota arithmetic below measures the
+// same bytes that get written.
 const msg = (id, over = {}) => ({
-  id, text: "hallo", sender: "me", timestamp: "12:00", status: "sent", type: "text", ...over,
+  id, text: "hallo", sender: "me", timestamp: "12:00", storedAt: 1_700_000_000_000, status: "sent", type: "text", ...over,
 });
 
 const GRUPPE = "group-abc123";

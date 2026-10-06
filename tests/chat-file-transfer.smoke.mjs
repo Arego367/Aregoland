@@ -223,8 +223,61 @@ for (let i = 0; i < PART_CHUNKS; i++) {
   await appendIncomingChunk("t3", i, base64ToBytes(await readChunkBase64(sourceBlob, i)));
 }
 __resetLiveTransfers();
-const foreign = await beginIncoming({ ...meta, tid: "t3", size: SIZE + 1000, totalChunks: totalChunks + 1 });
+// 2943 (I MED 4): die fremde Ankündigung muss in sich stimmig sein (Größe
+// passt zur Stückzahl) — sonst wird sie schon vorher abgewiesen (unten).
+const foreign = await beginIncoming({ ...meta, tid: "t3", size: SIZE + 1000, totalChunks: chunkCountForSize(SIZE + 1000) });
 ok("andere Datei unter gleicher Id fängt frisch an", foreign === 0);
+
+// 2943 (I MED 4): Größe und Stückzahl, die nicht zusammenpassen, werden
+// abgewiesen, bevor irgendetwas abgelegt wird.
+__resetLiveTransfers();
+stores.clear();
+let implausibleRefused = false;
+try {
+  await beginIncoming({ ...meta, tid: "t3x", size: SIZE + 1000, totalChunks: chunkCountForSize(SIZE + 1000) + 1 });
+} catch { implausibleRefused = true; }
+ok("unstimmige Ankündigung (Stückzahl passt nicht zur Größe) wird abgewiesen", implausibleRefused);
+let implausibleAccepted = false;
+try {
+  await appendIncomingChunk("t3x", 0, base64ToBytes(await readChunkBase64(sourceBlob, 0)));
+  implausibleAccepted = !!(await finishIncoming("t3x"));
+} catch { /* nicht angemeldet — gut so */ }
+ok("und für die abgewiesene Übertragung wird nichts angenommen", !implausibleAccepted);
+
+// 2943 (I MED 4): feste Obergrenze und Speicher-Schätzung. Abgewiesen wird
+// mit einem eigenen Fehler (`IncomingRefusedError`), den p2p-manager dem
+// Absender meldet — ein Speicher-Fehler bleibt ein gewöhnlicher Fehler.
+{
+  const { MAX_INCOMING_FILE_BYTES, NO_ESTIMATE_MAX_BYTES, IncomingRefusedError } = store;
+  const refusal = async (m) => {
+    try { await beginIncoming(m); return "taken"; } catch (e) { return e instanceof IncomingRefusedError ? e.reason : "other"; }
+  };
+  const big = (tid, size) => ({ tid, fileName: "x.bin", fileMime: "", size, totalChunks: chunkCountForSize(size) });
+  __resetLiveTransfers();
+  stores.clear();
+  ok("über der festen Obergrenze: abgewiesen (too_large)", (await refusal(big("cap1", MAX_INCOMING_FILE_BYTES + 1))) === "too_large");
+  ok("unstimmige Ankündigung: abgewiesen (invalid)",
+    (await refusal({ ...big("cap2", 50_000), totalChunks: chunkCountForSize(50_000) + 3 })) === "invalid");
+  const navBefore = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const setEstimate = (estimate) => Object.defineProperty(globalThis, "navigator", {
+    value: { storage: estimate ? { estimate } : undefined }, configurable: true,
+  });
+  try {
+    setEstimate(undefined);
+    ok("ohne Schätzung: große Datei wird abgewiesen (fail closed, no_storage)",
+      (await refusal(big("cap3", NO_ESTIMATE_MAX_BYTES + WIRE_CHUNK_RAW))) === "no_storage");
+    ok("ohne Schätzung: kleine Datei geht weiter", (await refusal(big("cap4", 50_000))) === "taken");
+    setEstimate(async () => ({ quota: 10_000_000, usage: 9_990_000 }));
+    ok("Schätzung sagt zu wenig Platz: abgewiesen (no_storage)", (await refusal(big("cap5", 50_000))) === "no_storage");
+    setEstimate(async () => ({ quota: 100 * 1024 ** 3, usage: 0 }));
+    ok("Schätzung sagt genug Platz: auch eine große Datei geht", (await refusal(big("cap6", NO_ESTIMATE_MAX_BYTES + WIRE_CHUNK_RAW))) === "taken");
+  } finally {
+    if (navBefore) Object.defineProperty(globalThis, "navigator", navBefore);
+    else delete globalThis.navigator;
+  }
+  __resetLiveTransfers();
+  stores.clear();
+}
 
 // ── 5) Reihenfolge: vorgezogene Stücke werden eingeordnet ───────────────────
 

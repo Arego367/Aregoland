@@ -1,6 +1,6 @@
 /**
  * Ein weiteres Gerät eines Kindes unter 12 — gehalten bis zum Ja des Verwalters
- * (1951b, Card „2 Account Module.md" 2.7.10, Regel `Rules/FSK-Levels.md`
+ * (1951b, Card „2 Account Module.md" 2.7.10, Regel in the former catalogue text (removed in 2608bz)
  * „An additional device is held until the guardian says yes").
  *
  * Drei Seiten, eine Datei:
@@ -75,7 +75,7 @@ export function accountGuardianNames(): string[] {
  * Wie {@link accountGuardianNames}, aber für den Hinweis an das neue Gerät: der
  * geht hinaus, also die Sende-Fassung — nie mein Spitzname für den Verwalter.
  */
-export function accountGuardianShareableNames(): ShareableName[] {
+function accountGuardianShareableNames(): ShareableName[] {
   const guardians = getVerwalter();
   return [...new Set(
     guardians
@@ -343,7 +343,22 @@ export async function refreshOwnDeviceHold(): Promise<DeviceHoldStatus | null> {
  * Fragen beim Neuzeichnen, und ein schon gekoppeltes Gerät, das der Verwalter
  * eben freigegeben hat, holt seinen Vertrauensstatus aus `/whoami`.
  */
+/** 2943 C12: a wire nudge flood must not become a request flood. */
+const HOLD_NUDGE_MIN_GAP_MS = 3_000;
+let lastHoldNudgeAt = 0;
+let trailingHoldNudge: ReturnType<typeof setTimeout> | null = null;
+
 export function onDeviceHoldChanged(): void {
+  const now = Date.now();
+  if (now - lastHoldNudgeAt < HOLD_NUDGE_MIN_GAP_MS) {
+    // One trailing run catches a real second change inside the gap.
+    if (!trailingHoldNudge) {
+      trailingHoldNudge = setTimeout(() => { trailingHoldNudge = null; onDeviceHoldChanged(); },
+        HOLD_NUDGE_MIN_GAP_MS - (now - lastHoldNudgeAt));
+    }
+    return;
+  }
+  lastHoldNudgeAt = now;
   window.dispatchEvent(new Event(DEVICE_HOLD_CHANGED_EVENT));
   void refreshOwnDeviceHold();
   const self = loadIdentity();

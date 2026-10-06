@@ -25,6 +25,7 @@
  */
 
 import { verifyAccountKeyCertificate, verifyAccountKeyChain } from "@/app/lib/account-key-cert";
+import { readLocal } from "@/app/lib/local-store";
 import {
   absorbAccountKeySuccessions,
   accountKeyFingerprint,
@@ -43,7 +44,7 @@ const CONTACTS_STORE_KEY = "aregoland_contacts";
 /** Der gebundene Konto-Schlüssel des Kontakts unter dieser Kennung — oder null. */
 function boundAccountKeyOf(contactDeviceId: string): JsonWebKey | null {
   try {
-    const all = JSON.parse(localStorage.getItem(CONTACTS_STORE_KEY) ?? "[]");
+    const all = JSON.parse(readLocal(CONTACTS_STORE_KEY) ?? "[]");
     if (!Array.isArray(all)) return null;
     const c = all.find((x: { deviceId?: unknown }) => x?.deviceId === contactDeviceId);
     return c?.accountKeyJwk && typeof c.accountKeyCert === "string" && c.accountKeyCert ? c.accountKeyJwk : null;

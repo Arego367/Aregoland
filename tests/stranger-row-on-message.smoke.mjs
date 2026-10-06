@@ -8,6 +8,9 @@
 //   M2  a child under 12: the message goes to the guardians
 //       (routeStrangerForChildLock) and NO row appears
 //   M3  unknown policy „block": no row
+//   M4  2943cc: the row carries the name his handshake brought (or a known
+//       one) — never the „Unbekannt" placeholder frozen in; without any name
+//       it stays empty and the list resolves it
 //
 // DRIVEN: the real `manager.onMessage` handler is cut out of
 // use-p2p-handlers.ts and run with the stores it needs; everything after the
@@ -31,7 +34,7 @@ const ROOM = [ME, B].sort().join(":");
 const handler = cut("src/app/hooks/use-p2p-handlers.ts", { callArg: "manager.onMessage" });
 ok(!!handler.node, "stage: onMessage handler is cut out");
 
-function run({ policy, screened }) {
+function run({ policy, screened, handshakeName = "Prüf-B" }) {
   let chats = [];
   const routed = [];
   const scope = {
@@ -41,7 +44,9 @@ function run({ policy, screened }) {
     savePersistedChat: (c) => { chats = [...chats.filter((x) => x.id !== c.id), c]; return true; },
     getPeerIdFromRoomId: (room, me) => room.split(":").find((p) => p !== me),
     routeStrangerForChildLock: (a) => { routed.push(a.senderId); return screened; },
-    resolveShareableSenderName: () => "Prüf-B",
+    resolveShareableSenderName: () => "Unbekannt",
+    resolveKnownShareableName: () => null,
+    coMemberHandshakeNames: new Map(handshakeName ? [[B, handshakeName]] : []),
     loadUnknownPolicy: () => policy,
     clockStamp: () => "12:00",
     neverFiled: (why) => ({ filed: "never", why }),
@@ -69,6 +74,14 @@ function run({ policy, screened }) {
 {
   const { chats } = await run({ policy: "block", screened: false });
   ok(!chats.some((c) => c.id === B), "M3 policy „block“: no row");
+}
+{
+  const { chats } = await run({ policy: "allow", screened: false });
+  ok(chats.find((c) => c.id === B)?.name === "Prüf-B", "M4 the row carries the name from his handshake (2943cc)");
+}
+{
+  const { chats } = await run({ policy: "allow", screened: false, handshakeName: null });
+  ok(chats.find((c) => c.id === B)?.name === "", "M4 … without any name it stays empty, never „Unbekannt“ frozen in");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

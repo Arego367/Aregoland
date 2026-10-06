@@ -27,7 +27,8 @@ import type { CloudBackupCategoryId } from "@/app/lib/cloud-backup-scope";
 import { makePreviewFromDataUrl, makePreview, dataUrlToBlob, shouldMakePreview } from "@/app/lib/media-preview";
 import { mayReplaceOriginalWithPreview } from "@/app/lib/media-reduce-consent";
 import { bytesToBase64 } from "@/app/lib/file-chunk-store";
-import { writeLocal, writeLocalBackground, localKey, movedLocalKey, localStorageKeys } from "@/app/lib/local-store";
+import { sealText, openText, sealBlob, openBlob, isSealedBytes, type SealedBytes } from "@/app/lib/media-at-rest";
+import { writeLocal, writeLocalBackground, localKey, movedLocalKey, localStorageKeys, readLocal } from "@/app/lib/local-store";
 
 /**
  * Ab welcher Größe ein Medium roh als Blob liegt statt als DataURL.
@@ -119,6 +120,133 @@ function categoryForOrigin(origin: ChatMediaOrigin): CloudBackupCategoryId {
   return origin === "direct" ? "chatMedia" : "spaceChatMedia";
 }
 
+// ── At rest: sealed, not plaintext (2943 I) ─────────────────────────────────
+//
+// What lies in the store is a {@link StoredChatMedia}: `id`, `kind`, `origin`
+// and `storedAt` stay readable (they ARE the index — the backup engine lists
+// media by key cursor without opening a single record), everything that is
+// the medium itself (DataURL, preview, MIME, raw bytes) is sealed with the
+// device's non-extractable at-rest key (`media-at-rest.ts`). Every reader goes
+// through {@link getChatMedia}, which opens it — so backup, export, retrieval
+// and display get plaintext exactly as before.
+//
+// Records written before 2943 are plaintext; they are read as they are and
+// re-written sealed in the background on first read ({@link resealLegacy}).
+
+/** Sealed part of a stored record. */
+interface SealedChatMedia {
+  v: 1;
+  /** JSON `{ dataUrl, mime, preview }`. */
+  head: SealedBytes;
+  /** Raw bytes of a large medium, segment-sealed (`sealBlob`). */
+  blob?: Blob;
+  /** Plaintext size as {@link sumChatMediaBytes} counts it — without opening. */
+  bytes: number;
+}
+
+/** A record as it lies in IndexedDB: sealed (`sealed` set) or legacy plaintext. */
+type StoredChatMedia =
+  Pick<ChatMedia, "id" | "kind" | "origin" | "storedAt">
+  & Partial<Omit<ChatMedia, "id" | "kind" | "origin" | "storedAt">>
+  & { sealed?: SealedChatMedia };
+
+const aadOf = (id: string, part: "head" | "blob") => `aregoland-chat-media|${id}|${part}`;
+
+function plainBytesOf(m: Pick<ChatMedia, "blob" | "dataUrl">): number {
+  return m.blob ? m.blob.size : new Blob([m.dataUrl ?? ""]).size;
+}
+
+async function sealChatMedia(m: ChatMedia): Promise<StoredChatMedia> {
+  const head = await sealText(
+    JSON.stringify({ dataUrl: m.dataUrl, mime: m.mime, preview: m.preview }),
+    aadOf(m.id, "head"),
+  );
+  const sealed: SealedChatMedia = { v: 1, head, bytes: plainBytesOf(m) };
+  if (m.blob) sealed.blob = await sealBlob(m.blob, aadOf(m.id, "blob"));
+  return { id: m.id, kind: m.kind, origin: m.origin, storedAt: m.storedAt, sealed };
+}
+
+/**
+ * Open a stored record. `null` when it cannot be opened (at-rest key lost,
+ * record tampered with): that reads as "not here", and the retrieval path
+ * fetches the medium again — never a half-open medium.
+ */
+async function openChatMedia(r: StoredChatMedia): Promise<ChatMedia | null> {
+  if (!r.sealed) {
+    // Legacy plaintext record.
+    return { ...r, dataUrl: r.dataUrl ?? "" } as ChatMedia;
+  }
+  try {
+    if (!isSealedBytes(r.sealed.head)) return null;
+    const head = JSON.parse(await openText(r.sealed.head, aadOf(r.id, "head"))) as {
+      dataUrl?: string; mime?: string; preview?: string;
+    };
+    const out: ChatMedia = {
+      id: r.id, kind: r.kind, origin: r.origin, storedAt: r.storedAt,
+      dataUrl: head.dataUrl ?? "",
+    };
+    if (head.mime !== undefined) out.mime = head.mime;
+    if (head.preview !== undefined) out.preview = head.preview;
+    if (r.sealed.blob) {
+      out.blob = await openBlob(r.sealed.blob, aadOf(r.id, "blob"), head.mime || "application/octet-stream");
+    }
+    return out;
+  } catch (err) {
+    console.warn("[chat-media] sealed record could not be opened", r.id, err);
+    return null;
+  }
+}
+
+/**
+ * Opened large media, by id: opening a blob means decrypting all of it, and
+ * the display asks for the same medium again and again. Cleared on every put
+ * and delete of that id in this tab.
+ */
+const openedBlobMedia = new Map<string, ChatMedia>();
+
+/** Ids whose legacy record is being re-sealed right now. */
+const resealing = new Set<string>();
+
+/**
+ * Re-write a legacy plaintext record sealed — compare-and-swap: only if the
+ * record still is EXACTLY the plaintext that was read. A put in between (a
+ * reduction to the preview, a re-store) wins; this never writes old content
+ * over a newer one.
+ */
+async function resealLegacy(legacy: ChatMedia): Promise<void> {
+  if (resealing.has(legacy.id)) return;
+  resealing.add(legacy.id);
+  try {
+    const sealed = await sealChatMedia(legacy);
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, "readwrite");
+      const os = tx.objectStore(STORE);
+      const req = os.get(legacy.id);
+      req.onsuccess = () => {
+        const cur = req.result as StoredChatMedia | undefined;
+        if (
+          cur && !cur.sealed
+          && (cur.dataUrl ?? "") === legacy.dataUrl
+          && cur.preview === legacy.preview
+          && cur.mime === legacy.mime
+          && (cur.blob?.size ?? -1) === (legacy.blob?.size ?? -1)
+        ) {
+          os.put(sealed);
+        }
+      };
+      req.onerror = () => reject(req.error);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error("transaction aborted"));
+    });
+  } catch {
+    // Best effort: the next read tries again.
+  } finally {
+    resealing.delete(legacy.id);
+  }
+}
+
 let dbPromise: Promise<IDBDatabase> | null = null;
 
 function openDb(): Promise<IDBDatabase> {
@@ -199,10 +327,13 @@ function notifyHolding(id: string, held: boolean): void {
 
 /** Legt ein Medium ab (idempotent — gleiche Id überschreibt sich selbst). */
 export async function putChatMedia(media: ChatMedia): Promise<void> {
+  // Sealed BEFORE the transaction: an `await` inside it would let it commit.
+  const stored = await sealChatMedia(media);
+  openedBlobMedia.delete(media.id);
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).put(media);
+    tx.objectStore(STORE).put(stored);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
     // 2912w: Ein Abbruch beim Festschreiben (Speicher voll, Tab zu) meldet sich
@@ -219,7 +350,7 @@ export async function putChatMedia(media: ChatMedia): Promise<void> {
  * `mime` wird mitgeführt, weil rohe Bytes — anders als eine DataURL — nicht
  * sagen, was sie sind.
  */
-export async function putChatMediaBlob(args: {
+async function putChatMediaBlob(args: {
   id: string;
   kind: ChatMediaKind;
   origin: ChatMediaOrigin;
@@ -253,15 +384,27 @@ export async function getChatMediaBlob(id: string): Promise<Blob | null> {
   return info?.blob ?? null;
 }
 
-/** Holt ein Medium oder `null`. */
+/**
+ * Holt ein Medium oder `null` — immer im Klartext (2943: geöffnet aus dem
+ * versiegelten Datensatz). Jeder Leser geht hier durch.
+ */
 export async function getChatMedia(id: string): Promise<ChatMedia | null> {
+  const cached = openedBlobMedia.get(id);
+  if (cached) return cached;
   const db = await openDb();
-  return new Promise((resolve, reject) => {
+  const stored = await new Promise<StoredChatMedia | null>((resolve, reject) => {
     const tx = db.transaction(STORE, "readonly");
+    tx.onabort = () => reject(tx.error ?? new Error("transaction aborted")); // 2943: an aborted read never fired req.onerror — the caller hung
     const req = tx.objectStore(STORE).get(id);
-    req.onsuccess = () => resolve((req.result as ChatMedia) ?? null);
+    req.onsuccess = () => resolve((req.result as StoredChatMedia | undefined) ?? null);
     req.onerror = () => reject(req.error);
   });
+  if (!stored) return null;
+  const media = await openChatMedia(stored);
+  if (!media) return null;
+  if (!stored.sealed && (media.blob || media.dataUrl || media.preview)) void resealLegacy(media);
+  if (stored.sealed && media.blob) openedBlobMedia.set(id, media);
+  return media;
 }
 
 /**
@@ -294,7 +437,7 @@ function releaseObjectUrl(id: string): void {
  * beim großen (blob-gestützten). Beide passen gleichermaßen in ein `<img src>`
  * oder einen Download-Verweis.
  */
-export async function getChatMediaUrl(id: string): Promise<string | null> {
+async function getChatMediaUrl(id: string): Promise<string | null> {
   const media = await getChatMedia(id);
   if (media?.blob) return urlForBlob(id, media.blob);
   // `|| null`, nicht `?? null`: ein aufs Spiegelbild reduziertes Medium trägt
@@ -309,6 +452,7 @@ export async function hasChatMedia(id: string): Promise<boolean> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, "readonly");
+    tx.onabort = () => reject(tx.error ?? new Error("transaction aborted")); // 2943: as getChatMedia
     const req = tx.objectStore(STORE).getKey(id);
     req.onsuccess = () => resolve(req.result !== undefined);
     req.onerror = () => reject(req.error);
@@ -334,6 +478,7 @@ export async function listChatMediaMeta(origin: ChatMediaOrigin): Promise<ChatMe
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, "readonly");
+    tx.onabort = () => reject(tx.error ?? new Error("transaction aborted")); // 2943: as getChatMedia
     // Nur der Bereich dieser Herkunft: von [origin] bis [origin, …] — die
     // offenen Enden decken jede Art und jeden Zeitstempel darunter ab.
     const range = IDBKeyRange.bound([origin], [origin, []], false, false);
@@ -368,17 +513,20 @@ export async function sumChatMediaBytes(origin: ChatMediaOrigin): Promise<number
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, "readonly");
+    tx.onabort = () => reject(tx.error ?? new Error("transaction aborted")); // 2943: as getChatMedia
     const range = IDBKeyRange.bound([origin], [origin, []], false, false);
     const req = tx.objectStore(STORE).index("originKindStoredAt").openCursor(range);
     let total = 0;
     req.onsuccess = () => {
       const cur = req.result;
       if (!cur) { resolve(total); return; }
-      const m = cur.value as ChatMedia;
-      // Ein blob-gestütztes Medium trägt seine Größe direkt; nur die DataURL
-      // muss dafür als UTF-8 vermessen werden (dasselbe Maß wie beim
-      // localStorage-Vergleich in `CloudSettingsTab`).
-      total += m.blob ? m.blob.size : new Blob([m.dataUrl]).size;
+      const m = cur.value as StoredChatMedia;
+      // Versiegelt (2943): die Klartext-Größe steht offen daneben — gezählt
+      // wird ohne zu entschlüsseln. Alt-Datensatz: ein blob-gestütztes Medium
+      // trägt seine Größe direkt; nur die DataURL muss dafür als UTF-8
+      // vermessen werden (dasselbe Maß wie beim localStorage-Vergleich in
+      // `CloudSettingsTab`).
+      total += m.sealed ? m.sealed.bytes : plainBytesOf({ blob: m.blob, dataUrl: m.dataUrl ?? "" });
       cur.continue();
     };
     req.onerror = () => reject(req.error);
@@ -734,21 +882,34 @@ const MIGRATION_KEY = localKey("aregoland_chat_media_migrated", {
  * beim nächsten Lauf erneut versucht — die Marke fällt dann nicht.
  */
 export async function migrateInlineChatMedia(): Promise<void> {
-  if (localStorage.getItem(MIGRATION_KEY)) return;
+  if (readLocal(MIGRATION_KEY)) return;
   let complete = true;
 
   // 1:1-/Gruppen-Verläufe: ein localStorage-Schlüssel je Raum.
   for (const key of localStorageKeys()) {
     if (!key.startsWith("aregoland_msg_")) continue;
     try {
-      const msgs = JSON.parse(localStorage.getItem(key) ?? "[]") as MediaCarrier[];
+      const msgs = JSON.parse(readLocal(key) ?? "[]") as MediaCarrier[];
       if (!Array.isArray(msgs) || !msgs.some((m) => m?.fileData)) continue;
-      const next: MediaCarrier[] = [];
+      const movedById = new Map<string, MediaCarrier>();
       for (const m of msgs) {
+        if (!m?.fileData) continue;
         const moved = await externalizeMedia(m, "direct");
-        if (moved.fileData) complete = false; // Ablegen scheiterte — nächster Lauf
-        next.push(moved);
+        if (moved.fileData) { complete = false; continue; } // Ablegen scheiterte — nächster Lauf
+        const id = (m as { id?: unknown }).id;
+        // Without an id it cannot be matched again — it stays inline (the
+        // stored copy is swept as an orphan); retrying would only copy again.
+        if (typeof id === "string") movedById.set(id, moved);
       }
+      // 2943 (I LOW 7): the awaits above are a window in which new messages
+      // land in this very history. Writing the snapshot back would drop them —
+      // so the moved ones are laid onto the CURRENT history by id.
+      const fresh = JSON.parse(readLocal(key) ?? "[]") as MediaCarrier[];
+      if (!Array.isArray(fresh)) continue;
+      const next: MediaCarrier[] = fresh.map((m) => {
+        const id = (m as { id?: unknown })?.id;
+        return m?.fileData && typeof id === "string" && movedById.has(id) ? movedById.get(id)! : m;
+      });
       // 1445: Nicht abgelegt heißt nicht umgezogen — sonst fiele die Marke,
       // und der Umzug liefe nie wieder an.
       // Ein Umzug der BYTES, der Schlüssel bleibt, wie er ist (1685): ob ein
@@ -762,7 +923,7 @@ export async function migrateInlineChatMedia(): Promise<void> {
 
   // Haus-Chats: alle Kanäle liegen unter EINEM Schlüssel.
   try {
-    const raw = localStorage.getItem("aregoland_space_chats");
+    const raw = readLocal("aregoland_space_chats");
     if (raw) {
       const all = JSON.parse(raw) as Record<string, MediaCarrier[]>;
       let touched = false;
@@ -872,11 +1033,11 @@ function collectReferencedMediaIds(): ReferenceScan {
   for (const key of localStorageKeys()) {
     if (!key.startsWith("aregoland_msg_")) continue;
     hasDirectSource = true;
-    take(JSON.parse(localStorage.getItem(key) ?? "[]"));
+    take(JSON.parse(readLocal(key) ?? "[]"));
   }
 
   for (const key of ["aregoland_space_chats", "aregoland_space_chat_pending_decrypt"]) {
-    const raw = localStorage.getItem(key);
+    const raw = readLocal(key);
     if (!raw) continue;
     // Nur der echte Verlauf zählt als Quelle — der Warte-Puffer daneben nicht.
     if (key === "aregoland_space_chats") hasSpaceSource = true;
@@ -919,12 +1080,18 @@ function collectReferencedMediaIds(): ReferenceScan {
  */
 export async function sweepOrphanedChatMedia(): Promise<void> {
   const now = Date.now();
-  const last = Date.parse(localStorage.getItem(SWEEP_KEY) ?? "");
+  const last = Date.parse(readLocal(SWEEP_KEY) ?? "");
   if (Number.isFinite(last) && now - last < SWEEP_INTERVAL_MS) return;
 
   // Wirft bei einem unlesbaren Verlauf — dann wird lieber gar nicht geräumt.
   const scan = collectReferencedMediaIds();
-  const seen = JSON.parse(localStorage.getItem(ORPHAN_KEY) ?? "{}") as Record<string, number>;
+  // 2943 (I LOW 7): a broken marker must not stop the sweep for good — losing
+  // it only restarts the grace period (the safe direction).
+  let seen: Record<string, number> = {};
+  try {
+    const parsed = JSON.parse(readLocal(ORPHAN_KEY) ?? "{}");
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) seen = parsed as Record<string, number>;
+  } catch { seen = {}; }
   const next: Record<string, number> = {};
   const doomed: string[] = [];
 
@@ -963,7 +1130,7 @@ export async function deleteChatMedia(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   // Erst die Objekt-Adressen freigeben: sonst hielte jede noch offene Adresse
   // ihren Blob am Leben, obwohl das Medium weg ist.
-  for (const id of ids) releaseObjectUrl(id);
+  for (const id of ids) { releaseObjectUrl(id); openedBlobMedia.delete(id); }
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");

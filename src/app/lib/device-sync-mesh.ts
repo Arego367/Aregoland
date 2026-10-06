@@ -74,6 +74,16 @@ const MAX_CHUNKS = 4_000;
 // Höchstens so viele unfertige Frames gleichzeitig pro Leitung zwischenpuffern —
 // bricht ein Transfer ab, wird der älteste verworfen (Speicher-Schutz).
 const MAX_INFLIGHT_FRAMES = 32;
+// 2943: pause between two pieces of a split frame on the relay path (no
+// DataChannel buffer to wait on there).
+const RELAY_CHUNK_GAP_MS = 25;
+// 2943: a frame of more pieces than this (≈ 3 MB) is paced slower on the relay.
+const RELAY_LONG_FRAME_CHUNKS = 64;
+const RELAY_CHUNK_GAP_LONG_MS = 60;
+// 2943: an unfinished frame that got no new piece for this long is dropped (a
+// transfer cut off mid-way — e.g. by teardownPeer while relay pieces still
+// trickle in — would otherwise hold its pieces until 32 newer frames push it out).
+const CHUNK_STALE_MS = 60_000;
 
 /** Stück eines gestückelten Frames. `__dsc` = Frame-ID, `i` = Index, `n` = Anzahl. */
 interface ChunkFrame {
@@ -113,7 +123,7 @@ interface PeerLink {
   /** Trickle-ICE-Puffer (vor setRemoteDescription eingetroffene Kandidaten). */
   pendingIce?: RTCIceCandidateInit[];
   /** Reassembly-Puffer für gestückelte Frames (Frame-ID → Teile). */
-  chunkBuf?: Map<string, { parts: (string | undefined)[]; got: number; n: number }>;
+  chunkBuf?: Map<string, { parts: (string | undefined)[]; got: number; n: number; at: number }>;
 }
 
 export interface DeviceSyncMeshCallbacks {
@@ -168,26 +178,35 @@ export class DeviceSyncMesh {
     return n;
   }
 
+  /**
+   * 2943: reachable = a frame sent now would actually leave. 'relay' only
+   * carries while the peer is present in the pair room (emitFrame drops it
+   * otherwise) — counting a relay link without presence burned the initial-
+   * snapshot ask budget on frames that never went out.
+   */
+  private linkReachable(link: PeerLink): boolean {
+    if (link.state === "connected") return true;
+    return link.state === "relay" && link.peerPresent;
+  }
+
   /** Anzahl Peers, die direkt ODER über den Notweg gerade erreichbar sind. */
   reachablePeerCount(): number {
     let n = 0;
-    for (const link of this.links.values())
-      if (link.state === "connected" || link.state === "relay") n++;
+    for (const link of this.links.values()) if (this.linkReachable(link)) n++;
     return n;
   }
 
   /** IDs aller gerade erreichbaren Peers (direkter Kanal ODER Notweg) — 607g. */
   reachablePeerIds(): string[] {
     const ids: string[] = [];
-    for (const [peerId, link] of this.links)
-      if (link.state === "connected" || link.state === "relay") ids.push(peerId);
+    for (const [peerId, link] of this.links) if (this.linkReachable(link)) ids.push(peerId);
     return ids;
   }
 
   /** Ist ein bestimmtes Peer-Gerät gerade erreichbar (direkter Kanal ODER Notweg)? */
   isReachable(peerId: string): boolean {
     const link = this.links.get(peerId);
-    return !!link && (link.state === "connected" || link.state === "relay");
+    return !!link && this.linkReachable(link);
   }
 
   /** Steht ein DIREKTER offener DataChannel zu einem Peer (für Byte-Backpressure)? */
@@ -220,7 +239,7 @@ export class DeviceSyncMesh {
       }
     }
     // Neue Geräte verbinden. Den Link-Platz SYNCHRON reservieren (vor jedem await),
-    // sonst kann ein gleichzeitiger setPeers-Aufruf (rememberDevice + seedKnownDevices
+    // sonst kann ein gleichzeitiger setPeers-Aufruf (Seed + Lifecycle-Neustart
     // beim Start) denselben Peer doppelt anlegen → zwei WS in denselben Paar-Raum →
     // Server-Limit 2 → der echte Peer wird mit „Room full" abgewiesen.
     const toBoot: PeerLink[] = [];
@@ -254,14 +273,18 @@ export class DeviceSyncMesh {
    * ist (Notweg) — über den Paar-Raum-Relay. Offline-Peers werden übersprungen
    * (die Outbox hält das Ereignis lokal).
    */
-  broadcast(raw: string): void {
-    for (const link of this.links.values()) this.sendOnLink(link, raw);
+  broadcast(raw: string): string[] {
+    // 2943: returns the peers the frame actually left for (device-sync keeps
+    // its outbox drain from sending the same entry to them again at once).
+    const reached: string[] = [];
+    for (const link of this.links.values()) if (this.sendOnLink(link, raw)) reached.push(link.peerId);
+    return reached;
   }
 
   /** Einen Frame gezielt an EIN Gerät schicken (z.B. Snapshot-Antwort / Ack). */
-  sendTo(peerId: string, raw: string): void {
+  sendTo(peerId: string, raw: string): boolean {
     const link = this.links.get(peerId);
-    if (link) this.sendOnLink(link, raw);
+    return link ? this.sendOnLink(link, raw) : false;
   }
 
   /** Tote/eingefrorene gemeinsame Leitung sofort proben/neu aufbauen (App-
@@ -283,25 +306,40 @@ export class DeviceSyncMesh {
   // ── Transport-Auswahl ──────────────────────────────────────────────────────
 
   /** Einen (schon verschlüsselten) Frame senden — bei Überlänge gestückelt. */
-  private sendOnLink(link: PeerLink, raw: string): void {
-    if (raw.length <= CHUNK_SIZE) {
-      this.emitFrame(link, raw);
-      return;
-    }
+  private sendOnLink(link: PeerLink, raw: string): boolean {
+    if (raw.length <= CHUNK_SIZE) return this.emitFrame(link, raw);
+    if (!this.hasDirectChannel(link.peerId) && !this.linkReachable(link)) return false;
     // Großer Frame (Snapshot): stückeln und mit Backpressure rausschieben, damit
     // der DataChannel-Sendepuffer nicht überläuft (fire-and-forget wie der Aufrufer).
     const id = crypto.randomUUID();
     const total = Math.ceil(raw.length / CHUNK_SIZE);
     void this.sendChunks(link, id, raw, total);
+    return true;
   }
 
   private async sendChunks(link: PeerLink, id: string, raw: string, total: number): Promise<void> {
     for (let i = 0; i < total; i++) {
       if (link.destroyed) return;
       await this.waitForChannelDrain(link);
+      // 2943: the link went away mid-transfer — the rest would be dropped in
+      // emitFrame anyway; the receiver discards the half frame, the sender's
+      // next meeting resends.
+      if (!this.hasDirectChannel(link.peerId) && !this.linkReachable(link)) return;
       const d = raw.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
       const frame: ChunkFrame = { __dsc: id, i, n: total, d };
-      this.emitFrame(link, JSON.stringify(frame));
+      // 2943: a piece that did not leave ends the transfer — the receiver would
+      // drop the half frame anyway, and pushing the rest into a line that
+      // refuses only piles up work. The sender's next meeting resends.
+      if (!this.emitFrame(link, JSON.stringify(frame))) return;
+      // 2943: the relay path has no send-buffer reading of its own (the shared
+      // signaling line does not expose its socket's `bufferedAmount`) — pace
+      // the pieces instead of pushing up to MAX_CHUNKS × CHUNK_SIZE into the
+      // socket at once. The gap grows with the frame: a big snapshot over the
+      // relay must not starve the line's other rooms (calls, chats).
+      if (i + 1 < total && !(link.channel && link.channel.readyState === "open")) {
+        const gap = total > RELAY_LONG_FRAME_CHUNKS ? RELAY_CHUNK_GAP_LONG_MS : RELAY_CHUNK_GAP_MS;
+        await new Promise<void>((resolve) => setTimeout(resolve, gap));
+      }
     }
   }
 
@@ -322,11 +360,11 @@ export class DeviceSyncMesh {
   }
 
   /** Genau einen Frame-String über den direkten Kanal ODER den Notweg-Relay raus. */
-  private emitFrame(link: PeerLink, frame: string): void {
+  private emitFrame(link: PeerLink, frame: string): boolean {
     if (link.channel && link.channel.readyState === "open") {
       try {
         link.channel.send(frame);
-        return;
+        return true;
       } catch {
         /* Kanal kippt → ggf. Notweg unten */
       }
@@ -336,9 +374,11 @@ export class DeviceSyncMesh {
     if (link.state === "relay" && link.peerPresent && this.mux.isRoomJoined(link.roomId)) {
       if (this.mux.sendToRoom(link.roomId, { _dsrelay: frame })) {
         logDiag("sync", "notweg relay", `peer=${diagShortId(link.peerId)}`); // 564b
+        return true;
       }
     }
     // Sonst: Peer offline / Kanal noch im Aufbau → nichts senden, Outbox wartet.
+    return false;
   }
 
   /**
@@ -364,6 +404,8 @@ export class DeviceSyncMesh {
     }
     if (chunk.n <= 0 || chunk.n > MAX_CHUNKS || chunk.i < 0 || chunk.i >= chunk.n) return;
     const buf = (link.chunkBuf ??= new Map());
+    const now = Date.now();
+    for (const [fid, e] of buf) if (now - e.at > CHUNK_STALE_MS) buf.delete(fid);
     let entry = buf.get(chunk.__dsc);
     if (!entry) {
       // Deckel auf gleichzeitig offene (unfertige) Frames — ein abgebrochener
@@ -374,12 +416,17 @@ export class DeviceSyncMesh {
         if (oldest === undefined) break;
         buf.delete(oldest);
       }
-      entry = { parts: new Array(chunk.n), got: 0, n: chunk.n };
+      entry = { parts: new Array(chunk.n), got: 0, n: chunk.n, at: now };
       buf.set(chunk.__dsc, entry);
+    } else if (entry.n !== chunk.n) {
+      // 2943: a piece claiming a different total for the same frame id is not
+      // part of this frame — mixing it in could finish the frame early or never.
+      return;
     }
     if (entry.parts[chunk.i] === undefined) {
       entry.parts[chunk.i] = chunk.d;
       entry.got++;
+      entry.at = now;
     }
     if (entry.got === entry.n) {
       buf.delete(chunk.__dsc);
@@ -402,11 +449,18 @@ export class DeviceSyncMesh {
       // Leitung weg (Mux reconnectet). Früher ws.onclose: WebRTC-Peer abbauen,
       // peerPresent zurück, state 'offline' (außer Notweg-Zustand — der trägt ohne
       // Leitung ohnehin nicht; beim nächsten joined baut der Link neu auf).
+      //
+      // 2943: also a 'relay' link falls to 'offline' here. Keeping 'relay' meant
+      // the next joined never counted as a fresh meeting (markRelay saw
+      // wasReachable and skipped onPeerReachable) — outbox drain and snapshot
+      // request were not repeated after the line came back.
       onLineDown: () => {
         if (link.destroyed) return;
         this.teardownPeer(link);
         link.peerPresent = false;
-        if (link.state !== "relay") link.state = "offline";
+        link.attempts = 0;
+        link.state = "offline";
+        this.clearRetry(link);
       },
       // joined: Peer schon im Raum (peers>=2) → anwesend; der Initiator (kleinere
       // deviceId) baut auf, der andere wartet auf den Offer.

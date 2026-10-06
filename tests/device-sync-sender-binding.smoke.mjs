@@ -32,16 +32,37 @@ function ok(cond, msg) {
 
 const SYNC = 'src/app/lib/device-sync.ts';
 const frame = cut(SYNC, 'handleIncomingFrame');
-const remember = cut(SYNC, 'rememberDevice');
-ok(!!frame.node && !!remember.node, 'handleIncomingFrame und rememberDevice stehen in device-sync.ts');
+const open = cut(SYNC, 'openEnvelope');
+ok(!!frame.node && !!open.node, 'handleIncomingFrame und openEnvelope stehen in device-sync.ts');
+// 2943: P2P discovery from frames is gone — the Registry seed is the only source.
+ok(!cut(SYNC, 'rememberDevice').node, '2943: rememberDevice gibt es nicht mehr (Ziel-Liste nur aus der Registry)');
 
 const KEY = { key: 'K' };
 const writes = [];
 const outboxRemoved = [];
-const decryptEvent = async (key, _iv, ciphertext) => (ciphertext === `sealed:${key?.key}` ? { type: 'probe' } : null);
+// Stand-in cipher: `sealed:K` opens to a legacy event (no binding),
+// `bound:K:<id>:<sender>:<ob>` to an event bound to those clear fields.
+const decryptEvent = async (key, _iv, ciphertext) => {
+  if (ciphertext === `sealed:${key?.key}`) return { type: 'probe' };
+  const m = /^bound:([^:]*):([^:]*):([^:]*):(.*)$/.exec(ciphertext);
+  if (m && m[1] === key?.key) return { type: 'probe', _bind: { id: m[2], sender: m[3], ob: m[4] || null } };
+  return null;
+};
+// Stand-in sealed receipt: `ack:K:<ob>:<from>:<to>`.
+const openAck = async (key, _iv, ciphertext) => {
+  const m = /^ack:([^:]*):([^:]*):([^:]*):(.*)$/.exec(ciphertext);
+  return m && m[1] === key?.key ? { ob: m[2], from: m[3], to: m[4] } : null;
+};
+// 2943: a small stand-in for the local store (replay memory, sealed peers).
+const store = new Map();
 const scope = {
   decryptEvent,
-  writeLocal: (k, v) => writes.push([k, v]),
+  openAck,
+  writeLocal: (k, v) => { writes.push([k, v]); store.set(k, v); return true; },
+  readLocal: (k) => (store.has(k) ? store.get(k) : null),
+  SEEN_KEY: 'seen', SEALED_PEERS_KEY: 'sealedPeers',
+  SEEN_PERSIST_LIMIT: 2000, SEEN_PERSIST_DELAY_MS: 1_500, SEALED_PEERS_LIMIT: 64,
+  RECENT_SEND_WINDOW_MS: 5_000,
   KNOWN_DEVICES_KEY: 'known',
   CLUSTER_PROBE_THROTTLE_MS: 60_000,
   removeDeviceSyncOutbox: (id) => outboxRemoved.push(id),
@@ -49,30 +70,50 @@ const scope = {
   clampFutureTimestamps() {}, isSnapshotEvent: () => false,
   getPrevAccountSecret: () => null,
   handleRotationFrame() {},
-  SEEN_LIMIT: 1000,
 };
 const handler = frame.node ? drive(frame.text, scope, { name: SYNC }).value : null;
-const rememberDevice = remember.node ? drive(remember.text, scope, { name: SYNC }).value : null;
+const openEnvelope = open.node ? drive(open.text, scope, { name: SYNC }).value : null;
+// 2943: the real helpers (module functions into the scope, methods onto `self`).
+for (const fn of ['loadSeenMemory', 'saveSeenMemory', 'loadSealedPeers']) {
+  const c = cut(SYNC, fn);
+  ok(!!c.node, `2943: ${fn} steht in device-sync.ts`);
+  if (c.node) scope[fn] = drive(c.text, scope, { name: SYNC }).value;
+}
+const methods = {};
+for (const m of ['seenMap', 'rememberSeen', 'flushSeen', 'isSealedPeer', 'noteSealedPeer', 'noteSentTo', 'sentRecently', 'drainOutboxTo']) {
+  const c = cut(SYNC, m);
+  ok(!!c.node, `2943: ${m} steht in device-sync.ts`);
+  if (c.node) methods[m] = drive(c.text, scope, { name: SYNC }).value;
+}
 
 function sync(known = ['AC-P'], clusterAllow = null) {
   const self = {
-    key: KEY, prevKey: null, ownDeviceId: 'AC-EIGEN', seen: new Set(),
-    knownDevices: new Set(known), clusterAllow, clusterProbeAt: new Map(),
+    key: KEY, prevKey: null, ownDeviceId: 'AC-EIGEN',
+    seenMemory: null, seenSaveTimer: null, sealedPeers: null, recentlySent: new Map(),
+    inflight: new Set(), ...methods,
+    knownDevices: new Set(known), clusterAllow,
     received: [], acks: [], meshSyncs: 0,
-    rememberDevice,
+    openEnvelope,
     syncMeshPeers() { this.meshSyncs++; },
     seedKnownDevices: async () => {},
     decryptFailures: [],
     markInitialSnapshotReceived() {}, noteDecryptSuccess() {}, dropPrevKey() {},
     noteDecryptFailure(id) { this.decryptFailures.push(id); },
-    sendAck(ob, to) { this.acks.push([ob, to]); },
+    sendAck(ob, to, sealed = true) { this.acks.push([ob, to, sealed]); },
   };
   self.handlers = [(ev, from) => self.received.push(from)];
   return self;
 }
 let n = 0;
 const envelope = (sender, ciphertext = 'sealed:K') => JSON.stringify({ id: `e-${++n}`, iv: 'iv', ciphertext, sender, ob: `ob-${n}` });
-const ack = (sender) => JSON.stringify({ _dsack: `ob-ack-${++n}`, sender });
+const ack = (sender, from = sender, to = 'AC-EIGEN') =>
+  JSON.stringify({ _dsack2: 1, sender, iv: 'iv', ciphertext: `ack:K:ob-ack-${++n}:${from}:${to}` });
+const clearAck = (sender) => JSON.stringify({ _dsack: `ob-ack-${++n}`, sender });
+const boundEnvelope = (sender, bind = {}) => {
+  const id = `e-${++n}`; const ob = `ob-${n}`;
+  const b = { id, sender, ob, ...bind };
+  return JSON.stringify({ id, iv: 'iv', ciphertext: `bound:K:${b.id}:${b.sender}:${b.ob}`, sender, ob });
+};
 const run = async (self, raw, fromPeer) => { try { await handler?.call(self, raw, fromPeer); } catch (err) { failed++; console.error(err); } };
 
 // ── 1. Umschlag mit fremder Kennung über den Raum von AC-P ──────────────────
@@ -112,12 +153,114 @@ const run = async (self, raw, fromPeer) => { try { await handler?.call(self, raw
   ok(outboxRemoved.length === 1, 'Gegenprobe: ehrliches Ack löscht den Outbox-Eintrag');
 }
 
-// ── 5. GEGENPROBE: ein ehrlicher, noch unbekannter Peer wird weiter gelernt ─
+// ── 5. 2943: kein Lernen aus Paketen mehr ────────────────────────────────
 {
   writes.length = 0;
   const s = sync([]);
   await run(s, envelope('AC-NEU'), 'AC-NEU');
-  ok(s.knownDevices.has('AC-NEU') && writes.length === 1, 'Gegenprobe: der Peer selbst wird im Fenster weiter gelernt');
+  ok(!s.knownDevices.has('AC-NEU') && writes.length === 0, '2943: ein Umschlag schreibt nichts in knownDevices (nur die Registry tut das)');
+}
+
+// ── 5b. 2943: Quittungen sind versiegelt ─────────────────────────────────
+{
+  store.clear(); outboxRemoved.length = 0;
+  const old = sync();
+  await run(old, clearAck('AC-P'), 'AC-P');
+  ok(outboxRemoved.length === 1, '2943: Klartext-Quittung eines alten Geschwisters (nie versiegelt gesehen) zählt noch');
+  await run(old, clearAck('AC-DRITT'), 'AC-P');
+  ok(outboxRemoved.length === 1, '… aber nicht mit fremdem Absender');
+  outboxRemoved.length = 0;
+  const s = sync();
+  await run(s, ack('AC-P'), 'AC-P');
+  ok(outboxRemoved.length === 1, '2943: versiegelte Quittung zählt — und merkt sich AC-P als versiegelt sprechend');
+  outboxRemoved.length = 0;
+  await run(s, clearAck('AC-P'), 'AC-P');
+  ok(outboxRemoved.length === 0, '2943: danach löscht eine Klartext-Quittung von AC-P nichts mehr (fälschbar)');
+  await run(sync(), clearAck('AC-P'), 'AC-P');
+  ok(outboxRemoved.length === 0, '… auch nicht nach einem Neustart (die Marke ist gespeichert)');
+  const b = sync();
+  await run(b, boundEnvelope('AC-Q'), 'AC-Q');
+  await run(b, clearAck('AC-Q'), 'AC-Q');
+  ok(outboxRemoved.length === 0, '2943: ein gebundener Umschlag markiert den Peer ebenso (keine Klartext-Quittung mehr)');
+  await run(s, ack('AC-P', 'AC-P', 'AC-ANDERES'), 'AC-P');
+  ok(outboxRemoved.length === 0, '2943: eine versiegelte Quittung an ein anderes Gerät zählt hier nicht');
+  await run(s, ack('AC-P', 'AC-DRITT'), 'AC-P');
+  ok(outboxRemoved.length === 0, '2943: eine versiegelte Quittung, deren Absender nicht die Leitung ist, zählt nicht');
+  await run(s, JSON.stringify({ _dsack2: 1, sender: 'AC-P', iv: 'iv', ciphertext: 'ack:FALSCH:ob-x:AC-P:AC-EIGEN' }), 'AC-P');
+  ok(outboxRemoved.length === 0, '2943: eine Quittung ohne den Sync-Schlüssel zählt nicht');
+}
+
+// ── 5c. 2943: Klartext-Felder sind an den Inhalt gebunden ─────────────────
+{
+  const s = sync();
+  await run(s, boundEnvelope('AC-P'), 'AC-P');
+  ok(s.received.length === 1 && s.acks.length === 1 && s.acks[0][2] === true,
+    '2943: gebundener Umschlag kommt durch und wird VERSIEGELT quittiert');
+  const t = sync();
+  await run(t, boundEnvelope('AC-P', { ob: 'ob-fremd' }), 'AC-P');
+  ok(t.received.length === 0 && t.acks.length === 0, '2943: umgehängte Ack-ID (ob) → kein Handler, keine Quittung');
+  const u = sync();
+  await run(u, envelope('AC-P'), 'AC-P');
+  ok(u.acks.length === 1 && u.acks[0][2] === false, '2943: Umschlag eines alten Senders (ohne Bindung) bekommt die Klartext-Quittung, die er lesen kann');
+  // Replay of an opened id under another ob: no receipt for the foreign ob.
+  const v = sync();
+  const first = boundEnvelope('AC-P');
+  await run(v, first, 'AC-P');
+  const moved = JSON.parse(first); moved.ob = 'ob-anderer-eintrag';
+  await run(v, JSON.stringify(moved), 'AC-P');
+  ok(v.acks.length === 1, '2943: Wiederholung derselben id mit fremder ob bekommt keine Quittung');
+  await run(v, first, 'AC-P');
+  ok(v.acks.length === 2 && v.acks[1][0] === JSON.parse(first).ob, '… die echte Wiederholung schon');
+}
+
+// ── 5d. 2943: derselbe Umschlag zweimal gleichzeitig → einmal geöffnet ────
+{
+  const s = sync();
+  const e = boundEnvelope('AC-P');
+  await Promise.all([run(s, e, 'AC-P'), run(s, e, 'AC-P')]);
+  ok(s.received.length === 1, '2943: parallel doppelt eingetroffen → genau einmal an die Handler');
+}
+
+// ── 5e. 2943: replay after a restart ─────────────────────────────────────
+{
+  store.clear();
+  const s = sync();
+  const e = boundEnvelope('AC-P');
+  await run(s, e, 'AC-P');
+  ok(s.received.length === 1, '2943: Umschlag geöffnet');
+  s.flushSeen();
+  ok(store.has('seen'), '… und die Id ist gespeichert');
+  const after = sync(); // fresh manager = app restart
+  await run(after, e, 'AC-P');
+  ok(after.received.length === 0, '2943: dieselbe Id nach dem Neustart erreicht keinen Handler');
+  ok(after.acks.length === 1 && after.acks[0][2] === true, '… wird aber (versiegelt) quittiert, damit der Sender aufhört');
+  const big = sync();
+  for (let i = 0; i < 2100; i++) big.rememberSeen(`x-${i}`, null, true);
+  big.flushSeen();
+  const rows = JSON.parse(store.get('seen'));
+  ok(rows.length === 2000 && rows[0][0] === 'x-100', `2943: gespeichert werden nur die letzten 2000 (${rows.length})`);
+  if (big.seenSaveTimer) clearTimeout(big.seenSaveTimer);
+}
+
+// ── 5f. 2943: the outbox drain skips what was just sent to that peer ────────
+{
+  const sent = [];
+  const s = sync();
+  s.mesh = { sendTo: (peer, raw) => { sent.push([peer, raw]); return true; } };
+  s.encodeEnvelope = async (_ev, id) => `env:${id}`;
+  scope.loadDeviceSyncOutbox = () => [{ id: 'ob-1', event: {} }, { id: 'ob-2', event: {} }];
+  s.noteSentTo('AC-P', 'ob-1'); // the live broadcast carried ob-1 to AC-P
+  s.drainOutboxTo('AC-P');
+  await new Promise((r) => setTimeout(r, 0));
+  ok(sent.length === 1 && sent[0][1] === 'env:ob-2', '2943: Drain an AC-P schickt nur ob-2 (ob-1 ging eben live raus)');
+  s.drainOutboxTo('AC-Q');
+  await new Promise((r) => setTimeout(r, 0));
+  ok(sent.length === 3, '… an einen anderen Peer gehen beide');
+  s.recentlySent.get('AC-P').set('ob-1', Date.now() - 6_000);
+  s.recentlySent.get('AC-P').set('ob-2', Date.now() - 6_000);
+  s.drainOutboxTo('AC-P');
+  await new Promise((r) => setTimeout(r, 0));
+  ok(sent.length === 5, '… und nach dem Zeitfenster wieder beide');
 }
 
 // ── 6. Unentschlüsselbarer Umschlag mit fremder Kennung (1530l) ────────────

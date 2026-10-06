@@ -38,7 +38,7 @@
  * (`chat-media.ts`), trägt die Nachricht im Verlauf nur noch die `mediaId` — und
  * die zeigt in den Speicher DIESES Geräts. Gespiegelt weitergereicht wäre sie
  * drüben ein Verweis ins Leere (leere Bild-Blase). Darum werden die Bytes beim
- * Spiegeln wieder angehängt (`resolveMediaUrl`) und drüben unter DERSELBEN Id
+ * Spiegeln wieder angehängt (`resolveMediaDataUrl`) und drüben unter DERSELBEN Id
  * abgelegt (`internalizeMedia`). Gespeichert wird auf beiden Seiten nur die Id;
  * die Bytes sind nur auf der Leitung dabei, genau wie beim P2P-Empfang vom
  * Kontakt.
@@ -70,6 +70,7 @@ import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { loadContacts } from "@/app/auth/contacts";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { resolveCanonicalRoomId } from "@/app/lib/app-helpers";
+import i18n from "@/i18n/i18n";
 
 /** Topf-Name am gemeinsamen Daten-Verteiler. */
 const POT_CHAT_MESSAGE = definePot<ChatMirrorItem>("chat_message");
@@ -85,10 +86,11 @@ interface ChatMirrorItem {
 
 /** Kurzer Vorschau-Text für die Chat-/Menschen-Liste (analog use-p2p-handlers). */
 function previewFor(msg: StoredMessage): string {
-  if (msg.type === "image") return "Bild";
-  if (msg.type === "audio") return "Sprachnachricht";
-  if (msg.type === "file") return msg.fileName ?? "Datei";
-  if (msg.type === "call") return "Anruf";
+  // 2943 (I LOW 8): through the language files, not hard-coded German.
+  if (msg.type === "image") return i18n.t("chat.messageText.image");
+  if (msg.type === "audio") return i18n.t("chat.messageText.voice");
+  if (msg.type === "file") return msg.fileName ?? i18n.t("chat.file.fallbackName");
+  if (msg.type === "call") return i18n.t("chat.messageText.call");
   if (msg.type === "task_discussion_marker" && msg.relatedTaskTitle) {
     return `📋 ${msg.relatedTaskTitle}: ${msg.text}`;
   }
@@ -210,7 +212,7 @@ let chatMirrorWired = false;
  * inline, damit der Test die Empfangsseite (`applyUpsert`) direkt fahren kann —
  * der Verteiler gibt einen angemeldeten Topf nicht wieder heraus.
  */
-export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = {
+export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = { // test seam (2943l)
   pot: POT_CHAT_MESSAGE,
   idOf: (item) => item.message?.id ?? "",
   updatedAtOf: (item) => item.message?.timestamp ?? "",

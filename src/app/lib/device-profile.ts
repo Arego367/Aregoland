@@ -69,7 +69,7 @@ const KIND_LABEL: Record<DeviceKind, () => string> = {
  * Art dieses Geräts aus der nativen Hülle bzw. dem User-Agent. Die Hülle hat
  * Vorrang: sie meldet ihre Plattform selbst und liegt damit immer richtig.
  */
-export function detectDeviceKind(): DeviceKind {
+export function detectDeviceKind(): DeviceKind { // test seam (2943l)
   if (getShellInfo()?.platform === "android") return "android";
 
   const nav = typeof navigator !== "undefined" ? navigator : null;
@@ -88,7 +88,7 @@ export function detectDeviceKind(): DeviceKind {
 }
 
 /** Eigene Hülle (Android/Desktop) oder Browser/PWA? */
-export function detectDeviceShell(): DeviceShell {
+function detectDeviceShell(): DeviceShell {
   return isNativeShell() || isTauri() ? "app" : "browser";
 }
 
@@ -98,7 +98,7 @@ export function detectDeviceShell(): DeviceShell {
  * Hülle über den Store kommt und der Web-Teil sich selbst aktualisiert).
  * Die Desktop-Hülle kennt ihre Version nur asynchron, darum async.
  */
-export async function detectAppVersion(): Promise<string> {
+async function detectAppVersion(): Promise<string> {
   const info = getShellInfo();
   if (info) return `${info.versionName} (${info.versionCode})`;
   if (isTauri()) {
@@ -185,6 +185,8 @@ export async function detectOwnDeviceFacts(): Promise<Omit<DeviceProfile, "name"
  * wenn nichts Brauchbares dabei ist (dann bleibt das Gerät ohne Steckbrief und
  * die Liste zeigt die neutrale Bezeichnung).
  */
+export const FUTURE_STAMP_SLACK_MS = 10 * 60 * 1000;
+
 export function sanitizeDeviceProfile(raw: unknown): DeviceProfile {
   const src = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const out: DeviceProfile = {};
@@ -200,7 +202,10 @@ export function sanitizeDeviceProfile(raw: unknown): DeviceProfile {
   const version = cleanText(src.appVersion, MAX_VERSION_LEN);
   if (version) out.appVersion = version;
 
-  if (typeof src.profileAt === "string" && !Number.isNaN(Date.parse(src.profileAt))) {
+  // 2943: Ein Stempel weit in der Zukunft gewänne jede spätere LWW-Runde und
+  // fröre den Steckbrief ein — er zählt nicht (10 Minuten Luft für Uhr-Drift).
+  if (typeof src.profileAt === "string" && !Number.isNaN(Date.parse(src.profileAt))
+    && Date.parse(src.profileAt) <= Date.now() + FUTURE_STAMP_SLACK_MS) {
     out.profileAt = src.profileAt;
   }
 

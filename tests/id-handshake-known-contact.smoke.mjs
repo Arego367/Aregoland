@@ -63,6 +63,7 @@ const ROOM_S = [ME, STRANGER].sort().join(":");
 const SIBLING = "778899aabbcc";
 const ROOM_SIB = [ME, SIBLING].sort().join(":");
 const groupMembers = new Set([SIBLING]);
+const coMemberHandshakeNames = new Map();
 
 store.set("aregoland_identity", JSON.stringify({ deviceId: ME, displayName: "Prüf-A", publicKeyJwk: {} }));
 
@@ -83,6 +84,7 @@ const scope = {
   loadIdentity: () => ({ deviceId: ME }),
   routeStrangerForChildLock: (a) => { routed.push(a.senderId); return childScreened; },
   isMemberOfAnyGroup: (id) => groupMembers.has(id),
+  coMemberHandshakeNames,
   loadUnknownPolicy: () => "ask",
   manager: { getRoomIds: () => [ROOM_B, ROOM_S, ROOM_SIB] },
   loadPersistedChats: () => chats,
@@ -137,6 +139,11 @@ onContactDiscovered({ deviceId: SIBLING, displayName: "Prüf-D", publicKeyJwk: {
 ok(!routed.includes(SIBLING), "K5 adult: the co-member is not routed anywhere");
 ok(!chats.some((c) => c.id === SIBLING), "K5 … no „Unbekannt\" row from the handshake alone");
 ok(!loadContacts().some((c) => c.deviceId === SIBLING), "K5 … and not saved as a contact");
+ok(coMemberHandshakeNames.get(SIBLING) === "Prüf-D", "K5 … his handshake name is kept for the row his first message makes (2943cc)");
+chats = [...chats, { id: SIBLING, name: "", avatarUrl: "", isGroup: false, lastMessage: "Hallo", roomId: ROOM_SIB, time: "", sortKey: 2, unreadCount: 1 }];
+onContactDiscovered({ deviceId: SIBLING, displayName: "Prüf-D", publicKeyJwk: {} });
+ok(chats.find((c) => c.id === SIBLING)?.name === "Prüf-D", "K5 … and a row standing without a name gets it (2943cc)");
+chats = chats.filter((c) => c.id !== SIBLING);
 childScreened = true;
 onContactDiscovered({ deviceId: SIBLING, displayName: "Prüf-D", publicKeyJwk: {} });
 ok(!routed.includes(SIBLING), "K5 child under 12: no „will … per Nachricht erreichen\" request to the guardian");

@@ -20,6 +20,46 @@
  */
 
 import type { PendingFile } from './chats';
+import { sealText, openText, isSealedBytes, type SealedBytes } from './media-at-rest';
+
+/**
+ * At rest (2943 I): the bytes of a waiting file (`fileData`) are sealed with
+ * the device's at-rest key (`media-at-rest.ts`) and stored as `fileDataSealed`
+ * instead. Everything else of the entry stays as it was. Entries written
+ * before 2943 carry plaintext `fileData`; they are read as they are and stored
+ * sealed on the next write of their room's queue (every change rewrites the
+ * whole list).
+ */
+type StoredPendingFile = Omit<PendingFile, 'fileData'> & { fileData?: string; fileDataSealed?: SealedBytes };
+
+const aadOf = (roomId: string, msgId: string) => `aregoland-pending-file|${roomId}|${msgId}`;
+
+async function sealEntries(roomId: string, files: PendingFile[]): Promise<StoredPendingFile[]> {
+  return Promise.all(files.map(async (f) => {
+    if (typeof f.fileData !== 'string' || !f.fileData) return f;
+    const { fileData, ...rest } = f;
+    return { ...rest, fileDataSealed: await sealText(fileData, aadOf(roomId, f.msgId)) };
+  }));
+}
+
+async function openEntries(roomId: string, stored: StoredPendingFile[]): Promise<PendingFile[]> {
+  const out: PendingFile[] = [];
+  for (const f of stored) {
+    if (!f.fileDataSealed) { out.push(f as PendingFile); continue; }
+    const { fileDataSealed, ...rest } = f;
+    try {
+      if (!isSealedBytes(fileDataSealed)) throw new Error('not sealed bytes');
+      out.push({ ...rest, fileData: await openText(fileDataSealed, aadOf(roomId, f.msgId)) } as PendingFile);
+    } catch (err) {
+      // Unopenable (at-rest key lost): the bytes are gone either way. Keep the
+      // entry WITHOUT bytes — the queue's own handling of an entry that has
+      // neither `fileData` nor `mediaId` decides, not a silent drop here.
+      console.warn('[pending-file-store] sealed entry could not be opened', f.msgId, err);
+      out.push(rest as PendingFile);
+    }
+  }
+  return out;
+}
 
 const DB_NAME = 'aregoland-pending-files';
 const DB_VERSION = 1;
@@ -41,28 +81,36 @@ function openDb(): Promise<IDBDatabase> {
 
 // ── Roh-Zugriffe (ohne Migration — sonst Endlos-Rekursion in der Migration) ──
 
-function rawGet(roomId: string): Promise<PendingFile[]> {
+async function rawGet(roomId: string): Promise<PendingFile[]> {
+  return openEntries(roomId, await rawGetStored(roomId));
+}
+
+function rawGetStored(roomId: string): Promise<StoredPendingFile[]> {
   return openDb().then(
     (db) =>
       new Promise((resolve, reject) => {
         const tx = db.transaction(STORE, 'readonly');
+        tx.onabort = () => reject(tx.error ?? new Error('transaction aborted')); // 2943: an aborted read never fired req.onerror — the caller hung
         const req = tx.objectStore(STORE).get(roomId);
-        req.onsuccess = () => resolve((req.result as PendingFile[] | undefined) ?? []);
+        req.onsuccess = () => resolve((req.result as StoredPendingFile[] | undefined) ?? []);
         req.onerror = () => reject(req.error);
       }),
   );
 }
 
-function rawPut(roomId: string, files: PendingFile[]): Promise<void> {
+async function rawPut(roomId: string, files: PendingFile[]): Promise<void> {
+  // Sealed BEFORE the transaction: an `await` inside it would let it commit.
+  const stored = files.length === 0 ? [] : await sealEntries(roomId, files);
   return openDb().then(
     (db) =>
       new Promise((resolve, reject) => {
         const tx = db.transaction(STORE, 'readwrite');
         const store = tx.objectStore(STORE);
         if (files.length === 0) store.delete(roomId);
-        else store.put(files, roomId);
+        else store.put(stored, roomId);
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error ?? new Error('transaction aborted')); // 2943 (I MED 5): an abort never fired onerror — the caller (and the per-room file lock) hung
       }),
   );
 }
@@ -72,6 +120,7 @@ function rawAllKeys(): Promise<string[]> {
     (db) =>
       new Promise((resolve, reject) => {
         const tx = db.transaction(STORE, 'readonly');
+        tx.onabort = () => reject(tx.error ?? new Error('transaction aborted')); // 2943: as rawGet
         const req = tx.objectStore(STORE).getAllKeys();
         req.onsuccess = () => resolve((req.result as IDBValidKey[]).map(String));
         req.onerror = () => reject(req.error);

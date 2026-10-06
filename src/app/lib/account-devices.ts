@@ -30,14 +30,13 @@ import { ensureSealCert, getOwnSealCert, type SealCert } from "@/app/lib/device-
 import { getAccountKeyCertSig } from "@/app/lib/account-key-cert";
 import {
   detectOwnDeviceFacts,
+  FUTURE_STAMP_SLACK_MS,
   sameDeviceProfile,
   sanitizeDeviceProfile,
   suggestDeviceName,
   type DeviceProfile,
 } from "@/app/lib/device-profile";
-import { deleteDeviceLastSeen } from "@/app/lib/device-last-seen";
-import { deletePeerDeviceNames } from "@/app/lib/peer-device-names";
-import { dropLocal, readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
 /**
  * Ein Gerät eines Kontos (Aufgabe 506, Multi-Device). Selbst-zertifizierend:
@@ -411,8 +410,8 @@ function ensureSelf(): AccountDevice | null {
   if (sameDeviceContent(existing, base)) return existing;
   // Inhalt geändert oder Eintrag fehlt → mit „jetzt"-Stempel (base) übernehmen.
   map[base.deviceId] = base;
-  saveRoster(map);
-  notifyRosterChanged();
+  // 2943: nur ein abgelegter Stand hebt den Teilen-Stempel.
+  if (saveRoster(map)) notifyRosterChanged();
   return base;
 }
 
@@ -433,8 +432,21 @@ function stampOf(iso: string | undefined): number {
  * zurück — und umgekehrt löscht ein Absender ohne Steckbrief (Alt-Gerät) den
  * vorhandenen Steckbrief nicht weg.
  */
+/**
+ * 2943: Geräte, die dieses Gerät in dieser Sitzung selbst abgelöst hat
+ * ({@link forgetAccountDevice}). Der Abgleich kennt kein Entfernen
+ * (`applyRemove` → false), ein Geschwistergerät mit älterem Stand würde den
+ * Eintrag sonst sofort zurückspielen. Nur für die Sitzung: beim nächsten Start
+ * räumt {@link pruneUnlinked} gegen die Registry.
+ */
+const forgottenDevices = new Set<string>();
+
 async function mergeDevice(device: AccountDevice): Promise<boolean> {
   if (!device || !device.deviceId || !device.publicKeyJwk || !device.updatedAt) return false;
+  if (forgottenDevices.has(device.deviceId)) return false;
+  // 2943: ein Kern-Stempel weit in der Zukunft fröre den Eintrag gegen jede
+  // spätere Änderung ein — nicht annehmen.
+  if (stampOf(device.updatedAt) > Date.now() + FUTURE_STAMP_SLACK_MS) return false;
   // 1949: through the canonical answer (`isKeySelfCertifying`). The raw
   // comparison that stood here judged the FORMAT of the id, so a stock device
   // whose id carries the same hash bytes in `AC-` groups could never enter its
@@ -558,6 +570,11 @@ async function pruneUnlinked(): Promise<void> {
 export function forgetAccountDevice(deviceId: string): boolean {
   if (!deviceId) return false;
   if (deviceId === loadIdentity()?.deviceId) return false; // sich selbst nie
+  // 2943: auch merken, dass es weg ist — der Abgleich (applyUpsert → mergeDevice)
+  // brächte den Eintrag sonst vom Geschwistergerät oder vom entfernten Gerät
+  // selbst zurück, und bis zum nächsten Start stünde es wieder unter den
+  // Empfängern der Kinderschutz-Meldungen.
+  forgottenDevices.add(deviceId);
   const map = loadRoster();
   if (!(deviceId in map)) return false;
   delete map[deviceId];
@@ -595,6 +612,7 @@ export function forgetAccountDevice(deviceId: string): boolean {
  */
 export async function recordPairedAccountDevice(deviceId: string, publicKeyJwk: JsonWebKey): Promise<boolean> {
   if (!deviceId || !publicKeyJwk) return false;
+  forgottenDevices.delete(deviceId); // frisch und nachweislich gekoppelt
   return mergeDevice({ deviceId, publicKeyJwk, isMain: false, updatedAt: nowIso() });
 }
 
@@ -603,15 +621,6 @@ export function announceSelfDevice(): void {
   const self = ensureSelf();
   if (!self) return;
   syncUpsert(POT_ACCOUNT_DEVICE, self);
-}
-
-/** Löscht die lokale Konto-Geräte-Liste — beim vollständigen Account-Reset. */
-export function deleteAccountDevices(): void {
-  dropLocal(ROSTER_KEY);
-  dropLocal(SHARE_AT_KEY);
-  dropLocal(OWN_PROFILE_KEY);
-  deleteDeviceLastSeen();
-  deletePeerDeviceNames();
 }
 
 // ── Registrierung am Verteiler (idempotent) ───────────────────────────────────

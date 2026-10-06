@@ -104,7 +104,12 @@ export function dropPeerDeviceNameIfOlder(deviceId: string, otherProfileAt: stri
   return true;
 }
 
-/** Alles löschen — beim vollständigen Konto-Reset. */
-export function deletePeerDeviceNames(): void {
-  try { localStorage.removeItem(STORE_KEY); } catch { /* egal */ }
+/** 2943: Die Namen dieser Geräte vergessen — wenn ihr Mensch getilgt wird (`person-purge.ts`). */
+export function forgetPeerDeviceNames(deviceIds: Iterable<string>): void {
+  const store = loadStore();
+  let changed = false;
+  for (const id of deviceIds) {
+    if (id in store) { delete store[id]; changed = true; }
+  }
+  if (changed) saveStore(store);
 }

@@ -235,10 +235,29 @@ ok(deviceArtLabel(null) === null, "ohne Steckbrief keine Art");
   const accountSignature = await signData({ keyType: "jwk", privateKeyJwk: acctPriv }, canonicalRoster);
   const profileSignature = await signData({ keyType: "jwk", privateKeyJwk: acctPriv }, canonicalProfiles(devices));
 
+  // 2943: die Beglaubigung des Absender-Geräts über seinen Konto-Schlüssel —
+  // erst mit ihr gilt der beim Koppeln gemerkte Konto-Schlüssel als gebunden.
+  store.set("aregoland_identity", JSON.stringify({ deviceId: senderId, publicKeyJwk: aPub, privateKeyJwk: aPriv, keyType: "jwk", createdAt: "2026-01-01T00:00:00.000Z" }));
+  store.set("aregoland_account_key", JSON.stringify({ publicKeyJwk: acctPub, privateKeyJwk: acctPriv, createdAt: "2026-01-01T00:00:00.000Z" }));
+  const { ensureAccountKeyCert: certFor } = await import("../src/app/lib/account-key-cert.ts");
+  const senderCert = await certFor({ allowTouch: false });
+  ok(!!senderCert, "Vorbedingung: Beglaubigung des Absender-Geräts erstellt");
+  store.clear();
+
   // Empfänger: eigenes Konto, Absender ist ein normaler Kontakt (kein Verwalter).
   store.set("aregoland_identity", JSON.stringify({ deviceId: "receiver0000000000000000", keyType: "jwk", createdAt: "2026-01-01T00:00:00.000Z" }));
 
   const base = { _t: "device_roster", senderDeviceId: senderId, devices, updatedAt, signature, accountKeyJwk: acctPub, accountSignature };
+
+  // 2943: Steckbriefe trägt der Konto-Schlüssel nur, wenn er der an diesen
+  // Kontakt GEBUNDENE ist (beim Koppeln gemerkt) — ohne Bindung bleibt der Name weg.
+  store.delete("aregoland_contacts");
+  ok(await handleIncomingDeviceRoster(senderId, { ...base, profileSignature }), "ohne gebundenen Konto-Schlüssel: Liste trotzdem angenommen");
+  ok(getContactDevices(senderId)[0]?.name === undefined, "ohne gebundenen Konto-Schlüssel: kein Steckbrief (mitgelieferter Schlüssel beweist nichts)");
+  store.delete("aregoland_contact_device_rosters");
+  store.set("aregoland_contacts", JSON.stringify([
+    { deviceId: senderId, displayName: "Emma", publicKeyJwk: aPub, accountKeyJwk: acctPub, accountKeyCert: senderCert, addedAt: "2026-01-01T00:00:00.000Z" },
+  ]));
 
   ok(await handleIncomingDeviceRoster(senderId, { ...base, profileSignature }), "gültige Liste → angenommen");
   ok(getContactDevices(senderId)[0]?.name === "Emmas Handy", "gültige Steckbrief-Signatur → Name kommt an");
@@ -519,25 +538,59 @@ ok(deviceArtLabel(null) === null, "ohne Steckbrief keine Art");
   const { buildDeviceCards, getDeviceProfile } = await import("../src/app/lib/device-directory.ts");
   const { setPeerDeviceName } = await import("../src/app/lib/peer-device-names.ts");
 
-  const handyId = "aaaa1111aaaa1111aaaa1111";
-  const pcId = "bbbb2222bbbb2222bbbb2222";
-  const nochNixId = "cccc3333cccc3333cccc3333";
+  const { buildMyDeviceRosterMessage, handleIncomingDeviceRoster: empfangeListe } = await import("../src/app/lib/device-roster-share.ts");
+  const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
+  const { clearProvenAttestations } = await import("../src/app/lib/contact-device-rosters.ts");
+  const neuesGeraet = async () => {
+    const p = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+    return { ...p, deviceId: await deriveDeviceIdFromJwk(p.publicKeyJwk) };
+  };
+  const handy = await neuesGeraet();
+  const pc = await neuesGeraet();
+  const nochNix = await neuesGeraet();
+  const handyId = handy.deviceId;
+  const pcId = pc.deviceId;
+  const nochNixId = nochNix.deviceId;
+  const kindKonto = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+  const alsKindGeraet = (d, extra = {}) => store.set("aregoland_identity", JSON.stringify({
+    deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, privateKeyJwk: d.privateKeyJwk,
+    keyType: "jwk", createdAt: "2026-01-01T00:00:00.000Z", ...extra,
+  }));
 
+  // 2943: Steckbriefe fremder Geräte zeigt die Liste nur, wenn die geteilte
+  // Liste sie BELEGT (Konto-Beglaubigung je Gerät) und der Konto-Schlüssel an
+  // den Kontakt gebunden ist. Darum baut das Kind seine Liste über den ECHTEN
+  // Sende-Weg — drei Geräte, zwei mit Steckbrief, eines ohne.
+  store.clear();
+  clearProvenAttestations();
+  store.set("aregoland_account_key", JSON.stringify({ publicKeyJwk: kindKonto.publicKeyJwk, privateKeyJwk: kindKonto.privateKeyJwk, createdAt: "2026-01-01T00:00:00.000Z" }));
+  const kindCerts = {};
+  for (const d of [pc, nochNix, handy]) {
+    alsKindGeraet(d);
+    store.delete("aregoland_account_key_cert");
+    kindCerts[d.deviceId] = await ensureAccountKeyCert({ allowTouch: false });
+  }
+  alsKindGeraet(handy, { isMainDevice: true });
+  store.set("aregoland_account_devices", JSON.stringify({
+    [handyId]: { deviceId: handyId, publicKeyJwk: handy.publicKeyJwk, isMain: true, updatedAt: "2026-05-01T00:00:00.000Z", accountKeyCert: kindCerts[handyId],
+                 name: "Android-Handy", kind: "android", shell: "app", appVersion: "0.0.41 (73)", profileAt: "2026-05-01T00:00:00.000Z" },
+    [pcId]: { deviceId: pcId, publicKeyJwk: pc.publicKeyJwk, isMain: false, updatedAt: "2026-05-01T00:00:00.000Z", accountKeyCert: kindCerts[pcId],
+              name: "Windows-PC", kind: "windows", shell: "browser", appVersion: "0.0.41", profileAt: "2026-05-01T00:00:00.000Z" },
+    [nochNixId]: { deviceId: nochNixId, publicKeyJwk: nochNix.publicKeyJwk, isMain: false, updatedAt: "2026-05-01T00:00:00.000Z", accountKeyCert: kindCerts[nochNixId] },
+  }));
+  store.set("aregoland_own_device_profile", JSON.stringify({ name: "Android-Handy", kind: "android", shell: "app", appVersion: "0.0.41 (73)", profileAt: "2026-05-01T00:00:00.000Z" }));
+  store.set("aregoland_account_devices_share_at", "2026-05-01T00:00:00.000Z");
+  store.delete("aregoland_account_devices_share_sig");
+  const kindListe = await buildMyDeviceRosterMessage();
+  ok(!!kindListe?.rosterAttestation, "Vorbedingung: die Liste des Kindes trägt ihren Geräte-Beweis");
+
+  // Verwalter-Seite: das Kind ist Kontakt mit gebundenem Konto-Schlüssel.
   store.clear();
   store.set("aregoland_identity", JSON.stringify({ deviceId: "verwalter00000000000000", keyType: "jwk", createdAt: "2026-01-01T00:00:00.000Z" }));
-  // Das Kind hat seine Geräte-Liste geteilt: zwei mit Steckbrief, eines ohne.
-  store.set("aregoland_contact_device_rosters", JSON.stringify({
-    [handyId]: {
-      updatedAt: "2026-05-01T00:00:00.000Z",
-      devices: [
-        { deviceId: handyId, publicKeyJwk: {}, isMain: true, updatedAt: "2026-05-01T00:00:00.000Z",
-          name: "Android-Handy", kind: "android", shell: "app", appVersion: "0.0.41 (73)", profileAt: "2026-05-01T00:00:00.000Z" },
-        { deviceId: pcId, publicKeyJwk: {}, isMain: false, updatedAt: "2026-05-01T00:00:00.000Z",
-          name: "Windows-PC", kind: "windows", shell: "browser", appVersion: "0.0.41", profileAt: "2026-05-01T00:00:00.000Z" },
-        { deviceId: nochNixId, publicKeyJwk: {}, isMain: false, updatedAt: "2026-05-01T00:00:00.000Z" },
-      ],
-    },
-  }));
+  store.set("aregoland_contacts", JSON.stringify([
+    { deviceId: handyId, displayName: "Emma", publicKeyJwk: handy.publicKeyJwk, accountKeyJwk: kindKonto.publicKeyJwk, accountKeyCert: kindCerts[handyId], addedAt: "2026-01-01T00:00:00.000Z" },
+  ]));
+  ok(await empfangeListe(handyId, kindListe), "die geteilte Liste des Kindes kommt an");
   markDeviceSeen(handyId, new Date(Date.now() - 7_200_000).toISOString()); // vor 2 Stunden
 
   const cards = buildDeviceCards([handyId, pcId, nochNixId]);
@@ -558,8 +611,19 @@ ok(deviceArtLabel(null) === null, "ohne Steckbrief keine Art");
 
   const texts = cards.map((c) => c.label);
   ok(new Set(texts).size === texts.length, "DREI Zeilen, DREI verschiedene Texte (der Befund aus 941)");
-  ok(!texts.some((x) => x.includes("aaaa") || x.includes("bbbb") || x.includes("cccc")),
+  ok(!texts.some((x) => [handyId, pcId, nochNixId].some((id) => x.includes(id.slice(0, 8)))),
      "in keiner Zeile steht die rohe Geräte-ID");
+
+  // 2943 Gegenprobe: ein von außen in den Speicher geschriebener, unbelegter
+  // Eintrag gibt einem fremden Gerät keinen Namen.
+  const roh = JSON.parse(store.get("aregoland_contact_device_rosters"));
+  roh["fremd0000000000000000000"] = { updatedAt: "2026-05-01T00:00:00.000Z", devices: [
+    { deviceId: "fremd0000000000000000000", publicKeyJwk: {}, isMain: true, updatedAt: "2026-05-01T00:00:00.000Z" },
+    { deviceId: "unbelegt0000000000000000", publicKeyJwk: {}, isMain: false, updatedAt: "2026-05-01T00:00:00.000Z",
+      name: "Untergeschoben", kind: "windows", shell: "app", profileAt: "2026-06-01T00:00:00.000Z" },
+  ] };
+  store.set("aregoland_contact_device_rosters", JSON.stringify(roh));
+  ok(getDeviceProfile("unbelegt0000000000000000") === null, "unbelegter Listen-Eintrag gibt keinem Gerät einen Namen");
 
   // Der Verwalter benennt um → seine Anzeige folgt sofort, Art/Version bleiben.
   setPeerDeviceName(pcId, "Emmas Schul-PC");

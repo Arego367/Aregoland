@@ -60,7 +60,11 @@ function isTransient(event: DeviceSyncEvent): boolean {
     // Live-Auskunft über MENGEN — beim nächsten Treffen frisch gestellt, und
     // ein aufgehobenes Angebot wäre beim Zustellen längst überholt.
     event.type === "restore_offer_request" ||
-    event.type === "restore_offer"
+    event.type === "restore_offer" ||
+    // 2943: "call handled elsewhere" only matters while the sibling still rings
+    // (seconds). Parked in the outbox it was replayed hours later and ended a
+    // new, legitimate call from the same caller.
+    event.type === "call_handled"
   );
 }
 
@@ -70,7 +74,7 @@ function isTransient(event: DeviceSyncEvent): boolean {
  * des Empfängers. Wert-Töpfe (eigenes Profil, Welt-Einstellungen) haben eine
  * feste ID, sodass der neueste Stand den vorigen verdrängt.
  */
-export function outboxKey(event: DeviceSyncEvent): string {
+function outboxKey(event: DeviceSyncEvent): string {
   if (event.type === "sync_change") return `sync_change:${event.pot}:${event.id}`;
   const a = event as Record<string, any>;
   const id = a.fileId ?? a.callerDeviceId ?? "";

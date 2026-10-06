@@ -67,11 +67,6 @@ export function markDeviceSeen(deviceId: string, at: string = new Date().toISOSt
   saveStore(store);
 }
 
-/** Mehrere Geräte auf einen Schlag vermerken (z.B. alle Einträge einer Liste). */
-export function markDevicesSeen(deviceIds: Iterable<string>, at?: string): void {
-  for (const id of deviceIds) markDeviceSeen(id, at);
-}
-
 /** Wann dieses Gerät `deviceId` zuletzt live gesehen hat (ISO) — null, wenn nie. */
 export function getDeviceLastSeen(deviceId: string): string | null {
   if (!deviceId) return null;
@@ -79,12 +74,12 @@ export function getDeviceLastSeen(deviceId: string): string | null {
   return typeof at === "string" && !Number.isNaN(Date.parse(at)) ? at : null;
 }
 
-/** Das ganze Merkbuch — für Listen, die viele Geräte auf einmal zeigen. */
-export function getAllDeviceLastSeen(): Record<string, string> {
-  return loadStore();
-}
-
-/** Merkbuch löschen — beim vollständigen Konto-Reset. */
-export function deleteDeviceLastSeen(): void {
-  try { localStorage.removeItem(STORE_KEY); } catch { /* egal */ }
+/** 2943: Beobachtungen dieser Geräte vergessen — wenn ihr Mensch getilgt wird (`person-purge.ts`). */
+export function forgetDeviceLastSeen(deviceIds: Iterable<string>): void {
+  const store = loadStore();
+  let changed = false;
+  for (const id of deviceIds) {
+    if (id in store) { delete store[id]; changed = true; }
+  }
+  if (changed) saveStore(store);
 }

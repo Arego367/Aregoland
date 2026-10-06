@@ -103,7 +103,7 @@ globalThis.window = {
 globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
 
 const { saveHistory, loadHistory, clearChatLocal } = await import("../src/app/lib/chats.ts");
-const { internalizeMedia, externalizeMedia } = await import("../src/app/lib/chat-media.ts");
+const { internalizeMedia, externalizeMedia, getChatMedia } = await import("../src/app/lib/chat-media.ts");
 const { loadChatStorageState, clearChatStorageState } =
   await import("../src/app/lib/chat-storage-state.ts");
 
@@ -118,8 +118,10 @@ const zustand = (raum = ROOM) => loadChatStorageState(raum);
 // Der Zustand hängt AM RAUM — das Räumen darum an allen, die dieser Test nutzt.
 const clearToasts = () => { for (const r of [ROOM, "c:d", "e:f", "g:h"]) clearChatStorageState(r); };
 
+// 2943 (I LOW 8): dated like `saveHistory` dates a new message (`storedAt`),
+// so the "largest fitting rest" below is computed on the bytes really written.
 const msg = (id, text = "hallo") => ({
-  id, text, sender: "them", timestamp: "12:00", status: "delivered", type: "text",
+  id, text, sender: "them", timestamp: "12:00", storedAt: 1_700_000_000_000, status: "delivered", type: "text",
 });
 
 // ── 1) Quota: kürzen statt werfen ───────────────────────────────────────────
@@ -239,7 +241,8 @@ const mirrored = await internalizeMedia({
 }, "direct");
 
 ok("gespiegelt: die Id bleibt, wie sie war", mirrored.mediaId === "cm-abc123");
-ok("gespiegelt: die Bytes liegen unter GENAU dieser Id", rows.get("cm-abc123")?.dataUrl === "data:image/jpeg;base64,ZZZ");
+// 2943: the record is sealed at rest — the bytes are read through the get path.
+ok("gespiegelt: die Bytes liegen unter GENAU dieser Id", (await getChatMedia("cm-abc123"))?.dataUrl === "data:image/jpeg;base64,ZZZ");
 ok("gespiegelt: die Bytes bleiben nicht in der Nachricht", !mirrored.fileData);
 ok("gespiegelt: Art und Herkunft stimmen", rows.get("cm-abc123")?.kind === "photo" && rows.get("cm-abc123")?.origin === "direct");
 
@@ -280,7 +283,7 @@ const appliedNew = await chatMirrorPot.applyUpsert(
   { live: true },
 );
 ok("eine wirklich neue Spiegel-Nachricht wird übernommen", appliedNew === true);
-ok("… ihre Bytes liegen unter der mitgeschickten Id", rows.get("cm-frisch")?.dataUrl === "data:image/jpeg;base64,EEE");
+ok("… ihre Bytes liegen unter der mitgeschickten Id", (await getChatMedia("cm-frisch"))?.dataUrl === "data:image/jpeg;base64,EEE");
 ok("… und im Verlauf steht nur die Id, nicht die Bytes",
   loadHistory(ROOM_M).some((m) => m.id === "neu1" && m.mediaId === "cm-frisch" && !m.fileData));
 

@@ -60,7 +60,9 @@ const HKDF_INFO_VERSION = "v1";
 const HKDF_SALT_CHANNEL = "aregoland-device-sync-channel";
 const HKDF_SALT_KEY = "aregoland-device-sync-key";
 
-const SEEN_LIMIT = 500;
+// 2943 (J LOW 4): an outbox entry sent to a peer this recently is not sent to
+// it again by the drain on a fresh meeting.
+const RECENT_SEND_WINDOW_MS = 5_000;
 const RECENT_SNAPSHOT_WINDOW_MS = 60_000;
 // 869: Mindestabstand zwischen zwei Angebots-Anfragen an denselben Peer. Die
 // Antwort kostet den Geschwister-Gerät einen Durchlauf über alle Töpfe — der
@@ -117,21 +119,21 @@ const SYNC_BROKEN_TOUCH_MS = 60_000;
 // gedrosselte Rate hält die Weckrufe darunter; der Heiltakt (30 s) holt versäumte
 // Treffen ohnehin nach, der Outbox-Eintrag wartet bis zum nächsten Treffen.
 const WAKE_THROTTLE_MS = 30_000;
-
-// 744: Mindestabstand zwischen zwei gezielten Registry-Nachfragen wegen desselben
-// NICHT-Cluster-Absenders. Ein aus dem Konto-Cluster gefallenes Alt-/Geister-Gerät
-// sitzt noch auf dem HKDF-Kanal (es trägt den eudi_hash lokal) und sendet endlos
-// Frames — es darf aber nicht bei JEDEM Frame die EUDI-Registry neu abfragen. Ein
-// frisch gekoppeltes Gerät, das der (60-s-gedrosselte) Seed noch nicht kennt, löst
-// so genau EINEN gezielten Reseed aus und wird dann regulär aufgenommen.
-const CLUSTER_PROBE_THROTTLE_MS = 60_000;
+// 2943: client-side budget under the server pots on `/push/sync-wakeup`
+// (5 per sender AND sibling, 60 per sender per minute — server.js
+// SYNC_WAKEUPS_PER_SENDER). Each sibling is woken at most every
+// WAKE_THROTTLE_MS (2/min, under its pair pot); the total stays well under the
+// sender pot. The window carries a little slack for the clock gap between
+// sending and the server's count.
+const WAKE_BUDGET_PER_WINDOW = 30;
+const WAKE_WINDOW_MS = 61_000;
 
 // ── Event-Typen ──────────────────────────────────────────────────────────────
 
 import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
 import { clampFutureTimestamps } from "@/app/lib/device-sync-clock";
 import { beginRestoreChoice, isRestoreQuestionOpen, type RestoreFilter } from "@/app/lib/restore-choice";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
 
 /**
  * „Was kam seit X?"-Antwort der Sync-Engine (sync-engine.ts): Voll-Stand oder
@@ -251,30 +253,121 @@ interface WireEnvelope {
  * 483g: Inhaltslose Empfangs-Bestätigung. Trägt NUR die opake Outbox-Ack-ID
  * (eine UUID, kein Inhalt) — der Sender ordnet sie seinem Outbox-Eintrag zu und
  * löscht ihn. `sender` dient nur dazu, das eigene Echo zu ignorieren.
+ *
+ * 2943: This clear form is still SENT for envelopes of older senders (they
+ * carry no `_bind` and only understand this form), but never honoured on
+ * receipt any more — anyone on the line could forge it and delete outbox
+ * entries that were never delivered. Receipts that count are {@link WireAckSealed}.
  */
 interface WireAck {
   _dsack: string;
   sender: string;
 }
 
+/**
+ * 2943: Sealed receipt — `{ ob, from, to }` under the sync key (AES-GCM). Only
+ * a holder of the key can make it, and it names the receiving device, so it
+ * cannot be replayed towards another sibling.
+ */
+interface WireAckSealed {
+  _dsack2: 1;
+  sender: string;
+  iv: string;
+  ciphertext: string;
+}
+
 const KNOWN_DEVICES_KEY = localKey("aregoland_device_sync_known_devices", {
   stays: "cache",
-  why: "Schon entdeckte eigene Geräte; füllt sich beim ersten Kontakt neu.",
+  why: "Eigene Geräte aus der Konto-Registry; füllt sich beim nächsten Registry-Abgleich neu.",
 });
 
 /**
- * Synchroner Blick auf die bisher P2P-entdeckten EIGENEN Geräte (ohne dieses).
+ * Synchroner Blick auf die aus der Registry geseedeten EIGENEN Geräte (ohne dieses).
  * Für Stellen, die ohne laufende Sync-Instanz wissen müssen, welche deviceIds
  * zum eigenen Konto gehören — z.B. die Rollen-Entscheidung beim Löschen einer
  * geteilten Aufgabe (`dispatchInviteRemovalMessages` in tasks.ts). Best-effort:
- * frisch gekoppelte Geräte tauchen erst nach dem ersten Kanal-Kontakt auf.
+ * frisch gekoppelte Geräte tauchen erst nach dem nächsten Registry-Seed auf.
  */
 export function loadOwnLinkedDeviceIds(): string[] {
   try {
-    const arr = JSON.parse(localStorage.getItem(KNOWN_DEVICES_KEY) ?? "[]");
+    const arr = JSON.parse(readLocal(KNOWN_DEVICES_KEY) ?? "[]");
     return Array.isArray(arr) ? arr.filter((x): x is string => typeof x === "string") : [];
   } catch {
     return [];
+  }
+}
+
+// ── Replay memory (2943 J MED 3) ─────────────────────────────────────────────
+//
+// Which envelope ids were already opened, kept across a restart. In memory only,
+// a resend (or a replay by someone on the line) of an envelope that arrived
+// before the restart was handed to the handlers a second time. Bounded by count
+// (the outbox has no age limit, so neither has this); the oldest entries go
+// first. Written with a short delay, so a burst of envelopes costs one write —
+// and the handlers' own writes land before the id counts as handled.
+
+/** One opened envelope: the `ob` it was bound to, the receipt form, when. */
+interface SeenEntry { ob: string | null; sealed: boolean; at: number }
+
+const SEEN_PERSIST_LIMIT = 2000;
+const SEEN_PERSIST_DELAY_MS = 1_500;
+const SEEN_KEY = localKey("aregoland_device_sync_seen", {
+  stays: "device",
+  why: "Ids of sync envelopes this device already opened (replay guard); a sibling never needs them.",
+});
+
+/** Stored form: `[id, ob, sealed, at]`; `ob` "=" means "same as id", "" means none. */
+type SeenRow = [string, string, 0 | 1, number];
+
+function loadSeenMemory(): Map<string, SeenEntry> {
+  const out = new Map<string, SeenEntry>();
+  try {
+    const rows = JSON.parse(readLocal(SEEN_KEY) ?? "[]") as unknown;
+    if (!Array.isArray(rows)) return out;
+    for (const r of rows) {
+      if (!Array.isArray(r) || typeof r[0] !== "string" || typeof r[1] !== "string") continue;
+      const ob = r[1] === "=" ? r[0] : r[1] === "" ? null : r[1];
+      out.set(r[0], { ob, sealed: r[2] === 1, at: typeof r[3] === "number" ? r[3] : 0 });
+    }
+  } catch { /* unreadable → start empty (the old, memory-only behaviour) */ }
+  while (out.size > SEEN_PERSIST_LIMIT) {
+    const oldest = out.keys().next().value;
+    if (oldest === undefined) break;
+    out.delete(oldest);
+  }
+  return out;
+}
+
+function saveSeenMemory(seen: Map<string, SeenEntry>): void {
+  const rows: SeenRow[] = [];
+  for (const [id, e] of seen) {
+    rows.push([id, e.ob === null ? "" : e.ob === id ? "=" : e.ob, e.sealed ? 1 : 0, e.at]);
+  }
+  writeLocal(SEEN_KEY, JSON.stringify(rows));
+}
+
+// ── Peers that send sealed receipts (2943 J MED 3, mixed versions) ───────────
+//
+// A device from before 2943 answers with the clear `{ _dsack }` only. Ignoring
+// it outright left that device's receipts unanswered for good: the outbox never
+// emptied and resent everything at every meeting. So a clear receipt is still
+// honoured — but only from a peer that has NEVER shown it speaks the new form
+// (a sealed receipt or a bound envelope). Once it has, it is remembered here
+// for good, and from then on only a sealed receipt from it counts: a forged
+// clear receipt cannot downgrade an updated peer.
+
+const SEALED_PEERS_KEY = localKey("aregoland_device_sync_sealed_peers", {
+  stays: "device",
+  why: "Own sibling devices known to send sealed sync receipts (downgrade guard).",
+});
+const SEALED_PEERS_LIMIT = 64;
+
+function loadSealedPeers(): Set<string> {
+  try {
+    const arr = JSON.parse(readLocal(SEALED_PEERS_KEY) ?? "[]") as unknown;
+    return new Set(Array.isArray(arr) ? arr.filter((x): x is string => typeof x === "string") : []);
+  } catch {
+    return new Set();
   }
 }
 
@@ -299,7 +392,7 @@ type SyncBrokenMap = Record<string, SyncDecryptFailure>;
 
 function loadSyncBrokenMap(): SyncBrokenMap {
   try {
-    const parsed = JSON.parse(localStorage.getItem(SYNC_BROKEN_KEY) ?? "{}");
+    const parsed = JSON.parse(readLocal(SYNC_BROKEN_KEY) ?? "{}");
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
     const out: SyncBrokenMap = {};
     for (const [id, v] of Object.entries(parsed as Record<string, unknown>)) {
@@ -316,7 +409,7 @@ function loadSyncBrokenMap(): SyncBrokenMap {
 
 function saveSyncBrokenMap(map: SyncBrokenMap): void {
   try {
-    if (Object.keys(map).length === 0) localStorage.removeItem(SYNC_BROKEN_KEY);
+    if (Object.keys(map).length === 0) dropLocal(SYNC_BROKEN_KEY);
     else writeLocal(SYNC_BROKEN_KEY, JSON.stringify(map));
   } catch { /* Quota — Erkennung läuft in der nächsten Sitzung erneut auf */ }
   try { window.dispatchEvent(new CustomEvent(DEVICE_SYNC_BROKEN_EVENT)); } catch { /* SSR/Test */ }
@@ -378,6 +471,15 @@ function maybeShowSyncBrokenToast(): void {
  * Konto-Geheimnis (account-secret.ts), das der Server nie sieht. Ein Gerät ohne
  * das richtige Geheimnis (z.B. per Hash-Recovery statt Kopplung beigetreten) trifft
  * die anderen zwar auf dem Kanal, kann aber nichts entschlüsseln — gewollt.
+ *
+ * 2943 (J, "mesh key not rotated") — by design, no separate epoch: the key has
+ * no state of its own, it is HKDF(account secret) and is derived anew on every
+ * start. The account secret rotates on every device removal
+ * (`account-secret-rotation.ts`, 685), and the rotation restarts device sync
+ * (`restartDeviceSync` there), so the key follows the secret's version. The old
+ * key stays readable only for the bounded grace period (`prevKey`,
+ * `getPrevAccountSecret`), never for sending. What does NOT rotate is the
+ * `channelId` (pair-room names) — a meeting point, not a secret (card 4.49).
  */
 async function deriveSyncMaterial(eudiHash: string, accountSecret: string): Promise<{ channelId: string; key: CryptoKey }> {
   const enc = new TextEncoder();
@@ -439,12 +541,38 @@ async function decryptEvent(key: CryptoKey, ivB64: string, ctB64: string): Promi
   }
 }
 
+/**
+ * 2943: Binding of the clear envelope fields into the ciphertext. Sent inside
+ * the sealed event as `_bind`; the receiver checks it against the clear `id`,
+ * `sender` and `ob` before it acks or hands the event on. Without it a relay
+ * could move a valid ciphertext under another `ob` and so get a foreign outbox
+ * entry acked. Envelopes of older senders carry no `_bind` and stay readable.
+ */
+interface EnvelopeBinding { id: string; sender: string; ob: string | null }
+
+/** 2943: content of a sealed receipt — which entry, from whom, to whom. */
+interface AckBody { ob: string; from: string; to: string }
+
+async function sealAck(key: CryptoKey, body: AckBody): Promise<{ iv: string; ciphertext: string }> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const plaintext = new TextEncoder().encode(JSON.stringify({ _ack: body }));
+  const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext);
+  return { iv: bytesToBase64(iv), ciphertext: bytesToBase64(new Uint8Array(cipher)) };
+}
+
+async function openAck(key: CryptoKey, ivB64: string, ctB64: string): Promise<AckBody | null> {
+  const opened = (await decryptEvent(key, ivB64, ctB64)) as unknown as { _ack?: Partial<AckBody> } | null;
+  const b = opened?._ack;
+  if (!b || typeof b.ob !== 'string' || typeof b.from !== 'string' || typeof b.to !== 'string') return null;
+  return { ob: b.ob, from: b.from, to: b.to };
+}
+
 // ── Manager ──────────────────────────────────────────────────────────────────
 
 export type EventHandler = (event: DeviceSyncEvent, fromDeviceId: string) => void;
 
 /** Ist das Event ein VOLLER Zustands-Stand (Antwort der Engine auf „seit nie")? */
-export function isSnapshotEvent(event: DeviceSyncEvent): boolean {
+export function isSnapshotEvent(event: DeviceSyncEvent): boolean { // test seam (2943l)
   return event.type === "sync_state" && event.full === true;
 }
 
@@ -489,7 +617,21 @@ class DeviceSyncManager {
   private eudiHash: string | null = null;
   private ownDeviceId: string | null = null;
   private handlers: Set<EventHandler> = new Set();
-  private seen: Set<string> = new Set();
+  /**
+   * 2943: opened envelope ids → the `ob` each was bound to and its receipt
+   * form. Persisted (bounded, {@link SEEN_KEY}), so a replay after a restart is
+   * dropped too. Loaded on first use.
+   */
+  private seenMemory: Map<string, SeenEntry> | null = null;
+  private seenSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 2943: peers known to send sealed receipts (persisted, {@link SEALED_PEERS_KEY}). */
+  private sealedPeers: Set<string> | null = null;
+  /**
+   * 2943 (J LOW 4): per peer, outbox ids sent to it just now (id → time). The
+   * outbox drain on a fresh meeting skips them — the live broadcast a moment
+   * ago already carried them.
+   */
+  private recentlySent: Map<string, Map<string, number>> = new Map();
   private stopped = true;
   /** 577l: Snapshot-Anfrage pro Peer drosseln (war früher global beim WS-Join). */
   private snapshotReqAt: Map<string, number> = new Map();
@@ -500,17 +642,12 @@ class DeviceSyncManager {
   private lifecycleWired = false;
   /** 577l: letzter Abruf der Geräte-Liste aus der EUDI-Registry (gedrosselt). */
   private lastSeedAt = 0;
-  /**
-   * 744: zuletzt geseedete AUTORITATIVE Cluster-Geräteliste (EUDI-Registry, inkl.
-   * eigenem Gerät). Nur Geräte hieraus werden Wecken-/Mesh-/Relay-Ziel. `null`,
-   * solange noch NIE erfolgreich geseedet wurde (Registry nie erreicht) — dann
-   * lernt `rememberDevice` best-effort weiter (Demo/Offline, altes Verhalten).
-   */
-  private clusterAllow: Set<string> | null = null;
-  /** 744: letzter gezielter Reseed-Anstoß pro Nicht-Cluster-Absender (gedrosselt). */
-  private clusterProbeAt: Map<string, number> = new Map();
-  /** 634a: letzter Weckruf-Schub an die eigenen Geräte (gegen 429-Flut gedrosselt). */
-  private lastWakeAt = 0;
+  /** 2943: last wake-up per sibling (each at most once per WAKE_THROTTLE_MS). */
+  private wakeAtByTarget: Map<string, number> = new Map();
+  /** 2943: send times of the wake-ups inside the current server window. */
+  private wakeSentAt: number[] = [];
+  /** 2943: one pending timer for siblings that did not fit into the window. */
+  private wakeTimer: ReturnType<typeof setTimeout> | null = null;
   /** 607g (Befund 2+3): zeitgesteuerter Selbst-Heil-Takt (Mesh wach + Erst-Abgleich). */
   private healTimer: ReturnType<typeof setInterval> | null = null;
   /** 607g (Befund 2): true, bis dieses frisch gekoppelte Gerät den Erst-Schnappschuss hat. */
@@ -520,6 +657,10 @@ class DeviceSyncManager {
   private startRetryCount = 0;
   /** 1840: laufender Start — ein zweiter Aufruf wartet auf denselben. */
   private starting: Promise<void> | null = null;
+  /** 2943: bumped by stop(); a start that sees a different value after an await gives up. */
+  private runGen = 0;
+  /** 2943: envelope ids whose decryption is running (a resend must not be decrypted twice). */
+  private inflight: Set<string> = new Set();
   /** 607g (Befund 2): drossel-freie Erst-Schnappschuss-Anfragen seit dem letzten frischen Treffen. */
   private initialSnapshotAsks = 0;
   /** 662p: Entschlüssel-Fehlversuche in Folge pro Absender (Erfolg setzt zurück). */
@@ -595,12 +736,13 @@ class DeviceSyncManager {
       return;
     }
     this.clearStartRetry();
+    const gen = this.runGen;
 
     this.eudiHash = eudi;
     this.identity = identity;
     this.ownDeviceId = identity.deviceId;
     // 607g (Befund 2): Erst-Abgleich-Marker aus dem Pairing-Flow übernehmen.
-    try { this.needsInitialSnapshot = localStorage.getItem(NEEDS_INITIAL_SNAPSHOT_KEY) === "1"; }
+    try { this.needsInitialSnapshot = readLocal(NEEDS_INITIAL_SNAPSHOT_KEY) === "1"; }
     catch { this.needsInitialSnapshot = false; }
     this.loadKnownDevices();
     // 662: Der Verschlüsselungs-Schlüssel kommt aus dem Konto-Geheimnis, nicht mehr
@@ -619,6 +761,8 @@ class DeviceSyncManager {
     if (prevSecret && prevSecret !== secret) {
       try { this.prevKey = (await deriveSyncMaterial(eudi, prevSecret)).key; } catch { this.prevKey = null; }
     }
+    // 2943: stop() came while the keys were derived — stay stopped.
+    if (gen !== this.runGen) return;
     this.stopped = false;
     // 577l: WebRTC-Mesh aufsetzen — direkter Transport zu den eigenen Geräten.
     this.mesh = new DeviceSyncMesh({
@@ -710,10 +854,14 @@ class DeviceSyncManager {
     if (!this.mesh) return;
     const items = loadDeviceSyncOutbox();
     if (!items.length) return;
-    logDiag('sync', 'outbox drain', `${items.length} offen → ${diagShortId(peerId)}`); // 564b
-    for (const item of items) {
+    // 2943 (J LOW 4): what the live broadcast carried to this peer seconds ago
+    // is not sent again (the receiver would drop it as seen — after decrypting).
+    const due = items.filter((item) => !this.sentRecently(peerId, item.id));
+    if (!due.length) return;
+    logDiag('sync', 'outbox drain', `${due.length} offen → ${diagShortId(peerId)}`); // 564b
+    for (const item of due) {
       void this.encodeEnvelope(item.event, item.id).then((raw) => {
-        if (raw) this.mesh?.sendTo(peerId, raw);
+        if (raw && this.mesh?.sendTo(peerId, raw)) this.noteSentTo(peerId, item.id);
       });
     }
   }
@@ -789,7 +937,7 @@ class DeviceSyncManager {
   private markInitialSnapshotReceived(): void {
     if (!this.needsInitialSnapshot) return;
     this.needsInitialSnapshot = false;
-    try { localStorage.removeItem(NEEDS_INITIAL_SNAPSHOT_KEY); } catch { /* ignore */ }
+    dropLocal(NEEDS_INITIAL_SNAPSHOT_KEY);
     logDiag('sync', 'initial snapshot received (Erstabgleich erledigt)'); // 564b
   }
 
@@ -801,7 +949,7 @@ class DeviceSyncManager {
    */
   private armStartRetry(): void {
     let isPairing = false;
-    try { isPairing = localStorage.getItem(NEEDS_INITIAL_SNAPSHOT_KEY) === "1"; } catch { isPairing = false; }
+    try { isPairing = readLocal(NEEDS_INITIAL_SNAPSHOT_KEY) === "1"; } catch { isPairing = false; }
     if (!isPairing) return;
     if (this.startRetryTimer || this.startRetryCount >= START_RETRY_MAX) return;
     this.startRetryCount++;
@@ -859,15 +1007,11 @@ class DeviceSyncManager {
       // aus der Registry gefallen (`/identity/unlink`) oder die Antwort handelt von
       // einem anderen Cluster. Sie als Maßstab zu nehmen hieße: das ausgesperrte Gerät
       // wirft ausgerechnet seine ECHTEN Geschwister als Ziele weg und sperrt sie über
-      // `clusterAllow` auch fürs Neu-Lernen aus — der Abgleich zwischen den eigenen
+      // (damals `clusterAllow`) auch fürs Neu-Lernen aus — der Abgleich zwischen den eigenen
       // Geräten endete still. Hier wird nichts behauptet und nichts angezeigt (das ist
       // die Aufgabe des Hinweises), hier wird nur eine untaugliche Quelle nicht benutzt.
       if (ownEntry === "listed") {
         const allowed = new Set(linked.map((d) => d.deviceId));
-        // 744: Die Registry ist autoritativ, welche Geräte zum Konto-Cluster
-        // gehören → als Ziel-Filter für rememberDevice merken (verhindert, dass
-        // ein aus dem Cluster gefallenes Alt-/Geister-Gerät wieder Sende-Ziel wird).
-        this.clusterAllow = allowed;
         const self = this.ownDeviceId;
         let changed = false;
         for (const id of [...this.knownDevices]) {
@@ -925,10 +1069,15 @@ class DeviceSyncManager {
 
   stop(): void {
     this.stopped = true;
+    // 2943: a start still in its awaits must not switch the manager back on.
+    this.runGen++;
     this.clearStartRetry();
     if (this.healTimer) { clearInterval(this.healTimer); this.healTimer = null; }
+    if (this.wakeTimer) { clearTimeout(this.wakeTimer); this.wakeTimer = null; }
     if (this.mesh) { this.mesh.stop(); this.mesh = null; }
     this.unwireLifecycle();
+    this.flushSeen(); // 2943: the replay memory survives the stop
+    this.recentlySent.clear();
   }
 
   // ── Lifecycle: Reconnect + Weckruf beim Vordergrund/Online (483g) ────────────
@@ -988,47 +1137,15 @@ class DeviceSyncManager {
 
   private loadKnownDevices(): void {
     try {
-      const arr = JSON.parse(localStorage.getItem(KNOWN_DEVICES_KEY) ?? "[]");
+      const arr = JSON.parse(readLocal(KNOWN_DEVICES_KEY) ?? "[]");
       if (Array.isArray(arr)) this.knownDevices = new Set(arr.filter((x) => typeof x === "string"));
     } catch { /* leer starten */ }
   }
 
-  /**
-   * Merkt sich ein anderes eigenes Gerät, das auf dem Kanal aufgetaucht ist
-   * (Envelope/Ack-Absender). So entsteht — rein P2P-entdeckt, ohne Server-Liste —
-   * die Ziel-Liste für den Weckruf. Treffen sich beide einmal, kann der Weckruf
-   * das Gegengerät künftig gezielt online holen.
-   */
-  private rememberDevice(deviceId: string): void {
-    if (!deviceId || deviceId === this.ownDeviceId || this.knownDevices.has(deviceId)) return;
-    // 744: Nur Geräte des eigenen Konto-Clusters werden Wecken-/Mesh-/Relay-Ziel.
-    // Ein aus dem EUDI-Cluster gefallenes Alt-/Geister-Gerät sitzt zwar noch auf
-    // dem HKDF-Kanal (es trägt den eudi_hash lokal) und sendet weiter Frames — es
-    // aber als Ziel zu führen, ließe die Outbox endlos an ein nie-ackendes Gerät
-    // relayen (Support #64 / 744: „Outbox 60 offen", Dauer-Notweg-Relay). Autoritativ
-    // ist die zuletzt geseedete Registry-Liste; solange noch nie erfolgreich geseedet
-    // wurde (clusterAllow == null), best-effort weiterlernen (Demo/Offline).
-    if (this.clusterAllow && !this.clusterAllow.has(deviceId)) {
-      // Den Absender kennen wir bereits als Paar-Raum-Peer (sonst erreichte uns sein
-      // Frame gar nicht — Mesh-Räume entstehen nur über setPeers/knownDevices), er
-      // steht aber nicht in der zuletzt geseedeten Cluster-Liste: entweder ein echtes
-      // Geister-Gerät ODER ein echtes Cluster-Gerät, das die Registry gerade transient
-      // auslässt (Replikations-Verzug). Darum EINMAL gezielt reseeden (pro Absender
-      // 60 s gedrosselt): bestätigt die Registry das Gerät, nimmt der Seed es regulär
-      // auf; ein echtes Geister-Gerät bleibt draußen.
-      const now = Date.now();
-      const last = this.clusterProbeAt.get(deviceId) ?? 0;
-      if (now - last >= CLUSTER_PROBE_THROTTLE_MS) {
-        this.clusterProbeAt.set(deviceId, now);
-        void this.seedKnownDevices();
-      }
-      return;
-    }
-    this.knownDevices.add(deviceId);
-    writeLocal(KNOWN_DEVICES_KEY, JSON.stringify([...this.knownDevices]));
-    // 577l: ein neu gelerntes eigenes Gerät sofort ins Mesh aufnehmen (anwählen).
-    this.syncMeshPeers();
-  }
+  // 2943: `rememberDevice` (P2P discovery of siblings from incoming frames) was
+  // removed — a frame only ever arrives over a pair room that `setPeers` built
+  // from `knownDevices`, so the sender was always known already and the branch
+  // never ran. The Registry seed (`seedKnownDevices`) is the only source.
 
   /**
    * Stillen Sync-Weckruf an alle bekannten eigenen Geräte (best-effort).
@@ -1037,18 +1154,43 @@ class DeviceSyncManager {
    * das Server-Rate-Limit (5/min) gesprengt und die Weckrufe in Dauer-429 versenkt,
    * sodass das Schwester-Gerät gar nicht mehr zuverlässig geweckt wurde.
    */
+  //
+  // 2943: The throttle used to be one burst to ALL siblings every 30 s — 2N
+  // wake-ups a minute against a server pot of 5/min per sender. From four
+  // devices on, the same last sibling in the list always drew the 429 and was
+  // never woken. Now each sibling is woken at most once per WAKE_THROTTLE_MS,
+  // the whole schedule stays inside WAKE_BUDGET_PER_WINDOW per minute, and the
+  // sibling waiting longest goes first; what does not fit is sent once the
+  // window frees up (a single timer), so the wake-ups spread over time.
   private wakeOwnDevices(): void {
-    if (!this.identity || this.knownDevices.size === 0) return;
+    if (this.stopped || !this.identity || this.knownDevices.size === 0) return;
     const now = Date.now();
-    if (now - this.lastWakeAt < WAKE_THROTTLE_MS) return;
-    this.lastWakeAt = now;
-    let signingKey;
-    try { signingKey = getSigningKey(this.identity); } catch { return; }
+    this.wakeSentAt = this.wakeSentAt.filter((t) => now - t < WAKE_WINDOW_MS);
     const myId = this.identity.deviceId;
-    const myJwk = this.identity.publicKeyJwk;
-    for (const target of this.knownDevices) {
-      if (target === myId) continue;
-      sendSyncWakeup(myId, signingKey, target, myJwk).catch(() => {});
+    const due = [...this.knownDevices]
+      .filter((t) => t !== myId && now - (this.wakeAtByTarget.get(t) ?? 0) >= WAKE_THROTTLE_MS)
+      .sort((a, b) => (this.wakeAtByTarget.get(a) ?? 0) - (this.wakeAtByTarget.get(b) ?? 0));
+    if (!due.length) return;
+    const budget = Math.max(0, WAKE_BUDGET_PER_WINDOW - this.wakeSentAt.length);
+    const sendNow = due.slice(0, budget);
+    if (sendNow.length) {
+      let signingKey;
+      try { signingKey = getSigningKey(this.identity); } catch { return; }
+      const myJwk = this.identity.publicKeyJwk;
+      for (const target of sendNow) {
+        this.wakeAtByTarget.set(target, now);
+        this.wakeSentAt.push(now);
+        sendSyncWakeup(myId, signingKey, target, myJwk).catch(() => {});
+      }
+    }
+    if (due.length > sendNow.length && !this.wakeTimer) {
+      // Next free slot: when the oldest send in the window drops out.
+      const oldest = this.wakeSentAt.length ? Math.min(...this.wakeSentAt) : now;
+      const wait = Math.max(1_000, oldest + WAKE_WINDOW_MS - now + 250);
+      this.wakeTimer = setTimeout(() => {
+        this.wakeTimer = null;
+        this.wakeOwnDevices();
+      }, wait);
     }
   }
 
@@ -1126,7 +1268,10 @@ class DeviceSyncManager {
     logDiag('sync', 'send', `kind=${event.type}${ob ? ' (Outbox)' : ' (flüchtig)'}`); // 564b: nur Ereignis-Art, kein Inhalt
     if (ob) this.wakeOwnDevices();
     const raw = await this.encodeEnvelope(event, ob);
-    if (raw && this.mesh) this.mesh.broadcast(raw);
+    if (raw && this.mesh) {
+      const reached = this.mesh.broadcast(raw);
+      if (ob) for (const peerId of reached) this.noteSentTo(peerId, ob);
+    }
   }
 
   /**
@@ -1138,8 +1283,10 @@ class DeviceSyncManager {
    */
   private async encodeEnvelope(event: DeviceSyncEvent, ob: string | null): Promise<string | null> {
     if (!this.key || !this.channelId || !this.ownDeviceId) return null;
-    const { iv, ciphertext } = await encryptEvent(this.key, event);
     const id = ob ?? crypto.randomUUID();
+    // 2943: bind the clear fields into the ciphertext (see EnvelopeBinding).
+    const _bind: EnvelopeBinding = { id, sender: this.ownDeviceId, ob };
+    const { iv, ciphertext } = await encryptEvent(this.key, { ...event, _bind } as unknown as DeviceSyncEvent);
     const envelope: WireEnvelope = { id, sender: this.ownDeviceId, iv, ciphertext };
     if (ob) envelope.ob = ob;
     return JSON.stringify(envelope);
@@ -1208,11 +1355,78 @@ class DeviceSyncManager {
     logDiag('sync', 'decrypt healed (Abgleich-Ausfall vorbei)', `from=${diagShortId(sender)}`); // 564b
   }
 
+  // ── 2943: replay memory, sealed-receipt peers, recent sends ──────────────
+
+  private seenMap(): Map<string, SeenEntry> {
+    return (this.seenMemory ??= loadSeenMemory());
+  }
+
+  private rememberSeen(id: string, ob: string | null, sealed: boolean): void {
+    const m = this.seenMap();
+    m.delete(id); // re-insert = newest
+    m.set(id, { ob, sealed, at: Date.now() });
+    while (m.size > SEEN_PERSIST_LIMIT) {
+      const oldest = m.keys().next().value;
+      if (oldest === undefined) break;
+      m.delete(oldest);
+    }
+    if (this.seenSaveTimer) return;
+    this.seenSaveTimer = setTimeout(() => this.flushSeen(), SEEN_PERSIST_DELAY_MS);
+  }
+
+  private flushSeen(): void {
+    if (this.seenSaveTimer) { clearTimeout(this.seenSaveTimer); this.seenSaveTimer = null; }
+    if (this.seenMemory) saveSeenMemory(this.seenMemory);
+  }
+
+  private isSealedPeer(peerId: string): boolean {
+    return (this.sealedPeers ??= loadSealedPeers()).has(peerId);
+  }
+
+  private noteSealedPeer(peerId: string): void {
+    const set = (this.sealedPeers ??= loadSealedPeers());
+    if (set.has(peerId)) return;
+    set.add(peerId);
+    // Bounded: the oldest marks go first (a set keeps insertion order).
+    while (set.size > SEALED_PEERS_LIMIT) {
+      const oldest = set.values().next().value;
+      if (oldest === undefined) break;
+      set.delete(oldest);
+    }
+    writeLocal(SEALED_PEERS_KEY, JSON.stringify([...set]));
+  }
+
+  private noteSentTo(peerId: string, ob: string): void {
+    const now = Date.now();
+    let m = this.recentlySent.get(peerId);
+    if (!m) { m = new Map(); this.recentlySent.set(peerId, m); }
+    for (const [id, at] of m) if (now - at > RECENT_SEND_WINDOW_MS) m.delete(id);
+    m.set(ob, now);
+  }
+
+  private sentRecently(peerId: string, ob: string): boolean {
+    const at = this.recentlySent.get(peerId)?.get(ob);
+    return at !== undefined && Date.now() - at <= RECENT_SEND_WINDOW_MS;
+  }
+
   /** Sendet eine inhaltslose Empfangs-Bestätigung gezielt an den Absender (483g). */
-  private sendAck(ob: string, toPeer: string): void {
+  //
+  // 2943: `sealed` = the envelope carried a binding, so its sender understands
+  // the sealed receipt; older senders get the clear form they can read.
+  private sendAck(ob: string, toPeer: string, sealed = true): void {
     if (!this.ownDeviceId || !this.mesh) return;
-    const ack: WireAck = { _dsack: ob, sender: this.ownDeviceId };
-    this.mesh.sendTo(toPeer, JSON.stringify(ack));
+    if (!sealed) {
+      const ack: WireAck = { _dsack: ob, sender: this.ownDeviceId };
+      this.mesh.sendTo(toPeer, JSON.stringify(ack));
+      return;
+    }
+    const key = this.key;
+    const own = this.ownDeviceId;
+    if (!key) return;
+    void sealAck(key, { ob, from: own, to: toPeer }).then(({ iv, ciphertext }) => {
+      const ack: WireAckSealed = { _dsack2: 1, sender: own, iv, ciphertext };
+      this.mesh?.sendTo(toPeer, JSON.stringify(ack));
+    }).catch(() => { /* no receipt — the sender resends at the next meeting */ });
   }
 
   /**
@@ -1232,14 +1446,31 @@ class DeviceSyncManager {
       return;
     }
     // 483g: Empfangs-Bestätigung eines anderen Geräts → Outbox-Eintrag löschen.
-    if (typeof parsed._dsack === 'string') {
-      const ack = parsed as WireAck;
+    // 2943: only the sealed receipt counts. The clear `_dsack` could be made by
+    // anyone on the line (relay/MITM) and deleted entries never delivered.
+    if (parsed._dsack2 === 1) {
+      const ack = parsed as WireAckSealed;
       if (ack.sender === this.ownDeviceId) return;
       // 1530 (S17): Wer quittiert, steht auf der Leitung — nicht im Paket. Ein Ack,
       // dessen `sender` vom Paar-Raum-Peer abweicht, wird verworfen.
       if (ack.sender !== fromPeer) return;
-      this.rememberDevice(fromPeer);
+      if (typeof ack.iv !== 'string' || typeof ack.ciphertext !== 'string' || !this.key) return;
+      let body = await openAck(this.key, ack.iv, ack.ciphertext);
+      if (!body && this.prevKey && getPrevAccountSecret()) body = await openAck(this.prevKey, ack.iv, ack.ciphertext);
+      // Sealed by a key holder, and it names this pair: from the line's peer, to me.
+      if (!body || body.from !== fromPeer || body.to !== this.ownDeviceId) return;
+      this.noteSealedPeer(fromPeer);
       logDiag('sync', 'ack received (Outbox-Eintrag quittiert)', `from=${diagShortId(ack.sender)}`); // 564b
+      removeDeviceSyncOutbox(body.ob);
+      return;
+    }
+    if (typeof parsed._dsack === 'string') {
+      // 2943: the clear receipt of a device from before 2943 — honoured only
+      // while that peer has never shown the sealed form (see SEALED_PEERS_KEY).
+      const ack = parsed as WireAck;
+      if (ack.sender === this.ownDeviceId || ack.sender !== fromPeer) return;
+      if (this.isSealedPeer(fromPeer)) return;
+      logDiag('sync', 'clear ack received (old sibling)', `from=${diagShortId(ack.sender)}`);
       removeDeviceSyncOutbox(ack._dsack);
       return;
     }
@@ -1254,14 +1485,29 @@ class DeviceSyncManager {
     // Umschlag verworfen, bevor irgendetwas davon in die Registry oder an die
     // Handler geht.
     if (env.sender !== fromPeer) return;
-    // Absender als eigenes Gerät merken (Weckruf-/Mesh-Ziel-Liste).
-    this.rememberDevice(fromPeer);
-    if (this.seen.has(env.id)) {
+    const first = this.seenMap().get(env.id);
+    if (first) {
       // Schon verarbeitet — den Empfang trotzdem quittieren, damit Resends des
       // Senders aufhören (Resend trägt dieselbe stabile Ack-ID).
-      if (env.ob) this.sendAck(env.ob, fromPeer);
+      // 2943: but only for the `ob` the first, opened copy was bound to — a
+      // replay of the same id under another `ob` gets no receipt.
+      if (env.ob && first.ob === env.ob) this.sendAck(env.ob, fromPeer, first.sealed);
       return;
     }
+    if (!this.key) return;
+    // 2943: the same envelope (live broadcast + outbox drain) can arrive twice
+    // while the first copy is still being decrypted — open it only once.
+    if (this.inflight.has(env.id)) return;
+    this.inflight.add(env.id);
+    try {
+      await this.openEnvelope(env, fromPeer);
+    } finally {
+      this.inflight.delete(env.id);
+    }
+  }
+
+  /** 2943: split from handleIncomingFrame — decrypt, check the binding, ack, hand on. */
+  private async openEnvelope(env: WireEnvelope, fromPeer: string): Promise<void> {
     if (!this.key) return;
     let event = await decryptEvent(this.key, env.iv, env.ciphertext);
     // 685: Übergangsfenster nach einer Rotation — der Absender sendet evtl. noch
@@ -1296,6 +1542,20 @@ class DeviceSyncManager {
       return;
     }
     this.noteDecryptSuccess(env.sender);
+    // 2943: the clear fields must match what the sender sealed in. A mismatch is
+    // a moved ciphertext (relay/MITM) — no handler, no receipt.
+    const bind = (event as { _bind?: Partial<EnvelopeBinding> })._bind;
+    const sealed = !!bind;
+    if (bind) {
+      if (bind.id !== env.id || bind.sender !== env.sender || (bind.ob ?? null) !== (env.ob ?? null)) {
+        logDiag('sync', 'envelope binding mismatch (dropped)', `from=${diagShortId(env.sender)}`);
+        return;
+      }
+      delete (event as { _bind?: unknown })._bind;
+      // A bound envelope comes from a 2943+ sender: it reads sealed receipts
+      // and sends them — its clear receipts no longer count.
+      this.noteSealedPeer(env.sender);
+    }
     // 710e: Zukunfts-Zeitstempel eines Geschwister-Geräts mit falsch gestellter
     // Uhr auf die Empfangszeit klemmen, BEVOR die Domänen-Handler (LWW-Merge)
     // sie sehen — sonst gewänne ein weit-in-der-Zukunft-Gerät dauerhaft.
@@ -1303,13 +1563,9 @@ class DeviceSyncManager {
     logDiag('sync', 'received', `kind=${event.type} from=${diagShortId(env.sender)}`); // 564b: nur Ereignis-Art
     // 607g (Befund 2): Erst-Abgleich erledigt, sobald irgendein Schnappschuss kam.
     if (isSnapshotEvent(event)) this.markInitialSnapshotReceived();
-    this.seen.add(env.id);
-    if (this.seen.size > SEEN_LIMIT) {
-      const arr = Array.from(this.seen);
-      this.seen = new Set(arr.slice(arr.length - SEEN_LIMIT));
-    }
+    this.rememberSeen(env.id, env.ob ?? null, sealed);
     // Erst nach erfolgreichem Entschlüsseln quittieren (483g).
-    if (env.ob) this.sendAck(env.ob, fromPeer);
+    if (env.ob) this.sendAck(env.ob, fromPeer, sealed);
     for (const h of this.handlers) {
       try { h(event, env.sender); } catch {}
     }

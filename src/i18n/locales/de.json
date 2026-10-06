@@ -1228,6 +1228,11 @@
       "capture": "Foto aufnehmen",
       "openFailed": "Kamera konnte nicht geöffnet werden."
     },
+    "messageText": {
+      "image": "Bild",
+      "voice": "Sprachnachricht",
+      "call": "Anruf"
+    },
     "image": {
       "download": "Bild herunterladen",
       "previewAlt": "Vorschau",

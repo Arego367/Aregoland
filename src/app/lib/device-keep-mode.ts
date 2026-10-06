@@ -132,7 +132,7 @@ export function derivePrivacyOnly(map: NestPlacementMap, deviceId: string): bool
  *   setzen, spart kein Byte und ließe den Sicher-Status fälschlich „kein Gerät hält
  *   das" melden.
  */
-export function placementForArea(area: NestArea, mode: DeviceKeepMode, privacyOnly: boolean): NestPlacement {
+function placementForArea(area: NestArea, mode: DeviceKeepMode, privacyOnly: boolean): NestPlacement {
   if (privacyOnly) return "only-this";
   if (mode === "keep") return "all";
   return isByteArea(area) ? "not-this" : "all";

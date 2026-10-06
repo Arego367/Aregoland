@@ -334,8 +334,3 @@ export async function verifySealCert(
 export function getDeviceSealPrivateKey(): JsonWebKey | null {
   return loadSealKey()?.privateKeyJwk ?? null;
 }
-
-/** Öffentlicher Siegel-Schlüssel dieses Geräts, oder null wenn keiner angelegt ist. */
-export function getDeviceSealPublicKey(): JsonWebKey | null {
-  return loadSealKey()?.publicKeyJwk ?? null;
-}
