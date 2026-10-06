@@ -46,6 +46,7 @@ import {
   saveActiveTabId,
 } from "@/app/lib/menschen-tabs";
 import { MenschenTabEditor } from "../MenschenTabEditor";
+import { knownContactCategoryIds } from "@/app/lib/contact-categories";
 import {
   loadPrivacyVisibility,
   savePrivacyVisibility,
@@ -66,17 +67,16 @@ interface MenschenSettingsTabProps {
 
 // 367a: Profil-Sichtbarkeit ist aus „Datenschutz & Sicherheit" (PrivacyTab)
 // hierher gewandert — wer pro Datenfeld sieht, welche Kontakt-Kategorien.
-function loadTabs(): { id: string; label: string }[] {
-  try {
-    const saved = JSON.parse(localStorage.getItem("aregoland_tabs") ?? "[]");
-    if (Array.isArray(saved) && saved.length > 0) return saved.filter((t: any) => t.id !== "all");
-  } catch {}
-  return [
-    { id: "family", label: "Familie" }, { id: "friends", label: "Freunde" },
-    { id: "work", label: "Arbeit" }, { id: "school", label: "Schule" },
-    { id: "children", label: "Kinder" }, { id: "space", label: "Häuser" },
-    { id: "other", label: "Sonstige" },
-  ];
+// 2995 (4:P60): der Picker bietet die Kategorien, die es gibt — vorher las er
+// `aregoland_tabs`, das niemand schreibt, und fiel auf eine feste Liste
+// (Schule/Kinder/Häuser/Sonstige) zurück, die kein Kontakt je tragen konnte.
+// Schon gewählte bleiben dabei, damit man sie abwählen kann.
+function loadCategoryChoices(
+  t: (key: string, opts?: Record<string, unknown>) => string,
+  vis: PrivacyVisibility,
+): { id: string; label: string }[] {
+  const selected = [vis.personalCats, vis.addressCats, vis.contactCats, vis.socialCats].flatMap((c) => c ?? []);
+  return knownContactCategoryIds(selected).map((id) => ({ id, label: t(`menschen.categories.${id}`, { defaultValue: id }) }));
 }
 
 // 434d: Die frühere lokale SectionTile (Gradient) ist durch den kanonischen
@@ -99,7 +99,6 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
     try { const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}"); return id.is_child === true || id.accountType === "child"; }
     catch { return false; }
   }, []);
-  const availableTabs = useMemo(() => loadTabs(), []);
   // 2952jn (Aras 2952je): „Anfragen erlauben" hängt NICHT am Live-Gang-Riegel
   // der Selbst-Freischaltung (`canSelfUnlockReachability`). Es ist der Schalter
   // für Anfragen von Nicht-Kontakten (z. B. über eine Empfehlung) und gehört
@@ -111,6 +110,10 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   const [contactRequestPolicy, setContactRequestPolicyState] = useState<ContactRequestPolicy>(() => loadContactRequestPolicy());
   const [privacyVis, setPrivacyVis] = useState<PrivacyVisibility>(loadPrivacyVisibility);
   const [catPickerKey, setCatPickerKey] = useState<keyof PrivacyVisibility | null>(null);
+  // Beim Öffnen des Pickers neu lesen, nicht bei jedem Haken: eine Wahl, die
+  // im offenen Picker abgewählt wird, darf nicht unter dem Finger verschwinden.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const availableTabs = useMemo(() => loadCategoryChoices(t, privacyVis), [t, catPickerKey]);
   // 430: aus „Datenschutz & Sicherheit" (PrivacyTab) hierher gewandert —
   // „Nachrichten und Anrufe von Unbekannten" + die Blockier-Liste.
   const [unknownPolicy, setUnknownPolicyState] = useState<UnknownPolicy>(() => loadUnknownPolicy());

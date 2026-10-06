@@ -1,0 +1,13 @@
+--- a/src/app/lib/contact-categories.ts
++++ b/src/app/lib/contact-categories.ts
+@@ -79,9 +79,7 @@
+  */
+ export function knownContactCategoryIds(keep: readonly string[] = []): string[] {
+   const set = new Set<string>([DEFAULT_CONTACT_CATEGORY]);
+-  for (const arr of Object.values(readMap())) {
+-    if (Array.isArray(arr)) for (const c of arr) if (typeof c === "string" && c) set.add(c);
+-  }
++  for (const c of ["family", "work", "child"]) set.add(c); /* mutant 2995: the fixed list again */
+   for (const c of keep) if (typeof c === "string" && c) set.add(c);
+   return Array.from(set);
+ }

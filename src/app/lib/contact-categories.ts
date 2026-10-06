@@ -68,6 +68,24 @@ export function loadContactCategories(): Record<string, string[]> {
   return readMap();
 }
 
+/** Kategorie eines Kontakts ohne eigenen Eintrag (siehe Semantik oben). */
+export const DEFAULT_CONTACT_CATEGORY = "friends";
+
+/**
+ * 2995 (4:P60): die Kategorien, die es wirklich gibt — „friends" (jeder Kontakt
+ * ohne eigenen Eintrag) plus jede, die ein Kontakt trägt, plus `keep` (schon
+ * gewählte, damit eine veraltete Wahl abgewählt werden kann). Eine feste Liste
+ * böte Kategorien, in die kein Kontakt je kommen kann.
+ */
+export function knownContactCategoryIds(keep: readonly string[] = []): string[] {
+  const set = new Set<string>([DEFAULT_CONTACT_CATEGORY]);
+  for (const arr of Object.values(readMap())) {
+    if (Array.isArray(arr)) for (const c of arr) if (typeof c === "string" && c) set.add(c);
+  }
+  for (const c of keep) if (typeof c === "string" && c) set.add(c);
+  return Array.from(set);
+}
+
 /** Kontakt entfernt: Zuordnung löschen + Löschung auf die eigenen Geräte verteilen. */
 export function removeContactCategories(deviceId: string): void {
   if (!removeLocal(deviceId)) return;

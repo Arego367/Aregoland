@@ -6,6 +6,7 @@ import Button from "./Button";
 import ChoicePills from "./ChoicePills";
 import MultiSelect from "./MultiSelect";
 import TextField from "./TextField";
+import { knownContactCategoryIds } from "@/app/lib/contact-categories";
 import {
   type MenschenTab,
   type MenschenTabFilter,
@@ -38,21 +39,6 @@ const KIND_OPTIONS = [
   { value: "room" as const, label: "menschen.kinds.room" },
 ];
 
-const STANDARD_CATEGORIES = ["friends", "family", "work", "child"];
-
-function loadKnownCategories(): string[] {
-  try {
-    const map: Record<string, string[]> = JSON.parse(
-      localStorage.getItem("aregoland_contact_categories") ?? "{}",
-    );
-    const set = new Set<string>(STANDARD_CATEGORIES);
-    Object.values(map).forEach((arr) => arr.forEach((c) => set.add(c)));
-    return Array.from(set);
-  } catch {
-    return [...STANDARD_CATEGORIES];
-  }
-}
-
 function loadRoomOptions(): { id: string; name: string }[] {
   try {
     const raw: { id: string; name: string }[] = JSON.parse(localStorage.getItem("aregoland_spaces") ?? "[]");
@@ -69,7 +55,12 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
   const isNew = editing === null;
   const isDefault = editing?.id === DEFAULT_TAB_ID;
 
-  const categoryOptions = useMemo(loadKnownCategories, [open]);
+  // 2995 (4:P60): nur Kategorien, die es gibt, plus die dieses Reiters.
+  const categoryOptions = useMemo(
+    () => knownContactCategoryIds(editing?.filter.categories ?? []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- beim Öffnen neu lesen, wie die Häuser
+    [open, editing],
+  );
   const roomOptions = useMemo(loadRoomOptions, [open]);
 
   // Die Wahl-Möglichkeiten einmal bauen: Reihe und Stand-Text lesen dieselbe
