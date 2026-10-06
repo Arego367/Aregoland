@@ -10,7 +10,10 @@ import {
   AVATAR_SHARE_MAX,
   getMyAvatarBase64,
   chunkAvatar,
+  profileAudienceSignature,
 } from "@/app/lib/shared-contact-profiles";
+import { PRIVACY_VISIBILITY_CHANGED_EVENT } from "@/app/lib/privacy-visibility";
+import { CONTACT_CATEGORIES_EVENT } from "@/app/lib/contact-categories";
 
 /**
  * 63a: Verteilt das eigene Profil (Name/Bild/Status) an alle verbundenen
@@ -24,25 +27,30 @@ export function useProfileBroadcast(manager: P2PManager, myDeviceId: string | un
   useEffect(() => {
     if (!myDeviceId) return;
 
+    // 2943: zuletzt verteilter „wer sieht was"-Stand (siehe unten).
+    let lastAudience = '';
     const broadcast = () => {
       // 69a: Wurde das Profil gelöscht, senden wir eine Lösch-Meldung statt der
       // Profildaten — der Empfänger entfernt dann den kompletten Eintrag.
       const deleted = isMyProfileDeleted();
       const updatedAt = deleted ? getMyProfileUpdatedAt() : bumpMyProfileUpdatedAt();
-      const profile = deleted ? undefined : buildMyProfileShare();
-      // 69b: Großes Avatar-Bild, das nicht inline passt, stückweise nachreichen.
-      const fullAvatar = deleted ? null : getMyAvatarBase64();
-      const avatarChunks = fullAvatar && fullAvatar.length > AVATAR_SHARE_MAX
-        ? chunkAvatar(myDeviceId, updatedAt, fullAvatar)
-        : [];
       const contactIds = new Set(loadContacts().map((c) => c.deviceId));
+      lastAudience = profileAudienceSignature([...contactIds]);
       for (const roomId of manager.getRoomIds()) {
         if (!roomId.includes(':')) continue;
         const peerId = getPeerIdFromRoomId(roomId, myDeviceId);
         if (!peerId || !contactIds.has(peerId)) continue;
+        // 2943 (Audit K MED 2): Profil JE EMPFÄNGER — nur die Felder, die seine
+        // Kategorien sehen dürfen; blockiert = keine Angaben, nur das Zurückziehen.
+        const recipient = { kind: 'contact' as const, deviceId: peerId };
+        // 69b: Großes Avatar-Bild, das nicht inline passt, stückweise nachreichen.
+        const fullAvatar = deleted ? null : getMyAvatarBase64(recipient);
+        const avatarChunks = fullAvatar && fullAvatar.length > AVATAR_SHARE_MAX
+          ? chunkAvatar(myDeviceId, updatedAt, fullAvatar)
+          : [];
         manager.sendProfileShare(roomId, deleted
           ? { _t: 'profile_share', senderDeviceId: myDeviceId, deleted: true, updatedAt }
-          : { _t: 'profile_share', senderDeviceId: myDeviceId, profile: profile!, updatedAt });
+          : { _t: 'profile_share', senderDeviceId: myDeviceId, profile: buildMyProfileShare(recipient), updatedAt });
         // 75: Avatar-Segmente gedrosselt und sequenziell nachreichen, damit der
         // geteilte DataChannel nicht überläuft und den Chat-/Foto-Verkehr abreißt.
         if (avatarChunks.length) {
@@ -51,8 +59,29 @@ export function useProfileBroadcast(manager: P2PManager, myDeviceId: string | un
       }
     };
 
+    // 2943 (Audit K MED 2): Ändert sich, WER WAS sieht — Sichtbarkeit (auch von
+    // einem eigenen Gerät), Kategorie eines Kontakts, Block —, geht das Profil
+    // neu raus (mit frischem Stempel, sonst verwürfe der Empfänger es per LWW),
+    // damit ein zurückgezogenes Feld beim Empfänger verschwindet. Der
+    // Fingerabdruck verhindert Leerläufe bei jeder sonstigen Kontakt-Änderung.
+    lastAudience = profileAudienceSignature(loadContacts().map((c) => c.deviceId));
+    const onAudienceMaybeChanged = () => {
+      if (isMyProfileDeleted()) return;
+      const next = profileAudienceSignature(loadContacts().map((c) => c.deviceId));
+      if (next === lastAudience) return;
+      broadcast();
+    };
+
     window.addEventListener('aregoland-profile-updated', broadcast);
-    return () => window.removeEventListener('aregoland-profile-updated', broadcast);
+    window.addEventListener(PRIVACY_VISIBILITY_CHANGED_EVENT, onAudienceMaybeChanged);
+    window.addEventListener(CONTACT_CATEGORIES_EVENT, onAudienceMaybeChanged);
+    window.addEventListener('aregoland-contacts-changed', onAudienceMaybeChanged);
+    return () => {
+      window.removeEventListener('aregoland-profile-updated', broadcast);
+      window.removeEventListener(PRIVACY_VISIBILITY_CHANGED_EVENT, onAudienceMaybeChanged);
+      window.removeEventListener(CONTACT_CATEGORIES_EVENT, onAudienceMaybeChanged);
+      window.removeEventListener('aregoland-contacts-changed', onAudienceMaybeChanged);
+    };
   }, [manager, myDeviceId]);
 }
 

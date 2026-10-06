@@ -39,6 +39,7 @@ import { UserIdentity, getSigningKey, requiresTouchToSign } from "@/app/auth/ide
 import { signData } from "@/app/auth/crypto";
 import { createSharePayload, encodePayload, ContactSharePayload } from "@/app/auth/share";
 import { loadContacts } from "@/app/auth/contacts";
+import { profileFieldsVisibleTo } from "@/app/lib/shared-contact-profiles";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
 import { getLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
 import { sendWakeup } from "@/app/lib/signal/push-wakeup";
@@ -605,7 +606,8 @@ export async function sendContactShare(
       delete publicPayload.al_id;
       const recAlId = loadContacts().find((c) => c.deviceId === recommended.deviceId)?.alId?.trim();
       const sealedContent: ContactShareSealed = {
-        fromDisplayName: identity.displayName,
+        // 2943 (Audit K MED 2): mein Name nur, wenn das Ziel ihn sehen darf.
+        fromDisplayName: profileFieldsVisibleTo({ kind: "contact", deviceId: targetDeviceId }).has("personal") ? identity.displayName : "",
         recId: recommended.deviceId,
         recName: recommended.displayName,
         ...(recKey ? { recKey } : {}),

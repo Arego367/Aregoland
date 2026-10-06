@@ -33,6 +33,7 @@
 import type { ShareableName } from "@/app/lib/shareable-name";
 import type { P2PGroupEvent } from "@/app/lib/p2p-manager";
 import { buildGroupRecipients } from "@/app/lib/app-helpers";
+import { logDiag } from "@/app/lib/diagnostics";
 import { groupMembershipEnded } from "@/app/lib/group-membership-ended";
 import {
   groupWireMeta,
@@ -93,7 +94,11 @@ export function sendGroupEventToMembers(
   // The screens hide every way there; this is the layer below them.
   if (groupMembershipEnded(groupId, me.deviceId)) return Promise.resolve();
   const recipients = buildGroupRecipients(me.deviceId, loadGroupMembers(groupId));
-  return deliverGroupEvent(me, groupId, partial, recipients, dispatch);
+  // 2943 (Tile 4 audit K8): every caller fires this with `void` — a throw in
+  // the delivery must end in the diagnosis, not as an unhandled rejection.
+  return deliverGroupEvent(me, groupId, partial, recipients, dispatch).catch((err) => {
+    logDiag('delivery', 'Kreis-Ereignis nicht verschickt', `${partial.action} · ${String((err as Error)?.message ?? err)}`);
+  });
 }
 
 /**
@@ -144,7 +149,7 @@ async function deliverGroupEvent(
       // gleich daneben legt — und der deckt den Stand, den `refreshOwnFounderProof`
       // eben gesehen hat (1380).
       const members = loadGroupMembers(groupId);
-      void dispatch({
+      dispatch({
         ...base,
         action: 'group_announce',
         groupMeta: groupWireMeta(groupId),
@@ -154,7 +159,11 @@ async function deliverGroupEvent(
           avatar: m.avatar,
           role: m.role,
         })),
-      }, toAdded);
+      }, toAdded).catch((err) => {
+        // 2943: not awaited (the others must not wait for the new member), but
+        // a failure is written down instead of becoming an unhandled rejection.
+        logDiag('delivery', 'Kreis-Einladung nicht verschickt', String((err as Error)?.message ?? err));
+      });
     }
     if (toRest.length > 0) await dispatch({ ...base, ...partial }, toRest);
     return;

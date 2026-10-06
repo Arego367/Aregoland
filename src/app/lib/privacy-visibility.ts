@@ -106,3 +106,39 @@ export function internalApplyPrivacyVisibility(value: unknown): void {
   if (JSON.stringify(next) === JSON.stringify(readPrivacyVisibilitySetting())) return;
   savePrivacyVisibility(next);
 }
+
+// ── Durchsetzung je Empfänger (2943, Audit K MED 2) ──────────────────────────
+//
+// Bis hier las niemand die Wahl außer der Einstellungs-Seite: das geteilte
+// Profil ging mit Name, Bild, Status und AL-ID an JEDEN Kontakt, auch an
+// blockierte. Jetzt entscheidet {@link isFieldVisibleTo} je Empfänger, und
+// jeder Weg, der eigene Angaben an einen Kontakt trägt, fragt hier.
+
+/** Die vier Feld-Gruppen der Einstellung. */
+export type ProfileVisField = Field;
+export const PROFILE_VIS_FIELDS: readonly ProfileVisField[] = FIELDS;
+
+/**
+ * Kategorien, die ein Kontakt OHNE eigene Zuordnung trägt — und die ein Mensch,
+ * der gerade erst scannt (QR, Teilen-Link, Kurzcode), bekommt, sobald er
+ * Kontakt ist. Dieselbe Regel wie in der Menschen-Liste (`menschen.ts`: kein
+ * Eintrag = „friends"). Ein Fremder sieht also, was „Freunde" sehen.
+ */
+export const NEW_CONTACT_CATEGORIES: readonly string[] = ["friends"];
+
+/**
+ * Darf ein Empfänger mit diesen Kategorien die Feld-Gruppe sehen?
+ * „all" → ja, „none" → nein, „custom" → nur bei Überschneidung mit der Liste.
+ * Ein unlesbarer Stand gilt als „nein" (lieber zu wenig zeigen als zu viel).
+ */
+export function isFieldVisibleTo(
+  field: ProfileVisField,
+  categories: readonly string[],
+  vis: PrivacyVisibility = loadPrivacyVisibility(),
+): boolean {
+  const level = vis[field];
+  if (level === "all") return true;
+  if (level !== "custom") return false;
+  const allowed = vis[`${field}Cats` as `${Field}Cats`] ?? [];
+  return categories.some((c) => allowed.includes(c));
+}

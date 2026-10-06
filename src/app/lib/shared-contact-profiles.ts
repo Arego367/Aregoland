@@ -21,6 +21,16 @@ import {
   type SharedBirthday,
 } from "@/app/lib/birthday";
 import { writeLocal, localKey } from "@/app/lib/local-store";
+import { isBlocked } from "@/app/auth/contacts";
+import { loadContactCategories } from "@/app/lib/contact-categories";
+import { getAccountRoster } from "@/app/lib/account-devices";
+import {
+  isFieldVisibleTo,
+  loadPrivacyVisibility,
+  NEW_CONTACT_CATEGORIES,
+  PROFILE_VIS_FIELDS,
+  type ProfileVisField,
+} from "@/app/lib/privacy-visibility";
 
 export const SHARED_KEY = localKey("aregoland_shared_contact_profiles", {
   travels: "sender",
@@ -92,6 +102,14 @@ export interface SharedProfileData {
   // Ersetzung in `saveSharedContactProfile`, das ist der Withdraw-Flow).
   birthday?: SharedBirthday;
   avatarBase64?: string | null;
+  /**
+   * 2943 (Audit K MED 2): Feld-Gruppen der Profil-Sichtbarkeit, die der
+   * Absender DIESEM Empfänger nicht (mehr) zeigt. Ein fehlendes Feld allein
+   * räumt beim Empfänger nur den geteilten Schnappschuss — Kontakt-Name und
+   * Chat-Bild blieben stehen. `withheld: ['personal']` sagt ausdrücklich
+   * „zurückgezogen": der Empfänger leert Name und Bild auch dort.
+   */
+  withheld?: ProfileVisField[];
 }
 
 export interface StoredSharedProfile extends SharedProfileData {
@@ -212,12 +230,76 @@ export function removeSharedContactProfile(deviceId: string): boolean {
 }
 
 /**
+ * 2943 (Audit K MED 2): An wen das eigene Profil geht. `contact` = ein
+ * bestehender Kontakt (seine Kategorien entscheiden, blockiert = nichts),
+ * `new` = ein Mensch, der gerade erst Kontakt wird (QR, Teilen-Link,
+ * Kurzcode) — er zählt wie ein Kontakt ohne Zuordnung
+ * ({@link NEW_CONTACT_CATEGORIES}). Eigene Geräte laufen NICHT hierüber: sie
+ * bekommen das ganze Profil über den Topf (`own-profile-sync.ts`).
+ */
+export type ProfileShareRecipient = { kind: 'contact'; deviceId: string } | { kind: 'new' };
+
+/** Die Feld-Gruppen, die dieser Empfänger von mir sehen darf. */
+export function profileFieldsVisibleTo(recipient: ProfileShareRecipient): Set<ProfileVisField> {
+  if (recipient.kind === 'contact' && (!recipient.deviceId || isBlocked(recipient.deviceId))) return new Set();
+  const stored = recipient.kind === 'contact' ? loadContactCategories()[recipient.deviceId] : undefined;
+  const categories = Array.isArray(stored) ? stored : NEW_CONTACT_CATEGORIES;
+  const vis = loadPrivacyVisibility();
+  return new Set(PROFILE_VIS_FIELDS.filter((f) => isFieldVisibleTo(f, categories, vis)));
+}
+
+/** This device's id, read raw like {@link buildMyProfileShare} reads the identity. */
+export function ownRosterDeviceId(): string {
+  try {
+    const id = JSON.parse(localStorage.getItem(IDENTITY_KEY) ?? '{}') as { deviceId?: unknown };
+    return typeof id.deviceId === 'string' ? id.deviceId : '';
+  } catch { return ''; }
+}
+
+/**
+ * 2943 (Aras 2943t #2): may MY name stand in a member list (group, house) that
+ * reaches every listed member in the same packet? A list cannot be filtered
+ * per recipient, so the strictest member decides: only if EVERY other member
+ * may see „Persönliche Daten" (a blocked one never may). Otherwise my entry
+ * carries no name and each member resolves me from what I shared with HIM
+ * (the per-recipient `profile_share`), else id / initials.
+ * My own devices are not recipients in this sense and do not count.
+ */
+export function memberListMayCarryMyName(memberIds: readonly string[]): boolean {
+  const own = new Set<string>([ownRosterDeviceId()]);
+  try { for (const d of getAccountRoster()) if (d?.deviceId) own.add(d.deviceId); } catch { /* no roster */ }
+  return memberIds.every(
+    (id) => !id || own.has(id) || profileFieldsVisibleTo({ kind: 'contact', deviceId: id }).has('personal'),
+  );
+}
+
+/**
+ * Fingerabdruck „wer sieht welche Feld-Gruppe" über alle Kontakte — ändert er
+ * sich (Sichtbarkeit, Kategorie, Block), geht das Profil neu raus
+ * (`useProfileBroadcast`), damit Zurückgezogenes beim Empfänger verschwindet.
+ */
+export function profileAudienceSignature(contactIds: readonly string[]): string {
+  return JSON.stringify(
+    [...contactIds].sort().map((id) => [id, [...profileFieldsVisibleTo({ kind: 'contact', deviceId: id })].sort()]),
+  );
+}
+
+/**
  * Baut die eigenen, an Kontakte teilbaren Profildaten aus dem lokalen Profil +
  * Identität. Der Name kommt aus der Identität (`displayName`), sonst aus Vor-/
  * Nachname. Das Bild wird nur mitgegeben, wenn es klein genug für eine einzelne
  * verschlüsselte DataChannel-Nachricht ist (sonst nur Name/Status).
+ *
+ * 2943 (Audit K MED 2): JE EMPFÄNGER gefiltert. Name, Spitzname, Status, Bild,
+ * AL-ID und Geburtstag gehören zur Gruppe „Persönliche Daten"; sieht der
+ * Empfänger sie nicht (oder ist er blockiert), verlässt keines dieser Felder das
+ * Gerät, und `withheld` + `avatarBase64: null` räumen den alten Stand bei ihm.
+ * Adresse, Kontaktdaten und Social Media trägt das geteilte Profil gar nicht.
  */
-export function buildMyProfileShare(): SharedProfileData {
+export function buildMyProfileShare(recipient: ProfileShareRecipient): SharedProfileData {
+  if (!profileFieldsVisibleTo(recipient).has('personal')) {
+    return { withheld: ['personal'], avatarBase64: null };
+  }
   let p: Record<string, unknown> = {};
   try { p = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? '{}'); } catch { p = {}; }
 
@@ -272,7 +354,10 @@ export function buildMyProfileShare(): SharedProfileData {
  * Grundlage für die stückweise Übertragung großer Bilder (Aufgabe 69b).
  * `null`, wenn kein Bild gesetzt ist.
  */
-export function getMyAvatarBase64(): string | null {
+export function getMyAvatarBase64(recipient: ProfileShareRecipient): string | null {
+  // 2943: das Bild gehört zu „Persönliche Daten" — auch stückweise nur an wen
+  // es sehen darf.
+  if (!profileFieldsVisibleTo(recipient).has('personal')) return null;
   try {
     const p = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? '{}');
     return typeof p.avatarBase64 === 'string' ? p.avatarBase64 : null;

@@ -137,7 +137,6 @@ import {
   loadGroupMembers, loadGroupMeta, isGroupId, groupWireMeta, refreshOwnFounderProof, type GroupMeta,
 } from "@/app/lib/menschen-group-members";
 import { type MenschenEntry } from "@/app/lib/menschen";
-import { runMenschenMigrationOnce } from "@/app/lib/menschen-migration";
 import { applyTheme, loadTheme } from "@/app/lib/theme";
 import { rememberScreen, readSpot, type UiSpot } from "@/app/lib/ui-restore";
 import { pruneDrafts } from "@/app/lib/drafts";
@@ -948,8 +947,8 @@ export default function App() {
     clearBootAcceptedCall();
   }, [notificationStart]);
 
-  // Big-Bang-Menschen-Welle: Einmal-Migrations-Marker setzen (siehe 1021n)
-  useEffect(() => { runMenschenMigrationOnce(); }, []);
+  // 2943 (K LOW 9): `runMenschenMigrationOnce` (1021n) is gone together with
+  // its module — it only logged three counts and wrote a marker nothing read.
 
   // 328: Kontakt-Teilen-Link (`https://aregoland.de/?qr=…`). Wird der Link aus
   // einer anderen App (Mail, Messenger) geöffnet, lesen wir die Kontaktkarte hier
@@ -1785,17 +1784,43 @@ export default function App() {
       name: stored?.displayName ?? entry.name,
       avatar: entry.avatar,
       categories: entry.categories ?? [],
-      type: entry.kind === "group" ? "group" : "individual",
+      type: "individual", // 2943 (K LOW 9): Menschen holds no group entries (1039e)
     };
     handleStartChat(contact);
   };
 
+  // 2943 (K LOW 10): a call asked for together with opening its chat. Until
+  // here a 300 ms timer fired the start event and hoped the chat listened by
+  // then — a slow mount (lazy chunk, cold device) lost the call silently, and
+  // a chat still open on SOMEONE ELSE could catch it. Now the chat says when
+  // it listens (`aregoland-chat-call-ready`) and gets the call only if it is
+  // the one asked for. Stale after 15 s (e.g. the entry led into a house).
+  const pendingChatCallRef = useRef<{ chatId: string; type: "audio" | "video"; until: number } | null>(null);
+  const requestChatCall = (chatId: string, type: "audio" | "video", alreadyOpen: boolean) => {
+    if (alreadyOpen) {
+      pendingChatCallRef.current = null;
+      window.dispatchEvent(new CustomEvent("aregoland-start-call", { detail: { type } }));
+      return;
+    }
+    pendingChatCallRef.current = { chatId, type, until: Date.now() + 15_000 };
+  };
+  useEffect(() => {
+    const onReady = (e: Event) => {
+      const pending = pendingChatCallRef.current;
+      if (!pending) return;
+      if (Date.now() > pending.until) { pendingChatCallRef.current = null; return; }
+      if ((e as CustomEvent<{ chatId?: string }>).detail?.chatId !== pending.chatId) return;
+      pendingChatCallRef.current = null;
+      window.dispatchEvent(new CustomEvent("aregoland-start-call", { detail: { type: pending.type } }));
+    };
+    window.addEventListener("aregoland-chat-call-ready", onReady);
+    return () => window.removeEventListener("aregoland-chat-call-ready", onReady);
+  }, []);
+
   const handleMenschenStartCall = (entry: MenschenEntry, type: "audio" | "video") => {
+    const alreadyOpen = currentScreen === "chatConversation" && activeChatData?.id === entry.id;
     handleMenschenOpenChat(entry);
-    setTimeout(() => {
-      const evt = new CustomEvent("aregoland-start-call", { detail: { type } });
-      window.dispatchEvent(evt);
-    }, 300);
+    requestChatCall(entry.id, type, alreadyOpen);
   };
 
   // 4.6: Avatar-Tap auf einen Floating-Raum-Eintrag öffnet das Raum-Profil
@@ -1821,9 +1846,9 @@ export default function App() {
       name: stored?.displayName ?? entry.name,
       avatar: entry.avatar,
       categories: entry.categories ?? [],
-      type: entry.kind === "group" ? "group" : "individual",
+      type: "individual",
       // 63b: eigene lokale Notizen (Telefon/E-Mail/Adresse/Geburtstag/Notiz/Spitzname) mitladen.
-      ...(entry.kind === "group" ? {} : getContactNote(entry.id) ?? {}),
+      ...(getContactNote(entry.id) ?? {}),
     };
     setContactDetail(contact);
   }, []);
@@ -2085,7 +2110,7 @@ export default function App() {
       acknowledges: (t) => manager.peerSupportsGroupTimelineAck(t.roomId),
       ensure: (t) => manager.connect(t.roomId),
       park: (t, ack) => addGroupEventPending(t.roomId, t.deviceId, evt, ack),
-      unpark: (t) => removeGroupEventPending(t.roomId, groupEventKey(evt)),
+      unpark: (t) => { removeGroupEventPending(t.roomId, groupEventKey(evt)); },
       send: async (t, ack) => {
         const r = await manager.sendGroupEvent({
           evt: ack ? { ...evt, _ob: ack } : evt,
@@ -4503,7 +4528,6 @@ export default function App() {
             onOpenHelp={openHelp}
             onSelectEntry={handleMenschenOpenChat}
             onStartCall={handleMenschenStartCall}
-            onOpenGroupProfile={handleOpenGroupProfile}
             onOpenRoomProfile={handleOpenRoomProfile}
             onOpenContactDetail={handleOpenContactDetailFromEntry}
             onOpenContactRequest={handleOpenContactRequest}
@@ -4980,6 +5004,7 @@ export default function App() {
             }
           }}
           onStartCall={(c, type) => {
+            const alreadyOpen = currentScreen === "chatConversation" && activeChatData?.id === c.id;
             setContactDetail(null);
             const persisted = loadPersistedChats().find((p) => p.id === c.id);
             if (persisted) {
@@ -4988,9 +5013,8 @@ export default function App() {
               handleStartChat(c);
             }
             // ChatScreen lauscht auf das Event und startet den Anruf, sobald p2pStatus=connected.
-            setTimeout(() => {
-              window.dispatchEvent(new CustomEvent("aregoland-start-call", { detail: { type } }));
-            }, 300);
+            // 2943 (K LOW 10): handed over when the chat says it listens.
+            requestChatCall(c.id, type, alreadyOpen);
           }}
           onRemoveContact={(contactId) => {
             // 1299: Vollständige lokale Tilgung — sonst tauchen Reste aus

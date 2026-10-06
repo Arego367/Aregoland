@@ -171,6 +171,8 @@ export type CallTransport = 'signal' | 'ecdh' | null;
 export interface P2PIdentityInfo {
   deviceId: string;
   displayName: ShareableName;
+  /** 2943 (K MED 2): the sender withholds its name from this recipient. */
+  nameWithheld?: boolean;
   publicKeyJwk: JsonWebKey;
   /** Signal-Fähigkeit der Gegenseite (379e: Capability, nicht Session-Zustand). */
   signalCapable?: boolean;
@@ -1873,6 +1875,9 @@ export interface ProfileShareMessage {
     // — sie reist P2P mit, wie im Haus-Roster (6.88). Ungeprüft von außen: der
     // Empfang prüft Form und Absender-Berechtigung.
     alId?: string;
+    // 2943 (Audit K MED 2): Feld-Gruppen, die der Absender diesem Empfänger
+    // nicht (mehr) zeigt — der Empfänger räumt sie aktiv (Name/Bild).
+    withheld?: ('personal' | 'address' | 'contact' | 'social')[];
   };
   deleted?: boolean;
   // 74: Grund der Löschung. `account_deleted` = das ganze Konto wurde gelöscht
@@ -5248,6 +5253,25 @@ export class P2PManager {
    * Das zweite id ist eine `PreKeyWhisperMessage` (`type 3`); damit leitet der
    * Responder seine Session ab und beide reden durchgängig Signal.
    */
+  /**
+   * 2943 (K MED 2): may the peer of this room see my name in the id handshake?
+   * My own account devices always may. A pair-room peer is judged like a
+   * profile-share recipient (blocked → never); a room without a single peer
+   * (group/token room) like a new contact. Fails closed.
+   */
+  private async idNameVisibleTo(roomId: string): Promise<boolean> {
+    try {
+      const { profileFieldsVisibleTo } = await import('@/app/lib/shared-contact-profiles');
+      const peer = this.peerForRoom(roomId);
+      if (!peer) return profileFieldsVisibleTo({ kind: 'new' }).has('personal');
+      const { getAccountRoster } = await import('@/app/lib/account-devices');
+      if (getAccountRoster().some((d) => d?.deviceId === peer)) return true;
+      return profileFieldsVisibleTo({ kind: 'contact', deviceId: peer }).has('personal');
+    } catch {
+      return false;
+    }
+  }
+
   private async sendIdHandshake(c: Conn): Promise<void> {
     // 538/550y — der id-Handshake reist über GENAU EINEN Transport: den
     // DataChannel, wenn er offen ist, sonst den server-vermittelten Pair-Room-WS-
@@ -5283,6 +5307,14 @@ export class P2PManager {
       payload.spreadAckCapable = true; // 1818 (Card 0.81): Quittung mit Weitergabe-Aussage gelesen
       payload.slotWithdrawCapable = true; // 2944ab: Rückzug einer Terminanfrage verstanden
       if (this.localSignalBundle) payload.signalBundle = this.localSignalBundle;
+      // 2943 (K MED 2 / Aras 2943t): the name travels per recipient, by the same
+      // rule as the profile share (`profileFieldsVisibleTo` → „personal"). A
+      // blocked peer, or one whose category may not see personal data, gets no
+      // name — and is told so, so it drops a name it cached earlier.
+      if (!(await this.idNameVisibleTo(c.roomId))) {
+        delete payload.displayName;
+        payload.nameWithheld = true;
+      }
       // 379e/381: eigenen MLS-KeyPackage-Pool mitschicken, falls schon
       // erzeugt+gecacht (kein WASM-Load hier — nur der gecachte Pool). Je Add
       // konsumiert die Gegenseite eines, sodass dieses Gerät mehreren Gruppen
@@ -5354,7 +5386,9 @@ export class P2PManager {
         if (peerId === info.deviceId) {
           try {
             const { storeLearnedIdentityKey } = await import('@/app/lib/learned-identity-keys');
-            storeLearnedIdentityKey(info.deviceId, info.publicKeyJwk, info.displayName);
+            // 2943 (K MED 2): a withheld name also drops the cached one.
+            storeLearnedIdentityKey(info.deviceId, info.publicKeyJwk, info.displayName,
+              info.nameWithheld === true ? { dropName: true } : undefined);
           } catch { /* ignorieren */ }
         }
       }

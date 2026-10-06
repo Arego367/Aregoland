@@ -19,8 +19,11 @@ import { loadContactShares } from "@/app/lib/contact-shares";
 import { loadPendingShares } from "@/app/lib/share-consent";
 import { buildPersonIndex, type PersonIndex } from "@/app/lib/person-identity";
 import i18n from "@/i18n/i18n";
+import { sortByMode } from "@/app/lib/menschen-tabs";
 
-export type MenschenKind = "person" | "group" | "room";
+// 2943: no "group" — groups have not been rows of this list for a long time
+// (no builder ever made one); the kind only kept dead branches alive.
+export type MenschenKind = "person" | "room";
 
 export interface MenschenLastActivity {
   type: "message" | "call";
@@ -87,10 +90,11 @@ export function guardianBitteEntry(b: { deviceId: string; displayName: string; a
   };
 }
 
+/** Only for 1:1 chats — group chats are skipped by the caller (1039e). */
 function chatToEntry(chat: PersistedChat): MenschenEntry {
   return {
     id: chat.id,
-    kind: chat.isGroup ? "group" : "person",
+    kind: "person", // 2943 (K LOW 9): was `isGroup ? "group" : …`, never reached
     avatar: chat.avatarUrl ?? "",
     name: chat.name,
     unreadCount: chat.unreadCount,
@@ -489,19 +493,12 @@ function mergePersonBucket(list: MenschenEntry[], index: PersonIndex): MenschenE
   return acc;
 }
 
-/** Smart-Sortierung: verpasste Anrufe + ungelesene Nachrichten oben, dann Recency. */
+/**
+ * Smart-Sortierung: verpasste Anrufe + ungelesene Nachrichten oben, dann Recency.
+ * 2943 (K LOW 9): one rule, not two copies — this is the tab mode `activity`.
+ */
 export function sortMenschenEntries(entries: MenschenEntry[]): MenschenEntry[] {
-  return [...entries].sort((a, b) => {
-    const aPrio = a.missedCallCount > 0 || a.unreadCount > 0 ? 1 : 0;
-    const bPrio = b.missedCallCount > 0 || b.unreadCount > 0 ? 1 : 0;
-    if (aPrio !== bPrio) return bPrio - aPrio;
-
-    const aTs = a.lastActivity?.timestamp ?? 0;
-    const bTs = b.lastActivity?.timestamp ?? 0;
-    if (aTs !== bTs) return bTs - aTs;
-
-    return a.name.localeCompare(b.name);
-  });
+  return sortByMode(entries, "activity");
 }
 
 /** Lädt alle Einträge und sortiert sie smart. Wendet FSK-Hardlock-Filter für Kinder-Konten an. */

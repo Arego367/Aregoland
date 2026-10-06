@@ -3,8 +3,8 @@ import { todayLocal } from "@/app/lib/calendar-grid";
 import { Camera, Copy, Check, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, AlertCircle, X, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock, Cake, Globe, Users, EyeOff, Ticket } from "lucide-react";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation, Trans } from "@/i18n/react";
-import { loadIdentity, isChildAccount, loadAlId, saveAlId, changeAlIdOnServer, buildWhoamiUrl, wishAlIdOnServer, checkAlIdAvailable, AL_ID_WISH_MIN_LEN, redeemAlIdVoucherOnServer, type AlIdAvailability, type AlIdWishReason, type AlIdVoucherReason, type AlIdVoucherMuster, IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
-import { SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
+import { loadIdentity, loadAlId, saveAlId, changeAlIdOnServer, buildWhoamiUrl, wishAlIdOnServer, checkAlIdAvailable, AL_ID_WISH_MIN_LEN, redeemAlIdVoucherOnServer, type AlIdAvailability, type AlIdWishReason, type AlIdVoucherReason, type AlIdVoucherMuster, IDENTITY_STORAGE_KEY, setOwnDisplayName, clearOwnDisplayName } from "@/app/auth/identity";
+import { SELF_DETERMINATION_FSK, isChildAccount } from "@/app/lib/child-lock";
 import { sendChildProfileEditLive } from "@/app/lib/guardian-relay-outbox";
 import { isDeviceId } from "@/app/auth/crypto";
 import Button from "./Button";
@@ -734,14 +734,18 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
     // in der Identität stehen, sobald Vor- und Nachname leer waren — und ging
     // weiter an QR-Code, Kontaktkarte und (bis 2941d) ins Verzeichnis. Ohne
     // Namen fällt die Anzeige bei anderen auf die AL-ID zurück (961).
+    // 2943: frisch gelesen und nur den Namen gesetzt (setOwnDisplayName /
+    // clearOwnDisplayName) — der beim Öffnen gemerkte Stand hätte is_child/
+    // guardians/accountType überschrieben, die auth_ok oder die Kind-Aktionen
+    // inzwischen geschrieben haben.
     if (identity) {
       const fullName = [clean.firstName.trim(), clean.lastName.trim()].filter(Boolean).join(" ");
-      const current = identity.displayName ?? "";
+      const current = loadIdentity()?.displayName ?? "";
       // Der Platzhalter eines namenlosen Kontos (Geräte-Fingerabdruck, 364) ist
       // schon „kein Name" — ihn gegen "" zu tauschen änderte nichts.
       if (fullName !== current && !(fullName === "" && isDeviceIdFingerprint(current))) {
-        const updated = { ...identity, displayName: fullName };
-        writeLocal(IDENTITY_STORAGE_KEY, JSON.stringify(updated));
+        if (fullName) setOwnDisplayName(fullName);
+        else clearOwnDisplayName();
       }
     }
     // Kind: den Spitznamen an die Verwalter melden — ab FSK 12 gar nicht (das Kind
@@ -927,7 +931,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
           <div className="w-full flex flex-wrap items-center justify-center gap-2 mb-4">
               {/*
                 1057d: „Wechseln" gibt es ab FSK 12 — darunter erscheint der Knopf
-                gar nicht (Katalog `Rules/FSK-Levels.md`). Kein Hinweis, kein
+                gar nicht (Katalog `fsk-catalog.ts`). Kein Hinweis, kein
                 grauer Knopf. Entschieden wird die Grenze am Server
                 (`account:al-id-change`), das hier ist nur der Spiegel.
               */}

@@ -22,40 +22,13 @@
  * house cannot be found, so one that sits here without a recognisable
  * membership is a case of unclear membership, not of a found house.
  */
-import { loadFsk, fskLevelAllowed } from "@/app/auth/fsk";
-import { loadSpaces, spaceFskLevels, memberHasDevice, type Space } from "@/app/lib/spaces-domain";
+import { loadSpaces } from "@/app/lib/spaces-domain";
 import { purgeSpaceData } from "@/app/lib/space-purge";
-import { getAccountRoster } from "@/app/lib/account-devices";
+// 2943ae: the rule itself lives in `space-fsk-rule.ts`, so the people list can
+// ask the same question without loading the purge chain. One rule, two readers.
+import { ownFskLevel, storedSpaceFailsOwnFsk } from "@/app/lib/space-fsk-rule";
 
-type FskSpace = Partial<Pick<Space, "fsk" | "fskLevels" | "members" | "visibility">>;
-
-/** This device plus every device of the own account this device knows. */
-function ownAccountIds(myDeviceId: string): Set<string> {
-  const ids = new Set<string>([myDeviceId]);
-  try {
-    for (const d of getAccountRoster()) if (d?.deviceId) ids.add(d.deviceId);
-  } catch { /* an unreadable roster leaves this device alone */ }
-  return ids;
-}
-
-/** This device's own level, or null when it is not known. */
-export function ownFskLevel(): number | null {
-  const level = loadFsk()?.level;
-  return typeof level === "number" ? level : null;
-}
-
-/** Does a stored house fail this device's FSK? A member's house never does. */
-export function storedSpaceFailsOwnFsk(
-  space: FskSpace,
-  myDeviceId: string | null | undefined,
-  ownLevel: number | null,
-): boolean {
-  if (ownLevel === null || !myDeviceId) return false;
-  if ((space.visibility ?? "private") !== "public") return false;
-  const mine = ownAccountIds(myDeviceId);
-  if ((space.members ?? []).some(m => [...mine].some(id => memberHasDevice(m, id)))) return false;
-  return !fskLevelAllowed(spaceFskLevels({ fsk: space.fsk ?? 18, fskLevels: space.fskLevels }), ownLevel);
-}
+export { ownFskLevel, storedSpaceFailsOwnFsk };
 
 /**
  * Removes every stored non-member public house this device's FSK does not admit,

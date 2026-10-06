@@ -31,6 +31,7 @@ import { getAccountKeyCertSig, getAccountDeviceBindingSig } from '@/app/lib/acco
 // signierten WS-Login. Der Nest-Code läuft über denselben Endpunkt, ist aber
 // ungegated — er kommt ohne Token durch.
 import { getSessionToken } from '@/app/auth/session-token';
+import { isFieldVisibleTo, NEW_CONTACT_CATEGORIES } from '@/app/lib/privacy-visibility';
 // 1859: `pairing-offers` is loaded at the call, not here — it reads the outbox
 // lifetime, and the outbox chain leads back to this file (a static import made
 // `contact-outbox` evaluate before `delivery-pipeline` had its constants).
@@ -207,7 +208,14 @@ export function createSharePayload(
   // Kurzcode-Payload — sonst speichert der neue Kontakt die Geräte-ID als Namen und
   // sieht sie ganz oben statt Spitzname/AL-ID. Leer lassen → Empfänger löst über
   // AL-ID bzw. das später geteilte Profil (nickname) auf.
-  const shareName = isDeviceId(identity.displayName) ? '' : identity.displayName;
+  //
+  // 2943 (Audit K MED 2): Wer diesen Code einlöst, ist noch kein Kontakt — er
+  // bekommt, was ein Kontakt ohne Zuordnung sieht (`NEW_CONTACT_CATEGORIES`,
+  // „Freunde"). Ist „Persönliche Daten" dafür nicht frei, reisen Name und AL-ID
+  // nicht mit; der Empfänger löst über das spätere geteilte Profil auf, das je
+  // Empfänger gefiltert ist (`buildMyProfileShare`).
+  const personalOpen = isFieldVisibleTo('personal', NEW_CONTACT_CATEGORIES);
+  const shareName = !personalOpen || isDeviceId(identity.displayName) ? '' : identity.displayName;
   return {
     v: 1,
     deviceId: identity.deviceId,
@@ -215,7 +223,7 @@ export function createSharePayload(
     publicKeyJwk: identity.publicKeyJwk,
     exp: Date.now() + ttlMs,
     n: randomHex(8),
-    ...(alId ? { al_id: alId } : {}),
+    ...(alId && personalOpen ? { al_id: alId } : {}),
     ...(signalBundle ? { signalBundle } : {}),
     ...(accountKeyJwk ? { accountKeyJwk } : {}),
     ...(accountKeyCert ? { accountKeyCert } : {}),

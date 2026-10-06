@@ -1,10 +1,11 @@
 import { useState, useMemo, useEffect } from "react";
-import { Shield, Check, Ban, Users, MapPin, Phone, Link as LinkIcon, UserPlus, UserX, X, DoorOpen, MessageSquareOff, MessageSquare, Plus, Trash2, List, ArrowDownAZ, Lock, Pencil } from "lucide-react";
+import { Shield, Check, Ban, Users, MapPin, Phone, Link as LinkIcon, UserPlus, UserX, X, DoorOpen, MessageSquareOff, MessageSquare, Plus, Trash2, List, ArrowDownAZ, Lock, Pencil, AlertTriangle } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
-import { areChildCallsBlocked } from "@/app/lib/child-lock";
+import { areChildCallsBlocked, isChildAccount as readIsChildAccount } from "@/app/lib/child-lock";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import ChildSafeDefaultsSection from "./ChildSafeDefaultsSection";
 import InlineError from "../InlineError";
+import NoticeBox from "../NoticeBox";
 import { loadBlocked, loadBlockedLabel, unblockContact, loadContacts } from "@/app/auth/contacts";
 import { resolvePeerLabel, resolveContactAlId } from "@/app/lib/app-helpers";
 import { loadUnknownPolicy, setUnknownPolicy, type UnknownPolicy } from "@/app/lib/menschen-unknown";
@@ -95,10 +96,9 @@ type SectionKey = "transferPriority" | "menschenTabs" | "menschenSort" | "childS
 // Menschen gehören.
 export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: MenschenSettingsTabProps) {
   const identity = useMemo(() => loadIdentity(), []);
-  const isChildAccount = useMemo(() => {
-    try { const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}"); return id.is_child === true || id.accountType === "child"; }
-    catch { return false; }
-  }, []);
+  // 2943: the stricter of storage and the last server answer (child-lock.ts) —
+  // a raw read of the stored identity could be edited open on the device.
+  const isChildAccount = useMemo(() => readIsChildAccount(), []);
   // 2952jn (Aras 2952je): „Anfragen erlauben" hängt NICHT am Live-Gang-Riegel
   // der Selbst-Freischaltung (`canSelfUnlockReachability`). Es ist der Schalter
   // für Anfragen von Nicht-Kontakten (z. B. über eine Empfehlung) und gehört
@@ -166,19 +166,26 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   const menschenTabLabel = (tab: MenschenTab) =>
     tab.id === DEFAULT_TAB_ID ? t('menschen.tabs.activity') : (tab.label.trim() || t('menschen.tabs.unnamed'));
 
-  useEffect(() => { saveMenschenTabs(menschenTabs); }, [menschenTabs]);
+  // 2943 (K LOW 10): the tabs are the person's own creation — a write the
+  // storage refused is said where the tabs are (0.1.56), not dropped. Held for
+  // this session by the catch-up shelf, gone after a restart.
+  const [tabsNotSaved, setTabsNotSaved] = useState(false);
+  useEffect(() => { setTabsNotSaved(!saveMenschenTabs(menschenTabs)); }, [menschenTabs]);
   useEffect(() => { saveActiveTabId(activeMenschenTabId); }, [activeMenschenTabId]);
   useEffect(() => {
     if (!menschenTabs.some((tb) => tb.id === activeMenschenTabId)) setActiveMenschenTabId(DEFAULT_TAB_ID);
   }, [menschenTabs, activeMenschenTabId]);
 
   const handleSaveMenschenTab = (tab: MenschenTab) => {
+    // 2943: only a NEW tab becomes the active one — editing another tab must
+    // not switch the People list away from the tab the person chose.
+    const isNew = !menschenTabs.some((tb) => tb.id === tab.id);
     setMenschenTabs((prev) => {
       const idx = prev.findIndex((tb) => tb.id === tab.id);
       if (idx >= 0) { const copy = prev.slice(); copy[idx] = tab; return copy; }
       return [...prev, tab];
     });
-    setActiveMenschenTabId(tab.id);
+    if (isNew) setActiveMenschenTabId(tab.id);
   };
   const handleDeleteMenschenTab = (tabId: string) => {
     if (tabId === DEFAULT_TAB_ID) return;
@@ -342,6 +349,11 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
           >
             <div className="p-3 space-y-3">
               <p className="text-xs text-fg-muted">{t('settings.menschenTabsDesc')}</p>
+              {tabsNotSaved && (
+                <NoticeBox tone="warning" icon={<AlertTriangle size={13} aria-hidden="true" />}>
+                  {t('settings.menschenTabsNotSaved')}
+                </NoticeBox>
+              )}
               <div role="radiogroup" aria-label={t('settings.menschenTabsActiveLabel')}>
                 <SettingsCard padding="none" className="divide-y divide-line">
                   {menschenTabs.map((tab) => {

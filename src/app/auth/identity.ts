@@ -1750,6 +1750,49 @@ export function setOwnDeviceName(name: string): void {
 }
 
 /**
+ * 896 — Wie DIESER Mensch bei anderen heißt.
+ *
+ * `createIdentity('')` (der stille Erst-Start ohne UI-Schritt) legt das Konto
+ * ohne Anzeigenamen an. Wer danach nirgends einen Namen setzt, erscheint bei
+ * jedem Kontakt namenlos (Anzeige fällt auf die lesbare AL-ID zurück, 961) —
+ * früher stand dort die Hex-Kennung, der Nutzer-Befund aus Support-Ticket #89
+ * („Eingeladene Mitglieder werden nach Geräte ID angezeigt"). Das Onboarding
+ * fragt den Namen darum gleich beim ersten Start ab.
+ *
+ * Nur der Anzeigename in der Identität wird geschrieben: das Profil leitet
+ * Vor-/Nachname daraus ab, solange es selbst noch leer ist (ProfileScreen →
+ * `defaultProfile`). Ein leerer Name ändert nichts (No-Op), damit ein echter
+ * Name nie versehentlich zurück auf die Geräte-ID fällt.
+ */
+export function setOwnDisplayName(name: string): void {
+  const clean = (name ?? '').trim();
+  if (!clean) return;
+  try {
+    const raw = readLocal(STORAGE_KEY);
+    if (!raw) return;
+    const stored = JSON.parse(raw) as Record<string, unknown>;
+    stored.displayName = clean;
+    writeLocal(STORAGE_KEY, JSON.stringify(stored));
+  } catch { /* defekter Speicher / Quota — der Name bleibt änderbar in Mein Konto */ }
+}
+
+/**
+ * 2943 — „Profildaten löschen" (Card 4.24) nimmt auch den Anzeigenamen aus der
+ * Identität. Er reiste sonst weiter: als `senderName` der Gruppen-Fan-outs, im
+ * QR-Teilen-Text und im eigenen Profil-Teilen. Frisch gelesen, nur dieses Feld.
+ */
+export function clearOwnDisplayName(): void {
+  try {
+    const raw = readLocal(STORAGE_KEY);
+    if (!raw) return;
+    const stored = JSON.parse(raw) as Record<string, unknown>;
+    if (stored.displayName === NO_DISPLAY_NAME) return;
+    stored.displayName = NO_DISPLAY_NAME;
+    writeLocal(STORAGE_KEY, JSON.stringify(stored));
+  } catch { /* defekter Speicher — nichts zu tun */ }
+}
+
+/**
  * Persistiert FSK + Kind-Status aus dem Recover-Result lokal.
  *
  * 1628 — ANKER-RIEGEL, und die beiden Hälften laufen bewusst AUSEINANDER.

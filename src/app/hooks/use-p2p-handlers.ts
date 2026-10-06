@@ -966,16 +966,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         });
       } else {
         const updatedAt = getMyProfileUpdatedAt();
+        // 2943 (Audit K MED 2): nur, was dieser Kontakt sehen darf.
+        const recipient = { kind: 'contact' as const, deviceId: peerId };
         await manager.sendProfileShare(roomId, {
           _t: 'profile_share',
           senderDeviceId: me.deviceId,
-          profile: buildMyProfileShare(),
+          profile: buildMyProfileShare(recipient),
           updatedAt,
         });
         // 69b: Großes Avatar-Bild, das nicht inline passt, stückweise nachreichen.
         // 75: gedrosselt über sendAvatarChunks, sonst reißt der große Sende-Burst
         // den geteilten DataChannel ab und der Foto-Versand schlägt fehl.
-        const fullAvatar = getMyAvatarBase64();
+        const fullAvatar = getMyAvatarBase64(recipient);
         if (fullAvatar && fullAvatar.length > AVATAR_SHARE_MAX) {
           await manager.sendAvatarChunks(
             roomId, me.deviceId, updatedAt,
@@ -4307,6 +4309,26 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             detail: { deviceId: senderId },
           }));
         }
+        return;
+      }
+
+      // 2943 (Audit K MED 2): Der Kontakt zeigt mir seine persönlichen Daten
+      // nicht (mehr) — Name und Bild auch aus Kontakt und Chat räumen, nicht nur
+      // aus dem geteilten Schnappschuss (den hat `saveSharedContactProfile`
+      // schon ersetzt). Wie bei der Profil-Löschung (2822i) löst danach die
+      // Namens-Kaskade auf (eigener Spitzname › AL-ID › „Unbekannt").
+      if (Array.isArray(share.profile.withheld) && share.profile.withheld.includes('personal')) {
+        const nameCleared = clearContactDisplayName(senderId);
+        const wChat = loadPersistedChats().find((c) => c.id === senderId);
+        const chatHad = !!wChat && (!!wChat.avatarUrl || !!wChat.name);
+        if (wChat && chatHad) savePersistedChat({ ...wChat, avatarUrl: '', name: '' });
+        if (nameCleared || chatHad || alIdChanged) {
+          setContactsVersion((v) => v + 1);
+          setChatListVersion((v) => v + 1);
+        }
+        window.dispatchEvent(new CustomEvent('aregoland-shared-profile-updated', {
+          detail: { deviceId: senderId },
+        }));
         return;
       }
 

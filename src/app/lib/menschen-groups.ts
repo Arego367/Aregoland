@@ -60,17 +60,6 @@ export function setGroupSettings(
   return next;
 }
 
-/** Liefert die Gruppen-IDs, deren Anruf+Video-Knöpfe in Listen verborgen werden sollen. */
-export function loadHiddenCallingGroupIds(): Set<string> {
-  if (typeof window === "undefined") return new Set();
-  const result = new Set<string>();
-  const all = loadAll();
-  for (const [groupId, settings] of Object.entries(all)) {
-    if (settings.hideCallButtons) result.add(groupId);
-  }
-  return result;
-}
-
 /** Die Einstellungen einer Gruppe wegwerfen (Aufräumen beim Austritt, 11.26). */
 export function removeGroupSettings(groupId: string): void {
   const all = loadAll();

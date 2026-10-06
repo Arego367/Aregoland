@@ -207,7 +207,7 @@ import {
 } from "@/app/lib/group-attachments";
 import ChoicePills from "./ChoicePills";
 import Toggle from "./Toggle";
-import { getVerwalter, isChildAccount, loadIdentity, type UserIdentity } from "@/app/auth/identity";
+import { getVerwalter, loadIdentity, type UserIdentity } from "@/app/auth/identity";
 import { loadLinkedChildPersons, type CachedLinkedChild } from "@/app/lib/guardian-children";
 import { resolveGroupSenderName, resolveSenderDisplayName, ownDisplayName, ownShareableName, resolveKnownShareableName, resolveMemberName, resolveKnownMemberName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { isDeviceId } from "@/app/auth/crypto";
@@ -242,7 +242,7 @@ import { withPickedFileMime } from "@/app/lib/picked-file-type";
 import { MOMENT_MEDIA_STORED_EVENT, MOMENT_VIDEO_MAX_BYTES } from "@/app/lib/moment-media";
 import type { MomentRevokeMessage } from "@/app/lib/p2p-manager";
 import { getAccountRoster } from "@/app/lib/account-devices";
-import { areChildRoomLikesBlocked, isChildLocked } from "@/app/lib/child-lock";
+import { areChildRoomLikesBlocked, isChildLocked, isChildAccount } from "@/app/lib/child-lock";
 import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 
 /**

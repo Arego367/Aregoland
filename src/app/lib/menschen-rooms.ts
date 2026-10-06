@@ -10,7 +10,11 @@ import {
   type SpaceWakeClass,
   type SpaceWakePref,
 } from "@/app/lib/spaces-domain";
-import { writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
+import { writeLocal, readLocal, type LocalKey, localKey } from "@/app/lib/local-store";
+import i18n from "@/i18n/i18n";
+import { type FskLevel } from "@/app/auth/fsk";
+import { ownFskLevel, storedSpaceFailsOwnFsk } from "@/app/lib/space-fsk-rule";
+import { loadIdentity } from "@/app/auth/identity";
 
 const ROOM_FLOATING_KEY = localKey("aregoland_room_floating", {
   stays: "unserved",
@@ -63,7 +67,7 @@ export interface RoomFloatingSettings {
  * hätte den Import mit „Cannot access before initialization" abgestürzt. In
  * einer Funktion wird der Wert erst beim Aufruf gelesen, und da steht er.
  */
-export function defaultRoomFloating(): RoomFloatingSettings {
+function defaultRoomFloating(): RoomFloatingSettings {
   return {
     showInMenschen: false,
     // 873i (Aras 873o): Standard „Nur Erwähnungen" — ein normaler Haus-Chat weckt
@@ -109,17 +113,21 @@ interface MinimalChannel {
 
 interface MinimalMember {
   deviceId: string;
+  memberDevices?: { devices?: { deviceId?: string }[] };
 }
 
 interface MinimalSpace {
   id: string;
   name: string;
   color?: string;
+  fsk?: FskLevel;
+  fskLevels?: FskLevel[];
   channels?: MinimalChannel[];
   // TODO: Kompat-Pfad entfernen wenn a4 durch — alte Datensätze haben noch `subrooms`.
   rooms?: { channels?: MinimalChannel[] }[];
   subrooms?: { channels?: MinimalChannel[] }[];
   members?: MinimalMember[];
+  visibility?: "public" | "private";
 }
 
 interface MinimalChatMessage {
@@ -133,9 +141,10 @@ interface MinimalChatMessage {
 
 function readJson<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = readLocal(key);
     if (!raw) return fallback;
-    return JSON.parse(raw) as T;
+    // 2943: a stored "null" is no value either.
+    return (JSON.parse(raw) as T) ?? fallback;
   } catch {
     return fallback;
   }
@@ -234,7 +243,7 @@ function pickLatestMessage(channelIds: string[]): MinimalChatMessage | null {
   let latestTs = -Infinity;
   for (const id of channelIds) {
     const msgs = all[id];
-    if (!msgs) continue;
+    if (!Array.isArray(msgs)) continue;
     for (const m of msgs) {
       const ts = Date.parse(m.timestamp);
       if (Number.isFinite(ts) && ts > latestTs) {
@@ -247,9 +256,10 @@ function pickLatestMessage(channelIds: string[]): MinimalChatMessage | null {
 }
 
 function previewFromMessage(msg: MinimalChatMessage): string {
-  if (msg.type === "image") return "📷 Bild";
-  if (msg.type === "audio") return "🎤 Sprachnachricht";
-  if (msg.type === "file") return "📎 Datei";
+  // 2943: the words come from the language files, not hard-coded German.
+  if (msg.type === "image") return `📷 ${i18n.t("chat.messageText.image")}`;
+  if (msg.type === "audio") return `🎤 ${i18n.t("chat.messageText.voice")}`;
+  if (msg.type === "file") return `📎 ${i18n.t("chat.file.fallbackName")}`;
   const author = msg.authorName ? `${msg.authorName}: ` : "";
   return `${author}${msg.text ?? ""}`;
 }
@@ -258,10 +268,19 @@ function previewFromMessage(msg: MinimalChatMessage): string {
 export function loadFloatingRoomEntries(): MenschenEntry[] {
   if (typeof window === "undefined") return [];
   const spaces = readJson<MinimalSpace[]>(SPACES_KEY, []);
-  if (!spaces.length) return [];
+  if (!Array.isArray(spaces) || !spaces.length) return [];
+  const myId = loadIdentity()?.deviceId;
+  const myLevel = ownFskLevel();
 
   const result: MenschenEntry[] = [];
   for (const space of spaces) {
+    if (!space || typeof space.id !== "string") continue;
+    // 2943 (Aras 2943s/2943af) / 2943ae: the people list follows the ONE house
+    // rule of the Spaces screen (`storedSpaceFailsOwnFsk`, 2945): a house I am
+    // in stays, a public house above my level I am not in is not touched —
+    // checked BEFORE the latest message is read, so neither its name nor a
+    // preview line comes into the list.
+    if (storedSpaceFailsOwnFsk(space, myId, myLevel)) continue;
     const settings = getRoomFloatingSettings(space.id);
     if (!settings.showInMenschen) continue;
 

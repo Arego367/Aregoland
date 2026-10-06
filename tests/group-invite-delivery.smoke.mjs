@@ -249,6 +249,8 @@ const empfange = baue(empfangsQuelle, {
   ...(await import("../src/app/lib/group-avatar.ts")),
   // 2950e: a group I was taken out of asks the admission question again.
   ...(await import("../src/app/lib/group-membership-ended.ts")),
+  // 2943: the "added you" toast text comes from i18n.t (groupProfile.addedYouToast).
+  i18n: { t: (k) => k },
   setToast: () => {}, setChatListVersion: () => {},
   // 0.1.78: the invitation path asks whether I was taken out (toast on return).
   groupMembershipEnded: (await import("../src/app/lib/group-membership-ended.ts")).groupMembershipEnded,

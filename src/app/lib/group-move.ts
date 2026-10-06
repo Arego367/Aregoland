@@ -628,8 +628,8 @@ export async function mayAnnounceGroupMove(args: {
  * pendingGroupMoveAnnouncements}): die Geräte-Liste meines Kontos, die der
  * Geräte-Abgleich aus der Konto-Registry füllt. Sie ist nichts, was mir jemand
  * über den Draht behaupten kann — ein Geräte-Eintrag entsteht nur, wenn das
- * Gerät auf meinem eigenen Kanal gesprochen hat UND in der Registry meines
- * Kontos steht (`device-sync.ts`, `clusterAllow`).
+ * Gerät in der Registry meines Kontos steht (`device-sync.ts`,
+ * `seedKnownDevices`; 2943: das Lernen aus eingehenden Frames ist entfallen).
  *
  * Gebraucht wird er, wenn ich mehr als zwei Geräte habe: Gerät A zieht um, B
  * folgt über den Abgleich und kündigt an, C hat die alte Gruppe noch mit A als

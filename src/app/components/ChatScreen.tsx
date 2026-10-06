@@ -1861,8 +1861,12 @@ export default function ChatScreen({
       initiateCall(type);
     };
     window.addEventListener('aregoland-start-call', handler);
+    // 2943 (K LOW 10): say that this chat listens now. App holds a call that
+    // was asked for before this screen stood (Menschen, contact details) and
+    // hands it over on this signal — instead of guessing 300 ms.
+    window.dispatchEvent(new CustomEvent('aregoland-chat-call-ready', { detail: { chatId } }));
     return () => window.removeEventListener('aregoland-start-call', handler);
-  }, [initiateCall]);
+  }, [initiateCall, chatId]);
 
   // 440an: Der Angerufene hat ABGELEHNT (Server-Relay, P2P-unabhängig zugestellt
   // über use-p2p-handlers). Den ausgehenden Wähl-/Klingel-Zustand sofort beenden:

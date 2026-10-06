@@ -226,6 +226,15 @@ const MOVE_DERIVE_INFO = "group-move/target/v1";
  * Geräte-Abgleich (`movedFrom`) und folgt ihm, statt selbst zu rechnen. Das
  * Fenster ist das eines frisch verknüpften Geräts vor seinem Erst-Schnappschuss,
  * und in dem erzeugt `ensureAccountKey` bewusst gar keinen Schlüssel.
+ *
+ * 2943 — DERSELBE FALL BEIM ENTFERNEN EINES GERÄTS: `rotateAccountKeyForRemoval`
+ * wechselt den Schlüssel, und damit ändern sich Anker und Zufall genauso. Das
+ * ist hier gewollt und wird NICHT wegabgeleitet: eine über die Rotation stabile
+ * Ableitung müsste aus etwas kommen, das das entfernte Gerät kennt (der alte
+ * Schlüssel) — es könnte die künftigen Ziel-Kennungen dann vorausrechnen und
+ * besetzen, genau den Angriff, den der Zufalls-Teil verhindert. Die Heilung
+ * bleibt `movedFrom` über den Geräte-Abgleich: ein Gerät, das nach der Rotation
+ * umziehen will, folgt einem schon gemeldeten Umzug, statt neu zu rechnen.
  */
 export async function deriveBoundGroupIdFor(oldGroupId: string): Promise<string | null> {
   if (!oldGroupId) return null;

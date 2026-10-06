@@ -51,6 +51,16 @@ export function groupRemovedByMe(groupId: string): boolean {
 }
 
 /**
+ * 2943: WHEN did I remove it (epoch ms, 0 = not removed)? An invitation back
+ * into a group I removed counts only with a founder proof issued AFTER this
+ * moment — an older proof (one a removed member kept) says nothing about a
+ * wish to have me back.
+ */
+export function groupRemovedAt(groupId: string): number {
+  return groupId ? tombstonedAt(GROUP_POT, groupId) : 0;
+}
+
+/**
  * Echte Wieder-Aufnahme: die Notiz fällt, die Gruppe darf hier neu entstehen.
  *
  * DER EINZIGE WEG ZURÜCK, und er ist bewusst schmal: aufgenommen wird man mit

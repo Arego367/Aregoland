@@ -144,16 +144,16 @@ console.log("\n── 5) Der Absender gibt seine eigene Kennung mit ──");
   localStorage.setItem("aregoland_profile", JSON.stringify({ firstName: "Aras" }));
 
   ok("ohne lokale AL-ID bleibt das Feld weg (Konto ohne Server-Kontakt)",
-    buildMyProfileShare().alId === undefined);
+    buildMyProfileShare({ kind: "contact", deviceId: CONTACT }).alId === undefined);
 
   localStorage.setItem("aregoland_al_id", "AL-Arego");
-  ok("mit AL-ID reist sie im geteilten Profil mit", buildMyProfileShare().alId === "AL-Arego");
-  ok("der Name daneben bleibt unberührt", buildMyProfileShare().displayName === "Aras");
+  ok("mit AL-ID reist sie im geteilten Profil mit", buildMyProfileShare({ kind: "contact", deviceId: CONTACT }).alId === "AL-Arego");
+  ok("der Name daneben bleibt unberührt", buildMyProfileShare({ kind: "contact", deviceId: CONTACT }).displayName === "Aras");
 
   // Ein kaputter lokaler Wert wird nicht weitergereicht — sonst trüge ihn der
   // Empfänger als „Kennung" in seiner Liste.
   localStorage.setItem("aregoland_al_id", "kaputt!");
-  ok("unbrauchbarer lokaler Wert wird nicht mitgeschickt", buildMyProfileShare().alId === undefined);
+  ok("unbrauchbarer lokaler Wert wird nicht mitgeschickt", buildMyProfileShare({ kind: "contact", deviceId: CONTACT }).alId === undefined);
 }
 
 console.log(failed === 0 ? "\nAlles grün." : `\n${failed} fehlgeschlagen`);

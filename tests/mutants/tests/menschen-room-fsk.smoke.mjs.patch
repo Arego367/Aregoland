@@ -1,0 +1,11 @@
+--- a/src/app/lib/menschen-rooms.ts
++++ b/src/app/lib/menschen-rooms.ts
+@@ -280,7 +280,7 @@
+     // in stays, a public house above my level I am not in is not touched —
+     // checked BEFORE the latest message is read, so neither its name nor a
+     // preview line comes into the list.
+-    if (storedSpaceFailsOwnFsk(space, myId, myLevel)) continue;
++    if (false && storedSpaceFailsOwnFsk(space, myId, myLevel)) continue;
+     const settings = getRoomFloatingSettings(space.id);
+     if (!settings.showInMenschen) continue;
+ 

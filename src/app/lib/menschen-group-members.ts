@@ -13,6 +13,7 @@
  * Mitglieder- und Metadaten-Schicht.
  */
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
+import { memberListMayCarryMyName, ownRosterDeviceId } from "@/app/lib/shared-contact-profiles";
 import { removeGroupEventPendingForGroup } from "@/app/lib/group-event-pending";
 import { GROUP_ROOM_PREFIX, isBoundGroupId, isGroupRoomId } from "@/app/lib/room-id";
 import {
@@ -62,6 +63,15 @@ import { ACCOUNT_DEVICES_UPDATED_EVENT, getAccountRoster } from "@/app/lib/accou
  * Gründer-Anker — nicht zurück in den offenen Draht.
  */
 export type GroupMemberRole = "owner" | "member";
+
+/**
+ * 2943 (K MED 8): how many members (me included) a NEW group may start with.
+ * There is no MLS limit in play here (the chat group fans out per device over
+ * the pair lines); the cap keeps one invitation — which carries the whole
+ * member list in every packet — and its per-device fanout in a sane size.
+ * The child path has its own, narrower cap (`MAX_GROUP_CREATE_MEMBERS`).
+ */
+export const MAX_GROUP_MEMBERS = 256;
 
 export interface GroupMember {
   deviceId: string;
@@ -214,7 +224,7 @@ export function saveGroupMembers(groupId: string, members: GroupMember[]): void 
   // schreibt der Bootstrap trotzdem weiter MITGLIEDER, und dann stünde die
   // entfernte Gruppe wieder da, nur ohne Karte.
   if (!all[groupId] && groupRemovedByMe(groupId)) return;
-  all[groupId] = members;
+  all[groupId] = withOwnNameGated(members);
   writeAllMembers(all);
   // Der LWW-Anker sitzt an der META, die Mitglieder reisen mit ihr — eine
   // Mitglieder-Änderung MUSS ihn darum mit anheben. Ohne das trüge der neue
@@ -228,6 +238,25 @@ export function saveGroupMembers(groupId: string, members: GroupMember[]): void 
   // sonst vergisst es der nächste, der Mitglieder ändert, und die Heilung bei
   // den anderen liefe auf einen Stand, den es nicht mehr gibt.
   void refreshOwnFounderProof(groupId);
+}
+
+/**
+ * 2943 (Aras 2943t #2): my name in a list I SIGN and send (my own group, I am
+ * the owner entry) — the list reaches every member in one packet, so the
+ * strictest member decides ({@link memberListMayCarryMyName}). If one of them
+ * may not see my name, my entry carries none. Runs at the one write door, so a
+ * member added later who may not see it blanks it before the next announce
+ * reads the list; the founder proof is re-issued right after
+ * (`refreshOwnFounderProof` in {@link saveGroupMembers}). A list someone else
+ * founded is not rewritten here — it is covered by HIS proof.
+ */
+function withOwnNameGated(members: GroupMember[]): GroupMember[] {
+  const me = ownRosterDeviceId();
+  if (!me) return members;
+  const mine = members.find((m) => m?.deviceId === me && m.role === "owner");
+  if (!mine || !mine.displayName) return members;
+  if (memberListMayCarryMyName(members.map((m) => m.deviceId))) return members;
+  return members.map((m) => (m.deviceId === me ? { ...m, displayName: NO_NAME } : m));
 }
 
 export function addGroupMember(groupId: string, member: GroupMember): GroupMember[] {
@@ -759,7 +788,7 @@ let stampCatchUp: Promise<void> = Promise.resolve();
  * beurteilt, braucht darum einen Haltepunkt — sonst hinge das Ergebnis daran,
  * wann WebCrypto zufällig fertig wird.
  */
-export function groupStampCatchUpSettled(): Promise<void> {
+export function groupStampCatchUpSettled(): Promise<void> { // test seam (2943l)
   return stampCatchUp;
 }
 
@@ -1010,7 +1039,7 @@ function rememberFounderProof(groupId: string, verdict: GroupFounderVerdict): vo
  * der geprüfte Teil nur über eine Wartezeit prüfen. Dass der Aufruf drinsteht,
  * hält ein Quelltext-Anker im Prüflauf fest.
  */
-export async function adoptSyncedFounderStamp(
+export async function adoptSyncedFounderStamp( // test seam (2943l)
   groupId: string,
   proof: unknown,
   members: ReadonlyArray<GroupMember>,
@@ -1085,7 +1114,10 @@ function buildMirror(
       role: verdict.kind !== "accept" && isSenderEntry && !isSenderEntry(m.deviceId) ? "member" : mirrorRoleFor(verdict, m),
     }));
   if (!mirror.some((m) => m.deviceId === me.deviceId)) {
-    mirror.push({ deviceId: me.deviceId, displayName: me.displayName, role: "member" });
+    // 2943 (Aras 2943t #2): the mirror travels on to my other devices and into
+    // lists I forward — my name only if every member may see it.
+    const mayName = memberListMayCarryMyName(mirror.map((m) => m.deviceId));
+    mirror.push({ deviceId: me.deviceId, displayName: mayName ? me.displayName : NO_NAME, role: "member" });
   }
   return mirror;
 }
@@ -1128,6 +1160,11 @@ export async function createGroup(args: {
   members: GroupMember[];
   avatar?: string;
 }): Promise<GroupMeta> {
+  // 2943 (K LOW 10): the fallback to an UNBOUND id stays for now. It is the
+  // documented case of a freshly linked device before its first snapshot
+  // (no account key yet), pinned by tests/group-founder-binding.smoke.mjs 1c
+  // and relied on by tests/group-device-sync.smoke.mjs. Refusing here needs
+  // that decision changed first.
   const id = await generateBoundGroupId() ?? generateGroupId();
   const meta: GroupMeta = {
     id,

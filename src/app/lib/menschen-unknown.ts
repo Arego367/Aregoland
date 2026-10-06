@@ -105,7 +105,7 @@ export function internalApplyUnknownPolicy(value: unknown): void {
  *  `verifyStoredAttestations()` gelaufen ist), gilt der engere Zustand — das ist
  *  die richtige Richtung (**P16**), nicht ein Notfall, in dem die rohe Liste
  *  einspringt. */
-export function isUnknownSender(deviceId: string): boolean {
+export function isUnknownSender(deviceId: string): boolean { // test seam (2943l)
   if (!deviceId) return true;
   const contacts = loadContacts();
   if (contacts.some((c) => c.deviceId === deviceId)) return false;

@@ -109,11 +109,15 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
   function handleSave() {
     const trimmed = label.trim();
     if (!trimmed && !isDefault) return;
+    // 2943: drop room ids that no longer exist (left/deleted house). The
+    // summary above already counts them as "no restriction"; kept in the saved
+    // filter they would still hide every other room in the list.
+    const saved = { ...filter, roomIds: filter.roomIds.filter((id) => roomOptions.some((r) => r.id === id)) };
     if (isNew) {
       const tab = newUserTab(trimmed);
-      onSave({ ...tab, filter, sortMode });
+      onSave({ ...tab, filter: saved, sortMode });
     } else if (editing) {
-      onSave({ ...editing, label: isDefault ? "" : trimmed, filter, sortMode });
+      onSave({ ...editing, label: isDefault ? "" : trimmed, filter: saved, sortMode });
     }
     onClose();
   }

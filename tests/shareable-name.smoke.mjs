@@ -59,7 +59,7 @@
 // darum jetzt beides: die Haus-Domäne ist NUL-frei, und der Lauf sieht sie ganz.
 //
 // Läuft als:  npx tsx tests/shareable-name.smoke.mjs
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { execSync } from "node:child_process";
 import path from "node:path";
 import ts from "typescript";
@@ -70,8 +70,10 @@ const read = (rel) => readFileSync(path.join(root, rel), "utf8");
 let pass = 0, fail = 0;
 const ok = (c, n) => { c ? pass++ : (fail++, console.error(`  FAIL: ${n}`)); };
 
-const files = execSync("git ls-files 'src/*.ts' 'src/*.tsx'", { cwd: root, encoding: "utf8" })
-  .trim().split("\n").filter(Boolean);
+// The work tree as it stands: new files not yet committed count, deleted ones
+// do not (a seat edits without committing until CC does it at closing).
+const files = execSync("git ls-files -co --exclude-standard 'src/*.ts' 'src/*.tsx'", { cwd: root, encoding: "utf8" })
+  .trim().split("\n").filter(Boolean).filter((rel) => existsSync(path.join(root, rel)));
 const parse = (rel) => ts.createSourceFile(rel, read(rel), ts.ScriptTarget.Latest, true,
   rel.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
 

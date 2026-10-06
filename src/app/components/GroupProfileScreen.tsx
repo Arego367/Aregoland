@@ -31,7 +31,7 @@ import { removeGroupForMe } from "@/app/lib/group-teardown";
 import { membershipEndedSentence } from "@/app/lib/group-membership-ended";
 import { useGroupMembershipEnded } from "@/app/hooks/use-group-membership-ended";
 import LiveRegion from "./LiveRegion";
-import { loadContacts, type StoredContact } from "@/app/auth/contacts";
+import { loadContacts, isBlocked, type StoredContact } from "@/app/auth/contacts";
 import { resolvePeerName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { contactPersonRows } from "@/app/lib/person-picker";
 import { buildPersonIndex, countPersons } from "@/app/lib/person-identity";
@@ -658,6 +658,8 @@ function AddMemberPicker({ open, onClose, existingIds, onPick }: AddMemberPicker
     const q = query.trim().toLocaleLowerCase(appLocale());
     return contacts
       .filter((c) => !existingIds.has(c.deviceId))
+      // 2943: a blocked contact is not offered as a new member (card 4.60).
+      .filter((c) => !isBlocked(c.deviceId))
       // 1187: gesucht wird über den ANGEZEIGTEN Namen — der gespeicherte
       // kann leer sein; die AL-ID ist zusätzlich tippbar.
       .filter((c) => !q

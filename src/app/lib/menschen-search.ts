@@ -1,9 +1,12 @@
 /** Suche über alle Menschen-Daten — Personen, Gruppen, Räume, Nachrichten, Anrufe (Aufgabe 1021s). */
 
 import { formatClock, formatDate } from "@/app/lib/clock-format";
+import { readLocal } from "@/app/lib/local-store";
 import type { MenschenEntry } from "@/app/lib/menschen";
 import { loadPersistedChats, isPersistableRoom } from "@/app/lib/chats";
 import { loadCallLog, type CallLogEntry } from "@/app/lib/calls";
+import { buildPersonIndex } from "@/app/lib/person-identity";
+import { isBlocked } from "@/app/auth/contacts";
 
 export interface MessageHit {
   /** ID des Eintrags zu dem die Nachricht gehört (Person/Gruppe/Raum). */
@@ -34,7 +37,6 @@ export interface CallHit {
 
 export interface SearchResults {
   people: MenschenEntry[];
-  groups: MenschenEntry[];
   rooms: MenschenEntry[];
   messages: MessageHit[];
   calls: CallHit[];
@@ -73,7 +75,7 @@ const SPACES_KEY = "aregoland_spaces";
 
 function readJson<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = readLocal(key);
     if (!raw) return fallback;
     return JSON.parse(raw) as T;
   } catch {
@@ -85,7 +87,8 @@ function loadDirectHistory(roomId: string): StoredMsgLite[] {
   // Schlüssel-Konvention wie in chats.ts: 1:1-Räume ("…:…") UND Gruppen-Räume (`room-id.ts`).
   if (!roomId || !isPersistableRoom(roomId)) return [];
   try {
-    return JSON.parse(localStorage.getItem(HISTORY_PREFIX + roomId) ?? "[]");
+    const parsed: unknown = JSON.parse(readLocal(HISTORY_PREFIX + roomId) ?? "[]");
+    return Array.isArray(parsed) ? (parsed as StoredMsgLite[]) : [];
   } catch {
     return [];
   }
@@ -106,20 +109,27 @@ function normalize(s: string): string {
  * respektiert die Suche automatisch jeden vorgelagerten Filter (z.B. Reiter).
  */
 export function searchMenschen(query: string, visibleEntries: MenschenEntry[]): SearchResults {
-  const empty: SearchResults = { people: [], groups: [], rooms: [], messages: [], calls: [] };
+  const empty: SearchResults = { people: [], rooms: [], messages: [], calls: [] };
   const q = query.trim();
   if (!q) return empty;
   const needle = normalize(q);
 
-  // ── 1) Personen / Gruppen / Räume nach Name ────────────────────────────────
+  // ── 1) Personen / Räume nach Name ────────────────────────────────
   const people: MenschenEntry[] = [];
-  const groups: MenschenEntry[] = [];
   const rooms: MenschenEntry[] = [];
   const visibleIds = new Set(visibleEntries.map((e) => e.id));
+  // 2943 (Tile 4 audit K7): the list folds all devices of ONE person into one
+  // row (menschen.ts `collapsePersons`, same proof-mode index) — only the
+  // representative id is visible. A chat or call of the person's other device
+  // belongs to that row, and leads there.
+  const index = buildPersonIndex({ provenOnly: true });
+  const rowOfPerson = new Map<string, string>();
+  for (const e of visibleEntries) if (e.kind === "person") rowOfPerson.set(index.personIdOf(e.id), e.id);
+  const visibleRowOf = (id: string): string | null =>
+    visibleIds.has(id) ? id : (rowOfPerson.get(index.personIdOf(id)) ?? null);
   for (const e of visibleEntries) {
     if (!normalize(e.name).includes(needle)) continue;
     if (e.kind === "person") people.push(e);
-    else if (e.kind === "group") groups.push(e);
     else rooms.push(e);
   }
 
@@ -127,13 +137,14 @@ export function searchMenschen(query: string, visibleEntries: MenschenEntry[]): 
   const messages: MessageHit[] = [];
   const persistedChats = loadPersistedChats();
   for (const chat of persistedChats) {
-    if (!visibleIds.has(chat.id)) continue;
+    const rowId = chat.isGroup ? (visibleIds.has(chat.id) ? chat.id : null) : visibleRowOf(chat.id);
+    if (!rowId) continue;
     const history = loadDirectHistory(chat.roomId);
     for (const m of history) {
       if (m.type && m.type !== "text") continue;
       if (!m.text || !normalize(m.text).includes(needle)) continue;
       messages.push({
-        entryId: chat.id,
+        entryId: rowId,
         chatName: chat.name,
         chatAvatar: chat.avatarUrl,
         roomId: chat.roomId,
@@ -151,16 +162,16 @@ export function searchMenschen(query: string, visibleEntries: MenschenEntry[]): 
   const spaces = readJson<MinimalSpace[]>(SPACES_KEY, []);
   // Channel → Space Lookup
   const channelToSpace = new Map<string, MinimalSpace>();
-  for (const s of spaces) {
+  for (const s of Array.isArray(spaces) ? spaces : []) {
     for (const ch of s.channels ?? []) channelToSpace.set(ch.id, s);
     for (const sr of s.rooms ?? s.subrooms ?? []) {
       for (const ch of sr.channels ?? []) channelToSpace.set(ch.id, s);
     }
   }
-  for (const [channelId, msgs] of Object.entries(spaceMsgs)) {
+  for (const [channelId, msgs] of Object.entries(spaceMsgs && typeof spaceMsgs === "object" ? spaceMsgs : {})) {
     const space = channelToSpace.get(channelId);
     if (!space) continue;
-    if (!visibleIds.has(space.id)) continue;
+    if (!visibleIds.has(space.id) || !Array.isArray(msgs)) continue;
     for (const m of msgs) {
       if (m.type && m.type !== "text") continue;
       if (!m.text || !normalize(m.text).includes(needle)) continue;
@@ -183,10 +194,14 @@ export function searchMenschen(query: string, visibleEntries: MenschenEntry[]): 
   // ── 4) Anruf-Verlauf ──────────────────────────────────────────────────────
   const calls: CallHit[] = [];
   for (const c of loadCallLog()) {
+    // 2943 (K7): a call hit obeys the same filters as the list — tab, child
+    // lock, blocked. Tapping it starts a chat; for someone the list hides
+    // (blocked, filtered out) that would bring them back through the side door.
+    if (!visibleRowOf(c.contactId) || isBlocked(c.contactId)) continue;
     if (callMatches(c, needle)) calls.push({ call: c });
   }
 
-  return { people, groups, rooms, messages, calls };
+  return { people, rooms, messages, calls };
 }
 
 function callMatches(c: CallLogEntry, needle: string): boolean {
@@ -213,5 +228,5 @@ function callMatches(c: CallLogEntry, needle: string): boolean {
 }
 
 export function totalHits(r: SearchResults): number {
-  return r.people.length + r.groups.length + r.rooms.length + r.messages.length + r.calls.length;
+  return r.people.length + r.rooms.length + r.messages.length + r.calls.length;
 }

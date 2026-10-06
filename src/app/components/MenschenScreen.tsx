@@ -1,6 +1,7 @@
 import { formatClock, formatDate } from "@/app/lib/clock-format";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
+import i18n from "@/i18n/i18n";
 import {
   Phone, Video, PhoneMissed, MessageSquare, Users, BellOff,
   Search, UserPlus, Ban, Share2, X,
@@ -24,7 +25,6 @@ import { useGuardianBitten } from "@/app/hooks/use-guardian-bitten";
 import GuardianBitteStateLine from "./GuardianBitteStateLine";
 import GuardianBitteSheet from "./GuardianBitteSheet";
 import { getRoomFloatingSettings, loadHiddenCallingMemberIds } from "@/app/lib/menschen-rooms";
-import { loadHiddenCallingGroupIds } from "@/app/lib/menschen-groups";
 import { searchMenschen, totalHits, type MessageHit, type CallHit } from "@/app/lib/menschen-search";
 import { loadContacts, blockContact, type StoredContact } from "@/app/auth/contacts";
 import {
@@ -53,8 +53,6 @@ interface MenschenScreenProps {
   onOpenRoomMessage?: (spaceId: string, channelId: string, messageId: string) => void;
   /** Tap auf Anruf-Treffer — öffnet Profil/Chat des Kontakts. */
   onOpenCallContact?: (contactId: string, name: string, avatar: string) => void;
-  /** 1188: Avatar-Tap auf einen Gruppen-Eintrag öffnet das Gruppen-Profil. */
-  onOpenGroupProfile?: (groupId: string) => void;
   /** 4.6: Avatar-Tap auf einen Floating-Raum-Eintrag öffnet das Raum-Profil. */
   onOpenRoomProfile?: (spaceId: string) => void;
   /** 1201: Avatar-Tap auf einen Person-Eintrag öffnet das ContactDetailModal auf App-Level. */
@@ -140,15 +138,20 @@ function formatTimeOfDay(ts: number): string {
 function highlight(text: string, query: string): React.ReactNode {
   const q = query.trim();
   if (!q) return text;
-  const lower = text.toLocaleLowerCase("de-DE");
-  const needle = q.toLocaleLowerCase("de-DE");
+  // 2943: the app language, not a fixed German locale. And lower-casing can
+  // change the length (e.g. "İ"); then the index from the lowered text does
+  // not point into the original — no mark rather than a wrong one.
+  const lang = i18n.language || undefined;
+  const lower = text.toLocaleLowerCase(lang);
+  const needle = q.toLocaleLowerCase(lang);
+  if (lower.length !== text.length || needle.length !== q.length) return text;
   const idx = lower.indexOf(needle);
   if (idx < 0) return text;
   return (
     <>
       {text.slice(0, idx)}
-      <mark className="bg-warning-soft text-warning px-0.5 rounded">{text.slice(idx, idx + q.length)}</mark>
-      {text.slice(idx + q.length)}
+      <mark className="bg-warning-soft text-warning px-0.5 rounded">{text.slice(idx, idx + needle.length)}</mark>
+      {text.slice(idx + needle.length)}
     </>
   );
 }
@@ -214,7 +217,6 @@ export default function MenschenScreen({
   onOpenChatAtMessage,
   onOpenRoomMessage,
   onOpenCallContact,
-  onOpenGroupProfile,
   onOpenRoomProfile,
   onOpenContactDetail,
   onOpenContactRequest,
@@ -262,10 +264,8 @@ export default function MenschenScreen({
       onOpenPendingShare(entry);
       return;
     }
-    if (entry.kind === "group" && onOpenGroupProfile) {
-      onOpenGroupProfile(entry.id);
-      return;
-    }
+    // 2943 (K LOW 9): the `group` branch is gone — groups live only in the
+    // circle since 1039e, `buildMenschenEntries` never yields one here.
     if (entry.kind === "person" && onOpenContactDetail) {
       onOpenContactDetail(entry);
       return;
@@ -275,7 +275,7 @@ export default function MenschenScreen({
       return;
     }
     onSelectEntry?.(entry);
-  }, [onOpenGroupProfile, onOpenContactDetail, onOpenRoomProfile, onOpenContactRequest, onOpenContactShare, onOpenPendingShare, onSelectEntry]);
+  }, [onOpenContactDetail, onOpenRoomProfile, onOpenContactRequest, onOpenContactShare, onOpenPendingShare, onSelectEntry]);
   const { t } = useTranslation();
   const [listEntries, setEntries] = useState<MenschenEntry[]>([]);
   // 2758 (0.1.74 → 0.1.73): Die Kontakt-Bitten eines Kindes an seine
@@ -300,8 +300,8 @@ export default function MenschenScreen({
   );
   // 1021i: Mitglieder von Räumen mit hideCallButtons → Anruf-Knöpfe in der Liste verbergen.
   const [hiddenCallIds, setHiddenCallIds] = useState<Set<string>>(() => new Set());
-  // 1021t: Gruppen mit hideCallButtons → Anruf-Knöpfe der Gruppe in der Liste verbergen.
-  const [hiddenGroupIds, setHiddenGroupIds] = useState<Set<string>>(() => new Set());
+  // 2943: the per-group hide-calls set (1021t) went — groups are no longer
+  // listed here (1039e), so it never hid anything.
   // 1021s: Suche
   const [searchQuery, setSearchQuery] = useState("");
   // 1259: Lupe-Toggle im Header — Suchleiste nur sichtbar wenn aufgeklappt oder Query befüllt.
@@ -326,7 +326,6 @@ export default function MenschenScreen({
   useEffect(() => {
     setEntries(loadMenschenEntries());
     setHiddenCallIds(loadHiddenCallingMemberIds());
-    setHiddenGroupIds(loadHiddenCallingGroupIds());
     setContactIds(new Set(loadContacts().map((c) => c.deviceId)));
   }, [entriesVersion]);
 
@@ -350,6 +349,8 @@ export default function MenschenScreen({
     // 440ae: Neuer Anruf-Verlaufseintrag (auch bei geschlossenem Chat) → Liste
     // neu aufbauen, damit der zuletzt-Anruf-Marker / Verpasst-Zähler stimmt.
     window.addEventListener("aregoland-call-logged", refresh);
+    // 2943 (Aras 2943s item 3): a changed own level re-gates the houses shown here.
+    window.addEventListener("aregoland-fsk-updated", refresh);
     window.addEventListener("storage", refresh);
     return () => {
       window.removeEventListener("aregoland-contacts-changed", refresh);
@@ -359,13 +360,19 @@ export default function MenschenScreen({
       window.removeEventListener("aregoland-linked-children-updated", refresh);
       window.removeEventListener("aregoland-contact-notes-changed", refresh);
       window.removeEventListener("aregoland-call-logged", refresh);
+      window.removeEventListener("aregoland-fsk-updated", refresh);
       window.removeEventListener("storage", refresh);
     };
   }, []);
 
   // 471: Aktiven Reiter persistieren (ändert sich hier nur noch über den
   // Default-Fallback unten; die Auswahl selbst sitzt in den Einstellungen).
-  useEffect(() => { saveActiveTabId(activeTabId); }, [activeTabId]);
+  // 2943 (K LOW 10): the result is looked at. A refused write keeps the tab on
+  // the catch-up shelf for this session; only the choice across a restart is
+  // lost, which is a convenience — so a log line, not a notice.
+  useEffect(() => {
+    if (!saveActiveTabId(activeTabId)) console.warn("[menschen] aktiver Reiter nicht gespeichert (Speicher voll)");
+  }, [activeTabId]);
 
   // 1187: Falls der aktive Reiter weg ist (z.B. nach Löschen), auf Default zurück.
   useEffect(() => {
@@ -379,11 +386,15 @@ export default function MenschenScreen({
 
   // 1187: Aktiver Reiter (Fallback Default), gefilterte + sortierte Liste.
   const activeTab = useMemo<MenschenTab>(
-    () => tabs.find((tab) => tab.id === activeTabId) ?? tabs[0] ?? { id: DEFAULT_TAB_ID, label: "", isDefault: true, filter: { kinds: [], categories: [], groupIds: [], roomIds: [] }, sortMode: "activity" },
+    () => tabs.find((tab) => tab.id === activeTabId) ?? tabs[0] ?? { id: DEFAULT_TAB_ID, label: "", isDefault: true, filter: { kinds: [], categories: [], roomIds: [] }, sortMode: "activity" },
     [tabs, activeTabId],
   );
   const visibleEntries = useMemo(
-    () => entries.filter((entry) => entryMatchesFilter(entry, activeTab.filter)),
+    () => {
+      // 2943: a saved tab's room ids count only while the room still exists.
+      const liveRoomIds = new Set(entries.filter((e) => e.kind === "room").map((e) => e.id));
+      return entries.filter((entry) => entryMatchesFilter(entry, activeTab.filter, liveRoomIds));
+    },
     [entries, activeTab],
   );
   const displayEntries = useMemo(
@@ -754,7 +765,7 @@ export default function MenschenScreen({
                         </Button>
                       ) : (
                         /* Call buttons (Räume haben keine 1:1-Anruf-Knöpfe; 1021i: hideCallButtons pro Raum; 1021t: hideCallButtons pro Gruppe) */
-                        !isRoom && !hiddenCallIds.has(entry.id) && !(entry.kind === "group" && hiddenGroupIds.has(entry.id)) && (
+                        !isRoom && !hiddenCallIds.has(entry.id) && (
                           /* 1172e: Waren zwei Eigenbau-`<button>` mit `p-2.5` —
                              18 px Symbol plus 2 × 10 px Polsterung = 38 × 38,
                              also unter dem EAA-Ziel (R5), und am Baustein
@@ -852,13 +863,6 @@ function SearchResultsView({ query, results, t, onSelectEntry, onOpenChatAtMessa
           ))}
         </SearchSection>
       )}
-      {results.groups.length > 0 && (
-        <SearchSection title={t("menschen.search.groupsHeader")} count={results.groups.length}>
-          {results.groups.map((e) => (
-            <EntryHitRow key={`g-${e.id}`} entry={e} query={query} t={t} onSelect={onSelectEntry} />
-          ))}
-        </SearchSection>
-      )}
       {results.rooms.length > 0 && (
         <SearchSection title={t("menschen.search.roomsHeader")} count={results.rooms.length}>
           {results.rooms.map((e) => (
@@ -948,7 +952,7 @@ function EntryHitRow({ entry, query, t, onSelect }: { entry: MenschenEntry; quer
       </div>
       <div className="flex-1 min-w-0">
         <p className="text-sm font-semibold text-fg truncate">{highlight(entry.name, query)}</p>
-        <p className="text-xs text-fg-muted truncate">{t(`menschen.kinds.${entry.kind === "person" ? "person" : entry.kind === "group" ? "group" : "room"}`)}</p>
+        <p className="text-xs text-fg-muted truncate">{t(`menschen.kinds.${entry.kind === "person" ? "person" : "room"}`)}</p>
         {/* `hidden`: read as description only, never part of the name. */}
         {context && <span id={contextId} hidden>{context}</span>}
       </div>

@@ -183,7 +183,12 @@ function ensureMigrated(): void {
 export function loadGroupEventPending(roomId: string): PendingGroupEvent[] {
   ensureMigrated();
   try {
-    return JSON.parse(localStorage.getItem(PENDING_PREFIX + roomId) ?? '[]') as PendingGroupEvent[];
+    // 2943: through the shelf door, and only a list counts — a stored "null"
+    // or object would make every caller's `.filter` throw.
+    const parsed: unknown = JSON.parse(readLocal(PENDING_PREFIX + roomId) ?? '[]');
+    return Array.isArray(parsed)
+      ? (parsed as PendingGroupEvent[]).filter((q) => !!q && typeof q === 'object' && typeof q.key === 'string')
+      : [];
   } catch {
     return [];
   }
@@ -238,12 +243,15 @@ export function writeGroupEventPending(roomId: string, items: PendingGroupEvent[
   return stored;
 }
 
-export function removeGroupEventPending(roomId: string, key: string): void {
+/** 2943: `false` = the entry still stands (the write failed) — it will be sent again. */
+export function removeGroupEventPending(roomId: string, key: string): boolean {
   ensureMigrated();
   const remaining = loadGroupEventPending(roomId).filter((q) => q.key !== key);
-  if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
+  let ok = true;
+  if (remaining.length === 0) dropLocal(PENDING_PREFIX + roomId);
+  else ok = writeLocal(pendingKey(roomId), JSON.stringify(remaining));
   announcePending();
+  return ok;
 }
 
 /**

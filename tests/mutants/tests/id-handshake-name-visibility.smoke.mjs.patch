@@ -1,0 +1,11 @@
+--- a/src/app/lib/p2p-manager.ts
++++ b/src/app/lib/p2p-manager.ts
+@@ -5311,7 +5311,7 @@
+       // rule as the profile share (`profileFieldsVisibleTo` → „personal"). A
+       // blocked peer, or one whose category may not see personal data, gets no
+       // name — and is told so, so it drops a name it cached earlier.
+-      if (!(await this.idNameVisibleTo(c.roomId))) {
++      if (false && !(await this.idNameVisibleTo(c.roomId))) {
+         delete payload.displayName;
+         payload.nameWithheld = true;
+       }

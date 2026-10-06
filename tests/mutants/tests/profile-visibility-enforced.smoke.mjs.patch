@@ -1,0 +1,11 @@
+--- a/src/app/lib/shared-contact-profiles.ts
++++ b/src/app/lib/shared-contact-profiles.ts
+@@ -297,7 +297,7 @@
+  * Adresse, Kontaktdaten und Social Media trägt das geteilte Profil gar nicht.
+  */
+ export function buildMyProfileShare(recipient: ProfileShareRecipient): SharedProfileData {
+-  if (!profileFieldsVisibleTo(recipient).has('personal')) {
++  if (false && !profileFieldsVisibleTo(recipient).has('personal')) {
+     return { withheld: ['personal'], avatarBase64: null };
+   }
+   let p: Record<string, unknown> = {};

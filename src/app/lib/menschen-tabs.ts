@@ -1,7 +1,7 @@
 /** Reiter-System für Menschen-Liste — Filter + Sortier-Modus pro Reiter, mit localStorage-Persistenz. */
 
 import type { MenschenEntry, MenschenKind } from "@/app/lib/menschen";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
 
 export type MenschenSortMode = "activity" | "calls" | "az" | "za";
 
@@ -39,7 +39,7 @@ export function emptyFilter(): MenschenTabFilter {
   return { kinds: [], categories: [], roomIds: [] };
 }
 
-export function defaultTab(): MenschenTab {
+function defaultTab(): MenschenTab {
   return {
     id: DEFAULT_TAB_ID,
     label: "",
@@ -51,7 +51,7 @@ export function defaultTab(): MenschenTab {
 
 export function loadTabs(): MenschenTab[] {
   try {
-    const raw = localStorage.getItem(TABS_KEY);
+    const raw = readLocal(TABS_KEY);
     if (!raw) return [defaultTab()];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [defaultTab()];
@@ -82,7 +82,9 @@ function migrateTab(raw: unknown): MenschenTab | null {
     label: typeof r.label === "string" ? r.label : "",
     isDefault,
     filter: {
-      kinds: Array.isArray(f.kinds) ? (f.kinds as MenschenKind[]) : [],
+      // 2943: only kinds that still exist — an old tab saved with "group" would
+      // otherwise match no row at all.
+      kinds: Array.isArray(f.kinds) ? f.kinds.filter((k): k is MenschenKind => k === "person" || k === "room") : [],
       categories: Array.isArray(f.categories) ? (f.categories as string[]) : [],
       roomIds: Array.isArray(f.roomIds) ? (f.roomIds as string[]) : [],
     },
@@ -95,16 +97,22 @@ function validSortMode(v: unknown): MenschenSortMode {
   return "activity";
 }
 
-export function saveTabs(tabs: MenschenTab[]): void {
-  writeLocal(TABS_KEY, JSON.stringify(tabs));
+/**
+ * 2943 (K LOW 10): says whether the tabs really lie in the store. `false` =
+ * the store refused them; they wait on the catch-up shelf (`readLocal` still
+ * returns them this session) and the key shows up in `localWriteFailure`.
+ */
+export function saveTabs(tabs: MenschenTab[]): boolean {
+  return writeLocal(TABS_KEY, JSON.stringify(tabs));
 }
 
 export function loadActiveTabId(): string {
-  try { return localStorage.getItem(ACTIVE_TAB_KEY) ?? DEFAULT_TAB_ID; } catch { return DEFAULT_TAB_ID; }
+  return readLocal(ACTIVE_TAB_KEY) ?? DEFAULT_TAB_ID;
 }
 
-export function saveActiveTabId(id: string): void {
-  writeLocal(ACTIVE_TAB_KEY, id);
+/** 2943 (K LOW 10): result as {@link saveTabs}. */
+export function saveActiveTabId(id: string): boolean {
+  return writeLocal(ACTIVE_TAB_KEY, id);
 }
 
 export function newUserTab(label: string): MenschenTab {
@@ -117,8 +125,20 @@ export function newUserTab(label: string): MenschenTab {
   };
 }
 
-/** Filter anwenden: gibt true zurück wenn Eintrag im Reiter sichtbar ist. */
-export function entryMatchesFilter(entry: MenschenEntry, filter: MenschenTabFilter): boolean {
+/**
+ * Filter anwenden: gibt true zurück wenn Eintrag im Reiter sichtbar ist.
+ *
+ * 2943: `liveRoomIds` = the rooms that exist right now (the room rows of the
+ * list). A saved tab keeps the ids of rooms that were left or deleted since;
+ * matched raw, a tab whose rooms are all gone hid EVERY room although the
+ * editor shows "all rooms" for it. Only the ids that still exist count.
+ */
+export function entryMatchesFilter(entry: MenschenEntry, filter: MenschenTabFilter, liveRoomIds?: ReadonlySet<string>): boolean {
+  // 2943 (Tile 4 audit K4): a row that waits for MY answer — incoming contact
+  // request, contact recommendation, open share, a child's Bitte — has no
+  // category yet (it is nobody's contact) and would vanish in any tab with a
+  // category or kind filter. Nobody chose to hide those; they show in every tab.
+  if (entry.contactRequest || entry.contactShare || entry.pendingShare || entry.guardianBitte) return true;
   if (filter.kinds.length > 0 && !filter.kinds.includes(entry.kind)) return false;
 
   if (entry.kind === "person" && filter.categories.length > 0) {
@@ -127,8 +147,9 @@ export function entryMatchesFilter(entry: MenschenEntry, filter: MenschenTabFilt
   }
 
 
-  if (entry.kind === "room" && filter.roomIds.length > 0) {
-    if (!filter.roomIds.includes(entry.id)) return false;
+  if (entry.kind === "room") {
+    const roomIds = liveRoomIds ? filter.roomIds.filter((id) => liveRoomIds.has(id)) : filter.roomIds;
+    if (roomIds.length > 0 && !roomIds.includes(entry.id)) return false;
   }
 
   return true;

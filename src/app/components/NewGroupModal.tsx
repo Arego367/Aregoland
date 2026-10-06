@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { Check, X } from "lucide-react";
 import { AdaptiveSheet, DialogTitle } from "./ui/AppDialog";
@@ -6,8 +6,9 @@ import { FLUSH_EDGE } from "./AppHeader";
 import Button from "./Button";
 import TextField from "./TextField";
 import { contactPersonRows } from "@/app/lib/person-picker";
+import { isBlocked } from "@/app/auth/contacts";
 import { resolveSenderDisplayName, resolveShareableSenderName, resolvePeerName, ownShareableName } from "@/app/lib/app-helpers";
-import { type GroupMember } from "@/app/lib/menschen-group-members";
+import { type GroupMember, MAX_GROUP_MEMBERS } from "@/app/lib/menschen-group-members";
 import { getVerwalter, type UserIdentity } from "@/app/auth/identity";
 import { groupAdmission } from "@/app/lib/group-guardian-admission";
 import { createGroupWithCard, requestGroupCreation } from "@/app/lib/group-create-request";
@@ -47,7 +48,8 @@ import InlineError from "./InlineError";
 function loadGroupCandidates(): { deviceId: string; displayName: string; label: string }[] {
   // One row per person, in proof mode — what is picked here becomes a MEMBER,
   // so the row's id is a delivery target. Why and how: `person-picker.ts`.
-  return contactPersonRows().rows.map((c) => ({
+  // 2943: a blocked contact is not offered as a member (card 4.60).
+  return contactPersonRows().rows.filter((c) => !isBlocked(c.deviceId)).map((c) => ({
     deviceId: c.deviceId,
     displayName: resolveShareableSenderName(c.deviceId),
     label: resolveSenderDisplayName(c.deviceId),
@@ -86,6 +88,10 @@ export default function NewGroupModal({
   // beim Öffnen gestellt — derselbe Schnappschuss wie die Kandidaten.
   const [admission, setAdmission] = useState(() => groupAdmission());
   const [requestError, setRequestError] = useState<string | null>(null);
+  // 2943 (Tile 4 audit K8): a second tap while the first creation still runs
+  // made a second group.
+  const busyRef = useRef(false);
+  const [busy, setBusy] = useState(false);
   // Bereiche stehen standardmäßig AUS (Aras) — der Ersteller schaltet ein, was gebraucht wird.
 
   useEffect(() => {
@@ -116,7 +122,22 @@ export default function NewGroupModal({
 
   const handleCreate = async () => {
     const trimmedName = name.trim();
-    if (!trimmedName) return;
+    if (!trimmedName || busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      await createNow(trimmedName);
+    } catch {
+      // 2943: the creation fell over (storage, crypto) — say so instead of a
+      // button that silently does nothing.
+      setRequestError(t("kreis.newGroup.createFailed"));
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
+
+  const createNow = async (trimmedName: string) => {
     const memberContacts = contacts.filter((c) => picked.has(c.deviceId));
     const owner: GroupMember = {
       deviceId: identity.deviceId,
@@ -152,6 +173,11 @@ export default function NewGroupModal({
     if (nowAdmission !== "self") {
       setAdmission(nowAdmission);
       setRequestError(t("kreis.newGroup.nobodyCanAnswer"));
+      return;
+    }
+    // 2943 (K MED 8): adults had no cap at all. Me plus the picked members.
+    if (members.length + 1 > MAX_GROUP_MEMBERS) {
+      setRequestError(t("kreis.newGroup.tooMany", { max: MAX_GROUP_MEMBERS }));
       return;
     }
     const meta = await createGroupWithCard({ name: trimmedName, owner, members });
@@ -241,7 +267,7 @@ export default function NewGroupModal({
           </Button>
           <Button
             onClick={() => void handleCreate()}
-            disabled={!name.trim() || admission === "none"}
+            disabled={!name.trim() || admission === "none" || busy}
             className="flex-1"
             aria-describedby={requestError ? errorId : undefined}
           >

@@ -122,6 +122,7 @@ import { createFrameKey, importFrameKey, isServerFrame, splitServerFrame } from 
 import { DEVICE_ADD_ACK_EVENT, deviceAddAckDetail } from "@/app/lib/device-pairing";
 import { judgePairing } from "@/app/lib/pairing-offers";
 import { askAccountTruth, askChildStillLinked, askGuardianStillLinked } from "@/app/lib/account-truth";
+import { memberListMayCarryMyName } from "@/app/lib/shared-contact-profiles";
 import { askSpaceStanding } from "@/app/lib/space-truth";
 import { getAccountPublicKeyJwk } from "@/app/lib/account-key";
 // 925: Signatur der Rechte-Matrix — Empfangs-Gate für `customRoles`.
@@ -813,9 +814,14 @@ export function useInboxListener(args: InboxListenerArgs) {
                 joinedAt: new Date().toISOString(),
               });
             }
+            // 2943 (Aras 2943t #2): my name in this house list only if the
+            // members in it (the founder) may see „Persönliche Daten"; else no
+            // name — the house resolves me like anybody without one.
+            const mayName = memberListMayCarryMyName(members.map((m) => m.deviceId))
+              && !isDeviceId(identity.displayName ?? '');
             members.push({
               deviceId: identity.deviceId,
-              displayName: identity.displayName,
+              displayName: mayName ? identity.displayName : '',
               role: 'guest',
               joinedAt: new Date().toISOString(),
             });

@@ -71,12 +71,15 @@ export function storeLearnedIdentityKey(
   deviceId: string,
   jwk: JsonWebKey,
   name?: string,
+  opts?: { dropName?: boolean },
 ): void {
   if (!deviceId || !jwk) return;
   const map = loadMap();
   // Vorhandenen Namens-Cache nicht verlieren, wenn beim Lernen kein Name mitkommt
   // (z.B. der reine Schlüssel aus dem Anwesenheits-Signal, 374).
-  const keepName = name ?? map[deviceId]?.name;
+  // 2943 (K MED 2): unless the peer said it withholds its name from us
+  // (`nameWithheld` in the id handshake) — then the cached one goes too.
+  const keepName = opts?.dropName ? undefined : (name ?? map[deviceId]?.name);
   // 2952: ein geprüfter Siegel-Schlüssel bleibt, solange der Identitäts-Schlüssel derselbe ist.
   const prev = map[deviceId];
   const keepSeal = prev?.sealJwk && sameKey(prev.jwk, jwk)

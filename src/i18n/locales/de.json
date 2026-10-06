@@ -341,7 +341,9 @@
       "askHintNoName": "Die Gruppe entsteht erst, wenn jemand, der auf dich aufpasst, Ja sagt. Bis dahin bekommt niemand eine Einladung.",
       "askTooMany": "So viele Menschen passen nicht in eine Bitte — höchstens {{max}}. Wähle weniger aus.",
       "askNotStored": "Der Speicher dieses Geräts ist voll. Deine Bitte ist nicht rausgegangen — schaffe Platz, dann geht es.",
-      "nobodyCanAnswer": "Gerade kann niemand Ja zu einer neuen Gruppe sagen — darum entsteht hier keine."
+      "nobodyCanAnswer": "Gerade kann niemand Ja zu einer neuen Gruppe sagen — darum entsteht hier keine.",
+      "createFailed": "Die Gruppe konnte nicht angelegt werden. Versuch es noch einmal.",
+      "tooMany": "So viele Menschen passen nicht in eine Gruppe — höchstens {{max}} mit dir. Wähle weniger aus."
     },
     "areaEvents": "Termine",
     "areaTasks": "Aufgaben",
@@ -3259,7 +3261,8 @@
     "accountEndedRecheckDeleted": "Der Server führt dieses Konto weiterhin nicht mehr.",
     "accountEndedRecheckUnknown": "Der Server hat nicht geantwortet. Prüfe deine Verbindung und frag später noch einmal nach.",
     "deleteProfileConfirmTitle": "Profildaten wirklich löschen?",
-    "deleteProfileConfirmDesc": "Name, Bild und alle anderen Angaben deines Profils werden auf allen deinen Geräten gelöscht, und deine Kontakte bekommen dein Profil nicht mehr. Konto und AL-ID bleiben."
+    "deleteProfileConfirmDesc": "Name, Bild und alle anderen Angaben deines Profils werden auf allen deinen Geräten gelöscht, und deine Kontakte bekommen dein Profil nicht mehr. Konto und AL-ID bleiben.",
+    "menschenTabsNotSaved": "Deine Reiter konnten nicht gespeichert werden — der Speicher dieses Geräts ist voll. Bis zum Schließen der App gelten sie, danach sind die Änderungen weg. Schaffe Platz, dann bleiben sie."
   },
   "startScreen": {
     "tilesTitle": "Dashboard-Kacheln",
