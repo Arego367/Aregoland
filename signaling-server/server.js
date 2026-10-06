@@ -34463,8 +34463,9 @@ wss.on('connection', (ws, req) => {
       call.participants.delete(targetId);
       // 2912v: hand the moderator on as at a leave — a kicked moderatorId left
       // the legacy fail-open path pointing at someone no longer there.
+      // 2956q: never to a guest, as at a leave (nextCallModerator).
       if (call.moderatorId === targetId && call.participants.size > 0) {
-        call.moderatorId = call.participants.keys().next().value;
+        call.moderatorId = nextCallModerator(call);
       }
       // 2956: a removed guest loses his seat — no walking back in on the ring.
       if (call.guestSeats) call.guestSeats.delete(targetId);
@@ -34481,12 +34482,14 @@ wss.on('connection', (ws, req) => {
         mode: 'mesh',
         reason: 'kicked',
       });
-      for (const [, peer] of call.participants) {
-        if (peer.readyState === 1) peer.send(kickMsg);
-      }
-
       if (call.participants.size === 0) {
         spaceCalls.delete(spaceId);
+      } else if (endCallWithoutMembers(spaceId, call, ws)) {
+        // 2956q: the kick left only guests — the call ended for them.
+      } else {
+        for (const [, peer] of call.participants) {
+          if (peer.readyState === 1) peer.send(kickMsg);
+        }
       }
 
       // Aufgabe 25: Knoten-Fan-Out für den Kick — sowohl der „kicked"-Frame

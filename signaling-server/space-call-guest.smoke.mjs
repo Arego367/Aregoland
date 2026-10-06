@@ -290,6 +290,42 @@ async function run() {
       late.close();
       assertTrue(!late.has('space_call_joined'), 'seat died with the call');
     });
+
+    // 2956q — a kick hands the (legacy, no moderator list) moderator on like a
+    // leave: never to a guest, and a kick that leaves only guests ends the call.
+    let f2, g3;
+    await check('8: a kicked moderator hands on to a member, not to the guest', async () => {
+      const m2 = openCall(spaceId, member);
+      sockets.push(m2.ws);
+      await sleep(700);
+      assertTrue(m2.has('space_call_joined'), 'member opens a new call');
+      m2.send({ type: 'space_call_admit_guest', spaceId, requestId: 'r-kick', deviceIds: [guest.deviceId] });
+      await sleep(400);
+      g3 = openCall(spaceId, guest);
+      sockets.push(g3.ws);
+      await sleep(700);
+      f2 = openCall(spaceId, founder);
+      sockets.push(f2.ws);
+      await sleep(700);
+      assertTrue(g3.has('space_call_joined') && f2.has('space_call_joined'), 'guest and founder in the call');
+      // Joined in this order: member (moderator), guest, founder.
+      m2.send({ type: 'space_call_kick', spaceId, targetId: member.deviceId });
+      await sleep(400);
+      const left = f2.last('space_call_participant_left');
+      assertTrue(!!left && left.deviceId === member.deviceId && left.reason === 'kicked', 'founder sees the kick');
+      assertEq(left.moderatorId, founder.deviceId, 'moderator handed to the founder');
+      assertTrue(!g3.has('space_call_ended'), 'the call goes on for the guest');
+    });
+
+    await check('9: a kick that leaves only the guest ends the call for him', async () => {
+      f2.send({ type: 'space_call_kick', spaceId, targetId: founder.deviceId });
+      await sleep(400);
+      assertTrue(g3.has('space_call_ended'), 'space_call_ended expected at the guest');
+      const late = openCall(spaceId, guest);
+      await sleep(700);
+      late.close();
+      assertTrue(!late.has('space_call_joined'), 'seat died with the call');
+    });
   } catch (err) {
     console.error('\n' + (err?.message || err));
     for (const [s, l] of out.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
