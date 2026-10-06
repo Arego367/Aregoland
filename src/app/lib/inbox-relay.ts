@@ -51,12 +51,28 @@ export function relayToInbox(
         }
       } catch { /* ignore */ }
     };
+    // 2943 (G LOW 9): a socket that never opens (captive portal, dead
+    // network) was never closed — it hung in CONNECTING. Close it after 10 s.
+    const connectTimer = setTimeout(() => {
+      if (ws.readyState === WebSocket.CONNECTING) { try { ws.close(); } catch { /* ignore */ } }
+    }, 10_000);
+    ws.onclose = () => {
+      clearTimeout(connectTimer);
+      for (const t of timers) clearTimeout(t);
+    };
     ws.onopen = () => {
+      clearTimeout(connectTimer);
       try { ws.send(JSON.stringify({ type: "join", roomId: `inbox:${targetId}` })); } catch { /* ignore */ }
       for (const d of delays) timers.push(setTimeout(send, d));
       timers.push(setTimeout(() => { try { ws.close(); } catch { /* ignore */ } }, delays[delays.length - 1] + 1500));
     };
+    // 2943 (G LOW 9): server replies (`joined`, `error`, relayed frames) are
+    // read and deliberately dropped. This is fire-and-forget: nothing here can
+    // act on a reply, the durable path is the caller's hold-and-pull driver.
+    // The wait is bounded by the close timer above (last send + 1.5 s).
+    ws.onmessage = () => { /* read and ignored by design */ };
     ws.onerror = () => {
+      clearTimeout(connectTimer);
       for (const t of timers) clearTimeout(t);
       try { ws.close(); } catch { /* ignore */ }
     };

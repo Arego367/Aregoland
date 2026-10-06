@@ -58,6 +58,7 @@ import { isVouchedGroupCoMember, isGroupTraffic } from '@/app/lib/menschen-group
 import { absorbGroupActorProof, groupPacketJson, isProvenKinship } from '@/app/lib/group-actor-proof';
 import { loadIdentity } from '@/app/auth/identity';
 import { getSessionToken, SESSION_TOKEN_CHANGED_EVENT } from '@/app/auth/session-token';
+import { readLocal } from '@/app/lib/local-store';
 import { admitSendRoom, sendRoomKind, type SendRoom } from '@/app/lib/send-room';
 // Nur der Typ — ein Wert-Import waere ein Kreis (die Tuer fuehrt ueber die Sonde
 // hierher zurueck).
@@ -101,6 +102,10 @@ export const SEND_WAY_KINDS = {
   sendBudgetItem: ['group-area'],
   sendGroupCallRing: ['group-call'],
   sendGroupCallCancel: ['group-call'],
+  // 2943 (G MED 8): the attachment blob (11.20, group and task scope) belongs to
+  // the group-area row; the outbox resends it through the resend door, the
+  // first live send takes a one-shot `before-door` pass.
+  sendAttachment: ['group-area'],
   sendGroupText: ['group-message'],
   sendGroupFile: ['group-file'],
   sendGroupEvent: ['group-timeline'],
@@ -128,6 +133,8 @@ import {
   finishIncoming,
   isIncomingComplete,
   readChunkBase64,
+  IncomingRefusedError,
+  type IncomingRefusal,
 } from '@/app/lib/file-chunk-store';
 import { enterTransferGate, type TransferKind } from '@/app/lib/transfer-gate';
 import {
@@ -303,7 +310,7 @@ export interface GroupWireMeta {
 export interface P2PIncomingGroupMessage extends P2PIncomingMessage {
   groupId: string;
   groupMeta?: GroupWireMeta;
-  members?: Array<{ deviceId: string; displayName: ShareableName; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
+  members?: Array<{ deviceId: string; displayName: ShareableName; avatar?: string; role?: 'owner' | 'member' }>;
   senderDeviceId: string;
   senderName: ShareableName;
 }
@@ -322,13 +329,13 @@ export interface P2PGroupEvent {
   /** Bei `meta_updated` und `group_announce` */
   groupMeta?: GroupWireMeta;
   /** Bei `member_added` */
-  member?: { deviceId: string; displayName: ShareableName; avatar?: string; role?: 'owner' | 'admin' | 'member' };
+  member?: { deviceId: string; displayName: ShareableName; avatar?: string; role?: 'owner' | 'member' };
   /**
    * Bei `group_announce` (541a): die vollständige Mitgliederliste, damit ein
    * frisch eingeladenes Mitglied seinen lokalen Gruppen-Spiegel bootstrappen
    * kann — wie beim ersten `group_msg`, aber ohne Inhalts-Nachricht.
    */
-  members?: Array<{ deviceId: string; displayName: ShareableName; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
+  members?: Array<{ deviceId: string; displayName: ShareableName; avatar?: string; role?: 'owner' | 'member' }>;
   /** Bei `member_removed` / `left` */
   memberDeviceId?: string;
   /**
@@ -793,6 +800,9 @@ const CALL_WAKE_PONG_TIMEOUT_MS = 2_000;
  */
 const MAX_BUFFERED_CHUNKS = 10_000;
 
+/** 2943 (G MED 1): upper bound for one frame handler before the next frame is taken. */
+const RX_STEP_MAX_MS = 15_000;
+
 /** 2912w: a peer-announced chunk count we are willing to allocate for. */
 function isSaneChunkCount(n: unknown, allowZero = false): n is number {
   return typeof n === 'number' && Number.isInteger(n) && (allowZero ? n >= 0 : n > 0) && n <= MAX_BUFFERED_CHUNKS;
@@ -800,6 +810,12 @@ function isSaneChunkCount(n: unknown, allowZero = false): n is number {
 
 interface Conn {
   roomId: string;
+  /** 2943 (G MED 1): tail of this connection's in-order frame queue. */
+  rxChain?: Promise<void>;
+  /** 2943 (G MED 1): frame steps released by RX_STEP_MAX_MS that still run. */
+  rxOverrun?: Set<Promise<void>>;
+  /** 2943 (G MED 8): this channel already delivered a Signal frame — no ECDH after it. */
+  signalProven?: boolean;
   pc: RTCPeerConnection | null;
   channel: RTCDataChannel | null;
   sessionKey: CryptoKey | null;
@@ -1011,7 +1027,6 @@ type MessageCb = (roomId: string, msg: P2PIncomingMessage) => HistoryReceiptResu
 type StatusCb  = (roomId: string, status: P2PStatus, error: string | null) => void;
 type ContactCb = (info: P2PIdentityInfo) => void;
 type CallSignalCb = (roomId: string, signal: CallSignal) => void;
-type ContactRemovedCb = (roomId: string, deviceId: string) => void;
 type GroupMessageCb = (roomId: string, msg: P2PIncomingGroupMessage) => HistoryReceiptResult;
 type GroupEventCb = (roomId: string, evt: P2PGroupEvent) => ReceiptResult;
 type ProfileShareCb = (roomId: string, msg: ProfileShareMessage) => void;
@@ -2096,6 +2111,18 @@ function emitPairPeerPresent(roomId: string): void {
  * ankommt —, nicht, warum.
  */
 export const PAIR_REFUSED_EVENT = 'aregoland-pair-refused';
+
+/**
+ * 2943 (I MED 4): the receiver refused a file of mine for good (too large, no
+ * storage, size and chunk count do not fit). `detail: { roomId, msgId, reason }`.
+ * The manager stops sending that file to that room (`sendFile` /
+ * `sendGroupFile` return false at once); whoever shows the message marks it
+ * failed from this event.
+ */
+export const FILE_REFUSED_EVENT = 'aregoland-file-refused';
+const FILE_REFUSALS: readonly IncomingRefusal[] = ['invalid', 'too_large', 'no_storage'];
+/** 2943 (I MED 4): bound of the in-memory refusal memory (oldest goes first). */
+const MAX_REFUSED_FILES = 500;
 function emitPairRefused(roomId: string): void {
   try {
     window.dispatchEvent(new CustomEvent(PAIR_REFUSED_EVENT, { detail: { roomId } }));
@@ -2174,6 +2201,35 @@ export class P2PManager {
    * (`file_resume`). Key = `${roomId}|${chunkId}`.
    */
   private fileResumeWaiters = new Map<string, (fromIdx: number) => void>();
+  /**
+   * 2943 (I MED 4): files the receiver refused for good, `${roomId}|${msgId}` →
+   * reason. A resend of such a file goes nowhere (no wire traffic).
+   */
+  private refusedFiles = new Map<string, IncomingRefusal>();
+
+  /** 2943 (I MED 4): did the receiver of this room refuse this file? */
+  isFileRefused(roomId: string, msgId: string): IncomingRefusal | null {
+    return this.refusedFiles.get(`${roomId}|${msgId}`) ?? null;
+  }
+
+  /** 2943 (I MED 4): the receiver refused my file — remember, stop waiting, tell the app. */
+  private takeFileRefusal(roomId: string, msgId: string, reason: IncomingRefusal): void {
+    const key = `${roomId}|${msgId}`;
+    if (this.refusedFiles.size >= MAX_REFUSED_FILES && !this.refusedFiles.has(key)) {
+      const oldest = this.refusedFiles.keys().next().value;
+      if (oldest !== undefined) this.refusedFiles.delete(oldest);
+    }
+    this.refusedFiles.set(key, reason);
+    // A waiting sender stops before the chunks (`awaitResumePoint` → -1).
+    this.fileResumeWaiters.get(key)?.(-1);
+    // No wake-up for a file the receiver will never take.
+    const timer = this.pendingDeliveryAcks.get(key);
+    if (timer) { clearTimeout(timer); this.pendingDeliveryAcks.delete(key); }
+    logDiag('connection', 'file refused by the receiver', `room=${diagShortId(roomId)} reason=${reason}`);
+    try {
+      window.dispatchEvent(new CustomEvent(FILE_REFUSED_EVENT, { detail: { roomId, msgId, reason } }));
+    } catch { /* no window */ }
+  }
   /** 2013: gewickelt in `settleStoredReceipt` — siehe `onMessage`. */
   private messageCb: ((roomId: string, msg: P2PIncomingMessage) => Promise<ReceiptVerdict>) | null = null;
   private statusCb: StatusCb | null = null;
@@ -2183,7 +2239,6 @@ export class P2PManager {
   // über zwei Wege (direkter DataChannel + versiegelter Notweg-Relay) und ggf.
   // mehrfach (Sende-Wiederholungen) — nur der erste Doppelgänger wird verarbeitet.
   private seenCallNonces = new Map<string, Set<string>>();
-  private contactRemovedCb: ContactRemovedCb | null = null;
   // 448ag: Zustell-Quittung. deliveryAckCb feuert, wenn der Empfänger den Empfang
   // bestätigt (Status → 'delivered' bleibt). deliveryAckTimeoutCb feuert, wenn
   // binnen DELIVERY_ACK_TIMEOUT_MS KEINE Quittung kam (Kanal tot/eingefroren) →
@@ -2512,7 +2567,6 @@ export class P2PManager {
   onStatusChange(cb: StatusCb) { this.statusCb = cb; }
   onContactDiscovered(cb: ContactCb) { this.contactCb = cb; }
   onCallSignal(cb: CallSignalCb) { this.callSignalCb = cb; }
-  onContactRemoved(cb: ContactRemovedCb) { this.contactRemovedCb = cb; }
   // 448ag: Zustell-Quittung bestätigt / blieb aus.
   // Darf ein Versprechen zurückgeben: die Antwort auf die Nachfrage (1816) wartet
   // auf das Räumen, bevor nachgesendet wird — sonst ginge der Eintrag doch raus.
@@ -2769,6 +2823,31 @@ export class P2PManager {
    * Store. Kein neues X3DH außer auf dem Weg, den jeder Aufbau ohnehin nimmt;
    * bis der Kanal steht, wartet Liegendes wie bei jedem Abbruch.
    */
+  /**
+   * 2943 (G MED 8): drops the Signal state of a peer whose identity changed
+   * (account-verified re-key, see `processIdFrame`). The live session and the
+   * stored record go together; a channel that already carried a Signal frame
+   * (`signalProven`) is torn down and renegotiated, so both sides start a fresh
+   * channel and the initiator builds X3DH from the new bundle — no ECDH frame on
+   * a proven channel, from either side. An unproven channel stays: the
+   * initiator rebuilds the session right away, the responder derives it from
+   * the next PreKey message.
+   */
+  private async reanchorSignal(c: Conn, peer: string): Promise<'rebuilt' | 'kept'> {
+    c.signalSession = null;
+    c.sessionLoadMissAt = undefined;
+    try { await this.signalStore?.removeSession(peer); } catch { /* the trust rule still refuses the old key */ }
+    // A load that was in flight before the drop may have revived the old record.
+    c.signalSession = null;
+    if (c.signalProven !== true) return 'kept';
+    logDiag('connection', 'rebuild — Signal identity re-anchored', `room=${diagShortId(c.roomId)}`);
+    this.teardownPeer(c);
+    this.setStatus(c, 'waiting');
+    this.cancelRenegotiate(c, true);
+    this.scheduleRenegotiate(c);
+    return 'rebuilt';
+  }
+
   private rebuildForLostIntroduction(c: Conn): void {
     logDiag('connection', 'rebuild — Signal frame lost before the store', `room=${diagShortId(c.roomId)}`);
     this.teardownPeer(c);
@@ -2803,6 +2882,8 @@ export class P2PManager {
    * 1:1-Pair-Room-ID `sort([meId, peerId]).join(':')`. So greift X3DH/Signal
    * auch wenn der Aufrufer nur `connect(roomId)` genutzt hat. Gibt `null` für
    * Nicht-Pair-Rooms (Gruppen-Räume `room-id.ts`, Token-Räume) → ECDH.
+   * 2943: `connectWithPeer`/`roomPeerMap` (card 4.18: removed) had no caller
+   * left and are gone now.
    */
   private peerForRoom(roomId: string): string | null {
     if (!roomId.includes(':')) return null;
@@ -3400,6 +3481,7 @@ export class P2PManager {
    * Nur bei großen Dateien überhaupt gefragt — bei kleinen kostet das Warten
    * mehr, als eine erneute Übertragung sparen würde, und ein Client aus der Zeit
    * davor antwortet gar nicht (dann fängt es wie bisher bei 0 an).
+   * 2943 (I MED 4): -1 = the receiver refused the file (`takeFileRefusal`).
    */
   private async awaitResumePoint(roomId: string, chunkId: string, size: number): Promise<number> {
     if (size < RESUME_MIN_BYTES) return 0;
@@ -3435,6 +3517,8 @@ export class P2PManager {
   ): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendFile');
     if (roomId === null) return false;
+    // 2943 (I MED 4): the receiver refused this file for good — no retry on the wire.
+    if (this.isFileRefused(roomId, msgId)) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
@@ -3457,6 +3541,7 @@ export class P2PManager {
       // 2. Ab wo? Bei einer abgebrochenen Riesen-Datei setzt der Empfänger am
       //    letzten abgelegten Teil auf, statt alles noch einmal zu holen.
       const fromIdx = await this.awaitResumePoint(roomId, chunkId, blob.size);
+      if (fromIdx < 0) return false; // 2943 (I MED 4): refused by the receiver
 
       // 3. Stücke senden
       await this.streamFileChunks(c, blob, totalChunks, fromIdx, 'file', (idx, data) =>
@@ -3485,8 +3570,9 @@ export class P2PManager {
    * Sendet ein Edit-Signal für eine Nachricht verschlüsselt über den DataChannel.
    *
    * Der neue Text ist Nutzer-Inhalt und trägt darum denselben fail-closed-Riegel
-   * wie jeder andere Inhalts-Send: über eine ungeprüfte (nur-ECDH) Leitung oder
-   * bei `'changed'`-Sicherheitsnummer geht er NICHT raus. Der zurückgehaltene
+   * wie jeder andere Inhalts-Send: über eine ungeprüfte (nur-ECDH) Leitung geht
+   * er NICHT raus (`chatFailClosed`; there is no safety number any more, 4.46).
+   * Der zurückgehaltene
    * Fall ist kein Verlust — er wartet in der Bearbeiten-Outbox (edit-pending.ts)
    * und geht beim Hochstufen auf die geprüfte Linie nach (flushPendingEdit).
    */
@@ -3957,7 +4043,9 @@ export class P2PManager {
   }
 
   /** Sendet einen Anhang (11.20) chunked an ein Mitglieder-Gerät (Vorbild sendMoment). */
-  async sendAttachment(roomId: string, att: { attachmentId: string; dataUrl: string; mime: string; groupId: string; scope?: 'group' | 'task'; senderDeviceId: string }): Promise<boolean> {
+  async sendAttachment(room: SendRoom, att: { attachmentId: string; dataUrl: string; mime: string; groupId: string; scope?: 'group' | 'task'; senderDeviceId: string }): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendAttachment'); // 2943 (G MED 8)
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
@@ -4409,10 +4497,12 @@ export class P2PManager {
       }
       const c = this.conns.get(roomId);
       // 664: gleiche Strenge wie der 1:1-send (chatFailClosed) — kein
-      // Gruppen-Inhalt ueber die ungepruefte ECDH-Leitung oder bei 'changed'-
-      // Sicherheitsnummer. delivered:false legt der Aufrufer pro Ziel-Room in
+      // Gruppen-Inhalt ueber die ungepruefte ECDH-Leitung (the old 'changed'
+      // safety-number case is gone with safety-number.ts, 4.46). delivered:false legt der Aufrufer pro Ziel-Room in
       // die Pending-Queue; der Signal-Konvergenz-/Reconnect-Flush reicht nach.
-      if (!this.isEncryptionReady(c) || (await this.chatFailClosed(roomId))) {
+      // 2943: a member I blocked gets no group packet either (card 4.60) — the
+      // same lock as the 1:1 paths (`isBlockedRoom`).
+      if (this.isBlockedRoom(roomId) || !this.isEncryptionReady(c) || (await this.chatFailClosed(roomId))) {
         results.push({ deviceId: target.deviceId, delivered: false });
         continue;
       }
@@ -4464,9 +4554,16 @@ export class P2PManager {
         results.push({ deviceId: target.deviceId, delivered: false });
         continue;
       }
+      // 2943 (I MED 4): this member refused this file for good.
+      if (this.isFileRefused(roomId, args.msgId)) {
+        results.push({ deviceId: target.deviceId, delivered: false });
+        continue;
+      }
       const c = this.conns.get(roomId);
       // 664: fail-closed wie beim 1:1-sendFile — keine ungepruefte Leitung.
-      if (!this.isEncryptionReady(c) || (await this.chatFailClosed(roomId))) {
+      // 2943: a member I blocked gets no group packet either (card 4.60) — the
+      // same lock as the 1:1 paths (`isBlockedRoom`).
+      if (this.isBlockedRoom(roomId) || !this.isEncryptionReady(c) || (await this.chatFailClosed(roomId))) {
         results.push({ deviceId: target.deviceId, delivered: false });
         continue;
       }
@@ -4488,6 +4585,10 @@ export class P2PManager {
         const metaEncrypted = await this.encryptForConn(c, meta, 'file:group');
         c.channel.send(metaEncrypted);
         const fromIdx = await this.awaitResumePoint(roomId, args.msgId, blob.size);
+        if (fromIdx < 0) { // 2943 (I MED 4): refused by the receiver
+          results.push({ deviceId: target.deviceId, delivered: false });
+          continue;
+        }
         await this.streamFileChunks(c, blob, totalChunks, fromIdx, 'file:group', (idx, data) =>
           JSON.stringify({
             _t: 'group_file_chunk',
@@ -4531,7 +4632,9 @@ export class P2PManager {
       // ebenfalls nicht ueber die ungepruefte Leitung. Der Aufrufer wertet die
       // delivered-Ergebnisse aus und legt nicht zugestellte Events in die
       // Event-Outbox (group-event-pending) — der Reconnect-Flush reicht nach.
-      if (!this.isEncryptionReady(c) || (await this.chatFailClosed(roomId))) {
+      // 2943: a member I blocked gets no group packet either (card 4.60) — the
+      // same lock as the 1:1 paths (`isBlockedRoom`).
+      if (this.isBlockedRoom(roomId) || !this.isEncryptionReady(c) || (await this.chatFailClosed(roomId))) {
         results.push({ deviceId: target.deviceId, delivered: false });
         continue;
       }
@@ -4714,6 +4817,10 @@ export class P2PManager {
     const peer = this.peerForRoom(c.roomId);
     if (!peer) return;
     const { getSessionCipher } = await import('@/app/lib/signal/session-manager');
+    // 2943: this Signal frame came over the live channel of the pair-room
+    // peer. If that peer never could sign a bundle, its first key may be taken
+    // here (and only here) — the inbox paths stay bound to a verified bundle.
+    this.signalStore.allowFirstUseFor(peer);
     c.signalSession = getSessionCipher(this.signalStore, peer);
     // 449d: Beleg, dass der Responder aus der eingehenden Signal-Nachricht
     // konvergiert (statt auf ECDH zu bleiben).
@@ -4736,6 +4843,7 @@ export class P2PManager {
       if (!c.signalSession) throw new Error('compact frame without signal session');
       const { signalDecryptBytes } = await import('@/app/lib/signal/session-manager');
       const { text, appType } = unpackPlaintext(await signalDecryptBytes(c.signalSession, frame));
+      c.signalProven = true; // 2943 (G MED 8)
       // Ohne App-Typ ist es — wie im alten Format — der Umschlag `t: 'sig'`, und
       // der Empfang nimmt den Chat-Zweig.
       return { text, innerMsg: { t: appType ?? 'sig' } };
@@ -4746,6 +4854,7 @@ export class P2PManager {
       if (c.signalSession) {
         const { signalDecrypt } = await import('@/app/lib/signal/session-manager');
         const decrypted = await signalDecrypt(c.signalSession, { type: msg.type, body: msg.body });
+        c.signalProven = true; // 2943 (G MED 8)
         // Prüfen ob App-Typ eingebettet ist
         try {
           const parsed = JSON.parse(decrypted);
@@ -4757,6 +4866,9 @@ export class P2PManager {
         return { text: decrypted, innerMsg: msg };
       }
     }
+    // 2943 (G MED 8): once this channel carried a Signal frame, an ECDH frame
+    // on it is a downgrade — the peer's side encrypts with Signal from then on.
+    if (c.signalProven) throw new Error('ECDH frame after Signal on this channel');
     if (!c.sessionKey) throw new Error('No session key');
     // 2912w: fail closed on RECEIVE as well. Once the verified Signal session
     // stands, an ECDH frame (key relayed by the server, MITM-able) is accepted
@@ -4873,6 +4985,9 @@ export class P2PManager {
       onLineOpen: () => {
         if (c.destroyed) return;
         void this.ensureSignalSessionLoaded(c);
+        // 2943 (G LOW 9): after a zombie kill the WebRTC channel may still be
+        // open — it stays 'connected' instead of being shown as waiting.
+        if (c.channel?.readyState === 'open') return;
         this.setStatus(c, 'waiting');
       },
       // Leitung weg (Mux reconnectet). Früher ws.onclose: WebRTC-Schicht abbauen,
@@ -5138,6 +5253,7 @@ export class P2PManager {
     // Bestehende Session wiederverwenden — gemeinsamer Pfad mit dem Anruf-
     // Schnellstart-Frühladen (boot/call_relay), i.d.R. hier schon ein No-Op.
     if (!c.signalSession) await this.ensureSignalSessionLoaded(c);
+    if (superseded()) return;
     if (this.signalStore && peerDeviceId && !c.signalSession && isInitiator) {
       try {
         const { establishSession } = await import('@/app/lib/signal/session-manager');
@@ -5338,14 +5454,14 @@ export class P2PManager {
       // nacheinander beitreten kann. `mlsKeyPackage` (Einzelwert) bleibt für
       // alte Clients während des Rollouts gesetzt.
       try {
-        const rawPool = localStorage.getItem('aregoland_mls_handshake_pool');
+        const rawPool = readLocal('aregoland_mls_handshake_pool');
         const pool = rawPool ? (JSON.parse(rawPool) as unknown) : null;
         if (Array.isArray(pool) && pool.length) {
           payload.mlsKeyPackages = pool;
           payload.mlsKeyPackage = pool[0];
         } else {
           // Migrationsfenster: noch nicht in den Pool überführter Einzel-Key.
-          const legacy = localStorage.getItem('aregoland_mls_handshake_keypackage');
+          const legacy = readLocal('aregoland_mls_handshake_keypackage');
           if (legacy) { payload.mlsKeyPackages = [legacy]; payload.mlsKeyPackage = legacy; }
         }
       } catch { /* kein localStorage */ }
@@ -5390,7 +5506,15 @@ export class P2PManager {
           idSelfCertified = await isKeySelfCertifying(info.deviceId, info.publicKeyJwk);
         } catch { idSelfCertified = false; }
       }
-      if (idSelfCertified && info.deviceId && info.displayName && info.publicKeyJwk)
+      // 2943 (C MED 11): only the pair-room peer itself may introduce itself
+      // here — a self-certifying identity of ANOTHER id sent by contact M would
+      // otherwise rename/overwrite contact Z (and replicate via syncUpsert).
+      // A room that is not a pair room (group/other) names no peer, so there
+      // is no proven sender to compare with: there the frame never reaches the
+      // contact store (key/capability learning below stays as it was).
+      const introPeer = this.peerForRoom(c.roomId);
+      if (idSelfCertified && info.deviceId && info.displayName && info.publicKeyJwk
+        && introPeer !== null && introPeer === info.deviceId)
         this.contactCb?.(info);
       // 374-A: den öffentlichen P-256-Identitäts-Schlüssel der Gegenseite
       // lokal lernen (auch wenn sie KEIN Kontakt ist) — die Cross-Owner-
@@ -5442,10 +5566,29 @@ export class P2PManager {
         const peerId = this.peerForRoom(c.roomId) || info.deviceId;
         if (peerId === info.deviceId) {
           try {
-            const { verifyAndStoreLearnedBundle } = await import('@/app/lib/signal/peer-bundle-store');
+            const { verifyAndStoreLearnedBundle, getLearnedBundle } = await import('@/app/lib/signal/peer-bundle-store');
+            const before = await getLearnedBundle(info.deviceId).catch(() => null);
             const verified = await verifyAndStoreLearnedBundle(
               info.deviceId, info.publicKeyJwk, info.signalBundle,
             );
+            // 2943 (G MED 5): the peer re-keyed (wiped its Signal store, kept the
+            // account key) and the new bundle passed the account check. The
+            // trust store now follows the bundle (signal-store `trusts`); the
+            // old session belongs to the dead identity and is dropped, so the
+            // initiator builds a fresh one right below and the responder
+            // derives it from the next PreKey message — instead of staying on
+            // ECDH forever.
+            //
+            // 2943 (G MED 8 / MED 5): the re-anchor is all-or-nothing. The dead
+            // session record is dropped from the store too (otherwise the next
+            // `ensureSignalSessionLoaded` revives it), and a channel that already
+            // carried Signal is rebuilt instead of falling back to ECDH: with
+            // `signalProven` set, an ECDH frame from us is a downgrade the peer
+            // refuses ("ECDH frame after Signal"), and theirs to us likewise.
+            if (verified && before && before.signalIdentityKey !== verified.signalIdentityKey) {
+              console.warn(`[P2P] Signal identity of ${diagShortId(c.roomId)} changed — account-verified, session re-anchored`);
+              if ((await this.reanchorSignal(c, info.deviceId)) === 'rebuilt') return;
+            }
             // Nur der WebRTC-Initiator baut die X3DH-Session aus dem Bundle
             // (processPreKey → PreKeyWhisperMessage). Der Responder leitet
             // seine Session lazy aus genau dieser Nachricht ab.
@@ -5530,11 +5673,21 @@ export class P2PManager {
         size: parsed.size,
         totalChunks,
       });
-    } catch {
+    } catch (err) {
       // Stück-Speicher nicht offen (anderer Tab hält die alte Fassung): lieber
       // gar nicht annehmen als halb — der Absender behält die Datei in seiner
       // Outbox und versucht es beim nächsten Verbinden erneut.
       this.streamingFiles.delete(key);
+      // 2943 (I MED 4): refused for good (too large, no storage, numbers that
+      // do not fit) — a retry cannot help, so the sender is told and stops.
+      // Same frame as the resume point (`file_resume`), with `refused` and
+      // fromIdx -1: an older sender ignores a negative point and just times out.
+      if (err instanceof IncomingRefusedError && this.isEncryptionReady(c)) {
+        try {
+          const reply = JSON.stringify({ _t: 'file_resume', chunkId: parsed.chunkId, fromIdx: -1, refused: err.reason });
+          c.channel.send(await this.encryptForConn(c, reply, 'file:resume'));
+        } catch { /* best effort — the sender then retries and is refused again */ }
+      }
       return;
     }
     if (this.isEncryptionReady(c)) {
@@ -5619,6 +5772,91 @@ export class P2PManager {
     }
   }
 
+  /**
+   * 2943 (G MED 1): runs the frame handlers of one connection one after the
+   * other (see `bindChannel`). A step that has not settled after
+   * RX_STEP_MAX_MS releases the queue so one hung write cannot stall the line.
+   */
+  private enqueueRx(c: Conn, step: () => Promise<void>): void {
+    const prev = c.rxChain ?? Promise.resolve();
+    const next = prev.then(() => new Promise<void>((resolve) => {
+      const run = step().catch(() => { /* handled inside */ });
+      const timer = setTimeout(() => {
+        // 2943 (G MED 1): released, but still running — a chunk frame that
+        // finds no buffer waits for these steps before it gives up
+        // (`awaitRxOverrun`), so the order does not hang on the timeout.
+        const overrun = (c.rxOverrun ??= new Set());
+        overrun.add(run);
+        void run.finally(() => overrun.delete(run));
+        resolve();
+      }, RX_STEP_MAX_MS);
+      void run.finally(() => { clearTimeout(timer); resolve(); });
+    }));
+    c.rxChain = next;
+    void next.finally(() => { if (c.rxChain === next) c.rxChain = undefined; });
+  }
+
+  /**
+   * 2943 (G MED 1): a chunk frame whose buffer is missing waits for the frame
+   * steps the queue released by timeout while they were still running — one of
+   * them may be the start frame that registers it. Returns at once when none.
+   */
+  private async awaitRxOverrun(c: Conn): Promise<void> {
+    const overrun = c.rxOverrun;
+    if (!overrun || overrun.size === 0) return;
+    await Promise.all([...overrun]);
+  }
+
+  /**
+   * 2943 (G MED 1): registers the chunk buffer of a moment/attachment start
+   * frame SYNCHRONOUSLY, right after the decrypt and before the awaited actor
+   * proof (`absorbGroupActorProof`), so the chunks behind it never depend on
+   * how long that check takes. Returns the buffer key, or null if the frame is
+   * no start frame with chunks.
+   */
+  private registerStartBuffer(c: Conn, t: unknown, text: string): { map: Map<string, unknown>; key: string } | null {
+    if (t !== 'moment_start' && t !== 'attachment_start') return null;
+    try {
+      const start = JSON.parse(text) as MomentStartMessage | AttachmentStartMessage;
+      if (start._t === 'moment_start' && t === 'moment_start' && start.momentId
+        && isSaneChunkCount(start.totalChunks) && start.totalChunks > 0) {
+        const key = `${c.roomId}|${start.momentId}`;
+        this.momentBuffers.set(key, {
+          moment: start.moment,
+          totalChunks: start.totalChunks,
+          chunks: new Array(start.totalChunks).fill(''),
+          received: 0,
+          mediaKind: start.mediaKind ?? 'photo',
+          // 1758l: die Kennung reist mit dem Kopf; quittiert wird erst,
+          // wenn der ganze Moment abgelegt ist.
+          ...(start._ob ? { ob: start._ob } : {}),
+        });
+        return { map: this.momentBuffers, key };
+      }
+      if (t === 'attachment_start' && start._t === 'attachment_start') {
+        // 2944e #2: der Kopf wird GEPRÜFT, bevor ein Puffer entsteht — Kennung
+        // in Anhang-Form, Stück-Zahl gedeckelt (vorher legte `new Array(4e9)`
+        // den Tab lahm), Mime als Mime, und die Mitgliedschaft im Container
+        // schon hier statt erst nach dem Zusammensetzen.
+        const head = parseAttachmentStart(start);
+        if (!head) return null;
+        this.sweepAttachmentBuffers();
+        const key = `${c.roomId}|${head.attachmentId}`;
+        const perRoom = [...this.attachmentBuffers.keys()].filter((k) => k.startsWith(`${c.roomId}|`)).length;
+        const admitted = this.attachmentAdmitCb ? this.attachmentAdmitCb(c.roomId, head) : false;
+        if (!admitted || (!this.attachmentBuffers.has(key) && perRoom >= ATTACHMENT_BUFFERS_PER_ROOM)) return null;
+        this.attachmentBuffers.set(key, {
+          senderDeviceId: head.senderDeviceId, mime: head.mime, groupId: head.groupId,
+          scope: head.scope,
+          totalChunks: head.totalChunks, chunks: new Array(head.totalChunks).fill(''), received: 0,
+          lastAt: Date.now(),
+        });
+        return { map: this.attachmentBuffers, key };
+      }
+    } catch { /* not parseable — the branch below ignores it as well */ }
+    return null;
+  }
+
   private bindChannel(c: Conn, ch: RTCDataChannel) {
     c.channel = ch;
     // Card 0.70: Binär-Rahmen als ArrayBuffer, nicht als Blob — ein Blob müsste
@@ -5646,7 +5884,17 @@ export class P2PManager {
       }
     };
 
-    ch.onmessage = async ({ data }) => {
+    // 2943 (G MED 1): frames of ONE channel are handled strictly in arrival
+    // order. A start frame (moment_start / attachment_start / file_start) can
+    // carry an actor proof whose check awaits a signature and IndexedDB, while
+    // the chunk frames behind it would pass at once — they found no buffer and
+    // were dropped silently, so the transfer never completed. The same order
+    // also guarantees that the id frame (with the bundle) is filed before the
+    // PreKey message that relies on it. A hung handler does not freeze the
+    // line: after RX_STEP_MAX_MS the next frame goes on.
+    ch.onmessage = ({ data }) => { this.enqueueRx(c, () => handleFrame(data)); };
+    const handleFrame = async (data: any) => {
+      if (c.destroyed) return;
       if (!c.sessionKey && !c.signalSession) return;
 
       // 1146b: Eingehende Pakete von blockierten Sendern oder — wenn
@@ -5695,7 +5943,17 @@ export class P2PManager {
         // nebenher, käme das Ergebnis mal vor und mal nach dem Urteil an — der
         // Fehler wäre dann von der Laufzeit abhängig und nicht mehr reproduzierbar.
         // Ohne Beleg im Paket kostet der Aufruf eine Zeichenketten-Suche.
-        await absorbGroupActorProof(text);
+        //
+        // 2943 (G MED 1): the chunk buffer of a start frame is registered
+        // BEFORE this await; if the check throws, the frame is dropped and so
+        // is its buffer.
+        const startBuffer = this.registerStartBuffer(c, msg.t, text);
+        try {
+          await absorbGroupActorProof(text);
+        } catch (err) {
+          if (startBuffer) startBuffer.map.delete(startBuffer.key);
+          throw err;
+        }
 
         if (msg.t === 'id') {
           await this.processIdFrame(c, text);
@@ -5708,11 +5966,9 @@ export class P2PManager {
             console.log('[P2P] Call-Signal empfangen (DataChannel):', signal.action, 'callType:', signal.callType, 'hasCb:', !!this.callSignalCb);
             this.dispatchCallSignal(c, signal);
           } catch (err) { console.error('[P2P] Call-Signal parse Fehler:', err); }
-        } else if (msg.t === 'contact_remove') {
-          try {
-            const { deviceId } = JSON.parse(text) as { deviceId: string };
-            if (deviceId) this.contactRemovedCb?.(c.roomId, deviceId);
-          } catch { /* ignorieren */ }
+        // 2943 (G MED 8): the `contact_remove` branch is gone — no sender in
+        // the app produces that frame any more; `onContactRemoved` and its
+        // handler in use-p2p-handlers went with it.
         } else if (msg.t === 'msg_ack') {
           // 448ag: Empfangs-Quittung des Empfängers — laufende Weck-Push-Timer für
           // diese IDs löschen (Zustellung bestätigt) und Status festschreiben.
@@ -5891,18 +6147,9 @@ export class P2PManager {
                 // 1758l: quittiert wird das Urteil des Handlers (1844).
                 const filed = this.momentPostCb?.(c.roomId, start.moment);
                 if (start._ob) this.ackWhenFiled(c.roomId, [start._ob], filed, 'door-ack');
-              } else {
-                this.momentBuffers.set(`${c.roomId}|${start.momentId}`, {
-                  moment: start.moment,
-                  totalChunks: start.totalChunks,
-                  chunks: new Array(start.totalChunks).fill(''),
-                  received: 0,
-                  mediaKind: start.mediaKind ?? 'photo',
-                  // 1758l: die Kennung reist mit dem Kopf; quittiert wird erst,
-                  // wenn der ganze Moment abgelegt ist.
-                  ...(start._ob ? { ob: start._ob } : {}),
-                });
               }
+              // totalChunks > 0: the buffer was registered before the actor
+              // proof (`registerStartBuffer`, 2943 G MED 1).
             }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'moment_chunk') {
@@ -5910,6 +6157,7 @@ export class P2PManager {
             const chunk = JSON.parse(text) as MomentChunkMessage;
             if (chunk._t === 'moment_chunk') {
               const key = `${c.roomId}|${chunk.momentId}`;
+              if (!this.momentBuffers.has(key)) await this.awaitRxOverrun(c); // 2943 (G MED 1)
               const buf = this.momentBuffers.get(key);
               if (buf && chunk.idx >= 0 && chunk.idx < buf.totalChunks && buf.chunks[chunk.idx] === '') {
                 buf.chunks[chunk.idx] = chunk.data;
@@ -5927,32 +6175,13 @@ export class P2PManager {
             }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'attachment_start') {
-          try {
-            // 2944e #2: der Kopf wird GEPRÜFT, bevor ein Puffer entsteht — Kennung
-            // in Anhang-Form, Stück-Zahl gedeckelt (vorher legte `new Array(4e9)`
-            // den Tab lahm), Mime als Mime, und die Mitgliedschaft im Container
-            // schon hier statt erst nach dem Zusammensetzen.
-            const start = parseAttachmentStart(JSON.parse(text));
-            if (start) {
-              this.sweepAttachmentBuffers();
-              const key = `${c.roomId}|${start.attachmentId}`;
-              const perRoom = [...this.attachmentBuffers.keys()].filter((k) => k.startsWith(`${c.roomId}|`)).length;
-              const admitted = this.attachmentAdmitCb ? this.attachmentAdmitCb(c.roomId, start) : false;
-              if (admitted && (this.attachmentBuffers.has(key) || perRoom < ATTACHMENT_BUFFERS_PER_ROOM)) {
-                this.attachmentBuffers.set(key, {
-                  senderDeviceId: start.senderDeviceId, mime: start.mime, groupId: start.groupId,
-                  scope: start.scope,
-                  totalChunks: start.totalChunks, chunks: new Array(start.totalChunks).fill(''), received: 0,
-                  lastAt: Date.now(),
-                });
-              }
-            }
-          } catch { /* ignorieren */ }
+          // 2943 (G MED 1): registered before the actor proof (`registerStartBuffer`).
         } else if (msg.t === 'attachment_chunk') {
           try {
             const chunk = JSON.parse(text) as AttachmentChunkMessage;
             if (chunk._t === 'attachment_chunk' && typeof chunk.data === 'string' && chunk.data.length <= ATTACHMENT_CHUNK_MAX_CHARS) {
               const key = `${c.roomId}|${chunk.attachmentId}`;
+              if (!this.attachmentBuffers.has(key)) await this.awaitRxOverrun(c); // 2943 (G MED 1)
               const buf = this.attachmentBuffers.get(key);
               if (buf && Number.isInteger(chunk.idx) && chunk.idx >= 0 && chunk.idx < buf.totalChunks && buf.chunks[chunk.idx] === '') {
                 buf.chunks[chunk.idx] = chunk.data;
@@ -6262,6 +6491,11 @@ export class P2PManager {
             const parsed = JSON.parse(text);
             // 879: Der Wiederaufnahme-Punkt der Gegenseite auf unser `file_start`.
             if (parsed._t === 'file_resume') {
+              // 2943 (I MED 4): the receiver refused the file for good.
+              if (typeof parsed.chunkId === 'string' && parsed.chunkId && FILE_REFUSALS.includes(parsed.refused)) {
+                this.takeFileRefusal(c.roomId, parsed.chunkId, parsed.refused as IncomingRefusal);
+                return;
+              }
               const waiter = this.fileResumeWaiters.get(`${c.roomId}|${parsed.chunkId}`);
               if (waiter && Number.isInteger(parsed.fromIdx) && parsed.fromIdx >= 0) waiter(parsed.fromIdx);
               return;
@@ -6284,6 +6518,9 @@ export class P2PManager {
               await this.takeStreamingChunk(c, parsed);
               return;
             }
+            // 2943 (G MED 8): legacy buffered starts — the peer-set count is
+            // bounded before an array of that size is allocated.
+            if ((parsed._t === 'group_file_start' || parsed._t === 'file_start') && !isSaneChunkCount(parsed.totalChunks)) return;
             if (parsed._t === 'group_file_start') {
               if (!isSaneChunkCount(parsed.totalChunks)) return; // 2912w
               if (!this.groupFileBuffers) this.groupFileBuffers = new Map();
@@ -6490,6 +6727,10 @@ export class P2PManager {
     // Card 0.70: dasselbe für den schlanken Umschlag — ein Binär-Rahmen an eine
     // inzwischen ältere Fassung würde dort still verworfen.
     c.peerCompactWire = undefined;
+    // 2943 (G LOW 9): the delivery/plan capabilities are per session as well.
+    c.peerDeliveryCapable = undefined;
+    c.peerPlanAckCapable = undefined;
+    c.signalProven = undefined; // 2943 (G MED 8): a new channel starts open again
     c.channel?.close();
     c.channel = null;
     c.pc?.close();

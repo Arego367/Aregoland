@@ -20,7 +20,7 @@
 
 import { KeyHelper } from '@privacyresearch/libsignal-protocol-typescript';
 import type { KeyPairType, SignedPreKeyPairType } from '@privacyresearch/libsignal-protocol-typescript';
-import { SignalStore } from './signal-store';
+import type { SignalStore } from './signal-store';
 import { signData, type SigningKey } from '@/app/auth/crypto';
 
 // Exportiert, damit Tests den Wert direkt prüfen können (statt den Quelltext per
@@ -81,7 +81,21 @@ interface KeyManagerMeta {
   signedPreKeyCreatedAt: number;
   /** Gecachtes, signiertes Bundle (379e) — über Neustarts hinweg, bis Rotation. */
   bundle?: LocalSignalBundle;
+  /** 2943 (G LOW 10): signed pre-key ids up to here are already deleted. */
+  signedPreKeyPrunedTo?: number;
 }
+
+/**
+ * 2943 (G LOW 10): how many signed pre-keys stay after a rotation. A peer may
+ * still hold an older published bundle and open a session with it (its first
+ * PreKey message names the id); four weekly rotations cover that comfortably.
+ */
+const SIGNED_PRE_KEYS_KEPT = 4;
+/** Upper bound of deletes per start, so a long backlog never stalls the boot. */
+const SIGNED_PRE_KEY_PRUNE_BATCH = 200;
+
+/** The memoised identity's „new" is acted on by the first run only (see initializeKeyManager). */
+let newIdentityTaken = false;
 
 const META_DB_NAME = 'aregoland-signal-meta';
 const META_DB_VERSION = 1;
@@ -123,6 +137,21 @@ async function saveMeta(meta: KeyManagerMeta): Promise<void> {
   });
 }
 
+async function pruneSignedPreKeys(store: SignalStore, meta: KeyManagerMeta): Promise<void> {
+  const upTo = meta.signedPreKeyId - SIGNED_PRE_KEYS_KEPT;
+  let from = (meta.signedPreKeyPrunedTo ?? 0) + 1;
+  if (upTo < from) return;
+  const stop = Math.min(upTo, from + SIGNED_PRE_KEY_PRUNE_BATCH - 1);
+  try {
+    for (; from <= stop; from++) await store.removeSignedPreKey(from);
+    meta.signedPreKeyPrunedTo = stop;
+  } catch (err) {
+    // Best effort: what is left gets another go at the next rotation.
+    meta.signedPreKeyPrunedTo = from - 1;
+    console.warn('[Signal] Alte Signed-Pre-Keys nicht gelöscht:', err);
+  }
+}
+
 export interface KeyManagerResult {
   store: SignalStore;
   identityKeyPair: KeyPairType;
@@ -147,23 +176,20 @@ export async function initializeKeyManager(
   deviceId: string,
   signingKey: SigningKey,
 ): Promise<KeyManagerResult> {
-  const store = new SignalStore();
-  let isNewIdentity = false;
-
-  // 1. Identity laden oder generieren
-  const loaded = await store.loadFromStorage();
-  let identityKeyPair: KeyPairType;
-  let registrationId: number;
-
-  if (loaded) {
-    identityKeyPair = (await store.getIdentityKeyPair())!;
-    registrationId = (await store.getLocalRegistrationId())!;
-  } else {
-    identityKeyPair = await KeyHelper.generateIdentityKeyPair();
-    registrationId = KeyHelper.generateRegistrationId();
-    await store.init(identityKeyPair, registrationId);
-    isNewIdentity = true;
-  }
+  // 1. Identity laden oder generieren — 2943 (G MED 4): through the ONE
+  // memoised `initializeSignal`, never a second store of its own. On a fresh
+  // device two parallel generators each wrote their own identity; the bundle
+  // could then carry a key the sessions do not use.
+  const { initializeSignal } = await import('./index');
+  const identity = await initializeSignal();
+  const store = identity.store;
+  const identityKeyPair: KeyPairType = identity.identityKeyPair;
+  const registrationId: number = identity.registrationId;
+  // The memoised identity says „new" for the whole session; only the first
+  // key-manager run of the session may act on it (a second run — after a
+  // linking that changed the device id, or a re-init — loads the same store).
+  const isNewIdentity = identity.isNewIdentity === true && !newIdentityTaken;
+  newIdentityTaken = true;
 
   const meta = await getMeta();
 
@@ -217,6 +243,10 @@ export async function initializeKeyManager(
       const accountSig = await signData(signingKey, canonicalBundleString(unsigned));
       bundle = { ...unsigned, accountSig };
       meta.bundle = bundle;
+      // 2943 (G LOW 10): old signed pre-keys were never deleted. Prune only
+      // after a NEW bundle went out — when signing fails, the last published
+      // bundle (an older id) is still what peers use, so nothing is dropped.
+      await pruneSignedPreKeys(store, meta);
     } catch (err) {
       console.warn('[Signal] Bundle-Signatur fehlgeschlagen (kein Live-Bundle):', err);
       bundle = null;

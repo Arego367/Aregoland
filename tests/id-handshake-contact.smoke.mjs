@@ -1,0 +1,89 @@
+// Smoke 2943 (C MED 11) — the id handshake may only introduce the pair-room
+// peer itself as a contact.
+//
+// `processIdFrame` (p2p-manager.ts) hands a self-certifying identity to the
+// contact store (`contactCb` → onContactDiscovered → saveContact). Before the
+// fix a frame in a room that is NOT a pair room (group/other — `peerForRoom`
+// is null there) went through unchecked: member M could send Z's public
+// identity under a new display name and rename/overwrite contact Z.
+//
+// DRIVEN, not read: the real `processIdFrame` and `peerForRoom` are cut out of
+// the manager and run on a stand-in `this`. Only the dynamic import of
+// learned-identity-keys is swapped for a stand-in (the key check answers
+// "self-certifying" — the case the fix is about).
+//
+// Run: npx tsx tests/id-handshake-contact.smoke.mjs
+
+import { cut, drive, settle } from "./harness/source-reader.mjs";
+
+const P2P = "src/app/lib/p2p-manager.ts";
+let failed = 0;
+const ok = (cond, label) => {
+  if (cond) console.log(`  ok  ${label}`);
+  else { console.error(`  XX  ${label}`); failed++; }
+};
+
+const ME = "AC-ME0000000000";
+const Z = "AC-ZZZ000000000";
+const M = "AC-MMM000000000";
+
+const proc = cut(P2P, "processIdFrame");
+const pfr = cut(P2P, "peerForRoom");
+ok(!!proc.node && !!pfr.node, "stage: processIdFrame and peerForRoom are cut out");
+
+const IMPORT_LEARNED = "import('@/app/lib/learned-identity-keys')";
+ok(proc.text.includes(IMPORT_LEARNED), "stage: the learned-identity-keys import is where the stand-in goes");
+const procText = proc.text.split(IMPORT_LEARNED).join("__learned()");
+
+const learnedCalls = [];
+const scope = {
+  loadIdentity: () => ({ deviceId: ME }),
+  diagShortId: (s) => String(s).slice(0, 6),
+  __learned: async () => ({
+    isKeySelfCertifying: async () => true,
+    storeLearnedIdentityKey: (...a) => learnedCalls.push(a),
+  }),
+};
+const peerForRoom = drive(`${pfr.text}`, scope, { name: P2P }).value;
+const processIdFrame = drive(`${procText}`, scope, { name: P2P }).value;
+
+async function run(roomId, info) {
+  const seen = [];
+  const self = {
+    peerForRoom,
+    contactCb: (i) => seen.push(i),
+    haveCapWaiters: new Map(),
+    signalStore: null,
+  };
+  const c = { roomId };
+  await processIdFrame.call(self, c, JSON.stringify(info));
+  await settle();
+  return seen;
+}
+
+const idOf = (deviceId, displayName) => ({ deviceId, displayName, publicKeyJwk: { kty: "EC" } });
+const pairRoom = (a, b) => [a, b].sort().join(":");
+
+{
+  const seen = await run(pairRoom(ME, Z), idOf(Z, "Zoe"));
+  ok(seen.length === 1 && seen[0].deviceId === Z, "pair room: the peer introduces itself → contact upsert (counter-probe)");
+}
+{
+  const seen = await run(pairRoom(ME, M), idOf(Z, "Böse"));
+  ok(seen.length === 0, "pair room with M: an id frame naming Z reaches no contact upsert");
+}
+{
+  const seen = await run("g-0123456789abcdef", idOf(Z, "Böse"));
+  ok(seen.length === 0, "group room (no pair peer): an id frame naming Z reaches no contact upsert");
+}
+{
+  const seen = await run("g-0123456789abcdef", idOf(M, "M selbst"));
+  ok(seen.length === 0, "group room: not even the sender's own id becomes a contact (no proven sender there)");
+}
+{
+  const seen = await run(`${M}:${Z}`, idOf(Z, "Böse"));
+  ok(seen.length === 0, "a pair room of two others (not mine) counts as no pair room → no upsert");
+}
+
+if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
+console.log("\nAll id-handshake contact checks green.");

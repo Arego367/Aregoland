@@ -45,6 +45,8 @@ export interface SignalIdentity {
   identityKeyPair: KeyPairType;
   registrationId: number;
   store: SignalStore;
+  /** 2943: true only for the run that generated this identity. */
+  isNewIdentity?: boolean;
 }
 
 // Memoisierter In-Flight-/Ergebnis-Promise der Identitäts-Initialisierung.
@@ -99,5 +101,5 @@ async function doInitializeSignal(): Promise<SignalIdentity> {
   const registrationId = KeyHelper.generateRegistrationId();
   await store.init(identityKeyPair, registrationId);
 
-  return { identityKeyPair, registrationId, store };
+  return { identityKeyPair, registrationId, store, isNewIdentity: true };
 }

@@ -1,0 +1,11 @@
+--- a/src/app/lib/p2p-manager.ts
++++ b/src/app/lib/p2p-manager.ts
+@@ -5803,7 +5803,7 @@
+    */
+   private async awaitRxOverrun(c: Conn): Promise<void> {
+     const overrun = c.rxOverrun;
+-    if (!overrun || overrun.size === 0) return;
++    if (true || !overrun || overrun.size === 0) return;
+     await Promise.all([...overrun]);
+   }
+ 

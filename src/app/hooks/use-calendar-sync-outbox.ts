@@ -1334,7 +1334,7 @@ export function useCalendarSyncOutbox(opts: {
         manager.connect(roomId);
         // Park before sending, clear on a successful send (P16) — see room tasks.
         const parked = addAttachmentPending(roomId, detail.attachmentId);
-        const sent = await manager.sendAttachment(roomId, {
+        const sent = await manager.sendAttachment(beforeDoorIssuer.issue(roomId, 'group-area'), { // 2943 (G MED 8): one-shot pass
           attachmentId: detail.attachmentId, dataUrl: detail.dataUrl, mime: detail.mime, groupId: detail.groupId, scope: detail.scope, senderDeviceId: myDeviceId,
         });
         if (sent) {

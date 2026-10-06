@@ -711,17 +711,6 @@ export default function App() {
   if (!managerRef.current) managerRef.current = new P2PManager();
   const manager = managerRef.current;
 
-  // ── Zentrale Logik: Kontakt wurde vom Peer entfernt ─────────────────────────
-  const handleContactRemovedByPeer = useCallback((_deviceId: string, _displayName: string, _roomId: string | null) => {
-    // 454az: Block/Entfernen wirkt STILL — der Entfernte bekommt KEINERLEI Rückmeldung
-    // (kein Toast, keine Benachrichtigung, keine System-Nachricht im Chat, keine
-    // Chat-Sperre). Für ihn sieht alles normal aus („du weißt es einfach nicht").
-    // Die Wirkung der Entfernung liegt allein beim Entferner: dessen Gerät verwirft
-    // eingehende Nachrichten/Anrufe still (shouldDropIncomingFrom, 454ar). Der frühere
-    // „X hat dich entfernt"-Hinweis (Toast/Notification/System-Nachricht/Lock) ist
-    // damit das Block-Rückmelde-System, das hier app-weit rausfällt.
-  }, []);
-
   // 63a: Eigenes Profil (Name/Bild/Status) an verbundene Kontakte verteilen,
   // sobald es sich ändert.
   useProfileBroadcast(manager, identity?.deviceId);
@@ -4057,7 +4046,7 @@ export default function App() {
             pendingCallOfferRef, pendingCallIceRef,
             setP2PStatuses, setToast: showAppToast, setChatListVersion, setContactsVersion,
             setIncomingCall, setTotalUnread,
-            handleContactRemovedByPeer, updateContactStatus,
+            updateContactStatus,
             openChatRef,
           }}
           inboxListener={{

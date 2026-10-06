@@ -86,7 +86,7 @@ const { ownBundleOffer, learnPeerBundleOffer } = await import("../src/app/lib/sp
 const { computeBestMemberBundles, applyMemberBundles, rememberMemberBundle } =
   await import("../src/app/lib/space-member-bundles.ts");
 const { canonicalBundleString } = await import("../src/app/lib/signal/key-manager.ts");
-const { getLearnedBundle } = await import("../src/app/lib/signal/peer-bundle-store.ts");
+const { getLearnedBundle, verifyAndStoreLearnedBundle } = await import("../src/app/lib/signal/peer-bundle-store.ts");
 const {
   establishSession, establishSessionFromBundle, getSessionCipher, signalEncrypt, signalDecrypt,
 } = await import("../src/app/lib/signal/session-manager.ts");
@@ -313,6 +313,13 @@ const SPACE = "space-1291f";
   const senderStore = new SignalStore();
   const sender = await makePerson();
   await senderStore.init(sender.identityKeyPair, sender.registrationId);
+  // 2943: the signal store no longer trusts a key on first sight — it must
+  // match the account-signed bundle learned for that id. That is how both
+  // sides hold it in production: the sender learned the old bundle at join
+  // time, the recipient learned the sender's bundle off the roster.
+  ok(!!(await verifyAndStoreLearnedBundle(alt.deviceId, alt.identity.publicKeyJwk, oldBundle))
+     && !!(await verifyAndStoreLearnedBundle(sender.deviceId, sender.identity.publicKeyJwk, sender.bundle)),
+     "both sides hold the other's verified bundle (learned at join / off the roster)");
   const out = await establishSessionFromBundle(senderStore, alt.deviceId, oldBundle);
   ok(!!out, "a session can still be built from the OLD bundle after the rotation");
   const wire = await signalEncrypt(out, "roster change");
@@ -332,6 +339,8 @@ const SPACE = "space-1291f";
   const sender2 = await makePerson();
   const sender2Store = new SignalStore();
   await sender2Store.init(sender2.identityKeyPair, sender2.registrationId);
+  await verifyAndStoreLearnedBundle(alt2.deviceId, alt2.identity.publicKeyJwk, oldBundle2);
+  await verifyAndStoreLearnedBundle(sender2.deviceId, sender2.identity.publicKeyJwk, sender2.bundle);
   const out2 = await establishSessionFromBundle(sender2Store, alt2.deviceId, oldBundle2);
   const wire2 = await signalEncrypt(out2, "roster change");
   await alt2Store.removeSignedPreKey(1);
@@ -341,6 +350,18 @@ const SPACE = "space-1291f";
   } catch { pruneFailed = true; }
   ok(pruneFailed,
      "counter-probe: with the old signed pre-key pruned the very same message no longer opens");
+
+  // 2943: and no blind trust on first use — a bundle nobody learned (no
+  // verified bundle, no first-use grant) does not open a session.
+  const stranger = await makePerson();
+  const sender3 = await makePerson();
+  const sender3Store = new SignalStore();
+  await sender3Store.init(sender3.identityKeyPair, sender3.registrationId);
+  let unboundRefused = false;
+  try {
+    await establishSessionFromBundle(sender3Store, stranger.deviceId, stranger.bundle);
+  } catch { unboundRefused = true; }
+  ok(unboundRefused, "a key without a learned bundle or first-use grant is not trusted");
 }
 
 // ── 8. And the join path really carries it ─────────────────────────────────

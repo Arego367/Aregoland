@@ -89,7 +89,7 @@
  * niemand sie für sie gemessen hat. Eine geratene Zeile ist schlimmer als keine
  * (**A17**).
  *
- * DREI STELLEN SIND NICHT ÜBER DEN AUSWEIS ZU, und der Grund je Stück:
+ * ZWEI STELLEN SIND NICHT ÜBER DEN AUSWEIS ZU, und der Grund je Stück:
  *
  *  1. **`space` (das Haus).** Kein Geräte-Fanout beim Absender, die Sendung geht
  *     über den Server. Zu ist es trotzdem, nur anders: die Tür WIRFT für diese
@@ -98,13 +98,23 @@
  *     Auflegen) — nicht die Zustellung, die die `call`-Zeile beschreibt; deren
  *     Zustellung ist der Weckruf, und der geht von einem Ziel der Tür aus. Die
  *     Räume dieser Signale kommen aus dem laufenden Anruf-Zustand.
- *  3. **{@link P2PManager.sendGroupCallKey}.** Der Anruf-Schlüssel wird von der
- *     E2EE-Schicht über einen RÜCKRUF verteilt, mit einer Geräte-Kennung aus dem
- *     laufenden Anruf — auch beim ANNEHMEN, wo die Tür nie gefragt wurde. Ein
- *     Nachschlag, der im Zweifel nichts findet, wäre ein Riegel, der einen Anruf
- *     stumm macht. Das Klingeln selbst verlangt den Ausweis.
  *
- * Wer eine Sorte dazunimmt, prüft diese drei Stellen und nicht eine Zahl: die
+ * 2943 (G MED 8): {@link P2PManager.sendGroupCallKey} was the third place and
+ * is no longer one — it takes a `SendRoom` now, drawn from a `group-call`
+ * fanout anchored at exactly the peer (`sendGroupCallKeyWithRetry`, App.tsx).
+ * The door always lists the anchor itself, so the pass never mutes a call.
+ *
+ * 2943 (G MED 8, second pass): {@link P2PManager.sendMlsWelcome} and
+ * {@link P2PManager.sendAttachment} take a `SendRoom` now as well. The welcome
+ * carries the `group-message` row (anchor-only pair room to the one new
+ * device); it is always parked in its outbox first and leaves only through the
+ * resend door (`flushPendingWelcome`, use-p2p-handlers). The attachment (11.20,
+ * group and task scope) carries the `group-area` row: the outbox resends it
+ * through the resend door, and its first live send (use-calendar-sync-outbox)
+ * takes a one-shot `before-door` pass — the second use of that origin, in the
+ * same file, with the same "exactly one send" limit.
+ *
+ * Wer eine Sorte dazunimmt, prüft diese zwei Stellen und nicht eine Zahl: die
  * Frage lautet „geht die Zustellung dieser Zeile durch die Tür?", und wenn ja,
  * verlangt ihr Sende-Weg den Ausweis. Welcher Weg zu welcher Zeile gehört, hält
  * `tests/send-room-ausweis.smoke.mjs` am echten Manager fest.

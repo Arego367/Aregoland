@@ -16,6 +16,7 @@ import type {
 } from '@privacyresearch/libsignal-protocol-typescript';
 import { Direction } from '@privacyresearch/libsignal-protocol-typescript';
 import { notifyIdbMirror } from '@/app/lib/native/idb-mirror';
+import { getLearnedBundle } from './peer-bundle-store';
 
 const DB_NAME = 'aregoland-signal';
 const DB_VERSION = 1;
@@ -99,12 +100,27 @@ export class SignalStore implements StorageType {
   private identityKeyPair: KeyPairType | undefined;
   private localRegistrationId: number | undefined;
 
-  /** Initialisiert den Store mit einem bestehenden oder neuen IdentityKeyPair */
+  /**
+   * Initialisiert den Store mit einem bestehenden oder neuen IdentityKeyPair.
+   * 2943: key pair and registration id go in ONE transaction — two separate
+   * puts could leave a torn identity (pair of one run, id of another).
+   */
   async init(keyPair: KeyPairType, registrationId: number): Promise<void> {
     this.identityKeyPair = keyPair;
     this.localRegistrationId = registrationId;
-    await idbPut(STORES.identity, 'identityKeyPair', keyPair);
-    await idbPut(STORES.identity, 'registrationId', registrationId);
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORES.identity, 'readwrite');
+      const os = tx.objectStore(STORES.identity);
+      os.put(keyPair, 'identityKeyPair');
+      os.put(registrationId, 'registrationId');
+      tx.oncomplete = () => {
+        notifyIdbMirror(DB_NAME);
+        resolve();
+      };
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('signal identity write aborted'));
+    });
   }
 
   /** Lädt gespeicherte Identität aus IndexedDB (falls vorhanden) */
@@ -129,27 +145,72 @@ export class SignalStore implements StorageType {
     return this.localRegistrationId;
   }
 
+  /**
+   * 2943: no more blind Trust on First Use. libsignal asks with the bare
+   * name (`deviceId`) but saves under the encoded address (`deviceId.1`), so the
+   * old lookup never found anything and EVERY key was trusted — a forged
+   * PreKey message under any sender id planted the attacker's identity. Now
+   * the key must match the account-signed bundle learned for that id
+   * (`verifyPeerBundle`); without a bundle, only an already stored key counts.
+   * A peer that re-keyed (wiped IDB, same account) is re-anchored as soon as
+   * its new bundle passes `verifyPeerBundle`.
+   */
   async isTrustedIdentity(
     identifier: string,
     identityKey: ArrayBuffer,
     _direction: Direction
   ): Promise<boolean> {
-    const stored = await idbGet<ArrayBuffer>(STORES.identityKeys, identifier);
-    if (!stored) {
-      // Erster Kontakt — Trust on First Use (TOFU)
-      return true;
-    }
-    return arrayBuffersEqual(stored, identityKey);
+    return this.trusts(identifier, identityKey);
   }
 
   async saveIdentity(
     encodedAddress: string,
     publicKey: ArrayBuffer
   ): Promise<boolean> {
+    // processV3 (PreKey receive) does not await isTrustedIdentity, so the
+    // binding has to hold HERE: an unbound key is never saved and the session
+    // that would carry it is not stored either (the decrypt throws).
+    if (!(await this.trusts(encodedAddress, publicKey))) {
+      throw new Error('Identity key not bound to the sender id');
+    }
     const existing = await idbGet<ArrayBuffer>(STORES.identityKeys, encodedAddress);
     await idbPut(STORES.identityKeys, encodedAddress, publicKey);
+    // 2943 (C4): a first-use grant is single use — spent by the save it allowed.
+    this.firstUse.delete(addressNameOf(encodedAddress));
     // true = Identity hat sich geändert (Key Change)
     return existing != null && !arrayBuffersEqual(existing, publicKey);
+  }
+
+  private async trusts(addressOrName: string, identityKey: ArrayBuffer): Promise<boolean> {
+    const name = addressNameOf(addressOrName);
+    let bundleKey: string | null = null;
+    try {
+      bundleKey = (await getLearnedBundle(name))?.signalIdentityKey ?? null;
+    } catch { bundleKey = null; }
+    const stored =
+      (await idbGet<ArrayBuffer>(STORES.identityKeys, `${name}.1`)) ??
+      (await idbGet<ArrayBuffer>(STORES.identityKeys, name)) ??
+      null;
+    return decideIdentityTrust(identityKey, bundleKey, stored, firstUseAdmits(this.firstUse, addressOrName));
+  }
+
+  /**
+   * 2943: names for which a first, unbound key may be taken — set ONLY by the
+   * live P2P path for the pair-room peer whose bundle is unknown (account that
+   * could not sign one). The inbox paths never set it, so a forged PreKey
+   * message with a claimed sender id cannot plant a key there.
+   */
+  // 2943 (C4): no longer a store-wide flag that stays up forever: a grant
+  // names ONE peer, admits only that peer's own address (`name` / `name.1`,
+  // never another device number under it), expires after FIRST_USE_TTL_MS and
+  // is spent by the save it allowed (saveIdentity).
+  private firstUse: FirstUseGrants = new Map();
+
+  allowFirstUseFor(name: string): void {
+    const peer = addressNameOf(name);
+    if (!peer) return;
+    pruneFirstUse(this.firstUse);
+    this.firstUse.set(peer, Date.now() + FIRST_USE_TTL_MS);
   }
 
   async loadPreKey(keyId: string | number): Promise<KeyPairType | undefined> {
@@ -183,6 +244,75 @@ export class SignalStore implements StorageType {
   async storeSession(encodedAddress: string, record: SessionRecordType): Promise<void> {
     await idbPut(STORES.sessions, encodedAddress, record);
   }
+
+  /**
+   * 2943 (G MED 8): drops the session record(s) of a peer whose identity was
+   * re-anchored — a record of the dead identity must not be loaded again.
+   */
+  async removeSession(name: string): Promise<void> {
+    const peer = addressNameOf(name);
+    if (!peer) return;
+    await idbDelete(STORES.sessions, `${peer}.1`);
+    await idbDelete(STORES.sessions, peer);
+  }
+}
+
+/** 2943 (C4): name → expiry (ms) of a first-use grant. */
+export type FirstUseGrants = Map<string, number>;
+
+/** 2943 (C4): how long a first-use grant for a live pair-room peer stands. */
+export const FIRST_USE_TTL_MS = 30_000;
+
+function pruneFirstUse(grants: FirstUseGrants, now = Date.now()): void {
+  for (const [k, until] of grants) if (until <= now) grants.delete(k);
+}
+
+/**
+ * 2943 (C4): does a first-use grant cover THIS address? Only the granted
+ * peer's bare name or its device-1 address (the only device id this app uses),
+ * and only while the grant has not expired. Pure, for the smoke test.
+ */
+export function firstUseAdmits(grants: FirstUseGrants, addressOrName: string, now = Date.now()): boolean {
+  const dot = addressOrName.lastIndexOf('.');
+  const suffix = dot > 0 ? addressOrName.slice(dot + 1) : '';
+  if (/^\d+$/.test(suffix) && suffix !== '1') return false;
+  const name = addressNameOf(addressOrName);
+  const until = grants.get(name);
+  if (until === undefined) return false;
+  if (until <= now) { grants.delete(name); return false; }
+  return true;
+}
+
+/** `deviceId.1` → `deviceId` (libsignal's encoded address); a bare name stays. */
+function addressNameOf(addressOrName: string): string {
+  const dot = addressOrName.lastIndexOf('.');
+  return dot > 0 && /^\d+$/.test(addressOrName.slice(dot + 1)) ? addressOrName.slice(0, dot) : addressOrName;
+}
+
+function base64OfBuffer(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary);
+}
+
+/**
+ * 2943 — the trust rule, pure for the smoke test:
+ *  - a learned, account-verified bundle exists → trusted iff the key IS its
+ *    `signalIdentityKey` (this also re-anchors a re-keyed peer);
+ *  - no bundle, a stored key exists → trusted iff equal (sessions from before);
+ *  - neither → only if the live P2P path allowed a first use for that peer;
+ *    otherwise not trusted (no blind first use: the inbox id is unauthenticated).
+ */
+export function decideIdentityTrust(
+  identityKey: ArrayBuffer,
+  bundleKeyB64: string | null,
+  stored: ArrayBuffer | null,
+  firstUseAllowed = false,
+): boolean {
+  if (bundleKeyB64) return base64OfBuffer(identityKey) === bundleKeyB64;
+  if (stored) return arrayBuffersEqual(stored, identityKey);
+  return firstUseAllowed;
 }
 
 function arrayBuffersEqual(a: ArrayBuffer, b: ArrayBuffer): boolean {

@@ -498,7 +498,6 @@ export interface UseP2PHandlersArgs {
   setContactsVersion: (fn: (v: number) => number) => void;
   setIncomingCall: React.Dispatch<React.SetStateAction<IncomingCallInfo | null>>;
   setTotalUnread: (n: number) => void;
-  handleContactRemovedByPeer: (deviceId: string, displayName: string, roomId: string | null) => void;
   updateContactStatus: (deviceId: string, status: ContactStatus) => void;
   // 448bd: Tippen auf den „neue Nachricht"-Toast soll direkt in den Chat führen.
   // Über einen Ref, weil openChat in App.tsx erst nach diesem Hook definiert wird.
@@ -544,7 +543,6 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     setContactsVersion,
     setIncomingCall,
     setTotalUnread,
-    handleContactRemovedByPeer,
     updateContactStatus,
     openChatRef,
   } = args;
@@ -1181,7 +1179,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (!me) return;
         const blob = await getAttachment(attachmentId);
         if (!blob) { removeAttachmentPending(roomId, attachmentId); continue; } // Blob weg → nichts nachzureichen
-        const ok = await manager.sendAttachment(roomId, { attachmentId, dataUrl: blob.dataUrl, mime: blob.mime, groupId: blob.groupId, scope: blob.scope, senderDeviceId: me.deviceId });
+        const ok = (await resendFromQueue({ kind: 'group-area', roomId, receipt: null, unackedBefore: null, via: 'queue' }, (raum) => manager.sendAttachment(raum, { attachmentId, dataUrl: blob.dataUrl, mime: blob.mime, groupId: blob.groupId, scope: blob.scope, senderDeviceId: me.deviceId }))) === true; // 2943 (G MED 8)
         if (ok) removeAttachmentPending(roomId, attachmentId);
         else break;
       }
@@ -4363,12 +4361,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }));
     });
 
-    // Kontakt-Entfernung vom Peer über DataChannel empfangen
-    manager.onContactRemoved((connRoomId, deviceId) => {
-      const contact = loadContacts().find((c) => c.deviceId === deviceId);
-      const name = contact?.displayName ?? deviceId;
-      handleContactRemovedByPeer(deviceId, name, connRoomId);
-    });
+    // 2943 (G MED 8): the `contact_remove` frame has no sender in the app any
+    // more; its receive branch (`onContactRemoved`) went with it.
 
     // 448ag: Empfangs-Quittung bestätigt → die optimistisch auf 'delivered'
     // gesetzte Nachricht bleibt zugestellt; ein evtl. vorgemerkter Nachsende-

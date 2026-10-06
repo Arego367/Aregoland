@@ -564,6 +564,9 @@ const AUSNAHMEN = new Map([
   // hat es der Pruefer (1825am: Klingeln und Abbruch je 2x true).
   ["sendGroupCallRing", "group-call"],
   ["sendGroupCallCancel", "group-call"],
+  // 2943 (G MED 8): the call key takes its pass from a `group-call` fanout
+  // per peer (`sendGroupCallKeyWithRetry`, App.tsx) — same data flow as above.
+  ["sendGroupCallKey", "group-call"],
 ]);
 const belegt = new Set([...paare.keys()].map((k) => k.split("|")[1]));
 const unbelegt = [...tabelle.keys()].filter((w) => !belegt.has(w) && !AUSNAHMEN.has(w));

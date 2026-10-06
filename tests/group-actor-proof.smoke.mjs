@@ -28,7 +28,7 @@
 // Läuft als:  npx tsx tests/group-actor-proof.smoke.mjs
 
 import { readFileSync } from "node:fs";
-import { ts, parse, findAll, calleeName, isLive, cut, drive, importsFor, lineOf } from "./harness/source-reader.mjs";
+import { ts, parse, findAll, calleeName, isLive, cut, drive, importsFor, lineOf, settle } from "./harness/source-reader.mjs";
 import { warnPoint } from "./gate-warn-point.mjs";
 // 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
@@ -780,6 +780,14 @@ warnPoint(
   const onmessage = cut(P2P, (n) => ts.isArrowFunction(n) && ts.isBinaryExpression(n.parent)
     && n.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken && n.parent.left.getText() === "ch.onmessage");
   ok(!!onmessage.node, "stage: the manager's data-channel onmessage is cut out");
+  // 2943 (G MED 1): onmessage now only queues the frame (`this.enqueueRx`) and
+  // the per-frame work lives in the `handleFrame` arrow next to it — both, and
+  // the real queue method, are cut out so the frame still runs end to end.
+  const handleFrame = cut(P2P, (n) => ts.isVariableDeclaration(n) && n.name.getText() === "handleFrame"
+    && !!n.initializer && ts.isArrowFunction(n.initializer));
+  ok(!!handleFrame.node, "stage: the manager's handleFrame (the queued receive step) is cut out");
+  const enqueueRx = cut(P2P, "enqueueRx");
+  ok(!!enqueueRx.node, "stage: the manager's receive queue (enqueueRx) is cut out");
   const recvScope = {
     ...(await importsFor(P2P, ["absorbGroupActorProof"])),
     c: { roomId: "raum-anna", sessionKey: {}, signalSession: null, destroyed: false },
@@ -793,10 +801,16 @@ warnPoint(
   const self = {
     decryptForConn: async () => ({ text: stampedText, innerMsg: { t: "id" } }),
     processIdFrame: async () => { dispatched.push(isProvenKinship(annaHandy.deviceId, annaTablet.deviceId)); },
+    // 2943 (G MED 1): start-frame buffers are registered before the proof; an id frame registers none.
+    registerStartBuffer: () => null,
   };
-  if (onmessage.node) {
-    const handler = drive(`function () { return ${onmessage.text}; }`, recvScope, { name: P2P }).value.call(self);
-    await handler({ data: "cipher" });
+  if (onmessage.node && handleFrame.node && enqueueRx.node) {
+    self.enqueueRx = drive(enqueueRx.text, { RX_STEP_MAX_MS: 15_000 }, { name: P2P }).value;
+    const handler = drive(`function () { const handleFrame = ${handleFrame.node.initializer.getText(handleFrame.sf)}; return ${onmessage.text}; }`,
+      recvScope, { name: P2P }).value.call(self);
+    handler({ data: "cipher" });
+    await (recvScope.c.rxChain ?? Promise.resolve());
+    await settle();
   }
   ok(dispatched.length === 1, `counter-probe: the driven receive path reaches its first dispatch (${dispatched.length}x)`);
   ok(dispatched[0] === true,

@@ -122,13 +122,14 @@ export const INBOX_SENDER_PROOF = {
     why: 'Der Rahmen ist nur ein Weckruf (1297): er löst einen signierten Abruf des eigenen Anfrage-Stands aus, und angewendet wird allein, was der Server dort herausgibt (applyServerJoinResponse) — und auch das nur mit eigener Marke (1157). Ein gefälschter Rahmen kostet höchstens einen Abruf und setzt weder Gründer noch Namen, noch fällt eine Marke.',
   },
 
-  // ── Noch offen: die Zweig-für-Zweig-Arbeit der Schritte B bis E und I ────
-  // Jeder Eintrag hier nennt den Schritt, der ihn baut. Die Liste ist im
-  // Prüflauf eingefroren: sie darf schrumpfen, aber nicht wachsen.
+  // ── Branch by branch (steps B to E and I) — all classified by now ────────
+  // These entries were `open` when the bolt was built (1301a); each has since
+  // got its real kind, and no entry is `open` any more. The test still freezes
+  // the open list: it may shrink, never grow.
   auth_ok: {
     kind: 'branch-verifies',
-    why: 'Die drei Teilwege, die eine Aussage aus dem Rumpf nahmen — Stufe, AL-ID und der Zwangstausch-Grund —, holen sie jetzt über den zweiten Kanal; der Rest des Zweigs trug schon vorher.',
-    where: 'askAccountTruth (account-truth.ts, 1301b; Zwangstausch-Grund seit 2941h) für Stufe, AL-ID und al_id_forced; der 834-Anker für is_child/guardians; isKeySelfCertifying für die family_contacts-Schlüssel',
+    why: 'Die drei Teilwege, die eine Aussage aus dem Rumpf nahmen — Stufe, AL-ID und der Zwangstausch-Grund —, holen sie jetzt über den zweiten Kanal. Alles andere (is_child, guardians, linked_children, session_token, family_contacts) gilt nur als ANTWORT auf das eigene auth dieser Leitung: genau ein auth_ok je gesendetem auth, und der Server nimmt den Inbox-Platz im selben Schritt, in dem er antwortet — ein hineinrelaytes auth_ok kommt immer danach und findet den Platz verbraucht (2943). Der Server weist den Typ auf dem Relay zusätzlich ab.',
+    where: 'authAnswerOpen in use-inbox-listener.ts (2943 C1); askAccountTruth (account-truth.ts, 1301b; Zwangstausch-Grund seit 2941h) für Stufe, AL-ID und al_id_forced; der 834-Anker für is_child/guardians; isKeySelfCertifying für die family_contacts-Schlüssel',
   },
   auth_error: {
     kind: 'branch-verifies',
@@ -223,25 +224,15 @@ export const INBOX_SENDER_PROOF = {
     kind: 'none',
     why: 'Dasselbe: der Empfänger holt mit fetchSpaceUrlRequest neu und liest nur, OB ihn das Ereignis angeht. Seit 1301e reist nur noch die Haus-Kennung mit.',
   },
-  child_action_request: {
-    kind: 'local-anchor',
-    why: 'Der Zweig zeigt einen Hinweis mit zwei Knöpfen, dessen Text aus dem Rahmen kommt — der gefälschte Verwalter-Prompt. Jetzt muss die genannte Kennung ein echtes Kind dieses Verwalters sein.',
-    where: 'isMyChild in handleChildActionRequest (use-child-actions.ts)',
-  },
-  child_action_response: {
-    kind: 'local-anchor',
-    why: 'Der Rahmen nennt den Verwalter gar nicht, es gibt also keine Kennung zu prüfen. Was geht: der Satz kann nur ein Gerät angehen, das überhaupt einen Verwalter hat.',
-    where: 'getVerwalter().length in handleChildActionResponse',
-  },
   child_fsk_upgraded: {
     kind: 'local-anchor',
     why: 'Behauptet eine erhöhte Stufe eines Kindes; die genannte Kennung muss ein echtes Kind dieses Verwalters sein.',
     where: 'isMyChild in handleChildFskUpgraded',
   },
   child_unlinked: {
-    kind: 'branch-verifies',
-    why: 'Behauptet die Lösung einer Bindung und räumt auf beiden Seiten auf (beim Kind bis zur Rück-Sperre auf Stufe 0). Seit 2941g fragt jede Seite ihr EIGENES Konto mit Eigentümer-Nachweis, ob die Bindung beim Server noch steht — wie bei child_detached; die lokale Schranke (isMyChild) bleibt dahinter stehen.',
-    where: 'askChildStillLinked bzw. askGuardianStillLinked (account-truth.ts, 2941g) im child_unlinked-Zweig von use-inbox-listener.ts, Riegel vor child.handleChildUnlinked',
+    kind: 'server-attested',
+    why: 'Löst eine Bindung: beim Kind fallen Verwalter und Sperren, beim Verwalter Outbox, Profil und Kontakte des Kindes. Darum nur das Wort des Servers (er baut den Rahmen selbst nach dem Lösen; auf dem Relay weist er den Typ ab) — und auch dann ist der Rahmen nur ein Weckruf: wie bei child_detached fragt jede Seite mit Eigentümer-Nachweis nach, ob die Bindung beim Server wirklich weg ist (2941g, 2943).',
+    where: 'Lösen-Endpunkte in server.js (pushToGuardianDevices/sendToProvenSessions mit attest); im Listener askChildStillLinked (Verwalter) bzw. askOwnGuardianSlots (Kind), danach isMyChild in handleChildUnlinked',
   },
   child_linked: {
     kind: 'branch-verifies',
@@ -249,9 +240,9 @@ export const INBOX_SENDER_PROOF = {
     where: 'askGuardianStillLinked (account-truth.ts, 2941g) vor child.handleChildLinked für role child; isGuardianAnchored bzw. isMyChild vor dem contact_reverse in handleChildLinked',
   },
   contact_share: {
-    kind: 'local-anchor',
-    why: 'Eine Empfehlung kommt von einem Kontakt — so ist der Zweig seit 343b beschrieben, geprüft wurde es nie. Jetzt muss der Empfehler in der eigenen Kontaktliste stehen, sonst legt sich keine Karte mit frei gewähltem Namen in die Menschen-Liste.',
-    where: 'Mitgliedschaft in loadContacts() (und nicht ausdruecklich entfernt), vor der Anzeige',
+    kind: 'server-attested',
+    why: 'Eine Empfehlung kommt von einem Kontakt. Die deviceId im Rumpf ist unsigniert — darum zählt nur der Rahmen, den der Server nach Signatur, Mindestabstand, Sperre, Kind-Sperre und Fremden-Schalter selbst baut (2943 C6); auf dem Relay weist er den Typ ab. Dazu muss der Empfehler weiter in der eigenen Kontaktliste stehen.',
+    where: '/contact-share in server.js (deliverLiveOnly mit attest, RELAY_SERVER_ONLY_TYPES); im Zweig Mitgliedschaft in loadContacts() (und nicht ausdruecklich entfernt), vor der Anzeige',
   },
   join_request: {
     kind: 'server-attested',
@@ -267,9 +258,9 @@ export const INBOX_SENDER_PROOF = {
     why: 'Dieselbe Messung, derselbe Weckruf.',
   },
 
-  // ── Noch nicht eingeordnet: in 1298 nicht gemessen, hier nicht geraten ───
-  // A17 — ableiten ja, raten nie. Ein Eintrag, den niemand geprüft hat, bekommt
-  // keinen Nachweis-Anspruch, sondern den Schritt, der ihn prüft.
+  // ── Not measured in 1298 — classified later, each from a measurement ────
+  // A17 — derive yes, guess never. An entry nobody has checked gets no proof
+  // claim but the step that checks it; every entry below has been checked.
   device_revoked: {
     kind: 'none',
     why: 'Reiner Weckruf ohne Inhalt: die Wahrheit holt und prueft maybeCheckRevocation selbst — signiertes Flag gegen das lokale Konto-Roster. Ein Fremder loest hoechstens einen Abgleich aus, den das Geraet ohnehin macht.',
@@ -389,9 +380,9 @@ export const INBOX_SENDER_PROOF = {
     why: 'Stößt nur an, dass dieses Kind-Gerät seinen eigenen Stand an seine eigenen, vom Server gelieferten Verwalter meldet — nichts aus dem Rahmen wird geglaubt, die Empfänger kommen nicht aus ihm, und ein Mindestabstand hält eine Flut von Nachfragen bei einer Meldung — beim eigenen Stand (scheduleChildGuardianStateSend) wie beim Lauf der wartenden Kind-an-Verwalter-Meldungen (noteGuardianReturned, seit 2912x).',
   },
   child_guardian_relay: {
-    kind: 'local-anchor',
-    why: 'Der verschlossene Kind-zu-Verwalter-Trichter. Der Umschlag ist PWCv1 und damit KEIN Absender-Nachweis; was ihn traegt, ist die eigene Kind-Liste in den Unter-Handlern.',
-    where: 'isMyChild in den handleStranger/Decision/Calendar/Cloud-Zweigen (use-child-actions.ts)',
+    kind: 'server-attested',
+    why: 'Der verschlossene Kind-zu-Verwalter-Trichter. Der Umschlag ist PWCv1 und damit KEIN Absender-Nachweis — der Siegel-Schlüssel des Verwalters ist halb-öffentlich, und die äußere child_id wählte bis 2943 jeder selbst. Jetzt zählt nur der Rahmen, den der Server aus der nachgewiesenen Kind-Sitzung baut (child_id = Sitzung, nur an deren Verwalter); die innere child_id muss dieser gleichen.',
+    where: 'WS-Zweig guardian_relay in server.js (auth_owner + is_child, child_id aus der Sitzung, attest); im Zweig innere == äußere child_id und isMyChild VOR jedem Unter-Handler (handleGuardianRelay, use-child-actions.ts)',
   },
   guardian_relay_ack: {
     kind: 'branch-verifies',

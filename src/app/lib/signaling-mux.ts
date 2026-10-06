@@ -56,6 +56,11 @@ const HEARTBEAT_INTERVAL_MS = 15_000;
 // klar unter dem 15-s-Heartbeat-Intervall, gibt dem Pong unter Last (Reconnect,
 // langsames Mobilfunknetz) realistisch Zeit, ohne einen lebenden Socket zu killen.
 const PONG_TIMEOUT_MS = 10_000;
+// 2943 (G MED 2): how long a new socket may stay CONNECTING before it is
+// dropped and the next attempt goes out.
+const CONNECT_TIMEOUT_MS = 10_000;
+/** 2943 (G LOW 9): how long the line lock stays held after the last room left. */
+const LINE_IDLE_RELEASE_MS = 5_000;
 // 1847: Wie lange ein `join` ohne Antwort bleiben darf, bevor er als Nein gilt
 // und neu geschickt wird — je weiterem Versuch länger, gedeckelt bei einer
 // Minute. Jede Stufe wird entzerrt (`jitteredDelay`), damit eine ganze
@@ -136,6 +141,8 @@ export class SignalingMux {
   private heartbeatTimer?: ReturnType<typeof setInterval>;
   private pongTimer?: ReturnType<typeof setTimeout>;
   private pongPending = false;
+  /** 2943 (G MED 2): watchdog for a socket stuck in CONNECTING. */
+  private connectTimer?: ReturnType<typeof setTimeout>;
   /**
    * Räume, für die auf dieser Leitung schon einmal mit einer FRISCHEN
    * Unterschrift nachgelegt wurde (1378). Genau ein Nachschlag je Raum und
@@ -217,6 +224,8 @@ export class SignalingMux {
   private lineRelease?: () => void;
   /** Zählt Halte-Vorgänge; ein alter, abgebrochener darf den neuen nicht räumen. */
   private lineHold = 0;
+  /** 2943 (G LOW 9): grace timer before the lock is given back with zero rooms. */
+  private lineIdleTimer?: ReturnType<typeof setTimeout>;
 
   /**
    * Instanz-stabile Zufallskennung (654): geht in jeden `join` mit, damit der
@@ -273,6 +282,8 @@ export class SignalingMux {
   joinRoom(roomId: string, handlers: MuxRoomHandlers): void {
     if (this.destroyed) return;
     this.rooms.set(roomId, handlers);
+    clearTimeout(this.lineIdleTimer);
+    this.lineIdleTimer = undefined;
     this.ensureLine();
     if (this.ws?.readyState === WebSocket.OPEN) this.sendJoin(roomId);
     // Ist die Leitung noch nicht offen, holt `ws.onopen` den Join nach.
@@ -288,7 +299,17 @@ export class SignalingMux {
       try { this.ws.send(JSON.stringify({ type: 'leave', roomId })); } catch { /* Socket weg */ }
     }
     // Kein Room mehr → die Leitung schließen (bei Bedarf öffnet joinRoom neu).
-    if (this.rooms.size === 0) this.closeLine();
+    if (this.rooms.size === 0) {
+      this.closeLine();
+      // 2943 (G LOW 9): with no room left, the Web Lock goes back too, so a
+      // second window that still needs the line gets it. After a short grace
+      // period: an immediate re-join would otherwise find its own lock still
+      // held and flash the "used in another window" notice.
+      if (this.lineLock) {
+        clearTimeout(this.lineIdleTimer);
+        this.lineIdleTimer = setTimeout(() => this.dropLineLock(), LINE_IDLE_RELEASE_MS);
+      }
+    }
   }
 
   /** Einen Signaling-Frame in einen Room senden. Gibt `false` zurück, wenn die
@@ -389,6 +410,7 @@ export class SignalingMux {
     if (typeof window !== 'undefined') window.removeEventListener(SIGNALING_LINE_TAKEOVER_EVENT, this.onTakeover);
     this.lineQueue?.abort();
     this.lineRelease?.();
+    clearTimeout(this.lineIdleTimer);
     clearTimeout(this.reconnectTimer);
     this.stopHeartbeat();
     this.rooms.clear();
@@ -470,9 +492,26 @@ export class SignalingMux {
       return;
     }
     this.ws = ws;
+    // 2943 (G MED 2): a connect that hangs (captive portal, network switch
+    // mid-handshake) stays CONNECTING for minutes — `wake()` does nothing then
+    // and the heartbeat only starts at `onopen`. After CONNECT_TIMEOUT_MS the
+    // attempt is dropped and the next one goes out through the backoff.
+    clearTimeout(this.connectTimer);
+    this.connectTimer = setTimeout(() => {
+      this.connectTimer = undefined;
+      if (this.destroyed || this.ws !== ws || ws.readyState !== WebSocket.CONNECTING) return;
+      logDiag('connection', 'mux connect timeout', `rooms=${this.rooms.size}`);
+      this.ws = null;
+      ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
+      try { ws.close(); } catch { /* hanging socket */ }
+      this.resetJoins();
+      if (this.rooms.size > 0) this.scheduleReconnect();
+    }, CONNECT_TIMEOUT_MS);
 
     ws.onopen = () => {
       if (this.destroyed || this.ws !== ws) { try { ws.close(); } catch { /* egal */ } return; }
+      clearTimeout(this.connectTimer);
+      this.connectTimer = undefined;
       logDiag('connection', 'mux line open', `rooms=${this.rooms.size}`);
       // Backoff NICHT hier zurücksetzen — `onopen` feuert schon beim TCP-Handshake,
       // vor der Server-Join-Entscheidung. Reset erst bei der ersten `joined`-
@@ -497,6 +536,8 @@ export class SignalingMux {
 
     ws.onclose = () => {
       if (this.destroyed || this.ws !== ws) return;
+      clearTimeout(this.connectTimer);
+      this.connectTimer = undefined;
       logDiag('connection', 'mux line close', `reconnect#${this.reconnectAttempts + 1}`);
       this.stopHeartbeat();
       this.resetJoins();
@@ -551,6 +592,8 @@ export class SignalingMux {
       // Leitung kann in der Zeit gewechselt oder zugegangen sein. Dann NICHT
       // senden — `onopen` des Nachfolgers holt den Join ohnehin nach.
       if (this.destroyed || this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
+      // 2943 (G LOW 9): left while the proof was being signed → no ghost join.
+      if (!this.rooms.has(roomId)) return;
       try {
         ws.send(JSON.stringify({
           type: 'join',
@@ -829,9 +872,32 @@ export class SignalingMux {
     locks.request(this.lineLock, { steal: true }, () => this.holdLine(hold)).catch(() => this.lineLost(hold));
   }
 
+  /**
+   * 2943 (G LOW 9): give the Web Lock back (held or queued) once no room is
+   * left. The next `joinRoom` asks for it again through `boot` → `askLine`.
+   */
+  private dropLineLock(): void {
+    this.lineIdleTimer = undefined;
+    if (this.destroyed || !this.lineLock || this.rooms.size > 0) return;
+    this.lineHold++; // late callbacks of the old request are stale now
+    this.lineQueue?.abort();
+    this.lineQueue = undefined;
+    const release = this.lineRelease;
+    this.lineRelease = undefined;
+    this.lineAsked = false;
+    if (this.lineState !== 'none') {
+      this.lineState = 'none';
+      noteLineElsewhere(false);
+      logDiag('connection', 'mux line freigegeben', 'rooms=0');
+    }
+    release?.();
+  }
+
   /** Die Sperre ist unser: bis zum Zerstören halten, und die Leitung öffnen. */
   private holdLine(hold?: number): Promise<void> {
-    if (hold !== undefined) this.lineHold = hold;
+    // 2943 (G LOW 9): a grant that arrives after `dropLineLock` is stale —
+    // hand it straight back instead of holding it with zero rooms.
+    if (hold !== undefined && hold !== this.lineHold) return Promise.resolve();
     this.lineState = 'held';
     noteLineElsewhere(false);
     logDiag('connection', 'mux line gehalten', `rooms=${this.rooms.size}`);
@@ -876,6 +942,8 @@ export class SignalingMux {
   }
 
   private stopHeartbeat(): void {
+    clearTimeout(this.connectTimer);
+    this.connectTimer = undefined;
     if (this.heartbeatTimer) { clearInterval(this.heartbeatTimer); this.heartbeatTimer = undefined; }
     if (this.pongTimer) { clearTimeout(this.pongTimer); this.pongTimer = undefined; }
     this.pongPending = false;
@@ -912,6 +980,9 @@ export class SignalingMux {
       old.onopen = old.onmessage = old.onerror = old.onclose = null;
       try { old.close(); } catch { /* toter Socket */ }
     }
+    // 2943 (G LOW 9): deliberately NO onLineDown here — a dead signaling
+    // socket says nothing about a live WebRTC channel, and onLineDown would
+    // tear that down. The consumer's onLineOpen keeps an open channel as is.
     clearTimeout(this.reconnectTimer);
     this.reconnectTimer = undefined;
     this.reconnectAttempts = 0;
