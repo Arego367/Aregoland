@@ -198,7 +198,8 @@ export interface ChildActionHandlers {
     /** 2943 D11: the guardian's package stamp, echoed signed in the ack. */
     delivery_at?: unknown;
   }) => Promise<boolean>;
-  handleChildLinked: (msg: any) => void;
+  /** 2955cf: `serverConfirmedChild` — the guardian's own account (owner-proven /whoami) lists the child, though the local cache does not yet. */
+  handleChildLinked: (msg: any, opts?: { serverConfirmedChild?: boolean }) => void;
   /** 2943 C3: called only after the listener verified the end with the server. */
   handleChildUnlinked: (msg: any, opts?: { serverStillChild?: boolean }) => void;
   handleChildFskUpgraded: (msg: any) => void;
@@ -608,14 +609,17 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   };
 
   // Kind-Eltern-Verknuepfung — Toast anzeigen (Dedup: nur einmal pro child_id/parent_id)
-  const handleChildLinked: ChildActionHandlers['handleChildLinked'] = (msg) => {
+  const handleChildLinked: ChildActionHandlers['handleChildLinked'] = (msg, opts) => {
     const dedupKey = `child_linked_${msg.child_id ?? ''}_${msg.parent_id ?? ''}`;
     if (sessionMark.has(dedupKey)) return; // Bereits verarbeitet
     // 2943 D13: the mark is set only for a frame this device actually takes —
     // a forged one with the right ids must not swallow the real one after it.
     // A relink also lifts the unlink mark, so a later unlink is seen again.
+    // 2955cf: on the guardian side the own account vouches for the child until
+    // the linked-children cache has caught up (see the listener's branch).
+    const myChild = (id: unknown) => typeof id === 'string' && (isMyChild(id) || (opts?.serverConfirmedChild === true && id === msg.child_id));
     const linkedTakes = (msg.role === 'child' && typeof msg.parent_id === 'string' && isGuardianAnchored(msg.parent_id))
-      || (msg.role === 'parent' && typeof msg.child_id === 'string' && isMyChild(msg.child_id));
+      || (msg.role === 'parent' && myChild(msg.child_id));
     if (linkedTakes) {
       sessionMark.set(dedupKey);
       if (typeof msg.child_id === 'string') sessionMark.drop(`child_unlinked_${msg.child_id}`);
@@ -668,7 +672,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // Der Auslöser hängt HIER und nicht an der Ersatz-Karte: Ein Ersatzgerät
     // kann auf mehr als einem Weg dazukommen, und eine Regel an der Aufrufstelle
     // wird beim nächsten Weg vergessen (die Lehre aus 1375o).
-    if (msg.role === 'parent' && typeof msg.child_id === 'string' && msg.child_id && isMyChild(msg.child_id)) { // 2943 D13
+    if (msg.role === 'parent' && typeof msg.child_id === 'string' && msg.child_id && myChild(msg.child_id)) { // 2943 D13
       markDeviceForAuditRebind(msg.child_id);
     }
 
@@ -689,7 +693,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (currentId) {
       const targetId = msg.role === 'parent' ? msg.child_id : msg.parent_id;
       const zielIstBekannt = msg.role === 'parent'
-        ? (typeof msg.child_id === 'string' && isMyChild(msg.child_id))
+        ? myChild(msg.child_id)
         : (typeof msg.parent_id === 'string' && isGuardianAnchored(msg.parent_id));
       if (!zielIstBekannt) {
         console.warn('[1301e] child_linked: Gegenseite weder eigenes Kind noch bezeugter Verwalter — kein Share hinaus');

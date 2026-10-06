@@ -264,6 +264,24 @@ const ohneVerwalter = await askGuardianStillLinked(identity, '');
 halt('5g ohne Kennung wird nicht gefragt', ohneVerwalter === null && gefragt.length === 0,
   `Rueckgabe ${JSON.stringify(ohneVerwalter)}, Anfragen ${JSON.stringify(gefragt)}`);
 
+// ── Abschnitt 6: Die Verwalter-Seite gleich nach dem eigenen „Bestätigen" (2955cf)
+// Der Kinder-Cache fuellt sich erst aus dem naechsten /whoami (2958bt); child_linked
+// kommt davor. Ohne die Frage ans eigene Konto ging die Karte des Verwalters nie
+// ans Kind — es kannte seinen Verwalter nicht und las „Verknuepft mit Unbekannt".
+{
+  const { readFileSync } = await import('node:fs');
+  const listener = readFileSync(new URL('../src/app/hooks/use-inbox-listener.ts', import.meta.url), 'utf8');
+  const actions = readFileSync(new URL('../src/app/hooks/use-child-actions.ts', import.meta.url), 'utf8');
+  const zweig = listener.slice(listener.indexOf("if (msg.type === 'child_linked')"), listener.indexOf("if (msg.type === 'child_link_request')"));
+  halt('6a Verwalter-Seite fragt das eigene Konto, wenn der Cache das Kind noch nicht kennt',
+    /msg\.role === 'parent'[^\n]*!isMyChild\(msg\.child_id\)/.test(zweig) && /askChildStillLinked\(id, childId\)\) === true/.test(zweig)
+      && /serverConfirmedChild: true/.test(zweig),
+    'child_linked (role parent) geht ohne Server-Frage an handleChildLinked — die Karte des Verwalters bleibt beim Kind aus');
+  halt('6b die Uebergabe der eigenen Karte zaehlt das vom Konto bestaetigte Kind',
+    /serverConfirmedChild === true && id === msg\.child_id/.test(actions) && /\? myChild\(msg\.child_id\)/.test(actions),
+    'zielIstBekannt fragt nur den Cache — direkt nach dem Bestaetigen geht kein contact_reverse hinaus');
+}
+
 console.log();
 if (rot) {
   console.error(`✗ account-truth: ${rot} Halt(e) gerissen: ${gefallen.join(', ')}`);

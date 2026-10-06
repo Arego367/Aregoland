@@ -144,7 +144,7 @@ import {
 } from "@/app/lib/child-guardian-audit";
 import { childUnlinkSignedData, childExportSignedData, childRemoveCoGuardianSignedData } from "@/app/lib/guardian-grant-signing";
 import { loadContacts, updateContactDisplayName, type StoredContact } from "@/app/auth/contacts";
-import { resolveContactAlId, resolveKnownContactRequestName, resolveSenderDisplayName, resolvePeerLabel, resolveKnownShareableName } from "@/app/lib/app-helpers";
+import { resolveContactAlId, resolveKnownContactRequestName, resolveSenderDisplayName, resolveKnownSenderName, resolvePeerLabel, resolveKnownShareableName } from "@/app/lib/app-helpers";
 import { loadSharedContactProfiles, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
 import {
   START_SCREENS,
@@ -158,6 +158,7 @@ import QuietHoursEditor from "./QuietHoursEditor";
 import TextField from "../TextField";
 import Badge from "../Badge";
 import MultiSelect from "../MultiSelect";
+import { proofHeaders } from "@/app/lib/proof-headers";
 
 // Verwalter-Einstellungen fürs Kinderkonto (Aufgabe 80): parent-seitig zuletzt
 // gesetzte Werte je Kind, damit die Auswahl-Zeile den aktuellen Wert zeigt und
@@ -957,6 +958,16 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     window.addEventListener("aregoland-child-link-pending-changed", refresh);
     return () => window.removeEventListener("aregoland-child-link-pending-changed", refresh);
   }, []);
+  // 2955cf: The guardian's name comes after the link — its card (contact) and
+  // its shared profile arrive seconds later. The „Verknüpft mit …" line was
+  // resolved once and kept „Unbekannt" while the name already stood in Menschen.
+  const [, setGuardianNameTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setGuardianNameTick((n) => n + 1);
+    const events = ["aregoland-contacts-changed", "aregoland-shared-profile-updated", "aregoland-contact-notes-changed"];
+    for (const e of events) window.addEventListener(e, bump);
+    return () => { for (const e of events) window.removeEventListener(e, bump); };
+  }, []);
   // 1353d: Bitten von Kindern, die MICH als Verwalter wollen — sie warten hier,
   // bis der Mensch sie bestätigt oder ablehnt.
   const [childLinkRequests, setChildLinkRequests] = useState<IncomingChildLinkRequest[]>(
@@ -1113,12 +1124,11 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
             try {
               const ts = new Date().toISOString();
               const sig = await signData(getSigningKey(identity!), vid + 'child_settings' + ts);
-              const params = new URLSearchParams({
-                requester_id: identity!.deviceId,
-                signature: sig,
-                timestamp: ts,
+              // 2955ct: the proof travels in headers, not in the address.
+              const params = new URLSearchParams({ requester_id: identity!.deviceId });
+              const r = await fetch(`/child-settings/${encodeURIComponent(vid)}?${params.toString()}`, {
+                headers: proofHeaders({ signature: sig, timestamp: ts }),
               });
-              const r = await fetch(`/child-settings/${encodeURIComponent(vid)}?${params.toString()}`);
               const d = r.ok ? await r.json() : null;
               return { id: vid, name: resolveVerwalterName(vid, d, sharedProfiles[vid], contactsById.get(vid)) };
             } catch {
@@ -3154,8 +3164,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                 try {
                   const ts = new Date().toISOString();
                   const sig = await signData(getSigningKey(identity), childExportSignedData(activeChild.child_id, ts));
-                  const params = new URLSearchParams({ requester_id: identity.deviceId, signature: sig, timestamp: ts });
-                  const resp = await fetch(`/child-settings/export/${encodeURIComponent(activeChild.child_id)}?${params}`);
+                  const params = new URLSearchParams({ requester_id: identity.deviceId });
+                  const resp = await fetch(`/child-settings/export/${encodeURIComponent(activeChild.child_id)}?${params}`, {
+                    headers: proofHeaders({ signature: sig, timestamp: ts }),
+                  });
                   if (resp.ok) {
                     // 1375h: Dass der Verwalter die Daten seines Kindes
                     // heruntergeladen hat, gehört in dessen Verlauf — es stand
@@ -4447,7 +4459,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   {parentLinkedShown ? (
                     <div className="flex items-center gap-2 justify-center py-2">
                       <Check size={18} className="text-accent" />
-                      <p className="text-sm text-accent">{t('settings.fskParentLinked', { name: parentLinked ? resolveSenderDisplayName(parentLinked) : t('settings.fskParentDefault') })}</p>
+                      <p className="text-sm text-accent">{t('settings.fskParentLinked', { name: parentLinked ? (resolveKnownSenderName(parentLinked) ?? guardianNames.find((g) => g.id === parentLinked)?.name ?? resolveSenderDisplayName(parentLinked)) : t('settings.fskParentDefault') })}</p>
                     </div>
                   ) : parentPending ? (
                     /* 1353d: Die Bitte ist raus — verknüpft ist noch nichts. Was

@@ -38,7 +38,7 @@ import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updat
 import { savePersistedChat, loadPersistedChats, getContactStatus, type ContactStatus } from "@/app/lib/chats";
 import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
 import { isSenderKeyAskMessage, answerSenderKeyAsk } from "@/app/lib/sender-key-ask";
-import { saveLinkedChildrenFromServer, reapplyChildOwnNamesToCache } from "@/app/lib/guardian-children";
+import { saveLinkedChildrenFromServer, reapplyChildOwnNamesToCache, isMyChild } from "@/app/lib/guardian-children";
 import { dropMirrorsOfUnlinkedChildren } from "@/app/lib/guardian-mirror";
 import { handleChildGuardianState, handleGuardianPullChildState, pullChildGuardianStates, scheduleChildGuardianStateSend } from "@/app/lib/child-guardian-state";
 import { syncAuditRebindFromState, dropUnreachableAuditOrphans } from "@/app/lib/guardian-audit-notify";
@@ -1751,6 +1751,22 @@ export function useInboxListener(args: InboxListenerArgs) {
                 return;
               }
               child.handleChildLinked(msg);
+            })();
+            return;
+          }
+          // 2955cf: the guardian side right after its own „Bestätigen". The
+          // linked-children cache fills only from the next owner-proven
+          // /whoami (2958bt) — this frame comes before it, so `isMyChild` still
+          // said no and the guardian's card never went to the child: the child
+          // had no contact for its guardian and read „Verknüpft mit Unbekannt".
+          // Asked here the same way as on the child side: my OWN account, with
+          // owner proof, must list the child.
+          if (msg.role === 'parent' && typeof msg.child_id === 'string' && msg.child_id && !isMyChild(msg.child_id)) {
+            const childId = msg.child_id;
+            void (async () => {
+              if (!id) return;
+              const linked = (await askChildStillLinked(id, childId)) === true;
+              child.handleChildLinked(msg, linked ? { serverConfirmedChild: true } : undefined);
             })();
             return;
           }
