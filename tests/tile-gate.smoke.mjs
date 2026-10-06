@@ -9,6 +9,8 @@
 //     setting, 2941bd) (cloud:external-provider lost its level in
 //     2949p, money:donate in 2948g — neither may come back unnoticed), and every
 //     other entry equals the server table FSK_REQUIRED in signaling-server/server.js.
+//   • Every manual chapter feature (BEDIENUNG_MODUL_MERKMAL) is a catalogue
+//     key — an unknown one would count as 18 (2948k).
 //   • normalizeTileLabel: trim, 24-char cap, whitespace-only → undefined; the
 //     same rule on load.
 //
@@ -107,6 +109,15 @@ const mirrored = Object.keys(FSK_REQUIRED).filter((f) => !FSK_CLIENT_ONLY.has(f)
 ok(mirrored.length === Object.keys(serverTable).length
   && mirrored.every((f) => serverTable[f] === FSK_REQUIRED[f]),
   "every non-client-only entry equals the server table (same names, same levels)");
+
+// Every manual chapter's feature must be a catalogue key: hasFskFor treats an
+// unknown key as 18, so a stale name would hide the chapter below 18 (2948k).
+const catalogSrc = readFileSync(new URL("../src/app/lib/fsk-catalog.ts", import.meta.url), "utf8");
+const chapterBlock = /const BEDIENUNG_MODUL_MERKMAL[^{]*\{([\s\S]*?)\n\};/.exec(catalogSrc)?.[1] ?? "";
+const chapterFeatures = [...chapterBlock.matchAll(/^\s*"[^"]+":\s*"([^"]+)",/gm)].map((m) => m[1]);
+ok(chapterFeatures.length > 0, "manual chapter map BEDIENUNG_MODUL_MERKMAL found");
+ok(chapterFeatures.every((f) => Object.hasOwn(FSK_REQUIRED, f)),
+  "every manual chapter feature is a catalogue key");
 
 // --- Tile label ---------------------------------------------------------------
 ok(normalizeTileLabel("  Hallo  ") === "Hallo", "label is trimmed");

@@ -1,0 +1,11 @@
+--- a/src/app/lib/fsk-catalog.ts
++++ b/src/app/lib/fsk-catalog.ts
+@@ -181,7 +181,7 @@ const BEDIENUNG_MODUL_MERKMAL: Record<string, string> = {
+   "6": "tile:community",
+   "7": "tile:world",
+   "8": "tile:discover",
+-  "9": "tile:money",
++  "9": "money:donate",
+   "10": "tile:cloud",
+   "11": "tile:kreis",
+   "12": "tile:diary",
