@@ -123,7 +123,7 @@ let fetching: Promise<number> | null = null;
  */
 export function fetchSupportAnswers(): Promise<number> {
   if (fetching) return fetching;
-  fetching = (async () => {
+  const run: Promise<number> = (async () => {
     const token = getSessionToken();
     if (!token) return 0;
     try {
@@ -144,11 +144,16 @@ export function fetchSupportAnswers(): Promise<number> {
       return neu;
     } catch {
       return 0;
-    } finally {
-      fetching = null;
     }
   })();
-  return fetching;
+  fetching = run;
+  // 2912: reset on EVERY path, the synchronous early return without a session
+  // token included. A reset inside the async body ran before the assignment
+  // above and left the settled promise stuck for the whole session.
+  void run.finally(() => {
+    if (fetching === run) fetching = null;
+  });
+  return run;
 }
 
 /** Opens the support window from anywhere — App.tsx switches to Hilfe, HelpScreen to the window. */

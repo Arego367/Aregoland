@@ -133,7 +133,6 @@ export function removeInboxEntry(proposalId: string) {
 
 // ── visibleSpaceIds Helper (Eltern-Whitelist für Kinder-Kalender-Layer) ─────
 
-
 /**
  * Liest die `visibleSpaceIds`-Whitelist aus den Kind-Einstellungen.
  * Rückgabe `null` bedeutet "keine Whitelist gesetzt" — alle Räume sichtbar.

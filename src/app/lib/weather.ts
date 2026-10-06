@@ -662,6 +662,17 @@ function sanitizeLocations(raw: unknown, max = Infinity): WeatherLocation[] {
   return out;
 }
 
+/**
+ * 2912x: a usable location entry — string id and name, finite coordinates.
+ * A bad entry (from a sibling on another app version, or a `null` element)
+ * would send `latitude=undefined` to Open-Meteo every tick or break the list.
+ */
+function isUsableLocation(l: unknown): l is WeatherLocation {
+  const x = l as Partial<WeatherLocation> | null;
+  return !!x && typeof x.id === 'string' && !!x.id && typeof x.name === 'string' &&
+    Number.isFinite(x.latitude) && Number.isFinite(x.longitude);
+}
+
 export function loadLocations(): WeatherLocation[] {
   try {
     const raw = readLocal(STORAGE_LOCATIONS);
@@ -1746,6 +1757,7 @@ function reasonFromBrowser(err: GeolocationPositionError): LocationFailureReason
  * Mitschnitt zu Support #108 (Build 677 wie Build 678, jeweils ~15 s ohne jede
  * Antwort). Der native Befehl umgeht diesen Zweig vollständig.
  */
+/** Browser-Geolocation einmalig abfragen. Wirft, wenn nicht erlaubt/verfügbar. */
 export async function getCurrentPosition(source: 'weather' | 'diary' = 'weather'): Promise<AppPosition> {
   // 571 sensors-Sonde: Standort wird abgefragt — nur die Tatsache, NIE die
   // Koordinaten (die blieben sonst im Mitschnitt; Koordinaten sind Inhalt).

@@ -110,17 +110,3 @@ function computeCapacity(rate: number, override?: number): number {
   return Math.max(rate, DEFAULT_MIN_CAPACITY);
 }
 
-/**
- * Hüllt einen Byte-Strom in einen TransformStream, der den Durchsatz auf den
- * Bucket drosselt. Der Direkt-Transfer-Motor (524z Baustein 1) schickt seine
- * Chunks hier durch, bevor sie ans Netz gehen. Backpressure entsteht von selbst:
- * solange `take` wartet, zieht der Transform keinen neuen Chunk nach.
- */
-export function throttledByteStream(bucket: TokenBucket): TransformStream<Uint8Array, Uint8Array> {
-  return new TransformStream<Uint8Array, Uint8Array>({
-    async transform(chunk, controller) {
-      await bucket.take(chunk.byteLength);
-      controller.enqueue(chunk);
-    },
-  });
-}

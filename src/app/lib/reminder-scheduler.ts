@@ -483,7 +483,6 @@ export async function cancelBlockReminder(blockId: string): Promise<void> {
 
 // ── Task Nudges ──────────────────────────────────────────────────────────────
 
-
 const NUDGE_HOUR = 11; // wall-clock Uhrzeit für den täglichen Nudge
 const NUDGE_HORIZON_DAYS = 7; // wie viele Tage voraus geschedult wird
 

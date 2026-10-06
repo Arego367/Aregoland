@@ -133,10 +133,14 @@ const {
   loadGuardianRelays,
   resetGuardianRelayOnlineState,
   setGuardianRelayAckWaitForTests,
+  setGuardianBackGapForTests,
   buildGuardianRelayAck,
   handleGuardianRelayAck,
 } = await import("../src/app/lib/guardian-relay-outbox.ts");
 const { openGuardianRelay } = await import("../src/app/lib/guardian-relay-crypto.ts");
+// 2912x: sign-on runs are folded per gap; the cases below test each sign-on on
+// its own (gap 0) — the fold itself has its own case (5f2).
+setGuardianBackGapForTests(0);
 const { verifyAnyIdentitySignature } = await import("../src/app/auth/crypto.ts");
 const { forwardStrangerRequestToGuardians, notifyGuardiansOfChildDecision } =
   await import("../src/app/lib/parent-inbox.ts");
@@ -453,6 +457,29 @@ ok(sent.length === 2, "5f: eine NEUE Anmeldung bedient wieder — auch ohne Quit
 noteGuardianReturned({ child_id: child.deviceId });
 await flushGuardianRelayOutbox();
 ok(sent.length === 3, "5f: ein Rahmen OHNE Kennung (ältere App) wird bedient, statt ausgelassen");
+
+// ── 5f2) 2912x: eine Flut frischer Anmelde-Rahmen ist EIN Lauf je Abstand ─────
+// Der Rahmen ist unbeglaubigt; jeder Lauf verschließt und sendet alles neu.
+// Innerhalb des Abstands wird nichts verschluckt, sondern zu EINEM Nachlauf
+// am Ende des Abstands gefaltet.
+clearQueue();
+resetGuardianRelayOnlineState();
+attachWs();
+noteGuardianPresence([]);
+enqueueGuardianRelay(PAYLOAD);
+await flushGuardianRelayOutbox();
+setGuardianBackGapForTests(300);
+for (const n of [1, 2, 3, 4, 5]) {
+  noteGuardianReturned({ child_id: child.deviceId, pull_id: `flut-${n}` });
+  await flushGuardianRelayOutbox();
+}
+ok(sent.length === 1, "5f2: fünf frische Rahmen im Abstand → sofort genau EIN Umschlag");
+await until(() => sent.length >= 2, 3000);
+await flushGuardianRelayOutbox();
+await sleep(400);
+ok(sent.length === 2, "5f2: … und am Ende des Abstands genau EIN Nachlauf für den Rest");
+setGuardianBackGapForTests(0);
+resetGuardianRelayOnlineState();
 
 // ── 5g) Eine neue Leitung räumt, was als „Quittung unterwegs" galt ───────────
 // Gemessen (1824h, 15a): nach einem Server-Neustart verbanden beide Seiten neu,

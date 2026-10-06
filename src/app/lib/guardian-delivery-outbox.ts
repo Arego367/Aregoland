@@ -745,9 +745,3 @@ export function childProfileReportDeliveryKey(childId: string): string {
   return `childprofilereport:${childId}`;
 }
 
-/** Schickt die Empfangs-Quittung des Kindes aus, sobald die Identität geladen ist. */
-export function ackGuardianDelivery(guardianId: string, key: string): void {
-  const identity = loadIdentity();
-  if (!identity) return;
-  void sendGuardianDeliveryAck(identity, guardianId, key);
-}

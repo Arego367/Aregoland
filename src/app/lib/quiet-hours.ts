@@ -149,24 +149,6 @@ export function isQuietHoursActive(now: Date = new Date()): boolean {
 }
 
 /**
- * Liefert das gerade aktive Fenster (für eine UI-Anzeige „Ruhezeit: Schlaf"),
- * eigen bevorzugt, sonst Verwalter — oder null.
- */
-export function activeQuietWindow(now: Date = new Date()): { window: QuietWindow; source: "self" | "guardian" } | null {
-  const own = loadQuietHours();
-  if (own.enabled) {
-    const w = own.windows.find((win) => isWindowActive(win, now));
-    if (w) return { window: w, source: "self" };
-  }
-  const guardian = loadGuardianQuietHours();
-  if (guardian.enabled) {
-    const w = guardian.windows.find((win) => isWindowActive(win, now));
-    if (w) return { window: w, source: "guardian" };
-  }
-  return null;
-}
-
-/**
  * Die aktuell „scharfen" Fenster (eigen + Verwalter, jeweils nur wenn aktiviert)
  * als schlanke Liste für die Hintergrund-Pfade (Android-Hülle / Service-Worker),
  * die selbst gegen die Uhrzeit prüfen.

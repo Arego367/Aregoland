@@ -64,21 +64,6 @@ export function saveAbsenceStatuses(statuses: MemberAbsenceStatus[]): void {
   }
 }
 
-export function addAbsenceStatus(
-  status: Omit<MemberAbsenceStatus, "id" | "reportedAt">,
-): MemberAbsenceStatus {
-  const all = loadAbsenceStatuses();
-  const record: MemberAbsenceStatus = {
-    ...status,
-    id: crypto.randomUUID(),
-    reportedAt: new Date().toISOString(),
-  };
-  all.push(record);
-  saveAbsenceStatuses(all);
-  notifyAbsenceChanged();
-  return record;
-}
-
 // Aufgabe 189f: Einen kompletten (bereits mit id/reportedAt versehenen) Datensatz
 // idempotent einfügen oder ersetzen — der Pfad für autoritativ vom Gründer
 // übernommene bzw. per Relay eingegangene Meldungen.

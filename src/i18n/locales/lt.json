@@ -64,12 +64,7 @@
     "deviceQrAlt": "Šio įrenginio QR kodas, skirtas pridėti prie jūsų paskyros",
     "deviceWaiting": "Laukiama jūsų kito įrenginio… Kai tik jis nuskaitys kodą, čia bus tęsiama automatiškai.",
     "deviceJoining": "Jungiamas šis įrenginys prie jūsų paskyros…",
-    "deviceAddError": "Nepavyko. Prašome bandyti dar kartą — abu įrenginiai turi būti prisijungę prie interneto.",
-    "deviceConfirmTitle": "Įrenginys prijungtas!",
-    "deviceConfirmBody": "Dabar patvirtinkite įrenginį savo EUDI įrodymu — jis saugiai perkeltas susiejimo metu, pakaks vieno bakstelėjimo. Tik po to šis įrenginys galės atlikti svarbius veiksmus (pvz., šalinti įrenginius).",
-    "deviceConfirmBtn": "Patvirtinti su EUDI",
-    "deviceConfirmLater": "Patvirtinti vėliau",
-    "deviceConfirmFailed": "Patvirtinti šiuo metu nepavyko — galėsite tai padaryti vėliau nustatymuose. Programėlė dabar bus paleista iš naujo."
+    "deviceAddError": "Nepavyko. Prašome bandyti dar kartą — abu įrenginiai turi būti prisijungę prie interneto."
   },
   "dashboard": {
     "calendar": "Diena",
@@ -2399,8 +2394,6 @@
     "childLinkDetected": "Aptikta vaiko susiejimo nuoroda",
     "childLinkConfirmButton": "Susieti",
     "childLinkSelf": "Negalite susieti savęs su savo paskyra.",
-    "childLinkDone": "Susieta su globėju",
-    "childLinkDoneDesc": "Jūsų paskyra dabar sukonfigūruota kaip vaiko paskyra.",
     "childLinkNetworkError": "Serveris šiuo metu nepasiekiamas. Susiejimas nebuvo sukurtas — prašome vėliau bandyti dar kartą.",
     "childLinkErrMaxParents": "Ši vaiko paskyra jau turi du globėjus. Papildomas susiejimas negalimas.",
     "childLinkErrGeneric": "Susiejimas nepavyko (klaida {{status}}). Prašome bandyti dar kartą.",
@@ -3690,7 +3683,6 @@
     "deleteTransferNo": "Ne, galutinai ištrinti",
     "deleteFinalConfirm": "Galutinai ištrinti",
     "fullAccess": "Visos prieigos teisės",
-    "fullAccessHint": "Įkūrėjas ir administratorius visada turi pilną prieigą — nekonfigūruojama.",
     "founderHint": "Viskas, įskaitant erdvės ištrynimą ir įkūrėjo teisių perdavimą.",
     "adminHint": "Viskas kaip įkūrėjas, IŠSKYRUS erdvės ištrynimą ir įkūrėjo teisių perdavimą.",
     "guestReadOnly": "Tik skaityti",
@@ -4015,7 +4007,8 @@
     "schoolHolidayTypeLabel": "Tipas",
     "schoolHolidayType_holiday": "Atostogos",
     "schoolHolidayType_closure": "Nedarbo diena",
-    "schoolHolidayType_teacher_day": "Pedagoginė diena"
+    "schoolHolidayType_teacher_day": "Pedagoginė diena",
+    "fullAccessHint": "Įkūrėjas ir administratorius visada turi pilną prieigą — nekonfigūruojama."
   },
   "childProfile": {
     "title": "Vaikų profiliai"

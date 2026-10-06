@@ -73,7 +73,7 @@
  * weiteres eigenes Gerät · keine gültige Beglaubigung) und dann der Fall.
  * Bewusst dort und nicht hier: die Bedingung
  * ist die Aussage, die schiefgehen kann, und sie soll ohne React prüfbar sein
- * (`tests/guardian-cert-reaches-child.smoke.mjs`). Trifft nichts zu, bleibt nur
+ * (der Smoke dazu fiel im Schnitt 2870a69d). Trifft nichts zu, bleibt nur
  * ein LEERER `role="status"`-Bereich stehen (kein `null`, siehe unten am
  * Render) — sichtbar ist dann nichts, und die Komponente kann darum gefahrlos
  * app-weit stehen.

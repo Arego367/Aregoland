@@ -20,16 +20,6 @@
  */
 
 import { writeLocal, localKey } from "@/app/lib/local-store";
-/** Die Screens, die eine Benachrichtigung ansteuern kann. */
-export type NotificationTargetScreen =
-  | "messages"
-  | "chat"
-  | "contacts"
-  | "calendar"
-  | "family"
-  | "spaces"
-  | "kreis"
-  | "notifications";
 
 /**
  * Wohin der Tap springt. `screen` ist Pflicht (das grobe Ziel), alles andere

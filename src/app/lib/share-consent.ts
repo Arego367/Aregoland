@@ -264,8 +264,8 @@ export function isSenderMyGuardian(senderDeviceId: string, peerId: string | null
   //
   // NICHT AUF DIE BEQUEMERE FASSUNG ZURÜCKDREHEN, auch nicht, wenn ein
   // ehrlicher Verwalter am Zweitgerät durchfällt. Der Rückdreher ist wörtlich
-  // der Stand aus 1501d und macht `guardian-bypass-roster.smoke.mjs` mit 8
-  // Prüfungen rot.
+  // der Stand aus 1501d (der Smoke, den er mit 8 Prüfungen rot machte, fiel im
+  // Schnitt 2870a69d).
   //
   // WAS DAS ZWEITGERÄT TRÄGT — und was hier bis 1562 zu bequem stand. Der
   // Kommentar nannte den Familien-Verbund (726) als „den eigenen Weg" der

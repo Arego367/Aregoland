@@ -318,8 +318,8 @@ export const RESTORE_GROUPS: RestoreGroupSpec[] = [
   },
   // Auffangbecken für Töpfe, die DIESE App-Fassung nicht kennt — ein Geschwister
   // auf neuerem Stand kann sie anbieten. Jeder Topf, den dieser Stand kennt,
-  // steht oben in einer benannten Zeile; `tests/restore-group-coverage.smoke.mjs`
-  // wird rot, wenn einer hier landet. Bewusst wählbar — nicht heimlich immer
+  // steht oben in einer benannten Zeile (der Smoke, der rot wurde, wenn einer
+  // hier landet, fiel im Schnitt 2870a69d). Bewusst wählbar — nicht heimlich immer
   // mitholen.
   { id: "other", pots: [] },
 ];

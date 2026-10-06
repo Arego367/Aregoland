@@ -277,11 +277,6 @@ export function clearGuardianTarget(contactDeviceId: string): void {
   if (contactDeviceId) guardianTargetOverrides.delete(contactDeviceId);
 }
 
-/** Override-Map leeren (vollständiger Account-Reset / Abmelden). */
-export function clearGuardianTargets(): void {
-  guardianTargetOverrides.clear();
-}
-
 /**
  * Familien-Verbund-Gruppen vergessen (vollständiger Account-Reset / Abmelden /
  * Tests). Der Sitzungs-Merker fällt mit — sonst bliebe nach einem Kontowechsel

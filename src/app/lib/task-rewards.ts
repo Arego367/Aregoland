@@ -33,8 +33,6 @@
  */
 
 import type { Task } from "@/app/types";
-import { loadTasks } from "@/app/lib/tasks";
-import { loadIdentity } from "@/app/auth/identity";
 import { defineValuePot, registerSyncedValue } from "@/app/lib/sync-engine";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 

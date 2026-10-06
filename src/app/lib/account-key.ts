@@ -579,12 +579,6 @@ function ensureAccountAnchorProofsSoon(): void {
     .catch(() => {});
 }
 
-/** Löscht den lokalen Konto-Schlüssel — beim vollständigen Account-Reset. */
-export function deleteAccountKey(): void {
-  localStorage.removeItem(ACCOUNT_KEY_STORE);
-  localStorage.removeItem(RETIRED_KEYS_STORE);
-}
-
 // ── Registrierung am Verteiler (idempotent) ───────────────────────────────────
 //
 // Singleton-Topf mit EIGENER Konvergenz-Regel (ältester gewinnt statt LWW) —

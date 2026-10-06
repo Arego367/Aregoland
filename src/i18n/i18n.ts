@@ -121,7 +121,7 @@ export function deviceLanguage(): string {
  * Ein gescheitertes Laden lässt sich in DERSELBEN Sitzung nicht wiederholen.
  * Der Browser merkt sich einen gescheiterten dynamischen Import: jeder weitere
  * Versuch auf dieselbe Datei scheitert erneut — auch wenn das Netz längst wieder
- * da ist (nachgemessen, `tests/language-setup.spec.ts`). Sauber wird das nur
+ * da ist (nachgemessen; die Spec dazu fiel im Schnitt 2870a69d). Sauber wird das nur
  * durch einen frischen Start. Damit der Nutzer dabei nicht seine Wahl verliert,
  * wird sie kurz gemerkt — nur für diese Sitzung, nicht dauerhaft: sie ist ja
  * noch nicht eingelöst.

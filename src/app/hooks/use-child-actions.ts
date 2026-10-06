@@ -22,7 +22,7 @@ import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypt
 import { addPendingChildRequest, addPendingChildCalendarRequest, addPendingChildSpaceJoinRequest, addPendingChildGroupJoinRequest, addPendingChildGroupCreateRequest } from "@/app/lib/parent-inbox";
 import { openGuardianRelay } from "@/app/lib/guardian-relay-crypto";
 import { logGuardianAnswerIn, logGuardianIn, relayKind } from "@/app/lib/guardian-bridge-diag";
-import { sendGuardianRelayAck } from "@/app/lib/guardian-relay-outbox";
+import { sendGuardianRelayAck, dropGuardianRelaysGuardianshipEnded } from "@/app/lib/guardian-relay-outbox";
 import { sendContactRequest } from "@/app/lib/contact-pairing";
 import { applyApprovedCalendarSubscription } from "@/app/lib/calendar-subscriptions";
 import { addChildDecisionNotice, type ChildDecisionNotice } from "@/app/lib/child-decision-log";
@@ -1088,6 +1088,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         clearUnreadableGuardianSettings();
         // 1707: … und niemanden mehr, dem gemeldet wird, was Verwalter gesetzt hatten.
         clearChildGuardianState();
+        // 2912x: … and no report waiting for a guardian any more (the end of
+        // GUARDIAN_RELAY_EXPIRY; before, the queue stayed for ever).
+        dropGuardianRelaysGuardianshipEnded();
         window.dispatchEvent(new Event('aregoland-profile-updated'));
       } catch {}
       showFlashToast(i18n.t('guardianNotice.becameAdult'), 'green', { durationMs: 6000 });

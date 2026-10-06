@@ -144,8 +144,8 @@ export function attestableDevices(devices: AccountDevice[]): AccountDevice[] {
  *
  * Die einzige Lage, in der man 3 überhaupt arbeiten SIEHT, ist das
  * Geschwister-Weiterreichen: das ZWEITgerät liefert die Liste des ERSTgeräts aus,
- * der Anker ist dabei erfüllt, und es fällt allein an Glied 3. Genau das hält
- * `tests/guardian-bypass-roster.smoke.mjs` (Abschnitt 8) fest — als
+ * der Anker ist dabei erfüllt, und es fällt allein an Glied 3. Genau das hielt
+ * ein Smoke fest (Abschnitt 8, im Schnitt 2870a69d gelöscht) — als
  * RIEGEL-ISOLIERUNG, nicht als Angriff.
  *
  * ⚠️ UND DORT VERSAGEN 1 UND 2 NICHT, sie sind ERFÜLLT (Präzisierung des Testers,

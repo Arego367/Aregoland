@@ -40,9 +40,9 @@
  * type with the same payload is kept once. Hitting the bound is not a silent
  * drop: it is reported like a failed setup, and `ListenLatchBanner` shows it.
  *
- * THE LIST IS CHECKED, NOT TRUSTED. `tests/background-piece.smoke.mjs` reads
- * every `listenEarly(…)` in the piece's hooks and fails when its type is missing
- * here — and fails on a raw `addEventListener` on window, document or the
+ * THE LIST WAS CHECKED, NOT TRUSTED — until the cut 2870a69d deleted the
+ * smoke that read every `listenEarly(…)` in the piece's hooks and failed when
+ * its type was missing here — and fails on a raw `addEventListener` on window, document or the
  * service worker there.
  */
 

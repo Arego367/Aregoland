@@ -41,7 +41,6 @@ import { armEarlyEvents, stopEarlyEvents } from "@/app/lib/early-events";
 
 let armed = false;
 let open = false;
-let openedAt: number | null = null;
 const waiters = new Set<() => void>();
 
 /** Event fired once when the latch opens — for the banner and the measurement. */
@@ -103,16 +102,6 @@ export function reportListenSetupFailure(reason: unknown, kind: ListenSetupFailu
   if (typeof window !== "undefined") window.dispatchEvent(new Event(LISTEN_SETUP_FAILED_EVENT));
 }
 
-/** Did the setup fail (and is the latch therefore shut for this session)? */
-export function listenSetupFailed(): boolean {
-  return setupFailed && !open;
-}
-
-/** Which failure it was — `null` while nothing failed. */
-export function listenSetupFailureKind(): ListenSetupFailure | null {
-  return listenSetupFailed() ? failureKind : null;
-}
-
 /**
  * How long the latch may stay shut before it counts as failed, without a
  * reported failure. The piece is precached, so it normally opens well within the
@@ -155,11 +144,6 @@ export function listenLatchReasonKeys(
     : { title: "listenLatch.title", desc: "listenLatch.desc" };
 }
 
-/** `performance.now()` at the moment the latch opened, or `null` while shut. */
-export function listeningSince(): number | null {
-  return openedAt;
-}
-
 /**
  * Run `fn` once the latch is open — immediately if it already is. The same
  * function passed twice runs once (a Set), so a caller that asks again while
@@ -177,7 +161,6 @@ export function whenListening(fn: () => void): void {
 export function openListening(): void {
   if (open) return;
   open = true;
-  openedAt = typeof performance !== "undefined" ? performance.now() : null;
   try {
     performance.mark("aregoland:listen-latch-open");
   } catch {

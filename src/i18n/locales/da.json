@@ -64,12 +64,7 @@
     "deviceQrAlt": "QR-kode for denne enhed til tilføjelse til din konto",
     "deviceWaiting": "Venter på din anden enhed … Så snart den har scannet koden, fortsætter det automatisk her.",
     "deviceJoining": "Forbinder denne enhed til din konto …",
-    "deviceAddError": "Det lykkedes ikke. Prøv igen — begge enheder skal være online.",
-    "deviceConfirmTitle": "Enhed forbundet!",
-    "deviceConfirmBody": "Bekræft nu enheden med dit EUDI-bevis — det er fulgt sikkert med under parringen, et enkelt tryk er nok. Først derefter kan denne enhed udføre vigtige handlinger (fx fjerne enheder).",
-    "deviceConfirmBtn": "Bekræft med EUDI",
-    "deviceConfirmLater": "Bekræft senere",
-    "deviceConfirmFailed": "Bekræftelsen lykkedes ikke lige nu — du kan gøre det senere i indstillingerne. Appen genstarter nu."
+    "deviceAddError": "Det lykkedes ikke. Prøv igen — begge enheder skal være online."
   },
   "dashboard": {
     "calendar": "Dag",
@@ -2396,8 +2391,6 @@
     "childLinkDetected": "Børnetilknytning registreret",
     "childLinkConfirmButton": "Kobl",
     "childLinkSelf": "Du kan ikke koble dig til din egen konto.",
-    "childLinkDone": "Koblet til værge",
-    "childLinkDoneDesc": "Din konto er nu oprettet som barnekonto.",
     "childLinkNetworkError": "Serveren er ikke tilgængelig lige nu. Koblingen blev ikke oprettet — prøv igen senere.",
     "childLinkErrMaxParents": "Denne barnekonto har allerede to værger. Yderligere kobling er ikke mulig.",
     "childLinkErrGeneric": "Koblingen lykkedes ikke (fejl {{status}}). Prøv igen.",
@@ -3686,7 +3679,6 @@
     "deleteTransferNo": "Nej, slet permanent",
     "deleteFinalConfirm": "Slet permanent",
     "fullAccess": "Fuld adgang",
-    "fullAccessHint": "Grundlægger & Admin har altid fuld adgang — ikke konfigurerbar.",
     "founderHint": "Alt inklusive at slette huset og overdrage grundlæggerrettigheder.",
     "adminHint": "Alt som grundlægger, UNDTAGEN at slette huset og overdrage grundlæggerrettigheder.",
     "guestReadOnly": "Kun læse",
@@ -4011,7 +4003,8 @@
     "schoolHolidayTypeLabel": "Type",
     "schoolHolidayType_holiday": "Holiday",
     "schoolHolidayType_closure": "Closure",
-    "schoolHolidayType_teacher_day": "Teacher Day"
+    "schoolHolidayType_teacher_day": "Teacher Day",
+    "fullAccessHint": "Grundlægger & Admin har altid fuld adgang — ikke konfigurerbar."
   },
   "childProfile": {
     "title": "Børneprofiler"

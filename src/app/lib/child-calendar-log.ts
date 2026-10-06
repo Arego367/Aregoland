@@ -84,6 +84,3 @@ export function removeChildCalendarNotice(id: string): void {
   saveLog(loadChildCalendarLog().filter((n) => n.id !== id));
 }
 
-export function clearChildCalendarLog(): void {
-  saveLog([]);
-}

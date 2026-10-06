@@ -46,7 +46,7 @@ export interface EditionInfo {
  * gar kein System als ein falsches.
  *
  * Exportiert, weil genau diese Zuordnung die Stelle ist, an der man sich irren
- * kann; sie wird in `tests/edition-version.smoke.mjs` festgenagelt.
+ * kann (der Smoke, der sie festnagelte, fiel im Schnitt 2870a69d).
  */
 export function systemNameFromUserAgent(ua: string): string | null {
   const s = String(ua || '');

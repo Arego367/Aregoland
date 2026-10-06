@@ -24,7 +24,7 @@ import { SignalStore } from './signal-store';
 import { signData, type SigningKey } from '@/app/auth/crypto';
 
 // Exportiert, damit Tests den Wert direkt prüfen können (statt den Quelltext per
-// Suchmuster zu lesen) — siehe tests/signal-qa.spec.ts, Abschnitt 6.
+// Suchmuster zu lesen); die Spec dazu fiel im Schnitt 2870a69d.
 export const SIGNED_PRE_KEY_ROTATION_MS = 7 * 24 * 60 * 60 * 1000; // 7 Tage
 
 /** Base64-Encoding eines ArrayBuffer */

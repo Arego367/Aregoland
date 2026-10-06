@@ -251,7 +251,7 @@ import { useHelperRelay } from "@/app/hooks/use-helper-relay";
 import { useProfileBroadcast } from "@/app/hooks/use-profile-broadcast";
 import { sayFarewell } from "@/app/lib/account-farewell";
 import { useDeviceRosterBroadcast } from "@/app/hooks/use-device-roster-broadcast";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, localKey, readLocal } from "@/app/lib/local-store";
 import { SPACES_KEY } from "@/app/lib/spaces-domain";
 import { START_SCREEN_KEY } from "@/app/lib/start-screen";
 import { OPEN_SUPPORT_EVENT, SUPPORT_WINDOW_SUBPAGE_EVENT } from "@/app/lib/support-tickets";
@@ -1165,7 +1165,9 @@ export default function App() {
     let cancelled = false;
     (async () => {
       try {
-        const raw = localStorage.getItem('aregoland_spaces');
+        // 2912x: through the door — the write-back below must start from the
+        // list the store holds, shelf included, not from an older raw value.
+        const raw = readLocal(SPACES_KEY);
         if (!raw) { writeLocal(MARKER, '1'); return; }
         const spaces: any[] = JSON.parse(raw);
         if (!Array.isArray(spaces) || spaces.length === 0) {
@@ -3266,8 +3268,8 @@ export default function App() {
     if (!roomId || !roomId.includes(':')) return false;
     const sent = await manager.sendChatClear(roomId);
     if (sent) return 'delivered';
-    savePendingChatClear(roomId);
-    return 'pending';
+    // 2912w: a marker that could not be stored never goes out — say so.
+    return savePendingChatClear(roomId) ? 'pending' : false;
   }, [manager]);
 
   // ── Eingehenden Anruf annehmen/ablehnen ─────────────────────────────────────

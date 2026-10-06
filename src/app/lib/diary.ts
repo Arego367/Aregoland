@@ -235,10 +235,6 @@ export function loadDiaryEntries(): DiaryEntry[] {
   );
 }
 
-export function getDiaryEntry(id: string): DiaryEntry | null {
-  return readEntries().find((e) => e.id === id) ?? null;
-}
-
 export interface DiaryEntryInput {
   /** Gesetzt = bestehenden Eintrag ändern; leer = neuer Eintrag. */
   id?: string;

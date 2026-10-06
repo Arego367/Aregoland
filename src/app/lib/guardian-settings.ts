@@ -35,7 +35,6 @@ export const START_SCREENS = [
   "world",
   "cloud",
 ] as const;
-export type StartScreenId = (typeof START_SCREENS)[number];
 
 export interface ChildNotifSettings {
   push: boolean;

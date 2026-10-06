@@ -191,9 +191,4 @@ export const MENSCHEN: DemoMensch[] = [
   },
 ];
 
-/** Die Sicht zu einer Kennung — oder `null`, wenn es sie nicht gibt. */
-export function menschZuSicht(sicht: string): DemoMensch | null {
-  return MENSCHEN.find((m) => m.id === sicht) ?? null;
-}
-
 export const voll = (m: DemoPerson): string => `${m.firstName} ${m.lastName}`;

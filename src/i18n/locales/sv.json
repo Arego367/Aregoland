@@ -64,12 +64,7 @@
     "deviceQrAlt": "QR-kod för den här enheten, för att lägga till den till ditt konto",
     "deviceWaiting": "Väntar på din andra enhet … Så snart den har skannat koden fortsätter det automatiskt här.",
     "deviceJoining": "Ansluter den här enheten till ditt konto …",
-    "deviceAddError": "Det gick inte. Försök igen — båda enheterna måste vara online.",
-    "deviceConfirmTitle": "Enhet ansluten!",
-    "deviceConfirmBody": "Bekräfta enheten nu med ditt EUDI-bevis — det kom säkert med vid kopplingen, så ett enda tryck räcker. Först därefter kan den här enheten utföra viktiga åtgärder (t.ex. ta bort enheter).",
-    "deviceConfirmBtn": "Bekräfta med EUDI",
-    "deviceConfirmLater": "Bekräfta senare",
-    "deviceConfirmFailed": "Bekräftelsen gick inte just nu — du kan göra det senare i inställningarna. Appen startar om nu."
+    "deviceAddError": "Det gick inte. Försök igen — båda enheterna måste vara online."
   },
   "dashboard": {
     "calendar": "Dag",
@@ -2396,8 +2391,6 @@
     "childLinkDetected": "Barnlänk upptäckt",
     "childLinkConfirmButton": "Koppla",
     "childLinkSelf": "Du kan inte koppla dig till ditt eget konto.",
-    "childLinkDone": "Kopplad till vårdnadshavare",
-    "childLinkDoneDesc": "Ditt konto är nu inställt som barnkonto.",
     "childLinkNetworkError": "Servern är inte tillgänglig just nu. Kopplingen skapades inte — försök igen senare.",
     "childLinkErrMaxParents": "Det här barnkontot har redan två vårdnadshavare. Ytterligare en koppling är inte möjlig.",
     "childLinkErrGeneric": "Kopplingen gick inte (fel {{status}}). Försök igen.",
@@ -3686,7 +3679,6 @@
     "deleteTransferNo": "Nej, radera permanent",
     "deleteFinalConfirm": "Radera permanent",
     "fullAccess": "Full åtkomst",
-    "fullAccessHint": "Grundare & Admin har alltid full åtkomst — ej konfigurerbart.",
     "founderHint": "Allt, inklusive radera hus och överföra grundarrättigheter.",
     "adminHint": "Allt som grundare, UTOM radera hus och överföra grundarrättigheter.",
     "guestReadOnly": "Endast läsa",
@@ -4011,7 +4003,8 @@
     "schoolHolidayTypeLabel": "Type",
     "schoolHolidayType_holiday": "Holiday",
     "schoolHolidayType_closure": "Closure",
-    "schoolHolidayType_teacher_day": "Teacher Day"
+    "schoolHolidayType_teacher_day": "Teacher Day",
+    "fullAccessHint": "Grundare & Admin har alltid full åtkomst — ej konfigurerbart."
   },
   "childProfile": {
     "title": "Barnprofiler"

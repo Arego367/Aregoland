@@ -269,6 +269,3 @@ export async function startNestSyncBridge(): Promise<void> {
   await bridge.start();
 }
 
-export function stopNestSyncBridge(): void {
-  bridge?.stop();
-}

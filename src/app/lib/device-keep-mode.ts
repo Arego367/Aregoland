@@ -38,7 +38,7 @@ import type { CloudDeviceMode, LinkedDevice } from "@/app/auth/identity";
 /**
  * AUFBAU (wie bei `nest-distribution.ts`): Der obere Teil ist das reine „Gehirn"
  * — nur Rechnung, keine Seiteneffekte, keine schweren Importe, damit die
- * Überführungs-Regeln im Node-Test direkt prüfbar sind (`tests/device-keep-mode.smoke.mjs`).
+ * Überführungs-Regeln im Node-Test direkt prüfbar sind (der Smoke dazu fiel im Schnitt 2870a69d).
  * Der untere Teil schreibt; er lädt Identität und Nest-Wahl per dynamischem Import,
  * weil `identity.ts` beim Modul-Laden `window` anfasst.
  */

@@ -16,7 +16,7 @@
   import { initNativeBridge, drainNativeColdStartCalls, nativeAckNotificationTarget } from "./app/lib/native/bridge";
   import { initBootCallInbox, peekBootAcceptedCall } from "./app/lib/boot-call";
   import { initCallDiagnostics } from "./app/lib/call-diagnostics";
-  import { initDiagnosticsProbes } from "./app/lib/diagnostics";
+  import { initDiagnosticsProbes, logDiag } from "./app/lib/diagnostics";
   import { initNotificationTargetInbox, peekPendingNotificationTarget, NOTIFICATION_TAP_SETTLED_EVENT } from "./app/lib/notification-target";
   import { initOutdatedNotificationTargetNotice } from "./app/lib/notification-outdated-notice";
   import { initTestNotificationInbox } from "./app/lib/test-notification";
@@ -288,7 +288,11 @@
     // und der Push läuft nativ (FCM), nicht über den Web-Push-SW.
     if (isAppDomain && "serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("/sw.js", { scope: "/" });
+        // A failed registration (private mode, blocked SW, 404) must not become
+        // an unhandled rejection; the push probe notes it (web push needs the SW).
+        navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch((err: unknown) => {
+          logDiag("push", "sw_register_failed", err instanceof Error ? err.message : String(err));
+        });
       });
     }
     // 799: Den Browser bitten, unseren Origin-Speicher NICHT bei Platznot zu

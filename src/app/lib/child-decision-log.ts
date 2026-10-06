@@ -87,6 +87,3 @@ export function removeChildDecisionNotice(id: string): void {
   saveLog(loadChildDecisionLog().filter((n) => n.id !== id));
 }
 
-export function clearChildDecisionLog(): void {
-  saveLog([]);
-}

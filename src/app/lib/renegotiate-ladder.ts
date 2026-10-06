@@ -6,8 +6,8 @@
  * Der P2PManager (`scheduleRenegotiate`/`armRenegotiateCleanup`) hängt die
  * Timer daran. Ausgelagert, weil genau hier die Zusicherung sitzt, die auf
  * echten Geräten brach — und die sich so in Millisekunden nachprüfen lässt
- * (`tests/renegotiate-ladder.smoke.mjs`) statt nur in einem Browser-Test mit
- * Minuten-Wartezeiten.
+ * statt nur in einem Browser-Test mit Minuten-Wartezeiten (der Smoke dazu fiel
+ * im Schnitt 2870a69d; `tests/p2p-renegotiate.spec.ts` steht noch).
  *
  * Der Befund (Anruf-Diagnose eines Testgeräts, Deckblatt 896): Die Treppe stieg
  * fünf Stufen — `renegotiate try=1..5` — und hörte danach GANZ auf. Leitung

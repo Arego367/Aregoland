@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { todayLocal } from "@/app/lib/calendar-grid";
 import { useTranslation } from "@/i18n/react";
 import { Calendar as CalendarIcon } from "lucide-react";
 import Button from "./Button";
@@ -85,7 +86,7 @@ const EMPTY_FORM: FormState = {
 };
 
 function todayStr(): string {
-  return new Date().toISOString().slice(0, 10);
+  return todayLocal();
 }
 
 function eventSortKey(ev: SpaceEventLite): string {

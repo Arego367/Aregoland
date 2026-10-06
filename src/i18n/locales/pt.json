@@ -65,12 +65,7 @@
     "deviceQrAlt": "Código QR deste dispositivo para o adicionar à tua conta",
     "deviceWaiting": "A aguardar pelo teu outro dispositivo … Assim que ler o código, continua aqui automaticamente.",
     "deviceJoining": "A ligar este dispositivo à tua conta …",
-    "deviceAddError": "Não resultou. Tenta novamente — ambos os dispositivos têm de estar online.",
-    "deviceConfirmTitle": "Dispositivo ligado!",
-    "deviceConfirmBody": "Confirma agora o dispositivo com a tua prova EUDI — veio em segurança durante o emparelhamento, basta um toque. Só depois é que este dispositivo pode executar ações importantes (por ex. remover dispositivos).",
-    "deviceConfirmBtn": "Confirmar com EUDI",
-    "deviceConfirmLater": "Confirmar mais tarde",
-    "deviceConfirmFailed": "A confirmação não resultou agora — podes fazê-la mais tarde nas definições. A app vai reiniciar agora."
+    "deviceAddError": "Não resultou. Tenta novamente — ambos os dispositivos têm de estar online."
   },
   "dashboard": {
     "calendar": "Dia",
@@ -2402,8 +2397,6 @@
     "childLinkDetected": "Código do tutor reconhecido",
     "childLinkConfirmButton": "Associar",
     "childLinkSelf": "Não te podes associar à tua própria conta.",
-    "childLinkDone": "Associado ao tutor",
-    "childLinkDoneDesc": "A tua conta está agora configurada como conta de criança.",
     "childLinkNetworkError": "O servidor está indisponível de momento. A associação não foi criada — tenta novamente mais tarde.",
     "childLinkErrMaxParents": "Esta conta de criança já tem dois tutores. Não é possível outra associação.",
     "childLinkErrGeneric": "A associação não resultou (erro {{status}}). Tenta novamente.",
@@ -3693,7 +3686,6 @@
     "deleteTransferNo": "Não, eliminar definitivamente",
     "deleteFinalConfirm": "Eliminar definitivamente",
     "fullAccess": "Acesso completo",
-    "fullAccessHint": "O fundador e o admin têm sempre acesso completo — não configurável.",
     "founderHint": "Tudo, incluindo eliminar o espaço e transferir os direitos de Fundador.",
     "adminHint": "Tudo como o Fundador, EXCETO eliminar o espaço e transferir os direitos de Fundador.",
     "guestReadOnly": "Só leitura",
@@ -4019,7 +4011,8 @@
     "schoolHolidayTypeLabel": "Tipo",
     "schoolHolidayType_holiday": "Férias",
     "schoolHolidayType_closure": "Dia de encerramento",
-    "schoolHolidayType_teacher_day": "Dia pedagógico"
+    "schoolHolidayType_teacher_day": "Dia pedagógico",
+    "fullAccessHint": "O fundador e o admin têm sempre acesso completo — não configurável."
   },
   "childProfile": {
     "title": "Perfis de crianças"

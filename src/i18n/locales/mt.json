@@ -65,12 +65,7 @@
     "deviceQrAlt": "Il-Kodiċi QR ta’ dan l-apparat biex jiżdied mal-kont tiegħek",
     "deviceWaiting": "Qed jistenna l-apparat l-ieħor tiegħek … Hekk kif jiskennja l-kodiċi, hawn ikompli awtomatikament.",
     "deviceJoining": "Dan l-apparat qed jiġi konness mal-kont tiegħek …",
-    "deviceAddError": "Dan ma rnexxiex. Jekk jogħġbok erġa’ pprova — iż-żewġ apparati jridu jkunu onlajn.",
-    "deviceConfirmTitle": "L-apparat ġie konness!",
-    "deviceConfirmBody": "Ikkonferma l-apparat issa bil-prova EUDI tiegħek — waslet b’mod sigur mat-tqabbid, tappja waħda biżżejjed. Biss wara dan, dan l-apparat jista’ jwettaq azzjonijiet importanti (eż. tneħħija ta’ apparati).",
-    "deviceConfirmBtn": "Ikkonferma b’EUDI",
-    "deviceConfirmLater": "Ikkonferma aktar tard",
-    "deviceConfirmFailed": "Il-konferma ma rnexxietx bħalissa — tista’ tagħmilha aktar tard fl-Issettjar. L-app se terġa’ tibda issa."
+    "deviceAddError": "Dan ma rnexxiex. Jekk jogħġbok erġa’ pprova — iż-żewġ apparati jridu jkunu onlajn."
   },
   "dashboard": {
     "calendar": "Jum",
@@ -2402,8 +2397,6 @@
     "childLinkDetected": "Kodiċi tal-Kustodju identifikat",
     "childLinkConfirmButton": "Orbot",
     "childLinkSelf": "Ma tistax torbot lilek innifsek mal-kont tiegħek stess.",
-    "childLinkDone": "Marbut mal-kustodju",
-    "childLinkDoneDesc": "Il-kont tiegħek issa huwa ssettjat bħala kont ta’ tifel/tifla.",
     "childLinkNetworkError": "Is-server bħalissa mhux aċċessibbli. Ir-rabta ma nħolqotx — jekk jogħġbok erġa’ pprova aktar tard.",
     "childLinkErrMaxParents": "Dan il-kont ta’ tifel/tifla diġà għandu żewġ kustodji. Ma tistax iżżid rabta oħra.",
     "childLinkErrGeneric": "Ir-rabta ma rnexxietx (żball {{status}}). Jekk jogħġbok erġa’ pprova.",
@@ -3693,7 +3686,6 @@
     "deleteTransferNo": "Le, ħassar definittivament",
     "deleteFinalConfirm": "Ħassar definittivament",
     "fullAccess": "Aċċess sħiħ",
-    "fullAccessHint": "Il-Fundatur u l-Admin dejjem għandhom aċċess sħiħ — mhux konfigurabbli.",
     "founderHint": "Kollox, inkluż it-tħassir tal-ispazju u t-trasferiment tad-drittijiet tal-fundatur.",
     "adminHint": "Kollox bħal fundatur, ĦLIEF it-tħassir tal-ispazju u t-trasferiment tad-drittijiet tal-fundatur.",
     "guestReadOnly": "Qari biss",
@@ -4019,7 +4011,8 @@
     "schoolHolidayTypeLabel": "Tip",
     "schoolHolidayType_holiday": "Vaganzi",
     "schoolHolidayType_closure": "Jum ta’ għeluq",
-    "schoolHolidayType_teacher_day": "Jum pedagoġiku"
+    "schoolHolidayType_teacher_day": "Jum pedagoġiku",
+    "fullAccessHint": "Il-Fundatur u l-Admin dejjem għandhom aċċess sħiħ — mhux konfigurabbli."
   },
   "childProfile": {
     "title": "Profili tat-Tfal"

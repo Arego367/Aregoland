@@ -61,11 +61,6 @@ export function updateScheduleConfig(
   }
 }
 
-export function deleteScheduleConfig(id: string): void {
-  const all = loadScheduleConfigs().filter((c) => c.id !== id);
-  saveScheduleConfigs(all);
-}
-
 export function getConfigByChild(
   childId: string,
   spaceId: string,

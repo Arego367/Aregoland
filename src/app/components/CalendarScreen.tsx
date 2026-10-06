@@ -3548,9 +3548,9 @@ export default function CalendarScreen({
                 53 px („Fr, 5. Mai") bis 74 px („Mo, 25. Sept.") — die Leiste ist
                 an manchen Tagen des Jahres 21 px breiter als an anderen, ohne
                 dass sich hier etwas ändert.
-            `tests/seitenrand.spec.ts` misst deshalb in der gebündelten Schrift
-            und rechnet den breitesten Tag des Jahres mit. Es nagelt die Schwelle
-            fest: wer der Leiste noch etwas hinzufügt, schiebt sie nach oben und
+            Die Spec dazu (im Schnitt 2870a69d gelöscht) maß deshalb in der
+            gebündelten Schrift und rechnete den breitesten Tag des Jahres mit.
+            Die Schwelle bleibt trotzdem fest: wer der Leiste noch etwas hinzufügt, schiebt sie nach oben und
             wird rot. */}
         <div className="flex items-center gap-0.5">
         {/* Flache Pille, Datum in gleicher Typo wie die Pfeile daneben. Die
@@ -5076,7 +5076,7 @@ function SectionPill({
 
 // ── Event Form Modal ─────────────────────────────────────────────────────────
 
-// Exportiert wie `TimeBlockEditor`, damit `tests/event-duration.spec.ts` das
+// Exportiert wie `TimeBlockEditor`, damit ein Test (`tests/event-duration.mount.ts`) das
 // Formular allein mounten kann — die Verdrahtung Dauer-Feld ↔ „Bis"-Zeit sieht
 // man nur am gerenderten Formular, nicht am Code.
 export function EventFormModal({
@@ -6255,7 +6255,7 @@ export function EventFormModal({
 
 // ── Event Detail Modal ───────────────────────────────────────────────────────
 
-/** Exportiert für `tests/event-span-detail.spec.ts` — wie `EventFormModal`. */
+/** Exportiert für Tests, wie `EventFormModal` (die Spec dazu fiel im Schnitt 2870a69d). */
 /**
  * 2076 (0.1.68): the card of a cancelled appointment whose cancellation is not
  * over there yet — title (struck through), time and ONE line. No invitee list:

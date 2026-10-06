@@ -65,12 +65,7 @@
     "deviceQrAlt": "Selle seadme QR-kood lisamiseks su kontole",
     "deviceWaiting": "Ootan su teist seadet … Niipea kui see koodi skaneerib, jätkub siin automaatselt.",
     "deviceJoining": "Ühendan seda seadet su kontoga …",
-    "deviceAddError": "See ei õnnestunud. Palun proovi uuesti — mõlemad seadmed peavad olema võrgus.",
-    "deviceConfirmTitle": "Seade ühendatud!",
-    "deviceConfirmBody": "Kinnita seade nüüd oma EUDI tõendiga — see tuli sidumisel turvaliselt kaasa, piisab ühest puudutusest. Alles seejärel saab see seade teha olulisi toiminguid (nt seadmeid eemaldada).",
-    "deviceConfirmBtn": "Kinnita EUDI-ga",
-    "deviceConfirmLater": "Kinnita hiljem",
-    "deviceConfirmFailed": "Kinnitamine ei õnnestunud praegu — saad selle hiljem seadetes järele teha. Rakendus käivitub nüüd uuesti."
+    "deviceAddError": "See ei õnnestunud. Palun proovi uuesti — mõlemad seadmed peavad olema võrgus."
   },
   "dashboard": {
     "calendar": "Päev",
@@ -2400,8 +2395,6 @@
     "childLinkDetected": "Lapse sidumine tuvastatud",
     "childLinkConfirmButton": "Seo",
     "childLinkSelf": "Sa ei saa siduda ennast oma enda kontoga.",
-    "childLinkDone": "Eestkostjaga seotud",
-    "childLinkDoneDesc": "Sinu konto on nüüd seadistatud lapse kontona.",
     "childLinkNetworkError": "Server pole hetkel kättesaadav. Seost ei loodud — palun proovi hiljem uuesti.",
     "childLinkErrMaxParents": "Sellel lapse kontol on juba kaks eestkostjat. Täiendav seostamine pole võimalik.",
     "childLinkErrGeneric": "Seostamine ei õnnestunud (viga {{status}}). Palun proovi uuesti.",
@@ -3691,7 +3684,6 @@
     "deleteTransferNo": "Ei, kustuta lõplikult",
     "deleteFinalConfirm": "Kustuta lõplikult",
     "fullAccess": "Täielik ligipääs",
-    "fullAccessHint": "Asutajal ja adminil on alati täielik ligipääs — seda ei saa muuta.",
     "founderHint": "Kõik, kaasa arvatud maja kustutamine ja asutajaõiguste üleandmine.",
     "adminHint": "Kõik nagu asutajal, VÄLJA ARVATUD maja kustutamine ja asutajaõiguste üleandmine.",
     "guestReadOnly": "Ainult lugemine",
@@ -4017,7 +4009,8 @@
     "schoolHolidayTypeLabel": "Tüüp",
     "schoolHolidayType_holiday": "Vaheaeg",
     "schoolHolidayType_closure": "Sulgemispäev",
-    "schoolHolidayType_teacher_day": "Pedagoogiline päev"
+    "schoolHolidayType_teacher_day": "Pedagoogiline päev",
+    "fullAccessHint": "Asutajal ja adminil on alati täielik ligipääs — seda ei saa muuta."
   },
   "childProfile": {
     "title": "Laste profiilid"

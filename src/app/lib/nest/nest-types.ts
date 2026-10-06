@@ -42,12 +42,6 @@ export const NEST_AREAS: readonly NestArea[] = [
  */
 export type NestPlacement = "all" | "only-this" | "not-this";
 
-export const NEST_PLACEMENTS: readonly NestPlacement[] = [
-  "all",
-  "only-this",
-  "not-this",
-] as const;
-
 /** Standard ist „Alle Geräte" — neue Geräte spiegeln + halten überall. */
 export const DEFAULT_NEST_PLACEMENT: NestPlacement = "all";
 

@@ -766,13 +766,6 @@ export function hasNativeHardwareKeyApi(): boolean {
   return tauriShellInfo?.hardwareKeystore === true;
 }
 
-/** Prüft ob unter dem Alias bereits ein Hardware-Schlüssel angelegt ist. */
-export async function nativeHasHardwareKey(alias: string): Promise<boolean> {
-  if (!tauriShellInfo) return false;
-  try { return await invokeNativePlugin<boolean>('has_hardware_key', { alias }); }
-  catch { return false; }
-}
-
 /**
  * Entfernt den Hardware-Schlüssel-Eintrag (z.B. nach fehlgeschlagener Anmeldung).
  * Best-effort-Aufräumen — auf Tauri-Android fire-and-forget (invoke ist async).

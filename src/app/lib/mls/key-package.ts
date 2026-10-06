@@ -14,7 +14,7 @@
 // am Pool-Abschnitt.
 
 import { loadMls } from './index';
-import { bytesToBase64, base64ToBytes } from './group-store';
+import { bytesToBase64 } from './group-store';
 import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /** Wie viele KeyPackages das Gerät auf einmal erzeugt (lokaler Vorrat). */
@@ -73,19 +73,6 @@ export async function generateKeyPackageBatch(
     });
   }
   return out;
-}
-
-export function decodePrivatePackage(encodedPrivate: string): {
-  initPrivateKey: Uint8Array;
-  hpkePrivateKey: Uint8Array;
-  signaturePrivateKey: Uint8Array;
-} {
-  const desc = JSON.parse(atob(encodedPrivate)) as PrivateKeyPackageDescriptor;
-  return {
-    initPrivateKey: base64ToBytes(desc.initPrivateKey),
-    hpkePrivateKey: base64ToBytes(desc.hpkePrivateKey),
-    signaturePrivateKey: base64ToBytes(desc.signaturePrivateKey),
-  };
 }
 
 // ── Lokale Speicherung der PrivateKeyPackages ────────────────────────────────

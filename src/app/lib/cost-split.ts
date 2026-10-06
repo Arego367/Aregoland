@@ -478,6 +478,11 @@ function mergeById<T extends { id: string; groupId: string; updatedAt: string }>
   return false;
 }
 
+/** Is `senderDeviceId` the device `deviceId` itself or proven to be on its account? */
+function isSameActor(deviceId: string, senderDeviceId: string): boolean {
+  return !!deviceId && (deviceId === senderDeviceId || isSenderAccountProven(deviceId, senderDeviceId));
+}
+
 /**
  * 1758l: DOES THIS DEVICE ALREADY HOLD THE STATE THE PACKET CARRIES — or a newer
  * one? The receipt question for a packet `apply…` did not change: a duplicate or

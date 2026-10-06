@@ -65,12 +65,7 @@
     "deviceQrAlt": "Ennek az eszköznek a QR-kódja a fiókodhoz való hozzáadáshoz",
     "deviceWaiting": "Várakozás a másik eszközödre … Amint beolvasta a kódot, itt automatikusan folytatódik.",
     "deviceJoining": "Az eszköz összekapcsolása a fiókoddal …",
-    "deviceAddError": "Ez nem sikerült. Kérjük, próbáld meg még egyszer — mindkét eszköznek online kell lennie.",
-    "deviceConfirmTitle": "Eszköz összekapcsolva!",
-    "deviceConfirmBody": "Erősítsd meg most az eszközt az EUDI-igazolásoddal — az a párosításkor biztonságosan átkerült, egy koppintás elég. Csak ezután tud ez az eszköz fontos műveleteket végrehajtani (pl. eszközök eltávolítása).",
-    "deviceConfirmBtn": "Megerősítés az EUDI-igazolással",
-    "deviceConfirmLater": "Megerősítés később",
-    "deviceConfirmFailed": "A megerősítés most nem sikerült — később a beállításokban pótolhatod. Az alkalmazás most újraindul."
+    "deviceAddError": "Ez nem sikerült. Kérjük, próbáld meg még egyszer — mindkét eszköznek online kell lennie."
   },
   "dashboard": {
     "calendar": "Nap",
@@ -2402,8 +2397,6 @@
     "childLinkDetected": "Gondviselői kód észlelve",
     "childLinkConfirmButton": "Összekapcsolás",
     "childLinkSelf": "Nem kapcsolhatod össze magadat a saját fiókoddal.",
-    "childLinkDone": "Összekapcsolva a gondviselővel",
-    "childLinkDoneDesc": "A fiókod mostantól gyermekfiókként van beállítva.",
     "childLinkNetworkError": "A szerver jelenleg nem érhető el. Az összekapcsolás nem jött létre — kérjük, próbáld meg később újra.",
     "childLinkErrMaxParents": "Ennek a gyermekfióknak már két gondviselője van. További összekapcsolás nem lehetséges.",
     "childLinkErrGeneric": "Az összekapcsolás nem sikerült (hiba: {{status}}). Kérjük, próbáld meg még egyszer.",
@@ -3693,7 +3686,6 @@
     "deleteTransferNo": "Nem, végleges törlés",
     "deleteFinalConfirm": "Véglegesen törlés",
     "fullAccess": "Teljes hozzáférés",
-    "fullAccessHint": "Az Alapító és az Admin mindig teljes hozzáféréssel rendelkezik — nem konfigurálható.",
     "founderHint": "Minden, beleértve a tér törlését és az alapítói jogok átruházását.",
     "adminHint": "Minden, amit az alapító tehet, KIVÉVE a tér törlését és az alapítói jogok átruházását.",
     "guestReadOnly": "Csak olvasás",
@@ -4019,7 +4011,8 @@
     "schoolHolidayTypeLabel": "Típus",
     "schoolHolidayType_holiday": "Szünet",
     "schoolHolidayType_closure": "Zárva tartási nap",
-    "schoolHolidayType_teacher_day": "Pedagógiai nap"
+    "schoolHolidayType_teacher_day": "Pedagógiai nap",
+    "fullAccessHint": "Az Alapító és az Admin mindig teljes hozzáféréssel rendelkezik — nem konfigurálható."
   },
   "childProfile": {
     "title": "Gyermekprofilok"

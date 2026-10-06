@@ -52,6 +52,9 @@ const {
   applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer,
   addPocketMoneyCorrection, loadPocketMoneyRows,
 } = await import("../src/app/lib/pocket-money.ts");
+// 2912x: „heute" ist der LOKALE Kalendertag (wie im Code) — der UTC-Tag wich
+// zwischen Mitternacht und 01:00/02:00 ab, und der Test wurde dann rot.
+const { todayLocal } = await import("../src/app/lib/calendar-grid.ts");
 
 let failures = 0;
 function check(name, cond) {
@@ -93,7 +96,7 @@ check("zwei Geräte errechnen dieselben Ids", JSON.stringify(idsA) === JSON.stri
 
 // 3) Einstellung: Zäsur + LWW
 const saved = setPocketMoneyConfig({ childId: CHILD, amountCents: 300, rhythm: "weekly", weekday: 2, active: true, configuredBy: "AC-V" });
-check("Speichern erzwingt die Zäsur (startDate = heute)", saved !== null && saved.startDate === new Date().toISOString().slice(0, 10));
+check("Speichern erzwingt die Zäsur (startDate = heute)", saved !== null && saved.startDate === todayLocal());
 check("ältere Fern-Einstellung wird verworfen (LWW)", applyIncomingPocketMoneyConfig(weeklyCfg) === false);
 const newer = { ...weeklyCfg, amountCents: 400, updatedAt: new Date(Date.now() + 60_000).toISOString() };
 check("neuere Fern-Einstellung gewinnt (LWW)", applyIncomingPocketMoneyConfig(newer) === true && getPocketMoneyConfig(CHILD).amountCents === 400);
@@ -288,7 +291,7 @@ localStorage.setItem("aregoland_pocket_money_config", "{}");
 localStorage.removeItem("aregoland_linked_children");
 const EMMA = "AC-EMMA-1889";
 const plusDays = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
-const tag = new Date().toISOString().slice(0, 10);
+const tag = todayLocal();
 const wd = new Date(tag + "T00:00:00Z").getUTCDay();
 /** Ein zweites Gerät: nur die übergebene Einstellung, leeres Buch. Stellt danach wieder her. */
 function aufAnderemGeraet(config, fn) {

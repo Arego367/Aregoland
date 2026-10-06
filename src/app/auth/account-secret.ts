@@ -61,6 +61,7 @@
  */
 
 import { writeLocal, localKey } from "@/app/lib/local-store";
+import { repeatAfterActiveCloudRun } from "@/app/lib/cloud-backup-state";
 const ACCOUNT_SECRET_KEY = localKey("aregoland_account_secret", {
   stays: "secret",
   why: "Das Konto-Geheimnis kommt nur über die Geräte-Kopplung oder den Rotations-Handschlag aufs Gerät, nie über den Abgleich.",
@@ -171,6 +172,10 @@ function dropCloudBackupStateForNewSecret(): void {
   try { localStorage.removeItem(CLOUD_UPLOAD_STATE_KEY); } catch { /* Speicher gesperrt */ }
   try { localStorage.removeItem(CLOUD_BINARY_STATE_KEY); } catch { /* Speicher gesperrt */ }
   writeLocal(BINARY_REKEY_DONE_KEY, "1");
+  // 2912w: a backup run in flight holds its own copy of both states and writes it
+  // back whole at its end — that would bring the old-key entries back. Drop again
+  // once the run is over.
+  repeatAfterActiveCloudRun(dropCloudBackupStateForNewSecret);
 }
 
 /**

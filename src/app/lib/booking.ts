@@ -9,6 +9,7 @@ import type {
   BookingRequest,
   SlotStatus,
 } from "@/app/types";
+import { toDateStr } from "@/app/lib/calendar-grid";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 
 const TEMPLATES_KEY = localKey("aregoland_booking_templates", {
@@ -192,7 +193,7 @@ export function purgeExpiredTemplates(retentionDays = 30): number {
   const all = loadTemplates();
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - retentionDays);
-  const cutoffStr = cutoff.toISOString().slice(0, 10);
+  const cutoffStr = toDateStr(cutoff);
 
   const kept = all.filter((t) => t.date >= cutoffStr);
   const removed = all.length - kept.length;

@@ -26,6 +26,7 @@
  * bebucht ein fremdes Budget) UND Mitglied der Gruppe ist.
  */
 import { announceCirclePending, noteCircleParked, stampReceipt } from "@/app/lib/circle-receipts";
+import { todayLocal } from "@/app/lib/calendar-grid";
 import { circleSending } from "@/app/lib/sending-ledger";
 import type { AckId } from "@/app/lib/delivery-pipeline";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";

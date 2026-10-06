@@ -81,7 +81,6 @@ export const LINK_SAFETY_SOURCES: readonly LinkSafetySource[] = [
  * wachsen. Nach dem Laden zeigt die Einstellung die ECHTEN Werte des Geräts.
  */
 export const LINK_SAFETY_ESTIMATED_TRANSFER_BYTES = 4 * 1024 * 1024;
-export const LINK_SAFETY_ESTIMATED_STORED_BYTES = 4.5 * 1024 * 1024;
 
 /** Feuert nach jeder Änderung am Listen-Bestand (geladen, aufgefrischt, gelöscht). */
 export const LINK_SAFETY_LISTS_EVENT = "aregoland-link-safety-lists-changed";

@@ -6,7 +6,7 @@
  * halten oder nicht, an wen weiterschieben, ob nach dem Schieben lokal löschen.
  *
  * BEWUSST OHNE Seiteneffekte und OHNE Import von `device-sync`/localStorage —
- * damit das Modell eigenständig (Node) testbar ist (`tests/nest-distribution.smoke.mjs`).
+ * damit das Modell eigenständig (Node) testbar ist (der Smoke dazu fiel im Schnitt 2870a69d).
  * Den abgeglichenen Zustand reicht der Aufrufer als {@link NestPlacementMap} herein
  * (Quelle: `nest-placement-sync.ts`).
  *
@@ -72,25 +72,6 @@ export function pushTargets(
   knownDeviceIds: readonly string[],
 ): string[] {
   return holderDeviceIds(map, area, knownDeviceIds).filter((id) => id !== ownDeviceId);
-}
-
-/**
- * Sicher-Status eines Bereichs (klein, kein Lärm — siehe Deckblatt 577): auf wie
- * vielen Geräten die Daten dauerhaft liegen (= Halter-Geräte). `anyHolder` ist die
- * Sicherheits-Schwelle: liegt kein einziges Gerät auf `all`, ist nichts dauerhaft
- * gesichert (z.B. alle auf `only-this`/`not-this`) — die UI warnt dann.
- *
- * Hinweis: Die „M Wolken"-Zahl und das grüne „im Gleichstand" (alle Halter haben
- * den aktuellen Stand wirklich bekommen) sind Laufzeit-/Wolke-Wissen und kommen in
- * Schritt B (UI) bzw. dem Byte-Transport dazu — hier nur die Halter-Zahl aus der Wahl.
- */
-export function areaSafety(
-  map: NestPlacementMap,
-  area: NestArea,
-  knownDeviceIds: readonly string[],
-): { holderCount: number; anyHolder: boolean } {
-  const holders = holderDeviceIds(map, area, knownDeviceIds);
-  return { holderCount: holders.length, anyHolder: holders.length > 0 };
 }
 
 /**

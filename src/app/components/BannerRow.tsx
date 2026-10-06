@@ -48,11 +48,10 @@ import { writeBannerRowBottom } from "@/app/lib/banner-row-inset";
  * jede Fläche, die fest am Fenster hängt (`inset-visible`, die Dialoge, der
  * Anruf-Streifen, die Meldungen) — sonst läge sie über den Bannern.
  *
- * Gemessen in `tests/banner-row-count.spec.ts` (jeder stehende Zustand ist
- * auffindbar, bei einem, zwei und ALLEN — die Zahl liest der Test aus
- * {@link BANNER_ORDER}, seit dort ein siebter dazukam und eine feste 6 einen
- * ausgelassen hätte, ohne rot zu werden —, an drei Fenstergrößen),
- * `tests/banner-row-reflow.spec.ts` und `tests/listen-notice-views.spec.ts`.
+ * Gemessen war das in drei Specs (jeder stehende Zustand auffindbar, bei
+ * einem, zwei und ALLEN, die Zahl aus {@link BANNER_ORDER} gelesen, an drei
+ * Fenstergrößen; dazu Umbruch und Hinweis-Ansichten). Der Schnitt 2870a69d
+ * hat alle drei gelöscht; kein Lauf hält das mehr.
  */
 
 /**

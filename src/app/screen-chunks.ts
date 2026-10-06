@@ -26,6 +26,7 @@ import { isAppLockActive } from '@/app/auth/app-lock';
 import { notificationStartState } from '@/app/lib/notification-start';
 import { readSpot } from '@/app/lib/ui-restore';
 import { isScreenFskBlocked } from '@/app/lib/fsk-catalog';
+import { mayReloadForMissingChunk } from '@/app/lib/chunk-reload-guard';
 
 export const SCREEN_CHUNKS = {
   calendar: () => import('@/app/components/CalendarScreen'),
@@ -53,48 +54,10 @@ const START_SCREEN_ALIASES: Record<string, string> = {
   people: 'menschen', contacts: 'menschen', calls: 'menschen', connect: 'discover',
 };
 
-declare const __BUILD_COMMIT__: string;
-
-/** Merker, dass wegen eines fehlenden Stücks schon einmal neu geladen wurde. */
-const RELOAD_MARKER = 'aregoland_chunk_reload';
-
-const buildCommit = (): string =>
-  typeof __BUILD_COMMIT__ === 'string' ? __BUILD_COMMIT__ : 'unknown';
-
-/**
- * Darf wegen eines nicht ladbaren Stücks einmal neu geladen werden?
- *
- * Der Fall, um den es geht: Nach einem Update liegen auf dem Server nur noch
- * die NEUEN Dateinamen — die alten sind weg und antworten mit 404 (am Server
- * nachgemessen). Eine Seite, die noch vom alten Stand läuft, kennt aber nur die
- * alten Namen. Ein frischer Start holt die neue `index.html` und damit die
- * neuen Namen; danach lädt der Bildschirm ganz normal.
- *
- * Zwei Bremsen gegen eine Neulade-Schleife:
- *  - Nur mit Netz. Ohne Netz brächte ein Neustart nichts, er nähme dem Nutzer
- *    nur die laufende Sitzung.
- *  - Höchstens einmal pro Bau-Stand. Der Merker trägt den Bau-Stand, unter dem
- *    er gesetzt wurde: der alte Stand lädt einmal neu, und schlägt es im neuen
- *    Stand wieder fehl, bekommt der auch genau einen Versuch. Danach ist Schluss
- *    und der Nutzer sieht eine Erklärung statt einer blinkenden Seite.
- */
-function darfNeuLaden(): boolean {
-  try {
-    if (navigator.onLine === false) return false;
-    if (sessionStorage.getItem(RELOAD_MARKER) === buildCommit()) return false;
-    sessionStorage.setItem(RELOAD_MARKER, buildCommit());
-    return true;
-  } catch {
-    // Kein Sitzungs-Speicher — dann lieber gar nicht neu laden, als es ohne
-    // Bremse zu tun.
-    return false;
-  }
-}
-
 /**
  * Umhüllt einen Lade-Aufruf für `lazy()` und fängt den einen Fall ab, in dem
  * das Aufteilen sonst zum Fehler wird: Das Stück ist auf dem Server nicht mehr
- * da, weil inzwischen ein Update ausgeliefert wurde (siehe `darfNeuLaden`).
+ * da, weil inzwischen ein Update ausgeliefert wurde (siehe `mayReloadForMissingChunk`).
  *
  * Greift die Selbstheilung, wird ein Versprechen zurückgegeben, das NIE
  * einlöst — der Bildschirm bleibt im Ladezustand, bis der Neustart greift.
@@ -107,7 +70,7 @@ function darfNeuLaden(): boolean {
  */
 export function withChunkRecovery<T>(load: () => Promise<T>): () => Promise<T> {
   return () => load().catch((err) => {
-    if (darfNeuLaden()) {
+    if (mayReloadForMissingChunk()) {
       location.reload();
       return new Promise<T>(() => { /* absichtlich offen — der Neustart kommt */ });
     }

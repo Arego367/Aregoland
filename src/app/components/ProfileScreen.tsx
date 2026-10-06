@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from "react";
+import { todayLocal } from "@/app/lib/calendar-grid";
 import { Camera, Copy, Check, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, AlertCircle, X, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock, Cake, Globe, Users, EyeOff, Ticket } from "lucide-react";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation, Trans } from "@/i18n/react";
@@ -363,7 +364,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
   const update = (patch: Partial<ProfileData>) => setProfile(prev => ({ ...prev, ...patch }));
 
   // Support #74: Geburtstag darf nicht in der Zukunft liegen.
-  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const todayIso = useMemo(() => todayLocal(), []);
   // Der Baustein kennt kein `max` (0.1.37) — ein getipptes Datum in der
   // Zukunft wird darum als Fehler AM Feld gemeldet, statt still zu fallen.
   const [birthdayError, setBirthdayError] = useState<string | null>(null);

@@ -42,6 +42,7 @@
  */
 
 import { generateGroupId } from "@/app/lib/menschen-group-members";
+import { todayLocal } from "@/app/lib/calendar-grid";
 import { MENSCHEN, type SichtId } from "./demo-menschen";
 import { writeLocal, writeLocalList } from "@/app/lib/local-store";
 import { META_KEY as GROUP_META_KEY, MEMBERS_KEY as GROUP_MEMBERS_KEY } from "@/app/lib/menschen-group-members";
@@ -106,9 +107,10 @@ const HARZ_OTHERS = ["Tobias Grabowski", "Lena Barth", "Deniz Kaya"] as const;
 // nennt die Termine bewusst als Wochentage — ein festes Datum machte die Demo
 // in vier Wochen zu einer Ansicht voller vergangener Termine.
 //
-// Gerechnet wird in UTC-Tagen, weil der Kreis genau so vergleicht
-// (`new Date().toISOString().slice(0, 10)`). Ein eigener, örtlicher Kalender
-// daneben liefe an der Tagesgrenze auseinander.
+// The anchor is the LOCAL day of today (`todayLocal`, the way the circle
+// compares since 2912x), written as 00:00 UTC of that date. From there the
+// demo counts whole UTC days: pure date arithmetic without a DST jump; `day()`
+// reads the date of such an anchor back.
 
 export const DAY_MS = 86_400_000;
 
@@ -119,14 +121,14 @@ export function nurEchte(
   return eintraege.filter((e): e is Record<string, unknown> => e !== null);
 }
 
-/** `YYYY-MM-DD` eines Zeitpunkts. */
+/** `YYYY-MM-DD` of an anchor (00:00 UTC of a date, see `todayStart`). */
 export function day(at: number): string {
   return new Date(at).toISOString().slice(0, 10);
 }
 
-/** Heute, 0 Uhr UTC. */
+/** Today's local date, as 00:00 UTC of that date. */
 export function todayStart(): number {
-  return Date.parse(`${day(Date.now())}T00:00:00.000Z`);
+  return Date.parse(`${todayLocal()}T00:00:00.000Z`);
 }
 
 /** Der nächste Wochentag (0 = So … 6 = Sa) ab heute, heute eingeschlossen. */

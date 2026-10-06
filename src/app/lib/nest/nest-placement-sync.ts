@@ -33,7 +33,7 @@ import {
   placementFor,
   nestGateAreaForPot,
 } from "@/app/lib/nest/nest-distribution";
-import { dropLocal, readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
 const PLACEMENTS_KEY = localKey("aregoland_nest_placements", { travels: "pot", pot: "nest_placement" });
 /** Topf-Name am gemeinsamen Daten-Verteiler. */
@@ -78,11 +78,6 @@ function ownDeviceId(): string | null {
 /** Die volle Karte aller bekannten Geräte-Wahlen. */
 export function getNestPlacements(): NestPlacementMap {
   return loadMap();
-}
-
-/** Der Wahl-Eintrag eines Geräts (oder undefined, wenn noch nichts angekündigt). */
-export function getDevicePlacement(deviceId: string): NestDevicePlacement | undefined {
-  return loadMap()[deviceId];
 }
 
 /** Die Wahl DIESES Geräts für einen Bereich (Standard `all`). */
@@ -154,11 +149,6 @@ export function announceSelf(): void {
   const rec = ensureSelf();
   if (!rec) return;
   syncUpsert(POT_NEST_PLACEMENT, rec);
-}
-
-/** Löscht die lokale Nest-Wahl — beim vollständigen Konto-Reset. */
-export function deleteNestPlacements(): void {
-  dropLocal(PLACEMENTS_KEY);
 }
 
 // ── Empfangsseite (fremde Einträge, LWW) ─────────────────────────────────────────

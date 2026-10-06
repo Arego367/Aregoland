@@ -5,15 +5,16 @@
  * Rückfall-Sprache im Speicher mehr. Vorher stand `fallbackLng: 'de'` dafür
  * gerade: fehlte einer Übersetzung ein Text, kam der deutsche. Das ist kein
  * Randfall — neue UI-Texte entstehen bewusst NUR auf Deutsch (die anderen 26
- * zieht der Wartungs-Loop nach), heute fehlen jeder Übersetzung rund 800 der
- * 5454 Texte. Ohne Ersatz stünde an all diesen Stellen der rohe Schlüsselname
+ * zieht der Wartungs-Loop nach), heute (Stand 2912) fehlen den meisten
+ * Übersetzungen etwa 2100 der rund 6400 Texte, gut ein Drittel (ro etwa 1500).
+ * Ohne Ersatz stünde an all diesen Stellen der rohe Schlüsselname
  * auf dem Schirm (`welcome.title`), und die Sprachausgabe läse ihn vor.
  *
  * Statt dafür ein zweites (deutsches) Bündel mitzuladen — das wäre genau der
  * Ballast, den wir loswerden wollen —, bekommt jede Sprachdatei ihre fehlenden
  * Texte beim BAUEN eingesetzt. Ergebnis: jedes Sprach-Bündel steht für sich
  * allein, und der Nutzer sieht dasselbe wie vorher (seine Sprache, mit
- * deutschem Rückstand). Bezahlt wird nur der Rückstand selbst (~15 %), nicht
+ * deutschem Rückstand). Bezahlt wird nur der Rückstand selbst, nicht
  * eine ganze zweite Sprache.
  *
  * Die Sprachdateien auf der Platte bleiben unberührt — gefüllt wird nur, was

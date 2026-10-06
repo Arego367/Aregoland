@@ -12,6 +12,8 @@
 import { RESTORE_FAILURE_TEXT, holdMirrorAside, restoreIdbIfWiped, restoreLocalStorageIfWiped } from "./app/lib/native/storage-mirror-boot";
 import { openDeviceVault } from "./app/lib/vault/local-vault";
 import { claimAppInstance } from "./app/lib/app-instance";
+import { mayReloadForMissingChunk } from "./app/lib/chunk-reload-guard";
+import { sayBootStuck } from "./app/lib/boot-stuck-notice";
 
 /**
  * Der Demo-Modus (Deckblatt 1703) hängt an derselben Stelle wie die Rückholung
@@ -29,7 +31,8 @@ import { claimAppInstance } from "./app/lib/app-instance";
  */
 const demoRequested = new URLSearchParams(window.location.search).has("demo");
 
-void (async () => {
+/** The start chain itself; the IIFE below catches whatever it throws. */
+async function runBoot(): Promise<void> {
   if (demoRequested) {
     const { startDemoMode } = await import("./demo/demo-boot");
     // Steht die Trennung vom echten Konto nicht, wird der App-Rumpf gar nicht
@@ -95,4 +98,24 @@ void (async () => {
     // dito — Fehler-Markierung (__aregolandIdbRestoreFailed) pausiert den Abzug.
   }
   await import("./main-app");
+}
+
+/**
+ * 2912: a failed step (typically `import("./main-app")` after a deploy, when
+ * the hashed piece is gone) must not leave the static splash up forever — the
+ * dead-man that would take it away lives in main-app itself. One reload under
+ * the same brake as the screen pieces (`chunk-reload-guard.ts`); after that the
+ * start screen says that the start did not finish, with a retry.
+ */
+void (async () => {
+  try {
+    await runBoot();
+  } catch (err) {
+    console.error("[boot] start failed", err);
+    if (mayReloadForMissingChunk()) {
+      window.location.reload();
+      return;
+    }
+    sayBootStuck();
+  }
 })();

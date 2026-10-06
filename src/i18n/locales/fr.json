@@ -65,12 +65,7 @@
     "deviceQrAlt": "Code QR de cet appareil pour l'ajouter à ton compte",
     "deviceWaiting": "En attente de ton autre appareil … Dès qu'il a scanné le code, ça continue ici automatiquement.",
     "deviceJoining": "Connexion de cet appareil à ton compte …",
-    "deviceAddError": "Ça n'a pas marché. Réessaie — les deux appareils doivent être en ligne.",
-    "deviceConfirmTitle": "Appareil connecté !",
-    "deviceConfirmBody": "Confirme maintenant l'appareil avec ta preuve EUDI — elle est arrivée en toute sécurité lors de l'association, un seul appui suffit. Ce n'est qu'après que cet appareil pourra exécuter des actions importantes (par ex. retirer des appareils).",
-    "deviceConfirmBtn": "Confirmer avec EUDI",
-    "deviceConfirmLater": "Confirmer plus tard",
-    "deviceConfirmFailed": "La confirmation n'a pas marché à l'instant — tu peux la rattraper plus tard dans les paramètres. L'application redémarre maintenant."
+    "deviceAddError": "Ça n'a pas marché. Réessaie — les deux appareils doivent être en ligne."
   },
   "dashboard": {
     "calendar": "Jour",
@@ -2402,8 +2397,6 @@
     "childLinkDetected": "Code tuteur détecté",
     "childLinkConfirmButton": "Associer",
     "childLinkSelf": "Tu ne peux pas t'associer à ton propre compte.",
-    "childLinkDone": "Associé au tuteur",
-    "childLinkDoneDesc": "Ton compte est maintenant configuré comme compte enfant.",
     "childLinkNetworkError": "Le serveur est injoignable pour le moment. L'association n'a pas été créée — réessaie plus tard.",
     "childLinkErrMaxParents": "Ce compte enfant a déjà deux tuteurs. Une association supplémentaire n'est pas possible.",
     "childLinkErrGeneric": "L'association n'a pas marché (erreur {{status}}). Réessaie.",
@@ -3693,7 +3686,6 @@
     "deleteTransferNo": "Non, supprimer définitivement",
     "deleteFinalConfirm": "Supprimer définitivement",
     "fullAccess": "Accès complet",
-    "fullAccessHint": "Le fondateur et l'admin ont toujours un accès complet — non configurable.",
     "founderHint": "Tout, y compris supprimer l'espace et transférer les droits de fondateur.",
     "adminHint": "Tout comme le fondateur, SAUF supprimer l'espace et transférer les droits de fondateur.",
     "guestReadOnly": "Lecture seule",
@@ -4019,7 +4011,8 @@
     "schoolHolidayTypeLabel": "Type",
     "schoolHolidayType_holiday": "Vacances",
     "schoolHolidayType_closure": "Fermeture",
-    "schoolHolidayType_teacher_day": "Journée pédagogique"
+    "schoolHolidayType_teacher_day": "Journée pédagogique",
+    "fullAccessHint": "Le fondateur et l'admin ont toujours un accès complet — non configurable."
   },
   "childProfile": {
     "title": "Profils enfants"

@@ -65,12 +65,7 @@
     "deviceQrAlt": "Tämän laitteen QR-koodi tiliisi lisäämistä varten",
     "deviceWaiting": "Odotetaan toista laitettasi … Heti kun koodi on skannattu, tästä jatketaan automaattisesti.",
     "deviceJoining": "Yhdistetään tätä laitetta tiliisi …",
-    "deviceAddError": "Se ei onnistunut. Yritä uudelleen — molempien laitteiden täytyy olla verkossa.",
-    "deviceConfirmTitle": "Laite yhdistetty!",
-    "deviceConfirmBody": "Vahvista laite nyt EUDI-todisteellasi — se on tullut turvallisesti mukana parinmuodostuksessa, yksi napautus riittää. Vasta sen jälkeen tämä laite voi tehdä tärkeitä toimintoja (esim. poistaa laitteita).",
-    "deviceConfirmBtn": "Vahvista EUDI:lla",
-    "deviceConfirmLater": "Vahvista myöhemmin",
-    "deviceConfirmFailed": "Vahvistaminen ei juuri nyt onnistunut — voit tehdä sen myöhemmin asetuksista. Sovellus käynnistyy nyt uudelleen."
+    "deviceAddError": "Se ei onnistunut. Yritä uudelleen — molempien laitteiden täytyy olla verkossa."
   },
   "dashboard": {
     "calendar": "Päivä",
@@ -2402,8 +2397,6 @@
     "childLinkDetected": "Huoltajan koodi havaittu",
     "childLinkConfirmButton": "Yhdistä",
     "childLinkSelf": "Et voi yhdistää itseäsi omaan tiliisi.",
-    "childLinkDone": "Yhdistetty huoltajaan",
-    "childLinkDoneDesc": "Tilisi on nyt asetettu lapsitiliksi.",
     "childLinkNetworkError": "Palvelin ei ole juuri nyt tavoitettavissa. Yhteyttä ei luotu — yritä myöhemmin uudelleen.",
     "childLinkErrMaxParents": "Tällä lapsitilillä on jo kaksi huoltajaa. Toinen yhteys ei ole mahdollinen.",
     "childLinkErrGeneric": "Yhteyden luonti ei onnistunut (virhe {{status}}). Yritä uudelleen.",
@@ -3693,7 +3686,6 @@
     "deleteTransferNo": "Ei, poista lopullisesti",
     "deleteFinalConfirm": "Poista lopullisesti",
     "fullAccess": "Täysi pääsy",
-    "fullAccessHint": "Perustajalla ja ylläpitäjällä on aina täysi pääsy — ei muokattavissa.",
     "founderHint": "Kaikki, mukaan lukien tilan poistaminen ja perustajan oikeuksien siirtäminen.",
     "adminHint": "Kaikki kuten perustajalla, PAITSI tilan poistaminen ja perustajan oikeuksien siirtäminen.",
     "guestReadOnly": "Vain luku",
@@ -4019,7 +4011,8 @@
     "schoolHolidayTypeLabel": "Tyyppi",
     "schoolHolidayType_holiday": "Loma",
     "schoolHolidayType_closure": "Sulkupäivä",
-    "schoolHolidayType_teacher_day": "Pedagoginen päivä"
+    "schoolHolidayType_teacher_day": "Pedagoginen päivä",
+    "fullAccessHint": "Perustajalla ja ylläpitäjällä on aina täysi pääsy — ei muokattavissa."
   },
   "childProfile": {
     "title": "Lasten profiilit"

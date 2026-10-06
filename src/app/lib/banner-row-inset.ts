@@ -22,9 +22,9 @@
  * under the lock's still layer (`LockShield`, S16) — their buttons could not be
  * pressed there anyway.
  *
- * `tests/listen-notice-cover.smoke.mjs` holds every fixed surface in the source to
- * one of these forms; `tests/listen-notice-views.spec.ts` and
- * `tests/banner-row-reflow.spec.ts` measure them in the running app.
+ * A smoke held every fixed surface in the source to one of these forms and two
+ * specs measured them in the running app; the cut 2870a69d deleted all three,
+ * so nothing checks it any more.
  */
 
 /** Name of the CSS variable. Whoever reads it finds it here — not by guessing. */

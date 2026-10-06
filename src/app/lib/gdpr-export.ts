@@ -10,16 +10,19 @@
  */
 import { proofHeaders } from "@/app/lib/proof-headers";
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
+import { todayLocal } from "@/app/lib/calendar-grid";
 import { signData } from "@/app/auth/crypto";
 import {
   getChatMedia,
   putChatMedia,
   hasChatMedia,
   chatMediaKindOf,
-  type ChatMedia,
   type ChatMediaKind,
   type ChatMediaOrigin,
 } from "@/app/lib/chat-media";
+import { getMomentMedia } from "@/app/lib/moment-media";
+import { readAllArchivedMoments } from "@/app/lib/moment-archive";
+import { getDiaryMedia } from "@/app/lib/diary-media";
 import { ZipWriter } from "@/app/lib/zip-writer";
 import { looksLikeZip, listZipEntries, readStoredEntry, type ZipEntry } from "@/app/lib/zip-reader";
 import { appStateLabel } from "@/app/lib/app-state";
@@ -179,7 +182,8 @@ const EXPORT_KEYS: { category: string; keys: string[]; prefix?: string }[] = [
   {
     // 1726: Tagebuch — Einträge (Text, Stimmung, Datum) und die eigenen
     // täglichen Fragen. Die Fotos und Sprachnotizen dazu liegen in der
-    // Medien-Datenbank und sind ein eigener Weg; hier steht der Text.
+    // Medien-Datenbank; 2912w: sie gehen über `collectOtherMediaRefs` in den
+    // Ordner `medien/`, hier steht der Text.
     category: "tagebuch",
     keys: ["aregoland_diary_entries", "aregoland_diary_settings"],
   },
@@ -408,8 +412,8 @@ const PROVIDER_EXPORT_ALLOWLIST = [
  *     Quelltext kennt, ist für den Menschen dasselbe wie ein stilles Weglassen,
  *     und genau das ist bei einer Auskunft der schlimmere Fehler (dieselbe Linie
  *     wie `fehlende-daten.txt` und `fehlende-medien.txt`).
- *  3. Sie ist die zweite Hälfte der WACHE: `tests/gdpr-export-scope.smoke.mjs`
- *     verlangt, dass jeder Schlüssel, den dieses Gerät sichert
+ *  3. Sie ist die zweite Hälfte der WACHE: ein Smoke (im Schnitt 2870a69d
+ *     gelöscht) verlangte, dass jeder Schlüssel, den dieses Gerät sichert
  *     (`backedUpStorageKeys()` in `cloud-backup-engine.ts` — die Kategorien UND
  *     die Konto-Anker), entweder in {@link EXPORT_KEYS} steht ODER hier mit
  *     `scope: "key"` und Grund. Wer einen Schlüssel zur Sicherung hinzufügt und
@@ -532,20 +536,6 @@ function sanitizeExport(categories: ExportCategory[]): ExportCategory[] {
 }
 
 /**
- * Die localStorage-Schlüssel, die die Auskunft ausdrücklich einsammelt (ohne die
- * Präfix-Sammlung). Für die Wache in `tests/gdpr-export-scope.smoke.mjs` — eine
- * zweite, handgeschriebene Liste wäre beim nächsten neuen Schlüssel falsch.
- */
-export function gdprExportedKeys(): string[] {
-  return EXPORT_KEYS.flatMap((e) => e.keys);
-}
-
-/** Die Präfixe, unter denen die Auskunft zusätzlich alles einsammelt. */
-export function gdprExportedPrefixes(): string[] {
-  return EXPORT_KEYS.flatMap((e) => (e.prefix ? [e.prefix] : []));
-}
-
-/**
  * Warum eine Kategorie fehlt. Nur Gründe, bei denen wirklich etwas fehlt —
  * „der Server gibt dazu bewusst nichts heraus" ist keine Lücke, sondern die
  * richtige Antwort.
@@ -648,7 +638,9 @@ export async function fetchServerAccountData(identity: UserIdentity): Promise<Gd
     });
     if (!resp.ok) return { data: null, gap: { category, reason: "server_error", status: resp.status } };
     const data = await resp.json();
-    return { data: data?.export ?? null, gap: null };
+    // 2912w: this category exists for every account — an answer without it is a gap.
+    if (!data?.export) return { data: null, gap: { category, reason: "server_error", status: resp.status } };
+    return { data: data.export, gap: null };
   } catch {
     return { data: null, gap: { category, reason: "unreachable" } };
   }
@@ -666,12 +658,31 @@ export async function fetchServerAccountData(identity: UserIdentity): Promise<Gd
  * Export bleibt vollständig erhalten. Was trotz Identität nicht zu holen war,
  * steht danach in `gaps` und im Archiv in `fehlende-daten.txt`.
  */
+/**
+ * 2912w: the cold moment archive (IndexedDB, beyond the warm cap) belongs to the
+ * export like the warm feed in `kreis`. Unreadable = said so in the category,
+ * never silently left out.
+ */
+async function addArchivedMoments(base: GdprExportResult): Promise<void> {
+  try {
+    const archived = await readAllArchivedMoments();
+    if (archived.length) base.categories.push({ category: "kreis_archiv", data: stripPrivateJwksDeep(archived) });
+  } catch {
+    base.categories.push({ category: "kreis_archiv", data: { nicht_lesbar: "Das Momente-Archiv auf diesem Gerät war beim Export nicht lesbar." } });
+  }
+}
+
 export async function collectGdprExportFull(
   identity: UserIdentity | null,
   src: GdprPartSource = ACTIVE_PART,
 ): Promise<GdprExportResult> {
   const base = collectGdprExport(src);
-  if (!identity) return base;
+  // The moment archive (IndexedDB) belongs to the profile active on this device.
+  const withArchive = src === ACTIVE_PART;
+  if (!identity) {
+    if (withArchive) await addArchivedMoments(base);
+    return base;
+  }
 
   // 1375j: Es ist wieder nur EIN Server-Teil zu holen — der Verwalter-Verlauf
   // kommt aus dem lokalen Topf. Damit fällt auch der Grund für das
@@ -683,6 +694,7 @@ export async function collectGdprExportFull(
   // war ein zweiter Fingerabdruck-Dialog. Beides ist jetzt erledigt: ein Holer,
   // eine Signatur, ein Dialog, keine stille Lücke.
   const server = await fetchServerAccountData(identity);
+  if (withArchive) await addArchivedMoments(base);
 
   if (server.data) {
     // Defensives Netz auch über die Server-Daten (der Server hält zwar kein
@@ -710,7 +722,8 @@ export async function collectGdprExportFull(
 /** Eine Nachricht, die auf ein Medium zeigt — mit dem Kontext für die Fehl-Liste. */
 interface ChatMediaRef {
   mediaId: string;
-  origin: ChatMediaOrigin;
+  /** 2912w: besides chat media also moment media and diary photos/voice notes. */
+  origin: ChatMediaOrigin | "moment" | "diary";
   /** Raum- bzw. Kanal-Id (roher Bezeichner — nur als grober Hinweis). */
   container: string;
   timestamp?: string;
@@ -768,6 +781,60 @@ function collectChatMediaRefs(sources: readonly GdprPartSource[] = [ACTIVE_PART]
   }
 
   return refs;
+}
+
+/**
+ * 2912w: the media of moments (warm feed and cold archive) and of the diary lie
+ * in their own IndexedDB stores; `daten.json` only carries their ids. Without
+ * these refs the archive left them out silently.
+ */
+async function collectOtherMediaRefs(seen: Set<string>): Promise<ChatMediaRef[]> {
+  const refs: ChatMediaRef[] = [];
+  const push = (r: ChatMediaRef) => {
+    if (r.mediaId && !seen.has(r.mediaId)) { seen.add(r.mediaId); refs.push(r); }
+  };
+  const fromMoments = (list: unknown) => {
+    if (!Array.isArray(list)) return;
+    for (const m of list) {
+      if (typeof m?.mediaId === "string") push({ mediaId: m.mediaId, origin: "moment", container: String(m.id ?? ""), timestamp: m.createdAt, type: m.mediaKind === "video" ? "video" : "image" });
+    }
+  };
+  try { fromMoments(JSON.parse(localStorage.getItem("aregoland_moments") ?? "[]")); } catch { /* korrupt — überspringen */ }
+  try { fromMoments(await readAllArchivedMoments()); } catch { /* Archiv nicht lesbar — steht in kreis_archiv */ }
+  try {
+    const entries = JSON.parse(localStorage.getItem("aregoland_diary_entries") ?? "[]");
+    if (Array.isArray(entries)) {
+      for (const e of entries) {
+        for (const id of Array.isArray(e?.photos) ? e.photos : []) if (typeof id === "string") push({ mediaId: id, origin: "diary", container: String(e.id ?? ""), timestamp: e.createdAt, type: "image" });
+        for (const id of Array.isArray(e?.voices) ? e.voices : []) if (typeof id === "string") push({ mediaId: id, origin: "diary", container: String(e.id ?? ""), timestamp: e.createdAt, type: "audio" });
+      }
+    }
+  } catch { /* korrupt — überspringen */ }
+  return refs;
+}
+
+/**
+ * 2912w: one lookup for every media origin. Chat media errors propagate (the
+ * caller then reports the whole chat store as unreadable, as before); a failing
+ * moment or diary store makes only that one item "missing".
+ */
+async function loadMediaForRef(ref: ChatMediaRef): Promise<{ kind: ChatMediaKind; dataUrl: string } | null> {
+  if (ref.origin === "direct" || ref.origin === "space") {
+    const media = await getChatMedia(ref.mediaId);
+    return media ? { kind: media.kind, dataUrl: media.dataUrl } : null;
+  }
+  try {
+    if (ref.origin === "moment") {
+      const media = await getMomentMedia(ref.mediaId);
+      return media?.dataUrl ? { kind: "photo", dataUrl: media.dataUrl } : null;
+    }
+    const media = await getDiaryMedia(ref.mediaId);
+    // A preview-only device holds the reduced image; the original lies in the own cloud.
+    const dataUrl = media?.dataUrl || media?.preview || "";
+    return media && dataUrl ? { kind: media.kind === "voice" ? "voice" : "photo", dataUrl } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Länge der dekodierten Bytes eines Base64-DataURL — ohne wirklich zu dekodieren. */
@@ -856,7 +923,11 @@ const emptyStat = (): GdprMediaKindStat => ({ count: 0, bytes: 0 });
  * bei EINEM Medium, auch bei tausenden. Für die Vorab-Auswahl vor dem Export.
  */
 export async function analyzeGdprMedia(sources: readonly GdprPartSource[] = [ACTIVE_PART]): Promise<GdprMediaAnalysis> {
-  const refs = collectChatMediaRefs(sources);
+  const chatRefs = collectChatMediaRefs(sources);
+  // 2912w: photos/files outside chats live in the active profile's stores only.
+  const refs = sources.includes(ACTIVE_PART)
+    ? [...chatRefs, ...(await collectOtherMediaRefs(new Set(chatRefs.map((r) => r.mediaId))))]
+    : chatRefs;
   const present: PresentMedia[] = [];
   const missingRefs: ChatMediaRef[] = [];
   const stat: Record<ChatMediaKind, GdprMediaKindStat> = {
@@ -864,9 +935,9 @@ export async function analyzeGdprMedia(sources: readonly GdprPartSource[] = [ACT
   };
 
   for (const ref of refs) {
-    let media: ChatMedia | null;
+    let media: { kind: ChatMediaKind; dataUrl: string } | null;
     try {
-      media = await getChatMedia(ref.mediaId);
+      media = await loadMediaForRef(ref);
     } catch {
       // Datenbank nicht lesbar — wir können den Bestand nicht beurteilen und
       // sagen das ehrlich, statt alles fälschlich als „fehlend" zu führen.
@@ -907,7 +978,7 @@ function missingKindLabel(ref: ChatMediaRef): string {
 /** Alltagsdeutsche Liste der Medien, deren Bytes nicht (mehr) da sind. */
 function renderMissingList(missing: ChatMediaRef[]): string {
   const lines = missing.map((r) => {
-    const wo = r.origin === "space" ? "Haus-Chat" : "Direktnachricht";
+    const wo = r.origin === "space" ? "Haus-Chat" : r.origin === "moment" ? "Kreis-Moment" : r.origin === "diary" ? "Tagebuch" : "Direktnachricht";
     return `- ${missingKindLabel(r)} vom ${formatMediaTimestamp(r.timestamp)} (${wo}) — Verweis ${r.mediaId}: Inhalt konnte nicht beigelegt werden (nicht mehr abrufbar).`;
   });
   return [
@@ -930,7 +1001,6 @@ function renderMissingList(missing: ChatMediaRef[]): string {
 /** Wie eine fehlende Kategorie im Klartext heißt. */
 const GAP_CATEGORY_LABEL: Record<string, string> = {
   server_konto: "Deine Konto-Daten vom Server",
-  verwalter_verlauf: "Der Verwalter-Verlauf zu deinem Konto",
 };
 
 /** Was der Nutzer tun kann, je nachdem woran es lag. */
@@ -1166,7 +1236,7 @@ export async function buildGdprArchive(
     if (m.kind === "photo" && !selection.photos) continue; // abgewählt
     if (m.kind === "voice" && !selection.voice) continue; // abgewählt
     try {
-      const media = await getChatMedia(m.ref.mediaId);
+      const media = await loadMediaForRef(m.ref);
       if (!media) { missing.push(m.ref); continue; } // zwischen Analyse und Bau verschwunden
       zip.addFile(`medien/${m.ref.mediaId}.${m.ext}`, dataUrlToBytes(media.dataUrl));
     } catch {
@@ -1228,7 +1298,7 @@ export async function downloadGdprArchive(
     others.push({ folder: o.folder, exportData: await collectGdprExportFull(identityOfPart(o.source), o.source) });
   }
   const blob = await buildGdprArchive(exportData, analysis, selection, others);
-  const date = new Date().toISOString().slice(0, 10);
+  const date = todayLocal();
   downloadBlob(blob, `aregoland-datenexport-${date}.zip`);
 }
 

@@ -50,9 +50,11 @@
  *     nie ein echter Mensch.
  *   * Keine Anschrift — es gibt dafür keine reservierten.
  *
- * Geprüft wird das alles von `tests/demo-stadt.smoke.mjs`, nicht von einer
- * Absicht: eindeutige Kennungen, Nummern im Block, AL-ID im Vorrat, Verwalter
- * erwachsen und in derselben Familie, jeder Mensch in mindestens einem Kreis.
+ * Geprüft hat das alles ein Smoke: eindeutige Kennungen, Nummern im Block,
+ * AL-ID im Vorrat, Verwalter erwachsen und in derselben Familie, jeder Mensch in
+ * mindestens einem Kreis. Der Schnitt 2870a69d hat ihn gelöscht; seither hält
+ * diese Zusagen kein Lauf mehr, nur die Absicht. Wer hier Daten ändert, prüft
+ * die Nummern und AL-IDs von Hand gegen die Blöcke oben.
  *
  * ── DIE PERSPEKTIVE ────────────────────────────────────────────────────────
  *

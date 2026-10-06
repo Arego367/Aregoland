@@ -33,6 +33,7 @@
  */
 
 import type { MemberAbsenceStatus, AbsenceRelayMessage, AbsenceStatusType } from "@/app/types";
+import { todayLocal } from "@/app/lib/calendar-grid";
 import { memberHasDevice } from "@/app/lib/spaces-domain";
 import type { Space, SpaceMember } from "@/app/lib/spaces-domain";
 import { loadIdentity } from "@/app/auth/identity";
@@ -100,7 +101,7 @@ function isModerator(space: Space, member: SpaceMember | undefined): boolean {
 // das autoritative Ersetzen auf den Empfänger-Geräten nicht verloren gehen.
 // Die heute-aktive Auswahl fürs Board macht die UI selbst (StatusTab).
 function relevantAbsences(spaceId: string): MemberAbsenceStatus[] {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocal();
   return getAbsencesBySpace(spaceId).filter((s) => !s.endDate || s.endDate >= today);
 }
 

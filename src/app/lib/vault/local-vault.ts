@@ -27,7 +27,8 @@ export const VAULT_ENTRY_PREFIX = 'av1.';
 /**
  * Keys that stay in the clear, each with the reason. A key belongs here only if
  * something must read it before the vault can open, and it is neither content
- * nor a secret. `tests/vault-local.smoke.mjs` holds every reason to a sentence.
+ * nor a secret. (The smoke that held every reason to a sentence was deleted by
+ * the cut 2870a69d.)
  */
 export const VAULT_PLAIN_KEYS: Readonly<Record<string, string>> = {
   aregoland_dark_mode:
@@ -209,14 +210,6 @@ function openEntry(v: OpenVault, storedKey: string, storedValue: string): { name
 /** Is the vault open in this page? */
 export function isVaultOpen(): boolean {
   return vault !== null;
-}
-
-/**
- * Where the data key's lock lives. `hardware: false` is the state the app has
- * to name instead of claiming protection (S7). `null` before the vault opened.
- */
-export function vaultProtection(): { provider: string; hardware: boolean } | null {
-  return vault ? { provider: vault.provider, hardware: vault.hardware } : null;
 }
 
 /**
@@ -850,24 +843,3 @@ function install(v: OpenVault): void {
   window.addEventListener('storage', storageListener, { capture: true });
 }
 
-/**
- * Close the vault in this page and give `Storage.prototype` its own methods
- * back. Only the smoke tests call this, to open a second vault in the same
- * process; the app never closes its vault.
- */
-export function closeVaultForTests(): void {
-  held = null;
-  if (natives) {
-    const proto = Storage.prototype;
-    proto.getItem = natives.getItem;
-    proto.setItem = natives.setItem;
-    proto.removeItem = natives.removeItem;
-    proto.clear = natives.clear;
-    proto.key = natives.key;
-    Object.defineProperty(proto, 'length', natives.length);
-  }
-  if (storageListener) window.removeEventListener('storage', storageListener, { capture: true });
-  storageListener = null;
-  vault = null;
-  rawListeners.clear();
-}

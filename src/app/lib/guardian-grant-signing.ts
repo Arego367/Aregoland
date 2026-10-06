@@ -245,9 +245,8 @@ export function guardianSettingSignedData(
  * **Also, am Tag der Anhebung:** `format` gehört in
  * {@link guardianSettingSignedData}. Dann scheitert ein zurückgedrehtes
  * Format-2-Paket an der Wert-Unterschrift, statt unter alten Regeln zu gelten.
- * `tests/guardian-setting-format-downgrade.smoke.mjs` wird an dem Tag rot, wenn
- * es vergessen wird — die Regel ist damit nicht verboten, sondern unmöglich zu
- * übersehen (**S12**).
+ * Ein Smoke wurde an dem Tag rot, an dem es vergessen wurde; der Schnitt
+ * 2870a69d hat ihn gelöscht, die Regel hält seither nur dieser Satz (**S12**).
  *
  * (Der Kopf IMMER zu prüfen wäre der andere Weg und ist heute falsch: Pakete
  * von vor 1979f tragen gar keinen, sie würden dauerhaft abgewiesen und kämen

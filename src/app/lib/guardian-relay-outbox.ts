@@ -63,10 +63,16 @@
  * the end that fits this queue — its entries do not age after days, but when
  * their matter is settled or withdrawn.
  *
- * **Event-driven, no drilling.** There is deliberately NO retry timer (unlike
- * the backoff driver in `App.tsx` that drives the guardian→child outbox): a
- * regular follow-up would be a readable pattern for the server — „something is
- * waiting at that child". Instead the send hangs on events that happen anyway:
+ * **Event-driven, no drilling.** There is deliberately NO retry timer that
+ * SENDS by itself (unlike the backoff driver in `App.tsx` that drives the
+ * guardian→child outbox): a regular follow-up would be a readable pattern for
+ * the server — „something is waiting at that child". Three one-shot timers do
+ * exist, each hanging on an event and none of them sending an envelope of its
+ * own accord (2912x, named instead of denied): the receipt deadline of
+ * {@link awaitAck} (wakes a silent device), the one catch-up of a throttled
+ * wake call ({@link wakeGuardianDevices}), and the trailing run of a burst of
+ * sign-ons ({@link noteGuardianReturned}). Otherwise the send hangs on events
+ * that happen anyway:
  *  - **`auth_ok` on every (re)connect** — the reliable trigger. The child is a
  *    permanently „hidden" client (`hideOnline`), so the server does NOT enter it
  *    into its watcher list and sends it no running `presence_update` pushes
@@ -290,6 +296,35 @@ const awaitingAck = new Map<string, Map<string, number>>();
  */
 const seenPullIds: string[] = [];
 const PULL_ID_MEMORY = 20;
+
+/**
+ * 2912x — A FLOOD OF SIGN-ON FRAMES IS ONE RUN PER GAP, NOT ONE RUN PER FRAME.
+ * The frame is unauthenticated (`inbox-sender-proof.ts`, kind `none`), and
+ * {@link seenPullIds} only catches repetitions of a KNOWN sign-on — a frame
+ * with a fresh or no `pull_id` was always served, and every run re-seals and
+ * re-sends every waiting entry to every missing device. Within this gap a
+ * further sign-on is not dropped (that would swallow a second device coming
+ * back, see above) but folded into ONE trailing run at the end of the gap.
+ */
+const GUARDIAN_BACK_MIN_GAP_MS = 2_000;
+let guardianBackGapMs = GUARDIAN_BACK_MIN_GAP_MS;
+let lastGuardianBackRun = 0;
+let guardianBackTimer: ReturnType<typeof setTimeout> | null = null;
+
+function runGuardianBack(): void {
+  const wait = lastGuardianBackRun + guardianBackGapMs - Date.now();
+  if (wait <= 0) {
+    lastGuardianBackRun = Date.now();
+    void flushGuardianRelayOutbox({ anyGuardianBack: true });
+    return;
+  }
+  if (guardianBackTimer) return; // one trailing run serves every sign-on of this gap
+  guardianBackTimer = setTimeout(() => {
+    guardianBackTimer = null;
+    lastGuardianBackRun = Date.now();
+    void flushGuardianRelayOutbox({ anyGuardianBack: true });
+  }, wait);
+}
 
 function newRelayId(): string {
   const bytes = new Uint8Array(12);
@@ -750,8 +785,67 @@ function recipientsOf(
   item: GuardianRelayItem,
   live: readonly { deviceId: string }[],
 ): { deviceIds: string[]; complete: boolean } {
-  if (item.sealed) return { deviceIds: item.sealedFor ?? [], complete: true };
+  if (item.sealed) {
+    // 2912x: only the frozen devices that are STILL guardian devices. A device
+    // removed as guardian device since can never acknowledge (its receipt is
+    // refused, {@link handleGuardianRelayAck}); before, the entry waited on it
+    // for ever and was re-sent and woke at every occasion.
+    const current = currentGuardianDeviceIds();
+    return { deviceIds: (item.sealedFor ?? []).filter((id) => current.has(id)), complete: true };
+  }
   return { deviceIds: live.map((r) => r.deviceId), complete: rostersComplete() };
+}
+
+/**
+ * 2912x — every device that belongs to a guardian of this account NOW: the
+ * guardian ids and their device rosters, key or not. A sealed entry needs no
+ * key to go out, so its set is not measured against the keyed recipients.
+ */
+function currentGuardianDeviceIds(): Set<string> {
+  const out = new Set<string>();
+  for (const g of getVerwalter()) {
+    if (!g) continue;
+    out.add(g);
+    for (const d of getContactDevices(g)) if (d?.deviceId) out.add(d.deviceId);
+  }
+  return out;
+}
+
+/**
+ * 2912x — A SEALED ENTRY NONE OF WHOSE FROZEN DEVICES IS A GUARDIAN DEVICE ANY
+ * MORE: no envelope exists for anybody who could still take it, so it ends
+ * here instead of waiting for ever. Not while the account shows no guardian at
+ * all — that is also the documented transient `is_child=false` of a reconnect
+ * (`use-inbox-listener.ts`, 834), and a child-protection report must not go on
+ * a flap (**G1**). The real end of the guardianship clears the queue through
+ * {@link dropGuardianRelaysGuardianshipEnded}.
+ */
+function pruneEndedGuardianship(): void {
+  const items = loadItems();
+  if (!items.length) return;
+  if (getVerwalter().filter(Boolean).length === 0) return;
+  const current = currentGuardianDeviceIds();
+  const bleiben = items.filter((i) => !i.sealed || !(i.sealedFor?.length) || i.sealedFor.some((id) => current.has(id)));
+  if (bleiben.length === items.length) return;
+  for (const weg of items.filter((i) => !bleiben.includes(i))) {
+    logGuardianOut(relayKind(weg.payload), "dropped_recipients_gone");
+    awaitingAck.delete(weg.relayId);
+  }
+  saveItems(bleiben);
+}
+
+/**
+ * 2912x — THE END THAT {@link GUARDIAN_RELAY_EXPIRY} PROMISED („oder die
+ * Verwalterschaft endet") and nothing did. Called where the end is explicit —
+ * the detach of this account (`handleChildDetached`): nobody is left to deliver
+ * a waiting report to, and open entries keep third-party names in the clear.
+ */
+export function dropGuardianRelaysGuardianshipEnded(): void {
+  const items = loadItems();
+  if (!items.length) return;
+  for (const weg of items) logGuardianOut(relayKind(weg.payload), "dropped_guardianship_ended");
+  awaitingAck.clear();
+  saveItems([]);
 }
 
 /**
@@ -904,9 +998,10 @@ export function noteGuardianPresence(
  * reicht sie nur an die tatsächlich verbundenen durch; wer nicht da ist, quittiert
  * nicht und wartet weiter.
  *
- * Ein gefälschter Rahmen bewirkt höchstens einen Umschlag an die eigenen,
- * verankerten Verwalter-Geräte — dieselbe Wirkung, die er an
- * `handleGuardianPullChildState` schon hat.
+ * Ein gefälschter Rahmen bewirkt höchstens einen Lauf: je wartendem Eintrag
+ * ein Umschlag an die eigenen, verankerten Verwalter-Geräte. 2912x: eine Flut
+ * solcher Rahmen bewirkt höchstens einen Lauf je {@link GUARDIAN_BACK_MIN_GAP_MS}
+ * ({@link runGuardianBack}) — vorher einen je Rahmen.
  */
 export function noteGuardianReturned(msg: { child_id?: unknown; pull_id?: unknown }): void {
   const identity = loadIdentity();
@@ -922,7 +1017,7 @@ export function noteGuardianReturned(msg: { child_id?: unknown; pull_id?: unknow
     seenPullIds.push(pullId);
     while (seenPullIds.length > PULL_ID_MEMORY) seenPullIds.shift();
   }
-  void flushGuardianRelayOutbox({ anyGuardianBack: true });
+  runGuardianBack();
 }
 
 /**
@@ -959,8 +1054,14 @@ async function runFlush(anyGuardianBack: boolean): Promise<void> {
   pruneGoneRelays();
   const identity = loadIdentity();
   if (!identity?.deviceId) return;
+  // 2912x: sealed entries whose devices all stopped being guardian devices.
+  pruneEndedGuardianship();
 
   const recipients = guardianRecipients();
+  // 2912x: who is woken, collected over ALL entries — once per device and run.
+  // Before, N waiting entries meant N wake calls to the same offline devices
+  // (N-1 of them came back throttled and each armed its own catch-up).
+  const toWake = new Set<string>();
   // 1885: NOT AN EARLY EXIT FOR THE WHOLE RUN ANY MORE. Without a guardian key
   // an OPEN entry cannot be sealed, so for it this is still the end of the
   // line — but a SEALED entry carries its envelopes with it and needs no key at
@@ -1063,14 +1164,12 @@ async function runFlush(anyGuardianBack: boolean): Promise<void> {
     // Bewusst NACH dem Sende-Versuch: wer gerade einen Umschlag bekam, wird hier
     // nicht geweckt — bleibt seine Quittung aus, weckt ihn {@link awaitAck}.
     const nowWaiting = awaitingAck.get(item.relayId) ?? new Map<string, number>();
-    wakeGuardianDevices(
-      identity,
-      missing.filter((id) => !nowWaiting.has(id) && !onlineNow.has(id)),
-    );
+    for (const id of missing) if (!nowWaiting.has(id) && !onlineNow.has(id)) toWake.add(id);
 
     if (complete) removeIfComplete(item.relayId, deviceIds);
     else logHeldEntry(item, deviceIds);
   }
+  wakeGuardianDevices(identity, [...toWake]);
 }
 
 /**
@@ -1099,8 +1198,10 @@ function wakeGuardianDevices(
         if (ergebnis !== "gedrosselt" || !nachholen) return;
         setTimeout(() => {
           // Nur, wenn das Gerät die Meldung immer noch nicht quittiert hat.
+          // 2912x: and only an entry that is meant for this device — a sealed
+          // one carries no envelope for a device outside its frozen set.
           const offen = loadItems().some(
-            (i) => !i.deliveredTo.includes(id),
+            (i) => !i.deliveredTo.includes(id) && (!i.sealed || (i.sealedFor ?? []).includes(id)),
           );
           if (offen) wakeGuardianDevices(identity, [id], false);
         }, MESSAGE_WAKEUP_THROTTLE_MS);
@@ -1440,6 +1541,11 @@ function removeIfComplete(relayId: string, deviceIds: string[]): void {
   const items = loadItems();
   const item = items.find((i) => i.relayId === relayId);
   if (!item) return;
+  // 2912x: `every` on an empty list is true — an entry measured against NO
+  // device was deleted as „done 0 Geräte" without ever going out. With no
+  // device there is nothing to be done with; it waits (or ends through
+  // {@link pruneEndedGuardianship} / {@link dropGuardianRelaysGuardianshipEnded}).
+  if (!deviceIds.length) return;
   if (!deviceIds.every((id) => item.deliveredTo.includes(id))) return;
   // Fertig heißt hier: JEDES bekannte Verwalter-Gerät hat quittiert, und die
   // Geräte-Listen sind vollständig. Das ist die einzige Zeile, die „durch" sagt.
@@ -1475,6 +1581,13 @@ export function loadGuardianRelays(): GuardianRelayItem[] {
 export function resetGuardianRelayOnlineState(): void {
   onlineNow = new Set();
   awaitingAck.clear();
+  lastGuardianBackRun = 0;
+  if (guardianBackTimer) { clearTimeout(guardianBackTimer); guardianBackTimer = null; }
+}
+
+/** Nur für Tests: den Mindestabstand der Anmelde-Läufe setzen ({@link GUARDIAN_BACK_MIN_GAP_MS}). */
+export function setGuardianBackGapForTests(ms: number): void {
+  guardianBackGapMs = ms;
 }
 
 /** Nur für Tests: die Wartezeit auf eine Quittung verkürzen ({@link ACK_WAIT_MS}). */

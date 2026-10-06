@@ -65,12 +65,7 @@
     "deviceQrAlt": "رمز QR لهذا الجهاز لإضافته إلى حسابك",
     "deviceWaiting": "في انتظار جهازك الآخر … وبمجرد أن يمسح الرمز ستتابع الأمور هنا تلقائياً.",
     "deviceJoining": "جارٍ ربط هذا الجهاز بحسابك …",
-    "deviceAddError": "لم ينجح ذلك. حاول مرة أخرى من فضلك — يجب أن يكون الجهازان متصلين.",
-    "deviceConfirmTitle": "تم ربط الجهاز!",
-    "deviceConfirmBody": "أكِّد الجهاز الآن بإثبات EUDI الخاص بك — فقد وصل بأمان مع عملية الربط، ونقرة واحدة تكفي. وبعد ذلك فقط يستطيع هذا الجهاز تنفيذ إجراءات مهمة (مثل إزالة الأجهزة).",
-    "deviceConfirmBtn": "التأكيد عبر EUDI",
-    "deviceConfirmLater": "التأكيد لاحقاً",
-    "deviceConfirmFailed": "لم ينجح التأكيد الآن — يمكنك تعويضه لاحقاً من الإعدادات. سيُعاد تشغيل التطبيق الآن."
+    "deviceAddError": "لم ينجح ذلك. حاول مرة أخرى من فضلك — يجب أن يكون الجهازان متصلين."
   },
   "dashboard": {
     "calendar": "يوم",
@@ -2402,8 +2397,6 @@
     "childLinkDetected": "تم اكتشاف ربط طفل",
     "childLinkConfirmButton": "ربط",
     "childLinkSelf": "لا يمكنك ربط نفسك بحسابك الخاص.",
-    "childLinkDone": "تم الربط بالوصي",
-    "childLinkDoneDesc": "حسابك مُعَدّ الآن كحساب طفل.",
     "childLinkNetworkError": "الخادم غير متاح حالياً. لم يُنشأ الربط — حاول مرة أخرى لاحقاً من فضلك.",
     "childLinkErrMaxParents": "حساب الطفل هذا لديه وصيان بالفعل. لا يمكن إنشاء ربط آخر.",
     "childLinkErrGeneric": "لم ينجح الربط (خطأ {{status}}). حاول مرة أخرى من فضلك.",
@@ -3693,7 +3686,6 @@
     "deleteTransferNo": "لا، حذف نهائياً",
     "deleteFinalConfirm": "حذف نهائي",
     "fullAccess": "وصول كامل",
-    "fullAccessHint": "المؤسس والمشرف لديهم دائماً وصول كامل — غير قابل للتكوين.",
     "founderHint": "كل شيء، بما في ذلك حذف المساحة ونقل حقوق المؤسس.",
     "adminHint": "كل شيء مثل المؤسس، ما عدا حذف المساحة ونقل حقوق المؤسس.",
     "guestReadOnly": "قراءة فقط",
@@ -4019,7 +4011,8 @@
     "schoolHolidayTypeLabel": "النوع",
     "schoolHolidayType_holiday": "عطلة",
     "schoolHolidayType_closure": "يوم إغلاق",
-    "schoolHolidayType_teacher_day": "يوم تربوي"
+    "schoolHolidayType_teacher_day": "يوم تربوي",
+    "fullAccessHint": "المؤسس والمشرف لديهم دائماً وصول كامل — غير قابل للتكوين."
   },
   "childProfile": {
     "title": "ملفات الأطفال"

@@ -89,12 +89,7 @@
     "deviceQrAlt": "QR code for this device to assign it to an account",
     "deviceWaiting": "Waiting for the other device … As soon as it scans the code, things will carry on here automatically.",
     "deviceJoining": "Connecting this device to the account …",
-    "deviceAddError": "That didn't work. Please try again — both devices need to be online.",
-    "deviceConfirmTitle": "Device linked!",
-    "deviceConfirmBody": "Confirm this device with your EUDI proof now — it arrived safely during pairing, one tap is enough. Only then can this device perform important actions (e.g. removing devices).",
-    "deviceConfirmBtn": "Confirm with EUDI",
-    "deviceConfirmLater": "Confirm later",
-    "deviceConfirmFailed": "Confirming did not work right now — you can do it later in the settings. The app will restart now."
+    "deviceAddError": "That didn't work. Please try again — both devices need to be online."
   },
   "dashboard": {
     "calendar": "Day",
@@ -2557,8 +2552,6 @@
     "childLinkDetected": "Child link detected",
     "childLinkConfirmButton": "Link",
     "childLinkSelf": "You can't link to your own account.",
-    "childLinkDone": "Linked to Guardian",
-    "childLinkDoneDesc": "Your account is now set up as a child account.",
     "childLinkNetworkError": "The server can't be reached right now. The link wasn't created — please try again later.",
     "childLinkErrMaxParents": "This child account already has two Guardians. You can't add another link.",
     "childLinkErrGeneric": "The link didn't work (error {{status}}). Please try again.",
@@ -3847,7 +3840,6 @@
     "deleteTransferNo": "No, permanently delete",
     "deleteFinalConfirm": "Permanently delete",
     "fullAccess": "Full access",
-    "fullAccessHint": "Founder & Admin always have full access — not configurable.",
     "founderHint": "Everything, including deleting the Space and handing over Founder rights.",
     "adminHint": "Everything a Founder can do, EXCEPT deleting the Space and handing over Founder rights.",
     "guestReadOnly": "Read only",
@@ -4175,7 +4167,8 @@
     "schoolHolidayType_holiday": "Holiday",
     "schoolHolidayType_closure": "Closure",
     "schoolHolidayType_teacher_day": "Teacher Day",
-    "joinWaitingGuardian": "Guardian asked"
+    "joinWaitingGuardian": "Guardian asked",
+    "fullAccessHint": "Founder & Admin always have full access — not configurable."
   },
   "childProfile": {
     "title": "Child Profiles"

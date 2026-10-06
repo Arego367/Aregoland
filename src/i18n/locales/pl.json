@@ -64,12 +64,7 @@
     "deviceQrAlt": "Kod QR tego urządzenia do dodania do Twojego konta",
     "deviceWaiting": "Czekanie na Twoje drugie urządzenie… Gdy tylko zeskanuje kod, tutaj nastąpi automatyczna kontynuacja.",
     "deviceJoining": "Łączenie tego urządzenia z Twoim kontem…",
-    "deviceAddError": "To się nie udało. Spróbuj ponownie — oba urządzenia muszą być online.",
-    "deviceConfirmTitle": "Urządzenie połączone!",
-    "deviceConfirmBody": "Potwierdź teraz urządzenie swoim dowodem EUDI — został on bezpiecznie przesłany podczas parowania, wystarczy jedno dotknięcie. Dopiero potem to urządzenie będzie mogło wykonywać ważne czynności (np. usuwanie urządzeń).",
-    "deviceConfirmBtn": "Potwierdź za pomocą EUDI",
-    "deviceConfirmLater": "Potwierdź później",
-    "deviceConfirmFailed": "Potwierdzenie się nie powiodło — możesz to zrobić później w ustawieniach. Aplikacja zaraz się uruchomi ponownie."
+    "deviceAddError": "To się nie udało. Spróbuj ponownie — oba urządzenia muszą być online."
   },
   "dashboard": {
     "calendar": "Dzień",
@@ -2396,8 +2391,6 @@
     "childLinkDetected": "Wykryto powiązanie z dzieckiem",
     "childLinkConfirmButton": "Powiąż",
     "childLinkSelf": "Nie możesz połączyć się z własnym kontem.",
-    "childLinkDone": "Powiązano z opiekunem",
-    "childLinkDoneDesc": "Twoje konto jest teraz skonfigurowane jako konto dziecka.",
     "childLinkNetworkError": "Serwer jest teraz niedostępny. Powiązanie nie zostało utworzone — spróbuj ponownie później.",
     "childLinkErrMaxParents": "To konto dziecka ma już dwóch opiekunów. Kolejne powiązanie nie jest możliwe.",
     "childLinkErrGeneric": "Powiązanie się nie udało (błąd {{status}}). Spróbuj ponownie.",
@@ -3686,7 +3679,6 @@
     "deleteTransferNo": "Nie, usuń definitywnie",
     "deleteFinalConfirm": "Usuń definitywnie",
     "fullAccess": "Pełny dostęp",
-    "fullAccessHint": "Założyciel i admin zawsze mają pełny dostęp — nie do konfiguracji.",
     "founderHint": "Wszystko, łącznie z usuwaniem domu i przekazywaniem praw założyciela.",
     "adminHint": "Wszystko jak założyciel, Z WYJĄTKIEM usuwania domu i przekazywania praw założyciela.",
     "guestReadOnly": "Tylko odczyt",
@@ -4011,7 +4003,8 @@
     "schoolHolidayTypeLabel": "Typ",
     "schoolHolidayType_holiday": "Ferie",
     "schoolHolidayType_closure": "Zamknięcie",
-    "schoolHolidayType_teacher_day": "Dzień pedagogiczny"
+    "schoolHolidayType_teacher_day": "Dzień pedagogiczny",
+    "fullAccessHint": "Założyciel i admin zawsze mają pełny dostęp — nie do konfiguracji."
   },
   "childProfile": {
     "title": "Profile dzieci"

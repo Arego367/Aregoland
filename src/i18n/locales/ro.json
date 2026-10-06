@@ -104,11 +104,6 @@
     "deviceWaiting": "Se așteaptă celălalt dispozitiv al tău … De îndată ce scanează codul, continuă automat aici.",
     "deviceJoining": "Se conectează acest dispozitiv la contul tău …",
     "deviceAddError": "Nu a funcționat. Te rugăm să încerci din nou — ambele dispozitive trebuie să fie online.",
-    "deviceConfirmTitle": "Dispozitiv conectat!",
-    "deviceConfirmBody": "Confirmă acum dispozitivul cu dovada ta EUDI — a ajuns în siguranță odată cu asocierea, este nevoie doar de o atingere. Abia după aceea acest dispozitiv poate efectua acțiuni importante (de ex. eliminarea dispozitivelor).",
-    "deviceConfirmBtn": "Confirmă cu EUDI",
-    "deviceConfirmLater": "Confirmă mai târziu",
-    "deviceConfirmFailed": "Confirmarea nu a funcționat acum — poți face asta mai târziu din Setări. Aplicația repornește acum.",
     "doorRecoverTitle": "Recuperează contul",
     "recoverSubtitle": "Introdu dovada, recuperează contul",
     "recoverHint": "Nest-ul tău a păstrat cheia contului tău sigilată. Doar dovada ta EUDI o poate deschide — nici Nest-ul tău nu poate face asta. De aceea ai nevoie de amândouă: dovada și adresa Nest-ului tău.",
@@ -120,8 +115,6 @@
     "recoverUrlHint": "Aceeași adresă pe care ai introdus-o la configurarea Nest-ului tău.",
     "recoverStart": "Recuperează contul",
     "recoverBusy": "Se recuperează contul tău …",
-    "recoverDoneTitle": "Contul tău e înapoi!",
-    "recoverDoneBody": "Confirmă acum acest dispozitiv cu dovada ta EUDI — e nevoie doar de o atingere. Abia după aceea poate efectua acțiuni importante (de ex. eliminarea dispozitivelor). După aceea, aplicația repornește și îți preia datele din Nest.",
     "recoverErrProofForm": "Dovada nu arată corect. Sunt 24 de caractere (litere și cifre), scrise de obicei în șase grupuri de câte patru. Poți omite cratimele și spațiile.",
     "recoverErrUnreachable": "Nest-ul tău nu răspunde. Este adresa corectă? Dispozitivul este pornit și ești online?",
     "recoverErrNoVault": "Pe acest Nest nu se află nicio recuperare de cont. Trebuie să fi fost depusă în prealabil pe un dispozitiv (Nor → Dispozitive → Recuperare cont).",
@@ -2919,8 +2912,6 @@
     "childLinkDetected": "Asociere copil detectată",
     "childLinkConfirmButton": "Asociază",
     "childLinkSelf": "Nu te poți asocia cu propriul tău cont.",
-    "childLinkDone": "Asociat cu tutorele",
-    "childLinkDoneDesc": "Contul tău este acum configurat ca și cont de copil.",
     "childLinkNetworkError": "Serverul nu este accesibil acum. Asocierea nu a fost creată — te rugăm să încerci din nou mai târziu.",
     "childLinkErrMaxParents": "Acest cont de copil are deja doi tutori. O altă asociere nu este posibilă.",
     "childLinkErrGeneric": "Asocierea nu a funcționat (eroare {{status}}). Te rugăm să încerci din nou.",
@@ -4275,7 +4266,6 @@
     "deleteTransferNo": "Nu, șterge definitiv",
     "deleteFinalConfirm": "Șterge definitiv",
     "fullAccess": "Acces complet",
-    "fullAccessHint": "Fondatorul și adminul au întotdeauna acces complet — neconfigurabil.",
     "founderHint": "Totul, inclusiv ștergerea spațiului și transferul drepturilor de fondator.",
     "adminHint": "Totul ca fondatorul, CU EXCEPȚIA ștergerii spațiului și transferului drepturilor de fondator.",
     "guestReadOnly": "Doar citire",
@@ -4655,7 +4645,8 @@
     "nodesRoomsChosen": "{{count}} din {{total}} camere selectate",
     "createRoomMembersChosen": "{{count}} din {{total}} membri selectați",
     "unreadCountAria": "{{count}} necitite",
-    "bookingRequestsPendingAria": "{{count}} cereri deschise"
+    "bookingRequestsPendingAria": "{{count}} cereri deschise",
+    "fullAccessHint": "Fondatorul și adminul au întotdeauna acces complet — neconfigurabil."
   },
   "childProfile": {
     "title": "Profiluri copii"

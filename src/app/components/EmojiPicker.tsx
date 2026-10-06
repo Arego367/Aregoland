@@ -15,9 +15,9 @@
  * (`data` + `i18n`), und `set` bleibt unangetastet auf dem Standard `native`:
  * damit zeichnet das Geraet die Emojis als Schriftzeichen und holt keine
  * Bilder. Wer `set` auf `apple`/`twitter`/… stellt, macht die dritte Tuer nach
- * draussen wieder auf (R7). Alle drei Wege sind in
- * tests/emoji-picker-offline.spec.ts zugehalten: dort wird jede Anfrage an
- * einen fremden Host geblockt, und der Waehler muss trotzdem vollstaendig sein.
+ * draussen wieder auf (R7). Alle drei Wege hielt eine Spec zu, die jede
+ * Anfrage an einen fremden Host blockte; der Schnitt 2870a69d hat sie
+ * geloescht, kein Lauf prueft das mehr.
  */
 import data from '@emoji-mart/data';
 import type { EmojiMartData } from '@emoji-mart/data';

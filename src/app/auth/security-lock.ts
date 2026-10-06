@@ -141,12 +141,6 @@ export function setSecurityLockSettings(next: SecurityLockSettings): boolean {
   return true;
 }
 
-/** Ist mindestens ein geräteverlust-Schalter aktiv? (Sonst nie sperren.) */
-export function isAnySecurityLockEnabled(): boolean {
-  const s = getSecurityLockSettings();
-  return s.offlineLockEnabled || s.lastContactLockEnabled;
-}
-
 // ── Schalter 2: letzter gültiger Kontakt ──────────────────────────────────────
 
 let lastStampAt = 0;

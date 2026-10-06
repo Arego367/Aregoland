@@ -50,7 +50,7 @@
    endet — `inset-visible` oben trägt darum `--banner-row-bottom`
    (`app/lib/banner-row-inset.ts`), ohne Hinweis 0. Jede Fläche, die über
    der App liegt, nimmt diese Form; ein rohes `fixed inset-0` gibt es nicht mehr
-   (`tests/listen-notice-cover.smoke.mjs`).
+   (der Smoke, der das hielt, fiel im Schnitt 2870a69d).
    DIE AUSNAHME steht nur hier: die Sperren (Geräte-, PIN-, Konto-Sperre,
    Sicherheits-Gate) und die zwei Update-Zwänge decken ALLES, den Hinweis
    eingeschlossen. Ohne Entsperren sieht niemand etwas (S16), und der Hinweis

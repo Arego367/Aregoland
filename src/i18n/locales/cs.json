@@ -64,12 +64,7 @@
     "deviceQrAlt": "QR kód tohoto zařízení pro přidání k tvému účtu",
     "deviceWaiting": "Čeká se na tvé druhé zařízení … Jakmile naskenuje kód, bude se zde pokračovat automaticky.",
     "deviceJoining": "Propojuje se toto zařízení s tvým účtem …",
-    "deviceAddError": "Nepodařilo se to. Zkus to prosím znovu — obě zařízení musí být online.",
-    "deviceConfirmTitle": "Zařízení propojeno!",
-    "deviceConfirmBody": "Potvrď teď zařízení svým dokladem EUDI — bezpečně se přenesl při párování, stačí jedno klepnutí. Teprve poté může toto zařízení provádět důležité akce (např. odebírat zařízení).",
-    "deviceConfirmBtn": "Potvrdit pomocí EUDI",
-    "deviceConfirmLater": "Potvrdit později",
-    "deviceConfirmFailed": "Potvrzení se teď nepodařilo — můžeš to později dohnat v nastavení. Aplikace se teď restartuje."
+    "deviceAddError": "Nepodařilo se to. Zkus to prosím znovu — obě zařízení musí být online."
   },
   "dashboard": {
     "calendar": "Den",
@@ -2396,8 +2391,6 @@
     "childLinkDetected": "Detekováno propojení dítěte",
     "childLinkConfirmButton": "Propojit",
     "childLinkSelf": "Nemůžeš se propojit se svým vlastním účtem.",
-    "childLinkDone": "Propojeno s opatrovníkem",
-    "childLinkDoneDesc": "Tvůj účet je teď nastaven jako dětský účet.",
     "childLinkNetworkError": "Server je teď nedostupný. Propojení nebylo vytvořeno — zkus to prosím později znovu.",
     "childLinkErrMaxParents": "Tento dětský účet má už dva opatrovníky. Další propojení není možné.",
     "childLinkErrGeneric": "Propojení se nepodařilo (chyba {{status}}). Zkus to prosím znovu.",
@@ -3686,7 +3679,6 @@
     "deleteTransferNo": "Ne, definitivně smazat",
     "deleteFinalConfirm": "Definitivně smazat",
     "fullAccess": "Plný přístup",
-    "fullAccessHint": "Zakladatel a Admin mají vždy plný přístup — nelze konfigurovat.",
     "founderHint": "Všechno včetně smazání domu a převodu práv zakladatele.",
     "adminHint": "Vše jako zakladatel, KROMĚ mazání domu a převodu práv zakladatele.",
     "guestReadOnly": "Jen čtení",
@@ -4011,7 +4003,8 @@
     "schoolHolidayTypeLabel": "Type",
     "schoolHolidayType_holiday": "Holiday",
     "schoolHolidayType_closure": "Closure",
-    "schoolHolidayType_teacher_day": "Teacher Day"
+    "schoolHolidayType_teacher_day": "Teacher Day",
+    "fullAccessHint": "Zakladatel a Admin mají vždy plný přístup — nelze konfigurovat."
   },
   "childProfile": {
     "title": "Dětské profily"

@@ -221,11 +221,3 @@ export function claimChildLinkTicket(ticket: string, childId: string): boolean {
   return true;
 }
 
-/**
- * Nur für Prüfläufe: den Speicher leeren. In der App gibt es keinen Anlass —
- * abgelaufene Teile räumt jedes Ausstellen mit weg, und `localStorage.clear()`
- * beim Konto-Zurücksetzen nimmt den Rest.
- */
-export function clearChildLinkTickets(): void {
-  writeAll([]);
-}

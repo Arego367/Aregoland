@@ -136,8 +136,8 @@ const DIALOG_PAD_DEFAULT = 'p-4';
  * unten an der Tastatur endet — ohne Hinweis 0. Die Mitte der Karten liegt darum
  * in der Mitte zwischen beiden, und der Deckel zieht beide ab. Die festen
  * Positionen stehen als EIN Stück (`fixed` samt Kante und Deckel), damit
- * `tests/listen-notice-cover.smoke.mjs` jede `fixed`-Fläche an ihrer Stelle
- * ganz sieht.
+ * eine Quelltext-Prüfung jede `fixed`-Fläche an ihrer Stelle ganz sieht (der
+ * Smoke dazu fiel im Schnitt 2870a69d).
  */
 const KB_TOP_SM = 'sm:top-[calc(50%_+_(var(--banner-row-bottom,0px)_-_var(--kb-inset,0px))_*_0.5)]';
 /** Immer zentrierte Karte. */

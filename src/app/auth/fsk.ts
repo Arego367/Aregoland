@@ -322,7 +322,7 @@ function isStricterFsk(next: FskStatus, current: FskStatus | null): boolean {
  * dem `auth_ok` ein (langsame Verbindung), trägt sie die überholte Stufe und
  * nimmt eine gerade freigeschaltete sofort wieder weg. Ohne diesen Merker hinge
  * die Freischaltung am Ausgang eines Rennens zweier Antworten; im Test ist genau
- * das reproduzierbar (`tests/fsk-login-adoption.spec.ts`).
+ * das reproduzierbar (die Spec dazu fiel im Schnitt 2870a69d).
  *
  * Zählt bewusst nur ANHEBUNGEN: eine Herabstufung erreicht das Gerät ausschließlich
  * über den Boot-`/whoami` (der Handshake kann nicht senken, siehe

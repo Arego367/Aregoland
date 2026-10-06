@@ -154,19 +154,6 @@ function save(list: GuardianAuditEntry[]): void {
 }
 
 /**
- * Der Verlauf zu EINEM Kind, jüngster Eintrag zuerst. `childDeviceIds` ist das
- * ganze Konto des Kindes: Handlungen können an jedem seiner Geräte hängen, und
- * der Verwalter will seinen Verlauf zu diesem Menschen sehen, nicht zu einem
- * Gerät.
- */
-export function getGuardianAuditForChild(childDeviceIds: string[]): GuardianAuditEntry[] {
-  const ids = new Set(childDeviceIds.filter(Boolean));
-  return loadGuardianAuditEntries()
-    .filter((e) => ids.has(e.childId))
-    .sort((a, b) => new Date(b.zeitstempel).getTime() - new Date(a.zeitstempel).getTime());
-}
-
-/**
  * Fügt einen Eintrag lokal ein (dedupe nach `id`, FIFO-Cap). Gibt `true`
  * zurück, wenn etwas Neues gespeichert wurde.
  */

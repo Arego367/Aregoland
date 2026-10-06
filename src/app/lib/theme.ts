@@ -378,12 +378,6 @@ export function deleteThemeProfile(id: string): ThemeProfileResult {
   return { list, stored: persistThemeProfiles(list) };
 }
 
-/** Ein gespeichertes Theme umbenennen. */
-export function renameThemeProfile(id: string, name: string): ThemeProfileResult {
-  const list = loadThemeProfiles().map((p) => (p.id === id ? { ...p, name } : p));
-  return { list, stored: persistThemeProfiles(list) };
-}
-
 /** Zwei Einstellungen vergleichen — so erkennt die UI das gerade aktive Theme. */
 export function themesEqual(a: ThemeConfig, b: ThemeConfig): boolean {
   return (

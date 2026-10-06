@@ -90,12 +90,6 @@ export function savePushTriggerSettings(settings: PushTriggerSettings): void {
   writeLocal(PUSH_TRIGGER_KEY, JSON.stringify(settings));
 }
 
-export function setPushTrigger(key: PushTriggerKey, enabled: boolean): void {
-  const settings = loadPushTriggerSettings();
-  settings[key] = enabled;
-  savePushTriggerSettings(settings);
-}
-
 export interface PushTriggerOptions {
   /** Der Inhalt: Titel der Aufgabe/Liste. Steht nur bei Vorschau-Stufe „full". */
   title: string;

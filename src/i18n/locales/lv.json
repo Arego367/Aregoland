@@ -64,12 +64,7 @@
     "deviceQrAlt": "Šīs ierīces QR kods pievienošanai tavam kontam",
     "deviceWaiting": "Gaida tavu citu ierīci … Tiklīdz tā noskenēs kodu, šeit process turpināsies automātiski.",
     "deviceJoining": "Savieno šo ierīci ar tavu kontu …",
-    "deviceAddError": "Tas neizdevās. Lūdzu, mēģini vēlreiz — abām ierīcēm jābūt tiešsaistē.",
-    "deviceConfirmTitle": "Ierīce savienota!",
-    "deviceConfirmBody": "Tagad apstiprini ierīci ar savu EUDI apliecinājumu — sapārošanas laikā tas droši tika pārnests, pietiek ar vienu pieskārienu. Tikai pēc tam šī ierīce var veikt svarīgas darbības (piemēram, noņemt ierīces).",
-    "deviceConfirmBtn": "Apstiprināt ar EUDI",
-    "deviceConfirmLater": "Apstiprināt vēlāk",
-    "deviceConfirmFailed": "Apstiprināšana tagad neizdevās — vari to izdarīt vēlāk iestatījumos. Lietotne tagad restartēsies."
+    "deviceAddError": "Tas neizdevās. Lūdzu, mēģini vēlreiz — abām ierīcēm jābūt tiešsaistē."
   },
   "dashboard": {
     "calendar": "Diena",
@@ -2399,8 +2394,6 @@
     "childLinkDetected": "Bērna saistīšana atpazīta",
     "childLinkConfirmButton": "Saistīt",
     "childLinkSelf": "Tu nevari saistīties ar savu kontu.",
-    "childLinkDone": "Saistīts ar aizbildni",
-    "childLinkDoneDesc": "Tavs konts tagad ir iestatīts kā bērna konts.",
     "childLinkNetworkError": "Serveris pašlaik nav sasniedzams. Saite netika izveidota — lūdzu, mēģini vēlreiz vēlāk.",
     "childLinkErrMaxParents": "Šim bērna kontam jau ir divi aizbildņi. Vēl viena saite nav iespējama.",
     "childLinkErrGeneric": "Saite neizdevās (kļūda {{status}}). Lūdzu, mēģini vēlreiz.",
@@ -3690,7 +3683,6 @@
     "deleteTransferNo": "Nē, galīgi dzēst",
     "deleteFinalConfirm": "Galīgi dzēst",
     "fullAccess": "Pilna piekļuve",
-    "fullAccessHint": "Dibinātājam un adminam vienmēr ir pilna piekļuve — nav konfigurējams.",
     "founderHint": "Viss, ieskaitot mājas dzēšanu un dibinātāja tiesību nodošanu.",
     "adminHint": "Viss kā dibinātājam, IZŅEMOT mājas dzēšanu un dibinātāja tiesību nodošanu.",
     "guestReadOnly": "Tikai lasīt",
@@ -4015,7 +4007,8 @@
     "schoolHolidayTypeLabel": "Veids",
     "schoolHolidayType_holiday": "Brīvlaiks",
     "schoolHolidayType_closure": "Slēgšanas diena",
-    "schoolHolidayType_teacher_day": "Pedagoģiskā diena"
+    "schoolHolidayType_teacher_day": "Pedagoģiskā diena",
+    "fullAccessHint": "Dibinātājam un adminam vienmēr ir pilna piekļuve — nav konfigurējams."
   },
   "childProfile": {
     "title": "Bērnu profili"

@@ -850,7 +850,26 @@ function unionComments(a: MomentComment[] | undefined, b: MomentComment[] | unde
   if (!a?.length && !b?.length) return a ?? b;
   const map = new Map<string, MomentComment>();
   for (const c of [...(a ?? []), ...(b ?? [])]) if (!map.has(c.id)) map.set(c.id, c);
-  return Array.from(map.values()).sort((x, y) => x.createdAt.localeCompare(y.createdAt));
+  // 2912w: tolerant of a stored comment without `createdAt` (older poisoned data).
+  return Array.from(map.values()).sort((x, y) => String(x.createdAt ?? "").localeCompare(String(y.createdAt ?? "")));
+}
+
+// 2912w: limits for what a remote circle member can place in one moment. The
+// own input caps comments far lower; these only stop a single packet from
+// filling the key store or breaking every later merge.
+const MAX_REMOTE_COMMENT_CHARS = 4000;
+const MAX_REMOTE_NAME_CHARS = 200;
+const MAX_COMMENTS_PER_MOMENT = 500;
+const MAX_HEARTS_PER_MOMENT = 1000;
+const MAX_REMOTE_MOMENT_CHARS = 20000;
+const MAX_REMOTE_RECIPIENTS = 2000;
+
+function isWireIso(v: unknown): v is string {
+  return typeof v === "string" && v.length <= 40 && !Number.isNaN(Date.parse(v));
+}
+
+function isWireName(v: unknown): boolean {
+  return typeof v === "string" && v.length <= MAX_REMOTE_NAME_CHARS;
 }
 
 // ── Form-Schranke für alles, was von außen kommt (2950d) ─────────────────────
@@ -939,12 +958,24 @@ function mayReactOn(moment: Moment, deviceId: string): boolean {
 function keepSenderOwnReactions(m: Moment, transportPeerId: string | null | undefined): Moment {
   const out: Moment = { ...m };
   if (Array.isArray(m.hearts)) {
-    out.hearts = m.hearts.filter((h) => typeof h?.deviceId === "string" && isSenderAccountProven(h.deviceId, transportPeerId));
+    out.hearts = m.hearts
+      .filter((h) => typeof h?.deviceId === "string" && isWireName(h.name) && isWireIso(h.at) && isSenderAccountProven(h.deviceId, transportPeerId))
+      .slice(0, MAX_HEARTS_PER_MOMENT);
+  } else {
+    delete out.hearts;
   }
   if (Array.isArray(m.comments)) {
-    out.comments = m.comments.filter(
-      (c) => typeof c?.authorDeviceId === "string" && isSenderAccountProven(c.authorDeviceId, transportPeerId),
-    );
+    // 2912w: same shape gate as a single `moment_comment` packet.
+    out.comments = m.comments
+      .filter(
+        (c) => typeof c?.id === "string" && c.id.length <= 200
+          && typeof c.text === "string" && c.text.length <= MAX_REMOTE_COMMENT_CHARS
+          && isWireName(c.authorName) && isWireIso(c.createdAt)
+          && typeof c.authorDeviceId === "string" && isSenderAccountProven(c.authorDeviceId, transportPeerId),
+      )
+      .slice(0, MAX_COMMENTS_PER_MOMENT);
+  } else {
+    delete out.comments;
   }
   return out;
 }
@@ -1063,6 +1094,9 @@ export async function applyReceivedMoment(incoming: Moment, transportPeerId: str
   if (!incoming || typeof incoming.id !== "string" || !incoming.id) return false;
   if (typeof incoming.authorDeviceId !== "string" || typeof incoming.text !== "string") return false;
   if (!Array.isArray(incoming.recipients)) return false;
+  // 2912w: size caps at the door — one packet must not fill the key store.
+  if (incoming.text.length > MAX_REMOTE_MOMENT_CHARS || incoming.recipients.length > MAX_REMOTE_RECIPIENTS) return false;
+  if (incoming.authorName !== undefined && !isWireName(incoming.authorName)) return false;
   if (!isSenderAccountProven(incoming.authorDeviceId, transportPeerId)) return false;
   // 2950d: Form und Deckel, bevor irgendetwas abgelegt wird — Text, Stempel,
   // Empfänger-Liste und Medium. Was darüber liegt, kommt aus keiner App.
@@ -1874,7 +1908,7 @@ export interface MomentGroupCandidate {
  * Die Gruppe eines Moments ohne Kennung ableiten — `null`, wenn keine oder
  * mehrere passen. Rein rechnend (kein Speicher-Zugriff), damit sie prüfbar ist.
  */
-export function matchMomentGroup(moment: Moment, candidates: MomentGroupCandidate[]): string | null {
+function matchMomentGroup(moment: Moment, candidates: MomentGroupCandidate[]): string | null {
   const recipientIds = (moment?.recipients ?? []).map((r) => r?.deviceId).filter((id): id is string => !!id);
   if (!recipientIds.length) return null;
   const recipientSet = new Set(recipientIds);
@@ -2180,7 +2214,7 @@ async function pushMomentMediaToOwnDevices(peerId = ""): Promise<void> {
  * LWW über `updatedAt`; ist der Stand nicht neuer, werden nur Herzen/Kommentare
  * vereinigt und fehlende Medien-Bytes angenommen.
  */
-export async function applySyncedMoment(raw: Moment): Promise<boolean> {
+async function applySyncedMoment(raw: Moment): Promise<boolean> {
   // Was von einem eigenen Gerät hereinkommt, wird EINMAL auf Form gebracht, bevor
   // irgendein Zweig es anfasst (Befund 1323u): der `newer`-Zweig nahm `...incoming`
   // roh und legte dabei `["CARLA",{"boese":1},"CARLA","",123]` ab, während der
@@ -2412,13 +2446,31 @@ export function loadMomentPending(roomId: string): PendingMomentItem[] {
  *
  * `false` = das Paket wartet NICHT; der Empfänger bekommt es nie. Der Absender
  * erfährt daraus nur, dass sein eigener Speicher dicht ist ({@link
- * momentsStorageBlocked}) — nie, wer es bekommen hat und wer nicht (**P9**).
+ * momentsStorageFailure}) — nie, wer es bekommen hat und wer nicht (**P9**).
  *
  * Gemessen (1381a): hier liegt der eigentliche Verbrauch. Ein Post reist mit
  * seinen Medien-Bytes in JEDE Leitung, deren Gegenstelle gerade offline ist —
  * bei sechs offline Empfängern füllen fünf Posts mit normalem Foto den gesamten
  * 5-MiB-Speicher der App, lange bevor der 20er-Deckel je Leitung greift.
  */
+/**
+ * 2912w: bring a line's queue under the cap WITHOUT silently losing a post or a
+ * revoke. Oldest hearts/comments go first; the new entry `fresh` itself is never
+ * dropped here. A revoke may exceed the cap (it is tiny and a lost one leaves the
+ * moment standing at the contact). `null` = the new entry does not fit — the
+ * caller reports `false`, so nothing claims it waits.
+ */
+function capMomentPending(items: PendingMomentItem[], fresh: PendingMomentItem): PendingMomentItem[] | null {
+  const out = [...items];
+  for (let i = 0; out.length > PENDING_CAP_PER_ROOM && i < out.length; ) {
+    const x = out[i];
+    if (x !== fresh && (x.kind === "react" || x.kind === "comment")) out.splice(i, 1);
+    else i++;
+  }
+  if (out.length <= PENDING_CAP_PER_ROOM || fresh.kind === "revoke") return out;
+  return null;
+}
+
 export function addMomentPending(roomId: string, item: PendingMomentItem, ack: AckId = null): boolean {
   const before = loadMomentPending(roomId);
   // 2754 (0.1.68): only the post has a place for its state (the full view);

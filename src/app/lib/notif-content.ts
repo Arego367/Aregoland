@@ -166,17 +166,3 @@ export function effectiveChatPreviewLevel(): ChatPreviewLevel {
   return chatPreviewOptInAllowed() ? stored : "none";
 }
 
-/** Gewählte (wirksame) Chat-Vorschau-Stufe. */
-export function chatPreviewLevel(): ChatPreviewLevel {
-  return effectiveChatPreviewLevel();
-}
-
-/** Absender-Namen in der Nachrichten-Benachrichtigung zeigen? (Stufe ≥ „nur Name") */
-export function showChatSender(): boolean {
-  return effectiveChatPreviewLevel() !== "none";
-}
-
-/** Nachrichten-Inhalt (Vorschau) in der Benachrichtigung zeigen? (Stufe „Name + Inhalt") */
-export function showChatContent(): boolean {
-  return effectiveChatPreviewLevel() === "full";
-}

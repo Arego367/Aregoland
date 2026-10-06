@@ -18,11 +18,6 @@ const MIGRATION_KEY = localKey("aregoland_menschen_migrated_v1", {
   why: "Einmal-Merker: die Menschen-Umstellung ist auf diesem Gerät gelaufen.",
 });
 
-export function isMenschenMigrationDone(): boolean {
-  if (typeof localStorage === "undefined") return false;
-  return !!localStorage.getItem(MIGRATION_KEY);
-}
-
 /** Idempotent: läuft pro Browser-Profil nur einmal. */
 export function runMenschenMigrationOnce(): void {
   if (typeof localStorage === "undefined") return;

@@ -64,12 +64,7 @@
     "deviceQrAlt": "QR kód tohto zariadenia na pridanie k tvojmu účtu",
     "deviceWaiting": "Čaká sa na tvoje druhé zariadenie … Hneď ako naskenuje kód, tu to automaticky pokračuje.",
     "deviceJoining": "Spája sa toto zariadenie s tvojím účtom …",
-    "deviceAddError": "Nepodarilo sa to. Skús to prosím ešte raz — obe zariadenia musia byť online.",
-    "deviceConfirmTitle": "Zariadenie prepojené!",
-    "deviceConfirmBody": "Potvrď teraz zariadenie svojím dokladom EUDI — pri párovaní sa bezpečne preniesol, stačí jedno ťuknutie. Až potom môže toto zariadenie vykonávať dôležité akcie (napr. odstraňovať zariadenia).",
-    "deviceConfirmBtn": "Potvrdiť pomocou EUDI",
-    "deviceConfirmLater": "Potvrdiť neskôr",
-    "deviceConfirmFailed": "Potvrdenie sa práve nepodarilo — môžeš to neskôr dokončiť v nastaveniach. Aplikácia sa teraz reštartuje."
+    "deviceAddError": "Nepodarilo sa to. Skús to prosím ešte raz — obe zariadenia musia byť online."
   },
   "dashboard": {
     "calendar": "Deň",
@@ -2396,8 +2391,6 @@
     "childLinkDetected": "Zistené prepojenie s dieťaťom",
     "childLinkConfirmButton": "Prepojiť",
     "childLinkSelf": "Nemôžeš sa prepojiť so svojím vlastným účtom.",
-    "childLinkDone": "Prepojené s opatrovníkom",
-    "childLinkDoneDesc": "Tvoj účet je teraz nastavený ako detský účet.",
     "childLinkNetworkError": "Server je práve nedostupný. Prepojenie sa nevytvorilo — skús to prosím neskôr znova.",
     "childLinkErrMaxParents": "Tento detský účet má už dvoch opatrovníkov. Ďalšie prepojenie nie je možné.",
     "childLinkErrGeneric": "Prepojenie sa nepodarilo (chyba {{status}}). Skús to prosím ešte raz.",
@@ -3686,7 +3679,6 @@
     "deleteTransferNo": "Nie, definitívne vymazať",
     "deleteFinalConfirm": "Definitívne vymazať",
     "fullAccess": "Plný prístup",
-    "fullAccessHint": "Zakladateľ a Admin majú vždy plný prístup — nekonfigurovateľné.",
     "founderHint": "Všetko vrátane mazania domu a prevodu práv zakladateľa.",
     "adminHint": "Všetko ako zakladateľ, OKREM mazania domu a prevodu práv zakladateľa.",
     "guestReadOnly": "Len na čítanie",
@@ -4011,7 +4003,8 @@
     "schoolHolidayTypeLabel": "Type",
     "schoolHolidayType_holiday": "Holiday",
     "schoolHolidayType_closure": "Closure",
-    "schoolHolidayType_teacher_day": "Teacher Day"
+    "schoolHolidayType_teacher_day": "Teacher Day",
+    "fullAccessHint": "Zakladateľ a Admin majú vždy plný prístup — nekonfigurovateľné."
   },
   "childProfile": {
     "title": "Detské profily"

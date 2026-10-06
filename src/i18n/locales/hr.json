@@ -64,12 +64,7 @@
     "deviceQrAlt": "QR-kod ovog uređaja za dodavanje tvom računu",
     "deviceWaiting": "Čeka se tvoj drugi uređaj … Čim skenira kod, ovdje se automatski nastavlja.",
     "deviceJoining": "Povezivanje ovog uređaja s tvojim računom …",
-    "deviceAddError": "To nije uspjelo. Pokušaj ponovno — oba uređaja moraju biti na mreži.",
-    "deviceConfirmTitle": "Uređaj povezan!",
-    "deviceConfirmBody": "Sada potvrdi uređaj svojim EUDI dokazom — on je sigurno prenesen tijekom uparivanja, dovoljan je jedan dodir. Tek nakon toga ovaj uređaj može izvršavati važne radnje (npr. uklanjanje uređaja).",
-    "deviceConfirmBtn": "Potvrdi putem EUDI-ja",
-    "deviceConfirmLater": "Potvrdi kasnije",
-    "deviceConfirmFailed": "Potvrđivanje trenutačno nije uspjelo — možeš to naknadno obaviti u postavkama. Aplikacija se sada ponovno pokreće."
+    "deviceAddError": "To nije uspjelo. Pokušaj ponovno — oba uređaja moraju biti na mreži."
   },
   "dashboard": {
     "calendar": "Dan",
@@ -2396,8 +2391,6 @@
     "childLinkDetected": "Otkriveno povezivanje djeteta",
     "childLinkConfirmButton": "Poveži",
     "childLinkSelf": "Ne možeš se povezati sa svojim vlastitim računom.",
-    "childLinkDone": "Povezano sa skrbnikom",
-    "childLinkDoneDesc": "Tvoj račun sada je postavljen kao dječji račun.",
     "childLinkNetworkError": "Poslužitelj trenutačno nije dostupan. Veza nije uspostavljena — pokušaj ponovno kasnije.",
     "childLinkErrMaxParents": "Ovaj dječji račun već ima dva skrbnika. Daljnje povezivanje nije moguće.",
     "childLinkErrGeneric": "Povezivanje nije uspjelo (greška {{status}}). Pokušaj ponovno.",
@@ -3686,7 +3679,6 @@
     "deleteTransferNo": "Ne, konačno izbriši",
     "deleteFinalConfirm": "Konačno izbriši",
     "fullAccess": "Potpun pristup",
-    "fullAccessHint": "Founder i Admin uvijek imaju potpun pristup — nije konfigurirajuće.",
     "founderHint": "Sve, uključujući brisanje kuće i prijenos osnivačkih prava.",
     "adminHint": "Sve kao osnivač, OSIM brisanja kuće i prijenosa osnivačkih prava.",
     "guestReadOnly": "Samo čitanje",
@@ -4011,7 +4003,8 @@
     "schoolHolidayTypeLabel": "Type",
     "schoolHolidayType_holiday": "Holiday",
     "schoolHolidayType_closure": "Closure",
-    "schoolHolidayType_teacher_day": "Teacher Day"
+    "schoolHolidayType_teacher_day": "Teacher Day",
+    "fullAccessHint": "Founder i Admin uvijek imaju potpun pristup — nije konfigurirajuće."
   },
   "childProfile": {
     "title": "Profili djece"

@@ -1192,8 +1192,8 @@ export function useCalendarSyncOutbox(opts: {
       //
       // Die Anker sind schon Geräte-Kennungen (`recipientDevicesOf` hat je
       // Mitglied bereits aufgefächert); `person-devices` darüber ist idempotent —
-      // die Geschwister eines Geschwister-Geräts sind dieselbe Person. Gemessen
-      // in `tests/delivery-pipeline-wired.smoke.mjs`.
+      // die Geschwister eines Geschwister-Geräts sind dieselbe Person. (Der
+      // Smoke, der das maß, fiel im Schnitt 2870a69d.)
       await deliver("group-area", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
         ensure: (t) => manager.connect(t.roomId),
         acknowledges: (t) => manager.peerSupportsGroupAreaAck(t.roomId),

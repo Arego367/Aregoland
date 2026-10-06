@@ -388,8 +388,8 @@ export async function commitRemoveMembers(args: {
  *  Measured with ts-mls 1.6.2 (1321b): without the callback the commit does not
  *  throw but is applied and yields `groupActiveState.kind === 'removedFromGroup'`
  *  — which the check further down catches. The two bolts carry the same
- *  property independently; tests/mls.self-removal-teardown.smoke.mjs goes red
- *  only when both are gone. */
+ *  property independently (the smoke that went red only when both were gone
+ *  was deleted by the cut 2870a69d). */
 export async function applyIncomingCommit(args: {
   spaceId: string;
   registrationId: number;

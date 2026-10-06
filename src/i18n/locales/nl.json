@@ -64,12 +64,7 @@
     "deviceQrAlt": "QR-code van dit apparaat om aan je account toe te voegen",
     "deviceWaiting": "Wachten op je andere apparaat … Zodra het de code gescand heeft, gaat het hier automatisch verder.",
     "deviceJoining": "Dit apparaat wordt met je account verbonden …",
-    "deviceAddError": "Dat is niet gelukt. Probeer het nog eens — beide apparaten moeten online zijn.",
-    "deviceConfirmTitle": "Apparaat verbonden!",
-    "deviceConfirmBody": "Bevestig het apparaat nu met je EUDI-bewijs — het is bij het koppelen veilig meegekomen, één tik is genoeg. Pas daarna kan dit apparaat belangrijke acties uitvoeren (bijv. apparaten verwijderen).",
-    "deviceConfirmBtn": "Bevestigen met EUDI",
-    "deviceConfirmLater": "Later bevestigen",
-    "deviceConfirmFailed": "Bevestigen is nu niet gelukt — je kunt het later alsnog doen in de instellingen. De app start nu opnieuw."
+    "deviceAddError": "Dat is niet gelukt. Probeer het nog eens — beide apparaten moeten online zijn."
   },
   "dashboard": {
     "calendar": "Dag",
@@ -2396,8 +2391,6 @@
     "childLinkDetected": "Kindkoppeling gedetecteerd",
     "childLinkConfirmButton": "Koppelen",
     "childLinkSelf": "Je kunt je niet koppelen aan je eigen account.",
-    "childLinkDone": "Gekoppeld aan voogd",
-    "childLinkDoneDesc": "Je account is nu ingesteld als kind-account.",
     "childLinkNetworkError": "De server is nu niet bereikbaar. De koppeling is niet aangemaakt — probeer het later nog eens.",
     "childLinkErrMaxParents": "Dit kind-account heeft al twee voogden. Nog een koppeling is niet mogelijk.",
     "childLinkErrGeneric": "De koppeling is niet gelukt (fout {{status}}). Probeer het nog eens.",
@@ -3686,7 +3679,6 @@
     "deleteTransferNo": "Nee, definitief verwijderen",
     "deleteFinalConfirm": "Definitief verwijderen",
     "fullAccess": "Volledige toegang",
-    "fullAccessHint": "Oprichter & Admin hebben altijd volledige toegang — niet configureerbaar.",
     "founderHint": "Alles, inclusief huis verwijderen en oprichtersrechten overdragen.",
     "adminHint": "Alles zoals oprichter, BEHALVE huis verwijderen en oprichtersrechten overdragen.",
     "guestReadOnly": "Alleen lezen",
@@ -4011,7 +4003,8 @@
     "schoolHolidayTypeLabel": "Type",
     "schoolHolidayType_holiday": "Holiday",
     "schoolHolidayType_closure": "Closure",
-    "schoolHolidayType_teacher_day": "Teacher Day"
+    "schoolHolidayType_teacher_day": "Teacher Day",
+    "fullAccessHint": "Oprichter & Admin hebben altijd volledige toegang — niet configureerbaar."
   },
   "childProfile": {
     "title": "Kinderprofielen"

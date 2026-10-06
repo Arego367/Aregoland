@@ -64,12 +64,7 @@
     "deviceQrAlt": "QR-koda te naprave za dodajanje k tvojemu računu",
     "deviceWaiting": "Čakanje na tvojo drugo napravo … Takoj ko skenira kodo, se bo tukaj samodejno nadaljevalo.",
     "deviceJoining": "Povezovanje te naprave s tvojim računom …",
-    "deviceAddError": "To ni uspelo. Prosimo, poskusi znova — obe napravi morata biti povezani z internetom.",
-    "deviceConfirmTitle": "Naprava povezana!",
-    "deviceConfirmBody": "Zdaj potrdi napravo s svojim EUDI-dokazilom — to je bilo pri povezovanju varno preneseno, zadostuje en dotik. Šele nato lahko ta naprava izvaja pomembna dejanja (npr. odstranjevanje naprav).",
-    "deviceConfirmBtn": "Potrdi z EUDI",
-    "deviceConfirmLater": "Potrdi pozneje",
-    "deviceConfirmFailed": "Potrjevanje trenutno ni uspelo — lahko ga pozneje opraviš v nastavitvah. Aplikacija se zdaj znova zažene."
+    "deviceAddError": "To ni uspelo. Prosimo, poskusi znova — obe napravi morata biti povezani z internetom."
   },
   "dashboard": {
     "calendar": "Dan",
@@ -2396,8 +2391,6 @@
     "childLinkDetected": "Zaznana povezava z otrokom",
     "childLinkConfirmButton": "Poveži",
     "childLinkSelf": "Ne moreš se povezati s svojim lastnim računom.",
-    "childLinkDone": "Povezano s skrbnikom",
-    "childLinkDoneDesc": "Tvoj račun je zdaj nastavljen kot otroški račun.",
     "childLinkNetworkError": "Strežnik trenutno ni dosegljiv. Povezava ni bila ustvarjena — prosimo, poskusi znova pozneje.",
     "childLinkErrMaxParents": "Ta otroški račun ima že dva skrbnika. Nadaljnja povezava ni mogoča.",
     "childLinkErrGeneric": "Povezava ni uspela (napaka {{status}}). Prosimo, poskusi znova.",
@@ -3686,7 +3679,6 @@
     "deleteTransferNo": "Ne, dokončno izbriši",
     "deleteFinalConfirm": "Dokončno izbriši",
     "fullAccess": "Poln dostop",
-    "fullAccessHint": "Ustanovitelj in Admin imata vedno poln dostop — ni nastavljivega.",
     "founderHint": "Vse, vključno z brisanjem hiše in prenosom pravic ustanovitelja.",
     "adminHint": "Vse kot ustanovitelj, RAZEN brisanja hiše in prenosa pravic ustanovitelja.",
     "guestReadOnly": "Samo branje",
@@ -4011,7 +4003,8 @@
     "schoolHolidayTypeLabel": "Type",
     "schoolHolidayType_holiday": "Holiday",
     "schoolHolidayType_closure": "Closure",
-    "schoolHolidayType_teacher_day": "Teacher Day"
+    "schoolHolidayType_teacher_day": "Teacher Day",
+    "fullAccessHint": "Ustanovitelj in Admin imata vedno poln dostop — ni nastavljivega."
   },
   "childProfile": {
     "title": "Otroški profili"

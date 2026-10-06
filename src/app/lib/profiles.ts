@@ -18,7 +18,7 @@
  *   - Profile-Storage-Prefix-Keys (`__p_*`) selbst
  */
 
-import { generateIdentityKeyPair, deriveDeviceId, exportKeyPairAsJWK } from "@/app/auth/crypto";
+import { generateIdentityKeyPair, deriveDeviceId, exportKeyPairAsJWK, signData } from "@/app/auth/crypto";
 import { signIdentityUnlink, signIdentitySeparate, type UserIdentity, EUDI_HASH_KEY, IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
 import { writeLocal, placeLocal, dropLocal, localKey, localKeyFamily, movedLocalKey, type LocalKey } from "@/app/lib/local-store";
 
@@ -434,6 +434,12 @@ export async function createSeparatedProfile(
   // Callers, mitsigniert: neue Geräte-ID als Ziel) und nur für ein EUDI-bestätigtes
   // Gerät erlaubt — der Server weist sonst ab (device_not_verified).
   const { signature, timestamp } = await signIdentitySeparate(callerIdentity, eudiHash, newDeviceId);
+  // 2912v: the new key proves the new id too — otherwise any known device id
+  // could be put under someone else's anchor.
+  const newSignature = await signData(
+    { keyType: "jwk", privateKeyJwk },
+    newDeviceId + "identity_separate_new" + eudiHash + callerIdentity.deviceId + timestamp,
+  );
   const resp = await fetch("/identity/separate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -446,6 +452,8 @@ export async function createSeparatedProfile(
       signature,
       timestamp,
       public_key_jwk: callerIdentity.publicKeyJwk,
+      new_public_key_jwk: publicKeyJwk,
+      new_signature: newSignature,
     }),
   });
   if (!resp.ok) throw new Error("server_separate_failed");
