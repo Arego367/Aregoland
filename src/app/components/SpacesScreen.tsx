@@ -3377,6 +3377,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [scanInput, setScanInput] = useState("");
   const inviteScanContainerRef = useRef<HTMLDivElement>(null);
   const [inviteScanError, setInviteScanError] = useState("");
+  // The last refusal of an invite join, kept beside the state: a link or QR
+  // hand-off lands on the house LIST, where `inviteScanError` (a scanner-view
+  // line) is not shown — the hand-off reads the reason from here instead.
+  const lastInviteRefusalRef = useRef("");
+  const refuseInvite = useCallback((msg: string) => {
+    lastInviteRefusalRef.current = msg;
+    setInviteScanError(msg);
+  }, []);
   // Die Absage zum GETIPPTEN Code. Eigener Zustand, weil sie einen eigenen Ort
   // hat: unter der Code-Zeile, nicht über dem Kamerabild (0.1.56). Vorher
   // teilten sich beide Wege eine Meldung — wer einen Code eintippte, bekam sie
@@ -3662,11 +3670,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const json = new TextDecoder().decode(Uint8Array.from(atob(encoded.trim()), c => c.charCodeAt(0)));
       const payload = JSON.parse(json);
       if (payload.type !== "space-invite") return false;
-      if (payload.exp && payload.exp < Date.now()) { setInviteScanError(t('spaces.inviteExpired')); return false; }
+      if (payload.exp && payload.exp < Date.now()) { refuseInvite(t('spaces.inviteExpired')); return false; }
       // 1097: Eine Einladung in ein geschlossenes Haus führt nirgendwo mehr hin —
       // und legt es hier vor allem nicht neu an. Alte QR-Codes und Links
       // überleben das Schließen, dieser Riegel muss also hier stehen.
-      if (isSpaceDead(payload.spaceId)) { setInviteScanError(t('spaces.deadTitle')); return false; }
+      if (isSpaceDead(payload.spaceId)) { refuseInvite(t('spaces.deadTitle')); return false; }
       const existing = spaces.find(s => s.id === payload.spaceId);
       if (existing) {
         setSelectedSpace(existing);
@@ -3688,7 +3696,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // Ohne Gründer-ID gibt es niemanden, an den eine Anfrage gehen könnte —
       // dann endet der Weg hier mit Grund (**P14**), statt mit einem Haus.
       if (typeof payload.founderId !== 'string' || !payload.founderId) {
-        setInviteScanError(t('spaces.inviteNoFounder'));
+        refuseInvite(t('spaces.inviteNoFounder'));
         return true;
       }
       setJoinFullNameInput("");
@@ -3700,7 +3708,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       });
       return true;
     } catch { return false; }
-  }, [spaces, t]);
+  }, [spaces, t, refuseInvite]);
 
   // Aufgabe 415: Beitritts-Bestätigung öffnen. Zeigt dem Anfragenden die
   // Anforderung des Hauses (none/displayName/fullName), bevor er beitritt. Erst
@@ -3894,7 +3902,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const inviteToken = getSessionToken();
       const res = await fetch(apiUrl(`/invite/${encodeURIComponent(clean)}`), inviteToken ? { headers: { 'x-session-token': inviteToken } } : undefined);
       if (!res.ok) {
-        if (res.status === 404) setInviteScanError(t('spaces.inviteCodeInvalid'));
+        if (res.status === 404) refuseInvite(t('spaces.inviteCodeInvalid'));
         return false;
       }
       const data = await res.json();
@@ -3914,7 +3922,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       }
       // 1097: Kurzcode in ein geschlossenes Haus — wie beim QR-Beitritt: kein
       // Beitritt, kein Neuanlegen. Der Code kann das Schließen überlebt haben.
-      if (isSpaceDead(data.spaceId)) { setInviteScanError(t('spaces.deadTitle')); return false; }
+      if (isSpaceDead(data.spaceId)) { refuseInvite(t('spaces.deadTitle')); return false; }
       // Bereits Mitglied?
       const existing = spaces.find(s => s.id === data.spaceId);
       if (existing) {
@@ -3934,7 +3942,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // Gründer, und mit einem Vorraum-Satz, der auf eine Rolle wartet, die
       // niemand vergeben kann. Jetzt endet der Weg hier mit Grund (**P14**).
       if (typeof data.founderId !== 'string' || !data.founderId) {
-        setInviteScanError(t('spaces.inviteNoFounder'));
+        refuseInvite(t('spaces.inviteNoFounder'));
         return true;
       }
       openJoinDialog({
@@ -3951,7 +3959,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       });
       return true;
     } catch { return false; }
-  }, [spaces, t, openJoinDialog]);
+  }, [spaces, t, openJoinDialog, refuseInvite]);
 
   // 328d: Gemeinsame Beitritts-Hilfe — erst Registry-Kurzcode, dann Base64-
   // Payload. Genutzt vom Code-Eingabefeld, vom Kamera-Scanner UND von einer
@@ -3968,7 +3976,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // generische „Code ungültig"-Meldung drüberschreibt. 2956aq: ein Kind auf 0
     // MIT bestätigtem Verwalter ist an dieser Mauer vorbei (houseJoinWalled).
     if (houseJoinWalled()) {
-      setInviteScanError(t('verifyWall.socialBlocked'));
+      refuseInvite(t('verifyWall.socialBlocked'));
       return true;
     }
     // 1129a: Ohne Verwalter kommt ein Konto unter FSK 12 nirgends rein — dann
@@ -3976,13 +3984,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // „erledigt" (true) zurück, damit der Aufrufer nicht die generische „Code
     // ungültig"-Meldung drüberschreibt.
     if (joinGate === 'blocked') {
-      setInviteScanError(t(spaceJoinBlockedKey()));
+      refuseInvite(t(spaceJoinBlockedKey()));
       return true;
     }
     const redeemed = await redeemInviteCode(code);
     if (redeemed) return true;
     return processInvitePayload(code);
-  }, [redeemInviteCode, processInvitePayload, t, joinGate]);
+  }, [redeemInviteCode, processInvitePayload, t, joinGate, refuseInvite]);
 
   const handleScanInvite = async () => {
     if (!scanInput.trim()) return;
@@ -4002,8 +4010,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!initialInvite) return;
     let cancelled = false;
     (async () => {
+      lastInviteRefusalRef.current = "";
       const ok = await joinFromCode(initialInvite);
-      if (!cancelled && !ok) setInviteLinkError(t('spaces.inviteCodeInvalid'));
+      // A refusal with its own reason (age wall, guardian missing, expired, …)
+      // says that reason here; only a code with no reason says „invalid“.
+      const refusal = lastInviteRefusalRef.current;
+      if (!cancelled && refusal) setInviteLinkError(refusal);
+      else if (!cancelled && !ok) setInviteLinkError(t('spaces.inviteCodeInvalid'));
       if (!cancelled) onInviteConsumed?.();
     })();
     return () => { cancelled = true; };
@@ -4025,7 +4038,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     onMatch: (r) => {
       if (r.type !== 'space-invite') return;
       void (async () => {
-        if (!(await joinFromCode(r.raw))) setInviteScanError(t('spaces.inviteCodeInvalid'));
+        if (!(await joinFromCode(r.raw))) refuseInvite(t('spaces.inviteCodeInvalid'));
       })();
     },
     noCameraText: t('spaces.scanNoCamera'),
