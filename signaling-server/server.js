@@ -21462,31 +21462,39 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     if (!deviceId) return reply(401, { error: 'session_required' });
     const ipSlot = takeRateSlot(supportIpRateLimit, callerIp(req), SUPPORT_LIMITS.perIp.max, SUPPORT_LIMITS.perIp.windowMs);
     if (!ipSlot) return reply(429, { error: 'rate_limited' });
-    if (!SUPPORT_INTAKE_TOKEN) return reply(503, { error: 'support_not_configured' });
+    // 2941by: the IP slot is given back on every answer for which the server did
+    // no work — a refusal before the body is read, a limit, a replay of a ticket
+    // that stands. Those cost nothing, and counting them let one person's refused
+    // tries use up the address of everybody behind it. It stays taken once the
+    // body was read or Forgejo was asked (400/413 after reading, 502): the
+    // device slots are given back then, so this is the one bound on how many
+    // bodies of up to SUPPORT_BODY_MAX_BYTES an address can make us read.
+    const refuseFree = (status, body) => { ipSlot.release(); return reply(status, body); };
+    if (!SUPPORT_INTAKE_TOKEN) return refuseFree(503, { error: 'support_not_configured' });
     // 2729x — whose ticket: the AL-ID of the PROVEN caller, never a body field (S17).
     const alId = currentAlId(deviceId, 'person');
-    if (!alId) return reply(403, { error: 'no_al_id' });
+    if (!alId) return refuseFree(403, { error: 'no_al_id' });
     const requestId = readSupportRequestId(req.headers['x-support-request']);
-    if (requestId === false) return reply(400, { error: 'invalid_request_id' });
+    if (requestId === false) return refuseFree(400, { error: 'invalid_request_id' });
     const ticket = requestId ? ticketIdForRequest(nodeCreateHash, alId, requestId) : newTicketId(nodeRandomBytes);
     const owners = supportOwnerDevices(deviceId);
     if (requestId) {
       const stood = db.exec(`SELECT ticket, attachments_missing FROM support_tickets WHERE ticket = ? AND ${owners.sql}`, [ticket, ...owners.params]);
       if (stood[0]?.values.length) {
-        return reply(200, { ok: true, ticket, attachmentsMissing: stood[0].values[0][1] ?? 0 });
+        return refuseFree(200, { ok: true, ticket, attachmentsMissing: stood[0].values[0][1] ?? 0 });
       }
       const running = supportInFlight.get(ticket);
       if (running) {
         const first = await running;
-        return reply(first.status, first.body);
+        return refuseFree(first.status, first.body);
       }
     }
     {
       const since = Date.now() - 24 * 60 * 60_000;
       const today = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE ${owners.sql} AND created_at >= ?`, [...owners.params, since]);
-      if ((today[0]?.values[0][0] ?? 0) >= SUPPORT_TICKET_LIMITS.perDay) return reply(429, { error: 'ticket_daily_limit' });
+      if ((today[0]?.values[0][0] ?? 0) >= SUPPORT_TICKET_LIMITS.perDay) return refuseFree(429, { error: 'ticket_daily_limit' });
       const open = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE ${owners.sql} AND answered_at IS NULL`, owners.params);
-      if ((open[0]?.values[0][0] ?? 0) >= SUPPORT_TICKET_LIMITS.open) return reply(429, { error: 'ticket_open_limit' });
+      if ((open[0]?.values[0][0] ?? 0) >= SUPPORT_TICKET_LIMITS.open) return refuseFree(429, { error: 'ticket_open_limit' });
     }
     // Taken in one synchronous turn and given back when the issue did not come
     // about — a Forgejo outage or a refused body must not use up the person's day.
@@ -21499,7 +21507,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const slot = takeRateSlot(map, key, lim.max, lim.windowMs);
       if (!slot) {
         for (const s of slots) s.release();
-        return reply(429, { error: 'rate_limited' });
+        return refuseFree(429, { error: 'rate_limited' });
       }
       slots.push(slot);
     }

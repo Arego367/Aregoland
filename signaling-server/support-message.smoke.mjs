@@ -428,12 +428,18 @@ try {
     eq((await send(d, { text: 'x' }, '10.0.9.8', { requestId: 'not-an-id' })).status, 400, 'first with a session');
   });
 
-  await check('the address brake bites after 10 per hour', async () => {
-    // Proven caller, refused after the brake (malformed request id) — so only
-    // the address brake counts, not the person's ticket or device limits.
+  await check('a refusal before the body gives the address slot back (2941by)', async () => {
+    // A malformed request id is refused before the body is read: no work done,
+    // so it must not count. Eleven of them, then the address is still open.
+    for (let i = 0; i < 11; i++) eq((await send(d, { text: 'x' }, '10.0.9.7', { requestId: 'not-an-id' })).status, 400, `refused before the body ${i + 1}`);
+  });
+
+  await check('the address brake bites after 10 bodies read per hour', async () => {
+    // Proven caller, refused AFTER the body was read (empty text) — the device
+    // slots go back then, so only the address brake bounds these reads.
     let last = 0;
-    for (let i = 0; i < 11; i++) last = (await send(d, { text: 'x' }, '10.0.9.9', { requestId: 'not-an-id' })).status;
-    eq(last, 429, 'eleventh from one address');
+    for (let i = 0; i < 11; i++) last = (await send(d, { text: '  ' }, '10.0.9.9')).status;
+    eq(last, 429, 'eleventh body from one address');
   });
 
   // ── 2729x: the reply path ────────────────────────────────────────────────
