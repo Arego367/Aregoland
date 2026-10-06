@@ -197,7 +197,8 @@ ok(isAccountEnded() === false, "5: clearAccountEnded takes it away");
     store.set(STAGED_KEY, JSON.stringify({ hash, identity: stagedIdentity, attestationChain: null }));
   };
   const answers = (whoami, recover) => async (url) => {
-    const u = String(url);
+    // 2955 (E): `/whoami` goes as a POST `Request` with an absolute URL.
+    const u = url instanceof Request ? new URL(url.url).pathname : String(url);
     if (u.startsWith("/whoami/")) {
       if (whoami === "offline") throw new Error("offline");
       return new Response(whoami === 200 ? "{}" : JSON.stringify({ error: "not_found" }), { status: whoami });

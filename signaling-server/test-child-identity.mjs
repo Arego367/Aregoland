@@ -96,8 +96,8 @@ export async function online(port, identity, { watchIds = [], hideOnlineStatus =
 }
 
 // Aufgabe 280: signiert eine GET /whoami-Anfrage als Eigentümer der ID und
-// liefert den Query-String (?sig=&ts=&pubkey=). Spiegelbild von buildWhoamiUrl
-// im Client (src/app/auth/identity.ts).
+// liefert den Query-String (?sig=&ts=&pubkey=). The legacy form (2955: the
+// app sends `whoamiOwnerRequest` below); the server takes it for a short window.
 export async function signWhoamiQuery(identity) {
   const ts = Date.now().toString();
   const data = identity.id + 'whoami' + ts;
@@ -108,6 +108,20 @@ export async function signWhoamiQuery(identity) {
     pubkey: JSON.stringify(identity.jwk),
   });
   return `?${params.toString()}`;
+}
+
+// 2955 (E): the owner proof as the app sends it now (`buildWhoamiUrl` in
+// src/app/auth/identity.ts) — a POST whose body carries sig, ts and the JWK,
+// nothing in the URL. Returns the fetch init.
+export async function whoamiOwnerRequest(identity) {
+  const ts = Date.now().toString();
+  const data = identity.id + 'whoami' + ts;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
+  return {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sig: Buffer.from(sig).toString('base64'), ts, pubkey: identity.jwk }),
+  };
 }
 
 /**

@@ -224,6 +224,8 @@ async function verifyWebAuthnAssertion(
     );
     const challengeBytes = base64UrlToBuffer(clientData.challenge);
     if (!buffersEqual(challengeBytes, expectedChallenge)) return false;
+    // 2955 (E): origin, rpIdHash and the UP flag (see `webAuthnRpChecksPass`).
+    if (!(await webAuthnRpChecksPass(authData, clientData))) return false;
 
     const cdHash = new Uint8Array(await crypto.subtle.digest("SHA-256", clientDataJSON as BufferSource));
     const signed = new Uint8Array(authData.length + cdHash.length);
@@ -237,6 +239,49 @@ async function verifyWebAuthnAssertion(
   } catch {
     return false;
   }
+}
+
+/**
+ * 2955 (E): the app's own origins — mirror of `WEBAUTHN_ALLOWED_ORIGINS` in
+ * signaling-server/server.js. The RP id is the page's hostname (`getRpId`), so
+ * an assertion counts only if its clientData origin is one of these and its
+ * rpIdHash is SHA-256 of that origin's hostname.
+ */
+const WEBAUTHN_ALLOWED_ORIGINS = new Set<string>([
+  ...["aregoland.eu", "aregoland.de", "aregoland.com"].flatMap((d) =>
+    ["", "www.", "app.", "dev."].map((p) => `https://${p}${d}`)),
+  "https://tauri.localhost", "http://tauri.localhost", "tauri://localhost",
+  "aregoland://app.localhost",
+]);
+
+function webAuthnOriginHost(origin: unknown): string | null {
+  if (typeof origin !== "string" || origin.length > 200) return null;
+  let u: URL;
+  try { u = new URL(origin); } catch { return null; }
+  // Development: any port on localhost, http or https.
+  if ((u.protocol === "http:" || u.protocol === "https:") && u.hostname === "localhost") return "localhost";
+  if (WEBAUTHN_ALLOWED_ORIGINS.has(origin)) return u.hostname || null;
+  return null;
+}
+
+/**
+ * The RP checks beside the signature: origin among the app's, rpIdHash =
+ * SHA-256(its hostname), user-present flag set, no cross-origin frame. Sign
+ * count is not checked — nothing stores a counter, platform passkeys report 0.
+ */
+async function webAuthnRpChecksPass(
+  authData: Uint8Array,
+  clientData: { origin?: unknown; crossOrigin?: unknown },
+): Promise<boolean> {
+  if (authData.length < 37) return false;
+  if (clientData?.crossOrigin === true) return false;
+  const host = webAuthnOriginHost(clientData?.origin);
+  if (!host) return false;
+  if ((authData[32] & 0x01) === 0) return false; // user present
+  const expected = new Uint8Array(
+    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(host)),
+  );
+  return buffersEqual(authData.subarray(0, 32), expected);
 }
 
 function buffersEqual(a: Uint8Array, b: Uint8Array): boolean {

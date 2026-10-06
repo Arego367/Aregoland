@@ -124,7 +124,8 @@ export function requiresTouchToSign(identity: UserIdentity | null): boolean {
 }
 
 /**
- * Aufgabe 280: Baut die `GET /whoami`-URL mit Eigentümer-Nachweis. Der Server
+ * Aufgabe 280: Baut die `/whoami`-Anfrage mit Eigentümer-Nachweis (seit 2955
+ * ein `POST` mit dem Nachweis im Körper; ohne Nachweis die blanke GET-Adresse). Der Server
  * gibt die sensiblen Felder (guardian_1/2, is_child, linked_children inkl.
  * Kind-Klarnamen) NUR gegen eine gültige Signatur über `<id>whoami<ts>` heraus.
  * Der Public-Key wird mitgeschickt, weil Kind-IDs nicht im Server-Verzeichnis
@@ -134,13 +135,24 @@ export function requiresTouchToSign(identity: UserIdentity | null): boolean {
  * nur noch die Kennung selbst (keine Stufe, keine Kind-Schalter, kein
  * Gerätevertrauen).
  */
-export async function buildWhoamiUrl(identity: UserIdentity): Promise<string> {
+export async function buildWhoamiUrl(identity: UserIdentity): Promise<RequestInfo> {
   const base = `/whoami/${encodeURIComponent(identity.deviceId)}`;
   try {
     const ts = Date.now().toString();
     const sig = await signData(getSigningKey(identity), identity.deviceId + 'whoami' + ts);
-    const params = new URLSearchParams({ sig, ts, pubkey: JSON.stringify(identity.publicKeyJwk) });
-    return `${base}?${params.toString()}`;
+    // 2955 (E): the proof goes in a POST body, not in the address — there it
+    // stood in every access log and proxy on the way. The callers hand the
+    // result to `fetch` as before; the server still takes the old GET form for
+    // a short window. Absolute against the page: a relative `Request` has no
+    // base outside a document and would throw — the catch below would then
+    // quietly fall back to the address without proof. The fetch wrapper
+    // (bundle-integrity.ts) still treats it as same-origin and reroutes it in
+    // the embedded shell.
+    return new Request(new URL(base, globalThis.location?.href).href, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sig, ts, pubkey: identity.publicKeyJwk }),
+    });
   } catch {
     return base;
   }

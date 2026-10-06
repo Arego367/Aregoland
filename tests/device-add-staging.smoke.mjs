@@ -38,7 +38,8 @@ let recoverMode = "found"; // "found" | "missing" | "429" | "offline"
 let whoamiMode = "offline"; // "offline" | 404 | 200 — the server's word on a staged device (2942aj)
 const linkCalls = [];
 globalThis.fetch = async (url, init) => {
-  const u = String(url);
+  // 2955 (E): `/whoami` goes as a POST `Request` with an absolute URL.
+  const u = url instanceof Request ? new URL(url.url).pathname : String(url);
   if (u.includes("/identity/link")) {
     linkCalls.push(JSON.parse(init.body));
     if (linkMode === "offline") throw new Error("offline");

@@ -85,12 +85,20 @@ const identity = {
   publicKeyJwk: await crypto.subtle.exportKey('jwk', paar.publicKey),
 };
 
+// 2955 (E): the proof travels in a POST body, no longer in the address.
+// The page base the app resolves the address against:
+globalThis.location = { href: 'https://app.example/' };
 let gefragt = [];
+let koerper = [];
 function antworte(spec) {
   gefragt = [];
-  globalThis.fetch = async (url) => {
-    gefragt.push(String(url));
-    if (typeof spec === 'function') return spec(String(url));
+  koerper = [];
+  globalThis.fetch = async (input) => {
+    const isReq = typeof Request !== 'undefined' && input instanceof Request;
+    const url = isReq ? new URL(input.url).pathname + new URL(input.url).search : String(input);
+    gefragt.push(url);
+    koerper.push(isReq && input.method === 'POST' ? JSON.parse(await input.clone().text()) : null);
+    if (typeof spec === 'function') return spec(url);
     return spec;
   };
 }
@@ -110,7 +118,7 @@ const jsonAntwort = (status, body) => {
 antworte(jsonAntwort(200, { fsk_stufe: 6 }));
 await askAccountTruth(identity);
 halt('0a die Adresse traegt den Eigentuemer-Nachweis',
-  gefragt.length === 1 && /^\/whoami\/AC-TE-ST-19-01\?/.test(gefragt[0]) && /[?&]sig=/.test(gefragt[0]) && /[?&]ts=/.test(gefragt[0]),
+  gefragt.length === 1 && gefragt[0] === '/whoami/AC-TE-ST-19-01' && !!koerper[0]?.sig && !!koerper[0]?.ts,
   `gefragt wurde: ${gefragt[0] ?? '(nichts)'} — ohne sig/ts gibt der Server die eigene AL-ID nicht heraus (1245), und dieser Lauf misst den Nachweis gar nicht`);
 
 // ── Abschnitt 1: Was der Server sagt, kommt an ──────────────────────────────
@@ -195,7 +203,7 @@ antworte(jsonAntwort(200, { linked_children: [{ child_id: 'AC-KI-ND-00-02' }] })
 halt('4a Kind fehlt in der Liste -> beendet', (await askChildStillLinked(identity, 'AC-KI-ND-00-01')) === false,
   'das Ende der Verknuepfung kommt nicht an — dann bliebe das Profil nach jedem echten child_detached stehen');
 halt('4b gefragt wird das EIGENE Konto, mit Nachweis',
-  gefragt.length === 1 && /^\/whoami\/AC-TE-ST-19-01\?/.test(gefragt[0]) && /[?&]sig=/.test(gefragt[0]),
+  gefragt.length === 1 && gefragt[0] === '/whoami/AC-TE-ST-19-01' && !!koerper[0]?.sig,
   `gefragt wurde: ${gefragt[0]} — ohne Nachweis kommt keine Liste, und nach der Kennung des Kindes wird nicht gefragt`);
 antworte(jsonAntwort(200, { linked_children: [{ child_id: 'AC-KI-ND-00-01' }] }));
 halt('4c Kind steht noch in der Liste -> nicht beendet', (await askChildStillLinked(identity, 'AC-KI-ND-00-01')) === true,
@@ -228,7 +236,7 @@ antworte(jsonAntwort(200, { guardian_1: 'AC-VE-RW-00-01', guardian_2: null }));
 halt('5a Verwalter steht in Platz 1 -> verknuepft', (await askGuardianStillLinked(identity, 'AC-VE-RW-00-01')) === true,
   'ein echter Verwalter wurde nicht erkannt — dann kaeme child_linked nie an');
 halt('5b gefragt wird das EIGENE Konto, mit Nachweis',
-  gefragt.length === 1 && /^\/whoami\/AC-TE-ST-19-01\?/.test(gefragt[0]) && /[?&]sig=/.test(gefragt[0]),
+  gefragt.length === 1 && gefragt[0] === '/whoami/AC-TE-ST-19-01' && !!koerper[0]?.sig, // 2955: proof in the POST body
   `gefragt wurde: ${gefragt[0]} — ohne Nachweis gibt der Server die Plaetze nicht heraus`);
 antworte(jsonAntwort(200, { guardian_1: null, guardian_2: 'AC-VE-RW-00-01' }));
 halt('5c Platz 2 zaehlt genauso', (await askGuardianStillLinked(identity, 'AC-VE-RW-00-01')) === true, 'Platz 2 wurde uebersehen');

@@ -12718,6 +12718,50 @@ async function verifyIdentityOwnership(claimedId, signature, dataToVerify, publi
 //   s = ECDSA-Signatur (DER, vom Authenticator), Base64URL
 //   a = authenticatorData,                       Base64URL
 //   c = clientDataJSON,                          Base64URL
+// 2955 (E, design of 2943 L13n): where an assertion may come from. The app
+// sets the RP id to the page's hostname (`getRpId` in src/app/auth/crypto.ts),
+// so an assertion counts only if its clientData origin is one of the app's own
+// origins AND its rpIdHash is SHA-256 of exactly that origin's hostname, and
+// the user-present flag is set. Before, none of it was read: an assertion made
+// for any site with the same key signed for us too. The app runs at the
+// app/dev/main hosts, in the desktop shell (WebView2 `http(s)://tauri.localhost`,
+// WebKit `tauri://localhost`), in the iOS shell (`aregoland://app.localhost`)
+// and on localhost while developing. `WEBAUTHN_EXTRA_ORIGINS` (comma list)
+// adds origins without a code change. Sign count: not checked — the server
+// stores no key and no counter for it (374), and platform passkeys report 0.
+const WEBAUTHN_ALLOWED_ORIGINS = new Set([
+  ...['aregoland.eu', 'aregoland.de', 'aregoland.com'].flatMap((d) =>
+    ['', 'www.', 'app.', 'dev.'].map((p) => `https://${p}${d}`)),
+  'https://tauri.localhost', 'http://tauri.localhost', 'tauri://localhost',
+  'aregoland://app.localhost',
+  ...String(process.env.WEBAUTHN_EXTRA_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean),
+]);
+function webAuthnOriginHost(origin) {
+  if (typeof origin !== 'string' || origin.length > 200) return null;
+  let u;
+  try { u = new URL(origin); } catch { return null; }
+  // Development: any port on localhost, http or https.
+  if ((u.protocol === 'http:' || u.protocol === 'https:') && u.hostname === 'localhost') return 'localhost';
+  if (WEBAUTHN_ALLOWED_ORIGINS.has(origin)) return u.hostname || null;
+  return null;
+}
+/**
+ * The RP checks of an assertion beside the signature: clientData origin among
+ * the app's origins, rpIdHash = SHA-256(that origin's hostname), the
+ * user-present flag set, no cross-origin frame.
+ */
+async function webAuthnRpChecksPass(authData, clientData) {
+  if (!(authData instanceof Uint8Array) || authData.length < 37) return false;
+  if (clientData?.crossOrigin === true) return false;
+  const host = webAuthnOriginHost(clientData?.origin);
+  if (!host) return false;
+  if ((authData[32] & 0x01) === 0) return false; // UP
+  const expected = new Uint8Array(
+    await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(host))
+  );
+  return buffersEqual(authData.subarray(0, 32), expected);
+}
+
 async function verifyWebAuthnAssertion(publicKey, payloadB64Url, dataToVerify) {
   try {
     const payloadBytes = base64UrlToBuffer(payloadB64Url);
@@ -12735,6 +12779,8 @@ async function verifyWebAuthnAssertion(publicKey, payloadB64Url, dataToVerify) {
     );
     const challengeBytes = base64UrlToBuffer(clientData.challenge);
     if (!buffersEqual(challengeBytes, expectedChallenge)) return false;
+    // 2955 (E): origin, rpIdHash and the UP flag (see above).
+    if (!(await webAuthnRpChecksPass(authData, clientData))) return false;
 
     // 2) Signatur über authenticatorData || sha256(clientDataJSON) verifizieren.
     const cdHash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', clientDataJSON));
@@ -24603,11 +24649,30 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // Endpoints): geprüft gegen den Verzeichnis-Schlüssel ODER — für IDs, die nicht
   // im Verzeichnis stehen (Kinder, 1186d) — gegen einen mitgelieferten Public-Key,
   // dessen Fingerabdruck die ID ergibt (deriveDeviceIdFromJwk, selbst-zertifizierend).
-  const whoamiMatch = req.method === 'GET' && req.url?.match(/^\/whoami\/([^/?]+)(?:\?(.*))?$/);
+  // 2955 (E): the proof travels in a POST body now — in the URL it sat in
+  // every access log and proxy on the way. GET with `?sig&ts&pubkey` stays for
+  // older app versions during the short legacy window; a POST carries the same
+  // three fields as JSON (`pubkey` as the JWK object).
+  const whoamiMatch = (req.method === 'GET' || req.method === 'POST')
+    && req.url?.match(/^\/whoami\/([^/?]+)(?:\?(.*))?$/);
   if (whoamiMatch) {
     if (registrationBrake(req, res, 'whoami')) return;
     try {
       const deviceId = decodePathSegment(whoamiMatch[1]);
+      let whoamiProof;
+      if (req.method === 'POST') {
+        let b = null;
+        try { b = JSON.parse(await readBody(req, 4096)); } catch { b = null; }
+        const field = (v) => (typeof v === 'string' ? v : null);
+        whoamiProof = {
+          sig: field(b?.sig),
+          ts: typeof b?.ts === 'string' || typeof b?.ts === 'number' ? String(b.ts) : null,
+          pubkey: b?.pubkey && typeof b.pubkey === 'object' ? JSON.stringify(b.pubkey) : field(b?.pubkey),
+        };
+      } else {
+        const qs = new URLSearchParams(whoamiMatch[2] || '');
+        whoamiProof = { sig: qs.get('sig'), ts: qs.get('ts'), pubkey: qs.get('pubkey') };
+      }
       // 1137a: getombstonete IDs sofort als 410 — Client triggert Auto-Reset.
       if (isDeviceIdTombstoned(deviceId)) {
         res.writeHead(410, { 'Content-Type': 'application/json' });
@@ -24627,9 +24692,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Aufgabe 280: Eigentümer-Nachweis prüfen. ts MUSS frisch sein (±5 min, gegen
       // Replay) und über exakt den gesendeten ts-String mit-signiert.
       let isOwner = false;
-      const qs = new URLSearchParams(whoamiMatch[2] || '');
-      const sig = qs.get('sig');
-      const ts = qs.get('ts');
+      const { sig, ts } = whoamiProof;
       const tsNum = ts != null ? Number(ts) : NaN;
       if (sig && ts && Number.isFinite(tsNum) && Math.abs(Date.now() - tsNum) <= 5 * 60 * 1000) {
         const dataToVerify = deviceId + 'whoami' + ts;
@@ -24640,7 +24703,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           // 2) Selbst-zertifizierender Public-Key (Kinder stehen NIE im Verzeichnis,
           //    1186d). Der mitgelieferte Key muss zur Aregoland-ID hashen, sonst
           //    zählt die Signatur nicht — analog zu /child-link.
-          const pubkeyRaw = qs.get('pubkey');
+          const pubkeyRaw = whoamiProof.pubkey;
           if (pubkeyRaw) {
             try {
               const jwk = JSON.parse(pubkeyRaw);
