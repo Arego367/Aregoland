@@ -715,8 +715,13 @@ function attachProof(kind: WishKind, record: WishRecord, proof: WishWriteProof):
 
 const clean = (s: string) => s.trim();
 
-/** Send a new wish. Nobody can change it afterwards. */
+/**
+ * Send a new wish. Nobody can change it afterwards. The category must be one
+ * of the house's list as this device holds it (receivers do not re-check: the
+ * founder may have edited the list since, and an old wish keeps its category).
+ */
 export function postWish(spaceId: string, input: { text: string; category: string }): Promise<WishWriteResult> {
+  if (!readWishRules(spaceId).categories.includes(input.category.trim())) return Promise.resolve({ ok: false, reason: "invalid" });
   return writeOwn(spaceId, "wish", (_s, _me, memberId) => {
     const now = new Date().toISOString();
     return { id: newId(), spaceId, text: clean(input.text), category: clean(input.category), authorId: memberId, createdAt: now, updatedAt: now };
@@ -824,8 +829,11 @@ export function setWishHidden(
 /** The house's moderation rules: the founder's record, or our defaults. */
 export function readWishRules(spaceId: string): WishRuleValues {
   const r = readWishRecords<WishRules>("rules", spaceId)[0];
-  if (!r) return { ...WISH_RULE_DEFAULTS, ladder: WISH_RULE_DEFAULTS.ladder.map((s) => ({ ...s })) };
-  return { spamPoints: r.spamPoints, insultPoints: r.insultPoints, windowDays: r.windowDays, ladder: r.ladder.map((s) => ({ ...s })), banSuggestAt: r.banSuggestAt };
+  if (!r) return { ...WISH_RULE_DEFAULTS, ladder: WISH_RULE_DEFAULTS.ladder.map((s) => ({ ...s })), categories: [...WISH_RULE_DEFAULTS.categories] };
+  return {
+    spamPoints: r.spamPoints, insultPoints: r.insultPoints, windowDays: r.windowDays,
+    ladder: r.ladder.map((s) => ({ ...s })), banSuggestAt: r.banSuggestAt, categories: [...r.categories],
+  };
 }
 
 /**
@@ -841,6 +849,7 @@ export function setWishRules(spaceId: string, values: WishRuleValues): Promise<W
       id: rulesId(spaceId), spaceId, byId: memberId,
       spamPoints: values.spamPoints, insultPoints: values.insultPoints, windowDays: values.windowDays,
       ladder: values.ladder.map((s) => ({ from: s.from, days: s.days })), banSuggestAt: values.banSuggestAt,
+      categories: values.categories.map((c) => c.trim()),
       updatedAt: stampAfter(prev?.updatedAt),
     };
   });

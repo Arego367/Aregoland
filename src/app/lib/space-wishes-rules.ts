@@ -11,7 +11,9 @@
  *  - the ladder: from N points a lock of D days (below the first step a
  *    decision is a notice only);
  *  - from how many points KZ/the moderator is shown „Hausverbot erwägen“
- *    (only a suggestion — the house ban stays its own decision, 6.71).
+ *    (only a suggestion — the house ban stays its own decision, 6.71);
+ *  - the categories a wish can carry (2702bd: a fixed list per house that the
+ *    founder edits).
  *
  * Threats and criminal content give no points: they go to the house ban.
  *
@@ -37,6 +39,8 @@ export interface WishRuleValues {
   ladder: WishLadderStep[];
   /** From this many points „Hausverbot erwägen“ is shown; null = never. */
   banSuggestAt: number | null;
+  /** The categories a new wish can carry, in the house's order. */
+  categories: string[];
 }
 
 /** Our proposal (2702h), the prefilled values of every house. */
@@ -46,6 +50,7 @@ export const WISH_RULE_DEFAULTS: Readonly<WishRuleValues> = Object.freeze({
   windowDays: 90,
   ladder: [{ from: 2, days: 1 }, { from: 4, days: 7 }, { from: 6, days: 30 }],
   banSuggestAt: 10,
+  categories: ["Allgemein", "Idee", "Fehler", "Sonstiges"],
 });
 
 export const WISH_RULE_LIMITS = Object.freeze({
@@ -54,6 +59,8 @@ export const WISH_RULE_LIMITS = Object.freeze({
   maxLockDays: 3650,
   maxSteps: 10,
   maxThreshold: 1000,
+  maxCategories: 20,
+  maxCategoryLength: 40,
 });
 
 const int = (v: unknown, min: number, max: number): v is number =>
@@ -67,6 +74,14 @@ export function wishRulesAreValid(v: unknown): v is WishRuleValues {
   if (!int(r.spamPoints, 0, L.maxPointsPerReport) || !int(r.insultPoints, 0, L.maxPointsPerReport)) return false;
   if (!int(r.windowDays, 1, L.maxWindowDays)) return false;
   if (!(r.banSuggestAt === null || int(r.banSuggestAt, 1, L.maxThreshold))) return false;
+  if (!Array.isArray(r.categories) || r.categories.length < 1 || r.categories.length > L.maxCategories) return false;
+  const seen = new Set<string>();
+  for (const c of r.categories as unknown[]) {
+    if (typeof c !== "string" || c.trim() !== c || c.length < 1 || c.length > L.maxCategoryLength) return false;
+    const key = c.toLocaleLowerCase("de");
+    if (seen.has(key)) return false;
+    seen.add(key);
+  }
   if (!Array.isArray(r.ladder) || r.ladder.length > L.maxSteps) return false;
   let prev: WishLadderStep | null = null;
   for (const s of r.ladder as unknown[]) {
@@ -83,7 +98,8 @@ export function wishRulesAreValid(v: unknown): v is WishRuleValues {
 export function sameWishRules(a: WishRuleValues, b: WishRuleValues): boolean {
   return a.spamPoints === b.spamPoints && a.insultPoints === b.insultPoints && a.windowDays === b.windowDays
     && a.banSuggestAt === b.banSuggestAt && a.ladder.length === b.ladder.length
-    && a.ladder.every((s, i) => s.from === b.ladder[i].from && s.days === b.ladder[i].days);
+    && a.ladder.every((s, i) => s.from === b.ladder[i].from && s.days === b.ladder[i].days)
+    && a.categories.length === b.categories.length && a.categories.every((c, i) => c === b.categories[i]);
 }
 
 export type WishOffence = "spam" | "insult";
