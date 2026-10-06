@@ -56,10 +56,18 @@ const src = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
   const hook = src("../src/app/hooks/use-p2p-handlers.ts");
   for (const [kind, call] of [
-    ["bring_list", "applyReceivedBringList(d.list, d.senderDeviceId || share.fromDeviceId)"],
-    ["poll", "applyReceivedPoll(d.poll, d.senderDeviceId || share.fromDeviceId)"],
-    ["timetable", "applyReceivedTimetablePlan(d.plan, d.senderDeviceId || share.fromDeviceId)"],
-  ]) ok(hook.includes(call), `(1) ${kind}: an offer without senderDeviceId falls back to the share's sender`);
+    ["bring_list", "applyReceivedBringList(d.list, d.senderDeviceId || oldOfferSender(share.fromDeviceId, d.list?.createdBy, d.list?.groupId, isBringSenderMember))"],
+    ["poll", "applyReceivedPoll(d.poll, d.senderDeviceId || oldOfferSender(share.fromDeviceId, d.poll?.createdBy, d.poll?.groupId, isPollSenderMember))"],
+    ["timetable", "applyReceivedTimetablePlan(d.plan, d.senderDeviceId || oldOfferSender(share.fromDeviceId, d.plan?.createdBy, d.plan?.groupId, isTimetableSenderMember))"],
+  ]) ok(hook.includes(call), `(1) ${kind}: an offer without senderDeviceId falls back to the share's sender, or its creator when that is a member`);
+  // 2950ah: the fallback itself — a re-park kept the FIRST sender and the LATEST payload.
+  const at = hook.indexOf("function oldOfferSender(");
+  const fn = hook.slice(at, hook.indexOf("\n}\n", at) + 2);
+  const oldOfferSender = new Function("return " + fn.replace(/: string|: unknown|: \(groupId: string, deviceId: string\) => boolean/g, "").replace(/\): \w+ \{/, ") {"))();
+  const members = (g, d) => g === "g1" && ["AL-CREATOR", "AL-VOTER"].includes(d);
+  ok(oldOfferSender("AL-VOTER", "AL-CREATOR", "g1", members) === "AL-CREATOR", "(1) a voter's old offer replaced by the creator's poll is applied as the creator's");
+  ok(oldOfferSender("AL-VOTER", "AL-STRANGER", "g1", members) === "AL-VOTER", "(1) a creator who is no member does not stand in");
+  ok(oldOfferSender("AL-CREATOR", "AL-CREATOR", "g1", members) === "AL-CREATOR", "(1) the creator's own offer keeps its sender");
   ok(/const sender = typeof it\.senderDeviceId === "string" && it\.senderDeviceId \? it\.senderDeviceId : share\.fromDeviceId;/.test(hook),
     "(1) cost: an item without a sender falls back to the share's sender");
   ok(!/senderDeviceId \?\? ''\)/.test(hook), "(1) no Circle apply passes an empty sender any more");

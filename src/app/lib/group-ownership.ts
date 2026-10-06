@@ -76,7 +76,7 @@ import {
 } from "@/app/lib/menschen-group-members";
 import { isSenderProvenByActorProof } from "@/app/lib/task-invitations";
 import {
-  chainExtends, handoverTip, ownerHandoverCanonical, pickDefaultSuccessor, verifyOwnerHandoverChain,
+  chainExtends, handoverTip, sameHandoverLink, ownerHandoverCanonical, pickDefaultSuccessor, verifyOwnerHandoverChain,
   type GroupOwnerHandover,
 } from "@/app/lib/group-owner-handover";
 import { getAccountKeyLineage, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
@@ -347,7 +347,7 @@ export async function adoptOwnerHandover(groupId: string, raw: unknown): Promise
     const suffix = await verifyOwnerHandoverChain(raw, { groupId, anchor: null, isRoot: (id) => owners.has(id) });
     if (!suffix) return false;
     const here = meta.ownerHandover ?? [];
-    saveGroupMeta({ ...meta, ownerHandover: [...here, ...suffix.filter((l) => !here.some((h) => h.sig === l.sig))] });
+    saveGroupMeta({ ...meta, ownerHandover: [...here, ...suffix.filter((l) => !here.some((h) => sameHandoverLink(h, l)))] });
     tip = handoverTip(suffix);
   }
   if (!tip) return true;

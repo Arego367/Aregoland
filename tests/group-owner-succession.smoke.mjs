@@ -212,6 +212,61 @@ ok(JSON.stringify(ownerOf(G)) === JSON.stringify([caro.deviceId]), "(4) …Caro 
   const forged = clone(stale); forged[1].to_member_id = dora.deviceId;
   ok(await verifyOwnerHandoverChain(forged, { ...ctx, known: stale }) === null, "(4) …and a changed link with the stored signature still fails its signature");
 }
+// 2950ah: KEY SUBSTITUTION. A P-256 signature does not bind its key: for a
+// stored link's (r,s) and ANY new sentence, a public key Q' can be computed
+// under which exactly those bytes verify. The forger keeps the stored link's
+// signature, points it at Mallory, brings Q', and appends one honest link of
+// his own. A signature-only „known" check let that through; whole-link
+// equality must refuse it.
+{
+  const P = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn;
+  const N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
+  const A = P - 3n;
+  const B = 0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604bn;
+  const Gp = [0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296n, 0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5n];
+  const mod = (a, m) => ((a % m) + m) % m;
+  const pow = (b, e, m) => { let r = 1n; b = mod(b, m); while (e > 0n) { if (e & 1n) r = r * b % m; b = b * b % m; e >>= 1n; } return r; };
+  const inv = (a, m) => pow(a, m - 2n, m);
+  const add = (p1, p2) => {
+    if (!p1) return p2; if (!p2) return p1;
+    if (p1[0] === p2[0] && mod(p1[1] + p2[1], P) === 0n) return null;
+    const l = p1[0] === p2[0] && p1[1] === p2[1]
+      ? mod(3n * p1[0] * p1[0] + A, P) * inv(2n * p1[1], P) % P
+      : mod(p2[1] - p1[1], P) * inv(mod(p2[0] - p1[0], P), P) % P;
+    const x = mod(l * l - p1[0] - p2[0], P);
+    return [x, mod(l * (p1[0] - x) - p1[1], P)];
+  };
+  const mul = (k, pt) => { let r = null; let q = pt; k = mod(k, N); while (k > 0n) { if (k & 1n) r = add(r, q); q = add(q, q); k >>= 1n; } return r; };
+  const big = (bytes) => BigInt("0x" + Buffer.from(bytes).toString("hex"));
+  const b64u = (n) => Buffer.from(n.toString(16).padStart(64, "0"), "hex").toString("base64url");
+  async function substituteKey(sigB64, sentence) {
+    const raw = Buffer.from(sigB64, "base64");
+    const r = big(raw.subarray(0, 32)), sv = big(raw.subarray(32, 64));
+    const e = mod(big(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(sentence)))), N);
+    const y = pow(mod(r * r * r + A * r + B, P), (P + 1n) / 4n, P);
+    const R = [r, y];
+    const Q = mul(inv(r, N), add(mul(sv, R), mul(N - e, Gp)));
+    return { kty: "EC", crv: "P-256", x: b64u(Q[0]), y: b64u(Q[1]) };
+  }
+  const { verifyData } = await import("../src/app/auth/crypto.ts");
+  const forged = clone(chain2);
+  forged[1].to_member_id = mallory.deviceId;
+  forged[1].account_key_jwk = await substituteKey(chain2[1].sig, ownerHandoverCanonical(forged[1]));
+  stage(await verifyData(forged[1].account_key_jwk, forged[1].sig, ownerHandoverCanonical(forged[1])), "the substituted key verifies the stored signature over the changed sentence");
+  useWorld("mallory");
+  const malCert = await ensureAccountKeyCert({ allowTouch: false });
+  const core = { group_id: G, from_member_id: mallory.deviceId, to_member_id: dora.deviceId, issued_at: forged[1].issued_at + 1 };
+  const tail = { v: 1, ...core, account_key_jwk: ACC.mallory.publicKeyJwk, from_identity_public_key_jwk: mallory.publicKeyJwk,
+    from_account_key_cert: malCert, sig: await signData({ privateKeyJwk: ACC.mallory.privateKeyJwk }, ownerHandoverCanonical(core)) };
+  const attack = [...forged, tail];
+  const { verifyOwnerHandoverChain, chainExtends } = handover;
+  ok(await verifyOwnerHandoverChain(attack, { groupId: G, anchor: founderAnchorOf(G), root: anna.deviceId, known: chain2 }) === null,
+    "(4) a stored signature under a substituted key does not make a changed link „known“");
+  ok(!chainExtends(attack, chain2), "(4) …and the rewritten prefix is not the stored chain");
+  useWorld("dora");
+  ok(await adoptOwnerHandover(G, clone(attack)) === false, "(4) a member cannot take the group by key substitution");
+  ok(JSON.stringify(ownerOf(G)) === JSON.stringify([caro.deviceId]), "(4) …Caro stays owner");
+}
 {
   const forged = clone(chain2); forged[1].from_account_key_cert = chain2[1].from_account_key_cert.slice(0, -4) + "AAAA";
   useWorld("mallory");

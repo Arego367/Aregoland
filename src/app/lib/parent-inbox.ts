@@ -63,6 +63,13 @@ const INBOX_KEY = localKey("aregoland_parent_inbox", {
 /** Längen-Grenzen der Bridge-Felder. Bis 812 kürzte der Server sie — er sieht sie jetzt nicht mehr. */
 export const MAX_ID_LEN = 64;
 const MAX_NAME_LEN = 80;
+/**
+ * 2950ah: a GROUP name is part of the roster digest the guardian signs
+ * (`groupJoinRosterDigest`), and the child computes it from the full name it
+ * holds. Cut to 80 here, a longer name gave the two sides different digests for
+ * good. Same bound as the wire check (`acceptGroupName`, 200).
+ */
+const MAX_GROUP_NAME_LEN = 200;
 const MAX_PROVIDER_LEN = 32;
 /**
  * 1129a: Der für den Gründer verschlossene Namens-/Kennungs-Blob des Kindes
@@ -1126,7 +1133,7 @@ export function requestGroupJoinApproval(req: {
   const bauen = (n: number) => ({
     t: "group_join_request",
     group_id: cap(req.groupId, MAX_ID_LEN),
-    group_name: cap(req.groupName, MAX_NAME_LEN),
+    group_name: cap(req.groupName, MAX_GROUP_NAME_LEN),
     inviter_id: cap(req.inviterId, MAX_ID_LEN),
     inviter_name: cap(req.inviterName, MAX_NAME_LEN),
     // Immer die volle Zahl — sie ist das, was der Verwalter über die Größe der
@@ -1292,7 +1299,7 @@ function buildGroupCreatePayload(req: {
   return {
     t: "group_create_request",
     request_id: cap(req.requestId, MAX_ID_LEN),
-    group_name: cap(req.groupName, MAX_NAME_LEN),
+    group_name: cap(req.groupName, MAX_GROUP_NAME_LEN),
     members: req.members.map((m) => ({
       device_id: cap(m.deviceId, MAX_ID_LEN),
       display_name: cap(m.displayName, MAX_MEMBER_NAME_LEN),

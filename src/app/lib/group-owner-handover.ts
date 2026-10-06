@@ -88,6 +88,36 @@ function wellFormed(raw: unknown): raw is GroupOwnerHandover {
     && typeof l.sig === "string" && !!l.sig;
 }
 
+/** JSON with sorted object keys — two equal JWKs compare equal whatever their key order. */
+function stableJson(v: unknown): string {
+  if (Array.isArray(v)) return "[" + v.map(stableJson).join(",") + "]";
+  if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    return "{" + Object.keys(o).sort().filter((k) => o[k] !== undefined).map((k) => JSON.stringify(k) + ":" + stableJson(o[k])).join(",") + "}";
+  }
+  return JSON.stringify(v) ?? "null";
+}
+
+/**
+ * 2950ah: is this the SAME link — every field, not only the signature? A
+ * P-256 signature does not bind its key: for any (r,s) and any message a key
+ * can be computed under which exactly those bytes verify. So a link that kept
+ * a stored signature but changed `to_member_id` and brought such a key would
+ * pass a signature-only comparison. Whole-link equality closes that: the
+ * signed sentence, the key, its lineage, the certificate route and the
+ * signature must all be the stored ones.
+ */
+export function sameHandoverLink(a: GroupOwnerHandover | null | undefined, b: GroupOwnerHandover | null | undefined): boolean {
+  if (!a || !b) return false;
+  return a.v === b.v
+    && ownerHandoverCanonical(a) === ownerHandoverCanonical(b)
+    && a.sig === b.sig
+    && stableJson(a.account_key_jwk) === stableJson(b.account_key_jwk)
+    && stableJson(a.account_key_lineage ?? null) === stableJson(b.account_key_lineage ?? null)
+    && stableJson(a.from_identity_public_key_jwk ?? null) === stableJson(b.from_identity_public_key_jwk ?? null)
+    && (a.from_account_key_cert ?? null) === (b.from_account_key_cert ?? null);
+}
+
 async function certifiedByFrom(l: GroupOwnerHandover): Promise<boolean> {
   if (!l.from_identity_public_key_jwk || typeof l.from_account_key_cert !== "string") return false;
   return verifyAccountKeyCertificate({
@@ -151,7 +181,7 @@ export async function verifyOwnerHandoverChain(
       if (anchorRoute) {
         const verdict = await judgeAccountKeyAgainstPin(ctx.anchor!, l.account_key_jwk, l.account_key_lineage);
         if (verdict !== "same" && verdict !== "successor") return null;
-      } else if (ctx.known?.[i]?.sig !== l.sig && !(await certifiedByFrom(l))) {
+      } else if (!sameHandoverLink(ctx.known?.[i], l) && !(await certifiedByFrom(l))) {
         return null;
       }
       if (!(await verifyData(l.account_key_jwk, l.sig, ownerHandoverCanonical(l)))) return null;
@@ -175,7 +205,7 @@ export function chainExtends(
   const a = longer ?? [];
   const b = shorter ?? [];
   if (a.length < b.length) return false;
-  return b.every((l, i) => a[i]?.sig === l.sig);
+  return b.every((l, i) => sameHandoverLink(a[i], l));
 }
 
 /**

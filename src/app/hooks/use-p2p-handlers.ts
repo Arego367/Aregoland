@@ -296,6 +296,18 @@ registerShareHandler("shopping_list", {
     applyReceivedShoppingList(d.payload, d.senderDeviceId);
   },
 });
+/**
+ * 2950ah: the sender for an offer parked by an app before 2950 (no
+ * `senderDeviceId` in it). The share's `fromDeviceId` is the FIRST sender, but
+ * a re-park kept only the LATEST payload — so a voter's offer replaced by the
+ * creator's poll would be applied as the voter's and refused as „new, not
+ * creator", and the offer was gone. When the line sender is not the object's
+ * creator but that creator is a current member, the creator stands in.
+ */
+function oldOfferSender(fromDeviceId: string, createdBy: unknown, groupId: string, isMember: (groupId: string, deviceId: string) => boolean): string {
+  if (typeof createdBy !== "string" || !createdBy || createdBy === fromDeviceId) return fromDeviceId;
+  return isMember(groupId, createdBy) ? createdBy : fromDeviceId;
+}
 registerShareHandler("bring_list", {
   isKnown: (p) => {
     const l = (p as { list: { id: string; groupId: string } }).list;
@@ -306,7 +318,7 @@ registerShareHandler("bring_list", {
   // gilt der Absender der Abfrage, beim Parken an der Leitung geprüft.
   apply: (p, share) => {
     const d = p as { list: Parameters<typeof applyReceivedBringList>[0]; senderDeviceId?: string };
-    applyReceivedBringList(d.list, d.senderDeviceId || share.fromDeviceId);
+    applyReceivedBringList(d.list, d.senderDeviceId || oldOfferSender(share.fromDeviceId, d.list?.createdBy, d.list?.groupId, isBringSenderMember));
   },
 });
 registerShareHandler("poll", {
@@ -317,7 +329,7 @@ registerShareHandler("poll", {
   // 2950c: wie bei „Wer bringt was" — der belegte Absender reist mit.
   apply: (p, share) => {
     const d = p as { poll: Parameters<typeof applyReceivedPoll>[0]; senderDeviceId?: string };
-    applyReceivedPoll(d.poll, d.senderDeviceId || share.fromDeviceId);
+    applyReceivedPoll(d.poll, d.senderDeviceId || oldOfferSender(share.fromDeviceId, d.poll?.createdBy, d.poll?.groupId, isPollSenderMember));
   },
 });
 registerShareHandler("timetable", {
@@ -328,7 +340,7 @@ registerShareHandler("timetable", {
   // 2950c: wie bei „Wer bringt was" — der belegte Absender reist mit.
   apply: (p, share) => {
     const d = p as { plan: Parameters<typeof applyReceivedTimetablePlan>[0]; senderDeviceId?: string };
-    applyReceivedTimetablePlan(d.plan, d.senderDeviceId || share.fromDeviceId);
+    applyReceivedTimetablePlan(d.plan, d.senderDeviceId || oldOfferSender(share.fromDeviceId, d.plan?.createdBy, d.plan?.groupId, isTimetableSenderMember));
   },
 });
 registerShareHandler("pinboard", {
