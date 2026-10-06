@@ -468,5 +468,27 @@ const withFlag = (r, v) => ({ ...r, permissions: { ...r.permissions, moderateBlo
   ok(JSON.stringify([...onAcl.reader_ids].sort()) === JSON.stringify(["A1", "A2", "F1", "H1"]), "Schalter an: Admin samt Zweitgerät dazu");
 }
 
+console.log("\n── 2702: moderateWishes ──");
+{
+  const wishFlag = (r, v) => ({ ...r, permissions: { ...r.permissions, moderateWishes: v } });
+  ok(canonicalRoleMatrix(MATRIX_V2.map((r) => wishFlag(r, false))) === legacyCanonical(MATRIX_V2),
+    "moderateWishes: false → dieselben Bytes wie ohne Feld (alte Nachweise prüfen weiter)");
+  const wishOn = [wishFlag(MATRIX_V2[0], true), MATRIX_V2[1]];
+  ok(canonicalRoleMatrix(wishOn) !== canonicalRoleMatrix(MATRIX_V2), "moderateWishes: true → andere Bytes (gedeckt)");
+  ok(canonicalRoleMatrix(wishOn) !== canonicalRoleMatrix([withFlag(MATRIX_V2[0], true), MATRIX_V2[1]]),
+    "Wünsche moderieren ist nicht dasselbe wie Sperren und bannen");
+  ok(!(await verifyRoleMatrixGrant(grantV2, { spaceId: SPACE, founderId: founder.deviceId, customRoles: wishOn, now: T0 + DAY + 1000 })),
+    "Recht nachträglich an eine Rolle gehängt → Nachweis passt nicht");
+  store.set("aregoland_spaces", JSON.stringify([{
+    id: SPACE, name: "Haus", description: "", template: "community", color: "c",
+    founderId: founder.deviceId, members: [], posts: [], channels: [], rooms: [],
+    customRoles: [{ id: "role-1", name: "Betreuer", color: "blue", permissions: { postNews: true } }],
+    tags: [], createdAt: "2026-01-01T00:00:00.000Z", visibility: "private", fsk: 18,
+  }]));
+  ok(loadSpaces().find((x) => x.id === SPACE).customRoles[0].permissions.moderateWishes === false,
+    "loadSpaces: fehlendes moderateWishes → false");
+  store.delete("aregoland_spaces");
+}
+
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);
 process.exit(failed === 0 ? 0 : 1);

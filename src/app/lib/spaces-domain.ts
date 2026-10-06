@@ -621,6 +621,10 @@ export interface CustomRole {
     // founder switches it on separately (`roleMatrixAdminAllows`). Holders reach
     // the server through the founder-published list `MODERATE_ACL_CHANNEL`.
     moderateBlocks: boolean;
+    // 2702 (Aras 2702an): right to moderate the house's Wünsche — answer,
+    // hide, report decisions, points, locks. Its own right, off by default, no
+    // admin bypass: „wer die Rolle hat, der darf das, mehr nicht, weniger auch nicht".
+    moderateWishes: boolean;
   };
 }
 
@@ -1265,6 +1269,8 @@ export function loadSpaces(): Space[] {
           manageRoles: cr.permissions?.manageRoles ?? false,
           // 2912am: off unless the founder switched it on.
           moderateBlocks: cr.permissions?.moderateBlocks === true,
+          // 2702: off unless the founder gave it to the role.
+          moderateWishes: cr.permissions?.moderateWishes === true,
         },
       })),
       // Aufgabe 1170a: Backward-Compat-Default „alles an" für jeden Raum ohne

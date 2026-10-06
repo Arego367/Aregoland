@@ -110,6 +110,8 @@ export const ROLE_MATRIX_PERMISSION_FLAGS = [
   "manageRoles",
   // 2912am: set/lift a soft block and the house ban. Off by default.
   "moderateBlocks",
+  // 2702: moderate the house's Wünsche. Off by default.
+  "moderateWishes",
 ] as const;
 
 /**

@@ -25,8 +25,9 @@
  *                 signature of about a kilobyte, and a record per vote would
  *                 fill a device's storage in a busy house.
  *  - `verdict`  — the house's answer on a wish or sub-point: status and a
- *                 reason that may not be empty. Founder or „Sperren und bannen“
- *                 (6.65) only. „First these 3“ is several verdicts sent at once.
+ *                 reason that may not be empty. Founder or the role right
+ *                 „Wünsche moderieren“ only. „First these 3“ is several
+ *                 verdicts sent at once.
  *  - `hide`     — a comment (or wish, or sub-point) hidden or shown again, with
  *                 its reason; same right as verdicts. Hidden stays visible as
  *                 „Ausgeblendet — Grund“, the text is not deleted.
@@ -43,8 +44,7 @@
  */
 
 import { loadIdentity } from "@/app/auth/identity";
-import { findSpaceMember, loadSpaces, memberCanModerateBlocks, type Space } from "@/app/lib/spaces-domain";
-import { roleMatrixAdminAllows } from "@/app/lib/space-role-matrix-signature";
+import { findSpaceMember, loadSpaces, memberRoleList, type Space } from "@/app/lib/spaces-domain";
 import { sendSpaceSync } from "@/app/lib/spaces-api";
 import { localKey, readLocalList, writeLocal, type LocalKey } from "@/app/lib/local-store";
 import { createWishWriteProof, verifyWishWriteProof, type WishWriteProof } from "@/app/lib/space-wishes-signature";
@@ -264,14 +264,23 @@ export function wishMemberIdOf(space: Space, deviceId: string): string | null {
   return space.founderId && space.founderId === deviceId ? space.founderId : null;
 }
 
-/** May this device answer, hide (and in part 2: sanction) in this house? */
+/**
+ * May this device moderate the Wünsche of this house (answer, hide, decide
+ * reports, points, locks)? The founder, and whoever holds a role with the
+ * right „Wünsche moderieren“ (`moderateWishes`, Aras 2702an: „wer die Rolle
+ * hat, der darf das, mehr nicht, weniger auch nicht“) — no admin bypass. A
+ * custom role named like a built-in one never counts (863f).
+ */
 export function mayModerateWishes(space: Space, deviceId: string): boolean {
   if (!deviceId) return false;
   if (space.founderId === deviceId) return true;
   const m = findSpaceMember(space.members, deviceId);
   if (!m) return false;
   if (space.founderId && m.deviceId === space.founderId) return true;
-  return memberCanModerateBlocks(m, space.customRoles ?? [], roleMatrixAdminAllows(space, "moderateBlocks"));
+  const roles = memberRoleList(m);
+  if (roles.includes("founder")) return true;
+  return roles.some((r) => r !== "admin" && r !== "founder" && r !== "guest"
+    && (space.customRoles ?? []).find((cr) => cr.name === r)?.permissions.moderateWishes === true);
 }
 
 /**
@@ -281,7 +290,7 @@ export function mayModerateWishes(space: Space, deviceId: string): boolean {
  *
  *  - wish/point/comment: the author is the signer's member; write-once.
  *  - ballot: only the voter's own ballot.
- *  - verdict/hide: founder or „Sperren und bannen“, written in his own name.
+ *  - verdict/hide: founder or „Wünsche moderieren“, written in his own name.
  */
 export function mayWriteWishRecord(space: Space, kind: WishKind, record: WishRecord, signerDeviceId: string): boolean {
   const memberId = wishMemberIdOf(space, signerDeviceId);

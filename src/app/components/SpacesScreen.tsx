@@ -1432,7 +1432,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [newRoleColor, setNewRoleColor] = useState<PaletteTone>("blue");
   // 2912am: the founder's admin switch for blocking/banning could not be signed.
   const [adminModerateFailed, setAdminModerateFailed] = useState(false);
-  const [newRolePerms, setNewRolePerms] = useState<CustomRole["permissions"]>({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, reactNews: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false, manageRoles: false, moderateBlocks: false });
+  const [newRolePerms, setNewRolePerms] = useState<CustomRole["permissions"]>({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, reactNews: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false, manageRoles: false, moderateBlocks: false, moderateWishes: false });
   const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
   // 187k (Weg 2): aktuell geöffnete Rolle in der „Mitglieder dieser Rolle"-
   // Ansicht. Hält den Rollen-Bezeichner (built-in `admin` oder Custom-Rollen-
@@ -8373,7 +8373,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setNewRoleName(cr.name);
     setNewRoleColor(toPaletteTone(cr.color));
     // Defaults für Bestands-Rollen, die die neuen Permission-Flags noch nicht persistiert haben.
-    const defaults = { manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false, manageRoles: false, moderateBlocks: false };
+    const defaults = { manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false, manageRoles: false, moderateBlocks: false, moderateWishes: false };
     setNewRolePerms({ ...defaults, ...cr.permissions, visibleSettingsSections: [...(cr.permissions.visibleSettingsSections ?? [])] });
     setEditingRoleId(cr.id);
     setShowCreateRole(true);
@@ -14945,7 +14945,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 saveRoleSettings({ ...selectedSpace, customRoles: [...(selectedSpace.customRoles ?? []), role] });
                               }
                               setNewRoleName(""); setNewRoleColor("blue");
-                              setNewRolePerms({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, reactNews: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false, manageRoles: false, moderateBlocks: false });
+                              setNewRolePerms({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, reactNews: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false, manageRoles: false, moderateBlocks: false, moderateWishes: false });
                               setShowCreateRole(false);
                               setEditingRoleId(null);
                             }}

@@ -9,7 +9,8 @@
 //   • Author/voter/moderator is the signer's member: nobody writes in someone
 //     else's name; a wish, sub-point, comment never changes after sending.
 //   • One ballot per person: the newest stamp wins; votes taken back vanish.
-//   • Verdicts and hides only from the founder or „Sperren und bannen“, and
+//   • Verdicts and hides only from the founder or „Wünsche moderieren“ (its own
+//     role right — „Sperren und bannen“ alone is not enough), and
 //     never without a reason.
 //   • Own writes: refused while the house has the feature off.
 //
@@ -76,7 +77,7 @@ async function actAs(id) {
 }
 
 const founder = await makeIdentity();
-const mod = await makeIdentity();      // custom role with „Sperren und bannen"
+const mod = await makeIdentity();      // custom role with „Wünsche moderieren"
 const anna = await makeIdentity();
 const ben = await makeIdentity();
 const me = await makeIdentity();       // the receiving device
@@ -90,8 +91,8 @@ function seedSpaces(wishesOn = true) {
     {
       id: SPACE, name: "Verein", founderId: founder.deviceId, createdAt: "2026-01-01T00:00:00.000Z",
       members: [member(founder, "founder"), member(mod, "moderator"), member(anna, "member"), member(ben, "member"), member(me, "member")],
-      customRoles: [{ id: "r1", name: "moderator", color: "blue", permissions: { moderateBlocks: true } },
-        { id: "r2", name: "member", color: "grey", permissions: { moderateBlocks: false } }],
+      customRoles: [{ id: "r1", name: "moderator", color: "blue", permissions: { moderateWishes: true } },
+        { id: "r2", name: "member", color: "grey", permissions: { moderateBlocks: true, moderateWishes: false } }],
       channels: [], rooms: [],
       features: { channels: false, rooms: false, tasks: false, events: false, news: false, timetable: false, absence: false, customRoles: true, fsk: true, publicVisibility: false, wishes: wishesOn },
     },
@@ -201,10 +202,12 @@ console.log("\n── Verdicts and hides ──");
     ({ id: verdictId("w1"), spaceId: SPACE, itemId: "w1", itemKind: "wish", status, reason, byId: by.deviceId, updatedAt: iso(at) });
   await receive(add("verdict", await signed(anna, "verdict", v(anna, "angenommen", "Weil ich es will"))), anna);
   ok(readWishRecords("verdict", SPACE).length === 0, "a plain member answers → refused");
+  await receive(add("verdict", await signed(ben, "verdict", v(ben, "geplant", "Ben darf sperren, nicht antworten."))), ben);
+  ok(readWishRecords("verdict", SPACE).length === 0, "„Sperren und bannen“ without „Wünsche moderieren“ → refused");
   await receive(add("verdict", await signed(mod, "verdict", v(mod, "geplant", "   "))), mod);
   ok(readWishRecords("verdict", SPACE).length === 0, "an answer without reason → refused");
   await receive(add("verdict", await signed(mod, "verdict", v(mod, "geplant", "Ab November, Halle ist frei."))), mod);
-  ok(readWishRecords("verdict", SPACE)[0]?.status === "geplant", "„Sperren und bannen“ answers with a reason → stored");
+  ok(readWishRecords("verdict", SPACE)[0]?.status === "geplant", "„Wünsche moderieren“ answers with a reason → stored");
   await receive(add("verdict", await signed(founder, "verdict", v(founder, "gebaut", "Läuft seit heute.", T + 1_000))), anna);
   ok(readWishRecords("verdict", SPACE)[0]?.status === "gebaut", "the founder's newer answer replaces it");
   await receive(add("verdict", await signed(mod, "verdict", { ...v(mod, "fertig", "x", T + 2_000) })), mod);
