@@ -1360,6 +1360,8 @@ export interface SpaceFeatures {
   customRoles: boolean;
   fsk: boolean;
   publicVisibility: boolean;
+  /** 2702: the wish forum („Wünsche“). Opt-in — off unless the house switched it on. */
+  wishes: boolean;
 }
 
 // Aufgabe 1171b: Melde-System. Pro Raum eine Inbox von Meldungen — Mitglied

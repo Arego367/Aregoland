@@ -95,6 +95,10 @@ export const FSK_REQUIRED: Record<string, number> = {
   // `"space:create"` (Fund des CEO, 1714fa).
   "space:create": 16,           // Haus gründen — auch eines, das nie in der Suche steht; das eigene, schon verankerte Haus erneuert der Gründer auf jeder Stufe (2942bb)
   "space:publish": 16,          // öffentliches Haus veröffentlichen
+  // 2702 (Aras 2702b): the house's Wünsche area — the tile carries „FSK 12",
+  // below 12 it is not rendered at all. CLIENT-ONLY: the records travel in the
+  // house sync like everything else in the house (6.92: display, not protection).
+  "space-feature:wishes": 12,
 
   // Mein Konto
   "account:al-id-change": 12,   // AL-ID wechseln
@@ -103,14 +107,16 @@ export const FSK_REQUIRED: Record<string, number> = {
 };
 
 /**
- * Features of {@link FSK_REQUIRED} the server does NOT know (2942j): all tiles
- * and the day-lock escalation (a device setting, 2941bd). For them hiding is
+ * Features of {@link FSK_REQUIRED} the server does NOT know (2942j): all tiles,
+ * the day-lock escalation (a device setting, 2941bd) and the house's Wünsche
+ * area (2702). For them hiding is
  * the only thing that happens. Everything else in the table must equal the server table
  * `FSK_REQUIRED` (checked by `tests/tile-gate.smoke.mjs`).
  */
 export const FSK_CLIENT_ONLY: ReadonlySet<string> = new Set([
   ...Object.keys(FSK_REQUIRED).filter((f) => f.startsWith("tile:")),
   "security:lock-escalation",
+  "space-feature:wishes",
 ]);
 
 /**

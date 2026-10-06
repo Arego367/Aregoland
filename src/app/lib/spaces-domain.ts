@@ -928,6 +928,10 @@ export const ALL_FEATURES_ON: SpaceFeatures = {
   customRoles: true,
   fsk: true,
   publicVisibility: true,
+  // 2702: the wish forum is opt-in. „All on" is the fill-up for houses from
+  // before a key existed; a house that never chose Wünsche must not get it
+  // because its record is older than the switch.
+  wishes: false,
 };
 
 // "All off" — Simple-View für die Vorlage „Benutzerdefiniert" (Gründer baut
@@ -943,6 +947,7 @@ export const ALL_FEATURES_OFF: SpaceFeatures = {
   customRoles: false,
   fsk: false,
   publicVisibility: false,
+  wishes: false,
 };
 
 /** Normalisiert ein SpaceFeatures-Objekt: füllt fehlende Keys mit dem Fallback auf. */
@@ -960,6 +965,7 @@ export function normalizeFeatures(value: unknown, fallback: SpaceFeatures): Spac
     customRoles: v.customRoles ?? fallback.customRoles,
     fsk: v.fsk ?? fallback.fsk,
     publicVisibility: v.publicVisibility ?? fallback.publicVisibility,
+    wishes: v.wishes ?? fallback.wishes,
   };
 }
 
@@ -1342,6 +1348,9 @@ export function featureHasContent(space: Space, key: keyof SpaceFeatures): boole
       return spaceFskLevels(space).some(l => l !== 18);
     case "publicVisibility":
       return (space.visibility ?? "private") === "public";
+    case "wishes":
+      // No wish records exist before their store lands (2702ah); it then reads them here.
+      return false;
   }
 }
 

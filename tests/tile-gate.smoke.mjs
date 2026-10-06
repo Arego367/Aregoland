@@ -92,12 +92,13 @@ ok(DASHBOARD_TILE_DEFAULT_ORDER.every((id) => Object.hasOwn(FSK_REQUIRED, `tile:
 const tileKeys = Object.keys(FSK_REQUIRED).filter((f) => f.startsWith("tile:"));
 ok(tileKeys.length === DASHBOARD_TILE_DEFAULT_ORDER.length, "no tile:* entry without a dashboard tile");
 // money:donate (Aras 2948g) and cloud:external-provider (Aras 2949p) have no
-// level any more — the client-only set is the tiles and nothing else.
-const expectedClientOnly = new Set([...tileKeys, "security:lock-escalation"]);
+// level any more. Client-only: the tiles, the day-lock escalation and the
+// house's Wünsche area (2702, a house tile the server brokers nothing for).
+const expectedClientOnly = new Set([...tileKeys, "security:lock-escalation", "space-feature:wishes"]);
 ok(!Object.hasOwn(FSK_REQUIRED, "money:donate") && !Object.hasOwn(FSK_REQUIRED, "cloud:external-provider"),
   "no level on the donation or on an external cloud provider");
 ok(FSK_CLIENT_ONLY.size === expectedClientOnly.size && [...expectedClientOnly].every((f) => FSK_CLIENT_ONLY.has(f)),
-  "client-only set = the tiles + security:lock-escalation");
+  "client-only set = the tiles + security:lock-escalation + space-feature:wishes");
 
 const server = readFileSync(new URL("../signaling-server/server.js", import.meta.url), "utf8");
 const block = /const FSK_REQUIRED = \{([\s\S]*?)\n\};/.exec(server)?.[1] ?? "";
