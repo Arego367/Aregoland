@@ -10682,7 +10682,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     }]
                   : []),
                 // 1097: In einem toten Haus entsteht kein Raum mehr.
-                ...(activeTab === "overview" && !spaceDead
+                // 2957bl: nor while the feature „Räume" is off.
+                ...(activeTab === "overview" && !spaceDead && (selectedSpace.features ?? ALL_FEATURES_ON).rooms
                   ? [{
                       id: "createRoom",
                       label: t('spaces.createRoomInHouse'),
@@ -12664,7 +12665,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       // 187j: selectedSpace.members → auch Rollen-Sicht (visibleRoles) zählt.
                       canAccessRoom(allRooms, sr, myDeviceId, selectedSpace.members)
                     );
-                    const showSection = visibleRootRooms.length > 0 || canManage;
+                    // 2957bl: with the feature „Räume" off the section is hidden
+                    // like the overview's room tiles — no entry point to create
+                    // one, and the rooms there are hidden, not deleted.
+                    const showSection = (selectedSpace.features ?? ALL_FEATURES_ON).rooms
+                      && (visibleRootRooms.length > 0 || canManage);
                     return showSection && (
                       <div className="mt-4 space-y-2">
                         <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider flex items-center gap-1.5 px-1">
