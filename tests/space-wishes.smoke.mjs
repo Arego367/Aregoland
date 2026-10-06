@@ -48,6 +48,10 @@ const {
   postWish, castWishVote, setWishVerdicts, ballotId, verdictId, hideId, spaceHasWishes,
 } = await import("../src/app/lib/space-wishes.ts");
 const { featureHasContent, loadSpaces } = await import("../src/app/lib/spaces-domain.ts");
+const {
+  buildWishViews, sortWishes, filterWishes, wishPage, similarWishes, disputedScore, WISH_PAGE_SIZE,
+} = await import("../src/app/lib/space-wishes-list.ts");
+const { verdictAudience } = await import("../src/app/lib/space-wishes.ts");
 
 let failed = 0;
 function ok(cond, msg) { if (cond) console.log(`✓ ${msg}`); else { failed++; console.error(`✗ ${msg}`); } }
@@ -251,6 +255,45 @@ console.log("\n── Own writes ──");
   await actAs(mod);
   const many = await setWishVerdicts(SPACE, [{ itemId: "p1", itemKind: "point" }, { itemId: "p2", itemKind: "point" }], "angenommen", "Erst diese zwei.");
   ok(many.every((x) => x.ok) && readWishRecords("verdict", SPACE).length === 2, "„first these“: one reason, a verdict per sub-point");
+}
+
+console.log("\n── What the list shows ──");
+{
+  clearWishes();
+  const put = async (by, kind, rec) => receive(add(kind, await signed(by, kind, rec)), by);
+  const W = (id, text, cat, at, author = anna) => ({ id, spaceId: SPACE, text, category: cat, authorId: author.deviceId, createdAt: iso(at), updatedAt: iso(at) });
+  await put(anna, "wish", W("a", "Zweites Training am Donnerstag", "Training", T));
+  await put(ben, "wish", W("b", "Trikots in Grün statt Blau", "Verein", T + 1_000, ben));
+  await put(anna, "wish", W("c", "Sommerfest wieder am See", "Verein", T + 2_000));
+  await put(anna, "point", { id: "a1", spaceId: SPACE, wishId: "a", text: "Von 17 bis 18:30 Uhr", authorId: anna.deviceId, createdAt: iso(T), updatedAt: iso(T) });
+  await put(ben, "comment", { id: "ac", spaceId: SPACE, wishId: "a", text: "Ihr Spinner", authorId: ben.deviceId, createdAt: iso(T), updatedAt: iso(T) });
+  await put(anna, "ballot", { id: ballotId(anna.deviceId), spaceId: SPACE, voterId: anna.deviceId, votes: { a: "ja", b: "ja", a1: "ja", c: "ja" }, updatedAt: iso(T) });
+  await put(ben, "ballot", { id: ballotId(ben.deviceId), spaceId: SPACE, voterId: ben.deviceId, votes: { a: "ja", b: "nein" }, updatedAt: iso(T) });
+  await put(mod, "ballot", { id: ballotId(mod.deviceId), spaceId: SPACE, voterId: mod.deviceId, votes: { a: "ja", c: "ja", b: "nein" }, updatedAt: iso(T) });
+  await put(mod, "verdict", { id: verdictId("c"), spaceId: SPACE, itemId: "c", itemKind: "wish", status: "abgelehnt", reason: "Der See ist gesperrt.", byId: mod.deviceId, updatedAt: iso(T) });
+  await put(mod, "hide", { id: hideId("ac"), spaceId: SPACE, targetId: "ac", targetKind: "comment", hidden: true, reason: "Beleidigung", byId: mod.deviceId, updatedAt: iso(T) });
+
+  const views = buildWishViews(SPACE, anna.deviceId);
+  const a = views.find((v) => v.id === "a");
+  ok(a.counts.ja === 3 && a.counts.nein === 0 && a.mine === "ja", "counts come from the ballots, the own vote is known");
+  ok(a.points[0].counts.ja === 1 && a.points[0].status === "neu", "a sub-point has its own count and status");
+  ok(a.comments[0].hidden?.reason === "Beleidigung", "a hidden comment carries its reason");
+  ok(views.find((v) => v.id === "c").status === "abgelehnt", "the answer gives the status");
+  const active = filterWishes(views, false);
+  ok(active.length === 2 && !active.some((v) => v.id === "c"), "default list: everything except Abgelehnt");
+  ok(filterWishes(views, true).length === 3, "„Abgelehnte zeigen“ shows all");
+  ok(sortWishes(views, "neu").map((v) => v.id).join() === "c,b,a", "Neu: newest first");
+  ok(sortWishes(views, "stimmen").map((v) => v.id).join() === "b,a,c", "Stimmen: most Ja+Nein first, a tie newest first");
+  ok(sortWishes(views, "umstritten")[0].id === "b", "Umstritten: 1 Ja / 2 Nein beats 3/0");
+  ok(disputedScore({ ja: 31, nein: 29 }) > disputedScore({ ja: 84, nein: 6 }), "31/29 is more disputed than 84/6");
+  ok(sortWishes(views, "kategorie").map((v) => v.category).join() === "Training,Verein,Verein", "Kategorie: by category name");
+  const many = Array.from({ length: 25 }, (_, i) => i);
+  ok(wishPage(many, 1).length === WISH_PAGE_SIZE && wishPage(many, 2).length === 20 && wishPage(many, 3).length === 25, "10 first, the next 10 on scroll");
+  ok(similarWishes(views, "Tr").length === 0, "the search starts at 3 letters");
+  ok(similarWishes(views, "training donnerstag")[0]?.id === "a", "„Gibt es das schon?“ finds the wish by its words");
+  ok(similarWishes(views, "grun")[0]?.id === "b", "umlauts fold (grün = grun)");
+  ok(verdictAudience(SPACE, ["a"], mod.deviceId).sort().join() === [anna.deviceId, ben.deviceId].sort().join(),
+    "an answer reaches the author and the voters, not the one who answered");
 }
 
 console.log(failed ? `\n${failed} check(s) FAILED` : "\nall space-wishes checks passed");

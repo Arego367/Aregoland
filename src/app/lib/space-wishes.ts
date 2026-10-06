@@ -38,7 +38,8 @@
  *
  * WHAT THIS MODULE DOES NOT DECIDE: who is shown what (lists, sorts, search:
  * `space-wishes-list.ts`), and the FSK door of the area (`space-feature:wishes`
- * in fsk-catalog.ts).
+ * in fsk-catalog.ts). The in-app notice on an answer comes with the Wünsche
+ * area, which is where it leads; the wake-up call goes out here.
  */
 
 import { loadIdentity } from "@/app/auth/identity";
@@ -47,6 +48,7 @@ import { roleMatrixAdminAllows } from "@/app/lib/space-role-matrix-signature";
 import { sendSpaceSync } from "@/app/lib/spaces-api";
 import { localKey, readLocalList, writeLocal, type LocalKey } from "@/app/lib/local-store";
 import { createWishWriteProof, verifyWishWriteProof, type WishWriteProof } from "@/app/lib/space-wishes-signature";
+import { wakeSpaceMembers } from "@/app/lib/space-wake";
 
 // ── Records ──────────────────────────────────────────────────────────────────
 
@@ -562,7 +564,33 @@ export async function setWishVerdicts(
       return { id: verdictId(it.itemId), spaceId, itemId: it.itemId, itemKind: it.itemKind, status, reason: clean(reason), byId: memberId, updatedAt: stampAfter(prev?.updatedAt) };
     }));
   }
+  // Author and voters hear of it (2702e) — ONE wake call for all answered items,
+  // content-free like every house wake-up; the answer itself travels in the sync.
+  const sent = out.flatMap((r) => (r.ok && r.record.writeProof ? [(r.record as WishVerdict).itemId] : []));
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  const identity = loadIdentity();
+  if (sent.length > 0 && space && identity?.deviceId && identity.publicKeyJwk) {
+    const me = wishMemberIdOf(space, identity.deviceId);
+    wakeSpaceMembers({ deviceId: identity.deviceId, publicKeyJwk: identity.publicKeyJwk }, space,
+      { important: verdictAudience(spaceId, sent, me) });
+  }
   return out;
+}
+
+/**
+ * Who hears of an answer on these items (2702e): the author of each item and
+ * everyone who voted on it — member ids, without the one who answered.
+ */
+export function verdictAudience(spaceId: string, itemIds: readonly string[], exceptMemberId: string | null): string[] {
+  const ids = new Set(itemIds);
+  const out = new Set<string>();
+  for (const w of readWishRecords<WishEntry>("wish", spaceId)) if (ids.has(w.id)) out.add(w.authorId);
+  for (const p of readWishRecords<WishPoint>("point", spaceId)) if (ids.has(p.id)) out.add(p.authorId);
+  for (const b of readWishRecords<WishBallot>("ballot", spaceId)) {
+    if (itemIds.some((id) => b.votes[id] === "ja" || b.votes[id] === "nein")) out.add(b.voterId);
+  }
+  if (exceptMemberId) out.delete(exceptMemberId);
+  return [...out];
 }
 
 /** Hide (or show again) a comment, sub-point or wish, with its reason. */
