@@ -31969,6 +31969,19 @@ function takeWsFrameToken(ws) {
   return true;
 }
 
+// 2955 (D): the legacy `auth` proof (not bound to the line) is still accepted
+// for older app versions, touch keys and the lines that do not ask for a nonce
+// yet — counted, and logged once a minute at most, so it shows when it can go.
+let legacyWsAuthCount = 0;
+let legacyWsAuthLoggedAt = 0;
+function noteLegacyWsAuth() {
+  legacyWsAuthCount++;
+  const now = Date.now();
+  if (now - legacyWsAuthLoggedAt < 60_000) return;
+  legacyWsAuthLoggedAt = now;
+  console.log(`[ws] legacy auth proof (not bound to the line) accepted: ${legacyWsAuthCount} since start`);
+}
+
 wss.on('connection', (ws, req) => {
   // ── Aufgabe 1263c: Heartbeat-State — gilt für alle WS-Pfade ────────────────
   // `isAlive` wird im 30-s-Tick (siehe oben bei `WebSocketServer`-Init) auf
@@ -33177,6 +33190,21 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
+    // ── 2955 (D): the challenge for a connection-bound `auth` ────────────────
+    // The legacy proof (`<id>auth<ts>`) is not bound to this line: whoever saw
+    // it could replay it on a line of his own within the 5 minutes, and the
+    // `frame_key` beside it was unsigned. A client asks for a nonce, signs
+    // `aregoland/ws-auth/v2|<id>|<ts>|<nonce>|<frame_key>` and sends `auth_v: 2`.
+    // Asked for rather than pushed at connect (design of 2943): an unsolicited
+    // first frame would reach lines that never expect it (older mux clients
+    // route an unknown frame to their room, nodes and helpers read the first
+    // answer). A fresh nonce per request; the `auth` that checks it uses it up.
+    if (msg.type === 'auth_challenge_request') {
+      ws._authNonce = nodeRandomBytes(18).toString('base64url');
+      try { ws.send(JSON.stringify({ type: 'auth_challenge', nonce: ws._authNonce })); } catch {}
+      return;
+    }
+
     // ── Auth Handshake — zentrale Authentifizierung beim Connect ────────────
     if (msg.type === 'auth') {
       const deviceId = String(msg.deviceId ?? '').slice(0, 64);
@@ -33246,8 +33274,17 @@ wss.on('connection', (ws, req) => {
         const sig = typeof msg.signature === 'string' ? msg.signature : null;
         const ts = msg.timestamp != null ? String(msg.timestamp) : null;
         const tsNum = ts != null ? Number(ts) : NaN;
-        if (sig && ts && Number.isFinite(tsNum) && Math.abs(Date.now() - tsNum) <= 5 * 60 * 1000) {
-          const dataToVerify = deviceId + 'auth' + ts;
+        // 2955 (D): v2 is bound to this line's nonce and covers the frame key;
+        // the nonce is used up by this check, whatever its outcome.
+        const authV2 = msg.auth_v === 2;
+        const nonce = authV2 ? ws._authNonce : null;
+        if (authV2) ws._authNonce = null;
+        const frameKeyField = typeof msg.frame_key === 'string' ? msg.frame_key : '';
+        if (sig && ts && Number.isFinite(tsNum) && Math.abs(Date.now() - tsNum) <= 5 * 60 * 1000
+          && (!authV2 || nonce)) {
+          const dataToVerify = authV2
+            ? `aregoland/ws-auth/v2|${deviceId}|${ts}|${nonce}|${frameKeyField}`
+            : deviceId + 'auth' + ts;
           // 374: Beim Connect liegt noch kein Live-Schlüssel vor — der Eigentümer-
           // Nachweis läuft selbst-zertifizierend über den mitgelieferten Public-Key
           // (Fingerabdruck == ID, 96 Bit) + gültige Signatur. Der Schlüssel wird
@@ -33262,6 +33299,7 @@ wss.on('connection', (ws, req) => {
             } catch {}
           }
         }
+        if (authOwner && !authV2) noteLegacyWsAuth();
       }
       // 2912v: the line may have closed during the check above — its close
       // handler has run already, and nothing would remove what is written below.

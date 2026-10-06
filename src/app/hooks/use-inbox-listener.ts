@@ -26,7 +26,7 @@ import { migrateLegacyTextQueue } from "@/app/lib/chats";
 import { migrateLegacyTaskQueue } from "@/app/lib/task-invitations";
 import { migrateLegacyCalendarQueue } from "@/app/lib/calendar-invitations";
 import { isDeviceId } from "@/app/auth/crypto";
-import { getOwnershipProof, resetOwnershipProof } from "@/app/auth/ownership-proof";
+import { getLineAuthProof, resetOwnershipProof } from "@/app/auth/ownership-proof";
 import { setSessionToken } from "@/app/auth/session-token";
 import { checkSupportAnswers } from "@/app/lib/support-tickets";
 import { recordContact } from "@/app/auth/security-lock";
@@ -377,10 +377,9 @@ export function useInboxListener(args: InboxListenerArgs) {
       // 1377 fehlen `statuses`/`keys`: eine Auskunft über andere gibt es nur mit
       // Nachweis. Gelernte Schlüssel warten also bis zum nächsten nachgewiesenen
       // Login.
-      const ownership = await getOwnershipProof(identity);
-      const authProof = ownership
-        ? { signature: ownership.signature, timestamp: ownership.timestamp }
-        : null;
+      // 2955 (D): bound to this line — the server's nonce and the frame key
+      // below are signed (`getLineAuthProof`; legacy proof as fallback).
+      const authProof = await getLineAuthProof(ws, identity, frameKeys.get(ws)?.hex ?? '');
       if (ws.readyState !== ws.OPEN) return;
 
       ws.send(JSON.stringify({

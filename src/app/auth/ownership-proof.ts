@@ -26,7 +26,7 @@
  */
 
 import type { UserIdentity } from '@/app/auth/identity';
-import { getSigningKey } from '@/app/auth/identity';
+import { getSigningKey, requiresTouchToSign } from '@/app/auth/identity';
 import { signData } from '@/app/auth/crypto';
 
 export interface OwnershipProof {
@@ -107,4 +107,89 @@ export async function getOwnershipProof(identity: UserIdentity | null): Promise<
 export function resetOwnershipProof(): void {
   cached = null;
   inFlight = null;
+}
+
+/** 2955 (D): how long the inbox line waits for the server's nonce. */
+const AUTH_CHALLENGE_WAIT_MS = 3_000;
+
+/** The proof fields of a WS `auth` frame. */
+export interface WsAuthProof {
+  signature: string;
+  timestamp: string;
+  /** 2 = bound to this line's nonce and the frame key (see below). */
+  auth_v?: number;
+}
+
+/**
+ * Asks the server for this line's nonce (`auth_challenge_request` →
+ * `auth_challenge`). null after AUTH_CHALLENGE_WAIT_MS (a server that does not
+ * know the challenge yet) or when the line closes.
+ */
+function requestAuthChallenge(ws: WebSocket): Promise<string | null> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (nonce: string | null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      try {
+        ws.removeEventListener('message', onMessage);
+        ws.removeEventListener('close', onClose);
+      } catch { /* a line without listeners */ }
+      resolve(nonce);
+    };
+    const onMessage = (e: MessageEvent) => {
+      if (typeof e.data !== 'string' || !e.data.includes('auth_challenge')) return;
+      try {
+        const msg = JSON.parse(e.data) as { type?: unknown; nonce?: unknown };
+        if (msg?.type === 'auth_challenge' && typeof msg.nonce === 'string'
+          && msg.nonce.length > 0 && msg.nonce.length <= 64) finish(msg.nonce);
+      } catch { /* not ours */ }
+    };
+    const onClose = () => finish(null);
+    const timer = setTimeout(() => finish(null), AUTH_CHALLENGE_WAIT_MS);
+    // Any failure here (a line without listeners, a closed line) ends in null:
+    // the caller then sends the legacy proof instead of no `auth` at all.
+    try {
+      ws.addEventListener('message', onMessage);
+      ws.addEventListener('close', onClose);
+      ws.send(JSON.stringify({ type: 'auth_challenge_request' }));
+    } catch { finish(null); }
+  });
+}
+
+/**
+ * 2955 (D, design of 2943): the proof for the `auth` of ONE line. The cached
+ * proof above (`<id>auth<ts>`) is not bound to a connection — seen once, it
+ * could be replayed on another line for minutes, and the `frame_key` beside it
+ * was not signed. This one signs
+ * `aregoland/ws-auth/v2|<id>|<ts>|<nonce>|<frame_key>` with the nonce the
+ * server issued for this line.
+ *
+ * Not for a key that needs a touch per signature (`requiresTouchToSign`): a
+ * fresh signature per line would be a fingerprint prompt on every reconnect.
+ * Such an identity — and any line where the challenge does not come (older
+ * server) or signing fails — sends the cached legacy proof, which the server
+ * still accepts.
+ */
+export async function getLineAuthProof(
+  ws: WebSocket,
+  identity: UserIdentity | null,
+  frameKeyHex: string,
+): Promise<WsAuthProof | null> {
+  if (identity?.deviceId && !requiresTouchToSign(identity)) {
+    const nonce = await requestAuthChallenge(ws);
+    if (nonce) {
+      try {
+        const timestamp = Date.now().toString();
+        const signature = await signData(getSigningKey(identity),
+          `aregoland/ws-auth/v2|${identity.deviceId}|${timestamp}|${nonce}|${frameKeyHex}`);
+        return { signature, timestamp, auth_v: 2 };
+      } catch (err) {
+        console.warn('[ownership-proof] line-bound auth proof could not be signed', err);
+      }
+    }
+  }
+  const ownership = await getOwnershipProof(identity);
+  return ownership ? { signature: ownership.signature, timestamp: ownership.timestamp } : null;
 }
