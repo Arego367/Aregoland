@@ -1615,7 +1615,6 @@
     "discoverability": "Vizibilitate",
     "publiclyDiscoverable": "Găsibil public",
     "publicPresenceDesc": "Controlează dacă străinii au voie să te contacteze și dacă apari în căutarea publică. Cele două sunt legate: a fi găsit are sens doar dacă ai și voie să fii contactat.",
-    "allowRequestsShort": "Dacă străinii au voie să-ți trimită o cerere de contact.",
     "discoverableInSearch": "Găsibil în căutare",
     "discoverableNeedsRequests": "Pentru a deveni găsibil, cererile trebuie permise — altfel ai fi găsit, dar nimeni nu ar putea ajunge la tine.",
     "discoverableDataLabel": "Ce este vizibil despre tine în căutare:",

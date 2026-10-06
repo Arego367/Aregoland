@@ -1389,7 +1389,6 @@
     "discoverability": "Dohledatelnost",
     "publiclyDiscoverable": "Veřejně dohledatelný",
     "publicPresenceDesc": "Nastav, jestli tě smí cizí lidé žádat o kontakt a jestli se objevuješ ve veřejném vyhledávání. Obojí spolu souvisí: být nalezen dává smysl, jen když tě lze i oslovit.",
-    "allowRequestsShort": "Jestli ti smí cizí lidé poslat žádost o kontakt.",
     "discoverableInSearch": "Dohledatelný ve vyhledávání",
     "discoverableNeedsRequests": "Aby bylo možné tě dohledat, musí být povolené žádosti — jinak by tě sice šlo najít, ale nikdo by se k tobě nedostal.",
     "discoverableDataLabel": "Transmitted data:",

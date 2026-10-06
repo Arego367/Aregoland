@@ -1467,7 +1467,6 @@
     "discoverability": "Discoverability",
     "publiclyDiscoverable": "Publicly discoverable",
     "publicPresenceDesc": "Control whether strangers can request you and whether you show up in public search. The two go together: being found only makes sense if people can also message you.",
-    "allowRequestsShort": "Whether strangers can send you a contact request.",
     "discoverableInSearch": "Findable in search",
     "discoverableNeedsRequests": "To become findable, requests have to be allowed — otherwise you'd be found, but no one could get through.",
     "discoverableDataLabel": "Transmitted data:",

@@ -1389,7 +1389,6 @@
     "discoverability": "Søgbarhed",
     "publiclyDiscoverable": "Offentligt søgbar",
     "publicPresenceDesc": "Styr, om fremmede må anmode om kontakt med dig, og om du dukker op i den offentlige søgning. Begge dele hænger sammen: at blive fundet giver kun mening, hvis man også må skrive til dig.",
-    "allowRequestsShort": "Om fremmede må sende dig en kontakt-anmodning.",
     "discoverableInSearch": "Synlig i søgningen",
     "discoverableNeedsRequests": "For at blive synlig skal anmodninger være tilladt — ellers ville du blive fundet, men ingen kunne komme igennem.",
     "discoverableDataLabel": "Transmitted data:",

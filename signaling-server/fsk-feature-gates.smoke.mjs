@@ -18,7 +18,7 @@
 //      und ab 1129a zusätzlich: unter FSK 12 gar nicht allein
 //   3. Haus-Verkehr / Bestand (POST /space-sync)    — Stufe des Hauses
 //   4. (Verzeichnis-Suche — mit dem Personen-Verzeichnis entfallen, 2952jl)
-//   5. Anfragen von Unbekannten annehmen            — 16 (nur EINschalten)
+//   5. Anfragen von Nicht-Kontakten annehmen        — 12 (nur EINschalten, 2952jn)
 //   6. Kontakt-Code registrieren (POST /code)       — 0 (QR zeigen),
 //      und derselbe Code durchsagbar/teilbar        — 12
 //   7. Kontakt-Code einlösen (GET /code/:c)         — 0 mit Anwesenheits-
@@ -497,7 +497,9 @@ async function run() {
       assertEq(status, 200, 'status');
     });
 
-    // ── 5) Anfragen von Unbekannten — 16, nur EINschalten ────────────────────
+    // ── 5) Anfragen von Nicht-Kontakten — 12, nur EINschalten (2952jn) ──────
+    // „Anfragen erlauben“ gehört jedem, der seine Kontakte selbst bestimmt
+    // (ab 12, ohne EUDI-Riegel). Unter 12 gehen die Anfragen an den Verwalter.
     async function setPolicy(identity, accept) {
       const timestamp = Date.now();
       const signature = await signCanonical(
@@ -507,21 +509,41 @@ async function run() {
         deviceId: identity.id, accept, signature, timestamp, publicKeyJwk: identity.jwk,
       });
     }
+    async function getPolicy(identity) {
+      const ts = String(Date.now());
+      const sig = await signCanonical(identity, `contact-request-policy|${identity.id}|${ts}`);
+      const qs = new URLSearchParams({ sig, ts, pubkey: JSON.stringify(identity.jwk) });
+      const r = await fetch(`${BASE}/contact-request-policy/${encodeURIComponent(identity.id)}?${qs}`);
+      return { status: r.status, json: await r.json().catch(() => null) };
+    }
 
-    await check('Unbekannte: EINschalten bei FSK 12 abgewiesen', async () => {
-      const { status, json } = await setPolicy(teen, true);
+    await check('Anfragen: ohne Eintrag steht der Schalter auf AN (Vorgabe)', async () => {
+      const { status, json } = await getPolicy(teen);
+      assertEq(status, 200, 'status');
+      assertEq(json?.accept, true, 'accept');
+    });
+
+    await check('Anfragen: EINschalten bei FSK 6 abgewiesen', async () => {
+      const { status, json } = await setPolicy(kid, true);
       assertEq(status, 403, 'status');
-      assertEq(json?.required, 16, 'geforderte Stufe');
+      assertEq(json?.required, 12, 'geforderte Stufe');
     });
 
     // Ausschalten muss auf JEDER Stufe gehen — sonst säße ein herabgestuftes
     // Konto für immer offen fest.
-    await check('Unbekannte: AUSschalten bei FSK 12 erlaubt', async () => {
-      const { status } = await setPolicy(teen, false);
+    await check('Anfragen: AUSschalten bei FSK 6 erlaubt', async () => {
+      const { status } = await setPolicy(kid, false);
       assertEq(status, 200, 'status');
     });
 
-    await check('Unbekannte: EINschalten bei FSK 18 erlaubt', async () => {
+    await check('Anfragen: AUS und wieder EIN bei FSK 12 erlaubt, GET zeigt den Stand', async () => {
+      assertEq((await setPolicy(teen, false)).status, 200, 'aus');
+      assertEq((await getPolicy(teen)).json?.accept, false, 'GET nach aus');
+      assertEq((await setPolicy(teen, true)).status, 200, 'ein');
+      assertEq((await getPolicy(teen)).json?.accept, true, 'GET nach ein');
+    });
+
+    await check('Anfragen: EINschalten bei FSK 18 erlaubt', async () => {
       const { status } = await setPolicy(adult, true);
       assertEq(status, 200, 'status');
     });

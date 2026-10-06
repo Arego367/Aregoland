@@ -1389,7 +1389,6 @@
     "discoverability": "Atrodamība",
     "publiclyDiscoverable": "Publiski atrodams",
     "publicPresenceDesc": "Kontrolē, vai svešinieki drīkst tevi pieprasīt un vai tu parādies publiskajā meklēšanā. Abi ir saistīti: atrašanai ir jēga tikai tad, ja tevi drīkst arī uzrunāt.",
-    "allowRequestsShort": "Vai svešinieki drīkst tev nosūtīt kontakta pieprasījumu.",
     "discoverableInSearch": "Atrodams meklēšanā",
     "discoverableNeedsRequests": "Lai kļūtu atrodams, jābūt atļautiem pieprasījumiem — citādi tevi atrastu, bet neviens netiktu cauri.",
     "discoverableDataLabel": "Kas no tevis ir redzams meklēšanā:",

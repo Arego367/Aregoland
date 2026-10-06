@@ -2237,7 +2237,7 @@
     "discoverability": "Auffindbarkeit",
     "publiclyDiscoverable": "Öffentlich auffindbar",
     "publicPresenceDesc": "Steuere, ob Fremde dich anfragen dürfen und ob du in der öffentlichen Suche auftauchst. Beides hängt zusammen: gefunden werden ergibt nur Sinn, wenn man dich auch anschreiben darf.",
-    "allowRequestsShort": "Ob Fremde dir eine Kontakt-Anfrage schicken dürfen.",
+    "allowRequestsShort": "Ob Menschen, die nicht in deinen Kontakten sind, dir eine Kontakt-Anfrage schicken dürfen — zum Beispiel über eine Empfehlung.",
     "discoverableInSearch": "In der Suche auffindbar",
     "discoverableNeedsRequests": "Zum Auffindbar-Werden müssen Anfragen erlaubt sein — sonst würdest du gefunden, aber niemand käme durch.",
     "discoverableShort": "Andere können dich über deinen Namen finden.",

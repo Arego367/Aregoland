@@ -1391,7 +1391,6 @@
     "discoverability": "Löydettävyys",
     "publiclyDiscoverable": "Julkisesti löydettävissä",
     "publicPresenceDesc": "Hallitse, saavatko vieraat pyytää sinua yhteystiedoksi ja näytkö julkisessa haussa. Nämä liittyvät toisiinsa: löydettäväksi tuleminen on järkevää vain, jos sinulle saa myös kirjoittaa.",
-    "allowRequestsShort": "Saavatko vieraat lähettää sinulle yhteystietopyynnön.",
     "discoverableInSearch": "Löydettävissä haussa",
     "discoverableNeedsRequests": "Löydettäväksi tuleminen vaatii, että pyynnöt ovat sallittuja — muuten sinut löydettäisiin, mutta kukaan ei pääsisi läpi.",
     "discoverableDataLabel": "Mitä sinusta näkyy haussa:",

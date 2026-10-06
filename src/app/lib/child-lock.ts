@@ -256,6 +256,11 @@ export const SELF_UNLOCK_TESTPHASE_ENABLED = true;
  * solange der globale Live-Gang-Hebel die Selbst-Freischaltung erlaubt
  * ({@link SELF_UNLOCK_TESTPHASE_ENABLED}). Unter FSK 16 niemals — die ganz
  * Kleinen bleiben zu, die 12–15-Jährigen finden sich nur im geteilten Ort.
+ *
+ * 2952jn: Der Schalter „Anfragen erlauben" hängt nicht mehr hieran (er ist ab
+ * 12 bedienbar, `contact:accept-unknown`); dieser Riegel gilt weiter für den
+ * Anruf eines Fremden (`strangerCallsAllowed`, native Hülle) und die
+ * Auffindbarkeit in der Suche.
  */
 export function canSelfUnlockReachability(): boolean {
   return SELF_UNLOCK_TESTPHASE_ENABLED && loadFskLevel() >= 16 && isEudiVerifiedAge();

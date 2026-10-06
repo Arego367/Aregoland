@@ -44,6 +44,7 @@ import { handleChildGuardianState, handleGuardianPullChildState, pullChildGuardi
 import { syncAuditRebindFromState, dropUnreachableAuditOrphans } from "@/app/lib/guardian-audit-notify";
 import { isChildLocked, markVerwalterApproved, isChildAccount } from "@/app/lib/child-lock";
 import { addContactRequest, removeContactRequest, getContactRequest, isContactRequestDeclined } from "@/app/lib/contact-requests";
+import { shouldDropContactRequestFrom } from "@/app/lib/menschen-unknown";
 import { addContactShare, removeContactShare } from "@/app/lib/contact-shares";
 import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
 import { handleContactRevokedAck, flushPendingContactRevokes } from "@/app/lib/contact-grants";
@@ -611,6 +612,12 @@ export function useInboxListener(args: InboxListenerArgs) {
         });
         return;
       }
+
+      // 2952jn: „Anfragen erlauben" aus → eine Anfrage von einem Nicht-Kontakt
+      // (Empfehlung, Haus-Mitgliederliste, …) fällt still weg, wie bei einem
+      // Block. Gilt für beide Wege hierher (`contact_request` und die Kopplung
+      // ohne Nachweis); der Absender erfährt nichts davon.
+      if (shouldDropContactRequestFrom(p.deviceId)) return;
 
       addContactRequest({
         deviceId: p.deviceId,

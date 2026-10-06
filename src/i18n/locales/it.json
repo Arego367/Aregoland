@@ -1391,7 +1391,6 @@
     "discoverability": "Rintracciabilità",
     "publiclyDiscoverable": "Pubblicamente rintracciabile",
     "publicPresenceDesc": "Regola se gli sconosciuti possono chiederti e se compari nella ricerca pubblica. Le due cose vanno insieme: essere trovato ha senso solo se ti si può anche scrivere.",
-    "allowRequestsShort": "Se gli sconosciuti possono inviarti una richiesta di contatto.",
     "discoverableInSearch": "Trovabile nella ricerca",
     "discoverableNeedsRequests": "Per diventare trovabile, le richieste devono essere consentite — altrimenti verresti trovato, ma nessuno potrebbe passare.",
     "discoverableDataLabel": "Cosa si vede di te nella ricerca:",

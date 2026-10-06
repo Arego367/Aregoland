@@ -1391,7 +1391,6 @@
     "discoverability": "Skopribilità",
     "publiclyDiscoverable": "Skoprabbli pubblikament",
     "publicPresenceDesc": "Ikkontrolla jekk nies mhux magħrufa jistgħux jibagħtulek talba u jekk tidhirx fit-tfittxija pubblika. It-tnejn marbuta ma’ xulxin: li tinstab jagħmel sens biss jekk in-nies ikunu jistgħu jiktbulek ukoll.",
-    "allowRequestsShort": "Jekk nies mhux magħrufa jistgħux jibagħtulek talba ta’ kuntatt.",
     "discoverableInSearch": "Skoprabbli fit-tfittxija",
     "discoverableNeedsRequests": "Biex issir skoprabbli, it-talbiet iridu jkunu permessi — inkella jsibuk, imma ħadd ma jkun jista’ jasal għandek.",
     "discoverableDataLabel": "Dak li jidher minnek fit-tfittxija:",

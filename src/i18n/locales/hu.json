@@ -1391,7 +1391,6 @@
     "discoverability": "Kereshetőség",
     "publiclyDiscoverable": "Nyilvánosan kereshető",
     "publicPresenceDesc": "Szabályozd, hogy idegenek küldhetnek-e neked kérést, és hogy megjelensz-e a nyilvános keresésben. A kettő összefügg: csak akkor van értelme megtalálhatónak lenni, ha írni is lehet neked.",
-    "allowRequestsShort": "Küldhetnek-e neked idegenek névjegykérést.",
     "discoverableInSearch": "Megtalálható a keresésben",
     "discoverableNeedsRequests": "A megtalálhatósághoz engedélyezni kell a kéréseket — különben megtalálnának, de senki nem jutna el hozzád.",
     "discoverableDataLabel": "Ami a keresésben látszik rólad:",

@@ -1389,7 +1389,6 @@
     "discoverability": "Vindbaarheid",
     "publiclyDiscoverable": "Openbaar vindbaar",
     "publicPresenceDesc": "Bepaal of vreemden je een verzoek mogen sturen en of je in de openbare zoekfunctie verschijnt. Beide hangen samen: gevonden worden heeft alleen zin als men je ook mag aanschrijven.",
-    "allowRequestsShort": "Of vreemden je een contactverzoek mogen sturen.",
     "discoverableInSearch": "Vindbaar in de zoekfunctie",
     "discoverableNeedsRequests": "Om vindbaar te worden moeten verzoeken toegestaan zijn — anders zou je gevonden worden, maar zou niemand erdoorheen komen.",
     "discoverableDataLabel": "Transmitted data:",

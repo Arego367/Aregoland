@@ -1389,7 +1389,6 @@
     "discoverability": "Vyhľadateľnosť",
     "publiclyDiscoverable": "Verejne vyhľadateľný",
     "publicPresenceDesc": "Nastav, či ťa smú cudzí ľudia žiadať o kontakt a či sa objavuješ vo verejnom vyhľadávaní. Oboje spolu súvisí: byť nájdený má zmysel len vtedy, keď ťa smie niekto aj osloviť.",
-    "allowRequestsShort": "Či ti smú cudzí ľudia poslať žiadosť o kontakt.",
     "discoverableInSearch": "Viditeľný vo vyhľadávaní",
     "discoverableNeedsRequests": "Aby si bol vyhľadateľný, musia byť povolené žiadosti — inak by ťa síce našli, ale nikto by sa k tebe nedostal.",
     "discoverableDataLabel": "Transmitted data:",

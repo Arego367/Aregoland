@@ -1389,7 +1389,6 @@
     "discoverability": "Randamumas",
     "publiclyDiscoverable": "Viešai randamas",
     "publicPresenceDesc": "Valdykite, ar nepažįstamieji gali jus užklausti ir ar rodotės viešoje paieškoje. Abu dalykai susiję: rasti jus prasminga tik tada, jei jums taip pat galima parašyti.",
-    "allowRequestsShort": "Ar nepažįstamieji gali jums atsiųsti kontakto užklausą.",
     "discoverableInSearch": "Randama paieškoje",
     "discoverableNeedsRequests": "Kad būtumėte randami, turi būti leidžiamos užklausos — kitaip jus rastų, bet niekas nepasiektų.",
     "discoverableDataLabel": "Kas apie jus matoma paieškoje:",

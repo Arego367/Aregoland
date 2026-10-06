@@ -1389,7 +1389,6 @@
     "discoverability": "Pronalažljivost",
     "publiclyDiscoverable": "Javno pronalaživ",
     "publicPresenceDesc": "Odredi smiju li te stranci kontaktirati zahtjevom i pojavljuješ li se u javnoj pretrazi. Oboje je povezano: biti pronađen ima smisla samo ako te se smije i kontaktirati.",
-    "allowRequestsShort": "Smiju li ti stranci poslati zahtjev za kontakt.",
     "discoverableInSearch": "Pronalažljivo u pretrazi",
     "discoverableNeedsRequests": "Za pronalažljivost moraju biti dopušteni zahtjevi — inače bi te se pronašlo, ali nitko ne bi mogao proći.",
     "discoverableDataLabel": "Transmitted data:",

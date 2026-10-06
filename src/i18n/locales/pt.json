@@ -1391,7 +1391,6 @@
     "discoverability": "Pesquisabilidade",
     "publiclyDiscoverable": "Publicamente pesquisável",
     "publicPresenceDesc": "Controla se estranhos te podem enviar pedidos e se apareces na pesquisa pública. As duas coisas estão ligadas: ser encontrado só faz sentido se também te puderem escrever.",
-    "allowRequestsShort": "Se estranhos te podem enviar um pedido de contacto.",
     "discoverableInSearch": "Localizável na pesquisa",
     "discoverableNeedsRequests": "Para seres localizável, os pedidos têm de estar permitidos — caso contrário serias encontrado, mas ninguém chegaria até ti.",
     "discoverableDataLabel": "O que é visível de ti na pesquisa:",

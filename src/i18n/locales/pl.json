@@ -1389,7 +1389,6 @@
     "discoverability": "Wyszukiwalność",
     "publiclyDiscoverable": "Publicznie wyszukiwalny",
     "publicPresenceDesc": "Ustaw, czy obcy mogą wysyłać Ci prośby o kontakt i czy pojawiasz się w publicznym wyszukiwaniu. Obie rzeczy są powiązane: bycie znalezionym ma sens tylko wtedy, gdy można też do Ciebie napisać.",
-    "allowRequestsShort": "Czy obcy mogą wysyłać Ci prośbę o kontakt.",
     "discoverableInSearch": "Widoczny w wyszukiwarce",
     "discoverableNeedsRequests": "Aby stać się widocznym, muszą być dozwolone prośby o kontakt — inaczej można by Cię znaleźć, ale nikt nie mógłby się z Tobą skontaktować.",
     "discoverableDataLabel": "Transmitted data:",

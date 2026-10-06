@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import { Eye, EyeOff, Clock, Baby, Shield, Check, Ban, Users, MapPin, Phone, Link as LinkIcon, UserPlus, UserX, X, DoorOpen, MessageSquareOff, MessageSquare, Plus, Trash2, List, ArrowDownAZ, Lock, Pencil } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadFskLevel, canSelfUnlockReachability, isEudiVerifiedAge, SELF_UNLOCK_TESTPHASE_ENABLED, areChildCallsBlocked } from "@/app/lib/child-lock";
+import { hasFskFor } from "@/app/lib/fsk-catalog";
 import ChildSafeDefaultsSection from "./ChildSafeDefaultsSection";
 import InlineError from "../InlineError";
 import { loadBlocked, loadBlockedLabel, unblockContact, loadContacts } from "@/app/auth/contacts";
@@ -118,8 +119,8 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   const availableTabs = useMemo(() => loadTabs(), []);
   // 344a: Konten unter FSK 16 dürfen sich nicht öffentlich auffindbar machen.
   const underFsk16 = useMemo(() => loadFskLevel() < 16, []);
-  // 550q/553a: Die beiden Selbst-Freischaltungs-Schalter („Anfragen erlauben" /
-  // „In der Suche auffindbar") sind ab EUDI-verbürgtem FSK 16 nutzbar, sobald der
+  // 550q/553a: Der Selbst-Freischaltungs-Schalter „In der Suche auffindbar" ist
+  // (seit 2952jn nur noch er) ab EUDI-verbürgtem FSK 16 nutzbar, sobald der
   // globale Live-Gang-Hebel die Selbst-Freischaltung erlaubt
   // ({@link SELF_UNLOCK_TESTPHASE_ENABLED}). In der Testphase steht der Hebel auf
   // AN, die Schalter sind also jetzt testbar. Erst zum offiziellen Start wird der
@@ -128,6 +129,13 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   // dieser UI, sondern an {@link canSelfUnlockReachability} (Anruf-Gate, native
   // Hülle).
   const selfUnlockAvailable = useMemo(() => canSelfUnlockReachability(), []);
+  // 2952jn (Aras 2952je): „Anfragen erlauben" hängt NICHT mehr an diesem Riegel.
+  // Es ist der Schalter für Anfragen von Nicht-Kontakten (z. B. über eine
+  // Empfehlung) und gehört jedem, der seine Kontakte selbst bestimmt — ab 12
+  // (`contact:accept-unknown`, dieselbe Stufe wie am Server), ohne EUDI. Unter 12
+  // gehen die Anfragen eines Kind-Kontos an den Verwalter; dort bleibt der
+  // Schalter ausgeblendet.
+  const requestSwitchAvailable = useMemo(() => hasFskFor("contact:accept-unknown"), []);
   // Nur durch den Live-Gang gesperrt (Konto wäre sonst berechtigt: EUDI-FSK 16+)?
   // Dann ein eigener, erklärender Hinweis statt der „unter 16"-Begründung. In der
   // Testphase (Hebel AN) entfällt der Hinweis — die Schalter sind ja nutzbar.
@@ -279,13 +287,13 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   // 343c: Beim Öffnen den server-seitigen Stand holen (Quelle der Wahrheit),
   // damit der Schalter auch auf einem frischen Gerät den echten Wert zeigt.
   useEffect(() => {
-    if (isChildAccount) return;
+    if (isChildAccount && !requestSwitchAvailable) return;
     let cancelled = false;
     fetchContactRequestPolicy(identity).then((p) => {
       if (p && !cancelled) setContactRequestPolicyState(p);
     });
     return () => { cancelled = true; };
-  }, [isChildAccount, identity]);
+  }, [isChildAccount, requestSwitchAvailable, identity]);
 
   // Absagen dieser Seite. Jede steht an ihrer Stelle und bleibt dort, bis der
   // nächste Versuch läuft (`0 App Module.md` 0.1.56) — der frühere `showToast`-
@@ -583,13 +591,14 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
             <SettingsCard className="space-y-3">
               <p className="text-xs text-fg-muted">{t('settings.publicPresenceDesc')}</p>
 
-              {/* Schalter 1: Anfragen erlauben (343c) — auf Kind-Konten ausgeblendet
-                  (4.9-Hardlock / 343d). */}
-              {!isChildAccount && (
-                <div className={`flex items-center justify-between gap-4 pb-3 border-b border-line ${!selfUnlockAvailable ? "opacity-60" : ""}`}>
+              {/* Schalter 1: Anfragen erlauben (343c) — auf Kind-Konten unter 12
+                  ausgeblendet (4.9-Hardlock / 343d: dort entscheidet der
+                  Verwalter). 2952jn: ab 12 bedienbar und zeigt den echten Stand. */}
+              {(!isChildAccount || requestSwitchAvailable) && (
+                <div className={`flex items-center justify-between gap-4 pb-3 border-b border-line ${!requestSwitchAvailable ? "opacity-60" : ""}`}>
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className={`p-2 rounded-lg shrink-0 ${requestsAllowed && selfUnlockAvailable ? "bg-accent-soft text-accent" : "bg-surface-2 text-fg-muted"}`}>
-                      {requestsAllowed && selfUnlockAvailable ? <UserPlus size={18} aria-hidden="true" /> : <UserX size={18} aria-hidden="true" />}
+                    <div className={`p-2 rounded-lg shrink-0 ${requestsAllowed ? "bg-accent-soft text-accent" : "bg-surface-2 text-fg-muted"}`}>
+                      {requestsAllowed ? <UserPlus size={18} aria-hidden="true" /> : <UserX size={18} aria-hidden="true" />}
                     </div>
                     <div className="min-w-0">
                       <div className="font-medium text-sm text-fg">{t('settings.contactRequestPolicyAllow')}</div>
@@ -597,9 +606,9 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                     </div>
                   </div>
                   <Toggle
-                    checked={requestsAllowed && selfUnlockAvailable}
+                    checked={requestsAllowed}
                     onChange={() => updateContactRequestPolicy(requestsAllowed ? "block" : "allow")}
-                    disabled={!selfUnlockAvailable}
+                    disabled={!requestSwitchAvailable}
                     aria-label={t('settings.contactRequestPolicyAllow')}
                   />
                 </div>

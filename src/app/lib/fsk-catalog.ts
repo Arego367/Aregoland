@@ -74,7 +74,8 @@ export const FSK_REQUIRED: Record<string, number> = {
   "contact:code-show": 12,      // denselben Code auch durchsagen/teilen/herunterladen
   "contact:qr-scan": 0,         // fremden Code vor Ort scannen
   "contact:code-redeem": 16,    // fremden Kurzcode einlösen (getippt, durchgesagt)
-  "contact:accept-unknown": 16, // Anfragen von Unbekannten annehmen
+  // 2952jn (Aras 2952je): ab 12, wie jede eigene Kontakt-Entscheidung — kein EUDI-Riegel.
+  "contact:accept-unknown": 12, // Anfragen von Nicht-Kontakten annehmen (z. B. über eine Empfehlung)
 
   // Haus
   // 1714et: von 12 auf 16, und die Zahl kommt nicht aus einer Risiko-Abwägung,

@@ -1389,7 +1389,6 @@
     "discoverability": "Najdljivost",
     "publiclyDiscoverable": "Javno najdljiv",
     "publicPresenceDesc": "Nadzoruj, ali te smejo tujci zaprositi za stik in ali se pojaviš v javnem iskanju. Oboje je povezano: najdba ima smisel le, če te je dovoljeno tudi kontaktirati.",
-    "allowRequestsShort": "Ali ti smejo tujci poslati zahtevo za stik.",
     "discoverableInSearch": "Najdljiv v iskanju",
     "discoverableNeedsRequests": "Da bi bil najdljiv, morajo biti zahteve dovoljene — sicer bi te našli, a nihče ne bi mogel priti skozi.",
     "discoverableDataLabel": "Transmitted data:",

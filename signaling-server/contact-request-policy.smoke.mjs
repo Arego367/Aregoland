@@ -128,7 +128,7 @@ async function run() {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
     env: {
       ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
-      // 1057c: „Anfragen von Unbekannten annehmen" EINschalten braucht FSK 16.
+      // 1057c: „Anfragen erlauben" EINschalten braucht FSK 12 (2952jn).
       // Victim ist ein Erwachsener; Mallory bleibt bewusst ohne Stufe.
       AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [victim.deviceId]: 18, [alice.deviceId]: 18 }),
     },

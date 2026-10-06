@@ -132,6 +132,21 @@ export function shouldDropFromUnknown(deviceId: string): boolean {
 }
 
 /**
+ * 2952jn (Aras 2952je): „Anfragen erlauben" ist DER Schalter für Kontakt-Anfragen
+ * von Nicht-Kontakten — über eine Empfehlung, aus einer Haus-Mitgliederliste
+ * oder sonst woher. Steht er auf aus, kommt keine solche Anfrage in die Liste;
+ * sie fällt still weg wie bei einem Block (der Absender sieht nichts anderes).
+ * Der Server weist sie schon beim Senden ab (`requests_disabled`); dies ist der
+ * zweite Riegel, falls sie doch ankommt (Schalter noch nicht am Server, ein
+ * weiteres Gerät mit älterem Stand). Ein bestehender Kontakt (auch einer, den
+ * ich selbst angefragt habe) ist kein Fremder und kommt immer durch.
+ */
+export function shouldDropContactRequestFrom(deviceId: string): boolean {
+  if (loadContactRequestPolicy() !== "block") return false;
+  return isUnknownSender(deviceId);
+}
+
+/**
  * Darf ein FREMDER (Nicht-Kontakt) den Empfänger per Anruf erreichen?
  *
  * Default NEIN: Anruf ist für ALLE kontakte-only (Aras 550n/550q — „ohne Kontakte
@@ -142,6 +157,10 @@ export function shouldDropFromUnknown(deviceId: string): boolean {
  * ({@link canSelfUnlockReachability}) steuert, ob die Selbst-Freischaltung
  * überhaupt greift: in der Testphase AN (jetzt testbar), zum offiziellen Start
  * AUS — dann ist JEDER strikt contacts-only.
+ *
+ * 2952jn: Die Kontakt-Anfrage selbst hängt NICHT mehr an diesem Riegel — der
+ * Schalter ist ab 12 für jeden bedienbar ({@link shouldDropContactRequestFrom}).
+ * Der Anruf eines Fremden bleibt bei EUDI-FSK 16 + Live-Gang-Hebel.
  */
 export function strangerCallsAllowed(): boolean {
   return canSelfUnlockReachability() && loadContactRequestPolicy() === "allow";

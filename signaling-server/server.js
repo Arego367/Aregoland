@@ -13303,7 +13303,9 @@ const FSK_REQUIRED = {
   'contact:code-show':    12, // denselben Code auch durchsagen/teilen/herunterladen
   'contact:qr-scan':       0, // fremden Code VOR ORT scannen (mit Nachweis)
   'contact:code-redeem':  16, // fremden Kurzcode einlösen (getippt, durchgesagt)
-  'contact:accept-unknown': 16, // Anfragen von Unbekannten annehmen
+  // 2952jn (Aras 2952je): „Anfragen erlauben“ gehört jedem, der seine Kontakte
+  // selbst bestimmt — ab 12 (SELF_DETERMINATION_FSK in der App), ohne EUDI-Riegel.
+  'contact:accept-unknown': 12, // Anfragen von Nicht-Kontakten annehmen (z. B. über eine Empfehlung)
   // Mein Konto
   'account:al-id-change': 12, // AL-ID wechseln (Aussuchen liegt bei 18, siehe changeAlIdForAccount)
   'account:profile-split': 18, // abgespaltenes Profil anlegen
@@ -16240,8 +16242,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // 1057c: Sich für Unbekannte öffnen gibt es erst ab 16 — dieselbe Stufe wie
-      // die offene Auffindbarkeit, mit der zusammen dieser Schalter wirkt.
+      // 1057c / 2952jn: Sich für Anfragen von Nicht-Kontakten öffnen gibt es ab
+      // 12 — der Stufe, ab der ein Konto seine Kontakte selbst bestimmt.
       //
       // Gegated ist NUR das Einschalten. Ausschalten bleibt auf jeder Stufe
       // erlaubt: sonst säße ein Konto, das den Schalter vor einer Herabstufung an

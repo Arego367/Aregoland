@@ -1390,7 +1390,6 @@
     "discoverability": "Leitavus",
     "publiclyDiscoverable": "Avalikult leitav",
     "publicPresenceDesc": "Määra, kas võõrad tohivad sind kontaktisooviga küsida ja kas ilmud avalikus otsingus. Need kaks käivad koos: leitud olemine on mõttekas ainult siis, kui sulle tohib ka kirjutada.",
-    "allowRequestsShort": "Kas võõrad tohivad sulle saata kontaktisoovi.",
     "discoverableInSearch": "Otsingus leitav",
     "discoverableNeedsRequests": "Leitavaks saamiseks peavad soovid olema lubatud — muidu leitaks sind, aga keegi ei pääseks läbi.",
     "discoverableDataLabel": "Mis sinust otsingus nähtav on:",
