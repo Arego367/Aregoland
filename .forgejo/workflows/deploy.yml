@@ -648,8 +648,10 @@ jobs:
               DEV_CODE=$(curl -sk -o /dev/null -w "%{http_code}" https://dev.aregoland.eu/)
               [ "$DEV_CODE" = "200" ] || { echo "dev.aregoland.eu expected 200 (the open playground), got $DEV_CODE"; exit 1; }
               curl -sf -o /dev/null https://app.aregoland.eu/ || { echo "app.aregoland.eu not reachable"; exit 1; }
-              curl -sf -o /dev/null http://127.0.0.1:3002/spaces || { echo "signaling-dev API not reachable"; exit 1; }
-              curl -sf -o /dev/null http://127.0.0.1:3001/spaces || { echo "signaling-prod API not reachable"; exit 1; }
+              # 2973: /api/health, not GET /spaces — since 2945ag the directory answers
+              # 404 without an app session, and this probe has none (run 8307 red).
+              curl -sf http://127.0.0.1:3002/api/health | grep -q "\"status\":\"ok\"" || { echo "signaling-dev API not reachable"; exit 1; }
+              curl -sf http://127.0.0.1:3001/api/health | grep -q "\"status\":\"ok\"" || { echo "signaling-prod API not reachable"; exit 1; }
               # 1103e: API-Pfade über die ÖFFENTLICHE Adresse prüfen, nicht nur
               # containerintern. Die beiden Zeilen darüber gehen direkt auf
               # 127.0.0.1:3001/3002 und sind darum blind dafür, ob nginx den
