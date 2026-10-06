@@ -2388,7 +2388,7 @@
     "addChild": "Kind hinzufügen",
     "addChildScanInstruction": "Dein Kind öffnet in seiner App Mein Konto → QR-Code und scannt diesen Code. Für jedes weitere Kind erstellst du einen neuen.",
     "childFskProtected": "Geschützt",
-    "childFskGuardianSetsHint": "Die Stufe deines Kindes setzt du. Ab 2027 bestätigt jeder sein Alter selbst mit der EU-Wallet (EUDI) — bis dahin bleibt es bei dir.",
+    "childFskGuardianSetsHint": "Stufe 0 oder 6 setzt du für dein Kind.",
     "childFskLimitHint": "Dein Kind steht auf 0 oder 6. Ändern kann das nur ein Verwalter.",
     "childActivity": "Aktivität",
     "childFirstName": "Vorname",
