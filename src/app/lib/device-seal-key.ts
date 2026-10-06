@@ -74,7 +74,7 @@ import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-ke
 import type { UserIdentity } from "@/app/auth/identity";
 const SEAL_KEY_STORAGE = localKey("aregoland_device_seal_key", {
   stays: "secret",
-  why: "Privater Siegel-Schlüssel dieses Geräts; nur der öffentliche Teil reist im Koppel-Code.",
+  why: "Privater Siegel-Schlüssel dieses Geräts und seine Beglaubigung; der private Teil bleibt hier, der öffentliche reist im Koppel-Code und in der Siegel-Beglaubigung (Geräteliste).",
 });
 
 interface DeviceSealKeyRecord {
