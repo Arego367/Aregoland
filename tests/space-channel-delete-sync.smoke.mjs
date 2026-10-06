@@ -183,5 +183,18 @@ ok(channelsRemovedBySync({ ...base, senderChangedAt: "9999-01-01T00:00:00.000Z" 
   ok(!/listAuthorityVersion/.test(payload), "10d the floor never travels in the sync");
 }
 
+
+// ── 11) 2957am: deleting a chat asks first ──────────────────────────────────
+{
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/app/components/SpacesScreen.tsx", import.meta.url), "utf8");
+  ok(!/onClick=\{\(\) => handleDeleteChannel\(/.test(src), "11a the trash button no longer deletes on one tap");
+  ok(/onClick=\{\(\) => setConfirmDeleteChannelId\(ch\.id\)\}/.test(src), "11b it opens the question");
+  ok(/open=\{confirmDeleteChannelId === ch\.id\}[\s\S]{0,400}title=\{t\('spaces\.chatDeleteConfirmTitle', \{ name: ch\.name \}\)\}[\s\S]{0,400}onConfirm=\{\(\) => \{\s*setConfirmDeleteChannelId\(null\);\s*handleDeleteChannel\(ch\.id\);/.test(src),
+    "11c only confirming deletes");
+  const de = JSON.parse(readFileSync(new URL("../src/i18n/locales/de.json", import.meta.url), "utf8"));
+  ok(de.spaces.chatDeleteConfirmTitle === "Chat „{{name}}“ löschen?" && /bei allen Mitgliedern/.test(de.spaces.chatDeleteConfirmBody), "11d the German texts stand");
+}
+
 console.log(failed === 0 ? "\nAll checks passed." : `\n${failed} check(s) failed.`);
 process.exit(failed === 0 ? 0 : 1);

@@ -5663,6 +5663,8 @@
     "copyFailed": "Kopieren ging nicht. Markiere den Text und kopiere ihn von Hand.",
     "roleDeleteConfirmTitle": "Rolle „{{name}}“ löschen?",
     "roleDeleteConfirmBody": "Wer diese Rolle hat, wird wieder Gast, und die Rolle verschwindet aus allen Kanälen. Das lässt sich nicht rückgängig machen.",
+    "chatDeleteConfirmTitle": "Chat „{{name}}“ löschen?",
+    "chatDeleteConfirmBody": "Der Chat verschwindet mit seinem Verlauf bei allen Mitgliedern. Das lässt sich nicht rückgängig machen.",
     "membersOfRoom": "Mitglieder von „{{name}}“",
     "membersShowAll": "Alle zeigen",
     "appearance": "Erscheinungsbild",

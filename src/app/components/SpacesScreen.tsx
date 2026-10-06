@@ -1655,6 +1655,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [revokeNodeError, setRevokeNodeError] = useState<string | null>(null);
   // The custom role whose deletion waits for confirmation.
   const [confirmDeleteRoleId, setConfirmDeleteRoleId] = useState<string | null>(null);
+  // 2957am: deleting a chat takes its history from every member — asked first.
+  const [confirmDeleteChannelId, setConfirmDeleteChannelId] = useState<string | null>(null);
   // Absage an EINER Kachel der Haus-Suche (Beitreten ohne Konto, Kalender-Abo
   // hat nicht geklappt). Sie steht an der Kachel, an der getippt wurde, und
   // bleibt dort — dasselbe Muster wie der Grund einer geschlossenen Anfrage.
@@ -14565,9 +14567,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <button onClick={() => startEditChannel(ch)} aria-label={t('common.edit')} className="p-1 text-fg-muted hover:text-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded">
                                   <Edit2 size={13} aria-hidden="true" />
                                 </button>
-                                <button onClick={() => handleDeleteChannel(ch.id)} aria-label={t('common.delete')} className="p-1 text-fg-muted hover:text-danger transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded">
+                                <button onClick={() => setConfirmDeleteChannelId(ch.id)} aria-label={t('common.delete')} className="p-1 text-fg-muted hover:text-danger transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded">
                                   <Trash2 size={13} aria-hidden="true" />
                                 </button>
+                                {/* 2957am: a deleted chat goes with its history for every
+                                    member (6.50) — asked first, like deleting a role. */}
+                                <ConfirmDialog
+                                  open={confirmDeleteChannelId === ch.id}
+                                  onOpenChange={(o) => { if (!o) setConfirmDeleteChannelId(null); }}
+                                  title={t('spaces.chatDeleteConfirmTitle', { name: ch.name })}
+                                  description={t('spaces.chatDeleteConfirmBody')}
+                                  confirmLabel={t('common.delete')}
+                                  cancelLabel={t('common.cancel')}
+                                  variant="destructive"
+                                  onConfirm={() => {
+                                    setConfirmDeleteChannelId(null);
+                                    handleDeleteChannel(ch.id);
+                                  }}
+                                />
                               </div>
                               <div className="flex flex-wrap gap-1 mt-1.5">
                                 {/* 224b: founder/admin nicht mehr filtern — sonst zeigt ein
