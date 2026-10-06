@@ -83,7 +83,9 @@ class FakePC {
 globalThis.RTCPeerConnection = FakePC;
 
 let fetchGate = null;
-globalThis.fetch = async () => {
+let turnFetches = 0;
+globalThis.fetch = async (url) => {
+  if (String(url).includes("/turn-credentials")) turnFetches++;
   if (fetchGate) await fetchGate.promise;
   return { ok: false, status: 503, json: async () => ({}), text: async () => "" };
 };
@@ -91,6 +93,7 @@ globalThis.fetch = async () => {
 const { MediaStreamManager, MediaAcquireCancelledError } = await import("../src/app/lib/media-stream-manager.ts");
 const { CallManager } = await import("../src/app/lib/call-manager.ts");
 const { isFreshCallHandled, CALL_HANDLED_MAX_AGE_MS } = await import("../src/app/lib/call-ring-sync.ts");
+const { setSessionToken } = await import("../src/app/auth/session-token.ts");
 
 let failed = 0;
 function ok(cond, msg) {
@@ -147,6 +150,11 @@ console.log("\n── CallManager.startCall: hangup during TURN fetch ──");
 {
   gumQueue = [];
   pcCount = 0;
+  // 2943cp: since 2961e the TURN fetch is made only with a session token —
+  // without one buildIceServers returned at once and this case never held the
+  // window it is about (red on main: the offer went out before the hangup).
+  setSessionToken("smoke-session");
+  turnFetches = 0;
   fetchGate = deferred();
   const sent = [];
   const errors = [];
@@ -157,6 +165,7 @@ console.log("\n── CallManager.startCall: hangup during TURN fetch ──");
   const track = fakeTrack("audio");
   gumQueue[0].resolve(new FakeMediaStream([track]));
   await settle();
+  ok(turnFetches === 1, "setup: the TURN fetch is in flight when the hangup comes");
   cm.hangup();
   fetchGate.resolve();
   fetchGate = null;
