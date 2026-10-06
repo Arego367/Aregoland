@@ -19,7 +19,7 @@ import { keepUnreadableGuardianSetting, dropUnreadableGuardianSetting, markSafeS
 import { clearGuardianLocks } from "@/app/lib/guardian-locks";
 import { clearUnreadableGuardianSettings } from "@/app/lib/guardian-setting-unreadable";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { addPendingChildRequest, addPendingChildCalendarRequest, addPendingChildSpaceJoinRequest, addPendingChildFskRequest, addPendingChildGroupJoinRequest, addPendingChildGroupCreateRequest } from "@/app/lib/parent-inbox";
+import { addPendingChildRequest, addPendingChildCalendarRequest, addPendingChildSpaceJoinRequest, addPendingChildGroupJoinRequest, addPendingChildGroupCreateRequest } from "@/app/lib/parent-inbox";
 import { openGuardianRelay } from "@/app/lib/guardian-relay-crypto";
 import { logGuardianAnswerIn, logGuardianIn, relayKind } from "@/app/lib/guardian-bridge-diag";
 import { sendGuardianRelayAck } from "@/app/lib/guardian-relay-outbox";
@@ -225,8 +225,6 @@ export interface ChildActionHandlers {
   handleChildCalendarSubscriptionRequest: (msg: any) => boolean;
   handleChildCalendarSubApproved: (msg: any) => Promise<void>;
   handleChildSpaceJoinRequest: (msg: any) => boolean;
-  /** 1714w: Ein betreutes Kind bittet um eine höhere Stufe. */
-  handleChildFskRequest: (msg: any) => boolean;
   handleChildSpaceJoinApproved: (msg: any) => Promise<void>;
   handleChildContactScanRequest: (msg: any) => boolean;
   /** 1730: a child under 12 was invited into a group — the guardian decides. */
@@ -1660,31 +1658,6 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   };
 
   /**
-   * 1714w — Verwalter: Ein betreutes Kind bittet um eine höhere Stufe.
-   *
-   * Hier steht nur, WEM geglaubt wird (`isMyChild`) — WAS zulässig ist,
-   * entscheidet die Ablage (`addPendingChildFskRequest`). Zwei Fassungen
-   * derselben Regel laufen auseinander; die an den Daten ist obendrein
-   * unumgehbar und messbar.
-   */
-  const handleChildFskRequest: ChildActionHandlers['handleChildFskRequest'] = (msg) => {
-    const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
-    const level = Number(msg.level);
-    if (!childId || !isMyChild(childId)) return false;
-    // Welche Stufen überhaupt zulässig sind, entscheidet die Ablage selbst
-    // (`addPendingChildFskRequest`) — hier stünde die Regel ein zweites Mal, und
-    // zwei Fassungen laufen auseinander. `null` heißt: die Bitte war keine, die
-    // dieser Weg trägt; dann entsteht auch kein Toast.
-    if (!addPendingChildFskRequest({ childId, level })) return false;
-    showFlashToast(
-      i18n.t('guardianNotice.aboutChild.fskRequest', { name: getChildDisplayName(childId), level }),
-      'orange',
-      { durationMs: 5000, onClick: openFamily },
-    );
-    return true;
-  };
-
-  /**
    * 1730 — Guardian: a child under 12 was invited into a group. The invitation
    * waits on the child device; here the request lands in the guardian inbox.
    *
@@ -1797,7 +1770,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           case 'child_cloud_service_added': return handleChildCloudService(payload);
           case 'calendar_subscription_request': return handleChildCalendarSubscriptionRequest(payload);
           case 'space_join_request': return handleChildSpaceJoinRequest(payload);
-          case 'fsk_request': return handleChildFskRequest(payload);
+          // 2990: Die Stufen-Bitte gibt es nicht mehr. Eine von einer älteren
+          // Kind-App wird quittiert, damit sie dort nicht ewig liegt — abgelegt
+          // wird nichts.
+          case 'fsk_request': return true;
           case 'contact_scan_request': return handleChildContactScanRequest(payload);
           case 'group_join_request': return handleChildGroupJoinRequest(payload);
           case 'group_create_request': return handleChildGroupCreateRequest(payload);
@@ -2314,7 +2290,6 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     handleChildCalendarSubscriptionRequest,
     handleChildCalendarSubApproved,
     handleChildSpaceJoinRequest,
-    handleChildFskRequest,
     handleChildSpaceJoinApproved,
     handleChildContactScanRequest,
     handleChildGroupJoinRequest,

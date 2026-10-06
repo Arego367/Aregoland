@@ -2,13 +2,14 @@
  * Aregoland — the child's own Bitten to its guardians that have no other place
  * (cover sheet 2758, `0 App Module.md` 0.1.74).
  *
- * Six Bitten exist. Three already lived somewhere that survives a reload — the
+ * Five Bitten exist. Three already lived somewhere that survives a reload — the
  * Haus join (`space-join-guardian.ts`), creating a circle and joining one
- * (`group-guardian-admission.ts`). The other three lived in `useState` and were
+ * (`group-guardian-admission.ts`). The other two lived in `useState` and were
  * gone after a reload while the request itself kept waiting in the relay queue:
- * **calendar subscription, contact scan, level request.** This file is their
- * record, so the place the card names (calendar list, Menschen row, level
- * choice) can stand there again after a reload (**P16**).
+ * **calendar subscription, contact scan.** This file is their record, so the
+ * place the card names (calendar list, Menschen row) can stand there again
+ * after a reload (**P16**). The level request was the sixth until 2990: the
+ * child unlocks 12+ itself now, and a stored level record is no longer read.
  *
  * **What this record is NOT.** It is not the queue and it says nothing about
  * delivery on its own: whether the request is still waiting is read off the
@@ -31,7 +32,7 @@
 import { readLocal, placeLocal, dropLocal, localKey } from "@/app/lib/local-store";
 import { normalizeAlId } from "@/app/auth/identity";
 
-export type GuardianBitteKind = "calendar" | "contact" | "level";
+export type GuardianBitteKind = "calendar" | "contact";
 
 interface GuardianBitteBase {
   /** The relay entry this Bitte went out as. A newer state gets a new one. */
@@ -61,26 +62,20 @@ export interface ContactBitte extends GuardianBitteBase {
   alId?: string;
 }
 
-export interface LevelBitte extends GuardianBitteBase {
-  kind: "level";
-  level: number;
-}
-
-export type GuardianBitte = CalendarBitte | ContactBitte | LevelBitte;
+export type GuardianBitte = CalendarBitte | ContactBitte;
 
 const BITTEN_KEY = localKey("aregoland_child_guardian_bitten", {
   stays: "transport",
-  why: "Die eigenen Bitten des Kindes an seine Verwalter (Kalender-Abo, Kontakt-Scan, Stufe) und ob ein Verwalter-Gerät sie quittiert hat — sie gehören zur Warteschlange dieses Geräts; ein Zweitgerät, das den Auftrag nie hielt, weiß davon nichts.",
+  why: "Die eigenen Bitten des Kindes an seine Verwalter (Kalender-Abo, Kontakt-Scan) und ob ein Verwalter-Gerät sie quittiert hat — sie gehören zur Warteschlange dieses Geräts; ein Zweitgerät, das den Auftrag nie hielt, weiß davon nichts.",
 });
 
 /** Fires when a Bitte is added, reached, withdrawn or dropped. */
 export const GUARDIAN_BITTEN_EVENT = "aregoland-guardian-bitten-changed";
 
-/** The identity of a Bitte — one per space, one per person, one level at a time. */
-export function guardianBitteId(b: Pick<CalendarBitte, "kind" | "spaceId"> | Pick<ContactBitte, "kind" | "deviceId"> | Pick<LevelBitte, "kind">): string {
+/** The identity of a Bitte — one per space, one per person. */
+export function guardianBitteId(b: Pick<CalendarBitte, "kind" | "spaceId"> | Pick<ContactBitte, "kind" | "deviceId">): string {
   if (b.kind === "calendar") return `calendar:${b.spaceId}`;
-  if (b.kind === "contact") return `contact:${b.deviceId}`;
-  return "level";
+  return `contact:${b.deviceId}`;
 }
 
 function parse(raw: unknown): GuardianBitte | null {
@@ -107,9 +102,6 @@ function parse(raw: unknown): GuardianBitte | null {
       // 2786e: read back in the same shape it may be written in.
       ...(normalizeAlId(o.alId) ? { alId: normalizeAlId(o.alId)! } : {}),
     };
-  }
-  if (o.kind === "level" && typeof o.level === "number") {
-    return { ...base, kind: "level", level: o.level };
   }
   return null;
 }
@@ -144,8 +136,7 @@ function save(list: GuardianBitte[]): boolean {
 /**
  * Records a Bitte that went out as relay entry `relayId`. Asking the same thing
  * again replaces the earlier one — reach and withdrawal start over, because it
- * is a new entry in the queue. A level Bitte replaces any level Bitte: exactly
- * one stands, the newest (0.1.74).
+ * is a new entry in the queue.
  */
 export function addGuardianBitte(b: GuardianBitte): boolean {
   const id = guardianBitteId(b);

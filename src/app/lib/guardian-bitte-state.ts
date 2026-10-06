@@ -1,10 +1,10 @@
 /**
- * Aregoland — asking the guardians for the three Bitten without a place of
+ * Aregoland — asking the guardians for the two Bitten without a place of
  * their own, and the state each of them stands in (cover sheet 2758,
  * `0 App Module.md` 0.1.74).
  *
- * The one door for the calendar subscription, the contact scan and the level
- * request on the child side: it sends through the relay queue as before and
+ * The one door for the calendar subscription and the contact scan on the
+ * child side: it sends through the relay queue as before and
  * then records the Bitte (`guardian-bitten.ts`) at the entry it went out as.
  * The record is what the place reads after a reload.
  *
@@ -17,14 +17,13 @@
 
 import { loadContacts } from "@/app/auth/contacts";
 import { normalizeAlId } from "@/app/auth/identity";
-import { loadFskLevel, loadVerwalterApproved } from "@/app/lib/child-lock";
+import { loadVerwalterApproved } from "@/app/lib/child-lock";
 import { loadSubscriptions, requestChildCalendarSubscription } from "@/app/lib/calendar-subscriptions";
 import { currentGuardianRelay, flushGuardianRelayOutbox, guardianRelayWaiting } from "@/app/lib/guardian-relay-outbox";
 import {
   MAX_ID_LEN,
   guardianRelayWaits,
   requestContactApproval,
-  requestFskApproval,
   type GuardianRelaySent,
 } from "@/app/lib/parent-inbox";
 import {
@@ -36,7 +35,6 @@ import {
   type CalendarBitte,
   type ContactBitte,
   type GuardianBitte,
-  type LevelBitte,
 } from "@/app/lib/guardian-bitten";
 import type { SendingState } from "@/app/lib/sending-state";
 import type { ShareableName } from "@/app/lib/shareable-name";
@@ -51,7 +49,7 @@ export type GuardianBitteSign = Extract<SendingState, "in-delivery" | "delivered
 function record(
   sent: GuardianRelaySent,
   payload: Record<string, unknown>,
-  bitte: Omit<CalendarBitte, "relayId" | "askedAt"> | Omit<ContactBitte, "relayId" | "askedAt"> | Omit<LevelBitte, "relayId" | "askedAt">,
+  bitte: Omit<CalendarBitte, "relayId" | "askedAt"> | Omit<ContactBitte, "relayId" | "askedAt">,
 ): void {
   if (!guardianRelayWaits(sent) && sent !== "silent") return;
   const relayId = sent === "silent" ? "" : (currentGuardianRelay(payload)?.relayId ?? "");
@@ -104,13 +102,6 @@ export function askGuardiansForContact(req: {
   return sent;
 }
 
-/** A level, asked of the guardians. Replaces the level Bitte that stood before. */
-export function askGuardiansForLevel(level: number): GuardianRelaySent {
-  const sent = requestFskApproval(level);
-  record(sent, { t: "fsk_request" }, { kind: "level", level });
-  return sent;
-}
-
 /** Clock, Haken, or nothing — see the head of this file. */
 export function guardianBitteSign(b: GuardianBitte): GuardianBitteSign {
   if (b.reached) return "delivered";
@@ -123,14 +114,11 @@ export function guardianBitteSign(b: GuardianBitte): GuardianBitteSign {
 /**
  * Has what the Bitte asked for come true? Then it asks for nothing and its row
  * goes — the thing itself took its place (0.1.73): the subscription stands in
- * the list, the person stands in Menschen, the level is set.
+ * the list, the person stands in Menschen.
  */
 function answered(b: GuardianBitte): boolean {
   if (b.kind === "calendar") return loadSubscriptions().some((s) => s.spaceId === b.spaceId);
-  if (b.kind === "contact") {
-    return loadVerwalterApproved().includes(b.deviceId) || loadContacts().some((c) => c.deviceId === b.deviceId);
-  }
-  return loadFskLevel() >= b.level;
+  return loadVerwalterApproved().includes(b.deviceId) || loadContacts().some((c) => c.deviceId === b.deviceId);
 }
 
 export interface OpenGuardianBitte<B extends GuardianBitte = GuardianBitte> {

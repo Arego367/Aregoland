@@ -46,10 +46,8 @@ import {
 import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
 import { logGuardianOut } from "@/app/lib/guardian-bridge-diag";
 import { writeLocal, localKey, localWriteFailure, readLocalList } from "@/app/lib/local-store";
-import { GUARDIAN_FSK_LEVELS } from "@/app/auth/fsk";
 import {
   heldDeliveryKeys,
-  settingDeliveryKey,
   calendarDeliveryKey,
   spaceJoinDeliveryKey,
   groupJoinDeliveryKey,
@@ -844,120 +842,6 @@ export function requestSpaceJoinApproval(req: {
   });
 }
 
-// ── 1714w: Das Kind bittet um eine höhere Stufe ─────────────────────────────
-//
-// Aras, Deckblatt 1714: „diese Höherstufung soll einfach als anfrage an
-// Verwalter kommen. Nicht mit EUDI oder sonst noch was." Und am 06.09.2026
-// nachgeschärft: der Verwalter setzt 0, 6 und 12 — die 12 ist dabei der AUSGANG
-// aus seiner Zuständigkeit, kein Einstellwert.
-//
-// Kein Verfallsdatum (Aras: „In diesem fall wird ein Kind den Elternteil auf die
-// nerven gehen, bis es zustimmt oder eben ablehnt") und keine Begründung beim
-// Ablehnen („weil das Kind ehe vor ihm steht und nicht tausende Kilometer
-// entfernt ist"). Beides ist eine Entscheidung, kein Weglassen.
-const FSK_INBOX_KEY = localKey("aregoland_parent_fsk_inbox", {
-  travels: "sender",
-  how: "Die Stufen-Bitte des Kindes geht an jedes Verwalter-Gerät.",
-});
-
-export interface PendingChildFskRequest {
-  /** Eindeutige ID der Bitte. */
-  id: string;
-  /** Aregoland-ID des Kindes, das um eine Stufe bittet. */
-  childId: string;
-  /** Die erbetene Stufe. Nur, was der Verwalter überhaupt setzen darf. */
-  level: number;
-  /** Empfangs-Zeitpunkt (Unix-ms). */
-  requestedAt: number;
-  /**
-   * 1979an (0.1.88, „Die fünfte Zustimmung"): Wann der Verwalter diese Bitte
-   * beantwortet hat. Die Karte bleibt danach stehen und trägt „Antwort in
-   * Zustellung", statt im Moment des Tippens zu verschwinden — und die
-   * Stufen-AUSWAHL trägt solange KEINE Marke: beide hängen an derselben
-   * Sendung (`setting:fsk`), und eine Sendung hat genau einen Platz.
-   */
-  answeredAt?: number;
-}
-
-export function loadPendingChildFskRequests(): PendingChildFskRequest[] {
-  return readLocalList(FSK_INBOX_KEY);
-}
-
-function saveFskInbox(list: PendingChildFskRequest[]): void {
-  writeLocal(FSK_INBOX_KEY, JSON.stringify(list));
-  window.dispatchEvent(new CustomEvent("aregoland-parent-fsk-inbox-updated"));
-}
-
-/**
- * Fügt eine Stufen-Bitte hinzu. **Je Kind steht höchstens eine** — bittet es
- * erneut, ersetzt die neue die alte.
- *
- * Das ist nicht Bequemlichkeit: ohne Verfallsdatum sammelten sich sonst beliebig
- * viele Bitten desselben Kindes an, und der Verwalter entschiede über eine
- * Stufe, die das Kind längst nicht mehr will. Was zählt, ist die letzte Bitte.
- */
-export function addPendingChildFskRequest(
-  req: Omit<PendingChildFskRequest, "id" | "requestedAt"> & { id?: string; requestedAt?: number },
-): PendingChildFskRequest | null {
-  // Angenommen wird nur, was der Verwalter überhaupt SETZEN darf — und die 0
-  // fällt zusätzlich heraus. Sonst entstünde ein Eintrag mit zwei Knöpfen, von
-  // denen einer beim Tippen am Server abprallt; ein „Erlauben", das nicht
-  // erlaubt, ist schlimmer als kein Eintrag (**P16**).
-  //
-  // Der Riegel steht HIER und nicht beim Empfänger: die Regel gehört zu den
-  // Daten, nicht zur Ansicht. Beim Empfänger wäre sie eine Bitte an den
-  // nächsten Bauenden — hier ist sie unumgehbar (**S12**), und messbar ist sie
-  // obendrein. „Stell mich strenger" trägt dieser Weg bewusst nicht: das sagt
-  // ein Kind am Küchentisch, und der Verwalter stellt es ohnehin selbst ein.
-  if (!(GUARDIAN_FSK_LEVELS as readonly number[]).includes(req.level) || req.level === 0) return null;
-  const list = loadPendingChildFskRequests();
-  const id = req.id ?? `fskreq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-  const requestedAt = req.requestedAt ?? Date.now();
-  const filtered = list.filter((r) => r.childId !== req.childId);
-  const entry: PendingChildFskRequest = { id, requestedAt, childId: req.childId, level: req.level };
-  filtered.push(entry);
-  saveFskInbox(filtered);
-  return entry;
-}
-
-/**
- * 1979an: Der Verwalter hat die Stufen-Bitte beantwortet — sein Ja liegt in der
- * Zustell-Warteschlange unter `setting:fsk`. Weg ist die Karte erst mit der
- * Quittung, oder wenn er an der Zeile daneben eine andere Stufe setzt: dann
- * ersetzt der neuere Stand den älteren unter demselben Schlüssel, die Antwort,
- * für die diese Karte stand, gibt es nicht mehr ({@link dropAnsweredChildRequests}).
- */
-export function markPendingChildFskRequestAnswered(id: string, now: number = Date.now()): void {
-  const list = loadPendingChildFskRequests();
-  if (!list.some((r) => r.id === id && !r.answeredAt)) return;
-  saveFskInbox(list.map((r) => (r.id === id ? { ...r, answeredAt: now } : r)));
-}
-
-export function removePendingChildFskRequest(id: string): void {
-  saveFskInbox(loadPendingChildFskRequests().filter((r) => r.id !== id));
-}
-
-/**
- * 1714w — Bridge (Kind-Seite): Ein betreutes Kind unter Stufe 12 bittet um eine
- * höhere Stufe. Es SETZT sie nicht selbst — der Server weist das ab
- * (`guardian_sets_fsk`) —, sondern schickt die Bitte über den verschlossenen
- * Verwalter-Relay. Derselbe Weg wie die Haus-Beitritts-Bitte (1129a).
- *
- * Sie wartet lokal, bis sie raus kann (Weg B, 812h): die Bitte ist eine EIGENE
- * Meldung des Kindes, kein Fremd-Klartext. Sie darf also nicht still verfallen,
- * sonst tippt das Kind ohne Netz auf „Ab 12" und niemand erfährt davon.
- *
- * Die Stufe reist als Zahl, nicht als Text: es gibt genau fünf, und was der
- * Verwalter damit darf, prüft der Server beim Setzen noch einmal (**S17**).
- *
- * 2158 — the answer goes to the level choice, and `shelved` is enough there:
- * its „your guardians were asked" is screen state, nothing durable is written
- * from it. Until 2158 that sentence stood also for a request that lay nowhere.
- */
-export function requestFskApproval(level: number): GuardianRelaySent {
-  return sendGuardianRelay({ t: "fsk_request", level });
-}
-
 // ── 1730: A child under 12 is invited into a group ──────────────────────────
 //
 // Aras (1703x): „Natürlich soll es aufnehmen. […] Natürlich wenn es ein
@@ -1321,20 +1205,6 @@ export function groupCreateWishFits(req: {
  */
 export function dropAnsweredChildRequests(
   childDeviceIds: readonly string[],
-  /**
-   * 1979an: Wann der Verwalter zuletzt an der Stufen-ZEILE eine Stufe gesetzt
-   * hat (der Stempel aus seinem Spiegel, Unix-ms) — oder `null`. Liegt er nach
-   * der Antwort, hat der neuere Stand die Sendung unter `setting:fsk` ersetzt:
-   * die Antwort, für die die Bitte-Karte stand, gibt es nicht mehr, also geht
-   * die Karte und die Marke steht an der Zeile, wo die Sendung jetzt gemacht
-   * wurde. Das ist die Dedupe-Regel dieser Karte vorwärts gelesen.
-   *
-   * Warum nicht einfach „der gehaltene Eintrag ist jünger als die Antwort": das
-   * Nachliefern reiht dasselbe Paket neu ein und setzt dabei `createdAt` neu
-   * (`flushChildSettingsResend`). Daran gemessen flöge die Karte bei jedem
-   * Nachliefer-Takt weg, ohne dass irgendwer etwas ersetzt hätte.
-   */
-  fskGesetztAm: number | null = null,
 ): number {
   // Ohne Geräte lässt sich gar nicht lesen, ob ein Ja noch hier liegt — und
   // „nicht gelesen" darf nie wie „nicht mehr da" aussehen. Genau das wäre der
@@ -1359,17 +1229,5 @@ export function dropAnsweredChildRequests(
   sweep(loadPendingChildSpaceJoinRequests(), (r) => spaceJoinDeliveryKey(r.spaceId), saveSpaceJoinInbox);
   sweep(loadPendingChildGroupJoinRequests(), (r) => groupJoinDeliveryKey(r.groupId), saveGroupJoinInbox);
   sweep(loadPendingChildGroupCreateRequests(), (r) => groupCreateDeliveryKey(r.requestId), saveGroupCreateInbox);
-  // 1979an: Die Stufen-Bitte, mit ihrem zweiten Ende — ersetzt statt quittiert.
-  {
-    const list = loadPendingChildFskRequests();
-    const rest = list.filter((r) => !(
-      r.answeredAt
-      && (!held.has(settingDeliveryKey("fsk")) || (fskGesetztAm !== null && fskGesetztAm > r.answeredAt))
-    ));
-    if (rest.length !== list.length) {
-      weg += list.length - rest.length;
-      saveFskInbox(rest);
-    }
-  }
   return weg;
 }

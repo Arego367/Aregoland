@@ -48,10 +48,6 @@ import {
   removePendingChildSpaceJoinRequest,
   markPendingChildSpaceJoinRequestAnswered,
   type PendingChildSpaceJoinRequest,
-  loadPendingChildFskRequests,
-  removePendingChildFskRequest,
-  markPendingChildFskRequestAnswered,
-  type PendingChildFskRequest,
   loadPendingChildGroupJoinRequests,
   removePendingChildGroupJoinRequest,
   markPendingChildGroupJoinRequestAnswered,
@@ -112,28 +108,6 @@ function offeneBitten<T extends { answeredAt?: number }>(list: T[]): number {
   return list.filter((r) => !r.answeredAt).length;
 }
 
-/**
- * 1979an: Wann zuletzt an der Stufen-ZEILE eine Stufe gesetzt wurde — der
- * Stempel aus dem Spiegel des Verwalters, über alle Kinder der Liste, in
- * Unix-ms. Nur `pushFskLevel` schreibt ihn; das Nachliefern rührt ihn nicht an.
- * Genau darum taugt er als Zeichen dafür, dass ein neuerer Stand die Sendung
- * unter `setting:fsk` ersetzt hat — und ein Nachliefer-Takt eben nicht.
- */
-function fskZuletztGesetzt(): number | null {
-  try {
-    const map = JSON.parse(localStorage.getItem(CHILD_GUARDIAN_SETTINGS_KEY) ?? '{}');
-    if (!map || typeof map !== 'object') return null;
-    let neuester: number | null = null;
-    for (const eintrag of Object.values(map as Record<string, unknown>)) {
-      const fsk = (eintrag as { fsk?: { ts?: unknown } } | null)?.fsk;
-      const ts = typeof fsk?.ts === 'string' ? Date.parse(fsk.ts) : NaN;
-      if (Number.isFinite(ts) && (neuester === null || ts > neuester)) neuester = ts;
-    }
-    return neuester;
-  } catch {
-    return null;
-  }
-}
 import ReplaceChildDeviceCard from "./ReplaceChildDeviceCard";
 import ChoicePills from "../ChoicePills";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
@@ -205,9 +179,7 @@ interface ChildGuardianSettings {
   // Schlüssel beim Setzen noch fehlte, bekam sie nie. Der Zeitstempel gehört
   // dazu: das Kind entscheidet an ihm, ob ein nachgelieferter Auftrag noch
   // aktuell ist (Stale-Schutz, 694).
-  // 1714w: {0,6} → {0,6,12}. Die 12 ist der Ausgang aus der Verwalter-
-  // Zuständigkeit, kein Einstellwert — sie wird einmal gesetzt, danach
-  // entscheidet das Kind (`isChildSelfDetermined`).
+  // 2990: nur 0 oder 6 — 12 und darüber schaltet das Kind selbst frei.
   fsk?: { level: GuardianFskLevel; ts: string };
   // 569a: Diagnose-Freigabe (call_diagnostics/diagnostics) entfernt — das Kind
   // schaltet die Diagnose auf seinem eigenen Gerät selbst, kein Verwalter-Zwang.
@@ -580,17 +552,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     return () => window.removeEventListener("aregoland-parent-group-join-inbox-updated", refresh);
   }, [isChildAccount]);
 
-  // 1714w: Stufen-Bitten der betreuten Kinder. Kein Verfallsdatum (Aras) — die
-  // Bitte steht, bis der Verwalter antwortet.
-  const [pendingFskRequests, setPendingFskRequests] = useState<PendingChildFskRequest[]>([]);
-  useEffect(() => {
-    if (isChildAccount) return;
-    const refresh = () => setPendingFskRequests(loadPendingChildFskRequests());
-    refresh();
-    window.addEventListener("aregoland-parent-fsk-inbox-updated", refresh);
-    return () => window.removeEventListener("aregoland-parent-fsk-inbox-updated", refresh);
-  }, [isChildAccount]);
-
   // 343d (FSK-Treppe): Entscheidungen, die FSK-12-Kinder selbst getroffen haben.
   // Rein informativ — der Verwalter greift nicht ein, sieht aber jede Entscheidung.
   const [decisionLog, setDecisionLog] = useState<ChildDecisionNotice[]>([]);
@@ -941,61 +902,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     removePendingChildGroupCreateRequest(req.id);
   };
 
-  /**
-   * 1714w — „Erlauben" an der Stufen-Bitte: dieselbe Zustellung wie die
-   * Stufen-Auswahl daneben (`pushFskLevel`), nur für das bittende Kind statt für
-   * das gerade geöffnete. Die Geräte-Liste kommt aus derselben Quelle
-   * (`linkedChildren`, gleiche `group_id`) — FSK ist kontoweit, also müssen alle
-   * Geräte des Kindes die Stufe bekommen.
-   *
-   * Scheitert die Zustellung, bleibt die Bitte LIEGEN und der Grund steht an
-   * ihr. Sie vorher wegzuräumen wäre die Falle aus der Haus-Bitte: der Verwalter
-   * stünde ohne Bitte und ohne Erklärung da (**P14**).
-   */
-  const handleAcceptFskRequest = async (req: PendingChildFskRequest) => {
-    if (!identity) return;
-    setInboxError(null);
-    const eintrag = linkedChildren.find(c => c.child_id === req.childId);
-    const groupId = eintrag?.group_id ?? req.childId;
-    const zielIds = linkedChildren
-      .filter(c => (c.group_id ?? c.child_id) === groupId)
-      .map(c => c.child_id);
-    if (!zielIds.length) {
-      setInboxError({ id: req.id, text: t('settings.fskRequestNoDevices') });
-      return;
-    }
-    const ts = new Date().toISOString();
-    try {
-      const res = await sendGuardianSettingToChildDevices(
-        identity, zielIds, 'fsk', 'update', JSON.stringify({ level: req.level, ts }),
-        { fsk_level: req.level },
-      );
-      // 1979an: `settings.fskRequestFailed` ist ERSATZLOS gestrichen — aus
-      // denselben drei Gründen wie `childSettingNoKey` an 0.1.88 §4. Es war ein
-      // Nein, das nicht stimmt (seit 1979c wird die Stufe gehalten und geht von
-      // selbst raus), es nannte einen Grund, der bei den Geräten des Kindes
-      // liegt (**P18**), und „versuch es später noch einmal" ist das, was 0.1.68
-      // ausdrücklich ausschließt. `delivered === 0` nimmt darum denselben Zweig
-      // wie `delivered > 0`: die Bitte ist beantwortet und trägt die Marke.
-      //
-      // Geräte ohne bekannten Schlüssel warten vorgemerkt, statt verloren zu
-      // gehen — der Sende-Weg merkt sie selbst vor (1979c).
-      markPendingChildFskRequestAnswered(req.id);
-    } catch {
-      setInboxError({ id: req.id, text: t('settings.fskRequestNetworkError') });
-    }
-  };
-
-  /**
-   * „Ablehnen" — ohne Begründungsfeld. Aras, 06.09.2026: „Begründen oder so ein
-   * Verwalter muss nicht, weil das Kind ehe vor ihm steht und nicht tausende
-   * Kilometer entfernt ist." Ein Textfeld ersetzte hier ein Gespräch, das
-   * ohnehin am Küchentisch stattfindet.
-   */
-  const handleRejectFskRequest = (req: PendingChildFskRequest) => {
-    removePendingChildFskRequest(req.id);
-  };
-
   // Parent-Link Scanner State
   const [parentScanError, setParentScanError] = useState<string | null>(null);
   // 1353d: Verknüpft ist das Konto erst, wenn der Server es bestätigt hat — der
@@ -1267,12 +1173,12 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // eine längst angekommene Antwort hier weiter als „in Zustellung", bis
     // zufällig die nächste Zustellung etwas bewegt. Das wäre ein Ja, das nicht
     // stimmt, mit umgekehrtem Vorzeichen (**P16**).
-    dropAnsweredChildRequests(linkedChildren.map(c => c.child_id), fskZuletztGesetzt());
+    dropAnsweredChildRequests(linkedChildren.map(c => c.child_id));
     const onChange = () => {
       // 1979e (0.1.88): Die Quittung des Kindes räumt jede beantwortete Bitte
       // weg, deren Ja nicht mehr hier liegt. „Zugestellt" wird nicht angesagt —
       // die Ankunft sagt das Verschwinden der Karte (0.1.68).
-      dropAnsweredChildRequests(linkedChildren.map(c => c.child_id), fskZuletztGesetzt());
+      dropAnsweredChildRequests(linkedChildren.map(c => c.child_id));
       setDeliveriesVersion(v => v + 1);
     };
     window.addEventListener(GUARDIAN_DELIVERIES_CHANGED_EVENT, onChange);
@@ -1457,19 +1363,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // offen: gemessen (1979ah) zeigte die Kalender-Karte die Uhr ohne Erklärung
     // und „Verwalter-Einstellungen" die Erklärung ohne eine einzige markierte
     // Zeile. Jede Karte fragt jetzt nach dem, was sie selbst rendert.
-    // 1979an (0.1.88, „Die fünfte Zustimmung"): EINE Sendung, EIN Platz. Die
-    // Stufen-Bitte und die Stufen-Auswahl hängen beide an `setting:fsk`. Steht
-    // die beantwortete Bitte-Karte, ist SIE der Platz — dort hat der Verwalter
-    // getippt —, und die Auswahl trägt keine Marke. Verborgen wird dabei
-    // nichts: die Pillen zeigen weiter die Stufe, die wirklich gilt
-    // (`handleAcceptFskRequest` schreibt keinen Spiegel), es steht dort also
-    // nichts, was angekommen aussehen könnte.
-    const stufenBitteBeantwortet = pendingFskRequests.some(
-      (r) => !!r.answeredAt && kindGeraeteIds.includes(r.childId),
-    );
-    const wartetAmRegler = (kategorie: string) =>
-      wartetAufZustellung(kategorie) && !(kategorie === 'fsk' && stufenBitteBeantwortet);
-    const wartenIn = (...kategorien: string[]) => kategorien.some(wartetAmRegler);
+    const wartenIn = (...kategorien: string[]) => kategorien.some(wartetAufZustellung);
 
     // Spitzname/Social/Kontaktdaten waren schon ab 16 schreibgeschützt; ab 12
     // kommt der Rest des Profils dazu. 2941g: Die 16 steckt in der 12 — ein
@@ -1662,12 +1556,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       void confirmMsg;
     };
 
-    // 1714w: Die Menge wächst um GENAU einen Wert — {0,6} → {0,6,12}
-    // ({@link GUARDIAN_FSK_LEVELS}). Die 12 ist dabei kein Einstellwert, sondern
-    // der AUSGANG aus der Zuständigkeit des Verwalters: ab dort greift
-    // `isChildSelfDetermined`, das Kind stellt selbst ein und fragt niemanden
-    // mehr. Aras, 06.09.2026: „das Kind soll dann selber alles weiter machen."
-    // 16 und 18 bleiben draußen — dafür gäbe es keinen Empfänger.
+    // 2990 (Aras, 06.10.2026): Der Verwalter setzt nur 0 oder 6
+    // ({@link GUARDIAN_FSK_LEVELS}); 12 und darüber schaltet das Kind selbst frei.
     //
     // Aufgabe 369: Verwalter setzt die Stufe fürs Kind — OHNE EUDI. Die Stufe
     // läuft Ende-zu-Ende verschlüsselt ans Kind (lokale Übernahme via
@@ -2584,22 +2474,18 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                     <>
                       {mayVerwaltenFsk && <>
                       <p className="text-xs text-fg-muted">{t('settings.childFskChoiceDesc')}</p>
-                      <ChoicePills<'0' | '6' | '12'>
+                      <ChoicePills<'0' | '6'>
                         ariaLabel={t('settings.childFskChoiceAria')}
                         // 1601: dieselbe Zahl, gegen die `pushFskLevel` vergleicht.
                         // Vorher zeigte die Auswahl die Stufe des GERÄTS und
                         // verglichen wurde die kontoweite — bei zwei Geräten mit
                         // verschiedenem Stand tat ein Tipp darum gar nichts, ohne
                         // ein Wort zu sagen.
-                        value={(String(childFsk)) as '0' | '6' | '12'}
+                        value={(String(childFsk)) as '0' | '6'}
                         onChange={(v) => void pushFskLevel(Number(v) as GuardianFskLevel)}
                         options={[
                           { value: '0', label: t('settings.childFskOption0') },
                           { value: '6', label: t('settings.childFskOption6') },
-                          // 1714w: der Ausgang. Er steht in derselben Reihe, weil
-                          // er dieselbe Handlung ist — der Verwalter entscheidet
-                          // ihn, und danach entscheidet das Kind.
-                          { value: '12', label: t('settings.childFskOption12') },
                         ]}
                       />
                       {/* Die Absage zur Stufe steht unter der Auswahl, an der sie
@@ -2609,7 +2495,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       {/* 0.1.88: Die Stufe ist eine Sendung wie jede andere, und
                           ihre Zeile ist diese Auswahl. Die Auswahl selbst bleibt
                           stehen, wo sie steht — der Wert weicht der Marke nie. */}
-                      {wartetAmRegler('fsk') && <DeliveryMark />}
+                      {wartetAufZustellung('fsk') && <DeliveryMark />}
                       </>}
                       {/* 694: Verwalter-Welt-Hebel — begrenzen oder ganz abschalten. */}
                       <div className="pt-1">
@@ -4067,78 +3953,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                 })}
               </SettingsCard>
               <p className="text-[11px] text-fg-muted px-2 leading-relaxed">{t('settings.groupCreateRequestHint')}</p>
-            </div>
-          )}
-
-          {/* ── 1714w: Stufen-Bitten ──
-              Keine neue Oberfläche: dieselbe Karte, derselbe Avatar, dieselben
-              zwei Knöpfe wie bei der Haus-Bitte darüber. Nur die Zeile in der
-              Mitte sagt etwas anderes (Entwurf des Designers). */}
-          {!isChildAccount && pendingFskRequests.length > 0 && (
-            <div className="space-y-2">
-              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
-                <ShieldCheck size={14} className="text-icon-pink" aria-hidden="true" />
-                {t('settings.fskRequestTitle')}
-                <Badge
-                  form="count"
-                  tone="accent"
-                  count={offeneBitten(pendingFskRequests)}
-                  ariaLabel={`${t('settings.fskRequestTitle')}: ${offeneBitten(pendingFskRequests)}`}
-                  className="ms-1"
-                />
-              </h3>
-              <SettingsCard padding="none" className="divide-y divide-line">
-                {pendingFskRequests.map((req) => {
-                  const childName = childIdToName.get(req.childId) ?? t("menschen.unknownLabel");
-                  return (
-                    <div key={req.id} className="p-4 space-y-3">
-                      <div className="flex items-start gap-3">
-                        <div className="w-10 h-10 rounded-full bg-icon-green-solid flex items-center justify-center text-white shrink-0" aria-hidden="true">
-                          <ShieldCheck size={18} />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="font-medium text-sm text-fg truncate">{childName}</div>
-                          <div className="text-xs text-accent mt-1">{t('settings.fskRequestWants', { name: childName, level: req.level })}</div>
-                          <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.requestedAt) })}</div>
-                        </div>
-                      </div>
-                      {/* Wer „Erlauben" tippt, muss wissen, was er weggibt UND was
-                          bleibt (4.9): ab Stufe 12 fällt der Hardlock, der
-                          Fremd-Schirm bleibt bis 16. Ohne diesen Satz ist es eine
-                          Entscheidung im Blindflug. Dieselbe Bauform steht in
-                          derselben Karte schon einmal
-                          (`settings.parentInboxSelfDetermined`). */}
-                      {!req.answeredAt && (
-                        <NoticeBox tone="info">{t('settings.fskRequestWhatChanges', { level: req.level })}</NoticeBox>
-                      )}
-                      {/* 1979an (0.1.88, „Die fünfte Zustimmung"): Beantwortet — die
-                          zwei Knöpfe weichen der Zustands-Zeile, Titel, Datum und Name
-                          bleiben. Was „Erlauben" weggibt, steht nur VOR der Antwort:
-                          danach ist nichts mehr zu entscheiden. Die Karte geht mit der
-                          Quittung — oder wenn der Verwalter an der Zeile daneben eine
-                          andere Stufe setzt (dann steht die Marke dort). */}
-                      {req.answeredAt
-                        ? <DeliveryMark variant="answer" />
-                        : <div className="flex gap-2">
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          className="flex-1"
-                          onClick={() => void handleAcceptFskRequest(req)}
-                          aria-describedby={inboxError?.id === req.id ? `inbox-absage-${req.id}` : undefined}
-                        >
-                          <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
-                        </Button>
-                        <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRejectFskRequest(req)}>
-                          <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
-                        </Button>
-                      </div>}
-                      {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
-                      <InlineError id={`inbox-absage-${req.id}`}>{inboxError?.id === req.id ? inboxError.text : null}</InlineError>
-                    </div>
-                  );
-                })}
-              </SettingsCard>
             </div>
           )}
 

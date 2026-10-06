@@ -1,14 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Info, Check } from "lucide-react";
+import { Info } from "lucide-react";
 import { FSK_LEVELS, GUARDIAN_FSK_LEVELS, loadFsk, type FskLevel } from "@/app/auth/fsk";
 import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
-import { guardianAskReasonKey } from "@/app/lib/parent-inbox";
-import { askGuardiansForLevel } from "@/app/lib/guardian-bitte-state";
-import { useGuardianBitten } from "@/app/hooks/use-guardian-bitten";
-import GuardianBitteStateLine from "./GuardianBitteStateLine";
-
-/** Ab dieser Stufe entscheidet das Kind selbst (`isChildSelfDetermined`, 12). */
-const SELF_DETERMINATION_LEVEL = 12;
 import { loadIdentity } from "@/app/auth/identity";
 import { setOwnFskLevel } from "@/app/lib/fsk-actions";
 import Button from "./Button";
@@ -39,13 +32,8 @@ import RadioCardGroup, { type RadioCardOption } from "./RadioCardGroup";
  * die schlimmere Hälfte: der Mensch hielte seine Wahl für angekommen.
  */
 
-/**
- * Der Grund, den die Oberfläche hinschreibt — je Server-Antwort einer. 2158:
- * und die Absage der Bitte an die Verwalter, deren Satz schon fertig kommt
- * (`guardianAskReasonKey`) — erkennbar am Punkt, den kein Server-Code trägt.
- */
+/** Der Grund, den die Oberfläche hinschreibt — je Server-Antwort einer. */
 function reasonKey(code: string): string {
-  if (code.includes(".")) return code;
   if (code === "guardian_sets_fsk") return "settings.fskChoiceErrGuardian";
   if (code === "self_set_disabled") return "settings.fskChoiceErrPhase";
   if (code === "offline") return "settings.fskChoiceErrOffline";
@@ -71,23 +59,22 @@ interface Props {
    */
   allowContinueOnError?: boolean;
   /**
-   * 1714w: Ein betreutes Kind unter Stufe 12 **wählt nicht, es bittet**.
+   * 2990: Ein betreutes Kind unter Stufe 12. 0 und 6 setzt sein Verwalter — sie
+   * stehen da, sind aber nicht wählbar. 12, 16 und 18 wählt und speichert es
+   * wie jedes andere Konto: das ist der Platz des EUDI-Altersnachweises, den
+   * in der Entwicklungsphase die Selbstwahl ohne Prüfung vertritt. Kommt der
+   * echte Rundlauf, ändert sich hier nichts am Weg des Kindes.
    *
-   * Die Wahl steht trotzdem da — sie verschwindet nicht. Was der Verwalter
-   * erlaubt hat, ist normal wählbar; was darüber liegt, führt nicht ins Leere,
-   * sondern zur Bitte, und das steht als Schildchen daneben statt als
-   * ausgegrauter Eintrag (Entwurf des Designers, Abschnitt 1).
-   *
-   * Der Wert ist die höchste Stufe, die der Verwalter setzen kann — alles
-   * darüber ist gar keine Bitte, die dieser Weg trägt.
+   * Kein Hinweis, kein Phasen-Satz: ein Kind unter 12 kann ihn nicht lesen
+   * (Aras, 2990).
    */
-  guardianAsks?: boolean;
+  supervised?: boolean;
   /** Überschrift + Vorspann zeigen (Eingang ja, Einstellungen nein — dort trägt sie der Header). */
   withHeading?: boolean;
   className?: string;
 }
 
-export default function FskLevelChoice({ t, onDone, continueLabel, withHeading = true, allowContinueOnError = false, guardianAsks = false, className }: Props) {
+export default function FskLevelChoice({ t, onDone, continueLabel, withHeading = true, allowContinueOnError = false, supervised = false, className }: Props) {
   const [level, setLevel] = useState<FskLevel>(() => loadFsk()?.level ?? 0);
   // The selection starts at the stored level and FOLLOWS it when the stored
   // level changes underneath (a link puts a child under 12 at 0, the guardian
@@ -107,68 +94,37 @@ export default function FskLevelChoice({ t, onDone, continueLabel, withHeading =
   }, []);
   const [busy, setBusy] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
-  /**
-   * 2758 (0.1.74): Die stehende Stufen-Bitte. Bis dahin hing sie an `useState`
-   * und war nach einem Neuladen weg, während die Bitte weiterlief. Es steht
-   * immer nur eine da, die jüngste — noch einmal fragen ersetzt sie, und das
-   * ist auch der Weg hinaus (kein eigenes „zurückziehen" hier).
-   */
-  const asked = useGuardianBitten("level")[0] ?? null;
 
-  // 1714w: Für ein betreutes Kind unter 12 endet die eigene Wahl bei der Stufe
-  // darunter — darüber wird gebeten. Angeboten wird trotzdem ALLES, was der
-  // Verwalter setzen kann: was er nicht setzen darf (16, 18), erscheint für ein
-  // betreutes Kind gar nicht erst, denn dafür gibt es weder Wahl noch Bitte
-  // (Katalog-Regel 1 — kein Eintrag, der ins Leere führt).
-  const sichtbar = guardianAsks
-    ? FSK_LEVELS.filter((l) => (GUARDIAN_FSK_LEVELS as readonly number[]).includes(l))
-    : FSK_LEVELS;
-  const bittenAb = SELF_DETERMINATION_LEVEL;
+  /** 0 und 6 setzt bei einem betreuten Kind der Verwalter (`guardian_sets_fsk` am Server). */
+  const byGuardian = useCallback(
+    (l: number) => supervised && (GUARDIAN_FSK_LEVELS as readonly number[]).includes(l),
+    [supervised],
+  );
 
-  const options: RadioCardOption<string>[] = sichtbar.map((l) => ({
+  const options: RadioCardOption<string>[] = FSK_LEVELS.map((l) => ({
     value: String(l),
-    // Das Schildchen sagt, dass es eine BITTE wird — es graut nichts aus. Der
-    // Unterschied ist der ganze Entwurf: „führt nicht ins Leere, sondern zur
-    // Anfrage — erkennbar am Schildchen, nicht am Ausgrauen."
-    label: guardianAsks && l >= bittenAb
-      ? `${t(`settings.fskChoice${l}`)} · ${t("settings.fskChoiceAskBadge")}`
-      : t(`settings.fskChoice${l}`),
+    label: t(`settings.fskChoice${l}`),
     description: t(`settings.fskChoice${l}Desc`),
+    disabled: byGuardian(l),
   }));
 
-  /** Wird aus der Wahl eine Bitte? Genau dann, wenn ein Verwalter zuständig ist. */
-  const wirdBitte = guardianAsks && level >= bittenAb;
-
   /** Beschriftung UND vorgelesener Name des Knopfes — bewusst dieselbe (**R5**). */
-  const knopfName = wirdBitte
-    ? t("settings.fskChoiceAsk")
-    : (continueLabel ?? t("settings.fskChoiceContinue"));
+  const knopfName = continueLabel ?? t("settings.fskChoiceContinue");
 
   const submit = useCallback(async () => {
-    if (busy) return;
+    if (busy || byGuardian(level)) return;
     const identity = loadIdentity();
     if (!identity) { setErrorCode("sign"); return; }
     setBusy(true);
     setErrorCode(null);
     try {
-      // 1714w: Über der Verwalter-Grenze wird gebeten, nicht gesetzt. Der Server
-      // wiese das Setzen ohnehin ab (`guardian_sets_fsk`) — die App fragt hier
-      // also nicht anders, sie fragt jemand anderen.
-      if (wirdBitte) {
-        // 2158: „Deine Verwalter wurden gefragt … du musst nichts weiter tun"
-        // nur, wenn die Bitte wirklich wartet. Liegt sie nirgends, steht der
-        // Grund an derselben Stelle wie jede andere Absage dieser Wahl.
-        const askReason = guardianAskReasonKey(askGuardiansForLevel(level));
-        if (askReason) { setErrorCode(askReason); return; }
-        return;
-      }
       const res = await setOwnFskLevel(identity, level);
       if (!res.ok) { setErrorCode(res.errorCode); return; }
       onDone?.();
     } finally {
       setBusy(false);
     }
-  }, [busy, level, onDone, wirdBitte]);
+  }, [busy, byGuardian, level, onDone]);
 
   return (
     <div className={`space-y-4 ${className ?? ""}`}>
@@ -179,9 +135,11 @@ export default function FskLevelChoice({ t, onDone, continueLabel, withHeading =
         </div>
       )}
 
-      <NoticeBox tone="info" icon={<Info size={20} aria-hidden="true" />}>
-        <p>{t("settings.fskPhaseNotice")}</p>
-      </NoticeBox>
+      {!supervised && (
+        <NoticeBox tone="info" icon={<Info size={20} aria-hidden="true" />}>
+          <p>{t("settings.fskPhaseNotice")}</p>
+        </NoticeBox>
+      )}
 
       <RadioCardGroup
         options={options}
@@ -200,32 +158,11 @@ export default function FskLevelChoice({ t, onDone, continueLabel, withHeading =
         )}
       </LiveRegion>
 
-      {/* Nach dem Bitten: eine ruhige Bestätigung, kein Dialog, der etwas
-          verlangt. Der letzte Satz ist der wichtige — das Kind soll wissen, dass
-          jetzt nichts weiter zu tun ist (Entwurf des Designers).
-          2758 (0.1.74): Sie bleibt stehen, auch nach einem Neuladen, und trägt
-          als letzte Zeile den Zustand. Kein Schildchen — die Überschrift der
-          Box trägt die Sorte. Ob die Bitte angekommen ist, sagt nur diese
-          Zeile; der Satz „Sie sehen deine Frage …" behauptete es, bevor es
-          stimmte, und ist weg. */}
-      {/* Ansage-Bereich steht vorher schon da (0.1.64): die Bestätigung kommt nach dem
-          Bitten — sonst bliebe sie stumm. */}
-      <LiveRegion tone="polite">
-        {guardianAsks && asked !== null && (
-          <NoticeBox tone="accent" icon={<Check size={20} aria-hidden="true" />}>
-            <p className="font-medium">{t("settings.fskChoiceAsked")}</p>
-            <p className="mt-1">{t("settings.fskChoiceAskedBody")}</p>
-            <GuardianBitteStateLine sign={asked.sign} className="mt-2" />
-          </NoticeBox>
-        )}
-      </LiveRegion>
-
-      {/* **R5**: der vorgelesene Name ist derselbe wie der sichtbare — sonst
-          hörte ein betreutes Kind „Speichern", während „Fragen" dasteht, und
-          bekäme die Handlung falsch angesagt. Der Name folgt darum demselben
-          Zweig wie der Text; nur der Arbeits-Zustand steht allein im Text, denn
-          benannt wird die HANDLUNG, nicht der Zustand. */}
-      <Button block disabled={busy} aria-label={knopfName} onClick={submit}>
+      {/* **R5**: der vorgelesene Name ist derselbe wie der sichtbare; nur der
+          Arbeits-Zustand steht allein im Text, denn benannt wird die HANDLUNG,
+          nicht der Zustand. Steht ein betreutes Kind auf einer Stufe seines
+          Verwalters, gibt es nichts zu speichern. */}
+      <Button block disabled={busy || byGuardian(level)} aria-label={knopfName} onClick={submit}>
         {busy ? t("settings.fskChoiceSaving") : knopfName}
       </Button>
 

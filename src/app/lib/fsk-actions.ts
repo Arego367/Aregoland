@@ -52,7 +52,7 @@ import {
  * `errorCode` ist der Grund, den die Oberfläche hinschreiben kann (**P14**):
  *   `sign`               — die Unterschrift kam nicht zustande (abgebrochen),
  *   `offline`            — der Server war nicht erreichbar,
- *   `guardian_sets_fsk`  — dein Verwalter setzt sie; bitte ihn,
+ *   `guardian_sets_fsk`  — 0 und 6 setzt bei einem betreuten Kind der Verwalter,
  *   `self_set_disabled`  — die Entwicklungsphase ist vorbei,
  *   sonst der rohe Server-Fehler.
  */

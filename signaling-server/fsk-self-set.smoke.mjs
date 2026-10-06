@@ -27,8 +27,11 @@
 //   6. Kontoweit: das Zweitgerät zieht mit — auch nach unten. Ohne das läse
 //      `getAccountFsk` (es nimmt das Maximum über alle Zeilen) weiter die alte,
 //      höhere Stufe, und die Senkung wäre wirkungslos, und zwar still.
-//   7. Verwalter-Ausnahme: ein betreutes Kind unter 12 wählt nicht (403
-//      guardian_sets_fsk) — ab 12 sehr wohl.
+//   7. Verwalter-Ausnahme (2990): ein betreutes Kind unter 12 wählt 0 und 6
+//      nicht (403 guardian_sets_fsk) — die setzt sein Verwalter, und der setzt
+//      NUR 0 oder 6 (12 → 400 fsk_level_invalid). 12+ schaltet das Kind selbst
+//      frei (der Platz des EUDI-Nachweises). Danach greift kein Verwalter-
+//      Auftrag mehr (child_self_verified), und die Verknüpfung bleibt (S15).
 //   7b. Ohne offene WS-Verbindung trägt der selbst-zertifizierende Weg — der
 //      Fall aus dem Eingang, wo die Anmeldung gerade erst anläuft. Mit
 //      Gegenprobe: ohne mitgelieferten Schlüssel geht es dort wirklich nicht.
@@ -246,21 +249,40 @@ try {
   assertEq(kontoRunter.status, 200, '6 Senkung angenommen');
   assertEq(await stufe(zweitgeraet), 6, '6 das Zweitgerät zieht auch nach UNTEN mit');
 
-  // ── 7) Verwalter-Ausnahme ────────────────────────────────────────────────
+  // ── 7) Verwalter-Ausnahme (2990) ─────────────────────────────────────────
   await post('/child-link', await signChildLink(kind, verwalter));
   assertEq(await stufe(kind), 0, '7 Vorbedingung: das betreute Kind steht auf 0');
-  const kindWaehlt = await post('/fsk/self-set', await signSelfSet(kind, 18));
-  assertEq(kindWaehlt.status, 403, '7 betreutes Kind unter 12 wählt nicht');
-  assertEq(kindWaehlt.json?.error, 'guardian_sets_fsk', '7 Fehlercode guardian_sets_fsk');
+  const kindSechs = await post('/fsk/self-set', await signSelfSet(kind, 6));
+  assertEq(kindSechs.status, 403, '7 betreutes Kind unter 12 setzt 6 nicht selbst');
+  assertEq(kindSechs.json?.error, 'guardian_sets_fsk', '7 Fehlercode guardian_sets_fsk');
   assertEq(await stufe(kind), 0, '7 seine Stufe ist unverändert');
 
-  // Der Verwalter gibt den Ausgang frei — ab 12 wählt auch dieses Kind.
-  const ausgang = await post('/child-settings/update',
+  // Der Verwalter setzt 6 — und nur 0 oder 6: die 12 ist kein Verwalter-Wert mehr.
+  const verwalterZwoelf = await post('/child-settings/update',
     await signGuardianSettingUpdate(verwalter, kind.id, 'fsk', { fsk_level: 12 }));
-  assertEq(ausgang.status, 200, '7 der Verwalter setzt 12 (der Ausgang)');
-  const abZwoelf = await post('/fsk/self-set', await signSelfSet(kind, 16));
-  assertEq(abZwoelf.status, 200, '7 ab 12 wählt das Kind selbst');
-  assertEq(await stufe(kind), 16, '7 und die Wahl kommt an');
+  assertEq(verwalterZwoelf.status, 400, '7 der Verwalter setzt 12 nicht');
+  assertEq(verwalterZwoelf.json?.error, 'fsk_level_invalid', '7 Fehlercode fsk_level_invalid');
+  assertEq(await stufe(kind), 0, '7 die 12 vom Verwalter kam nicht an');
+  const verwalterSechs = await post('/child-settings/update',
+    await signGuardianSettingUpdate(verwalter, kind.id, 'fsk', { fsk_level: 6 }));
+  assertEq(verwalterSechs.status, 200, '7 der Verwalter setzt 6');
+  assertEq(await stufe(kind), 6, '7 und die 6 kommt an');
+
+  // 12+ schaltet das Kind selbst frei — der Platz des EUDI-Nachweises.
+  const kindAchtzehn = await post('/fsk/self-set', await signSelfSet(kind, 18));
+  assertEq(kindAchtzehn.status, 200, '7 das betreute Kind schaltet 18 selbst frei');
+  assertEq(await stufe(kind), 18, '7 und die Wahl kommt an');
+  const abZwoelf = await post('/fsk/self-set', await signSelfSet(kind, 12));
+  assertEq(abZwoelf.status, 200, '7 ab 12 wählt das Kind frei, auch nach unten bis 12');
+  assertEq(await stufe(kind), 12, '7 und die Wahl kommt an');
+
+  // Ab 12 greift kein Verwalter-Auftrag mehr — und die Absage ist
+  // `child_self_verified`, nicht `not_guardian`: die Verknüpfung steht noch (S15).
+  const nachher = await post('/child-settings/update',
+    await signGuardianSettingUpdate(verwalter, kind.id, 'fsk', { fsk_level: 6 }));
+  assertEq(nachher.status, 403, '7 ab 12 kein Verwalter-Auftrag');
+  assertEq(nachher.json?.error, 'child_self_verified', '7 die Verknüpfung bleibt (S15)');
+  assertEq(await stufe(kind), 12, '7 nichts wurde gesenkt');
 
   // ── 7b) Ohne offene WS-Verbindung — der Fall aus dem Eingang ─────────────
   //

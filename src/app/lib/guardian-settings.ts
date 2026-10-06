@@ -294,22 +294,26 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
       }
       case "fsk": {
         // Aufgabe 369: Der Verwalter setzt die Stufe seines Kindes (ohne EUDI).
-        // 1714: Erlaubt sind 0, 6 und 12 ({@link GUARDIAN_FSK_LEVELS}) — 12 ist
-        // dabei kein Einstellwert, sondern der AUSGANG: ab dort greift
-        // `isGuardianFskLocked` und das Kind entscheidet selbst. 16/18 laufen
-        // weiter nicht über den Verwalter. FSK 6 entsperrt die sozialen
+        // 2990: Erlaubt sind 0 und 6 ({@link GUARDIAN_FSK_LEVELS}); 12 und
+        // darüber schaltet das Kind selbst frei. FSK 6 entsperrt die sozialen
         // Bereiche, FSK 0 ist dicht.
         // 694: Der Auftrag trägt jetzt seinen Setz-Zeitstempel im Payload
         // (JSON {level, ts}); ältere/in-flight-Aufträge kommen noch als blanke
         // Stufe ("0"/"6") ohne Zeitstempel.
         const order = parseGuardianFskPayload(payload);
-        if (!order) return NOT_UNDERSTOOD;
+        if (!order) {
+          // 2990: Ein Auftrag auf 12 stammt aus der Zeit, als der Verwalter sie
+          // noch setzte — der Server hat sie damals schon eingetragen, und der
+          // Konto-Abgleich bringt sie her. Kein „aktualisiere deine App": das
+          // wäre der falsche Grund. Quittiert, damit die Zustellung endet.
+          if (isLegacyGuardianTwelve(payload)) return ACKED_ONLY;
+          return NOT_UNDERSTOOD;
+        }
         const nextLevel = order.level;
         // 694 (Aras-Grundsatz): Ab FSK 12 greift KEIN Verwalter-FSK-Auftrag mehr —
         // weder alt noch frisch. Das (später EUDI-verbürgte) Alter des Kindes
-        // bestimmt die FSK; der Verwalter haelt nur 0↔6 (die 12 aus
-        // GUARDIAN_FSK_LEVELS ist seit 1714w der AUSGANG daraus, keine dritte
-        // Stufe unter seiner Aufsicht). Ein Auftrag gegen ein 12+-Kind wird NICHT
+        // bestimmt die FSK; der Verwalter haelt nur 0↔6 (GUARDIAN_FSK_LEVELS).
+        // Ein Auftrag gegen ein 12+-Kind wird NICHT
         // angewendet, aber als `applied` quittiert (die gehaltene Zustellung
         // endet). Deckt auch den FRISCHEN Auftrag ab, den der
         // reine Stale-Zeitvergleich noch durchgelassen hätte.
@@ -440,12 +444,23 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
   }
 }
 
+/** 2990: Ein Verwalter-Auftrag auf 12 aus der Zeit vor 2990 (blank oder `{level, ts}`). */
+function isLegacyGuardianTwelve(payload: string): boolean {
+  const raw = (payload ?? "").trim();
+  if (raw === "12") return true;
+  try {
+    const parsed = JSON.parse(raw);
+    return !!parsed && typeof parsed === "object" && Number((parsed as { level?: unknown }).level) === 12;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 694: FSK-Auftrag-Payload lesen. Neuer Verwalter-Auftrag: JSON `{level, ts}` mit
  * dem Setz-Zeitstempel für den Stale-Schutz. Alt/in-flight: blanke Stufe "0"/"6"
- * ohne Zeitstempel. Erlaubt ist genau {@link GUARDIAN_FSK_LEVELS} — seit 1714w
- * also auch die 12 (der Ausgang aus der Aufsicht); 16/18 laufen weiter über
- * EUDI. Die Liste steht bewusst nicht ein zweites Mal hier: der Prüfer unten
+ * ohne Zeitstempel. Erlaubt ist genau {@link GUARDIAN_FSK_LEVELS}; 12/16/18
+ * schaltet das Kind selbst frei (2990). Die Liste steht bewusst nicht ein zweites Mal hier: der Prüfer unten
  * liest sie, dieser Satz nennt sie nur. Ungültiges → null.
  */
 function parseGuardianFskPayload(payload: string): { level: GuardianFskLevel; ts?: string } | null {

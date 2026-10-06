@@ -1,5 +1,5 @@
 /**
- * Test-Helfer zu `fsk-guardian-ask.spec.ts` (1714w). Liegt wie
+ * Test-Helfer zu `fsk-guardian-ask.spec.ts` (1714w, seit 2990 die eigene Freischaltung). Liegt wie
  * `fsk-tiles.mount.ts` unter tests/, wird vom Vite-Dev-Server ausgeliefert und
  * transformiert — so lösen sich die nackten Import-Namen (react, @/…) wie im
  * echten App-Code auf. Nur der Dev-Server lädt das; in den Produktions-Build
@@ -24,7 +24,7 @@ const NOOP = () => {};
 /**
  * @param mitVerwalter true = betreutes Kind (Verwalter eingetragen, Stufe vom
  *   Verwalter). false = dieselbe Seite ohne Verwalter — die Gegenprobe, ohne
- *   die der Bitten-Zweig auch dann grün wäre, wenn er IMMER griffe.
+ *   die der Kind-Zweig auch dann grün wäre, wenn er IMMER griffe.
  */
 export async function mountFskSeite(mitVerwalter: boolean): Promise<void> {
   // Card 0.31: Ohne gemerkte Wahl startet die App in der Sprachwahl — ganz ohne
@@ -36,15 +36,17 @@ export async function mountFskSeite(mitVerwalter: boolean): Promise<void> {
     { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'],
   );
   const publicKeyJwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+  // 2990: das Kind speichert 12+ selbst — dafür unterschreibt es (`/fsk/self-set`).
+  const privateKeyJwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
   const deviceId = await deriveDeviceIdFromJwk(publicKeyJwk);
   const betreut = mitVerwalter
     ? { is_child: true, guardians: ['aabbccddeeff001122334455'] }
     : {};
   localStorage.setItem(IDENTITY_KEY, JSON.stringify({
-    deviceId, publicKeyJwk, createdAt: new Date().toISOString(), ...betreut,
+    deviceId, keyType: 'jwk', publicKeyJwk, privateKeyJwk, createdAt: new Date().toISOString(), ...betreut,
   }));
-  // Stufe 6, gesetzt vom Verwalter — genau die Lage, in der aus „wählen" ein
-  // „bitten" wird. `isGuardianFskLocked` liest `method`, nicht die Stufe.
+  // Stufe 6, gesetzt vom Verwalter — die Lage, in der 0/6 beim Verwalter liegen
+  // und 12+ beim Kind (2990).
   localStorage.setItem(FSK_KEY, JSON.stringify({
     level: 6, verified: true, verifiedAt: new Date().toISOString(),
     method: mitVerwalter ? 'parent' : 'self',

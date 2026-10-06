@@ -25087,20 +25087,27 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'account_not_found' }));
         return;
       }
-      // Die Ausnahme aus P1: wer einen Verwalter hat, wählt nicht — bis Stufe 12.
-      // Ab 12 gilt `isChildSelfDetermined` und der Verwalter hat ohnehin nichts
-      // mehr zu sagen; dieselbe Linie, die die App schon zieht.
+      // Die Ausnahme aus P1, seit 2990 geteilt (Aras, 06.10.2026): ein betreutes
+      // Kind unter 12 setzt 0 und 6 nicht selbst — die setzt sein Verwalter
+      // (`/child-settings/update`, nur 0 oder 6). 12, 16 und 18 setzt es SELBST:
+      // das ist der Platz des EUDI-Altersnachweises, den während der
+      // Entwicklungsphase dieser Weg ohne Prüfung dahinter vertritt („so wie es
+      // wirklich EUDI wäre, nur ohne Hintergrund-Prüfung"). Kommt der echte
+      // Rundlauf, tritt er an genau diese Stelle; der Weg des Kindes bleibt.
+      // Ab 12 gilt `isChildSelfDetermined` und der Verwalter hat nichts mehr zu
+      // sagen. Die Verknüpfung bleibt dabei bestehen — auch eine selbst
+      // gewählte 18 löst sie nicht (S15).
       //
       // Was diese Ausnahme NICHT leistet, steht in 1715 und gehört hierher, damit
       // niemand sie für einen Riegel hält: sie hält das BESTEHENDE Konto eines
       // betreuten Kindes. Sie hindert niemanden daran, sich ein zweites Konto
       // anzulegen — ein frisches hat nie einen Verwalter. Das ist bewusst offen.
       const { v1, v2 } = getAccountGuardians(device_id);
-      if ((v1 || v2) && getAccountFsk(device_id) < SELF_DETERMINATION_FSK) {
+      if ((v1 || v2) && getAccountFsk(device_id) < SELF_DETERMINATION_FSK && level < SELF_DETERMINATION_FSK) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({
           error: 'guardian_sets_fsk',
-          message: 'Dein Verwalter setzt deine Stufe. Du kannst ihn um eine höhere bitten.',
+          message: 'Stufe 0 und 6 setzt dein Verwalter.',
         }));
         return;
       }
@@ -25223,27 +25230,19 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // ihm etwas zu öffnen. Sie einem unbestätigten Verwalter zu nehmen,
         // machte sein Kind FREIER — das Gegenteil von R1.
         if (denyIfGuardianUnconfirmed(res, guardian_id)) return;
-        // 1714: Die erlaubte Menge wächst um GENAU einen Wert — {0,6} → {0,6,12}.
-        //
-        // Aras, 06.09.2026: „Verwalter bzw. ein Elternteil sollte nur FSK 0 oder 6
-        // einstellen können, das Kind soll dann selber alles weiter machen."
-        // Streng gelesen wäre 12 damit nicht erlaubt; **12 ist aber kein
-        // Einstellwert, sondern der Ausgang** — der zweite Halbsatz trägt es. Der
-        // Verwalter verwaltet 0 und 6, und seine Zustimmung zur Bitte des Kindes
-        // ist die Entlassung daraus: ab 12 greift `isChildSelfDetermined`, das
-        // Kind wählt selbst und fragt niemanden mehr. (Auslegung des CEO, 1714p,
-        // dort ausdrücklich als seine gekennzeichnet.)
-        //
-        // 16 und 18 bleiben draußen. Nicht aus Vorsicht, sondern weil es dafür
-        // keinen Empfänger gibt: ab 12 hat der Verwalter ohnehin nichts mehr zu
-        // sagen, ein Auftrag auf 16 liefe also ins Leere — und ein Auftrag, der
-        // ins Leere läuft, sieht für den Verwalter aus wie einer, der greift.
+        // 2990 (Aras, 06.10.2026): „Verwalter kann nur FSK 0 oder 6 setzten. Für
+        // FSK 12 ist dann EUDI nötig und das kann Kind selber machen." Die 12,
+        // die hier seit 1714 als „Ausgang" stand, ist wieder draußen: 12 und
+        // darüber setzt das Kind selbst über `/fsk/self-set` (dem Platzhalter
+        // für den EUDI-Nachweis). Ein Kind, das sein Verwalter schon auf 12
+        // gesetzt hat, behält sie — hier wird nichts gesenkt, und ab 12 kommt
+        // ohnehin kein Auftrag mehr durch (`isChildSelfDetermined` oben).
         const targetFsk = Number(fsk_level);
-        if (targetFsk !== 0 && targetFsk !== 6 && targetFsk !== SELF_DETERMINATION_FSK) {
+        if (targetFsk !== 0 && targetFsk !== 6) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({
             error: 'fsk_level_invalid',
-            message: 'Verwalter darf FSK 0, 6 oder 12 setzen — ab 12 entscheidet das Kind selbst.',
+            message: 'Verwalter darf FSK 0 oder 6 setzen — ab 12 entscheidet das Kind selbst.',
           }));
           return;
         }

@@ -262,10 +262,15 @@ function buildSettingPayloads(
   if (fskHeld && typeof fskHeld === "object") {
     const level = (fskHeld as { level?: unknown }).level;
     const fskTs = (fskHeld as { ts?: unknown }).ts;
-    // 2950f: every level a guardian may set (0, 6 and 12 since 1714) — 12 was
-    // missing here, so a held 12 never went out again and its marker never cleared.
+    // 2950f: every level a guardian may set ({@link GUARDIAN_FSK_LEVELS}).
     if ((GUARDIAN_FSK_LEVELS as readonly unknown[]).includes(level) && typeof fskTs === "string" && fskTs) {
       push("fsk", JSON.stringify({ level, ts: fskTs }), { fsk_level: level });
+    } else if (level === 12) {
+      // 2990: a 12 held from the time the guardian still set it. The server took
+      // it then and the child decides itself from 12 on — there is nothing to
+      // send (the server refuses 12 from a guardian now). Counted as done, or
+      // the entry would stay incomplete and its marker would never clear.
+      built.add("fsk");
     }
   }
 

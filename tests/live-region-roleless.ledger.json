@@ -333,12 +333,6 @@
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
-      "file": "src/app/components/settings/FamilyTab.tsx",
-      "key": "2873622ca182",
-      "snippet": "!req.answeredAt && ( <NoticeBox tone=\"info\">{t('settings.fskRequestWhatChanges', { level: req.level })}</NoticeBox> )",
-      "why": "1979ag: tells the guardian BEFORE the answer what „Erlauben“ gives away and what stays. It does not appear after an action but stands there with its card and gives way to the receipt after the answer — an explain-box, not an announcement. The same form stands in the same card once more (`parentInboxSelfDetermined`)."
-    },
-    {
       "file": "src/app/components/settings/FskTab.tsx",
       "key": "331f1a623d47",
       "snippet": "( <NoticeBox tone=\"accent\" icon={<Check size={16} aria-hidden=\"true\" />}> <p className=\"font-medium\">{t('settings.fskEudiHashActive')}</p> …",
@@ -517,6 +511,12 @@
       "key": "ec7f0ffb6398",
       "snippet": "schaltetAus && ( <NoticeBox tone=\"warning\"> Du hast alles geleert. Speicherst du so, geht der Baustein aus — leer kann er nicht öffentlich …",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
+    },
+    {
+      "file": "src/app/components/FskLevelChoice.tsx",
+      "key": "e8ec4e4b2c8b",
+      "snippet": "!supervised && ( <NoticeBox tone=\"info\" icon={<Info size={20} aria-hidden=\"true\" />}> <p>{t(\"settings.fskPhaseNotice\")}</p> </NoticeBox> )",
+      "why": "2990: the phase sentence that always stood above the level choice, now hidden for a supervised child under 12 (it cannot read it). It stands there when the view opens — an explain-box, not an announcement."
     }
   ]
 }

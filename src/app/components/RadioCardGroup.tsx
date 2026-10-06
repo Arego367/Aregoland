@@ -13,6 +13,12 @@ export interface RadioCardOption<V extends string> {
   description?: string;
   /** Optionales Icon in der Kachel links (erbt die Farbe). */
   icon?: ReactNode;
+  /**
+   * 2990: Diese eine Karte steht da, ist aber nicht wählbar — dieselbe Form wie
+   * die ganz deaktivierte Gruppe, nur für eine Zeile. Ist sie die gewählte,
+   * bleibt sie als gewählt sichtbar.
+   */
+  disabled?: boolean;
 }
 
 interface RadioCardGroupProps<V extends string> {
@@ -54,19 +60,20 @@ export default function RadioCardGroup<V extends string>({
     >
       {options.map((opt, i) => {
         const active = opt.value === value;
+        const off = disabled || !!opt.disabled;
         return (
           <button
             key={opt.value}
             type="button"
             role="radio"
             aria-checked={active}
-            disabled={disabled}
+            disabled={off}
             onClick={() => onChange(opt.value)}
             className={`w-full flex items-start gap-3 p-4 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${
               i > 0 ? "border-t border-line" : ""
-            } ${disabled ? "cursor-not-allowed" : active ? "bg-accent/10" : "hover:bg-surface-2"} ${
-              disabled && active ? "bg-accent/10" : ""
-            }`}
+            } ${off ? "cursor-not-allowed" : active ? "bg-accent/10" : "hover:bg-surface-2"} ${
+              off && active ? "bg-accent/10" : ""
+            } ${opt.disabled && !disabled ? "opacity-60" : ""}`}
           >
             {opt.icon && (
               <span

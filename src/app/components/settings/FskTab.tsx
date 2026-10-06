@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useState } from "react";
 import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
-import { Shield, ShieldCheck, Check, KeyRound, Info, SlidersHorizontal } from "lucide-react";
+import { Shield, ShieldCheck, Check, KeyRound, SlidersHorizontal } from "lucide-react";
 import { loadFsk, isGuardianFskLocked } from "@/app/auth/fsk";
 import { registerEudiHash, getEudiHash, generateEudiHashCandidate, getVerwalter } from "@/app/auth/identity";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
@@ -9,7 +9,6 @@ import Button from "../Button";
 import TextField from "../TextField";
 import StatusCard from "../StatusCard";
 import NoticeBox from "../NoticeBox";
-import GuardianLockNotice from "../GuardianLockNotice";
 import HelpLink from "../HelpLink";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
@@ -46,9 +45,11 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
   }, []);
 
   const fsk = loadFsk();
-  // Die Verwalter-Ausnahme aus P1: wer einen Verwalter hat, wählt nicht — bis
-  // Stufe 12. Genau die Linie, die `isGuardianFskLocked` schon zieht.
-  const guardianSetsLevel = getVerwalter().length > 0 && !isGuardianFskLocked(fsk);
+  // Die Verwalter-Ausnahme aus P1 (2990): ein betreutes Kind unter 12 — 0 und 6
+  // setzt sein Verwalter, 12+ schaltet es selbst frei. Genau die Linie, die
+  // `isGuardianFskLocked` schon zieht. Für dieses Kind steht auf der Seite kein
+  // Hinweis: es kann ihn nicht lesen (Aras, 2990).
+  const supervised = getVerwalter().length > 0 && !isGuardianFskLocked(fsk);
   // 1714gz — die Herkunft der Stufe, fuer die Status-Karte unten. Die
   // Begruendung steht dort, damit sie neben dem steht, was sie erklaert.
   const fskHerkunft: "eudi" | "parent" | "self" | "account" | "unbekannt" | "keine" =
@@ -62,7 +63,7 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
             // gewählt" to a child that cannot choose. A display rule only: the
             // stored method stays null, because guardian-locks.ts reads a
             // written "parent" as „the guardian set a value".
-            : guardianSetsLevel && !fsk?.method ? "parent"
+            : supervised && !fsk?.method ? "parent"
               : (fsk?.level ?? 0) > 0 ? "unbekannt"
                 : "keine";
   // Bewusst je Fall ein einzelner Uebersetzungs-Aufruf mit FESTEM Schluessel
@@ -169,44 +170,17 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
             description={t('settings.fskCurrentStatus')}
           />
 
-          {/* 989: Steht die Stufe vom Verwalter (method „parent"), sagt das der
-              Hinweis samt Namen.
-
-              1714er: Hier stand bis dahin „der Verwalter justiert nur 0↔6" und
-              „einen eigenen Weg nach oben gibt es hier nicht mehr" (1056b).
-              BEIDE Hälften sind überholt — die Menge ist seit 1714w {0, 6, 12}
-              (`GUARDIAN_FSK_LEVELS`), und den Weg nach oben gibt es seit 1714v
-              wieder, elf Zeilen tiefer im selben Block beschrieben. Ein
-              Kommentar, der das Gegenteil dessen sagt, was zwei Bildschirme
-              weiter unten steht, ist teurer als gar keiner: er ist das, was der
-              Nächste liest, BEVOR er die Zeile anfasst (Befund des Prüfers).
-
-              Was unverändert gilt: ab FSK 12 hat der Verwalter nichts mehr zu
-              sagen (694/987, `isChildSelfDetermined`). Die 12 ist der Ausgang,
-              den er ein letztes Mal setzt — kein Einstellwert unter seiner
-              Aufsicht. */}
-          <GuardianLockNotice kategorie="fsk" />
-
-          <NoticeBox tone="info" icon={<Info size={20} aria-hidden="true" />}>
-            <p className="font-semibold">{t('settings.fskWhoSetsTitle')}</p>
-            <p className="mt-1">{t('settings.fskWhoSetsText')}</p>
-          </NoticeBox>
-
           {/* 1714: Die eigene Stufe — frei wählbar, solange Entwicklungsphase
               ist. Hier stand seit 1056b nur noch der Satz darüber („die
               Selbstwahl ist weg"); mit 1715 ist sie zurück, hoch wie runter.
 
-              1714w: Für ein betreutes Kind unter 12 verschwindet die Karte
-              NICHT mehr — dort wird aus „wählen" ein „bitten". Bis dahin war sie
-              ausgeblendet, und das war die falsche Antwort: das Kind sah gar
-              keinen Weg zu einer höheren Stufe, obwohl es einen gibt. Was der
-              Verwalter erlaubt hat, ist normal wählbar; was darüber liegt, trägt
-              ein Schildchen und führt zur Bitte statt ins Leere.
+              2990: Ein betreutes Kind unter 12 sieht dieselbe Karte — 0 und 6
+              stehen da und sind nicht wählbar (die setzt sein Verwalter), 12+
+              wählt es selbst. Ohne Hinweiszeile: es kann sie nicht lesen.
 
               Der Zweig ist eine Anzeige-Sache, kein Riegel (**S12**):
               entschieden wird am Server, der die Verwalter-Ausnahme selbst prüft
-              und mit `guardian_sets_fsk` antwortet. Wer ihn umgeht, bekommt
-              dieselbe Absage — nur ohne den Weg zur Bitte daneben. */}
+              und mit `guardian_sets_fsk` antwortet. */}
           <CollapsibleSection
             variant="card"
             title={t('settings.fskOwnLevelRow')}
@@ -215,13 +189,13 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
             onToggle={() => toggleSection('choice')}
           >
             <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">
-                {guardianSetsLevel ? t('settings.fskOwnLevelRowHintGuardian') : t('settings.fskOwnLevelRowHint')}
-              </p>
+              {!supervised && (
+                <p className="text-xs text-fg-muted">{t('settings.fskOwnLevelRowHint')}</p>
+              )}
               <FskLevelChoice
                 t={t}
                 withHeading={false}
-                guardianAsks={guardianSetsLevel}
+                supervised={supervised}
                 continueLabel={t('common.save')}
               />
             </div>

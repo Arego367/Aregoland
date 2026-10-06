@@ -87,8 +87,8 @@ localStorage.setItem("aregoland_child_guardian_settings", JSON.stringify({
     language: "de",
     notifications: { push: true, messages: true, calls: false, sounds: true },
     room_likes: false,
-    // 2950f: FSK 12 is a guardian level too (GUARDIAN_FSK_LEVELS) — it was not resent.
-    fsk: { level: 12, ts: "2026-10-01T10:00:00.000Z" },
+    // 2950f: every guardian level is resent (GUARDIAN_FSK_LEVELS — since 2990 only 0 and 6).
+    fsk: { level: 6, ts: "2026-10-01T10:00:00.000Z" },
   },
 }));
 localStorage.setItem("aregoland_child_visible_spaces", JSON.stringify({
@@ -120,8 +120,8 @@ const settingPosts = posted.filter((p) => p.url.includes("/child-settings/update
 const kategorien = new Set(settingPosts.map((p) => p.body.kategorie));
 ok(kategorien.has("language"), "Sprache nachgeliefert");
 ok(kategorien.has("notifications"), "Benachrichtigungen nachgeliefert");
-ok(kategorien.has("fsk") && settingPosts.some((p) => p.body.kategorie === "fsk" && p.body.fsk_level === 12),
-  "2950f FSK 12 nachgeliefert (jede Verwalter-Stufe, nicht nur 0/6)");
+ok(kategorien.has("fsk") && settingPosts.some((p) => p.body.kategorie === "fsk" && p.body.fsk_level === 6),
+  "2950f FSK 6 nachgeliefert (jede Verwalter-Stufe)");
 ok(kategorien.has("room_likes"), "Schalter „Gefällt mir\" nachgeliefert");
 ok(kategorien.has("visible_spaces"), "sichtbare Kalender-Layer nachgeliefert");
 ok(!kategorien.has("start_screen"), "was der Verwalter nie gesetzt hat, wird auch nicht erfunden");

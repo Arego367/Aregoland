@@ -4,9 +4,8 @@
 // Eltern. Das (später EUDI-verbürgte) Alter des Kindes bestimmt die FSK; der
 // Verwalter hält nur den kleinen Bereich 0↔6 und darf bei FSK-0/6-Kindern die
 // Welt zusätzlich begrenzen oder abschalten. Ab FSK 12 kein Verwalter-Eingriff.
-// Die 12 aus GUARDIAN_FSK_LEVELS ist seit 1714w der AUSGANG aus dieser Aufsicht,
-// keine dritte Stufe unter ihr — er setzt sie ein letztes Mal, danach entscheidet
-// das Kind.
+// Seit 2990 setzt er nur 0 oder 6 (GUARDIAN_FSK_LEVELS); 12+ schaltet das Kind
+// selbst frei. Eine 12, die er vorher gesetzt hat, bleibt stehen.
 //
 // Hier abgesichert:
 //   • isStaleGuardianFsk(): erkennt einen älteren Downgrade-Auftrag im 0↔6-Bereich;
@@ -68,10 +67,6 @@ globalThis.dispatchEvent = () => true;
 const { isStaleGuardianFsk, isGuardianFskLocked, applyGuardianFsk, applyAccountFsk, applySelfChosenFsk, relockAfterGuardianLoss, saveFsk, loadFsk, initFsk } =
   await import("../src/app/auth/fsk.ts");
 const { applyGuardianSetting } = await import("../src/app/lib/guardian-settings.ts");
-const {
-  requestFskApproval, loadPendingChildFskRequests, addPendingChildFskRequest,
-  removePendingChildFskRequest,
-} = await import("../src/app/lib/parent-inbox.ts");
 const { loadChildWorldMode } = await import("../src/app/lib/child-lock.ts");
 
 let failed = 0;
@@ -174,18 +169,17 @@ console.log("\n── applyGuardianSetting('fsk') ──");
 
   // 3f. Was der Verwalter vergeben DARF, und was nicht.
   //
-  // **Bis 1714 stand hier die 12 als Beispiel für „unerlaubt".** Sie ist seitdem
-  // erlaubt — als Ausgang aus der Verwalter-Zuständigkeit, nicht als
-  // Einstellwert ({@link GUARDIAN_FSK_LEVELS}). Die Zeile ist darum umgestellt
-  // und nicht gestrichen: geprüft wird weiter, dass die Liste eine GRENZE hat.
-  // Ein Prüflauf, der nach dem Öffnen der 12 nur noch die erlaubten Werte
-  // durchgehen ließe, hätte die Zusicherung verloren statt verschoben.
+  // 2990: Die 12, die seit 1714 als „Ausgang" erlaubt war, ist wieder draußen —
+  // 12+ schaltet das Kind selbst frei. Ein Auftrag auf 12 stammt also aus der
+  // Zeit davor: der Server hat ihn damals schon eingetragen, der Konto-Abgleich
+  // bringt die Stufe her. Beim Kind wird er quittiert, nicht angewendet — und
+  // NICHT als „nicht verstanden" geführt, denn „aktualisiere deine App" wäre
+  // der falsche Grund.
   store.clear();
   initFsk();
-  const ausgang = applyGuardianSetting("fsk", JSON.stringify({ level: 12, ts: T1 }));
-  fields(ausgang, { applied: true, changed: true, ignored: false }, "Stufe 12 über Verwalter-Weg → angewendet (der Ausgang, seit 1714)");
-  eq(loadFsk().level, 12, "Stufe 12 kommt beim Kind an");
-  ok(loadFsk().verified === true, "und das Kind gilt damit als bestätigt (nicht nur bei 6)");
+  const altZwoelf = applyGuardianSetting("fsk", JSON.stringify({ level: 12, ts: T1 }));
+  fields(altZwoelf, { applied: true, changed: false, ignored: true }, "alter 12-Auftrag → quittiert, nicht angewendet");
+  eq(loadFsk().level, 0, "die 12 kommt über den Verwalter-Weg nicht mehr an");
 
   for (const zuHoch of [16, 18]) {
     store.clear();
@@ -319,104 +313,6 @@ console.log("\n── die zwei Schreiber (1714) ──");
   ok(applyAccountFsk(18) === false, "und er hebt auch nicht auf denselben Wert");
 }
 
-// ── 7. 1714w: Das betreute Kind BITTET, es setzt nicht ──────────────────────
-//
-// Aras, Deckblatt 1714: „diese Höherstufung soll einfach als anfrage an
-// Verwalter kommen. Nicht mit EUDI oder sonst noch was."
-//
-// Zwei Hälften, und beide gehören hierher, weil sie zusammen die Zusage tragen:
-// die Bitte geht raus (sonst tippt das Kind ins Leere), und beim Verwalter
-// entsteht daraus ein Eintrag, den er wirklich entscheiden KANN (sonst hätte er
-// zwei Knöpfe, von denen einer am Server abprallt — **P16**).
-//
-// Verlässlichkeit, gemessen gegen 814bc5b7, je 5 Läufe: heiler Baum 0/5 rot
-// (davor und danach). Je Halt ein eigener Mutant, jeder stirbt an einem ANDEREN:
-//   `requestFskApproval` sendet nichts        -> „die Bitte geht auf den Weg"
-//   die Stufe reist nicht mit                 -> „…trägt die erbetene Stufe mit"
-//   Bitten stapeln statt ersetzen             -> „eine zweite ERSETZT die erste"
-//   Ersetzen trifft ALLE Kinder               -> „ein anderes Kind bekommt seinen
-//                                                 eigenen Eintrag"
-//   Stufen-Riegel entfernt                    -> „16/18/0 werden gar nicht erst
-//                                                 zur Bitte", 5/5 rot
-//   Riegel sperrt ALLES (auch die 12)         -> „die Bitte steht in der Inbox"
-// Und einer, der GRÜN bleiben muss: die Kennungs-Vorsilbe und der interne
-// Speicher-Helfer durchgängig umbenannt -> grün. Der Lauf hängt am Verhalten,
-// nicht an Namen.
-//
-// **Ein Fehlversuch gehört dazu**, weil er die Grenze zeigt: der erste
-// Grün-Mutant benannte `PendingChildFskRequest` um — und `addPendingChildFskRequest`
-// ENTHÄLT diesen Namen. Damit war die öffentliche Funktion umbenannt, also der
-// Vertrag, nicht ein interner Name; der Lauf stürzte zu Recht ab. Ein
-// Grün-Mutant, der den Vertrag anfasst, misst nichts.
-console.log("\n── die Bitte an den Verwalter (1714w) ──");
-{
-  store.clear();
-  initFsk();
-  // Unter 12 — sonst greift die FSK-Treppe und es ginge gar nichts raus.
-  applyGuardianFsk(6);
-
-  // Was auf die Leitung geht, fangen wir am Warteschlangen-Schlüssel ab: ohne
-  // Verwalter-Schlüssel wartet die Meldung lokal, und genau dort steht sie dann.
-  requestFskApproval(12);
-  const wartend = localStorage.getItem("aregoland_pending_guardian_relays") ?? "";
-  ok(wartend.includes("fsk_request"), "die Bitte geht als `fsk_request` auf den Weg");
-  ok(wartend.includes("12"), "…und trägt die erbetene Stufe mit");
-
-  // Gegenprobe: ohne Aufruf steht dort nichts. Ohne sie misst der Halt oben
-  // auch dann grün, wenn irgendetwas anderes denselben Schlüssel füllt.
-  store.clear();
-  initFsk();
-  applyGuardianFsk(6);
-  const leer = localStorage.getItem("aregoland_pending_guardian_relays") ?? "";
-  ok(!leer.includes("fsk_request"), "ohne Bitte steht dort nichts");
-}
-
-console.log("\n── die Verwalter-Inbox nimmt sie auf ──");
-{
-  store.clear();
-  const kind = "aabbccddeeff001122334455";
-  addPendingChildFskRequest({ childId: kind, level: 12 });
-  eq(loadPendingChildFskRequests().length, 1, "die Bitte steht in der Inbox");
-  eq(loadPendingChildFskRequests()[0].level, 12, "mit der erbetenen Stufe");
-
-  // JE KIND HÖCHSTENS EINE. Ohne Verfallsdatum (Aras: „bis es zustimmt oder eben
-  // ablehnt") sammelten sich sonst beliebig viele Bitten desselben Kindes, und
-  // der Verwalter entschiede über eine Stufe, die das Kind längst nicht mehr
-  // will. Was zählt, ist die letzte.
-  addPendingChildFskRequest({ childId: kind, level: 6 });
-  eq(loadPendingChildFskRequests().length, 1, "eine zweite Bitte ERSETZT die erste");
-  eq(loadPendingChildFskRequests()[0].level, 6, "…und die letzte gilt");
-
-  // Ein anderes Kind steht daneben, nicht statt dessen. Ohne diesen Halt wäre
-  // die Zeile darüber auch mit „es steht immer nur EINE Bitte da" grün.
-  addPendingChildFskRequest({ childId: "bbccddeeff00112233445566", level: 12 });
-  eq(loadPendingChildFskRequests().length, 2, "ein anderes Kind bekommt seinen eigenen Eintrag");
-
-  const eine = loadPendingChildFskRequests()[0];
-  removePendingChildFskRequest(eine.id);
-  eq(loadPendingChildFskRequests().length, 1, "Ablehnen räumt genau eine weg");
-
-  // Nur was der Verwalter SETZEN kann, wird überhaupt zur Bitte. Sonst stünde
-  // beim Verwalter ein Eintrag mit zwei Knöpfen, von denen einer am Server
-  // abprallt — ein „Erlauben", das nicht erlaubt (**P16**). Der Riegel steht an
-  // der Ablage und nicht am Empfänger: dort ist er unumgehbar UND messbar.
-  store.clear();
-  for (const zuHoch of [16, 18]) {
-    ok(addPendingChildFskRequest({ childId: kind, level: zuHoch }) === null,
-      `Stufe ${zuHoch} wird gar nicht erst zur Bitte`);
-  }
-  // Und die 0 auch nicht: „stell mich strenger" trägt dieser Weg bewusst nicht.
-  ok(addPendingChildFskRequest({ childId: kind, level: 0 }) === null,
-    "Stufe 0 wird gar nicht erst zur Bitte");
-  eq(loadPendingChildFskRequests().length, 0, "…und keine davon liegt in der Inbox");
-
-  // Gegenprobe: der eine Wert, um den es geht, kommt durch. Ohne sie wäre der
-  // Riegel auch mit „nichts geht durch" grün.
-  ok(addPendingChildFskRequest({ childId: kind, level: 12 }) !== null,
-    "die 12 — der Ausgang — kommt durch");
-  eq(loadPendingChildFskRequests().length, 1, "…und liegt dann auch da");
-}
-
 console.log("\n── die Rück-Sperre nimmt nur mit, was der Verwalter hielt ──");
 {
   // 1714gs. Verliert ein Konto seinen letzten Verwalter, faellt es zurueck in den
@@ -426,7 +322,7 @@ console.log("\n── die Rück-Sperre nimmt nur mit, was der Verwalter hielt �
   //
   // Bis 1714 fielen zwei Kriterien zusammen und niemand konnte sie
   // auseinanderhalten: der Verwalter durfte nur 0/6 setzen, eine 12+ konnte also
-  // nur aus EUDI stammen. Seit 1714w setzt er die 12 selbst (als Ausgang) und
+  // nur aus EUDI stammen. Von 1714w bis 2990 setzte er die 12 selbst (als Ausgang), und
   // seit 1714v gibt es selbst gewaehlte Stufen — seitdem liefen Client und
   // Server auseinander. Gemessen vom Pruefer an zwei echten Konten (1714gs):
   // Server 12, Client 0.
@@ -448,7 +344,8 @@ console.log("\n── die Rück-Sperre nimmt nur mit, was der Verwalter hielt �
 
   // (2) Der AUSGANG bleibt. Er ist die Entlassung aus der Aufsicht, kein Zugang,
   // den der Verwalter gewaehrt — ihn beim Loesen zurueckzunehmen drehte die Sache
-  // um. Und der Server behaelt ihn ohnehin.
+  // um. Und der Server behaelt ihn ohnehin. (2990: setzen kann der Verwalter die
+  // 12 nicht mehr; eine von vorher bleibt aber stehen — nichts wird gesenkt.)
   store.clear(); initFsk();
   applyGuardianFsk(12);
   ok(relockAfterGuardianLoss() === false, "der Ausgang (12) faellt NICHT");

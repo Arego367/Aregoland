@@ -14,7 +14,7 @@
 // Whoever waits for a healthy store first has written the bug out of the test.
 //
 // What each block holds down:
-//   1. past the ceiling every one of the seven senders answers `nowhere`, the
+//   1. past the ceiling every one of the six senders answers `nowhere`, the
 //      screens get a reason, the new report is really not there, and nothing
 //      that already waited was dropped or cut to make room
 //   2. the counter-check at the SAME full store: a small queue answers
@@ -30,7 +30,7 @@
 //      queue is refused, and goes once a write of it goes through again
 //   7. the sentences the child reads, from the language file
 //
-// MEASURED (2158), healthy 83 ok. Nine mutants, one at a time, rest healthy,
+// MEASURED (2158), healthy 83 ok (73 since 2990, the level request gone). Mutants, one at a time, rest healthy,
 // each red at its own halt:
 //   M1 the root reports `nowhere` as `stored`         → 1 (nowhere, waits, reason) + 3
 //   M2 no reason for `nowhere`                         → 1 (the four requests) + 3
@@ -38,11 +38,10 @@
 //   M4 full/blocked reasons swapped                     → 1 (reason full) + 3 (reason blocked)
 //   M5 the card watches another key                     → 1 (card, all seven) + 3 (card blocked)
 //   M6 the group invitation loosened to „waits"        → 2 (the strict group answer), alone
-//   M7 the level request discards its answer again     → 1/2 for that sender + 3
 //   M8 FSK 16 reported as a failure                     → 5, alone
 //   M9 the envelope refusal reported as storage         → 4 (reason), alone
-// The screen half stands in `fsk-guardian-ask.spec.ts` (the two 2158 cases):
-// with the level choice ignoring the reason again it is red at the reason line.
+// The screen half stood in `fsk-guardian-ask.spec.ts` until 2990 (the level
+// request is gone; that spec checks the child's own unlock now).
 //
 // Runs as:  npx tsx tests/guardian-ask-overflow.smoke.mjs
 
@@ -134,11 +133,10 @@ function queueUeberDemDeckel() {
 
 const liegt = (pred) => loadGuardianRelays().some((i) => pred(i.payload));
 
-// The seven senders, each with a report of its own kind. `frage` = a request
+// The six senders, each with a report of its own kind (the level request was
+// the seventh until 2990 — it is gone). `frage` = a request
 // the child waits on (the screen shows its reason); the rest are notices.
 const SENDER = [
-  { name: "requestFskApproval", frage: true,
-    send: () => inbox.requestFskApproval(12), da: (p) => p.t === "fsk_request" },
   { name: "requestSpaceJoinApproval", frage: true,
     send: () => inbox.requestSpaceJoinApproval({ spaceId: "neu-haus", spaceName: "Neu", gruenderId: GUARDIAN, sealed: "s" }),
     da: (p) => p.t === "space_join_request" && p.space_id === "neu-haus" },
@@ -205,7 +203,7 @@ for (const s of SENDER) {
   alsKind();
   queueUeberDemDeckel();
   blocked = true;
-  const antwort = inbox.requestFskApproval(12);
+  const antwort = inbox.requestCalendarSubscriptionApproval({ spaceId: "blockiert-kal", spaceName: "Kal" });
   ok(antwort === "nowhere", "3 blocked + past the ceiling: `nowhere`");
   ok(inbox.guardianAskReasonKey(antwort) === "childLock.askNotStoredBlocked",
      "3 …and the reason is the one for a blocked browser, not „make room\"");
@@ -236,10 +234,10 @@ for (const s of SENDER) {
 {
   alsKind();
   queueUeberDemDeckel();
-  inbox.requestFskApproval(12);
+  inbox.requestCalendarSubscriptionApproval({ spaceId: "wieder-kal", spaceName: "Kal" });
   buehne(localWriteFailure(...CHILD_REPORT_STORAGE_KEYS) === "full", "the card stands before the remedy");
   quota = Infinity; // the guardians collected / space was made
-  const antwort = inbox.requestFskApproval(12);
+  const antwort = inbox.requestCalendarSubscriptionApproval({ spaceId: "wieder-kal", spaceName: "Kal" });
   ok(antwort === "stored", "6 with room again the same request is `stored`");
   ok(localWriteFailure(...CHILD_REPORT_STORAGE_KEYS) === null, "6 …and the card goes (its keys are taken again)");
 }

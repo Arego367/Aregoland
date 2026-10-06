@@ -418,8 +418,6 @@ export function relayKey(payload: Record<string, unknown>): string {
     // 1730o: one wish to create = one entry; two wishes are two groups.
     case "group_create_request":
       return `${t}:${String(payload.request_id ?? "")}`;
-    // `fsk_request` lands here on purpose: the child asks for ONE level at a
-    // time, and a new wish replaces the one it had before (a state).
     default:
       return t;
   }
@@ -462,17 +460,11 @@ export function relayObjectGone(payload: Record<string, unknown>): boolean {
       const wunsch = loadSpaceJoinWishes().find((w) => w.spaceId === spaceId);
       return wunsch?.withdrawn === true;
     }
-    // Die Bitte um eine Stufe. Erfüllt ist sie, wenn das Konto GENAU auf dieser
-    // Stufe steht — dann hat der Verwalter sie längst gesetzt, und die Bitte
-    // bittet um nichts mehr.
-    //
-    // `===` und nicht `>=`: eine Bitte um eine NIEDRIGERE Stufe wäre mit `>=`
-    // im selben Atemzug gegenstandslos, in dem sie entsteht, und verschwände
-    // sofort.
-    case "fsk_request": {
-      const stufe = typeof payload.level === "number" ? payload.level : null;
-      return stufe !== null && loadFskLevel() === stufe;
-    }
+    // 2990: Die Stufen-Bitte gibt es nicht mehr — 0 und 6 setzt der Verwalter,
+    // 12+ schaltet das Kind selbst frei. Eine noch wartende Bitte aus der Zeit
+    // davor bittet um nichts mehr und geht mit.
+    case "fsk_request":
+      return true;
     // 1730: The invitation into a group. It asks for nothing any more once this
     // device may take the group in without asking — the guardian already said
     // yes here (`isGroupAdmittedByGuardian`), or the child decides itself now

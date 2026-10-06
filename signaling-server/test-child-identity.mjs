@@ -703,3 +703,14 @@ export async function signChildExportQuery(requesterIdentity, childId) {
     timestamp,
   })}`;
 }
+
+// 2990: POST /fsk/self-set — das Konto setzt seine eigene Stufe. Signatur über
+// `<device_id>fsk_self_set<level><ts>`, die Stufe ist MITSIGNIERT.
+export async function signFskSelfSet(identity, level, { withKey = true } = {}) {
+  const timestamp = new Date().toISOString();
+  const data = identity.id + 'fsk_self_set' + level + timestamp;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
+  const body = { device_id: identity.id, fsk_level: level, signature: Buffer.from(sig).toString('base64'), timestamp };
+  if (withKey) body.public_key_jwk = identity.jwk;
+  return body;
+}

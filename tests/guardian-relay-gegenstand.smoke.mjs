@@ -14,12 +14,12 @@
 //     — als eigener Fall oder namentlich in der Begruendung, warum sie behalten
 //     wird. Eine neue Sorte, die niemand einordnet, macht diesen Lauf rot statt
 //     still im `default` zu verschwinden.
-//  2. **Die zwei echten Enden werden GEFAHREN**, am echten Flush: eine
-//     zurueckgezogene Haus-Bitte und eine erfuellte Stufen-Bitte verschwinden.
+//  2. **Die echten Enden werden GEFAHREN**, am echten Flush: eine
+//     zurueckgezogene Haus-Bitte verschwindet, und eine alte Stufen-Bitte (es
+//     gibt sie seit 2990 nicht mehr) geht mit.
 //  3. **Die Gegenproben, ohne die 2 nichts hiesse:** eine laufende Bitte bleibt,
 //     eine Bitte OHNE Wunsch-Eintrag bleibt (das ist auch der Fall „der Speicher
-//     hat den Wunsch nicht angenommen"), eine Bitte um eine NIEDRIGERE Stufe
-//     bleibt, und eine reine Meldung bleibt immer.
+//     hat den Wunsch nicht angenommen"), und eine reine Meldung bleibt immer.
 //  4. **Die Frist-Aussage selbst**: beide Bridge-Richtungen sagen `ends:
 //     "event"` und nennen das Ereignis — ein „keine Frist" ohne Grund waere
 //     keine Antwort (**P14**).
@@ -72,8 +72,8 @@ const wuensche = await import("../src/app/lib/space-join-guardian.ts");
   const inbox = readFileSync(resolve(LIB, "parent-inbox.ts"), "utf8");
   const sorten = new Set([...inbox.matchAll(/\bt:\s*"([a-z_]+)"/g)].map((m) => m[1]));
   warnPoint(sorten.size >= 6, `Vorbedingung: die Sorten sind gefunden (${[...sorten].sort().join(", ")})`);
-  warnPoint(sorten.has("space_join_request") && sorten.has("fsk_request"),
-     "Anker: die beiden mit echtem Ende sind darunter — sonst misst Teil 2 nichts");
+  warnPoint(sorten.has("space_join_request"),
+     "Anker: die Sorte mit echtem Ende ist darunter — sonst misst Teil 2 nichts");
 
   const quelle = readFileSync(resolve(LIB, "guardian-relay-outbox.ts"), "utf8");
   const ab = quelle.indexOf("export function relayObjectGone");
@@ -127,21 +127,12 @@ const wartet = (t) => relay.loadGuardianRelays().some((i) => i.payload?.t === t)
   localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: KIND, keyType: "jwk", guardians: [VERWALTER] }));
   localStorage.setItem("aregoland_fsk", JSON.stringify({ level: 6 }));
 
-  // a) Stufen-Bitte, die noch offen ist — bleibt.
+  // 2990: Die Stufen-Bitte gibt es nicht mehr (der Verwalter setzt nur 0/6,
+  // 12+ schaltet das Kind selbst frei). Eine, die von davor noch wartet, geht
+  // mit dem naechsten Lauf — sie bittet um nichts mehr.
   relay.enqueueGuardianRelay({ t: "fsk_request", level: 12 });
   await relay.flushGuardianRelayOutbox();
-  ok(wartet("fsk_request"), "eine offene Stufen-Bitte bleibt liegen");
-
-  // b) … die Stufe steht jetzt so da — die Bitte bittet um nichts mehr.
-  localStorage.setItem("aregoland_fsk", JSON.stringify({ level: 12 }));
-  await relay.flushGuardianRelayOutbox();
-  ok(!wartet("fsk_request"), "DIE ERFUELLTE STUFEN-BITTE GEHT MIT");
-
-  // c) Gegenprobe: eine Bitte um eine NIEDRIGERE Stufe bleibt. Mit `>=` statt
-  //    `===` waere sie in demselben Atemzug weg, in dem sie entsteht.
-  relay.enqueueGuardianRelay({ t: "fsk_request", level: 6 });
-  await relay.flushGuardianRelayOutbox();
-  ok(wartet("fsk_request"), "eine Bitte um eine NIEDRIGERE Stufe bleibt");
+  ok(!wartet("fsk_request"), "EINE ALTE STUFEN-BITTE GEHT MIT");
 }
 
 {

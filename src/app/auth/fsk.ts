@@ -6,16 +6,17 @@
  * Spaces, Kontakte, World) gesperrt.
  *
  * Hochstufung (Aufgabe 369, neu gefasst mit 1056b):
- *  - FSK 0 / 6 / 12: Der Verwalter wählt für sein Kind ({@link GUARDIAN_FSK_LEVELS},
- *    ausgelöst im FamilyTab). 0 → 6 ist ein kleiner, ungefährlicher Schritt; die
- *    12 ist der Ausgang aus seiner Zuständigkeit, kein Einstellwert (1714).
+ *  - FSK 0 / 6: Der Verwalter wählt für sein Kind ({@link GUARDIAN_FSK_LEVELS},
+ *    ausgelöst im FamilyTab). 0 → 6 ist ein kleiner, ungefährlicher Schritt.
+ *    12 und darüber schaltet das Kind selbst frei (2990).
  *  - FSK 16 / 18: setzen WIR, nach geprüftem Nachweis. Der Mensch zeigt ihn
  *    uns, er gibt ihn nicht ab — gespeichert wird nur die Stufe (S2, R6). Der
  *    Server trägt sie beim nächsten WS-Login des Kontos ein.
  *
  * SOLANGE ENTWICKLUNGSPHASE IST, WÄHLT JEDER SEINE STUFE SELBST (1714/1715) —
  * beim Anlegen und danach jederzeit, hoch wie runter. Ausnahme: ein Konto mit
- * Verwalter wählt nicht, bis Stufe 12. Hier stand bis 1714 das Gegenteil („KEIN
+ * Verwalter unter Stufe 12 wählt 0 und 6 nicht — die setzt der Verwalter; 12,
+ * 16 und 18 wählt es selbst, an der Stelle des EUDI-Nachweises (2990). Hier stand bis 1714 das Gegenteil („KEIN
  * Konto stuft sich selbst ein"); wer den Satz noch im Kopf hat, meldet etwas,
  * das jetzt gewollt ist.
  *
@@ -399,8 +400,8 @@ export function isStaleGuardianFsk(
  * Verwalter-FSK-Sperre ab FSK 12 (Aufgabe 694, Aras-Grundsatz). Die App schützt
  * Kinder, sie ist KEIN Kontroll-Werkzeug für Eltern: das (später EUDI-verbürgte)
  * Alter des Kindes bestimmt die FSK. Der Verwalter hält NUR den kleinen Bereich
- * 0 ↔ 6 (0 und 6 unterscheiden sich kaum) — die 12 aus {@link GUARDIAN_FSK_LEVELS}
- * ist der AUSGANG daraus und keine dritte Stufe unter seiner Aufsicht (1714w).
+ * 0 ↔ 6 (0 und 6 unterscheiden sich kaum, {@link GUARDIAN_FSK_LEVELS}); die 12
+ * schaltet das Kind selbst frei (2990).
  * Steht das Kind schon auf 12/16/18, ist jeder eingehende Auftrag ein
  * Downgrade-Versuch — er greift NIE mehr, weder
  * alt noch frisch. Härter als der reine Zeit-Vergleich {@link isStaleGuardianFsk}:
@@ -412,21 +413,16 @@ export function isGuardianFskLocked(current: FskStatus | null): boolean {
 }
 
 /**
- * 1714 — Was ein Verwalter für sein Kind setzen darf. Spiegel derselben Menge im
+ * Was ein Verwalter für sein Kind setzen darf. Spiegel derselben Menge im
  * Server (`/child-settings/update`, Kategorie `fsk`).
  *
- * **12 ist kein Einstellwert, sondern der Ausgang.** Aras, 06.09.2026:
- * „Verwalter bzw. ein Elternteil sollte nur FSK 0 oder 6 einstellen können, das
- * Kind soll dann selber alles weiter machen." Der Verwalter verwaltet 0 und 6;
- * seine Zustimmung zur Bitte des Kindes ist die Entlassung daraus — ab 12 greift
- * {@link isGuardianFskLocked} und das Kind wählt selbst (Auslegung des CEO,
- * 1714p, dort als seine gekennzeichnet).
- *
- * 16 und 18 stehen bewusst NICHT darin: ab 12 hat der Verwalter ohnehin nichts
- * mehr zu sagen, ein Auftrag auf 16 liefe also ins Leere — und einer, der ins
- * Leere läuft, sieht für den Verwalter aus wie einer, der greift.
+ * 2990 (Aras, 06.10.2026): „Verwalter kann nur FSK 0 oder 6 setzten. Für FSK 12
+ * ist dann EUDI nötig und das kann Kind selber machen." Die 12, die seit 1714
+ * als „Ausgang" darin stand, ist wieder draußen. 12, 16 und 18 setzt das Kind
+ * selbst (`POST /fsk/self-set`, der Platz des EUDI-Nachweises); ein Kind, das
+ * sein Verwalter vorher auf 12 gesetzt hat, behält sie.
  */
-export const GUARDIAN_FSK_LEVELS = [0, 6, 12] as const;
+export const GUARDIAN_FSK_LEVELS = [0, 6] as const;
 export type GuardianFskLevel = (typeof GUARDIAN_FSK_LEVELS)[number];
 
 /**
@@ -439,10 +435,6 @@ export type GuardianFskLevel = (typeof GUARDIAN_FSK_LEVELS)[number];
 export function applyGuardianFsk(level: GuardianFskLevel): FskStatus {
   const current = loadFsk();
   const next: FskStatus = {
-    // Aus `level === 6` wurde `level > 0` (1714): mit der 12 in der Menge wäre
-    // die alte Form still falsch geworden — ein auf 12 gesetztes Kind stünde als
-    // UNbestätigt da und liefe damit gegen die harte Mauer, obwohl sein
-    // Verwalter es gerade freigegeben hat.
     verified: level > 0,
     verifiedAt: level > 0 ? (current?.verifiedAt ?? new Date().toISOString()) : null,
     method: level > 0 ? "parent" : null,

@@ -482,21 +482,17 @@ test('Verwalter-Zweige durch ws.onmessage -> Riegel -> Zweig', async ({ browser,
   // ── H  Der AL-ID-Wechsel des Kindes erreicht den Verwalter.
   //    Zuletzt, weil er beim Kind Stufe 12 braucht -- und ab 12 aendert nur noch
   //    das Kind selbst sein Profil (987), was Zweig B oben ausschliessen wuerde.
-  // Die Stufe setzt der VERWALTER, nicht das Kind: ein Konto mit Verwalter
-  // waehlt bis 12 nicht selbst (P1, und der Server sagt es genauso --
-  // /fsk/self-set antwortet `guardian_sets_fsk`). Gefahren wird darum der echte
-  // Verwalter-Weg, dieselbe Funktion, die der Familien-Reiter ruft.
-  const fskSend = await guardian.page.evaluate(async (arg) => {
-    const { sendGuardianSettingToChildDevices } = await import('/src/app/lib/guardian-settings-send.ts');
+  // 2990: Die 12 setzt das KIND selbst — der Verwalter setzt nur 0 oder 6, und
+  // ab 12 schaltet ein betreutes Kind selbst frei (der Platz des EUDI-
+  // Nachweises). Gefahren wird darum der echte Weg der Stufen-Wahl, dieselbe
+  // Funktion, die FskLevelChoice ruft.
+  const fskSet = await child.page.evaluate(async () => {
+    const { setOwnFskLevel } = await import('/src/app/lib/fsk-actions.ts');
     const { loadIdentity } = await import('/src/app/auth/identity.ts');
-    const ts = new Date().toISOString();
-    const res = await sendGuardianSettingToChildDevices(
-      loadIdentity()!, [arg.childId], 'fsk', 'update', JSON.stringify({ level: 12, ts }), { fsk_level: 12 }, ts,
-    );
-    return res;
-  }, { childId: child.deviceId });
-  check('H-1 the guardian set the child to level 12 on the real path',
-    (fskSend as any)?.delivered === 1, JSON.stringify(fskSend));
+    return setOwnFskLevel(loadIdentity()!, 12);
+  });
+  check('H-1 the child unlocked level 12 itself on the real path',
+    (fskSet as any)?.ok === true, JSON.stringify(fskSet));
   await sleep(1500);
   await reconnect(child);
   // Die AL-ID entsteht nicht beim Anmelden, sondern beim Nachfragen mit

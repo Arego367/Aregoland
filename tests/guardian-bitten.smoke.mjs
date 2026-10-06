@@ -4,18 +4,19 @@
 // THE ASSURANCES:
 //
 //  1. **Asking leaves a record at the entry it went out as** — calendar,
-//     contact, level — so the place can stand again after a reload (**P16**).
+//     contact — so the place can stand again after a reload (**P16**). (The
+//     level Bitte was the third until 2990; an old record of it is not read.)
 //  2. **The fold.** Clock while the entry waits with no guardian device having
 //     acknowledged it; Haken once one has — and it STAYS a Haken after the queue
 //     dropped the entry (every device acknowledged). Reached never turns back.
 //  3. **No sign is a state.** An entry gone from the queue without a receipt
 //     having reached the record gives no sign at all — never a clock, never an X.
-//  4. **A new Bitte starts over**: asking for another level replaces the old
-//     one, and a late receipt for the replaced entry changes nothing.
+//  4. **A new Bitte starts over**: asking for the same space again replaces the
+//     old one, and a late receipt for the replaced entry changes nothing.
 //  5. **Withdrawing ends the asking**: the queue drops the entry at its next
 //     pass, and the record goes with it. A missing record is NOT withdrawn.
-//  6. **Answered goes**: the subscription, the contact, the level — the thing
-//     itself takes the Bitte's place.
+//  6. **Answered goes**: the subscription, the contact — the thing itself takes
+//     the Bitte's place.
 //
 // Runs as:  npx tsx tests/guardian-bitten.smoke.mjs
 import { webcrypto } from "node:crypto";
@@ -69,45 +70,56 @@ const dropFromQueue = (relayId) => {
 };
 
 // ── 1/2/3) record and fold ────────────────────────────────────────────────
+const HAUS = { id: "haus-1", name: "Turnverein" };
 {
   reset();
-  state.askGuardiansForLevel(12);
-  const [lvl] = open("level");
-  ok(lvl && lvl.bitte.level === 12 && lvl.bitte.relayId, "1 the level Bitte is recorded at its relay entry");
-  ok(lvl?.sign === "in-delivery", "2 clock while no guardian device has it");
+  state.askGuardiansForCalendar(HAUS);
+  const [cal] = open("calendar");
+  ok(cal && cal.bitte.spaceId === "haus-1" && cal.bitte.relayId, "1 the calendar Bitte is recorded at its relay entry");
+  ok(cal?.sign === "in-delivery", "2 clock while no guardian device has it");
 
-  acknowledge(lvl.bitte.relayId);
-  ok(open("level")[0]?.sign === "delivered", "2 Haken once one guardian device has it (read off the queue)");
+  acknowledge(cal.bitte.relayId);
+  ok(open("calendar")[0]?.sign === "delivered", "2 Haken once one guardian device has it (read off the queue)");
 
-  bitten.noteGuardianBitteReached(lvl.bitte.relayId);
-  dropFromQueue(lvl.bitte.relayId);
-  ok(open("level")[0]?.sign === "delivered",
+  bitten.noteGuardianBitteReached(cal.bitte.relayId);
+  dropFromQueue(cal.bitte.relayId);
+  ok(open("calendar")[0]?.sign === "delivered",
      "2 REACHED NEVER TURNS BACK — the queue dropped the entry, the Haken stays");
 }
 
 {
   reset();
-  state.askGuardiansForLevel(12);
-  const [lvl] = open("level");
-  dropFromQueue(lvl.bitte.relayId);
-  const after = open("level");
+  state.askGuardiansForCalendar(HAUS);
+  const [cal] = open("calendar");
+  dropFromQueue(cal.bitte.relayId);
+  const after = open("calendar");
   ok(after.length === 1 && after[0].sign === null,
      "3 gone without a receipt — the Bitte stands, without a sign");
+}
+
+{
+  // 2990: the level Bitte is gone. A record of it written before is not read.
+  reset();
+  localStorage.setItem("aregoland_child_guardian_bitten",
+    JSON.stringify([{ kind: "level", level: 12, relayId: "alt", askedAt: 1 }]));
+  ok(bitten.loadGuardianBitten().length === 0, "1 an old level record is not read any more");
 }
 
 // ── 4) a new Bitte starts over ────────────────────────────────────────────
 {
   reset();
-  state.askGuardiansForLevel(12);
-  const first = open("level")[0].bitte.relayId;
+  state.askGuardiansForCalendar(HAUS);
+  const first = open("calendar")[0].bitte.relayId;
   bitten.noteGuardianBitteReached(first);
-  ok(open("level")[0].sign === "delivered", "4 precondition: the first one has its Haken");
-  state.askGuardiansForLevel(16);
-  const now = open("level");
-  ok(now.length === 1 && now[0].bitte.level === 16, "4 exactly one level Bitte stands, the newest");
+  ok(open("calendar")[0].sign === "delivered", "4 precondition: the first one has its Haken");
+  // Asked again: a new queue entry, so the Bitte starts over at the clock.
+  dropFromQueue(first);
+  state.askGuardiansForCalendar(HAUS);
+  const now = open("calendar");
+  ok(now.length === 1 && now[0].bitte.relayId !== first, "4 exactly one Bitte for the space stands, the newest");
   ok(now[0].sign === "in-delivery", "4 the new one starts at the clock");
   bitten.noteGuardianBitteReached(first);
-  ok(open("level")[0].sign === "in-delivery", "4 a late receipt for the replaced entry changes nothing");
+  ok(open("calendar")[0].sign === "in-delivery", "4 a late receipt for the replaced entry changes nothing");
 }
 
 // ── 5) withdrawing ────────────────────────────────────────────────────────
@@ -139,11 +151,8 @@ const dropFromQueue = (relayId) => {
 {
   reset();
   state.askGuardiansForContact({ fromDeviceId: "0f0f0f0f0f0f0f0f0f0f0f0f", fromDisplayName: "Lea" });
-  state.askGuardiansForLevel(12);
   localStorage.setItem("aregoland_guardian_approved", JSON.stringify(["0f0f0f0f0f0f0f0f0f0f0f0f"]));
-  localStorage.setItem("aregoland_fsk", JSON.stringify({ level: 12 }));
   ok(open("contact").length === 0, "6 an approved contact takes the Bitte's place");
-  ok(open("level").length === 0, "6 a level that is set takes the Bitte's place");
 }
 
 // ── 7) what a scanned QR may put into the record (2786e) ───────────────────

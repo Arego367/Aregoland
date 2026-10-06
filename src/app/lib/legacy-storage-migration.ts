@@ -6,7 +6,7 @@
  * existieren die alten Keys nicht mehr.
  */
 
-import { writeLocal, movedLocalKey } from "@/app/lib/local-store";
+import { writeLocal, movedLocalKey, dropLocal } from "@/app/lib/local-store";
 import { IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
 (function migrateLegacyStorageKeys() {
   try {
@@ -76,4 +76,17 @@ import { IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
   try {
     localStorage.removeItem('aregoland_official_tiles');
   } catch { /* ignore */ }
+})();
+
+/**
+ * 2990: Die Stufen-Bitte des Kindes ist entfallen — der Verwalter setzt nur 0
+ * oder 6, ab 12 schaltet das Kind selbst frei. Der Eingang dafür auf dem
+ * Verwalter-Gerät (`aregoland_parent_fsk_inbox`) hat weder Schreiber noch Leser
+ * mehr; eine dort noch liegende Bitte wird hier einmalig weggeräumt — durch
+ * die Speicher-Tür (`dropLocal`), denn ein vom Speicher abgewiesener Wert liegt
+ * auf dem Brett, das ein rohes `removeItem` nicht sieht (2912x).
+ * Idempotent — beim zweiten Lauf ist nichts mehr zu tun.
+ */
+(function dropParentFskInbox() {
+  dropLocal('aregoland_parent_fsk_inbox');
 })();

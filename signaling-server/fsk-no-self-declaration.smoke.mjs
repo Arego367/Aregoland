@@ -19,8 +19,8 @@
 //      und zwar BEVOR die Eigentümer-Signatur geprüft war. Wer eine fremde
 //      Aregoland-ID kannte, hob jedes Konto ohne Schlüssel auf FSK 18 — bei
 //      einem Kind riss das zusätzlich die serverseitige Kind-Erkennung auf.
-//   3. Der Verwalter-Weg funktioniert weiter (0, 6 und seit 1714 auch 12 — der
-//      Ausgang aus seiner Zuständigkeit) und bleibt bei 16/18 dicht.
+//   3. Der Verwalter-Weg funktioniert weiter (0 und 6) und bleibt bei 12/16/18
+//      dicht (2990). 12+ schaltet das betreute Kind selbst frei.
 //   4. Die Hand-Freischaltung (AREGOLAND_ACCOUNT_FSK) setzt die Stufe, und bei
 //      18 löst sie die Verwalter-Aufsicht wie früher automatisch (555c).
 //      1353c: Umgekehrt kommt ein Konto, das schon auf 18 steht, gar nicht mehr
@@ -37,7 +37,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import {
-  makeChildIdentity, signChildLink, signWhoamiQuery, signGuardianSettingUpdate, online, signWsAuth,
+  makeChildIdentity, signChildLink, signWhoamiQuery, signGuardianSettingUpdate, online, signWsAuth, signFskSelfSet,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -162,36 +162,32 @@ try {
   // (erwachsen steht in der Freischalt-Liste — der Login setzt darum gleich 18,
   //  das ist Schritt 4. Für den Selbst-Test nimmt Schritt 2 das Kind.)
 
-  // 3) Der Verwalter-Weg bleibt: 0 → 6 geht, und seit 1714 auch 6 → 12.
+  // 3) Der Verwalter-Weg bleibt: 0 → 6 geht — und nur 0 oder 6.
   //
-  // **Bis 1714 stand hier das Gegenteil** („12 wird abgelehnt, nur EUDI/Hand"),
-  // und die Zeile ist bewusst umgestellt statt gestrichen: die Menge des
-  // Verwalters wächst um GENAU einen Wert, {0,6} → {0,6,12}. Die 12 ist dabei
-  // kein Einstellwert, sondern der Ausgang aus seiner Zuständigkeit — ab dort
-  // greift `isChildSelfDetermined` und das Kind entscheidet selbst (Aras,
-  // 06.09.2026: „das Kind soll dann selber alles weiter machen").
-  //
-  // 16 und 18 bleiben dicht, und DAS ist die Zusicherung, die diese Stelle
-  // heute trägt: die obere Hälfte darf der Verwalter weiterhin nicht vergeben.
-  // Ohne die zweite Hälfte hätte das Öffnen der 12 hier nur eine Prüfung
-  // weggenommen statt eine verschoben.
+  // 2990 (Aras, 06.10.2026): „Verwalter kann nur FSK 0 oder 6 setzten. Für FSK
+  // 12 ist dann EUDI nötig und das kann Kind selber machen." Die 12, die hier
+  // seit 1714 als „Ausgang" des Verwalters stand, ist wieder dicht; 12+
+  // schaltet das Kind selbst frei (`/fsk/self-set`, der Platz des EUDI-
+  // Nachweises). Die Zusicherung dieser Stelle: die obere Hälfte ab 12 darf der
+  // Verwalter nicht vergeben.
   const auf6 = await post('/child-settings/update',
     await signGuardianSettingUpdate(verwalter, kind.id, 'fsk', { fsk_level: 6 }));
   assertEq(auf6.status, 200, '3 Verwalter setzt FSK 6');
   assertEq((await whoami(kind.id, kind)).json?.fsk_stufe, 6, '3 Kind steht auf 6');
 
   // JE EIN EIGENES KIND je Zusicherung — `kind` bleibt darum auf 6 stehen.
-  // Sonst stürbe ein Mutant am falschen Riegel: wer den Ausgang auf 12 genommen
-  // hat, prallt danach an `isChildSelfDetermined` ab, und die Ablehnung von 16
-  // bewiese nur noch, dass dieses Kind selbstbestimmt ist — nicht, dass die
-  // obere Hälfte für den Verwalter zu ist. (Schritt 5 unten braucht `kind`
-  // zusätzlich unter 12, aus genau demselben Grund.)
+  // Sonst stürbe ein Mutant am falschen Riegel: ein Kind auf 12 prallt an
+  // `isChildSelfDetermined` ab, und die Ablehnung bewiese nur noch, dass dieses
+  // Kind selbstbestimmt ist — nicht, dass die obere Hälfte für den Verwalter zu
+  // ist. (Schritt 5 unten braucht `kind` zusätzlich unter 12, aus genau
+  // demselben Grund.)
+  //
+  // Das betreute Kind schaltet 12 selbst frei — ab da ist der Verwalter draußen.
   const kindAusgang = await makeChildIdentity();
   sockets.push(await online(TEST_PORT, kindAusgang));
   await post('/child-link', await signChildLink(kindAusgang, verwalter));
-  const auf12 = await post('/child-settings/update',
-    await signGuardianSettingUpdate(verwalter, kindAusgang.id, 'fsk', { fsk_level: 12 }));
-  assertEq(auf12.status, 200, '3 Verwalter setzt FSK 12 (der Ausgang, seit 1714)');
+  const selbst12 = await post('/fsk/self-set', await signFskSelfSet(kindAusgang, 12));
+  assertEq(selbst12.status, 200, '3 das betreute Kind schaltet 12 selbst frei');
   assertEq((await whoami(kindAusgang.id, kindAusgang)).json?.fsk_stufe, 12, '3 Kind steht auf 12');
 
   // Ab 12 ist der Verwalter draußen — jeder weitere Auftrag prallt ab, und zwar
@@ -205,7 +201,7 @@ try {
   const kindHoch = await makeChildIdentity();
   sockets.push(await online(TEST_PORT, kindHoch));
   await post('/child-link', await signChildLink(kindHoch, verwalter));
-  for (const hoch of [16, 18]) {
+  for (const hoch of [12, 16, 18]) {
     const zuHoch = await post('/child-settings/update',
       await signGuardianSettingUpdate(verwalter, kindHoch.id, 'fsk', { fsk_level: hoch }));
     assertEq(zuHoch.status, 400, `3 Verwalter darf FSK ${hoch} nicht setzen`);
