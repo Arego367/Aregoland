@@ -699,11 +699,11 @@ export function mayDeviceWriteIndexRecord(args: {
     && (space.rooms ?? []).some((r) => r.cloudFolderId === args.record.id);
   const local = readSpaceRecord(args.kind, args.record.id);
   if (!isRoomFolder && (!local || local.spaceId !== args.spaceId)) {
-    // A writer's new folder or file in the room-less area names him as its
-    // creator — otherwise he could file it under someone else (and "delete own"
-    // means nothing). An archived version keeps its content's original author.
-    if (role === 'writer' && !targetArea.roomId && (args.kind === 'folder' || args.kind === 'file')
-      && !isOwnEntry(space, signer, incomingOwner)) return 'deny';
+    // Not here yet: no creator rule. The proof names the LAST writer, not the
+    // creator — a file W1 made and W2 renamed reaches a new member or device
+    // with W2's proof and W1 as creator; refusing it would hide the file there
+    // for good (2949ag). The creator and trash rules below hold for records
+    // already here.
     return 'allow';
   }
   const currentArea = resolveRoomForIndexRecord(args.spaceId, args.kind, args.record.id);

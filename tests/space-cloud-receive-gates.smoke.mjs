@@ -228,7 +228,8 @@ console.log('\n── 2949r: role matrix of the room-less area ──');
   const del = (recordId, signer, kind = 'file') => mayDeviceDeleteIndexRecord({ spaceId: SPACE, kind, recordId, claimedRoomId: null, signerDeviceId: signer, at: now, now });
   ok(write(file('g1', MEMBER), MEMBER) === 'deny', 'a guest cannot add a file to a room-less folder');
   ok(write(file('w1', WRITER), WRITER) === 'allow', 'a writer adds his own file');
-  ok(write(file('w2', ADMIN), WRITER) === 'deny', 'a writer cannot file a new entry under somebody else');
+  ok(write(file('w2', ADMIN), WRITER) === 'allow',
+    '2949ag: a record new here signed by a later writer (W1 created, W2 renamed) reaches a fresh receiver');
   internalSaveSpaceRecord('file', file('adminFile', ADMIN));
   internalSaveSpaceRecord('file', file('writerFile', WRITER));
   ok(write({ ...file('adminFile', ADMIN), name: 'renamed', updatedAt: new Date(now).toISOString() }, WRITER) === 'allow',
