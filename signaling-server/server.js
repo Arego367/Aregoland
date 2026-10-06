@@ -14261,6 +14261,19 @@ function isDeviceEudiVerified(deviceId) {
   return true;
 }
 
+/**
+ * 2941bx: may this device lock another device of its account from afar
+ * (/identity/revoke, /identity/suspend)? Only an EUDI-verified device, and never
+ * a storage device (Nest): a freshly added, unconfirmed device or a Nest must
+ * not be able to throw the person's other devices out. Returns the refusal
+ * code, or null when allowed. The same-account check stays at the route.
+ */
+function remoteLockIssuerRefusal(issuerDeviceId) {
+  if (isStorageDeviceId(issuerDeviceId)) return 'issuer_is_storage_device';
+  if (!isDeviceEudiVerified(issuerDeviceId)) return 'device_not_verified';
+  return null;
+}
+
 function touchIdentityLastSeen(eudiHash, deviceId) {
   if (!db || !eudiHash || !deviceId) return;
   db.run(
@@ -27805,6 +27818,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_same_account' }));
         return;
       }
+      const revokeRefusal = remoteLockIssuerRefusal(issuer_device_id);
+      if (revokeRefusal) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: revokeRefusal }));
+        return;
+      }
       db.run(
         `INSERT INTO device_revocation (target_device_id, issuer_device_id, action, issued_at, signature, created_at)
          VALUES (?, ?, ?, ?, ?, ?)
@@ -27991,6 +28010,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       if (!suspendIssuerEudi || !suspendTargetEudi || suspendIssuerEudi !== suspendTargetEudi) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_same_account' }));
+        return;
+      }
+      const suspendRefusal = remoteLockIssuerRefusal(issuer_device_id);
+      if (suspendRefusal) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: suspendRefusal }));
         return;
       }
       db.run(

@@ -175,6 +175,19 @@ try {
   assertEq(r5.status, 403, '5 Status');
   assertEq(r5.json?.error, 'not_same_account', '5 Fehler');
 
+  // 2941bx: only an EUDI-verified, non-storage device of the account may lock
+  // another one from afar. B was linked after the founder and is unconfirmed.
+  console.log('--- 5b) ein unbestätigtes Gerät kann nicht widerrufen ---');
+  const r5b = await post('/identity/revoke', await signRevoke(B, A.id));
+  assertEq(r5b.status, 403, '5b Status');
+  assertEq(r5b.json?.error, 'device_not_verified', '5b Fehler');
+  console.log('--- 5c) ein Nest kann nicht widerrufen ---');
+  const N = await makeIdentity();
+  assertEq((await post('/identity/link', await signIdentityLink(N, HASH, { device_name: 'Nest', role: 'storage' }))).status, 200, 'setup: Nest verknüpft');
+  const r5c = await post('/identity/revoke', await signRevoke(N, B.id));
+  assertEq(r5c.status, 403, '5c Status');
+  assertEq(r5c.json?.error, 'issuer_is_storage_device', '5c Fehler');
+
   console.log('--- 6) 2941e: nur B selbst liest den Briefkasten ---');
   const r6 = await post('/identity/revocation-check', { device_id: B.id });
   assertEq(r6.status, 401, '6 ohne Nachweis');
