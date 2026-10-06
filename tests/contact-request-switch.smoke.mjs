@@ -114,6 +114,30 @@ const selbst = (level) => ({ level, verified: level > 0, verifiedAt: null, metho
   ok(strangerCallsAllowed() === true, 'C2 EUDI-16 + Anfragen erlaubt: der Fremd-Anruf ist freigeschaltet (Gegenprobe)');
 }
 
+// ── D. Der Kinder-Reset nimmt einem Kind unter 12 nicht den Verwalter-Weg ──────
+// „Auf sichere Einstellungen zurücksetzen" stellte die Anfrage-Sperre für jedes
+// Kind-Konto auf AUS. Unter 12 gehen Anfragen an den Verwalter — die Sperre ließ
+// den Server jede davon abweisen, und das Kind kam nicht zurück (Schalter dort
+// verborgen). Ab 12 bleibt der Reset, wie er war.
+{
+  const posts = [];
+  globalThis.window ??= globalThis;
+  globalThis.dispatchEvent ??= () => true;
+  globalThis.fetch = async (url) => { posts.push(String(url)); return { ok: true, status: 200, json: async () => ({}) }; };
+  const { resetToSafeChildDefaults } = await import('../src/app/lib/child-safe-defaults.ts');
+
+  welt({ policy: 'allow', fsk: { level: 6, verified: true, verifiedAt: null, method: 'parent' } });
+  posts.length = 0;
+  await resetToSafeChildDefaults();
+  ok(loadContactRequestPolicy() === 'allow', 'D1 Reset bei Stufe 6: die Anfrage-Sperre bleibt AN (der Verwalter-Weg bleibt offen)');
+  ok(!posts.some((u) => u.includes('/contact-request-policy')), 'D2 Reset bei Stufe 6: nichts geht an den Server-Schalter');
+
+  welt({ policy: 'allow', fsk: selbst(12) });
+  posts.length = 0;
+  await resetToSafeChildDefaults();
+  ok(loadContactRequestPolicy() === 'block', 'D3 Reset ab 12: Anfragen von Nicht-Kontakten sind aus (wie bisher)');
+}
+
 if (failed) {
   console.error(`\n${failed} Prüfung(en) rot`);
   process.exit(1);

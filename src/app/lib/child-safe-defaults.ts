@@ -22,7 +22,7 @@
  */
 
 import { loadIdentity } from "@/app/auth/identity";
-import { isChildAccount } from "@/app/lib/child-lock";
+import { isChildAccount, loadFskLevel, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 import { setContactRequestPolicy } from "@/app/lib/contact-request-policy";
 import { setUnknownPolicy } from "@/app/lib/menschen-unknown";
 import { saveNotifContentSettings, type NotifContentSettings } from "@/app/lib/notif-content";
@@ -102,12 +102,18 @@ export async function resetToSafeChildDefaults(): Promise<SafeDefaultsResult> {
   // 4) Keine Pakete von Unbekannten (clientseitiger P2P-Drop).
   setUnknownPolicy("block");
 
-  // 5) Keine Kontakt-Anfragen von Unbekannten (server-seitig, signiert).
-  try {
-    const ok = await setContactRequestPolicy("block", identity);
-    if (!ok) serverSynced = false;
-  } catch {
-    serverSynced = false;
+  // 5) Keine Kontakt-Anfragen von Unbekannten (server-seitig, signiert) — only
+  // from 12, where the child decides its own contacts. Below 12 a stranger's
+  // request goes to the guardian; blocking it here would make the server refuse
+  // every request (`requests_disabled`) before the guardian ever sees one, and
+  // the child could not undo it (the switch is hidden and locked below 12).
+  if (loadFskLevel() >= SELF_DETERMINATION_FSK) {
+    try {
+      const ok = await setContactRequestPolicy("block", identity);
+      if (!ok) serverSynced = false;
+    } catch {
+      serverSynced = false;
+    }
   }
 
   return { serverSynced };

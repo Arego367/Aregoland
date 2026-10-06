@@ -4205,7 +4205,9 @@ fi
   #   the wording is the claim — src/app/lib/directory.ts: inserted before line 26
   #   `function _bypass() { localStorage.setItem("aregoland_discoverable", "1");
   #   }` (a write past the storage door) -> RED `1 Aufruf(e) von .setItem
-  #   ausserhalb der Speicher-Tuer`.
+  #   ausserhalb der Speicher-Tuer`. (directory.ts is gone since the people
+  #   directory was removed; to repeat, insert the same bypass into any module
+  #   under src/app/lib/ with a key of your own.)
   # ^ tests/local-key-reach.smoke.mjs
   # KREIS — voller Browser-Speicher bei Momenten (1381). `writeMoments` schluckte
   # einen Quota-Fehler still (`catch { /* Quota */ }`) und jeder Aufrufer lief
