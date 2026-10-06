@@ -9,8 +9,8 @@
  */
 
 import {
-  readWishRecords, readWishRules,
-  type WishDecision, type WishReport,
+  activeWishLock, readWishRecords, readWishRules,
+  type WishDecision, type WishLock, type WishReport,
 } from "@/app/lib/space-wishes";
 import { banSuggested, lockDaysFor, pointsFor, type WishOffence } from "@/app/lib/space-wishes-rules";
 
@@ -98,4 +98,35 @@ export function wishReportQueue(spaceId: string): WishReportGroup[] {
     });
   }
   return out.sort((a, b) => Number(b.open) - Number(a.open) || a.firstAt.localeCompare(b.firstAt));
+}
+
+export interface WishSanctionPerson {
+  personId: string;
+  points: number;
+  entries: WishPointEntry[];
+  /** The running lock's end, or null. */
+  lockedUntil: string | null;
+}
+
+/**
+ * The „Sperren" view: everyone with counting points or a running lock, the
+ * locked first, then by points.
+ */
+export function wishSanctionPeople(spaceId: string, now = Date.now()): WishSanctionPerson[] {
+  const ids = new Set<string>();
+  for (const d of readWishRecords<WishDecision>("decision", spaceId)) ids.add(d.personId);
+  for (const l of readWishRecords<WishLock>("lock", spaceId)) ids.add(l.personId);
+  const out: WishSanctionPerson[] = [];
+  for (const personId of ids) {
+    const { total, entries } = personWishPoints(spaceId, personId, now);
+    const lock = activeWishLock(spaceId, personId, now);
+    if (total === 0 && !lock) continue;
+    out.push({ personId, points: total, entries, lockedUntil: lock?.until ?? null });
+  }
+  return out.sort((a, b) => Number(!!b.lockedUntil) - Number(!!a.lockedUntil) || b.points - a.points);
+}
+
+/** The lock days the house's ladder suggests for a person now (at least 1, for a lock given by hand). */
+export function suggestedLockDays(spaceId: string, personId: string, now = Date.now()): number {
+  return Math.max(1, lockDaysFor(personWishPoints(spaceId, personId, now).total, readWishRules(spaceId)));
 }

@@ -87,3 +87,65 @@ test('a running lock stands where writing is', async ({ page }) => {
   await expect(h.getByRole('button', { name: /^Ja/ })).toHaveCount(0);
   await expect(h.getByText(/Ja 2 · Nein 0/).first()).toBeVisible();
 });
+
+/**
+ * The moderator's side (sheet In-Bau/Wuensche-Hausbesitzer-2702.html): the tab
+ * bar, counts instead of vote buttons in the list, „Antwort ändern“, „Auswählen“
+ * for several sub-points, hiding with a reason and showing again, the report
+ * with its preview and „Verstoß“, and the person under „Sperren“.
+ */
+test('moderator: answer, choose, hide, decide, lock', async ({ page }) => {
+  await mount(page, { founder: true });
+  const h = host(page);
+  await expect(h.getByRole('tab', { name: 'Wünsche' })).toBeVisible();
+  await expect(h.getByRole('tab', { name: 'Meldungen 1' })).toBeVisible();
+  await expect(h.getByRole('button', { name: /^Ja/ })).toHaveCount(0);
+  await expect(h.getByText('gemeldet')).toHaveCount(0);
+
+  await h.getByText('Zweites Training am Donnerstag für die U12').click();
+  await h.getByRole('button', { name: 'Antwort ändern' }).click();
+  const answer = page.getByRole('dialog', { name: 'Antworten' });
+  await expect(answer.getByLabel('Begründung')).toHaveValue('Ab November, die Halle ist frei.');
+  await expect(answer.getByText(/Geht an 2 Personen/)).toBeVisible();
+  await answer.getByLabel('Begründung').fill('');
+  await expect(answer.getByRole('button', { name: 'Antwort senden' })).toBeDisabled();
+  await answer.getByRole('radio', { name: 'Gebaut' }).click();
+  await answer.getByLabel('Begründung').fill('Läuft seit heute.');
+  await answer.getByRole('button', { name: 'Antwort senden' }).click();
+  await expect(h.getByRole('region', { name: 'Unsere Antwort' })).toContainText('Läuft seit heute.');
+
+  await h.getByRole('button', { name: 'Auswählen' }).click();
+  await h.getByText('Von 17 bis 18:30 Uhr').click();
+  await h.getByRole('button', { name: '1 gewählt → Antworten' }).click();
+  const many = page.getByRole('dialog', { name: 'Antworten' });
+  await many.getByRole('radio', { name: 'Angenommen' }).click();
+  await many.getByLabel('Begründung').fill('Erst diese Zeit.');
+  await many.getByRole('button', { name: 'Antwort senden' }).click();
+  await expect(h.getByText('Erst diese Zeit.')).toBeVisible();
+
+  await h.getByRole('button', { name: 'Mehr zu „Halle ist donnerstags frei.“' }).click();
+  await page.getByRole('menuitem', { name: 'Ausblenden' }).click();
+  const hide = page.getByRole('dialog', { name: 'Ausblenden' });
+  await hide.getByRole('radio', { name: 'Spam' }).click();
+  await hide.getByRole('button', { name: 'Ausblenden' }).click();
+  await expect(h.getByText('Ausgeblendet — Spam')).toBeVisible();
+  await h.getByRole('button', { name: 'Mehr zu „Ihr Spinner“' }).click();
+  await page.getByRole('menuitem', { name: 'Wieder zeigen' }).click();
+  await expect(h.getByText('Ausgeblendet — Beleidigung')).toHaveCount(0);
+
+  await h.getByRole('tab', { name: 'Meldungen 1' }).click();
+  await h.getByText('Du Idiot').click();
+  await expect(h.getByText('Gemeldet von: Anna')).toBeVisible();
+  await expect(h.getByText(/Bei „Verstoß“: \+2 → dann 2 Punkte → Sperre 1 Tag bis/)).toBeVisible();
+  await h.getByRole('button', { name: 'Verstoß: Beleidigung +2' }).click();
+  await expect(h.getByText(/· entschieden/)).toBeVisible();
+
+  await h.getByRole('tab', { name: 'Sperren' }).click();
+  const ben = h.getByRole('region', { name: 'Ben' });
+  await expect(ben).toContainText('2 Punkte');
+  await expect(ben.getByText(/Gesperrt bis/)).toBeVisible();
+  await ben.getByRole('button', { name: 'Sperre aufheben' }).click();
+  await expect(ben.getByRole('button', { name: 'Sperre geben' })).toBeVisible();
+  await ben.getByRole('button', { name: 'Zurücknehmen' }).click();
+  await expect(h.getByText('Niemand hat Punkte oder eine Sperre.')).toBeVisible();
+});

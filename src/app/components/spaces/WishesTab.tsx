@@ -17,7 +17,7 @@
  * this component stores nothing.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, MoreVertical, Plus, X } from "lucide-react";
+import { ArrowLeft, Flag, MoreVertical, Plus, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Badge from "@/app/components/Badge";
 import Button from "@/app/components/Button";
@@ -27,6 +27,10 @@ import NoticeBox from "@/app/components/NoticeBox";
 import SelectField from "@/app/components/SelectField";
 import TextField from "@/app/components/TextField";
 import Toggle from "@/app/components/Toggle";
+import Tabs from "@/app/components/Tabs";
+import MultiSelect from "@/app/components/MultiSelect";
+import { AnswerSheet, HideSheet, LocksView, ReportsView, type AnswerTarget, type HideTarget } from "@/app/components/spaces/WishesModeration";
+import { wishReportQueue } from "@/app/lib/space-wishes-moderation";
 import AppMenu from "@/app/components/AppMenu";
 import { AdaptiveSheet, DialogClose, DialogTitle } from "@/app/components/ui/AppDialog";
 import YesNoPair from "@/app/components/spaces/YesNoPair";
@@ -37,7 +41,7 @@ import type { UserIdentity } from "@/app/auth/identity";
 import {
   WISH_COMMENT_MAX, WISH_POINT_MAX, WISH_TEXT_MAX,
   addWishComment, addWishPoint, castWishVote, ownWishLockNotice, postWish, readWishRules,
-  reportWishItem, requestSpaceWishes, wishMemberIdOf,
+  mayModerateWishes, reportWishItem, requestSpaceWishes, setWishHidden, wishMemberIdOf,
   type WishVote, type WishWriteResult,
 } from "@/app/lib/space-wishes";
 import {
@@ -67,6 +71,11 @@ export default function WishesTab({ space, identity, openWishId, onOpenWishConsu
   const [openId, setOpenId] = useState<string | null>(null);
   const [composeOpen, setComposeOpen] = useState(false);
   const [status, setStatus] = useState("");
+  // Moderators (founder, „Wünsche moderieren“): the tab bar and the sheets.
+  const moderator = !!identity?.deviceId && mayModerateWishes(space, identity.deviceId);
+  const [modTab, setModTab] = useState<"wishes" | "reports" | "locks">("wishes");
+  const [answerTarget, setAnswerTarget] = useState<AnswerTarget | null>(null);
+  const [hideTarget, setHideTarget] = useState<HideTarget | null>(null);
 
   useEffect(() => { requestSpaceWishes(space.id); }, [space.id]);
   useEffect(() => {
@@ -80,6 +89,9 @@ export default function WishesTab({ space, identity, openWishId, onOpenWishConsu
   // eslint-disable-next-line react-hooks/exhaustive-deps -- same signal
   const lock = useMemo(() => ownWishLockNotice(space.id), [space.id, version]);
   const rules = useMemo(() => readWishRules(space.id), [space.id, version]); // eslint-disable-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- same signal
+  const queue = useMemo(() => (moderator ? wishReportQueue(space.id) : []), [space.id, moderator, version]);
+  const reportedOpen = useMemo(() => new Set(queue.filter((g) => g.open).map((g) => g.targetId)), [queue]);
 
   const list = useMemo(() => {
     const shown = filterWishes(views, showRejected);
@@ -113,25 +125,36 @@ export default function WishesTab({ space, identity, openWishId, onOpenWishConsu
   const date = (iso: string) => new Date(iso).toLocaleDateString(i18n.language, { day: "2-digit", month: "2-digit", year: "numeric" });
   const answeredBy = (byId: string) => nameOf(byId);
 
-  const reportMenu = (authorId: string, targetId: string, kind: "wish" | "point" | "comment", label: string) =>
-    authorId === meId ? null : (
-      <AppMenu
-        label={label}
-        trigger={
-          <button type="button" aria-label={label}
-            className="flex min-w-[44px] min-h-[44px] items-center justify-center rounded-lg text-fg-muted hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-            <MoreVertical size={18} aria-hidden="true" />
-          </button>
-        }
-        actions={[{
-          id: "report", label: t("spaces.wishes.report"),
-          submenu: [
-            { id: "insult", label: t("spaces.wishes.offence_insult"), onClick: () => report(targetId, kind, "insult") },
-            { id: "spam", label: t("spaces.wishes.offence_spam"), onClick: () => report(targetId, kind, "spam") },
-          ],
-        }]}
-      />
+  /**
+   * The ⋯ of an item. A member: „Melden“ → Beleidigung / Spam on someone
+   * else's item. A moderator: „Ausblenden“, or „Wieder zeigen“ on a hidden
+   * one — and no „Melden“ (they would report to themselves).
+   */
+  const reportMenu: ReportMenu = (authorId, targetId, kind, label, hidden) => {
+    const trigger = (
+      <button type="button" aria-label={label}
+        className="flex min-w-[44px] min-h-[44px] items-center justify-center rounded-lg text-fg-muted hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+        <MoreVertical size={18} aria-hidden="true" />
+      </button>
     );
+    if (moderator) {
+      return (
+        <AppMenu label={label} trigger={trigger} actions={[hidden
+          ? { id: "show", label: t("spaces.wishes.showAgain"), onClick: () => { void setWishHidden(space.id, targetId, kind, false, hidden.reason).then((r) => say(r, t("spaces.wishes.shownAgain"))); } }
+          : { id: "hide", label: t("spaces.wishes.hide"), onClick: () => setHideTarget({ targetId, targetKind: kind }) }]} />
+      );
+    }
+    if (hidden || authorId === meId) return null;
+    return (
+      <AppMenu label={label} trigger={trigger} actions={[{
+        id: "report", label: t("spaces.wishes.report"),
+        submenu: [
+          { id: "insult", label: t("spaces.wishes.offence_insult"), onClick: () => report(targetId, kind, "insult") },
+          { id: "spam", label: t("spaces.wishes.offence_spam"), onClick: () => report(targetId, kind, "spam") },
+        ],
+      }]} />
+    );
+  };
 
   const lockNotice = lock && (
     <NoticeBox tone="warning">
@@ -146,7 +169,19 @@ export default function WishesTab({ space, identity, openWishId, onOpenWishConsu
   return (
     <div className="space-y-3 pb-24">
       <LiveRegion tone="polite">{status}</LiveRegion>
-      {open ? (
+      {moderator && (
+        <Tabs ariaLabel={t("spaces.wishes.modTabs")} value={modTab} onChange={(v) => { setModTab(v); setOpenId(null); }}
+          options={[
+            { value: "wishes", label: t("spaces.wishes.tabWishes") },
+            { value: "reports", label: reportedOpen.size > 0 ? t("spaces.wishes.tabReportsCount", { count: reportedOpen.size }) : t("spaces.wishes.tabReports") },
+            { value: "locks", label: t("spaces.wishes.tabLocks") },
+          ]} />
+      )}
+      {moderator && modTab === "reports" ? (
+        <ReportsView space={space} say={say} />
+      ) : moderator && modTab === "locks" ? (
+        <LocksView space={space} say={say} />
+      ) : open ? (
         <WishDetail
           wish={open}
           spaceId={space.id}
@@ -159,6 +194,7 @@ export default function WishesTab({ space, identity, openWishId, onOpenWishConsu
           reportMenu={reportMenu}
           onBack={() => setOpenId(null)}
           say={say}
+          onAnswer={moderator ? setAnswerTarget : undefined}
         />
       ) : (
         <>
@@ -179,7 +215,8 @@ export default function WishesTab({ space, identity, openWishId, onOpenWishConsu
             <ul className="space-y-2">
               {page.map((w) => (
                 <li key={w.id}>
-                  <WishCard wish={w} vote={vote} onOpen={() => setOpenId(w.id)} reportMenu={reportMenu} />
+                  <WishCard wish={w} vote={moderator ? () => undefined : vote} onOpen={() => setOpenId(w.id)} reportMenu={reportMenu}
+                    reported={reportedOpen.has(w.id)} />
                 </li>
               ))}
             </ul>
@@ -203,19 +240,26 @@ export default function WishesTab({ space, identity, openWishId, onOpenWishConsu
         onGoTo={(id) => { setComposeOpen(false); setOpenId(id); }}
         onSent={(r) => { say(r, t("spaces.wishes.sent")); if (r.ok) setComposeOpen(false); }}
       />
+      {moderator && (
+        <>
+          <AnswerSheet space={space} meId={meId} target={answerTarget} onClose={() => setAnswerTarget(null)} say={say} />
+          <HideSheet spaceId={space.id} target={hideTarget} onClose={() => setHideTarget(null)} say={say} />
+        </>
+      )}
     </div>
   );
 }
 
-type ReportMenu = (authorId: string, targetId: string, kind: "wish" | "point" | "comment", label: string) => React.ReactNode;
+type ReportMenu = (authorId: string, targetId: string, kind: "wish" | "point" | "comment", label: string, hidden: { reason: string } | null) => React.ReactNode;
 type Vote = (itemId: string) => ((v: WishVote | null) => void) | undefined;
 
-function WishCard({ wish, vote, onOpen, reportMenu }: { wish: WishView; vote: Vote; onOpen: () => void; reportMenu: ReportMenu }) {
+function WishCard({ wish, vote, onOpen, reportMenu, reported }: { wish: WishView; vote: Vote; onOpen: () => void; reportMenu: ReportMenu; reported: boolean }) {
   const { t } = useTranslation();
   if (wish.hidden) {
     return (
-      <div className="rounded-xl border border-line bg-surface p-3 text-sm italic text-fg-muted">
-        {t("spaces.wishes.hiddenLine", { reason: wish.hidden.reason })}
+      <div className="flex items-center gap-2 rounded-xl border border-line bg-surface p-3 text-sm italic text-fg-muted">
+        <span className="flex-1">{t("spaces.wishes.hiddenLine", { reason: wish.hidden.reason })}</span>
+        {reportMenu(wish.authorId, wish.id, "wish", t("spaces.wishes.moreAboutHidden"), wish.hidden)}
       </div>
     );
   }
@@ -230,9 +274,14 @@ function WishCard({ wish, vote, onOpen, reportMenu }: { wish: WishView; vote: Vo
             {wish.status !== "neu" && <WishStatusBadge status={wish.status} />}
             {wish.points.length > 0 && <span>{t("spaces.wishes.pointCount", { count: wish.points.length })}</span>}
             {wish.comments.length > 0 && <span>{t("spaces.wishes.commentCount", { count: wish.comments.length })}</span>}
+            {reported && (
+              <span className="inline-flex items-center gap-1 text-warning">
+                <Flag size={12} aria-hidden="true" /> {t("spaces.wishes.reportedMark")}
+              </span>
+            )}
           </div>
         </button>
-        {reportMenu(wish.authorId, wish.id, "wish", t("spaces.wishes.moreAbout", { text: wish.text.slice(0, 40) }))}
+        {reportMenu(wish.authorId, wish.id, "wish", t("spaces.wishes.moreAbout", { text: wish.text.slice(0, 40) }), null)}
       </div>
       <div className="mt-2">
         <YesNoPair ja={wish.counts.ja} nein={wish.counts.nein} mine={wish.mine} onVote={vote(wish.id)} klein
@@ -254,13 +303,30 @@ interface WishDetailProps {
   reportMenu: ReportMenu;
   onBack: () => void;
   say: (r: WishWriteResult, okText?: string) => void;
+  /** Moderators only: open the answer sheet for these items. */
+  onAnswer?: (target: AnswerTarget) => void;
 }
 
-function WishDetail({ wish, spaceId, locked, lockNotice, nameOf, answeredBy, date, vote, reportMenu, onBack, say }: WishDetailProps) {
+/** A hidden item: the reason line; a moderator also reads what was hidden (to judge „Wieder zeigen“). */
+function HiddenText({ reason, text, moderator }: { reason: string; text: string; moderator: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex-1 min-w-0">
+      <p className="text-sm italic text-fg-muted">{t("spaces.wishes.hiddenLine", { reason })}</p>
+      {moderator && <p className="mt-1 text-xs text-fg-muted line-through whitespace-pre-wrap break-words">{text}</p>}
+    </div>
+  );
+}
+
+function WishDetail({ wish, spaceId, locked, lockNotice, nameOf, answeredBy, date, vote, reportMenu, onBack, say, onAnswer }: WishDetailProps) {
   const { t } = useTranslation();
   const [point, setPoint] = useState("");
   const [comment, setComment] = useState("");
   const [addingPoint, setAddingPoint] = useState(false);
+  const moderator = !!onAnswer;
+  const [selecting, setSelecting] = useState(false);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const menuLabel = (text: string) => t("spaces.wishes.moreAbout", { text: text.slice(0, 40) });
   return (
     <div className="space-y-3">
       <Button variant="ghost" onClick={onBack}>
@@ -270,19 +336,26 @@ function WishDetail({ wish, spaceId, locked, lockNotice, nameOf, answeredBy, dat
         <div className="flex items-start gap-2">
           <div className="flex-1 min-w-0">
             {wish.hidden
-              ? <p className="text-sm italic text-fg-muted">{t("spaces.wishes.hiddenLine", { reason: wish.hidden.reason })}</p>
+              ? <HiddenText reason={wish.hidden.reason} text={wish.text} moderator={moderator} />
               : <h3 className="text-base font-semibold text-fg whitespace-pre-wrap break-words">{wish.text}</h3>}
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-fg-muted">
               <Badge>{wish.category}</Badge>
               <span>{t("spaces.wishes.byOn", { name: nameOf(wish.authorId), date: date(wish.createdAt) })}</span>
             </div>
           </div>
-          {!wish.hidden && reportMenu(wish.authorId, wish.id, "wish", t("spaces.wishes.moreAbout", { text: wish.text.slice(0, 40) }))}
+          {reportMenu(wish.authorId, wish.id, "wish", menuLabel(wish.text), wish.hidden)}
         </div>
         {!wish.hidden && (
           <div className="mt-3">
             <YesNoPair ja={wish.counts.ja} nein={wish.counts.nein} mine={wish.mine} onVote={vote(wish.id)}
               ariaLabel={t("spaces.wishes.voteOn", { text: wish.text.slice(0, 60) })} />
+          </div>
+        )}
+        {onAnswer && !wish.hidden && (
+          <div className="mt-3">
+            <Button variant="secondary" onClick={() => onAnswer({
+              items: [{ itemId: wish.id, itemKind: "wish" }], status: wish.verdict?.status, reason: wish.verdict?.reason,
+            })}>{wish.verdict ? t("spaces.wishes.answerChange") : t("spaces.wishes.answer")}</Button>
           </div>
         )}
       </article>
@@ -292,17 +365,38 @@ function WishDetail({ wish, spaceId, locked, lockNotice, nameOf, answeredBy, dat
       )}
 
       <section aria-label={t("spaces.wishes.points")} className="space-y-2">
-        <h4 className="text-xs font-bold uppercase tracking-wider text-fg-muted">{t("spaces.wishes.points")}</h4>
-        {wish.points.map((p) => (
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="text-xs font-bold uppercase tracking-wider text-fg-muted">{t("spaces.wishes.points")}</h4>
+          {moderator && wish.points.some((p) => !p.hidden) && (
+            <Button variant="ghost" size="sm" onClick={() => { setSelecting(!selecting); setChosen([]); }}>
+              {selecting ? t("common.cancel") : t("spaces.wishes.select")}
+            </Button>
+          )}
+        </div>
+        {/* „Auswählen“ (moderators): several sub-points, ONE answer — „erst diese 3“ (0.1.38, list form). */}
+        {selecting && (
+          <div className="space-y-2">
+            <MultiSelect form="list" ariaLabel={t("spaces.wishes.selectPoints")} value={chosen} onChange={setChosen}
+              options={wish.points.filter((p) => !p.hidden).map((p) => ({ value: p.id, label: p.text }))} />
+            <Button variant="primary" block disabled={chosen.length === 0} onClick={() => {
+              onAnswer?.({ items: chosen.map((id) => ({ itemId: id, itemKind: "point" as const })) });
+              setSelecting(false); setChosen([]);
+            }}>{t("spaces.wishes.chosenAnswer", { count: chosen.length })}</Button>
+          </div>
+        )}
+        {!selecting && wish.points.map((p) => (
           <div key={p.id} className="rounded-xl border border-line bg-surface p-3">
             {p.hidden ? (
-              <p className="text-sm italic text-fg-muted">{t("spaces.wishes.hiddenLine", { reason: p.hidden.reason })}</p>
+              <div className="flex items-start gap-2">
+                <HiddenText reason={p.hidden.reason} text={p.text} moderator={moderator} />
+                {reportMenu(p.authorId, p.id, "point", menuLabel(p.text), p.hidden)}
+              </div>
             ) : (
               <>
                 <div className="flex items-start gap-2">
                   <p className="flex-1 min-w-0 text-sm text-fg break-words">{p.text}</p>
                   {p.status !== "neu" && <WishStatusBadge status={p.status} />}
-                  {reportMenu(p.authorId, p.id, "point", t("spaces.wishes.moreAbout", { text: p.text.slice(0, 40) }))}
+                  {reportMenu(p.authorId, p.id, "point", menuLabel(p.text), null)}
                 </div>
                 <div className="mt-2">
                   <YesNoPair ja={p.counts.ja} nein={p.counts.nein} mine={p.mine} onVote={vote(p.id)} klein
@@ -340,14 +434,17 @@ function WishDetail({ wish, spaceId, locked, lockNotice, nameOf, answeredBy, dat
         {wish.comments.map((c) => (
           <div key={c.id} className="rounded-xl border border-line bg-surface p-3">
             {c.hidden ? (
-              <p className="text-sm italic text-fg-muted">{t("spaces.wishes.hiddenLine", { reason: c.hidden.reason })}</p>
+              <div className="flex items-start gap-2">
+                <HiddenText reason={c.hidden.reason} text={c.text} moderator={moderator} />
+                {reportMenu(c.authorId, c.id, "comment", menuLabel(c.text), c.hidden)}
+              </div>
             ) : (
               <div className="flex items-start gap-2">
                 <div className="flex-1 min-w-0">
                   <p className="text-[11px] text-fg-muted">{t("spaces.wishes.byOn", { name: nameOf(c.authorId), date: date(c.createdAt) })}</p>
                   <p className="mt-0.5 text-sm text-fg whitespace-pre-wrap break-words">{c.text}</p>
                 </div>
-                {reportMenu(c.authorId, c.id, "comment", t("spaces.wishes.moreAbout", { text: c.text.slice(0, 40) }))}
+                {reportMenu(c.authorId, c.id, "comment", menuLabel(c.text), null)}
               </div>
             )}
           </div>

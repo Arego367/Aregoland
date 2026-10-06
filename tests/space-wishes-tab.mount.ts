@@ -16,6 +16,8 @@ let root: Root | null = null;
 export interface Seed {
   /** Lock the own member for 7 days. */
   locked?: boolean;
+  /** The own device is the house's founder (moderator view), with an open report. */
+  founder?: boolean;
 }
 
 export async function mountWishesTab(seed: Seed = {}): Promise<string> {
@@ -30,8 +32,8 @@ export async function mountWishesTab(seed: Seed = {}): Promise<string> {
   localStorage.setItem('aregoland_fsk', JSON.stringify({ level: 18, verified: true, verifiedAt: null, method: 'eudi' }));
   const m = (deviceId: string, name: string, role: string) => ({ deviceId, displayName: name, role, roles: [role], joinedAt: '2026-01-01T00:00:00.000Z' });
   localStorage.setItem('aregoland_spaces', JSON.stringify([{
-    id: SPACE, name: 'TSV Lindenau', founderId: 'founder-1', createdAt: '2026-01-01T00:00:00.000Z',
-    members: [m('founder-1', 'Sandra', 'founder'), m('anna-1', 'Anna', 'member'), m('ben-1', 'Ben', 'member'), m(me, 'Ich', 'member')],
+    id: SPACE, name: 'TSV Lindenau', founderId: seed.founder ? me : 'founder-1', createdAt: '2026-01-01T00:00:00.000Z',
+    members: [m('founder-1', 'Sandra', seed.founder ? 'member' : 'founder'), m('anna-1', 'Anna', 'member'), m('ben-1', 'Ben', 'member'), m(me, 'Ich', seed.founder ? 'founder' : 'member')],
     channels: [], rooms: [], posts: [], customRoles: [],
     features: { channels: false, rooms: false, tasks: false, events: false, news: false, timetable: false, absence: false, customRoles: false, fsk: true, publicVisibility: false, wishes: true },
   }]));
@@ -48,7 +50,13 @@ export async function mountWishesTab(seed: Seed = {}): Promise<string> {
   localStorage.setItem('aregoland_space_wish_comments', JSON.stringify([
     rec({ id: 'c1', wishId: 'w1', text: 'Halle ist donnerstags frei.', authorId: 'ben-1', createdAt: T }),
     rec({ id: 'c2', wishId: 'w1', text: 'Ihr Spinner', authorId: 'ben-1', createdAt: T }),
+    rec({ id: 'c3', wishId: 'w1', text: 'Du Idiot', authorId: 'ben-1', createdAt: T }),
   ]));
+  localStorage.setItem('aregoland_space_wish_reports', JSON.stringify(seed.founder ? [
+    rec({ id: 'r1', targetId: 'c3', targetKind: 'comment', offence: 'insult', reporterId: 'anna-1', createdAt: T }),
+  ] : []));
+  localStorage.removeItem('aregoland_space_wish_decisions');
+  localStorage.removeItem('aregoland_space_wish_lock_notes');
   localStorage.setItem('aregoland_space_wish_ballots', JSON.stringify([
     rec({ id: 'ballot:anna-1', voterId: 'anna-1', votes: { w1: 'ja', w2: 'ja', p1: 'ja' } }),
     rec({ id: 'ballot:ben-1', voterId: 'ben-1', votes: { w1: 'ja', w2: 'nein' } }),
@@ -86,4 +94,8 @@ export async function mountWishesTab(seed: Seed = {}): Promise<string> {
 export function ownBallot(me: string): Record<string, string> | null {
   const all = JSON.parse(localStorage.getItem('aregoland_space_wish_ballots') ?? '[]') as { voterId: string; votes: Record<string, string> }[];
   return all.find((b) => b.voterId === me)?.votes ?? null;
+}
+
+export function stored(key: string): unknown[] {
+  return JSON.parse(localStorage.getItem(key) ?? '[]');
 }
