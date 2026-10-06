@@ -52,7 +52,8 @@ const { featureHasContent, loadSpaces } = await import("../src/app/lib/spaces-do
 const {
   buildWishViews, sortWishes, filterWishes, wishPage, similarWishes, disputedScore, WISH_PAGE_SIZE,
 } = await import("../src/app/lib/space-wishes-list.ts");
-const { verdictAudience } = await import("../src/app/lib/space-wishes.ts");
+const { verdictAudience, readWishRules, setWishRules, rulesId } = await import("../src/app/lib/space-wishes.ts");
+const { WISH_RULE_DEFAULTS, lockDaysFor, banSuggested, pointsFor, wishRulesAreValid, sameWishRules } = await import("../src/app/lib/space-wishes-rules.ts");
 
 let failed = 0;
 function ok(cond, msg) { if (cond) console.log(`✓ ${msg}`); else { failed++; console.error(`✗ ${msg}`); } }
@@ -297,6 +298,35 @@ console.log("\n── What the list shows ──");
   ok(similarWishes(views, "grun")[0]?.id === "b", "umlauts fold (grün = grun)");
   ok(verdictAudience(SPACE, ["a"], mod.deviceId).sort().join() === [anna.deviceId, ben.deviceId].sort().join(),
     "an answer reaches the author and the voters, not the one who answered");
+}
+
+console.log("\n── House rules (founder only) ──");
+{
+  clearWishes();
+  await actAs(me);
+  const d = readWishRules(SPACE);
+  ok(sameWishRules(d, WISH_RULE_DEFAULTS), "no rules record → our defaults");
+  ok(lockDaysFor(1, d) === 0 && lockDaysFor(2, d) === 1 && lockDaysFor(5, d) === 7 && lockDaysFor(6, d) === 30, "ladder: 1 notice, 2–3 one day, 4–5 seven, 6+ thirty");
+  ok(!banSuggested(9, d) && banSuggested(10, d), "„Hausverbot erwägen“ from 10");
+  ok(pointsFor("spam", d) === 1 && pointsFor("insult", d) === 2, "spam 1, insult 2");
+  ok(!wishRulesAreValid({ ...d, ladder: [{ from: 2, days: 7 }, { from: 4, days: 1 }] }), "a longer lock for fewer points → refused (steps cannot overtake)");
+  ok(!wishRulesAreValid({ ...d, ladder: [{ from: 4, days: 1 }, { from: 4, days: 7 }] }), "two steps at the same threshold → refused");
+  ok(!wishRulesAreValid({ ...d, windowDays: 0 }), "a window of 0 days → refused");
+  const mine = { ...d, spamPoints: 3, windowDays: 30, ladder: [{ from: 3, days: 2 }], banSuggestAt: null };
+  const R = (by, values, at = T) => ({ id: rulesId(SPACE), spaceId: SPACE, byId: by.deviceId, ...values, updatedAt: iso(at) });
+  await receive(add("rules", await signed(mod, "rules", R(mod, mine))), mod);
+  ok(sameWishRules(readWishRules(SPACE), WISH_RULE_DEFAULTS), "a moderator sets rules → refused (founder only)");
+  await receive(add("rules", await signed(founder, "rules", R(founder, mine))), founder);
+  const got = readWishRules(SPACE);
+  ok(got.spamPoints === 3 && got.windowDays === 30 && lockDaysFor(4, got) === 2 && !banSuggested(99, got), "the founder's rules are taken");
+  await receive(add("rules", await signed(founder, "rules", R(founder, { ...mine, ladder: [{ from: 3, days: 9 }, { from: 5, days: 2 }] }, T + 1_000))), founder);
+  ok(readWishRules(SPACE).ladder[0].days === 2, "an overtaking ladder from the founder → refused too");
+  await actAs(founder);
+  const reset = await setWishRules(SPACE, WISH_RULE_DEFAULTS);
+  ok(reset.ok && sameWishRules(readWishRules(SPACE), WISH_RULE_DEFAULTS), "„Zurücksetzen“ writes the defaults");
+  await actAs(mod);
+  const denied = await setWishRules(SPACE, mine);
+  ok(!denied.ok && denied.reason === "not-allowed", "a moderator's own write is refused before it leaves");
 }
 
 console.log(failed ? `\n${failed} check(s) FAILED` : "\nall space-wishes checks passed");
