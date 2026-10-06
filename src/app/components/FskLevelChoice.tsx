@@ -38,6 +38,10 @@ function reasonKey(code: string): string {
   if (code === "self_set_disabled") return "settings.fskChoiceErrPhase";
   if (code === "offline") return "settings.fskChoiceErrOffline";
   if (code === "sign") return "settings.fskChoiceErrSign";
+  // 2955cz: the server refuses a signed stamp more than 5 min off. On a
+  // device whose clock is wrong every signed request fails this way, and
+  // „Das hat gerade nicht geklappt" gave no hint what to do about it.
+  if (code === "timestamp_expired" || code === "timestamp_skew") return "settings.fskChoiceErrClock";
   return "settings.fskChoiceErrOther";
 }
 

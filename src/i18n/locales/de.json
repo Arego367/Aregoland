@@ -3223,6 +3223,7 @@
     "fskChoiceErrOffline": "Wir haben den Server gerade nicht erreicht. Deine Stufe ist unverändert — versuch es später noch einmal.",
     "fskChoiceErrSign": "Die Bestätigung auf deinem Gerät kam nicht zustande. Deine Stufe ist unverändert.",
     "fskChoiceErrOther": "Das hat gerade nicht geklappt. Deine Stufe ist unverändert.",
+    "fskChoiceErrClock": "Datum oder Uhrzeit dieses Geräts gehen falsch – deshalb nimmt der Server deine Wahl nicht an. Stell Datum und Uhrzeit auf „automatisch“ und tippe dann noch einmal auf „Weiter“.",
     "fskChoiceContinueAnyway": "Ohne Änderung weiter",
     "devPhaseCloudHint": "Solange Aregoland gebaut wird, kann bei einem Umbau etwas verlorengehen. Lad dir herunter, was dir wichtig ist.",
     "resetConfirmTransferWarn": "Du bist Gründer mindestens eines Hauses. Läuft dafür gerade eine Gründer-Übertragung, verfällt sie mit dieser Löschung: wirksam wird sie erst, wenn der neue Gründer angenommen hat.",
