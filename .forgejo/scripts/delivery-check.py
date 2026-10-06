@@ -98,6 +98,12 @@ ZIELE = [
 # per HEAD, nicht geladen.
 NUR_KOPF = re.compile(r"^bundles/shell-[0-9a-f]{40}\.tar$")
 
+# Die 404-Seite ist in nginx `internal` und haengt an `error_page 404` (2961h):
+# ein direkter Abruf liefert sie mit Status 404, nicht 200. Fuer sie gilt 404
+# als richtige Antwort (200 auch, falls ein Block sie offen liefert) — die Bytes
+# werden in jedem Fall gegen die unterschriebene Liste gemessen.
+STATUS_SOLL = {"404.html": (200, 404)}
+
 
 # ── Ed25519 nach RFC 8032, Abschnitt 6 (nur Pruefen) ─────────────────────────
 
@@ -268,7 +274,12 @@ def holen(ziel, pfad, methode="GET"):
             with _OEFFNER.open(req, timeout=TIMEOUT_S) as res:
                 return res.status, _kopf(res.headers), res.read() if methode == "GET" else b""
         except urllib.error.HTTPError as e:
-            return e.code, _kopf(e.headers or {}), b""
+            # Auch eine Fehlerseite hat Bytes — die 404-Seite wird an ihnen gemessen (2961h).
+            try:
+                leib = e.read() if methode == "GET" else b""
+            except Exception:
+                leib = b""
+            return e.code, _kopf(e.headers or {}), leib
         except Exception:  # Netz weg, Zeitueberschreitung, TLS
             time.sleep(2 * (versuch + 1))
     return None, {}, b""
@@ -382,7 +393,7 @@ def ziel_pruefen(ziel, stufe, schluessel, commit_bekannt):
             st_d, kopf_d, leib = holen(ziel, pfad)
             if st_d is None:
                 stumm.append(pfad)
-            elif st_d != 200:
+            elif st_d not in STATUS_SOLL.get(pfad, (200,)):
                 befund(pfad, "`%s` — HTTP %s instead of the file." % (pfad, st_d))
             elif hashlib.sha256(leib).hexdigest() != soll:
                 befund(pfad, "`%s` — something other than what was built is delivered "

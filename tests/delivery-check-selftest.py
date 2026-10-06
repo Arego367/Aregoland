@@ -103,7 +103,7 @@ DIST = tempfile.mkdtemp()
 
 # Der gespielte dev.-Block: Basic-Auth wie `.htpasswd-dev`, und auf Wunsch ein
 # Einschub in text/html wie ein `sub_filter` — keine Datei wird dabei geaendert.
-DEV = {"zugang": None, "einschub": None}
+DEV = {"zugang": None, "einschub": None, "seite404": True}
 
 
 class Nginx(http.server.SimpleHTTPRequestHandler):
@@ -133,6 +133,16 @@ class Nginx(http.server.SimpleHTTPRequestHandler):
             leib = open(os.path.join(DIST, "index.html"), "rb").read().replace(
                 b"</script>", b"</script>" + DEV["einschub"], 1)
             self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(leib)))
+            self.end_headers()
+            self.wfile.write(leib)
+            return
+        if self.path.split("?")[0] == "/404.html" and DEV["seite404"] is not None:
+            # wie `error_page 404 /404.html` + `internal` (2961h): die Seite, aber Status 404
+            leib = DEV["seite404"] if DEV["seite404"] is not True else open(
+                os.path.join(DIST, "404.html"), "rb").read()
+            self.send_response(404)
             self.send_header("Content-Type", "text/html")
             self.send_header("Content-Length", str(len(leib)))
             self.end_headers()
@@ -168,6 +178,7 @@ def bauen(signier_geheim=GEHEIM):
     schreiben("index.html", b"<!doctype html><script src=/assets/main-a.js></script>")
     schreiben("assets/main-a.js", b"console.log(1)")
     schreiben("bedienung/0 Übersicht Bedienung.md", b"# Hallo")
+    schreiben("404.html", b"<!doctype html><title>Nicht gefunden</title>")
     schreiben("build-commit.txt", COMMIT.encode() + b"\n")
     zeilen = []
     for wurzel, _, dateien in os.walk(DIST):
@@ -248,6 +259,28 @@ schreiben("index.html", b"umgebogen")
 erg, b = lauf(2)
 pruefe("ausgelassene Pfade (nginx biegt sie mit Absicht um) → nicht gemeldet", b == [])
 ZIEL["auslassen"] = set()
+
+# 404.html: nginx liefert sie nur mit Status 404 (2961h) — die Bytes zaehlen.
+bauen()
+erg, b = lauf(1)
+pruefe("404.html mit Status 404 und den gebauten Bytes → nichts", b == [])
+DEV["seite404"] = b"<!doctype html><script src=//fremd.example/x.js></script>"
+erg, b = lauf(1)
+pruefe("404.html mit Status 404, aber fremden Bytes → gemeldet", b == ["app:404.html"])
+DEV["seite404"] = None
+os.remove(os.path.join(DIST, "404.html"))
+erg, b = lauf(1)
+pruefe("404.html fehlt (die App-Seite kommt mit 200) → gemeldet", b == ["app:404.html"])
+DEV["seite404"] = True
+bauen()
+_holen = w.holen
+w.holen = lambda ziel, pfad, methode="GET": (
+    (404, {}, open(os.path.join(DIST, "index.html"), "rb").read())
+    if pfad == "index.html" else _holen(ziel, pfad, methode))
+erg, b = lauf(1)
+w.holen = _holen
+pruefe("… eine andere Datei mit Status 404 bleibt ein Befund, auch mit den gebauten Bytes",
+       b == ["app:index.html"])
 
 pruefe("Stufe: 03:05 UTC → 2, 04:05 UTC → 1",
        w.stufe_waehlen("auto", w.datetime.datetime(2026, 9, 25, 3, 5)) == 2
