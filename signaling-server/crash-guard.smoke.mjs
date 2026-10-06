@@ -154,6 +154,24 @@ async function run() {
       assertEq((await r.json().catch(() => ({}))).error, 'bad_request', 'error');
     });
 
+    // 2912ca: routes that decode inside their own try/catch answered 500
+    // (`/whoami/%E0`); the path is now checked once before any handler.
+    for (const path of [
+      '/whoami/%E0',
+      '/join-requests/mine/%E0',
+      '/space-url-active/%E0',
+      '/spaces/%E0/calendar-feed',
+      '/account/export/%E0',
+      '/child-settings/export/%E0',
+      '/child-settings/%E0',
+    ]) {
+      await check(`GET ${path} answers 400 bad_request (2912ca)`, async () => {
+        const r = await fetch(`${BASE}${path}`, { signal: AbortSignal.timeout(3000) });
+        assertEq(r.status, 400, 'status');
+        assertEq((await r.json().catch(() => ({}))).error, 'bad_request', 'error');
+      });
+    }
+
     // The Host header is no longer part of the parse, so `a b` is an ordinary
     // unknown path (404) — what counts is: no 5xx, the process lives.
     for (const [label, head, ok] of [

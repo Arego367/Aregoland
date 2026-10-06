@@ -15548,10 +15548,24 @@ function parseRequestUrl(req) {
   }
 }
 
+// 2912ca: a path with malformed percent-encoding is refused before any route
+// runs. Routes that decode inside their own try/catch (`/whoami/%E0`) turned
+// the URIError into a 500 instead of letting it reach the 400 below. A
+// sequence never spans a `/`, so the whole path fails exactly when a segment does.
+function hasMalformedPath(req) {
+  try {
+    decodeURIComponent((req.url || '').split('?')[0]);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 function guardHttpHandler(handler) {
   return (req, res) => {
     let pending;
     try {
+      if (hasMalformedPath(req)) throw new HttpBadRequest('malformed percent-encoding');
       pending = handler(req, res);
     } catch (err) {
       pending = Promise.reject(err);
