@@ -20,11 +20,14 @@
  *    nicht verschlüsselt, auch nicht in die Cloud-Sicherung (die ist ja mit
  *    einem daraus abgeleiteten Schlüssel verschlossen — zirkulär und damit
  *    nutzlos, siehe ACCOUNT_KEYS in cloud-backup-engine.ts).
- *  - Verteilung an weitere Geräte AUSSCHLIESSLICH über die saubere
- *    Geräte-Kopplung (QR, `device-pairing.ts`): der Anker-Umschlag ist per
- *    ECDH gegen den Public-Key des neuen Geräts verschlüsselt — diesen Kanal
- *    kann der Server NICHT öffnen (er kennt den privaten Geräte-Schlüssel
- *    nicht). NIEMALS über den Geräte-Sync-Kanal verteilen.
+ *  - Verteilung an weitere Geräte nur Ende-zu-Ende: über die Geräte-Kopplung
+ *    (QR, `device-pairing.ts`): der Anker-Umschlag ist per ECDH gegen den
+ *    Public-Key des neuen Geräts verschlüsselt — diesen Kanal kann der Server
+ *    NICHT öffnen (er kennt den privaten Geräte-Schlüssel nicht). Dazu, gleich
+ *    dicht (2941cc): der Nest-Kopplungs-Umschlag (`nest-pairing.ts`) und der
+ *    Wiederherstellungs-Tresor beim Nest, verschlossen mit einem Schlüssel aus
+ *    dem EUDI-Nachweis (`nest/nest-recovery.ts`, im Onboarding zurückgeholt).
+ *    NIEMALS über den Geräte-Sync-Kanal verteilen.
  *  - ROTATION nach Geräte-Entfernung (685): Wird ein Gerät aus dem Konto
  *    entfernt, wechseln die VERBLEIBENDEN Geräte auf ein frisches Geheimnis.
  *    Auch die Rotation reist NIE sync-verschlüsselt (das entfernte Gerät kennt
