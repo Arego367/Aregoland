@@ -122,7 +122,8 @@ import { admitInboxMessage, type InboxProofContext } from "@/app/lib/inbox-sende
 import { createFrameKey, importFrameKey, isServerFrame, splitServerFrame } from "@/app/lib/server-frame-proof";
 import { DEVICE_ADD_ACK_EVENT, deviceAddAckDetail } from "@/app/lib/device-pairing";
 import { judgePairing } from "@/app/lib/pairing-offers";
-import { askAccountTruth, askChildStillLinked, askGuardianStillLinked } from "@/app/lib/account-truth";
+import { askAccountTruth, askChildStillLinked, askGuardianStillLinked, askOwnGuardianSlots } from "@/app/lib/account-truth";
+import { syncAccountFromServer } from "@/app/lib/child-account-sync";
 import { memberListMayCarryMyName } from "@/app/lib/shared-contact-profiles";
 import { askSpaceStanding } from "@/app/lib/space-truth";
 import { getAccountPublicKeyJwk } from "@/app/lib/account-key";
@@ -1111,9 +1112,12 @@ export function useInboxListener(args: InboxListenerArgs) {
           void (async () => {
             const id = identity;
             if (!id) return;
+            const askedAt = Date.now();
             const wahrheit = await askAccountTruth(id);
             if (wahrheit.status !== 'ok') return;
-            applyAccountFsk(wahrheit.fsk);
+            // 2943 D8: asked AFTER this login with owner proof — the server's
+            // level now also LOWERS a locally raised one (edited storage).
+            applyAccountFsk(wahrheit.fsk, { askedAt });
             // 376q/1245: Die AL-ID aus derselben, nachgewiesenen Antwort. Fehlt
             // sie (Signieren fehlgeschlagen), bleibt der bestehende Wert stehen —
             // lieber der alte als ein behaupteter.
@@ -1815,27 +1819,24 @@ export function useInboxListener(args: InboxListenerArgs) {
           const verwalterId = typeof msg.parent_id === 'string' ? msg.parent_id : '';
           void (async () => {
             if (!id) return;
-            const stehtNoch = kindId && kindId !== me
-              ? await askChildStillLinked(id, kindId)
-              : await askGuardianStillLinked(id, verwalterId);
-            if (stehtNoch !== false) {
-              console.warn('[2941g] child_unlinked verworfen — die Verknüpfung steht beim Server noch, oder es war nichts zu erfahren');
+            if (kindId && kindId !== me) {
+              if ((await askChildStillLinked(id, kindId)) !== false) {
+                console.warn('[2941g] child_unlinked verworfen — die Verknüpfung steht beim Server noch, oder es war nichts zu erfahren');
+                return;
+              }
+              child.handleChildUnlinked(msg);
               return;
             }
-            child.handleChildUnlinked(msg);
+            // 2943 D8: the child side asks its own guardian slots — the same
+            // answer says whether the server still holds this account as a child.
+            if (!verwalterId) return;
+            const slots = await askOwnGuardianSlots(id);
+            if (!slots || slots.guardians.includes(verwalterId)) {
+              console.warn('[2941g] child_unlinked verworfen — der Server führt diesen Verwalter noch, oder es war nichts zu erfahren');
+              return;
+            }
+            child.handleChildUnlinked(msg, { serverStillChild: slots.isChild });
           })();
-          return;
-        }
-
-        // Kind-Aktionsanfrage — Verwalter bekommt Toast zum Zulassen/Ablehnen
-        if (msg.type === 'child_action_request' && msg.child_id) {
-          child.handleChildActionRequest(msg, ws);
-          return;
-        }
-
-        // Kind bekommt Antwort auf Aktionsanfrage
-        if (msg.type === 'child_action_response') {
-          child.handleChildActionResponse(msg);
           return;
         }
 
@@ -4398,7 +4399,13 @@ export function useInboxListener(args: InboxListenerArgs) {
     const onVisibilityChange = () => {
       if (typeof document === 'undefined') return;
       if (document.visibilityState !== 'visible') return;
-      if (currentWs && currentWs.readyState === WebSocket.OPEN) return;
+      if (currentWs && currentWs.readyState === WebSocket.OPEN) {
+        // 2943 D8: back in the foreground on a live line — no auth_ok follows,
+        // so the account truth (level, child state) is asked here, at most once
+        // a minute. A reconnect below gets it through its auth_ok instead.
+        void syncAccountFromServer(identity);
+        return;
+      }
       if (reconnectTimer !== null) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;

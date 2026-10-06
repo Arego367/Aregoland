@@ -15,7 +15,8 @@
  * aus dem Vermerk (`child_unlinked` → {@link forgetDroppedGuardian}).
  */
 
-import { setKindStatus, isChildAccount, getVerwalter } from "@/app/auth/identity";
+import { setKindStatus, getVerwalter } from "@/app/auth/identity";
+import { isChildAccount } from "@/app/lib/child-lock";
 import { GUARDIAN_ANCHORS_CHANGED_EVENT, isGuardianAnchored } from "@/app/lib/guardian-anchors";
 import { clearPendingChildLink } from "@/app/lib/child-link-pending";
 import { loadDroppedGuardians, forgetDroppedGuardian } from "@/app/lib/guardian-drop-note";
@@ -30,7 +31,7 @@ export function isGuardianDropShown(): boolean {
 }
 
 /** Vermerkte Verwalter, die inzwischen bezeugt sind, übernehmen. */
-export function repairDroppedGuardians(): void {
+function repairDroppedGuardians(): void {
   for (const g of loadDroppedGuardians()) {
     if (!isGuardianAnchored(g)) continue;
     setKindStatus(g);

@@ -248,7 +248,7 @@ export function hasGuardianDeliveries(): boolean {
  * Reiht eine Zustellung ein bzw. ersetzt den vorigen Stand (Dedupe pro
  * child+key). `false` = nicht dauerhaft gehalten (voller/gesperrter Speicher).
  */
-export function enqueueGuardianDelivery(
+export function enqueueGuardianDelivery( // test seam (2943l)
   childId: string,
   key: string,
   message: Record<string, unknown>,
@@ -346,7 +346,7 @@ export function clearGuardianDeliveriesForChild(childId: string): void {
 
 /** Stellt eine gehaltene Zustellung ans Kind (best-effort). */
 function relayDelivery(item: GuardianDeliveryItem): void {
-  deliverToChild(item.childId, item.message);
+  deliverToChild(item.childId, stampDelivery(item));
 }
 
 /**
@@ -384,7 +384,14 @@ export function sendChildProfileSyncViaServer(childId: string, message: Record<s
   try {
     const ws = (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs;
     if (!ws || ws.readyState !== WebSocket.OPEN) return false;
-    ws.send(JSON.stringify({ type: "child_profile_sync", child_id: childId, encrypted_profiles: { [childId]: cipher } }));
+    // 2943 D11: the package stamp travels along; the server has to pass it
+    // into the attested frame for the child's ack to be bound to it (until then
+    // the ack falls back to the unbound legacy form).
+    const deliveryAt = typeof message.delivery_at === "string" ? message.delivery_at : undefined;
+    ws.send(JSON.stringify({
+      type: "child_profile_sync", child_id: childId, encrypted_profiles: { [childId]: cipher },
+      ...(deliveryAt ? { delivery_at: deliveryAt } : {}),
+    }));
     return true;
   } catch {
     return false;
@@ -436,8 +443,20 @@ export function sendGuardianDelivery(
   message: Record<string, unknown>,
 ): boolean {
   const held = enqueueGuardianDelivery(childId, key, message);
-  deliverToChild(childId, message);
+  const item = loadGuardianDeliveries().find((i) => i.childId === childId && i.key === key);
+  deliverToChild(childId, item ? stampDelivery(item) : message);
   return held;
+}
+
+/**
+ * 2943 D11: The package carries the guardian's own `createdAt` of the held
+ * delivery (`delivery_at`). The child signs it back into its ack, and the
+ * guardian clears only the delivery with exactly that stamp — an ack for an
+ * older package of the same key no longer clears a newer one, and no clock of
+ * the child is compared with a clock of the guardian.
+ */
+function stampDelivery(item: GuardianDeliveryItem): Record<string, unknown> {
+  return { ...item.message, delivery_at: String(item.createdAt) };
 }
 
 /**
@@ -601,6 +620,8 @@ export async function sendGuardianDeliveryAck(
   identity: UserIdentity,
   guardianId: string,
   key: string,
+  /** 2943 D11: the package's `delivery_at` as it arrived; signed into the ack. */
+  deliveryAt?: unknown,
 ): Promise<void> {
   if (!identity?.deviceId || !guardianId || !key) return;
   let signingKey: SigningKey;
@@ -610,9 +631,10 @@ export async function sendGuardianDeliveryAck(
     return;
   }
   const timestamp = new Date().toISOString();
+  const forPackage = typeof deliveryAt === "string" && DELIVERY_AT_RE.test(deliveryAt) ? deliveryAt : "";
   let signature: string;
   try {
-    signature = await signData(signingKey, identity.deviceId + ACK_ACTION + key + timestamp);
+    signature = await signData(signingKey, guardianDeliveryAckSignedData(identity.deviceId, key, timestamp, forPackage));
   } catch {
     return;
   }
@@ -623,7 +645,20 @@ export async function sendGuardianDeliveryAck(
     child_public_key_jwk: identity.publicKeyJwk,
     signature,
     timestamp,
+    ...(forPackage ? { delivery_at: forPackage } : {}),
   });
+}
+
+const DELIVERY_AT_RE = /^\d{1,16}$/;
+
+/**
+ * 2943 D11: what the child signs. Without a package stamp (an older guardian
+ * sent the package) the string is the old one; with it, the stamp is bound in.
+ */
+export function guardianDeliveryAckSignedData(childId: string, key: string, timestamp: string, deliveryAt: string): string {
+  return deliveryAt
+    ? childId + ACK_ACTION + key + timestamp + "|" + deliveryAt
+    : childId + ACK_ACTION + key + timestamp;
 }
 
 /**
@@ -641,7 +676,9 @@ export async function handleGuardianDeliveryAck(msg: {
   child_public_key_jwk?: unknown;
   signature?: unknown;
   timestamp?: unknown;
+  delivery_at?: unknown;
 }): Promise<void> {
+  const deliveryAt = typeof msg?.delivery_at === "string" && DELIVERY_AT_RE.test(msg.delivery_at) ? msg.delivery_at : "";
   const childId = typeof msg?.child_id === "string" ? msg.child_id : null;
   const key = typeof msg?.key === "string" ? msg.key : null;
   const childJwk =
@@ -685,13 +722,26 @@ export async function handleGuardianDeliveryAck(msg: {
   const valid = await verifyAnyIdentitySignature(
     childJwk,
     signature,
-    childId + ACK_ACTION + key + timestamp,
+    guardianDeliveryAckSignedData(childId, key, timestamp, deliveryAt),
   );
   if (!valid) {
     console.warn("[483h] guardian_delivery_ack mit ungültiger Signatur verworfen");
     logGuardianAnswerOut(kind, "ack_bad_signature");
     return;
   }
+  // 2943 D11: a stamped ack names its package — it clears exactly that one,
+  // compared on the guardian's own clock. An ack for an older package of the
+  // same key is not an ack for this one.
+  if (deliveryAt) {
+    if (deliveryAt !== String(held.createdAt)) {
+      logGuardianAnswerOut(kind, "ack_other_package");
+      return;
+    }
+    logGuardianAnswerOut(kind, "acked", heldDeviceCount(key));
+    removeGuardianDelivery(childId, key);
+    return;
+  }
+  // Unstamped ack (child on an older version): the old comparison stays.
   const ackTime = Date.parse(timestamp);
   if (Number.isFinite(ackTime) && ackTime < held.createdAt) {
     console.warn("[483h] guardian_delivery_ack: Zeitstempel vor aktueller Zustellung — Replay verworfen");

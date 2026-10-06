@@ -44,7 +44,13 @@ function check(name, cond) {
   if (!cond) failures++;
 }
 
-const A = (over = {}) => ({ id: "t1", childDeviceId: "AC-KID", points: 1, day: "2026-06-15", awardedBy: "AC-DAD", updatedAt: "2026-06-15T10:00:00Z", ...over });
+// 2943 D10: eine Award-id endet immer auf `:<childDeviceId>` (so prägt sie
+// mintFamilyRewardOnConfirm) — A() hängt das Kind an die Kurz-id an.
+const A = (over = {}) => {
+  const a = { id: "t1", childDeviceId: "AC-KID", points: 1, day: "2026-06-15", awardedBy: "AC-DAD", updatedAt: "2026-06-15T10:00:00Z", ...over };
+  if (a.id) a.id = `${a.id}:${a.childDeviceId}`;
+  return a;
+};
 
 // ── 1) sanitize ──────────────────────────────────────────────────────────────
 console.log("sanitizeFamilyAward");
@@ -58,6 +64,9 @@ console.log("sanitizeFamilyAward");
   check("points negativ → null", sanitizeFamilyAward(A({ points: -5 })) === null);
   check("points vom Draht wird auf 1 geklemmt (Härtung L1)", sanitizeFamilyAward(A({ points: 100000 }))?.points === 1);
   check("kein Objekt → null", sanitizeFamilyAward("x") === null && sanitizeFamilyAward(null) === null);
+  // 2943 D10: id nicht an das gutgeschriebene Kind gebunden → fremder Award.
+  check("id ohne :childDeviceId → null", sanitizeFamilyAward({ ...A(), id: "t1" }) === null);
+  check("id eines anderen Kindes → null", sanitizeFamilyAward({ ...A(), id: "t1:AC-OTHER" }) === null);
 }
 
 // ── 2) upsert (Union / LWW / idempotent) ─────────────────────────────────────
@@ -67,9 +76,24 @@ console.log("upsertFamilyAward");
   check("neuer Award wird eingefügt", upsertFamilyAward(A({ id: "t1" })) === true && loadFamilyAwards().length === 1);
   check("zweiter (andere id) → Union", upsertFamilyAward(A({ id: "t2" })) === true && loadFamilyAwards().length === 2);
   check("gleiche id, älter → verworfen", upsertFamilyAward(A({ id: "t1", updatedAt: "2026-06-15T09:00:00Z", day: "2026-06-10" })) === false);
-  check("gleiche id, kein Doppel-Eintrag", loadFamilyAwards().filter((a) => a.id === "t1").length === 1);
-  check("gleiche id, neuer → LWW ersetzt", upsertFamilyAward(A({ id: "t1", updatedAt: "2026-06-15T11:00:00Z", day: "2026-06-16" })) === true && loadFamilyAwards().find((a) => a.id === "t1").day === "2026-06-16");
+  check("gleiche id, kein Doppel-Eintrag", loadFamilyAwards().filter((a) => a.id === "t1:AC-KID").length === 1);
+  check("gleiche id, neuer → LWW ersetzt", upsertFamilyAward(A({ id: "t1", updatedAt: "2026-06-15T11:00:00Z", day: "2026-06-16" })) === true && loadFamilyAwards().find((a) => a.id === "t1:AC-KID").day === "2026-06-16");
   check("defekter Award → nicht aufgenommen", upsertFamilyAward({ id: "", childDeviceId: "x" }) === false && loadFamilyAwards().length === 2);
+  // 2943 D10: der erste Schreiber behält awardedBy — ein Mit-Verwalter
+  // überschreibt den Award eines anderen nicht, auch nicht mit neuerem Stempel.
+  check("gleiche id, anderer awardedBy → verworfen (first write wins)",
+    upsertFamilyAward(A({ id: "t1", awardedBy: "AC-MOM", updatedAt: "2026-06-15T12:00:00Z", day: "2026-06-17" })) === false
+      && loadFamilyAwards().find((a) => a.id === "t1:AC-KID").awardedBy === "AC-DAD"
+      && loadFamilyAwards().find((a) => a.id === "t1:AC-KID").day === "2026-06-16");
+  // 2943 D10: ein Zukunfts-Stempel wird auf „jetzt" geklemmt — er gewinnt
+  // nicht jedes spätere Update desselben Awards.
+  const before = Date.now();
+  check("Zukunfts-Stempel → eingefügt", upsertFamilyAward(A({ id: "t3", updatedAt: "2099-01-01T00:00:00Z" })) === true);
+  const stored = loadFamilyAwards().find((a) => a.id === "t3:AC-KID");
+  check("Zukunfts-Stempel auf jetzt geklemmt", !!stored && Date.parse(stored.updatedAt) >= before && Date.parse(stored.updatedAt) <= Date.now() + 1000);
+  check("späteres echtes Update gewinnt gegen den geklemmten Stempel",
+    upsertFamilyAward(A({ id: "t3", updatedAt: new Date(Date.now() + 60_000).toISOString(), day: "2026-06-18" })) === true
+      && loadFamilyAwards().find((a) => a.id === "t3:AC-KID").day === "2026-06-18");
 }
 
 // ── 3) deriveRewardStreak ────────────────────────────────────────────────────

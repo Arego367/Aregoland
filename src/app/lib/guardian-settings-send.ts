@@ -37,9 +37,15 @@ import { markChildDeviceForResend } from "@/app/lib/child-settings-resend";
 /**
  * 1979c: The server refusals that cannot heal by trying again — the delivery
  * ends there and is not held. Every other failure (no key, network, `5xx`,
- * `429`, `timestamp_expired`, `client_outdated`, `device_not_verified`,
- * `guardian_not_confirmed`, an error code this app does not know) is held for
- * the device: in doubt it waits instead of disappearing (**P16**).
+ * `429`, `timestamp_expired`, `client_outdated`, an error code this app does
+ * not know) is held for the device: in doubt it waits instead of disappearing
+ * (**P16**).
+ *
+ * 2943 D5: `guardian_not_confirmed` and `device_not_verified` are final too.
+ * They do not heal by sending the same package again — the guardian's own
+ * standing has to change first, and the held package would sit there as
+ * „in delivery" forever (no mirror for FSK, nothing retried). The caller
+ * names the reason instead.
  */
 const FINAL_REFUSALS: ReadonlySet<string> = new Set([
   "child_not_found",
@@ -47,6 +53,8 @@ const FINAL_REFUSALS: ReadonlySet<string> = new Set([
   "child_self_verified",
   "fsk_level_invalid",
   "invalid_signature",
+  "guardian_not_confirmed",
+  "device_not_verified",
 ]);
 
 export interface GuardianSettingSendResult {

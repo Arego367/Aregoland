@@ -11,7 +11,7 @@
  * kann Einträge ausblenden. FIFO-Cap, damit der Speicher nicht unbegrenzt wächst.
  */
 
-import type { ShareableName } from "@/app/lib/shareable-name";
+import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import type { ChildRequestDecision } from "@/app/lib/parent-inbox";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 
@@ -19,7 +19,14 @@ const LOG_KEY = localKey("aregoland_child_decision_log", {
   travels: "sender",
   how: "Die Entscheidung des Kindes über eine Kontakt-Anfrage fächert der Server an jedes Verwalter-Gerät auf.",
 });
-const MAX_ENTRIES = 30;
+/**
+ * 2943 D14: each child has its OWN FIFO of {@link MAX_PER_CHILD} lines — one
+ * child's flood (or a forged one) no longer pushes another child's decisions
+ * out. {@link MAX_ENTRIES} is only the safety net over all children.
+ */
+const MAX_PER_CHILD = 30;
+const MAX_ENTRIES = 150;
+const MAX_NAME_LEN = 200;
 
 export interface ChildDecisionNotice {
   /** Eindeutige ID des Hinweises. */
@@ -73,11 +80,19 @@ export function addChildDecisionNotice(
     decidedAt: notice.decidedAt ?? Date.now(),
     childId: notice.childId,
     fromDeviceId: notice.fromDeviceId,
-    fromDisplayName: notice.fromDisplayName,
+    fromDisplayName: wireName(typeof notice.fromDisplayName === "string"
+      ? notice.fromDisplayName.slice(0, MAX_NAME_LEN) : ""), // 2943 D14
     decision: notice.decision,
   };
   list.push(entry);
-  // Bei Überlauf die ältesten Einträge abschneiden.
+  // 2943 D14: overflow cuts the oldest line of THIS child first, then (only
+  // as a safety net) the oldest overall.
+  let own = list.filter((n) => n.childId === entry.childId).length;
+  while (own > MAX_PER_CHILD) {
+    const i = list.findIndex((n) => n.childId === entry.childId);
+    list.splice(i, 1);
+    own--;
+  }
   while (list.length > MAX_ENTRIES) list.shift();
   saveLog(list);
   return entry;

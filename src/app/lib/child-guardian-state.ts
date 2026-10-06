@@ -47,7 +47,7 @@
  */
 
 import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
-import { getSigningKey, getVerwalter, isChildAccount, loadIdentity } from "@/app/auth/identity";
+import { getSigningKey, getVerwalter, loadIdentity } from "@/app/auth/identity";
 import { loadContacts, updateContactDisplayName } from "@/app/auth/contacts";
 import { encryptForRecipient, decryptFromSender, isPwcv1Blob } from "@/app/lib/cross-owner-crypto";
 import { getLearnedIdentityKey, isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
@@ -61,7 +61,7 @@ import { adoptReportedSetting, mirrorKeyFor, GUARDIAN_MIRROR_UPDATED_EVENT } fro
 import { adoptReportedGrant, CALL_GRANTS_UPDATED_EVENT } from "@/app/lib/contact-grants";
 import { childProfileDeliveryKey, childProfileReportDeliveryKey, contactDeliveryKey, dropSupersededGuardianDelivery, loadGuardianDeliveries, sendChildProfileDelivery, settingDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { CHILD_ALLOW_LINKS_KEY, CHILD_ROOM_LIKES_KEY, CHILD_SPACE_SEARCH_KEY, CHILD_WORLD_MODE_KEY, isChildSelfDetermined, loadVerwalterApproved } from "@/app/lib/child-lock";
+import { CHILD_ALLOW_LINKS_KEY, CHILD_ROOM_LIKES_KEY, CHILD_SPACE_SEARCH_KEY, CHILD_WORLD_MODE_KEY, isChildSelfDetermined, loadVerwalterApproved, isChildAccount } from "@/app/lib/child-lock";
 import { GUARDIAN_LOCKS_KEY } from "@/app/lib/guardian-locks";
 import { GUARDIAN_GRANT_LEDGER_KEY, contactGrantSubject } from "@/app/lib/guardian-grant-ledger";
 import { loadGuardianQuietHours } from "@/app/lib/quiet-hours";
@@ -90,9 +90,17 @@ const STATE_DOMAIN = "aregoland-child-guardian-state:v1:";
 export const CHILD_GUARDIAN_STATE_TYPE = "child_guardian_state";
 export const GUARDIAN_PULL_CHILD_STATE_TYPE = "guardian_pull_child_state";
 
+/**
+ * 2943 D14: a stamp is never later than now + {@link FUTURE_SKEW_MS}. A
+ * future-dated `at` (a guardian device with a wrong clock, or a co-guardian
+ * on purpose) would otherwise win every LWW comparison and freeze this value
+ * against all later real changes; clamped, it holds at most for the skew.
+ */
+const FUTURE_SKEW_MS = 5 * 60_000;
+
 function tsMs(iso: string | undefined): number {
   const n = iso ? Date.parse(iso) : NaN;
-  return Number.isFinite(n) ? n : 0;
+  return Number.isFinite(n) ? Math.min(n, Date.now() + FUTURE_SKEW_MS) : 0;
 }
 
 function validIso(iso: unknown): iso is string {

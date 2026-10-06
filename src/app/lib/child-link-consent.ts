@@ -70,7 +70,7 @@ const KEY = localKey("aregoland_child_link_consent_requests", {
 });
 
 /** Womit der vorhandene Verwalter eine Ablehnung unterschreibt. */
-export function childLinkConsentDeclineSignedData(
+function childLinkConsentDeclineSignedData(
   guardianId: string,
   childId: string,
   newParentId: string,
@@ -320,7 +320,7 @@ export async function applyIncomingChildLinkConsent(
     timestamp: typeof msg.timestamp === "string" ? msg.timestamp : "",
   });
   if (!consent) return false;
-  if (!attachChildLinkConsent(newParentId, consent)) return false;
+  if (!attachChildLinkConsent(newParentId, consent, childTimestamp)) return false; // 2943 D7: asked guardian + own request
   flushChildLinkRequests();
   return true;
 }
@@ -346,6 +346,6 @@ export async function applyIncomingChildLinkConsentDecline(
   if (!await isKeySelfCertifying(guardianId, jwk)) return false;
   const data = childLinkConsentDeclineSignedData(guardianId, childId, newParentId, childTimestamp, timestamp);
   if (!await verifyAnyIdentitySignature(jwk, signature, data)) return false;
-  markChildLinkConsentDeclined(newParentId, guardianId);
+  markChildLinkConsentDeclined(newParentId, guardianId, childTimestamp); // 2943 D7
   return true;
 }

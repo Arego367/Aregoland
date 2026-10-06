@@ -41,7 +41,7 @@
  */
 
 import { loadIdentity } from "@/app/auth/identity";
-import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
+import { readLocal, readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
 import { loadLinkedChildren, loadChildProfiles, getChildPublicKey } from "@/app/lib/guardian-children";
 import { sendGuardianSettingToChildDevices } from "@/app/lib/guardian-settings-send";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
@@ -216,7 +216,7 @@ function buildSettingPayloads(
   const out: Array<{ kategorie: string; payload: string; extra?: Record<string, unknown>; at?: string }> = [];
   let held: Record<string, unknown> = {};
   try {
-    const map = JSON.parse(localStorage.getItem(CHILD_GUARDIAN_SETTINGS_KEY) ?? "{}");
+    const map = JSON.parse(readLocal(CHILD_GUARDIAN_SETTINGS_KEY) ?? "{}");
     // 1601: Der Verwalter legt seine Werte unter der Kennung ab, die auf der
     // Kind-Seite gerade offen war — das ist NICHT zwingend der Gruppen-Vertreter.
     // Ohne den Rückfall über die Geschwister-Geräte fände das Nachliefern bei
@@ -291,7 +291,7 @@ function buildSettingPayloads(
   // und die reist als `"null"`, genau wie auf dem Live-Weg. Ohne Stempel und ohne
   // Liste hat nie jemand etwas gesetzt.
   try {
-    const map = JSON.parse(localStorage.getItem(CHILD_VISIBLE_SPACES_KEY) ?? "{}");
+    const map = JSON.parse(readLocal(CHILD_VISIBLE_SPACES_KEY) ?? "{}");
     const ids = pickByChildAlias<unknown>(map && typeof map === "object" ? map : null, childGroupId);
     const stamps = held._at && typeof held._at === "object" ? held._at as Record<string, unknown> : {};
     if (Array.isArray(ids)) push("visible_spaces", JSON.stringify(ids));
@@ -313,7 +313,7 @@ function buildSettingPayloads(
  * to it. That is why the guardian's row mark is read off the held mirror and
  * not off the marker.
  */
-export function heldSettingCategories(childGroupId: string): string[] {
+function heldSettingCategories(childGroupId: string): string[] {
   const { payloads, unbuilt } = buildSettingPayloads(childGroupId);
   return [...new Set([...payloads.map((p) => p.kategorie), ...unbuilt])];
 }
@@ -337,16 +337,18 @@ function groupIdOfDevice(childDeviceId: string): string {
  * Hold-und-Pull-Outbox liegt. Anders als der Speichern-Knopf auf der Kind-Seite
  * geht es hier an ALLE Geräte des Kindes, nicht nur an das Repräsentanten-Gerät.
  */
-async function resendChildProfile(guardianId: string, childGroupId: string, deviceIds: string[]): Promise<void> {
+/** 2943 D14: returns the devices the profile did NOT go to, so they stay marked. */
+async function resendChildProfile(guardianId: string, childGroupId: string, deviceIds: string[]): Promise<string[]> {
   const profiles = loadChildProfiles();
   // 1601: Wie bei den Einstellungen liegt das Profil unter der Kennung, die auf
   // der Kind-Seite offen war — bei mehreren Geräten nicht zwingend die der Gruppe.
   const profile = profiles[childGroupId] ?? deviceIds.map((id) => profiles[id]).find(Boolean);
-  if (!profile) return;
+  if (!profile) return [];
   const profileJson = JSON.stringify(profile);
+  const missed: string[] = [];
   for (const deviceId of deviceIds) {
     const key = getChildPublicKey(deviceId);
-    if (!key) continue;
+    if (!key) { missed.push(deviceId); continue; }
     try {
       const cipher = await encryptGuardianSettingPayload(deviceId, key, profileJson);
       sendChildProfileDelivery({
@@ -355,8 +357,9 @@ async function resendChildProfile(guardianId: string, childGroupId: string, devi
         encryptedProfile: cipher,
         updatedAt: typeof profile.updatedAt === "string" ? profile.updatedAt : "",
       });
-    } catch { /* Schlüssel unbrauchbar → Gerät fällt weg, nächster Versuch später */ }
+    } catch { missed.push(deviceId); /* Schlüssel unbrauchbar → Merker bleibt, nächster Versuch später */ }
   }
+  return missed;
 }
 
 /**
@@ -374,7 +377,26 @@ async function resendChildProfile(guardianId: string, childGroupId: string, devi
  * keeps the marker as it is. Before, one delivered category was enough to clear
  * it, and an empty build — the „no list" — cleared it as „nothing held".
  */
-export async function flushChildSettingsResend(): Promise<void> {
+// 2943 D12: one run at a time. Callers fire from several places (the child's
+// pull, the backoff tick, presence); two runs in parallel sent everything twice
+// and the later `writeList` overwrote what the other had kept. A call during a
+// run asks for exactly one more run after it.
+let resendRun: Promise<void> | null = null;
+let resendAgain = false;
+
+export function flushChildSettingsResend(): Promise<void> {
+  if (resendRun) { resendAgain = true; return resendRun; }
+  resendRun = (async () => {
+    try {
+      do { resendAgain = false; await runChildSettingsResend(); } while (resendAgain);
+    } finally {
+      resendRun = null;
+    }
+  })();
+  return resendRun;
+}
+
+async function runChildSettingsResend(): Promise<void> {
   const pending = readList();
   if (!pending.length) return;
   const identity = loadIdentity();
@@ -403,12 +425,15 @@ export async function flushChildSettingsResend(): Promise<void> {
       const res = await sendGuardianSettingToChildDevices(identity, deviceIds, kategorie, "update", payload, extra, at, { hold: false });
       for (const id of res.undeliveredDevices) missed.add(id);
     }
-    await resendChildProfile(identity.deviceId, childGroupId, deviceIds);
+    for (const id of await resendChildProfile(identity.deviceId, childGroupId, deviceIds)) missed.add(id);
     if (incomplete) { keep(eintrag); continue; }
     // Nichts gehalten und kein Gerät ohne Schlüssel → erledigt. Sonst bekommt
     // jedes Gerät, das nicht alles hat, seinen eigenen Merker; ein `dev:`-Merker
     // ist damit genau dann erledigt, wenn sein Gerät alles bekommen hat.
     for (const id of missed) keep(DEVICE_PREFIX + id);
   }
+  // 2943 D12: markers written while this run awaited (a new setting without a
+  // key, Support #126 class) are not ours to drop — keep them.
+  for (const added of readList()) if (!pending.includes(added)) keep(added);
   writeList(remaining);
 }

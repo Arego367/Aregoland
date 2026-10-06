@@ -23,7 +23,8 @@ import type { Task } from "@/app/types";
 import { definePot, registerJsonArrayPot } from "@/app/lib/sync-engine";
 import { deliveryFanOut } from "@/app/lib/delivery-targets";
 import { getFamilyRound } from "@/app/lib/family-round";
-import { getVerwalter, isChildAccount, loadIdentity } from "@/app/auth/identity";
+import { getVerwalter, loadIdentity } from "@/app/auth/identity";
+import { isChildAccount } from "@/app/lib/child-lock";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
@@ -62,12 +63,14 @@ function readAll(): FamilyRewardAward[] {
   }
 }
 
-function writeAll(list: FamilyRewardAward[]): void {
+/** 2943 D14: says whether the write landed — a failed write is no new award. */
+function writeAll(list: FamilyRewardAward[]): boolean {
+  let ok = false;
   try {
     // Bewusst UNGEDECKELT (wie der Haus-Ledger 6.34f): Punkte dürfen nie
     // schrumpfen. Familien-Punkte fallen nur bei bestätigten Aufgaben an (paar
     // je Woche) — der Ledger bleibt winzig (~120 B je Award).
-    writeLocal(KEY, JSON.stringify(list));
+    ok = writeLocal(KEY, JSON.stringify(list));
   } catch {
     /* Quota — praktisch nie relevant. */
   }
@@ -76,6 +79,7 @@ function writeAll(list: FamilyRewardAward[]): void {
   } catch {
     /* kein window (Test) */
   }
+  return ok;
 }
 
 /**
@@ -95,6 +99,9 @@ export function sanitizeFamilyAward(a: unknown): FamilyRewardAward | null {
   // (Härtung an der Vertrauensgrenze) — pro bestätigter Aufgabe genau 1 Punkt.
   const pointsValid = typeof o.points === "number" && Number.isFinite(o.points) && o.points > 0;
   if (!id || !childDeviceId || !awardedBy || !day || !pointsValid) return null;
+  // 2943 D10: the id is minted as `<task>[:<occurrence>]:<child>` — an award
+  // whose id is not bound to the child it credits is somebody else's award.
+  if (!id.endsWith(`:${childDeviceId}`)) return null;
   return {
     id,
     childDeviceId,
@@ -110,18 +117,25 @@ export function sanitizeFamilyAward(a: unknown): FamilyRewardAward | null {
 export function upsertFamilyAward(raw: unknown): boolean {
   const a = sanitizeFamilyAward(raw);
   if (!a) return false;
+  // 2943 D10: a stamp from the future is clamped to now — otherwise it would
+  // win every later update of this award for as long as the clock lags behind.
+  const now = Date.now();
+  if (!(Date.parse(a.updatedAt) <= now + AWARD_FUTURE_SLACK_MS)) a.updatedAt = new Date(now).toISOString();
   const list = readAll();
   const i = list.findIndex((x) => x.id === a.id);
   if (i < 0) {
     list.push(a);
-    writeAll(list);
-    return true;
+    return writeAll(list);
   }
+  // 2943 D10: first write wins the awarder and the child — a co-guardian
+  // does not rewrite another guardian's award.
+  if (list[i].awardedBy !== a.awardedBy || list[i].childDeviceId !== a.childDeviceId) return false;
   if (Date.parse(list[i].updatedAt || "") >= Date.parse(a.updatedAt || "")) return false;
   list[i] = a;
-  writeAll(list);
-  return true;
+  return writeAll(list);
 }
+
+const AWARD_FUTURE_SLACK_MS = 5 * 60 * 1000;
 
 /** Empfang (Autoritäts-Prüfung liegt beim Aufrufer in use-p2p-handlers). */
 export function applyReceivedFamilyReward(raw: unknown): boolean {

@@ -64,7 +64,7 @@
  * also samt Unterschrift. Der Rückstand heilt sich mit der nächsten Einstellung.
  */
 
-import { getVerwalter } from "@/app/auth/identity";
+import { getVerwalter, isVerwalterConfirmedByServer } from "@/app/auth/identity";
 import { verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import {
   guardianSettingSignedData,
@@ -96,7 +96,13 @@ export type GuardianSettingAdmissionReason =
    */
   | "newer-format"
   /** 1979f: The format field is not a whole number ≥ 1 — nothing to check against. */
-  | "bad-format";
+  | "bad-format"
+  /**
+   * 2943 D4: The server has not confirmed a guardianship for this account
+   * (`guardian_confirmed`, 1346) — an unconfirmed guardian decides nothing,
+   * signed or not, the same bolt as at the group approvals.
+   */
+  | "guardian-not-confirmed";
 
 export interface GuardianSettingAdmission {
   ok: boolean;
@@ -145,6 +151,7 @@ export async function admitGuardianSetting(
   // Die Kennung muss in MEINEN Verwaltern stehen — einer Liste, die lokal liegt
   // und nicht aus dem Rahmen kommt.
   if (!getVerwalter().includes(guardianId)) return { ok: false, reason: "not-a-guardian" };
+  if (!isVerwalterConfirmedByServer()) return { ok: false, reason: "guardian-not-confirmed" };
 
   // 1979f: which format? Missing is 1; anything that is not a whole number ≥ 1
   // cannot be checked against anything.

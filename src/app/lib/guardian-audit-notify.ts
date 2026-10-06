@@ -904,7 +904,25 @@ export async function farewellAuditAndClear(
  * Schlägt das Unterschreiben fehl, bleibt der Merker liegen und der nächste
  * Anlauf versucht es erneut (**P16**). Nichts wird still verworfen.
  */
-export async function flushAuditRebind(identity: GuardianActor & { publicKeyJwk?: JsonWebKey }, signer: SigningKey): Promise<void> {
+// 2943 D14: one run at a time (same lost-update class as the
+// child-settings-resend fix, D12): a second caller during a run asks for one
+// more run after it instead of signing and sending everything twice.
+let rebindRun: Promise<void> | null = null;
+let rebindAgain = false;
+
+export function flushAuditRebind(identity: GuardianActor & { publicKeyJwk?: JsonWebKey }, signer: SigningKey): Promise<void> {
+  if (rebindRun) { rebindAgain = true; return rebindRun; }
+  rebindRun = (async () => {
+    try {
+      do { rebindAgain = false; await runAuditRebind(identity, signer); } while (rebindAgain);
+    } finally {
+      rebindRun = null;
+    }
+  })();
+  return rebindRun;
+}
+
+async function runAuditRebind(identity: GuardianActor & { publicKeyJwk?: JsonWebKey }, signer: SigningKey): Promise<void> {
   const offen = readRebindPending();
   if (!offen.length) return;
   const erledigt: string[] = [];
@@ -962,5 +980,8 @@ export async function flushAuditRebind(identity: GuardianActor & { publicKeyJwk?
       console.error("[1375r] Umhängen der Verlaufs-Notizen fehlgeschlagen:", err);
     }
   }
-  if (erledigt.length) writeRebindPending(offen.filter((id) => !erledigt.includes(id)));
+  // 2943 D14: written against the list AS IT STANDS NOW, not the snapshot from
+  // before the awaits — a marker set meanwhile (another device coupled while
+  // this run signed) stays.
+  if (erledigt.length) writeRebindPending(readRebindPending().filter((id) => !erledigt.includes(id)));
 }

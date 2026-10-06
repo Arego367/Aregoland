@@ -45,7 +45,7 @@ import {
 } from "@/app/lib/guardian-relay-outbox";
 import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
 import { logGuardianOut } from "@/app/lib/guardian-bridge-diag";
-import { writeLocal, localKey, localWriteFailure, readLocalList } from "@/app/lib/local-store";
+import { writeLocal, localKey, localWriteFailure, readLocalList, writeLocalList } from "@/app/lib/local-store";
 import {
   heldDeliveryKeys,
   calendarDeliveryKey,
@@ -222,6 +222,36 @@ export interface PendingChildRequest {
   initiatedByChild?: boolean;
   /** Empfangs-Zeitpunkt (Unix-ms). */
   receivedAt: number;
+  /** 2943 D13: the child's relay_id — remembered once the request is answered. */
+  relayId?: string;
+}
+
+/**
+ * 2943 D13: The relay_ids of requests this device already answered (accepted
+ * or rejected). The child re-sends a request until an ack arrives, and a copy
+ * of the frame may come again; without this set an answered request would come
+ * back into the inbox. Bounded (FIFO), so it never grows past a few KB.
+ */
+const ANSWERED_RELAY_KEY = localKey("aregoland_parent_inbox_answered", {
+  stays: "transport",
+  why: "Dedupe of relay_ids this guardian device already answered; every device keeps its own.",
+});
+const ANSWERED_RELAY_MAX = 300;
+
+function answeredRelayIds(): string[] {
+  return readLocalList<string>(ANSWERED_RELAY_KEY).filter((x) => typeof x === "string");
+}
+
+function rememberAnswered(entry: PendingChildRequest): void {
+  if (!entry.relayId) return;
+  const list = answeredRelayIds().filter((x) => x !== entry.relayId);
+  list.push(entry.relayId);
+  writeLocalList(ANSWERED_RELAY_KEY, list.slice(-ANSWERED_RELAY_MAX));
+}
+
+/** 2943 D13: was the request with this relay_id already answered here? */
+export function isChildRequestAnswered(relayId: unknown): boolean {
+  return typeof relayId === "string" && !!relayId && answeredRelayIds().includes(relayId);
 }
 
 export function loadPendingChildRequests(): PendingChildRequest[] {
@@ -237,10 +267,42 @@ function saveInbox(list: PendingChildRequest[]): void {
   window.dispatchEvent(new CustomEvent("aregoland-parent-inbox-updated"));
 }
 
-/** Fügt eine neue Anfrage zur Inbox hinzu. Doppel-Anfragen vom selben Sender für dasselbe Kind werden zusammengefasst (jüngste gewinnt). */
+/**
+ * 2943 D13: Caps for what a child's device relays into the guardian's inbox.
+ * A text never grows past {@link RELAYED_TEXT_MAX}; a list keeps at most
+ * {@link INBOX_PER_CHILD_MAX} entries per child (the oldest go first) and
+ * {@link INBOX_TOTAL_MAX} overall — a flood from one device fills no storage.
+ */
+const RELAYED_TEXT_MAX = 200;
+const INBOX_PER_CHILD_MAX = 50;
+const INBOX_TOTAL_MAX = 300;
+
+function capText(v: unknown): string | undefined {
+  return typeof v === "string" ? v.slice(0, RELAYED_TEXT_MAX) : undefined;
+}
+
+function capInbox<T extends { childId: string }>(list: T[]): T[] {
+  const perChild = new Map<string, number>();
+  const kept: T[] = [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const n = perChild.get(list[i].childId) ?? 0;
+    if (n >= INBOX_PER_CHILD_MAX || kept.length >= INBOX_TOTAL_MAX) continue;
+    perChild.set(list[i].childId, n + 1);
+    kept.push(list[i]);
+  }
+  return kept.reverse();
+}
+
+/**
+ * Fügt eine neue Anfrage zur Inbox hinzu. Doppel-Anfragen vom selben Sender für dasselbe Kind werden zusammengefasst (jüngste gewinnt).
+ * 2943 D13: `null` = this relay_id was already answered here; nothing is added
+ * (the caller still acks, so the child stops re-sending).
+ */
 export function addPendingChildRequest(
   req: Omit<PendingChildRequest, "id" | "receivedAt"> & { id?: string; receivedAt?: number },
-): PendingChildRequest {
+): PendingChildRequest | null {
+  const relayId = typeof req.relayId === "string" && req.relayId ? req.relayId.slice(0, MAX_ID_LEN) : undefined;
+  if (relayId && isChildRequestAnswered(relayId)) return null;
   const list = loadPendingChildRequests();
   const id = req.id ?? `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const receivedAt = req.receivedAt ?? Date.now();
@@ -252,14 +314,15 @@ export function addPendingChildRequest(
     receivedAt,
     childId: req.childId,
     fromDeviceId: req.fromDeviceId,
-    fromDisplayName: req.fromDisplayName,
+    fromDisplayName: (capText(req.fromDisplayName) ?? "") as typeof req.fromDisplayName,
     fromPublicKeyJwk: req.fromPublicKeyJwk,
     kind: req.kind,
-    preview: req.preview,
+    preview: capText(req.preview),
     ...(req.initiatedByChild ? { initiatedByChild: true } : {}),
+    ...(relayId ? { relayId } : {}),
   };
   filtered.push(entry);
-  saveInbox(filtered);
+  saveInbox(capInbox(filtered)); // 2943 D13
   return entry;
 }
 
@@ -278,6 +341,7 @@ export function acceptPendingChildRequest(id: string): PendingChildRequest | nul
   const entry = list.find((r) => r.id === id);
   if (!entry) return null;
   markVerwalterApproved(entry.fromDeviceId);
+  rememberAnswered(entry); // 2943 D13
   removePendingChildRequest(id);
   return entry;
 }
@@ -287,6 +351,7 @@ export function rejectPendingChildRequest(id: string): PendingChildRequest | nul
   const list = loadPendingChildRequests();
   const entry = list.find((r) => r.id === id);
   if (!entry) return null;
+  rememberAnswered(entry); // 2943 D13
   removePendingChildRequest(id);
   return entry;
 }
@@ -351,7 +416,7 @@ export function forwardStrangerRequestToGuardians(req: {
     forwardedConnectAt.set(req.fromDeviceId, now);
   }
   // 873s: the stranger request is exempt from the tier — it only arises below
-  // FSK 16 (that is what `isChildStrangerScreened` gates), and it is a request
+  // FSK 12 (that is what `isChildStrangerScreened` gates, 2943ai), and it is a request
   // for clearance, not an item of information.
   const fromDeviceId = cap(req.fromDeviceId, MAX_ID_LEN);
   // THE STUB — what stays readable on the child device. The moment travels with
@@ -594,6 +659,10 @@ export function addPendingChildCalendarRequest(
   const list = loadPendingChildCalendarRequests();
   const id = req.id ?? `calreq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const requestedAt = req.requestedAt ?? Date.now();
+  // 2943 D13: an already ANSWERED request for the same child and house stays
+  // answered — a repeated frame must not bring the two buttons back.
+  const answered = list.find((r) => r.childId === req.childId && r.spaceId === req.spaceId && r.answeredAt);
+  if (answered) return answered;
   const filtered = list.filter(
     (r) => !(r.childId === req.childId && r.spaceId === req.spaceId),
   );
@@ -602,10 +671,10 @@ export function addPendingChildCalendarRequest(
     requestedAt,
     childId: req.childId,
     spaceId: req.spaceId,
-    spaceName: req.spaceName,
+    spaceName: capText(req.spaceName) ?? "",
   };
   filtered.push(entry);
-  saveCalendarInbox(filtered);
+  saveCalendarInbox(capInbox(filtered));
   return entry;
 }
 
@@ -738,20 +807,23 @@ export function addPendingChildSpaceJoinRequest(
   const list = loadPendingChildSpaceJoinRequests();
   const id = req.id ?? `joinreq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const requestedAt = req.requestedAt ?? Date.now();
+  // 2943 D13: same as the calendar inbox — answered stays answered.
+  const answered = list.find((r) => r.childId === req.childId && r.spaceId === req.spaceId && r.answeredAt);
+  if (answered) return answered;
   const filtered = list.filter((r) => !(r.childId === req.childId && r.spaceId === req.spaceId));
   const entry: PendingChildSpaceJoinRequest = {
     id,
     requestedAt,
     childId: req.childId,
     spaceId: req.spaceId,
-    spaceName: req.spaceName,
+    spaceName: capText(req.spaceName) ?? "",
     gruenderId: req.gruenderId,
     sealed: req.sealed,
     ...(req.bundle ? { bundle: req.bundle } : {}),
     ...(req.aboveLevel ? { aboveLevel: true } : {}),
   };
   filtered.push(entry);
-  saveSpaceJoinInbox(filtered);
+  saveSpaceJoinInbox(capInbox(filtered));
   return entry;
 }
 
@@ -939,6 +1011,9 @@ export function addPendingChildGroupJoinRequest(
   },
 ): PendingChildGroupJoinRequest {
   const list = loadPendingChildGroupJoinRequests();
+  // 2943 D13: answered stays answered on a repeated frame.
+  const answered = list.find((r) => r.childId === req.childId && r.groupId === req.groupId && r.answeredAt);
+  if (answered) return answered;
   const id = req.id ?? `groupreq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const members = capMembers(req.members);
   const entry: PendingChildGroupJoinRequest = {
@@ -955,7 +1030,7 @@ export function addPendingChildGroupJoinRequest(
   };
   const filtered = list.filter((r) => !(r.childId === req.childId && r.groupId === req.groupId));
   filtered.push(entry);
-  saveGroupJoinInbox(filtered);
+  saveGroupJoinInbox(capInbox(filtered));
   return entry;
 }
 
@@ -1110,10 +1185,13 @@ export function addPendingChildGroupCreateRequest(req: {
     groupName: req.groupName,
     members,
   };
-  const list = loadPendingChildGroupCreateRequests()
-    .filter((r) => !(r.childId === req.childId && r.requestId === req.requestId));
+  const all = loadPendingChildGroupCreateRequests();
+  // 2943 D13: answered stays answered on a repeated frame.
+  const answered = all.find((r) => r.childId === req.childId && r.requestId === req.requestId && r.answeredAt);
+  if (answered) return answered;
+  const list = all.filter((r) => !(r.childId === req.childId && r.requestId === req.requestId));
   list.push(entry);
-  saveGroupCreateInbox(list);
+  saveGroupCreateInbox(capInbox(list));
   return entry;
 }
 

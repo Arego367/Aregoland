@@ -178,11 +178,23 @@ async function resolveOnce(
       resp = await askServer(deviceId, contactDeviceId, publicKeyJwk, null, { signature, timestamp, sig_v: PUSH_SIG_V2 });
     }
     if (!resp) return nichts;                       // kein Umlauf zustande gekommen
-    if (!resp.ok) return { answered: true, targets: [] }; // 403 & Co. sind Antworten
+    // 2943 (G MED 3): only a real "no" is an answer (400/401/403/404/410 —
+    // relation unknown, caller refused). 429 and 5xx are a server that did not
+    // decide; counting them as answered pinned the family fold and the
+    // guardian override for the whole session.
+    if (!resp.ok) {
+      if (!isAnswerStatus(resp.status)) return nichts;
+      // 2943 D14: the server said „no such relation" — an override learnt
+      // earlier is stale now and must not keep routing calls.
+      guardianTargetOverrides.delete(contactDeviceId);
+      return { answered: true, targets: [] };
+    }
     const data = (await resp.json().catch(() => null)) as { targets?: unknown } | null;
     const targets = Array.isArray(data?.targets)
       ? data!.targets.filter((id): id is string => typeof id === 'string' && id.length > 0)
       : [];
+    // 2943 D14: an empty answer drops a stale override as well.
+    if (!targets.length) guardianTargetOverrides.delete(contactDeviceId);
     if (targets.length) {
       guardianTargetOverrides.set(contactDeviceId, targets);
       // 726: die Auflösung ist zugleich der server-autoritative Beweis, dass diese
@@ -196,6 +208,11 @@ async function resolveOnce(
   } catch {
     return nichts;
   }
+}
+
+/** 2943: a status that is the server's decision, not its failure (429/5xx). */
+export function isAnswerStatus(status: number): boolean {
+  return status === 400 || status === 401 || status === 403 || status === 404 || status === 410;
 }
 
 /** Der eine Aufruf — einmal mit Token, im Rückfall einmal unterschrieben. */
@@ -278,9 +295,9 @@ export function clearGuardianTarget(contactDeviceId: string): void {
 }
 
 /**
- * Familien-Verbund-Gruppen vergessen (vollständiger Account-Reset / Abmelden /
- * Tests). Der Sitzungs-Merker fällt mit — sonst bliebe nach einem Kontowechsel
- * die Auflösung für die alte Familie aus.
+ * Familien-Verbund-Gruppen vergessen. Der Sitzungs-Merker fällt mit. In der App
+ * ruft es niemand mehr (2943: das Konto-Reset lädt die App neu, der Merker lebt
+ * nur im Speicher) — test seam (2943l).
  */
 export function clearServerVerbuende(): void {
   serverVerbuende.clear();

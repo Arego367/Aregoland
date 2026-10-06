@@ -925,7 +925,7 @@ export async function enqueueSealedGuardianRelay(
  * (neuer Stand derselben Sache) — inklusive seiner Zustell-Historie, denn der
  * Inhalt ist ein anderer und muss erneut raus.
  */
-export function enqueueGuardianRelay(payload: Record<string, unknown>): boolean {
+export function enqueueGuardianRelay(payload: Record<string, unknown>): boolean { // test seam (2943l)
   return queueGuardianRelay(payload) === "stored";
 }
 
@@ -1257,7 +1257,7 @@ export const GUARDIAN_RELAY_ACK_TYPE = "guardian_relay_ack";
  * Bauform, mit der die Geräte-Liste ihre Steckbriefe trägt (941) und ihren
  * Herkunfts-Beweis (1500).
  */
-export function guardianRelayAckSignedData(guardianDeviceId: string, childId: string, relayId: string): string {
+function guardianRelayAckSignedData(guardianDeviceId: string, childId: string, relayId: string): string {
   return guardianDeviceId + GUARDIAN_RELAY_ACK_TYPE + childId + relayId;
 }
 
@@ -1281,7 +1281,7 @@ export function guardianRelayAckSignedData(guardianDeviceId: string, childId: st
  * ({@link handleGuardianRelayAck}). Wird an einem der beiden Felder GEDREHT,
  * zählt die ganze Quittung ebenso wenig, und der Eintrag bleibt liegen.
  */
-export function guardianRelayAccountSizeSignedData(
+function guardianRelayAccountSizeSignedData(
   guardianDeviceId: string,
   childId: string,
   relayId: string,
@@ -1573,7 +1573,7 @@ export function guardianRelayWaiting(relayId: string): { reached: boolean } | nu
 }
 
 /** Nur für Tests/Diagnose: was wartet gerade? */
-export function loadGuardianRelays(): GuardianRelayItem[] {
+export function loadGuardianRelays(): GuardianRelayItem[] { // test seam (2943l)
   return loadItems();
 }
 

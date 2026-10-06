@@ -22,18 +22,22 @@
  * viel an die Verwalter ist harmloser als eine verpasste Freigabe-Anfrage.
  */
 
-import { loadFsk } from "@/app/auth/fsk";
+import { localFskLevel, serverAccountState } from "@/app/lib/child-lock";
 
 export type GuardianNotifyTier = "wake" | "info" | "none";
 
+/**
+ * 2943 D8: the level that decides is the STRICTER of the stored one and the
+ * last server-confirmed one (owner-proven `/whoami`, `child-account-sync.ts`).
+ * A child that edits its storage to 16/18 no longer silences the reports to
+ * its guardians; nothing known at all stays the strictest tier.
+ */
 export function guardianNotifyTier(): GuardianNotifyTier {
-  let level: number | null = null;
-  try {
-    level = loadFsk()?.level ?? null;
-  } catch {
-    level = null; // FSK nicht lesbar (kein DOM o.ä.) → strengste Stufe
-  }
-  if (level === null) return "wake";
+  const local = localFskLevel();
+  const server = serverAccountState().level;
+  const known = [local, server].filter((l): l is number => typeof l === "number");
+  if (known.length === 0) return "wake";
+  const level = Math.min(...known);
   if (level >= 16) return "none";
   if (level >= 12) return "info";
   return "wake";

@@ -60,7 +60,8 @@ globalThis.fetch = async (url) => {
 
 const IDENTITY_KEY = "aregoland_identity";
 
-const { addThisDeviceToEudi, getVerwalter, isChildAccount } = await import("../src/app/auth/identity.ts");
+const { addThisDeviceToEudi, getVerwalter } = await import("../src/app/auth/identity.ts");
+const { isChildAccount } = await import("../src/app/lib/child-lock.ts");
 const { addGuardianAnchor, isGuardianAnchored } = await import("../src/app/lib/guardian-anchors.ts");
 const { loadDroppedGuardians, noteClaimedGuardians, clearDroppedGuardians, forgetDroppedGuardian, GUARDIAN_DROP_NOTE_EVENT } =
   await import("../src/app/lib/guardian-drop-note.ts");

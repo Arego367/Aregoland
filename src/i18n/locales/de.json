@@ -3263,7 +3263,9 @@
     "accountEndedRecheckUnknown": "Der Server hat nicht geantwortet. Prüfe deine Verbindung und frag später noch einmal nach.",
     "deleteProfileConfirmTitle": "Profildaten wirklich löschen?",
     "deleteProfileConfirmDesc": "Name, Bild und alle anderen Angaben deines Profils werden auf allen deinen Geräten gelöscht, und deine Kontakte bekommen dein Profil nicht mehr. Konto und AL-ID bleiben.",
-    "menschenTabsNotSaved": "Deine Reiter konnten nicht gespeichert werden — der Speicher dieses Geräts ist voll. Bis zum Schließen der App gelten sie, danach sind die Änderungen weg. Schaffe Platz, dann bleiben sie."
+    "menschenTabsNotSaved": "Deine Reiter konnten nicht gespeichert werden — der Speicher dieses Geräts ist voll. Bis zum Schließen der App gelten sie, danach sind die Änderungen weg. Schaffe Platz, dann bleiben sie.",
+    "parentInboxAcceptFailed": "Die Freigabe ist nicht angekommen. Die Anfrage bleibt stehen — versuche es gleich noch einmal.",
+    "childReleasePartial": "{{contact}} ist nur auf {{ok}} von {{total}} Geräten von {{name}} freigegeben. Bitte gleich nochmal versuchen."
   },
   "startScreen": {
     "tilesTitle": "Dashboard-Kacheln",

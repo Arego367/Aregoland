@@ -132,6 +132,8 @@ function resetChild({ guardians = [guardian.deviceId], fsk = 6 } = {}) {
     displayName: 'Kind',
     createdAt: '2026-01-01T00:00:00.000Z',
     guardians,
+    // 2943 D4: an approval counts only from a server-confirmed guardian.
+    guardian_confirmed: true,
   }));
   store.set('aregoland_fsk', JSON.stringify({ level: fsk, method: 'parent' }));
 }

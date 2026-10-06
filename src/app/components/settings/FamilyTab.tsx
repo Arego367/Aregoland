@@ -5,9 +5,11 @@ import SelectField from "@/app/components/SelectField";
 import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, Hourglass, Users, UserCog } from "lucide-react";
 import { motion } from "@/app/components/ui/motion";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, removeVerwalter, getVerwalter, type LinkedChild, type ChildLinkCode } from "@/app/auth/identity";
-import { isChildSelfDetermined, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
+import { revokeUnusedGuardianAnchor } from "@/app/lib/guardian-anchors";
+import { isChildSelfDetermined, SELF_DETERMINATION_FSK, isChildAccount as readIsChildAccount } from "@/app/lib/child-lock";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { loadFsk, type GuardianFskLevel } from "@/app/auth/fsk";
+import { readLocal } from "@/app/lib/local-store";
 import { signData, isDeviceId } from "@/app/auth/crypto";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import { guardianName } from "@/app/lib/guardian-name";
@@ -315,14 +317,27 @@ function removeDeviceErrorMessage(t: TranslateFn, code: string): string {
  * Where the unlink path already has the sentence for the same code, it is
  * that sentence (**A22**).
  */
-function refusalText(code: string): string {
+function refusalText(code: string, fallback = "settings.childSettingRefused"): string {
   switch (code) {
     case "child_self_verified": return "settings.childSettingRefusedSelf";
     case "not_guardian": return "settings.childUnlinkErrorNotGuardian";
     case "child_not_found": return "settings.childUnlinkErrorNotFound";
     case "invalid_signature": return "settings.childUnlinkErrorSignature";
-    default: return "settings.childSettingRefused";
+    // 2943 D5: the two refusals an unconfirmed guardian / unverified device
+    // meets — each with who resolves it, not the generic sentence.
+    case "guardian_not_confirmed": return "settings.childSettingRefusedGuardianNotConfirmed";
+    case "device_not_verified": return "settings.childSettingRefusedDeviceNotVerified";
+    default: return fallback;
   }
+}
+
+/** 2943 D14: the refusal code of a failed switch POST, read from its body. */
+async function switchRefusalText(t: TranslateFn, resp: Response): Promise<string> {
+  const body: unknown = await resp.json().catch(() => ({}));
+  const code = body && typeof body === "object" && typeof (body as { error?: unknown }).error === "string"
+    ? (body as { error: string }).error : "";
+  console.error('child-settings Fehler:', code || resp.status);
+  return t(refusalText(code, "settings.childSwitchFailed"));
 }
 
 function unlinkErrorMessage(t: TranslateFn, code: string): string {
@@ -356,10 +371,7 @@ interface FamilyTabProps {
 
 export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, initialChildId, initialShowAddChild }: FamilyTabProps) {
   const identity = useMemo(() => loadIdentity(), []);
-  const isChildAccount = useMemo(() => {
-    try { const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}"); return id.is_child === true || id.accountType === "child"; }
-    catch { return false; }
-  }, []);
+  const isChildAccount = useMemo(() => readIsChildAccount(), []);
   // 987: Bin ICH ab FSK 12 eigenständig? Steuert die Kind-Sicht dieser Seite
   // (Verwalter selbst entfernen). Die Verwalter-Sicht misst die Stufe des KINDES
   // separat (`isSelfDetermined` in der Kind-Detailansicht).
@@ -408,6 +420,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   const [releaseBusyId, setReleaseBusyId] = useState<string | null>(null);
   const [releaseDone, setReleaseDone] = useState<string | null>(null);
   const [releaseFailed, setReleaseFailed] = useState(false);
+  // 2943 D14: a release that reached only some of the child's devices is not a success.
+  const [releasePartial, setReleasePartial] = useState<{ contact: string; ok: number; total: number } | null>(null);
   const [grantsVersion, setGrantsVersion] = useState(0);
   // 478: Eine schon erteilte Freigabe wieder zurückziehen (vorher gar nicht
   // möglich — die Zeile war nur deaktiviert). revokeReleaseTarget = der gerade zu
@@ -499,7 +513,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   const [openChildSection, setOpenChildSection] = useState<ChildSection | null>(null);
   const toggleChildSection = (key: ChildSection) => setOpenChildSection((cur) => (cur === key ? null : key));
 
-  // Verwalter-Inbox: fremde Anfragen für FSK 6/12-Kinder (siehe Aufgabe 1021k)
+  // Verwalter-Inbox: fremde Anfragen für Kinder unter FSK 12 (1021k, 2943ai)
   const [pendingRequests, setPendingRequests] = useState<PendingChildRequest[]>([]);
   useEffect(() => {
     if (isChildAccount) return;
@@ -686,9 +700,14 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     }
   };
 
+  // 2943 D6: approve FIRST, then take the request away. Until here the request
+  // was accepted (removed, guardian marked approved) before the server had said
+  // anything, and a 403/429 vanished in an empty catch — the card was gone and
+  // the child never got the contact. Now a refusal keeps the card and says so
+  // (the contract at `approveContactForChild`).
   const handleAcceptRequest = async (req: PendingChildRequest) => {
-    acceptPendingChildRequest(req.id);
     if (!identity) return;
+    setInboxError(null);
     try {
       // Gemeinsamer Freigabe-Pfad (signiert + lokal gemerkt + Push ans Kind).
       // Identisch zu „Beim Kind einfügen" aus dem Kontakt-Profil (Aufgabe 81).
@@ -705,7 +724,11 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         // damit ganz weg; das Kind zeigt die Kontakt-ID (368c).
         childPublicKeyJwk: getChildPublicKey(req.childId),
       });
-    } catch { /* Server-Sync läuft asynchron, Inbox-Status ist bereits lokal aktuell. */ }
+    } catch {
+      setInboxError({ id: req.id, text: t('settings.parentInboxAcceptFailed') });
+      return;
+    }
+    acceptPendingChildRequest(req.id);
   };
   const handleRejectRequest = (req: PendingChildRequest) => {
     rejectPendingChildRequest(req.id);
@@ -1028,12 +1051,20 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // Load children from server
   useEffect(() => {
     if (!identity) return;
+    // 2943 D14: a burst of refresh events (link push, family refresh, identity)
+    // ran up to three /whoami in a row, and a slower older answer could land
+    // after the newer one. Now the burst is coalesced into ONE fetch, and an
+    // answer whose effect was superseded is dropped (cancel flag).
+    let cancelled = false;
+    const timer = setTimeout(() => {
+    if (cancelled) return;
     // Aufgabe 280: linked_children + Verwalter sind sensibel — signiert anfragen,
     // sonst liefert der Server nur die unsensiblen Felder.
     buildWhoamiUrl(identity)
       .then(url => fetch(url))
       .then(r => r.ok ? r.json() : null)
       .then(data => {
+        if (cancelled) return;
         if (data?.linked_children) {
           // 368j (A3): Der Server liefert für Kinder keinen Namen mehr in
           // linked_children. Den Anzeigenamen aus dem geräte-synchron gepflegten
@@ -1093,10 +1124,12 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
             } catch {
               return { id: vid, name: resolveVerwalterName(vid, null, sharedProfiles[vid], contactsById.get(vid)) };
             }
-          })).then(names => setVerwalterNames(names));
+          })).then(names => { if (!cancelled) setVerwalterNames(names); });
         }
       })
       .catch(() => {});
+    }, 150);
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [identity, familyRefreshBump]);
 
   // Aufgabe 79: Auf Server-Pushes anderer Verwalter-Geräte die Kinderliste
@@ -1113,6 +1146,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // 464: Freigabe-Status nicht über einen Kind-Wechsel hinweg stehen lassen.
     setReleaseDone(null);
     setReleaseFailed(false);
+    setReleasePartial(null);
     setReleaseBusyId(null);
     const child = linkedChildren.find(c => c.child_id === selectedChild);
     if (!child) return;
@@ -1134,7 +1168,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     setChildCallsEnabled(typeof child.calls_enabled === 'boolean' ? child.calls_enabled : null);
     // visibleSpaceIds — parent-side per-child Whitelist (Aufgabe 1083)
     try {
-      const map = JSON.parse(localStorage.getItem('aregoland_child_visible_spaces') ?? '{}');
+      const map = JSON.parse(readLocal('aregoland_child_visible_spaces') ?? '{}');
       const ids = pickByChildAlias<string[]>(map, child.child_id, { groupId: child.group_id, alId: child.al_id });
       setChildVisibleSpaceIds(Array.isArray(ids) ? ids : null);
     } catch { setChildVisibleSpaceIds(null); }
@@ -1142,14 +1176,14 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // Mitglieder braucht die Auswahl: angeboten werden nur Häuser, in denen
     // auch das Kind ist (1774, `spacesSharedWithChild`).
     try {
-      const spaces = JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]');
+      const spaces = JSON.parse(readLocal('aregoland_spaces') ?? '[]');
       setParentSpaces(Array.isArray(spaces)
         ? spaces.map((s: { id: string; name: string; color?: string; members?: ScopeMember[] }) => ({ id: s.id, name: s.name, color: s.color, members: s.members }))
         : []);
     } catch { setParentSpaces([]); }
     // Aufgabe 80: zuletzt gesetzte Verwalter-Einstellungen für dieses Kind laden.
     try {
-      const map = JSON.parse(localStorage.getItem(CHILD_GUARDIAN_SETTINGS_KEY) ?? '{}');
+      const map = JSON.parse(readLocal(CHILD_GUARDIAN_SETTINGS_KEY) ?? '{}');
       setChildGuardianSettings(
         pickByChildAlias<Record<string, unknown>>(map, child.child_id, { groupId: child.group_id, alId: child.al_id }) ?? {},
       );
@@ -1224,11 +1258,11 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     const onMirror = () => {
       if (!selectedChild) return;
       try {
-        const map = JSON.parse(localStorage.getItem(CHILD_GUARDIAN_SETTINGS_KEY) ?? '{}');
+        const map = JSON.parse(readLocal(CHILD_GUARDIAN_SETTINGS_KEY) ?? '{}');
         setChildGuardianSettings(pickByChildAlias<Record<string, unknown>>(map, selectedChild, hint) ?? {});
       } catch { /* unlesbar → Anzeige bleibt */ }
       try {
-        const map = JSON.parse(localStorage.getItem('aregoland_child_visible_spaces') ?? '{}');
+        const map = JSON.parse(readLocal('aregoland_child_visible_spaces') ?? '{}');
         const ids = pickByChildAlias<string[]>(map, selectedChild, hint);
         setChildVisibleSpaceIds(Array.isArray(ids) ? ids : null);
       } catch { /* unlesbar → Anzeige bleibt */ }
@@ -1440,6 +1474,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     const handleReleaseContact = async (c: StoredContact) => {
       if (!identity || !c.publicKeyJwk) { setReleaseFailed(true); return; }
       setReleaseFailed(false);
+      setReleasePartial(null);
       setReleaseDone(null);
       setReleaseBusyId(c.deviceId);
       try {
@@ -1448,6 +1483,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         // der Anruf-Erlaubnis-Schein nur das Hauptgerät; das zweite Gerät bekam
         // für einen frisch freigegebenen Kontakt keinen gültigen Schein.
         let anyOk = false;
+        let okCount = 0;
         let lastErr: unknown = null;
         for (const d of groupDevices) {
           try {
@@ -1463,11 +1499,17 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               childPublicKeyJwk: getChildPublicKey(d.child_id),
             });
             anyOk = true;
+            okCount++;
           } catch (err) { lastErr = err; }
         }
         if (!anyOk) throw lastErr ?? new Error('release failed');
-        setReleaseDone(contactName(c));
         setGrantsVersion(v => v + 1);
+        // 2943 D14: some devices refused — say so instead of „released".
+        if (okCount < groupDevices.length) {
+          setReleasePartial({ contact: contactName(c), ok: okCount, total: groupDevices.length });
+          return;
+        }
+        setReleaseDone(contactName(c));
       } catch {
         setReleaseFailed(true);
       } finally {
@@ -1889,9 +1931,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
           ));
           setNickSwitchError(null);
         } else {
-          const err = await resp.json().catch(() => ({}));
-          console.error('child-settings Fehler:', err);
-          setNickSwitchError(t('settings.childSwitchFailed'));
+          setNickSwitchError(await switchRefusalText(t, resp)); // 2943 D14
         }
       } catch (err) {
         console.error('child-settings Fehler:', err);
@@ -1931,9 +1971,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
           void handleVerwalterSettingUpdate('calls', 'update', String(newVal));
           setCallsSwitchError(null);
         } else {
-          const err = await resp.json().catch(() => ({}));
-          console.error('child-settings calls_enabled Fehler:', err);
-          setCallsSwitchError(t('settings.childSwitchFailed'));
+          setCallsSwitchError(await switchRefusalText(t, resp)); // 2943 D14
         }
       } catch (err) {
         console.error('child-settings calls_enabled Fehler:', err);
@@ -2715,6 +2753,11 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       {releaseFailed && (
                         <NoticeBox tone="danger" icon={<AlertTriangle size={16} aria-hidden="true" />}>
                           {t('settings.childReleaseFailed')}
+                        </NoticeBox>
+                      )}
+                      {releasePartial && (
+                        <NoticeBox tone="danger" icon={<AlertTriangle size={16} aria-hidden="true" />}>
+                          {t('settings.childReleasePartial', { contact: releasePartial.contact, name: childDisplayName, ok: releasePartial.ok, total: releasePartial.total })}
                         </NoticeBox>
                       )}
                     </LiveRegion>
@@ -3581,9 +3624,9 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   const initial = knownName ? knownName[0].toUpperCase() : '?';
                   const fromAlId = resolveContactAlId(req.fromDeviceId);
                   // 987a: Ab FSK 12 entscheidet das Kind selbst über seine Kontakte.
-                  // Der Fremd-Schutz bleibt (437i: unaufgeforderte Kontaktversuche
-                  // von Unbekannten laufen bis FSK 16 über die Verwalter), aber der
-                  // Verwalter kann den Fremden ab 12 nicht mehr durchreichen — der
+                  // Ab 12 kommen Anfragen gar nicht mehr hierher (2943ah/2943ai);
+                  // eine ältere, die noch liegt, kann der Verwalter nicht mehr
+                  // durchreichen — der
                   // Server lehnt die Freigabe ab. Statt eines Knopfes, der ins Leere
                   // liefe, steht hier der Grund. Das Kind fügt selbst hinzu.
                   // Kontoweit gemessen wie in der Kind-Detailansicht: FSK gehört dem
@@ -3643,7 +3686,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         </>
                       ) : (
                       <div className="flex gap-2">
-                        <Button variant="primary" size="sm" className="flex-1" onClick={() => handleAcceptRequest(req)}>
+                        <Button variant="primary" size="sm" className="flex-1" onClick={() => void handleAcceptRequest(req)}
+                          aria-describedby={inboxError?.id === req.id ? `inbox-absage-${req.id}` : undefined}>
                           <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
                         </Button>
                         <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRejectRequest(req)}>
@@ -3651,6 +3695,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         </Button>
                       </div>
                       )}
+                      <InlineError id={`inbox-absage-${req.id}`}>{inboxError?.id === req.id ? inboxError.text : null}</InlineError>
                     </div>
                   );
                 })}
@@ -4449,7 +4494,11 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       <Button
                         variant="secondary"
                         block
-                        onClick={() => clearPendingChildLink(parentPending.parentId)}
+                        onClick={() => {
+                          clearPendingChildLink(parentPending.parentId);
+                          // 2943 D14: the scan-time anchor goes with the cancelled request.
+                          revokeUnusedGuardianAnchor(parentPending.parentId, getVerwalter().includes(parentPending.parentId));
+                        }}
                       >
                         <X size={18} aria-hidden="true" />{t('settings.fskParentRequestCancel')}
                       </Button>

@@ -344,7 +344,24 @@ export function accountFskRaisedSince(since: number): boolean {
  * Felder (verifiedAt, method, eudiHash) bleiben erhalten.
  * Gibt true zurueck, wenn sich der lokale Wert geaendert hat.
  */
-export function applyAccountFsk(level: number): boolean {
+export function applyAccountFsk(
+  level: number,
+  /**
+   * 2943 D8: set ONLY by a caller that just fetched `/whoami` with owner proof
+   * AFTER this device's login (auth_ok, return to foreground) — the moment the
+   * request went out. Then the server's level is adopted in BOTH directions: a
+   * locally raised level (a child editing its storage to 16/18) falls back to
+   * the server's. The 1079 race stays covered: a raise by a login answer after
+   * `askedAt` is not undone by this (older) answer.
+   */
+  opts?: { askedAt?: number },
+): boolean {
+  if (opts?.askedAt !== undefined && [0, 6, 12, 16, 18].includes(level)) {
+    const current = loadFsk();
+    if (current && current.level > level && !accountFskRaisedSince(opts.askedAt)) {
+      return lowerToServerFsk(level as FskLevel, current);
+    }
+  }
   if (![6, 12, 16, 18].includes(level)) return false;
   const current = loadFsk();
   if (current && current.level >= level) return false;
@@ -363,6 +380,23 @@ export function applyAccountFsk(level: number): boolean {
   saveFsk(updated);
   lastAccountFskRaise = Date.now();
   return true;
+}
+
+/**
+ * 2943 D8: the server holds a LOWER level than this device — mirror it, as the
+ * boot `/whoami` in App.tsx does (verified = level > 0; the origin stays, on 0
+ * there is none). Lowering is the safe side, so the write goes through
+ * {@link writeFskRecord} via saveFsk.
+ */
+function lowerToServerFsk(level: FskLevel, current: FskStatus): boolean {
+  const next: FskStatus = {
+    level,
+    verified: level > 0,
+    verifiedAt: current.verifiedAt ?? null,
+    method: level > 0 ? current.method ?? "account" : null,
+    eudiHash: current.eudiHash ?? null,
+  };
+  return saveFsk(next);
 }
 
 /**

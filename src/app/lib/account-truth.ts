@@ -181,3 +181,47 @@ export async function askGuardianStillLinked(identity: UserIdentity, guardianId:
     return null;
   }
 }
+
+/**
+ * 2943 C3: Which guardian slots does the server hold for MY account? — for the
+ * child that is told `child_unlinked`. Asked with owner proof (`/whoami`), read
+ * from `guardian_1`/`guardian_2`/`is_child`, which the server only sends in the
+ * owner branch.
+ *
+ * `null` → nothing reliable learnt (network, server error, answer without proof,
+ *          the fields are absent). The caller leaves everything as it is (**S10**).
+ */
+export async function askOwnGuardianSlots(identity: UserIdentity): Promise<{ guardians: string[]; isChild: boolean } | null> {
+  try {
+    const r = await fetch(await buildWhoamiUrl(identity));
+    if (!r.ok) return null;
+    const data = (await r.json()) as { guardian_1?: unknown; guardian_2?: unknown; is_child?: unknown };
+    if (typeof data?.is_child !== 'boolean' || !('guardian_1' in data)) return null;
+    const guardians = [data.guardian_1, data.guardian_2].filter((g): g is string => typeof g === 'string' && g.length > 0);
+    return { guardians, isChild: data.is_child };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 2943 D3: May this child of mine set its own nickname? — read from MY
+ * account's `linked_children` (owner proof), where the server already folds
+ * "self-determined from 12" into `nickname_self_edit` (`effectiveChildSwitches`).
+ *
+ * `null` → nothing reliable learnt, or the child is not in my list.
+ */
+export async function askChildNicknameSelfEdit(identity: UserIdentity, childId: string): Promise<boolean | null> {
+  try {
+    if (!childId) return null;
+    const r = await fetch(await buildWhoamiUrl(identity));
+    if (!r.ok) return null;
+    const list = ((await r.json()) as { linked_children?: unknown })?.linked_children;
+    if (!Array.isArray(list)) return null;
+    const row = list.find(c => (c as { child_id?: unknown })?.child_id === childId) as { nickname_self_edit?: unknown } | undefined;
+    if (!row || typeof row.nickname_self_edit !== 'boolean') return null;
+    return row.nickname_self_edit;
+  } catch {
+    return null;
+  }
+}

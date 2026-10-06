@@ -32,6 +32,7 @@ import { MAX_FUTURE_SKEW_MS } from "@/app/lib/device-sync-clock";
 import { childDeviceAliases, pickByChildAlias } from "@/app/lib/child-device-aliases";
 import { isMyChild, loadLinkedChildren } from "@/app/lib/guardian-children";
 import { initCallGrantSync, dropCallGrantsForChildren, CALL_GRANTS_UPDATED_EVENT } from "@/app/lib/contact-grants";
+import { FSK_LEVELS } from "@/app/auth/fsk";
 
 /** Verwalter-seitig gehaltene Kind-Einstellungen: Map Kind-ID → Werte (+ `_at`). */
 export const CHILD_GUARDIAN_SETTINGS_KEY = localKey("aregoland_child_guardian_settings", {
@@ -323,7 +324,10 @@ function parseReportedValue(key: MirrorSettingKey, payload: string): unknown {
     case "fsk": {
       try {
         const v = JSON.parse(payload);
-        return v && typeof v === "object" && typeof v.level === "number" && typeof v.ts === "string"
+        // 2943 D14: only a level of the catalog and a readable stamp.
+        return v && typeof v === "object" && typeof v.level === "number"
+          && (FSK_LEVELS as readonly number[]).includes(v.level)
+          && typeof v.ts === "string" && Number.isFinite(Date.parse(v.ts))
           ? { level: v.level, ts: v.ts }
           : undefined;
       } catch { return undefined; }
@@ -424,7 +428,9 @@ export function initGuardianMirrorSync(): void {
         .map(([childId, ids]) => ({
           childId,
           ids: ids as string[],
-          at: stampOf(settings[childId] as Entry | undefined, SPACES_AT),
+          // 2943 D14: the stamp stands under the SETTINGS map's key for this
+          // child (an alias may differ from the spaces map's key).
+          at: stampOf(settings[mirrorKeyFor(settings, childId)] as Entry | undefined, SPACES_AT),
         }));
       // Zurückgenommen: gestempelt, aber ohne Liste. Ohne diese Zeile käme ein
       // eigenes Gerät, das die Rücknahme verpasst hat, nie davon herunter.

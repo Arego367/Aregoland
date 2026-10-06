@@ -22,14 +22,12 @@
  */
 
 import { loadIdentity } from "@/app/auth/identity";
-import { isChildAccount, loadFskLevel, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
+import { loadFskLevel, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 import { setContactRequestPolicy } from "@/app/lib/contact-request-policy";
 import { setUnknownPolicy } from "@/app/lib/menschen-unknown";
 import { saveNotifContentSettings, type NotifContentSettings } from "@/app/lib/notif-content";
 import { saveNotifSettings, type NotifSettings } from "@/app/lib/notif-settings";
 import { PUSH_TRIGGER_KEYS, savePushTriggerSettings, type PushTriggerSettings } from "@/app/lib/push-triggers";
-
-export { isChildAccount };
 
 /** Alle Benachrichtigungen aus (Master + Sub-Schalter + Per-Typ). */
 export const SAFE_CHILD_NOTIF: NotifSettings = {

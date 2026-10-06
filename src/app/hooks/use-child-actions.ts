@@ -10,6 +10,7 @@ import {
   acceptGuardianAuditRebind,
 } from "@/app/lib/child-guardian-audit";
 import { auditNoteDeliveryKey, markDeviceForAuditRebind, farewellAuditAndClear } from "@/app/lib/guardian-audit-notify";
+import { askChildNicknameSelfEdit } from "@/app/lib/account-truth";
 import { verifyAnyIdentitySignature, signData } from "@/app/auth/crypto";
 import { savePersistedChat, loadPersistedChats, removePersistedChat, type ContactStatus } from "@/app/lib/chats";
 import { markVerwalterApproved, unmarkVerwalterApproved, isChildSelfDetermined } from "@/app/lib/child-lock";
@@ -36,7 +37,8 @@ import { purgePersonLocally } from "@/app/lib/person-purge";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { resolveKnownSenderName, ownShareableName } from "@/app/lib/app-helpers";
 import { guardianName } from "@/app/lib/guardian-name";
-import { approveContactForChild } from "@/app/lib/contact-grants";
+import { approveContactForChild, contactRevokeAckSignedData, revokeDeliveryAt } from "@/app/lib/contact-grants";
+import { clearGuardianTarget } from "@/app/lib/signal/guardian-targets";
 import { isGuardianAnchored } from "@/app/lib/guardian-anchors";
 import { forgetDroppedGuardian } from "@/app/lib/guardian-drop-note";
 import { relockAfterGuardianLoss, loadFsk, saveFsk } from "@/app/auth/fsk";
@@ -192,11 +194,12 @@ export interface ChildActionHandlers {
     child_id?: unknown;
     signature?: unknown;
     timestamp?: unknown;
+    /** 2943 D11: the guardian's package stamp, echoed signed in the ack. */
+    delivery_at?: unknown;
   }) => Promise<boolean>;
   handleChildLinked: (msg: any) => void;
-  handleChildUnlinked: (msg: any) => void;
-  handleChildActionRequest: (msg: any, ws: WebSocket) => void;
-  handleChildActionResponse: (msg: any) => void;
+  /** 2943 C3: called only after the listener verified the end with the server. */
+  handleChildUnlinked: (msg: any, opts?: { serverStillChild?: boolean }) => void;
   handleChildFskUpgraded: (msg: any) => void;
   handleChildProfileSync: (msg: any, ws: WebSocket) => void;
   handleChildProfileSelfEdit: (msg: any) => void;
@@ -279,6 +282,14 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // prüft: child_id + 'approve_contact' + contact_device_id + timestamp
   // + display_name_encrypted).
   // Gibt true zurück, wenn der Kontakt akzeptiert wurde, sonst false.
+  // 2943 D13: from 12 a guardian package is not taken — but it must still be
+  // ACKED, or the guardian's outbox re-sends and wakes the child until the link
+  // ends. Only to one of my own guardians; the ack says "arrived", not "applied".
+  const ackSelfDetermined = (parentId: unknown, key: string, deliveryAt: unknown): void => {
+    if (!identity || typeof parentId !== 'string' || !key || !getVerwalter().includes(parentId)) return;
+    void sendGuardianDeliveryAck(identity, parentId, key, deliveryAt);
+  };
+
   const applyApprovedContact: ChildActionHandlers['applyApprovedContact'] = async (payload) => {
     // 2170: every exit below writes its name. Until then they were all
     // `console.warn`, and the production build drops `console.*` — so on the
@@ -300,6 +311,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (isChildSelfDetermined()) {
       console.warn('[987] child_contact_approved verworfen — ab FSK 12 entscheidet das Kind selbst über seine Kontakte');
       logGuardianAnswerIn(SORTE, 'self_determined');
+      if (typeof payload.contact_device_id === 'string') ackSelfDetermined(payload.parent_id, contactDeliveryKey(payload.contact_device_id), payload.delivery_at);
       return false;
     }
     const contactId = typeof payload.contact_device_id === 'string' ? payload.contact_device_id : null;
@@ -328,6 +340,12 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!getVerwalter().includes(parentId)) {
       console.warn('[297] child_contact_approved von Nicht-Verwalter verworfen');
       logGuardianAnswerIn(SORTE, 'not_my_guardian');
+      return false;
+    }
+    // 2943 D4: an unconfirmed guardian (1346) approves nothing — same bolt as
+    // at the group approvals.
+    if (!isVerwalterConfirmedByServer()) {
+      logGuardianAnswerIn(SORTE, 'guardian_not_confirmed');
       return false;
     }
     // 467: Verwalter-Public-Key auch aus der mitgelieferten `parent_public_key_jwk`
@@ -474,7 +492,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     logGuardianAnswerIn(SORTE, 'applied');
     if (localWriteRejections() === rejectionsAtStart) {
       logGuardianAnswerIn(SORTE, 'acked');
-      void sendGuardianDeliveryAck(identity, parentId, contactDeliveryKey(contactId));
+      void sendGuardianDeliveryAck(identity, parentId, contactDeliveryKey(contactId), payload.delivery_at);
     } else {
       // The store refused a write in between: the yes is taken but not proven
       // to lie anywhere, so it is NOT acknowledged and the guardian's outbox
@@ -532,6 +550,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // alten Entzugs, den eine neuere Freigabe längst überholt hat) wird hier ebenso
       // verworfen, sonst könnte der Server einen re-freigegebenen Kontakt per altem
       // Widerruf wieder entfernen. Nach der Signaturprüfung. Siehe guardian-grant-ledger.ts.
+      // 2943 D14: from 12 the child decides its contacts itself (987) — a
+      // guardian revoke removes nothing any more. It is still ACKED below, or
+      // the guardian's device would keep re-sending it until the link ends.
+      if (!isChildSelfDetermined()) {
       if (!admitGuardianGrant(contactGrantSubject(contactId), timestamp)) {
         console.warn('[835] child_contact_revoked älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
         return;
@@ -547,6 +569,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // 1707: Die Rücknahme gilt für jeden Verwalter — auch der, der die
       // Freigabe erteilt hat, soll sehen, dass sie weg ist.
       recordGuardianContact(contactId, false, timestamp);
+      }
       // 454cx (Hold-und-Pull): dem Verwalter quittieren, dass der Widerruf angekommen
       // ist — danach hört sein Gerät auf, ihn erneut zuzustellen. Auch bei einer
       // Wieder-Zustellung (Kontakt schon weg) wird quittiert, damit der gehaltene
@@ -556,9 +579,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // fail-OPEN). Der Verwalter rechnet den mitgelieferten Kind-Schlüssel gegen die
       // Kind-ID nach und prüft die Signatur (handleContactRevokedAck).
       const ackTs = new Date().toISOString();
+      const revokeAt = revokeDeliveryAt(msg?.delivery_at); // 2943 D11: bind the ack to the package
       let ackSig: string;
       try {
-        ackSig = await signData(getSigningKey(identity), identity.deviceId + 'revoke_contact_child_ack' + contactId + ackTs);
+        ackSig = await signData(getSigningKey(identity), contactRevokeAckSignedData(identity.deviceId, contactId, ackTs, revokeAt));
       } catch {
         return; // ohne Signatur nicht quittieren — der Verwalter würde sie ohnehin verwerfen
       }
@@ -569,6 +593,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         child_public_key_jwk: identity.publicKeyJwk,
         signature: ackSig,
         timestamp: ackTs,
+        ...(revokeAt ? { delivery_at: revokeAt } : {}),
       });
     })();
   };
@@ -577,7 +602,15 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   const handleChildLinked: ChildActionHandlers['handleChildLinked'] = (msg) => {
     const dedupKey = `child_linked_${msg.child_id ?? ''}_${msg.parent_id ?? ''}`;
     if (sessionMark.has(dedupKey)) return; // Bereits verarbeitet
-    sessionMark.set(dedupKey);
+    // 2943 D13: the mark is set only for a frame this device actually takes —
+    // a forged one with the right ids must not swallow the real one after it.
+    // A relink also lifts the unlink mark, so a later unlink is seen again.
+    const linkedTakes = (msg.role === 'child' && typeof msg.parent_id === 'string' && isGuardianAnchored(msg.parent_id))
+      || (msg.role === 'parent' && typeof msg.child_id === 'string' && isMyChild(msg.child_id));
+    if (linkedTakes) {
+      sessionMark.set(dedupKey);
+      if (typeof msg.child_id === 'string') sessionMark.drop(`child_unlinked_${msg.child_id}`);
+    }
 
     if (msg.role === 'child' && msg.parent_id) {
       // 834: Verwalter lokal speichern — aber nur mit OUT-OF-BAND bezeugtem Anker.
@@ -626,7 +659,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // Der Auslöser hängt HIER und nicht an der Ersatz-Karte: Ein Ersatzgerät
     // kann auf mehr als einem Weg dazukommen, und eine Regel an der Aufrufstelle
     // wird beim nächsten Weg vergessen (die Lehre aus 1375o).
-    if (msg.role === 'parent' && typeof msg.child_id === 'string' && msg.child_id) {
+    if (msg.role === 'parent' && typeof msg.child_id === 'string' && msg.child_id && isMyChild(msg.child_id)) { // 2943 D13
       markDeviceForAuditRebind(msg.child_id);
     }
 
@@ -700,7 +733,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   //    auffrischen.
   //  - Kind-Seite (msg.parent_id): den Verwalter lokal entfernen; bleibt keiner
   //    übrig, ist das Konto kein Kind-Konto mehr.
-  const handleChildUnlinked: ChildActionHandlers['handleChildUnlinked'] = (msg) => {
+  const handleChildUnlinked: ChildActionHandlers['handleChildUnlinked'] = (msg, opts) => {
     const me = identity?.deviceId ?? loadIdentity()?.deviceId;
     if (msg.child_id && msg.child_id !== me) {
       // 1301e: dieselbe lokale Schranke wie bei den Geschwister-Zweigen.
@@ -741,6 +774,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
 
       removeLinkedChildFromCache(msg.child_id);
       removeChildProfile(msg.child_id);
+      // 2943 D14: the call-target override for this child is stale now.
+      for (const id of new Set([msg.child_id, ...kindGeraete])) clearGuardianTarget(id);
       // 1589 (Support #122 / 1596): „Entfernt" muss entfernt heissen. Bis hier
       // raeumte dieser Weg nur Verwalter-Cache und Kind-Profil — die
       // KONTAKT-Zeilen des Kindes blieben liegen, eine je Geraet, und standen
@@ -760,7 +795,13 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // nicht mehr in `getVerwalter()`, und der dritte Anlauf von `guardianName`
       // („es gibt nur einen — dann war er es") liefe ins Leere.
       const wer = guardianWho(msg.parent_id);
+      // 2943 D13: lift this link's session mark, or a relink to the same
+      // guardian in this session is swallowed as „already seen" (the child-side
+      // frame may or may not carry child_id, so both key forms go).
+      sessionMark.drop(`child_linked_${me ?? ''}_${msg.parent_id}`);
+      sessionMark.drop(`child_linked__${msg.parent_id}`);
       removeVerwalter(msg.parent_id);
+      clearGuardianTarget(msg.parent_id); // 2943 D14: stale call-target override
       // 1725: Gelöst ist gelöst — auch ein hier nur vermerkter Verwalter.
       forgetDroppedGuardian(msg.parent_id);
       // 1353j: Die wartenden Bitten werden hier BEWUSST NICHT geräumt, obwohl der
@@ -785,7 +826,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // in den stummen, unbestätigten Zustand (verified=false) — sonst behielte
       // ein gelöstes Kind seine vom Verwalter gesetzte FSK-Stufe. Eine eigene
       // EUDI-Bestätigung bleibt erhalten (relockAfterGuardianLoss prüft das).
-      if (getVerwalter().length === 0) {
+      // 2943 C3: and only when the server itself no longer holds any guardian
+      // for this account — a local list that misses a co-guardian must not unlock.
+      if (getVerwalter().length === 0 && opts?.serverStillChild !== true) {
         relockAfterGuardianLoss();
         // 989: Ohne Verwalter gibt es niemanden mehr, der etwas gesetzt haben
         // kann — die Sperr-Merker weg, sonst nennt ein Hinweis später einen
@@ -802,61 +845,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     }
   };
 
-  // Kind-Aktionsanfrage — Verwalter bekommt Toast zum Zulassen/Ablehnen.
-  // Läuft über den AppToast-Baustein (React escaped die Wire-Strings, kein
-  // HTML/JS-Einschleusen möglich; ersetzt die createElement-Lösung aus 1366).
-  const handleChildActionRequest: ChildActionHandlers['handleChildActionRequest'] = (msg, ws) => {
-    // 1301e: Der Rahmen muss ein Kind nennen, das WIRKLICH meines ist. Gefragt
-    // wird die eigene Verwalter-Liste (`isMyChild`), nicht der Rahmen — dieselbe
-    // Zeile, die die signatur-geprüften Geschwister-Zweige dieser Datei ohnehin
-    // ziehen; die Anzeige-Zweige haben sie nur nie gezogen. Sie beweist den
-    // Absender nicht, aber sie nimmt jedem Fremden die frei gewählte Kind-Kennung
-    // aus der Hand: wer hier etwas anzeigen will, muss den Namen eines echten
-    // Kindes dieses Verwalters treffen.
-    //
-    // Hier wiegt sie am schwersten: der Zweig zeigt einen Hinweis mit ZWEI
-    // Knöpfen, deren Text aus dem Rahmen kommt (`msg.details`) — ein Fremder
-    // schrieb dem Verwalter also einen frei gewählten Satz samt „Zulassen" auf
-    // den Schirm, und ein Druck darauf schickte eine Antwort zurück.
-    if (typeof msg.child_id !== 'string' || !isMyChild(msg.child_id)) {
-      console.warn('[1301e] child_action_request nennt kein eigenes Kind — verworfen');
-      return;
-    }
-    // Der Baustein schließt den Toast nach dem Knopf-Druck selbst (einmalig).
-    const respond = (approved: boolean) => {
-      ws.send(JSON.stringify({ type: 'child_action_response', child_id: msg.child_id, request_id: msg.request_id, approved, action: msg.action }));
-    };
-    showAppToast({
-      text: `${getChildDisplayName(msg.child_id ?? '')} möchte: ${msg.details ?? msg.action ?? ''}`,
-      type: 'info',
-      durationMs: 30000,
-      actions: [
-        { label: 'Zulassen', onAction: () => respond(true) },
-        { label: 'Ablehnen', onAction: () => respond(false) },
-      ],
-    });
-  };
-
-  // Kind bekommt Antwort auf Aktionsanfrage
-  const handleChildActionResponse: ChildActionHandlers['handleChildActionResponse'] = (msg) => {
-    // 1588: `child_action_response` trägt keine Verwalter-Kennung — ohne sie
-    // greift der dritte Anlauf von `guardianName` (gibt es genau einen, war er
-    // es), sonst der namenlose Einschub.
-    //
-    // 1301e: Und weil der Rahmen keine Kennung trägt, gibt es hier auch nichts,
-    // wogegen sich eine prüfen ließe. Was geht, ist die Frage an das eigene
-    // Konto: „Dein Verwalter hat die Aktion erlaubt" kann nur ein Gerät angehen,
-    // das überhaupt einen Verwalter hat. Ein Konto ohne Verwalter sah den Satz
-    // bis hierher trotzdem, sobald jemand den Rahmen schickte.
-    if (getVerwalter().length === 0) {
-      console.warn('[1301e] child_action_response ohne eigenen Verwalter — verworfen');
-      return;
-    }
-    showFlashToast(
-      i18n.t(msg.approved ? 'guardianNotice.actionAllowed' : 'guardianNotice.actionDenied', { who: guardianWho() }),
-      msg.approved ? 'green' : 'red',
-    );
-  };
+  // 2943: `child_action_request`/`child_action_response` are gone — no sender
+  // existed anywhere, and a forged request put attacker text with Allow/Deny
+  // (hardcoded German) on the guardian's screen. The server still drops both
+  // names on the relay (RELAY_SERVER_ONLY_TYPES).
 
   // Verwalter: Kind hat FSK hochgestuft
   const handleChildFskUpgraded: ChildActionHandlers['handleChildFskUpgraded'] = (msg) => {
@@ -918,6 +910,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // Status, Adressen) — ein Verwalter-Sync fürs EIGENE Konto wird verworfen.
     if (isMe && isChildSelfDetermined()) {
       console.warn('[987] child_profile_sync verworfen — ab FSK 12 ändert nur das Kind selbst sein Profil');
+      ackSelfDetermined(msg.from, childProfileDeliveryKey(msg.child_id), msg.delivery_at); // 2943 D13
       return;
     }
     // 1707: Der Setz-Zeitpunkt des Verwalters reist im Profil mit. Ohne ihn
@@ -937,7 +930,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // ändert sich nichts.
       const held = holdsGuardianProfile() || recordGuardianProfile(profile, profileAt);
       if (held && fromGuardianId && localWriteRejections() === rejectionsAtStart) {
-        void sendGuardianDeliveryAck(identity, fromGuardianId, childProfileReportDeliveryKey(msg.child_id));
+        void sendGuardianDeliveryAck(identity, fromGuardianId, childProfileReportDeliveryKey(msg.child_id), msg.delivery_at); // 2943 D11
       }
       return;
     }
@@ -1006,7 +999,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // ebenfalls (No-op beim Sender, da nur das Kind gehalten wird).
     const fromGuardian = typeof msg.from === 'string' ? msg.from : '';
     if (stored && fromGuardian && localWriteRejections() === rejectionsAtStart) {
-      void sendGuardianDeliveryAck(identity, fromGuardian, childProfileDeliveryKey(msg.child_id));
+      void sendGuardianDeliveryAck(identity, fromGuardian, childProfileDeliveryKey(msg.child_id), msg.delivery_at); // 2943 D11
     }
     if (stored && !superseded) {
       showFlashToast(i18n.t('guardianNotice.profileUpdated', { who: guardianWho(fromGuardian) }), 'blue');
@@ -1055,14 +1048,26 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     }
     if (typeof payload.nickname !== 'string') return false;
     const nickname = payload.nickname.trim().slice(0, 64);
-    try {
-      // 368i: über den Device-Sync-Chokepoint speichern (lokal + Cache + Geräte).
-      persistChildProfile(childId, { updatedAt: new Date().toISOString(), nickname });
-      window.dispatchEvent(new Event('aregoland-child-profile-updated'));
-    } catch {
-      return false;
-    }
-    showFlashToast(i18n.t('guardianNotice.aboutChild.profileEdited'), 'blue');
+    // 2943 D3: the nickname only when the child may set it itself (the
+    // guardian's switch) — asked from the server for MY account (owner proof).
+    // A child's device that sends it without the switch is not believed;
+    // unknown keeps the guardian's nickname.
+    const me = identity ?? loadIdentity();
+    if (!me) return false;
+    void askChildNicknameSelfEdit(me, childId).then((may) => {
+      if (may !== true) {
+        console.warn('[2943] child_profile_self_edit (Bridge): Spitzname nicht freigegeben — verworfen');
+        return;
+      }
+      try {
+        // 368i: über den Device-Sync-Chokepoint speichern (lokal + Cache + Geräte).
+        persistChildProfile(childId, { updatedAt: new Date().toISOString(), nickname });
+        window.dispatchEvent(new Event('aregoland-child-profile-updated'));
+      } catch {
+        return;
+      }
+      showFlashToast(i18n.t('guardianNotice.aboutChild.profileEdited'), 'blue');
+    }).catch(() => {});
     return true;
   };
 
@@ -1242,7 +1247,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           logGuardianAnswerIn(SORTE, 'ignored', 'self-determined');
           if (identity && guardianId) {
             logGuardianAnswerIn(SORTE, 'acked');
-            void sendGuardianDeliveryAck(identity, guardianId, settingDeliveryKey(kategorie));
+            void sendGuardianDeliveryAck(identity, guardianId, settingDeliveryKey(kategorie), msg.delivery_at);
           }
           return;
         }
@@ -1307,7 +1312,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           }
           if (result.applied && identity && guardianId) {
             logGuardianAnswerIn('child_settings_update', 'acked');
-            void sendGuardianDeliveryAck(identity, guardianId, settingDeliveryKey(kategorie));
+            void sendGuardianDeliveryAck(identity, guardianId, settingDeliveryKey(kategorie), msg.delivery_at);
           }
           // 1707: Was wirklich übernommen wurde, bekommt jeder Verwalter zu
           // sehen. Ein ignorierter Auftrag (ab 12 entscheidet das Kind) nicht —
@@ -1353,7 +1358,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const aktion = typeof msg?.aktion === 'string' ? msg.aktion : '';
     const ts = typeof msg?.timestamp === 'string' ? msg.timestamp : '';
     if (guardianId && aktion && ts) {
-      void sendGuardianDeliveryAck(identity, guardianId, auditNoteDeliveryKey(aktion, ts));
+      void sendGuardianDeliveryAck(identity, guardianId, auditNoteDeliveryKey(aktion, ts), msg.delivery_at);
     }
   };
 
@@ -1369,7 +1374,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!ok || localWriteRejections() !== rejectionsAtStart) return;
     const guardianId = typeof msg?.guardian_id === 'string' ? msg.guardian_id : '';
     if (guardianId) {
-      void sendGuardianDeliveryAck(identity, guardianId, `audit-rebind:${identity.deviceId}`);
+      void sendGuardianDeliveryAck(identity, guardianId, `audit-rebind:${identity.deviceId}`, msg.delivery_at);
     }
   };
 
@@ -1378,12 +1383,12 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // (online WS + Offline-Inbox). Wir legen sie in die lokale Verwalter-Inbox, damit
   // FamilyTab sie cross-device anzeigt und der Verwalter sie annehmen/ablehnen kann.
   //
-  // Echtheit: Der offene Inbox-WS-Relay authentifiziert den Absender nicht — ein
-  // Fremder könnte eine gefälschte child_stranger_request direkt an ein Verwalter-
-  // Gerät schicken. Deshalb nehmen wir nur Anfragen für EIGENE verknüpfte Kinder an
-  // (isMyChild). Selbst eine durchgerutschte Fälschung bleibt harmlos: sie erzeugt
-  // höchstens einen Inbox-Eintrag, den der Verwalter ablehnen kann — ein Kontakt
-  // kommt erst über den separat signierten Freigabe-Pfad (4.9/297) beim Kind an.
+  // 2943 (C HIGH 2): Authenticity. This arrives only inside child_guardian_relay,
+  // which is server-attested: the server builds the frame from the proven child
+  // session (outer child_id = session), the inner child_id must match it, and
+  // isMyChild runs before this handler. A forgery is NOT harmless — a guardian
+  // approval would make the forger a contact of a locked child — which is why
+  // the relay frame is attested instead of trusted for its content.
   const handleStrangerRequest: ChildActionHandlers['handleStrangerRequest'] = (msg) => {
     const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
     const fromId = typeof msg.from_device_id === 'string' ? msg.from_device_id : '';
@@ -1444,7 +1449,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       return false;
     }
 
-    addPendingChildRequest({
+    if (!addPendingChildRequest({
       childId,
       fromDeviceId: fromId,
       fromDisplayName: typeof msg.from_display_name === 'string' && msg.from_display_name ? msg.from_display_name : fromId,
@@ -1452,7 +1457,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         ? msg.from_public_key_jwk as JsonWebKey : undefined,
       kind,
       preview: kind === 'message' && typeof msg.preview === 'string' ? msg.preview : undefined,
-    });
+      relayId: typeof msg.relay_id === 'string' ? msg.relay_id : undefined, // 2943 D13
+    })) return true; // 2943 D13: already answered here — ack, no second card
     showFlashToast(
       i18n.t('guardianNotice.aboutChild.strangerRequest', { name: getChildDisplayName(childId) }),
       'orange',
@@ -1468,17 +1474,18 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // her betreten. Nur die BESCHRIFTUNG unterscheidet sich (`initiatedByChild`):
   // hier klopft niemand von draußen an, hier hat das Kind jemanden getroffen.
   //
-  // Echtheit wie bei `handleStrangerRequest`: der Bridge-Umschlag ist verschlossen,
-  // aber nicht vom Absender signiert (834R). Wir akzeptieren darum nur Bitten für
-  // EIGENE verknüpfte Kinder, und der Verwalter entscheidet per Hand — eine
-  // Fälschung erzeugt höchstens einen Inbox-Eintrag, den er ablehnt. Eine
+  // 2943 (C HIGH 2): Authenticity as in `handleStrangerRequest` — the sealed
+  // envelope proves nothing about the sender (834R), but the relay frame is
+  // server-attested (child_id from the proven child session) and isMyChild is
+  // checked before this handler. An approval here makes the scanned person a
+  // contact of the child, so a forgery would not be harmless. Eine
   // Auto-Freigabe wie beim eigenen Verwalter-Gerät gibt es hier bewusst NICHT:
   // wer hier steht, ist per Definition ein Fremder für den Verwalter.
   const handleChildContactScanRequest: ChildActionHandlers['handleChildContactScanRequest'] = (msg) => {
     const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
     const fromId = typeof msg.from_device_id === 'string' ? msg.from_device_id : '';
     if (!childId || !fromId || !isMyChild(childId)) return false;
-    addPendingChildRequest({
+    if (!addPendingChildRequest({
       childId,
       fromDeviceId: fromId,
       // 961: NIE auf die rohe Geräte-ID ausweichen — sie stünde beim Kind
@@ -1489,7 +1496,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         ? msg.from_public_key_jwk as JsonWebKey : undefined,
       kind: 'connect',
       initiatedByChild: true,
-    });
+      relayId: typeof msg.relay_id === 'string' ? msg.relay_id : undefined, // 2943 D13
+    })) return true; // 2943 D13: already answered here — ack, no second card
     showFlashToast(
       i18n.t('guardianNotice.aboutChild.keepContactRequest', { name: getChildDisplayName(childId) }),
       'orange',
@@ -1503,10 +1511,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // Wir legen sie ins Entscheidungs-Log (FamilyTab) und weisen per Toast + optionaler
   // Push-Benachrichtigung darauf hin.
   //
-  // Echtheit: wie bei child_stranger_request authentifiziert der Inbox-Relay den
-  // Absender nicht. Wir akzeptieren nur Hinweise für EIGENE verknüpfte Kinder
-  // (isMyChild). Ein durchgereichter Fake bleibt harmlos — er erzeugt höchstens
-  // einen ausblendbaren Log-Eintrag und löst keinerlei Kontakt-Änderung aus.
+  // 2943 (C HIGH 2): Authenticity — arrives only via the server-attested
+  // child_guardian_relay (child_id from the proven child session, inner == outer,
+  // isMyChild before dispatch). It only adds a log entry and changes no contact.
   const handleChildRequestDecision: ChildActionHandlers['handleChildRequestDecision'] = (msg) => {
     const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
     const fromId = typeof msg.from_device_id === 'string' ? msg.from_device_id : '';
@@ -1540,10 +1547,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // (154l — FSK-Treppe). Der Verwalter greift nicht ein, sieht es aber: Wir legen
   // den Hinweis ins Kalender-Abo-Log (FamilyTab) und weisen per Toast darauf hin.
   //
-  // Echtheit: wie bei child_request_decision authentifiziert der Inbox-Relay den
-  // Absender nicht. Wir akzeptieren nur Hinweise für EIGENE verknüpfte Kinder
-  // (isMyChild). Ein durchgereichter Fake bleibt harmlos — er erzeugt höchstens
-  // einen ausblendbaren Log-Eintrag und löst keinerlei Änderung aus.
+  // 2943 (C HIGH 2): Authenticity — arrives only via the server-attested
+  // child_guardian_relay (child_id from the proven child session, inner == outer,
+  // isMyChild before dispatch). It only adds a log entry and changes nothing.
   const handleChildCalendarSubscription: ChildActionHandlers['handleChildCalendarSubscription'] = (msg) => {
     const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
     if (!childId || !isMyChild(childId)) return false;
@@ -1578,10 +1584,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // legen den Hinweis ins Cloud-Dienst-Log (FamilyTab) und weisen per Toast +
   // Benachrichtigung darauf hin.
   //
-  // Echtheit: wie bei child_calendar_subscription authentifiziert der Inbox-Relay
-  // den Absender nicht. Wir akzeptieren nur Hinweise für EIGENE verknüpfte Kinder
-  // (isMyChild). Ein durchgereichter Fake bleibt harmlos — er erzeugt höchstens
-  // einen ausblendbaren Log-Eintrag und löst keinerlei Änderung aus.
+  // 2943 (C HIGH 2): Authenticity — arrives only via the server-attested
+  // child_guardian_relay (child_id from the proven child session, inner == outer,
+  // isMyChild before dispatch). It only adds a log entry and changes nothing.
   const handleChildCloudService: ChildActionHandlers['handleChildCloudService'] = (msg) => {
     const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
     if (!childId || !isMyChild(childId)) return false;
@@ -1609,11 +1614,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // Aras-Entscheidung, ersetzt den harten Block aus 154o). Die Anfrage landet in
   // der Verwalter-Inbox (FamilyTab); der Verwalter genehmigt oder verwirft sie.
   //
-  // Echtheit: wie bei child_stranger_request authentifiziert der Inbox-Relay den
-  // Absender nicht. Wir nehmen nur Anfragen für EIGENE verknüpfte Kinder an
-  // (isMyChild). Ein durchgereichter Fake bleibt harmlos — er erzeugt höchstens
-  // einen ablehnbaren Inbox-Eintrag; ein Abo entsteht erst über den separat
-  // signierten Freigabe-Pfad (approve-calendar-subscription).
+  // 2943 (C HIGH 2): Authenticity — arrives only via the server-attested
+  // child_guardian_relay (child_id from the proven child session, inner == outer,
+  // isMyChild before dispatch); the subscription itself is created only via the
+  // separately signed approval path (approve-calendar-subscription).
   const handleChildCalendarSubscriptionRequest: ChildActionHandlers['handleChildCalendarSubscriptionRequest'] = (msg) => {
     const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
     const spaceId = typeof msg.space_id === 'string' ? msg.space_id : '';
@@ -1633,12 +1637,11 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // landet in der Verwalter-Inbox (FamilyTab); der Verwalter stimmt zu oder
   // verwirft sie.
   //
-  // Echtheit: wie bei child_stranger_request authentifiziert der Inbox-Relay den
-  // Absender nicht. Wir nehmen nur Bitten für EIGENE verknüpfte Kinder an
-  // (isMyChild). Ein durchgereichter Fake bleibt harmlos — er erzeugt höchstens
-  // einen ablehnbaren Inbox-Eintrag; eine Beitrittsanfrage entsteht erst über den
-  // separat signierten Zustimmungs-Pfad (approve-space-join), und dort prüft der
-  // Server Verwalter-Beziehung, Alter und Haus-Stufe noch einmal selbst.
+  // 2943 (C HIGH 2): Authenticity — arrives only via the server-attested
+  // child_guardian_relay (child_id from the proven child session, inner == outer,
+  // isMyChild before dispatch). The join request itself is created only via the
+  // separately signed approve-space-join path, where the server re-checks the
+  // guardian relation, age and space level.
   const handleChildSpaceJoinRequest: ChildActionHandlers['handleChildSpaceJoinRequest'] = (msg) => {
     const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
     const spaceId = typeof msg.space_id === 'string' ? msg.space_id : '';
@@ -1664,10 +1667,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
    * 1730 — Guardian: a child under 12 was invited into a group. The invitation
    * waits on the child device; here the request lands in the guardian inbox.
    *
-   * Authenticity as with every request on this bridge: the relay does not
-   * authenticate the sender, so only requests for MY children are taken
-   * (`isMyChild`). A forged one is harmless — it creates at most an entry the
-   * guardian rejects; the child takes nothing in without his signed yes.
+   * 2943 (C HIGH 2): authenticity as with every request on this bridge — the
+   * child_guardian_relay frame is server-attested (child_id from the proven
+   * child session, inner == outer) and only MY children pass (`isMyChild`);
+   * the child takes nothing in without the guardian's signed yes.
    */
   const handleChildGroupJoinRequest: ChildActionHandlers['handleChildGroupJoinRequest'] = (msg) => {
     const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
@@ -1699,10 +1702,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   };
 
   /**
-   * 1730o — Guardian: a child under 12 wants to create a group. Only for MY
-   * children (`isMyChild`); a forged request creates at most an entry the
-   * guardian rejects — and his yes is bound to the list he was shown, so it
-   * never creates another group on the child device.
+   * 1730o — Guardian: a child under 12 wants to create a group. Only via the
+   * server-attested child_guardian_relay and only for MY children
+   * (`isMyChild`, 2943 C HIGH 2) — and the yes is bound to the list he was
+   * shown, so it never creates another group on the child device.
    */
   const handleChildGroupCreateRequest: ChildActionHandlers['handleChildGroupCreateRequest'] = (msg) => {
     const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
@@ -1734,9 +1737,11 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // Schlüssel gebaut und weist den Absender nicht aus, und der Server kennt die
   // Schlüssel der Online-Geräte — er könnte selbst einen gültigen Umschlag bauen und
   // beide IDs gleich setzen. 812 bringt Vertraulichkeit, nicht Echtheit; das ist keine
-  // Verschlechterung (bis 812 baute der Server diese Nachrichten ohnehin selbst). Die
-  // Echtheit trägt unverändert erst der signierte Freigabe-Pfad (4.9/297) — eine
-  // Fälschung erzeugt hier höchstens einen Inbox-Eintrag, den der Verwalter ablehnt.
+  // Verschlechterung (bis 812 baute der Server diese Nachrichten ohnehin selbst).
+  // 2943 (C HIGH 2): against everyone EXCEPT the server the frame is now proven —
+  // it is server-attested (admitInboxMessage drops relayed copies), the outer
+  // child_id comes from the proven child session. A forgery was not harmless
+  // (an approved scan/FSK request changes the child's contacts or level).
   const handleGuardianRelay: ChildActionHandlers['handleGuardianRelay'] = (msg) => {
     const outerChildId = typeof msg.child_id === 'string' ? msg.child_id : '';
     if (!outerChildId) return;
@@ -1749,6 +1754,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       const inner = await openGuardianRelay(msg.sealed);
       if (!inner) { logGuardianIn('?', 'not_for_me'); return; }
       if (inner.child_id !== outerChildId) { logGuardianIn(relayKind(inner), 'dropped_child_mismatch'); return; }
+      // 2943 C2: the outer child_id is the server's (attested frame, set from the
+      // proven child session); the inner one must match it, and it must be MY
+      // child before any sub-handler sees the payload — not just before the ack.
+      if (!isMyChild(outerChildId)) { logGuardianIn(relayKind(inner), 'dropped_not_my_child'); return; }
       logGuardianIn(relayKind(inner), 'unsealed');
       const payload = { ...inner, child_id: outerChildId };
       const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
@@ -1784,7 +1793,6 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           default: logGuardianIn(relayKind(inner), 'unknown_kind'); return false;
         }
       })();
-      if (!isMyChild(outerChildId)) logGuardianIn(relayKind(inner), 'dropped_not_my_child');
       // 1824: Dem Kind quittieren, dass DIESES Gerät die Meldung hat — sonst gilt
       // sie dort nie als zugestellt und bleibt in seiner Warteschlange. Seit
       // 1824i hängt das Ja am ABLEGEN, nicht am Ankommen: `abgelegt` oben, dazu
@@ -1827,6 +1835,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (isChildSelfDetermined()) {
       console.warn('[987] child_calendar_sub_approved verworfen — ab FSK 12 entscheidet das Kind selbst über seine Kalender');
       logGuardianAnswerIn(SORTE, 'self_determined');
+      if (typeof msg.space_id === 'string') ackSelfDetermined(msg.parent_id, calendarDeliveryKey(msg.space_id), msg.delivery_at); // 2943 D13
       return;
     }
     const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
@@ -1846,6 +1855,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       logGuardianAnswerIn(SORTE, 'not_my_guardian');
       return;
     }
+    if (!isVerwalterConfirmedByServer()) { logGuardianAnswerIn(SORTE, 'guardian_not_confirmed'); return; } // 2943 D4
     const calFallback = (msg?.parent_public_key_jwk && typeof msg.parent_public_key_jwk === 'object')
       ? msg.parent_public_key_jwk as JsonWebKey : null;
     const guardianKey = await resolveGuardianPublicKey(parentId, calFallback);
@@ -1904,7 +1914,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       logGuardianAnswerIn(SORTE, 'acked');
       // 483h: Empfang dem Verwalter quittieren (signiert) → gehaltene Zustellung
       // fällt weg. Kein Server-Puffer mehr.
-      void sendGuardianDeliveryAck(identity, parentId, calendarDeliveryKey(spaceId));
+      void sendGuardianDeliveryAck(identity, parentId, calendarDeliveryKey(spaceId), msg.delivery_at);
       showFlashToast(i18n.t('guardianNotice.calendarShared', { who: guardianWho(parentId) }), 'green', { durationMs: 5000 });
     } else {
       logGuardianAnswerIn(SORTE, 'applied');
@@ -1919,10 +1929,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // **Diese Nachricht schaltet nichts frei** — die Beitrittsanfrage hat der
   // Server beim Zustimmen längst angelegt (`recordJoinRequest`). Sie stellt nur
   // den Bildschirm des Kindes von „warte auf deinen Verwalter" auf „Anfrage
-  // gestellt" um. Deshalb ist eine gefälschte Nachricht hier harmlos: sie erzeugt
-  // höchstens eine Anzeige, hinter der beim Gründer nichts steht. Geprüft wird
-  // sie trotzdem (der offene Inbox-Relay authentifiziert den Absender nicht) —
-  // eine falsche Anzeige ist auch eine Lüge gegenüber dem Kind.
+  // gestellt" um. 2943: it is still verified below (guardian signature against
+  // the anchored guardian key, branch-verifies) — a false display would be a lie
+  // to the child, even though nothing is unlocked by it.
   const handleChildSpaceJoinApproved: ChildActionHandlers['handleChildSpaceJoinApproved'] = async (msg) => {
     const SORTE = 'child_space_join_approved'; // 2170: siehe applyApprovedContact
     if (!identity) { logGuardianAnswerIn(SORTE, 'no_identity'); return; }
@@ -1933,6 +1942,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (isChildSelfDetermined() && !hasAboveLevelSpaceJoinWish(typeof msg.space_id === 'string' ? msg.space_id : '')) {
       console.warn('[987] child_space_join_approved verworfen — ab FSK 12 entscheidet das Kind selbst über seine Häuser');
       logGuardianAnswerIn(SORTE, 'self_determined');
+      if (typeof msg.space_id === 'string') ackSelfDetermined(msg.parent_id, spaceJoinDeliveryKey(msg.space_id), msg.delivery_at); // 2943 D13
       return;
     }
     const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
@@ -1953,6 +1963,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       logGuardianAnswerIn(SORTE, 'not_my_guardian');
       return;
     }
+    if (!isVerwalterConfirmedByServer()) { logGuardianAnswerIn(SORTE, 'guardian_not_confirmed'); return; } // 2943 D4
     const joinFallback = (msg?.parent_public_key_jwk && typeof msg.parent_public_key_jwk === 'object')
       ? msg.parent_public_key_jwk as JsonWebKey : null;
     const guardianKey = await resolveGuardianPublicKey(parentId, joinFallback);
@@ -2009,7 +2020,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     logGuardianAnswerIn(SORTE, 'applied');
     if (localWriteRejections() === rejectionsAtStart) {
       logGuardianAnswerIn(SORTE, 'acked');
-      void sendGuardianDeliveryAck(identity, parentId, spaceJoinDeliveryKey(spaceId));
+      void sendGuardianDeliveryAck(identity, parentId, spaceJoinDeliveryKey(spaceId), msg.delivery_at);
     } else {
       logGuardianAnswerIn(SORTE, 'not_acked');
     }
@@ -2041,6 +2052,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (isChildSelfDetermined()) {
       console.warn('[987] child_group_join_approved verworfen — ab FSK 12 entscheidet das Kind selbst über seine Gruppen');
       logGuardianAnswerIn(SORTE, 'self_determined');
+      if (typeof msg.group_id === 'string') ackSelfDetermined(msg.parent_id, groupJoinDeliveryKey(msg.group_id), msg.delivery_at); // 2943 D13
       return;
     }
     const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
@@ -2150,7 +2162,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // not there yet.
     if (localWriteRejections() === rejectionsAtStart) {
       logGuardianAnswerIn(SORTE, 'acked');
-      void sendGuardianDeliveryAck(identity, parentId, groupJoinDeliveryKey(groupId));
+      void sendGuardianDeliveryAck(identity, parentId, groupJoinDeliveryKey(groupId), msg.delivery_at);
     } else {
       logGuardianAnswerIn(SORTE, 'not_acked');
     }
@@ -2171,6 +2183,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (isChildSelfDetermined()) {
       console.warn('[987] child_group_create_approved verworfen — ab FSK 12 legt das Kind seine Gruppen selbst an');
       logGuardianAnswerIn(SORTE, 'self_determined');
+      if (typeof msg.request_id === 'string') ackSelfDetermined(msg.parent_id, groupCreateDeliveryKey(msg.request_id), msg.delivery_at); // 2943 D13
       return;
     }
     const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
@@ -2259,7 +2272,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // guardian's outbox stops.
     if (localWriteRejections() === rejectionsAtStart) {
       logGuardianAnswerIn(SORTE, 'acked');
-      void sendGuardianDeliveryAck(identity, parentId, groupCreateDeliveryKey(requestId));
+      void sendGuardianDeliveryAck(identity, parentId, groupCreateDeliveryKey(requestId), msg.delivery_at);
     } else {
       logGuardianAnswerIn(SORTE, 'not_acked');
     }
@@ -2274,8 +2287,6 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     applyApprovedContact,
     handleChildLinked,
     handleChildUnlinked,
-    handleChildActionRequest,
-    handleChildActionResponse,
     handleChildFskUpgraded,
     handleChildProfileSync,
     handleChildProfileSelfEdit,

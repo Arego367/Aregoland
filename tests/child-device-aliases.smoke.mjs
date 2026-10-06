@@ -212,9 +212,9 @@ check("und der Stand bleibt", pocketMoneyBalanceCents(A, "2026-06-15") === 2 * 5
 // ── 4) Familien-Punkte ───────────────────────────────────────────────────────
 console.log("Familien-Punkte");
 store.set("aregoland_family_rewards", JSON.stringify([
-  { id: "t1", childDeviceId: A, points: 1, day: "2026-08-20", awardedBy: V, updatedAt: "2026-08-20T00:00:00Z" },
-  { id: "t2", childDeviceId: C, points: 1, day: "2026-08-21", awardedBy: V, updatedAt: "2026-08-21T00:00:00Z" },
-  { id: "t3", childDeviceId: D, points: 1, day: "2026-08-21", awardedBy: V, updatedAt: "2026-08-21T00:00:00Z" },
+  { id: `t1:${A}`, childDeviceId: A, points: 1, day: "2026-08-20", awardedBy: V, updatedAt: "2026-08-20T00:00:00Z" },
+  { id: `t2:${C}`, childDeviceId: C, points: 1, day: "2026-08-21", awardedBy: V, updatedAt: "2026-08-21T00:00:00Z" },
+  { id: `t3:${D}`, childDeviceId: D, points: 1, day: "2026-08-21", awardedBy: V, updatedAt: "2026-08-21T00:00:00Z" },
 ]));
 check("Punkte beider Kennungen zählen", familyRewardBalance(B, "2026-08-21").points === 2);
 check("fremdes Kind zählt nicht mit", familyRewardBalance(D, "2026-08-21").points === 1);

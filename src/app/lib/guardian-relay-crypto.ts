@@ -174,19 +174,12 @@ export function guardianRecipients(): Recipient[] {
 }
 
 /**
- * Verschließt die Bridge-Nutzdaten für jedes bekannte Verwalter-Gerät. Liefert
- * die Umschläge als Base64-Liste — leer, wenn kein einziger Verwalter-Schlüssel
- * lokal vorliegt (dann geht nichts raus; niemals Klartext als Rückfall).
- */
-export async function sealForGuardians(payload: unknown): Promise<string[]> {
-  return sealForRecipients(guardianRecipients(), payload);
-}
-
-/**
- * Wie {@link sealForGuardians}, aber für eine VORGEGEBENE Empfänger-Menge. Die
- * Outbox (`guardian-relay-outbox.ts`) nutzt das, um gezielt nur die Geräte zu
- * bedienen, die gerade erreichbar und noch nicht bedient sind — statt bei jedem
- * Anlass alles erneut zu verschließen.
+ * Seals the bridge payload for a GIVEN recipient set (drawn from
+ * {@link guardianRecipients}) and returns the envelopes as a Base64 list —
+ * empty when no recipient key is known (then nothing goes out; never plaintext
+ * as a fallback). The outbox (`guardian-relay-outbox.ts`) uses it to serve
+ * only the devices that are reachable right now and not yet served, instead of
+ * sealing everything again on every occasion.
  */
 export async function sealForRecipients(
   recipients: Recipient[],

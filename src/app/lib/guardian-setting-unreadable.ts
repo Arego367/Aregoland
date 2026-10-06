@@ -75,7 +75,7 @@ function save(list: UnreadableGuardianSetting[]): void {
 }
 
 /** The kept packages, with every one past its deadline cleared on the way. */
-export function loadUnreadableGuardianSettings(now: number = Date.now()): UnreadableGuardianSetting[] {
+function loadUnreadableGuardianSettings(now: number = Date.now()): UnreadableGuardianSetting[] {
   const all = readLocalList<unknown>(GUARDIAN_SETTING_UNREADABLE_KEY).filter(isEntry);
   const alive = all.filter((e) => now - e.receivedAt < UNREADABLE_KEEP_MS);
   if (alive.length !== all.length) save(alive);
@@ -186,7 +186,7 @@ export function unreadableCategoryKey(now: number = Date.now()): string {
 }
 
 /** The categories of {@link unreadableCategoryKey}, as a list. */
-export function unreadableCategories(now: number = Date.now()): string[] {
+export function unreadableCategories(now: number = Date.now()): string[] { // test seam (2943l)
   const key = unreadableCategoryKey(now);
   return key ? key.split("\u0000") : [];
 }

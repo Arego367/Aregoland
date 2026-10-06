@@ -43,7 +43,7 @@ export interface ScopeSpace {
  * (`spaces-domain.ts`); hier nachgebaut, weil das Modul dort die ganze
  * Haus-Anzeige mitlädt und dieser Filter an jeder Kalender-Fläche hängt.
  */
-export function spaceHasAnyDevice(space: ScopeSpace, deviceIds: ReadonlySet<string>): boolean {
+function spaceHasAnyDevice(space: ScopeSpace, deviceIds: ReadonlySet<string>): boolean {
   if (deviceIds.size === 0) return false;
   for (const member of space.members ?? []) {
     if (member?.deviceId && deviceIds.has(member.deviceId)) return true;
@@ -76,7 +76,7 @@ export function guardianDeviceIds(): Set<string> {
  * Die Liste, wie sie beim Kind WIRKT: was der Verwalter freigegeben hat, plus
  * jedes Haus, in dem kein Verwalter ist. `null` bleibt `null` (kein Filter).
  */
-export function scopeGuardianSpaceFilter(
+export function scopeGuardianSpaceFilter( // test seam (2943l)
   list: readonly string[] | null,
   spaces: readonly ScopeSpace[],
   guardianIds: ReadonlySet<string>,

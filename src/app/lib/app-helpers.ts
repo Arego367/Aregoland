@@ -8,7 +8,7 @@ import { isDeviceId } from "@/app/auth/crypto";
 import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
 import { loadGroupMembers, type GroupMember } from "@/app/lib/menschen-group-members";
 import { deriveRoomId } from "@/app/auth/share";
-import { loadContacts } from "@/app/auth/contacts";
+import { loadContacts, isBlocked } from "@/app/auth/contacts";
 import { getContactNote } from "@/app/lib/contact-notes";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { getSharedContactProfile } from "@/app/lib/shared-contact-profiles";
@@ -367,7 +367,11 @@ export function resolveKnownContactRequestName(req: {
 }): string | null {
   const localNick = localContactNickname(req.deviceId);
   if (localNick) return localNick;
-  if (req.displayName && req.displayName !== req.deviceId) return req.displayName;
+  // 2943 C12: a wire name that is itself a device id is no name (1101a) —
+  // whoever's id it is, it must not stand in the request as one.
+  if (typeof req.displayName === 'string' && req.displayName.trim() && req.displayName !== req.deviceId && !isDeviceId(req.displayName.trim())) {
+    return req.displayName.trim().slice(0, 100);
+  }
   return resolveKnownSenderName(req.deviceId);
 }
 
@@ -402,13 +406,18 @@ export function resolveCanonicalRoomId(roomId: string, myId: string | null | und
 /**
  * 1188: Returns per-recipient pair-room addressing for a group member list
  * (skipping the sender itself).
+ *
+ * 2943 (Tile 4 audit K5): and skipping members I blocked (card 4.60). They stay
+ * in the member list — blocking is mine, not the group's — but nothing of mine
+ * goes to them: no message, no file, no event, and so no queue entry and no
+ * wake-up either.
  */
 export function buildGroupRecipients(
   myDeviceId: string,
   members: GroupMember[],
 ): Array<{ deviceId: string; roomId: string }> {
   return members
-    .filter((m) => m.deviceId !== myDeviceId)
+    .filter((m) => m.deviceId !== myDeviceId && !isBlocked(m.deviceId))
     .map((m) => ({
       deviceId: m.deviceId,
       roomId: deriveRoomId(myDeviceId, m.deviceId),
@@ -417,16 +426,14 @@ export function buildGroupRecipients(
 
 /**
  * 4.9 Hardlock: intercepts an incoming request from a stranger when the current
- * account is a child under FSK 16. Returns true if the request was intercepted
+ * account is a child under FSK 12 (2943ai; was 16 before). Returns true if the request was intercepted
  * (caller should stop processing); false means continue normal flow (adults,
- * FSK-16+ children, known senders, and stranger requests the P2P/Inbox-receiver
+ * FSK-12+ children, known senders, and stranger requests the P2P/Inbox-receiver
  * already let through with unknown_policy=allow run the normal path — the entry
  * shows up with an „Unbekannt" marker in the people list, see 4.12).
  *
- * 437i: gated auf {@link isChildStrangerScreened} (Kind unter FSK 16), NICHT auf
- * {@link isChildLocked} (nur FSK 0/6). Auch ein selbst-bestimmtes FSK-12-Kind
- * bekommt unaufgeforderte Fremd-Kontaktversuche weiter über die Verwalter
- * geschirmt — das Öffnen der eigenen Kontaktwahl hebt diesen Schutz nicht auf.
+ * Gated auf {@link isChildStrangerScreened} (Kind unter FSK 12). 2943ai: ein
+ * selbst-bestimmtes Kind ab 12 bekommt Fremde direkt, wie Kontaktanfragen.
  *
  * 302: The child device keeps NO local inbox. Instead it forwards the request to
  * the guardian devices over the already-authenticated inbox WebSocket (Bridge);

@@ -103,7 +103,7 @@ export function askGuardiansForContact(req: {
 }
 
 /** Clock, Haken, or nothing — see the head of this file. */
-export function guardianBitteSign(b: GuardianBitte): GuardianBitteSign {
+function guardianBitteSign(b: GuardianBitte): GuardianBitteSign {
   if (b.reached) return "delivered";
   if (!b.relayId) return null;
   const waiting = guardianRelayWaiting(b.relayId);

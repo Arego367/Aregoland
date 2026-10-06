@@ -24,7 +24,7 @@
  * Verwalter-ID vom Server.
  */
 
-import { registerJsonArrayPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
+import { registerJsonArrayPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { writeLocal } from "@/app/lib/local-store";
 import {
   GUARDIAN_ANCHORS_KEY, loadAnchors, getGuardianAnchorIds, isGuardianAnchored,
@@ -36,7 +36,7 @@ import {
 // sync-engine ↔ identity zu schließen (1628). Hier weitergereicht, damit jeder
 // bestehende Importeur unverändert `@/app/lib/guardian-anchors` nutzen kann;
 // gelesen wird trotzdem an genau EINER Stelle.
-export { getGuardianAnchorIds, isGuardianAnchored, type GuardianAnchor };
+export { getGuardianAnchorIds, isGuardianAnchored };
 
 /** localStorage-Schlüssel des bezeugten Anker-Satzes (JSON-Array). */
 const STORAGE_KEY = GUARDIAN_ANCHORS_KEY;
@@ -75,6 +75,27 @@ export function addGuardianAnchor(guardianId: string): boolean {
   // ist hier das Nein: ein fehlender Anker sperrt, er entsperrt nicht.
   if (!saveAnchors(list)) return false;
   syncUpsert(POT_GUARDIAN_ANCHOR, entry);
+  notifyChanged();
+  return true;
+}
+
+/**
+ * 2943 D14: The anchor is set at SCAN time (`requestGuardianLink`), before the
+ * guardian confirmed anything. When that link never comes about — the guardian
+ * declined (signature-verified `child_link_declined`) or the child cancelled
+ * its own waiting request — the anchor would otherwise stay for good and let a
+ * later server answer pull that id in as guardian without any link. Removed
+ * here, but ONLY by those two local/verified events and only while the id is
+ * not a guardian of this account (`isGuardian` from the caller's
+ * `getVerwalter()`): an established guardian keeps its anchor (see below).
+ */
+export function revokeUnusedGuardianAnchor(guardianId: string, isGuardian: boolean): boolean {
+  if (!guardianId || isGuardian) return false;
+  const list = loadAnchors();
+  const rest = list.filter((a) => a.id !== guardianId);
+  if (rest.length === list.length) return false;
+  if (!saveAnchors(rest)) return false;
+  syncRemove(POT_GUARDIAN_ANCHOR, guardianId);
   notifyChanged();
   return true;
 }

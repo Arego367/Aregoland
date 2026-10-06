@@ -267,9 +267,15 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         // Synchronisation (Android-Hülle / Service-Worker) an.
         const parsed = JSON.parse(payload);
         if (!parsed || typeof parsed !== "object") return NOT_UNDERSTOOD;
+        // 2943 D14: the windows are checked, not stored as they came — HH:MM
+        // times, weekdays 0..6, short texts, a bounded count. One bad window
+        // makes the whole order „not understood": the previous quiet hours
+        // stay rather than a silently shortened set.
+        const windows = validQuietWindows(parsed.windows);
+        if (windows === null) return NOT_UNDERSTOOD;
         const settings: QuietHoursSettings = {
           enabled: !!parsed.enabled,
-          windows: Array.isArray(parsed.windows) ? parsed.windows : [],
+          windows,
         };
         const changed = JSON.stringify(loadGuardianQuietHours()) !== JSON.stringify(settings);
         saveGuardianQuietHours(settings);
@@ -574,4 +580,31 @@ export function childSettingToastText(kategorie: string, who: string): string {
     default:
       return i18n.t("guardianNotice.setting.other", { who });
   }
+}
+
+/** 2943 D14: bounds for guardian-set quiet hours. */
+const QUIET_WINDOWS_MAX = 20;
+const QUIET_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** `null` = not a list of valid windows; an absent list is an empty one. */
+function validQuietWindows(raw: unknown): QuietHoursSettings["windows"] | null {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw) || raw.length > QUIET_WINDOWS_MAX) return null;
+  const out: QuietHoursSettings["windows"] = [];
+  for (const w of raw) {
+    if (!w || typeof w !== "object") return null;
+    const { id, label, start, end, days } = w as Record<string, unknown>;
+    if (typeof start !== "string" || !QUIET_TIME_RE.test(start)) return null;
+    if (typeof end !== "string" || !QUIET_TIME_RE.test(end)) return null;
+    if (!Array.isArray(days) || days.length > 7) return null;
+    if (!days.every((d) => Number.isInteger(d) && d >= 0 && d <= 6)) return null;
+    out.push({
+      id: typeof id === "string" && id ? id.slice(0, 64) : `qw-${out.length}`,
+      label: typeof label === "string" ? label.slice(0, 60) : "",
+      start,
+      end,
+      days: Array.from(new Set(days as number[])),
+    });
+  }
+  return out;
 }

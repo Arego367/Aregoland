@@ -50,6 +50,8 @@
 
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
+import { revokeUnusedGuardianAnchor } from "@/app/lib/guardian-anchors";
+import { getVerwalter } from "@/app/auth/identity";
 
 const KEY = localKey("aregoland_child_link_pending", {
   stays: "transport",
@@ -99,6 +101,12 @@ export interface PendingChildLink {
   consent?: ChildLinkConsent;
   /** Ein vorhandener Verwalter hat die Zustimmung verweigert (seine Kennung). */
   consentDeclinedBy?: string;
+  /**
+   * 2943 D14f: the request expired and the anchor set at scan time was released
+   * (Unix-ms) — done once; a new signature (`requestGuardianLink`) sets a new
+   * anchor and a new entry.
+   */
+  anchorReleasedAt?: number;
 }
 
 /**
@@ -276,6 +284,29 @@ export function flushChildLinkRequests(): void {
   for (const entry of openEntries()) sendOne(entry);
 }
 
+/**
+ * 2943 D14f: the anchor `requestGuardianLink` set at SCAN time stays only as
+ * long as the request can still become a link. An expired request never will
+ * (the signature is too old to file), so its anchor is released here — the
+ * same rule as for a declined or cancelled request
+ * (`revokeUnusedGuardianAnchor`): never for an id that is a guardian of this
+ * account. The entry itself stays visible (P14) and is marked, so the release
+ * runs once. Returns how many anchors were released.
+ */
+export function releaseExpiredChildLinkAnchors(): number {
+  const items = readAll();
+  const due = items.filter((e) => !e.anchorReleasedAt && isChildLinkExpired(e));
+  if (!due.length) return 0;
+  const guardians = getVerwalter();
+  let released = 0;
+  for (const e of due) {
+    if (revokeUnusedGuardianAnchor(e.parentId, guardians.includes(e.parentId))) released++;
+    e.anchorReleasedAt = Date.now();
+  }
+  writeAll(items);
+  return released;
+}
+
 function openEntries(): PendingChildLink[] {
   return readAll().filter((e) => !e.declinedAt && !isChildLinkExpired(e));
 }
@@ -320,14 +351,28 @@ function sendOne(entry: PendingChildLink): void {
 }
 
 /**
+ * 2943 D7: Is this answer about THIS waiting request? Only a guardian this
+ * device actually asked (`consentRequests`) can answer, and only for the
+ * request it signed (`child_timestamp` == the request's own timestamp). A valid
+ * signature from anybody else — anyone can sign for his own id — kills nothing.
+ * `childTimestamp` undefined = caller has no timestamp; then only membership.
+ */
+function isAnswerForThisRequest(entry: PendingChildLink, guardianId: string, childTimestamp?: string): boolean {
+  if (!(entry.consentRequests ?? []).some((r) => r.guardianId === guardianId)) return false;
+  if (childTimestamp !== undefined && childTimestamp !== entry.timestamp) return false;
+  return true;
+}
+
+/**
  * 1586: Die geprüfte Zustimmung an der wartenden Bitte ablegen. Beim nächsten
  * Zustell-Versuch reist sie mit; einen eigenen Anlauf stößt das Ereignis unten
  * ohnehin an. Liefert `false`, wenn keine passende Bitte (mehr) da ist.
  */
-export function attachChildLinkConsent(parentId: string, consent: ChildLinkConsent): boolean {
+export function attachChildLinkConsent(parentId: string, consent: ChildLinkConsent, childTimestamp?: string): boolean {
   const items = readAll();
   const hit = items.find((e) => e.parentId === parentId);
   if (!hit || hit.consent) return false;
+  if (!isAnswerForThisRequest(hit, consent.guardianId, childTimestamp)) return false;
   hit.consent = consent;
   hit.consentDeclinedBy = undefined;
   writeAll(items);
@@ -339,10 +384,11 @@ export function attachChildLinkConsent(parentId: string, consent: ChildLinkConse
  * bleibt stehen und trägt den Grund — ein stummes Verschwinden ließe das Kind
  * raten, warum nichts passiert (**P14**).
  */
-export function markChildLinkConsentDeclined(parentId: string, guardianId: string): void {
+export function markChildLinkConsentDeclined(parentId: string, guardianId: string, childTimestamp?: string): void {
   const items = readAll();
   const hit = items.find((e) => e.parentId === parentId);
   if (!hit || hit.consent || hit.consentDeclinedBy) return;
+  if (!isAnswerForThisRequest(hit, guardianId, childTimestamp)) return;
   hit.consentDeclinedBy = guardianId;
   writeAll(items);
 }
@@ -360,6 +406,7 @@ export function startChildLinkRequestFlusher(): void {
   if (flusherStarted) return;
   flusherStarted = true;
   const tick = () => {
+    releaseExpiredChildLinkAnchors();
     const open = openEntries();
     if (!open.length) {
       if (flushTimer) { clearInterval(flushTimer); flushTimer = null; }
