@@ -34,6 +34,18 @@
  *  - `rules`    — the house's moderation rules (points, window, ladder;
  *                 `space-wishes-rules.ts`). ONE per house, the FOUNDER only
  *                 (Aras 2702an). Missing = our defaults.
+ *  - `report`   — a member reports a wish, sub-point or comment (Spam,
+ *                 Beleidigung). PRIVATE: goes to the moderators only.
+ *  - `decision` — a moderator's decision on a reported item: Verstoß (+points
+ *                 by the house rules, each with its own expiry), Nur ausblenden,
+ *                 Kein Verstoß; „take a point back“ revokes it. PRIVATE: the
+ *                 moderators and the person it is about. A report alone never
+ *                 gives points — only a decision does.
+ *
+ * PRIVATE KINDS. Who reported whom, and anybody's points, are not the house's
+ * business: `report` and `decision` go only to the devices that may hold them
+ * (`mayHoldWishRecord`), a device that may not drops them on receipt, and a
+ * snapshot carries them only to a requester who may.
  *
  * WHO A PERSON IS: the member, not the device. `authorId`/`voterId`/`byId` are
  * the member's id in the roster (`SpaceMember.deviceId`); any of his devices
@@ -52,7 +64,7 @@ import { sendSpaceSync } from "@/app/lib/spaces-api";
 import { localKey, readLocalList, writeLocal, type LocalKey } from "@/app/lib/local-store";
 import { createWishWriteProof, verifyWishWriteProof, type WishWriteProof } from "@/app/lib/space-wishes-signature";
 import { wakeSpaceMembers } from "@/app/lib/space-wake";
-import { WISH_RULE_DEFAULTS, wishRulesAreValid, type WishRuleValues } from "@/app/lib/space-wishes-rules";
+import { WISH_RULE_DEFAULTS, WISH_RULE_LIMITS, pointsFor, wishRulesAreValid, type WishOffence, type WishRuleValues } from "@/app/lib/space-wishes-rules";
 
 // ── Records ──────────────────────────────────────────────────────────────────
 
@@ -114,11 +126,41 @@ export interface WishRules extends WishBase, WishRuleValues {
   byId: string;
 }
 
-export type WishRecord = WishEntry | WishPoint | WishComment | WishBallot | WishVerdict | WishHide | WishRules;
-export type WishKind = "wish" | "point" | "comment" | "ballot" | "verdict" | "hide" | "rules";
+export interface WishReport extends WishBase {
+  targetId: string;
+  targetKind: "wish" | "point" | "comment";
+  offence: WishOffence;
+  reporterId: string;
+  createdAt: string;
+}
+
+export type WishOutcome = "violation" | "hide-only" | "no-violation";
+
+export interface WishDecision extends WishBase {
+  targetId: string;
+  targetKind: "wish" | "point" | "comment";
+  /** The author of the reported item — whom the points are for. */
+  personId: string;
+  offence: WishOffence;
+  outcome: WishOutcome;
+  /** Points given (0 unless `violation`), by the house rules at decision time. */
+  points: number;
+  decidedAt: string;
+  /** When these points stop counting; null unless `violation`. */
+  expiresAt: string | null;
+  /** „Zurücknehmen“: the points no longer count. */
+  revoked: boolean;
+  byId: string;
+}
+
+export type WishRecord = WishEntry | WishPoint | WishComment | WishBallot | WishVerdict | WishHide | WishRules | WishReport | WishDecision;
+export type WishKind = "wish" | "point" | "comment" | "ballot" | "verdict" | "hide" | "rules" | "report" | "decision";
 
 /** Kinds that are written once and never again. */
-const IMMUTABLE: ReadonlySet<WishKind> = new Set(["wish", "point", "comment"]);
+const IMMUTABLE: ReadonlySet<WishKind> = new Set(["wish", "point", "comment", "report"]);
+
+/** Kinds that only moderators (and for a decision: its person) may hold. */
+const PRIVATE: ReadonlySet<WishKind> = new Set(["report", "decision"]);
 
 export const WISH_TEXT_MAX = 2000;
 export const WISH_POINT_MAX = 500;
@@ -142,11 +184,14 @@ export const WISH_CAPS: Readonly<Record<WishKind, number>> = {
   verdict: 4000,
   hide: 5000,
   rules: 1,
+  report: 5000,
+  decision: 5000,
 };
 
 // ── Store ────────────────────────────────────────────────────────────────────
 
 const HOW = "Die Wünsche eines Hauses gleichen sich im Haus-Abgleich zwischen allen Mitglieds-Geräten ab.";
+const HOW_PRIVATE = "Meldungen und Entscheidungen zu Wünschen gehen im Haus-Abgleich nur an die Geräte der Moderierenden und, bei einer Entscheidung, der betroffenen Person.";
 const STORE: Record<WishKind, { key: LocalKey; notify: string }> = {
   wish: { key: localKey("aregoland_space_wishes", { travels: "space", how: HOW }), notify: "aregoland-space-wishes-changed" },
   point: { key: localKey("aregoland_space_wish_points", { travels: "space", how: HOW }), notify: "aregoland-space-wishes-changed" },
@@ -155,13 +200,15 @@ const STORE: Record<WishKind, { key: LocalKey; notify: string }> = {
   verdict: { key: localKey("aregoland_space_wish_verdicts", { travels: "space", how: HOW }), notify: "aregoland-space-wishes-changed" },
   hide: { key: localKey("aregoland_space_wish_hides", { travels: "space", how: HOW }), notify: "aregoland-space-wishes-changed" },
   rules: { key: localKey("aregoland_space_wish_rules", { travels: "space", how: HOW }), notify: "aregoland-space-wishes-changed" },
+  report: { key: localKey("aregoland_space_wish_reports", { travels: "space", how: HOW_PRIVATE }), notify: "aregoland-space-wishes-changed" },
+  decision: { key: localKey("aregoland_space_wish_decisions", { travels: "space", how: HOW_PRIVATE }), notify: "aregoland-space-wishes-changed" },
 };
 
 /** One event for every kind: a list view reads all of them together. */
 export const SPACE_WISHES_CHANGED_EVENT = "aregoland-space-wishes-changed";
 
 /** Kinds in the order a snapshot applies them: what others point at comes first. */
-export const WISH_KINDS: readonly WishKind[] = ["rules", "wish", "point", "comment", "ballot", "verdict", "hide"];
+export const WISH_KINDS: readonly WishKind[] = ["rules", "wish", "point", "comment", "ballot", "verdict", "hide", "report", "decision"];
 const KNOWN_KINDS = new Set<string>(WISH_KINDS);
 
 function isKnownKind(kind: unknown): kind is WishKind {
@@ -259,13 +306,41 @@ export function wishRecordIsWellFormed(kind: WishKind, rec: unknown): rec is Wis
         && str(r.reason, WISH_REASON_MAX) && str(r.byId, ID_MAX);
     case "rules":
       return r.id === rulesId(r.spaceId) && str(r.byId, ID_MAX) && wishRulesAreValid(r);
+    case "report":
+      return str(r.targetId, ID_MAX) && isTargetKind(r.targetKind) && isOffence(r.offence)
+        && str(r.reporterId, ID_MAX) && isoOk(r.createdAt);
+    case "decision": {
+      if (!str(r.targetId, ID_MAX) || r.id !== decisionId(r.targetId) || !isTargetKind(r.targetKind)) return false;
+      if (!str(r.personId, ID_MAX) || !isOffence(r.offence) || !str(r.byId, ID_MAX) || !isoOk(r.decidedAt)) return false;
+      if (typeof r.revoked !== "boolean" || typeof r.points !== "number" || !Number.isInteger(r.points)) return false;
+      if (r.outcome === "violation") {
+        return r.points >= 0 && r.points <= WISH_RULE_LIMITS.maxPointsPerReport
+          && isoOk(r.expiresAt) && Date.parse(r.expiresAt) > Date.parse(r.decidedAt);
+      }
+      return (r.outcome === "hide-only" || r.outcome === "no-violation") && r.points === 0 && r.expiresAt === null;
+    }
   }
+}
+
+function isTargetKind(v: unknown): v is "wish" | "point" | "comment" {
+  return v === "wish" || v === "point" || v === "comment";
+}
+
+function isOffence(v: unknown): v is WishOffence {
+  return v === "spam" || v === "insult";
 }
 
 export function ballotId(voterId: string): string { return `ballot:${voterId}`; }
 export function verdictId(itemId: string): string { return `verdict:${itemId}`; }
 export function hideId(targetId: string): string { return `hide:${targetId}`; }
 export function rulesId(spaceId: string): string { return `rules:${spaceId}`; }
+export function decisionId(targetId: string): string { return `decision:${targetId}`; }
+
+/** The author of a wish, sub-point or comment as this device holds it — or null. */
+export function wishTargetAuthor(spaceId: string, targetId: string, targetKind: "wish" | "point" | "comment"): string | null {
+  const rec = readWishRecords<WishEntry | WishPoint | WishComment>(targetKind, spaceId).find((r) => r.id === targetId);
+  return rec?.authorId ?? null;
+}
 
 // ── Who may write what ───────────────────────────────────────────────────────
 
@@ -305,6 +380,8 @@ export function mayModerateWishes(space: Space, deviceId: string): boolean {
  *  - ballot: only the voter's own ballot.
  *  - verdict/hide: founder or „Wünsche moderieren“, written in his own name.
  *  - rules: the founder only.
+ *  - report: in the reporter's own name.
+ *  - decision: a moderator, about the item's real author.
  */
 export function mayWriteWishRecord(space: Space, kind: WishKind, record: WishRecord, signerDeviceId: string): boolean {
   const memberId = wishMemberIdOf(space, signerDeviceId);
@@ -321,7 +398,27 @@ export function mayWriteWishRecord(space: Space, kind: WishKind, record: WishRec
       return (record as WishVerdict).byId === memberId && mayModerateWishes(space, signerDeviceId);
     case "rules":
       return !!space.founderId && memberId === space.founderId && (record as WishRules).byId === memberId;
+    case "report":
+      return (record as WishReport).reporterId === memberId;
+    case "decision": {
+      // The person is read from THIS device's copy of the item, never taken from
+      // the decision: otherwise a moderator could book points on anybody.
+      const d = record as WishDecision;
+      return d.byId === memberId && mayModerateWishes(space, signerDeviceId)
+        && wishTargetAuthor(space.id, d.targetId, d.targetKind) === d.personId;
+    }
   }
+}
+
+/**
+ * May the device `deviceId` hold this record at all? Public kinds: every
+ * member device. A report: moderators only. A decision: moderators and the
+ * person it is about.
+ */
+export function mayHoldWishRecord(space: Space, kind: WishKind, record: WishRecord, deviceId: string): boolean {
+  if (!PRIVATE.has(kind)) return true;
+  if (mayModerateWishes(space, deviceId)) return true;
+  return kind === "decision" && (record as WishDecision).personId === wishMemberIdOf(space, deviceId);
 }
 
 // ── Transport ────────────────────────────────────────────────────────────────
@@ -374,6 +471,14 @@ function broadcast(space: Space, message: SpaceWishesMessage): void {
   for (const to of recipients(space)) sendSpaceSync(to, message).catch(() => {});
 }
 
+/** Send an own record to exactly the devices that may hold it. */
+function sendRecord(space: Space, kind: WishKind, record: WishRecord): void {
+  const message: SpaceWishesMessage = { kind: "space-wishes", op: "add", space_id: space.id, record_kind: kind, record, ts: new Date().toISOString() };
+  for (const to of recipients(space)) {
+    if (mayHoldWishRecord(space, kind, record, to)) sendSpaceSync(to, message).catch(() => {});
+  }
+}
+
 /** A snapshot travels in pieces of about this size (the server takes 1 MiB per body). */
 const SNAPSHOT_BUDGET_BYTES = 300_000;
 
@@ -391,11 +496,17 @@ function chunkBySize<T>(items: readonly T[], budget: number): T[][] {
   return out;
 }
 
-/** The house's signed records as snapshot messages. Unsigned own records stay home. */
-export function buildWishSnapshots(spaceId: string): SpaceWishesSnapshotMessage[] {
+/**
+ * The house's signed records as snapshot messages for `forDeviceId` — private
+ * kinds only as far as that device may hold them. Unsigned own records stay home.
+ */
+export function buildWishSnapshots(spaceId: string, forDeviceId: string): SpaceWishesSnapshotMessage[] {
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  if (!space) return [];
   const out: SpaceWishesSnapshotMessage[] = [];
   for (const kind of WISH_KINDS) {
-    const items = readWishRecords(kind, spaceId).filter((r) => !!r.writeProof);
+    const items = readWishRecords(kind, spaceId)
+      .filter((r) => !!r.writeProof && mayHoldWishRecord(space, kind, r, forDeviceId));
     for (const chunk of chunkBySize(items, SNAPSHOT_BUDGET_BYTES)) {
       out.push({ kind: "space-wishes", op: "snapshot", space_id: spaceId, records: { [kind]: chunk }, ts: new Date().toISOString() });
     }
@@ -421,6 +532,8 @@ async function applyIncomingRecord(space: Space, kind: WishKind, rec: unknown, n
   const proof = await verifyWishWriteProof(rec, { spaceId: space.id, kind, now });
   if (!proof) return false;
   if (!mayWriteWishRecord(space, kind, rec, proof.signer_id)) return false;
+  // A private record that reached a device which may not hold it is dropped.
+  if (!mayHoldWishRecord(space, kind, rec, loadIdentity()?.deviceId ?? "")) return false;
   return storeRecord(kind, rec);
 }
 
@@ -443,7 +556,7 @@ export async function applyIncomingSpaceWishes(message: SpaceWishesMessage, enve
       return;
     case "request":
       if (sender !== (loadIdentity()?.deviceId ?? "")) {
-        for (const snap of buildWishSnapshots(spaceId)) await sendSpaceSync(sender, snap).catch(() => {});
+        for (const snap of buildWishSnapshots(spaceId, sender)) await sendSpaceSync(sender, snap).catch(() => {});
       }
       return;
     case "snapshot": {
@@ -511,7 +624,7 @@ async function writeOwn(spaceId: string, kind: WishKind, build: (space: Space, m
   }
   const signed = { ...record, writeProof: proof } as WishRecord;
   attachProof(kind, record, proof);
-  broadcast(space, { kind: "space-wishes", op: "add", space_id: spaceId, record_kind: kind, record: signed, ts: new Date().toISOString() });
+  sendRecord(space, kind, signed);
   return { ok: true, record: signed };
 }
 
@@ -654,6 +767,64 @@ export function setWishRules(spaceId: string, values: WishRuleValues): Promise<W
       ladder: values.ladder.map((s) => ({ from: s.from, days: s.days })), banSuggestAt: values.banSuggestAt,
       updatedAt: stampAfter(prev?.updatedAt),
     };
+  });
+}
+
+/** Report a wish, sub-point or comment as Spam or Beleidigung — to the moderators only. */
+export function reportWishItem(
+  spaceId: string,
+  targetId: string,
+  targetKind: "wish" | "point" | "comment",
+  offence: WishOffence,
+): Promise<WishWriteResult> {
+  return writeOwn(spaceId, "report", (_s, _me, memberId) => {
+    const now = new Date().toISOString();
+    return { id: newId(), spaceId, targetId, targetKind, offence, reporterId: memberId, createdAt: now, updatedAt: now };
+  });
+}
+
+/**
+ * A moderator decides on a reported item:
+ *  - `violation`    — the item is hidden with `hideReason`, its author gets the
+ *                     points of the house rules for this offence, counting for
+ *                     the rules' window from now;
+ *  - `hide-only`    — hidden with `hideReason`, no points;
+ *  - `no-violation` — nothing happens to the item, no points.
+ * A later decision on the same item replaces the earlier one.
+ */
+export async function decideWishReport(
+  spaceId: string,
+  input: { targetId: string; targetKind: "wish" | "point" | "comment"; offence: WishOffence; outcome: WishOutcome; hideReason: string },
+): Promise<WishWriteResult> {
+  const personId = wishTargetAuthor(spaceId, input.targetId, input.targetKind);
+  if (!personId) return { ok: false, reason: "invalid" };
+  const rules = readWishRules(spaceId);
+  const result = await writeOwn(spaceId, "decision", (_s, _me, memberId) => {
+    const prev = readWishRecords<WishDecision>("decision", spaceId).find((d) => d.targetId === input.targetId);
+    const now = Date.now();
+    const violation = input.outcome === "violation";
+    return {
+      id: decisionId(input.targetId), spaceId, targetId: input.targetId, targetKind: input.targetKind,
+      personId, offence: input.offence, outcome: input.outcome,
+      points: violation ? pointsFor(input.offence, rules) : 0,
+      decidedAt: new Date(now).toISOString(),
+      expiresAt: violation ? new Date(now + rules.windowDays * 86_400_000).toISOString() : null,
+      revoked: false, byId: memberId, updatedAt: stampAfter(prev?.updatedAt),
+    };
+  });
+  if (result.ok && input.outcome !== "no-violation") {
+    await setWishHidden(spaceId, input.targetId, input.targetKind, true, input.hideReason);
+  }
+  return result;
+}
+
+/** „Zurücknehmen“: the points of this decision no longer count. */
+export function revokeWishPoints(spaceId: string, targetId: string): Promise<WishWriteResult> {
+  const prev = readWishRecords<WishDecision>("decision", spaceId).find((d) => d.targetId === targetId);
+  if (!prev || prev.outcome !== "violation" || prev.revoked) return Promise.resolve({ ok: false, reason: "unchanged" });
+  return writeOwn(spaceId, "decision", (_s, _me, memberId) => {
+    const { writeProof: _p, ...bare } = prev;
+    return { ...bare, revoked: true, byId: memberId, updatedAt: stampAfter(prev.updatedAt) };
   });
 }
 

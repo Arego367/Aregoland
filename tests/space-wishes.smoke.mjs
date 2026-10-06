@@ -52,7 +52,11 @@ const { featureHasContent, loadSpaces } = await import("../src/app/lib/spaces-do
 const {
   buildWishViews, sortWishes, filterWishes, wishPage, similarWishes, disputedScore, WISH_PAGE_SIZE,
 } = await import("../src/app/lib/space-wishes-list.ts");
-const { verdictAudience, readWishRules, setWishRules, rulesId } = await import("../src/app/lib/space-wishes.ts");
+const {
+  verdictAudience, readWishRules, setWishRules, rulesId, decisionId, mayHoldWishRecord,
+  reportWishItem, decideWishReport, revokeWishPoints,
+} = await import("../src/app/lib/space-wishes.ts");
+const { personWishPoints, previewWishDecision, wishReportQueue } = await import("../src/app/lib/space-wishes-moderation.ts");
 const { WISH_RULE_DEFAULTS, lockDaysFor, banSuggested, pointsFor, wishRulesAreValid, sameWishRules } = await import("../src/app/lib/space-wishes-rules.ts");
 
 let failed = 0;
@@ -227,7 +231,7 @@ console.log("\n── Snapshot ──");
   await receive(add("ballot", await signed(anna, "ballot",
     { id: ballotId(anna.deviceId), spaceId: SPACE, voterId: anna.deviceId, votes: { w1: "ja" }, updatedAt: iso(T) })), anna);
   await actAs(me);
-  const snaps = buildWishSnapshots(SPACE);
+  const snaps = buildWishSnapshots(SPACE, ben.deviceId);
   ok(snaps.length === 2 && snaps.every((s) => s.op === "snapshot"), "one snapshot piece per kind that has records");
   const ballotBytes = JSON.stringify(readWishRecords("ballot", SPACE)[0]).length;
   console.log(`  (a signed ballot with one vote: ${ballotBytes} bytes)`);
@@ -327,6 +331,66 @@ console.log("\n── House rules (founder only) ──");
   await actAs(mod);
   const denied = await setWishRules(SPACE, mine);
   ok(!denied.ok && denied.reason === "not-allowed", "a moderator's own write is refused before it leaves");
+}
+
+console.log("\n── Reports, decisions, points ──");
+{
+  clearWishes();
+  const put = async (by, kind, rec, from = by) => receive(add(kind, await signed(by, kind, rec)), from);
+  // Ben's comment, reported by Anna; the device `me` is a plain member.
+  await put(ben, "comment", { id: "bc", spaceId: SPACE, wishId: "w1", text: "Ihr Spinner", authorId: ben.deviceId, createdAt: iso(T), updatedAt: iso(T) });
+  const rep = { id: "r1", spaceId: SPACE, targetId: "bc", targetKind: "comment", offence: "insult", reporterId: anna.deviceId, createdAt: iso(T), updatedAt: iso(T) };
+  await put(anna, "report", rep);
+  ok(readWishRecords("report", SPACE).length === 0, "a plain member's device does not keep a report (moderators only)");
+  const space = () => loadSpaces().find((x) => x.id === SPACE);
+  ok(mayHoldWishRecord(space(), "report", rep, mod.deviceId) && !mayHoldWishRecord(space(), "report", rep, ben.deviceId),
+    "a report may go to a moderator, not to the reported person");
+  await put(anna, "report", { ...rep, id: "r2", reporterId: ben.deviceId });
+  ok(readWishRecords("report", SPACE).length === 0, "Anna files a report in Ben's name → refused");
+
+  // Make `me` a moderator for the rest of this block.
+  const sp = JSON.parse(store.get("aregoland_spaces"));
+  sp[0].members.find((m) => m.deviceId === me.deviceId).roles = ["moderator"];
+  sp[0].members.find((m) => m.deviceId === me.deviceId).role = "moderator";
+  store.set("aregoland_spaces", JSON.stringify(sp));
+  await put(anna, "report", rep);
+  await put(founder, "report", { ...rep, id: "r3", reporterId: founder.deviceId, offence: "spam" });
+  const q = wishReportQueue(SPACE);
+  ok(q.length === 1 && q[0].count === 2 && q[0].open && q[0].offences[0] === "insult", "the queue: one item, reported twice, open");
+  ok(personWishPoints(SPACE, ben.deviceId).total === 0, "a report alone gives no points");
+
+  const pv = previewWishDecision(SPACE, ben.deviceId, "insult");
+  ok(pv.current === 0 && pv.add === 2 && pv.total === 2 && pv.lockDays === 1 && !!pv.until, "preview: +2 → 2 points → lock 1 day (default rules)");
+  const D = (by, over = {}) => ({
+    id: decisionId("bc"), spaceId: SPACE, targetId: "bc", targetKind: "comment", personId: ben.deviceId, offence: "insult",
+    outcome: "violation", points: 2, decidedAt: iso(T), expiresAt: iso(T + 90 * 86_400_000), revoked: false, byId: by.deviceId, updatedAt: iso(T), ...over,
+  });
+  await put(anna, "decision", D(anna));
+  ok(readWishRecords("decision", SPACE).length === 0, "a plain member decides → refused");
+  await put(mod, "decision", D(mod, { personId: anna.deviceId }));
+  ok(readWishRecords("decision", SPACE).length === 0, "points booked on someone who did not write the item → refused");
+  await put(mod, "decision", D(mod, { outcome: "hide-only" }));
+  ok(readWishRecords("decision", SPACE).length === 0, "„Nur ausblenden“ that still carries points → refused");
+  await put(mod, "decision", D(mod));
+  ok(personWishPoints(SPACE, ben.deviceId).total === 2, "a moderator's Verstoß gives Ben 2 points");
+  ok(!wishReportQueue(SPACE)[0].open, "the decided item is no longer open");
+  ok(personWishPoints(SPACE, ben.deviceId, T + 91 * 86_400_000).total === 0, "after its window the point no longer counts");
+  await put(mod, "decision", D(mod, { revoked: true, updatedAt: iso(T + 1_000) }));
+  ok(personWishPoints(SPACE, ben.deviceId).total === 0, "„Zurücknehmen“: the points no longer count");
+
+  // Own path: the moderator decides; the item is hidden too.
+  clearWishes();
+  await put(ben, "comment", { id: "bc", spaceId: SPACE, wishId: "w1", text: "Ihr Spinner", authorId: ben.deviceId, createdAt: iso(T), updatedAt: iso(T) });
+  await actAs(mod);
+  const r = await decideWishReport(SPACE, { targetId: "bc", targetKind: "comment", offence: "insult", outcome: "violation", hideReason: "Beleidigung" });
+  ok(r.ok && personWishPoints(SPACE, ben.deviceId).total === 2, "decideWishReport: Verstoß books the house's points");
+  ok(readWishRecords("hide", SPACE)[0]?.hidden === true && readWishRecords("hide", SPACE)[0]?.reason === "Beleidigung", "… and hides the item with its reason");
+  const back = await revokeWishPoints(SPACE, "bc");
+  ok(back.ok && personWishPoints(SPACE, ben.deviceId).total === 0, "revokeWishPoints takes them back");
+  await actAs(anna);
+  const rr = await reportWishItem(SPACE, "bc", "comment", "spam");
+  ok(rr.ok, "a member files a report");
+  seedSpaces(true);
 }
 
 console.log(failed ? `\n${failed} check(s) FAILED` : "\nall space-wishes checks passed");
