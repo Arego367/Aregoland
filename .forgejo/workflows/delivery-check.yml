@@ -51,6 +51,13 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
+          # 2986ab: the scripts of `main` now, not of the commit Forgejo pinned the
+          # schedule to. Forgejo refreshes that pin only now and then (measured
+          # 06.10.2026: 2a0cf3c6 held from 01:03 to 09:22 across many landings, and
+          # 0f41f7fc still ran at 10:42 though 2079f3f0 had landed at 10:33), so a
+          # fixed script reached these jobs hours late. The workflow file itself
+          # still comes from the pinned commit; only the checked-out files follow main.
+          ref: main
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             .forgejo/scripts
