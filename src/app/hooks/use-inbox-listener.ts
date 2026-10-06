@@ -102,7 +102,7 @@ import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpa
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
-import { memberBundleField, syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, isSpaceMemberDevice, memberHasDevice, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
+import { memberBundleField, syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, isSpaceMemberDevice, memberHasDevice, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { DELETED_SPACES_KEY as DELETED_KEY } from "@/app/lib/space-purge";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import { replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
@@ -3351,6 +3351,21 @@ export function useInboxListener(args: InboxListenerArgs) {
                   roomsAuthoritative: listGate2957.rooms,
                 })
               : { channelIds: [] as string[], roomIds: [] as string[] };
+            // 2957bu: a newer state from a sender without the list right that
+            // lacks entries held here — do not take its version (see helper).
+            const holdVersion2957 = syncLeavesDeletionsOpen({
+              localChannels: local2945?.channels,
+              localRooms: local2945?.rooms ?? local2945?.subrooms,
+              incomingChannels: msg.channels,
+              incomingRooms: msg.rooms ?? (msg as any).subrooms,
+              incomingMembers: msg.members,
+              myDeviceId: identity?.deviceId,
+              founderId: founderIdToStore863,
+              senderChangedAt: versionIn2945?.lastChangedAt,
+              mayChannels: may2945('channels'),
+              mayRooms: may2945('rooms'),
+              strictlyNewer: localVersion2957 !== null && !!versionIn2945 && versionIn2945.version > localVersion2957,
+            });
             const removedChannels2957 = new Set(removed2957.channelIds);
             const removedRooms2957 = new Set(removed2957.roomIds);
             const mergedSpace = {
@@ -3813,7 +3828,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             // bound for founder/admin/own devices, with the role taken from
             // the local roster — a forged huge version can no longer lock out
             // every later sync.
-            if (versionIn2945) {
+            if (versionIn2945 && !holdVersion2957) {
               SpaceVersionStore.set(msg.space_id, boundedVersionMeta(
                 SpaceVersionStore.get(msg.space_id),
                 versionIn2945,

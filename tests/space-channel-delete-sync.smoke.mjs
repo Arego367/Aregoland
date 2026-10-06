@@ -42,7 +42,7 @@ globalThis.dispatchEvent = () => true;
 globalThis.CustomEvent = class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
-const { channelsRemovedBySync, listDeletionGate } = await import("../src/app/lib/spaces-domain.ts");
+const { channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen } = await import("../src/app/lib/spaces-domain.ts");
 
 let failed = 0;
 const ok = (c, m) => { if (c) console.log(`✓ ${m}`); else { failed++; console.error(`✗ ${m}`); } };
@@ -194,6 +194,28 @@ ok(channelsRemovedBySync({ ...base, senderChangedAt: "9999-01-01T00:00:00.000Z" 
     "11c only confirming deletes");
   const de = JSON.parse(readFileSync(new URL("../src/i18n/locales/de.json", import.meta.url), "utf8"));
   ok(de.spaces.chatDeleteConfirmTitle === "Chat „{{name}}“ löschen?" && /bei allen Mitgliedern/.test(de.spaces.chatDeleteConfirmBody), "11d the German texts stand");
+}
+
+
+// ── 12) 2957bu: the member's newer sync must not make C look up to date ─────
+// C came back online and heard B first. B (no channel right) already lacks
+// „Prüf-Kanal“. If C stored B's version, C's probe showed no gap and the
+// founder never sent the deletion — C kept the chat ~2.5 min (check dev:P1).
+{
+  const args = { ...base, localChannels: [ch("ch-pruef"), ch("ch-global")], incomingChannels: [ch("ch-global")] };
+  ok(syncLeavesDeletionsOpen({ ...args, mayChannels: false, mayRooms: false, strictlyNewer: true }),
+    "12a B's newer sync without the chat C holds: keep C's version");
+  ok(!syncLeavesDeletionsOpen({ ...args, mayChannels: true, mayRooms: true, strictlyNewer: true }),
+    "12b the founder's sync (deletion applied) stores its version");
+  ok(!syncLeavesDeletionsOpen({ ...args, mayChannels: false, mayRooms: false, strictlyNewer: false }),
+    "12c a not-newer sync changes nothing either way");
+  ok(!syncLeavesDeletionsOpen({ ...base, localChannels: [ch("ch-global")], incomingChannels: [ch("ch-global")], mayChannels: false, mayRooms: false, strictlyNewer: true }),
+    "12d nothing missing: a member's newer sync stores its version as before");
+  ok(!syncLeavesDeletionsOpen({ ...args, incomingMembers: [], mayChannels: false, mayRooms: false, strictlyNewer: true }),
+    "12e a guest payload (I am not in its roster) says nothing about deletions");
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/app/hooks/use-inbox-listener.ts", import.meta.url), "utf8").replace(/\/\/.*$/gm, "");
+  ok(/if \(versionIn2945 && !holdVersion2957\) \{\s*SpaceVersionStore\.set\(/.test(src), "12f the listener keeps the version when the helper says so");
 }
 
 console.log(failed === 0 ? "\nAll checks passed." : `\n${failed} check(s) failed.`);

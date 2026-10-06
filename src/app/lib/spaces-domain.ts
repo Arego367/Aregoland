@@ -1919,6 +1919,28 @@ export function listDeletionGate(args: {
 }
 
 /**
+ * 2957bu: Does a STRICTLY NEWER sync lack channels / rooms this device holds,
+ * from a sender who may not change that list? Then the deletion it reflects
+ * came from somebody else (the founder) and was not applied here. Storing
+ * this sync's house version anyway made the device look up to date: its
+ * version probe showed no gap, nobody with the right sent the authoritative
+ * state, and a member who had been offline kept the deleted chat until some
+ * later sync (2.5 min in check dev:P1, 2957bu). The caller then keeps the
+ * stored version where it was; everything else of the sync is applied.
+ */
+export function syncLeavesDeletionsOpen(
+  args: Omit<Parameters<typeof channelsRemovedBySync>[0], "channelsAuthoritative" | "roomsAuthoritative"> & {
+    mayChannels: boolean;
+    mayRooms: boolean;
+    strictlyNewer: boolean;
+  },
+): boolean {
+  if (!args.strictlyNewer || (args.mayChannels && args.mayRooms)) return false;
+  const r = channelsRemovedBySync({ ...args, channelsAuthoritative: !args.mayChannels, roomsAuthoritative: !args.mayRooms });
+  return r.channelIds.length + r.roomIds.length > 0;
+}
+
+/**
  * 2957: Which channels (and rooms) a received house sync DELETED on this
  * device. The channel/room merges are unions on purpose (`mergeSpaceChannels`)
  * — a partial or old payload must never delete. So deletion is only read from
