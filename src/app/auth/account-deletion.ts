@@ -13,6 +13,7 @@ import { wipeCloudMasterKey } from '@/app/lib/cloud-crypto';
 import { clearStorageMirror } from '@/app/lib/native/storage-mirror';
 import { clearIdbMirror } from '@/app/lib/native/idb-mirror';
 import { writeLocal, movedLocalKey } from "@/app/lib/local-store";
+import { askAccountTruth } from '@/app/lib/account-truth';
 import { nativeSetWeatherWidgetLocation } from '@/app/lib/native/bridge';
 
 export type DeleteAccountResult =
@@ -30,6 +31,23 @@ let accountWipeInProgress = false;
 
 /** Läuft gerade eine selbst ausgelöste Konto-Löschung? (`endAccountSession` hält dann still.) */
 export function isAccountWipeInProgress(): boolean {
+  return accountWipeInProgress;
+}
+
+// 2943 (E MED 10a): did the server's `account_deleted` push arrive while our own
+// deletion ran (and `endAccountSession` stood down for it)? Then the account IS
+// gone server-side, whatever our own HTTP request says afterwards — a lost answer
+// must not leave the person on a deleted account with the session end suppressed.
+let pushSeenDuringOwnWipe = false;
+
+/**
+ * 2943 (E MED 10a): `endAccountSession` (App.tsx) calls this when the server
+ * announced the end of the account. True = our own deletion is running, the
+ * caller stands down; {@link deleteAccountOnServer} then reports success even if
+ * its own answer got lost, so the deletion path (farewell + wipe) finishes.
+ */
+export function noteAccountDeletedPushDuringOwnWipe(): boolean {
+  if (accountWipeInProgress) pushSeenDuringOwnWipe = true;
   return accountWipeInProgress;
 }
 
@@ -64,9 +82,26 @@ export async function deleteAccountOnServer(
     await opts.beforeSend();
   }
   accountWipeInProgress = true;
+  pushSeenDuringOwnWipe = false;
   const result = await postAccountDelete(identity.deviceId, signature, timestamp);
-  if (!result.ok) accountWipeInProgress = false;
+  if (result.ok || (await deletedAfterAll(result.error))) return { ok: true, deletedCount: result.ok ? result.deletedCount : 0 };
+  accountWipeInProgress = false;
   return result;
+}
+
+/**
+ * 2943 (E MED 10a): the request failed, but the account may be gone anyway —
+ * the server's push came in meanwhile, or the answer of a deletion that went
+ * through was lost (a retry then meets `invalid_signature`: the server no longer
+ * knows the id). Ask once; only a clear "deleted" counts.
+ */
+async function deletedAfterAll(error: string): Promise<boolean> {
+  if (pushSeenDuringOwnWipe) return true;
+  if (error !== 'invalid_signature' && !error.startsWith('network:')) return false;
+  const identity = loadIdentity();
+  if (!identity) return false;
+  const truth = await askAccountTruth(identity).catch(() => null);
+  return truth?.status === 'deleted' || pushSeenDuringOwnWipe;
 }
 
 /** 2941bj: does our server answer at all right now? (`/api/health`, never throws) */
@@ -223,6 +258,23 @@ const LOCAL_DELETE_PRESERVED_KEYS = [
   // Anker und konto-gebundene Kontakte würden bis zur Konvergenz-Wiederherstellung
   // über den Geräte-Sync ihre Geräte-Listen nicht mehr annehmen.
   'aregoland_account_key',
+  // 2943 — die vier Begleiter des Konto-Schlüssels, je nach ihrem Zweck entschieden:
+  //  • `_retired`: die privaten Teile abgelöster eigener Schlüssel. Einziger Zweck:
+  //    gekaufte Downloads öffnen, die noch auf sie ausgestellt sind (**P15**). Sie
+  //    reisen nie (stays: secret) — fielen sie hier weg, kämen sie nie zurück.
+  //  • `_lineage`: welche Konto-Schlüssel dieses Gerät als abgelöst KENNT. Das ist
+  //    ein Schutz-Gedächtnis wie der Verwalter-Merker unten: ginge es verloren,
+  //    nähme dieses Gerät den abgelösten Schlüssel eines entfernten Geräts
+  //    wieder an, bis die Kette erneut vorbeikommt.
+  //  • `_cert`: die Beglaubigung des (behaltenen) Konto-Schlüssels durch den
+  //    (behaltenen) Geräte-Schlüssel. Bleibt gültig; neu bilden kostet auf einem
+  //    Fingerabdruck-Konto einen Touch, bis dahin reiste der Koppel-Code ohne Anker.
+  //  • `account_device_binding`: die Gegenrichtung — ebenfalls an beide behaltenen
+  //    Schlüssel gebunden; neu gebildet würde sie still, aber erst nach dem Start.
+  'aregoland_account_key_retired',
+  'aregoland_account_key_lineage',
+  'aregoland_account_key_cert',
+  'aregoland_account_device_binding',
   // 662: das Konto-Geheimnis (Seed für Sync-/Cloud-Schlüssel, account-secret.ts)
   // ist ebenso Identitäts-Material — ginge es beim „Lokal löschen" verloren,
   // würde dieses Gerät ein neues (falsches) erzeugen und könnte den Geräte-

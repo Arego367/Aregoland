@@ -14,10 +14,9 @@
  * - FSK 16+ und Erwachsene: kein Hard-Lock, voll selbstbestimmt.
  *
  * Davon getrennt: {@link isChildStrangerScreened} — UNSOLICITED Fremd-Nachrichten/
- * -Anrufe (von Nicht-Kontakten) gehen für ALLE Kind-Konten unter FSK 16 (also
- * auch FSK 12) weiter an die Verwalter (302-Bridge). Das selbst-bestimmte
- * Hinzufügen öffnet die Kontaktwahl, schaltet aber den Fremd-Screening-Schutz
- * NICHT ab.
+ * -Anrufe (von Nicht-Kontakten) gehen für Kind-Konten unter FSK 12 an die
+ * Verwalter (302-Bridge). 2943 (Aras 2943ai): ab 12 wie Kontaktanfragen direkt
+ * ans Kind — der Verwalter erfährt nicht mehr, wer es anschreibt oder anruft.
  *
  * Verwalter-Genehmigung:
  * Ein Kontakt gilt als "guardians-genehmigt", sobald seine Aregoland-ID in
@@ -26,7 +25,7 @@
  * - Verwalter-Inbox: Annehmen einer fremden Anfrage (siehe parent-inbox.ts)
  */
 
-import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 const IDENTITY_KEY = "aregoland_identity";
 const FSK_KEY = "aregoland_fsk";
 export const APPROVED_KEY = localKey("aregoland_guardian_approved", {
@@ -87,8 +86,47 @@ interface FskShape {
   method?: string;
 }
 
-/** True wenn das aktuelle Konto ein Kind-Konto ist (is_child=true oder accountType=child). */
-export function isChildAccount(): boolean {
+// ── 2943 D8: the last SERVER-CONFIRMED account state ─────────────────────────
+//
+// The gates below read localStorage, which the person on the device can edit:
+// a child writing level 18 or `is_child:false` opened world, likes, links,
+// calls and silenced the guardian reports until the next boot. Now every gate
+// also asks what the owner-proven `/whoami` said last (`child-account-sync.ts`
+// writes it after login, on foreground and whenever the local state turns
+// looser than it), and the STRICTER of the two wins. In memory only — a value
+// in storage would be just as editable. Unknown (`null`, before the first
+// answer of this run) changes nothing; the boot `/whoami` covers that window.
+// It only ever tightens: a server that wrongly says „child" locks, it does not
+// make anybody a guardian (the guardian list stays anchored, 834).
+
+interface ServerAccountState {
+  level: number | null;
+  isChild: boolean | null;
+}
+
+let serverAccount: ServerAccountState = { level: null, isChild: null };
+
+/** Record what the owner-proven `/whoami` just said. Only known fields change. */
+export function noteServerAccountState(next: { level?: number; isChild?: boolean }): void {
+  serverAccount = {
+    level: typeof next.level === "number" && [0, 6, 12, 16, 18].includes(next.level) ? next.level : serverAccount.level,
+    isChild: typeof next.isChild === "boolean" ? next.isChild : serverAccount.isChild,
+  };
+}
+
+/** The last server-confirmed state of this run (`null` fields: not known yet). */
+export function serverAccountState(): Readonly<ServerAccountState> {
+  return serverAccount;
+}
+
+/** Test hook: forget the server-confirmed state. */
+export function resetServerAccountState(): void {
+  serverAccount = { level: null, isChild: null };
+}
+
+/** The child flag as stored on this device — no server state mixed in. */
+export function localIsChildAccount(): boolean {
+  // 2942: a child status the store refused keeps the lock (fail closed).
   if (childStatusUnsaved) return true;
   try {
     const id: IdentityShape = JSON.parse(readLocal(IDENTITY_KEY) ?? "{}");
@@ -113,14 +151,34 @@ export function setChildStatusUnsaved(value: boolean): void {
   childStatusUnsaved = value;
 }
 
-/** Aktuelles FSK-Level (Default 0 wenn nicht gesetzt). */
-export function loadFskLevel(): number {
+/** The level as stored on this device (`null` when none is stored). */
+export function localFskLevel(): number | null {
   try {
     const f: FskShape = JSON.parse(localStorage.getItem(FSK_KEY) ?? "{}");
-    return typeof f.level === "number" ? f.level : 0;
+    return typeof f.level === "number" ? f.level : null;
   } catch {
-    return 0;
+    return null;
   }
+}
+
+/**
+ * True wenn das aktuelle Konto ein Kind-Konto ist (is_child=true oder accountType=child).
+ * 2943: the ONE definition — every caller imports it from here. Reads through
+ * `readLocal`, so an identity still on the shelf (storage full) counts too.
+ * 2943 D8: a child account by the last server answer stays one, whatever the
+ * storage says now.
+ */
+export function isChildAccount(): boolean {
+  return localIsChildAccount() || serverAccount.isChild === true;
+}
+
+/**
+ * Aktuelles FSK-Level (Default 0 wenn nicht gesetzt).
+ * 2943 D8: never above the last server-confirmed level.
+ */
+export function loadFskLevel(): number {
+  const local = localFskLevel() ?? 0;
+  return serverAccount.level === null ? local : Math.min(local, serverAccount.level);
 }
 
 /**
@@ -219,6 +277,8 @@ export function canSelfUnlockReachability(): boolean {
  * bereits bestätigten Kind-Kontos; dieses hier ist die Grund-Mauer davor.
  */
 export function isAccountUnverified(): boolean {
+  // 2943 D8: the server holds the account on 0 → unverified, whatever is stored.
+  if (serverAccount.level === 0) return true;
   try {
     const f: FskShape = JSON.parse(localStorage.getItem(FSK_KEY) ?? "{}");
     return f.verified !== true;
@@ -265,18 +325,16 @@ export function isInPersonContactOnly(): boolean {
 /**
  * True wenn unaufgeforderte Fremd-Nachrichten/-Anrufe (von Nicht-Kontakten) für
  * dieses Kind-Konto an die Verwalter weitergereicht werden (302-Bridge), statt
- * direkt beim Kind aufzuschlagen. Gilt für alle Kind-Konten unter FSK 16 — also
- * AUCH für FSK 12.
+ * direkt beim Kind aufzuschlagen. Gilt für Kind-Konten unter FSK 12.
  *
- * 437i: bewusst getrennt von {@link isChildLocked}. Das Öffnen der eigenen
- * Kontaktwahl ab FSK 12 (selbst hinzufügen/annehmen) soll den Schutz vor
- * komplett fremden, unaufgeforderten Kontaktversuchen NICHT mit aufheben — ein
- * 12–15-jähriges Kind bestimmt selbst, mit wem es sich verbindet, bekommt aber
- * keine direkte Leitung von wildfremden Absendern. Voll selbstbestimmt erst
- * ab FSK 16.
+ * 2943 (Aras 2943ai): dieselbe Grenze wie Kontaktanfragen (`isContactFrameGuarded`
+ * am Server, {@link SELF_DETERMINATION_FSK}). Ab 12 wird das Kind selbstständig:
+ * ein Fremder, der schreibt oder anruft, landet beim Kind wie bei einem
+ * Erwachsenen (mit „Unbekannt"-Markierung, 4.12), und der Verwalter erfährt
+ * nicht, wer es war. Bis 2943 galt hier < 16 (437i).
  */
 export function isChildStrangerScreened(): boolean {
-  return isChildAccount() && loadFskLevel() < 16;
+  return isChildAccount() && loadFskLevel() < SELF_DETERMINATION_FSK;
 }
 
 /**

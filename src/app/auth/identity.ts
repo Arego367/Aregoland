@@ -14,7 +14,9 @@ import { getShellInfo, nativeDeleteHardwareKey } from "@/app/lib/native/bridge";
 import { getSessionToken } from "./session-token";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
-import { isChildStatusUnsaved, setChildStatusUnsaved } from "@/app/lib/child-lock";
+import { setChildStatusUnsaved } from "@/app/lib/child-lock";
+// 2943: the one definition lives in child-lock.ts; re-exported for old callers.
+export { isChildAccount } from "@/app/lib/child-lock";
 import { deviceKindLabel, detectDeviceKind } from "@/app/lib/device-profile";
 // Nur die LESE-Seite des Anker-Satzes, und darum aus dem importlosen Modul:
 // `guardian-anchors.ts` haengt am Daten-Verteiler, und der holt sich
@@ -576,7 +578,7 @@ function dropPendingAttestation(): void {
 
 /** Lädt die lokal gespeicherte Identität, oder null wenn keine vorhanden. */
 export function loadIdentity(): UserIdentity | null {
-  const raw = localStorage.getItem(STORAGE_KEY);
+  const raw = readLocal(STORAGE_KEY);
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as UserIdentity & { aregolandId?: string };
@@ -637,7 +639,7 @@ export const IDENTITY_QUARANTINE_KEY = localKey("aregoland_identity_quarantine",
  */
 export function quarantineUnreadableIdentity(): boolean {
   let raw: string | null;
-  try { raw = localStorage.getItem(STORAGE_KEY); } catch { return false; }
+  try { raw = readLocal(STORAGE_KEY); } catch { return false; } // 2943: the shelf counts too
   if (!raw) return false;
   if (loadIdentity()) return false;
   try {
@@ -712,7 +714,7 @@ export function normalizeAlId(raw: unknown): string | null {
 
 /** Lädt die lokal gespiegelte eigene AL-ID, oder null wenn noch keine bekannt. */
 export function loadAlId(): string | null {
-  const v = localStorage.getItem(AL_ID_KEY);
+  const v = readLocal(AL_ID_KEY);
   return v && v.trim() ? v : null;
 }
 
@@ -723,7 +725,7 @@ export function loadAlId(): string | null {
  */
 export function saveAlId(alId: unknown): void {
   if (typeof alId !== 'string' || !alId.trim()) return;
-  if (localStorage.getItem(AL_ID_KEY) === alId) return;
+  if (readLocal(AL_ID_KEY) === alId) return;
   writeLocal(AL_ID_KEY, alId);
   window.dispatchEvent(new CustomEvent('aregoland-al-id-updated', { detail: { alId } }));
 }
@@ -1074,6 +1076,10 @@ export async function redeemAlIdVoucherOnServer(
 
 // ── Kind-Konten ──────────────────────────────────────────────────────────────
 
+// 2943: `isChildAccount` has ONE home, `lib/child-lock.ts` (it was defined here,
+// there and twice inline in settings tabs). 2942's fail-closed flag for a
+// refused child status (`isChildStatusUnsaved`) lives there as well.
+
 /**
  * 2942: The stored identity as a plain object for the child fields below, or
  * `null` when there is none. Read through {@link readLocal}, so a write the
@@ -1085,15 +1091,6 @@ function readIdentityRecord(): Record<string, any> | null {
   if (!raw) return null;
   const id = JSON.parse(raw);
   return id && typeof id === 'object' ? id : null;
-}
-
-/** Prüft ob das aktuelle Konto ein Kind-Konto ist */
-export function isChildAccount(): boolean {
-  try {
-    if (isChildStatusUnsaved()) return true;
-    const id = readIdentityRecord();
-    return id?.is_child === true || id?.accountType === 'child';
-  } catch { return isChildStatusUnsaved(); }
 }
 
 /** Gibt die Verwalter-IDs des Kind-Kontos zurück */
@@ -1122,7 +1119,7 @@ export function getVerwalter(): string[] {
  */
 export function hasConfirmedVerwalter(): boolean {
   try {
-    const id = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    const id = JSON.parse(readLocal(STORAGE_KEY) ?? '{}');
     return id.guardian_confirmed !== false;
   } catch { return true; }
 }
@@ -1148,7 +1145,7 @@ export function hasConfirmedVerwalter(): boolean {
  */
 export function isVerwalterConfirmedByServer(): boolean {
   try {
-    const id = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    const id = JSON.parse(readLocal(STORAGE_KEY) ?? '{}');
     return id.guardian_confirmed === true;
   } catch { return false; }
 }
@@ -1192,7 +1189,7 @@ export function setVerwalterConfirmed(confirmed: boolean): void {
 export function wasEverVerwalter(deviceId: string): boolean {
   if (!deviceId) return false;
   try {
-    const id = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    const id = JSON.parse(readLocal(STORAGE_KEY) ?? '{}');
     const seen: string[] = Array.isArray(id.guardians_seen) ? id.guardians_seen : [];
     return seen.includes(deviceId) || (Array.isArray(id.guardians) && id.guardians.includes(deviceId));
   } catch { return false; }
@@ -1507,7 +1504,7 @@ export async function registerEudiHash(hash: string): Promise<void> {
 
 /** Gibt den gespeicherten EUDI-Hash zurueck, oder null. */
 export function getEudiHash(): string | null {
-  return localStorage.getItem(EUDI_HASH_KEY);
+  return readLocal(EUDI_HASH_KEY);
 }
 
 /**
@@ -1737,7 +1734,7 @@ export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
     };
   } catch {
     // Server nicht erreichbar → lokale Suche (Demo-Modus, Single-Device-Annahme)
-    const localHash = localStorage.getItem(EUDI_HASH_KEY);
+    const localHash = readLocal(EUDI_HASH_KEY);
     const identity = loadIdentity();
     if (localHash === normalized && identity) {
       const fsk = loadFsk();
@@ -1784,7 +1781,7 @@ export const OWN_DEVICE_NAME_KEY = localKey("aregoland_own_device_name", {
 /** Menschen-lesbarer Name DIESES Geräts (für die Sync-Änderungs-Historie u.a.). */
 export function getOwnDeviceName(): string {
   try {
-    const stored = localStorage.getItem(OWN_DEVICE_NAME_KEY);
+    const stored = readLocal(OWN_DEVICE_NAME_KEY);
     if (stored && stored.trim()) return stored.trim();
   } catch { /* Fallback unten */ }
   return defaultDeviceName();
@@ -1848,7 +1845,7 @@ export function setOwnDeviceName(name: string): void {
 function applyRecoverState(hash: string, existing: RecoverFoundResult, identity: UserIdentity): void {
   writeLocal(EUDI_HASH_KEY, hash);
   if (existing.isChild && existing.guardianIds.length) {
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    const stored = JSON.parse(readLocal(STORAGE_KEY) ?? '{}');
     stored.is_child = true;
     const bezeugt = existing.guardianIds.filter((g) => isGuardianAnchored(g));
     if (bezeugt.length) stored.guardians = bezeugt;
@@ -1886,7 +1883,7 @@ function applyRecoverState(hash: string, existing: RecoverFoundResult, identity:
     !isDeviceId(existing.profile.displayName) &&
     (!identity.displayName || isDeviceId(identity.displayName))
   ) {
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    const stored = JSON.parse(readLocal(STORAGE_KEY) ?? '{}');
     stored.displayName = existing.profile.displayName;
     writeLocal(STORAGE_KEY, JSON.stringify(stored));
   }
@@ -1996,6 +1993,8 @@ export async function addThisDeviceToEudi(
 
   // Aufgabe 289: das neue Gerät signiert seine eigene Verknüpfung. public_key_jwk
   // mitschicken — eine frisch erzeugte Geräte-ID steht nie im Verzeichnis.
+  // 2943: den bisherigen Namen merken — scheitert die Verknüpfung, kommt er zurück.
+  const previousDeviceName = readLocal(OWN_DEVICE_NAME_KEY);
   setOwnDeviceName(deviceName ?? defaultDeviceName());
   // Der gespeicherte Identitäts-Blob bleibt bis zum Ja des Servers unberührt
   // (2942c). Vorher stand die frische Identität schon vor dem /identity/link im
@@ -2063,7 +2062,7 @@ export async function addThisDeviceToEudi(
         // Direkt in den Trust-Cache schreiben (Schlüssel/Event aus device-trust.ts);
         // kein Import von dort, um einen Modul-Zyklus identity↔device-trust zu vermeiden.
         const next = own.eudiVerified ? 'true' : 'false';
-        if (localStorage.getItem('aregoland_device_trusted') !== next) {
+        if (readLocal(DEVICE_TRUSTED_KEY) !== next) {
           writeLocal(DEVICE_TRUSTED_KEY, next);
           window.dispatchEvent(new Event('aregoland-device-trust-changed'));
         }
@@ -2073,6 +2072,9 @@ export async function addThisDeviceToEudi(
   } catch (err) {
     // Der gespeicherte Blob ist unverändert (die vorherige Identität — oder nach
     // dem Konto-Wechsel-Wipe gar keine, 1951b); hier gibt es nichts zurückzulegen.
+    // 2943: nur der Gerätename, der oben schon gesetzt wurde, kommt zurück.
+    if (previousDeviceName) writeLocal(OWN_DEVICE_NAME_KEY, previousDeviceName);
+    else dropLocal(OWN_DEVICE_NAME_KEY);
     if ((err as Error)?.message === 'device_held_for_guardian') {
       const { markOwnDeviceHeld } = await import('@/app/lib/device-hold');
       markOwnDeviceHeld();
@@ -2414,8 +2416,7 @@ function recordElectedMainDevice(devices: LinkedDevice[]): void {
   // Kein Personen-Gerät im eigenen Cluster (nur Speicher-Geräte) → nichts zu
   // wählen, der gecachte Wert bleibt stehen.
   if (elected === null) return;
-  let prev: string | null = null;
-  try { prev = localStorage.getItem(ELECTED_MAIN_DEVICE_KEY); } catch { /* ignore */ }
+  const prev = readLocal(ELECTED_MAIN_DEVICE_KEY);
   if (prev === elected) return;
   writeLocal(ELECTED_MAIN_DEVICE_KEY, elected);
   try { window.dispatchEvent(new CustomEvent(MAIN_DEVICE_CHANGED_EVENT)); } catch { /* SSR/Tests */ }
@@ -2427,7 +2428,7 @@ function recordElectedMainDevice(devices: LinkedDevice[]): void {
  * behandelt das eigene Gerät dann als Hauptgerät (Einzel-Gerät-Konto).
  */
 export function getElectedMainDeviceId(): string | null {
-  try { return localStorage.getItem(ELECTED_MAIN_DEVICE_KEY); } catch { return null; }
+  return readLocal(ELECTED_MAIN_DEVICE_KEY);
 }
 
 // 1174a: `getMyMainDevice()` ist ERSATZLOS WEG. Sie war seit 717 ohne einen

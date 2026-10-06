@@ -95,7 +95,7 @@ import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
 import { verifyStoredAttestations } from "@/app/lib/contact-device-rosters";
 import { pruneTombstonedKnownDevices } from "@/app/lib/contact-tombstone-prune";
 import { isDeviceId } from "@/app/auth/crypto";
-import { wipeLocalAccount, deleteAccountOnServer, isAccountWipeInProgress } from "@/app/auth/account-deletion";
+import { wipeLocalAccount, deleteAccountOnServer, isAccountWipeInProgress, noteAccountDeletedPushDuringOwnWipe } from "@/app/auth/account-deletion";
 import { isAccountEnded, markAccountEnded, clearAccountEnded, isAccountDeletedAnswer } from "@/app/auth/account-ended";
 import AccountEndedScreen from "@/app/components/AccountEndedScreen";
 import { setDeviceTrust } from "@/app/auth/device-trust";
@@ -1516,7 +1516,8 @@ export default function App() {
   const autoResetTriggered = useRef(false);
   const endAccountSession = useCallback(async () => {
     if (autoResetTriggered.current) return;
-    if (isAccountWipeInProgress()) return;
+    // 2943 (E MED 10a): standing down also notes the push for our own deletion.
+    if (noteAccountDeletedPushDuringOwnWipe()) return;
     autoResetTriggered.current = true;
     // Task 74 / 903: say goodbye here too (this device learns that the account
     // was deleted server-side) — at EVERYTHING the account hangs on (contacts,

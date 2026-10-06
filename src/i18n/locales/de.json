@@ -3242,7 +3242,7 @@
     "fskOwnLevelRowHintGuardian": "Deine Verwalter stellen deine Stufe ein. Für eine höhere fragst du sie — danach stellst du selbst ein.",
     "fskRequestTitle": "Stufen-Anfragen",
     "fskRequestWants": "{{name}} möchte auf Stufe {{level}}",
-    "fskRequestWhatChanges": "Ab Stufe {{level}} entscheidet dein Kind über seine eigenen Kontakte. Fremde, die es unaufgefordert erreichen wollen, kommen weiterhin zu dir.",
+    "fskRequestWhatChanges": "Ab Stufe {{level}} entscheidet dein Kind über seine eigenen Kontakte. Wer es anschreibt oder anruft, erfährst du dann nicht mehr.",
     "fskRequestNetworkError": "Wir haben den Server gerade nicht erreicht. Die Anfrage bleibt stehen.",
     "fskRequestNoDevices": "Zu dieser Anfrage ist kein Gerät deines Kindes bekannt. Die Anfrage bleibt stehen.",
     "childFskOption12": "Ab 12",
