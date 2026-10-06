@@ -31,7 +31,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
-import { makeIdentity, online } from './test-child-identity.mjs';
+import { makeIdentity, online, lineProof } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -140,14 +140,10 @@ async function run() {
           try { const msg = JSON.parse(m.toString()); if (msg.type === 'auth_ok') { clearTimeout(t); res(msg); } } catch {}
         });
       });
-      const ts = Date.now().toString();
-      const sig = await globalThis.crypto.subtle.sign(
-        { name: 'ECDSA', hash: 'SHA-256' }, alice.priv,
-        new TextEncoder().encode(alice.id + 'auth' + ts),
-      );
+      // 2955bs: Nachweis an genau diese Leitung gebunden (auth_v 3).
+      const proof = await lineProof(aliceWs, alice, 'auth');
       aliceWs.send(JSON.stringify({
-        type: 'auth', deviceId: alice.id, publicKeyJwk: alice.jwk,
-        signature: Buffer.from(sig).toString('base64'), timestamp: ts,
+        type: 'auth', ...proof,
         watchIds: [bob.id], hideOnlineStatus: true, fsk_stufe: 18,
       }));
       const authOk = await authOkP;

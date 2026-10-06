@@ -55,7 +55,7 @@
 import { unlinkSync, existsSync } from 'fs';
 import { webcrypto } from 'crypto';
 import { WebSocket } from './websocket-client.js';
-import { makeIdentity, online } from './test-child-identity.mjs';
+import { makeIdentity, online, lineProof } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 import { gebundeneHausKennung } from './test-space-anchor.mjs';
@@ -205,12 +205,12 @@ async function knotenKoppeln({ spaceId, label }) {
   return { ident, node };
 }
 
-async function userAuthFrame(who) {
-  const ts = Date.now().toString();
-  return {
-    type: 'auth', deviceId: who.id, publicKeyJwk: who.jwk,
-    signature: await sign(who.priv, who.id + 'auth' + ts), timestamp: ts,
-  };
+// 2955bs: der Nachweis ist an die Leitung gebunden (lineProof, auth_v 3) —
+// er lässt sich erst bauen, wenn die Leitung offen ist. Darum liefert das hier
+// keinen fertigen Rahmen mehr, sondern einen Bauer, den `beitreten` nach dem
+// Öffnen auf genau DIESER Leitung aufruft.
+function userAuthFrame(who) {
+  return async (ws) => ({ type: 'auth', ...(await lineProof(ws, who, 'auth')) });
 }
 async function nodeAuthFrame(k) {
   const ts = Date.now();
@@ -235,9 +235,15 @@ function beitreten(roomId, { authFrame = null, nodeAuth = null, offenHalten = fa
     };
     const t = setTimeout(() => abschluss(!offenHalten), frist);
     const join = () => { try { ws.send(JSON.stringify({ type: 'join', roomId })); } catch {} };
-    ws.on('open', () => {
+    ws.on('open', async () => {
       if (nodeAuth) ws.send(JSON.stringify(nodeAuth));
-      else if (authFrame) ws.send(JSON.stringify(authFrame));
+      else if (authFrame) {
+        // 2955bs: Bauer → Rahmen auf dieser Leitung (Nonce-Abfrage inklusive).
+        let frame;
+        try { frame = typeof authFrame === 'function' ? await authFrame(ws) : authFrame; }
+        catch { abschluss(true); return; }
+        ws.send(JSON.stringify(frame));
+      }
       else join();
     });
     ws.on('message', (roh) => {

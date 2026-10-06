@@ -24,6 +24,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
+import { lineProof } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { verankereHaus, gebundeneHausKennung, publiziereAnwesenheitsListe } from './test-space-anchor.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -158,15 +159,14 @@ function waitFor(ws, predicate, timeoutMs = 600) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Aufgabe 288: WS-Auth setzt den Verzeichnis-Schlüssel nur mit Eigentümer-
-// Nachweis (Signatur über `<id>auth<ts>`). Für fingerabdruck-gleiche IDs landet
+// Nachweis (2955bs: zeilengebundener Beweis auth_v 3, nicht mehr `<id>auth<ts>`). Für fingerabdruck-gleiche IDs landet
 // der Schlüssel im user_directory; reine Routing-IDs authentifizieren trotzdem.
 async function authUser(deviceId, identity) {
   const ws = await openWs();
-  const ts = Date.now();
-  const signature = await sign(identity.privateKey, `${deviceId}auth${ts}`);
-  ws.send(JSON.stringify({
-    type: 'auth', deviceId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp: ts,
-  }));
+  // 2955bs: the proof is bound to THIS line (auth_v 3, nonce from the server)
+  // instead of the refused `<id>auth<ts>` signature.
+  const proof = await lineProof(ws, { id: deviceId, jwk: identity.publicKeyJwk, priv: identity.privateKey }, 'auth');
+  ws.send(JSON.stringify({ type: 'auth', ...proof }));
   await collectMessages(ws, 150);
   return ws;
 }

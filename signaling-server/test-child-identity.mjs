@@ -64,14 +64,10 @@ const AUTH_OK_LIMIT_MS = 10_000;
 export async function online(port, identity, { watchIds = [], hideOnlineStatus = false, fsk = 18, onAuthOk = null } = {}) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ws-signal`);
   await new Promise((res, rej) => { ws.once('open', res); ws.once('error', rej); });
-  const ts = Date.now().toString();
-  const sig = await subtle.sign(
-    { name: 'ECDSA', hash: 'SHA-256' }, identity.priv,
-    new TextEncoder().encode(identity.id + 'auth' + ts),
-  );
+  // 2955: the proof is bound to this line (`lineProof`).
+  const proof = await lineProof(ws, identity, 'auth');
   ws.send(JSON.stringify({
-    type: 'auth', deviceId: identity.id, publicKeyJwk: identity.jwk,
-    signature: Buffer.from(sig).toString('base64'), timestamp: ts,
+    type: 'auth', ...proof,
     watchIds, hideOnlineStatus, fsk_stufe: fsk,
   }));
   // 2591: without auth_ok the identity is not online, and every signed call
@@ -248,15 +244,60 @@ export async function signChildUnlink(guardianIdentity, childId, { withKey = tru
   return body;
 }
 
-// Aufgabe 287: signiert den WS-auth-Handshake als Eigentümer der ID und liefert
-// die Zusatzfelder { signature, timestamp } für die `auth`-Nachricht. Spiegelbild
-// von handleOpen im Client (src/app/hooks/use-inbox-listener.ts): Signatur über
-// `<id>auth<ts>` — gleiche Bauart wie der /whoami-Nachweis aus 280.
-export async function signWsAuth(identity) {
-  const ts = Date.now().toString();
-  const data = identity.id + 'auth' + ts;
-  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
-  return { signature: Buffer.from(sig).toString('base64'), timestamp: ts };
+// 2955: the nonce the server gives THIS line (`auth_challenge_request` →
+// `auth_challenge`). Works with the test client (`on`/`off`) and a WHATWG
+// WebSocket (`addEventListener`). Throws when none comes — a proof without it
+// is refused by the server.
+export function askLineNonce(ws, timeoutMs = 5000) {
+  return new Promise((resolve, reject) => {
+    const node = typeof ws.on === 'function';
+    const off = () => { if (node) ws.off('message', on); else ws.removeEventListener('message', on); };
+    const t = setTimeout(() => { off(); reject(new Error('no auth_challenge on this line')); }, timeoutMs);
+    const on = (m) => {
+      const raw = node ? m : m.data;
+      let msg; try { msg = JSON.parse(raw.toString()); } catch { return; }
+      if (msg?.type !== 'auth_challenge' || typeof msg.nonce !== 'string') return;
+      clearTimeout(t); off(); resolve(msg.nonce);
+    };
+    if (node) ws.on('message', on); else ws.addEventListener('message', on);
+    ws.send(JSON.stringify({ type: 'auth_challenge_request' }));
+  });
+}
+
+// 2955: the line-bound session proof (`auth_v: 3`) as the app builds it
+// (`getLineProof` in src/app/auth/ownership-proof.ts): the identity signs a
+// session key, the session key signs this line's nonce, the purpose ('auth'
+// for the handshake, 'join' for a proving join) and the frame key. Returns the
+// fields for the frame: { deviceId, publicKeyJwk, signature, timestamp,
+// auth_v, session_jwk, binding }. `timestamp` bends the identity's stamp (for
+// an expired-proof case).
+export async function lineProof(ws, identity, purpose = 'auth', { frameKey = '', timestamp = Date.now().toString(), nonce = null } = {}) {
+  const lineNonce = nonce ?? await askLineNonce(ws);
+  const pair = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const full = await subtle.exportKey('jwk', pair.publicKey);
+  const sessionJwk = { kty: full.kty, crv: full.crv, x: full.x, y: full.y };
+  const ts = String(timestamp);
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv,
+    new TextEncoder().encode(`aregoland/ws-session/v1|${identity.id}|${sessionJwk.x}|${sessionJwk.y}|${ts}`));
+  const binding = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, pair.privateKey,
+    new TextEncoder().encode(`aregoland/ws-bind/v1|${identity.id}|${lineNonce}|${purpose}|${frameKey}`));
+  return {
+    deviceId: identity.id,
+    publicKeyJwk: identity.jwk,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp: ts,
+    auth_v: 3,
+    session_jwk: sessionJwk,
+    binding: Buffer.from(binding).toString('base64'),
+  };
+}
+
+// Aufgabe 287: the proof fields for the `auth` handshake of THIS line, as the
+// app sends them (handleOpen in src/app/hooks/use-inbox-listener.ts). Since
+// 2955 bound to the line, so it needs the socket: `signWsAuth(identity, ws)`.
+export async function signWsAuth(identity, ws, { frameKey = '' } = {}) {
+  if (!ws) throw new Error('signWsAuth(identity, ws): the proof is bound to a line (2955)');
+  return lineProof(ws, identity, 'auth', { frameKey });
 }
 
 // Aufgabe 876: Liefert den fertigen Body für POST /child-settings/account-anchor

@@ -2,23 +2,19 @@
 //
 // Before 2955 the `auth` proof was a signature over `<id>auth<ts>`: a captured
 // frame verified on any line for five minutes, with any `frame_key`. Now a
-// line asks for a nonce (`auth_challenge_request` → `auth_challenge`), signs
-// `aregoland/ws-auth/v2|<id>|<ts>|<nonce>|<frame_key>` and sends `auth_v: 2`
-// (server.js auth handler, client `getLineAuthProof` in ownership-proof.ts).
-// Checked:
-//   1. The bound proof on its own line → auth_ok proven:true.
-//   2. The same frame replayed on a second line that asked its own nonce →
-//      proven:false.
-//   3. The same frame on a line that never asked → proven:false.
-//   4. The frame_key swapped after signing → proven:false.
-//   5. The nonce is used up: a v2 proof for a nonce the line had before a
-//      fresh request → proven:false.
+// line asks for a nonce (`auth_challenge_request` → `auth_challenge`) and
+// sends the session proof (`auth_v: 3`): the identity signs a session key once
+// (`aregoland/ws-session/v1|id|x|y|ts`), per line the session key signs
+// `aregoland/ws-bind/v1|id|nonce|purpose|frame_key` (one touch for all lines;
+// server.js `verifyLineSessionProof`, client `getLineProof` in
+// ownership-proof.ts). Since 2955bs nothing else proves. Checked:
+//   1. The interim v2 (identity signs the nonce directly) → not proven.
+//   3. A v3 frame on a line that never asked for a nonce → not proven.
+//   5. A fresh request replaces the nonce: a v3 proof for the older nonce →
+//      not proven.
 //   6. The challenge is asked, not pushed: a line that never asks gets no
 //      frame from the server before its own first frame.
-//   7. Legacy window: the old `<id>auth<ts>` still proves.
-// 2955bq — the session proof (`auth_v: 3`): the identity signs a session key
-// once (`aregoland/ws-session/v1|id|x|y|ts`), per line the session key signs
-// `aregoland/ws-bind/v1|id|nonce|purpose|frame_key` (one touch for all lines):
+//   7. The old `<id>auth<ts>` → not proven.
 //   8. v3 `auth` on its own line → proven; the same frame on another line →
 //      not proven; frame_key swapped → not proven.
 //   9. One session signature serves two lines (each binds its own nonce).
@@ -26,6 +22,7 @@
 //  11. The Nest's inbox join (daemon buildInboxListenJoin with the line's
 //      nonce) sits in its room; replayed on another line → inbox_listen_refused.
 //  12. An `auth` binding sent as a `join` → refused (the purpose is signed).
+//  13. The old `<id>auth<ts>` in a proving `join` → refused.
 //
 // Lauf: node signaling-server/ws-auth-binding.smoke.mjs
 
@@ -149,27 +146,22 @@ try {
   await waitForReady();
   console.log('server ready');
 
-  // 1) Own line.
   const me = await makeIdentity();
-  const a = await openLine();
   const fk = frameKey();
-  const frame = await v2Auth(me, await askNonce(a), fk);
-  assertEq(await proven(a, frame), true, '1 v2 proof on its own line → proven');
+  const sess = await sessionOf(me);
 
-  // 2) Replayed on another line that asked its own nonce.
-  const b = await openLine();
-  await askNonce(b);
-  assertEq(await proven(b, frame), false, '2 same frame on another line (own nonce) → not proven');
-
-  // 3) Replayed on a line that never asked.
-  const c = await openLine();
-  assertEq(await proven(c, frame), false, '3 same frame on a line without nonce → not proven');
-
-  // 4) frame_key swapped after signing.
+  // 1) The interim v2 proves nothing any more.
   {
-    const d = await openLine();
-    const f = await v2Auth(me, await askNonce(d), fk);
-    assertEq(await proven(d, { ...f, frame_key: frameKey() }), false, '4 frame_key swapped → not proven');
+    const a = await openLine();
+    assertEq(await proven(a, await v2Auth(me, await askNonce(a), fk)), false, '1 2955bs: v2 refused');
+  }
+
+  // 3) A v3 frame on a line that never asked.
+  {
+    const donor = await openLine();
+    const f = { type: 'auth', ...(await v3Fields(sess, await askNonce(donor), 'auth')) };
+    const c = await openLine();
+    assertEq(await proven(c, f), false, '3 v3 frame on a line without nonce → not proven');
   }
 
   // 5) A fresh request replaces the nonce: the older one no longer proves.
@@ -177,7 +169,7 @@ try {
     const e = await openLine();
     const old = await askNonce(e);
     await askNonce(e);
-    assertEq(await proven(e, await v2Auth(me, old, fk)), false, '5 superseded nonce → not proven');
+    assertEq(await proven(e, { type: 'auth', ...(await v3Fields(sess, old, 'auth')) }), false, '5 superseded nonce → not proven');
   }
 
   // 6) Asked, not pushed: nothing arrives on a quiet line.
@@ -187,17 +179,16 @@ try {
     assertEq(unsolicited, null, '6 no frame before the line speaks');
   }
 
-  // 7) Legacy window.
+  // 7) The old proof.
   {
     const l = await openLine();
     const timestamp = Date.now().toString();
     const signature = await sign(me, me.id + 'auth' + timestamp);
-    assertEq(await proven(l, { type: 'auth', deviceId: me.id, publicKeyJwk: me.jwk, signature, timestamp }), true,
-      '7 legacy <id>auth<ts> still proves (window)');
+    assertEq(await proven(l, { type: 'auth', deviceId: me.id, publicKeyJwk: me.jwk, signature, timestamp }), false,
+      '7 2955bs: legacy <id>auth<ts> refused');
   }
 
   // 8) v3 auth.
-  const sess = await sessionOf(me);
   {
     const l1 = await openLine();
     const f1 = { type: 'auth', ...(await v3Fields(sess, await askNonce(l1), 'auth', fk)), frame_key: fk };
@@ -271,6 +262,17 @@ try {
     const refusal = nextFrame(jl, 'inbox_listen_refused', 3000);
     jl.send(JSON.stringify({ type: 'join', roomId: room, ...f }));
     assertEq((await refusal)?.room, room, '12 auth-purpose binding as join → refused');
+  }
+
+  // 13) The old proof in a proving join.
+  {
+    const jl = await openLine();
+    const timestamp = Date.now().toString();
+    const signature = await sign(me, me.id + 'auth' + timestamp);
+    const room = `inbox:${me.id}`;
+    const refusal = nextFrame(jl, 'inbox_listen_refused', 3000);
+    jl.send(JSON.stringify({ type: 'join', roomId: room, deviceId: me.id, publicKeyJwk: me.jwk, signature, timestamp }));
+    assertEq((await refusal)?.room, room, '13 2955bs: legacy join proof refused');
   }
 
   console.log('\nALL PASS');

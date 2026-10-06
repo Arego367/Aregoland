@@ -38,7 +38,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { connect } from 'net';
 import { randomBytes, webcrypto } from 'crypto';
 import { WebSocket } from './websocket-client.js';
-import { makeIdentity, online } from './test-child-identity.mjs';
+import { makeIdentity, online, lineProof } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 import { gebundeneHausKennung } from './test-space-anchor.mjs';
@@ -130,19 +130,19 @@ async function hausAnlegen(srv, gruender, geraete) {
   return { haus, gws };
 }
 
-async function authFrame(who) {
-  const ts = Date.now().toString();
-  return { type: 'auth', deviceId: who.id, publicKeyJwk: who.jwk, signature: await sign(who.priv, who.id + 'auth' + ts), timestamp: ts };
+// 2955bs: the auth proof is bound to the line (auth_v 3) — built on the open
+// socket (`lineProof`), or from the nonce the hand-made line asked for.
+async function authFrame(ws, who, nonce = null) {
+  return { type: 'auth', ...(await lineProof(ws, who, 'auth', { nonce })) };
 }
 
 /** A platform client (answers pings by itself): records every commit epoch. */
 async function mitglied(srv, room, who) {
-  const af = await authFrame(who);
   return new Promise((fertig) => {
     const ws = new WebSocket(srv.ws);
     const z = { ws, joined: false, epochs: [], refused: [], accepted: [], closeCode: null };
     const frist = setTimeout(() => fertig(z), 5000);
-    ws.on('open', () => ws.send(JSON.stringify(af)));
+    ws.on('open', async () => { try { ws.send(JSON.stringify(await authFrame(ws, who))); } catch {} });
     ws.on('message', (roh) => {
       let m; try { m = JSON.parse(roh.toString()); } catch { return; }
       if (m.type === 'auth_ok') { ws.send(JSON.stringify({ type: 'join', roomId: room })); return; }
@@ -158,7 +158,6 @@ async function mitglied(srv, room, who) {
 
 /** A hand-made line that joins and then STOPS READING — no pongs either. */
 async function stockendeLeitung(srv, room, who) {
-  const af = await authFrame(who);
   const sock = connect(srv.port, '127.0.0.1');
   const z = { sock, joined: false, epochs: [], closeCode: null, ended: false };
   let buf = Buffer.alloc(0);
@@ -179,7 +178,7 @@ async function stockendeLeitung(srv, room, who) {
         if (end < 0) return;
         handshaken = true;
         buf = buf.subarray(end + 4);
-        sende(af);
+        sende({ type: 'auth_challenge_request' }); // 2955bs: nonce of this line first
         continue;
       }
       if (buf.length < 2) return;
@@ -196,7 +195,8 @@ async function stockendeLeitung(srv, room, who) {
       if (op === 0x9) { sende(Buffer.from(payload), 0xa); continue; }
       if (op !== 0x1) continue;
       let m; try { m = JSON.parse(payload.toString()); } catch { continue; }
-      if (m.type === 'auth_ok') sende({ type: 'join', roomId: room });
+      if (m.type === 'auth_challenge') authFrame(null, who, m.nonce).then(sende);
+      else if (m.type === 'auth_ok') sende({ type: 'join', roomId: room });
       else if (m.type === 'joined') z.joined = true;
       else if (m.kind === 'commit') z.epochs.push(m.epoch);
     }

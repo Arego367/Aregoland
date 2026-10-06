@@ -13,6 +13,7 @@ import Database from 'better-sqlite3';
 import { smokePort } from '../signaling-server/test-port.mjs';
 import { verankereHaus, gebundeneHausKennung } from '../signaling-server/test-space-anchor.mjs';
 import { smokeDbPath } from '../signaling-server/test-db.mjs';
+import { lineProof } from '../signaling-server/test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '..');
@@ -200,7 +201,7 @@ async function run() {
   const SPACE_ID = gebundeneHausKennung(FOUNDER, 'daemon-smoke');
   const ROOMS = ['room-test-1'];
 
-  // WS-Auth mit Eigentümer-Nachweis: Signatur über `<id>auth<ts>` (Aufgabe 288).
+  // WS-Auth mit Eigentümer-Nachweis (Aufgabe 288; seit 2955 an die Leitung gebunden).
   //
   // 374: Der Server hält KEINEN Schlüssel mehr dauerhaft. Der beim WS-Login
   // bewiesene Identitäts-Schlüssel liegt nur im Arbeitsspeicher und hängt an der
@@ -214,15 +215,11 @@ async function run() {
     wsAuth.once('open', r);
     wsAuth.once('error', j);
   });
-  const authTs = Date.now();
-  const authSigBuf = await globalThis.crypto.subtle.sign(
-    { name: 'ECDSA', hash: 'SHA-256' }, founderKp.privateKey,
-    new TextEncoder().encode(`${FOUNDER}auth${authTs}`),
-  );
-  const authSig = Buffer.from(authSigBuf).toString('base64');
-  wsAuth.send(JSON.stringify({
-    type: 'auth', deviceId: FOUNDER, publicKeyJwk: founderPub, signature: authSig, timestamp: authTs,
-  }));
+  // 2955bs: der alte Nachweis `<id>auth<ts>` zählt nicht mehr — nur noch der
+  // an DIESE Leitung gebundene Sitzungs-Nachweis (`auth_v: 3`, Nonce aus
+  // `auth_challenge`), gebaut erst nach dem Öffnen und auf demselben Socket.
+  const authProof = await lineProof(wsAuth, { id: FOUNDER, jwk: founderPub, priv: founderKp.privateKey }, 'auth');
+  wsAuth.send(JSON.stringify({ type: 'auth', ...authProof }));
   // Auf `auth_ok` warten statt blind zu schlafen — erst danach steht der
   // Schlüssel im Arbeitsspeicher des Servers.
   await new Promise((r, j) => {

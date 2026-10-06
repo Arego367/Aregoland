@@ -115,18 +115,20 @@ function sperrfristAufheben(eudiHash, deviceId) {
 async function sessionToken(identity, fsk = 18) {
   const ws = new WebSocket(`ws://127.0.0.1:${TEST_PORT}`);
   await new Promise((r, j) => { ws.once('open', r); ws.once('error', j); });
+  // 2955bs: der Nachweis ist an DIESE Leitung gebunden — darum erst nach dem
+  // Öffnen und auf demselben Socket gebaut (vorher: vorab signiert im Cache).
+  const proof = await signWsAuth(identity, ws);
   const authOk = await new Promise((done) => {
     const timer = setTimeout(() => done(null), 2500);
     ws.on('message', (raw) => {
       let m; try { m = JSON.parse(raw.toString()); } catch { return; }
       if (m.type === 'auth_ok') { clearTimeout(timer); done(m); }
     });
-    ws.send(JSON.stringify({ type: 'auth', deviceId: identity.id, fsk_stufe: fsk, publicKeyJwk: identity.jwk, ...(signWsAuthCache.get(identity) ?? {}) }));
+    ws.send(JSON.stringify({ type: 'auth', deviceId: identity.id, fsk_stufe: fsk, publicKeyJwk: identity.jwk, ...proof }));
   });
   try { ws.close(); } catch {}
   return authOk?.session_token ?? null;
 }
-const signWsAuthCache = new Map();
 
 let failed = false;
 try {
@@ -286,7 +288,6 @@ try {
     '11 ohne Session-Token dicht (kein Durchprobieren von außen)');
   assertEq((await post('/identity/al-id-available', { al_id: 'IRGENDWAS' }, { 'x-session-token': 'erfunden' })).status, 401,
     '11 mit erfundenem Token dicht');
-  signWsAuthCache.set(a, await signWsAuth(a));
   const tokenA = await sessionToken(a);
   assertEq(typeof tokenA === 'string' && tokenA.length > 0, true, '11 Session-Token aus dem signierten WS-Login');
   const frage = async (wunschId) =>

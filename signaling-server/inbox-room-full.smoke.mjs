@@ -45,7 +45,7 @@ import { tmpdir } from 'os';
 import { fileURLToPath } from 'url';
 import { dirname, resolve, join } from 'path';
 import { WebSocket } from './websocket-client.js';
-import { makeIdentity, signWsAuth } from './test-child-identity.mjs';
+import { makeIdentity, signWsAuth, askLineNonce } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 import { loadOrCreateIdentity } from '../daemon/identity.js';
@@ -131,7 +131,9 @@ async function open() {
  */
 async function anmelden(deviceId, { identity = null, eigeneInbox = false } = {}) {
   const c = await open();
-  const proof = identity ? { publicKeyJwk: identity.jwk, ...(await signWsAuth(identity)) } : {};
+  // 2955bs: der Nachweis ist an DIESE Leitung gebunden (auth_v 3) — die
+  // Nonce-Frage läuft vor `auth`, die App-Reihenfolge `auth` + `join` bleibt.
+  const proof = identity ? await signWsAuth(identity, c.ws) : {};
   c.ws.send(JSON.stringify({ type: 'auth', deviceId, hideOnlineStatus: true, watchIds: [], ...proof }));
   if (eigeneInbox) c.ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${deviceId}` }));
   c.authOk = await c.waitFor((m) => m.type === 'auth_ok');
@@ -223,8 +225,10 @@ try {
   const nestId = await deriveNestDeviceId(nest.publicKeyJwk);
   await fuellen(nestId, FUELLER);
   const nestLeitung = await open();
+  // 2955bs: der Nachweis im `join` ist an die Nonce DIESER Leitung gebunden.
   const nestJoin = await buildInboxListenJoin({
     deviceId: nestId, publicKeyJwk: nest.publicKeyJwk, privateKeyJwk: nest.privateKeyJwk,
+    nonce: await askLineNonce(nestLeitung.ws),
   });
   nestLeitung.ws.send(JSON.stringify(nestJoin));
   assertTrue(await nestLeitung.waitFor((m) => m.type === 'joined' && m.room === nestJoin.roomId),

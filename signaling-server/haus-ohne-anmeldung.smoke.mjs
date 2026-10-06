@@ -139,7 +139,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import Database from 'better-sqlite3';
-import { online } from './test-child-identity.mjs';
+import { online, lineProof } from './test-child-identity.mjs';
 import { WebSocket } from './websocket-client.js';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -395,7 +395,11 @@ async function run() {
         // dann wie ein kaputter Riegel aussieht. `auth_ok` kommt in BEIDEN
         // Fällen, auch für eine bloß behauptete Kennung (es sagt dann selbst,
         // dass sie unbewiesen ist) — der Fall A3 hängt also nicht.
-        if (authFrame) ws.send(JSON.stringify(authFrame));
+        // 2955bs: ein Nachweis ist an DIESE Leitung gebunden — `authFrame`
+        // darf darum eine Funktion sein, die ihn erst hier, auf `ws`, baut.
+        if (typeof authFrame === 'function') {
+          Promise.resolve(authFrame(ws)).then((f) => ws.send(JSON.stringify(f))).catch(() => {});
+        } else if (authFrame) ws.send(JSON.stringify(authFrame));
         else beitreten();
       });
       ws.on('message', (m) => {
@@ -409,12 +413,15 @@ async function run() {
       ws.on('close', (code) => { ergebnis.closeCode = code; clearTimeout(frist); fertig(ergebnis); });
       ws.on('error', () => { clearTimeout(frist); fertig(ergebnis); });
     });
-    const signierterAuth = async (who) => {
-      const ts = Date.now().toString();
-      return {
-        type: 'auth', deviceId: who.deviceId, publicKeyJwk: who.publicKeyJwk,
-        signature: await sign(who.privateKey, who.deviceId + 'auth' + ts), timestamp: ts,
-      };
+    // 2955bs: der leitungsgebundene Nachweis (auth_v 3) — nur auf der Leitung
+    // gültig, auf der er gebaut wurde. Ohne `ws` liefert er die Bau-Funktion
+    // für `versuchBeitritt`, die ihn nach `open` auf der eigenen Leitung baut.
+    const signierterAuth = (who, ws = null) => {
+      const bau = async (leitung) => ({
+        type: 'auth',
+        ...(await lineProof(leitung, { id: who.deviceId, jwk: who.publicKeyJwk, priv: who.privateKey }, 'auth')),
+      });
+      return ws ? bau(ws) : bau;
     };
 
     await check('A1 Kanal-Leitung: ohne jede Anmeldung kein Beitritt', async () => {
@@ -440,7 +447,7 @@ async function run() {
     });
 
     await check('A4 Gegenprobe: das nachgewiesene Mitglied kommt weiter hinein', async () => {
-      const r = await versuchBeitritt(`space-chat:${SPACE}:${KANAL}`, await signierterAuth(member));
+      const r = await versuchBeitritt(`space-chat:${SPACE}:${KANAL}`, signierterAuth(member));
       assertEq(r.joined, true, 'beigetreten');
     });
 
@@ -451,7 +458,7 @@ async function run() {
       // 1670: Der Fremde gehört nicht zum Haus und wird darum schon VOR der
       // Kanal-Liste abgewiesen — mit demselben `4001`, den ein Haus bekommt, das
       // es nicht gibt. `channel_access_denied` erreicht nur noch Zugehörige.
-      const r = await versuchBeitritt(`space-chat:${SPACE}:${KANAL}`, await signierterAuth(fremd));
+      const r = await versuchBeitritt(`space-chat:${SPACE}:${KANAL}`, signierterAuth(fremd));
       assertEq(r.joined, false, 'nicht beigetreten');
       assertEq(r.closeCode, 4001, 'Leitung mit 4001 geschlossen (nicht zugehörig)');
       assertEq(r.denied, false, 'kein channel_access_denied — das nannte die Haus-Kennung zurück');
@@ -488,7 +495,7 @@ async function run() {
       //     unbegrenzt offen und könnte weiter hineinschreiben.
       const abgewiesen = new WebSocket(`ws://127.0.0.1:${TEST_PORT}/ws-signal`);
       await new Promise((r) => { abgewiesen.on('open', r); abgewiesen.on('error', r); });
-      abgewiesen.send(JSON.stringify(await signierterAuth(fremd)));
+      abgewiesen.send(JSON.stringify(await signierterAuth(fremd, abgewiesen)));
       await new Promise((r) => setTimeout(r, 400));
       abgewiesen.send(JSON.stringify({ type: 'join', roomId: raum }));
       await new Promise((r) => setTimeout(r, 300));
@@ -501,7 +508,7 @@ async function run() {
       //     wäre oben nur die Leitung kaputt und nicht der Riegel scharf.
       const gut = new WebSocket(`ws://127.0.0.1:${TEST_PORT}/ws-signal`);
       await new Promise((r) => { gut.on('open', r); gut.on('error', r); });
-      gut.send(JSON.stringify(await signierterAuth(member)));
+      gut.send(JSON.stringify(await signierterAuth(member, gut)));
       await new Promise((r) => setTimeout(r, 400));
       gut.send(JSON.stringify({ type: 'join', roomId: raum }));
       await new Promise((r) => setTimeout(r, 300));

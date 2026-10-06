@@ -82,7 +82,7 @@ import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
-import { makeIdentity } from './test-child-identity.mjs';
+import { makeIdentity, lineProof } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('paar-raum-welle-smoke.db');
@@ -117,15 +117,13 @@ function assertTrue(cond, label) { if (!cond) throw new Error(label); }
 
 // ── Werkzeug ─────────────────────────────────────────────────────────────────
 
-const subtle = globalThis.crypto.subtle;
-
-/** Der Eigentums-Nachweis, wie ihn der Client an jeden `join` haengt. */
-async function joinProof(ident, { timestamp = Date.now().toString() } = {}) {
-  const sig = await subtle.sign(
-    { name: 'ECDSA', hash: 'SHA-256' }, ident.priv,
-    new TextEncoder().encode(ident.id + 'auth' + timestamp),
-  );
-  return { deviceId: ident.id, publicKeyJwk: ident.jwk, signature: sig && Buffer.from(sig).toString('base64'), timestamp };
+/**
+ * Der Eigentums-Nachweis, wie ihn der Client an jeden `join` haengt. 2955bs:
+ * an die Leitung `l` gebunden (auth_v 3, Zweck `join`) — er wird auf DER
+ * Leitung gebaut, ueber die die Welle geht, und VOR der Welle fertig.
+ */
+async function joinProof(l, ident, { timestamp = Date.now().toString() } = {}) {
+  return lineProof(l.ws, ident, 'join', { timestamp });
 }
 
 /** Spiegelbild von `deriveRoomId` (src/app/auth/share.ts). */
@@ -228,7 +226,7 @@ try {
 
   await check('1 der eigene Raum in einer Welle traegt nicht in den fremden', async () => {
     const lX = await leitung(); offeneLeitungen.push(lX);
-    const nachweis = await joinProof(x);
+    const nachweis = await joinProof(lX, x);
     // EINE Welle: der eigene Raum MIT Nachweis, der fremde OHNE. Auf dem
     // kaputten Stand kam `join_rejected:AB/proof_required` — und danach
     // `joined:AB`.
@@ -251,14 +249,14 @@ try {
 
   await check('2 und er hoert das Signaling des fremden Paares nicht', async () => {
     const lX = await leitung(); offeneLeitungen.push(lX);
-    const nachweis = await joinProof(x);
+    const nachweis = await joinProof(lX, x);
     welle(lX, [{ roomId: RAUM_XZ, ...nachweis }, { roomId: RAUM_AB }]);
     await lX.warte((m) => m.type === 'joined' && m.room === RAUM_XZ, 2000);
 
     const lA = await leitung(); offeneLeitungen.push(lA);
     const lB = await leitung(); offeneLeitungen.push(lB);
-    assertEq((await beitreten(lA, RAUM_AB, await joinProof(a)))?.type, 'joined', '2 A ist in seinem Raum');
-    assertEq((await beitreten(lB, RAUM_AB, await joinProof(b)))?.type, 'joined', '2 B ist in seinem Raum');
+    assertEq((await beitreten(lA, RAUM_AB, await joinProof(lA, a)))?.type, 'joined', '2 A ist in seinem Raum');
+    assertEq((await beitreten(lB, RAUM_AB, await joinProof(lB, b)))?.type, 'joined', '2 B ist in seinem Raum');
 
     // ANKER ZUERST: dass ueberhaupt etwas fliesst.
     assertTrue(await hoertMit(lA, lB, RAUM_AB, 'WELLE-ANKER-OFFER', 2000),
@@ -271,7 +269,7 @@ try {
 
   await check('3 zwei eigene Paar-Raeume in einer Welle werden BEIDE betreten', async () => {
     const lM = await leitung(); offeneLeitungen.push(lM);
-    const nachweis = await joinProof(m);
+    const nachweis = await joinProof(lM, m);
     welle(lM, [
       { roomId: RAUM_MP, ...nachweis },
       { roomId: RAUM_MQ, ...nachweis },
@@ -287,15 +285,15 @@ try {
     // bekam in keiner Richtung etwas.
     const lP = await leitung(); offeneLeitungen.push(lP);
     const lQ = await leitung(); offeneLeitungen.push(lQ);
-    assertEq((await beitreten(lP, RAUM_MP, await joinProof(p)))?.type, 'joined', '3 P ist drin');
-    assertEq((await beitreten(lQ, RAUM_MQ, await joinProof(q)))?.type, 'joined', '3 Q ist drin');
+    assertEq((await beitreten(lP, RAUM_MP, await joinProof(lP, p)))?.type, 'joined', '3 P ist drin');
+    assertEq((await beitreten(lQ, RAUM_MQ, await joinProof(lQ, q)))?.type, 'joined', '3 Q ist drin');
     assertTrue(await hoertMit(lP, lM, RAUM_MP, 'WELLE-MP-OFFER', 2000), '3 der erste Raum traegt Verkehr');
     assertTrue(await hoertMit(lQ, lM, RAUM_MQ, 'WELLE-MQ-OFFER', 2000), '3 der zweite Raum traegt Verkehr');
   });
 
   await check('4 die Staffel: 16 eigene Paar-Raeume in einer Welle, alle 16 bereit', async () => {
     const lM = await leitung(); offeneLeitungen.push(lM);
-    const nachweis = await joinProof(m);
+    const nachweis = await joinProof(lM, m);
     welle(lM, STAFFEL.map((raum) => ({ roomId: raum, ...nachweis })));
 
     const fehlend = [];
@@ -308,7 +306,7 @@ try {
     // Eine Stichprobe funktional — der ERSTE der Welle, denn genau der fiel
     // heraus (1847: 1 von 16 bereit, und das war der letzte).
     const lK = await leitung(); offeneLeitungen.push(lK);
-    assertEq((await beitreten(lK, STAFFEL[0], await joinProof(staffelKontakte[0])))?.type, 'joined', '4 der Kontakt ist drin');
+    assertEq((await beitreten(lK, STAFFEL[0], await joinProof(lK, staffelKontakte[0])))?.type, 'joined', '4 der Kontakt ist drin');
     assertTrue(await hoertMit(lK, lM, STAFFEL[0], 'WELLE-STAFFEL-OFFER', 2000),
       '4 der ERSTE Raum der Welle traegt Verkehr');
   });
@@ -317,7 +315,7 @@ try {
 
   await check('5 Gegenprobe — mit 300 ms Abstand bleibt der fremde Raum zu', async () => {
     const lX = await leitung(); offeneLeitungen.push(lX);
-    assertEq((await beitreten(lX, RAUM_XZ, await joinProof(x)))?.type, 'joined', '5 der eigene Raum geht');
+    assertEq((await beitreten(lX, RAUM_XZ, await joinProof(lX, x)))?.type, 'joined', '5 der eigene Raum geht');
     await new Promise((r) => setTimeout(r, 300));
     const antwort = await beitreten(lX, RAUM_AB);
     assertEq(antwort?.type, 'join_rejected', '5 der fremde Raum bleibt zu');
@@ -329,7 +327,7 @@ try {
 
   await check('6 Gegenprobe — mit 300 ms Abstand gehen zwei eigene Raeume', async () => {
     const lM = await leitung(); offeneLeitungen.push(lM);
-    const nachweis = await joinProof(m);
+    const nachweis = await joinProof(lM, m);
     assertEq((await beitreten(lM, RAUM_MP, nachweis))?.type, 'joined', '6 erster Raum');
     await new Promise((r) => setTimeout(r, 300));
     assertEq((await beitreten(lM, RAUM_MQ, nachweis))?.type, 'joined', '6 zweiter Raum');

@@ -90,7 +90,7 @@ class Leitung {
     this.ws = new WebSocket(WS_URL);
     await new Promise((r, j) => { this.ws.once('open', r); this.ws.once('error', j); });
     this.ws.on('message', (raw) => { try { this.events.push(JSON.parse(raw.toString())); } catch {} });
-    const proof = this.identity ? { publicKeyJwk: this.identity.jwk, ...(await signWsAuth(this.identity)) } : {};
+    const proof = this.identity ? { publicKeyJwk: this.identity.jwk, ...(await signWsAuth(this.identity, this.ws)) } : {};
     this.ws.send(JSON.stringify({ type: 'auth', deviceId: this.id, hideOnlineStatus: true, ...proof }));
     await new Promise((r) => setTimeout(r, 250));
   }

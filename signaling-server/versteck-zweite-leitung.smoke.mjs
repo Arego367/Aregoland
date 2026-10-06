@@ -44,13 +44,11 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { webcrypto } from 'crypto';
 import { WebSocket } from './websocket-client.js';
-import { makeIdentity } from './test-child-identity.mjs';
+import { makeIdentity, lineProof } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
-const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('versteck-zweite-leitung.db');
 const TEST_PORT = await smokePort();
@@ -98,13 +96,9 @@ async function anmelden(identity, felder = {}, { signiert = true } = {}) {
   });
   const rahmen = { type: 'auth', deviceId: identity.id, publicKeyJwk: identity.jwk, ...felder };
   if (signiert) {
-    const ts = Date.now().toString();
-    const sig = await subtle.sign(
-      { name: 'ECDSA', hash: 'SHA-256' }, identity.priv,
-      new TextEncoder().encode(identity.id + 'auth' + ts),
-    );
-    rahmen.signature = Buffer.from(sig).toString('base64');
-    rahmen.timestamp = ts;
+    // 2955bs: der Nachweis ist an DIESE Leitung gebunden (auth_v 3, Nonce vom
+    // Server) — der alte `<id>auth<ts>`-Nachweis zählt nicht mehr.
+    Object.assign(rahmen, await lineProof(ws, identity, 'auth'));
   }
   ws.send(JSON.stringify(rahmen));
   const authOk = await authOkP;

@@ -11,7 +11,8 @@
 // Klasse wie 282 über den WS-Pfad).
 //
 // Erwartung nach Fix:
-//   1. Verbindung MIT gültiger Signatur (`<id>auth<ts>`) → auth_ok enthält
+//   1. Verbindung MIT gültigem Nachweis (2955bs: zeilengebunden, auth_v 3;
+//      der alte `<id>auth<ts>` zählt nicht mehr, 1b) → auth_ok enthält
 //      is_child, guardians, linked_children (inkl. Kind C), family_contacts.
 //   2. Verbindung OHNE Signatur → auth_ok enthält die sensiblen Felder NICHT.
 //      Seit 1377 fehlt dort auch `statuses`/`keys` — eine Auskunft über ANDERE
@@ -35,6 +36,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import Database from 'better-sqlite3';
+import { webcrypto } from 'crypto';
 import { makeChildIdentity, makeIdentity, signChildLink, signWsAuth } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -95,9 +97,13 @@ async function post(path, body) {
 // wird seit 1046 sofort aus der Aufsicht gelöst („FSK 18 löst automatisch",
 // 555c) — ein Kind, das sich als 18 meldet, wäre danach keins mehr. Vorher lief
 // dieselbe 18 für alle mit, weil der Wert nirgends Folgen hatte.
-async function wsAuth(id, { fsk = 18, ...extra } = {}) {
+// 2955bs: `prove` (optional) builds the proof fields AFTER the line is open and
+// ON this line (`(ws) => signWsAuth(identity, ws)`) — the proof is bound to the
+// line's nonce (auth_v 3); a proof built for another line counts for nothing.
+async function wsAuth(id, { fsk = 18, prove = null, ...extra } = {}) {
   const ws = new WebSocket(WS_URL);
   await new Promise((r, j) => { ws.once('open', r); ws.once('error', j); });
+  if (prove) Object.assign(extra, await prove(ws));
   const authOk = await new Promise((resolve) => {
     const timer = setTimeout(() => resolve(null), 1500);
     ws.on('message', (raw) => {
@@ -124,12 +130,24 @@ try {
 
   // 1. MIT gültiger Signatur → sensible Felder vorhanden.
   console.log('--- B verbindet MIT Eigentümer-Nachweis ---');
-  const signed = await wsAuth(B.id, { publicKeyJwk: B.jwk, ...(await signWsAuth(B)) });
+  const signed = await wsAuth(B.id, { prove: (ws) => signWsAuth(B, ws) });
   assertTrue(signed, 'auth_ok empfangen (signiert)');
   assertEq(signed.is_child, false, 'B (Verwalter) is_child=false');
   assertTrue(Array.isArray(signed.linked_children), 'signiert: linked_children ist Array');
   assertTrue(signed.linked_children.some((k) => k.child_id === C), 'signiert: C in linked_children');
   assertTrue(typeof signed.fsk_stufe === 'number', 'signiert: fsk_stufe vorhanden (unsensibel)');
+
+  // 1b. 2955bs: legacy refused — der alte Nachweis (`<id>auth<ts>`, echter
+  //     Schlüssel von B) zählt nicht mehr: keine sensiblen Felder.
+  console.log('--- B verbindet mit dem ALTEN Nachweis (<id>auth<ts>) ---');
+  const legacyTs = Date.now().toString();
+  const legacySig = Buffer.from(await webcrypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' }, B.priv, new TextEncoder().encode(B.id + 'auth' + legacyTs),
+  )).toString('base64');
+  const legacy = await wsAuth(B.id, { publicKeyJwk: B.jwk, signature: legacySig, timestamp: legacyTs });
+  assertTrue(legacy, '2955bs: auth_ok empfangen (alter Nachweis)');
+  assertEq(legacy.proven, false, '2955bs: legacy refused — Leitung unbewiesen');
+  assertEq(legacy.linked_children, undefined, '2955bs: legacy refused — KEINE linked_children');
 
   // 2. OHNE Signatur → KEINE sensiblen Felder, unsensible bleiben.
   console.log('--- Angreifer verbindet OHNE Nachweis ---');
@@ -152,8 +170,14 @@ try {
   //    Pfad aus dem Befund: ID ohne publicKeyJwk verbinden.)
   console.log('--- Angreifer verbindet mit FREMDER Signatur, ohne Key ---');
   const attacker = await makeIdentity();
-  const attackerProof = await signWsAuth(attacker); // Signatur über attacker.id, nicht B.id
-  const forged = await wsAuth(B.id, { signature: attackerProof.signature, timestamp: attackerProof.timestamp });
+  // 2955bs: der gebundene Nachweis des Angreifers auf DIESER Leitung (Signatur
+  // über attacker.id), umgehängt auf B.id und ohne publicKeyJwk.
+  const forged = await wsAuth(B.id, {
+    prove: async (ws) => {
+      const { deviceId: _d, publicKeyJwk: _k, ...attackerProof } = await signWsAuth(attacker, ws);
+      return attackerProof;
+    },
+  });
   assertTrue(forged, 'auth_ok empfangen (gefälscht)');
   assertEq(forged.linked_children, undefined, 'fremde Signatur: KEINE linked_children');
   assertEq(forged.is_child, undefined, 'fremde Signatur: KEIN is_child');
@@ -170,7 +194,7 @@ try {
     s1.prepare(`UPDATE user_auth SET fsk_stufe = 12 WHERE device_id = ?`).run(C);
     s1.close();
   }
-  const childAuth = await wsAuth(C, { fsk: 6, publicKeyJwk: childIdent.jwk, ...(await signWsAuth(childIdent)) });
+  const childAuth = await wsAuth(C, { fsk: 6, prove: (ws) => signWsAuth(childIdent, ws) });
   assertTrue(childAuth, 'auth_ok empfangen (Kind)');
   assertEq(childAuth.is_child, true, 'Kind signiert: is_child=true (Selbst-Zertifizierung)');
   assertTrue(Array.isArray(childAuth.guardians) && childAuth.guardians.includes(B.id),
@@ -196,7 +220,7 @@ try {
   // offene Verbindung. Wir prüfen, dass auch nach einem signierten Eigentümer-
   // Connect KEINE Schlüssel-Tabelle existiert (Server speichert null Schlüssel).
   const T = await makeIdentity();
-  const legit = await wsAuth(T.id, { publicKeyJwk: T.jwk, ...(await signWsAuth(T)) });
+  const legit = await wsAuth(T.id, { prove: (ws) => signWsAuth(T, ws) });
   assertTrue(legit, '374: auth_ok für echten Inhaber (signiert)');
   const sdb = new Database(TEST_DB);
   const anchorTbl = sdb.prepare(

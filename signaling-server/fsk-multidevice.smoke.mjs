@@ -103,7 +103,8 @@ class Device {
     this.ws = new WebSocket(WS_URL);
     await new Promise((r, j) => { this.ws.once('open', r); this.ws.once('error', j); });
     this.ws.on('message', (raw) => { try { this.events.push(JSON.parse(raw.toString())); } catch {} });
-    const proof = this.identity ? { publicKeyJwk: this.identity.jwk, ...(await signWsAuth(this.identity)) } : {};
+    // 2955bs: Nachweis an DIESE Leitung gebunden — erst nach dem Öffnen gebaut.
+    const proof = this.identity ? await signWsAuth(this.identity, this.ws) : {};
     this.ws.send(JSON.stringify({ type: 'auth', deviceId: this.id, fsk_stufe: fsk, ...proof }));
     this.ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${this.id}` }));
     await new Promise((r) => setTimeout(r, 250));

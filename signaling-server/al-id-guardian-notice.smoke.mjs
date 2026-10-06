@@ -124,7 +124,7 @@ class Device {
     this.ws = new WebSocket(`ws://127.0.0.1:${TEST_PORT}`);
     await new Promise((r, j) => { this.ws.once('open', r); this.ws.once('error', j); });
     this.ws.on('message', (raw) => { try { this.events.push(JSON.parse(raw.toString())); } catch {} });
-    const auth = await signWsAuth(this.ident);
+    const auth = await signWsAuth(this.ident, this.ws);
     this.ws.send(JSON.stringify({
       type: 'auth', deviceId: this.id, publicKeyJwk: this.ident.jwk, fsk_stufe: fsk, ...auth,
     }));

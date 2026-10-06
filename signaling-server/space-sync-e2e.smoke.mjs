@@ -35,6 +35,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
+import { lineProof } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 import Database from 'better-sqlite3';
@@ -126,9 +127,10 @@ function collectMessages(ws, durationMs = 400) {
 // Signierter User-Auth-Handshake (authOwner) — ws offen halten + Session-Token.
 async function signedUserAuthCapture(deviceId, identity) {
   const ws = await openWs();
-  const ts = Date.now();
-  const signature = await signWithDaemonKey(identity.privateKey, `${deviceId}auth${ts}`);
-  ws.send(JSON.stringify({ type: 'auth', deviceId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp: ts }));
+  // 2955bs: the proof is bound to THIS line (auth_v 3, nonce from the server)
+  // instead of the refused `<id>auth<ts>` signature.
+  const proof = await lineProof(ws, { id: deviceId, jwk: identity.publicKeyJwk, priv: identity.privateKey }, 'auth');
+  ws.send(JSON.stringify({ type: 'auth', ...proof }));
   const initial = await collectMessages(ws, 300);
   const authOk = initial.find((m) => m.type === 'auth_ok');
   return { ws, sessionToken: authOk?.session_token ?? null };

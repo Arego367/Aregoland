@@ -332,12 +332,15 @@ test.describe('WebRTC-Wiederaufbau bei lebendem Signaling (680)', () => {
 
     const abweisen = (page: Page, mitNachweis: boolean) => page.evaluate(async ({ roomId, mitNachweis }) => {
       const { loadIdentity } = await import('/src/app/auth/identity.ts');
-      const { getOwnershipProof } = await import('/src/app/auth/ownership-proof.ts');
-      const proof = mitNachweis ? await getOwnershipProof(loadIdentity()) : null;
+      // 2955bs: the proof is bound to the line — built on it after open.
+      const { getLineProof } = await import('/src/app/auth/ownership-proof.ts');
       return await new Promise<{ reason: string | null; closed: boolean }>((resolve) => {
         const ws = new WebSocket('/ws-signal'); // Init-Skript-Shim lenkt auf den Test-Server
         let reason: string | null = null;
-        ws.onopen = () => ws.send(JSON.stringify({ type: 'join', roomId, selfId: 'dritter', mux: true, ...(proof ?? {}) }));
+        ws.onopen = async () => {
+          const proof = mitNachweis ? await getLineProof(ws, loadIdentity(), 'join') : null;
+          ws.send(JSON.stringify({ type: 'join', roomId, selfId: 'dritter', mux: true, ...(proof ?? {}) }));
+        };
         ws.onmessage = (e) => {
           try {
             const m = JSON.parse(String(e.data));

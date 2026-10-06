@@ -128,7 +128,8 @@ async function whoamiWithForeignProof(deviceId, signer) {
 async function authOnce(identity, { proof = true } = {}) {
   const ws = new WebSocket(WS_URL);
   await new Promise((res, rej) => { ws.once('open', res); ws.once('error', rej); });
-  const extra = proof ? await signWsAuth(identity) : {};
+  // 2955bs: der Nachweis ist an DIESE Leitung gebunden (Nonce aus `auth_challenge`).
+  const extra = proof ? await signWsAuth(identity, ws) : {};
   ws.send(JSON.stringify({
     type: 'auth', deviceId: identity.id, publicKeyJwk: identity.jwk,
     hideOnlineStatus: true, ...extra,
@@ -165,11 +166,12 @@ async function listenAs(claimId, proof = null) {
       seen.push(parsed);
     } catch {}
   });
-  const extra = proof ? await signWsAuth(proof) : {};
+  // 2955bs: an diese Leitung gebunden; `deviceId` bleibt die BEHAUPTETE Kennung.
+  const extra = proof ? await signWsAuth(proof, ws) : {};
   ws.send(JSON.stringify({
-    type: 'auth', deviceId: claimId,
+    type: 'auth',
     ...(proof ? { publicKeyJwk: proof.jwk } : {}),
-    hideOnlineStatus: true, ...extra,
+    hideOnlineStatus: true, ...extra, deviceId: claimId,
   }));
   await Promise.race([authOk, new Promise((r) => setTimeout(r, 10_000))]);
   return { ws, seen, close: () => { try { ws.close(); } catch {} } };

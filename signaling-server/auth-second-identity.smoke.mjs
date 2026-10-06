@@ -62,7 +62,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
 import { WebSocket } from './websocket-client.js';
-import { makeIdentity, signIdentityLink } from './test-child-identity.mjs';
+import { makeIdentity, signIdentityLink, lineProof } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -136,9 +136,7 @@ function nextAsker(targetId) {
 
 /**
  * Signs a line in. `ws` given = a SECOND `auth` on a line that is already
- * running. The timestamp is the millisecond NUMBER as text — an ISO string
- * makes the server read `NaN`, the proof fails silently, and then „no key"
- * would look like a tight server (the trap from 1377).
+ * running. The proof is built by `lineProof` on this very line (2955bs).
  */
 async function signIn(identity, fields = {}, { proven = true, ws = null } = {}) {
   if (!ws) {
@@ -154,9 +152,9 @@ async function signIn(identity, fields = {}, { proven = true, ws = null } = {}) 
     hideOnlineStatus: true, watchIds: [], ...fields,
   };
   if (proven) {
-    const ts = Date.now().toString();
-    frame.signature = await sign(identity.priv, identity.id + 'auth' + ts);
-    frame.timestamp = ts;
+    // 2955bs: only the line-bound session proof (`auth_v: 3`) counts — a fresh
+    // nonce from THIS line per `auth`, also for a second `auth` on it.
+    Object.assign(frame, await lineProof(ws, identity, 'auth'));
   }
   ws.send(JSON.stringify(frame));
   const deadline = Date.now() + 5000;

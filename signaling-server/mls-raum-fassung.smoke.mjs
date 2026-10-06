@@ -51,7 +51,7 @@
 import { unlinkSync, existsSync, readFileSync } from 'fs';
 import { webcrypto } from 'crypto';
 import { WebSocket } from './websocket-client.js';
-import { makeIdentity, online } from './test-child-identity.mjs';
+import { makeIdentity, online, lineProof } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 import { gebundeneHausKennung } from './test-space-anchor.mjs';
@@ -162,23 +162,22 @@ const gruenderWs = await online(TEST_PORT, gruender, { onAuthOk: (m) => { sessio
 // One join on a fresh line that stays OPEN afterwards — otherwise the room
 // would be empty again after every attempt and the capacity never reached.
 // Without `mux`, like the real client. `auth` before `join`, `join` only after
-// `auth_ok`. The signature is made BEFORE the socket exists: made after, a
-// fast `open` fires during the await and the frame is never sent.
+// `auth_ok`. 2955bs: the proof is bound to THIS line (auth_v 3), so it is
+// built inside the `open` handler, on `ws` — the listener is registered
+// synchronously, so a fast `open` cannot slip past it.
 async function beitreten(roomId, who) {
-  const ts = Date.now().toString();
-  const authFrame = {
-    type: 'auth', deviceId: who.id, publicKeyJwk: who.jwk,
-    signature: await sign(who.priv, who.id + 'auth' + ts), timestamp: ts,
-  };
   return new Promise((fertig) => {
     const ws = new WebSocket(WS_URL);
     const erg = { ws, joined: false, hasPeers: false, closeCode: null, rejected: null, rahmen: [] };
     let raus = false;
     const schluss = () => { if (raus) return; raus = true; clearTimeout(frist); fertig(erg); };
     const frist = setTimeout(schluss, 5000);
-    ws.on('open', () => { try { ws.send(JSON.stringify(authFrame)); } catch {} });
+    ws.on('open', async () => {
+      try { ws.send(JSON.stringify({ type: 'auth', ...(await lineProof(ws, who, 'auth')) })); } catch {}
+    });
     ws.on('message', (roh) => {
       let m; try { m = JSON.parse(roh.toString()); } catch { return; }
+      if (m.type === 'auth_challenge') return; // 2955bs: the nonce answer is not a room frame
       erg.rahmen.push(m.type ?? m.kind);
       if (m.type === 'auth_ok') { try { ws.send(JSON.stringify({ type: 'join', roomId })); } catch {} return; }
       if (m.type === 'joined') { erg.joined = true; erg.hasPeers = 'peers' in m; schluss(); return; }

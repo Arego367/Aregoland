@@ -22,7 +22,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
-import { online } from './test-child-identity.mjs';
+import { online, lineProof } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { verankereHaus, gebundeneHausKennung, publiziereAnwesenheitsListe } from './test-space-anchor.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -176,15 +176,12 @@ async function deriveDeviceId(publicKeyJwk) {
 }
 
 // Aufgabe 288: WS-Auth setzt den Verzeichnis-Schlüssel nur mit Eigentümer-
-// Nachweis (Signatur über `<id>auth<ts>`).
+// Nachweis. 2955bs: der Nachweis ist an die Leitung gebunden (auth_v 3).
 async function registerUserPubkey(deviceId, identity) {
   const ws = new WebSocket(WS_URL);
   await new Promise((r) => ws.once('open', r));
-  const ts = Date.now();
-  const signature = await signWithDaemonKey(identity.privateKey, `${deviceId}auth${ts}`);
-  ws.send(JSON.stringify({
-    type: 'auth', deviceId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp: ts,
-  }));
+  const proof = await lineProof(ws, { id: deviceId, jwk: identity.publicKeyJwk, priv: identity.privateKey }, 'auth');
+  ws.send(JSON.stringify({ type: 'auth', ...proof }));
   await new Promise((r) => setTimeout(r, 200));
   ws.close();
   await new Promise((r) => setTimeout(r, 100));
@@ -228,12 +225,9 @@ async function nodeAuth(identity, node) {
 // Antwort nicht verraet, ob es das Haus gibt.
 async function authUser(ident) {
   const ws = await openWs();
-  const timestamp = String(Date.now());
-  ws.send(JSON.stringify({
-    type: 'auth', deviceId: ident.id, timestamp,
-    publicKeyJwk: ident.publicKeyJwk,
-    signature: await signWithDaemonKey(ident.privateKey, ident.id + 'auth' + timestamp),
-  }));
+  // 2955bs: Nachweis an genau diese Leitung gebunden (auth_v 3).
+  const proof = await lineProof(ws, { id: ident.id, jwk: ident.publicKeyJwk, priv: ident.privateKey }, 'auth');
+  ws.send(JSON.stringify({ type: 'auth', ...proof }));
   await collectMessages(ws, 150);
   return ws;
 }

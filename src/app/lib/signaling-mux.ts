@@ -570,7 +570,7 @@ export class SignalingMux {
    * Leitung neu angemeldet — ohne Neustart und ohne dass der Mensch etwas tut.
    *
    * WARUM DER ZEITGEBER ERST HIER STEHT UND NICHT BEIM ANFORDERN: zwischen
-   * beiden kann ein Antippen liegen (`getOwnershipProof`). Ein Mensch, der
+   * beiden kann ein Antippen liegen (`getLineProof`). Ein Mensch, der
    * seinen Fingerabdruck sucht, ist keine ausbleibende Antwort des Servers.
    *
    * WARUM KEINE NEUE WELLE (1826): jeder Raum hat seinen eigenen, entzerrten

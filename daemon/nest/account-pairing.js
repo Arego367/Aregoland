@@ -123,27 +123,25 @@ async function registerNestRendezvous({ serverUrl, deviceId, publicKeyJwk, info,
  * und beitreten muss dort jeder Absender. Der Knoten meldet sich beim Koppeln
  * nicht an (kein `auth`, keine Sitzung, nichts in den Anwesenheits-Tabellen),
  * er beweist seine Kennung darum im `join`. Das ist derselbe Nachweis wie im
- * `auth`-Handshake: eine Signatur über `<Kennung>auth<Zeitstempel>`, und die
- * Kennung ist der Fingerabdruck des mitgeschickten Schlüssels.
+ * `auth`-Handshake (2955): an die Leitung gebunden, und die Kennung ist der
+ * Fingerabdruck des mitgeschickten Schlüssels.
  *
  * Bei jedem (Wieder-)Verbinden frisch unterschrieben: der Server nimmt den
  * Zeitstempel nur ±5 Minuten an, das Warten auf den Besitzer dauert länger.
  * `now` gibt es nur für den Prüflauf (abgelaufener Nachweis).
  *
- * 2955bq: with `nonce` (the nonce THIS line was given, `auth_challenge`) the
- * proof is bound to the line, as in the app: the node's key names a fresh
- * session key (`aregoland/ws-session/v1|…`), the session key signs the nonce
- * (`aregoland/ws-bind/v1|<id>|<nonce>|join|`), `auth_v: 3`. A captured frame
- * then proves nothing on another line. Without `nonce` the old form
- * `<id>auth<ts>` — the server takes it only for a short window.
+ * 2955: `nonce` is the nonce THIS line was given (`auth_challenge`, see
+ * askLineNonce); the proof is bound to the line, as in the app: the node's key
+ * names a fresh session key (`aregoland/ws-session/v1|…`), the session key
+ * signs the nonce (`aregoland/ws-bind/v1|<id>|<nonce>|join|`), `auth_v: 3`. A
+ * captured frame proves nothing on another line. The old `<id>auth<ts>` is
+ * refused by the server since 2955bs.
  */
-export async function buildInboxListenJoin({ deviceId, publicKeyJwk, privateKeyJwk, nonce = null, now = Date.now() }) {
+export async function buildInboxListenJoin({ deviceId, publicKeyJwk, privateKeyJwk, nonce, now = Date.now() }) {
+  if (typeof nonce !== 'string' || !nonce) throw new Error('no line nonce');
   const timestamp = String(now);
   const identityKey = await importPrivateKey(privateKeyJwk);
   const frame = { type: 'join', roomId: `inbox:${deviceId}`, deviceId, publicKeyJwk, timestamp };
-  if (!nonce) {
-    return { ...frame, signature: await signWithKey(identityKey, `${deviceId}auth${timestamp}`) };
-  }
   const { subtle } = globalThis.crypto;
   const pair = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   const full = await subtle.exportKey('jwk', pair.publicKey);
@@ -156,8 +154,8 @@ export async function buildInboxListenJoin({ deviceId, publicKeyJwk, privateKeyJ
 }
 
 /**
- * 2955bq: ask the server for this line's nonce. null when it does not answer
- * within `timeoutMs` (an older server) — then the join goes out in the old form.
+ * 2955: ask the server for this line's nonce. null when it does not answer
+ * within `timeoutMs` — then there is no proof, and the line is opened anew.
  */
 export function askLineNonce(ws, timeoutMs = 3_000) {
   return new Promise((resolve) => {
@@ -206,6 +204,7 @@ function waitForAnchor({ wsUrl, deviceId, publicKeyJwk, privateKeyJwk, reconnect
         let joinFrame;
         try {
           const nonce = await askLineNonce(opened);
+          if (!nonce) throw new Error('Server gab dieser Leitung keine Zufallszahl');
           joinFrame = await buildInboxListenJoin({ deviceId, publicKeyJwk, privateKeyJwk, nonce });
         } catch (err) {
           // Ohne Nachweis kommt der Anker nie an — sagen, statt still zu warten.

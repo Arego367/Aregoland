@@ -72,7 +72,7 @@
 import { unlinkSync, existsSync } from 'fs';
 import { webcrypto } from 'crypto';
 import { WebSocket } from './websocket-client.js';
-import { makeIdentity, online } from './test-child-identity.mjs';
+import { makeIdentity, online, lineProof } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 import { gebundeneHausKennung } from './test-space-anchor.mjs';
@@ -222,7 +222,11 @@ function versuch(roomId, authFrame, { nodeAuth = null } = {}) {
     const beitreten = () => { try { ws.send(JSON.stringify({ type: 'join', roomId })); } catch {} };
     ws.on('open', () => {
       if (nodeAuth) ws.send(JSON.stringify(nodeAuth));
-      else if (authFrame) ws.send(JSON.stringify(authFrame));
+      // 2955bs: ein Benutzer-Nachweis ist an DIESE Leitung gebunden — er kommt
+      // als Bau-Funktion und wird erst hier, auf `ws`, gebaut.
+      else if (typeof authFrame === 'function') {
+        Promise.resolve(authFrame(ws)).then((f) => ws.send(JSON.stringify(f))).catch(() => {});
+      } else if (authFrame) ws.send(JSON.stringify(authFrame));
       else beitreten();
     });
     ws.on('message', (roh) => {
@@ -236,12 +240,10 @@ function versuch(roomId, authFrame, { nodeAuth = null } = {}) {
   });
 }
 
+// 2955bs: liefert die Bau-Funktion des leitungsgebundenen Nachweises (auth_v 3);
+// `versuch` baut ihn nach `open` auf der eigenen Leitung.
 async function userAuthFrame(who) {
-  const ts = Date.now().toString();
-  return {
-    type: 'auth', deviceId: who.id, publicKeyJwk: who.jwk,
-    signature: await sign(who.priv, who.id + 'auth' + ts), timestamp: ts,
-  };
+  return async (ws) => ({ type: 'auth', ...(await lineProof(ws, who, 'auth')) });
 }
 async function nodeAuthFrame(k) {
   const ts = Date.now();

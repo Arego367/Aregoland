@@ -51,11 +51,11 @@
 
 import { unlinkSync, existsSync } from 'fs';
 import { WebSocket } from './websocket-client.js';
-import { makeIdentity, online } from './test-child-identity.mjs';
+import { makeIdentity, online, lineProof } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 import {
-  gebundeneHausKennung, signiere, verankereHaus, publiziereAnwesenheitsListe,
+  gebundeneHausKennung, verankereHaus, publiziereAnwesenheitsListe,
 } from './test-space-anchor.mjs';
 
 const TEST_DB = smokeDbPath('haus-tuer-existenz.db');
@@ -154,11 +154,10 @@ function versuch(roomId, { wer = null, signiert = true, frist = 6000 } = {}) {
     ws.on('open', async () => {
       if (wer) {
         const rahmen = { type: 'auth', deviceId: wer.id };
+        // 2955bs: der Nachweis ist an diese Leitung gebunden (auth_v 3) und
+        // wird darum erst hier, nach `open`, auf `ws` gebaut.
         if (signiert) {
-          const ts = Date.now().toString();
-          rahmen.timestamp = ts;
-          rahmen.publicKeyJwk = wer.jwk;
-          rahmen.signature = await signiere(wer.priv, wer.id + 'auth' + ts);
+          try { Object.assign(rahmen, await lineProof(ws, wer, 'auth')); } catch {}
         }
         try { ws.send(JSON.stringify(rahmen)); } catch {}
       } else {
@@ -167,6 +166,8 @@ function versuch(roomId, { wer = null, signiert = true, frist = 6000 } = {}) {
     });
     ws.on('message', (roh) => {
       let m; try { m = JSON.parse(roh.toString()); } catch { return; }
+      // 2955bs: die Nonce-Antwort des Nachweises gehört nicht in den Vergleich.
+      if (m.type === 'auth_challenge') return;
       if (m.type === 'auth_ok') {
         // Erst nach `auth_ok` beitreten — der Server prüft den Nachweis
         // asynchron, ein vorgezogenes `join` überholte ihn.

@@ -43,6 +43,7 @@ import { dirname, resolve } from 'path';
 import { connect as tcpConnect } from 'net';
 import { randomBytes, createHash } from 'crypto';
 import { WebSocket } from './websocket-client.js';
+import { lineProof } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -221,11 +222,11 @@ async function openStuckTarget(wsUrl, deviceId, identity) {
     + 'Sec-WebSocket-Version: 13\r\n\r\n',
   );
 
-  const ts = Date.now();
-  const signature = await signWithDaemonKey(identity.privateKey, `${deviceId}auth${ts}`);
-  const authFrame = maskedTextFrame(JSON.stringify({
-    type: 'auth', deviceId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp: ts,
-  }));
+  // 2955bs: the auth proof is bound to this line — first ask the server for
+  // the line's nonce (auth_challenge_request), then sign it (auth_v 3). The
+  // old `<id>auth<ts>` frame is refused.
+  const lineIdentity = { id: deviceId, jwk: identity.publicKeyJwk, priv: identity.privateKey };
+  const challengeFrame = maskedTextFrame(JSON.stringify({ type: 'auth_challenge_request' }));
 
   return new Promise((res, rej) => {
     let buf = Buffer.alloc(0);
@@ -253,13 +254,19 @@ async function openStuckTarget(wsUrl, deviceId, identity) {
         }
         upgraded = true;
         buf = buf.subarray(ende + 4);
-        socket.write(authFrame);
+        socket.write(challengeFrame);
       }
       const { texts, rest } = readServerFrames(buf);
       buf = rest;
       for (const text of texts) {
         let msg;
         try { msg = JSON.parse(text); } catch { continue; }
+        if (msg.type === 'auth_challenge' && typeof msg.nonce === 'string') {
+          lineProof(null, lineIdentity, 'auth', { nonce: msg.nonce })
+            .then((proof) => socket.write(maskedTextFrame(JSON.stringify({ type: 'auth', ...proof }))))
+            .catch((err) => { clearTimeout(frist); rej(err); });
+          continue;
+        }
         if (msg.type === 'auth_ok') {
           clearTimeout(frist);
           socket.off('data', onData);
@@ -276,9 +283,10 @@ async function openStuckTarget(wsUrl, deviceId, identity) {
 // Signierter authOwner-Handshake: ws offen halten + Session-Token einsammeln.
 async function signedUserAuthCapture(wsUrl, deviceId, identity) {
   const ws = await openWs(wsUrl);
-  const ts = Date.now();
-  const signature = await signWithDaemonKey(identity.privateKey, `${deviceId}auth${ts}`);
-  ws.send(JSON.stringify({ type: 'auth', deviceId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp: ts }));
+  // 2955bs: the proof is bound to THIS line (auth_v 3, nonce from the server)
+  // instead of the refused `<id>auth<ts>` signature.
+  const proof = await lineProof(ws, { id: deviceId, jwk: identity.publicKeyJwk, priv: identity.privateKey }, 'auth');
+  ws.send(JSON.stringify({ type: 'auth', ...proof }));
   const initial = await collectMessages(ws, 300);
   const authOk = initial.find((m) => m.type === 'auth_ok');
   return { ws, sessionToken: authOk?.session_token ?? null };

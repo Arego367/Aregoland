@@ -186,15 +186,43 @@ async function setupParticipant(
     const priv = await crypto.subtle.importKey(
       'jwk', privJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'],
     );
-    const authProvider = async () => {
+    // 2955bs: der alte `<id>auth<ts>`-Nachweis zählt nicht mehr. Der Nachweis
+    // ist an DIESE Leitung gebunden (auth_v 3): Nonce der Leitung erfragen
+    // (`auth_challenge_request`), die Identität signiert einen frischen
+    // Sitzungs-Schlüssel, der Sitzungs-Schlüssel signiert Nonce + Zweck.
+    const b64 = (buf: ArrayBuffer) => {
+      let bin = '';
+      for (const byte of new Uint8Array(buf)) bin += String.fromCharCode(byte);
+      return btoa(bin);
+    };
+    const askNonce = (ws: WebSocket) => new Promise<string>((res, rej) => {
+      const t = setTimeout(() => { ws.removeEventListener('message', on); rej(new Error('kein auth_challenge')); }, 5000);
+      function on(e: MessageEvent) {
+        let m: any; try { m = JSON.parse(String(e.data)); } catch { return; }
+        if (m?.type !== 'auth_challenge' || typeof m.nonce !== 'string') return;
+        clearTimeout(t); ws.removeEventListener('message', on); res(m.nonce);
+      }
+      ws.addEventListener('message', on);
+      ws.send(JSON.stringify({ type: 'auth_challenge_request' }));
+    });
+    const authProvider = async (ws: WebSocket) => {
+      const nonce = await askNonce(ws);
+      const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+      const full = await crypto.subtle.exportKey('jwk', pair.publicKey);
+      const sessionJwk = { kty: full.kty, crv: full.crv, x: full.x, y: full.y };
       const timestamp = String(Date.now());
       const sig = await crypto.subtle.sign(
         { name: 'ECDSA', hash: 'SHA-256' }, priv,
-        new TextEncoder().encode(deviceId + 'auth' + timestamp),
+        new TextEncoder().encode(`aregoland/ws-session/v1|${deviceId}|${sessionJwk.x}|${sessionJwk.y}|${timestamp}`),
       );
-      let bin = '';
-      for (const byte of new Uint8Array(sig)) bin += String.fromCharCode(byte);
-      return { signature: btoa(bin), timestamp, publicKeyJwk: pubJwk };
+      const binding = await crypto.subtle.sign(
+        { name: 'ECDSA', hash: 'SHA-256' }, pair.privateKey,
+        new TextEncoder().encode(`aregoland/ws-bind/v1|${deviceId}|${nonce}|auth|`),
+      );
+      return {
+        deviceId, publicKeyJwk: pubJwk, signature: b64(sig), timestamp,
+        auth_v: 3, session_jwk: sessionJwk, binding: b64(binding),
+      };
     };
 
     void mgr.join(spaceId, deviceId, 'audio', e2ee, authProvider);

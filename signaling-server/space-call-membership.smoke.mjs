@@ -25,7 +25,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
-import { online } from './test-child-identity.mjs';
+import { online, lineProof } from './test-child-identity.mjs';
 import { gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -124,12 +124,11 @@ async function joinCall(spaceId, identity, { signed = true } = {}) {
     });
     ws.on('error', () => {});
     ws.on('open', async () => {
-      const authMsg = { type: 'auth', deviceId: identity.deviceId };
+      let authMsg = { type: 'auth', deviceId: identity.deviceId };
       if (signed) {
-        const ts = Date.now();
-        authMsg.signature = await signCanonical(identity.privateKey, `${identity.deviceId}auth${ts}`);
-        authMsg.timestamp = ts;
-        authMsg.publicKeyJwk = identity.publicKeyJwk;
+        // 2955bs: Nachweis an genau diese Leitung gebunden (auth_v 3).
+        const proof = await lineProof(ws, { id: identity.deviceId, jwk: identity.publicKeyJwk, priv: identity.privateKey }, 'auth');
+        authMsg = { ...authMsg, ...proof };
       }
       ws.send(JSON.stringify(authMsg));
       setTimeout(done, 800);

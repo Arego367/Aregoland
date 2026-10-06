@@ -50,7 +50,7 @@
 import { unlinkSync, existsSync } from 'fs';
 import { webcrypto } from 'crypto';
 import { WebSocket } from './websocket-client.js';
-import { makeIdentity, online } from './test-child-identity.mjs';
+import { makeIdentity, online, lineProof } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 import {
@@ -156,11 +156,8 @@ async function leitung(wer) {
   ws.on('close', (code) => { l.closeCode = code; });
   await new Promise((r, j) => { ws.once('open', r); ws.once('error', j); });
   if (wer) {
-    const ts = Date.now().toString();
-    ws.send(JSON.stringify({
-      type: 'auth', deviceId: wer.id, publicKeyJwk: wer.jwk, timestamp: ts,
-      signature: await signiere(wer.priv, wer.id + 'auth' + ts),
-    }));
+    // 2955bs: Nachweis an diese Leitung gebunden (lineProof, auth_v 3).
+    ws.send(JSON.stringify({ type: 'auth', ...(await lineProof(ws, wer, 'auth')) }));
     await bis(() => l.eingang.some((m) => m.type === 'auth_ok'), `auth_ok für ${wer.id.slice(0, 12)}`);
   }
   return l;

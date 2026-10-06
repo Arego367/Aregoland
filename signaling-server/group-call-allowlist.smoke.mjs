@@ -28,6 +28,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
+import { lineProof } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -51,12 +52,6 @@ function assertEq(actual, expected, label) {
 }
 function assertTrue(cond, label) { if (!cond) throw new Error(label); }
 
-async function signCanonical(privateKey, data) {
-  const sig = await globalThis.crypto.subtle.sign(
-    { name: 'ECDSA', hash: 'SHA-256' }, privateKey, new TextEncoder().encode(data),
-  );
-  return Buffer.from(sig).toString('base64');
-}
 async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
@@ -99,12 +94,13 @@ async function joinGroupCall(callSpaceId, identity, { signed = true, allowedDevi
     });
     ws.on('error', () => {});
     ws.on('open', async () => {
-      const authMsg = { type: 'auth', deviceId: identity.deviceId };
+      let authMsg = { type: 'auth', deviceId: identity.deviceId };
       if (signed) {
-        const ts = Date.now();
-        authMsg.signature = await signCanonical(identity.privateKey, `${identity.deviceId}auth${ts}`);
-        authMsg.timestamp = ts;
-        authMsg.publicKeyJwk = identity.publicKeyJwk;
+        // 2955bs: Nachweis an diese Leitung gebunden (lineProof, auth_v 3).
+        const proof = await lineProof(ws, {
+          id: identity.deviceId, jwk: identity.publicKeyJwk, priv: identity.privateKey,
+        }, 'auth');
+        authMsg = { ...authMsg, ...proof };
       }
       ws.send(JSON.stringify(authMsg));
       setTimeout(done, 800);

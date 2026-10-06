@@ -25,7 +25,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
-import { online } from './test-child-identity.mjs';
+import { online, lineProof } from './test-child-identity.mjs';
 import { gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -119,11 +119,9 @@ function openCall(spaceId, identity) {
   });
   ws.on('error', () => {});
   ws.on('open', async () => {
-    const ts = Date.now();
-    ws.send(JSON.stringify({
-      type: 'auth', deviceId: identity.deviceId, timestamp: ts, publicKeyJwk: identity.publicKeyJwk,
-      signature: await signCanonical(identity.privateKey, `${identity.deviceId}auth${ts}`),
-    }));
+    // 2955bs: the proof is bound to this line (auth_v 3).
+    const proof = await lineProof(ws, { id: identity.deviceId, jwk: identity.publicKeyJwk, priv: identity.privateKey }, 'auth');
+    ws.send(JSON.stringify({ type: 'auth', ...proof }));
   });
   return {
     ws, log,

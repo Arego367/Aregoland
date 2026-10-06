@@ -36,6 +36,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import {
+  lineProof,
   makeIdentity,
   online,
   signDeviceConfirm,
@@ -121,12 +122,8 @@ async function joinCall(spaceId, identity) {
     });
     ws.on('error', () => {});
     ws.on('open', async () => {
-      const ts = Date.now();
-      ws.send(JSON.stringify({
-        type: 'auth', deviceId: identity.id,
-        signature: await signCanonical(identity.priv, `${identity.id}auth${ts}`),
-        timestamp: ts, publicKeyJwk: identity.jwk,
-      }));
+      // 2955bs: Nachweis an genau diese Leitung gebunden (auth_v 3).
+      ws.send(JSON.stringify({ type: 'auth', ...(await lineProof(ws, identity, 'auth')) }));
       setTimeout(done, 800);
     });
   });

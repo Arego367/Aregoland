@@ -125,7 +125,7 @@ function wsAnmeldung(ident) {
     const ws = new WebSocket(`ws://127.0.0.1:${TEST_PORT}/ws-signal`);
     const t = setTimeout(() => { try { ws.close(); } catch {} rej(new Error('ws timeout')); }, 5000);
     ws.on('open', async () => ws.send(JSON.stringify({
-      type: 'auth', deviceId: ident.id, publicKeyJwk: ident.jwk, ...(await signWsAuth(ident)),
+      type: 'auth', deviceId: ident.id, publicKeyJwk: ident.jwk, ...(await signWsAuth(ident, ws)),
     })));
     ws.on('message', (d) => {
       const m = JSON.parse(d.toString());

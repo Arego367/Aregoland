@@ -78,7 +78,7 @@ import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
-import { makeIdentity, signIdentityLink, signIdentityUnlink } from './test-child-identity.mjs';
+import { makeIdentity, signIdentityLink, signIdentityUnlink, lineProof } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('paar-raum-nachweis-smoke.db');
@@ -122,20 +122,14 @@ function assertTrue(cond, label) { if (!cond) throw new Error(label); }
 
 // ── Werkzeug ─────────────────────────────────────────────────────────────────
 
-const subtle = globalThis.crypto.subtle;
-
-/** Der Eigentums-Nachweis, wie ihn der Client an jeden `join` haengt. */
-async function joinProof(ident, { timestamp = Date.now().toString(), signer = ident } = {}) {
-  const sig = await subtle.sign(
-    { name: 'ECDSA', hash: 'SHA-256' }, signer.priv,
-    new TextEncoder().encode(ident.id + 'auth' + timestamp),
-  );
-  return {
-    deviceId: ident.id,
-    publicKeyJwk: signer.jwk,
-    signature: Buffer.from(sig).toString('base64'),
-    timestamp,
-  };
+/**
+ * Der Eigentums-Nachweis, wie ihn der Client an jeden `join` haengt. 2955bs:
+ * an die Leitung `l` gebunden (auth_v 3, Zweck `join`) — er wird auf DER
+ * Leitung gebaut, ueber die der `join` geht. `signer` unterschreibt fuer die
+ * Kennung von `ident` (Fall 8: fremder Schluessel, behauptete Kennung).
+ */
+async function joinProof(l, ident, { timestamp = Date.now().toString(), signer = ident } = {}) {
+  return lineProof(l.ws, { id: ident.id, jwk: signer.jwk, priv: signer.priv }, 'join', { timestamp });
 }
 
 /** Spiegelbild von `deriveRoomId` (src/app/auth/share.ts). */
@@ -261,7 +255,7 @@ try {
 
   await check('2 ein Fremder MIT eigenem Nachweis kommt nicht hinein', async () => {
     const l = await leitung(); offeneLeitungen.push(l);
-    const antwort = await beitreten(l, RAUM_AB, await joinProof(x));
+    const antwort = await beitreten(l, RAUM_AB, await joinProof(l, x));
     assertEq(antwort?.type, 'join_rejected', '2 abgewiesen');
     assertEq(antwort?.reason, 'not_a_member', '2 Grund: steht nicht im Namen');
   });
@@ -269,9 +263,9 @@ try {
   await check('3 die zwei echten Seiten finden sich', async () => {
     const lA = await leitung(); offeneLeitungen.push(lA);
     const lB = await leitung(); offeneLeitungen.push(lB);
-    const jA = await beitreten(lA, RAUM_AB, await joinProof(a));
+    const jA = await beitreten(lA, RAUM_AB, await joinProof(lA, a));
     assertEq(jA?.type, 'joined', '3 A ist drin');
-    const jB = await beitreten(lB, RAUM_AB, await joinProof(b));
+    const jB = await beitreten(lB, RAUM_AB, await joinProof(lB, b));
     assertEq(jB?.type, 'joined', '3 B ist drin');
     assertEq(jB?.peers, 2, '3 der Raum hat genau die zwei');
     lA.schliessen(); lB.schliessen();
@@ -282,12 +276,12 @@ try {
     // zwei echten. Vorher besetzte er den zweiten Platz und B bekam „Room full".
     const RAUM4 = paarRaum(a.id, b.id);
     const lX = await leitung(); offeneLeitungen.push(lX);
-    const abgewiesen = await beitreten(lX, RAUM4, await joinProof(x));
+    const abgewiesen = await beitreten(lX, RAUM4, await joinProof(lX, x));
     assertEq(abgewiesen?.type, 'join_rejected', '4 der Fremde kommt nicht hinein');
     const lA = await leitung(); offeneLeitungen.push(lA);
     const lB = await leitung(); offeneLeitungen.push(lB);
-    assertEq((await beitreten(lA, RAUM4, await joinProof(a)))?.type, 'joined', '4 A trotzdem drin');
-    const jB = await beitreten(lB, RAUM4, await joinProof(b));
+    assertEq((await beitreten(lA, RAUM4, await joinProof(lA, a)))?.type, 'joined', '4 A trotzdem drin');
+    const jB = await beitreten(lB, RAUM4, await joinProof(lB, b));
     assertEq(jB?.type, 'joined', '4 B trotzdem drin — der Platz war nie besetzt');
     assertEq(jB?.peers, 2, '4 und der Raum hat genau die zwei');
     lA.schliessen(); lB.schliessen();
@@ -296,11 +290,11 @@ try {
   await check('5 der Abgewiesene sieht das Signaling nicht', async () => {
     const RAUM5 = paarRaum(a.id, b.id);
     const lX = await leitung(); offeneLeitungen.push(lX);
-    await beitreten(lX, RAUM5, await joinProof(x));
+    await beitreten(lX, RAUM5, await joinProof(lX, x));
     const lA = await leitung(); offeneLeitungen.push(lA);
     const lB = await leitung(); offeneLeitungen.push(lB);
-    await beitreten(lA, RAUM5, await joinProof(a));
-    await beitreten(lB, RAUM5, await joinProof(b));
+    await beitreten(lA, RAUM5, await joinProof(lA, a));
+    await beitreten(lB, RAUM5, await joinProof(lB, b));
     lA.send({ type: 'signal', room: RAUM5, data: { sdp: 'TEST-OFFER-PROBE' } });
     // ANKER ZUERST: dass B den Rahmen bekommt. Ohne ihn waere „X sieht nichts"
     // auch dann wahr, wenn ueberhaupt nichts geflossen ist — ein Nichts, das wie
@@ -337,7 +331,7 @@ try {
     // abgewiesen wird, bekommt gar kein `joined` — und die Ablehnung traegt
     // keine Zahl.
     const lX = await leitung(); offeneLeitungen.push(lX);
-    const antwort = await beitreten(lX, RAUM_AB, await joinProof(x));
+    const antwort = await beitreten(lX, RAUM_AB, await joinProof(lX, x));
     assertEq(antwort?.type, 'join_rejected', '6 abgewiesen');
     assertEq(antwort?.peers, undefined, '6 die Absage nennt keine Anwesenden');
     assertEq(lX.rahmen.some((m) => m.type === 'joined'), false, '6 gar kein joined');
@@ -345,7 +339,7 @@ try {
 
   await check('7 ein abgelaufener Nachweis traegt nicht', async () => {
     const l = await leitung(); offeneLeitungen.push(l);
-    const alt = await joinProof(a, { timestamp: String(Date.now() - 6 * 60 * 1000) });
+    const alt = await joinProof(l, a, { timestamp: String(Date.now() - 6 * 60 * 1000) });
     const antwort = await beitreten(l, RAUM_AB, alt);
     assertEq(antwort?.type, 'join_rejected', '7 abgewiesen');
     assertEq(antwort?.reason, 'proof_required', '7 als fehlender Nachweis, nicht als Fremder');
@@ -355,7 +349,7 @@ try {
     // S17 in seiner schaerfsten Form: X unterschreibt sauber, nennt sich aber A.
     // Die Kennung IST der Fingerabdruck des Schluessels — das faellt auf.
     const l = await leitung(); offeneLeitungen.push(l);
-    const gefaelscht = await joinProof(a, { signer: x });
+    const gefaelscht = await joinProof(l, a, { signer: x });
     const antwort = await beitreten(l, RAUM_AB, gefaelscht);
     assertEq(antwort?.type, 'join_rejected', '8 abgewiesen');
     assertEq(antwort?.reason, 'proof_required', '8 der Nachweis zaehlt nicht');
@@ -366,7 +360,7 @@ try {
     // darf derselbe Nachweis die uebrigen tragen; sonst kostete jeder Raum bei
     // einem Schluessel mit Antippen ein eigenes Antippen.
     const l = await leitung(); offeneLeitungen.push(l);
-    assertEq((await beitreten(l, RAUM_AB, await joinProof(a)))?.type, 'joined', '9 erster Raum mit Nachweis');
+    assertEq((await beitreten(l, RAUM_AB, await joinProof(l, a)))?.type, 'joined', '9 erster Raum mit Nachweis');
     assertEq((await beitreten(l, RAUM_AC))?.type, 'joined', '9 zweiter Raum ohne — dieselbe Leitung');
     // Und die Gegenprobe, ohne die der Merker ein Schluepfloch waere: dieselbe
     // Leitung kommt damit NICHT in einen Raum, in dem A nicht vorkommt.
@@ -415,7 +409,7 @@ try {
     // Ein blosser Eigentums-Nachweis traegt hier nicht — der Raumname sagt dem
     // Server nichts, also fragt er nach der Zugehoerigkeit.
     const l = await leitung(); offeneLeitungen.push(l);
-    const antwort = await beitreten(l, DSRTC, await joinProof(ohneKonto));
+    const antwort = await beitreten(l, DSRTC, await joinProof(l, ohneKonto));
     assertEq(antwort?.type, 'join_rejected', '13 abgewiesen');
     assertEq(antwort?.reason, 'not_a_member', '13 Grund: kein Konto, keine Geschwister');
   });
@@ -423,8 +417,8 @@ try {
   await check('14 zwei Geraete DESSELBEN Kontos treffen sich', async () => {
     const l1 = await leitung(); offeneLeitungen.push(l1);
     const l2 = await leitung(); offeneLeitungen.push(l2);
-    assertEq((await beitreten(l1, DSRTC, await joinProof(g1)))?.type, 'joined', '14 g1 drin');
-    const j2 = await beitreten(l2, DSRTC, await joinProof(g2));
+    assertEq((await beitreten(l1, DSRTC, await joinProof(l1, g1)))?.type, 'joined', '14 g1 drin');
+    const j2 = await beitreten(l2, DSRTC, await joinProof(l2, g2));
     assertEq(j2?.type, 'joined', '14 g2 drin');
     assertEq(j2?.peers, 2, '14 beide im Raum');
     l1.schliessen(); l2.schliessen();
@@ -432,9 +426,9 @@ try {
 
   await check('15 ein Geraet eines FREMDEN Kontos kommt nicht dazu', async () => {
     const l1 = await leitung(); offeneLeitungen.push(l1);
-    assertEq((await beitreten(l1, DSRTC, await joinProof(g1)))?.type, 'joined', '15 ANKER: g1 sitzt drin');
+    assertEq((await beitreten(l1, DSRTC, await joinProof(l1, g1)))?.type, 'joined', '15 ANKER: g1 sitzt drin');
     const lf = await leitung(); offeneLeitungen.push(lf);
-    const antwort = await beitreten(lf, DSRTC, await joinProof(gFremd));
+    const antwort = await beitreten(lf, DSRTC, await joinProof(lf, gFremd));
     assertEq(antwort?.type, 'join_rejected', '15 abgewiesen');
     assertEq(antwort?.reason, 'not_a_member', '15 Grund: anderes Konto');
     l1.schliessen();
@@ -442,11 +436,11 @@ try {
 
   await check('16 dasselbe fuer nbrtc (Nest-Byte-Transport)', async () => {
     const l1 = await leitung(); offeneLeitungen.push(l1);
-    assertEq((await beitreten(l1, NBRTC, await joinProof(g1)))?.type, 'joined', '16 ANKER: g1 sitzt drin');
+    assertEq((await beitreten(l1, NBRTC, await joinProof(l1, g1)))?.type, 'joined', '16 ANKER: g1 sitzt drin');
     const lf = await leitung(); offeneLeitungen.push(lf);
-    assertEq((await beitreten(lf, NBRTC, await joinProof(gFremd)))?.type, 'join_rejected', '16 Fremder abgewiesen');
+    assertEq((await beitreten(lf, NBRTC, await joinProof(lf, gFremd)))?.type, 'join_rejected', '16 Fremder abgewiesen');
     const l2 = await leitung(); offeneLeitungen.push(l2);
-    assertEq((await beitreten(l2, NBRTC, await joinProof(g2)))?.type, 'joined', '16 Geschwister kommt durch');
+    assertEq((await beitreten(l2, NBRTC, await joinProof(l2, g2)))?.type, 'joined', '16 Geschwister kommt durch');
     l1.schliessen(); l2.schliessen();
   });
 
@@ -460,14 +454,14 @@ try {
     // waere „es kommt nicht hinein" auch dann wahr, wenn der Nachweis aus einem
     // ganz anderen Grund nicht traegt.
     const vorher = await leitung(); offeneLeitungen.push(vorher);
-    assertEq((await beitreten(vorher, DSRTC, await joinProof(gRaus)))?.type, 'joined', '17 ANKER: als Mitglied kommt es hinein');
+    assertEq((await beitreten(vorher, DSRTC, await joinProof(vorher, gRaus)))?.type, 'joined', '17 ANKER: als Mitglied kommt es hinein');
     vorher.schliessen();
 
     const weg = await post('/identity/unlink', await signIdentityUnlink(g1, EUDI, gRaus.id));
     assertEq(weg.status, 200, '17 aus dem Konto entfernt');
 
     const nachher = await leitung(); offeneLeitungen.push(nachher);
-    const antwort = await beitreten(nachher, DSRTC, await joinProof(gRaus));
+    const antwort = await beitreten(nachher, DSRTC, await joinProof(nachher, gRaus));
     assertEq(antwort?.type, 'join_rejected', '17 danach abgewiesen');
     assertEq(antwort?.reason, 'not_a_member', '17 Grund: gehoert nicht mehr dazu');
   });
@@ -477,11 +471,11 @@ try {
     // Der Entfernte zuerst, dann die zwei echten Geraete.
     const RAUM18 = 'dsrtc:1378paarhashplatzhalterCCCC';
     const lRaus = await leitung(); offeneLeitungen.push(lRaus);
-    assertEq((await beitreten(lRaus, RAUM18, await joinProof(gRaus)))?.type, 'join_rejected', '18 der Entfernte kommt nicht hinein');
+    assertEq((await beitreten(lRaus, RAUM18, await joinProof(lRaus, gRaus)))?.type, 'join_rejected', '18 der Entfernte kommt nicht hinein');
     const l1 = await leitung(); offeneLeitungen.push(l1);
     const l2 = await leitung(); offeneLeitungen.push(l2);
-    assertEq((await beitreten(l1, RAUM18, await joinProof(g1)))?.type, 'joined', '18 g1 trotzdem drin');
-    const j2 = await beitreten(l2, RAUM18, await joinProof(g2));
+    assertEq((await beitreten(l1, RAUM18, await joinProof(l1, g1)))?.type, 'joined', '18 g1 trotzdem drin');
+    const j2 = await beitreten(l2, RAUM18, await joinProof(l2, g2));
     assertEq(j2?.type, 'joined', '18 g2 trotzdem drin — der Platz war nie besetzt');
     assertEq(j2?.peers, 2, '18 und der Raum hat genau die zwei');
     l1.schliessen(); l2.schliessen();

@@ -77,7 +77,8 @@ class Line {
     this.ws = new WebSocket(WS_URL);
     await new Promise((r, j) => { this.ws.once('open', r); this.ws.once('error', j); });
     this.ws.on('message', (m) => this.frames.push(m.toString()));
-    const proof = this.proven ? await signWsAuth(this.ident) : {};
+    // 2955bs: the proof is bound to this line and to the frame key it carries.
+    const proof = this.proven ? await signWsAuth(this.ident, this.ws, { frameKey: this.key ?? '' }) : {};
     this.ws.send(JSON.stringify({
       type: 'auth', deviceId: this.ident.id, publicKeyJwk: this.ident.jwk,
       ...proof, ...(this.key ? { frame_key: this.key } : {}),

@@ -64,7 +64,7 @@ import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
 import { WebSocket } from './websocket-client.js';
 import {
-  makeIdentity, signIdentityLink, signIdentityUnlink, signChildLink,
+  makeIdentity, signIdentityLink, signIdentityUnlink, signChildLink, lineProof,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -158,11 +158,9 @@ async function anmelden(identity, felder = {}, { signiert = true } = {}) {
   ws.on('message', (m) => { try { eingang.push(JSON.parse(m.toString())); } catch {} });
   await new Promise((res, rej) => { ws.once('open', res); ws.once('error', rej); });
   const rahmen = { type: 'auth', deviceId: identity.id, publicKeyJwk: identity.jwk, hideOnlineStatus: true, watchIds: [], ...felder };
-  if (signiert) {
-    const ts = Date.now().toString();
-    rahmen.signature = await sign(identity.priv, identity.id + 'auth' + ts);
-    rahmen.timestamp = ts;
-  }
+  // 2955bs: der Nachweis ist an DIESE Leitung gebunden (auth_v 3) — gebaut
+  // erst nach `open`, auf `ws`.
+  if (signiert) Object.assign(rahmen, await lineProof(ws, identity, 'auth'));
   ws.send(JSON.stringify(rahmen));
   const deadline = Date.now() + 5000;
   let authOk = null;

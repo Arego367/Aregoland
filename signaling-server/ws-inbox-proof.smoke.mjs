@@ -121,7 +121,8 @@ async function connect(deviceId, { identity = null, hideOnlineStatus = true, wat
     let m; try { m = JSON.parse(raw.toString()); } catch { return; }
     frames.push(m);
   });
-  const proof = identity ? { publicKeyJwk: identity.jwk, ...(await signWsAuth(identity)) } : {};
+  // 2955bs: der Nachweis ist an DIESE Leitung gebunden (auth_v 3, Nonce vom Server).
+  const proof = identity ? await signWsAuth(identity, ws) : {};
   const authOk = await new Promise((resolve) => {
     const timer = setTimeout(() => resolve(null), 2000);
     const onMsg = (raw) => {

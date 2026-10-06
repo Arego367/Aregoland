@@ -122,7 +122,8 @@ async function whoami(id, signer) {
 async function loginClaiming(deviceId, fsk, owner = null) {
   const ws = new WebSocket(WS_URL);
   await new Promise((r, j) => { ws.once('open', r); ws.once('error', j); });
-  const proof = owner ? { ...(await signWsAuth(owner)), publicKeyJwk: owner.jwk } : {};
+  // 2955bs: Nachweis an diese Leitung gebunden (signWsAuth braucht die ws).
+  const proof = owner ? await signWsAuth(owner, ws) : {};
   ws.send(JSON.stringify({ type: 'auth', deviceId, fsk_stufe: fsk, ...proof }));
   await new Promise((r) => setTimeout(r, 250));
   return ws;

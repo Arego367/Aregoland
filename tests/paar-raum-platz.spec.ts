@@ -279,15 +279,18 @@ test.describe('1902d: Platz im Paar-Raum', () => {
 
     // Mallory behauptet Bens Kennung — mit ihrem eigenen Schlüssel.
     const antwort = await mallory.page.evaluate(async ({ wsBase, room, benId }) => {
-      const { getOwnershipProof } = await import('/src/app/auth/ownership-proof.ts');
+      // 2955bs: Mallory's real, line-bound proof — under her own key, claiming Ben.
+      const { getLineProof } = await import('/src/app/auth/ownership-proof.ts');
       const { loadIdentity } = await import('/src/app/auth/identity.ts');
-      const proof: any = await getOwnershipProof(loadIdentity());
       return await new Promise<any>((resolve) => {
         const ws = new WebSocket(`${wsBase}/ws-signal`);
-        ws.onopen = () => ws.send(JSON.stringify({
-          type: 'join', roomId: room, mux: true, selfId: 'x',
-          deviceId: benId, publicKeyJwk: proof.publicKeyJwk, signature: proof.signature, timestamp: proof.timestamp,
-        }));
+        ws.onopen = async () => {
+          const proof: any = await getLineProof(ws, loadIdentity(), 'join');
+          ws.send(JSON.stringify({
+            type: 'join', roomId: room, mux: true, selfId: 'x',
+            ...proof, deviceId: benId,
+          }));
+        };
         // The answer to THIS join — and a bound that waits for it under gate
         // load instead of a fixed 5 s (1902az: red once with 4 workers).
         ws.onmessage = (e) => {

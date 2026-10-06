@@ -12227,15 +12227,10 @@ async function provenJoinDeviceId(ws, msg) {
   if (!msg.publicKeyJwk) return null;
   const lauf = (async () => {
     try {
-      if (msg.auth_v === 3) {
-        // 2955bq: bound to this line (session key over the line's nonce, purpose 'join').
-        if (!await verifyLineSessionProof(ws, msg, claimed, 'join', '')) return null;
-      } else {
-        const derived = await deriveDeviceIdFromJwk(msg.publicKeyJwk);
-        if (!deviceIdSelfCertifies(derived, claimed)) return null;
-        if (!await verifyEcdsaSignatureWithJwk(msg.publicKeyJwk, sig, claimed + 'auth' + ts)) return null;
-        noteLegacyWsAuth();
-      }
+      // 2955: only the line-bound session proof (purpose 'join'); the old
+      // `<id>auth<ts>`, replayable on any line, is refused since 2955bs.
+      if (msg.auth_v !== 3) return null;
+      if (!await verifyLineSessionProof(ws, msg, claimed, 'join', '')) return null;
     } catch {
       return null;
     }
@@ -31157,19 +31152,6 @@ function takeWsFrameToken(ws) {
   return true;
 }
 
-// 2955 (D): the legacy `auth` proof (not bound to the line) is still accepted
-// for older app versions, touch keys and the lines that do not ask for a nonce
-// yet — counted, and logged once a minute at most, so it shows when it can go.
-let legacyWsAuthCount = 0;
-let legacyWsAuthLoggedAt = 0;
-function noteLegacyWsAuth() {
-  legacyWsAuthCount++;
-  const now = Date.now();
-  if (now - legacyWsAuthLoggedAt < 60_000) return;
-  legacyWsAuthLoggedAt = now;
-  console.log(`[ws] legacy auth proof (not bound to the line) accepted: ${legacyWsAuthCount} since start`);
-}
-
 wss.on('connection', (ws, req) => {
   // ── Aufgabe 1263c: Heartbeat-State — gilt für alle WS-Pfade ────────────────
   // `isAlive` wird im 30-s-Tick (siehe oben bei `WebSocketServer`-Init) auf
@@ -32378,23 +32360,17 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
-    // ── 2955 (D): the challenge for a connection-bound `auth` ────────────────
-    // The legacy proof (`<id>auth<ts>`) is not bound to this line: whoever saw
-    // it could replay it on a line of his own within the 5 minutes, and the
-    // `frame_key` beside it was unsigned. A client asks for a nonce, signs
-    // `aregoland/ws-auth/v2|<id>|<ts>|<nonce>|<frame_key>` and sends `auth_v: 2`.
-    // Asked for rather than pushed at connect (design of 2943): an unsolicited
-    // first frame would reach lines that never expect it (older mux clients
-    // route an unknown frame to their room, nodes and helpers read the first
-    // answer). A fresh nonce per request; the `auth` that checks it uses it up.
-    // 2955bq: the same nonce also stands as the line's nonce for the session
-    // proof (`auth_v: 3`, see verifyLineSessionProof) — that one is NOT used
-    // up, because the mux sends a whole wave of joins on one line under it;
-    // a fresh request replaces it.
+    // ── 2955: the nonce for the line-bound proof ─────────────────────────────
+    // An `auth` or proving `join` counts only with the session proof bound to
+    // THIS line (`auth_v: 3`, see verifyLineSessionProof): a client asks for a
+    // nonce here and its session key signs it. Asked for rather than pushed at
+    // connect (design of 2943): an unsolicited first frame would reach lines
+    // that never expect it (nodes and helpers read the first answer). Not used
+    // up — the mux sends a whole wave of joins on one line under it; a fresh
+    // request replaces it.
     if (msg.type === 'auth_challenge_request') {
-      ws._authNonce = nodeRandomBytes(18).toString('base64url');
-      ws._lineNonce = ws._authNonce;
-      try { ws.send(JSON.stringify({ type: 'auth_challenge', nonce: ws._authNonce })); } catch {}
+      ws._lineNonce = nodeRandomBytes(18).toString('base64url');
+      try { ws.send(JSON.stringify({ type: 'auth_challenge', nonce: ws._lineNonce })); } catch {}
       return;
     }
 
@@ -32464,39 +32440,14 @@ wss.on('connection', (ws, req) => {
       // und die LESE-Seite (287, sensible Felder im auth_ok, weiter unten).
       let authOwner = false;
       {
-        const sig = typeof msg.signature === 'string' ? msg.signature : null;
-        const ts = msg.timestamp != null ? String(msg.timestamp) : null;
-        const tsNum = ts != null ? Number(ts) : NaN;
-        // 2955 (D): v2 is bound to this line's nonce and covers the frame key;
-        // the nonce is used up by this check, whatever its outcome.
-        const authV2 = msg.auth_v === 2;
-        const authV3 = msg.auth_v === 3;
-        const nonce = authV2 ? ws._authNonce : null;
-        if (authV2) ws._authNonce = null;
+        // 2955: only the session proof bound to this line (identity → session
+        // key → this line's nonce + frame key). The old `<id>auth<ts>` and the
+        // interim v2 (identity over the nonce) are refused since 2955bs — the
+        // line then stays unproven (`auth_ok.proven: false`).
         const frameKeyField = typeof msg.frame_key === 'string' ? msg.frame_key : '';
-        if (authV3) {
-          // 2955bq: identity → session key → this line's nonce + frame key.
+        if (msg.auth_v === 3) {
           authOwner = await verifyLineSessionProof(ws, msg, deviceId, 'auth', frameKeyField);
-        } else if (sig && ts && Number.isFinite(tsNum) && Math.abs(Date.now() - tsNum) <= 5 * 60 * 1000
-          && (!authV2 || nonce)) {
-          const dataToVerify = authV2
-            ? `aregoland/ws-auth/v2|${deviceId}|${ts}|${nonce}|${frameKeyField}`
-            : deviceId + 'auth' + ts;
-          // 374: Beim Connect liegt noch kein Live-Schlüssel vor — der Eigentümer-
-          // Nachweis läuft selbst-zertifizierend über den mitgelieferten Public-Key
-          // (Fingerabdruck == ID, 96 Bit) + gültige Signatur. Der Schlüssel wird
-          // danach (authOwner) im Arbeitsspeicher an die Verbindung gebunden.
-          if (msg.publicKeyJwk) {
-            try {
-              const derived = await deriveDeviceIdFromJwk(msg.publicKeyJwk);
-              if (deviceIdSelfCertifies(derived, deviceId)
-                && await verifyEcdsaSignatureWithJwk(msg.publicKeyJwk, sig, dataToVerify)) {
-                authOwner = true;
-              }
-            } catch {}
-          }
         }
-        if (authOwner && !authV2 && !authV3) noteLegacyWsAuth();
       }
       // 2912v: the line may have closed during the check above — its close
       // handler has run already, and nothing would remove what is written below.

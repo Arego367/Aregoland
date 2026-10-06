@@ -20,7 +20,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
-import { online } from './test-child-identity.mjs';
+import { online, lineProof } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { verankereHaus, gebundeneHausKennung, publiziereAnwesenheitsListe } from './test-space-anchor.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -199,9 +199,10 @@ function openWs() { return new Promise((r, j) => {
 // /space-sync aus, ohne pro Aufruf zu signieren.
 async function signedUserAuthCapture(deviceId, identity) {
   const ws = await openWs();
-  const ts = Date.now();
-  const signature = await signWithDaemonKey(identity.privateKey, `${deviceId}auth${ts}`);
-  ws.send(JSON.stringify({ type: 'auth', deviceId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp: ts }));
+  // 2955bs: the proof is bound to THIS line (auth_v 3, nonce from the server)
+  // instead of the refused `<id>auth<ts>` signature.
+  const proof = await lineProof(ws, { id: deviceId, jwk: identity.publicKeyJwk, priv: identity.privateKey }, 'auth');
+  ws.send(JSON.stringify({ type: 'auth', ...proof }));
   const initial = await collectMessages(ws, 300);
   const authOk = initial.find((m) => m.type === 'auth_ok');
   return { ws, sessionToken: authOk?.session_token ?? null };

@@ -54,7 +54,7 @@ import { tmpdir } from 'os';
 import { fileURLToPath } from 'url';
 import { dirname, resolve, join } from 'path';
 import { WebSocket } from './websocket-client.js';
-import { makeIdentity, signWsAuth, signIdentityLink } from './test-child-identity.mjs';
+import { makeIdentity, signWsAuth, signIdentityLink, askLineNonce } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 import { loadOrCreateIdentity } from '../daemon/identity.js';
@@ -148,7 +148,9 @@ async function open() {
  */
 async function anmelden(deviceId, { identity = null, eigeneInbox = false } = {}) {
   const c = await open();
-  const proof = identity ? { publicKeyJwk: identity.jwk, ...(await signWsAuth(identity)) } : {};
+  // 2955bs: der Nachweis ist an DIESE Leitung gebunden (auth_v 3) — die
+  // Nonce-Frage läuft vor `auth`, die App-Reihenfolge `auth` + `join` bleibt.
+  const proof = identity ? await signWsAuth(identity, c.ws) : {};
   c.ws.send(JSON.stringify({ type: 'auth', deviceId, hideOnlineStatus: true, watchIds: [], ...proof }));
   if (eigeneInbox) c.ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${deviceId}` }));
   c.authOk = await c.waitFor((m) => m.type === 'auth_ok');
@@ -268,11 +270,14 @@ try {
   nestDir = mkdtempSync(join(tmpdir(), 'nest-1315-'));
   const nest = await loadOrCreateIdentity(nestDir);
   const nestId = await deriveNestDeviceId(nest.publicKeyJwk);
+  // 2955bs: der Nachweis im `join` ist an die Nonce DIESER Leitung gebunden —
+  // erst die Leitung, dann der Rahmen.
+  const nestLeitung = await open();
   const nestJoin = await buildInboxListenJoin({
     deviceId: nestId, publicKeyJwk: nest.publicKeyJwk, privateKeyJwk: nest.privateKeyJwk,
+    nonce: await askLineNonce(nestLeitung.ws),
   });
   assertEq(nestJoin.roomId, `inbox:${nestId}`, 'Vorbedingung: der Daemon-Rahmen nennt seinen eigenen Inbox-Raum');
-  const nestLeitung = await open();
   nestLeitung.ws.send(JSON.stringify(nestJoin));
   assertTrue(await nestLeitung.waitFor((m) => m.type === 'joined' && m.room === nestJoin.roomId),
     'Vorbedingung: der Nest sitzt in seinem Inbox-Raum');
@@ -287,13 +292,17 @@ try {
   try {
     const fremdNest = await loadOrCreateIdentity(fremdNestDir);
     const fremdNestId = await deriveNestDeviceId(fremdNest.publicKeyJwk);
+    // 2955bs: der eigene Nachweis ist an die Nonce der Leitung gebunden, über
+    // die er geht — darum zuerst die Leitung, dann der Rahmen.
+    const fremdLeitung = await open();
     const eigenerRahmen = await buildInboxListenJoin({
       deviceId: fremdNestId, publicKeyJwk: fremdNest.publicKeyJwk, privateKeyJwk: fremdNest.privateKeyJwk,
+      nonce: await askLineNonce(fremdLeitung.ws),
     });
-    const fremdLeitung = await open();
     assertTrue(await beitreten(fremdLeitung, `inbox:${opfer.id}`, {
       deviceId: eigenerRahmen.deviceId, publicKeyJwk: eigenerRahmen.publicKeyJwk,
       signature: eigenerRahmen.signature, timestamp: eigenerRahmen.timestamp,
+      auth_v: eigenerRahmen.auth_v, session_jwk: eigenerRahmen.session_jwk, binding: eigenerRahmen.binding,
     }), 'Vorbedingung: mit eigenem Nachweis in inbox:<opfer> beigetreten');
     // Anker VOR dem Abwesenheits-Halt: der Nachweis dieser Leitung steht. Sie
     // sitzt dafür auch in ihrem EIGENEN Inbox-Raum und bekommt dort etwas
@@ -314,11 +323,13 @@ try {
 
   // ── 10: ein ungültiger Nachweis wird ausgesprochen ────────────────────────
   console.log('--- Abgelaufener join-Nachweis ---');
+  // 2955bs: richtig an die Leitung gebunden — ungültig ist NUR der Stempel.
+  const altLeitung = await open();
   const alt = await buildInboxListenJoin({
     deviceId: nestId, publicKeyJwk: nest.publicKeyJwk, privateKeyJwk: nest.privateKeyJwk,
+    nonce: await askLineNonce(altLeitung.ws),
     now: Date.now() - 10 * 60 * 1000,
   });
-  const altLeitung = await open();
   altLeitung.ws.send(JSON.stringify(alt));
   const abgelehnt = await altLeitung.waitFor((m) => m.type === 'inbox_listen_refused');
   assertTrue(abgelehnt && abgelehnt.room === alt.roomId, 'Halt 10a: abgelaufener Nachweis → inbox_listen_refused mit Raum');

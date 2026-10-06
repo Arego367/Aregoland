@@ -46,7 +46,7 @@ import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
-import { makeIdentity, online } from './test-child-identity.mjs';
+import { makeIdentity, online, lineProof } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('paar-raum-abweisung-smoke.db');
@@ -81,19 +81,12 @@ function assertTrue(cond, label) { if (!cond) throw new Error(label); }
 /** Spiegelbild von `deriveRoomId` (src/app/auth/share.ts). */
 function paarRaum(idA, idB) { return [idA, idB].sort().join(':'); }
 
-/** Der Eigentums-Nachweis, wie ihn der Client an jeden `join` haengt. */
-async function joinProof(ident) {
-  const timestamp = Date.now().toString();
-  const sig = await subtle.sign(
-    { name: 'ECDSA', hash: 'SHA-256' }, ident.priv,
-    new TextEncoder().encode(ident.id + 'auth' + timestamp),
-  );
-  return {
-    deviceId: ident.id,
-    publicKeyJwk: ident.jwk,
-    signature: Buffer.from(sig).toString('base64'),
-    timestamp,
-  };
+/**
+ * Der Eigentums-Nachweis, wie ihn der Client an jeden `join` haengt. 2955bs:
+ * an DIESE Leitung gebunden (auth_v 3, Zweck `join`) — er braucht die Leitung.
+ */
+async function joinProof(ident, ws) {
+  return lineProof(ws, ident, 'join');
 }
 
 async function leitung() {
@@ -102,6 +95,7 @@ async function leitung() {
   const rahmen = [];
   ws.on('message', (m) => { try { rahmen.push(JSON.parse(m.toString())); } catch {} });
   return {
+    ws,
     rahmen,
     send(obj) { try { ws.send(JSON.stringify(obj)); } catch {} },
     async warte(pruef, ms = 1500, ab = 0) {
@@ -126,7 +120,7 @@ async function beitretenMit(ident, roomId) {
   const l = await leitung();
   offeneLeitungen.push(l);
   const ab = l.rahmen.length;
-  l.send({ type: 'join', roomId, mux: true, ...(await joinProof(ident)) });
+  l.send({ type: 'join', roomId, mux: true, ...(await joinProof(ident, l.ws)) });
   const antwort = await l.warte(
     (m) => (m.type === 'joined' || m.type === 'join_rejected') && m.room === roomId, 1500, ab,
   );
