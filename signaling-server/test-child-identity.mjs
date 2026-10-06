@@ -259,55 +259,6 @@ export async function signWsAuth(identity) {
   return { signature: Buffer.from(sig).toString('base64'), timestamp: ts };
 }
 
-// Aufgabe 282: Liefert den fertigen Body für POST /directory mit gültiger
-// Inhaber-Signatur. Spiegelbild von signDirectoryRegistration im Client
-// (src/app/auth/identity.ts): Signatur über `<id>directory<ts>`.
-export async function signDirectory(identity, extra = {}) {
-  const timestamp = new Date().toISOString();
-  const data = identity.id + 'directory' + timestamp;
-  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
-  return {
-    deviceId: identity.id,
-    publicKeyJwk: identity.jwk,
-    signature: Buffer.from(sig).toString('base64'),
-    timestamp,
-    ...extra,
-  };
-}
-
-// Aufgabe 366l: Liefert den fertigen Body für DELETE /directory mit gültiger
-// Inhaber-Signatur. Spiegelbild von signDirectoryRemoval im Client
-// (src/app/auth/identity.ts): Signatur über `<id>directory-delete<ts>`.
-export async function signDirectoryRemoval(identity, extra = {}) {
-  const timestamp = new Date().toISOString();
-  const data = identity.id + 'directory-delete' + timestamp;
-  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
-  return {
-    deviceId: identity.id,
-    publicKeyJwk: identity.jwk,
-    signature: Buffer.from(sig).toString('base64'),
-    timestamp,
-    ...extra,
-  };
-}
-
-// Aufgabe 344d: signiert eine GET /directory-Personensuche als Inhaber der ID
-// und liefert den Query-String (?q=&id=&sig=&ts=&pubkey=). Spiegelbild von
-// buildDirectorySearchUrl im Client: Signatur über `<id>directory-search<ts>`.
-export async function signDirectorySearchQuery(identity, query) {
-  const ts = Date.now().toString();
-  const data = identity.id + 'directory-search' + ts;
-  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
-  const params = new URLSearchParams({
-    q: query,
-    id: identity.id,
-    sig: Buffer.from(sig).toString('base64'),
-    ts,
-    pubkey: JSON.stringify(identity.jwk),
-  });
-  return `?${params.toString()}`;
-}
-
 // Aufgabe 876: Liefert den fertigen Body für POST /child-settings/account-anchor
 // mit gültiger Verwalter-Signatur. Spiegelbild von fetchChildAccountAnchor im
 // Client (src/app/lib/child-account-anchor.ts): Signatur über

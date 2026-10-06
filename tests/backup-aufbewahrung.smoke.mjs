@@ -421,7 +421,7 @@ NODE_PATH=${JSON.stringify(path.join(root, "signaling-server/node_modules"))} ex
   const legeDb = (extra = "") => {
     for (const n of ["", "-wal", "-shm"]) rmSync(db + n, { force: true });
     const d = new Database(db);
-    d.exec(`CREATE TABLE konten(id TEXT); INSERT INTO konten VALUES ('a'); CREATE TABLE user_directory(x TEXT); INSERT INTO user_directory VALUES ('weg'); ${extra}`);
+    d.exec(`CREATE TABLE konten(id TEXT); INSERT INTO konten VALUES ('a'); CREATE TABLE invite_registry(x TEXT); INSERT INTO invite_registry VALUES ('weg'); ${extra}`);
     d.close();
   };
 
@@ -439,7 +439,7 @@ NODE_PATH=${JSON.stringify(path.join(root, "signaling-server/node_modules"))} ex
       path.join(eingang, cmsDatei), path.join(z, "key.pem"), auspack]);
     const p = path.join(auspack, "spaces.db");
     const gut = existsSync(p) && (() => { const d = new Database(p, { readonly: true });
-      try { return d.prepare("SELECT count(*) FROM konten").pluck().get() === 1 && d.prepare("SELECT count(*) FROM user_directory").pluck().get() === 0; } finally { d.close(); } })();
+      try { return d.prepare("SELECT count(*) FROM konten").pluck().get() === 1 && d.prepare("SELECT count(*) FROM invite_registry").pluck().get() === 0; } finally { d.close(); } })();
     ok(gut, "gesunde Nacht: entschlüsselt liegt spaces.db im Paket, mit ihren Konten und ohne die flüchtigen Zeilen");
     rmSync(auspack, { recursive: true, force: true });
   }
@@ -466,7 +466,7 @@ NODE_PATH=${JSON.stringify(path.join(root, "signaling-server/node_modules"))} ex
 
   // c2) an emptying that fails is no longer swallowed (2728h): until then every
   // DELETE ran under `2>/dev/null` and only the VACUUM was seen
-  neu(); legeDb("CREATE TRIGGER halt BEFORE DELETE ON user_directory BEGIN SELECT RAISE(ABORT, 'leeren verweigert'); END;");
+  neu(); legeDb("CREATE TRIGGER halt BEFORE DELETE ON invite_registry BEGIN SELECT RAISE(ABORT, 'leeren verweigert'); END;");
   const c2 = lauf("backup-secrets.sh", "sichern");
   ok(c2.rc !== 0 && /FEHLER Leeren: leeren verweigert/.test(c2.text) && /Kopie verworfen, sie trüge gelöschte Daten weiter/.test(c2.text),
     `Leeren scheitert: sqlites eigene Meldung steht im Log, Kopie verworfen (Ausgang ${c2.rc})`);
@@ -519,7 +519,7 @@ NODE_PATH=${JSON.stringify(path.join(root, "signaling-server/node_modules"))} ex
   const ziel = path.join(h, "kopie.db");
   const helfer = path.join(root, "deploy/backup-db.cjs");
   const nodeEnv = { ...process.env, NODE_PATH: path.join(root, "signaling-server/node_modules") };
-  const TAB = "user_directory invite_registry pairing_codes codes reminder_schedule space_node_pending_claims";
+  const TAB = "invite_registry pairing_codes codes reminder_schedule space_node_pending_claims";
   const helf = (q, zz, tab = TAB, sp = "public_spaces.caldav_token") => {
     try { return { rc: 0, text: execFileSync("node", [helfer, q, zz, tab, sp], { env: nodeEnv, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) }; }
     catch (e) { return { rc: e.status ?? 1, text: `${e.stdout ?? ""}${e.stderr ?? ""}` }; }
@@ -530,14 +530,14 @@ NODE_PATH=${JSON.stringify(path.join(root, "signaling-server/node_modules"))} ex
   live.pragma("secure_delete = OFF");
   live.exec(`CREATE TABLE al_id_registry(al_id TEXT, device_id TEXT);
     CREATE INDEX idx_al_id_registry_canon ON al_id_registry(${ausdruck});
-    CREATE TABLE user_directory(entry TEXT); CREATE TABLE pairing_codes(code TEXT);
+    CREATE TABLE invite_registry(entry TEXT); CREATE TABLE pairing_codes(code TEXT);
     CREATE TABLE public_spaces(id TEXT, name TEXT, caldav_token TEXT);
     CREATE TABLE device_revocation(device_id TEXT);`);
   live.pragma("wal_autocheckpoint = 0");
   const ins = (t, ...v) => live.prepare(`INSERT INTO ${t} VALUES (${v.map(() => "?").join(",")})`).run(...v);
   for (let i = 0; i < 50; i++) {
     ins("al_id_registry", `AL-München-${i}`, `dev${i}`);
-    ins("user_directory", `GEHEIM-VERZEICHNIS-${i}-XYZ-${"p".repeat(400)}`);
+    ins("invite_registry", `GEHEIM-EINLADUNG-${i}-XYZ-${"p".repeat(400)}`);
     ins("pairing_codes", `GEHEIM-KOPPEL-${i}-XYZ`);
     ins("public_spaces", `s${i}`, `Haus ${i}`, `GEHEIM-TOKEN-${i}-XYZ`);
     ins("device_revocation", `widerrufen-${i}`);
@@ -548,7 +548,7 @@ NODE_PATH=${JSON.stringify(path.join(root, "signaling-server/node_modules"))} ex
   ok(ausdruck.length > 2000, `Vorlage: der Index trägt den langen Ausdruck der App (${ausdruck.length} Zeichen)`);
 
   const r = helf(quelle, ziel);
-  ok(r.rc === 0 && /geleert: user_directory pairing_codes/.test(r.text) && /spalten: public_spaces\.caldav_token/.test(r.text),
+  ok(r.rc === 0 && /geleert: invite_registry pairing_codes/.test(r.text) && /spalten: public_spaces\.caldav_token/.test(r.text),
     `Helfer: Kopie, Leeren, VACUUM gelingen mit der SQLite der App (Ausgang ${r.rc}: ${r.text.trim().replace(/\n/g, " | ")})`);
   const k = new Database(ziel, { readonly: true });
   const zahl = (sql) => k.prepare(sql).pluck().get();
@@ -559,13 +559,13 @@ NODE_PATH=${JSON.stringify(path.join(root, "signaling-server/node_modules"))} ex
   // gone from the file, not just zeroed on its free list.
   ok(zahl("PRAGMA freelist_count") === 0, `Kopie: keine freien Seiten — das VACUUM lief (frei: ${zahl("PRAGMA freelist_count")})`);
   ok(zahl("SELECT count(*) FROM al_id_registry") === 50 && zahl("SELECT count(*) FROM device_revocation") === 51, "Kopie: was bleiben muss, bleibt");
-  ok(zahl("SELECT count(*) FROM user_directory") === 0 && zahl("SELECT count(*) FROM pairing_codes") === 0, "Kopie: die flüchtigen Tabellen sind leer");
+  ok(zahl("SELECT count(*) FROM invite_registry") === 0 && zahl("SELECT count(*) FROM pairing_codes") === 0, "Kopie: die flüchtigen Tabellen sind leer");
   ok(zahl("SELECT count(*) FROM public_spaces WHERE caldav_token IS NULL") === 50 && zahl("SELECT count(*) FROM public_spaces") === 50, "Kopie: die Spalte ist geleert, ihre Tabelle bleibt");
   k.close();
   const bytes = readFileSync(ziel);
   ok(!bytes.includes("GEHEIM-"), "Kopie: kein Byte der geleerten Daten steht noch in der Datei");
   ok(!existsSync(ziel + "-wal") && !existsSync(ziel + "-journal"), "Kopie: eine einzige Datei, kein -wal daneben");
-  ok(live.prepare("SELECT count(*) FROM user_directory").pluck().get() === 50, "Quelle: unberührt");
+  ok(live.prepare("SELECT count(*) FROM invite_registry").pluck().get() === 50, "Quelle: unberührt");
 
   // a failing step: sqlite's own words, exit 1, and no copy left
   live.exec("CREATE TRIGGER halt BEFORE DELETE ON pairing_codes BEGIN SELECT RAISE(ABORT, 'leeren verweigert'); END;");
@@ -575,7 +575,7 @@ NODE_PATH=${JSON.stringify(path.join(root, "signaling-server/node_modules"))} ex
   ok(!existsSync(ziel), "Helfer: nach dem Fehler liegt keine Kopie");
   live.exec("DROP TRIGGER halt");
   // a list entry is a name, never SQL
-  const n = helf(quelle, ziel, 'user_directory x";DROP_TABLE_al_id_registry;--');
+  const n = helf(quelle, ziel, 'invite_registry x";DROP_TABLE_al_id_registry;--');
   ok(n.rc === 1 && /not plain/.test(n.text) && !existsSync(ziel), `Helfer: ein Listeneintrag, der kein Name ist, wird abgewiesen (Ausgang ${n.rc})`);
   const fehlt = helf(path.join(h, "gibt-es-nicht.db"), ziel);
   ok(fehlt.rc === 1 && /^FEHLER Kopieren:/m.test(fehlt.text) && !existsSync(ziel), "Helfer: fehlende Quelle → FEHLER Kopieren, keine Kopie");

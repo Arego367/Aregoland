@@ -74,7 +74,6 @@ export const FSK_REQUIRED: Record<string, number> = {
   "contact:code-show": 12,      // denselben Code auch durchsagen/teilen/herunterladen
   "contact:qr-scan": 0,         // fremden Code vor Ort scannen
   "contact:code-redeem": 16,    // fremden Kurzcode einlösen (getippt, durchgesagt)
-  "contact:directory": 16,      // Verzeichnis-Suche und -Browse
   "contact:accept-unknown": 16, // Anfragen von Unbekannten annehmen
 
   // Haus

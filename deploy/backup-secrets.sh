@@ -209,9 +209,10 @@ AUFRAEUM_VORLAUF_MIN="${AREGOLAND_BACKUP_VORLAUF_MIN:-1440}"
 # Was nicht in die Sicherung gehört — die beiden Fragen stehen im Kopf. Hinter
 # jedem Eintrag steht, WELCHE der beiden ihn hier hält (1 = kurze zugesagte
 # Frist, 2 = wäre ein wiederbelebter Zugang). Frage 1 ist am 13.08.2026 gegen
-# `public/konto-loeschen.html` abgeglichen: dort gibt es genau fünf Angaben
-# unter 30 Tagen, alle stehen hier; die nächstkürzere Frist danach sind 30 Tage.
-#   user_directory             [1] 3 Tage ohne Aktualisierung
+# `public/konto-loeschen.html` abgeglichen: dort gab es genau fünf Angaben
+# unter 30 Tagen, alle standen hier; die nächstkürzere Frist danach sind 30 Tage.
+# Eine davon (`user_directory`, 3 Tage) ist mit dem Personen-Verzeichnis
+# entfallen (2952jl) — die Tabelle gibt es nicht mehr.
 #   invite_registry            [2] Frist war 3 Tage und ist es seit 1150 nicht
 #                                  mehr (bis zum Ablauf des Codes, ohne
 #                                  Ablaufdatum 1 Jahr) — Frage 1 trägt hier also
@@ -228,7 +229,7 @@ AUFRAEUM_VORLAUF_MIN="${AREGOLAND_BACKUP_VORLAUF_MIN:-1440}"
 #                                  verliert ihren Text, und aus einer Sicherung darf
 #                                  sie nicht zurückkommen. Nach einer Rückspielung
 #                                  fehlen nur die noch offenen Antworten.
-FLUECHTIGE_TABELLEN="user_directory invite_registry pairing_codes codes reminder_schedule space_node_pending_claims support_tickets"
+FLUECHTIGE_TABELLEN="invite_registry pairing_codes codes reminder_schedule space_node_pending_claims support_tickets"
 
 # Dasselbe für EINZELNE SPALTEN, deren Tabelle bleiben muss (1181). Form:
 # `tabelle.spalte`, geleert wird per `UPDATE … = NULL`.

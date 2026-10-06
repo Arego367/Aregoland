@@ -14,8 +14,9 @@
 //      in Richtung Kinderschutz (kleinster Wert).
 //   4. `/child-link` mit einem Geschwister-Gerät desselben Kontos als Verwalter
 //      → 400 self_link (586k galt nur für dieselbe Kennung).
-//   5. `/child-link` leert den Klartext-Namen eines vorher erwachsenen Kontos in
-//      `user_directory` sofort (A3), nicht erst beim nächsten Neustart.
+//   5. Ein Bestands-Verzeichnis mit Klartext-Namen (`user_directory`) ist nach
+//      dem Start weg — das Personen-Verzeichnis ist entfallen (2952jl), und
+//      Namen echter Menschen bleiben nicht liegen.
 //   6. `/child-settings/update` nimmt nur bekannte Kategorien und `update`.
 //
 // Gegenprobe: `setAccountChildSwitches` auf die eine Zeile zurückbauen → 2 rot;
@@ -153,27 +154,6 @@ try {
   assertEq(selbst.json?.error, 'self_link', '4 → self_link');
   assertEq((await whoami(S2))?.is_child, false, '4 S2 ist kein Kind-Konto geworden');
 
-  // ── 5) Klartext-Name eines vorher erwachsenen Kontos ───────────────────────
-  console.log('--- 5) /child-link leert den Verzeichnis-Namen sofort ---');
-  const X = await makeIdentity();
-  sockets.push(await online(TEST_PORT, X, { fsk: 0 }));
-  {
-    const sdb = new Database(TEST_DB);
-    sdb.prepare(`INSERT INTO user_directory (device_id, display_name, first_name, last_name, nickname, updated_at)
-                 VALUES (?, 'Max Muster', 'Max', 'Muster', 'maxi', ?)
-                 ON CONFLICT(device_id) DO UPDATE SET display_name = excluded.display_name, first_name = excluded.first_name,
-                   last_name = excluded.last_name, nickname = excluded.nickname`)
-      .run(X.id, new Date().toISOString());
-    sdb.close();
-  }
-  assertEq((await post('/child-link', await signChildLink(X, G))).status, 200, '5 child-link X → G');
-  {
-    const sdb = new Database(TEST_DB, { readonly: true });
-    const row = sdb.prepare(`SELECT first_name, last_name, nickname, display_name FROM user_directory WHERE device_id = ?`).get(X.id);
-    sdb.close();
-    assertEq([row?.first_name, row?.last_name, row?.nickname, row?.display_name].join('|'), '|||', '5 Name ist aus dem Klartext');
-  }
-
   // ── 3) Bestand beim Start ebnen ────────────────────────────────────────────
   console.log('--- 3) Schiefer Bestand wird beim Start geebnet ---');
   assertEq((await post('/identity/link', await signIdentityLink(C3, EUDI_CHILD, { device_name: 'Kind 3' }))).status, 200, 'link C3');
@@ -186,6 +166,11 @@ try {
     const sdb = new Database(TEST_DB);
     sdb.prepare(`UPDATE user_auth SET calls_enabled = 0, max_call_participants = 2 WHERE device_id = ?`).run(C1.id);
     sdb.prepare(`UPDATE user_auth SET calls_enabled = 1, max_call_participants = 8 WHERE device_id IN (?, ?)`).run(C2.id, C3.id);
+    // 5) So sah ein Bestands-Verzeichnis aus: Klartext-Name eines Menschen.
+    sdb.prepare(`CREATE TABLE IF NOT EXISTS user_directory (device_id TEXT PRIMARY KEY, display_name TEXT DEFAULT '',
+                 first_name TEXT DEFAULT '', last_name TEXT DEFAULT '', nickname TEXT DEFAULT '', updated_at TEXT NOT NULL)`).run();
+    sdb.prepare(`INSERT INTO user_directory (device_id, display_name, first_name, last_name, nickname, updated_at)
+                 VALUES (?, 'Max Muster', 'Max', 'Muster', 'maxi', ?)`).run(S2.id, new Date().toISOString());
     sdb.close();
   }
   startServer();
@@ -194,6 +179,12 @@ try {
   assertEq(w3?.calls_enabled, false, '3 C3 nach dem Start: „Anrufe aus" (kleinster Wert)');
   assertEq(w3?.max_call_participants, 2, '3 C3 nach dem Start: Deckel 2');
   assertEq((await whoami(C2))?.calls_enabled, false, '3 C2 nach dem Start: „Anrufe aus"');
+  {
+    const sdb = new Database(TEST_DB, { readonly: true });
+    const left = sdb.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'user_directory'`).get();
+    sdb.close();
+    assertEq(left.n, 0, '5 user_directory samt Namen ist nach dem Start weg');
+  }
 
   console.log('\nALL PASS');
 } catch (err) {

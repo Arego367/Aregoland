@@ -9,7 +9,8 @@
 // Geprüft:
 //   1. Unbekannte ID → { taken: false }.
 //   2. ID mit Konto (user_auth) → { taken: true }.
-//   3. ID im Verzeichnis (user_directory) → { taken: true }.
+//   3. Das Personen-Verzeichnis ist keine Quelle mehr: es ist entfallen (2952jl),
+//      und seine Tabelle `user_directory` wird beim Start gelöscht.
 //   4. Tombstonete/gelöschte ID (deleted_device_ids) → { taken: true }.
 //   5. Fehlender device_id-Parameter → 400.
 //
@@ -93,12 +94,11 @@ try {
   ).run(account, now);
   assertEq((await idTaken(account)).json?.taken, true, '2 Konto-ID vergeben');
 
-  // ── 3) Verzeichnis (user_directory) → vergeben. ──────────────────────────────
-  const directory = 'AC-CCCC-33333333';
-  sdb.prepare(
-    `INSERT INTO user_directory (device_id, updated_at) VALUES (?, ?)`
-  ).run(directory, now);
-  assertEq((await idTaken(directory)).json?.taken, true, '3 Verzeichnis-ID vergeben');
+  // ── 3) Verzeichnis entfallen: die Tabelle gibt es nicht mehr. ────────────────
+  const directoryTable = sdb.prepare(
+    `SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'user_directory'`
+  ).get();
+  assertEq(directoryTable.n, 0, '3 user_directory beim Start gelöscht');
 
   // ── 4) Tombstonete ID → vergeben. ────────────────────────────────────────────
   const tombstoned = 'AC-DDDD-44444444';

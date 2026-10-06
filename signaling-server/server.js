@@ -1575,7 +1575,6 @@ async function initDb() {
   // Migration (Aufgabe 1068): Spitzname „Arego" → voller Markenname „Aregoland"
   // Spalten arego_id → device_id in allen betroffenen Tabellen — vor CREATE TABLE IF NOT EXISTS.
   try { db.run(`ALTER TABLE user_auth RENAME COLUMN arego_id TO device_id`); } catch {}
-  try { db.run(`ALTER TABLE user_directory RENAME COLUMN arego_id TO device_id`); } catch {}
   try { db.run(`ALTER TABLE push_tokens RENAME COLUMN arego_id TO device_id`); } catch {}
   // 379e: pre_key_bundles entfernt (Server-Schlüssel-Vorrat raus) — zugehörige
   // Migrationen mit weg. Bestandstabelle wird durch den Generations-Reset ohnehin
@@ -1745,47 +1744,10 @@ async function initDb() {
   // founder — that a guardian consented is age information about a third party
   // (R4).
   try { db.run(`ALTER TABLE join_requests ADD COLUMN via_guardian INTEGER NOT NULL DEFAULT 0`); } catch {}
-  // 374: Das Verzeichnis hält nur noch Name + ID (freigegebene öffentliche Felder,
-  // 367) — KEINEN Krypto-Schlüssel mehr. Der frühere `public_key_jwk` ist entfernt;
-  // der Server hält überhaupt keinen Schlüssel-Vorrat mehr. Für Neu-Installationen
-  // wird die Spalte gar nicht mehr angelegt; Bestände lassen sie weiter unten fallen.
-  db.run(`
-    CREATE TABLE IF NOT EXISTS user_directory (
-      device_id          TEXT PRIMARY KEY,
-      display_name      TEXT DEFAULT '',
-      first_name        TEXT DEFAULT '',
-      last_name         TEXT DEFAULT '',
-      nickname          TEXT DEFAULT '',
-      updated_at        TEXT NOT NULL
-    )
-  `);
-  // Aufgabe 524k (Aras-Klarstellung 521M, Single-Fact): Die FSK ist EINE Tatsache
-  // und lebt allein in user_auth. Die früher hier mitgeführte Spalte
-  // user_directory.fsk_stufe (344d) war eine synchron gehaltene Kopie und ist
-  // damit ein verbotenes Duplikat zwischen Haupt-Tabelle und Verzeichnis. Sie
-  // wird aus Bestands-DBs gedroppt; die Band-Suche (GET /directory) liest die
-  // Treffer-FSK ab jetzt per JOIN direkt aus user_auth.
-  try { db.run(`ALTER TABLE user_directory DROP COLUMN fsk_stufe`); } catch {}
-  // Aufgabe 367e: Pro-Feld-Auffindbarkeit. firstName/lastName/nickname werden vom
-  // Client leer geschickt, wenn der Nutzer sie nicht freigibt (der Server hält
-  // dann nichts). Die kurze öffentliche AL-ID steuert dieser Schalter (Variante A,
-  // 367d): show_al_id = 0 → GET /directory liefert al_id = null, der Eintrag und
-  // die lange Aregoland-ID bleiben aber erhalten (Erreichbarkeit über „Anfrage").
-  try { db.run(`ALTER TABLE user_directory ADD COLUMN show_al_id INTEGER NOT NULL DEFAULT 1`); } catch {}
-  // Aufgabe 368j (A3): Kind-Namen raus aus dem Server-Klartext. Der Server hält
-  // beim Kind nur noch die Verknüpfung (user_auth.guardian_1/2) + FSK; der Name
-  // lebt Ende-zu-Ende beim Verwalter (Device-Sync, 368i) und beim Kind/zweiten
-  // Verwalter (PWCv1, 368h). Diese einmalige Bereinigung leert die Klartext-
-  // Namensspalten bestehender Kind-Einträge (Konten mit gesetztem guardian_1/2);
-  // ab jetzt schreibt POST /child-profile sie gar nicht mehr.
-  try {
-    db.run(`
-      UPDATE user_directory SET first_name = '', last_name = '', nickname = '', display_name = ''
-      WHERE device_id IN (
-        SELECT device_id FROM user_auth WHERE guardian_1 IS NOT NULL OR guardian_2 IS NOT NULL
-      )
-    `);
-  } catch {}
+  // 2952jl: the public people directory is gone (nobody should be findable by
+  // strangers; contact sharing is the way in). Its table held real names, so it
+  // is dropped on start — nothing below touches it any more.
+  try { db.run(`DROP TABLE IF EXISTS user_directory`); } catch {}
   // Aufgabe 374: Der Server hält am Ende NULL Krypto-Schlüssel. Der frühere
   // MITM-/Identitäts-Anker (283, identity_key_anchors) war der letzte Schlüssel-
   // Vorrat und wird hier entfernt. Seine zwei Jobs sind regelkonform ersetzt:
@@ -1798,10 +1760,6 @@ async function initDb() {
   // noch 96-Bit-IDs IST die ID der Fingerabdruck des Schlüssels (deviceIdSelf-
   // Certifies), ein fremder Schlüssel kann eine ID nicht beanspruchen.
   try { db.run(`DROP TABLE IF EXISTS identity_key_anchors`); } catch {}
-  // Aufgabe 374 (Punkt 3): Krypto-Spalte aus dem durchsuchbaren Verzeichnis
-  // entfernen — das Verzeichnis hält nur Name + ID. try/catch: bereits gefallen
-  // oder Neu-Installation ohne die Spalte → no-op.
-  try { db.run(`ALTER TABLE user_directory DROP COLUMN public_key_jwk`); } catch {}
   // Aufgabe 359 / 376a: Öffentliche, vom Server vergebene Profil-ID „AL-…"
   // (Häuser „AL-H-…") als Schicht ÜBER dem Krypto-Fingerabdruck (deriveDeviceId).
   // Der Fingerabdruck bleibt der Sicherheits-Kern (beweist Schlüssel-Besitz,
@@ -4131,7 +4089,6 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
   } catch {}
 
   // DB-Cleanup — alle Tabellen mit device_id-Bezug
-  try { db.run(`DELETE FROM user_directory WHERE device_id = ?`, [deviceId]); } catch {}
   // 374: Den flüchtigen In-Speicher-Identitäts-Schlüssel mit-entfernen (der Server
   // hält keinen dauerhaften Schlüssel mehr; der frühere identity_key_anchors-
   // Eintrag entfällt). Der Tombstone verhindert Resurrection.
@@ -5907,8 +5864,7 @@ function isSpaceFounderActor(spaceId, actorId) {
 // Verifiziert eine rohe ECDSA-P-256-Signatur (Base64) gegen einen direkt
 // übergebenen JWK. Genutzt im /space-node/announce-Auth-Pfad (Aufgabe 1220b),
 // weil der Daemon dort seinen eigenen Pubkey im Body mitliefert und noch
-// keinen DB-Eintrag hat — also kein Lookup über space_nodes oder
-// user_directory.
+// keinen DB-Eintrag hat — also kein Lookup über space_nodes.
 async function verifySignatureWithJwk(jwk, signature, dataToVerify) {
   try {
     const key = await globalThis.crypto.subtle.importKey(
@@ -5925,8 +5881,7 @@ async function verifySignatureWithJwk(jwk, signature, dataToVerify) {
 }
 
 // Verifiziert eine ECDSA-P-256-Signatur des Daemons gegen den im space_nodes-
-// Eintrag gespeicherten public_key (JSON-encoded JWK). Spiegelbild von
-// verifyEcdsaSignature, das aus user_directory liest — Knoten haben eine eigene
+// Eintrag gespeicherten public_key (JSON-encoded JWK). Knoten haben eine eigene
 // Identitäts-Schicht ohne EUDI-Hash.
 async function verifyNodeSignature(nodeId, signature, dataToVerify) {
   if (!db || !nodeId) return false;
@@ -7133,8 +7088,6 @@ export function runMaintenanceTick() {
   if (inactiveSpaces > 0) bumpLifetimeCounter('spaces_deleted', inactiveSpaces);
   });
   maintenanceStep('site lifecycle', () => siteLifecycleTick());
-  const directoryCutoff = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
-  maintenanceStep('directory', () => db.run(`DELETE FROM user_directory WHERE updated_at < ?`, [directoryCutoff]));
   // 1162g: Mitgenommene Bann-Anker aufräumen, deren Bann nicht mehr läuft. Sie
   // wirken schon vorher nicht mehr (`carriedBanAnchor` fragt den Bann live ab),
   // aber eine Zeile, die nichts mehr trägt, hat keinen Zweck (R6). Kein eigener
@@ -7150,7 +7103,7 @@ export function runMaintenanceTick() {
   // ── Invite-Registry: gelöscht wird am Ablauf des CODES, nicht am Schweigen
   // des Ausstellers (1150) ────────────────────────────────────────────────────
   //
-  // Vorher stand hier zusätzlich `DELETE … WHERE last_heartbeat < directoryCutoff`
+  // Vorher stand hier zusätzlich `DELETE … WHERE last_heartbeat < <now - 3 days>`
   // — dieselben 3 Tage wie beim Ausblenden. Solange der Heartbeat ungeprüft
   // durchging, war das folgenlos; seit er einen Eigentümer-Nachweis verlangt
   // (1137), trifft es echte Nutzer: eine Hülle, die ihr OTA-Bundle noch nicht
@@ -7896,8 +7849,7 @@ function nenntVersteckZustand(msg) {
 //
 //  2. Nachgewiesen genügt nicht — es braucht einen GRUND für das Paar
 //     (`anwesenheitsGrundPruefer`): gleiches Konto, Verwalter und Kind, Kontakt
-//     im Paar-Raum, Verzeichnis im eigenen Band, oder ein genanntes Haus, in
-//     dem beide sind. Eine neue Kennung kostet nichts; ein Grund, der nur den
+//     im Paar-Raum oder ein genanntes Haus, in dem beide sind. Eine neue Kennung kostet nichts; ein Grund, der nur den
 //     Frager beschreibt, hielte darum niemanden auf (Tester, 1377h).
 //
 //  3. Wer gesperrt ist, erfährt nichts, auch mit Grund. Die Antwort ist dieselbe
@@ -8012,10 +7964,6 @@ function contactBanBlockerCandidates(askerId) {
  *   Kontakt              das Ziel sitzt selbst im Paar-Raum der beiden — dort
  *                        sitzt es nur, wenn SEINE App den Frager als Chat hat,
  *                        und nachgewiesen (1378);
- *   Verzeichnis          das Ziel steht für den Frager sichtbar im Verzeichnis,
- *                        mit genau der Bedingung der Suche
- *                        (`verzeichnisSichtbarSql`, also im eigenen FSK-Band) und
- *                        nur, wenn der Frager suchen darf (`contact:directory`);
  *   gemeinsames Haus     der Frager NENNT das Haus (`raeume[ziel]`), er ist
  *                        darin (`idIsSpaceInsider`), und das ZIEL sitzt gerade
  *                        selbst nachgewiesen in einem Raum dieses Hauses
@@ -8031,7 +7979,7 @@ function contactBanBlockerCandidates(askerId) {
  * Gründe.
  *
  * Gebaut als Prüfer über eine ganze Liste: die Seite des Fragers (seine Geräte,
- * seine Familie, das Verzeichnis für alle Ziele auf einmal) wird EINMAL
+ * seine Familie) wird EINMAL
  * gerechnet, danach kostet ein Ziel fast nur Speicher-Zugriffe. Eine
  * Momentaufnahme nennt bis zu 200 Ziele — ohne das wäre sie ein Verstärker
  * für jeden, der ohne Grund fragt. Gemessen (1377f, 200 online Ziele,
@@ -8046,7 +7994,6 @@ function anwesenheitsGrundPruefer(askerId, ids, raeume = null) {
   if (!db || !frager) return () => false;
   const eigene = new Set();
   const familie = new Set();
-  const verzeichnis = new Set();
   const hausMemo = new Map();
   let hausFragen = 0;
   try { for (const d of getLinkedDeviceIds(frager)) eigene.add(deviceIdHex(d) || d); } catch {}
@@ -8067,21 +8014,6 @@ function anwesenheitsGrundPruefer(askerId, ids, raeume = null) {
       }
     }
   } catch {}
-  const liste = [...new Set((ids || []).map((x) => String(x)).filter(Boolean))];
-  if (liste.length && !fskDenial(frager, 'contact:directory')) {
-    try {
-      const volljaehrig = getAccountFsk(frager) >= 18 ? 1 : 0;
-      const rows = db.exec(
-        `SELECT ud.device_id FROM user_directory ud
-           LEFT JOIN al_id_registry reg ON reg.device_id = ud.device_id
-           LEFT JOIN user_auth ua ON ua.device_id = ud.device_id
-          WHERE ud.device_id IN (${liste.map(() => '?').join(',')})
-            AND ${verzeichnisSichtbarSql()}`,
-        [...liste, volljaehrig, frager]
-      );
-      if (rows.length) for (const [d] of rows[0].values) verzeichnis.add(d);
-    } catch {}
-  }
   const hausGrund = (ziel, spaceId) => {
     if (!spaceId || typeof spaceId !== 'string') return false;
     let fragerDrin = hausMemo.get(spaceId);
@@ -8098,7 +8030,7 @@ function anwesenheitsGrundPruefer(askerId, ids, raeume = null) {
     // GRÜNDER, und er kann jede Kennung hineinschreiben, ohne dass der
     // Gelistete je gefragt wird. Gefunden vom Prüf-Helfer zu 1377f: ein
     // frisches Konto gründet ein Haus, listet 5000 fremde Kennungen und bekäme
-    // für jede „jetzt online", am Band und am Verzeichnis vorbei. Deren Apps
+    // für jede „jetzt online", ohne jeden anderen Grund. Deren Apps
     // betreten sein Haus aber nie; damit ist die Liste als Grund wertlos, und
     // zwar bauartbedingt (S12). Dieselbe Bauform wie beim Paar-Raum.
     const zielHex = deviceIdHex(ziel);
@@ -8127,7 +8059,6 @@ function anwesenheitsGrundPruefer(askerId, ids, raeume = null) {
     const zielHex = deviceIdHex(ziel) || ziel;
     if (eigene.has(zielHex) || familie.has(zielHex)) return true;
     if (paarRaumGrund(ziel)) return true;
-    if (verzeichnis.has(ziel)) return true;
     return hausGrund(ziel, raeume && typeof raeume === 'object' ? raeume[ziel] : null);
   };
 }
@@ -8257,7 +8188,7 @@ const sessionTokenByDeviceId = new Map();  // deviceId → token (ein Gerät, ei
 //
 //  (a) Ausstellen an eine BEHAUPTETE ID. `authOwner` wird beim Handshake erst
 //      nach dem Ausstellen geprüft; die Geräte-ID stammt aus der Nachricht. Wer
-//      eine fremde Aregoland-ID kennt (die ist öffentlich: Verzeichnis, Kontakt,
+//      eine fremde Aregoland-ID kennt (die ist öffentlich: Kontakt,
 //      QR), meldete sich unsigniert als dieses Gerät an — und entwertete mit dem
 //      Wegwerfen genau den Token, mit dem der echte Eigentümer gerade arbeitet.
 //      Ohne Schlüssel, ohne Signatur, beliebig wiederholbar. LESEN konnte er
@@ -13372,7 +13303,6 @@ const FSK_REQUIRED = {
   'contact:code-show':    12, // denselben Code auch durchsagen/teilen/herunterladen
   'contact:qr-scan':       0, // fremden Code VOR ORT scannen (mit Nachweis)
   'contact:code-redeem':  16, // fremden Kurzcode einlösen (getippt, durchgesagt)
-  'contact:directory':    16, // Verzeichnis-Suche und -Browse
   'contact:accept-unknown': 16, // Anfragen von Unbekannten annehmen
   // Mein Konto
   'account:al-id-change': 12, // AL-ID wechseln (Aussuchen liegt bei 18, siehe changeAlIdForAccount)
@@ -14115,8 +14045,7 @@ function propagateFskToAccount(eudiHash, newFsk, originDeviceId) {
       `UPDATE user_auth SET fsk_stufe = ? WHERE device_id = ? AND fsk_stufe < ?`,
       [newFsk, id, newFsk]
     );
-    // 524k: kein Nachziehen einer Verzeichnis-FSK-Kopie mehr — die Band-Suche
-    // liest die FSK live per JOIN aus user_auth, das hier gerade gehoben wurde.
+    // 524k: kein Nachziehen einer FSK-Kopie — die Stufe lebt allein in user_auth.
     if (id === originDeviceId) continue;
     const sockets = onlineUsers.get(id);
     if (!sockets) continue;
@@ -14637,7 +14566,7 @@ function getAccountGuardians(deviceId) {
 
 /**
  * 1046: Alle Geräte-IDs, die zu einem VERWALTETEN Konto gehören — als reines SQL,
- * damit Massen-Abfragen (Verzeichnis-Suche, is_child-Bulk-Lookup) dieselbe Regel
+ * damit Massen-Abfragen (is_child-Bulk-Lookup, Verwalter-Kontakte beim Login) dieselbe Regel
  * benutzen können wie {@link getAccountGuardians}, ohne pro ID einzeln zu fragen.
  *
  * Zwei Wege in die Menge: die eigene Zeile trägt einen Verwalter, ODER eine
@@ -14658,74 +14587,6 @@ const GUARDED_DEVICE_IDS_SQL = `
      AND ((ua.guardian_1 IS NOT NULL AND ua.guardian_1 != '')
        OR (ua.guardian_2 IS NOT NULL AND ua.guardian_2 != ''))
 `;
-
-/**
- * 1701e: Die Schwelle für „öffentlich auffindbar" — EINE Zahl für die Schreib-Tür
- * (`POST /directory`) und die Lese-Tür ({@link verzeichnisSichtbarSql}). Als
- * Zahl davor standen sie an zwei Stellen und hätten auseinanderlaufen können,
- * ohne dass irgendwas rot wird: ein Eintrag, den die eine Tür zulässt und die
- * andere versteckt, ist für den Nutzer ein stummes „geht nicht" (**P14**).
- * Steht so im Katalog (former catalogue text (removed in 2608bz), „Being publicly findable").
- */
-const DIRECTORY_LISTING_MIN_FSK = 16;
-
-/**
- * 1701e: Die Stufe, mit der ein Verzeichnis-Eintrag gemessen wird — pro Zeile
- * und fail-closed: KEINE Zeile in `user_auth` ist 0, nicht „keine Angabe".
- *
- * Bewusst pro Zeile und nicht über `getAccountFsk`, obwohl das sonst die
- * Lese-Stelle für Stufen ist: `getAccountFsk` nimmt das MAXIMUM über alle
- * Geräte des Kontos, und die Band-Bedingung der Suche legt den Eintrag danach
- * mit dem Wert SEINER Zeile ins Band (`COALESCE(ua.fsk_stufe, 0) >= 18`). Beide
- * Türen müssen dieselbe Zahl lesen; das Maximum wäre an einem Kinderschutz-
- * Riegel überdies die lockernde Richtung (**R4**).
- */
-function directoryListingFsk(deviceId) {
-  if (!db || !deviceId) return 0;
-  const rows = db.exec(`SELECT fsk_stufe FROM user_auth WHERE device_id = ?`, [deviceId]);
-  if (!rows.length || !rows[0].values.length) return 0;
-  const roh = rows[0].values[0][0];
-  return typeof roh === 'number' ? roh : 0;
-}
-
-/**
- * Wer steht für einen Suchenden SICHTBAR im Verzeichnis? Die WHERE-Bedingung
- * der Verzeichnis-Suche (`GET /directory`), als EINE Stelle — die Suche
- * benutzt sie, und die Anwesenheits-Regel aus 1377 fragt mit genau derselben
- * Bedingung, ob das Verzeichnis ein Grund ist. Zwei Fassungen liefen
- * auseinander; dann gäbe der Grund mehr her als das Verzeichnis selbst
- * (Tester, 1377h Zeile 1: das Verzeichnis zeigt nur das eigene FSK-Band).
- *
- * Erwartet die Aliase `ud` (user_directory), `reg` (al_id_registry, LEFT JOIN
- * über device_id) und `ua` (user_auth, LEFT JOIN über device_id) und zwei
- * Parameter in dieser Reihenfolge: ob der Suchende volljährig ist (1/0), und
- * seine Kennung. Was drinsteht, ist unverändert aus der Suche übernommen:
- * dasselbe Band, sich selbst nicht, keine verwalteten Konten, eine Zeile je
- * Konto (Begründung an der Suche, 1253).
- *
- * 1701e: dazu die Untergrenze selbst — `COALESCE(ua.fsk_stufe, 0) >=
- * DIRECTORY_LISTING_MIN_FSK`. Sie stand bis hierher NUR an der Schreib-Tür
- * (`POST /directory`), und das ist eine Tür zu wenig: ein Eintrag, dessen
- * Anker-Zeile fehlt, rechnete hier als 0 und landete damit im Band UNTER 18 —
- * auffindbar für 16- und 17-Jährige, obwohl unter 16 niemand im Verzeichnis
- * stehen darf (**R4**). Die Schreib-Tür lässt so etwas seit 1701e nicht mehr
- * entstehen; diese Zeile fängt, was schon liegt oder später seinen Anker
- * verliert (`/child-remove-device` räumt die Verzeichnis-Zeile nicht mit weg).
- * Ein Verschluss an beiden Türen, keine Merkregel (**S12**).
- */
-function verzeichnisSichtbarSql() {
-  return `((COALESCE(ua.fsk_stufe, 0) >= 18) = ?)
-           AND COALESCE(ua.fsk_stufe, 0) >= ${DIRECTORY_LISTING_MIN_FSK}
-           AND ud.device_id != ?
-           AND ud.device_id NOT IN (${GUARDED_DEVICE_IDS_SQL})
-           AND (reg.al_id IS NULL OR ud.device_id = (
-                 SELECT MIN(ud2.device_id)
-                   FROM user_directory ud2
-                   JOIN al_id_registry reg2 ON reg2.device_id = ud2.device_id
-                  WHERE reg2.al_id = reg.al_id
-                    AND ud2.device_id NOT IN (${GUARDED_DEVICE_IDS_SQL})
-               ))`;
-}
 
 /**
  * 1046: Welche der übergebenen IDs gehören zu einem verwalteten Konto? Zwei
@@ -20761,7 +20622,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   //
   // Auth (Audit 248b): Header `x-aregoland-id` + ECDSA-Signatur über
   // `list-nodes|<space_id>|<device_id>|<timestamp>`, Skew ±60 s, verifiziert
-  // via verifyEcdsaSignature gegen user_directory. Vorher war der Endpoint
+  // via verifyEcdsaSignature (live im WS-Login bewiesener Schlüssel). Vorher war der Endpoint
   // völlig offen — wer eine `space_id` kannte (steckt in Einladungs-Links),
   // bekam die komplette Knoten-Liste (IDs, Schlüssel, Label, scoped_rooms,
   // online-Status) ohne jeden Nachweis. Das Signatur-Gate schließt die anonyme
@@ -21337,396 +21198,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // Nachrichten mehr weiter — auch nicht verschlüsselt. Der Abwesenheits-Sync
   // läuft jetzt rein P2P (DataChannel) zwischen Gründer und Mitglied.
 
-  // ── POST /directory — Nutzer im Verzeichnis registrieren / Heartbeat ────────
-  if (req.method === 'POST' && req.url === '/directory') {
-    try {
-      const body = await readBody(req);
-      const { deviceId, displayName, firstName, lastName, nickname, publicKeyJwk, signature, timestamp, showAlId } = JSON.parse(body);
-      // 367e: Pro-Feld-Auffindbarkeit der kurzen AL-ID. Älterer Client ohne Feld
-      // → default sichtbar (1), damit Bestands-Einträge unverändert bleiben.
-      const showAlIdValue = showAlId === false ? 0 : 1;
-      if (!deviceId) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'deviceId erforderlich' }));
-        return;
-      }
-      // Aufgabe 282: Eigentümer-Nachweis. Ohne ihn konnte JEDER für eine fremde
-      // Aregoland-ID einen Public-Key eintragen/überschreiben → Identitäts-
-      // Übernahme (Signieren als das Opfer) und Lockout (WS-Klon-Erkennung
-      // 18332 schlägt danach beim echten Eigentümer an). Wie bei /child-link (281)
-      // und /whoami (280): Signatur über `<id>directory<ts>`, geprüft gegen den
-      // Verzeichnis-Schlüssel ODER — beim Erst-Eintrag, wenn noch keiner liegt —
-      // gegen den mitgelieferten Public-Key, dessen Fingerabdruck die ID ergibt.
-      if (!signature || !timestamp) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'auth_required', message: 'signature und timestamp erforderlich' }));
-        return;
-      }
-      const dirTsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (!Number.isFinite(dirTsAge) || dirTsAge > 5 * 60 * 1000) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_expired' }));
-        return;
-      }
-      // Ein mitgelieferter Public-Key MUSS zur ID hashen — so bleibt der
-      // Verzeichnis-Schlüssel selbst-zertifizierend und kann nie auf einen
-      // fremden Key umgebogen werden.
-      if (publicKeyJwk) {
-        let derivedDirId = null;
-        try { derivedDirId = await deriveDeviceIdFromJwk(publicKeyJwk); } catch { derivedDirId = null; }
-        if (!deviceIdSelfCertifies(derivedDirId, deviceId)) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'key_id_mismatch', message: 'Public-Key gehört nicht zu dieser Aregoland-ID' }));
-          return;
-        }
-      }
-      const dirDataToVerify = deviceId + 'directory' + timestamp;
-      // 374: kein Server-Schlüssel mehr. Der Verzeichnis-Eintrag wird über den
-      // mitgelieferten selbst-zertifizierenden Public-Key (oben bereits zur ID
-      // geprüft) ODER — bei offener WS-Verbindung — den live bewiesenen Schlüssel
-      // autorisiert. Das Verzeichnis hält ohnehin nur noch Name + ID.
-      const dirValid = await verifyIdentityOwnership(deviceId, signature, dirDataToVerify, publicKeyJwk);
-      if (!dirValid) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature', message: 'Verzeichnis-Eintrag nicht vom Inhaber autorisiert' }));
-        return;
-      }
-      // 1137a: Auto-Reset-Signal für offline-Geräte beim nächsten Heartbeat.
-      // 2912v: behind the proof (1701e "first prove, then answer") — before,
-      // anyone who knew a device id learned whether its account was deleted.
-      // The deleted device itself still owns its key and gets the 410.
-      if (isDeviceIdTombstoned(deviceId)) {
-        res.writeHead(410, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'account_deleted' }));
-        return;
-      }
-      // 1701e — DIE RIEGEL STEHEN HINTER DEM NACHWEIS, nicht davor. Bis hierher
-      // liefen sie als Erstes, vor Signatur und Zeitstempel: damit beantwortete
-      // der Endpunkt jedem Anrufer, der eine fremde Kennung kannte und NICHTS
-      // nachwies, ob sie zu einem Kind-Konto gehört oder unter 16 steht —
-      // `child_not_discoverable` / `under16_not_discoverable` statt `401`. Das
-      // ist eine Auskunft über einen anderen Menschen an jemanden, der nicht
-      // einmal sich selbst ausgewiesen hat (**P9**, **R4**). Erst nachweisen,
-      // dann dürfen — und ein Aufrufer ohne Nachweis erfährt nur, dass er
-      // keinen hat.
-      // 1186d: Kinder-Konten dürfen niemals im Verzeichnis erscheinen — server-seitiger Riegel.
-      // 344a: zusätzlich jedes Konto unter FSK 16 — nicht nur verwaltete Kind-Konten,
-      // auch unverifizierte/niedrig eingestufte Konten. Spiegelt die Client-Sperre
-      // im PrivacyTab (Schalter „Öffentlich auffindbar" ist dort gesperrt).
-      // 1046: Verwalter kontoweit lesen — ein Kind-Zweitgerät, dessen eigene Zeile
-      // (noch) keinen Verwalter trug, kam sonst ins öffentliche Verzeichnis (R4).
-      //
-      // 1701e — BEIDE RIEGEL LAUFEN IMMER. Bis hierher stand der ganze Block in
-      // einem `if (es gibt eine user_auth-Zeile)`: wer sich eintrug, BEVOR er je
-      // über WebSocket angemeldet war, hatte gar keine Zeile und fiel an beiden
-      // Riegeln vorbei — am Kind-Ausschluss und an der 16er-Grenze. Der Eintrag
-      // stand danach wirklich im Verzeichnis, und weil die Band-Bedingung der
-      // Suche `COALESCE(ua.fsk_stufe, 0)` rechnet, im Band UNTER 18: auffindbar
-      // für jeden 16- und 17-Jährigen (Tester-Messung 1701e).
-      //
-      // Die Reihenfolge war damit umgedreht: der Riegel entschied nicht nach dem,
-      // was am Anker steht, sondern danach, ob der Aufrufer sich vorher
-      // angemeldet hat — und das hat der Aufrufer in der Hand (**S17**). Eine
-      // fehlende Zeile zählt darum wie 0 und sperrt, statt als „keine Angabe"
-      // durchzulassen (**S10**: keine Antwort ist ein Nein). Genau so rechnet
-      // `getAccountFsk` schon immer, und der Nachbar-Riegel
-      // `spaceJoinGuardianDenial` nennt dieselbe Regel ausdrücklich.
-      //
-      // `getAccountGuardians` braucht die eigene Zeile ohnehin nicht (es nimmt die
-      // Vereinigung über alle Konto-Zeilen und hält die eigene Kennung immer
-      // mit), die Stufe kommt aus `directoryListingFsk` — pro Zeile, fail-closed,
-      // und dieselbe Zahl, mit der die Suche den Eintrag danach ins Band legt.
-      const { v1: g1, v2: g2 } = getAccountGuardians(deviceId);
-      if (g1 || g2) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'child_not_discoverable' }));
-        return;
-      }
-      if (directoryListingFsk(deviceId) < DIRECTORY_LISTING_MIN_FSK) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'under16_not_discoverable' }));
-        return;
-      }
-      // 524k (Single-Fact): Das Verzeichnis hält KEINE FSK-Kopie mehr — die FSK
-      // lebt allein in user_auth, die Band-Suche liest sie per JOIN. Hier wird
-      // daher nur noch Name + Sichtbarkeit geschrieben.
-      db.run(
-        `INSERT INTO user_directory (device_id, display_name, first_name, last_name, nickname, show_al_id, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(device_id) DO UPDATE SET
-           display_name = excluded.display_name,
-           first_name = excluded.first_name,
-           last_name = excluded.last_name,
-           nickname = excluded.nickname,
-           show_al_id = excluded.show_al_id,
-           updated_at = excluded.updated_at`,
-        [deviceId, displayName ?? '', firstName ?? '', lastName ?? '', nickname ?? '', showAlIdValue, new Date().toISOString()]
-      );
-      // Aufgabe 359: Bei jedem Bekanntwerden eines Kontos einmalig eine
-      // öffentliche AL-ID vergeben (first-wins, unveränderlich) und mitliefern.
-      const alId = assignAlIdIfAbsent(deviceId, 'person');
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, al_id: alId }));
-    } catch {
-      res.writeHead(400); res.end();
-    }
-    return;
-  }
-
-  // ── DELETE /directory — Nutzer aus dem Verzeichnis entfernen ────────────────
-  // Aufgabe 366l (Sicherheits-Nebenbefund aus 366a): DELETE verlangt — wie das
-  // Gegenstück POST /directory (282) — einen Eigentümer-Nachweis. Ohne ihn konnte
-  // JEDER mit nur {deviceId} einen fremden Verzeichnis-Eintrag löschen und so
-  // ein Opfer aus Suche/Kontaktaufnahme aussperren. Signatur über
-  // `<id>directory-delete<ts>`, ±5 min gegen Replay, geprüft via
-  // verifyIdentityOwnership (Verzeichnis-Schlüssel ODER selbst-zertifizierender
-  // Public-Key — deckt auch ab, falls der Eintrag schon weg ist).
-  if (req.method === 'DELETE' && req.url === '/directory') {
-    try {
-      const body = await readBody(req);
-      const { deviceId, signature, timestamp, publicKeyJwk } = JSON.parse(body);
-      if (!deviceId) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'deviceId erforderlich' }));
-        return;
-      }
-      if (!signature || !timestamp) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'auth_required', message: 'signature und timestamp erforderlich' }));
-        return;
-      }
-      const delTsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (!Number.isFinite(delTsAge) || delTsAge > 5 * 60 * 1000) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_expired' }));
-        return;
-      }
-      const delDataToVerify = deviceId + 'directory-delete' + timestamp;
-      if (!(await verifyIdentityOwnership(deviceId, signature, delDataToVerify, publicKeyJwk ?? null))) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature', message: 'Verzeichnis-Löschung nicht vom Inhaber autorisiert' }));
-        return;
-      }
-      db.run(`DELETE FROM user_directory WHERE device_id = ?`, [deviceId]);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true }));
-    } catch {
-      res.writeHead(400); res.end();
-    }
-    return;
-  }
-
-  // ── 374 (Punkt 2): GET /directory/public-key ist ENTFERNT ──────────────────
-  // Das Verzeichnis hält keinen Krypto-Schlüssel mehr (nur Name + ID). Wer den
-  // öffentlichen Schlüssel einer Gegenseite braucht, lernt ihn live P2P aus dem
-  // Anwesenheits-/id-Handshake (self-zertifizierend, learned-identity-keys) —
-  // kein Server-Vorrat. Für reine Namens-Anzeige dient /directory/name unten.
-
-  // ── 374c: GET /directory/name?device_id=… — NUR den Anzeigenamen (kein
-  // Schlüssel) zu einer exakten Aregoland-ID. Ersetzt die Namens-Nutzung des
-  // ausgemusterten /directory/public-key (374: Verzeichnis hält Name + ID, keinen
-  // Krypto-Vorrat mehr). Exakt-ID-Pfad ohne FSK-Band-Filter — der Name ist ein
-  // freigegebenes öffentliches Feld (367); wer die volle ID kennt, darf den Namen
-  // sehen (z.B. Signatur-Validator-Dialoge für Ex-Mitglieder). Muss VOR der
-  // `/directory`-Such-Route stehen, sonst greift deren `startsWith`.
-  if (req.method === 'GET' && req.url?.startsWith('/directory/name')) {
-    try {
-      const params = new URL(req.url, `http://${req.headers.host}`).searchParams;
-      const id = (params.get('device_id') ?? '').trim();
-      if (!id) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id_required' }));
-        return;
-      }
-      const rows = db.exec(
-        `SELECT display_name FROM user_directory WHERE device_id = ?`,
-        [id],
-      );
-      if (!rows.length || !rows[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_found' }));
-        return;
-      }
-      const [displayName] = rows[0].values[0];
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
-        ok: true,
-        device_id: id,
-        display_name: displayName ? String(displayName) : '',
-      }));
-    } catch (err) {
-      console.error('[Directory-374c] /directory/name:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'failed' }));
-    }
-    return;
-  }
-
-  // ── GET /directory?q=…&id=…&sig=…&ts=…[&pubkey=…] — Öffentliche Profile suchen
-  // Aufgabe 344d: FSK-Band-Trennung der Personen-Sichtbarkeit, zwei Härtungen
-  // gegenüber der früheren ANONYMEN Suche:
-  //
-  //   1) Identitäts-Nachweis Pflicht — die Suche ist nicht mehr anonym. Ohne
-  //      signierte Suchende-Identität gibt es keine Treffer (Schutz gegen
-  //      anonyme Nutzer-Enumeration). Signatur über `<id>directory-search<ts>`,
-  //      gleiche Bauart wie /whoami (280): geprüft gegen den Verzeichnis-
-  //      Schlüssel ODER — für IDs ohne Verzeichnis-Eintrag (z.B. FSK 6/12, die
-  //      nie ins Verzeichnis kommen, 344a) — gegen den selbst-zertifizierenden
-  //      mitgelieferten Public-Key.
-  //
-  //   2) FSK-Band — Treffer nur, wenn Suchende:r UND Treffer auf DERSELBEN Seite
-  //      der 18-Grenze liegen (Minderjährige 6/12/16 unter sich, Erwachsene 18
-  //      unter sich). 18 ↔ (6/12/16) ist über die Suche nie auffindbar. Die FSK
-  //      der Suchenden wird SERVER-SEITIG aus user_auth gelesen (getAccountFsk),
-  //      nie aus dem Request — sonst könnte ein Erwachsener sich als Kind
-  //      ausgeben, um Kinder zu finden. Die FSK der Treffer steht in
-  //      user_directory (bei jedem Heartbeat aus user_auth fortgeschrieben).
-  //
-  // „Außer bereits Kontakt": bestehende Kontakte finden sich NICHT über diese
-  // Entdeckungs-Suche, sondern über den Exakt-ID-Pfad /directory/name (374), der
-  // unverändert ohne Band-Filter arbeitet — wer die volle ID schon kennt (=
-  // bereits Kontakt), bleibt über den Namen erreichbar. Die Band-Trennung greift
-  // damit genau dort, wo sie soll: beim Neu-Entdecken Fremder über Name/ID.
-  if (req.method === 'GET' && req.url?.startsWith('/directory')) {
-    try {
-      const params = new URL(req.url, `http://${req.headers.host}`).searchParams;
-      const q = (params.get('q') ?? '').trim();
-      // 358e: Leere/zu-kurze Suche ist jetzt der BROWSE-Modus — alle öffentlich
-      // auffindbaren Profile des eigenen FSK-Bands listen (der Client filtert und
-      // sortiert dann lokal nach Name/Spitzname, ohne pro Tastendruck neu zu
-      // signieren). Der Identitäts-Nachweis bleibt für JEDEN Modus Pflicht, damit
-      // das Verzeichnis nicht anonym durchgeblättert werden kann.
-      const hasQuery = q.length >= 2;
-      // Härtung 1: Suchende-Identität ist Pflicht — keine anonyme Suche/Browse.
-      const searcherId = (params.get('id') ?? '').trim();
-      const sig = params.get('sig');
-      const ts = params.get('ts');
-      if (!searcherId || !sig || !ts) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'auth_required', message: 'id, sig und ts erforderlich', profiles: [] }));
-        return;
-      }
-      // ts ist Epoch-Millisekunden (gleiche Bauart wie /whoami), nicht ISO.
-      const tsNum = Number(ts);
-      if (!Number.isFinite(tsNum) || Math.abs(Date.now() - tsNum) > 5 * 60 * 1000) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_expired', profiles: [] }));
-        return;
-      }
-      const searchData = searcherId + 'directory-search' + ts;
-      let searcherValid = await verifyEcdsaSignature(searcherId, sig, searchData);
-      if (!searcherValid) {
-        // IDs ohne Verzeichnis-Eintrag (Kinder/Jugendliche) — Signatur gegen den
-        // selbst-zertifizierenden Public-Key, dessen Fingerabdruck die ID ergibt.
-        const pubkeyRaw = params.get('pubkey');
-        if (pubkeyRaw) {
-          try {
-            const jwk = JSON.parse(pubkeyRaw);
-            const derived = await deriveDeviceIdFromJwk(jwk);
-            if (deviceIdSelfCertifies(derived, searcherId)
-              && await verifyEcdsaSignatureWithJwk(jwk, sig, searchData)) {
-              searcherValid = true;
-            }
-          } catch {}
-        }
-      }
-      if (!searcherValid) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature', message: 'Suche nicht vom Inhaber autorisiert', profiles: [] }));
-        return;
-      }
-      // 1057c: Die Verzeichnis-Suche ist selbst eine Funktion mit Stufe — ab 16.
-      // Darunter ist der Weg zu einem Kontakt der QR-Scan in Person
-      // (isInPersonContactOnly), und das soll auch der Server durchsetzen, nicht
-      // nur die Oberfläche. Gilt für Tipp-Suche UND Browse: beide laufen hier
-      // durch, und ein offenes Browse wäre die bequemere Lücke von beiden.
-      if (denyIfFskTooLow(res, searcherId, 'contact:directory')) return;
-
-      // Härtung 2: FSK-Band. Suchende-FSK autoritativ server-seitig, nie aus Request.
-      const searcherIsAdult = getAccountFsk(searcherId) >= 18;
-      // Band-Bedingung direkt in SQL: Treffer-FSK auf derselben Seite der
-      // 18-Grenze wie die suchende Person. Plus der bestehende Kind-Ausschluss
-      // (285): verwaltete Konten erscheinen nie im Verzeichnis. Sich selbst
-      // entdeckt man nicht. Im Browse-Modus (358e) entfällt nur der Namens-
-      // LIKE-Filter; Browse liefert mehr Treffer (LIMIT 100) als die Tipp-Suche
-      // (LIMIT 20), den finalen Feinschliff macht der Client lokal.
-      const sqlParams = [];
-      let nameFilter = '';
-      if (hasQuery) {
-        // 2941d: nur über NAMEN, nicht über die Kennung — und `%`/`_` im
-        // Suchbegriff als Zeichen, nicht als Platzhalter. Bis hierher lief
-        // `device_id LIKE '%<q>%'` mit: Präfix für Präfix ließen sich die
-        // Kennungen aller auffindbaren Konten abzählen, auch jenseits der 100
-        // des Blätterns, und `q=__` traf jede Zeile. Die App selbst sucht gar
-        // nicht über den Server (sie blättert und filtert lokal).
-        const like = `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
-        nameFilter = "(ud.display_name LIKE ? ESCAPE '\\' OR ud.first_name LIKE ? ESCAPE '\\' OR ud.last_name LIKE ? ESCAPE '\\' OR ud.nickname LIKE ? ESCAPE '\\') AND ";
-        sqlParams.push(like, like, like, like);
-      }
-      sqlParams.push(searcherIsAdult ? 1 : 0, searcherId);
-      const limit = hasQuery ? 20 : 100;
-      // Aufgabe 359: AL-ID je Treffer per LEFT JOIN mitliefern (reiner Leser, die
-      // Suche vergibt keine ID — das tun POST /directory und /whoami). Spalten
-      // mit ud. qualifiziert, da al_id_registry ebenfalls eine device_id hat.
-      //
-      // 1253 — EIN KONTO, EINE ZEILE. Bis hierher lieferte die Suche eine Zeile je
-      // GERÄT, jede mit ihrer AL-ID. Die AL-ID ist aber eine Konto-Kennung: alle
-      // nicht-abgespaltenen Geräte eines Menschen tragen dieselbe (Anker
-      // `al_id_account_anchor`, `assignAlIdIfAbsent` bindet jedes Gerät darauf).
-      // Wer „öffentlich auffindbar" auf zwei Geräten anhatte, stand damit zweimal
-      // in derselben Antwort — mit derselben AL-ID daneben. Das ist genau die
-      // Aussage „diese N Kennungen sind derselbe Mensch", die dieses Deckblatt vom
-      // Server nehmen soll; im Blätter-Modus (LIMIT 100, ohne Suchbegriff) war sie
-      // sogar über fremde Menschen hinweg abzulesen, ohne vorher eine einzige
-      // Kennung zu kennen. Ein Verschluss, kein Schalter (S12).
-      //
-      // Die überlebende Zeile ist die mit der KLEINSTEN device_id des Kontos.
-      // Bewusst nicht „jüngstes updated_at": das schreibt jeder Verzeichnis-
-      // Heartbeat fort (alle 2 Tage, directory.ts), die Zeile wanderte zwischen den
-      // Geräten des Menschen und die AL-ID daneben bliebe gleich — wer denselben
-      // Menschen zweimal sucht, hätte die Verknüpfung zurück, nur über die Zeit
-      // verteilt statt in einer Antwort. Die kleinste Kennung hängt dagegen allein
-      // an der MENGE der veröffentlichten Geräte, nicht an der Uhr.
-      //
-      // Zwei Punkte, an denen es still falsch würde:
-      //   * Zusammengefasst wird VOR dem LIMIT (in der WHERE-Bedingung), nicht
-      //     danach — sonst lieferte das Blättern weniger als 100 Treffer, und wie
-      //     viel weniger hinge daran, wer wie viele Geräte hat.
-      //   * Zeilen OHNE AL-ID (kein al_id_registry-Eintrag, z.B. ein Nest — das
-      //     bekommt nie eine Personen-AL-ID) verschmelzen NICHT miteinander: über
-      //     NULL gruppiert würden fremde Menschen zu einer Zeile. Darum die
-      //     ausdrückliche `reg.al_id IS NULL`-Ausnahme statt eines COALESCE.
-      // `show_al_id = 0` ist etwas anderes und braucht keine Ausnahme: die AL-ID
-      // wird erst beim Ausliefern genullt, zusammengefasst wird normal.
-      //
-      // Die Unterabfrage ist korreliert (sie hängt an `reg.al_id`), läuft also je
-      // Bewerber-Zeile — aber als Index-Griff: `idx_al_id_registry_al_id` trifft
-      // `reg2.al_id`, `ud2` kommt über den Primärschlüssel. Der Geräte-Ausschluss
-      // darin ist unkorreliert und wird einmal materialisiert (EXPLAIN QUERY PLAN
-      // nachgesehen). Gemessen mit 10.000 Verzeichnis-Zeilen / 5.000 Konten:
-      // 12 ms für den Blätter-Modus. Fiele der Index weg, würde daraus O(n²).
-      const rows = db.exec(
-        `SELECT ud.device_id, ud.display_name, ud.first_name, ud.last_name, ud.nickname, reg.al_id, ud.show_al_id
-         FROM user_directory ud
-         LEFT JOIN al_id_registry reg ON reg.device_id = ud.device_id
-         LEFT JOIN user_auth ua ON ua.device_id = ud.device_id
-         WHERE ${nameFilter}${verzeichnisSichtbarSql()}
-         ORDER BY ud.display_name COLLATE NOCASE
-         LIMIT ${limit}`,
-        sqlParams
-      );
-      // 367e: show_al_id = 0 → kurze AL-ID nicht ausliefern (Variante A). Die lange
-      // deviceId bleibt drin, damit „Anfrage" aus der Suche weiter funktioniert.
-      const profiles = (rows[0]?.values ?? []).map(r => ({
-        deviceId: r[0], displayName: r[1], firstName: r[2], lastName: r[3], nickname: r[4], al_id: r[6] ? (r[5] ?? null) : null,
-      }));
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ profiles }));
-    } catch {
-      res.writeHead(500); res.end();
-    }
-    return;
-  }
+  // 2952jl: the public people directory is gone — `POST /directory`,
+  // `DELETE /directory`, `GET /directory/name` and `GET /directory` (search and
+  // browse) are removed. Nobody is findable by strangers; people meet through
+  // contact sharing (QR, code, link). The AL-ID is still assigned at WS auth.
 
   // ── POST /invite — Einladungscode in Registry registrieren ──────────────────
   //
@@ -25031,7 +24506,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       // 1406: Grabstein-Riegel, wie an den anderen Türen (WS-Anmeldung,
-      // /directory, /whoami, /eudi/register). Ohne ihn legte eine noch gültige
+      // /whoami, /eudi/register). Ohne ihn legte eine noch gültige
       // Bitte eines inzwischen GELÖSCHTEN Kindes (`POST /account/delete`) die
       // user_auth-Zeile neu an und meldete das Kind beim Ex-Verwalter wieder
       // (**R6**). Ein ehrlicher Fall wird nicht mitgenommen: eine Kennung mit
@@ -25376,18 +24851,6 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // wirkungslos, sobald ein Geschwister-Gerät eine höhere Stufe trug.
       for (const id of linkedRowIds) {
         db.run(`UPDATE user_auth SET fsk_stufe = 0 WHERE device_id = ? AND fsk_stufe < 12`, [id]);
-      }
-      // 2941g (A3, 368j): Ab jetzt ist das Konto ein Kind — sein Name gehört nicht
-      // mehr in den Server-Klartext. Die einmalige Bereinigung beim Start und der
-      // leere `display_name` im WS-Login deckten ein Konto, das VOR der
-      // Verknüpfung als Erwachsener im Verzeichnis stand, erst beim nächsten
-      // Neustart bzw. nur in einer Spalte; bis dahin lag der Name bis zur
-      // Verzeichnis-Frist weiter da.
-      for (const id of linkedRowIds) {
-        db.run(
-          `UPDATE user_directory SET first_name = '', last_name = '', nickname = '', display_name = '' WHERE device_id = ?`,
-          [id]
-        );
       }
 
       // Beide per WebSocket benachrichtigen
@@ -27251,18 +26714,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'access_denied' }));
         return;
       }
-      // Aufgabe 368j (A3): Ist das ZIEL ein Kind (guardian_1/2 gesetzt), gibt der
-      // Server keinen Namen mehr heraus — er hält ihn nicht mehr im Klartext. Der
-      // Verwalter bezieht den Kind-Namen aus Device-Sync (368i) bzw. der PWCv1-
-      // Zustellung (368h). Nur wenn das Ziel ein Erwachsener ist (Fall (c): ein
-      // Kind fragt den Namen SEINES Verwalters ab, oder ein Erwachsener fragt sich
-      // selbst), kommt der Name weiterhin aus dem user_directory.
-      const targetIsChild = !!(v1 || v2);
-      let dir = ['', '', '', ''];
-      if (!targetIsChild) {
-        const dirRows = db.exec(`SELECT first_name, last_name, nickname, display_name FROM user_directory WHERE device_id = ?`, [childId]);
-        dir = dirRows.length && dirRows[0].values.length ? dirRows[0].values[0] : ['', '', '', ''];
-      }
+      // Aufgabe 368j (A3) / 2952jl: The server holds no names in plain text — not
+      // for a child (Device-Sync 368i, PWCv1 368h) and, since the public directory
+      // is gone, not for an adult either. The name fields stay in the answer, always
+      // empty; the client takes the name from the P2P-shared profile.
+      const dir = ['', '', '', ''];
       // Datensparsamkeit (285): Fall (c) — der Anfragende ist ein Kind, das nur
       // den Namen seines Verwalters anzeigt. Dann ausschließlich die Namensfelder
       // herausgeben, keine FSK-/guardian-/Anruf-Felder. Inhaber und Verwalter
@@ -27270,7 +26726,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       if (isTargetMyVerwalter) {
         // 417k: öffentliche AL-ID des Verwalters mitliefern. So zeigt die Kind-
         // Sicht „Meine Verwalter" die Aregoland-ID („AL-…") statt der internen
-        // Geräte-ID, solange (noch) kein Verzeichnis-Name vorliegt.
+        // Geräte-ID, solange (noch) kein geteilter Name vorliegt.
         const guardianAlId = assignAlIdIfAbsent(childId, 'person');
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({
@@ -27287,8 +26743,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // entfällt (der Schalter „Verwalter-Einstellungen erlauben" ist weg).
         ...effectiveChildSwitches(childId, nickname_self_edit, calls_enabled, max_call_participants),
         guardian_1: v1, guardian_2: v2,
-        // Namensfelder nur für ein Erwachsenen-Ziel; für ein Kind bleiben sie leer
-        // (Server-blind, 368j). Der Client fällt dann auf Device-Sync/PWCv1 zurück.
+        // Namensfelder bleiben leer (Server-blind, 368j/2952jl). Der Client
+        // nimmt den Namen aus Device-Sync/PWCv1 bzw. dem P2P-Profil.
         firstName: dir[0] ?? '', lastName: dir[1] ?? '', nickname: dir[2] ?? '', displayName: dir[3] ?? '',
       }));
     } catch {
@@ -27455,7 +26911,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Aufgabe 289: Eigentümer-Nachweis. Ohne ihn konnte JEDER, der eine fremde
       // Aregoland-ID kennt, einen EUDI-Hash-Eintrag für diese ID setzen/überschreiben
       // → fremde ID an den eigenen EUDI-Hash binden. Gleiche Mechanik wie
-      // /child-link (281), /fsk/eudi-upgrade (284) und /directory (282): Signatur
+      // /child-link (281) und /fsk/eudi-upgrade (284): Signatur
       // über `<id>eudi_register<hash><ts>`, geprüft gegen den Verzeichnis-Schlüssel
       // ODER — wenn keiner existiert — gegen den mitgelieferten Public-Key, dessen
       // Fingerabdruck die ID ergeben muss (selbst-zertifizierend). Der Hash ist in
@@ -27794,29 +27250,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const { v1, v2 } = getAccountGuardians(deviceId);
       const recoverSwitches = effectiveChildSwitches(deviceId, undefined, callsEnabled, maxCallParticipants);
 
-      // Profildaten aus user_directory laden (falls vorhanden). Aufgabe 368j (A3):
-      // Für ein Kind-Konto (guardian_1/2 gesetzt) hält der Server keinen Klartext-
-      // Namen mehr — die Namensfelder bleiben leer. Den Namen bezieht das Kind
-      // beim Wieder-Einrichten aus der PWCv1-Zustellung (368h) bzw. der Verwalter
-      // aus Device-Sync (368i); akzeptierter Reinstall-Trade-off (Variante 1).
-      const recoverIsChild = !!(v1 || v2);
-      // 374: Der Server hält keinen Krypto-Schlüssel mehr (kein Anker, kein
-      // Verzeichnis-Schlüssel). Das Verzeichnis liefert nur noch die Profil-
-      // Namensfelder; publicKeyJwk bleibt null (das wiederherstellende Gerät erzeugt
-      // bzw. besitzt sein Schlüsselpaar lokal).
-      const dirRows = db.exec(
-        `SELECT ud.display_name, ud.first_name, ud.last_name, ud.nickname
-         FROM user_directory ud
-         WHERE ud.device_id = ?`,
-        [deviceId]
-      );
-      const profile = dirRows.length && dirRows[0].values.length
-        ? { displayName: recoverIsChild ? '' : dirRows[0].values[0][0],
-            firstName: recoverIsChild ? '' : dirRows[0].values[0][1],
-            lastName: recoverIsChild ? '' : dirRows[0].values[0][2],
-            nickname: recoverIsChild ? '' : dirRows[0].values[0][3],
-            publicKeyJwk: null }
-        : null;
+      // 2952jl: No profile from the server. It held names only in the public
+      // directory, which is gone; the recovering device starts without a name
+      // until its own profile arrives (own-device sync, PWCv1 for a child).
+      // `profile` stays in the answer as `null` — the shape older clients know.
+      const profile = null;
 
       // 2941j: Hier stand ein Heartbeat auf das Ziel-Gerät. Der Abruf ist ein
       // reines Lesen ohne Geräte-Nachweis (662-Interim: der Hash ist der einzige
@@ -27836,7 +27274,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // Nachweis führen — sie hat dessen privaten Schlüssel nicht. Der Nachweis
         // hier ist ein anderer und ein stärkerer: der Besitz des Konto-Ankers
         // (eudi_hash), auf dem diese ganze Antwort schon fußt. Wer ihn hat,
-        // bekommt oben ohnehin Ziel-ID, Klarnamen, Stufe und Verwalter (662,
+        // bekommt oben ohnehin Ziel-ID, Stufe und Verwalter (662,
         // Card 2.7.17) — die AL-ID ist davon das Harmloseste und öffnet keine
         // Geräte-ID→AL-ID-Auskunft, weil der Anker sie nicht hergibt.
         // Nur GELESEN, nie vergeben: eine Vergabe wäre ein Schreiben auf einem
@@ -27877,8 +27315,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // ein neues Schlüsselpaar. Die Antwort sagt, ob eine ID vergeben ist — darum
   // die Pro-IP-Bremse (2942d, `registrationBrake`).
   // „Vergeben" = die ID steckt in einer der autoritativen Quellen: Konto
-  // (user_auth), aktiver Verzeichnis-Eintrag (user_directory) oder gelöscht/
-  // tombstoned. 374: Der frühere Schlüssel-Anker (identity_key_anchors) entfällt;
+  // (user_auth) oder gelöscht/tombstoned. 374: Der frühere Schlüssel-Anker (identity_key_anchors) entfällt;
   // user_auth deckt jede je registrierte Identität ohnehin ab. Eine frisch erzeugte
   // ID trifft auf keine dieser Quellen, außer es ist eine echte Kollision.
   if (req.method === 'GET' && req.url?.startsWith('/identity/id-taken')) {
@@ -27897,7 +27334,6 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       };
       const taken =
         hits(`SELECT 1 FROM user_auth WHERE device_id = ? LIMIT 1`) ||
-        hits(`SELECT 1 FROM user_directory WHERE device_id = ? LIMIT 1`) ||
         isDeviceIdTombstoned(id);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ taken }));
@@ -33414,17 +32850,10 @@ wss.on('connection', (ws, req) => {
       // Live-Auslieferung an beobachtende Kontakte, nichts dauerhaft gespeichert.
       if (authOwner && msg.publicKeyJwk) {
         setOnlineIdentityKey(deviceId, msg.publicKeyJwk);
-        // Aufgabe 412: KEIN automatisches Schreiben des Anzeigenamens ins
-        // user_directory beim Login mehr. Sichtbarkeit im öffentlichen Verzeichnis
-        // ist Opt-in und reine Nutzersache — der Eintrag entsteht ausschließlich,
-        // wenn der Nutzer den Schalter „Öffentlich auffindbar" (Einstellungen →
-        // Menschen) anlegt (POST /directory) und verschwindet beim Ausschalten
-        // (DELETE /directory) bzw. nach dem 3-Tage-Cutoff. Vorher schrieb jeder
-        // Login den Namen automatisch ins Verzeichnis — das unterlief den Schalter
-        // (ein Opt-out wurde beim nächsten Login wieder überschrieben) und ließ
-        // /directory/name den Namen jedes je angemeldeten Kontos preisgeben.
-        // setOnlineIdentityKey oben bleibt: der live bewiesene Schlüssel hängt nur
-        // im Arbeitsspeicher an der offenen Verbindung, nichts wird persistiert.
+        // Aufgabe 412 / 2952jl: The login writes no name anywhere — the server
+        // holds no names (the public directory is gone). setOnlineIdentityKey
+        // above stays: the live-proven key hangs only in memory on the open
+        // connection, nothing is persisted.
       }
 
       // Session speichern. `auth_owner` (288: Eigentums-Nachweis erbracht) wird
@@ -33600,7 +33029,6 @@ wss.on('connection', (ws, req) => {
       }) : [];
 
       // Familien-Kontakte sammeln (Verwalter <-> Mit-Verwalter). Aufgabe 368j (A3):
-      // Kinder stehen nie mit Name im user_directory und fallen hier ohnehin raus —
       // es kommen faktisch nur (Mit-)Verwalter durch. 374: Der Server liefert KEINEN
       // Public-Key mehr mit (kein Anker, kein Verzeichnis-Schlüssel). Der Client
       // legt den Familien-Kontakt schlüssellos an und lernt den Schlüssel live aus
@@ -33613,15 +33041,12 @@ wss.on('connection', (ws, req) => {
         // bleiben außen vor (1046: kontoweit geprüft — sonst rutschte ein
         // Kind-Zweitgerät ohne eigenen Verwalter-Eintrag als „Erwachsener"
         // durch) — die kommen über linked_children, nicht als Chat-Kontakt.
-        // Über user_auth statt nur
-        // user_directory ziehen, damit auch ein Verwalter OHNE Verzeichnis-Eintrag
-        // (nicht öffentlich auffindbar) als Familien-Kontakt durchkommt; der Name
-        // bleibt dann leer und der Client fällt auf die öffentliche AL-ID zurück
-        // (statt der internen Geräte-ID). al_id wird mitgeliefert.
+        // 2952jl: The server holds no names, so `displayName` is always empty;
+        // the client falls back to the public AL-ID (not the internal device ID)
+        // until the P2P-shared profile names the person. al_id is sent along.
         const famRows = db.exec(
-          `SELECT ua.device_id, ud.first_name, ud.last_name, ud.display_name, reg.al_id
+          `SELECT ua.device_id, reg.al_id
            FROM user_auth ua
-           LEFT JOIN user_directory ud ON ud.device_id = ua.device_id
            LEFT JOIN al_id_registry reg ON reg.device_id = ua.device_id AND reg.kind = 'person'
            WHERE ua.device_id IN (${placeholders})
              AND ua.device_id NOT IN (${GUARDED_DEVICE_IDS_SQL})`,
@@ -33631,8 +33056,8 @@ wss.on('connection', (ws, req) => {
           familyContacts = famRows[0].values
             .map(r => ({
               deviceId: r[0],
-              displayName: [r[1], r[2]].filter(Boolean).join(' ') || r[3] || '',
-              al_id: r[4] ?? null,
+              displayName: '',
+              al_id: r[1] ?? null,
             }));
         }
       }

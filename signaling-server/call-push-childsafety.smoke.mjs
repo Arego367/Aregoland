@@ -117,11 +117,8 @@ try {
   // 1701e: Die Verzeichnis-Einträge dieser Personas sind raus. Sie waren
   // Beiwerk — geprüft wird hier das Gating von /push/call per Status und
   // Fehlercode, und die Anrufer-Signatur hängt seit 374 am live im WS-Login
-  // bewiesenen Schlüssel, nicht am Verzeichnis. Entstehen konnten sie nur, weil
-  // `POST /directory` seinen FSK-Riegel übersprang, solange es für das Gerät
-  // keine `user_auth`-Zeile gab; ein Konto ohne Anker gehört nicht ins
-  // öffentliche Verzeichnis. Der Riegel selbst steht in
-  // `signaling-server/directory-anchor-required.smoke.mjs`.
+  // bewiesenen Schlüssel, nicht am Verzeichnis.
+  // Das öffentliche Personen-Verzeichnis ist inzwischen ganz entfallen.
   // 374: /push/call prüft die Anrufer-Signatur gegen den live im WS-Login
   // bewiesenen Schlüssel. Jeder Anrufer (guardian/friend/stranger) muss online
   // sein — Erwachsene mit fsk 18. 786: childIdent ruft in 7/8 SELBST an und muss

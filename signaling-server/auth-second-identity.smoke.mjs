@@ -46,8 +46,13 @@
 //       first re-`auth`s away — and only its own close ends it.
 //
 // The reason the asker needs for `statuses`/`keys`/`delivered` (1377f) is the
-// directory here: it lives in the database, so it holds for an online and an
-// offline target alike, and it drags no second line into the measurement.
+// same account here: each target shares its EUDI anchor with its own askers
+// (`/identity/link`). It lives in the database, so it holds for an online and
+// an offline target alike, and it drags no second line into the measurement.
+// (Until 2952jl this was the public directory, which is gone.) One account PER
+// TARGET and not one for all: `deliverLiveOnly` falls back to an online sibling
+// device of the target, so a target sharing its account with another target
+// would read `delivered: true` through that one.
 //
 // Run: `node signaling-server/auth-second-identity.smoke.mjs`
 
@@ -57,7 +62,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
 import { WebSocket } from './websocket-client.js';
-import { makeIdentity, signDirectory } from './test-child-identity.mjs';
+import { makeIdentity, signIdentityLink } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -93,14 +98,7 @@ const sign = async (priv, text) => Buffer.from(await subtle.sign(
 
 // ── The people of this run ───────────────────────────────────────────────────
 // All levels stand BEFORE the start (`AREGOLAND_ACCOUNT_FSK`) — the server
-// reads them once, and the directory reason only carries inside one band.
-// The third parties who ask. A POOL and not one: `/sym-pairing` brakes at 10
-// per minute per sender, and the run asks about forty times — one asker would
-// measure the brake instead of the tables (it answers 429, not `delivered`).
-// Which of them asks decides nothing: each is proven, each is in the same band,
-// none of them is ever a target.
-const askers = [];
-for (let i = 0; i < 10; i++) askers.push(await makeIdentity());
+// reads them once.
 const ctrl = await makeIdentity();      // H1: only signs in and closes
 const first = await makeIdentity();     // H2/H3/H4: the identity that is left behind
 const second = await makeIdentity();    // H2/H3: the identity of the second `auth`
@@ -111,10 +109,30 @@ const twoLines = await makeIdentity();  // H7: two lines at once
 const away = await makeIdentity();      // H7: where line 1 goes
 
 const TARGETS = [ctrl, first, second, firstU, secondU, same, twoLines, away];
+// The third parties who ask: THREE per target, each a device of the target's
+// account (that is their reason). A pool and not one: `/sym-pairing` brakes at
+// 10 per minute per sender, and the run asks about one target up to six times
+// — one asker would measure the brake instead of the tables (it answers 429,
+// not `delivered`). Which of them asks decides nothing: each is proven, none
+// of them is ever a target.
+const ASKERS_PER_TARGET = 3;
+const askersOf = new Map();
+for (const target of TARGETS) {
+  const own = [];
+  for (let i = 0; i < ASKERS_PER_TARGET; i++) own.push(await makeIdentity());
+  askersOf.set(target.id, own);
+}
+const askers = [...askersOf.values()].flat();
 const LEVELS = Object.fromEntries([...askers, ...TARGETS].map((i) => [i.id, 18]));
 
-let askerNr = 0;
-const nextAsker = () => askers[askerNr++ % askers.length];
+const askerNr = new Map();
+function nextAsker(targetId) {
+  const own = askersOf.get(targetId);
+  if (!own) throw new Error(`no askers for ${targetId}`);
+  const nr = askerNr.get(targetId) ?? 0;
+  askerNr.set(targetId, nr + 1);
+  return own[nr % own.length];
+}
 
 /**
  * Signs a line in. `ws` given = a SECOND `auth` on a line that is already
@@ -157,15 +175,15 @@ async function post(path, body, headers = {}) {
 }
 
 /** An asker's snapshot: a fresh line for this one question, closed again. */
-async function snapshot(ids) {
-  const l = await signIn(nextAsker(), { watchIds: ids });
+async function snapshot(targetId) {
+  const l = await signIn(nextAsker(targetId), { watchIds: [targetId] });
   try { l.ws.close(); } catch {}
   await wait(150);
   return l.authOk;
 }
 /** Does the server hand out this identity's live key? That is `onlineIdentityKeys`. */
 async function hasKey(identity) {
-  const s = await snapshot([identity.id]);
+  const s = await snapshot(identity.id);
   const key = s.keys?.[identity.id];
   if (key && key.x !== identity.jwk.x) throw new Error(`a foreign key came back for ${identity.id}`);
   return !!key;
@@ -180,7 +198,7 @@ function sharePayload(identity) {
 /** `delivered` of a contact envelope — that is `onlineUsers` plus `deliverLiveOnly`. */
 async function deliveredTo(targetId) {
   const ts = Date.now();
-  const from = nextAsker();
+  const from = nextAsker(targetId);
   const r = await post(`/sym-pairing/${encodeURIComponent(targetId)}`, {
     payload: sharePayload(from), timestamp: ts,
     signature: await sign(from.priv, `sym-pairing|${from.id}|${targetId}|${ts}`),
@@ -198,11 +216,14 @@ function assertState(got, key, delivered, label) {
   assertEq(got.delivered, delivered, `${label}: delivered`);
 }
 
-/** Puts an identity into the directory — that is the asker's reason for it. */
-async function listInDirectory(identity) {
-  const l = await signIn(identity);
-  const d = await post('/directory', await signDirectory(identity, { displayName: `1820 ${identity.id.slice(0, 8)}` }));
-  assertEq(d.status, 200, `setup: directory entry for ${identity.id}`);
+/** Anchors a target and its askers in one account — that is the askers' reason for it. */
+async function shareAccount(target, nr) {
+  const l = await signIn(target);
+  const hash = `eudi-hash-1820-${nr}`;
+  for (const identity of [target, ...askersOf.get(target.id)]) {
+    const r = await post('/identity/link', await signIdentityLink(identity, hash, { device_name: 'Device' }));
+    assertEq(r.status, 200, `setup: /identity/link for ${identity.id}`);
+  }
   try { l.ws.close(); } catch {}
   await wait(350);
 }
@@ -235,19 +256,16 @@ async function run() {
     if (!ready) throw new Error(`server not ready\n${childOutput.join('')}`);
 
     // The hand-set level only reaches the database with the first `auth`
-    // (`applyManualAccountFsk`), and without it an asker sits at 0 and the
-    // directory reason never carries — `delivered` would read `null`
-    // everywhere and every absence below would look green for the wrong
-    // reason. So each asker signs in once, and goes again.
+    // (`applyManualAccountFsk`), and the first `auth` also gives each asker its
+    // account row. So each asker signs in once, and goes again.
     for (const identity of askers) {
       const l = await signIn(identity);
       try { l.ws.close(); } catch {}
     }
     await wait(400);
 
-    // Every target needs its reason. The askers themselves are never targets
-    // and stay out of the directory.
-    for (const identity of TARGETS) await listInDirectory(identity);
+    // Every target needs its reason. The askers themselves are never targets.
+    for (const [nr, identity] of TARGETS.entries()) await shareAccount(identity, nr);
 
     // ── H1: the control, and the proof that the instrument swings ───────────
     await check('H1 only sign in and close: online → key and delivered; closed → neither', async () => {

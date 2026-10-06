@@ -171,10 +171,8 @@ try {
   const carol = await makeIdentity();
   // 1701e: Der Verzeichnis-Eintrag dieser Personas ist raus — Beiwerk. Geprüft
   // wird hier der VAPID-Weg; die Signaturen hängen seit 374 am live im WS-Login
-  // bewiesenen Schlüssel, nicht am Verzeichnis. Entstehen konnte der Eintrag nur,
-  // weil `POST /directory` seinen FSK-Riegel übersprang, solange es für das
-  // Gerät keine `user_auth`-Zeile gab; ein Konto ohne Anker gehört nicht ins
-  // öffentliche Verzeichnis (`signaling-server/directory-anchor-required.smoke.mjs`).
+  // bewiesenen Schlüssel, nicht am Verzeichnis.
+  // Das öffentliche Personen-Verzeichnis ist inzwischen ganz entfallen.
   // 374: Der Server prüft signierte HTTP-Anfragen gegen den live im WS-Login
   // bewiesenen Identitäts-Schlüssel (kein Schlüssel-Vorrat mehr). Beide Identitäten
   // online bringen + Verbindung offen halten, sonst kein Schlüssel zum Prüfen.

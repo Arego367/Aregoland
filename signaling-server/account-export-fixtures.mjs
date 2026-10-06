@@ -56,12 +56,6 @@ export const EXPORT_FIXTURES = {
     anlegen: (db, k) => db.prepare(`UPDATE eudi_identity_link SET device_name = ? WHERE device_id = ?`)
       .run(k.marke, k.geraet),
   },
-  user_directory: {
-    markeIn: 'nickname',
-    anlegen: (db, k) => db.prepare(`INSERT OR REPLACE INTO user_directory
-      (device_id, display_name, first_name, last_name, nickname, updated_at)
-      VALUES (?, '', '', '', ?, ?)`).run(k.geraet, k.marke, jetzt()),
-  },
   push_tokens: {
     markeIn: 'token',
     anlegen: (db, k) => db.prepare(`INSERT INTO push_tokens

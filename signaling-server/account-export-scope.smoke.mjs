@@ -23,7 +23,10 @@
 //      Nicht-Gesperrten, und weder Kennung noch Grund noch Zeitpunkt noch eine
 //      Anzahl taucht irgendwo auf. Auch das Fehlen eines Feldes wäre eine
 //      Auskunft — darum wird die ganze Antwort verglichen, nicht ein Feld.
-//   6. Die Klarnamen aus dem Verzeichnis sind drin (der Hauptmangel aus 1142c).
+//   6. Ein Eintrag aus einer Tabelle des Kontos steht drin (Stichprobe: die
+//      Push-Anmeldung). Bis 2952jl standen hier die Klarnamen aus dem
+//      Personen-Verzeichnis (1142c) — das Verzeichnis ist entfallen, und eine
+//      Gruppe `verzeichnis` gibt es nicht mehr.
 //   7. 1142o: Die acht Angaben aus Art. 15 Abs. 1 DSGVO sind da und tragen
 //      Inhalt, und die Kategorien-Liste kommt aus EXPORT_TABELLEN statt aus
 //      einer zweiten, handgepflegten Liste.
@@ -205,15 +208,14 @@ try {
   assertEq(rohGesperrt.includes('Bann-Grund-XYZ'), false, '5e kein Bann-Grund in der Antwort');
   assertEq(rohGesperrt.includes(fremder.id), false, '5f nicht, wer gesperrt hat');
 
-  // ── 6) Der Hauptmangel aus 1142c: die Klarnamen ─────────────────────────
-  withDb((s) => s.prepare(`INSERT OR REPLACE INTO user_directory (device_id, display_name, first_name, last_name, nickname, updated_at)
-                           VALUES (?, 'Anzeigename-XYZ', 'Vorname-XYZ', 'Nachname-XYZ', 'Spitzname-XYZ', ?)`)
-    .run(ich.id, new Date().toISOString()));
+  // ── 6) Eine Zeile des Kontos steht drin (Stichprobe Push-Anmeldung) ─────
+  withDb((s) => s.prepare(`INSERT INTO push_tokens (device_id, token, provider, updated_at) VALUES (?, 'Token-XYZ', 'fcm', ?)`)
+    .run(ich.id, Date.now()));
   const mitNamen = await exportAccount(ich);
-  const verzeichnis = mitNamen.json?.export?.daten?.verzeichnis ?? [];
-  assertEq(verzeichnis.length, 1, '6a Verzeichnis-Zeile im Export (vorher fehlte sie ganz)');
-  assertEq(verzeichnis[0]?.first_name, 'Vorname-XYZ', '6b Klarname steht drin');
-  assertEq(verzeichnis[0]?.nickname, 'Spitzname-XYZ', '6c Spitzname steht drin');
+  const push = mitNamen.json?.export?.daten?.push ?? [];
+  assertEq(push.length, 1, '6a Push-Zeile im Export');
+  assertEq(push[0]?.token, 'Token-XYZ', '6b ihr Wert steht drin');
+  assertEq(mitNamen.json?.export?.daten?.verzeichnis, undefined, '6c keine Gruppe `verzeichnis` mehr (Verzeichnis entfallen)');
 
   // ── 7) 1142o: die acht Angaben aus Art. 15 Abs. 1 ───────────────────────
   const a = mitNamen.json?.export?.auskunft;
@@ -234,7 +236,7 @@ try {
   assertEq(a.kategorien.length, exportierendeTabellen().length, '7c jede exportierende Tabelle ist als Kategorie genannt');
   assertEq(a.kategorien.filter((k) => typeof k.beschreibung !== 'string' || k.beschreibung.length < 20).length, 0,
     '7d jede Kategorie ist in einem Satz erklärt');
-  assertEq(a.kategorien.find((k) => k.gruppe === 'verzeichnis')?.zeilen, 1, '7e die Zeilen-Zahl stimmt (Stichprobe Verzeichnis)');
+  assertEq(a.kategorien.find((k) => k.gruppe === 'push')?.zeilen, 1, '7e die Zeilen-Zahl stimmt (Stichprobe Push-Anmeldung)');
   // Und die beiden, die als Kategorie ohne Werte dastehen, fehlen nicht.
   assertEq((a.kategorien_ohne_werte ?? []).map((k) => k.gruppe).sort().join(','), 'eudi_anker,sperren',
     '7f EUDI-Anker und Sperren stehen als Kategorie ohne Werte');

@@ -30,7 +30,8 @@
 //   H3  dasselbe über `update_presence` (Versteck-Zweig),
 //   H4  und über den Sichtbar-Zweig.
 //   H5  nachgewiesen OHNE Grund → nichts.
-//   H6  Grund Verzeichnis — nur im eigenen FSK-Band.
+//   H6  Das Verzeichnis ist kein Grund mehr (es ist entfallen, 2952jl) — auch
+//       nicht im eigenen FSK-Band.
 //   H7  Grund Haus — nur, wenn der Frager es nennt, selbst darin ist, UND das
 //       Ziel das Haus gerade selbst offen hat. Die Liste des Gründers allein
 //       trägt nicht: er kann jede Kennung hineinschreiben (Prüf-Helfer, 1377f).
@@ -63,7 +64,7 @@ import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
 import { WebSocket } from './websocket-client.js';
 import {
-  makeIdentity, signIdentityLink, signIdentityUnlink, signDirectory, signChildLink,
+  makeIdentity, signIdentityLink, signIdentityUnlink, signChildLink,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -121,9 +122,8 @@ const ziel = await makeIdentity();          // online, versteckt — wie jede Ap
 const weg = await makeIdentity();           // war online, ist weg
 const kontakt = await makeIdentity();       // Grund: Paar-Raum mit `ziel`
 const fremd = await makeIdentity();         // nachgewiesen, ohne jeden Grund
-const gelistet = await makeIdentity();      // steht im Verzeichnis (18)
-const verzErw = await makeIdentity();       // sucht im Band 18
-const verzJung = await makeIdentity();      // sucht im Band 16
+const gelistet = await makeIdentity();      // Band 18, online, ohne Grund zu `verzErw`
+const verzErw = await makeIdentity();       // fragt im Band 18
 const gruender = await makeIdentity();      // Haus
 const mitglied = await makeIdentity();      // Haus
 const hausFrager = await makeIdentity();    // Haus
@@ -141,7 +141,7 @@ const GIBT_ES_NICHT = 'AC-1377-GIBT-ES-NICHT';
 // age before the measured rule is reached.
 const ausgetreten = await makeIdentity();
 const STUFEN = Object.fromEntries([
-  [gelistet.id, 18], [verzErw.id, 18], [verzJung.id, 16],
+  [gelistet.id, 18], [verzErw.id, 18],
   [gruender.id, 18], [mitglied.id, 18], [hausFrager.id, 18], [ausgetreten.id, 18],
 ]);
 
@@ -379,18 +379,16 @@ async function run() {
       assertEq(k.keys?.[ziel.id]?.x, ziel.jwk.x, 'Anker: mit Grund kommt der Schlüssel');
     });
 
-    // ── H6: Verzeichnis ─────────────────────────────────────────────────────
-    await check('H6 Grund Verzeichnis: im eigenen Band ja, im anderen Band nicht', async () => {
+    // ── H6: kein Verzeichnis-Grund mehr ─────────────────────────────────────
+    await check('H6 das Verzeichnis ist entfallen: die Tür ist weg, und das gleiche Band allein ist kein Grund', async () => {
       await anmelden(gelistet);
-      const d = await post('/directory', await signDirectory(gelistet, { displayName: 'Gelistet 1377' }));
-      assertEq(d.status, 200, 'Aufbau: Verzeichnis-Eintrag');
+      const d = await post('/directory', { deviceId: gelistet.id, displayName: 'Gelistet 1377' });
+      assertEq(d.status, 404, 'POST /directory gibt es nicht mehr');
       const erw = await sicht(verzErw, [gelistet.id]);
-      assertEq(erw.keys?.[gelistet.id]?.x, gelistet.jwk.x, 'Band 18 fragt nach einem Eintrag im Band 18 → Schlüssel');
-      const jung = await sicht(verzJung, [gelistet.id]);
-      assertEq(jung.proven, true, 'Aufbau: der Frager im Band 16 ist nachgewiesen');
-      assertEq(jung.keys?.[gelistet.id], undefined, 'Band 16 fragt nach einem Eintrag im Band 18 → nichts');
-      const ohne = await sicht(verzErw, [ziel.id]);
-      assertEq(ohne.keys?.[ziel.id], undefined, 'nicht gelistet → nichts (auch im selben Band)');
+      assertEq(erw.proven, true, 'Aufbau: der Frager im Band 18 ist nachgewiesen');
+      assertEq(erw.keys?.[gelistet.id], undefined, 'Band 18 fragt nach einem Online-Ziel im Band 18 → nichts');
+      const k = await sicht(kontakt, [ziel.id]);
+      assertEq(k.keys?.[ziel.id]?.x, ziel.jwk.x, 'Anker: mit Grund kommt der Schlüssel');
     });
 
     // ── H7: Haus ────────────────────────────────────────────────────────────

@@ -151,14 +151,6 @@ export const EXPORT_TABELLEN = {
       'cloud_device_mode', 'is_storage_device', 'eudi_verified'],
     weggelassen: { eudi_hash: 'EUDI-Anker — Kategorie statt Wert, siehe EUDI_KATEGORIE.' },
   },
-  user_directory: {
-    gruppe: 'verzeichnis',
-    beschreibung: 'Dein Eintrag im Verzeichnis, über den dich andere finden: Anzeigename, Vor- und Nachname, Spitzname.',
-    wo: (ctx) => ({ sql: inListe('device_id', ctx.geraete), params: ctx.geraete }),
-    spalten: ['device_id', 'display_name', 'first_name', 'last_name', 'nickname',
-      'updated_at', 'show_al_id'],
-    weggelassen: {},
-  },
   push_tokens: {
     gruppe: 'push',
     beschreibung: 'Deine Push-Anmeldung, damit dich Nachrichten und Anrufe auch bei geschlossener App erreichen.',

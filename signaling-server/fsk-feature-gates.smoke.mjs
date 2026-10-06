@@ -17,7 +17,7 @@
 //   2. Beitrittsanfrage (POST /join-request)        — Stufe des Hauses,
 //      und ab 1129a zusätzlich: unter FSK 12 gar nicht allein
 //   3. Haus-Verkehr / Bestand (POST /space-sync)    — Stufe des Hauses
-//   4. Verzeichnis-Suche (GET /directory)           — 16
+//   4. (Verzeichnis-Suche — mit dem Personen-Verzeichnis entfallen, 2952jl)
 //   5. Anfragen von Unbekannten annehmen            — 16 (nur EINschalten)
 //   6. Kontakt-Code registrieren (POST /code)       — 0 (QR zeigen),
 //      und derselbe Code durchsagbar/teilbar        — 12
@@ -52,7 +52,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import {
   makeChildIdentity, online, signIdentityLink, signAlIdChange,
-  signDirectorySearchQuery, signDirectory, signInviteCreate, signInviteHeartbeat,
+  signInviteCreate, signInviteHeartbeat,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { gebundeneHausKennung } from './test-space-anchor.mjs';
@@ -497,26 +497,6 @@ async function run() {
       assertEq(status, 200, 'status');
     });
 
-    // ── 4) Verzeichnis-Suche — 16 ────────────────────────────────────────────
-    await check('Verzeichnis-Suche: FSK 12 abgewiesen', async () => {
-      const qs = await signDirectorySearchQuery(teen, 'test');
-      const r = await fetch(`${BASE}/directory${qs}`);
-      assertEq(r.status, 403, 'status');
-      assertEq((await r.json())?.error, 'fsk_zu_niedrig', 'Fehlergrund');
-    });
-
-    await check('Verzeichnis-Browse: FSK 12 ebenfalls abgewiesen', async () => {
-      const qs = await signDirectorySearchQuery(teen, '');
-      const r = await fetch(`${BASE}/directory${qs}`);
-      assertEq(r.status, 403, 'status');
-    });
-
-    await check('Verzeichnis-Suche: FSK 18 durchgelassen', async () => {
-      const qs = await signDirectorySearchQuery(adult, 'test');
-      const r = await fetch(`${BASE}/directory${qs}`);
-      assertEq(r.status, 200, 'status');
-    });
-
     // ── 5) Anfragen von Unbekannten — 16, nur EINschalten ────────────────────
     async function setPolicy(identity, accept) {
       const timestamp = Date.now();
@@ -733,10 +713,6 @@ async function run() {
     });
 
     // ── 9) AL-ID wechseln — 12 ───────────────────────────────────────────────
-    // Voraussetzung: eine AL-ID gibt es erst mit Verzeichnis-Eintrag.
-    await post('/directory', await signDirectory(kid, { display_name: 'Kind' }));
-    await post('/directory', await signDirectory(teen, { display_name: 'Teen' }));
-
     await check('AL-ID wechseln: FSK 6 abgewiesen', async () => {
       const { status, json } = await post('/identity/change-al-id', await signAlIdChange(kid));
       assertEq(status, 403, 'status');
