@@ -407,6 +407,7 @@ export default function App() {
     tab?: string;
     channelId?: string;
     focusMessageId?: string;
+    wishId?: string;
   } | null>(null);
 
   // 328d: Haus-Einladung, die von außen reinkommt — per `?invite=`-Web-Link beim
@@ -917,7 +918,9 @@ export default function App() {
             setSpaceDeepLink(
               target.channelId
                 ? { spaceId: target.spaceId, tab: "chats", channelId: target.channelId }
-                : { spaceId: target.spaceId, tab: "overview" },
+                : target.wishId
+                  ? { spaceId: target.spaceId, tab: "wishes", wishId: target.wishId }
+                  : { spaceId: target.spaceId, tab: "overview" },
             );
           }
           setCurrentScreen("spaces");

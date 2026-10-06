@@ -44,7 +44,7 @@ export type NotificationTarget =
    * dem das Ereignis entstand — beide optional, je nachdem was der Poster lokal
    * auflösen konnte. Ohne `spaceId` bleibt es bei der Haus-Übersicht.
    */
-  | { screen: "spaces"; spaceId?: string; channelId?: string }
+  | { screen: "spaces"; spaceId?: string; channelId?: string; wishId?: string }
   /** Kreis — dort laufen die Momente auf. */
   | { screen: "kreis" }
   /**
@@ -151,6 +151,11 @@ export function targetForSpace(spaceId?: string, channelId?: string): Notificati
   };
 }
 
+/** 2702: a wish in a house's Wünsche tab — the answer notice opens it. */
+export function targetForWish(spaceId: string, wishId: string): NotificationTarget {
+  return { screen: "spaces", spaceId, wishId };
+}
+
 /** Genaues Ziel für einen lokal aufgelösten Chat. */
 export function targetForChat(chatId: string): NotificationTarget {
   return chatId ? { screen: "chat", chatId } : { screen: "messages" };
@@ -238,11 +243,14 @@ export function decodeNotificationTarget(raw: unknown): NotificationTarget | nul
     case "spaces": {
       const spaceId = str(t.spaceId);
       const channelId = str(t.channelId);
+      const wishId = str(t.wishId);
       // Ein Kanal ohne sein Haus ist nicht ansteuerbar — dann nur die Übersicht.
+      // 2702: ebenso ein Wunsch; neben einem Kanal zählt der Kanal.
       return {
         screen: "spaces",
         ...(spaceId ? { spaceId } : {}),
         ...(spaceId && channelId ? { channelId } : {}),
+        ...(spaceId && !channelId && wishId ? { wishId } : {}),
       };
     }
     case "kreis":

@@ -70,6 +70,7 @@ import { sendSpaceSync } from "@/app/lib/spaces-api";
 import { localKey, readLocalList, writeLocal, type LocalKey } from "@/app/lib/local-store";
 import { createWishWriteProof, verifyWishWriteProof, type WishWriteProof } from "@/app/lib/space-wishes-signature";
 import { wakeSpaceMembers } from "@/app/lib/space-wake";
+import { notifyWishAnswer } from "@/app/lib/space-wishes-notify";
 import { WISH_RULE_DEFAULTS, WISH_RULE_LIMITS, lockDaysFor, pointsFor, wishRulesAreValid, type WishOffence, type WishRuleValues } from "@/app/lib/space-wishes-rules";
 
 // ── Records ──────────────────────────────────────────────────────────────────
@@ -584,7 +585,22 @@ async function applyIncomingRecord(space: Space, kind: WishKind, rec: unknown, n
   // A private record that reached a device which may not hold it is dropped.
   if (!mayHoldWishRecord(space, kind, rec, loadIdentity()?.deviceId ?? "")) return false;
   if (refusedByLock(space, kind, rec, proof.signer_id, senderDeviceId, now)) return false;
-  return storeRecord(kind, rec);
+  const before = kind === "verdict" ? readWishRecords<WishVerdict>("verdict", space.id).find((v) => v.id === rec.id)?.status : undefined;
+  if (!storeRecord(kind, rec)) return false;
+  if (kind === "verdict" && (rec as WishVerdict).status !== before) noticeAnswer(space, rec as WishVerdict);
+  return true;
+}
+
+/** A NEW status reaches its author and its voters as a notice on this device (6.135). */
+function noticeAnswer(space: Space, v: WishVerdict): void {
+  const me = wishMemberIdOf(space, loadIdentity()?.deviceId ?? "");
+  if (!me || v.byId === me) return;
+  const item = readWishRecords<WishEntry | WishPoint>(v.itemKind, space.id).find((r) => r.id === v.itemId);
+  if (!item) return;
+  const voted = readWishRecords<WishBallot>("ballot", space.id).some((b) => b.voterId === me && !!b.votes[v.itemId]);
+  if (item.authorId !== me && !voted) return;
+  const wishId = v.itemKind === "point" ? (item as WishPoint).wishId : item.id;
+  notifyWishAnswer(space, { wishId, itemText: item.text, status: v.status });
 }
 
 /**

@@ -16,6 +16,7 @@ import {
   ClipboardList, Filter, ListChecks, Rss, Euro,
   Flag, AlertTriangle, Smile, Unlock, Network, Ban, Inbox, Repeat,
   Library, AlertCircle, CloudOff, CloudDownload,
+  Lightbulb,
 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { listenLatchReasonKeys } from "@/app/lib/listen-latch";
@@ -200,6 +201,7 @@ import { getLineProof } from "@/app/auth/ownership-proof";
 import { resolveSenderDisplayName, resolveMemberName, ownDisplayName, ownKnownDisplayName, ownShareableName, resolvePeerLabel, resolvePeerName } from "@/app/lib/app-helpers";
 import SpaceCloudTab from "./SpaceCloudTab";
 import SpaceDownloadsTab from "./SpaceDownloadsTab";
+import WishesTab from "./spaces/WishesTab";
 import SpaceLibraryView from "./SpaceLibraryView";
 import EntityCard from "./EntityCard";
 import { countLibraryEntitlements, refreshLibraryThrottled } from "@/app/lib/space-library";
@@ -423,6 +425,8 @@ interface SpacesScreenProps {
      */
     channelId?: string;
     focusMessageId?: string;
+    /** 2702: open this wish in the Wünsche tab. */
+    wishId?: string;
   } | null;
   onDeepLinkConsumed?: () => void;
   /**
@@ -1069,7 +1073,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const bannerFileRef = useRef<HTMLInputElement>(null);
 
   // Detail
-  const [activeTab, setActiveTab] = useState<"overview" | "news" | "chats" | "tasks" | "events" | "members" | "settings" | "world" | "myRooms" | "status" | "timetable" | "reports" | "organigram">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "news" | "chats" | "tasks" | "events" | "members" | "settings" | "world" | "myRooms" | "status" | "timetable" | "reports" | "organigram" | "wishes">("overview");
+  // 2702: a wish to open in the Wünsche tab (deep link from an answer notice).
+  const [pendingWishOpenId, setPendingWishOpenId] = useState<string | null>(null);
 
   // 1222d: Sub-Tab im geöffneten Raum — Kanäle oder Haus-Wolke. Wir merken
   // uns die Wahl pro Session, damit Raum-Wechsel sie nicht zurücksetzen.
@@ -1099,8 +1105,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [orgChangeRoleMember, setOrgChangeRoleMember] = useState<{ deviceId: string; name: string } | null>(null);
 
   // Kachel-Grid Reihenfolge
-  type TileId = "news" | "chats" | "tasks" | "events" | "members" | "settings" | "world" | "myRooms" | "status" | "timetable" | "reports" | "organigram" | "reportAbsence" | "createBookingSlots";
-  const TILE_DEFAULTS: TileId[] = ["reportAbsence", "createBookingSlots", "news", "chats", "tasks", "events", "myRooms", "timetable", "status", "members", "organigram", "reports", "settings", "world"];
+  type TileId = "news" | "chats" | "tasks" | "events" | "members" | "settings" | "world" | "myRooms" | "status" | "timetable" | "reports" | "organigram" | "reportAbsence" | "createBookingSlots" | "wishes";
+  const TILE_DEFAULTS: TileId[] = ["reportAbsence", "createBookingSlots", "news", "chats", "tasks", "events", "wishes", "myRooms", "timetable", "status", "members", "organigram", "reports", "settings", "world"];
   const loadTileOrder = (spaceId: string): TileId[] => {
     try {
       const raw: TileId[] = JSON.parse(localStorage.getItem(`aregoland_space_tiles_${spaceId}`) ?? "[]");
@@ -3421,6 +3427,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       setSelectedSpace(target);
       setView("detail");
       setActiveTab((deepLink.tab ?? "overview") as typeof activeTab);
+      if (deepLink.wishId) setPendingWishOpenId(deepLink.wishId);
       // 1160b: Channel-Deep-Link aus dem Mini-Chat („Im Chat öffnen") oder
       // einer task_discussion_marker-Pille im Raum-Chat. chats-Tab aktivieren,
       // Channel-Open im Folge-Effekt anstoßen (wartet auf neuen Render mit
@@ -7608,9 +7615,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       status: "absence",
       myRooms: "rooms",
       organigram: "rooms",
+      wishes: "wishes",
     };
     const required = tabFeature[activeTab];
-    if (required && !features[required]) {
+    if ((required && !features[required]) || (activeTab === "wishes" && !hasFskFor("space-feature:wishes"))) {
       setActiveTab("overview");
     }
   }, [selectedSpace?.features, activeTab]);
@@ -11025,6 +11033,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 if (tk === "status" && !spaceFeatures.absence) return false;
                 if (tk === "myRooms" && !spaceFeatures.rooms) return false;
                 if (tk === "organigram" && !spaceFeatures.rooms) return false;
+                // 2702: Wünsche — the house switch, and FSK 12 (0.1.94: below it the tile is not there).
+                if (tk === "wishes" && (spaceFeatures.wishes !== true || !hasFskFor("space-feature:wishes"))) return false;
                 // Reports-Tab: nur wenn ich Empfänger mindestens einer Meldung bin.
                 if (tk === "reports" && myReportInbox.length === 0) return false;
                 // Aufgabe 1293: Abwesenheit/Buchungen werden als Tiles statt Aktionsbuttons gerendert —
@@ -11063,7 +11073,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const myModeratorRooms = (selectedSpace.rooms ?? []).filter(sr => !!identity?.deviceId && (sr.creatorId === identity.deviceId || sr.moderatorId === identity.deviceId));
               const todayStr = new Date().toISOString().slice(0, 10);
               const activeAbsenceCount = getActiveAbsences(selectedSpace.id, todayStr).length;
-              const TILE_CONFIG: Record<TileId, { icon: typeof Newspaper; color: string; tile: string; label: string; desc: string; activity?: string; onClick?: () => void }> = {
+              const TILE_CONFIG: Record<TileId, { icon: typeof Newspaper; color: string; tile: string; label: string; desc: string; activity?: string; onClick?: () => void; badge?: React.ReactNode }> = {
+                wishes: {
+                  icon: Lightbulb, color: "text-warning", tile: "bg-icon-amber-solid",
+                  label: t('spaces.wishes.tileTitle'), desc: t('spaces.wishes.tileDesc'),
+                  badge: <Badge tone="warning" ariaLabel={t('spaces.wishes.fskBadgeAria')}>{t('spaces.wishes.fskBadge')}</Badge>,
+                },
                 news: {
                   icon: Newspaper, color: "text-warning", tile: "bg-icon-amber-solid",
                   label: t('spaces.tab_news'), desc: t('spaces.tileNewsDesc'),
@@ -11354,7 +11369,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <Icon size={22} aria-hidden="true" />
                               </div>
                               <div className="flex-1 min-w-0">
-                                <div className="text-sm font-bold text-fg group-hover:text-accent transition-colors">{cfg.label}</div>
+                                <div className="text-sm font-bold text-fg group-hover:text-accent transition-colors">
+                                  {cfg.label}
+                                  {cfg.badge && <span className="ms-2 whitespace-nowrap align-middle">{cfg.badge}</span>}
+                                </div>
                                 <div className="text-[11px] text-fg-muted mt-0.5 leading-snug">{cfg.desc}</div>
                                 {cfg.activity && (
                                   <div className="text-[10px] text-fg-muted mt-1 flex items-center gap-1">
@@ -16769,6 +16787,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 </div>
               );
             })()}
+
+            {/* ── WÜNSCHE TAB (2702) ── */}
+            {activeTab === "wishes" && !spaceContentBlocked && (selectedSpace.features?.wishes === true) && hasFskFor("space-feature:wishes") && (
+              <WishesTab
+                space={selectedSpace}
+                identity={identity}
+                openWishId={pendingWishOpenId}
+                onOpenWishConsumed={() => setPendingWishOpenId(null)}
+              />
+            )}
 
             {/* ── STATUS TAB ── */}
             {activeTab === "status" && !spaceContentBlocked && (
