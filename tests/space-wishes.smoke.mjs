@@ -35,6 +35,9 @@ globalThis.dispatchEvent = () => true;
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 globalThis.fetch = async () => ({ ok: false, status: 503, headers: { get: () => null }, json: async () => ({}), text: async () => "" });
 globalThis.indexedDB = undefined;
+// Answer notices are counted here (postAppNotification needs the browser's Notification).
+const notices = [];
+globalThis.Notification = class { constructor(title, opts) { notices.push({ title, ...opts }); } static permission = "granted"; };
 // Sending is not under test here (no session, no network): its failure lines would only bury the result.
 for (const level of ["error", "warn"]) {
   const real = console[level];
@@ -460,6 +463,27 @@ console.log("\n── Lock ──");
   await decideWishReport(SPACE, { targetId: "bc", targetKind: "comment", offence: "insult", outcome: "violation", hideReason: "Beleidigung" });
   const lk = activeWishLock(SPACE, ben.deviceId);
   ok(pv.lockDays === 1 && lk && Math.abs(Date.parse(lk.until) - Date.parse(pv.until)) < 60_000, "Verstoß at 2 points: the 1-day lock the preview named");
+}
+
+console.log("\n── Answer notice: live and fresh only ──");
+{
+  clearWishes();
+  seedSpaces(true);
+  // The receiving device belongs to Anna, who wrote the wish (an adult account: the area is FSK 12).
+  store.set("aregoland_fsk", JSON.stringify({ level: 18, verified: true, verifiedAt: null, method: "eudi" }));
+  const annaWish = { ...wish(anna, "wn", "Neue Netze") };
+  await actAs(anna);
+  const put = async (by, kind, rec, msg = add) => { const r = await signed(by, kind, rec); await actAs(anna); await applyIncomingSpaceWishes(msg(kind, r), env(by)); };
+  await put(anna, "wish", annaWish);
+  const V = (status, at) => ({ id: verdictId("wn"), spaceId: SPACE, itemId: "wn", itemKind: "wish", status, reason: "Kommt.", byId: mod.deviceId, updatedAt: iso(at) });
+  const snap = (kind, r) => ({ kind: "space-wishes", op: "snapshot", space_id: SPACE, records: { [kind]: [r] }, ts: iso(Date.now()) });
+  notices.length = 0;
+  await put(mod, "verdict", V("geplant", Date.now() - 2 * 86_400_000), snap);
+  ok(notices.length === 0, "an old answer arriving in a snapshot (new device, late joiner) rings nothing");
+  await put(mod, "verdict", V("angenommen", Date.now() - 2 * 86_400_000 + 1000));
+  ok(notices.length === 0, "an answer older than a day rings nothing, even live");
+  await put(mod, "verdict", V("gebaut", Date.now() - 1000));
+  ok(notices.length === 1 && notices[0].tag === "aregoland-wish-wn", "a fresh live answer with a new status rings once for the author, tagged to its wish");
 }
 
 console.log(failed ? `\n${failed} check(s) FAILED` : "\nall space-wishes checks passed");

@@ -577,7 +577,14 @@ export interface SpaceWishesEnvelope {
   senderDeviceId: string;
 }
 
-async function applyIncomingRecord(space: Space, kind: WishKind, rec: unknown, now: number, senderDeviceId: string): Promise<boolean> {
+/**
+ * An answer notices only when it arrives LIVE (op `add`) and is fresh — a
+ * snapshot brings a new device or a late joiner the whole history, and every
+ * old answer would ring once (2702bp).
+ */
+const ANSWER_NOTICE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+async function applyIncomingRecord(space: Space, kind: WishKind, rec: unknown, now: number, senderDeviceId: string, live: boolean): Promise<boolean> {
   if (!wishRecordIsWellFormed(kind, rec) || rec.spaceId !== space.id) return false;
   const proof = await verifyWishWriteProof(rec, { spaceId: space.id, kind, now });
   if (!proof) return false;
@@ -587,11 +594,14 @@ async function applyIncomingRecord(space: Space, kind: WishKind, rec: unknown, n
   if (refusedByLock(space, kind, rec, proof.signer_id, senderDeviceId, now)) return false;
   const before = kind === "verdict" ? readWishRecords<WishVerdict>("verdict", space.id).find((v) => v.id === rec.id)?.status : undefined;
   if (!storeRecord(kind, rec)) return false;
-  if (kind === "verdict" && (rec as WishVerdict).status !== before) noticeAnswer(space, rec as WishVerdict);
+  if (kind === "verdict" && live && (rec as WishVerdict).status !== before
+    && now - Date.parse((rec as WishVerdict).updatedAt) < ANSWER_NOTICE_MAX_AGE_MS) {
+    noticeAnswer(space, rec as WishVerdict);
+  }
   return true;
 }
 
-/** A NEW status reaches its author and its voters as a notice on this device (6.135). */
+/** A NEW status reaches its author and its voters as a notice on this device (6.135) — live and fresh only. */
 function noticeAnswer(space: Space, v: WishVerdict): void {
   const me = wishMemberIdOf(space, loadIdentity()?.deviceId ?? "");
   if (!me || v.byId === me) return;
@@ -638,7 +648,7 @@ export async function applyIncomingSpaceWishes(message: SpaceWishesMessage, enve
   const now = Date.now();
   switch (message.op) {
     case "add":
-      if (isKnownKind(message.record_kind)) await applyIncomingRecord(space, message.record_kind, message.record, now, sender);
+      if (isKnownKind(message.record_kind)) await applyIncomingRecord(space, message.record_kind, message.record, now, sender, true);
       return;
     case "request":
       if (sender !== (loadIdentity()?.deviceId ?? "")) {
@@ -650,7 +660,7 @@ export async function applyIncomingSpaceWishes(message: SpaceWishesMessage, enve
       for (const kind of WISH_KINDS) {
         const items = records[kind];
         if (!Array.isArray(items)) continue;
-        for (const rec of items) await applyIncomingRecord(space, kind, rec, now, sender);
+        for (const rec of items) await applyIncomingRecord(space, kind, rec, now, sender, false);
       }
       return;
     }
