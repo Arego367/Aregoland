@@ -39,6 +39,7 @@ import { CHILD_LINK_REQUEST_TTL_MS, childLinkSignedData, type ChildLinkConsent }
 import { readConsentFields, verifyChildLinkConsent } from "@/app/lib/child-link-consent";
 import { claimChildLinkTicket } from "@/app/lib/child-link-tickets";
 import { dropLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { isMyChild } from "@/app/lib/guardian-children";
 
 const KEY = localKey("aregoland_child_link_requests", {
   travels: "sender",
@@ -77,6 +78,18 @@ export interface IncomingChildLinkRequest {
    */
   consent?: ChildLinkConsent;
 }
+
+/**
+ * Requests this device has confirmed in this session, by child and stamp. The
+ * child repeats its request every minute until it hears it is linked
+ * (`child-link-pending.ts`), and the same ticket lets the same child through
+ * again on purpose — so a copy that was already in flight landed on the
+ * guardian's page AFTER „Bestätigen" and asked to confirm a link that stood
+ * (2958fw). Kept in memory only: after a restart `isMyChild` answers the same
+ * question from the server's list.
+ */
+const confirmedThisSession = new Set<string>();
+const confirmedKey = (childId: string, timestamp: string) => `${childId}|${timestamp}`;
 
 function emitChanged(): void {
   window.dispatchEvent(new CustomEvent("aregoland-child-link-requests-changed"));
@@ -157,6 +170,9 @@ export async function acceptIncomingChildLinkRequest(
   // Sich selbst zum Verwalter zu machen ist nichts (spiegelt `self_link` am Server).
   if (childId === myDeviceId) return false;
   if (isExpired({ timestamp })) return false;
+  // Already linked to me: nothing left to confirm (a late copy of the request
+  // that was just confirmed, or one the child repeats before it hears of it).
+  if (confirmedThisSession.has(confirmedKey(childId, timestamp)) || isMyChild(childId)) return false;
   if (!await isKeySelfCertifying(childId, jwk)) return false;
   if (!await verifyAnyIdentitySignature(jwk, signature, childLinkSignedData(childId, parentId, timestamp, ticket))) return false;
   // ── 1357: der Einmal-Teil, und zwar ZULETZT ────────────────────────────────
@@ -276,6 +292,7 @@ export async function confirmChildLinkRequest(
     }
     return { ok: false, status: resp.status, errorCode };
   }
+  confirmedThisSession.add(confirmedKey(req.childId, req.timestamp));
   removeIncomingChildLinkRequest(req.childId);
   return { ok: true, status: resp.status, errorCode: "" };
 }
