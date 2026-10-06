@@ -391,8 +391,8 @@ try {
   // proven member, after the membership gate). Filling the real server's room
   // takes 5001 distinct proven devices, 3+ minutes — driven once for 2107 in a
   // rig, not here. So this half talks to a stand-in built on the server's own
-  // `WebSocketServer`, speaking the real frames in the real order: `auth_ok`
-  // with `proven`, then `join_rejected` + `close 1008` for the first two
+  // `WebSocketServer`, speaking the real frames in the real order: the line's
+  // nonce (`auth_challenge`, 2955), `auth_ok` with `proven`, then `join_rejected` + `close 1008` for the first two
   // joins, then `joined`. What is measured is the app code, not the stand-in.
   {
     const { createServer } = await import('node:http');
@@ -410,6 +410,11 @@ try {
     wss.on('connection', (ws) => {
       ws.on('message', (roh) => {
         let m; try { m = JSON.parse(roh.toString()); } catch { return; }
+        // 2955: the real server answers the line's nonce request first; the
+        // house line binds its proof to it (`getLineProof`) and sends no
+        // `auth` without it — a stand-in that stays silent here gets no
+        // `auth` and no `join` at all (H7 red after 2955bs, 2955df).
+        if (m.type === 'auth_challenge_request') { ws.send(JSON.stringify({ type: 'auth_challenge', nonce: 'h7-stand-in-nonce' })); return; }
         if (m.type === 'auth') { ws.send(JSON.stringify({ type: 'auth_ok', proven: true })); return; }
         if (m.type === 'join') {
           joins++;
