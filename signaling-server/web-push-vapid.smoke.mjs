@@ -131,10 +131,22 @@ async function registerWebPush(ident, subscription) {
   const signature = await sign(ident, ident.id + token + timestamp);
   return post('/push/register', { device_id: ident.id, token, provider: 'webpush', signature, timestamp });
 }
+// 2955 (B/C): mirrors sendWakeup / sendTestWakeup — the v2 string names
+// the route and covers kind, test and delay_ms.
+function wakeupV2String(callerId, targetId, timestamp, kind, extra = {}) {
+  const test = extra.test === true ? '1' : '0';
+  const delay = String(Math.floor(Number(extra.delay_ms)) || 0);
+  return `aregoland/push-wakeup/v2|${callerId}|${targetId}|${timestamp}|${kind ?? ''}|${test}|${delay}`;
+}
 async function wakeup(caller, targetId, kind, extra = {}) {
   const timestamp = new Date().toISOString();
+  const signature = await sign(caller, wakeupV2String(caller.id, targetId, timestamp, kind, extra));
+  return post('/push/wakeup', { device_id: caller.id, target_device_id: targetId, signature, timestamp, sig_v: 2, ...(kind ? { kind } : {}), ...extra });
+}
+/** The pre-2955 request: signature over id + target + ts, nothing else signed. */
+async function wakeupLegacy(caller, targetId, kind, extra = {}) {
+  const timestamp = new Date().toISOString();
   const signature = await sign(caller, caller.id + targetId + timestamp);
-  // `kind`/`test`/`delay_ms` gehen NICHT in die Signatur ein (Routing-Tags wie callType).
   return post('/push/wakeup', { device_id: caller.id, target_device_id: targetId, signature, timestamp, ...(kind ? { kind } : {}), ...extra });
 }
 /** Wartet, bis der Mock etwas bekommen hat (oder die Frist abläuft). */
@@ -156,6 +168,7 @@ try {
 
   const alice = await makeIdentity();
   const bob = await makeIdentity();
+  const carol = await makeIdentity();
   // 1701e: Der Verzeichnis-Eintrag dieser Personas ist raus — Beiwerk. Geprüft
   // wird hier der VAPID-Weg; die Signaturen hängen seit 374 am live im WS-Login
   // bewiesenen Schlüssel, nicht am Verzeichnis. Entstehen konnte der Eintrag nur,
@@ -165,7 +178,7 @@ try {
   // 374: Der Server prüft signierte HTTP-Anfragen gegen den live im WS-Login
   // bewiesenen Identitäts-Schlüssel (kein Schlüssel-Vorrat mehr). Beide Identitäten
   // online bringen + Verbindung offen halten, sonst kein Schlüssel zum Prüfen.
-  sockets = [await online(TEST_PORT, alice), await online(TEST_PORT, bob)];
+  sockets = [await online(TEST_PORT, alice), await online(TEST_PORT, bob), await online(TEST_PORT, carol)];
 
   // 1) VAPID public key.
   const vapidResp = await fetch(`${BASE}/push/vapid-public-key`);
@@ -296,6 +309,36 @@ try {
     JSON.stringify({ _t: 'wakeup', kind: 'calendar', room: pairRoom }),
     '9 fremder Weckruf trägt KEINE Test-Markierung',
   );
+
+  // 10) 2955 (B): a legacy request (old app version) still wakes, but
+  //     its unsigned `kind` is ignored — the route's default 'message' goes out.
+  received = null;
+  const lg = await wakeupLegacy(carol, bob.id, 'revoke');
+  assertEq(lg.status, 200, '10 legacy wakeup still accepted');
+  assert(await waitForPush(), '10 legacy wakeup delivered');
+  const carolRoom = [carol.id, bob.id].sort().join(':');
+  assertEq(decrypt(received.body), JSON.stringify({ _t: 'wakeup', kind: 'message', room: carolRoom }),
+    '10 legacy wakeup: unsigned kind ignored');
+
+  // 11) A v2 signature does not carry over to another kind …
+  {
+    const timestamp = new Date().toISOString();
+    const signature = await sign(carol, wakeupV2String(carol.id, bob.id, timestamp, 'revoke'));
+    const r = await post('/push/wakeup', { device_id: carol.id, target_device_id: bob.id, signature, timestamp, sig_v: 2, kind: 'contact' });
+    assertEq(r.status, 403, '11 v2 signature with a swapped kind is refused');
+  }
+  // 12) … nor to another route: a /push/sync-wakeup v2 signature at /push/wakeup.
+  {
+    const timestamp = new Date().toISOString();
+    const signature = await sign(carol, `aregoland/push-sync-wakeup/v2|${carol.id}|${bob.id}|${timestamp}`);
+    const r = await post('/push/wakeup', { device_id: carol.id, target_device_id: bob.id, signature, timestamp, sig_v: 2, kind: '' });
+    assertEq(r.status, 403, '12 another route\'s v2 signature is refused');
+  }
+  // 13) A legacy self-test: `test`/`delay_ms` unsigned → no test mark, no delay.
+  received = null;
+  const lt = await wakeupLegacy(carol, carol.id, 'calendar', { test: true, delay_ms: 20000 });
+  assertEq(lt.status, 200, '13 legacy self wakeup status');
+  assertEq(lt.json?.scheduled, undefined, '13 legacy self wakeup: unsigned delay ignored');
 
   console.log('\nALL PASS');
 } catch (e) {

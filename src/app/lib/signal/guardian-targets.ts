@@ -36,6 +36,7 @@
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { getSessionToken } from '@/app/auth/session-token';
 import { signalingBaseUrl } from '@/app/lib/signal/base-url';
+import { PUSH_SIG_V2, pushSignedStringV2 } from '@/app/lib/signal/push-wakeup';
 
 const SIGNALING_BASE_URL = signalingBaseUrl();
 
@@ -171,8 +172,10 @@ async function resolveOnce(
       // sonst kostete jeder normale Kontakt im Chat einen Fingerabdruck-Touch
       // für eine Antwort, die ohnehin nein lautet.
       const timestamp = new Date().toISOString();
-      const signature = await signData(signingKey, deviceId + contactDeviceId + timestamp);
-      resp = await askServer(deviceId, contactDeviceId, publicKeyJwk, null, { signature, timestamp });
+      // 2955 (C): the v2 string names this route (see push-wakeup.ts).
+      const signature = await signData(signingKey,
+        pushSignedStringV2('call-guardian-targets', [deviceId, contactDeviceId, timestamp]));
+      resp = await askServer(deviceId, contactDeviceId, publicKeyJwk, null, { signature, timestamp, sig_v: PUSH_SIG_V2 });
     }
     if (!resp) return nichts;                       // kein Umlauf zustande gekommen
     if (!resp.ok) return { answered: true, targets: [] }; // 403 & Co. sind Antworten
@@ -201,7 +204,7 @@ async function askServer(
   contactDeviceId: string,
   publicKeyJwk: JsonWebKey,
   token: string | null,
-  signed: { signature: string; timestamp: string } | null,
+  signed: { signature: string; timestamp: string; sig_v: number } | null,
 ): Promise<Response | null> {
   try {
     return await fetch(`${SIGNALING_BASE_URL}/call/guardian-targets`, {

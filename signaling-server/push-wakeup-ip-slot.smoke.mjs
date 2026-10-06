@@ -89,20 +89,25 @@ async function sign(identity, data) {
   const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
   return Buffer.from(sig).toString('base64');
 }
-// Mirrors sendWakeup / the sync-wakeup sender: signature over id + target + ts.
-async function signPair(sender, targetId, extra = {}) {
+// Mirrors sendWakeup / sendSyncWakeup (2955 B/C): the v2 string names
+// the route and, for /push/wakeup, covers kind, test and delay_ms.
+async function signPair(sender, targetId, extra = {}, route = 'push-wakeup') {
   const timestamp = new Date().toISOString();
+  const kind = 'message';
+  const fields = route === 'push-wakeup'
+    ? [sender.id, targetId, timestamp, kind, extra.test === true ? '1' : '0', String(Math.floor(Number(extra.delay_ms)) || 0)]
+    : [sender.id, targetId, timestamp];
   return {
-    device_id: sender.id, target_device_id: targetId, kind: 'message', public_key_jwk: sender.jwk,
-    signature: await sign(sender, sender.id + targetId + timestamp), timestamp, ...extra,
+    device_id: sender.id, target_device_id: targetId, kind, public_key_jwk: sender.jwk, sig_v: 2,
+    signature: await sign(sender, `aregoland/${route}/v2|${fields.join('|')}`), timestamp, ...extra,
   };
 }
-// Mirrors sendCallPush: signature over id + target + room + ts.
+// Mirrors sendCallPush (v2): id, target, room, callType, ts.
 async function signCall(caller, targetId, room) {
   const timestamp = new Date().toISOString();
   return {
-    device_id: caller.id, target_device_id: targetId, room, permit: null, public_key_jwk: caller.jwk,
-    signature: await sign(caller, caller.id + targetId + room + timestamp), timestamp,
+    device_id: caller.id, target_device_id: targetId, room, permit: null, public_key_jwk: caller.jwk, sig_v: 2,
+    signature: await sign(caller, `aregoland/push-call/v2|${caller.id}|${targetId}|${room}|audio|${timestamp}`), timestamp,
   };
 }
 
@@ -159,7 +164,8 @@ async function fanOut(post, path, senders, target, per, ipFor) {
   for (const [i, s] of senders.entries()) {
     for (let k = 0; k < per; k++) {
       bodies.push([
-        path === '/push/call' ? await signCall(s, target.id, `room-1845e-${i}-${k}`) : await signPair(s, target.id),
+        path === '/push/call' ? await signCall(s, target.id, `room-1845e-${i}-${k}`)
+          : await signPair(s, target.id, {}, path === '/push/sync-wakeup' ? 'push-sync-wakeup' : 'push-wakeup'),
         ipFor(i),
       ]);
     }

@@ -7549,6 +7549,34 @@ function takeRateSlot(map, key, max, windowMs) {
   };
 }
 
+// 2955 (B/C): the signed strings of the push and call routes. The legacy
+// strings were bare concatenations (`device_id + target + timestamp`, with
+// `room` for the call routes) — the same bytes for /push/wakeup,
+// /push/sync-wakeup and /call/guardian-targets, and for /push/call, cancel,
+// reject and accept, so a signature taken from one route was good at another
+// within the replay window; and the fields the server honours besides (`kind`,
+// `test`, `delay_ms`, `callType`, the deregistered token) were not signed at
+// all. v2 names its route and covers every honoured field:
+// `aregoland/<route>/v2|<field>|<field>|…`. A client marks it with `sig_v: 2`.
+// A legacy request is still accepted for a short window (older app versions),
+// but its unsigned optional fields are ignored — the route uses their defaults.
+const PUSH_SIG_V2 = 2;
+function pushSignedStringV2(route, fields) {
+  return `aregoland/${route}/v2|${fields.map((f) => String(f ?? '')).join('|')}`;
+}
+/**
+ * Verifies a push/call request either as v2 (`sig_v: 2`) or legacy. Returns
+ * `'v2'`, `'legacy'` or null (invalid).
+ */
+async function verifyPushRequest(route, body, v2Fields, legacyData) {
+  const v2 = body?.sig_v === PUSH_SIG_V2;
+  const data = v2 ? pushSignedStringV2(route, v2Fields) : legacyData;
+  const jwk = body?.public_key_jwk && typeof body.public_key_jwk === 'object' ? body.public_key_jwk : null;
+  const ok = await verifyIdentityOwnership(body.device_id, body.signature, data, jwk);
+  if (!ok) return null;
+  return v2 ? 'v2' : 'legacy';
+}
+
 // The support window's brakes (2729) — the numbers stand in support-intake.js.
 // 2942d: per-IP brakes on the anonymous account routes. Each answers without
 // any proof of ownership — an existence oracle (/identity/id-taken, /whoami),
@@ -30484,7 +30512,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   if (req.method === 'POST' && req.url === '/push/register') {
     try {
       const body = await readBody(req);
-      const { device_id, token, provider, signature, timestamp, public_key_jwk, prefs } = JSON.parse(body);
+      const regBody = JSON.parse(body);
+      const { device_id, token, provider, signature, timestamp, prefs } = regBody;
       if (!device_id || !token || !provider || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
@@ -30518,7 +30547,6 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
       }
-      const dataToVerify = device_id + token + timestamp;
       // 424l: verifyIdentityOwnership statt verifyEcdsaSignature — letzteres holt
       // den Schlüssel NUR aus onlineIdentityKeys (Gerät muss per WS online sein).
       // Die Registrierung feuert aber beim Vordergrund-Return, oft bevor der WS
@@ -30526,7 +30554,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Wake-Token landete nie in der DB. verifyIdentityOwnership prüft zuerst den
       // Online-Key und fällt dann auf den mitgelieferten, self-zertifizierenden
       // public_key_jwk zurück (Fingerabdruck == device_id), also WS-unabhängig.
-      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
+      // 2955 (C): v2 names the route and binds the provider.
+      const valid = await verifyPushRequest('push-register', regBody,
+        [device_id, provider, timestamp, token], device_id + token + timestamp);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -30574,7 +30604,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   if (req.method === 'DELETE' && req.url === '/push/register') {
     try {
       const body = await readBody(req);
-      const { device_id, token, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      const deregBody = JSON.parse(body);
+      const { device_id, token, signature, timestamp } = deregBody;
       if (!device_id || !token || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
@@ -30586,11 +30617,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
       }
-      const dataToVerify = device_id + 'deregister' + timestamp;
       // 2912v: verifyIdentityOwnership (424l) — a deregister must not fail only
       // because the WS is not up yet.
-      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify,
-        public_key_jwk && typeof public_key_jwk === 'object' ? public_key_jwk : null);
+      // 2955 (C): v2 names the route and also binds the token (legacy did not).
+      const valid = await verifyPushRequest('push-deregister', deregBody,
+        [device_id, timestamp, token], device_id + 'deregister' + timestamp);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -30609,7 +30640,16 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   if (req.method === 'POST' && req.url === '/push/wakeup') {
     try {
       const body = await readBody(req);
-      const { device_id, target_device_id, signature, timestamp, kind, public_key_jwk, test, delay_ms } = JSON.parse(body);
+      const wakeBody = JSON.parse(body);
+      const { device_id, target_device_id, signature, timestamp } = wakeBody;
+      // 2955 (B): `kind`, `test` and `delay_ms` are honoured only when signed
+      // (v2). A legacy request gets their defaults ('message', no test, no
+      // delay) — before, anyone who caught a signed request could replay it
+      // with any of them inside the replay window.
+      const wakeV2 = wakeBody.sig_v === PUSH_SIG_V2;
+      const kind = wakeV2 ? wakeBody.kind : undefined;
+      const test = wakeV2 ? wakeBody.test : undefined;
+      const delay_ms = wakeV2 ? wakeBody.delay_ms : undefined;
       if (!device_id || !target_device_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
@@ -30621,8 +30661,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // derselbe Weg wie ein echter Weckruf — nur zwei Zusätze:
       //   • `test` markiert ihn, damit das Empfangsgerät „Test-Benachrichtigung"
       //     statt „Neue Nachricht" zeigt (sonst suchte der Nutzer nach einer
-      //     Nachricht, die es nie gab). Reines Routing-Tag wie `kind`, kein
-      //     Inhalt, geht deshalb NICHT in die Signatur ein.
+      //     Nachricht, die es nie gab). Signiert (v2, 2955) wie `kind`.
       //   • `delay_ms` schiebt den Versand ein paar Sekunden auf, damit der
       //     Nutzer die App zumachen/das Handy sperren kann — nur so testet er
       //     den Fall, um den es geht (Meldung am gesperrten Bildschirm). Die
@@ -30640,8 +30679,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         : 0;
       // 746 (B2): Weck-Typ — inhaltsfreies Routing-Tag (wie callType), nur
       // durchgereicht, NICHTS gespeichert. Whitelist, damit nur bekannte Typen
-      // ans Empfangsgerät gehen; alles andere fällt auf 'message' zurück. Geht
-      // NICHT in die Signatur ein (kein schützenswertes Datum).
+      // ans Empfangsgerät gehen; alles andere fällt auf 'message' zurück. Seit
+      // 2955 signiert (v2) — unsigniert gilt 'message'.
       // 'revoke' = STILLER Rückzugs-Weckruf (Aufgabe zurückgezogen/Termin abgesagt)
       // — das Empfangsgerät zeigt dafür bewusst keine Meldung, es holt nur nach.
       // 'deliver' = STILLER Rück-Weckruf „ich bin wach, schick jetzt" (956): Das
@@ -30676,7 +30715,6 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'rate_limit' }));
         return;
       }
-      const dataToVerify = device_id + target_device_id + timestamp;
       // 876v: verifyIdentityOwnership statt verifyEcdsaSignature — letzteres holt
       // den Schlüssel NUR aus onlineIdentityKeys, das Gerät muss also per WS online
       // sein. Genau das ist beim Wecken oft nicht der Fall: Ein Weck-Ruf geht ja
@@ -30693,7 +30731,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Push-Endpunkt auf dem alten strengen Pfad stehen geblieben. Kein neues
       // Vertrauen: der mitgelieferte Schlüssel ist selbst-zertifizierend (sein
       // Fingerabdruck MUSS die device_id ergeben), das Rate-Limit bleibt.
-      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
+      // 2955 (B/C): the v2 string names the route and covers the raw
+      // kind/test/delay_ms as sent.
+      const valid = await verifyPushRequest('push-wakeup', wakeBody,
+        [device_id, target_device_id, timestamp, String(kind ?? ''), test === true ? '1' : '0',
+          String(Math.floor(Number(delay_ms)) || 0)], device_id + target_device_id + timestamp);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -30983,7 +31025,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   if (req.method === 'POST' && req.url === '/push/sync-wakeup') {
     try {
       const body = await readBody(req);
-      const { device_id, target_device_id, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      const syncBody = JSON.parse(body);
+      const { device_id, target_device_id, signature, timestamp } = syncBody;
       if (!device_id || !target_device_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
@@ -31009,8 +31052,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // ein WS den Schlüssel des Senders bewiesen hat. Mit mitgeliefertem Public-
       // Key prüft der Server gegen den Schlüssel, dessen Fingerabdruck die
       // device_id IST — unabhängig vom WS-Zustand.
-      const dataToVerify = device_id + target_device_id + timestamp;
-      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
+      // 2955 (C): v2 names the route (legacy shares its bytes with /push/wakeup).
+      const valid = await verifyPushRequest('push-sync-wakeup', syncBody,
+        [device_id, target_device_id, timestamp], device_id + target_device_id + timestamp);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -31106,11 +31150,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   if (req.method === 'POST' && req.url === '/push/call') {
     try {
       const body = await readBody(req);
-      const { device_id, target_device_id, room, signature, timestamp, public_key_jwk, callType: rawCallType } = JSON.parse(body);
+      const callBody = JSON.parse(body);
+      const { device_id, target_device_id, room, signature, timestamp } = callBody;
       // 448ab: Anruf-Art durchreichen (audio/video), damit die native
-      // Benachrichtigung des Empfängers „Eingehender Videoanruf" zeigt. Nur
-      // Routing-Metadatum, NICHT signiert — Fremdwert auf 'audio' normalisieren.
-      const callType = rawCallType === 'video' ? 'video' : 'audio';
+      // Benachrichtigung des Empfängers „Eingehender Videoanruf" zeigt.
+      // 2955 (B): honoured only when signed (v2); a legacy request rings as
+      // 'audio'. Anything else is normalised to 'audio' too.
+      const callType = callBody.sig_v === PUSH_SIG_V2 && callBody.callType === 'video' ? 'video' : 'audio';
       if (!device_id || !target_device_id || !room || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
@@ -31133,8 +31179,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       // Anrufer-Signatur prüfen (424l: WS-unabhängig, siehe /push/register)
-      const dataToVerify = device_id + target_device_id + room + timestamp;
-      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
+      // 2955 (C): v2 names the route and covers callType.
+      const valid = await verifyPushRequest('push-call', callBody,
+        [device_id, target_device_id, room, callType, timestamp], device_id + target_device_id + room + timestamp);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -31309,7 +31356,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   if (req.method === 'POST' && req.url === '/call/guardian-targets') {
     try {
       const body = await readBody(req);
-      const { device_id, target_device_id, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      const gtBody = JSON.parse(body);
+      const { device_id, target_device_id, signature, timestamp } = gtBody;
       // 1606: ZWEI NACHWEISE, dieselben zwei wie überall sonst (`callerIsDevice`).
       // Der Token aus dem signierten WS-Handshake ist der billige Weg — er trägt
       // genauso weit wie eine frische Signatur (ausgestellt nur an `authOwner`,
@@ -31343,8 +31391,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           return;
         }
         // Anrufer-Signatur prüfen (424l-Muster: WS-unabhängig, self-zertifizierender Key).
-        const dataToVerify = device_id + target_device_id + timestamp;
-        const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
+        // 2955 (C): v2 names the route (legacy shares its bytes with /push/wakeup).
+        const valid = await verifyPushRequest('call-guardian-targets', gtBody,
+          [device_id, target_device_id, timestamp], device_id + target_device_id + timestamp);
         if (!valid) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -31415,7 +31464,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   if (req.method === 'POST' && req.url === '/push/cancel') {
     try {
       const body = await readBody(req);
-      const { device_id, target_device_id, room, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      const sigBody = JSON.parse(body);
+      const { device_id, target_device_id, room, signature, timestamp } = sigBody;
       if (!device_id || !target_device_id || !room || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
@@ -31428,8 +31478,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       // Anrufer-Signatur prüfen (424l: WS-unabhängig, identisch zu /push/call).
-      const dataToVerify = device_id + target_device_id + room + timestamp;
-      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
+      // 2955 (C): v2 names the route (legacy is the same for all four call routes).
+      const valid = await verifyPushRequest('push-cancel', sigBody,
+        [device_id, target_device_id, room, timestamp], device_id + target_device_id + room + timestamp);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -31456,7 +31507,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   if (req.method === 'POST' && req.url === '/push/reject') {
     try {
       const body = await readBody(req);
-      const { device_id, target_device_id, room, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      const sigBody = JSON.parse(body);
+      const { device_id, target_device_id, room, signature, timestamp } = sigBody;
       if (!device_id || !target_device_id || !room || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
@@ -31469,8 +31521,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       // Angerufenen-Signatur prüfen (424l: WS-unabhängig, identisch zu /push/call).
-      const dataToVerify = device_id + target_device_id + room + timestamp;
-      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
+      // 2955 (C): v2 names the route (legacy is the same for all four call routes).
+      const valid = await verifyPushRequest('push-reject', sigBody,
+        [device_id, target_device_id, room, timestamp], device_id + target_device_id + room + timestamp);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
@@ -31497,7 +31550,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   if (req.method === 'POST' && req.url === '/push/accept') {
     try {
       const body = await readBody(req);
-      const { device_id, target_device_id, room, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      const sigBody = JSON.parse(body);
+      const { device_id, target_device_id, room, signature, timestamp } = sigBody;
       if (!device_id || !target_device_id || !room || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
@@ -31510,8 +31564,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       // Angerufenen-Signatur prüfen (424l: WS-unabhängig, identisch zu /push/call).
-      const dataToVerify = device_id + target_device_id + room + timestamp;
-      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
+      // 2955 (C): v2 names the route (legacy is the same for all four call routes).
+      const valid = await verifyPushRequest('push-accept', sigBody,
+        [device_id, target_device_id, room, timestamp], device_id + target_device_id + room + timestamp);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));

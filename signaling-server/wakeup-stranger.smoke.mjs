@@ -149,10 +149,14 @@ async function register(ident) {
   // `reveal: 'full'` — genau die private Einstellung, die früher an jeden ging.
   return post('/push/register', { device_id: ident.id, token, provider: 'webpush', signature, timestamp, public_key_jwk: ident.jwk, prefs: { reveal: 'full' } });
 }
+// 2955 (B/C): mirrors sendWakeup / sendTestWakeup — the v2 string
+// covers kind, test and delay_ms (an unsigned kind is ignored by the server).
 async function wakeup(sender, targetId, kind = 'message', extra = {}) {
   const timestamp = new Date().toISOString();
-  const signature = await sign(sender, sender.id + targetId + timestamp);
-  return post('/push/wakeup', { device_id: sender.id, target_device_id: targetId, signature, timestamp, kind, public_key_jwk: sender.jwk, ...extra });
+  const test = extra.test === true ? '1' : '0';
+  const delay = String(Math.floor(Number(extra.delay_ms)) || 0);
+  const signature = await sign(sender, `aregoland/push-wakeup/v2|${sender.id}|${targetId}|${timestamp}|${kind}|${test}|${delay}`);
+  return post('/push/wakeup', { device_id: sender.id, target_device_id: targetId, signature, timestamp, kind, sig_v: 2, public_key_jwk: sender.jwk, ...extra });
 }
 /** Ein Fremder, der nur die ID kennt: frisches Schlüsselpaar, frischer Absender-Topf. */
 async function stranger(targetId, kind = 'message') {

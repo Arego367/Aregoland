@@ -12,6 +12,17 @@ import { noteCallRoom } from '@/app/lib/signal/call-room-token';
 
 const SIGNALING_BASE_URL = signalingBaseUrl();
 
+/**
+ * 2955 (B/C): the v2 signed string of the push and call routes — it names its
+ * route (no signature carries over to another route) and covers every field
+ * the server honours. Sent with `sig_v: 2`; the server builds the same string
+ * (`pushSignedStringV2` in server.js).
+ */
+export const PUSH_SIG_V2 = 2;
+export function pushSignedStringV2(route: string, fields: Array<string | number>): string {
+  return `aregoland/${route}/v2|${fields.map((f) => String(f)).join('|')}`;
+}
+
 export async function registerPushToken(
   deviceId: string,
   signingKey: SigningKey,
@@ -20,7 +31,7 @@ export async function registerPushToken(
   publicKeyJwk: JsonWebKey,
 ): Promise<void> {
   const timestamp = new Date().toISOString();
-  const dataToSign = deviceId + token + timestamp;
+  const dataToSign = pushSignedStringV2('push-register', [deviceId, provider, timestamp, token]);
   const signature = await signData(signingKey, dataToSign);
 
   const resp = await fetch(`${SIGNALING_BASE_URL}/push/register`, {
@@ -34,7 +45,7 @@ export async function registerPushToken(
     // dessen Fingerabdruck die device_id IST — unabhängig vom WS-Zustand.
     // 2941c: keine Benachrichtigungs-Einstellungen mehr (459f) — der Server hat
     // sie nie gelesen; Schalter, Ruhezeiten und Anzeige-Stufe bleiben auf dem Gerät.
-    body: JSON.stringify({ device_id: deviceId, token, provider, signature, timestamp, public_key_jwk: publicKeyJwk }),
+    body: JSON.stringify({ device_id: deviceId, token, provider, signature, timestamp, public_key_jwk: publicKeyJwk, sig_v: PUSH_SIG_V2 }),
   });
 
   if (!resp.ok) {
@@ -60,10 +71,8 @@ export async function sendCallPush(
   publicKeyJwk: JsonWebKey,
   // 448ab: Anruf-Art mitgeben, damit die geschlossene/gesperrte App des
   // Empfängers schon in der nativen Anruf-Benachrichtigung sieht, ob es ein
-  // Video-Anruf ist (vorher stand dort immer „Eingehender Anruf"). callType ist
-  // KEINE schützenswerte Information (nur Routing-Metadatum wie room) und geht
-  // daher NICHT in die Signatur ein — der Server prüft weiterhin nur
-  // device_id + target_device_id + room + timestamp.
+  // Video-Anruf ist (vorher stand dort immer „Eingehender Anruf").
+  // 2955: signed in the v2 string — the server honours it only when signed.
   callType: 'audio' | 'video' = 'audio',
 ): Promise<void> {
   // 905a: Diesen Anruf-Raum lokal merken. Die Gegen-Pushes (Rücknahme/Ablehnen/
@@ -73,7 +82,7 @@ export async function sendCallPush(
   noteCallRoom(room);
   try {
     const timestamp = new Date().toISOString();
-    const dataToSign = deviceId + targetDeviceId + room + timestamp;
+    const dataToSign = pushSignedStringV2('push-call', [deviceId, targetDeviceId, room, callType, timestamp]);
     const signature = await signData(signingKey, dataToSign);
     await fetch(`${SIGNALING_BASE_URL}/push/call`, {
       method: "POST",
@@ -85,6 +94,7 @@ export async function sendCallPush(
         callType,
         signature,
         timestamp,
+        sig_v: PUSH_SIG_V2,
         // Self-zertifizierender Public-Key (Aufgabe 424l) — Anrufer-Prüfung
         // funktioniert auch, wenn der WS gerade nicht steht.
         public_key_jwk: publicKeyJwk,
@@ -118,7 +128,7 @@ export async function sendCallCancelPush(
   noteCallRoom(room);
   try {
     const timestamp = new Date().toISOString();
-    const dataToSign = deviceId + targetDeviceId + room + timestamp;
+    const dataToSign = pushSignedStringV2('push-cancel', [deviceId, targetDeviceId, room, timestamp]);
     const signature = await signData(signingKey, dataToSign);
     await fetch(`${SIGNALING_BASE_URL}/push/cancel`, {
       method: "POST",
@@ -129,6 +139,7 @@ export async function sendCallCancelPush(
         room,
         signature,
         timestamp,
+        sig_v: PUSH_SIG_V2,
         public_key_jwk: publicKeyJwk,
       }),
     });
@@ -164,7 +175,7 @@ export async function sendCallRejectPush(
   noteCallRoom(room);
   try {
     const timestamp = new Date().toISOString();
-    const dataToSign = deviceId + targetDeviceId + room + timestamp;
+    const dataToSign = pushSignedStringV2('push-reject', [deviceId, targetDeviceId, room, timestamp]);
     const signature = await signData(signingKey, dataToSign);
     await fetch(`${SIGNALING_BASE_URL}/push/reject`, {
       method: "POST",
@@ -175,6 +186,7 @@ export async function sendCallRejectPush(
         room,
         signature,
         timestamp,
+        sig_v: PUSH_SIG_V2,
         public_key_jwk: publicKeyJwk,
       }),
     });
@@ -213,7 +225,7 @@ export async function sendCallAcceptPush(
   noteCallRoom(room);
   try {
     const timestamp = new Date().toISOString();
-    const dataToSign = deviceId + targetDeviceId + room + timestamp;
+    const dataToSign = pushSignedStringV2('push-accept', [deviceId, targetDeviceId, room, timestamp]);
     const signature = await signData(signingKey, dataToSign);
     await fetch(`${SIGNALING_BASE_URL}/push/accept`, {
       method: "POST",
@@ -224,6 +236,7 @@ export async function sendCallAcceptPush(
         room,
         signature,
         timestamp,
+        sig_v: PUSH_SIG_V2,
         public_key_jwk: publicKeyJwk,
       }),
     });
@@ -565,7 +578,7 @@ export async function sendSyncWakeup(
   lastSyncWakeupByTarget.set(targetDeviceId, now);
   try {
     const timestamp = new Date().toISOString();
-    const dataToSign = deviceId + targetDeviceId + timestamp;
+    const dataToSign = pushSignedStringV2('push-sync-wakeup', [deviceId, targetDeviceId, timestamp]);
     const signature = await signData(signingKey, dataToSign);
     await fetch(`${SIGNALING_BASE_URL}/push/sync-wakeup`, {
       method: "POST",
@@ -575,6 +588,7 @@ export async function sendSyncWakeup(
         target_device_id: targetDeviceId,
         signature,
         timestamp,
+        sig_v: PUSH_SIG_V2,
         // Self-zertifizierender Public-Key (424l) — Weckruf greift auch, wenn der
         // WS gerade nicht steht (z.B. direkt beim App-Start).
         public_key_jwk: publicKeyJwk,
@@ -726,7 +740,8 @@ async function wakeTarget(
   if (kind === 'space') spaceWakeSends.push(now);
   try {
     const timestamp = new Date().toISOString();
-    const dataToSign = deviceId + targetDeviceId + timestamp;
+    // 2955 (B): v2 covers `kind` (the server ignores an unsigned one); not a test, no delay.
+    const dataToSign = pushSignedStringV2('push-wakeup', [deviceId, targetDeviceId, timestamp, kind, '0', 0]);
     const signature = await signData(signingKey, dataToSign);
     const resp = await fetch(`${SIGNALING_BASE_URL}/push/wakeup`, {
       method: "POST",
@@ -737,6 +752,7 @@ async function wakeTarget(
         kind,
         signature,
         timestamp,
+        sig_v: PUSH_SIG_V2,
         // 876v: Selbst-zertifizierender Public-Key (424l-Muster, wie bei
         // /push/register, /push/call, /push/cancel, /push/sync-wakeup). Ohne ihn
         // prüft der Server nur gegen den live im WS bewiesenen Schlüssel — und
@@ -872,9 +888,10 @@ export async function sendTestWakeup(
 ): Promise<TestWakeupResult> {
   try {
     const timestamp = new Date().toISOString();
-    // Signatur-Vertrag wie beim normalen Weckruf: kind/test/delay sind reine
-    // Routing-Tags und gehen NICHT ein.
-    const signature = await signData(signingKey, deviceId + deviceId + timestamp);
+    // 2955 (B): kind/test/delay are signed (v2) — unsigned, the server ignores them.
+    const delay = Math.floor(Number(delayMs)) || 0;
+    const signature = await signData(signingKey,
+      pushSignedStringV2('push-wakeup', [deviceId, deviceId, timestamp, kind, '1', delay]));
     const resp = await fetch(`${SIGNALING_BASE_URL}/push/wakeup`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -883,9 +900,10 @@ export async function sendTestWakeup(
         target_device_id: deviceId,
         kind,
         test: true,
-        delay_ms: delayMs,
+        delay_ms: delay,
         signature,
         timestamp,
+        sig_v: PUSH_SIG_V2,
         public_key_jwk: publicKeyJwk,
       }),
     });

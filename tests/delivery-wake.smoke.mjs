@@ -220,7 +220,7 @@ const {
   ok(req.body.kind === 'deliver', 'Typ ist der stille Rück-Weckruf');
   // Inhaltsfreiheit: nichts über die Sache selbst darf mitreisen.
   const felder = Object.keys(req.body).sort().join(',');
-  ok(felder === 'device_id,kind,public_key_jwk,signature,target_device_id,timestamp',
+  ok(felder === 'device_id,kind,public_key_jwk,sig_v,signature,target_device_id,timestamp',
     `nur Routing-Felder im Rück-Weckruf (ist: ${felder})`);
 }
 
@@ -735,6 +735,9 @@ const kotlinCode = (text) => {
     ...(await importsFor(SERVER, ['nodeRandomBytes', 'nodeCreateHash'])),
     readBody: async (req) => req.body,
     verifyIdentityOwnership: async () => true,
+    // 2955: the route checks the v2 signed string (kind/test/delay_ms honoured only when signed).
+    PUSH_SIG_V2: 2,
+    verifyPushRequest: async () => true,
     pushWakeupRateLimit: new Map(),
     pushTestWakeupRateLimit: new Map(),
     pushWakeupIpRateLimit: new Map(),
@@ -766,7 +769,7 @@ const kotlinCode = (text) => {
   };
   const stamp = () => new Date().toISOString();
 
-  await post({ device_id: PEER, target_device_id: ME, signature: 's', timestamp: stamp(), kind: 'message' });
+  await post({ device_id: PEER, target_device_id: ME, signature: 's', sig_v: 2, timestamp: stamp(), kind: 'message' });
   ok(fcm.length === 1 && web.length === 1,
     `20 counter-probe: the driven route reaches both push ways (fcm ${fcm.length}, web ${web.length}, answers ${answers.join(',')})`);
   const blind = fcm[0]?.blind;
@@ -779,11 +782,11 @@ const kotlinCode = (text) => {
   ok(web[0]?.room === ROOM,
     '20a Web Push carries the room in clear (that payload is unreadable to the relay, RFC 8291)');
 
-  await post({ device_id: PEER, target_device_id: ME, signature: 's', timestamp: stamp(), kind: 'deliver' });
+  await post({ device_id: PEER, target_device_id: ME, signature: 's', sig_v: 2, timestamp: stamp(), kind: 'deliver' });
   ok(fcm.length === 1 && fcm[0].kind === 'deliver' && web[0]?.kind === 'deliver',
     `20b 'deliver' is an allowed wakeup kind (reached the pushes as '${fcm[0]?.kind}')`);
 
-  await post({ device_id: ME, target_device_id: ME, signature: 's', timestamp: stamp(), kind: 'message', test: true });
+  await post({ device_id: ME, target_device_id: ME, signature: 's', sig_v: 2, timestamp: stamp(), kind: 'message', test: true });
   ok(fcm.length === 1, '20 counter-probe: the self-test reaches the push');
   ok(fcm[0]?.blind == null && !('room' in (web[0] ?? {})),
     '20 the self-test carries no pair-room id');

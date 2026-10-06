@@ -16,6 +16,7 @@ import { signData, type SigningKey } from '@/app/auth/crypto';
 import { defaultPushEnabled } from '@/app/lib/notif-settings';
 import { signalingBaseUrl } from '@/app/lib/signal/base-url';
 import { isEmbeddedShell } from '@/app/lib/server-base';
+import { PUSH_SIG_V2, pushSignedStringV2 } from '@/app/lib/signal/push-wakeup';
 
 const SIGNALING_BASE_URL = signalingBaseUrl();
 
@@ -79,14 +80,16 @@ async function registerSubscription(
 ): Promise<boolean> {
   const token = JSON.stringify(subscription.toJSON());
   const timestamp = new Date().toISOString();
-  const signature = await signData(signingKey, deviceId + token + timestamp);
+  // 2955 (C): the v2 string names this route (see push-wakeup.ts).
+  const signature = await signData(signingKey,
+    pushSignedStringV2('push-register', [deviceId, 'webpush', timestamp, token]));
   const resp = await fetch(`${SIGNALING_BASE_URL}/push/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     // 2941c: public_key_jwk wie beim FCM-Weg (424l) — die Registrierung läuft
     // beim Start oft BEVOR der WebSocket steht; mit dem Schlüssel prüft der
     // Server gegen den Fingerabdruck der device_id statt gegen die offene WS.
-    body: JSON.stringify({ device_id: deviceId, token, provider: 'webpush', signature, timestamp, public_key_jwk: publicKeyJwk }),
+    body: JSON.stringify({ device_id: deviceId, token, provider: 'webpush', signature, timestamp, public_key_jwk: publicKeyJwk, sig_v: PUSH_SIG_V2 }),
   });
   return resp.ok;
 }
@@ -142,11 +145,13 @@ export async function disableWebPushSubscription(
     if (!sub) return;
     const token = JSON.stringify(sub.toJSON());
     const timestamp = new Date().toISOString();
-    const signature = await signData(signingKey, deviceId + 'deregister' + timestamp);
+    // 2955 (C): v2 also binds the token (legacy signed only id + timestamp).
+    const signature = await signData(signingKey,
+      pushSignedStringV2('push-deregister', [deviceId, timestamp, token]));
     await fetch(`${SIGNALING_BASE_URL}/push/register`, {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ device_id: deviceId, token, signature, timestamp, public_key_jwk: publicKeyJwk }),
+      body: JSON.stringify({ device_id: deviceId, token, signature, timestamp, public_key_jwk: publicKeyJwk, sig_v: PUSH_SIG_V2 }),
     }).catch(() => {});
     await sub.unsubscribe().catch(() => {});
   } catch {
