@@ -13170,7 +13170,7 @@ function getAccountFsk(deviceId) {
  */
 const FSK_REQUIRED = {
   // Haus
-  'space:create':         16, // Haus gründen (1714et: von 12 herauf — Aras, „kein Kind unter FSK 16")
+  'space:create':         16, // Haus gründen (1714et: von 12 herauf — Aras, „kein Kind unter FSK 16"); NICHT die Erneuerung des eigenen Hauses (2942bb, Anker-Weg)
   'space:publish':        16, // öffentliches Haus veröffentlichen
   // Menschen
   // 1349e — Zeigen und Einlösen sind je ZWEI Funktionen, nicht eine. Der QR
@@ -17641,13 +17641,23 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // der Zugang endet, die Stufe bleibt" — kein Bestandsschutz). Der Client
       // wertet ein `!res.ok` als „nichts Neues vom Server" und behält seinen
       // lokalen Stand; es bricht also nichts weg, es kommt nur nichts dazu.
-      if (denyIfFskTooLow(res, gruender_id, 'space:create')) return;
-
-      const existing = loadSpaceSubscription(spaceId);
+      //
+      // 2942bb (CEO, after Aras 2943af/2945ai): „kein Bestandsschutz" guards
+      // FOUNDING. A house the server already holds this caller as founder of is
+      // a renewal of HIS house — and a house one is in stays, whatever its level
+      // and one's own (2945u exempts the founder's devices on sync/rooms too).
+      // So the check runs only for a house that is not yet his: a founder who
+      // dropped below 16 keeps his anchor (private or published alike; who may
+      // FIND a public house is still filtered per viewer at GET /spaces), but
+      // cannot found a new one.
+      //
       // 1273 Schritt B: dieselbe eine Quelle wie am Verzeichnis-Weg. Vorher sah
       // diese Stelle NUR die Anker-Zeile — ein Haus, das im Verzeichnis längst
       // einem anderen gehört, bekam hier trotzdem einen Anker auf den Anrufer.
       const bekannterGruender = getSpaceFounderId(spaceId);
+      if (bekannterGruender !== gruender_id && denyIfFskTooLow(res, gruender_id, 'space:create')) return;
+
+      const existing = loadSpaceSubscription(spaceId);
       if (bekannterGruender && bekannterGruender !== gruender_id) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'nicht der Gründer' }));

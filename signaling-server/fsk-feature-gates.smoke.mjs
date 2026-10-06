@@ -11,7 +11,8 @@
 // generell kaputten Endpunkt grün.
 //
 //   0. Haus gründen (POST /spaces/:id/subscription,
-//      POST /invite, POST /invite/heartbeat)        — 18
+//      POST /invite, POST /invite/heartbeat)        — 16; die Erneuerung des
+//      EIGENEN Hauses auch darunter (2942bb)
 //   1. Haus veröffentlichen (POST /spaces)          — 16
 //   2. Beitrittsanfrage (POST /join-request)        — Stufe des Hauses,
 //      und ab 1129a zusätzlich: unter FSK 12 gar nicht allein
@@ -158,6 +159,10 @@ const KID_GEGRUENDET = gebundeneHausKennung(kid.id, 'kid-gegruendet');
 const TEEN_GEGRUENDET = gebundeneHausKennung(teen.id, 'teen-gegruendet');
 const ADULT_GEGRUENDET = gebundeneHausKennung(adult.id, 'adult-gegruendet');
 const SECHZEHN_GEGRUENDET = gebundeneHausKennung(sechzehn.id, 'sechzehn-gegruendet');
+// 2942bb: not in AREGOLAND_ACCOUNT_FSK — its level comes from /fsk/self-set, so it can drop.
+const ehemals16 = await makeChildIdentity();
+const EHEMALS16_HAUS = gebundeneHausKennung(ehemals16.id, 'ehemals16-haus');
+const EHEMALS16_NEU = gebundeneHausKennung(ehemals16.id, 'ehemals16-neu');
 
 // 1525 Schritt C: Die Kennung eines dem Server noch UNBEKANNTEN Hauses muss an
 // seinen Gruender gebunden sein. Sie steht darum hier, NACH den Identitaeten —
@@ -217,6 +222,7 @@ async function run() {
     await bringOnline(teen, 'teen');
     await bringOnline(kid, 'kid');
     await bringOnline(sechzehn, 'sechzehn');
+    await bringOnline(ehemals16, 'ehemals16');
     await bringOnline(guardian, 'guardian');
     assertTrue(!!tokens.adult && !!tokens.teen && !!tokens.kid, 'Session-Tokens ausgestellt');
 
@@ -289,6 +295,28 @@ async function run() {
       const { status, json } = await initSubscription(adult, ADULT_GEGRUENDET);
       assertEq(status, 200, 'status');
       assertTrue(!!json?.al_id, 'AL-H-ID vergeben');
+    });
+
+    // 2942bb: „kein Bestandsschutz" guards FOUNDING, not the founder's own
+    // house. Founded at 16, then the level drops to 12 („Deine Stufe"): the
+    // renewal of HIS house still goes through (same AL-H id), a NEW house is
+    // refused as before.
+    await check('Haus gründen: Gründer unter 16 erneuert SEIN Haus, gründet kein neues (2942bb)', async () => {
+      const setLevel = async (level) => {
+        const timestamp = Date.now();
+        const signature = await signCanonical(ehemals16, ehemals16.id + 'fsk_self_set' + level + timestamp);
+        return post('/fsk/self-set', { device_id: ehemals16.id, fsk_level: level, signature, timestamp, public_key_jwk: ehemals16.jwk });
+      };
+      assertEq((await setLevel(16)).status, 200, 'Stufe 16 gesetzt');
+      const first = await initSubscription(ehemals16, EHEMALS16_HAUS);
+      assertEq(first.status, 200, 'gegründet bei 16');
+      assertEq((await setLevel(12)).status, 200, 'Stufe auf 12 gesenkt');
+      const renewal = await initSubscription(ehemals16, EHEMALS16_HAUS);
+      assertEq(renewal.status, 200, 'Erneuerung des eigenen Hauses bei 12');
+      assertEq(renewal.json?.al_id, first.json?.al_id, 'dieselbe AL-H-ID');
+      const fresh = await initSubscription(ehemals16, EHEMALS16_NEU);
+      assertEq(fresh.status, 403, 'neues Haus bei 12 abgewiesen');
+      assertEq(fresh.json?.error, 'fsk_zu_niedrig', 'Fehlergrund');
     });
 
     // Die Einladungscodes waren der GRUND für die frühere 18 (Katalog, Abschnitt

@@ -2367,7 +2367,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     anchorInFlight.current.add(spaceId);
     let result: SpaceAnchorResult;
     try {
-      result = await initSpaceSubscription(spaceId, identity.deviceId, anchorOwnerAuth, spaceName);
+      // 2942bb: a house with its AL-H id is anchored already — this is a renewal.
+      const anchoredBefore = !!loadSpaces().find(s => s.id === spaceId)?.alId;
+      result = await initSpaceSubscription(spaceId, identity.deviceId, anchorOwnerAuth, spaceName, { anchoredBefore });
     } finally {
       anchorInFlight.current.delete(spaceId);
     }

@@ -93,7 +93,7 @@ export const FSK_REQUIRED: Record<string, number> = {
   // am Server (FSK_REQUIRED). Wer sie ändert, ändert BEIDE — und findet sie nur,
   // wenn er ohne Anführungszeichen sucht: dort steht `'space:create'`, hier
   // `"space:create"` (Fund des CEO, 1714fa).
-  "space:create": 16,           // Haus gründen — auch eines, das nie in der Suche steht
+  "space:create": 16,           // Haus gründen — auch eines, das nie in der Suche steht; das eigene, schon verankerte Haus erneuert der Gründer auf jeder Stufe (2942bb)
   "space:publish": 16,          // öffentliches Haus veröffentlichen
 
   // Mein Konto

@@ -1994,7 +1994,14 @@ function anchorReason(status: number, code: string | null): SpaceAnchorFailureRe
  * (`space-anchor-failure.ts`) und ein gelungener Anker räumt ihn weg — an
  * dieser einen Stelle, damit keine Aufrufstelle es vergessen kann.
  */
-export async function initSpaceSubscription(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth, spaceName?: string): Promise<SpaceAnchorResult> {
+export async function initSpaceSubscription(
+  spaceId: string,
+  gruenderId: string,
+  auth: SpaceOwnerAuth,
+  spaceName?: string,
+  /** 2942bb: the house already carries its AL-H id, i.e. this call is a renewal. */
+  opts: { anchoredBefore?: boolean } = {},
+): Promise<SpaceAnchorResult> {
   try {
     const timestamp = Date.now();
     const canonical = `space-sub-init|${spaceId}|${gruenderId}|${timestamp}`;
@@ -2009,7 +2016,13 @@ export async function initSpaceSubscription(spaceId: string, gruenderId: string,
       // Stelle, an der `zu_jung` von `fremd` zu unterscheiden ist — fehlt es
       // (Alt-Server, leerer Body), bleibt es beim gröberen Grund.
       const code = await res.json().then(j => (j && typeof j === 'object' && typeof j.error === 'string' ? j.error : null)).catch(() => null);
-      const reason = anchorReason(res.status, code);
+      let reason = anchorReason(res.status, code);
+      // 2942bb: the server renews the founder's own house at any level (only
+      // founding a NEW house needs space:create). A „too young" on a house that
+      // is already anchored can only come from an older server — it is a
+      // refusal, never „your level is not enough for this house" (that text
+      // would tell the founder his registered house was never registered).
+      if (reason === 'zu_jung' && opts.anchoredBefore) reason = 'abgelehnt';
       noteSpaceAnchorFailure(spaceId, spaceName, reason, res.status, code ?? undefined);
       return { ok: false, reason, status: res.status, ...(code ? { code } : {}) };
     }

@@ -220,6 +220,18 @@ for (const [label, status, body, erwartet] of faelle) {
   ok(label, r.ok === false && r.reason === erwartet && abgelegt?.reason === erwartet);
 }
 
+// 2942bb: on a renewal (the house already carries its AL-H id) a „too young"
+// is never „deine Altersstufe reicht nicht" — that text tells the founder his
+// registered house was never registered. The server renews his own house at
+// any level; an older server's 403 is a plain refusal.
+zuruecksetzen();
+antwortet(403, { error: "fsk_zu_niedrig" });
+{
+  const r = await api.initSpaceSubscription("space-a", GRUENDER, AUTH, "Mein Haus", { anchoredBefore: true });
+  ok("403 `fsk_zu_niedrig` bei der ERNEUERUNG → `abgelehnt`, nie `zu_jung` (2942bb)",
+    r.ok === false && r.reason === "abgelehnt" && anchor.loadSpaceAnchorFailure("space-a")?.reason === "abgelehnt");
+}
+
 zuruecksetzen();
 netzWeg();
 {

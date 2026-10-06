@@ -916,7 +916,9 @@ async function run() {
     //
     // Er ist der ZWEITE Weg zur Stufen-Menge des Hauses. Der erste, der
     // Gründer-Anker (`POST /spaces/:id/subscription`), verlangt `space:create`
-    // (12) und weist einen zu jungen Gründer ab; dann trägt dieser hier. Ein
+    // (16) für ein NEUES Haus und weist einen zu jungen Gründer dort ab; dann
+    // trägt dieser hier. (Sein EIGENES, schon verankertes Haus erneuert der
+    // Anker seit 2942bb auf jeder Stufe — Aras 2943af.) Ein
     // Nachweis, der eine Konto-Stufe verlangte, nähme genau der Gruppe den Weg,
     // für die der Endpunkt offen war. Darum prüft er Schlüsselbesitz und
     // Herkunft des Hauses, nie ein Alter.
@@ -938,8 +940,12 @@ async function run() {
       } finally {
         rohDb.close();
       }
-      const ankerJetzt = await anchor(youngFounder, YOUNG_SPACE);
-      assertEq(ankerJetzt.status, 403, 'der Anker weist den Gründer jetzt ab');
+      // 2942bb: sein EIGENES Haus erneuert er auf jeder Stufe …
+      const eigenes = await anchor(youngFounder, YOUNG_SPACE);
+      assertEq(eigenes.status, 200, 'das eigene, schon verankerte Haus wird erneuert (2942bb)');
+      // … ein NEUES gründet er nicht — dort steht space:create weiter.
+      const ankerJetzt = await anchor(youngFounder, gebundeneHausKennung(youngFounder.deviceId, 'floor-young-neu-2942bb'));
+      assertEq(ankerJetzt.status, 403, 'der Anker weist den Gründer für ein NEUES Haus ab');
       assertEq(ankerJetzt.json?.error, 'fsk_zu_niedrig', 'und zwar an der Konto-Stufe');
       assertEq(ankerJetzt.json?.feature, 'space:create', 'am Merkmal space:create');
       const statusJetzt = await fskStatus(YOUNG_SPACE, youngFounder);
