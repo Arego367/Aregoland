@@ -85,6 +85,12 @@ export interface MountProps {
 
 export interface OverlayProbe {
   mount(props: MountProps): Promise<void>;
+  /**
+   * 2958im: change the call state of the MOUNTED overlay (same instance, as in
+   * a real call: incoming -> active). A fresh mount would hide state carried
+   * over from the earlier phase.
+   */
+  setCallState(callState: CallState): Promise<void>;
   unmount(): void;
   /** Rueckrufe, die das Overlay ausgeloest hat — in Reihenfolge. */
   events(): string[];
@@ -116,6 +122,7 @@ let events: string[] = [];
 let localStream: MediaStream | null = null;
 let remoteStream: MediaStream | null = null;
 let gewollt: boolean | null | undefined;
+let renderWith: ((callState: CallState) => void) | null = null;
 
 /**
  * Echter MediaStream aus den Chromium-Fake-Geraeten (playwright.config.ts:
@@ -132,6 +139,7 @@ function stopStream(s: MediaStream | null) {
 }
 
 function cleanup() {
+  renderWith = null;
   root?.unmount();
   root = null;
   host?.remove();
@@ -172,9 +180,9 @@ const probe: OverlayProbe = {
     document.body.appendChild(host);
     root = createRoot(host);
 
-    root.render(
+    renderWith = (callState: CallState) => root?.render(
       React.createElement(CallOverlay, {
-        callState: props.callState,
+        callState,
         callType: props.callType,
         contactName: props.contactName ?? 'Test Partner',
         contactAvatar: props.withAvatar ? AVATAR_DATEN_URI : '',
@@ -188,10 +196,16 @@ const probe: OverlayProbe = {
         locked: props.locked ?? false,
       }),
     );
+    renderWith(props.callState);
 
     // Zwei Bilder abwarten: React committet, dann laufen die Effekte
     // (srcObject-Bindung, Timer-Start). Ohne das misst die Spec den Zustand
     // VOR den Effekten.
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  },
+
+  async setCallState(callState: CallState) {
+    renderWith?.(callState);
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   },
 

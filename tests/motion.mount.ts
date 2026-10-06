@@ -21,6 +21,7 @@ let setShowPanel: ((value: boolean) => void) | null = null;
 let setSwapPage: ((value: 'eins' | 'zwei') => void) | null = null;
 let setLabel: ((value: string) => void) | null = null;
 let setReduce: ((value: boolean) => void) | null = null;
+let setShowLabelled: ((value: boolean) => void) | null = null;
 
 /** Was der Nutzer wirklich ausgelöst hat — für den Tipp-/Überfahr-Test. */
 const fired: string[] = [];
@@ -31,12 +32,14 @@ function Harness() {
   const [swapPage, swapPageSetter] = useState<'eins' | 'zwei'>('eins');
   const [label, labelSetter] = useState('erster Text');
   const [reduce, reduceSetter] = useState(false);
+  const [showLabelled, showLabelledSetter] = useState(true);
 
   setShowFade = showFadeSetter;
   setShowPanel = showPanelSetter;
   setSwapPage = swapPageSetter;
   setLabel = labelSetter;
   setReduce = reduceSetter;
+  setShowLabelled = showLabelledSetter;
 
   return React.createElement(
     MotionConfig,
@@ -121,6 +124,29 @@ function Harness() {
         ),
       ),
 
+      // ---- A child that changed its content, then leaves -------------------
+      // 2958im: the exiting copy must be the LAST content, not the one from
+      // the moment the child first appeared. In the call overlay the hiding
+      // control bar otherwise showed the ringing buttons („Ablehnen" /
+      // „Annehmen") again for its fade-out.
+      React.createElement(
+        AnimatePresence,
+        { key: 'labelled-wrap' },
+        showLabelled &&
+          React.createElement(
+            motion.div,
+            {
+              key: 'labelled',
+              'data-testid': 'labelled',
+              initial: { opacity: 0 },
+              animate: { opacity: 1 },
+              exit: { opacity: 0 },
+              transition: { duration: 0.4 },
+            },
+            React.createElement('button', { type: 'button' }, label),
+          ),
+      ),
+
       // ---- Anfassen/Überfahren --------------------------------------------
       React.createElement(
         motion.button,
@@ -178,6 +204,9 @@ export function swapTo(value: 'eins' | 'zwei'): void {
 }
 export function setLiveLabel(value: string): void {
   setLabel?.(value);
+}
+export function showLabelled(value: boolean): void {
+  setShowLabelled?.(value);
 }
 export function setReducedMotion(value: boolean): void {
   setReduce?.(value);

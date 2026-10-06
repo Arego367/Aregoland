@@ -132,6 +132,23 @@ test.describe('Bewegungen (Eigenbau, ui/motion)', () => {
     await expect(page.getByTestId('live').getByLabel('zweiter Text')).toBeVisible();
   });
 
+  test('ein Kind, das geht, blendet mit seinem LETZTEN Inhalt aus', async ({ page }) => {
+    // 2958im (4:P43): the hiding call control bar faded out showing the
+    // buttons it had when the overlay opened (incoming call), not the in-call
+    // buttons it showed a moment before.
+    await mount(page);
+    await expect(page.getByTestId('labelled').getByRole('button')).toHaveText('erster Text');
+    await call(page, 'setLiveLabel', 'zweiter Text');
+    await expect(page.getByTestId('labelled').getByRole('button')).toHaveText('zweiter Text');
+
+    await call(page, 'showLabelled', false);
+    await page.waitForTimeout(100);
+    // Mid fade-out: still there, and still the latest text.
+    await expect(page.getByTestId('labelled')).toHaveCount(1);
+    expect(await page.getByTestId('labelled').getByRole('button').textContent()).toBe('zweiter Text');
+    await expect(page.getByTestId('labelled')).toHaveCount(0, { timeout: 3000 });
+  });
+
   test('Anfassen drückt den Knopf und löst trotzdem aus', async ({ page }) => {
     await mount(page);
     await expect

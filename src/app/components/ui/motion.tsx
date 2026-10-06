@@ -298,8 +298,19 @@ export function AnimatePresence({
   const waitersRef = React.useRef(new Map<React.Key, { count: number }>());
   const ctxCacheRef = React.useRef(new Map<string, PresenceValue>());
 
+  // 2958im: the last COMMITTED element per key. `rendered` only takes a new
+  // element when the key set changes, so a child that kept its key holds the
+  // element from when it appeared. A leaving child must fade out with what was
+  // on screen a moment ago — not with that first version (the call overlay's
+  // hiding control bar showed the incoming-call buttons again).
+  const latestRef = React.useRef(new Map<React.Key, React.ReactElement>());
+  React.useLayoutEffect(() => {
+    for (const element of incoming) latestRef.current.set(element.key as React.Key, element);
+  });
+
   const remove = React.useCallback((key: React.Key) => {
     waitersRef.current.delete(key);
+    latestRef.current.delete(key);
     setRendered((list) => list.filter((entry) => entry.key !== key));
   }, []);
 
@@ -307,7 +318,8 @@ export function AnimatePresence({
   // für ein Bild weg, bevor das Ausblenden startet.
   if (seenKeys !== incomingKeys) {
     setSeenKeys(incomingKeys);
-    setRendered((previous) => mergeEntries(previous, incoming));
+    const latest = latestRef.current;
+    setRendered((previous) => mergeEntries(previous, incoming, latest));
   }
 
   // Kind ist raus, aber niemand hat sich gemeldet (kein `exit`) → sofort weg.
@@ -374,7 +386,11 @@ export function AnimatePresence({
  * bekommen die frischen Eigenschaften, Verschwundene bleiben als „blendet aus"
  * stehen, Neue rutschen an ihre Zielstelle.
  */
-function mergeEntries(previous: Entry[], incoming: React.ReactElement[]): Entry[] {
+function mergeEntries(
+  previous: Entry[],
+  incoming: React.ReactElement[],
+  latest: Map<React.Key, React.ReactElement>,
+): Entry[] {
   const byKey = new Map(incoming.map((element) => [element.key as React.Key, element]));
   const kept = new Set<React.Key>();
   const out: Entry[] = [];
@@ -384,8 +400,11 @@ function mergeEntries(previous: Entry[], incoming: React.ReactElement[]): Entry[
     if (fresh) {
       out.push({ key: entry.key, element: fresh, exiting: false });
       kept.add(entry.key);
+    } else if (entry.exiting) {
+      out.push(entry);
     } else {
-      out.push({ ...entry, exiting: true });
+      // Leaving now: freeze the version that was last on screen.
+      out.push({ ...entry, element: latest.get(entry.key) ?? entry.element, exiting: true });
     }
   }
   incoming.forEach((element, index) => {

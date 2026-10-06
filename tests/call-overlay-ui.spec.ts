@@ -362,4 +362,50 @@ test.describe('CallOverlay — echte Komponente', () => {
     await page.mouse.click(200, 120);
     await expect(overlay(page).getByLabel('Auflegen')).toBeVisible({ timeout: 5000 });
   });
+
+  test('Die ausblendende Steuerleiste zeigt die Gesprächs-Knöpfe, nicht die Klingel-Knöpfe', async ({
+    page,
+  }) => {
+    // 2958im (4:P43): B accepts an incoming video call. ~3 s later the bar
+    // auto-hides — and during its fade-out it showed „Ablehnen" / „Videoanruf
+    // annehmen" and the top line „00:00 · Kein Bild …" from the moment the
+    // overlay (or the top bar) first appeared.
+    await mount(page, {
+      callState: 'incoming',
+      callType: 'video',
+      withLocalStream: true,
+      withRemoteStream: true,
+    });
+    await expect(overlay(page).getByLabel('Videoanruf annehmen')).toBeVisible();
+    await page.evaluate(() => window.__overlayProbe!.setCallState('active'));
+    await expect(overlay(page).getByLabel('Auflegen')).toBeVisible();
+
+    // Sample every frame until the bar is gone (auto-hide after 3 s + 200 ms fade).
+    const samples = await page.evaluate(
+      () =>
+        new Promise<{ ringing: number; hangup: number; topLines: string[] }>((resolve) => {
+          const host = document.getElementById('call-overlay-host')!;
+          let ringing = 0;
+          let hangup = 0;
+          const topLines = new Set<string>();
+          const start = performance.now();
+          const tick = () => {
+            if (host.querySelector('[aria-label="Ablehnen"], [aria-label="Videoanruf annehmen"]')) ringing += 1;
+            if (host.querySelector('[aria-label="Auflegen"]')) hangup += 1;
+            const top = host.querySelector('.absolute.top-0.inset-x-0');
+            // Only after the clock passed 00:01 — then „00:00" is stale.
+            if (top && performance.now() - start > 1500) topLines.add((top.textContent ?? '').trim());
+            const gone = performance.now() - start > 2500 && !host.querySelector('[aria-label="Auflegen"]');
+            if (gone || performance.now() - start > 8000) resolve({ ringing, hangup, topLines: [...topLines] });
+            else requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }),
+    );
+    expect(samples.hangup, 'bar never seen in the call').toBeGreaterThan(0);
+    expect(samples.ringing, 'ringing buttons rendered while the bar hid').toBe(0);
+    // The fading top line carries the running time, not the 00:00 from when it appeared.
+    expect(samples.topLines.length, 'top line never sampled').toBeGreaterThan(0);
+    expect(samples.topLines.filter((line) => line.startsWith('00:00'))).toEqual([]);
+  });
 });
