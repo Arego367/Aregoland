@@ -42,6 +42,12 @@
  *                 moderators and the person it is about. A report alone never
  *                 gives points — only a decision does.
  *
+ *  - `lock`     — a person may not post, comment, add sub-points or vote here
+ *                 until a date. HOUSE-WIDE, because every member device enforces
+ *                 it on receipt (the server cannot see inside the envelope). It
+ *                 carries no reason — that is the private `lockNote`.
+ *  - `lockNote` — the reason of a lock. PRIVATE: moderators and the person.
+ *
  * PRIVATE KINDS. Who reported whom, and anybody's points, are not the house's
  * business: `report` and `decision` go only to the devices that may hold them
  * (`mayHoldWishRecord`), a device that may not drops them on receipt, and a
@@ -64,7 +70,7 @@ import { sendSpaceSync } from "@/app/lib/spaces-api";
 import { localKey, readLocalList, writeLocal, type LocalKey } from "@/app/lib/local-store";
 import { createWishWriteProof, verifyWishWriteProof, type WishWriteProof } from "@/app/lib/space-wishes-signature";
 import { wakeSpaceMembers } from "@/app/lib/space-wake";
-import { WISH_RULE_DEFAULTS, WISH_RULE_LIMITS, pointsFor, wishRulesAreValid, type WishOffence, type WishRuleValues } from "@/app/lib/space-wishes-rules";
+import { WISH_RULE_DEFAULTS, WISH_RULE_LIMITS, lockDaysFor, pointsFor, wishRulesAreValid, type WishOffence, type WishRuleValues } from "@/app/lib/space-wishes-rules";
 
 // ── Records ──────────────────────────────────────────────────────────────────
 
@@ -153,14 +159,34 @@ export interface WishDecision extends WishBase {
   byId: string;
 }
 
-export type WishRecord = WishEntry | WishPoint | WishComment | WishBallot | WishVerdict | WishHide | WishRules | WishReport | WishDecision;
-export type WishKind = "wish" | "point" | "comment" | "ballot" | "verdict" | "hide" | "rules" | "report" | "decision";
+export interface WishLock extends WishBase {
+  personId: string;
+  setAt: string;
+  until: string;
+  /** „Sperre aufheben“: the lock ends now. */
+  lifted: boolean;
+  byId: string;
+}
+
+export interface WishLockNote extends WishBase {
+  personId: string;
+  /** The lock this reason belongs to (its `setAt`). */
+  lockSetAt: string;
+  reason: string;
+  byId: string;
+}
+
+export type WishRecord = WishEntry | WishPoint | WishComment | WishBallot | WishVerdict | WishHide | WishRules | WishReport | WishDecision | WishLock | WishLockNote;
+export type WishKind = "wish" | "point" | "comment" | "ballot" | "verdict" | "hide" | "rules" | "report" | "decision" | "lock" | "lockNote";
 
 /** Kinds that are written once and never again. */
 const IMMUTABLE: ReadonlySet<WishKind> = new Set(["wish", "point", "comment", "report"]);
 
 /** Kinds that only moderators (and for a decision: its person) may hold. */
-const PRIVATE: ReadonlySet<WishKind> = new Set(["report", "decision"]);
+const PRIVATE: ReadonlySet<WishKind> = new Set(["report", "decision", "lockNote"]);
+
+/** Kinds a running lock stops (2702e: post, comment, sub-point, vote). Reading and reporting stay. */
+const LOCKED_KINDS: ReadonlySet<WishKind> = new Set(["wish", "point", "comment", "ballot"]);
 
 export const WISH_TEXT_MAX = 2000;
 export const WISH_POINT_MAX = 500;
@@ -186,6 +212,8 @@ export const WISH_CAPS: Readonly<Record<WishKind, number>> = {
   rules: 1,
   report: 5000,
   decision: 5000,
+  lock: 5000,
+  lockNote: 5000,
 };
 
 // ── Store ────────────────────────────────────────────────────────────────────
@@ -202,13 +230,15 @@ const STORE: Record<WishKind, { key: LocalKey; notify: string }> = {
   rules: { key: localKey("aregoland_space_wish_rules", { travels: "space", how: HOW }), notify: "aregoland-space-wishes-changed" },
   report: { key: localKey("aregoland_space_wish_reports", { travels: "space", how: HOW_PRIVATE }), notify: "aregoland-space-wishes-changed" },
   decision: { key: localKey("aregoland_space_wish_decisions", { travels: "space", how: HOW_PRIVATE }), notify: "aregoland-space-wishes-changed" },
+  lock: { key: localKey("aregoland_space_wish_locks", { travels: "space", how: HOW }), notify: "aregoland-space-wishes-changed" },
+  lockNote: { key: localKey("aregoland_space_wish_lock_notes", { travels: "space", how: HOW_PRIVATE }), notify: "aregoland-space-wishes-changed" },
 };
 
 /** One event for every kind: a list view reads all of them together. */
 export const SPACE_WISHES_CHANGED_EVENT = "aregoland-space-wishes-changed";
 
 /** Kinds in the order a snapshot applies them: what others point at comes first. */
-export const WISH_KINDS: readonly WishKind[] = ["rules", "wish", "point", "comment", "ballot", "verdict", "hide", "report", "decision"];
+export const WISH_KINDS: readonly WishKind[] = ["rules", "lock", "wish", "point", "comment", "ballot", "verdict", "hide", "report", "decision", "lockNote"];
 const KNOWN_KINDS = new Set<string>(WISH_KINDS);
 
 function isKnownKind(kind: unknown): kind is WishKind {
@@ -319,6 +349,12 @@ export function wishRecordIsWellFormed(kind: WishKind, rec: unknown): rec is Wis
       }
       return (r.outcome === "hide-only" || r.outcome === "no-violation") && r.points === 0 && r.expiresAt === null;
     }
+    case "lock":
+      return str(r.personId, ID_MAX) && r.id === lockId(r.personId) && isoOk(r.setAt) && isoOk(r.until)
+        && Date.parse(r.until) > Date.parse(r.setAt) && typeof r.lifted === "boolean" && str(r.byId, ID_MAX);
+    case "lockNote":
+      return str(r.personId, ID_MAX) && r.id === lockNoteId(r.personId) && isoOk(r.lockSetAt)
+        && str(r.reason, WISH_REASON_MAX) && str(r.byId, ID_MAX);
   }
 }
 
@@ -335,6 +371,14 @@ export function verdictId(itemId: string): string { return `verdict:${itemId}`; 
 export function hideId(targetId: string): string { return `hide:${targetId}`; }
 export function rulesId(spaceId: string): string { return `rules:${spaceId}`; }
 export function decisionId(targetId: string): string { return `decision:${targetId}`; }
+export function lockId(personId: string): string { return `lock:${personId}`; }
+export function lockNoteId(personId: string): string { return `locknote:${personId}`; }
+
+/** The person's lock that runs at `now` (not lifted, not ended) — or null. */
+export function activeWishLock(spaceId: string, personId: string, now = Date.now()): WishLock | null {
+  const l = readWishRecords<WishLock>("lock", spaceId).find((x) => x.personId === personId);
+  return l && !l.lifted && Date.parse(l.until) > now ? l : null;
+}
 
 /** The author of a wish, sub-point or comment as this device holds it — or null. */
 export function wishTargetAuthor(spaceId: string, targetId: string, targetKind: "wish" | "point" | "comment"): string | null {
@@ -382,6 +426,7 @@ export function mayModerateWishes(space: Space, deviceId: string): boolean {
  *  - rules: the founder only.
  *  - report: in the reporter's own name.
  *  - decision: a moderator, about the item's real author.
+ *  - lock/lockNote: a moderator.
  */
 export function mayWriteWishRecord(space: Space, kind: WishKind, record: WishRecord, signerDeviceId: string): boolean {
   const memberId = wishMemberIdOf(space, signerDeviceId);
@@ -407,6 +452,9 @@ export function mayWriteWishRecord(space: Space, kind: WishKind, record: WishRec
       return d.byId === memberId && mayModerateWishes(space, signerDeviceId)
         && wishTargetAuthor(space.id, d.targetId, d.targetKind) === d.personId;
     }
+    case "lock":
+    case "lockNote":
+      return (record as WishLock).byId === memberId && mayModerateWishes(space, signerDeviceId);
   }
 }
 
@@ -418,7 +466,8 @@ export function mayWriteWishRecord(space: Space, kind: WishKind, record: WishRec
 export function mayHoldWishRecord(space: Space, kind: WishKind, record: WishRecord, deviceId: string): boolean {
   if (!PRIVATE.has(kind)) return true;
   if (mayModerateWishes(space, deviceId)) return true;
-  return kind === "decision" && (record as WishDecision).personId === wishMemberIdOf(space, deviceId);
+  return (kind === "decision" || kind === "lockNote")
+    && (record as WishDecision | WishLockNote).personId === wishMemberIdOf(space, deviceId);
 }
 
 // ── Transport ────────────────────────────────────────────────────────────────
@@ -527,14 +576,35 @@ export interface SpaceWishesEnvelope {
   senderDeviceId: string;
 }
 
-async function applyIncomingRecord(space: Space, kind: WishKind, rec: unknown, now: number): Promise<boolean> {
+async function applyIncomingRecord(space: Space, kind: WishKind, rec: unknown, now: number, senderDeviceId: string): Promise<boolean> {
   if (!wishRecordIsWellFormed(kind, rec) || rec.spaceId !== space.id) return false;
   const proof = await verifyWishWriteProof(rec, { spaceId: space.id, kind, now });
   if (!proof) return false;
   if (!mayWriteWishRecord(space, kind, rec, proof.signer_id)) return false;
   // A private record that reached a device which may not hold it is dropped.
   if (!mayHoldWishRecord(space, kind, rec, loadIdentity()?.deviceId ?? "")) return false;
+  if (refusedByLock(space, kind, rec, proof.signer_id, senderDeviceId, now)) return false;
   return storeRecord(kind, rec);
+}
+
+/**
+ * A running lock stops what its person DELIVERS — from any of their devices,
+ * whatever the record's own stamp says (a stamp is the writer's word; a
+ * back-dated one would walk past a date check). What is already here stays,
+ * the ballot included („an existing vote stays“).
+ *
+ * What ANOTHER member hands on is taken: an honest device holds only what it
+ * took before it knew of the lock, so a snapshot brings a newcomer the
+ * person's earlier wishes and votes instead of hiding their history for the
+ * length of the lock.
+ */
+function refusedByLock(space: Space, kind: WishKind, rec: WishRecord, signerDeviceId: string, senderDeviceId: string, now: number): boolean {
+  if (!LOCKED_KINDS.has(kind)) return false;
+  const memberId = wishMemberIdOf(space, signerDeviceId);
+  if (!memberId || wishMemberIdOf(space, senderDeviceId) !== memberId) return false;
+  if (!activeWishLock(space.id, memberId, now)) return false;
+  const here = readWishRecords(kind, space.id).find((r) => r.id === rec.id);
+  return !here || here.updatedAt !== rec.updatedAt;
 }
 
 /**
@@ -552,7 +622,7 @@ export async function applyIncomingSpaceWishes(message: SpaceWishesMessage, enve
   const now = Date.now();
   switch (message.op) {
     case "add":
-      if (isKnownKind(message.record_kind)) await applyIncomingRecord(space, message.record_kind, message.record, now);
+      if (isKnownKind(message.record_kind)) await applyIncomingRecord(space, message.record_kind, message.record, now, sender);
       return;
     case "request":
       if (sender !== (loadIdentity()?.deviceId ?? "")) {
@@ -564,7 +634,7 @@ export async function applyIncomingSpaceWishes(message: SpaceWishesMessage, enve
       for (const kind of WISH_KINDS) {
         const items = records[kind];
         if (!Array.isArray(items)) continue;
-        for (const rec of items) await applyIncomingRecord(space, kind, rec, now);
+        for (const rec of items) await applyIncomingRecord(space, kind, rec, now, sender);
       }
       return;
     }
@@ -581,7 +651,9 @@ export const SPACE_WISHES_UNSIGNED_EVENT = "aregoland-space-wishes-unsigned";
 
 export type WishWriteResult =
   | { ok: true; record: WishRecord }
-  | { ok: false; reason: "no-house" | "feature-off" | "not-member" | "not-allowed" | "invalid" | "full" | "unchanged" };
+  | { ok: false; reason: "no-house" | "feature-off" | "not-member" | "not-allowed" | "invalid" | "full" | "unchanged" }
+  /** A running lock: shown where the action is blocked (end, reason, points — 6.65's rule, no separate page). */
+  | { ok: false; reason: "locked"; until: string };
 
 function newId(): string {
   return crypto.randomUUID();
@@ -605,6 +677,10 @@ async function writeOwn(spaceId: string, kind: WishKind, build: (space: Space, m
   const me = loadIdentity()?.deviceId ?? "";
   const memberId = wishMemberIdOf(space, me);
   if (!memberId) return { ok: false, reason: "not-member" };
+  if (LOCKED_KINDS.has(kind)) {
+    const lock = activeWishLock(spaceId, memberId);
+    if (lock) return { ok: false, reason: "locked", until: lock.until };
+  }
   const record = build(space, me, memberId);
   if (!record || !wishRecordIsWellFormed(kind, record)) return { ok: false, reason: "invalid" };
   if (!mayWriteWishRecord(space, kind, record, me)) return { ok: false, reason: "not-allowed" };
@@ -815,7 +891,66 @@ export async function decideWishReport(
   if (result.ok && input.outcome !== "no-violation") {
     await setWishHidden(spaceId, input.targetId, input.targetKind, true, input.hideReason);
   }
+  // „Verstoß“ does what the preview said: the ladder of the house rules at the
+  // new total. A running longer lock is not shortened.
+  if (result.ok && input.outcome === "violation") {
+    const total = readWishRecords<WishDecision>("decision", spaceId)
+      .filter((d) => d.personId === personId && d.outcome === "violation" && !d.revoked && !!d.expiresAt && Date.parse(d.expiresAt) > Date.now())
+      .reduce((n, d) => n + d.points, 0);
+    const days = lockDaysFor(total, rules);
+    const running = activeWishLock(spaceId, personId);
+    if (days > 0 && (!running || Date.parse(running.until) < Date.now() + days * 86_400_000)) {
+      await setWishLock(spaceId, personId, days, input.hideReason);
+    }
+  }
   return result;
+}
+
+/**
+ * Give a lock of `days` days from now, with its reason (required). Replaces a
+ * running one. Writes the house-wide `lock` and the private `lockNote`.
+ */
+export async function setWishLock(spaceId: string, personId: string, days: number, reason: string): Promise<WishWriteResult> {
+  if (!Number.isInteger(days) || days < 1 || days > WISH_RULE_LIMITS.maxLockDays) return { ok: false, reason: "invalid" };
+  const setAt = new Date().toISOString();
+  const until = new Date(Date.parse(setAt) + days * 86_400_000).toISOString();
+  const prevNote = readWishRecords<WishLockNote>("lockNote", spaceId).find((n) => n.personId === personId);
+  const note = await writeOwn(spaceId, "lockNote", (_s, _me, memberId) => (
+    { id: lockNoteId(personId), spaceId, personId, lockSetAt: setAt, reason: clean(reason), byId: memberId, updatedAt: stampAfter(prevNote?.updatedAt) }
+  ));
+  if (!note.ok) return note;
+  return writeOwn(spaceId, "lock", (_s, _me, memberId) => {
+    const prev = readWishRecords<WishLock>("lock", spaceId).find((l) => l.personId === personId);
+    return { id: lockId(personId), spaceId, personId, setAt, until, lifted: false, byId: memberId, updatedAt: stampAfter(prev?.updatedAt) };
+  });
+}
+
+/** „Sperre aufheben“: the person may write again now. */
+export function liftWishLock(spaceId: string, personId: string): Promise<WishWriteResult> {
+  const prev = readWishRecords<WishLock>("lock", spaceId).find((l) => l.personId === personId);
+  if (!prev || prev.lifted) return Promise.resolve({ ok: false, reason: "unchanged" });
+  return writeOwn(spaceId, "lock", (_s, _me, memberId) => {
+    const { writeProof: _p, ...bare } = prev;
+    return { ...bare, lifted: true, byId: memberId, updatedAt: stampAfter(prev.updatedAt) };
+  });
+}
+
+/**
+ * What the locked person sees where an action is blocked (6.65's rule: no
+ * separate page): the end, the reason, and the points counting now — or null
+ * without a running lock.
+ */
+export function ownWishLockNotice(spaceId: string, now = Date.now()): { until: string; reason: string | null; points: number } | null {
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  const memberId = space ? wishMemberIdOf(space, loadIdentity()?.deviceId ?? "") : null;
+  if (!memberId) return null;
+  const lock = activeWishLock(spaceId, memberId, now);
+  if (!lock) return null;
+  const note = readWishRecords<WishLockNote>("lockNote", spaceId).find((n) => n.personId === memberId && n.lockSetAt === lock.setAt);
+  const points = readWishRecords<WishDecision>("decision", spaceId)
+    .filter((d) => d.personId === memberId && d.outcome === "violation" && !d.revoked && !!d.expiresAt && Date.parse(d.expiresAt) > now)
+    .reduce((n, d) => n + d.points, 0);
+  return { until: lock.until, reason: note?.reason ?? null, points };
 }
 
 /** „Zurücknehmen“: the points of this decision no longer count. */

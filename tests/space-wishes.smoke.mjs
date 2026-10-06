@@ -55,6 +55,7 @@ const {
 const {
   verdictAudience, readWishRules, setWishRules, rulesId, decisionId, mayHoldWishRecord,
   reportWishItem, decideWishReport, revokeWishPoints,
+  lockId, lockNoteId, activeWishLock, setWishLock, liftWishLock, ownWishLockNotice,
 } = await import("../src/app/lib/space-wishes.ts");
 const { personWishPoints, previewWishDecision, wishReportQueue } = await import("../src/app/lib/space-wishes-moderation.ts");
 const { WISH_RULE_DEFAULTS, lockDaysFor, banSuggested, pointsFor, wishRulesAreValid, sameWishRules } = await import("../src/app/lib/space-wishes-rules.ts");
@@ -391,6 +392,64 @@ console.log("\n── Reports, decisions, points ──");
   const rr = await reportWishItem(SPACE, "bc", "comment", "spam");
   ok(rr.ok, "a member files a report");
   seedSpaces(true);
+}
+
+console.log("\n── Lock ──");
+{
+  clearWishes();
+  seedSpaces(true);
+  const put = async (by, kind, rec, from = by) => receive(add(kind, await signed(by, kind, rec)), from);
+  const now = Date.now();
+  const L = (by, over = {}) => ({ id: lockId(ben.deviceId), spaceId: SPACE, personId: ben.deviceId, setAt: iso(now - 1_000),
+    until: iso(now + 7 * 86_400_000), lifted: false, byId: by.deviceId, updatedAt: iso(now - 1_000), ...over });
+  // Ben voted before the lock.
+  await put(ben, "ballot", { id: ballotId(ben.deviceId), spaceId: SPACE, voterId: ben.deviceId, votes: { w1: "ja" }, updatedAt: iso(T) });
+  await put(anna, "lock", L(anna));
+  ok(!activeWishLock(SPACE, ben.deviceId), "a plain member locks → refused");
+  await put(mod, "lock", L(mod));
+  ok(!!activeWishLock(SPACE, ben.deviceId), "a moderator's lock runs");
+  const lockRec = readWishRecords("lock", SPACE)[0];
+  ok(lockRec && !("reason" in lockRec), "the house-wide lock carries no reason");
+  await put(mod, "lockNote", { id: lockNoteId(ben.deviceId), spaceId: SPACE, personId: ben.deviceId, lockSetAt: iso(now - 1_000), reason: "Zweimal Beleidigung", byId: mod.deviceId, updatedAt: iso(now - 1_000) });
+  ok(readWishRecords("lockNote", SPACE).length === 0, "the reason does not reach a plain member's device");
+
+  await put(ben, "wish", { ...wish(ben, "wb", "Neuer Wunsch"), updatedAt: iso(now), createdAt: iso(now) });
+  ok(readWishRecords("wish", SPACE).length === 0, "while locked: Ben's new wish → refused");
+  await put(ben, "wish", { ...wish(ben, "wold", "Rückdatiert") }, ben);
+  ok(readWishRecords("wish", SPACE).length === 0, "a back-dated wish from Ben himself → refused too");
+  await put(ben, "ballot", { id: ballotId(ben.deviceId), spaceId: SPACE, voterId: ben.deviceId, votes: { w1: "nein" }, updatedAt: iso(now) });
+  ok(readWishRecords("ballot", SPACE)[0].votes.w1 === "ja", "while locked: the vote cannot change, the old vote stays");
+  await put(ben, "wish", { ...wish(ben, "wsnap", "Vor der Sperre geschrieben") }, anna);
+  ok(readWishRecords("wish", SPACE).some((w) => w.id === "wsnap"), "Ben's earlier wish handed on by another member → taken (history stays)");
+
+  await put(mod, "lock", L(mod, { lifted: true, updatedAt: iso(now) }));
+  ok(!activeWishLock(SPACE, ben.deviceId), "„Sperre aufheben“ ends it");
+  await put(ben, "wish", { ...wish(ben, "wb2", "Nach der Sperre"), updatedAt: iso(now), createdAt: iso(now) });
+  ok(readWishRecords("wish", SPACE).some((w) => w.id === "wb2"), "after the lock Ben writes again");
+  await put(mod, "lock", L(mod, { setAt: iso(now - 9 * 86_400_000), until: iso(now - 86_400_000), updatedAt: iso(now + 1) }));
+  ok(!activeWishLock(SPACE, ben.deviceId), "a lock past its end does not run");
+
+  // Own path: the moderator gives a lock; Ben's own device refuses his write with the notice.
+  await actAs(mod);
+  const g = await setWishLock(SPACE, ben.deviceId, 7, "Zweimal Beleidigung");
+  ok(g.ok && !!activeWishLock(SPACE, ben.deviceId), "setWishLock gives a 7-day lock");
+  await actAs(ben);
+  const blocked = await postWish(SPACE, { text: "Darf ich?", category: "Verein" });
+  ok(!blocked.ok && blocked.reason === "locked" && Date.parse(blocked.until) > Date.now(), "Ben's own write: refused with the end date");
+  const notice = ownWishLockNotice(SPACE);
+  ok(notice && notice.reason === "Zweimal Beleidigung" && notice.points === 0, "Ben sees end, reason and his points where he is blocked");
+  await actAs(mod);
+  const lifted = await liftWishLock(SPACE, ben.deviceId);
+  ok(lifted.ok && !activeWishLock(SPACE, ben.deviceId), "liftWishLock lifts it");
+
+  // „Verstoß“ locks by the ladder, as the preview said.
+  clearWishes();
+  await put(ben, "comment", { id: "bc", spaceId: SPACE, wishId: "w1", text: "Ihr Spinner", authorId: ben.deviceId, createdAt: iso(T), updatedAt: iso(T) });
+  await actAs(mod);
+  const pv = previewWishDecision(SPACE, ben.deviceId, "insult");
+  await decideWishReport(SPACE, { targetId: "bc", targetKind: "comment", offence: "insult", outcome: "violation", hideReason: "Beleidigung" });
+  const lk = activeWishLock(SPACE, ben.deviceId);
+  ok(pv.lockDays === 1 && lk && Math.abs(Date.parse(lk.until) - Date.parse(pv.until)) < 60_000, "Verstoß at 2 points: the 1-day lock the preview named");
 }
 
 console.log(failed ? `\n${failed} check(s) FAILED` : "\nall space-wishes checks passed");
