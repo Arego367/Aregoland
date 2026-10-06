@@ -172,7 +172,21 @@ export interface SpaceCallCallbacks {
    * kommt `false`. Optional — UI darf einen Hinweis zeigen.
    */
   onReconnectingChange?: (reconnecting: boolean) => void;
+  /**
+   * 2956: Who in this house call is a GUEST (in the call, not in the house) —
+   * from the server's `guestIds` on every roster frame. Every member's device
+   * marks them „Gast"; the guest's own device marks the others it sees.
+   */
+  onGuestsChange?: (guestIds: string[]) => void;
 }
+
+/** 2956: The answer to a guest admission (`admitGuest`). */
+export type GuestAdmission =
+  | { admitted: string[] }
+  | { refused: 'calls_disabled' | 'not_possible' | 'no_answer' };
+
+/** How long the inviter waits for the server's answer to an admission. */
+const GUEST_ADMISSION_TIMEOUT_MS = 8000;
 
 // ── Konstanten ──────────────────────────────────────────────────────────────
 
@@ -208,6 +222,10 @@ export class SpaceCallManager {
    * Server-Neustart, egal welcher Teilnehmer zuerst re-joint.
    */
   private allowedDeviceIds: string[] | null = null;
+  /** 2956: guests currently in the call (server `guestIds`). */
+  private guestIds = new Set<string>();
+  /** 2956: admissions waiting for the server's answer, by request id. */
+  private pendingAdmissions = new Map<string, (a: GuestAdmission) => void>();
   private myDeviceId: string | null = null;
   private moderatorId: string | null = null;
   // 202k: rollengebundene Moderation — Server schickt die ganze Moderatoren-Menge
@@ -291,6 +309,15 @@ export class SpaceCallManager {
   /** 202k: Moderatoren-Menge aus einer Server-Nachricht übernehmen und melden.
    *  Bevorzugt das `moderatorIds`-Array; Alt-Nachrichten mit nur `moderatorId`
    *  werden als Einer-Menge behandelt (Abwärtskompatibilität). */
+  /** 2956: guest set from a server roster frame; old servers send none. */
+  private applyGuests(msg: any) {
+    if (!Array.isArray(msg.guestIds)) return;
+    this.guestIds = new Set(msg.guestIds.map((x: any) => String(x)));
+    this.callbacks.onGuestsChange?.(Array.from(this.guestIds));
+  }
+  getGuestIds(): string[] { return Array.from(this.guestIds); }
+  isGuest(deviceId: string): boolean { return this.guestIds.has(deviceId); }
+
   private applyModerators(msg: any) {
     if (Array.isArray(msg.moderatorIds)) {
       this.moderatorIds = new Set(msg.moderatorIds.map((x: any) => String(x)));
@@ -630,6 +657,23 @@ export class SpaceCallManager {
       case 'space_call_kicked':
         this.handleKicked();
         break;
+      case 'space_call_ended':
+        // 2956: the last member left — a guest's call ends with the house's.
+        this.cleanup();
+        break;
+      case 'space_call_guest_admitted':
+      case 'space_call_guest_refused': {
+        const requestId = typeof msg.requestId === 'string' ? msg.requestId : '';
+        const settle = this.pendingAdmissions.get(requestId);
+        if (!settle) break;
+        this.pendingAdmissions.delete(requestId);
+        if (msg.type === 'space_call_guest_admitted') {
+          settle({ admitted: Array.isArray(msg.deviceIds) ? msg.deviceIds.map((x: any) => String(x)) : [] });
+        } else {
+          settle({ refused: msg.reason === 'calls_disabled' ? 'calls_disabled' : 'not_possible' });
+        }
+        break;
+      }
       case 'space_call_muted_by_moderator':
         this.handleMutedByModerator(msg);
         break;
@@ -654,6 +698,8 @@ export class SpaceCallManager {
   private async handleJoined(msg: any) {
     const participants: string[] = msg.participants ?? [];
     this.applyModerators(msg);
+    // 2956: before the keys go out — the bridge sends a guest's key its own way.
+    this.applyGuests(msg);
 
     // 529: SFU-Eckdaten vom Server uebernehmen. `sfuAvailable` ist nur true, wenn
     // ein SFU-Knoten DIESES Hauses online ist; die Schwelle gibt der Server vor.
@@ -720,6 +766,7 @@ export class SpaceCallManager {
     const peerId = msg.deviceId as string;
 
     if (peerId !== this.myDeviceId) this.participantIds.add(peerId);
+    this.applyGuests(msg);
 
     // Unseren Sender-Key an den Neuzugang verteilen, damit er unsere Frames
     // ab dem ersten Moment dekodieren kann (Mesh wie SFU).
@@ -752,6 +799,7 @@ export class SpaceCallManager {
     const peerId = msg.deviceId as string;
 
     this.participantIds.delete(peerId);
+    this.applyGuests(msg);
 
     // Mesh-Peer aufraeumen
     const peer = this.meshPeers.get(peerId);
@@ -1489,6 +1537,26 @@ export class SpaceCallManager {
   }
 
   /** Teilnehmer kicken (nur Moderator). */
+  /**
+   * 2956: Ask the server for a call-only seat for one person (all his
+   * devices) in THIS running house call. Never writes the roster — the seat
+   * lives on the call and dies with it. Resolves with the devices that got a
+   * seat, or the reason why none did.
+   */
+  admitGuest(deviceIds: string[]): Promise<GuestAdmission> {
+    if (this.state !== 'active' || !this.spaceId || !this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      return Promise.resolve({ refused: 'no_answer' });
+    }
+    const requestId = crypto.randomUUID();
+    return new Promise((resolveAdmission) => {
+      const timer = setTimeout(() => {
+        if (this.pendingAdmissions.delete(requestId)) resolveAdmission({ refused: 'no_answer' });
+      }, GUEST_ADMISSION_TIMEOUT_MS);
+      this.pendingAdmissions.set(requestId, (a) => { clearTimeout(timer); resolveAdmission(a); });
+      this.wsSend({ type: 'space_call_admit_guest', spaceId: this.spaceId, requestId, deviceIds });
+    });
+  }
+
   kick(targetId: string) {
     if (!this.isModerator()) {
       console.warn('[SpaceCallManager] kick — nicht Moderator');
@@ -1786,6 +1854,13 @@ export class SpaceCallManager {
     this.spaceId = null;
     this.moderatorId = null;
     this.moderatorIds = new Set();
+    // 2956: guests and open admissions end with the call.
+    for (const settle of this.pendingAdmissions.values()) settle({ refused: 'no_answer' });
+    this.pendingAdmissions.clear();
+    if (this.guestIds.size > 0) {
+      this.guestIds = new Set();
+      this.callbacks.onGuestsChange?.([]);
+    }
 
     this.setState('idle');
     this.emitParticipants();

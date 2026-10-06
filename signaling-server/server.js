@@ -6813,6 +6813,100 @@ function callModeratorIds(spaceId, call) {
   return Array.from(call.participants.keys()).filter(id => callJoinerIsMember(modReaders, id));
 }
 
+// ── 2956: a guest in a house call (in the call, not in its house) ────────────
+//
+// A participant may let a contact into the RUNNING call of a house without
+// making him a member (CEO 2943r/2945p: the call invites only into the call).
+// The seat lives on the call object, in RAM only, like the group-call
+// allowlist: it never touches the reader lists, the roster or any table, and it
+// dies with the call. `guestSeats`: deviceId → person key (one admission = one
+// person with all his devices; the first device that joins takes the seat and
+// the siblings' seats fall away).
+const MAX_CALL_GUEST_SEATS = 32;
+const MAX_CALL_GUEST_DEVICES_PER_ADMISSION = 16;
+
+function callGuestSeated(call, deviceId) {
+  return !!(call && call.guestSeats && call.guestSeats.has(deviceId));
+}
+
+/** Guests currently IN the call — every member's device shows them as „Gast". */
+function callGuestIds(call) {
+  if (!call || !call.guestSeats || call.guestSeats.size === 0) return [];
+  return Array.from(call.participants.keys()).filter(id => call.guestSeats.has(id));
+}
+
+/** The next fallback moderator after the old one left — never a guest. */
+function nextCallModerator(call) {
+  for (const id of call.participants.keys()) {
+    if (!callGuestSeated(call, id)) return id;
+  }
+  return null;
+}
+
+/**
+ * A guest is in the call because a member let him in; without any member the
+ * house is not in its own call any more. When the last non-guest is gone the
+ * call ends for the guests too (`space_call_ended`) and its seats die with it.
+ * Returns true when the call was ended here.
+ */
+function endCallWithoutMembers(spaceId, call, sourceWs) {
+  if (call.participants.size === 0) return false;
+  for (const id of call.participants.keys()) {
+    if (!callGuestSeated(call, id)) return false;
+  }
+  const endedPayload = JSON.stringify({ type: 'space_call_ended', spaceId });
+  const callRoom = rooms.get(`space-call:${spaceId}`);
+  const guests = Array.from(call.participants.entries());
+  call.participants.clear();
+  spaceCalls.delete(spaceId);
+  for (const [, peer] of guests) {
+    if (peer.readyState === 1) { try { peer.send(endedPayload); } catch {} }
+    if (callRoom) callRoom.delete(peer);
+  }
+  if (callRoom && callRoom.size === 0) rooms.delete(`space-call:${spaceId}`);
+  // The node's call roster (6.73) knows leaves, not a new frame kind — it
+  // hears each guest leave, the last one with count 0 = call over.
+  guests.forEach(([id], i) => {
+    fanOutSpaceCallToInfra(spaceId, JSON.stringify({
+      type: 'space_call_participant_left',
+      spaceId,
+      deviceId: id,
+      participantCount: guests.length - i - 1,
+      moderatorId: null,
+      moderatorIds: [],
+      guestIds: [],
+      mode: 'mesh',
+      reason: 'call_ended',
+    }), sourceWs);
+  });
+  return true;
+}
+
+/**
+ * Why a device cannot take a guest seat in this house's call, or null. The
+ * same gates the join checks again (ban, age, the guardian's call switch) —
+ * asked here once more so the inviter's sheet can say it at once instead of
+ * the guest ringing into a refusal. The age answer stays unspecific: the
+ * inviter never learns a child's level, only „not possible".
+ */
+function callGuestRefusal(spaceId, deviceId) {
+  if (findActiveSpaceBan(spaceId, deviceId)) return 'not_possible';
+  if (findActiveSoftBlock(deviceId, 'space-call', spaceId)) return 'not_possible';
+  if (spaceFskDenial(deviceId, spaceId)) return 'not_possible';
+  try {
+    const rows = db.exec(
+      `SELECT calls_enabled, max_call_participants FROM user_auth WHERE device_id = ?`,
+      [deviceId]
+    );
+    if (rows.length && rows[0].values.length) {
+      const { calls_enabled: callsEnabled } =
+        effectiveChildSwitches(deviceId, undefined, rows[0].values[0][0], rows[0].values[0][1]);
+      if (!callsEnabled) return 'calls_disabled';
+    }
+  } catch { return 'not_possible'; }
+  return null;
+}
+
 // ── Aufgabe 182l (Weg C, Teil 2): Gate für weiterleitende Geräte ─────────────
 // Knoten/Helfer sind Weiterleit-Geräte, keine Raum-Peers — der Server beliefert
 // sie zusätzlich (getScopedNodeSocketsForWsRoom / getHelperSocketsForSpace).
@@ -32099,7 +32193,10 @@ wss.on('connection', (ws, req) => {
             }
             let zugehoerig = false;
             try { zugehoerig = idIsSpaceInsider(callSession.device_id, callSpaceId); } catch {}
-            if (!zugehoerig) return;
+            // 2956: a guest seat in the RUNNING call lets exactly this device
+            // in — not into the house, only into this call (see
+            // `callGuestSeated`). No call, no seat.
+            if (!zugehoerig && !callGuestSeated(spaceCalls.get(callSpaceId), callSession.device_id)) return;
           }
         }
       }
@@ -32385,7 +32482,20 @@ wss.on('connection', (ws, req) => {
         // window for the founder's device to publish the list (1660's price).
         //
         // `callReaders` wird hier EINMAL geladen und unten weiterverwendet.
+        // 2956: a guest seat (RAM, on the running call) stands in for the
+        // membership below; age and the guardian's call switch still count for
+        // the guest — he is new here.
+        const isCallGuest = !isGroupCall && callGuestSeated(spaceCalls.get(spaceId), session.device_id);
         const callReaders = isGroupCall ? null : loadChannelReaderSet(spaceId, CALL_ACL_CHANNEL);
+        if (isCallGuest) {
+          // Members are asked no level here (2945ai, above). The guest is new
+          // to this house, so the house level applies to him as at any entry.
+          const callDenial = spaceFskDenial(session.device_id, spaceId);
+          if (callDenial) {
+            ws.send(JSON.stringify({ type: 'space_call_error', error: 'fsk_zu_niedrig', space_id: spaceId }));
+            return;
+          }
+        }
 
         if (callReaders !== null) {
           if (!session.auth_owner) {
@@ -32396,7 +32506,11 @@ wss.on('connection', (ws, req) => {
           // Anruf beitreten" verriet einem still Rausgeworfenen genau seinen
           // Zustand. Wer draußen ist, sieht das Haus ohnehin nicht mehr — der
           // Knopf, den dieser Satz erklärte, existiert bei ihm nicht.
-          if (!callJoinerIsMember(callReaders, session.device_id)) return;
+          if (!isCallGuest && !callJoinerIsMember(callReaders, session.device_id)) return;
+        }
+        if (isCallGuest && !session.auth_owner) {
+          ws.send(JSON.stringify({ type: 'space_call_error', error: 'ownership_required', space_id: spaceId }));
+          return;
         }
 
         // Aufgabe 529: Steht ein SFU-Knoten dieses Hauses online, trägt er den
@@ -32484,6 +32598,15 @@ wss.on('connection', (ws, req) => {
         // und `space-call-sfu-token` wurden rot.
         roomId = joinRoomId;
 
+        // 2956: the first device of an invited person takes the seat — the
+        // seats of his other devices fall away, they rang for the same person.
+        if (isCallGuest) {
+          const person = call.guestSeats.get(session.device_id);
+          for (const [id, p] of call.guestSeats) {
+            if (p === person && id !== session.device_id && !call.participants.has(id)) call.guestSeats.delete(id);
+          }
+        }
+
         // Alte WS erst nach dem Platz-Wechsel kappen, damit deren close-Handler
         // den (jetzt der neuen WS gehörenden) Teilnehmer nicht mehr entfernt.
         if (isReregister) {
@@ -32505,6 +32628,7 @@ wss.on('connection', (ws, req) => {
           // 202k: rollengebundene Moderatoren-Menge (Schnittmenge Teilnehmer ×
           // Mod-Allowlist); fällt fail-open auf [call.moderatorId] zurück.
           moderatorIds: callModeratorIds(spaceId, call),
+          guestIds: callGuestIds(call),
           startTime: call.startTime,
           mode: 'mesh',
           sfuAvailable: !!spaceSfu,
@@ -32527,6 +32651,7 @@ wss.on('connection', (ws, req) => {
             deviceId: session.device_id,
             participantCount: call.participants.size,
             moderatorIds: callModeratorIds(spaceId, call),
+            guestIds: callGuestIds(call),
             mode: 'mesh',
           });
           for (const [id, peer] of call.participants) {
@@ -34090,10 +34215,13 @@ wss.on('connection', (ws, req) => {
 
       const leavingId = session.device_id;
       call.participants.delete(leavingId);
+      // 2956: a guest who hangs up gives his seat back — he came for this one
+      // call and cannot walk back in on the old ring.
+      if (call.guestSeats) call.guestSeats.delete(leavingId);
 
-      // Moderator-Übergabe wenn Moderator verlässt
+      // Moderator-Übergabe wenn Moderator verlässt (2956: nie an einen Gast)
       if (call.moderatorId === leavingId && call.participants.size > 0) {
-        call.moderatorId = call.participants.keys().next().value;
+        call.moderatorId = nextCallModerator(call);
       }
 
       const leaveMsg = JSON.stringify({
@@ -34103,10 +34231,13 @@ wss.on('connection', (ws, req) => {
         participantCount: call.participants.size,
         moderatorId: call.moderatorId,
         moderatorIds: callModeratorIds(spaceId, call),
+        guestIds: callGuestIds(call),
         mode: 'mesh',
       });
       if (call.participants.size === 0) {
         spaceCalls.delete(spaceId);
+      } else if (endCallWithoutMembers(spaceId, call, ws)) {
+        // 2956: only guests were left — the call ended for them.
       } else {
         for (const [, peer] of call.participants) {
           if (peer.readyState === 1) peer.send(leaveMsg);
@@ -34245,6 +34376,68 @@ wss.on('connection', (ws, req) => {
     // WS-Typen — sie sind entfernt, damit kein Klartext-Buchungs-Pfad mehr
     // existiert. (Audit 366a / Schublade 3.)
 
+    // ── 2956: let a guest into the running house call ──────────────────────
+    //
+    // A participant of a house call asks for a call-only seat for ONE person
+    // (all his devices). Who may ask: a device that is in this call over the
+    // proven session (`auth_owner`, the signed WS handshake) and belongs to the
+    // house itself — never a guest. WHICH role he has the server does not know
+    // (the invite right `inviteMembers` is the app's gate); what it guards is
+    // that a seat is only ever a seat in this one running call: RAM on the call
+    // object, never the reader list, never a table, gone with the call.
+    //
+    // The answer goes to the asker only: `space_call_guest_admitted` with the
+    // devices that got a seat, or `space_call_guest_refused` with a reason the
+    // sheet can say (`calls_disabled`, or the unspecific `not_possible` for
+    // ban, timed block and age — the inviter never learns a child's level).
+    if (msg.type === 'space_call_admit_guest') {
+      const session = wsSessions.get(ws);
+      if (!session || !session.auth_owner) return;
+      const spaceId = String(msg.spaceId ?? '');
+      const requestId = typeof msg.requestId === 'string' ? msg.requestId.slice(0, 64) : '';
+      if (!spaceId || spaceId.startsWith('group:')) return;
+      const call = spaceCalls.get(spaceId);
+      if (!call || call.participants.get(session.device_id) !== ws) return;
+      if (callGuestSeated(call, session.device_id)) return;
+      let insider = false;
+      try { insider = idIsSpaceInsider(session.device_id, spaceId); } catch {}
+      if (!insider) return;
+
+      const refuse = (reason) => {
+        try { ws.send(JSON.stringify({ type: 'space_call_guest_refused', spaceId, requestId, reason })); } catch {}
+      };
+      const asked = Array.isArray(msg.deviceIds)
+        ? Array.from(new Set(msg.deviceIds.filter((x) => typeof x === 'string' && x.length > 0 && x.length <= 64)))
+            .slice(0, MAX_CALL_GUEST_DEVICES_PER_ADMISSION)
+        : [];
+      if (asked.length === 0) { refuse('not_possible'); return; }
+      if (!call.guestSeats) call.guestSeats = new Map();
+      const person = requestId || randomUUID();
+      const admitted = [];
+      let reason = null;
+      for (const deviceId of asked) {
+        if (call.participants.has(deviceId)) continue;
+        let isInsider = false;
+        try { isInsider = idIsSpaceInsider(deviceId, spaceId); } catch {}
+        // A member comes in through his own house, not through a seat.
+        if (isInsider) { reason = reason ?? 'not_possible'; continue; }
+        const refusal = callGuestRefusal(spaceId, deviceId);
+        if (refusal) {
+          if (refusal === 'calls_disabled' || !reason) reason = refusal;
+          continue;
+        }
+        if (call.guestSeats.size >= MAX_CALL_GUEST_SEATS && !call.guestSeats.has(deviceId)) {
+          reason = reason ?? 'not_possible';
+          continue;
+        }
+        call.guestSeats.set(deviceId, person);
+        admitted.push(deviceId);
+      }
+      if (admitted.length === 0) { refuse(reason ?? 'not_possible'); return; }
+      try { ws.send(JSON.stringify({ type: 'space_call_guest_admitted', spaceId, requestId, deviceIds: admitted })); } catch {}
+      return;
+    }
+
     if (msg.type === 'space_call_kick') {
       const session = wsSessions.get(ws);
       if (!session) return;
@@ -34273,6 +34466,8 @@ wss.on('connection', (ws, req) => {
       if (call.moderatorId === targetId && call.participants.size > 0) {
         call.moderatorId = call.participants.keys().next().value;
       }
+      // 2956: a removed guest loses his seat — no walking back in on the ring.
+      if (call.guestSeats) call.guestSeats.delete(targetId);
 
       // Allen verbleibenden Teilnehmern melden
       const kickMsg = JSON.stringify({
@@ -34282,6 +34477,7 @@ wss.on('connection', (ws, req) => {
         participantCount: call.participants.size,
         moderatorId: call.moderatorId,
         moderatorIds: callModeratorIds(spaceId, call),
+        guestIds: callGuestIds(call),
         mode: 'mesh',
         reason: 'kicked',
       });
@@ -34723,8 +34919,10 @@ wss.on('connection', (ws, req) => {
         // den inzwischen der neuen WS gehörenden Teilnehmer nicht entfernen.
         if (leavingId && call.participants.get(leavingId) === ws) {
           call.participants.delete(leavingId);
+          // 2956: a guest's seat outlives a dropped line (he comes back with
+          // the reconnect); it ends with the call or when he hangs up.
           if (call.moderatorId === leavingId && call.participants.size > 0) {
-            call.moderatorId = call.participants.keys().next().value;
+            call.moderatorId = nextCallModerator(call);
           }
           const leaveMsg = JSON.stringify({
             type: 'space_call_participant_left',
@@ -34733,11 +34931,14 @@ wss.on('connection', (ws, req) => {
             participantCount: call.participants.size,
             moderatorId: call.moderatorId,
             moderatorIds: callModeratorIds(spaceId, call),
+            guestIds: callGuestIds(call),
             mode: 'mesh',
             reason: 'disconnected',
           });
           if (call.participants.size === 0) {
             spaceCalls.delete(spaceId);
+          } else if (endCallWithoutMembers(spaceId, call, ws)) {
+            // 2956: only guests were left — the call ended for them.
           } else {
             for (const [, peer] of call.participants) {
               if (peer.readyState === 1) peer.send(leaveMsg);

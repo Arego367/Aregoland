@@ -131,6 +131,11 @@ import CollapsibleSection from "./CollapsibleSection";
 import TextField, { type TextFieldElement } from "./TextField";
 import NumberField from "./NumberField";
 import SpaceCallOverlay from "./SpaceCallOverlay";
+import AddParticipantSheet from "./AddParticipantSheet";
+import {
+  setActiveHouseCall, reportHouseCallRoster, sendCallKeyToGuest, callPeerName,
+  houseCallChannelId, inviteHouseCallGuest,
+} from "@/app/lib/house-call-guest";
 import { SpaceCallManager, type SpaceCallState, type SpaceCallE2EE, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
 import { nativeNotifyCallScreenVisible, nativeNotifyCallEnded } from "@/app/lib/native/bridge";
 import { getRoomChildren, getRoomAncestors, getRoomDescendants, findRoomById, validateRoomParent } from "@/app/lib/room-tree";
@@ -2902,6 +2907,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [spaceCallModeratorIds, setSpaceCallModeratorIds] = useState<string[]>([]);
   const [spaceCallReconnecting, setSpaceCallReconnecting] = useState(false);
   const spaceCallManagerRef = useRef<SpaceCallManager | null>(null);
+  const [showAddParticipant, setShowAddParticipant] = useState(false);
+  /**
+   * 2956 (0.1.93): guests in my house call (in the call, not in the house) —
+   * from the server's `guestIds`. Their tile says „Gast"; their call key goes
+   * to them peer to peer, not through the house mailbox.
+   */
+  const [spaceCallGuestIds, setSpaceCallGuestIds] = useState<string[]>([]);
+  /** The house whose call runs here (the selection may move on meanwhile). */
+  const spaceCallSpaceIdRef = useRef<string | null>(null);
 
   // Kinderschutz: Verwalter-Schalter „Anrufe" — versteckt die Haus-Anruf-Knöpfe
   // und sperrt den Beitritt. 786: live halten. Vorher ein useMemo mit leerer
@@ -3010,8 +3024,27 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // SpaceCallManager initialisieren
   useEffect(() => {
     const mgr = new SpaceCallManager({
-      onStateChange: setSpaceCallState,
-      onParticipantsChange: setSpaceCallParticipants,
+      onStateChange: (st) => {
+        setSpaceCallState(st);
+        if (st !== "idle") return;
+        // 2956: the call is over — the guest line closes, still ringing
+        // guests stop ringing (App.tsx listens).
+        const endedSpaceId = spaceCallSpaceIdRef.current;
+        spaceCallSpaceIdRef.current = null;
+        setSpaceCallGuestIds([]);
+        setActiveHouseCall(null);
+        if (endedSpaceId) reportHouseCallRoster(endedSpaceId, null);
+      },
+      onParticipantsChange: (parts) => {
+        setSpaceCallParticipants(parts);
+        const callSpaceId = spaceCallSpaceIdRef.current;
+        if (callSpaceId) reportHouseCallRoster(callSpaceId, parts.map((p) => p.deviceId));
+      },
+      onGuestsChange: (ids) => {
+        setSpaceCallGuestIds(ids);
+        const callSpaceId = spaceCallSpaceIdRef.current;
+        if (callSpaceId) setActiveHouseCall({ spaceId: callSpaceId, guestIds: ids, asGuest: false });
+      },
       onLocalStream: setSpaceCallLocalStream,
       onError: (err) => {
         console.error("[SpaceCall] Fehler:", err.code);
@@ -3186,8 +3219,30 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
    */
   const buildCallE2EE = useCallback((spaceId: string): SpaceCallE2EE | undefined => {
     if (!identity) return undefined;
-    const callChannelId = `call:${spaceId}`;
+    const callChannelId = houseCallChannelId(spaceId);
     getOrCreateOwnSenderKey(callChannelId);
+
+    // 2956 (0.1.93): a guest has no house and so no house key mailbox — my
+    // call key goes to him peer to peer over the 1:1 line (`group_call_key`,
+    // with my name), the members keep getting it through the house.
+    const splitGuests = (ids: string[]) => {
+      const guestSet = new Set(spaceCallManagerRef.current?.getGuestIds() ?? []);
+      return { members: ids.filter((id) => !guestSet.has(id)), guests: ids.filter((id) => guestSet.has(id)) };
+    };
+    const sendOwnKeyToGuests = (guestIds: string[]) => {
+      const own = loadOwnSenderKey(callChannelId);
+      if (!own) return;
+      for (const guestId of guestIds) {
+        sendCallKeyToGuest(guestId, {
+          _t: "group_call_key",
+          channelId: callChannelId,
+          senderDeviceId: identity.deviceId,
+          keyBase64: own.keyBase64,
+          generatedAt: own.generatedAt,
+          senderName: ownShareableName(),
+        }, () => spaceCallSpaceIdRef.current === spaceId && !!spaceCallManagerRef.current?.isGuest(guestId));
+      }
+    };
 
     const b64ToBytes = (b64: string): Uint8Array => {
       const binary = atob(b64);
@@ -3206,20 +3261,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       },
       distribute: async (peerIds) => {
         if (peerIds.length === 0) return;
+        const { members, guests } = splitGuests(peerIds);
+        sendOwnKeyToGuests(guests);
+        if (members.length === 0) return;
         await distributeOwnSenderKey({
           myDeviceId: identity.deviceId,
           spaceId,
           channelId: callChannelId,
-          memberIds: peerIds,
+          memberIds: members,
         });
       },
       rotateAndDistribute: async (remainingIds) => {
+        const { members, guests } = splitGuests(remainingIds);
         await rotateAndDistributeOwnSenderKey({
           myDeviceId: identity.deviceId,
           spaceId,
           channelId: callChannelId,
-          memberIds: remainingIds,
+          memberIds: members,
         });
+        // The rotated key, to the guests who are still there.
+        sendOwnKeyToGuests(guests);
       },
       subscribeKeyChanges: (handler) => subscribeSenderKeysChanged((changedChannelId) => handler(changedChannelId)),
     };
@@ -3281,6 +3342,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
     setSpaceCallError(null);
     setSpaceCallMediaType(mediaType);
+    spaceCallSpaceIdRef.current = selectedSpace.id;
     mgr.join(selectedSpace.id, identity.deviceId, mediaType, buildCallE2EE(selectedSpace.id), buildCallAuthProvider());
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSpace, identity, callsAllowed, t, buildCallE2EE, buildCallAuthProvider]);
@@ -3309,6 +3371,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Kaskade wie überall (Kontakt/Profil/Chat → AL-ID → Platzhalter).
     const member = selectedSpace?.members.find(m => memberHasDevice(m, deviceId));
     if (member) return memberDisplayName(member);
+    // 2956 (0.1.93): a guest is in no roster — the cascade with the name he
+    // sent along with his call key.
+    const sent = callPeerName(deviceId);
+    if (sent) return resolvePeerLabel(deviceId, sent);
     return resolveMemberName(deviceId, identity?.deviceId ?? "");
   }, [selectedSpace, identity?.deviceId]);
 
@@ -10454,12 +10520,38 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           }}
           onMuteRemote={(id) => spaceCallManagerRef.current?.muteRemote(id)}
           onKick={(id) => spaceCallManagerRef.current?.kick(id)}
-          // 2945: no "add participant" here. Adding someone to a house call
-          // must never make them a house member (it used to write a guest
-          // into the roster); a call-only seat for a non-member needs a
-          // server admit, a ring to the guest, call-key exchange outside the
-          // house and a call view without the house — none of that exists
-          // yet. Joining the house stays the separate, explicit invite.
+          guestIds={spaceCallGuestIds}
+          // 2956 (0.1.93): invite a contact into THIS call only — a guest seat
+          // on the running call, never the roster (2945: the old button wrote
+          // a guest into the house). Only who may invite into the house
+          // (`inviteMembers`) may bring someone outside into its call.
+          onAddParticipant={memberGrantsPerm(
+            selectedSpace.members.find(m => memberHasDevice(m, identity.deviceId)),
+            selectedSpace.customRoles,
+            "inviteMembers",
+          ) ? () => setShowAddParticipant(true) : undefined}
+        />
+      )}
+      {spaceCallState === "active" && identity && (
+        <AddParticipantSheet
+          open={showAddParticipant}
+          onClose={() => setShowAddParticipant(false)}
+          excludeIds={[
+            ...spaceCallParticipants.map(p => p.deviceId),
+            ...(selectedSpace?.members.flatMap(m => [m.deviceId, ...(m.memberDevices?.devices ?? []).flatMap(d => d?.deviceId ? [d.deviceId] : [])]) ?? []),
+          ]}
+          onInvite={(contact) => {
+            const callSpaceId = spaceCallSpaceIdRef.current;
+            const mgr = spaceCallManagerRef.current;
+            if (!callSpaceId || !mgr || !selectedSpace) return Promise.resolve(t("spaceCall.errorGeneric"));
+            return inviteHouseCallGuest({
+              spaceId: callSpaceId,
+              spaceName: selectedSpace.name,
+              anchorDeviceId: contact.deviceId,
+              mediaType: spaceCallMediaType,
+              admit: (deviceIds) => mgr.admitGuest(deviceIds),
+            }).then((reason) => (reason === "" ? t("spaceCall.errorGeneric") : reason));
+          }}
         />
       )}
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">

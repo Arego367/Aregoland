@@ -1391,6 +1391,13 @@ export interface GroupCallRingMessage {
   contextName: string;
   memberDeviceIds: string[];
   ts: string;
+  /**
+   * 2956 (0.1.93): the ring invites into a running HOUSE call as a guest —
+   * `callSpaceId` is then the house's id and `contextName` its name (the
+   * guest's only source for it). The server lets the device in only on the
+   * seat the inviter asked for; the house never comes to the guest's device.
+   */
+  houseGuest?: true;
 }
 
 /** Der Rufende hat aufgelegt, bevor angenommen wurde — Klingeln beenden. */
@@ -1411,6 +1418,12 @@ export interface GroupCallKeyMessage {
   senderDeviceId: string;
   keyBase64: string;
   generatedAt: string;
+  /**
+   * 2956 (0.1.93): the sender's own name (`ownShareableName`) — in a call with
+   * people one does not know (a guest in a house call) the only source of a
+   * name. Optional: older senders do not carry it.
+   */
+  senderName?: ShareableName;
 }
 
 /**

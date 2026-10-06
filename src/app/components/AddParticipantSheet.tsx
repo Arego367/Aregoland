@@ -2,52 +2,70 @@
  * AddParticipantSheet — Bottom-Sheet Kontaktliste zum Hinzufügen von
  * Teilnehmern während eines laufenden Anrufs.
  *
- * Zeigt alle gespeicherten Kontakte (ohne bereits im Call befindliche),
- * mit Suchfilter. Bei Auswahl wird onSelect(contact) aufgerufen.
+ * 2956 (`0 App Module.md` 0.1.93): invites a GUEST into a running house call —
+ * into the call, never into the house. One row per person (11.30: my own
+ * devices drop out, the others fold on `personIdOf`), blocked people do not
+ * appear, and a person is gone from the list as soon as any of their devices
+ * (or a house member's) is excluded. Choosing a person hands it to
+ * `onInvite`; a refusal stays in the sheet as a 0.1.56 line.
  *
  * Container über AppDialog/BottomSheet (Welle 4b, 1358). `layer="stacked"`,
  * weil das Sheet über dem Call-Overlay (z-[60]) liegen muss.
  */
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { X, UserPlus } from 'lucide-react';
 import { useTranslation } from "@/i18n/react";
 import { BottomSheet, DialogTitle } from '@/app/components/ui/AppDialog';
 import { SCREEN_EDGE } from './AppHeader';
-import { loadContacts, type StoredContact } from '@/app/auth/contacts';
+import { loadBlocked, type StoredContact } from '@/app/auth/contacts';
 import { resolvePeerLabel } from '@/app/lib/app-helpers';
+import { contactPersonRows } from '@/app/lib/person-picker';
+import { loadIdentity } from '@/app/auth/identity';
 import TextField from './TextField';
+import InlineError from './InlineError';
 
 interface AddParticipantSheetProps {
   open: boolean;
   onClose: () => void;
-  onSelect: (contact: StoredContact) => void;
-  /** AregolandIDs der bereits im Call befindlichen Teilnehmer (werden ausgeblendet) */
+  /**
+   * Invite the chosen person (its representative device). Resolves `null`
+   * when the invitation went out (the sheet closes), else the refusal
+   * sentence, which stays in the sheet.
+   */
+  onInvite: (contact: StoredContact) => Promise<string | null>;
+  /**
+   * Devices whose PERSON is not offered: everyone in the call and every house
+   * member — a person counts as in when any of their devices is.
+   */
   excludeIds?: string[];
 }
 
 export default function AddParticipantSheet({
-  open, onClose, onSelect, excludeIds = [],
+  open, onClose, onInvite, excludeIds = [],
 }: AddParticipantSheetProps) {
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (open) { setRefusal(null); setBusy(false); } }, [open]);
 
   // 732 (Forgejo #70): Angezeigt und gesucht wird mit meinem eigenen lokalen
   // Spitznamen, sofern gesetzt.
   //
-  // The nickname stays display-only: `onSelect` gets the UNCHANGED contact.
+  // The nickname stays display-only: `onInvite` gets the UNCHANGED contact.
   // A local nickname is strictly local (`contact-notes.ts`) and must never go
-  // on the wire. (2945: the house call no longer mounts this sheet — it used
-  // to write the pick into the house roster; a call-only invite is not built.)
+  // on the wire.
   const contacts = useMemo(() => {
-    const all = loadContacts();
-    const excluded = new Set(excludeIds);
-    return all
-      .filter(c => !excluded.has(c.deviceId))
+    const { rows, samePerson } = contactPersonRows();
+    const me = loadIdentity()?.deviceId ?? '';
+    const out = [...excludeIds, ...loadBlocked(), ...(me ? [me] : [])];
+    return rows
+      .filter(c => !out.some(id => samePerson(id, c.deviceId)))
       // 1187: der gespeicherte Kontakt-Name war der letzte Rückfall — war er
       // leer oder trug er die Geräte-Kennung, stand genau das hier als Name.
       // `resolvePeerLabel` hält den Spitznamen vorn und endet bei AL-ID bzw.
-      // Platzhalter; `onSelect` bekommt weiter den UNVERÄNDERTEN Kontakt.
+      // Platzhalter; `onInvite` bekommt weiter den UNVERÄNDERTEN Kontakt.
       .map(c => ({ contact: c, name: resolvePeerLabel(c.deviceId, c.displayName) }));
   }, [excludeIds, open]); // reload when sheet opens
 
@@ -68,7 +86,10 @@ export default function AddParticipantSheet({
       <div className="flex flex-col h-full">
         {/* Header */}
         <div className="flex items-center justify-between px-4 pt-2 pb-2">
-          <h3 className="text-fg font-bold text-base">{t('call.addParticipant')}</h3>
+          <div className="min-w-0">
+            <h3 className="text-fg font-bold text-base">{t('call.addParticipant')}</h3>
+            <p className="text-fg-muted text-xs">{t('call.guestOnlyHint')}</p>
+          </div>
           <button
             onClick={onClose}
             className="min-h-[44px] min-w-[44px] p-2 rounded-full text-fg-muted hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
@@ -77,6 +98,8 @@ export default function AddParticipantSheet({
             <X size={20} aria-hidden="true" />
           </button>
         </div>
+
+        <InlineError className="px-4">{refusal}</InlineError>
 
         {/* Suchfeld */}
         <div className="px-4 pb-3">
@@ -101,9 +124,15 @@ export default function AddParticipantSheet({
             filtered.map(({ contact, name }) => (
               <button
                 key={contact.deviceId}
+                disabled={busy}
                 onClick={() => {
-                  onSelect(contact);
-                  onClose();
+                  setBusy(true);
+                  setRefusal(null);
+                  void onInvite(contact).then((reason) => {
+                    setBusy(false);
+                    if (reason === null) onClose();
+                    else setRefusal(reason);
+                  });
                 }}
                 className="w-full min-h-[44px] flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-surface transition-colors text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >

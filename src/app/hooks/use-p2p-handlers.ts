@@ -169,7 +169,7 @@ import {
   GROUP_WAITS_FOR_GUARDIAN_WHY,
   isGroupMessageSenderAuthorized,
 } from "@/app/lib/group-message-guard";
-import { applyIncomingGroupCallKey } from "@/app/lib/group-call";
+import { applyIncomingGroupCallKey, isGroupCallSpaceId } from "@/app/lib/group-call";
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
 import { applyReceivedFamilyReward, loadFamilyAwards } from "@/app/lib/family-rewards";
 import { applyIncomingGroupAreaConfig, loadGroupAreasPending, removeGroupAreasPending } from "@/app/lib/group-areas";
@@ -419,6 +419,8 @@ export interface IncomingCallInfo {
     memberDeviceIds: string[];
     contextName: string;
     initiatorDeviceId: string;
+    /** 2956: guest ring into a running house call (0.1.93). */
+    houseGuest?: true;
   };
 }
 
@@ -2547,6 +2549,27 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // goes with Aras' cut in 1781i anyway (contact or unknown, two switches),
     // and the drop is silent like the 1:1 one (no existence leak, 454ar/550q).
     let groupRingDismissTimer: ReturnType<typeof setTimeout> | null = null;
+    // 2956 (0.1.93): a guest ring into a house call that ends unanswered is a
+    // missed call in the 1:1 chat with the person who invited (4.39) — the
+    // guest has no house where it could stand.
+    // Logged from inside a state updater (the hook does not see an accept any
+    // other way), so once per ring even when React runs the updater twice.
+    const missedHouseGuestRings = new Set<string>();
+    const logMissedHouseGuestRing = (roomId: string, callSpaceId: string, callType: 'audio' | 'video', inviterName: string) => {
+      const key = `${roomId}|${callSpaceId}`;
+      if (missedHouseGuestRings.has(key)) return;
+      missedHouseGuestRings.add(key);
+      const chat = loadPersistedChats().find((c) => c.roomId === roomId);
+      if (!chat) return;
+      const ts = Date.now();
+      const callMsg = buildCallChatMessage({ callType, direction: 'missed', durationSeconds: null, timestamp: ts });
+      appendCallToHistory(roomId, callMsg);
+      saveCallLogEntry({
+        id: callMsg.id, contactId: chat.id, contactName: inviterName || chat.name,
+        callType, direction: 'missed', timestamp: ts, durationSeconds: null,
+      });
+      window.dispatchEvent(new CustomEvent('aregoland-call-logged'));
+    };
     manager.onGroupCallRing((roomId, msg) => {
       const me = loadIdentity();
       if (!me) return;
@@ -2558,6 +2581,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // Reconnect-Nachzügler verwerfen — ein Klingeln ist nur frisch etwas wert.
       const age = Date.now() - Date.parse(msg.ts);
       if (!Number.isFinite(age) || Math.abs(age) > 45_000) return;
+      // 2956: a house guest ring names a house call; a plain group ring a
+      // `group:` room. Neither may claim the other's kind.
+      const houseGuest = msg.houseGuest === true;
+      if (houseGuest === isGroupCallSpaceId(String(msg.callSpaceId ?? ''))) return;
       const resolved = resolveSenderDisplayName(msg.senderDeviceId);
       const callerName = resolved !== msg.senderDeviceId ? resolved : i18n.t('call.unknownCaller');
       const dnd = getEffectiveDndForSender(msg.senderDeviceId);
@@ -2574,6 +2601,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           memberDeviceIds: Array.isArray(msg.memberDeviceIds) ? msg.memberDeviceIds : [],
           contextName: msg.contextName,
           initiatorDeviceId: msg.senderDeviceId,
+          ...(houseGuest ? { houseGuest: true as const } : {}),
         },
       });
       // Empfänger-seitiges Ring-Ende: ohne Annahme verschwindet das Banner nach
@@ -2581,7 +2609,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (groupRingDismissTimer) clearTimeout(groupRingDismissTimer);
       const dismissId = msg.callSpaceId;
       groupRingDismissTimer = setTimeout(() => {
-        setIncomingCall((cur) => (cur?.groupCall?.callSpaceId === dismissId ? null : cur));
+        setIncomingCall((cur) => {
+          if (cur?.groupCall?.callSpaceId !== dismissId) return cur;
+          if (cur.groupCall.houseGuest) logMissedHouseGuestRing(roomId, dismissId, msg.callType, callerName);
+          return null;
+        });
       }, 30_000);
     });
     manager.onGroupCallCancel((roomId, msg) => {
@@ -2589,7 +2621,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
-      setIncomingCall((cur) => (cur?.groupCall?.callSpaceId === msg.callSpaceId ? null : cur));
+      setIncomingCall((cur) => {
+        if (cur?.groupCall?.callSpaceId !== msg.callSpaceId) return cur;
+        if (cur.groupCall.houseGuest) {
+          const resolved = resolveSenderDisplayName(msg.senderDeviceId);
+          logMissedHouseGuestRing(roomId, msg.callSpaceId, cur.callType, resolved !== msg.senderDeviceId ? resolved : '');
+        }
+        return null;
+      });
     });
     manager.onGroupCallKey((roomId, msg) => {
       const me = loadIdentity();

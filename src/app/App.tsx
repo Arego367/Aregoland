@@ -229,7 +229,11 @@ import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manag
 import { sendWakeup, sendCallRejectPush, sendCallAcceptPush, sendCallPush, sendCallCancelPush } from "@/app/lib/signal/push-wakeup";
 import { defaultRejectTemplate } from "@/app/lib/reject-templates";
 
-import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId, resolveSenderDisplayName, resolveShareableSenderName, ownShareableName } from "@/app/lib/app-helpers";
+import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId, resolveSenderDisplayName, resolveShareableSenderName, ownShareableName, resolvePeerLabel } from "@/app/lib/app-helpers";
+import {
+  setActiveHouseCall, callPeerName, forgetCallPeerNames, registerCallKeySender,
+  registerHouseCallGuestInviter, subscribeHouseCallRoster, type GuestInvite,
+} from "@/app/lib/house-call-guest";
 import { onNotificationTarget, dropNotificationTap } from "@/app/lib/notification-target";
 import { notificationStartState, resolveTargetChat, messageFallbackScreen } from "@/app/lib/notification-start";
 import { peekBootAcceptedCall, clearBootAcceptedCall, CALL_SCREEN_VISIBLE_EVENT, CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
@@ -2373,6 +2377,14 @@ export default function App() {
   const [groupCallReconnecting, setGroupCallReconnecting] = useState(false);
   const [groupCallMediaType, setGroupCallMediaType] = useState<CallMediaType>("audio");
   const [groupCallName, setGroupCallName] = useState("");
+  /**
+   * 2956 (0.1.93): this device is a GUEST in a house call — the call runs on
+   * the group-call stack here, titled with the house name and Badge „Gast".
+   */
+  const [groupCallAsHouseGuest, setGroupCallAsHouseGuest] = useState(false);
+  const groupCallAsHouseGuestRef = useRef(false);
+  /** Guests in the running call as the server reports them (house calls only). */
+  const [groupCallGuestIds, setGroupCallGuestIds] = useState<string[]>([]);
   const groupCallManagerRef = useRef<SpaceCallManager | null>(null);
   const groupCallSpaceIdRef = useRef<string | null>(null);
   /**
@@ -2435,6 +2447,13 @@ export default function App() {
           cleanupGroupCallKeys(callSpaceId);
         }
         groupCallSpaceIdRef.current = null;
+        // 2956: a guest's house call is over — its keys went above, the names
+        // and the guest line go now. Group calls used the same names.
+        if (groupCallAsHouseGuestRef.current) setActiveHouseCall(null);
+        groupCallAsHouseGuestRef.current = false;
+        setGroupCallAsHouseGuest(false);
+        setGroupCallGuestIds([]);
+        forgetCallPeerNames();
         // Die Ausweise des Klingelns haben ihren Zweck erfuellt (1825y).
         groupCallFanoutRef.current?.close();
         groupCallFanoutRef.current = null;
@@ -2492,6 +2511,13 @@ export default function App() {
       },
       onModeratorsChange: setGroupCallModeratorIds,
       onReconnectingChange: setGroupCallReconnecting,
+      onGuestsChange: (ids) => {
+        setGroupCallGuestIds(ids);
+        const callSpaceId = groupCallSpaceIdRef.current;
+        if (groupCallAsHouseGuestRef.current && callSpaceId) {
+          setActiveHouseCall({ spaceId: callSpaceId, guestIds: ids, asGuest: true });
+        }
+      },
       // Beides tut ein ANDERER an mir (Moderator) — ein Ereignis von woanders,
       // und das darf ein Toast sein (0.1.20). Ein Ziel braucht er nicht: das
       // Anruf-Bild, um das es geht, steht bereits vor dem Nutzer.
@@ -2525,14 +2551,16 @@ export default function App() {
   // E2EE-Schlüssel P2P an einen Teilnehmer — mit Verbindungsaufbau und kurzem
   // Wiederholen (die 1:1-Leitung zu einem Mit-Gerufenen steht oft erst, wenn
   // er annimmt; fail-closed überbrückt der Frame-Worker mit Verwerfen).
-  const sendGroupCallKeyWithRetry = useCallback((peerDeviceId: string, msg: GroupCallKeyMessage) => {
+  //
+  // 2956: the same path carries a house member's key to a guest in his house
+  // call (`sendCallKeyToGuest`) — `stillActive` says whose call it is.
+  const sendCallKeyWithRetry = useCallback((peerDeviceId: string, msg: GroupCallKeyMessage, stillActive: () => boolean) => {
     const me = identity ?? loadIdentity();
     if (!me) return;
     const rid = deriveRoomId(me.deviceId, peerDeviceId);
     let attempts = 0;
     const tryOnce = () => {
-      const current = groupCallSpaceIdRef.current;
-      if (!current || msg.channelId !== `call:${current}`) return; // Call vorbei
+      if (!stillActive()) return; // Call vorbei
       manager.connect(rid);
       void manager.sendGroupCallKey(rid, msg).then((sent) => {
         if (sent) return;
@@ -2542,13 +2570,23 @@ export default function App() {
     };
     tryOnce();
   }, [identity, manager]);
+  const sendGroupCallKeyWithRetry = useCallback((peerDeviceId: string, msg: GroupCallKeyMessage) => {
+    sendCallKeyWithRetry(peerDeviceId, msg, () => {
+      const current = groupCallSpaceIdRef.current;
+      return !!current && msg.channelId === `call:${current}`;
+    });
+  }, [sendCallKeyWithRetry]);
+  useEffect(() => {
+    registerCallKeySender(sendCallKeyWithRetry);
+    return () => registerCallKeySender(null);
+  }, [sendCallKeyWithRetry]);
 
   // Gemeinsamer Beitritts-Pfad (Initiator UND Annehmender).
   //
   // Rückgabe: `null` = läuft, sonst der GRUND, warum nicht. Wer den Beitritt
   // ausgelöst hat, zeigt ihn an seiner Stelle — die Bibliothek blendet nichts
   // mehr selbst ein (`0 App Module.md` 0.1.56).
-  const beginGroupCall = useCallback((args: { callSpaceId: string; memberDeviceIds: string[]; contextName: string; mediaType: CallMediaType }): string | null => {
+  const beginGroupCall = useCallback((args: { callSpaceId: string; memberDeviceIds: string[]; contextName: string; mediaType: CallMediaType; houseGuest?: boolean }): string | null => {
     const me = identity ?? loadIdentity();
     const mgr = groupCallManagerRef.current;
     if (!me || !mgr || mgr.getState() !== "idle") return i18n.t("groupCall.busy");
@@ -2562,7 +2600,30 @@ export default function App() {
     groupCallJoinedRef.current = new Set([me.deviceId]);
     setGroupCallName(args.contextName);
     setGroupCallMediaType(args.mediaType);
+    // 2956 (0.1.93): a guest in a house call. The house's call room, entered on
+    // the seat the inviter asked for; keys and names travel peer to peer, the
+    // members' keys are filed only along this guest line.
+    const houseGuest = !!args.houseGuest;
+    groupCallAsHouseGuestRef.current = houseGuest;
+    setGroupCallAsHouseGuest(houseGuest);
+    if (houseGuest) {
+      setActiveHouseCall({ spaceId: args.callSpaceId, guestIds: [], asGuest: true });
+      // Was the call over before the answer (the seat died with it), the
+      // server stays silent like for anyone outside the house — do not wait
+      // in „joining" for ever.
+      const joiningCallId = args.callSpaceId;
+      setTimeout(() => {
+        const m = groupCallManagerRef.current;
+        if (groupCallSpaceIdRef.current !== joiningCallId || m?.getState() !== "joining") return;
+        showAppToast({ text: i18n.t("spaceCall.error_not_invited"), type: "warning" });
+        m.leave();
+      }, 20_000);
+    }
     const e2ee = buildGroupCallE2EE(args.callSpaceId, me.deviceId, sendGroupCallKeyWithRetry);
+    if (houseGuest) {
+      void mgr.join(args.callSpaceId, me.deviceId, args.mediaType, e2ee, groupCallAuthProvider());
+      return null;
+    }
     const allow = Array.from(new Set([...args.memberDeviceIds, me.deviceId]));
     // Join nur ANSTOSSEN, nicht auswarten: das Klingeln (Ring + System-Push)
     // soll sofort losgehen, nicht erst nach Signaling-Handshake. Scheitert der
@@ -2687,6 +2748,114 @@ export default function App() {
     }, 35_000);
     return null;
   }, [identity, manager, beginGroupCall]);
+
+  // ── 2956 (0.1.93): ring a guest into MY running house call ────────────────
+  //
+  // The house call lives in SpacesScreen; the ring needs the 1:1 lines, which
+  // live here. SpacesScreen hands over the person and its `admitGuest`; this
+  // resolves the person's devices through the `group-call` row (the same
+  // fan-out as a group ring: all devices of the person, never my own), asks
+  // the server for their seats, and rings the admitted ones exactly like a
+  // group call — banner, native call push, wake-up, 35 s window, cancel.
+  interface HouseGuestRing {
+    spaceId: string;
+    targets: DeliveryTarget[];
+    fanout: DirectFanout;
+    joined: Set<string>;
+    cancelled: Set<string>;
+  }
+  const houseGuestRingsRef = useRef<HouseGuestRing[]>([]);
+
+  const cancelHouseGuestRing = useCallback((ring: HouseGuestRing, withBanner: boolean) => {
+    const me = loadIdentity();
+    if (!me) return;
+    const signingKey = getSigningKey(me);
+    for (const ziel of ring.targets) {
+      if (ring.joined.has(ziel.deviceId)) continue;
+      if (withBanner) void manager.sendGroupCallCancel(ziel.room, { _t: "group_call_cancel", callSpaceId: ring.spaceId, senderDeviceId: me.deviceId });
+      if (ring.cancelled.has(ziel.deviceId)) continue;
+      ring.cancelled.add(ziel.deviceId);
+      void sendCallCancelPush(me.deviceId, signingKey, ziel.deviceId, ziel.roomId, me.publicKeyJwk);
+    }
+  }, [manager]);
+
+  const inviteHouseCallGuestImpl = useCallback(async (invite: GuestInvite): Promise<string | null> => {
+    const me = identity ?? loadIdentity();
+    if (!me) return i18n.t("spaceCall.errorGeneric");
+    const fanout = openDirectFanout("group-call", { fromDeviceId: me.deviceId, anchors: [invite.anchorDeviceId] });
+    if (fanout.targets.length === 0) { fanout.close(); return i18n.t("spaceCall.error_fsk_zu_niedrig"); }
+    const answer = await invite.admit(fanout.targets.map((t) => t.deviceId));
+    if ("refused" in answer) {
+      fanout.close();
+      if (answer.refused === "calls_disabled") return i18n.t("call.guestCallsOff");
+      if (answer.refused === "not_possible") return i18n.t("spaceCall.error_fsk_zu_niedrig");
+      return i18n.t("spaceCall.errorGeneric");
+    }
+    const admitted = new Set(answer.admitted);
+    const ziele = fanout.targets.filter((t) => admitted.has(t.deviceId));
+    if (ziele.length === 0) { fanout.close(); return i18n.t("spaceCall.error_fsk_zu_niedrig"); }
+    const ring: HouseGuestRing = { spaceId: invite.spaceId, targets: ziele, fanout, joined: new Set(), cancelled: new Set() };
+    houseGuestRingsRef.current = [...houseGuestRingsRef.current, ring];
+    const signingKey = getSigningKey(me);
+    const baseRing: Omit<GroupCallRingMessage, "ts"> = {
+      _t: "group_call_ring",
+      callSpaceId: invite.spaceId,
+      callType: invite.mediaType,
+      senderDeviceId: me.deviceId,
+      senderName: ownShareableName(),
+      contextName: invite.spaceName,
+      memberDeviceIds: [],
+      houseGuest: true,
+    };
+    const ringing = () => houseGuestRingsRef.current.includes(ring);
+    const wake = deliveryWakeChannels("group-call");
+    for (const ziel of ziele) {
+      manager.connect(ziel.roomId);
+      if (wake.callPush) void sendCallPush(me.deviceId, signingKey, ziel.deviceId, ziel.roomId, me.publicKeyJwk, invite.mediaType);
+      if (wake.wakeup) void sendWakeup(me.deviceId, signingKey, ziel.deviceId, me.publicKeyJwk, wake.wakeup);
+      let attempts = 0;
+      const tryRing = () => {
+        if (!ringing() || ring.joined.size > 0) return;
+        void manager.sendGroupCallRing(ziel.room, { ...baseRing, ts: new Date().toISOString() }).then((sent) => {
+          if (sent) return;
+          attempts += 1;
+          if (attempts < 10) setTimeout(tryRing, 3000);
+        });
+      };
+      tryRing();
+    }
+    // The ring window: after 35 s the native ring of every device that did
+    // not answer goes away; the seat stays until the call ends.
+    setTimeout(() => {
+      if (!ringing()) return;
+      cancelHouseGuestRing(ring, false);
+      ring.fanout.close();
+      houseGuestRingsRef.current = houseGuestRingsRef.current.filter((r) => r !== ring);
+    }, 35_000);
+    return null;
+  }, [identity, manager, cancelHouseGuestRing]);
+
+  useEffect(() => {
+    registerHouseCallGuestInviter(inviteHouseCallGuestImpl);
+    return () => registerHouseCallGuestInviter(null);
+  }, [inviteHouseCallGuestImpl]);
+
+  // The house call's roster, reported by SpacesScreen: an answered device
+  // silences its siblings; the end of the call silences everyone still ringing.
+  useEffect(() => subscribeHouseCallRoster((spaceId, participantIds) => {
+    const mine = houseGuestRingsRef.current.filter((r) => r.spaceId === spaceId);
+    if (mine.length === 0) return;
+    if (participantIds === null) {
+      for (const ring of mine) { cancelHouseGuestRing(ring, true); ring.fanout.close(); }
+      houseGuestRingsRef.current = houseGuestRingsRef.current.filter((r) => r.spaceId !== spaceId);
+      return;
+    }
+    const present = new Set(participantIds);
+    for (const ring of mine) {
+      for (const ziel of ring.targets) if (present.has(ziel.deviceId)) ring.joined.add(ziel.deviceId);
+      if (ring.joined.size > 0) cancelHouseGuestRing(ring, false);
+    }
+  }), [cancelHouseGuestRing]);
 
   // 1966ae: Stellt sich der Empfang als ausgefallen heraus, WÄHREND ein
   // Gruppen-Anruf läuft, kann er nicht tragen — Klingeln und Anruf-Schlüssel
@@ -3099,6 +3268,7 @@ export default function App() {
         memberDeviceIds: gc.memberDeviceIds,
         contextName: gc.contextName,
         mediaType: anruf.callType,
+        houseGuest: gc.houseGuest === true,
       });
       if (grund) {
         // Das Banner bleibt STEHEN und trägt den Grund unter seinen Knöpfen
@@ -4909,9 +5079,14 @@ export default function App() {
         callError={groupCallError}
         moderatorIds={groupCallModeratorIds}
         myDeviceId={identity.deviceId}
+        guestIds={groupCallGuestIds}
+        asGuest={groupCallAsHouseGuest}
+        // 2956 (0.1.93): the cascade with the snapshot that came with the call
+        // key — my nickname and a contact still win, then the sender's own
+        // name, then AL-ID, never the device ID.
         getDisplayName={(deviceId) => {
-          const resolved = resolveSenderDisplayName(deviceId);
-          return resolved !== deviceId ? resolved : i18n.t("call.unknownCaller");
+          const label = resolvePeerLabel(deviceId, callPeerName(deviceId));
+          return label && label !== deviceId ? label : i18n.t("call.unknownCaller");
         }}
         onLeave={() => groupCallManagerRef.current?.leave()}
         onToggleMic={() => groupCallManagerRef.current?.toggleMic() ?? false}

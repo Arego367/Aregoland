@@ -23,6 +23,7 @@ import { setCallAnnouncement } from '@/app/lib/call-announcement';
 import { isNativeShell, nativeSetCallAudioMode } from '@/app/lib/native/bridge';
 import { SpaceCallManager } from '@/app/lib/space-call-manager';
 import Button from './Button';
+import Badge from './Badge';
 import CallControlButton from './CallControlButton';
 import { MediaScrim, MediaLabel, MEDIA_SURFACE } from './MediaOverlay';
 import InlineError from "@/app/components/InlineError";
@@ -63,6 +64,13 @@ interface SpaceCallOverlayProps {
   onKick: (targetId: string) => void;
   /** Teilnehmer zum Space-Call hinzufügen */
   onAddParticipant?: () => void;
+  /**
+   * 2956 (0.1.93): participants who are GUESTS — in the call, not in the
+   * house. Their tile carries Badge „Gast" on every device in the call.
+   */
+  guestIds?: string[];
+  /** 2956: this device is the guest — Badge „Gast" beside the title. */
+  asGuest?: boolean;
   /**
    * Deckt gerade eine Vollbild-Sperre den Schirm (1605o)? Dann richtet sich
    * dieses Fenster nach „Anruf: wer anruft" — wie der 1:1-Anruf daneben.
@@ -125,6 +133,8 @@ interface ParticipantTileProps {
   participant: SpaceCallParticipant;
   displayName: string;
   isModerator: boolean;
+  /** 2956: in the call, not in the house (Badge „Gast", 0.1.93). */
+  isGuest: boolean;
   isActiveSpeaker: boolean;
   isSpeakerView: boolean;
   isPrimarySpeaker: boolean;
@@ -134,7 +144,7 @@ interface ParticipantTileProps {
 }
 
 function ParticipantTile({
-  participant, displayName, isModerator, isActiveSpeaker,
+  participant, displayName, isModerator, isGuest, isActiveSpeaker,
   isSpeakerView, isPrimarySpeaker, showModControls, onMute, onKick,
 }: ParticipantTileProps) {
   const { t } = useTranslation();
@@ -210,6 +220,7 @@ function ParticipantTile({
           </>
         )}
         <span className="text-xs font-medium truncate">{displayName}</span>
+        {isGuest && <Badge className="shrink-0">{t('spaceCall.guestBadge')}</Badge>}
         {isActiveSpeaker && (
           <>
             <Volume2 size={12} className="shrink-0 animate-pulse" aria-hidden="true" />
@@ -342,7 +353,7 @@ export default function SpaceCallOverlay({
   callError = null,
   reconnecting = false,
   getDisplayName, onLeave, onToggleMic, onToggleCamera,
-  onSwitchCamera, onToggleScreenShare, onMuteRemote, onKick,
+  onSwitchCamera, onToggleScreenShare, onMuteRemote, onKick, guestIds, asGuest,
   onAddParticipant,
   locked = false,
 }: SpaceCallOverlayProps) {
@@ -496,7 +507,12 @@ export default function SpaceCallOverlay({
         <div className="w-20 h-20 rounded-full bg-accent-soft flex items-center justify-center">
           <Phone size={32} className="text-accent animate-pulse" aria-hidden="true" />
         </div>
-        {nameZeigen && <h2 className="text-xl font-bold text-fg">{spaceName}</h2>}
+        {nameZeigen && (
+          <div className="flex items-center gap-2">
+            <h2 className="text-xl font-bold text-fg">{spaceName}</h2>
+            {asGuest && <Badge>{t('spaceCall.guestBadge')}</Badge>}
+          </div>
+        )}
         <p className="text-fg-muted text-sm">{t('spaceCall.joining')}</p>
         <Button variant="danger" onClick={onLeave} className="mt-4 px-6 rounded-full">
           {t('spaceCall.cancel')}
@@ -543,6 +559,7 @@ export default function SpaceCallOverlay({
             <MediaScrim side="top" />
             <div className="relative flex items-center gap-2">
               {nameZeigen && <span className="font-bold text-sm truncate max-w-[180px]">{spaceName}</span>}
+              {nameZeigen && asGuest && <Badge>{t('spaceCall.guestBadge')}</Badge>}
               <span className="text-xs">
                 <Users size={12} className="inline me-1" aria-hidden="true" />
                 {totalParticipants}
@@ -608,6 +625,7 @@ export default function SpaceCallOverlay({
               participant={p}
               displayName={namen(p.deviceId)}
               isModerator={moderatorIds.includes(p.deviceId)}
+              isGuest={!!guestIds?.includes(p.deviceId)}
               isActiveSpeaker={p.deviceId === activeSpeakerId}
               isSpeakerView={!activeScreenShare && useSpeakerView}
               isPrimarySpeaker={!activeScreenShare && useSpeakerView && p.deviceId === activeSpeakerId}

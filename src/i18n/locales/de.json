@@ -4002,7 +4002,9 @@
     "logNoAnswer": "Keine Antwort",
     "security": {
       "childBlockedToast": "Sichere Leitung steht noch nicht — Anruf gerade nicht möglich. Gleich nochmal versuchen."
-    }
+    },
+    "guestOnlyHint": "Nur für diesen Anruf — kein Mitglied im Haus.",
+    "guestCallsOff": "Bei dieser Person sind Anrufe ausgeschaltet."
   },
   "qrScreen": {
     "title": "QR-Code",
@@ -6390,7 +6392,8 @@
     "error_auth_failed": "Die Anmeldung am Anruf hat nicht geklappt.",
     "error_screenshare_unsupported": "Dieser Browser kann den Bildschirm nicht teilen.",
     "error_screenshare_no_track": "Es kam kein Bild vom geteilten Bildschirm.",
-    "error_screenshare_failed": "Das Teilen des Bildschirms hat nicht geklappt."
+    "error_screenshare_failed": "Das Teilen des Bildschirms hat nicht geklappt.",
+    "guestBadge": "Gast"
   },
   "crisisHelp": {
     "title": "Du bist nicht allein",

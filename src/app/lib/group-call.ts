@@ -26,6 +26,8 @@ import {
   dispatchSenderKeysChanged, subscribeSenderKeysChanged,
   type OwnSenderKey,
 } from "@/app/lib/sender-keys";
+import { ownShareableName } from "@/app/lib/app-helpers";
+import { fileOrParkHouseCallKey, rememberCallPeerName } from "@/app/lib/house-call-guest";
 
 /** Personen-Deckel je Gruppen-Anruf (Mesh-Grenze, deckt sich mit dem Server-Cap). */
 export const MAX_GROUP_CALL_MEMBERS = 8;
@@ -93,6 +95,9 @@ export function buildGroupCallE2EE(
         senderDeviceId: myDeviceId,
         keyBase64: own.keyBase64,
         generatedAt: own.generatedAt,
+        // 2956 (0.1.93): the name travels with the key — a guest in a house
+        // call knows nobody's roster, and the members do not know his.
+        senderName: ownShareableName(),
       });
     }
   };
@@ -120,15 +125,26 @@ export function buildGroupCallE2EE(
   };
 }
 
-/** Empfangener Gruppen-Call-Sender-Key eines Teilnehmers — speichern + Event. */
+/**
+ * Empfangener Gruppen-Call-Sender-Key eines Teilnehmers — speichern + Event.
+ *
+ * 2956: also the key of a HOUSE call, along the guest line only — a guest's
+ * key on a member's device, a member's key on the guest's device, and only for
+ * the house call running here right now (`mayFileHouseCallKey`).
+ */
 export function applyIncomingGroupCallKey(msg: GroupCallKeyMessage): void {
-  if (!msg.channelId.startsWith("call:group:")) return;
-  saveReceivedSenderKey({
-    senderDeviceId: msg.senderDeviceId,
-    channelId: msg.channelId,
-    keyBase64: msg.keyBase64,
-    receivedAt: new Date().toISOString(),
-  });
+  if (typeof msg.channelId !== "string") return;
+  const file = () => {
+    rememberCallPeerName(msg.senderDeviceId, msg.senderName);
+    saveReceivedSenderKey({
+      senderDeviceId: msg.senderDeviceId,
+      channelId: msg.channelId,
+      keyBase64: msg.keyBase64,
+      receivedAt: new Date().toISOString(),
+    });
+  };
+  if (msg.channelId.startsWith("call:group:")) { file(); return; }
+  fileOrParkHouseCallKey(msg.channelId, msg.senderDeviceId, file);
 }
 
 /** Nach Call-Ende: die flüchtigen Schlüssel dieses Calls lokal wegräumen. */

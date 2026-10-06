@@ -36,6 +36,12 @@ export interface IncomingCallInfo {
     memberDeviceIds: string[];
     contextName: string;
     initiatorDeviceId: string;
+    /**
+     * 2956 (0.1.93): the ring invites into a running HOUSE call as a guest —
+     * `callSpaceId` is the house's id, `contextName` its name. Accepting
+     * joins that call only, never the house.
+     */
+    houseGuest?: true;
   };
   /**
    * Aufbau-Modus (739): Der Nutzer hat den Anruf bereits an der NATIVEN
