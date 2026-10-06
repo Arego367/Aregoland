@@ -10,6 +10,8 @@ import VerifyWallNotice from './VerifyWallNotice';
 import { isKeySelfCertifying } from '@/app/lib/learned-identity-keys';
 import { provenAccountAnchor } from '@/app/lib/account-key-cert';
 import { resolveContactRequestName } from "@/app/lib/app-helpers";
+import { sendContactRequest } from "@/app/lib/contact-pairing";
+import { loadIdentity } from "@/app/auth/identity";
 
 interface ContactLinkDialogProps {
   /** Über `?qr=` geöffnete Kontaktkarte, oder null wenn der Dialog geschlossen ist. */
@@ -105,6 +107,14 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
       ...(await provenAccountAnchor(payload)),
     };
     saveContact(contact);
+    // 2955ca: the link's owner learns of it as a contact request. Before,
+    // nothing went back — the owner never had the adder in the list (3 of 3
+    // runs). A link carries no pairing secret that could prove the adder (as
+    // the short code does), and it may have been forwarded to anyone, so the
+    // owner decides like for any request; accepting pairs back
+    // (`noteAskedContact`). Best effort: a lost request is caught by the
+    // contact outbox like every other one.
+    void sendContactRequest(loadIdentity(), payload.deviceId).catch(() => {});
     setAdded(true);
     onAdded(payload.displayName);
   };
