@@ -30854,7 +30854,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         }
         throw e;
       }
-      const { device_id, reminders, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      const remBody = JSON.parse(body);
+      const { device_id, reminders, signature, timestamp } = remBody;
       if (!device_id || typeof reminders !== 'string' || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
@@ -30884,8 +30885,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // mitgeschicktem, selbst-zertifizierendem public_key_jwk gelingt die
       // Prüfung auch ohne offene WS (sonst 403, sobald der Sync vor dem WS lief).
       // Ohne public_key_jwk bleibt es beim Live-Schlüssel wie bisher.
-      const remindersJwk = public_key_jwk && typeof public_key_jwk === 'object' ? public_key_jwk : null;
-      const valid = await verifyIdentityOwnership(device_id, signature, device_id + reminders + timestamp, remindersJwk);
+      // 2955ch: v2 names the route — the legacy string `id + reminders + ts`
+      // had the shape of /push/register's `id + token + ts`. Legacy goes with
+      // the other push routes at the end of the window (2955br).
+      const valid = await verifyPushRequest('push-reminders', remBody,
+        [device_id, timestamp, reminders], device_id + reminders + timestamp);
       if (!valid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));

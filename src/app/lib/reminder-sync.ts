@@ -34,6 +34,7 @@
  */
 
 import { signData, type SigningKey } from '@/app/auth/crypto';
+import { PUSH_SIG_V2, pushSignedStringV2 } from '@/app/lib/signal/push-wakeup';
 import { defaultPushEnabled, loadNotifSettings } from '@/app/lib/notif-settings';
 import { logDiag } from '@/app/lib/diagnostics';
 import { hasTauriAndroidShell, nativeSetReminders, nativeSetDayWidgetData } from '@/app/lib/native/bridge';
@@ -331,7 +332,8 @@ async function postReminders(
 ): Promise<PostOutcome> {
   const remindersJson = JSON.stringify(reminders);
   const timestamp = new Date(stamp).toISOString();
-  const signature = await signData(signingKey, deviceId + remindersJson + timestamp);
+  // 2955ch: the v2 string names the route (see push-wakeup.ts).
+  const signature = await signData(signingKey, pushSignedStringV2('push-reminders', [deviceId, timestamp, remindersJson]));
   const resp = await fetch(`${SIGNALING_BASE_URL}/push/reminders`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -340,6 +342,7 @@ async function postReminders(
       reminders: remindersJson,
       signature,
       timestamp,
+      sig_v: PUSH_SIG_V2,
       // Selbst-zertifizierend: so prüft der Server auch ohne offene WS-Leitung
       // (vorher 403, wenn der Abgleich vor der Anmeldung lief).
       ...(publicKeyJwk ? { public_key_jwk: publicKeyJwk } : {}),

@@ -146,8 +146,9 @@ function nextSyncTimestamp() {
 }
 async function syncReminders(ident, list, timestamp = nextSyncTimestamp()) {
   const reminders = JSON.stringify(list);
-  const signature = await sign(ident, ident.id + reminders + timestamp);
-  return post('/push/reminders', { device_id: ident.id, reminders, signature, timestamp });
+  // 2955ch: the route-named v2 string, as the app signs it (reminder-sync.ts).
+  const signature = await sign(ident, `aregoland/push-reminders/v2|${ident.id}|${timestamp}|${reminders}`);
+  return post('/push/reminders', { device_id: ident.id, reminders, signature, timestamp, sig_v: 2 });
 }
 
 let failed = false;

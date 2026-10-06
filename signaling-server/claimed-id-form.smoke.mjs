@@ -319,8 +319,8 @@ async function run() {
       const reminders = JSON.stringify([{ id: good, fireAt }, { id: `x${MARKER}`, fireAt }]);
       const timestamp = new Date().toISOString();
       const { status, json } = await postJson('/push/reminders', {
-        device_id: founder.id, reminders, timestamp,
-        signature: await signiere(founder.priv, founder.id + reminders + timestamp),
+        device_id: founder.id, reminders, timestamp, sig_v: 2,
+        signature: await signiere(founder.priv, `aregoland/push-reminders/v2|${founder.id}|${timestamp}|${reminders}`),
       });
       assertEq(status, 200, 'status');
       assertEq(json.count, 1, 'count');

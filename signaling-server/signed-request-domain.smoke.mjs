@@ -119,6 +119,12 @@ const ROUTES = {
     fields: (c, t, timestamp) => [c.id, t, timestamp],
     body: (c, t, timestamp) => ({ device_id: c.id, target_device_id: t, timestamp, public_key_jwk: c.jwk }),
   },
+  // 2955ch: the reminder set — its legacy string had /push/register's shape.
+  pushReminders: {
+    route: 'push-reminders', path: '/push/reminders',
+    fields: (c, t, timestamp) => [c.id, timestamp, '[]'],
+    body: (c, t, timestamp) => ({ device_id: c.id, reminders: '[]', timestamp, public_key_jwk: c.jwk }),
+  },
   guardianTargets: {
     route: 'call-guardian-targets', path: '/call/guardian-targets',
     fields: (c, t, timestamp) => [c.id, t, timestamp],
