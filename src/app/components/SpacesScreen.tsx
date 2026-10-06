@@ -75,7 +75,7 @@ import WorldTab from "./spaces/WorldTab";
 import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
-import { enrichSpaceIsChild, registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, type FounderTransferRequest, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest } from "@/app/lib/spaces-api";
+import { enrichSpaceIsChild, registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, inviteSealedContent, learnFounderKeyFromInvite, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, type FounderTransferRequest, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest } from "@/app/lib/spaces-api";
 import { normalizeFounderGoneAction, DEFAULT_FOUNDER_GONE_ACTION, FOUNDER_GONE_GRACE_DAYS,
   type FounderGoneAction } from "@/app/lib/space-founder-gone";
 import { subscribeSpacesChanged, notifySpacesChanged } from "@/app/lib/spaces-events";
@@ -3908,9 +3908,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // im Klartext (`data.spaceName`/`data.founderName`).
       if (typeof data.sealed === 'string' && data.sealed) {
         try {
-          const parsed = JSON.parse(await decryptStringWithCode(clean, data.sealed)) as { spaceName?: unknown; founderName?: unknown };
+          const parsed = JSON.parse(await decryptStringWithCode(clean, data.sealed)) as { spaceName?: unknown; founderName?: unknown; founderKey?: unknown };
           if (typeof parsed.spaceName === 'string' && parsed.spaceName) data.spaceName = parsed.spaceName;
           if (typeof parsed.founderName === 'string' && parsed.founderName) data.founderName = parsed.founderName;
+          // 2957ac: the inviter's key, checked against the founder id the
+          // request goes to — then the join request carries name and AL-ID
+          // sealed for the founder instead of nothing.
+          await learnFounderKeyFromInvite(data.founderId, parsed.founderKey);
         } catch { /* Blob unlesbar (abweichender Code) → Klartext-Werte behalten */ }
       }
       // 1097: Kurzcode in ein geschlossenes Haus — wie beim QR-Beitritt: kein
@@ -5717,7 +5721,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // Namen (`enc:sc1:`, short-code-crypto). Der Server speichert nur Ciphertext;
       // die Klartext-Felder reisen leer mit. Der Einlöser tippt/scannt den Code
       // und entsiegelt damit. (Identisches Muster wie der 6-Zeichen-Kurzcode 366x.)
-      const sealedContent = JSON.stringify({ spaceName: space.name, founderName: ownShareableName() });
+      // 2957ac: and this device's public identity key, so the joiner can seal
+      // its name and AL-ID for the inviter (`inviteSealedContent`).
+      const sealedContent = inviteSealedContent(space.name, ownShareableName(), identity.publicKeyJwk);
       // 1137: Eigentümer-Nachweis. EINMAL signieren, bevor die Kollisions-Schleife
       // losläuft — der Code steht bewusst nicht im Signier-String, sonst
       // verlangte jeder der bis zu 5 Versuche bei einem Touch-Konto einen eigenen

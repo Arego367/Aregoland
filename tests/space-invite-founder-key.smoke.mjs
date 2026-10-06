@@ -1,0 +1,128 @@
+// 2957ac — the invite code carries the founder's key, so the joiner's name
+// reaches the founder.
+//
+// WHAT WAS BROKEN. The join dialog says „Mit dem Beitritt willigst du ein, diese
+// Angabe an den Gründer zu übermitteln" — but the name only travels sealed for
+// the founder (`buildJoinSealed`), and sealing needs the founder's identity key
+// already learned. A fresh account joining by code had never met the founder
+// live, sealed nothing, and the founder's request card and member list read
+// „Unbekannt" (then the bare AL-ID) for good.
+//
+// WHAT IS MEASURED HERE, starting in the broken state:
+//   1. Without the key the joiner seals nothing (the old end state).
+//   2. The invite blob (`inviteSealedContent`) carries the inviter's key; after
+//      the code holder opens it and `learnFounderKeyFromInvite` runs, the join
+//      blob opens on the founder's side with the joiner's name and AL-ID.
+//   3. A key that does not self-certify for the founder id the request goes to
+//      is NOT learned (a stranger's key under the founder's id), and nothing is
+//      sealed for it.
+//   4. An old code without a key learns nothing and does not throw.
+//   5. The wiring: SpacesScreen builds the invite blob with the helper and
+//      learns the key in `redeemInviteCode` before the join dialog opens.
+//
+// Runs as:  npx tsx tests/space-invite-founder-key.smoke.mjs
+
+import { webcrypto } from "node:crypto";
+import { readFileSync } from "node:fs";
+
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
+
+const stores = { joiner: new Map(), founder: new Map() };
+let active = stores.joiner;
+const useDevice = (name) => { active = stores[name]; };
+globalThis.localStorage = {
+  getItem: (k) => (active.has(k) ? active.get(k) : null),
+  setItem: (k, v) => active.set(k, String(v)),
+  removeItem: (k) => active.delete(k),
+  clear: () => active.clear(),
+  key: (i) => Array.from(active.keys())[i] ?? null,
+  get length() { return active.size; },
+};
+globalThis.sessionStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+if (!globalThis.CustomEvent) globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) });
+
+let failed = 0;
+function ok(cond, msg) {
+  if (!cond) { console.error("FAIL:", msg); failed++; } else console.log("ok:", msg);
+}
+
+const { deriveDeviceId, exportKeyPairAsJWK, generateIdentityKeyPair } = await import("../src/app/auth/crypto.ts");
+const { saveAlId } = await import("../src/app/auth/identity.ts");
+const { buildJoinSealed, inviteSealedContent, learnFounderKeyFromInvite } = await import("../src/app/lib/spaces-api.ts");
+const { getLearnedIdentityKey } = await import("../src/app/lib/learned-identity-keys.ts");
+const { encryptStringWithCode, decryptStringWithCode } = await import("../src/app/lib/short-code-crypto.ts");
+const { decryptStringFromSender } = await import("../src/app/lib/cross-owner-crypto.ts");
+
+async function makeIdentity() {
+  const pair = await generateIdentityKeyPair();
+  const deviceId = await deriveDeviceId(pair.publicKey);
+  const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(pair);
+  return { deviceId, publicKeyJwk, privateKeyJwk };
+}
+
+const FOUNDER = await makeIdentity();
+const STRANGER = await makeIdentity();
+const CODE = "AB12CD";
+
+useDevice("joiner");
+saveAlId("AL-1234X");
+
+// ── 1) the broken state: no key learned, nothing sealed ──────────────────────
+{
+  const sealed = await buildJoinSealed({ user_name: "Prüf-B", gruender_id: FOUNDER.deviceId });
+  ok(sealed === "", "1 without the founder's key the join request carries no name");
+}
+
+// ── 3) a key that is not the founder's is not learned ─────────────────────────
+{
+  const blob = await encryptStringWithCode(CODE, inviteSealedContent("Verein", "Prüf-A", STRANGER.publicKeyJwk));
+  const parsed = JSON.parse(await decryptStringWithCode(CODE, blob));
+  const learned = await learnFounderKeyFromInvite(FOUNDER.deviceId, parsed.founderKey);
+  ok(learned === false && getLearnedIdentityKey(FOUNDER.deviceId) === null, "3 a stranger's key under the founder's id is dropped");
+  ok((await buildJoinSealed({ user_name: "Prüf-B", gruender_id: FOUNDER.deviceId })) === "", "3 and nothing is sealed for it");
+}
+
+// ── 4) an old code without a key ─────────────────────────────────────────────
+{
+  const blob = await encryptStringWithCode(CODE, JSON.stringify({ spaceName: "Verein", founderName: "Prüf-A" }));
+  const parsed = JSON.parse(await decryptStringWithCode(CODE, blob));
+  ok((await learnFounderKeyFromInvite(FOUNDER.deviceId, parsed.founderKey)) === false, "4 an old code learns nothing");
+  ok((await learnFounderKeyFromInvite(FOUNDER.deviceId, "nonsense")) === false
+     && (await learnFounderKeyFromInvite(undefined, FOUNDER.publicKeyJwk)) === false, "4 junk and a missing founder id learn nothing");
+}
+
+// ── 2) the fixed path: key from the invite, name and AL-ID reach the founder ─
+{
+  const content = inviteSealedContent("Verein", "Prüf-A", FOUNDER.publicKeyJwk);
+  ok(JSON.parse(content).spaceName === "Verein" && JSON.parse(content).founderName === "Prüf-A", "2 the invite blob still carries both names");
+  const blob = await encryptStringWithCode(CODE, content);
+  ok(!blob.includes("Verein") && !blob.includes(FOUNDER.publicKeyJwk.x), "2 the server sees neither the name nor the key");
+  const parsed = JSON.parse(await decryptStringWithCode(CODE, blob));
+  ok(await learnFounderKeyFromInvite(FOUNDER.deviceId, parsed.founderKey), "2 the code holder learns the founder's key");
+  const sealed = await buildJoinSealed({ user_name: "Prüf-B", gruender_id: FOUNDER.deviceId });
+  ok(sealed.length > 0, "2 the join request now carries a sealed blob");
+  useDevice("founder");
+  const opened = JSON.parse(await decryptStringFromSender(FOUNDER.privateKeyJwk, FOUNDER.deviceId, sealed));
+  ok(opened.displayName === "Prüf-B" && opened.al_id === "AL-1234X", "2 the founder reads the joiner's name and AL-ID");
+  useDevice("joiner");
+}
+
+// ── 5) wiring ────────────────────────────────────────────────────────────────
+{
+  const src = readFileSync(new URL("../src/app/components/SpacesScreen.tsx", import.meta.url), "utf8")
+    .replace(/\/\/.*$/gm, "");
+  ok(/const sealedContent = inviteSealedContent\(space\.name, ownShareableName\(\), identity\.publicKeyJwk\)/.test(src),
+     "5 the invite blob is built with the inviter's key");
+  const redeem = src.slice(src.indexOf("const redeemInviteCode = useCallback"), src.indexOf("const joinFromCode = useCallback"));
+  const learnAt = redeem.indexOf("await learnFounderKeyFromInvite(data.founderId, parsed.founderKey)");
+  ok(learnAt > 0 && learnAt < redeem.indexOf("openJoinDialog("), "5 redeemInviteCode learns the key before the join dialog opens");
+}
+
+if (failed) { console.error(`\n${failed} check(s) failed.`); process.exit(1); }
+console.log("\nall green");

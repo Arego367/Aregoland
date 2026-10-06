@@ -12,7 +12,7 @@ import { getSessionToken } from '@/app/auth/session-token';
 import { loadAlId, loadIdentity, getSigningKey } from '@/app/auth/identity';
 import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
 import { encryptStringForRecipient, decryptStringFromSender } from '@/app/lib/cross-owner-crypto';
-import { getLearnedIdentityKey } from '@/app/lib/learned-identity-keys';
+import { getLearnedIdentityKey, learnIdentityKeyFromPresence } from '@/app/lib/learned-identity-keys';
 import { logDiag } from '@/app/lib/diagnostics';
 // 1097: Der Toten-Merker. Nur der Merker — der Transport der Todesnachricht liegt
 // in `space-death-sync.ts` und importiert seinerseits dieses Modul; `space-death.ts`
@@ -616,6 +616,36 @@ export async function buildJoinSealed(data: {
     );
   } catch {
     return ''; // Sealen fehlgeschlagen → namenlos; der Gründer holt den Namen via /directory/name.
+  }
+}
+
+/**
+ * 2957ac: What an invite code seals (`enc:sc1:`, only the code holder opens it):
+ * the house name, the founder's name, and the inviting device's public identity
+ * key. The key is what {@link buildJoinSealed} needs to seal the joiner's name
+ * and AL-ID for the founder. Without it, a fresh account joining by code had
+ * never met the founder live, sealed nothing, and the founder saw „Unbekannt"
+ * although the join dialog promised to hand the name over. The key is public
+ * and self-certifying (its fingerprint is the device id), so carrying it costs
+ * nothing; the server still sees only ciphertext.
+ */
+export function inviteSealedContent(spaceName: string, founderName: string, founderKey?: JsonWebKey | null): string {
+  return JSON.stringify({ spaceName, founderName, ...(founderKey ? { founderKey } : {}) });
+}
+
+/**
+ * 2957ac: Redeem side of {@link inviteSealedContent} — learns the founder's key
+ * only when it self-certifies for the `founderId` the join request will go to
+ * (`learnIdentityKeyFromPresence`); a key for anybody else is dropped. Old codes
+ * carry no key: nothing is learned and the join runs as before.
+ */
+export async function learnFounderKeyFromInvite(founderId: unknown, founderKey: unknown): Promise<boolean> {
+  if (typeof founderId !== 'string' || !founderId) return false;
+  if (!founderKey || typeof founderKey !== 'object' || Array.isArray(founderKey)) return false;
+  try {
+    return await learnIdentityKeyFromPresence(founderId, founderKey as JsonWebKey);
+  } catch {
+    return false;
   }
 }
 
