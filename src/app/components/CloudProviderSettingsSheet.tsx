@@ -396,6 +396,9 @@ export function CloudProviderSettingsSheet({
   const setCredField = useCallback((key: string, value: unknown) => {
     setCredCfg((prev) => ({ ...prev, [key]: value }));
     setCredTest(null);
+    // A refusal from the last „Übernehmen“ speaks about the old value; once a
+    // field changes it would claim the new one is refused too.
+    setError(null);
   }, []);
 
   const handleTestCred = useCallback(async () => {
