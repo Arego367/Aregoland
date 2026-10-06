@@ -64,6 +64,8 @@ const HKDF_SALT_KEY = "aregoland-device-sync-key";
 // it again by the drain on a fresh meeting.
 const RECENT_SEND_WINDOW_MS = 5_000;
 const RECENT_SNAPSHOT_WINDOW_MS = 60_000;
+// 2943cj: a pending way-back fetch is asked again at most this often.
+const FETCH_RETRY_MS = 90_000;
 // 869: Mindestabstand zwischen zwei Angebots-Anfragen an denselben Peer. Die
 // Antwort kostet den Geschwister-Gerät einen Durchlauf über alle Töpfe — der
 // Heiltakt (30 s) darf das nicht im Sekundentakt auslösen, während die Abfrage
@@ -132,7 +134,7 @@ const WAKE_WINDOW_MS = 61_000;
 
 import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
 import { clampFutureTimestamps } from "@/app/lib/device-sync-clock";
-import { beginRestoreChoice, isRestoreQuestionOpen, type RestoreFilter } from "@/app/lib/restore-choice";
+import { beginRestoreChoice, isRestoreFetchPending, isRestoreQuestionOpen, type RestoreFilter } from "@/app/lib/restore-choice";
 import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
 
 /**
@@ -657,6 +659,8 @@ class DeviceSyncManager {
   private startRetryCount = 0;
   /** 1840: laufender Start — ein zweiter Aufruf wartet auf denselben. */
   private starting: Promise<void> | null = null;
+  /** 2943cj: last heal-tick retry of a pending way-back fetch. */
+  private fetchRetryAt = 0;
   /** 2943: bumped by stop(); a start that sees a different value after an await gives up. */
   private runGen = 0;
   /** 2943: envelope ids whose decryption is running (a resend must not be decrypted twice). */
@@ -717,7 +721,12 @@ class DeviceSyncManager {
     // zwei Aufrufe sich überholen. Zwischen der Prüfung auf `stopped` und dem
     // Umlegen liegt ein `await` — ohne diese Klammer bauten beide ein Mesh auf.
     if (!this.starting) {
-      this.starting = this.startOnce().finally(() => { this.starting = null; });
+      // 2943cj: stop() drops the handle, so a start right after a stop runs anew
+      // instead of joining the old run that gives up on the bumped generation.
+      const run: Promise<void> = this.startOnce().finally(() => {
+        if (this.starting === run) this.starting = null;
+      });
+      this.starting = run;
     }
     return this.starting;
   }
@@ -842,6 +851,7 @@ class DeviceSyncManager {
     this.snapshotReqAt.clear();
     this.restoreOfferReqAt.clear();
     this.initialSnapshotAsks = 0;
+    this.fetchRetryAt = Date.now();
     if (this.stopped || !this.mesh) return;
     // Der Erst-Abgleich fragt ohnehin ALLE erreichbaren Geräte auf einmal (und
     // bewusst „seit nie") — sonst bekäme jeder Peer zwei Anfragen.
@@ -897,8 +907,17 @@ class DeviceSyncManager {
     this.maybeReseed();        // neu verknüpfte Geräte lernen (intern 60 s gedrosselt)
     this.mesh?.nudgeAll();     // tote/eingefrorene Paar-Raum-Sockets neu aufbauen
     const havePending = loadDeviceSyncOutbox().length > 0;
-    if (this.needsInitialSnapshot || havePending) this.wakeOwnDevices();
+    // 2943cj: the way back („Holen") asked its siblings once. An answer lost on
+    // the line was never asked for again — the rows said „wird geholt" and
+    // nothing came. Until an answer ends the fetch, it is asked again — at most
+    // every FETCH_RETRY_MS, since each answer is a full state.
+    const fetching = isRestoreFetchPending();
+    if (this.needsInitialSnapshot || havePending || fetching) this.wakeOwnDevices();
     if (this.needsInitialSnapshot) this.requestInitialSnapshot();
+    else if (fetching && this.mesh && Date.now() - this.fetchRetryAt >= FETCH_RETRY_MS) {
+      this.fetchRetryAt = Date.now();
+      for (const peerId of this.mesh.reachablePeerIds()) this.requestSnapshotFrom(peerId);
+    }
   }
 
   /**
@@ -1071,6 +1090,7 @@ class DeviceSyncManager {
     this.stopped = true;
     // 2943: a start still in its awaits must not switch the manager back on.
     this.runGen++;
+    this.starting = null;
     this.clearStartRetry();
     if (this.healTimer) { clearInterval(this.healTimer); this.healTimer = null; }
     if (this.wakeTimer) { clearTimeout(this.wakeTimer); this.wakeTimer = null; }

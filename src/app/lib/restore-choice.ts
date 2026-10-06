@@ -385,6 +385,15 @@ export function isRestoreQuestionOpen(): boolean {
 }
 
 /**
+ * 2943cj: a fetch of the way back is on its way and no answer has ended it yet
+ * (`chosen` with the stamp of the fetch). The sync asks again on every heal tick
+ * while this holds.
+ */
+export function isRestoreFetchPending(): boolean {
+  return getRestorePhase() === "chosen" && !!loadRestoreChoice()?.fetchAsk;
+}
+
+/**
  * Does the open question hold back an entry of this pot? Everything but the
  * basics waits for the answer — also a single change. A sibling hands a freshly
  * met device everything its outbox still holds, and on an account that had one

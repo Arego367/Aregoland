@@ -55,7 +55,7 @@ const expect = (label, actual, expected) => {
 
 const { registerJsonArrayPot, initSyncEngine } = await import("../src/app/lib/sync-engine.ts");
 const { getDeviceSync } = await import("../src/app/lib/device-sync.ts");
-const { beginRestoreChoice, saveRestoreChoice, completeRestore, getRestorePhase } =
+const { beginRestoreChoice, saveRestoreChoice, completeRestore, getRestorePhase, widenRestoreChoice, heldBackGroupIds, isRestoreFetchPending, loadRestoreChoice } =
   await import("../src/app/lib/restore-choice.ts");
 
 const POTS = { contact: "smoke_contacts", chat_message: "smoke_chat", world_list: "smoke_world", own_profile: "smoke_profile" };
@@ -97,6 +97,20 @@ expect('2) nach „Nichts zurückholen": alter Chat bleibt draußen', ids("chat_
 await drain(Date.now() + MIN, "-neu");
 expect("2) NEUE Änderung nach der Wahl kommt an", ids("chat_message"), ["chat_message-neu"]);
 expect("2) NEUER Kontakt nach der Wahl kommt an", ids("contact"), ["contact-neu"]);
+
+// ── 2b) Way back („Holen") after „Nichts zurückholen" (2943cj) ─────────────
+expect("2b) vor dem Holen läuft kein Holen", isRestoreFetchPending(), false);
+widenRestoreChoice(heldBackGroupIds(), null);
+expect("2b) Holen läuft, bis eine Antwort es beendet (Heiltakt fragt nach)", isRestoreFetchPending(), true);
+getDeviceSync().injectEvent({
+  type: "sync_state", full: true, maxSeq: 3,
+  pots: { contact: [{ id: "contact", updatedAt: new Date(t0).toISOString() }] },
+  changedAt: { contact: { contact: t0 } },
+  answers: loadRestoreChoice().fetchAsk, ts: new Date().toISOString(),
+}, "peer-b");
+await settle();
+expect("2b) die Antwort auf das Holen bringt den alten Kontakt", ids("contact"), ["contact", "contact-neu"]);
+expect("2b) und beendet das Holen", isRestoreFetchPending(), false);
 
 // ── 3) Choice with chats ────────────────────────────────────────────────────
 clearPots();
