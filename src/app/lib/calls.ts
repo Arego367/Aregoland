@@ -2,7 +2,7 @@
 
 import { clockStamp } from "@/app/lib/clock-format";
 import { loadHistory, saveHistory, isPersistableRoom, type StoredMessage } from '@/app/lib/chats';
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, readLocal, readLocalList, localKey } from "@/app/lib/local-store";
 
 const CALL_LOG_KEY = localKey("aregoland_call_log", {
   stays: "unserved",
@@ -29,12 +29,21 @@ export interface CallLogEntry {
   durationSeconds: number | null;
 }
 
+/** 2943 — only well-formed entries; a corrupt/foreign value must not crash the list. */
+function isCallLogEntry(e: unknown): e is CallLogEntry {
+  if (!e || typeof e !== 'object') return false;
+  const x = e as Record<string, unknown>;
+  return typeof x.id === 'string'
+    && typeof x.contactId === 'string'
+    && typeof x.timestamp === 'number'
+    && (x.callType === 'audio' || x.callType === 'video')
+    && (x.direction === 'incoming' || x.direction === 'outgoing' || x.direction === 'missed');
+}
+
 export function loadCallLog(): CallLogEntry[] {
-  try {
-    return JSON.parse(localStorage.getItem(CALL_LOG_KEY) ?? '[]');
-  } catch {
-    return [];
-  }
+  // 2943: through the shelf (readLocalList) so a rejected write stays readable
+  // this session, and validated so a non-array/garbage value yields [].
+  return readLocalList<unknown>(CALL_LOG_KEY).filter(isCallLogEntry);
 }
 
 /** Entfernt das schwere Avatar-Feld — neuer Eintrag wie auch migrierte Altlast. */
@@ -51,7 +60,11 @@ function persistCallLog(log: CallLogEntry[]): void {
   // 1445: Der ehrliche Schreibweg wirft nicht mehr, er MELDET — das Kürzen
   // hängt jetzt am Rückgabewert statt an einem `catch`.
   if (writeLocal(CALL_LOG_KEY, JSON.stringify(log))) return;
-  writeLocal(CALL_LOG_KEY, JSON.stringify(log.slice(0, 100)));
+  if (!writeLocal(CALL_LOG_KEY, JSON.stringify(log.slice(0, 100)))) {
+    // 2943: even the trimmed log was refused. The rejection is already counted
+    // and shelved by local-store; say so instead of failing silently.
+    console.warn('[calls] Anrufliste nicht gespeichert (Speicher voll)');
+  }
 }
 
 export function saveCallLogEntry(entry: CallLogEntry): void {
@@ -125,8 +138,15 @@ const CALLS_SEEN_KEY = localKey("aregoland_calls_seen", {
 });
 
 function loadCallsSeen(): Record<string, number> {
+  // 2943: through the shelf, and only plain objects with numeric stamps.
   try {
-    return JSON.parse(localStorage.getItem(CALLS_SEEN_KEY) ?? '{}');
+    const parsed: unknown = JSON.parse(readLocal(CALLS_SEEN_KEY) ?? '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+    }
+    return out;
   } catch {
     return {};
   }

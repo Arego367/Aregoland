@@ -23,7 +23,7 @@
  *                  space_call_mute_remote, space_call_kick
  */
 
-import { MediaStreamManager } from '@/app/lib/media-stream-manager';
+import { MediaStreamManager, MediaAcquireCancelledError } from '@/app/lib/media-stream-manager';
 import { logDiag } from '@/app/lib/diagnostics';
 import { buildIceServers } from '@/app/lib/p2p-manager';
 import type { LiveKitManager } from '@/app/lib/livekit-manager';
@@ -503,6 +503,9 @@ export class SpaceCallManager {
       // 2. WebSocket zum Signaling-Server oeffnen
       await this.connectSignaling(spaceId);
     } catch (err) {
+      // 2943 — left while the permission prompt was open: acquire() already
+      // stopped the late tracks and cleanup() ran; no error toast.
+      if (err instanceof MediaAcquireCancelledError) return;
       console.error('[SpaceCallManager] join FEHLER:', err);
       this.callbacks.onError({ code: 'join_failed' });
       this.cleanup();

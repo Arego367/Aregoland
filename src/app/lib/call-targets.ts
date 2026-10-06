@@ -171,14 +171,3 @@ export function ensureCallTargetsConnected(
 ): void {
   for (const t of targets) connect(t.roomId);
 }
-
-/**
- * Ob an einen Kontakt überhaupt mehr als ein Gerät geht. Nur dann ist ein echter
- * Fan-out nötig; sonst bleibt der Einzel-Geräte-Pfad.
- *
- * Zählt seit 1561 die ENGE Fassung — die Frage ist „muss ich auffächern?", und
- * aufgefächert wird an die belegten Geräte.
- */
-export function hasMultipleDevices(myDeviceId: string, contactDeviceId: string): boolean {
-  return resolveCallTargets(myDeviceId, contactDeviceId).length > 1;
-}

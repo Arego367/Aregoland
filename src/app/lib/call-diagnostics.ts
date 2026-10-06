@@ -164,7 +164,7 @@ export function clearCallDiagnostics(): void {
  * dem letzten „Diagnose leeren". Gemeinsame Epoch-ms-Uhr (System.currentTimeMillis ↔
  * Date.now()), also reiht sich alles korrekt zwischen die Web-Phasen ein.
  */
-export function ingestNativeCallDiag(raw: unknown): void {
+function ingestNativeCallDiag(raw: unknown): void {
   if (!isCallDiagnosticsEnabled()) return; // 564a: aus = nichts aus der Hülle übernehmen
   let entries: DiagEntry[];
   try {
@@ -258,6 +258,22 @@ export function getCallDiagnosticsText(): string {
   return lines.join("\n");
 }
 
+/** 2943 (F): the listeners of {@link initCallDiagnostics}, for undoing them. */
+let listenerAbort: AbortController | null = null;
+
+/** 2943 (F): takes the listeners off again; a later init attaches them anew. */
+export function stopCallDiagnostics(): void {
+  listenerAbort?.abort();
+  listenerAbort = null;
+  listenersAttached = false;
+}
+
+// 2943 (F): the listeners live as long as the page. The only way this module is
+// thrown away while the page stays is the dev server's hot reload — then the
+// fresh copy starts with `listenersAttached = false` and would attach a second
+// set next to the old one. Take the old set off before the swap.
+if (import.meta.hot) import.meta.hot.dispose(() => stopCallDiagnostics());
+
 /**
  * Einmalig beim App-Start aufrufen (main.tsx). Hängt Mithörer an die nativen
  * Anruf-Ereignisse (Sperrbildschirm/Hintergrund), damit der Mitschnitt auch die
@@ -268,6 +284,11 @@ export function getCallDiagnosticsText(): string {
 export function initCallDiagnostics(): void {
   if (listenersAttached || typeof window === "undefined") return;
   listenersAttached = true;
+  // 2943 (F): every listener hangs on one signal, so the start can be undone
+  // (`stopCallDiagnostics`: dev hot reload, tests) instead of stacking up.
+  const ctrl = new AbortController();
+  listenerAbort = ctrl;
+  const opts: AddEventListenerOptions = { signal: ctrl.signal };
 
   const roomOf = (e: Event): string =>
     shortId((e as CustomEvent<{ room?: string }>).detail?.room);
@@ -275,23 +296,23 @@ export function initCallDiagnostics(): void {
   window.addEventListener("aregolandnative:push-wakeup", (e) => {
     const detail = (e as CustomEvent<{ _t?: string; room?: string }>).detail;
     logCallDiag("native:push-wakeup", `type=${detail?._t ?? "?"} room=${shortId(detail?.room)}`);
-  });
+  }, opts);
   window.addEventListener("aregolandnative:call-incoming", (e) => {
     logCallDiag("native:call-incoming", `room=${roomOf(e)}`);
-  });
+  }, opts);
   window.addEventListener("aregolandnative:call-accepted", (e) => {
     logCallDiag("native:call-accepted (Annehmen am Gerät)", `room=${roomOf(e)}`);
-  });
+  }, opts);
   window.addEventListener("aregolandnative:call-rejected", (e) => {
     logCallDiag("native:call-rejected (Ablehnen am Gerät)", `room=${roomOf(e)}`);
-  });
+  }, opts);
   // 558m: persistenter nativer Mitschnitt der Hülle (überlebt tote WebView am
   // Sperrbildschirm) — bei jedem Aufwachen durchgereicht, hier einsortiert.
   window.addEventListener("aregolandnative:call-native-diag", (e) => {
     const detail = (e as CustomEvent<{ entries?: unknown }>).detail;
     ingestNativeCallDiag(detail?.entries);
-  });
+  }, opts);
   document.addEventListener("visibilitychange", () => {
     logCallDiag("app:visibility", document.visibilityState);
-  });
+  }, opts);
 }

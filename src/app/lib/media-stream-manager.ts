@@ -36,9 +36,19 @@ const AUDIO_CONSTRAINTS: MediaTrackConstraints = {
   autoGainControl: false,
 };
 
+/** 2943 — acquire() was overtaken by cleanup(); the late stream is already stopped. */
+export class MediaAcquireCancelledError extends Error {
+  constructor() {
+    super('media acquire cancelled');
+    this.name = 'MediaAcquireCancelledError';
+  }
+}
+
 export class MediaStreamManager {
   private stream: MediaStream | null = null;
   private currentFacingMode: 'user' | 'environment' = 'user';
+  // 2943 — bumped by every cleanup(); lets a pending acquire() notice it was cancelled.
+  private gen = 0;
 
   // ── Stream anfordern ──────────────────────────────────────────────────────
 
@@ -48,37 +58,50 @@ export class MediaStreamManager {
    */
   async acquire(kind: MediaKind): Promise<AcquireResult> {
     this.cleanup();
+    // 2943 — cleanup() bumps the generation. A cleanup() that runs while
+    // getUserMedia is still pending (hangup during the permission prompt) must
+    // win: the late stream is stopped instead of being kept (mic/camera on).
+    const myGen = this.gen;
 
     let cameraUnavailable = false;
+    let stream: MediaStream;
 
     if (kind === 'video') {
       try {
         console.log('[MediaStreamManager] getUserMedia — audio + video');
-        this.stream = await navigator.mediaDevices.getUserMedia({
+        stream = await navigator.mediaDevices.getUserMedia({
           audio: AUDIO_CONSTRAINTS,
           video: { facingMode: this.currentFacingMode },
         });
         // 571 sensors-Sonde: Kamera + Mikrofon an (Anruf). Nur die Tatsache.
         logDiag('sensors', 'camera + mic on (call)', `facing=${this.currentFacingMode}`);
       } catch (videoErr) {
+        if (this.gen !== myGen) throw new MediaAcquireCancelledError();
         console.warn('[MediaStreamManager] Kamera nicht verfügbar, Fallback auf Audio:', videoErr);
         logCallDiag('Kamera nicht verfügbar — Fallback auf nur Ton', String(videoErr));
-        this.stream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS });
+        stream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS });
         cameraUnavailable = true;
         logDiag('sensors', 'mic on (call, no camera)');
       }
     } else {
       console.log('[MediaStreamManager] getUserMedia — audio only');
-      this.stream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS });
       logDiag('sensors', 'mic on (call)');
     }
 
+    if (this.gen !== myGen) {
+      stream.getTracks().forEach((t) => t.stop());
+      logDiag('sensors', 'camera/mic off (call, cancelled during acquire)');
+      throw new MediaAcquireCancelledError();
+    }
+    this.stream = stream;
+
     console.log(
       '[MediaStreamManager] Stream erhalten — Tracks:',
-      this.stream.getTracks().map((t) => `${t.kind}:${t.label}`).join(', '),
+      stream.getTracks().map((t) => `${t.kind}:${t.label}`).join(', '),
     );
 
-    return { stream: this.stream, cameraUnavailable };
+    return { stream, cameraUnavailable };
   }
 
   /**
@@ -172,11 +195,6 @@ export class MediaStreamManager {
     return this.stream;
   }
 
-  /** Gibt true zurück wenn ein aktiver Stream existiert. */
-  hasStream(): boolean {
-    return this.stream !== null && this.stream.getTracks().some((t) => t.readyState === 'live');
-  }
-
   /** Gibt alle aktuellen Tracks zurück. */
   getTracks(): MediaStreamTrack[] {
     return this.stream?.getTracks() ?? [];
@@ -186,6 +204,7 @@ export class MediaStreamManager {
 
   /** Alle Tracks stoppen und Stream freigeben. */
   cleanup(): void {
+    this.gen++;
     if (!this.stream) return;
     const kinds = this.stream.getTracks().map((t) => t.kind);
     this.stream.getTracks().forEach((t) => {

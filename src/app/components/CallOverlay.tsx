@@ -423,6 +423,17 @@ export default function CallOverlay({
     if (video) { video.enabled = !video.enabled; setIsCameraOff(!video.enabled); }
   }, [localStream]);
 
+  // 2943 — mute/camera-off is the user's intent, not a property of one stream.
+  // The local stream can be swapped mid-call (multi-device fan-out: promote()
+  // hands the UI the winner's cloned tracks, which are still enabled). Re-apply
+  // the intent to every new stream so the UI never shows "muted" while the mic
+  // is actually live.
+  useEffect(() => {
+    if (!localStream) return;
+    localStream.getAudioTracks().forEach((t) => { t.enabled = !isMuted; });
+    localStream.getVideoTracks().forEach((t) => { t.enabled = !isCameraOff; });
+  }, [localStream, isMuted, isCameraOff]);
+
   const handleRecordToggle = useCallback(() => {
     if (!recordingActions) return;
     if (recording?.isRecording) {

@@ -160,6 +160,9 @@ export class CallManager {
   // RING_ACCEPT_MAX_TOTAL_MS nach dem ersten Signal — gefälschte/wiederholte
   // Signale können das Klingeln also nicht endlos strecken.
   private remoteAcceptedAt: number | null = null;
+  // 2943 — setup generation. Bumped by cleanup() and the glare takeover;
+  // startCall/acceptCall capture it and stop after any await once it moved.
+  private gen = 0;
   private stateChangeCb: StateChangeCb | null = null;
   private streamsChangeCb: StreamsChangeCb | null = null;
   private errorCb: ErrorCb | null = null;
@@ -255,6 +258,11 @@ export class CallManager {
     this.cameraUnavailable = false;
     logCallDiag('startCall (Anrufer)', `type=${type}`);
     this.setState('ringing');
+    // 2943 — setup token: hangup/reject/timeout (cleanup) or a glare takeover
+    // while an await below is pending makes this run stale; it must then stop
+    // without creating a PC or sending an offer.
+    const myGen = this.gen;
+    const cancelled = () => this.gen !== myGen;
 
     try {
       // 568 — Echo-Pre-Arm: native Ton-Route VOR getUserMedia in den Telefonat-Modus
@@ -274,10 +282,19 @@ export class CallManager {
         ({ stream, cameraUnavailable } = await this.media.acquire(type));
         logCallDiag('getUserMedia erhalten (Anrufer)', `tracks=${stream.getTracks().map((t) => t.kind).join('+') || 'keine'} camUnavail=${cameraUnavailable}`);
       }
+      if (cancelled()) {
+        logCallDiag('startCall abgebrochen', 'aufgelegt während getUserMedia');
+        return;
+      }
       this.cameraUnavailable = cameraUnavailable;
 
       // 2. RTCPeerConnection erstellen (separater PC fuer Media)
       const iceServers = await buildIceServers();
+      // cleanup() already stopped the adopted/acquired stream; nothing else to release.
+      if (cancelled()) {
+        logCallDiag('startCall abgebrochen', 'aufgelegt während TURN-Abruf');
+        return;
+      }
       const pc = new RTCPeerConnection({ iceServers });
       this.pc = pc;
       this.setupPcCallbacks(pc);
@@ -291,6 +308,11 @@ export class CallManager {
       // 4. SDP Offer erstellen und senden
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
+      // cleanup() closed this pc; never enqueue an offer for a dead call.
+      if (cancelled()) {
+        logCallDiag('startCall abgebrochen', 'aufgelegt während Offer-Erstellung');
+        return;
+      }
       console.log('[CallManager] Offer erstellt — SDP:', offer.sdp?.length, 'chars');
       logCallDiag('Offer erstellt+gesendet', `sdp=${offer.sdp?.length}B`);
       // 538af — Offer als feste Referenz halten und periodisch wiederholen (s.u.),
@@ -306,6 +328,12 @@ export class CallManager {
 
       this.emitStreams();
     } catch (err) {
+      // 2943 — a cancelled run (incl. MediaAcquireCancelledError) is not an error:
+      // the call was already torn down; no "could not start" and no second cleanup.
+      if (cancelled()) {
+        logCallDiag('startCall abgebrochen', String(err));
+        return;
+      }
       console.error('[CallManager] startCall FEHLER:', err);
       logCallDiag('FEHLER startCall', String(err));
       this.errorCb?.(err, 'start');
@@ -410,6 +438,7 @@ export class CallManager {
       this.ringConfirm.reset(); // our own attempt is gone — nothing left to confirm
       this.ringingIce = [];
       this.clearOutgoing();
+      this.gen++; // 2943 — our own startCall may still be awaiting; make it stale
       this.media.cleanup();
       this.pc?.close();
       this.pc = null;
@@ -527,6 +556,11 @@ export class CallManager {
     logCallDiag('acceptCall (Annehmen → verbinden)', `type=${this.type}`);
     this.setState('connecting');
     this.cameraUnavailable = false;
+    // 2943 — the caller can hang up while getUserMedia is pending; cleanup() then
+    // nulls the PC. Hold this call's PC and token; stop quietly if overtaken.
+    const pc = this.pc;
+    const myGen = this.gen;
+    const cancelled = () => this.gen !== myGen;
 
     try {
       // 568 — Echo-Pre-Arm (Angerufener): native Ton-Route VOR getUserMedia in den
@@ -538,18 +572,26 @@ export class CallManager {
       // 1. Media anfordern
       logCallDiag('getUserMedia anfordern (Angerufener)');
       const { stream, cameraUnavailable } = await this.media.acquire(this.type);
+      if (cancelled()) {
+        logCallDiag('acceptCall abgebrochen', 'aufgelegt während getUserMedia');
+        return;
+      }
       this.cameraUnavailable = cameraUnavailable;
       logCallDiag('getUserMedia erhalten (Angerufener)', `tracks=${stream.getTracks().map((t) => t.kind).join('+') || 'keine'} camUnavail=${cameraUnavailable}`);
 
       // 2. Lokale Tracks dem PC hinzufuegen
       stream.getTracks().forEach((t) => {
-        this.pc!.addTrack(t, stream);
+        pc.addTrack(t, stream);
         console.log('[CallManager] addTrack (Callee):', t.kind, t.label);
       });
 
       // 3. SDP Answer erstellen und senden
-      const answer = await this.pc.createAnswer();
-      await this.pc.setLocalDescription(answer);
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      if (cancelled()) {
+        logCallDiag('acceptCall abgebrochen', 'aufgelegt während Answer-Erstellung');
+        return;
+      }
       console.log('[CallManager] Answer erstellt — SDP:', answer.sdp?.length, 'chars');
       logCallDiag('Answer erstellt+gesendet', `sdp=${answer.sdp?.length}B`);
       this.enqueueSignal({ _t: 'call', action: 'answer', callType: this.type, sdp: answer.sdp });
@@ -561,6 +603,11 @@ export class CallManager {
       this.startConnectTimeout();
       this.emitStreams();
     } catch (err) {
+      // 2943 — overtaken by hangup/cleanup: not an accept failure.
+      if (cancelled()) {
+        logCallDiag('acceptCall abgebrochen', String(err));
+        return;
+      }
       console.error('[CallManager] acceptCall FEHLER:', err);
       logCallDiag('FEHLER acceptCall (Mikro/Media?)', String(err));
       this.errorCb?.(err, 'accept');
@@ -996,6 +1043,7 @@ export class CallManager {
 
   /** Alles aufraeumen: Tracks stoppen, PC schliessen, State → ended → idle. */
   private cleanup(): void {
+    this.gen++; // 2943 — every pending startCall/acceptCall run is stale from here
     this.clearRingTimeout();
     this.clearConnectTimeout();
     this.clearReconnect();

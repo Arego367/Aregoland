@@ -77,6 +77,8 @@ export class CallOrchestrator {
   private lastState: CallState = "idle";
   /** Does any target device confirm it rings (call-ring-confirm.ts)? */
   private lastPeerRinging = false;
+  /** 2943 — bumped by startCall, hangup and destroy; a stale startCall stops after its await. */
+  private startGen = 0;
 
   constructor(private readonly opts: CallOrchestratorOptions) {}
 
@@ -122,6 +124,9 @@ export class CallOrchestrator {
       return;
     }
     this.type = type;
+    // 2943 — hangup()/destroy() during the shared getUserMedia below must cancel
+    // the whole fan-out (managers are still idle then, so their own hangup is a no-op).
+    const myGen = ++this.startGen;
 
     // 1661 (Schritt B): die Ziel-Menge kommt aus der Zeile `call`
     // (`anchor-fanout` → dieselbe Empfänger-Tür wie bisher), nicht mehr aus
@@ -169,6 +174,18 @@ export class CallOrchestrator {
         shared = null;
       }
     }
+    if (this.startGen !== myGen) {
+      // Cancelled while the permission prompt / device was pending: release the
+      // shared mic/camera and send nothing (card 4.56: mic off after hangup).
+      shared?.stream.getTracks().forEach((t) => t.stop());
+      nativeSetCallAudioMode(false, false);
+      for (const t of targets) {
+        const m = this.managers.get(t.roomId);
+        if (m) { this.detachAndDestroy(m); this.managers.delete(t.roomId); }
+      }
+      this.recompute();
+      return;
+    }
     const mediaFor = (index: number): { stream: MediaStream; cameraUnavailable: boolean } | undefined => {
       if (!shared) return undefined;
       if (index === 0) return shared;
@@ -182,7 +199,12 @@ export class CallOrchestrator {
     await Promise.all(
       targets.map(async (t, i) => {
         const m = this.managers.get(t.roomId);
-        if (!m) return;
+        if (!m) {
+          // 2943 — target already gone: the original shared stream (index 0) has
+          // no owner then; stop it rather than leaving the mic open.
+          if (i === 0) shared?.stream.getTracks().forEach((tr) => tr.stop());
+          return;
+        }
         try {
           await m.startCall(type, (signal) => this.opts.sendForRoom(t.roomId, signal), mediaFor(i));
         } catch (err) {
@@ -200,7 +222,7 @@ export class CallOrchestrator {
    * für die Room noch kein Manager (eingehender Anruf), wird er bei einem Offer/ICE
    * lazy erzeugt — so klingelt jedes meiner Geräte über seinen eigenen Offer.
    */
-  async handleSignal(roomId: string, signal: CallSignal, _send?: SendSignalFn): Promise<void> {
+  async handleSignal(roomId: string, signal: CallSignal): Promise<void> {
     let m = this.managers.get(roomId);
     if (!m) {
       // 'ringing' only answers our own outgoing attempt — never opens a call here.
@@ -224,6 +246,7 @@ export class CallOrchestrator {
   }
 
   hangup(): void {
+    this.startGen++; // 2943 — cancels a fan-out still waiting for the shared mic
     // Alle Ziele auflegen (deckt sowohl den noch klingelnden Fan-out als auch den
     // bereits verbundenen Gewinner ab).
     for (const m of this.managers.values()) m.hangup();
@@ -255,6 +278,7 @@ export class CallOrchestrator {
   async switchCamera(): Promise<void> { await this.primary()?.switchCamera(); }
 
   destroy(): void {
+    this.startGen++; // 2943
     for (const m of this.managers.values()) this.detachAndDestroy(m);
     this.managers.clear();
     this.primaryRoom = null;
