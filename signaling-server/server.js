@@ -3297,9 +3297,13 @@ async function initDb() {
   // `FOUNDER_TRANSFER_COLS`: der künftige Gründer liest
   // seinen Antrag über denselben Leser und bekommt Kontakt und Begründung nie.
   // Nur die Liste des Prüfers holt sie ab.
-  for (const spalte of ['empfaenger_name', 'institution', 'email', 'begruendung']) {
-    try { db.run(`ALTER TABLE space_founder_transfer_requests ADD COLUMN ${spalte} TEXT DEFAULT NULL`); } catch {}
-  }
+  // 2941ch: written out, not looped over a template literal — the export
+  // check's DDL reader (tests/export-scope-signal.mjs) sees only literal
+  // statements, and read the four as classified-but-nonexistent.
+  try { db.run(`ALTER TABLE space_founder_transfer_requests ADD COLUMN empfaenger_name TEXT DEFAULT NULL`); } catch {}
+  try { db.run(`ALTER TABLE space_founder_transfer_requests ADD COLUMN institution TEXT DEFAULT NULL`); } catch {}
+  try { db.run(`ALTER TABLE space_founder_transfer_requests ADD COLUMN email TEXT DEFAULT NULL`); } catch {}
+  try { db.run(`ALTER TABLE space_founder_transfer_requests ADD COLUMN begruendung TEXT DEFAULT NULL`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_sftr_space ON space_founder_transfer_requests(space_id)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_sftr_gruender ON space_founder_transfer_requests(gruender_id)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_sftr_neuer ON space_founder_transfer_requests(neuer_gruender_id)`); } catch {}
