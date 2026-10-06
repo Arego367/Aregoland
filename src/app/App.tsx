@@ -233,7 +233,7 @@ import { defaultRejectTemplate } from "@/app/lib/reject-templates";
 import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId, resolveSenderDisplayName, resolveShareableSenderName, ownShareableName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import {
   setActiveHouseCall, callPeerName, forgetCallPeerNames, registerCallKeySender,
-  registerHouseCallGuestInviter, subscribeHouseCallRoster, type GuestInvite,
+  registerHouseCallGuestInviter, subscribeHouseCallRoster, noteHouseCallLinePeers, type GuestInvite,
 } from "@/app/lib/house-call-guest";
 import { onNotificationTarget, dropNotificationTap } from "@/app/lib/notification-target";
 import { notificationStartState, resolveTargetChat, messageFallbackScreen } from "@/app/lib/notification-start";
@@ -2490,6 +2490,8 @@ export default function App() {
       onParticipantsChange: (parts) => {
         setGroupCallParticipants(parts);
         for (const part of parts) groupCallJoinedRef.current.add(part.deviceId);
+        // 2956an: a guest meets the members only over the call's key line.
+        if (groupCallAsHouseGuestRef.current) noteHouseCallLinePeers(parts.map((p) => p.deviceId));
         // Nimmt ein Gerät einer Person an, verstummen die nativen Klingel-
         // Benachrichtigungen ihrer ANDEREN Geräte (analog 1:1-Fan-out; das
         // In-App-Banner der Geschwister stoppt schon über call_handled).

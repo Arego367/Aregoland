@@ -192,6 +192,7 @@ import { isMyChild } from "@/app/lib/guardian-children";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
 import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
 import { loadUnknownPolicy, shouldDropIncomingFrom } from "@/app/lib/menschen-unknown";
+import { isHouseCallLinePeer } from "@/app/lib/house-call-guest";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
 // 1825d: jedes Nachsenden einer Sorte mit Zeile geht durch die Nachsende-Tür —
 // nur dort gibt es den markierten Raum, und sie meldet an die Diagnose.
@@ -4655,6 +4656,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             }
             return;
           }
+          // 2956an: nor is the key line of a house call between a guest and the
+          // members — it opens for the call, not to reach me.
+          if (isHouseCallLinePeer(info.deviceId)) return;
           if (
             routeStrangerForChildLock({
               senderId: info.deviceId,

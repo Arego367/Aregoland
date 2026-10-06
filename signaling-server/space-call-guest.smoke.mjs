@@ -17,6 +17,10 @@
 //     sibling's seat falls away.
 //  6. A guest who hangs up cannot walk back in.
 //  7. The last member leaves → the call ends for the guests (`space_call_ended`).
+//  8. A kick hands the moderator on to a member, never to a guest (2956q).
+//  9. A kick that leaves only guests ends the call (2956q).
+// In 7 and 9 the house's node hears the call end LAST: its final call frame
+// has participantCount 0, not the leave/kick frame with the guests (2956ak).
 //
 // Run: `node signaling-server/space-call-guest.smoke.mjs`.
 
@@ -99,6 +103,46 @@ async function publishAcl(spaceId, founder, acls, version) {
       acls, signature, gruender_public_key_jwk: founder.publicKeyJwk,
     }),
   });
+}
+
+/** A house-wide node of the house, paired by its founder; `log` gets every frame it hears. */
+async function houseNode(spaceId, founder) {
+  const identity = await generateIdentity();
+  const token = Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
+  const ats = Date.now();
+  let res = await fetch(`${BASE}/space-node/announce`, {
+    method: 'POST', headers: JSON_H,
+    body: JSON.stringify({ token, public_key: identity.publicKeyJwk, label: 'n', signature: await signCanonical(identity.privateKey, `announce|${token}|${ats}`), timestamp: ats }),
+  });
+  assertEq(res.status, 200, 'announce');
+  const cts = Date.now();
+  res = await fetch(`${BASE}/space-node/claim`, {
+    method: 'POST', headers: { ...JSON_H, 'x-aregoland-id': founder.deviceId },
+    body: JSON.stringify({
+      token, space_id: spaceId, scoped_rooms: [], label: 'n', claimed_by: founder.deviceId,
+      signature: await signCanonical(founder.privateKey, `claim|${token}|${spaceId}|${founder.deviceId}|${cts}`), timestamp: cts,
+    }),
+  });
+  assertEq(res.status, 200, 'claim');
+  const { node } = await res.json();
+  const ws = new WebSocket(WS_URL);
+  const log = [];
+  ws.on('message', (raw) => { try { log.push(JSON.parse(raw.toString())); } catch {} });
+  ws.on('error', () => {});
+  await new Promise((r) => ws.once('open', r));
+  const ts = Date.now();
+  ws.send(JSON.stringify({ type: 'node_auth', node_id: node.id, timestamp: ts, signature: await signCanonical(identity.privateKey, `node-auth|${node.id}|${ts}`) }));
+  await sleep(300);
+  assertTrue(log.some((m) => m.type === 'node_auth_ok'), 'node_auth_ok');
+  return { ws, log };
+}
+
+/** The node's call frames since `from`: the last one must say the call is over. */
+function nodeHeardEnd(node, from, label) {
+  const frames = node.log.slice(from).filter((m) => m.type === 'space_call_participant_left');
+  assertTrue(frames.length > 0, `${label}: node heard no leave`);
+  const last = frames[frames.length - 1];
+  assertEq(last.participantCount, 0, `${label}: last frame at the node`);
 }
 
 /**
@@ -185,6 +229,12 @@ async function run() {
       assertEq(res.status, 200, 'anchor');
       const acl = await publishAcl(spaceId, founder, [{ channel_id: '__call__', reader_ids: [founder.deviceId, member.deviceId] }], 1);
       assertEq(acl.status, 200, 'acl');
+    });
+
+    let node;
+    await check('setup: a house-wide node listens', async () => {
+      node = await houseNode(spaceId, founder);
+      sockets.push(node.ws);
     });
 
     const m = openCall(spaceId, member);
@@ -280,9 +330,11 @@ async function run() {
       sockets.push(g2.ws);
       await sleep(800);
       assertTrue(g2.has('space_call_joined'), 'guest back in on a new seat');
+      const from = node.log.length;
       m.send({ type: 'space_call_leave', spaceId });
       await sleep(400);
       assertTrue(g2.has('space_call_ended'), 'space_call_ended expected at the guest');
+      nodeHeardEnd(node, from, 'leave');
       const late = openCall(spaceId, guest);
       await sleep(700);
       late.close();
@@ -316,9 +368,12 @@ async function run() {
     });
 
     await check('9: a kick that leaves only the guest ends the call for him', async () => {
+      const from = node.log.length;
       f2.send({ type: 'space_call_kick', spaceId, targetId: founder.deviceId });
       await sleep(400);
       assertTrue(g3.has('space_call_ended'), 'space_call_ended expected at the guest');
+      nodeHeardEnd(node, from, 'kick');
+      assertTrue(node.log.slice(from).some((m) => m.type === 'space_call_kicked'), 'kicked frame reaches the node');
       const late = openCall(spaceId, guest);
       await sleep(700);
       late.close();

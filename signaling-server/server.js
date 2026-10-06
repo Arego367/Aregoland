@@ -6585,8 +6585,14 @@ function nextCallModerator(call) {
  * house is not in its own call any more. When the last non-guest is gone the
  * call ends for the guests too (`space_call_ended`) and its seats die with it.
  * Returns true when the call was ended here.
+ *
+ * `firstToInfra` — the frames of the leave/kick that brought this about
+ * (2956ak). They go to the nodes BEFORE the guests' leaves: sent after, they
+ * would tell the node's call roster (6.73) the call still runs with the
+ * guests in it, after the count-0 frame had ended it. The caller sends them
+ * only when this returns false.
  */
-function endCallWithoutMembers(spaceId, call, sourceWs) {
+function endCallWithoutMembers(spaceId, call, sourceWs, firstToInfra = []) {
   if (call.participants.size === 0) return false;
   for (const id of call.participants.keys()) {
     if (!callGuestSeated(call, id)) return false;
@@ -6601,6 +6607,7 @@ function endCallWithoutMembers(spaceId, call, sourceWs) {
     if (callRoom) callRoom.delete(peer);
   }
   if (callRoom && callRoom.size === 0) rooms.delete(`space-call:${spaceId}`);
+  for (const frame of firstToInfra) fanOutSpaceCallToInfra(spaceId, frame, sourceWs);
   // The node's call roster (6.73) knows leaves, not a new frame kind — it
   // hears each guest leave, the last one with count 0 = call over.
   guests.forEach(([id], i) => {
@@ -33527,10 +33534,13 @@ wss.on('connection', (ws, req) => {
         guestIds: callGuestIds(call),
         mode: 'mesh',
       });
+      let endedForGuests = false;
       if (call.participants.size === 0) {
         spaceCalls.delete(spaceId);
-      } else if (endCallWithoutMembers(spaceId, call, ws)) {
-        // 2956: only guests were left — the call ended for them.
+      } else if (endCallWithoutMembers(spaceId, call, ws, [leaveMsg])) {
+        // 2956: only guests were left — the call ended for them (the leave
+        // went to the nodes first, 2956ak).
+        endedForGuests = true;
       } else {
         for (const [, peer] of call.participants) {
           if (peer.readyState === 1) peer.send(leaveMsg);
@@ -33538,7 +33548,7 @@ wss.on('connection', (ws, req) => {
       }
       // Aufgabe 25: Knoten-Fan-Out (auch bei letztem Leave — Knoten merkt
       // sich „Call beendet" für die Replay-Logik).
-      fanOutSpaceCallToInfra(spaceId, leaveMsg, ws);
+      if (!endedForGuests) fanOutSpaceCallToInfra(spaceId, leaveMsg, ws);
 
       // Auch aus Room-System entfernen. Die Skalar-`roomId` ist für einen
       // space-call-Client verlässlich (space-call nutzt eigene typed messages,
@@ -33779,20 +33789,22 @@ wss.on('connection', (ws, req) => {
         mode: 'mesh',
         reason: 'kicked',
       });
+      // Aufgabe 25: Knoten-Fan-Out für den Kick — sowohl der „kicked"-Frame
+      // für den Replay-Puffer als auch der participant_left-Broadcast. When
+      // the kick ends the call for the guests, both go out first, inside
+      // endCallWithoutMembers (2956ak).
+      const kickToInfra = [kickedPayload, kickMsg];
       if (call.participants.size === 0) {
         spaceCalls.delete(spaceId);
-      } else if (endCallWithoutMembers(spaceId, call, ws)) {
+        for (const frame of kickToInfra) fanOutSpaceCallToInfra(spaceId, frame, ws);
+      } else if (endCallWithoutMembers(spaceId, call, ws, kickToInfra)) {
         // 2956q: the kick left only guests — the call ended for them.
       } else {
         for (const [, peer] of call.participants) {
           if (peer.readyState === 1) peer.send(kickMsg);
         }
+        for (const frame of kickToInfra) fanOutSpaceCallToInfra(spaceId, frame, ws);
       }
-
-      // Aufgabe 25: Knoten-Fan-Out für den Kick — sowohl der „kicked"-Frame
-      // für den Replay-Puffer als auch der participant_left-Broadcast.
-      fanOutSpaceCallToInfra(spaceId, kickedPayload, ws);
-      fanOutSpaceCallToInfra(spaceId, kickMsg, ws);
 
       // Aufgabe 529g: Im SFU-Modus reicht das kooperative Signaling nicht — ein
       // manipulierter Client könnte mit gültigem Token im LiveKit-Room
@@ -34237,14 +34249,16 @@ wss.on('connection', (ws, req) => {
           });
           if (call.participants.size === 0) {
             spaceCalls.delete(spaceId);
-          } else if (endCallWithoutMembers(spaceId, call, ws)) {
-            // 2956: only guests were left — the call ended for them.
+            fanOutSpaceCallToInfra(spaceId, leaveMsg, ws);
+          } else if (endCallWithoutMembers(spaceId, call, ws, [leaveMsg])) {
+            // 2956: only guests were left — the call ended for them (the leave
+            // went to the nodes first, 2956ak).
           } else {
             for (const [, peer] of call.participants) {
               if (peer.readyState === 1) peer.send(leaveMsg);
             }
+            fanOutSpaceCallToInfra(spaceId, leaveMsg, ws);
           }
-          fanOutSpaceCallToInfra(spaceId, leaveMsg, ws);
         }
       }
     }

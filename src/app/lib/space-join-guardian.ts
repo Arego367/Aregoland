@@ -18,7 +18,7 @@
  * hinein. Bei Umbenennung von `SPACES_KEY` muss diese Stelle mitziehen.
  */
 
-import { loadFskLevel, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
+import { loadFskLevel, isChildAccount, isAccountUnverified, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 import { getVerwalter, hasConfirmedVerwalter } from "@/app/auth/identity";
 import { placeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
 
@@ -55,6 +55,21 @@ export function spaceJoinGate(): SpaceJoinGate {
  */
 export function spaceJoinGateAboveLevel(): SpaceJoinGate {
   return getVerwalter().length > 0 && hasConfirmedVerwalter() ? "guardian" : "blocked";
+}
+
+/**
+ * 2956aq (CEO on 2956ap, after Aras 1714) — the age wall at the HOUSE JOIN.
+ * The hard wall (`isAccountUnverified`, 441i) holds an account at level 0; but
+ * a child at 0 WITH a confirmed guardian has gone through its verification
+ * door — the guardian link — and every join of it goes to that guardian anyway
+ * (`spaceJoinGateAboveLevel` → „guardian", 6.91). So it is past the wall here,
+ * as onboarding promises („Haus, sobald ein Verwalter verknüpft ist"). An
+ * unlinked 0 stays walled. Only the house join: everything else a 0 keeps shut
+ * still asks `isAccountUnverified` itself.
+ */
+export function houseJoinWalled(): boolean {
+  if (!isAccountUnverified()) return false;
+  return !(isChildAccount() && spaceJoinGateAboveLevel() === "guardian");
 }
 
 /**

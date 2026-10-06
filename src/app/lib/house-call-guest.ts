@@ -49,6 +49,7 @@ export function setActiveHouseCall(call: { spaceId: string; guestIds: string[]; 
   }
   if (active && active.spaceId !== call.spaceId) callPeerNames.clear();
   active = { spaceId: call.spaceId, guestIds: new Set(call.guestIds), asGuest: call.asGuest };
+  if (!call.asGuest) noteHouseCallLinePeers(call.guestIds);
   flushParkedKeys();
 }
 
@@ -96,6 +97,27 @@ function flushParkedKeys(): void {
 
 export function isActiveHouseCallGuest(deviceId: string): boolean {
   return !!active && active.guestIds.has(deviceId);
+}
+
+// ── Peers of the guest line, for the people list (2956an) ───────────────────
+
+/**
+ * Devices this one meets over a 1:1 line only because of a house call: on a
+ * member's device its guests, on the guest's device everyone in the call. The
+ * line's id handshake must not make them a stranger row in „Menschen" — that
+ * would leave the guest a lasting entry, with name, for every member he heard
+ * (0.1.93: nothing of the house comes to his device), and the members one for
+ * him. A real message still makes the row (onMessage). Memory only and for
+ * the whole session: the line can shake hands again after the call ended.
+ */
+const houseCallLinePeers = new Set<string>();
+
+export function noteHouseCallLinePeers(deviceIds: Iterable<string>): void {
+  for (const id of deviceIds) if (id) houseCallLinePeers.add(id);
+}
+
+export function isHouseCallLinePeer(deviceId: string): boolean {
+  return houseCallLinePeers.has(deviceId);
 }
 
 // ── Names that travel with the key ──────────────────────────────────────────

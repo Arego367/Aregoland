@@ -26,7 +26,7 @@ import { LANGUAGES } from "@/app/lib/languages";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
 import { getActiveAbsences } from "@/app/lib/member-absence";
-import { isAccountUnverified, areChildRoomLikesBlocked, areChildCallsBlocked, isChildSpaceSearchOff } from "@/app/lib/child-lock";
+import { areChildRoomLikesBlocked, areChildCallsBlocked, isChildSpaceSearchOff } from "@/app/lib/child-lock";
 // 1129a/b: Die Zwölfer-Grenze beim Beitreten. Der Riegel steht am Server
 // (`spaceJoinGuardianDenial`); hier läuft nur die Oberfläche davor.
 import {
@@ -42,6 +42,7 @@ import {
   spaceJoinGateAboveLevel,
   isSpaceSearchHidden,
   SPACE_JOIN_WISH_EVENT,
+  houseJoinWalled,
   type SpaceJoinWish,
 } from "@/app/lib/space-join-guardian";
 import { requestSpaceJoinApproval, guardianAskReasonKey } from "@/app/lib/parent-inbox";
@@ -3964,8 +3965,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!code.trim()) return false;
     // Harte Mauer (441i): ein unbestätigtes Konto tritt keinem Haus bei. Meldung
     // setzen und als „erledigt" (true) zurückgeben, damit der Aufrufer nicht die
-    // generische „Code ungültig"-Meldung drüberschreibt.
-    if (isAccountUnverified()) {
+    // generische „Code ungültig"-Meldung drüberschreibt. 2956aq: ein Kind auf 0
+    // MIT bestätigtem Verwalter ist an dieser Mauer vorbei (houseJoinWalled).
+    if (houseJoinWalled()) {
       setInviteScanError(t('verifyWall.socialBlocked'));
       return true;
     }
@@ -10682,7 +10684,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     }]
                   : []),
                 // 1097: In einem toten Haus entsteht kein Raum mehr.
-                ...(activeTab === "overview" && !spaceDead
+                // 2956am: nor with the „Räume" feature off — its content is hidden.
+                ...(activeTab === "overview" && !spaceDead && (selectedSpace.features ?? ALL_FEATURES_ON).rooms
                   ? [{
                       id: "createRoom",
                       label: t('spaces.createRoomInHouse'),
@@ -12511,7 +12514,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         ))}
                       </div>
                     )}
-                    {canManage && (
+                    {canManage && (selectedSpace.features ?? ALL_FEATURES_ON).rooms && (
                       <AddEntryButton
                         className="mt-2"
                         label={t('spaces.createRoomInParent', { parent: openRoom.name })}
@@ -12664,7 +12667,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       // 187j: selectedSpace.members → auch Rollen-Sicht (visibleRoles) zählt.
                       canAccessRoom(allRooms, sr, myDeviceId, selectedSpace.members)
                     );
-                    const showSection = visibleRootRooms.length > 0 || canManage;
+                    // 2956am: the „Räume" feature off hides the rooms and their „+".
+                    const showSection = (selectedSpace.features ?? ALL_FEATURES_ON).rooms
+                      && (visibleRootRooms.length > 0 || canManage);
                     return showSection && (
                       <div className="mt-4 space-y-2">
                         <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider flex items-center gap-1.5 px-1">

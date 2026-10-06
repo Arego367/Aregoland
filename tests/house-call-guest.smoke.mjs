@@ -8,6 +8,7 @@
 import {
   setActiveHouseCall, mayFileHouseCallKey, fileOrParkHouseCallKey,
   rememberCallPeerName, callPeerName, houseCallChannelId,
+  noteHouseCallLinePeers, isHouseCallLinePeer,
 } from '../src/app/lib/house-call-guest.ts';
 
 let fails = 0;
@@ -50,6 +51,13 @@ ok(callPeerName('member-b') === 'Berta', 'the sent name is kept for the call');
 setActiveHouseCall(null);
 ok(callPeerName('member-b') === undefined, 'names end with the call');
 ok(!mayFileHouseCallKey(CH, 'member-b'), 'after the call nothing is filed');
+
+// 2956an: who is met only over the call's key line stays out of „Menschen".
+ok(isHouseCallLinePeer('guest') && isHouseCallLinePeer('late-guest'), 'member: the guests are line peers');
+ok(!isHouseCallLinePeer('member-b'), 'member: a fellow member is not (he is in the house)');
+noteHouseCallLinePeers(['member-b', 'member-c']);
+ok(isHouseCallLinePeer('member-c'), 'guest: the call\'s participants are line peers');
+ok(isHouseCallLinePeer('guest'), 'line peers outlast the call (the line may shake hands again)');
 
 if (fails) { console.log(`\n${fails} failed`); process.exit(1); }
 console.log('\nAlle Pruefungen gruen');

@@ -18,6 +18,8 @@
 //       frame, as before
 //   K4  the sending side builds its id payload from the stored identity and
 //       refreshes it on `aregoland-profile-updated` (BackgroundPiece)
+//   K6  2956an: a peer met only over a house call's key line (guest ⇄
+//       members) is no contact attempt either — no row, no guardian request
 //   K5  2943bx: a co-member of one of my groups is no contact attempt — his
 //       handshake (the group opens our pair room on every start) neither goes
 //       to the guardian bridge nor leaves an „Unbekannt" row or a contact
@@ -64,6 +66,9 @@ const SIBLING = "778899aabbcc";
 const ROOM_SIB = [ME, SIBLING].sort().join(":");
 const groupMembers = new Set([SIBLING]);
 const coMemberHandshakeNames = new Map();
+const CALL_PEER = "ccddeeff0011";
+const ROOM_CALL = [ME, CALL_PEER].sort().join(":");
+const callLinePeers = new Set([CALL_PEER]);
 
 store.set("aregoland_identity", JSON.stringify({ deviceId: ME, displayName: "Prüf-A", publicKeyJwk: {} }));
 
@@ -85,8 +90,9 @@ const scope = {
   routeStrangerForChildLock: (a) => { routed.push(a.senderId); return childScreened; },
   isMemberOfAnyGroup: (id) => groupMembers.has(id),
   coMemberHandshakeNames,
+  isHouseCallLinePeer: (id) => callLinePeers.has(id),
   loadUnknownPolicy: () => "ask",
-  manager: { getRoomIds: () => [ROOM_B, ROOM_S, ROOM_SIB] },
+  manager: { getRoomIds: () => [ROOM_B, ROOM_S, ROOM_SIB, ROOM_CALL] },
   loadPersistedChats: () => chats,
   savePersistedChat: (c) => { chats = [...chats.filter((x) => x.id !== c.id), c]; return true; },
   clockStamp: () => "12:00",
@@ -147,6 +153,16 @@ chats = chats.filter((c) => c.id !== SIBLING);
 childScreened = true;
 onContactDiscovered({ deviceId: SIBLING, displayName: "Prüf-D", publicKeyJwk: {} });
 ok(!routed.includes(SIBLING), "K5 child under 12: no „will … per Nachricht erreichen\" request to the guardian");
+childScreened = false;
+
+// ── K6: a house call's key line is no contact attempt (2956an) ──────────────
+onContactDiscovered({ deviceId: CALL_PEER, displayName: "Prüf-B", publicKeyJwk: {} });
+ok(!routed.includes(CALL_PEER), "K6 adult: the call peer is not routed anywhere");
+ok(!chats.some((c) => c.id === CALL_PEER), "K6 … no „Unbekannt\" row from the call's key line");
+ok(!loadContacts().some((c) => c.deviceId === CALL_PEER), "K6 … and not saved as a contact");
+childScreened = true;
+onContactDiscovered({ deviceId: CALL_PEER, displayName: "Prüf-B", publicKeyJwk: {} });
+ok(!routed.includes(CALL_PEER), "K6 child guest: no request to the guardian for the members");
 childScreened = false;
 
 // ── K4: the sender's id payload follows the stored identity ─────────────────
