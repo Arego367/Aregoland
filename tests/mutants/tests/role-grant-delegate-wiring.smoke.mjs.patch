@@ -1,0 +1,11 @@
+diff --git a/src/app/components/SpacesScreen.tsx b/src/app/components/SpacesScreen.tsx
+--- a/src/app/components/SpacesScreen.tsx
++++ b/src/app/components/SpacesScreen.tsx
+@@ -5047,7 +5047,6 @@
+ 
+     // 863: Gründer-signierten Rollen-Nachweis anheften (falls ich der Gründer bin).
+     const membersWithGrant = await attachRoleGrant(selectedSpace, updatedMembers, deviceId);
+-    if (delegateGrantMissing(selectedSpace, updatedMembers, membersWithGrant, deviceId)) return;
+     // 2945: after the await only the delta goes onto the CURRENT stored house.
+     const written = writeMemberRoleDelta(selectedSpace.id, membersWithGrant.find(m => m.deviceId === deviceId), rolePost);
+     if (!written) return;

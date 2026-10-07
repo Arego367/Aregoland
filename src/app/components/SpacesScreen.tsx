@@ -4322,6 +4322,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     after[idx] = { ...after[idx], roleDelegations: merged };
     saveSpaces(after);
     setSpaces(after);
+    // 3005n: the delegate needs his delegation BEFORE he assigns a role — riding
+    // only with the next sync that happens to go, a freshly made admin signed
+    // no grant and his role change reached nobody. Straight to each delegate.
+    for (const d of fresh) {
+      const id = d.delegate_device_id;
+      if (id && id !== identity.deviceId && after[idx].members.some(m => m.deviceId === id)) {
+        void sendSpaceSyncTo(id, after[idx]);
+      }
+    }
   };
 
   // 925: BESTANDS-NACHBEGLAUBIGUNG der Rechte-Matrix (nur Gründer-Gerät). Eine
@@ -4960,6 +4969,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return members.map(m => m.deviceId === deviceId ? { ...m, roleGrant: grant } : m);
   };
 
+  // 3005n: a delegate whose device could not sign the grant (his delegation has
+  // not reached it yet) must not keep the change locally — every other device
+  // keeps the old role, and his screen showed one nobody else has.
+  // `attachRoleGrant` returns the same list when it signed nothing.
+  const delegateGrantMissing = (space: Space, before: SpaceMember[], after: SpaceMember[], deviceId: string) => {
+    if (!identity || identity.deviceId === space.founderId || before !== after) return false;
+    setMemberActionError({ deviceId, text: t('spaces.roleGrantNotYet') });
+    setOrganigramError(t('spaces.roleGrantNotYet'));
+    return true;
+  };
+
   // Die Gründer-Rolle hängt am `founderId`-Anker und wechselt ausschließlich
   // über die Übergabe (863) — weder heraus noch hinein über das Zuweisen-Feld.
   // Das Feld im Mitglieder-Tab blendet den Gründer ohnehin aus; der
@@ -5027,6 +5047,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
     // 863: Gründer-signierten Rollen-Nachweis anheften (falls ich der Gründer bin).
     const membersWithGrant = await attachRoleGrant(selectedSpace, updatedMembers, deviceId);
+    if (delegateGrantMissing(selectedSpace, updatedMembers, membersWithGrant, deviceId)) return;
     // 2945: after the await only the delta goes onto the CURRENT stored house.
     const written = writeMemberRoleDelta(selectedSpace.id, membersWithGrant.find(m => m.deviceId === deviceId), rolePost);
     if (!written) return;
@@ -5117,6 +5138,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const updatedMembers = selectedSpace.members.map(m => m.deviceId === deviceId ? { ...addMemberRole(m, roleId), updatedAt: new Date().toISOString() } : m);
     // 863: Gründer-signierten Rollen-Nachweis anheften (falls ich der Gründer bin).
     const membersWithGrant = await attachRoleGrant(selectedSpace, updatedMembers, deviceId);
+    if (delegateGrantMissing(selectedSpace, updatedMembers, membersWithGrant, deviceId)) return;
     // 2945: after the await only the delta goes onto the CURRENT stored house.
     const written = writeMemberRoleDelta(selectedSpace.id, membersWithGrant.find(m => m.deviceId === deviceId));
     if (!written) return;
@@ -5142,6 +5164,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const updatedMembers = selectedSpace.members.map(m => m.deviceId === deviceId ? { ...removeMemberRole(m, roleId), updatedAt: new Date().toISOString() } : m);
     // 863: Gründer-signierten Rollen-Nachweis anheften (falls ich der Gründer bin).
     const membersWithGrant = await attachRoleGrant(selectedSpace, updatedMembers, deviceId);
+    if (delegateGrantMissing(selectedSpace, updatedMembers, membersWithGrant, deviceId)) return;
     // 2945: after the await only the delta goes onto the CURRENT stored house.
     const written = writeMemberRoleDelta(selectedSpace.id, membersWithGrant.find(m => m.deviceId === deviceId));
     if (!written) return;
