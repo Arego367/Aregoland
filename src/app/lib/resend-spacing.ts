@@ -119,3 +119,18 @@ export function resendNotDue(
   }
   return true;
 }
+
+/**
+ * 2943dl: the line of this pair room closed — forget the door's records of
+ * sends that are still inside the plain throttle. Their bytes went into a
+ * channel that is gone; the receipt they wait for cannot come over it any
+ * more, so holding the next resend back for it only parks the entry until a
+ * reconnect that may never come while both apps stay open. Older records keep
+ * their let-up (2042): those sends had their time to be acknowledged.
+ */
+export function forgetFreshDoorSends(roomId: string, now: number = Date.now()): void {
+  for (const [k, t] of lastSendAt) {
+    if (now - t >= RESEND_THROTTLE_MS) continue;
+    if (k.split("|")[1] === roomId) lastSendAt.delete(k);
+  }
+}

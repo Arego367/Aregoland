@@ -1,0 +1,11 @@
+--- a/src/app/lib/p2p-manager.ts
++++ b/src/app/lib/p2p-manager.ts
+@@ -5955,7 +5955,7 @@
+         // acknowledged in it (1816), so nothing of mine reaches the stranger.
+         // Dropped, every group message to a co-member who is no contact kept
+         // its clock for good: since 2943bv strangers are off by default.
+-        if (dropUnknownNonGroup && !isGroupTraffic(text) && !GROUP_RECEIPT_FRAMES.has(msg.t)) return;
++        if (dropUnknownNonGroup && !isGroupTraffic(text)) return;
+ 
+         // 1477: Der Konto-Beleg eines Zweitgeräts — hier aufgenommen und NICHT
+         // in den zwölf Gruppen-Handlern darunter (**S12**), damit auch der

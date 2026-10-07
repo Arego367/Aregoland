@@ -38,7 +38,7 @@
 
 import { readLocal, writeLocal, dropLocal, localKey, localKeyFamily, type LocalKey, localStorageKeys } from "@/app/lib/local-store";
 import { longestDeadlineMs } from "@/app/lib/delivery-pipeline";
-import { RESEND_SPACING_MAX_MS, resendSpacingMs } from "@/app/lib/resend-spacing";
+import { RESEND_SPACING_MAX_MS, RESEND_THROTTLE_MS, forgetFreshDoorSends, resendSpacingMs } from "@/app/lib/resend-spacing";
 const HIST_PREFIX = 'aregoland_contact_hist_';
 const PEER_SEQ_KEY = localKey("aregoland_contact_peer_seq", {
   stays: "transport",
@@ -338,6 +338,24 @@ export function markPacketSent(key: string): void {
  */
 export function unmarkPacketSent(key: string): void {
   recentSends.delete(key);
+}
+
+/**
+ * 2943dl: the data channel of this pair room closed. A send younger than the
+ * plain throttle went into that channel and nothing can come back over it:
+ * either it arrived, and the ask on the next line clears it (1816), or it was
+ * lost with the line. Both throttles forget it, so the resend right after the
+ * reconnect is not held back as „receipt still on its way". Measured on dev:
+ * a group message sent the moment the receiver reloaded was asked for on the
+ * new line, reported missing there, and then waited unsent until the next
+ * reconnect, because the throttles still counted it as in flight.
+ */
+export function forgetFreshSendsOfClosedLine(roomId: string, now: number = Date.now()): void {
+  const prefix = `${roomId}|`;
+  for (const [k, t] of recentSends) {
+    if (k.startsWith(prefix) && now - t < RESEND_THROTTLE_MS) recentSends.delete(k);
+  }
+  forgetFreshDoorSends(roomId, now);
 }
 
 // 2042: the spacing between two resends of the same entry stands in

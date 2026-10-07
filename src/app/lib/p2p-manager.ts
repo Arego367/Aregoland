@@ -44,6 +44,7 @@ import type { PeerPresence } from '@/app/lib/delivery-diag';
 import {
   answerHaveItems,
   applyHaveAnswer,
+  forgetFreshSendsOfClosedLine,
   parseHaveItems,
   recordIssuedAcks,
   shouldAnswerHaveRequest,
@@ -802,6 +803,14 @@ const MAX_BUFFERED_CHUNKS = 10_000;
 
 /** 2943 (G MED 1): upper bound for one frame handler before the next frame is taken. */
 const RX_STEP_MAX_MS = 15_000;
+
+/**
+ * 2943dl: the frames that carry the receipt of group traffic (`msg_ack` for a
+ * group message, `pkt_ack` for a group event) and the ask before a resend
+ * (1816). A co-member who is not a contact may send these besides the group
+ * packets themselves (`dropUnknownNonGroup`).
+ */
+const GROUP_RECEIPT_FRAMES: ReadonlySet<unknown> = new Set(['msg_ack', 'pkt_ack', 'delivery_have_request', 'delivery_have']);
 
 /** 2912w: a peer-announced chunk count we are willing to allocate for. */
 function isSaneChunkCount(n: unknown, allowZero = false): n is number {
@@ -5878,6 +5887,9 @@ export class P2PManager {
       logDiag('connection', 'data channel close', `room=${diagShortId(c.roomId)}`); // 564b
       // 2912w: the async close of a replaced channel must not flip the new one.
       if (c.channel !== ch) return;
+      // 2943dl: what went into this channel just now cannot be acknowledged
+      // over it any more — the resend after the reconnect must not wait for it.
+      forgetFreshSendsOfClosedLine(c.roomId);
       // 680: Nur wenn der Kanal aus dem Stand 'connected' wegbricht (nicht bei
       // eigenem teardown — da ist der Status schon 'waiting'/'handshake'), den
       // Wiederaufbau anstoßen; sonst bliebe der Room bei lebendem Signaling
@@ -5936,7 +5948,14 @@ export class P2PManager {
         // 301-Gruppen-Ausnahme: unbekannter Gruppen-Mitglied-Sender bei
         // `unknown_policy === 'block'` → nur seine Gruppen-Pakete durchlassen,
         // alle 1:1-Pakete still verwerfen.
-        if (dropUnknownNonGroup && !isGroupTraffic(text)) return;
+        //
+        // 2943dl: the receipts and the ask of that group traffic come through
+        // too — by the envelope type, the one the dispatch below reads. They
+        // only clear MY queue entries of this room, or answer from what I
+        // acknowledged in it (1816), so nothing of mine reaches the stranger.
+        // Dropped, every group message to a co-member who is no contact kept
+        // its clock for good: since 2943bv strangers are off by default.
+        if (dropUnknownNonGroup && !isGroupTraffic(text) && !GROUP_RECEIPT_FRAMES.has(msg.t)) return;
 
         // 1477: Der Konto-Beleg eines Zweitgeräts — hier aufgenommen und NICHT
         // in den zwölf Gruppen-Handlern darunter (**S12**), damit auch der
