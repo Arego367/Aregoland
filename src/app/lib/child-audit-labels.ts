@@ -35,12 +35,14 @@ export function auditEntryLabelKey(kategorie: string, aktion: string): string | 
   switch (kategorie) {
     // ── Freigaben ────────────────────────────────────────────────────────────
     case "contact_approval": return "settings.childAuditKindContact";
-    case "calendar_sub_approval": return "settings.childAuditKindCalendarSub";
+    case "calendar_sub_approval":
+      // 2944c #20: die Rücknahme ist dieselbe Art, sagt aber das Gegenteil.
+      return aktion === "revoke_calendar_sub" ? "settings.childAuditKindCalendarSubRevoked" : "settings.childAuditKindCalendarSub";
     case "space_join_approval": return "settings.childAuditKindSpaceJoin";
     case "group_join_approval": return "settings.childAuditKindGroupJoin";
     case "group_create_approval": return "settings.childAuditKindGroupCreate";
 
-    // ── Die elf Verwalter-Einstellungen (GUARDIAN_SETTING_CATEGORIES) ────────
+    // ── Die zwölf Verwalter-Einstellungen (GUARDIAN_SETTING_CATEGORIES) ──────
     // Sie laufen alle durch denselben Endpunkt (`/child-settings/update`), der
     // die Kategorie aus dem Auftrag übernimmt — welche es gibt, entscheidet
     // also der Client. Kommt dort eine dazu, muss sie hier mit dazu.
@@ -55,6 +57,7 @@ export function auditEntryLabelKey(kategorie: string, aktion: string): string | 
     case "calls": return "settings.childAuditKindCalls";
     case "allow_links": return "settings.childAuditKindAllowLinks";
     case "space_search": return "settings.childAuditKindSpaceSearch";
+    case "rewards": return "settings.childAuditKindRewards";
 
     // ── Konto-Anker ─────────────────────────────────────────────────────────
     // Der Verwalter hat den Anker seines Kindes geholt

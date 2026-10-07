@@ -45,6 +45,15 @@ export function calendarApprovalSignedData(
 }
 
 /**
+ * 2944c #20: signierter String der Rücknahme einer Kalender-Freigabe
+ * (`child_calendar_sub_revoked`). Eigenes Verb, damit sich eine Freigabe nie als
+ * Rücknahme lesen lässt und umgekehrt; kein Name, die Rücknahme trägt keinen.
+ */
+export function calendarRevokeSignedData(childId: string, spaceId: string, timestamp: string): string {
+  return childId + "revoke_calendar_sub" + spaceId + timestamp;
+}
+
+/**
  * Signierter String einer Haus-Beitritts-Zustimmung (`child_space_join_approved`,
  * 1129a).
  *

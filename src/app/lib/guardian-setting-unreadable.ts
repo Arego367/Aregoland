@@ -25,7 +25,7 @@
  */
 
 import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
-import { isChildSelfDetermined } from "@/app/lib/child-lock";
+import { isGuardianCategorySelfDetermined } from "@/app/lib/guardian-locks";
 
 /** Kept for 30 days after it last arrived — see the head of this file. */
 export const UNREADABLE_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
@@ -109,7 +109,8 @@ export function keepUnreadableGuardianSetting(
   // ordinary apply already refuses from 12 (`ACKED_ONLY`); a newer-format
   // package never reaches that refusal, because its value cannot be read at
   // all — so the bar stands here too, at the one place that keeps.
-  if (isChildSelfDetermined()) return;
+  // Aras 2944z: except `rewards`, which the guardian sets also from 12.
+  if (isGuardianCategorySelfDetermined(kategorie)) return;
   const list = loadUnreadableGuardianSettings(now);
   const prev = list.find((e) => e.kategorie === kategorie && e.guardianId === guardianId);
   // An older package never replaces a newer one that is already kept.

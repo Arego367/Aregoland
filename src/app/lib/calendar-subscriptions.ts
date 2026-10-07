@@ -12,11 +12,12 @@ import { signData } from "@/app/auth/crypto";
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
 import { notifyGuardiansOfChildCalendarSubscription, requestCalendarSubscriptionApproval, type ChildCalendarSubscriptionAction, type GuardianRelaySent } from "@/app/lib/parent-inbox";
-import { joinCalSubRoom } from "@/app/lib/calendar-subscription-socket";
+import { joinCalSubRoom, leaveCalSubRoom } from "@/app/lib/calendar-subscription-socket";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
-import { sendGuardianDelivery, calendarDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
-import { calendarApprovalSignedData } from "@/app/lib/guardian-grant-signing";
+import { sendGuardianDelivery, calendarDeliveryKey, loadGuardianDeliveries } from "@/app/lib/guardian-delivery-outbox";
+import { noteCalendarRevokeSent, reportedCalendarSubs, revokedSinceReport } from "@/app/lib/guardian-child-calendar-subs";
+import { calendarApprovalSignedData, calendarRevokeSignedData } from "@/app/lib/guardian-grant-signing";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 import { getSessionToken } from "@/app/auth/session-token";
 
@@ -567,6 +568,150 @@ export async function approveCalendarSubscriptionForChild(args: {
   } catch {
     return false;
   }
+}
+
+// ── Rücknahme einer Verwalter-Freigabe (2944c #20) ───────────────────────────
+//
+// WEG. Dieselbe Zustellung wie die Freigabe: das Verwalter-Gerät hält die
+// signierte Rücknahme in seiner Outbox (`guardian-delivery-outbox.ts`, Schlüssel
+// `calendar:<spaceId>` — sie ERSETZT eine noch nicht angekommene Freigabe) und
+// stellt sie über den Inbox-Relay zu, bis das Kind signiert quittiert.
+//
+// KEIN SERVER-ENDPUNKT, bewusst. Der Server hält zur Freigabe nichts (1375j:
+// kein Verlauf; 368g: keine Verknüpfung Kind <-> Haus), also gibt es dort nichts
+// zu löschen — und das Abo-Token ist anonym (1082/155j: nie Token -> Gerät),
+// der Server KANN den Feed „dieses Kindes" nicht verweigern, ohne genau diese
+// Verknüpfung erst anzulegen. Den Feed schließt das Kind selbst: es meldet sein
+// Token ab (`DELETE /spaces/:id/subscribe/:token`), danach antwortet der Feed
+// für dieses Token mit 403 und der Live-Ping geht nicht mehr hinaus. Dasselbe
+// Muster wie der Kontakt-Entzug (454cx, Aras 454cu: der Server merkt/sperrt
+// nichts über Widerrufe).
+
+/**
+ * Kind-Seite: eine geprüfte Rücknahme umsetzen — Token beim Server abmelden,
+ * Abo-Raum verlassen, Abo und Termine lokal räumen. Die Signatur ist VOR diesem
+ * Aufruf geprüft (`handleChildCalendarSubRevoked` in use-child-actions.ts).
+ * Kein Verwalter-Hinweis: der Verwalter hat die Rücknahme selbst veranlasst.
+ *
+ * `true` = das Abo liegt danach nirgends mehr (auch: es lag gar keins da).
+ * `false` = der Speicher hat das Räumen nicht angenommen — dann wird nicht
+ * quittiert und die Rücknahme kommt erneut (**P16**).
+ */
+export async function dropRevokedCalendarSubscription(spaceId: string): Promise<boolean> {
+  if (!spaceId) return true;
+  const sub = loadSubscriptions().find(s => s.spaceId === spaceId);
+  if (!sub) return true;
+  leaveCalSubRoom(sub.subToken);
+  try {
+    await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscribe/${encodeURIComponent(sub.subToken)}`, {
+      method: "DELETE",
+      headers: JSON_HEADERS,
+    });
+  } catch {
+    // Ohne Netz bleibt das Token beim Server liegen, bis die 90-Tage-Räumung es
+    // nimmt (nie mehr abgeholt). Lokal ist es weg, also holt es auch niemand ab.
+  }
+  const ok = saveSubscriptions(loadSubscriptions().filter(s => s.spaceId !== spaceId));
+  deleteSubscribedEventsForSpace(spaceId);
+  return ok;
+}
+
+/**
+ * Kind-Seite: die vom Verwalter freigegebenen Abos, wie dieses Gerät sie hält —
+ * für die Rückmeldung an die Verwalter (`child-guardian-state.ts`). Nur Haus,
+ * Name und Zeitpunkt; nie das Token.
+ */
+export function guardianApprovedSubscriptions(): Array<{ spaceId: string; spaceName: string; at: string }> {
+  return loadSubscriptions()
+    .filter(s => s.guardianApproved && s.spaceId)
+    .map(s => ({ spaceId: s.spaceId, spaceName: s.spaceName || "", at: s.subscribedAt }));
+}
+
+/**
+ * Verwalter-Seite: eine Kalender-Freigabe zurücknehmen. Signiert je Kind-Gerät
+ * `child_id + 'revoke_calendar_sub' + space_id + timestamp` und reiht die
+ * Rücknahme in die Hold-und-Pull-Outbox ein. Ziel sind nur die Geräte, die das
+ * Abo selbst gemeldet haben (`childDeviceIds`) — genau die verstehen die
+ * Rücknahme (ein Gerät auf älterem Stand meldet keine Abos und bekommt nichts).
+ * `true` = für jedes Gerät gehalten.
+ */
+export async function revokeCalendarSubscriptionForChild(args: {
+  identity: UserIdentity;
+  childDeviceIds: readonly string[];
+  spaceId: string;
+  spaceName: string;
+}): Promise<boolean> {
+  const { identity, childDeviceIds, spaceId, spaceName } = args;
+  const ids = [...new Set(childDeviceIds.filter(Boolean))];
+  if (!spaceId || !ids.length) return false;
+  let all = true;
+  let firstTs = "";
+  for (const childId of ids) {
+    const ts = new Date().toISOString();
+    let sig: string;
+    try {
+      sig = await signData(getSigningKey(identity), calendarRevokeSignedData(childId, spaceId, ts));
+    } catch {
+      all = false;
+      continue;
+    }
+    const held = sendGuardianDelivery(childId, calendarDeliveryKey(spaceId), {
+      type: "child_calendar_sub_revoked",
+      parent_id: identity.deviceId,
+      child_id: childId,
+      space_id: spaceId,
+      parent_public_key_jwk: identity.publicKeyJwk,
+      signature: sig,
+      timestamp: ts,
+    });
+    if (!held) all = false;
+    else noteCalendarRevokeSent(childId, spaceId, ts);
+    if (!firstTs) firstTs = ts;
+  }
+  // Eigener Verlauf (der des Kindes entsteht hinter der geprüften Unterschrift).
+  if (firstTs) {
+    noteGuardianAction(identity, ids[0], "calendar_sub_approval", "revoke_calendar_sub", {
+      detail: spaceName || "",
+      signedTimestamp: firstTs,
+    });
+  }
+  return all;
+}
+
+/** Eine Zeile „freigegebenes Abo" im Familien-Reiter, über alle Geräte des Kindes. */
+export interface GuardianCalendarSubRow {
+  spaceId: string;
+  spaceName: string;
+  /** Die Kind-Geräte, die dieses Abo gemeldet haben — Ziele der Rücknahme. */
+  deviceIds: string[];
+  /** Eine Rücknahme liegt noch beim Verwalter (nicht quittiert). */
+  revokeHeld: boolean;
+}
+
+/**
+ * Verwalter-Seite: die freigegebenen Abos der Geräte eines Kindes, so wie sie
+ * gemeldet sind. Eine quittierte Rücknahme verschwindet sofort, nicht erst mit
+ * der nächsten Meldung; eine noch gehaltene bleibt als Zeile mit Warte-Marke.
+ */
+export function guardianCalendarSubRows(childDeviceIds: readonly string[]): GuardianCalendarSubRow[] {
+  const held = new Set(
+    loadGuardianDeliveries()
+      .filter(i => i.message?.type === "child_calendar_sub_revoked")
+      .map(i => `${i.childId}|${i.key}`),
+  );
+  const rows = new Map<string, GuardianCalendarSubRow>();
+  for (const deviceId of new Set(childDeviceIds)) {
+    for (const sub of reportedCalendarSubs(deviceId)) {
+      const isHeld = held.has(`${deviceId}|${calendarDeliveryKey(sub.spaceId)}`);
+      if (!isHeld && revokedSinceReport(deviceId, sub.spaceId)) continue;
+      const row = rows.get(sub.spaceId) ?? { spaceId: sub.spaceId, spaceName: sub.spaceName, deviceIds: [], revokeHeld: false };
+      row.deviceIds.push(deviceId);
+      if (!row.spaceName && sub.spaceName) row.spaceName = sub.spaceName;
+      if (isHeld) row.revokeHeld = true;
+      rows.set(sub.spaceId, row);
+    }
+  }
+  return [...rows.values()].sort((a, b) => a.spaceName.localeCompare(b.spaceName));
 }
 
 // ── Broadcast (Mitglieder-Seite) ─────────────────────────────────────────────

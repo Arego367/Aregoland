@@ -2,7 +2,7 @@ import { appLocale } from "@/app/lib/clock-format";
 import { NO_NAME } from "@/app/lib/shareable-name";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import SelectField from "@/app/components/SelectField";
-import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, Hourglass, Users, UserCog } from "lucide-react";
+import { Award, Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, Hourglass, Users, UserCog } from "lucide-react";
 import { motion } from "@/app/components/ui/motion";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, removeVerwalter, getVerwalter, type LinkedChild, type ChildLinkCode } from "@/app/auth/identity";
 import { revokeUnusedGuardianAnchor } from "@/app/lib/guardian-anchors";
@@ -60,7 +60,8 @@ import {
   dropAnsweredChildRequests,
   type PendingChildGroupCreateRequest,
 } from "@/app/lib/parent-inbox";
-import { approveCalendarSubscriptionForChild } from "@/app/lib/calendar-subscriptions";
+import { approveCalendarSubscriptionForChild, guardianCalendarSubRows, revokeCalendarSubscriptionForChild, type GuardianCalendarSubRow } from "@/app/lib/calendar-subscriptions";
+import { GUARDIAN_CHILD_CALENDAR_SUBS_EVENT } from "@/app/lib/guardian-child-calendar-subs";
 import { approveSpaceJoinForChild } from "@/app/lib/space-join-approval";
 import { approveGroupCreateForChild, approveGroupJoinForChild } from "@/app/lib/group-join-approval";
 import { sendChildProfileDelivery, clearGuardianDeliveriesForChild, waitingGuardianDeliveries, waitingDeliveryKeys, contactDeliveryKey, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
@@ -112,6 +113,8 @@ function offeneBitten<T extends { answeredAt?: number }>(list: T[]): number {
 
 import ReplaceChildDeviceCard from "./ReplaceChildDeviceCard";
 import ChoicePills from "../ChoicePills";
+import RadioCardGroup from "../RadioCardGroup";
+import { REWARD_PRESETS, guardianRewardPayload, parseGuardianRewardSetting, type GuardianRewardSetting, type RewardPreset } from "@/app/lib/task-rewards";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
 import ChildDeviceHoldsSection from "./ChildDeviceHoldsSection";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
@@ -177,6 +180,9 @@ interface ChildGuardianSettings {
   allow_links?: boolean;
   // 1129b: Verwalter-Schalter „Häuser finden" fürs FSK-0/6-Kind (Default AN).
   space_search?: boolean;
+  // Aras 2944q: Wochen-Belohnung des Kindes (`{enabled, preset, scheme}`), gilt
+  // auch ab FSK 12 (2944z). Gelesen nur über `parseGuardianRewardSetting`.
+  rewards?: GuardianRewardSetting;
   // 1601: Zuletzt vom Verwalter gesetzte Altersfreigabe samt Setz-Zeitpunkt. Sie
   // war die einzige Vorgabe, die NICHT gehalten wurde — ein Gerät, dessen
   // Schlüssel beim Setzen noch fehlte, bekam sie nie. Der Zeitstempel gehört
@@ -510,7 +516,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   const [langQuery, setLangQuery] = useState("");
   // Struktur A (510i): Akkordeon im Kind-Einstellungen-Tab — nur eine Karte
   // gleichzeitig offen, wie auf der Menschen-Einstellungsseite (Referenz).
-  type ChildSection = "fsk" | "guardianSettings" | "releaseContacts" | "calendarLayers" | "devices" | "coGuardians" | "unlink";
+  type ChildSection = "fsk" | "guardianSettings" | "rewards" | "releaseContacts" | "calendarLayers" | "calendarSubs" | "devices" | "coGuardians" | "unlink";
   const [openChildSection, setOpenChildSection] = useState<ChildSection | null>(null);
   const toggleChildSection = (key: ChildSection) => setOpenChildSection((cur) => (cur === key ? null : key));
 
@@ -1210,6 +1216,16 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // gelesen wird, wenn sich die Zustellungen ändern (Quittung, neuer Stand) und
   // wenn eine frische die Unterwegs-Spanne überschreitet.
   const [deliveriesVersion, setDeliveriesVersion] = useState(0);
+  // 2944c #20: approved calendar subscriptions as the child devices report them.
+  const [revokeCalendarTarget, setRevokeCalendarTarget] = useState<GuardianCalendarSubRow | null>(null);
+  const [revokeCalendarBusy, setRevokeCalendarBusy] = useState(false);
+  const [revokeCalendarFailed, setRevokeCalendarFailed] = useState(false);
+  const [calendarSubsVersion, setCalendarSubsVersion] = useState(0);
+  useEffect(() => {
+    const onChange = () => setCalendarSubsVersion(v => v + 1);
+    window.addEventListener(GUARDIAN_CHILD_CALENDAR_SUBS_EVENT, onChange);
+    return () => window.removeEventListener(GUARDIAN_CHILD_CALENDAR_SUBS_EVENT, onChange);
+  }, []);
   useEffect(() => {
     // 1979e: AUCH beim Betreten, nicht nur auf das Ereignis. Die Quittung kommt
     // meist, während der Verwalter ganz woanders in der App ist — dieser
@@ -1557,6 +1573,25 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       }
     };
 
+    // 2944c #20: approved calendar subscriptions of this child (as its devices
+    // report them) and taking one back — held and delivered like the approval,
+    // to exactly the devices that reported it. Confirm dialog as above.
+    void calendarSubsVersion;
+    const calendarSubRows = childFsk < 12 ? guardianCalendarSubRows(groupDevices.map(d => d.child_id)) : [];
+    const handleRevokeCalendarSub = async (row: GuardianCalendarSubRow) => {
+      if (!identity) return;
+      setRevokeCalendarBusy(true);
+      setRevokeCalendarFailed(false);
+      try {
+        const ok = await revokeCalendarSubscriptionForChild({ identity, childDeviceIds: row.deviceIds, spaceId: row.spaceId, spaceName: row.spaceName });
+        if (!ok) setRevokeCalendarFailed(true);
+        setCalendarSubsVersion(v => v + 1);
+      } finally {
+        setRevokeCalendarBusy(false);
+        setRevokeCalendarTarget(null);
+      }
+    };
+
     // Aufgabe 154f: `payload` kommt als Klartext rein und wird hier echt
     // Ende-zu-Ende für das Kind verschlüsselt (PWCv1 gegen seinen Identitäts-
     // Schlüssel über `getChildPublicKey`, Anker 283). Der Server sieht nur noch
@@ -1588,7 +1623,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // Aufgabe 80: Wert wählen → ans Kind schicken (handleVerwalterSettingUpdate),
     // parent-seitig merken (Anzeige + Vorauswahl) und Bestätigung zeigen.
     const pushGuardianSetting = (
-      kategorie: 'language' | 'start_screen' | 'notifications' | 'quiet_hours' | 'room_likes' | 'world' | 'allow_links' | 'space_search',
+      kategorie: 'language' | 'start_screen' | 'notifications' | 'quiet_hours' | 'room_likes' | 'world' | 'allow_links' | 'space_search' | 'rewards',
       payload: string,
       patch: ChildGuardianSettings,
       confirmMsg: string,
@@ -1748,6 +1783,40 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       if (next === childSpaceSearch) return;
       pushGuardianSetting('space_search', next ? 'true' : 'false', { space_search: next }, t(next ? 'settings.childSpaceSearchOn' : 'settings.childSpaceSearchOff'));
     };
+    // Aras 2944q: die Wochen-Belohnung des Kindes stellt nur der Verwalter ein
+    // — auch ab FSK 12 (2944z, die eine Ausnahme von 987). Gesendet wird immer
+    // der ganze Wert `{enabled, preset, scheme}`; die festgeschriebenen Wochen
+    // bleiben beim Kind. Unbekannt (1764) = kein lesbarer Spiegel-Wert: dann
+    // steht nur die An/Aus-Wahl, das Beispiel erscheint, sobald ein Wert steht.
+    const childRewards: GuardianRewardSetting | null = childGuardianSettings.rewards !== undefined
+      ? parseGuardianRewardSetting(childGuardianSettings.rewards) : null;
+    const pushChildRewards = (next: GuardianRewardSetting) => {
+      pushGuardianSetting('rewards', guardianRewardPayload(next), { rewards: next }, t('settings.childAuditKindRewards'));
+    };
+    const setChildRewardsEnabled = (on: boolean) => {
+      if (childRewards?.enabled === on) return;
+      pushChildRewards({
+        enabled: on,
+        preset: childRewards?.preset ?? 'gentle',
+        scheme: childRewards ? { ...childRewards.scheme } : { ...REWARD_PRESETS.gentle },
+      });
+    };
+    const setChildRewardsPreset = (preset: RewardPreset) => {
+      if (!childRewards || childRewards.preset === preset) return;
+      // Wie in Einstellungen → Alltag: „Eigene" nimmt einen sinnvollen Bonus mit.
+      const scheme = preset === 'custom'
+        ? { weeklyBonus: childRewards.scheme.weeklyBonus > 0 ? childRewards.scheme.weeklyBonus : 10, weeklyGoalDays: childRewards.scheme.weeklyGoalDays }
+        : { ...REWARD_PRESETS[preset] };
+      pushChildRewards({ enabled: childRewards.enabled, preset, scheme });
+    };
+    const setChildRewardsCustom = (patch: Partial<GuardianRewardSetting['scheme']>) => {
+      if (!childRewards) return;
+      pushChildRewards({ enabled: childRewards.enabled, preset: 'custom', scheme: { ...childRewards.scheme, ...patch } });
+    };
+    // Wie in Einstellungen → Alltag: ein Wert außerhalb des Standard-Satzes bleibt sichtbar.
+    const rewardPill = (base: number[], current: number, label: (n: number) => string) =>
+      (base.includes(current) ? base : [...base, current].sort((a, b) => a - b))
+        .map((n) => ({ value: String(n), label: label(n) }));
     // 694 (Aras-Grundsatz): Verwalter-Welt-Hebel — nur bei FSK-0/6-Kindern. Der
     // Verwalter darf die Welt (öffentlicher Feed) zusätzlich begrenzen ("limited",
     // nur FSK-0-Inhalte) oder ganz abschalten ("off"). Ab FSK 12 verschwindet der
@@ -2870,11 +2939,124 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                 </div>
               </CollapsibleSection>
 
+              {/* 2944c #20: Freigegebene Kalender-Abos — je Haus eine ActionRow
+                  mit „Zurücknehmen" (Bestätigung davor, wie beim Kontakt).
+                  Nur, was ein Kind-Gerät selbst gemeldet hat; die Karte fehlt,
+                  solange nichts freigegeben ist. */}
+              {calendarSubRows.length > 0 && (
+                <CollapsibleSection
+                  variant="card"
+                  title={t('settings.childCalendarSubsTitle')}
+                  leading={<SectionTile icon={Calendar} tone="blue" />}
+                  isOpen={openChildSection === 'calendarSubs'}
+                  onToggle={() => toggleChildSection('calendarSubs')}
+                >
+                  <div className="p-3 space-y-3">
+                    <p className="text-xs text-fg-muted">{t('settings.childCalendarSubsDesc', { name: childDisplayName })}</p>
+                    <LiveRegion tone="assertive">
+                      {revokeCalendarFailed && (
+                        <NoticeBox tone="danger" icon={<AlertTriangle size={16} aria-hidden="true" />}>
+                          {t('settings.childCalendarSubRevokeFailed')}
+                        </NoticeBox>
+                      )}
+                    </LiveRegion>
+                    <SettingsCard padding="none" className="divide-y divide-line">
+                      {calendarSubRows.map((row) => {
+                        const room = row.spaceName || t('settings.calendarRequestRoomFallback');
+                        return (
+                          <div key={row.spaceId}>
+                            <ActionRow
+                              icon={<Calendar size={16} aria-hidden="true" />}
+                              title={room}
+                              actionLabel={t('settings.childCalendarSubRevoke')}
+                              actionAriaLabel={t('settings.childCalendarSubRevokeAria', { room, name: childDisplayName })}
+                              actionVariant="danger"
+                              disabled={row.revokeHeld || revokeCalendarBusy}
+                              disabledHint={row.revokeHeld ? t('settings.childCalendarSubRevokeHeld', { name: childDisplayName }) : undefined}
+                              onAction={() => { if (!row.revokeHeld) setRevokeCalendarTarget(row); }}
+                            />
+                            {row.revokeHeld && <DeliveryMark className="px-4 pb-3" />}
+                          </div>
+                        );
+                      })}
+                    </SettingsCard>
+                  </div>
+                </CollapsibleSection>
+              )}
+
               <NoticeBox tone="warning" icon={<ShieldCheck size={18} aria-hidden="true" />}>
                 <p className="font-medium">{t('settings.childProtectionTitle')}</p>
                 <p>{t('settings.childProtectionDesc')}</p>
               </NoticeBox>
               </>}
+
+              {/* Aras 2944q/2944z: Wochen-Belohnung des Kindes — steht AUSSERHALB
+                  der 12er-Klammer darüber: sie ist die eine Verwalter-Einstellung,
+                  die auch ab FSK 12 gilt. Dieselben Bausteine wie in
+                  Einstellungen → Alltag (RadioCardGroup + ChoicePills). */}
+              <CollapsibleSection
+                variant="card"
+                title={t('settings.childRewardsTitle')}
+                leading={<SectionTile icon={Award} tone="amber" />}
+                isOpen={openChildSection === 'rewards'}
+                onToggle={() => toggleChildSection('rewards')}
+              >
+                <div className="p-3 space-y-3">
+                  <p className="text-xs text-fg-muted">
+                    {t('settings.childRewardsDesc')}
+                    {wartenIn('rewards') && <> {t('settings.childSettingsHeldHint')}</>}
+                  </p>
+                  {renderOnOffChoice({
+                    title: t('settings.childRewardsRowTitle'),
+                    kategorie: 'rewards',
+                    desc: t('settings.childRewardsChoiceDesc'),
+                    value: childRewards ? childRewards.enabled : null,
+                    stateOn: t('settings.childRewardsDescOn'),
+                    stateOff: t('settings.childRewardsDescOff'),
+                    onChange: setChildRewardsEnabled,
+                  })}
+                  {childRewards?.enabled && (
+                    <>
+                      <RadioCardGroup<RewardPreset>
+                        ariaLabel={t('calendarSettings.rewardPresetLabel')}
+                        value={childRewards.preset}
+                        onChange={setChildRewardsPreset}
+                        disabled={childSettingSaving}
+                        options={[
+                          { value: 'gentle', label: t('calendarSettings.rewardPresetGentle'), description: t('calendarSettings.rewardPresetGentleHint') },
+                          { value: 'push', label: t('calendarSettings.rewardPresetPush'), description: t('calendarSettings.rewardPresetPushHint') },
+                          { value: 'pointsOnly', label: t('calendarSettings.rewardPresetPointsOnly'), description: t('calendarSettings.rewardPresetPointsOnlyHint') },
+                          { value: 'custom', label: t('calendarSettings.rewardPresetCustom'), description: t('calendarSettings.rewardPresetCustomHint') },
+                        ]}
+                      />
+                      {childRewards.preset === 'custom' && (
+                        <SettingsCard padding="sm" className="space-y-3">
+                          <div>
+                            <p className="text-xs font-medium text-fg mb-1.5">{t('calendarSettings.rewardGoalLabel')}</p>
+                            <ChoicePills<string>
+                              ariaLabel={t('calendarSettings.rewardGoalLabel')}
+                              value={String(childRewards.scheme.weeklyGoalDays)}
+                              onChange={(v) => setChildRewardsCustom({ weeklyGoalDays: Number(v) })}
+                              disabled={childSettingSaving}
+                              options={rewardPill([4, 5, 6, 7], childRewards.scheme.weeklyGoalDays, (n) => t('calendarSettings.rewardGoalDays', { count: n }))}
+                            />
+                          </div>
+                          <div>
+                            <p className="text-xs font-medium text-fg mb-1.5">{t('calendarSettings.rewardBonusLabel')}</p>
+                            <ChoicePills<string>
+                              ariaLabel={t('calendarSettings.rewardBonusLabel')}
+                              value={String(childRewards.scheme.weeklyBonus)}
+                              onChange={(v) => setChildRewardsCustom({ weeklyBonus: Number(v) })}
+                              disabled={childSettingSaving}
+                              options={rewardPill([5, 10, 20, 40], childRewards.scheme.weeklyBonus, (n) => String(n))}
+                            />
+                          </div>
+                        </SettingsCard>
+                      )}
+                    </>
+                  )}
+                </div>
+              </CollapsibleSection>
 
               {/* 503c/510i: Geräte des Kindes — aufklappbare Karte (Struktur A),
                   je Gerät zwei ActionRows: der Steckbrief mit „Löschen" und
@@ -3241,6 +3423,27 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
             </Button>
             <Button variant="ghost" block disabled={revokeReleaseBusy} className="border border-line text-fg-muted"
               onClick={() => setRevokeReleaseTarget(null)}>
+              {t('common.cancel')}
+            </Button>
+          </div>
+        </CenteredDialog>
+
+        {/* 2944c #20: Kalender-Freigabe zurücknehmen — Bestätigung */}
+        <CenteredDialog open={!!revokeCalendarTarget} onClose={() => { if (!revokeCalendarBusy) setRevokeCalendarTarget(null); }} size="sm" ariaLabel={t('settings.childCalendarSubRevokeDialogTitle')}>
+          <div className="flex items-center gap-3 mb-1">
+            <div className="p-3 bg-danger-soft rounded-full text-danger shrink-0" aria-hidden="true"><Calendar size={22} /></div>
+            <DialogTitle className="text-lg font-bold">{t('settings.childCalendarSubRevokeDialogTitle')}</DialogTitle>
+          </div>
+          <DialogDescription className="text-sm text-fg-muted mb-4">
+            {t('settings.childCalendarSubRevokeDialogDesc', { room: revokeCalendarTarget?.spaceName || t('settings.calendarRequestRoomFallback'), name: childDisplayName })}
+          </DialogDescription>
+          <div className="flex flex-col gap-2">
+            <Button variant="danger" block disabled={revokeCalendarBusy}
+              onClick={() => { if (revokeCalendarTarget) void handleRevokeCalendarSub(revokeCalendarTarget); }}>
+              {revokeCalendarBusy ? t('settings.childRevokeBusy') : t('settings.childCalendarSubRevoke')}
+            </Button>
+            <Button variant="ghost" block disabled={revokeCalendarBusy} className="border border-line text-fg-muted"
+              onClick={() => setRevokeCalendarTarget(null)}>
               {t('common.cancel')}
             </Button>
           </div>

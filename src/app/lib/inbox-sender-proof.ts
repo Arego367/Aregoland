@@ -355,6 +355,11 @@ export const INBOX_SENDER_PROOF = {
     why: 'Verwalter-Kette wie bei der Kontakt-Freigabe.',
     where: 'handleChildCalendarSubApproved (use-child-actions.ts)',
   },
+  child_calendar_sub_revoked: {
+    kind: 'branch-verifies',
+    why: 'Die Ruecknahme einer Kalender-Freigabe (2944c #20): dieselbe Verwalter-Kette wie die Freigabe — Kennung in getVerwalter(), Schluessel aufgeloest, Unterschrift ueber Kind, Haus und Zeit, Replay-Merker (eine aeltere Freigabe kommt danach nicht mehr durch).',
+    where: 'handleChildCalendarSubRevoked (use-child-actions.ts)',
+  },
   child_space_join_approved: {
     kind: 'branch-verifies',
     why: 'Verwalter-Kette; setzt die Marke, an der join_response haengt.',

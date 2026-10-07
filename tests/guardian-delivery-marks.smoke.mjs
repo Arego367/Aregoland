@@ -329,6 +329,7 @@ function world(devices) {
   ok(hasGuardianLockNotice("language"), "a category with a box takes the box");
   ok(hasGuardianLockNotice("visible_spaces"), "… GuardianHiddenSpacesNotice is that category's box");
   ok(!hasGuardianLockNotice("space_search"), "a category without a box takes the banner");
+  ok(hasGuardianLockNotice("rewards"), "2944q: the reward has its box (Einstellungen → Alltag)");
   ok(!hasGuardianLockNotice("eine_kategorie_die_es_nicht_gibt"),
     "an unknown category has no screen at all — the banner, which is the case that really occurs");
   // Complements: the banner takes EXACTLY what the box does not. Asked of the
@@ -336,7 +337,7 @@ function world(devices) {
   // and would measure nothing.
   const bannerNimmt = (k) => !hasGuardianLockNotice(k);
   for (const k of ["language", "start_screen", "notifications", "quiet_hours", "visible_spaces",
-    "fsk", "room_likes", "world", "calls", "allow_links", "space_search", "unbekannt"]) {
+    "fsk", "room_likes", "world", "calls", "allow_links", "space_search", "rewards", "unbekannt"]) {
     const imKasten = GUARDIAN_LOCK_NOTICE_CATEGORIES.includes(k);
     ok(hasGuardianLockNotice(k) === imKasten && bannerNimmt(k) === !imKasten,
       `${k}: ${imKasten ? "box, not banner" : "banner, not box"} — exactly one place`);

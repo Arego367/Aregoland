@@ -89,6 +89,8 @@ localStorage.setItem("aregoland_child_guardian_settings", JSON.stringify({
     room_likes: false,
     // 2950f: every guardian level is resent (GUARDIAN_FSK_LEVELS — since 2990 only 0 and 6).
     fsk: { level: 6, ts: "2026-10-01T10:00:00.000Z" },
+    // 2944q: die Wochen-Belohnung (eigenes Schema).
+    rewards: { enabled: true, preset: "custom", scheme: { weeklyBonus: 40, weeklyGoalDays: 5 } },
   },
 }));
 localStorage.setItem("aregoland_child_visible_spaces", JSON.stringify({
@@ -125,6 +127,20 @@ ok(kategorien.has("fsk") && settingPosts.some((p) => p.body.kategorie === "fsk" 
 ok(kategorien.has("room_likes"), "Schalter „Gefällt mir\" nachgeliefert");
 ok(kategorien.has("visible_spaces"), "sichtbare Kalender-Layer nachgeliefert");
 ok(!kategorien.has("start_screen"), "was der Verwalter nie gesetzt hat, wird auch nicht erfunden");
+// 2944q: die Belohnung reist mit — verschlossen, in der Form, die das Kind liest,
+// und klein genug für die Server-Grenze (GUARDIAN_REWARDS_PAYLOAD_MAX = 2048).
+{
+  const { decryptGuardianSettingPayload } = await import("../src/app/lib/guardian-settings-crypto.ts");
+  const { parseGuardianRewardSetting } = await import("../src/app/lib/task-rewards.ts");
+  const rp = settingPosts.find((p) => p.body.kategorie === "rewards" && p.body.child_id === childOld.deviceId);
+  ok(!!rp, "2944q Belohnung nachgeliefert");
+  ok(!!rp && rp.body.payload_encrypted.length < 2048, `2944q Umschlag unter der Server-Grenze (${rp?.body.payload_encrypted.length} Zeichen)`);
+  const klar = rp ? await decryptGuardianSettingPayload(childOld.privateKeyJwk, childOld.deviceId, rp.body.payload_encrypted) : "";
+  const gelesen = parseGuardianRewardSetting(klar);
+  ok(!!gelesen && gelesen.preset === "custom" && gelesen.scheme.weeklyBonus === 40 && gelesen.scheme.weeklyGoalDays === 5,
+    "2944q das Kind liest genau den gehaltenen Wert");
+  ok(!klar.includes("ledger"), "2944q ohne festgeschriebene Wochen");
+}
 
 // An BEIDE Geräte der Gruppe (nicht nur ans Repräsentanten-Gerät).
 const langTargets = new Set(settingPosts.filter((p) => p.body.kategorie === "language").map((p) => p.body.child_id));

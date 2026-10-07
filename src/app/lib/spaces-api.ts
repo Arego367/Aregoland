@@ -771,8 +771,9 @@ export async function sendJoinRequest(data: {
  * Aufgabe 185e: Eigentümer-Nachweis. Der Server gibt die offenen Anfragen (inkl.
  * Nutzer-ID + Anzeigename der Anfragenden) nur noch gegen eine Signatur des
  * Gründers heraus — sonst läse jeder, der die Gründer-ID kennt, mit. Signatur
- * über `join-requests|<gruenderId>|<ts>`, mitgeschickt als Query-Parameter
- * (sig, ts, pubkey).
+ * über `join-requests|<gruenderId>|<ts>`, mitgeschickt in den Headern
+ * x-aregoland-signature/-timestamp/-pubkey (2955cq, `proofHeaders`) — nie in
+ * der Adresse.
  */
 export async function fetchJoinRequests(
   gruenderId: string,

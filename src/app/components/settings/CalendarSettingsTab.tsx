@@ -32,6 +32,8 @@ import SettingRow from "../SettingRow";
 import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
 import GuardianHiddenSpacesNotice from "../GuardianHiddenSpacesNotice";
+import GuardianLockNotice from "../GuardianLockNotice";
+import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
 import GuardianBitteStateLine from "../GuardianBitteStateLine";
 import { useGuardianBitten } from "@/app/hooks/use-guardian-bitten";
 import { withdrawGuardianBitteAt } from "@/app/lib/guardian-bitte-state";
@@ -128,6 +130,9 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
   const [widgetFilter, setWidgetFilter] = useState<DayWidgetFilter>(() => loadDayWidgetFilter());
   // Belohnung (5.60): Einstellung je Konto, sync über die eigenen Geräte.
   const [rewardConfig, setRewardConfig] = useState<RewardConfig>(loadRewardConfig);
+  // Aras 2944q/2944z: auf einem Kind-Konto stellt die Belohnung der Verwalter
+  // ein (Kategorie `rewards`, auch ab FSK 12) — das Kind sieht sie nur.
+  const { locked: rewardLocked } = useGuardianLock('rewards');
 
   // Eigene Dauer-Vorschläge (0.1.32 „Selbst verwaltete Möglichkeiten"): das
   // Auswahl-Feld im Termin WÄHLT nur, angelegt und gelöscht wird hier.
@@ -158,6 +163,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
   }, []);
 
   const applyReward = (next: RewardConfig) => {
+    if (rewardLocked) return;
     saveRewardConfig(next);
     setRewardConfig(next);
   };
@@ -311,6 +317,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                     description={t('calendarSettings.rewardEnableHint')}
                     checked={rewardConfig.enabled}
                     onChange={setRewardEnabled}
+                    disabled={rewardLocked}
                   />
                 </div>
               </SettingsCard>
@@ -320,6 +327,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                     ariaLabel={t('calendarSettings.rewardPresetLabel')}
                     value={rewardConfig.preset}
                     onChange={setRewardPreset}
+                    disabled={rewardLocked}
                     options={[
                       { value: 'gentle', label: t('calendarSettings.rewardPresetGentle'), description: t('calendarSettings.rewardPresetGentleHint') },
                       { value: 'push', label: t('calendarSettings.rewardPresetPush'), description: t('calendarSettings.rewardPresetPushHint') },
@@ -335,6 +343,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                           ariaLabel={t('calendarSettings.rewardGoalLabel')}
                           value={String(rewardConfig.scheme.weeklyGoalDays)}
                           onChange={(v) => setRewardCustom({ weeklyGoalDays: Number(v) })}
+                          disabled={rewardLocked}
                           options={rewardPill([4, 5, 6, 7], rewardConfig.scheme.weeklyGoalDays, (n) => t('calendarSettings.rewardGoalDays', { count: n }))}
                         />
                       </div>
@@ -344,6 +353,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                           ariaLabel={t('calendarSettings.rewardBonusLabel')}
                           value={String(rewardConfig.scheme.weeklyBonus)}
                           onChange={(v) => setRewardCustom({ weeklyBonus: Number(v) })}
+                          disabled={rewardLocked}
                           options={rewardPill([5, 10, 20, 40], rewardConfig.scheme.weeklyBonus, (n) => String(n))}
                         />
                       </div>
@@ -354,6 +364,9 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                   </NoticeBox>
                 </>
               )}
+              {/* Aras 2944q: auf einem Kind-Konto zeigt der Kasten, dass der
+                  Verwalter die Belohnung einstellt (und wer). */}
+              <GuardianLockNotice kategorie="rewards" />
             </div>
           </AccordionSection>
 

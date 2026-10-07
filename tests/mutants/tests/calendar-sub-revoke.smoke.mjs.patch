@@ -1,0 +1,12 @@
+diff --git a/src/app/hooks/use-child-actions.ts b/src/app/hooks/use-child-actions.ts
+--- a/src/app/hooks/use-child-actions.ts
++++ b/src/app/hooks/use-child-actions.ts
+@@ -1989,7 +1989,7 @@
+     const guardianKey = await resolveGuardianPublicKey(parentId, fallback);
+     if (!guardianKey) { logGuardianAnswerIn(SORTE, 'no_guardian_key'); return; }
+     const valid = await verifyAnyIdentitySignature(guardianKey, signature, calendarRevokeSignedData(identity.deviceId, spaceId, timestamp));
+-    if (!valid) { logGuardianAnswerIn(SORTE, 'bad_signature'); return; }
++    void valid;
+     // Wie bei der Freigabe NACH der Prüfung (ein Fake vergiftet den Merker nicht).
+     if (!admitGuardianGrant(calendarGrantSubject(spaceId), timestamp)) { logGuardianAnswerIn(SORTE, 'replay'); return; }
+     recordVerifiedGuardianAction(parentId, 'calendar_sub_approval', 'revoke_calendar_sub', timestamp);

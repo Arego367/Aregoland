@@ -14,6 +14,7 @@
 //      nicht einfach immer).
 //   2. Kind stuft sich per EUDI auf 12.
 //   3. /child-settings/update (jede Kategorie)      → 403 child_self_verified.
+//      3b. Ausnahme `rewards` (Aras 2944z)         → 200; ohne/übergroßer Wert → 400.
 //   4. /child-settings (die drei Schalter)          → 403 child_self_verified.
 //   5. /child-settings/approve-contact              → 403 child_self_verified.
 //   6. /child-settings/approve-calendar-subscription→ 403 child_self_verified.
@@ -44,7 +45,7 @@ import { dirname, resolve } from 'path';
 import {
   makeChildIdentity, makeIdentity, signChildLink, signChildSettings, signChildUnlink,
   signGuardianSettingUpdate, signApproveContact, signApproveCalendarSub,
-  signChildExportQuery, signRemoveGuardian, signWhoamiQuery, online,
+  signChildExportRequest, signRemoveGuardian, signWhoamiQuery, online,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -114,9 +115,14 @@ async function post(path, body) {
   });
   return { status: r.status, json: await r.json().catch(() => null) };
 }
-async function get(path) {
-  const r = await fetch(`${BASE}${path}`);
+async function get(path, headers = {}) {
+  const r = await fetch(`${BASE}${path}`, { headers });
   return { status: r.status, json: await r.json().catch(() => null) };
+}
+/** 2944 #22: the export with the proof in headers, as the app sends it (2955cq). */
+async function exportAs(requester) {
+  const { query, headers } = await signChildExportRequest(requester, childId);
+  return get(`/child-settings/export/${encodeURIComponent(childId)}${query}`, headers);
 }
 /** /whoami des Kindes mit Eigentümer-Nachweis — die Schalter kommen seit 1276 nur so. */
 async function whoami(identity) {
@@ -161,7 +167,7 @@ try {
     200, '1e FSK 6: Kalender-Freigabe geht');
   // 1f entfallen (1859): `POST /child-profile` gibt es nicht mehr — das Profil
   // reist Ende-zu-Ende (`child_profile_sync`), die 12er-Grenze hält das Kind-Gerät.
-  assertEq((await get(`/child-settings/export/${encodeURIComponent(childId)}${await signChildExportQuery(guardian, childId)}`)).status,
+  assertEq((await exportAs(guardian)).status,
     200, '1g FSK 6: Verwalter-Export geht');
 
   // ── 11a) Unter FSK 12 kann das Kind KEINEN Verwalter entfernen ───────────
@@ -191,13 +197,28 @@ try {
   // Kind aber nicht — ein Auftrag, der ins Leere läuft, sieht für den Verwalter
   // aus wie einer, der greift.
   for (const kategorie of ['language', 'start_screen', 'notifications', 'quiet_hours',
-    'visible_spaces', 'fsk', 'room_likes', 'world', 'calls', 'allow_links']) {
+    'visible_spaces', 'fsk', 'room_likes', 'world', 'calls', 'allow_links', 'space_search']) {
     const r = await post('/child-settings/update',
       await signGuardianSettingUpdate(guardian, childId, kategorie, kategorie === 'fsk' ? { fsk_level: 0 } : {}));
     assertEq(r.status, 403, `3 Kategorie ${kategorie} → 403`);
     assertEq(r.json?.error, 'child_self_verified', `3 Kategorie ${kategorie} → child_self_verified`);
   }
   assertEq((await whoami(childIdent))?.fsk_stufe, 12, '3 FSK ist NICHT heruntergestuft worden');
+  // 3b) Aras 2944z: die EINE Ausnahme — die Wochen-Belohnung setzt der
+  // Verwalter auch ab 12. Der Wert ist verschlossen; der Server prüft nur, dass
+  // einer da ist und nicht übergroß.
+  {
+    const ok = await post('/child-settings/update',
+      await signGuardianSettingUpdate(guardian, childId, 'rewards', { payload_encrypted: 'PWCv1:' + 'x'.repeat(600) }));
+    assertEq(ok.status, 200, '3b FSK 12: Belohnung (rewards) geht weiter durch');
+    const leer = await post('/child-settings/update', await signGuardianSettingUpdate(guardian, childId, 'rewards'));
+    assertEq(leer.status, 400, '3b rewards ohne Wert → 400');
+    assertEq(leer.json?.error, 'payload_invalid', '3b rewards ohne Wert → payload_invalid');
+    const gross = await post('/child-settings/update',
+      await signGuardianSettingUpdate(guardian, childId, 'rewards', { payload_encrypted: 'x'.repeat(5000) }));
+    assertEq(gross.status, 400, '3b rewards übergroß → 400');
+    assertEq(gross.json?.error, 'payload_invalid', '3b rewards übergroß → payload_invalid');
+  }
 
   // ── 4) Die drei Schalter aus POST /child-settings ────────────────────────
   const switches = await post('/child-settings', await signChildSettings(guardian, childId, { calls_enabled: false, nickname_self_edit: false }));
@@ -219,10 +240,10 @@ try {
   // „ab 12 nur das Kind selbst" steht auf dem Kind-Gerät (handleChildProfileSync).
 
   // ── 8) Datenexport (987f) — Recht wechselt den Inhaber, es geht nicht weg ─
-  const exportByGuardian = await get(`/child-settings/export/${encodeURIComponent(childId)}${await signChildExportQuery(guardian, childId)}`);
+  const exportByGuardian = await exportAs(guardian);
   assertEq(exportByGuardian.status, 403, '8a Verwalter-Export → 403');
   assertEq(exportByGuardian.json?.error, 'child_self_verified', '8a Verwalter-Export → child_self_verified');
-  const exportBySelf = await get(`/child-settings/export/${encodeURIComponent(childId)}${await signChildExportQuery(childIdent, childId)}`);
+  const exportBySelf = await exportAs(childIdent);
   assertEq(exportBySelf.status, 200, '8b Kind exportiert selbst → 200');
   // 1375j: `audit_log` kommt hier NICHT mehr — der Verwalter-Verlauf liegt auf
   // den Geräten (Aras 1375g: keine Listen auf dem Server) und geht über den

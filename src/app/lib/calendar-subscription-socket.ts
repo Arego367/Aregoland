@@ -17,7 +17,8 @@
  * Verbindungs-Ebene: keine einzelne Verbindung trägt Identität und Abo zugleich.
  *
  * Die Verbindung ist read-only: Sie sendet ausschließlich
- * `{type:'join', roomId:'cal-sub:<token>'}` und verarbeitet eingehende
+ * `{type:'join', roomId:'cal-sub:<token>'}` (seit 2944c #20 auch das
+ * Gegenstück `leave`, wenn ein Verwalter eine Freigabe zurücknimmt) und verarbeitet eingehende
  * `calendar_subscription_update`-Pings (refetch des betroffenen Feeds).
  */
 import {
@@ -194,5 +195,20 @@ export function joinCalSubRoom(subToken: string): void {
     } catch {
       /* ignore */
     }
+  }
+}
+
+/**
+ * 2944c #20: Einen Abo-Raum verlassen, ohne die Verbindung (und die übrigen
+ * Räume) zu schließen — wenn ein Verwalter die Freigabe zurücknimmt. Ist die
+ * Verbindung nicht offen, gibt es nichts zu verlassen: der nächste `onopen`
+ * tritt nur den Räumen bei, die dann noch als Abo daliegen.
+ */
+export function leaveCalSubRoom(subToken: string): void {
+  if (!subToken || !ws || ws.readyState !== WebSocket.OPEN) return;
+  try {
+    ws.send(JSON.stringify({ type: "leave", roomId: `cal-sub:${subToken}` }));
+  } catch {
+    /* ignore */
   }
 }

@@ -745,6 +745,19 @@ export async function signChildExportQuery(requesterIdentity, childId) {
   })}`;
 }
 
+// 2944 #22: the same proof as the app sends it since 2955cq (FamilyTab):
+// requester_id stays in the query, signature + timestamp travel in headers.
+// signChildExportQuery above is the legacy form (old live clients, 2955br).
+export async function signChildExportRequest(requesterIdentity, childId) {
+  const timestamp = new Date().toISOString();
+  const data = childId + 'export' + timestamp;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, requesterIdentity.priv, new TextEncoder().encode(data));
+  return {
+    query: `?${new URLSearchParams({ requester_id: requesterIdentity.id })}`,
+    headers: { 'x-aregoland-signature': Buffer.from(sig).toString('base64'), 'x-aregoland-timestamp': timestamp },
+  };
+}
+
 // 2990: POST /fsk/self-set — das Konto setzt seine eigene Stufe. Signatur über
 // `<device_id>fsk_self_set<level><ts>`, die Stufe ist MITSIGNIERT.
 export async function signFskSelfSet(identity, level, { withKey = true } = {}) {

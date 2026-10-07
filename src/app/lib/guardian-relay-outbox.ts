@@ -157,6 +157,7 @@ import { getContactDevices } from "@/app/lib/contact-device-rosters";
 import { ownAccountDeviceCount } from "@/app/lib/account-devices";
 import { readLocal, writeLocal, readLocalList, placeLocalList, localKey, LOCAL_SHELF_MAX_CHARS, type LocalPlacement } from "@/app/lib/local-store";
 import { guardianRecipients, guardianRelayPayloadFits, sealForRecipients } from "@/app/lib/guardian-relay-crypto";
+import { signChildNotice } from "@/app/lib/child-notice-signing";
 import { logGuardianOut, relayKind } from "@/app/lib/guardian-bridge-diag";
 import type { ExpiryRule } from "@/app/lib/delivery-pipeline";
 import { loadSpaceJoinWishes } from "@/app/lib/space-join-guardian";
@@ -1113,11 +1114,13 @@ async function runFlush(anyGuardianBack: boolean): Promise<void> {
         sealed = item.sealed;
       } else {
         try {
-          sealed = await sealForRecipients(recipients, {
+          // 2944c #18: a pure notice carries this device's signature over the
+          // whole sealed payload (child-notice-signing.ts); other kinds unchanged.
+          sealed = await sealForRecipients(recipients, await signChildNotice(identity, {
             ...item.payload,
             child_id: identity.deviceId,
             relay_id: item.relayId,
-          });
+          }));
         } catch {
           sealed = [];
         }

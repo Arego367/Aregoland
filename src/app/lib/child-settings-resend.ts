@@ -49,6 +49,7 @@ import { sendChildProfileDelivery, waitingGuardianDeliveries, waitingDeliveryKey
 import { CHILD_GUARDIAN_SETTINGS_KEY, CHILD_VISIBLE_SPACES_KEY, MIRROR_SETTING_KEYS } from "@/app/lib/guardian-mirror";
 import { pickByChildAlias } from "@/app/lib/child-device-aliases";
 import { GUARDIAN_FSK_LEVELS } from "@/app/auth/fsk";
+import { parseGuardianRewardSetting, guardianRewardPayload } from "@/app/lib/task-rewards";
 
 /** Vorgemerkte Kind-Gruppen (Geräte-ID des ältesten Kind-Geräts). */
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
@@ -251,6 +252,10 @@ function buildSettingPayloads(
   // Schalter beim Kind wieder auf seiner Vorgabe, obwohl ein Verwalter ihn
   // gesetzt hatte, und niemand erfuhr es.
   if (typeof held.space_search === "boolean") push("space_search", String(held.space_search));
+  // 2944q: the weekly reward, read as strictly as the child reads it — a held
+  // value it would refuse is not sent and stays `unbuilt` (1979d).
+  const rewardsHeld = held.rewards !== undefined && held.rewards !== null ? parseGuardianRewardSetting(held.rewards) : null;
+  if (rewardsHeld) push("rewards", guardianRewardPayload(rewardsHeld));
   // 1601: Die Altersfreigabe fehlte hier — sie war die einzige Verwalter-Vorgabe,
   // die gar nicht nachgeliefert wurde. Sie reist anders als die übrigen: der Wert
   // verschlossen als `{level, ts}` (den Zeitstempel braucht der Stale-Schutz beim

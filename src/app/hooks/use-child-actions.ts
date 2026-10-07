@@ -17,7 +17,7 @@ import { markVerwalterApproved, unmarkVerwalterApproved, isChildSelfDetermined }
 import type { P2PManager } from "@/app/lib/p2p-manager";
 import { applyGuardianSettingEncrypted, applyGuardianSafeState, childSettingToastText } from "@/app/lib/guardian-settings";
 import { keepUnreadableGuardianSetting, dropUnreadableGuardianSetting, markSafeStateApplied } from "@/app/lib/guardian-setting-unreadable";
-import { clearGuardianLocks } from "@/app/lib/guardian-locks";
+import { clearGuardianLocks, isGuardianCategorySelfDetermined } from "@/app/lib/guardian-locks";
 import { clearUnreadableGuardianSettings } from "@/app/lib/guardian-setting-unreadable";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { addPendingChildRequest, addPendingChildCalendarRequest, addPendingChildSpaceJoinRequest, addPendingChildGroupJoinRequest, addPendingChildGroupCreateRequest } from "@/app/lib/parent-inbox";
@@ -25,9 +25,10 @@ import { openGuardianRelay } from "@/app/lib/guardian-relay-crypto";
 import { logGuardianAnswerIn, logGuardianIn, relayKind } from "@/app/lib/guardian-bridge-diag";
 import { sendGuardianRelayAck, dropGuardianRelaysGuardianshipEnded } from "@/app/lib/guardian-relay-outbox";
 import { sendContactRequest } from "@/app/lib/contact-pairing";
-import { applyApprovedCalendarSubscription } from "@/app/lib/calendar-subscriptions";
+import { applyApprovedCalendarSubscription, dropRevokedCalendarSubscription, loadSubscriptions } from "@/app/lib/calendar-subscriptions";
 import { addChildDecisionNotice, type ChildDecisionNotice } from "@/app/lib/child-decision-log";
 import { addChildCalendarNotice } from "@/app/lib/child-calendar-log";
+import { SIGNED_NOTICE_KINDS, checkChildNotice } from "@/app/lib/child-notice-signing";
 import { addChildCloudNotice } from "@/app/lib/child-cloud-log";
 import { decideNotif } from "@/app/lib/notif-gate";
 import { postAppNotification } from "@/app/lib/app-notification";
@@ -46,7 +47,7 @@ import { relockAfterGuardianLoss, loadFsk, saveFsk } from "@/app/auth/fsk";
 import { clearPendingChildLink } from "@/app/lib/child-link-pending";
 import { ensureChildAccountAnchor } from "@/app/lib/fsk-actions";
 import { persistChildProfile, removeChildProfile } from "@/app/lib/child-profile-sync";
-import { clearChildGuardianState, holdsGuardianProfile, isGuardianProfileOutdated, recordGuardianContact, recordGuardianProfile, recordGuardianSetting } from "@/app/lib/child-guardian-state";
+import { clearChildGuardianState, holdsGuardianProfile, isGuardianProfileOutdated, noteApprovedCalendarSubsChanged, recordGuardianContact, recordGuardianProfile, recordGuardianSetting } from "@/app/lib/child-guardian-state";
 import { getLearnedIdentityKey, isKeySelfCertifying, storeLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { handFamilyCardAtLink } from "@/app/lib/family-card";
@@ -62,7 +63,7 @@ import {
   childProfileReportDeliveryKey,
   clearGuardianDeliveriesForChild,
 } from "@/app/lib/guardian-delivery-outbox";
-import { contactApprovalSignedData, calendarApprovalSignedData, spaceJoinApprovalSignedData, groupJoinApprovalSignedData, groupCreateApprovalSignedData } from "@/app/lib/guardian-grant-signing";
+import { contactApprovalSignedData, calendarApprovalSignedData, calendarRevokeSignedData, spaceJoinApprovalSignedData, groupJoinApprovalSignedData, groupCreateApprovalSignedData } from "@/app/lib/guardian-grant-signing";
 import { dropHeldGroupCreation, retireHeldGroupInvitation, groupCreationDigest, heldGroupCreation, heldGroupInvitation, heldInvitationRosterDigest, holdGroupCreation, markGroupAdmittedByGuardian } from "@/app/lib/group-guardian-admission";
 import { createGroupWithCard, GROUP_CREATED_BY_APPROVAL_EVENT } from "@/app/lib/group-create-request";
 import { applyHeldGroupInvitation, INVITATION_NOT_STORED, reaskGuardianForHeldInvitation } from "@/app/lib/group-invitation-apply";
@@ -230,6 +231,7 @@ export interface ChildActionHandlers {
   handleChildCloudService: (msg: any) => boolean;
   handleChildCalendarSubscriptionRequest: (msg: any) => boolean;
   handleChildCalendarSubApproved: (msg: any) => Promise<void>;
+  handleChildCalendarSubRevoked: (msg: any) => Promise<void>;
   handleChildSpaceJoinRequest: (msg: any) => boolean;
   handleChildSpaceJoinApproved: (msg: any) => Promise<void>;
   handleChildContactScanRequest: (msg: any) => boolean;
@@ -1267,7 +1269,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         // — die Quittung ist der Empfangsbeleg, kein Ja zum Wert. Und sie verrät
         // nichts (**P18**): dieselbe Quittung schickt der gewöhnliche Weg ab 12
         // auch, sie trägt keinen Grund.
-        if (isChildSelfDetermined()) {
+        // Aras 2944z: `rewards` is kept from 12 too — the guardian sets it.
+        if (isGuardianCategorySelfDetermined(kategorie)) {
           logGuardianAnswerIn(SORTE, 'ignored', 'self-determined');
           if (identity && guardianId) {
             logGuardianAnswerIn(SORTE, 'acked');
@@ -1783,6 +1786,14 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // child before any sub-handler sees the payload — not just before the ack.
       if (!isMyChild(outerChildId)) { logGuardianIn(relayKind(inner), 'dropped_not_my_child'); return; }
       logGuardianIn(relayKind(inner), 'unsealed');
+      // 2944c #18: a notice that carries a signature must verify against this
+      // child's key; unsigned is still taken (old live client, touch-key
+      // children — reasons in child-notice-signing.ts). Not acknowledged.
+      if (SIGNED_NOTICE_KINDS.has(String(inner.t ?? ''))
+          && await checkChildNotice(outerChildId, inner, getChildPublicKey(outerChildId)) === 'bad') {
+        logGuardianIn(relayKind(inner), 'dropped_bad_signature');
+        return;
+      }
       const payload = { ...inner, child_id: outerChildId };
       const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
       // 1824i — WAS HIER HERAUSKOMMT, IST DIE BEDINGUNG DER QUITTUNG: hat dieser
@@ -1926,6 +1937,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       } catch { /* Raum-ID als Rückfall */ }
     }
     const sub = await applyApprovedCalendarSubscription({ id: spaceId, name: spaceName, color: 'purple' });
+    if (sub) noteApprovedCalendarSubsChanged(); // 2944c #20: the guardians see it (and can take it back)
     // 1445: siehe applyApprovedContact — ohne echten Schreibvorgang keine Quittung.
     // 2170: `apply_null` and `not_acked` are two different silences — the
     // subscription was not created at all, or it was and the store refused a
@@ -1944,6 +1956,51 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       logGuardianAnswerIn(SORTE, 'applied');
       logGuardianAnswerIn(SORTE, 'not_acked');
     }
+  };
+
+  // Kind (2944c #20): Verwalter nimmt eine Kalender-Freigabe zurück. Derselbe
+  // Zustellweg und dieselbe Kette wie die Freigabe darüber (Verwalter-Kennung,
+  // Schlüssel, Unterschrift über Kind + Haus + Zeit, Replay-Merker). Danach
+  // meldet das Kind sein Token beim Server ab (der Feed antwortet dann 403),
+  // verlässt den Abo-Raum und räumt Abo und Termine (calendar-subscriptions.ts
+  // `dropRevokedCalendarSubscription`). Der Merker sorgt dafür, dass eine ältere
+  // Freigabe desselben Hauses danach nicht mehr durchkommt.
+  const handleChildCalendarSubRevoked: ChildActionHandlers['handleChildCalendarSubRevoked'] = async (msg) => {
+    const SORTE = 'child_calendar_sub_revoked';
+    if (!identity) { logGuardianAnswerIn(SORTE, 'no_identity'); return; }
+    const spaceId = typeof msg.space_id === 'string' ? msg.space_id : null;
+    if (!spaceId) { logGuardianAnswerIn(SORTE, 'no_subject'); return; }
+    // Ab FSK 12 gehört das Abo dem Kind (987) — quittiert, damit der Verwalter
+    // nicht ewig zustellt, aber nichts geräumt.
+    if (isChildSelfDetermined()) {
+      logGuardianAnswerIn(SORTE, 'self_determined');
+      ackSelfDetermined(msg.parent_id, calendarDeliveryKey(spaceId), msg.delivery_at);
+      return;
+    }
+    const rejectionsAtStart = localWriteRejections();
+    const parentId = typeof msg.parent_id === 'string' ? msg.parent_id : null;
+    const signature = typeof msg.signature === 'string' ? msg.signature : null;
+    const timestamp = typeof msg.timestamp === 'string' ? msg.timestamp : null;
+    if (typeof msg.child_id === 'string' && msg.child_id !== identity.deviceId) { logGuardianAnswerIn(SORTE, 'not_for_me'); return; }
+    if (!parentId || !signature || !timestamp) { logGuardianAnswerIn(SORTE, 'unsigned'); return; }
+    if (!getVerwalter().includes(parentId)) { logGuardianAnswerIn(SORTE, 'not_my_guardian'); return; }
+    const fallback = (msg?.parent_public_key_jwk && typeof msg.parent_public_key_jwk === 'object')
+      ? msg.parent_public_key_jwk as JsonWebKey : null;
+    const guardianKey = await resolveGuardianPublicKey(parentId, fallback);
+    if (!guardianKey) { logGuardianAnswerIn(SORTE, 'no_guardian_key'); return; }
+    const valid = await verifyAnyIdentitySignature(guardianKey, signature, calendarRevokeSignedData(identity.deviceId, spaceId, timestamp));
+    if (!valid) { logGuardianAnswerIn(SORTE, 'bad_signature'); return; }
+    // Wie bei der Freigabe NACH der Prüfung (ein Fake vergiftet den Merker nicht).
+    if (!admitGuardianGrant(calendarGrantSubject(spaceId), timestamp)) { logGuardianAnswerIn(SORTE, 'replay'); return; }
+    recordVerifiedGuardianAction(parentId, 'calendar_sub_approval', 'revoke_calendar_sub', timestamp);
+    const had = loadSubscriptions().some(s => s.spaceId === spaceId);
+    const gone = await dropRevokedCalendarSubscription(spaceId);
+    if (had) noteApprovedCalendarSubsChanged();
+    if (!gone || localWriteRejections() !== rejectionsAtStart) { logGuardianAnswerIn(SORTE, 'not_acked'); return; }
+    logGuardianAnswerIn(SORTE, 'applied');
+    logGuardianAnswerIn(SORTE, 'acked');
+    void sendGuardianDeliveryAck(identity, parentId, calendarDeliveryKey(spaceId), msg.delivery_at);
+    if (had) showFlashToast(i18n.t('guardianNotice.calendarRevoked', { who: guardianWho(parentId) }), 'orange', { durationMs: 5000 });
   };
 
   // Kind: Verwalter hat dem Haus-Beitritt zugestimmt (1129a). Hier landet der
@@ -2327,6 +2384,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     handleChildCloudService,
     handleChildCalendarSubscriptionRequest,
     handleChildCalendarSubApproved,
+    handleChildCalendarSubRevoked,
     handleChildSpaceJoinRequest,
     handleChildSpaceJoinApproved,
     handleChildContactScanRequest,

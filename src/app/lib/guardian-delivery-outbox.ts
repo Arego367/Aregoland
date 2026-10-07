@@ -46,6 +46,7 @@ import type { ExpiryRule } from "@/app/lib/delivery-pipeline";
 import {
   contactApprovalSignedData,
   calendarApprovalSignedData,
+  calendarRevokeSignedData,
   spaceJoinApprovalSignedData,
   groupJoinApprovalSignedData,
   groupCreateApprovalSignedData,
@@ -53,6 +54,7 @@ import {
   guardianSettingFskField,
 } from "@/app/lib/guardian-grant-signing";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
+import { forgetReportedCalendarSubs } from "@/app/lib/guardian-child-calendar-subs";
 
 /**
  * 1874 G — DIESE WARTESCHLANGE TRÄGT KEINE UHR, und das ist entschieden, nicht
@@ -331,6 +333,9 @@ export function dropSupersededGuardianDelivery(childId: string, key: string, atI
  */
 export function clearGuardianDeliveriesForChild(childId: string): void {
   if (!childId) return;
+  // 2944c #20: what this child device reported as approved calendar
+  // subscriptions goes with the link — nothing left to revoke there.
+  forgetReportedCalendarSubs(childId);
   const list = loadGuardianDeliveries();
   const next = list.filter((i) => i.childId !== childId);
   if (next.length === list.length) return;
@@ -502,6 +507,8 @@ async function isDeliveryStale(item: GuardianDeliveryItem): Promise<boolean> {
       str("timestamp"),
       str("display_name_encrypted"),
     );
+  } else if (type === "child_calendar_sub_revoked") {
+    signedData = calendarRevokeSignedData(item.childId, str("space_id"), str("timestamp")); // 2944c #20
   } else if (type === "child_calendar_sub_approved") {
     signedData = calendarApprovalSignedData(
       item.childId,

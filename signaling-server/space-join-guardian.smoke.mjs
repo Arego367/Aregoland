@@ -152,8 +152,9 @@ async function joinRequest(userId, spaceId, token) {
 async function listJoinRequests() {
   const ts = Date.now();
   const sig = await signCanonical(founder.priv, `join-requests|${founder.id}|${ts}`);
-  const params = new URLSearchParams({ sig, ts: String(ts), pubkey: JSON.stringify(founder.jwk) });
-  const r = await fetch(`${BASE}/join-requests/${encodeURIComponent(founder.id)}?${params}`);
+  // 2944 #22: the proof in headers like the app (2955cq), not in the URL.
+  const proof = { 'x-aregoland-signature': sig, 'x-aregoland-timestamp': String(ts), 'x-aregoland-pubkey': JSON.stringify(founder.jwk) };
+  const r = await fetch(`${BASE}/join-requests/${encodeURIComponent(founder.id)}`, { headers: proof });
   return (await r.json().catch(() => ({})))?.requests ?? [];
 }
 

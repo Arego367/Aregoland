@@ -33,6 +33,7 @@ import { childDeviceAliases, pickByChildAlias } from "@/app/lib/child-device-ali
 import { isMyChild, loadLinkedChildren } from "@/app/lib/guardian-children";
 import { initCallGrantSync, dropCallGrantsForChildren, CALL_GRANTS_UPDATED_EVENT } from "@/app/lib/contact-grants";
 import { FSK_LEVELS } from "@/app/auth/fsk";
+import { parseGuardianRewardSetting } from "@/app/lib/task-rewards";
 
 /** Verwalter-seitig gehaltene Kind-Einstellungen: Map Kind-ID → Werte (+ `_at`). */
 export const CHILD_GUARDIAN_SETTINGS_KEY = localKey("aregoland_child_guardian_settings", {
@@ -68,6 +69,8 @@ export const MIRROR_SETTING_KEYS = [
   "allow_links",
   "space_search",
   "fsk",
+  // Aras 2944q: die Wochen-Belohnung als `{enabled, preset, scheme}` (ohne Wochen).
+  "rewards",
 ] as const;
 export type MirrorSettingKey = (typeof MIRROR_SETTING_KEYS)[number];
 
@@ -332,6 +335,9 @@ function parseReportedValue(key: MirrorSettingKey, payload: string): unknown {
           : undefined;
       } catch { return undefined; }
     }
+    case "rewards":
+      // 2944q: the same strict reading as on the child (`applyGuardianSetting`).
+      return parseGuardianRewardSetting(payload) ?? undefined;
   }
 }
 

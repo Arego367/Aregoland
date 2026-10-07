@@ -12,14 +12,15 @@ import { saveVisibleSpaceIds, loadVisibleSpaceIds } from "@/app/lib/calendar-pro
 import { LANGUAGE_CODES } from "@/app/lib/languages";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { applyGuardianFsk, loadFsk, isStaleGuardianFsk, isGuardianFskLocked, GUARDIAN_FSK_LEVELS, type GuardianFskLevel } from "@/app/auth/fsk";
-import { loadChildCallsEnabled, saveChildCallsEnabled, isChildSelfDetermined, CHILD_ALLOW_LINKS_KEY, CHILD_SPACE_SEARCH_KEY, CHILD_WORLD_MODE_KEY, CHILD_ROOM_LIKES_KEY } from "@/app/lib/child-lock";
+import { loadChildCallsEnabled, saveChildCallsEnabled, CHILD_ALLOW_LINKS_KEY, CHILD_SPACE_SEARCH_KEY, CHILD_WORLD_MODE_KEY, CHILD_ROOM_LIKES_KEY } from "@/app/lib/child-lock";
 import {
   saveGuardianQuietHours,
   loadGuardianQuietHours,
   type QuietHoursSettings,
 } from "@/app/lib/quiet-hours";
 import { loadNotifSettings, saveNotifSettings } from "@/app/lib/notif-settings";
-import { recordGuardianLock } from "@/app/lib/guardian-locks";
+import { recordGuardianLock, isGuardianCategorySelfDetermined } from "@/app/lib/guardian-locks";
+import { parseGuardianRewardSetting, applyGuardianRewardSetting } from "@/app/lib/task-rewards";
 import { localWriteRejections, writeLocal, localKey } from "@/app/lib/local-store";
 import { START_SCREEN_KEY } from "@/app/lib/start-screen";
 import { isScreenFskBlocked } from "@/app/lib/fsk-catalog";
@@ -81,6 +82,10 @@ export const GUARDIAN_SETTING_CATEGORIES = [
   "allow_links",
   // 1129b: Verwalter-Schalter „Häuser finden" fürs FSK-0/6-Kind (Default AN).
   "space_search",
+  // Aras 2944q: die Wochen-Belohnung eines Kind-Kontos setzt nur der Verwalter
+  // (JSON `{enabled, preset, scheme}`, nie die festgeschriebenen Wochen). Die
+  // eine Kategorie, die auch ab FSK 12 gilt (Aras 2944z, Ausnahme von 987).
+  "rewards",
   // 569a: 'call_diagnostics'/'diagnostics' entfernt — das Kind schaltet die
   // Diagnose auf seinem eigenen Gerät selbst, der Verwalter steuert sie nicht.
 ];
@@ -203,7 +208,10 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
     // gehaltene Zustellung des Verwalter-Geräts über den Inbox-Relay, die nicht
     // durch /child-settings/update läuft. Eine Regel, die nur an einer Stelle
     // greift, ist keine (Lehre aus 863).
-    if (isChildSelfDetermined()) {
+    //
+    // Aras 2944z: die eine Ausnahme ist `rewards` — die Wochen-Belohnung setzt
+    // der Verwalter auch ab 12 (`isGuardianCategorySelfDetermined`).
+    if (isGuardianCategorySelfDetermined(kategorie)) {
       return ACKED_ONLY;
     }
     switch (kategorie) {
@@ -439,6 +447,19 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         window.dispatchEvent(new Event("aregoland-space-search-changed"));
         return { applied: true, changed };
       }
+      case "rewards": {
+        // Aras 2944q: der Verwalter stellt die Wochen-Belohnung des Kindes ein
+        // (an/aus, Beispiel, eigenes Wochenziel/Bonus); das Kind sieht sie nur
+        // (Einstellungen → Alltag, gesperrt mit Hinweis). Gilt auch ab FSK 12
+        // (Aras 2944z, siehe oben). Streng gelesen: ein Feld, das diese App
+        // nicht kennt (auch `ledger`), oder ein Wert außerhalb der Grenzen ist
+        // „nicht verstanden" — nichts wird still geklemmt. Die festgeschriebenen
+        // Wochen des Kindes bleiben, wie sie sind (`saveRewardConfig`).
+        const setting = parseGuardianRewardSetting(payload ?? "");
+        if (!setting) return NOT_UNDERSTOOD;
+        const changed = applyGuardianRewardSetting(setting);
+        return { applied: true, changed };
+      }
       // 569a: case "call_diagnostics"/"diagnostics" entfernt — das Kind schaltet
       // die Diagnose auf seinem eigenen Gerät selbst (kein Verwalter-Zwang).
       default:
@@ -577,6 +598,8 @@ export function childSettingToastText(kategorie: string, who: string): string {
       return i18n.t("guardianNotice.setting.allowLinks", { who });
     case "space_search":
       return i18n.t("guardianNotice.setting.spaceSearch", { who });
+    case "rewards":
+      return i18n.t("guardianNotice.setting.rewards", { who });
     default:
       return i18n.t("guardianNotice.setting.other", { who });
   }

@@ -205,10 +205,12 @@ async function run() {
 
     await check('R2 /join-requests/mine does not hand the house to the 16-year-old', async () => {
       const ts = Date.now();
-      const qs = new URLSearchParams({
-        sig: await sign(young, `join-requests-mine|${young.id}|${ts}`), ts: String(ts), pubkey: JSON.stringify(young.jwk),
-      });
-      const r = await fetch(`${BASE}/join-requests/mine/${encodeURIComponent(young.id)}?${qs}`);
+      // 2944 #22: the proof in headers like the app (2955cq), not in the URL.
+      const proof = {
+        'x-aregoland-signature': await sign(young, `join-requests-mine|${young.id}|${ts}`),
+        'x-aregoland-timestamp': String(ts), 'x-aregoland-pubkey': JSON.stringify(young.jwk),
+      };
+      const r = await fetch(`${BASE}/join-requests/mine/${encodeURIComponent(young.id)}`, { headers: proof });
       assertEq(r.status, 200, 'status');
       const j = await r.json();
       assertTrue(!(j.space_ids ?? []).includes(HOUSE), 'pending entry for the house filtered out');

@@ -226,6 +226,12 @@ try {
     const res = await fetch(withQueryProof(r, sig), { headers: { ...headerProof(tamper(sig), r.ts), ...(r.extra ?? {}) } });
     ok(refused(res.status), `${name}: tampered header + good query refused (${res.status})`);
   }
+
+  // 2944 #22: the legacy query must not end up in the server's own log either
+  // (nginx access_log is off; the server logs paths only, `split('?')[0]`).
+  console.log('\nD) no query proof in the server output');
+  const leaked = childOutput.join('').match(/[?&](sig|signature|ts|timestamp|pubkey|caller_pubkey)=/);
+  ok(!leaked, `server output carries no query proof${leaked ? ` (found ${leaked[0]})` : ''}`);
 } catch (e) {
   failed = true;
   console.error('\n' + (e?.stack || e));

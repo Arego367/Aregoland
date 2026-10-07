@@ -285,6 +285,82 @@ export function initRewardSync(): void {
   });
 }
 
+// ── Verwalter-Vorgabe fürs Kind-Konto (Aras 2944q/2944z) ─────────────────────
+
+/**
+ * What a guardian sets for a child account: the switch and the scheme — never
+ * the frozen weeks. The `ledger` is the child's own history (its own devices
+ * settle it); a guardian value replaces only `enabled`/`preset`/`scheme`.
+ */
+export type GuardianRewardSetting = Pick<RewardConfig, "enabled" | "preset" | "scheme">;
+
+/**
+ * Upper bound of the plain JSON a guardian sends (`{enabled,preset,scheme}` is
+ * well under 100 characters). The server bounds the sealed envelope
+ * (`GUARDIAN_REWARDS_PAYLOAD_MAX` in server.js) — it cannot read this one.
+ */
+export const GUARDIAN_REWARD_PAYLOAD_MAX = 512;
+
+const GUARDIAN_REWARD_FIELDS = new Set(["enabled", "preset", "scheme"]);
+
+function isWholeIn(n: unknown, lo: number, hi: number): n is number {
+  return typeof n === "number" && Number.isInteger(n) && n >= lo && n <= hi;
+}
+
+/**
+ * Reads a guardian's reward value — strictly. `null` = not a value this app
+ * understands (the caller answers „not understood", 1979f): not an object, a
+ * field it does not know (a `ledger` included — the weeks are never the
+ * guardian's), `enabled` not a boolean, an unknown preset, or a custom scheme
+ * outside its bounds. Nothing is clamped here: a value the guardian did not
+ * mean must not stand as if he had sent it. Named presets take their canonical
+ * values whatever scheme came along (like {@link normalizeRewardConfig}).
+ */
+export function parseGuardianRewardSetting(raw: unknown): GuardianRewardSetting | null {
+  let v: unknown = raw;
+  if (typeof raw === "string") {
+    if (raw.length > GUARDIAN_REWARD_PAYLOAD_MAX) return null;
+    try { v = JSON.parse(raw); } catch { return null; }
+  }
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  if (Object.keys(o).some((k) => !GUARDIAN_REWARD_FIELDS.has(k))) return null;
+  if (typeof o.enabled !== "boolean" || !isPreset(o.preset)) return null;
+  if (o.preset !== "custom") {
+    if (o.scheme !== undefined && (!o.scheme || typeof o.scheme !== "object")) return null;
+    return { enabled: o.enabled, preset: o.preset, scheme: { ...REWARD_PRESETS[o.preset] } };
+  }
+  const s = o.scheme as Record<string, unknown> | null | undefined;
+  if (!s || typeof s !== "object" || Array.isArray(s)) return null;
+  if (!isWholeIn(s.weeklyBonus, 0, REWARD_MAX_WEEKLY_BONUS) || !isWholeIn(s.weeklyGoalDays, 1, 7)) return null;
+  return { enabled: o.enabled, preset: "custom", scheme: { weeklyBonus: s.weeklyBonus, weeklyGoalDays: s.weeklyGoalDays } };
+}
+
+/** The payload form of a guardian reward value (what `applyGuardianSetting('rewards')` reads). */
+export function guardianRewardPayload(s: GuardianRewardSetting): string {
+  return JSON.stringify({ enabled: s.enabled, preset: s.preset, scheme: { weeklyBonus: s.scheme.weeklyBonus, weeklyGoalDays: s.scheme.weeklyGoalDays } });
+}
+
+/** The guardian-relevant part of this account's current reward config. */
+export function currentGuardianRewardSetting(): GuardianRewardSetting {
+  const c = loadRewardConfig();
+  return { enabled: c.enabled, preset: c.preset, scheme: { ...c.scheme } };
+}
+
+/**
+ * Takes a guardian's value on the child device. Goes through
+ * {@link saveRewardConfig}: the child's frozen weeks stay as they are, and the
+ * change travels to the child's other devices like any own change. Returns
+ * whether the effective value changed (only then the child is told).
+ */
+export function applyGuardianRewardSetting(s: GuardianRewardSetting): boolean {
+  const prev = currentGuardianRewardSetting();
+  const changed = prev.enabled !== s.enabled || prev.preset !== s.preset
+    || prev.scheme.weeklyBonus !== s.scheme.weeklyBonus || prev.scheme.weeklyGoalDays !== s.scheme.weeklyGoalDays;
+  saveRewardConfig({ enabled: s.enabled, preset: s.preset, scheme: { ...s.scheme } });
+  return changed;
+}
+
 // ── Reine Ableitung (testbar, ohne Datum/Identität) ──────────────────────────
 
 /** Lokaler Kalendertag `YYYY-MM-DD` eines UTC-Zeitstempels (wie DayView, Bug 174b). */

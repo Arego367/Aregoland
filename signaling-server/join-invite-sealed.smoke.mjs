@@ -146,8 +146,9 @@ try {
   const canonical = `join-requests|${founderId}|${ts}`;
   const sigBuf = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, founderIdent.priv, new TextEncoder().encode(canonical));
   const sig = Buffer.from(new Uint8Array(sigBuf)).toString('base64');
-  const params = new URLSearchParams({ sig, ts: String(ts), pubkey: JSON.stringify(founderIdent.jwk) });
-  const a2 = await fetch(`${BASE}/join-requests/${encodeURIComponent(founderId)}?${params}`);
+  // 2944 #22: the proof in headers like the app (2955cq), not in the URL.
+  const proof = { 'x-aregoland-signature': sig, 'x-aregoland-timestamp': String(ts), 'x-aregoland-pubkey': JSON.stringify(founderIdent.jwk) };
+  const a2 = await fetch(`${BASE}/join-requests/${encodeURIComponent(founderId)}`, { headers: proof });
   assertEq(a2.status, 200, 'A2 signiertes GET /join-requests Status');
   const a2body = await a2.json();
   const row = (a2body.requests ?? []).find((r) => r.user_id === userId);

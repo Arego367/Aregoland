@@ -154,8 +154,9 @@ async function run() {
     async function founderList() {
       const ts = Date.now();
       const sig = await sign(founder.priv, `join-requests|${founder.id}|${ts}`);
-      const params = new URLSearchParams({ sig, ts: String(ts), pubkey: JSON.stringify(founder.jwk) });
-      const r = await fetch(`${BASE}/join-requests/${encodeURIComponent(founder.id)}?${params}`);
+      // 2944 #22: the proof in headers like the app (2955cq), not in the URL.
+      const proof = { 'x-aregoland-signature': sig, 'x-aregoland-timestamp': String(ts), 'x-aregoland-pubkey': JSON.stringify(founder.jwk) };
+      const r = await fetch(`${BASE}/join-requests/${encodeURIComponent(founder.id)}`, { headers: proof });
       return (await r.json()).requests ?? [];
     }
     async function respond(userId, spaceId, bundle, action = 'approve') {
@@ -174,8 +175,9 @@ async function run() {
     async function mine(ident) {
       const ts = Date.now();
       const sig = await sign(ident.priv, `join-requests-mine|${ident.id}|${ts}`);
-      const params = new URLSearchParams({ sig, ts: String(ts), pubkey: JSON.stringify(ident.jwk) });
-      const r = await fetch(`${BASE}/join-requests/mine/${encodeURIComponent(ident.id)}?${params}`);
+      // 2944 #22: the proof in headers like the app (2955cq), not in the URL.
+      const proof = { 'x-aregoland-signature': sig, 'x-aregoland-timestamp': String(ts), 'x-aregoland-pubkey': JSON.stringify(ident.jwk) };
+      const r = await fetch(`${BASE}/join-requests/mine/${encodeURIComponent(ident.id)}`, { headers: proof });
       return r.json();
     }
 

@@ -252,8 +252,9 @@ async function run() {
       const canonical = `join-requests|${founder.deviceId}|${ts}`;
       // Mallory signiert mit eigenem Schlüssel, gibt aber den Gründer-Pubkey aus.
       const sig = await signCanonical(mallory.privateKey, canonical);
-      const params = new URLSearchParams({ sig, ts: String(ts), pubkey: JSON.stringify(founder.publicKeyJwk) });
-      const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(founder.deviceId)}?${params}`);
+      // 2944 #22: the proof in headers like the app (2955cq), not in the URL.
+      const proof = { 'x-aregoland-signature': sig, 'x-aregoland-timestamp': String(ts), 'x-aregoland-pubkey': JSON.stringify(founder.publicKeyJwk) };
+      const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(founder.deviceId)}`, { headers: proof });
       assertEq(res.status, 401, 'status');
       const data = await res.json().catch(() => ({}));
       assertEq(data.error, 'invalid_signature', 'error');
@@ -263,8 +264,9 @@ async function run() {
       const ts = Date.now() - 6 * 60 * 1000;
       const canonical = `join-requests|${founder.deviceId}|${ts}`;
       const sig = await signCanonical(founder.privateKey, canonical);
-      const params = new URLSearchParams({ sig, ts: String(ts), pubkey: JSON.stringify(founder.publicKeyJwk) });
-      const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(founder.deviceId)}?${params}`);
+      // 2944 #22: the proof in headers like the app (2955cq), not in the URL.
+      const proof = { 'x-aregoland-signature': sig, 'x-aregoland-timestamp': String(ts), 'x-aregoland-pubkey': JSON.stringify(founder.publicKeyJwk) };
+      const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(founder.deviceId)}`, { headers: proof });
       assertEq(res.status, 401, 'status');
       const data = await res.json().catch(() => ({}));
       assertEq(data.error, 'timestamp_skew', 'error');
@@ -274,8 +276,9 @@ async function run() {
       const ts = Date.now();
       const canonical = `join-requests|${founder.deviceId}|${ts}`;
       const sig = await signCanonical(founder.privateKey, canonical);
-      const params = new URLSearchParams({ sig, ts: String(ts), pubkey: JSON.stringify(founder.publicKeyJwk) });
-      const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(founder.deviceId)}?${params}`);
+      // 2944 #22: the proof in headers like the app (2955cq), not in the URL.
+      const proof = { 'x-aregoland-signature': sig, 'x-aregoland-timestamp': String(ts), 'x-aregoland-pubkey': JSON.stringify(founder.publicKeyJwk) };
+      const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(founder.deviceId)}`, { headers: proof });
       assertEq(res.status, 200, 'status');
       const data = await res.json();
       assertTrue(Array.isArray(data.requests) && data.requests.some((r) => r.user_id === joiner), 'Anfrage enthalten');
@@ -352,8 +355,9 @@ async function run() {
       const ts = Date.now();
       const canonical = `join-requests|${founder.deviceId}|${ts}`;
       const sig = await signCanonical(founder.privateKey, canonical);
-      const params = new URLSearchParams({ sig, ts: String(ts), pubkey: JSON.stringify(founder.publicKeyJwk) });
-      const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(founder.deviceId)}?${params}`);
+      // 2944 #22: the proof in headers like the app (2955cq), not in the URL.
+      const proof = { 'x-aregoland-signature': sig, 'x-aregoland-timestamp': String(ts), 'x-aregoland-pubkey': JSON.stringify(founder.publicKeyJwk) };
+      const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(founder.deviceId)}`, { headers: proof });
       assertEq(res.status, 200, 'status');
       const data = await res.json();
       assertTrue(data.requests.some((r) => r.user_id === joiner && r.space_id === spaceId), 'Anfrage steht noch');

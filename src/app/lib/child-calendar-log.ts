@@ -20,7 +20,14 @@ const LOG_KEY = localKey("aregoland_child_calendar_log", {
   travels: "sender",
   how: "Das Kind-Gerät meldet Abo-Änderungen; der Server fächert sie an jedes Verwalter-Gerät auf.",
 });
-const MAX_ENTRIES = 30;
+/**
+ * 2944c #18: each child has its OWN FIFO of {@link MAX_PER_CHILD} lines (as in
+ * `child-decision-log.ts`, 2943 D14) — one child's flood no longer pushes
+ * another child's notices out. {@link MAX_ENTRIES} is only the safety net over
+ * all children.
+ */
+const MAX_PER_CHILD = 30;
+const MAX_ENTRIES = 150;
 
 export interface ChildCalendarNotice {
   /** Eindeutige ID des Hinweises. */
@@ -69,12 +76,18 @@ export function addChildCalendarNotice(
     id: notice.id ?? `cal_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
     noticedAt: notice.noticedAt ?? Date.now(),
     childId: notice.childId,
-    spaceId: notice.spaceId,
-    spaceName: notice.spaceName,
+    spaceId: String(notice.spaceId ?? "").slice(0, 64), // 2944c #18: bounded lines
+    spaceName: String(notice.spaceName ?? "").slice(0, 200),
     action: notice.action,
   };
   list.push(entry);
-  // Bei Überlauf die ältesten Einträge abschneiden.
+  // 2944c #18: overflow cuts the oldest line of THIS child first, then (only
+  // as a safety net) the oldest overall.
+  let own = list.filter((n) => n.childId === entry.childId).length;
+  while (own > MAX_PER_CHILD) {
+    list.splice(list.findIndex((n) => n.childId === entry.childId), 1);
+    own--;
+  }
   while (list.length > MAX_ENTRIES) list.shift();
   saveLog(list);
   return entry;

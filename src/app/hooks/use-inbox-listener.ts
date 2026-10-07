@@ -2197,6 +2197,13 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // Kind (2944c #20): Verwalter nimmt eine Kalender-Freigabe zurück. Das
+        // Kind prüft die Signatur, meldet das Abo beim Server ab und verlässt den Raum.
+        if (msg.type === 'child_calendar_sub_revoked' && typeof msg.space_id === 'string') {
+          void child.handleChildCalendarSubRevoked(msg);
+          return;
+        }
+
         // Kind (1730): Verwalter hat eine Gruppen-Einladung angenommen. Das
         // Kind prüft die Verwalter-Signatur und nimmt erst dann die gehaltene
         // Einladung auf — ein Server steht bei einer Gruppe nicht dazwischen.

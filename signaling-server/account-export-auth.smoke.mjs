@@ -207,8 +207,11 @@ try {
   //    eine erfundene Signatur: frisch gäbe das 403, alt gibt es 400. Genau
   //    dieser Unterschied zeigt, dass die Frist wirklich zuerst läuft.
   async function exportChild(timestamp) {
-    const params = new URLSearchParams({ requester_id: owner.id, signature: 'AAAA', timestamp });
-    const r = await fetch(`${BASE}/child-settings/export/${encodeURIComponent(owner.id)}?${params}`);
+    // 2944 #22: the proof in headers like the app (2955cq), not in the URL.
+    const params = new URLSearchParams({ requester_id: owner.id });
+    const r = await fetch(`${BASE}/child-settings/export/${encodeURIComponent(owner.id)}?${params}`, {
+      headers: { 'x-aregoland-signature': 'AAAA', 'x-aregoland-timestamp': timestamp },
+    });
     return { status: r.status, json: await r.json().catch(() => null) };
   }
   const r9alt = await exportChild(jahrAlt);

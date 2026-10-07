@@ -166,8 +166,9 @@ async function run() {
     async function askMine({ userId, privateKey, publicKeyJwk, ts = Date.now() }) {
       const canonical = `join-requests-mine|${userId}|${ts}`;
       const sig = await signCanonical(privateKey, canonical);
-      const params = new URLSearchParams({ sig, ts: String(ts), pubkey: JSON.stringify(publicKeyJwk) });
-      return fetch(`${BASE}/join-requests/mine/${encodeURIComponent(userId)}?${params}`);
+      // 2944 #22: the proof in headers like the app (2955cq), not in the URL.
+      const proof = { 'x-aregoland-signature': sig, 'x-aregoland-timestamp': String(ts), 'x-aregoland-pubkey': JSON.stringify(publicKeyJwk) };
+      return fetch(`${BASE}/join-requests/mine/${encodeURIComponent(userId)}`, { headers: proof });
     }
 
     await check('setup: zwei Beitrittsanfragen stellen → 200', async () => {
@@ -195,8 +196,9 @@ async function run() {
       const ts = Date.now();
       const canonical = `join-requests-mine|${joiner}|${ts}`;
       const sig = await signCanonical(mallory.privateKey, canonical);
-      const params = new URLSearchParams({ sig, ts: String(ts), pubkey: JSON.stringify(joinerIdent.publicKeyJwk) });
-      const res = await fetch(`${BASE}/join-requests/mine/${encodeURIComponent(joiner)}?${params}`);
+      // 2944 #22: the proof in headers like the app (2955cq), not in the URL.
+      const proof = { 'x-aregoland-signature': sig, 'x-aregoland-timestamp': String(ts), 'x-aregoland-pubkey': JSON.stringify(joinerIdent.publicKeyJwk) };
+      const res = await fetch(`${BASE}/join-requests/mine/${encodeURIComponent(joiner)}`, { headers: proof });
       assertEq(res.status, 401, 'status');
       const data = await res.json().catch(() => ({}));
       assertEq(data.error, 'invalid_signature', 'error');
@@ -307,8 +309,9 @@ async function run() {
       const ts = Date.now();
       const canonical = `join-requests|${founder.deviceId}|${ts}`;
       const sig = await signCanonical(founder.privateKey, canonical);
-      const params = new URLSearchParams({ sig, ts: String(ts), pubkey: JSON.stringify(founder.publicKeyJwk) });
-      const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(founder.deviceId)}?${params}`);
+      // 2944 #22: the proof in headers like the app (2955cq), not in the URL.
+      const proof = { 'x-aregoland-signature': sig, 'x-aregoland-timestamp': String(ts), 'x-aregoland-pubkey': JSON.stringify(founder.publicKeyJwk) };
+      const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(founder.deviceId)}`, { headers: proof });
       assertEq(res.status, 200, 'status');
       const rows = (await res.json()).requests;
       const mine = rows.find((r) => r.space_id === spaceId && r.user_id === joiner);

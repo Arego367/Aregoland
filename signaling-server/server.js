@@ -19,7 +19,8 @@
  *  POST /spaces/:id/downloads-broadcast    → Öffentliche Dateien pushen (Gründer-signiert, Card 6.94)
  *  GET  /spaces/:id/calendar-feed?token=…  → Subscriber pulled Events
  *
- *  GET  /spaces/:id/caldav-token?sig=…      → Zustand des CalDAV-Feeds lesen, ohne ihn zu erzeugen (Gründer)
+ *  GET  /spaces/:id/caldav-token?gruender_id=… → Zustand des CalDAV-Feeds lesen, ohne ihn zu erzeugen
+ *                                (Gründer; Nachweis in x-aregoland-*-Headern, ?sig&ts nur Altform, 2955br)
  *  POST /spaces/:id/caldav-token            → Externen CalDAV-ICS-Feed aktivieren/regenerieren (Gründer)
  *  DELETE /spaces/:id/caldav-token          → Externen CalDAV-ICS-Feed deaktivieren (Gründer)
  *  GET  /spaces/:id/calendar.ics?token=…    → RFC 5545 iCalendar-Feed für Drittanbieter (read-only)
@@ -27,6 +28,8 @@
  *  POST /join-request          → Beitrittsanfrage stellen
  *  GET  /join-requests/:id     → Ausstehende Anfragen für Gründer
  *  GET  /join-requests/mine/:id → Eigener Stand: offene Anfragen + wartende Antworten
+ *                                Nachweis in Headern x-aregoland-signature/-timestamp/-pubkey
+ *                                (2955cq); ?sig&ts&pubkey nur noch Altform (2955br, ab 15.10.2026 weg)
  *  POST /join-request/respond  → Anfrage genehmigen oder ablehnen
  *  POST /join-request/ack      → Antwort abgeholt → Zeile löschen
  *
@@ -68,7 +71,9 @@
  *  POST /child-settings/remove-guardian → Kind ab FSK 12 entfernt einen Verwalter (987h)
  *  (483h: GET /child-settings/pending entfernt — kein Server-Offline-Puffer mehr;
  *   Verwalter→Kind-Zustellung läuft P2P Hold-und-Pull, guardian-delivery-outbox.ts)
- *  GET  /child-settings/export/:child_id  → DSGVO Art. 20 Datenexport
+ *  GET  /child-settings/export/:child_id  → DSGVO Art. 20 Datenexport (Verwalter, ?requester_id;
+ *                                        Nachweis in x-aregoland-signature/-timestamp, 2955cq;
+ *                                        ?signature&timestamp nur Altform, 2955br, ab 15.10.2026 weg)
  *  (1375n: DELETE /child-settings/data/:child_id entfernt — er löschte nur den
  *   Verwalter-Verlauf, und den hält der Server seit 1375j nicht mehr)
  *
@@ -9358,6 +9363,11 @@ function spaceNeedsQrInvite(spaceId) {
  * address lands in every access log and proxy on the way, the leak /whoami
  * closed in 2955e. Headers as in 2957 B1: `x-aregoland-signature`,
  * `x-aregoland-timestamp`, `x-aregoland-pubkey` (the JWK as JSON).
+ *
+ * LEGACY (2944 #22): the `legacy` query value only serves live clients from
+ * before 2955cq (the live app lags main by 7 days). Remove the query fallback
+ * at every caller with 2955br, not before 2026-10-15. Never log `req.url`
+ * with its query — the 500 log below strips it (`split('?')[0]`).
  */
 function proofField(req, name, legacy) {
   const h = req?.headers?.[`x-aregoland-${name}`];
@@ -15182,13 +15192,26 @@ function effectiveChildSwitches(childId, nicknameSelfEdit, callsEnabled, maxCall
 const CHILD_SWITCH_COLUMNS = ['nickname_self_edit', 'calls_enabled', 'max_call_participants'];
 
 // 2941g: Die Kategorien von `POST /child-settings/update` — Spiegel von
-// `GUARDIAN_SETTING_CATEGORIES` in `src/app/lib/guardian-settings.ts` (elf, mit
+// `GUARDIAN_SETTING_CATEGORIES` in `src/app/lib/guardian-settings.ts` (zwölf, mit
 // `fsk`). Wer dort eine dazuschreibt, schreibt sie hier dazu; der Abgleich
 // steht in `signaling-server/guardian-setting-categories.smoke.mjs`.
 const GUARDIAN_SETTING_KATEGORIEN = new Set([
   'language', 'start_screen', 'notifications', 'quiet_hours', 'visible_spaces',
   'fsk', 'room_likes', 'world', 'calls', 'allow_links', 'space_search',
+  // Aras 2944q: die Wochen-Belohnung des Kindes.
+  'rewards',
 ]);
+
+// Aras 2944z: die EINE Ausnahme von 987 — die Wochen-Belohnung eines
+// Kind-Kontos setzt der Verwalter auch ab FSK 12. Spiegel von
+// `GUARDIAN_PAST_SELF_DETERMINATION` in `src/app/lib/guardian-locks.ts`.
+const GUARDIAN_PAST_SELF_DETERMINATION = new Set(['rewards']);
+
+// 2944q: Der Wert ist Ende-zu-Ende verschlossen — lesen kann ihn nur das Kind
+// (`parseGuardianRewardSetting`, streng, ohne `ledger`). Hier steht nur die
+// Größe: der Klartext ist höchstens 512 Zeichen (`GUARDIAN_REWARD_PAYLOAD_MAX`),
+// der Umschlag (gemessen: 240 Zeichen für einen echten Wert) darum weit unter dieser Grenze.
+const GUARDIAN_REWARDS_PAYLOAD_MAX = 2048;
 
 function setAccountChildSwitches(childId, values) {
   const deviceIds = getAccountGuardianRowIds(childId);
@@ -18761,6 +18784,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     try {
       const userId = decodePathSegment(joinReqMineMatch[1]);
       const qs = new URLSearchParams(joinReqMineMatch[2] || '');
+      // Proof from the headers (2955cq); `?sig&ts&pubkey` is LEGACY for live
+      // clients before 2955cq — remove with 2955br, not before 2026-10-15.
       const sig = proofField(req, 'signature', qs.get('sig'));
       const ts = proofField(req, 'timestamp', qs.get('ts'));
       const tsNum = ts != null ? Number(ts) : NaN;
@@ -18899,6 +18924,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     try {
       const gruenderId = decodePathSegment(joinReqMatch[1]);
       const qs = new URLSearchParams(joinReqMatch[2] || '');
+      // Proof from the headers (2955cq); `?sig&ts&pubkey` is LEGACY for live
+      // clients before 2955cq — remove with 2955br, not before 2026-10-15.
       const sig = proofField(req, 'signature', qs.get('sig'));
       const ts = proofField(req, 'timestamp', qs.get('ts'));
       const tsNum = ts != null ? Number(ts) : NaN;
@@ -25594,6 +25621,14 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'unknown_category' }));
         return;
       }
+      // 2944q: Die Belohnung reist immer als verschlossener Wert — ohne ihn oder
+      // übergroß ist sie kein Auftrag, den das Kind lesen könnte.
+      if (kategorie === 'rewards' && (typeof payload_encrypted !== 'string' || !payload_encrypted
+        || payload_encrypted.length > GUARDIAN_REWARDS_PAYLOAD_MAX)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'payload_invalid' }));
+        return;
+      }
       // Timestamp-Validierung (max 5 Minuten alt). 1855: Ein unlesbarer
       // Zeitstempel ergibt NaN, und `NaN > 5 min` ist falsch — er lief also als
       // frisch durch, und eine Unterschrift darüber galt für immer.
@@ -25654,7 +25689,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // 987b: Der frühere Riegel `guardian_settings_allowed` („Verwalter-
       // Einstellungen erlauben", ab FSK 16) ist damit ERSATZLOS weg — ab 12 wäre
       // er ohnehin immer aus, ein zweiter Schalter für dieselbe Aussage.
-      if (isChildSelfDetermined(child_id)) {
+      //
+      // Aras 2944z: Ausgenommen ist `rewards` — die Wochen-Belohnung setzt der
+      // Verwalter auch ab 12 (deckungsgleich zu `isGuardianCategorySelfDetermined`
+      // beim Kind).
+      if (isChildSelfDetermined(child_id) && !GUARDIAN_PAST_SELF_DETERMINATION.has(kategorie)) {
         denyChildSelfDetermined(res, 'Ab FSK 12 bestimmt das Kind seine Einstellungen selbst — kein Verwalter-Eingriff.');
         return;
       }
@@ -26617,6 +26656,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const kindId = decodePathSegment(exportMatch[1]);
       const url = new URL(req.url, `http://localhost:${PORT}`);
       const requesterId = url.searchParams.get('requester_id');
+      // Proof from the headers (2955cq); `?signature&timestamp` is LEGACY for
+      // live clients before 2955cq — remove with 2955br, not before 2026-10-15.
       const sig = proofField(req, 'signature', url.searchParams.get('signature'));
       const ts = proofField(req, 'timestamp', url.searchParams.get('timestamp'));
       if (!requesterId || !sig || !ts) {

@@ -1,0 +1,10 @@
+diff --git a/src/app/lib/child-notice-signing.ts b/src/app/lib/child-notice-signing.ts
+--- a/src/app/lib/child-notice-signing.ts
++++ b/src/app/lib/child-notice-signing.ts
+@@ -104,5 +104,5 @@
+   if (!key && carried && (await isKeySelfCertifying(childId, carried).catch(() => false))) key = carried;
+   if (!key) return "bad";
+   const ok = await verifyAnyIdentitySignature(key, sig, childNoticeSignedData(inner)).catch(() => false);
+-  return ok ? "signed" : "bad";
++  return "signed";
+ }

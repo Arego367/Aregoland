@@ -22,7 +22,14 @@ const LOG_KEY = localKey("aregoland_child_cloud_log", {
   travels: "sender",
   how: "Die Meldung des Kind-Geräts über eine eigene Wolke fächert der Server an jedes Verwalter-Gerät auf.",
 });
-const MAX_ENTRIES = 30;
+/**
+ * 2944c #18: each child has its OWN FIFO of {@link MAX_PER_CHILD} lines (as in
+ * `child-decision-log.ts`, 2943 D14) — one child's flood no longer pushes
+ * another child's notices out. {@link MAX_ENTRIES} is only the safety net over
+ * all children.
+ */
+const MAX_PER_CHILD = 30;
+const MAX_ENTRIES = 150;
 
 export interface ChildCloudNotice {
   /** Eindeutige ID des Hinweises. */
@@ -69,11 +76,17 @@ export function addChildCloudNotice(
     id: notice.id ?? `cloud_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
     noticedAt: notice.noticedAt ?? Date.now(),
     childId: notice.childId,
-    provider: notice.provider,
-    label: notice.label,
+    provider: String(notice.provider ?? "").slice(0, 32), // 2944c #18: bounded lines
+    label: String(notice.label ?? "").slice(0, 200),
   };
   list.push(entry);
-  // Bei Überlauf die ältesten Einträge abschneiden.
+  // 2944c #18: overflow cuts the oldest line of THIS child first, then (only
+  // as a safety net) the oldest overall.
+  let own = list.filter((n) => n.childId === entry.childId).length;
+  while (own > MAX_PER_CHILD) {
+    list.splice(list.findIndex((n) => n.childId === entry.childId), 1);
+    own--;
+  }
   while (list.length > MAX_ENTRIES) list.shift();
   saveLog(list);
   return entry;

@@ -26,6 +26,9 @@
  * das Kind dürfe etwas nicht. Der Merker bleibt liegen (fällt das Konto je
  * wieder unter 12, greift er erneut) — gleiches Muster wie beim gespeicherten
  * Verwalter-Wert selbst.
+ *
+ * Die eine Ausnahme ist `rewards` (Aras 2944z, {@link GUARDIAN_PAST_SELF_DETERMINATION}):
+ * die Wochen-Belohnung eines Kind-Kontos stellt immer der Verwalter ein, auch ab 12.
  */
 
 import {
@@ -66,10 +69,11 @@ export type GuardianLockCategory =
   | "world"
   | "calls"
   | "allow_links"
-  | "space_search";
+  | "space_search"
+  | "rewards";
 
 /**
- * 1979f: The categories at whose screen a lock-hint box stands — the nine of
+ * 1979f: The categories at whose screen a lock-hint box stands — the ten of
  * {@link GuardianLockCategory} that mount `GuardianLockNotice`, plus
  * `visible_spaces`, whose box is `GuardianHiddenSpacesNotice`.
  *
@@ -96,6 +100,8 @@ export const GUARDIAN_LOCK_NOTICE_CATEGORIES: readonly GuardianLockCategory[] = 
   "world",
   "calls",
   "allow_links",
+  // 2944z: the reward section in Einstellungen → Alltag mounts the box.
+  "rewards",
 ];
 
 /** Does a lock-hint box stand at this category's screen? (See the list above.) */
@@ -174,6 +180,7 @@ const CATEGORIES: readonly GuardianLockCategory[] = [
   "calls",
   "allow_links",
   "space_search",
+  "rewards",
 ];
 
 function isGuardianLockCategory(value: string): value is GuardianLockCategory {
@@ -249,14 +256,38 @@ function hasGuardianValue(kategorie: GuardianLockCategory): boolean {
 }
 
 /**
+ * Aras 2944z: the ONE exception to 987 („from 12 no guardian setting has any
+ * effect"). The weekly reward of a child account is set by its parent only —
+ * also from FSK 12 on, as long as the account has a guardian. Every other
+ * category ends at 12 as before. Asked by every place that applies the 12
+ * cut-off to a guardian setting (apply, lock, keeping an unreadable package);
+ * the server mirrors it at `/child-settings/update`.
+ */
+export const GUARDIAN_PAST_SELF_DETERMINATION: readonly GuardianLockCategory[] = ["rewards"];
+
+/**
+ * Does the child decide this category itself (987) — so a guardian value of it
+ * has no effect here? `true` from FSK 12 for every category except
+ * {@link GUARDIAN_PAST_SELF_DETERMINATION}.
+ */
+export function isGuardianCategorySelfDetermined(kategorie: string): boolean {
+  if (!isChildSelfDetermined()) return false;
+  return !(GUARDIAN_PAST_SELF_DETERMINATION as readonly string[]).includes(kategorie);
+}
+
+/**
  * Hat der Verwalter diese Kategorie beim Kind festgesetzt? DIE eine Frage, die
  * jede Einstellungs-Seite stellt, bevor sie ihren Schalter sperrt.
  */
 export function isGuardianLocked(kategorie: string): boolean {
   if (!isGuardianLockCategory(kategorie)) return false;
   if (!isChildAccount()) return false;
+  // Aras 2944q/2944z: the weekly reward of a child account is the parent's —
+  // always, whether a guardian has sent one yet or not (the child has no way of
+  // its own to set it), and also from 12 on (the exception above).
+  if (kategorie === "rewards") return true;
   // 987: Ab FSK 12 wirkt keine Verwalter-Vorgabe mehr — also auch keine Sperre.
-  if (isChildSelfDetermined()) return false;
+  if (isGuardianCategorySelfDetermined(kategorie)) return false;
   if ((STRUCTURAL as readonly string[]).includes(kategorie)) return isChildLocked();
   if ((VALUE_ONLY as readonly string[]).includes(kategorie)) return hasGuardianValue(kategorie);
   if (loadStore()[kategorie]) return true;
