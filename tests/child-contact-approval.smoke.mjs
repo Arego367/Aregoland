@@ -44,7 +44,7 @@
 //  13) 1588: Gegenprobe — mit Namen steht der Name im Kontakt
 //  14) 1588: Hinweis ohne Rollenwort und ohne jede Kennung
 //  15) 1588: Gegenprobe — bekannter Verwalter steht mit Namen im Satz
-//  16) 1588/2708: alle zwölf Einstellungs-Sätze: ganzer Satz, Mensch vorn, ohne Rollenwort
+//  16) 1588/2708: alle Einstellungs-Sätze (je Kategorie + Standard): ganzer Satz, Mensch vorn, ohne Rollenwort
 //  17) 1588: der echte Einstellungs-Weg zeigt überhaupt einen Hinweis (Anker)
 //  18) 1588: und er nennt den Verwalter beim Namen
 //
@@ -404,16 +404,19 @@ expect('987: ab FSK 12 wird auch eine ECHTE Verwalter-Freigabe verworfen', await
   const gesehen = [];
   subscribeAppToast((liste) => { for (const t of liste) if (!gesehen.includes(t.text)) gesehen.push(t.text); });
 
-  // 16) Alle zwölf Rückgaben (elf Kategorien + der Standard-Zweig) sind ganze
+  // 16) Alle Rückgaben (jede Kategorie + der Standard-Zweig) sind ganze
   //     Sätze mit dem Menschen vorn: kein Rollenwort, und jeder Text ist da —
   //     ein fehlender Schlüssel käme als lesbar gemachter Schlüsselname heraus
   //     und finge dann nicht mit „Papa hat " an.
   {
     const alle = [...GUARDIAN_SETTING_CATEGORIES, 'gibt-es-nicht'].map((k) => childSettingToastText(k, 'Papa'));
-    expect('1588: alle Einstellungs-Sätze geprüft (Anker)', alle.length, 12);
+    // 3023d: die Zahl kommt aus der Liste — mit `rewards` (2944q) sind es
+    // zwölf Kategorien plus der Standard-Zweig; eine feste 12 wurde still falsch.
+    const erwartet = GUARDIAN_SETTING_CATEGORIES.length + 1;
+    expect('1588: alle Einstellungs-Sätze geprüft (Anker)', alle.length >= 13 && alle.length === erwartet, true);
     expect('1588: kein Einstellungs-Satz nennt die Rolle', alle.filter((t) => t.includes('Verwalter')).length, 0);
     expect('2708: jeder Einstellungs-Satz beginnt mit dem Menschen', alle.filter((t) => !t.startsWith('Papa hat ')).length, 0);
-    expect('2708: jede Kategorie hat ihren eigenen Satz', new Set(alle).size, 12);
+    expect('2708: jede Kategorie hat ihren eigenen Satz', new Set(alle).size, erwartet);
   }
 
   // 17+18) Der echte Weg: Verwalter stellt den Start-Bildschirm um. Das Kind

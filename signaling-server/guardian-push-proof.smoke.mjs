@@ -25,7 +25,12 @@
 // neben der Abwesenheit beim Behaupter steht immer, dass dieselbe Meldung beim
 // echten Inhaber ankommt — sonst hätte auch ein kaputter Prüfstand „nichts
 // angekommen" gemeldet.
-//   H1 `child_settings_update` (POST /child-settings/update)
+//   H1 `child_settings_update` (POST /child-settings/update) — seit 2955ez
+//      schickt der Server hier GAR NICHTS mehr (der Push trug keine
+//      Verwalter-Unterschrift, jedes Kind wies ihn ab; die Einstellung reist als
+//      signiertes Paket vom Verwalter-Gerät). H1 misst darum, dass er weg
+//      bleibt — bei beiden Leitungen (3023d; bis dahin stand hier die Gegenprobe
+//      „das echte Kind bekommt es", die seit 2955ez rot war).
 //   H2 `child_contact_approved` (POST /child-settings/approve-contact)
 //   H3 `child_linked` (POST /child-link) — Richtung Verwalter
 //   H4 `child_profile_self_edit` (WS, vom Kind) — Richtung Verwalter
@@ -153,8 +158,8 @@ try {
   await settle();
   assertEq(falschesKind.zahl('child_settings_update'), 0,
     'H1 die behauptete Kind-Kennung bekommt KEIN child_settings_update');
-  assertEq(echtesKind.zahl('child_settings_update'), 1,
-    'H1 Gegenprobe: das echte Kind bekommt es');
+  assertEq(echtesKind.zahl('child_settings_update'), 0,
+    'H1 auch das echte Kind bekommt keinen Server-Push (2955ez: die Einstellung reist als signiertes Paket vom Verwalter-Gerät)');
 
   // ── H2 `child_contact_approved` ────────────────────────────────────────────
   const freigabe = await post('/child-settings/approve-contact',
