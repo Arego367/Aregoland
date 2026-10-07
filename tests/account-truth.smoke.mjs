@@ -63,7 +63,7 @@
 
 globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {}, clear: () => {} };
 
-const { askAccountTruth, askChildStillLinked, askGuardianStillLinked } = await import('../src/app/lib/account-truth.ts');
+const { askAccountTruth, askChildStillLinked, askGuardianStillLinked, askOwnGuardianConfirmed } = await import('../src/app/lib/account-truth.ts');
 
 let rot = 0;
 const gefallen = [];
@@ -280,6 +280,35 @@ halt('5g ohne Kennung wird nicht gefragt', ohneVerwalter === null && gefragt.len
   halt('6b die Uebergabe der eigenen Karte zaehlt das vom Konto bestaetigte Kind',
     /serverConfirmedChild === true && id === msg\.child_id/.test(actions) && /\? myChild\(msg\.child_id\)/.test(actions),
     'zielIstBekannt fragt nur den Cache — direkt nach dem Bestaetigen geht kein contact_reverse hinaus');
+}
+
+// ── Abschnitt 7: Ist mein Verwalter bestaetigt? — gleich nach dem Verknuepfen (2955ec)
+// setKindStatus loescht `guardian_confirmed`; bis zum naechsten auth_ok wies das
+// Kind jede Freigabe als `guardian_not_confirmed` ab (der eingefuegte Kontakt kam
+// erst nach einem Neuladen). Jetzt fragt das Kind sein eigenes Konto sofort.
+antworte(jsonAntwort(200, { is_child: true, guardian_confirmed: true, guardian_1: 'AC-VE-RW-00-01', guardian_2: null }));
+halt('7a bestaetigt -> true, gefragt mit Nachweis',
+  (await askOwnGuardianConfirmed(identity)) === true && gefragt[0] === '/whoami/AC-TE-ST-19-01' && !!koerper[0]?.sig,
+  'die Bestaetigung wurde nicht aus dem eigenen, nachgewiesenen /whoami gelesen');
+antworte(jsonAntwort(200, { is_child: true, guardian_confirmed: false }));
+halt('7b unbestaetigt -> false', (await askOwnGuardianConfirmed(identity)) === false, 'ein unbestaetigter Verwalter galt als bestaetigt');
+for (const [was, spec] of [
+  ['Antwort ohne Nachweis (Feld fehlt)', () => jsonAntwort(200, { fsk_stufe: 6 })],
+  ['Server-Fehler 500', () => jsonAntwort(500, {})],
+  ['Netz weg', () => { throw new Error('network down'); }],
+]) {
+  antworte(spec);
+  const t = await askOwnGuardianConfirmed(identity);
+  halt(`7c ${was} ist keine Aussage`, t === null, `bei „${was}" kam ${JSON.stringify(t)} heraus`);
+}
+{
+  const { readFileSync } = await import('node:fs');
+  const actions = readFileSync(new URL('../src/app/hooks/use-child-actions.ts', import.meta.url), 'utf8');
+  const zweig = actions.slice(actions.indexOf('setKindStatus(msg.parent_id);'), actions.indexOf("console.warn('[834] child_linked-Verwalter ohne bezeugten Anker verworfen:'"));
+  halt('7d nach dem Verknuepfen wird die Bestaetigung geholt und das Gehaltene nachgefragt',
+    /askOwnGuardianConfirmed\(me\)/.test(zweig) && /setVerwalterConfirmed\(confirmed\)/.test(zweig)
+      && /child_pull_guardian_settings/.test(zweig),
+    'handleChildLinked (Kind) laesst guardian_confirmed bis zum naechsten auth_ok leer — jede Freigabe dazwischen wird abgewiesen');
 }
 
 console.log();

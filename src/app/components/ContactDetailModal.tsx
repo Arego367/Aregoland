@@ -27,7 +27,7 @@ import { blockContact, isBlocked, loadContacts } from "@/app/auth/contacts";
 import { getGroupSettings, setGroupSettings } from "@/app/lib/menschen-groups";
 import { getSharedContactProfile, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
 import BirthdayAge from "@/app/components/BirthdayAge";
-import { loadLinkedChildren, getChildPublicKey, type CachedLinkedChild } from "@/app/lib/guardian-children";
+import { loadLinkedChildren, getChildPublicKey, childOwnName, type CachedLinkedChild } from "@/app/lib/guardian-children";
 import { approveContactForChild, loadCallGrants, removeCallGrant, notifyContactRevoked } from "@/app/lib/contact-grants";
 import ActionRow from "@/app/components/ActionRow";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
@@ -57,8 +57,15 @@ interface ContactDetailModalProps {
  * Rückfall in vier Stellen (Bestätigungs-Text, Rücknahme-Liste, Knopf-Label,
  * Vorlese-Text); sie gehört in keine Oberfläche.
  */
-function childLabel(child: Pick<CachedLinkedChild, 'displayName' | 'alId'> | undefined): string {
-  return child?.displayName?.trim() || child?.alId?.trim() || i18n.t('menschen.unknownLabel');
+function childLabel(child: Pick<CachedLinkedChild, 'childId' | 'displayName' | 'alId' | 'groupId'> | undefined): string {
+  // 2955eb: a cache that holds only the AL-ID (its own name came after the list
+  // was cached) asks the same source as „Verknüpfte Kinder" — the name the
+  // child gave itself — before it falls back to the AL-ID.
+  const cached = child?.displayName?.trim() ?? '';
+  const alId = child?.alId?.trim() ?? '';
+  if (cached && cached !== alId) return cached;
+  const own = child ? childOwnName(child.childId, { groupId: child.groupId, alId: child.alId }) : '';
+  return own || alId || i18n.t('menschen.unknownLabel');
 }
 
 export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, onStartChat, onStartCall, onRemoveContact, onBlockContact }: ContactDetailModalProps) {

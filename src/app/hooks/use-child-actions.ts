@@ -2,15 +2,15 @@ import { clockStamp } from "@/app/lib/clock-format";
 import { wireName } from "@/app/lib/shareable-name";
 import { saveContact, loadContacts, removeContact } from "@/app/auth/contacts";
 import { showAppToast } from '@/app/lib/app-toast';
-import { createSharePayload, deriveRoomId, encodePayload } from "@/app/auth/share";
-import { getVerwalter, isVerwalterConfirmedByServer, loadIdentity, setKindStatus, removeVerwalter, getSigningKey, type UserIdentity, IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
+import { deriveRoomId } from "@/app/auth/share";
+import { getVerwalter, isVerwalterConfirmedByServer, loadIdentity, setKindStatus, setVerwalterConfirmed, removeVerwalter, getSigningKey, type UserIdentity, IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
 import {
   recordVerifiedGuardianAction,
   acceptGuardianAuditNote,
   acceptGuardianAuditRebind,
 } from "@/app/lib/child-guardian-audit";
 import { auditNoteDeliveryKey, markDeviceForAuditRebind, farewellAuditAndClear } from "@/app/lib/guardian-audit-notify";
-import { askChildNicknameSelfEdit } from "@/app/lib/account-truth";
+import { askChildNicknameSelfEdit, askOwnGuardianConfirmed } from "@/app/lib/account-truth";
 import { verifyAnyIdentitySignature, signData } from "@/app/auth/crypto";
 import { savePersistedChat, loadPersistedChats, removePersistedChat, type ContactStatus } from "@/app/lib/chats";
 import { markVerwalterApproved, unmarkVerwalterApproved, isChildSelfDetermined } from "@/app/lib/child-lock";
@@ -49,6 +49,7 @@ import { persistChildProfile, removeChildProfile } from "@/app/lib/child-profile
 import { clearChildGuardianState, holdsGuardianProfile, isGuardianProfileOutdated, recordGuardianContact, recordGuardianProfile, recordGuardianSetting } from "@/app/lib/child-guardian-state";
 import { getLearnedIdentityKey, isKeySelfCertifying, storeLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
 import { relayToInbox } from "@/app/lib/inbox-relay";
+import { handFamilyCardAtLink } from "@/app/lib/family-card";
 import {
   sendGuardianDeliveryAck,
   settingDeliveryKey,
@@ -658,6 +659,20 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         // später ein zweites Gerät koppeln kann. Läuft erst jetzt — die Funktion
         // prüft `isChildAccount()`, und das gilt erst nach `setKindStatus`.
         void ensureChildAccountAnchor();
+        // 2955ec: `setKindStatus` just dropped the stored `guardian_confirmed`;
+        // without it every approval of this guardian is refused until the next
+        // reconnect (2943 D4). Ask my own account now, and once it says yes,
+        // pull what the guardian may already have sent in that gap — an
+        // approval refused here is not acked and waits in his outbox.
+        const me = identity ?? loadIdentity();
+        const linkedGuardian = msg.parent_id;
+        if (me) {
+          void askOwnGuardianConfirmed(me).then((confirmed) => {
+            if (confirmed === null) return;
+            setVerwalterConfirmed(confirmed);
+            if (confirmed) relayToInbox(linkedGuardian, { type: 'child_pull_guardian_settings', child_id: me.deviceId });
+          });
+        }
       } else {
         console.warn('[834] child_linked-Verwalter ohne bezeugten Anker verworfen:', msg.parent_id);
       }
@@ -700,29 +715,11 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         return;
       }
       if (targetId) {
-        const myPayload = createSharePayload(currentId, 24 * 60 * 60 * 1000);
-        const encoded = encodePayload(myPayload);
-        // 448ax: contact_reverse zuverlaessig zustellen — mehrfach ueber ~22s,
-        // weil die Gegenseite im Verknuepfungs-Moment kurz weg sein kann (Reconnect
-        // nach Konto-Reset) oder beim Kind setKindStatus noch nicht gelaufen ist.
-        // Idempotent: der Empfaenger dedupliziert ueber die Nonce des Payloads.
-        //
-        // 1859: Ueber die EIGENE, nachgewiesene Leitung an den Server, nicht mehr
-        // in den offenen Relay-Raum des Ziels. Der Server stellt die Karte nur fuer
-        // ein Paar zu, das er als Verwalter und Kind kennt, und beglaubigt den
-        // Rahmen — ein Empfaenger nimmt nur noch diesen. Ist die Leitung bei einem
-        // Versuch gerade nicht offen, faellt dieser Versuch aus; der naechste
-        // nimmt sie, sobald sie wieder steht.
-        const attemptDelays = [0, 1500, 4000, 9000, 16000, 22000];
-        const handover = JSON.stringify({ type: 'contact_reverse', target_id: targetId, payload: encoded });
-        for (const delay of attemptDelays) {
-          setTimeout(() => {
-            try {
-              const mainWs = (window as any).__aregolandWs as WebSocket | null | undefined;
-              if (mainWs && mainWs.readyState === WebSocket.OPEN) mainWs.send(handover);
-            } catch { /* next attempt */ }
-          }, delay);
-        }
+        // 448ax/1859: several attempts over ~22 s on my own proven line; the
+        // server delivers the card attested, only for a guardian–child pair.
+        // 2955eb: the guardian also hands it over on its child's pull
+        // (`family-card.ts`), so a reload in this window loses nothing.
+        handFamilyCardAtLink(targetId, currentId);
       }
     }
 

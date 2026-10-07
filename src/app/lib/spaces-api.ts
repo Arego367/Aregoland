@@ -2206,6 +2206,11 @@ export async function publishSpaceChannelAcl(
 
 /** FSK-Heartbeat senden (Client prüft alle 7 Tage; Server-Ablauffrist sind 30 Tage). */
 export async function sendFskHeartbeat(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<boolean> {
+  return (await postFskHeartbeat(spaceId, gruenderId, auth)) === 'ok';
+}
+
+/** 2955ea: `refused` = the server answered for good (no hand approval, revoked, not the founder). */
+async function postFskHeartbeat(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<'ok' | 'refused' | 'failed'> {
   try {
     const timestamp = Date.now();
     const canonical = `fsk-heartbeat|${spaceId}|${gruenderId}|${timestamp}`;
@@ -2215,9 +2220,10 @@ export async function sendFskHeartbeat(spaceId: string, gruenderId: string, auth
       headers: JSON_HEADERS,
       body: JSON.stringify({ space_id: spaceId, gruender_id: gruenderId, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
     });
-    return res.ok;
+    if (res.ok) return 'ok';
+    return res.status === 403 || res.status === 404 || res.status === 410 ? 'refused' : 'failed';
   } catch {
-    return false;
+    return 'failed';
   }
 }
 
@@ -2294,6 +2300,11 @@ const FSK_HEARTBEAT_KEY = localKey("aregoland_fsk_heartbeats", {
   why: "Zeitpunkt des letzten Stufen-Lebenszeichens je Haus.",
 });
 const FSK_HEARTBEAT_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000; // alle 7 Tage prüfen
+// 2955ea: after a refusal (no approval row, revoked, not the founder) ask again
+// only after this pause — an approval set by hand later is picked up within it.
+const FSK_HEARTBEAT_REFUSED_RETRY_MS = 60 * 60 * 1000;
+const fskHeartbeatRefusedAt = new Map<string, number>();
+const fskHeartbeatInFlight = new Set<string>();
 
 /** Prüft ob ein FSK-Heartbeat fällig ist und sendet ihn ggf. */
 export async function maybeFskHeartbeat(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<void> {
@@ -2302,8 +2313,17 @@ export async function maybeFskHeartbeat(spaceId: string, gruenderId: string, aut
   })();
   const last = map[spaceId];
   if (last && Date.now() - new Date(last).getTime() < FSK_HEARTBEAT_INTERVAL_MS) return;
-  const ok = await sendFskHeartbeat(spaceId, gruenderId, auth);
-  if (ok) {
+  // 2955ea: a house without a hand approval answers 404 for good. Only a success
+  // was remembered, so every render of the house asked again (measured: every
+  // ~5 s, 28 times in one run). A refusal now holds the next try back too.
+  const refusedAt = fskHeartbeatRefusedAt.get(spaceId);
+  if (refusedAt && Date.now() - refusedAt < FSK_HEARTBEAT_REFUSED_RETRY_MS) return;
+  if (fskHeartbeatInFlight.has(spaceId)) return;
+  fskHeartbeatInFlight.add(spaceId);
+  let result: 'ok' | 'refused' | 'failed';
+  try { result = await postFskHeartbeat(spaceId, gruenderId, auth); } finally { fskHeartbeatInFlight.delete(spaceId); }
+  if (result === 'refused') fskHeartbeatRefusedAt.set(spaceId, Date.now());
+  if (result === 'ok') {
     // 2912w: re-read after the await (parallel houses must not undo each other).
     let fresh: Record<string, string> = {};
     try { fresh = JSON.parse(readLocal(FSK_HEARTBEAT_KEY) ?? '{}'); } catch { fresh = {}; }

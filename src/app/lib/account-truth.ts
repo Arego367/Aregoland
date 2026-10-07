@@ -205,6 +205,30 @@ export async function askOwnGuardianSlots(identity: UserIdentity): Promise<{ gua
 }
 
 /**
+ * 2955ec: Does my account carry a CONFIRMED guardian (1346)? — for the child
+ * right after its link. `setKindStatus` drops the stored answer when a guardian
+ * is added (it answered for the account before him), and only the next `auth_ok`
+ * brought it back. Until then every guardian approval was refused as
+ * `guardian_not_confirmed` (2943 D4): the contact the guardian inserted right
+ * after linking arrived only after the child's next reconnect.
+ *
+ * Read from my own `/whoami` with owner proof, where the server puts
+ * `guardian_confirmed` (only in the owner branch). `null` → nothing reliable
+ * learnt; the caller leaves the stored value as it is (**S10**).
+ */
+export async function askOwnGuardianConfirmed(identity: UserIdentity): Promise<boolean | null> {
+  try {
+    const r = await fetch(await buildWhoamiUrl(identity));
+    if (!r.ok) return null;
+    const data = (await r.json()) as { guardian_confirmed?: unknown; is_child?: unknown } | null;
+    if (!data || typeof data.guardian_confirmed !== 'boolean' || typeof data.is_child !== 'boolean') return null;
+    return data.guardian_confirmed;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * 2943 D3: May this child of mine set its own nickname? — read from MY
  * account's `linked_children` (owner proof), where the server already folds
  * "self-determined from 12" into `nickname_self_edit` (`effectiveChildSwitches`).

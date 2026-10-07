@@ -582,6 +582,16 @@ async function isDeliveryStale(item: GuardianDeliveryItem): Promise<boolean> {
  * nächsten Takt von allein auf, ohne dass das Kind etwas melden muss.
  */
 export async function flushGuardianDeliveries(forChildId?: string): Promise<void> {
+  // 2955eb: the child's pull means it is online with its guardian registered —
+  // the moment my contact card reaches it for sure (`family-card.ts`). Loaded
+  // here, like the resend below: neither module is needed on the backoff tick.
+  if (forChildId) {
+    const [{ isMyChild }, { handFamilyCardOnPull }] = await Promise.all([
+      import("@/app/lib/guardian-children"),
+      import("@/app/lib/family-card"),
+    ]);
+    if (isMyChild(forChildId)) handFamilyCardOnPull(forChildId);
+  }
   const pending = loadGuardianDeliveries().filter(
     (i) => !forChildId || i.childId === forChildId,
   );
