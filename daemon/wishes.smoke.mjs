@@ -155,6 +155,39 @@ console.log('\n── what the node writes ──');
   ok(!r.ok && r.error === 'not_moderating', 'the founder switched the node off → it writes nothing');
 }
 
+console.log('\n── moderation as the app does it (2702y) ──');
+{
+  // Switch the grant on again and give the node a report on Anna's wish w2.
+  await frame(founderDev.id, true, msg('add', { record_kind: 'node', record: { ...grantRec(true), updatedAt: new Date(Date.now() + 1000).toISOString() } }));
+  const rep2 = { id: 'r2', spaceId: SPACE, targetId: 'w2', targetKind: 'wish', offence: 'insult', reporterId: modDev.id, createdAt: T, updatedAt: T, writeProof: proofBy(modDev, 'report', 'r2') };
+  await frame(modDev.id, false, msg('add', { record_kind: 'report', record: rep2 }));
+  const q = wishes.moderation().queue;
+  ok(q.find((g) => g.targetId === 'w2')?.offences[0] === 'insult', 'the reports queue lists the reported wish');
+  const pv = wishes.preview(annaDev.id, 'insult');
+  ok(pv.current === 0 && pv.add === 2 && pv.total === 2 && pv.lockDays === 1 && !!pv.until, 'preview: +2 → 2 points → 1 day (the default ladder)');
+  let r = await wishes.decide({ targetId: 'w2', targetKind: 'wish', offence: 'insult', outcome: 'violation', hideReason: 'Beleidigung' });
+  const L = wishes.list().records;
+  const dec = L.decision.find((d) => d.targetId === 'w2');
+  ok(r.ok && dec.outcome === 'violation' && dec.points === 2 && dec.personId === annaDev.id, 'Verstoß: the decision carries the house\'s points for the item\'s author');
+  ok(L.hide.find((h) => h.targetId === 'w2')?.hidden === true, '… the item is hidden');
+  const lock = L.lock.find((l) => l.personId === annaDev.id);
+  ok(!!lock && !lock.lifted && Math.round((Date.parse(lock.until) - Date.parse(lock.setAt)) / 86_400_000) === 1, '… and the ladder\'s 1-day lock is set');
+  ok(L.lockNote.find((n) => n.personId === annaDev.id)?.reason === 'Beleidigung', '… with its private reason');
+  const people = wishes.moderation().people;
+  ok(people[0]?.personId === annaDev.id && people[0].points === 2 && !!people[0].lockedUntil && people[0].lockReason === 'Beleidigung', 'Sperren: Anna with 2 points and the running lock');
+  r = await wishes.revokePoints('w2');
+  ok(r.ok && wishes.moderation().people[0]?.points === 0, '„Zurücknehmen“: the points no longer count');
+  r = await wishes.liftLock(annaDev.id);
+  ok(r.ok && wishes.list().records.lock.find((l) => l.personId === annaDev.id).lifted, '„Sperre aufheben“: the lock is lifted');
+  ok(wishes.moderation().people.length === 0, '… and nobody stands under Sperren any more');
+  r = await wishes.setLock(annaDev.id, 0, 'x');
+  ok(!r.ok && r.error === 'invalid', 'a lock of 0 days → invalid');
+  const v = await wishes.verdicts([{ itemId: 'w1', itemKind: 'wish' }, { itemId: 'w2', itemKind: 'wish' }], 'angenommen', 'Erst diese zwei.');
+  ok(v.results.every((x) => x.ok) && v.audience >= 1, 'one reason for several items, with the number it reaches');
+  r = await wishes.decide({ targetId: 'nope', targetKind: 'wish', offence: 'spam', outcome: 'violation', hideReason: 'x' });
+  ok(!r.ok, 'a decision on an item the node does not hold → refused');
+}
+
 console.log('\n── the socket ──');
 {
   const dir = mkdtempSync(join(tmpdir(), 'wishes-sock-'));
@@ -179,10 +212,18 @@ console.log('\n── the socket ──');
     { id: 4, op: 'nope' },
   ]);
   const byId = Object.fromEntries([st, li, wr, un].map((x) => [x.id, x]));
-  ok(byId[1].ok && byId[1].result.nodeId === NODE_ID && byId[1].result.moderating === false, 'status answers');
+  ok(byId[1].ok && byId[1].result.nodeId === NODE_ID && byId[1].result.moderating === true, 'status answers');
   ok(byId[2].ok && byId[2].result.names[annaDev.id] === 'Anna' && byId[2].result.records.wish.length === 2, 'list gives records and names');
-  ok(!byId[3].ok && byId[3].error === 'not_moderating', 'write passes the node\'s refusal through');
+  ok(byId[3].ok && byId[3].result.record.byId === NODE_ID, 'write writes in the node\'s name');
   ok(!byId[4].ok && byId[4].error === 'unknown_op', 'an unknown op → unknown_op');
+  const [m, pv, dz] = await ask([
+    { id: 5, op: 'moderation' }, { id: 6, op: 'preview', personId: annaDev.id, offence: 'spam' },
+    { id: 7, op: 'decide', targetId: 'w2', targetKind: 'wish', offence: 'spam', outcome: 'no-violation', hideReason: '' },
+  ]);
+  const by2 = Object.fromEntries([m, pv, dz].map((x) => [x.id, x]));
+  ok(by2[5].ok && Array.isArray(by2[5].result.queue) && by2[5].result.rules.spamPoints === 1, 'moderation answers rules and queue');
+  ok(by2[6].ok && by2[6].result.add === 1, 'preview answers');
+  ok(by2[7].ok && by2[7].result.record.outcome === 'no-violation', 'decide answers');
   await sock.close();
   rmSync(dir, { recursive: true, force: true });
 }

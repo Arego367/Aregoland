@@ -12,6 +12,14 @@
 //     → {"id":3,"ok":true,"result":{record,sent}}  or  {"id":3,"ok":false,"error":"not_moderating"}
 //   {"id":4,"op":"refresh"}  — ask the founder's devices for a snapshot
 //
+// 2702y — the moderation as the app does it (daemon/wishes-moderation.js):
+//   {"op":"moderation"} → {rules, queue, people}   the reports queue and the people with points/locks
+//   {"op":"preview","personId":…,"offence":"spam"|"insult"} → {current, add, total, lockDays, until, banSuggest}
+//   {"op":"verdicts","items":[{itemId,itemKind}],"status":…,"reason":…} → {results, audience}
+//   {"op":"hide","targetId":…,"targetKind":…,"hidden":true,"reason":…}
+//   {"op":"decide","targetId":…,"targetKind":…,"offence":…,"outcome":"violation"|"hide-only"|"no-violation","hideReason":…}
+//   {"op":"lock","personId":…,"days":7,"reason":…} · {"op":"lift","personId":…} · {"op":"revoke","targetId":…}
+//
 // `write` takes the node's kinds only (verdict, hide, decision, lock,
 // lockNote); id, house, name and stamp are the node's. Nothing else is
 // reachable here: no key, no member list beyond names, no sending of anything
@@ -32,6 +40,8 @@ export function startWishesSocket({ dataDir, wishes, log = () => {} }) {
   try { chmodSync(dataDir, 0o700); } catch (err) { log(`[wishes-socket] chmod ${dataDir}: ${err.message}`); }
   if (existsSync(path)) { try { unlinkSync(path); } catch {} }
 
+  const done = (r) => (r.ok ? { ok: true, result: { record: r.record, sent: r.sent } } : { ok: false, error: r.error });
+
   async function answer(req) {
     switch (req?.op) {
       case 'status': return { ok: true, result: wishes.status() };
@@ -41,6 +51,15 @@ export function startWishesSocket({ dataDir, wishes, log = () => {} }) {
         const r = await wishes.write(String(req.kind ?? ''), req.fields);
         return r.ok ? { ok: true, result: { record: r.record, sent: r.sent } } : { ok: false, error: r.error };
       }
+      // 2702y — the moderation as the app does it.
+      case 'moderation': return { ok: true, result: wishes.moderation() };
+      case 'preview': return { ok: true, result: wishes.preview(req.personId, req.offence) };
+      case 'verdicts': return { ok: true, result: await wishes.verdicts(req.items, req.status, req.reason) };
+      case 'hide': return done(await wishes.hide(req.targetId, req.targetKind, req.hidden, req.reason));
+      case 'decide': return done(await wishes.decide(req));
+      case 'lock': return done(await wishes.setLock(req.personId, req.days, req.reason));
+      case 'lift': return done(await wishes.liftLock(req.personId));
+      case 'revoke': return done(await wishes.revokePoints(req.targetId));
       default: return { ok: false, error: 'unknown_op' };
     }
   }

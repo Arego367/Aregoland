@@ -30,6 +30,7 @@
 // person. Only while the founder's grant (`node` record) for THIS node is on.
 
 import { nodeProof, openSealed, sealFor } from './wishes-crypto.js';
+import * as M from './wishes-moderation.js';
 
 export const WISH_KINDS = ['node', 'rules', 'lock', 'wish', 'point', 'comment', 'ballot', 'verdict', 'hide', 'report', 'decision', 'lockNote'];
 const KNOWN = new Set(WISH_KINDS);
@@ -294,6 +295,90 @@ export function createWishes({ db, nodeId, spaceId, privateKeyJwk, signKey, send
       const records = Object.fromEntries(WISH_KINDS.map((k) => [k, read(k)]));
       const names = Object.fromEntries(roster().map((m) => [m.member_id, m.name]));
       return { records, names, moderators: roster().filter((m) => m.moderator).map((m) => m.member_id) };
+    },
+
+    // ── 2702y: the moderation as the app does it (space-wishes.ts writers) ──
+
+    /** The house's rules, the reports queue and the people with points or a lock. */
+    moderation() {
+      const t = now();
+      return { rules: M.readRules(read), queue: M.reportQueue(read), people: M.sanctionPeople(read, t) };
+    },
+
+    /** What „Verstoß“ would do to the author of this item, before pressing. */
+    preview(personId, offence) {
+      return M.preview(read, String(personId ?? ''), offence, now());
+    },
+
+    /** One answer with ONE reason on one or more items (`setWishVerdicts`). */
+    async verdicts(items, status, reason) {
+      const out = [];
+      for (const it of Array.isArray(items) ? items : []) {
+        out.push(await this.write('verdict', { itemId: it?.itemId, itemKind: it?.itemKind, status, reason: String(reason ?? '').trim() }));
+      }
+      const ok = out.filter((r) => r.ok).map((r) => r.record.itemId);
+      return { results: out, audience: M.verdictAudience(read, ok).length };
+    },
+
+    /** Hide or show again (`setWishHidden`). */
+    hide(targetId, targetKind, hidden, reason) {
+      return this.write('hide', { targetId, targetKind, hidden: hidden === true, reason: String(reason ?? '').trim() });
+    },
+
+    /**
+     * A decision on a reported item (`decideWishReport`): the decision with the
+     * house's points, the item hidden unless „Kein Verstoß“, and on „Verstoß“
+     * the ladder's lock at the new total — a running longer lock is not shortened.
+     */
+    async decide({ targetId, targetKind, offence, outcome, hideReason }) {
+      const personId = M.targetAuthor(read, targetId, targetKind);
+      if (!personId) return { ok: false, error: 'invalid' };
+      const rules = M.readRules(read);
+      const t = now();
+      const violation = outcome === 'violation';
+      const res = await this.write('decision', {
+        targetId, targetKind, personId, offence, outcome,
+        points: violation ? M.pointsFor(offence, rules) : 0,
+        decidedAt: new Date(t).toISOString(),
+        expiresAt: violation ? new Date(t + rules.windowDays * 86_400_000).toISOString() : null,
+        revoked: false,
+      });
+      if (!res.ok) return res;
+      if (outcome !== 'no-violation') await this.hide(targetId, targetKind, true, hideReason);
+      if (violation) {
+        const days = M.lockDaysFor(M.personPoints(read, personId, now()).total, rules);
+        const running = M.activeLock(read, personId, now());
+        if (days > 0 && (!running || Date.parse(running.until) < now() + days * 86_400_000)) {
+          await this.setLock(personId, days, hideReason);
+        }
+      }
+      return res;
+    },
+
+    /** A lock of `days` from now with its reason (`setWishLock`): the private reason first, then the lock. */
+    async setLock(personId, days, reason) {
+      if (!Number.isInteger(days) || days < 1 || days > M.MAX_LOCK_DAYS) return { ok: false, error: 'invalid' };
+      const setAt = new Date(now()).toISOString();
+      const until = new Date(Date.parse(setAt) + days * 86_400_000).toISOString();
+      const note = await this.write('lockNote', { personId, lockSetAt: setAt, reason: String(reason ?? '').trim() });
+      if (!note.ok) return note;
+      return this.write('lock', { personId, setAt, until, lifted: false });
+    },
+
+    /** „Sperre aufheben“ (`liftWishLock`). */
+    liftLock(personId) {
+      const prev = find('lock', `lock:${personId}`);
+      if (!prev || prev.lifted) return { ok: false, error: 'unchanged' };
+      const { writeProof: _p, id: _i, byId: _b, updatedAt: _u, spaceId: _s, ...bare } = prev;
+      return this.write('lock', { ...bare, lifted: true });
+    },
+
+    /** „Zurücknehmen“: the points of this decision no longer count (`revokeWishPoints`). */
+    revokePoints(targetId) {
+      const prev = find('decision', `decision:${targetId}`);
+      if (!prev || prev.outcome !== 'violation' || prev.revoked) return { ok: false, error: 'unchanged' };
+      const { writeProof: _p, id: _i, byId: _b, updatedAt: _u, spaceId: _s, ...bare } = prev;
+      return this.write('decision', { ...bare, revoked: true });
     },
 
     /**

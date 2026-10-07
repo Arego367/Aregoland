@@ -11,6 +11,8 @@
 //   • A `node_wishes` frame is opened and taken; one from a node without a
 //     grant is not. The node's records travel on in members' snapshots.
 //   • The founder's member list for the node marks founder and moderators.
+//   • The node decides as the app does (daemon/wishes-moderation.js against
+//     space-wishes-moderation.ts): preview, reports queue, people, ladder.
 //
 // Run:  npx tsx tests/space-wishes-node.smoke.mjs
 
@@ -182,6 +184,46 @@ console.log("\n── the founder's side ──");
   ok(roster.length === 4 && f.founder && f.moderator && roster.find((m) => m.member_id === mod.deviceId).moderator
     && !roster.find((m) => m.member_id === anna.deviceId).moderator, "the member list marks founder and moderators");
   ok(f.devices[0]?.device_id === founder.deviceId && f.devices[0].key_jwk.x === founder.idPub.x, "the founder's own device is on it with its key");
+}
+
+console.log("\n── the node decides as the app does (2702y) ──");
+{
+  const M = await import("../daemon/wishes-moderation.js");
+  const { previewWishDecision, wishReportQueue, wishSanctionPeople, suggestedLockDays } = await import("../src/app/lib/space-wishes-moderation.ts");
+  const now = Date.now();
+  const d = (target, person, offence, points, daysAgo, extra = {}) => ({
+    id: `decision:${target}`, spaceId: SPACE, targetId: target, targetKind: "comment", personId: person, offence, outcome: "violation",
+    points, decidedAt: iso(now - daysAgo * 86_400_000), expiresAt: iso(now + (90 - daysAgo) * 86_400_000), revoked: false, byId: founder.deviceId, updatedAt: iso(now - daysAgo * 86_400_000), ...extra,
+  });
+  const rep = (id, target, offence, reporter, at) => ({ id, spaceId: SPACE, targetId: target, targetKind: "comment", offence, reporterId: reporter, createdAt: iso(at), updatedAt: iso(at) });
+  store.set("aregoland_space_wish_decisions", JSON.stringify([
+    d("c1", anna.deviceId, "insult", 2, 10), d("c2", anna.deviceId, "spam", 1, 5), d("c3", mod.deviceId, "spam", 1, 100), d("c4", anna.deviceId, "spam", 1, 3, { revoked: true }),
+  ]));
+  store.set("aregoland_space_wish_reports", JSON.stringify([
+    rep("r1", "c9", "spam", mod.deviceId, now - 5000), rep("r2", "c9", "insult", founder.deviceId, now - 4000), rep("r3", "c1", "insult", mod.deviceId, now - 20 * 86_400_000),
+  ]));
+  store.set("aregoland_space_wish_locks", JSON.stringify([{ id: `lock:${anna.deviceId}`, spaceId: SPACE, personId: anna.deviceId, setAt: iso(now - 3600_000), until: iso(now + 3 * 86_400_000), lifted: false, byId: founder.deviceId, updatedAt: iso(now) }]));
+  store.set("aregoland_space_wish_rules", JSON.stringify([{ id: `rules:${SPACE}`, spaceId: SPACE, byId: founder.deviceId, spamPoints: 2, insultPoints: 3, windowDays: 60,
+    ladder: [{ from: 3, days: 2 }, { from: 5, days: 14 }], banSuggestAt: 8, categories: ["Idee"], updatedAt: iso(now) }]));
+  const recs = (kind) => readWishRecords(kind, SPACE);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  for (const offence of ["spam", "insult"]) {
+    const app = previewWishDecision(SPACE, anna.deviceId, offence, now);
+    const nd = M.preview(recs, anna.deviceId, offence, now);
+    ok(same(app, nd), `preview (${offence}) at the node = the app's: ${JSON.stringify(nd)}`);
+  }
+  const appQ = wishReportQueue(SPACE).map(({ reporters, ...g }) => g);
+  const ndQ = M.reportQueue(recs).map(({ reporters, ...g }) => g);
+  ok(same(appQ, ndQ), "reports queue at the node = the app's");
+  const appP = wishSanctionPeople(SPACE, now);
+  const ndP = M.sanctionPeople(recs, now).map(({ lockReason, suggestedDays, banSuggest, ...p }) => p);
+  ok(same(appP, ndP), "people with points and locks at the node = the app's");
+  ok(M.sanctionPeople(recs, now).every((p) => p.suggestedDays === suggestedLockDays(SPACE, p.personId, now)), "the suggested lock days = the app's");
+  for (const pts of [0, 2, 3, 4, 5, 9]) {
+    const { lockDaysFor } = await import("../src/app/lib/space-wishes-rules.ts");
+    const r = M.readRules(recs);
+    ok(M.lockDaysFor(pts, r) === lockDaysFor(pts, r), `ladder at ${pts} points: ${M.lockDaysFor(pts, r)} days, as the app`);
+  }
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall space-wishes node checks passed");
