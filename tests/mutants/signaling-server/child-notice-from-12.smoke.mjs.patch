@@ -1,0 +1,28 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -13891,7 +13891,7 @@
+   // 3023: ab 12 entscheidet der Verwalter über keine Geräte mehr
+   // (`guardianDecidesDevices`), und kein Hinweis über das Kind geht mehr an ihn
+   // (Aras 3022 Q27) — auch nicht über einen Wartenden aus der Zeit davor.
+-  if (rep && !isChildSelfDetermined(rep)) {
++  if (rep) {
+     for (const g of getAccountGuardians(rep).guardians) {
+       pushToGuardianDevices(g, JSON.stringify({ type: 'child_device_hold_changed' }));
+     }
+@@ -14268,7 +14268,6 @@
+   // Schritt ÜBER 12 wird ihm noch gesagt, denn mit ihm enden seine eigenen
+   // Hebel; 12→16 erfährt er nicht mehr. Die Loslösung bei 18 beendet die
+   // Verknüpfung selbst und geht darum an beide Seiten.
+-  if (!detaching && currentFsk >= SELF_DETERMINATION_FSK) return newFsk;
+   const notify = JSON.stringify(
+     detaching
+       ? { type: 'child_detached', child_id: deviceId, new_fsk: newFsk }
+@@ -28114,7 +28113,7 @@
+           // 3023 (Aras 3022 Q27): ab 12 nicht — dass das Kind ein neues Gerät
+           // hat, ist ein Hinweis über das, was es tut. Die Liste zieht es beim
+           // nächsten Anmelden des Verwalters still nach (die Leitung braucht es).
+-          if (!isChildSelfDetermined(id)) {
++          {
+             const notifyParent = JSON.stringify({ type: 'child_linked', child_id: id, role: 'parent' });
+             for (const gId of propagatedGuardians) pushToGuardianDevices(gId, notifyParent);
+           }
