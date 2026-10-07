@@ -5844,10 +5844,11 @@ export class P2PManager {
 
   /**
    * 2943 (G MED 1): registers the chunk buffer of a moment/attachment start
-   * frame SYNCHRONOUSLY, right after the decrypt and before the awaited actor
-   * proof (`absorbGroupActorProof`), so the chunks behind it never depend on
-   * how long that check takes. Returns the buffer key, or null if the frame is
-   * no start frame with chunks.
+   * frame SYNCHRONOUSLY, so the chunks behind it find it once the start step
+   * is through. 3004 (L3): called AFTER the awaited actor proof
+   * (`absorbGroupActorProof`) of the same frame, because the attachment admit
+   * check reads what that proof records. Returns the buffer key, or null if
+   * the frame is no start frame with chunks.
    */
   private registerStartBuffer(c: Conn, t: unknown, text: string): { map: Map<string, unknown>; key: string } | null {
     if (t !== 'moment_start' && t !== 'attachment_start') return null;
@@ -6019,17 +6020,20 @@ export class P2PManager {
         // nebenher, käme das Ergebnis mal vor und mal nach dem Urteil an — der
         // Fehler wäre dann von der Laufzeit abhängig und nicht mehr reproduzierbar.
         // Ohne Beleg im Paket kostet der Aufruf eine Zeichenketten-Suche.
-        //
-        // 2943 (G MED 1): the chunk buffer of a start frame is registered
-        // BEFORE this await; if the check throws, the frame is dropped and so
-        // is its buffer.
-        const startBuffer = this.registerStartBuffer(c, msg.t, text);
-        try {
-          await absorbGroupActorProof(text);
-        } catch (err) {
-          if (startBuffer) startBuffer.map.delete(startBuffer.key);
-          throw err;
-        }
+        await absorbGroupActorProof(text);
+
+        // 2943 (G MED 1): the chunk buffer of a start frame is registered right
+        // here, before any further await. 3004 (L3): AFTER the proof — the
+        // attachment head is admitted on the sender's account binding
+        // (`attachmentAdmitCb`), and a member's second device brings that very
+        // binding in this frame. Admitted before it, its first attachment was
+        // refused and every chunk dropped, after each restart again (the
+        // binding is in memory only). The chunks behind cannot overtake this:
+        // the receive queue runs the frames of a line in order, and one it
+        // released by timeout is awaited by a chunk without buffer
+        // (`awaitRxOverrun`). A proof that does not verify records nothing, so
+        // the head is refused as before.
+        this.registerStartBuffer(c, msg.t, text);
 
         if (msg.t === 'id') {
           await this.processIdFrame(c, text);
@@ -6224,8 +6228,8 @@ export class P2PManager {
                 const filed = this.momentPostCb?.(c.roomId, start.moment);
                 if (start._ob) this.ackWhenFiled(c.roomId, [start._ob], filed, 'door-ack');
               }
-              // totalChunks > 0: the buffer was registered before the actor
-              // proof (`registerStartBuffer`, 2943 G MED 1).
+              // totalChunks > 0: the buffer was registered right after the
+              // actor proof (`registerStartBuffer`, 2943 G MED 1, 3004 L3).
             }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'moment_chunk') {
@@ -6251,7 +6255,7 @@ export class P2PManager {
             }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'attachment_start') {
-          // 2943 (G MED 1): registered before the actor proof (`registerStartBuffer`).
+          // 2943 (G MED 1, 3004 L3): registered right after the actor proof (`registerStartBuffer`).
         } else if (msg.t === 'attachment_chunk') {
           try {
             await this.absorbAttachmentChunk(c, text);

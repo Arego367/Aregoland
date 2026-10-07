@@ -11,6 +11,8 @@
 //   • A `node_wishes` frame is opened and taken; one from a node without a
 //     grant is not. The node's records travel on in members' snapshots.
 //   • The founder's member list for the node marks founder and moderators.
+//   • Switching the node off reaches the node itself (3004), live or when it
+//     asks after being offline; the real node then stops writing.
 //   • The node decides as the app does (daemon/wishes-moderation.js against
 //     space-wishes-moderation.ts): preview, reports queue, people, ladder.
 //
@@ -184,6 +186,72 @@ console.log("\n── the founder's side ──");
   ok(roster.length === 4 && f.founder && f.moderator && roster.find((m) => m.member_id === mod.deviceId).moderator
     && !roster.find((m) => m.member_id === anna.deviceId).moderator, "the member list marks founder and moderators");
   ok(f.devices[0]?.device_id === founder.deviceId && f.devices[0].key_jwk.x === founder.idPub.x, "the founder's own device is on it with its key");
+}
+
+console.log("\n── the switch-off reaches the node (3004) ──");
+{
+  // The real way: what the founder's app posts to /space-node-send, opened by a
+  // real node (daemon/wishes.js) as the server hands it on (from the founder).
+  const { createRequire } = await import("node:module");
+  const Database = createRequire(new URL("../daemon/package.json", import.meta.url))("better-sqlite3");
+  const { createWishes } = await import("../daemon/wishes.js");
+  const posted = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes("/space-node-send")) posted.push(JSON.parse(init.body));
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({}), text: async () => "" };
+  };
+  store.set("aregoland_session_token", "tok-3004");
+  const settle = async (n) => { for (let i = 0; i < 200 && posted.length < n; i++) await new Promise((r) => setTimeout(r, 10)); await new Promise((r) => setTimeout(r, 30)); };
+  const makeNode = () => {
+    const out = [];
+    const w = createWishes({ db: new Database(":memory:"), nodeId: NODE, spaceId: SPACE, privateKeyJwk: node.privJwk, signKey: node.priv, send: (f) => { out.push(f); return true; } });
+    return { w, out };
+  };
+  const deliver = async (n, bodies) => {
+    for (const b of bodies) if (b.node_id === NODE) await n.w.handleFrame({ type: "node_wishes", space_id: SPACE, from: founder.deviceId, from_founder: true, enc: b.enc });
+  };
+  const hideTry = (n) => n.w.write("hide", { targetId: "w1", targetKind: "wish", hidden: true, reason: "Spam" });
+
+  const online = makeNode();
+  const offline = makeNode();
+  await actAs(founder);
+  posted.length = 0;
+  ok((await setWishNode(SPACE, { nodeId: NODE, nodeKeyJwk: node.pub, label: "KZ", moderates: true })).ok, "the founder switches the node on");
+  await settle(3);
+  const onBodies = [...posted];
+  await deliver(online, onBodies);
+  await deliver(offline, onBodies);
+  ok(online.w.status().moderating && (await hideTry(online)).ok, "the node has its grant and moderates");
+
+  posted.length = 0;
+  ok((await setWishNode(SPACE, { nodeId: NODE, nodeKeyJwk: node.pub, label: "KZ", moderates: false })).ok, "the founder switches the node off");
+  await settle(1);
+  ok(posted.some((b) => b.node_id === NODE && b.space_id === SPACE), "the switch-off is posted to that node");
+  await deliver(online, posted);
+  ok(!online.w.status().moderating, "the node takes it: its grant is off");
+  const after = await hideTry(online);
+  ok(!after.ok && after.error === "not_moderating", "… and it signs no more hides");
+
+  // A node that was offline asks the founder on its next login; the founder's
+  // device answers with the switched-off grant alone.
+  offline.out.length = 0;
+  await offline.w.requestFromFounder();
+  const ask = offline.out.find((f) => f.target_user_id === founder.deviceId);
+  posted.length = 0;
+  await actAs(founder);
+  await applyIncomingNodeWishes({ space_id: SPACE, node_id: NODE, enc: ask?.enc });
+  await settle(1);
+  const reply = await openSealed(node.privJwk, NODE, posted[0]?.enc ?? "");
+  ok(reply?.op === "snapshot" && Object.keys(reply.records).join() === "node" && reply.records.node[0].moderates === false,
+    "a switched-off node that asks gets the switched-off grant, nothing else");
+  await deliver(offline, posted);
+  ok(!offline.w.status().moderating, "… and stops moderating too");
+  posted.length = 0;
+  await actAs(me);
+  await applyIncomingNodeWishes({ space_id: SPACE, node_id: NODE, enc: await sealFor(me.deviceId, me.idPub, { kind: "space-wishes", op: "request", space_id: SPACE, ts: iso(Date.now()) }) });
+  await settle(0);
+  ok(posted.length === 0, "a member who is not the founder does not answer it");
+  globalThis.fetch = async () => ({ ok: false, status: 503, headers: { get: () => null }, json: async () => ({}), text: async () => "" });
 }
 
 console.log("\n── the node decides as the app does (2702y) ──");

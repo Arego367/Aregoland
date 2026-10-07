@@ -122,8 +122,16 @@ export interface WishComment extends WishBase {
 
 export interface WishBallot extends WishBase {
   voterId: string;
-  /** Item id (wish or sub-point) → the vote. An item without entry has no vote. */
+  /**
+   * Item id (wish or sub-point) → the vote. An item without entry here or in
+   * `egal` has no vote. Written with Ja/Nein only (3004): an app from before
+   * „egal“ refuses the WHOLE ballot for one value it does not know, and every
+   * vote of that person would vanish there. An „egal“ inside `votes` (written
+   * by dev apps from 2702dl until 3004) is still read.
+   */
   votes: Record<string, WishVote>;
+  /** 3004: the items voted „egal“ — a field an app from before it passes by. */
+  egal?: string[];
 }
 
 export interface WishVerdict extends WishBase {
@@ -354,8 +362,12 @@ export function wishRecordIsWellFormed(kind: WishKind, rec: unknown): rec is Wis
       const v = r.votes;
       if (!v || typeof v !== "object" || Array.isArray(v)) return false;
       const entries = Object.entries(v as Record<string, unknown>);
-      return entries.length <= BALLOT_MAX_ENTRIES
-        && entries.every(([k, x]) => k.length > 0 && k.length <= ID_MAX && WISH_VOTES.includes(x as WishVote));
+      if (!entries.every(([k, x]) => k.length > 0 && k.length <= ID_MAX && WISH_VOTES.includes(x as WishVote))) return false;
+      if (r.egal === undefined) return entries.length <= BALLOT_MAX_ENTRIES;
+      const e = r.egal;
+      if (!Array.isArray(e) || entries.length + e.length > BALLOT_MAX_ENTRIES) return false;
+      // One vote per item: an id once, and not also in `votes`.
+      return e.every((k) => str(k, ID_MAX) && !Object.prototype.hasOwnProperty.call(v, k)) && new Set(e).size === e.length;
     }
     case "verdict":
       return str(r.itemId, ID_MAX) && r.id === verdictId(r.itemId)
@@ -415,6 +427,19 @@ function isOffence(v: unknown): v is WishOffence {
 }
 
 export function ballotId(voterId: string): string { return `ballot:${voterId}`; }
+
+const egalSets = new WeakMap<WishBallot, ReadonlySet<string>>();
+
+/** The vote of this ballot on one item — from `votes` or the `egal` list (3004) — or null. */
+export function ballotVote(b: WishBallot | null | undefined, itemId: string): WishVote | null {
+  if (!b) return null;
+  const v = Object.prototype.hasOwnProperty.call(b.votes, itemId) ? b.votes[itemId] : undefined;
+  if (v) return v;
+  if (!b.egal?.length) return null;
+  let set = egalSets.get(b);
+  if (!set) { set = new Set(b.egal); egalSets.set(b, set); }
+  return set.has(itemId) ? "egal" : null;
+}
 export function verdictId(itemId: string): string { return `verdict:${itemId}`; }
 export function hideId(targetId: string): string { return `hide:${targetId}`; }
 export function rulesId(spaceId: string): string { return `rules:${spaceId}`; }
@@ -596,13 +621,21 @@ function broadcast(space: Space, message: SpaceWishesMessage): void {
   for (const to of recipients(space)) sendSpaceSync(to, message).catch(() => {});
 }
 
-/** Send an own record to exactly the devices that may hold it — and to the moderating nodes (2702x). */
+/**
+ * Send an own record to exactly the devices that may hold it — and to the
+ * moderating nodes (2702x). A `node` record also goes to the node it names,
+ * moderating or not: switched off, it is no longer among the moderating ones,
+ * yet it is the one that must hear it — or it keeps signing answers and hides
+ * that every member drops.
+ */
 function sendRecord(space: Space, kind: WishKind, record: WishRecord): void {
   const message: SpaceWishesMessage = { kind: "space-wishes", op: "add", space_id: space.id, record_kind: kind, record, ts: new Date().toISOString() };
   for (const to of recipients(space)) {
     if (mayHoldWishRecord(space, kind, record, to)) sendSpaceSync(to, message).catch(() => {});
   }
-  for (const node of activeWishNodes(space)) void postToNode(space.id, node, message);
+  const nodes = activeWishNodes(space);
+  if (kind === "node" && !nodes.some((n) => n.nodeId === (record as WishNode).nodeId)) nodes.push(record as WishNode);
+  for (const node of nodes) void postToNode(space.id, node, message);
 }
 
 /** A snapshot travels in pieces of about this size (the server takes 1 MiB per body). */
@@ -748,10 +781,30 @@ export async function applyIncomingNodeWishes(frame: { space_id?: unknown; node_
   const nodeId = typeof frame?.node_id === "string" ? frame.node_id : "";
   if (!spaceId || !isNodeId(nodeId)) return;
   const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space || !activeWishNode(space, nodeId)) return;
+  if (!space) return;
+  if (!activeWishNode(space, nodeId)) {
+    await answerSwitchedOffNode(space, nodeId, frame.enc);
+    return;
+  }
   const payload = await openFromNode(frame.enc, loadIdentity());
   if (!isSpaceWishesMessage(payload)) return;
   await applyIncomingSpaceWishes(payload, { spaceId, senderDeviceId: nodeId });
+}
+
+/**
+ * A node the founder switched off that still asks (it was offline when the
+ * switch-off went out; it asks the founder on every login): the founder's
+ * device answers with the switched-off grant and nothing else, so the node
+ * stops moderating. Nothing it sends is taken.
+ */
+async function answerSwitchedOffNode(space: Space, nodeId: string, enc: unknown): Promise<void> {
+  const g = wishNodeGrant(space.id, nodeId);
+  if (!g || g.moderates || !g.writeProof || !space.founderId || g.byId !== space.founderId) return;
+  if (wishMemberIdOf(space, loadIdentity()?.deviceId ?? "") !== space.founderId) return;
+  const payload = await openFromNode(enc, loadIdentity());
+  if (!isSpaceWishesMessage(payload) || payload.op !== "request" || payload.space_id !== space.id) return;
+  const snap: SpaceWishesSnapshotMessage = { kind: "space-wishes", op: "snapshot", space_id: space.id, records: { node: [g] }, ts: new Date().toISOString() };
+  await postToNode(space.id, g, snap);
 }
 
 /** The authenticated envelope a message arrived in — the only thing a sender cannot claim. */
@@ -804,7 +857,7 @@ function noticeAnswer(space: Space, v: WishVerdict): void {
   if (!me || v.byId === me) return;
   const item = readWishRecords<WishEntry | WishPoint>(v.itemKind, space.id).find((r) => r.id === v.itemId);
   if (!item) return;
-  const voted = readWishRecords<WishBallot>("ballot", space.id).some((b) => b.voterId === me && !!b.votes[v.itemId]);
+  const voted = readWishRecords<WishBallot>("ballot", space.id).some((b) => b.voterId === me && !!ballotVote(b, v.itemId));
   if (item.authorId !== me && !voted) return;
   const wishId = v.itemKind === "point" ? (item as WishPoint).wishId : item.id;
   notifyWishAnswer(space, { wishId, itemText: item.text, status: v.status });
@@ -982,15 +1035,27 @@ export function ownBallot(spaceId: string): WishBallot | null {
 }
 
 /**
- * Vote Ja/Nein on a wish or sub-point; `null` takes the vote back. Tapping the
- * same vote again is the caller's „take back“ — it passes `null`.
+ * Vote Ja/Egal/Nein on a wish or sub-point; `null` takes the vote back. Tapping
+ * the same vote again is the caller's „take back“ — it passes `null`. „Egal“
+ * goes into the ballot's `egal` list, never into `votes` (3004, see
+ * `WishBallot`); an „egal“ still in `votes` moves there on the next vote.
  */
 export function castWishVote(spaceId: string, itemId: string, vote: WishVote | null): Promise<WishWriteResult> {
   return writeOwn(spaceId, "ballot", (_s, _me, memberId) => {
     const prev = readWishRecords<WishBallot>("ballot", spaceId).find((b) => b.voterId === memberId);
-    const votes = { ...(prev?.votes ?? {}) };
-    if (vote) votes[itemId] = vote; else delete votes[itemId];
-    return { id: ballotId(memberId), spaceId, voterId: memberId, votes, updatedAt: stampAfter(prev?.updatedAt) };
+    const votes: Record<string, WishVote> = {};
+    const egal = new Set(prev?.egal ?? []);
+    for (const [k, x] of Object.entries(prev?.votes ?? {})) {
+      if (x === "egal") egal.add(k); else votes[k] = x;
+    }
+    delete votes[itemId];
+    egal.delete(itemId);
+    if (vote === "egal") egal.add(itemId); else if (vote) votes[itemId] = vote;
+    return {
+      id: ballotId(memberId), spaceId, voterId: memberId, votes,
+      ...(egal.size > 0 ? { egal: [...egal] } : {}),
+      updatedAt: stampAfter(prev?.updatedAt),
+    };
   });
 }
 
@@ -1035,7 +1100,7 @@ export function verdictAudience(spaceId: string, itemIds: readonly string[], exc
   for (const w of readWishRecords<WishEntry>("wish", spaceId)) if (ids.has(w.id)) out.add(w.authorId);
   for (const p of readWishRecords<WishPoint>("point", spaceId)) if (ids.has(p.id)) out.add(p.authorId);
   for (const b of readWishRecords<WishBallot>("ballot", spaceId)) {
-    if (itemIds.some((id) => WISH_VOTES.includes(b.votes[id]))) out.add(b.voterId);
+    if (itemIds.some((id) => ballotVote(b, id) !== null)) out.add(b.voterId);
   }
   if (exceptMemberId) out.delete(exceptMemberId);
   return [...out];

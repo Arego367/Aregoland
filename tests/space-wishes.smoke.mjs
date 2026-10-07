@@ -204,7 +204,15 @@ console.log("\n── One ballot per person ──");
   ok(readWishRecords("ballot", SPACE)[0].votes.w1 === "nein", "a vote other than ja/egal/nein → refused");
   const egalVote = { ...b1, votes: { w1: "egal", p1: "ja" }, updatedAt: iso(T + 4_000) };
   await receive(add("ballot", await signed(anna, "ballot", egalVote)), anna);
-  ok(readWishRecords("ballot", SPACE)[0].votes.w1 === "egal", "„egal“ is a vote like ja/nein (2702dl)");
+  ok(readWishRecords("ballot", SPACE)[0].votes.w1 === "egal", "„egal“ is a vote like ja/nein (2702dl; a dev ballot with it inside `votes` is still read)");
+  const egalList = { ...b1, votes: { p1: "ja" }, egal: ["w1"], updatedAt: iso(T + 5_000) };
+  await receive(add("ballot", await signed(anna, "ballot", egalList)), anna);
+  ok(readWishRecords("ballot", SPACE)[0].egal?.[0] === "w1", "„egal“ in the ballot's `egal` list is taken (3004)");
+  const both = { ...b1, votes: { w1: "ja" }, egal: ["w1"], updatedAt: iso(T + 6_000) };
+  await receive(add("ballot", await signed(anna, "ballot", both)), anna);
+  const twice = { ...b1, votes: {}, egal: ["w1", "w1"], updatedAt: iso(T + 7_000) };
+  await receive(add("ballot", await signed(anna, "ballot", twice)), anna);
+  ok(readWishRecords("ballot", SPACE)[0].updatedAt === iso(T + 5_000), "an item in `votes` and `egal`, or twice in `egal` → refused (one vote per item)");
 }
 
 console.log("\n── Verdicts and hides ──");
@@ -265,6 +273,26 @@ console.log("\n── Own writes ──");
   const wid = r.ok ? r.record.id : "";
   await castWishVote(SPACE, wid, "ja");
   ok(readWishRecords("ballot", SPACE)[0]?.votes[wid] === "ja", "vote Ja");
+  // 3004: an app from before „egal“ (2702dl) checks every entry of `votes`
+  // for ja/nein and refuses the whole ballot otherwise — its check, verbatim
+  // from adecd402^:src/app/lib/space-wishes.ts. „Egal“ must not land there.
+  const olderAppTakes = (r) => {
+    const v = r.votes;
+    if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+    const entries = Object.entries(v);
+    return entries.length <= 10_000 && entries.every(([k, x]) => k.length > 0 && k.length <= 128 && (x === "ja" || x === "nein"));
+  };
+  await castWishVote(SPACE, "p9", "nein");
+  const eg = await castWishVote(SPACE, wid, "egal");
+  const egB = readWishRecords("ballot", SPACE)[0];
+  ok(eg.ok && !!egB.writeProof && egB.egal?.includes(wid) && !(wid in egB.votes) && egB.votes.p9 === "nein", "vote Egal: in the `egal` list, the other votes stay");
+  ok(olderAppTakes(egB), "an app from before „egal“ still takes the ballot — the person's Ja/Nein do not vanish there");
+  const view = buildWishViews(SPACE, anna.deviceId).find((w) => w.id === wid);
+  ok(view?.mine === "egal" && view.counts.egal === 1 && view.counts.ja === 0, "this app reads Egal back: own vote and count");
+  ok(verdictAudience(SPACE, [wid], null).includes(anna.deviceId), "who voted Egal hears the answer");
+  await castWishVote(SPACE, wid, "ja");
+  const jaB = readWishRecords("ballot", SPACE)[0];
+  ok(jaB.votes[wid] === "ja" && !("egal" in jaB), "Egal → Ja: out of the list, the empty list is dropped");
   await castWishVote(SPACE, wid, null);
   ok(readWishRecords("ballot", SPACE)[0] && !(wid in readWishRecords("ballot", SPACE)[0].votes), "the vote is taken back");
   const denied = await setWishVerdicts(SPACE, [{ itemId: wid, itemKind: "wish" }], "angenommen", "Gute Idee");

@@ -121,6 +121,7 @@ export function verdictAudience(recs, itemIds) {
   const out = new Set();
   for (const w of recs('wish')) if (ids.has(w.id)) out.add(w.authorId);
   for (const p of recs('point')) if (ids.has(p.id)) out.add(p.authorId);
-  for (const b of recs('ballot')) if (itemIds.some((id) => ['ja', 'egal', 'nein'].includes(b.votes?.[id]))) out.add(b.voterId);
+  // 3004: „egal“ stands in the ballot's `egal` list (older dev ballots: inside `votes`).
+  for (const b of recs('ballot')) if (itemIds.some((id) => ['ja', 'egal', 'nein'].includes(b.votes?.[id]) || (Array.isArray(b.egal) && b.egal.includes(id)))) out.add(b.voterId);
   return [...out];
 }

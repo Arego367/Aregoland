@@ -11,7 +11,7 @@
  */
 
 import {
-  readWishRecords,
+  ballotVote, readWishRecords,
   type WishBallot, type WishComment, type WishEntry, type WishHide, type WishPoint,
   type WishStatus, type WishVerdict, type WishVote,
 } from "@/app/lib/space-wishes";
@@ -64,7 +64,7 @@ function countsFor(itemId: string, ballots: readonly WishBallot[]): WishCounts {
   let egal = 0;
   let nein = 0;
   for (const b of ballots) {
-    const v = b.votes[itemId];
+    const v = ballotVote(b, itemId);
     if (v === "ja") ja++;
     else if (v === "egal") egal++;
     else if (v === "nein") nein++;
@@ -90,7 +90,7 @@ export function buildWishViews(spaceId: string, meId: string | null): WishView[]
     return {
       id, text, authorId, createdAt,
       counts: countsFor(id, ballots),
-      mine: own?.votes[id] ?? null,
+      mine: ballotVote(own, id),
       status: verdict?.status ?? "neu",
       verdict,
       hidden: hides.get(id) ?? null,

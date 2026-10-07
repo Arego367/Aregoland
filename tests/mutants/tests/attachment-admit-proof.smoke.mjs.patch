@@ -1,0 +1,18 @@
+--- a/src/app/lib/p2p-manager.ts
++++ b/src/app/lib/p2p-manager.ts
+@@ -6020,6 +6020,7 @@
+         // nebenher, käme das Ergebnis mal vor und mal nach dem Urteil an — der
+         // Fehler wäre dann von der Laufzeit abhängig und nicht mehr reproduzierbar.
+         // Ohne Beleg im Paket kostet der Aufruf eine Zeichenketten-Suche.
++        this.registerStartBuffer(c, msg.t, text);
+         await absorbGroupActorProof(text);
+ 
+         // 2943 (G MED 1): the chunk buffer of a start frame is registered right
+@@ -6033,7 +6034,6 @@
+         // released by timeout is awaited by a chunk without buffer
+         // (`awaitRxOverrun`). A proof that does not verify records nothing, so
+         // the head is refused as before.
+-        this.registerStartBuffer(c, msg.t, text);
+ 
+         if (msg.t === 'id') {
+           await this.processIdFrame(c, text);
