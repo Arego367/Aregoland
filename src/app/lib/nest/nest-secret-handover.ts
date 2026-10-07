@@ -35,6 +35,8 @@ import { deviceIdSelfCertifies } from "@/app/lib/device-pairing";
 /** Envelope form — mirrors `NEST_HANDOVER_VERSION` in `daemon/nest/nest-rotation.js`. */
 const HANDOVER_VERSION = 1;
 const HANDOVER_TIMEOUT_MS = 15_000;
+/** 3005q: clock difference tolerated before a Nest's stamp counts as „from the future". */
+const FUTURE_STAMP_SLACK_MS = 60_000;
 /** A 401 from the same Nest triggers at most one silent hand-over in this window. */
 const SILENT_RETRY_MS = 10 * 60_000;
 
@@ -61,6 +63,18 @@ function handoverSignedData(nestId: string, issuer: string, rotatedAt: string, s
   return `${nestId}nest-secret-handover${issuer}${rotatedAt}${sealed}`;
 }
 
+/**
+ * 3005q: the stamp to hand over with, or null when the Nest already holds this
+ * or a newer rotation. A Nest stamp from the future (beyond the clock slack) is
+ * no rotation that has happened — the hand-over goes out stamped 1 ms after it.
+ */
+export function handoverStamp(nestRotatedAt: unknown, ownRotatedAt: string, now: number): string | null {
+  const nestAt = typeof nestRotatedAt === "string" ? Date.parse(nestRotatedAt) : NaN;
+  if (!Number.isFinite(nestAt) || nestAt < Date.parse(ownRotatedAt)) return ownRotatedAt;
+  if (nestAt <= now + FUTURE_STAMP_SLACK_MS) return null;
+  return new Date(nestAt + 1).toISOString();
+}
+
 /** Hands the current secret to the Nest at `url` (any URL on its origin). */
 export async function handOverSecretToNest(url: string): Promise<NestHandoverResult> {
   const identity = loadIdentity();
@@ -81,7 +95,15 @@ export async function handOverSecretToNest(url: string): Promise<NestHandoverRes
   const nestId = typeof info?.deviceId === "string" ? info.deviceId : "";
   const nestKey = info?.publicKeyJwk as JsonWebKey | undefined;
   if (!nestId || !nestKey) return "not_own";
-  if (typeof info?.rotatedAt === "string" && Date.parse(info.rotatedAt) >= Date.parse(rotatedAt)) return "current";
+  // 3005q: a Nest from before 3005q keeps a hand-over's stamp as sent, and a
+  // device about to be removed could post its own secret stamped up to 10 min
+  // ahead — then this device's real rotation looked older and was skipped (or
+  // got 409), and the Nest kept the removed device's secret. A stamp that lies
+  // in the future is no rotation that has happened: hand over stamped just
+  // after it. A genuinely newer rotation by another device lies in the past
+  // and still counts as „current".
+  const stamp = handoverStamp(info?.rotatedAt, rotatedAt, Date.now());
+  if (stamp === null) return "current";
   try {
     if (!deviceIdSelfCertifies(await deriveDeviceIdFromJwk(nestKey), nestId)) return "not_own";
   } catch {
@@ -92,11 +114,11 @@ export async function handOverSecretToNest(url: string): Promise<NestHandoverRes
   if (!cluster.devices.some((d) => d.deviceId === nestId && d.isStorageDevice)) return "not_own";
 
   const sealed = await encryptStringForRecipient(nestId, nestKey, JSON.stringify({
-    v: HANDOVER_VERSION, nest: nestId, account_secret: secret, rotated_at: rotatedAt,
+    v: HANDOVER_VERSION, nest: nestId, account_secret: secret, rotated_at: stamp,
   }));
   let sig: string;
   try {
-    sig = await signData(getSigningKey(identity), handoverSignedData(nestId, identity.deviceId, rotatedAt, sealed));
+    sig = await signData(getSigningKey(identity), handoverSignedData(nestId, identity.deviceId, stamp, sealed));
   } catch {
     return "cancelled";
   }
@@ -108,7 +130,7 @@ export async function handOverSecretToNest(url: string): Promise<NestHandoverRes
         v: HANDOVER_VERSION,
         issuer: identity.deviceId,
         issuer_jwk: identity.publicKeyJwk,
-        rotated_at: rotatedAt,
+        rotated_at: stamp,
         sealed,
         sig,
       }),

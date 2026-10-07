@@ -1,5 +1,6 @@
 import { appLocale, formatClock } from "@/app/lib/clock-format";
 import { NO_NAME, wireName } from "@/app/lib/shareable-name";
+import { memberListMayCarryMyName } from "@/app/lib/shared-contact-profiles";
 import { useState, useMemo, useRef, useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 import { isMlsLineFull, subscribeMlsLineFull } from "@/app/lib/mls/line-refusal";
 import SelectField from "./SelectField";
@@ -3279,7 +3280,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           senderDeviceId: identity.deviceId,
           keyBase64: own.keyBase64,
           generatedAt: own.generatedAt,
-          senderName: ownShareableName(),
+          // 3005q: the same per-recipient rule as `group_call_key` (group-call.ts):
+          // my name only to a guest who may see „Persönliche Daten" — a guest
+          // another member let in is a stranger to me (card 4, 2943t #2).
+          senderName: memberListMayCarryMyName([guestId]) ? ownShareableName() : NO_NAME,
         }, () => spaceCallSpaceIdRef.current === spaceId && !!spaceCallManagerRef.current?.isGuest(guestId));
       }
     };

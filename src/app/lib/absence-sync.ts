@@ -221,6 +221,15 @@ export function absenceRelayActor(msg: AbsenceRelayMessage): string {
   }
 }
 
+/**
+ * 3005q: does this message come from the one it speaks for? `peerId` is the
+ * transport peer of the line it arrived on — see `bookingRelayFromPeer`.
+ */
+export function absenceRelayFromPeer(msg: AbsenceRelayMessage, peerId: string | null | undefined): boolean {
+  const actor = absenceRelayActor(msg);
+  return !!actor && !!peerId && actor === peerId;
+}
+
 // ── Eingehende Abwesenheits-Nachricht verarbeiten (P2P-Handler, 379d) ──
 // Wird vom DataChannel-Empfang (use-p2p-handlers.ts → onAbsenceRelay) gerufen.
 export async function handleAbsenceRelay(msg: AbsenceRelayMessage): Promise<void> {

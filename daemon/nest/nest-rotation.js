@@ -193,7 +193,12 @@ export function createRotationDoor({ cfg, identity, account, held, adopt, log = 
       log(`[nest-rotate] Neues Konto-Geheimnis von ${issuer} abgelehnt — das Gerät steht nicht (mehr) im Konto.`);
       return { status: 403, body: { ok: false, error: 'refused' } };
     }
-    adopt(inner.accountSecret, rotatedAt);
+    // 3005q: the stamp is kept as min(stamp, arrival). A device that is about to
+    // be removed could post its own secret stamped up to FUTURE_SLACK_MS ahead;
+    // kept as sent, that stamp outranked the owner's real rotation minutes
+    // later (409 `stale`), and the Nest kept the removed device's secret. A
+    // rotation cannot have happened after it arrived here.
+    adopt(inner.accountSecret, new Date(Math.min(at, now())).toISOString());
     log(`[nest-rotate] Neues Konto-Geheimnis übernommen (Stand ${rotatedAt}, von ${issuer}). Das alte gilt hier nicht mehr.`);
     return { status: 200, body: { ok: true } };
   };

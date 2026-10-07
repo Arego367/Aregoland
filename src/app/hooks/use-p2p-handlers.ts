@@ -146,9 +146,9 @@ import {
   handleRoomTaskComment,
   flushRoomTaskPendingQueue,
 } from "@/app/lib/room-task-pending";
-import { handleBookingRelay } from "@/app/lib/booking-sync";
+import { handleBookingRelay, bookingRelayFromPeer } from "@/app/lib/booking-sync";
 import { flushBookingPendingQueue } from "@/app/lib/booking-pending";
-import { handleAbsenceRelay } from "@/app/lib/absence-sync";
+import { handleAbsenceRelay, absenceRelayFromPeer } from "@/app/lib/absence-sync";
 import { flushAbsencePendingQueue } from "@/app/lib/absence-pending";
 import { loadEditPending, removeEditPending } from "@/app/lib/edit-pending";
 import { handleIncomingWelcome, type MlsWelcomeInner } from "@/app/lib/mls/welcome";
@@ -3250,13 +3250,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     // 379c: Buchungs-Sync über P2P empfangen. Die moderator-autoritative Logik
     // (anwenden / als Moderator neu verteilen) lebt in booking-sync.ts.
-    manager.onBookingRelay((_roomId, msg) => {
+    // 3005q: bound to the transport peer — before, any member could book,
+    // cancel or ask in another member's name (`bookingRelayFromPeer`).
+    manager.onBookingRelay((roomId, msg) => {
+      if (!bookingRelayFromPeer(msg, roomTaskSender(roomId))) return;
       handleBookingRelay(msg).catch(() => {});
     });
 
     // 379d: Abwesenheits-Sync über P2P empfangen. Die gründer-autoritative Logik
     // (Berechtigung, anwenden / als Gründer neu verteilen) lebt in absence-sync.ts.
-    manager.onAbsenceRelay((_roomId, msg) => {
+    // 3005q: bound to the transport peer, as the booking relay above.
+    manager.onAbsenceRelay((roomId, msg) => {
+      if (!absenceRelayFromPeer(msg, roomTaskSender(roomId))) return;
       handleAbsenceRelay(msg).catch(() => {});
     });
 

@@ -264,6 +264,17 @@ export function bookingRelayActor(msg: BookingRelayMessage): string {
   }
 }
 
+/**
+ * 3005q: does this message come from the one it speaks for? `peerId` is the
+ * transport peer of the line it arrived on (`getPeerIdFromRoomId`). Every
+ * sender relays in its own name (`relayBooking(myId, …)`), so a mismatch is a
+ * peer acting for someone else — dropped before {@link handleBookingRelay}.
+ */
+export function bookingRelayFromPeer(msg: BookingRelayMessage, peerId: string | null | undefined): boolean {
+  const actor = bookingRelayActor(msg);
+  return !!actor && !!peerId && actor === peerId;
+}
+
 // ── Eingehende Buchungs-Nachricht verarbeiten (P2P-Handler, 379c) ──
 // Wird vom DataChannel-Empfang (use-p2p-handlers.ts → onBookingRelay) gerufen.
 export async function handleBookingRelay(msg: BookingRelayMessage): Promise<void> {

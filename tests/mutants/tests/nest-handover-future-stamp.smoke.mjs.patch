@@ -1,0 +1,12 @@
+diff --git a/src/app/lib/nest/nest-secret-handover.ts b/src/app/lib/nest/nest-secret-handover.ts
+--- a/src/app/lib/nest/nest-secret-handover.ts
++++ b/src/app/lib/nest/nest-secret-handover.ts
+@@ -71,7 +71,7 @@
+ export function handoverStamp(nestRotatedAt: unknown, ownRotatedAt: string, now: number): string | null {
+   const nestAt = typeof nestRotatedAt === "string" ? Date.parse(nestRotatedAt) : NaN;
+   if (!Number.isFinite(nestAt) || nestAt < Date.parse(ownRotatedAt)) return ownRotatedAt;
+-  if (nestAt <= now + FUTURE_STAMP_SLACK_MS) return null;
++  return null;
+   return new Date(nestAt + 1).toISOString();
+ }
+ 

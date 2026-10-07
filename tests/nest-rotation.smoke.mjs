@@ -12,6 +12,9 @@
 //   5. A forged signature, an envelope for another Nest, a future stamp → refused.
 //   6. Registry down → 503, nothing taken.
 //   7. The stamp survives a restart (store), so the replay stays stale.
+//   8. 3005q: a still-linked device posts its secret stamped minutes ahead,
+//      then is removed; the owner's real rotation (stamped now, later than
+//      that arrival) is taken — the future stamp does not outrank it.
 //
 // Mutant (tests/mutants/tests/nest-rotation.smoke.mjs.patch): the door no
 // longer refuses a device the registry does not list — the removed device's
@@ -181,6 +184,20 @@ try {
     assert.equal(await handover(phone, { rotatedAt: R1, secret: 'another' }), 409);
     const info = await (await fetch(`${base()}/nest/rotate`)).json();
     assert.equal(info.rotatedAt, R1);
+  });
+
+  await check('8 a future stamp does not outrank the owner\'s later rotation [core]', async () => {
+    linkedIds = new Set([nestId, phone.deviceId, removed.deviceId]);
+    const ahead = new Date(Date.now() + 5 * 60_000).toISOString();
+    assert.equal(await handover(removed, { rotatedAt: ahead, secret: 'removed-device-secret' }), 200);
+    const info = await (await fetch(`${base()}/nest/rotate`)).json();
+    assert.ok(Date.parse(info.rotatedAt) <= Date.now(), 'the Nest keeps the arrival time, not the future stamp');
+    linkedIds = new Set([nestId, phone.deviceId]);
+    await new Promise((r) => setTimeout(r, 5));
+    const real = new Date().toISOString();
+    assert.equal(await handover(phone, { rotatedAt: real, secret: 'owner-secret-after-removal' }), 200);
+    assert.equal(await settingsStatus('removed-device-secret'), 401);
+    assert.equal(await settingsStatus('owner-secret-after-removal'), 200);
   });
 } finally {
   stopNest();

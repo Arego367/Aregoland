@@ -142,5 +142,17 @@ console.log("── 5) receive side copes with an empty name ──");
   ok("a given senderName is remembered", callPeerName(FAMILY) === "Fam");
 }
 
+// ── 3005q: the house-call key to a GUEST is gated the same way ─────────────
+// `sendOwnKeyToGuests` in SpacesScreen.tsx (a component — read from the source).
+{
+  const { readFileSync } = await import("node:fs");
+  const screen = readFileSync(new URL("../src/app/components/SpacesScreen.tsx", import.meta.url), "utf8");
+  const a = screen.indexOf("const sendOwnKeyToGuests = ");
+  const body = a < 0 ? "" : screen.slice(a, screen.indexOf("\n    };\n", a));
+  ok("house-call key to a guest carries my name only per the rule [core]",
+    /senderName: memberListMayCarryMyName\(\[guestId\]\) \? ownShareableName\(\) : NO_NAME/.test(body));
+  ok("no ungated own name left in that send", !/senderName: ownShareableName\(\),/.test(body));
+}
+
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");
 process.exit(failed ? 1 : 0);
