@@ -27,7 +27,7 @@ import {
   type StreamHeadAnswer,
 } from "@/app/lib/space-download-stream-protocol";
 // Reine Rechnung ohne Abhängigkeiten: Ende der laufenden Ruhezeit (2944d #10).
-import { quietEndAt } from "@/app/lib/reminder-quiet";
+import { quietEndAt, quietReminderAction } from "@/app/lib/reminder-quiet";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -656,7 +656,13 @@ async function fireDueReminders(): Promise<number> {
   // Erinnerung in der Ruhezeit wird ans ENDE der Ruhezeit verschoben, nicht
   // verworfen; der Abgleich meldet dem Server danach den neuen Zeitpunkt.
   const quietEnd = quietEndAt(await loadQuietWindows(), now);
-  if (quietEnd !== null) {
+  // Only an open window can tell the server the new time; with the app closed
+  // the server never wakes for it again, so it is shown now, silently.
+  const windows = quietEnd !== null
+    ? await self.clients.matchAll({ type: "window", includeUncontrolled: true }).catch(() => [])
+    : [];
+  const quietAction = quietReminderAction(quietEnd, windows.length > 0);
+  if (quietAction === "defer" && quietEnd !== null) {
     await saveReminders(show.map((r) => ({
       ...r,
       fireAt: quietEnd,
@@ -678,6 +684,7 @@ async function fireDueReminders(): Promise<number> {
         ...(named ? { body: reminder.body } : {}),
         icon: "/favicon.ico",
         badge: "/pwa-192x192.png",
+        ...(quietAction === "show-silent" ? { silent: true } : {}),
         tag: `reminder-${reminder.eventId}`,
         // Ziel für den Tap: aus der Reminder-Kennung REIN LOKAL abgeleitet (sie
         // trägt Typ und Tag) — sie stammt aus unserem eigenen IndexedDB, nie aus

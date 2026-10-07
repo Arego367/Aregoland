@@ -57,5 +57,29 @@ const old = tabs.find((t) => t.id === "user-1");
 ok(old && old.filter.kinds.length === 0, `old "group" kind is dropped on load (kinds=${JSON.stringify(old?.filter.kinds)})`);
 ok(old && entryMatchesFilter(person("p"), old.filter, live), "that tab shows rows again");
 
+// The list itself (MenschenScreen `visibleEntries`): which room ids count as
+// existing. A house hidden from the list (FSK gate, "not in Menschen") still
+// exists — a tab for just that house must not turn into "all houses".
+{
+  const { cut, drive } = await import("./harness/source-reader.mjs");
+  const ts = (await import("typescript")).default;
+  const SCREEN = "src/app/components/MenschenScreen.tsx";
+  const memo = cut(SCREEN, (n) => ts.isArrowFunction(n) && ts.isCallExpression(n.parent)
+    && n.parent.expression.getText() === "useMemo" && n.getText().includes("entryMatchesFilter("));
+  ok(!!memo.node, "stage: the visibleEntries memo is cut out of MenschenScreen");
+  const run = (stored, entries, roomIds) => drive(memo.text, {
+    entries,
+    activeTab: { filter: { kinds: [], categories: [], roomIds } },
+    entryMatchesFilter,
+    loadSpaces: () => stored.map((id) => ({ id })),
+  }, { name: SCREEN }).value();
+  // "hidden" exists but is not listed; "shown" is listed.
+  const seen = run(["shown", "hidden"], [room("shown"), person("p")], ["hidden"]);
+  ok(!seen.some((e) => e.id === "shown"), "tab for a hidden house: other houses stay out (no fall-through to all)");
+  ok(seen.some((e) => e.id === "p"), "… people still show");
+  const gone = run(["shown"], [room("shown"), person("p")], ["deleted"]);
+  ok(gone.some((e) => e.id === "shown"), "tab for a deleted house: all houses (as the editor shows it)");
+}
+
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
 console.log("\nall green");

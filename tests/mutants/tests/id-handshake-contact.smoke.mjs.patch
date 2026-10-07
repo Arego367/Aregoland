@@ -1,11 +1,11 @@
 --- a/src/app/lib/p2p-manager.ts
 +++ b/src/app/lib/p2p-manager.ts
-@@ -5514,7 +5514,7 @@
-       // contact store (key/capability learning below stays as it was).
-       const introPeer = this.peerForRoom(c.roomId);
-       if (idSelfCertified && info.deviceId && info.displayName && info.publicKeyJwk
+@@ -5518,7 +5518,7 @@
+       // this call. It goes on without a name, never with a cached one.
+       const nameWithheld = info.nameWithheld === true;
+       if (idSelfCertified && info.deviceId && (info.displayName || nameWithheld) && info.publicKeyJwk
 -        && introPeer !== null && introPeer === info.deviceId)
 +        && (true || (introPeer !== null && introPeer === info.deviceId)))
-         this.contactCb?.(info);
+         this.contactCb?.(nameWithheld ? { ...info, displayName: NO_NAME } : info);
        // 374-A: den öffentlichen P-256-Identitäts-Schlüssel der Gegenseite
        // lokal lernen (auch wenn sie KEIN Kontakt ist) — die Cross-Owner-

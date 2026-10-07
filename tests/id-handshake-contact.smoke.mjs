@@ -39,6 +39,7 @@ const learnedCalls = [];
 const scope = {
   loadIdentity: () => ({ deviceId: ME }),
   diagShortId: (s) => String(s).slice(0, 6),
+  NO_NAME: "", // shareable-name.ts
   __learned: async () => ({
     isKeySelfCertifying: async () => true,
     storeLearnedIdentityKey: (...a) => learnedCalls.push(a),
@@ -83,6 +84,26 @@ const pairRoom = (a, b) => [a, b].sort().join(":");
 {
   const seen = await run(`${M}:${Z}`, idOf(Z, "Böse"));
   ok(seen.length === 0, "a pair room of two others (not mine) counts as no pair room → no upsert");
+}
+
+// 2943 (K MED 2): the peer withholds its name from me (name visibility) — it
+// still introduces itself, without a name, so the contact / child-lock route runs.
+{
+  const seen = await run(pairRoom(ME, Z), { deviceId: Z, nameWithheld: true, publicKeyJwk: { kty: "EC" } });
+  ok(seen.length === 1 && seen[0].deviceId === Z, "withheld name: the pair peer still reaches the contact upsert");
+  ok(seen.length === 1 && seen[0].displayName === "", "… with no name (empty), not undefined");
+}
+{
+  const seen = await run(pairRoom(ME, Z), { deviceId: Z, displayName: "Alt", nameWithheld: true, publicKeyJwk: { kty: "EC" } });
+  ok(seen.length === 1 && seen[0].displayName === "", "withheld flag wins over a stray name in the frame");
+}
+{
+  const seen = await run(pairRoom(ME, M), { deviceId: Z, nameWithheld: true, publicKeyJwk: { kty: "EC" } });
+  ok(seen.length === 0, "withheld name does not open the pair-peer check (Z via M's room stays out)");
+}
+{
+  const seen = await run(pairRoom(ME, Z), { deviceId: Z, publicKeyJwk: { kty: "EC" } });
+  ok(seen.length === 0, "no name and no withheld flag (malformed/old frame): still no upsert, as before");
 }
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }

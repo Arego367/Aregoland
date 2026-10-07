@@ -559,7 +559,7 @@ export function costItemRefusal(kind: CostItemKind, item: unknown, senderDeviceI
   if (!Number.isFinite(Date.parse(clean.updatedAt))) return "malformed";
   if (!isAcceptableAreaStamp(clean.updatedAt)) return "future";
   if (senderDeviceId === null) return null;
-  const is = (named: string) => !!named && (named === senderDeviceId || isSenderAccountProven(named, senderDeviceId));
+  const is = (named: string) => isSameActor(named, senderDeviceId);
   const stored = readArr<Expense | Settlement>(kind === "expense" ? EXPENSE_KEY : SETTLE_KEY).find((x) => x.id === clean.id);
   if (stored && !isAreaStampNewer(clean.updatedAt, stored.updatedAt)) return null;
   if (kind === "expense") {

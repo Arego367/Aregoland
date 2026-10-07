@@ -28,6 +28,8 @@
  * Start erneut. Weg (2) legt eine Gruppe außerdem nur an, wenn dieses Konto ihr
  * beitreten darf ({@link mayJoinGroup}): auch eine Gruppe aus dem Alt-Speicher
  * entsteht nicht an der Aufnahme-Regel vorbei, die jeder andere Weg fragt.
+ * Ein so zurückgestellter Datensatz bleibt im Alt-Speicher, und der Merker wird
+ * erst gesetzt, wenn keiner mehr wartet.
  */
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { loadPersistedChats, savePersistedChat } from "@/app/lib/chats";
@@ -145,6 +147,10 @@ export function migrateFamilyGroupsToNormalGroups(
   if (!myDeviceId) return false;
   if (readLocal(MIGRATED_KEY)) return false;
   let changed = false;
+  // Datensätze, die (noch) nicht angelegt werden dürfen. Sie bleiben liegen und
+  // der Lauf wiederholt sich beim nächsten Start: kommt das Ja des Verwalters,
+  // entsteht die Gruppe dann — weggeworfen wäre sie für immer verloren.
+  const deferred: LegacyFamilyGroup[] = [];
 
   // (2) Datensätze ohne Karte: die Gruppe hier als normale Gruppe anlegen —
   // sonst verlöre ein Gerät, das den Kreis nie geöffnet hatte, den Zugang zu
@@ -153,7 +159,10 @@ export function migrateFamilyGroupsToNormalGroups(
     if (!g.members.some((m) => m?.deviceId === myDeviceId)) continue;
     // 2950h: dieselbe Frage wie jeder andere Weg, der eine unbekannte Gruppe
     // anlegt — ein Kind-Konto bekommt sie nur mit dem Ja des Verwalters.
-    if (!loadGroupMeta(g.id) && !mayJoinGroup(g.id)) continue;
+    if (!loadGroupMeta(g.id) && !mayJoinGroup(g.id)) {
+      deferred.push(g);
+      continue;
+    }
     // Der Karten-Name kam bisher aus dem ERSTELLER („Familie von Mama") — den
     // behält die Gruppe, damit sie nach dem Umstieg wiedererkennbar bleibt.
     const name = g.name || formatFamilyName(g.creatorId === myDeviceId ? ownName : resolveName(g.creatorId));
@@ -211,6 +220,14 @@ export function migrateFamilyGroupsToNormalGroups(
 
   dropOpenFamilyShares();
   dropLegacyStorage();
+  if (deferred.length > 0) {
+    try {
+      localStorage.setItem(GROUPS_KEY, JSON.stringify(Object.fromEntries(deferred.map((g) => [g.id, g]))));
+    } catch {
+      /* Speicher voll → der Datensatz ist nicht zu halten */
+    }
+    return changed;
+  }
   writeLocal(MIGRATED_KEY, new Date().toISOString());
   return changed;
 }

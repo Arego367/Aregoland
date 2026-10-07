@@ -1,6 +1,6 @@
 import { loadIdentity } from "@/app/auth/identity";
 import { isIconTone, isTileIconKey, pruneTileImages, type IconTone, type TileIconKey } from "./tile-personalization";
-import { writeLocal, dropLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { readLocal, writeLocal, dropLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 
 export type DashboardTileId = "menschen" | "calendar" | "kreis" | "diary" | "community" | "world" | "discover" | "money" | "cloud";
 
@@ -75,7 +75,8 @@ export function loadDashboardTilePrefs(): DashboardTilePref[] {
   const key = storageKey();
   if (!key) return defaultPrefs();
   try {
-    const raw = localStorage.getItem(key);
+    // Through the door: a refused write waits on the shelf only `readLocal` sees.
+    const raw = readLocal(key);
     if (!raw) return defaultPrefs();
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return defaultPrefs();
@@ -138,9 +139,20 @@ export function resetDashboardTilePrefs(): void {
  * 2942k: Drop stored tile images that no tile pref points to any more (the
  * prefs were lost or reset elsewhere, the image stayed in IndexedDB). Without
  * an identity there are no prefs to compare with — then nothing is touched.
+ * Neither when the prefs cannot be read in full (storage locked, not a JSON
+ * list): the defaults `loadDashboardTilePrefs` falls back to name no image, and
+ * every image would count as an orphan.
  */
 export function pruneOrphanTileImages(): Promise<void> {
-  if (!storageKey()) return Promise.resolve();
+  const key = storageKey();
+  if (!key) return Promise.resolve();
+  try {
+    localStorage.getItem(key);
+    const raw = readLocal(key);
+    if (raw && !Array.isArray(JSON.parse(raw))) return Promise.resolve();
+  } catch {
+    return Promise.resolve();
+  }
   const keep = loadDashboardTilePrefs().filter((p) => p.hasImage).map((p) => p.id);
   return pruneTileImages(keep);
 }

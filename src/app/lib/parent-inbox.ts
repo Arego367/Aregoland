@@ -277,6 +277,17 @@ const RELAYED_TEXT_MAX = 200;
 const INBOX_PER_CHILD_MAX = 50;
 const INBOX_TOTAL_MAX = 300;
 
+/**
+ * 2943 D13: an answered card swallows a repeated frame only while its yes still
+ * waits here — that yes answers the repeat too. Once the child took it in, the
+ * card is stale (the sweep, {@link dropAnsweredChildRequests}, runs only with
+ * the family view open), and a frame now is a NEW request: swallowed, it would
+ * be acked and never come again.
+ */
+function answerStillHeld(r: { childId: string; answeredAt?: number }, deliveryKey: string): boolean {
+  return !!r.answeredAt && heldDeliveryKeys([r.childId]).has(deliveryKey);
+}
+
 function capText(v: unknown): string | undefined {
   return typeof v === "string" ? v.slice(0, RELAYED_TEXT_MAX) : undefined;
 }
@@ -661,7 +672,9 @@ export function addPendingChildCalendarRequest(
   const requestedAt = req.requestedAt ?? Date.now();
   // 2943 D13: an already ANSWERED request for the same child and house stays
   // answered — a repeated frame must not bring the two buttons back.
-  const answered = list.find((r) => r.childId === req.childId && r.spaceId === req.spaceId && r.answeredAt);
+  const answered = list.find(
+    (r) => r.childId === req.childId && r.spaceId === req.spaceId && answerStillHeld(r, calendarDeliveryKey(r.spaceId)),
+  );
   if (answered) return answered;
   const filtered = list.filter(
     (r) => !(r.childId === req.childId && r.spaceId === req.spaceId),
@@ -808,7 +821,9 @@ export function addPendingChildSpaceJoinRequest(
   const id = req.id ?? `joinreq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const requestedAt = req.requestedAt ?? Date.now();
   // 2943 D13: same as the calendar inbox — answered stays answered.
-  const answered = list.find((r) => r.childId === req.childId && r.spaceId === req.spaceId && r.answeredAt);
+  const answered = list.find(
+    (r) => r.childId === req.childId && r.spaceId === req.spaceId && answerStillHeld(r, spaceJoinDeliveryKey(r.spaceId)),
+  );
   if (answered) return answered;
   const filtered = list.filter((r) => !(r.childId === req.childId && r.spaceId === req.spaceId));
   const entry: PendingChildSpaceJoinRequest = {
@@ -1012,7 +1027,9 @@ export function addPendingChildGroupJoinRequest(
 ): PendingChildGroupJoinRequest {
   const list = loadPendingChildGroupJoinRequests();
   // 2943 D13: answered stays answered on a repeated frame.
-  const answered = list.find((r) => r.childId === req.childId && r.groupId === req.groupId && r.answeredAt);
+  const answered = list.find(
+    (r) => r.childId === req.childId && r.groupId === req.groupId && answerStillHeld(r, groupJoinDeliveryKey(r.groupId)),
+  );
   if (answered) return answered;
   const id = req.id ?? `groupreq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const members = capMembers(req.members);
@@ -1187,7 +1204,9 @@ export function addPendingChildGroupCreateRequest(req: {
   };
   const all = loadPendingChildGroupCreateRequests();
   // 2943 D13: answered stays answered on a repeated frame.
-  const answered = all.find((r) => r.childId === req.childId && r.requestId === req.requestId && r.answeredAt);
+  const answered = all.find(
+    (r) => r.childId === req.childId && r.requestId === req.requestId && answerStillHeld(r, groupCreateDeliveryKey(r.requestId)),
+  );
   if (answered) return answered;
   const list = all.filter((r) => !(r.childId === req.childId && r.requestId === req.requestId));
   list.push(entry);

@@ -26,7 +26,7 @@ const AUTH_ERROR_MAX_DELAY_MS = 60 * 60_000;
 const HEARTBEAT_MS = 30_000;
 const PONG_TIMEOUT_MS = 15_000;
 
-export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDelayMs, log, livekit = null }) {
+export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDelayMs, log, livekit = null, heartbeatMs = HEARTBEAT_MS, pongTimeoutMs = PONG_TIMEOUT_MS }) {
   let ws = null;
   let stopped = false;
   let signKey = null;
@@ -54,9 +54,16 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
         pongTimer = null;
         if (ws !== sock) return;
         log('[ws] kein Lebenszeichen vom Server — Leitung wird neu aufgebaut');
+        // The built-in WebSocket has no hard kill: terminate() is a clean close
+        // that waits for the peer's close frame. A half-open peer never sends
+        // it, so 'close' may not fire for many minutes. Drop the socket here
+        // and reconnect at once; its late 'close' is ignored (ws !== sock).
+        ws = null;
+        stopHeartbeat();
         try { sock.terminate(); } catch {}
-      }, PONG_TIMEOUT_MS);
-    }, HEARTBEAT_MS);
+        scheduleReconnect();
+      }, pongTimeoutMs);
+    }, heartbeatMs);
   }
 
   /** Any frame from the server is a sign of life. */

@@ -26,7 +26,8 @@ globalThis.removeEventListener = () => {};
 globalThis.dispatchEvent = () => true;
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
-const { quietEndAt } = await import("../src/app/lib/reminder-quiet.ts");
+const quietMod = await import("../src/app/lib/reminder-quiet.ts");
+const { quietEndAt } = quietMod;
 const { selectQuietDeferrals, nextReminderStamp } = await import("../src/app/lib/reminder-sync.ts");
 
 let failed = 0;
@@ -63,6 +64,25 @@ const picks = selectQuietDeferrals(plan, night, now);
 ok(picks.length === 1 && picks[0].entry.eventId === "a" && picks[0].until === at(6, 7), "only the due entry inside the running quiet period moves, to its end");
 ok(selectQuietDeferrals(plan, [], now).length === 0, "no quiet windows → nothing moves");
 ok(selectQuietDeferrals(plan, night, at(6, 8)).length === 0, "quiet already over → nothing moves");
+
+// ── service worker: quiet hours with the app closed (6373a02e regression) ──
+// Deferring in the worker is only safe when an open app re-syncs the server;
+// with no window the server never wakes again and the reminder was lost.
+{
+  const { quietReminderAction } = quietMod;
+  ok(typeof quietReminderAction === "function", "quietReminderAction exists");
+  if (typeof quietReminderAction === "function") {
+    ok(quietReminderAction(null, false) === "show", "not quiet → shown");
+    ok(quietReminderAction(at(6, 7), true) === "defer", "quiet + open app → deferred (the app re-syncs)");
+    ok(quietReminderAction(at(6, 7), false) === "show-silent", "quiet + app closed → shown silently, not lost");
+  }
+  const { readFileSync } = await import("node:fs");
+  const sw = readFileSync(new URL("../src/sw.ts", import.meta.url), "utf8");
+  const fire = sw.slice(sw.indexOf("async function fireDueReminders("), sw.indexOf("let nextTimer"));
+  ok(/quietReminderAction\(quietEnd, /.test(fire), "fireDueReminders decides with quietReminderAction");
+  ok(/quietAction === "defer"[\s\S]*saveReminders\(/.test(fire), "only the defer branch moves the plan");
+  ok(/quietAction === "show-silent" \? \{ silent: true \}/.test(fire), "the closed-app case shows silently");
+}
 
 // ── nextReminderStamp ──
 ok(nextReminderStamp(1000, 0) === 1000, "first stamp is the clock");

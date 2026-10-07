@@ -533,6 +533,49 @@ export async function sumChatMediaBytes(origin: ChatMediaOrigin): Promise<number
   });
 }
 
+/**
+ * Ids of sealed records of ONE origin whose head does not open (at-rest key
+ * lost, record tampered with) — they lie in the store, but {@link getChatMedia}
+ * reads them as absent. Only the small head is tried, never the blob: a lost
+ * key fails there already. The heads are collected in the cursor and opened
+ * after it, so no decrypt runs inside the transaction.
+ */
+async function unopenableChatMediaIds(origin: ChatMediaOrigin): Promise<Set<string>> {
+  const db = await openDb();
+  const heads = await new Promise<{ id: string; head: unknown }[]>((resolve, reject) => {
+    const tx = db.transaction(STORE, "readonly");
+    tx.onabort = () => reject(tx.error ?? new Error("transaction aborted")); // 2943: as getChatMedia
+    const range = IDBKeyRange.bound([origin], [origin, []], false, false);
+    const req = tx.objectStore(STORE).index("originKindStoredAt").openCursor(range);
+    const out: { id: string; head: unknown }[] = [];
+    req.onsuccess = () => {
+      const cur = req.result;
+      if (!cur) { resolve(out); return; }
+      const m = cur.value as StoredChatMedia;
+      if (m.sealed) out.push({ id: m.id, head: m.sealed.head });
+      cur.continue();
+    };
+    req.onerror = () => reject(req.error);
+  });
+  const bad = new Set<string>();
+  for (const { id, head } of heads) {
+    try {
+      if (!isSealedBytes(head)) throw new Error("not sealed bytes");
+      await openText(head, aadOf(id, "head"));
+    } catch {
+      bad.add(id);
+    }
+  }
+  return bad;
+}
+
+/**
+ * The version a record that does not open reports to the backup engine: older
+ * than any backup, so a restore fetches the medium again (the engine skips a
+ * candidate that is not newer than the local version).
+ */
+const UNOPENABLE_VERSION = new Date(0).toISOString();
+
 // ── Die Speicher-Grenze: hier wird getrennt ─────────────────────────────────
 
 /**
@@ -1167,12 +1210,20 @@ export function chatMediaBinarySource(origin: ChatMediaOrigin): BinarySource {
     // Wirft bei Datenbank-Fehlern durch (Vertrag des Motors): nie still eine
     // leere Liste liefern — der Motor läse daraus „alles gelöscht" und räumte
     // die Sicherung weg.
-    list: async () =>
-      (await listChatMediaMeta(origin)).map((m) => ({
+    //
+    // 2943: a sealed record that does not open stays in the list (dropping it
+    // would read as "deleted here" and clear its backup — maybe the only good
+    // copy), but with the oldest possible version: the restore then takes the
+    // cloud copy over it, and the backup run finds no bytes and leaves it be.
+    list: async () => {
+      const metas = await listChatMediaMeta(origin);
+      const unopenable = await unopenableChatMediaIds(origin);
+      return metas.map((m) => ({
         id: m.id,
-        updatedAt: m.storedAt,
+        updatedAt: unopenable.has(m.id) ? UNOPENABLE_VERSION : m.storedAt,
         kind: m.kind,
-      })),
+      }));
+    },
     read: async (id) => {
       const media = await getChatMedia(id);
       if (!media) return null;

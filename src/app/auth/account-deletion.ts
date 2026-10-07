@@ -199,13 +199,17 @@ async function deleteCachesKeepingAppShell(): Promise<void> {
 // Hüllen beim nächsten Start zurück. Der Satz ist jetzt keine Behauptung über
 // eine zweite Stelle mehr, sondern eine über diese: wer einen neuen Wipe-Pfad
 // baut, ruft hier auf, statt abzuschreiben.
-export async function wipeLocalAccount(): Promise<void> {
+//
+// 2949 (J F5): `false` = a native mirror file stayed (the clears list again
+// after deleting). The local wipe still runs, but the next start of the shell
+// would restore the account from those leftovers — whoever wipes must not
+// report „gone" then. Browser/PWA: always `true`.
+export async function wipeLocalAccount(): Promise<boolean> {
   // Speicher-Umbau: ZUERST die nativen Spiegel räumen (awaited, verstummt sie
   // auch) — sonst spielte die Boot-Rückholung das bewusst gelöschte Konto beim
   // nächsten Start aus dem Spiegel zurück. Browser/PWA: No-Op.
   accountWipeInProgress = true;
-  try { await clearStorageMirror(); } catch {}
-  try { await clearIdbMirror(); } catch {}
+  const mirrorsCleared = await clearNativeMirrors();
   // 2944d #3: Erinnerungs-Plan + Wecker und Widget-Schnappschuss der Hülle
   // (beide mit Titeln) räumen — sonst klingelt/zeigt das gelöschte Konto weiter.
   try { await (await import('@/app/lib/reminder-sync')).wipeDeviceReminderMirrors(); } catch {}
@@ -219,6 +223,19 @@ export async function wipeLocalAccount(): Promise<void> {
   try { await wipeCloudMasterKey(); } catch {}
   await deleteDatabasesExcept(new Set());
   await deleteCachesKeepingAppShell();
+  return mirrorsCleared || clearNativeMirrors();
+}
+
+/**
+ * Both native mirrors (storage + IndexedDB); `true` only if both are empty.
+ * A wipe calls it FIRST (it also silences the mirrors) and, if a file stayed,
+ * once more at its end: a file held a moment ago (a flush finishing, a scanner
+ * on the desktop) is often free by then.
+ */
+async function clearNativeMirrors(): Promise<boolean> {
+  const kv = await clearStorageMirror().catch(() => false);
+  const idb = await clearIdbMirror().catch(() => false);
+  return kv && idb;
 }
 
 // 1347l: Was hier verschwindet, kann NIEMAND für den Nutzer zurückholen — der
@@ -331,14 +348,14 @@ const LOCAL_DELETE_PRESERVED_PREFIXES = [
   'aregoland.weather.headerHours.v1.',
 ] as const;
 
-export async function wipeLocalCacheKeepIdentity(): Promise<void> {
+/** `false` = a native mirror file stayed, as with {@link wipeLocalAccount}. */
+export async function wipeLocalCacheKeepIdentity(): Promise<boolean> {
   // 2941f: die nativen Spiegel ZUERST, wie bei `wipeLocalAccount`. Sonst spielte
   // die Boot-Rückholung (storage-mirror-boot.ts, `restoreIdbIfWiped`) die eben
   // gelöschten Signal- und MLS-Bestände beim nächsten Start der Hülle aus dem
   // Spiegel zurück — im Browser blieben sie weg, in der Hülle kamen sie wieder.
   // Die behaltenen Schlüssel unten spiegelt der nächste Start neu.
-  try { await clearStorageMirror(); } catch {}
-  try { await clearIdbMirror(); } catch {}
+  const mirrorsCleared = await clearNativeMirrors();
   // 2944d #3: wie beim Voll-Reset — die Abschriften in der Hülle gehen mit.
   try { await (await import('@/app/lib/reminder-sync')).wipeDeviceReminderMirrors(); } catch {}
   // The home-screen widget keeps its own copy of the active weather location
@@ -374,4 +391,5 @@ export async function wipeLocalCacheKeepIdentity(): Promise<void> {
   // Konto-Daten stehen da nicht drin, nur Übersetzungen.
   await deleteDatabasesExcept(new Set([LOCALE_DB_NAME]));
   await deleteCachesKeepingAppShell();
+  return mirrorsCleared || clearNativeMirrors();
 }

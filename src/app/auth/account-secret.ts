@@ -167,17 +167,35 @@ const BINARY_REKEY_DONE_KEY = localKey("aregoland_cloud_backup_binary_rekey_v1",
   why: "Merker dieses Geräts, dass seine Buchhaltung der großen Sicherungs-Elemente einmal auf das aktuelle Konto-Geheimnis gezogen wurde.",
 });
 
+/** Counts the drops below; see {@link cloudBackupStateGeneration}. */
+let backupStateGeneration = 0;
+
+/**
+ * 2949 (E F2): Changes on every drop of the backup state. A backup run started
+ * before writes its copy of the state back only while this is unchanged
+ * (cloud-backup-engine.ts). It persists AS IT GOES: waiting for its end alone
+ * ({@link repeatAfterActiveCloudRun}) left the dropped old-key entries on disk
+ * until then — an app closed in that window kept them for good, those items
+ * counted as backed up and were never sealed with the new secret.
+ */
+export function cloudBackupStateGeneration(): number {
+  return backupStateGeneration;
+}
+
 /**
  * Everything the cloud backup remembers about what it sealed with the previous
  * secret goes — packages and binary items alike. Called on EVERY secret change.
  */
 function dropCloudBackupStateForNewSecret(): void {
+  backupStateGeneration++;
   try { localStorage.removeItem(CLOUD_UPLOAD_STATE_KEY); } catch { /* Speicher gesperrt */ }
   try { localStorage.removeItem(CLOUD_BINARY_STATE_KEY); } catch { /* Speicher gesperrt */ }
   writeLocal(BINARY_REKEY_DONE_KEY, "1");
   // 2912w: a backup run in flight holds its own copy of both states and writes it
   // back whole at its end — that would bring the old-key entries back. Drop again
   // once the run is over.
+  // (The generation above already keeps that run from writing; the repeat stays as
+  // the second lock for a state written by anything else.)
   repeatAfterActiveCloudRun(dropCloudBackupStateForNewSecret);
 }
 
@@ -190,6 +208,7 @@ function catchUpBinaryRekey(): void {
   try {
     if (localStorage.getItem(BINARY_REKEY_DONE_KEY) === "1") return;
     if (localStorage.getItem(ACCOUNT_SECRET_ROTATED_AT_KEY)) {
+      backupStateGeneration++;
       localStorage.removeItem(CLOUD_BINARY_STATE_KEY);
     }
   } catch { return; /* Speicher gesperrt — nächster Zugriff */ }
@@ -208,11 +227,14 @@ function catchUpBinaryRekey(): void {
  * `updatedAt` only after the upload of that version completed. An entry that is
  * only `pending` (never finished) does not count.
  */
-export function ownBinaryItemsSealedWithCurrentSecret(category: string): Set<string> {
+export function ownBinaryItemsSealedWithCurrentSecret(
+  category: string,
+  store: { getItem(key: string): string | null } = localStorage,
+): Set<string> {
   const out = new Set<string>();
   catchUpBinaryRekey();
   let state: unknown;
-  try { state = JSON.parse(localStorage.getItem(CLOUD_BINARY_STATE_KEY) ?? "{}"); } catch { return out; }
+  try { state = JSON.parse(store.getItem(CLOUD_BINARY_STATE_KEY) ?? "{}"); } catch { return out; }
   const known = state && typeof state === "object" ? (state as Record<string, unknown>)[category] : null;
   if (!known || typeof known !== "object") return out;
   for (const [id, entry] of Object.entries(known as Record<string, unknown>)) {

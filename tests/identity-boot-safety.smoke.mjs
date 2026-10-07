@@ -239,6 +239,19 @@ ok(isAccountEnded() === false, "5: clearAccountEnded takes it away");
   const boot = appSrc.slice(appSrc.indexOf("quarantineUnreadableIdentity()) {"));
   ok(boot.indexOf("resumeStagedLink()") > 0 && boot.indexOf("resumeStagedLink()") < boot.indexOf('createIdentity("")'),
     "7: the start asks about a staged link before it creates an identity");
+
+  // A link staged OVER an identity (the silently created one linked to an
+  // existing account): the stored identity stays until the server's yes. Died
+  // after that yes, the start must still finish it — not run on as a device the
+  // account no longer knows.
+  const other = { ...stagedIdentity, deviceId: "silent-dev" };
+  stage(); store.set(IDENTITY_KEY, JSON.stringify(other)); globalThis.fetch = answers(200, 200);
+  ok(await identity.resumeStagedLink() === "adopted" && identity.loadIdentity()?.deviceId === stagedIdentity.deviceId,
+    "7: staged over an existing identity, linked → the staged one replaces it");
+  const tail = boot.slice(0, boot.indexOf("identityRef.current = existing;"));
+  const elseAt = tail.lastIndexOf("} else {");
+  ok(elseAt > tail.indexOf('createIdentity("")') && tail.indexOf("resumeStagedLink()", elseAt) > elseAt,
+    "7: the start also resumes a staged link when an identity already exists");
   globalThis.fetch = async () => { throw new Error("offline"); };
 }
 

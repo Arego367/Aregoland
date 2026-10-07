@@ -4748,14 +4748,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // (Master + 'contact'-Schalter + Ruhe-Modus). Vorher war der Toast ganz
         // ungegated und die Notification nur am Master (873 G1).
         const contactDecision = decideNotif('contact', { senderDeviceId: info.deviceId });
+        // 3004: a peer that withholds its name (87104f61) arrives with an empty
+        // one — the display cascade fills in what this device knows.
+        const contactLabel = info.displayName || resolveSenderDisplayName(info.deviceId);
         if (contactDecision.show) {
           setToast({
-            text: `${info.displayName} hat dich als Kontakt hinzugefügt`,
+            text: `${contactLabel} hat dich als Kontakt hinzugefügt`,
             type: 'info',
             onClick: () => deliverNotificationTarget(targetForChat(info.deviceId)),
           });
           postAppNotification('Neuer Kontakt', {
-            body: `${info.displayName} hat dich als Kontakt hinzugefügt`,
+            body: `${contactLabel} hat dich als Kontakt hinzugefügt`,
             icon: '/favicon.ico',
             tag: `aregoland-contact-${info.deviceId}`,
             silent: !contactDecision.sound,

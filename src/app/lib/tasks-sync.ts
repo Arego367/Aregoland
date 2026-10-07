@@ -127,9 +127,15 @@ function normCompleted(cd: unknown): Record<string, number> {
 
 /** When did this replica last change the state of `date`? */
 function occTime(t: Task, date: string): number {
-  // Written by a version without per-date stamps: the task's own stamp is the
-  // latest moment any of its dates can have changed.
-  if (!t.occStamps) return ts(t.updatedAt);
+  // Written without per-date stamps (an older version, or a copy that never
+  // ticked a date): a state it CARRIES for the date counts with the task's own
+  // stamp, the latest moment it can have changed. A date it carries nothing
+  // for was never touched there — the task's stamp would let any later edit
+  // (a title) erase another device's tick on that date.
+  if (!t.occStamps) {
+    const carries = (normCompleted(t.completedDates)[date] ?? 0) > 0 || !!t.snoozedDates?.[date];
+    return carries ? ts(t.updatedAt) : 0;
+  }
   return ts(t.occStamps[date]);
 }
 
@@ -174,8 +180,12 @@ export function mergeOccurrenceMarks(
   if (!a && !b) return undefined;
   const out: Record<string, TaskOccurrenceMark> = { ...(a ?? {}) };
   for (const [k, v] of Object.entries(b ?? {})) {
+    // 3005: eine kaputte Marke (`null`, von vor der Eingangs-Prüfung in
+    // `applyReceivedInvite`) bricht den Abgleich nicht mehr ab und verdrängt
+    // keine heile.
+    if (!v || typeof v !== "object") continue;
     const prev = out[k];
-    if (!prev || ts(v.updatedAt) > ts(prev.updatedAt)) out[k] = v;
+    if (!prev || typeof prev !== "object" || ts(v.updatedAt) > ts(prev.updatedAt)) out[k] = v;
   }
   return Object.keys(out).length ? out : undefined;
 }

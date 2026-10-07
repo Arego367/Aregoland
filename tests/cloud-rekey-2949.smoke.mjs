@@ -100,6 +100,7 @@ globalThis.indexedDB = {
 // ── Tauri IPC (app-storage commands) ──────────────────────────────────────────
 const files = new Map();
 const failDelete = new Set();
+const failDeleteTimes = new Map(); // file → deletes that still fail
 let failPut = false;
 const b64 = (u8) => Buffer.from(u8).toString("base64");
 globalThis.__TAURI_INTERNALS__ = {
@@ -124,6 +125,10 @@ globalThis.__TAURI_INTERNALS__ = {
       }
       case "app_storage_delete":
         if (failDelete.has(args.storageKey)) throw new Error("io");
+        if (failDeleteTimes.get(args.storageKey) > 0) {
+          failDeleteTimes.set(args.storageKey, failDeleteTimes.get(args.storageKey) - 1);
+          throw new Error("busy");
+        }
         files.delete(args.storageKey); return;
       case "app_storage_list":
         return Array.from(files.keys()).filter((k) => !args.prefix || k.startsWith(args.prefix + "/")).sort();
@@ -146,9 +151,10 @@ const secret = await import("../src/app/auth/account-secret.ts");
 const BIN = "aregoland_cloud_backup_binary_state";
 const PKG = "aregoland_cloud_backup_upload_state";
 
-await test("rotation drops package AND binary state", () => {
+await test("rotation drops package AND binary state", async () => {
   ls.clear();
   secret.setAccountSecret("secret-one-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+  await tick();
   ls.set(PKG, JSON.stringify({ chat: { storageKey: "x" } }));
   ls.set(BIN, JSON.stringify({ photos: { p1: { updatedAt: "2026-01-01T00:00:00.000Z", storageKey: "k1" } } }));
   assert.deepEqual([...secret.ownBinaryItemsSealedWithCurrentSecret("photos")], ["p1"]);
@@ -156,6 +162,83 @@ await test("rotation drops package AND binary state", () => {
   assert.equal(ls.get(PKG), undefined);
   assert.equal(ls.get(BIN), undefined);
   assert.equal(secret.ownBinaryItemsSealedWithCurrentSecret("photos").size, 0);
+  await tick();
+});
+
+await test("a backup run in flight across a rotation never writes its old-key state back", async () => {
+  const engine = await import("../src/app/lib/cloud-backup-engine.ts");
+  ls.clear();
+  secret.setAccountSecret("secret-four-dddddddddddddddddddddddddddddddd");
+  const kv = { getItem: (k) => ls.get(k) ?? null, setItem: (k, v) => { ls.set(k, String(v)); return true; }, removeItem: (k) => ls.delete(k) };
+  const T = "2026-10-01T00:00:00.000Z";
+  const items = new Map(["el-one", "el-two", "el-three"].map((id) => [id, { updatedAt: T, text: id.toUpperCase() }]));
+  engine.__clearBackupBinarySources();
+  engine.registerBackupBinarySource("diary", {
+    list: async () => Array.from(items, ([id, v]) => ({ id, updatedAt: v.updatedAt })),
+    read: async (id) => (items.has(id) ? new Blob([items.get(id).text]) : null),
+    has: async (id) => items.has(id),
+    write: async () => {},
+  });
+  const objects = new Map();
+  const gates = new Map(); // item id → [reached, release]
+  const hold = (id) => {
+    let reached, release;
+    const r = new Promise((x) => { reached = x; });
+    const g = new Promise((x) => { release = x; });
+    gates.set(id, { reached: r, onReach: reached, gate: g, release });
+  };
+  hold("el-two"); hold("el-three");
+  let uploads = 0;
+  const deps = {
+    store: kv, now: () => Date.parse(T), ready: () => true,
+    context: () => ({ deviceId: "DEV-R", alId: "al-r", signingKey: { keyType: "jwk" } }),
+    encrypt: async (plain) => new Blob([new Uint8Array(plain)]),
+    decrypt: async (blob) => await blob.arrayBuffer(),
+    upload: async (key, blob) => {
+      for (const [id, g] of gates) if (key.includes(`/${Buffer.from(id).toString("base64url")}.`) && !g.passed) { g.passed = true; g.onReach(); await g.gate; }
+      uploads++;
+      objects.set(key, await blob.arrayBuffer());
+    },
+    download: async (key) => new Blob([objects.get(key)]),
+    list: async (prefix) => [...objects.keys()].filter((k) => k.startsWith(prefix)).map((storageKey) => ({ storageKey, lastModified: T, sizeBytes: 1 })),
+    remove: async (key) => { objects.delete(key); },
+  };
+  const run = engine.runCloudBackup(deps, { respectScope: false });
+  await gates.get("el-two").reached;
+  assert.ok(JSON.parse(ls.get(BIN)).diary["el-one"], "el-one went up under the old secret");
+  secret.applyRotatedAccountSecret("secret-five-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", new Date().toISOString());
+  assert.equal(ls.get(BIN), undefined, "the rotation dropped it");
+  gates.get("el-two").release();
+  await tick();
+  // The run is not over yet without the fix (it waits at el-three): an app closed
+  // now must not find el-one/el-two on disk as "backed up".
+  assert.equal(ls.get(BIN), undefined, "nothing written back while the run goes on");
+  gates.get("el-three").release();
+  await run;
+  assert.equal(ls.get(BIN), undefined);
+  // The next run seals every item again, with the new secret.
+  const again = await engine.runCloudBackup(deps, { respectScope: false });
+  assert.equal(again.binary.uploaded, 3);
+  assert.deepEqual([...secret.ownBinaryItemsSealedWithCurrentSecret("diary")].sort(), ["el-one", "el-three", "el-two"]);
+  engine.__clearBackupBinarySources();
+});
+
+await test("the own-cloud listing (precondition for dropping an original) needs the current-secret upload", async () => {
+  const engine = await import("../src/app/lib/cloud-backup-engine.ts");
+  const store = new Map();
+  const kv = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+  const T = "2026-10-01T00:00:00.000Z";
+  const keys = ["a", "b"].map((id) => engine.chunkedBinaryObjectKey("Tagebuch", "diary", id, T, "DEV-1"));
+  const deps = {
+    store: kv, ready: () => true,
+    context: () => ({ deviceId: "DEV-1", alId: "al", signingKey: { keyType: "jwk" } }),
+    list: async () => keys.map((storageKey) => ({ storageKey, lastModified: T, sizeBytes: 1 })),
+  };
+  // Both markers are listed, but only "a" went up under the current secret ("b"
+  // is the object an earlier secret sealed, still lying under the same path).
+  store.set(BIN, JSON.stringify({ diary: { a: { updatedAt: T, storageKey: keys[0] } } }));
+  const own = await engine.listOwnBinaryItemIdsInCloud("diary", deps);
+  assert.deepEqual([...own], ["a"]);
 });
 
 await test("only finished uploads count as sealed with the current secret", () => {
@@ -166,7 +249,7 @@ await test("only finished uploads count as sealed with the current secret", () =
   assert.deepEqual([...secret.ownBinaryItemsSealedWithCurrentSecret("photos")], ["done"]);
 });
 
-await test("catch-up: a device that rotated before 2949 drops its old binary state once", () => {
+await test("catch-up: a device that rotated before 2949 drops its old binary state once", async () => {
   ls.clear();
   ls.set("aregoland_account_secret", "secret-three-cccccccccccccccccccccccccccccc");
   ls.set("aregoland_account_secret_rotated_at", "2026-09-01T00:00:00.000Z");
@@ -176,6 +259,7 @@ await test("catch-up: a device that rotated before 2949 drops its old binary sta
   // once only: state written afterwards stays
   ls.set(BIN, JSON.stringify({ photos: { fresh: { updatedAt: "2026-10-01T00:00:00.000Z" } } }));
   secret.ensureAccountSecret();
+  await tick();
   assert.deepEqual([...secret.ownBinaryItemsSealedWithCurrentSecret("photos")], ["fresh"]);
 });
 
@@ -332,6 +416,45 @@ await test("clearStorageMirror / clearIdbMirror say false when a file stays", as
   files.set("idb/aregoland-signal.json", new Uint8Array([3]));
   assert.equal(await idbMirror.clearIdbMirror(), true);
   assert.equal(files.size, 0);
+});
+
+await test("account wipe reports a mirror file that stayed", async () => {
+  const deletion = await import("../src/app/auth/account-deletion.ts");
+  files.clear();
+  files.set("kv/stuck", new Uint8Array([1]));
+  failDelete.add("kv/stuck");
+  assert.equal(await deletion.wipeLocalAccount(), false);
+  assert.equal(await deletion.wipeLocalCacheKeepIdentity(), false);
+  failDelete.clear();
+  assert.equal(await deletion.wipeLocalAccount(), true);
+  assert.equal(files.size, 0);
+});
+
+await test("account wipe tries a held mirror file once more at its end", async () => {
+  const deletion = await import("../src/app/auth/account-deletion.ts");
+  for (const wipe of [deletion.wipeLocalAccount, deletion.wipeLocalCacheKeepIdentity]) {
+    files.clear();
+    files.set("kv/busy", new Uint8Array([1]));
+    // Busy for both passes of the first clear, free by the end of the wipe.
+    failDeleteTimes.set("kv/busy", 2);
+    assert.equal(await wipe(), true);
+    assert.equal(files.size, 0);
+  }
+});
+
+await test("wipe callers act on a mirror file that stayed (source check)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = (f) => readFileSync(new URL(`../src/app/components/settings/${f}`, import.meta.url), "utf8");
+  // Device removed: the „removed and therefore reset" notice only after a full wipe.
+  const tab = src("CloudDeviceBackupTab.tsx");
+  assert.match(tab, /wiped = await wipeLocalAccount\(\)/);
+  assert.match(tab, /if \(wiped\) writeLocal\(POST_RESET_NOTICE_KEY, POST_RESET_NOTICE_DEVICE_REMOVED\)/);
+  // Account switch: never joins the new account on top of old mirror leftovers.
+  const panel = src("ShowThisDeviceCodePanel.tsx");
+  const wipe = panel.indexOf("const wiped = await wipeLocalAccount()");
+  const stop = panel.indexOf('if (!wiped) throw new Error("switch_wipe_incomplete")');
+  assert.ok(wipe > 0 && stop > wipe, "switch stops on an incomplete wipe");
+  assert.ok(stop < panel.indexOf("await addThisDeviceToEudi(p.eudiHash"), "… before it joins the new account");
 });
 
 await test("keys too long for the native store are not mirrorable", () => {

@@ -14,6 +14,7 @@
  */
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { memberListMayCarryMyName, ownRosterDeviceId } from "@/app/lib/shared-contact-profiles";
+import { ownShareableName } from "@/app/lib/app-helpers";
 import { removeGroupEventPendingForGroup } from "@/app/lib/group-event-pending";
 import { GROUP_ROOM_PREFIX, isBoundGroupId, isGroupRoomId } from "@/app/lib/room-id";
 import {
@@ -254,8 +255,16 @@ function withOwnNameGated(members: GroupMember[]): GroupMember[] {
   const me = ownRosterDeviceId();
   if (!me) return members;
   const mine = members.find((m) => m?.deviceId === me && m.role === "owner");
-  if (!mine || !mine.displayName) return members;
-  if (memberListMayCarryMyName(members.map((m) => m.deviceId))) return members;
+  if (!mine) return members;
+  if (memberListMayCarryMyName(members.map((m) => m.deviceId))) {
+    // A name blanked here earlier comes back once every member may see it
+    // again — every later write passes the blanked entry back in, so without
+    // this it stayed empty for good.
+    if (mine.displayName) return members;
+    const name = ownShareableName();
+    return name ? members.map((m) => (m.deviceId === me ? { ...m, displayName: name } : m)) : members;
+  }
+  if (!mine.displayName) return members;
   return members.map((m) => (m.deviceId === me ? { ...m, displayName: NO_NAME } : m));
 }
 

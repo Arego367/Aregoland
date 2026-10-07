@@ -5513,9 +5513,13 @@ export class P2PManager {
       // is no proven sender to compare with: there the frame never reaches the
       // contact store (key/capability learning below stays as it was).
       const introPeer = this.peerForRoom(c.roomId);
-      if (idSelfCertified && info.deviceId && info.displayName && info.publicKeyJwk
+      // 2943 (K MED 2): a peer that withholds its name from me still introduces
+      // itself — contact, „Unbekannt" row and child-lock routing all hang on
+      // this call. It goes on without a name, never with a cached one.
+      const nameWithheld = info.nameWithheld === true;
+      if (idSelfCertified && info.deviceId && (info.displayName || nameWithheld) && info.publicKeyJwk
         && introPeer !== null && introPeer === info.deviceId)
-        this.contactCb?.(info);
+        this.contactCb?.(nameWithheld ? { ...info, displayName: NO_NAME } : info);
       // 374-A: den öffentlichen P-256-Identitäts-Schlüssel der Gegenseite
       // lokal lernen (auch wenn sie KEIN Kontakt ist) — die Cross-Owner-
       // Cloud braucht ihn, um eine Datei verschlüsselt für ein Haus-

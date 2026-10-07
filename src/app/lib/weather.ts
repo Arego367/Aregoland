@@ -662,17 +662,6 @@ function sanitizeLocations(raw: unknown, max = Infinity): WeatherLocation[] {
   return out;
 }
 
-/**
- * 2912x: a usable location entry — string id and name, finite coordinates.
- * A bad entry (from a sibling on another app version, or a `null` element)
- * would send `latitude=undefined` to Open-Meteo every tick or break the list.
- */
-function isUsableLocation(l: unknown): l is WeatherLocation {
-  const x = l as Partial<WeatherLocation> | null;
-  return !!x && typeof x.id === 'string' && !!x.id && typeof x.name === 'string' &&
-    Number.isFinite(x.latitude) && Number.isFinite(x.longitude);
-}
-
 export function loadLocations(): WeatherLocation[] {
   try {
     const raw = readLocal(STORAGE_LOCATIONS);

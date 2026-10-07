@@ -77,3 +77,17 @@ export function quietEndAt(windows: readonly QuietWindowLite[], at: number): num
   }
   return found ? t : null;
 }
+
+/**
+ * What the service worker does with due reminders inside quiet hours (2944d
+ * #10). Deferring only works when someone then tells the server the new time:
+ * the open app does (`reminders-deferred` → sync). With no window open the
+ * server does not wake again — its entry was used up by the wakeup — and the
+ * deferred reminder never came. Then it is shown now, only silently.
+ */
+export type QuietReminderAction = "show" | "defer" | "show-silent";
+
+export function quietReminderAction(quietEnd: number | null, appCanResync: boolean): QuietReminderAction {
+  if (quietEnd === null) return "show";
+  return appCanResync ? "defer" : "show-silent";
+}

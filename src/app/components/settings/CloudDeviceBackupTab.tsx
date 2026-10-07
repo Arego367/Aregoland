@@ -478,8 +478,11 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
       setBusyId(null);
       return;
     }
-    try { await wipeLocalAccount(); } catch { /* Reload startet trotzdem sauber */ }
-    writeLocal(POST_RESET_NOTICE_KEY, POST_RESET_NOTICE_DEVICE_REMOVED);
+    let wiped = false;
+    try { wiped = await wipeLocalAccount(); } catch { /* Reload startet trotzdem */ }
+    // 2949 (J F5): „removed and therefore reset" only when it is true — with a
+    // mirror file left, the next start of the shell brings the account back.
+    if (wiped) writeLocal(POST_RESET_NOTICE_KEY, POST_RESET_NOTICE_DEVICE_REMOVED);
     window.location.reload();
   };
 

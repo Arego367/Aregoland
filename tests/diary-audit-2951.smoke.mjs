@@ -163,6 +163,31 @@ ok("delete entry: true", (await diary.deleteDiaryEntry("e1")) === true);
 ok("delete entry: its media are gone", !rows.has("ref"));
 ok("delete entry: its want is withdrawn", !wantIds().includes("ref"));
 
+// ── 2951f: no sweep when the entries cannot be read ──────────────────────────
+// Unreadable entries are not „no entries": a sweep then would take every
+// medium. Only a list read in full may decide what is an orphan.
+{
+  rows.clear();
+  rows.set("kept", { id: "kept", kind: "photo", dataUrl: "data:image/jpeg;base64,AA", storedAt: OLD });
+  localStorage.setItem(ENTRIES, "{not json");
+  ok("unparsable entries: nothing swept", (await diary.sweepDiaryOrphans([], NOW)) === 0 && rows.has("kept"));
+  localStorage.setItem(ENTRIES, JSON.stringify({ e1: { id: "e1", photos: ["kept"] } }));
+  ok("entries not a list: nothing swept", (await diary.sweepDiaryOrphans([], NOW)) === 0 && rows.has("kept"));
+  localStorage.setItem(ENTRIES, JSON.stringify([{ date: "2026-10-01", photos: ["kept"] }]));
+  ok("an entry that does not read: nothing swept", (await diary.sweepDiaryOrphans([], NOW)) === 0 && rows.has("kept"));
+  localStorage.setItem(ENTRIES, JSON.stringify([
+    { id: "e2", date: "2026-10-01", text: "", mood: null, photos: ["kept"], voices: [], createdAt: OLD, updatedAt: OLD },
+  ]));
+  const getItem = localStorage.getItem;
+  localStorage.getItem = () => { const err = new Error("locked"); err.name = "SecurityError"; throw err; };
+  const lockedSwept = await diary.sweepDiaryOrphans([], NOW);
+  localStorage.getItem = getItem;
+  ok("locked storage: nothing swept", lockedSwept === 0 && rows.has("kept"));
+  localStorage.setItem(ENTRIES, JSON.stringify([]));
+  ok("an empty list read in full does sweep", (await diary.sweepDiaryOrphans([], NOW)) === 1 && !rows.has("kept"));
+  localStorage.removeItem(ENTRIES);
+}
+
 // ── 2951j: refused settings write ────────────────────────────────────────────
 // The storage layer catches a refused write on its shelf (`placeLocal` →
 // `shelved`): then the change is there for every read, is announced, and the

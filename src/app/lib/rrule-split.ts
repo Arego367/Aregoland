@@ -57,12 +57,31 @@ export function withRRulePart(rrule: string, key: string, value: string | undefi
   return out.join(";");
 }
 
-/** Two rules mean the same (part order and case do not matter). */
+/**
+ * Two rules mean the same (part order and case do not matter). The form
+ * rebuilds an imported rule in its own spelling — without `INTERVAL=1` and
+ * `WKST=MO` (the defaults), UNTIL as a bare date, BYDAY Monday-first — so
+ * those spellings count as equal; otherwise "this and all following" on an
+ * untouched imported rule took it as changed and restarted COUNT and dropped
+ * the exdates.
+ */
 export function sameRRule(a: string | undefined, b: string | undefined): boolean {
   const norm = (r: string | undefined) =>
     (r ?? "")
+      .trim()
+      .replace(/^RRULE:/i, "")
       .split(";")
-      .map((s) => s.trim().toUpperCase())
+      .map((s) => {
+        const eq = s.indexOf("=");
+        if (eq <= 0) return s.trim().toUpperCase();
+        const key = s.slice(0, eq).trim().toUpperCase();
+        let val = s.slice(eq + 1).trim().toUpperCase();
+        if (key === "INTERVAL" && /^\+?0*1$/.test(val)) return "";
+        if (key === "WKST" && val === "MO") return "";
+        if (key === "UNTIL") val = val.replace(/T.*$/, "").replace(/-/g, "");
+        if (key === "BYDAY") val = val.split(",").map((c) => c.trim()).filter(Boolean).sort().join(",");
+        return `${key}=${val}`;
+      })
       .filter(Boolean)
       .sort()
       .join(";");

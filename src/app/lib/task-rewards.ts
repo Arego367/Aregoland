@@ -35,6 +35,7 @@
 import type { Task } from "@/app/types";
 import { defineValuePot, registerSyncedValue } from "@/app/lib/sync-engine";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { ownDeviceIds, ownMemberIndex } from "@/app/lib/tasks";
 
 const CONFIG_KEY = localKey("aregoland_reward_config", { travels: "pot", pot: "reward_config" });
 /** UI-Aktualisierung UND (lokale) Änderung fürs Sync-Broadcast. */
@@ -293,11 +294,17 @@ function localDayFromStamp(stamp: string): string | undefined {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-/** Eigener Status einer (ggf. geteilten) Aufgabe — wie `effectiveStatus` im DayView. */
-function myStatus(task: Task, myDeviceId: string): string {
+/**
+ * Eigener Status einer (ggf. geteilten) Aufgabe — wie `effectiveStatus` im DayView.
+ * My entry is found account-wide (`ownMemberIndex`, 2944 e5): a task shared to
+ * my account carries me under the id it was invited with, which can be my
+ * other device — matched by this device's id only, its tick gave no point here.
+ */
+function myStatus(task: Task, myDeviceId: string, own: Set<string>): string {
   const members = task.invitedMembers;
   if (members && members.length > 0) {
-    return members.find((m) => m.deviceId === myDeviceId)?.status ?? "open";
+    const i = ownMemberIndex(members, myDeviceId, own);
+    return i >= 0 ? members[i].status : "open";
   }
   return task.status;
 }
@@ -311,8 +318,14 @@ function myStatus(task: Task, myDeviceId: string): string {
  *   (`completedAt`, Rückfall `updatedAt`, Alt-Bestand `dueDate`).
  * - Unter-Aufgaben (`parentTaskId`) zählen NICHT eigenständig — ihre Erledigung
  *   läuft über die Eltern-Aufgabe (Cascade), sonst gäbe ein Antippen mehrere Punkte.
+ *
+ * `own` = my account's device ids (default: this device + my linked ones).
  */
-export function rewardActivityByDay(tasks: Task[], myDeviceId: string): Record<string, number> {
+export function rewardActivityByDay(
+  tasks: Task[],
+  myDeviceId: string,
+  own: Set<string> = ownDeviceIds(),
+): Record<string, number> {
   const byDay: Record<string, number> = {};
   const add = (day: string | undefined, n: number) => {
     if (!day || n <= 0) return;
@@ -332,7 +345,7 @@ export function rewardActivityByDay(tasks: Task[], myDeviceId: string): Record<s
       if (cd) for (const [day, count] of Object.entries(cd)) add(day, count);
       continue;
     }
-    if (myStatus(t, myDeviceId) === "done") {
+    if (myStatus(t, myDeviceId, own) === "done") {
       const stamp = t.completedAt ?? t.updatedAt;
       const day = stamp ? localDayFromStamp(stamp) : undefined;
       add(day ?? t.dueDate, 1);

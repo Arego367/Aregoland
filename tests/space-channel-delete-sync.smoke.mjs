@@ -218,5 +218,42 @@ ok(channelsRemovedBySync({ ...base, senderChangedAt: "9999-01-01T00:00:00.000Z" 
   ok(/if \(versionIn2945 && !holdVersion2957\) \{\s*SpaceVersionStore\.set\(/.test(src), "12f the listener keeps the version when the helper says so");
 }
 
+// ── 13) 3004: a channel the sender never showed here is not deleted ─────────
+// Admin A creates „ch-new“ (createdAt t1). The founder, who never received it,
+// edits something at t2 > t1 and his counter runs ahead of A's. His sync lacks
+// „ch-new“ and passes every guard above — but it never KNEW the channel. Only
+// an id this sender showed before counts as deleted.
+{
+  const { removalsKnownToSender, recordListKnownBy, listIdsOf } = await import("../src/app/lib/space-list-known-by.ts");
+  const concurrent = ch("ch-new");
+  const args = { ...base, localChannels: [general, deleted, concurrent], incomingChannels: [general] };
+  const raw = channelsRemovedBySync(args);
+  ok(raw.channelIds.includes("ch-new") && raw.channelIds.includes("ch-deleted"), "13a the plain guards take both for deleted");
+  const knownBy = { [FOUNDER]: ["ch-general", "ch-deleted"] };
+  const r = removalsKnownToSender(raw, knownBy, FOUNDER, []);
+  ok(r.channelIds.includes("ch-deleted"), "13b the channel the founder showed before and now lacks → deleted");
+  ok(!r.channelIds.includes("ch-new"), "13c the channel he never showed (concurrent) → kept, not purged");
+  ok(removalsKnownToSender(raw, undefined, FOUNDER, []).channelIds.length === 0, "13d no record yet → nothing deleted");
+  ok(removalsKnownToSender(raw, knownBy, "AC-FOUNDER-PC", []).channelIds.length === 0, "13e another device of the founder does not speak for this one");
+  // Rooms: a known room takes its channels along, an unknown one stays.
+  const roomCh = ch("ch-in-room");
+  const rooms = [{ id: "room-known", channels: [roomCh] }, { id: "room-new", channels: [ch("ch-in-new")] }];
+  const rr = removalsKnownToSender({ channelIds: ["ch-in-room", "ch-in-new"], roomIds: ["room-known", "room-new"] }, { [FOUNDER]: ["room-known"] }, FOUNDER, rooms);
+  ok(rr.roomIds.join() === "room-known" && rr.channelIds.join() === "ch-in-room", "13f a known room goes with its channels, an unknown one stays");
+  // The record: grows with what an authorised sender shows, cut to what the house holds.
+  const held = new Set(["ch-general", "ch-new"]);
+  const rec = recordListKnownBy(knownBy, FOUNDER, true, listIdsOf([general, concurrent], []), held);
+  ok(rec[FOUNDER].sort().join() === "ch-general,ch-new", "13g the record learns the shown ids and drops the deleted one");
+  ok(recordListKnownBy(undefined, ME, false, listIdsOf([general], []), held) === undefined, "13h a sender without the list right is not recorded");
+  ok(listIdsOf([general], [{ id: "r", channels: [roomCh] }]).has("ch-in-room"), "13i room channels count as shown");
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/app/hooks/use-inbox-listener.ts", import.meta.url), "utf8").replace(/\/\/.*$/gm, "");
+  ok(/removalsKnownToSender\(channelsRemovedBySync\(\{/.test(src) && /\}\), local2945\?\.listKnownBy, sender2945,/.test(src), "13j the listener filters the removals by the record");
+  ok(/recordListKnownBy\(\s*local2945\?\.listKnownBy,\s*sender2945,/.test(src), "13k the listener keeps the record with the house");
+  const dom = readFileSync(new URL("../src/app/lib/spaces-domain.ts", import.meta.url), "utf8");
+  const payload = dom.slice(dom.indexOf("export function buildSyncPayload"), dom.indexOf("export function buildSyncPayload") + 12000);
+  ok(!/listKnownBy/.test(payload), "13l the record never travels in the sync");
+}
+
 console.log(failed === 0 ? "\nAll checks passed." : `\n${failed} check(s) failed.`);
 process.exit(failed === 0 ? 0 : 1);

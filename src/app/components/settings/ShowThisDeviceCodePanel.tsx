@@ -373,10 +373,14 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
             if (v !== null) kept.push([k, v]);
           } catch { /* Quota/Privacy-Mode */ }
         }
-        await wipeLocalAccount();
+        const wiped = await wipeLocalAccount();
         for (const [k, v] of kept) {
           writeLocal(k, v);
         }
+        // 2949 (J F5): A file of the native mirror stayed — the old account could
+        // come back from it on a later start, into the new one. Do not go on: the
+        // switch reports failure, and a retry wipes again (`processed` is reset).
+        if (!wiped) throw new Error("switch_wipe_incomplete");
         // 876/1628: Die mitgereisten Verwalter-IDs VOR dem Verknüpfen verankern —
         // `addThisDeviceToEudi` legt die Verwalter-Liste in seinem Lauf an und nimmt
         // dabei nur bezeugte IDs. Steht der Anker erst danach, käme das übernommene
@@ -405,8 +409,9 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
           setTimeout(reloadOnce, 1500);
         }
       } catch (err) {
-        // Wirft praktisch nur addThisDeviceToEudi (/identity/link) — das lokale
-        // Konto ist dann schon gewipt. Beim nächsten App-Start greift das frische
+        // Wirft praktisch nur addThisDeviceToEudi (/identity/link) oder ein
+        // unvollständiger Wipe (switch_wipe_incomplete) — das lokale Konto ist
+        // dann schon gewipt. Beim nächsten App-Start greift das frische
         // Onboarding, wo Tür C die Kopplung erneut versuchen kann.
         console.error("Konto-Übernahme fehlgeschlagen:", err);
         processed.current = false;

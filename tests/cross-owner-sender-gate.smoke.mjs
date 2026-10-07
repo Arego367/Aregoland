@@ -274,5 +274,49 @@ async function waitOutbox(n = 1, ms = 4000) {
   expect('… and its blob leaves IndexedDB', blobThere(), false);
 }
 
+// ── Outbox expiry: unanswered jobs do not block the outbox forever ───────────
+{
+  const day = 24 * 60 * 60 * 1000;
+  const stuck = (i, age) => ({
+    deliveryId: `stuck-${i}`, recipientDeviceId: 'devGone', recipientName: 'Gone', spaceId: SPACE,
+    sourceSpaceFileId: `xown-s${i}`, encName: 'x', encSourceSpaceName: '', mimeType: 'application/pdf',
+    plaintextSize: 1, blobB64: 'AA==', totalBytes: 1, queuedAt: Date.now() - age, status: 'pending',
+  });
+  // 50 fresh unanswered jobs: still full (2949 D6 — the NEW job is refused).
+  store.set('aregoland_cross_owner_outbox', JSON.stringify(Array.from({ length: 50 }, (_, i) => stuck(i, day))));
+  let err = null;
+  try { await sendCrossOwnerCopy(sendArgs(new TextEncoder().encode('BEFUND').buffer)); } catch (e) { err = e?.message; }
+  expect('50 fresh unanswered jobs: the outbox is full', err, 'cross_owner_outbox_full');
+
+  // 50 jobs nobody answered for over 30 days: they go, the new one is queued.
+  store.set('aregoland_cross_owner_outbox', JSON.stringify(Array.from({ length: 50 }, (_, i) => stuck(i, 31 * day))));
+  err = null;
+  const run = sendCrossOwnerCopy(sendArgs(new TextEncoder().encode('BEFUND').buffer)).catch((e) => { err = e?.message; });
+  let item;
+  for (const until = Date.now() + 4000; !item && Date.now() < until;) {
+    item = listCrossOwnerOutbox().find((i) => i.recipientDeviceId === 'devPatient');
+    if (!item) await new Promise((r) => setTimeout(r, 10));
+  }
+  if (item) await applyIncomingCrossOwnerDelivery({ kind: 'cross-owner-delivery', space_id: SPACE, deliveryId: item.deliveryId, op: 'reject', reason: 'no_cloud' }, 'devPatient');
+  await run;
+  expect('30+ days unanswered: the new job is accepted', err, null);
+  expect('… and the expired jobs left the outbox', listCrossOwnerOutbox().map((i) => i.recipientDeviceId), ['devPatient']);
+
+  // A flush clears expired jobs too (nobody sends a new one).
+  store.set('aregoland_cross_owner_outbox', JSON.stringify([stuck(0, 31 * day)]));
+  await flushCrossOwnerOutbox('devSomeoneElse');
+  expect('flush: an expired job leaves the outbox', listCrossOwnerOutbox().length, 0);
+
+  // A job to a device removed from the house (tombstone) is never answered: it
+  // goes at once, a fresh one to a member stays.
+  store.set('aregoland_cross_owner_outbox', JSON.stringify([
+    { ...stuck(0, day), recipientDeviceId: REMOVED },
+    { ...stuck(1, day), recipientDeviceId: 'devPatient' },
+  ]));
+  await flushCrossOwnerOutbox('devSomeoneElse');
+  expect('flush: a job to a removed member leaves, the other stays',
+    listCrossOwnerOutbox().map((i) => i.deliveryId), ['stuck-1']);
+}
+
 console.log(failed ? '\nFAILED' : '\nAll checks passed.');
 process.exit(failed ? 1 : 0);

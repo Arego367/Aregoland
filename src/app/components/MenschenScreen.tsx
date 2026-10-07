@@ -25,6 +25,7 @@ import { useGuardianBitten } from "@/app/hooks/use-guardian-bitten";
 import GuardianBitteStateLine from "./GuardianBitteStateLine";
 import GuardianBitteSheet from "./GuardianBitteSheet";
 import { getRoomFloatingSettings, loadHiddenCallingMemberIds } from "@/app/lib/menschen-rooms";
+import { loadSpaces } from "@/app/lib/spaces-domain";
 import { searchMenschen, totalHits, type MessageHit, type CallHit } from "@/app/lib/menschen-search";
 import { loadContacts, blockContact, type StoredContact } from "@/app/auth/contacts";
 import {
@@ -392,7 +393,11 @@ export default function MenschenScreen({
   const visibleEntries = useMemo(
     () => {
       // 2943: a saved tab's room ids count only while the room still exists.
-      const liveRoomIds = new Set(entries.filter((e) => e.kind === "room").map((e) => e.id));
+      // Existing = stored, as the tab editor offers them — not "listed here":
+      // a house hidden from this list (FSK gate, not shown in Menschen) still
+      // exists, and dropping its id would turn a tab for just that house into
+      // "all houses".
+      const liveRoomIds = new Set(loadSpaces().map((s) => s.id));
       return entries.filter((entry) => entryMatchesFilter(entry, activeTab.filter, liveRoomIds));
     },
     [entries, activeTab],

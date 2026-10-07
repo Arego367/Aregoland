@@ -1247,6 +1247,18 @@ export default function App() {
             return;
           }
         }
+      } else {
+        // 2942aj: the link may also have been staged OVER an identity (linking
+        // the silently created one to an existing account keeps it until the
+        // server's yes). Died after that yes, the server knows only the staged
+        // device — finish it. Not linked or no answer: the stored identity
+        // stays and the staged copy waits for the person (`addThisDeviceToEudi`
+        // asks again on the next link).
+        try {
+          if (await resumeStagedLink() === 'adopted') existing = loadIdentity() ?? existing;
+        } catch (err) {
+          console.error('Staged link could not be stored:', err);
+        }
       }
       if (cancelled) return;
 

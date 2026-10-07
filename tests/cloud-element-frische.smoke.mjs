@@ -529,7 +529,7 @@ await guard(async () => {
   // Die Vorbedingung fürs Reduzieren aufs Spiegelbild darf das späte Objekt nicht
   // als „liegt sicher in der Wolke" zählen — sonst würfe das Gerät ein Original weg,
   // dessen einzige Wolken-Kopie kein Gerät annimmt.
-  const ownBefore = await listOwnBinaryItemIdsInCloud(CAT, depsFor(c, mapStore(), 'ALT-APP-GERAET'));
+  const ownBefore = await listOwnBinaryItemIdsInCloud(CAT, depsFor(c, oldStore, 'ALT-APP-GERAET'));
   expect('Spiegelbild-Vorbedingung: das späte unversiegelte zählt NICHT, das frühe schon',
     [ownBefore.has('dm-p'), ownBefore.has('dm-q')], [false, true]);
 
@@ -557,7 +557,7 @@ await guard(async () => {
   const fresh = makeSource();
   useSource(fresh);
   const r = await runCloudRestore(depsFor(c, mapStore(), 'FRISCH-9'), { respectScope: false, force: true });
-  const ownAfter = await listOwnBinaryItemIdsInCloud(CAT, depsFor(c, mapStore(), 'ALT-APP-GERAET'));
+  const ownAfter = await listOwnBinaryItemIdsInCloud(CAT, depsFor(c, oldStore, 'ALT-APP-GERAET'));
   expect('Spiegelbild-Vorbedingung nach der Heilung: beide zählen', [ownAfter.has('dm-p'), ownAfter.has('dm-q')], [true, true]);
   expect('nach der Heilung: beide Elemente kommen an', [fresh.items.get('dm-p')?.text, fresh.items.get('dm-q')?.text], ['P-ECHT', 'Q-ECHT']);
   ok('nach der Heilung: sauber', r.failed.length === 0 && r.unusedCandidates.length === 0);

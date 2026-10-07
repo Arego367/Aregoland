@@ -251,7 +251,7 @@ function seedSpaces() {
   }
   // Schlüssel-Suffix-Töpfe
   for (const prefix of ["aregoland_space_tiles_", "aregoland_room_tasks_", "aregoland_room_task_comments_",
-                        "aregoland_room_task_templates_"]) {
+                        "aregoland_room_task_templates_", "aregoland_room_task_tombstones_"]) {
     store.set(`${prefix}${SPACE}`, JSON.stringify(["a"]));
     store.set(`${prefix}${OTHER_SPACE}`, JSON.stringify(["b"]));
   }
@@ -387,7 +387,7 @@ seedSpaces();
   ok(maps.every(k => OTHER_SPACE in JSON.parse(store.get(k))), "… und das andere Haus steht noch drin");
 
   const suffixes = ["aregoland_space_tiles_", "aregoland_room_tasks_", "aregoland_room_task_comments_",
-                    "aregoland_room_task_templates_"];
+                    "aregoland_room_task_templates_", "aregoland_room_task_tombstones_"];
   ok(suffixes.every(p => !store.has(`${p}${SPACE}`)), "Aufgaben/Kacheln des Hauses weg");
   ok(suffixes.every(p => store.has(`${p}${OTHER_SPACE}`)), "… die des anderen Hauses nicht");
 

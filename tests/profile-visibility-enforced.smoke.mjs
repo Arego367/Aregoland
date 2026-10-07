@@ -190,6 +190,30 @@ console.log("── 7) member lists carry my name only for an audience that may 
   saveGroupMembers(G, list());
   ok("everyone may see it → my name stays", loadGroupMembers(G).find((m) => m.deviceId === ME)?.displayName === "Aras");
 
+  // Blanked, then allowed again: every later write passes the STORED (blanked)
+  // entry back in (add/remove member) — the name must come back from there.
+  setPersonal("custom", ["family"]);
+  saveGroupMembers(G, list());
+  ok("blanked again for a member who may not see it", !loadGroupMembers(G).find((m) => m.deviceId === ME)?.displayName);
+  setPersonal("all", []);
+  saveGroupMembers(G, loadGroupMembers(G));
+  ok("allowed again → the next write of the stored list refills my name",
+    loadGroupMembers(G).find((m) => m.deviceId === ME)?.displayName === "Aras");
+  setPersonal("custom", ["family"]);
+  saveGroupMembers(G, list());
+  setPersonal("all", []);
+  const { removeGroupMember } = await import("../src/app/lib/menschen-group-members.ts");
+  removeGroupMember(G, PLAIN);
+  ok("… also through removeGroupMember (the strict member left)",
+    loadGroupMembers(G).find((m) => m.deviceId === ME)?.displayName === "Aras");
+  const other = "grp-visibility-foreign";
+  saveGroupMembers(other, [
+    { deviceId: FAMILY, displayName: "Fam", role: "owner" },
+    { deviceId: ME, displayName: "", role: "member" },
+  ]);
+  ok("a group someone else founded is not rewritten (his proof covers the list)",
+    loadGroupMembers(other).find((m) => m.deviceId === ME)?.displayName === "");
+
   const inbox = readFileSync(new URL("../src/app/hooks/use-inbox-listener.ts", import.meta.url), "utf8");
   ok("house join list (inbox listener) gates my name the same way",
     /memberListMayCarryMyName\(members\.map/.test(inbox) && /displayName: mayName \? identity\.displayName : ''/.test(inbox));

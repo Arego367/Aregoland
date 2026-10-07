@@ -347,7 +347,11 @@ export async function adoptOwnerHandover(groupId: string, raw: unknown): Promise
     const suffix = await verifyOwnerHandoverChain(raw, { groupId, anchor: null, isRoot: (id) => owners.has(id) });
     if (!suffix) return false;
     const here = meta.ownerHandover ?? [];
-    saveGroupMeta({ ...meta, ownerHandover: [...here, ...suffix.filter((l) => !here.some((h) => sameHandoverLink(h, l)))] });
+    // A suffix starts at the owner my mirror names, so every link in it must be
+    // news. A link already stored here is a replay of a past handover: after
+    // A→B→A, the old [A→B] again starts at the owner and would roll it back.
+    if (suffix.some((l) => here.some((h) => sameHandoverLink(h, l)))) return false;
+    saveGroupMeta({ ...meta, ownerHandover: [...here, ...suffix] });
     tip = handoverTip(suffix);
   }
   if (!tip) return true;

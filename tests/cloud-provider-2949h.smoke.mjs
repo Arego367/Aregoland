@@ -236,5 +236,13 @@ await test("Google login only offered where Google can redirect back", () => {
   assert.equal(pkce.isGoogleRedirectOriginUsable("http://example.org"), false);
 });
 
+await test("the app start takes the Google return (after the cloud-index pot), not only the provider list", async () => {
+  const { readFileSync } = await import("node:fs");
+  const bg = readFileSync(new URL("../src/app/components/BackgroundPiece.tsx", import.meta.url), "utf8");
+  const call = bg.indexOf("handleGoogleOAuthReturn()");
+  assert.ok(call > 0, "BackgroundPiece calls handleGoogleOAuthReturn");
+  assert.ok(bg.indexOf("initCloudIndexSync()") < call, "… after initCloudIndexSync");
+});
+
 if (failures) { console.error(`\n${failures} failure(s)`); process.exit(1); }
 console.log("\nall ok");

@@ -97,6 +97,7 @@ const KEYS_WITH_SPACE_SUFFIX = [
   "aregoland_room_tasks_",
   "aregoland_room_task_comments_",
   "aregoland_room_task_templates_",
+  "aregoland_room_task_tombstones_",
 ] as const;
 
 /**

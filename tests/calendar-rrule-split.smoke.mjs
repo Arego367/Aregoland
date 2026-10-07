@@ -65,6 +65,23 @@ const base = {
   check("split keeps the occurrences", eq(all, before), { all, before });
 }
 
+// ── an imported rule the form rebuilt in its own spelling is unchanged ─────
+{
+  // The form drops INTERVAL=1 / WKST=MO, writes UNTIL as a bare date and BYDAY
+  // Monday-first — saving it untouched must still continue COUNT and exdates.
+  check("sameRRule spelling", sameRRule("FREQ=WEEKLY;INTERVAL=1;BYDAY=WE,MO;COUNT=10;WKST=MO", "FREQ=WEEKLY;COUNT=10;BYDAY=MO,WE"));
+  check("sameRRule until time", sameRRule("RRULE:FREQ=DAILY;UNTIL=20261031T215959Z", "FREQ=DAILY;UNTIL=20261031"));
+  check("sameRRule interval differs", !sameRRule("FREQ=WEEKLY;INTERVAL=2", "FREQ=WEEKLY"));
+  check("sameRRule wkst differs", !sameRRule("FREQ=WEEKLY;WKST=SU", "FREQ=WEEKLY"));
+  const master = { ...base, date: "2026-10-05", rrule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO;COUNT=10;WKST=MO", exdates: ["2026-10-12", "2026-11-02"] };
+  const { tail } = splitSeriesAt(master, "2026-10-26", { ...master, date: "2026-10-26", rrule: "FREQ=WEEKLY;COUNT=10;BYDAY=MO" }, "imp1");
+  check("imported: count continues", rrulePart(tail.rrule, "COUNT") === "7", tail.rrule);
+  check("imported: exdates go with the tail", eq(tail.exdates, ["2026-11-02"]), tail.exdates);
+  const daily = { ...base, date: "2026-10-01", rrule: "FREQ=DAILY;UNTIL=20261031T215959Z", exdates: ["2026-10-20"] };
+  const { tail: t2 } = splitSeriesAt(daily, "2026-10-10", { ...daily, date: "2026-10-10", rrule: "FREQ=DAILY;UNTIL=20261031" }, "imp2");
+  check("imported until: exdates go with the tail", eq(t2.exdates, ["2026-10-20"]), t2.exdates);
+}
+
 // ── moved start: anchors and exdates move along ────────────────────────────
 {
   const master = { ...base, date: "2026-10-05", rrule: "FREQ=WEEKLY;BYDAY=MO;UNTIL=20261130", exdates: ["2026-11-09"] };

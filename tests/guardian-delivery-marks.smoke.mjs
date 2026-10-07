@@ -185,6 +185,7 @@ function world(devices) {
       name: "Kalender-Abo",
       add: () => inbox.addPendingChildCalendarRequest({ childId: kind.deviceId, spaceId: "SP1", spaceName: "Haus" }),
       mark: inbox.markPendingChildCalendarRequestAnswered,
+      remove: inbox.removePendingChildCalendarRequest,
       load: inbox.loadPendingChildCalendarRequests,
       key: calendarDeliveryKey("SP1"),
     },
@@ -192,6 +193,7 @@ function world(devices) {
       name: "Haus-Beitritt",
       add: () => inbox.addPendingChildSpaceJoinRequest({ childId: kind.deviceId, spaceId: "SP2", spaceName: "Haus", gruenderId: "G", sealed: "s" }),
       mark: inbox.markPendingChildSpaceJoinRequestAnswered,
+      remove: inbox.removePendingChildSpaceJoinRequest,
       load: inbox.loadPendingChildSpaceJoinRequests,
       key: spaceJoinDeliveryKey("SP2"),
     },
@@ -199,6 +201,7 @@ function world(devices) {
       name: "Gruppen-Beitritt",
       add: () => inbox.addPendingChildGroupJoinRequest({ childId: kind.deviceId, groupId: "GR1", groupName: "Gruppe", members: [] }),
       mark: inbox.markPendingChildGroupJoinRequestAnswered,
+      remove: inbox.removePendingChildGroupJoinRequest,
       load: inbox.loadPendingChildGroupJoinRequests,
       key: groupJoinDeliveryKey("GR1"),
     },
@@ -206,6 +209,7 @@ function world(devices) {
       name: "Gruppe anlegen",
       add: () => inbox.addPendingChildGroupCreateRequest({ childId: kind.deviceId, requestId: "RQ1", groupName: "Gruppe", members: [] }),
       mark: inbox.markPendingChildGroupCreateRequestAnswered,
+      remove: inbox.removePendingChildGroupCreateRequest,
       load: inbox.loadPendingChildGroupCreateRequests,
       key: groupCreateDeliveryKey("RQ1"),
     },
@@ -234,6 +238,25 @@ function world(devices) {
     removeGuardianDelivery(kind.deviceId, f.key);
     ok(inbox.dropAnsweredChildRequests(ids) === 1, `${f.name}: the receipt sweeps it`);
     ok(f.load().length === 0, `${f.name}: the arrival is said by the card being gone`);
+  }
+
+  // 4a) A repeat frame while the yes is still held stays answered (2943 D13);
+  // once the child took the yes in, an answered card that the sweep has not
+  // reached yet (it runs only with the family view open) must not swallow the
+  // child's NEW request — the guardian acks it, so it would never come again.
+  for (const f of faelle) {
+    const eintrag = f.add();
+    sendGuardianDelivery(kind.deviceId, f.key, { type: "x" });
+    f.mark(eintrag.id);
+    const repeat = f.add();
+    ok(repeat.id === eintrag.id && repeat.answeredAt > 0 && f.load().length === 1,
+      `${f.name}: a repeated frame while the yes is held stays answered`);
+    removeGuardianDelivery(kind.deviceId, f.key);
+    const neu = f.add();
+    ok(!!neu && !neu.answeredAt && neu.id !== eintrag.id, `${f.name}: after the receipt a new request is a new card`);
+    ok(f.load().length === 1 && !f.load()[0].answeredAt, `${f.name}: … it replaces the stale answered card, buttons back`);
+    ok(inbox.dropAnsweredChildRequests(ids) === 0 && f.load().length === 1, `${f.name}: … and the sweep leaves it standing`);
+    f.load().forEach((r) => f.remove(r.id));
   }
 }
 

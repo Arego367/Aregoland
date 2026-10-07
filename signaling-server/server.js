@@ -13267,6 +13267,35 @@ async function callerIsDevice(req, id, dataToVerify, proof = {}) {
   return await verifyIdentityOwnership(id, signature, dataToVerify, public_key_jwk);
 }
 
+/**
+ * 3004d: the old lock check — a body with only `device_id`, no session token,
+ * no signature — answered again, counted.
+ *
+ * 2941bd (0eb48888) made /identity/revocation-check and /suspension-check
+ * answer only the device itself. The current app always sends a proof (it
+ * skips the check when it has none); the live app (5b1fbba1, nightly after 7
+ * days on dev) sends only `device_id`, got 401, and a device removed or
+ * suspended on live never locked itself. ceo 3004d: the device must lock; the
+ * account grouping the issuer id reveals waits until live catches up.
+ *
+ * Drop it (3004d) when the live bundle contains 0eb48888 and the counter below
+ * stood at zero on the production log for a day. A request that carries a
+ * proof is never let through here — a wrong proof stays a 401.
+ */
+let legacyLockCheckCount = 0;
+let legacyLockCheckLoggedAt = 0;
+function legacyLockCheckAccepted(req, route, body) {
+  if (req.headers['x-session-token']) return false;
+  if (body.signature !== undefined || body.timestamp !== undefined || body.public_key_jwk !== undefined) return false;
+  legacyLockCheckCount++;
+  const now = Date.now();
+  if (now - legacyLockCheckLoggedAt >= 60_000) {
+    legacyLockCheckLoggedAt = now;
+    console.log(`[identity] legacy lock check (device_id only) accepted at ${route}: ${legacyLockCheckCount} since start`);
+  }
+  return true;
+}
+
 function findEudiHashForDeviceId(deviceId) {
   if (!db || !deviceId) return null;
   const rows = db.exec(
@@ -28131,7 +28160,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       const revCheckData = String(device_id) + 'device-revocation-check' + String(timestamp);
-      if (!await callerIsDevice(req, String(device_id), revCheckData, { signature, timestamp, public_key_jwk })) {
+      if (!await callerIsDevice(req, String(device_id), revCheckData, { signature, timestamp, public_key_jwk })
+        && !legacyLockCheckAccepted(req, '/identity/revocation-check', { signature, timestamp, public_key_jwk })) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'auth_required' }));
         return;
@@ -28320,7 +28350,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       const susCheckData = String(device_id) + 'device-suspension-check' + String(timestamp);
-      if (!await callerIsDevice(req, String(device_id), susCheckData, { signature, timestamp, public_key_jwk })) {
+      if (!await callerIsDevice(req, String(device_id), susCheckData, { signature, timestamp, public_key_jwk })
+        && !legacyLockCheckAccepted(req, '/identity/suspension-check', { signature, timestamp, public_key_jwk })) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'auth_required' }));
         return;

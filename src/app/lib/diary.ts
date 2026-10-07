@@ -126,6 +126,36 @@ function readEntries(): DiaryEntry[] {
 }
 
 /**
+ * The entries for a decision that deletes (orphan sweep) — `null` when they
+ * could not ALL be read: storage locked, the stored value not a JSON list, or
+ * one entry that does not normalise (it may still name media). `readEntries`
+ * shows what it can; this one says when that is not everything.
+ */
+function readEntriesInFull(): DiaryEntry[] | null {
+  try {
+    localStorage.getItem(ENTRIES_KEY);
+  } catch {
+    return null;
+  }
+  const raw = readLocal(ENTRIES_KEY);
+  if (raw === null) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed)) return null;
+  const out: DiaryEntry[] = [];
+  for (const item of parsed) {
+    const entry = normalizeDiaryEntry(item);
+    if (!entry) return null;
+    out.push(entry);
+  }
+  return out;
+}
+
+/**
  * One shape for every entry, wherever it comes from — own device, another own
  * device, a cloud restore. Only the id is required: without it the entry cannot
  * be addressed at all. Everything else falls back to something the screen can
@@ -684,8 +714,12 @@ const ORPHAN_WANT_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
  * referenced by the time they land. Returns the number of media removed.
  */
 export async function sweepDiaryOrphans(keep: Iterable<string> = [], now: number = Date.now()): Promise<number> {
+  // Unreadable entries are not „no entries": only a list read in full may say
+  // what no entry needs — otherwise every medium would count as an orphan.
+  const entries = readEntriesInFull();
+  if (!entries) return 0;
   const referenced = new Set<string>(keep);
-  for (const e of readEntries()) for (const id of [...e.photos, ...e.voices]) referenced.add(id);
+  for (const e of entries) for (const id of [...e.photos, ...e.voices]) referenced.add(id);
 
   const wants = readWants();
   const staleWants = wants.filter((w) => !referenced.has(w.id) && now - (Date.parse(w.updatedAt) || 0) > ORPHAN_WANT_GRACE_MS);
@@ -697,7 +731,9 @@ export async function sweepDiaryOrphans(keep: Iterable<string> = [], now: number
     .filter((m) => !referenced.has(m.id) && now - (Date.parse(m.storedAt) || 0) > ORPHAN_MEDIA_GRACE_MS)
     .map((m) => m.id);
   // Read again right before deleting: an entry saved meanwhile must keep its media.
-  const stillReferenced = new Set(readEntries().flatMap((e) => [...e.photos, ...e.voices]));
+  const again = readEntriesInFull();
+  if (!again) return 0;
+  const stillReferenced = new Set(again.flatMap((e) => [...e.photos, ...e.voices]));
   const gone = orphans.filter((id) => !stillReferenced.has(id));
   await deleteDiaryMedia(gone);
   return gone.length;

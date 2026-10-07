@@ -97,6 +97,8 @@ import {
   type SpaceRemovalMessage,
 } from "@/app/lib/space-removal-sync";
 import { allowSpaceAgain, purgeChannelData } from "@/app/lib/space-purge";
+import { listGained, listIdsOf, listKnownByChanged, recordListKnownBy, removalsKnownToSender } from "@/app/lib/space-list-known-by";
+import { syncLeavesGatedFieldsOpen } from "@/app/lib/space-sync-gated-hold";
 import { noteGuardianPresence, noteGuardianReturned, handleGuardianRelayAck } from "@/app/lib/guardian-relay-outbox";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
@@ -3131,6 +3133,25 @@ export function useInboxListener(args: InboxListenerArgs) {
               ? { ...versionIn2945, lastChangedBy: sender2945, lastChangedRole: localAuth2945?.role ?? versionIn2945.lastChangedRole }
               : null;
             if (idx >= 0 && msg.versionMeta != null && (!versionGate2945 || !SpaceVersionStore.shouldAccept(msg.space_id, versionGate2945))) {
+              // 3004b: a stale / equal sync still SHOWS which list ids its
+              // sender holds — the re-send after a merge (below) usually comes
+              // with exactly the version taken over. Strictly local record.
+              {
+                const known3004b = recordListKnownBy(
+                  existing[idx]?.listKnownBy,
+                  sender2945,
+                  !!localAuth2945 && (spaceSyncSenderMay(localAuth2945, 'channels') || spaceSyncSenderMay(localAuth2945, 'rooms')),
+                  listIdsOf(msg.channels, msg.rooms ?? (msg as any).subrooms),
+                  listIdsOf(existing[idx]?.channels, existing[idx]?.rooms ?? existing[idx]?.subrooms),
+                );
+                if (listKnownByChanged(existing[idx]?.listKnownBy, known3004b)) {
+                  const next3004b = { ...existing[idx] };
+                  if (known3004b) next3004b.listKnownBy = known3004b;
+                  else delete next3004b.listKnownBy;
+                  existing[idx] = next3004b;
+                  writeLocal(SPACES_KEY, JSON.stringify(existing));
+                }
+              }
               // Spricht der Sender Tombstones (Feld vorhanden), läuft der KOMPLETTE
               // Roster-Merge am Versions-Gate vorbei: Union + LWW + Tombstones sind
               // kommutativ/idempotent — ein „alter" Sync kann den Roster nicht
@@ -3385,8 +3406,11 @@ export function useInboxListener(args: InboxListenerArgs) {
               mayChannels: may2945('channels'),
               mayRooms: may2945('rooms'),
             });
+            // 3004: only what this sender showed here before — an id it never
+            // showed was created concurrently / after its view, not deleted
+            // (`space-list-known-by.ts`; the version is no causal clock).
             const removed2957 = listGate2957.channels || listGate2957.rooms
-              ? channelsRemovedBySync({
+              ? removalsKnownToSender(channelsRemovedBySync({
                   localChannels: local2945?.channels,
                   localRooms: local2945?.rooms ?? local2945?.subrooms,
                   incomingChannels: msg.channels,
@@ -3397,7 +3421,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                   senderChangedAt: versionIn2945?.lastChangedAt,
                   channelsAuthoritative: listGate2957.channels,
                   roomsAuthoritative: listGate2957.rooms,
-                })
+                }), local2945?.listKnownBy, sender2945, local2945?.rooms ?? local2945?.subrooms)
               : { channelIds: [] as string[], roomIds: [] as string[] };
             // 2957bu: a newer state from a sender without the list right that
             // lacks entries held here — do not take its version (see helper).
@@ -3413,7 +3437,15 @@ export function useInboxListener(args: InboxListenerArgs) {
               mayChannels: may2945('channels'),
               mayRooms: may2945('rooms'),
               strictlyNewer: localVersion2957 !== null && !!versionIn2945 && versionIn2945.version > localVersion2957,
-            });
+            })
+              // 3004: likewise a founder-only field it carries differently but
+              // may not set here (`space-sync-gated-hold.ts`).
+              || syncLeavesGatedFieldsOpen({
+                local: local2945,
+                incoming: msg as any,
+                may: may2945,
+                strictlyNewer: localVersion2957 !== null && !!versionIn2945 && versionIn2945.version > localVersion2957,
+              });
             const removedChannels2957 = new Set(removed2957.channelIds);
             const removedRooms2957 = new Set(removed2957.roomIds);
             const mergedSpace = {
@@ -3635,6 +3667,16 @@ export function useInboxListener(args: InboxListenerArgs) {
             // genügt nicht, sie müssen ENTFERNT werden. Dieselbe Funktion räumt
             // beim Modul-Load den Bestand weg (`migrateErbfolgeRausV1`).
             stripErbfolgeAltfelder(mergedSpace);
+            // 3004: strictly local — which ids this sender has shown here.
+            const knownBy3004 = recordListKnownBy(
+              local2945?.listKnownBy,
+              sender2945,
+              may2945('channels') || may2945('rooms'),
+              listIdsOf(msg.channels, msg.rooms ?? (msg as any).subrooms),
+              listIdsOf(mergedSpace.channels, mergedSpace.rooms),
+            );
+            if (knownBy3004) (mergedSpace as any).listKnownBy = knownBy3004;
+            else delete (mergedSpace as any).listKnownBy;
             // 814: Refs auf die verschlüsselten Haus-Bilder übernehmen (Bild-Icon
             // + Emoji-Bündel im Objekt-Speicher). Nachgeladen wird am Ende des
             // Handlers (ensureSpaceImagesLoaded) — hier nur den Soll-Stand merken.
@@ -3882,6 +3924,30 @@ export function useInboxListener(args: InboxListenerArgs) {
                 versionIn2945,
                 { deviceId: sender2945, role: auth2945.role, privileged: auth2945.founder || auth2945.admin || auth2945.self },
               ));
+            }
+            // 3004b: this device holds list entries now that it has shown to
+            // nobody. With the list right, show them once (after the version
+            // is stored) — else its own later deletion of such an entry counts
+            // as "never known" everywhere and is ignored for good
+            // (`listGained` in `space-list-known-by.ts`). Ends by itself: a
+            // device that gains nothing sends nothing.
+            if (stored2957 && identity?.deviceId && listGained(
+              listIdsOf(local2945?.channels, local2945?.rooms ?? local2945?.subrooms),
+              listIdsOf(mergedSpace.channels, mergedSpace.rooms),
+            )) {
+              const mine3004b = spaceSyncSenderAuthority({
+                members: mergedMembers,
+                customRoles: (mergedSpace as any).customRoles,
+                founderId: founderIdToStore863,
+                senderDeviceId: identity.deviceId,
+                // judged as the others judge me: by role, not as "own device"
+                myDeviceId: undefined,
+              });
+              if (spaceSyncSenderMay(mine3004b, 'channels') || spaceSyncSenderMay(mine3004b, 'rooms')) {
+                for (const m of mergedMembers) {
+                  if (m?.deviceId) void sendSpaceSyncTo(m.deviceId, mergedSpace as any);
+                }
+              }
             }
             // 814: Fehlende/veränderte Bild-Stände aus dem Objekt-Speicher
             // nachladen (einmal pro Stand; still bei „keine Brücke online" —

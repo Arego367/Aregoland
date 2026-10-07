@@ -335,6 +335,16 @@ ok(await adoptOwnerHandover(OLD, clone(old1)) === false, "(8) the same chain aga
 useWorld("caro");
 ok(await adoptOwnerHandover(OLD, clone(old1)) === true && (await groupOwnership(OLD, caro.deviceId)).mine === true,
   "(8) Caro adopts and owns the old-kind group");
+// Caro hands back to Anna; Ben follows. A replay of the first link then starts
+// at the owner his mirror names again (Anna) — it must not roll the group back.
+useWorld("caro");
+const old2 = await buildOwnerHandover(OLD, caro.deviceId, anna.deviceId);
+ok(Array.isArray(old2) && old2.length === 2, "(8) Caro hands back to Anna, the chain carries both links");
+useWorld("ben");
+ok(await adoptOwnerHandover(OLD, clone(old2)) === true, "(8) Ben adopts the hand-back");
+ok(JSON.stringify(ownerOf(OLD)) === JSON.stringify([anna.deviceId]), "(8) Anna is owner again at Ben's");
+ok(await adoptOwnerHandover(OLD, clone(old1)) === false, "(8) a replayed older chain is refused");
+ok(JSON.stringify(ownerOf(OLD)) === JSON.stringify([anna.deviceId]), "(8) …and Anna stays owner (no rollback)");
 useWorld("mallory");
 seed("mallory", OLD, null);
 {

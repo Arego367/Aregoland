@@ -92,6 +92,21 @@ const base = { id: "S", title: "Müll", status: "open", dueDate: "2026-09-01", r
   ok(m.completedDates?.["2026-09-01"] === 1 && m.completedDates?.["2026-09-02"] === 1, "Fassung ohne Tages-Stempel bringt ihren Tag trotzdem mit");
 }
 {
+  // Newer copy WITHOUT occStamps that never ticked the date (a title edit on a
+  // device that had not seen the tick yet): it must not erase the other tick.
+  const ticked = { ...base, updatedAt: T1, completedDates: { "2026-09-01": 1 }, occStamps: { "2026-09-01": T1 } };
+  const edited = { ...base, title: "Müll raus", updatedAt: T2 };
+  const m = mergeTaskReplicas(ticked, edited);
+  ok(m.completedDates?.["2026-09-01"] === 1, "neuere Fassung ohne Tages-Stempel löscht den Haken des anderen Geräts nicht");
+  ok(m.title === "Müll raus", "Titel kommt aus der neueren Fassung");
+  const m2 = mergeTaskReplicas(edited, ticked);
+  ok(m2.completedDates?.["2026-09-01"] === 1, "dasselbe in umgekehrter Richtung");
+  // A legacy copy that DOES carry the date still counts with its updatedAt.
+  const legacySnooze = { ...base, updatedAt: T3, snoozedDates: { "2026-09-01": "2026-09-02" } };
+  const m3 = mergeTaskReplicas(ticked, legacySnooze);
+  ok(m3.snoozedDates?.["2026-09-01"] === "2026-09-02" && !m3.completedDates?.["2026-09-01"], "Alt-Fassung mit eigenem Stand für den Tag gewinnt weiter über updatedAt");
+}
+{
   const shared = { ...base, recurrence: undefined, invitedBy: "meDev" };
   const newer = { ...shared, updatedAt: T2, invitedMembers: [{ deviceId: "x", name: "X", status: "open", updatedAt: T0 }] };
   const older = { ...shared, updatedAt: T1, invitedMembers: [
@@ -192,6 +207,27 @@ applyReceivedListInvite(evil, "meDev", "Ich", "mem", (ref) => ref === "mem");
 }
 applyReceivedListInvite({ ...evil, title: "Haushalt neu" }, "meDev", "Ich", "owner", (ref) => ref === "owner");
 ok(loadTaskLists().find((x) => x.id === "L").title === "Haushalt neu", "Eigentümer ändert den Titel");
+
+// ── 3005: eine liegende `null`-Marke bricht den Geräte-Abgleich nicht ab ─────
+{
+  const task = { id: "N", title: "Gießen", status: "open", dueDate: "2026-10-01", recurrence: "FREQ=DAILY", createdAt: T0, updatedAt: T1 };
+  const mine = { ...task, invitedMembers: [{ deviceId: "ownerDev", name: "Owner", status: "open", updatedAt: T1, occurrences: { "2026-10-02": { status: "done", updatedAt: T1 } } }] };
+  const poisoned = { ...task, updatedAt: T2, invitedMembers: [{ deviceId: "ownerDev", name: "Owner", status: "open", updatedAt: T2, occurrences: { "2026-10-02": null } }] };
+  let merged = null;
+  let threw = null;
+  try { merged = mergeTaskReplicas(mine, poisoned); } catch (e) { threw = e; }
+  ok(!threw, `O: Geräte-Abgleich mit liegender null-Marke wirft nicht${threw ? ` (${threw.message})` : ""}`);
+  ok(merged?.invitedMembers?.[0]?.occurrences?.["2026-10-02"]?.status === "done", "O: die null-Marke verdrängt die heile nicht");
+  // Die null-Marke in der ÄLTEREN Fassung: dort griff `v.updatedAt` auf null.
+  const mineNewer = { ...mine, updatedAt: T2, invitedMembers: [{ ...mine.invitedMembers[0], updatedAt: T2 }] };
+  const poisonedOlder = { ...poisoned, updatedAt: T1, invitedMembers: [{ ...poisoned.invitedMembers[0], updatedAt: T1 }] };
+  for (const [a, b, label] of [[mineNewer, poisonedOlder, "null in der älteren Fassung"], [poisonedOlder, mineNewer, "andersherum übergeben"]]) {
+    threw = null;
+    merged = null;
+    try { merged = mergeTaskReplicas(a, b); } catch (e) { threw = e; }
+    ok(!threw && merged?.invitedMembers?.[0]?.occurrences?.["2026-10-02"]?.status === "done", `O: ${label} → kein Abbruch, heile Marke bleibt${threw ? ` (${threw.message})` : ""}`);
+  }
+}
 
 // ── readTaskStore: Unlesbares wird beiseitegelegt ────────────────────────────
 me();

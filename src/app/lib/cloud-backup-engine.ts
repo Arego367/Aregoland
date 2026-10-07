@@ -101,6 +101,7 @@ import { loadIdentity, loadAlId, getSigningKey } from '@/app/auth/identity';
 import type { SigningKey } from '@/app/auth/crypto';
 import { readLocal, writeLocal, localKey, movedLocalKey, type LocalKey } from "@/app/lib/local-store";
 import { UPLOAD_STATE_KEY, BINARY_STATE_KEY, exclusiveCloudRun } from '@/app/lib/cloud-backup-state';
+import { ownBinaryItemsSealedWithCurrentSecret, cloudBackupStateGeneration } from '@/app/auth/account-secret';
 
 // ── Kategorie → lokale Speicher-Schlüssel ─────────────────────────────────────
 //
@@ -1500,6 +1501,11 @@ async function runCloudBackupExclusive(
   // nichts kaputt, es ist nur noch nicht dran.
   if (defer()) { result.reason = 'cellular'; return result; }
   result.ran = true;
+  // 2949 (E F2): A change of the account secret drops the state this run holds a
+  // copy of. From then on the run writes nothing back — its entries describe what
+  // the OLD key sealed; the next run uploads everything again with the new one.
+  const generation = cloudBackupStateGeneration();
+  const stateIsOurs = (): boolean => cloudBackupStateGeneration() === generation;
 
   const items = backupItems(respectScope);
   const uploadState = readUploadState(deps.store);
@@ -1538,9 +1544,9 @@ async function runCloudBackupExclusive(
 
   // `setItem` wirft seit 1445 nicht mehr, es meldet (1409h). Geht der Merker
   // nicht hinein, wird beim naechsten Lauf noch einmal hochgeladen — harmlos.
-  deps.store.setItem(UPLOAD_STATE_KEY, JSON.stringify(uploadState));
+  if (stateIsOurs()) deps.store.setItem(UPLOAD_STATE_KEY, JSON.stringify(uploadState));
 
-  await backupBinaryItems(deps, ctx, respectScope, result, defer);
+  await backupBinaryItems(deps, ctx, respectScope, result, defer, stateIsOurs);
   return result;
 }
 
@@ -1703,16 +1709,23 @@ async function backupBinaryItems(
   respectScope: boolean,
   result: CloudBackupResult,
   defer: () => boolean = () => false,
+  stateIsOurs: () => boolean = () => true,
 ): Promise<void> {
   if (BINARY_SOURCES.size === 0) return;
+  if (!stateIsOurs()) return;
   const state = readBinaryState(deps.store);
   const persist = () => {
     // Wie oben (1409h): kein Wurf mehr, und ein fehlender Merker heisst nur,
     // dass der naechste Lauf denselben Stand noch einmal vornimmt.
+    // 2949 (E F2): nach einem Geheimnis-Wechsel gar nicht mehr (siehe oben).
+    if (!stateIsOurs()) return;
     deps.store.setItem(BINARY_STATE_KEY, JSON.stringify(state));
   };
 
   for (const [category, source] of BINARY_SOURCES) {
+    // Ein Geheimnis-Wechsel unterwegs: was jetzt noch hochginge, käme in keinen
+    // Merker — der nächste Lauf lädt ohnehin alles neu.
+    if (!stateIsOurs()) break;
     if (respectScope && !shouldBackupCategory(category)) continue;
     const folderName = CATEGORY_FOLDER[category];
     try {
@@ -1738,6 +1751,7 @@ async function backupBinaryItems(
         // Element bleibt einfach unangetastet — kein Zustand geschrieben, kein
         // Eintrag in `failed`; der nächste Lauf im WLAN nimmt es sich.
         if (defer()) { result.deferred++; continue; }
+        if (!stateIsOurs()) break;
         const prev = known[item.id];
         // Hat der Nutzer diese Art an der Kachel abgewählt („Fotos & Videos"
         // aus), geht sie nicht hoch. Schon Gesichertes bleibt dabei liegen: das
@@ -2528,6 +2542,12 @@ export async function fetchBinaryItemFromCloud(
  * Es liegt zwar da, aber kein Gerät nimmt es an — auch „Original laden" nicht.
  * Solange es so liegt, bleibt das Original auf dem Gerät; der nächste Sicherungs-
  * Lauf legt es versiegelt neu ab ({@link findLateUnsealedOwnItems}), danach zählt es.
+ *
+ * NUR WAS DER AKTUELLE SCHLÜSSEL ÖFFNET (2949 E F2): Nach einem Wechsel des
+ * Konto-Geheimnisses liegt unter demselben Pfad noch das Objekt mit dem ALTEN
+ * Schlüssel, bis das Element neu hochging — das Listing sieht davon nichts. Darum
+ * zählt nur, was dieser Lauf-Buchhaltung nach unter dem jetzigen Geheimnis fertig
+ * hochging ({@link ownBinaryItemsSealedWithCurrentSecret}).
  */
 export async function listOwnBinaryItemIdsInCloud(
   category: CloudBackupCategoryId,
@@ -2539,9 +2559,11 @@ export async function listOwnBinaryItemIdsInCloud(
   if (!ctx) return out;
   const folderName = CATEGORY_FOLDER[category];
   const listing = await deps.list(binaryObjectPrefix(folderName, category));
+  const sealedNow = ownBinaryItemsSealedWithCurrentSecret(category, deps.store);
   for (const obj of listing) {
     const parsed = parseBinaryObjectKey(obj.storageKey);
     if (!parsed || parsed.deviceId !== ctx.deviceId) continue;
+    if (!sealedNow.has(parsed.itemId)) continue;
     if (parsed.chunked || isPreElementBindingWindow(obj.lastModified)) out.add(parsed.itemId);
   }
   return out;

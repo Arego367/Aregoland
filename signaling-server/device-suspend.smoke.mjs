@@ -184,9 +184,13 @@ try {
   console.log('--- 3b) 2941e: kein Flag für Fremde (Konto-Gruppierung) ---');
   // Aussteller-ID und Fingerabdruck gruppieren Geräte zu einem Konto. Wer nur
   // Bs Kennung kennt, bekommt nichts — auch nicht mit eigener Signatur.
+  // 3004d: the bare old query (device_id only, what the live app sends) is
+  // answered again until live carries 0eb48888 — a suspended device must lock.
   const r3b = await post('/identity/suspension-check', { device_id: B.id });
-  assertEq(r3b.status, 401, '3b ohne Nachweis');
-  assertEq('suspension' in (r3b.json ?? {}), false, '3b kein Flag in der Antwort');
+  assertEq(r3b.status, 200, '3b alte Form (3004d)');
+  assertEq(r3b.json?.suspension?.action ?? null, 'suspend', '3b alte Form: Flag');
+  const r3t = await post('/identity/suspension-check', { device_id: B.id, timestamp: Date.now(), signature: 'AAAA' });
+  assertEq(r3t.status, 401, '3b kaputter Nachweis bleibt 401');
   const forgedCheck = await signCheck(A, 'suspension');
   forgedCheck.device_id = B.id;
   assertEq((await post('/identity/suspension-check', forgedCheck)).status, 401, '3b fremde Signatur');

@@ -66,6 +66,15 @@ const OUTBOX_CHANGED_EVENT = 'aregoland-cross-owner-outbox-changed';
 /** Obergrenze der Outbox. 2949 (D6): beim Überlauf wird der NEUE Auftrag
  *  abgewiesen (Fehler an den Aufrufer) — früher fiel still der älteste weg. */
 const OUTBOX_MAX = 50;
+/**
+ * 2949: Wie lange ein Auftrag höchstens auf seine Zustellung wartet. Ein Empfänger,
+ * der nie mehr antwortet (Gerät weg; ein Fremder bekommt gar keine Antwort, siehe
+ * Empfänger-Seite), hielte seinen Platz sonst für immer; mit 50 solchen nähme die
+ * Outbox nichts mehr an. Ältere Aufträge fallen beim nächsten Einreihen/Zustellen
+ * weg — ebenso sofort jeder an ein Gerät, das aus dem Herkunfts-Haus entfernt ist
+ * (Grabstein): dessen Gerät verwirft das Angebot still, es kommt nie eine Antwort.
+ */
+const OUTBOX_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
  * 2949 (H4): Größen- und Mengen-Grenzen. Gelten auf BEIDEN Seiten: der Absender
@@ -281,8 +290,21 @@ function saveOutbox(items: CrossOwnerOutboxItem[]): boolean {
   try { window.dispatchEvent(new Event(OUTBOX_CHANGED_EVENT)); } catch { /* SSR */ }
   return placed;
 }
+/** Aufträge, die nie mehr zugestellt werden, aus der Outbox nehmen (samt Blob):
+ *  älter als {@link OUTBOX_TTL_MS} oder an einen entfernten Empfänger. */
+function dropExpiredOutbox(now: number): void {
+  const items = loadOutbox();
+  const expired = items.filter((i) =>
+    !(typeof i.queuedAt === 'number' && now - i.queuedAt < OUTBOX_TTL_MS)
+    || isRemovedFromSpace(i.spaceId, i.recipientDeviceId));
+  if (expired.length === 0) return;
+  console.warn(`[Cross-Owner-548l] ${expired.length} Auftrag/Aufträge aus der Outbox entfernt (über 30 Tage nicht zugestellt oder Empfänger aus dem Haus entfernt).`);
+  saveOutbox(items.filter((i) => !expired.includes(i)));
+  for (const it of expired) if (it.blobInIdb) void deleteOutboxBlob(it.deliveryId);
+}
 /** `false` = Outbox voll oder der Auftrag ließ sich nicht ablegen. */
 function upsertOutbox(item: CrossOwnerOutboxItem): boolean {
+  dropExpiredOutbox(Date.now());
   const items = loadOutbox().filter((i) => i.deliveryId !== item.deliveryId);
   if (items.length >= OUTBOX_MAX) {
     console.warn(`[Cross-Owner-548l] Outbox voll (${OUTBOX_MAX}) — neuer Auftrag an ${item.recipientDeviceId} abgewiesen.`);
@@ -470,6 +492,7 @@ async function attemptDelivery(item: CrossOwnerOutboxItem, knownBytes?: Uint8Arr
  * diesen Empfänger; ohne Argument werden alle offenen Aufträge versucht.
  */
 export async function flushCrossOwnerOutbox(onlineDeviceId?: string): Promise<void> {
+  dropExpiredOutbox(Date.now());
   const items = loadOutbox().filter((i) => !onlineDeviceId || i.recipientDeviceId === onlineDeviceId);
   for (const item of items) {
     if (inFlight.has(item.deliveryId)) continue;

@@ -100,6 +100,30 @@ console.log("rewardActivityByDay");
   check("offene/fremde Aufgaben zählen nicht", a["2026-06-16"] === 2 && Object.keys(a).length === 2);
 }
 
+// ── 3b) shared task: my entry is found account-wide, not by this device id ──
+console.log("rewardActivityByDay (account-wide)");
+{
+  const ME = "AC-ME";
+  const MY_PHONE = "AC-ME-PHONE";
+  const tasks = [
+    // Invited under my other device's id, done there → my point on this device too.
+    { id: "s1", status: "open", completedAt: "2026-06-17T12:00:00Z", invitedMembers: [{ deviceId: MY_PHONE, name: "Ich", status: "done", updatedAt: "x" }, { deviceId: "AC-OTHER", name: "X", status: "open", updatedAt: "x" }] },
+    // Someone else's done entry never counts.
+    { id: "s2", status: "open", completedAt: "2026-06-17T12:00:00Z", invitedMembers: [{ deviceId: "AC-OTHER", name: "X", status: "done", updatedAt: "x" }] },
+  ];
+  const a = rewardActivityByDay(tasks, ME, new Set([ME, MY_PHONE]));
+  check("Erledigung unter meinem anderen Gerät zählt", a["2026-06-17"] === 1, a);
+  const b = rewardActivityByDay(tasks, ME, new Set([ME]));
+  check("ohne verknüpftes Gerät: nur fremd → nichts", b["2026-06-17"] === undefined, b);
+  // Default (as DayView calls it): my linked devices from the device registry.
+  localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: ME, displayName: "Ich" }));
+  localStorage.setItem("aregoland_device_sync_known_devices", JSON.stringify([MY_PHONE]));
+  const c = rewardActivityByDay(tasks, ME);
+  check("Standard: verknüpfte eigene Geräte zählen mit", c["2026-06-17"] === 1, c);
+  localStorage.removeItem("aregoland_identity");
+  localStorage.removeItem("aregoland_device_sync_known_devices");
+}
+
 // ── 4) computeReward: Punkte, Wochenziel 6/7, Serie ──────────────────────────
 console.log("computeReward");
 {

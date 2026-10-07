@@ -196,6 +196,21 @@ console.log("\n— tampering");
 rawMedia().set("cm-moved", { ...structuredClone(rawMedia().get("cm-small")), id: "cm-moved" });
 ok("a sealed record copied under another id does not open (reads as absent)", (await getChatMedia("cm-moved")) === null);
 ok("isChatMediaAbsent says absent → retrieval fetches it again", await media.isChatMediaAbsent("cm-moved"));
+// The cloud restore compares versions: a record that does not open must not
+// count as "present at the backup's version", or the restore never refetches it.
+{
+  const relisted = await src.list();
+  const movedItem = relisted.find((m) => m.id === "cm-moved");
+  const smallItem = relisted.find((m) => m.id === "cm-small");
+  ok("an unopenable record stays listed (its backup is not cleared as deleted)", !!movedItem);
+  ok("… with a version older than any backup → restore refetches it",
+    !!movedItem && Date.parse(movedItem.updatedAt) < Date.parse(stamp), movedItem);
+  ok("an openable record keeps its real version", smallItem?.updatedAt === stamp, smallItem);
+  ok("backup read() of the unopenable record gives no bytes", (await src.read("cm-moved")) === null);
+  await src.write({ id: "cm-moved", updatedAt: stamp, kind: "photo" }, new Blob([dataUrl]));
+  ok("after the restore wrote it, it opens again", (await getChatMedia("cm-moved"))?.dataUrl === dataUrl);
+  ok("… and lists with its real version", (await src.list()).find((m) => m.id === "cm-moved")?.updatedAt === stamp);
+}
 const cut = structuredClone(rawMedia().get("cm-big"));
 cut.sealed.blob = cut.sealed.blob.slice(0, 12 + 4 * 1024 * 1024 + 16); // only the first segment left
 const original = rawMedia().get("cm-big");

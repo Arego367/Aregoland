@@ -182,6 +182,16 @@ migrateFamilyGroupsToNormalGroups("A", resolve, "Anna", familyOf);
 ok(loadGroupMeta(LATE) === null, "ohne Aufnahme-Recht keine Meta");
 ok(!loadPersistedChats().some((c) => c.id === LATE), "… und keine Karte");
 ok(loadGroupMembers(LATE).length === 0, "… und keine Mitglieder");
+// … aber der Datensatz geht dabei nicht verloren: er bleibt im Alt-Speicher,
+// der Merker bleibt offen, und mit dem Aufnahme-Recht entsteht die Gruppe beim
+// nächsten Start doch noch.
+ok(localStorage.getItem("aregoland_family_groups")?.includes(LATE) === true, "zurückgestellter Datensatz bleibt liegen");
+ok(localStorage.getItem("aregoland_family_groups_migrated_v1") === null, "… und der Merker bleibt offen");
+localStorage.setItem("aregoland_fsk", JSON.stringify({ level: 18, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "eudi" }));
+ok(migrateFamilyGroupsToNormalGroups("A", resolve, "Anna", familyOf) === true, "mit Aufnahme-Recht holt der nächste Lauf ihn nach");
+ok(loadGroupMeta(LATE) !== null && loadPersistedChats().some((c) => c.id === LATE), "… die Gruppe steht jetzt da");
+ok(localStorage.getItem("aregoland_family_groups") === null, "… der Alt-Speicher ist leer");
+ok(localStorage.getItem("aregoland_family_groups_migrated_v1") !== null, "… und erst jetzt ist der Merker gesetzt");
 
 console.log(`\n${fail === 0 ? "OK" : "ROT"} — ${pass} gruen, ${fail} rot`);
 process.exit(fail === 0 ? 0 : 1);

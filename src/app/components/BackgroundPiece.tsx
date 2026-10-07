@@ -374,6 +374,13 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
         // 1375h: Der Verlauf des Kindes gleicht über seine eigenen Geräte ab — wie
         // der des Verwalters, nur auf der anderen Seite.
         runInit(() => initChildGuardianAuditSync()); runInit(() => initOwnProfileSync()); runInit(() => initAccountDevices()); runInit(() => initAccountKeySync()); runInit(() => initSpaceMemberDevices()); runInit(() => initChatMirrorSync()); runInit(() => initMediaHolderSync()); runInit(() => initCloudAccessSync()); runInit(() => initCloudFolderSecretSync()); runInit(() => initSettingsSync()); runInit(() => initAllowLinksSync()); runInit(() => initUnlockSecretSync()); runInit(() => initAccountProofFpSync()); runInit(() => initLinkSafetySync()); runInit(() => initNestPlacementSync()); runInit(() => initDeviceKeepMode()); runInit(() => initSyncEngine()); runInit(() => initCloudBackupManifest()); runInit(() => initCloudBackupSources()); runInit(() => initCloudBackupScheduler()); runInit(() => initCallRingSync()); runInit(() => initDesktopCloudRelay()); runInit(() => startNestByteTransport()); runInit(() => startNestSyncBridge()); runInit(() => refreshRecoveryDepositIfStale());
+        // 2949s (7): Google sends a PKCE login back to the origin root, so the
+        // start takes the return, not the provider list (which may never open in
+        // time: code and verifier live only minutes). After the cloud-index pot
+        // is registered, so the new account travels to the other devices.
+        if (new URLSearchParams(window.location.search).has("state")) {
+          runInit(() => import("@/app/lib/cloud-oauth-pkce").then((m) => m.handleGoogleOAuthReturn()));
+        }
         // 7. Alles, was auf der gemeinsamen Leitung hört, steht — erst jetzt darf
         // sie aufgehen. NUR hier: ein Durchlauf, der oben abbricht, kommt nicht an.
         if (failed.length > 0) throw new Error(`init failed: ${failed.join(', ')}`);
