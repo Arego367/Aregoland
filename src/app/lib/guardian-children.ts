@@ -20,6 +20,7 @@ import { isDeviceId } from '@/app/auth/crypto';
 import { getSharedContactProfile } from '@/app/lib/shared-contact-profiles';
 import i18n from '@/i18n/i18n';
 import { writeLocal, placeLocal, readLocal, localKey } from "@/app/lib/local-store";
+import { SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
@@ -494,6 +495,25 @@ function hasRealName(c: CachedLinkedChild): boolean {
 export function isMyChild(childId: string): boolean {
   if (!childId) return false;
   return loadLinkedChildren().some((c) => c.childId === childId);
+}
+
+/**
+ * 3023: Ist dieses Kind nach dem, was dieses Verwalter-Gerät weiß, ab 12 —
+ * also eigenständig? Die Stufe ist kontoweit, darum zählt die höchste über alle
+ * Geräte desselben Kindes (wie {@link loadLinkedChildPersons}). Fehlt sie
+ * (Alt-Cache), gilt das Kind als unter 12 — derselbe Default wie bei
+ * `fsk_stufe` oben.
+ *
+ * Der Riegel gegen Hinweise über ein Kind ab 12 sitzt am KIND-Gerät
+ * (`guardianNotifyTier`); dies ist nur der Rückhalt für einen Hinweis, den eine
+ * ältere Kind-App noch schickt.
+ */
+export function isLinkedChildSelfDetermined(childId: string): boolean {
+  const rows = loadLinkedChildren();
+  const row = rows.find((c) => c.childId === childId);
+  if (!row) return false;
+  const group = row.groupId ?? row.childId;
+  return rows.some((c) => (c.groupId ?? c.childId) === group && (c.fsk_stufe ?? 0) >= SELF_DETERMINATION_FSK);
 }
 
 /**

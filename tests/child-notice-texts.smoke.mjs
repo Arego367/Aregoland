@@ -25,6 +25,10 @@
 //   M1 `from: fromName` → `sender: fromName` at the decision toast → 3 (×3 keys)
 //   M2 `decisionBlocked` renamed in de.json only                  → 2
 //   M3 `{ fsk: msg.new_fsk }` → `{ level: msg.new_fsk }`          → 3
+// 3023: the decision and calendar toasts went (from 12 nothing goes to a
+// guardian), and with them the only CHOSEN keys of the file. The reader for
+// them stays — a chosen key put back is read, not skipped. M1/M2 now apply to
+// `newAlId` (`alId:` → `id:`, renamed in de.json).
 //
 // Runs as:  npx tsx tests/child-notice-texts.smoke.mjs
 import { readFileSync } from "node:fs";
@@ -116,11 +120,8 @@ for (const m of src.matchAll(/\bi18n\.t\(/g)) {
   }
   for (const key of keys) aufrufe.push({ at, key, werte });
 }
-ok(aufrufe.length >= 30, `all calls found (${aufrufe.length}, at least 30 expected)`);
-for (const k of ["decisionAccepted", "decisionRejected", "decisionBlocked",
-  "calendarSubscribed", "calendarUnsubscribed", "calendarSubscribedUnnamed", "calendarUnsubscribedUnnamed"]) {
-  ok(aufrufe.some((a) => a.key === `guardianNotice.aboutChild.${k}`), `chosen key ${k} is read`);
-}
+ok(aufrufe.length >= 20, `all calls found (${aufrufe.length}, at least 20 expected)`);
+ok(aufrufe.some((a) => a.key === "guardianNotice.aboutChild.newAlId"), "the AL-ID notice is read");
 
 // ===== 2.–3. each key a text, each placeholder passed and filled ============
 const blatt = (key) => key.split(".").reduce((o, k) => (o && typeof o === "object" ? o[k] : undefined), DE);
@@ -142,8 +143,8 @@ for (const { at, key, werte } of aufrufe) {
 }
 
 // ===== 4. counter-check: a value left out leaves {{ =========================
-const probe = werk.t("guardianNotice.aboutChild.decisionAccepted", { name: "Mia" });
-ok(probe.includes("{{from}}"), `a missing value stays visible as {{from}}: ${JSON.stringify(probe)}`);
+const probe = werk.t("guardianNotice.aboutChild.newAlId", { name: "Mia" });
+ok(probe.includes("{{alId}}"), `a missing value stays visible as {{alId}}: ${JSON.stringify(probe)}`);
 
 console.log(`child-notice-texts: ${pass} ok, ${fail} failed`);
 process.exit(fail ? 1 : 0);

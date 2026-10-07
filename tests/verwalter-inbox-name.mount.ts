@@ -2,9 +2,10 @@
  * Test-Helfer zu `verwalter-inbox-name.spec.ts` (1714bt, Fall C).
  *
  * Haengt den ECHTEN Familien-Reiter in seiner Uebersicht ein und legt ihm eine
- * Fremd-Anfrage und eine abgelegte Entscheidung unter — ueber die ECHTEN
- * Ablage-Funktionen (`addPendingChildRequest`, `addChildDecisionNotice`), nicht
- * durch Schreiben in den Speicher. Gemessen wird genau das, was ein Verwalter
+ * Fremd-Anfrage unter — ueber die ECHTE Ablage-Funktion
+ * (`addPendingChildRequest`), nicht durch Schreiben in den Speicher. (Bis 3023
+ * lag daneben eine abgelegte Entscheidung des Kindes; das Protokoll ist weg —
+ * ab 12 erfaehrt der Verwalter nichts mehr ueber das, was das Kind tut.) Gemessen wird genau das, was ein Verwalter
  * liest: Namens-Zeile, Kreis-Buchstabe und die Zeile darunter.
  *
  * Warum kein echter Relay-Durchlauf: gemessen wird eine ANZEIGE-Frage, und die
@@ -21,7 +22,6 @@ import FamilyTab from '@/app/components/settings/FamilyTab';
 import i18n from '@/i18n/i18n';
 import { generateIdentityKeyPair, exportKeyPairAsJWK } from '@/app/auth/crypto';
 import { addPendingChildRequest } from '@/app/lib/parent-inbox';
-import { addChildDecisionNotice } from '@/app/lib/child-decision-log';
 import { saveContact } from '@/app/auth/contacts';
 import { saveContactNote } from '@/app/lib/contact-notes';
 
@@ -75,7 +75,6 @@ const KEYS = [
   'aregoland_contact_notes',
   'aregoland_linked_children',
   'aregoland_parent_inbox',
-  'aregoland_child_decision_log',
   'aregoland_shared_contact_profiles',
   'aregoland_chats',
 ];
@@ -144,10 +143,6 @@ export async function mountInbox(fall: Fall, mitAlId = false): Promise<void> {
   addPendingChildRequest({
     childId: CHILD_ID, fromDeviceId: FREMD_ID, fromDisplayName: leitungsName,
     kind: 'connect', id: 'req-1714bt', receivedAt: Date.UTC(2026, 8, 1, 10, 0, 0),
-  });
-  addChildDecisionNotice({
-    childId: CHILD_ID, fromDeviceId: FREMD_ID, fromDisplayName: leitungsName,
-    decision: 'rejected', id: 'dec-1714bt', decidedAt: Date.UTC(2026, 8, 1, 9, 0, 0),
   });
 
   originalFetch ??= window.fetch.bind(window);

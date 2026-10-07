@@ -28,6 +28,13 @@
 //   9. Steht derselbe Verwalter-MENSCH mit zwei seiner Geräte-IDs eingetragen,
 //      bekommt er die Meldung trotzdem nur EINMAL je Gerät.
 //
+// 3023 (Aras 3022 Q27): AB 12 GEHT NICHTS MEHR AN DEN VERWALTER — auch diese
+// Meldung nicht. „AL-ID wechseln", Wunsch und Gutschein liegen alle ab 12
+// (1057c), die Faelle 1–4 und 9 an einem 12er-Kind pruefen darum jetzt die
+// STILLE. Gemeldet wird nur noch unter 12; dort steht das Abspalten (Fall 8)
+// als Gegenprobe, dass die Meldung ueberhaupt noch ankommen KANN — und Fall 9
+// misst die Zusammenfassung an genau diesem Weg.
+//
 // Lauf: node signaling-server/al-id-guardian-notice.smoke.mjs
 
 import { spawn, spawnSync } from 'child_process';
@@ -184,18 +191,15 @@ try {
   sperrfristAufheben(EUDI_KIND);
   const gewechselt = await post('/identity/change-al-id', await signAlIdChange(kind1));
   assertEq(gewechselt.status, 200, '1 Kind wechselt seine AL-ID');
-  let meldungen = await devV.warteAufMeldungen(kind1.id, 1);
-  assertEq(meldungen.length, 1, '1 der Verwalter bekommt genau eine Meldung');
-  assertEq(meldungen[0].profile.alId, gewechselt.json?.al_id, '1 und darin die neue AL-ID');
-  assertEq(meldungen[0].fsk_stufe, 12, '1 samt der Stufe des Kindes');
+  await new Promise((r) => setTimeout(r, 600));
+  assertEq(devV.meldungen(kind1.id).length, 0, '1 ab 12 erfaehrt der Verwalter nichts (3023)');
 
   // ── 2) Auch vom Zweitgerät aus. ──────────────────────────────────────────
   sperrfristAufheben(EUDI_KIND);
   const vomTablet = await post('/identity/change-al-id', await signAlIdChange(kind2));
   assertEq(vomTablet.status, 200, '2 Wechsel vom Zweitgerät des Kindes');
-  meldungen = await devV.warteAufMeldungen(kind2.id, 1);
-  assertEq(meldungen.length, 1, '2 der Verwalter erfährt auch davon');
-  assertEq(meldungen[0].profile.alId, vomTablet.json?.al_id, '2 mit der neuen AL-ID');
+  await new Promise((r) => setTimeout(r, 600));
+  assertEq(devV.meldungen(kind2.id).length, 0, '2 auch vom Zweitgeraet nichts');
 
   // ── 3) Wunsch — vorbei am Alters-Tor, trotzdem gemeldet. ─────────────────
   // Das Kind setzt sich selbst auf FSK 18 (Testphase: Selbstauskunft) und behält
@@ -206,9 +210,8 @@ try {
   sperrfristAufheben(EUDI_KIND);
   const gewuenscht = await post('/identity/wish-al-id', await signAlIdWish(kind1, 'SONNENKIND'));
   assertEq(gewuenscht.status, 200, '3 Kind-Konto kommt über die Selbstauskunft an eine Wunsch-ID');
-  meldungen = await devV.warteAufMeldungen(kind1.id, 2);
-  assertEq(meldungen.length, 2, '3 auch das meldet — der stille zweite Weg ist zu');
-  assertEq(meldungen[1].profile.alId, 'AL-SONNENKIND', '3 mit der ausgesuchten AL-ID');
+  await new Promise((r) => setTimeout(r, 600));
+  assertEq(devV.meldungen(kind1.id).length, 0, '3 auch der Wunsch meldet nichts');
   // 1057c: „AL-ID wechseln" liegt bei FSK 12. Das Kind steht darum auf 12 statt
   // auf 6 — die geprüfte Sache bleibt dieselbe (das Kind wechselt selbst, der
   // Verwalter erfährt es), denn die Verwalter-Verknüpfung besteht bis 18 weiter.
@@ -222,9 +225,8 @@ try {
   assertEq(code.length > 0, true, '4 Gutschein für AL-Mond angelegt');
   assertEq((await post('/identity/redeem-al-id-voucher', await signAlIdVoucher(kind1, code))).json?.al_id,
     'AL-Mond', '4 Kind löst ihn ein');
-  meldungen = await devV.warteAufMeldungen(kind1.id, 3);
-  assertEq(meldungen.length, 3, '4 GENAU eine weitere Meldung (nicht doppelt)');
-  assertEq(meldungen[2].profile.alId, 'AL-Mond', '4 mit der AL-ID vom Gutschein');
+  await new Promise((r) => setTimeout(r, 600));
+  assertEq(devV.meldungen(kind1.id).length, 0, '4 auch der Gutschein meldet nichts');
 
   // ── 5) Kein Verwalter, keine Meldung. ────────────────────────────────────
   const erwachsen = await makeIdentity();
@@ -276,6 +278,9 @@ try {
   const geerbterVerwalter = withDb((s) => s.prepare(
     `SELECT guardian_1 FROM user_auth WHERE device_id = ?`).get(kind4.id)?.guardian_1);
   assertEq(geerbterVerwalter, verwalter.id, '8 das neue Kind-Gerät erbt den Verwalter');
+  // 3023: Gemeldet wird nur unter 12 — das Konto steht fuer diese Gegenprobe
+  // darum auf 6 (die Stufe gilt dem Konto, also auf jeder Zeile).
+  for (const k of [kind1, kind2, kind3, kind4]) setFsk(k.id, 6);
   // Abgespalten wird vom bestätigten Konto-Gerät aus (das neue ist noch nicht
   // eudi_verified und darf den Verbund nicht steuern).
   const abgespalten = await post('/identity/separate',
@@ -303,13 +308,19 @@ try {
   withDb((s) => s.prepare(`UPDATE user_auth SET guardian_2 = ? WHERE device_id = ?`)
     .run(verwalter2.id, kind1.id));
   const devV2 = await new Device(verwalter2).connect(18);
-  const vorDoppel = devV.meldungen(kind1.id).length;
-  sperrfristAufheben(EUDI_KIND);
-  assertEq((await post('/identity/change-al-id', await signAlIdChange(kind1))).status, 200,
-    '9 Kind wechselt bei zwei eingetragenen Verwalter-Geräten');
+  // 3023: gemeldet wird nur unter 12, und dort nur beim Abspalten — darum misst
+  // die Zusammenfassung an einem frisch gekoppelten Geraet, das beide
+  // Verwalter-Eintraege erbt und dann abgespalten wird.
+  const kind5 = await makeIdentity();
+  await post('/identity/link', await signIdentityLink(kind5, EUDI_KIND, { device_name: 'Kind-Konsole' }));
+  setFsk(kind5.id, 6);
+  assertEq(withDb((s) => s.prepare(`SELECT guardian_2 FROM user_auth WHERE device_id = ?`).get(kind5.id)?.guardian_2),
+    verwalter2.id, '9 das neue Geraet erbt beide eingetragenen Verwalter-Geraete');
+  assertEq((await post('/identity/separate', await signIdentitySeparate(kind1, EUDI_KIND, 'mark', kind5.id))).status, 200,
+    '9 Kind spaltet bei zwei eingetragenen Verwalter-Geräten ab');
   await new Promise((r) => setTimeout(r, 600));
-  assertEq(devV.meldungen(kind1.id).length, vorDoppel + 1, '9 Erstgerät bekommt sie genau einmal');
-  assertEq(devV2.meldungen(kind1.id).length, 1, '9 Zweitgerät ebenfalls genau einmal');
+  assertEq(devV.meldungen(kind5.id).length, 1, '9 Erstgerät bekommt sie genau einmal');
+  assertEq(devV2.meldungen(kind5.id).length, 1, '9 Zweitgerät ebenfalls genau einmal');
   devV2.disconnect();
 
   console.log('\nALL PASS');

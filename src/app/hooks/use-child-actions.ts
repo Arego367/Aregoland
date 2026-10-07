@@ -26,13 +26,11 @@ import { logGuardianAnswerIn, logGuardianIn, relayKind } from "@/app/lib/guardia
 import { sendGuardianRelayAck, dropGuardianRelaysGuardianshipEnded } from "@/app/lib/guardian-relay-outbox";
 import { sendContactRequest } from "@/app/lib/contact-pairing";
 import { applyApprovedCalendarSubscription, dropRevokedCalendarSubscription, loadSubscriptions } from "@/app/lib/calendar-subscriptions";
-import { addChildDecisionNotice, type ChildDecisionNotice } from "@/app/lib/child-decision-log";
-import { addChildCalendarNotice } from "@/app/lib/child-calendar-log";
 import { SIGNED_NOTICE_KINDS, checkChildNotice } from "@/app/lib/child-notice-signing";
 import { addChildCloudNotice } from "@/app/lib/child-cloud-log";
 import { decideNotif } from "@/app/lib/notif-gate";
 import { postAppNotification } from "@/app/lib/app-notification";
-import { isMyChild, getChildDisplayName, getChildPublicKey, removeLinkedChildFromCache, loadLinkedChildren, getChildProfile } from "@/app/lib/guardian-children";
+import { isMyChild, isLinkedChildSelfDetermined, getChildDisplayName, getChildPublicKey, removeLinkedChildFromCache, loadLinkedChildren, getChildProfile } from "@/app/lib/guardian-children";
 import i18n from "@/i18n/i18n";
 import { purgePersonLocally } from "@/app/lib/person-purge";
 import { getAccountRoster } from "@/app/lib/account-devices";
@@ -226,8 +224,6 @@ export interface ChildActionHandlers {
    * sonst übersetzt `handleGuardianRelay` nicht.
    */
   handleStrangerRequest: (msg: any) => boolean;
-  handleChildRequestDecision: (msg: any) => boolean;
-  handleChildCalendarSubscription: (msg: any) => boolean;
   handleChildCloudService: (msg: any) => boolean;
   handleChildCalendarSubscriptionRequest: (msg: any) => boolean;
   handleChildCalendarSubApproved: (msg: any) => Promise<void>;
@@ -1048,6 +1044,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       console.warn('[1859] child_profile_self_edit nennt kein eigenes Kind — verworfen');
       return;
     }
+    // 3023: ab 12 kein Hinweis an den Verwalter (Aras 3022 Q27) — der Server
+    // schickt ihn dann nicht mehr; das hier hält einen Rahmen eines älteren
+    // Servers ab.
+    if (isLinkedChildSelfDetermined(msg.child_id)) return;
     // 1042a: Die AL-ID ist der Ersatz-Anzeigename. Heißt das Kind auf einmal
     // anders, muss der Verwalter das mitbekommen — mit der neuen ID im Satz.
     // Gespeichert wird hier nichts: die angezeigte Kind-AL-ID kommt aus
@@ -1072,6 +1072,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       console.warn('[2941] child_profile_self_edit (Bridge) nennt kein eigenes Kind — verworfen');
       return false;
     }
+    // 3023: ab 12 entscheidet das Kind allein über sein Profil, und nichts davon
+    // geht an den Verwalter; das Kind-Gerät schickt es dann nicht (2941).
+    if (isLinkedChildSelfDetermined(childId)) return true;
     if (typeof payload.nickname !== 'string') return false;
     const nickname = payload.nickname.trim().slice(0, 64);
     // 2943 D3: the nickname only when the child may set it itself (the
@@ -1533,83 +1536,15 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     return true;
   };
 
-  // Verwalter: FSK-12-Kind hat eine eingehende Kontakt-Anfrage selbst entschieden
-  // (343d — FSK-Treppe). Der Verwalter greift nicht ein, sieht die Entscheidung aber:
-  // Wir legen sie ins Entscheidungs-Log (FamilyTab) und weisen per Toast + optionaler
-  // Push-Benachrichtigung darauf hin.
-  //
-  // 2943 (C HIGH 2): Authenticity — arrives only via the server-attested
-  // child_guardian_relay (child_id from the proven child session, inner == outer,
-  // isMyChild before dispatch). It only adds a log entry and changes no contact.
-  const handleChildRequestDecision: ChildActionHandlers['handleChildRequestDecision'] = (msg) => {
-    const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
-    const fromId = typeof msg.from_device_id === 'string' ? msg.from_device_id : '';
-    if (!childId || !fromId || !isMyChild(childId)) return false;
-    const decision: ChildDecisionNotice['decision'] | null =
-      ['accepted', 'rejected', 'blocked'].includes(msg.decision) ? msg.decision : null;
-    if (!decision) return false;
-    const fromName = typeof msg.from_display_name === 'string' && msg.from_display_name
-      ? msg.from_display_name : fromId;
-    addChildDecisionNotice({ childId, fromDeviceId: fromId, fromDisplayName: fromName, decision });
-
-    const childName = getChildDisplayName(childId);
-    const textKey = decision === 'accepted' ? 'guardianNotice.aboutChild.decisionAccepted'
-      : decision === 'blocked' ? 'guardianNotice.aboutChild.decisionBlocked'
-      : 'guardianNotice.aboutChild.decisionRejected';
-    const text = i18n.t(textKey, { name: childName, from: fromName });
-    showFlashToast(text, decision === 'accepted' ? 'green' : 'orange', { durationMs: 5000 });
-    // 873i: Familien-Meldung folgt jetzt Master + Kategorie „Familie" + Ruhezeit
-    // (vorher nur der Master-Schalter).
-    if (decideNotif('family').show) {
-      postAppNotification(i18n.t('guardianNotice.aboutChild.decisionTitle'), {
-        body: text,
-        icon: '/favicon.ico',
-        tag: `aregoland-child-decision-${childId}-${fromId}-${decision}`,
-      }, { screen: 'family' });
-    }
-    return true;
-  };
-
-  // Verwalter: FSK-12-Kind hat einen Raum-Kalender abonniert oder das Abo beendet
-  // (154l — FSK-Treppe). Der Verwalter greift nicht ein, sieht es aber: Wir legen
-  // den Hinweis ins Kalender-Abo-Log (FamilyTab) und weisen per Toast darauf hin.
-  //
-  // 2943 (C HIGH 2): Authenticity — arrives only via the server-attested
-  // child_guardian_relay (child_id from the proven child session, inner == outer,
-  // isMyChild before dispatch). It only adds a log entry and changes nothing.
-  const handleChildCalendarSubscription: ChildActionHandlers['handleChildCalendarSubscription'] = (msg) => {
-    const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
-    if (!childId || !isMyChild(childId)) return false;
-    const action: 'subscribed' | 'unsubscribed' | null =
-      ['subscribed', 'unsubscribed'].includes(msg.action) ? msg.action : null;
-    if (!action) return false;
-    const spaceId = typeof msg.space_id === 'string' ? msg.space_id : '';
-    const spaceName = typeof msg.space_name === 'string' && msg.space_name ? msg.space_name : '';
-    addChildCalendarNotice({ childId, spaceId, spaceName, action });
-
-    const childName = getChildDisplayName(childId);
-    const textKey = action === 'subscribed'
-      ? (spaceName ? 'guardianNotice.aboutChild.calendarSubscribed' : 'guardianNotice.aboutChild.calendarSubscribedUnnamed')
-      : (spaceName ? 'guardianNotice.aboutChild.calendarUnsubscribed' : 'guardianNotice.aboutChild.calendarUnsubscribedUnnamed');
-    const text = i18n.t(textKey, { name: childName, room: spaceName });
-    showFlashToast(text, 'blue', { durationMs: 5000 });
-    // 873i: Familien-Meldung folgt jetzt Master + Kategorie „Familie" + Ruhezeit
-    // (vorher nur der Master-Schalter).
-    if (decideNotif('family').show) {
-      postAppNotification(i18n.t('guardianNotice.aboutChild.calendarTitle'), {
-        body: text,
-        icon: '/favicon.ico',
-        tag: `aregoland-child-calendar-${childId}-${spaceId}`,
-      }, { screen: 'family' });
-    }
-    return true;
-  };
-
-  // Verwalter: Kind (FSK 0/6/12) hat eine eigene externe Cloud angebunden (590b).
+  // Verwalter: Kind unter 12 (FSK 0/6) hat eine eigene externe Cloud angebunden (590b).
   // Aras-Entscheidung 590a: kein Kind-Gate auf der Cloud-Sicherung, aber der
   // Verwalter wird über eine selbst angebundene externe Cloud informiert. Wir
   // legen den Hinweis ins Cloud-Dienst-Log (FamilyTab) und weisen per Toast +
   // Benachrichtigung darauf hin.
+  //
+  // 3023: Ab 12 erfährt der Verwalter nichts mehr davon (Aras 3022 Q27). Das
+  // Kind-Gerät schickt dann keinen Hinweis; schickt ihn eine ältere Kind-App
+  // doch, wird er quittiert und nicht abgelegt.
   //
   // 2943 (C HIGH 2): Authenticity — arrives only via the server-attested
   // child_guardian_relay (child_id from the proven child session, inner == outer,
@@ -1617,6 +1552,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   const handleChildCloudService: ChildActionHandlers['handleChildCloudService'] = (msg) => {
     const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
     if (!childId || !isMyChild(childId)) return false;
+    if (isLinkedChildSelfDetermined(childId)) return true;
     const provider = typeof msg.provider === 'string' ? msg.provider : '';
     if (!provider) return false;
     const label = typeof msg.label === 'string' && msg.label ? msg.label : '';
@@ -1812,8 +1748,13 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       const abgelegt: boolean = ((): boolean => {
         switch (inner.t) {
           case 'stranger_request': return handleStrangerRequest(payload);
-          case 'child_request_decision': return handleChildRequestDecision(payload);
-          case 'child_calendar_subscription': return handleChildCalendarSubscription(payload);
+          // 3023: Die beiden Hinweise über ein Kind ab 12 (seine Entscheidung
+          // über eine Kontakt-Anfrage, sein Kalender-Abo) gibt es nicht mehr —
+          // ab 12 geht nichts an den Verwalter (Aras 3022 Q27). Einer von einer
+          // älteren Kind-App wird quittiert, damit er dort nicht ewig liegt —
+          // abgelegt und gezeigt wird nichts.
+          case 'child_request_decision': return true;
+          case 'child_calendar_subscription': return true;
           case 'child_cloud_service_added': return handleChildCloudService(payload);
           case 'calendar_subscription_request': return handleChildCalendarSubscriptionRequest(payload);
           case 'space_join_request': return handleChildSpaceJoinRequest(payload);
@@ -2379,8 +2320,6 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     handleGuardianAuditRebind,
     handleGuardianRelay,
     handleStrangerRequest,
-    handleChildRequestDecision,
-    handleChildCalendarSubscription,
     handleChildCloudService,
     handleChildCalendarSubscriptionRequest,
     handleChildCalendarSubApproved,

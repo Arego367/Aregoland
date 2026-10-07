@@ -606,8 +606,8 @@ export function useInboxListener(args: InboxListenerArgs) {
       //   sondern an die Verwalter weitergereicht (Bridge, 302 — Verwalter
       //   entscheidet Ja/Nein).
       // • FSK 12: nicht mehr gelockt (437i) — das Kind entscheidet selbst
-      //   (fällt durch zur normalen Anzeige unten); der Verwalter wird beim
-      //   Entscheiden informiert (notifyGuardianOfDecision, child-decision-log).
+      //   (fällt durch zur normalen Anzeige unten); der Verwalter erfährt
+      //   davon nichts (3023, Aras 3022 Q27).
       // • FSK 16+: kein Hardlock — normale Anzeige, Verwalter nicht involviert.
       if (isChildLocked()) {
         // 437: 'connect' — eine Kontakt-Anfrage ist „möchte sich verbinden",

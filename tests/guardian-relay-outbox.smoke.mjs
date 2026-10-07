@@ -142,7 +142,7 @@ const { openGuardianRelay } = await import("../src/app/lib/guardian-relay-crypto
 // its own (gap 0) — the fold itself has its own case (5f2).
 setGuardianBackGapForTests(0);
 const { verifyAnyIdentitySignature } = await import("../src/app/auth/crypto.ts");
-const { forwardStrangerRequestToGuardians, notifyGuardiansOfChildDecision } =
+const { forwardStrangerRequestToGuardians, requestContactApproval } =
   await import("../src/app/lib/parent-inbox.ts");
 const { setProbeEnabled, clearProbe, getProbeText } = await import("../src/app/lib/diagnostics.ts");
 
@@ -192,13 +192,13 @@ const guardianPhone = await makeDevice();
 const guardianPc = await makeDevice();
 
 // Eine EIGENE Meldung des Kindes (nicht die Fremd-Anfrage) — nur diese laufen durch
-// die Outbox (Weg B). child_request_decision meldet dem Verwalter, wie das FSK-12-Kind
-// eine Anfrage entschieden hat; Dedupe-Schlüssel ist die entschiedene Person.
+// die Outbox (Weg B). contact_scan_request bittet den Verwalter um einen vor Ort
+// gescannten Kontakt; Dedupe-Schlüssel ist die gescannte Person. (Bis 3023 stand
+// hier child_request_decision — die Meldung über ein Kind ab 12 gibt es nicht mehr.)
 const PAYLOAD = {
-  t: "child_request_decision",
+  t: "contact_scan_request",
   from_device_id: "abc123def456abc123def456",
   from_display_name: "Fremde Person",
-  decision: "accepted",
 };
 
 function knowGuardianPhone() {
@@ -501,7 +501,7 @@ ok(sent.length === 2, "5g: nach dem Neuverbinden geht die Meldung sofort erneut 
 
 // ── 5e) Einträge von vor 1824: alte Zustell-Liste gilt nicht als Quittung ────
 localStorage.setItem("aregoland_pending_guardian_relays", JSON.stringify([
-  { key: "child_request_decision:abc123def456abc123def456", payload: PAYLOAD, createdAt: 1, deliveredTo: [guardianPhone.deviceId] },
+  { key: "contact_scan_request:abc123def456abc123def456", payload: PAYLOAD, createdAt: 1, deliveredTo: [guardianPhone.deviceId] },
 ]));
 const migriert = loadGuardianRelays();
 ok(migriert.length === 1 && typeof migriert[0].relayId === "string" && migriert[0].relayId.length > 0,
@@ -630,9 +630,7 @@ const hatKlartext = (text) =>
 
   // Gegenprobe auf die Messung selbst: die Klartext-Suche FINDET etwas, wenn
   // welches da ist — eine eigene Meldung des Kindes trägt ihren Namen offen.
-  notifyGuardiansOfChildDecision({
-    decision: "blocked", fromDeviceId: STRANGER, fromDisplayName: "Ein Fremder",
-  });
+  requestContactApproval({ fromDeviceId: STRANGER, fromDisplayName: "Ein Fremder" });
   ok(hatKlartext("Ein Fremder"),
      "Gegenprobe: bei einer EIGENEN Meldung findet dieselbe Suche den Klartext sehr wohl");
   loadGuardianRelays(); // (die eigene Meldung darf für den Rest liegen bleiben)
@@ -745,13 +743,9 @@ const hatKlartext = (text) =>
 
 // Eigene Meldung des Kindes — MUSS weiter warten (unverändert).
 clearQueue();
-notifyGuardiansOfChildDecision({
-  decision: "blocked",
-  fromDeviceId: STRANGER,
-  fromDisplayName: "Ein Fremder",
-});
+requestContactApproval({ fromDeviceId: STRANGER, fromDisplayName: "Ein Fremder" });
 const afterDecision = loadGuardianRelays();
-ok(afterDecision.some((i) => i.payload.t === "child_request_decision"),
+ok(afterDecision.some((i) => i.payload.t === "contact_scan_request"),
    "Eigene Meldung des Kindes wartet lokal, bis sie zustellbar ist");
 
 // ── 11) 1824i: Ein von der Drossel geschluckter Weck-Ruf wird nachgeholt ─────
@@ -890,8 +884,8 @@ ok(afterDecision.some((i) => i.payload.t === "child_request_decision"),
      "…sie steht wirklich nicht drin (nicht bloß gezählt)");
   ok(nachFremd.length === vorher, "…und NICHTS Wartendes wurde dafür weggeworfen oder gekappt");
 
-  notifyGuardiansOfChildDecision({ decision: "blocked", fromDeviceId: "0e0e0e0e0e0e0e0e0e0e0e0e", fromDisplayName: "X" });
-  ok(loadGuardianRelays().some((i) => i.payload.t === "child_request_decision"),
+  requestContactApproval({ fromDeviceId: "0e0e0e0e0e0e0e0e0e0e0e0e", fromDisplayName: "X" });
+  ok(loadGuardianRelays().some((i) => i.payload.t === "contact_scan_request"),
      "Die EIGENE Meldung des Kindes kommt an derselben Stelle durch — der Weg bleibt offen");
 
   // Gegenprobe: mit Platz wird genau dieselbe Fremd-Anfrage aufgenommen.

@@ -33,7 +33,7 @@
  */
 
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
-import { markVerwalterApproved, isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
+import { markVerwalterApproved, isChildAccount, loadFskLevel, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 
 import { guardianRelayPayloadFits } from "@/app/lib/guardian-relay-crypto";
 import {
@@ -130,7 +130,7 @@ function cap(value: unknown, max: number): string {
  * nothing ever noticed (**P16**). 2025 closed that for the two group callers;
  * 2158 for the other seven, which until then still wrote `void`.
  *
- * `silent` = nothing was meant to go (FSK 16+, see the first line of the body) —
+ * `silent` = nothing was meant to go (FSK 12+, see the first line of the body) —
  * not a failure, and nobody is told anything.
  */
 export type GuardianRelaySent = GuardianRelayQueued | "silent";
@@ -180,13 +180,18 @@ export function guardianAskReasonKey(
 }
 
 function sendGuardianRelay(payload: Record<string, unknown>): GuardianRelaySent {
-  // 873s (FSK-Treppe): Ab FSK 16 geht an die Verwalter GAR NICHTS mehr raus — es
-  // entsteht dann auch kein Signal. Die einzelnen Auslöse-Stellen prüfen die Stufe
-  // schon (154k/590a); dies ist der zentrale Rückhalt, damit eine neue Stelle die
-  // Regel nicht versehentlich umgeht. Die Fremd-Anfrage ist ausgenommen: sie
-  // entsteht nur für Kinder unter FSK 12 (dort entscheidet der Verwalter) und ist
-  // eine Freigabe-Anfrage, keine Info-Meldung.
-  if (payload.t !== "stranger_request" && guardianNotifyTier() === "none") return "silent";
+  // 873s (FSK-Treppe), seit 3023 ab FSK 12 (Aras 3022 Q27): ab dann geht an die
+  // Verwalter GAR NICHTS mehr raus — es entsteht auch kein Signal. Die einzelnen
+  // Auslöse-Stellen prüfen die Stufe schon; dies ist der zentrale Rückhalt, damit
+  // eine neue Stelle die Regel nicht versehentlich umgeht. Ausgenommen:
+  //  - die Fremd-Anfrage: sie entsteht nur für Kinder unter FSK 12 (dort
+  //    entscheidet der Verwalter) und ist eine Freigabe-Anfrage;
+  //  - die eigene Bitte des Kindes um ein Haus ÜBER seiner Stufe (2945ak): das
+  //    Kind wählt selbst, den Verwalter zu fragen — keine Meldung über es. Ohne
+  //    die Ausnahme stand sie ab 16 still als „silent" da, und das Kind wartete
+  //    auf eine Antwort, um die nie gefragt wurde.
+  const childsOwnAsk = payload.t === "space_join_request" && payload.above_level === true;
+  if (payload.t !== "stranger_request" && !childsOwnAsk && guardianNotifyTier() === "none") return "silent";
   const sent = queueGuardianRelay(payload);
   // What lies on the shelf is sent from there exactly like what lies in the
   // key store (`readLocalList` reads the shelf first).
@@ -503,86 +508,15 @@ export function requestContactApproval(req: {
   });
 }
 
-/** Entscheidung eines FSK-12-Kindes über eine eingehende Kontakt-Anfrage. */
-export type ChildRequestDecision = "accepted" | "rejected" | "blocked";
-
-/**
- * 343d — FSK-Treppe (FSK 12): Ein Kind ab FSK 12 entscheidet eine eingehende
- * Kontakt-Anfrage selbst (Ja/Nein/Blockieren). Damit der Verwalter trotzdem sieht,
- * was sein Kind entschieden hat, meldet das Kind-Gerät die Entscheidung über die
- * bereits authentifizierte Inbox-WebSocket an den Server. Der Server fächert sie via
- * pushToGuardianDevices an alle Verwalter-Geräte (online WS + Offline-Inbox) auf, wo
- * sie als reiner Hinweis (ohne Aktion) landet und eine Push-Benachrichtigung auslöst.
- *
- * Touch-frei wie die Stranger-Bridge: child_id liest der Server aus der Sitzung,
- * keine ECDSA-Signatur pro Entscheidung nötig. 812: Name und Entscheidung sind für
- * die Verwalter-Geräte verschlossen. If the socket is closed, the notice waits in
- * the guardian queue (guardian-relay-outbox) until it is acknowledged (the
- * decision itself already stands locally on the child's device).
- */
-/**
- * 2158 — returned, and nothing on the child's side turns on it: the decision
- * stands locally either way, and the person who asked must see the same thing
- * whatever the store holds (**P9**). Whether the guardians still learn of it is
- * what the child reads on its side of the family tab, for as long as this queue
- * is refused (`CHILD_REPORT_STORAGE_KEYS`).
- */
-export function notifyGuardiansOfChildDecision(d: {
-  decision: ChildRequestDecision;
-  fromDeviceId: string;
-  fromDisplayName: ShareableName;
-}): GuardianRelaySent {
-  return sendGuardianRelay({
-    t: "child_request_decision",
-    decision: d.decision,
-    from_device_id: cap(d.fromDeviceId, MAX_ID_LEN),
-    from_display_name: cap(d.fromDisplayName, MAX_NAME_LEN),
-  });
-}
-
-/** Ein Kind hat einen Raum-Kalender abonniert oder das Abo beendet. */
-export type ChildCalendarSubscriptionAction = "subscribed" | "unsubscribed";
-
-/**
- * 154l — FSK-Treppe (FSK 12): Ein Kind ab FSK 12 darf Raum-Kalender selbst
- * abonnieren; der Verwalter greift nicht ein, SIEHT es aber. Wie bei
- * notifyGuardiansOfChildDecision (343d) meldet das Kind-Gerät jedes
- * Abonnieren/Beenden über die bereits authentifizierte Inbox-WebSocket an den
- * Server. Der Server fächert den reinen Hinweis via pushToGuardianDevices an
- * alle Verwalter-Geräte (online WS + Offline-Inbox) auf, wo er als Log-Eintrag
- * (ohne Aktion) landet. Bei FSK 16+ wird diese Funktion bewusst NICHT gerufen —
- * der Verwalter merkt dann nichts (Aras-Regel aus 154k).
- *
- * Touch-frei: child_id liest der Server aus der Sitzung, keine ECDSA-Signatur
- * (kein Passkey-Touch) pro Hinweis. 812: Raum-ID und Raum-Name sind für die
- * Verwalter-Geräte verschlossen. If the socket is closed, the notice waits in
- * the guardian queue (guardian-relay-outbox) until it is acknowledged (the
- * subscription itself already stands locally on the child's device).
- */
-/** 2158: same verdict as {@link notifyGuardiansOfChildDecision} — the subscription stands either way. */
-export function notifyGuardiansOfChildCalendarSubscription(d: {
-  action: ChildCalendarSubscriptionAction;
-  spaceId: string;
-  spaceName: string;
-}): GuardianRelaySent {
-  return sendGuardianRelay({
-    t: "child_calendar_subscription",
-    action: d.action,
-    space_id: cap(d.spaceId, MAX_ID_LEN),
-    space_name: cap(d.spaceName, MAX_NAME_LEN),
-  });
-}
-
 /**
  * 590b — Ein Kind hat eine eigene externe Cloud (Google Drive, NextCloud,
- * eigenes S3/WebDAV) angebunden. Wie notifyGuardiansOfChildCalendarSubscription
- * (154l) meldet das Kind-Gerät den reinen Hinweis über die bereits
+ * eigenes S3/WebDAV) angebunden. Das Kind-Gerät meldet den reinen Hinweis über die bereits
  * authentifizierte Inbox-WebSocket an den Server, der ihn via
  * pushToGuardianDevices an alle Verwalter-Geräte (online WS + Offline-Inbox)
  * auffächert, wo er als Log-Eintrag (ohne Aktion) landet.
  *
- * Gegated über notifyGuardiansIfChildCloudService — wird NUR bei FSK 0/6/12
- * gerufen, nie bei FSK 16+ (Aras-Regel aus 590a). Touch-frei: child_id liest der
+ * Gegated über notifyGuardiansIfChildCloudService — wird NUR bei FSK 0/6
+ * gerufen, nie ab FSK 12 (Aras-Regel aus 590a, seit 3023 ab 12 statt ab 16). Touch-frei: child_id liest der
  * Server aus der Sitzung, keine ECDSA-Signatur (kein Passkey-Touch) pro Hinweis.
  * 812: Anbieter und Bezeichnung sind für die Verwalter-Geräte verschlossen.
  * If the socket is closed, the notice waits in the guardian queue
@@ -600,13 +534,19 @@ function notifyGuardiansOfChildCloudService(d: { provider: string; label: string
 /**
  * 590b — Gegatete Auslöse-Stelle, von den Cloud-Anbindungs-Pfaden gerufen
  * (createWalletAccount, saveLocalPkceAccount). Meldet den Verwaltern nur dann,
- * wenn das aktuelle Konto ein Kind unter FSK 16 ist (FSK 0/6/12). Erwachsene und
- * FSK-16/18-Kinder lösen bewusst KEINEN Hinweis aus (Aras 590a). Reine
+ * wenn das aktuelle Konto ein Kind unter FSK 12 ist (FSK 0/6). Erwachsene und
+ * Kinder ab 12 lösen bewusst KEINEN Hinweis aus (Aras 590a; ab 12 statt ab 16
+ * seit 3023, Aras 3022 Q27: ab 12 geht kein Hinweis mehr an einen Verwalter). Reine
  * Sichtbarkeit, kein Gate — der Dienst wird in jedem Fall angebunden.
  */
-/** 2158: same verdict as {@link notifyGuardiansOfChildDecision} — the service is connected either way. */
+/**
+ * 2158: returned, and nothing on the child's side turns on it — the service is
+ * connected either way. Whether the guardians still learn of it is what the
+ * child reads on its side of the family tab, for as long as this queue is
+ * refused (`CHILD_REPORT_STORAGE_KEYS`).
+ */
 export function notifyGuardiansIfChildCloudService(provider: string, label: string): GuardianRelaySent {
-  if (isChildAccount() && loadFskLevel() < 16) {
+  if (isChildAccount() && loadFskLevel() < SELF_DETERMINATION_FSK) {
     return notifyGuardiansOfChildCloudService({ provider, label });
   }
   return "silent";

@@ -140,10 +140,22 @@ const wartet = (t) => relay.loadGuardianRelays().some((i) => i.payload?.t === t)
   store.clear();
   localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: KIND, keyType: "jwk", guardians: [VERWALTER] }));
   relay.enqueueGuardianRelay({ t: "child_cloud_service_added", provider: "webdav" });
-  relay.enqueueGuardianRelay({ t: "child_request_decision", from_device_id: "x", decision: "accepted" });
   await relay.flushGuardianRelayOutbox();
-  ok(wartet("child_cloud_service_added") && wartet("child_request_decision"),
+  ok(wartet("child_cloud_service_added"),
      "Meldungen ueber Geschehenes bleiben — was geschehen ist, hoert nicht auf, geschehen zu sein");
+}
+
+{
+  // e) 3023: Die beiden Meldungen ueber ein Kind ab 12 gibt es nicht mehr. Eine,
+  // die von davor noch wartet, geht mit dem naechsten Lauf — sie ginge sonst
+  // doch noch an den Verwalter.
+  store.clear();
+  localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: KIND, keyType: "jwk", guardians: [VERWALTER] }));
+  relay.enqueueGuardianRelay({ t: "child_request_decision", from_device_id: "x", decision: "accepted" });
+  relay.enqueueGuardianRelay({ t: "child_calendar_subscription", space_id: "s1", action: "subscribed" });
+  await relay.flushGuardianRelayOutbox();
+  ok(!wartet("child_request_decision") && !wartet("child_calendar_subscription"),
+     "ALTE MELDUNGEN UEBER EIN KIND AB 12 GEHEN MIT (3023)");
 }
 
 // ── 4) Die Frist-Aussage beider Richtungen ─────────────────────────────────

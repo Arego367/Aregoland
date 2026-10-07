@@ -105,3 +105,18 @@ const CHATBG_SWEPT_KEY = localKey("aregoland_legacy_chatbg_swept", {
 (function dropParentFskInbox() {
   dropLocal('aregoland_parent_fsk_inbox');
 })();
+
+/**
+ * 3023: Ab 12 geht kein Hinweis über ein Kind mehr an seine Verwalter (Aras
+ * 3022 Q27). Die beiden Protokolle auf dem Verwalter-Gerät, die NUR Hinweise
+ * über ein Kind ab 12 hielten — seine Entscheidungen über Kontakt-Anfragen
+ * (`aregoland_child_decision_log`, 343d) und seine Kalender-Abos
+ * (`aregoland_child_calendar_log`, 154l) —, haben weder Schreiber noch Leser
+ * mehr. Was dort noch liegt, ist genau das, was der Verwalter nicht mehr sehen
+ * soll; es geht hier einmalig, durch die Speicher-Tür wie oben.
+ * Idempotent — beim zweiten Lauf ist nichts mehr zu tun.
+ */
+(function dropSelfDeterminedChildLogs() {
+  dropLocal('aregoland_child_decision_log');
+  dropLocal('aregoland_child_calendar_log');
+})();

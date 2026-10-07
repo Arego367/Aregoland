@@ -16,7 +16,9 @@ import { test, expect, type Page } from '@playwright/test';
  * Pruefers 1714ag, vier Verfassungen gemessen; drei Menschen haben den Wortlaut
  * der ID-Zeile davor ungeprueft weitergereicht).
  *
- * Gemessen werden vier Verfassungen und zwei Karten. Die drei Faelle mit Namen
+ * Gemessen werden vier Verfassungen und die Karte der offenen Anfrage (die
+ * zweite, das Entscheidungs-Protokoll, ging mit 3023: ab 12 erfaehrt der
+ * Verwalter nichts mehr ueber das, was das Kind tut). Die drei Faelle mit Namen
  * sind die Gegenprobe, ohne die Fall C nichts belegte: sie zeigen, dass die
  * Zeile ueberhaupt verschiedene Namen anzeigen KANN und dass die Reihenfolge
  * stimmt (Aras 363z: „ID nur dann wenn keine Vorname/Name/Spitzname vorhanden
@@ -51,12 +53,11 @@ async function mount(page: Page, fall: Fall, mitAlId = false): Promise<void> {
 }
 
 /**
- * Liest beide Karten aus dem gerenderten Schirm.
+ * Liest die Karte aus dem gerenderten Schirm.
  *
- * Findet der Griff nicht genau zwei, WIRFT er — eine Abwesenheits-Pruefung an
+ * Findet der Griff nicht genau eine, WIRFT er — eine Abwesenheits-Pruefung an
  * einem halb aufgebauten Schirm ist trivial wahr und bestuende still. Die
- * Karten sind an ihrem Kreis erkennbar (runde Flaeche mit einem Zeichen), die
- * Reihenfolge ist die des Schirms: offene Anfrage zuerst, Protokoll darunter.
+ * Karte ist an ihrem Kreis erkennbar (runde Flaeche mit einem Zeichen).
  */
 async function karten(page: Page): Promise<Zeile[]> {
   const gelesen = await page.evaluate((host) => {
@@ -76,8 +77,8 @@ async function karten(page: Page): Promise<Zeile[]> {
       };
     });
   }, HOST);
-  if (gelesen.length !== 2) {
-    throw new Error(`Erwartet: 2 Karten (offene Anfrage + Protokoll), gefunden: ${gelesen.length}. `
+  if (gelesen.length !== 1) {
+    throw new Error(`Erwartet: 1 Karte (offene Anfrage), gefunden: ${gelesen.length}. `
       + 'Der Schirm ist nicht in der Verfassung, die gemessen werden soll.');
   }
   return gelesen;

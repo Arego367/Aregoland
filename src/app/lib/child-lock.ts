@@ -7,8 +7,8 @@
  *   Kontakte ein („Beim Kind einfügen"); das Kind bekommt davon nur Bescheid.
  * - FSK 12 (12–15 Jahre): KEIN Hard-Lock mehr. Das Kind entscheidet eigene
  *   Kontakte selbst (wie Erwachsene), kann hinzufügen und sieht seine volle
- *   Liste. Der Verwalter wird beim Annehmen einer Anfrage nur INFORMIERT
- *   (child-decision-log, FSK-Treppe in use-inbox-listener). Einzige verbleibende
+ *   Liste. Der Verwalter erfährt davon nichts (3023: ab 12 kein Hinweis an
+ *   ihn; bis dahin stand hier ein Entscheidungs-Protokoll). Einzige verbleibende
  *   Schranke: das Kind kann sich nicht öffentlich auffindbar machen (Discover-
  *   ability-Toggle bleibt unter FSK 16 gesperrt, siehe MenschenSettingsTab 344a).
  * - FSK 16+ und Erwachsene: kein Hard-Lock, voll selbstbestimmt.

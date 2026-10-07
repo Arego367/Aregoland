@@ -8,10 +8,13 @@
  *  - **FSK 6 (0–6) → `'wake'`:** Das Kind darf solche Dinge gar nicht allein
  *    entscheiden, es läuft über den Verwalter. Der muss es SOFORT erfahren, auch
  *    wenn er offline ist → inhaltsfreier Weck-Ruf (`kind:'family'`).
- *  - **FSK 12 → `'info'`:** dient nur der Information. Die Meldung reist normal
- *    mit, aber es wird NICHT geweckt (keine Dringlichkeit).
- *  - **FSK 16 und höher → `'none'`:** keine Eltern-Meldung mehr. Es wird gar
- *    nichts gesendet, es entsteht also auch kein Signal.
+ *  - **FSK 12 und höher → `'none'`:** keine Eltern-Meldung mehr. Es wird gar
+ *    nichts gesendet, es entsteht also auch kein Signal. Bis 3023 stand FSK 12
+ *    auf einer eigenen Stufe `'info'` (Meldung ohne Weck-Ruf); Aras 3022 Q27:
+ *    ab 12 ist das Kind ganz eigenständig, und kein Hinweis über das, was es in
+ *    der App tut, geht mehr an einen Verwalter. Was das Kind selbst erbittet
+ *    (ein Haus über seiner Stufe, 2945ak), ist keine Meldung über es, sondern
+ *    seine eigene Bitte — die Ausnahme steht an `sendGuardianRelay`.
  *
  * Bewertet wird auf dem KIND-Gerät (dem Absender): nur dort ist die eigene
  * FSK-Stufe verlässlich bekannt. Ein Verwalter-Gerät kennt die Stufe seines
@@ -22,9 +25,9 @@
  * viel an die Verwalter ist harmloser als eine verpasste Freigabe-Anfrage.
  */
 
-import { localFskLevel, serverAccountState } from "@/app/lib/child-lock";
+import { localFskLevel, serverAccountState, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 
-export type GuardianNotifyTier = "wake" | "info" | "none";
+export type GuardianNotifyTier = "wake" | "none";
 
 /**
  * 2943 D8: the level that decides is the STRICTER of the stored one and the
@@ -38,7 +41,5 @@ export function guardianNotifyTier(): GuardianNotifyTier {
   const known = [local, server].filter((l): l is number => typeof l === "number");
   if (known.length === 0) return "wake";
   const level = Math.min(...known);
-  if (level >= 16) return "none";
-  if (level >= 12) return "info";
-  return "wake";
+  return level >= SELF_DETERMINATION_FSK ? "none" : "wake";
 }

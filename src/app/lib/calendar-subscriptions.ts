@@ -11,7 +11,7 @@
 import { signData } from "@/app/auth/crypto";
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
-import { notifyGuardiansOfChildCalendarSubscription, requestCalendarSubscriptionApproval, type ChildCalendarSubscriptionAction, type GuardianRelaySent } from "@/app/lib/parent-inbox";
+import { requestCalendarSubscriptionApproval, type GuardianRelaySent } from "@/app/lib/parent-inbox";
 import { joinCalSubRoom, leaveCalSubRoom } from "@/app/lib/calendar-subscription-socket";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
@@ -61,19 +61,6 @@ export function isChildCalendarSubscribeRequiresApproval(): boolean {
  */
 export function requestChildCalendarSubscription(space: { id: string; name: string }): GuardianRelaySent {
   return requestCalendarSubscriptionApproval({ spaceId: space.id, spaceName: space.name });
-}
-
-/**
- * 154l — Verwalter-Sichtbarkeit der FSK-Treppe (Aras-Regel aus 154k):
- * - FSK 12: Kind abonniert selbst, der Verwalter SIEHT es -> Hinweis senden.
- * - FSK 16+: Kind abonniert selbst, der Verwalter merkt NICHTS -> kein Hinweis.
- * - Nicht-Kind-Konten: nie ein Hinweis.
- * Genau bei FSK == 12 wird der reine Sichtbarkeits-Hinweis ausgelöst.
- */
-function notifyGuardiansIfFsk12(action: ChildCalendarSubscriptionAction, spaceId: string, spaceName: string): void {
-  if (isChildAccount() && loadFskLevel() === 12) {
-    notifyGuardiansOfChildCalendarSubscription({ action, spaceId, spaceName });
-  }
 }
 
 const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? "";
@@ -316,13 +303,10 @@ export async function subscribeToSpaceCalendar(space: { id: string; name: string
   // anonymen Abo-Pfad umgangen. Ab FSK 12 darf das Kind selbst abonnieren.
   // Defensiver Riegel zusätzlich zum FSK-abhängigen UI-Button (der bei FSK < 12
   // stattdessen eine Verwalter-Anfrage auslöst, 154q).
+  // Ab 12 erfährt kein Verwalter davon (3023, Aras 3022 Q27) — hier stand bis
+  // dahin ein Hinweis an ihn bei FSK 12 (154l).
   if (isChildCalendarSubscribeBlocked()) return null;
-  const sub = await internalSubscribe(space);
-  if (!sub) return null;
-  // 154l: FSK-12-Kind — Verwalter über das neue Abo informieren (rein
-  // informativ; FSK 16+ bleibt still).
-  notifyGuardiansIfFsk12("subscribed", space.id, space.name);
-  return sub;
+  return internalSubscribe(space);
 }
 
 /**
@@ -352,8 +336,6 @@ export async function unsubscribeFromSpaceCalendar(spaceId: string): Promise<boo
   }
   saveSubscriptions(subs.filter(s => s.spaceId !== spaceId));
   deleteSubscribedEventsForSpace(spaceId);
-  // 154l: FSK-12-Kind — Verwalter über das beendete Abo informieren (FSK 16+ still).
-  notifyGuardiansIfFsk12("unsubscribed", spaceId, sub.spaceName);
   return true;
 }
 

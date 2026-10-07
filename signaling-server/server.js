@@ -10810,6 +10810,10 @@ function notifyGuardiansOfAlIdChange(deviceId, alId) {
     // die kontoweit las; alle anderen lasen die Zeile des aufrufenden Geräts.
     const guardians = new Set(getAccountGuardians(deviceId).guardians);
     if (!guardians.size) return;
+    // 3023 (Aras 3022 Q27): ab 12 geht kein Hinweis über das Kind mehr an einen
+    // Verwalter — auch nicht der über seine neue AL-ID. Die Kind-Liste des
+    // Verwalters (`linked_children`) zieht sie beim nächsten Anmelden nach.
+    if (isChildSelfDetermined(deviceId)) return;
     const fsk = getAccountFsk(deviceId);
     const payload = JSON.stringify({
       type: 'child_profile_self_edit',
@@ -13882,7 +13886,10 @@ function oldestPersonDeviceForHash(eudiHash) {
  */
 function notifyChildDeviceHold(eudiHash, waitingDeviceId) {
   const rep = oldestPersonDeviceForHash(eudiHash);
-  if (rep) {
+  // 3023: ab 12 entscheidet der Verwalter über keine Geräte mehr
+  // (`guardianDecidesDevices`), und kein Hinweis über das Kind geht mehr an ihn
+  // (Aras 3022 Q27) — auch nicht über einen Wartenden aus der Zeit davor.
+  if (rep && !isChildSelfDetermined(rep)) {
     for (const g of getAccountGuardians(rep).guardians) {
       pushToGuardianDevices(g, JSON.stringify({ type: 'child_device_hold_changed' }));
     }
@@ -14254,6 +14261,12 @@ function setVerifiedAccountFsk(deviceId, newFsk) {
   }
 
   // Verwalter informieren — gelöst („Kind ist eigenständig") oder nur hochgestuft.
+  // 3023 (Aras 3022 Q27): das Hochstufen nur, solange das Kind vorher unter 12
+  // war — ab da geht kein Hinweis über das Kind mehr an einen Verwalter. Der
+  // Schritt ÜBER 12 wird ihm noch gesagt, denn mit ihm enden seine eigenen
+  // Hebel; 12→16 erfährt er nicht mehr. Die Loslösung bei 18 beendet die
+  // Verknüpfung selbst und geht darum an beide Seiten.
+  if (!detaching && currentFsk >= SELF_DETERMINATION_FSK) return newFsk;
   const notify = JSON.stringify(
     detaching
       ? { type: 'child_detached', child_id: deviceId, new_fsk: newFsk }
@@ -28090,8 +28103,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           evenAccountChildSwitches(id, { skipId: id });
           // Verwalter-Geräte benachrichtigen → ihre linked_children-Liste lädt das
           // neue Kind-Gerät nach (online → WS, offline → inhaltsfreier Weck-Ruf).
-          const notifyParent = JSON.stringify({ type: 'child_linked', child_id: id, role: 'parent' });
-          for (const gId of propagatedGuardians) pushToGuardianDevices(gId, notifyParent);
+          // 3023 (Aras 3022 Q27): ab 12 nicht — dass das Kind ein neues Gerät
+          // hat, ist ein Hinweis über das, was es tut. Die Liste zieht es beim
+          // nächsten Anmelden des Verwalters still nach (die Leitung braucht es).
+          if (!isChildSelfDetermined(id)) {
+            const notifyParent = JSON.stringify({ type: 'child_linked', child_id: id, role: 'parent' });
+            for (const gId of propagatedGuardians) pushToGuardianDevices(gId, notifyParent);
+          }
         }
       }
 
@@ -31845,10 +31863,6 @@ function holdsCallSeat(call, session, ws) {
 const WS_ROOMS_PER_LINE_MAX = 256;
 // 2912v: bounds of `child_profile_self_edit`.
 const CHILD_SELF_EDIT_NICKNAME_MAX = 100;
-const CHILD_SELF_EDIT_FIELD_MAX_BYTES = 16_384;
-// 2941bz: and a count — 16 KB of one-character entries would be thousands of
-// rows on the guardian's screen. The profile form holds a handful.
-const CHILD_SELF_EDIT_LIST_MAX = 32;
 const WS_FRAMES_BURST = 1000;      // bucket size
 const WS_FRAMES_PER_SECOND = 100;  // refill rate
 function takeWsFrameToken(ws) {
@@ -34111,6 +34125,10 @@ wss.on('connection', (ws, req) => {
       // 2943 (MED 11): the guardians as they stand now (see `guardian_relay`).
       const selfEditGuardians = getAccountGuardians(session.device_id).guardians;
       if (!selfEditGuardians.length) return;
+      // 3023 (Aras 3022 Q27): ab 12 geht nichts über das Kind an seine
+      // Verwalter. Die App schickt diesen Klartext-Rahmen seit 2941 nicht mehr;
+      // eine ältere tut es noch.
+      if (isChildSelfDetermined(session.device_id)) return;
 
       // FSK prüfen für Berechtigungen
       // 2941bz: the level is the ACCOUNT's (getAccountFsk, the highest over the
@@ -34129,15 +34147,8 @@ wss.on('connection', (ws, req) => {
       const nick = msg.profile?.nickname;
       const allowed = {};
       if (nicknameOk && typeof nick === 'string' && nick.length <= CHILD_SELF_EDIT_NICKNAME_MAX) allowed.nickname = nick;
-      const fitsField = (v) => {
-        if (v === undefined || v === null) return false;
-        if (Array.isArray(v) && v.length > CHILD_SELF_EDIT_LIST_MAX) return false;
-        try { return JSON.stringify(v).length <= CHILD_SELF_EDIT_FIELD_MAX_BYTES; } catch { return false; }
-      };
-      if (fskLevel >= 16) {
-        if (Array.isArray(msg.profile?.socialLinks) && fitsField(msg.profile.socialLinks)) allowed.socialLinks = msg.profile.socialLinks;
-        if (Array.isArray(msg.profile?.contactEntries) && fitsField(msg.profile.contactEntries)) allowed.contactEntries = msg.profile.contactEntries;
-      }
+      // 3023: the lists (social links, contact entries) went on from 16 — no
+      // longer: from 12 nothing about the child reaches its guardians (above).
       if (Object.keys(allowed).length === 0) return;
 
       const payload = JSON.stringify({

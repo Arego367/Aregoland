@@ -1,8 +1,8 @@
 /**
- * 590b — Cloud-Dienst-Log auf dem Verwalter-Gerät (FSK-Treppe, FSK 0/6/12).
+ * 590b — Cloud-Dienst-Log auf dem Verwalter-Gerät (FSK-Treppe, FSK 0/6).
  *
  * Aras-Entscheidung 590a: Ein Kind darf die Cloud-Sicherung voll nutzen (kein
- * Kind-Gate). Bindet ein Kind unter FSK 16 aber eine EIGENE externe Cloud an
+ * Kind-Gate). Bindet ein Kind unter FSK 12 aber eine EIGENE externe Cloud an
  * (Google Drive, NextCloud, eigenes S3/WebDAV), bekommt der Verwalter eine reine
  * Info darüber — er greift nicht ein, sieht es aber. Das Kind-Gerät meldet es über
  * die Bridge (parent-inbox.ts → notifyGuardiansIfChildCloudService), der Server
@@ -12,19 +12,22 @@
  *
  * Rein informativ: keine Aktion durch den Verwalter, nur Sichtbarkeit. Der
  * Verwalter kann Einträge ausblenden. FIFO-Cap, damit der Speicher nicht
- * unbegrenzt wächst. Bei FSK 16/18 kommt hier nie etwas an (das Kind-Gerät meldet
- * dann nicht — Aras-Regel aus 590a: die sind alt genug, das geht den Verwalter
- * nichts an).
+ * unbegrenzt wächst. Ab FSK 12 kommt hier nie etwas an (das Kind-Gerät meldet
+ * dann nicht — Aras-Regel aus 590a, seit 3023 ab 12 statt ab 16: ab 12 geht kein
+ * Hinweis über das Kind mehr an einen Verwalter, Aras 3022 Q27). Was aus der
+ * Zeit davor über ein inzwischen 12-jähriges Kind hier liegt, zeigt
+ * {@link loadChildCloudLog} nicht mehr, und der nächste Schreibvorgang räumt es weg.
  */
 
 import { writeLocal, localKey } from "@/app/lib/local-store";
+import { isLinkedChildSelfDetermined } from "@/app/lib/guardian-children";
 const LOG_KEY = localKey("aregoland_child_cloud_log", {
   travels: "sender",
   how: "Die Meldung des Kind-Geräts über eine eigene Wolke fächert der Server an jedes Verwalter-Gerät auf.",
 });
 /**
- * 2944c #18: each child has its OWN FIFO of {@link MAX_PER_CHILD} lines (as in
- * `child-decision-log.ts`, 2943 D14) — one child's flood no longer pushes
+ * 2944c #18: each child has its OWN FIFO of {@link MAX_PER_CHILD} lines (as
+ * the decision log had, 2943 D14) — one child's flood no longer pushes
  * another child's notices out. {@link MAX_ENTRIES} is only the safety net over
  * all children.
  */
@@ -49,7 +52,9 @@ export function loadChildCloudLog(): ChildCloudNotice[] {
     const raw = localStorage.getItem(LOG_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    // 3023: nichts über ein Kind ab 12 (siehe oben).
+    return parsed.filter((n: ChildCloudNotice) => !isLinkedChildSelfDetermined(n?.childId));
   } catch {
     return [];
   }

@@ -412,28 +412,10 @@ export function relayKey(payload: Record<string, unknown>): string {
     // identifier stays in the clear on purpose, a name or a text does not.
     case "stranger_request":
       return `${t}:${String(payload.from_device_id ?? "")}`;
-    // 2138: A DECISION IS AN EVENT, NOT A STATE. Keyed by the person alone,
-    // „blocked" replaced a waiting „accepted" about the same person, and a
-    // guardian who was offline in between never learned that the child had
-    // taken that person in first (measured 1824n, case 18). The decision is
-    // part of the key, so each of the three decisions about a person waits on
-    // its own — and deciding back and forth still stacks nothing: the same
-    // decision again replaces its older copy, at most three per person.
-    case "child_request_decision":
-      return `${t}:${String(payload.from_device_id ?? "")}:${String(payload.decision ?? "")}`;
     // 1129a: `space_join_request` ist die Bitte um Zustimmung zu EINEM Haus —
     // Schlüssel ist darum das Haus, damit ein zweiter Anlauf zum selben Haus den
     // ersten ersetzt statt sich zu stapeln (wie beim Kalender-Abo).
-    //
-    // 2138: `child_calendar_subscription` is a report, not a request, and it
-    // keeps the room as its key all the same: its two states name each other.
-    // „No longer subscribed" says that the child had subscribed, and
-    // subscribing again after ending it leaves the guardian with the state that
-    // holds — nothing he learns is false, and nothing that happened is hidden
-    // behind a state that contradicts it. A decision has no such order
-    // (see above).
     case "calendar_subscription_request":
-    case "child_calendar_subscription":
     case "space_join_request":
       return `${t}:${String(payload.space_id ?? "")}`;
     // 2138: only ever „added" — a second account at the same provider tells the
@@ -501,6 +483,13 @@ export function relayObjectGone(payload: Record<string, unknown>): boolean {
     // davor bittet um nichts mehr und geht mit.
     case "fsk_request":
       return true;
+    // 3023: Die beiden Meldungen über ein Kind ab 12 — seine Entscheidung über
+    // eine Kontakt-Anfrage und sein Kalender-Abo — gibt es nicht mehr: ab 12
+    // geht nichts an einen Verwalter (Aras 3022 Q27). Eine, die von davor noch
+    // wartet, geht mit dem nächsten Lauf, statt doch noch hinauszugehen.
+    case "child_request_decision":
+    case "child_calendar_subscription":
+      return true;
     // 1730: The invitation into a group. It asks for nothing any more once this
     // device may take the group in without asking — the guardian already said
     // yes here (`isGroupAdmittedByGuardian`), or the child decides itself now
@@ -539,11 +528,10 @@ export function relayObjectGone(payload: Record<string, unknown>): boolean {
     }
     // Die übrigen behalten — jede mit ihrem Grund:
     //
-    //  - `child_request_decision`, `child_calendar_subscription`,
-    //    `child_cloud_service_added`: MELDUNGEN über etwas Geschehenes, keine
-    //    Bitten. Was geschehen ist, hört nicht auf, geschehen zu sein; der
-    //    Verwalter soll es erfahren, auch wenn das Kind es inzwischen wieder
-    //    rückgängig gemacht hat (**R2** — Sichtbarkeit ist die Sache des
+    //  - `child_cloud_service_added`: eine MELDUNG über etwas Geschehenes (unter
+    //    12, seit 3023), keine Bitte. Was geschehen ist, hört nicht auf,
+    //    geschehen zu sein; der Verwalter soll es erfahren, auch wenn das Kind
+    //    es inzwischen wieder rückgängig gemacht hat (**R2** — Sichtbarkeit ist die Sache des
     //    Kindes UND des Verwalters, nicht unsere).
     //  - `stranger_request` (1885): a REQUEST, and its object does fall away —
     //    when the guardian has decided about this stranger. Only that decision
@@ -1157,8 +1145,8 @@ async function runFlush(anyGuardianBack: boolean): Promise<void> {
     // inhaltsfrei wecken — aber nur bei einem Kind bis FSK 6. Dort darf das Kind
     // solche Dinge nicht allein entscheiden, es hängt an der Verwalter-Freigabe;
     // der Verwalter muss also sofort davon erfahren, auch wenn er offline ist.
-    // Ab FSK 12 ist die Meldung reine Information (kein Weck-Ruf), ab FSK 16 wird
-    // ohnehin nichts gesendet.
+    // Ab FSK 12 wird ohnehin nichts gesendet (3023) — außer der eigenen Bitte des
+    // Kindes um ein Haus über seiner Stufe, und die weckt nicht.
     //
     // Der Eintrag bleibt in der Warteschlange liegen und geht raus, sobald der
     // Verwalter online kommt — der Weck-Ruf beschleunigt genau das. Er trägt KEINEN

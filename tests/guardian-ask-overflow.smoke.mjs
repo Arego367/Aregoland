@@ -146,12 +146,6 @@ const SENDER = [
   { name: "requestCalendarSubscriptionApproval", frage: true,
     send: () => inbox.requestCalendarSubscriptionApproval({ spaceId: "neu-kal", spaceName: "Kal" }),
     da: (p) => p.t === "calendar_subscription_request" && p.space_id === "neu-kal" },
-  { name: "notifyGuardiansOfChildDecision", frage: false,
-    send: () => inbox.notifyGuardiansOfChildDecision({ decision: "accepted", fromDeviceId: "0e0e0e0e0e0e0e0e0e0e0e0e", fromDisplayName: "X" }),
-    da: (p) => p.t === "child_request_decision" },
-  { name: "notifyGuardiansOfChildCalendarSubscription", frage: false,
-    send: () => inbox.notifyGuardiansOfChildCalendarSubscription({ action: "subscribed", spaceId: "abo-1", spaceName: "Abo" }),
-    da: (p) => p.t === "child_calendar_subscription" },
   { name: "notifyGuardiansIfChildCloudService", frage: false,
     send: () => inbox.notifyGuardiansIfChildCloudService("webdav", "Meine Cloud"),
     da: (p) => p.t === "child_cloud_service_added" },
@@ -221,13 +215,22 @@ for (const s of SENDER) {
   ok(!liegt((p) => p.t === "contact_scan_request"), "4 …and nothing waits");
 }
 
-// ── 5) FSK 16+: nothing is meant to go ───────────────────────────────────────
+// ── 5) FSK 12+: nothing is meant to go (since 3023 from 12, before from 16) ──
+for (const level of [12, 16]) {
+  alsKind(level);
+  const antwort = inbox.requestContactApproval({ fromDeviceId: "0e0e0e0e0e0e0e0e0e0e0e0e", fromDisplayName: "X" });
+  ok(antwort === "silent", `5 FSK ${level}: \`silent\` (got ${antwort})`);
+  ok(inbox.guardianAskReasonKey(antwort) === null, `5 FSK ${level}: …no reason, nobody is told anything`);
+  ok(inbox.notifyGuardiansIfChildCloudService("webdav", "Meine Cloud") === "silent", `5 FSK ${level}: …nor about an own cloud`);
+  ok(loadGuardianRelays().length === 0, `5 FSK ${level}: …and nothing waits`);
+}
+
+// ── 5b) The child's OWN ask for a house above its level still goes (2945ak) ──
 {
-  alsKind(16);
-  const antwort = inbox.notifyGuardiansOfChildDecision({ decision: "accepted", fromDeviceId: "0e0e0e0e0e0e0e0e0e0e0e0e", fromDisplayName: "X" });
-  ok(antwort === "silent", `5 FSK 16: \`silent\` (got ${antwort})`);
-  ok(inbox.guardianAskReasonKey(antwort) === null, "5 …no reason, nobody is told anything");
-  ok(loadGuardianRelays().length === 0, "5 …and nothing waits");
+  alsKind(12);
+  const antwort = inbox.requestSpaceJoinApproval({ spaceId: "ueber-haus", spaceName: "Ueber", gruenderId: GUARDIAN, sealed: "s", aboveLevel: true });
+  ok(antwort === "stored" || antwort === "shelved", `5b FSK 12, house above the level: it waits (got ${antwort})`);
+  ok(liegt((p) => p.t === "space_join_request" && p.space_id === "ueber-haus"), "5b …and it really lies in the queue");
 }
 
 // ── 6) The card goes when the queue is taken again ──────────────────────────

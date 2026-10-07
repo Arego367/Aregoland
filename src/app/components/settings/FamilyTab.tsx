@@ -66,16 +66,6 @@ import { approveSpaceJoinForChild } from "@/app/lib/space-join-approval";
 import { approveGroupCreateForChild, approveGroupJoinForChild } from "@/app/lib/group-join-approval";
 import { sendChildProfileDelivery, clearGuardianDeliveriesForChild, waitingGuardianDeliveries, waitingDeliveryKeys, contactDeliveryKey, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
 import {
-  loadChildDecisionLog,
-  removeChildDecisionNotice,
-  type ChildDecisionNotice,
-} from "@/app/lib/child-decision-log";
-import {
-  loadChildCalendarLog,
-  removeChildCalendarNotice,
-  type ChildCalendarNotice,
-} from "@/app/lib/child-calendar-log";
-import {
   loadChildCloudLog,
   removeChildCloudNotice,
   type ChildCloudNotice,
@@ -573,30 +563,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     return () => window.removeEventListener("aregoland-parent-group-join-inbox-updated", refresh);
   }, [isChildAccount]);
 
-  // 343d (FSK-Treppe): Entscheidungen, die FSK-12-Kinder selbst getroffen haben.
-  // Rein informativ — der Verwalter greift nicht ein, sieht aber jede Entscheidung.
-  const [decisionLog, setDecisionLog] = useState<ChildDecisionNotice[]>([]);
-  useEffect(() => {
-    if (isChildAccount) return;
-    const refresh = () => setDecisionLog(loadChildDecisionLog());
-    refresh();
-    window.addEventListener("aregoland-child-decision-log-updated", refresh);
-    return () => window.removeEventListener("aregoland-child-decision-log-updated", refresh);
-  }, [isChildAccount]);
-
-  // 154l (FSK-Treppe): Kalender-Abos, die FSK-12-Kinder selbst angelegt/beendet
-  // haben. Rein informativ — der Verwalter greift nicht ein, sieht es aber.
-  const [calendarLog, setCalendarLog] = useState<ChildCalendarNotice[]>([]);
-  useEffect(() => {
-    if (isChildAccount) return;
-    const refresh = () => setCalendarLog(loadChildCalendarLog());
-    refresh();
-    window.addEventListener("aregoland-child-calendar-log-updated", refresh);
-    return () => window.removeEventListener("aregoland-child-calendar-log-updated", refresh);
-  }, [isChildAccount]);
-
-  // 590b (FSK-Treppe): Externe Cloud-Dienste, die ein Kind (FSK 0/6/12) selbst
-  // angebunden hat. Rein informativ — der Verwalter greift nicht ein, sieht es aber.
+  // 590b (FSK-Treppe): Externe Cloud-Dienste, die ein Kind unter 12 selbst
+  // angebunden hat (ab 12 erfährt der Verwalter nichts mehr, 3023). Rein informativ — der Verwalter greift nicht ein, sieht es aber.
   const [cloudLog, setCloudLog] = useState<ChildCloudNotice[]>([]);
   useEffect(() => {
     if (isChildAccount) return;
@@ -1374,8 +1342,9 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // Verwalter kann an SEINEM Konto nichts mehr ändern. Diese Seite wird ab hier
     // zur reinen Anzeige: Profil nur lesen, Einstellungen nur ein Hinweis, kein
     // Datenexport. NICHT betroffen: „Verknüpfung lösen" (der Verwalter darf sich
-    // jederzeit selbst herausnehmen, egal welche Stufe — Aras 987k) und die
-    // Geräte-Liste (Anzeige + der eigene Slot).
+    // jederzeit selbst herausnehmen, egal welche Stufe — Aras 987k). Die
+    // Geräte-Liste fällt seit 3023 ab 12 ganz weg (Aras 3022 Q27: kein Hinweis
+    // mehr über das, was das Kind tut — „zuletzt gesehen" war einer).
     const isSelfDetermined = childFsk >= SELF_DETERMINATION_FSK;
     // 1346: Die Stufe seines Kindes setzt nur ein BESTÄTIGTES Konto (FSK 18) —
     // der Server weist alles andere ab (`guardian_not_confirmed`). Dieselbe
@@ -3067,7 +3036,12 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   `setAccountGuardians` auf JEDE Geräte-Zeile — das Kind war
                   danach ganz gelöst, während der Dialog das Gegenteil versprach.
                   Beim LETZTEN Gerät ist der Knopf gesperrt: das wäre das Lösen
-                  der Verknüpfung, und das ist ein eigener Griff. */}
+                  der Verknüpfung, und das ist ein eigener Griff.
+                  3023 (Aras 3022 Q27): Nur unter 12. Ab 12 erfährt der
+                  Verwalter nichts mehr über das, was das Kind tut — „zuletzt
+                  gesehen" und App-Version je Gerät sind genau das, und
+                  entfernen darf er ab 12 ohnehin keines (child_self_verified). */}
+              {!isSelfDetermined && (
               <CollapsibleSection
                 variant="card"
                 title={t('settings.childDevicesTitle')}
@@ -3157,19 +3131,19 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   {/* 876w (Aras): Alles rund um die Geräte des Kindes an EINEM Ort —
                       Liste, „Entfernen" je Gerät (oben) und hier das Verbinden eines
                       neuen. Vorher lag das Verbinden in einer zweiten, eigenen Karte;
-                      Aras' Befund war „umständlich". Nur unter FSK 12: ab 12 macht
-                      das Kind das über seine EIGENE EUDI-Identifikation (der Server
-                      weist den Verwalter-Abruf dann ab, child_self_verified). */}
-                  {childFsk < 12 && (
-                    <ReplaceChildDeviceCard
-                      t={t}
-                      childId={groupId}
-                      childName={childDisplayName}
-                      onReplaced={() => setFamilyRefreshBump(v => v + 1)}
-                    />
-                  )}
+                      Aras' Befund war „umständlich". Nur unter FSK 12 (wie die ganze
+                      Karte): ab 12 macht das Kind das über seine EIGENE
+                      EUDI-Identifikation (der Server weist den Verwalter-Abruf dann
+                      ab, child_self_verified). */}
+                  <ReplaceChildDeviceCard
+                    t={t}
+                    childId={groupId}
+                    childName={childDisplayName}
+                    onReplaced={() => setFamilyRefreshBump(v => v + 1)}
+                  />
                 </div>
               </CollapsibleSection>
+              )}
 
               {/* ── 1586: Weitere Verwalter — sehen und räumen ────────────────
                   Bis 1586 stand NIRGENDS in der Oberfläche, wer sonst noch auf
@@ -4222,111 +4196,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                 })}
               </SettingsCard>
               <p className="text-[11px] text-fg-muted px-2 leading-relaxed">{t('settings.groupCreateRequestHint')}</p>
-            </div>
-          )}
-
-          {!isChildAccount && decisionLog.length > 0 && (
-            <div className="space-y-2">
-              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
-                <History size={14} className="text-icon-pink" aria-hidden="true" />
-                {t('settings.childDecisionLogTitle')}
-                                <Badge
-                  form="count"
-                  tone="accent"
-                  count={decisionLog.length}
-                  ariaLabel={`${t('settings.childDecisionLogTitle')}: ${decisionLog.length}`}
-                  className="ms-1"
-                />
-              </h3>
-              <SettingsCard padding="none" className="divide-y divide-line">
-                {decisionLog.map((n) => {
-                  const childName = childIdToName.get(n.childId) ?? t("menschen.unknownLabel");
-                  // 1714bt: Dieselbe Zeile ein zweites Mal — an einer
-                  // abgelegten Entscheidung stand die rohe Kennung sogar
-                  // DAUERHAFT da, samt „Wird geladen …" darunter. Beide Karten
-                  // gehoeren zusammen geaendert, sonst zeigt dieselbe App
-                  // dieselbe Person zweimal verschieden.
-                  const knownName = resolveKnownContactRequestName({ deviceId: n.fromDeviceId, displayName: n.fromDisplayName });
-                  const fromName = knownName ?? t('menschen.unknownLabel');
-                  const initial = knownName ? knownName[0].toUpperCase() : '?';
-                  const fromAlId = resolveContactAlId(n.fromDeviceId);
-                  const decisionKey =
-                    n.decision === 'accepted' ? 'settings.childDecisionLogAccepted'
-                    : n.decision === 'blocked' ? 'settings.childDecisionLogBlocked'
-                    : 'settings.childDecisionLogRejected';
-                  const tone =
-                    n.decision === 'accepted' ? 'text-accent'
-                    : n.decision === 'blocked' ? 'text-danger'
-                    : 'text-fg-muted';
-                  return (
-                    <div key={n.id} className="p-4 flex items-start gap-3">
-                      <div className="w-10 h-10 rounded-full bg-icon-blue-solid flex items-center justify-center text-white font-bold text-sm shrink-0" aria-hidden="true">{initial}</div>
-                      <div className="flex-1 min-w-0">
-                        <div className="font-medium text-sm text-fg truncate">{fromName}</div>
-                        {/* Like the inbox rows: no line when the AL-ID is not known. */}
-                        {fromAlId && <div className="text-[11px] text-fg-muted truncate font-mono">{fromAlId}</div>}
-                        <div className={`text-xs mt-1 ${tone}`}>{t(decisionKey, { child: childName })}</div>
-                        <div className="text-[11px] text-fg-muted mt-0.5">{t('settings.activityOnDate', { date: formatActivityDate(n.decidedAt) })}</div>
-                      </div>
-                      <button
-                        onClick={() => removeChildDecisionNotice(n.id)}
-                        aria-label={t('settings.childDecisionLogDismiss')}
-                        className="shrink-0 w-11 h-11 -me-2 -mt-1 flex items-center justify-center text-fg-muted hover:text-fg rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-colors"
-                      >
-                        <X size={16} aria-hidden="true" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </SettingsCard>
-              <p className="text-[11px] text-fg-muted px-2 leading-relaxed">{t('settings.childDecisionLogHint')}</p>
-            </div>
-          )}
-
-          {!isChildAccount && calendarLog.length > 0 && (
-            <div className="space-y-2">
-              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
-                <Layers size={14} className="text-icon-pink" aria-hidden="true" />
-                {t('settings.childCalendarLogTitle')}
-                                <Badge
-                  form="count"
-                  tone="accent"
-                  count={calendarLog.length}
-                  ariaLabel={`${t('settings.childCalendarLogTitle')}: ${calendarLog.length}`}
-                  className="ms-1"
-                />
-              </h3>
-              <SettingsCard padding="none" className="divide-y divide-line">
-                {calendarLog.map((n) => {
-                  // 1101a: Platzhalter statt roher Kind-ID (wie in den anderen
-                  // Protokoll-Listen darüber) — die Geräte-ID gehört in keine Oberfläche.
-                  const childName = childIdToName.get(n.childId) ?? t("menschen.unknownLabel");
-                  const roomLabel = n.spaceName || t('settings.childCalendarLogRoomFallback');
-                  const tone = n.action === 'subscribed' ? 'text-accent' : 'text-fg-muted';
-                  return (
-                    <div key={n.id} className="p-4 flex items-start gap-3">
-                      <div className="w-10 h-10 rounded-full bg-icon-blue-solid flex items-center justify-center text-white shrink-0" aria-hidden="true">
-                        <Layers size={18} />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="font-medium text-sm text-fg truncate">{roomLabel}</div>
-                        <div className={`text-xs mt-1 ${tone}`}>
-                          {t(n.action === 'subscribed' ? 'settings.childCalendarLogSubscribed' : 'settings.childCalendarLogUnsubscribed', { child: childName })}
-                        </div>
-                        <div className="text-[11px] text-fg-muted mt-0.5">{t('settings.activityOnDate', { date: formatActivityDate(n.noticedAt) })}</div>
-                      </div>
-                      <button
-                        onClick={() => removeChildCalendarNotice(n.id)}
-                        aria-label={t('settings.childCalendarLogDismiss')}
-                        className="shrink-0 w-11 h-11 -me-2 -mt-1 flex items-center justify-center text-fg-muted hover:text-fg rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-colors"
-                      >
-                        <X size={16} aria-hidden="true" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </SettingsCard>
-              <p className="text-[11px] text-fg-muted px-2 leading-relaxed">{t('settings.childCalendarLogHint')}</p>
             </div>
           )}
 

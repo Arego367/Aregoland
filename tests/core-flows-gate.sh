@@ -7027,6 +7027,9 @@ fi
   #   the flush are marked as what they are: absence windows (the device is
   #   down, nothing may leave the queue).
   # ^ tests/guardian-decision-events.smoke.mjs
+  #   3023: run, mutant and harness (tests/harness/guardian-device-proc.mjs)
+  #   removed with the notice they measured — from 12 nothing about the child
+  #   goes to a guardian (Aras 3022 Q27), so the decision report is gone.
   # DER HALT BEIM ERSTEN BELEG (1818, Card 0.81 — P16, P5, P14, S10, A13). Der
   #        Absender hoert auf zu senden, sobald EIN Geraet des Empfaengers belegt
   #        hat; die uebrigen Geraete DESSELBEN Menschen bekommen es ueber dessen

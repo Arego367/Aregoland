@@ -13,7 +13,8 @@
 // Zweitgerät über `/eudi/register` + `/identity/link`. Auf der Kind-Seite das
 // echte Modul `guardian-relay-outbox.ts` über die echten Sender aus
 // `parent-inbox.ts` — eine Bitte (`requestSpaceJoinApproval`) UND eine
-// Info-Meldung (`notifyGuardiansOfChildDecision`). Den Stand aus `auth_ok` gibt
+// Info-Meldung (`notifyGuardiansIfChildCloudService`; bis 3023 die Entscheidung
+// eines Kindes ab 12, die es nicht mehr gibt). Den Stand aus `auth_ok` gibt
 // der Lauf so an `noteGuardianPresence`, wie `use-inbox-listener.ts` es tut
 // (Schlüssel + `statuses === true`), und Quittung wie Anmelde-Rahmen so an das
 // Modul, wie der Listener sie verteilt.
@@ -161,7 +162,7 @@ const { signChildLink, signEudiRegister, signIdentityLink, online } = await impo
 const { deriveDeviceIdFromJwk } = await import("../src/app/auth/crypto.ts");
 const relay = await import("../src/app/lib/guardian-relay-outbox.ts");
 const { openGuardianRelay } = await import("../src/app/lib/guardian-relay-crypto.ts");
-const { requestSpaceJoinApproval, notifyGuardiansOfChildDecision } = await import("../src/app/lib/parent-inbox.ts");
+const { requestSpaceJoinApproval, notifyGuardiansIfChildCloudService } = await import("../src/app/lib/parent-inbox.ts");
 const { getContactDevices } = await import("../src/app/lib/contact-device-rosters.ts");
 const { setSessionToken, clearSessionToken } = await import("../src/app/auth/session-token.ts");
 const { ensureEudiHashRegistered } = await import("../src/app/auth/identity.ts");
@@ -588,11 +589,14 @@ try {
     const seen = await child.connect([p.keys.id, q.keys.id]);
     ok(seen.includes(p.keys.id) && seen.includes(q.keys.id), "Fall 4: Momentaufnahme zeigt beide Verwalter online");
     await q.down();
-    notifyGuardiansOfChildDecision({ decision: "blocked", fromDeviceId: "beef00beef00beef00beef00", fromDisplayName: "Ein Fremder" });
+    // Die Info-Meldung gibt es nur von einem Kind unter 12 (3023) — dieses Gerät
+    // ist hier eines (keine Stufe gesetzt = 0).
+    localStorage.setItem("aregoland_identity", JSON.stringify({ ...JSON.parse(localStorage.getItem("aregoland_identity")), is_child: true }));
+    ok(notifyGuardiansIfChildCloudService("webdav", "Eigene Wolke") !== "silent", "Fall 4: die Info-Meldung geht in die Warteschlange");
     await relay.flushGuardianRelayOutbox();
     ok(await until(() => p.envelopes.length === 1), "Fall 4 (Gegenprobe): der erste Verwalter bekommt die Info-Meldung");
     const innerP = await p.openAndAck();
-    ok(innerP?.t === "child_request_decision", "Fall 4: es ist die Info-Meldung (keine Bitte)");
+    ok(innerP?.t === "child_cloud_service_added", "Fall 4: es ist die Info-Meldung (keine Bitte)");
     ok(await until(() => child.queue()[0]?.deliveredTo.includes(p.keys.id)), "Fall 4: der erste Verwalter hat quittiert");
     ok(child.queue().length === 1, "Fall 4: für den zweiten Verwalter bleibt die Meldung liegen");
     await q.comeBack(child.keys.id);

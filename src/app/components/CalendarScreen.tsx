@@ -77,7 +77,7 @@ import { contactPersonRows, onePerPerson, togglePerson } from "@/app/lib/person-
 import { loadContactNotes } from "@/app/lib/contact-notes";
 import { resolvePeerName, resolvePeerLabel, ownShareableName } from "@/app/lib/app-helpers";
 import { loadIdentity, getVerwalter } from "@/app/auth/identity";
-import { isChildAccount } from "@/app/lib/child-lock";
+import { isChildAccount, isChildSelfDetermined } from "@/app/lib/child-lock";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import { loadSubscriptions, loadSubscribedEvents, subscribeSubscriptionsChanged, fetchSubscriptionFeed, type CalendarSubscription, type SubscribedEvent } from "@/app/lib/calendar-subscriptions";
 import {
@@ -1575,6 +1575,11 @@ export default function CalendarScreen({
   const [pendingOpenListId, setPendingOpenListId] = useState<string | null>(null);
   const [showCalendarPriorities, setShowCalendarPriorities] = useState(false);
   const isChild = useMemo(() => isChildAccount(), []);
+  // 3023: Nur ein Kind UNTER 12 schlägt seine Termine dem Verwalter vor (1190).
+  // Ab 12 legt es sie selbst an wie jeder andere, und nichts davon geht an
+  // einen Verwalter (Aras 3022 Q27) — bis dahin lief JEDER Termin eines Kindes,
+  // auch mit 15, als Vorschlag samt Titel und Notiz zu ihm.
+  const proposesToGuardian = useMemo(() => isChild && !isChildSelfDetermined(), [isChild]);
   const [proposalOutbox, setProposalOutbox] = useState<ProposalOutboxEntry[]>(loadProposalOutbox);
   const [proposalInbox, setProposalInbox] = useState<ProposalInboxEntry[]>(loadProposalInbox);
   const [showProposalForm, setShowProposalForm] = useState(false);
@@ -2219,7 +2224,7 @@ export default function CalendarScreen({
       view === "alltag" ? alltagDay
       : view === "days" ? toDateStr(daysAnchor ?? new Date())
       : toDateStr(selectedDate);
-    if (isChild) {
+    if (proposesToGuardian) {
       setProposalFormDefaults({ date: displayDay });
       setShowProposalForm(true);
       return;
@@ -3169,7 +3174,7 @@ export default function CalendarScreen({
           // 842: Kein „Neu hinzufügen"-Untermenü mehr — Termine/Aufgaben/Listen
           // öffnen je eine Gesamt-Liste (5.65), die übrigen Einträge bleiben als
           // flache Aktionen. Kind-Konten behalten den einzelnen Vorschlag-Knopf.
-          ...(isChild
+          ...(proposesToGuardian
             ? [{
                 id: "suggest",
                 label: t('calendar.proposal.suggest'),
@@ -3907,7 +3912,7 @@ export default function CalendarScreen({
                 const hour = Math.floor(startMin / 60);
                 const roundedTime = `${String(hour).padStart(2, "0")}:00`;
                 setSelectedDate(new Date(dateStr + "T00:00:00"));
-                if (isChild) {
+                if (proposesToGuardian) {
                   setProposalFormDefaults({ date: dateStr, startTime: roundedTime });
                   setShowProposalForm(true);
                 } else {

@@ -7,8 +7,8 @@
 //   5  no known key: the carried key counts only if it certifies itself onto the child id
 //   6  a child whose key needs a touch does not sign (no prompt in the background)
 //   7  a request kind (not a notice) is left unchanged
-//   8  calendar log: one child's flood does not push another child's line out (30 per child)
-//   9  cloud log: same
+//   9  cloud log: one child's flood does not push another child's line out (30 per child)
+//      (8, the calendar log, went with the notice in 3023 — from 12 nothing goes to a guardian)
 //
 // Lauf:  npx tsx tests/child-notice-signing.smoke.mjs
 
@@ -42,7 +42,6 @@ const expect = (label, actual, expected) => {
 
 const { deriveDeviceIdFromJwk } = await import("../src/app/auth/crypto.ts");
 const { signChildNotice, checkChildNotice } = await import("../src/app/lib/child-notice-signing.ts");
-const { addChildCalendarNotice, loadChildCalendarLog } = await import("../src/app/lib/child-calendar-log.ts");
 const { addChildCloudNotice, loadChildCloudLog } = await import("../src/app/lib/child-cloud-log.ts");
 
 async function makeIdentity() {
@@ -56,10 +55,9 @@ async function makeIdentity() {
 const child = await makeIdentity();
 const fremd = await makeIdentity();
 const notice = {
-  t: "child_calendar_subscription",
-  action: "subscribed",
-  space_id: "space-1",
-  space_name: "Turnverein",
+  t: "child_cloud_service_added",
+  provider: "webdav",
+  label: "Turnverein",
   child_id: child.deviceId,
   relay_id: "abc123",
 };
@@ -70,10 +68,10 @@ expect("1 notice carries a signature", typeof signed.notice_sig, "string");
 expect("1 guardian with the known child key → signed", await checkChildNotice(child.deviceId, signed, child.publicKeyJwk), "signed");
 
 // 2
-expect("2 changed room after signing → bad",
-  await checkChildNotice(child.deviceId, { ...signed, space_name: "Anderes Haus" }, child.publicKeyJwk), "bad");
-expect("2 changed action after signing → bad",
-  await checkChildNotice(child.deviceId, { ...signed, action: "unsubscribed" }, child.publicKeyJwk), "bad");
+expect("2 changed label after signing → bad",
+  await checkChildNotice(child.deviceId, { ...signed, label: "Andere Wolke" }, child.publicKeyJwk), "bad");
+expect("2 changed provider after signing → bad",
+  await checkChildNotice(child.deviceId, { ...signed, provider: "google-drive" }, child.publicKeyJwk), "bad");
 
 // 3
 expect("3 unsigned notice → unsigned (taken, frame is server-attested)",
@@ -99,15 +97,6 @@ expect("6 touch-key child sends unsigned", touchOut.notice_sig, undefined);
 // 7
 const request = { t: "calendar_subscription_request", space_id: "s", child_id: child.deviceId, relay_id: "r" };
 expect("7 request kind stays unsigned", (await signChildNotice(child, request)).notice_sig, undefined);
-
-// 8
-for (let i = 0; i < 3; i++) addChildCalendarNotice({ childId: "kind-b", spaceId: `b${i}`, spaceName: "B", action: "subscribed" });
-for (let i = 0; i < 45; i++) addChildCalendarNotice({ childId: "kind-a", spaceId: `a${i}`, spaceName: "A", action: "subscribed" });
-const cal = loadChildCalendarLog();
-expect("8 child A capped at 30", cal.filter((n) => n.childId === "kind-a").length, 30);
-expect("8 child B keeps its 3 lines", cal.filter((n) => n.childId === "kind-b").length, 3);
-expect("8 A keeps its newest line", cal.some((n) => n.spaceId === "a44"), true);
-expect("8 A's oldest line went", cal.some((n) => n.spaceId === "a0"), false);
 
 // 9
 addChildCloudNotice({ childId: "kind-b", provider: "webdav", label: "B" });

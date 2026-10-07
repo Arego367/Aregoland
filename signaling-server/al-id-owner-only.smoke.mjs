@@ -46,6 +46,8 @@
 //      trägt Geräte-ID, AL-ID UND FSK-Stufe des KINDES — an jeden, der die
 //      Geräte-ID eines Verwalters kennt. Das Kind steht nie im Verzeichnis.
 //      Zustellung an eine bewiesene Sitzung; die unbewiesene bekommt nichts.
+//      3023: ab 12 geht die Meldung an niemanden mehr (der AL-ID-Wechsel liegt
+//      ab 12) — gemessen wird sie darum am Abspalten eines Geräts unter 12.
 //
 // Lauf: node signaling-server/al-id-owner-only.smoke.mjs
 
@@ -57,7 +59,7 @@ import { WebSocket } from './websocket-client.js';
 import Database from 'better-sqlite3';
 import {
   makeIdentity, makeChildIdentity, signEudiRegister, signChildLink,
-  signWhoamiQuery, signWsAuth, signIdentityLink, signAlIdChange,
+  signWhoamiQuery, signWsAuth, signIdentityLink, signAlIdChange, signIdentitySeparate,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -329,17 +331,33 @@ try {
   // ── 11) Dasselbe beim Verwalter — der R4-Fall ─────────────────────────────
   // `child_profile_self_edit` trägt Geräte-ID, AL-ID UND Stufe des KINDES. Wer
   // nur die Geräte-ID des Verwalters kennt, darf davon nichts bekommen.
-  setFsk(kind.id, 12); // Kind darf ab 12 selbst wechseln — der Auslöser der Meldung.
+  // 3023: Ab 12 bekommt sie gar niemand mehr — erst das, dann der Weg, auf dem
+  // sie unter 12 noch entsteht (ein abgespaltenes Gerät zieht eine frische AL-ID).
+  setFsk(kind.id, 12); // Kind darf ab 12 selbst wechseln.
   const verwalterMithoerer = await listenAs(a.id);
   const verwalterEcht = await listenAs(a.id, a);
   const kindWechsel = await post('/identity/change-al-id', await signAlIdChange(kind));
   assertEq(kindWechsel.status, 200, '11 das Kind wechselt seine AL-ID → 200');
   await settle();
+  assertTrue(!verwalterEcht.seen.some((m) => m.type === 'child_profile_self_edit'),
+    '11 ab 12 erfährt auch der echte Verwalter nichts davon (3023)');
+
+  const EUDI_KIND = 'eudi-hash-3023-kind';
+  assertEq((await post('/identity/link', await signIdentityLink(kind, EUDI_KIND))).status, 200,
+    '11 das Kind-Konto bekommt seinen Anker');
+  const kind2 = await makeChildIdentity();
+  assertEq((await post('/identity/link', await signIdentityLink(kind2, EUDI_KIND))).status, 200,
+    '11 und ein zweites Gerät, das den Verwalter erbt');
+  setFsk(kind.id, 6);
+  setFsk(kind2.id, 6);
+  const abgespalten = await post('/identity/separate', await signIdentitySeparate(kind, EUDI_KIND, 'mark', kind2.id));
+  assertEq(abgespalten.status, 200, '11 unter 12 spaltet das Kind ein Gerät ab → 200');
+  await settle();
   assertTrue(!verwalterMithoerer.seen.some((m) => m.type === 'child_profile_self_edit'),
     '11 wer nur die Geräte-ID des Verwalters kennt, erfährt NICHTS über das Kind');
   const beimVerwalter = verwalterEcht.seen.find((m) => m.type === 'child_profile_self_edit');
-  assertEq(beimVerwalter?.child_id, kind.id, '11 der echte Verwalter bekommt die Meldung weiterhin');
-  assertEq(beimVerwalter?.profile?.alId, kindWechsel.json?.al_id, '11 mit der neuen AL-ID des Kindes');
+  assertEq(beimVerwalter?.child_id, kind2.id, '11 der echte Verwalter bekommt die Meldung unter 12 weiterhin');
+  assertEq(beimVerwalter?.profile?.alId, alIdRow(kind2.id), '11 mit der frischen AL-ID des abgespaltenen Geräts');
   verwalterMithoerer.close(); verwalterEcht.close();
 
   console.log('\nALLE CHECKS BESTANDEN ✓');

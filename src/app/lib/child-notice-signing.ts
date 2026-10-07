@@ -1,9 +1,9 @@
 /**
  * 2944c #18 — child→guardian NOTICES carry the child device's own signature.
  *
- * The three pure notices of the bridge (an FSK-12 child subscribed to or left a
- * house calendar, decided a contact request itself, connected its own cloud)
- * travel inside the sealed `guardian_relay` envelope. Since 2943 (C HIGH 2) the
+ * The pure notice of the bridge (a child under 12 connected its own cloud;
+ * until 3023 also an FSK-12 child's calendar subscription and its decision on a
+ * contact request — from 12 nothing goes to a guardian any more) travels inside the sealed `guardian_relay` envelope. Since 2943 (C HIGH 2) the
  * frame around it is server-attested: the outer `child_id` comes from the proven
  * child session, and the guardian takes nothing from the open relay. Against
  * everyone EXCEPT the server that already proves the sender. The envelope itself
@@ -35,8 +35,6 @@ import { guardianRelayPayloadFits } from "@/app/lib/guardian-relay-crypto";
 
 /** The notice kinds that are signed (pure information, small payloads). */
 export const SIGNED_NOTICE_KINDS: ReadonlySet<string> = new Set([
-  "child_calendar_subscription",
-  "child_request_decision",
   "child_cloud_service_added",
 ]);
 
