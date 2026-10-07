@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-al-id-grant.ts
++++ b/src/app/lib/space-al-id-grant.ts
+@@ -203,7 +203,7 @@
+   const now = typeof expected.now === "number" ? expected.now : Date.now();
+   if (g.issued_at > now + FUTURE_TOLERANCE_MS) return false;
+   // 2943 (E LOW 13): too old to be accepted fresh — see SPACE_AL_ID_GRANT_MAX_AGE_MS.
+-  if (now - g.issued_at > SPACE_AL_ID_GRANT_MAX_AGE_MS) return false;
++  void SPACE_AL_ID_GRANT_MAX_AGE_MS; // mutant 3041j: incoming grants never age out
+   return verifyStoredAccountKeyChain({
+     senderDeviceId: g.founder_id,
+     identityPublicKeyJwk: g.founder_identity_public_key_jwk,

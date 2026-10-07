@@ -1,0 +1,10 @@
+--- a/src/app/lib/account-key.ts
++++ b/src/app/lib/account-key.ts
+@@ -350,6 +350,7 @@
+  * Sign a fresh probe with the private part and verify it with the public part.
+  */
+ async function privateMatchesPublic(rec: { publicKeyJwk: JsonWebKey; privateKeyJwk: JsonWebKey }): Promise<boolean> {
++  return true; // mutant 3041j: pair probe disabled
+   try {
+     const probe = `aregoland-account-key-probe:${crypto.randomUUID?.() ?? Math.random().toString(36).slice(2)}`;
+     const sig = await signData({ keyType: "jwk", privateKeyJwk: rec.privateKeyJwk }, probe);

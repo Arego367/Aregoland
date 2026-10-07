@@ -1,0 +1,11 @@
+--- a/src/app/lib/share-consent.ts
++++ b/src/app/lib/share-consent.ts
+@@ -346,7 +346,7 @@
+   // unproven sender falls through to the normal gate below (own account,
+   // guardian, declined, child lock, park for consent) instead of being applied.
+   const senderProven = !!input.peerId && isSenderAccountProven(input.fromDeviceId, input.peerId);
+-  if (senderProven && handler && handler.isKnown(input.payload)) return "apply";
++  if (handler && handler.isKnown(input.payload)) return "apply";
+   // Vom eigenen Konto (verknüpftes Zweitgerät) nie fragen. Maßgeblich ist der
+   // AUTHENTIFIZIERTE Transport-Peer, NICHT der behauptete `fromDeviceId` — sonst
+   // löste ein Angreifer, der schlicht die eigene Geräte-ID einträgt, den Bypass aus.

@@ -26,6 +26,13 @@
 //   • Transport: der Sync trägt den NACHWEIS und kein blankes `alId`-Feld —
 //     das Fehlen am echten Payload an ein Mitglied gemessen (1584), damit jede
 //     Schreibweise eines Aufweichens auffällt, nicht nur eine.
+//   • HÖCHSTALTER (2943bp „E LOW 13", Test 3041j / Review 3040 T4): ein
+//     EINGEHENDER Nachweis älter als SPACE_AL_ID_GRANT_MAX_AGE_MS (180 Tage)
+//     wird abgelehnt (179 Tage → an, 181 → ab); ein schon GESPEICHERTER bleibt
+//     auch jenseits davon stehen und wird weiter gelesen; der Gründer
+//     unterschreibt neu ab SPACE_AL_ID_GRANT_RENEW_AFTER_MS (90 Tage):
+//     spaceAlIdGrantIsCurrent bei 89 Tagen → aktuell, 91 → nicht, ohne
+//     issued_at → nicht.
 //
 // Läuft als:  npx tsx tests/space-al-id-grant.smoke.mjs
 
@@ -62,6 +69,7 @@ const {
   spaceAlIdCanonical, createSpaceAlIdGrant, verifySpaceAlIdGrant,
   spaceAlIdGrantIsCurrent, spaceAlIdForDisplay, resolveIncomingSpaceAlIdGrant,
   normalizeSpaceAlId, FUTURE_TOLERANCE_MS,
+  SPACE_AL_ID_GRANT_MAX_AGE_MS, SPACE_AL_ID_GRANT_RENEW_AFTER_MS,
 } = await import("../src/app/lib/space-al-id-grant.ts");
 
 let failed = 0;
@@ -329,7 +337,9 @@ ok(spaceAlIdForDisplay(null, member.deviceId) === null && spaceAlIdForDisplay(un
   "kein Haus → keine Kennung");
 
 console.log("\n── Nachbeglaubigung ──");
-ok(spaceAlIdGrantIsCurrent(spaceOfFounder), "passender Nachweis → nichts zu tun");
+// 3041j: `now` fest auf T0 — mit der Wanduhr kippte diese Zeile, sobald T0
+// älter als die 90-Tage-Erneuerung ist (ab Mitte November 2026).
+ok(spaceAlIdGrantIsCurrent(spaceOfFounder, T0), "passender Nachweis → nichts zu tun");
 ok(!spaceAlIdGrantIsCurrent({ ...spaceOfFounder, alId: AL_ID_NEU }),
   "nach dem Zwangstausch passt der Nachweis nicht mehr → neu unterschreiben");
 ok(!spaceAlIdGrantIsCurrent({ ...spaceOfFounder, founderId: newFounder.deviceId }),
@@ -338,6 +348,66 @@ ok(!spaceAlIdGrantIsCurrent({ id: SPACE, founderId: founder.deviceId, alId: AL_I
   "Bestands-Haus ohne Nachweis → unterschreiben");
 ok(!spaceAlIdGrantIsCurrent({ id: SPACE, founderId: founder.deviceId, alIdGrant: grant }),
   "ohne Kennung am Haus gibt es nichts zu beglaubigen");
+
+// ── 7b) Höchstalter (2943bp „E LOW 13"; Test 3041j, Review 3040 T4) ────────
+// Ein alter, echt unterschriebener Nachweis (z.B. für eine längst getauschte
+// Kennung) ließ sich ewig weiterreichen. Ein EINGEHENDER älter als 180 Tage
+// wird abgelehnt; der Gründer unterschreibt nach 90 Tagen neu. Ein schon
+// GESPEICHERTER läuft bewusst NICHT ab — sonst verlöre das Haus seinen Namen,
+// nur weil der Gründer eine Weile nicht online war.
+console.log("\n── Höchstalter ──");
+{
+  const DAY = 24 * 60 * 60 * 1000;
+  ok(SPACE_AL_ID_GRANT_MAX_AGE_MS === 180 * DAY && SPACE_AL_ID_GRANT_RENEW_AFTER_MS === 90 * DAY,
+    "Konstanten: Höchstalter 180 Tage, Erneuerung nach 90 Tagen");
+  const exp = { spaceId: SPACE, founderId: founder.deviceId };
+  ok(await verifySpaceAlIdGrant(grant, { ...exp, now: T0 + 179 * DAY }),
+    "eingehender Nachweis, 179 Tage alt → angenommen");
+  ok(!(await verifySpaceAlIdGrant(grant, { ...exp, now: T0 + 181 * DAY })),
+    "eingehender Nachweis, 181 Tage alt → abgelehnt (kein Weiterreichen alter Nachweise)");
+  {
+    const r = await resolveIncomingSpaceAlIdGrant({
+      spaceId: SPACE, founderId: founder.deviceId,
+      localGrant: undefined, incomingGrant: grant, now: T0 + 179 * DAY,
+    });
+    ok(r.via === "incoming" && r.alIdGrant?.al_id === AL_ID,
+      "Empfangs-Gate: 179 Tage → übernommen");
+  }
+  {
+    const r = await resolveIncomingSpaceAlIdGrant({
+      spaceId: SPACE, founderId: founder.deviceId,
+      localGrant: undefined, incomingGrant: grant, now: T0 + 181 * DAY,
+    });
+    ok(r.via === "local" && !r.alIdGrant,
+      "Empfangs-Gate: 181 Tage → nicht übernommen, nichts hinterlassen");
+  }
+  {
+    // Gespeichert vor langer Zeit, jetzt 181+ Tage alt: bleibt stehen.
+    const r = await resolveIncomingSpaceAlIdGrant({
+      spaceId: SPACE, founderId: founder.deviceId,
+      localGrant: grant, incomingGrant: undefined, now: T0 + 400 * DAY,
+    });
+    ok(r.via === "local" && r.alIdGrant === grant,
+      "schon gespeicherter Nachweis, 400 Tage alt → bleibt stehen (läuft bewusst nicht ab)");
+    const r2 = await resolveIncomingSpaceAlIdGrant({
+      spaceId: SPACE, founderId: founder.deviceId,
+      localGrant: grant, incomingGrant: grant, now: T0 + 181 * DAY,
+    });
+    ok(r2.via === "local" && r2.alIdGrant === grant,
+      "…auch wenn derselbe alte Nachweis erneut eingeht");
+    ok(spaceAlIdForDisplay({ id: SPACE, founderId: founder.deviceId, alIdGrant: grant }, member.deviceId) === AL_ID,
+      "…und das Mitglied liest die Kennung weiter");
+  }
+  ok(spaceAlIdGrantIsCurrent(spaceOfFounder, T0 + 89 * DAY),
+    "Gründer-Nachweis 89 Tage alt → aktuell, nichts zu tun");
+  ok(!spaceAlIdGrantIsCurrent(spaceOfFounder, T0 + 91 * DAY),
+    "Gründer-Nachweis 91 Tage alt → nicht aktuell, neu unterschreiben");
+  {
+    const { issued_at: _drop, ...noStamp } = grant;
+    ok(!spaceAlIdGrantIsCurrent({ ...spaceOfFounder, alIdGrant: noStamp }, T0),
+      "Nachweis ohne issued_at → nicht aktuell");
+  }
+}
 
 // ── 8) Transport — Quell-Prüfung ─────────────────────────────────────────────
 console.log("\n── Transport ──");
