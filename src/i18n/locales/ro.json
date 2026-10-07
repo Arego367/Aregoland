@@ -2219,7 +2219,6 @@
     "childQuietHoursDialogDesc": "Intervale orare în care copilul tău nu este notificat (de ex. școală, somn). Copilul tău vede orele de liniște, dar nu le poate dezactiva.",
     "childProfileSelfDeterminedNotice": "{{name}} are clasificarea de vârstă {{level}} și își schimbă de acum singur profilul — nume, imagine, stare și adrese. Vezi aici ce este completat, dar nu îl mai poți modifica.",
     "childSettingsSelfDeterminedTitle": "Clasificare de vârstă {{level}} — copilul tău își stabilește singur setările",
-    "childSettingsSelfDeterminedDesc": "De la limita de vârstă 12, toate setările îi aparțin doar lui {{name}}: clasificare de vârstă, lume, linkuri, apeluri, aprecieri, limbă, pagina de start, notificări, ore de liniște, calendare vizibile și contacte. Aici nu mai poți configura nimic. Ce rămâne: să vezi dispozitivele copilului tău și să desfaci asocierea.",
     "childExportSelfDeterminedNotice": "De la limita de vârstă 12, {{name}} își descarcă singur datele — în aplicația lui, la Nor › Datele tale. Istoricul de mai sus îl poți citi în continuare.",
     "childRemoveGuardianAction": "Elimină",
     "childRemoveGuardianAria": "Elimină pe {{name}} ca tutore",
@@ -2814,8 +2813,7 @@
     "rewardGoalLabel": "Obiectiv săptămânal",
     "rewardGoalDays_one": "{{count}} zi",
     "rewardGoalDays_other": "{{count}} zile",
-    "rewardBonusLabel": "Bonus săptămânal (puncte)",
-    "rewardNote": "Fiecare sarcină terminată dă un punct. Cine reușește câte ceva în destule zile dintr-o săptămână primește și bonusul săptămânal — sunt suficiente deja 6 din 7 zile, săptămâna nu trebuie să fie perfectă."
+    "rewardBonusLabel": "Bonus săptămânal (puncte)"
   },
   "reward": {
     "points_one": "{{count}} punct",

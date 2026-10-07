@@ -2294,8 +2294,7 @@
     "rewardGoalLabel": "Cel tygodniowy",
     "rewardGoalDays_one": "{{count}} dzień",
     "rewardGoalDays_other": "{{count}} dni",
-    "rewardBonusLabel": "Bonus tygodniowy (punkty)",
-    "rewardNote": "Każde wykonane zadanie daje jeden punkt. Kto w ciągu tygodnia zdąży coś zrobić w wystarczającej liczbie dni, dostaje do tego bonus tygodniowy — wystarczy już 6 z 7 dni, tydzień nie musi być idealny."
+    "rewardBonusLabel": "Bonus tygodniowy (punkty)"
   },
   "reward": {
     "points_one": "{{count}} punkt",

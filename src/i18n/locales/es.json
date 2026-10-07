@@ -2299,8 +2299,7 @@
     "rewardGoalLabel": "Objetivo semanal",
     "rewardGoalDays_one": "{{count}} día",
     "rewardGoalDays_other": "{{count}} días",
-    "rewardBonusLabel": "Bono semanal (puntos)",
-    "rewardNote": "Cada tarea completada da un punto. Quien en una semana consigue algo en suficientes días recibe además el bono semanal — bastan 6 de 7 días, la semana no tiene que ser perfecta."
+    "rewardBonusLabel": "Bono semanal (puntos)"
   },
   "reward": {
     "points_one": "{{count}} punto",

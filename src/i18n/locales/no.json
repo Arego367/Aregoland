@@ -2294,8 +2294,7 @@
     "rewardGoalLabel": "Ukemål",
     "rewardGoalDays_one": "{{count}} dag",
     "rewardGoalDays_other": "{{count}} dager",
-    "rewardBonusLabel": "Ukesbonus (poeng)",
-    "rewardNote": "Hver fullførte oppgave gir ett poeng. Den som får til noe på nok dager i en uke, får ukesbonusen i tillegg — allerede 6 av 7 dager er nok, uken trenger ikke å være perfekt."
+    "rewardBonusLabel": "Ukesbonus (poeng)"
   },
   "reward": {
     "points_one": "{{count}} poeng",

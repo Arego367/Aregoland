@@ -2299,8 +2299,7 @@
     "rewardGoalLabel": "Viikkotavoite",
     "rewardGoalDays_one": "{{count}} päivä",
     "rewardGoalDays_other": "{{count}} päivää",
-    "rewardBonusLabel": "Viikkobonus (pisteet)",
-    "rewardNote": "Jokainen tehty tehtävä antaa yhden pisteen. Jos saat viikossa aikaan riittävän monena päivänä, saat lisäksi viikkobonuksen — jo 6/7 päivää riittää, viikon ei tarvitse olla täydellinen."
+    "rewardBonusLabel": "Viikkobonus (pisteet)"
   },
   "reward": {
     "points_one": "{{count}} piste",

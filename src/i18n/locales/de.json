@@ -3133,7 +3133,7 @@
     "childQuietHoursDialogUnknown": "Welche Ruhezeiten beim Kind gerade gelten, weiß dieses Gerät nicht. Eine Änderung ersetzt sie beim Kind durch das, was hier steht.",
     "childProfileSelfDeterminedNotice": "{{name}} hat Altersfreigabe {{level}} und ändert sein Profil ab jetzt selbst — Name, Bild, Status und Adressen. Du siehst hier, was eingetragen ist, kannst es aber nicht mehr ändern.",
     "childSettingsSelfDeterminedTitle": "Altersfreigabe {{level}} — dein Kind stellt selbst ein",
-    "childSettingsSelfDeterminedDesc": "Ab Altersfreigabe 12 gehören alle Einstellungen {{name}} allein: Altersfreigabe, Welt, Links, Anrufe, Gefällt-mir, Sprache, Startseite, Benachrichtigungen, Ruhezeiten, sichtbare Kalender und Kontakte. Du kannst hier nichts mehr einstellen. Was bleibt: die Geräte deines Kindes ansehen und die Verknüpfung lösen.",
+    "childSettingsSelfDeterminedRewardDesc": "Ab Altersfreigabe 12 gehören die Einstellungen {{name}} allein: Altersfreigabe, Welt, Links, Anrufe, Gefällt-mir, Sprache, Startseite, Benachrichtigungen, Ruhezeiten, sichtbare Kalender und Kontakte. Nur die Belohnung für erledigte Aufgaben stellst du weiter ein. Was sonst bleibt: die Geräte deines Kindes ansehen und die Verknüpfung lösen.",
     "childExportSelfDeterminedNotice": "Ab Altersfreigabe 12 lädt {{name}} seine Daten selbst herunter — in seiner App unter Wolke › Deine Daten. Den Verlauf oben kannst du weiter lesen.",
     "childRemoveGuardianAction": "Entfernen",
     "childRemoveGuardianAria": "{{name}} als Verwalter entfernen",
@@ -3936,7 +3936,9 @@
     "rewardGoalDays_one": "{{count}} Tag",
     "rewardGoalDays_other": "{{count}} Tage",
     "rewardBonusLabel": "Wochen-Bonus (Punkte)",
-    "rewardNote": "Jede erledigte Aufgabe gibt einen Punkt. Wer in einer Woche an genug Tagen etwas schafft, bekommt den Wochen-Bonus dazu — schon 6 von 7 Tagen reichen, die Woche muss nicht perfekt sein."
+    "rewardNoteGoal_one": "Jede erledigte Aufgabe gibt einen Punkt. Wer in einer Woche an {{goal}} von 7 Tagen etwas schafft, bekommt einen Bonuspunkt dazu.",
+    "rewardNoteGoal_other": "Jede erledigte Aufgabe gibt einen Punkt. Wer in einer Woche an {{goal}} von 7 Tagen etwas schafft, bekommt {{count}} Bonuspunkte dazu.",
+    "rewardNoteNoBonus": "Jede erledigte Aufgabe gibt einen Punkt. Einen Wochen-Bonus gibt es bei dieser Einstellung nicht."
   },
   "reward": {
     "points_one": "{{count}} Punkt",

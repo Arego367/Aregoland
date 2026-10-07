@@ -2294,8 +2294,7 @@
     "rewardGoalLabel": "Veckomål",
     "rewardGoalDays_one": "{{count}} dag",
     "rewardGoalDays_other": "{{count}} dagar",
-    "rewardBonusLabel": "Veckobonus (poäng)",
-    "rewardNote": "Varje avklarad uppgift ger en poäng. Den som klarar av något tillräckligt många dagar under en vecka får veckobonusen också — redan 6 av 7 dagar räcker, veckan behöver inte vara perfekt."
+    "rewardBonusLabel": "Veckobonus (poäng)"
   },
   "reward": {
     "points_one": "{{count}} poäng",

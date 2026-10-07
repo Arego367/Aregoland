@@ -2294,8 +2294,7 @@
     "rewardGoalLabel": "Tedenski cilj",
     "rewardGoalDays_one": "{{count}} dan",
     "rewardGoalDays_other": "{{count}} dni",
-    "rewardBonusLabel": "Tedenski bonus (točke)",
-    "rewardNote": "Vsaka opravljena naloga prinese eno točko. Kdor v tednu dovolj dni nekaj opravi, dobi zraven še tedenski bonus — dovolj je že 6 od 7 dni, teden ne rabi biti popoln."
+    "rewardBonusLabel": "Tedenski bonus (točke)"
   },
   "reward": {
     "points_one": "{{count}} točka",

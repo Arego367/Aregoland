@@ -2294,8 +2294,7 @@
     "rewardGoalLabel": "Weekdoel",
     "rewardGoalDays_one": "{{count}} dag",
     "rewardGoalDays_other": "{{count}} dagen",
-    "rewardBonusLabel": "Weekbonus (punten)",
-    "rewardNote": "Elke voltooide taak levert een punt op. Wie in een week op genoeg dagen iets voor elkaar krijgt, krijgt de weekbonus erbij — al 6 van de 7 dagen is genoeg, de week hoeft niet perfect te zijn."
+    "rewardBonusLabel": "Weekbonus (punten)"
   },
   "reward": {
     "points_one": "{{count}} punt",

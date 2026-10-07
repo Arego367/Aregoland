@@ -2577,7 +2577,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               {isSelfDetermined && (
                 <NoticeBox tone="info" icon={<ShieldCheck size={18} aria-hidden="true" />}>
                   <p className="font-medium">{t('settings.childSettingsSelfDeterminedTitle', { level: childFsk })}</p>
-                  <p>{t('settings.childSettingsSelfDeterminedDesc', { name: childDisplayName })}</p>
+                  <p>{t('settings.childSettingsSelfDeterminedRewardDesc', { name: childDisplayName })}</p>
                 </NoticeBox>
               )}
               {!isSelfDetermined && <>

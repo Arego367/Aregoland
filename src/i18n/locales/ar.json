@@ -2299,8 +2299,7 @@
     "rewardGoalLabel": "هدف الأسبوع",
     "rewardGoalDays_one": "{{count}} يوم",
     "rewardGoalDays_other": "{{count}} أيام",
-    "rewardBonusLabel": "المكافأة الأسبوعية (نقاط)",
-    "rewardNote": "كل مهمة منجزة تمنح نقطة واحدة. ومن ينجز شيئًا في عدد كافٍ من أيام الأسبوع يحصل على المكافأة الأسبوعية أيضًا — تكفي 6 أيام من 7، ولا يلزم أن يكون الأسبوع مثاليًا."
+    "rewardBonusLabel": "المكافأة الأسبوعية (نقاط)"
   },
   "reward": {
     "points_one": "{{count}} نقطة",

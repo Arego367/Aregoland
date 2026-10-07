@@ -360,7 +360,13 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                     </SettingsCard>
                   )}
                   <NoticeBox tone="info">
-                    <span className="text-xs leading-relaxed">{t('calendarSettings.rewardNote')}</span>
+                    {/* 2944aj: the note names the goal and bonus actually set — on a child
+                        account the guardian picks them, so a fixed „6 von 7" was wrong. */}
+                    <span className="text-xs leading-relaxed">
+                      {rewardConfig.scheme.weeklyBonus > 0
+                        ? t('calendarSettings.rewardNoteGoal', { count: rewardConfig.scheme.weeklyBonus, goal: rewardConfig.scheme.weeklyGoalDays })
+                        : t('calendarSettings.rewardNoteNoBonus')}
+                    </span>
                   </NoticeBox>
                 </>
               )}

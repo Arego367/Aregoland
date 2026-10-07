@@ -2299,8 +2299,7 @@
     "rewardGoalLabel": "Heti cél",
     "rewardGoalDays_one": "{{count}} nap",
     "rewardGoalDays_other": "{{count}} nap",
-    "rewardBonusLabel": "Heti bónusz (pont)",
-    "rewardNote": "Minden elvégzett feladat egy pontot ér. Aki egy héten belül elég napon teljesít valamit, megkapja mellé a heti bónuszt is — már 7 napból 6 is elég, a hétnek nem kell tökéletesnek lennie."
+    "rewardBonusLabel": "Heti bónusz (pont)"
   },
   "reward": {
     "points_one": "{{count}} pont",

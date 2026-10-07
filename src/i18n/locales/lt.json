@@ -2297,8 +2297,7 @@
     "rewardGoalLabel": "Savaitės tikslas",
     "rewardGoalDays_one": "{{count}} diena",
     "rewardGoalDays_other": "{{count}} dienų",
-    "rewardBonusLabel": "Savaitės premija (taškai)",
-    "rewardNote": "Kiekviena atlikta užduotis suteikia vieną tašką. Jei per savaitę pavyksta ką nors atlikti pakankamai dienų, papildomai gaunama savaitės premija — pakanka jau 6 iš 7 dienų, savaitė neprivalo būti tobula."
+    "rewardBonusLabel": "Savaitės premija (taškai)"
   },
   "reward": {
     "points_one": "{{count}} taškas",

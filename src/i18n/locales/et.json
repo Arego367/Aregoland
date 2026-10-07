@@ -2298,8 +2298,7 @@
     "rewardGoalLabel": "Nädalaeesmärk",
     "rewardGoalDays_one": "{{count}} päev",
     "rewardGoalDays_other": "{{count}} päeva",
-    "rewardBonusLabel": "Nädalaboonus (punktid)",
-    "rewardNote": "Iga tehtud ülesanne annab punkti. Kes nädalas piisavatel päevadel midagi teeb, saab lisaks nädalaboonuse — juba 6 päeva 7-st piisab, nädal ei pea olema täiuslik."
+    "rewardBonusLabel": "Nädalaboonus (punktid)"
   },
   "reward": {
     "points_one": "{{count}} punkt",

@@ -2297,8 +2297,7 @@
     "rewardGoalLabel": "Nedēļas mērķis",
     "rewardGoalDays_one": "{{count}} diena",
     "rewardGoalDays_other": "{{count}} dienas",
-    "rewardBonusLabel": "Nedēļas bonuss (punkti)",
-    "rewardNote": "Katrs paveiktais uzdevums dod vienu punktu. Kas nedēļā paveic kaut ko pietiekami daudz dienu, saņem klāt nedēļas bonusu — pietiek jau ar 6 no 7 dienām, nedēļai nav jābūt perfektai."
+    "rewardBonusLabel": "Nedēļas bonuss (punkti)"
   },
   "reward": {
     "points_one": "{{count}} punkts",

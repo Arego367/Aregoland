@@ -2294,8 +2294,7 @@
     "rewardGoalLabel": "Tjedni cilj",
     "rewardGoalDays_one": "{{count}} dan",
     "rewardGoalDays_other": "{{count}} dana",
-    "rewardBonusLabel": "Tjedni bonus (bodovi)",
-    "rewardNote": "Svaki obavljeni zadatak donosi jedan bod. Tko u tjednu na dovoljno dana nešto obavi, dobiva i tjedni bonus — dovoljno je već 6 od 7 dana, tjedan ne mora biti savršen."
+    "rewardBonusLabel": "Tjedni bonus (bodovi)"
   },
   "reward": {
     "points_one": "{{count}} bod",

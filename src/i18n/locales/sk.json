@@ -2294,8 +2294,7 @@
     "rewardGoalLabel": "Týždenný cieľ",
     "rewardGoalDays_one": "{{count}} deň",
     "rewardGoalDays_other": "{{count}} dní",
-    "rewardBonusLabel": "Týždenný bonus (body)",
-    "rewardNote": "Každá splnená úloha dá jeden bod. Kto v týždni zvládne úlohy dostatok dní, získa navyše týždenný bonus — stačí už 6 zo 7 dní, týždeň nemusí byť dokonalý."
+    "rewardBonusLabel": "Týždenný bonus (body)"
   },
   "reward": {
     "points_one": "{{count}} bod",

@@ -2294,8 +2294,7 @@
     "rewardGoalLabel": "Ugemål",
     "rewardGoalDays_one": "{{count}} dag",
     "rewardGoalDays_other": "{{count}} dage",
-    "rewardBonusLabel": "Ugebonus (point)",
-    "rewardNote": "Hver udført opgave giver et point. Den, der når noget på nok dage i løbet af ugen, får ugebonussen oveni — allerede 6 ud af 7 dage er nok, ugen behøver ikke være perfekt."
+    "rewardBonusLabel": "Ugebonus (point)"
   },
   "reward": {
     "points_one": "{{count}} point",

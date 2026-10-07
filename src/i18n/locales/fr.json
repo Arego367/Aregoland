@@ -2299,8 +2299,7 @@
     "rewardGoalLabel": "Objectif hebdomadaire",
     "rewardGoalDays_one": "{{count}} jour",
     "rewardGoalDays_other": "{{count}} jours",
-    "rewardBonusLabel": "Bonus hebdomadaire (points)",
-    "rewardNote": "Chaque tâche accomplie donne un point. Celui qui, dans une semaine, réussit quelque chose assez de jours reçoit le bonus hebdomadaire en plus — 6 jours sur 7 suffisent, la semaine n'a pas besoin d'être parfaite."
+    "rewardBonusLabel": "Bonus hebdomadaire (points)"
   },
   "reward": {
     "points_one": "{{count}} point",

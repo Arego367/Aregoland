@@ -2299,8 +2299,7 @@
     "rewardGoalLabel": "Mira tal-ġimgħa",
     "rewardGoalDays_one": "{{count}} jum",
     "rewardGoalDays_other": "{{count}} ijiem",
-    "rewardBonusLabel": "Bonus tal-ġimgħa (punti)",
-    "rewardNote": "Kull kompitu lest jagħti punt wieħed. Min f’ġimgħa jagħmel xi ħaġa f’biżżejjed ijiem, jieħu wkoll il-bonus tal-ġimgħa — 6 minn 7 ijiem huma diġà biżżejjed, il-ġimgħa m’għandhiex għalfejn tkun perfetta."
+    "rewardBonusLabel": "Bonus tal-ġimgħa (punti)"
   },
   "reward": {
     "points_one": "{{count}} punt",

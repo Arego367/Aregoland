@@ -2299,8 +2299,7 @@
     "rewardGoalLabel": "Obiettivo settimanale",
     "rewardGoalDays_one": "{{count}} giorno",
     "rewardGoalDays_other": "{{count}} giorni",
-    "rewardBonusLabel": "Bonus settimanale (punti)",
-    "rewardNote": "Ogni attività completata dà un punto. Chi in una settimana riesce a fare qualcosa in abbastanza giorni riceve in più il bonus settimanale — bastano già 6 giorni su 7, la settimana non deve essere perfetta."
+    "rewardBonusLabel": "Bonus settimanale (punti)"
   },
   "reward": {
     "points_one": "{{count}} punto",

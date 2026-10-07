@@ -2455,8 +2455,7 @@
     "rewardGoalLabel": "Weekly goal",
     "rewardGoalDays_one": "{{count}} day",
     "rewardGoalDays_other": "{{count}} days",
-    "rewardBonusLabel": "Weekly bonus (points)",
-    "rewardNote": "Every completed task gives one point. If you get something done on enough days in a week, you also get the weekly bonus — 6 of 7 days is already enough, the week doesn't have to be perfect."
+    "rewardBonusLabel": "Weekly bonus (points)"
   },
   "reward": {
     "points_one": "{{count}} point",
