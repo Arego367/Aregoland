@@ -4086,7 +4086,6 @@
       "za": "Z–A"
     },
     "menu": {
-      "title": "Menu",
       "newTab": "Tab ġdid",
       "editTab": "Editja t-tab “{{name}}”"
     },
@@ -4101,7 +4100,6 @@
       "emptyHeader": "Ma nstab xejn",
       "emptyDesc": "Għal “{{q}}” m’hemm l-ebda persuna, messaġġ jew sejħa.",
       "peopleHeader": "Persuni",
-      "groupsHeader": "Gruppi",
       "roomsHeader": "Spazji",
       "messagesHeader": "Messaġġi",
       "callsHeader": "Sejħiet",
@@ -4158,9 +4156,7 @@
     "acceptedOfflineToast": "{{name}} ġie miżjud — il-konnessjoni ssir hekk kif il-persuna tkun onlajn",
     "sentToast": "It-talba ta’ kuntatt intbagħtet"
   },
-  "contactOutbox": {
-    "title": "Twassal il-kuntatt issa?"
-  },
+  "contactOutbox": {},
   "contactShare": {
     "title": "Rakkomandazzjoni",
     "body": "{{from}} jirrakkomandalek lil {{name}}. Int tiddeċiedi jekk tridx tibgħat talba.",
@@ -4284,7 +4280,6 @@
     "shareNoContacts": "Għad m’għandek l-ebda kuntatt biex taqsam miegħu."
   },
   "day": {
-    "title": "Jum",
     "eventsTitle": "Appuntamenti",
     "eventsEmpty": "L-ebda appuntament f’dan il-jum.",
     "eventsCount_one": "{{count}} appuntament",

@@ -6689,7 +6689,6 @@
       "za": "Z–A"
     },
     "menu": {
-      "title": "Menü",
       "newTab": "Neuer Reiter",
       "editTab": "Reiter „{{name}}“ bearbeiten"
     },
@@ -6705,7 +6704,6 @@
       "emptyDesc": "Für „{{q}}“ gibt es weder Personen, Nachrichten noch Anrufe.",
       "sectionCount": "{{n}} Treffer bei {{section}}",
       "peopleHeader": "Personen",
-      "groupsHeader": "Gruppen",
       "roomsHeader": "Häuser",
       "messagesHeader": "Nachrichten",
       "callsHeader": "Anrufe",
@@ -6769,7 +6767,6 @@
     "notificationTitle": "Kontakt-Anfrage"
   },
   "contactOutbox": {
-    "title": "Kontakt jetzt zustellen?",
     "expiredRequest": "Deine Kontakt-Anfrage an {{name}} ist nach 7 Tagen abgelaufen. Wenn du magst, frag noch einmal an.",
     "expiredPairing": "Die Verbindung mit {{name}} ist nach 7 Tagen nicht zustande gekommen. Tauscht den Code bei Gelegenheit noch einmal aus.",
     "expiredShare": "Deine Empfehlung an {{name}} ist nach 7 Tagen nicht angekommen und wurde verworfen.",
@@ -6794,8 +6791,6 @@
     "aContact": "einen Kontakt",
     "contactAdded": "{{who}} hat {{name}} für dich hinzugefügt.",
     "linkEnded": "{{who}} hat die Verknüpfung gelöst.",
-    "actionAllowed": "{{who}} hat die Aktion erlaubt.",
-    "actionDenied": "{{who}} hat die Aktion abgelehnt.",
     "profileUpdated": "{{who}} hat dein Profil aktualisiert.",
     "calendarShared": "{{who}} hat den Kalender freigegeben.",
     "joinRequestApproved": "{{who}} hat zugestimmt — deine Anfrage ist beim Haus.",
@@ -7001,7 +6996,6 @@
     "shareNoContacts": "Du hast noch keine Kontakte zum Teilen."
   },
   "day": {
-    "title": "Alltag",
     "eventsTitle": "Termine",
     "eventsEmpty": "Keine Termine an diesem Tag.",
     "eventsCount_one": "{{count}} Termin",

@@ -4086,7 +4086,6 @@
       "za": "Z–A"
     },
     "menu": {
-      "title": "Valikko",
       "newTab": "Uusi välilehti",
       "editTab": "Muokkaa välilehteä ”{{name}}”"
     },
@@ -4101,7 +4100,6 @@
       "emptyHeader": "Ei tuloksia",
       "emptyDesc": "Haulle ”{{q}}” ei löytynyt henkilöitä, viestejä eikä puheluita.",
       "peopleHeader": "Henkilöt",
-      "groupsHeader": "Ryhmät",
       "roomsHeader": "Tilat",
       "messagesHeader": "Viestit",
       "callsHeader": "Puhelut",
@@ -4158,9 +4156,7 @@
     "acceptedOfflineToast": "{{name}} lisätty — yhteys muodostetaan heti, kun henkilö on paikalla",
     "sentToast": "Yhteystietopyyntö lähetetty"
   },
-  "contactOutbox": {
-    "title": "Toimitetaanko yhteystietopyyntö nyt?"
-  },
+  "contactOutbox": {},
   "contactShare": {
     "title": "Suositus",
     "body": "{{from}} suosittelee sinulle henkilöä {{name}}. Päätät itse, haluatko lähettää pyynnön.",
@@ -4284,7 +4280,6 @@
     "shareNoContacts": "Sinulla ei ole vielä yhteystietoja, joiden kanssa jakaa."
   },
   "day": {
-    "title": "Päivä",
     "eventsTitle": "Tapaamiset",
     "eventsEmpty": "Ei tapaamisia tänä päivänä.",
     "eventsCount_one": "{{count}} tapaaminen",

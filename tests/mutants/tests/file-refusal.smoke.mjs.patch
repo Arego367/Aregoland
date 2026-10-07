@@ -1,0 +1,11 @@
+--- a/src/app/lib/p2p-manager.ts
++++ b/src/app/lib/p2p-manager.ts
+@@ -3518,7 +3518,7 @@
+     const roomId = this.ausweis(room, 'sendFile');
+     if (roomId === null) return false;
+     // 2943 (I MED 4): the receiver refused this file for good — no retry on the wire.
+-    if (this.isFileRefused(roomId, msgId)) return false;
++    if (false) return false;
+     const c = this.conns.get(roomId);
+     if (!this.isEncryptionReady(c)) return false;
+     if (await this.chatFailClosed(roomId)) return false;

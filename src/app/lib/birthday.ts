@@ -232,7 +232,19 @@ export interface AgeParts {
 /** Lokales Date-Objekt aus einer vollständigen geteilten Form; sonst `null`. */
 export function sharedBirthdayDate(sb: SharedBirthday): Date | null {
   if (!hasAge(sb)) return null;
-  return new Date(sb.year!, sb.month! - 1, sb.day!);
+  return calendarDate(sb.year!, sb.month!, sb.day!);
+}
+
+/**
+ * 2943: Ein lokales Datum, das es WIRKLICH gibt — oder `null`. `new Date(y, …)`
+ * macht aus den Jahren 0–99 still 1900–1999, und aus dem 31. Februar den
+ * 3. März. Beides wäre ein falsches Alter bzw. ein falscher Tag.
+ */
+function calendarDate(year: number, month: number, day: number): Date | null {
+  const d = new Date(2000, 0, 1);
+  d.setFullYear(year, month - 1, day);
+  if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) return null;
+  return d;
 }
 
 /**
@@ -283,5 +295,8 @@ export function formatBirthdayFragment(sb: SharedBirthday, locale: string): stri
   if (hasDay) opts.day = 'numeric';
   if (hasMonth) opts.month = 'long';
   if (hasYear) opts.year = 'numeric';
-  return new Date(sb.year ?? 2000, (sb.month ?? 1) - 1, sb.day ?? 1).toLocaleDateString(locale, opts);
+  // 2943: über `calendarDate` — kein 19xx für frühe Jahre, kein 31. Februar,
+  // der zum März würde. Gibt es den Tag nicht, steht nichts da statt etwas Falschem.
+  const d = calendarDate(sb.year ?? 2000, sb.month ?? 1, sb.day ?? 1);
+  return d ? d.toLocaleDateString(locale, opts) : '';
 }

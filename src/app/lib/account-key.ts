@@ -28,7 +28,7 @@
  * deterministisch auf EINEN stabilen Konto-Schlüssel.
  */
 
-import { generateIdentityKeyPair, exportKeyPairAsJWK, signData } from "@/app/auth/crypto";
+import { generateIdentityKeyPair, exportKeyPairAsJWK, signData, verifyData } from "@/app/auth/crypto";
 import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
 import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
@@ -211,6 +211,15 @@ function incomingWins(incoming: AccountKeyRecord, local: AccountKeyRecord | null
 export async function ensureAccountKey(): Promise<AccountKeyRecord | null> {
   const existing = loadStored();
   if (existing) return existing;
+  // 2943 (E MED 3): creating is a WRITE of the stored record like merge, adopt
+  // and rotate — it runs in the same queue, so a merge that lands while the key
+  // pair is generated is not saved over.
+  return serialisedKeyWrite(ensureAccountKeyNow);
+}
+
+async function ensureAccountKeyNow(): Promise<AccountKeyRecord | null> {
+  const existing = loadStored();
+  if (existing) return existing;
   // Frisch verknüpftes Gerät: NICHT erzeugen — der echte Konto-Schlüssel kommt per
   // Erst-Schnappschuss vom Geschwistergerät (kein Wegwerf-Schlüssel, kein falsch
   // gebundener Kontakt im Sync-Fenster). Bis dahin reisen Koppel-Payload + Geräte-
@@ -219,10 +228,9 @@ export async function ensureAccountKey(): Promise<AccountKeyRecord | null> {
   const pair = await generateIdentityKeyPair();
   const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(pair);
   const rec: AccountKeyRecord = { publicKeyJwk, privateKeyJwk, createdAt: nowIso() };
-  // Erneut prüfen — ein paralleler Sync könnte zwischenzeitlich einen (älteren)
-  // Schlüssel eingespielt haben; dann den behalten.
-  const raceWinner = loadStored();
-  if (raceWinner) return raceWinner;
+  // Erneut prüfen — ein Schreiber außerhalb der Schlange (oder ein anderer Tab)
+  // könnte zwischenzeitlich einen Schlüssel eingespielt haben; dann den behalten.
+  if (!storedStillIs(null)) return loadStored();
   // Nichts abgelegt ⇒ nichts angekuendigt (1409m). Der Rueckgabewert `null` ist
   // ein Zustand, den die Aufrufer schon kennen — genau derselbe wie beim frisch
   // gekoppelten Geraet oben: Koppel-Payload und Geraete-Liste reisen bis auf
@@ -335,6 +343,87 @@ const CONVERGE_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 /** 1843s: Herkunft der EIGENEN Nachfolge im Nachfolge-Speicher. */
 const OWN_ORIGIN = "self";
 
+/**
+ * 2943: Does the private half really belong to the public half? A pot writer
+ * (or a removed device during the grace window) could otherwise hand us a real
+ * public key with junk private bytes — every later signature would be invalid.
+ * Sign a fresh probe with the private part and verify it with the public part.
+ */
+async function privateMatchesPublic(rec: { publicKeyJwk: JsonWebKey; privateKeyJwk: JsonWebKey }): Promise<boolean> {
+  try {
+    const probe = `aregoland-account-key-probe:${crypto.randomUUID?.() ?? Math.random().toString(36).slice(2)}`;
+    const sig = await signData({ keyType: "jwk", privateKeyJwk: rec.privateKeyJwk }, probe);
+    return await verifyData(rec.publicKeyJwk, sig, probe);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 2943: All writers of the stored record (merge, adopt, rotate) run one after
+ * the other. Each reads `loadStored()`, awaits crypto, then saves — two of them
+ * overlapping would otherwise save over the newer record with a stale one.
+ */
+let keyWriteChain: Promise<unknown> = Promise.resolve();
+function serialisedKeyWrite<T>(fn: () => Promise<T>): Promise<T> {
+  const run = keyWriteChain.then(fn, fn);
+  keyWriteChain = run.catch(() => {});
+  return run;
+}
+
+/** Order-preserving identity of a lineage (signature pairs only). */
+function lineageFingerprint(lineage: readonly AccountKeySuccession[] | undefined): string {
+  return (lineage ?? []).map((r) => `${r.prevSig}\u0000${r.nextSig}`).join("\u0001");
+}
+
+/**
+ * Same stored record as when we started? (guards the save after awaits)
+ * 2943 (E MED 3): compare the public key AND createdAt AND lineage — a
+ * lineage-only change written meanwhile outside the write queue (e.g. the
+ * same-key branch on another code path) must not be overwritten by our stale copy.
+ */
+function storedStillIs(local: AccountKeyRecord | null): boolean {
+  const now = loadStored();
+  if (!local || !now) return !local && !now;
+  return (
+    accountPublicKeyMatches(now.publicKeyJwk, local.publicKeyJwk) &&
+    now.createdAt === local.createdAt &&
+    lineageFingerprint(now.lineage) === lineageFingerprint(local.lineage)
+  );
+}
+
+/**
+ * 2943: Only those successions from `offered` that chain back to `head` — the
+ * walk starts at our own key and follows `next === current` backwards. Unrelated
+ * entries (self-made pairs that never touch our key) are dropped. The own chain
+ * is never evicted: new entries only fill the room the cap leaves.
+ */
+function chainedLineage(
+  head: JsonWebKey,
+  own: readonly AccountKeySuccession[] | undefined,
+  offered: readonly AccountKeySuccession[],
+): AccountKeySuccession[] {
+  const ownList = [...(own ?? [])];
+  const key = (r: AccountKeySuccession) => `${r.prevSig}\u0000${r.nextSig}`;
+  const known = new Set(ownList.map(key));
+  const pool = [...ownList, ...offered];
+  const added: AccountKeySuccession[] = [];
+  let cur: JsonWebKey = head;
+  const visited = new Set<string>([canonicalPublicJwk(head)]);
+  for (let i = 0; i < pool.length; i++) {
+    const step = pool.find((r) => accountPublicKeyMatches(r.next, cur));
+    if (!step) break;
+    if (!known.has(key(step))) { known.add(key(step)); added.unshift(step); }
+    cur = step.prev;
+    const c = canonicalPublicJwk(cur);
+    if (visited.has(c)) break; // loop guard
+    visited.add(c);
+  }
+  const room = Math.max(0, MAX_CARRIED_SUCCESSIONS - ownList.length);
+  // Older (further back) entries go first; keep the ones closest to our key.
+  return [...added.slice(Math.max(0, added.length - room)), ...ownList];
+}
+
 /** Zwei Ketten vereinigen, Reihenfolge erhalten, Doppelte fallen weg, jüngste zuletzt. */
 function unionLineage(a: readonly AccountKeySuccession[] | undefined, b: readonly AccountKeySuccession[] | undefined): AccountKeySuccession[] {
   const out: AccountKeySuccession[] = [];
@@ -388,7 +477,11 @@ function afterLocalKeyChanged(): void {
  * (`merge`): ein Kontakt, der am unterlegenen Schlüssel hängt, folgt damit dem
  * siegreichen.
  */
-async function mergeAccountKey(incoming: AccountKeyRecord | null | undefined): Promise<boolean> {
+function mergeAccountKey(incoming: AccountKeyRecord | null | undefined): Promise<boolean> {
+  return serialisedKeyWrite(() => mergeAccountKeyNow(incoming));
+}
+
+async function mergeAccountKeyNow(incoming: AccountKeyRecord | null | undefined): Promise<boolean> {
   if (
     !incoming ||
     !incoming.publicKeyJwk ||
@@ -403,11 +496,23 @@ async function mergeAccountKey(incoming: AccountKeyRecord | null | undefined): P
   // für die Urteile unten.
   const local = loadStored();
   if (local && accountPublicKeyMatches(local.publicKeyJwk, incoming.publicKeyJwk)) {
-    // Derselbe Schlüssel — höchstens die Kette ist länger geworden.
-    const merged = unionLineage(local.lineage, incomingLineage);
-    if (merged.length !== (local.lineage?.length ?? 0)) saveStored({ ...local, lineage: merged });
+    // Derselbe Schlüssel — höchstens die Kette ist länger geworden. 2943: nur
+    // Aussagen, die auf UNSEREN Schlüssel zulaufen; die eigene Kette wird nie
+    // verdrängt (16 selbstgemachte Paare könnten sonst K1→K2 hinausschieben).
+    const merged = chainedLineage(local.publicKeyJwk, local.lineage, incomingLineage);
+    if (merged.length !== (local.lineage?.length ?? 0) && storedStillIs(local)) {
+      // 2943 (E LOW 13): the save result counts — a failed write leaves the
+      // longer chain unstored; say so instead of silently pretending. The next
+      // exchange offers the chain again (nothing was announced from it).
+      if (!saveStored({ ...local, lineage: merged })) {
+        console.warn("[account-key] lineage not stored (storage full?) — retried on next sync");
+      }
+    }
     return false;
   }
+  // 2943: Der private Teil muss zum öffentlichen passen — sonst ersetzte ein
+  // Paar mit Müll-Bytes unseren Schlüssel, und jede Unterschrift wäre ungültig.
+  if (!(await privateMatchesPublic(incoming))) return false;
   if (await isAccountKeyRetired(incoming.publicKeyJwk, incomingLineage)) {
     if (local) announceAccountKey(local);
     return false;
@@ -431,12 +536,18 @@ async function mergeAccountKey(incoming: AccountKeyRecord | null | undefined): P
   const merge = local
     ? await createAccountKeySuccession("merge", local, incoming)
     : null;
+  // 2943: Ohne Nachfolge-Aussage kein Wechsel — Kontakte am alten Schlüssel
+  // könnten dem neuen sonst nicht folgen.
+  if (local && !merge) return false;
   const rec: AccountKeyRecord = {
     publicKeyJwk: incoming.publicKeyJwk,
     privateKeyJwk: incoming.privateKeyJwk,
     createdAt: incoming.createdAt,
     lineage: unionLineage(incomingLineage, merge ? [merge] : []),
   };
+  // 2943: Hat sich der Datensatz während der Prüfungen geändert (paralleler
+  // Erzeuger), lieber diesmal nichts tun — der nächste Abgleich kommt wieder.
+  if (!storedStillIs(local)) return false;
   // Nicht abgelegt heisst NICHT uebernommen: sonst signierte dieses Geraet seine
   // Geraete-Listen mit einem Schluessel, der nach dem naechsten Start weg ist.
   // `false` ist hier die harmlose Richtung — der Schluessel kommt beim naechsten
@@ -464,17 +575,23 @@ async function mergeAccountKey(incoming: AccountKeyRecord | null | undefined): P
  * ihn hinein — so hat der gemeinsame Vorgänger bei jedem Kontakt wieder genau
  * EIN Ende und bleibt nicht mehrdeutig.
  */
-export async function adoptAccountKeyFromIssuer(incoming: AccountKeyRecord | null | undefined): Promise<boolean> {
+export function adoptAccountKeyFromIssuer(incoming: AccountKeyRecord | null | undefined): Promise<boolean> {
+  return serialisedKeyWrite(() => adoptAccountKeyFromIssuerNow(incoming));
+}
+
+async function adoptAccountKeyFromIssuerNow(incoming: AccountKeyRecord | null | undefined): Promise<boolean> {
   if (!incoming?.publicKeyJwk || !incoming.privateKeyJwk || typeof incoming.createdAt !== "string") return false;
   const lineage = await verifiedLineage(incoming.lineage);
   const last = lineage[lineage.length - 1];
   if (!last || !accountPublicKeyMatches(last.next, incoming.publicKeyJwk)) return false;
+  // 2943: auch vom geprüften Aussteller nur ein Paar, das zusammenpasst.
+  if (!(await privateMatchesPublic(incoming))) return false;
   // Der Aussteller ist geprüft (Handschlag) — die Kette ist die eigene.
   await absorbAccountKeySuccessions(lineage, OWN_ORIGIN);
   const local = loadStored();
   if (local && accountPublicKeyMatches(local.publicKeyJwk, incoming.publicKeyJwk)) {
     const merged = unionLineage(local.lineage, lineage);
-    if (merged.length !== (local.lineage?.length ?? 0)) saveStored({ ...local, lineage: merged });
+    if (merged.length !== (local.lineage?.length ?? 0) && !saveStored({ ...local, lineage: merged })) return false;
     return true;
   }
   let winner: AccountKeyRecord = { ...incoming, lineage };
@@ -486,9 +603,14 @@ export async function adoptAccountKeyFromIssuer(incoming: AccountKeyRecord | nul
     if (fpLocal && fpLocal < fpIncoming) { winner = local; loser = { ...incoming, lineage }; }
   }
   if (await isAccountKeyRetired(winner.publicKeyJwk)) return false;
-  const merge = loser && !(await isAccountKeyRetired(loser.publicKeyJwk))
+  const loserLive = !!loser && !(await isAccountKeyRetired(loser.publicKeyJwk));
+  const merge = loser && loserLive
     ? await createAccountKeySuccession("merge", loser, winner)
     : null;
+  // 2943: Ein lebender Verlierer ohne Nachfolge-Aussage hieße: seine Kontakte
+  // verlören den Anschluss. Dann nicht wechseln.
+  if (loserLive && !merge) return false;
+  if (!storedStillIs(local)) return false;
   const rec: AccountKeyRecord = {
     publicKeyJwk: winner.publicKeyJwk,
     privateKeyJwk: winner.privateKeyJwk,
@@ -524,7 +646,11 @@ export async function adoptAccountKeyFromIssuer(incoming: AccountKeyRecord | nul
  *
  * Null, wenn kein Schlüssel da ist oder etwas scheitert — dann bleibt der alte.
  */
-export async function rotateAccountKeyForRemoval(): Promise<AccountKeyRecord | null> {
+export function rotateAccountKeyForRemoval(): Promise<AccountKeyRecord | null> {
+  return serialisedKeyWrite(rotateAccountKeyForRemovalNow);
+}
+
+async function rotateAccountKeyForRemovalNow(): Promise<AccountKeyRecord | null> {
   const local = loadStored();
   if (!local) return null;
   try {
@@ -538,6 +664,7 @@ export async function rotateAccountKeyForRemoval(): Promise<AccountKeyRecord | n
       createdAt: at,
       lineage: unionLineage(local.lineage, [succession]),
     };
+    if (!storedStillIs(local)) return null;
     keepRetiredPrivate(local);
     if (!saveStored(rec)) return null;
     await absorbAccountKeySuccessions([succession], OWN_ORIGIN);

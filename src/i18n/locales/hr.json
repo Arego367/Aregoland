@@ -4078,7 +4078,6 @@
       "za": "Z–A"
     },
     "menu": {
-      "title": "Izbornik",
       "newTab": "Nova kartica",
       "editTab": "Uredi karticu «{{name}}»"
     },
@@ -4093,7 +4092,6 @@
       "emptyHeader": "Ništa nije pronađeno",
       "emptyDesc": "Za «{{q}}» nema ni osoba, ni poruka, ni poziva.",
       "peopleHeader": "Osobe",
-      "groupsHeader": "Grupe",
       "roomsHeader": "Kuće",
       "messagesHeader": "Poruke",
       "callsHeader": "Pozivi",
@@ -4150,9 +4148,7 @@
     "acceptedOfflineToast": "{{name}} dodan/a — veza će se uspostaviti čim osoba bude online",
     "sentToast": "Zahtjev za kontakt poslan"
   },
-  "contactOutbox": {
-    "title": "Dostaviti kontakt sada?"
-  },
+  "contactOutbox": {},
   "contactShare": {
     "title": "Preporuka",
     "body": "{{from}} ti preporučuje {{name}}. Sam/a odlučuješ želiš li poslati zahtjev.",
@@ -4276,7 +4272,6 @@
     "shareNoContacts": "Još nemaš kontakata za dijeljenje."
   },
   "day": {
-    "title": "Dan",
     "eventsTitle": "Termini",
     "eventsEmpty": "Nema termina ovog dana.",
     "eventsCount_one": "{{count}} termin",

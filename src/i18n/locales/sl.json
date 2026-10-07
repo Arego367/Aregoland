@@ -4078,7 +4078,6 @@
       "za": "Ž–A"
     },
     "menu": {
-      "title": "Meni",
       "newTab": "Nov zavihek",
       "editTab": "Uredi zavihek «{{name}}»"
     },
@@ -4093,7 +4092,6 @@
       "emptyHeader": "Nič ni bilo najdeno",
       "emptyDesc": "Za «{{q}}» ni ne oseb, ne sporočil, ne klicev.",
       "peopleHeader": "Osebe",
-      "groupsHeader": "Skupine",
       "roomsHeader": "Hiše",
       "messagesHeader": "Sporočila",
       "callsHeader": "Klici",
@@ -4150,9 +4148,7 @@
     "acceptedOfflineToast": "{{name}} dodan — povezava bo vzpostavljena, takoj ko bo oseba online",
     "sentToast": "Prošnja za stik poslana"
   },
-  "contactOutbox": {
-    "title": "Dostaviti stik zdaj?"
-  },
+  "contactOutbox": {},
   "contactShare": {
     "title": "Priporočilo",
     "body": "{{from}} ti priporoča {{name}}. Sam se odločiš, ali želiš zaprositi.",
@@ -4276,7 +4272,6 @@
     "shareNoContacts": "Nimaš še stikov za deljenje."
   },
   "day": {
-    "title": "Dan",
     "eventsTitle": "Termini",
     "eventsEmpty": "Na ta dan ni terminov.",
     "eventsCount_one": "{{count}} termin",

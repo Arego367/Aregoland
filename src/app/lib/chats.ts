@@ -56,7 +56,7 @@ function notifyChatsChanged(): void {
 
 export function loadPersistedChats(): PersistedChat[] {
   try {
-    return JSON.parse(localStorage.getItem(CHATS_KEY) ?? '[]');
+    return JSON.parse(readLocal(CHATS_KEY) ?? '[]');
   } catch {
     return [];
   }
@@ -405,7 +405,7 @@ export interface StoredMessage {
 export function loadHistory(roomId: string): StoredMessage[] {
   if (!isStorableRoom(roomId)) return [];
   try {
-    return JSON.parse(localStorage.getItem(HISTORY_PREFIX + roomId) ?? '[]');
+    return JSON.parse(readLocal(HISTORY_PREFIX + roomId) ?? '[]');
   } catch {
     return [];
   }
@@ -802,7 +802,7 @@ export function migrateLegacyTextQueue(): number {
       const target = targetOfRoom(roomId);
       if (!target) continue;
       let alt: unknown = [];
-      try { alt = JSON.parse(localStorage.getItem(key) ?? '[]'); } catch { alt = []; }
+      try { alt = JSON.parse(readLocal(key) ?? '[]'); } catch { alt = []; }
       // 2912w: anything that is not a list stays where it is (no throw at start).
       if (!Array.isArray(alt)) continue;
       let allStored = true;
@@ -1622,7 +1622,7 @@ export function savePendingChatClear(roomId: string): boolean {
 }
 
 export function hasPendingChatClear(roomId: string): boolean {
-  return localStorage.getItem(PENDING_CLEAR_PREFIX + roomId) === '1';
+  return readLocal(PENDING_CLEAR_PREFIX + roomId) === '1';
 }
 
 export function clearPendingChatClear(roomId: string): void {
@@ -1687,7 +1687,7 @@ export type ContactStatus = 'mutual' | 'pending' | 'removed';
 
 export function loadContactStatuses(): Record<string, ContactStatus> {
   try {
-    return JSON.parse(localStorage.getItem(STATUS_KEY) ?? '{}');
+    return JSON.parse(readLocal(STATUS_KEY) ?? '{}');
   } catch {
     return {};
   }

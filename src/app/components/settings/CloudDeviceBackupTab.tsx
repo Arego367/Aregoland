@@ -418,8 +418,11 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
     let rotated = false;
     setBusyId(device.deviceId);
     try {
-      const flagOk = await reportDeviceRevoked(device.deviceId).catch(() => false);
+      // 2943 (E LOW 13): unlink FIRST, flag after. The revocation flag lays
+      // the other device still — set before an unlink that then fails, a
+      // device stayed in the account yet locked itself out.
       const remaining = await unlinkDevice(device.deviceId);
+      const flagOk = await reportDeviceRevoked(device.deviceId).catch(() => false);
       // 1531 (Befund 1531s): im SELBEN Zug aus der geteilten Geräte-Liste nehmen.
       // Sie wurde bis hierher nur beim App-Start geräumt — bis dahin versiegelte
       // ein Kind seine Kinderschutz-Meldungen weiter für dieses Gerät, und das

@@ -18,7 +18,7 @@
  * Zwischenstände.
  */
 
-import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
+import { writeLocal, readLocal, dropLocal, localKeyFamily } from "@/app/lib/local-store";
 const PENDING_PREFIX = 'aregoland_edit_pending_';
 const pendingKey = localKeyFamily(PENDING_PREFIX, {
   stays: "transport",
@@ -34,7 +34,10 @@ export interface PendingEditItem {
 
 export function loadEditPending(roomId: string): PendingEditItem[] {
   try {
-    return JSON.parse(localStorage.getItem(PENDING_PREFIX + roomId) ?? '[]') as PendingEditItem[];
+    // 2943 (I MED 1): through the shelf — a correction written while the quota
+    // was full sits there, and a raw read never saw it (never flushed).
+    const parsed = JSON.parse(readLocal(pendingKey(roomId)) ?? '[]');
+    return Array.isArray(parsed) ? (parsed as PendingEditItem[]) : [];
   } catch {
     return [];
   }
@@ -49,11 +52,11 @@ export function addEditPending(roomId: string, msgId: string, text: string): voi
 
 export function removeEditPending(roomId: string, msgId: string): void {
   const remaining = loadEditPending(roomId).filter((q) => q.msgId !== msgId);
-  if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
+  if (remaining.length === 0) dropLocal(pendingKey(roomId));
   else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
 }
 
 /** Löscht die ganze Bearbeiten-Outbox eines Rooms (Chatverlauf gelöscht). */
 export function clearEditPending(roomId: string): void {
-  localStorage.removeItem(PENDING_PREFIX + roomId);
+  dropLocal(pendingKey(roomId));
 }

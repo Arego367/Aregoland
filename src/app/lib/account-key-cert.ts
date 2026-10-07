@@ -33,7 +33,7 @@ import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-ke
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { convergedPredecessors, isAccountKeyContested, isAccountKeyRetired } from "@/app/lib/account-key-lineage";
 import { ACCOUNT_DEVICES_UPDATED_EVENT, announceSelfDevice } from "@/app/lib/account-devices";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
 import { ensureSealCert } from "@/app/lib/device-seal-key";
 
 /** localStorage-Schlüssel des lokal gehaltenen Zertifikats. */
@@ -71,7 +71,7 @@ function certPayload(accountKeyJwk: JsonWebKey): string {
 
 function loadStored(): StoredCert | null {
   try {
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
+    const parsed = JSON.parse(readLocal(STORAGE_KEY) ?? "null");
     if (parsed && typeof parsed.pub === "string" && typeof parsed.sig === "string") return parsed;
   } catch { /* defekt → null */ }
   return null;
@@ -372,7 +372,7 @@ interface StoredDeviceBinding {
 
 function loadDeviceBinding(): StoredDeviceBinding | null {
   try {
-    const parsed = JSON.parse(localStorage.getItem(DEVICE_BINDING_KEY) ?? "null");
+    const parsed = JSON.parse(readLocal(DEVICE_BINDING_KEY) ?? "null");
     if (parsed && typeof parsed.pub === "string" && typeof parsed.deviceId === "string"
       && typeof parsed.sig === "string") return parsed;
   } catch { /* defekt → null */ }

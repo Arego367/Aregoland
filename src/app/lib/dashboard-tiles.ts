@@ -147,7 +147,10 @@ export function pruneOrphanTileImages(): Promise<void> {
   const key = storageKey();
   if (!key) return Promise.resolve();
   try {
-    localStorage.getItem(key);
+    // A probe: throws when the storage is locked (`readLocal` would hide that).
+    // No key of its own — what is read below goes through the door.
+    // eslint-disable-next-line no-restricted-properties
+    localStorage.getItem("");
     const raw = readLocal(key);
     if (raw && !Array.isArray(JSON.parse(raw))) return Promise.resolve();
   } catch {
@@ -181,7 +184,7 @@ export function loadDashboardColumns(): DashboardColumns {
   const key = columnsKey();
   if (!key) return DASHBOARD_COLUMNS_DEFAULT;
   try {
-    const raw = localStorage.getItem(key);
+    const raw = readLocal(key);
     return raw === "3" ? 3 : DASHBOARD_COLUMNS_DEFAULT;
   } catch {
     return DASHBOARD_COLUMNS_DEFAULT;

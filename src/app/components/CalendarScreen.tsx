@@ -76,7 +76,8 @@ import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import { contactPersonRows, onePerPerson, togglePerson } from "@/app/lib/person-picker";
 import { loadContactNotes } from "@/app/lib/contact-notes";
 import { resolvePeerName, resolvePeerLabel, ownShareableName } from "@/app/lib/app-helpers";
-import { loadIdentity, isChildAccount, getVerwalter } from "@/app/auth/identity";
+import { loadIdentity, getVerwalter } from "@/app/auth/identity";
+import { isChildAccount } from "@/app/lib/child-lock";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import { loadSubscriptions, loadSubscribedEvents, subscribeSubscriptionsChanged, fetchSubscriptionFeed, type CalendarSubscription, type SubscribedEvent } from "@/app/lib/calendar-subscriptions";
 import {

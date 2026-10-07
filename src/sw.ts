@@ -715,13 +715,13 @@ async function scheduleNextCheck(): Promise<void> {
   if (all.length === 0) return;
 
   const now = Date.now();
+  // 2943: a reminder that is already due fires NOW — before, a due one waited
+  // for the timer of the next future one (up to 5 min, or for ever if the SW
+  // went to sleep first) whenever a later reminder existed.
+  if (all.some((r) => r.fireAt <= now)) await fireDueReminders();
   // Find the nearest future reminder
   const upcoming = all.filter((r) => r.fireAt > now).sort((a, b) => a.fireAt - b.fireAt);
-  if (upcoming.length === 0) {
-    // All are past-due, fire them now
-    await fireDueReminders();
-    return;
-  }
+  if (upcoming.length === 0) return;
 
   const delay = Math.min(upcoming[0].fireAt - now, 5 * 60 * 1000); // cap at 5min to survive SW lifecycle
   nextTimer = setTimeout(async () => {

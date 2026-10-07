@@ -58,7 +58,11 @@ function unitValue(age: AgeParts, unit: AgeUnit): number {
 
 export default function BirthdayAge({ birthday }: { birthday: SharedBirthday }) {
   const { t, i18n } = useTranslation();
-  const locale = i18n.language?.startsWith("en") ? "en-GB" : "de-DE";
+  // 2943: die eingestellte Sprache selbst (nicht nur en/de) — `Intl` kennt jede.
+  const locale = (() => {
+    try { return Intl.DateTimeFormat.supportedLocalesOf([i18n.language || "de-DE"])[0] ?? "de-DE"; }
+    catch { return "de-DE"; }
+  })();
 
   const dateMs = sharedBirthdayDate(birthday)?.getTime();
   const units = visibleAgeUnits(birthday);

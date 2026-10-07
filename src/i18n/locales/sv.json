@@ -4078,7 +4078,6 @@
       "za": "Z–A"
     },
     "menu": {
-      "title": "Meny",
       "newTab": "Ny flik",
       "editTab": "Redigera fliken «{{name}}»"
     },
@@ -4093,7 +4092,6 @@
       "emptyHeader": "Inget hittades",
       "emptyDesc": "Det finns varken personer, meddelanden eller samtal för «{{q}}».",
       "peopleHeader": "Personer",
-      "groupsHeader": "Grupper",
       "roomsHeader": "Hus",
       "messagesHeader": "Meddelanden",
       "callsHeader": "Samtal",
@@ -4150,9 +4148,7 @@
     "acceptedOfflineToast": "{{name}} tillagd — anslutningen upprättas så snart personen är online",
     "sentToast": "Kontaktförfrågan skickad"
   },
-  "contactOutbox": {
-    "title": "Leverera kontakten nu?"
-  },
+  "contactOutbox": {},
   "contactShare": {
     "title": "Rekommendation",
     "body": "{{from}} rekommenderar {{name}} till dig. Du bestämmer själv om du vill skicka en förfrågan.",
@@ -4276,7 +4272,6 @@
     "shareNoContacts": "Du har inga kontakter att dela med än."
   },
   "day": {
-    "title": "Dag",
     "eventsTitle": "Möten",
     "eventsEmpty": "Inga möten denna dag.",
     "eventsCount_one": "{{count}} möte",

@@ -10,7 +10,7 @@
  * Master + Kategorie-Schalter.
  *
  * Reihenfolge (stärkste Sperre gewinnt):
- *  1. Master `push` aus → nichts.
+ *  1. Master `push` aus → nichts (ausser `calls`: ein Anruf ist keine Meldung, 905x/2943).
  *  2. Kategorie-Schalter aus → nichts.
  *  3. Ruhe-Modus des Absenders/Chats (`getEffectiveDndForSender`: Stumm pro Chat
  *     + Ruhezeit eigen/Verwalter + Kalender-Block-DND), bzw. ein von außen
@@ -72,7 +72,12 @@ export interface NotifGateOpts {
  */
 export function decideNotif(category: NotifCategory, opts: NotifGateOpts = {}): NotifDecision {
   const ns = loadNotifSettings();
-  const enabled = ns.push !== false && (ns as Record<NotifCategory, boolean>)[category] !== false;
+  // 2943 (G MED 6): a call is not a notification (905x, Aras) — the service
+  // worker and the native shell gate calls on `calls` ONLY. The open app now
+  // does the same; before, master push off + calls on rang with the app
+  // closed but showed no banner (and never accepted) with it open.
+  const masterOk = category === "calls" || ns.push !== false;
+  const enabled = masterOk && (ns as Record<NotifCategory, boolean>)[category] !== false;
 
   // Ruhe-Modus: ein von außen gereichtes `muted` (pro-Haus/Raum) ist die härteste
   // Quelle und zählt wie 'silent'; sonst die Chat-/Absender-Auflösung.

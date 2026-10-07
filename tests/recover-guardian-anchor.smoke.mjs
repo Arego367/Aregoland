@@ -97,7 +97,8 @@ globalThis.fetch = async (url) => {
 const IDENTITY_KEY = "aregoland_identity";
 const ANCHOR_KEY = "aregoland_guardian_anchors";
 
-const { addThisDeviceToEudi, getVerwalter, isChildAccount } = await import("../src/app/auth/identity.ts");
+const { addThisDeviceToEudi, getVerwalter } = await import("../src/app/auth/identity.ts");
+const { isChildAccount } = await import("../src/app/lib/child-lock.ts");
 const { addGuardianAnchor, isGuardianAnchored } = await import("../src/app/lib/guardian-anchors.ts");
 const { isRosterPeer } = await import("../src/app/lib/device-roster-share.ts");
 const { saveContactRoster } = await import("../src/app/lib/contact-device-rosters.ts");

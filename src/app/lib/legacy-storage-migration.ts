@@ -6,21 +6,24 @@
  * existieren die alten Keys nicht mehr.
  */
 
-import { writeLocal, movedLocalKey, dropLocal } from "@/app/lib/local-store";
+import { writeLocal, movedLocalKey, dropLocal, readLocal, localKey, localWriteFailure } from "@/app/lib/local-store";
 import { IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
 (function migrateLegacyStorageKeys() {
   try {
     const renameKey = (oldKey: string, newKey: string) => {
-      const v = localStorage.getItem(oldKey);
+      const v = readLocal(oldKey);
       if (v === null) return;
       // 2117: the old key goes only once the value REALLY lies under the new
       // one — otherwise it stays, and the next start tries again.
-      if (localStorage.getItem(newKey) === null && !writeLocal(movedLocalKey(newKey), v)) return;
+      // 2943: `readLocal` also sees the catch-up shelf — a new key that only
+      // lies THERE (refused on a full device) still has to be written here.
+      const newLies = readLocal(newKey) !== null && localWriteFailure(newKey) === null;
+      if (!newLies && !writeLocal(movedLocalKey(newKey), v)) return;
       localStorage.removeItem(oldKey);
     };
     renameKey('aregoland_kind_in_raum', 'aregoland_child_in_space');
     renameKey('aregoland_verwalter_approved', 'aregoland_guardian_approved');
-    const idRaw = localStorage.getItem('aregoland_identity');
+    const idRaw = readLocal('aregoland_identity');
     if (idRaw) {
       const id = JSON.parse(idRaw);
       let changed = false;
@@ -38,8 +41,18 @@ import { IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
  * einmalig wegräumen, damit sie nicht als Karteileiche liegen bleibt und in die
  * Sicherung wandert. Idempotent — beim zweiten Lauf ist nichts mehr zu tun.
  */
+// 2943 (G LOW 10): this sweep walked ALL of localStorage at every start.
+// Nothing writes `aregoland_chatbg_*` any more, so one finished sweep is
+// enough; the marker says it ran. If the marker cannot be written (full
+// device), the sweep simply runs again next start — as before.
+const CHATBG_SWEPT_KEY = localKey("aregoland_legacy_chatbg_swept", {
+  stays: "marker",
+  why: "Merker, dass die einmalige Räumung alter Chat-Hintergründe auf diesem Gerät gelaufen ist.",
+});
+
 (function dropChatBackgroundChoices() {
   try {
+    if (readLocal(CHATBG_SWEPT_KEY) === "1") return;
     // Erst sammeln, dann löschen: `localStorage.key(i)` rutscht sonst, weil
     // sich der Index beim Entfernen live verschiebt.
     const stale: string[] = [];
@@ -48,12 +61,14 @@ import { IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
       if (k?.startsWith('aregoland_chatbg_')) stale.push(k);
     }
     for (const k of stale) localStorage.removeItem(k);
+    writeLocal(CHATBG_SWEPT_KEY, "1");
   } catch { /* ignore */ }
 })();
 
 /**
  * Die Sicherheitsnummern-Bestätigung ist entfallen (Aras-Linie: die Arego-ID IST
- * der Fingerabdruck des Schlüssels, ein Abgleich von Hand legt nichts drauf).
+ * der Fingerabdruck des Schlüssels, ein Abgleich von Hand legt nichts drauf);
+ * safety-number.ts and contact-verification.ts are deleted (4.46).
  * Der Topf `aregoland_contact_verifications` hat weder Schreiber noch Leser mehr;
  * auf Bestandsgeräten liegen dort noch Einträge aus der Zeit mit Oberfläche. Hier
  * einmalig wegräumen, damit sie nicht als Karteileiche in die Sicherung wandern.

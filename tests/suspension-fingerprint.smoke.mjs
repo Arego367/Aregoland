@@ -80,7 +80,14 @@ async function signedFlag(fp) {
   return { target_device_id: target.deviceId, issuer_device_id: issuer.deviceId, action: "suspend", issued_at: issuedAt, proof_fingerprint: fp, signature };
 }
 
+// Each check is its own wire nudge: step the clock past the forced-check
+// floor (2943 C12, 3 s) so a check is never folded into a trailing run.
+const realNow = Date.now;
+let clockSkew = 0;
+Date.now = () => realNow() + clockSkew;
+
 async function runCheck(fp) {
+  clockSkew += 4_000;
   clearDeviceLock();
   flag = await signedFlag(fp);
   await maybeCheckSuspension({ force: true });

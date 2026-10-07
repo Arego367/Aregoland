@@ -74,7 +74,7 @@ const PROBE = "delivery" as const;
  * umformuliert, macht damit nichts rot, solange sie verschieden bleiben.
  * Alles andere in den Zeilen ist erklärende Prosa und darf sich frei ändern.
  */
-export const PROBE_TEXT = {
+export const PROBE_TEXT = { // test seam (2943l)
   target: "Ziel",
   targets: "Ziele",
   accepted: "angenommen",
@@ -258,7 +258,7 @@ const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? 
  * Verwechslung wäre die zwischen „möglich" und „benutzt". Fehlt beides, ist die
  * Antwort `null` — „unbekannt", nicht „direkt".
  */
-export function selectedPairFromStats(report: StatsLike): RoutePair | null {
+export function selectedPairFromStats(report: StatsLike): RoutePair | null { // test seam (2943l)
   const byId = new Map<string, StatRecord>();
   const all: StatRecord[] = [];
   report.forEach((v) => {
@@ -299,7 +299,7 @@ export function selectedPairFromStats(report: StatsLike): RoutePair | null {
 }
 
 /** Lief die Leitung über den Notweg? Nur aus dem gewählten Paar (**P16**). */
-export function routeUsesRelay(pair: RoutePair): boolean {
+function routeUsesRelay(pair: RoutePair): boolean {
   return pair.local.type === "relay" || pair.remote.type === "relay";
 }
 
@@ -338,7 +338,7 @@ function noLine(route: DeliveryRoute): boolean {
 }
 
 /** Den Weg zu einem Paar-Raum nachsehen. Wirft nie. */
-export async function readDeliveryRoute(roomId: string): Promise<DeliveryRoute> {
+async function readDeliveryRoute(roomId: string): Promise<DeliveryRoute> {
   if (!lineLookup) return { measurable: false, line: false, ice: null, pair: null, error: null };
   let pc: RTCPeerConnection | null | undefined;
   try {
@@ -380,7 +380,7 @@ function candidateText(c: RouteCandidate): string {
 }
 
 /** Der Weg als lesbarer Text — die eine Stelle, an der „Notweg ja/nein" entsteht. */
-export function routeText(route: DeliveryRoute): string {
+export function routeText(route: DeliveryRoute): string { // test seam (2943l)
   if (!route.measurable) return `${T.route} nicht messbar (hier läuft keine Verbindungs-Verwaltung)`;
   if (!route.line) return `${T.route} ${T.noLine}`;
   if (!route.pair) {
@@ -418,7 +418,7 @@ export function routeText(route: DeliveryRoute): string {
  * Paar etwas über die nächste Sendung, nicht über diese. Was bleibt, ist der
  * ICE-Zustand — der sagt, warum es nicht ging.
  */
-export function routeTextNotSent(route: DeliveryRoute): string {
+function routeTextNotSent(route: DeliveryRoute): string {
   if (!route.measurable) return `${T.route} nicht messbar (hier läuft keine Verbindungs-Verwaltung)`;
   if (!route.line) return `${T.route} ${T.noLine}`;
   return `${T.route} ${T.notSent} · ${iceText(route.ice)}`;
@@ -429,7 +429,7 @@ export function routeTextNotSent(route: DeliveryRoute): string {
  * meldet — `null`, wenn er es nicht meldet. Chrome meldet dort oft `unknown`;
  * das ist keine Auskunft und bleibt weg.
  */
-export function lineNetOf(route: DeliveryRoute): string | null {
+function lineNetOf(route: DeliveryRoute): string | null {
   const t = route.pair?.local.networkType;
   return t && t !== "unknown" ? connectionTypeLabel(t) : null;
 }
@@ -442,7 +442,7 @@ export function lineNetOf(route: DeliveryRoute): string | null {
  * „Netz dieses Geräts: unbekannt" — beides wahr, zusammen gelesen ein
  * Widerspruch. Die Browser-Schnittstelle schweigt, das Gerät nicht.
  */
-export function deviceNetText(lineNets: ReadonlySet<string>): string {
+function deviceNetText(lineNets: ReadonlySet<string>): string {
   const own = networkTypeLabel();
   if (own !== NETWORK_UNKNOWN || lineNets.size === 0) return `${T.deviceNet} ${own}`;
   return `${T.deviceNet} ${own} — ${T.lineNetPointer} ${[...lineNets].join(", ")}`;
@@ -479,7 +479,7 @@ function takeWakeResultSince(mark: number): Promise<string> | null {
 }
 
 /** Die Antwort auf einen Weckruf in Worten. Angenommen heißt: beim SERVER, nicht beim Gerät. */
-export function wakeResultText(result: string): string {
+export function wakeResultText(result: string): string { // test seam (2943l)
   if (/^\d{3}$/.test(result)) {
     const code = Number(result);
     if (code >= 200 && code < 300) return `vom Server angenommen (${result})`;
@@ -506,7 +506,7 @@ export function wakeResultText(result: string): string {
  * lange seit dem ersten, und ob das in den ersten fünf Minuten, in einer Pause
  * oder nach ihr lag.
  */
-export function wakeSeriesText(s: WakeSeriesSnapshot): string {
+export function wakeSeriesText(s: WakeSeriesSnapshot): string { // test seam (2943l)
   const where = s.pauseNo === 0 ? "in den ersten fünf Minuten" : s.inPause ? `in Pause ${s.pauseNo}` : `nach Pause ${s.pauseNo}`;
   return `${s.sent} Weckrufe gesendet · ${s.held} in Pausen zurückgehalten · ${fmtMs(s.sinceFirstMs)} seit dem ersten · ${where}`;
 }
@@ -738,7 +738,7 @@ export interface DeliveryProbe {
 let deliveryNo = 0;
 
 /** Kurze Zeit-Angabe in deutscher Schreibweise. */
-export function fmtMs(ms: number): string {
+function fmtMs(ms: number): string {
   if (ms < 1_000) return `${Math.max(0, Math.round(ms))} ms`;
   if (ms < 60_000) return `${(ms / 1_000).toFixed(1).replace(".", ",")} s`;
   const s = Math.round(ms / 1_000);

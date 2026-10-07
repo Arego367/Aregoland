@@ -206,6 +206,21 @@ function isAcceptableReport(space: Space, absence: MemberAbsenceStatus): boolean
   return selfReport || childReport;
 }
 
+/**
+ * 2943 C10: The device id an absence relay message speaks for. The P2P handler
+ * binds it to the transport peer before {@link handleAbsenceRelay} runs — a
+ * peer must not report, withdraw or sync in somebody else's name.
+ */
+export function absenceRelayActor(msg: AbsenceRelayMessage): string {
+  switch (msg?.kind) {
+    case "sync": return typeof msg.senderId === "string" ? msg.senderId : "";
+    case "request_sync": return typeof msg.requesterId === "string" ? msg.requesterId : "";
+    case "report": return typeof msg.absence?.reportedBy === "string" ? msg.absence.reportedBy : "";
+    case "withdraw": return typeof msg.reportedBy === "string" ? msg.reportedBy : "";
+    default: return "";
+  }
+}
+
 // ── Eingehende Abwesenheits-Nachricht verarbeiten (P2P-Handler, 379d) ──
 // Wird vom DataChannel-Empfang (use-p2p-handlers.ts → onAbsenceRelay) gerufen.
 export async function handleAbsenceRelay(msg: AbsenceRelayMessage): Promise<void> {

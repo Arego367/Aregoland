@@ -133,7 +133,10 @@ function readEntries(): DiaryEntry[] {
  */
 function readEntriesInFull(): DiaryEntry[] | null {
   try {
-    localStorage.getItem(ENTRIES_KEY);
+    // A probe: throws when the storage is locked (`readLocal` would hide that).
+    // No key of its own — what is read below goes through the door.
+    // eslint-disable-next-line no-restricted-properties
+    localStorage.getItem("");
   } catch {
     return null;
   }

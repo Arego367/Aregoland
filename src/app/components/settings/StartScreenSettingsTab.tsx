@@ -67,7 +67,7 @@ import {
 } from "@/app/lib/weather";
 import { loadIdentity } from "@/app/auth/identity";
 import { isTileShown, isTileReachable, useTileGateTick } from "@/app/lib/tile-gate";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, readLocal } from "@/app/lib/local-store";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { START_SCREEN_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import { START_SCREEN_KEY } from "@/app/lib/start-screen";
@@ -130,11 +130,11 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
   const { locked: startScreenLocked } = useGuardianLock("start_screen");
 
   useEffect(() => {
-    const saved = localStorage.getItem("aregoland_start_screen");
+    const saved = readLocal(START_SCREEN_KEY); // 2943 (I MED 1): shelf-aware
     if (saved) setStartScreen(saved);
     // Der Verwalter kann den Wert im laufenden Betrieb setzen — dann steht in
     // der Liste sonst weiter die alte Auswahl, obwohl die App schon umgestellt ist.
-    const sync = () => setStartScreen(localStorage.getItem("aregoland_start_screen") ?? "dashboard");
+    const sync = () => setStartScreen(readLocal(START_SCREEN_KEY) ?? "dashboard");
     window.addEventListener("aregoland-start-screen-changed", sync);
     return () => window.removeEventListener("aregoland-start-screen-changed", sync);
   }, []);
@@ -175,6 +175,9 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
   // Vorher war sie ein Toast, der über dem offenen Dialog lag und verschwand,
   // während der Mensch noch nach einem kleineren Bild suchte.
   const [tileImageError, setTileImageError] = useState<string | null>(null);
+  // 2943: patched against the CURRENT list, not the one captured before an
+  // await (image read/store) — a toggle made meanwhile would be overwritten.
+  // Saving inside the updater is idempotent (same list, same write).
   const patchTile = (id: DashboardTileId, patch: Partial<DashboardTilePref>) => {
     updateTilePrefs(tilePrefsRef.current.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   };

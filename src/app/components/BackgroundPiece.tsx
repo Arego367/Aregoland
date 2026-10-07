@@ -286,12 +286,19 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
     // 2942: and not before the privacy consent (`hasPrivacyConsent`) — the
     // system dialog was the first thing a fresh start showed, ahead of the
     // consent step. Given later, the request follows the moment it is stored.
-    const askNotificationPermission = () => {
-      if ('Notification' in window && Notification.permission === 'default' && !isChildAccount()) {
-        void Notification.requestPermission();
-      }
-    };
+    // 2943 (I LOW 7): asked on the next tap, not unprompted — Firefox and
+    // Safari ignore a request without a user gesture (it never showed).
+    // `stopConsentWait` (cleanup) also takes the armed tap listener away.
     let stopConsentWait: (() => void) | null = null;
+    const askNotificationPermission = () => {
+      if (!('Notification' in window) || Notification.permission !== 'default' || isChildAccount()) return;
+      const askOnce = () => {
+        stopConsentWait = null;
+        if (Notification.permission === 'default') void Notification.requestPermission().catch(() => {});
+      };
+      window.addEventListener('pointerdown', askOnce, { once: true });
+      stopConsentWait = () => window.removeEventListener('pointerdown', askOnce);
+    };
     if (hasPrivacyConsent()) {
       askNotificationPermission();
     } else {

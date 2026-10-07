@@ -114,6 +114,14 @@ const {
   DEVICE_LOCK_KEY, REVOCATION_LIFTED_KEY, getDeviceLock, isDeviceLocked, clearDeviceLock,
 } = await import("../src/app/auth/device-lock.ts");
 const { maybeCheckRevocation, clearOwnRevocationFlag } = await import("../src/app/auth/device-revocation.ts");
+// 2943 C12: a forced check waits FORCED_CHECK_MIN_GAP_MS after the previous one
+// (a frame flood is no request flood); the clock moves past that floor before
+// every forced check here, so each one really asks.
+const { FORCED_CHECK_MIN_GAP_MS } = await import("../src/app/auth/device-revocation.ts");
+const realNow = Date.now;
+let skew = 0;
+Date.now = () => realNow() + skew;
+const forceCheck = () => { skew += FORCED_CHECK_MIN_GAP_MS + 100; return maybeCheckRevocation({ force: true }); };
 
 store.set(IDENTITY_STORAGE_KEY, JSON.stringify({
   deviceId: B.id,
@@ -144,7 +152,7 @@ const F1 = await flagFrom(A, t1);
 
 // ── 1. Flag F1 sperrt ───────────────────────────────────────────────────────
 served = F1;
-await maybeCheckRevocation({ force: true });
+await forceCheck();
 ok("1 F1 sperrt das Gerät", isDeviceLocked() === true);
 ok("1 Grund: entfernt", getDeviceLock()?.reason === "removed");
 ok("1 Ausstellungs-Zeit liegt im Riegel", getDeviceLock()?.issuedAt === t1);
@@ -157,7 +165,7 @@ ok("2 F1 ist als erledigt gemerkt", store.get(REVOCATION_LIFTED_KEY) === t1);
 
 // ── 3. KERN: derselbe Kontakt, dasselbe Flag — bleibt offen ─────────────────
 const before3 = calls.filter((c) => c.url === "/identity/revocation-check").length;
-for (let i = 0; i < 3; i++) await maybeCheckRevocation({ force: true });
+for (let i = 0; i < 3; i++) await forceCheck();
 ok("3 der Briefkasten wurde wirklich gefragt (3×)",
   calls.filter((c) => c.url === "/identity/revocation-check").length === before3 + 3);
 ok("3 dasselbe Flag sperrt NICHT erneut", isDeviceLocked() === false);
@@ -171,18 +179,18 @@ ok("4 alte Sperre gilt", getDeviceLock()?.reason === "removed");
 clearDeviceLock();
 const lifted4 = store.get(REVOCATION_LIFTED_KEY);
 ok("4 Merker gesetzt (Zeit des Aufsperrens)", typeof lifted4 === "string" && Date.parse(lifted4) >= Date.parse(t1));
-await maybeCheckRevocation({ force: true });
+await forceCheck();
 ok("4 F1 sperrt auch danach nicht", isDeviceLocked() === false);
 
 // ── 5. Ein späteres Flag sperrt wieder ──────────────────────────────────────
 const t2 = new Date(Date.now() + 1000).toISOString();
 served = await flagFrom(A, t2);
-await maybeCheckRevocation({ force: true });
+await forceCheck();
 ok("5 späteres Flag F2 sperrt", isDeviceLocked() === true);
 ok("5 Riegel trägt F2", getDeviceLock()?.issuedAt === t2);
 clearDeviceLock();
 ok("5 nach dem Aufsperren ist F2 gemerkt", store.get(REVOCATION_LIFTED_KEY) === t2);
-await maybeCheckRevocation({ force: true });
+await forceCheck();
 ok("5 F2 sperrt danach nicht mehr", isDeviceLocked() === false);
 
 // ── 6. Ausweis am Briefkasten ───────────────────────────────────────────────
@@ -205,7 +213,7 @@ served = null;
 // → derselbe Abruf noch einmal mit eigener Signatur.
 tokenRejected = true;
 const n6b = checks().length;
-await maybeCheckRevocation({ force: true });
+await forceCheck();
 ok("6b nach 401 ein zweiter Abruf", checks().length === n6b + 2);
 ok("6b … mit eigener Signatur", await verifiesAsB(checks().at(-1)?.body ?? {}));
 tokenRejected = false;
@@ -214,7 +222,7 @@ tokenRejected = false;
 const { clearSessionToken, setSessionToken } = await import("../src/app/auth/session-token.ts");
 clearSessionToken();
 const n6c = checks().length;
-await maybeCheckRevocation({ force: true });
+await forceCheck();
 ok("6c ohne Token: ein Abruf", checks().length === n6c + 1);
 ok("6c … ohne Token im Kopf", checks().at(-1)?.headers?.["x-session-token"] === undefined);
 ok("6c … mit eigener Signatur", await verifiesAsB(checks().at(-1)?.body ?? {}));
@@ -225,7 +233,7 @@ const swIdentity = store.get(IDENTITY_STORAGE_KEY);
 store.set(IDENTITY_STORAGE_KEY, JSON.stringify({ ...JSON.parse(swIdentity), keyType: "webauthn", privateKeyJwk: undefined }));
 served = await flagFrom(A, new Date(Date.now() + 5000).toISOString());
 const n6d = calls.length;
-await maybeCheckRevocation({ force: true });
+await forceCheck();
 ok("6d Touch-Konto ohne Token: keine Anfrage", calls.length === n6d);
 ok("6d … und keine Sperre", isDeviceLocked() === false);
 store.set(IDENTITY_STORAGE_KEY, swIdentity);
@@ -233,7 +241,7 @@ setSessionToken("token-b");
 
 // ── 7. Unbekannter Aussteller sperrt nie ────────────────────────────────────
 served = await flagFrom(X, new Date(Date.now() + 10_000).toISOString());
-await maybeCheckRevocation({ force: true });
+await forceCheck();
 ok("7 Flag eines Unbekannten sperrt nicht", isDeviceLocked() === false);
 
 // ── 8. Briefkasten aufräumen ────────────────────────────────────────────────

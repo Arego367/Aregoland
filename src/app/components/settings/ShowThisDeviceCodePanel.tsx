@@ -57,13 +57,13 @@ import { Loader2, Copy, X, ArrowRightLeft } from "lucide-react";
 import {
   loadIdentity,
   getEudiHash,
-  isChildAccount,
   recoverByEudiHash,
   addThisDeviceToEudi,
   defaultDeviceName,
   signIdentityUnlink,
   type RecoverFoundResult,
 } from "@/app/auth/identity";
+import { isChildAccount } from "@/app/lib/child-lock";
 import { setAccountSecret } from "@/app/auth/account-secret";
 import { takeIncomingAccountProof } from "@/app/auth/account-proof-fp";
 import { addGuardianAnchor } from "@/app/lib/guardian-anchors";
@@ -165,7 +165,10 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
 
   const startReceiving = useCallback(() => {
     const id = loadIdentity();
-    if (!id) return;
+    // 2943: Nach einem gescheiterten Konto-Wechsel ist das alte Konto schon
+    // gewipt — hier gibt es keine Identität mehr, und der Knopf tat nichts. Der
+    // Weg weiter ist der Neustart ins frische Onboarding (so sagt es der Fehlertext).
+    if (!id) { window.location.reload(); return; }
     processed.current = false;
     inbox.current.clear();
     setPairCode("");

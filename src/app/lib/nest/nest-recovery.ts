@@ -25,7 +25,8 @@
  * er beim Einrichten des Nests eingetippt hat.
  */
 
-import { getEudiHash, getVerwalter, isChildAccount } from "@/app/auth/identity";
+import { getEudiHash, getVerwalter } from "@/app/auth/identity";
+import { isChildAccount } from "@/app/lib/child-lock";
 import { getAccountSecret } from "@/app/auth/account-secret";
 import {
   deriveEudiRecoveryMaterial, ensureLocalEudiProof, eudiProofFingerprint,

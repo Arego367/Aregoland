@@ -4078,7 +4078,6 @@
       "za": "Z–A"
     },
     "menu": {
-      "title": "Menu",
       "newTab": "Nowa karta",
       "editTab": "Edytuj kartę «{{name}}»"
     },
@@ -4093,7 +4092,6 @@
       "emptyHeader": "Nic nie znaleziono",
       "emptyDesc": "Dla «{{q}}» nie ma ani osób, ani wiadomości, ani połączeń.",
       "peopleHeader": "Osoby",
-      "groupsHeader": "Grupy",
       "roomsHeader": "Domy",
       "messagesHeader": "Wiadomości",
       "callsHeader": "Połączenia",
@@ -4150,9 +4148,7 @@
     "acceptedOfflineToast": "{{name}} dodany — połączenie zostanie nawiązane, gdy tylko ta osoba będzie online",
     "sentToast": "Wysłano prośbę o kontakt"
   },
-  "contactOutbox": {
-    "title": "Dostarczyć kontakt teraz?"
-  },
+  "contactOutbox": {},
   "contactShare": {
     "title": "Polecenie",
     "body": "{{from}} poleca Ci {{name}}. Sam decydujesz, czy chcesz wysłać prośbę.",
@@ -4276,7 +4272,6 @@
     "shareNoContacts": "Nie masz jeszcze kontaktów do udostępnienia."
   },
   "day": {
-    "title": "Dzień",
     "eventsTitle": "Terminy",
     "eventsEmpty": "Brak terminów tego dnia.",
     "eventsCount_one": "{{count}} termin",

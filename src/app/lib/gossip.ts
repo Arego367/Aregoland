@@ -1,4 +1,4 @@
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
 
 // ── Gossip Protocol für Space-Nachrichten und Settings-Sync ──
 
@@ -121,7 +121,7 @@ function plausibleStoredMeta(meta: unknown): boolean {
 function loadVersions(): Record<string, SpaceVersionMeta> {
   let all: Record<string, SpaceVersionMeta>;
   try {
-    const parsed = JSON.parse(localStorage.getItem(VERSION_KEY) ?? "{}");
+    const parsed = JSON.parse(readLocal(VERSION_KEY) ?? "{}"); // 2943: through the shelf door
     all = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
   } catch {
     return {};

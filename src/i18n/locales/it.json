@@ -4086,7 +4086,6 @@
       "za": "Z–A"
     },
     "menu": {
-      "title": "Menu",
       "newTab": "Nuova scheda",
       "editTab": "Modifica la scheda «{{name}}»"
     },
@@ -4101,7 +4100,6 @@
       "emptyHeader": "Niente trovato",
       "emptyDesc": "Per «{{q}}» non ci sono né persone, né messaggi, né chiamate.",
       "peopleHeader": "Persone",
-      "groupsHeader": "Gruppi",
       "roomsHeader": "Spazi",
       "messagesHeader": "Messaggi",
       "callsHeader": "Chiamate",
@@ -4158,9 +4156,7 @@
     "acceptedOfflineToast": "{{name}} aggiunto — la connessione verrà stabilita appena la persona sarà online",
     "sentToast": "Richiesta di contatto inviata"
   },
-  "contactOutbox": {
-    "title": "Consegnare il contatto ora?"
-  },
+  "contactOutbox": {},
   "contactShare": {
     "title": "Consiglio",
     "body": "{{from}} ti consiglia {{name}}. Decidi tu se vuoi inviare una richiesta.",
@@ -4284,7 +4280,6 @@
     "shareNoContacts": "Non hai ancora contatti con cui condividere."
   },
   "day": {
-    "title": "Giornata",
     "eventsTitle": "Appuntamenti",
     "eventsEmpty": "Nessun appuntamento in questo giorno.",
     "eventsCount_one": "{{count}} appuntamento",

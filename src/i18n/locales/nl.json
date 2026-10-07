@@ -4078,7 +4078,6 @@
       "za": "Z–A"
     },
     "menu": {
-      "title": "Menu",
       "newTab": "Nieuw tabblad",
       "editTab": "Tabblad «{{name}}» bewerken"
     },
@@ -4093,7 +4092,6 @@
       "emptyHeader": "Niets gevonden",
       "emptyDesc": "Voor «{{q}}» zijn er geen personen, berichten of oproepen.",
       "peopleHeader": "Personen",
-      "groupsHeader": "Groepen",
       "roomsHeader": "Huizen",
       "messagesHeader": "Berichten",
       "callsHeader": "Oproepen",
@@ -4150,9 +4148,7 @@
     "acceptedOfflineToast": "{{name}} toegevoegd — de verbinding wordt tot stand gebracht zodra de persoon online is",
     "sentToast": "Contactverzoek verzonden"
   },
-  "contactOutbox": {
-    "title": "Contact nu bezorgen?"
-  },
+  "contactOutbox": {},
   "contactShare": {
     "title": "Aanbeveling",
     "body": "{{from}} beveelt {{name}} bij je aan. Jij beslist zelf of je een verzoek wilt sturen.",
@@ -4276,7 +4272,6 @@
     "shareNoContacts": "Je hebt nog geen contacten om mee te delen."
   },
   "day": {
-    "title": "Dag",
     "eventsTitle": "Afspraken",
     "eventsEmpty": "Geen afspraken op deze dag.",
     "eventsCount_one": "{{count}} afspraak",

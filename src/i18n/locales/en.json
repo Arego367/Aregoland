@@ -4242,7 +4242,6 @@
       "za": "Z–A"
     },
     "menu": {
-      "title": "Menu",
       "newTab": "New tab",
       "editTab": "Edit the \"{{name}}\" tab"
     },
@@ -4257,7 +4256,6 @@
       "emptyHeader": "Nothing found",
       "emptyDesc": "There are no people, messages or calls for \"{{q}}\".",
       "peopleHeader": "People",
-      "groupsHeader": "Groups",
       "roomsHeader": "Spaces",
       "messagesHeader": "Messages",
       "callsHeader": "Calls",
@@ -4320,9 +4318,7 @@
     "acceptedOfflineToast": "{{name}} added — the connection will be made as soon as they are online",
     "sentToast": "Contact request sent"
   },
-  "contactOutbox": {
-    "title": "Deliver contact now?"
-  },
+  "contactOutbox": {},
   "contactShare": {
     "title": "Recommendation",
     "body": "{{from}} recommends {{name}} to you. It's up to you whether you'd like to send a request.",
@@ -4449,7 +4445,6 @@
     "shareNoContacts": "You have no contacts to share with yet."
   },
   "day": {
-    "title": "Day",
     "eventsTitle": "Events",
     "eventsEmpty": "No events on this day.",
     "eventsCount_one": "{{count}} event",

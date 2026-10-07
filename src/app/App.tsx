@@ -1442,7 +1442,7 @@ export default function App() {
       // (erst nach der App-Sperre und nach einem etwaigen Benachrichtigungs-Ziel).
       if (pendingSpotRef.current) return;
 
-      const saved = localStorage.getItem("aregoland_start_screen");
+      const saved = readLocal(START_SCREEN_KEY); // 2943 (I MED 1): shelf-aware
       const screenMap: Record<string, string> = {
         community: "spaces",
         chatList: "menschen",

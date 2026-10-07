@@ -267,7 +267,7 @@ export function roomOfTarget(target: string): string | null {
   return me && target ? [me, target].sort().join(":") : null;
 }
 
-export function orderId(target: string, receipt: string): string {
+export function orderId(target: string, receipt: string): string { // test seam (2943l)
   return `${target}|${receipt}`;
 }
 
@@ -352,7 +352,7 @@ function mergeRound(
 }
 
 /** The total number of attempts across all my devices — what the cap reads. */
-export function attemptsOf(order: DeliveryOrder): number {
+export function attemptsOf(order: DeliveryOrder): number { // test seam (2943l)
   return Object.values(order.attemptsBy ?? {}).reduce((a, b) => a + (b || 0), 0);
 }
 
@@ -996,7 +996,7 @@ export function initDeliveryQueueSync(): void {
  * a registered pot back out, and the counter merge is exactly the thing that
  * has to be measured from both directions.
  */
-export const deliveryOrderPot: SyncPotSpec<DeliveryOrder> = {
+export const deliveryOrderPot: SyncPotSpec<DeliveryOrder> = { // test seam (2943l)
   pot: POT_DELIVERY_ORDER,
   idOf: (o) => o.id,
   updatedAtOf: (o) => o.updatedAt ?? "",
@@ -1058,7 +1058,7 @@ export const deliveryOrderPot: SyncPotSpec<DeliveryOrder> = {
 };
 
 /** Dasselbe für die Vorstell-Notiz. */
-export const deliveryIntroPot: SyncPotSpec<DeliveryIntro> = {
+const deliveryIntroPot: SyncPotSpec<DeliveryIntro> = {
   pot: POT_DELIVERY_INTRO,
   idOf: (i) => i.id,
   updatedAtOf: (i) => i.updatedAt ?? "",
@@ -1066,7 +1066,15 @@ export const deliveryIntroPot: SyncPotSpec<DeliveryIntro> = {
   applyUpsert(incoming) {
     if (!incoming?.id) return false;
     const all = readIntros();
-    if (all.some((i) => i.id === incoming.id)) return false;
+    const idx = all.findIndex((i) => i.id === incoming.id);
+    // 2943 (I LOW 7): the same "only upwards" as `noteIntroduced` — a sister
+    // device's attested note lifts my claim-only one (it never upgraded before),
+    // and a claim never lowers an attested one.
+    if (idx >= 0) {
+      if (all[idx].attested || incoming.attested !== true) return false;
+      all[idx] = { ...incoming, attested: true };
+      return writeLocal(INTRO_KEY, JSON.stringify(all));
+    }
     all.push(incoming);
     return writeLocal(INTRO_KEY, JSON.stringify(all));
   },

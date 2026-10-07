@@ -65,6 +65,23 @@ import { loadIdentity, normalizeAlId } from "@/app/auth/identity";
 export const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
 
 /**
+ * 2943 (E LOW 13): A grant was replayable forever — anybody holding an old,
+ * genuinely signed grant (e.g. for an AL-H-ID that was force-swapped since)
+ * could hand it to a device that never saw the newer one. An INCOMING grant
+ * older than {@link SPACE_AL_ID_GRANT_MAX_AGE_MS} is therefore refused.
+ * The founder re-signs once his own grant is older than
+ * {@link SPACE_AL_ID_GRANT_RENEW_AFTER_MS} ({@link spaceAlIdGrantIsCurrent} says
+ * "not current"), so an active house always carries a fresh one.
+ *
+ * Deliberately NOT applied to the grant a member already stored: that one was
+ * checked when it arrived, and expiring it would make the house id vanish for
+ * every member whose founder was simply not online for a while (fail-closed
+ * would turn into "house loses its name"). The window closes for new arrivals.
+ */
+export const SPACE_AL_ID_GRANT_MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000;
+export const SPACE_AL_ID_GRANT_RENEW_AFTER_MS = 90 * 24 * 60 * 60 * 1000;
+
+/**
  * Taugt der Wert als AL-ID? Getrimmt geprüft, getrimmt zurückgegeben.
  *
  * Ein Haus trägt immer die `AL-H-`-Form; die Personen-Form bleibt zugelassen,
@@ -168,8 +185,9 @@ export async function createSpaceAlIdGrant(args: {
  * einer, der mit dem Nachweis mitreist. Ein leerer/fehlender erwarteter Gründer
  * lässt die Prüfung fail-closed durchfallen (wir kennen das Haus nicht).
  *
- * Der Nachweis hat KEINEN Ablauf: eine Kennung ist unveränderlich, ein Tausch
- * ist ein NEUERER Nachweis (LWW über `issued_at`).
+ * Eine Kennung ist unveränderlich, ein Tausch ist ein NEUERER Nachweis (LWW
+ * über `issued_at`). 2943: ein EINGEHENDER Nachweis hat dennoch ein Höchstalter
+ * ({@link SPACE_AL_ID_GRANT_MAX_AGE_MS}) — gegen das Weiterreichen alter Nachweise.
  */
 export async function verifySpaceAlIdGrant(
   grant: SpaceAlIdGrant | null | undefined,
@@ -184,6 +202,8 @@ export async function verifySpaceAlIdGrant(
   if (typeof g.issued_at !== "number" || !Number.isFinite(g.issued_at)) return false;
   const now = typeof expected.now === "number" ? expected.now : Date.now();
   if (g.issued_at > now + FUTURE_TOLERANCE_MS) return false;
+  // 2943 (E LOW 13): too old to be accepted fresh — see SPACE_AL_ID_GRANT_MAX_AGE_MS.
+  if (now - g.issued_at > SPACE_AL_ID_GRANT_MAX_AGE_MS) return false;
   return verifyStoredAccountKeyChain({
     senderDeviceId: g.founder_id,
     identityPublicKeyJwk: g.founder_identity_public_key_jwk,
@@ -206,11 +226,15 @@ export async function verifySpaceAlIdGrant(
  */
 export function spaceAlIdGrantIsCurrent(
   space: { id?: string; founderId?: string; alId?: string | null; alIdGrant?: SpaceAlIdGrant },
+  now: number = Date.now(),
 ): boolean {
   const g = space?.alIdGrant;
   if (!g || g.v !== 1) return false;
   if (!space.id || g.space_id !== space.id) return false;
   if (!space.founderId || g.founder_id !== space.founderId) return false;
+  // 2943 (E LOW 13): past the renew age the founder signs anew, so receivers
+  // never have to accept a grant near SPACE_AL_ID_GRANT_MAX_AGE_MS.
+  if (typeof g.issued_at !== "number" || now - g.issued_at > SPACE_AL_ID_GRANT_RENEW_AFTER_MS) return false;
   const alId = normalizeSpaceAlId(space.alId);
   return !!alId && g.al_id === alId;
 }

@@ -168,6 +168,7 @@ ok(alt.members.find(m => m.deviceId === "N")?.is_child === undefined, "old-sende
       notifySpacesChanged: () => {},
       sendSpaceSyncTo: async (to) => { calls.syncs.push(to); },
       redistributeFolderKeysToMember: async () => {},
+      joinApprovesInFlight: new Set(), // 2943 C7: one approval at a time per request
       setToast: (t) => calls.toasts.push(t),
       setSpaceDeepLink: () => {},
       setCurrentScreen: () => {},

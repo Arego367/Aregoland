@@ -4078,7 +4078,6 @@
       "za": "Z–A"
     },
     "menu": {
-      "title": "Menu",
       "newTab": "Nová karta",
       "editTab": "Upraviť kartu «{{name}}»"
     },
@@ -4093,7 +4092,6 @@
       "emptyHeader": "Nič sa nenašlo",
       "emptyDesc": "Pre «{{q}}» nie sú žiadne osoby, správy ani hovory.",
       "peopleHeader": "Osoby",
-      "groupsHeader": "Skupiny",
       "roomsHeader": "Domy",
       "messagesHeader": "Správy",
       "callsHeader": "Hovory",
@@ -4150,9 +4148,7 @@
     "acceptedOfflineToast": "Pridali sme {{name}} — spojenie sa vytvorí, hneď ako bude táto osoba online",
     "sentToast": "Žiadosť o kontakt odoslaná"
   },
-  "contactOutbox": {
-    "title": "Doručiť kontakt teraz?"
-  },
+  "contactOutbox": {},
   "contactShare": {
     "title": "Odporúčanie",
     "body": "{{from}} ti odporúča {{name}}. Ty rozhoduješ, či chceš požiadať o kontakt.",
@@ -4276,7 +4272,6 @@
     "shareNoContacts": "Nemáš zatiaľ žiadne kontakty na zdieľanie."
   },
   "day": {
-    "title": "Deň",
     "eventsTitle": "Termíny",
     "eventsEmpty": "Žiadne termíny v tento deň.",
     "eventsCount_one": "{{count}} termín",

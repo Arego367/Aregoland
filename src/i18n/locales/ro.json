@@ -4726,7 +4726,6 @@
       "za": "Z–A"
     },
     "menu": {
-      "title": "Meniu",
       "newTab": "Filă nouă",
       "editTab": "Editează fila «{{name}}»"
     },
@@ -4742,7 +4741,6 @@
       "emptyDesc": "Pentru «{{q}}» nu există nici persoane, nici mesaje, nici apeluri.",
       "sectionCount": "{{n}} rezultate la {{section}}",
       "peopleHeader": "Persoane",
-      "groupsHeader": "Grupuri",
       "roomsHeader": "Spații",
       "messagesHeader": "Mesaje",
       "callsHeader": "Apeluri",
@@ -4801,9 +4799,7 @@
     "acceptedOfflineToast": "{{name}} a fost adăugat — conexiunea se va stabili de îndată ce persoana este online",
     "sentToast": "Cerere de contact trimisă"
   },
-  "contactOutbox": {
-    "title": "Trimiți contactul acum?"
-  },
+  "contactOutbox": {},
   "contactShare": {
     "title": "Recomandare",
     "body": "{{from}} îți recomandă contactul {{name}}. Tu decizi singur dacă vrei să trimiți o cerere.",
@@ -4927,7 +4923,6 @@
     "shareNoContacts": "Nu ai încă niciun contact cu care să partajezi."
   },
   "day": {
-    "title": "Zi",
     "eventsTitle": "Evenimente",
     "eventsEmpty": "Niciun eveniment în această zi.",
     "eventsCount_one": "{{count}} eveniment",

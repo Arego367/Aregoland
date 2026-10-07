@@ -4082,7 +4082,6 @@
       "za": "Z–A"
     },
     "menu": {
-      "title": "Meniu",
       "newTab": "Nauja kortelė",
       "editTab": "Redaguoti kortelę „{{name}}“"
     },
@@ -4097,7 +4096,6 @@
       "emptyHeader": "Nieko nerasta",
       "emptyDesc": "Pagal „{{q}}“ nerasta nei žmonių, nei žinučių, nei skambučių.",
       "peopleHeader": "Žmonės",
-      "groupsHeader": "Grupės",
       "roomsHeader": "Erdvės",
       "messagesHeader": "Žinutės",
       "callsHeader": "Skambučiai",
@@ -4154,9 +4152,7 @@
     "acceptedOfflineToast": "{{name}} pridėtas — ryšys bus užmegztas, kai tik asmuo prisijungs",
     "sentToast": "Kontakto užklausa išsiųsta"
   },
-  "contactOutbox": {
-    "title": "Pristatyti kontaktą dabar?"
-  },
+  "contactOutbox": {},
   "contactShare": {
     "title": "Rekomendacija",
     "body": "{{from}} rekomenduoja jums {{name}}. Jūs patys nusprendžiate, ar norite siųsti užklausą.",
@@ -4280,7 +4276,6 @@
     "shareNoContacts": "Kol kas neturite jokių kontaktų, su kuriais galėtumėte bendrinti."
   },
   "day": {
-    "title": "Diena",
     "eventsTitle": "Susitikimai",
     "eventsEmpty": "Šią dieną susitikimų nėra.",
     "eventsCount_one": "{{count}} susitikimas",

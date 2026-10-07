@@ -248,6 +248,22 @@ export async function submitRequestAsMember(
   relayBooking(memberId, template.createdBy, { kind: "submit_request", spaceId, request });
 }
 
+/**
+ * 2943 C10: The device id a booking relay message speaks for. The P2P handler
+ * binds it to the transport peer before {@link handleBookingRelay} runs — a
+ * peer must not book, cancel, request or sync in somebody else's name.
+ */
+export function bookingRelayActor(msg: BookingRelayMessage): string {
+  switch (msg?.kind) {
+    case "sync": return typeof msg.senderId === "string" ? msg.senderId : "";
+    case "request_sync": return typeof msg.requesterId === "string" ? msg.requesterId : "";
+    case "book_slot":
+    case "cancel_slot": return typeof msg.memberId === "string" ? msg.memberId : "";
+    case "submit_request": return typeof msg.request?.requestedBy === "string" ? msg.request.requestedBy : "";
+    default: return "";
+  }
+}
+
 // ── Eingehende Buchungs-Nachricht verarbeiten (P2P-Handler, 379c) ──
 // Wird vom DataChannel-Empfang (use-p2p-handlers.ts → onBookingRelay) gerufen.
 export async function handleBookingRelay(msg: BookingRelayMessage): Promise<void> {

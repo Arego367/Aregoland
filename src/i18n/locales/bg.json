@@ -4078,7 +4078,6 @@
       "za": "Я–А"
     },
     "menu": {
-      "title": "Меню",
       "newTab": "Нов раздел",
       "editTab": "Редактиране на раздел «{{name}}»"
     },
@@ -4093,7 +4092,6 @@
       "emptyHeader": "Нищо не е намерено",
       "emptyDesc": "За «{{q}}» няма нито хора, нито съобщения, нито обаждания.",
       "peopleHeader": "Хора",
-      "groupsHeader": "Групи",
       "roomsHeader": "Домове",
       "messagesHeader": "Съобщения",
       "callsHeader": "Обаждания",
@@ -4150,9 +4148,7 @@
     "acceptedOfflineToast": "{{name}} се добави — връзката ще се установи, щом човекът излезе на линия",
     "sentToast": "Заявката за контакт е изпратена"
   },
-  "contactOutbox": {
-    "title": "Да се достави ли контактът сега?"
-  },
+  "contactOutbox": {},
   "contactShare": {
     "title": "Препоръка",
     "body": "{{from}} ти препоръчва {{name}}. Ти решаваш дали искаш да изпратиш заявка.",
@@ -4276,7 +4272,6 @@
     "shareNoContacts": "Все още нямаш контакти за споделяне."
   },
   "day": {
-    "title": "Ден",
     "eventsTitle": "Срещи",
     "eventsEmpty": "Няма срещи в този ден.",
     "eventsCount_one": "{{count}} среща",

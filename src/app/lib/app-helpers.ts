@@ -19,6 +19,7 @@ import { loadIdentity, loadAlId } from "@/app/auth/identity";
 import i18n from "@/i18n/i18n";
 import { NO_NAME, wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { defaultPushEnabled } from "@/app/lib/notif-settings";
+import { readLocal } from "@/app/lib/local-store";
 
 export function readNotifSettings() {
   try {
@@ -27,7 +28,7 @@ export function readNotifSettings() {
       messages: true,
       calls: true,
       sounds: true,
-      ...JSON.parse(localStorage.getItem('aregoland_notifications') ?? '{}'),
+      ...JSON.parse(readLocal('aregoland_notifications') ?? '{}'),
     };
   } catch {
     return { push: defaultPushEnabled(), messages: true, calls: true, sounds: true };

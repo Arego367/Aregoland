@@ -22,11 +22,13 @@
 //   W7  showNotification fails for one → that one stays, the other is shown
 //       and deleted; result counts only the shown one
 //   W8  title switch off → the generic text, no body (anchor)
+//   W9  quiet period but no open window (nobody can tell the server a new
+//       time, 3004f) → shown now, silently, and deleted; nothing saved
 //
 // Runs as:  npx tsx tests/sw-fire-due-reminders.smoke.mjs
 
 import { cut, drive, code } from "./harness/source-reader.mjs";
-import { quietEndAt } from "../src/app/lib/reminder-quiet.ts";
+import { quietEndAt, quietReminderAction } from "../src/app/lib/reminder-quiet.ts";
 import { targetFromReminderId } from "../src/app/lib/notification-target.ts";
 
 let failed = 0;
@@ -47,7 +49,7 @@ const H = 60 * 60_000;
 const ALL = [0, 1, 2, 3, 4, 5, 6];
 
 /** One run of the real function on a given plan and situation. */
-async function run({ plan, locked = false, prefs = {}, permission = "granted", quiet = [], failIds = [] }) {
+async function run({ plan, locked = false, prefs = {}, permission = "granted", quiet = [], failIds = [], openWindows = 1 }) {
   const deleted = [];
   const saved = [];
   const shown = [];
@@ -62,15 +64,16 @@ async function run({ plan, locked = false, prefs = {}, permission = "granted", q
     canShowNotifications,
     REMINDER_CATCH_UP_MS,
     quietEndAt,
+    quietReminderAction,
     loadQuietWindows: async () => quiet,
     saveReminders: async (rs) => { saved.push(...rs); },
     notifyOpenClients: async (m) => { told.push(m?.type); return true; },
     loadNotifTexts: async () => ({ wakeup_text_reminder: "GENERIC" }),
     targetFromReminderId,
-    self: { registration: { showNotification: async (title, opts) => {
+    self: { clients: { matchAll: async () => Array.from({ length: openWindows }, () => ({})) }, registration: { showNotification: async (title, opts) => {
       const id = String(opts?.tag ?? "").replace(/^reminder-/, "");
       if (failIds.includes(id)) throw new Error("not shown");
-      shown.push({ id, title, body: opts?.body });
+      shown.push({ id, title, body: opts?.body, silent: opts?.silent === true });
     } } },
   }, { strict: true, name: "src/sw.ts" }).value;
   const result = await fn();
@@ -120,6 +123,10 @@ ok(r.shown.length === 1 && r.shown[0].id === "second" && r.deleted.includes("sec
 
 r = await run({ plan: [fresh], prefs: { reminderTitle: false } });
 ok(r.shown[0]?.title === "GENERIC" && r.shown[0]?.body === undefined, "W8 anchor: title switch off → generic text, no body");
+
+r = await run({ plan: [fresh, future], quiet, openWindows: 0 });
+ok(r.saved.length === 0 && r.shown.length === 1 && r.shown[0].id === "fresh" && r.shown[0].silent === true && r.deleted.includes("fresh") && r.result === 1,
+  `W9 quiet period, no open window → shown silently now, not deferred (${JSON.stringify(r.shown)})`);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

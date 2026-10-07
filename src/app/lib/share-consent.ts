@@ -21,10 +21,10 @@
  * räumt `reconcilePendingShares()` die offene Abfrage wieder ab.
  */
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
-import { getVerwalter, isChildAccount, loadIdentity } from "@/app/auth/identity";
+import { getVerwalter, loadIdentity } from "@/app/auth/identity";
 import { isGuardianAnchored } from "@/app/lib/guardian-anchors";
 import { isSenderAccountBound, isSenderAccountProven } from "@/app/lib/task-invitations";
-import { isChildLocked } from "@/app/lib/child-lock";
+import { isChildLocked, isChildAccount } from "@/app/lib/child-lock";
 import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
 import { resolveKnownShareableName, resolvePeerLabel } from "@/app/lib/app-helpers";
 
@@ -308,6 +308,10 @@ export function isSenderMyGuardian(senderDeviceId: string, peerId: string | null
 
 export type GateResult = "apply" | "held" | "dropped";
 
+/** 2943: Deckel der geparkten Abfragen — je Absender und insgesamt. */
+const MAX_PENDING_PER_SENDER = 10;
+const MAX_PENDING_TOTAL = 100;
+
 /**
  * Entscheidet beim Empfang, ob das Geteilte sofort übernommen (`apply`),
  * geparkt (`held`) oder still verworfen (`dropped`) wird.
@@ -335,7 +339,14 @@ export function gateIncomingShare(input: {
   const handler = handlers.get(input.kind);
   const id = shareIdOf(input.kind, input.objectId);
 
-  if (handler && handler.isKnown(input.payload)) return "apply";
+  // 2943 (H MED 9): sender check BEFORE the "already known" shortcut. The
+  // shortcut used to apply ANY payload that names a known object — whoever
+  // sent it. It now only carries a sender whose claimed id is proven to be the
+  // authenticated transport peer (same device or proven same account). An
+  // unproven sender falls through to the normal gate below (own account,
+  // guardian, declined, child lock, park for consent) instead of being applied.
+  const senderProven = !!input.peerId && isSenderAccountProven(input.fromDeviceId, input.peerId);
+  if (senderProven && handler && handler.isKnown(input.payload)) return "apply";
   // Vom eigenen Konto (verknüpftes Zweitgerät) nie fragen. Maßgeblich ist der
   // AUTHENTIFIZIERTE Transport-Peer, NICHT der behauptete `fromDeviceId` — sonst
   // löste ein Angreifer, der schlicht die eigene Geräte-ID einträgt, den Bypass aus.
@@ -355,6 +366,10 @@ export function gateIncomingShare(input: {
     // Features (Kosten/Pinnwand/Budget) mischen den neuen Payload dazu, statt ihn zu
     // ersetzen — sonst ginge jedes Element bis auf das letzte verloren.
     const prev = list[idx];
+    // 2943: nur DERSELBE Absender ergänzt seine geparkte Abfrage. Ein anderer
+    // ersetzte sonst den Inhalt, während die Abfrage weiter den Namen des
+    // ersten zeigt — „Annehmen" übernähme etwas, das niemand so angeboten hat.
+    if (prev.fromDeviceId !== input.fromDeviceId) return "dropped";
     const mergedPayload = handler?.accumulate
       ? handler.accumulate(prev.payload, input.payload)
       : input.payload;
@@ -362,6 +377,13 @@ export function gateIncomingShare(input: {
     savePendingShares(list);
     return "held";
   }
+
+  // 2943: Die Warteschlange hat einen Deckel — je Absender und insgesamt. Ohne
+  // ihn konnte ein Kontakt beliebig viele Abfragen parken (und je eine
+  // Einblendung auslösen). Was darüber liegt, wird still verworfen, wie eine
+  // Ablehnung; die geparkten bleiben unberührt.
+  const fromSender = list.filter((s) => s.fromDeviceId === input.fromDeviceId).length;
+  if (fromSender >= MAX_PENDING_PER_SENDER || list.length >= MAX_PENDING_TOTAL) return "dropped";
 
   const record: PendingShare = {
     id,
@@ -378,7 +400,9 @@ export function gateIncomingShare(input: {
   };
   list.push(record);
   savePendingShares(list);
-  if (typeof window !== "undefined") {
+  // 2943: eine Einblendung je Absender, solange von ihm schon etwas wartet —
+  // die weiteren stehen im Dialog, nicht als Toast-Kette.
+  if (typeof window !== "undefined" && fromSender === 0) {
     try { window.dispatchEvent(new CustomEvent(PENDING_SHARE_ADDED_EVENT, { detail: record })); } catch { /* noop */ }
   }
   return "held";

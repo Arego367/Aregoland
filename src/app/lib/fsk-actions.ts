@@ -5,7 +5,8 @@
  * sowie von FskTab (EUDI) und FamilyTab (Verwalter-Anbinden), damit die
  * Netzwerk-/Krypto-Logik nur an einer Stelle lebt.
  */
-import { getSigningKey, isChildAccount, getEudiHash, generateEudiHashCandidate, registerEudiHash, ensureEudiHashRegistered, getVerwalter, type UserIdentity } from "@/app/auth/identity";
+import { getSigningKey, getEudiHash, generateEudiHashCandidate, registerEudiHash, ensureEudiHashRegistered, getVerwalter, type UserIdentity } from "@/app/auth/identity";
+import { isChildAccount } from "@/app/lib/child-lock";
 import { signData } from "@/app/auth/crypto";
 import { loadFsk, applySelfChosenFsk, FSK_LEVELS, type FskLevel } from "@/app/auth/fsk";
 import { noteServerAccountState } from "@/app/lib/child-lock";

@@ -99,7 +99,7 @@ export function registerAskSource(name: string, fn: AskSource): void {
  * Unter welcher Kennung eine Sorte fragt — aus ihrer Zeile. `null` heißt: die
  * Zeile sagt `asks: "never"`, der Eintrag geht ohne Frage raus.
  */
-export function haveKeyFor(kind: DeliveryKind): HaveKey | null {
+function haveKeyFor(kind: DeliveryKind): HaveKey | null {
   const ask = DELIVERY_RULES[kind].ask;
   if (ask.asks !== "before-resend") return null;
   switch (ask.by) {
@@ -137,7 +137,7 @@ function withDeadline<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
  * dahinter hängt, gilt als angekommen, ohne es zu sein (**P16**). Eine Quelle
  * meldet darum nur Kennungen ihrer eigenen Sorte (1583bj).
  */
-export async function collectAskItems(roomId: string): Promise<HaveItem[]> {
+export async function collectAskItems(roomId: string): Promise<HaveItem[]> { // test seam (2943l)
   const out: HaveItem[] = [];
   const seen = new Set<string>();
   for (const source of sources.values()) {

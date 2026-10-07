@@ -19,7 +19,7 @@
 import { nativeSetNotifPrefs } from "@/app/lib/native/bridge";
 import { isDeviceLocked } from "@/app/auth/device-lock";
 import { isChildAccount } from "@/app/lib/child-lock";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, localKey, readLocal } from "@/app/lib/local-store";
 
 export interface NotifSettings {
   /** Master: ohne Push gar keine Benachrichtigungen (auch nicht nativ). */
@@ -115,7 +115,8 @@ export const NOTIF_SETTINGS_DEFAULTS: NotifSettings = {
  * EINZIGE Default-Quelle für den `push`-Wert eines noch unkonfigurierten Kontos —
  * alle Push-Reader (readMasterPush in push-triggers.ts, isMasterPushOn in
  * web-push.ts + reminder-sync.ts, onNotifChanged in use-push-routing.ts,
- * readNotifSettings in app-helpers.ts) leiten ihren Default hierüber ab, statt
+ * and the inbox listener, which reads loadNotifSettings directly since 2943)
+ * leiten ihren Default hierüber ab, statt
  * eigenständig `?? true` zu schreiben. Ein gespeicherter Wert überschreibt den
  * Default (der Verwalter/das Kind hat den Schalter dann bewusst gesetzt).
  */
@@ -129,7 +130,7 @@ export function loadNotifSettings(): NotifSettings {
     return {
       ...NOTIF_SETTINGS_DEFAULTS,
       push: defaultPushEnabled(),
-      ...JSON.parse(localStorage.getItem(NOTIF_SETTINGS_KEY) ?? "{}"),
+      ...JSON.parse(readLocal(NOTIF_SETTINGS_KEY) ?? "{}"),
     };
   } catch {
     return { ...NOTIF_SETTINGS_DEFAULTS, push: defaultPushEnabled() };
@@ -152,10 +153,11 @@ export function saveNotifSettings(settings: NotifSettings): void {
  */
 export function syncNotifSettingsToBackground(): void {
   // 1029: Der Sperr-Zustand reist im selben gespiegelten Satz mit — er ist kein
-  // Schalter des Nutzers, aber er wirkt an genau denselben Stellen (Hülle und
-  // Service Worker zeigen sonst am gesperrten Gerät weiter Anrufe und
-  // Nachrichten an). Ein zweiter Kanal dafür wäre eine zweite Stelle, die man
-  // vergessen kann.
+  // Schalter des Nutzers, aber er wirkt an genau denselben Stellen.
+  // 2943 (G LOW 10): only the NATIVE shell reads `deviceLocked` from this set.
+  // The service worker drops the field (its SET_NOTIF_PREFS handler copies the
+  // switches only); it gets the lock through its own `SET_DEVICE_LOCK` message
+  // from `device-lock.ts`, sent at every start and every change.
   const payload = JSON.stringify({ ...loadNotifSettings(), deviceLocked: isDeviceLocked() });
   try {
     nativeSetNotifPrefs(payload);

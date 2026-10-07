@@ -4084,7 +4084,6 @@
       "za": "Z–A"
     },
     "menu": {
-      "title": "Menüü",
       "newTab": "Uus vahekaart",
       "editTab": "Muuda vahelehte „{{name}}\""
     },
@@ -4099,7 +4098,6 @@
       "emptyHeader": "Midagi ei leitud",
       "emptyDesc": "„{{q}}\" kohta ei leidu inimesi, sõnumeid ega kõnesid.",
       "peopleHeader": "Inimesed",
-      "groupsHeader": "Grupid",
       "roomsHeader": "Majad",
       "messagesHeader": "Sõnumid",
       "callsHeader": "Kõned",
@@ -4156,9 +4154,7 @@
     "acceptedOfflineToast": "{{name}} lisatud — ühendus luuakse niipea, kui see inimene on võrgus",
     "sentToast": "Kontaktipäring saadetud"
   },
-  "contactOutbox": {
-    "title": "Kas edastada kontakt kohe?"
-  },
+  "contactOutbox": {},
   "contactShare": {
     "title": "Soovitus",
     "body": "{{from}} soovitab sulle kasutajat {{name}}. Sina otsustad ise, kas soovid päringut saata.",
@@ -4282,7 +4278,6 @@
     "shareNoContacts": "Sul ei ole veel kontakte, kellega jagada."
   },
   "day": {
-    "title": "Päev",
     "eventsTitle": "Kohtumised",
     "eventsEmpty": "Sel päeval kohtumisi ei ole.",
     "eventsCount_one": "{{count}} kohtumine",

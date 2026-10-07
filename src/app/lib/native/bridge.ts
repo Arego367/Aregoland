@@ -249,9 +249,15 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
 
   let lastRegistered: string | null = null;
 
+  // 2943 (G LOW 10): focus + visibility + token event fire together — one
+  // registration of the same token at a time, not three parallel posts.
+  let inFlightKey: string | null = null;
   const registerIfFresh = async (token: string) => {
     if (!token) return;
     if (token === lastRegistered) return;
+    const key = token;
+    if (inFlightKey === key) return;
+    inFlightKey = key;
     try {
       await registerPushToken(identity.deviceId, getSigningKey(identity), token, 'fcm', identity.publicKeyJwk);
       lastRegistered = token;
@@ -262,6 +268,8 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
     } catch (err) {
       console.warn('[native-bridge] push register failed', err);
       try { window.dispatchEvent(new CustomEvent('aregoland-push-register', { detail: { ok: false } })); } catch { /* egal */ }
+    } finally {
+      if (inFlightKey === key) inFlightKey = null;
     }
   };
 

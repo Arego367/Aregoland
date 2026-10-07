@@ -2079,8 +2079,20 @@ async function runCloudRestoreExclusive(
     standBefore.set(category, Math.max(standBefore.get(category) ?? ms, ms));
   }
 
-  for (const [contentType, candidates] of ranked) {
+  for (const [contentType, rankedCandidates] of ranked) {
     const isAccount = contentType === ACCOUNT_CONTENT_TYPE;
+    // 2943 (E MED 7): for the account package, this device's OWN package goes
+    // first regardless of age. Only the own package may carry the device
+    // identity (see the strip below); if a newer sibling package won the
+    // ranking, it would settle the category without identity and the own
+    // identity package would never be applied. Sibling packages stay as
+    // fallbacks (newest first) and then contribute only eudi_hash / al_id.
+    const candidates = isAccount
+      ? [
+          ...rankedCandidates.filter((m) => m.deviceId === ctx.deviceId),
+          ...rankedCandidates.filter((m) => m.deviceId !== ctx.deviceId),
+        ]
+      : rankedCandidates;
     if (!isAccount) {
       const known = CLOUD_BACKUP_CATEGORY_IDS.some((id) => id === contentType);
       if (!known) {
@@ -2290,7 +2302,21 @@ async function runCloudRestoreExclusive(
 
         // 662-Härtung: Identitäts-/Anker-Schlüssel nur aus dem `account`-Paket
         // annehmen; das Konto-Geheimnis nimmt applyCategory grundsätzlich nie an.
-        const { rejected, dropped } = applyCategory(deps.store, payload, { allowAccountKeys: isAccount });
+        //
+        // 2943: Die Geräte-Identität (Kennung + privater Schlüssel) nur aus dem
+        // EIGENEN Pfad. Das Konto-Paket eines Geschwistergeräts trägt SEINE
+        // Identität — eingespielt stünden zwei Geräte unter einer Kennung. Aus
+        // einem fremden Paket kommen nur die Konto-Anker (EUDI-Hash, AL-ID).
+        let applyPayload = payload;
+        const foreignIdentity: string[] = [];
+        if (isAccount && meta.deviceId !== ctx.deviceId && 'aregoland_identity' in payload) {
+          applyPayload = { ...payload };
+          delete applyPayload['aregoland_identity'];
+          foreignIdentity.push('aregoland_identity');
+        }
+        const applied = applyCategory(deps.store, applyPayload, { allowAccountKeys: isAccount });
+        const rejected = applied.rejected;
+        const dropped = [...applied.dropped, ...foreignIdentity];
         if (dropped.length) result.dropped.push({ category: contentType, keys: dropped });
         // 1409g: Nur ein VOLLSTAENDIG zurueckgeschriebenes Paket gilt als
         // wiederhergestellt. Sonst stuende der Merker auf „erledigt", waehrend

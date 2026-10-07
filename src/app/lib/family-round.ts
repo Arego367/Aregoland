@@ -18,7 +18,8 @@
  */
 import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
 import { childDeviceAliases } from "@/app/lib/child-device-aliases";
-import { getVerwalter, isChildAccount } from "@/app/auth/identity";
+import { getVerwalter } from "@/app/auth/identity";
+import { isChildAccount } from "@/app/lib/child-lock";
 import { readLocal, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
 
 const ROUND_KEY = localKey("aregoland_family_round", { travels: "pot", pot: "family_round" });

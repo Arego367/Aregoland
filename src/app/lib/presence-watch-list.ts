@@ -28,13 +28,29 @@ import { contactOutboxTargets, contactOutboxSpaces } from "@/app/lib/contact-out
  */
 export function presenceWatchList(): { watchIds: string[]; watchSpaces: Record<string, string> } {
   const verwalter = getVerwalter();
-  const watchIds = [...new Set([
+  const head = [...new Set([
     ...loadLinkedChildren().map((c) => c.childId),
     ...verwalter,
     ...verwalter.flatMap((g) => getContactDevices(g).map((d) => d.deviceId)),
     ...contactOutboxTargets(),
-    ...loadContacts().map((c) => c.deviceId),
   ])].filter(Boolean);
+  const headSet = new Set(head);
+  const contacts = [...new Set(loadContacts().map((c) => c.deviceId))].filter((id) => id && !headSet.has(id));
+  // 2943 (G LOW 9): beyond the server's 200 the SAME contacts fell out every
+  // time (fixed order) — they never got a presence answer at all. The contact
+  // part now rotates per call, so over a few rounds every contact is watched.
+  const room = Math.max(0, WATCH_MAX - head.length);
+  let rotated = contacts;
+  if (contacts.length > room && contacts.length > 0) {
+    const start = rotation % contacts.length;
+    rotation = (rotation + Math.max(1, room)) % contacts.length;
+    rotated = [...contacts.slice(start), ...contacts.slice(0, start)];
+  }
+  const watchIds = [...head, ...rotated];
   return { watchIds, watchSpaces: contactOutboxSpaces() };
 }
+
+/** 2943: what the server takes (see head comment) and the rotation offset. */
+const WATCH_MAX = 200;
+let rotation = 0;
 

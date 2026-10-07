@@ -1,0 +1,11 @@
+--- a/src/app/auth/device-suspension.ts
++++ b/src/app/auth/device-suspension.ts
+@@ -299,7 +299,7 @@
+   if (opts?.force && now - lastCheckAt < FORCED_CHECK_MIN_GAP_MS) {
+     // 2943 C12a: one trailing run, so a genuine nudge inside the window is not
+     // lost (same pattern as `onDeviceHoldChanged`, device-hold.ts).
+-    if (!trailingForcedSuspensionCheck) {
++    if (false) {
+       trailingForcedSuspensionCheck = setTimeout(() => {
+         trailingForcedSuspensionCheck = null;
+         void maybeCheckSuspension({ force: true });

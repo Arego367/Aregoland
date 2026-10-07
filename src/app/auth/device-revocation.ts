@@ -192,6 +192,10 @@ export async function postFlagCheck(url: string, identity: UserIdentity, domain:
 // mehreren natürlichen Kontakt-Stellen — onopen, presence_update, Vordergrund).
 let lastCheckAt = 0;
 const CHECK_THROTTLE_MS = 15_000;
+/** 2943 C12: even a forced check waits this long after the previous one. */
+export const FORCED_CHECK_MIN_GAP_MS = 3_000;
+/** 2943 C12a: the one pending trailing forced check (null when none). */
+let trailingForcedRevocationCheck: ReturnType<typeof setTimeout> | null = null;
 
 interface RevocationFlag {
   target_device_id: unknown;
@@ -216,6 +220,19 @@ interface RevocationFlag {
 export async function maybeCheckRevocation(opts?: { force?: boolean }): Promise<void> {
   const now = Date.now();
   if (!opts?.force && now - lastCheckAt < CHECK_THROTTLE_MS) return;
+  // 2943 C12: `force` comes from a wire frame — a flood of them must not turn
+  // into a flood of HTTPS requests. A short floor keeps the live nudge prompt.
+  if (opts?.force && now - lastCheckAt < FORCED_CHECK_MIN_GAP_MS) {
+    // 2943 C12a: one trailing run, so a genuine nudge inside the window is not
+    // lost (same pattern as `onDeviceHoldChanged`, device-hold.ts).
+    if (!trailingForcedRevocationCheck) {
+      trailingForcedRevocationCheck = setTimeout(() => {
+        trailingForcedRevocationCheck = null;
+        void maybeCheckRevocation({ force: true });
+      }, FORCED_CHECK_MIN_GAP_MS - (now - lastCheckAt));
+    }
+    return;
+  }
   lastCheckAt = now;
 
   const identity = loadIdentity();

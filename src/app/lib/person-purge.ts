@@ -36,6 +36,8 @@ import { deriveRoomId } from "@/app/auth/share";
 import { readLocal, writeLocal, dropLocal } from "@/app/lib/local-store";
 import { CHILD_GUARDIAN_SETTINGS_KEY, CHILD_VISIBLE_SPACES_KEY } from "@/app/lib/child-settings-resend";
 import { dropCallGrantsForChildren } from "@/app/lib/contact-grants";
+import { forgetPeerDeviceNames } from "@/app/lib/peer-device-names";
+import { forgetDeviceLastSeen } from "@/app/lib/device-last-seen";
 
 /**
  * Die beiden Verwalter-Töpfe, die je Kind-Kennung ablegen und die bis 1589
@@ -104,14 +106,15 @@ export function purgePersonLocally(
   contactId: string,
   opts: { meDeviceId?: string | null; zusaetzlicheIds?: readonly string[] } = {},
 ): PersonPurgeResult {
-  // Der VOLLE Index ist hier richtig (1561): es geht nichts hinaus, es wird
-  // lokal gelöscht — und gelöscht werden soll genau das, was der Nutzer als
-  // EINEN Menschen gesehen hat. Der Index hat die Zusammenfassung gemacht,
-  // die er auf dem Schirm hatte; eine engere Antwort ließe Reste stehen.
-  const index = buildPersonIndex({
-    provenOnly: false,
-    claimsOk: "Lokales Tilgen: loescht genau das, was der Nutzer als EINEN Menschen sah (1561)",
-  });
+  // 1561 nahm hier den VOLLEN Index („gelöscht werden soll genau das, was der
+  // Nutzer als EINEN Menschen gesehen hat"). 2943 (E LOW 13): Tilgen ist
+  // zerstörend, und der volle Index vereinigt auch BEHAUPTETE Zugehörigkeit —
+  // Ben trägt Annas Gerät in seine unbeglaubigte Liste, der Nutzer löscht Ben,
+  // und Annas Kontakt, Chat und Verlauf wären mit weg. Darum nur bewiesene
+  // Zugehörigkeit. Der Preis: ein Gerät, das nur behauptet dazugehörte, bleibt
+  // als eigener Eintrag stehen und lässt sich dort einzeln löschen — ein Rest
+  // ist reparierbar, ein fremder gelöschter Verlauf nicht.
+  const index = buildPersonIndex({ provenOnly: true });
   const targets = new Set<string>([
     contactId,
     ...index.devicesOf(contactId).map((d) => d.deviceId),
@@ -129,6 +132,10 @@ export function purgePersonLocally(
     if (opts.meDeviceId) clearChatLocal(deriveRoomId(opts.meDeviceId, id));
   }
   toepfeRaeumen(targets);
+  // 2943: selbst vergebene Geräte-Namen und „zuletzt gesehen" hängen an
+  // denselben Kennungen — Beobachtungen über einen Menschen, der weg ist (R6).
+  forgetPeerDeviceNames(targets);
+  forgetDeviceLastSeen(targets);
   // 1707: die Kontakt-Freigaben je Kind — sie liegen als Liste, nicht als Map.
   dropCallGrantsForChildren((childId) => targets.has(childId));
 

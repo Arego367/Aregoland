@@ -136,10 +136,19 @@ function applyProfile(value: unknown): void {
   if (!profile || typeof profile !== "object") return;
 
   const { avatarBase64, displayName, ...core } = profile;
-  writeLocal(PROFILE_KEY, JSON.stringify({ ...core, avatarBase64: null }));
-  if (avatarBase64) {
-    try { writeLocal(PROFILE_KEY, JSON.stringify({ ...core, avatarBase64 })); }
-    catch { /* Avatar zu groß — Kerndaten bleiben erhalten */ }
+  // 2943: `writeLocal` wirft nicht, es meldet `false` — der alte `catch` griff
+  // nie, und bei vollem Speicher stand danach das Profil OHNE Bild da. Jetzt
+  // tragen die Kerndaten zunächst das BISHERIGE Bild; das neue ersetzt es nur,
+  // wenn es abgelegt werden konnte.
+  let previousAvatar: string | null = null;
+  try {
+    const prev = JSON.parse(readLocal(PROFILE_KEY) ?? "{}");
+    if (prev && typeof prev.avatarBase64 === "string") previousAvatar = prev.avatarBase64;
+  } catch { /* defekt → ohne Bild */ }
+  // Entfernt die Gegenseite ihr Bild (null), gilt das sofort.
+  writeLocal(PROFILE_KEY, JSON.stringify({ ...core, avatarBase64: avatarBase64 ? previousAvatar : null }));
+  if (avatarBase64 && avatarBase64 !== previousAvatar) {
+    writeLocal(PROFILE_KEY, JSON.stringify({ ...core, avatarBase64 }));
   }
 
   // displayName in der Identität nachziehen (wirkt auf QR-Code + Kontaktkarte).

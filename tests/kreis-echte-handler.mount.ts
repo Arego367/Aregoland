@@ -39,7 +39,6 @@ export async function mountRealHandlers(manager: P2PManager): Promise<boolean> {
     setContactsVersion: noop,
     setIncomingCall: noop,
     setTotalUnread: noop,
-    handleContactRemovedByPeer: noop,
     updateContactStatus: noop,
     openChatRef: ref(null),
   } as unknown as UseP2PHandlersArgs;

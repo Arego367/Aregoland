@@ -18,7 +18,7 @@ const MUTED_CHATS_KEY = localKey("aregoland_muted_chats", {
 });
 
 /** Lädt die Menge der stummgeschalteten Chat-IDs. */
-export function loadMutedChats(): Set<string> {
+function loadMutedChats(): Set<string> {
   if (typeof localStorage === "undefined") return new Set();
   try {
     const raw = JSON.parse(localStorage.getItem(MUTED_CHATS_KEY) ?? "[]");

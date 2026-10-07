@@ -272,6 +272,12 @@
     // bereitlegen (kein Banner, kein Klick). Aktiv wird sie erst beim nächsten
     // echten Kaltstart; die laufende Sitzung wird nie unterbrochen (Support #91).
     startSilentAutoUpdate();
+  }).catch((err) => {
+    // 2943 (G LOW 10): a throw anywhere in the start chain was an unhandled
+    // rejection, and the person waited for the 8 s dead-man timer in front of
+    // the splash. Say why at once (no-op once the app has rendered).
+    console.error("[boot] start chain failed:", err);
+    if (!appRendered) sayBootStuck();
   });
 
   // Nur auf App-Domains: Service-Worker + Dauerhaft-Speicher.

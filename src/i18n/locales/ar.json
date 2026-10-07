@@ -4086,7 +4086,6 @@
       "za": "ي–أ"
     },
     "menu": {
-      "title": "القائمة",
       "newTab": "علامة تبويب جديدة",
       "editTab": "تعديل علامة التبويب «{{name}}»"
     },
@@ -4101,7 +4100,6 @@
       "emptyHeader": "لم يتم العثور على شيء",
       "emptyDesc": "لا يوجد أشخاص ولا رسائل ولا مكالمات مطابقة لـ «{{q}}».",
       "peopleHeader": "أشخاص",
-      "groupsHeader": "مجموعات",
       "roomsHeader": "مساحات",
       "messagesHeader": "رسائل",
       "callsHeader": "مكالمات",
@@ -4158,9 +4156,7 @@
     "acceptedOfflineToast": "تمت إضافة «{{name}}» — وسيُنشأ الاتصال بمجرد أن يصبح الشخص متصلًا",
     "sentToast": "تم إرسال طلب جهة الاتصال"
   },
-  "contactOutbox": {
-    "title": "تسليم طلب جهة الاتصال الآن؟"
-  },
+  "contactOutbox": {},
   "contactShare": {
     "title": "توصية",
     "body": "يوصيك «{{from}}» بالتواصل مع «{{name}}». وأنت تقرر بنفسك إن كنت تريد إرسال طلب.",
@@ -4284,7 +4280,6 @@
     "shareNoContacts": "ليست لديك جهات اتصال للمشاركة بعد."
   },
   "day": {
-    "title": "يوم",
     "eventsTitle": "المواعيد",
     "eventsEmpty": "لا مواعيد في هذا اليوم.",
     "eventsCount_one": "{{count}} موعد",

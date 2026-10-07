@@ -80,7 +80,6 @@ if (import.meta.hot) import.meta.hot.dispose(() => resendIssuer.release());
  */
 export const RESEND_WAYS_WITHOUT_ROW: readonly string[] = Object.freeze([
   "sendAbsenceRelay",
-  "sendAttachment",
   "sendAvatarChunks",
   "sendBookingRelay",
   "sendCalendarProposal",
@@ -96,7 +95,6 @@ export const RESEND_WAYS_WITHOUT_ROW: readonly string[] = Object.freeze([
   "sendGroupAreaConfig",
   "sendHistoryRestoreChunk",
   "sendHistoryRestoreRequest",
-  "sendMlsWelcome",
   "sendPocketMoneyConfig",
   "sendPocketMoneyEntry",
   "sendPocketMoneyRequest",

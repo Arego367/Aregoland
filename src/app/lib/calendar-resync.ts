@@ -46,7 +46,7 @@ import { broadcastEventUpsert, POT_EVENT, POT_INVITATION } from "@/app/lib/calen
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { RESTORE_TTL_MS } from "@/app/lib/history-restore";
-import { writeLocal, localKeyFamily, localStorageKeys } from "@/app/lib/local-store";
+import { writeLocal, readLocal, dropLocal, localKeyFamily, localStorageKeys, listLocalKeys } from "@/app/lib/local-store";
 import { parseCalendarInvite, parseResyncOwnEvent } from "@/app/lib/day-wire-guard";
 
 /** Höchstens so viele Termine je Richtung — Deckel gegen aufgeblähte Antworten. */
@@ -359,7 +359,7 @@ export function noteCalendarResync(transportRoomId: string, requestId: string): 
 export function loadCalendarResync(transportRoomId: string): CalendarResyncOrder | null {
   let order: CalendarResyncOrder | null = null;
   try {
-    const raw = localStorage.getItem(RESYNC_PREFIX + transportRoomId);
+    const raw = readLocal(RESYNC_PREFIX + transportRoomId); // 2943 (I MED 1): shelf-aware
     order = raw ? (JSON.parse(raw) as CalendarResyncOrder) : null;
   } catch {
     order = null;
@@ -373,17 +373,15 @@ export function loadCalendarResync(transportRoomId: string): CalendarResyncOrder
 }
 
 export function clearCalendarResync(transportRoomId: string): void {
-  try {
-    localStorage.removeItem(RESYNC_PREFIX + transportRoomId);
-  } catch {
-    /* noop */
-  }
+  dropLocal(RESYNC_PREFIX + transportRoomId); // 2943 (I MED 1): shelf too
 }
 
 /** Abgelaufene Aufträge wegräumen (Lesen genügt — {@link loadCalendarResync} räumt selbst). */
 export function pruneCalendarResync(): void {
-  for (const key of localStorageKeys()) {
-    if (key.startsWith(RESYNC_PREFIX)) loadCalendarResync(key.slice(RESYNC_PREFIX.length));
+  // `listLocalKeys` includes keys that live only on the catch-up shelf
+  // (2943 I MED 1) — a raw key scan would never prune those.
+  for (const key of listLocalKeys(RESYNC_PREFIX)) {
+    loadCalendarResync(key.slice(RESYNC_PREFIX.length));
   }
 }
 

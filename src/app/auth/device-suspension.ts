@@ -179,6 +179,10 @@ export async function reportDeviceSuspended(
 // Kontakt-Stellen (onopen, presence_update, Vordergrund).
 let lastCheckAt = 0;
 const CHECK_THROTTLE_MS = 15_000;
+/** 2943 C12: even a forced check waits this long after the previous one. */
+const FORCED_CHECK_MIN_GAP_MS = 3_000;
+/** 2943 C12a: the one pending trailing forced check (null when none). */
+let trailingForcedSuspensionCheck: ReturnType<typeof setTimeout> | null = null;
 
 interface SuspensionFlag {
   target_device_id: unknown;
@@ -291,6 +295,18 @@ export async function clearOwnSuspensionFlag(): Promise<void> {
 export async function maybeCheckSuspension(opts?: { force?: boolean }): Promise<void> {
   const now = Date.now();
   if (!opts?.force && now - lastCheckAt < CHECK_THROTTLE_MS) return;
+  // 2943 C12: a forced check (wire nudge) still keeps a short floor.
+  if (opts?.force && now - lastCheckAt < FORCED_CHECK_MIN_GAP_MS) {
+    // 2943 C12a: one trailing run, so a genuine nudge inside the window is not
+    // lost (same pattern as `onDeviceHoldChanged`, device-hold.ts).
+    if (!trailingForcedSuspensionCheck) {
+      trailingForcedSuspensionCheck = setTimeout(() => {
+        trailingForcedSuspensionCheck = null;
+        void maybeCheckSuspension({ force: true });
+      }, FORCED_CHECK_MIN_GAP_MS - (now - lastCheckAt));
+    }
+    return;
+  }
   lastCheckAt = now;
 
   const identity = loadIdentity();

@@ -55,7 +55,7 @@ import { getVerwalter } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
-import { writeLocal, type LocalKey, localKey, localKeyFamily, localStorageKeys } from "@/app/lib/local-store";
+import { writeLocal, readLocal, dropLocal, listLocalKeys, type LocalKey, localKey, localKeyFamily } from "@/app/lib/local-store";
 
 // ── Deckel und Fenster ───────────────────────────────────────────────────────
 
@@ -194,7 +194,9 @@ export interface RestoreGrant {
 
 function readJson<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(key);
+    // 2943 (I MED 1): through the shelf — a grant/ask written on a full quota
+    // waits there, and a raw read never saw it.
+    const raw = readLocal(key);
     return raw ? (JSON.parse(raw) as T) : fallback;
   } catch {
     return fallback;
@@ -279,11 +281,7 @@ export function markRestoreAskSent(transportRoomId: string): void {
 
 /** Anfrage vergessen (Fenster zu, Outbox leer). */
 export function clearRestoreAsk(transportRoomId: string): void {
-  try {
-    localStorage.removeItem(ASK_PREFIX + transportRoomId);
-  } catch {
-    /* noop */
-  }
+  dropLocal(ASK_PREFIX + transportRoomId); // 2943: shelf too
 }
 
 /**
@@ -293,8 +291,13 @@ export function clearRestoreAsk(transportRoomId: string): void {
  * Auftrag bei jedem Online-Werden wieder eine Verbindung hoch. Lesen genügt:
  * {@link loadRestoreAsk}/{@link loadRestoreGrant} räumen selbst auf.
  */
+/** 2943 (I MED 1): ask/grant keys on disk AND on the shelf (full quota). */
+function restoreOutboxKeys(): string[] {
+  return [...listLocalKeys(ASK_PREFIX), ...listLocalKeys(GRANT_PREFIX)];
+}
+
 export function pruneRestoreOutbox(): void {
-  for (const key of localStorageKeys()) {
+  for (const key of restoreOutboxKeys()) {
     if (key.startsWith(ASK_PREFIX)) loadRestoreAsk(key.slice(ASK_PREFIX.length));
     else if (key.startsWith(GRANT_PREFIX)) loadRestoreGrant(key.slice(GRANT_PREFIX.length));
   }
@@ -307,7 +310,7 @@ export function pruneRestoreOutbox(): void {
  * einem anderen Gerät des Kontakts, dessen Transport-Room ein anderer ist.
  */
 export function isRestoreAskOpen(canonicalRoomId: string, requestId?: string): boolean {
-  for (const key of localStorageKeys()) {
+  for (const key of restoreOutboxKeys()) {
     if (!key.startsWith(ASK_PREFIX)) continue;
     // `loadRestoreAsk` liefert nur, was noch lebt (Fenster/Geduld) — die
     // Lebensdauer wird hier bewusst nicht ein zweites Mal gerechnet.
@@ -472,11 +475,7 @@ export function loadRestoreGrant(transportRoomId: string): RestoreGrant | null {
 }
 
 export function clearRestoreGrant(transportRoomId: string): void {
-  try {
-    localStorage.removeItem(GRANT_PREFIX + transportRoomId);
-  } catch {
-    /* noop */
-  }
+  dropLocal(GRANT_PREFIX + transportRoomId); // 2943: shelf too
 }
 
 
@@ -627,11 +626,7 @@ function loadBuffer(canonicalRoomId: string): RestoreBuffer | null {
 }
 
 function clearBuffer(canonicalRoomId: string): void {
-  try {
-    localStorage.removeItem(BUFFER_PREFIX + canonicalRoomId);
-  } catch {
-    /* noop */
-  }
+  dropLocal(BUFFER_PREFIX + canonicalRoomId); // 2943: shelf too
 }
 
 /**
@@ -671,9 +666,16 @@ export function stageRestorePacket(input: {
       ? existing
       : { requestId, total, parts: {} };
 
+  // 2943 (I MED 6): a packet holds what the sender puts in one (CHUNK_MAX_
+  // MESSAGES), and the whole buffer never more than RESTORE_MAX_MESSAGES —
+  // before, 200 packets × 200 messages × 8000 chars could pile up here and be
+  // re-serialised with every packet.
   const messages = Array.isArray(input.messages) ? input.messages : [];
+  let held = 0;
+  for (const [k, part] of Object.entries(buf.parts)) if (k !== String(idx)) held += part.length;
+  const room = Math.max(0, RESTORE_MAX_MESSAGES - held);
   buf.parts[String(idx)] = messages
-    .slice(0, RESTORE_MAX_MESSAGES)
+    .slice(0, Math.min(CHUNK_MAX_MESSAGES, room))
     .map((raw) => fromWire(raw as StoredMessage))
     .filter((m): m is StoredMessage => m !== null);
   writeJson(bufferKey(canonicalRoomId), buf);
@@ -723,7 +725,7 @@ function applyBuffer(canonicalRoomId: string, buf: RestoreBuffer): number {
 
 /** Die eigene Anfrage ist beantwortet — Fenster zu, Outbox leer. */
 function finishRestore(canonicalRoomId: string): void {
-  for (const key of localStorageKeys()) {
+  for (const key of restoreOutboxKeys()) {
     if (!key.startsWith(ASK_PREFIX)) continue;
     const roomId = key.slice(ASK_PREFIX.length);
     if (loadRestoreAsk(roomId)?.canonicalRoomId === canonicalRoomId) clearRestoreAsk(roomId);
@@ -743,7 +745,7 @@ export function clearRestoreStateForRoom(canonicalRoomId: string): void {
     delete declined[canonicalRoomId];
     writeJson(DECLINED_KEY, declined);
   }
-  for (const key of localStorageKeys()) {
+  for (const key of restoreOutboxKeys()) {
     if (key.startsWith(ASK_PREFIX)) {
       const roomId = key.slice(ASK_PREFIX.length);
       if (loadRestoreAsk(roomId)?.canonicalRoomId === canonicalRoomId) clearRestoreAsk(roomId);

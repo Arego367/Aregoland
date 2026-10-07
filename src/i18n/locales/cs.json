@@ -4078,7 +4078,6 @@
       "za": "Z–A"
     },
     "menu": {
-      "title": "Menu",
       "newTab": "Nová karta",
       "editTab": "Upravit záložku «{{name}}»"
     },
@@ -4093,7 +4092,6 @@
       "emptyHeader": "Nic nenalezeno",
       "emptyDesc": "Pro «{{q}}» nejsou žádné osoby, zprávy ani hovory.",
       "peopleHeader": "Osoby",
-      "groupsHeader": "Skupiny",
       "roomsHeader": "Domy",
       "messagesHeader": "Zprávy",
       "callsHeader": "Hovory",
@@ -4150,9 +4148,7 @@
     "acceptedOfflineToast": "Kontakt {{name}} přidán — spojení se vytvoří, jakmile bude tato osoba online",
     "sentToast": "Žádost o kontakt odeslána"
   },
-  "contactOutbox": {
-    "title": "Doručit kontakt teď?"
-  },
+  "contactOutbox": {},
   "contactShare": {
     "title": "Doporučení",
     "body": "{{from}} ti doporučuje {{name}}. Rozhodnutí, jestli chceš požádat o kontakt, je na tobě.",
@@ -4276,7 +4272,6 @@
     "shareNoContacts": "Zatím nemáš žádné kontakty ke sdílení."
   },
   "day": {
-    "title": "Den",
     "eventsTitle": "Termíny",
     "eventsEmpty": "Žádné termíny tento den.",
     "eventsCount_one": "{{count}} termín",

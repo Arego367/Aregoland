@@ -75,7 +75,7 @@ export interface WakeupRouting {
 }
 
 /** Ist das der Rück-Weckruf „ich bin wach"? */
-export function isDeliveryWake(routing: WakeupRouting | undefined): boolean {
+export function isDeliveryWake(routing: WakeupRouting | undefined): boolean { // test seam (2943l)
   return routing?.kind === 'deliver';
 }
 

@@ -4086,7 +4086,6 @@
       "za": "Z–A"
     },
     "menu": {
-      "title": "Menü",
       "newTab": "Új lap",
       "editTab": "„{{name}}” lap szerkesztése"
     },
@@ -4101,7 +4100,6 @@
       "emptyHeader": "Nincs találat",
       "emptyDesc": "A(z) „{{q}}” kifejezésre nincs sem személy, sem üzenet, sem hívás.",
       "peopleHeader": "Személyek",
-      "groupsHeader": "Csoportok",
       "roomsHeader": "Terek",
       "messagesHeader": "Üzenetek",
       "callsHeader": "Hívások",
@@ -4158,9 +4156,7 @@
     "acceptedOfflineToast": "{{name}} hozzáadva — a kapcsolat akkor jön létre, amint a személy online lesz",
     "sentToast": "Névjegykérés elküldve"
   },
-  "contactOutbox": {
-    "title": "Kézbesíted most a névjegykérést?"
-  },
+  "contactOutbox": {},
   "contactShare": {
     "title": "Ajánlás",
     "body": "{{from}} ajánl neked valakit: {{name}}. Te döntöd el, hogy küldesz-e kérést.",
@@ -4284,7 +4280,6 @@
     "shareNoContacts": "Még nincsenek névjegyeid a megosztáshoz."
   },
   "day": {
-    "title": "Nap",
     "eventsTitle": "Találkozók",
     "eventsEmpty": "Nincs találkozó ezen a napon.",
     "eventsCount_one": "{{count}} találkozó",
