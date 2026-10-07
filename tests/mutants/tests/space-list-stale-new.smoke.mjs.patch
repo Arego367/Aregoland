@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-list-deleted.ts
++++ b/src/app/lib/space-list-deleted.ts
+@@ -76,7 +76,7 @@
+ }): { channels: C[]; rooms: R[]; added: boolean } {
+   const held = listIdsOf(args.localChannels, args.localRooms);
+   const fresh = (x: Entry | null | undefined): boolean =>
+-    typeof x?.id === "string" && !!x.id && !held.has(x.id) && !args.deleted.has(x.id);
++    typeof x?.id === "string" && !!x.id && !held.has(x.id);
+   let added = false;
+   const channels = [...(args.localChannels ?? [])];
+   for (const ch of args.incomingChannels ?? []) {

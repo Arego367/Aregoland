@@ -98,6 +98,7 @@ import {
 } from "@/app/lib/space-removal-sync";
 import { allowSpaceAgain, purgeChannelData } from "@/app/lib/space-purge";
 import { listGained, listIdsOf, listKnownByChanged, recordListKnownBy, removalsKnownToSender } from "@/app/lib/space-list-known-by";
+import { listDeletedSet, listEntriesNewToDevice, noteListDeleted, roomsWithoutDeleted, withoutDeleted } from "@/app/lib/space-list-deleted";
 import { syncLeavesGatedFieldsOpen } from "@/app/lib/space-sync-gated-hold";
 import { noteGuardianPresence, noteGuardianReturned, handleGuardianRelayAck } from "@/app/lib/guardian-relay-outbox";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
@@ -3152,6 +3153,60 @@ export function useInboxListener(args: InboxListenerArgs) {
               ? { ...versionIn2945, lastChangedBy: sender2945, lastChangedRole: localAuth2945?.role ?? versionIn2945.lastChangedRole }
               : null;
             if (idx >= 0 && msg.versionMeta != null && (!versionGate2945 || !SpaceVersionStore.shouldAccept(msg.space_id, versionGate2945))) {
+              // 2957cx: a not-newer sync from a sender with the list right
+              // still brings channels / rooms this device never held (and did
+              // not delete) — a chat made while the founder was offline lost
+              // the version tie-break here for good (`space-list-deleted.ts`).
+              // Before the 3004b record below, so it records them as shown.
+              let gained2957cx = false;
+              if (localAuth2945 && (spaceSyncSenderMay(localAuth2945, 'channels') || spaceSyncSenderMay(localAuth2945, 'rooms'))) {
+                const local = existing[idx] ?? {};
+                const localRooms = (local.rooms ?? local.subrooms) ?? [];
+                const deleted = listDeletedSet(local.listDeletedIds);
+                const fresh = listEntriesNewToDevice({
+                  localChannels: local.channels ?? [],
+                  localRooms,
+                  incomingChannels: spaceSyncSenderMay(localAuth2945, 'channels')
+                    ? filterChannelsForRecipient(withoutDeleted((msg.channels as any[]) ?? [], deleted), identity?.deviceId, local.members ?? [])
+                    : [],
+                  incomingRooms: spaceSyncSenderMay(localAuth2945, 'rooms')
+                    ? filterRoomsForRecipient(roomsWithoutDeleted(((msg.rooms ?? (msg as any).subrooms) as any[]) ?? [], deleted), identity?.deviceId, local.members ?? [], local.founderId)
+                    : [],
+                  deleted,
+                });
+                if (fresh.added) {
+                  const next = { ...local, channels: fresh.channels, rooms: fresh.rooms };
+                  delete (next as any).subrooms;
+                  existing[idx] = next;
+                  gained2957cx = !!writeLocal(SPACES_KEY, JSON.stringify(existing));
+                  notifySpacesChanged();
+                }
+              }
+              // 2957cx: as after a newer merge (3004b, `listGained`): a device
+              // with the list right shows what it gained once, so the others
+              // record it as known here and later take its deletion. Read
+              // fresh after this handler's own writes (roster bypass below).
+              if (gained2957cx && identity?.deviceId) {
+                const myId2957cx = identity.deviceId;
+                const spaceId2957cx = msg.space_id;
+                setTimeout(() => {
+                  try {
+                    const all: unknown = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
+                    const sp: any = Array.isArray(all) ? all.find((x: any) => x?.id === spaceId2957cx) : undefined;
+                    if (!sp) return;
+                    const mine = spaceSyncSenderAuthority({
+                      members: sp.members, customRoles: sp.customRoles, founderId: sp.founderId,
+                      senderDeviceId: myId2957cx,
+                      // judged as the others judge me: by role, not as "own device"
+                      myDeviceId: undefined,
+                    });
+                    if (!spaceSyncSenderMay(mine, 'channels') && !spaceSyncSenderMay(mine, 'rooms')) return;
+                    for (const m of sp.members ?? []) {
+                      if (m?.deviceId) void sendSpaceSyncTo(m.deviceId, sp);
+                    }
+                  } catch { /* the next own change shows it */ }
+                }, 0);
+              }
               // 3004b: a stale / equal sync still SHOWS which list ids its
               // sender holds — the re-send after a merge (below) usually comes
               // with exactly the version taken over. Strictly local record.
@@ -3405,6 +3460,8 @@ export function useInboxListener(args: InboxListenerArgs) {
             });
             const may2945 = (field: SpaceSyncGatedField): boolean => spaceSyncSenderMay(auth2945, field);
             const local2945: any = idx >= 0 ? existing[idx] : undefined;
+            // 2957cx: what this device deleted never comes back by a sync.
+            const deleted2957cx = listDeletedSet(local2945?.listDeletedIds);
             // 2957: Deletions of channels/rooms. The merges below are unions
             // (a partial payload must never delete), so a deletion elsewhere
             // never left this device — the history of a deleted channel stayed
@@ -3502,7 +3559,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               // `public`, `excludedMemberIds`) — only from a sender who may
               // manage channels; otherwise the local list stays as it is.
               channels: (may2945('channels')
-                ? mergeSpaceChannels(existing[idx]?.channels, filterChannelsForRecipient((msg.channels as any[]) ?? [], identity?.deviceId, mergedMembers))
+                ? mergeSpaceChannels(existing[idx]?.channels, filterChannelsForRecipient(withoutDeleted((msg.channels as any[]) ?? [], deleted2957cx), identity?.deviceId, mergedMembers))
                 // Without that right only the unread stamp (`lastMessageTime`)
                 // of channels already held here moves forward.
                 : mergeChannelActivityOnly(existing[idx]?.channels, (msg.channels as any[]) ?? []))
@@ -3513,7 +3570,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               // Rooms carry the privacy mask (`memberIds`, `visibleRoles`,
               // `orgVisibility`): founder/admin only, like the organigram editor.
               rooms: (may2945('rooms')
-                ? mergeSpaceRooms((existing[idx]?.rooms ?? existing[idx]?.subrooms) ?? [], filterRoomsForRecipient(((msg.rooms ?? (msg as any).subrooms) as any[]) ?? [], identity?.deviceId, mergedMembers, founderIdToStore863))
+                ? mergeSpaceRooms((existing[idx]?.rooms ?? existing[idx]?.subrooms) ?? [], filterRoomsForRecipient(roomsWithoutDeleted(((msg.rooms ?? (msg as any).subrooms) as any[]) ?? [], deleted2957cx), identity?.deviceId, mergedMembers, founderIdToStore863))
                 : mergeRoomChannelActivityOnly((existing[idx]?.rooms ?? existing[idx]?.subrooms) ?? [], filterRoomsForRecipient(((msg.rooms ?? (msg as any).subrooms) as any[]) ?? [], identity?.deviceId, mergedMembers, founderIdToStore863)))
                 // 2957: rooms the authoritative sync deleted, and deleted
                 // channels inside rooms that stay (see above).
@@ -3696,6 +3753,11 @@ export function useInboxListener(args: InboxListenerArgs) {
             );
             if (knownBy3004) (mergedSpace as any).listKnownBy = knownBy3004;
             else delete (mergedSpace as any).listKnownBy;
+            // 2957cx: what the authoritative sync deleted here stays deleted.
+            if (removedChannels2957.size || removedRooms2957.size) {
+              const deletedNext = noteListDeleted(local2945?.listDeletedIds, [...removedRooms2957, ...removedChannels2957]);
+              if (deletedNext) (mergedSpace as any).listDeletedIds = deletedNext;
+            }
             // 814: Refs auf die verschlüsselten Haus-Bilder übernehmen (Bild-Icon
             // + Emoji-Bündel im Objekt-Speicher). Nachgeladen wird am Ende des
             // Handlers (ensureSpaceImagesLoaded) — hier nur den Soll-Stand merken.

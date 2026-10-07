@@ -362,6 +362,7 @@ import { getSessionToken, SESSION_TOKEN_CHANGED_EVENT } from "@/app/auth/session
 import { ownFskLevel, storedSpaceFailsOwnFsk, purgeSpacesAboveOwnFsk } from "@/app/lib/space-fsk-load";
 import { broadcastSpaceRemoval } from "@/app/lib/space-removal-sync";
 import { purgeSpaceData, purgeChannelData } from "@/app/lib/space-purge";
+import { noteListDeleted } from "@/app/lib/space-list-deleted";
 // 898: Wer die Haus-Wolke verwalten darf (CAP_MANAGE-Notiz des Gründers), darf
 // auch die Raum-Wolke-Rechte vergeben — der Kreis speist den Vollmacht-Planer.
 import { loadDelegationPolicy } from "@/app/lib/space-cloud-delegation-policy";
@@ -8705,7 +8706,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const handleDeleteChannel = (channelId: string) => {
     if (!selectedSpace) return;
     const updated = patchSpace(selectedSpace.id, fresh => (fresh.channels.some(ch => ch.id === channelId)
-      ? { ...fresh, channels: fresh.channels.filter(ch => ch.id !== channelId) }
+      // 2957cx: remembered locally, so no sync brings the deleted chat back.
+      ? { ...fresh, channels: fresh.channels.filter(ch => ch.id !== channelId), listDeletedIds: noteListDeleted(fresh.listDeletedIds, [channelId]) }
       : null), { gossip: true });
     if (!updated) return;
     if (openChannel?.id === channelId) handleCloseChannel();
@@ -8787,7 +8789,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const toRemove = new Set<string>([roomId, ...descendants]);
       box.toRemove = toRemove;
       box.channelIds = rooms.filter(sr => toRemove.has(sr.id)).flatMap(sr => (sr.channels ?? []).map(ch => ch.id));
-      return { ...fresh, rooms: rooms.filter(sr => !toRemove.has(sr.id)) };
+      return {
+        ...fresh,
+        rooms: rooms.filter(sr => !toRemove.has(sr.id)),
+        // 2957cx: remembered locally, so no sync brings them back.
+        listDeletedIds: noteListDeleted(fresh.listDeletedIds, [...toRemove, ...box.channelIds]),
+      };
     }, { gossip: true });
     const toRemove = box.toRemove ?? new Set<string>();
     if (updated) {

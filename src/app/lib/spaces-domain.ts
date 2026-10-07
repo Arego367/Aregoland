@@ -805,6 +805,9 @@ export interface Space {
   // too (by one step), and a device that came back online and heard a member
   // first then took the founder's sync with the deletion for "not newer".
   listAuthorityVersion?: ListAuthorityVersion;
+  // 2957cx: STRICTLY LOCAL. Channel / room ids this device removed, so that no
+  // sync brings them back (`space-list-deleted.ts`).
+  listDeletedIds?: string[];
   // 863f: Vom Gründer signierte Rollen-Vollmachten („darf Rollen vergeben").
   // Reisen im Sync mit und werden beim Empfang verifiziert gemergt
   // (`mergeRoleDelegations`, neueste je Bevollmächtigtem). Sie entscheiden, ob ein
