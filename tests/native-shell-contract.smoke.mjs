@@ -265,6 +265,9 @@ warnPoint(!/AregolandFcmService"\s*\n?\s*tools:node="remove"/.test(manifest) && 
   'the shell compiles and keeps the FCM service, with the plugin\'s Firebase library (2711p)');
 warnPoint(gradle.includes('implementation(project(":plugin-core"))'), 'the app compiles against plugin-core');
 warnPoint(gradle.includes('native/shared/ipc-shim.js'), 'the Android build embeds the shared shim, not a copy');
+warnPoint(/:app:checkNativeHttpGuard assembleDebug/.test(read('native/android/build-shell.sh'))
+  && /mainClass\.set\("eu\.aregoland\.shell\.core\.NativeHttpGuardCheck"\)/.test(gradle),
+  'the shell build runs the NativeHttp guard check before the APK (3041n)');
 warnPoint(/android:allowBackup="false"/.test(manifest) && /android:dataExtractionRules="@xml\/data_extraction_rules"/.test(manifest)
   && /android:networkSecurityConfig="@xml\/network_security_config"/.test(manifest),
   'the shell manifest carries allowBackup=false, the extraction rules and the pin set');

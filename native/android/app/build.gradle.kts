@@ -102,7 +102,31 @@ tasks.named("preBuild") {
     dependsOn(shellResources, checkWebBundle)
 }
 
+// 3041n: the NativeHttp target and redirect guard (2941cm/2941co) checked
+// against the real companion functions — WITHOUT a test framework, the same
+// way and for the same reason as `pruefeFaelligRechnung` in the plugin
+// (desktop/tauri-plugin-aregolandnative/android/build.gradle.kts): JUnit is
+// nowhere in the tree. The check lives in the `test` source set, so it never
+// goes into the APK; its classpath is the compiled classes plus kotlin-stdlib,
+// nothing else (`NativeHttp` loads no Android class). build-shell.sh runs it
+// before assembleDebug, so a broken guard turns the shell build red.
+val checkRunClasspath: Configuration by configurations.creating
+val checkNativeHttpGuard by tasks.registering(JavaExec::class) {
+    group = "verification"
+    description = "NativeHttp redirect and target guard against the real NativeHttp."
+    dependsOn("compileDebugUnitTestKotlin")
+    mainClass.set("eu.aregoland.shell.core.NativeHttpGuardCheck")
+    classpath = files(
+        layout.buildDirectory.dir("tmp/kotlin-classes/debugUnitTest"),
+        layout.buildDirectory.dir("tmp/kotlin-classes/debug"),
+        checkRunClasspath,
+    )
+}
+
 dependencies {
+    // Only for checkNativeHttpGuard above — kotlin-stdlib is in the tree anyway
+    // (the Kotlin plugin brings it); this fetches it as a plain file list.
+    checkRunClasspath(kotlin("stdlib"))
     implementation(project(":plugin-core"))
     // The two WebView features the bridge stands on: addWebMessageListener and
     // addDocumentStartJavaScript. Part of the Tauri Android build and of the
