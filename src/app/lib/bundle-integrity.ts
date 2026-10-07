@@ -56,7 +56,7 @@ export function installBundleIntegrityHeader(): void {
           ? input.toString()
           : (input as Request).url;
       // Nur Backend-Requests anfassen (same-origin bzw. der eingebettete Rewrite);
-      // fremde Hosts (LiveKit, S3, Open-Meteo) unberührt durchreichen.
+      // fremde Hosts (LiveKit, S3) unberührt durchreichen.
       if (!isSameOrigin(url)) return origFetch(input as RequestInfo, init);
 
       const target = rewriteForBackend(url);

@@ -671,6 +671,14 @@ jobs:
                   *) echo "API path /$P does not answer as JSON (content-type: $CT) — is an nginx location missing in deploy/nginx/snippets/?"; exit 1 ;;
                 esac
               done
+              # 3025n: the weather goes through signaling (location /weather/).
+              # A GET without a place is refused by the handler with JSON (400);
+              # text/html means nginx sent it to the SPA fallback.
+              CT=$(curl -sk -o /dev/null -w "%{content_type}" https://app.aregoland.eu/weather/forecast)
+              case "$CT" in
+                application/json*) echo "  ok: /weather/ is routed to the signaling server" ;;
+                *) echo "API path /weather/forecast does not answer as JSON (content-type: $CT) — is location /weather/ missing in deploy/nginx/snippets/?"; exit 1 ;;
+              esac
               # 1407: Der Selbst-Updater der PC-Huelle fragt NICHT /api/desktop-update,
               # sondern den Plattform-Pfad aus desktop/src-tauri/tauri.conf.json
               # (plugins.updater.endpoints = .../api/desktop-update/{{target}}/{{arch}},

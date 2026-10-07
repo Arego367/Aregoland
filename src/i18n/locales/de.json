@@ -1020,7 +1020,7 @@
       "title": "Noch kein Standort",
       "body": "Wähle deine Heimat, gib eine Stadt ein oder hole dein aktuelles Wetter per GPS. Aregoland speichert keine Standort-Daten auf dem Server."
     },
-    "privacyNoteSync": "Deine Standorte bleiben auf deinen Geräten. Heimat und von Hand gesuchte Städte gehen Ende-zu-Ende verschlüsselt nur zwischen deinen eigenen Geräten hin und her, der GPS-Standort bleibt auf diesem Gerät. Für die Vorhersage gehen die Koordinaten direkt an Open-Meteo — der Aregoland-Server sieht weder deine Orte noch deine Anfragen.",
+    "privacyNoteSync": "Deine Standorte bleiben auf deinen Geräten. Heimat und von Hand gesuchte Städte gehen Ende-zu-Ende verschlüsselt nur zwischen deinen eigenen Geräten hin und her, der GPS-Standort bleibt auf diesem Gerät. Für die Vorhersage fragt die App über den Aregoland-Server bei Open-Meteo, nur mit grob gerundetem Ort und ohne deine Adresse im Netz — Open-Meteo sieht dein Gerät nicht, und unser Server merkt sich nicht, wer gefragt hat.",
     "waterSection": "Wasser",
     "waveHeight": "Wellenhöhe",
     "waveDirection": "Wellen-Richtung",

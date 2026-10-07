@@ -57,10 +57,12 @@ import java.util.concurrent.atomic.AtomicBoolean
  * none while one is running, and none while the stored snapshot of this
  * location is younger than [MIN_FETCH_AGE_MS]. That also bounds what an
  * explicit APPWIDGET_UPDATE from outside (the receiver must be exported) can
- * cause: at most one Open-Meteo call per five minutes.
+ * cause: at most one weather call per five minutes.
  *
  * Privacy (eiserne Regel):
- *  - Open-Meteo-Aufruf direkt vom Gerät, kein Aregoland-Proxy/-Server.
+ *  - Abruf über unseren Server (`/weather/forecast`, 3025n), der Ort auf
+ *    0.02° gerundet; Open-Meteo sieht das Gerät nicht, unser Server merkt
+ *    sich nicht, wer gefragt hat.
  *  - Cache nur in app-privaten SharedPreferences.
  *  - Klick öffnet App mit Extra `aregoland_action=open-weather` — kein Standort
  *    wird mit-geschickt, die App liest ihn selbst aus localStorage.
@@ -97,6 +99,9 @@ class WeatherWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        /** Our server — the widget asks it, it asks Open-Meteo (3025n). */
+        private const val WEATHER_BASE = "https://app.aregoland.eu"
+        private const val FORECAST_STEP = 0.02
         private const val TAG = "WeatherWidget"
         private const val PREFS = "aregoland_weather_widget"
         private const val KEY_LOCATION = "location"      // JSON: { name, latitude, longitude }
@@ -538,17 +543,20 @@ class WeatherWidgetProvider : AppWidgetProvider() {
         }
 
         /**
-         * Open-Meteo-Aufruf — analog zu [src/app/lib/weather.ts.fetchForecast].
+         * Vorhersage — analog zu [src/app/lib/weather.ts.fetchForecast], über
+         * unseren Server (3025n, `/weather/forecast`, signaling-server/weather-proxy.js),
+         * nicht mehr direkt bei Open-Meteo: Open-Meteo sieht das Gerät nicht.
          * Liefert aktuellen Zustand + Stunden-Verlauf (nächste 5 Stunden) +
          * Wochenvorschau (6 Tage) für das große Widget. Volle Forecast bleibt im Web-Pfad.
          */
         private fun fetchForecast(latitude: Double, longitude: Double): JSONObject {
-            // Locale.US + fixed decimals: a raw Double can print as 1.0E-4,
-            // which the API does not read as a coordinate.
-            val lat = String.format(Locale.US, "%.4f", latitude)
-            val lon = String.format(Locale.US, "%.4f", longitude)
+            // The place leaves the device only on the forecast grid (0.02°,
+            // COORD_STEP.forecast in weather.ts — change both). Locale.US +
+            // fixed decimals: a raw Double can print as 1.0E-4.
+            val lat = String.format(Locale.US, "%.2f", Math.round(latitude / FORECAST_STEP) * FORECAST_STEP)
+            val lon = String.format(Locale.US, "%.2f", Math.round(longitude / FORECAST_STEP) * FORECAST_STEP)
             val url = URL(
-                "https://api.open-meteo.com/v1/forecast" +
+                "$WEATHER_BASE/weather/forecast" +
                     "?latitude=$lat" +
                     "&longitude=$lon" +
                     "&current=temperature_2m,weather_code,is_day" +

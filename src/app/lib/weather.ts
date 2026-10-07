@@ -1,26 +1,64 @@
 // Wetter-Lib (Aufgabe 1306)
 // ─────────────────────────────────────────────────────────────────────────────
-// Direkter Client-Aufruf an Open-Meteo (api.open-meteo.com + geocoding-api).
-// Kein API-Key, keine Anmeldung, EU/Schweiz-gehostet, Open Source.
+// Wetter von Open-Meteo, aber ÜBER UNSEREN SERVER (3025n): das Gerät fragt
+// `/weather/<endpoint>` beim Aregoland-Server, der fragt Open-Meteo ohne die
+// IP oder sonst etwas vom Gerät (signaling-server/weather-proxy.js). Open-Meteo
+// sieht damit kein Gerät mehr — Leitbilder „In der EU betrieben" und „Keine
+// Werbung, kein Tracking".
 //
 // Privacy-Linie:
 //   - Standorte leben in localStorage. Heimstandort und von Hand gesuchte
 //     Städte reisen Ende-zu-Ende verschlüsselt P2P zwischen den eigenen
 //     Geräten (settings-sync.ts); kein Aregoland-Server dazwischen. Der
 //     GPS-Eintrag bleibt auf dem Gerät.
-//   - Wetter-Anfragen gehen direkt vom Client an Open-Meteo, NICHT über den
-//     Aregoland-Server. Unsere Server-Logs sehen Standort/Anfrage nicht.
-//   - Koordinaten der gespeicherten Standorte liegen lokal: in localStorage und
-//     nativ in SharedPreferences (für das Homescreen-Widget). Sie verlassen das
-//     Gerät nie Richtung Aregoland-Server — nur zur Wetter-Abfrage direkt an
-//     Open-Meteo. Zusätzlich wird die letzte Wetter-Antwort lokal gecached
-//     (für Offline-Anzeige). Server-seitige Trail-Bildung ausgeschlossen.
+//   - Eine Wetter-Anfrage verlässt das Gerät nur mit GROBEN Koordinaten
+//     (`COORD_STEP`, auf das Raster des Wettermodells gerundet) — weder unser
+//     Server noch Open-Meteo sieht den genauen Ort. Unser Server reicht die
+//     Anfrage ohne IP und ohne Kennung weiter, hält die Antwort kurz im
+//     Speicher und schreibt nichts darüber, wer gefragt hat; nginx gibt ihm
+//     für diesen Pfad nicht einmal die Adresse des Geräts.
+//   - Die genauen Koordinaten der gespeicherten Standorte liegen lokal: in
+//     localStorage und nativ in SharedPreferences (für das Homescreen-Widget).
+//     Zusätzlich wird die letzte Wetter-Antwort lokal gecached (für
+//     Offline-Anzeige).
 
-const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
-const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
-const AIR_QUALITY_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
-const MARINE_URL = 'https://marine-api.open-meteo.com/v1/marine';
-const CLIMATE_URL = 'https://climate-api.open-meteo.com/v1/climate';
+// Same reading as `spaces-api.ts`: empty in the web and the shells (same
+// origin, the shells' fetch wrapper points it at the backend), set in dev.
+const SERVER_BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
+
+type WeatherEndpoint = 'forecast' | 'air-quality' | 'marine' | 'climate' | 'geocoding';
+
+/**
+ * How coarse a coordinate leaves the device, per endpoint: the grid of the
+ * weather model behind it (forecast 1–2 km, marine ~5 km, air quality and
+ * climate ~10 km). The server rounds the same way again
+ * (`WEATHER_ENDPOINTS` in signaling-server/weather-proxy.js) — change both.
+ */
+export const COORD_STEP: Record<Exclude<WeatherEndpoint, 'geocoding'>, number> = {
+  forecast: 0.02,
+  'air-quality': 0.1,
+  marine: 0.05,
+  climate: 0.1,
+};
+
+/** A coordinate on the endpoint's grid, printed without float noise („50.12"). */
+export function coarseCoord(value: number, step: number): string {
+  const decimals = Math.max(0, Math.ceil(-Math.log10(step) - 1e-9));
+  const text = (Math.round(value / step) * step).toFixed(decimals);
+  if (Number(text) === 0) return '0';
+  return decimals > 0 ? text.replace(/\.?0+$/, '') : text;
+}
+
+function weatherUrl(endpoint: WeatherEndpoint): URL {
+  const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'http://localhost';
+  return new URL(`${SERVER_BASE}/weather/${endpoint}`, origin);
+}
+
+/** The place of a request, already coarse — the exact coordinate stays on the device. */
+function setPlace(url: URL, endpoint: Exclude<WeatherEndpoint, 'geocoding'>, latitude: number, longitude: number): void {
+  url.searchParams.set('latitude', coarseCoord(latitude, COORD_STEP[endpoint]));
+  url.searchParams.set('longitude', coarseCoord(longitude, COORD_STEP[endpoint]));
+}
 
 import { dropLocal, placeLocal, readLocal, writeLocal, writeLocalBackground, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 import i18n from '@/i18n/i18n';
@@ -211,7 +249,7 @@ export interface WeatherSnapshot {
 }
 
 // ── Air-Quality + Pollen (Aufgabe 1314) ────────────────────────────────────
-// Zweiter Open-Meteo-Endpoint (air-quality-api.open-meteo.com). Eigener Cache,
+// Zweiter Open-Meteo-Endpoint (`/weather/air-quality`). Eigener Cache,
 // eigener Snapshot, gleicher Polling-Tick — wird parallel zum Wetter geholt.
 
 export type PollenKind =
@@ -242,7 +280,7 @@ export interface AirQualitySnapshot {
 }
 
 // ── Marine (Aufgabe 1316) ──────────────────────────────────────────────────
-// Dritter Open-Meteo-Endpoint (marine-api.open-meteo.com). Liefert Wellengang,
+// Dritter Open-Meteo-Endpoint (`/weather/marine`). Liefert Wellengang,
 // Wassertemperatur (sea_surface_temperature) und stündliche Meeresspiegel-Höhe
 // (sea_level_height_msl), aus der wir lokale Hoch- und Niedrigwasser-Zeiten
 // herauslesen. Open-Meteo bietet keinen direkten Tide-High/Low-Endpoint —
@@ -289,7 +327,7 @@ export interface MarineSnapshot {
 }
 
 // ── Klima-Trends (Aufgabe 1317) ────────────────────────────────────────────
-// Vierter Open-Meteo-Endpoint (climate-api.open-meteo.com). Liefert auf 10 km
+// Vierter Open-Meteo-Endpoint (`/weather/climate`). Liefert auf 10 km
 // downscaled CMIP6-HighResMIP-Projektionen — historische Läufe (1950–2014) und
 // Zukunftsläufe unter SSP5-8.5 (2015–2050). Open-Meteo's freier Klima-Endpunkt
 // bietet nur das SSP5-8.5-Szenario; die Bandbreite „optimistisch / mittel /
@@ -1062,7 +1100,7 @@ export async function geocode(
   signal?: AbortSignal,
   language = 'en',
 ): Promise<GeocodingHit[]> {
-  const url = new URL(GEOCODING_URL);
+  const url = weatherUrl('geocoding');
   url.searchParams.set('name', query);
   url.searchParams.set('count', '10');
   url.searchParams.set('language', language.split('-')[0].toLowerCase() || 'en');
@@ -1088,9 +1126,8 @@ async function fetchForecast(
   longitude: number,
   signal?: AbortSignal,
 ): Promise<WeatherSnapshot> {
-  const url = new URL(FORECAST_URL);
-  url.searchParams.set('latitude', latitude.toString());
-  url.searchParams.set('longitude', longitude.toString());
+  const url = weatherUrl('forecast');
+  setPlace(url, 'forecast', latitude, longitude);
   url.searchParams.set(
     'current',
     [
@@ -1224,17 +1261,16 @@ function pollenFieldName(kind: PollenKind): string {
 
 /**
  * Aktuelle Luftqualität + Pollen für einen Standort holen.
- * Endpoint: air-quality-api.open-meteo.com — gleicher Anbieter, gleiche
- * Privacy-Linie wie der Forecast-Aufruf (direkt vom Client, kein Proxy).
+ * Endpoint: Open-Meteo Air-Quality über `/weather/air-quality` — gleiche
+ * Privacy-Linie wie der Forecast-Aufruf (über unseren Server, grob gerundet).
  */
 async function fetchAirQuality(
   latitude: number,
   longitude: number,
   signal?: AbortSignal,
 ): Promise<AirQualitySnapshot> {
-  const url = new URL(AIR_QUALITY_URL);
-  url.searchParams.set('latitude', latitude.toString());
-  url.searchParams.set('longitude', longitude.toString());
+  const url = weatherUrl('air-quality');
+  setPlace(url, 'air-quality', latitude, longitude);
   url.searchParams.set('current', 'european_aqi,pm2_5,pm10,nitrogen_dioxide,ozone');
   url.searchParams.set(
     'hourly',
@@ -1329,7 +1365,7 @@ function saveCachedMarine(locationId: string, snap: MarineSnapshot): void {
 
 /**
  * Aktuellen Wellengang, Wassertemperatur und die nächsten Hoch-/Niedrigwasser
- * für einen Standort holen. Endpoint: marine-api.open-meteo.com.
+ * für einen Standort holen. Endpoint: `/weather/marine` (Open-Meteo Marine über unseren Server).
  * Für Binnenland-Koordinaten liefert die API null-Werte — der Aufrufer kann
  * anhand von waveHeight === null && seaSurfaceTemperature === null entscheiden,
  * die Sektion auszublenden.
@@ -1339,9 +1375,8 @@ async function fetchMarine(
   longitude: number,
   signal?: AbortSignal,
 ): Promise<MarineSnapshot> {
-  const url = new URL(MARINE_URL);
-  url.searchParams.set('latitude', latitude.toString());
-  url.searchParams.set('longitude', longitude.toString());
+  const url = weatherUrl('marine');
+  setPlace(url, 'marine', latitude, longitude);
   url.searchParams.set(
     'current',
     [
@@ -1512,9 +1547,8 @@ async function fetchClimate(
   longitude: number,
   signal?: AbortSignal,
 ): Promise<ClimateSnapshot> {
-  const url = new URL(CLIMATE_URL);
-  url.searchParams.set('latitude', latitude.toString());
-  url.searchParams.set('longitude', longitude.toString());
+  const url = weatherUrl('climate');
+  setPlace(url, 'climate', latitude, longitude);
   url.searchParams.set('start_date', `${CLIMATE_START_YEAR}-01-01`);
   url.searchParams.set('end_date', `${CLIMATE_END_YEAR}-12-31`);
   url.searchParams.set(

@@ -56,6 +56,7 @@
  *  DELETE /push/register        → Push-Token/Abo deregistrieren (ECDSA-signiert)
  *
  *  GET  /admin/user-stats       → Summen zu AL-IDs/Häusern/Löschfristen für KZ, nur Zahlen (2968, MONITORING_STATS_TOKEN)
+ *  GET  /weather/<endpoint>     → Wetter über unseren Server statt direkt bei Open-Meteo, ohne IP/Identität, Koordinaten gerundet (3025n, weather-proxy.js)
  *
  *  (379e: /prekeys* und /mls/keypackages* entfernt — kein Server-Schlüssel-Vorrat
  *   mehr; Erstkontakt-Schlüssel werden direkt P2P beim Verbinden ausgetauscht.)
@@ -161,6 +162,7 @@ import {
 } from './support-intake.js';
 import { ANHANG_UPLOAD_TIMEOUT_MS, anhangHochladen } from './support-attachment.js';
 import { computeUserStats, readUserStatsInput, userStatsAnswer } from './user-stats.js';
+import { createWeatherProxy } from './weather-proxy.js';
 
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -15833,6 +15835,7 @@ process.on('unhandledRejection', (reason) => {
 
 
 // ── HTTP Server ──────────────────────────────────────────────────────────────
+const weatherProxy = createWeatherProxy();
 const server = createServer(guardHttpHandler(async (req, res) => {
   // 1139: EUDI-Riegel vor JEDE Antwort. Ein Aufruf hier reicht für alle ~840
   // `res.end`-Stellen — sie benutzen alle dasselbe `res`-Objekt, und ein neuer
@@ -15843,6 +15846,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   cors(res);
 
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
+
+  // 3025n: weather through our server (weather-proxy.js). Before the bundle
+  // check on purpose: that one logs the request path with its query, and a
+  // weather query carries a place.
+  if (req.url?.startsWith('/weather/') && await weatherProxy.handle(req, res, parseRequestUrl(req))) return;
 
   // 1261d: Bundle-Integritaets-Pruefung (best-effort, blockt nie). Loggt
   // wenn ein Client einen unbekannten Bundle-Commit schickt — die UI zeigt

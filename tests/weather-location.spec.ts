@@ -70,7 +70,8 @@ async function mount(page: Page, netz: Netz = {}): Promise<void> {
       });
     }, code);
   }
-  await page.route('**/geocoding-api.open-meteo.com/**', (route) => {
+  // 3025n: the weather goes through our server (`/weather/<endpoint>`).
+  await page.route('**/weather/geocoding?**', (route) => {
     if (geo === 'weg') return route.abort();
     return route.fulfill({
       status: 200,
@@ -81,8 +82,8 @@ async function mount(page: Page, netz: Netz = {}): Promise<void> {
   // Forecast/Luft/Marine bleiben bewusst tot: dieser Lauf misst den Weg zum
   // Standort, nicht die Wetterdaten. Ein Nebeneffekt davon wird mitgeprüft —
   // was in der Fehler-Box landet, wenn der Abruf nicht durchkommt.
-  for (const host of ['api.open-meteo.com', 'air-quality-api.open-meteo.com', 'marine-api.open-meteo.com']) {
-    await page.route(`**/${host}/**`, (route) => route.abort());
+  for (const endpoint of ['forecast', 'air-quality', 'marine']) {
+    await page.route(`**/weather/${endpoint}?**`, (route) => route.abort());
   }
   await page.goto('/');
   await page.evaluate(async () => {
