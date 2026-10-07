@@ -256,6 +256,28 @@ resetChild();
   }), false);
 }
 
+// ── 9b) 2955gc: echt, aber ohne Kontakt-Schlüssel → nicht übernommen ───────
+// Ohne Schlüssel (weder im Paket noch gelernt) kann der Kontakt nicht in die
+// Liste. Vorher galt die Freigabe trotzdem als übernommen: Hinweis, Quittung —
+// und der Verwalter hörte auf zuzustellen, während der Kontakt nie kam (4:P25).
+resetChild();
+expect('2955gc: Freigabe ohne Kontakt-Schlüssel gilt nicht als übernommen', await apply({
+  contact_device_id: CONTACT, parent_id: guardian.deviceId, child_id: CHILD,
+  parent_public_key_jwk: guardian.publicKeyJwk,
+  signature: await signAs(guardian.privateKey, canonical(CONTACT, TS)), timestamp: TS,
+}), false);
+expect('2955gc: … und es steht kein Kontakt da', JSON.parse(store.get('aregoland_contacts') ?? '[]').some((x) => x.deviceId === CONTACT), false);
+
+// ── 9c) 2955gc: übernommen heißt, der Kontakt steht in der Liste ────────────
+resetChild();
+await apply({
+  contact_device_id: CONTACT, parent_id: guardian.deviceId, child_id: CHILD,
+  contact_public_key_jwk: contact.publicKeyJwk,
+  parent_public_key_jwk: guardian.publicKeyJwk,
+  signature: await signAs(guardian.privateKey, canonical(CONTACT, TS)), timestamp: TS,
+});
+expect('2955gc: eine angenommene Freigabe steht als Kontakt in der Liste', JSON.parse(store.get('aregoland_contacts') ?? '[]').some((x) => x.deviceId === CONTACT), true);
+
 // ── 10) Echt signiert, aber der Absender ist gar kein Verwalter ─────────────
 resetChild({ guardians: [attacker.deviceId] });
 expect('Freigabe von einem Nicht-Verwalter wird verworfen', await apply({

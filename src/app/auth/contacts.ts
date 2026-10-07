@@ -16,6 +16,7 @@ import {
   isResurrection,
 } from "@/app/lib/device-sync-tombstones";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { logDiag } from "@/app/lib/diagnostics";
 import { isAccountKeyRetiredSync } from "@/app/lib/account-key-lineage";
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 
@@ -235,12 +236,23 @@ function notifyContactsChanged(): void {
 
 function nowIso(): string { return new Date().toISOString(); }
 
-export function saveContact(contact: StoredContact): void {
+/**
+ * 2955gc: the contact store's refusals and removals, in the guardian diagnose
+ * probe (off unless switched on). A guardian's release was logged `applied` on
+ * the child while the contact never stood in its list — nothing said why.
+ */
+function noteContactStore(ev: string, reason: string, deviceId: string): void {
+  logDiag("guardian", `contact ${ev}`, `${reason} · ${deviceId.slice(0, 6)}`);
+}
+
+/** Saves a contact; `false` = the store refused it (own device, own account, tombstone, older). */
+export function saveContact(contact: StoredContact): boolean {
   // 1187: gereinigt speichern UND gereinigt abgleichen — sonst trüge das eigene
   // Zweitgerät die Kennung als Namen weiter.
   const clean = withDisplayableName(contact);
-  internalSaveContact(clean);
+  const stored = internalSaveContact(clean);
   syncUpsert(POT_CONTACT, clean);
+  return stored;
 }
 
 function internalSaveContact(incoming: StoredContact): boolean {
@@ -252,20 +264,21 @@ function internalSaveContact(incoming: StoredContact): boolean {
   // Sym-Pairing, Anfrage von sich selbst, Device-Sync-Echo). Eine eigene ID
   // als Kontakt ist immer ein Fehler.
   const myDeviceId = loadIdentity()?.deviceId;
-  if (myDeviceId && contact.deviceId === myDeviceId) return false;
+  if (myDeviceId && contact.deviceId === myDeviceId) { noteContactStore('refused', 'self', contact.deviceId); return false; }
   // 539a: Auch ein SCHWESTERGERÄT des eigenen Kontos (gleicher EUDI-Hash, andere
   // deviceId) ist kein Kontakt — die eigenen Geräte gleichen sich still über
   // device-sync ab und teilen ihre `device_roster` untereinander NICHT als
   // Kontakt-Verkehr. Ohne diesen Guard landet ein eigenes Zweitgerät als
   // „Kontakt" in der Menschen-Liste (eigenes Konto erscheint doppelt) und sein
   // Geräte-Abgleich-Paket kann als roher Chat-Text durchschlagen.
-  if (getAccountRoster().some((d) => d.deviceId === contact.deviceId)) return false;
+  if (getAccountRoster().some((d) => d.deviceId === contact.deviceId)) { noteContactStore('refused', 'own_account', contact.deviceId); return false; }
 
   const tsMs = Date.parse(contact.addedAt) || 0;
   // 370: Lösch-Notiz verdeckt einen älteren/gleichalten Eintrag → keine Wiederbelebung
   // (zusätzlich lokale Alt-Kopie wegräumen, falls sie noch liegt).
   if (isResurrection(POT_CONTACT, contact.deviceId, tsMs)) {
-    internalRemoveContact(contact.deviceId);
+    noteContactStore('refused', 'tombstone', contact.deviceId);
+    internalRemoveContact(contact.deviceId, 'tombstone');
     return false;
   }
   const all = loadContacts();
@@ -353,7 +366,7 @@ function forgetPersonQueues(deviceId: string): void {
   void personQueueForgetter(deviceId);
 }
 
-function internalRemoveContact(deviceId: string): boolean {
+function internalRemoveContact(deviceId: string, via: 'local' | 'sync' | 'tombstone' = 'local'): boolean {
   // 454i: Die Anruf-Freigaben dieses Kontakts gehen mit dem Kontakt — auf dem
   // Verwalter-Gerät wird danach kein Erlaubnis-Schein mehr erneuert. Läuft vor
   // dem Früh-Return, damit es auch greift, wenn der Kontakt-Schnappschuss hier
@@ -393,6 +406,7 @@ function internalRemoveContact(deviceId: string): boolean {
   // 635 (Schicht 1): flüchtige Verwalter-Geräte-Auflösung dieses Kontakts vergessen.
   clearGuardianTarget(deviceId);
   persistContacts(filtered);
+  noteContactStore('removed', via, deviceId);
   return true;
 }
 
@@ -623,7 +637,7 @@ export function initContactSync(): void {
     idOf: (c) => c.deviceId,
     updatedAtOf: (c) => c.addedAt ?? "",
     applyUpsert: internalSaveContact,
-    applyRemove: internalRemoveContact,
+    applyRemove: (id: string) => internalRemoveContact(id, 'sync'),
     readState: loadContacts,
   });
 

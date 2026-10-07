@@ -459,13 +459,27 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     markVerwalterApproved(contactId);
     const existingContacts = loadContacts();
     const alreadyKnown = existingContacts.some(c => c.deviceId === contactId);
+    // 2955gc: the release counts only when the contact really stands in the
+    // list. Before, an approval without a usable key or one the store refused
+    // still went on: chat row, „… hat … für dich hinzugefügt", and the ack that
+    // made the guardian stop delivering — while the contact never came (4:P25).
+    // Not stored → no notice, no ack; the guardian's outbox keeps delivering.
+    if (!alreadyKnown && !publicKeyJwk) {
+      logGuardianAnswerIn(SORTE, 'contact_not_stored', 'no_key');
+      return false;
+    }
     if (!alreadyKnown && publicKeyJwk) {
-      saveContact({
+      const stored = saveContact({
         deviceId: contactId,
         displayName,
         publicKeyJwk,
         addedAt: new Date().toISOString(),
       });
+      if (!stored) {
+        logGuardianAnswerIn(SORTE, 'contact_not_stored', 'store_refused');
+        return false;
+      }
+      logGuardianAnswerIn(SORTE, 'contact_stored');
       updateContactStatus(contactId, 'mutual');
       // 437: Beidseitig verbinden. Der Verwalter hat diesen Kontakt beim Kind
       // eingefügt (oder eine Anfrage angenommen) — damit auch die Gegenseite das
