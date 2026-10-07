@@ -284,7 +284,7 @@ function WishCard({ wish, vote, onOpen, reportMenu, reported }: { wish: WishView
         {reportMenu(wish.authorId, wish.id, "wish", t("spaces.wishes.moreAbout", { text: wish.text.slice(0, 40) }), null)}
       </div>
       <div className="mt-2">
-        <YesNoPair ja={wish.counts.ja} nein={wish.counts.nein} mine={wish.mine} onVote={vote(wish.id)} klein
+        <YesNoPair ja={wish.counts.ja} egal={wish.counts.egal} nein={wish.counts.nein} mine={wish.mine} onVote={vote(wish.id)} klein
           ariaLabel={t("spaces.wishes.voteOn", { text: wish.text.slice(0, 60) })} />
       </div>
     </article>
@@ -347,7 +347,7 @@ function WishDetail({ wish, spaceId, locked, lockNotice, nameOf, answeredBy, dat
         </div>
         {!wish.hidden && (
           <div className="mt-3">
-            <YesNoPair ja={wish.counts.ja} nein={wish.counts.nein} mine={wish.mine} onVote={vote(wish.id)}
+            <YesNoPair ja={wish.counts.ja} egal={wish.counts.egal} nein={wish.counts.nein} mine={wish.mine} onVote={vote(wish.id)}
               ariaLabel={t("spaces.wishes.voteOn", { text: wish.text.slice(0, 60) })} />
           </div>
         )}
@@ -399,7 +399,7 @@ function WishDetail({ wish, spaceId, locked, lockNotice, nameOf, answeredBy, dat
                   {reportMenu(p.authorId, p.id, "point", menuLabel(p.text), null)}
                 </div>
                 <div className="mt-2">
-                  <YesNoPair ja={p.counts.ja} nein={p.counts.nein} mine={p.mine} onVote={vote(p.id)} klein
+                  <YesNoPair ja={p.counts.ja} egal={p.counts.egal} nein={p.counts.nein} mine={p.mine} onVote={vote(p.id)} klein
                     ariaLabel={t("spaces.wishes.voteOn", { text: p.text.slice(0, 60) })} />
                 </div>
                 {p.verdict && (

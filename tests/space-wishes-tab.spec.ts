@@ -5,13 +5,14 @@ import { waitForAppCss } from './stable-box';
  * Wünsche, member side (2702, sheet In-Bau/Wuensche-App-2702.html, card 6.135)
  * — at the REALLY rendered tab over seeded records:
  *   - list A: active wishes only (Abgelehnt out until „Abgelehnte zeigen“),
- *     counts in the Ja/Nein pair, the own vote pressed, a second tap takes it back;
+ *     Ja · Egal · Nein buttons, the counts in the bar under them (2702ec), the own
+ *     vote pressed, a second tap takes it back, „Noch keine Stimmen“;
  *   - the wish: „Unsere Antwort“ with status and reason, the sub-point, the
  *     hidden comment as „Ausgeblendet — Beleidigung“, no „Bearbeiten“;
  *   - „Wunsch schreiben“: „Gibt es das schon?“ from three letters, the
  *     no-change sentence above „Senden“;
  *   - a running lock: the notice stands where „Wunsch schreiben“ was, the
- *     pairs are text lines, nothing pressable.
+ *     buttons are left out, the bar stays, „Deine Stimme: …“ under it.
  */
 const MODUL = '/tests/space-wishes-tab.mount.ts';
 
@@ -35,20 +36,28 @@ test('list, vote and take back', async ({ page }) => {
   await expect(h.getByText('Sommerfest wieder am See')).toHaveCount(0);
   await h.getByRole('switch', { name: 'Abgelehnte zeigen' }).click();
   await expect(h.getByText('Sommerfest wieder am See')).toBeVisible();
+  await expect(h.getByText('Noch keine Stimmen')).toBeVisible();
 
   const pair = h.getByRole('group', { name: /Abstimmen: Vereinstrikots/ });
   const ja = pair.getByRole('button', { name: /^Ja/ });
   await expect(ja).toHaveAttribute('aria-pressed', 'false');
-  await expect(ja).toContainText('1');
+  await expect(h.getByRole('img', { name: 'Ja 1, Egal 0, Nein 1' })).toBeVisible();
   await ja.click();
   await expect(ja).toHaveAttribute('aria-pressed', 'true');
-  await expect(ja).toContainText('2');
+  await expect(h.getByRole('img', { name: 'Ja 2, Egal 0, Nein 1' })).toBeVisible();
   expect(await page.evaluate(async ({ modul, me }) => (await import(/* @vite-ignore */ modul)).ownBallot(me), { modul: MODUL, me })).toEqual({ w2: 'ja' });
   await ja.click();
   await expect(ja).toHaveAttribute('aria-pressed', 'false');
-  await expect(ja).toContainText('1');
   const box = await ja.boundingBox();
   expect(box!.height).toBeGreaterThanOrEqual(44);
+
+  // 2702ec: three buttons Ja · Egal · Nein, no count inside; the counts stand in the bar.
+  await expect(pair.getByRole('button')).toHaveText(['✓Ja', '○Egal', '✕Nein']);
+  const egal = pair.getByRole('button', { name: 'Egal' });
+  await egal.click();
+  await expect(egal).toHaveAttribute('aria-pressed', 'true');
+  await expect(h.getByRole('img', { name: 'Ja 1, Egal 1, Nein 1' })).toBeVisible();
+  expect(await page.evaluate(async ({ modul, me }) => (await import(/* @vite-ignore */ modul)).ownBallot(me), { modul: MODUL, me })).toEqual({ w2: 'egal' });
 });
 
 test('the wish with our answer, sub-point and hidden comment', async ({ page }) => {
@@ -85,7 +94,8 @@ test('a running lock stands where writing is', async ({ page }) => {
   await expect(h.getByText(/Du kannst bis .* keine Wünsche schreiben/)).toBeVisible();
   await expect(h.getByRole('button', { name: 'Wunsch schreiben' })).toHaveCount(0);
   await expect(h.getByRole('button', { name: /^Ja/ })).toHaveCount(0);
-  await expect(h.getByText(/Ja 2 · Nein 0/).first()).toBeVisible();
+  await expect(h.getByRole('img', { name: 'Ja 2, Egal 0, Nein 0' }).first()).toBeVisible();
+  await expect(h.getByText('Deine Stimme: Egal')).toBeVisible();
 });
 
 /**

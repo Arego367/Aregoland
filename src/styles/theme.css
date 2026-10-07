@@ -313,6 +313,22 @@
   --icon-pink:         oklch(var(--icon-l) var(--icon-c) var(--icon-pink-h));
   --icon-pink-soft:    color-mix(in oklab, oklch(var(--icon-solid-l) var(--icon-c) var(--icon-pink-h)) 18%, transparent);
   --icon-pink-solid:   oklch(var(--icon-solid-l) var(--icon-c) var(--icon-pink-h));
+
+  /* Abstimmungs-Töne (0.1.95, 2702ec): sie BENENNEN die Antwort, sie bewerten
+     sie nicht — darum aus der Palette, nie aus danger/warning. Ja = grün,
+     Egal = amber; Nein = ein neunter Ton (Rot, h 25), gebaut wie die acht:
+     gleiches --icon-c, gleiche Text-L, fester Mittelton --icon-solid-l. Einmal
+     benannt, damit ein späterer Palettenwechsel die Abstimmung nicht berührt. */
+  --vote-nein-h: 25;
+  --vote-ja:         var(--icon-green);
+  --vote-ja-soft:    var(--icon-green-soft);
+  --vote-ja-solid:   var(--icon-green-solid);
+  --vote-egal:       var(--icon-amber);
+  --vote-egal-soft:  var(--icon-amber-soft);
+  --vote-egal-solid: var(--icon-amber-solid);
+  --vote-nein:       oklch(var(--icon-l) var(--icon-c) var(--vote-nein-h));
+  --vote-nein-soft:  color-mix(in oklab, oklch(var(--icon-solid-l) var(--icon-c) var(--vote-nein-h)) 18%, transparent);
+  --vote-nein-solid: oklch(var(--icon-solid-l) var(--icon-c) var(--vote-nein-h));
 }
 
 @theme inline {
@@ -369,6 +385,16 @@
   --color-icon-pink: var(--icon-pink);
   --color-icon-pink-soft: var(--icon-pink-soft);
   --color-icon-pink-solid: var(--icon-pink-solid);
+  /* 0.1.95 → text-vote-ja, bg-vote-nein-soft, bg-vote-egal-solid … */
+  --color-vote-ja: var(--vote-ja);
+  --color-vote-ja-soft: var(--vote-ja-soft);
+  --color-vote-ja-solid: var(--vote-ja-solid);
+  --color-vote-egal: var(--vote-egal);
+  --color-vote-egal-soft: var(--vote-egal-soft);
+  --color-vote-egal-solid: var(--vote-egal-solid);
+  --color-vote-nein: var(--vote-nein);
+  --color-vote-nein-soft: var(--vote-nein-soft);
+  --color-vote-nein-solid: var(--vote-nein-solid);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);

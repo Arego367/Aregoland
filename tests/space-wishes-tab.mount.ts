@@ -70,6 +70,10 @@ export async function mountWishesTab(seed: Seed = {}): Promise<string> {
   ]));
   if (seed.locked) {
     const now = Date.now();
+    // 2702ec: an Egal from before the lock — named under the bar.
+    const ballots = JSON.parse(localStorage.getItem('aregoland_space_wish_ballots')!);
+    ballots.push(rec({ id: `ballot:${me}`, voterId: me, votes: { w2: 'egal' } }));
+    localStorage.setItem('aregoland_space_wish_ballots', JSON.stringify(ballots));
     localStorage.setItem('aregoland_space_wish_locks', JSON.stringify([
       rec({ id: `lock:${me}`, personId: me, setAt: new Date(now - 1000).toISOString(), until: new Date(now + 7 * 86_400_000).toISOString(), lifted: false, byId: 'founder-1' }),
     ]));
