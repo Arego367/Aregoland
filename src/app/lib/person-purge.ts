@@ -123,7 +123,7 @@ export function purgePersonLocally(
   targets.delete("");
 
   for (const id of targets) {
-    removeContact(id);
+    removeContact(id, "purge");
     deleteContactStatus(id);
     removePersistedChat(id);
     removeCallLogEntriesFor(id);

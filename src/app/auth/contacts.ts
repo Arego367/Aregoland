@@ -331,8 +331,9 @@ export function isNonceUsed(nonce: string): boolean {
 }
 
 /** Entfernt einen einzelnen Kontakt */
-export function removeContact(deviceId: string): void {
-  internalRemoveContact(deviceId);
+export function removeContact(deviceId: string, via: ContactRemovalPath = 'local'): void {
+  // 2955hc: `via` only names the path in the guardian diagnose probe.
+  internalRemoveContact(deviceId, via);
   // syncRemove hinterlässt die Lösch-Notiz (auch wenn lokal nichts mehr lag).
   syncRemove(POT_CONTACT, deviceId);
 }
@@ -366,7 +367,9 @@ function forgetPersonQueues(deviceId: string): void {
   void personQueueForgetter(deviceId);
 }
 
-function internalRemoveContact(deviceId: string, via: 'local' | 'sync' | 'tombstone' = 'local'): boolean {
+export type ContactRemovalPath = 'local' | 'sync' | 'tombstone' | 'revoke' | 'sweep' | 'purge' | 'space';
+
+function internalRemoveContact(deviceId: string, via: ContactRemovalPath = 'local'): boolean {
   // 454i: Die Anruf-Freigaben dieses Kontakts gehen mit dem Kontakt — auf dem
   // Verwalter-Gerät wird danach kein Erlaubnis-Schein mehr erneuert. Läuft vor
   // dem Früh-Return, damit es auch greift, wenn der Kontakt-Schnappschuss hier

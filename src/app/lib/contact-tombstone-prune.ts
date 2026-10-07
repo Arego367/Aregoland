@@ -111,7 +111,7 @@ function noteSweepStarted(at: number): void {
  * Expansion und ohne Live-Verbindungsabbau (ein totes Gerät hat keine).
  */
 function purgeDeadDeviceLocally(selfDeviceId: string, id: string): void {
-  removeContact(id);
+  removeContact(id, "sweep");
   deleteContactStatus(id);
   removePersistedChat(id);
   removeCallLogEntriesFor(id);

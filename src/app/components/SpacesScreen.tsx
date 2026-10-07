@@ -13159,7 +13159,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <Button
                           size="sm"
                           onClick={() => {
-                            removeContact(member.deviceId);
+                            removeContact(member.deviceId, "space");
                             // Kein Toast: der Knopf wird zu „Einfügen" — dafür muss
                             // die Zeile aber neu gezeichnet werden, sonst bliebe die
                             // eigene Handlung ohne jede Antwort.

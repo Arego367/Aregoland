@@ -587,7 +587,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // Verifikation/Notizen mit weg und meldet die Entfernung per device-sync an
       // die eigenen Geräte des Kindes.
       unmarkVerwalterApproved(contactId);
-      removeContact(contactId);
+      removeContact(contactId, 'revoke');
       removePersistedChat(contactId);
       setContactsVersion(v => v + 1);
       setChatListVersion(v => v + 1);

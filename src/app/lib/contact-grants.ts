@@ -28,6 +28,7 @@
  * ausgebaute Schein-Mechanik, „grants" die gebliebene Freigabe.
  */
 
+import { logGuardianAnswerOut } from "@/app/lib/guardian-bridge-diag";
 import type { ShareableName } from "@/app/lib/shareable-name";
 import {
   signData,
@@ -489,6 +490,9 @@ export async function notifyContactRevoked(
     // ohnehin weg). Symmetrisch zu removePendingContactRevoke beim (Re-)Freigeben.
     removeGuardianDelivery(g.childId, contactDeliveryKey(g.contactId));
     enqueuePendingContactRevoke(g.childId, g.contactId);
+    // 2955hc: a revoke takes the contact away at the child — say so where the
+    // release itself is logged, with the contact's short id.
+    logGuardianAnswerOut("child_contact_revoked", `queued · ${g.contactId.slice(0, 6)}`);
   }
   await flushPendingContactRevokes();
 }
