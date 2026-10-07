@@ -5,8 +5,8 @@
 // readable anonymously. So every read goes out WITHOUT the token first, and the
 // token is tried only when the anonymous read is refused (401/403/404 — a repo
 // that went private answers 404 anonymously). If the token is refused as well
-// (401/403), the ANONYMOUS answer stands: delivery-check.py and
-// worktree-foreign.py read an anonymous 404 on a commit as "does not exist",
+// (401/403), the ANONYMOUS answer stands: worktree-foreign.py reads an
+// anonymous 404 on a commit as "does not exist",
 // and a token 403 must not turn that into "unclear". Before 2986v the token's
 // 403 replaced the 404, and every run wrote a 403 into the log.
 //

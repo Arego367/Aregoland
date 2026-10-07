@@ -233,7 +233,6 @@
     "tests/cookbook.smoke.mjs": {"gate":"warn","needs":"none"},
     "tests/day-widget.smoke.mjs": {"gate":"warn","needs":"none"},
     "tests/delivery-ask-wire.spec.ts": {"gate":"block","needs":"browser + local server","blob":"4641ccbadc0aba3076b1c0b7d3e2f07d84b93a76"},
-    "tests/delivery-check-selftest.py": {"gate":"block","needs":"local server","blob":"92c97f600b1b3afaffead00159c753b41ed16fd7"},
     "tests/delivery-diag.smoke.mjs": {"gate":"warn","needs":"none"},
     "tests/delivery-frist.smoke.mjs": {"gate":"block","needs":"none","blob":"0c720f08e47b092f30fc2a582bae04f95fbcf12c"},
     "tests/delivery-queue.smoke.mjs": {"gate":"block","needs":"none","blob":"45cc8a879d877f46503b7c73212d82abf0ce4995"},

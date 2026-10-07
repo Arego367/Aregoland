@@ -387,8 +387,8 @@ unsigniert_ursache() {
 # 2465: the delivery door. Whatever is about to go live must carry its
 # signatures: a non-empty SHA256SUMS.minisig, and for app a version.json that
 # advertises a signed shell bundle. It checks presence, not validity — the
-# devices verify the shell bundle, the outside comparison verifies SHA256SUMS
-# (delivery-check.py). Refused → nothing is swapped, exit 90.
+# devices verify the shell bundle, CC's drift sampler and anyone following
+# REPRODUCE.md verify SHA256SUMS. Refused → nothing is swapped, exit 90.
 auslieferung_signiert_oder_halt() {
   local suffix="$1" dir="$2" fehlt=""
   [[ -s "$dir/SHA256SUMS.minisig" ]] || fehlt="SHA256SUMS.minisig"
