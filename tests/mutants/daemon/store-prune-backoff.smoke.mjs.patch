@@ -1,0 +1,22 @@
+--- a/daemon/store.js
++++ b/daemon/store.js
+@@ -139,7 +139,7 @@
+       const info = db.prepare(
+         `INSERT INTO messages (room, sender, type, payload, received_at) VALUES (?, ?, ?, ?, ?)`
+       ).run(String(room), sender == null ? null : String(sender), String(type), JSON.stringify(payload), receivedAt);
+-      if (++insertsSincePrune >= PRUNE_EVERY) pruneMessages();
++      ++insertsSincePrune; // mutant 3006a: the log is never pruned while the node runs
+       return { id: info.lastInsertRowid, received_at: receivedAt };
+     },
+     upsertMlsGroupState(room, epoch, groupBlob) {
+--- a/daemon/ws-client.js
++++ b/daemon/ws-client.js
+@@ -174,7 +174,7 @@
+       // Refused by the server: slow, and slower with every refusal in a row.
+       delay = Math.min(AUTH_ERROR_MAX_DELAY_MS, AUTH_ERROR_MIN_DELAY_MS * 2 ** Math.min(authErrors - 1, 4));
+     }
+-    nextDelay = Math.min(RECONNECT_MAX_MS, nextDelay * 2);
++    // mutant 3006a: no doubling, a dropped node retries at the base delay forever
+     log(`[ws] neuer Versuch in ${Math.round(delay / 1000)} s`);
+     reconnectTimer = setTimeout(connect, delay);
+   }

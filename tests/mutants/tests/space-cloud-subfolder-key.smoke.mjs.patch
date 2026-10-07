@@ -1,0 +1,13 @@
+--- a/src/app/lib/space-cloud-crypto.ts
++++ b/src/app/lib/space-cloud-crypto.ts
+@@ -428,9 +428,6 @@
+ function spaceFolderChain(spaceId: string, folderId: string): string[] {
+   const parentOf = new Map<string, string | null>();
+   for (const f of readSpaceRecords<SpaceIndexFolderRecord>('folder', spaceId)) parentOf.set(f.id, f.parentFolderId ?? null);
+   const chain = [folderId];
+-  for (let cur = parentOf.get(folderId) ?? null; cur && !chain.includes(cur); cur = parentOf.get(cur) ?? null) {
+-    chain.push(cur);
+-  }
+   return chain;
+ }
+ 

@@ -1,0 +1,23 @@
+--- a/src/app/lib/identity-proof-state.ts
++++ b/src/app/lib/identity-proof-state.ts
+@@ -119,7 +119,7 @@
+   }
+   const ended = endReproof();
+   if (!next) reproofFailed = false;
+-  if (next === proofMissing && (!next || missingCause === cause) && !ended) return;
++  if (next === proofMissing && !ended) return;
+   proofMissing = next;
+   cause = missingCause;
+   notifyChanged();
+@@ -165,11 +165,9 @@
+  * statt nach dem Tippen unverändert dazustehen (2998).
+  */
+ export function requestIdentityReproof(): void {
+-  if (reproofRunning) return;
+   reproofRunning = true;
+   reproofFailed = false;
+   reproofStartedAt = Date.now();
+-  reproofTimer = setTimeout(failReproofVisibly, REPROOF_MAX_MS);
+   notifyChanged();
+   try { window.dispatchEvent(new Event(IDENTITY_REPROVE_EVENT)); } catch { /* SSR/Tests */ }
+ }

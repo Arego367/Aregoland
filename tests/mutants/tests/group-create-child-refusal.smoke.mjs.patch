@@ -1,0 +1,11 @@
+--- a/src/app/lib/group-create-request.ts
++++ b/src/app/lib/group-create-request.ts
+@@ -66,7 +66,7 @@
+   members: GroupMember[];
+ }, opts: { guardianYes?: boolean } = {}): Promise<GroupMeta> {
+   const admission = groupAdmission();
+-  if (!(admission === "self" || (admission === "guardian" && opts.guardianYes === true))) {
++  if (admission === "none") {
+     throw new GroupCreateRefused("admission");
+   }
+   if (opts.guardianYes === true && args.members.length > MAX_GROUP_CREATE_MEMBERS) {

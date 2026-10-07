@@ -1,0 +1,36 @@
+--- a/src/app/lib/contact-bans.ts
++++ b/src/app/lib/contact-bans.ts
+@@ -64,7 +64,7 @@
+ /** Remember the open server wish for `target` (replaces an older one). */
+ function notePendingBan(target: string, op: 'set' | 'revoke'): PendingBan {
+   const entry: PendingBan = { target, op, at: Date.now() };
+-  savePendingBans([...loadPendingBans().filter((e) => e.target !== target), entry]);
++  savePendingBans([...loadPendingBans(), entry]);
+   return entry;
+ }
+ 
+@@ -77,7 +77,7 @@
+ 
+ /** 2xx = done; 408/429/5xx/network = try again later; any other 4xx = final. */
+ function isRetryable(status: number | null): boolean {
+-  return status === null || status === 408 || status === 429 || status >= 500;
++  return status === null;
+ }
+ 
+ let retryRunning = false;
+@@ -93,7 +93,6 @@
+       const status = await sendBan(e.target, e.op);
+       // Only this wish is settled — a newer block/unblock noted meanwhile stays.
+       if (!isRetryable(status)) settlePendingBan(e);
+-      if (status === null) break; // offline — the rest would fail the same way
+     }
+   } finally {
+     retryRunning = false;
+@@ -102,7 +101,6 @@
+ 
+ if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+   try {
+-    window.addEventListener('online', () => { void retryPendingContactBans(); });
+     // "Retry on next start": once, a little after boot (identity and network settle).
+     const boot = setTimeout(() => { if (loadIdentity()) void retryPendingContactBans(); }, 15_000) as unknown as { unref?: () => void };
+     boot?.unref?.(); // Node (tests): do not hold the process open

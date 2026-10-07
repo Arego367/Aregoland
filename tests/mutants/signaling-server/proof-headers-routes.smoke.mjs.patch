@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -9355,7 +9355,7 @@ function spaceNeedsQrInvite(spaceId) {
+ function proofField(req, name, legacy) {
+   const h = req?.headers?.[`x-aregoland-${name}`];
+   if (typeof h === 'string' && h.length > 0 && h.length <= 4096) return h;
+-  return legacy ?? null;
++  return null; // mutant 3006a: no query fallback
+ }
+ 
+ function cors(res) {

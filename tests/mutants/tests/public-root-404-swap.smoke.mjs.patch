@@ -1,0 +1,11 @@
+--- a/src/public-root.ts
++++ b/src/public-root.ts
+@@ -116,7 +116,7 @@
+ export async function hausFehlt(slug: string): Promise<boolean> {
+   try {
+     const antwort = await fetch(`/public-space/${encodeURIComponent(slug)}`);
+-    return antwort.status === 404;
++    return !antwort.ok; // mutant 3006a: any failure counts as „no house"
+   } catch {
+     return false;
+   }

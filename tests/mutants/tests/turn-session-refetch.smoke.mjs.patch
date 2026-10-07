@@ -1,0 +1,13 @@
+--- a/src/app/lib/p2p-manager.ts
++++ b/src/app/lib/p2p-manager.ts
+@@ -692,10 +692,5 @@
+     _turnFailedUntil = 0;
+     void fetchTurnCredentials(true);
+   });
+-  window.addEventListener(SESSION_TOKEN_CHANGED_EVENT, () => {
+-    // Neue Sitzung → ein 401 von vorhin sagt nichts mehr, sofort neu fragen.
+-    _turnFailedUntil = 0;
+-    void fetchTurnCredentials(true);
+-  });
+   void fetchTurnCredentials(true);
+ }

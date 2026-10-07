@@ -2934,6 +2934,8 @@
     "childSwitchFailed": "Schalter konnte nicht gesetzt werden.",
     "childSettingRefusedSelf": "Nicht gesetzt: Dein Kind ist inzwischen mindestens 12 und bestimmt seine Einstellungen selbst.",
     "childSettingRefused": "Nicht gesetzt: Der Dienst hat die Einstellung abgelehnt. Das liegt nicht an dir.",
+    "childSettingRefusedGuardianNotConfirmed": "Nicht gesetzt: Nur ein bestätigtes Konto kann für ein Kind etwas freigeben. Bestätige zuerst dein eigenes Konto — enger stellen und die Verknüpfung lösen geht weiterhin.",
+    "childSettingRefusedDeviceNotVerified": "Nicht gesetzt: Dieses Gerät ist noch nicht per EUDI bestätigt. Bestätige es einmal in den Einstellungen, dann klappt es.",
     "childSwitchNetworkError": "Keine Verbindung — der Schalter ist nicht rausgegangen. Versuch es noch einmal, sobald du wieder online bist.",
     "childNotifApplied": "Benachrichtigungen ans Kind übernommen",
     "childQuietHoursApplied": "Ruhezeiten ans Kind übernommen",

@@ -1,0 +1,12 @@
+--- a/src/app/components/SpacesScreen.tsx
++++ b/src/app/components/SpacesScreen.tsx
+@@ -4049,8 +4049,7 @@
+       // A refusal with its own reason (age wall, guardian missing, expired, …)
+       // says that reason here; only a code with no reason says „invalid“.
+       const refusal = lastInviteRefusalRef.current;
+-      if (!cancelled && refusal) setInviteLinkError(refusal);
+-      else if (!cancelled && !ok) setInviteLinkError(t('spaces.inviteCodeInvalid'));
++      if (!cancelled && !ok) setInviteLinkError(t('spaces.inviteCodeInvalid'));
+       if (!cancelled) onInviteConsumed?.();
+     })();
+     return () => { cancelled = true; };

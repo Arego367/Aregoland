@@ -1,0 +1,11 @@
+--- a/src/app/lib/contact-pairing.ts
++++ b/src/app/lib/contact-pairing.ts
+@@ -854,7 +854,7 @@ async function tickContactRequestResends(): Promise<void> {
+     // A restart (new identity object) or an outbox change while a slow post is
+     // under way: the running tick may bail out on the identity check and arm
+     // nothing, so the asked-for tick runs right after it instead of never.
+-    resendRerun = true;
++    // resendRerun = true;
+     return;
+   }
+   // Offline: nothing would arrive, and a failed post only costs. Look again

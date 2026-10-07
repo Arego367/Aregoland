@@ -150,7 +150,10 @@ export class CallOrchestrator {
     // Erst alle Manager anlegen UND die Ziel-Rooms melden — bevor der erste Offer
     // rausgeht, damit die Antworten/ICE der Zusatz-Geräte schon durchgereicht
     // werden (App.tsx prüft activeCallRooms beim Eintreffen).
-    for (const t of targets) this.createManager(t.roomId, t.deviceId);
+    // 3006a: remember this run's own managers — a redial during the mic prompt
+    // creates new ones under the same room ids, which a cancel must not touch.
+    const own = new Map<string, CallManager>();
+    for (const t of targets) own.set(t.roomId, this.createManager(t.roomId, t.deviceId));
     this.emitRooms();
 
     // 739ae: Beim Fan-out über mehrere Ziel-Geräte das Mikrofon (bei Video auch die
@@ -178,12 +181,17 @@ export class CallOrchestrator {
       // Cancelled while the permission prompt / device was pending: release the
       // shared mic/camera and send nothing (card 4.56: mic off after hangup).
       shared?.stream.getTracks().forEach((t) => t.stop());
-      nativeSetCallAudioMode(false, false);
       for (const t of targets) {
         const m = this.managers.get(t.roomId);
-        if (m) { this.detachAndDestroy(m); this.managers.delete(t.roomId); }
+        if (m && m === own.get(t.roomId)) { this.detachAndDestroy(m); this.managers.delete(t.roomId); }
       }
-      this.recompute();
+      // Managers left belong to a newer call still waiting for its own mic —
+      // they are idle, and recompute() would clear them as a finished call.
+      // That call keeps its audio route and recomputes itself.
+      if (this.managers.size === 0) {
+        nativeSetCallAudioMode(false, false);
+        this.recompute();
+      }
       return;
     }
     const mediaFor = (index: number): { stream: MediaStream; cameraUnavailable: boolean } | undefined => {

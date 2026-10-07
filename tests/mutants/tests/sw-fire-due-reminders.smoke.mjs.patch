@@ -1,0 +1,11 @@
+--- a/src/sw.ts
++++ b/src/sw.ts
+@@ -645,7 +645,7 @@
+   // 2944d #11: Ohne Melde-Erlaubnis kann hier nichts erscheinen. Den Plan dann
+   // LIEGEN lassen — die offene App meldet das Fällige als Hinweis in der App
+   // (`reminder-runner.ts`). Vorher wurde gelöscht, und es kam gar nichts.
+-  if (!canShowNotifications()) return 0;
++  // if (!canShowNotifications()) return 0;
+   const now = Date.now();
+   // 2944d #8: Zu Altes (nach langer Pause) ungezeigt wegräumen — wie der Läufer.
+   const stale = due.filter((r) => r.fireAt < now - REMINDER_CATCH_UP_MS);

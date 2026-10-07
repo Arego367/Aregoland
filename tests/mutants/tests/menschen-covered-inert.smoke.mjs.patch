@@ -1,0 +1,10 @@
+--- a/src/app/components/MenschenScreen.tsx
++++ b/src/app/components/MenschenScreen.tsx
+@@ -427,7 +427,6 @@
+       <div
+         style={{ display: "contents" }}
+         aria-hidden={addContactOpen || undefined}
+-        {...(addContactOpen ? ({ inert: "" } as unknown as { inert?: string }) : null)}
+       >
+       <AppHeader
+         title={t("menschen.title")}

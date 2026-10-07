@@ -1,0 +1,11 @@
+--- a/src/app/lib/guardian-delivery-outbox.ts
++++ b/src/app/lib/guardian-delivery-outbox.ts
+@@ -733,7 +733,7 @@
+   // compared on the guardian's own clock. An ack for an older package of the
+   // same key is not an ack for this one.
+   if (deliveryAt) {
+-    if (deliveryAt !== String(held.createdAt)) {
++    if (false && deliveryAt !== String(held.createdAt)) {
+       logGuardianAnswerOut(kind, "ack_other_package");
+       return;
+     }

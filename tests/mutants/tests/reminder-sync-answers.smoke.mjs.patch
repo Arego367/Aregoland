@@ -1,0 +1,11 @@
+--- a/src/app/lib/reminder-sync.ts
++++ b/src/app/lib/reminder-sync.ts
+@@ -388,7 +388,7 @@
+   for (let attempt = 0; attempt < 5; attempt++) {
+     const outcome = await postReminders(deviceId, signingKey, list, ts, publicKeyJwk);
+     if (outcome === 'ok') return true;
+-    if (outcome === 'stale') return 'stale';
++    if (outcome === 'stale') { ts = takeStamp(); continue; }
+     // Der gemerkte Stempel liegt weit vor der Uhr (die Uhr ging einmal vor und
+     // wurde zurückgestellt) → jeder weitere Stempel wäre „abgelaufen". Einmal
+     // auf die jetzige Uhr zurücksetzen und erneut.

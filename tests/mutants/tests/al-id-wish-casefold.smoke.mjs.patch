@@ -1,0 +1,15 @@
+--- a/signaling-server/al-id-policy.js
++++ b/signaling-server/al-id-policy.js
+@@ -1417,11 +1417,10 @@
+   // 2912ab: the character test runs BEFORE the upper-casing, on the typed
+   // input. `toUpperCase()` turns `ı`→`I`, `ſ`→`S`, `ﬁ`→`FI` — afterwards they
+   // would pass as A–Z although they are exactly the characters that are refused.
+-  let s = String(raw ?? '').trim();
++  let s = String(raw ?? '').trim().toUpperCase(); // mutant 3006a: upper-case before the character test
+   if (/^al-/i.test(s)) s = s.slice(3);
+   if (!s) return { error: 'invalid' };
+   if (!/^[A-Za-z0-9]+$/.test(s)) return { error: 'invalid' };
+-  s = s.toUpperCase();
+   if (s.length < AL_ID_WISH_MIN_LEN) return { error: 'too_short' };
+   if (s.length > AL_ID_WISH_MAX_LEN) return { error: 'too_long' };
+   return { core: s };

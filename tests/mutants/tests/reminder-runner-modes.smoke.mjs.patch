@@ -1,0 +1,11 @@
+--- a/src/app/lib/reminder-runner.ts
++++ b/src/app/lib/reminder-runner.ts
+@@ -79,7 +79,7 @@
+   if (hasTauriAndroidShell()) return 'off';
+   if (isEmbeddedShell()) return 'full';
+   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return 'full';
+-  return notificationsGranted() ? 'off' : 'inApp';
++  return 'off';
+ }
+ 
+ /**

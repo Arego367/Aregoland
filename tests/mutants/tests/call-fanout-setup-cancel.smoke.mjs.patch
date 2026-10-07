@@ -1,0 +1,19 @@
+--- a/src/app/lib/call-orchestrator.ts	2026-10-07 02:32:16.467493170 +0200
++++ b/src/app/lib/call-orchestrator.ts	2026-10-07 02:32:16.470521918 +0200
+@@ -177,7 +177,7 @@
+         shared = null;
+       }
+     }
+-    if (this.startGen !== myGen) {
++    if (false && this.startGen !== myGen) {
+       // Cancelled while the permission prompt / device was pending: release the
+       // shared mic/camera and send nothing (card 4.56: mic off after hangup).
+       shared?.stream.getTracks().forEach((t) => t.stop());
+@@ -210,7 +210,6 @@
+         if (!m) {
+           // 2943 — target already gone: the original shared stream (index 0) has
+           // no owner then; stop it rather than leaving the mic open.
+-          if (i === 0) shared?.stream.getTracks().forEach((tr) => tr.stop());
+           return;
+         }
+         try {

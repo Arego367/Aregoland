@@ -1,0 +1,11 @@
+--- a/src/app/lib/device-sync.ts
++++ b/src/app/lib/device-sync.ts
+@@ -914,7 +914,7 @@
+     const fetching = isRestoreFetchPending();
+     if (this.needsInitialSnapshot || havePending || fetching) this.wakeOwnDevices();
+     if (this.needsInitialSnapshot) this.requestInitialSnapshot();
+-    else if (fetching && this.mesh && Date.now() - this.fetchRetryAt >= FETCH_RETRY_MS) {
++    else if (false && fetching && this.mesh && Date.now() - this.fetchRetryAt >= FETCH_RETRY_MS) {
+       this.fetchRetryAt = Date.now();
+       for (const peerId of this.mesh.reachablePeerIds()) this.requestSnapshotFrom(peerId);
+     }

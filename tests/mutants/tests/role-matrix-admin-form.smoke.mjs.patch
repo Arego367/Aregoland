@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-role-matrix-signature.ts
++++ b/src/app/lib/space-role-matrix-signature.ts
+@@ -138,7 +138,7 @@
+ /** The admin rights in fixed order, unknown values dropped, no doubles. */
+ function normalizeAdminFlags(admin: unknown): RoleMatrixAdminFlag[] {
+   if (!Array.isArray(admin)) return [];
+-  return ROLE_MATRIX_ADMIN_FLAGS.filter((f) => admin.includes(f));
++  return admin.filter((f) => typeof f === "string") as RoleMatrixAdminFlag[];
+ }
+ 
+ /**

@@ -1,0 +1,12 @@
+--- a/.forgejo/scripts/report-failure.py
++++ b/.forgejo/scripts/report-failure.py
+@@ -804,8 +804,7 @@
+         print("[report] %s refused without token (HTTP %s) — once more with it."
+               % (url, status))
+         s2, l2 = request("GET", url, token)
+-        if s2 not in (401, 403):
+-            return s2, l2
++        return s2, l2  # mutant 3006a: a token 403 replaces the anonymous 404
+     return status, leib
+ 
+ 

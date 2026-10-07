@@ -1,0 +1,22 @@
+--- a/src/app/components/settings/FskTab.tsx
++++ b/src/app/components/settings/FskTab.tsx
+@@ -63,7 +63,7 @@
+             // gewählt" to a child that cannot choose. A display rule only: the
+             // stored method stays null, because guardian-locks.ts reads a
+             // written "parent" as „the guardian set a value".
+-            : supervised && !fsk?.method ? "parent"
++            : false ? "parent"
+               : (fsk?.level ?? 0) > 0 ? "unbekannt"
+                 : "keine";
+   // Bewusst je Fall ein einzelner Uebersetzungs-Aufruf mit FESTEM Schluessel
+--- a/src/app/components/FskLevelChoice.tsx
++++ b/src/app/components/FskLevelChoice.tsx
+@@ -91,7 +91,7 @@
+       const stored = loadFsk()?.level ?? 0;
+       if (stored === storedLevelRef.current) return;
+       storedLevelRef.current = stored;
+-      setLevel(stored);
++      void stored;
+     };
+     window.addEventListener(FSK_UPDATED_EVENT, follow);
+     return () => window.removeEventListener(FSK_UPDATED_EVENT, follow);

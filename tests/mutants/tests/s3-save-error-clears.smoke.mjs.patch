@@ -1,0 +1,12 @@
+--- a/src/app/components/CloudProviderSettingsSheet.tsx
++++ b/src/app/components/CloudProviderSettingsSheet.tsx
+@@ -398,9 +398,6 @@
+   const setCredField = useCallback((key: string, value: unknown) => {
+     setCredCfg((prev) => ({ ...prev, [key]: value }));
+     setCredTest(null);
+-    // A refusal from the last „Übernehmen“ speaks about the old value; once a
+-    // field changes it would claim the new one is refused too.
+-    setError(null);
+   }, []);
+ 
+   const handleTestCred = useCallback(async () => {

@@ -1,0 +1,11 @@
+--- a/scripts/signaling-image-files.mjs
++++ b/scripts/signaling-image-files.mjs
+@@ -46,7 +46,7 @@
+ }
+ // Only the last stage is the image that runs.
+ const ab = anweisungen.findLastIndex((z) => /^FROM\s/i.test(z));
+-const stufe = anweisungen.slice(ab + 1);
++const stufe = anweisungen; // mutant 3006a: every stage counts, a builder COPY passes as shipped
+ 
+ const cmd = stufe.findLast((z) => /^CMD\s/i.test(z));
+ if (!cmd) nein("no CMD in the final stage — the entry file cannot be read");

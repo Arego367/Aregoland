@@ -1,0 +1,21 @@
+--- a/src/app/lib/guardian-setting-admission.ts
++++ b/src/app/lib/guardian-setting-admission.ts
+@@ -151,7 +151,6 @@
+   // Die Kennung muss in MEINEN Verwaltern stehen — einer Liste, die lokal liegt
+   // und nicht aus dem Rahmen kommt.
+   if (!getVerwalter().includes(guardianId)) return { ok: false, reason: "not-a-guardian" };
+-  if (!isVerwalterConfirmedByServer()) return { ok: false, reason: "guardian-not-confirmed" };
+ 
+   // 1979f: which format? Missing is 1; anything that is not a whole number ≥ 1
+   // cannot be checked against anything.
+--- a/src/app/lib/guardian-settings-send.ts
++++ b/src/app/lib/guardian-settings-send.ts
+@@ -53,8 +53,6 @@
+   "child_self_verified",
+   "fsk_level_invalid",
+   "invalid_signature",
+-  "guardian_not_confirmed",
+-  "device_not_verified",
+ ]);
+ 
+ export interface GuardianSettingSendResult {

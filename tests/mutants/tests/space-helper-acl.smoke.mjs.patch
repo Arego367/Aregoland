@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-helper.ts
++++ b/src/app/lib/space-helper.ts
+@@ -109,7 +109,7 @@
+ export function computeHelperAcl(
+   members: Pick<SpaceMember, 'deviceId' | 'role' | 'roles' | 'memberDevices'>[],
+ ): { channel_id: string; reader_ids: string[] } {
+-  const helpers = members.filter((m) => memberHasRole(m, 'founder') || memberHasRole(m, 'admin'));
++  const helpers = members.filter((m) => memberHasRole(m, 'founder'));
+   return { channel_id: HELPER_ACL_CHANNEL, reader_ids: spaceMemberDeviceIds(helpers) };
+ }
+ 

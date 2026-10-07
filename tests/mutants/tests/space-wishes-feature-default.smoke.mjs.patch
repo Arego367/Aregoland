@@ -1,0 +1,11 @@
+--- a/src/app/lib/spaces-domain.ts
++++ b/src/app/lib/spaces-domain.ts
+@@ -936,7 +936,7 @@
+   // 2702: the wish forum is opt-in. „All on" is the fill-up for houses from
+   // before a key existed; a house that never chose Wünsche must not get it
+   // because its record is older than the switch.
+-  wishes: false,
++  wishes: true,
+ };
+ 
+ // "All off" — Simple-View für die Vorlage „Benutzerdefiniert" (Gründer baut

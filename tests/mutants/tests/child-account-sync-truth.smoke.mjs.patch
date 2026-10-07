@@ -1,0 +1,11 @@
+--- a/src/app/lib/child-account-sync.ts
++++ b/src/app/lib/child-account-sync.ts
+@@ -89,7 +89,7 @@
+  */
+ function restoreChildState(serverGuardians: unknown[]): void {
+   const anchored = serverGuardians.filter(
+-    (g): g is string => typeof g === "string" && !!g && isGuardianAnchored(g),
++    (g): g is string => typeof g === "string" && !!g,
+   );
+   try {
+     const raw = readLocal(IDENTITY_STORAGE_KEY);

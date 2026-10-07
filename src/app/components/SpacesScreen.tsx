@@ -12897,7 +12897,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 const isKidMarked = !isMe && isProtectedChildInRoom(selectedSpace.id, member.deviceId, member.is_child);
                 const guardianEntry = isKidMarked ? getVerwalterForKindInRoom(selectedSpace.id, member.deviceId) : null;
                 const guardianMember = guardianEntry
-                  ? selectedSpace.members.find(m => m.deviceId === guardianEntry.parentId)
+                  ? selectedSpace.members.find(m => memberHasDevice(m, guardianEntry.parentId))
                   : null;
                 const guardianName = guardianMember
                   ? memberDisplayName(guardianMember)

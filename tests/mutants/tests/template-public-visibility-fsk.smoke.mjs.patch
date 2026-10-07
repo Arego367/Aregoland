@@ -1,0 +1,11 @@
+--- a/src/app/components/SpacesScreen.tsx
++++ b/src/app/components/SpacesScreen.tsx
+@@ -4488,7 +4488,7 @@
+   // template must not offer what the settings switch would not.
+   const templateStartFeatures = (defaults: SpaceFeatures): SpaceFeatures => ({
+     ...defaults,
+-    publicVisibility: defaults.publicVisibility && hasFskFor('space:publish'),
++    publicVisibility: defaults.publicVisibility,
+   });
+ 
+   // „Sofort erstellen": Default-Features der Vorlage übernehmen, direkt in die

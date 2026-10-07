@@ -1,0 +1,13 @@
+--- a/src/app/lib/group-budget.ts
++++ b/src/app/lib/group-budget.ts
+@@ -465,8 +465,8 @@
+   if (!e || typeof e !== "object" || typeof e.id !== "string" || !e.id) return true;
+   if (typeof e.groupId !== "string" || !e.groupId || typeof e.memberDeviceId !== "string" || !e.memberDeviceId) return true;
+   if (e.kind !== "expense" || !e.id.startsWith(EXPENSE_ID_PREFIX)) return true;
+-  if (!Number.isSafeInteger(e.amountCents) || (e.amountCents as number) <= 0 || (e.amountCents as number) > MAX_EXPENSE_CENTS) return true;
+-  if (!isCalendarDate(e.date)) return true;
++  if (!Number.isSafeInteger(e.amountCents) || (e.amountCents as number) <= 0) return true;
++  if (typeof e.date !== "string") return true;
+   if (e.updatedAt !== undefined && (typeof e.updatedAt !== "string" || !Number.isFinite(Date.parse(e.updatedAt)))) return true;
+   return false;
+ }
