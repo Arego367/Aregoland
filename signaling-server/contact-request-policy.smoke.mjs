@@ -16,10 +16,13 @@
 //   4. POST accept=false (gültig)→ 200, GET spiegelt accept=false.
 //   5. /contact-request ans Ziel → 403 requests_disabled (nicht zugestellt).
 //   6. POST accept=true (gültig) → 200, /contact-request → 202 (buffered).
+//   7. POST für eine gelöschte Kennung → 410 account_deleted, keine neue Zeile
+//      (2943 MED 9).
 //
 // Lauf: `node signaling-server/contact-request-policy.smoke.mjs`.
 
 import { spawn } from 'child_process';
+import Database from 'better-sqlite3';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
@@ -238,6 +241,26 @@ async function run() {
       // sagt der Server nicht, ob zugestellt wurde — `null` statt `false`.
       assertEq(req.data.delivered, null, 'delivered (ohne Grund: keine Auskunft)');
       assertEq(req.data.buffered, false, 'buffered (live-only)');
+    });
+
+    // 2943 (MED 9, 3041l): a deleted account's id gets no fresh `user_auth`
+    // row back through this door — the upsert would revive it. Same answer as
+    // at /directory: 410 account_deleted.
+    await check('POST für eine gelöschte Kennung → 410 account_deleted, keine neue Zeile', async () => {
+      const gone = await generateIdentity();
+      const sdb = new Database(TEST_DB);
+      try {
+        sdb.prepare('INSERT INTO deleted_device_ids (device_id, deleted_at) VALUES (?, ?)').run(gone.deviceId, new Date().toISOString());
+      } finally { sdb.close(); }
+      const post = await postPolicy(gone, false);
+      assertEq(post.status, 410, 'status');
+      assertEq(post.data.error, 'account_deleted', 'error');
+      const rdb = new Database(TEST_DB, { readonly: true });
+      const row = rdb.prepare('SELECT 1 FROM user_auth WHERE device_id = ?').get(gone.deviceId);
+      rdb.close();
+      assertEq(row, undefined, 'keine user_auth-Zeile entstanden');
+      const alive = await generateIdentity();
+      assertEq((await postPolicy(alive, false)).status, 200, 'Gegenprobe: dieselbe Bitte einer lebenden Kennung → 200');
     });
   } catch (err) {
     console.error('\n' + (err?.message || err));

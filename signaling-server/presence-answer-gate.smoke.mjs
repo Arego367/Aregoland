@@ -37,6 +37,9 @@
 //       trägt nicht: er kann jede Kennung hineinschreiben (Prüf-Helfer, 1377f).
 //   H8  Grund Verwalter/Kind — in beide Richtungen.
 //   H9  Grund gleiches Konto.
+//   H9b Offline mit Grund: der zuletzt nachgewiesene Schlüssel kommt trotzdem,
+//       Status null — sonst verriete das Fehlen des Schlüssels „offline" (2943
+//       B MED 12). Nie nachgewiesen → kein Schlüssel.
 //   H10 Sperre nimmt den Grund (Paar-Raum), auch über den Anker des Gesperrten —
 //       in der Momentaufnahme UND im `delivered` der Kontakt-Wege.
 //   H11 Sperre über den gespiegelten Anker des SPERRENDEN (er hat den Anker
@@ -483,6 +486,23 @@ async function run() {
       await verankern(geraet2, 'eudi-hash-1377-konto');
       const nachher = await sicht(geraet1, [geraet2.id]);
       assertEq(nachher.keys?.[geraet2.id]?.x, geraet2.jwk.x, 'gleiches Konto → Schlüssel');
+    });
+
+    // ── H9b: offline mit Grund (2943 B MED 12, 3041l) ────────────────────────
+    await check('H9b offline mit Grund: der zuletzt nachgewiesene Schlüssel kommt, Status null (Anker: nie nachgewiesen → nichts)', async () => {
+      const fort = await makeIdentity();
+      await verankern(fort, 'eudi-hash-1377-konto');
+      const l = await anmelden(fort);
+      assertEq(l.authOk.proven, true, 'Aufbau: das Gerät war nachgewiesen online');
+      try { l.ws.close(); } catch {}
+      await warte(400);
+      const a = await sicht(geraet1, [fort.id]);
+      assertEq(a.statuses?.[fort.id], null, 'offline → Status null');
+      assertEq(a.keys?.[fort.id]?.x, fort.jwk.x, 'offline mit Grund → der zuletzt nachgewiesene Schlüssel (sonst verriete sein Fehlen „offline")');
+      const nie = await makeIdentity();
+      await verankern(nie, 'eudi-hash-1377-konto');
+      const b = await sicht(geraet1, [nie.id]);
+      assertEq(b.keys?.[nie.id], undefined, 'Anker: nie nachgewiesen online → kein Schlüssel');
     });
 
     // ── H10–H12: Sperre ─────────────────────────────────────────────────────

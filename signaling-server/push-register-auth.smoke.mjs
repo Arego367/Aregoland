@@ -21,6 +21,7 @@
 //      "Token gefunden"-Beweis läuft daher über das Fehlen von reason='no_tokens'.
 //   3. register OHNE WS und OHNE public_key_jwk → 403 invalid_signature
 //      (kein Key, kein Live-Schlüssel — der Server glaubt keiner ID blind).
+//   7. 2943 (MED 10): höchstens 4 Push-Kanäle je Gerät, die neuesten bleiben.
 //
 // Lauf: node signaling-server/push-register-auth.smoke.mjs
 
@@ -29,6 +30,7 @@ import { webcrypto } from 'crypto';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
+import Database from 'better-sqlite3';
 import { makeIdentityWide } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -238,6 +240,23 @@ try {
       body: JSON.stringify({ device_id: v2dev.id, token: tok, signature: crossSig, timestamp: ts, sig_v: 2, public_key_jwk: v2dev.jwk }),
     });
     assertEq(del.status, 200, '6 v2 deregister accepted');
+  }
+
+  // ── 7) 2943 (MED 10, 3041l): at most 4 push channels per device ───────────
+  // Every wake-up walks all of a device's tokens, one request each; one key
+  // pair must not pile them up. The newest four stay.
+  {
+    const many = await makeIdentityWide();
+    const toks = [1, 2, 3, 4, 5, 6].map((n) => `fcm-many-${n}-${many.id.slice(3, 11)}`);
+    for (const t of toks) {
+      assertEq((await post('/push/register', await signPushRegister(many, t, { withKey: true }))).status, 200, `7 register ${t.slice(0, 10)}`);
+      await new Promise((r) => setTimeout(r, 5)); // distinct updated_at
+    }
+    const sdb = new Database(TEST_DB, { readonly: true });
+    const kept = sdb.prepare('SELECT token FROM push_tokens WHERE device_id = ? ORDER BY updated_at').all(many.id).map((r) => r.token);
+    sdb.close();
+    assertEq(kept.length, 4, '7 six registered → four kept');
+    assertEq(JSON.stringify(kept), JSON.stringify(toks.slice(2)), '7 the newest four stay, the oldest two go');
   }
 
   console.log('\nALL PASS');

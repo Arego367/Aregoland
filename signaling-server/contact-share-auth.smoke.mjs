@@ -14,6 +14,7 @@
 //   4. veralteter Zeitstempel    → 401 timestamp_skew.
 //   5. gültiger Nachweis         → 202 (buffered, da Ziel offline).
 //   6. über dem Limit (11. Call) → 429 rate_limit.
+//   7. ein Kind unter 12 mit Verwalter → 403 child_locked; ab 12 → 202 (2943 C MED 6).
 //
 // 2943 (B): plus the shared cases of `test-contact-route-cases.mjs` — banned
 // sender, stranger switch, forged relay over `inbox:`, malformed percent path.
@@ -24,7 +25,8 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { online } from './test-child-identity.mjs';
+import Database from 'better-sqlite3';
+import { online, makeIdentity, signChildLink } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { runContactRouteCases, ROUTE_CASES_ENV } from './test-contact-route-cases.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -96,10 +98,16 @@ function encodeSharePayload(id) {
   return Buffer.from(JSON.stringify(share)).toString('base64');
 }
 
+// 2943 (step C MED 6, 3041l): a guardian (confirmed adult) and a child for
+// the locked-child case; the guardian's level stands in the hand list.
+const lockGuardian = await makeIdentity();
+const lockChild = await makeIdentity();
+
 async function run() {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
     env: {
       ...ROUTE_CASES_ENV,
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ ...JSON.parse(ROUTE_CASES_ENV.AREGOLAND_ACCOUNT_FSK), [lockGuardian.id]: 18 }),
       ...process.env,
       DB_PATH: TEST_DB,
       PORT: TEST_PORT,
@@ -233,6 +241,34 @@ async function run() {
       assertEq(last.status, 429, 'letzter Call über Limit');
       const data = await last.json().catch(() => ({}));
       assertEq(data.error, 'rate_limit', 'error');
+    });
+
+    // 2943 (step C MED 6, 3041l): a locked child recommends nobody — the app
+    // hides the button, the server says it a second time. From 12 the child
+    // decides itself and the recommendation goes through.
+    await check('contact-share: ein Kind unter 12 mit Verwalter → 403 child_locked; ab 12 → 202', async () => {
+      sockets.push(await online(TEST_PORT, lockGuardian));
+      sockets.push(await online(TEST_PORT, lockChild, { fsk: 0 }));
+      const link = await fetch(`${BASE}/child-link`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(await signChildLink(lockChild, lockGuardian)),
+      });
+      assertEq(link.status, 200, 'Aufbau: /child-link');
+      const target = 'AC-SMOKE-LOCK-TARGET';
+      const share = async () => {
+        const ts = Date.now();
+        const sig = await signCanonical(lockChild.priv, `contact-share|${lockChild.id}|${target}|${ts}`);
+        return fetch(`${BASE}/contact-share/${encodeURIComponent(target)}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ payload: encodeSharePayload({ deviceId: lockChild.id, publicKeyJwk: lockChild.jwk }), recommended, signature: sig, timestamp: ts }),
+        });
+      };
+      const locked = await share();
+      assertEq(locked.status, 403, 'unter 12: status');
+      assertEq((await locked.json().catch(() => ({}))).error, 'child_locked', 'unter 12: error');
+      const sdb = new Database(TEST_DB);
+      try { sdb.prepare('UPDATE user_auth SET fsk_stufe = 12 WHERE device_id = ?').run(lockChild.id); } finally { sdb.close(); }
+      assertEq((await share()).status, 202, 'ab 12: die Empfehlung geht durch (Gegenprobe)');
     });
 
     // 2943 (B): the shared cases (see the head of test-contact-route-cases.mjs).

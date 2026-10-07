@@ -14,6 +14,8 @@
 //   4. Neues Profil derselben Person      → ebenfalls 403 (EUDI-Spiegel). [Kern]
 //   5. Unbeteiligter Dritter              → 202 (nicht geblockt).
 //   6. /contact-ban/revoke                → Block weg, Anfrage wieder 202.
+//   7. 2000 aktive Blocks je Blockierendem → der 2001. 429 too_many_bans;
+//      ein aufgehobener zählt nicht mit (2943 MED 9).
 //
 // Lauf: `node signaling-server/contact-ban-eudi.smoke.mjs`.
 
@@ -22,6 +24,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { subtle } from 'crypto';
+import Database from 'better-sqlite3';
 import { makeIdentity, online, signIdentityLink } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -190,6 +193,29 @@ async function run() {
       assertEq(a.status, 202, 'alice status');
       const a2 = await sendContactRequest(alice2, victim.id);
       assertEq(a2.status, 202, 'alice2 status');
+    });
+
+    // 2943 (MED 9, 3041l): at most 2000 active blocks per blocker — each row is
+    // read on every delivery check, and one free key pair could write any
+    // number. The 2000 are written straight in; only the door is under test.
+    await check('2000 aktive Blocks: der 2000. geht, der 2001. → 429 too_many_bans; ein aufgehobener zählt nicht', async () => {
+      const hoarder = await makeIdentity();
+      const lastId = (await makeIdentity()).id;
+      const overId = (await makeIdentity()).id;
+      const sdb = new Database(TEST_DB);
+      try {
+        const put = sdb.prepare(`INSERT INTO aregoland_contact_bans (id, blocker_id, target_id, set_at, status) VALUES (?, ?, ?, ?, 'active')`);
+        const now = new Date().toISOString();
+        sdb.transaction(() => { for (let i = 0; i < 1999; i++) put.run(`cban-smoke-${i}`, hoarder.id, `AC-SMOKE-T${i}`, now); })();
+      } finally { sdb.close(); }
+      const last = await setContactBan(hoarder, lastId);
+      assertEq(last.status, 200, 'der 2000. Block');
+      const over = await setContactBan(hoarder, overId);
+      assertEq(over.status, 429, 'der 2001. Block');
+      assertEq(over.data.error, 'too_many_bans', 'error');
+      assertEq(over.data.max, 2000, 'max');
+      assertEq((await revokeContactBan(hoarder, lastId)).status, 200, 'einen aufheben');
+      assertEq((await setContactBan(hoarder, overId)).status, 200, 'danach ist wieder Platz (nur aktive zählen)');
     });
   } catch (err) {
     console.error('\n' + (err?.message || err));
