@@ -1,0 +1,11 @@
+--- a/src/app/lib/desktop-cloud-relay.ts
++++ b/src/app/lib/desktop-cloud-relay.ts
+@@ -571,7 +571,7 @@
+   for (let i = 0; i <= maxSeq; i++) { const c = st.chunks.get(i)!; bytes.set(c, pos); pos += c.length; }
+   dropInbound(requestId);
+   // 2949am: a file that is not what was sent is a failure, never a file.
+-  if (st.sha256 && (await sha256Hex(bytes)) !== st.sha256) {
++  if (false && st.sha256 && (await sha256Hex(bytes)) !== st.sha256) {
+     send(st.requester, { kind: 'desktop-cloud-relay', requestId, op: 'upload-result', ok: false, error: 'desktop_relay_hash_mismatch' });
+     return;
+   }

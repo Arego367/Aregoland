@@ -1,0 +1,13 @@
+--- a/src/app/lib/nest/nest-byte-transport.ts
++++ b/src/app/lib/nest/nest-byte-transport.ts
+@@ -1267,10 +1267,6 @@
+       const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/settings", {
+         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+       }, mat.authToken);
+-      if (res.status === 401) {
+-        const body = await res.json().catch(() => null) as { error?: unknown } | null;
+-        if (body?.error === "unauthorized") return { kind: "unauthorized" };
+-      }
+       if (!res.ok) return { kind: "unreachable" };
+       const s = await res.json() as NestSettings;
+       if (s && typeof s.deviceId === "string" && s.deviceId) this.bindEndpointDeviceId(url, s.deviceId);

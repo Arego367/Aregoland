@@ -1,0 +1,20 @@
+--- a/src/app/lib/nest/nest-sync-bridge.ts
++++ b/src/app/lib/nest/nest-sync-bridge.ts
+@@ -278,16 +278,7 @@
+         const known = key in stores;
+         stores[key] = payload.storeId;
+         writeLocal(STORE_IDS_KEY, JSON.stringify(stores));
+-        if (known) {
+-          const pushed = loadMarker(PUSHED_KEY);
+-          delete pushed[key];
+-          saveMarker(PUSHED_KEY, pushed);
+-          delete pulled[key];
+-          saveMarker(PULLED_KEY, pulled);
+-          logDiag("sync", "nest store changed", "markers reset");
+-          this.scheduleFlush();
+-          return since !== 0; // ask again from the beginning
+-        }
++        void known; // MUTANT 3041k: no reset on a changed store
+       }
+     }
+ 

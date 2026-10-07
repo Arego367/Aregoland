@@ -1,0 +1,11 @@
+--- a/src/app/lib/nest/nest-byte-store.ts
++++ b/src/app/lib/nest/nest-byte-store.ts
+@@ -81,7 +81,7 @@
+  * stored it.
+  */
+ function currentOwner(): string {
+-  return loadIdentity()?.deviceId ?? "";
++  return "";
+ }
+ 
+ /** Ein Eintrag, wie er in IndexedDB liegen kann — vor 2916c mit `bytes`, vor 2949an ohne `owners`. */
