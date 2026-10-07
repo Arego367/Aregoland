@@ -1,0 +1,11 @@
+--- a/src/app/lib/spaces-domain.ts
++++ b/src/app/lib/spaces-domain.ts
+@@ -1118,7 +1118,7 @@
+   if (roles.includes("founder") || roles.includes("admin")) return true;
+   const mine = (customRoles ?? []).filter(cr => roles.includes(cr.name));
+   return mine.some(cr => cr.permissions.inviteMembers || cr.permissions.manageChats || cr.permissions.manageRoles
+-    || (cr.permissions.viewSettings && (cr.permissions.visibleSettingsSections ?? []).length > 0));
++    || cr.permissions.viewSettings);
+ }
+ 
+ /** Trägt das Mitglied die Rolle? Prüft die ganze Rollen-Liste (multi-role). */

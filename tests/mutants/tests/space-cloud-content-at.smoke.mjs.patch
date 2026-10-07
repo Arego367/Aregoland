@@ -1,0 +1,20 @@
+--- a/src/app/lib/space-cloud-api.ts
++++ b/src/app/lib/space-cloud-api.ts
+@@ -1546,7 +1546,7 @@
+         // 3005c: the file's creation proof backs the creator this version names.
+         ...(prev.createProof ? { createProof: prev.createProof } : {}),
+         // 2996p: when THIS content was uploaded, not when the file was first made.
+-        createdAt: prev.contentAt || prev.createdAt,
++        createdAt: prev.createdAt,
+         archivedAt: new Date().toISOString(),
+       }), 'add');
+     }
+@@ -1600,7 +1600,7 @@
+         folderKeyId: fileRecDirect.folderKeyId,
+         createdByDeviceId: fileRecDirect.createdByDeviceId,
+         ...(fileRecDirect.createProof ? { createProof: fileRecDirect.createProof } : {}),
+-        createdAt: fileRecDirect.contentAt || fileRecDirect.createdAt,
++        createdAt: fileRecDirect.createdAt,
+         archivedAt: new Date().toISOString(),
+       }), 'add');
+       patchSpaceFileIndex(fileId, {
