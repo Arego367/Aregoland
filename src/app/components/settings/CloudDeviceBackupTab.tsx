@@ -93,7 +93,8 @@ import {
   generateSelfEudiProofValue, type EudiProof,
 } from "@/app/auth/eudi-recovery";
 import { getDepositState } from "@/app/lib/nest/nest-recovery";
-import { handOverSecretToNests } from "@/app/lib/nest/nest-secret-handover";
+import { handOverSecretToNests, handoverRefusalKey, type NestHandoverResult } from "@/app/lib/nest/nest-secret-handover";
+import InlineError from "../InlineError";
 import { getNestByteTransport } from "@/app/lib/nest/nest-byte-transport";
 import { ACCOUNT_PROOF_FP_EVENT, getAccountProofRecord, ownProofMatchesAccount } from "@/app/auth/account-proof-fp";
 import { clearOwnCache } from "@/app/lib/cloud-file-cache";
@@ -179,6 +180,13 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   // 2949f: steht, solange beim Entfernen das Nest den neuen Schlüssel bekommt
   // und dafür eine Fingerabdruck-Bestätigung offen ist.
   const [nestPromptOpen, setNestPromptOpen] = useState(false);
+  // 2949al: a Nest that did not take the new key right after removing — the
+  // notice with „Schlüssel übergeben" stands here until it did (later the
+  // Nest card takes over).
+  const [nestPending, setNestPending] = useState<{
+    name: string; urls: string[]; done: boolean; notOwn: boolean; result: NestHandoverResult | null;
+  } | null>(null);
+  const [nestHanding, setNestHanding] = useState(false);
   // 941: Steckbrief + „zuletzt gesehen" liegen lokal, nicht in `devices` vom
   // Server — nach einem Umbenennen und bei jedem Abgleich neu einlesen.
   const [cardTick, setCardTick] = useState(0);
@@ -473,11 +481,33 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
         if (touch) setNestPromptOpen(true);
         const results = await handOverSecretToNests(nestUrls);
         if (touch) setNestPromptOpen(false);
-        if (results.some((r) => r === 'refused' || r === 'unreachable' || r === 'not_own')) {
-          setError(t('settings.deviceRemoveNestPending'));
+        const open = nestUrls.filter((_, i) => results[i] !== 'handed' && results[i] !== 'current' && results[i] !== 'nothing');
+        if (open.length) {
+          setNestPending({
+            name: deviceLabel(device.deviceId), urls: open, done: false,
+            notOwn: open.every((u) => results[nestUrls.indexOf(u)] === 'not_own'),
+            result: null,
+          });
         }
       }
     }
+  };
+  /** 2949al: „Schlüssel übergeben" under the notice — the Nests that are still open. */
+  const retryNestHandover = async () => {
+    if (!nestPending) return;
+    setNestHanding(true);
+    const results = await handOverSecretToNests(nestPending.urls);
+    setNestHanding(false);
+    const open = nestPending.urls.filter((_, i) => results[i] !== 'handed' && results[i] !== 'current');
+    if (!open.length) { setNestPending({ ...nestPending, urls: [], done: true, result: null }); return; }
+    // The line says the first reason that still stands (a cancelled
+    // fingerprint says nothing).
+    const first = results.find((r) => r !== 'handed' && r !== 'current') ?? null;
+    setNestPending({
+      ...nestPending, urls: open,
+      notOwn: open.every((u) => results[nestPending.urls.indexOf(u)] === 'not_own'),
+      result: first,
+    });
   };
   /**
    * 685/1029: Eigenes Gerät entfernen = DIESES Gerät verlässt das Konto und
@@ -786,6 +816,36 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
           <LiveRegion tone="assertive">
             {error && <NoticeBox tone="danger" className="text-sm">{error}</NoticeBox>}
           </LiveRegion>
+
+          {/* 2949al: the Nest did not take the new key while removing. The
+              button sits right under it; on success the notice turns. */}
+          <LiveRegion tone="polite">
+            {nestPending && (nestPending.done ? (
+              <StatusCard
+                tone="accent"
+                icon={<Check size={20} aria-hidden="true" />}
+                title={t('settings.deviceRemoveNestDone')}
+              />
+            ) : (
+              <StatusCard
+                tone="danger"
+                icon={<AlertTriangle size={20} aria-hidden="true" />}
+                title={t('settings.deviceRemoveNestPendingTitle')}
+                description={nestPending.notOwn
+                  ? t('settings.nestKeyNotOwn')
+                  : t('settings.deviceRemoveNestPendingBody', { name: nestPending.name })}
+              />
+            ))}
+          </LiveRegion>
+          {nestPending && !nestPending.done && !nestPending.notOwn && (
+            <div className="space-y-1">
+              <Button variant="primary" size="sm" onClick={retryNestHandover} disabled={nestHanding}>
+                {nestHanding ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
+                {t('settings.nestKeyHandOver')}
+              </Button>
+              <InlineError>{nestPending.result && handoverRefusalKey(nestPending.result) ? t(handoverRefusalKey(nestPending.result)!) : null}</InlineError>
+            </div>
+          )}
 
           {/* 1029 (S6): „Hier wurde ein Gerät entfernt." Steht auf ALLEN
               verbleibenden Geräten (die Notiz reist P2P mit, removed-devices.ts),

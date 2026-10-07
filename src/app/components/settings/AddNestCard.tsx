@@ -18,7 +18,7 @@
 import { useState, useCallback } from "react";
 import { Check, Loader2, Server } from "lucide-react";
 import {
-  redeemNestPairCode,
+  redeemNestPairCodeChecked,
   generateCodeA,
   sendNestPairAnchor,
   waitForNestPairAck,
@@ -59,6 +59,9 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
   const [target, setTarget] = useState<NestPairInfo | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [codeA, setCodeA] = useState('');
+  const codeComplete = enterCode.length === 6 || enterCode.length === 12;
+  // 2949al: the refusal under the field (0.1.56) when Code S does not fit the key.
+  const [mismatch, setMismatch] = useState(false);
 
   // Auf die Erfolgs-Bestätigung des Knotens warten (er hat Code A geprüft).
   const armWait = useCallback(async (deviceId: string) => {
@@ -69,10 +72,15 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
 
   const submitCode = useCallback(async () => {
     setError(null);
+    setMismatch(false);
     setBusy(true);
     let parsed: NestPairInfo | null = null;
     try {
-      parsed = await redeemNestPairCode(enterCode);
+      const res = await redeemNestPairCodeChecked(enterCode);
+      // 2949al: the second half does not fit the key that answered — someone
+      // else registered this code. No dialog, nothing sent.
+      if (res.kind === 'mismatch') { setBusy(false); setMismatch(true); return; }
+      parsed = res.kind === 'ok' ? res.info : null;
     } catch {
       parsed = null;
     }
@@ -203,21 +211,25 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
               selbst gesetzte Code-Optik (gross, mono, weit gesperrt) faellt weg:
               der Baustein bringt bewusst keinen Prop dafuer mit, sonst waeren die
               Klassen nur umgezogen. */}
+          {/* 2949al: Code S is 12 characters (6 – 6, the second half from the
+              Nest's key); a Nest from before shows 6, and those still work. */}
           <TextField
+            form="code"
+            length={12}
+            groupSize={6}
+            charset={/[A-Z2-9]/}
             value={enterCode}
-            onChange={(v) => setEnterCode(v.toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 6))}
-            onKeyDown={(e) => { if (e.key === 'Enter' && enterCode.length === 6 && !busy) submitCode(); }}
+            onChange={(v) => { setEnterCode(v.toUpperCase()); setMismatch(false); }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && codeComplete && !busy) submitCode(); }}
             label={t('settings.nestAddEnterLabel')}
-            placeholder={t('settings.nestAddEnterPlaceholder')}
             hint={t('settings.nestAddEnterHint')}
-            spellCheck={false}
-            maxLength={6}
+            error={mismatch ? t('settings.nestAddMismatch') : undefined}
           />
           <div className="flex gap-2">
             <Button variant="secondary" className="flex-1" onClick={() => { setState('idle'); setEnterCode(''); setError(null); }}>
               {t('settings.nestAddEnterCancel')}
             </Button>
-            <Button className="flex-1" onClick={submitCode} disabled={enterCode.length !== 6 || busy}>
+            <Button className="flex-1" onClick={submitCode} disabled={!codeComplete || busy}>
               {busy
                 ? <span className="flex items-center justify-center gap-2"><Loader2 size={16} className="animate-spin" aria-hidden="true" /> {t('settings.nestAddEnterConnect')}</span>
                 : t('settings.nestAddEnterConnect')}

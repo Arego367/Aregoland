@@ -66,6 +66,8 @@ import NoticeBox from "../NoticeBox";
 import StorageFailureNotice from "../StorageFailureNotice";
 import LiveRegion from "../LiveRegion";
 import Button from "../Button";
+import InlineError from "../InlineError";
+import { handOverSecretToNest, handoverRefusalKey, type NestHandoverResult } from "@/app/lib/nest/nest-secret-handover";
 import ActionRow from "../ActionRow";
 import SettingRow from "../SettingRow";
 import TextField from "../TextField";
@@ -196,6 +198,12 @@ function NestStorageDeviceCard({
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 2949al: answers, but does not let this device in (401) — the third state
+  // next to reachable / unreachable, with „Schlüssel übergeben".
+  const [unauthorized, setUnauthorized] = useState(false);
+  const [handing, setHanding] = useState(false);
+  const [handResult, setHandResult] = useState<NestHandoverResult | null>(null);
+  const [checkTick, setCheckTick] = useState(0);
   // 2916d: „Nest ist voll" und wie viele Dateien auf dieses Nest warten — aus
   // der Warteschlange, live nachgeführt.
   const readQueue = useCallback(() => ({
@@ -218,12 +226,14 @@ function NestStorageDeviceCard({
     if (!isOpen) return;
     let alive = true;
     setLoading(true);
-    transport.fetchNestSettings(endpoint.url).then((s) => {
+    transport.fetchNestSettingsState(endpoint.url).then((r) => {
       if (!alive) return;
       setLoading(false);
       const first = !loadedRef.current;
       loadedRef.current = true;
       setLoaded(true);
+      setUnauthorized(r.kind === "unauthorized");
+      const s = r.kind === "ok" ? r.settings : null;
       if (s) {
         setSettings(s);
         if (first) { setName(s.deviceName); setLimit(s.storageLimitRaw); }
@@ -232,7 +242,17 @@ function NestStorageDeviceCard({
       }
     });
     return () => { alive = false; };
-  }, [isOpen, transport, endpoint.url]);
+  }, [isOpen, transport, endpoint.url, checkTick]);
+
+  const handOver = async () => {
+    setHanding(true);
+    setHandResult(null);
+    const r = await handOverSecretToNest(endpoint.url).catch((): NestHandoverResult => "unreachable");
+    setHanding(false);
+    // handed / current: no praise — the card simply turns to „erreichbar".
+    if (r === "handed" || r === "current") { setCheckTick((n) => n + 1); return; }
+    setHandResult(r);
+  };
 
   const reachable = !!settings;
   // 2098br: „nicht erreichbar" ist ein Befund, kein Grund. Eine `http://`-Adresse
@@ -246,6 +266,8 @@ function NestStorageDeviceCard({
     ? t("settings.nestFullTitle")
     : !loaded
     ? endpoint.url
+    : unauthorized
+      ? t("settings.nestKeyMissingTitle")
     : reachable
       ? t("settings.nestSettingsReachable")
       : blocked
@@ -345,6 +367,15 @@ function NestStorageDeviceCard({
               <Loader2 size={16} className="animate-spin" aria-hidden="true" />
               {t("settings.nestSettingsChecking")}
             </div>
+          ) : unauthorized ? (
+            // 2949al: danger, not warning — a removed (perhaps lost) device
+            // still reaches the data while this one does not.
+            <StatusCard
+              tone="danger"
+              icon={<TriangleAlert size={20} aria-hidden="true" />}
+              title={t("settings.nestKeyMissingTitle")}
+              description={handResult === "not_own" ? t("settings.nestKeyNotOwn") : t("settings.nestKeyMissingBody")}
+            />
           ) : (
             <StatusCard
               tone={reachable ? "accent" : "warning"}
@@ -360,6 +391,16 @@ function NestStorageDeviceCard({
             />
           )}
         </LiveRegion>
+
+        {unauthorized && !loading && handResult !== "not_own" && (
+          <div className="space-y-1">
+            <Button variant="primary" size="sm" onClick={handOver} disabled={handing}>
+              {handing ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
+              {t("settings.nestKeyHandOver")}
+            </Button>
+            <InlineError>{handResult && handoverRefusalKey(handResult) ? t(handoverRefusalKey(handResult)!) : null}</InlineError>
+          </div>
+        )}
 
         {/* 2916d: das Nest hat „voll" gesagt — was los ist und was zu tun ist. */}
         <LiveRegion tone="polite">

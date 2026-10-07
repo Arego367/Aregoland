@@ -58,15 +58,24 @@ Name „Nest (\<hostname\>)".
 ## Kopplung — gegenseitiger Beweis (Code S ↔ Code A, 598b/598h)
 
 Damit sich kein Mitleser dazwischenschiebt, gibt es einen **kurzen, tippbaren**
-Code in **jede** Richtung (je 6 Zeichen) — kein langes Key-Material, kein
+Code in **jede** Richtung (Code S 12, Code A 6 Zeichen) — kein langes Key-Material, kein
 Copy-Paste, keine Aregoland-Installation auf dem Server-PC. Am Ende des Installs
 (oder jederzeit per `sudo aregoland-nest-pair`):
 
-1. Das Terminal zeigt **Code S** (6 Zeichen). In der App:
+1. Das Terminal zeigt **Code S** (12 Zeichen, „K 7 P 2 Q X – 9 D M R 4 T"). In der App:
    > **Wolke → oben in der Kopfzeile auf „+" → „Nest hinzufügen"** → Code S eingeben.
+
+   Die ersten 6 Zeichen kennt der Server (Einmal-Code), die letzten 6 stammen
+   aus dem Schlüssel DIESES Nests (2949al). Die App prüft sie selbst: hat
+   jemand den Code mitgelesen und sich mit eigenem Schlüssel dazwischengedrängt,
+   passt die zweite Hälfte nicht, und es wird nichts übertragen. Ein Nest von
+   vor 2949al zeigt nur 6 Zeichen — die nimmt die App weiter an.
 2. Die App zeigt **„Ein Nest will sich verbinden"** mit den Infos des Knotens
    (Name/Host/System/Zeit — **keine technische ID**) → **Annehmen / Ablehnen**.
 3. Bei Annehmen zeigt die App **Code A** (6 Zeichen). Den tippt man **im Terminal** ein.
+   Das Nest prüft ihn gegen jeden Anker, der bis dahin angekommen ist — ein
+   Fremder, der seinen eigenen Code A vorausschickt, bringt die Eingabe des
+   Besitzers nicht mehr zum Scheitern.
 
 > Code S gilt **5 Minuten** (Einmal-Code). Abgelaufen? Einfach erneut
 > `sudo aregoland-nest-pair` — es kommt ein frischer Code.
@@ -267,12 +276,14 @@ node tests/nest-cors.smoke.mjs            # Vorabfrage + erlaubte Ursprünge
 node tests/nest-upload-pieces.smoke.mjs    # Stück-Upload: fortsetzen, volles Nest, Neustart
 node tests/nest-rotation.smoke.mjs         # neues Konto-Geheimnis nach dem Entfernen (2949f)
 node tests/nest-sync-store.smoke.mjs       # Abgleich seitenweise, Speicher-Name, Zukunfts-Stempel
+node tests/nest-low-rest.smoke.mjs         # Wiederholte Anfrage, verlorene Datei, Abgleich im Limit
 
 # App-Seite gegen den echten Daemon (aus dem Repo-Wurzelordner):
 npx tsx tests/nest-piece-client.smoke.mjs  # App-Client des Stück-Wegs, Nest-Sig
 npx tsx tests/nest-upload-queue.smoke.mjs  # Warteschlange: beim nächsten Kontakt weiter
 npx tsx tests/nest-mesh-resume.smoke.mjs   # fortsetzbarer Empfang zwischen eigenen Geräten
 npx tsx tests/nest-held-proof.smoke.mjs    # Beleg „liegt im Nest" vor dem Ersetzen des Originals
+npx tsx tests/nest-code-s-binding.smoke.mjs # Code S an den Nest-Schlüssel gebunden, Code A gegen jeden Anker
 ```
 
 Die Smokes für die Limit-Mathematik und das Ablegen/Holen/Dopplung/Limit hat

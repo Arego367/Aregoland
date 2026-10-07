@@ -1248,20 +1248,37 @@ class NestByteTransport {
    *  (GET /nest/settings). null, wenn nicht erreichbar/kein Konto. Bindet
    *  nebenbei die Geräte-ID an die Adresse (für den Byte-Transport). */
   async fetchNestSettings(url: string): Promise<NestSettings | null> {
+    const r = await this.fetchNestSettingsState(url);
+    return r.kind === "ok" ? r.settings : null;
+  }
+
+  /**
+   * 2949al: the same, telling „does not answer" from „answers, but does not let
+   * this device in" (401 — after a device was removed, the Nest still holds the
+   * old account secret). The Nest card shows the second as its own state with
+   * „Schlüssel übergeben".
+   */
+  async fetchNestSettingsState(url: string): Promise<
+    { kind: "ok"; settings: NestSettings } | { kind: "unauthorized" } | { kind: "unreachable" }
+  > {
     const mat = await this.ensureMaterial();
-    if (!mat) return null;
+    if (!mat) return { kind: "unreachable" };
     try {
       const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/settings", {
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
       }, mat.authToken);
-      if (!res.ok) return null;
+      if (res.status === 401) {
+        const body = await res.json().catch(() => null) as { error?: unknown } | null;
+        if (body?.error === "unauthorized") return { kind: "unauthorized" };
+      }
+      if (!res.ok) return { kind: "unreachable" };
       const s = await res.json() as NestSettings;
       if (s && typeof s.deviceId === "string" && s.deviceId) this.bindEndpointDeviceId(url, s.deviceId);
       // Das Nest antwortet → was es noch bekommen soll, jetzt anbieten (2916c).
       this.kickQueue();
-      return s;
+      return s ? { kind: "ok", settings: s } : { kind: "unreachable" };
     } catch {
-      return null;
+      return { kind: "unreachable" };
     }
   }
 

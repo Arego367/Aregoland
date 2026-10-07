@@ -52,7 +52,9 @@ export type NestHandoverResult =
   /** The Nest refused (it does not see this device in the account). */
   | "refused"
   /** Nest or registry not reachable — try again later. */
-  | "unreachable";
+  | "unreachable"
+  /** 2949al: the fingerprint / passkey prompt was cancelled — nothing happened. */
+  | "cancelled";
 
 /** The signed string — `handoverSignedData` in `daemon/nest/nest-rotation.js`. */
 function handoverSignedData(nestId: string, issuer: string, rotatedAt: string, sealed: string): string {
@@ -96,7 +98,7 @@ export async function handOverSecretToNest(url: string): Promise<NestHandoverRes
   try {
     sig = await signData(getSigningKey(identity), handoverSignedData(nestId, identity.deviceId, rotatedAt, sealed));
   } catch {
-    return "unreachable";
+    return "cancelled";
   }
   try {
     const res = await fetch(`${origin}/nest/rotate`, {
@@ -145,4 +147,19 @@ export async function handOverAfterUnauthorized(origin: string): Promise<boolean
   if (now - (silentTriedAt.get(origin) ?? 0) < SILENT_RETRY_MS) return false;
   silentTriedAt.set(origin, now);
   return (await handOverSecretToNest(origin)) === "handed";
+}
+
+/**
+ * 2949al: the refusal line under „Schlüssel übergeben" (0.1.56), as a language
+ * key — the Nest card and the device page say the same. A cancelled
+ * fingerprint says nothing; `not_own` replaces the card text instead;
+ * handed/current need no words (the state changes).
+ */
+export function handoverRefusalKey(r: NestHandoverResult): string | null {
+  // `nothing`: this device holds no rotated secret — the newer one lives on
+  // another of the person's devices, and that is where to hand it over from.
+  if (r === "refused" || r === "nothing") return "settings.nestKeyRefused";
+  if (r === "unreachable") return "settings.nestKeyUnreachable";
+  if (r === "unsupported") return "settings.nestKeyUnsupported";
+  return null;
 }

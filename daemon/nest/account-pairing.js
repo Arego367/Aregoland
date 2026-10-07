@@ -45,6 +45,7 @@ import {
   NEST_PAIR_ANCHOR_TYPE,
   NEST_PAIR_ACK_TYPE,
   nestAckProof,
+  nestKeyHalf,
 } from './account-crypto.js';
 
 /** Code A aus der Datei (2098bq): so lange wird auf ihn gewartet. Großzügig —
@@ -67,7 +68,7 @@ function collectNodeInfo(cfg) {
 
 /** Druckt den 6-Zeichen-Code S + die Anleitung in die Konsole. KEINE Aregoland-ID
  *  mehr — der Knoten ist ein normales Gerät, seine deviceId bleibt intern. */
-function printPairingCode(code, log) {
+function printPairingCode(code, log, keyHalf = '') {
   log('');
   log('═══════════════════════════════════════════════════════════════════════');
   log('  Nest-Knoten koppeln — Schritt 1 von 2');
@@ -77,7 +78,9 @@ function printPairingCode(code, log) {
   log('');
   log('  Code S:');
   log('');
-  log(`      ${code.split('').join(' ')}`);
+  // 2949al: 12 characters — the one-time half and, after the dash, the half
+  // from this Nest's key (the app checks it; see nestKeyHalf).
+  log(`      ${code.split('').join(' ')}${keyHalf ? ` – ${keyHalf.split('').join(' ')}` : ''}`);
   log('');
   log('  Danach zeigt die App „Ein Nest will sich verbinden" → Annehmen.');
   log('');
@@ -181,71 +184,88 @@ export function askLineNonce(ws, timeoutMs = 3_000) {
 }
 
 /**
- * Wartet auf den verschlüsselten Nest-Kopplungs-Anker in der eigenen Inbox und
- * gibt eudi_hash + erwarteten Code A zurück. Bleibt verbunden, bis der Anker kommt
- * (reconnect bei Abbruch) — der Besitzer hat Zeit.
+ * Wartet auf den verschlüsselten Nest-Kopplungs-Anker in der eigenen Inbox.
+ * Bleibt verbunden (reconnect bei Abbruch) — der Besitzer hat Zeit.
+ *
+ * 2949al (M1): Es zählt nicht mehr der ERSTE Anker, der sich öffnen lässt.
+ * Öffnen lässt sich jeder, der gegen diesen Knoten verschlüsselt wurde — und
+ * dafür genügen Kennung und öffentlicher Schlüssel, die jeder sieht, der Code S
+ * eingelöst hat. Ein Fremder schickte so seinen eigenen Code A voraus, und die
+ * fünf Versuche des Besitzers liefen ins Leere. Jetzt sammelt der Knoten weiter,
+ * während Code A abgefragt wird, und nimmt den Anker, zu dem der getippte Code
+ * passt. `first` löst mit dem ersten Anker auf (dann beginnt die Abfrage),
+ * `anchors` wächst weiter, `close()` beendet das Zuhören.
  */
-function waitForAnchor({ wsUrl, deviceId, publicKeyJwk, privateKeyJwk, reconnectMs, log }) {
-  return new Promise((resolve) => {
-    let settled = false;
-    let ws = null;
+function collectAnchors({ wsUrl, deviceId, publicKeyJwk, privateKeyJwk, reconnectMs, log }) {
+  const anchors = [];
+  let closed = false;
+  let ws = null;
+  let resolveFirst;
+  const first = new Promise((resolve) => { resolveFirst = resolve; });
 
-    const connect = () => {
-      if (settled) return;
+  const connect = () => {
+    if (closed) return;
+    try {
+      ws = new WebSocket(wsUrl);
+    } catch (err) {
+      log(`[nest-pairing] Verbindung fehlgeschlagen: ${err.message} — neuer Versuch …`);
+      setTimeout(connect, reconnectMs);
+      return;
+    }
+    ws.on('open', async () => {
+      const opened = ws;
+      let joinFrame;
       try {
-        ws = new WebSocket(wsUrl);
+        const nonce = await askLineNonce(opened);
+        if (!nonce) throw new Error('Server gab dieser Leitung keine Zufallszahl');
+        joinFrame = await buildInboxListenJoin({ deviceId, publicKeyJwk, privateKeyJwk, nonce });
       } catch (err) {
-        log(`[nest-pairing] Verbindung fehlgeschlagen: ${err.message} — neuer Versuch …`);
-        setTimeout(connect, reconnectMs);
+        // Ohne Nachweis kommt der Anker nie an — sagen, statt still zu warten.
+        log(`[nest-pairing] Nachweis konnte nicht unterschrieben werden: ${err.message} — neuer Versuch …`);
+        try { opened.close(); } catch {}
         return;
       }
-      ws.on('open', async () => {
-        const opened = ws;
-        let joinFrame;
-        try {
-          const nonce = await askLineNonce(opened);
-          if (!nonce) throw new Error('Server gab dieser Leitung keine Zufallszahl');
-          joinFrame = await buildInboxListenJoin({ deviceId, publicKeyJwk, privateKeyJwk, nonce });
-        } catch (err) {
-          // Ohne Nachweis kommt der Anker nie an — sagen, statt still zu warten.
-          log(`[nest-pairing] Nachweis konnte nicht unterschrieben werden: ${err.message} — neuer Versuch …`);
-          try { opened.close(); } catch {}
-          return;
-        }
-        if (opened !== ws || opened.readyState !== 1) return;
-        try { opened.send(JSON.stringify(joinFrame)); } catch {}
-        log('[nest-pairing] Warte auf das Annehmen in der App …');
-      });
-      ws.on('message', async (raw) => {
-        if (settled) return;
-        let msg;
-        try { msg = JSON.parse(raw.toString()); } catch { return; }
-        if (msg.type === 'inbox_listen_refused') {
-          // Der Server hat den Nachweis nicht angenommen — dann kommt hier NICHTS
-          // an. Häufigster Grund bei einem Heim-Server: die Uhr geht mehr als fünf
-          // Minuten falsch. Neu verbinden heißt neu unterschreiben; bleibt die Uhr
-          // falsch, steht die Zeile bei jedem Anlauf wieder da (P14).
-          log('[nest-pairing] Der Server nimmt den Nachweis dieses Knotens nicht an — '
-            + 'bitte die Uhrzeit des Servers prüfen (NTP). Neuer Versuch …');
-          try { ws.close(); } catch {}
-          return;
-        }
-        if (msg.type !== NEST_PAIR_ANCHOR_TYPE || typeof msg.sealed !== 'string') return;
-        try {
-          const { eudiHash, codeA, scannerName, accountSecret, ackNonce } = await decryptNestPairAnchor(privateKeyJwk, deviceId, msg.sealed);
-          settled = true;
-          try { ws.close(); } catch {}
-          resolve({ eudiHash, codeA, scannerName, accountSecret, ackNonce, from: typeof msg.from === 'string' ? msg.from : null });
-        } catch (err) {
-          // Fremder/kaputter Anker — ignorieren, weiter warten.
-          log(`[nest-pairing] Anker nicht entschlüsselbar (wird ignoriert): ${err.message}`);
-        }
-      });
-      ws.on('close', () => { if (!settled) setTimeout(connect, reconnectMs); });
-      ws.on('error', (err) => { log(`[nest-pairing] Socket-Fehler: ${err.message}`); try { ws.close(); } catch {} });
-    };
-    connect();
-  });
+      if (opened !== ws || opened.readyState !== 1) return;
+      try { opened.send(JSON.stringify(joinFrame)); } catch {}
+      if (!anchors.length) log('[nest-pairing] Warte auf das Annehmen in der App …');
+    });
+    ws.on('message', async (raw) => {
+      if (closed) return;
+      let msg;
+      try { msg = JSON.parse(raw.toString()); } catch { return; }
+      if (msg.type === 'inbox_listen_refused') {
+        // Der Server hat den Nachweis nicht angenommen — dann kommt hier NICHTS
+        // an. Häufigster Grund bei einem Heim-Server: die Uhr geht mehr als fünf
+        // Minuten falsch. Neu verbinden heißt neu unterschreiben; bleibt die Uhr
+        // falsch, steht die Zeile bei jedem Anlauf wieder da (P14).
+        log('[nest-pairing] Der Server nimmt den Nachweis dieses Knotens nicht an — '
+          + 'bitte die Uhrzeit des Servers prüfen (NTP). Neuer Versuch …');
+        try { ws.close(); } catch {}
+        return;
+      }
+      if (msg.type !== NEST_PAIR_ANCHOR_TYPE || typeof msg.sealed !== 'string') return;
+      try {
+        const { eudiHash, codeA, scannerName, accountSecret, ackNonce } = await decryptNestPairAnchor(privateKeyJwk, deviceId, msg.sealed);
+        // Ein Deckel: wer Anker flutet, verdrängt nicht den des Besitzers —
+        // die ersten zählen, danach wird verworfen.
+        if (anchors.length >= 32) return;
+        const anchor = { eudiHash, codeA, scannerName, accountSecret, ackNonce, from: typeof msg.from === 'string' ? msg.from : null };
+        anchors.push(anchor);
+        resolveFirst(anchor);
+      } catch (err) {
+        // Fremder/kaputter Anker — ignorieren, weiter warten.
+        log(`[nest-pairing] Anker nicht entschlüsselbar (wird ignoriert): ${err.message}`);
+      }
+    });
+    ws.on('close', () => { if (!closed) setTimeout(connect, reconnectMs); });
+    ws.on('error', (err) => { log(`[nest-pairing] Socket-Fehler: ${err.message}`); try { ws.close(); } catch {} });
+  };
+  connect();
+  return {
+    first,
+    anchors,
+    close() { closed = true; try { ws?.close(); } catch {} },
+  };
 }
 
 /** Öffnet eine interaktive Eingabe-Quelle: bevorzugt das echte Terminal (/dev/tty),
@@ -277,6 +297,15 @@ export function terminalSafeName(name) {
 
 /** Vergleich der beiden Codes: unabhängig von Groß-/Kleinschreibung und Leerzeichen. */
 const normCode = (s) => String(s ?? '').trim().toUpperCase().replace(/\s+/g, '');
+
+/**
+ * 2949al: `expected` is the one code, or a function that says whether the typed
+ * code belongs to ANY of the anchors that arrived (collectAnchors).
+ */
+function codeMatches(expected, typed) {
+  if (typeof expected === 'function') return !!expected(normCode(typed));
+  return normCode(typed) === normCode(expected);
+}
 
 /**
  * Code A aus einer DATEI holen statt vom Terminal (2098bq, `NEST_PAIR_CODE_A_FILE`).
@@ -319,7 +348,7 @@ async function confirmCodeAFromFile({ expected, path, scannerName, log, timeoutM
     }
     if (typed != null) {
       try { unlinkSync(path); } catch { /* egal — gelesen ist gelesen */ }
-      if (normCode(typed) === normCode(expected)) return true;
+      if (codeMatches(expected, typed)) return true;
       attempts += 1;
       log(`  Code stimmt nicht. Bitte erneut in die Datei schreiben (Versuch ${attempts}/5).`);
       if (attempts >= 5) break;
@@ -368,7 +397,7 @@ async function confirmCodeA({
   try {
     for (let attempt = 1; attempt <= 5; attempt++) {
       const typed = await ask('  Code A aus der App hier eingeben: ');
-      if (norm(typed) === norm(expected)) { ok = true; break; }
+      if (codeMatches(expected, typed)) { ok = true; break; }
       log(`  Code stimmt nicht. Bitte erneut (Versuch ${attempt}/5).`);
     }
   } finally {
@@ -477,9 +506,9 @@ export async function runNestPairing({ cfg, identity, store, log }) {
     info: collectNodeInfo(cfg),
     log,
   });
-  printPairingCode(code, log);
+  printPairingCode(code, log, await nestKeyHalf(identity.publicKeyJwk, code));
 
-  const { eudiHash, codeA, scannerName, accountSecret, ackNonce, from } = await waitForAnchor({
+  const collector = collectAnchors({
     wsUrl: cfg.wsUrl,
     deviceId,
     publicKeyJwk: identity.publicKeyJwk,
@@ -487,10 +516,23 @@ export async function runNestPairing({ cfg, identity, store, log }) {
     reconnectMs: cfg.pairingPollMs,
     log,
   });
+  const firstAnchor = await collector.first;
 
-  // Gegenseitiger Beweis: Code A am Terminal verlangen, BEVOR verknüpft wird.
-  const confirmed = await confirmCodeA({ expected: codeA, scannerName, log, codeAFile: cfg.pairCodeAFile });
-  if (!confirmed) return null;
+  // Gegenseitiger Beweis: Code A am Terminal verlangen, BEVOR verknüpft wird —
+  // gegen JEDEN bis dahin angekommenen Anker (2949al).
+  let chosen = null;
+  const confirmed = await confirmCodeA({
+    expected: (typed) => {
+      chosen = collector.anchors.find((a) => normCode(a.codeA) === typed) ?? null;
+      return !!chosen;
+    },
+    scannerName: firstAnchor.scannerName,
+    log,
+    codeAFile: cfg.pairCodeAFile,
+  });
+  collector.close();
+  if (!confirmed || !chosen) return null;
+  const { eudiHash, accountSecret, ackNonce, from } = chosen;
 
   await linkAsStorageDevice({
     serverUrl: cfg.serverUrl,

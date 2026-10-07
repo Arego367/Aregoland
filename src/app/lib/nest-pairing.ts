@@ -144,6 +144,67 @@ export async function redeemNestPairCode(code: string): Promise<NestPairInfo | n
   };
 }
 
+/**
+ * 2949al (M1): Code S is 12 characters since 2949al — the one-time half the
+ * server knows and, after it, a half derived from the Nest's public key
+ * (`nestKeyHalf` in `daemon/nest/account-crypto.js`, the same formula). The
+ * app derives it from the key that answered the redeem: whoever read Code S
+ * off the terminal and registered the first half again with a key of their own
+ * fails here, and nothing is sent. Slow on purpose (PBKDF2, 200 000 rounds,
+ * salted with the one-time half): a fake key would have to be ground for hours,
+ * the code lives five minutes. A Nest from before prints 6 characters — that
+ * code still works the old way.
+ */
+const NEST_KEY_HALF_ITERATIONS = 200_000;
+const NEST_KEY_HALF_LEN = 6;
+const NEST_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+export async function nestKeyHalf(publicKeyJwk: JsonWebKey, codeS1: string): Promise<string> {
+  const { kty, crv, x, y } = publicKeyJwk;
+  const key = await crypto.subtle.importKey(
+    "jwk", { kty, crv, x, y, ext: true }, { name: "ECDSA", namedCurve: "P-256" }, true, ["verify"],
+  );
+  const raw = new Uint8Array(await crypto.subtle.exportKey("raw", key));
+  const base = await crypto.subtle.importKey("raw", raw, { name: "PBKDF2" }, false, ["deriveBits"]);
+  const salt = new TextEncoder().encode(`aregoland/nest-code-s/v1|${codeS1.toUpperCase()}`);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt, iterations: NEST_KEY_HALF_ITERATIONS }, base, 32,
+  ));
+  let acc = ((bits[0] << 24) | (bits[1] << 16) | (bits[2] << 8) | bits[3]) >>> 0;
+  let out = "";
+  for (let i = 0; i < NEST_KEY_HALF_LEN; i++) {
+    out += NEST_CODE_ALPHABET[(acc >>> 27) & 31];
+    acc = (acc << 5) >>> 0;
+  }
+  return out;
+}
+
+export type NestPairRedeem =
+  | { kind: "ok"; info: NestPairInfo }
+  /** Unknown, expired or not a Nest code. */
+  | { kind: "invalid" }
+  /** 2949al: the key that answered is not the one Code S names — nothing sent. */
+  | { kind: "mismatch" };
+
+/**
+ * Redeems Code S as typed: 12 characters (since 2949al, checked against the
+ * Nest's key) or 6 (a Nest from before, unchecked as before).
+ */
+export async function redeemNestPairCodeChecked(raw: string): Promise<NestPairRedeem> {
+  const code = raw.toUpperCase().replace(/[^A-Z2-9]/g, "");
+  if (code.length !== 6 && code.length !== 6 + NEST_KEY_HALF_LEN) return { kind: "invalid" };
+  const info = await redeemNestPairCode(code.slice(0, 6));
+  if (!info) return { kind: "invalid" };
+  if (code.length === 6) return { kind: "ok", info };
+  let half: string;
+  try {
+    half = await nestKeyHalf(info.publicKeyJwk, code.slice(0, 6));
+  } catch {
+    return { kind: "mismatch" };
+  }
+  return half === code.slice(6) ? { kind: "ok", info } : { kind: "mismatch" };
+}
+
 /** Alphabet für Code A — ohne 0/O/1/I, damit am Terminal nichts verwechselt wird. */
 const CODE_A_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 

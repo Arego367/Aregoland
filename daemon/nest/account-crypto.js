@@ -413,3 +413,36 @@ export async function encryptNestHandoverForTest(recipientDeviceId, recipientPub
   out.set(ciphertext, PWC_HEADER_LEN);
   return NAME_PREFIX_PW1 + Buffer.from(out).toString('base64');
 }
+
+// ── Code S bound to the Nest's key (2949al, M1) ────────────────────────────────
+// Code S is 12 characters: the first 6 are the one-time code the server knows
+// (`/code`), the last 6 come from THIS Nest's public key. The app derives the
+// same 6 from the key that answered the redeem and refuses when they differ —
+// whoever reads Code S off the terminal and registers the first half again with
+// a key of their own gets nothing (`src/app/lib/nest-pairing.ts`, same formula).
+//
+// Six characters are 30 bits. To fake them, a key has to be found whose
+// derivation hits those 30 bits — after Code S was printed and before the owner
+// types it. The derivation is slow on purpose (PBKDF2-SHA-256, 200 000 rounds,
+// salted with the one-time half, so nothing can be computed ahead): about 2^30 ×
+// 200 000 rounds, hours on a large GPU, not minutes. The app pays it once.
+export const NEST_KEY_HALF_ITERATIONS = 200_000;
+export const NEST_KEY_HALF_LEN = 6;
+
+export async function nestKeyHalf(publicKeyJwk, codeS1) {
+  const { kty, crv, x, y } = publicKeyJwk ?? {};
+  const key = await subtle.importKey('jwk', { kty, crv, x, y, ext: true }, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify']);
+  const raw = new Uint8Array(await subtle.exportKey('raw', key));
+  const base = await subtle.importKey('raw', raw, { name: 'PBKDF2' }, false, ['deriveBits']);
+  const salt = new TextEncoder().encode(`aregoland/nest-code-s/v1|${String(codeS1).toUpperCase()}`);
+  const bits = new Uint8Array(await subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt, iterations: NEST_KEY_HALF_ITERATIONS }, base, 32,
+  ));
+  let acc = ((bits[0] << 24) | (bits[1] << 16) | (bits[2] << 8) | bits[3]) >>> 0;
+  let out = '';
+  for (let i = 0; i < NEST_KEY_HALF_LEN; i++) {
+    out += NEST_SHORT_CODE_ALPHABET[(acc >>> 27) & 31];
+    acc = (acc << 5) >>> 0;
+  }
+  return out;
+}

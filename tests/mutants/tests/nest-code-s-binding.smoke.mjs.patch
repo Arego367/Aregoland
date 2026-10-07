@@ -1,0 +1,11 @@
+--- a/src/app/lib/nest-pairing.ts
++++ b/src/app/lib/nest-pairing.ts
+@@ -202,7 +202,7 @@
+   } catch {
+     return { kind: "mismatch" };
+   }
+-  return half === code.slice(6) ? { kind: "ok", info } : { kind: "mismatch" };
++  return half === code.slice(6) || half.length > 0 ? { kind: "ok", info } : { kind: "mismatch" };
+ }
+ 
+ /** Alphabet für Code A — ohne 0/O/1/I, damit am Terminal nichts verwechselt wird. */

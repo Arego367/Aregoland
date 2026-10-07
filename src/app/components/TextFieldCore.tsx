@@ -1,4 +1,5 @@
 import {
+  Fragment,
   forwardRef,
   useCallback,
   useEffect,
@@ -288,6 +289,7 @@ type TextFieldPlainFormProps =
       charwise?: boolean;
       length?: never;
       charset?: never;
+      groupSize?: never;
     }
   | {
       form: "multiline";
@@ -296,6 +298,7 @@ type TextFieldPlainFormProps =
       charwise?: boolean;
       length?: never;
       charset?: never;
+      groupSize?: never;
     }
   | {
       form: "search";
@@ -304,8 +307,9 @@ type TextFieldPlainFormProps =
       charwise?: never;
       length?: never;
       charset?: never;
+      groupSize?: never;
     }
-  | { form: "password"; suggestions?: never; buttons?: never; charwise?: never; length?: never; charset?: never }
+  | { form: "password"; suggestions?: never; buttons?: never; charwise?: never; length?: never; charset?: never; groupSize?: never }
   | {
       form: "code";
       suggestions?: never;
@@ -319,12 +323,18 @@ type TextFieldPlainFormProps =
        * fällt beim Tippen und beim Einfügen weg.
        */
       charset?: RegExp;
+      /**
+       * 2949al: a dash after every `groupSize` boxes (Code S of the Nest: 6 – 6).
+       * Display only — the value stays the plain characters. Long codes (more
+       * than 8 boxes) get narrower boxes so that 12 fit a phone.
+       */
+      groupSize?: number;
     };
 
 /** Die zwei Formen, die den Auswähler brauchen. */
 type TextFieldPickerFormProps =
-  | { form: "date"; suggestions?: never; buttons?: never; charwise?: never; length?: never; charset?: never }
-  | { form: "time"; suggestions?: never; buttons?: never; charwise?: never; length?: never; charset?: never };
+  | { form: "date"; suggestions?: never; buttons?: never; charwise?: never; length?: never; charset?: never; groupSize?: never }
+  | { form: "time"; suggestions?: never; buttons?: never; charwise?: never; length?: never; charset?: never; groupSize?: never };
 
 type TextFieldFormProps = TextFieldPlainFormProps | TextFieldPickerFormProps;
 
@@ -408,6 +418,7 @@ export const TextFieldCore = forwardRef<TextFieldElement, TextFieldCoreProps>(fu
     buttons,
     length,
     charset,
+    groupSize,
     worte,
     sprache,
     auswaehler,
@@ -824,7 +835,7 @@ export const TextFieldCore = forwardRef<TextFieldElement, TextFieldCoreProps>(fu
         /* Kästen-Reihe statt der einen Hülle (0.1.37). Das echte Feld liegt
            deckungsgleich darüber: durchsichtig, aber in voller Größe — nicht
            `sr-only`, sonst träfe ein Tipp die Kästen daneben statt das Feld. */
-        <div className={cn("relative flex gap-2 justify-center", disabled && "opacity-50")}>
+        <div className={cn("relative flex justify-center", codeLength > 8 ? "gap-1" : "gap-2", disabled && "opacity-50")}>
           <input
             {...shared}
             ref={setRefs as (node: HTMLInputElement | null) => void}
@@ -852,12 +863,17 @@ export const TextFieldCore = forwardRef<TextFieldElement, TextFieldCoreProps>(fu
             className="absolute inset-0 z-10 w-full h-full opacity-0 disabled:cursor-not-allowed"
           />
           {codeCells.map((ch, i) => (
+            <Fragment key={i}>
+            {groupSize && i > 0 && i % groupSize === 0 ? (
+              <span aria-hidden="true" className="self-center text-fg-muted font-bold">–</span>
+            ) : null}
             <span
-              key={i}
               aria-hidden="true"
               data-code-cell={i}
               className={cn(
-                "flex-1 min-w-[2.25rem] max-w-[3rem] h-14 min-h-[44px] flex items-center justify-center",
+                codeLength > 8
+                  ? "flex-1 min-w-[1.4rem] max-w-[2.5rem] h-12 min-h-[44px] flex items-center justify-center"
+                  : "flex-1 min-w-[2.25rem] max-w-[3rem] h-14 min-h-[44px] flex items-center justify-center",
                 "rounded-xl border-2 bg-surface font-mono text-xl font-bold transition-colors",
                 error ? "border-danger text-danger" : ch ? "border-accent text-accent" : "border-line-strong text-fg",
                 // Die echte Schreibmarke ist unsichtbar — ohne diesen Ring gäbe
@@ -867,6 +883,7 @@ export const TextFieldCore = forwardRef<TextFieldElement, TextFieldCoreProps>(fu
             >
               {ch}
             </span>
+            </Fragment>
           ))}
         </div>
       ) : (
