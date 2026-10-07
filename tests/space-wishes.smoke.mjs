@@ -201,7 +201,10 @@ console.log("\n── One ballot per person ──");
   ok(readWishRecords("ballot", SPACE).length === 1, "a ballot whose id is not its voter's → refused");
   const badVote = { ...b1, votes: { w1: "vielleicht" }, updatedAt: iso(T + 3_000) };
   await receive(add("ballot", await signed(anna, "ballot", badVote)), anna);
-  ok(readWishRecords("ballot", SPACE)[0].votes.w1 === "nein", "a vote other than ja/nein → refused");
+  ok(readWishRecords("ballot", SPACE)[0].votes.w1 === "nein", "a vote other than ja/egal/nein → refused");
+  const egalVote = { ...b1, votes: { w1: "egal", p1: "ja" }, updatedAt: iso(T + 4_000) };
+  await receive(add("ballot", await signed(anna, "ballot", egalVote)), anna);
+  ok(readWishRecords("ballot", SPACE)[0].votes.w1 === "egal", "„egal“ is a vote like ja/nein (2702dl)");
 }
 
 console.log("\n── Verdicts and hides ──");
@@ -308,6 +311,17 @@ console.log("\n── What the list shows ──");
   ok(similarWishes(views, "grun")[0]?.id === "b", "umlauts fold (grün = grun)");
   ok(verdictAudience(SPACE, ["a"], mod.deviceId).sort().join() === [anna.deviceId, ben.deviceId].sort().join(),
     "an answer reaches the author and the voters, not the one who answered");
+
+  // 2702dl: „Egal“ — counted on its own, in „nach Stimmen“, not in „Umstritten“.
+  await put(mod, "ballot", { id: ballotId(mod.deviceId), spaceId: SPACE, voterId: mod.deviceId, votes: { a: "egal", c: "ja", b: "nein", a1: "egal" }, updatedAt: iso(T + 1_000) });
+  const e = buildWishViews(SPACE, mod.deviceId).find((v) => v.id === "a");
+  ok(e.counts.ja === 2 && e.counts.egal === 1 && e.counts.nein === 0 && e.mine === "egal", "counts per item: ja, egal, nein; the own vote may be egal");
+  ok(e.points[0].counts.egal === 1, "a sub-point counts egal too");
+  ok(verdictAudience(SPACE, ["a"], null).includes(mod.deviceId), "who voted egal hears the answer too");
+  const fake = (id, ja, egal, nein, createdAt) => ({ id, createdAt, category: "x", counts: { ja, egal, nein } });
+  const fs = [fake("x", 2, 5, 2, iso(T)), fake("y", 1, 9, 1, iso(T + 1)), fake("z", 2, 0, 3, iso(T + 2))];
+  ok(sortWishes(fs, "stimmen").map((v) => v.id).join() === "y,x,z", "Stimmen: Ja + Egal + Nein");
+  ok(sortWishes(fs, "umstritten").map((v) => v.id).join() === "z,x,y", "Umstritten: Egal does not count, not even as the tie-break");
 }
 
 console.log("\n── House rules (founder only) ──");

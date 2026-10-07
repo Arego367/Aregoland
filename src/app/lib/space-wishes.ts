@@ -77,7 +77,10 @@ import { WISH_RULE_DEFAULTS, WISH_RULE_LIMITS, lockDaysFor, pointsFor, wishRules
 
 export type WishStatus = "neu" | "angenommen" | "geplant" | "gebaut" | "abgelehnt";
 export const WISH_STATUSES: readonly WishStatus[] = ["neu", "angenommen", "geplant", "gebaut", "abgelehnt"];
-export type WishVote = "ja" | "nein";
+/** 2702dl: „egal“ joined as the third vote (Aras 2702di); a ballot from before it holds only ja/nein and stays as it is. */
+export type WishVote = "ja" | "egal" | "nein";
+/** The votes in their order everywhere: Ja · Egal · Nein. */
+export const WISH_VOTES: readonly WishVote[] = ["ja", "egal", "nein"];
 
 interface WishBase {
   id: string;
@@ -323,7 +326,7 @@ export function wishRecordIsWellFormed(kind: WishKind, rec: unknown): rec is Wis
       if (!v || typeof v !== "object" || Array.isArray(v)) return false;
       const entries = Object.entries(v as Record<string, unknown>);
       return entries.length <= BALLOT_MAX_ENTRIES
-        && entries.every(([k, x]) => k.length > 0 && k.length <= ID_MAX && (x === "ja" || x === "nein"));
+        && entries.every(([k, x]) => k.length > 0 && k.length <= ID_MAX && WISH_VOTES.includes(x as WishVote));
     }
     case "verdict":
       return str(r.itemId, ID_MAX) && r.id === verdictId(r.itemId)
@@ -835,7 +838,7 @@ export function verdictAudience(spaceId: string, itemIds: readonly string[], exc
   for (const w of readWishRecords<WishEntry>("wish", spaceId)) if (ids.has(w.id)) out.add(w.authorId);
   for (const p of readWishRecords<WishPoint>("point", spaceId)) if (ids.has(p.id)) out.add(p.authorId);
   for (const b of readWishRecords<WishBallot>("ballot", spaceId)) {
-    if (itemIds.some((id) => b.votes[id] === "ja" || b.votes[id] === "nein")) out.add(b.voterId);
+    if (itemIds.some((id) => WISH_VOTES.includes(b.votes[id]))) out.add(b.voterId);
   }
   if (exceptMemberId) out.delete(exceptMemberId);
   return [...out];

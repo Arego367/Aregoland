@@ -12,6 +12,9 @@
 import { useTranslation } from "@/i18n/react";
 import type { WishVote } from "@/app/lib/space-wishes";
 
+/** 2702dl: the own vote may be „egal“ — named, never shown as „Nein“. */
+const VOTE_LABEL = { ja: "spaces.wishes.yes", egal: "spaces.wishes.indifferent", nein: "spaces.wishes.no" } as const satisfies Record<WishVote, string>;
+
 interface YesNoPairProps {
   ja: number;
   nein: number;
@@ -39,7 +42,7 @@ export default function YesNoPair({ ja, nein, mine, onVote, klein = false, ariaL
       <div>
         <p className={`${klein ? "text-xs" : "text-sm"} text-fg-muted`}>
           {mine
-            ? t("spaces.wishes.voteLineMine", { ja, nein, mine: mine === "ja" ? t("spaces.wishes.yes") : t("spaces.wishes.no") })
+            ? t("spaces.wishes.voteLineMine", { ja, nein, mine: t(VOTE_LABEL[mine]) })
             : t("spaces.wishes.voteLine", { ja, nein })}
         </p>
         {bar}

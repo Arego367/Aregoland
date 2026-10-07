@@ -18,6 +18,7 @@ import {
 
 export interface WishCounts {
   ja: number;
+  egal: number;
   nein: number;
 }
 
@@ -60,13 +61,15 @@ export const WISH_SEARCH_MIN_LETTERS = 3;
 
 function countsFor(itemId: string, ballots: readonly WishBallot[]): WishCounts {
   let ja = 0;
+  let egal = 0;
   let nein = 0;
   for (const b of ballots) {
     const v = b.votes[itemId];
     if (v === "ja") ja++;
+    else if (v === "egal") egal++;
     else if (v === "nein") nein++;
   }
-  return { ja, nein };
+  return { ja, egal, nein };
 }
 
 /**
@@ -104,7 +107,12 @@ export function buildWishViews(spaceId: string, meId: string | null): WishView[]
   }));
 }
 
-/** „Umstritten“: the smaller of the two counts — 31/29 beats 84/6 (2702h). */
+/** „Umstritten“: the smaller of the two counts — 31/29 beats 84/6 (2702h). „Egal“ does not count here (2702di). */
+/** Every vote on an item: Ja + Egal + Nein („nach Stimmen“, 2702di). */
+export function wishVoteTotal(c: WishCounts): number {
+  return c.ja + c.egal + c.nein;
+}
+
 export function disputedScore(c: WishCounts): number {
   return Math.min(c.ja, c.nein);
 }
@@ -113,18 +121,19 @@ export function disputedScore(c: WishCounts): number {
  * Sort a list (a new array). Ties fall back to the newest first, so the order
  * never depends on the order of the store.
  *  - neu:        newest first
- *  - stimmen:    most votes (Ja + Nein) first
+ *  - stimmen:    most votes (Ja + Egal + Nein) first
  *  - kategorie:  by category name, inside it newest first
- *  - umstritten: the larger of the smaller counts first, then most votes
+ *  - umstritten: the larger of the smaller counts first, then most Ja + Nein (Egal stays out)
  */
 export function sortWishes<T extends WishView>(list: readonly T[], sort: WishSort): T[] {
   const newest = (a: T, b: T) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id);
-  const total = (v: T) => v.counts.ja + v.counts.nein;
+  const total = (v: T) => wishVoteTotal(v.counts);
+  const yesNo = (v: T) => v.counts.ja + v.counts.nein;
   const cmp: Record<WishSort, (a: T, b: T) => number> = {
     neu: newest,
     stimmen: (a, b) => total(b) - total(a) || newest(a, b),
     kategorie: (a, b) => a.category.localeCompare(b.category, "de") || newest(a, b),
-    umstritten: (a, b) => disputedScore(b.counts) - disputedScore(a.counts) || total(b) - total(a) || newest(a, b),
+    umstritten: (a, b) => disputedScore(b.counts) - disputedScore(a.counts) || yesNo(b) - yesNo(a) || newest(a, b),
   };
   return [...list].sort(cmp[sort]);
 }
@@ -169,7 +178,7 @@ export function similarWishes<T extends WishView>(list: readonly T[], typed: str
     if (score > 0) scored.push({ v, score });
   }
   scored.sort((a, b) => b.score - a.score
-    || (b.v.counts.ja + b.v.counts.nein) - (a.v.counts.ja + a.v.counts.nein)
+    || wishVoteTotal(b.v.counts) - wishVoteTotal(a.v.counts)
     || b.v.createdAt.localeCompare(a.v.createdAt));
   return scored.slice(0, limit).map((s) => s.v);
 }

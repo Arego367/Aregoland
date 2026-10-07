@@ -4938,6 +4938,7 @@
       "fskBadgeAria": "ab 12 Jahren",
       "yes": "Ja",
       "no": "Nein",
+      "indifferent": "Egal",
       "voteLine": "Ja {{ja}} · Nein {{nein}}",
       "voteLineMine": "Ja {{ja}} · Nein {{nein}} · deine Stimme: {{mine}}",
       "voteOn": "Abstimmen: {{text}}",
