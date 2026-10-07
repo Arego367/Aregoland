@@ -192,3 +192,142 @@ export async function verifySpaceIndexWriteProof(
   });
   return okChain ? p : null;
 }
+
+// ── Creation proof (3005c) ───────────────────────────────────────────────────
+//
+// The write proof names the LAST writer, never the creator: a file W1 made and
+// W2 renamed reaches a fresh device with W2's proof and `createdByDeviceId: W1`.
+// So a record new on the receiver could name ANY member as its creator (wrong
+// uploader shown, the "delete own" rule pointing at the wrong person), and the
+// strict "signer = creator" check could not come back (2949ag: it hid such
+// files for good). Instead the CREATOR signs once, at create time, a small
+// proof over space, kind, record id, creator and `createdAt`; it rides in the
+// record (`createProof`) and every later edit carries it unchanged. The receiver
+// asks for it only when the write proof's signer is not the claimed creator.
+//
+// Same account key chain as the write proof, own domain prefix. The field is
+// part of the record, so the write proof covers it too (`canonicalValue` only
+// skips `writeProof`) — exactly as every device before 3005c already does with
+// unknown fields, which therefore keep verifying and forwarding such records.
+//
+// No storage key in the proof: every new version / restore rewrites the file's
+// `storageKey` (by any writer), so binding it would break the proof on the first
+// new version. The client-minted record id already pins it to one record.
+
+/** Field of the creation proof IN the record. */
+export const CREATE_PROOF_FIELD = "createProof";
+
+/** Record kinds whose creator signs a creation proof of their own. */
+export const SELF_CREATED_KINDS: readonly SpaceIndexKind[] = ["folder", "file", "download"];
+
+/**
+ * Records created before this instant may lack a creation proof: the live app
+ * runs main 7 days late, so up to then devices without 3005c create records
+ * (and the stock from before has none at all). Landing 07.10.2026 + 7 days of
+ * live lag. From then on a proof-less record whose write-proof signer is not
+ * its claimed creator is credited to the signer (see `settleIncomingCreator`
+ * in `space-cloud-index-sync.ts`), not hidden. The record's own `createdAt` is
+ * what is compared — a forger can backdate it, which is the price of keeping
+ * the existing stock visible (named, not by accident).
+ */
+export const CREATE_PROOF_CUTOFF_ISO = "2026-10-14T00:00:00Z";
+export const CREATE_PROOF_CUTOFF_MS = Date.parse(CREATE_PROOF_CUTOFF_ISO);
+
+export interface SpaceIndexCreateProof {
+  v: 1;
+  /** Kind and id of the CREATED record (a file version carries its file's). */
+  record_kind: SpaceIndexKind;
+  record_id: string;
+  /** `createdAt` of the created record at create time. */
+  created_at: string;
+  signer_identity_public_key_jwk: JsonWebKey;
+  signer_account_key_jwk: JsonWebKey;
+  signer_account_key_cert: string;
+  account_signature: string;
+}
+
+/** Canonical signing string — own prefix, fields as a JSON array (no delimiter games). */
+export function spaceIndexCreateCanonical(args: {
+  spaceId: string;
+  kind: SpaceIndexKind;
+  recordId: string;
+  createdBy: string;
+  createdAt: string;
+}): string {
+  return `space-cloud-create|v1|${JSON.stringify([args.spaceId, args.kind, args.recordId, args.createdBy, args.createdAt])}`;
+}
+
+/**
+ * The creator's proof for a record of a SELF_CREATED kind. `null` when this
+ * device is not the record's creator (nobody signs for somebody else) or cannot
+ * sign (no account key / no certificate, touch-free like the write proof).
+ */
+export async function createSpaceIndexCreateProof(args: {
+  kind: SpaceIndexKind;
+  record: SpaceIndexRecord;
+}): Promise<SpaceIndexCreateProof | null> {
+  if (!SELF_CREATED_KINDS.includes(args.kind)) return null;
+  const identity = loadIdentity();
+  const accountKeyJwk = getAccountPublicKeyJwk();
+  if (!identity?.deviceId || !identity.publicKeyJwk || !accountKeyJwk) return null;
+  const rec = args.record as SpaceIndexRecord & { createdByDeviceId?: unknown; createdAt?: unknown };
+  if (!rec?.spaceId || !rec.id) return null;
+  if (rec.createdByDeviceId !== identity.deviceId) return null;
+  if (typeof rec.createdAt !== "string" || !rec.createdAt) return null;
+  const cert = await ensureAccountKeyCert({ allowTouch: false });
+  if (!cert) return null;
+  const account_signature = await signWithAccountKey(spaceIndexCreateCanonical({
+    spaceId: rec.spaceId, kind: args.kind, recordId: rec.id, createdBy: identity.deviceId, createdAt: rec.createdAt,
+  }));
+  if (!account_signature) return null;
+  return {
+    v: 1,
+    record_kind: args.kind,
+    record_id: rec.id,
+    created_at: rec.createdAt,
+    signer_identity_public_key_jwk: identity.publicKeyJwk,
+    signer_account_key_jwk: accountKeyJwk,
+    signer_account_key_cert: cert,
+    account_signature,
+  };
+}
+
+/**
+ * Does the record's `createProof` show that its claimed creator really created
+ * it? For folder/file/download: a proof over exactly this record (kind, id,
+ * `createdAt`). For a file version: the proof of its FILE (an archived version
+ * keeps the file's creator, whoever uploaded the newer content — `space-cloud-api`
+ * copies the file's proof into it); its own `createdAt` is the content time and
+ * not compared. The chain is checked against the CLAIMED creator, so a proof
+ * copied from another record or person never fits.
+ */
+export async function verifySpaceIndexCreateProof(
+  record: SpaceIndexRecord | null | undefined,
+  expected: { spaceId: string; kind: SpaceIndexKind },
+): Promise<boolean> {
+  const rec = record as (SpaceIndexRecord & {
+    createProof?: SpaceIndexCreateProof; createdByDeviceId?: unknown; createdAt?: unknown; fileId?: unknown;
+  }) | null | undefined;
+  if (!rec || typeof rec !== "object" || rec.spaceId !== expected.spaceId) return false;
+  const p = rec.createProof;
+  if (!p || typeof p !== "object" || p.v !== 1) return false;
+  const createdBy = rec.createdByDeviceId;
+  if (typeof createdBy !== "string" || !createdBy) return false;
+  if (typeof p.record_id !== "string" || typeof p.created_at !== "string") return false;
+  if (expected.kind === "fileVersion") {
+    if (p.record_kind !== "file" || typeof rec.fileId !== "string" || p.record_id !== rec.fileId) return false;
+  } else {
+    if (!SELF_CREATED_KINDS.includes(expected.kind)) return false;
+    if (p.record_kind !== expected.kind || p.record_id !== rec.id || p.created_at !== rec.createdAt) return false;
+  }
+  return verifyStoredAccountKeyChain({
+    senderDeviceId: createdBy,
+    identityPublicKeyJwk: p.signer_identity_public_key_jwk,
+    accountKeyJwk: p.signer_account_key_jwk,
+    accountKeyCert: p.signer_account_key_cert,
+    payload: spaceIndexCreateCanonical({
+      spaceId: expected.spaceId, kind: p.record_kind, recordId: p.record_id, createdBy, createdAt: p.created_at,
+    }),
+    accountSignature: p.account_signature,
+  });
+}

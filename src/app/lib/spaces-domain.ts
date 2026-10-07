@@ -3545,13 +3545,19 @@ export const MODERATE_ACL_CHANNEL = "__moderate__";
 // the right on: for a custom role its `moderateBlocks`, for the admin role
 // `adminAllowed` (the founder-signed admin switch, `roleMatrixAdminAllows`).
 // Multi-role: any role that carries it is enough.
+// 3005d: putting a member into such a role is founder-only. A role that came
+// with a DELEGATE-signed grant (`roleGrant.issuer_id`) does not count here —
+// newly arriving ones are refused on receive already (`verifyRoleGrant`); this
+// also covers one stored before that rule, on the founder device that publishes
+// the `__moderate__` list. The founder re-assigns to restore it.
 export function memberCanModerateBlocks(
-  member: Pick<SpaceMember, "role" | "roles">,
+  member: Pick<SpaceMember, "role" | "roles" | "roleGrant">,
   customRoles: CustomRole[],
   adminAllowed: boolean,
 ): boolean {
   const roles = memberRoleList(member);
   if (roles.includes("founder")) return true;
+  if (member.roleGrant?.issuer_id) return false;
   if (adminAllowed && roles.includes("admin")) return true;
   // 863f: a custom role named like a built-in one never counts.
   return roles.some(r => r !== "admin" && r !== "founder" && r !== "guest"
@@ -3563,7 +3569,7 @@ export function memberCanModerateBlocks(
 // lets him through anyway). Like `computeCallModeratorAcl`: the role decides at
 // the member, his devices are listed.
 export function computeModerateAcl(
-  members: Pick<SpaceMember, "deviceId" | "role" | "roles" | "memberDevices">[],
+  members: Pick<SpaceMember, "deviceId" | "role" | "roles" | "memberDevices" | "roleGrant">[],
   customRoles: CustomRole[],
   adminAllowed: boolean,
 ): { channel_id: string; reader_ids: string[] } {

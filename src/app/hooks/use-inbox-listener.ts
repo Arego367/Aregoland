@@ -130,7 +130,7 @@ import { memberListMayCarryMyName } from "@/app/lib/shared-contact-profiles";
 import { askSpaceStanding } from "@/app/lib/space-truth";
 import { getAccountPublicKeyJwk } from "@/app/lib/account-key";
 // 925: Signatur der Rechte-Matrix — Empfangs-Gate für `customRoles`.
-import { resolveIncomingRoleMatrix, canonicalRoleMatrix } from "@/app/lib/space-role-matrix-signature";
+import { resolveIncomingRoleMatrix, canonicalRoleMatrix, founderOnlyRoleNames } from "@/app/lib/space-role-matrix-signature";
 import { resolveIncomingSpaceAlIdGrant } from "@/app/lib/space-al-id-grant";
 // 1151: Empfangs-Gate für die FSK-Stufe des Hauses (Nachweis vom Gründer).
 import { resolveIncomingSpaceFskGrant, canonicalFskLevels } from "@/app/lib/space-fsk-grant";
@@ -3011,9 +3011,6 @@ export function useInboxListener(args: InboxListenerArgs) {
             const delegations863 = await mergeRoleDelegations(
               msg.space_id, resolvedFounderId863, snap863?.roleDelegations, (msg as any).roleDelegations,
             );
-            const bestGrants863 = await computeBestGrants(
-              msg.space_id, resolvedFounderId863, snap863?.members, msg.members as any[], delegations863,
-            );
             // 1221: Die Geräte-Beweise der Mitglieder im selben Zug prüfen. Wie
             // die Rollen-Grants: der Roster-Merge schneidet jeden ungeprüften
             // Beweis ab, hier kommt der GEPRÜFTE zurück (neuester gültiger je
@@ -3051,6 +3048,17 @@ export function useInboxListener(args: InboxListenerArgs) {
               knownDelegations: delegations863,
               now: Date.now(),
             });
+            // 3005d: roles that carry a founder-only right — in the local matrix
+            // OR the one this sync brings (whichever is stricter). A delegate-
+            // signed role grant that puts a member into one is refused below.
+            const founderOnlyRoles3005 = [...new Set([
+              ...founderOnlyRoleNames({ founderId: resolvedFounderId863, customRoles: snap863?.customRoles, roleMatrix: snap863?.roleMatrix }),
+              ...founderOnlyRoleNames({ founderId: resolvedFounderId863, customRoles: matrix925.customRoles, roleMatrix: matrix925.roleMatrix }),
+            ])];
+            const bestGrants863 = await computeBestGrants(
+              msg.space_id, resolvedFounderId863, snap863?.members, msg.members as any[], delegations863,
+              undefined, founderOnlyRoles3005,
+            );
             // Kanonische Form des Schnappschuss-Stands — der Nebenläufigkeits-
             // Guard unten vergleicht damit, ob ein Fremd-Schreiber die Matrix
             // während der Krypto-Prüfung geändert hat.

@@ -78,8 +78,11 @@ export function isLocalNetworkHost(hostname: string): boolean {
     if (a === 192 && b === 168) return true;
     if (a === 172 && b >= 16 && b <= 31) return true;
     if (a === 169 && b === 254) return true;
-    // 100.64.0.0/10: carrier-grade NAT, also the Tailscale address range.
-    if (a === 100 && b >= 64 && b <= 127) return true;
+    // 3005g: 100.64.0.0/10 is NOT home network. It is Tailscale's range, but
+    // also the carrier-grade NAT of internet providers, and the app cannot
+    // tell the two apart — a password over plain http there could cross the
+    // provider's network in clear. Tailscale stays reachable by its `.ts.net`
+    // name (above) or over https.
     return false;
   }
   if (h.includes(':')) {

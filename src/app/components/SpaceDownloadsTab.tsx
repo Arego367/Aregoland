@@ -370,6 +370,7 @@ export default function SpaceDownloadsTab({
         publicListed: existing ? (existing.publicListed && !fFile) : false,
         createdByDeviceId: existing?.createdByDeviceId ?? actorDeviceId,
         createdAt: existing?.createdAt,
+        createProof: existing?.createProof,
       });
       try {
         const seal = await sealSpaceDownload(draft);

@@ -1543,6 +1543,8 @@ export async function commitSpaceFileVersion(
         mlsEpoch: prev.mlsEpoch,
         folderKeyId: prev.folderKeyId,
         createdByDeviceId: prev.createdByDeviceId,
+        // 3005c: the file's creation proof backs the creator this version names.
+        ...(prev.createProof ? { createProof: prev.createProof } : {}),
         // 2996p: when THIS content was uploaded, not when the file was first made.
         createdAt: prev.contentAt || prev.createdAt,
         archivedAt: new Date().toISOString(),
@@ -1597,6 +1599,7 @@ export async function restoreSpaceFileVersion(
         mlsEpoch: fileRecDirect.mlsEpoch,
         folderKeyId: fileRecDirect.folderKeyId,
         createdByDeviceId: fileRecDirect.createdByDeviceId,
+        ...(fileRecDirect.createProof ? { createProof: fileRecDirect.createProof } : {}),
         createdAt: fileRecDirect.contentAt || fileRecDirect.createdAt,
         archivedAt: new Date().toISOString(),
       }), 'add');

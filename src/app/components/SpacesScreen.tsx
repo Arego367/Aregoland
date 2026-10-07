@@ -336,12 +336,12 @@ import {
   // 863f: Rollen-Vollmacht (Weg b) — automatische Ausstellung/Erneuerung/Widerruf
   // durch den Gründer, Vollmacht-Pfad beim Vergeben durch Bevollmächtigte.
   createRoleDelegation, mergeRoleDelegations, delegationAllowsAt, planDelegationChanges,
-  entitledRoleManagers,
+  entitledRoleManagers, roleGrantCarriesFounderOnly,
   type RoleDelegation,
 } from "@/app/lib/space-role-signature";
 // 925: Signatur der Rechte-Matrix — jede Änderung an den eigenen Rollen (und
 // ihren Häkchen) wird unterschrieben, sonst nimmt sie kein anderes Gerät an.
-import { signSpaceRoleMatrix, roleMatrixIsCurrent, roleMatrixAdminAllows } from "@/app/lib/space-role-matrix-signature";
+import { signSpaceRoleMatrix, roleMatrixIsCurrent, roleMatrixAdminAllows, founderOnlyRoleNames } from "@/app/lib/space-role-matrix-signature";
 import { createSpaceAlIdGrant, spaceAlIdGrantIsCurrent, spaceAlIdForDisplay } from "@/app/lib/space-al-id-grant";
 import { loadSpaceAnchorFailures, subscribeSpaceAnchorFailures, type SpaceAnchorFailure } from "@/app/lib/space-anchor-failure";
 // 1525 Schritt C: Die Haus-Kennung bindet an ihren Gründer.
@@ -4960,6 +4960,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const roleAssignBlocked = (space: Space, member: SpaceMember, newRole: SpaceRole) =>
     newRole === "founder" || member.deviceId === space.founderId || memberHasRole(member, "founder");
 
+  // 3005d: a role that carries a founder-only right (`moderateBlocks`,
+  // `moderateWishes`, an admin switch) is assigned by the founder alone. A
+  // delegate's grant that would put a member into one — also by carrying it
+  // forward while adding/removing another role — is refused on every receiver
+  // (`verifyRoleGrant`), so it is neither offered nor written here.
+  const delegateRolesBlocked = (space: Space, nextRoles: readonly string[]) =>
+    !!identity && identity.deviceId !== space.founderId
+    && roleGrantCarriesFounderOnly(nextRoles, founderOnlyRoleNames(space));
+  // Roles a non-founder may offer (the member's current role stays listed).
+  const offerableRole = (space: Space, role: string, currentRole?: string) =>
+    role === currentRole || !delegateRolesBlocked(space, [role]);
+
   // 1004c: „Rolle zuweisen" heißt ERSETZEN — führt die Zuweisung aus, nachdem
   // `handleChangeRole` sie freigegeben (und bei Bedarf rückgefragt) hat. Die
   // Gründer-Sperre steht hier NOCH einmal: zwischen Rückfrage und Bestätigung
@@ -4970,6 +4982,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const member = selectedSpace.members.find(m => memberHasDevice(m, deviceId));
     if (!member) return;
     if (roleAssignBlocked(selectedSpace, member, newRole)) return;
+    if (delegateRolesBlocked(selectedSpace, [newRole])) return;
 
     // 197b: Anzeige-Label für die Rolle. Built-in-Rollen (ROLE_ORDER) bekommen
     // das übersetzte Label, Custom-Rollen führen ihren eigenen Namen (= newRole).
@@ -5053,6 +5066,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       return;
     }
 
+    // 3005d: not offered to a non-founder (picker, field, palette) — a drag
+    // that still names it does nothing.
+    if (delegateRolesBlocked(selectedSpace, [newRole])) return;
+
     // Der Grund von eben ist weg — die Absage geht mit ihm.
     setMemberActionError(null);
     setOrganigramError(null);
@@ -5086,6 +5103,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!selectedSpace || !identity) return;
     const member = selectedSpace.members.find(m => memberHasDevice(m, deviceId));
     if (!member || memberHasRole(member, roleId)) return;
+    if (delegateRolesBlocked(selectedSpace, memberRoleList(addMemberRole(member, roleId)))) return;
     // `updatedAt` = LWW-Anker des Roster-Merges (wie handleChangeRole).
     const updatedMembers = selectedSpace.members.map(m => m.deviceId === deviceId ? { ...addMemberRole(m, roleId), updatedAt: new Date().toISOString() } : m);
     // 863: Gründer-signierten Rollen-Nachweis anheften (falls ich der Gründer bin).
@@ -5110,6 +5128,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!selectedSpace || !identity) return;
     const member = selectedSpace.members.find(m => memberHasDevice(m, deviceId));
     if (!member || !memberHasRole(member, roleId)) return;
+    if (delegateRolesBlocked(selectedSpace, memberRoleList(removeMemberRole(member, roleId)))) return;
     // `updatedAt` = LWW-Anker des Roster-Merges (wie handleChangeRole).
     const updatedMembers = selectedSpace.members.map(m => m.deviceId === deviceId ? { ...removeMemberRole(m, roleId), updatedAt: new Date().toISOString() } : m);
     // 863: Gründer-signierten Rollen-Nachweis anheften (falls ich der Gründer bin).
@@ -10334,7 +10353,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           {(name[0] ?? "?").toUpperCase()}
                         </div>
                         <span className="text-sm flex-1 truncate">{name}</span>
-                        <Button
+                        {/* 3005d: not offered when the result needs the founder. */}
+                        {!delegateRolesBlocked(selectedSpace, memberRoleList(removeMemberRole(m, roleId))) && <Button
                           variant="danger"
                           size="sm"
                           className="text-xs shrink-0"
@@ -10343,7 +10363,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         >
                           <X size={13} aria-hidden="true" />
                           {t('spaces.removeFromRole')}
-                        </Button>
+                        </Button>}
                       </li>
                     );
                   })}
@@ -10366,7 +10386,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           {(name[0] ?? "?").toUpperCase()}
                         </div>
                         <span className="text-sm flex-1 truncate">{name}</span>
-                        <Button
+                        {!delegateRolesBlocked(selectedSpace, memberRoleList(addMemberRole(m, roleId))) && <Button
                           variant="secondary"
                           size="sm"
                           className="text-xs shrink-0"
@@ -10375,7 +10395,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         >
                           <UserPlus size={13} aria-hidden="true" />
                           {t('spaces.addToRole')}
-                        </Button>
+                        </Button>}
                       </li>
                     );
                   })}
@@ -10534,7 +10554,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         if (!member) return null;
         const name = orgChangeRoleMember.name;
         // Wie die Rollen-Palette: „founder" bleibt draußen (eigener Hand-Over), Rest auswählbar.
-        const roleNames: string[] = ["admin", "guest", ...((selectedSpace.customRoles ?? []).map(cr => cr.name))];
+        const roleNames: string[] = ["admin", "guest", ...((selectedSpace.customRoles ?? []).map(cr => cr.name))]
+          .filter(r => offerableRole(selectedSpace, r, member.role)); // 3005d
         return (
           <AdaptiveSheet open onClose={() => setOrgChangeRoleMember(null)} layer="stacked" size="md" className="space-y-4">
             <DialogTitle className="text-sm font-bold">{t('spaces.organigram.editMode.changeRoleTitle', { name })}</DialogTitle>
@@ -12965,12 +12986,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           value={member.role}
                           onChange={next => handleChangeRole(member.deviceId, next as SpaceRole)}
                           options={[
-                            ...ROLE_ORDER.filter(r => r !== "founder").map(r => ({
+                            ...ROLE_ORDER.filter(r => r !== "founder" && offerableRole(selectedSpace, r, member.role)).map(r => ({
                               value: r as string,
                               label: t(`spaces.role_${r}`),
                               icon: <span className={`w-3 h-3 rounded-full shrink-0 ${roleDotClass(roleBadgeTone(r, selectedSpace.customRoles))}`} aria-hidden="true" />,
                             })),
-                            ...allCustomRoles.map(cr => ({
+                            ...allCustomRoles.filter(cr => offerableRole(selectedSpace, cr.name, member.role)).map(cr => ({
                               value: cr.name,
                               label: cr.name,
                               icon: <span className={`w-3 h-3 rounded-full shrink-0 ${roleDotClass(roleBadgeTone(cr.name, selectedSpace.customRoles))}`} aria-hidden="true" />,
@@ -13781,7 +13802,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   "admin",
                   "guest",
                   ...((selectedSpace.customRoles ?? []).map(cr => cr.name)),
-                ];
+                ].filter(r => offerableRole(selectedSpace, r)); // 3005d
                 return (
                   <div className="mb-3 p-3 rounded-lg bg-icon-indigo-soft border border-icon-indigo/30 space-y-3">
                     <p className="text-[11px] text-icon-indigo leading-snug">{t('spaces.organigram.editMode.hint')}</p>

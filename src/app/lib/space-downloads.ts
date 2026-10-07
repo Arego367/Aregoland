@@ -686,7 +686,11 @@ export function saveSpaceDownload(
   mode: 'add' | 'update' = 'update',
 ): SpaceIndexDownloadRecord {
   assertWellFormed(entry);
-  const stamped: SpaceIndexDownloadRecord = { ...entry, updatedAt: nowIso() };
+  // 3005c: a copy of the stored entry (`setSpaceDownloadPublic`) brings
+  // its old write proof along — it no longer fits the new stamp and would block
+  // the fresh proof (and the creation proof) on the stored copy.
+  const { writeProof: _stale, ...rest } = entry;
+  const stamped: SpaceIndexDownloadRecord = { ...rest, updatedAt: nowIso() };
   saveAndBroadcastSpaceRecord('download', stamped, mode);
   return stamped;
 }
@@ -717,6 +721,8 @@ export function buildSpaceDownload(args: {
   seal?: SpaceDownloadSeal;
   createdByDeviceId: string;
   createdAt?: string;
+  /** 3005c: the creator's proof of the entry being replaced — carried unchanged. */
+  createProof?: SpaceIndexDownloadRecord['createProof'];
 }): SpaceIndexDownloadRecord {
   const id = args.entryId ?? mintDownloadId();
   return {
@@ -742,6 +748,7 @@ export function buildSpaceDownload(args: {
     ...(args.seal ? { seal: args.seal } : {}),
     createdByDeviceId: args.createdByDeviceId,
     createdAt: args.createdAt ?? nowIso(),
+    ...(args.createProof ? { createProof: args.createProof } : {}),
   };
 }
 

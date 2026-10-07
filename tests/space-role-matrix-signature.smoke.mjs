@@ -24,6 +24,9 @@
 //     Admin-Schalter des Gründers: ohne sie bleibt die kanonische Form die alte
 //     (Matrizen älterer Clients prüfen weiter), mit ihnen ist sie gedeckt; die
 //     Liste `__moderate__` (computeModerateAcl) folgt genau diesen Schaltern.
+//   • 3005d: putting a member INTO a role that carries a founder-only right is
+//     founder-only — a delegate's role grant that does so is refused on receive,
+//     and a stored delegate grant does not count for `__moderate__`.
 //
 // Läuft als:  npx tsx tests/space-role-matrix-signature.smoke.mjs
 
@@ -49,14 +52,16 @@ const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } = a
 const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
 const {
   createRoleDelegation, CAP_ASSIGN_ROLES, CAP_ASSIGN_ROOM_RIGHTS,
+  createRoleGrant, verifyRoleGrant, computeBestGrants, applyRosterRoles,
 } = await import("../src/app/lib/space-role-signature.ts");
 const {
   canonicalRoleMatrix, createRoleMatrixGrant, verifyRoleMatrixGrant,
   resolveRoleMatrixSigner, signSpaceRoleMatrix, roleMatrixIsCurrent,
   resolveIncomingRoleMatrix, MAX_ROLE_MATRIX_ENTRIES,
-  roleMatrixAdminFlags, roleMatrixAdminAllows,
+  roleMatrixAdminFlags, roleMatrixAdminAllows, founderOnlyRoleNames,
 } = await import("../src/app/lib/space-role-matrix-signature.ts");
-const { loadSpaces, memberCanModerateBlocks, computeModerateAcl, MODERATE_ACL_CHANNEL } = await import("../src/app/lib/spaces-domain.ts");
+const { loadSpaces, memberCanModerateBlocks, computeModerateAcl, MODERATE_ACL_CHANNEL, memberCanModerateCalls } = await import("../src/app/lib/spaces-domain.ts");
+const { mayModerateWishes } = await import("../src/app/lib/space-wishes.ts");
 
 let failed = 0;
 function ok(cond, msg) { if (cond) { console.log(`✓ ${msg}`); } else { failed++; console.error(`✗ ${msg}`); } }
@@ -617,6 +622,127 @@ console.log("\n── 3005: founder-only rights via the delegate ──");
   ok(!!resigned && !resigned.issuer_id && roleMatrixIsCurrent({ founderId: founder.deviceId, customRoles: EDIT_ROLES, roleMatrix: resigned })
     && roleMatrixAdminAllows({ founderId: founder.deviceId, roleMatrix: resigned }, "moderateBlocks"),
     "founder re-sign → own grant, current, admin switch kept");
+}
+
+// ── 3005d: assigning a role with a founder-only right is founder-only ────────
+console.log("\n── 3005d: role assignment into a founder-only role ──");
+{
+  const NOW = T0 + 30 * DAY;
+  await signAs(founder);
+  const del3 = await createRoleDelegation({
+    spaceId: SPACE, delegateDeviceId: delegate.deviceId, capabilities: [CAP_ASSIGN_ROLES], now: NOW - 2 * DAY,
+  });
+  const MOD = { ...role("role-m", "Ordner", ["postNews"]), permissions: { ...role("role-m", "Ordner").permissions, moderateBlocks: true } };
+  const WISH = { ...role("role-w", "Wunschpflege"), permissions: { ...role("role-w", "Wunschpflege").permissions, moderateWishes: true } };
+  const PLAIN = role("role-p", "Helfer", ["postNews"]);
+  const ROLES = [MOD, WISH, PLAIN];
+  const matrix = await createRoleMatrixGrant({
+    spaceId: SPACE, customRoles: ROLES, founderId: founder.deviceId, updatedAt: NOW - 3 * DAY, admin: ["moderateBlocks"],
+  });
+  const house = { founderId: founder.deviceId, customRoles: ROLES, roleMatrix: matrix };
+  const fo = founderOnlyRoleNames(house);
+  ok(fo.includes("Ordner") && fo.includes("Wunschpflege") && fo.includes("admin") && !fo.includes("Helfer"),
+    "founderOnlyRoleNames: moderateBlocks/moderateWishes roles + admin (switch on), not the plain role [core]");
+  ok(!founderOnlyRoleNames({ founderId: founder.deviceId, customRoles: [PLAIN, { ...MOD, name: "guest" }] }).length,
+    "no switch, built-in name → no founder-only role");
+
+  const vr = (g, extra = {}) => verifyRoleGrant(g, {
+    spaceId: SPACE, founderId: founder.deviceId, targetDeviceId: g?.target_device_id,
+    knownDelegations: [del3], now: NOW, founderOnlyRoles: fo, ...extra,
+  });
+  const local = [
+    { deviceId: founder.deviceId, role: "founder", roles: ["founder"] },
+    { deviceId: delegate.deviceId, role: "Helfer", roles: ["Helfer"] },
+  ];
+  const localById = new Map(local.map((m) => [m.deviceId, m]));
+
+  // (a) Attack: the delegate assigns HIMSELF the moderateBlocks role.
+  await signAs(delegate);
+  const selfMod = await createRoleGrant({
+    spaceId: SPACE, targetDeviceId: delegate.deviceId, roles: ["Ordner"], now: NOW - DAY, delegation: del3,
+  });
+  ok(!!selfMod?.issuer_id, "delegate signs a grant for himself (issuer_id set)");
+  ok(!(await vr(selfMod)), "delegate assigns himself a moderateBlocks role → refused [core]");
+  {
+    const best = await computeBestGrants(SPACE, founder.deviceId, local,
+      [{ deviceId: delegate.deviceId, roleGrant: selfMod }], [del3], NOW, fo);
+    ok(!best.has(delegate.deviceId), "computeBestGrants drops it [core]");
+    const authed = applyRosterRoles(
+      [local[0], { deviceId: delegate.deviceId, role: "Ordner", roles: ["Ordner"], roleGrant: selfMod }],
+      { founderId: founder.deviceId, bestGrants: best, localById },
+    );
+    const me = authed.find((m) => m.deviceId === delegate.deviceId);
+    ok(me.role === "Helfer" && !me.roleGrant, "receiver keeps the delegate's previous role [core]");
+    ok(!computeModerateAcl(authed, ROLES, true).reader_ids.includes(delegate.deviceId),
+      "delegate not on the __moderate__ list [core]");
+  }
+  // Also when he hides it among other roles, for moderateWishes and for admin.
+  const mixed = await createRoleGrant({
+    spaceId: SPACE, targetDeviceId: delegate.deviceId, roles: ["Helfer", "Wunschpflege"], now: NOW - DAY, delegation: del3,
+  });
+  ok(!(await vr(mixed)), "delegate assigns a moderateWishes role (next to a plain one) → refused [core]");
+  const asAdmin = await createRoleGrant({
+    spaceId: SPACE, targetDeviceId: delegate.deviceId, roles: ["admin"], now: NOW - DAY, delegation: del3,
+  });
+  ok(!(await vr(asAdmin)), "delegate assigns admin while the founder's admin switch is on → refused");
+  ok(await vr(asAdmin, { founderOnlyRoles: founderOnlyRoleNames({ founderId: founder.deviceId, customRoles: ROLES }) }),
+    "admin switch off → delegate may assign admin as before");
+
+  // (b) Legit: the delegate assigns a plain role — still accepted.
+  const plain = await createRoleGrant({
+    spaceId: SPACE, targetDeviceId: attacker.deviceId, roles: ["Helfer"], now: NOW - DAY, delegation: del3,
+  });
+  ok(await vr(plain), "delegate assigns a plain role → still accepted [core]");
+  // Stored (grandfathered) delegate grants keep verifying (no member loses his role).
+  ok(await vr(selfMod, { grandfathered: true }), "a stored delegate grant keeps verifying (Bestand)");
+  // Old callers without the list behave as before.
+  ok(await vr(selfMod, { founderOnlyRoles: undefined }), "without founderOnlyRoles the check is off (old callers)");
+
+  // (c) The founder assigns the moderateBlocks role → accepted, on the list.
+  await signAs(founder);
+  const byFounder = await createRoleGrant({
+    spaceId: SPACE, targetDeviceId: delegate.deviceId, roles: ["Ordner"], now: NOW - DAY,
+  });
+  ok(!byFounder.issuer_id && await vr(byFounder), "founder assigns the moderateBlocks role → accepted [core]");
+  {
+    const best = await computeBestGrants(SPACE, founder.deviceId, local,
+      [{ deviceId: delegate.deviceId, roleGrant: byFounder }], [del3], NOW, fo);
+    const authed = applyRosterRoles(
+      [local[0], { deviceId: delegate.deviceId, role: "Ordner", roles: ["Ordner"], roleGrant: byFounder }],
+      { founderId: founder.deviceId, bestGrants: best, localById },
+    );
+    ok(authed.find((m) => m.deviceId === delegate.deviceId)?.role === "Ordner"
+      && computeModerateAcl(authed, ROLES, true).reader_ids.includes(delegate.deviceId),
+      "founder-assigned moderator lands on the __moderate__ list [core]");
+  }
+  // (d) Defence in depth: a role from a STORED delegate grant does not count.
+  const stored = [
+    local[0],
+    { deviceId: delegate.deviceId, role: "Ordner", roles: ["Ordner"], roleGrant: selfMod },
+    { deviceId: attacker.deviceId, role: "admin", roles: ["admin"], roleGrant: asAdmin },
+  ];
+  const acl = computeModerateAcl(stored, ROLES, true).reader_ids;
+  ok(!acl.includes(delegate.deviceId) && !acl.includes(attacker.deviceId),
+    "stored delegate-signed moderator role (custom or admin) not counted for __moderate__ [core]");
+  ok(memberCanModerateBlocks({ role: "Ordner", roles: ["Ordner"] }, ROLES, false),
+    "a grant-less (founder's own / legacy) moderator role still counts");
+  // The admin path stays when the FOUNDER assigned admin.
+  const founderAdmin = await (async () => { await signAs(founder); return createRoleGrant({
+    spaceId: SPACE, targetDeviceId: attacker.deviceId, roles: ["admin"], now: NOW - DAY,
+  }); })();
+  ok(memberCanModerateBlocks({ role: "admin", roles: ["admin"], roleGrant: founderAdmin }, ROLES, true),
+    "founder-assigned admin with the admin switch on still moderates [core]");
+  // Wünsche: a stored delegate grant of a moderateWishes role does not count.
+  const wishGrant = { ...selfMod, roles: ["Wunschpflege"] };
+  const wishSpace = (m) => ({ id: SPACE, founderId: founder.deviceId, customRoles: ROLES, members: [local[0], m] });
+  ok(!mayModerateWishes(wishSpace({ deviceId: delegate.deviceId, role: "Wunschpflege", roles: ["Wunschpflege"], roleGrant: wishGrant }), delegate.deviceId),
+    "stored delegate-signed moderateWishes role → no wishes moderation [core]");
+  ok(mayModerateWishes(wishSpace({ deviceId: delegate.deviceId, role: "Wunschpflege", roles: ["Wunschpflege"], roleGrant: { ...byFounder, roles: ["Wunschpflege"] } }), delegate.deviceId),
+    "founder-assigned moderateWishes role → wishes moderation [core]");
+  // Non-founder-only rights of a delegate-assigned role stay (e.g. moderateCalls).
+  const CALLS = role("role-c", "Callwart", ["moderateCalls"]);
+  ok(memberCanModerateCalls({ role: "Callwart", roles: ["Callwart"], roleGrant: { ...plain, roles: ["Callwart"] } }, [...ROLES, CALLS]),
+    "delegate-assigned role keeps its non-founder-only right (moderateCalls) [core]");
 }
 
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);

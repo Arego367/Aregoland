@@ -599,6 +599,18 @@ export async function createRoleGrant(args: {
 }
 
 /**
+ * 3005d: do these grant roles include a role that carries a founder-only right?
+ * Such an assignment needs the founder's signature ({@link verifyRoleGrant}).
+ */
+export function roleGrantCarriesFounderOnly(
+  roles: readonly unknown[] | undefined,
+  founderOnlyRoles: readonly string[] | undefined,
+): boolean {
+  if (!Array.isArray(roles) || !founderOnlyRoles?.length) return false;
+  return roles.some((r) => typeof r === "string" && founderOnlyRoles.includes(r));
+}
+
+/**
  * Empfänger-Prüfung eines Rollen-Grants gegen den ERWARTETEN (lokal-vertrauten)
  * Gründer und das erwartete Ziel-Gerät. Prüft Form + die volle Konto-Schlüssel-
  * Kette (Geräte-ID hasht zum Schlüssel, Schlüssel beglaubigt Konto-Schlüssel,
@@ -645,6 +657,14 @@ export async function verifyRoleGrant(
      * die lokal bekannte Rolle).
      */
     grandfathered?: boolean;
+    /**
+     * 3005d: roles that carry a founder-only right in this house
+     * (`founderOnlyRoleNames`, space-role-matrix-signature.ts). Only the
+     * FOUNDER may put a member into one: a NEW delegate-signed grant that
+     * carries one is refused (the receiver keeps the member's previous role).
+     * Founder-signed grants and stored ones (`grandfathered`) are untouched.
+     */
+    founderOnlyRoles?: readonly string[];
   },
 ): Promise<boolean> {
   if (!grant || grant.v !== 1) return false;
@@ -683,6 +703,10 @@ export async function verifyRoleGrant(
     //     JETZT noch wirksam sein — sonst wären Widerruf und Ablauf per
     //     Rückdatierung von `granted_at` aushebelbar (siehe `grandfathered`).
     if (!expected.grandfathered && !delegationAllowsAt(pool, issuerId, now)) return false;
+    // (e) 3005d: a delegate cannot put anyone (himself included) into a role
+    //     that carries a founder-only right — otherwise he lands on the
+    //     founder-published `__moderate__` list or moderates the Wünsche.
+    if (!expected.grandfathered && roleGrantCarriesFounderOnly(grant.roles, expected.founderOnlyRoles)) return false;
   }
 
   // (a) Krypto-Kette gegen den tatsächlichen Unterzeichner.
@@ -1085,6 +1109,8 @@ export async function computeBestGrants(
   incomingMembers: { deviceId: string; roleGrant?: RoleGrant }[] | undefined,
   knownDelegations?: readonly RoleDelegation[],
   now?: number,
+  /** 3005d: roles only the founder may assign (see {@link verifyRoleGrant}). */
+  founderOnlyRoles?: readonly string[],
 ): Promise<Map<string, RoleGrant>> {
   const best = new Map<string, RoleGrant>();
   const at = typeof now === "number" ? now : Date.now();
@@ -1094,7 +1120,7 @@ export async function computeBestGrants(
     // Nur prüfen, was überhaupt gewinnen kann (spart Krypto bei Wiederholungen).
     if (cur && !(typeof grant.granted_at === "number" && grant.granted_at > cur.granted_at)) return;
     if (!(await verifyRoleGrant(grant, {
-      spaceId, founderId, targetDeviceId: deviceId, knownDelegations, now: at, grandfathered,
+      spaceId, founderId, targetDeviceId: deviceId, knownDelegations, now: at, grandfathered, founderOnlyRoles,
     }))) return;
     best.set(deviceId, grant);
   };

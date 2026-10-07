@@ -1,0 +1,12 @@
+diff --git a/src/app/lib/space-call-manager.ts b/src/app/lib/space-call-manager.ts
+--- a/src/app/lib/space-call-manager.ts
++++ b/src/app/lib/space-call-manager.ts
+@@ -412,7 +412,7 @@
+       const peerKey = this.e2ee ? await this.e2ee.loadPeerKey(fromId).catch(() => null) : null;
+       if (!peerKey) return 'buffer';
+       try { return { text: await unsealCallSignal(peerKey, sealed as SealedCallSignal) }; }
+-      catch { return 'buffer'; } // 3005j: Key veraltet — der neue ist unterwegs
++      catch { return null; }
+     }
+     // Abwärtskompatibel / degradiert (E2EE aus): unversiegelter Klartext.
+     if (typeof plain === 'string') return { text: plain };

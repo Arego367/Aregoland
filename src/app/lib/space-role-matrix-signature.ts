@@ -224,6 +224,34 @@ export function roleMatrixAddsFounderOnly(
   return false;
 }
 
+/**
+ * 3005d: the roles that carry a founder-only right in this house — every custom
+ * role with one of {@link ROLE_MATRIX_FOUNDER_ONLY_FLAGS} (a role named like a
+ * built-in one never counts, 863f) and `admin` when the CURRENT founder switched
+ * an admin right on ({@link roleMatrixAdminAllows}). Putting a member INTO one of
+ * them is founder-only: a delegate-signed role grant that carries one is refused
+ * on receive (`verifyRoleGrant`, `founderOnlyRoles`), and the role is not offered
+ * to a non-founder in the members management.
+ */
+export function founderOnlyRoleNames(
+  space: { founderId?: string; customRoles?: unknown; roleMatrix?: RoleMatrixGrant } | null | undefined,
+): string[] {
+  const out = new Set<string>();
+  const roles = space?.customRoles;
+  if (Array.isArray(roles)) {
+    for (const raw of roles.slice(0, MAX_ROLE_MATRIX_ENTRIES)) {
+      if (!raw || typeof raw !== "object") continue;
+      const cr = raw as MatrixRoleLike;
+      if (typeof cr.name !== "string" || !cr.name) continue;
+      if (cr.name === "founder" || cr.name === "admin" || cr.name === "guest") continue;
+      const perms = (cr.permissions ?? {}) as Record<string, unknown>;
+      if (ROLE_MATRIX_FOUNDER_ONLY_FLAGS.some((f) => perms[f] === true)) out.add(cr.name);
+    }
+  }
+  if (space && ROLE_MATRIX_ADMIN_FLAGS.some((f) => roleMatrixAdminAllows(space, f))) out.add("admin");
+  return [...out].sort();
+}
+
 /** Die Form, in der eine Rolle in der Matrix steht (nur was signiert wird). */
 type MatrixRoleLike = {
   id?: unknown;

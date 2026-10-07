@@ -412,6 +412,9 @@ export function mayModerateWishes(space: Space, deviceId: string): boolean {
   if (space.founderId && m.deviceId === space.founderId) return true;
   const roles = memberRoleList(m);
   if (roles.includes("founder")) return true;
+  // 3005d: a role from a DELEGATE-signed grant does not carry this founder-only
+  // right (see `memberCanModerateBlocks`).
+  if (m.roleGrant?.issuer_id) return false;
   return roles.some((r) => r !== "admin" && r !== "founder" && r !== "guest"
     && (space.customRoles ?? []).find((cr) => cr.name === r)?.permissions.moderateWishes === true);
 }

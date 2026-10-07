@@ -80,7 +80,12 @@ import {
 import {
   createSpaceIndexWriteProof,
   verifySpaceIndexWriteProof,
+  createSpaceIndexCreateProof,
+  verifySpaceIndexCreateProof,
+  CREATE_PROOF_CUTOFF_MS,
+  SELF_CREATED_KINDS,
   type SpaceIndexWriteProof,
+  type SpaceIndexCreateProof,
 } from "@/app/lib/space-cloud-index-write-signature";
 import type { SpaceDownloadSeal } from "@/app/lib/space-download-signature";
 import { writeLocal, readLocalList, type LocalKey, localKey } from "@/app/lib/local-store";
@@ -102,6 +107,13 @@ interface SpaceIndexBase {
    * gültig, wandert aber nicht mehr zu einem aktualisierten Gerät.
    */
   writeProof?: SpaceIndexWriteProof;
+  /**
+   * 3005c: the CREATOR's proof that he made this record (folder/file/download;
+   * a file version carries its file's). Set once by the creator, carried
+   * unchanged by every edit — the receiver needs it when the write proof's
+   * signer is not the claimed creator (`settleIncomingCreator`).
+   */
+  createProof?: SpaceIndexCreateProof;
 }
 
 /** Ordner der Haus-Wolke (Server: space_cloud_folders). */
@@ -616,11 +628,14 @@ function announceUnsigned(spaceId: string, op: 'write' | 'delete'): void {
  */
 async function proveAndBroadcast(
   kind: SpaceIndexKind,
-  stamped: SpaceIndexRecord,
+  stampedIn: SpaceIndexRecord,
   mode: 'add' | 'update',
 ): Promise<void> {
+  let stamped = stampedIn;
   let proof: SpaceIndexWriteProof | null = null;
   try {
+    // 3005c: the creation proof goes in FIRST — the write proof covers it.
+    stamped = await withOwnCreateProof(kind, stamped);
     proof = await createSpaceIndexWriteProof({ kind, record: stamped });
     if (proof) attachWriteProof(kind, stamped, proof);
   } catch { /* kein Nachweis */ }
@@ -656,6 +671,25 @@ function attachWriteProof(
   if (all[idx].writeProof) return;   // 1051e: einen vorhandenen nie ersetzen
   all[idx] = { ...all[idx], writeProof: proof };
   safeWrite(meta.key, all);
+}
+
+/**
+ * 3005c: a record I created that carries no creation proof yet gets one — on
+ * the stored copy (same `updatedAt`, no write proof yet, so nothing it would
+ * break) and on the returned copy that is about to be signed and sent.
+ * Unchanged when I am not the creator, it has one already, or signing fails.
+ */
+async function withOwnCreateProof(kind: SpaceIndexKind, record: SpaceIndexRecord): Promise<SpaceIndexRecord> {
+  if (record.createProof || !SELF_CREATED_KINDS.includes(kind)) return record;
+  const createProof = await createSpaceIndexCreateProof({ kind, record });
+  if (!createProof) return record;
+  const meta = STORE[kind];
+  const all = safeRead<SpaceIndexRecord>(meta.key);
+  const idx = all.findIndex((r) => r.id === record.id && r.spaceId === record.spaceId);
+  if (idx < 0 || all[idx].updatedAt !== record.updatedAt || all[idx].writeProof || all[idx].createProof) return record;
+  all[idx] = { ...all[idx], createProof };
+  safeWrite(meta.key, all);
+  return { ...record, createProof };
 }
 
 // ── Alt-Bestand nachzeichnen (1051e) ─────────────────────────────────────────
@@ -758,12 +792,15 @@ async function runBackfill(spaceId: string, me: string): Promise<number> {
     for (const rec of todo) {
       if (done >= BACKFILL_MAX_PER_RUN) return done;
       if (done > 0 && done % BACKFILL_CHUNK === 0) await yieldToUi();
-      const proof = await createSpaceIndexWriteProof({ kind, record: rec });
+      // 3005c: still unsigned, so the creation proof can go in before the
+      // write proof covers it.
+      const signed = await withOwnCreateProof(kind, rec);
+      const proof = await createSpaceIndexWriteProof({ kind, record: signed });
       // Kein Nachweis heißt: kein Konto-Schlüssel oder keine Beglaubigung. Das
       // gilt dann für ALLE — abbrechen statt hundertmal dasselbe zu versuchen;
       // der nächste Durchlauf holt es nach.
       if (!proof) return done;
-      attachWriteProof(kind, rec, proof);
+      attachWriteProof(kind, signed, proof);
       done++;
     }
   }
@@ -1109,6 +1146,51 @@ async function decideWrite(entry: DeferredWrite, now: number): Promise<'allow' |
   });
 }
 
+/** Record kinds that name a creator (`createdByDeviceId`). */
+const CREATOR_KINDS: readonly SpaceIndexKind[] = ['folder', 'file', 'fileVersion', 'download'];
+
+/**
+ * 3005c — who really created an incoming record. The write proof only says who
+ * wrote it LAST; the creator it names is the writer's own claim. The claim
+ * stands when
+ *  - the signer IS the claimed creator, or
+ *  - a copy here (or, for a version, its file here) already names the same
+ *    creator — then it is settled, and the creator rule in
+ *    `mayDeviceWriteIndexRecord` guards changes to it, or
+ *  - the creator's own creation proof in the record holds, or
+ *  - the record was created before {@link CREATE_PROOF_CUTOFF_MS} (stock and
+ *    devices that run the 7-days-late live app create without a proof).
+ * Otherwise the record is CREDITED TO THE SIGNER instead of refused: refusing
+ * hid such a file on every fresh device for good (2949ag), while the signer is
+ * the one person the record provably comes from. The rewritten copy loses both
+ * proofs (they no longer fit); this device then does not forward it, the other
+ * members still hold and forward the original.
+ */
+async function settleIncomingCreator(
+  kind: SpaceIndexKind,
+  record: SpaceIndexRecord,
+  spaceId: string,
+  signer: string,
+): Promise<SpaceIndexRecord> {
+  if (!CREATOR_KINDS.includes(kind)) return record;
+  const claimed = (record as { createdByDeviceId?: unknown }).createdByDeviceId;
+  if (typeof claimed !== 'string' || !claimed || claimed === signer) return record;
+  const creatorOf = (r: SpaceIndexRecord | undefined) =>
+    r && r.spaceId === spaceId ? (r as { createdByDeviceId?: unknown }).createdByDeviceId : undefined;
+  if (creatorOf(readSpaceRecord(kind, record.id)) === claimed) return record;
+  if (kind === 'fileVersion') {
+    const fileId = (record as SpaceIndexFileVersionRecord).fileId;
+    if (typeof fileId === 'string' && creatorOf(readSpaceRecord('file', fileId)) === claimed) return record;
+  }
+  if (await verifySpaceIndexCreateProof(record, { spaceId, kind })) return record;
+  const createdAt = Date.parse(String((record as { createdAt?: unknown }).createdAt ?? ''));
+  if (Number.isFinite(createdAt) && createdAt < CREATE_PROOF_CUTOFF_MS) return record;
+  const bare = { ...record, createdByDeviceId: signer } as SpaceIndexRecord & { createdByDeviceId: string };
+  delete bare.writeProof;
+  delete bare.createProof;
+  return bare;
+}
+
 /**
  * Das Empfangs-Gate für EINEN Datensatz. True, wenn die lokale Ablage sich
  * geändert hat. Ohne gültigen Nachweis passiert nichts; steht der Bereich noch
@@ -1122,13 +1204,14 @@ async function applyIncomingRecord(
 ): Promise<boolean> {
   const proof = await verifySpaceIndexWriteProof(record, { spaceId, kind, now });
   if (!proof) return false;
+  const settled = await settleIncomingCreator(kind, record, spaceId, proof.signer_id);
   const entry: DeferredWrite = {
-    spaceId, kind, record, signerId: proof.signer_id, at: ts(record.updatedAt), since: now,
+    spaceId, kind, record: settled, signerId: proof.signer_id, at: ts(record.updatedAt), since: now,
   };
   const verdict = await decideWrite(entry, now);
   if (verdict === 'unresolved') { deferWrite(entry); return false; }
   if (verdict !== 'allow') return false;
-  return internalSaveSpaceRecord(kind, record);
+  return internalSaveSpaceRecord(kind, entry.record);
 }
 
 /**

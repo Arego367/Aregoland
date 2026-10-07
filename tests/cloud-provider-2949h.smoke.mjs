@@ -67,7 +67,11 @@ await test("providerUrlProblem: schemes and cleartext passwords", () => {
   assert.equal(url.providerUrlProblem("nextcloud", "http://nas.local"), null);
   assert.equal(url.providerUrlProblem("nextcloud", "http://raspberrypi"), null);
   // 2949aa: CGNAT/Tailscale and private-only names count as home network.
-  assert.equal(url.providerUrlProblem("webdav", "http://100.101.102.103/dav"), null);
+  // 3005g: carrier-grade NAT / Tailscale IPs are not home network any more.
+  assert.equal(url.providerUrlProblem("webdav", "http://100.101.102.103/dav"), url.URL_INSECURE_HTTP);
+  assert.equal(url.providerUrlProblem("webdav", "http://100.64.0.1/dav"), url.URL_INSECURE_HTTP);
+  assert.equal(url.isLocalNetworkHost("100.101.102.103"), false);
+  assert.equal(url.providerUrlProblem("webdav", "https://100.101.102.103/dav"), null);
   assert.equal(url.providerUrlProblem("webdav", "http://100.128.0.1/dav"), url.URL_INSECURE_HTTP);
   assert.equal(url.providerUrlProblem("webdav", "http://nas.tail1234.ts.net/dav"), null);
   assert.equal(url.providerUrlProblem("nextcloud", "http://nas.home"), null);

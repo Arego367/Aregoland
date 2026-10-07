@@ -703,7 +703,9 @@ export function mayDeviceWriteIndexRecord(args: {
     // creator — a file W1 made and W2 renamed reaches a new member or device
     // with W2's proof and W1 as creator; refusing it would hide the file there
     // for good (2949ag). The creator and trash rules below hold for records
-    // already here.
+    // already here. The creator a NEW record names was settled before this
+    // (sync) gate, in the async proof step: W1's creation proof, or credited
+    // to the signer (3005c, `settleIncomingCreator` in space-cloud-index-sync).
     return 'allow';
   }
   const currentArea = resolveRoomForIndexRecord(args.spaceId, args.kind, args.record.id);

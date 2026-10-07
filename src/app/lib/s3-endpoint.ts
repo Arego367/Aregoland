@@ -5,7 +5,7 @@
  *
  * 1) `http://` nur für den eigenen Rechner und das Heimnetz — dieselbe Regel
  *    wie bei WebDAV (`isLocalNetworkHost` in cloud-provider-url.ts, auch
- *    Tailscale 100.64/10 und `*.ts.net`; 2996m). Sonst liefen
+ *    `*.ts.net`; 2996m — 100.64/10 seit 3005g nicht mehr). Sonst liefen
  *    Zugriffsschlüssel und Daten im Klartext durchs Internet.
  *
  * 2) Ein Pfad in der Adresse (`https://host/minio`) darf nie still verschwinden.

@@ -89,6 +89,13 @@ const DEFAULT_SFU_THRESHOLD = 6;
 /** Timeout fuer eine SFU-Token-Anfrage an den eigenen Knoten. */
 const SFU_TOKEN_TIMEOUT_MS = 10_000;
 
+/**
+ * 3005j: how long a sealed SDP/ICE waits for the key that opens it. A rejoin's
+ * offer and the rotated key land in the same second; a minute is far past any
+ * real delay, and a signal no key opens is dropped at the next flush after it.
+ */
+export const SEALED_SIGNAL_MAX_AGE_MS = 60_000;
+
 export interface SpaceCallParticipant {
   deviceId: string;
   stream: MediaStream | null;
@@ -275,7 +282,10 @@ export class SpaceCallManager {
   // weil der Sender-Key des Absenders noch nicht eingetrudelt ist. Sobald ein
   // Key-Wechsel kommt (subscribeKeyChanges → flushPendingSealedSignals), erneut
   // versucht. Begrenzt, damit ein dauerhaft fehlender Key nicht unbegrenzt wächst.
-  private pendingSealedSignals: any[] = [];
+  // 3005j: also when the key we hold does not open it — see `resolveIncoming`.
+  // Each entry carries its arrival time; a flush drops what is older than
+  // `SEALED_SIGNAL_MAX_AGE_MS`, so a signal no key will ever open dies there.
+  private pendingSealedSignals: { msg: any; at: number }[] = [];
 
   // ICE candidates that arrive before the peer entry exists (the offer is
   // still being unsealed / the PC built — offer and candidates are sealed and
@@ -391,6 +401,10 @@ export class SpaceCallManager {
    *   - { text }      → Klartext liegt vor (entsiegelt oder Alt-Client-Klartext).
    *   - 'buffer'      → versiegelt, aber Sender-Key des Absenders fehlt noch →
    *                     der Aufrufer puffert und versucht es beim Key-Wechsel erneut.
+   *                     3005j: ebenso, wenn der vorhandene Key es NICHT öffnet —
+   *                     beim Wieder-Beitritt überholt das Angebot den rotierten
+   *                     (bzw. pro Beitritt frischen) Key des Absenders; verworfen
+   *                     kam die Verbindung nie zustande.
    *   - null          → nichts Brauchbares (verwerfen).
    */
   private async resolveIncoming(fromId: string, sealed: unknown, plain: unknown): Promise<{ text: string } | 'buffer' | null> {
@@ -398,7 +412,7 @@ export class SpaceCallManager {
       const peerKey = this.e2ee ? await this.e2ee.loadPeerKey(fromId).catch(() => null) : null;
       if (!peerKey) return 'buffer';
       try { return { text: await unsealCallSignal(peerKey, sealed as SealedCallSignal) }; }
-      catch { return null; } // mit dem Key nicht entsiegelbar → verwerfen
+      catch { return 'buffer'; } // 3005j: Key veraltet — der neue ist unterwegs
     }
     // Abwärtskompatibel / degradiert (E2EE aus): unversiegelter Klartext.
     if (typeof plain === 'string') return { text: plain };
@@ -408,7 +422,7 @@ export class SpaceCallManager {
   /** 448bs: einen versiegelten SDP/ICE-Block puffern, bis der Sender-Key da ist. */
   private bufferSealedSignal(msg: any): void {
     if (this.pendingSealedSignals.length >= 200) this.pendingSealedSignals.shift();
-    this.pendingSealedSignals.push(msg);
+    this.pendingSealedSignals.push({ msg, at: Date.now() });
   }
 
   /** 448bs: gepufferte versiegelte SDP/ICE erneut zustellen (nach Key-Wechsel). */
@@ -416,7 +430,9 @@ export class SpaceCallManager {
     if (!this.pendingSealedSignals.length) return;
     const pending = this.pendingSealedSignals;
     this.pendingSealedSignals = [];
-    for (const msg of pending) {
+    const cutoff = Date.now() - SEALED_SIGNAL_MAX_AGE_MS;
+    for (const { msg, at } of pending) {
+      if (at < cutoff) continue;
       if (msg.type === 'space_call_sdp') this.queueSdp(msg);
       else if (msg.type === 'space_call_ice') void this.handleIce(msg);
     }

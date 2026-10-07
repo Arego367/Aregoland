@@ -12,6 +12,10 @@
 //   4. Room cloud gate: a non-member is refused, an unknown folder is refused,
 //      rights of a removed member do not count.
 //   5. Relay upload keys: only the house's own key spaces, no `..`.
+//   6. 3005c creation proof: a NEW record whose write-proof signer is not its
+//      claimed creator keeps that creator only with the creator's own creation
+//      proof (or a createdAt before the cut-off); otherwise it is credited to
+//      the signer — never hidden (2949ag).
 //
 // Run:  npx tsx tests/space-cloud-receive-gates.smoke.mjs
 
@@ -269,6 +273,159 @@ console.log('\n── 2949r: stamps, room cloud folder merge ──');
   const b = { ...base, cloudFolderId: 'fb', cloudFolderSetAt: '2026-04-01T00:00:00.000Z' };
   ok(mergeSpaceRooms([a], [b])[0].cloudFolderId === mergeSpaceRooms([b], [a])[0].cloudFolderId, 'equal stamps converge on one value');
   ok(mergeSpaceRooms([base], [{ ...base, cloudFolderId: 'legacy' }])[0].cloudFolderId === 'legacy', 'without stamps the old rule holds');
+}
+
+console.log('\n── 3005c: creation proof on the receive path ──');
+{
+  const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } = await import('../src/app/auth/crypto.ts');
+  const { createSpaceIndexWriteProof, createSpaceIndexCreateProof, CREATE_PROOF_CUTOFF_MS } =
+    await import('../src/app/lib/space-cloud-index-write-signature.ts');
+  const { applyIncomingSpaceCloudIndex, readSpaceRecord } = await import('../src/app/lib/space-cloud-index-sync.ts');
+  const CS = 'space-create';
+  const device = async (name) => {
+    const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+    return { name, deviceId: await deriveDeviceIdFromJwk(publicKeyJwk), publicKeyJwk, privateKeyJwk,
+      account: await exportKeyPairAsJWK(await generateIdentityKeyPair()) };
+  };
+  const w1 = await device('W1');
+  const w2 = await device('W2');
+  const spaces = JSON.parse(store.get('aregoland_spaces'));
+  spaces.push({
+    id: CS, name: 'Create', founderId: FOUNDER, createdAt: '2026-01-01T00:00:00.000Z',
+    members: [member(FOUNDER, 'founder'), member(ME, 'member'), member(w1.deviceId, 'trainer'), member(w2.deviceId, 'trainer')],
+    channels: [], rooms: [],
+  });
+  store.set('aregoland_spaces', JSON.stringify(spaces));
+  // Sign as another device: swap identity + account key in the one store, put mine back after.
+  const KEYS = ['aregoland_identity', 'aregoland_account_key', 'aregoland_account_key_cert'];
+  async function as(dev, fn) {
+    const saved = KEYS.map((k) => store.get(k));
+    store.set('aregoland_identity', JSON.stringify({
+      deviceId: dev.deviceId, publicKeyJwk: dev.publicKeyJwk, privateKeyJwk: dev.privateKeyJwk,
+      keyType: 'jwk', displayName: dev.name, createdAt: '2026-01-01T00:00:00.000Z',
+    }));
+    store.set('aregoland_account_key', JSON.stringify({ ...dev.account, createdAt: '2026-01-01T00:00:00.000Z' }));
+    store.delete('aregoland_account_key_cert');
+    try { return await fn(); } finally {
+      KEYS.forEach((k, i) => (saved[i] === undefined ? store.delete(k) : store.set(k, saved[i])));
+    }
+  }
+  const signed = async (dev, kind, record) => as(dev, async () => ({ ...record, writeProof: await createSpaceIndexWriteProof({ kind, record }) }));
+  const createProofOf = (dev, kind, record) => as(dev, () => createSpaceIndexCreateProof({ kind, record }));
+  const deliver = (kind, record, sender) => applyIncomingSpaceCloudIndex(
+    { kind: 'space-cloud-index', op: 'add', space_id: CS, record_kind: kind, record, ts: new Date().toISOString() },
+    { spaceId: CS, senderDeviceId: sender.deviceId });
+  const AFTER = '2026-10-15T00:00:00.000Z';   // created after the cut-off
+  // The room-less folder the files land in is already here (else the gate defers them).
+  internalSaveSpaceRecord('folder', { spaceId: CS, id: 'cplain', updatedAt: '2026-01-01T00:00:00.000Z', parentFolderId: null,
+    name: 'plain', createdByDeviceId: FOUNDER, createdAt: '2026-01-01T00:00:00.000Z' });
+  const stamp = () => new Date(Date.now() - 1000).toISOString();
+  const file = (id, createdBy, createdAt, extra = {}) => ({
+    spaceId: CS, id, updatedAt: stamp(), folderId: 'cplain', name: id, mimeType: 'x', sizeBytes: 1,
+    storageProvider: 'custom-s3', storageKey: `space-cloud/${CS}/${id}`, createdByDeviceId: createdBy, createdAt,
+    mlsEpoch: null, folderKeyId: null, deletableAfter: null, recipientDeviceId: null, recipientUserFileId: null,
+    recipientReceivedAt: null, deletedAt: null, retentionMode: null, retentionValue: null, ...extra,
+  });
+  const creatorHere = (kind, id) => readSpaceRecord(kind, id)?.createdByDeviceId;
+
+  ok(Date.parse('2026-10-14T00:00:00Z') === CREATE_PROOF_CUTOFF_MS, 'the cut-off is 14.10.2026 00:00 UTC');
+
+  // W1 creates (with his creation proof), W2 renames — a fresh device gets W2's copy.
+  const made = file('legit', w1.deviceId, AFTER);
+  const legitProof = await createProofOf(w1, 'file', made);
+  ok(!!legitProof && legitProof.record_id === 'legit', 'the creator signs a creation proof for his own record');
+  ok(await createProofOf(w2, 'file', made) === null, 'nobody signs a creation proof for somebody else\'s record');
+  const renamed = await signed(w2, 'file', { ...made, createProof: legitProof, name: 'renamed', updatedAt: stamp() });
+  await deliver('file', renamed, w2);
+  ok(creatorHere('file', 'legit') === w1.deviceId && readSpaceRecord('file', 'legit')?.name === 'renamed',
+    'W1 creates + W2 renames: a fresh device takes it with W1 as creator [core]');
+
+  // W2 makes a new file and names W1 as its creator — no creation proof.
+  await deliver('file', await signed(w2, 'file', file('forged', w1.deviceId, AFTER)), w2);
+  ok(readSpaceRecord('file', 'forged') !== undefined, 'a forged creator does not hide the file');
+  ok(creatorHere('file', 'forged') === w2.deviceId,
+    'W2 filing a new file under W1 without W1\'s creation proof: credited to W2 [core]');
+  ok(!readSpaceRecord('file', 'forged')?.writeProof, '… and the rewritten copy is not forwarded with a proof that no longer fits');
+
+  // W2 copies W1's real creation proof from another record.
+  await deliver('file', await signed(w2, 'file', { ...file('copied', w1.deviceId, AFTER), createProof: legitProof }), w2);
+  ok(creatorHere('file', 'copied') === w2.deviceId, 'a creation proof copied from another record does not fit [core]');
+
+  // A proof-less record from before the cut-off (stock, live app 7 days behind).
+  await deliver('file', await signed(w2, 'file', file('legacy', w1.deviceId, '2026-09-01T00:00:00.000Z')), w2);
+  ok(creatorHere('file', 'legacy') === w1.deviceId, 'a proof-less record created before the cut-off keeps its creator [core]');
+
+  // The creator himself needs no creation proof.
+  await deliver('file', await signed(w1, 'file', file('own', w1.deviceId, AFTER)), w1);
+  ok(creatorHere('file', 'own') === w1.deviceId, 'signer = creator: no creation proof needed');
+
+  // A known record keeps its settled creator on a proof-less later edit.
+  await deliver('file', await signed(w2, 'file', { ...readSpaceRecord('file', 'own'), writeProof: undefined, name: 'own2', updatedAt: stamp() }), w2);
+  ok(creatorHere('file', 'own') === w1.deviceId && readSpaceRecord('file', 'own')?.name === 'own2',
+    'an edit by W2 of a record already here keeps the creator settled here');
+
+  // Send side: the creator's own save puts the creation proof in before the
+  // write proof; a later re-stamp (any editor) carries it unchanged.
+  const { saveAndBroadcastSpaceRecord, stampUpdatedAt } = await import('../src/app/lib/space-cloud-index-sync.ts');
+  const { verifySpaceIndexCreateProof, verifySpaceIndexWriteProof } = await import('../src/app/lib/space-cloud-index-write-signature.ts');
+  await as(w1, async () => {
+    saveAndBroadcastSpaceRecord('file', file('sent', w1.deviceId, AFTER), 'add');
+    for (let i = 0; i < 100 && !readSpaceRecord('file', 'sent')?.writeProof; i++) await new Promise((r) => setTimeout(r, 20));
+  });
+  const sent = readSpaceRecord('file', 'sent');
+  ok(!!sent?.createProof && await verifySpaceIndexCreateProof(sent, { spaceId: CS, kind: 'file' }),
+    'the creator\'s save attaches a valid creation proof [core]');
+  ok(!!(await verifySpaceIndexWriteProof(sent, { spaceId: CS, kind: 'file' })), '… covered by the write proof sent with it');
+  ok(stampUpdatedAt(sent).createProof === sent.createProof, 'a re-stamp keeps the creation proof');
+
+  // Versions W2 archived of W1's file. The file itself reached this device
+  // without W1's proof (credited to W2), so only the version's carried proof
+  // can back W1.
+  const unseen = file('unseen', w1.deviceId, AFTER);
+  const unseenProof = await createProofOf(w1, 'file', unseen);
+  await deliver('file', await signed(w2, 'file', unseen), w2);
+  ok(creatorHere('file', 'unseen') === w2.deviceId, 'the file without its proof: credited to W2');
+  const version = (id, extra) => ({
+    spaceId: CS, id, updatedAt: stamp(), fileId: 'unseen', storageProvider: 'custom-s3', storageKey: `space-cloud/${CS}/${id}`,
+    mimeType: 'x', sizeBytes: 1, mlsEpoch: null, folderKeyId: null, createdByDeviceId: w1.deviceId,
+    createdAt: AFTER, archivedAt: AFTER, ...extra,
+  });
+  await deliver('fileVersion', await signed(w2, 'fileVersion', version('v-proof', { createProof: unseenProof })), w2);
+  ok(creatorHere('fileVersion', 'v-proof') === w1.deviceId, 'a version carrying its file\'s creation proof keeps the file\'s creator');
+  await deliver('fileVersion', await signed(w2, 'fileVersion', version('v-bare', {})), w2);
+  ok(creatorHere('fileVersion', 'v-bare') === w2.deviceId, 'a proof-less version naming another creator than its file here is credited to its signer [core]');
+
+  // Downloads carry the same proof. W2 is the founder of this house (he may
+  // write any entry), W1 a member who made the entry.
+  const DS = 'space-create-dl';
+  const spaces2 = JSON.parse(store.get('aregoland_spaces'));
+  spaces2.push({
+    id: DS, name: 'Downloads', founderId: w2.deviceId, createdAt: '2026-01-01T00:00:00.000Z',
+    members: [member(w2.deviceId, 'founder'), member(w1.deviceId, 'member'), member(ME, 'member')], channels: [], rooms: [],
+  });
+  store.set('aregoland_spaces', JSON.stringify(spaces2));
+  const { buildSpaceDownload } = await import('../src/app/lib/space-downloads.ts');
+  const dl = (id, createdBy, createdAt, extra = {}) => ({
+    ...buildSpaceDownload({
+      spaceId: DS, roomId: 'dlroom', entryId: id, title: id, fileName: `${id}.bin`, mimeType: 'x', sizeBytes: 1,
+      contentHash: 'a'.repeat(64), storageProvider: 'custom-s3', storageKey: `space-downloads/${DS}/${id}`,
+      access: 'open', createdByDeviceId: createdBy, createdAt,
+    }),
+    updatedAt: stamp(), ...extra,
+  });
+  const deliverDl = (record, sender) => applyIncomingSpaceCloudIndex(
+    { kind: 'space-cloud-index', op: 'add', space_id: DS, record_kind: 'download', record, ts: new Date().toISOString() },
+    { spaceId: DS, senderDeviceId: sender.deviceId });
+  const dlMade = dl('dl-legit', w1.deviceId, AFTER);
+  const dlProof = await createProofOf(w1, 'download', dlMade);
+  await deliverDl(await signed(w2, 'download', { ...dlMade, createProof: dlProof, title: 'retitled', updatedAt: stamp() }), w2);
+  ok(creatorHere('download', 'dl-legit') === w1.deviceId,
+    'download: W1 creates + W2 edits — a fresh device keeps W1 as creator [core]');
+  await deliverDl(await signed(w2, 'download', dl('dl-forged', w1.deviceId, AFTER)), w2);
+  ok(creatorHere('download', 'dl-forged') === w2.deviceId,
+    'download: an entry filed under W1 without W1\'s creation proof is credited to its signer [core]');
+  await deliverDl(await signed(w2, 'download', dl('dl-legacy', w1.deviceId, '2026-09-01T00:00:00.000Z')), w2);
+  ok(creatorHere('download', 'dl-legacy') === w1.deviceId, 'download: a proof-less entry from before the cut-off keeps its creator');
 }
 
 console.log(failed ? `\n${failed} failed` : '\nall green');
