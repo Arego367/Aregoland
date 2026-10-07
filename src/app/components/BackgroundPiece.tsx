@@ -3,10 +3,10 @@ import type { P2PManager } from "@/app/lib/p2p-manager";
 import { loadIdentity, ACCOUNT_ANCHOR_SET_EVENT, type UserIdentity } from "@/app/auth/identity";
 import { registerFskPurge } from "@/app/auth/fsk";
 import { initContactSync } from "@/app/auth/contacts";
-import { deriveRoomId } from "@/app/auth/share";
 import { backfillContactChats, CONTACT_LINKED_EVENT } from "@/app/lib/contact-link";
 import { loadPersistedChats } from "@/app/lib/chats";
-import { loadGroupMembers, isGroupId } from "@/app/lib/menschen-group-members";
+import { isGroupId, subscribeGroupMembersChanged } from "@/app/lib/menschen-group-members";
+import { groupMemberRoomIds } from "@/app/lib/group-member-rooms";
 import { isChildAccount } from "@/app/lib/child-lock";
 import { staggerConnects, type ConnectStagger } from "@/app/lib/connect-stagger";
 import { useP2PHandlers } from "@/app/hooks/use-p2p-handlers";
@@ -198,6 +198,7 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
     // manager.connect ist idempotent, der spätere Anstoß läuft dann ins Leere.
     let coldStagger: ConnectStagger | null = null;
     let connectsCancelled = false;
+    let connectsStarted = false;
     const startPersistedConnections = () => {
       // Effect schon abgeräumt (Identitäts-Wechsel, während das Signal-Setup
       // noch lief)? Dann nichts mehr verbinden — sonst verbände der späte
@@ -218,13 +219,11 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
         } else if (chat.isGroup && me && isGroupId(chat.roomId)) {
           // 1188: Gruppen-Chat — pro Mitglied (außer mir) die Pair-Room aufmachen,
           // damit eingehende Gruppen-Nachrichten live ankommen.
-          for (const m of loadGroupMembers(chat.roomId)) {
-            if (m.deviceId === me.deviceId) continue;
-            roomIds.push(deriveRoomId(me.deviceId, m.deviceId));
-          }
+          roomIds.push(...groupMemberRoomIds(chat.roomId, me.deviceId));
         }
       }
       coldStagger = staggerConnects(roomIds, (roomId) => manager.connect(roomId));
+      connectsStarted = true;
     };
 
     // Frisch verknüpfter Kontakt (Kurzcode/QR eingelöst): sofort den Pair-Room
@@ -244,6 +243,20 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
       if (me) backfillContactChats(me.deviceId);
     };
     window.addEventListener("aregoland-contacts-changed", onContactsChanged);
+
+    // 2943dp: a group that arrives or grows while the app runs (created here,
+    // joined by welcome or first message, a member added) gets the pair rooms
+    // to its members at once — the start above opens them only at the next
+    // cold start. Measured on dev: two members who are no contacts of each
+    // other got their group messages only after both reloaded. Before the
+    // start has run, the start covers it (502a: no connect before the Signal
+    // setup). `connect` is idempotent.
+    const stopGroupMembersWatch = subscribeGroupMembersChanged((groupId) => {
+      if (connectsCancelled || !connectsStarted || !groupId) return;
+      const me = identity ?? loadIdentity();
+      if (!me) return;
+      for (const roomId of groupMemberRoomIds(groupId, me.deviceId)) manager.connect(roomId);
+    });
 
     // Signal Key-Manager initialisieren (ARE-342; 379e: kein Server-Vorrat, das
     // signierte Live-Bundle geht im id-Handshake direkt P2P raus).
@@ -329,6 +342,7 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
       stopConsentWait?.();
       window.removeEventListener(CONTACT_LINKED_EVENT, onContactLinked);
       window.removeEventListener("aregoland-contacts-changed", onContactsChanged);
+      stopGroupMembersWatch();
       window.removeEventListener('aregoland-profile-updated', setIdPayload);
     };
   }, [identity?.deviceId, manager]);

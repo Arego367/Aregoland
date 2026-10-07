@@ -1,0 +1,11 @@
+--- a/src/app/components/BackgroundPiece.tsx
++++ b/src/app/components/BackgroundPiece.tsx
+@@ -255,7 +255,7 @@
+       if (connectsCancelled || !connectsStarted || !groupId) return;
+       const me = identity ?? loadIdentity();
+       if (!me) return;
+-      for (const roomId of groupMemberRoomIds(groupId, me.deviceId)) manager.connect(roomId);
++      void groupId;
+     });
+ 
+     // Signal Key-Manager initialisieren (ARE-342; 379e: kein Server-Vorrat, das
