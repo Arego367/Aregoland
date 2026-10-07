@@ -187,7 +187,7 @@ import { gateIncomingShare, registerShareHandler, isSenderMyGuardian, getPending
 // 1988: the calendar handler of the share gate lives in its own module, so a gate
 // run can drive the real one without loading this hook.
 import "@/app/lib/calendar-share";
-import { putReceivedAttachment, getAttachment, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
+import { fileReceivedAttachment, getAttachment, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
 import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
@@ -199,7 +199,7 @@ import { logDiag, shortId } from "@/app/lib/diagnostics";
 import { resendFromQueue } from "@/app/lib/delivery-resend";
 import { flushReceiptQueue, type ReceiptQueueOps, type WithReceipt } from "@/app/lib/circle-receipts";
 import {
-  budgetReceipts, bringReceipts, costReceipts, groupEventReceipts, momentReceipts, pinboardReceipts, pollReceipts,
+  attachmentReceipts, budgetReceipts, bringReceipts, costReceipts, groupEventReceipts, momentReceipts, pinboardReceipts, pollReceipts,
   circleSendingsAnsweredBy, removeCirclePendingByAckIds, timetableReceipts,
 } from "@/app/lib/circle-receipt-queues";
 import type { SendRoom } from "@/app/lib/send-room";
@@ -1172,17 +1172,28 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // Anhänge (11.20) — je Peer-Room nachreichen: Id aus der Outbox, Blob aus IndexedDB.
+    // 2950q: durch den gemeinsamen Kreis-Lauf — wer Anhänge quittiert
+    // (`attachmentAckCapable`), dessen Eintrag räumt erst die Quittung, und die
+    // kommt erst, wenn die Bytes dort im Speicher liegen.
     async function flushPendingAttachments(roomId: string) {
-      const ids = loadAttachmentPending(roomId);
-      for (const attachmentId of ids) {
-        const me = loadIdentity();
-        if (!me) return;
-        const blob = await getAttachment(attachmentId);
-        if (!blob) { removeAttachmentPending(roomId, attachmentId); continue; } // Blob weg → nichts nachzureichen
-        const ok = (await resendFromQueue({ kind: 'group-area', roomId, receipt: null, unackedBefore: null, via: 'queue' }, (raum) => manager.sendAttachment(raum, { attachmentId, dataUrl: blob.dataUrl, mime: blob.mime, groupId: blob.groupId, scope: blob.scope, senderDeviceId: me.deviceId }))) === true; // 2943 (G MED 8)
-        if (ok) removeAttachmentPending(roomId, attachmentId);
-        else break;
-      }
+      const me = loadIdentity();
+      if (!me) return;
+      attachmentReceipts.ensureDeadlines(roomId);
+      await flushReceiptQueue({
+        roomId,
+        ops: attachmentReceipts,
+        peerAcknowledges: manager.peerSupportsAttachmentAck(roomId),
+        items: loadAttachmentPending(roomId),
+        send: async ({ attachmentId }, ob, marks) => {
+          const blob = await getAttachment(attachmentId);
+          if (!blob) { removeAttachmentPending(roomId, attachmentId); return 'skip'; } // Blob weg → nichts nachzureichen
+          return resendFromQueue(
+            { kind: 'group-area', roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: 'queue' },
+            (raum) => manager.sendAttachment(raum, { attachmentId, dataUrl: blob.dataUrl, mime: blob.mime, groupId: blob.groupId, scope: blob.scope, senderDeviceId: me.deviceId }, ob), // 2943 (G MED 8)
+          );
+        },
+        clearOnSendOk: (item) => removeAttachmentPending(roomId, item.attachmentId),
+      });
     }
 
     // „Wer bringt was"-Listen (11.19) — pro Peer-Room nachreichen
@@ -3000,15 +3011,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       return isMember;
     };
     manager.onAttachmentAdmit((roomId, head) => attachmentSenderAdmitted(roomId, head));
-    manager.onAttachment((roomId, info) => {
-      if (!info?.attachmentId || !info.groupId || !info.dataUrl) return;
-      if (!attachmentSenderAdmitted(roomId, info)) return;
+    manager.onAttachment(async (roomId, info) => {
+      if (!info?.attachmentId || !info.groupId || !info.dataUrl) return neverFiled(CIRCLE_MALFORMED_WHY);
+      if (!attachmentSenderAdmitted(roomId, info)) return notYetFiled(CIRCLE_NOT_MEMBER_WHY);
       // `scope` bleibt am Blob: liefert dieses Gerät den Anhang später an ein
       // eigenes Gerät weiter (Rückholweg, 10.14a) oder räumt es den Container,
       // steht so fest, ob `groupId` eine Gruppe oder eine Aufgabe meint.
       // 2944e #2: nie über einen liegenden Anhang (`putReceivedAttachment`) —
       // sonst ersetzte ein Mitglied das Beweis-Foto eines anderen.
-      void putReceivedAttachment(info.attachmentId, {
+      // 2950q: das Urteil hängt am Speicher — voll heisst keine Quittung, und
+      // der Absender schickt den Anhang wieder.
+      return fileReceivedAttachment(info.attachmentId, {
         dataUrl: info.dataUrl, mime: info.mime, groupId: info.groupId,
         ...(info.scope === 'task' ? { scope: 'task' as const } : {}),
       });

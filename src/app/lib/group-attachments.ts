@@ -20,6 +20,9 @@ import { localKey, readLocal, writeLocal, type LocalKey } from "@/app/lib/local-
 import { listLocalKeys, readLocalList, writeLocalList, localKeyFamily } from "@/app/lib/local-store";
 import { deliveryFanOut } from "@/app/lib/delivery-targets";
 import { ATTACHMENT_ID_RE } from "@/app/lib/day-wire-guard";
+import { announceCirclePending, stampReceipt, type WithReceipt } from "@/app/lib/circle-receipts";
+import type { AckId } from "@/app/lib/delivery-pipeline";
+import { ATTACHMENT_NOT_STORED_WHY, FILED, notYetFiled, type ReceiptVerdict } from "@/app/lib/receipt-verdict";
 
 const DB_NAME = "aregoland-attachments";
 const STORE = "blobs";
@@ -162,6 +165,16 @@ export async function putReceivedAttachment(id: string, blob: AttachmentBlob): P
   return true;
 }
 
+/**
+ * 2950q: einen empfangenen Anhang ablegen und sagen, ob dafür eine Quittung
+ * hinausgeht. Nur ein Anhang, der wirklich liegt (jetzt oder schon), ist
+ * `yes`; ein voller oder unerreichbarer Speicher ist `not-yet` — der Absender
+ * behält ihn und schickt ihn wieder, statt ihn für zugestellt zu halten.
+ */
+export async function fileReceivedAttachment(id: string, blob: AttachmentBlob): Promise<ReceiptVerdict> {
+  return (await putReceivedAttachment(id, blob)) ? FILED : notYetFiled(ATTACHMENT_NOT_STORED_WHY);
+}
+
 /** Blob laden (null, wenn noch nicht da). */
 export async function getAttachment(id: string): Promise<AttachmentBlob | null> {
   try {
@@ -230,12 +243,31 @@ export function newAttachmentId(): string {
 
 // ── Pending-Outbox (Mitglied offline) — nur die Id, Blob liegt in IndexedDB ──
 
-export function loadAttachmentPending(roomId: string): string[] {
-  return readLocalList<string>(PENDING_PREFIX + roomId).filter((x) => typeof x === "string");
+/**
+ * Ein wartender Anhang je Leitung. 2950q: er wartet auf die Quittung des
+ * Empfängers (Zeile `group-area`, Marken in `_receipt`) — die kommt erst, wenn
+ * die Bytes dort im Speicher liegen. Container und Art stehen dabei, damit die
+ * Zeile über der Gruppenliste weiß, zu welchem Kreis er gehört.
+ */
+export interface PendingAttachment {
+  attachmentId: string;
+  groupId?: string;
+  scope?: 'group' | 'task';
 }
 
-function writeAttachmentPending(roomId: string, ids: string[]): boolean {
-  return writeLocalList(pendingKey(roomId), ids);
+export function loadAttachmentPending(roomId: string): WithReceipt<PendingAttachment>[] {
+  return readLocalList<unknown>(PENDING_PREFIX + roomId).flatMap((x): WithReceipt<PendingAttachment>[] => {
+    // Vor 2950q lag nur die Kennung da — ohne Marken räumt sie der eigene Sende-Erfolg.
+    if (typeof x === "string") return [{ attachmentId: x }];
+    if (x && typeof x === "object" && typeof (x as PendingAttachment).attachmentId === "string") return [x as WithReceipt<PendingAttachment>];
+    return [];
+  });
+}
+
+export function writeAttachmentPending(roomId: string, items: WithReceipt<PendingAttachment>[]): boolean {
+  const ok = writeLocalList(pendingKey(roomId), items);
+  announceCirclePending();
+  return ok;
 }
 
 /**
@@ -247,16 +279,16 @@ function writeAttachmentPending(roomId: string, ids: string[]): boolean {
  * Stand bleibt darum diese Sitzung über in Reichweite (Nachhol-Brett in
  * `local-store.ts`), und `listAttachmentPendingRooms()` sieht den Raum weiter.
  */
-export function addAttachmentPending(roomId: string, attachmentId: string): boolean {
+export function addAttachmentPending(roomId: string, item: PendingAttachment, ack: AckId = null): boolean {
   const all = loadAttachmentPending(roomId);
-  if (all.includes(attachmentId)) return true;
+  if (all.some((x) => x.attachmentId === item.attachmentId)) return true;
   // 2944e #19: voll heisst abweisen und es sagen — nicht still den ältesten opfern.
   if (all.length >= PENDING_CAP_PER_ROOM) return false;
-  return writeAttachmentPending(roomId, [...all, attachmentId]);
+  return writeAttachmentPending(roomId, [...all, stampReceipt(item, "group-area", ack)]);
 }
 
 export function removeAttachmentPending(roomId: string, attachmentId: string): void {
-  writeAttachmentPending(roomId, loadAttachmentPending(roomId).filter((x) => x !== attachmentId));
+  writeAttachmentPending(roomId, loadAttachmentPending(roomId).filter((x) => x.attachmentId !== attachmentId));
 }
 
 export function listAttachmentPendingRooms(): string[] {
@@ -298,9 +330,9 @@ export async function deleteAttachmentsForGroup(groupId: string): Promise<string
   for (const id of removed) notifyHolding(id, false);
   if (removed.length > 0) {
     for (const roomId of listAttachmentPendingRooms()) {
-      const ids = loadAttachmentPending(roomId);
-      const keep = ids.filter((id) => !removed.includes(id));
-      if (keep.length !== ids.length) writeAttachmentPending(roomId, keep);
+      const items = loadAttachmentPending(roomId);
+      const keep = items.filter((x) => !removed.includes(x.attachmentId));
+      if (keep.length !== items.length) writeAttachmentPending(roomId, keep);
     }
     notify();
   }
@@ -425,9 +457,9 @@ export async function sweepOrphanedAttachments(
   for (const id of doomed) notifyHolding(id, false);
   if (doomed.length > 0) {
     for (const roomId of listAttachmentPendingRooms()) {
-      const ids = loadAttachmentPending(roomId);
-      const keep = ids.filter((id) => !doomed.includes(id));
-      if (keep.length !== ids.length) writeAttachmentPending(roomId, keep);
+      const items = loadAttachmentPending(roomId);
+      const keep = items.filter((x) => !doomed.includes(x.attachmentId));
+      if (keep.length !== items.length) writeAttachmentPending(roomId, keep);
     }
     notify();
   }

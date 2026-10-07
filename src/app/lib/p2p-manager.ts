@@ -228,6 +228,12 @@ export interface P2PIdentityInfo {
    *  (`slot_withdraw`). Eine ältere Fassung hat für ihn keinen Zweig und zeigte
    *  ihn als Chat-Text — bei jedem Nachsenden erneut. */
   slotWithdrawCapable?: boolean;
+  /** 2950q: Die Gegenseite quittiert einen Kreis-Anhang (`_ob` am
+   *  `attachment_start`), sobald seine Bytes in ihrem Speicher liegen. Ein
+   *  EIGENES Merkmal und nicht {@link groupAreaAckCapable}: eine Fassung davor
+   *  quittiert Bereiche, aber keinen Anhang — auf ihre Quittung zu warten
+   *  hiesse, jeden Anhang bis zum Deckel neu zu schicken. */
+  attachmentAckCapable?: boolean;
 }
 
 /**
@@ -965,6 +971,10 @@ interface Conn {
    *  {@link peerHaveCapable}. Ohne Ansage geht KEIN `slot_withdraw` hinaus:
    *  der Rückzug bleibt dann lokal, wie vor 2944. */
   peerSlotWithdrawCapable?: boolean;
+  /** 2950q: Die Gegenseite quittiert Kreis-Anhänge (`attachmentAckCapable`) —
+   *  gesetzt und vergessen an derselben Stelle wie {@link peerGroupAreaAckCapable}.
+   *  Ohne Ansage räumt der eigene Sende-Erfolg den Eintrag, wie vor 2950q. */
+  peerAttachmentAckCapable?: boolean;
 }
 
 // ── Manager ──────────────────────────────────────────────────────────────────
@@ -1781,6 +1791,9 @@ export interface AttachmentStartMessage {
    *  Mitgliedschaft dann gegen `task.invitedMembers`/`invitedBy`. */
   scope?: 'group' | 'task';
   totalChunks: number;
+  /** 2950q: Quittungs-Kennung — der Empfänger quittiert sie erst, wenn der
+   *  ganze Anhang in seinem Speicher liegt (`putReceivedAttachment`). */
+  _ob?: string;
 }
 
 /** Ein Anhang-Chunk (11.20) — 14-KB-DataURL-Ausschnitt. */
@@ -2325,10 +2338,10 @@ export class P2PManager {
   private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => ReceiptResult) | null = null;
   /** Reassembly-Puffer für Moment-Medien (Key `roomId|momentId`), analog fileBuffers. */
   private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: string[]; received: number; mediaKind: 'photo' | 'video'; ob?: string }>();
-  private attachmentBuffers = new Map<string, { senderDeviceId: string; mime: string; groupId: string; scope?: 'group' | 'task'; totalChunks: number; chunks: string[]; received: number; lastAt: number }>();
+  private attachmentBuffers = new Map<string, { senderDeviceId: string; mime: string; groupId: string; scope?: 'group' | 'task'; totalChunks: number; chunks: string[]; received: number; lastAt: number; ob?: string }>();
   /** 2944e #2: darf dieser Absender in diesen Container überhaupt einen Anhang legen? Gefragt am KOPF, bevor ein Puffer entsteht. */
   private attachmentAdmitCb: ((roomId: string, head: { senderDeviceId: string; attachmentId: string; groupId: string; scope?: 'group' | 'task' }) => boolean) | null = null;
-  private attachmentCb: ((roomId: string, info: { senderDeviceId: string; attachmentId: string; mime: string; groupId: string; scope?: 'group' | 'task'; dataUrl: string }) => void) | null = null;
+  private attachmentCb: ((roomId: string, info: { senderDeviceId: string; attachmentId: string; mime: string; groupId: string; scope?: 'group' | 'task'; dataUrl: string }) => ReceiptResult) | null = null;
   private roomTaskUpsertCb: ((roomId: string, msg: RoomTaskUpsertMessage) => void) | null = null;
   private roomTaskRemoveCb: ((roomId: string, msg: RoomTaskRemoveMessage) => void) | null = null;
   private roomTaskCommentCb: ((roomId: string, msg: RoomTaskCommentMessage) => void) | null = null;
@@ -2592,6 +2605,8 @@ export class P2PManager {
   peerSupportsGroupAck(roomId: string): boolean { return this.conns.get(roomId)?.peerGroupAckCapable === true; }
   /** 1758l: quittiert die Gegenseite Kreis-Bereiche und Momente? */
   peerSupportsGroupAreaAck(roomId: string): boolean { return this.conns.get(roomId)?.peerGroupAreaAckCapable === true; }
+  /** 2950q: quittiert die Gegenseite Kreis-Anhänge? */
+  peerSupportsAttachmentAck(roomId: string): boolean { return this.conns.get(roomId)?.peerAttachmentAckCapable === true; }
   /** 1758m: quittiert die Gegenseite Kreis-Lebenslauf-Ereignisse? */
   peerSupportsGroupTimelineAck(roomId: string): boolean { return this.conns.get(roomId)?.peerGroupTimelineAckCapable === true; }
   /**
@@ -2687,7 +2702,7 @@ export class P2PManager {
   onTimetablePlan(cb: (roomId: string, msg: TimetablePlanMessage) => ReceiptResult) { this.timetableCb = cb; }
   onCostItem(cb: (roomId: string, msg: CostItemMessage) => ReceiptResult) { this.costItemCb = cb; }
   onBudgetItem(cb: (roomId: string, msg: BudgetItemMessage) => ReceiptResult) { this.budgetItemCb = cb; }
-  onAttachment(cb: (roomId: string, info: { senderDeviceId: string; attachmentId: string; mime: string; groupId: string; scope?: 'group' | 'task'; dataUrl: string }) => void) { this.attachmentCb = cb; }
+  onAttachment(cb: (roomId: string, info: { senderDeviceId: string; attachmentId: string; mime: string; groupId: string; scope?: 'group' | 'task'; dataUrl: string }) => ReceiptResult) { this.attachmentCb = cb; }
   onAttachmentAdmit(cb: (roomId: string, head: { senderDeviceId: string; attachmentId: string; groupId: string; scope?: 'group' | 'task' }) => boolean) { this.attachmentAdmitCb = cb; }
 
   /** 2944e #2: halbe Anhänge, an denen lange nichts mehr ankam, aus dem Speicher nehmen. */
@@ -4052,7 +4067,7 @@ export class P2PManager {
   }
 
   /** Sendet einen Anhang (11.20) chunked an ein Mitglieder-Gerät (Vorbild sendMoment). */
-  async sendAttachment(room: SendRoom, att: { attachmentId: string; dataUrl: string; mime: string; groupId: string; scope?: 'group' | 'task'; senderDeviceId: string }): Promise<boolean> {
+  async sendAttachment(room: SendRoom, att: { attachmentId: string; dataUrl: string; mime: string; groupId: string; scope?: 'group' | 'task'; senderDeviceId: string }, ob?: string | null): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendAttachment'); // 2943 (G MED 8)
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
@@ -4063,7 +4078,7 @@ export class P2PManager {
       const media = att.dataUrl ?? '';
       const totalChunks = media ? Math.ceil(media.length / CHUNK_SIZE) : 0;
       if (totalChunks <= 0) return false;
-      const start: AttachmentStartMessage = { _t: 'attachment_start', senderDeviceId: att.senderDeviceId, attachmentId: att.attachmentId, mime: att.mime, groupId: att.groupId, scope: att.scope, totalChunks };
+      const start: AttachmentStartMessage = { _t: 'attachment_start', senderDeviceId: att.senderDeviceId, attachmentId: att.attachmentId, mime: att.mime, groupId: att.groupId, scope: att.scope, totalChunks, ...(ob ? { _ob: ob } : {}) };
       // 1477: Der Anhang gehört einer Gruppe (`scope !== 'task'`) — dann trägt er
       // den Konto-Beleg wie jedes andere Gruppen-Paket. Beim Aufgaben-Anhang ist
       // `groupId` die AUFGABEN-Kennung, dort gibt es keine Gruppe zu belegen.
@@ -5453,6 +5468,7 @@ export class P2PManager {
       payload.planAckCapable = true; // 1975: Termin-, Freigabe- und Familien-Sorten werden quittiert
       payload.spreadAckCapable = true; // 1818 (Card 0.81): Quittung mit Weitergabe-Aussage gelesen
       payload.slotWithdrawCapable = true; // 2944ab: Rückzug einer Terminanfrage verstanden
+      payload.attachmentAckCapable = true; // 2950q: Kreis-Anhänge werden quittiert, wenn sie liegen
       if (this.localSignalBundle) payload.signalBundle = this.localSignalBundle;
       // 2943 (K MED 2 / Aras 2943t): the name travels per recipient, by the same
       // rule as the profile share (`profileFieldsVisibleTo` → „personal"). A
@@ -5566,6 +5582,7 @@ export class P2PManager {
           c.peerPlanAckCapable = info.planAckCapable === true; // 1975
           c.peerSpreadAckCapable = info.spreadAckCapable === true; // 1818
           c.peerSlotWithdrawCapable = info.slotWithdrawCapable === true; // 2944ab
+          c.peerAttachmentAckCapable = info.attachmentAckCapable === true; // 2950q
           // Card 0.70: welche Fassung des schlanken Umschlags sie liest — nur
           // eine ganze Zahl zählt, alles andere heißt „keine".
           c.peerCompactWire = Number.isInteger(info.compactWire) ? info.compactWire : 0;
@@ -5868,11 +5885,42 @@ export class P2PManager {
           scope: head.scope,
           totalChunks: head.totalChunks, chunks: new Array(head.totalChunks).fill(''), received: 0,
           lastAt: Date.now(),
+          // 2950q: quittiert wird erst, wenn der ganze Anhang abgelegt ist.
+          ...(head.ob ? { ob: head.ob } : {}),
         });
         return { map: this.attachmentBuffers, key };
       }
     } catch { /* not parseable — the branch below ignores it as well */ }
     return null;
+  }
+
+  /**
+   * Ein Anhang-Stück (11.20) in seinen Puffer legen; mit dem letzten geht der
+   * ganze Anhang an den Empfangs-Handler. 2950q: eigene Methode, damit der
+   * Quittungs-Weg (`_ob` → erst quittieren, wenn er liegt) messbar ist.
+   */
+  private async absorbAttachmentChunk(c: Conn, text: string): Promise<void> {
+    const chunk = JSON.parse(text) as AttachmentChunkMessage;
+    if (chunk._t === 'attachment_chunk' && typeof chunk.data === 'string' && chunk.data.length <= ATTACHMENT_CHUNK_MAX_CHARS) {
+      const key = `${c.roomId}|${chunk.attachmentId}`;
+      if (!this.attachmentBuffers.has(key)) await this.awaitRxOverrun(c); // 2943 (G MED 1)
+      const buf = this.attachmentBuffers.get(key);
+      if (buf && Number.isInteger(chunk.idx) && chunk.idx >= 0 && chunk.idx < buf.totalChunks && buf.chunks[chunk.idx] === '') {
+        buf.chunks[chunk.idx] = chunk.data;
+        buf.received += 1;
+        buf.lastAt = Date.now();
+        if (buf.received >= buf.totalChunks) {
+          this.attachmentBuffers.delete(key);
+          const filed = this.attachmentCb?.(c.roomId, {
+            senderDeviceId: buf.senderDeviceId, attachmentId: chunk.attachmentId,
+            mime: buf.mime, groupId: buf.groupId, scope: buf.scope, dataUrl: buf.chunks.join(''),
+          });
+          // 2950q: die Quittung hängt am Speicher — ein voller Speicher
+          // schweigt, und der Absender schickt den Anhang wieder.
+          if (buf.ob) this.ackWhenFiled(c.roomId, [buf.ob], filed, 'door-ack');
+        }
+      }
+    }
   }
 
   private bindChannel(c: Conn, ch: RTCDataChannel) {
@@ -6206,24 +6254,7 @@ export class P2PManager {
           // 2943 (G MED 1): registered before the actor proof (`registerStartBuffer`).
         } else if (msg.t === 'attachment_chunk') {
           try {
-            const chunk = JSON.parse(text) as AttachmentChunkMessage;
-            if (chunk._t === 'attachment_chunk' && typeof chunk.data === 'string' && chunk.data.length <= ATTACHMENT_CHUNK_MAX_CHARS) {
-              const key = `${c.roomId}|${chunk.attachmentId}`;
-              if (!this.attachmentBuffers.has(key)) await this.awaitRxOverrun(c); // 2943 (G MED 1)
-              const buf = this.attachmentBuffers.get(key);
-              if (buf && Number.isInteger(chunk.idx) && chunk.idx >= 0 && chunk.idx < buf.totalChunks && buf.chunks[chunk.idx] === '') {
-                buf.chunks[chunk.idx] = chunk.data;
-                buf.received += 1;
-                buf.lastAt = Date.now();
-                if (buf.received >= buf.totalChunks) {
-                  this.attachmentBuffers.delete(key);
-                  this.attachmentCb?.(c.roomId, {
-                    senderDeviceId: buf.senderDeviceId, attachmentId: chunk.attachmentId,
-                    mime: buf.mime, groupId: buf.groupId, scope: buf.scope, dataUrl: buf.chunks.join(''),
-                  });
-                }
-              }
-            }
+            await this.absorbAttachmentChunk(c, text);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'moment_revoke') {
           try {
@@ -6752,6 +6783,7 @@ export class P2PManager {
     c.peerGroupTimelineAckCapable = undefined; // 1758m
     c.peerSpreadAckCapable = undefined; // 1818
     c.peerSlotWithdrawCapable = undefined; // 2944ab
+    c.peerAttachmentAckCapable = undefined; // 2950q
     // Card 0.70: dasselbe für den schlanken Umschlag — ein Binär-Rahmen an eine
     // inzwischen ältere Fassung würde dort still verworfen.
     c.peerCompactWire = undefined;

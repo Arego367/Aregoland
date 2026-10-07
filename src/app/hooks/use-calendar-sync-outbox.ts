@@ -111,6 +111,7 @@ import { addTimetablePending, removeTimetablePending, type TimetablePlan } from 
 import { addCostPending, removeCostPending, type Expense, type Settlement, type CostItemKind } from "@/app/lib/cost-split";
 import { addBudgetPending, removeBudgetPending, type BudgetConfig, type BudgetEntry, type BudgetItemKind } from "@/app/lib/group-budget";
 import { addAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
+import { noteDoorSend } from "@/app/lib/resend-spacing";
 import { claimSendRoomIssuer } from '@/app/lib/send-room';
 
 /**
@@ -1332,13 +1333,21 @@ export function useCalendarSyncOutbox(opts: {
         if (!target || target === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, target);
         manager.connect(roomId);
-        // Park before sending, clear on a successful send (P16) — see room tasks.
-        const parked = addAttachmentPending(roomId, detail.attachmentId);
+        // Park before sending (P16) — see room tasks. 2950q: parked always with
+        // a receipt id, as the door parks `group-area` (2912x): whether this
+        // member acknowledges is only known at the handshake. Towards one that
+        // acknowledges attachments only its receipt clears the entry — it comes
+        // once the bytes lie in its store; towards any other the send does.
+        const ob = makeAckId();
+        const acknowledges = manager.peerSupportsAttachmentAck(roomId);
+        const parked = addAttachmentPending(roomId, { attachmentId: detail.attachmentId, groupId: detail.groupId, ...(detail.scope ? { scope: detail.scope } : {}) }, ob);
+        const startedAt = Date.now();
         const sent = await manager.sendAttachment(beforeDoorIssuer.issue(roomId, 'group-area'), { // 2943 (G MED 8): one-shot pass
           attachmentId: detail.attachmentId, dataUrl: detail.dataUrl, mime: detail.mime, groupId: detail.groupId, scope: detail.scope, senderDeviceId: myDeviceId,
-        });
+        }, acknowledges ? ob : null);
         if (sent) {
-          removeAttachmentPending(roomId, detail.attachmentId);
+          if (acknowledges) noteDoorSend('group-area', roomId, ob, startedAt);
+          else removeAttachmentPending(roomId, detail.attachmentId);
         } else {
           if (!parked) console.warn('[attachment] attachment neither sent nor queued', roomId);
           // 873h: Ein Anhang begleitet einen Gruppen-Chat bzw. eine Aufgabe — mit

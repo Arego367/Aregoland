@@ -400,7 +400,7 @@ export function isAttachmentId(v: unknown): v is string {
 /** Der Kopf eines Anhangs, bevor dafür auch nur ein Puffer angelegt wird. */
 export function parseAttachmentStart(raw: unknown): {
   senderDeviceId: string; attachmentId: string; mime: string; groupId: string;
-  scope?: "group" | "task"; totalChunks: number;
+  scope?: "group" | "task"; totalChunks: number; ob?: string;
 } | null {
   const o = obj(raw);
   if (!o) return null;
@@ -416,5 +416,8 @@ export function parseAttachmentStart(raw: unknown): {
     groupId: o.groupId,
     ...(o.scope ? { scope: o.scope as "group" | "task" } : {}),
     totalChunks: n,
+    // 2950q: the receipt id travels with the head; a malformed one is dropped,
+    // not the attachment — it then goes unacknowledged, as before 2950q.
+    ...(isWireId(o._ob) ? { ob: o._ob } : {}),
   };
 }

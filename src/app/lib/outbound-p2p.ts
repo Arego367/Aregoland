@@ -85,6 +85,10 @@ export const OUTBOUND_P2P: Record<OutboundKey, OutboundRule> = {
   moment_react: { row: "group-moment" },
   moment_comment: { row: "group-moment" },
   pinboard_post: { row: "group-area" },
+  // 2950q: the attachment queue is a circle receipt queue of the `group-area`
+  // row — acknowledged once the bytes lie in the member's store.
+  attachment_start: { row: "group-area" },
+  attachment_chunk: { row: "group-area" },
   bring_list_post: { row: "group-area" },
   poll_post: { row: "group-area" },
   timetable_plan: { row: "group-area" },
@@ -140,7 +144,5 @@ export const OUTBOUND_P2P: Record<OutboundKey, OutboundRule> = {
   room_task_upsert: { waits: "own-queue", queue: "room-task-pending.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "Parked when the send did not go out." },
   room_task_remove: { waits: "own-queue", queue: "room-task-pending.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "Parked when the send did not go out." },
   room_task_comment: { waits: "own-queue", queue: "room-task-pending.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "Parked when the send did not go out." },
-  attachment_start: { waits: "own-queue", queue: "group-attachments.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "The attachment is parked when the send did not go out." },
-  attachment_chunk: { waits: "own-queue", queue: "group-attachments.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "The attachment is parked when the send did not go out." },
   mls_welcome: { waits: "own-queue", queue: "mls/welcome-pending.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "The welcome waits and is sent on the next connect; the founder's membership reconcile offers it again." },
 };

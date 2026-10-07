@@ -252,6 +252,9 @@ export const CIRCLE_NOT_PLACED_WHY =
 /** 2950x: a member's packet about a poll, list or plan whose creator's copy is not here yet. */
 export const CIRCLE_WAITS_FOR_CREATOR_WHY =
   "The circle packet refers to a poll, list or plan this device does not hold yet, and its sender is not the creator — a vote or claim overtook it, or it still waits for „Annehmen“ here. Once the creator's copy is stored the same packet places, so no receipt — it should come again.";
+/** 2950q: the attachment bytes did not go into this device's attachment store. */
+export const ATTACHMENT_NOT_STORED_WHY =
+  "The attachment could not be written to this device's attachment store (storage full, or the store was not reachable). Space can come free, so no receipt — the sender keeps the attachment and sends it again.";
 /** 1758l: the sender is not (yet) a member of the circle in this device's mirror. */
 export const CIRCLE_NOT_MEMBER_WHY =
   "The sender is not a member of this circle in this device's member list. The list can still arrive (the invitation travels on its own line), so no receipt — the packet should come again.";

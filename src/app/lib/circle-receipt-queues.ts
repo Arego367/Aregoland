@@ -1,6 +1,6 @@
 /**
  * The circle queues that wait for a receipt, in one place (1758l: six areas and
- * the moments; 1758m: the timeline).
+ * the moments; 1758m: the timeline; 2950q: the attachments).
  *
  * Two readers need all of them at once and must not miss one: the receipt
  * (`pkt_ack` → {@link removeCirclePendingByAckIds}) and the question before
@@ -21,6 +21,7 @@ import { listPollPendingRooms, loadPollPending, writePollPending, type Poll } fr
 import { listTimetablePendingRooms, loadTimetablePending, writeTimetablePending, type TimetablePlan } from "@/app/lib/group-timetable";
 import { listCostPendingRooms, loadCostPending, writeCostPending, type PendingCostItem } from "@/app/lib/cost-split";
 import { budgetSendingKey, listBudgetPendingRooms, loadBudgetPending, writeBudgetPending, type PendingBudgetItem } from "@/app/lib/group-budget";
+import { listAttachmentPendingRooms, loadAttachmentPending, writeAttachmentPending, type PendingAttachment } from "@/app/lib/group-attachments";
 import { listMomentPendingRooms, loadMomentPending, loadMoments, writeMomentPending, type PendingMomentItem } from "@/app/lib/moments";
 import {
   GROUP_EVENT_PENDING_PREFIX, loadGroupEventPending, writeGroupEventPending, type PendingGroupEvent,
@@ -57,6 +58,15 @@ export const momentReceipts = receiptQueue<PendingMomentItem>("group-moment", {
   load: (roomId) => loadMomentPending(roomId) as WithReceipt<PendingMomentItem>[],
   write: writeMomentPending,
 });
+/**
+ * 2950q: the attachment bytes of a pinboard entry, a receipt or a task proof.
+ * Acknowledged only once they lie in the recipient's store — the entry that
+ * points at them travels and is acknowledged on its own.
+ */
+export const attachmentReceipts = receiptQueue<PendingAttachment>("group-area", {
+  load: loadAttachmentPending,
+  write: writeAttachmentPending,
+});
 /** 1758m: the circle timeline (membership changes, meta, invitations). */
 export const groupEventReceipts = receiptQueue<PendingGroupEvent>("group-timeline", {
   load: (roomId) => loadGroupEventPending(roomId) as WithReceipt<PendingGroupEvent>[],
@@ -71,6 +81,7 @@ export const CIRCLE_RECEIPT_QUEUES: readonly ReceiptQueueOps<object>[] = [
   costReceipts,
   budgetReceipts,
   momentReceipts,
+  attachmentReceipts,
   groupEventReceipts,
 ] as unknown as ReceiptQueueOps<object>[];
 
@@ -143,6 +154,9 @@ const CIRCLE_SCANS: readonly CircleScan<object>[] = [
   scan<PendingMomentItem>({ ops: momentReceipts, rooms: listMomentPendingRooms, load: loadMomentPending,
     groupOf: (m, momentGroup) => (m.kind === "post" ? m.moment?.groupId : m.kind === "revoke" ? m.groupId : undefined) || momentGroup(m.momentId),
     keyOf: momentKey }),
+  // A task proof (`scope: 'task'`) belongs to no circle — it joins no group row.
+  scan<PendingAttachment>({ ops: attachmentReceipts, rooms: listAttachmentPendingRooms, load: loadAttachmentPending,
+    groupOf: (a) => (a.scope === "task" ? null : a.groupId || null), keyOf: (a) => `attachment:${a.attachmentId}` }),
   scan<PendingGroupEvent>({ ops: groupEventReceipts,
     rooms: () => listLocalKeys(GROUP_EVENT_PENDING_PREFIX).map((k) => k.slice(GROUP_EVENT_PENDING_PREFIX.length)),
     load: loadGroupEventPending, groupOf: (q) => q.evt?.groupId || null, keyOf: (q) => `timeline:${q.key}` }),

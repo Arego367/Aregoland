@@ -1,0 +1,11 @@
+--- a/src/app/lib/p2p-manager.ts
++++ b/src/app/lib/p2p-manager.ts
+@@ -5917,7 +5917,7 @@
+           });
+           // 2950q: die Quittung hängt am Speicher — ein voller Speicher
+           // schweigt, und der Absender schickt den Anhang wieder.
+-          if (buf.ob) this.ackWhenFiled(c.roomId, [buf.ob], filed, 'door-ack');
++          void filed; if (buf.ob) void this.issueReceipt(c.roomId, [buf.ob], 'door-ack');
+         }
+       }
+     }
