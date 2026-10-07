@@ -750,7 +750,7 @@ const kotlinCode = (text) => {
     WAKEUP_AUDIBLE_PER_TARGET: 3,
     WAKEUP_AUDIBLE_WINDOW_MS: 60_000,
     db: { exec: () => [{ values: rows }], run: () => {} },
-    sendFcmWakeup: async (token, kind, notify, test, blind, quiet) => { fcm.push({ token, kind, test, blind, quiet }); return { ok: true }; },
+    sendFcmWakeup: async (token, kind, test, blind, quiet) => { fcm.push({ token, kind, test, blind, quiet }); return { ok: true }; },
     sendWebPush: async (sub, payload) => { web.push(payload); return { ok: true }; },
     vapidKeys: {},
   };
@@ -803,12 +803,12 @@ const kotlinCode = (text) => {
     PUSH_FETCH_TIMEOUT_MS: 5000,
     AbortSignal,
   }, { name: 'server.ts', strict: true }).value : async () => {};
-  await sendRun('tok', 'message', null, false, { rn: 'RN', rt: 'RT' }, false);
+  await sendRun('tok', 'message', false, { rn: 'RN', rt: 'RT' }, false);
   ok(bodies.length === 1, '20c counter-probe: the driven sendFcmWakeup posts one message');
   ok(bodies[0]?.message?.data?.rn === 'RN' && bodies[0]?.message?.data?.rt === 'RT',
     '20c rn/rt land in the FCM data payload');
   bodies.length = 0;
-  await sendRun('tok', 'message', null, false, null, false);
+  await sendRun('tok', 'message', false, null, false);
   ok(bodies.length === 1 && !('rn' in (bodies[0]?.message?.data ?? {})),
     '20c without a pair room nothing like rn/rt is sent');
 }

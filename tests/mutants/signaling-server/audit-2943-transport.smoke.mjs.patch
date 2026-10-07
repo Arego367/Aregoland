@@ -1,0 +1,12 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -31542,8 +31542,7 @@
+ // still did. The per-target throttle in `wakeupTargetDevices` stays.
+ function relayMayWake(ws, senderSession, targetId) {
+   if (wsNodeSessions.has(ws)) return true;
+-  if (!senderSession?.auth_owner || !senderSession.device_id) return false;
+-  return !isContactBanned(String(targetId), String(senderSession.device_id));
++  return true;
+ }
+ 
+ // 2943 (B MED 8): the relay wake-up gets the same brakes as /push/wakeup —

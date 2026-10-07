@@ -179,12 +179,20 @@ async function snapshot(targetId) {
   await wait(150);
   return l.authOk;
 }
-/** Does the server hand out this identity's live key? That is `onlineIdentityKeys`. */
+/**
+ * Does the server still hold this identity's live key (`onlineIdentityKeys`)?
+ * Asked through a signed request that carries NO key: `verifyIdentityOwnership`
+ * then accepts only the key the line proved. (2943 B MED 12: the presence
+ * snapshot hands out the last PROVEN key even after the line closed — on
+ * purpose, so a key no longer tells who is online — so it is no instrument
+ * for the line any more.)
+ */
 async function hasKey(identity) {
-  const s = await snapshot(identity.id);
-  const key = s.keys?.[identity.id];
-  if (key && key.x !== identity.jwk.x) throw new Error(`a foreign key came back for ${identity.id}`);
-  return !!key;
+  const timestamp = Date.now();
+  const signature = await sign(identity.priv, `contact-request-policy|${identity.id}|0|${timestamp}`);
+  const r = await post('/contact-request-policy', { deviceId: identity.id, accept: false, signature, timestamp });
+  if (r.status !== 200 && r.status !== 401) throw new Error(`unexpected ${r.status} — instrument broken`);
+  return r.status === 200;
 }
 
 function sharePayload(identity) {

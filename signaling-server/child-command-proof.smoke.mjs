@@ -30,7 +30,8 @@
 //   H4 `child_action_response` von einer behaupteten Verwalter-Sitzung
 //   H5 `child_action_response` von einem NACHGEWIESENEN Fremden — der Nachweis
 //      allein genügt nicht, die Verwalterschaft wird eigens gefragt
-//   H6 Gegenprobe: der echte, nachgewiesene Verwalter kommt durch
+//   H6 2943: der Zweig ist ausgebaut — auch der echte Verwalter erreicht damit
+//      niemanden, und der Inbox-Relay weist den Typ ab (mit Anker-Rahmen)
 //
 // Lauf: node signaling-server/child-command-proof.smoke.mjs
 
@@ -135,10 +136,13 @@ try {
     'H1 die behauptete Kind-Sitzung erreicht die echten Verwalter NICHT');
   assertEq(falschesKind.zahl('child_action_pending'), 0,
     'H1 und sie bekommt auch keine Quittung (S10: still abgewiesen)');
+  // 2943: the server branch is gone (no app sends the frame) — the real child
+  // reaches nobody with it either, and gets no receipt.
   empfKind.send({ type: 'child_action_request', action: 'kontakt', details: 'echt' });
   await settle();
-  assertEq(empfVerwalter.zahl('child_action_request'), 1,
-    'H1 Gegenprobe: das echte Kind erreicht sie');
+  assertEq(empfVerwalter.zahl('child_action_request'), 0,
+    'H1 auch das echte Kind nicht: der Zweig ist ausgebaut (2943)');
+  assertEq(empfKind.zahl('child_action_pending'), 0, 'H1 keine Quittung mehr');
 
   // ── H2 `guardian_relay` ────────────────────────────────────────────────────
   falschesKind.send({ type: 'guardian_relay', sealed: ['umschlag-erfunden'] });
@@ -197,11 +201,29 @@ try {
   assertEq(empfKind.zahl('child_action_response'), 0,
     'H5 auch ein NACHGEWIESENER Fremder nicht — der Nachweis allein ist nicht die Verwalterschaft');
 
-  // ── H6 Gegenprobe ─────────────────────────────────────────────────────────
+  // ── H6 ────────────────────────────────────────────────────────────────────
+  // 2943 (D): the branch is gone (no app sends or listens) — the real, proven
+  // guardian reaches nobody with it either …
   empfVerwalter.send({ type: 'child_action_response', child_id: kind.id, approved: true, action: 'kontakt' });
   await settle();
-  assertEq(empfKind.zahl('child_action_response'), 1,
-    'H6 Gegenprobe: der echte, nachgewiesene Verwalter kommt durch');
+  assertEq(empfKind.zahl('child_action_response'), 0,
+    'H6 auch der echte Verwalter nicht: der Zweig ist ausgebaut (2943)');
+  // … and the open inbox relay refuses the type (`RELAY_SERVER_ONLY_TYPES`);
+  // an ordinary relay frame right after it arrives, so the absence is measured.
+  const relayLeitung = new Leitung(fremder.id); await relayLeitung.connect();
+  relayLeitung.send({ type: 'join', roomId: `inbox:${kind.id}` });
+  await settle();
+  const empfKindInbox = new Leitung(kind.id, kind); await empfKindInbox.connect();
+  empfKindInbox.send({ type: 'join', roomId: `inbox:${kind.id}` });
+  await settle();
+  relayLeitung.send({ type: 'child_action_response', room: `inbox:${kind.id}`, approved: true, action: 'kontakt' });
+  relayLeitung.send({ type: 'child_pull_contact_revokes', room: `inbox:${kind.id}`, child_id: kind.id, probe: 'h6' });
+  await settle();
+  assertEq(empfKindInbox.events.filter((e) => e.type === 'child_pull_contact_revokes' && e.probe === 'h6').length, 1,
+    'H6 Anker: ein gewöhnlicher Relay-Rahmen kommt im Kind-Postfach an');
+  assertEq(empfKindInbox.zahl('child_action_response'), 0,
+    'H6 der Relay weist child_action_response ab');
+  relayLeitung.close(); empfKindInbox.close();
 
   for (const l of [empfVerwalter, empfKind, falschesKind, falscherVerwalter, echterFremder]) l.close();
   console.log('\nOK — im Namen eines Menschen handelt nur, wer dessen Kennung nachgewiesen hat.');

@@ -25,7 +25,7 @@
 // UTF-8 sein, und eine Nachricht hat eine Obergrenze.
 
 import { isUtf8 } from 'node:buffer';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 // 1139: EUDI-Riegel für den WS-Ausgang — siehe `send()` weiter unten.
 import { scrubOutbound } from './eudi-guard.js';
@@ -288,6 +288,23 @@ export const CLOSED = 3;
 /** So groß darf eine einzelne Nachricht werden (wie die Voreinstellung von `ws`). */
 const DEFAULT_MAX_PAYLOAD = 100 * 1024 * 1024;
 
+/**
+ * 2943: a line that does not read may not pile up direct sends (answers to its
+ * own pings, `joined`, presence) without end — past this many unwritten bytes
+ * it is closed like a slow fan-out reader. One frame of the largest size still
+ * fits into an empty queue.
+ */
+const SEND_BUFFER_MAX = 16 * 1024 * 1024;
+
+/**
+ * 2943: a message split into many frames. Each part costs bookkeeping beyond
+ * its bytes (an empty continuation frame carried 0 bytes and was never
+ * charged), so every part is charged this much against the receive budget,
+ * and a message may have at most `FRAGMENT_COUNT_MAX` parts.
+ */
+const FRAGMENT_OVERHEAD = 256;
+const FRAGMENT_COUNT_MAX = 1024;
+
 /** Wie lange wir nach unserem Schluss-Rahmen auf die Antwort der Gegenseite warten. */
 const CLOSE_TIMEOUT_MS = 30_000;
 
@@ -363,6 +380,7 @@ export class WebSocketConnection extends EventEmitter {
     /** Teile einer zerteilten Nachricht, bis der Schluss-Rahmen kommt. */
     this._fragments = [];
     this._fragmentLength = 0;
+    this._fragmentCount = 0;
     this._fragmentOpcode = 0;
     this._closeTimer = null;
     this._closeSent = false;
@@ -376,6 +394,9 @@ export class WebSocketConnection extends EventEmitter {
     /** Pings not yet answered, oldest first: `{ seq, bytes, budget }`. */
     this._confirmQueue = [];
     this._pingSeq = 0n;
+    // 2943: every ping carries a tag only this server can compute — a pong
+    // the peer made up (a number it never got) confirms nothing.
+    this._pingKey = randomBytes(16);
     /** Bytes sent with `sendCounted` and not yet confirmed as read. */
     this._unreadBytes = 0;
 
@@ -398,8 +419,16 @@ export class WebSocketConnection extends EventEmitter {
     return this.socket.writableLength ?? 0;
   }
 
+  /** 2943: the line does not read what it gets — closed, nothing more queued. */
+  _overBuffered() {
+    if ((this.socket.writableLength ?? 0) <= SEND_BUFFER_MAX) return false;
+    this.dropSlowReader();
+    return true;
+  }
+
   send(data) {
     if (this.readyState !== OPEN) return;
+    if (this._overBuffered()) return;
     // 2107: a frame built once for many recipients (`PreparedFrame`) goes out
     // as it is — the scrub below already ran over it, in its constructor.
     if (data instanceof PreparedFrame) {
@@ -454,15 +483,26 @@ export class WebSocketConnection extends EventEmitter {
    */
   _writePing() {
     this._pingSeq += 1n;
-    const payload = Buffer.allocUnsafe(8);
+    const payload = Buffer.allocUnsafe(16);
     payload.writeBigUInt64BE(this._pingSeq);
+    this._pingTag(payload.subarray(0, 8)).copy(payload, 8);
     this._write(buildFrame(OPCODE.PING, payload));
     return this._pingSeq;
   }
 
+  /** 2943: 8 bytes keyed on this line's secret — see `_pingKey`. */
+  _pingTag(seqBytes) {
+    return createHmac('sha256', this._pingKey).update(seqBytes).digest().subarray(0, 8);
+  }
+
   _confirm(payload) {
-    if (payload.length !== 8 || this._confirmQueue.length === 0) return;
+    if (payload.length !== 16 || this._confirmQueue.length === 0) return;
     const seq = payload.readBigUInt64BE(0);
+    // 2943: only a pong for a ping this line really got releases anything. A
+    // made-up number (2^64-1) used to release every counted frame unread, and
+    // the fan-out budget never tripped for a line that never read.
+    if (seq > this._pingSeq) return;
+    if (!timingSafeEqual(payload.subarray(8, 16), this._pingTag(payload.subarray(0, 8)))) return;
     while (this._confirmQueue.length > 0 && this._confirmQueue[0].seq <= seq) {
       const entry = this._confirmQueue.shift();
       this._unreadBytes -= entry.bytes;
@@ -504,12 +544,14 @@ export class WebSocketConnection extends EventEmitter {
 
   ping(data) {
     if (this.readyState !== OPEN) return;
+    if (this._overBuffered()) return;
     if (data === undefined) { this._writePing(); return; }
     this._write(buildFrame(OPCODE.PING, Buffer.from(data)));
   }
 
   pong(data = Buffer.alloc(0)) {
     if (this.readyState !== OPEN) return;
+    if (this._overBuffered()) return;
     this._write(buildFrame(OPCODE.PONG, Buffer.from(data)));
   }
 
@@ -633,7 +675,9 @@ export class WebSocketConnection extends EventEmitter {
     this._pending = Buffer.alloc(0);
     // 2320: what stays across reads — the frame at the head as its header
     // announces it, and the parts of a split message — is reserved now.
-    const keep = (this._chunkBytes > 0 ? this._needBytes : 0) + this._fragmentLength;
+    // 2943: … each part of it charged a fixed overhead on top of its bytes.
+    const keep = (this._chunkBytes > 0 ? this._needBytes : 0) + this._fragmentLength
+      + this._fragmentCount * FRAGMENT_OVERHEAD;
     if (!this._reserveReceiving(keep)) this._refuseReceiving();
   }
 
@@ -660,6 +704,7 @@ export class WebSocketConnection extends EventEmitter {
     this._chunkBytes = 0;
     this._fragments = [];
     this._fragmentLength = 0;
+    this._fragmentCount = 0;
     this._fragmentOpcode = 0;
     this._releaseReceiving();
     try { this.socket.pause(); } catch { /* schon weg */ }
@@ -741,19 +786,25 @@ export class WebSocketConnection extends EventEmitter {
         if (this._fragmentOpcode !== 0) { this._fail(1002, 'neue Nachricht mitten in einer zerteilten'); return; }
         if (fin) { this._deliver(opcode, payload); return; }
         this._fragmentOpcode = opcode;
-        this._fragments = [payload];
+        // 2943: a part is copied out of the read chunk — kept as a view, a
+        // part of a few bytes held the whole chunk it arrived in alive.
+        this._fragments = payload.length > 0 ? [Buffer.from(payload)] : [];
         this._fragmentLength = payload.length;
+        this._fragmentCount = 1;
         return;
       case OPCODE.CONTINUATION: {
         if (this._fragmentOpcode === 0) { this._fail(1002, 'Fortsetzung ohne Anfang'); return; }
         this._fragmentLength += payload.length;
+        this._fragmentCount += 1;
         if (this._fragmentLength > this.maxPayload) { this._fail(1009, 'Nachricht zu groß'); return; }
-        this._fragments.push(payload);
+        if (this._fragmentCount > FRAGMENT_COUNT_MAX) { this._fail(1009, 'Nachricht in zu viele Teile zerteilt'); return; }
+        if (payload.length > 0) this._fragments.push(fin ? payload : Buffer.from(payload));
         if (!fin) return;
         const whole = Buffer.concat(this._fragments, this._fragmentLength);
         const type = this._fragmentOpcode;
         this._fragments = [];
         this._fragmentLength = 0;
+        this._fragmentCount = 0;
         this._fragmentOpcode = 0;
         this._deliver(type, whole);
         return;

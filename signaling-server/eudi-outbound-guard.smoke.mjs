@@ -326,7 +326,7 @@ try {
   assertEq(/installOutboundGuard\(\{\s*strictUrlPrefixes:\s*\[FORGEJO_BASE\]/.test(quelle), true,
     '9 installOutboundGuard scharf, Forgejo als strenger Kanal');
   const wsQuelle = readFileSync(resolve(__dirname, 'websocket-server.js'), 'utf8');
-  assertEq(/send\(data\) \{[\s\S]{0,600}?scrubOutbound\(data/.test(wsQuelle), true,
+  assertEq(/send\(data\) \{[\s\S]{0,900}?scrubOutbound\(data/.test(wsQuelle), true, // 2943: the buffer check sits before it
     '9 scrubOutbound in WebSocketConnection.send');
 
   // ── 10) Die benannte Ausnahme ist eng ─────────────────────────────────────

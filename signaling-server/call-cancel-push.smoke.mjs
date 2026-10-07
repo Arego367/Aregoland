@@ -7,6 +7,7 @@
 //   1. Gültige Anrufer-Signatur                 → 200 ok (kein Kinderschutz-Gate).
 //   2. Verfälschte Anrufer-Signatur             → 403 invalid_signature.
 //   3. Fehlende Felder                          → 400 missing_fields.
+//   4. 2943: more than 20 per minute and sender  → 429 rate_limit.
 //
 // Lauf: node signaling-server/call-cancel-push.smoke.mjs
 
@@ -67,11 +68,12 @@ async function sign(ident, data) {
   const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, ident.priv, new TextEncoder().encode(data));
   return Buffer.from(sig).toString('base64');
 }
+// 2943 (B LOW 14c): mirrors sendCallCancelPush — the v2 string names the route.
 async function cancelPush(caller, targetId, room, tamper = false) {
   const timestamp = new Date().toISOString();
-  let signature = await sign(caller, caller.id + targetId + room + timestamp);
+  let signature = await sign(caller, `aregoland/push-cancel/v2|${caller.id}|${targetId}|${room}|${timestamp}`);
   if (tamper) signature = signature.slice(0, -4) + 'AAAA';
-  return post('/push/cancel', { device_id: caller.id, target_device_id: targetId, room, signature, timestamp });
+  return post('/push/cancel', { device_id: caller.id, target_device_id: targetId, room, signature, timestamp, sig_v: 2 });
 }
 
 let failed = false;
@@ -102,10 +104,38 @@ try {
   assertEq(r2.status, 403, '2 tampered sig status');
   assertEq(r2.json?.error, 'invalid_signature', '2 tampered sig error');
 
+  // 2b) 2943 (B LOW 14c): domain separation — a v2 signature made for
+  //     /push/reject (same fields) is refused here; the legacy string (old app
+  //     versions) is still accepted.
+  {
+    const timestamp = new Date().toISOString();
+    const signature = await sign(caller, `aregoland/push-reject/v2|${caller.id}|${target.id}|${room}|${timestamp}`);
+    const r = await post('/push/cancel', { device_id: caller.id, target_device_id: target.id, room, signature, timestamp, sig_v: 2 });
+    assertEq(r.status, 403, '2b another route\'s v2 signature refused');
+    const ts2 = new Date().toISOString();
+    const legacy = await sign(caller, caller.id + target.id + room + ts2);
+    const l = await post('/push/cancel', { device_id: caller.id, target_device_id: target.id, room, signature: legacy, timestamp: ts2 });
+    assertEq(l.status, 200, '2b legacy signature still accepted');
+  }
+
   // 3) Fehlende Felder → 400.
   const r3 = await post('/push/cancel', { device_id: caller.id });
   assertEq(r3.status, 400, '3 missing fields status');
   assertEq(r3.json?.error, 'missing_fields', '3 missing fields error');
+
+  // 4) 2943: a pot per sender — 20 per minute, then 429 (before: unlimited,
+  //    and every request woke all of the target's devices).
+  let last = null;
+  for (let i = 0; i < 18; i += 1) last = await cancelPush(caller, target.id, room); // + tests 1 and 2b = 20
+  assertEq(last.status, 200, '4 20th cancel in the minute still passes');
+  const r4 = await cancelPush(caller, target.id, room);
+  assertEq(r4.status, 429, '4 21st cancel in the minute → 429');
+  assertEq(r4.json?.error, 'rate_limit', '4 error');
+  // … per sender: another caller is not held by it.
+  const other = await makeIdentity();
+  sockets.push(await online(TEST_PORT, other, { fsk: 18 }));
+  const r5 = await cancelPush(other, target.id, `${other.id}:${target.id}`);
+  assertEq(r5.status, 200, '5 another sender is not affected');
 
   console.log('\nALL PASS');
 } catch (e) {

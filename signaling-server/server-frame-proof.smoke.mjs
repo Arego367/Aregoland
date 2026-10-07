@@ -161,11 +161,14 @@ try {
     const m = V.mark();
     raw.send(JSON.stringify({ type: 'sym_pairing', payload: card(stranger) }));
     raw.send(`{"type":"sym_pairing","payload":"${card(stranger)}","srv":"${'ab'.repeat(32)}"}`);
+    raw.send(JSON.stringify({ type: 'relay_probe', payload: 'x' }));
     await sleep(500);
     raw.close();
+    // 2943 (step C): a type only the server builds never rides the open inbox
+    // relay — neither plain nor with a forged stamp. Other types still pass.
     const got = V.since(m, 'sym_pairing');
-    check('A1 the relay itself stays open (the victim receives both relayed frames)', got.length === 2, `got ${got.length}`);
-    check('A2 no relayed frame verifies — neither the plain nor the forged one', got.length === 2 && got.every((f) => !verifies(f, V.key)));
+    check('A1 a server-only type over the relay reaches nobody (plain or forged)', got.length === 0, `got ${got.length}`);
+    check('A2 the relay itself stays open for other types', V.since(m, 'relay_probe').length === 1);
   }
   {
     const m = V.mark();
@@ -264,9 +267,15 @@ try {
   // ── D: self edit, removed endpoint ─────────────────────────────────────
   console.log('— D child_profile_self_edit');
   {
-    // 2912v: the server honours the guardian's nickname switch — open it first.
-    const opened = await post('/child-settings', await signChildSettings(guardian, kid.id, { nickname_self_edit: true }));
-    check('D0 setup: guardian lets the child edit its nickname', opened.status === 200, `status ${opened.status}`);
+    // 2943: the nickname goes on only while the guardian's switch allows it
+    // (`nickname_self_edit`, or from 12 on) — before, the switch held only in
+    // the guardian's client.
+    const m0 = G.mark();
+    C.send({ type: 'child_profile_self_edit', profile: { nickname: 'Verboten' } });
+    await sleep(400);
+    check('D0 with the switch off the nickname reaches nobody', G.since(m0, 'child_profile_self_edit').length === 0);
+    const sw = await post('/child-settings', await signChildSettings(guardian, kid.id, { nickname_self_edit: true }));
+    check('D0b the guardian switches nickname editing on', sw.status === 200, `status ${sw.status}`);
     const mg = G.mark();
     C.send({ type: 'child_profile_self_edit', profile: { nickname: 'Lini' } });
     await sleep(400);

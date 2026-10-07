@@ -17,6 +17,9 @@
 //   4. gültiger Nachweis         → 202 (buffered, da Ziel offline).
 //   5. über dem Limit (11. Call) → 429 rate_limit.
 //
+// 2943 (B): plus the shared cases of `test-contact-route-cases.mjs` — banned
+// sender, stranger switch, forged relay over `inbox:`, malformed percent path.
+//
 // Lauf: `node signaling-server/sym-pairing-auth.smoke.mjs`.
 
 import { spawn } from 'child_process';
@@ -25,6 +28,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
+import { runContactRouteCases, ROUTE_CASES_ENV } from './test-contact-route-cases.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -100,6 +104,7 @@ function encodeSharePayload(id) {
 async function run() {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
     env: {
+      ...ROUTE_CASES_ENV,
       ...process.env,
       DB_PATH: TEST_DB,
       PORT: TEST_PORT,
@@ -272,6 +277,9 @@ async function run() {
       assertEq(data.delivered, undefined, 'kein delivered mehr');
       assertEq(data.ok, true, 'angenommen');
     });
+
+    // 2943 (B): the shared cases (see the head of test-contact-route-cases.mjs).
+    await runContactRouteCases({ base: BASE, port: TEST_PORT, route: 'sym-pairing', check, assertEq, assertTrue });
   } catch (err) {
     console.error('\n' + (err?.message || err));
     for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);

@@ -48,6 +48,15 @@ const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 const childOutput = [];
+/** 2943: the reason of the next `[push/call]` log line after `mark` ('' when it names none). */
+async function callLogReason(mark) {
+  for (let i = 0; i < 40; i += 1) {
+    const line = childOutput.slice(mark).map(([, l]) => l).join('').split('\n').find((l) => l.includes('[push/call]'));
+    if (line) return /reason=(\w+)/.exec(line)?.[1] ?? '';
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return 'no_log_line';
+}
 child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
 let childExit = null;
 child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
@@ -207,6 +216,29 @@ try {
   spoof.device_id = waker.id; // fremde ID behaupten, eigener Key/Signatur
   const bad6 = await post('/push/wakeup', spoof);
   assertEq(bad6.status, 403, '5 fremder Schlüssel zu fremder ID abgewiesen');
+
+  // ── 6) 2943 (B LOW 14c): the v2 strings of /push/register (POST/DELETE) ────
+  // The client signs `aregoland/push-register/v2|id|provider|ts|token` and, for
+  // DELETE, `aregoland/push-deregister/v2|id|ts|token` (the legacy deregister
+  // string bound no token at all).
+  {
+    const v2dev = await makeIdentityWide();
+    const tok = 'fcm-v2-' + v2dev.id.slice(3, 11);
+    const ts = new Date().toISOString();
+    const sig = await sign(v2dev, `aregoland/push-register/v2|${v2dev.id}|fcm|${ts}|${tok}`);
+    const ok = await post('/push/register', { device_id: v2dev.id, token: tok, provider: 'fcm', signature: sig, timestamp: ts, sig_v: 2, public_key_jwk: v2dev.jwk });
+    assertEq(ok.status, 200, '6 v2 register accepted');
+    const swapped = await post('/push/register', { device_id: v2dev.id, token: tok + '-other', provider: 'fcm', signature: sig, timestamp: ts, sig_v: 2, public_key_jwk: v2dev.jwk });
+    assertEq(swapped.status, 403, '6 v2 register signature does not carry over to another token');
+    const crossSig = await sign(v2dev, `aregoland/push-deregister/v2|${v2dev.id}|${ts}|${tok}`);
+    const cross = await post('/push/register', { device_id: v2dev.id, token: tok, provider: 'fcm', signature: crossSig, timestamp: ts, sig_v: 2, public_key_jwk: v2dev.jwk });
+    assertEq(cross.status, 403, '6 a deregister v2 signature is no register signature');
+    const del = await fetch(`${BASE}/push/register`, {
+      method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ device_id: v2dev.id, token: tok, signature: crossSig, timestamp: ts, sig_v: 2, public_key_jwk: v2dev.jwk }),
+    });
+    assertEq(del.status, 200, '6 v2 deregister accepted');
+  }
 
   console.log('\nALL PASS');
 } catch (e) {

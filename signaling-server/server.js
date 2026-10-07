@@ -3933,6 +3933,7 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
   // hält keinen dauerhaften Schlüssel mehr; der frühere identity_key_anchors-
   // Eintrag entfällt). Der Tombstone verhindert Resurrection.
   try { onlineIdentityKeys.delete(deviceId); } catch {}
+  try { lastProvenIdentityKeys.delete(deviceId); } catch {} // 2943 (B MED 12)
   try { db.run(`DELETE FROM push_tokens WHERE device_id = ?`, [deviceId]); } catch {}
   try { db.run(`DELETE FROM reminder_schedule WHERE device_id = ?`, [deviceId]); } catch {}
   try { db.run(`DELETE FROM reminder_sync_state WHERE device_id = ?`, [deviceId]); } catch {}
@@ -7373,6 +7374,9 @@ function supportOwnerDevices(deviceId) {
 // Rate-Limiting für Push-Wakeup: max 5/min pro Arego-ID (ARE-345)
 const pushWakeupRateLimit = new Map(); // deviceId → [timestamp, ...]
 const pushSyncWakeupRateLimit = new Map(); // deviceId → [timestamp, ...] — stiller Geräte-Abgleich-Weckruf (483g)
+// 2943 (step J MED 2): keys `sender|sibling` (5/min each) and `all|sender`
+// (this many per minute, room for a large own-device cluster).
+const SYNC_WAKEUPS_PER_SENDER = 60;
 // Test-Weckruf (Selbst-Test der Benachrichtigungen): EIGENER Topf, max 3/min pro
 // Arego-ID. Bewusst getrennt vom normalen Wakeup-Budget: sonst verbraucht ein
 // paarmal Testen die 5 Weckrufe/Minute, und die nächste ECHTE Nachricht an einen
@@ -7510,6 +7514,46 @@ const pushWakeupIpRateLimit = new Map(); // client-IP → [timestamp, ...]
 // lässt sich später eigen bemessen, ohne den Weckruf anzufassen. Eine eigene
 // Eichung für Anrufe gibt es heute nicht — wer sie ändert, misst sie.
 const pushCallIpRateLimit = new Map(); // client-IP → [timestamp, ...]
+// 2943 (MED 9): /contact-request, /contact-share and /sym-pairing per target
+// (per hour) and per address (per minute), keyed `route|target` / `route|ip`.
+// A sender pot alone held nobody: a device id is a free key pair.
+// 2943 (MED 9): active personal blocks per blocker (POST /contact-ban).
+const CONTACT_BANS_PER_BLOCKER_MAX = 2000;
+const contactRouteTargetLimit = new Map();
+const contactRouteIpLimit = new Map();
+const CONTACT_ROUTE_PER_TARGET_HOUR = { 'contact-request': 30, 'contact-share': 30, 'sym-pairing': 60 };
+const CONTACT_ROUTE_PER_IP_MINUTE = 60;
+function takeContactRouteSlots(req, route, targetId) {
+  const ipSlot = takeRateSlot(contactRouteIpLimit, `${route}|${callerIp(req)}`, CONTACT_ROUTE_PER_IP_MINUTE, 60_000);
+  if (!ipSlot) return false;
+  if (!takeRateSlot(contactRouteTargetLimit, `${route}|${targetId}`, CONTACT_ROUTE_PER_TARGET_HOUR[route] ?? 30, 3_600_000)) {
+    ipSlot.release();
+    return false;
+  }
+  return true;
+}
+// 2943 (Aras 2943s/2943af, D MED 1): does a contact frame for `targetId` go to
+// the target's GUARDIANS instead of the target? Only below FSK 12
+// (`SELF_DETERMINATION_FSK`, account-wide `getAccountFsk`) on an account that
+// has a guardian (`getAccountGuardians`). From 12 on the request goes straight
+// to the child, the guardian only hears of the decision (tier 'info', 873s) —
+// like everything else. Without a guardian nothing is routed. The target's own
+// guardian (any of his devices) is no stranger to it. The server still delivers
+// to the target's device (it stores nothing, S2); the attested frame carries
+// `guarded: true`, and the app passes it over the child→guardian bridge
+// (`forwardStrangerRequestToGuardians`) instead of showing it.
+function isContactFrameGuarded(targetId, senderId) {
+  const { v1, v2, guardians } = getAccountGuardians(targetId);
+  if (!guardians.length) return false;
+  if (getAccountFsk(targetId) >= SELF_DETERMINATION_FSK) return false;
+  return !isGuardianMatch(senderId, v1, v2);
+}
+// 2943 (MED 10): POST /push/register — per device, per address, tokens kept.
+const pushRegisterRateLimit = new Map();
+const pushRegisterIpRateLimit = new Map();
+const PUSH_REGISTER_PER_DEVICE = 10;
+const PUSH_REGISTER_PER_IP = 240;
+const PUSH_TOKENS_PER_DEVICE = 4;
 
 // 635 (Schicht 1): Rate-Limiting für die Verwalter-Geräte-Auflösung — max 20/min
 // pro Arego-ID. Endpunkt ist autorisiert (403 für Nicht-Verwalter) und read-only,
@@ -7631,6 +7675,9 @@ function nenntVersteckZustand(msg) {
 // (Empfehlung, QR, angenommene Anfrage — 1377h Zeilen 3 bis 5), bekommt ihn
 // nicht; dort reist der Schlüssel mit dem Auftrag selbst (die Empfehlung trägt
 // ihn, QR und Anfrage haben ihn schon in der Hand).
+//
+// 2943 (B MED 12): the key no longer depends on the target being ONLINE — it
+// comes from the last proven key, online or not (see `presenceSnapshotFor`).
 
 /** Wächter-Wert: die Vorprüfung konnte nichts ausschließen, jedes Ziel wird voll geprüft. */
 const ALL_BLOCKER_CANDIDATES = Symbol('all-blocker-candidates');
@@ -7872,30 +7919,31 @@ function genannteHaeuser(value, ids) {
 
 /**
  * Der Anwesenheits-Schnappschuss für einen NACHGEWIESENEN Frager. Liefert
- * `{ statuses, keys }`; `keys` enthält nur Ziele, die online sind und den
- * Frager nicht gesperrt haben. Die drei Regeln stehen oben am Block.
+ * `{ statuses, keys }`. Die drei Regeln stehen oben am Block.
+ *
+ * 2943 (B MED 12): `keys` no longer depends on the target being online. Before,
+ * a hidden target's status was null but its key came only while it was online —
+ * any proven asker with a reason (the directory is one a stranger has) could
+ * read a hidden person's online timeline from the presence of `keys[id]`. Now
+ * the key comes from the last proven key of the id (`lastProvenIdentityKeys`,
+ * kept past disconnect), for every target with a reason that has not banned
+ * the asker, online or not. `statuses` is unchanged: `true` only for online
+ * and visible targets.
  */
 function presenceSnapshotFor(ids, askerId, raeume = null) {
   const statuses = {};
   const keys = {};
   const candidates = contactBanBlockerCandidates(askerId);
-  const onlineIds = ids.filter((id) => { const s = onlineUsers.get(id); return !!(s && s.size > 0); });
-  // 1377f: der Grund wird nur für Ziele gerechnet, die überhaupt online sind —
-  // offline ist die Antwort ohnehin „nichts".
-  const hatGrund = onlineIds.length ? anwesenheitsGrundPruefer(askerId, onlineIds, raeume) : () => false;
+  const hatGrund = ids.length ? anwesenheitsGrundPruefer(askerId, ids, raeume) : () => false;
   for (const id of ids) {
     const sockets = onlineUsers.get(id);
     const online = !!(sockets && sockets.size > 0);
-    // Offline ist die Antwort ohnehin „nichts" — die Block-Abfrage braucht es
-    // nur, wo es etwas zu verbergen gibt, und nur für ein Ziel, das überhaupt
-    // gesperrt haben KANN.
+    // Die Block-Abfrage nur für ein Ziel, das überhaupt gesperrt haben KANN.
     const mayHaveBanned = candidates === ALL_BLOCKER_CANDIDATES || (candidates !== null && candidates.has(id));
-    if (!online || (mayHaveBanned && isContactBanned(id, askerId)) || !hatGrund(id)) {
-      statuses[id] = null;
-      continue;
-    }
-    statuses[id] = hiddenPresenceUsers.has(id) ? null : true;
-    const k = getOnlineIdentityKey(id);
+    statuses[id] = null;
+    if ((mayHaveBanned && isContactBanned(id, askerId)) || !hatGrund(id)) continue;
+    if (online && !hiddenPresenceUsers.has(id)) statuses[id] = true;
+    const k = getOnlineIdentityKey(id) || getLastProvenIdentityKey(id);
     if (k) keys[id] = k;
   }
   return { statuses, keys };
@@ -7923,6 +7971,24 @@ function setOnlineIdentityKey(deviceId, jwk) {
 }
 function getOnlineIdentityKey(deviceId) {
   return onlineIdentityKeys.get(deviceId) || null;
+}
+
+// 2943 (B MED 12): the last PROVEN identity key per id, kept past disconnect
+// so a presence snapshot can deliver a key without saying "online" (see
+// `presenceSnapshotFor`). Public keys only, memory only, bounded (oldest out).
+// Never a source for signature checks — those stay on `onlineIdentityKeys`.
+const LAST_PROVEN_IDENTITY_KEYS_MAX = 100_000;
+const lastProvenIdentityKeys = new Map();
+function rememberProvenIdentityKey(deviceId, jwk) {
+  if (!deviceId || !jwk) return;
+  lastProvenIdentityKeys.delete(deviceId);
+  if (lastProvenIdentityKeys.size >= LAST_PROVEN_IDENTITY_KEYS_MAX) {
+    lastProvenIdentityKeys.delete(lastProvenIdentityKeys.keys().next().value);
+  }
+  lastProvenIdentityKeys.set(deviceId, jwk);
+}
+function getLastProvenIdentityKey(deviceId) {
+  return lastProvenIdentityKeys.get(deviceId) || null;
 }
 
 // ── Session-Token (Aufgabe 240e, Audit 6.65 Befund B4) ───────────────────────
@@ -8977,6 +9043,31 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > minuteAgo);
     if (fresh.length === 0) pushCallIpRateLimit.delete(k);
     else                    pushCallIpRateLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of contactRouteTargetLimit) {
+    const fresh = stamps.filter(t => t > now - 3_600_000);
+    if (fresh.length === 0) contactRouteTargetLimit.delete(k);
+    else                    contactRouteTargetLimit.set(k, fresh);
+  }
+  // 2943 (MED 13): a call or room cell nobody sits in any more. The paths that
+  // empty them delete them as well; this catches whatever slips past (a
+  // participant whose line died without its close reaching the call).
+  for (const [spaceId, call] of spaceCalls) {
+    for (const [id, peer] of call.participants) {
+      if (peer.readyState === 3) call.participants.delete(id);
+    }
+    if (call.participants.size === 0) spaceCalls.delete(spaceId);
+  }
+  for (const [roomKey, members] of rooms) {
+    if (members.size === 0) rooms.delete(roomKey);
+  }
+  // 2943: the call-signal pots, and two maps that were never swept (LOW 14).
+  for (const map of [relayWakeSenderRateLimit, contactRouteIpLimit, pushRegisterRateLimit, pushRegisterIpRateLimit]) {
+    for (const [k, stamps] of map) {
+      const fresh = stamps.filter(t => t > minuteAgo);
+      if (fresh.length === 0) map.delete(k);
+      else                    map.set(k, fresh);
+    }
   }
   for (const [k, stamps] of pushReminderRateLimit) {
     const fresh = stamps.filter(t => t > minuteAgo);
@@ -11435,11 +11526,20 @@ function deliverLiveOnly(targetDeviceId, raw, opts = {}) {
 // Anstehende nach, und das hält die FCM/WebPush-Endpoints locker. Fire-and-
 // forget: die Pushes laufen asynchron, der Aufrufer wartet nicht.
 const lastWakeupByTarget = new Map();
-function wakeupTargetDevices(targetDeviceId) {
+/**
+ * @param gate 2943 (B MED 8): optional, asked only when the per-target throttle
+ *   would let this wake-up through — returns null (no wake-up, the throttle
+ *   stays untouched) or `{ quiet }`. The open inbox relay passes its pots here
+ *   (`relayWakeGate`), so a throttled wake-up costs the sender no slot.
+ */
+function wakeupTargetDevices(targetDeviceId, gate = null) {
   if (!targetDeviceId) return;
   const now = Date.now();
   const last = lastWakeupByTarget.get(targetDeviceId) ?? 0;
   if (now - last < 60_000) return;
+  const decision = gate ? gate() : { quiet: false };
+  if (!decision) return;
+  const quiet = !!decision.quiet;
   lastWakeupByTarget.set(targetDeviceId, now);
   let rows;
   try {
@@ -11453,10 +11553,10 @@ function wakeupTargetDevices(targetDeviceId) {
           // 876: Totes FCM-Token (404 UNREGISTERED — App weg / Gerät zurückgesetzt)
           // sofort abräumen, wie beim Web-Push. Sonst weckt der Server jahrelang
           // eine Identität, die es auf keinem Gerät mehr gibt.
-          const r = await sendFcmWakeup(token);
+          const r = await sendFcmWakeup(token, null, false, null, quiet);
           if (r?.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [targetDeviceId, token]);
         } else if (provider === 'webpush' && vapidKeys) {
-          const r = await sendWebPush(JSON.parse(token), { _t: 'wakeup' }, vapidKeys);
+          const r = await sendWebPush(JSON.parse(token), quiet ? { _t: 'wakeup', quiet: true } : { _t: 'wakeup' }, vapidKeys);
           // Erloschenes Abo (404/410) sofort entfernen — hält die Tabelle sauber.
           if (r.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [targetDeviceId, token]);
         }
@@ -13732,13 +13832,13 @@ function removeChildDeviceRow(child_id, guardian_id) {
   // Beide Seiten auffrischen. Für die Verwalter-Geräte ist genau DIESE
   // Geräte-Kennung aus der Kinder-Liste gefallen — dieselbe Nachricht wie
   // beim Lösen, nur eben für ein Gerät statt für alle.
-  pushToGuardianDevices(guardian_id, JSON.stringify({ type: 'child_unlinked', child_id }));
+  pushToGuardianDevices(guardian_id, JSON.stringify({ type: 'child_unlinked', child_id }), undefined, { attest: true });
   // Und das entfernte Gerät selbst: es hat diesen Verwalter nicht mehr.
   const rdSockets = onlineUsers.get(child_id);
   let rdDelivered = false;
   if (rdSockets) {
     const rdNotify = JSON.stringify({ type: 'child_unlinked', parent_id: guardian_id });
-    for (const ws of rdSockets) { if (ws.readyState === 1) { ws.send(rdNotify); rdDelivered = true; } }
+    for (const ws of rdSockets) { if (ws.readyState === 1) { ws.send(attestedFor(ws, rdNotify)); rdDelivered = true; } }
   }
   if (!rdDelivered) wakeupTargetDevices(child_id);
 }
@@ -15081,13 +15181,6 @@ function pushToGuardianDevices(guardianDeviceId, payload, excludeId, opts = {}) 
   }
 }
 
-// 372/379a: pushToGuardianDevices ist seit dem Puffer-Teardown selbst live-only —
-// die frühere Sonder-Variante pushToGuardianDevicesLive ist damit nur noch ein
-// Alias (ohne excludeId) und bleibt für die Kind-Bridge-Aufrufstelle erhalten.
-function pushToGuardianDevicesLive(guardianDeviceId, payload) {
-  pushToGuardianDevices(guardianDeviceId, payload);
-}
-
 /**
  * Aufgabe 503: Die Verwalter-Beziehung (guardian_1/2) und die FSK-Stufe sind ein
  * Merkmal des MENSCHEN (EUDI-Hash), nicht des einzelnen Geräts. Sie liegen aber
@@ -15294,7 +15387,7 @@ async function fetchFcmAccessTokenFresh(nowSec) {
  *   eingefroren/beendet ist. Wie beim Anruf (905a) ist das Paar pro Push frisch
  *   gewürfelt und für Google bedeutungslos.
  */
-async function sendFcmWakeup(token, kind = null, notify = null, test = false, blind = null, quiet = false) {
+async function sendFcmWakeup(token, kind = null, test = false, blind = null, quiet = false) {
   if (!fcmServiceAccount) return { gone: false };
   const accessToken = await fetchFcmAccessToken();
   if (!accessToken) return { gone: false };
@@ -15305,24 +15398,9 @@ async function sendFcmWakeup(token, kind = null, notify = null, test = false, bl
   if (test) data.test = '1';
   if (quiet) data.quiet = '1';
   if (blind && blind.rn && blind.rt) { data.rn = blind.rn; data.rt = blind.rt; }
-  // 459f: ZUVERLÄSSIGE Anzeige. Ein reiner data-Push muss von der App selbst zur
-  // Anzeige gebracht werden — dazu muss Android die App aus dem Tiefschlaf wecken,
-  // was Doze/Akku-Manager unregelmäßig blockieren (Aras' „mal kommt's, mal nicht").
-  // Mit einem notification-Display-Push zeigt das Android-SYSTEM die Meldung
-  // direkt an, OHNE die App zu wecken → zuverlässig auch am gesperrten/beendeten
-  // Gerät. `notify` (Titel/Text/Kanal) setzt der /push/wakeup-Pfad nach den
-  // gespiegelten Empfänger-Einstellungen; fehlt es, bleibt es beim stillen
-  // data-Wecksignal (z.B. reiner P2P-Reconnect-Trigger).
+  // 2943 (B LOW 14): the `notify` display block (459f) is gone — no caller
+  // ever passed one, every wakeup is the silent data push.
   const message = { token, data, android: { priority: 'HIGH' } };
-  if (notify) {
-    message.notification = { title: notify.title, body: notify.body };
-    message.android.notification = {
-      channel_id: notify.channel || 'aregoland_messages',
-      notification_priority: 'PRIORITY_HIGH',
-      // Eine Meldung pro Welle: gleicher Tag ersetzt die vorige (kein Stapel).
-      tag: 'aregoland-message',
-    };
-  }
   let resp;
   try {
     resp = await fetch(url, {
@@ -15940,6 +16018,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       }
       recent.push(now);
       symPairingRateLimit.set(senderId, recent);
+      // 2943 (MED 9): per target and per address too — the sender pot alone
+      // holds nobody who draws a fresh key pair for every request.
+      if (!takeContactRouteSlots(req, 'sym-pairing', targetId)) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
 
       // 366x: optionaler verschlüsselter Namens-Blob — der Server reicht ihn
       // opak weiter (sieht nur Ciphertext, der Payload trägt keinen Namen mehr).
@@ -15955,11 +16040,15 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const policyRowsSym = db.exec(`SELECT accept_unknown_requests FROM user_auth WHERE device_id = ?`, [targetId]);
       const requestsOff = !!(policyRowsSym.length && policyRowsSym[0].values.length && policyRowsSym[0].values[0][0] === 0);
       const requestAllowed = !requestsOff && !isContactBanned(targetId, senderId);
+      // 2943 (Aras 2943s/2943af): a target below 12 with a guardian gets such a
+      // request only via its guardians (see `isContactFrameGuarded`).
+      const symGuarded = requestAllowed && isContactFrameGuarded(targetId, senderId);
       const envelope = JSON.stringify({
         type: 'sym_pairing',
         payload,
         ...(sealed ? { sealed } : {}),
         ...(requestAllowed ? { request_allowed: true } : {}),
+        ...(symGuarded ? { guarded: true } : {}),
       });
       // 1859: attested — the target takes a pairing only as the server's word.
       const result = deliverLiveOnly(targetId, envelope, { attest: true });
@@ -16047,6 +16136,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       }
       recent.push(now);
       contactRequestRateLimit.set(senderId, recent);
+      // 2943 (MED 9): per target and per address too — the sender pot alone
+      // holds nobody who draws a fresh key pair for every request.
+      if (!takeContactRouteSlots(req, 'contact-request', targetId)) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
 
       // 418b: Persönlicher Kontakt-Block auf EUDI-Hash-Ebene. Hat das Ziel den
       // Absender (oder ein anderes Profil derselben Person) dauerhaft blockiert,
@@ -16068,7 +16164,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Absender bekommt es offen angezeigt (403 requests_disabled), statt im
       // Dunkeln zu tappen. Fehlt ein user_auth-Eintrag, gilt der Default
       // „annehmen". Kind-Konten bleiben unberührt (Default 1): ihre Anfragen
-      // laufen über die FSK-Treppe/Verwalter-Bridge (4.9 / 343d), nicht hier.
+      // laufen über die Verwalter-Bridge (4.9 / 4.31), siehe `guarded` unten.
       const policyRows = db.exec(`SELECT accept_unknown_requests FROM user_auth WHERE device_id = ?`, [targetId]);
       if (policyRows.length && policyRows[0].values.length && policyRows[0].values[0][0] === 0) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -16079,7 +16175,15 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // 366x: optionaler verschlüsselter Namens-Blob — opak weitergereicht.
       const sealed = typeof parsed.sealed === 'string' && parsed.sealed.length <= 4096
         ? parsed.sealed : null;
-      const envelope = JSON.stringify({ type: 'contact_request', payload, ...(sealed ? { sealed } : {}) });
+      // 2943 (Aras 2943s/2943af): requests from strangers stay allowed while the
+      // target has NO guardian; with a guardian and below 12 they go to the
+      // guardian, who decides; from 12 on straight to the child, the guardian
+      // only hears of the decision. Decided here (`isContactFrameGuarded`), not
+      // by the 16 switch — the app never shows a `guarded` frame to the child.
+      const guarded = isContactFrameGuarded(targetId, senderId);
+      const envelope = JSON.stringify({
+        type: 'contact_request', payload, ...(sealed ? { sealed } : {}), ...(guarded ? { guarded: true } : {}),
+      });
       // 1859: attested — the four gates above (signature, rate, block, switch)
       // hold only if the target cannot be reached around them by the relay.
       const result = deliverLiveOnly(targetId, envelope, { attest: true });
@@ -16187,6 +16291,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // herauskommt. Gleiche Linie wie beim Notknopf-Schalter (S6/S10: der
       // sichere Weg ist immer offen, nur der unsichere hat eine Stufe).
       if (accept === 1 && denyIfFskTooLow(res, id, 'contact:accept-unknown')) return;
+      // 2943 (MED 9): a deleted account's id gets no fresh `user_auth` row back
+      // (the upsert below would revive it) — the same answer as at /directory.
+      if (isDeviceIdTombstoned(id)) {
+        res.writeHead(410, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'account_deleted' }));
+        return;
+      }
 
       const now = new Date().toISOString();
       // Upsert: ein Erwachsener ohne user_auth-Eintrag (noch nie per WS
@@ -16292,14 +16403,52 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       }
       recent.push(now);
       contactShareRateLimit.set(senderId, recent);
+      // 2943 (MED 9): per target and per address too — the sender pot alone
+      // holds nobody who draws a fresh key pair for every request.
+      if (!takeContactRouteSlots(req, 'contact-share', targetId)) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
 
+      // 2943 (step C MED 6): a locked child recommends nobody — the app hides
+      // the button (isChildLocked), and the server says it a second time (S12).
+      if (getAccountGuardians(senderId).guardians.length > 0 && !isChildSelfDetermined(senderId)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'child_locked' }));
+        return;
+      }
+      // 2943 (step C MED 6): the block and the stranger switch, as at
+      // /contact-request. A blocked sender, or one the server knows no reason
+      // for (`anwesenheitsGrundPruefer`: contact pair room, family, account)
+      // while the target takes nothing from strangers, is NOT delivered — and
+      // told nothing else than an offline target: `delivered: null` (1377f).
+      // The sender's outbox repeats; a real contact gets through once the pair
+      // room stands.
+      const shareBlocked = isContactBanned(targetId, senderId);
+      const sharePolicy = shareBlocked ? [] : db.exec(`SELECT accept_unknown_requests FROM user_auth WHERE device_id = ?`, [targetId]);
+      const strangersOff = sharePolicy.length > 0 && sharePolicy[0].values.length > 0 && sharePolicy[0].values[0][0] === 0;
+      if (shareBlocked || (strangersOff && !anwesenheitsGrundPruefer(senderId, [targetId])(targetId))) {
+        res.writeHead(202, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ delivered: null, buffered: false }));
+        return;
+      }
+
+      // 2943 (Aras 2943af): a target below 12 with a guardian takes no
+      // recommendation (its contacts come only through the guardian, 4.9);
+      // the mark lets the app drop it. From 12 on a shared contact reaches the
+      // child like anyone's (4.26 „Teilen").
+      const shareGuarded = isContactFrameGuarded(targetId, senderId);
       const envelope = JSON.stringify({
         type: 'contact_share',
         payload,
+        ...(shareGuarded ? { guarded: true } : {}),
         ...(sealed ? { sealed } : {}),
         ...(recId && recName ? { recommended: { deviceId: recId, displayName: recName, ...(recKey ? { publicKeyJwk: recKey } : {}) } } : {}),
       });
-      const result = deliverLiveOnly(targetId, envelope);
+      // 2943 (step C MED 6): attested — the gates above hold only if the target
+      // cannot be reached around them by the relay (which refuses the type now).
+      const result = deliverLiveOnly(targetId, envelope, { attest: true });
       res.writeHead(202, { 'Content-Type': 'application/json' });
       // 1377f: wie `/sym-pairing`. Der Empfänger einer Empfehlung ist Kontakt
       // des Absenders — der Grund ist der Paar-Raum.
@@ -16338,9 +16487,6 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const body = await readBody(req);
       const parsed = JSON.parse(body || '{}');
       const senderId = sanitizeId(String(parsed.deviceId ?? ''));
-      const displayName = typeof parsed.displayName === 'string'
-        ? parsed.displayName.slice(0, 200)
-        : null;
       if (!senderId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_sender' }));
@@ -16376,12 +16522,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       recent.push(now);
       symRemovalRateLimit.set(senderId, recent);
 
-      const envelope = JSON.stringify({
-        type: 'contact_removed',
-        deviceId: senderId,
-        ...(displayName ? { displayName } : {}),
-      });
-      const result = deliverLiveOnly(targetId, envelope);
+      // 2943 (B LOW 14): the `contact_removed` frame is no longer sent — no
+      // client reads it (1301w took the branch out of use-inbox-listener.ts;
+      // removing is silent by design, 454az). The route answers as before so an
+      // old app's call does not fail.
       res.writeHead(202, { 'Content-Type': 'application/json' });
       // 1377f: KEIN `delivered` mehr. Die App hat für diesen Weg gar keinen
       // Absender, und das Feld sagte jedem, der einen Schlüssel mitbringt, ob
@@ -20030,6 +20174,18 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       if (existing.length && existing[0].values.length) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true, already_active: true }));
+        return;
+      }
+      // 2943 (MED 9): a cap on active blocks per blocker. Each row is read on
+      // every delivery check (`isContactBanned`), and one free key pair could
+      // write any number of them.
+      const activeBans = db.exec(
+        `SELECT COUNT(*) FROM aregoland_contact_bans WHERE blocker_id = ? AND status = 'active'`,
+        [String(callerId)]
+      );
+      if (Number(activeBans[0]?.values[0]?.[0] ?? 0) >= CONTACT_BANS_PER_BLOCKER_MAX) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'too_many_bans', max: CONTACT_BANS_PER_BLOCKER_MAX }));
         return;
       }
       const targetEudi = findEudiHashForCleanup(String(target_id));
@@ -24957,13 +25113,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // 1046: an ALLE Geräte des Kindes — die Verknüpfung ist gerade auf jeder
       // Konto-Zeile gefallen, also muss auch jedes Gerät seinen lokalen
       // Verwalter-Stand räumen (gleiche Zustellung wie bei der FSK-18-Loslösung).
-      pushToGuardianDevices(guardian_id, JSON.stringify({ type: 'child_unlinked', child_id }));
+      pushToGuardianDevices(guardian_id, JSON.stringify({ type: 'child_unlinked', child_id }), undefined, { attest: true });
       const childNotify = JSON.stringify({ type: 'child_unlinked', parent_id: guardian_id });
       for (const id of childRowIds) {
         const childSockets = onlineUsers.get(id);
         let childDelivered = false;
         if (childSockets) {
-          for (const ws of childSockets) { if (ws.readyState === 1) { ws.send(childNotify); childDelivered = true; } }
+          for (const ws of childSockets) { if (ws.readyState === 1) { ws.send(attestedFor(ws, childNotify)); childDelivered = true; } }
         }
         if (!childDelivered) wakeupTargetDevices(id);
       }
@@ -25143,13 +25299,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // greifen: der Geräumte verliert das Kind aus seiner Liste, jedes Gerät des
       // Kindes räumt diesen Verwalter lokal (1046 — der Platz ist auf JEDER
       // Konto-Zeile gefallen).
-      pushToGuardianDevices(target_guardian_id, JSON.stringify({ type: 'child_unlinked', child_id }));
+      pushToGuardianDevices(target_guardian_id, JSON.stringify({ type: 'child_unlinked', child_id }), undefined, { attest: true });
       const cgChildNotify = JSON.stringify({ type: 'child_unlinked', parent_id: target_guardian_id });
       for (const id of cgChildRowIds) {
         const cgSockets = onlineUsers.get(id);
         let cgDelivered = false;
         if (cgSockets) {
-          for (const ws of cgSockets) { if (ws.readyState === 1) { ws.send(cgChildNotify); cgDelivered = true; } }
+          for (const ws of cgSockets) { if (ws.readyState === 1) { ws.send(attestedFor(ws, cgChildNotify)); cgDelivered = true; } }
         }
         if (!cgDelivered) wakeupTargetDevices(id);
       }
@@ -26304,7 +26460,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // damit die vorhandenen Handler (handleChildUnlinked) ohne Sonderfall greifen:
       // alle Geräte des Ex-Verwalters verlieren das Kind aus ihrer Liste, die
       // anderen Geräte des Kindes entfernen den Verwalter lokal.
-      pushToGuardianDevices(guardian_id, JSON.stringify({ type: 'child_unlinked', child_id }));
+      pushToGuardianDevices(guardian_id, JSON.stringify({ type: 'child_unlinked', child_id }), undefined, { attest: true });
       const rgChildNotify = JSON.stringify({ type: 'child_unlinked', parent_id: guardian_id });
       // 1046: an ALLE Geräte des Kindes — der Verwalter ist gerade auf jeder
       // Konto-Zeile gefallen, also räumt auch jedes Gerät seinen lokalen Stand.
@@ -26312,7 +26468,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         const rgChildSockets = onlineUsers.get(id);
         let rgDelivered = false;
         if (rgChildSockets) {
-          for (const ws of rgChildSockets) { if (ws.readyState === 1) { ws.send(rgChildNotify); rgDelivered = true; } }
+          for (const ws of rgChildSockets) { if (ws.readyState === 1) { ws.send(attestedFor(ws, rgChildNotify)); rgDelivered = true; } }
         }
         if (!rgDelivered) wakeupTargetDevices(id);
       }
@@ -29981,6 +30137,20 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
+      // 2943 (MED 10): a pot per device and per address (slots taken after the
+      // last `await`, see takeRateSlot).
+      const regSlot = takeRateSlot(pushRegisterRateLimit, String(device_id), PUSH_REGISTER_PER_DEVICE, 60_000);
+      if (!regSlot) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
+      if (!takeRateSlot(pushRegisterIpRateLimit, callerIp(req), PUSH_REGISTER_PER_IP, 60_000)) {
+        regSlot.release();
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
       const now = Date.now();
       // 2941bw: only the channel is stored. A `prefs` field from an old bundle
       // is ignored — the server never used it (the wake-up is content-free).
@@ -30000,6 +30170,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // können: der Schlüssel, den DELETE /push/register verlangt, ging mit dem
       // Zurücksetzen verloren.
       db.run(`DELETE FROM push_tokens WHERE token = ? AND device_id != ?`, [token, device_id]);
+      // 2943 (MED 10): at most PUSH_TOKENS_PER_DEVICE per device, the newest
+      // win — every wake-up walks all of them, one request each.
+      db.run(
+        `DELETE FROM push_tokens WHERE device_id = ? AND token NOT IN (
+           SELECT token FROM push_tokens WHERE device_id = ? ORDER BY updated_at DESC LIMIT ?)`,
+        [device_id, device_id, PUSH_TOKENS_PER_DEVICE]
+      );
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
@@ -30337,7 +30514,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         for (const [token, provider] of rows[0].values) {
           try {
             if (provider === 'fcm') {
-              const r = await sendFcmWakeup(token, wakeKind, null, isTest, pairRoom ? blindCallRoom(pairRoom) : null, quiet);
+              const r = await sendFcmWakeup(token, wakeKind, isTest, pairRoom ? blindCallRoom(pairRoom) : null, quiet);
               // NUR zählen, was Google angenommen hat. Vorher zählte jeder
               // Versuch als Erfolg — der Test-Weckruf meldete „gesendet", auch
               // wenn gar nichts rausging, und der Nutzer suchte den Fehler auf
@@ -30450,8 +30627,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Eigenes Rate-Limit (getrennt vom Nachrichten-Weckruf): max 5/min pro Sender.
       const now = Date.now();
       const minuteAgo = now - 60_000;
-      // 2912v: read only — no map entry before the signature is verified.
-      const timestamps = (pushSyncWakeupRateLimit.get(device_id) || []).filter(t => t > minuteAgo);
+      // 2943 (step J MED 2): the pot is per sender AND sibling, so it grows with
+      // the account — one pot per sender starved the 4th device of a burst
+      // (the app wakes each sibling at most twice a minute and at most 30 in
+      // all per minute, device-sync.ts WAKE_BUDGET_PER_WINDOW).
+      const syncPotKey = `${device_id}|${target_device_id}`;
+      const timestamps = (pushSyncWakeupRateLimit.get(syncPotKey) ?? []).filter(t => t > minuteAgo);
       if (timestamps.length >= 5) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
@@ -30470,11 +30651,20 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       // Slot taken after the last `await` (see takeRateSlot).
-      if (!takeRateSlot(pushSyncWakeupRateLimit, device_id, 5, 60_000)) {
+      // 2943: first a sender-wide pot that scales with nothing the caller
+      // chooses — it keeps 1883's rule below (a foreign target is not free).
+      const syncSenderSlot = takeRateSlot(pushSyncWakeupRateLimit, `all|${device_id}`, SYNC_WAKEUPS_PER_SENDER, 60_000);
+      if (!syncSenderSlot) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
         return;
       }
+      if (!isOwnSyncTarget(device_id, target_device_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_own_device' }));
+        return;
+      }
+
       // 1883: Das Ziel muss ein EIGENES Gerät sein. Der Riegel steht NACH der
       // Platz-Nahme, nicht davor: sonst wäre die Fremd-Weckung zwar wirkungslos,
       // aber umsonst — beliebig viele Anfragen mit fremdem Ziel kosteten den
@@ -30486,9 +30676,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // (**S13**). Ein ehrlicher Client landet hier nur mit einer veralteten
       // `knownDevices`-Liste — der Weckruf ist best-effort, und der nächste
       // Registry-Abgleich dampft den toten Eintrag ohnehin ein (634a/1131a).
-      if (!isOwnSyncTarget(device_id, target_device_id)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_own_device' }));
+      // 2943: then 5 per minute per sibling.
+      if (!takeRateSlot(pushSyncWakeupRateLimit, syncPotKey, 5, 60_000)) {
+        syncSenderSlot.release();
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
         return;
       }
       const rows = db.exec(
@@ -31322,6 +31514,118 @@ function takeWsFrameToken(ws) {
   return true;
 }
 
+// 2943 (MED 8): per line and inbox target, a byte bucket for the open inbox
+// relay — two of the largest frames at once, then 1 MiB/s.
+const INBOX_RELAY_BYTES_BURST = 2 * WS_FRAME_MAX;
+const INBOX_RELAY_BYTES_PER_SECOND = 1024 * 1024;
+function takeInboxRelayBytes(ws, room, bytes) {
+  if (wsNodeSessions.has(ws)) return true;
+  const now = Date.now();
+  const buckets = (ws._inboxRelayBytes ??= new Map());
+  let b = buckets.get(room);
+  if (!b) {
+    if (buckets.size >= WS_ROOMS_PER_LINE_MAX) buckets.delete(buckets.keys().next().value);
+    b = { tokens: INBOX_RELAY_BYTES_BURST, at: now };
+    buckets.set(room, b);
+  } else {
+    b.tokens = Math.min(INBOX_RELAY_BYTES_BURST, b.tokens + ((now - b.at) / 1000) * INBOX_RELAY_BYTES_PER_SECOND);
+    b.at = now;
+  }
+  if (b.tokens < bytes) return false;
+  b.tokens -= bytes;
+  return true;
+}
+
+// 2943 (MED 8): a relayed frame that finds nobody wakes the target only for a
+// PROVEN sender (or a house node) the target has not blocked. Before, any
+// anonymous line woke any device once a minute, for ever, and a blocked person
+// still did. The per-target throttle in `wakeupTargetDevices` stays.
+function relayMayWake(ws, senderSession, targetId) {
+  if (wsNodeSessions.has(ws)) return true;
+  if (!senderSession?.auth_owner || !senderSession.device_id) return false;
+  return !isContactBanned(String(targetId), String(senderSession.device_id));
+}
+
+// 2943 (B MED 8): the relay wake-up gets the same brakes as /push/wakeup —
+// a pot per sender (RELAY_WAKES_PER_SENDER a minute), the per-address pot
+// shared with /push/wakeup (`pushWakeupIpRateLimit`, 240 a minute; a free key
+// pair is a fresh sender pot, an address is not), and the target's audible
+// pot: past WAKEUP_AUDIBLE_PER_TARGET tones per window in the `direct` pot
+// (the one /push/wakeup's message wake-ups count in) the wake-up still goes
+// out, only silent. Between child and guardian the pair's own bond pot counts
+// instead, as at /push/wakeup. A house node is infrastructure and keeps its
+// path (no pots). Slots are taken only when the per-target throttle would send.
+const RELAY_WAKES_PER_SENDER = 5;
+const relayWakeSenderRateLimit = new Map(); // senderId → [timestamp, ...]
+function relayWakeGate(ws, senderSession, targetId) {
+  return () => {
+    if (wsNodeSessions.has(ws)) return { quiet: false };
+    const sender = String(senderSession?.device_id ?? '');
+    if (!sender) return null;
+    const senderSlot = takeRateSlot(relayWakeSenderRateLimit, sender, RELAY_WAKES_PER_SENDER, 60_000);
+    if (!senderSlot) return null;
+    if (!takeRateSlot(pushWakeupIpRateLimit, ws._callerIp || 'unknown', 240, 60_000)) {
+      senderSlot.release();
+      return null;
+    }
+    const target = String(targetId);
+    const bond = isWakeupGuardianBond(sender, target);
+    const audible = bond
+      ? takeRateSlot(wakeupAudibleByTarget, `bond|${target}|${sender}`, WAKEUP_BOND_AUDIBLE_PER_PAIR, WAKEUP_AUDIBLE_WINDOW_MS)
+      : takeRateSlot(wakeupAudibleByTarget, `direct|${target}`, WAKEUP_AUDIBLE_PER_TARGET, WAKEUP_AUDIBLE_WINDOW_MS);
+    return { quiet: !audible };
+  };
+}
+
+// 2943 (B HIGH 5): `update_presence` answers per line. Each frame may name up to
+// 200 ids (the client's whole watch list, `presence-watch-list.ts`), and each
+// answer is a snapshot over all of them — a line could ask for it 100 times a
+// second. Now the ids are metered: a bucket of PRESENCE_IDS_BURST, refilled at
+// PRESENCE_IDS_PER_SECOND (200 ids per 10 s, one full list). The client sends
+// the FULL list again on every outbox change and treats each answer as the
+// whole state — so an over-budget request is not refused but deferred, and
+// only the newest deferred one is answered (it supersedes the older ones).
+const PRESENCE_IDS_BURST = 1000;
+const PRESENCE_IDS_PER_SECOND = 20;
+function answerPresenceMetered(ws, idCount, answer) {
+  const send = () => { try { answer(); } catch { /* line gone */ } };
+  if (ws._presenceDeferred) { ws._presenceDeferred = { idCount, answer: send }; return; }
+  const now = Date.now();
+  refillBucket(ws, '_presenceIds', PRESENCE_IDS_BURST, PRESENCE_IDS_PER_SECOND, now);
+  if (ws._presenceIds >= idCount) {
+    ws._presenceIds -= idCount;
+    send();
+    return;
+  }
+  ws._presenceDeferred = { idCount, answer: send };
+  const waitMs = Math.ceil(((idCount - ws._presenceIds) / PRESENCE_IDS_PER_SECOND) * 1000);
+  const timer = setTimeout(() => {
+    const next = ws._presenceDeferred;
+    ws._presenceDeferred = null;
+    if (!next || ws.readyState !== 1) return;
+    answerPresenceMetered(ws, next.idCount, next.answer);
+  }, waitMs);
+  timer.unref?.();
+}
+
+// 2943 (step C): frame types only the server builds. See the relay block.
+const RELAY_SERVER_ONLY_TYPES = new Set([
+  'auth_ok', 'auth_error', 'auth_challenge', 'account_deleted', 'account_fsk_synced', 'al_id_changed',
+  'child_detached', 'child_unlinked', 'child_guardian_relay', 'child_profile_self_edit',
+  'child_action_request', 'child_action_pending', 'child_action_response',
+  'device_revoked', 'device_suspended', 'device_hold_changed', 'child_device_hold_changed',
+  'contact_request', 'contact_share', 'contact_reverse', 'contact_removed', 'sym_pairing',
+  'presence_update', 'support_reply', 'space_url_status', 'cloud_device_mode_changed',
+  'space_node_registered', 'space_node_revoked', 'space_founder_transfer',
+]);
+
+function refillBucket(ws, key, burst, perSecond, now) {
+  const at = `${key}At`;
+  if (ws[key] === undefined) { ws[key] = burst; ws[at] = now; return; }
+  const refill = ((now - ws[at]) / 1000) * perSecond;
+  if (refill > 0) { ws[key] = Math.min(burst, ws[key] + refill); ws[at] = now; }
+}
+
 wss.on('connection', (ws, req) => {
   // ── Aufgabe 1263c: Heartbeat-State — gilt für alle WS-Pfade ────────────────
   // `isAlive` wird im 30-s-Tick (siehe oben bei `WebSocketServer`-Init) auf
@@ -31331,6 +31635,8 @@ wss.on('connection', (ws, req) => {
   // `false`, terminiert der Heartbeat-Loop die Verbindung.
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
+  // 2943 (B MED 8): the caller's address, for the relay wake-up's IP pot.
+  ws._callerIp = callerIp(req);
 
   let roomId = null;
   // 740 (Multiplex): Eine WS kann MEHRERE Rooms tragen (gemeinsame Leitung für
@@ -31470,7 +31776,6 @@ wss.on('connection', (ws, req) => {
       // (`grep -c space-mls server.js` → 0), es entsteht allein im Client.
       const isSpaceMls  = joinRoomId.startsWith('space-mls:');
       const isSpaceCall = joinRoomId.startsWith('space-call:');
-      const isDeviceSync = joinRoomId.startsWith('device-sync:');
 
       // ── 1273 Schritt A: Ohne NACHGEWIESENE Sitzung kein Haus-Raum ──────────
       //
@@ -31702,19 +32007,10 @@ wss.on('connection', (ws, req) => {
       // Wer im Inbox-Raum ZUHOEREN darf, entscheidet der Relay-Zweig (1315,
       // `socketProvesDeviceId`) — beitreten muss dort auch der Absender.
       //
-      // UND EINER, DER NICHT GEPRUEFT IST, SONDERN NUR NICHT HIERHER GEHOERT:
-      // `device-sync:<channelId>` steht in dieser Liste, WEIL er ausserhalb
-      // meines Auftrags liegt — nicht, weil er in Ordnung waere. Er ist der
-      // Vorgaenger des Geraete-Abgleichs von vor 740: ein Rundruf-Raum (Limit
-      // 50, nicht 2), den heute KEIN Client mehr betritt — im ganzen `src/`
-      // steht nur noch ein Kommentar darueber, kein `join`. Der Server nimmt
-      // ihn aber weiter an, und zwar ohne jeden Nachweis; am Leben haelt ihn
-      // allein `device-sync-relay-only.smoke.mjs`. Zu holen ist dort heute
-      // nichts (wo niemand sendet, hoert auch niemand mit), aber wer ihn
-      // wiederbelebt, faengt bei „offen" an. Aufgeraeumt wird er auf eigenem
-      // Deckblatt (1668), nicht hier nebenbei — dieses Deckblatt schliesst die
-      // Tuer der Paar-Raeume, und ein Rundruf-Raum ist keiner (**P5**).
-      const knownPrefixRoom = isInbox || isSpaceChat || isSpaceMeta || isSpaceMls || isSpaceCall || isDeviceSync;
+      // 2943 (B LOW 14): the old `device-sync:<channelId>` broadcast room (limit
+      // 50, no proof) is gone — no client joins it since 740 (`src/` only names
+      // it in a comment). Such a name is now an ordinary room like any other.
+      const knownPrefixRoom = isInbox || isSpaceChat || isSpaceMeta || isSpaceMls || isSpaceCall;
       const joinPairIds = knownPrefixRoom ? null : pairRoomMembers(joinRoomId);
       const joinOpaquePair = !knownPrefixRoom && !joinPairIds && isOpaquePairRoom(joinRoomId);
       /** Konto des Beitretenden bei einem `dsrtc:`/`nbrtc:`-Raum (sonst null). */
@@ -32277,7 +32573,7 @@ wss.on('connection', (ws, req) => {
       // but cuts the whole line with `1008`, and the device misses every commit.
       const HAUS_RAUM_GERAETE_MAX = HAUS_LISTE_MAX + 1;
       const hausRaum = isSpaceChat || isSpaceMeta || isSpaceMls;
-      const limit   = isDeviceSync ? 50 : hausRaum ? HAUS_RAUM_GERAETE_MAX : 2;
+      const limit   = hausRaum ? HAUS_RAUM_GERAETE_MAX : 2;
       // Only asked once the room has as many LINES as the limit — the fast path
       // costs nothing. Full means: as many distinct proven devices as the limit,
       // and this line's device is not one of them.
@@ -32683,6 +32979,7 @@ wss.on('connection', (ws, req) => {
       // Live-Auslieferung an beobachtende Kontakte, nichts dauerhaft gespeichert.
       if (authOwner && msg.publicKeyJwk) {
         setOnlineIdentityKey(deviceId, msg.publicKeyJwk);
+        rememberProvenIdentityKey(deviceId, msg.publicKeyJwk); // 2943 (B MED 12)
         // Aufgabe 412 / 2952jl: The login writes no name anywhere — the server
         // holds no names (the public directory is gone). setOnlineIdentityKey
         // above stays: the live-proven key hangs only in memory on the open
@@ -32692,7 +32989,7 @@ wss.on('connection', (ws, req) => {
       // Session speichern. `auth_owner` (288: Eigentums-Nachweis erbracht) wird
       // mitgeführt, damit gated Pfade (z.B. 202g Call-Mitgliedschaft) eine
       // bewiesene ID von einer bloß behaupteten unterscheiden können.
-      const session = { device_id: deviceId, fsk_stufe: fskStufe, auth_owner: authOwner };
+      const session = { device_id: deviceId, auth_owner: authOwner };
       // 1859: the connection's own key for frames the server attests
       // (`server-frame-proof.js`). Only on a proven session — an unproven one
       // receives nothing from the server that would need it.
@@ -32895,63 +33192,15 @@ wss.on('connection', (ws, req) => {
         }
       }
 
-      // 726: Familien-Verbünde mitliefern — Geräte-IDs, die laut EUDI-Anker EINE
-      // Person sind (Verwalter, der sein Kind von zwei eigenen Geräten verknüpft
-      // hat → guardian_1 + guardian_2 = zwei Geräte-IDs DERSELBEN Person; ebenso
-      // ein Kind mit mehreren Geräten für den Verwalter). Der Client faltet damit
-      // die sonst doppelten Familien-Kontakte zu EINER Menschen-Zeile
-      // (registerFamilyVerbund → person-identity). Bisher blieb der Verwalter beim
-      // Kind DOPPELT sichtbar, bis ein Anruf die Geräte transient über
-      // /call/guardian-targets zusammenführte — dieser Anker faltet schon beim
-      // Login, ohne dass ein Anruf nötig ist.
-      // EISERNE REGEL: reine server-autoritative Auflösung aus dem schon
-      // bestehenden EUDI-Anker (eudi_identity_link), wie /call/guardian-targets —
-      // NICHTS Neues wird gespeichert; der Client hält die Gruppen flüchtig.
-      // Nur an den nachgewiesenen Eigentümer (authOwner-Gate unten).
-      const familyVerbuende = [];
-      {
-        const seenVerbund = new Set();
-        const familyPersonIds = [...guardians, ...linkedChildren.map(c => c.child_id)].filter(Boolean);
-        for (const pid of familyPersonIds) {
-          // Support #64: eudi-Cluster PLUS AL-ID-Geschwister — sonst fehlt ein aus
-          // dem eudi-Cluster gefallenes Alt-Gerät des Verwalters in der Gruppe und
-          // das Kind sieht ihn doppelt (getAccountLinkedDeviceIds).
-          const group = [...getAccountLinkedDeviceIds(pid)];
-          if (group.length < 2) continue; // Einzelgerät → nichts zu falten
-          const key = [...group].sort().join('|');
-          if (seenVerbund.has(key)) continue;
-          seenVerbund.add(key);
-          familyVerbuende.push(group);
-        }
-      }
+      // 2943 (J): `family_verbuende` (726) is no longer built nor sent — since
+      // 1606 the app asks `/call/guardian-targets` for each family person and
+      // reads nothing of the list in `auth_ok` (use-inbox-listener.ts).
 
-      // Session erweitern.
-      //
-      // 1314: These two carry the SEND side, and they hang on the proof.
-      //
-      // They used to be set for every connection, and the reason given was that
-      // they are server-internal routing state rather than something that goes to
-      // the client. That is true of what they ARE and it was the wrong conclusion:
-      // the three handlers that act in a person's name (`child_action_request`,
-      // `guardian_relay`, `child_profile_self_edit`) ask nothing but these two
-      // fields. A merely CLAIMED child id therefore got a session that counted as
-      // that child and knew its real guardians — and could send them an invented
-      // change in the child's name (measured, 1314e). Reading along is bad, acting
-      // in a child's name is worse (**R1**, **R2**).
-      //
-      // The lock sits HERE and not only at the three handlers, for the same reason
-      // as the one in front of `onlineUsers` (1247): these two fields ARE the send
-      // authority. A lock per handler would have to sit at every one of them, and
-      // the next new one would forget it. The handlers say it a second time all the
-      // same — `sendToProvenSessions` is the model: whoever loosens the lock here
-      // still has them, and the caller reads at the line that it is bound to a
-      // proof instead of having to derive it from this branch.
-      //
-      // An unproven connection therefore sends nothing in a person's name — and it
-      // does not do so silently: `auth_ok.proven` carries the state, the app shows
-      // it standing (`ProofMissingBanner`) and offers the way back (**P14**, 1247).
-      session.is_child = authOwner && istKind;
-      session.guardians = authOwner ? guardians : [];
+      // 2943 (MED 11): the session no longer carries `is_child`/`guardians`.
+      // Frozen at `auth`, a guardian removed meanwhile kept receiving the child's
+      // reports until the line reconnected. The handlers that act in a child's
+      // name (`guardian_relay`, `child_profile_self_edit`) read the guardians
+      // per frame (`getAccountGuardians`), behind `auth_owner` as before (1314).
 
       // Aufgabe 287: Sensible Felder (is_child, guardians, linked_children inkl.
       // Kind-Klarnamen/Spitznamen, family_contacts) gibt der WS-auth-Handshake —
@@ -33049,9 +33298,6 @@ wss.on('connection', (ws, req) => {
           // es gezeigt hat; der Server wiederholt es bis zur Frist, damit auch ein
           // zweites Gerät und ein verpasstes Paket noch ankommen.
           ...(forcedAlIdNotice ? { al_id_forced: forcedAlIdNotice } : {}),
-          // 726: Familien-Verbünde (Geräte EINER Person) — Client faltet doppelte
-          // Familien-Kontakte zu EINER Menschen-Zeile.
-          family_verbuende: familyVerbuende,
         } : {}),
       }));
 
@@ -33304,12 +33550,16 @@ wss.on('connection', (ws, req) => {
           ? msg.watchIds.map(id => String(id ?? '').slice(0, 64)).filter(Boolean).slice(0, 200)
           : [];
         if (snapIds.length) {
-          const snap = presenceSnapshotFor(snapIds, presenceId, genannteHaeuser(msg.watchSpaces, snapIds));
-          ws.send(JSON.stringify({
-            type: 'presence_update',
-            statuses: snap.statuses,
-            ...(Object.keys(snap.keys).length ? { keys: snap.keys } : {}),
-          }));
+          const forId = presenceId;
+          // 2943 (B HIGH 5): metered per line, see `answerPresenceMetered`.
+          answerPresenceMetered(ws, snapIds.length, () => {
+            const snap = presenceSnapshotFor(snapIds, forId, genannteHaeuser(msg.watchSpaces, snapIds));
+            ws.send(JSON.stringify({
+              type: 'presence_update',
+              statuses: snap.statuses,
+              ...(Object.keys(snap.keys).length ? { keys: snap.keys } : {}),
+            }));
+          });
         }
       } else {
         // Sichtbar machen: Hidden-Marker löschen (kein Abo mehr, 1377).
@@ -33324,59 +33574,27 @@ wss.on('connection', (ws, req) => {
         const sichtIds = Array.isArray(msg.watchIds)
           ? msg.watchIds.map(id => String(id ?? '').slice(0, 64)).filter(Boolean).slice(0, 200)
           : [];
-        const snap = presenceSnapshotFor(sichtIds, presenceId, genannteHaeuser(msg.watchSpaces, sichtIds));
-        ws.send(JSON.stringify({
-          type: 'presence_update',
-          statuses: snap.statuses,
-          ...(Object.keys(snap.keys).length ? { keys: snap.keys } : {}),
-        }));
+        const forId = presenceId;
+        // 2943 (B HIGH 5): metered per line, see `answerPresenceMetered`.
+        answerPresenceMetered(ws, sichtIds.length, () => {
+          const snap = presenceSnapshotFor(sichtIds, forId, genannteHaeuser(msg.watchSpaces, sichtIds));
+          ws.send(JSON.stringify({
+            type: 'presence_update',
+            statuses: snap.statuses,
+            ...(Object.keys(snap.keys).length ? { keys: snap.keys } : {}),
+          }));
+        });
       }
       return;
     }
 
-    // ── Kind-Aktion: Kind will etwas tun → Server leitet an Verwalter ──────
-    if (msg.type === 'child_action_request') {
-      const session = wsSessions.get(ws);
-      // 1314: only a PROVEN session. `is_child`/`guardians` already hang on the
-      // proof (auth branch) — said a second time here, on purpose, so this line
-      // does not depend on a decision made far away. Silently dropped (**S10**);
-      // the sender sees the standing proof notice (**P14**).
-      if (!session?.auth_owner) return;
-      if (!session.is_child || !session.guardians?.length) return;
-
-      const requestId = `cr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-      const notify = JSON.stringify({
-        type: 'child_action_request',
-        request_id: requestId,
-        child_id: session.device_id,
-        action: String(msg.action ?? '').slice(0, 50),
-        details: String(msg.details ?? '').slice(0, 200),
-      });
-
-      // 372: Reine P2P-Zustellung, KEIN Server-Puffer. An jeden gerade online
-      // Verwalter live senden; ist ein Verwalter offline, kein 24-h-Puffer mehr
-      // — stattdessen ein inhaltsfreier Weck-Ruf an seine Geräte. Seine App
-      // reconnectet, das Kind-Gerät reicht die Anfrage beim nächsten Versuch
-      // erneut durch (Bridge ist best-effort, siehe parent-inbox.ts).
-      for (const parentId of session.guardians) {
-        const parentSockets = onlineUsers.get(parentId);
-        let delivered = false;
-        if (parentSockets?.size) {
-          for (const pw of parentSockets) {
-            if (pw.readyState === 1) { try { pw.send(notify); delivered = true; } catch {} }
-          }
-        }
-        if (!delivered) wakeupTargetDevices(parentId);
-      }
-
-      // Kind bekommt Bestätigung dass Anfrage gesendet wurde
-      ws.send(JSON.stringify({ type: 'child_action_pending', request_id: requestId }));
-      return;
-    }
+    // 2943: the `child_action_request` branch (and its `child_action_pending`
+    // receipt) is gone — no app version sends it (grep src/). The type is
+    // refused on the relay below as well (`RELAY_SERVER_ONLY_TYPES`).
 
     // ── Kind→Verwalter-Bridge: verschlossener Umschlag (812) ─────────────────
     // Ein Kind-Gerät meldet seinen Verwaltern etwas: eine fremde Kontaktanfrage an
-    // ein gelocktes Kind (302), seine eigene Entscheidung darüber (343d), ein
+    // ein Konto mit Verwalter (302, 2943 `guarded`), eine eigene Entscheidung (343d), ein
     // Kalender-Abo bzw. den Wunsch danach (154l/154q), die Bitte um Zustimmung zu
     // einem Haus-Beitritt (1129a) oder eine angebundene eigene
     // Cloud (590b). Bis 812 waren das FÜNF Wire-Typen, und wir lasen ihren Inhalt im
@@ -33385,7 +33603,7 @@ wss.on('connection', (ws, req) => {
     //
     // EISERNE REGEL: Wir dürfen vermitteln, nicht mitlesen. Das Kind verschließt die
     // Nutzdaten jetzt gegen den Schlüssel JEDES ihm bekannten Verwalter-Geräts
-    // (`sealForGuardians`); wir sehen nur noch gleich große, undurchsichtige
+    // (`sealForRecipients`); wir sehen nur noch gleich große, undurchsichtige
     // Umschläge. Auch WELCHE der fünf Meldungen es ist, steht im Umschlag — darum
     // ein einziger Wire-Typ statt fünf. Nichts wird gespeichert: reines
     // Live-Durchreichen (372) + inhaltsfreier Weck-Ruf an offline Geräte.
@@ -33397,12 +33615,16 @@ wss.on('connection', (ws, req) => {
     // approve-contact-Pfad (4.9/297) kommt nie ein Kontakt beim Kind durch.
     if (msg.type === 'guardian_relay') {
       const session = wsSessions.get(ws);
-      // 1314: only a PROVEN session — same line as at `child_action_request`. The
+      // 1314: only a PROVEN session — same line as at `child_profile_self_edit`. The
       // envelope stays sealed either way (812), but `child_id` and the fact that
       // this child is reporting something lie open, and a claimed session must not
       // put them in front of a stranger's guardians.
       if (!session?.auth_owner) return;
-      if (!session.is_child || !session.guardians?.length) return;
+      // 2943 (MED 11): the guardians as they stand NOW, not as they stood at
+      // `auth` — a guardian removed meanwhile got the child's reports until the
+      // child's line reconnected.
+      const relayGuardians = getAccountGuardians(session.device_id).guardians;
+      if (!relayGuardians.length) return;
       // Ein Umschlag pro Verwalter-Gerät. Deckel gegen Aufblähen: mehr Geräte als
       // hier kann eine Verwalter-Person real nicht haben.
       const sealed = Array.isArray(msg.sealed)
@@ -33414,55 +33636,17 @@ wss.on('connection', (ws, req) => {
         child_id: session.device_id,
         sealed,
       });
-      for (const parentId of session.guardians) {
-        pushToGuardianDevicesLive(parentId, notify);
+      // 2943: attested — the guardian takes the frame only as the server's word
+      // (child_id from the proven session), never from the open relay.
+      for (const parentId of relayGuardians) {
+        pushToGuardianDevices(parentId, notify, undefined, { attest: true });
       }
       return;
     }
 
-    // ── Verwalter antwortet auf Kind-Aktion ──────────────────────────────────
-    if (msg.type === 'child_action_response') {
-      const session = wsSessions.get(ws);
-      const childId = String(msg.child_id ?? '');
-      const approved = msg.approved === true;
-      if (!childId) return;
-      // 1314: This frame asked for NOTHING — not a proof, and not whether the
-      // sender is a guardian of this child at all. Whoever knew a child's id sent
-      // it an invented approval of its guardian, and the child's app acted on it:
-      // that turns the child-protection mechanism itself into a tool against the
-      // child (**R1**, **R2**). It is no longer a disclosure, it is a remote
-      // control.
-      //
-      // Two questions, both of them: does the sender own the id it is speaking
-      // from, and is that id a guardian of this child? Read account-wide
-      // (`getAccountGuardians`) like every other guardian gate — a guardian's
-      // second device carries the relationship just as much (1046). Same shape as
-      // at `child_profile_sync` right below, and deliberately the same wording.
-      if (!session?.auth_owner) return;
-      const { v1: respV1, v2: respV2 } = getAccountGuardians(childId);
-      if (!isGuardianMatch(session.device_id, respV1, respV2)) return;
-
-      // 2912v: sliced like the request side (50/200) — the raw fields went on.
-      const notify = JSON.stringify({
-        type: 'child_action_response',
-        request_id: String(msg.request_id ?? '').slice(0, 200),
-        approved,
-        action: String(msg.action ?? '').slice(0, 50),
-      });
-
-      // 372: Reine P2P-Zustellung, KEIN Server-Puffer. Ist das Kind-Gerät offline,
-      // kein 24-h-Puffer mehr — stattdessen ein Weck-Ruf; der Verwalter wiederholt
-      // die Antwort beim nächsten Online-Zeitpunkt des Kindes.
-      const childSockets = onlineUsers.get(childId);
-      let delivered = false;
-      if (childSockets?.size) {
-        for (const cw of childSockets) {
-          if (cw.readyState === 1) { try { cw.send(notify); delivered = true; } catch {} }
-        }
-      }
-      if (!delivered) wakeupTargetDevices(childId);
-      return;
-    }
+    // 2943 (D): the `child_action_response` branch is gone too — the
+    // counterpart of `child_action_request` above; no app version sends or
+    // listens for it (grep src/). Refused on the relay (`RELAY_SERVER_ONLY_TYPES`).
 
     // ── Verwalter sendet Kind-Profil (P2P-Sync) ───────────────────────────────
     // 1707: Befehl ist NUR die Form mit `encrypted_profiles` (eine Map je
@@ -33516,6 +33700,9 @@ wss.on('connection', (ws, req) => {
         child_id: childId,
         from: session.device_id,
         encrypted_profile: cipher,
+        // 2943 (D MED 11): the guardian's package stamp, so the child's ack
+        // names THIS package (not a clock comparison across two devices).
+        ...(typeof msg.delivery_at === 'string' && /^\d{1,16}$/.test(msg.delivery_at) ? { delivery_at: msg.delivery_at } : {}),
       });
       let delivered = false;
       const sockets = onlineUsers.get(childId);
@@ -33537,7 +33724,10 @@ wss.on('connection', (ws, req) => {
     if (msg.type === 'child_profile_self_edit') {
       const session = wsSessions.get(ws);
       // 1859: only a PROVEN session — the frame goes out attested (see above).
-      if (!session?.auth_owner || !session.is_child || !session.guardians?.length) return;
+      if (!session?.auth_owner) return;
+      // 2943 (MED 11): the guardians as they stand now (see `guardian_relay`).
+      const selfEditGuardians = getAccountGuardians(session.device_id).guardians;
+      if (!selfEditGuardians.length) return;
 
       // FSK prüfen für Berechtigungen
       // 2941bz: the level is the ACCOUNT's (getAccountFsk, the highest over the
@@ -33576,7 +33766,7 @@ wss.on('connection', (ws, req) => {
 
       // An alle Verwalter senden — Aufgabe 79 (Sub b): inkl. ALLER verknüpften
       // Geräte jedes Verwalters, nicht nur der einen gespeicherten ID.
-      for (const parentId of session.guardians) {
+      for (const parentId of selfEditGuardians) {
         pushToGuardianDevices(parentId, payload, undefined, { attest: true });
       }
       return;
@@ -34037,6 +34227,23 @@ wss.on('connection', (ws, req) => {
     // jemand einbaut.
     if (!ws._rooms.has(relayRoom)) return;
 
+    // 2943 (step C): the server's own frame types never ride the open inbox
+    // relay. Anybody may join `inbox:<victim>` to deliver (`relayToInbox`), and
+    // until here any type went through verbatim: a made-up `auth_ok`
+    // (is_child:false, linked_children:[]), `child_unlinked`,
+    // `child_guardian_relay`, `device_revoked`, `contact_share` … reached the
+    // victim's proven line. These types come only from the server itself
+    // (attested where the client must rely on them); on the relay they are
+    // dropped silently (S10).
+    if (relayRoom.startsWith('inbox:') && RELAY_SERVER_ONLY_TYPES.has(msg.type)) return;
+    // 2943 (MED 8): what one line may push into ONE inbox — a few largest
+    // frames in a row cut a mobile receiver's line (1013, too slow a reader).
+    if (relayRoom.startsWith('inbox:') && !takeInboxRelayBytes(ws, relayRoom, rawText.length)) {
+      const refusedAck = typeof msg.ack === 'string' && msg.ack.length > 0 && msg.ack.length <= 64 ? msg.ack : null;
+      try { ws.send(JSON.stringify({ type: 'relay_refused', room: relayRoom, reason: 'rate_limit', ...(refusedAck ? { ack: refusedAck } : {}) })); } catch {}
+      return;
+    }
+
     const senderSession = wsSessions.get(ws);
 
     // ── 1273 Schritt C: Ein Absender-Name im Rahmen gehört dem, der ihn sendet ─
@@ -34221,7 +34428,8 @@ wss.on('connection', (ws, req) => {
         } else {
           // 379a: kein 24-h-Puffer mehr — nur Weck-Ruf. Der Sender wiederholt,
           // sobald das Ziel wieder online ist.
-          wakeupTargetDevices(targetId);
+          // 2943 (MED 8): only for a proven sender the target has not blocked.
+          if (relayMayWake(ws, senderSession, targetId)) wakeupTargetDevices(targetId, relayWakeGate(ws, senderSession, targetId));
         }
         return;
       }
@@ -34347,7 +34555,7 @@ wss.on('connection', (ws, req) => {
         return;
       }
       ausliefern();
-      wakeupTargetDevices(targetId);
+      if (relayMayWake(ws, senderSession, targetId)) wakeupTargetDevices(targetId, relayWakeGate(ws, senderSession, targetId)); // 2943 (MED 8)
       return;
     }
     ausliefern();

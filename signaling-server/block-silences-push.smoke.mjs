@@ -129,6 +129,18 @@ async function callPush(caller, targetId) {
   return { status: res.status, data: await res.json().catch(() => ({})) };
 }
 
+// 2943: the call-signal pushes (cancel / reject / accept) share one tail.
+async function cancelPush(caller, targetId) {
+  const timestamp = new Date().toISOString();
+  const room = [caller.id, targetId].sort().join(':');
+  const signature = await signCanonical(caller.priv, caller.id + targetId + room + timestamp);
+  const res = await fetch(`${BASE}/push/cancel`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ device_id: caller.id, target_device_id: targetId, room, signature, timestamp, public_key_jwk: caller.jwk }),
+  });
+  return { status: res.status, data: await res.json().catch(() => ({})) };
+}
+
 async function setContactBan(blocker, targetId) {
   const timestamp = Date.now();
   const signature = await signCanonical(blocker.priv, `contact-ban-set|${blocker.id}|${targetId}|${timestamp}`);

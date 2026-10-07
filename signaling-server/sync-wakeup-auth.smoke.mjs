@@ -192,7 +192,7 @@ try {
   assertEq(r5.status, 200, '5 eigenes Speicher-Gerät weckbar');
   assertEq(r5.json?.reason, undefined, '5 Nest-Token gefunden (kein no_tokens, 2912v)');
 
-  // ── 6) Rate-Limit: 5/min pro Sender, der 6. → 429 ───────────────────────────
+  // ── 6) Rate-Limit: 5/min pro Sender und Ziel-Gerät (2943), der 6. → 429 ─────
   // r1 war Versuch 1 des PC; vier weitere füllen das Fenster, der sechste fällt
   // durch. Die abgewiesenen Weckrufe oben zählen nicht in diesen Topf — sie kamen
   // von anderen Kennungen, und Punkt 5 lief über das Tablet.
@@ -202,6 +202,11 @@ try {
   }
   assertEq(last.status, 429, '6 sechster Weckruf binnen 1 min rate-limited');
   assertEq(last.json?.error, 'rate_limit', '6 Fehlercode rate_limit');
+
+  // ── 7) 2943: the pot is per sender AND sibling — a drained pot for one sibling
+  // does not starve the next one (from 4 devices the last sibling never woke).
+  const r7 = await post('/push/sync-wakeup', await signSyncWakeup(pc, nest.id));
+  assertEq(r7.status, 200, '7 der volle Topf zum Handy hält den Weckruf an ein anderes eigenes Gerät nicht auf');
 
   console.log('\nALL PASS');
 } catch (e) {

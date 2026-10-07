@@ -111,6 +111,7 @@ async function signCall(caller, targetId, room) {
   };
 }
 
+
 // One server per case. The 60 s windows must not carry over between cases.
 async function withServer(label, fn) {
   const port = await smokePort();

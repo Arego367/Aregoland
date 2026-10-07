@@ -90,6 +90,9 @@ export function loadOrCreateVapidKeys(db) {
       const parsed = JSON.parse(rows[0].values[0][0]);
       if (parsed && parsed.publicKey && parsed.privateJwk) return parsed;
     } catch { /* korrupt → neu erzeugen */ }
+    // 2943 (LOW 14): not silently — a new key orphans every web-push
+    // subscription there is (their applicationServerKey no longer matches).
+    console.error('[web-push] stored VAPID key unreadable — generating a NEW one; every existing web-push subscription stops working until the apps re-subscribe');
   }
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const pubJwk = publicKey.export({ format: 'jwk' });

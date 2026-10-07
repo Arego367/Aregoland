@@ -72,6 +72,12 @@ async function getVapidPublicKey(): Promise<string | null> {
   }
 }
 
+/**
+ * 2943 (G MED 7): with `public_key_jwk` the server checks self-certifying
+ * (424l) — without it the check needs this device's online WS key, and at app
+ * start (before the line) every registration came back 403 and was never
+ * retried.
+ */
 async function registerSubscription(
   deviceId: string,
   signingKey: SigningKey,
@@ -94,6 +100,10 @@ async function registerSubscription(
   return resp.ok;
 }
 
+/** 2943: spacing of the retries after a failed registration (then the next start/visibility). */
+const REGISTER_RETRY_MS = [5_000, 30_000, 120_000];
+let registerRetryTimer: ReturnType<typeof setTimeout> | null = null;
+
 /**
  * Stellt sicher, dass ein gültiges Web-Push-Abo existiert und beim Server
  * registriert ist. No-Op (gibt false) wenn: Web-Push nicht unterstützt,
@@ -106,11 +116,29 @@ export async function ensureWebPushSubscription(
   deviceId: string,
   signingKey: SigningKey,
   publicKeyJwk: JsonWebKey,
+  attempt = 0,
 ): Promise<boolean> {
+  if (registerRetryTimer) { clearTimeout(registerRetryTimer); registerRetryTimer = null; }
+  const ok = await ensureOnce(deviceId, signingKey, publicKeyJwk);
+  if (ok === false && attempt < REGISTER_RETRY_MS.length) {
+    registerRetryTimer = setTimeout(() => {
+      registerRetryTimer = null;
+      void ensureWebPushSubscription(deviceId, signingKey, publicKeyJwk, attempt + 1);
+    }, REGISTER_RETRY_MS[attempt]);
+  }
+  return ok === true;
+}
+
+/** true = registered, false = failed (retry), null = nothing to do (off/unsupported). */
+async function ensureOnce(
+  deviceId: string,
+  signingKey: SigningKey,
+  publicKeyJwk: JsonWebKey,
+): Promise<boolean | null> {
   try {
-    if (!isWebPushSupported()) return false;
-    if (!isMasterPushOn()) return false;
-    if (Notification.permission !== 'granted') return false;
+    if (!isWebPushSupported()) return null;
+    if (!isMasterPushOn()) return null;
+    if (Notification.permission !== 'granted') return null;
 
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
@@ -138,6 +166,7 @@ export async function disableWebPushSubscription(
   signingKey: SigningKey,
   publicKeyJwk: JsonWebKey,
 ): Promise<void> {
+  if (registerRetryTimer) { clearTimeout(registerRetryTimer); registerRetryTimer = null; }
   try {
     if (!isWebPushSupported()) return;
     const reg = await navigator.serviceWorker.ready;

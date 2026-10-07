@@ -10,7 +10,7 @@
 // Checked:
 //   1. /push/wakeup, 20 sequential → exactly 5 accepted (control).
 //   2. /push/wakeup, 20 concurrent → exactly 5 accepted.
-//   3. /push/sync-wakeup, 20 concurrent → exactly 5 accepted.
+//   3. /push/sync-wakeup: 20 siblings → all pass; 20 concurrent at one sibling → 5 slots.
 //   4. /push/call, 20 concurrent → exactly 5 accepted.
 //   5. 20 concurrent forged wakeups in a sender's name (wrong key) take none of
 //      that sender's slots: their 5 real ones still pass afterwards.
@@ -70,20 +70,25 @@ async function sign(identity, data) {
   const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
   return Buffer.from(sig).toString('base64');
 }
-// Mirrors sendWakeup / the sync-wakeup sender: signature over id + target + ts.
-async function signPair(sender, targetId) {
+// Mirrors sendWakeup / sendSyncWakeup (2943 B LOW 14b/c): the v2 string names
+// the route and, for /push/wakeup, covers kind, test and delay_ms.
+async function signPair(sender, targetId, extra = {}, route = 'push-wakeup') {
   const timestamp = new Date().toISOString();
+  const kind = 'message';
+  const fields = route === 'push-wakeup'
+    ? [sender.id, targetId, timestamp, kind, extra.test === true ? '1' : '0', String(Math.floor(Number(extra.delay_ms)) || 0)]
+    : [sender.id, targetId, timestamp];
   return {
-    device_id: sender.id, target_device_id: targetId, kind: 'message', public_key_jwk: sender.jwk,
-    signature: await sign(sender, sender.id + targetId + timestamp), timestamp,
+    device_id: sender.id, target_device_id: targetId, kind, public_key_jwk: sender.jwk, sig_v: 2,
+    signature: await sign(sender, `aregoland/${route}/v2|${fields.join('|')}`), timestamp, ...extra,
   };
 }
-// Mirrors sendCallPush: signature over id + target + room + ts.
+// Mirrors sendCallPush (v2): id, target, room, callType, ts.
 async function signCall(caller, targetId, room) {
   const timestamp = new Date().toISOString();
   return {
-    device_id: caller.id, target_device_id: targetId, room, permit: null, public_key_jwk: caller.jwk,
-    signature: await sign(caller, caller.id + targetId + room + timestamp), timestamp,
+    device_id: caller.id, target_device_id: targetId, room, permit: null, public_key_jwk: caller.jwk, sig_v: 2,
+    signature: await sign(caller, `aregoland/push-call/v2|${caller.id}|${targetId}|${room}|audio|${timestamp}`), timestamp,
   };
 }
 const count = (statuses, s) => statuses.filter((x) => x === s).length;
@@ -119,10 +124,17 @@ try {
     const st = await post('/identity/link', await signIdentityLink(d, SYNC_HASH));
     if (st !== 200) throw new Error(`FAIL 3 setup: link ${d.id} → ${st}`);
   }
-  const syncBodies = await Promise.all(syncTargets.map((t) => signPair(syncer, t.id)));
+  // 2943 (step J MED 2): the pot is per sender AND sibling — N different own
+  // devices are all woken; N concurrent calls at ONE sibling still take
+  // exactly 5 slots (the atomic slot is what this file pins).
+  const syncBodies = await Promise.all(syncTargets.map((t) => signPair(syncer, t.id, {}, 'push-sync-wakeup')));
   const syncStatuses = await Promise.all(syncBodies.map((b) => post('/push/sync-wakeup', b)));
-  assertEq(count(syncStatuses, 200), 5, '3 sync-wakeup concurrent accepted');
-  assertEq(count(syncStatuses, 429), N - 5, '3 sync-wakeup concurrent rejected');
+  assertEq(count(syncStatuses, 429), 0, '3a sync-wakeup to N different siblings: none rejected');
+  const oneBodies = await Promise.all(syncTargets.map(() => signPair(syncer, syncTargets[0].id, {}, 'push-sync-wakeup')));
+  const oneStatuses = await Promise.all(oneBodies.map((b) => post('/push/sync-wakeup', b)));
+  // The first sibling already took one slot in 3a.
+  assertEq(N - count(oneStatuses, 429), 4, '3b sync-wakeup concurrent at one sibling accepted');
+  assertEq(count(oneStatuses, 429), N - 4, '3b sync-wakeup concurrent at one sibling rejected');
 
   // 4) call concurrent
   const caller = await makeIdentityWide();

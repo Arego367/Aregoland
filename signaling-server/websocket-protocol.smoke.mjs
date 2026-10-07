@@ -19,7 +19,7 @@ import { createServer } from 'node:http';
 import { connect as tcpConnect } from 'node:net';
 import { randomBytes, createHash } from 'node:crypto';
 
-import { WebSocketServer, ReceiveBudget } from './websocket-server.js';
+import { WebSocketServer, ReceiveBudget, FanOutBudget, PreparedFrame } from './websocket-server.js';
 
 let pass = 0, fail = 0;
 const ok = (bedingung, name) => { bedingung ? pass++ : (fail++, console.error(`  FAIL: ${name}`)); };
@@ -465,7 +465,8 @@ for (const [name, bau, erwarteterCode] of [
   // Eine zerteilte Nachricht hält ihre Teile, bis sie ganz ist.
   const e = await openRaw(P2);
   e.send(frame({ fin: false, payload: Buffer.alloc(200 * 1024, 0x65) }));
-  ok(await warteAuf(() => topf.held === RAHMEN + 200 * 1024), `Topf: Teile einer zerteilten Nachricht zählen mit (${topf.held})`);
+  // 2943: each part also carries a fixed 256-byte charge (`FRAGMENT_OVERHEAD`).
+  ok(await warteAuf(() => topf.held === RAHMEN + 200 * 1024 + 256), `Topf: Teile einer zerteilten Nachricht zählen mit (${topf.held})`);
   e.send(frame({ opcode: 0x0, payload: Buffer.alloc(1000, 0x65) }));
   ok(await warteAuf(() => e.frames.some((f) => f.payload.toString() === `echo:${200 * 1024 + 1000}`)), 'Topf: die zerteilte Nachricht kommt an');
   ok(await warteAuf(() => topf.held === RAHMEN), 'Topf: danach ist auch ihr Anteil frei');
@@ -509,6 +510,45 @@ for (const [name, bau, erwarteterCode] of [
   wss3.close();
   http3.closeAllConnections?.();
   http3.close();
+}
+
+/* ===== 17. Made-up pongs and endless parts (2943) ======================== */
+{
+  // A pong may only release what the peer has really read. Before 2943 any
+  // pong carrying 2^64-1 released every counted frame unread, so the fan-out
+  // budget never tripped for a line that never reads.
+  const l = await openRaw(PORT);
+  ok(await warteAuf(() => leitungen.length > 0 && leitungen.at(-1).ws.readyState === 1), 'Pong: line stands');
+  const ws = leitungen.at(-1).ws;
+  const budget = new FanOutBudget({ inFlightMax: 1 << 30, heldMax: 1 << 30, peerMax: 1 << 30 });
+  const pf = new PreparedFrame('x'.repeat(1000));
+  ok(budget.relay([{ peer: ws, frame: pf }]), 'Pong: the frame goes out through the budget');
+  ok(await warteAuf(() => l.frames.some((f) => f.opcode === 0x9)), 'Pong: the confirmation ping arrives');
+  gleich(ws._unreadBytes, pf.byteLength, 'Pong: the frame counts as unread');
+  const fakeHuge = Buffer.alloc(16, 0xff);
+  const fakeEight = Buffer.alloc(8); fakeEight.writeBigUInt64BE(0xffffffffffffffffn);
+  const realPing = l.frames.find((f) => f.opcode === 0x9).payload;
+  const forged = Buffer.from(realPing); forged[15] ^= 0x01; // right number, wrong tag
+  for (const p of [fakeHuge, fakeEight, forged]) l.send(frame({ opcode: 0xa, payload: p }));
+  await schlaf(100);
+  gleich(ws._unreadBytes, pf.byteLength, 'Pong: made-up pongs (2^64-1, old 8-byte form, wrong tag) release nothing');
+  gleich(budget.inFlight, pf.byteLength, 'Pong: the budget still counts the frame in flight');
+  l.send(frame({ opcode: 0xa, payload: Buffer.from(realPing) }));
+  ok(await warteAuf(() => ws._unreadBytes === 0), 'Pong: the real pong releases the frame');
+  gleich(budget.inFlight, 0, 'Pong: and the budget is free again');
+
+  // A message split into more parts than allowed is refused (1009), and an
+  // empty part is not free any more.
+  const m = await openRaw(PORT);
+  m.send(frame({ fin: false, payload: 'a' }));
+  const leer = frame({ fin: false, opcode: 0x0, payload: Buffer.alloc(0) });
+  m.send(Buffer.concat(Array.from({ length: 1100 }, () => leer)));
+  ok(await warteAuf(() => m.closeCode !== null), 'Parts: a message in 1100 parts closes the line');
+  gleich(m.closeCode, 1009, 'Parts: with 1009');
+  const n = await openRaw(PORT);
+  n.send(frame({ payload: 'lebt-noch' }));
+  ok(await warteAuf(() => n.frames.some((f) => f.payload.toString() === 'echo:lebt-noch')), 'Parts: other lines carry on');
+  for (const x of [l, m, n]) await x.ende();
 }
 
 wss.close();
