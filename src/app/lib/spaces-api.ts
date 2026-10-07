@@ -458,6 +458,32 @@ function saveHeartbeats(map: HeartbeatMap) {
   writeLocal(HEARTBEAT_KEY, JSON.stringify(map));
 }
 
+/**
+ * 2955fb: what the directory was last told about each house — a digest of the
+ * listed fields. The 3-day throttle asked only „when", so a name, description
+ * or tag changed after founding reached the search only at the next due
+ * heartbeat (up to 3 days later, measured: tags never within the session). A
+ * changed digest sends at once.
+ */
+const HEARTBEAT_LISTING_KEY = localKey("aregoland_space_heartbeat_listing", {
+  stays: "transport",
+  why: "Prüfsumme dessen, was das Verzeichnis zuletzt über das eigene Haus erfahren hat.",
+});
+
+function loadListingDigests(): HeartbeatMap {
+  try { return JSON.parse(readLocal(HEARTBEAT_LISTING_KEY) ?? '{}'); } catch { return {}; }
+}
+
+/** Short, stable digest of the fields the directory lists (no content leaves the device through it). */
+export function heartbeatListingDigest(data: {
+  name: string; beschreibung: string; sprache: string; tags: string[]; fsk: number; join_identity?: string;
+}): string {
+  const text = JSON.stringify([data.name, data.beschreibung, data.sprache, [...data.tags].sort(), data.fsk, data.join_identity ?? '']);
+  let h = 5381;
+  for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
+  return h.toString(36) + ':' + text.length.toString(36);
+}
+
 /** Prüft ob ein Heartbeat fällig ist und sendet ihn ggf. */
 export async function maybeHeartbeat(data: {
   space_id: string;
@@ -476,7 +502,10 @@ export async function maybeHeartbeat(data: {
 }, auth: SpaceOwnerAuth): Promise<{ alId: string | null; fskLevels: FskLevel[] | null }> {
   const map = loadHeartbeats();
   const last = map[data.space_id];
-  if (last && Date.now() - new Date(last).getTime() < HEARTBEAT_INTERVAL_MS) return { alId: null, fskLevels: null };
+  const digest = heartbeatListingDigest(data);
+  // 2955fb: a changed listing goes out at once; an unchanged one keeps the 3-day rhythm.
+  const listingUnchanged = loadListingDigests()[data.space_id] === digest;
+  if (listingUnchanged && last && Date.now() - new Date(last).getTime() < HEARTBEAT_INTERVAL_MS) return { alId: null, fskLevels: null };
 
   const { ok, al_id, fskLevels } = await registerPublicSpace(data, auth);
   if (ok) {
@@ -484,6 +513,9 @@ export async function maybeHeartbeat(data: {
     const fresh = loadHeartbeats();
     fresh[data.space_id] = new Date().toISOString();
     saveHeartbeats(fresh);
+    const digests = loadListingDigests();
+    digests[data.space_id] = digest;
+    writeLocal(HEARTBEAT_LISTING_KEY, JSON.stringify(digests));
   }
   // Aufgabe 359: AL-H-ID zurückgeben, damit der Aufrufer sie lokal halten kann.
   // 1140: dazu die Stufen-Menge, die der Server gespeichert hat.

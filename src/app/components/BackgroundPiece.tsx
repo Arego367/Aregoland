@@ -235,6 +235,15 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
       if (roomId) manager.ensureFreshConnection(roomId);
     };
     window.addEventListener(CONTACT_LINKED_EVENT, onContactLinked);
+    // 2955ey: contacts that arrive later over the device sync (a second device
+    // after „Zurückholen") get their chat and pair room at once, not only at the
+    // next cold start. Idempotent; `ensureContactChat` fires the event above.
+    const onContactsChanged = () => {
+      if (connectsCancelled) return;
+      const me = identity ?? loadIdentity();
+      if (me) backfillContactChats(me.deviceId);
+    };
+    window.addEventListener("aregoland-contacts-changed", onContactsChanged);
 
     // Signal Key-Manager initialisieren (ARE-342; 379e: kein Server-Vorrat, das
     // signierte Live-Bundle geht im id-Handshake direkt P2P raus).
@@ -319,6 +328,7 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
       coldStagger?.cancel();
       stopConsentWait?.();
       window.removeEventListener(CONTACT_LINKED_EVENT, onContactLinked);
+      window.removeEventListener("aregoland-contacts-changed", onContactsChanged);
       window.removeEventListener('aregoland-profile-updated', setIdPayload);
     };
   }, [identity?.deviceId, manager]);

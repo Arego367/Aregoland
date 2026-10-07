@@ -67,8 +67,9 @@ export function ensureContactChat(
  * Nachziehen für Kontakte, die VOR dieser Reparatur eingelöst wurden: die haben
  * einen Kontakt ohne Chat und blieben sonst für immer unerreichbar (der Einlöser-
  * Pfad legte den Chat nie an, und von allein entsteht er nie). Läuft beim Start,
- * ist idempotent und ohne Alt-Bestand ein No-Op. Nur GEGENSEITIGE, nicht blockierte
- * Kontakte — 'pending'/'removed' sollen keinen Chat bekommen.
+ * ist idempotent und ohne Alt-Bestand ein No-Op. Nicht blockierte Kontakte ohne
+ * Status 'pending'/'removed' — die sollen keinen Chat bekommen. Ohne Status heißt:
+ * über den Geräte-Abgleich gekommen (2955ey), nicht „nicht gegenseitig".
  * Liefert die Zahl der nachgezogenen Kontakte.
  */
 export function backfillContactChats(myDeviceId: string): number {
@@ -77,7 +78,13 @@ export function backfillContactChats(myDeviceId: string): number {
   let added = 0;
   for (const c of loadContacts()) {
     if (known.has(c.deviceId) || c.deviceId === myDeviceId) continue;
-    if (getContactStatus(c.deviceId) !== "mutual") continue;
+    // 2955ey: a contact that came over the device sync carries NO status — the
+    // status stays on the device that paired (`chats.ts`, `stays: "cache"`). The
+    // second device of an account therefore never joined a pair room: a call
+    // (4.56: every device of the person rings) and every message to it stayed
+    // with the first device. Only an explicit `pending`/`removed` is kept out.
+    const status = getContactStatus(c.deviceId);
+    if (status === "pending" || status === "removed") continue;
     if (isBlocked(c.deviceId)) continue;
     if (ensureContactChat(myDeviceId, c)) added++;
   }

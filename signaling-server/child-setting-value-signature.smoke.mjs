@@ -104,6 +104,9 @@ try {
   await waitForReady();
   sockets.push(await online(TEST_PORT, verwalter));
   sockets.push(await online(TEST_PORT, kind));
+  // 2955ez: what the child's own line receives while the guardian sets values.
+  const beimKind = [];
+  sockets[sockets.length - 1].on('message', (m) => { try { beimKind.push(JSON.parse(m.toString())); } catch {} });
   assertEq((await post('/child-link', await signChildLink(kind, verwalter))).status, 200, '0 Vorbereitung: verknuepft');
 
   // 0) Die Buehne. Ohne sie bestuende jeder Angriffs-Halt darunter trivial.
@@ -144,6 +147,12 @@ try {
   });
   assertEq(ohneZeit.status, 400, '4 unlesbarer Zeitstempel');
   assertEq(ohneZeit.json?.error, 'timestamp_expired', '4 Fehlercode timestamp_expired');
+
+  // 4b) 2955ez: Der Server reicht KEINE eigene Kopie ans Kind. Sie trug weder
+  //     Unterschrift noch Format-Kopf, das Kind wies sie ab (`no-signature`);
+  //     das unterschriebene Paket schickt das Verwalter-Geraet selbst.
+  await new Promise((r) => setTimeout(r, 300));
+  assertEq(beimKind.filter((f) => f.type === 'child_settings_update').length, 0, '4b keine unsignierte Server-Kopie beim Kind');
 
   // 5) Die Gegenrichtung: der Riegel riegelt die eigene App nicht ab.
   const links = await post('/child-settings/update',

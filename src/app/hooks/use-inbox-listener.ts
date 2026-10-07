@@ -124,7 +124,8 @@ import { admitInboxMessage, type InboxProofContext } from "@/app/lib/inbox-sende
 import { createFrameKey, importFrameKey, isServerFrame, splitServerFrame } from "@/app/lib/server-frame-proof";
 import { DEVICE_ADD_ACK_EVENT, deviceAddAckDetail } from "@/app/lib/device-pairing";
 import { judgePairing } from "@/app/lib/pairing-offers";
-import { askAccountTruth, askChildStillLinked, askGuardianStillLinked, askOwnGuardianSlots } from "@/app/lib/account-truth";
+import { askAccountTruth, askChildStillLinked, askGuardianStillLinked, askOwnGuardianSlots, askUntilAnswered } from "@/app/lib/account-truth";
+import { logGuardianAnswerIn } from "@/app/lib/guardian-bridge-diag";
 import { syncAccountFromServer } from "@/app/lib/child-account-sync";
 import { memberListMayCarryMyName } from "@/app/lib/shared-contact-profiles";
 import { askSpaceStanding } from "@/app/lib/space-truth";
@@ -1748,8 +1749,11 @@ export function useInboxListener(args: InboxListenerArgs) {
             const parentId = msg.parent_id;
             void (async () => {
               if (!id) return;
-              if ((await askGuardianStillLinked(id, parentId)) !== true) {
+              // 2955fa: a `null` (429, network) is asked again, not taken as a no.
+              const linked = await askUntilAnswered(() => askGuardianStillLinked(id, parentId));
+              if (linked !== true) {
                 console.warn('[2941g] child_linked verworfen — der Server führt diesen Verwalter nicht, oder es war nichts zu erfahren');
+                logGuardianAnswerIn('child_linked', linked === null ? 'no_answer' : 'not_listed');
                 return;
               }
               child.handleChildLinked(msg);
@@ -1767,7 +1771,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             const childId = msg.child_id;
             void (async () => {
               if (!id) return;
-              const linked = (await askChildStillLinked(id, childId)) === true;
+              const linked = (await askUntilAnswered(() => askChildStillLinked(id, childId))) === true;
               child.handleChildLinked(msg, linked ? { serverConfirmedChild: true } : undefined);
             })();
             return;

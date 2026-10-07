@@ -80,6 +80,8 @@ localStorage.setItem("aregoland_contacts", JSON.stringify([
   { deviceId: "devPending", displayName: "Pending", addedAt: "x" },
   { deviceId: "devWeg", displayName: "Weg", addedAt: "x" },
   { deviceId: "devBlocked", displayName: "Blockiert", addedAt: "x" },
+  // 2955ey: über den Geräte-Abgleich gekommen — kein Status auf diesem Gerät.
+  { deviceId: "devSync", displayName: "Abgleich", addedAt: "x" },
 ]));
 localStorage.setItem("aregoland_contact_status", JSON.stringify({
   devAlt: "mutual", devPending: "pending", devWeg: "removed", devBlocked: "mutual",
@@ -88,7 +90,8 @@ localStorage.setItem("aregoland_blocked", JSON.stringify(["devBlocked"]));
 
 const added = backfillContactChats(ME);
 const ids = loadPersistedChats().map((c) => c.id);
-ok(added === 1, `Backfill: genau der gegenseitige Alt-Kontakt nachgezogen, war ${added}`);
+ok(added === 2, `Backfill: der gegenseitige und der abgeglichene Kontakt nachgezogen, war ${added}`);
+ok(ids.includes("devSync"), "Backfill (2955ey): ein Kontakt ohne Status (Zweitgeraet) bekommt Chat und Pair-Room");
 ok(ids.includes("devAlt"), "Backfill: gegenseitiger Kontakt bekommt seinen Chat (wieder erreichbar)");
 ok(!ids.includes("devPending"), "Backfill: 'pending' bekommt KEINEN Chat");
 ok(!ids.includes("devWeg"), "Backfill: 'removed' bekommt KEINEN Chat");

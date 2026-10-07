@@ -25747,30 +25747,15 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // 1375j: Kein Server-Verlauf mehr. Das Kind schreibt seinen Eintrag selbst,
       // sobald es die Zustellung geprüft hat (`recordVerifiedGuardianAction`) —
       // mit genau der Unterschrift, die dieser Endpunkt oben ohnehin prüft.
-      // Zustellung: WebSocket oder Sync-Queue
-      let delivered = false;
-      const notify = JSON.stringify({
-        type: 'child_settings_update',
-        guardian_id,
-        child_id,
-        kategorie,
-        aktion,
-        payload_encrypted: payload_encrypted ?? '',
-      });
-      const kindSockets = onlineUsers.get(child_id);
-      if (kindSockets) {
-        for (const ws of kindSockets) {
-          if (ws.readyState === 1) { ws.send(notify); delivered = true; }
-        }
-      }
-      // 483h: KEIN Server-Offline-Puffer mehr (guardian_settings_sync entfernt —
-      // eiserne Regel „Server speichert nichts"). Ist das Kind offline, hält das
-      // VERWALTER-Gerät die Einstellung lokal und stellt sie über den Inbox-Relay
-      // (Hold-und-Pull, Weck-Ruf + Backoff + Kind-Pull) erneut zu, bis das Kind
-      // quittiert. Der Server reicht den Online-Push nur durch (Relay) und hält
-      // bei FSK zusätzlich den server-autoritativen Anker (oben, erlaubte Ausnahme).
+      // 2955ez: NO live push from here any more. It carried neither the
+      // guardian's signature nor the format head, so since 1301i every child
+      // refused it (`no-signature`, measured on dev: one refused copy before
+      // each applied one). The guardian's device sends the signed package
+      // itself right after this answer (`sendGuardianDelivery`, 483h: held and
+      // re-delivered until the child acks); the server only checks and keeps
+      // the FSK anchor (above).
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, delivered }));
+      res.end(JSON.stringify({ ok: true }));
     } catch {
       res.writeHead(400); res.end();
     }

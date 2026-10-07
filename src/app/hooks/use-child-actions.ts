@@ -10,7 +10,7 @@ import {
   acceptGuardianAuditRebind,
 } from "@/app/lib/child-guardian-audit";
 import { auditNoteDeliveryKey, markDeviceForAuditRebind, farewellAuditAndClear } from "@/app/lib/guardian-audit-notify";
-import { askChildNicknameSelfEdit, askOwnGuardianConfirmed } from "@/app/lib/account-truth";
+import { askChildNicknameSelfEdit, askOwnGuardianConfirmed, askUntilAnswered } from "@/app/lib/account-truth";
 import { verifyAnyIdentitySignature, signData } from "@/app/auth/crypto";
 import { savePersistedChat, loadPersistedChats, removePersistedChat, type ContactStatus } from "@/app/lib/chats";
 import { markVerwalterApproved, unmarkVerwalterApproved, isChildSelfDetermined } from "@/app/lib/child-lock";
@@ -667,7 +667,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         const me = identity ?? loadIdentity();
         const linkedGuardian = msg.parent_id;
         if (me) {
-          void askOwnGuardianConfirmed(me).then((confirmed) => {
+          void askUntilAnswered(() => askOwnGuardianConfirmed(me)).then((confirmed) => {
             if (confirmed === null) return;
             setVerwalterConfirmed(confirmed);
             if (confirmed) relayToInbox(linkedGuardian, { type: 'child_pull_guardian_settings', child_id: me.deviceId });

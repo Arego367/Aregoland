@@ -205,6 +205,27 @@ export async function askOwnGuardianSlots(identity: UserIdentity): Promise<{ gua
 }
 
 /**
+ * 2955fa: ask again when the answer was „nothing reliable" (`null`) — a 429 of
+ * the rate brake, a short network gap. Right at a guardian link both sides ask
+ * their own `/whoami` in the same second, and one `null` used to drop the
+ * `child_linked` frame for good: the child stayed unlinked on its device and
+ * refused every approval (`not_my_guardian`) until it reconnected. A clear
+ * `true`/`false` is never asked twice.
+ */
+export async function askUntilAnswered<T>(
+  ask: () => Promise<T | null>,
+  delaysMs: readonly number[] = [1500, 4000, 10000],
+): Promise<T | null> {
+  let answer = await ask();
+  for (const delay of delaysMs) {
+    if (answer !== null) return answer;
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    answer = await ask();
+  }
+  return answer;
+}
+
+/**
  * 2955ec: Does my account carry a CONFIRMED guardian (1346)? — for the child
  * right after its link. `setKindStatus` drops the stored answer when a guardian
  * is added (it answered for the account before him), and only the next `auth_ok`

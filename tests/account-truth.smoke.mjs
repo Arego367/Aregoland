@@ -63,7 +63,7 @@
 
 globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {}, clear: () => {} };
 
-const { askAccountTruth, askChildStillLinked, askGuardianStillLinked, askOwnGuardianConfirmed } = await import('../src/app/lib/account-truth.ts');
+const { askAccountTruth, askChildStillLinked, askGuardianStillLinked, askOwnGuardianConfirmed, askUntilAnswered } = await import('../src/app/lib/account-truth.ts');
 
 let rot = 0;
 const gefallen = [];
@@ -274,7 +274,7 @@ halt('5g ohne Kennung wird nicht gefragt', ohneVerwalter === null && gefragt.len
   const actions = readFileSync(new URL('../src/app/hooks/use-child-actions.ts', import.meta.url), 'utf8');
   const zweig = listener.slice(listener.indexOf("if (msg.type === 'child_linked')"), listener.indexOf("if (msg.type === 'child_link_request')"));
   halt('6a Verwalter-Seite fragt das eigene Konto, wenn der Cache das Kind noch nicht kennt',
-    /msg\.role === 'parent'[^\n]*!isMyChild\(msg\.child_id\)/.test(zweig) && /askChildStillLinked\(id, childId\)\) === true/.test(zweig)
+    /msg\.role === 'parent'[^\n]*!isMyChild\(msg\.child_id\)/.test(zweig) && /askUntilAnswered\(\(\) => askChildStillLinked\(id, childId\)\)\) === true/.test(zweig)
       && /serverConfirmedChild: true/.test(zweig),
     'child_linked (role parent) geht ohne Server-Frage an handleChildLinked — die Karte des Verwalters bleibt beim Kind aus');
   halt('6b die Uebergabe der eigenen Karte zaehlt das vom Konto bestaetigte Kind',
@@ -309,6 +309,27 @@ for (const [was, spec] of [
     /askOwnGuardianConfirmed\(me\)/.test(zweig) && /setVerwalterConfirmed\(confirmed\)/.test(zweig)
       && /child_pull_guardian_settings/.test(zweig),
     'handleChildLinked (Kind) laesst guardian_confirmed bis zum naechsten auth_ok leer — jede Freigabe dazwischen wird abgewiesen');
+}
+
+// ── Abschnitt 8: Keine Antwort ist kein Nein — direkt am Verknuepfen (2955fa)
+// Beide Seiten fragen ihr /whoami in derselben Sekunde; ein 429 der Bremse
+// liess `child_linked` fallen, das Kind blieb auf dem Geraet unverknuepft.
+{
+  const antworten = [null, null, true];
+  let gefragtN = 0;
+  const r = await askUntilAnswered(async () => antworten[gefragtN++] ?? null, [1, 1, 1]);
+  halt('8a null wird erneut gefragt, bis eine Antwort kommt', r === true && gefragtN === 3, `Ergebnis ${r} nach ${gefragtN} Fragen`);
+  let n2 = 0;
+  const nein = await askUntilAnswered(async () => { n2++; return false; }, [1, 1, 1]);
+  halt('8b ein klares Nein wird nicht wiederholt', nein === false && n2 === 1, `Ergebnis ${nein} nach ${n2} Fragen`);
+  let n3 = 0;
+  const nie = await askUntilAnswered(async () => { n3++; return null; }, [1, 1]);
+  halt('8c bleibt es still, endet das Fragen', nie === null && n3 === 3, `Ergebnis ${nie} nach ${n3} Fragen`);
+  const { readFileSync } = await import('node:fs');
+  const listener = readFileSync(new URL('../src/app/hooks/use-inbox-listener.ts', import.meta.url), 'utf8');
+  halt('8d die Kind-Seite von child_linked fragt erneut statt zu verwerfen',
+    /askUntilAnswered\(\(\) => askGuardianStillLinked\(id, parentId\)\)/.test(listener),
+    'child_linked (role child) verwirft beim ersten 429');
 }
 
 console.log();

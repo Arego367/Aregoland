@@ -3478,6 +3478,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   //
   // `maybeHeartbeat` drosselt selbst auf 3 Tage je Haus, ein Durchlauf über
   // alle eigenen Häuser kostet also im Regelfall nichts.
+  //
+  // 2955fb: … and it runs again when what an own public house LISTS changes
+  // (name, description, tags, level, join rule) — a tag added in the house's
+  // settings never reached the search before; `maybeHeartbeat` sends a changed
+  // listing at once.
+  const ownListingSignature = useMemo(() => spaces
+    .filter((s) => (s.visibility ?? "private") === "public" && s.founderId === identity?.deviceId)
+    .map((s) => JSON.stringify([s.id, s.name, s.description, s.tags ?? [], s.fsk, s.joinIdentityRequirement ?? '']))
+    .join('\n'), [spaces, identity?.deviceId]);
   useEffect(() => {
     if (!identity) return;
     const meine = spaces.filter(
@@ -3503,7 +3512,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [identity?.deviceId, spaces.length]);
+  }, [identity?.deviceId, spaces.length, ownListingSignature]);
 
   // Der frühere, an das GEÖFFNETE Haus gebundene Heartbeat — er bleibt für den
   // Nachzug von AL-H-ID und Stufen-Menge stehen (die braucht nur das Haus, das
