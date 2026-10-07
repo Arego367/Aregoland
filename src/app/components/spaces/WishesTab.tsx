@@ -215,7 +215,7 @@ export default function WishesTab({ space, identity, openWishId, onOpenWishConsu
             <ul className="space-y-2">
               {page.map((w) => (
                 <li key={w.id}>
-                  <WishCard wish={w} vote={moderator ? () => undefined : vote} onOpen={() => setOpenId(w.id)} reportMenu={reportMenu}
+                  <WishCard wish={w} vote={vote} onOpen={() => setOpenId(w.id)} reportMenu={reportMenu}
                     reported={reportedOpen.has(w.id)} />
                 </li>
               ))}

@@ -90,7 +90,7 @@ test('a running lock stands where writing is', async ({ page }) => {
 
 /**
  * The moderator's side (sheet In-Bau/Wuensche-Hausbesitzer-2702.html): the tab
- * bar, counts instead of vote buttons in the list, „Antwort ändern“, „Auswählen“
+ * bar, the same vote buttons in the list as every member (2702ct), „Antwort ändern“, „Auswählen“
  * for several sub-points, hiding with a reason and showing again, the report
  * with its preview and „Verstoß“, and the person under „Sperren“.
  */
@@ -99,7 +99,10 @@ test('moderator: answer, choose, hide, decide, lock', async ({ page }) => {
   const h = host(page);
   await expect(h.getByRole('tab', { name: 'Wünsche' })).toBeVisible();
   await expect(h.getByRole('tab', { name: 'Meldungen 1' })).toBeVisible();
-  await expect(h.getByRole('button', { name: /^Ja/ })).toHaveCount(0);
+  const modJa = h.getByRole('group', { name: /Abstimmen: Vereinstrikots/ }).getByRole('button', { name: /^Ja/ });
+  await expect(modJa).toBeEnabled();
+  await modJa.click();
+  await expect(modJa).toHaveAttribute('aria-pressed', 'true');
   await expect(h.getByText('gemeldet')).toHaveCount(0);
 
   await h.getByText('Zweites Training am Donnerstag für die U12').click();
