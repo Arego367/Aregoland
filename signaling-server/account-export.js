@@ -565,6 +565,8 @@ export const EXPORT_TABELLEN = {
       // 2912ab: the code alone opens the house (`GET /invite/:code` hands out
       // house, role and the sealed names, the key comes from the code itself) —
       // a bearer value like the CalDAV token and the unlock code.
+      // 3005: the reader's id, not the issuer's — another person's data.
+      claimed_by: 'Die Kennung des Menschen, der eine Einmal-Einladung zuerst geöffnet hat — das ist seine Angabe, nicht deine; sie gehört in keine Auskunft über dich.',
       short_code: 'Der Einladungs-Code selbst. Wer ihn hat, kann damit in dein Haus — so etwas gehört nicht in eine Datei, die durch fremde Hände geht. Welche Einladung es ist, wann und für welches Haus, steht daneben; den Code zeigt dir die App.',
     },
   },

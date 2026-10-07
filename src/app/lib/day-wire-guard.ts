@@ -10,7 +10,7 @@
  * eigenen anderen Geräte, und der Kalender stürzte dort genauso ab.
  *
  * Darum prüft jede Sorte hier VOR dem Ablegen: Typen, Datums- und Uhrzeit-Form,
- * Dauer, Längen, höchstens {@link SLOT_CANDIDATES_MAX} Fenster. Zurück kommt
+ * Dauer, Spannen-Länge, Längen, höchstens {@link SLOT_CANDIDATES_MAX} Fenster. Zurück kommt
  * ein frisches Objekt mit genau den bekannten Feldern, oder `null`.
  *
  * Was abgewiesen und was gekürzt wird:
@@ -26,6 +26,7 @@
  * (`tests/day-wire-guard.smoke.mjs`).
  */
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
+import { MAX_SPAN_DAYS } from "@/app/lib/event-span";
 import type {
   CalendarInviteMessage,
   CalendarProposalMessage,
@@ -55,6 +56,22 @@ export const RRULE_MAX = 500;
 export const EXDATES_MAX = 400;
 /** Eine Woche — länger ist kein Tages-Fenster mehr (mehrtägig läuft über `endDate`). */
 export const CUSTOM_MINUTES_MAX = 7 * 24 * 60;
+/**
+ * Längste Spanne (`date` … `endDate`, Kalendertage inklusiv) eines empfangenen
+ * Termins: das Sicherheitsnetz der Spannen-Logik ({@link MAX_SPAN_DAYS}, gut
+ * zehn Jahre). Darüber ist es kein Termin mehr, sondern kaputte Daten.
+ */
+export const SPAN_DAYS_MAX = MAX_SPAN_DAYS;
+/**
+ * Längste Spanne eines WIEDERKEHRENDEN empfangenen Termins (3005): zwei Monate
+ * — reicht für „Sommerferien jedes Jahr" (6–7 Wochen). Die Kosten einer Serie
+ * mit Spanne wachsen im Quadrat: die Bereichs-Expansion schaut um die
+ * Spannen-Länge zurück, und jedes Vorkommen darin bringt alle seine Tage mit.
+ * Täglich mit {@link SPAN_DAYS_MAX} Tagen waren das 3660 × 3660 ≈ 13 Mio.
+ * Tages-Stücke je Kalender-Ansicht — der Kalender stand eine Minute still, auf
+ * jedem eigenen Gerät (Geräte-Sync). Mit 62 Tagen höchstens 62 × 62.
+ */
+export const RECURRING_SPAN_DAYS_MAX = 62;
 
 const YMD_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const HM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -108,6 +125,26 @@ function customMinutes(v: unknown): number | undefined | null {
   return v;
 }
 
+/** Kalendertage von `date` bis `endDate`, beide inklusiv (`YYYY-MM-DD`). */
+export function spanDayCount(date: string, endDate: string): number {
+  const at = (v: string) => {
+    const [y, m, d] = v.split("-").map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+  return Math.round((at(endDate) - at(date)) / 86_400_000) + 1;
+}
+
+/**
+ * Liegt die Spanne eines Termins in ihrer Grenze ({@link SPAN_DAYS_MAX}, mit
+ * Serie {@link RECURRING_SPAN_DAYS_MAX})? Ohne `endDate` (oder nicht nach
+ * `date`) gibt es keine Spanne — dann immer ja.
+ */
+export function isSpanWithinLimit(date: unknown, endDate: unknown, rrule?: unknown): boolean {
+  if (!isYmd(date) || !isYmd(endDate) || endDate <= date) return true;
+  const max = typeof rrule === "string" && rrule ? RECURRING_SPAN_DAYS_MAX : SPAN_DAYS_MAX;
+  return spanDayCount(date, endDate) <= max;
+}
+
 /**
  * Die Wiederholungs- und Spannen-Felder eines Termins (2944c #9). `null` =
  * vorhanden, aber kaputt — dann wird das ganze Paket abgewiesen, statt still
@@ -134,6 +171,9 @@ export function parseRecurrenceFields(o: Record<string, unknown>, date: string):
   }
   if (o.endDate !== undefined && o.endDate !== null && o.endDate !== "") {
     if (!isYmd(o.endDate) || o.endDate < date) return null;
+    // 3005: eine Spanne über ihre Grenze ist abgewiesen, nicht gekürzt — ein
+    // still um Jahre kürzerer Termin wäre ein anderer Termin.
+    if (!isSpanWithinLimit(date, o.endDate, out.rrule)) return null;
     if (o.endDate > date) out.endDate = o.endDate;
   }
   if (o.spanMode !== undefined && o.spanMode !== null) {

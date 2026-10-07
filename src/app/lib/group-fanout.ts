@@ -30,11 +30,12 @@
  * Und weil es hier liegt statt in einer React-Komponente, misst der Prüflauf
  * (`tests/group-leave-fanout.smoke.mjs`) den ECHTEN Weg statt eines Nachbaus.
  */
-import type { ShareableName } from "@/app/lib/shareable-name";
+import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import type { P2PGroupEvent } from "@/app/lib/p2p-manager";
 import { buildGroupRecipients } from "@/app/lib/app-helpers";
 import { logDiag } from "@/app/lib/diagnostics";
 import { groupMembershipEnded } from "@/app/lib/group-membership-ended";
+import { memberListMayCarryMyName } from "@/app/lib/shared-contact-profiles";
 import {
   groupWireMeta,
   loadGroupMembers,
@@ -139,6 +140,12 @@ async function deliverGroupEvent(
     senderName: me.displayName,
     ts: new Date().toISOString(),
   };
+  // 3005 (security review, 87104f61): `senderName` is MY name, and it goes to
+  // each recipient over his own sealed line — so the same rule as for my
+  // profile applies per recipient ({@link memberListMayCarryMyName} on him
+  // alone): who may not see „Persönliche Daten" gets the event without a name
+  // and resolves me himself (contact, shared profile, id).
+  const send = (evt: P2PGroupEvent, to: GroupFanoutTarget[]) => dispatchNameGated(evt, to, dispatch);
   if (partial.action === 'member_added' && partial.member) {
     const addedId = partial.member.deviceId;
     const toAdded = recipients.filter((r) => r.deviceId === addedId);
@@ -149,7 +156,7 @@ async function deliverGroupEvent(
       // gleich daneben legt — und der deckt den Stand, den `refreshOwnFounderProof`
       // eben gesehen hat (1380).
       const members = loadGroupMembers(groupId);
-      dispatch({
+      send({
         ...base,
         action: 'group_announce',
         groupMeta: groupWireMeta(groupId),
@@ -165,10 +172,30 @@ async function deliverGroupEvent(
         logDiag('delivery', 'Kreis-Einladung nicht verschickt', String((err as Error)?.message ?? err));
       });
     }
-    if (toRest.length > 0) await dispatch({ ...base, ...partial }, toRest);
+    if (toRest.length > 0) await send({ ...base, ...partial }, toRest);
     return;
   }
-  await dispatch({ ...base, ...partial }, recipients);
+  await send({ ...base, ...partial }, recipients);
+}
+
+/**
+ * 3005: one event, split by whether the recipient may see my name — those who
+ * may get it as built, the others the same event with `senderName` empty.
+ * Usually there is one part and it is a single dispatch, as before.
+ */
+async function dispatchNameGated(
+  evt: P2PGroupEvent,
+  recipients: GroupFanoutTarget[],
+  dispatch: GroupEventDispatch,
+): Promise<boolean> {
+  if (!evt.senderName) return dispatch(evt, recipients);
+  const named = recipients.filter((r) => memberListMayCarryMyName([r.deviceId]));
+  const unnamed = recipients.filter((r) => !named.includes(r));
+  const parts: Array<Promise<boolean>> = [];
+  if (named.length > 0) parts.push(dispatch(evt, named));
+  if (unnamed.length > 0) parts.push(dispatch({ ...evt, senderName: NO_NAME }, unnamed));
+  const results = await Promise.all(parts);
+  return results.every(Boolean);
 }
 
 /**

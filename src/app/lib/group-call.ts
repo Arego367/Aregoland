@@ -27,6 +27,8 @@ import {
   type OwnSenderKey,
 } from "@/app/lib/sender-keys";
 import { ownShareableName } from "@/app/lib/app-helpers";
+import { NO_NAME } from "@/app/lib/shareable-name";
+import { memberListMayCarryMyName } from "@/app/lib/shared-contact-profiles";
 import { fileOrParkHouseCallKey, rememberCallPeerName } from "@/app/lib/house-call-guest";
 
 /** Personen-Deckel je Gruppen-Anruf (Mesh-Grenze, deckt sich mit dem Server-Cap). */
@@ -97,7 +99,10 @@ export function buildGroupCallE2EE(
         generatedAt: own.generatedAt,
         // 2956 (0.1.93): the name travels with the key — a guest in a house
         // call knows nobody's roster, and the members do not know his.
-        senderName: ownShareableName(),
+        // 3005 (security review, 87104f61): but only to a peer who may see
+        // my „Persönliche Daten" (the profile rule, per peer); else none, and
+        // he resolves me like anybody without one.
+        senderName: memberListMayCarryMyName([peerId]) ? ownShareableName() : NO_NAME,
       });
     }
   };

@@ -217,6 +217,7 @@ import {
   reconcileSpaceSenderKeys,
   rotateSenderKeysForRevokedReaders,
   getOrCreateOwnSenderKey,
+  freshOwnSenderKey,
   distributeOwnSenderKey,
   rotateAndDistributeOwnSenderKey,
 } from "@/app/lib/sender-key-distribution";
@@ -3254,7 +3255,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const buildCallE2EE = useCallback((spaceId: string): SpaceCallE2EE | undefined => {
     if (!identity) return undefined;
     const callChannelId = houseCallChannelId(spaceId);
-    getOrCreateOwnSenderKey(callChannelId);
+    // 3005: a new key per call — a guest of an earlier call keeps the key it
+    // ended with (see `freshOwnSenderKey`).
+    freshOwnSenderKey(callChannelId);
 
     // 2956 (0.1.93): a guest has no house and so no house key mailbox — my
     // call key goes to him peer to peer over the 1:1 line (`group_call_key`,

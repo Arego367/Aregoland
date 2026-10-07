@@ -24,6 +24,13 @@
  * dieses Gerät das dauerhaft und schickt ihm NIE wieder das Token — auch nicht,
  * wenn eine spätere Antwort (oder jemand dazwischen) etwas anderes behauptet.
  *
+ * 3005: The token goes out ONLY after a readable "no" — health answered 200 with
+ * a body that has no `sig: 1` (every Nest since 577m has `/nest/health`, the old
+ * ones answer exactly `{ ok: true }`). Health unreachable, timed out, non-2xx or
+ * unreadable → sign. A signing Nest accepts that; an old Bearer-only Nest that
+ * cannot even be asked fails this request either way — but whoever blocks the
+ * health call can no longer make the app put the clear token on the wire.
+ *
  * Der zweite Grund für einen zweiten Versuch: nach einem Neustart des Nests
  * trägt die erste Anfrage oft noch eine tote Keep-Alive-Leitung (Netz-Fehler).
  * Jede Nest-Anfrage ist wiederholbar — öffnen liefert denselben Upload, ein
@@ -54,7 +61,9 @@ function signedOrigins(): Set<string> {
 
 /**
  * Unterschreibt dieses Nest? Gemerkt → ja. Sonst `/nest/health` fragen (ohne
- * Anmeldung). Nicht erreichbar → Bearer für diesen Versuch, nichts gemerkt.
+ * Anmeldung). Only a readable 200 without `sig: 1` says "old Nest" → Bearer.
+ * 3005: unreachable / not ok / unreadable → sign for this attempt (nothing
+ * remembered), never the clear token.
  */
 export async function nestSigns(url: string): Promise<boolean> {
   const origin = new URL(url).origin;
@@ -64,16 +73,22 @@ export async function nestSigns(url: string): Promise<boolean> {
   if (seen !== undefined && Date.now() - seen < UNSIGNED_RECHECK_MS) return false;
   try {
     const res = await fetch(`${origin}/nest/health`, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) });
-    const body = res.ok ? await res.json().catch(() => null) as { sig?: unknown } | null : null;
-    if (body?.sig === 1) {
+    if (!res.ok) return true; // 3005: no readable "no" → sign
+    const body = await res.json().catch(() => null) as { sig?: unknown } | null;
+    if (!body || typeof body !== "object") return true; // 3005: unreadable → sign
+    if (body.sig === 1) {
       known.add(origin);
       writeLocal(SIGNED_KEY, JSON.stringify([...known]));
       unsignedSeen.delete(origin);
       return true;
     }
-    if (res.ok) unsignedSeen.set(origin, Date.now());
-  } catch { /* nicht erreichbar — die eigentliche Anfrage sagt es */ }
-  return false;
+    unsignedSeen.set(origin, Date.now());
+    return false;
+  } catch {
+    // 3005: nicht erreichbar — unterschreiben, nie das Token; die eigentliche
+    // Anfrage sagt, ob das Nest da ist.
+    return true;
+  }
 }
 
 /** Uhr-Unterschied je Nest (Origin) in ms: Nest-Zeit minus Geräte-Zeit. */

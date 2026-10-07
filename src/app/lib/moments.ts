@@ -1850,6 +1850,31 @@ function markArchivedRemoved(momentId: string, byName: ShareableName): Promise<v
   });
 }
 
+/**
+ * 3005: The cold archive of THIS profile. The archive store is one IndexedDB per
+ * device, shared by every profile on it, and carries no profile mark — so the
+ * GDPR export must not hand it out whole (it held the other profiles' moments
+ * and, through their `mediaId`, their photos). A moment belongs to the active
+ * profile when its author or one of its recipients is a device of the active
+ * account: the same rule the door applies on receipt (`applyReceivedMoment`,
+ * 2950d) and that holds for my own posts. No identity → nothing (fail-closed).
+ * Throws through when the archive is unreadable; the caller says so.
+ */
+export async function readArchivedMomentsOfActiveProfile(): Promise<Moment[]> {
+  const cold = await readAllArchivedMoments();
+  if (!loadIdentity()?.deviceId) return [];
+  // One account check per distinct device id — the person index behind it is
+  // built per call, and an archive of group moments repeats the same recipients.
+  const seen = new Map<string, boolean>();
+  const own = (id: unknown): boolean => {
+    if (typeof id !== "string" || !id) return false;
+    let hit = seen.get(id);
+    if (hit === undefined) { hit = isOwnAccountDevice(id); seen.set(id, hit); }
+    return hit;
+  };
+  return cold.filter((m) => !!m && (own(m.authorDeviceId) || (Array.isArray(m.recipients) && m.recipients.some((r) => own(r?.deviceId)))));
+}
+
 /** Gehört diese Geräte-Kennung zu MEINEM Konto (dieses Gerät oder ein Zweitgerät)? */
 function isOwnAccountDevice(deviceId: string | null | undefined): boolean {
   const me = loadIdentity();

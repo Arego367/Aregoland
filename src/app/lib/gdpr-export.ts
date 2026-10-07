@@ -21,7 +21,7 @@ import {
   type ChatMediaOrigin,
 } from "@/app/lib/chat-media";
 import { getMomentMedia } from "@/app/lib/moment-media";
-import { readAllArchivedMoments } from "@/app/lib/moment-archive";
+import { readArchivedMomentsOfActiveProfile } from "@/app/lib/moments";
 import { getDiaryMedia } from "@/app/lib/diary-media";
 import { ZipWriter } from "@/app/lib/zip-writer";
 import { looksLikeZip, listZipEntries, readStoredEntry, type ZipEntry } from "@/app/lib/zip-reader";
@@ -662,10 +662,12 @@ export async function fetchServerAccountData(identity: UserIdentity): Promise<Gd
  * 2912w: the cold moment archive (IndexedDB, beyond the warm cap) belongs to the
  * export like the warm feed in `kreis`. Unreadable = said so in the category,
  * never silently left out.
+ * 3005: only this profile's part — the store is one per device and also holds
+ * the moments of the other profiles on it.
  */
 async function addArchivedMoments(base: GdprExportResult): Promise<void> {
   try {
-    const archived = await readAllArchivedMoments();
+    const archived = await readArchivedMomentsOfActiveProfile();
     if (archived.length) base.categories.push({ category: "kreis_archiv", data: stripPrivateJwksDeep(archived) });
   } catch {
     base.categories.push({ category: "kreis_archiv", data: { nicht_lesbar: "Das Momente-Archiv auf diesem Gerät war beim Export nicht lesbar." } });
@@ -800,7 +802,8 @@ async function collectOtherMediaRefs(seen: Set<string>): Promise<ChatMediaRef[]>
     }
   };
   try { fromMoments(JSON.parse(localStorage.getItem("aregoland_moments") ?? "[]")); } catch { /* korrupt — überspringen */ }
-  try { fromMoments(await readAllArchivedMoments()); } catch { /* Archiv nicht lesbar — steht in kreis_archiv */ }
+  // 3005: only the active profile's archived moments — their media, not the device's.
+  try { fromMoments(await readArchivedMomentsOfActiveProfile()); } catch { /* Archiv nicht lesbar — steht in kreis_archiv */ }
   try {
     const entries = JSON.parse(localStorage.getItem("aregoland_diary_entries") ?? "[]");
     if (Array.isArray(entries)) {

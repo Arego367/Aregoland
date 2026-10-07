@@ -31,6 +31,10 @@
 //  11. Holder lifts the block → 200; admin not on the list lifts → 403 first.
 //  12. Founder republishes WITHOUT the list → holder 403 again (fail-closed). [core]
 //  13. Founder still blocks and lifts with no list.
+// 3005: a holder blocked in the house lost the right there — before, he lifted
+// his own block with the right the block was meant to hold back.
+//  11b. Founder blocks the holder → holder lifts his own block → 403, and he
+//       sets no block while it stands; founder lifts → holder blocks again. [core]
 //
 // Run: node signaling-server/soft-block-rights.smoke.mjs
 
@@ -263,6 +267,24 @@ async function run() {
       const r = await revokeSoftBlock(holder, holderBlockId);
       assertEq(r.status, 200, 'holder status');
       assertEq(activeRows(victim.id).length, 0, 'active rows');
+    });
+
+    await check('11b. holder blocked in the house lifts his own block → 403 [core]', async () => {
+      const f = await setSoftBlock(founder, spaceId, holder.id);
+      assertEq(f.status, 200, 'founder blocks holder');
+      const own = f.data.block?.id;
+      const r = await revokeSoftBlock(holder, own);
+      assertEq(r.status, 403, 'self lift');
+      assertEq(activeRows(holder.id).length, 1, 'own block still active');
+      const s2 = await setSoftBlock(holder, spaceId, victim.id);
+      assertEq(s2.status, 403, 'held holder sets');
+      assertEq(activeRows(victim.id).length, 0, 'no new row');
+      const l = await revokeSoftBlock(founder, own);
+      assertEq(l.status, 200, 'founder lifts');
+      const s3 = await setSoftBlock(holder, spaceId, victim.id);
+      assertEq(s3.status, 200, 'holder blocks again');
+      const l2 = await revokeSoftBlock(holder, s3.data.block?.id);
+      assertEq(l2.status, 200, 'holder lifts');
     });
 
     let founderBlockId = null;

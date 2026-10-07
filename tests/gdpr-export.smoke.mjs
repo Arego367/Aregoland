@@ -79,6 +79,7 @@ function makeIndexedDB() {
   const store = {
     put: (v) => { rows.set(v.id, v); return {}; },
     get: (k) => { const r = {}; queueMicrotask(() => { r.result = rows.get(k); r.onsuccess?.(); }); return r; },
+    getAll: () => { const r = {}; queueMicrotask(() => { r.result = [...rows.values()]; r.onsuccess?.(); }); return r; },
     getKey: (k) => { const r = {}; queueMicrotask(() => { r.result = rows.has(k) ? k : undefined; r.onsuccess?.(); }); return r; },
     delete: (k) => { rows.delete(k); return {}; },
     indexNames: { contains: () => true },
@@ -130,7 +131,7 @@ globalThis.location = loc;
 const { putChatMedia, getChatMedia } = await import("../src/app/lib/chat-media.ts");
 const {
   analyzeGdprMedia, buildGdprArchive, importGdprData, ACTIVE_PART, snapshotPart,
-  collectGdprExport, importGdprExport, gdprUnhandledExportKeys, GDPR_IMPORT_EXCLUDED,
+  collectGdprExport, collectGdprExportFull, importGdprExport, gdprUnhandledExportKeys, GDPR_IMPORT_EXCLUDED,
 } = await import("../src/app/lib/gdpr-export.ts");
 
 // ── Testdaten ────────────────────────────────────────────────────────────────
@@ -454,6 +455,41 @@ ok("Profil-Teil: der Ordner trägt den Stand des schlafenden Profils", new TextD
 ok("Profil-Teil: beide Medien liegen in medien/", !!both["medien/cm-p1.jpg"] && !!both["medien/cm-sleep.jpg"]);
 const onlySleep = parseZip(Buffer.from(await (await buildGdprArchive(null, await analyzeGdprMedia([sleepSrc]), { photos: true, voice: true }, [{ folder: "profil-2/", exportData: sleepExport }])).arrayBuffer()));
 ok("Profil-Teil: aktives Profil abgewählt → oben keine daten.json, nur dessen Medien fehlen", !onlySleep["daten.json"] && !!onlySleep["profil-2/daten.json"] && !onlySleep["medien/cm-p1.jpg"] && !!onlySleep["medien/cm-sleep.jpg"]);
+
+// ── 3005: the moment archive is one per DEVICE — only the active profile's part ──
+// The cold archive (moment-archive.ts) lies in one IndexedDB for every profile
+// on the device. Until 3005 the export handed it out whole: the other
+// profiles' moments in `kreis_archiv` and their photos in `medien/`.
+// Mutant: `readAllArchivedMoments()` back in gdpr-export.ts → the four
+// "fremd" checks and the fail-closed check go red (5 red).
+for (const k of Object.keys(localStorage)) localStorage.removeItem(k);
+rows.clear();
+localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: "dev-me", publicKeyJwk: { kty: "EC" } }));
+const MP = dataUrl("image/jpeg", bytesOf(11, 300));
+rows.set("mm-own", { id: "mm-own", dataUrl: MP, kind: "photo", storedAt: "2026-03-01T00:00:00.000Z" });
+rows.set("mm-other", { id: "mm-other", dataUrl: MP, kind: "photo", storedAt: "2026-03-01T00:00:00.000Z" });
+const moment = (id, author, recipients, extra = {}) => ({
+  id, authorDeviceId: author, authorName: "x", text: id, createdAt: "2026-03-01T00:00:00.000Z",
+  updatedAt: "2026-03-01T00:00:00.000Z", recipients: recipients.map((deviceId) => ({ deviceId, name: "y" })), ...extra,
+});
+rows.set("mo-own", moment("mo-own", "dev-me", ["dev-friend"], { mediaId: "mm-own" }));
+rows.set("mo-in", moment("mo-in", "dev-friend", ["dev-me", "dev-third"]));
+rows.set("mo-other", moment("mo-other", "dev-profile-2", ["dev-stranger"], { mediaId: "mm-other" }));
+const fullArch = await collectGdprExportFull(null);
+const kreisArchiv = JSON.stringify(fullArch.categories.find((c) => c.category === "kreis_archiv")?.data ?? null);
+ok("3005: kreis_archiv holds my own archived moment", kreisArchiv.includes("mo-own"));
+ok("3005: kreis_archiv holds a moment addressed to me", kreisArchiv.includes("mo-in"));
+ok("3005: kreis_archiv fremd — another profile's moment is not in it", !kreisArchiv.includes("mo-other"));
+const archMedia = await analyzeGdprMedia();
+const archIds = archMedia.present.map((p) => p.ref.mediaId);
+ok("3005: my archived moment's photo goes into medien/", archIds.includes("mm-own"));
+ok("3005: medien fremd — another profile's archived photo is not counted", !archIds.includes("mm-other") && !archMedia.missingRefs.some((r) => r.mediaId === "mm-other"));
+const archZip = parseZip(Buffer.from(await (await buildGdprArchive(fullArch, archMedia, { photos: true, voice: true })).arrayBuffer()));
+ok("3005: zip fremd — another profile's archived photo is not in medien/", !Object.keys(archZip).some((n) => n.includes("mm-other")) && Object.keys(archZip).some((n) => n.includes("mm-own")));
+ok("3005: daten.json fremd — no trace of the other profile's moment", !new TextDecoder().decode(archZip["daten.json"].data).includes("mo-other"));
+localStorage.removeItem("aregoland_identity");
+const noIdent = await collectGdprExportFull(null);
+ok("3005: no identity → no archived moment at all (fail-closed)", !JSON.stringify(noIdent).includes("mo-own"));
 
 console.log(failed === 0 ? "\nAlle Tests bestanden." : `\n${failed} Test(s) fehlgeschlagen.`);
 process.exit(failed === 0 ? 0 : 1);

@@ -238,6 +238,35 @@ async function main() {
   impostor.close();
   impostor.closeAllConnections();
   console.log('  ok  6. altes Nest (nur Bearer): Einstellungen, Upload, Zurückholen gehen; kein Rückfall für ein unterschreibendes');
+
+  // ── 7. Health not readable → signed, never the clear token (3005) ─────────
+  // Only a readable 200 without `sig: 1` means "old Nest". Whoever blocks or
+  // breaks /nest/health must not get the app to send `Bearer <token>`.
+  // Mutant: `catch { return false; }` in nestSigns → "unreachable" goes red.
+  const fetchBefore = globalThis.fetch;
+  const healthCases = [
+    ['unreachable', () => { throw new TypeError('fetch failed'); }],
+    ['timeout', () => { throw new DOMException('The operation timed out.', 'TimeoutError'); }],
+    ['500', () => new Response('oops', { status: 500 })],
+    ['not json', () => new Response('<html>captive portal</html>', { status: 200 })],
+  ];
+  for (const [i, [name, health]] of healthCases.entries()) {
+    const auths = [];
+    globalThis.fetch = async (u, init) => {
+      if (String(u).endsWith('/nest/health')) return health();
+      auths.push(String(init?.headers?.Authorization ?? ''));
+      return new Response('{}', { status: 200 });
+    };
+    try {
+      await nf(`http://nest-unreachable-${i}.test:1/nest/settings`, {}, authToken);
+    } finally {
+      globalThis.fetch = fetchBefore;
+    }
+    assert.ok(auths.length > 0, `health ${name}: the request went out`);
+    assert.ok(auths.every((a) => a.startsWith('Nest-Sig ') && !a.includes('Bearer') && !a.includes(authToken)),
+      `health ${name}: no Bearer token on the wire (${auths.join(' | ')})`);
+  }
+  console.log('  ok  7. health unreachable / timeout / 500 / unreadable: signed, never Bearer');
 }
 
 main()

@@ -2025,6 +2025,11 @@ async function initDb() {
   // Aufgabe 415: Beitritts-Anforderung des Hauses am Kurzcode mitführen, damit
   // der Einlöser sie VOR dem Beitritt sieht. Alt-Codes erben 'displayName'.
   try { db.run(`ALTER TABLE invite_registry ADD COLUMN join_identity TEXT NOT NULL DEFAULT 'displayName'`); } catch {}
+  // 3005: a single-use code belongs to the first proven account that reads it
+  // (`GET /invite/:code`); every other caller gets `not_found`. Before, it was
+  // used up only by a join request that chose to name it — a client leaving
+  // `invite_code` out kept the code open for everybody it went on to.
+  try { db.run(`ALTER TABLE invite_registry ADD COLUMN claimed_by TEXT DEFAULT NULL`); } catch {}
   // Aufgabe 208c (Audit 6.34c): Schreib-/Lösch-Recht für Nachweis-Blobs an den
   // Hochlader binden. Der Server führt kein Mitglieder-Roster (Card 6.73/6.74),
   // also lässt sich Mitgliedschaft nicht serverseitig prüfen — der einzige
@@ -6509,9 +6514,27 @@ const MODERATE_ACL_CHANNEL = '__moderate__';
 function mayModerateSpace(spaceId, actorId) {
   if (isSpaceFounderActor(spaceId, actorId)) return true;
   if (!getSpaceFounderId(spaceId)) return false;
+  // 3005: a holder banned or blocked in this house has no right in it — else
+  // he lifted his own block or ban with the right it was meant to hold back.
+  if (moderatorHeldInSpace(spaceId, actorId)) return false;
   const readers = loadChannelReaderSet(String(spaceId), MODERATE_ACL_CHANNEL);
   if (readers === null) return false;
   return callJoinerIsMember(readers, String(actorId));
+}
+
+// 3005: is this caller (or a not-separated device of his account) under an
+// active ban or soft block in this house?
+function moderatorHeldInSpace(spaceId, actorId) {
+  const sid = String(spaceId);
+  if (findActiveSpaceBan(sid, String(actorId))) return true;
+  const ids = new Set([String(actorId)]);
+  try { for (const id of collectPermittedAccountDeviceIds(String(actorId))) ids.add(String(id)); } catch {}
+  for (const id of ids) {
+    for (const scope of VALID_SOFT_BLOCK_SCOPES) {
+      if (findActiveSoftBlock(id, scope, sid)) return true;
+    }
+  }
+  return false;
 }
 
 // 2912am: is this id the founder of the house (or one of his not-separated
@@ -7228,6 +7251,23 @@ const CALENDAR_BROADCAST_MAX_BODY_BYTES = 1024 * 1024;
 // nginx no braked path reaches it: all 57 proxied locations set both headers.
 // That matters — behind Docker the socket address is the bridge, the same for
 // every caller, and the brake would silently become a lock for everyone.
+// 3005: the network a caller rings from — IPv4 /24, IPv6 /64.
+function ringNetKey(ip) {
+  const v = String(ip || '').trim().toLowerCase().replace(/^::ffff:(?=\d+\.)/, '');
+  const v4 = v.match(/^(\d+)\.(\d+)\.(\d+)\.\d+$/);
+  if (v4) return `${v4[1]}.${v4[2]}.${v4[3]}`;
+  if (v.includes(':')) {
+    const [head, tail = ''] = v.split('::');
+    const left = head ? head.split(':') : [];
+    const right = tail ? tail.split(':') : [];
+    const groups = v.includes('::')
+      ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right]
+      : left;
+    return groups.slice(0, 4).map(g => g.replace(/^0+(?=.)/, '')).join(':');
+  }
+  return v || 'unknown';
+}
+
 function callerIp(req) {
   const last = (value) => {
     if (!value) return '';
@@ -7420,10 +7460,13 @@ const pushCallRateLimit = new Map(); // deviceId → [timestamp, ...]
 // person could ring a locked phone non-stop. Over the limit the ring push is
 // dropped silently: a live call still rings on an online device, only waking a
 // closed app is skipped. Child ↔ guardian has its own, wider pot per pair.
+// 3005: the pot is per target AND caller network (`ringNetKey`): one pot per
+// target alone was a pot every stranger could fill, and then nobody woke the
+// target. One person has few networks; a key pair is free, a network is not.
 const CALL_RINGS_PER_TARGET = 6;
 const CALL_RINGS_BOND_PER_PAIR = 20;
 const CALL_RING_WINDOW_MS = 60_000;
-const pushCallRingsByTarget = new Map(); // `${target}` bzw. `bond|${target}|${caller}` → [timestamp, ...]
+const pushCallRingsByTarget = new Map(); // `${target}|${net}` bzw. `bond|${target}|${caller}` → [timestamp, ...]
 // 2912v: /push/cancel, /push/reject, /push/accept had no limit at all.
 const pushCallSignalRateLimit = new Map(); // deviceId → [timestamp, ...]
 const pushCallSignalIpRateLimit = new Map(); // ip → [timestamp, ...]
@@ -14022,15 +14065,36 @@ function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle, vi
 
 // 2945: Uses up a single-use invite when the join request that carries it
 // matches the code's house and issuer. Anything else is a no-op.
-function consumeSingleUseInvite(inviteCode, spaceId, gruenderId) {
-  if (typeof inviteCode !== 'string' || !inviteCode || inviteCode.length > 128) return;
+// 3005: and with or without the code named, the request uses up every
+// single-use code of that house and addressee its sender claimed by reading it.
+function consumeSingleUseInvite(inviteCode, spaceId, gruenderId, claimerIds = []) {
+  if (typeof inviteCode === 'string' && inviteCode && inviteCode.length <= 128) {
+    try {
+      db.run(
+        `DELETE FROM invite_registry
+          WHERE short_code = ? AND single_use = 1 AND space_id = ? AND founder_id = ?`,
+        [inviteCode.toUpperCase().trim(), String(spaceId), String(gruenderId)],
+      );
+    } catch {}
+  }
+  for (const claimer of new Set(claimerIds.filter(Boolean).map(String))) {
+    try {
+      db.run(
+        `DELETE FROM invite_registry
+          WHERE single_use = 1 AND space_id = ? AND founder_id = ? AND claimed_by = ?`,
+        [String(spaceId), String(gruenderId), claimer],
+      );
+    } catch {}
+  }
+}
+
+// 3005: may this proven caller read the single-use code claimed by `claimedBy`?
+// The claimer himself and the not-separated devices of his account.
+function inviteClaimHeldBy(claimedBy, callerId) {
+  if (String(claimedBy) === String(callerId)) return true;
   try {
-    db.run(
-      `DELETE FROM invite_registry
-        WHERE short_code = ? AND single_use = 1 AND space_id = ? AND founder_id = ?`,
-      [inviteCode.toUpperCase().trim(), String(spaceId), String(gruenderId)],
-    );
-  } catch {}
+    return collectPermittedAccountDeviceIds(String(callerId)).some(id => String(id) === String(claimedBy));
+  } catch { return false; }
 }
 
 /**
@@ -18595,7 +18659,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // the read (`GET /invite/:code` no longer deletes it). Only a code for
       // exactly this house and this addressee counts; an unknown or already
       // used code changes nothing — the request stands as without a code.
-      consumeSingleUseInvite(invite_code, space_id, gruender_id);
+      consumeSingleUseInvite(invite_code, space_id, gruender_id, [
+        user_id,
+        resolveSessionToken(req.headers['x-session-token'])?.deviceId,
+      ]);
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -21400,7 +21467,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       if (!code) { res.writeHead(400); res.end(); return; }
       const now = new Date().toISOString();
       const rows = db.exec(
-        `SELECT space_id, space_name, role, founder_id, founder_name, expires_at, single_use, sealed, join_identity
+        `SELECT space_id, space_name, role, founder_id, founder_name, expires_at, single_use, sealed, join_identity, claimed_by
          FROM invite_registry
          WHERE short_code = ? AND (expires_at IS NULL OR expires_at > ?) AND last_heartbeat > ?`,
         [code, now, new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString()]
@@ -21447,6 +21514,26 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Gründer-Name (Server-Klartext-Felder sind bei neuen Codes leer).
       // Aufgabe 415: join_identity (r[8]) mitgeben, damit der Einlöser die
       // Beitritts-Anforderung VOR dem Beitritt sieht. Fehlend → 'displayName'.
+      // 3005: a single-use code is claimed by its first reader; anyone else
+      // gets the answer of an unknown code. Placed after the gates above, so a
+      // caller they turn away claims nothing.
+      if (r[6]) {
+        if (r[9] && !inviteClaimHeldBy(r[9], inviteCaller)) {
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'not_found' }));
+          return;
+        }
+        if (!r[9]) {
+          db.run(`UPDATE invite_registry SET claimed_by = ? WHERE short_code = ? AND claimed_by IS NULL`, [String(inviteCaller), code]);
+          const claimed = db.exec(`SELECT claimed_by FROM invite_registry WHERE short_code = ?`, [code]);
+          const holder = claimed[0]?.values?.[0]?.[0];
+          if (holder && !inviteClaimHeldBy(holder, inviteCaller)) {
+            res.writeHead(404, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'not_found' }));
+            return;
+          }
+        }
+      }
       const invite = { spaceId: r[0], spaceName: r[1], role: r[2], founderId: r[3], founderName: r[4], joinIdentity: r[8] || 'displayName', ...(r[7] ? { sealed: r[7] } : {}), ...(inviteNeedsGuardian ? { needsGuardian: true } : {}) };
       // 2945: a single-use code is NOT consumed here any more — a read (a
       // preview, a link scanner, a second look) used it up before anybody
@@ -30890,7 +30977,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const ringBond = isWakeupGuardianBond(device_id, target_device_id);
       const ringSlot = callBanned ? true : ringBond
         ? takeRateSlot(pushCallRingsByTarget, `bond|${target_device_id}|${device_id}`, CALL_RINGS_BOND_PER_PAIR, CALL_RING_WINDOW_MS)
-        : takeRateSlot(pushCallRingsByTarget, String(target_device_id), CALL_RINGS_PER_TARGET, CALL_RING_WINDOW_MS);
+        : takeRateSlot(pushCallRingsByTarget, `${target_device_id}|${ringNetKey(callerIp(req))}`, CALL_RINGS_PER_TARGET, CALL_RING_WINDOW_MS);
       if (!ringSlot) {
         console.log(`[push/call] pushed=0 reason=target_ring_limit`);
         return;

@@ -1,0 +1,12 @@
+diff --git a/signaling-server/server.js b/signaling-server/server.js
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -30785,7 +30785,7 @@
+       const ringBond = isWakeupGuardianBond(device_id, target_device_id);
+       const ringSlot = callBanned ? true : ringBond
+         ? takeRateSlot(pushCallRingsByTarget, `bond|${target_device_id}|${device_id}`, CALL_RINGS_BOND_PER_PAIR, CALL_RING_WINDOW_MS)
+-        : takeRateSlot(pushCallRingsByTarget, `${target_device_id}|${ringNetKey(callerIp(req))}`, CALL_RINGS_PER_TARGET, CALL_RING_WINDOW_MS);
++        : takeRateSlot(pushCallRingsByTarget, String(target_device_id), CALL_RINGS_PER_TARGET, CALL_RING_WINDOW_MS);
+       if (!ringSlot) {
+         console.log(`[push/call] pushed=0 reason=target_ring_limit`);
+         return;

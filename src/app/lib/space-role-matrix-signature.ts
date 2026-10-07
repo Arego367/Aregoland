@@ -161,6 +161,11 @@ export function roleMatrixAdminFlags(matrix: unknown): RoleMatrixAdminFlag[] {
  * 2912am: has the founder switched this right on for the admin role? Read from
  * the house's stored, signed matrix — and only from one of the CURRENT founder.
  * No matrix = off (the default).
+ *
+ * 3005: the grant may be a delegate's (`issuer_id`) — he re-signs the whole
+ * matrix with the switches as stored when he edits a role. He cannot SWITCH one
+ * on: a delegate's matrix that adds a founder-only right fails at every
+ * receiver ({@link roleMatrixAddsFounderOnly} in `verifyRoleMatrixGrant`).
  */
 export function roleMatrixAdminAllows(
   space: { founderId?: string; roleMatrix?: RoleMatrixGrant },
@@ -169,6 +174,54 @@ export function roleMatrixAdminAllows(
   const g = space?.roleMatrix;
   if (!g || !space.founderId || g.founder_id !== space.founderId) return false;
   return roleMatrixAdminFlags(g.matrix).includes(flag);
+}
+
+/**
+ * 3005: rights only the FOUNDER hands out — on a custom role (the switch is
+ * founder-only in the role editor, `SpacesScreen`) and every admin switch
+ * ({@link ROLE_MATRIX_ADMIN_FLAGS}). A delegate signs the whole matrix when he
+ * edits a role, so his matrix may CARRY these rights forward exactly as the
+ * founder set them — but never ADD one ({@link roleMatrixAddsFounderOnly}).
+ * Without this a delegate with the role power could hand himself (or anyone)
+ * `moderateBlocks` and land on the founder-published `__moderate__` list.
+ */
+export const ROLE_MATRIX_FOUNDER_ONLY_FLAGS = ["moderateBlocks", "moderateWishes"] as const;
+
+/**
+ * 3005: the founder-only rights a matrix carries, as `role:<name>:<flag>` and
+ * `admin:<flag>`. Keyed by role NAME — the name is what binds a role to its
+ * members (`memberCanModerateBlocks`), so a renamed role is a new key.
+ */
+function founderOnlyRights(customRoles: unknown, matrix: unknown): Set<string> {
+  const out = new Set<string>();
+  if (Array.isArray(customRoles)) {
+    for (const raw of customRoles.slice(0, MAX_ROLE_MATRIX_ENTRIES)) {
+      if (!raw || typeof raw !== "object") continue;
+      const cr = raw as MatrixRoleLike;
+      if (typeof cr.name !== "string") continue;
+      const perms = (cr.permissions ?? {}) as Record<string, unknown>;
+      for (const f of ROLE_MATRIX_FOUNDER_ONLY_FLAGS) {
+        if (perms[f] === true) out.add(`role:${cr.name}:${f}`);
+      }
+    }
+  }
+  for (const f of roleMatrixAdminFlags(matrix)) out.add(`admin:${f}`);
+  return out;
+}
+
+/**
+ * 3005: does `incoming` carry a founder-only right that `base` (the matrix the
+ * founder's rights are known from) does not? `base` absent = none known.
+ */
+export function roleMatrixAddsFounderOnly(
+  incoming: { customRoles: unknown; matrix: unknown },
+  base?: { customRoles: unknown; matrix?: unknown } | null,
+): boolean {
+  const have = base ? founderOnlyRights(base.customRoles, base.matrix) : new Set<string>();
+  for (const r of founderOnlyRights(incoming.customRoles, incoming.matrix)) {
+    if (!have.has(r)) return true;
+  }
+  return false;
 }
 
 /** Die Form, in der eine Rolle in der Matrix steht (nur was signiert wird). */
@@ -382,6 +435,14 @@ export async function verifyRoleMatrixGrant(
     /** „Jetzt" für die Zukunfts-Grenze; Default `Date.now()`. */
     now?: number;
     grandfathered?: boolean;
+    /**
+     * 3005: the matrix whose founder-only rights ({@link
+     * ROLE_MATRIX_FOUNDER_ONLY_FLAGS}) are already known as the founder's — a
+     * DELEGATE-signed grant may carry those, but no more. Absent = none: a
+     * delegate's matrix with any founder-only right fails. The founder's own
+     * grant (no `issuer_id`) is never limited by it.
+     */
+    founderOnlyBase?: { customRoles: unknown; matrix?: unknown } | null;
   },
 ): Promise<boolean> {
   const g = grant;
@@ -404,6 +465,10 @@ export async function verifyRoleMatrixGrant(
   if (issuerId) {
     // Der Gründer signiert nie über den Vollmacht-Pfad (er braucht keine).
     if (issuerId === g.founder_id) return false;
+    // 3005: a delegate carries the founder-only rights forward, he never adds one.
+    if (roleMatrixAddsFounderOnly({ customRoles: expected.customRoles, matrix: g.matrix }, expected.founderOnlyBase)) {
+      return false;
+    }
     const inline = g.delegation;
     if (!(await verifyRoleDelegation(inline, {
       spaceId: expected.spaceId,
@@ -515,7 +580,13 @@ export function roleMatrixIsCurrent(
   if (!g || typeof g.matrix !== "string") return false;
   if (!space.founderId || g.founder_id !== space.founderId) return false;
   const canon = canonicalLike(space.customRoles, g.matrix);
-  return canon !== null && canon === g.matrix;
+  if (canon === null || canon !== g.matrix) return false;
+  // 3005: a delegate's matrix that carries founder-only rights is only accepted
+  // where those rights are already known — a fresh device has none and refuses
+  // it. The founder re-signs it as his own (`maintainRoleMatrix`, founder
+  // device only), so it reaches every device again.
+  if (g.issuer_id && roleMatrixAddsFounderOnly({ customRoles: space.customRoles, matrix: g.matrix })) return false;
+  return true;
 }
 
 /**
@@ -558,6 +629,8 @@ export async function resolveIncomingRoleMatrix(args: {
       knownDelegations: args.knownDelegations,
       now,
       grandfathered: true,
+      // 3005: what lies here was gated on the way in — it is its own base.
+      founderOnlyBase: { customRoles: localList, matrix: args.localGrant?.matrix },
     });
     // 2945: a local grant that no longer fits (old founder, matrix changed
     // locally since) still stays on the house as the TIME FLOOR — otherwise it
@@ -597,6 +670,12 @@ export async function resolveIncomingRoleMatrix(args: {
     return keepLocal();
   }
   const incomingList = Array.isArray(args.incomingCustomRoles) ? args.incomingCustomRoles : [];
+  // 3005: the founder-only rights known here — the local matrix, with the admin
+  // switches of a local grant from THIS founder (a former founder's switches do
+  // not carry over). A delegate's incoming matrix may carry these, not more.
+  const localAdminMatrix = args.localGrant && args.localGrant.founder_id === args.founderId
+    ? args.localGrant.matrix
+    : undefined;
   const ok = await verifyRoleMatrixGrant(incoming, {
     spaceId: args.spaceId,
     founderId: args.founderId,
@@ -604,6 +683,7 @@ export async function resolveIncomingRoleMatrix(args: {
     knownDelegations: args.knownDelegations,
     now,
     grandfathered: false,
+    founderOnlyBase: { customRoles: localList, matrix: localAdminMatrix },
   });
   if (!ok) return keepLocal();
   return { customRoles: incomingList, roleMatrix: incoming, via: "incoming" };

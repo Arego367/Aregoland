@@ -1974,8 +1974,11 @@ function mergePendingApprovals(
   if (!a && !b) return undefined;
   const out: Record<string, TaskApprovalReport> = { ...(a ?? {}) };
   for (const [k, v] of Object.entries(b ?? {})) {
+    // 3005: a broken report from a peer (`null`, not an object) is dropped —
+    // reading `reportedAt` from it broke the whole receive.
+    if (!v || typeof v !== 'object' || typeof v.reportedAt !== 'string') continue;
     const prev = out[k];
-    if (!prev || Date.parse(v.reportedAt) > Date.parse(prev.reportedAt)) out[k] = v;
+    if (!prev || typeof prev !== 'object' || Date.parse(v.reportedAt) > Date.parse(prev.reportedAt)) out[k] = v;
   }
   return Object.keys(out).length ? out : undefined;
 }
@@ -1991,6 +1994,31 @@ function mergeApprovedDates(
   for (const [k, v] of Object.entries(b ?? {})) {
     const prev = out[k];
     if (!prev || Date.parse(v) > Date.parse(prev)) out[k] = v;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/**
+ * 3005: die Pro-Vorkommen-Marken eines EMPFANGENEN Mitglieds-Eintrags, auf ihre
+ * Form geprüft. Ungeprüft lag eine Marke `null` (oder ein Text statt einer Map)
+ * im Speicher, reiste per Geräte-Sync weiter, und der Abgleich
+ * (`mergeOccurrenceMarks`: `v.updatedAt`) brach dort ab. Eine kaputte Marke
+ * fällt weg, die heilen bleiben; nichts Heiles übrig → `undefined`.
+ */
+const OCC_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TASK_STATUSES: readonly TaskStatus[] = ['open', 'done', 'snoozed'];
+export function sanitizeOccurrenceMarks(raw: unknown): Record<string, TaskOccurrenceMark> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const out: Record<string, TaskOccurrenceMark> = {};
+  for (const [date, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!OCC_DATE_RE.test(date) || !v || typeof v !== 'object' || Array.isArray(v)) continue;
+    const m = v as Record<string, unknown>;
+    if (!TASK_STATUSES.includes(m.status as TaskStatus) || typeof m.updatedAt !== 'string') continue;
+    out[date] = {
+      status: m.status as TaskStatus,
+      updatedAt: m.updatedAt,
+      ...(typeof m.snoozedUntil === 'string' ? { snoozedUntil: m.snoozedUntil } : {}),
+    };
   }
   return Object.keys(out).length ? out : undefined;
 }
@@ -2116,7 +2144,7 @@ export function applyReceivedInvite(
     // there is `approvedDates`, written by the owner only).
     const mergedOccurrences = guardMembers
       ? local?.occurrences
-      : mergeOccurrenceMarks(local?.occurrences, m.occurrences);
+      : mergeOccurrenceMarks(local?.occurrences, sanitizeOccurrenceMarks(m.occurrences));
     const entry: TaskInvitedMember = { ...base, pendingApprovals: mergedPending, approvedDates: mergedApproved };
     if (mergedOccurrences) entry.occurrences = mergedOccurrences; else delete entry.occurrences;
     memberMap.set(m.deviceId, entry);

@@ -109,6 +109,22 @@ export function getOrCreateOwnSenderKey(channelId: string): OwnSenderKey | null 
 }
 
 /**
+ * 3005: A fresh own sender key for this channel, the old one replaced. For a
+ * house call at every join: a guest who sat in the last call holds the key
+ * that call ended with (no leave rotates when the call ends around him), and
+ * his SFU token outlives the call — the next call must not reuse it.
+ */
+export function freshOwnSenderKey(channelId: string): OwnSenderKey {
+  const entry: OwnSenderKey = {
+    channelId,
+    keyBase64: generateSenderKeyBase64(),
+    generatedAt: new Date().toISOString(),
+  };
+  saveOwnSenderKey(entry);
+  return entry;
+}
+
+/**
  * 1273 Schritt C: Absender-Nachweis für einen Sender-Key-Umschlag. Die
  * kanonische Zeichenkette ist bit-identisch zur Nachrechnung im Server
  * (`space-sender-key-share|<space>|<sender>|<target>|<ts>`) — läuft eine Seite

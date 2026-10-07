@@ -490,5 +490,134 @@ console.log("\n── 2702: moderateWishes ──");
   store.delete("aregoland_spaces");
 }
 
+// ── 3005: founder-only rights — a delegate carries them, never adds them ────
+console.log("\n── 3005: founder-only rights via the delegate ──");
+{
+  const NOW = T0 + 20 * DAY;
+  await signAs(founder);
+  const del2 = await createRoleDelegation({
+    spaceId: SPACE, delegateDeviceId: delegate.deviceId, capabilities: [CAP_ASSIGN_ROLES], now: NOW - DAY,
+  });
+  const kd = { ...base, knownDelegations: [del2] };
+  const mb = (r) => ({ ...r, permissions: { ...r.permissions, moderateBlocks: true } });
+  const mw = (r) => ({ ...r, permissions: { ...r.permissions, moderateWishes: true } });
+  const HELFER = role("role-9", "Helfer", ["postNews"]);
+  const KASSE = role("role-7", "Kasse", ["removeMembers"]);
+  // The founder's own state: Helfer may block, admins too.
+  const FOUNDER_ROLES = [mb(HELFER), KASSE];
+  const founderGrant = await createRoleMatrixGrant({
+    spaceId: SPACE, customRoles: FOUNDER_ROLES, founderId: founder.deviceId, updatedAt: NOW - 3 * DAY, admin: ["moderateBlocks"],
+  });
+  ok(!!founderGrant && !founderGrant.issuer_id, "founder signs a matrix with founder-only rights");
+  const founderPlain = await createRoleMatrixGrant({
+    spaceId: SPACE, customRoles: [HELFER, KASSE], founderId: founder.deviceId, updatedAt: NOW - 3 * DAY,
+  });
+
+  await signAs(delegate);
+  const asDelegate = (customRoles, admin, at) => createRoleMatrixGrant({
+    spaceId: SPACE, customRoles, founderId: founder.deviceId, updatedAt: at, delegation: del2, admin,
+  });
+  // (a) Attack: the delegate hands moderateBlocks to a role (his own).
+  const ADD_ROLES = [HELFER, mb(KASSE)];
+  const addGrant = await asDelegate(ADD_ROLES, [], NOW - DAY);
+  ok(!(await verifyRoleMatrixGrant(addGrant, { ...kd, customRoles: ADD_ROLES, now: NOW })),
+    "delegate grant with moderateBlocks and no known base → refused");
+  {
+    const res = await resolveIncomingRoleMatrix({
+      ...kd, localCustomRoles: [HELFER, KASSE], localGrant: founderPlain,
+      incomingCustomRoles: ADD_ROLES, incomingGrant: addGrant, now: NOW,
+    });
+    ok(res.via === "local", "delegate adds moderateBlocks to a role → refused on receive");
+  }
+  {
+    // Also when the founder already gave it to ANOTHER role.
+    const res = await resolveIncomingRoleMatrix({
+      ...kd, localCustomRoles: FOUNDER_ROLES, localGrant: founderGrant,
+      incomingCustomRoles: [mb(HELFER), mb(KASSE)], incomingGrant: await asDelegate([mb(HELFER), mb(KASSE)], ["moderateBlocks"], NOW - DAY),
+      now: NOW,
+    });
+    ok(res.via === "local", "delegate copies moderateBlocks onto a second role → refused");
+  }
+  {
+    const WISH = [mw(HELFER), KASSE];
+    const res = await resolveIncomingRoleMatrix({
+      ...kd, localCustomRoles: [HELFER, KASSE], localGrant: founderPlain,
+      incomingCustomRoles: WISH, incomingGrant: await asDelegate(WISH, [], NOW - DAY), now: NOW,
+    });
+    ok(res.via === "local", "delegate adds moderateWishes → refused");
+  }
+  {
+    // (b) Attack: the delegate switches the admin right on.
+    const g = await asDelegate([HELFER, KASSE], ["moderateBlocks"], NOW - DAY);
+    const res = await resolveIncomingRoleMatrix({
+      ...kd, localCustomRoles: [HELFER, KASSE], localGrant: founderPlain,
+      incomingCustomRoles: [HELFER, KASSE], incomingGrant: g, now: NOW,
+    });
+    ok(res.via === "local", "delegate switches the admin moderateBlocks on → refused");
+    ok(!roleMatrixAdminAllows({ founderId: founder.deviceId, roleMatrix: res.roleMatrix }, "moderateBlocks"),
+      "and the admin right stays off");
+    // A former founder's switch does not count as known either.
+    const res2 = await resolveIncomingRoleMatrix({
+      ...kd, localCustomRoles: [HELFER, KASSE], localGrant: { ...founderGrant, founder_id: attacker.deviceId },
+      incomingCustomRoles: [HELFER, KASSE], incomingGrant: g, now: NOW,
+    });
+    ok(res2.via === "local", "admin switch of a former founder's grant is no base");
+  }
+  // (c) Legit: the delegate edits an unrelated role and carries the founder's rights forward.
+  const EDIT_ROLES = [mb(HELFER), role("role-7", "Kasse", ["removeMembers", "postNews"])];
+  const editGrant = await asDelegate(EDIT_ROLES, ["moderateBlocks"], NOW - DAY);
+  {
+    const res = await resolveIncomingRoleMatrix({
+      ...kd, localCustomRoles: FOUNDER_ROLES, localGrant: founderGrant,
+      incomingCustomRoles: EDIT_ROLES, incomingGrant: editGrant, now: NOW,
+    });
+    ok(res.via === "incoming", "delegate edit carrying the founder's rights forward → accepted");
+    ok(roleMatrixAdminAllows({ founderId: founder.deviceId, roleMatrix: res.roleMatrix }, "moderateBlocks"),
+      "the founder's admin switch survives the delegate's edit");
+    ok(!roleMatrixIsCurrent({ founderId: founder.deviceId, customRoles: EDIT_ROLES, roleMatrix: editGrant }),
+      "delegate grant with founder-only rights → founder device re-signs it");
+    // Stored: the grandfathered check keeps it.
+    const kept = await resolveIncomingRoleMatrix({
+      ...kd, localCustomRoles: EDIT_ROLES, localGrant: editGrant,
+      incomingCustomRoles: undefined, incomingGrant: undefined, now: NOW,
+    });
+    ok(kept.via === "local" && kept.roleMatrix === editGrant, "stored delegate grant stays on the house");
+    // Dropping a founder-only right is fine for the delegate.
+    const DROP = [HELFER, KASSE];
+    const res2 = await resolveIncomingRoleMatrix({
+      ...kd, localCustomRoles: FOUNDER_ROLES, localGrant: founderGrant,
+      incomingCustomRoles: DROP, incomingGrant: await asDelegate(DROP, [], NOW - DAY), now: NOW,
+    });
+    ok(res2.via === "incoming", "delegate removes a founder-only right → accepted");
+  }
+  {
+    // A delegate grant without founder-only rights is untouched (old forms in circulation).
+    const PLAIN = [HELFER, role("role-7", "Kasse", ["removeMembers", "createEvents"])];
+    const g = await asDelegate(PLAIN, undefined, NOW - DAY);
+    ok(await verifyRoleMatrixGrant(g, { ...kd, customRoles: PLAIN, now: NOW }), "delegate grant without founder-only rights → verifies as before");
+    ok(roleMatrixIsCurrent({ founderId: founder.deviceId, customRoles: PLAIN, roleMatrix: g }), "and stays current");
+  }
+  // (d) The founder's own grant is never limited — also on a fresh device (no base).
+  ok(await verifyRoleMatrixGrant(founderGrant, { ...kd, customRoles: FOUNDER_ROLES, now: NOW }),
+    "founder grant with founder-only rights → verifies without a base");
+  {
+    const res = await resolveIncomingRoleMatrix({
+      ...kd, localCustomRoles: undefined, localGrant: undefined,
+      incomingCustomRoles: FOUNDER_ROLES, incomingGrant: founderGrant, now: NOW,
+    });
+    ok(res.via === "incoming", "fresh device takes the founder's matrix");
+    ok(roleMatrixIsCurrent({ founderId: founder.deviceId, customRoles: FOUNDER_ROLES, roleMatrix: founderGrant }),
+      "founder grant with founder-only rights is current");
+  }
+  // (e) Founder re-signs the delegate's edit (maintainRoleMatrix) → current again.
+  await signAs(founder);
+  const resigned = await signSpaceRoleMatrix(
+    { id: SPACE, founderId: founder.deviceId, customRoles: EDIT_ROLES, roleDelegations: [del2], roleMatrix: editGrant }, { now: NOW },
+  );
+  ok(!!resigned && !resigned.issuer_id && roleMatrixIsCurrent({ founderId: founder.deviceId, customRoles: EDIT_ROLES, roleMatrix: resigned })
+    && roleMatrixAdminAllows({ founderId: founder.deviceId, roleMatrix: resigned }, "moderateBlocks"),
+    "founder re-sign → own grant, current, admin switch kept");
+}
+
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);
 process.exit(failed === 0 ? 0 : 1);

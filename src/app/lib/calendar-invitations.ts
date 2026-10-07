@@ -49,7 +49,7 @@ import { askBeforeResend, registerAskSource } from "@/app/lib/delivery-ask";
 import { quietAfterFor, receiptIdToward, tryingEnded, type DeliveryKind } from "@/app/lib/delivery-pipeline";
 import { answerSending, firstInvitationSending, invitationSending, noteSendingParked, readSending, withdrawalSending } from "@/app/lib/sending-ledger";
 import { withdrawHeldShare } from "@/app/lib/share-consent";
-import { isHm, isWireId, isYmd } from "@/app/lib/day-wire-guard";
+import { isHm, isSpanWithinLimit, isWireId, isYmd } from "@/app/lib/day-wire-guard";
 
 const INVITATIONS_KEY = localKey("aregoland_calendar_invitations", { travels: "pot", pot: "cal_invitation" });
 
@@ -111,7 +111,12 @@ function isRenderableInvitation(i: unknown): i is ReceivedInvitation {
     && isWireId(r.eventId) && isWireId(r.organizerDeviceId)
     && isYmd(r.date) && isHm(r.startTime)
     && (r.title === undefined || typeof r.title === "string")
-    && (r.organizerName === undefined || typeof r.organizerName === "string");
+    && (r.organizerName === undefined || typeof r.organizerName === "string")
+    // 3005: der Geräte-Sync legt eine Einladung ohne die Eingangs-Prüfung ab
+    // (`internalSaveInvitation`) — eine Spanne über ihre Grenze (Bestand von
+    // vor der Prüfung) legte sonst auch hier den Kalender still. Weil der Sync
+    // aus `loadInvitations` liest, reist sie auch nicht weiter.
+    && isSpanWithinLimit(r.date, r.endDate, r.rrule);
 }
 
 export function saveInvitations(invitations: ReceivedInvitation[]) {
