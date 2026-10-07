@@ -1,0 +1,188 @@
+// 2702x — a house node that moderates the Wünsche, on the app's side and
+// against the node's own code (daemon/wishes-crypto.js): the REAL modules.
+//
+// Held here:
+//   • The sealed way works both directions between app and node (PWv1, the
+//     one sealing door), and nobody else opens it.
+//   • Only the FOUNDER's `node` record lets a node moderate; it never carries
+//     a private key; switched off, the node's records are refused again.
+//   • A node-signed record counts only with the key from that grant, only in
+//     the node's own name, and only for the moderation kinds — never a vote.
+//   • A `node_wishes` frame is opened and taken; one from a node without a
+//     grant is not. The node's records travel on in members' snapshots.
+//   • The founder's member list for the node marks founder and moderators.
+//
+// Run:  npx tsx tests/space-wishes-node.smoke.mjs
+
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", language: "de", onLine: true }, configurable: true }); } catch { /* already set */ }
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+globalThis.fetch = async () => ({ ok: false, status: 503, headers: { get: () => null }, json: async () => ({}), text: async () => "" });
+globalThis.indexedDB = undefined;
+// Answer notices are counted here (postAppNotification needs the browser's Notification).
+const notices = [];
+globalThis.Notification = class { constructor(title, opts) { notices.push({ title, ...opts }); } static permission = "granted"; };
+// Sending is not under test here (no session, no network): its failure lines would only bury the result.
+for (const level of ["error", "warn"]) {
+  const real = console[level];
+  console[level] = (...a) => { if (!String(a[0] ?? "").startsWith("[space-sync]")) real(...a); };
+}
+
+
+const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } = await import("../src/app/auth/crypto.ts");
+const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
+const { createWishWriteProof } = await import("../src/app/lib/space-wishes-signature.ts");
+const {
+  applyIncomingSpaceWishes, applyIncomingNodeWishes, readWishRecords, setWishNode, activeWishNode,
+  wishNodeRoster, mayModerateWishes, isNodeId, nodeGrantId, verdictId,
+} = await import("../src/app/lib/space-wishes.ts");
+const { sealForNode, openFromNode } = await import("../src/app/lib/space-wishes-node.ts");
+const { loadSpaces } = await import("../src/app/lib/spaces-domain.ts");
+const { sealFor, openSealed, nodeProof } = await import("../daemon/wishes-crypto.js");
+
+let failed = 0;
+function ok(cond, msg) { if (cond) console.log(`✓ ${msg}`); else { failed++; console.error(`✗ ${msg}`); } }
+
+async function makeIdentity() {
+  const { publicKeyJwk: idPub, privateKeyJwk: idPriv } = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+  const deviceId = await deriveDeviceIdFromJwk(idPub);
+  const { publicKeyJwk: acctPub, privateKeyJwk: acctPriv } = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+  return { deviceId, idPub, idPriv, acctPub, acctPriv };
+}
+async function actAs(id) {
+  store.set("aregoland_identity", JSON.stringify({
+    deviceId: id.deviceId, publicKeyJwk: id.idPub, privateKeyJwk: id.idPriv, keyType: "jwk",
+    displayName: "T", createdAt: "2026-01-01T00:00:00.000Z",
+  }));
+  store.set("aregoland_account_key", JSON.stringify({
+    publicKeyJwk: id.acctPub, privateKeyJwk: id.acctPriv, createdAt: "2026-01-01T00:00:00.000Z",
+  }));
+  store.delete("aregoland_account_key_cert");
+  if (!(await ensureAccountKeyCert({ allowTouch: false }))) throw new Error("cert-setup-failed");
+}
+async function nodeKeys() {
+  const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const pub = await crypto.subtle.exportKey("jwk", kp.publicKey);
+  return { priv: kp.privateKey, privJwk: await crypto.subtle.exportKey("jwk", kp.privateKey), pub: { kty: pub.kty, crv: pub.crv, x: pub.x, y: pub.y } };
+}
+
+const founder = await makeIdentity();
+const mod = await makeIdentity();
+const anna = await makeIdentity();
+const me = await makeIdentity();
+const node = await nodeKeys();
+const otherKey = await nodeKeys();
+const NODE = "node-KZaregolandAbCd12";
+
+const SPACE = "space-2702x";
+const member = (id, role) => ({ deviceId: id.deviceId, displayName: role, role, roles: [role], joinedAt: "2026-01-01T00:00:00.000Z" });
+store.set("aregoland_spaces", JSON.stringify([{
+  id: SPACE, name: "Aregoland", founderId: founder.deviceId, createdAt: "2026-01-01T00:00:00.000Z",
+  members: [member(founder, "founder"), member(mod, "moderator"), member(anna, "member"), member(me, "member")],
+  customRoles: [{ id: "r1", name: "moderator", color: "blue", permissions: { moderateWishes: true } }],
+  channels: [], rooms: [],
+  features: { channels: false, rooms: false, tasks: false, events: false, news: false, timetable: false, absence: false, customRoles: true, fsk: true, publicVisibility: false, wishes: true },
+}]));
+const space = () => loadSpaces().find((s) => s.id === SPACE);
+const iso = (ms) => new Date(ms).toISOString();
+const T = Date.now() - 60_000;
+const add = (kind, record) => ({ kind: "space-wishes", op: "add", space_id: SPACE, record_kind: kind, record, ts: iso(Date.now()) });
+async function signed(id, kind, record) {
+  await actAs(id);
+  const proof = await createWishWriteProof(kind, record);
+  if (!proof) throw new Error(`no proof for ${kind}`);
+  return { ...record, writeProof: proof };
+}
+const grant = (moderates, at, by = founder) => ({ id: nodeGrantId(NODE), spaceId: SPACE, nodeId: NODE, nodeKeyJwk: node.pub, label: "Aregoland KZ", moderates, byId: by.deviceId, updatedAt: iso(at) });
+async function receiveAs(meId, msg, sender) { await actAs(meId); await applyIncomingSpaceWishes(msg, { spaceId: SPACE, senderDeviceId: sender }); }
+async function byNode(kind, rec, key = node.priv) { return { ...rec, writeProof: await nodeProof(key, NODE, kind, rec) }; }
+const verdict = (item, at, status = "geplant") => ({ id: verdictId(item), spaceId: SPACE, itemId: item, itemKind: "wish", status, reason: "Ab November.", byId: NODE, updatedAt: iso(at) });
+
+console.log("\n── the sealed way, app ⇄ node ──");
+{
+  ok(isNodeId(NODE) && !isNodeId(me.deviceId), "a node id is told apart from a device id");
+  const enc = await sealForNode(NODE, node.pub, { op: "hallo" });
+  ok((await openSealed(node.privJwk, NODE, enc))?.op === "hallo", "what the app seals to the node, the node opens (daemon/wishes-crypto.js)");
+  const back = await sealFor(me.deviceId, me.idPub, { op: "zurück" });
+  ok((await openFromNode(back, { deviceId: me.deviceId, privateKeyJwk: me.idPriv }))?.op === "zurück", "what the node seals to a member, the app opens");
+  ok((await openFromNode(back, { deviceId: anna.deviceId, privateKeyJwk: anna.idPriv })) === null, "another member cannot open it");
+}
+
+console.log("\n── the founder's grant ──");
+{
+  await receiveAs(me, add("node", await signed(mod, "node", grant(true, T, mod))), mod.deviceId);
+  ok(readWishRecords("node", SPACE).length === 0, "a grant written by a moderator → refused (founder only)");
+  await receiveAs(me, add("node", await signed(founder, "node", grant(true, T))), founder.deviceId);
+  ok(!!activeWishNode(space(), NODE) && mayModerateWishes(space(), NODE), "the founder's grant → the node moderates");
+  const { nodeKeyJwk, ...noKey } = grant(true, T + 1);
+  await receiveAs(me, add("node", await signed(founder, "node", { ...noKey, nodeKeyJwk: node.privJwk })), founder.deviceId);
+  ok(!("d" in readWishRecords("node", SPACE)[0].nodeKeyJwk), "a grant carrying a private key → refused");
+}
+
+console.log("\n── what the node writes, on a member device ──");
+{
+  const v = await byNode("verdict", verdict("w1", T + 1000));
+  await receiveAs(me, add("verdict", v), NODE);
+  const got = readWishRecords("verdict", SPACE)[0];
+  ok(got?.byId === NODE && got.status === "geplant", "the node's verdict, signed with its key → taken");
+  await receiveAs(me, add("verdict", await byNode("verdict", verdict("w2", T + 1000), otherKey.priv)), NODE);
+  ok(!readWishRecords("verdict", SPACE).some((x) => x.itemId === "w2"), "signed with another key → refused");
+  await receiveAs(me, add("verdict", { ...v, status: "gebaut" }), NODE);
+  ok(readWishRecords("verdict", SPACE)[0].status === "geplant", "changed after signing → refused");
+  const ballot = { id: `ballot:${NODE}`, spaceId: SPACE, voterId: NODE, votes: { w1: "ja" }, updatedAt: iso(T + 1000) };
+  await receiveAs(me, add("ballot", await byNode("ballot", ballot)), NODE);
+  ok(readWishRecords("ballot", SPACE).length === 0, "a vote from the node → refused (it is not a person)");
+  const inModsName = { ...verdict("w3", T + 1000), byId: mod.deviceId };
+  await receiveAs(me, add("verdict", await byNode("verdict", inModsName)), NODE);
+  ok(!readWishRecords("verdict", SPACE).some((x) => x.itemId === "w3"), "a verdict in a moderator's name signed by the node → refused");
+  await receiveAs(me, { kind: "space-wishes", op: "snapshot", space_id: SPACE, records: { verdict: [await byNode("verdict", verdict("w4", T + 1000))] }, ts: iso(Date.now()) }, anna.deviceId);
+  ok(readWishRecords("verdict", SPACE).some((x) => x.itemId === "w4"), "the node's verdict handed on in Anna's snapshot → taken (checked against its signer)");
+
+  // The frame path: sealed by the node, opened and taken by the app.
+  await actAs(me);
+  const enc = await sealFor(me.deviceId, me.idPub, add("verdict", await byNode("verdict", verdict("w5", T + 1000))));
+  await applyIncomingNodeWishes({ space_id: SPACE, node_id: NODE, enc });
+  ok(readWishRecords("verdict", SPACE).some((x) => x.itemId === "w5"), "a node_wishes frame → opened and taken");
+  const encOther = await sealFor(me.deviceId, me.idPub, add("verdict", await byNode("verdict", verdict("w6", T + 1000))));
+  await applyIncomingNodeWishes({ space_id: SPACE, node_id: "node-SomeoneElse12345", enc: encOther });
+  ok(!readWishRecords("verdict", SPACE).some((x) => x.itemId === "w6"), "a frame stamped with a node the founder did not let moderate → nothing");
+
+  await receiveAs(me, add("node", await signed(founder, "node", grant(false, T + 2000))), founder.deviceId);
+  ok(!activeWishNode(space(), NODE), "the founder switches the node off");
+  await receiveAs(me, add("verdict", await byNode("verdict", verdict("w7", T + 3000))), NODE);
+  ok(!readWishRecords("verdict", SPACE).some((x) => x.itemId === "w7"), "after that its verdicts → refused");
+}
+
+console.log("\n── the founder's side ──");
+{
+  await actAs(founder);
+  const r = await setWishNode(SPACE, { nodeId: NODE, nodeKeyJwk: { ...node.pub, key_ops: ["verify"] }, label: "  KZ  ", moderates: true });
+  const g = readWishRecords("node", SPACE)[0];
+  ok(r.ok && g.moderates && g.label === "KZ" && !!g.writeProof && Object.keys(g.nodeKeyJwk).sort().join() === "crv,kty,x,y",
+    "setWishNode: signed, trimmed, only the public key parts");
+  await actAs(anna);
+  ok(!(await setWishNode(SPACE, { nodeId: NODE, nodeKeyJwk: node.pub, label: "Meins", moderates: false })).ok, "a plain member cannot set it");
+  await actAs(founder);
+  const roster = wishNodeRoster(space());
+  const f = roster.find((m) => m.member_id === founder.deviceId);
+  ok(roster.length === 4 && f.founder && f.moderator && roster.find((m) => m.member_id === mod.deviceId).moderator
+    && !roster.find((m) => m.member_id === anna.deviceId).moderator, "the member list marks founder and moderators");
+  ok(f.devices[0]?.device_id === founder.deviceId && f.devices[0].key_jwk.x === founder.idPub.x, "the founder's own device is on it with its key");
+}
+
+console.log(failed ? `\n${failed} FAILED` : "\nall space-wishes node checks passed");
+process.exit(failed ? 1 : 0);

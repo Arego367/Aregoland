@@ -47,6 +47,13 @@
  *                 it on receipt (the server cannot see inside the envelope). It
  *                 carries no reason — that is the private `lockNote`.
  *  - `lockNote` — the reason of a lock. PRIVATE: moderators and the person.
+ *  - `node`     — 2702x: the founder lets a HOUSE NODE (6.73) moderate the
+ *                 Wünsche — node id, node key, the name the house sees
+ *                 („Knoten: <Name>“) and the switch. FOUNDER only, newest wins;
+ *                 `moderates: false` takes it back. A node signs its own
+ *                 answers, hides, decisions and locks with its node key
+ *                 (`WishNodeProof`); it never posts, comments or votes — it is
+ *                 not a person (Aras 2702aa).
  *
  * PRIVATE KINDS. Who reported whom, and anybody's points, are not the house's
  * business: `report` and `decision` go only to the devices that may hold them
@@ -65,10 +72,13 @@
  */
 
 import { loadIdentity } from "@/app/auth/identity";
-import { findSpaceMember, loadSpaces, memberRoleList, type Space } from "@/app/lib/spaces-domain";
+import { findSpaceMember, loadSpaces, memberDisplayName, memberRoleList, type Space } from "@/app/lib/spaces-domain";
+import { getLearnedIdentityKey, getSealingKey } from "@/app/lib/learned-identity-keys";
+import { getOwnSealCert } from "@/app/lib/device-seal-key";
+import { openFromNode, postToNode } from "@/app/lib/space-wishes-node";
 import { sendSpaceSync } from "@/app/lib/spaces-api";
 import { localKey, readLocalList, writeLocal, type LocalKey } from "@/app/lib/local-store";
-import { createWishWriteProof, verifyWishWriteProof, type WishWriteProof } from "@/app/lib/space-wishes-signature";
+import { createWishWriteProof, isWishNodeProof, verifyWishNodeProof, verifyWishWriteProof, type WishNodeProof, type WishWriteProof } from "@/app/lib/space-wishes-signature";
 import { wakeSpaceMembers } from "@/app/lib/space-wake";
 import { notifyWishAnswer } from "@/app/lib/space-wishes-notify";
 import { WISH_RULE_DEFAULTS, WISH_RULE_LIMITS, lockDaysFor, pointsFor, wishRulesAreValid, type WishOffence, type WishRuleValues } from "@/app/lib/space-wishes-rules";
@@ -86,7 +96,7 @@ interface WishBase {
   id: string;
   spaceId: string;
   updatedAt: string;
-  writeProof?: WishWriteProof;
+  writeProof?: WishWriteProof | WishNodeProof;
 }
 
 export interface WishEntry extends WishBase {
@@ -172,6 +182,19 @@ export interface WishLock extends WishBase {
   byId: string;
 }
 
+/** 2702x: the founder's word that a house node moderates the Wünsche (see the header). */
+export interface WishNode extends WishBase {
+  /** The node's id on the server (`node-…`). */
+  nodeId: string;
+  /** Its public node key (ECDSA P-256) — what its proofs are checked against. */
+  nodeKeyJwk: JsonWebKey;
+  /** The name the house sees: „Knoten: <label>“. */
+  label: string;
+  /** The founder's switch „Wünsche moderieren“. */
+  moderates: boolean;
+  byId: string;
+}
+
 export interface WishLockNote extends WishBase {
   personId: string;
   /** The lock this reason belongs to (its `setAt`). */
@@ -180,14 +203,17 @@ export interface WishLockNote extends WishBase {
   byId: string;
 }
 
-export type WishRecord = WishEntry | WishPoint | WishComment | WishBallot | WishVerdict | WishHide | WishRules | WishReport | WishDecision | WishLock | WishLockNote;
-export type WishKind = "wish" | "point" | "comment" | "ballot" | "verdict" | "hide" | "rules" | "report" | "decision" | "lock" | "lockNote";
+export type WishRecord = WishEntry | WishPoint | WishComment | WishBallot | WishVerdict | WishHide | WishRules | WishReport | WishDecision | WishLock | WishLockNote | WishNode;
+export type WishKind = "wish" | "point" | "comment" | "ballot" | "verdict" | "hide" | "rules" | "report" | "decision" | "lock" | "lockNote" | "node";
 
 /** Kinds that are written once and never again. */
 const IMMUTABLE: ReadonlySet<WishKind> = new Set(["wish", "point", "comment", "report"]);
 
 /** Kinds that only moderators (and for a decision: its person) may hold. */
 const PRIVATE: ReadonlySet<WishKind> = new Set(["report", "decision", "lockNote"]);
+
+/** 2702x: what a node may write — the moderation kinds, never a person's. */
+const NODE_KINDS: ReadonlySet<WishKind> = new Set(["verdict", "hide", "decision", "lock", "lockNote"]);
 
 /** Kinds a running lock stops (2702e: post, comment, sub-point, vote). Reading and reporting stay. */
 const LOCKED_KINDS: ReadonlySet<WishKind> = new Set(["wish", "point", "comment", "ballot"]);
@@ -198,6 +224,7 @@ export const WISH_COMMENT_MAX = 2000;
 export const WISH_REASON_MAX = 1000;
 export const WISH_CATEGORY_MAX = 40;
 const ID_MAX = 128;
+export const WISH_NODE_LABEL_MAX = 120;
 /** Entries in one ballot — every wish and sub-point a person can vote on. */
 const BALLOT_MAX_ENTRIES = 10_000;
 
@@ -218,6 +245,7 @@ export const WISH_CAPS: Readonly<Record<WishKind, number>> = {
   decision: 5000,
   lock: 5000,
   lockNote: 5000,
+  node: 50,
 };
 
 // ── Store ────────────────────────────────────────────────────────────────────
@@ -236,13 +264,14 @@ const STORE: Record<WishKind, { key: LocalKey; notify: string }> = {
   decision: { key: localKey("aregoland_space_wish_decisions", { travels: "space", how: HOW_PRIVATE }), notify: "aregoland-space-wishes-changed" },
   lock: { key: localKey("aregoland_space_wish_locks", { travels: "space", how: HOW }), notify: "aregoland-space-wishes-changed" },
   lockNote: { key: localKey("aregoland_space_wish_lock_notes", { travels: "space", how: HOW_PRIVATE }), notify: "aregoland-space-wishes-changed" },
+  node: { key: localKey("aregoland_space_wish_nodes", { travels: "space", how: HOW }), notify: "aregoland-space-wishes-changed" },
 };
 
 /** One event for every kind: a list view reads all of them together. */
 export const SPACE_WISHES_CHANGED_EVENT = "aregoland-space-wishes-changed";
 
 /** Kinds in the order a snapshot applies them: what others point at comes first. */
-export const WISH_KINDS: readonly WishKind[] = ["rules", "lock", "wish", "point", "comment", "ballot", "verdict", "hide", "report", "decision", "lockNote"];
+export const WISH_KINDS: readonly WishKind[] = ["node", "rules", "lock", "wish", "point", "comment", "ballot", "verdict", "hide", "report", "decision", "lockNote"];
 const KNOWN_KINDS = new Set<string>(WISH_KINDS);
 
 function isKnownKind(kind: unknown): kind is WishKind {
@@ -359,7 +388,22 @@ export function wishRecordIsWellFormed(kind: WishKind, rec: unknown): rec is Wis
     case "lockNote":
       return str(r.personId, ID_MAX) && r.id === lockNoteId(r.personId) && isoOk(r.lockSetAt)
         && str(r.reason, WISH_REASON_MAX) && str(r.byId, ID_MAX);
+    case "node":
+      return isNodeId(r.nodeId) && r.id === nodeGrantId(r.nodeId) && isPublicP256(r.nodeKeyJwk)
+        && str(r.label, WISH_NODE_LABEL_MAX) && typeof r.moderates === "boolean" && str(r.byId, ID_MAX);
   }
+}
+
+/** A node id as the server hands them out (`node-<base64url>`); no device id has this form. */
+export function isNodeId(v: unknown): v is string {
+  return typeof v === "string" && /^node-[A-Za-z0-9_-]{8,64}$/.test(v);
+}
+
+/** A PUBLIC P-256 key — a private part (`d`) is refused, it must never travel. */
+function isPublicP256(v: unknown): v is JsonWebKey {
+  if (!v || typeof v !== "object") return false;
+  const k = v as Record<string, unknown>;
+  return k.kty === "EC" && k.crv === "P-256" && str(k.x, 64) && str(k.y, 64) && !("d" in k);
 }
 
 function isTargetKind(v: unknown): v is "wish" | "point" | "comment" {
@@ -377,6 +421,7 @@ export function rulesId(spaceId: string): string { return `rules:${spaceId}`; }
 export function decisionId(targetId: string): string { return `decision:${targetId}`; }
 export function lockId(personId: string): string { return `lock:${personId}`; }
 export function lockNoteId(personId: string): string { return `locknote:${personId}`; }
+export function nodeGrantId(nodeId: string): string { return `node:${nodeId}`; }
 
 /** The person's lock that runs at `now` (not lifted, not ended) — or null. */
 export function activeWishLock(spaceId: string, personId: string, now = Date.now()): WishLock | null {
@@ -392,9 +437,26 @@ export function wishTargetAuthor(spaceId: string, targetId: string, targetKind: 
 
 // ── Who may write what ───────────────────────────────────────────────────────
 
-/** The member a device writes for: its roster id, or the founder's id. */
+/**
+ * 2702x: the founder's grant for a node that moderates here NOW — the newest
+ * `node` record for it, written by the house's CURRENT founder, switched on.
+ * A grant of an earlier founder counts no more after a hand-over.
+ */
+export function activeWishNode(space: Space, nodeId: string): WishNode | null {
+  if (!isNodeId(nodeId) || !space.founderId) return null;
+  const g = readWishRecords<WishNode>("node", space.id).find((r) => r.nodeId === nodeId);
+  return g && g.moderates && g.byId === space.founderId && !!g.writeProof ? g : null;
+}
+
+/** All nodes that moderate the Wünsche of this house now. */
+export function activeWishNodes(space: Space): WishNode[] {
+  return readWishRecords<WishNode>("node", space.id).filter((g) => activeWishNode(space, g.nodeId) === g);
+}
+
+/** The member a device writes for: its roster id, or the founder's id. A moderating node writes for itself. */
 export function wishMemberIdOf(space: Space, deviceId: string): string | null {
   if (!deviceId) return null;
+  if (isNodeId(deviceId)) return activeWishNode(space, deviceId) ? deviceId : null;
   const m = findSpaceMember(space.members, deviceId);
   if (m) return m.deviceId;
   return space.founderId && space.founderId === deviceId ? space.founderId : null;
@@ -409,6 +471,7 @@ export function wishMemberIdOf(space: Space, deviceId: string): string | null {
  */
 export function mayModerateWishes(space: Space, deviceId: string): boolean {
   if (!deviceId) return false;
+  if (isNodeId(deviceId)) return !!activeWishNode(space, deviceId);
   if (space.founderId === deviceId) return true;
   const m = findSpaceMember(space.members, deviceId);
   if (!m) return false;
@@ -434,10 +497,14 @@ export function mayModerateWishes(space: Space, deviceId: string): boolean {
  *  - report: in the reporter's own name.
  *  - decision: a moderator, about the item's real author.
  *  - lock/lockNote: a moderator.
+ *  - node: the founder only (2702x).
+ *  A moderating node (2702x) writes only the moderation kinds, in its own name.
  */
 export function mayWriteWishRecord(space: Space, kind: WishKind, record: WishRecord, signerDeviceId: string): boolean {
   const memberId = wishMemberIdOf(space, signerDeviceId);
   if (!memberId) return false;
+  // 2702x: a node moderates and nothing else — it is not a person.
+  if (isNodeId(signerDeviceId) && !NODE_KINDS.has(kind)) return false;
   switch (kind) {
     case "wish":
     case "point":
@@ -462,6 +529,8 @@ export function mayWriteWishRecord(space: Space, kind: WishKind, record: WishRec
     case "lock":
     case "lockNote":
       return (record as WishLock).byId === memberId && mayModerateWishes(space, signerDeviceId);
+    case "node":
+      return !!space.founderId && memberId === space.founderId && (record as WishNode).byId === memberId;
   }
 }
 
@@ -527,12 +596,13 @@ function broadcast(space: Space, message: SpaceWishesMessage): void {
   for (const to of recipients(space)) sendSpaceSync(to, message).catch(() => {});
 }
 
-/** Send an own record to exactly the devices that may hold it. */
+/** Send an own record to exactly the devices that may hold it — and to the moderating nodes (2702x). */
 function sendRecord(space: Space, kind: WishKind, record: WishRecord): void {
   const message: SpaceWishesMessage = { kind: "space-wishes", op: "add", space_id: space.id, record_kind: kind, record, ts: new Date().toISOString() };
   for (const to of recipients(space)) {
     if (mayHoldWishRecord(space, kind, record, to)) sendSpaceSync(to, message).catch(() => {});
   }
+  for (const node of activeWishNodes(space)) void postToNode(space.id, node, message);
 }
 
 /** A snapshot travels in pieces of about this size (the server takes 1 MiB per body). */
@@ -570,11 +640,118 @@ export function buildWishSnapshots(spaceId: string, forDeviceId: string): SpaceW
   return out;
 }
 
-/** Ask the other members for what they hold — when the Wünsche area opens. */
+/**
+ * Ask the other members — and the moderating nodes, which keep the house's
+ * Wünsche while its members are offline (Aras 2702aa) — for what they hold,
+ * when the Wünsche area opens. The founder's device brings each node up to
+ * date at the same moment (member list + snapshot, 2702x).
+ */
 export function requestSpaceWishes(spaceId: string): void {
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space) return;
-  broadcast(space, { kind: "space-wishes", op: "request", space_id: spaceId, ts: new Date().toISOString() });
+  const message: SpaceWishesMessage = { kind: "space-wishes", op: "request", space_id: spaceId, ts: new Date().toISOString() };
+  broadcast(space, message);
+  const iAmFounder = !!space.founderId && wishMemberIdOf(space, loadIdentity()?.deviceId ?? "") === space.founderId;
+  for (const node of activeWishNodes(space)) {
+    void postToNode(spaceId, node, message);
+    if (iAmFounder) void pushWishesToNode(space, node);
+  }
+}
+
+// ── A node that moderates (2702x) ────────────────────────────────────────────
+
+/** One member as the node needs it: the name the house shows, and where to seal to. */
+export interface WishNodeRosterMember {
+  member_id: string;
+  name: string;
+  founder: boolean;
+  /** Founder or „Wünsche moderieren“ — whom the node shows reports and decisions, and takes moderation from. */
+  moderator: boolean;
+  devices: { device_id: string; key_jwk: JsonWebKey }[];
+}
+
+/**
+ * The founder's member list for the node: `op: "roster"` — never a
+ * `SpaceWishesMessage`, a member device has no use for it and ignores it.
+ */
+export interface WishNodeRosterMessage {
+  kind: "space-wishes";
+  op: "roster";
+  space_id: string;
+  founder_id: string;
+  members: WishNodeRosterMember[];
+  ts: string;
+}
+
+/**
+ * The key a packet to `deviceId` is sealed to, as THIS device knows it: its
+ * own (the software identity key, or on a hardware account its seal key), or a
+ * learned/proven identity key with its certified seal key swapped in (2952).
+ * No key known → the node cannot reach that device directly; what the node
+ * writes still reaches it through the other members' snapshots.
+ */
+function sealKeyFor(deviceId: string, proven: JsonWebKey | null | undefined): JsonWebKey | null {
+  const me = loadIdentity();
+  if (me?.deviceId === deviceId) {
+    if (me.privateKeyJwk && me.publicKeyJwk) return me.publicKeyJwk;
+    return getOwnSealCert()?.jwk ?? null;
+  }
+  const identityKey = getLearnedIdentityKey(deviceId) ?? proven ?? null;
+  return identityKey ? getSealingKey(deviceId, identityKey) : null;
+}
+
+/** The house's members for the node — names as the house shows them, devices with the key to seal to. */
+export function wishNodeRoster(space: Space): WishNodeRosterMember[] {
+  const out: WishNodeRosterMember[] = [];
+  for (const m of space.members ?? []) {
+    if (!m.deviceId) continue;
+    const devices: { device_id: string; key_jwk: JsonWebKey }[] = [];
+    const main = sealKeyFor(m.deviceId, m.memberDevices?.identityPublicKeyJwk);
+    if (main) devices.push({ device_id: m.deviceId, key_jwk: main });
+    for (const d of m.memberDevices?.devices ?? []) {
+      if (!d?.deviceId || d.deviceId === m.deviceId) continue;
+      const k = sealKeyFor(d.deviceId, d.publicKeyJwk);
+      if (k) devices.push({ device_id: d.deviceId, key_jwk: k });
+    }
+    out.push({
+      member_id: m.deviceId, name: memberDisplayName(m), founder: m.deviceId === space.founderId,
+      moderator: mayModerateWishes(space, m.deviceId), devices,
+    });
+  }
+  return out;
+}
+
+/**
+ * The founder's device brings a moderating node up to date: the member list,
+ * then the whole house's Wünsche (a moderator may hold every kind). Called
+ * when the founder switches the node on and whenever he opens the Wünsche.
+ */
+export async function pushWishesToNode(space: Space, node: { nodeId: string; nodeKeyJwk: JsonWebKey }): Promise<void> {
+  if (!space.founderId || wishMemberIdOf(space, loadIdentity()?.deviceId ?? "") !== space.founderId) return;
+  const roster: WishNodeRosterMessage = {
+    kind: "space-wishes", op: "roster", space_id: space.id, founder_id: space.founderId,
+    members: wishNodeRoster(space), ts: new Date().toISOString(),
+  };
+  if (!(await postToNode(space.id, node, roster))) return;
+  for (const snap of buildWishSnapshots(space.id, node.nodeId)) await postToNode(space.id, node, snap);
+}
+
+/**
+ * A `node_wishes` frame: a packet a moderating node sealed to this device.
+ * The node and the house are the server's stamp; the packet is taken only
+ * while the founder's grant for that node is on, and then it is an ordinary
+ * `space-wishes` message from that node — every record checked against its
+ * own signer.
+ */
+export async function applyIncomingNodeWishes(frame: { space_id?: unknown; node_id?: unknown; enc?: unknown }): Promise<void> {
+  const spaceId = typeof frame?.space_id === "string" ? frame.space_id : "";
+  const nodeId = typeof frame?.node_id === "string" ? frame.node_id : "";
+  if (!spaceId || !isNodeId(nodeId)) return;
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  if (!space || !activeWishNode(space, nodeId)) return;
+  const payload = await openFromNode(frame.enc, loadIdentity());
+  if (!isSpaceWishesMessage(payload)) return;
+  await applyIncomingSpaceWishes(payload, { spaceId, senderDeviceId: nodeId });
 }
 
 /** The authenticated envelope a message arrived in — the only thing a sender cannot claim. */
@@ -592,7 +769,7 @@ const ANSWER_NOTICE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 async function applyIncomingRecord(space: Space, kind: WishKind, rec: unknown, now: number, senderDeviceId: string, live: boolean): Promise<boolean> {
   if (!wishRecordIsWellFormed(kind, rec) || rec.spaceId !== space.id) return false;
-  const proof = await verifyWishWriteProof(rec, { spaceId: space.id, kind, now });
+  const proof = await verifyAnyWishProof(space, kind, rec, now);
   if (!proof) return false;
   if (!mayWriteWishRecord(space, kind, rec, proof.signer_id)) return false;
   // A private record that reached a device which may not hold it is dropped.
@@ -605,6 +782,20 @@ async function applyIncomingRecord(space: Space, kind: WishKind, rec: unknown, n
     noticeAnswer(space, rec as WishVerdict);
   }
   return true;
+}
+
+/**
+ * Whose proof is it: a member's account chain, or (2702x) a moderating node's
+ * key — read from the founder's `node` record this device holds, never from
+ * the proof. Returns the signer id either way.
+ */
+async function verifyAnyWishProof(space: Space, kind: WishKind, rec: WishRecord, now: number): Promise<{ signer_id: string } | null> {
+  if (isWishNodeProof(rec.writeProof)) {
+    const grant = activeWishNode(space, rec.writeProof.signer_id);
+    if (!grant) return null;
+    return verifyWishNodeProof(rec, { spaceId: space.id, kind, nodeId: grant.nodeId, nodeKeyJwk: grant.nodeKeyJwk, now });
+  }
+  return verifyWishWriteProof(rec, { spaceId: space.id, kind, now });
 }
 
 /** A NEW status reaches its author and its voters as a notice on this device (6.135) — live and fresh only. */
@@ -657,7 +848,11 @@ export async function applyIncomingSpaceWishes(message: SpaceWishesMessage, enve
       if (isKnownKind(message.record_kind)) await applyIncomingRecord(space, message.record_kind, message.record, now, sender, true);
       return;
     case "request":
-      if (sender !== (loadIdentity()?.deviceId ?? "")) {
+      if (isNodeId(sender)) {
+        // 2702x: a moderating node asks — answered over its sealed way.
+        const node = activeWishNode(space, sender);
+        if (node) for (const snap of buildWishSnapshots(spaceId, sender)) await postToNode(spaceId, node, snap);
+      } else if (sender !== (loadIdentity()?.deviceId ?? "")) {
         for (const snap of buildWishSnapshots(spaceId, sender)) await sendSpaceSync(sender, snap).catch(() => {});
       }
       return;
@@ -705,7 +900,9 @@ function stampAfter(prev?: string): string {
 async function writeOwn(spaceId: string, kind: WishKind, build: (space: Space, me: string, memberId: string) => WishRecord | null): Promise<WishWriteResult> {
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space) return { ok: false, reason: "no-house" };
-  if (space.features?.wishes !== true) return { ok: false, reason: "feature-off" };
+  // 2702x: the founder's word on a node stays writable with the area off —
+  // renaming or removing a node must reach its grant either way.
+  if (space.features?.wishes !== true && kind !== "node") return { ok: false, reason: "feature-off" };
   const me = loadIdentity()?.deviceId ?? "";
   const memberId = wishMemberIdOf(space, me);
   if (!memberId) return { ok: false, reason: "not-member" };
@@ -886,6 +1083,40 @@ export function setWishRules(spaceId: string, values: WishRuleValues): Promise<W
       updatedAt: stampAfter(prev?.updatedAt),
     };
   });
+}
+
+/**
+ * 2702x — the founder lets a house node moderate the Wünsche, or no longer
+ * (`moderates: false`), and names it as the house sees it. The node key comes
+ * from the server's node list (`SpaceNode.public_key`); it is what the node's
+ * proofs are checked against on every member device. Switched on, the node is
+ * brought up to date at once (member list + snapshot).
+ */
+export async function setWishNode(
+  spaceId: string,
+  input: { nodeId: string; nodeKeyJwk: JsonWebKey; label: string; moderates: boolean },
+): Promise<WishWriteResult> {
+  const { kty, crv, x, y } = input.nodeKeyJwk as { kty?: string; crv?: string; x?: string; y?: string };
+  const nodeKeyJwk = { kty, crv, x, y } as JsonWebKey;
+  const result = await writeOwn(spaceId, "node", (_s, _me, memberId) => {
+    const prev = readWishRecords<WishNode>("node", spaceId).find((r) => r.nodeId === input.nodeId);
+    return {
+      id: nodeGrantId(input.nodeId), spaceId, nodeId: input.nodeId, nodeKeyJwk,
+      label: clean(input.label).slice(0, WISH_NODE_LABEL_MAX), moderates: input.moderates,
+      byId: memberId, updatedAt: stampAfter(prev?.updatedAt),
+    };
+  });
+  if (result.ok && input.moderates) {
+    const space = loadSpaces().find((s) => s.id === spaceId);
+    const grant = space ? activeWishNode(space, input.nodeId) : null;
+    if (space && grant) void pushWishesToNode(space, grant);
+  }
+  return result;
+}
+
+/** The founder's grant for this node, switched on or off — or null if he never gave one. */
+export function wishNodeGrant(spaceId: string, nodeId: string): WishNode | null {
+  return readWishRecords<WishNode>("node", spaceId).find((r) => r.nodeId === nodeId) ?? null;
 }
 
 /** Report a wish, sub-point or comment as Spam or Beleidigung — to the moderators only. */

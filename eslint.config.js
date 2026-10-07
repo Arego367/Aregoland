@@ -705,7 +705,7 @@ export default tseslint.config(
       "src/app/lib/sender-key-distribution.ts", // `/space-sender-key-share`
       "src/app/lib/space-bans.ts", // `/space-ban`
       "src/app/lib/space-download-publish.ts", // `/spaces/<id>/downloads-broadcast`
-      "src/app/lib/space-nodes.ts", // `/space-node`
+      "src/app/lib/space-nodes.ts", // `/space-node`, and since 2702x `/space-node-label` and the sealed `/space-node-send`
       "src/app/lib/space-site-publish.ts", // `/spaces/<id>/site-*`
       "src/app/lib/space-truth.ts", // `/spaces/<id>/subscription`
       "src/app/lib/spaces-api.ts", // the house API, `/space-sync` among it (its answer: 2149)

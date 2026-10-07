@@ -26,6 +26,9 @@ import { runPairing } from './pairing.js';
 import { createStorageAdapter } from './storage.js';
 import { createHandlers } from './handlers.js';
 import { createWsClient } from './ws-client.js';
+import { importPrivateKey } from './identity.js';
+import { createWishes } from './wishes.js';
+import { startWishesSocket } from './wishes-socket.js';
 
 const log = (...args) => console.log(...args);
 
@@ -65,7 +68,21 @@ async function main() {
     }
   }
 
-  const handlers = createHandlers({ store, storage, log, livekit: cfg.livekit });
+  // 2702x: the house's Wünsche, if the founder lets this node moderate them
+  // (house-wide nodes only — the server relays nothing to a scoped one).
+  let wsClientRef = null;
+  const wishes = pairing.scoped_rooms.length === 0 ? createWishes({
+    db: store.db,
+    nodeId: pairing.node_id,
+    spaceId: pairing.space_id,
+    privateKeyJwk: identity.privateKeyJwk,
+    signKey: await importPrivateKey(identity.privateKeyJwk),
+    send: (frame) => wsClientRef?.send(frame) ?? false,
+    log,
+  }) : null;
+  const wishesSocket = wishes ? await startWishesSocket({ dataDir: cfg.dataDir, wishes, log }) : null;
+
+  const handlers = createHandlers({ store, storage, log, livekit: cfg.livekit, wishes });
 
   const wsClient = createWsClient({
     wsUrl: cfg.wsUrl,
@@ -75,12 +92,15 @@ async function main() {
     reconnectDelayMs: cfg.reconnectDelayMs,
     log,
     livekit: cfg.livekit,
+    onAuthOk: wishes ? () => wishes.requestFromFounder() : null,
   });
+  wsClientRef = wsClient;
   wsClient.start();
 
   const shutdown = (signal) => {
     log(`[daemon] ${signal} — Shutdown`);
     wsClient.stop();
+    void wishesSocket?.close();
     store.close();
     setTimeout(() => process.exit(0), 200);
   };

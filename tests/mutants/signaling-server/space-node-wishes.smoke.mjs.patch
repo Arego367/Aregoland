@@ -1,0 +1,14 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -21118,11 +21118,6 @@
+         res.end(JSON.stringify({ error: 'node_id, space_id und enc erforderlich' }));
+         return;
+       }
+-      if (!idIsSpaceInsider(callerId, spaceId)) {
+-        res.writeHead(403, { 'Content-Type': 'application/json' });
+-        res.end(JSON.stringify({ error: 'not_space_insider' }));
+-        return;
+-      }
+       const node = findNodeById(nodeId);
+       const houseWide = !!node && (!Array.isArray(node.scoped_rooms) || node.scoped_rooms.length === 0);
+       if (node && node.status === 'active' && node.space_id === spaceId && houseWide) {

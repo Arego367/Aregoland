@@ -1,0 +1,10 @@
+--- a/daemon/wishes.js
++++ b/daemon/wishes.js
+@@ -224,7 +224,6 @@
+     if (!payload || payload.kind !== 'space-wishes' || payload.space_id !== spaceId) return;
+     switch (payload.op) {
+       case 'roster': {
+-        if (!fromFounder) return;
+         const members = validRoster(payload.members);
+         if (!members) return;
+         putRoster.run(spaceId, JSON.stringify(members), new Date(now()).toISOString());

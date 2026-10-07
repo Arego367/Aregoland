@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-wishes.ts
++++ b/src/app/lib/space-wishes.ts
+@@ -503,8 +503,6 @@
+ export function mayWriteWishRecord(space: Space, kind: WishKind, record: WishRecord, signerDeviceId: string): boolean {
+   const memberId = wishMemberIdOf(space, signerDeviceId);
+   if (!memberId) return false;
+-  // 2702x: a node moderates and nothing else — it is not a person.
+-  if (isNodeId(signerDeviceId) && !NODE_KINDS.has(kind)) return false;
+   switch (kind) {
+     case "wish":
+     case "point":

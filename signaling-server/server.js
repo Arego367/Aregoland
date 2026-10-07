@@ -20994,6 +20994,162 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     return;
   }
 
+  // 2702x — POST /space-node-label: a node's name (Aras 2702ap: „als Gründer
+  // will ich selber mein Knoten bearbeiten bzw. den Namen vergeben"). Body
+  // `{ node_id, label, renamed_by, signature, timestamp }` (a POST, not a PATCH:
+  // the CORS list knows no PATCH), signature over
+  // `relabel|<node_id>|<label>|<device_id>|<timestamp>` against the live key
+  // (as DELETE). Who may: the same two as for removing — the setter or the
+  // founder of the house the node hangs on. Only an active node; the name is
+  // trimmed and capped like at the claim (120).
+  if (req.method === 'POST' && req.url === '/space-node-label') {
+    try {
+      const callerId = req.headers['x-aregoland-id'];
+      if (!callerId) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_id_header_required' }));
+        return;
+      }
+      const body = await readBody(req);
+      const parsed = body ? JSON.parse(body) : {};
+      const { node_id: nodeId, label, renamed_by: renamedBy, signature, timestamp } = parsed;
+      if (typeof nodeId !== 'string' || !nodeId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'node_id_required' }));
+        return;
+      }
+      const labelStr = typeof label === 'string' ? label.trim().slice(0, 120) : '';
+      if (!labelStr) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'label_required' }));
+        return;
+      }
+      if (!renamedBy || String(renamedBy) !== String(callerId)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'renamed_by_mismatch' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 60_000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const relabelData = `relabel|${String(nodeId)}|${labelStr}|${String(callerId)}|${timestamp}`;
+      if (!(await verifyEcdsaSignature(String(callerId), String(signature), relabelData))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const node = findNodeById(nodeId);
+      if (!node) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_found' }));
+        return;
+      }
+      if (node.status !== 'active') {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_active', status: node.status }));
+        return;
+      }
+      const claimedBy = getNodeClaimedBy(nodeId);
+      const nodeFounder = getSpaceFounderId(node.space_id);
+      const istHausGruender = !!nodeFounder
+        && (String(callerId) === nodeFounder
+          || collectPermittedAccountDeviceIds(String(callerId)).some(id => String(id) === nodeFounder));
+      if (!istHausGruender && (claimedBy == null || String(claimedBy) !== String(callerId))) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_node_claimer' }));
+        return;
+      }
+      db.run(`UPDATE space_nodes SET label = ? WHERE id = ?`, [labelStr, nodeId]);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, id: nodeId, label: labelStr }));
+    } catch (err) {
+      console.error('[Node-2702x] POST /space-node-label fehlgeschlagen:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
+  // 2702x — POST /space-node-send: a member hands a SEALED packet to ONE node
+  // of his house (Wünsche for a node the founder let moderate them, 6.135).
+  // The body `{ node_id, space_id, enc }` — `enc` is a sealed blob (base64) only
+  // the node opens; the server sees house and node, never the content.
+  //  * Sender: the proven session (`x-session-token`, as /space-sync), and he
+  //    must belong to the house (`idIsSpaceInsider`) — a stranger feeds no node.
+  //  * Node: active, of THIS house, house-wide (a scoped node gets no house
+  //    content, Disney privacy as for the full sync).
+  //  * Live only: no node online → dropped (iron rule, no server buffer); the
+  //    node catches up from the founder's snapshot.
+  // The frame carries the server-stamped sender and whether he is the founder
+  // (account level, as for removing a node): the node takes its member list and
+  // snapshots only from the founder. The answer is the same `ok` whether the
+  // node is online or not (no presence oracle).
+  if (req.method === 'POST' && req.url === '/space-node-send') {
+    try {
+      const callerSession = resolveSessionToken(req.headers['x-session-token']);
+      if (!callerSession || !callerSession.authOwner) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'session_token_required' }));
+        return;
+      }
+      const callerId = String(callerSession.deviceId);
+      {
+        const now = Date.now();
+        const recent = (spaceSyncRateLimit.get(callerId) || []).filter(t => t > now - 60_000);
+        if (recent.length >= SPACE_SYNC_RATE_LIMIT_PER_MIN) {
+          res.writeHead(429, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'rate_limit' }));
+          return;
+        }
+        recent.push(now);
+        spaceSyncRateLimit.set(callerId, recent);
+      }
+      const body = await readBody(req, SPACE_SYNC_MAX_BODY_BYTES);
+      const { node_id: nodeId, space_id: spaceId, enc } = JSON.parse(body);
+      if (typeof nodeId !== 'string' || typeof spaceId !== 'string' || typeof enc !== 'string' || !nodeId || !spaceId || !enc) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'node_id, space_id und enc erforderlich' }));
+        return;
+      }
+      if (!idIsSpaceInsider(callerId, spaceId)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_insider' }));
+        return;
+      }
+      const node = findNodeById(nodeId);
+      const houseWide = !!node && (!Array.isArray(node.scoped_rooms) || node.scoped_rooms.length === 0);
+      if (node && node.status === 'active' && node.space_id === spaceId && houseWide) {
+        const founderId = getSpaceFounderId(spaceId);
+        const fromFounder = !!founderId
+          && (callerId === founderId || collectPermittedAccountDeviceIds(callerId).some(id => String(id) === founderId));
+        const frame = JSON.stringify({ type: 'node_wishes', space_id: spaceId, from: callerId, from_founder: fromFounder, enc });
+        for (const nodeWs of nodeSocketsByNodeId.get(nodeId) ?? []) {
+          if (nodeWs.readyState !== 1 || nodeWs.bufferedAmount > SPACE_SYNC_SOCKET_BUFFER_LIMIT) continue;
+          try { nodeWs.send(frame); } catch {}
+        }
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch (err) {
+      if (err && err.code === 'body_too_large') {
+        res.writeHead(413, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'body_too_large' }));
+        return;
+      }
+      console.error('[Node-2702x] POST /space-node-send fehlgeschlagen:', err && err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid' }));
+    }
+    return;
+  }
+
   // 536p: GET/PUT/DELETE /space-storage-provider (1217e) ENTFERNT — die
   // server-gehaltenen Speicher-Zugangsdaten (Tabelle space_storage_providers)
   // waren ein Verstoß gegen „Server speichert nichts". Anhang-Speicher legt
@@ -33628,6 +33784,37 @@ wss.on('connection', (ws, req) => {
           ? { error: String(msg.error) }
           : { url: msg.url, room: msg.room, token: msg.token }),
       }));
+      return;
+    }
+
+    // ── 2702x: a node answers in the house's Wünsche ─────────────────────────
+    //
+    // `{ type:'node_wishes_send', target_user_id, space_id, enc }` from an
+    // authenticated node socket: a sealed packet to ONE member device. The node
+    // must still be active and house-wide (read per frame — a node revoked while
+    // its line stays open says nothing more), the house is its own, and the
+    // target belongs to the house and is not banned (`hausGeraetPruefer`). The
+    // member gets `{ type:'node_wishes', space_id, node_id, enc }` — node and
+    // house stamped by the server. Offline: a wake-up, no buffer. Unknown or
+    // refused targets are dropped silently.
+    if (msg.type === 'node_wishes_send') {
+      const nodeSession = wsNodeSessions.get(ws);
+      if (!nodeSession) return;
+      const spaceId = typeof msg.space_id === 'string' ? msg.space_id : '';
+      const target = typeof msg.target_user_id === 'string' ? msg.target_user_id : '';
+      if (!spaceId || !target || typeof msg.enc !== 'string' || !msg.enc) return;
+      if (spaceId !== nodeSession.space_id) return;
+      const node = findNodeById(nodeSession.node_id);
+      if (!node || node.status !== 'active' || (Array.isArray(node.scoped_rooms) && node.scoped_rooms.length > 0)) return;
+      if (!hausGeraetPruefer(spaceId)(target)) return;
+      const out = JSON.stringify({ type: 'node_wishes', space_id: spaceId, node_id: nodeSession.node_id, enc: msg.enc });
+      let delivered = false;
+      for (const userWs of onlineUsers.get(target) ?? []) {
+        if (userWs.readyState === 1 && userWs.bufferedAmount <= SPACE_SYNC_SOCKET_BUFFER_LIMIT) {
+          try { userWs.send(out); delivered = true; } catch {}
+        }
+      }
+      if (!delivered) wakeupTargetDevices(target);
       return;
     }
 

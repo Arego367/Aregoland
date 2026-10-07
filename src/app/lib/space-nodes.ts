@@ -135,6 +135,55 @@ export async function listSpaceNodes(
   }
 }
 
+/**
+ * 2702x — a node's name (Aras 2702ap). The setter or the founder of the house;
+ * signed like the removal (`relabel|<node_id>|<label>|<device_id>|<ts>`).
+ * The server trims and caps the name (120), so it is signed as it will stand.
+ */
+export type RelabelResult = { ok: true; label: string } | { ok: false; error: 'not_node_claimer' | 'invalid' | 'network' };
+
+export async function relabelSpaceNode(
+  nodeId: string,
+  label: string,
+  renamedBy: string,
+  signingKey: SigningKey,
+): Promise<RelabelResult> {
+  const clean = label.trim().slice(0, 120);
+  if (!clean) return { ok: false, error: 'invalid' };
+  try {
+    const timestamp = Date.now();
+    const signature = await signData(signingKey, `relabel|${nodeId}|${clean}|${renamedBy}|${timestamp}`);
+    const res = await fetch(`${BASE}/space-node-label`, {
+      method: 'POST',
+      headers: { ...JSON_HEADERS, 'x-aregoland-id': renamedBy },
+      body: JSON.stringify({ node_id: nodeId, label: clean, renamed_by: renamedBy, signature, timestamp }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && typeof data?.label === 'string') return { ok: true, label: data.label };
+    return { ok: false, error: data?.error === 'not_node_claimer' ? 'not_node_claimer' : 'invalid' };
+  } catch {
+    return { ok: false, error: 'network' };
+  }
+}
+
+/**
+ * 2702x — hand a SEALED packet to one node of the house (`POST /space-node-send`).
+ * The caller seals (`space-wishes-node.ts`); this only carries it, under the
+ * proven session. Same `ok` whether the node is online or not.
+ */
+export async function postSealedToNode(spaceId: string, nodeId: string, enc: string, sessionToken: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${BASE}/space-node-send`, {
+      method: 'POST',
+      headers: { ...JSON_HEADERS, 'x-session-token': sessionToken },
+      body: JSON.stringify({ node_id: nodeId, space_id: spaceId, enc }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function revokeSpaceNode(
   nodeId: string,
   revokedBy: string,

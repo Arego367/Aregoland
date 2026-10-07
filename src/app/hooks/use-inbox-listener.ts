@@ -78,7 +78,7 @@ import { isSpaceCloudIndexMessage, applyIncomingSpaceCloudIndex, type SpaceCloud
 import { isSpaceDownloadGrantMessage, applyIncomingSpaceDownloadGrant, type SpaceDownloadGrantSyncMessage } from "@/app/lib/space-download-entitlements";
 import { isSpaceFolderProviderSecretMessage, applyIncomingSpaceFolderProviderSecret, type SpaceFolderProviderSecretMessage } from "@/app/lib/space-cloud-folder-secret-sync";
 import { isRoomRightsMessage, applyIncomingRoomRights, type RoomRightsMessage } from "@/app/lib/space-room-rights-sync";
-import { isSpaceWishesMessage, applyIncomingSpaceWishes } from "@/app/lib/space-wishes";
+import { isSpaceWishesMessage, applyIncomingSpaceWishes, applyIncomingNodeWishes } from "@/app/lib/space-wishes";
 import { isSpaceCloudRelayMessage, applyIncomingSpaceCloudRelay, type SpaceCloudRelayMessage } from "@/app/lib/space-cloud-relay";
 import { isCrossOwnerDeliveryMessage, applyIncomingCrossOwnerDelivery, flushCrossOwnerOutbox, type CrossOwnerDeliveryMessage } from "@/app/lib/cross-owner-delivery";
 import { isSpaceMemberSeenMessage, applyIncomingMemberSeen, type SpaceMemberSeenMessage } from "@/app/lib/space-member-seen";
@@ -2723,6 +2723,15 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Relay, sondern rein P2P über den DataChannel (Empfang in
         // use-p2p-handlers.ts → onAbsenceRelay). Hier kein `absence_relay`-Pfad
         // mehr.
+
+        // 2702x: a house node the founder let moderate the Wünsche answers —
+        // sealed to this device, node and house stamped by the server. Taken
+        // only while the founder's grant for that node is on; every record
+        // inside is checked against its own signer (`space-wishes.ts`).
+        if (msg.type === 'node_wishes') {
+          applyIncomingNodeWishes(msg as { space_id?: unknown; node_id?: unknown; enc?: unknown }).catch(() => {});
+          return;
+        }
 
         // Space-Sync empfangen (von jedem Mitglied, nicht nur Gründer)
         // 366c: E2E-verschlüsselter Voll-Sync. Der Server reicht nur den opaken

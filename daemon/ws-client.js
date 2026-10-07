@@ -26,7 +26,7 @@ const AUTH_ERROR_MAX_DELAY_MS = 60 * 60_000;
 const HEARTBEAT_MS = 30_000;
 const PONG_TIMEOUT_MS = 15_000;
 
-export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDelayMs, log, livekit = null, heartbeatMs = HEARTBEAT_MS, pongTimeoutMs = PONG_TIMEOUT_MS }) {
+export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDelayMs, log, livekit = null, heartbeatMs = HEARTBEAT_MS, pongTimeoutMs = PONG_TIMEOUT_MS, onAuthOk = null }) {
   let ws = null;
   let stopped = false;
   let signKey = null;
@@ -130,6 +130,10 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
       nextDelay = baseDelay;
       authErrors = 0;
       joinScopedRooms();
+      // 2702x: the Wünsche module asks the founder for what it missed while away.
+      if (typeof onAuthOk === 'function') {
+        try { await onAuthOk(); } catch (err) { log(`[ws] onAuthOk-Fehler: ${err.message}`); }
+      }
       return;
     }
     try {
@@ -199,6 +203,11 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
     },
     isOpen() {
       return !!ws && ws.readyState === 1;
+    },
+    /** 2702x: a frame from outside a dispatch (the Wünsche socket). False when the line is down. */
+    send(obj) {
+      if (!ws || ws.readyState !== 1) return false;
+      try { ws.send(JSON.stringify(obj)); return true; } catch { return false; }
     },
   };
 }

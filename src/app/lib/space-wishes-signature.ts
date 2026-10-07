@@ -18,6 +18,7 @@
  */
 
 import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
+import { verifyData } from "@/app/auth/crypto";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { loadIdentity } from "@/app/auth/identity";
 import { canonicalValue } from "@/app/lib/space-cloud-index-write-signature";
@@ -41,6 +42,30 @@ export interface WishWriteProof {
   signer_account_key_jwk: JsonWebKey;
   signer_account_key_cert: string;
   account_signature: string;
+}
+
+/**
+ * 2702x — the proof of a HOUSE NODE (6.73) the founder let moderate the
+ * Wünsche (record kind `node`, `space-wishes.ts`). A node has no account and no
+ * EUDI, only its node key (ECDSA P-256, `daemon/identity.js`); it signs the SAME
+ * canonical string as a member, with `signer_id` its node id (`node-…`, which no
+ * device id can be). Which key that is, the receiver reads from the founder's
+ * `node` record it holds — never from the proof.
+ */
+export interface WishNodeProof {
+  v: 1;
+  signer_kind: "node";
+  space_id: string;
+  record_kind: WishKind;
+  record_id: string;
+  /** The node id (`node-…`). */
+  signer_id: string;
+  /** ECDSA-SHA256 over {@link wishWriteCanonical}, raw r‖s, base64. */
+  node_signature: string;
+}
+
+export function isWishNodeProof(p: unknown): p is WishNodeProof {
+  return !!p && typeof p === "object" && (p as { signer_kind?: unknown }).signer_kind === "node";
 }
 
 /** The string that is signed — defined in ONE place. */
@@ -109,4 +134,31 @@ export async function verifyWishWriteProof(
     accountSignature: p.account_signature,
   });
   return okChain ? p : null;
+}
+
+/**
+ * 2702x — receiver check of a node's proof: the same binding and future limit
+ * as a member's, the signature against `nodeKeyJwk` — the key from the
+ * founder's `node` record for exactly `expected.nodeId`. Says only that this
+ * node wrote exactly this record; whether it may, decides the caller.
+ */
+export async function verifyWishNodeProof(
+  record: WishRecord | null | undefined,
+  expected: { spaceId: string; kind: WishKind; nodeId: string; nodeKeyJwk: JsonWebKey; now?: number },
+): Promise<WishNodeProof | null> {
+  const rec = record as (WishRecord & { writeProof?: unknown }) | null | undefined;
+  if (!rec || typeof rec !== "object") return null;
+  const p = rec.writeProof as WishNodeProof | undefined;
+  if (!isWishNodeProof(p) || p.v !== 1) return null;
+  if (p.space_id !== expected.spaceId || rec.spaceId !== expected.spaceId) return null;
+  if (p.record_kind !== expected.kind) return null;
+  if (typeof p.record_id !== "string" || p.record_id !== rec.id) return null;
+  if (p.signer_id !== expected.nodeId || typeof p.node_signature !== "string" || !p.node_signature) return null;
+  if (typeof rec.updatedAt !== "string") return null;
+  const at = Date.parse(rec.updatedAt);
+  if (!Number.isFinite(at)) return null;
+  const now = typeof expected.now === "number" ? expected.now : Date.now();
+  if (at > now + FUTURE_TOLERANCE_MS) return null;
+  const ok = await verifyData(expected.nodeKeyJwk, p.node_signature, wishWriteCanonical(p, rec));
+  return ok ? p : null;
 }

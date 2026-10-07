@@ -41,7 +41,7 @@ function writeCallRoster(store, spaceId, roster) {
   store.upsertRoomState(spaceId, CALL_ROSTER_KIND, roster);
 }
 
-export function createHandlers({ store, storage, log, livekit = null }) {
+export function createHandlers({ store, storage, log, livekit = null, wishes = null }) {
   return {
     /**
      * Eingehende Server-WS-Nachricht dispatchen. Liefert true wenn ein
@@ -57,6 +57,12 @@ export function createHandlers({ store, storage, log, livekit = null }) {
 
       // Knoten-Auth-Antworten landen separat im WS-Client; hier nichts tun.
       if (type === 'node_auth_ok' || type === 'node_auth_error') return false;
+
+      // 2702x: a sealed Wünsche packet for this node — never into the log.
+      if (type === 'node_wishes') {
+        if (wishes) await wishes.handleFrame(msg);
+        return true;
+      }
 
       // SFU-Token-Anfrage (Aufgabe 529): Ein Client will ab dem Mesh→SFU-
       // Übergang über die SFU DIESES Knotens joinen. Der Server hat den

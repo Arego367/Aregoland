@@ -202,6 +202,8 @@ import { resolveSenderDisplayName, resolveMemberName, ownDisplayName, ownKnownDi
 import SpaceCloudTab from "./SpaceCloudTab";
 import SpaceDownloadsTab from "./SpaceDownloadsTab";
 import WishesTab from "./spaces/WishesTab";
+import { NodeRenameButton, NodeWishesSwitch } from "./spaces/NodeRowControls";
+import { setWishNode, wishNodeGrant } from "@/app/lib/space-wishes";
 import WishRulesSection from "./spaces/WishRulesSection";
 import SpaceLibraryView from "./SpaceLibraryView";
 import EntityCard from "./EntityCard";
@@ -16211,7 +16213,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       <p className="text-[11px] text-fg-muted truncate">
                                         <span className="text-fg-muted">{t('spaces.nodesScopeLabel')}:</span> {scope}
                                       </p>
+                                      {/* 2702x: the founder's switch „Wünsche moderieren“ (house-wide nodes, Wünsche on). */}
+                                      <NodeWishesSwitch space={selectedSpace} node={node} isFounder={myRole === "founder"} />
                                     </div>
+                                    {/* 2702x (Aras 2702ap): the founder names his node himself. */}
+                                    <NodeRenameButton
+                                      space={selectedSpace}
+                                      node={node}
+                                      identity={identity}
+                                      onRenamed={(id, label) => setSpaceNodes(prev => prev.map(n => (n.id === id ? { ...n, label } : n)))}
+                                    />
                                     <Button
                                       type="button"
                                       onClick={() => { setRevokeNodeError(null); setRevokeNodeId(node.id); }}
@@ -19467,6 +19478,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       const ok = await revokeSpaceNode(revokeNodeId, identity.deviceId, getSigningKey(identity));
                       setRevokeNodeBusy(false);
                       if (ok) {
+                        // 2702x: a removed node moderates no more — the founder's
+                        // grant is switched off with it (`setWishNode` refuses anyone but the founder).
+                        const grant = wishNodeGrant(selectedSpace.id, revokeNodeId);
+                        if (grant?.moderates) {
+                          void setWishNode(selectedSpace.id, { nodeId: grant.nodeId, nodeKeyJwk: grant.nodeKeyJwk, label: grant.label, moderates: false });
+                        }
                         // Kein Erfolgs-Toast: der Knoten ist aus der Liste weg.
                         setRevokeNodeError(null);
                         setRevokeNodeId(null);
