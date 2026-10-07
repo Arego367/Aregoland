@@ -77,6 +77,10 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   // 442/1187f: erzwingt ein Neu-Rendern (und damit Neu-Lesen des Kontakt-
   // Schnappschusses), sobald die AL-ID des Kontakts eingetroffen ist.
   const [, setContactTick] = useState(0);
+  // 2958jc: Löscht der Kontakt sein Profil, während das Detail offen ist, darf
+  // der beim Öffnen mitgegebene Name/Bild-Schnappschuss (`contact.name/avatar`)
+  // nicht stehen bleiben — die Liste daneben zeigt dann schon die AL-ID.
+  const [snapshotGone, setSnapshotGone] = useState(false);
   // 1021t: Pro-Gruppe Toggle Anruf-Knöpfe verstecken in Listen-Ansichten.
   const [groupHideCalls, setGroupHideCalls] = useState(false);
   // 63c: Vom-Kontakt-geteiltes Profil (Name/Bild/Status) — read-only Quelle für den oberen Bereich.
@@ -187,11 +191,17 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   // Trifft sie ein, während das Detail offen ist, zieht diese Zeile nach — das
   // geteilte Profil wurde bisher nur beim Öffnen einmal gelesen.
   useEffect(() => {
+    setSnapshotGone(false);
     if (!contact || contact.type === 'group') return;
     const contactId = contact.id;
     const refresh = (e: Event) => {
       if ((e as CustomEvent<{ deviceId?: string }>).detail?.deviceId !== contactId) return;
-      setSharedProfile(getSharedContactProfile(contactId));
+      const shared = getSharedContactProfile(contactId);
+      setSharedProfile(shared);
+      // Kein geteiltes Profil und kein gespeicherter Name mehr: Profil gelöscht
+      // (bzw. persönliche Daten zurückgezogen) — die Namens-Kaskade gilt neu.
+      const stored = loadContacts().find((c) => c.deviceId === contactId);
+      setSnapshotGone(!shared?.displayName && !stored?.displayName);
       setContactTick((n) => n + 1);
     };
     window.addEventListener('aregoland-shared-profile-updated', refresh);
@@ -229,7 +239,8 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   // 442 (Forgejo #24): die interne Geräte-ID wird NIE als Name gezeigt — ist der
   // einzige vorhandene „Name" nur der Krypto-Fingerabdruck (Bestandskontakt ohne
   // echten Namen), tritt die AL-ID bzw. ein neutraler Platzhalter an seine Stelle.
-  const rawSharedName = (!isGroup && sharedProfile?.displayName) || contact.name;
+  const rawSharedName = (!isGroup && sharedProfile?.displayName)
+    || (snapshotGone ? contact.nickname?.trim() : contact.name);
   const sharedName = isGroup
     ? contact.name
     : rawSharedName && !isDeviceId(rawSharedName)
@@ -243,7 +254,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   // (`contact-notes.ts`: rein lokal) — der Empfänger soll erfahren, wie der Kontakt
   // wirklich heißt, nicht wie ich ihn bei mir nenne.
   const shareableName = isGroup ? wireName(contact.name) : resolveShareableSenderName(contact.id);
-  const sharedAvatar = (!isGroup && sharedProfile?.avatarBase64) || contact.avatar;
+  const sharedAvatar = (!isGroup && sharedProfile?.avatarBase64) || (snapshotGone ? undefined : contact.avatar);
   const sharedStatus = !isGroup ? sharedProfile?.status?.trim() : undefined;
 
   const handleToggleList = (tabId: string) => {

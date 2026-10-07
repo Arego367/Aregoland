@@ -22,6 +22,10 @@
 //   4. the restart offer carries `restart: true`; the first offer does not.
 //   5. use-p2p-handlers: a restart offer that no running call took never
 //      reaches the banner branch (source check — warn point).
+//   6. 2958kl: a call that ends after its media dropped (the peer's hangup
+//      never arrived, the reconnect grace ended it) reports the drop moment,
+//      so the call log does not count the 15 s grace as talk time; a call
+//      that recovered or ran to its hangup reports none.
 //
 // Counter-check: drop the `signal.restart` branch in call-manager.ts handleOffer
 // → 2 goes red (B surfaces 'incoming'); put `this.cleanup()` back for 'failed'
@@ -251,6 +255,45 @@ console.log("\n── 5. use-p2p-handlers: restart offer never reaches the banne
   const guardText = body.slice(guard, guard + 300);
   warnPoint(/action: 'hangup'/.test(guardText) && /return;/.test(guardText),
     "the guard answers with a hangup and returns (no setIncomingCall)");
+}
+
+// ── 6. 2958kl: the call log stops at the media drop ──────────────────────────
+console.log("\n── 6. duration ends where the media dropped ──");
+{
+  const t = setup();
+  await connectCall(t);
+  t.line.cutBToA = true;
+  const before = Date.now();
+  pcs[1].report("disconnected");
+  await settle();
+  const droppedBy = Date.now();
+  await new Promise((r) => setTimeout(r, 30));
+  pcs[1].report("failed"); // stands for the grace running out (same hangup path)
+  await settle();
+  const lost = t.b.getLastMediaLostAt();
+  ok(t.b.getState() === "idle", "callee's call ended");
+  ok(lost !== null && lost >= before && lost <= droppedBy, `callee reports the drop moment, not the end (${lost === null ? "null" : lost - before} ms after start)`);
+  t.a.destroy(); t.b.destroy();
+}
+{
+  const t = setup();
+  await connectCall(t);
+  pcs[1].report("disconnected");
+  await settle();
+  pcs[1].report("connected"); // recovered
+  await settle();
+  t.a.hangup();
+  await settle();
+  ok(t.b.getState() === "idle", "callee ended on the caller's hangup");
+  ok(t.b.getLastMediaLostAt() === null, "a recovered drop is not reported — the duration runs to the hangup");
+  t.a.destroy(); t.b.destroy();
+}
+{
+  const src = stripText(readFileSync(new URL("../src/app/components/ChatScreen.tsx", import.meta.url), "utf8"));
+  const start = src.indexOf("const logEndedCall = useCallback(");
+  const body = src.slice(start, start + 2_000);
+  warnPoint(start >= 0 && /getLastMediaLostAt\(\)/.test(body) && /endedAt - meta\.activeAt/.test(body),
+    "ChatScreen's call log measures up to the media drop");
 }
 
 console.log(failed ? `\n✗ ${failed} failed` : "\n✓ all passed");

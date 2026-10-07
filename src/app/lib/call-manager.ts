@@ -150,6 +150,12 @@ export class CallManager {
   // Connect-Watchdog vor dem ersten 'connected', die Reconnect-Frist erst danach.
   private connectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  // 2958kl — when the media path last dropped ('disconnected', cleared on
+  // recovery). A call that ends by the reconnect grace (the peer's hangup never
+  // arrived) ended for the person at this moment, not 15 s later; cleanup keeps
+  // it as `lastMediaLostAt` so the call log can stop the duration there.
+  private mediaLostAt: number | null = null;
+  private lastMediaLostAt: number | null = null;
   // 454d — true, wenn wir den Anruf gestartet haben (Anrufer). Nur der Anrufer
   // stößt bei einem Verbindungsabbruch den ICE-Neustart an — so kann es keine
   // gleichzeitigen Neustarts beider Seiten (Glare) geben.
@@ -192,6 +198,8 @@ export class CallManager {
 
   getState(): CallState { return this.state; }
   getCallType(): CallType { return this.type; }
+  /** 2958kl — when the media of the call that ended last had dropped (null: it ran to the end). */
+  getLastMediaLostAt(): number | null { return this.lastMediaLostAt; }
   getLocalStream(): MediaStream | null { return this.media.getStream(); }
   getRemoteStream(): MediaStream | null { return this.remoteStream; }
   isCameraUnavailable(): boolean { return this.cameraUnavailable; }
@@ -964,6 +972,7 @@ export class CallManager {
    * sind unschädlich.
    */
   private onMediaConnected(): void {
+    this.mediaLostAt = null;
     this.clearConnectTimeout();
     this.clearReconnect();
     if (this.state === 'connecting') this.setState('active');
@@ -980,6 +989,7 @@ export class CallManager {
   private beginReconnect(): void {
     if (this.state === 'idle' || this.state === 'ended') return;
     if (this.reconnectTimer) return; // läuft bereits
+    this.mediaLostAt = Date.now();
     console.log('[CallManager] Verbindung unterbrochen — Reconnect-Frist läuft');
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
@@ -1047,6 +1057,8 @@ export class CallManager {
     this.clearRingTimeout();
     this.clearConnectTimeout();
     this.clearReconnect();
+    this.lastMediaLostAt = this.mediaLostAt;
+    this.mediaLostAt = null;
     this.clearOfferResend(); // 538af
     // Ein acceptCall, das noch auf den Verbindungsaufbau wartet, darf hier nicht
     // hängen bleiben (Klingel-Frist abgelaufen, Gegenseite hat aufgelegt): einlösen,

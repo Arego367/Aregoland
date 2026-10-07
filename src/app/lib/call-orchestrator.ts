@@ -75,6 +75,8 @@ export class CallOrchestrator {
   private peerRingingCb: PeerRingingCb | null = null;
 
   private lastState: CallState = "idle";
+  // 2958kl — the winner's media-drop moment, kept past its teardown for the call log.
+  private lastMediaLostAt: number | null = null;
   /** Does any target device confirm it rings (call-ring-confirm.ts)? */
   private lastPeerRinging = false;
   /** 2943 — bumped by startCall, hangup and destroy; a stale startCall stops after its await. */
@@ -102,6 +104,8 @@ export class CallOrchestrator {
   isPeerRinging(): boolean { return this.lastPeerRinging; }
   /** Die Pair-Room des Gewinners (für Recording-Signale ans richtige Gerät). */
   getPrimaryRoom(): string | null { return this.primaryRoom ?? this.provisionalRoom; }
+  /** 2958kl — when the media of the call that ended last had dropped (null: it ran to the end). */
+  getLastMediaLostAt(): number | null { return this.lastMediaLostAt; }
 
   private primary(): CallManager | null {
     const room = this.primaryRoom ?? this.provisionalRoom;
@@ -364,6 +368,7 @@ export class CallOrchestrator {
     if (this.primaryRoom) {
       const p = this.managers.get(this.primaryRoom);
       const s = p ? p.getState() : "idle";
+      if (s === "idle") this.lastMediaLostAt = p?.getLastMediaLostAt() ?? null;
       this.surface(s, p ? p.getCallType() : this.type);
       // Gewinner ist aufgelegt/beendet → den ganzen Anruf abräumen.
       if (s === "idle") this.cleanupAll();

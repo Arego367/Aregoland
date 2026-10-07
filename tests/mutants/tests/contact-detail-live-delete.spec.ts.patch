@@ -1,0 +1,11 @@
+--- a/src/app/components/ContactDetailModal.tsx
++++ b/src/app/components/ContactDetailModal.tsx
+@@ -240,7 +240,7 @@
+   // einzige vorhandene „Name" nur der Krypto-Fingerabdruck (Bestandskontakt ohne
+   // echten Namen), tritt die AL-ID bzw. ein neutraler Platzhalter an seine Stelle.
+   const rawSharedName = (!isGroup && sharedProfile?.displayName)
+-    || (snapshotGone ? contact.nickname?.trim() : contact.name);
++    || contact.name; // mutant 2958jc: the open detail keeps its name snapshot after a deletion
+   const sharedName = isGroup
+     ? contact.name
+     : rawSharedName && !isDeviceId(rawSharedName)

@@ -1502,8 +1502,12 @@ export default function ChatScreen({
     if (!meta || isGroup) return;
     const direction: CallDirection =
       meta.direction === 'outgoing' ? 'outgoing' : meta.wasActive ? 'incoming' : 'missed';
+    // 2958kl: Brach die Leitung vor dem Ende ab (Auflegen der Gegenseite kam
+    // nie an, die Reconnect-Frist beendete), endete das Gespräch beim Abbruch.
+    const lostAt = callManagerRef.current?.getLastMediaLostAt() ?? null;
+    const endedAt = lostAt !== null && lostAt >= meta.activeAt ? lostAt : Date.now();
     const durationSeconds = meta.wasActive
-      ? Math.max(0, Math.round((Date.now() - meta.activeAt) / 1000))
+      ? Math.max(0, Math.round((endedAt - meta.activeAt) / 1000))
       : null;
     const ts = meta.startedAt || Date.now();
     const callMsg = buildCallChatMessage({ callType, direction, durationSeconds, timestamp: ts });
