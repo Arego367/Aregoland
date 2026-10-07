@@ -22,6 +22,22 @@ export const BINARY_STATE_KEY = localKey("aregoland_cloud_backup_binary_state", 
   why: "Buchhaltung der einzeln abgelegten großen Elemente dieses Geräts.",
 });
 
+export const LOAD_STATE_KEY = localKey("aregoland_cloud_backup_load_state", {
+  stays: "transport",
+  why: "Buchhaltung, welche Pakete DIESES Gerät schon zurückgeholt hat.",
+});
+
+export const ENABLED_KEY = localKey("aregoland_cloud_backup_enabled", {
+  stays: "device",
+  why: "Jedes Gerät lädt seine eigenen Pakete hoch; ob es das von selbst tut, entscheidet dieses Gerät.",
+});
+
+/** The highest stand seen per package path (1629j; doc at its use in cloud-backup-engine.ts). */
+export const STAND_STATE_KEY = localKey("aregoland_cloud_backup_stand_state", {
+  stays: "transport",
+  why: "Buchhaltung, welchen Stand DIESES Gerät je Paket zuletzt gesehen hat.",
+});
+
 let activeRuns = 0;
 const afterRun = new Set<() => void>();
 let runTail: Promise<void> = Promise.resolve();

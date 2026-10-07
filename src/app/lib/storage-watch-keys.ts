@@ -56,6 +56,19 @@ import {
 import { POLL_PENDING_PREFIX } from "@/app/lib/poll";
 import { SPACES_KEY } from "@/app/lib/spaces-domain";
 import { SHOPPING_PENDING_PREFIX } from "@/app/lib/shopping-list";
+import { KNOWN_DEVICES_KEY } from "@/app/lib/device-sync";
+import { CLOUD_INDEX_STORAGE_KEYS } from "@/app/lib/cloud-index-sync";
+import { CLOUD_FOLDER_SECRETS_KEY } from "@/app/lib/cloud-folder-secret-sync";
+import { BACKUP_CLOUD_ACCESS_KEY } from "@/app/lib/cloud-access-sync";
+import { CLOUD_BACKUP_SCOPE_KEY } from "@/app/lib/cloud-backup-scope";
+import { CLOUD_BACKUP_STATUS_KEY } from "@/app/lib/cloud-backup-status";
+import {
+  BINARY_STATE_KEY,
+  ENABLED_KEY as CLOUD_BACKUP_ENABLED_KEY,
+  LOAD_STATE_KEY,
+  STAND_STATE_KEY,
+  UPLOAD_STATE_KEY,
+} from "@/app/lib/cloud-backup-state";
 
 /**
  * Verwalter → Kind: die gehaltenen Zustellungen und alles, was mit ihnen
@@ -118,12 +131,40 @@ export const WORLD_STORAGE_KEYS = [
 ];
 
 /**
- * Wolke: die Liste der eigenen Geräte.
+ * Wolke: die Liste der eigenen Geräte, das Verzeichnis der Wolke (Ordner,
+ * Dateien, Fassungen, Markierungen, Kopien, Einstellungen, Anbieter-Konten) und
+ * die Ordner-Geheimnisse.
  *
- * Sie ist die Grundlage dafür, dass der Abgleich weiß, wem er etwas schicken
- * soll — fehlt ein gerade hinzugekommenes Gerät, bekommt es nichts.
+ * Die Geräte-Liste ist die Grundlage dafür, dass der Abgleich weiß, wem er
+ * etwas schicken soll. Das Verzeichnis ist das, was der Mensch in der Wolke
+ * SIEHT (2949t): ein Ordner, der nicht abgelegt wurde, fehlt beim nächsten
+ * Öffnen, obwohl seine Dateien beim Anbieter liegen.
  */
-export const CLOUD_STORAGE_KEYS = ["aregoland_device_sync_known_devices"];
+export const CLOUD_STORAGE_KEYS = [
+  KNOWN_DEVICES_KEY,
+  ...CLOUD_INDEX_STORAGE_KEYS,
+  CLOUD_FOLDER_SECRETS_KEY,
+];
+
+/**
+ * Sicherung: Zugang zum Schließfach, Auswahl, Schalter, Lauf-Ausgang und die
+ * Buchhaltung, was schon oben bzw. schon zurückgeholt ist (2949t).
+ *
+ * Die Buchhaltung meldet sich sonst nirgends: die Maschine nimmt ein `false`
+ * von `setItem` hin (der nächste Lauf macht dieselbe Arbeit noch einmal —
+ * harmlos für die Daten). Für den Menschen heißt es aber, dass jede Sicherung
+ * wieder von vorn hochlädt, und das soll er dort erfahren, wo er sichert.
+ */
+export const CLOUD_BACKUP_STORAGE_KEYS = [
+  BACKUP_CLOUD_ACCESS_KEY,
+  CLOUD_BACKUP_SCOPE_KEY,
+  CLOUD_BACKUP_ENABLED_KEY,
+  CLOUD_BACKUP_STATUS_KEY,
+  UPLOAD_STATE_KEY,
+  BINARY_STATE_KEY,
+  LOAD_STATE_KEY,
+  STAND_STATE_KEY,
+];
 
 /**
  * Tagebuch: die Einträge selbst (die Medien liegen in der IndexedDB) und die

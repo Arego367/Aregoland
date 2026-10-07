@@ -3285,7 +3285,12 @@
     "deleteProfileConfirmDesc": "Name, Bild und alle anderen Angaben deines Profils werden auf allen deinen Geräten gelöscht, und deine Kontakte bekommen dein Profil nicht mehr. Konto und AL-ID bleiben.",
     "menschenTabsNotSaved": "Deine Reiter konnten nicht gespeichert werden — der Speicher dieses Geräts ist voll. Bis zum Schließen der App gelten sie, danach sind die Änderungen weg. Schaffe Platz, dann bleiben sie.",
     "parentInboxAcceptFailed": "Die Freigabe ist nicht angekommen. Die Anfrage bleibt stehen — versuche es gleich noch einmal.",
-    "childReleasePartial": "{{contact}} ist nur auf {{ok}} von {{total}} Geräten von {{name}} freigegeben. Bitte gleich nochmal versuchen."
+    "childReleasePartial": "{{contact}} ist nur auf {{ok}} von {{total}} Geräten von {{name}} freigegeben. Bitte gleich nochmal versuchen.",
+    "cloudBackupStorageFullTitle": "Deine Sicherung wird gerade nicht vollständig vermerkt",
+    "cloudBackupStorageFullBody": "Der Speicher dieses Geräts ist voll. Was schon gesichert ist, bleibt in der Wolke — aber dieses Gerät merkt es sich nicht und lädt beim nächsten Mal alles noch einmal hoch. Auch eine geänderte Auswahl oder ein neuer Zugang bleibt so nicht stehen. Schaffe Platz, dann geht es weiter.",
+    "deviceRemoveNestLine": "Bestätige noch einmal, damit dein Nest den neuen Schlüssel bekommt — sonst kommt das entfernte Gerät dort weiter hinein.",
+    "deviceRemoveNestPending": "Dein Nest hat den neuen Schlüssel noch nicht bekommen (nicht erreichbar oder abgelehnt). Bis dahin kommt das entfernte Gerät dort noch hinein und deine Geräte nicht.",
+    "nestSettingsLimitInvalid": "Dieses Limit verstehe ich nicht. Schreib es zum Beispiel als „500 GB“ oder „2 TB“ — leer heißt: kein Limit."
   },
   "startScreen": {
     "tilesTitle": "Dashboard-Kacheln",
@@ -4288,8 +4293,6 @@
     "iconNameFilter": "Trichter"
   },
   "cloud": {
-    "storageFullTitle": "Deine Geräte-Liste wird gerade nicht gespeichert",
-    "storageFullBody": "Der Speicher dieses Geräts ist voll. Ein neu hinzugekommenes Gerät wird gerade nicht vermerkt — es bekommt dann nichts von deinen anderen Geräten. Schaffe Platz, dann geht es weiter.",
     "title": "Wolke",
     "yourCloud": "Deine Wolke",
     "emptyHint": "Hier landen bald alle deine Dateien — Fotos, Videos, Verträge, Akten. Pro Ordner wählst du selbst, wo sie liegen: auf deinem PC, bei deinem eigenen Cloud-Anbieter oder auf deinem eigenen Server. Aregoland verbindet dich nur mit deinem Speicher und verkauft selbst keinen.",
@@ -4658,7 +4661,9 @@
     "moveIntoItself": "Ein Ordner lässt sich nicht in sich selbst oder in einen seiner Unter-Ordner verschieben.",
     "uploadSecretMissing": "Der Zugangs-Schlüssel zum Speicher dieses Ordners liegt nicht auf diesem Gerät. Lade die Datei auf dem Gerät hoch, mit dem du den Speicher eingerichtet hast.",
     "deleteFolderIncomplete_one": "Der Ordner ist nicht ganz gelöscht: {{count}} Datei ließ sich bei deinem Speicher nicht entfernen und bleibt darum stehen. Versuche es noch einmal, wenn der Speicher erreichbar ist.",
-    "deleteFolderIncomplete_other": "Der Ordner ist nicht ganz gelöscht: {{count}} Dateien ließen sich bei deinem Speicher nicht entfernen und bleiben darum stehen. Versuche es noch einmal, wenn der Speicher erreichbar ist."
+    "deleteFolderIncomplete_other": "Der Ordner ist nicht ganz gelöscht: {{count}} Dateien ließen sich bei deinem Speicher nicht entfernen und bleiben darum stehen. Versuche es noch einmal, wenn der Speicher erreichbar ist.",
+    "storageNotSavedTitle": "Deine Wolke wird gerade nicht vollständig gespeichert",
+    "storageNotSavedBody": "Der Speicher dieses Geräts ist voll. Neue Ordner und Dateien, Änderungen und neu hinzugekommene Geräte werden gerade nicht vermerkt — sie fehlen beim nächsten Öffnen, und ein neues Gerät bekommt nichts von deinen anderen. Schaffe Platz, dann geht es weiter."
   },
   "spaceCloud": {
     "noAccess": "Du brauchst eine Rolle im Haus, um die Dateien zu sehen. Frag den Gründer.",

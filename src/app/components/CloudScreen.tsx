@@ -1382,11 +1382,12 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         {/* 1445q: Die Liste der eigenen Geraete liegt im Schluessel-Speicher —
             an ihr haengt, wem der Abgleich ueberhaupt etwas schickt. Kam ein
             gerade hinzugekommenes Geraet nicht hinein, bekommt es nichts, und
-            ohne diesen Hinweis waere das nirgends zu sehen. */}
+            ohne diesen Hinweis waere das nirgends zu sehen. 2949t: dazu das
+            Verzeichnis der Wolke selbst (CLOUD_STORAGE_KEYS). */}
         <StorageFailureNotice
           keys={CLOUD_STORAGE_KEYS}
-          title={t('cloud.storageFullTitle')}
-          fullBody={t('cloud.storageFullBody')}
+          title={t('cloud.storageNotSavedTitle')}
+          fullBody={t('cloud.storageNotSavedBody')}
           className="mb-3"
         />
 

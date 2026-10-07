@@ -16,8 +16,14 @@
 //
 // Reines better-sqlite3 (schon Daemon-Abhängigkeit) — kein neuer Fremd-Code.
 
+import { randomUUID } from 'crypto';
+
 /** Lösch-Notizen verfallen wie in der App nach 180 Tagen (device-sync-tombstones). */
 const TOMBSTONE_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
+/** 2949f: at most this many changes per pull answer; `more: true` says there is a next page. */
+export const PULL_PAGE_MAX = 2000;
+/** 2949f: a stamp further ahead than this is a wrong clock, not a date. */
+const FUTURE_SLACK_MS = 24 * 60 * 60 * 1000;
 
 function tsMs(iso) {
   if (!iso) return 0;
@@ -62,6 +68,16 @@ export function openSyncStore(db) {
     `INSERT INTO sync_meta (key, value) VALUES (?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`
   ).run(key, String(value));
+
+  // 2949f (M6): this store's own name. A Nest set up anew (or with its
+  // nest.db wiped) gets a new one; the app keys its push/pull markers by it —
+  // the sequence is time-based, so a fresh store never counts BELOW an old
+  // marker, and the app would go on believing the Nest has its history.
+  let storeId = getMeta('store_id');
+  if (!storeId) {
+    storeId = randomUUID();
+    setMeta('store_id', storeId);
+  }
 
   function maxSeq() {
     const v = Number(getMeta('seq'));
@@ -116,7 +132,11 @@ export function openSyncStore(db) {
         for (const c of entries) {
           if (!c || typeof c.pot !== 'string' || typeof c.id !== 'string' || !c.pot || !c.id) continue;
           if (c.op === 'remove') {
-            const deletedAt = Number.isFinite(c.deletedAt) ? c.deletedAt : (tsMs(c.updatedAt) || Date.now());
+            // 2949f: a delete stamped in the far future would hide every later
+            // edit of this entry for good — clamped to now.
+            const now = Date.now();
+            const claimed = Number.isFinite(c.deletedAt) ? c.deletedAt : (tsMs(c.updatedAt) || now);
+            const deletedAt = Math.min(claimed, now);
             const existing = readItem.get(c.pot, c.id);
             markTomb.run(c.pot, c.id, deletedAt, nextSeq());
             // Eintrag nur entfernen, wenn die Löschung nicht älter ist (Lösch-Bias).
@@ -128,6 +148,9 @@ export function openSyncStore(db) {
           }
           if (c.op !== 'upsert' || c.item === undefined) continue;
           const incoming = tsMs(c.updatedAt);
+          // 2949f: same for an entry from the far future — it would win every
+          // later edit. Refused; the app clamps its own stamps anyway.
+          if (incoming > Date.now() + FUTURE_SLACK_MS) continue;
           // Lösch-Notiz verdeckt einen nicht-jüngeren Eintrag (Wiederbelebungs-Schutz).
           const tomb = tombstoneAt(c.pot, c.id);
           if (tomb > 0 && tomb >= incoming) continue;
@@ -150,27 +173,40 @@ export function openSyncStore(db) {
      * kommen als explizite Upserts (Payload wieder als Objekt), Löschungen als
      * remove-Einträge samt Lösch-Zeitpunkt.
      */
-    changesSince(since) {
+    changesSince(since, pageMax = PULL_PAGE_MAX) {
       const s = Number.isFinite(since) && since > 0 ? since : 0;
+      // 2949f: paged — the whole store in one answer had no upper bound (and
+      // sat in the Nest's memory twice, as rows and as the encrypted body).
+      // One page more than asked tells whether there is a next one.
       const items = db.prepare(
-        `SELECT pot, id, updated_at, origin, payload FROM sync_items WHERE seq > ? ORDER BY seq ASC`
-      ).all(s);
+        `SELECT pot, id, updated_at, origin, payload, seq FROM sync_items WHERE seq > ? ORDER BY seq ASC LIMIT ?`
+      ).all(s, pageMax + 1);
       const tombs = db.prepare(
-        `SELECT pot, id, deleted_at FROM sync_tombstones WHERE seq > ? ORDER BY seq ASC`
-      ).all(s);
+        `SELECT pot, id, deleted_at, seq FROM sync_tombstones WHERE seq > ? ORDER BY seq ASC LIMIT ?`
+      ).all(s, pageMax + 1);
+      const rows = [
+        ...items.map((r) => ({ r, tomb: false })),
+        ...tombs.map((r) => ({ r, tomb: true })),
+      ].sort((a, b) => a.r.seq - b.r.seq);
+      const more = rows.length > pageMax;
+      const page = more ? rows.slice(0, pageMax) : rows;
       const changes = [];
-      for (const r of items) {
+      for (const { r, tomb } of page) {
+        if (tomb) {
+          changes.push({
+            pot: r.pot, id: r.id, op: 'remove',
+            updatedAt: new Date(r.deleted_at).toISOString(), deletedAt: r.deleted_at,
+          });
+          continue;
+        }
         let item;
         try { item = JSON.parse(r.payload); } catch { continue; }
         changes.push({ pot: r.pot, id: r.id, op: 'upsert', updatedAt: r.updated_at, origin: r.origin ?? undefined, item });
       }
-      for (const r of tombs) {
-        changes.push({
-          pot: r.pot, id: r.id, op: 'remove',
-          updatedAt: new Date(r.deleted_at).toISOString(), deletedAt: r.deleted_at,
-        });
-      }
-      return { maxSeq: maxSeq(), full: s === 0, changes };
+      // On a cut page the marker may only advance to its last row — an older
+      // app sets it to `maxSeq` and simply goes on from there next time.
+      const upTo = more ? page[page.length - 1].r.seq : maxSeq();
+      return { maxSeq: upTo, full: s === 0, more, storeId, changes };
     },
 
     /** Anzahl gehaltener Einträge (Diagnose/Log). */

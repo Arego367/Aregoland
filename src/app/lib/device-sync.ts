@@ -278,7 +278,7 @@ interface WireAckSealed {
   ciphertext: string;
 }
 
-const KNOWN_DEVICES_KEY = localKey("aregoland_device_sync_known_devices", {
+export const KNOWN_DEVICES_KEY = localKey("aregoland_device_sync_known_devices", {
   stays: "cache",
   why: "Eigene Geräte aus der Konto-Registry; füllt sich beim nächsten Registry-Abgleich neu.",
 });

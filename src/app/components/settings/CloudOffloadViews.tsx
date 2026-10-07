@@ -55,6 +55,8 @@ import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
 import LiveRegion from "../LiveRegion";
 import StatusCard from "../StatusCard";
+import StorageFailureNotice from "../StorageFailureNotice";
+import { CLOUD_BACKUP_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile, { type SectionTileTone } from "../SectionTile";
 import ActionRow from "../ActionRow";
@@ -253,6 +255,14 @@ function CloudSyncControls({ t }: { t: TFn }) {
 
   return (
     <div className="space-y-4">
+      {/* 2949t: Zugang, Auswahl und die Buchhaltung der Läufe liegen im
+          Schlüssel-Speicher — nimmt er sie nicht an, steht das hier, wo
+          gesichert wird (0.1.13), statt dass jeder Lauf still von vorn lädt. */}
+      <StorageFailureNotice
+        keys={CLOUD_BACKUP_STORAGE_KEYS}
+        title={t('settings.cloudBackupStorageFullTitle')}
+        fullBody={t('settings.cloudBackupStorageFullBody')}
+      />
       {/* 1772: Kommt die Sicherung nicht (ganz) an — auch die selbsttätige, von
           der niemand etwas sieht —, steht das OBEN auf der Seite, mit Grund: dort
           landet, wer dem Hinweis folgt, wie bei der Geräte-Seite (0.1.13). Ein

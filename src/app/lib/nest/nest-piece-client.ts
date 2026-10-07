@@ -262,6 +262,35 @@ async function legacyUpload(url: string, mat: NestPieceMaterial, job: NestUpload
 }
 
 /**
+ * 2949f (M2): Does the Nest at `url` really hold `hash`? Asked with a fresh
+ * number; the answer counts only with an HMAC under the account token over hash
+ * and number (`GET /nest/held`, `byte-server.js`). The plain `{hash}` of a
+ * finished upload is no such proof — on an `http://` address anyone in between
+ * could send it, and the app drops its local original on a confirmation.
+ * `false` for a Nest from before 2949f (it does not know the route): the upload
+ * stays done, only the original is kept.
+ */
+export async function nestProvesHeld(url: string, mat: NestPieceMaterial, hash: string): Promise<boolean> {
+  try {
+    const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+    const res = await nestFetch(`${base(url)}/nest/held/${hash}?n=${nonce}`, {
+      signal: AbortSignal.timeout(META_TIMEOUT_MS),
+    }, mat.authToken);
+    if (!res.ok) return false;
+    const body = await readJson(res);
+    if (body?.held !== true || typeof body.proof !== "string") return false;
+    const key = await crypto.subtle.importKey(
+      "raw", new TextEncoder().encode(mat.authToken), { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
+    );
+    const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`nest-held\n${hash}\n${nonce}`)));
+    const expected = Array.from(mac, (b) => b.toString(16).padStart(2, "0")).join("");
+    return body.proof === expected;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Einen Inhalt von EINEM Nest holen — Stück für Stück, Fingerabdruck
  * mitlaufend geprüft. `null`, wenn das Nest ihn nicht hat, nicht erreichbar ist
  * oder der Fingerabdruck nicht passt. Ein Nest von vor 2916b bekommt den

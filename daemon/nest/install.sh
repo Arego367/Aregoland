@@ -215,10 +215,12 @@ if [[ "\${1:-}" == "--code-a-file" ]]; then
   export NEST_PAIR_CODE_A_FILE="\${2:?Pfad fehlt: --code-a-file /run/aregoland-nest-code-a}"
 fi
 systemctl stop "$SERVICE_NAME" 2>/dev/null || true
+# 2949f: hand the data back and start the service again on EVERY way out — a
+# failed or aborted pairing (set -e, Strg+C) left the service stopped and the
+# files owned by root, so it could not even come back by itself.
+trap 'chown -R "$NEST_USER":"$NEST_USER" "$DATADIR"; systemctl start "$SERVICE_NAME" || true' EXIT
 set -a; . "$ENV_FILE"; set +a
 NEST_PAIR_INTERACTIVE=1 node "$APPDIR/nest/index.js"
-chown -R "$NEST_USER":"$NEST_USER" "$DATADIR"
-systemctl start "$SERVICE_NAME"
 PAIR
 chmod 755 /usr/local/bin/aregoland-nest-pair
 

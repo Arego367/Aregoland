@@ -375,3 +375,41 @@ export async function encryptNestPairAnchorForTest(recipientDeviceId, recipientP
   out.set(ciphertext, offset);
   return NAME_PREFIX_PW1 + Buffer.from(out).toString('base64');
 }
+
+// ── Secret hand-over after a rotation (2949f, nest-rotation.js) ───────────────
+// Same PWCv1 envelope as the pairing anchor, its own content form: the app
+// (`nest-secret-handover.ts`) seals `{ v: 1, nest, account_secret, rotated_at }`
+// against this Nest's identity key. Throws on a broken/foreign envelope.
+export async function decryptNestHandover(myPrivateKeyJwk, myDeviceId, sealed) {
+  if (typeof sealed !== 'string' || !sealed.startsWith(NAME_PREFIX_PW1) || sealed.length > 8192) {
+    throw new Error('account_crypto_bad_handover');
+  }
+  const plainBytes = await decryptPwcv1(myPrivateKeyJwk, myDeviceId, b64ToBytes(sealed.slice(NAME_PREFIX_PW1.length)));
+  let obj;
+  try { obj = JSON.parse(new TextDecoder().decode(plainBytes)); } catch { obj = null; }
+  if (
+    !obj || obj.v !== 1 || typeof obj.nest !== 'string' || typeof obj.rotated_at !== 'string' ||
+    typeof obj.account_secret !== 'string' || !obj.account_secret.trim() || obj.account_secret.length > 256
+  ) {
+    throw new Error('account_crypto_bad_handover');
+  }
+  return { nest: obj.nest, accountSecret: obj.account_secret, rotatedAt: obj.rotated_at };
+}
+
+/** Test helper: the app's sealing side of {@link decryptNestHandover} (Node round trip only). */
+export async function encryptNestHandoverForTest(recipientDeviceId, recipientPublicKeyJwk, inner) {
+  const { kty, crv, x, y } = recipientPublicKeyJwk ?? {};
+  const recipientPub = await subtle.importKey('jwk', { kty, crv, x, y, ext: true }, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const ephemeral = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const sharedBits = await subtle.deriveBits({ name: 'ECDH', public: recipientPub }, ephemeral.privateKey, 256);
+  const aesKey = await deriveAesKey(sharedBits, recipientDeviceId);
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(PWC_IV_BYTES));
+  const ciphertext = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, new TextEncoder().encode(JSON.stringify(inner))));
+  const ephemeralPubRaw = new Uint8Array(await subtle.exportKey('raw', ephemeral.publicKey));
+  const out = new Uint8Array(PWC_HEADER_LEN + ciphertext.length);
+  out.set(PWC_MAGIC, 0);
+  out.set(ephemeralPubRaw, PWC_MAGIC.length);
+  out.set(iv, PWC_MAGIC.length + PWC_EPHEMERAL_PK_BYTES);
+  out.set(ciphertext, PWC_HEADER_LEN);
+  return NAME_PREFIX_PW1 + Buffer.from(out).toString('base64');
+}

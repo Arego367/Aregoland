@@ -150,6 +150,18 @@ function computeSafety(
 
 /** Menschen-lesbare Byte-Größe (GB/TB, eine Nachkommastelle) — spiegelt die
  *  Daemon-Formel (storage-quota.js), reine Anzeige. */
+/**
+ * 2949f: Can the Nest read this limit? Same form as `parseStorageLimit` in
+ * `daemon/nest/storage-quota.js` (number > 0, comma or point, optional unit,
+ * a bare number is GB).
+ */
+const NEST_LIMIT_UNITS = new Set(["b", "kb", "mb", "gb", "tb", "pb", "kib", "mib", "gib", "tib", "pib"]);
+function isReadableNestLimit(raw: string): boolean {
+  const m = raw.trim().toLowerCase().replace(",", ".").match(/^([0-9]*\.?[0-9]+)\s*([a-z]+)?$/);
+  if (!m || !(Number(m[1]) > 0)) return false;
+  return NEST_LIMIT_UNITS.has(m[2] ?? "gb");
+}
+
 function formatBytes(bytes: number | null | undefined): string {
   const n = Number(bytes);
   if (!Number.isFinite(n) || n < 0) return "0 B";
@@ -246,6 +258,14 @@ function NestStorageDeviceCard({
     setError(null);
     const cleanName = name.trim().slice(0, 80);
     const cleanLimit = limit.trim().slice(0, 32);
+    // 2949f: the Nest refuses what it cannot read (`parseStorageLimit`) — said
+    // here with the reason, before anything goes out. Only an empty field
+    // means „no limit".
+    if (cleanLimit && !isReadableNestLimit(cleanLimit)) {
+      setSaving(false);
+      setError(t("settings.nestSettingsLimitInvalid"));
+      return;
+    }
     const res = await transport.pushNestSettings(endpoint.url, {
       deviceName: cleanName,
       storageLimitRaw: cleanLimit,

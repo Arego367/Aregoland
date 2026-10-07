@@ -1,0 +1,11 @@
+--- a/daemon/nest/nest-rotation.js
++++ b/daemon/nest/nest-rotation.js
+@@ -189,7 +189,7 @@
+       serverUrl: cfg.serverUrl, eudiHash: account.eudiHash, nestId, identity, issuer,
+     });
+     if (linked === 'unanswered') return { status: 503, body: { ok: false, error: 'registry_unreachable' } };
+-    if (linked !== 'linked') {
++    if (linked === 'never') {
+       log(`[nest-rotate] Neues Konto-Geheimnis von ${issuer} abgelehnt — das Gerät steht nicht (mehr) im Konto.`);
+       return { status: 403, body: { ok: false, error: 'refused' } };
+     }

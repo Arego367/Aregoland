@@ -188,7 +188,7 @@ const MEDIA_CATEGORIES = new Set<CloudBackupCategoryId>(['chatMedia', 'spaceChat
  * Lesen umgezogen (`migrateLegacyScope`), nicht neben dem alten neu angelegt.
  * Sonst bliebe die Alt-Auswahl als Leiche liegen.
  */
-const STORAGE_KEY = localKey("aregoland_cloud_backup_scope", {
+export const CLOUD_BACKUP_SCOPE_KEY = localKey("aregoland_cloud_backup_scope", {
   stays: "device",
   why: "Die Auswahl „sichern/laden“ je Inhalts-Typ gilt ausdrücklich nur für dieses Gerät.",
 });
@@ -256,7 +256,7 @@ function migrateLegacyScope(parsed: Record<string, { backup?: boolean; load?: bo
 export function getCloudBackupScope(): CloudBackupScope {
   const base = defaultScope();
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(CLOUD_BACKUP_SCOPE_KEY);
     if (!raw) return base;
     const parsed = JSON.parse(raw) as Record<string, { backup?: boolean; load?: boolean; photos?: boolean; voice?: boolean; photosChosen?: boolean }>;
     if (isLegacyShape(parsed)) {
@@ -286,7 +286,7 @@ export function getCloudBackupScope(): CloudBackupScope {
 
 /** Schreibt die ganze Auswahl. */
 export function setCloudBackupScope(scope: CloudBackupScope): void {
-  writeLocal(STORAGE_KEY, JSON.stringify(scope));
+  writeLocal(CLOUD_BACKUP_SCOPE_KEY, JSON.stringify(scope));
 }
 
 /** Setzt eine einzelne Flagge einer Kachel und persistiert. Gibt den neuen Stand zurück. */

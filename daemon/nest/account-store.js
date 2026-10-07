@@ -83,6 +83,10 @@ export function openNestStore(dataDir) {
         // 662: null bei Bestands-Kopplung vor dem Konto-Geheimnis — dann bleibt
         // der Byte-Empfang aus, bis einmal neu gekoppelt wurde.
         accountSecret: this.get('account_secret') || null,
+        // 2949f: when the secret held here came in by a rotation hand-over
+        // (nest-rotation.js) — only a newer one may replace it. Empty after a
+        // pairing: the pairing anchor carries no stamp.
+        secretRotatedAt: this.get('account_secret_rotated_at') || null,
         deviceId: this.get('device_id'),
         deviceName: this.get('device_name') ?? '',
         cloudDeviceMode: this.get('cloud_device_mode') ?? 'storage',
@@ -92,10 +96,19 @@ export function openNestStore(dataDir) {
     saveAccount({ eudiHash, accountSecret, deviceId, deviceName, cloudDeviceMode, linkedAt }) {
       this.set('eudi_hash', eudiHash);
       this.set('account_secret', accountSecret ?? '');
+      this.set('account_secret_rotated_at', '');
       this.set('device_id', deviceId);
       this.set('device_name', deviceName ?? '');
       this.set('cloud_device_mode', cloudDeviceMode ?? 'storage');
       this.set('linked_at', linkedAt ?? new Date().toISOString());
+    },
+
+    /** 2949f: a newer account secret from a rotation hand-over (nest-rotation.js). */
+    saveRotatedSecret(accountSecret, rotatedAt) {
+      db.transaction(() => {
+        this.set('account_secret', accountSecret);
+        this.set('account_secret_rotated_at', rotatedAt);
+      })();
     },
 
     // ── Konto-Rettung (867): der E2E-verschlossene Tresor ────────────────────

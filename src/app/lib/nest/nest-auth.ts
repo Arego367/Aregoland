@@ -145,5 +145,14 @@ export async function nestFetch(url: string, init: RequestInit, authToken: strin
       return once();
     }
   }
+  if (res.status === 401) {
+    // 2949f: the Nest may still hold the secret from before a rotation that
+    // reached this device over the mesh — hand it over, then once more.
+    const body = await res.clone().json().catch(() => null) as { error?: unknown } | null;
+    if (body?.error === "unauthorized") {
+      const { handOverAfterUnauthorized } = await import("./nest-secret-handover");
+      if (await handOverAfterUnauthorized(new URL(url).origin)) return once();
+    }
+  }
   return res;
 }

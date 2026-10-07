@@ -8,6 +8,7 @@
  */
 
 import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
+import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import {
   listFilters,
   listLists,
@@ -69,6 +70,16 @@ export function broadcastSettings(settings: WorldSettings): void {
 
 let worldSyncWired = false;
 
+/**
+ * 2949t: A remote remove keeps the SENDER's delete time. The engine has set the
+ * delete note with it before `applyRemove` runs; stamping it again with
+ * `Date.now()` moved it to the receive time, and an edit the other device made
+ * between the delete and its arrival was then refused as a resurrection.
+ */
+function remoteDeletedAt(pot: string, id: string): number {
+  return tombstonedAt(pot, id) || Date.now();
+}
+
 export function initWorldSync(): void {
   if (worldSyncWired) return;
   worldSyncWired = true;
@@ -78,7 +89,7 @@ export function initWorldSync(): void {
     idOf: (f) => f.id,
     updatedAtOf: (f) => f.updatedAt ?? "",
     applyUpsert: internalSaveFilter,
-    applyRemove: (id) => internalRemoveFilter(id),
+    applyRemove: (id) => internalRemoveFilter(id, remoteDeletedAt(POT_WORLD_FILTER, id)),
     readState: listFilters,
   });
 
@@ -87,7 +98,7 @@ export function initWorldSync(): void {
     idOf: (l) => l.id,
     updatedAtOf: (l) => l.updatedAt ?? "",
     applyUpsert: internalSaveList,
-    applyRemove: (id) => internalRemoveList(id),
+    applyRemove: (id) => internalRemoveList(id, remoteDeletedAt(POT_WORLD_LIST, id)),
     readState: listLists,
   });
 
@@ -96,7 +107,7 @@ export function initWorldSync(): void {
     idOf: (r) => r.itemId,
     updatedAtOf: (r) => r.updatedAt ?? "",
     applyUpsert: internalSaveSeen,
-    applyRemove: (id) => internalRemoveSeen(id),
+    applyRemove: (id) => internalRemoveSeen(id, remoteDeletedAt(POT_WORLD_SEEN, id)),
     readState: listSeen,
   });
 

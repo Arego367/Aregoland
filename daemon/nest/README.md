@@ -228,17 +228,51 @@ abgewiesen wird, bekommt 5 Minuten lang `429` (mit `Retry-After`), ohne dass sei
 Token noch geprüft wird. Die Zählung liegt nur im Speicher; hinter einem Proxy
 teilen sich alle Clients die Proxy-IP.
 
+**Neues Konto-Geheimnis nach dem Entfernen eines Geräts (2949f).** Wird ein
+Gerät aus dem Konto entfernt, wechseln die übrigen Geräte auf ein neues
+Konto-Geheimnis. Das Nest bekommt es direkt: das entfernende Gerät holt sich
+mit `GET /nest/rotate` den Schlüssel des Nests (Kennung + öffentlicher
+Schlüssel, nichts Geheimes) und schickt das neue Geheimnis mit
+`POST /nest/rotate` — verschlossen gegen diesen Schlüssel und unterschrieben
+mit seinem Geräte-Schlüssel. Das Nest nimmt es nur, wenn die Unterschrift
+stimmt, der Umschlag dieses Nest nennt, der Stand neuer ist als der gehaltene
+und der Server das Gerät noch neben dem Nest im Konto führt (das Nest fragt
+dazu selbst, unterschrieben, `/identity/list`). Das entfernte Gerät steht dort
+nicht mehr — seine „Rotation" wird abgelehnt, und sein altes Geheimnis gilt am
+Nest ab da nicht mehr. Kein Neustart nötig. `GET /nest/health` meldet `rot: 1`.
+Ist der Server nicht erreichbar, antwortet das Nest `503` und nimmt nichts.
+
+**Beleg statt „liegt da".** Bevor die App ihr Original durch eine Vorschau
+ersetzt, fragt sie `GET /nest/held/<hash>?n=<Zufall>`. Nur ein Nest mit dem
+Konto-Geheimnis kann darauf den passenden Beleg (HMAC über Fingerabdruck und
+Zufallszahl) geben — ein Gerät dazwischen auf einer `http://`-Adresse nicht.
+Ein Nest von vorher kennt die Route nicht: die Datei liegt dann trotzdem dort,
+die App behält aber ihr Original.
+
+**Abgleich-Speicher.** Der Abgleich antwortet seitenweise (höchstens 2000
+Änderungen, dazu `more: true`) und nennt seinen Speicher (`storeId`). Wird das
+Nest neu aufgesetzt, bekommt es einen neuen Namen — die App merkt daran, dass
+dort ihr Verlauf fehlt, und schickt ihn ganz. Löschungen mit einem Zeitstempel
+in der Zukunft werden auf „jetzt" gesetzt, Einträge mehr als einen Tag in der
+Zukunft abgewiesen.
+
+**Speicher-Limit.** Ein Limit, das das Nest nicht lesen kann (Tippfehler, `0`),
+wird mit `400 bad_limit` abgewiesen — nur ein leeres Feld heißt „kein Limit".
+
 ## Tests
 
 ```bash
 node tests/nest-account-crypto.smoke.mjs   # ID-Ableitung + Anker-Round-Trip
 node tests/nest-cors.smoke.mjs            # Vorabfrage + erlaubte Ursprünge
 node tests/nest-upload-pieces.smoke.mjs    # Stück-Upload: fortsetzen, volles Nest, Neustart
+node tests/nest-rotation.smoke.mjs         # neues Konto-Geheimnis nach dem Entfernen (2949f)
+node tests/nest-sync-store.smoke.mjs       # Abgleich seitenweise, Speicher-Name, Zukunfts-Stempel
 
 # App-Seite gegen den echten Daemon (aus dem Repo-Wurzelordner):
 npx tsx tests/nest-piece-client.smoke.mjs  # App-Client des Stück-Wegs, Nest-Sig
 npx tsx tests/nest-upload-queue.smoke.mjs  # Warteschlange: beim nächsten Kontakt weiter
 npx tsx tests/nest-mesh-resume.smoke.mjs   # fortsetzbarer Empfang zwischen eigenen Geräten
+npx tsx tests/nest-held-proof.smoke.mjs    # Beleg „liegt im Nest" vor dem Ersetzen des Originals
 ```
 
 Die Smokes für die Limit-Mathematik und das Ablegen/Holen/Dopplung/Limit hat

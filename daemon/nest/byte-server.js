@@ -108,11 +108,12 @@
 // `NEST_ALLOWED_ORIGINS` nach.
 
 import { createServer } from 'http';
-import { createHash } from 'crypto';
+import { createHash, createHmac } from 'crypto';
 import { join } from 'path';
 import { createUploadManager, PIECE_MAX_BYTES } from './nest-uploads.js';
 import { deriveNestByteMaterial, tokenMatches, signatureMatches, decryptUploadBody, encryptResponseBody } from './nest-byte-crypto.js';
 import { parseStorageLimit } from './storage-quota.js';
+import { createRotationDoor, HANDOVER_MAX_BYTES } from './nest-rotation.js';
 
 const AREAS = new Set(['photos', 'videos', 'documents']);
 /** Höchstgröße eines Einstellungs-Body (verschlüsseltes kleines JSON). */
@@ -311,7 +312,7 @@ function sendJson(res, status, obj) {
  * und Speicher-Limit aus der App über DENSELBEN gekoppelten Kanal (Bearer-Token
  * aus dem Konto-Geheimnis, verschlüsselter Body) — nicht mehr beim Install.
  */
-export function startByteServer({ cfg, nestStorage, accountSecret, store, account, syncStore = null, log = () => {} }) {
+export function startByteServer({ cfg, nestStorage, accountSecret, store, account, identity = null, syncStore = null, log = () => {} }) {
   if (!cfg.bytePort) {
     log('[nest-byte] HTTP-Endpunkt aus (NEST_BYTE_PORT=0).');
     return { server: null, close() {} };
@@ -325,7 +326,24 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
     return { server: null, close() {} };
   }
 
-  const { key, authToken } = deriveNestByteMaterial(accountSecret);
+  // 2949f: `let` — a rotation hand-over (POST /nest/rotate) replaces both while
+  // the server runs. Every route reads them at request time.
+  let { key, authToken } = deriveNestByteMaterial(accountSecret);
+  let secretRotatedAt = account?.secretRotatedAt ?? null;
+  const rotationDoor = identity && account?.eudiHash
+    ? createRotationDoor({
+      cfg,
+      identity,
+      account,
+      held: () => ({ rotatedAt: secretRotatedAt }),
+      adopt: (secret, rotatedAt) => {
+        if (store?.saveRotatedSecret) store.saveRotatedSecret(secret, rotatedAt);
+        ({ key, authToken } = deriveNestByteMaterial(secret));
+        secretRotatedAt = rotatedAt;
+      },
+      log,
+    })
+    : null;
 
   /** Aktueller Einstellungs-Stand für die App (GET + Antwort auf PUT). */
   async function settingsState() {
@@ -404,7 +422,45 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
         // `sig: 1` (2916j): dieses Nest versteht unterschriebene Anfragen. Die
         // App fragt das, bevor sie unterschreibt — ein Nest von vorher kennt
         // nur das Bearer-Token und bekäme sonst nur noch 401.
-        sendJson(res, 200, { ok: true, sig: 1 });
+        // `rot: 1` (2949f): this Nest takes a new account secret after a
+        // rotation (POST /nest/rotate).
+        sendJson(res, 200, { ok: true, sig: 1, rot: rotationDoor ? 1 : 0 });
+        return;
+      }
+
+      // ── Secret hand-over after a rotation (2949f, nest-rotation.js) ─────────
+      // Before the bearer check: the sender holds the NEW secret, this Nest may
+      // still hold the old one. The door checks the device signature, the
+      // envelope and the server's registry itself.
+      if (req.url === '/nest/rotate' && rotationDoor) {
+        if (req.method === 'GET') {
+          // What the app needs to seal the hand-over: this Nest's identity key
+          // (self-certifying — the app checks it against the device id and its
+          // own account's device list) and the stand held here.
+          sendJson(res, 200, {
+            ok: true, v: 1, deviceId: account.deviceId,
+            publicKeyJwk: { kty: identity.publicKeyJwk.kty, crv: identity.publicKeyJwk.crv, x: identity.publicKeyJwk.x, y: identity.publicKeyJwk.y },
+            rotatedAt: secretRotatedAt,
+          });
+          return;
+        }
+        if (req.method === 'POST') {
+          const ip = req.socket.remoteAddress || '';
+          const waitS = throttle.blockedFor(ip);
+          if (waitS > 0) {
+            res.setHeader('Retry-After', String(waitS));
+            sendJson(res, 429, { ok: false, error: 'too_many_auth_failures' });
+            return;
+          }
+          let body;
+          try { body = await readBody(req, HANDOVER_MAX_BYTES); }
+          catch { sendTooLarge(req, res); return; }
+          const out = await rotationDoor(body);
+          if (out.status === 403 || out.status === 400) throttle.fail(ip);
+          sendJson(res, out.status, out.body);
+          return;
+        }
+        sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
         return;
       }
 
@@ -467,6 +523,9 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
           if (typeof patch.storageLimitRaw === 'string') {
             const raw = patch.storageLimitRaw.trim().slice(0, 32);
             const bytes = parseStorageLimit(raw);
+            // 2949f (LOW): a typo or a 0 used to come out as „no limit" —
+            // the opposite of what was typed. Only an EMPTY field means that.
+            if (raw && bytes == null) { sendJson(res, 400, { ok: false, error: 'bad_limit' }); return; }
             if (store) store.set('storage_limit_raw', raw);
             nestStorage.setLimit(bytes);
             log(bytes == null
@@ -643,6 +702,23 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
         }
         if (!out) { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
         sendJson(res, out.status, out.body);
+        return;
+      }
+
+      // ── Proof of holding (2949f, M2) ───────────────────────────────────────
+      // What lets the app drop its local original is THIS answer, not the plain
+      // `{hash}` of a finished upload: on an `http://` address anyone in between
+      // could send that. The proof is an HMAC under the account token over the
+      // hash and the app's fresh number — only a Nest holding the secret can
+      // make it, and only for this question.
+      const heldMatch = req.method === 'GET' && /^\/nest\/held\/([0-9a-f]{64})\?n=([A-Za-z0-9_-]{16,64})$/.exec(req.url || '');
+      if (heldMatch) {
+        if (!authed) { deny(); return; }
+        let size;
+        try { size = await nestStorage.sizeByHash(heldMatch[1]); } catch { size = null; }
+        if (size == null) { sendJson(res, 200, { ok: true, held: false }); return; }
+        const proof = createHmac('sha256', authToken).update(`nest-held\n${heldMatch[1]}\n${heldMatch[2]}`).digest('hex');
+        sendJson(res, 200, { ok: true, held: true, proof });
         return;
       }
 

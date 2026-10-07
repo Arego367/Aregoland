@@ -38,7 +38,7 @@ import {
 } from "@/app/lib/device-sync-tombstones";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
-const STORE_KEY = localKey("aregoland_cloud_folder_secrets", { travels: "pot", pot: "cloud_folder_secret" });
+export const CLOUD_FOLDER_SECRETS_KEY = localKey("aregoland_cloud_folder_secrets", { travels: "pot", pot: "cloud_folder_secret" });
 const POT = definePot<FolderProviderSecretRecord>("cloud_folder_secret"); // Topf-Name (zugleich Lösch-Notiz-Topf)
 const NOTIFY = "aregoland-cloud-folder-secrets-changed"; // UI-Reaktivität
 
@@ -104,7 +104,7 @@ function ts(updatedAt?: string): number { return updatedAt ? Date.parse(updatedA
 
 function safeRead(): FolderProviderSecretRecord[] {
   try {
-    const raw = readLocal(STORE_KEY);
+    const raw = readLocal(CLOUD_FOLDER_SECRETS_KEY);
     return raw ? (JSON.parse(raw) as FolderProviderSecretRecord[]) : [];
   } catch {
     return [];
@@ -112,7 +112,7 @@ function safeRead(): FolderProviderSecretRecord[] {
 }
 
 function safeWrite(list: FolderProviderSecretRecord[]): void {
-  writeLocal(STORE_KEY, JSON.stringify(list));
+  writeLocal(CLOUD_FOLDER_SECRETS_KEY, JSON.stringify(list));
 }
 
 function dispatch(): void {

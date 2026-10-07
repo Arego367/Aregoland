@@ -1,0 +1,13 @@
+--- a/daemon/nest/sync-store.js
++++ b/daemon/nest/sync-store.js
+@@ -188,8 +188,8 @@
+         ...items.map((r) => ({ r, tomb: false })),
+         ...tombs.map((r) => ({ r, tomb: true })),
+       ].sort((a, b) => a.r.seq - b.r.seq);
+-      const more = rows.length > pageMax;
+-      const page = more ? rows.slice(0, pageMax) : rows;
++      const more = false && rows.length > pageMax;
++      const page = rows;
+       const changes = [];
+       for (const { r, tomb } of page) {
+         if (tomb) {

@@ -93,6 +93,8 @@ import {
   generateSelfEudiProofValue, type EudiProof,
 } from "@/app/auth/eudi-recovery";
 import { getDepositState } from "@/app/lib/nest/nest-recovery";
+import { handOverSecretToNests } from "@/app/lib/nest/nest-secret-handover";
+import { getNestByteTransport } from "@/app/lib/nest/nest-byte-transport";
 import { ACCOUNT_PROOF_FP_EVENT, getAccountProofRecord, ownProofMatchesAccount } from "@/app/auth/account-proof-fp";
 import { clearOwnCache } from "@/app/lib/cloud-file-cache";
 import {
@@ -174,6 +176,9 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   const [busyId, setBusyId] = useState<string | null>(null);
   // 1843r: steht, solange beim Entfernen die Fingerabdruck-Abfrage offen ist.
   const [certPromptOpen, setCertPromptOpen] = useState(false);
+  // 2949f: steht, solange beim Entfernen das Nest den neuen Schlüssel bekommt
+  // und dafür eine Fingerabdruck-Bestätigung offen ist.
+  const [nestPromptOpen, setNestPromptOpen] = useState(false);
   // 941: Steckbrief + „zuletzt gesehen" liegen lokal, nicht in `devices` vom
   // Server — nach einem Umbenennen und bei jedem Abgleich neu einlesen.
   const [cardTick, setCardTick] = useState(0);
@@ -416,6 +421,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   // Klappt es nicht, steht es als Hinweis da statt als stiller Fehlschlag (S6).
   const removeOtherDevice = async (device: LinkedDevice) => {
     let rotated = false;
+    let secretRotated = false;
     setBusyId(device.deviceId);
     try {
       // 2943 (E LOW 13): unlink FIRST, flag after. The revocation flag lays
@@ -433,6 +439,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
         .filter(d => !d.isSeparated && d.deviceId !== device.deviceId)
         .map(d => d.deviceId);
       const { keyRotated } = await beginAccountSecretRotation(rotationTargets);
+      secretRotated = true;
       noteDeviceRemoved(device.deviceId, deviceLabel(device.deviceId), flagOk, keyRotated);
       if (!flagOk) setError(t('settings.deviceRemoveSignalFailed'));
       await refresh();
@@ -452,6 +459,24 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
       setCertPromptOpen(true);
       try { await ensureAccountKeyCert({ allowTouch: true }); } catch { /* bleibt beim Hinweis */ }
       setCertPromptOpen(false);
+    }
+    // 2949f: Das Nest steht nicht in der Geräte-Leitung, über die die übrigen
+    // Geräte das neue Geheimnis bekommen — es bekommt es hier direkt. Ohne das
+    // antwortete es allen Geräten mit „nicht angemeldet", und das entfernte
+    // Gerät kam mit dem alten Geheimnis weiter überall hinein.
+    if (secretRotated) {
+      const nestUrls = getNestByteTransport().getEndpoints()
+        .filter((e) => e.deviceId !== device.deviceId)
+        .map((e) => e.url);
+      if (nestUrls.length) {
+        const touch = requiresTouchToSign(loadIdentity());
+        if (touch) setNestPromptOpen(true);
+        const results = await handOverSecretToNests(nestUrls);
+        if (touch) setNestPromptOpen(false);
+        if (results.some((r) => r === 'refused' || r === 'unreachable' || r === 'not_own')) {
+          setError(t('settings.deviceRemoveNestPending'));
+        }
+      }
     }
   };
   /**
@@ -748,6 +773,11 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
             {certPromptOpen && (
               <NoticeBox tone="info" icon={<Fingerprint size={20} aria-hidden="true" />} className="text-sm">
                 {t('settings.deviceRemoveCertLine')}
+              </NoticeBox>
+            )}
+            {nestPromptOpen && (
+              <NoticeBox tone="info" icon={<Fingerprint size={20} aria-hidden="true" />} className="text-sm">
+                {t('settings.deviceRemoveNestLine')}
               </NoticeBox>
             )}
           </LiveRegion>

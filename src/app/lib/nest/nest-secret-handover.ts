@@ -1,0 +1,148 @@
+/**
+ * Hands the rotated account secret to the own Nest (2949f).
+ *
+ * The Nest learns the account secret once, in the pairing anchor, and derives
+ * its bearer + byte key from it. A rotation after removing a device (685,
+ * `account-secret-rotation.ts`) runs over the device mesh — the Nest is not on
+ * it. Until now every request to the Nest then got 401 (the refresh of the
+ * account recovery after a removal, card 10.22, could not work), while the
+ * REMOVED device kept a working bearer and could read and delete everything on
+ * the Nest.
+ *
+ * The hand-over: `GET /nest/rotate` gives the Nest's identity key and the stand
+ * it holds; the new secret goes back sealed against that key (PWCv1 — only the
+ * Nest opens it) and signed with THIS device's key. The Nest takes it only if
+ * the server's registry still lists this device next to it — the removed device
+ * is unlinked before the rotation starts, so its own "rotation" is refused there
+ * (`daemon/nest/nest-rotation.js`).
+ *
+ * Before sealing, the app checks the key it was given: it must self-certify the
+ * device id, and that id must be a storage device in this account's own device
+ * list. A foreign host at the Nest address (an `http://` address in the home
+ * network) gets nothing.
+ *
+ * Only a ROTATED secret is handed over. A device that came in by hash recovery
+ * without pairing rolls its own secret lazily — handing that one over would
+ * lock every other device out of the Nest.
+ */
+
+import { loadIdentity, getSigningKey, readOwnClusterDevices, requiresTouchToSign } from "@/app/auth/identity";
+import { signData, deriveDeviceIdFromJwk } from "@/app/auth/crypto";
+import { getAccountSecret, getAccountSecretRotatedAt } from "@/app/auth/account-secret";
+import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
+import { deviceIdSelfCertifies } from "@/app/lib/device-pairing";
+
+/** Envelope form — mirrors `NEST_HANDOVER_VERSION` in `daemon/nest/nest-rotation.js`. */
+const HANDOVER_VERSION = 1;
+const HANDOVER_TIMEOUT_MS = 15_000;
+/** A 401 from the same Nest triggers at most one silent hand-over in this window. */
+const SILENT_RETRY_MS = 10 * 60_000;
+
+export type NestHandoverResult =
+  /** The Nest took the secret. */
+  | "handed"
+  /** The Nest already holds this (or a newer) secret. */
+  | "current"
+  /** No rotated secret here — nothing to hand over. */
+  | "nothing"
+  /** A Nest from before 2949f — it has no door for this. */
+  | "unsupported"
+  /** The address does not answer as one of this account's storage devices. */
+  | "not_own"
+  /** The Nest refused (it does not see this device in the account). */
+  | "refused"
+  /** Nest or registry not reachable — try again later. */
+  | "unreachable";
+
+/** The signed string — `handoverSignedData` in `daemon/nest/nest-rotation.js`. */
+function handoverSignedData(nestId: string, issuer: string, rotatedAt: string, sealed: string): string {
+  return `${nestId}nest-secret-handover${issuer}${rotatedAt}${sealed}`;
+}
+
+/** Hands the current secret to the Nest at `url` (any URL on its origin). */
+export async function handOverSecretToNest(url: string): Promise<NestHandoverResult> {
+  const identity = loadIdentity();
+  const secret = getAccountSecret();
+  const rotatedAt = getAccountSecretRotatedAt();
+  if (!identity || !secret || !rotatedAt) return "nothing";
+  const origin = new URL(url).origin;
+
+  let info: { deviceId?: unknown; publicKeyJwk?: unknown; rotatedAt?: unknown } | null;
+  try {
+    const res = await fetch(`${origin}/nest/rotate`, { signal: AbortSignal.timeout(HANDOVER_TIMEOUT_MS) });
+    if (res.status === 404) return "unsupported";
+    if (!res.ok) return "unreachable";
+    info = await res.json().catch(() => null);
+  } catch {
+    return "unreachable";
+  }
+  const nestId = typeof info?.deviceId === "string" ? info.deviceId : "";
+  const nestKey = info?.publicKeyJwk as JsonWebKey | undefined;
+  if (!nestId || !nestKey) return "not_own";
+  if (typeof info?.rotatedAt === "string" && Date.parse(info.rotatedAt) >= Date.parse(rotatedAt)) return "current";
+  try {
+    if (!deviceIdSelfCertifies(await deriveDeviceIdFromJwk(nestKey), nestId)) return "not_own";
+  } catch {
+    return "not_own";
+  }
+  const cluster = await readOwnClusterDevices();
+  if (cluster.self !== "listed") return "unreachable";
+  if (!cluster.devices.some((d) => d.deviceId === nestId && d.isStorageDevice)) return "not_own";
+
+  const sealed = await encryptStringForRecipient(nestId, nestKey, JSON.stringify({
+    v: HANDOVER_VERSION, nest: nestId, account_secret: secret, rotated_at: rotatedAt,
+  }));
+  let sig: string;
+  try {
+    sig = await signData(getSigningKey(identity), handoverSignedData(nestId, identity.deviceId, rotatedAt, sealed));
+  } catch {
+    return "unreachable";
+  }
+  try {
+    const res = await fetch(`${origin}/nest/rotate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        v: HANDOVER_VERSION,
+        issuer: identity.deviceId,
+        issuer_jwk: identity.publicKeyJwk,
+        rotated_at: rotatedAt,
+        sealed,
+        sig,
+      }),
+      signal: AbortSignal.timeout(HANDOVER_TIMEOUT_MS),
+    });
+    if (res.ok) return "handed";
+    if (res.status === 409) return "current";
+    if (res.status === 403) return "refused";
+    return "unreachable";
+  } catch {
+    return "unreachable";
+  }
+}
+
+/**
+ * Hands the secret to every given Nest address — right after this device rotated
+ * (the human just removed a device and is in front of the screen, so a passkey
+ * touch is expected here).
+ */
+export async function handOverSecretToNests(urls: string[]): Promise<NestHandoverResult[]> {
+  return Promise.all(urls.map((u) => handOverSecretToNest(u).catch((): NestHandoverResult => "unreachable")));
+}
+
+const silentTriedAt = new Map<string, number>();
+
+/**
+ * The quiet way for `nestFetch`: the Nest answered 401 — perhaps it still holds
+ * the secret from before a rotation that reached this device by the mesh. Only
+ * for keys that sign without a touch (a passkey prompt out of nowhere would be a
+ * question nobody asked), at most once per Nest per {@link SILENT_RETRY_MS}.
+ * `true` = handed over, the request may go again.
+ */
+export async function handOverAfterUnauthorized(origin: string): Promise<boolean> {
+  if (requiresTouchToSign(loadIdentity())) return false;
+  const now = Date.now();
+  if (now - (silentTriedAt.get(origin) ?? 0) < SILENT_RETRY_MS) return false;
+  silentTriedAt.set(origin, now);
+  return (await handOverSecretToNest(origin)) === "handed";
+}

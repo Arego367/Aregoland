@@ -217,7 +217,7 @@ async function main() {
     log(`[nest] WARNUNG: Abgleich-Speicher nicht verfügbar: ${err.message}. Byte-Empfang läuft weiter.`);
   }
 
-  const byteServer = startByteServer({ cfg, nestStorage, accountSecret: account.accountSecret, store, account, syncStore, log });
+  const byteServer = startByteServer({ cfg, nestStorage, accountSecret: account.accountSecret, store, account, identity, syncStore, log });
   if (!byteServer.server) {
     log('[nest] Bereit (Byte-Empfang aus — Port 0, Speicher nicht bereit oder Konto-Geheimnis fehlt).');
   }

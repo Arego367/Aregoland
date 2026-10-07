@@ -82,7 +82,7 @@ import {
   windowBitmap, windowsFromBitmap,
 } from "@/app/lib/nest/nest-partial-store";
 import {
-  uploadToNest, downloadFromNest, type NestUploadOutcome,
+  uploadToNest, downloadFromNest, nestProvesHeld, type NestUploadOutcome,
 } from "@/app/lib/nest/nest-piece-client";
 import {
   enqueueNestUpload, loadNestQueue, updateNestQueueItem, type NestQueueItem,
@@ -486,7 +486,7 @@ class NestByteTransport {
     // Fingerabdruck mitlaufend (2916c) — die Datei kommt nie am Stück in den Speicher.
     const hash = await sha256HexOfBlob(input.blob);
     const map: NestPlacementMap = getNestPlacements();
-    const known = getNestKnownDeviceIds();
+    const known = this.knownHolderCandidates();
     const plan = routingPlan(map, area, this.ownDeviceId ?? "", known);
 
     // Lokal halten (all/only-this) — Inhalt inhalts-adressiert ablegen.
@@ -590,6 +590,35 @@ class NestByteTransport {
    * gelöscht (sicheres Löschen, Schritt E). Endpunkte ohne bekannte Geräte-ID
    * werden übersprungen (kein Lösch-Beleg).
    */
+  /**
+   * 2949f (M7): The devices a plan may pick holders from — the account's own
+   * devices AND every Nest whose id is bound to its address. A Nest is on
+   * neither list the plan read before: it is not on the device mesh (the
+   * roster fills there) and never writes a placement. So no Nest was ever a
+   * holder, and no byte ever went to one over HTTP. With no placement of its
+   * own it gets the default (`all`) — it holds every area.
+   */
+  private knownHolderCandidates(): string[] {
+    const ids = new Set(getNestKnownDeviceIds());
+    for (const ep of this.getEndpoints()) if (ep.deviceId) ids.add(ep.deviceId);
+    return [...ids];
+  }
+
+  /**
+   * 2949f (M7): Bind the device id of every Nest address that has none yet.
+   * Until now only opening its settings card did that — a Nest adopted in the
+   * account recovery (onboarding) or never opened stayed unbound and was never
+   * a target. `fetchNestSettings` binds on the way.
+   */
+  private bindingNow = new Set<string>();
+  private bindUnboundEndpoints(): void {
+    for (const ep of this.getEndpoints()) {
+      if (ep.deviceId || this.bindingNow.has(ep.url)) continue;
+      this.bindingNow.add(ep.url);
+      void this.fetchNestSettings(ep.url).finally(() => this.bindingNow.delete(ep.url));
+    }
+  }
+
   private nestTargetsFor(targets: string[]): string[] {
     const targetSet = new Set(targets);
     return this.getEndpoints().filter((ep) => ep.deviceId && targetSet.has(ep.deviceId)).map((ep) => ep.url);
@@ -623,6 +652,7 @@ class NestByteTransport {
   /** Die Warteschlange bald abarbeiten (mehrfache Anstöße fallen zusammen). */
   kickQueue(): void {
     if (this.stopped) return;
+    this.bindUnboundEndpoints();
     if (this.draining) { this.drainAgain = true; return; }
     this.draining = this.drainQueue().finally(() => {
       this.draining = null;
@@ -663,7 +693,7 @@ class NestByteTransport {
     const blob = given ?? (await getNestByteObject(hash))?.blob ?? null;
     if (!blob) { updateNestQueueItem(hash, () => false); return 0; }
     // Nur Ziele, die laut Verteilung (noch) Halter sind und eingetragen bleiben.
-    const plan = routingPlan(getNestPlacements(), item.area, this.ownDeviceId ?? "", getNestKnownDeviceIds());
+    const plan = routingPlan(getNestPlacements(), item.area, this.ownDeviceId ?? "", this.knownHolderCandidates());
     const due = new Set(this.queueTargetsFor(plan.targets));
     let confirmed = 0;
     for (const url of Object.keys(item.targets)) {
@@ -684,7 +714,10 @@ class NestByteTransport {
         continue;
       }
       const outcome = await this.uploadToNestDevice(url, item, blob, mat);
-      if (outcome.kind === "ok") confirmed++;
+      // 2949f (M2): the upload is done on `ok` — but as a HOLDER (and with it as
+      // permission to drop the original here) the Nest counts only with its
+      // proof. A Nest from before 2949f keeps the original on this device.
+      if (outcome.kind === "ok" && (await nestProvesHeld(url, mat, item.hash))) confirmed++;
       if (outcome.kind === "full" || outcome.kind === "interrupted") skip.add(url);
     }
     if (confirmed > 0) this.recordConfirmed(item.area, confirmed);

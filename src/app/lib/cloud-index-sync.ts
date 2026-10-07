@@ -231,6 +231,9 @@ const STORE: Record<CloudIndexKind, StoreMeta> = {
 
 export const CLOUD_INDEX_KINDS = Object.keys(STORE) as CloudIndexKind[];
 
+/** Every pot key of the cloud index — the storage-full notice of the cloud screen watches them (2949t). */
+export const CLOUD_INDEX_STORAGE_KEYS: readonly LocalKey[] = CLOUD_INDEX_KINDS.map((k) => STORE[k].key);
+
 // ── Helfer ───────────────────────────────────────────────────────────────────
 
 function nowIso(): string { return new Date().toISOString(); }

@@ -99,8 +99,15 @@ import { encryptBackupBlob, decryptBackupBlob, isCloudBackupKeyAvailable, isLega
 import { shouldDeferAutoUpload } from '@/app/lib/auto-upload-policy';
 import { loadIdentity, loadAlId, getSigningKey } from '@/app/auth/identity';
 import type { SigningKey } from '@/app/auth/crypto';
-import { readLocal, writeLocal, localKey, movedLocalKey, type LocalKey } from "@/app/lib/local-store";
-import { UPLOAD_STATE_KEY, BINARY_STATE_KEY, exclusiveCloudRun } from '@/app/lib/cloud-backup-state';
+import { readLocal, writeLocal, movedLocalKey, type LocalKey } from "@/app/lib/local-store";
+import {
+  UPLOAD_STATE_KEY,
+  BINARY_STATE_KEY,
+  LOAD_STATE_KEY,
+  ENABLED_KEY,
+  STAND_STATE_KEY,
+  exclusiveCloudRun,
+} from '@/app/lib/cloud-backup-state';
 import { ownBinaryItemsSealedWithCurrentSecret, cloudBackupStateGeneration } from '@/app/auth/account-secret';
 
 // ── Kategorie → lokale Speicher-Schlüssel ─────────────────────────────────────
@@ -361,20 +368,14 @@ const ACCOUNT_FOLDER = 'Backups';
 // 2912w: UPLOAD_STATE_KEY and BINARY_STATE_KEY live in `cloud-backup-state.ts`,
 // next to the run lock account-secret.ts reaches without a cycle.
 export { UPLOAD_STATE_KEY };
-const LOAD_STATE_KEY = localKey("aregoland_cloud_backup_load_state", {
-  stays: "transport",
-  why: "Buchhaltung, welche Pakete DIESES Gerät schon zurückgeholt hat.",
-});
-const ENABLED_KEY = localKey("aregoland_cloud_backup_enabled", {
-  stays: "device",
-  why: "Jedes Gerät lädt seine eigenen Pakete hoch; ob es das von selbst tut, entscheidet dieses Gerät.",
-});
+// 2949t: LOAD_STATE_KEY, ENABLED_KEY and STAND_STATE_KEY live there too — the
+// storage-full notice of the backup pages watches them without the engine.
 // BINARY_STATE_KEY (cloud-backup-state.ts): was dieses Gerät je an EINZELNEN
 // großen Elementen hochgeladen hat. Getrennt vom Paket-Zustand, damit das
 // P2P-Manifest (`getLocalBackupManifest`) weiterhin nur die Kategorie-Pakete
 // meldet und nicht mit Zehntausenden Foto-Einträgen antwortet.
-/**
- * 1629j — Der höchste Stand, der aus einem Paket-Pfad je hier angekommen ist:
+/*
+ * STAND_STATE_KEY (cloud-backup-state.ts), 1629j — Der höchste Stand, der aus einem Paket-Pfad je hier angekommen ist:
  * `{ [pfad]: writtenAt }`. Getrennt von {@link LOAD_STATE_KEY}: der trägt den
  * ANBIETER-Zeitstempel und beantwortet „schon geholt?", dieser hier trägt den
  * Zeitstempel AUS dem Paket und beantwortet „schon dagewesen?".
@@ -383,10 +384,6 @@ const ENABLED_KEY = localKey("aregoland_cloud_backup_enabled", {
  * nicht mehr zurückspielbar — sonst hätte ein untergeschobenes Paket erst den
  * Merker und danach den Rückfall setzen können.
  */
-const STAND_STATE_KEY = localKey("aregoland_cloud_backup_stand_state", {
-  stays: "transport",
-  why: "Buchhaltung, welchen Stand DIESES Gerät je Paket zuletzt gesehen hat.",
-});
 
 /**
  * 1629j — Der Beipackzettel IM Paket: von welchem Gerät, für welche Kategorie und

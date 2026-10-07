@@ -51,6 +51,18 @@ const PULLED_KEY = localKey("aregoland_nest_sync_pulled", {
   why: "Zeiger je Nest-Endpunkt: bis wohin schon geholt wurde.",
 });
 
+/**
+ * 2949f (M6): per marker key, the store the markers were written against (the
+ * Nest names it in every pull answer). A different name = a different store at
+ * that Nest — both markers start over.
+ */
+const STORE_IDS_KEY = localKey("aregoland_nest_sync_store_ids", {
+  stays: "transport",
+  why: "Welchen Abgleich-Speicher eines Nests die Zeiger dieses Geräts meinen — ein neu aufgesetztes Nest fängt von vorn an.",
+});
+/** 2949f: so many follow-up pages in one pull at most (the heal tick goes on). */
+const PULL_PAGES_PER_RUN = 20;
+
 /** Sammel-Fenster nach einer lokalen Änderung, bevor gepusht wird. */
 const PUSH_DEBOUNCE_MS = 2_000;
 /** Gemächlicher Heiltakt (Push-Nachholer + Pull) — das Nest ist immer da. */
@@ -65,12 +77,25 @@ function loadMarker(key: string): Record<string, number> {
   }
 }
 
+/**
+ * 2949f (M6): the markers belong to ONE Nest, not to an address. A Nest set up
+ * anew at the same address has a new identity (and an empty store); under the
+ * address alone this device would go on claiming a history that Nest never got.
+ * Without a bound device id (settings card never opened) the address stays the
+ * key — the counter check in `pullFrom` still catches the plain reset.
+ */
+function markerKey(ep: NestDeviceEndpoint): string {
+  return ep.deviceId ? `${ep.url}#${ep.deviceId}` : ep.url;
+}
+
 function saveMarker(key: LocalKey, map: Record<string, number>): void {
   writeLocal(key, JSON.stringify(map));
 }
 
 class NestSyncBridge {
   private material: NestByteMaterial | null = null;
+  /** The secret {@link material} comes from — a rotation re-derives (2949f). */
+  private materialSecret: string | null = null;
   private stopped = true;
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private healTimer: ReturnType<typeof setInterval> | null = null;
@@ -81,13 +106,28 @@ class NestSyncBridge {
     void this.syncNow();
   };
 
+  private starting: Promise<void> | null = null;
+
+  /**
+   * 2949f: started twice at app start (`BackgroundPiece.tsx`, after the device
+   * sync and in the init chain). Both calls passed `stopped` before the await
+   * below and each subscribed and armed its own heal timer — one for good.
+   * The second call now waits for the first, like the byte transport.
+   */
   async start(): Promise<void> {
+    if (!this.stopped) return;
+    if (!this.starting) this.starting = this.doStart().finally(() => { this.starting = null; });
+    return this.starting;
+  }
+
+  private async doStart(): Promise<void> {
     if (!this.stopped) return;
     if (!isTauri()) return; // Browser: Misch-/LAN-Adressen geblockt — schlafend wie der Byte-Transport
     const eudi = getEudiHash();
     const secret = getAccountSecret();
     if (!eudi || !secret || !loadIdentity()) return; // ohne Konto-Verbund kein Nest
     this.material = await deriveNestByteMaterial(eudi, secret);
+    this.materialSecret = secret;
     this.stopped = false;
 
     // Jede lokale Änderung (sync_change auf dem Verteiler) → gebündelt pushen.
@@ -123,11 +163,26 @@ class NestSyncBridge {
     }, PUSH_DEBOUNCE_MS);
   }
 
+  /**
+   * 2949f: Re-derive when the account secret changed since start. The bridge
+   * derived once and kept the old token after a rotation — every push and pull
+   * then got 401 until the next app start, even after the Nest took the new
+   * secret (`nest-secret-handover.ts`).
+   */
+  private async refreshMaterial(): Promise<void> {
+    const secret = getAccountSecret();
+    const eudi = getEudiHash();
+    if (!secret || !eudi || secret === this.materialSecret) return;
+    this.material = await deriveNestByteMaterial(eudi, secret);
+    this.materialSecret = secret;
+  }
+
   /** Push + Pull gegen alle konfigurierten Nest-Endpunkte (überlappungsfrei). */
   private async syncNow(): Promise<void> {
     if (this.stopped || this.busy) return;
     this.busy = true;
     try {
+      await this.refreshMaterial();
       await this.pushAll();
       await this.pullAll();
     } finally {
@@ -143,6 +198,7 @@ class NestSyncBridge {
 
   private async pushAll(): Promise<void> {
     if (this.stopped || !this.material) return;
+    await this.refreshMaterial();
     for (const ep of this.endpoints()) {
       await this.pushTo(ep).catch(() => { /* nächster Flush/Heiltakt versucht erneut */ });
     }
@@ -151,10 +207,10 @@ class NestSyncBridge {
   private async pushTo(ep: NestDeviceEndpoint): Promise<void> {
     if (!this.material) return;
     const pushed = loadMarker(PUSHED_KEY);
-    const since = Number.isFinite(pushed[ep.url]) ? pushed[ep.url] : null;
+    const since = Number.isFinite(pushed[markerKey(ep)]) ? pushed[markerKey(ep)] : null;
     const { maxSeq, changes } = exportChangesSince(since);
     if (!changes.length) {
-      if (since !== maxSeq) { pushed[ep.url] = maxSeq; saveMarker(PUSHED_KEY, pushed); }
+      if (since !== maxSeq) { pushed[markerKey(ep)] = maxSeq; saveMarker(PUSHED_KEY, pushed); }
       return;
     }
     const authToken = this.material.authToken;
@@ -169,7 +225,7 @@ class NestSyncBridge {
       logDiag("sync", "nest push failed", `status=${res.status}`);
       return;
     }
-    pushed[ep.url] = maxSeq;
+    pushed[markerKey(ep)] = maxSeq;
     saveMarker(PUSHED_KEY, pushed);
     logDiag("sync", "nest push ok", `changes=${changes.length}`);
   }
@@ -184,9 +240,18 @@ class NestSyncBridge {
   }
 
   private async pullFrom(ep: NestDeviceEndpoint): Promise<void> {
-    if (!this.material) return;
+    // 2949f: paged — a Nest since 2949f answers at most a page and says `more`.
+    for (let page = 0; page < PULL_PAGES_PER_RUN; page++) {
+      if (!(await this.pullPage(ep))) return;
+    }
+  }
+
+  /** One pull answer. `true` = the Nest has a next page right away. */
+  private async pullPage(ep: NestDeviceEndpoint): Promise<boolean> {
+    if (!this.material) return false;
+    const key = markerKey(ep);
     const pulled = loadMarker(PULLED_KEY);
-    const since = Number.isFinite(pulled[ep.url]) ? pulled[ep.url] : 0;
+    const since = Number.isFinite(pulled[key]) ? pulled[key] : 0;
     const res = await nestFetch(
       ep.url.replace(/\/+$/, "") + "/nest/sync/pull?since=" + encodeURIComponent(String(since)),
       {},
@@ -194,22 +259,48 @@ class NestSyncBridge {
     );
     if (!res.ok) {
       logDiag("sync", "nest pull failed", `status=${res.status}`);
-      return;
+      return false;
     }
     const bytes = new Uint8Array(await res.arrayBuffer());
     const plain = await this.decryptBytes(bytes);
-    if (plain === null) return;
-    let payload: { maxSeq?: number; full?: boolean; changes?: NestChangeEntry[] };
-    try { payload = JSON.parse(plain); } catch { return; }
+    if (plain === null) return false;
+    let payload: { maxSeq?: number; full?: boolean; more?: boolean; storeId?: unknown; changes?: NestChangeEntry[] };
+    try { payload = JSON.parse(plain); } catch { return false; }
+
+    // 2949f (M6): Another store than the markers were written against — the
+    // Nest was set up anew. Its sequence is time-based, so its answer to the
+    // old marker looks like a harmless delta; in truth it never got this
+    // device's history. Both markers start over: the next push sends the full
+    // state, the next pull asks from the beginning.
+    if (typeof payload.storeId === "string" && payload.storeId) {
+      const stores = loadMarker(STORE_IDS_KEY) as unknown as Record<string, string>;
+      if (stores[key] !== payload.storeId) {
+        const known = key in stores;
+        stores[key] = payload.storeId;
+        writeLocal(STORE_IDS_KEY, JSON.stringify(stores));
+        if (known) {
+          const pushed = loadMarker(PUSHED_KEY);
+          delete pushed[key];
+          saveMarker(PUSHED_KEY, pushed);
+          delete pulled[key];
+          saveMarker(PULLED_KEY, pulled);
+          logDiag("sync", "nest store changed", "markers reset");
+          this.scheduleFlush();
+          return since !== 0; // ask again from the beginning
+        }
+      }
+    }
+
     const changes = Array.isArray(payload.changes) ? payload.changes : [];
     if (changes.length) {
       getDeviceSync().injectEvent(this.toStateEvent(changes, !!payload.full, payload.maxSeq ?? 0), "nest");
       logDiag("sync", "nest pull ok", `changes=${changes.length}${payload.full ? " (voll)" : ""}`);
     }
     if (typeof payload.maxSeq === "number" && payload.maxSeq !== since) {
-      pulled[ep.url] = payload.maxSeq;
+      pulled[key] = payload.maxSeq;
       saveMarker(PULLED_KEY, pulled);
     }
+    return payload.more === true && typeof payload.maxSeq === "number" && payload.maxSeq > since;
   }
 
   /** Explizite Nest-Einträge → Zustands-Ereignis für die Engine-Pipeline. */

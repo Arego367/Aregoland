@@ -45,7 +45,7 @@ import { registerSyncedValue, syncValueChanged, defineValuePot } from "@/app/lib
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { getAccountSecretRotatedAt } from "@/app/auth/account-secret";
 
-const ACCESS_KEY = localKey("aregoland_backup_cloud_access", { travels: "pot", pot: "cloud_access" });
+export const BACKUP_CLOUD_ACCESS_KEY = localKey("aregoland_backup_cloud_access", { travels: "pot", pot: "cloud_access" });
 /** LWW-Stempel (echter Änderungs-Zeitpunkt) — verwaltet die Engine über `atKey`. */
 const SYNC_AT_KEY = localKey("aregoland_backup_cloud_access_at", {
   stays: "transport",
@@ -73,7 +73,7 @@ export interface BackupCloudAccessSync {
 /** Liest den lokal hinterlegten Cloud-Zugang (vom Byte-Transfer 486n gelesen). */
 export function getBackupCloudAccess(): BackupCloudAccessSync | null {
   try {
-    const raw = readLocal(ACCESS_KEY);
+    const raw = readLocal(BACKUP_CLOUD_ACCESS_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<BackupCloudAccessSync>;
     if (!parsed || typeof parsed.provider !== "string" || typeof parsed.config !== "object" || !parsed.config) {
@@ -94,9 +94,9 @@ function applyAccess(value: unknown): void {
   if (value) {
     // 1445: nicht abgelegt = nicht übernommen (der Verteiler prüft das zusätzlich
     // über den Ablehnungs-Zähler und trägt den Wert dann nicht in die Historie).
-    if (!writeLocal(ACCESS_KEY, JSON.stringify(value))) return;
+    if (!writeLocal(BACKUP_CLOUD_ACCESS_KEY, JSON.stringify(value))) return;
   } else {
-    try { localStorage.removeItem(ACCESS_KEY); } catch { return; }
+    try { localStorage.removeItem(BACKUP_CLOUD_ACCESS_KEY); } catch { return; }
   }
   window.dispatchEvent(new Event("aregoland-backup-cloud-access-updated"));
 }
@@ -111,7 +111,7 @@ function applyAccess(value: unknown): void {
 export function setBackupCloudAccess(access: BackupCloudAccessSync): void {
   // 1445: Liegt der Zugang lokal nicht, wird er auch nicht verteilt — sonst
   // hätten die anderen Geräte einen Zugang, den dieses Gerät selbst nicht hat.
-  if (!writeLocal(ACCESS_KEY, JSON.stringify(access))) return;
+  if (!writeLocal(BACKUP_CLOUD_ACCESS_KEY, JSON.stringify(access))) return;
   window.dispatchEvent(new Event("aregoland-backup-cloud-access-updated"));
   syncValueChanged(POT_CLOUD_ACCESS);
 }
@@ -122,7 +122,7 @@ export function setBackupCloudAccess(access: BackupCloudAccessSync): void {
  */
 export function clearBackupCloudAccess(): void {
   try {
-    localStorage.removeItem(ACCESS_KEY);
+    localStorage.removeItem(BACKUP_CLOUD_ACCESS_KEY);
   } catch {
     /* ignore */
   }

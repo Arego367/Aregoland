@@ -264,6 +264,17 @@ function openTtyInput(log) {
   }
 }
 
+/**
+ * 2949f (M1): The name of the pairing device comes from the anchor — text from
+ * outside, printed into the owner's terminal. Control characters out (an
+ * escape sequence could rewrite what the terminal shows, e.g. a fake Code A
+ * prompt), length capped.
+ */
+export function terminalSafeName(name) {
+  // eslint-disable-next-line no-control-regex
+  return String(name ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, '?').slice(0, 80);
+}
+
 /** Vergleich der beiden Codes: unabhängig von Groß-/Kleinschreibung und Leerzeichen. */
 const normCode = (s) => String(s ?? '').trim().toUpperCase().replace(/\s+/g, '');
 
@@ -291,7 +302,7 @@ async function confirmCodeAFromFile({ expected, path, scannerName, log, timeoutM
   log('');
   log('═══════════════════════════════════════════════════════════════════════');
   log('  Nest-Knoten koppeln — Schritt 2 von 2 (ohne Terminal)');
-  if (scannerName) log(`  Anfrage von: ${scannerName}`);
+  if (scannerName) log(`  Anfrage von: ${terminalSafeName(scannerName)}`);
   log('  Die App zeigt jetzt einen Bestätigungs-Code (Code A).');
   log(`  Schreib ihn in diese Datei:  echo <Code A> > ${path}`);
   log('═══════════════════════════════════════════════════════════════════════');
@@ -348,7 +359,7 @@ async function confirmCodeA({
   log('');
   log('═══════════════════════════════════════════════════════════════════════');
   log('  Nest-Knoten koppeln — Schritt 2 von 2');
-  if (scannerName) log(`  Anfrage von: ${scannerName}`);
+  if (scannerName) log(`  Anfrage von: ${terminalSafeName(scannerName)}`);
   log('  Die App zeigt jetzt einen Bestätigungs-Code (Code A).');
   log('  Tippe genau DIESEN in der App angezeigten Code hier unten ein.');
   log('═══════════════════════════════════════════════════════════════════════');
