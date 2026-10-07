@@ -4,10 +4,11 @@
  * Neu: zwei Werte — `block` verwirft eingehende Pakete von Sendern ausserhalb
  * von `aregoland_contacts` im P2P-Receiver clientseitig sofort; `allow` lässt
  * sie durch und die Sender erscheinen mit „Unbekannt"-Markierung in der
- * Menschen-Liste. Default ist `allow` (offene Kommunikations-Vision).
+ * Menschen-Liste. Default ist `block` ab 12, auch für Erwachsene (2943bv);
+ * unter 12 `allow`, weil die Nachricht eines Fremden dort an den Verwalter geht.
  *
- * Auf Kind-Konten greift der 4.9-Hardlock — Setting wird nicht angezeigt und
- * spielt keine Rolle, weil Anfragen via Verwalter-Inbox laufen.
+ * Unter 12 wird das Setting nicht angezeigt (4.9-Hardlock, Anfragen laufen via
+ * Verwalter-Inbox); ab 12 entscheidet das Kind selbst.
  */
 
 import { clockStamp } from "@/app/lib/clock-format";
@@ -15,7 +16,7 @@ import { loadContacts, isBlocked } from "@/app/auth/contacts";
 import { savePersistedChat, loadPersistedChats } from "@/app/lib/chats";
 import { canSelfUnlockReachability } from "@/app/lib/child-lock";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
-import { loadContactRequestPolicy } from "@/app/lib/contact-request-policy";
+import { defaultStrangerPolicy, loadContactRequestPolicy } from "@/app/lib/contact-request-policy";
 import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
 
 /**
@@ -42,13 +43,9 @@ const LEGACY_PENDING_REQUESTS_KEY = "aregoland_pending_requests";
 
 export type UnknownPolicy = "block" | "allow";
 
+/** 2943bv: never set → off from 12, as for requests ({@link defaultStrangerPolicy}). */
 export function loadUnknownPolicy(): UnknownPolicy {
-  try {
-    const v = localStorage.getItem(UNKNOWN_POLICY_KEY);
-    return v === "block" ? "block" : "allow";
-  } catch {
-    return "allow";
-  }
+  return readUnknownPolicySetting() ?? defaultStrangerPolicy();
 }
 
 export function setUnknownPolicy(p: UnknownPolicy): void {
@@ -120,7 +117,7 @@ export function isUnknownSender(deviceId: string): boolean { // test seam (2943l
  *  1650 — WAS DIE ENGE HIER ZUSÄTZLICH KOSTET, ausdrücklich benannt (**P14**):
  *  Diese Zeile fragt dieselbe Wurzel wie das Anruf-Gate, also wirkt die
  *  Verengung aus {@link isUnknownSender} auch hier. Bei Policy `block` (NICHT
- *  die Vorgabe — die ist `allow`) fällt damit auch das Paket eines EHRLICHEN
+ *  die Vorgabe unter 12) fällt damit auch das Paket eines EHRLICHEN
  *  Zusatz-Geräts weg, dessen Liste noch keinen Beweis trägt. Das ist der Preis
  *  dafür, dass die Wurzel EINMAL repariert ist statt an einer Tür eng und an der
  *  anderen weit zu sein: sonst öffnete dieselbe fremde Behauptung weiter den

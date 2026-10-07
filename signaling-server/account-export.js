@@ -123,6 +123,8 @@ export const EXPORT_TABELLEN = {
     spalten: ['device_id', 'fsk_stufe', 'nickname_self_edit', 'letzter_heartbeat',
       'calls_enabled', 'max_call_participants', 'backup_s3_key', 'backup_updated_at',
       'accept_unknown_requests',
+      // 2943bv: whether the request switch was set by the person himself (1 = yes).
+      'accept_unknown_chosen',
       // 2912v: whether the age stage was set by the person himself (1 = yes).
       'fsk_self_chosen'],
     weggelassen: {

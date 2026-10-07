@@ -215,6 +215,16 @@ export async function runContactRouteCases({ base, port, route, check, assertEq,
         body: JSON.stringify(await signFskSelfSet(child, 12)),
       });
       assertEq(up.status, 200, 'setup: the child chooses 12 itself (2990)');
+      // 2943bv (Aras): from 12 strangers are off until the person switches
+      // „Anfragen erlauben" on — the child at 12 does so itself here.
+      const ts = Date.now();
+      const sig = await webcrypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, child.priv,
+        new TextEncoder().encode(`contact-request-policy|${child.id}|1|${ts}`));
+      const on = await fetch(`${base}/contact-request-policy`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceId: child.id, accept: true, signature: Buffer.from(sig).toString('base64'), timestamp: ts, publicKeyJwk: child.jwk }),
+      });
+      assertEq(on.status, 200, 'setup: the child at 12 switches „Anfragen erlauben" on (2943bv)');
       const fromStranger12 = await makeIdentity();
       const r12 = await send(fromStranger12, child);
       assertEq(r12.status, 202, 'status for the stranger at 12');

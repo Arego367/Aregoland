@@ -2,8 +2,8 @@
  *
  * Pro Nutzer eine Einstellung, ob eingehende Kontakt-Anfragen (343a) von Leuten
  * ohne vorherigen QR-/Kurzcode-Scan angenommen werden:
- *   - `allow` (Default, offene Kommunikations-Vision) → Anfragen kommen durch.
- *   - `block`  → /contact-request weist die Anfrage server-seitig mit 403
+ *   - `allow` → Anfragen kommen durch.
+ *   - `block` (Default ab 12, 2943bv) → /contact-request weist die Anfrage server-seitig mit 403
  *     `requests_disabled` ab. Der Absender erfährt davon NICHTS mehr: seit der
  *     Stealth-Linie (454cz) wird der 403 im UI nicht ausgewertet, der Absender
  *     sieht nur die neutrale Eigen-Aktions-Bestätigung „Kontaktanfrage gesendet"
@@ -23,6 +23,7 @@ import { proofHeaders } from "@/app/lib/proof-headers";
 import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
+import { isChildSelfDetermined } from "@/app/lib/child-lock";
 
 /**
  * **Der Schalter reist zwischen den eigenen Geräten (1685).** Der Server hält ihn
@@ -62,12 +63,39 @@ export function readContactRequestPolicySetting(): ContactRequestPolicy | null {
   return raw === "block" ? "block" : raw === "allow" ? "allow" : null;
 }
 
+/**
+ * 2943bv (Aras): strangers are off unless the person switched them on — for
+ * everybody from level 12, adults included; calls already were. Below 12 the
+ * switches are not the child's: a stranger's request and message go to the
+ * guardian, and that way starts at this device and at the server's intake —
+ * an „off" here would drop them before the guardian sees them (2943cg, 2952ko).
+ * The server applies the same rule to its row (`acceptsUnknownRequests`).
+ */
+export function defaultStrangerPolicy(): ContactRequestPolicy {
+  return isChildSelfDetermined() ? "block" : "allow";
+}
+
+const STRANGER_DEFAULT_MIGRATED_KEY = localKey("aregoland_contact_request_default_off_v1", {
+  stays: "marker",
+  why: "Einmal-Merker: der alte, vom Server gespiegelte Vorgabe-Wert „allow“ ist auf diesem Gerät abgeräumt (2943bv).",
+});
+
+/**
+ * 2943bv, once per device: before, „allow" was the server's default, and
+ * {@link fetchContactRequestPolicy} mirrored it into this travelling key —
+ * a stored „allow" is that mirror, not a choice (one could only choose „off"
+ * then). Left standing it would reach a sibling through the pot, be pushed to
+ * that device's server row and count there as the owner's choice. A pending
+ * push is a real choice on its way and stays.
+ */
+export function dropMirroredRequestDefaultOnce(): void {
+  if (readLocal(STRANGER_DEFAULT_MIGRATED_KEY)) return;
+  if (readContactRequestPolicySetting() === "allow" && !readLocal(PUSH_PENDING_KEY)) dropLocal(KEY);
+  writeLocal(STRANGER_DEFAULT_MIGRATED_KEY, "1");
+}
+
 export function loadContactRequestPolicy(): ContactRequestPolicy {
-  try {
-    return localStorage.getItem(KEY) === "block" ? "block" : "allow";
-  } catch {
-    return "allow";
-  }
+  return readContactRequestPolicySetting() ?? defaultStrangerPolicy();
 }
 
 function setLocal(p: ContactRequestPolicy): void {

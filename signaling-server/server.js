@@ -2207,6 +2207,13 @@ async function initDb() {
   // clientseitigen „Nachrichten von Unbekannten"-Setting (4.12), aber server-
   // seitig, weil die Durchsetzung beim Senden passieren muss (Ziel evtl. offline).
   try { db.run(`ALTER TABLE user_auth ADD COLUMN accept_unknown_requests INTEGER NOT NULL DEFAULT 1`); } catch {}
+  // 2943bv (Aras): requests from strangers are off unless the person switched
+  // them on. 1 = this row's `accept_unknown_requests` was set by its owner
+  // (POST /contact-request-policy); 0 = never set, the default of
+  // `acceptsUnknownRequests` applies. Every existing row starts at 0: the old
+  // default was „on", so an owner could only have chosen „off" — which is the
+  // new default anyway (from 12; below 12 the guardian path needs „on").
+  try { db.run(`ALTER TABLE user_auth ADD COLUMN accept_unknown_chosen INTEGER NOT NULL DEFAULT 0`); } catch {}
 
   // 1375c: Der eigene Anker des Replay-Riegels (`isChildLinkRequestSpent`).
   // Millisekunden seit Epoche des letzten Lösens an dieser Konto-Zeile; eine
@@ -13498,6 +13505,25 @@ function fskDenial(deviceId, feature) {
   return { error: 'fsk_zu_niedrig', feature, required: needed };
 }
 
+/**
+ * 2943bv — Does this device take contact requests from non-contacts? What its
+ * owner set (`accept_unknown_chosen`), else the default: off from the level
+ * where an account decides its own contacts (`contact:accept-unknown`, 12),
+ * on below it — there a stranger's request goes to the guardian, and refusing
+ * it here would cut that way off (2943cg). The client has the same rule
+ * (`defaultStrangerPolicy`).
+ */
+function acceptsUnknownRequests(deviceId) {
+  if (!db || !deviceId) return false;
+  const rows = db.exec(
+    `SELECT accept_unknown_requests, accept_unknown_chosen FROM user_auth WHERE device_id = ?`,
+    [deviceId],
+  );
+  const row = rows.length && rows[0].values.length ? rows[0].values[0] : null;
+  if (row && row[1] === 1) return row[0] === 1;
+  return getAccountFsk(deviceId) < FSK_REQUIRED['contact:accept-unknown'];
+}
+
 /** 1057c — Alters-Riegel für HTTP-Endpunkte. True = abgewiesen, Aufrufer bricht ab. */
 function denyIfFskTooLow(res, deviceId, feature) {
   const denial = fskDenial(deviceId, feature);
@@ -16130,9 +16156,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // to pass the same two gates as `/contact-request` (block, switch), or
       // this endpoint would be the way around them. The flag says only that;
       // the sender learns nothing of it (S10).
-      const policyRowsSym = db.exec(`SELECT accept_unknown_requests FROM user_auth WHERE device_id = ?`, [targetId]);
-      const requestsOff = !!(policyRowsSym.length && policyRowsSym[0].values.length && policyRowsSym[0].values[0][0] === 0);
-      const requestAllowed = !requestsOff && !isContactBanned(targetId, senderId);
+      const requestAllowed = acceptsUnknownRequests(targetId) && !isContactBanned(targetId, senderId);
       // 2943 (Aras 2943s/2943af): a target below 12 with a guardian gets such a
       // request only via its guardians (see `isContactFrameGuarded`).
       const symGuarded = requestAllowed && isContactFrameGuarded(targetId, senderId);
@@ -16255,11 +16279,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // 343c: Schutzschalter „Kontakt-Anfragen von Unbekannten". Steht er beim
       // Ziel auf aus (accept_unknown_requests = 0), wird NICHT zugestellt — der
       // Absender bekommt es offen angezeigt (403 requests_disabled), statt im
-      // Dunkeln zu tappen. Fehlt ein user_auth-Eintrag, gilt der Default
-      // „annehmen". Kind-Konten bleiben unberührt (Default 1): ihre Anfragen
-      // laufen über die Verwalter-Bridge (4.9 / 4.31), siehe `guarded` unten.
-      const policyRows = db.exec(`SELECT accept_unknown_requests FROM user_auth WHERE device_id = ?`, [targetId]);
-      if (policyRows.length && policyRows[0].values.length && policyRows[0].values[0][0] === 0) {
+      // Dunkeln zu tappen. 2943bv: nie gesetzt = aus ab 12, an darunter (dort
+      // laufen die Anfragen über die Verwalter-Bridge, 4.9 / 4.31, siehe
+      // `guarded` unten) — `acceptsUnknownRequests`.
+      if (!acceptsUnknownRequests(targetId)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'requests_disabled' }));
         return;
@@ -16336,8 +16359,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      const rows = db.exec(`SELECT accept_unknown_requests FROM user_auth WHERE device_id = ?`, [id]);
-      const accept = !(rows.length && rows[0].values.length && rows[0].values[0][0] === 0);
+      const accept = acceptsUnknownRequests(id);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ accept }));
     } catch {
@@ -16396,9 +16418,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Upsert: ein Erwachsener ohne user_auth-Eintrag (noch nie per WS
       // authentifiziert) bekommt hier seinen Eintrag, damit das Flag haftet.
       db.run(`
-        INSERT INTO user_auth (device_id, accept_unknown_requests, letzter_heartbeat)
-        VALUES (?, ?, ?)
-        ON CONFLICT(device_id) DO UPDATE SET accept_unknown_requests = excluded.accept_unknown_requests
+        INSERT INTO user_auth (device_id, accept_unknown_requests, accept_unknown_chosen, letzter_heartbeat)
+        VALUES (?, ?, 1, ?)
+        ON CONFLICT(device_id) DO UPDATE SET accept_unknown_requests = excluded.accept_unknown_requests,
+          accept_unknown_chosen = 1
       `, [id, accept, now]);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, accept: accept === 1 }));
@@ -16519,8 +16542,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // The sender's outbox repeats; a real contact gets through once the pair
       // room stands.
       const shareBlocked = isContactBanned(targetId, senderId);
-      const sharePolicy = shareBlocked ? [] : db.exec(`SELECT accept_unknown_requests FROM user_auth WHERE device_id = ?`, [targetId]);
-      const strangersOff = sharePolicy.length > 0 && sharePolicy[0].values.length > 0 && sharePolicy[0].values[0][0] === 0;
+      // 2943bv: the switch's default included (`acceptsUnknownRequests`).
+      const strangersOff = !shareBlocked && !acceptsUnknownRequests(targetId);
       if (shareBlocked || (strangersOff && !anwesenheitsGrundPruefer(senderId, [targetId])(targetId))) {
         res.writeHead(202, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ delivered: null, buffered: false }));

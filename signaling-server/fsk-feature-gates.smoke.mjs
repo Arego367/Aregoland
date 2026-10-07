@@ -517,8 +517,15 @@ async function run() {
       return { status: r.status, json: await r.json().catch(() => null) };
     }
 
-    await check('Anfragen: ohne Eintrag steht der Schalter auf AN (Vorgabe)', async () => {
+    // 2943bv (Aras): from 12 strangers are off until the person switches on;
+    // below 12 the default stays on (the guardian way starts at the intake).
+    await check('Anfragen: ohne eigene Wahl steht der Schalter ab 12 auf AUS (Vorgabe, 2943bv)', async () => {
       const { status, json } = await getPolicy(teen);
+      assertEq(status, 200, 'status');
+      assertEq(json?.accept, false, 'accept');
+    });
+    await check('Anfragen: ohne eigene Wahl unter 12 AN (Verwalter-Weg, 2943bv)', async () => {
+      const { status, json } = await getPolicy(kid);
       assertEq(status, 200, 'status');
       assertEq(json?.accept, true, 'accept');
     });

@@ -23,6 +23,7 @@ import {
 import {
   CONTACT_REQUEST_POLICY_CHANGED_EVENT,
   CONTACT_REQUEST_POLICY_SYNC_AT_KEY,
+  dropMirroredRequestDefaultOnce,
   internalApplyContactRequestPolicy,
   pushContactRequestPolicyToServer,
   readContactRequestPolicySetting,
@@ -77,6 +78,8 @@ export function initSettingsSync(): void {
   // ERSTEN Abgleich eines Geräts „der schützendere Stand gewinnt" — die
   // Begründung steht jeweils an der Empfangsseite (`internalApply…`).
 
+  // 2943bv: the old server default, mirrored here as if chosen, goes first.
+  dropMirroredRequestDefaultOnce();
   registerSyncedValue({
     // „Kontakt-Anfragen von Unbekannten" — durchgesetzt am Server, je Geräte-Kennung.
     pot: defineValuePot("setting_contact_request_policy"),

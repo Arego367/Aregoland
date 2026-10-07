@@ -65,8 +65,11 @@ const FREMD = 'cccc3333';
 const ERLAUBT = deriveRoomId(ME, FREUND);
 const FREMDRAUM = deriveRoomId(ME, FREMD);
 
-function welt({ fsk } = {}) {
+function welt({ fsk, requests } = {}) {
   store.clear();
+  // 2943bv: from 12 strangers are off until the person switches „Anfragen
+  // erlauben" on — an opened account is one that did.
+  if (requests) store.set('aregoland_contact_request_policy', requests);
   store.set('aregoland_identity', JSON.stringify({ deviceId: ME, publicKey: 'x' }));
   store.set('aregoland_contacts', JSON.stringify([
     { id: FREUND, name: 'Freund', categories: [], avatar: '', deviceId: FREUND },
@@ -97,7 +100,12 @@ function welt({ fsk } = {}) {
 // Raum-Satz prüft, macht diesen Nutzer ohne Grund und ohne Hinweis taub
 // (**P14** / **P16**), und zwar STILL: nichts wird rot, es klingelt bloß nicht mehr.
 {
+  // 2943bv: the same account WITHOUT switching on — strangers stay off by default.
   welt({ fsk: { level: 16, verified: true, method: 'eudi' } });
+  ok(JSON.parse(computeCallContactsPayload()).allowStrangers === false, 'default (2943bv): never switched on, strangers stay off');
+  ok(callRoomAllowed(FREMDRAUM) === false, 'default (2943bv): the stranger does not ring');
+
+  welt({ fsk: { level: 16, verified: true, method: 'eudi' }, requests: 'allow' });
   const p = JSON.parse(computeCallContactsPayload());
   ok(p.allowStrangers === true, 'Aufbau trägt: die Fremd-Erreichbarkeit ist offen');
   ok(callRoomAllowed(FREMDRAUM) === true, 'geöffnetes Konto: der Fremde klingelt weiter');
@@ -285,7 +293,7 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
   ok(fremd.still, 'driven: …all that is visible is the quiet notice (userVisibleOnly)');
   ok(!(await klingel('')).klingelt, 'driven: an empty room does not ring');
 
-  welt({ fsk: { level: 16, verified: true, method: 'eudi' } });
+  welt({ fsk: { level: 16, verified: true, method: 'eudi' }, requests: 'allow' });
   await saveCallContacts(JSON.parse(computeCallContactsPayload()));
   ok((await klingel(FREMDRAUM)).klingelt, 'driven: whoever opened up for strangers, the stranger rings there');
 
@@ -346,6 +354,8 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
   store.delete('aregoland_blocked');
   // Wer sich für Fremde geöffnet hat, bleibt erreichbar (**P16**).
   store.set('aregoland_fsk', JSON.stringify({ level: 16, verified: true, method: 'eudi' }));
+  ok(shouldDropIncomingFrom(FREMD) === true, 'default (2943bv): at 16 without switching on, the stranger stays out');
+  store.set('aregoland_contact_request_policy', 'allow');
   ok(shouldDropIncomingFrom(FREMD) === false, 'geöffnetes Konto: der Fremde kommt weiter durch');
 }
 {

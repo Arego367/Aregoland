@@ -8,7 +8,9 @@
 // weil die Durchsetzung beim Senden passieren muss (Ziel evtl. offline).
 //
 // Geprüft wird:
-//   1. Default ohne Eintrag      → GET accept=true (annehmen).
+//   1. Default ohne eigene Wahl  → ab 12 GET accept=false und /contact-request
+//      → 403 (2943bv, Aras: Fremde standardmäßig aus); unter 12 accept=true —
+//      dort geht die Anfrage an den Verwalter und darf hier nicht abprallen.
 //   2. POST unsigniert           → 401 signature_required.
 //   3. POST fremde Signatur      → 401 invalid_signature.
 //   4. POST accept=false (gültig)→ 200, GET spiegelt accept=false.
@@ -123,6 +125,7 @@ async function sendContactRequest(sender, targetId) {
 const victim = await generateIdentity();  // Ziel, das das Flag setzt
 const alice = await generateIdentity();    // der Anfragende
 const mallory = await generateIdentity();  // fremder Signierer
+const kid = await generateIdentity();      // Kind-Konto unter 12 (2943bv)
 
 async function run() {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
@@ -174,10 +177,28 @@ async function run() {
     victimSocket.close();
     await new Promise((r) => setTimeout(r, 250));
 
-    await check('Default ohne Eintrag → GET accept=true', async () => {
+    // 2943bv: the child at 6 logs in once too, so its level is on its row.
+    const kidSocket = await online(TEST_PORT, { id: kid.deviceId, jwk: kid.publicKeyJwk, priv: kid.privateKey }, { fsk: 6 });
+    kidSocket.close();
+    await new Promise((r) => setTimeout(r, 250));
+
+    await check('Default ohne eigene Wahl ab 12 → GET accept=false (2943bv)', async () => {
       const { status, data } = await getPolicy(victim);
       assertEq(status, 200, 'status');
-      assertEq(data.accept, true, 'accept default');
+      assertEq(data.accept, false, 'accept default');
+    });
+
+    await check('Default ab 12 → /contact-request 403 requests_disabled (2943bv)', async () => {
+      const { status, data } = await sendContactRequest(alice, victim.deviceId);
+      assertEq(status, 403, 'status');
+      assertEq(data.error, 'requests_disabled', 'error');
+    });
+
+    await check('Default unter 12 → GET accept=true, die Anfrage kommt an der Annahme vorbei zum Verwalter-Weg (2943bv)', async () => {
+      const { data } = await getPolicy(kid);
+      assertEq(data.accept, true, 'accept default below 12');
+      const req = await sendContactRequest(alice, kid.deviceId);
+      assertEq(req.status, 202, 'request status below 12');
     });
 
     await check('POST unsigniert → 401 signature_required', async () => {

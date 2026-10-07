@@ -556,6 +556,14 @@ async function run() {
       assertEq(mitOff.json?.delivered, null, 'mit Grund, aber das Ziel ist weg — sein Paar-Raum ist leer, also kein Grund mehr: null');
     });
     await check('H14 /contact-request: genanntes Haus → echte Antwort; ohne Nennung → null', async () => {
+      // 2943bv (Aras): Fremde sind standardmäßig aus — das Mitglied hat
+      // „Anfragen erlauben" selbst eingeschaltet, sonst käme keine Anfrage an.
+      const ts = Date.now();
+      const an = await post('/contact-request-policy', {
+        deviceId: mitglied.id, accept: true, timestamp: ts, publicKeyJwk: mitglied.jwk,
+        signature: await sign(mitglied.priv, `contact-request-policy|${mitglied.id}|1|${ts}`),
+      });
+      assertEq(an.status, 200, 'Aufbau: das Mitglied erlaubt Anfragen (2943bv)');
       const mit = await kontaktWeg('contact-request', hausFrager, mitglied.id, { space_id: HAUS });
       assertEq(mit.status, 202, 'Aufbau: angenommen');
       assertEq(mit.json?.delivered, true, 'Haus genannt, beide darin, online: true');

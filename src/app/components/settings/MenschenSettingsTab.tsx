@@ -502,8 +502,11 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
 
           {/* 430: „Nachrichten und Anrufe von Unbekannten" — aus „Datenschutz &
                 Sicherheit" (PrivacyTab) hierher gewandert. Blockieren/Erlauben,
-                Default Erlauben. Auf Kind-Konten ausgeblendet (4.9-Hardlock). */}
-          {!isChildAccount && (
+                Default Blockieren ab 12 (2943bv). Auf Kind-Konten unter 12
+                ausgeblendet (4.9-Hardlock: der Fremde geht an den Verwalter);
+                ab 12 entscheidet das Kind selbst — dieselbe Grenze wie beim
+                Schalter „Anfragen erlauben" darüber. */}
+          {(!isChildAccount || requestSwitchAvailable) && (
             <CollapsibleSection
               variant="card"
               title={t('settings.unknownPolicy')}

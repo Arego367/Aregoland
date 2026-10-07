@@ -8,6 +8,9 @@
 //     EUDI-Riegel mehr), darunter nicht. Die Stufe ist dieselbe wie am Server
 //     (`contact:accept-unknown`).
 //  C. Der Anruf eines Fremden behält seinen eigenen Riegel (EUDI-FSK 16).
+//  E. 2943bv (Aras): Fremde sind standardmäßig AUS — Anfragen und Nachrichten,
+//     ab 12 für jeden; unter 12 AN (der Verwalter-Weg beginnt hier). Ein vom
+//     alten Server-Vorgabewert gespiegeltes „allow" wird einmal abgeräumt.
 //
 // Läuft als:  npx tsx tests/contact-request-switch.smoke.mjs
 
@@ -136,6 +139,41 @@ const selbst = (level) => ({ level, verified: level > 0, verifiedAt: null, metho
   posts.length = 0;
   await resetToSafeChildDefaults();
   ok(loadContactRequestPolicy() === 'block', 'D3 Reset ab 12: Anfragen von Nicht-Kontakten sind aus (wie bisher)');
+}
+
+// ── E. Fremde standardmäßig aus (2943bv) ────────────────────────────────────
+{
+  const { loadUnknownPolicy, setUnknownPolicy } = await import('../src/app/lib/menschen-unknown.ts');
+  const { dropMirroredRequestDefaultOnce } = await import('../src/app/lib/contact-request-policy.ts');
+  for (const level of [12, 16, 18]) {
+    welt({ fsk: selbst(level) });
+    ok(loadContactRequestPolicy() === 'block', `E1 Stufe ${level}, nie gesetzt: Anfragen von Fremden sind AUS`);
+    ok(loadUnknownPolicy() === 'block', `E2 Stufe ${level}, nie gesetzt: Nachrichten von Fremden sind AUS`);
+    ok(shouldDropContactRequestFrom(EMPFOHLEN) === true, `E3 Stufe ${level}: die empfohlene Anfrage fällt weg`);
+  }
+  welt({ fsk: selbst(6) });
+  ok(loadContactRequestPolicy() === 'allow', 'E4 Stufe 6, nie gesetzt: Anfragen AN (sie gehen an den Verwalter)');
+  ok(loadUnknownPolicy() === 'allow', 'E5 Stufe 6, nie gesetzt: Nachrichten AN (der Fremde geht an den Verwalter)');
+
+  welt({ fsk: selbst(16) });
+  setUnknownPolicy('allow');
+  ok(loadUnknownPolicy() === 'allow', 'E6 selbst eingeschaltet: die Wahl bleibt');
+
+  welt({ policy: 'allow', fsk: selbst(16) });
+  dropMirroredRequestDefaultOnce();
+  ok(loadContactRequestPolicy() === 'block', 'E7 gespiegeltes altes „allow" wird einmal abgeräumt → Vorgabe AUS');
+  store.set('aregoland_contact_request_policy', 'allow');
+  dropMirroredRequestDefaultOnce();
+  ok(loadContactRequestPolicy() === 'allow', 'E8 nur einmal: eine spätere eigene Wahl „allow" bleibt');
+
+  welt({ policy: 'allow', fsk: selbst(16) });
+  store.set('aregoland_contact_request_policy_push_pending', '1');
+  dropMirroredRequestDefaultOnce();
+  ok(loadContactRequestPolicy() === 'allow', 'E9 eine Wahl auf dem Weg zum Server (push pending) bleibt');
+
+  const tab = stripText(read('src/app/components/settings/MenschenSettingsTab.tsx'));
+  warnPoint(/\(!isChildAccount \|\| requestSwitchAvailable\) && \(\s*<CollapsibleSection[^>]*title=\{t\('settings\.unknownPolicy'\)\}/.test(tab),
+    'E10 „Nachrichten von Unbekannten" ab 12 auch für Kind-Konten sichtbar, darunter nicht');
 }
 
 if (failed) {
