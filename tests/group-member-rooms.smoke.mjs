@@ -15,7 +15,12 @@
 //      the members of a new group connects the room to each other member;
 //   3  … not before the start connections ran (502a: no connect before the
 //      Signal setup — the start covers it), and not after the cleanup;
-//   4  the start reads the same rule.
+//   4  the start reads the same rule;
+//   5  (2943dr) the watch spreads its joins like the start (`staggerConnects`):
+//      a big group connects its first room at once and the rest within the
+//      stagger window, not all in one go;
+//   6  rooms that already stand, or wait in an earlier spread, are not handed
+//      over again — a member change of a big group adds only the new room.
 //
 // Runs as:  npx tsx tests/group-member-rooms.smoke.mjs
 
@@ -43,6 +48,7 @@ if (!globalThis.crypto) globalThis.crypto = (await import("node:crypto")).webcry
 
 const G = await import("../src/app/lib/menschen-group-members.ts");
 const { groupMemberRoomIds } = await import("../src/app/lib/group-member-rooms.ts");
+const { staggerConnects, CONNECT_STAGGER_WINDOW_MS } = await import("../src/app/lib/connect-stagger.ts");
 
 let failed = 0;
 const ok = (cond, msg) => { if (cond) console.log(`ok: ${msg}`); else { failed++; console.error(`FAIL: ${msg}`); } };
@@ -75,14 +81,20 @@ ok(groupMemberRoomIds("not-a-group", ME).length === 0, "1 none for an id that is
 const watch = cut("src/app/components/BackgroundPiece.tsx", { callArg: "subscribeGroupMembersChanged" });
 ok(!!watch.node, "stage: the group-members watch is cut out of BackgroundPiece");
 const connected = [];
+const standing = new Set();
 const scope = {
   connectsCancelled: false,
   connectsStarted: false,
   identity: { deviceId: ME },
   loadIdentity: () => ({ deviceId: ME }),
   groupMemberRoomIds,
-  manager: { connect: (r) => connected.push(r) },
+  staggerConnects,
+  watchStaggers: [],
+  watchQueued: new Set(),
+  manager: { connect: (r) => { connected.push(r); standing.add(r); }, hasConnection: (r) => standing.has(r) },
 };
+const deriveRoom = (a, b) => [a, b].sort().join(":");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const handler = watch.node ? drive(watch.text, scope, { name: "src/app/components/BackgroundPiece.tsx" }).value : () => {};
 const stop = G.subscribeGroupMembersChanged(handler);
 
@@ -93,9 +105,31 @@ ok(connected.length === 0, "3 before the start connections ran, the watch connec
 scope.connectsStarted = true;
 G.saveGroupMembers(GID2, members.slice(0, 2));
 G.saveGroupMembers(GID2, members);
+await sleep(CONNECT_STAGGER_WINDOW_MS + 300);
 ok(connected.includes(`${B}:${ME}`) && connected.includes(`${C}:${ME}`),
   `2 saving the members of a group connects the room to each other member (${JSON.stringify([...new Set(connected)])})`);
 ok(!connected.some((r) => r === `${ME}:${ME}` || !r.includes(":")), "2 … never a room with myself");
+
+// ── 5./6. a big group: spread, and nothing handed over twice ───────────────
+{
+  connected.length = 0;
+  const GID3 = `group-g${"3".repeat(48)}`;
+  const big = [{ deviceId: ME, displayName: "Me", role: "owner" }];
+  for (let i = 0; i < 40; i++) big.push({ deviceId: `m${String(i).padStart(11, "0")}`, displayName: `M${i}`, role: "member" });
+  G.saveGroupMeta(meta(GID3));
+  G.saveGroupMembers(GID3, big);
+  ok(connected.length === 1, `5 a group of 40 others: one room at once, not all (${connected.length})`);
+  G.saveGroupMembers(GID3, big); // a member change while the spread still runs
+  await sleep(CONNECT_STAGGER_WINDOW_MS + 300);
+  ok(connected.length === 40 && new Set(connected).size === 40,
+    `5/6 … all 40 within the stagger window, none twice (${connected.length}, ${new Set(connected).size} distinct)`);
+  ok(scope.watchStaggers.length === 0, `5 a spent spread leaves the cleanup list (${scope.watchStaggers.length})`);
+  connected.length = 0;
+  big.push({ deviceId: "n00000000041", displayName: "New", role: "member" });
+  G.saveGroupMembers(GID3, big);
+  ok(connected.length === 1 && connected[0] === deriveRoom(ME, "n00000000041"),
+    `6 a new member: only that one room is handed over (${JSON.stringify(connected)})`);
+}
 
 connected.length = 0;
 scope.connectsCancelled = true;

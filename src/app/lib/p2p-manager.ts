@@ -4949,6 +4949,11 @@ export class P2PManager {
     return this.conns.get(roomId)?.status === 'connected';
   }
 
+  /** 2943dr: is there a connection object for this room (in any state)? `connect` would do nothing. */
+  hasConnection(roomId: string): boolean {
+    return this.conns.has(roomId);
+  }
+
   /**
    * 2076: Is the other device of this pair room on the signaling line right now?
    * Read by the delivery probe for the rooms a resend wave could not reach —

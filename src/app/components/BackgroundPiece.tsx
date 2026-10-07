@@ -250,12 +250,31 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
     // cold start. Measured on dev: two members who are no contacts of each
     // other got their group messages only after both reloaded. Before the
     // start has run, the start covers it (502a: no connect before the Signal
-    // setup). `connect` is idempotent.
+    // setup).
+    // 2943dr: spread like the start (`staggerConnects`), and only the rooms
+    // that do not stand yet and are not already waiting in an earlier spread —
+    // a big group (up to MAX_GROUP_MEMBERS) and every later member change of it
+    // would otherwise fire all its joins over the line in one go.
+    const watchStaggers: ConnectStagger[] = [];
+    const watchQueued = new Set<string>();
     const stopGroupMembersWatch = subscribeGroupMembersChanged((groupId) => {
       if (connectsCancelled || !connectsStarted || !groupId) return;
       const me = identity ?? loadIdentity();
       if (!me) return;
-      for (const roomId of groupMemberRoomIds(groupId, me.deviceId)) manager.connect(roomId);
+      const fresh = groupMemberRoomIds(groupId, me.deviceId)
+        .filter((roomId) => !manager.hasConnection(roomId) && !watchQueued.has(roomId));
+      if (fresh.length === 0) return;
+      for (const roomId of fresh) watchQueued.add(roomId);
+      let left = fresh.length;
+      let stagger: ConnectStagger | null = null;
+      stagger = staggerConnects(fresh, (roomId) => {
+        watchQueued.delete(roomId);
+        manager.connect(roomId);
+        // Spent: out of the cleanup list once its last room went. The first
+        // room runs at once, before `stagger` is even assigned.
+        if (--left === 0 && stagger) watchStaggers.splice(watchStaggers.indexOf(stagger), 1);
+      });
+      if (left > 0) watchStaggers.push(stagger);
     });
 
     // Signal Key-Manager initialisieren (ARE-342; 379e: kein Server-Vorrat, das
@@ -339,6 +358,7 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
     return () => {
       connectsCancelled = true;
       coldStagger?.cancel();
+      for (const stagger of watchStaggers) stagger.cancel();
       stopConsentWait?.();
       window.removeEventListener(CONTACT_LINKED_EVENT, onContactLinked);
       window.removeEventListener("aregoland-contacts-changed", onContactsChanged);
