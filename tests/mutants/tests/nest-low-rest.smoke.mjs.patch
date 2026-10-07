@@ -1,0 +1,11 @@
+--- a/daemon/nest/nest-storage.js
++++ b/daemon/nest/nest-storage.js
+@@ -104,7 +104,7 @@
+         // 2949an: „da" heißt: im Index UND die Bytes liegen noch. Ging die
+         // Datei verloren (Platte, Hand), schreibt der nächste Upload sie neu,
+         // statt sie für immer als vorhanden zu melden.
+-        if (store.hasHash(hash) && (await backend.existsBytes(hash))) {
++        if (store.hasHash(hash)) {
+           store.upsertObject({ key, area, sizeBytes: size, contentHash: hash, name, mime });
+           return { ok: true, key, hash, size, deduped: true };
+         }

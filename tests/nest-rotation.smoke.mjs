@@ -169,6 +169,14 @@ try {
   await check('7 stamp survives a restart', async () => {
     stopNest();
     await startNest();
+    // The first request after a restart may still ride a dead keep-alive
+    // socket of the old server (the app retries that once, nestFetch). Wait
+    // for the state — the Nest answers — not for the clock.
+    for (let i = 0; ; i++) {
+      try { if ((await fetch(`${base()}/nest/health`)).ok) break; } catch { /* old socket */ }
+      if (i > 50) throw new Error('Nest did not come back');
+      await new Promise((r) => setTimeout(r, 20));
+    }
     assert.equal(await settingsStatus(NEW), 200);
     assert.equal(await handover(phone, { rotatedAt: R1, secret: 'another' }), 409);
     const info = await (await fetch(`${base()}/nest/rotate`)).json();

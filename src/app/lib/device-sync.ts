@@ -1259,6 +1259,19 @@ class DeviceSyncManager {
   }
 
   /**
+   * 2949am: Like {@link sendEventTo}, but waits for the line (DataChannel send
+   * buffer drained) and says whether the frame left. For streams of many
+   * frames (the desktop-cloud relay): `false` ends the transfer instead of
+   * silently dropping a piece.
+   */
+  async sendEventToPaced(peerId: string, event: DeviceSyncEvent): Promise<boolean> {
+    if (this.stopped || !this.mesh) return false;
+    const raw = await this.encodeEnvelope(event, null);
+    if (!raw || !this.mesh) return false;
+    return this.mesh.sendToPaced(peerId, raw);
+  }
+
+  /**
    * Broadcast eines Events an alle anderen verknüpften Geräte.
    *
    * 483g: Echte Änderungen (alles außer Snapshots/Anfragen) gehen ZUERST in die

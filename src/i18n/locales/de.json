@@ -3290,7 +3290,9 @@
     "cloudBackupStorageFullBody": "Der Speicher dieses Geräts ist voll. Was schon gesichert ist, bleibt in der Wolke — aber dieses Gerät merkt es sich nicht und lädt beim nächsten Mal alles noch einmal hoch. Auch eine geänderte Auswahl oder ein neuer Zugang bleibt so nicht stehen. Schaffe Platz, dann geht es weiter.",
     "deviceRemoveNestLine": "Bestätige noch einmal, damit dein Nest den neuen Schlüssel bekommt — sonst kommt das entfernte Gerät dort weiter hinein.",
     "deviceRemoveNestPending": "Dein Nest hat den neuen Schlüssel noch nicht bekommen (nicht erreichbar oder abgelehnt). Bis dahin kommt das entfernte Gerät dort noch hinein und deine Geräte nicht.",
-    "nestSettingsLimitInvalid": "Dieses Limit verstehe ich nicht. Schreib es zum Beispiel als „500 GB“ oder „2 TB“ — leer heißt: kein Limit."
+    "nestSettingsLimitInvalid": "Dieses Limit verstehe ich nicht. Schreib es zum Beispiel als „500 GB“ oder „2 TB“ — leer heißt: kein Limit.",
+    "nestManualFailed_one": "„{{names}}“ konnte nicht ins Nest gelegt werden — auf diesem Gerät war kein Platz, oder die Datei ließ sich nicht lesen. Versuch es noch einmal.",
+    "nestManualFailed_other": "{{count}} Dateien konnten nicht ins Nest gelegt werden ({{names}}) — auf diesem Gerät war kein Platz, oder sie ließen sich nicht lesen. Versuch es noch einmal."
   },
   "startScreen": {
     "tilesTitle": "Dashboard-Kacheln",

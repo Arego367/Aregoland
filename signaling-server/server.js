@@ -14497,6 +14497,26 @@ function isDeviceEudiVerified(deviceId) {
  * not be able to throw the person's other devices out. Returns the refusal
  * code, or null when allowed. The same-account check stays at the route.
  */
+/**
+ * 2949as: Was `deviceId` removed from under `eudiHash` by another device within
+ * the last 14 days (the window of the removal note, removed-devices.ts)? Returns
+ * the anchor then, else null. Only for the revocation flag that follows an unlink.
+ */
+const REVOKE_AFTER_UNLINK_MS = 14 * 24 * 60 * 60 * 1000;
+function recentlyRemovedUnder(eudiHash, deviceId) {
+  if (!db || !eudiHash || !deviceId) return null;
+  try {
+    const rows = db.exec(
+      `SELECT removed_at FROM eudi_link_removed WHERE eudi_hash = ? AND device_id = ?`,
+      [eudiHash, deviceId],
+    );
+    const at = Date.parse(rows[0]?.values?.[0]?.[0] ?? '');
+    return Number.isFinite(at) && Date.now() - at <= REVOKE_AFTER_UNLINK_MS ? eudiHash : null;
+  } catch {
+    return null;
+  }
+}
+
 function remoteLockIssuerRefusal(issuerDeviceId) {
   if (isStorageDeviceId(issuerDeviceId)) return 'issuer_is_storage_device';
   if (!isDeviceEudiVerified(issuerDeviceId)) return 'device_not_verified';
@@ -28133,7 +28153,16 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // sonst könnte ein fremdes Konto ein Flag für ein beliebiges Gerät setzen.
       // (Sekundäres Anti-Spam-Tor; die eigentliche Sicherheit liegt im Ziel-Gerät.)
       const issuerEudi = findEudiHashForDeviceId(issuer_device_id);
-      const targetEudi = findEudiHashForDeviceId(target_device_id);
+      // 2949as: The app unlinks FIRST and flags after (2943bp — a flag set before
+      // an unlink that then fails would lock a device that is still in the
+      // account). By then the target has no link row any more, and this check
+      // refused EVERY flag with `not_same_account`: the removed device was never
+      // locked. A target the issuer's anchor removed a moment ago
+      // (`eudi_link_removed`, written by /identity/unlink when another device
+      // removes it) still counts as the same account — for the length of the
+      // revocation window only.
+      const targetEudi = findEudiHashForDeviceId(target_device_id)
+        || recentlyRemovedUnder(issuerEudi, target_device_id);
       if (!issuerEudi || !targetEudi || issuerEudi !== targetEudi) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_same_account' }));

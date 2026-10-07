@@ -41,6 +41,7 @@ import {
   type PhotoBackupItem,
 } from "@/app/lib/native/photo-backup-bridge";
 import { getNestByteTransport } from "@/app/lib/nest/nest-byte-transport";
+import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
 import type { NestCaptureArea } from "@/app/lib/nest/nest-capture-settings";
 import {
   isNestAutoCapture,
@@ -141,6 +142,15 @@ async function processQueue(): Promise<void> {
       // trotzdem noch zu DIESEM Gerät.
       const deviceId = activeDeviceId;
       if (!deviceId || !isNestAutoCapture(deviceId, area)) continue;
+      // 2949an: Nowhere for it to go — no Nest address, no other own device.
+      // Taking it in would only lay a second full copy of the gallery photo
+      // into this device's own storage, for nobody. The switch keeps its
+      // value; from the moment a Nest is entered or a device paired, new
+      // pictures go in again (older ones by „In mein Nest legen").
+      if (!hasHolderElsewhere(deviceId)) {
+        logDiag("sync", "nest capture skipped", "no nest, no other device");
+        continue;
+      }
       try {
         const mime = item.mimeType || (item.family === "video" ? "video/mp4" : "image/jpeg");
         // Stückweise über die Brücke gelesen (2916c) — ein langes Video kommt
@@ -167,6 +177,12 @@ async function processQueue(): Promise<void> {
   } finally {
     processing = false;
   }
+}
+
+/** 2949an: is there anyone besides this device the capture could reach? */
+function hasHolderElsewhere(deviceId: string): boolean {
+  if (getNestByteTransport().getEndpoints().length > 0) return true;
+  return loadOwnLinkedDeviceIds().some((id) => id && id !== deviceId);
 }
 
 function enqueue(items: PhotoBackupItem[]): void {

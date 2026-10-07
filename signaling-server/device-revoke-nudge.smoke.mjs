@@ -18,7 +18,8 @@
 //      einem Konto, für jeden, der Bs Kennung kennt).
 //   7. 2941e: B räumt sein Flag weg (/identity/revocation-clear); ein fremdes
 //      Gerät kann das nicht.
-//   8. 2941e: A entfernt B → B hängt sich mit Anker + eigenem Schlüssel NICHT
+//   8. 2941e: A entfernt B → (2949as) das Flag danach nimmt der Server noch an,
+//      von A, nicht von einem Fremden → B hängt sich mit Anker + eigenem Schlüssel NICHT
 //      wieder an (409 device_removed_from_account) — auch nicht über
 //      /eudi/register, wenn sonst niemand mehr darunter hängt; ein neues Gerät
 //      schon.
@@ -211,6 +212,13 @@ try {
 
   console.log('--- 8) 2941e: entferntes Gerät hängt sich nicht wieder an ---');
   assertEq((await post('/identity/unlink', await signIdentityUnlink(A, HASH, B.id))).status, 200, '8 A entfernt B');
+  // 2949as: the app's order — unlink FIRST, then the flag (2943bp). The target
+  // has no link row any more; the flag must still be taken, from A only.
+  const r8f = await post('/identity/revoke', await signRevoke(A, B.id));
+  assertEq(r8f.status, 200, '8 Flag nach dem Entlinken: Status');
+  assertEq((await post('/identity/revocation-check', await signSelf(B, 'device-revocation-check'))).json?.revocation?.issuer_device_id ?? null, A.id, '8 Flag nach dem Entlinken: B liest es');
+  const r8s = await post('/identity/revoke', await signRevoke(S, B.id));
+  assertEq(r8s.json?.error, 'not_same_account', '8 Fremder nach dem Entlinken: weiter abgewiesen');
   const r8 = await post('/identity/link', await signIdentityLink(B, HASH, { device_name: 'PC B' }));
   assertEq(r8.status, 409, '8 B mit Anker allein: Status');
   assertEq(r8.json?.error, 'device_removed_from_account', '8 B mit Anker allein: Fehler');

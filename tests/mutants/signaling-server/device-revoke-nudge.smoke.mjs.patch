@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -28162,7 +28162,7 @@
+       // removes it) still counts as the same account — for the length of the
+       // revocation window only.
+       const targetEudi = findEudiHashForDeviceId(target_device_id)
+-        || recentlyRemovedUnder(issuerEudi, target_device_id);
++        || null;
+       if (!issuerEudi || !targetEudi || issuerEudi !== targetEudi) {
+         res.writeHead(403, { 'Content-Type': 'application/json' });
+         res.end(JSON.stringify({ error: 'not_same_account' }));

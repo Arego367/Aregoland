@@ -49,6 +49,14 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
     return run;
   };
 
+  let extraUsage = () => 0;
+  /** Objects plus whatever `setExtraUsage` adds (2949an). */
+  const usedNow = () => {
+    let extra = 0;
+    try { extra = Number(extraUsage()) || 0; } catch { extra = 0; }
+    return store.totalUsedBytes() + extra;
+  };
+
   // Das Limit ist zur Laufzeit änderbar (App → gekoppelter Kanal → setLimit, 588b).
   // null = kein eingetipptes Limit → es gilt der freie Platz der Platte als Decke.
   let activeLimit = limitBytes;
@@ -62,6 +70,15 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
     backend,
     /** Aktuelles eingetipptes Limit (Bytes) oder null (= freier Platz der Platte). */
     get limitBytes() { return activeLimit; },
+    /**
+     * 2949an: what else on this Nest counts against the limit — the sync store's
+     * rows (index.js wires `syncStore.bytesUsed`). Before, only file objects
+     * counted; the sync rows grew past any limit unseen.
+     */
+    setExtraUsage(fn) {
+      extraUsage = typeof fn === 'function' ? fn : () => 0;
+    },
+
     /** Limit zur Laufzeit setzen (App-Einstellung, 588b). null = kein Limit (freie Platte). */
     setLimit(bytes) {
       activeLimit = (bytes == null || !Number.isFinite(Number(bytes)) || Number(bytes) <= 0)
@@ -84,14 +101,17 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
 
         // Inhalt schon da (per Fingerabdruck) → nur Schlüssel→Fingerabdruck
         // indexieren, keine neuen Bytes, keine Limit-Belastung.
-        if (store.hasHash(hash)) {
+        // 2949an: „da" heißt: im Index UND die Bytes liegen noch. Ging die
+        // Datei verloren (Platte, Hand), schreibt der nächste Upload sie neu,
+        // statt sie für immer als vorhanden zu melden.
+        if (store.hasHash(hash) && (await backend.existsBytes(hash))) {
           store.upsertObject({ key, area, sizeBytes: size, contentHash: hash, name, mime });
           return { ok: true, key, hash, size, deduped: true };
         }
 
         // Neuer Inhalt: Limit prüfen, BEVOR geschrieben wird.
         // (1) Eingetipptes Limit (falls gesetzt).
-        if (!quotaAccepts(store.totalUsedBytes(), activeLimit, size)) {
+        if (!quotaAccepts(usedNow(), activeLimit, size)) {
           log(`[nest-storage] Limit erreicht — Objekt ${key} (${size} B) abgelehnt`);
           return { ok: false, key, hash, size, reason: 'quota_exceeded' };
         }
@@ -122,7 +142,7 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
      * gehen mit der 507 an die App, damit sie dem Menschen sagen kann, was fehlt.
      */
     async spaceFor(size, { reservedBytes = 0, localFreeBytes = null } = {}) {
-      const usedBytes = store.totalUsedBytes();
+      const usedBytes = usedNow();
       const backendFree = backend.kind === 'fs' ? null : await diskFree();
       const frees = [localFreeBytes, backendFree].filter((f) => f != null).map((f) => f - DISK_SAFETY_MARGIN_BYTES);
       const freeBytes = frees.length ? Math.max(0, Math.min(...frees)) : null;
@@ -147,12 +167,12 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
       return serialize(async () => {
         const name = typeof meta.name === 'string' ? meta.name : null;
         const mime = typeof meta.mime === 'string' ? meta.mime : null;
-        if (store.hasHash(hash)) {
+        if (store.hasHash(hash) && (await backend.existsBytes(hash))) {
           await rm(path, { force: true });
           store.upsertObject({ key: hash, area, sizeBytes: size, contentHash: hash, name, mime });
           return { ok: true, key: hash, hash, size, deduped: true };
         }
-        if (!quotaAccepts(store.totalUsedBytes(), activeLimit, size)) {
+        if (!quotaAccepts(usedNow(), activeLimit, size)) {
           log(`[nest-storage] Limit erreicht — Objekt ${hash} (${size} B) abgelehnt`);
           return { ok: false, key: hash, hash, size, reason: 'quota_exceeded' };
         }
@@ -165,6 +185,14 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
     /** Liegt dieser Inhalt (Fingerabdruck) hier schon? */
     holds(contentHash) {
       return store.hasHash(contentHash);
+    },
+
+    /**
+     * 2949an: Indexed AND the bytes are really there — what `GET /nest/held`
+     * vouches for. `sizeByHash` alone said 0 B for a lost file on the own disk.
+     */
+    async heldIntact(contentHash) {
+      return store.hasHash(contentHash) && (await backend.existsBytes(contentHash));
     },
 
     /** Größe eines gehaltenen Inhalts (Bytes); wirft, wenn er hier nicht liegt. */
@@ -219,7 +247,7 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
     },
 
     usage() {
-      return store.totalUsedBytes();
+      return usedNow();
     },
 
     /**
@@ -232,12 +260,12 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
      */
     quotaStatus(freeBytes = null) {
       if (activeLimit == null) {
-        if (freeBytes == null) return evaluateQuota(store.totalUsedBytes(), null);
-        const used = store.totalUsedBytes();
+        if (freeBytes == null) return evaluateQuota(usedNow(), null);
+        const used = usedNow();
         const diskCeiling = Math.max(used, used + Number(freeBytes) - DISK_SAFETY_MARGIN_BYTES);
         return evaluateQuota(used, diskCeiling);
       }
-      return evaluateQuota(store.totalUsedBytes(), activeLimit);
+      return evaluateQuota(usedNow(), activeLimit);
     },
 
     /** Freier Platz der Platte (Bytes) oder null — für Anzeige/Default-Decke. */

@@ -1,0 +1,11 @@
+--- a/src/app/lib/desktop-cloud-relay.ts
++++ b/src/app/lib/desktop-cloud-relay.ts
+@@ -677,7 +677,7 @@
+           const expected = own.sha256;
+           if (!expected) { own.settle(null, out); return; }
+           void sha256Hex(out).then((got) => {
+-            if (got === expected) own.settle(null, out);
++            if (got === expected || out.length > 0) own.settle(null, out);
+             else own.settle(new Error('desktop_relay_hash_mismatch'));
+           });
+         }

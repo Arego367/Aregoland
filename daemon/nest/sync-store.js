@@ -209,6 +209,14 @@ export function openSyncStore(db) {
       return { maxSeq: upTo, full: s === 0, more, storeId, changes };
     },
 
+    /** 2949an: bytes the rows take (payload + ids), counted against the Nest's limit. */
+    bytesUsed() {
+      const r = db.prepare(
+        `SELECT COALESCE(SUM(LENGTH(payload) + LENGTH(pot) + LENGTH(id) + LENGTH(updated_at)), 0) AS n FROM sync_items`
+      ).get();
+      return Number(r?.n) || 0;
+    },
+
     /** Anzahl gehaltener Einträge (Diagnose/Log). */
     itemCount() {
       return db.prepare(`SELECT COUNT(*) AS n FROM sync_items`).get().n;

@@ -111,7 +111,7 @@ import { createServer } from 'http';
 import { createHash, createHmac } from 'crypto';
 import { join } from 'path';
 import { createUploadManager, PIECE_MAX_BYTES } from './nest-uploads.js';
-import { deriveNestByteMaterial, tokenMatches, signatureMatches, decryptUploadBody, encryptResponseBody } from './nest-byte-crypto.js';
+import { deriveNestByteMaterial, tokenMatches, signatureMatches, decryptUploadBody, encryptResponseBody, SIGNATURE_WINDOW_MS } from './nest-byte-crypto.js';
 import { parseStorageLimit } from './storage-quota.js';
 import { createRotationDoor, HANDOVER_MAX_BYTES } from './nest-rotation.js';
 
@@ -364,6 +364,24 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
   /** Schon gemeldete fremde Ursprünge — einer pro Zeile, nicht pro Anfrage. */
   const loggedOrigins = new Set();
   const throttle = createAuthThrottle();
+  // 2949an: signatures already used on a changing request (PUT/POST/DELETE),
+  // until their window has passed. A signature binds method, path and time —
+  // within its ten minutes someone who read it off a plain-http line could
+  // send the same request again (e.g. PUT /nest/recovery with an old vault).
+  // GET stays repeatable: two identical reads in the same millisecond are
+  // legitimate and harmless.
+  const usedSignatures = new Map();
+  function signatureReused(header, method) {
+    if (method === 'GET' || method === 'HEAD') return false;
+    const now = Date.now();
+    if (usedSignatures.size > 10_000) {
+      for (const [k, until] of usedSignatures) if (until <= now) usedSignatures.delete(k);
+    }
+    const until = usedSignatures.get(header);
+    if (until && until > now) return true;
+    usedSignatures.set(header, now + 2 * SIGNATURE_WINDOW_MS);
+    return false;
+  }
 
   // Stückweiser Upload (2916b). Die Temp-Dateien liegen unter dem
   // Daten-Verzeichnis — beim fs-Backend auf derselben Platte wie der Speicher,
@@ -482,7 +500,8 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
       const signed = auth.startsWith('Nest-Sig ')
         ? signatureMatches(authToken, auth, req.method || '', req.url || '')
         : false;
-      const authed = signed === true || tokenMatches(authToken, given);
+      const replayed = signed === true && signatureReused(auth, req.method || '');
+      const authed = (signed === true && !replayed) || tokenMatches(authToken, given);
       if (authed) throttle.succeed(ip);
       const deny = () => {
         // Eine richtige Unterschrift mit falscher Uhr ist kein Rate-Versuch: die
@@ -490,6 +509,10 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
         if (signed === 'stale') {
           res.setHeader('X-Nest-Time', String(Date.now()));
           sendJson(res, 401, { ok: false, error: 'clock_skew' });
+          return;
+        }
+        if (replayed) {
+          sendJson(res, 401, { ok: false, error: 'replayed' });
           return;
         }
         throttle.fail(ip);
@@ -714,9 +737,9 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
       const heldMatch = req.method === 'GET' && /^\/nest\/held\/([0-9a-f]{64})\?n=([A-Za-z0-9_-]{16,64})$/.exec(req.url || '');
       if (heldMatch) {
         if (!authed) { deny(); return; }
-        let size;
-        try { size = await nestStorage.sizeByHash(heldMatch[1]); } catch { size = null; }
-        if (size == null) { sendJson(res, 200, { ok: true, held: false }); return; }
+        let intact = false;
+        try { intact = await nestStorage.heldIntact(heldMatch[1]); } catch { intact = false; }
+        if (!intact) { sendJson(res, 200, { ok: true, held: false }); return; }
         const proof = createHmac('sha256', authToken).update(`nest-held\n${heldMatch[1]}\n${heldMatch[2]}`).digest('hex');
         sendJson(res, 200, { ok: true, held: true, proof });
         return;

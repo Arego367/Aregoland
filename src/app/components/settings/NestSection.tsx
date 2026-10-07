@@ -1058,6 +1058,8 @@ function NestCaptureControls({
     () => (ownDeviceId ? isNestAutoCapture(ownDeviceId, area) : false),
   );
   const [busy, setBusy] = useState(false);
+  /** 2949an: the files „In mein Nest legen" could not take — said, not only logged. */
+  const [pickFailed, setPickFailed] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement | null>(null);
   /** Läuft die Galerie-Frage gerade? Der Dialog liegt über der App — ohne diese
    *  Zeile sähe der Nutzer nur einen Schalter, bei dem nichts passiert. */
@@ -1130,6 +1132,8 @@ function NestCaptureControls({
     e.target.value = ""; // gleiche Datei erneut wählbar
     if (!files.length) return;
     setBusy(true);
+    setPickFailed([]);
+    const failed: string[] = [];
     try {
       const transport = getNestByteTransport();
       for (const file of files) {
@@ -1140,16 +1144,23 @@ function NestCaptureControls({
         // BEWUSST OHNE `{ auto: true }` (939): „In mein Nest legen" hat der
         // Nutzer gerade angetippt. Die Mobilfunk-Bremse gilt nur fürs
         // Selbsttätige — eine gerade gedrückte Taste darf nie stumm warten.
-        await transport.offerObject({
-          name: file.name,
-          mime: file.type || "application/octet-stream",
-          blob: file,
-          area,
-        });
+        // 2949an: one file that fails does not stop the others, and it is
+        // named below the button (P14) — before, the error went only to the
+        // console and the person saw the button come back as if all went in.
+        try {
+          await transport.offerObject({
+            name: file.name,
+            mime: file.type || "application/octet-stream",
+            blob: file,
+            area,
+          });
+        } catch (err) {
+          console.warn("[nest] manual offerObject failed", err);
+          failed.push(file.name);
+        }
       }
-    } catch (err) {
-      console.warn("[nest] manual offerObject failed", err);
     } finally {
+      setPickFailed(failed);
       setBusy(false);
     }
   };
@@ -1179,6 +1190,11 @@ function NestCaptureControls({
       <LiveRegion tone="assertive">
         {usesGallery && denied && (
           <NoticeBox tone="warning">{t("settings.nestAutoCaptureDenied")}</NoticeBox>
+        )}
+        {pickFailed.length > 0 && (
+          <NoticeBox tone="danger">
+            {t("settings.nestManualFailed", { count: pickFailed.length, names: pickFailed.join(", ") })}
+          </NoticeBox>
         )}
       </LiveRegion>
       {usesGallery && missing && !asking && !denied && (

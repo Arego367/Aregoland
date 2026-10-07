@@ -213,6 +213,8 @@ async function main() {
   try {
     syncStore = openSyncStore(store.db);
     log(`[nest] Abgleich-Speicher bereit (${syncStore.itemCount()} Einträge).`);
+    // 2949an: its rows count against the limit like the files do.
+    if (nestStorage) nestStorage.setExtraUsage(() => syncStore.bytesUsed());
   } catch (err) {
     log(`[nest] WARNUNG: Abgleich-Speicher nicht verfügbar: ${err.message}. Byte-Empfang läuft weiter.`);
   }

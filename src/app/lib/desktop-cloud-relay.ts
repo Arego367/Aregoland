@@ -65,6 +65,12 @@ const CHUNK_SIZE = 24_000;
 const OFFER_TIMEOUT_MS = 8000;
 /** Inaktivitäts-Limit pro laufendem Transfer (kein Stück mehr → Abbruch). */
 const INACTIVITY_TIMEOUT_MS = 30000;
+/**
+ * 2949am: After the last piece of an upload the PC still has to assemble and
+ * write the file (disk or its provider). The guard then waits this much longer
+ * per started MB — a large video died at the plain 30 s before.
+ */
+const WRITE_ALLOWANCE_PER_MB_MS = 2000;
 
 // ── Fehler ───────────────────────────────────────────────────────────────────
 
@@ -94,6 +100,8 @@ interface UploadOfferMsg extends RelayBase {
   storageKey: string;
   contentType: string;
   totalBytes: number;
+  /** 2949am: SHA-256 (hex) of the whole file; the PC checks it before writing. Absent from older apps. */
+  sha256?: string;
 }
 interface UploadChunkMsg extends RelayBase {
   op: 'upload-chunk';
@@ -121,6 +129,8 @@ interface DownloadChunkMsg extends RelayBase {
   seq: number;
   data: string; // base64
   last: boolean;
+  /** 2949am: on the LAST piece, SHA-256 (hex) of the whole file. Absent from older PCs. */
+  sha256?: string;
 }
 interface DownloadResultMsg extends RelayBase {
   op: 'download-result';
@@ -215,6 +225,27 @@ function send(target: string, msg: DesktopCloudRelayMessage): void {
   });
 }
 
+/**
+ * 2949am: The pieces of a file go out one after another and wait for the line
+ * (`sendEventToPaced`). Pushed all at once, they overran the DataChannel's send
+ * buffer; the browser threw, the mesh swallowed it, and the piece was gone
+ * without a word — the receiver then waited into its timeout. `false` = the
+ * piece did not leave; the transfer ends there.
+ */
+function sendPaced(target: string, msg: DesktopCloudRelayMessage): Promise<boolean> {
+  return getDeviceSync().sendEventToPaced(target, {
+    type: 'desktop_cloud_relay',
+    payload: msg as unknown,
+    ts: new Date().toISOString(),
+  });
+}
+
+/** 2949am: SHA-256 of the whole file as hex — the receiving side checks it. */
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as BufferSource));
+  return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 // ── Adapter-Auflösung auf dem PC (Eigenkopie, vermeidet Import-Zyklus) ────────
 //
 // `cloud-api.ts` importiert dieses Modul für die Anfrager-Seite; das Relay darf
@@ -282,6 +313,8 @@ interface PendingDownload {
   onOffer?: (from: string, msg: DesktopCloudRelayMessage) => void;
   chunks: Map<number, Uint8Array>;
   lastSeq: number | null;
+  /** 2949am: the whole file's SHA-256 from the last piece, if the PC sent one. */
+  sha256?: string | null;
   bump: () => void;
   settle: (err: Error | null, bytes?: Uint8Array) => void;
 }
@@ -342,7 +375,7 @@ function withInactivityGuard<T>(
   winner: string,
   build: (helpers: {
     finish: (err: Error | null, value?: T) => void;
-    bump: () => void;
+    bump: (ms?: number) => void;
     isDone: () => boolean;
   }) => PendingTransfer,
 ): Promise<T> {
@@ -356,9 +389,10 @@ function withInactivityGuard<T>(
       send(winner, { kind: 'desktop-cloud-relay', requestId, op: 'cancel' });
       reject(new Error('desktop_relay_timeout'));
     }
-    function bump() {
+    function bump(ms: number = INACTIVITY_TIMEOUT_MS) {
+      if (done) return;
       clearTimeout(timer);
-      timer = setTimeout(onInactive, INACTIVITY_TIMEOUT_MS);
+      timer = setTimeout(onInactive, ms);
     }
     function finish(err: Error | null, value?: T) {
       if (done) return;
@@ -384,12 +418,13 @@ export async function uploadToDesktopCloud(args: {
 }): Promise<{ storage_key: string }> {
   const requestId = crypto.randomUUID();
   const bytes = new Uint8Array(await args.blob.arrayBuffer());
+  const sha256 = await sha256Hex(bytes);
   const winner = await askOwnDevices(
     requestId,
     {
       kind: 'desktop-cloud-relay', requestId, op: 'upload-offer',
       folderId: args.folderId, storageKey: args.storageKey,
-      contentType: args.contentType, totalBytes: bytes.length,
+      contentType: args.contentType, totalBytes: bytes.length, sha256,
     },
     (onOffer) => ({ type: 'upload', winner: null, onOffer, settle: () => {} }),
   );
@@ -403,12 +438,17 @@ export async function uploadToDesktopCloud(args: {
           if (isDone()) return;
           const slice = bytes.subarray(off, Math.min(off + CHUNK_SIZE, total));
           const last = off + CHUNK_SIZE >= total;
-          send(winner, {
+          const sent = await sendPaced(winner, {
             kind: 'desktop-cloud-relay', requestId, op: 'upload-chunk',
             seq: seq++, data: encodeBase64(slice), last,
           });
+          if (!sent) { finish(new Error('desktop_relay_send_failed')); return; }
+          if (last) {
+            // The PC assembles and writes now — give it time by size.
+            bump(INACTIVITY_TIMEOUT_MS + Math.ceil(total / 1_000_000) * WRITE_ALLOWANCE_PER_MB_MS);
+            break;
+          }
           bump();
-          if (last) break;
         }
       } catch (err) {
         finish(err instanceof Error ? err : new Error('desktop_relay_send_failed'));
@@ -472,6 +512,8 @@ interface InboundUpload {
   adapter: StorageAdapter;
   storageKey: string;
   contentType: string;
+  /** 2949am: what the requester said the whole file hashes to (absent from older apps). */
+  sha256: string | null;
   chunks: Map<number, Uint8Array>;
   lastSeq: number | null;
   timer: ReturnType<typeof setTimeout>;
@@ -528,6 +570,11 @@ async function finishInboundUpload(requestId: string, st: InboundUpload): Promis
   let pos = 0;
   for (let i = 0; i <= maxSeq; i++) { const c = st.chunks.get(i)!; bytes.set(c, pos); pos += c.length; }
   dropInbound(requestId);
+  // 2949am: a file that is not what was sent is a failure, never a file.
+  if (st.sha256 && (await sha256Hex(bytes)) !== st.sha256) {
+    send(st.requester, { kind: 'desktop-cloud-relay', requestId, op: 'upload-result', ok: false, error: 'desktop_relay_hash_mismatch' });
+    return;
+  }
   try {
     await uploadFile(st.adapter, st.storageKey, bytes, {
       contentType: st.contentType,
@@ -554,14 +601,18 @@ async function serveInboundDownload(requestId: string, st: InboundDownload): Pro
     });
     return;
   }
+  const sha256 = await sha256Hex(bytes);
   let seq = 0;
   for (let off = 0; off < bytes.length || seq === 0; off += CHUNK_SIZE) {
     const slice = bytes.subarray(off, Math.min(off + CHUNK_SIZE, bytes.length));
     const last = off + CHUNK_SIZE >= bytes.length;
-    send(st.requester, {
+    // 2949am: paced; a piece that does not leave ends the transfer here (the
+    // requester's guard runs out and says so) instead of half a file arriving.
+    const sent = await sendPaced(st.requester, {
       kind: 'desktop-cloud-relay', requestId, op: 'download-chunk',
-      seq: seq++, data: encodeBase64(slice), last,
+      seq: seq++, data: encodeBase64(slice), last, ...(last ? { sha256 } : {}),
     });
+    if (!sent) return;
     if (last) break;
   }
 }
@@ -612,14 +663,23 @@ export function applyIncomingDesktopCloudRelay(msg: DesktopCloudRelayMessage, fr
       if (msg.op === 'download-chunk') {
         own.bump();
         own.chunks.set(msg.seq, decodeBase64(msg.data));
-        if (msg.last) own.lastSeq = msg.seq;
+        if (msg.last) {
+          own.lastSeq = msg.seq;
+          own.sha256 = typeof msg.sha256 === 'string' ? msg.sha256 : null;
+        }
         if (own.lastSeq != null && own.chunks.size === own.lastSeq + 1) {
           let total = 0;
           for (let i = 0; i <= own.lastSeq; i++) total += own.chunks.get(i)!.length;
           const out = new Uint8Array(total);
           let pos = 0;
           for (let i = 0; i <= own.lastSeq; i++) { const c = own.chunks.get(i)!; out.set(c, pos); pos += c.length; }
-          own.settle(null, out);
+          // 2949am: checked against the PC's hash when it sent one.
+          const expected = own.sha256;
+          if (!expected) { own.settle(null, out); return; }
+          void sha256Hex(out).then((got) => {
+            if (got === expected) own.settle(null, out);
+            else own.settle(new Error('desktop_relay_hash_mismatch'));
+          });
         }
         return;
       }
@@ -647,6 +707,7 @@ export function applyIncomingDesktopCloudRelay(msg: DesktopCloudRelayMessage, fr
     inbound.set(msg.requestId, {
       type: 'upload', requester: fromDeviceId, adapter,
       storageKey: msg.storageKey, contentType: msg.contentType,
+      sha256: typeof msg.sha256 === 'string' && /^[0-9a-f]{64}$/.test(msg.sha256) ? msg.sha256 : null,
       chunks: new Map(), lastSeq: null, timer: armInboundTimer(msg.requestId),
     });
     return;

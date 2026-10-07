@@ -281,6 +281,23 @@ export class DeviceSyncMesh {
     return reached;
   }
 
+  /**
+   * 2949am: Send ONE frame to a peer and wait for the line first — on the
+   * direct channel until its send buffer has drained, on the relay path a short
+   * gap (the shared line has no buffer reading of its own, see sendChunks).
+   * `false` = it did not leave (peer gone, channel closed). For a caller that
+   * streams many frames in a row: `sendTo` in a tight loop overruns the
+   * channel buffer, the browser throws, and `emitFrame` swallows it.
+   */
+  async sendToPaced(peerId: string, raw: string): Promise<boolean> {
+    const link = this.links.get(peerId);
+    if (!link) return false;
+    if (link.channel && link.channel.readyState === "open") await this.waitForChannelDrain(link);
+    else await new Promise<void>((resolve) => setTimeout(resolve, RELAY_CHUNK_GAP_MS));
+    if (link.destroyed) return false;
+    return this.sendOnLink(link, raw);
+  }
+
   /** Einen Frame gezielt an EIN Gerät schicken (z.B. Snapshot-Antwort / Ack). */
   sendTo(peerId: string, raw: string): boolean {
     const link = this.links.get(peerId);

@@ -13,10 +13,26 @@
 
 import {
   mkdirSync, writeFileSync, readFileSync, existsSync, statSync, rmSync, renameSync,
+  openSync, fsyncSync, closeSync,
 } from 'fs';
 import { statfs, open } from 'fs/promises';
 import { resolve, dirname, join } from 'path';
 import { createHash, randomBytes } from 'crypto';
+
+/**
+ * 2949an: flush a file — or a directory, so that a rename in it survives a
+ * power cut. Without it an object could be reported stored (the app then drops
+ * its original) and be empty or gone after the Nest's next reboot. A file
+ * system that cannot sync a directory (some network mounts) is skipped.
+ */
+function fsyncPath(path) {
+  let fd = null;
+  try {
+    fd = openSync(path, 'r');
+    fsyncSync(fd);
+  } catch { /* not supported here — best effort */ }
+  finally { if (fd != null) try { closeSync(fd); } catch { /* closed */ } }
+}
 
 function shardPath(root, key) {
   const h = createHash('sha256').update(String(key)).digest('hex');
@@ -43,7 +59,9 @@ export function createFsStorage(dataDir, log = () => {}) {
       mkdirSync(dirname(path), { recursive: true });
       const tmp = `${path}.${randomBytes(6).toString('hex')}.tmp`;
       writeFileSync(tmp, buffer);
+      fsyncPath(tmp);
       renameSync(tmp, path);
+      fsyncPath(dirname(path));
     },
     /**
      * Eine fertige Datei übernehmen (stückweiser Upload, 2916b): umbenennen statt
@@ -53,7 +71,9 @@ export function createFsStorage(dataDir, log = () => {}) {
     async putFile(key, srcPath) {
       const path = shardPath(root, key);
       mkdirSync(dirname(path), { recursive: true });
+      fsyncPath(srcPath);
       renameSync(srcPath, path);
+      fsyncPath(dirname(path));
     },
     async getBytes(key) {
       const path = shardPath(root, key);
