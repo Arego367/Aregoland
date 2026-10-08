@@ -3118,7 +3118,7 @@
     "childQuietHoursDialogUnknown": "Welche Ruhezeiten beim Kind gerade gelten, weiß dieses Gerät nicht. Eine Änderung ersetzt sie beim Kind durch das, was hier steht.",
     "childProfileSelfDeterminedNotice": "{{name}} hat Altersfreigabe {{level}} und ändert sein Profil ab jetzt selbst — Name, Bild, Status und Adressen. Du siehst hier, was eingetragen ist, kannst es aber nicht mehr ändern.",
     "childSettingsSelfDeterminedTitle": "Altersfreigabe {{level}} — dein Kind stellt selbst ein",
-    "childSettingsSelfDeterminedRewardDesc": "Ab Altersfreigabe 12 gehören die Einstellungen {{name}} allein: Altersfreigabe, Welt, Links, Anrufe, Gefällt-mir, Sprache, Startseite, Benachrichtigungen, Ruhezeiten, sichtbare Kalender und Kontakte. Nur die Belohnung für erledigte Aufgaben stellst du weiter ein. Was sonst bleibt: die Geräte deines Kindes ansehen und die Verknüpfung lösen.",
+    "childSettingsSelfDeterminedRewardDesc": "Ab Altersfreigabe 12 gehören die Einstellungen {{name}} allein: Altersfreigabe, Welt, Links, Anrufe, Gefällt-mir, Sprache, Startseite, Benachrichtigungen, Ruhezeiten, sichtbare Kalender und Kontakte. Nur die Belohnung für erledigte Aufgaben stellst du weiter ein. Was sonst bleibt: weitere Verwalter sehen und die Verknüpfung lösen.",
     "childExportSelfDeterminedNotice": "Ab Altersfreigabe 12 lädt {{name}} seine Daten selbst herunter — in seiner App unter Wolke › Deine Daten. Den Verlauf oben kannst du weiter lesen.",
     "childRemoveGuardianAction": "Entfernen",
     "childRemoveGuardianAria": "{{name}} als Verwalter entfernen",
