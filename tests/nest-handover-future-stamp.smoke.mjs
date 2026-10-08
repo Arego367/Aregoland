@@ -43,18 +43,23 @@ ok(handoverStamp(iso(now + 30_000), own, now) === null, 'within the clock slack:
 const ahead = now + 8 * 60_000;
 ok(handoverStamp(iso(ahead), own, now) === iso(ahead + 1), 'a stamp from the future: hand over 1 ms after it [core]');
 
-// 3004r: a Nest from before 3005q keeps the forged stamp; once real time has
-// passed it, it must not read as a genuine newer rotation for good.
+// 3004t: a Nest from before 3005q keeps the forged stamp; once real time has
+// passed it, only the REMOVER (whose secret was made after the removal) hands
+// over past a stamp within the Nest's 10 min slack of its own rotation. A
+// device that may be lagging keeps „current" — it cannot know its secret is
+// the newest (two removals within 10 min).
 const ownR = now - 40 * 60_000;
-const forged = ownR + 9 * 60_000; // posted before the removal, 9 min ahead of the owner's rotation
-ok(handoverStamp(iso(forged), iso(ownR), forged + 5 * 60_000) === null, 'forged stamp passed, still inside the sync grace: wait');
-ok(handoverStamp(iso(forged), iso(ownR), now) === iso(forged + 1), 'forged stamp passed, grace over, no own device synced it: hand over 1 ms after it [core]');
-ok(handoverStamp(iso(ownR + 20 * 60_000), iso(ownR), now) === null, 'a newer stamp farther than the Nest slack from ours: genuine, current');
-ok(handoverStamp(iso(forged), iso(forged), now) === null, 'own device synced that rotation: current');
+const forged = ownR + 9 * 60_000; // posted before the removal, 9 min ahead of the remover's rotation
+ok(handoverStamp(iso(forged), iso(ownR), now, true) === iso(forged + 1), 'remover, forged stamp already past the slack: hand over 1 ms after it [core]');
+ok(handoverStamp(iso(forged), iso(ownR), now) === null, 'the same stamp from a non-remover: current [core]');
+ok(handoverStamp(iso(ownR + 10 * 60_000), iso(ownR), now, true) === iso(ownR + 10 * 60_000 + 1), 'the band ends exactly at own + 10 min (inside) [core]');
+ok(handoverStamp(iso(ownR + 10 * 60_000 + 1), iso(ownR), now, true) === null, 'beyond own + 10 min: genuine, current even for the remover');
+ok(handoverStamp(iso(ownR), iso(ownR), now, true) === null, 'remover, same stamp: current');
 
 const src = readFileSync(new URL('../src/app/lib/nest/nest-secret-handover.ts', import.meta.url), 'utf8');
 const fn = src.slice(src.indexOf('export async function handOverSecretToNest'), src.indexOf('export async function handOverSecretToNests'));
-ok(/const stamp = handoverStamp\(info\?\.rotatedAt, rotatedAt, Date\.now\(\)\);/.test(fn), 'the hand-over asks handoverStamp [core]');
+ok(/const stamp = handoverStamp\(info\?\.rotatedAt, rotatedAt, Date\.now\(\), ownRemoval\);/.test(fn), 'the hand-over asks handoverStamp [core]');
+ok(/handOverSecretToNest\(u, true\)/.test(src) && /return \(await handOverSecretToNest\(origin\)\) === "handed"/.test(src), 'only the removal path is the remover; the silent 401 path is not');
 ok(/rotated_at: stamp/.test(fn) && /handoverSignedData\(nestId, identity\.deviceId, stamp, sealed\)/.test(fn), 'the envelope, signature and body all carry that stamp');
 ok(!/rotated_at: rotatedAt/.test(fn), 'nothing sends the old stamp any more');
 

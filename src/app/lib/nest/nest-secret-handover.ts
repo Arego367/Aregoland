@@ -39,8 +39,6 @@ const HANDOVER_TIMEOUT_MS = 15_000;
 const FUTURE_STAMP_SLACK_MS = 60_000;
 /** How far ahead a Nest from before 3005q takes a stamp — `FUTURE_SLACK_MS` in `daemon/nest/nest-rotation.js`. */
 const NEST_FUTURE_SLACK_MS = 10 * 60_000;
-/** 3004r: how long a genuine rotation by another own device may take to sync here. */
-const FORGED_STAMP_GRACE_MS = 30 * 60_000;
 /** A 401 from the same Nest triggers at most one silent hand-over in this window. */
 const SILENT_RETRY_MS = 10 * 60_000;
 
@@ -71,26 +69,28 @@ function handoverSignedData(nestId: string, issuer: string, rotatedAt: string, s
  * 3005q: the stamp to hand over with, or null when the Nest already holds this
  * or a newer rotation. A Nest stamp from the future (beyond the clock slack) is
  * no rotation that has happened — the hand-over goes out stamped 1 ms after it.
+ *
+ * 3004t: once real time has passed a forged future stamp, it looks like a
+ * genuine newer rotation. A forged one lies at most the Nest's slack after the
+ * remover's rotation (the removed device posted before it was removed, and the
+ * rotation follows the removal). Only the REMOVER may hand over past such a
+ * stamp (`ownRemoval`): its secret was made after the removal, so nothing in
+ * that band can be newer. Any other device may be lagging — rotations reach
+ * the others only at their next direct meeting, which can take days — and
+ * would push an older secret back over a genuine one (two removals within
+ * 10 min re-admitted the first-removed device's successor).
  */
-export function handoverStamp(nestRotatedAt: unknown, ownRotatedAt: string, now: number): string | null {
+export function handoverStamp(nestRotatedAt: unknown, ownRotatedAt: string, now: number, ownRemoval = false): string | null {
   const nestAt = typeof nestRotatedAt === "string" ? Date.parse(nestRotatedAt) : NaN;
   const ownAt = Date.parse(ownRotatedAt);
   if (!Number.isFinite(nestAt) || nestAt < ownAt) return ownRotatedAt;
   if (nestAt > now + FUTURE_STAMP_SLACK_MS) return new Date(nestAt + 1).toISOString();
-  // 3004r: once real time has passed a forged future stamp, it looks like a
-  // genuine newer rotation. A forged one lies at most the Nest's slack after
-  // this device's own rotation (the removed device posted before it was
-  // removed, and the rotation follows the removal); a genuine one by another
-  // own device reaches this device by device sync. So a newer stamp that close
-  // to ours, which no own device has synced here after FORGED_STAMP_GRACE_MS,
-  // is no rotation of this account: hand over stamped just after it.
-  if (nestAt === ownAt || nestAt - ownAt > NEST_FUTURE_SLACK_MS) return null;
-  if (now - nestAt < FORGED_STAMP_GRACE_MS) return null;
-  return new Date(nestAt + 1).toISOString();
+  const forgeable = ownRemoval && nestAt > ownAt && nestAt <= ownAt + NEST_FUTURE_SLACK_MS;
+  return forgeable ? new Date(nestAt + 1).toISOString() : null;
 }
 
 /** Hands the current secret to the Nest at `url` (any URL on its origin). */
-export async function handOverSecretToNest(url: string): Promise<NestHandoverResult> {
+export async function handOverSecretToNest(url: string, ownRemoval = false): Promise<NestHandoverResult> {
   const identity = loadIdentity();
   const secret = getAccountSecret();
   const rotatedAt = getAccountSecretRotatedAt();
@@ -116,7 +116,7 @@ export async function handOverSecretToNest(url: string): Promise<NestHandoverRes
   // in the future is no rotation that has happened: hand over stamped just
   // after it. A genuinely newer rotation by another device lies in the past
   // and still counts as „current".
-  const stamp = handoverStamp(info?.rotatedAt, rotatedAt, Date.now());
+  const stamp = handoverStamp(info?.rotatedAt, rotatedAt, Date.now(), ownRemoval);
   if (stamp === null) return "current";
   try {
     if (!deviceIdSelfCertifies(await deriveDeviceIdFromJwk(nestKey), nestId)) return "not_own";
@@ -162,10 +162,11 @@ export async function handOverSecretToNest(url: string): Promise<NestHandoverRes
 /**
  * Hands the secret to every given Nest address — right after this device rotated
  * (the human just removed a device and is in front of the screen, so a passkey
- * touch is expected here).
+ * touch is expected here). Only this path is the remover's (`ownRemoval`,
+ * {@link handoverStamp}).
  */
 export async function handOverSecretToNests(urls: string[]): Promise<NestHandoverResult[]> {
-  return Promise.all(urls.map((u) => handOverSecretToNest(u).catch((): NestHandoverResult => "unreachable")));
+  return Promise.all(urls.map((u) => handOverSecretToNest(u, true).catch((): NestHandoverResult => "unreachable")));
 }
 
 const silentTriedAt = new Map<string, number>();

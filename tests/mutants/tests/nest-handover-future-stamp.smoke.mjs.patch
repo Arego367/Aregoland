@@ -1,22 +1,12 @@
 diff --git a/src/app/lib/nest/nest-secret-handover.ts b/src/app/lib/nest/nest-secret-handover.ts
 --- a/src/app/lib/nest/nest-secret-handover.ts
 +++ b/src/app/lib/nest/nest-secret-handover.ts
-@@ -76,7 +76,7 @@
-   const nestAt = typeof nestRotatedAt === "string" ? Date.parse(nestRotatedAt) : NaN;
+@@ -85,7 +85,7 @@
    const ownAt = Date.parse(ownRotatedAt);
    if (!Number.isFinite(nestAt) || nestAt < ownAt) return ownRotatedAt;
--  if (nestAt > now + FUTURE_STAMP_SLACK_MS) return new Date(nestAt + 1).toISOString();
-+  if (nestAt > now + FUTURE_STAMP_SLACK_MS) return null;
-   // 3004r: once real time has passed a forged future stamp, it looks like a
-   // genuine newer rotation. A forged one lies at most the Nest's slack after
-   // this device's own rotation (the removed device posted before it was
-@@ -85,8 +85,7 @@
-   // to ours, which no own device has synced here after FORGED_STAMP_GRACE_MS,
-   // is no rotation of this account: hand over stamped just after it.
-   if (nestAt === ownAt || nestAt - ownAt > NEST_FUTURE_SLACK_MS) return null;
--  if (now - nestAt < FORGED_STAMP_GRACE_MS) return null;
--  return new Date(nestAt + 1).toISOString();
-+  return null;
+   if (nestAt > now + FUTURE_STAMP_SLACK_MS) return new Date(nestAt + 1).toISOString();
+-  const forgeable = ownRemoval && nestAt > ownAt && nestAt <= ownAt + NEST_FUTURE_SLACK_MS;
++  const forgeable = false;
+   return forgeable ? new Date(nestAt + 1).toISOString() : null;
  }
  
- /** Hands the current secret to the Nest at `url` (any URL on its origin). */
