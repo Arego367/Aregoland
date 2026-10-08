@@ -43,6 +43,15 @@ ok(handoverStamp(iso(now + 30_000), own, now) === null, 'within the clock slack:
 const ahead = now + 8 * 60_000;
 ok(handoverStamp(iso(ahead), own, now) === iso(ahead + 1), 'a stamp from the future: hand over 1 ms after it [core]');
 
+// 3004r: a Nest from before 3005q keeps the forged stamp; once real time has
+// passed it, it must not read as a genuine newer rotation for good.
+const ownR = now - 40 * 60_000;
+const forged = ownR + 9 * 60_000; // posted before the removal, 9 min ahead of the owner's rotation
+ok(handoverStamp(iso(forged), iso(ownR), forged + 5 * 60_000) === null, 'forged stamp passed, still inside the sync grace: wait');
+ok(handoverStamp(iso(forged), iso(ownR), now) === iso(forged + 1), 'forged stamp passed, grace over, no own device synced it: hand over 1 ms after it [core]');
+ok(handoverStamp(iso(ownR + 20 * 60_000), iso(ownR), now) === null, 'a newer stamp farther than the Nest slack from ours: genuine, current');
+ok(handoverStamp(iso(forged), iso(forged), now) === null, 'own device synced that rotation: current');
+
 const src = readFileSync(new URL('../src/app/lib/nest/nest-secret-handover.ts', import.meta.url), 'utf8');
 const fn = src.slice(src.indexOf('export async function handOverSecretToNest'), src.indexOf('export async function handOverSecretToNests'));
 ok(/const stamp = handoverStamp\(info\?\.rotatedAt, rotatedAt, Date\.now\(\)\);/.test(fn), 'the hand-over asks handoverStamp [core]');

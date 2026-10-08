@@ -37,6 +37,10 @@ const HANDOVER_VERSION = 1;
 const HANDOVER_TIMEOUT_MS = 15_000;
 /** 3005q: clock difference tolerated before a Nest's stamp counts as „from the future". */
 const FUTURE_STAMP_SLACK_MS = 60_000;
+/** How far ahead a Nest from before 3005q takes a stamp — `FUTURE_SLACK_MS` in `daemon/nest/nest-rotation.js`. */
+const NEST_FUTURE_SLACK_MS = 10 * 60_000;
+/** 3004r: how long a genuine rotation by another own device may take to sync here. */
+const FORGED_STAMP_GRACE_MS = 30 * 60_000;
 /** A 401 from the same Nest triggers at most one silent hand-over in this window. */
 const SILENT_RETRY_MS = 10 * 60_000;
 
@@ -70,8 +74,18 @@ function handoverSignedData(nestId: string, issuer: string, rotatedAt: string, s
  */
 export function handoverStamp(nestRotatedAt: unknown, ownRotatedAt: string, now: number): string | null {
   const nestAt = typeof nestRotatedAt === "string" ? Date.parse(nestRotatedAt) : NaN;
-  if (!Number.isFinite(nestAt) || nestAt < Date.parse(ownRotatedAt)) return ownRotatedAt;
-  if (nestAt <= now + FUTURE_STAMP_SLACK_MS) return null;
+  const ownAt = Date.parse(ownRotatedAt);
+  if (!Number.isFinite(nestAt) || nestAt < ownAt) return ownRotatedAt;
+  if (nestAt > now + FUTURE_STAMP_SLACK_MS) return new Date(nestAt + 1).toISOString();
+  // 3004r: once real time has passed a forged future stamp, it looks like a
+  // genuine newer rotation. A forged one lies at most the Nest's slack after
+  // this device's own rotation (the removed device posted before it was
+  // removed, and the rotation follows the removal); a genuine one by another
+  // own device reaches this device by device sync. So a newer stamp that close
+  // to ours, which no own device has synced here after FORGED_STAMP_GRACE_MS,
+  // is no rotation of this account: hand over stamped just after it.
+  if (nestAt === ownAt || nestAt - ownAt > NEST_FUTURE_SLACK_MS) return null;
+  if (now - nestAt < FORGED_STAMP_GRACE_MS) return null;
   return new Date(nestAt + 1).toISOString();
 }
 
