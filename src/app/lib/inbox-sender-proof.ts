@@ -257,6 +257,11 @@ export const INBOX_SENDER_PROOF = {
     kind: 'none',
     why: 'Dieselbe Messung, derselbe Weckruf.',
   },
+  node_wishes: {
+    kind: 'server-attested',
+    why: '2702x/2702fh: a packet a house node that moderates the Wünsche sealed to this device. Only the server builds this frame (WS node_wishes_send of an authenticated, active, house-wide node socket — node and house stamped by the server); on the relay it is refused. The frame alone still decides nothing: it is opened only while the founder\'s grant for that node is on, and every record inside is checked against its own signer (a node\'s with the key from the grant, a member\'s with its account chain).',
+    where: 'node_wishes_send in server.js (sendToProvenSessions with attest, RELAY_SERVER_ONLY_TYPES); applyIncomingNodeWishes → activeWishNode, then applyIncomingSpaceWishes / verifyAnyWishProof (space-wishes.ts)',
+  },
 
   // ── Not measured in 1298 — classified later, each from a measurement ────
   // A17 — derive yes, guess never. An entry nobody has checked gets no proof

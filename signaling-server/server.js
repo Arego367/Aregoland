@@ -31991,6 +31991,8 @@ const RELAY_SERVER_ONLY_TYPES = new Set([
   'contact_request', 'contact_share', 'contact_reverse', 'contact_removed', 'sym_pairing',
   'presence_update', 'support_reply', 'space_url_status', 'cloud_device_mode_changed',
   'space_node_registered', 'space_node_revoked', 'space_founder_transfer',
+  // 2702fh — a moderating node's sealed Wünsche packet: built only by the node_wishes_send handler.
+  'node_wishes',
 ]);
 
 function refillBucket(ws, key, burst, perSecond, now) {
@@ -33830,12 +33832,9 @@ wss.on('connection', (ws, req) => {
       if (!node || node.status !== 'active' || (Array.isArray(node.scoped_rooms) && node.scoped_rooms.length > 0)) return;
       if (!hausGeraetPruefer(spaceId)(target)) return;
       const out = JSON.stringify({ type: 'node_wishes', space_id: spaceId, node_id: nodeSession.node_id, enc: msg.enc });
-      let delivered = false;
-      for (const userWs of onlineUsers.get(target) ?? []) {
-        if (userWs.readyState === 1 && userWs.bufferedAmount <= SPACE_SYNC_SOCKET_BUFFER_LIMIT) {
-          try { userWs.send(out); delivered = true; } catch {}
-        }
-      }
+      // 2702fh: as the server's own word (`attest`) and only to proven sessions —
+      // the app's inbox gate takes `node_wishes` only as a server frame.
+      const delivered = sendToProvenSessions(target, out, { attest: true });
       if (!delivered) wakeupTargetDevices(target);
       return;
     }

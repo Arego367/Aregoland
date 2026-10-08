@@ -8,8 +8,9 @@
 //     a private key; switched off, the node's records are refused again.
 //   • A node-signed record counts only with the key from that grant, only in
 //     the node's own name, and only for the moderation kinds — never a vote.
-//   • A `node_wishes` frame is opened and taken; one from a node without a
-//     grant is not. The node's records travel on in members' snapshots.
+//   • A `node_wishes` frame passes the inbox gate only as the server's own
+//     frame (2702fh — it was dropped there before), is opened and taken; one
+//     from a node without a grant is not. The node's records travel on in members' snapshots.
 //   • The founder's member list for the node marks founder and moderators.
 //   • Switching the node off reaches the node itself (3004), live or when it
 //     asks after being offline; the real node then stops writing.
@@ -156,6 +157,12 @@ console.log("\n── what the node writes, on a member device ──");
   await receiveAs(me, { kind: "space-wishes", op: "snapshot", space_id: SPACE, records: { verdict: [await byNode("verdict", verdict("w4", T + 1000))] }, ts: iso(Date.now()) }, anna.deviceId);
   ok(readWishRecords("verdict", SPACE).some((x) => x.itemId === "w4"), "the node's verdict handed on in Anna's snapshot → taken (checked against its signer)");
 
+  // 2702fh — the inbox gate first, as use-inbox-listener.ts runs it before every branch:
+  // `node_wishes` counts only as the server's own frame; relayed, it never runs.
+  const { admitInboxMessage } = await import("../src/app/lib/inbox-sender-proof.ts");
+  ok(admitInboxMessage("node_wishes", { serverFrame: true }).pass, "the inbox gate lets a server-built node_wishes frame through");
+  ok(!admitInboxMessage("node_wishes", {}).pass && !admitInboxMessage("node_wishes", { senderDeviceId: anna.deviceId }).pass,
+    "… and drops one without the server's attestation (relayed by anyone)");
   // The frame path: sealed by the node, opened and taken by the app.
   await actAs(me);
   const enc = await sealFor(me.deviceId, me.idPub, add("verdict", await byNode("verdict", verdict("w5", T + 1000))));

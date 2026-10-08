@@ -20,6 +20,10 @@
 //   {"op":"decide","targetId":…,"targetKind":…,"offence":…,"outcome":"violation"|"hide-only"|"no-violation","hideReason":…}
 //   {"op":"lock","personId":…,"days":7,"reason":…} · {"op":"lift","personId":…} · {"op":"revoke","targetId":…}
 //
+// `sent` counts the sealed frames the node handed to the server for the
+// devices on the founder's list — no device answers, so it says nothing about
+// arrival (2702fh: frames that the app's inbox gate dropped counted too).
+//
 // `write` takes the node's kinds only (verdict, hide, decision, lock,
 // lockNote); id, house, name and stamp are the node's. Nothing else is
 // reachable here: no key, no member list beyond names, no sending of anything

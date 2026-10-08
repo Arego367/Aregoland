@@ -13,9 +13,9 @@
 // Run: `node signaling-server/space-node-wishes.smoke.mjs`.
 
 import { unlinkSync, existsSync } from 'fs';
-import { webcrypto } from 'crypto';
+import { createHmac, randomBytes, webcrypto } from 'crypto';
 import { WebSocket } from './websocket-client.js';
-import { makeIdentity, online } from './test-child-identity.mjs';
+import { makeIdentity, lineProof } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 import { gebundeneHausKennung } from './test-space-anchor.mjs';
@@ -148,14 +148,32 @@ async function knotenLeitung(k) {
   offen.push(ws);
   return { ws, frames };
 }
-/** A member line: online, with its session token and every frame. */
+/**
+ * A member line: online with a proven auth and its own frame key (the app's
+ * 1859 form), with its session token, every frame and every raw text.
+ */
 async function mitgliedLeitung(who) {
-  let token = '';
-  const ws = await online(TEST_PORT, who, { onAuthOk: (m) => { token = m.session_token ?? ''; } });
+  const ws = new WebSocket(WS_URL);
+  await new Promise((r, j) => { ws.once('open', r); ws.once('error', j); });
+  const key = randomBytes(32).toString('hex');
   const frames = [];
-  ws.on('message', (raw) => { try { frames.push(JSON.parse(raw.toString())); } catch {} });
+  const raw = [];
+  ws.on('message', (m) => { raw.push(m.toString()); try { frames.push(JSON.parse(m.toString())); } catch {} });
+  const proof = await lineProof(ws, who, 'auth', { frameKey: key });
+  ws.send(JSON.stringify({ type: 'auth', ...proof, frame_key: key, watchIds: [], fsk_stufe: 18 }));
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline && !frames.some((f) => f.type === 'auth_ok')) await new Promise((r) => setTimeout(r, 30));
+  const token = frames.find((f) => f.type === 'auth_ok')?.session_token ?? '';
+  ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${who.id}` }));
   offen.push(ws);
-  return { ws, frames, token };
+  return { ws, frames, raw, token, key };
+}
+/** Does this raw frame carry the server's attestation under `keyHex` (1859, `server-frame-proof.js`)? */
+function attestiert(raw, keyHex) {
+  const m = /,"srv":"([0-9a-f]{64})"\}$/.exec(raw);
+  if (!m) return false;
+  const body = `${raw.slice(0, m.index)}}`;
+  return createHmac('sha256', Buffer.from(keyHex, 'hex')).update(`aregoland-server-frame:v1\n${body}`).digest('hex') === m[1];
 }
 const pause = (ms = 300) => new Promise((r) => setTimeout(r, ms));
 const nodeWishes = (frames) => frames.filter((f) => f.type === 'node_wishes');
@@ -241,6 +259,19 @@ try {
   got = nodeWishes(M.frames);
   expect(got.length === 1 && got[0].node_id === K.node.id && got[0].space_id === HAUS && got[0].enc === 'YW50d29ydA==',
     'the member gets it with node and house stamped');
+  const rawNw = M.raw.filter((t) => t.includes('"type":"node_wishes"'));
+  expect(rawNw.length === 1 && attestiert(rawNw[0], M.key), '2702fh — … as the server\'s attested frame (the app\'s inbox gate takes it only so)');
+  {
+    // 2702fh — relayed into the member's inbox by anyone, it never arrives.
+    const relay = new WebSocket(WS_URL);
+    await new Promise((r) => relay.once('open', r));
+    relay.send(JSON.stringify({ type: 'join', roomId: `inbox:${mitglied.id}` }));
+    await pause(200);
+    relay.send(JSON.stringify({ type: 'node_wishes', space_id: HAUS, node_id: K.node.id, enc: 'Zm9yZ2Vk' }));
+    await pause();
+    relay.close();
+    expect(nodeWishes(M.frames).length === 1, '2702fh — a node_wishes relayed into the inbox reaches nobody (server-only type)');
+  }
 
   KL.ws.send(JSON.stringify({ type: 'node_wishes_send', target_user_id: fremd.id, space_id: HAUS, enc: 'eA==' }));
   await pause();
