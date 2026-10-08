@@ -34702,7 +34702,11 @@ wss.on('connection', (ws, req) => {
         // Räume: space-chat:<spaceId>:<channelId>
         blockSpaceId = relayRoom.slice('space-chat:'.length).split(':')[0];
       } else if (relayRoom.startsWith('space-meta:')) {
-        blockScope = 'space-post';
+        // 2957de: the ban only, no soft block. This line carries no post —
+        // version probes, sync requests and bundles, i.e. how a member PULLS
+        // the house (house changes go sealed over POST /space-sync, which
+        // keeps its 403 for a blocked sender). With the posting block here a
+        // blocked member got no house update at all for the whole block.
         blockSpaceId = relayRoom.slice('space-meta:'.length).split(':')[0];
       } else if (relayRoom.startsWith('space-mls:')) {
         // 1521 Schritt D: Der Beitritt ist eine Momentaufnahme, die Zustellung

@@ -88,7 +88,7 @@ import { publishSpaceAlId } from "@/app/lib/space-member-al-id";
 import { adoptRosterAlIdsIntoContacts } from "@/app/lib/space-roster-contact-al-id";
 import { collectCleanupCandidates, applyMemberCleanup, CLEANUP_THRESHOLD_DAYS, type CleanupAction, type CleanupThresholdDays } from "@/app/lib/space-member-cleanup";
 import { effectiveSpacePayStatus, ensureSpacePayState, makeInitialSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, type SpacePayStatus } from "@/app/auth/space-subscription";
-import { setSoftBlock, listSoftBlocks, revokeSoftBlock, findActiveBlock as findActiveSoftBlock, formatBlockExpiry, type SoftBlock, type SoftBlockScope, type SoftBlockSuggestion } from "@/app/lib/soft-blocks";
+import { setSoftBlock, listSoftBlocks, revokeSoftBlock, loadBlocksSetFromReports, saveBlocksSetFromReports, findActiveBlock as findActiveSoftBlock, formatBlockExpiry, type SoftBlock, type SoftBlockScope, type SoftBlockSuggestion } from "@/app/lib/soft-blocks";
 import { setSpaceBan, revokeSpaceBan, type SpaceBan } from "@/app/lib/space-bans";
 import { listSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type SpaceNode } from "@/app/lib/space-nodes";
 import { computeHelperAcl } from "@/app/lib/space-helper";
@@ -1798,7 +1798,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [softBlockSuggestion, setSoftBlockSuggestion] = useState<SoftBlockSuggestion | null>(null);
   // Pro Report den gesetzten Soft-Block speichern, damit der „bearbeitet"-
   // Status im Meldungen-Tab dauerhaft sichtbar ist. Map: reportId → SoftBlock.
-  const [softBlocksByReport, setSoftBlocksByReport] = useState<Record<string, SoftBlock>>({});
+  // 2957de: kept across reloads (the server gives a moderator no block records).
+  const [softBlocksByReport, setSoftBlocksByReport] = useState<Record<string, SoftBlock>>(() => loadBlocksSetFromReports());
+  useEffect(() => { saveBlocksSetFromReports(softBlocksByReport); }, [softBlocksByReport]);
   // 1208: Permanent-Bann — parallel zum Soft-Block-Flow.
   const [permanentBanBagatelle, setPermanentBanBagatelle] = useState<{ report: SpaceReport } | null>(null);
   const [permanentBanSheet, setPermanentBanSheet] = useState<{ report: SpaceReport; targetId: string } | null>(null);
@@ -7404,6 +7406,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         const ws = new WebSocket(signalingWsUrl());
         // 2945: Throttle for answering `space-version-sync-request` (see there).
         const syncRequestThrottle = new BackfillThrottle();
+        // 2957dd: Throttle for showing our own state to a newer prober.
+        const ownStateThrottle = new BackfillThrottle();
 
         // 1273 Schritt A: gleiche Umstellung wie an der Kanal-Leitung — erst
         // anmelden, dann beitreten. Diese Leitung trägt zusätzlich Rahmen, die ihren
@@ -7514,6 +7518,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // Wenn der andere eine neuere Version hat → Sync anfordern
               if (SpaceVersionStore.shouldAccept(spaceId, incomingMeta)) {
                 ws.send(JSON.stringify({ type: "space-version-sync-request", spaceId, requesterId: identity.deviceId, myVersion: myMeta.version }));
+                // 2957dd: … and if MY last change is my own, the other side has
+                // never seen it: two devices edited apart (a chat made while the
+                // founder was offline, his description edited offline), and the
+                // version order says only which state wins as a whole, not
+                // that mine is contained in theirs. Nobody would ever ask me —
+                // the other side holds the "newer" version. So show it mine;
+                // its lists take in what is new to them even from a not-newer
+                // sync (2957cx). Ends by itself: after the merge my last change
+                // is theirs. Throttled per prober like the answer below.
+                if (myMeta.version > 0 && myMeta.lastChangedBy === identity.deviceId
+                  && ownStateThrottle.tryAcquire(data.responderId, Date.now())) {
+                  void sendSpaceSyncTo(data.responderId, probeHouse).finally(() => ownStateThrottle.release());
+                }
               }
               return;
             }

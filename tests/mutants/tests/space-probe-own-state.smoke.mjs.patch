@@ -1,0 +1,11 @@
+--- a/src/app/components/SpacesScreen.tsx
++++ b/src/app/components/SpacesScreen.tsx
+@@ -7527,7 +7527,7 @@
+                 // its lists take in what is new to them even from a not-newer
+                 // sync (2957cx). Ends by itself: after the merge my last change
+                 // is theirs. Throttled per prober like the answer below.
+-                if (myMeta.version > 0 && myMeta.lastChangedBy === identity.deviceId
++                if (false && myMeta.version > 0 && myMeta.lastChangedBy !== identity.deviceId
+                   && ownStateThrottle.tryAcquire(data.responderId, Date.now())) {
+                   void sendSpaceSyncTo(data.responderId, probeHouse).finally(() => ownStateThrottle.release());
+                 }

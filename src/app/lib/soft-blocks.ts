@@ -9,6 +9,7 @@
  */
 import { proofHeaders } from '@/app/lib/proof-headers';
 import { signData, type SigningKey } from '@/app/auth/crypto';
+import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
@@ -160,4 +161,39 @@ export function formatBlockExpiry(iso: string): string {
   const hh = d.getHours().toString().padStart(2, '0');
   const mi = d.getMinutes().toString().padStart(2, '0');
   return `${dd}.${mm}.${yyyy} ${hh}:${mi}`;
+}
+
+/**
+ * 2957de: The blocks THIS device set from a report, by report id. The server
+ * hands full block records (with the id a revoke needs) only to the blocked
+ * person (240b/B2) — so a moderator's report row lost its „Soft-Block widerrufen“
+ * at the next reload and offered „Soft-Block setzen“ again while the block was
+ * still in force. Only active, unexpired blocks are kept.
+ */
+const SET_BLOCKS_KEY = localKey("aregoland_soft_blocks_set_from_reports", {
+  stays: "device",
+  why: "Welche Sperre dieses Gerät aus einer Meldung gesetzt hat — fremde Sperren gibt der Server nur dem Betroffenen heraus.",
+});
+
+function liveBlocks(map: unknown, nowMs: number): Record<string, SoftBlock> {
+  const out: Record<string, SoftBlock> = {};
+  if (!map || typeof map !== 'object' || Array.isArray(map)) return out;
+  for (const [reportId, b] of Object.entries(map as Record<string, unknown>)) {
+    const block = b as Partial<SoftBlock> | null;
+    if (!block || typeof block.id !== 'string' || block.status !== 'active') continue;
+    const until = typeof block.expires_at === 'string' ? Date.parse(block.expires_at) : NaN;
+    if (!Number.isFinite(until) || until <= nowMs) continue;
+    out[reportId] = block as SoftBlock;
+  }
+  return out;
+}
+
+/** The blocks this device set from reports that are still in force. */
+export function loadBlocksSetFromReports(nowMs: number = Date.now()): Record<string, SoftBlock> {
+  try { return liveBlocks(JSON.parse(readLocal(SET_BLOCKS_KEY) ?? '{}'), nowMs); } catch { return {}; }
+}
+
+/** Store the map (expired and revoked ones fall out). */
+export function saveBlocksSetFromReports(map: Record<string, SoftBlock>, nowMs: number = Date.now()): void {
+  writeLocal(SET_BLOCKS_KEY, JSON.stringify(liveBlocks(map, nowMs)));
 }
