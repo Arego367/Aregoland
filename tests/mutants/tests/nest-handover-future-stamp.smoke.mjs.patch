@@ -1,12 +1,12 @@
 diff --git a/src/app/lib/nest/nest-secret-handover.ts b/src/app/lib/nest/nest-secret-handover.ts
 --- a/src/app/lib/nest/nest-secret-handover.ts
 +++ b/src/app/lib/nest/nest-secret-handover.ts
-@@ -85,7 +85,7 @@
-   const ownAt = Date.parse(ownRotatedAt);
-   if (!Number.isFinite(nestAt) || nestAt < ownAt) return ownRotatedAt;
-   if (nestAt > now + FUTURE_STAMP_SLACK_MS) return new Date(nestAt + 1).toISOString();
--  const forgeable = ownRemoval && nestAt > ownAt && nestAt <= ownAt + NEST_FUTURE_SLACK_MS;
-+  const forgeable = false;
+@@ -95,7 +95,7 @@
+   // under the pending notice can be pressed minutes later; by then another
+   // device may have removed a second device and handed over a genuine newer
+   // secret in the band, which this device has not met yet.
+-  const remover = ownRemoval && now - ownAt <= REMOVER_WINDOW_MS;
++  const remover = ownRemoval;
+   const forgeable = remover && nestAt > ownAt && nestAt <= ownAt + NEST_FUTURE_SLACK_MS;
    return forgeable ? new Date(nestAt + 1).toISOString() : null;
  }
- 

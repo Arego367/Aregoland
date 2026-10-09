@@ -48,13 +48,18 @@ ok(handoverStamp(iso(ahead), own, now) === iso(ahead + 1), 'a stamp from the fut
 // over past a stamp within the Nest's 10 min slack of its own rotation. A
 // device that may be lagging keeps „current" — it cannot know its secret is
 // the newest (two removals within 10 min).
-const ownR = now - 40 * 60_000;
-const forged = ownR + 9 * 60_000; // posted before the removal, 9 min ahead of the remover's rotation
-ok(handoverStamp(iso(forged), iso(ownR), now, true) === iso(forged + 1), 'remover, forged stamp already past the slack: hand over 1 ms after it [core]');
+// 3004x: and only right after its rotation (2 min) — a retry pressed later
+// may meet another device's genuine newer rotation.
+const ownR = now - 30_000;            // the remover rotated 30 s ago
+const forged = ownR + 80_000;         // posted before the removal; already within the 60 s clock slack
+ok(handoverStamp(iso(forged), iso(ownR), now, true) === iso(forged + 1), 'remover right after its rotation, forged stamp past the slack: hand over 1 ms after it [core]');
 ok(handoverStamp(iso(forged), iso(ownR), now) === null, 'the same stamp from a non-remover: current [core]');
-ok(handoverStamp(iso(ownR + 10 * 60_000), iso(ownR), now, true) === iso(ownR + 10 * 60_000 + 1), 'the band ends exactly at own + 10 min (inside) [core]');
-ok(handoverStamp(iso(ownR + 10 * 60_000 + 1), iso(ownR), now, true) === null, 'beyond own + 10 min: genuine, current even for the remover');
 ok(handoverStamp(iso(ownR), iso(ownR), now, true) === null, 'remover, same stamp: current');
+const later = ownR + 5 * 60_000;      // „Schlüssel übergeben" pressed 5 min after the rotation
+const genuine = ownR + 4 * 60_000;    // another device removed a second device and handed over
+ok(handoverStamp(iso(genuine), iso(ownR), later, true) === null, 'retry minutes later meets a genuine newer rotation in the band: current [core]');
+ok(handoverStamp(iso(ownR + 60_000), iso(ownR), ownR + 2 * 60_000, true) === iso(ownR + 60_001), 'the remover window ends exactly at own + 2 min (inside)');
+ok(handoverStamp(iso(ownR + 60_000), iso(ownR), ownR + 2 * 60_000 + 1, true) === null, 'one ms after the remover window: current');
 
 const src = readFileSync(new URL('../src/app/lib/nest/nest-secret-handover.ts', import.meta.url), 'utf8');
 const fn = src.slice(src.indexOf('export async function handOverSecretToNest'), src.indexOf('export async function handOverSecretToNests'));

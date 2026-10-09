@@ -39,6 +39,12 @@ const HANDOVER_TIMEOUT_MS = 15_000;
 const FUTURE_STAMP_SLACK_MS = 60_000;
 /** How far ahead a Nest from before 3005q takes a stamp — `FUTURE_SLACK_MS` in `daemon/nest/nest-rotation.js`. */
 const NEST_FUTURE_SLACK_MS = 10 * 60_000;
+/**
+ * 3004x: how long after this device's own rotation it still counts as the
+ * remover — the first hand-over right after the removal, a passkey touch
+ * included. A retry pressed later may meet another device's genuine rotation.
+ */
+const REMOVER_WINDOW_MS = 2 * 60_000;
 /** A 401 from the same Nest triggers at most one silent hand-over in this window. */
 const SILENT_RETRY_MS = 10 * 60_000;
 
@@ -85,7 +91,12 @@ export function handoverStamp(nestRotatedAt: unknown, ownRotatedAt: string, now:
   const ownAt = Date.parse(ownRotatedAt);
   if (!Number.isFinite(nestAt) || nestAt < ownAt) return ownRotatedAt;
   if (nestAt > now + FUTURE_STAMP_SLACK_MS) return new Date(nestAt + 1).toISOString();
-  const forgeable = ownRemoval && nestAt > ownAt && nestAt <= ownAt + NEST_FUTURE_SLACK_MS;
+  // 3004x: the remover only right after its rotation. „Schlüssel übergeben"
+  // under the pending notice can be pressed minutes later; by then another
+  // device may have removed a second device and handed over a genuine newer
+  // secret in the band, which this device has not met yet.
+  const remover = ownRemoval && now - ownAt <= REMOVER_WINDOW_MS;
+  const forgeable = remover && nestAt > ownAt && nestAt <= ownAt + NEST_FUTURE_SLACK_MS;
   return forgeable ? new Date(nestAt + 1).toISOString() : null;
 }
 
