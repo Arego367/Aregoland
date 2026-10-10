@@ -411,6 +411,36 @@ seedAsOwner();
 applyRemoteApprovalReport("T2", { deviceId: A1, name: "Anna", updatedAt: fresh() }, { reportedAt: fresh() }, A1);
 ok(!!member("T2", A1)?.pendingApproval && !member("T2", A1)?.pendingApprovals, "einmalig: weiterhin Einzel-Slot, keine Vorkommens-Map");
 
+// ── Rückzug einer Vorkommens-Meldung (P8-3) ─────────────────────────────────
+console.log("── wiederkehrend: Meldung eines Vorkommens zurückziehen ──");
+// Mitglied-Seite: pending[Mo] + pending[Di] geseedet, der Tap auf Montag räumt
+// nur Montag.
+seedAsMember({ recurrence: "FREQ=DAILY" });
+{
+  const all = loadTasks();
+  const me = all[0].invitedMembers.find((m) => m.deviceId === "M1");
+  me.pendingApprovals = { "2026-06-15": { reportedAt: OLD }, "2026-06-16": { reportedAt: OLD } };
+  localStorage.setItem(TASKS_KEY, JSON.stringify(all));
+}
+setLocalMemberStatus("T1@2026-06-15", "M1", "Ich", "open");
+ok(!member("T1", "M1")?.pendingApprovals?.["2026-06-15"], "Rückzug räumt die Schwebe des Vorkommens");
+ok(!!member("T1", "M1")?.pendingApprovals?.["2026-06-16"], "das andere Vorkommen bleibt gemeldet");
+// Urheber-Seite: das `open` des Mitglieds räumt seine Meldung — nur wenn es
+// jünger ist als die Meldung.
+seedRecurringOwner();
+const repAt = fresh();
+applyRemoteApprovalReport("T3", { deviceId: A1, name: "Anna", updatedAt: repAt }, { reportedAt: repAt }, A1, "2026-06-15");
+ok(handleTaskStatusUpdate({ _t: "task_status_update", taskId: "T3", deviceId: A1, name: "Anna", status: "open", updatedAt: OLD, date: "2026-06-15" }, A1),
+  "älteres open kommt an");
+ok(!!member("T3", A1)?.pendingApprovals?.["2026-06-15"], "ein open ÄLTER als die Meldung räumt sie nicht");
+handleTaskStatusUpdate({ _t: "task_status_update", taskId: "T3", deviceId: A1, name: "Anna", status: "open", updatedAt: fresh(), date: "2026-06-15" }, A1);
+ok(!member("T3", A1)?.pendingApprovals?.["2026-06-15"], "Rückzug des Mitglieds räumt pendingApprovals[Vorkommen] beim Urheber");
+const lateAt = "2026-02-01T00:00:01.000Z";
+applyRemoteApprovalReport("T3", { deviceId: A1, name: "Anna", updatedAt: lateAt }, { reportedAt: lateAt }, A1, "2026-06-15");
+ok(!member("T3", A1)?.pendingApprovals?.["2026-06-15"], "eine verspätete ältere Meldung bleibt zurückgezogen");
+applyRemoteApprovalReport("T3", { deviceId: A1, name: "Anna", updatedAt: fresh() }, { reportedAt: fresh() }, A1, "2026-06-15");
+ok(!!member("T3", A1)?.pendingApprovals?.["2026-06-15"], "neue Meldung danach kommt wieder an");
+
 // ── Sub-Merge + Urheber-Guard der Vorkommens-Maps (Sicherheit) ───────────────
 // Lokal: I1 Urheber, A1 hat pending[Mo] + approved[Di]; ICH (M1) bin Mitglied.
 localStorage.setItem(TASKS_KEY, JSON.stringify([{

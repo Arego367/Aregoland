@@ -1369,6 +1369,13 @@ export function setLocalMemberStatus(
       occurrences: { ...(prev?.occurrences ?? {}), [occ!.date]: mark },
       updatedAt: stamp,
     };
+    // Withdrawing the report of one occurrence (5.60, audit P8-3): `open` on an
+    // approval series clears that day's pending report, like the single slot.
+    if (master.requiresApproval && status === 'open' && prev?.pendingApprovals?.[occ!.date]) {
+      const pending = { ...prev.pendingApprovals };
+      delete pending[occ!.date];
+      memberEntry.pendingApprovals = Object.keys(pending).length ? pending : undefined;
+    }
   } else {
     memberEntry = {
       deviceId: prev?.deviceId ?? deviceId,
@@ -1544,6 +1551,15 @@ export function applyRemoteMemberStatus(
           occurrences: { ...(existing.occurrences ?? {}), [occDate!]: mark },
           updatedAt: Date.parse(member.updatedAt) > Date.parse(existing.updatedAt) ? member.updatedAt : existing.updatedAt,
         };
+        // The member withdraws their report of this occurrence (5.60, P8-3):
+        // an `open` newer than the report clears it — never a later report.
+        const report = existing.pendingApprovals?.[occDate!];
+        if (master.requiresApproval && member.status === 'open' && report
+          && Date.parse(report.reportedAt) < Date.parse(mark.updatedAt)) {
+          const pending = { ...existing.pendingApprovals };
+          delete pending[occDate!];
+          members[i].pendingApprovals = Object.keys(pending).length ? pending : undefined;
+        }
         changed = true;
         continue;
       }
@@ -1702,6 +1718,9 @@ export function applyRemoteApprovalReport(
         const prev = members[i];
         const existingReport = prev.pendingApprovals?.[occDate];
         if (existingReport && Date.parse(existingReport.reportedAt) >= Date.parse(report.reportedAt)) continue;
+        // Withdrawn after it was made (P8-3): a late report stays withdrawn.
+        const withdrawn = prev.occurrences?.[occDate];
+        if (withdrawn?.status === 'open' && Date.parse(withdrawn.updatedAt) > Date.parse(report.reportedAt)) continue;
         members[i] = {
           ...prev,
           name: member.name,

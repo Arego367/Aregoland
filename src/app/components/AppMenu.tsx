@@ -327,7 +327,8 @@ export function AppContextMenu({
 
   const close = useCallback(() => setOpen(false), []);
 
-  if (!isValidElement(children)) return <>{children}</>;
+  // Nothing to offer → no menu: a hold would open an empty sheet.
+  if (!isValidElement(children) || actions.length === 0) return <>{children}</>;
   const element = children as ReactElement<Record<string, unknown>>;
 
   const anchored = cloneElement(element, {

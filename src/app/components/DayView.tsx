@@ -863,7 +863,11 @@ export default function DayView({
     const out: Task[] = [];
     for (const t of tasks) {
       if (t.listId || t.parentTaskId || t.recurrence) continue;
-      if (t.status === "done") {
+      // The owner who deselected themselves (5.66) never gets the master status
+      // mirrored: done is when all members are done, on the last one's stamp (P8-4).
+      const ownerOnly = ownerNotParticipating(t, myDeviceId, ownIds);
+      const status = ownerOnly ? effectiveStatus(t, myDeviceId, ownIds) : t.status;
+      if (status === "done") {
         // Erledigte hängen am ERLEDIGUNGSTAG — auf jedem Tag, nicht nur heute
         // (Forgejo #63: „wie die Termine", sonst verschwinden sie nach dem
         // Tageswechsel komplett aus der Ansicht). Erledigungs-Anker `completedAt`
@@ -872,7 +876,9 @@ export default function DayView({
         // `toIsoDate`) prüfen, statt die UTC-ISO-Zeichenkette zu schneiden.
         // Sonst fällt eine heute erledigte Aufgabe im Fenster, in dem lokales
         // Datum ≠ UTC-Datum ist, fälschlich aus dem Topf (Bug 174b).
-        const doneStamp = t.completedAt ?? t.updatedAt;
+        const doneStamp = ownerOnly
+          ? (t.invitedMembers ?? []).map((m) => m.updatedAt).reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a))
+          : t.completedAt ?? t.updatedAt;
         if (doneStamp) {
           if (toIsoDate(new Date(doneStamp)) === day) out.push(t);
         } else if (t.dueDate === day) {
@@ -880,9 +886,9 @@ export default function DayView({
           out.push(t);
         }
       } else if (isToday) {
-        if (t.status === "open") {
+        if (status === "open") {
           if (!t.dueDate || t.dueDate <= day) out.push(t);
-        } else if (t.status === "snoozed") {
+        } else if (status === "snoozed") {
           if (t.snoozedUntil && t.snoozedUntil.slice(0, 10) <= day) out.push(t);
         }
       } else if (t.dueDate === day) {
@@ -1176,11 +1182,21 @@ export default function DayView({
       const isApprovalMember =
         master.requiresApproval &&
         !!master.invitedBy && !isMineId(master.invitedBy, myDeviceId, ownIds);
-      // Wiederkehrende Freigabe-Aufgabe (11.24): pro Vorkommen melden. Schon
-      // gemeldet ODER bestätigt → kein erneutes Melden (der Urheber lehnt sonst ab).
+      // Wiederkehrende Freigabe-Aufgabe (11.24): pro Vorkommen melden. Bestätigt
+      // → nichts mehr zu tun; gemeldet → der Tap zieht die Meldung dieses
+      // Vorkommens zurück (wie beim Einzel-Slot, P8-3).
       if (isApprovalMember && master.recurrence && occ) {
         const d = occ.date;
-        if (ownEntry?.pendingApprovals?.[d] || ownEntry?.approvedDates?.[d]) return;
+        if (ownEntry?.approvedDates?.[d]) return;
+        if (ownEntry?.pendingApprovals?.[d]) {
+          const updated = setLocalMemberStatus(taskId, myDeviceId, myName, 'open');
+          if (updated) {
+            dispatchTaskStatusUpdate(updated, 'open', d);
+            if (master.listId) broadcastListItemStatus(updated, 'open', d);
+          }
+          refreshTasksAndLists();
+          return;
+        }
         setReportingTask({ task: master, occDate: d });
         return;
       }
@@ -1244,6 +1260,9 @@ export default function DayView({
     const occ = parseTaskOccurrenceId(taskId);
     const masterId = occ ? occ.masterId : taskId;
     const master = tasks.find((t) => t.id === masterId);
+    // Same as the tick (5.66): the owner who deselected themselves has no own
+    // status to snooze — setLocalMemberStatus would add them back (P8-2).
+    if (master && ownerNotParticipating(master, myDeviceId, ownIds)) return;
     if (master && isInvitedTask(master) && myDeviceId) {
       const updated = setLocalMemberStatus(taskId, myDeviceId, myName, 'snoozed', untilDay);
       if (updated) {
@@ -1507,9 +1526,12 @@ export default function DayView({
             onSnoozeItem={handleSnoozeItem}
             onOpenItem={handleOpenItemEditor}
             onOpenApproval={(task, member, occDate) => setDecidingApproval({ task, member, occDate })}
-            onAddItem={(title) => handleAddListItem(list.id, title)}
+            // Withdrawn (removed me / deleted): its members are still on it until
+            // „Behalten"/„Löschen", so a new entry would reach them as a fresh
+            // share question — no add row, no editor there (P8-6).
+            onAddItem={list.revoked ? undefined : (title) => handleAddListItem(list.id, title)}
             withdrawnTasks={withdrawnTasks.filter((e) => e.listId === list.id)}
-            onOpenEditContainer={() => setEditingList(list)}
+            onOpenEditContainer={list.revoked ? undefined : () => setEditingList(list)}
             onKeepRevoked={() => handleKeepRevokedList(list.id)}
             onDeleteRevoked={() => handleDeleteRevokedList(list.id)}
             onKeepRevokedTask={handleKeepRevokedTask}
@@ -3000,7 +3022,11 @@ function effectiveStatus(item: Task, myDeviceId: string, own: Set<string>): Task
   const ownMember = ownEntryOf(item, myDeviceId, own);
   if (ownMember) {
     if (!date) return ownMember.status;
-    if (item.requiresApproval) return ownMember.approvedDates?.[date] ? 'done' : 'open';
+    // Only a member's done waits for the owner; the owner's own entry carries
+    // its tick like any shared series (5.60, audit P8-1).
+    if (item.requiresApproval && !isMineId(item.invitedBy, myDeviceId, own)) {
+      return ownMember.approvedDates?.[date] ? 'done' : 'open';
+    }
     return item.status;
   }
   // Urheber ohne eigene Teilnahme (5.66): kein eigener Status → aus den
@@ -3095,12 +3121,15 @@ function ItemRow({
     : occDate
       ? item.status
       : (ownMember?.status ?? master.status);
-  const isDone = isRecApproval
-    ? (ownerAssignedOnly
-        ? (nonOwnerMembers.length > 0 && nonOwnerMembers.every((m) => !!m.approvedDates?.[day]))
-        : !!ownMember?.approvedDates?.[day])
-    : (isInvited ? ownStatus : item.status) === "done";
-  const isSnoozed = !isRecApproval && (isInvited ? ownStatus : item.status) === "snoozed";
+  // The owner who takes part ticks their own occurrence directly (5.60): their
+  // entry never gets `approvedDates`, so it reads like any shared series (P8-1).
+  const readsApproval = isRecApproval && !isMineId(master.invitedBy, myDeviceId, ownIds);
+  const isDone = isRecApproval && ownerAssignedOnly
+    ? (nonOwnerMembers.length > 0 && nonOwnerMembers.every((m) => !!m.approvedDates?.[day]))
+    : readsApproval
+      ? !!ownMember?.approvedDates?.[day]
+      : (isInvited ? ownStatus : item.status) === "done";
+  const isSnoozed = !readsApproval && (isInvited ? ownStatus : item.status) === "snoozed";
   const isRecurrenceInstance = !!occ;
   const hasReminder = !!master.reminder;
   // Multi-Tap seit 1161d Opt-in (Default aus) — nur bei ausdrücklich gesetztem Flag.
@@ -3135,7 +3164,7 @@ function ItemRow({
 
   return (
     <div className={`relative ${nested ? "ps-6" : ""}`}>
-      <AppContextMenu actions={snoozeActions(day, t, (until) => onSnooze(item.id, until))}>
+      <AppContextMenu actions={ownerAssignedOnly ? [] : snoozeActions(day, t, (until) => onSnooze(item.id, until))}>
       <div
         /* 0.1.83: `gap-1` and no negative side margin on any control in the
            row — three 44-px targets side by side leave no gap to pull a
@@ -3777,7 +3806,7 @@ function MemberRow({
       </span>
       {inviter && (
         <span className="text-xs text-fg-muted italic">
-          {t("day.memberInvitedBy", { name: inviter.name })}
+          {t("day.memberInvitedBy", { name: invitedMemberName(inviter, myDeviceId) })}
         </span>
       )}
     </div>
@@ -3830,7 +3859,7 @@ function ListMemberStrip({
       </div>
       {inviter && (
         <span className="text-[10px] text-fg-muted italic">
-          {t("day.memberInvitedBy", { name: inviter.name })}
+          {t("day.memberInvitedBy", { name: invitedMemberName(inviter, myDeviceId) })}
         </span>
       )}
     </div>
