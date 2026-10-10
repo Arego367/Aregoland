@@ -4302,8 +4302,13 @@ export default function App() {
           nichts. Wer laenger warten muss, sieht die stehende Kopfzeile. */}
       {/* Die Fehler-Grenze liegt AUSSEN um das Nachladen: schlaegt ein
           Bildschirm-Stueck endgueltig fehl, bekommt der Nutzer hier einen Satz
-          und einen Knopf — statt der app-weiten Entwickler-Fehlerseite. */}
-      <ScreenLoadBoundary resetKey={currentScreen}>
+          und einen Knopf — statt der app-weiten Entwickler-Fehlerseite.
+          3200: a screen that crashes in its own render is caught here too;
+          its way out is the start page (none when the start page crashed). */}
+      <ScreenLoadBoundary
+        resetKey={currentScreen}
+        onHome={currentScreen === "dashboard" ? undefined : () => setCurrentScreen("dashboard")}
+      >
       <Suspense fallback={<div className="min-h-dvh" aria-busy="true" aria-live="polite" />}>
         {currentScreen === "dashboard" && (
           <DashboardScreen

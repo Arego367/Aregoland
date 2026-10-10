@@ -74,8 +74,26 @@ export function withChunkRecovery<T>(load: () => Promise<T>): () => Promise<T> {
       location.reload();
       return new Promise<T>(() => { /* absichtlich offen — der Neustart kommt */ });
     }
-    throw err;
+    throw markScreenLoadError(err);
   });
+}
+
+/** Marks an error as „this piece could not be LOADED" (3200, audit P3-2). */
+const SCREEN_LOAD_ERROR = Symbol("aregoland.screenLoad");
+
+/**
+ * Tags a failed import, so `ScreenLoadBoundary` can tell it from a screen that
+ * crashed in its own render — only the first is helped by a reload or by the
+ * network. A non-object rejection is wrapped, since a symbol cannot sit on it.
+ */
+function markScreenLoadError(err: unknown): object {
+  const tagged = err && typeof err === "object" ? err : new Error(String(err));
+  (tagged as Record<symbol, unknown>)[SCREEN_LOAD_ERROR] = true;
+  return tagged;
+}
+
+export function isScreenLoadError(err: unknown): boolean {
+  return !!err && typeof err === "object" && (err as Record<symbol, unknown>)[SCREEN_LOAD_ERROR] === true;
 }
 
 /**

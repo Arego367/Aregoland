@@ -456,6 +456,19 @@ const setzeOnline = (wert) =>
   ok(await withChunkRecovery(() => Promise.resolve("gut"))() === "gut",
     "Ein erfolgreicher Ladevorgang muss unveraendert durchgereicht werden");
 
+  // 3200 (audit P3-2): only a failed load carries the mark; a screen that
+  // crashed in its own render must not be told „could not be loaded".
+  const { isScreenLoadError } = await import("../src/app/screen-chunks.ts");
+  speicherSitzung.clear();
+  setzeOnline(false);
+  const abgelehnt = await withChunkRecovery(fehler)().catch((e) => e);
+  ok(isScreenLoadError(abgelehnt), "Ein endgueltig fehlgeschlagenes Nachladen muss als Ladefehler markiert sein");
+  const nackt = await withChunkRecovery(() => Promise.reject("weg"))().catch((e) => e);
+  ok(isScreenLoadError(nackt), "Auch eine Ablehnung ohne Error-Objekt muss als Ladefehler markiert ankommen");
+  ok(!isScreenLoadError(new RangeError("Invalid time value")),
+    "Ein Absturz im Rendern darf NICHT als Ladefehler gelten");
+  setzeOnline(true);
+
   // Die freundliche Meldung, wenn die Selbstheilung nicht mehr greift.
   const grenze = lies("src/app/components/ScreenLoadBoundary.tsx");
   warnPoint(/getDerivedStateFromError/.test(grenze) && /screenLoad\./.test(grenze),
@@ -463,7 +476,9 @@ const setzeOnline = (wert) =>
   warnPoint(/<ScreenLoadBoundary/.test(lies("src/app/App.tsx")),
     "Die Fehler-Grenze haengt nicht mehr in App.tsx — ein fehlendes Stueck zeigte dann die Entwickler-Fehlerseite");
   const texte = JSON.parse(lies("src/i18n/locales/de.json")).screenLoad ?? {};
-  const fehlend = ["title", "offline", "retryHint", "reload"].filter((k) => !texte[k]);
+  const fehlend = ["title", "offline", "retryHint", "reload", "crashTitle", "crashHint", "crashHintHome", "home"].filter((k) => !texte[k]);
+  warnPoint(/componentDidCatch/.test(grenze) && /isScreenLoadError/.test(grenze),
+    "ScreenLoadBoundary protokolliert nicht oder unterscheidet Ladefehler nicht von Abstuerzen (3200)");
   warnPoint(fehlend.length === 0, `Diese Texte fehlen in de.json unter screenLoad: ${fehlend.join(", ")}`);
 }
 

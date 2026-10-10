@@ -17,6 +17,7 @@
 import {
   toDateStr,
   parseDate,
+  pickerStart,
   weekdayMon,
   getMonthGrid,
   computeRollingDates,
@@ -483,6 +484,23 @@ eq(eventDatesInRange(laufend, "2026-08-08", "2026-09-08")[0], undefined, "abgela
 eq(eventDatesInRange(laufend, "2026-08-01", "2026-09-01")[0], "2026-08-03", "künftige Spanne: der erste Tag");
 const laufendeSerie = { ...laufend, rrule: "FREQ=WEEKLY" };
 eq(eventDatesInRange(laufendeSerie, "2026-08-05", "2026-09-05")[0], "2026-08-05", "laufende Serien-Spanne: heute");
+
+// ── 8. Date picker start on a non-ISO value (3200, audit P4-1) ──────────────
+// The sheet formats its cursor in render, while closed too; an invalid date
+// made `Intl.DateTimeFormat#format` throw and took the whole screen down.
+{
+  const fallback = new Date(2026, 0, 1);
+  const fmt = new Intl.DateTimeFormat("de", { month: "long", year: "numeric" });
+  for (const bad of ["03-15", "2026-03-13T10:00", "15.03.1990", "x"]) {
+    const d = pickerStart(bad, fallback);
+    eq(d, fallback, `pickerStart(${JSON.stringify(bad)}) falls back`);
+    let threw = false;
+    try { fmt.format(d); } catch { threw = true; }
+    ok(!threw, `month title for ${JSON.stringify(bad)} does not throw`);
+  }
+  eq(toDateStr(pickerStart("1990-03-15", fallback)), "1990-03-15", "a clean value opens on its own day");
+  eq(pickerStart("", fallback), fallback, "an empty value opens on the fallback");
+}
 
 // ── Ergebnis ─────────────────────────────────────────────────────────────────
 console.log("");

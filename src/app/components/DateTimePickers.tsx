@@ -4,7 +4,7 @@ import { useTranslation } from "@/i18n/react";
 import { AdaptiveSheet, DialogTitle, DialogClose } from "./ui/AppDialog";
 import Button from "./Button";
 import { cn } from "./ui/utils";
-import { getMonthGrid, parseDate, toDateStr } from "@/app/lib/calendar-grid";
+import { getMonthGrid, pickerStart, toDateStr } from "@/app/lib/calendar-grid";
 
 // Die beiden eigenen Auswähler des Eingabefelds (`0 App Module.md` 0.1.37).
 // Sie ersetzen die Auswähler, die `<input type="date">`/`type="time"` vom
@@ -83,7 +83,7 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel }: Dat
 
   // Der Tag, der gerade den Fokus trägt (Roving-Tabindex): nur er ist
   // tabbar, alle anderen Zellen liegen auf -1.
-  const [cursor, setCursor] = useState<Date>(() => (value ? parseDate(value) : today));
+  const [cursor, setCursor] = useState<Date>(() => pickerStart(value, today));
   const gridRef = useRef<HTMLDivElement>(null);
   // Erst nach einer Tastatur-Bewegung den Fokus nachziehen — sonst risse das
   // Öffnen den Fokus aus dem Blatt-Kopf.
@@ -91,7 +91,7 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel }: Dat
 
   useEffect(() => {
     if (open) {
-      setCursor(value ? parseDate(value) : new Date());
+      setCursor(pickerStart(value, new Date()));
       moved.current = false;
     }
   }, [open, value]);

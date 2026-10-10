@@ -47,6 +47,19 @@ export function parseDate(s: string): Date {
   return localDate(y, m - 1, d);
 }
 
+/**
+ * Where the date picker opens: the given day, or `fallback` when the value is
+ * not a clean `YYYY-MM-DD` (3200, audit P4-1). The value comes from callers and
+ * from stored or synced records (`03-15`, `2026-03-13T10:00`); an invalid date
+ * makes `Intl.DateTimeFormat#format` throw in the sheet's render, and the sheet
+ * is mounted while closed — one such record crashed the whole editor screen.
+ */
+export function pickerStart(value: string | undefined, fallback: Date): Date {
+  if (!value) return fallback;
+  const d = parseDate(value);
+  return Number.isNaN(d.getTime()) ? fallback : d;
+}
+
 /** Monday-based weekday number (0=Mon, 6=Sun). */
 export function weekdayMon(d: Date): number {
   return (d.getDay() + 6) % 7;
