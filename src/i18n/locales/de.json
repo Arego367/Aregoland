@@ -3603,6 +3603,7 @@
     "recurScopeOne": "Nur diesen Termin",
     "recurScopeFuture": "Diesen und alle zukünftigen",
     "recurScopeAll": "Alle Termine der Serie",
+    "seriesGoneSavedSingle": "Die Serie gibt es nicht mehr — sie wurde inzwischen gelöscht. Deine Änderung steht jetzt als einzelner Termin im Kalender.",
     "spaceLayers": "Häuser",
     "layerColorPick": "Farbe für diesen Kalender wählen",
     "layerColorReset": "Auf Haus-Farbe zurücksetzen",

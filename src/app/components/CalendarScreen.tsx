@@ -2569,7 +2569,25 @@ export default function CalendarScreen({
       setShowForm(false);
       setEditingEvent(null);
       setEditingInstanceDate(null);
-      if (idx < 0) return;
+      if (idx < 0) {
+        // Die Serie wurde inzwischen gelöscht (anderes Gerät, Audit P6-7) —
+        // das Getippte geht nicht stumm verloren: es wird ein einzelner Termin
+        // mit eigener ID (die alte trägt den Grabstein der Serie), und ein
+        // Hinweis sagt es.
+        const standalone: CalendarEvent = stampUpdatedAt({
+          ...ev,
+          id: generateId(),
+          rrule: undefined,
+          exdates: undefined,
+          organizerDeviceId: ev.organizerDeviceId ?? myDeviceId,
+        });
+        commitEvents([...prev, standalone]);
+        scheduleSWReminder(standalone);
+        broadcastEventUpsert(standalone, 'add');
+        notifyInvitees(standalone);
+        showAppToast({ text: i18n.t('calendar.seriesGoneSavedSingle'), type: 'warning' });
+        return;
+      }
       const master = prev[idx];
       // Das VORKOMMEN, nicht der angetippte Tag einer mehrtägigen Instanz
       // (2944b #22) — Ausfall-Tag und Schnitt hängen an seinem Anfang.
@@ -2656,7 +2674,7 @@ export default function CalendarScreen({
     setShowForm(false);
     setEditingEvent(null);
     setEditingInstanceDate(null);
-  }, [commitEvents]);
+  }, [commitEvents, i18n]);
 
   // 1190 — Kind sendet Termin-Vorschlag an alle Verwalter. Ein Outbox-Eintrag pro
   // Empfänger; App.tsx routet via `aregoland-send-calendar-proposal` weiter.
@@ -6356,6 +6374,11 @@ export function EventDetailModal({
   // löschte ein Bestätigen dort die ganze Serie.
   const isSeriesInstance = !!(event.rrule && instanceDate);
   const [showConfirm, setShowConfirm] = useState(false);
+  // Bearbeiten/Löschen/Duplizieren nur am eigenen Termin (Audit P7-4): eine
+  // empfangene Einladung, ein Haus- oder Abo-Termin liegt nicht in `events` —
+  // Löschen fand nichts, Bearbeiten legte eine `invite-…`-Kopie bei mir an.
+  // Eine zurückgezogene Einladung behält/löscht man über ihr Banner.
+  const isOwn = isDraggableOwnEvent(event.id);
   const c = getColor(event.color);
   const dateObj = parseDate(displayDateStr);
   // Spanne (5.4.4): Bei einer Serien-Instanz wandert sie auf das angeklickte
@@ -6379,7 +6402,7 @@ export function EventDetailModal({
   // Ausfallen lassen geht nur an einem Tag, der wirklich zur Spanne gehört, und
   // nur bei eigenen Terminen (fremde/synthetische ändern wir nicht).
   const canSkipDay = span.dayCount > 1
-    && isDraggableOwnEvent(event.id)
+    && isOwn
     && displayDateStr >= span.startDate
     && displayDateStr <= span.endDate
     && !(event.exdates ?? []).includes(displayDateStr);
@@ -6604,34 +6627,36 @@ export function EventDetailModal({
           </Button>
         )}
 
-        {onDuplicate && isDraggableOwnEvent(event.id) && (
+        {onDuplicate && isOwn && (
           <Button variant="secondary" onClick={onDuplicate} block className={canSkipDay && onSkipDay ? "mt-3 font-bold" : "mt-6 font-bold"}>
             <Copy size={16} aria-hidden="true" /> {t('calendar.duplicate')}
           </Button>
         )}
 
-        <div className={`flex gap-3 ${onDuplicate && isDraggableOwnEvent(event.id) ? "mt-3" : "mt-6"}`}>
-          <Button variant="secondary" onClick={onEdit} className="flex-1 font-bold">
-            <Edit2 size={16} /> {t('common.edit')}
-          </Button>
-          {!showConfirm ? (
-            <Button
-              variant="soft"
-              tone="danger"
-              onClick={() => setShowConfirm(true)}
-              className="flex-1 font-bold"
-            >
-              <Trash2 size={16} aria-hidden="true" /> {t('common.delete')}
+        {isOwn && (
+          <div className={`flex gap-3 ${onDuplicate ? "mt-3" : "mt-6"}`}>
+            <Button variant="secondary" onClick={onEdit} className="flex-1 font-bold">
+              <Edit2 size={16} /> {t('common.edit')}
             </Button>
-          ) : isSeriesInstance ? null : (
-            <Button variant="danger" onClick={() => onDelete()} className="flex-1 animate-pulse font-bold">
-              {t('calendar.confirmDelete')}
-            </Button>
-          )}
-        </div>
+            {!showConfirm ? (
+              <Button
+                variant="soft"
+                tone="danger"
+                onClick={() => setShowConfirm(true)}
+                className="flex-1 font-bold"
+              >
+                <Trash2 size={16} aria-hidden="true" /> {t('common.delete')}
+              </Button>
+            ) : isSeriesInstance ? null : (
+              <Button variant="danger" onClick={() => onDelete()} className="flex-1 animate-pulse font-bold">
+                {t('calendar.confirmDelete')}
+              </Button>
+            )}
+          </div>
+        )}
 
         {/* Serien-Lösch-Auswahl: Bei Instanz einer wiederkehrenden Serie den Scope vor dem Löschen wählen. */}
-        {showConfirm && isSeriesInstance && (
+        {isOwn && showConfirm && isSeriesInstance && (
           <div className="mt-4 p-3 rounded-xl bg-surface border border-line">
             <p className="text-xs font-bold text-fg-muted mb-2">{t('calendar.recurDeletePrompt')}</p>
             <div className="flex flex-col gap-2">
