@@ -46,6 +46,7 @@ import {
 import type { CloudProviderAccount } from '@/app/lib/cloud-provider-api';
 import { notifyGuardiansIfChildCloudService } from '@/app/lib/parent-inbox';
 import { writeLocal, localKey } from "@/app/lib/local-store";
+import { isDemoRun } from "@/app/lib/demo-run";
 
 // ── Konfiguration (öffentliche, nicht-geheime Werte aus der Konsole) ─────────
 //
@@ -154,6 +155,19 @@ export function buildGoogleAuthorizeUrl(p: GoogleAuthorizeParams): string {
     state: p.state,
   });
   return `${GOOGLE_AUTHORIZE_BASE}?${params.toString()}`;
+}
+
+/**
+ * Leave the page for Google's login — the one way both Google buttons take.
+ *
+ * Refused in the demo (3193, P5-6): the page leaves for Google, and Google
+ * sends it back to the origin root without `?demo`, which boots the REAL app
+ * with the real account in this tab. Thrown, so the caller shows its "could not
+ * start" sentence exactly as it does offline — the demo is offline anyway.
+ */
+export function leaveForGoogleAuthorize(url: string): void {
+  if (isDemoRun()) throw new Error('demo_mode_no_oauth');
+  window.location.href = url;
 }
 
 export interface GoogleTokenResponse {

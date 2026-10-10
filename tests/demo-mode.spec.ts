@@ -770,3 +770,41 @@ test('Ohne Vollbild-Zustand steht auch keiner im Text', async ({ page, baseURL }
     expect(erste.text, 'sondern die Route').toContain('currentScreen === "dashboard"');
   });
 });
+
+test('Die Demo hält keine Sperre der echten App', async ({ context }) => {
+  /**
+   * 3193 (audit P5-1): Web Locks reach every tab of the origin. The demo runs
+   * the real signaling mux, which asks for and holds `aregoland-signaling-line`
+   * although its socket never opens — and a real tab next to it then stood in
+   * „in einem anderen Fenster", its messages and calls waiting until the demo
+   * tab closed.
+   *
+   * Read from a SECOND same-origin page, as the real tab would see it. A
+   * static page (`/impressum.html`) and not the real app: the app would take
+   * locks of its own, and the reading would mix two tabs.
+   *
+   * ANCHOR first: the demo really asks for its line. Without it, „no real name
+   * held" is trivially true on a demo that never got that far.
+   */
+  const demo = await context.newPage();
+  await openDemo(demo);
+  const nebenan = await context.newPage();
+  await nebenan.goto('/impressum.html');
+  const lineNames = () =>
+    nebenan.evaluate(async () => {
+      const snap = await navigator.locks.query();
+      return [...(snap.held ?? []), ...(snap.pending ?? [])].map((l) => l.name ?? '');
+    });
+  await expect
+    .poll(async () => (await lineNames()).some((n) => n.endsWith('aregoland-signaling-line')), {
+      timeout: 20_000,
+      message: 'die Demo fragt nach ihrer Leitung',
+    })
+    .toBe(true);
+
+  const names = await lineNames();
+  expect(
+    names.filter((n) => !n.startsWith('aregoland-demo::')),
+    'die Demo hält und erwartet keine Sperre unter einem Namen der echten App',
+  ).toEqual([]);
+});

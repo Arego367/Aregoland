@@ -19,6 +19,9 @@
  *              localStorage-Spiegel, der IndexedDB-Abzug und jeder native
  *              Aufruf von selbst No-Ops — sonst trüge der Spiegel die
  *              erfundenen Daten in die native Ablage des ECHTEN Kontos.
+ *   Tabs       Web Locks and `BroadcastChannel` get the demo's own name
+ *              prefix (3193): they are shared by every tab of the origin, and
+ *              the demo's signaling mux otherwise held the real app's line.
  *
  * WARUM AN DEN GLOBALEN NAMEN und nicht in den Dateien, die den Speicher
  * anfassen: Es sind 273 davon, und der Speicher wird über den globalen Namen
@@ -39,8 +42,13 @@
  * Zustand stehen (**P16**).
  */
 
+import { markDemoRun } from "@/app/lib/demo-run";
+
 /** Eigener Namensraum der Demo in IndexedDB — nie der der echten App. */
 const DEMO_DB_PREFIX = "aregoland-demo::";
+
+/** The same namespace for Web Locks and `BroadcastChannel` names. */
+const DEMO_TAB_PREFIX = DEMO_DB_PREFIX;
 
 /**
  * Ein Speicher im Arbeitsspeicher mit der Schnittstelle von `Storage`.
@@ -314,6 +322,50 @@ function isolateNetwork(): void {
 }
 
 /**
+ * Keep the demo out of the real app's tab coordination (3193, P5-1).
+ *
+ * Web Locks and `BroadcastChannel` are not storage and not network, yet they
+ * reach every tab of the origin. The demo runs the real signaling mux, which
+ * asks for and holds `aregoland-signaling-line` although its socket never
+ * opens: a real tab opened next to it stood in "used in another window", and
+ * its messages and calls waited until the demo tab closed. Measured on dev
+ * with only a demo tab open: the lock held at 5, 15, 30 and 45 s.
+ *
+ * Same answer as for IndexedDB: a name prefix, not a stub. Inside the demo the
+ * locks and channels work as before — two demo tabs still coordinate with each
+ * other — they just never meet a name of the real app. `query()` shows only
+ * the demo's own entries, under their unprefixed names.
+ */
+function isolateTabCoordination(): void {
+  const realLocks = navigator.locks;
+  if (realLocks) {
+    const own = (list: LockInfo[] | undefined): LockInfo[] =>
+      (list ?? [])
+        .filter((entry) => entry.name?.startsWith(DEMO_TAB_PREFIX))
+        .map((entry) => ({ ...entry, name: entry.name!.slice(DEMO_TAB_PREFIX.length) }));
+    const request = realLocks.request.bind(realLocks) as (name: string, ...rest: unknown[]) => Promise<unknown>;
+    const prefixed = {
+      request: (name: string, ...rest: unknown[]) => request(DEMO_TAB_PREFIX + String(name), ...rest),
+      query: async (): Promise<LockManagerSnapshot> => {
+        const snapshot = await realLocks.query();
+        return { held: own(snapshot.held), pending: own(snapshot.pending) };
+      },
+    } as unknown as LockManager;
+    replaceGlobal(navigator, "locks", prefixed);
+  }
+
+  const RealChannel = window.BroadcastChannel;
+  if (RealChannel) {
+    class DemoChannel extends RealChannel {
+      constructor(name: string) {
+        super(DEMO_TAB_PREFIX + String(name));
+      }
+    }
+    replaceGlobal(window, "BroadcastChannel", DemoChannel);
+  }
+}
+
+/**
  * Abfragen stilllegen, die dem Nutzer einen System-Dialog vorlegen würden.
  *
  * Sie schicken nichts hinaus — aber ein Berechtigungs-Dialog quer über dem
@@ -373,6 +425,11 @@ function isolateNativeShell(): void {
  * einer Cloud-Anmeldung). Danach führte ein Neuladen aus der Demo heraus und
  * in die ECHTE App, ohne dass jemandem der Unterschied auffiele. Darum wird die
  * Kennung hier bei jedem Adress-Wechsel wieder angehängt.
+ *
+ * This covers `pushState`/`replaceState` only. A full navigation off the page
+ * (the Google Drive login sets `location.href`) cannot be patched from here:
+ * `location` is unforgeable. That door is `isDemoRun()` (`demo-run.ts`), asked
+ * by `leaveForGoogleAuthorize` before it leaves (3193, P5-6).
  */
 function keepDemoMarkerInUrl(marker: string): void {
   const patch = (original: History["replaceState"]) =>
@@ -394,7 +451,10 @@ export async function installDemoIsolation(marker: string): Promise<void> {
   await isolateIndexedDb();
   isolateCaches();
   isolateNetwork();
+  isolateTabCoordination();
   isolateNativeShell();
   silencePermissionPrompts();
   keepDemoMarkerInUrl(marker);
+  // Last: `true` must mean every door above stands (see `demo-run.ts`).
+  markDemoRun();
 }

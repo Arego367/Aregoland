@@ -26,7 +26,7 @@ import {
 import type { SigningKey } from '@/app/auth/crypto';
 import {
   isGoogleDrivePkceReady, getGoogleDriveClientId,
-  generateCodeVerifier, deriveCodeChallenge, generateState, buildGoogleAuthorizeUrl,
+  generateCodeVerifier, deriveCodeChallenge, generateState, buildGoogleAuthorizeUrl, leaveForGoogleAuthorize,
   rememberPendingPkce,
 } from '@/app/lib/cloud-oauth-pkce';
 import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
@@ -130,7 +130,7 @@ export function CloudFirstSetupWizard({
       const state = generateState();
       rememberPendingPkce({ state, provider: 'google-drive', label: 'Google Drive', owner, redirectUri, clientId, codeVerifier, createdAt: Date.now() });
       markFirstSetupDone(owner);
-      window.location.href = buildGoogleAuthorizeUrl({ clientId, redirectUri, state, codeChallenge });
+      leaveForGoogleAuthorize(buildGoogleAuthorizeUrl({ clientId, redirectUri, state, codeChallenge }));
     } catch {
       // 2949h: a sentence, never the internal code.
       setError(t('cloud.firstSetup.oauthStartFailed'));

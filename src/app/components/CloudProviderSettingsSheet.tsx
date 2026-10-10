@@ -47,7 +47,7 @@ import { providerConfigUrlProblem, URL_BAD_SCHEME, URL_INSECURE_HTTP } from '@/a
 import type { TFunction } from '@/i18n/lookup';
 import {
   isGoogleDrivePkceReady, getGoogleDriveClientId,
-  generateCodeVerifier, deriveCodeChallenge, generateState, buildGoogleAuthorizeUrl,
+  generateCodeVerifier, deriveCodeChallenge, generateState, buildGoogleAuthorizeUrl, leaveForGoogleAuthorize,
   rememberPendingPkce, handleGoogleOAuthReturn, takeGoogleOAuthReturn, GOOGLE_OAUTH_RETURN_EVENT,
   type GoogleOAuthReturnResult,
   revokeAndDeleteLocalPkceAccount, testLocalPkceAccount, isLocalPkceAccountId, listLocalPkceAccounts,
@@ -297,7 +297,7 @@ export function CloudProviderSettingsSheet({
       const codeChallenge = await deriveCodeChallenge(codeVerifier);
       const state = generateState();
       rememberPendingPkce({ state, provider: 'google-drive', label, owner, redirectUri, clientId, codeVerifier, createdAt: Date.now() });
-      window.location.href = buildGoogleAuthorizeUrl({ clientId, redirectUri, state, codeChallenge });
+      leaveForGoogleAuthorize(buildGoogleAuthorizeUrl({ clientId, redirectUri, state, codeChallenge }));
     } catch {
       setError(t('cloud.firstSetup.oauthStartFailed'));
       setAddState({ kind: 'picking' });

@@ -1,0 +1,11 @@
+--- a/src/demo/demo-isolation.ts
++++ b/src/demo/demo-isolation.ts
+@@ -451,7 +451,7 @@
+   await isolateIndexedDb();
+   isolateCaches();
+   isolateNetwork();
+-  isolateTabCoordination();
++  // isolateTabCoordination();
+   isolateNativeShell();
+   silencePermissionPrompts();
+   keepDemoMarkerInUrl(marker);

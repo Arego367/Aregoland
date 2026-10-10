@@ -13,7 +13,8 @@
  * Die Reihenfolge ist die ganze Sicherheit:
  *
  *   1. Erst die Trennung (`demo-isolation`) — solange sie nicht steht, wird
- *      kein einziges App-Modul angefasst.
+ *      kein einziges App-Modul angefasst (bis auf `demo-run`: no imports,
+ *      nothing at load — the flag the isolation sets when it stands).
  *   2. Dann die erfundenen Inhalte in den abgetrennten Speicher
  *      (`demo-data`, wird darum ebenfalls erst hier geladen).
  *   3. Erst danach lädt `main.tsx` den App-Rumpf.
@@ -24,10 +25,14 @@
  * Zweifel bleibt der sichere Zustand stehen (**P16**).
  */
 
+// What this file imports statically evaluates BEFORE the isolation stands, so
+// it is kept to modules without app imports (3193, P5-2: `demo-stelle` and
+// `demo-stadt` used to sit here and pulled 147 app modules in ahead of the
+// isolation). Today that is `demo-isolation` with the side-effect-free leaf
+// `@/app/lib/demo-run`, and `demo-menschen` — nothing else. Everything else
+// comes in through `import()` behind `installDemoIsolation`.
 import { installDemoIsolation } from "./demo-isolation";
-import { startDemoStelleMeldung } from "./demo-stelle";
 import { MENSCHEN, SICHT_NEU, type SichtId } from "./demo-menschen";
-import { stadtFreigegeben, stadtMensch } from "./demo-stadt";
 
 /** Der Parameter, an dem der Einstieg die Demo erkennt. */
 export const DEMO_MARKER = "demo";
@@ -49,18 +54,21 @@ export const DEMO_MARKER = "demo";
  * Kennungen: `?demo=jonas` startet als Jonas Brandt — aber nur, wo es diese
  * Welt gibt (`stadtFreigegeben`). Auf der echten App ist `jonas` ein
  * unbekannter Wert wie jeder andere und landet bei Aras.
+ *
+ * `stadtMensch` is passed in, `null` where the world is not released: the
+ * caller loads `demo-stadt` behind the isolation (see the imports above).
  */
 export type StadtSicht = `stadt:${string}`;
 
 export function sichtAus(
   suche: string,
-  stadt: boolean = stadtFreigegeben(),
+  stadtMensch: ((id: string) => unknown) | null,
 ): SichtId | typeof SICHT_NEU | StadtSicht {
   const wert = (new URLSearchParams(suche).get(DEMO_MARKER) ?? "").toLowerCase();
   if (wert === SICHT_NEU) return SICHT_NEU;
   const wilkat = MENSCHEN.find((m) => m.id === wert)?.id;
   if (wilkat) return wilkat;
-  if (stadt && stadtMensch(wert)) return `stadt:${wert}`;
+  if (stadtMensch?.(wert)) return `stadt:${wert}`;
   return "aras";
 }
 
@@ -221,7 +229,8 @@ export async function startDemoMode(): Promise<boolean> {
     const { stelleDemoSpracheUm } = await import("./demo-sprache");
     await stelleDemoSpracheUm();
 
-    const sicht = sichtAus(window.location.search);
+    const stadt = await import("./demo-stadt");
+    const sicht = sichtAus(window.location.search, stadt.stadtFreigegeben() ? stadt.stadtMensch : null);
     // „Noch kein Konto" heißt: NICHTS anlegen. Genau das will Aras sehen
     // (1703ao: „das Knopf sollte mich quasi auf eine Frische Konto leiten") —
     // ohne `aregoland_identity` legt `App.tsx` still ein neues Konto an und
@@ -252,6 +261,7 @@ export async function startDemoMode(): Promise<boolean> {
   // hinausführen. Festgehalten wird nur eine LAUFENDE Demo.
   try {
     installDemoBackTrap();
+    const { startDemoStelleMeldung } = await import("./demo-stelle");
     // 1703z: Meldet dem einbettenden Fenster den offenen Bildschirm. Steht
     // hier neben dem Zurück-Riegel, weil beides dasselbe ist: Zubehör für den
     // Rahmen, in dem die Demo gezeigt wird. Und aus demselben Grund erst NACH
