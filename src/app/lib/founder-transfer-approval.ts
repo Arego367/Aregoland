@@ -49,21 +49,14 @@ export interface ApprovalPublicKey {
 /**
  * Die Schlüssel, gegen die geprüft wird. Eine LISTE, damit ein Wechsel möglich
  * ist, ohne alle laufenden Übertragungen zu verwerfen (siehe Kopf).
- * Erzeugt am 09.09.2026 auf dem App-Server; der private Teil hat die Maschine
- * nie verlassen.
+ *
+ * 2650z/2983: the key of 09.09.2026 could be read by root agents until
+ * 29.09.2026, so it was replaced in three parts: (1) a release knew both;
+ * (2) since 10.10.2026 the server signs with the new one (2983e); (3) this
+ * release drops the old one (2983f). The one left was made 01.10.2026 on the
+ * app server; the private part never left it.
  */
 export const FOUNDER_TRANSFER_APPROVAL_KEYS: readonly ApprovalPublicKey[] = [
-  {
-    kty: 'EC',
-    crv: 'P-256',
-    x: 'hQrF-RYj1GneozMJRjebV8nO1Pemmp6KGhOjGRAIZts',
-    y: 'QL7Ob_Blx-XgdxC9RGHPo-d3ntdcgTUxSmn19HpY4Do',
-  },
-  // 2650z: the NEW key, made 01.10.2026 on the app server (the private part
-  // never left it). The old one above could be read by root agents until
-  // 29.09.2026, so it is replaced in three parts: (1) this release knows both;
-  // (2) once it is on the devices, the server signs with the new one; (3) a
-  // later release drops the old one.
   {
     kty: 'EC',
     crv: 'P-256',
