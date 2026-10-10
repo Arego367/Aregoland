@@ -1910,11 +1910,20 @@ export default function CalendarScreen({
         m.set(seg.date, list);
       }
     }
-    // Merge received invitations (not declined)
+    // Merge received invitations (not declined). Sie tragen Serie und Spanne
+    // (2944c #9) und werden darum wie die Haus-Termine aufgefächert (3190).
     for (const invEv of invitationsToEvents(invitations, (id) => keepDeclined.has(id))) {
-      const list = m.get(invEv.date) ?? [];
-      list.push(invEv);
-      m.set(invEv.date, list);
+      const segs = expandEventSegments(invEv, expansionRange.start, expansionRange.end);
+      if (segs.length === 0 && !invEv.rrule) {
+        const list = m.get(invEv.date) ?? [];
+        list.push(invEv);
+        m.set(invEv.date, list);
+      }
+      for (const seg of segs) {
+        const list = m.get(seg.date) ?? [];
+        list.push(segmentToDisplayEvent(invEv, seg));
+        m.set(seg.date, list);
+      }
     }
     // 1158d — Räume-Aufgaben mit Fälligkeit als virtuelle Allday-Events.
     // Render-Variante erkennt die Bridge-Events am `room-task:`-ID-Präfix.
