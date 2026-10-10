@@ -21,7 +21,7 @@
  * besucht wurde, räumt {@link pruneDrafts} nach {@link DRAFT_MAX_AGE_MS} weg.
  */
 
-import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { writeLocal, readLocal, dropLocal, listLocalKeys, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 const PREFIX = "aregoland_draft:";
 
 /**
@@ -51,10 +51,15 @@ function storageKey(key: string): LocalKey {
 /**
  * Entwurf zu einem Schlüssel lesen. Leerer String, wenn keiner da ist — der
  * Aufrufer kann das Ergebnis direkt als Feld-Inhalt nehmen.
+ *
+ * Gelesen und entfernt wird über das Nachhol-Brett (`readLocal`/`dropLocal`):
+ * bei vollem Speicher liegt der Entwurf nur dort. Ein am Brett vorbei geleerter
+ * Entwurf käme sonst zurück, sobald wieder Platz ist — abgeschickter Text stünde
+ * erneut im Feld.
  */
 export function readDraft(key: string): string {
   try {
-    const raw = localStorage.getItem(storageKey(key));
+    const raw = readLocal(storageKey(key));
     if (!raw) return "";
     const parsed = JSON.parse(raw) as Partial<StoredDraft>;
     return typeof parsed?.v === "string" ? parsed.v : "";
@@ -73,7 +78,7 @@ export function readDraft(key: string): string {
 export function writeDraft(key: string, value: string): void {
   try {
     if (!value) {
-      localStorage.removeItem(storageKey(key));
+      dropLocal(storageKey(key));
       return;
     }
     const entry: StoredDraft = { v: value, at: Date.now() };
@@ -99,12 +104,10 @@ export function clearDraft(key: string): void {
 export function pruneDrafts(now: number = Date.now()): void {
   try {
     const stale: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (!key || !key.startsWith(PREFIX)) continue;
+    for (const key of listLocalKeys(PREFIX)) {
       let at = 0;
       try {
-        const parsed = JSON.parse(localStorage.getItem(key) ?? "{}") as Partial<StoredDraft>;
+        const parsed = JSON.parse(readLocal(key) ?? "{}") as Partial<StoredDraft>;
         at = typeof parsed?.at === "number" ? parsed.at : 0;
       } catch {
         // Unlesbar → wie uralt behandeln und mit wegräumen.
@@ -112,7 +115,7 @@ export function pruneDrafts(now: number = Date.now()): void {
       // `at` in der Zukunft (Uhr zurückgestellt) zählt als frisch, nicht als alt.
       if (now - at > DRAFT_MAX_AGE_MS) stale.push(key);
     }
-    for (const key of stale) localStorage.removeItem(key);
+    for (const key of stale) dropLocal(key);
   } catch {
     // Best-effort; liegengebliebene Reste sind kein Fehlerfall.
   }

@@ -257,6 +257,12 @@ function notifyRaw(rawKey: string): void {
 const TRANSIT_DB = 'aregoland-vault-transit';
 const TRANSIT_STORE = 'entries';
 
+/**
+ * Stored names whose sealed copy still lies in transit. A removal has to take
+ * that copy too, or the next start puts the removed value back.
+ */
+const transitHeld = new Set<string>();
+
 function transitDb(): Promise<IDBDatabase | null> {
   return new Promise((resolve) => {
     if (typeof indexedDB === 'undefined') { resolve(null); return; }
@@ -293,6 +299,7 @@ async function transitRun(mode: IDBTransactionMode, fn: (store: IDBObjectStore) 
 async function transitPut(rawKey: string, rawValue: string): Promise<boolean> {
   try {
     await transitRun('readwrite', (s) => s.put(rawValue, rawKey));
+    transitHeld.add(rawKey);
     return true;
   } catch {
     return false;
@@ -300,7 +307,17 @@ async function transitPut(rawKey: string, rawValue: string): Promise<boolean> {
 }
 
 async function transitDelete(rawKey: string): Promise<void> {
-  try { await transitRun('readwrite', (s) => s.delete(rawKey)); } catch { /* next boot clears it */ }
+  try {
+    await transitRun('readwrite', (s) => s.delete(rawKey));
+    transitHeld.delete(rawKey);
+  } catch { /* next boot clears it */ }
+}
+
+async function transitClear(): Promise<void> {
+  try {
+    await transitRun('readwrite', (s) => s.clear());
+    transitHeld.clear();
+  } catch { /* nothing to clear without the database */ }
 }
 
 async function transitEntries(): Promise<Array<[string, string]>> {
@@ -463,6 +480,7 @@ async function openLocked(store: Storage): Promise<VaultOpenResult> {
       try { raw.set(rawKey, rawValue); } catch { continue; }
     }
     if (raw.get(rawKey) !== null) await transitDelete(rawKey);
+    else transitHeld.add(rawKey);
   }
 
   const plaintext: string[] = [];
@@ -724,6 +742,14 @@ function install(v: OpenVault): void {
 
   const reserved = (name: string) => name === VAULT_HEADER_KEY || name.startsWith(VAULT_ENTRY_PREFIX);
 
+  // A value the migration could not move yet still lies as plaintext under its
+  // own name, and maybe sealed in transit. Either one would bring an older state
+  // back at the next start, so a write or a removal takes both with it.
+  const dropUnmoved = (name: string, rawName: string) => {
+    if (!v.header.migrated.local) rawRemove.call(target, name);
+    if (transitHeld.has(rawName)) void transitDelete(rawName);
+  };
+
   proto.getItem = function getItem(this: Storage, key: string): string | null {
     if (this !== target) return rawGet.call(this, key);
     const value = v.view.get(String(key));
@@ -744,6 +770,7 @@ function install(v: OpenVault): void {
       // Throws exactly like the plain store when the quota is full; the view
       // is only changed after the sealed value is stored.
       rawSet.call(target, rawName, sealEntry(v, rawName, name, text));
+      dropUnmoved(name, rawName);
     }
     if (!v.view.has(name)) v.keysCache = null;
     v.view.set(name, text);
@@ -756,6 +783,7 @@ function install(v: OpenVault): void {
     if (reserved(name)) return;
     const rawName = isPlainKey(name) ? name : storedKeyFor(v, name);
     rawRemove.call(target, rawName);
+    if (!isPlainKey(name)) dropUnmoved(name, rawName);
     if (v.view.delete(name)) v.keysCache = null;
     notifyRaw(rawName);
   };
@@ -764,6 +792,7 @@ function install(v: OpenVault): void {
     if (this !== target) return rawClear.call(this);
     const before = v.raw.keys().filter(isVaultRawKey);
     rawClear.call(target);
+    void transitClear();
     v.view.clear();
     v.keysCache = null;
     // The vault itself stays: the data key is the device's, not the account's.
