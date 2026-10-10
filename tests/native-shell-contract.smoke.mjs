@@ -17,7 +17,8 @@
 //    lib.rs); the Android shell answers all plugin commands and every host
 //    command a phone uses, each reading exactly the arguments of its Rust
 //    signature; the refusal for any other name is Tauri's „command … not
-//    found", which the bundle reads as a missing command. The Android build
+//    found", which the bundle reads as a missing command. A plugin command the
+//    Android shell does not answer BLOCKS (P2-2). The Android build
 //    reads the CSP, the plugin's Kotlin, resources and manifest and the shim
 //    from where they live, and the test shell stays beside the Tauri app.
 //    The iOS native_http_request carries NativeHttp.kt's guards (3198).
@@ -201,7 +202,9 @@ const swiftCommands = [...swift.matchAll(/^\s*case ((?:"[^"]+"\s*,\s*)*"[^"]+"):
 warnPoint(androidCommands.length > 0 && androidCommands.every((c) => contract.has(c)),
   `every command of the Android shell is one of the contract's (${androidCommands.filter((c) => !contract.has(c)).join(', ') || 'none foreign'})`);
 const missingPlugin = pluginNames.filter((n) => !pluginKotlin.includes(n));
-warnPoint(missingPlugin.length === 0, `stage 2: the Android shell answers all ${pluginNames.length} plugin commands (missing: ${missingPlugin.join(', ') || 'none'})`);
+// Blocks, not warns (audit P2-2): a missing plugin command is refused in
+// silence — bridge.ts swallows it — so the shell just lacks the behaviour.
+ok(missingPlugin.length === 0, `stage 2: the Android shell answers all ${pluginNames.length} plugin commands (missing: ${missingPlugin.join(', ') || 'none'})`);
 const phoneHost = hostCommands.filter((c) => !c.startsWith('desktop_'));
 const missingHost = phoneHost.filter((c) => !hostKotlin.includes(c));
 warnPoint(missingHost.length === 0, `the Android shell answers every host command a phone uses (missing: ${missingHost.join(', ') || 'none'})`);
@@ -209,7 +212,7 @@ warnPoint(/else -> throw CommandError\("command \$cmd not found"\)/.test(command
   && /else -> throw CommandError\("command plugin:aregolandnative\|\$name not found"\)/.test(nativeDispatch),
   'Android refuses every other name with Tauri\'s „command … not found"');
 warnPoint(/default:\s*\n\s*throw CommandError\("command \\\(cmd\) not found"\)/.test(swift), 'iOS refuses every other name the same way');
-warnPoint(/msg\.includes\('not found'\)/.test(read('src/app/lib/native/bridge.ts')),
+warnPoint(/\bcommand\b.*\bnot found\b/.test(read('src/app/lib/native/bridge.ts')),
   'the bundle still reads „not found" as a missing command — the refusal wording above rests on it');
 warnPoint(swiftCommands.length > 0 && swiftCommands.every((c) => contract.has(c) && androidCommands.includes(c)),
   'iOS answers nothing Android does not, and nothing outside the contract');

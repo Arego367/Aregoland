@@ -65,21 +65,31 @@ class RegalStream(private val events: ShellEvents) {
         return if (answered) entry.response ?: plain(500) else plain(503)
     }
 
-    /** `regal_answer` — the page's bytes for one open question. An answer to an expired id is harmless. */
+    /**
+     * `regal_answer` — the page's bytes for one open question. An answer to an expired id is harmless.
+     * Whatever the answer lacks, the loader thread is released at once: a missing field
+     * rejects the page's call and answers the loader 500, instead of leaving it to wait
+     * out [ANSWER_TIMEOUT_S] (audit P2-4).
+     */
     fun answer(call: Call) {
         val id = call.long("id")
         val entry = pending[id] ?: return
-        val status = call.int("status")
-        if (!call.bool("ok")) {
-            entry.response = plain(if (status in 100..599 && status !in 300..399) status else 404)
+        try {
+            entry.response = response(call)
+        } catch (t: Throwable) {
+            entry.response = plain(500)
+            throw t
+        } finally {
             entry.done.countDown()
-            return
         }
+    }
+
+    private fun response(call: Call): WebResourceResponse {
+        val status = call.int("status")
+        if (!call.bool("ok")) return plain(if (status in 100..599 && status !in 300..399) status else 404)
         val bytes = try {
             Base64.decode(call.str("dataB64"), Base64.DEFAULT)
         } catch (e: IllegalArgumentException) {
-            entry.response = plain(500)
-            entry.done.countDown()
             throw CommandError("bad_base64: ${e.message}")
         }
         val code = if (status in 200..299) status else 200
@@ -95,8 +105,7 @@ class RegalStream(private val events: ShellEvents) {
             headers["Content-Range"] = "bytes ${call.long("rangeStart")}-${call.long("rangeEnd")}/${call.long("sizeBytes")}"
         }
         val mime = call.optStr("mimeType").orEmpty().ifEmpty { "application/octet-stream" }
-        entry.response = respond(code, mime, headers, bytes)
-        entry.done.countDown()
+        return respond(code, mime, headers, bytes)
     }
 
     private fun plain(status: Int): WebResourceResponse =

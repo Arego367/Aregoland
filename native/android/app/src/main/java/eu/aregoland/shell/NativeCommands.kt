@@ -42,6 +42,7 @@ import eu.aregoland.plugin.nativebridge.HardwareKeyStore
 import eu.aregoland.plugin.nativebridge.IncomingCallNotifier
 import eu.aregoland.plugin.nativebridge.MissedCallNotifier
 import eu.aregoland.plugin.nativebridge.NotifPrefsStore
+import eu.aregoland.plugin.nativebridge.NotifTextsStore
 import eu.aregoland.plugin.nativebridge.PendingWakeStore
 import eu.aregoland.plugin.nativebridge.PhotoBackupObserver
 import eu.aregoland.plugin.nativebridge.PushTokenStore
@@ -60,7 +61,7 @@ import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * The 39 plugin commands (`plugin:aregolandnative|<name>`, contract 0.91) and
+ * The plugin commands (`plugin:aregolandnative|<name>`, contract 0.91) and
  * the plugin's duties around them, for the Kotlin shell (2711, stage 2).
  *
  * A PORT of desktop/tauri-plugin-aregolandnative/android/…/AregolandNativePlugin.kt:
@@ -238,6 +239,7 @@ class NativeCommands(private val activity: MainActivity, private val events: She
             "get_fcm_token" -> call.resolve(fcmToken())
             "set_quiet_hours" -> { QuietHoursStore.save(ctx, call.str("windowsJson")); call.resolve() }
             "set_notif_prefs" -> { NotifPrefsStore.save(ctx, call.str("prefsJson")); call.resolve() }
+            "set_notif_texts" -> { NotifTextsStore.save(ctx, call.str("textsJson")); call.resolve() }
             "set_call_contacts" -> { CallContactsStore.save(ctx, call.str("contactsJson")); call.resolve() }
             "set_reminders" -> {
                 RemindersStore.save(ctx, call.str("remindersJson"))

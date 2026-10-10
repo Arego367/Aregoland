@@ -14,7 +14,7 @@ import org.json.JSONObject
  * command" and falls back where it can (`isMissingNativeCommand`, bridge.ts).
  * There is no generic dispatcher.
  *
- * Host commands are answered here; the 39 plugin commands
+ * Host commands are answered here; the plugin commands
  * (`plugin:aregolandnative|<name>`) by [NativeCommands], whose own list is
  * closed the same way. Names, arguments and answers are the contract's, so
  * the page runs unchanged.

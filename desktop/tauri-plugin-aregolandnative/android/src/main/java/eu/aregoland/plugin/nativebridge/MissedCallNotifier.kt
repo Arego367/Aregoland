@@ -40,15 +40,15 @@ object MissedCallNotifier {
     private const val TAG = "AregoMissedNotifier"
     private const val REQ_OPEN = 0x30
 
-    // Zustand der aktuell gezeigten Benachrichtigung, damit updateCaller() sie mit
-    // dem (lokal aufgelösten) Namen neu bauen kann.
-    private var showing = false
+    // Zustand der zuletzt gezeigten Benachrichtigung, damit updateCaller() sie mit
+    // dem (lokal aufgelösten) Namen neu bauen kann. Ob sie noch STEHT, sagt allein
+    // das System (isShowing) — Wegwischen und Tippen (autoCancel) melden sich hier
+    // nicht, ein eigenes Flag bliebe danach stehen (Audit P2-1).
     private var currentIsVideo = false
     private var currentName: String? = null
 
     /** Generisch zeigen (ohne Namen) — gerufen vom FCM-Dienst beim callcancel. */
     fun show(ctx: Context, isVideo: Boolean) {
-        showing = true
         currentIsVideo = isVideo
         currentName = null
         buildAndNotify(ctx, isVideo, null)
@@ -61,7 +61,7 @@ object MissedCallNotifier {
      * App war sichtbar — dann hat der FCM-Dienst nichts gepostet).
      */
     fun updateCaller(ctx: Context, name: String) {
-        if (!showing || name.isBlank() || name == currentName) return
+        if (name.isBlank() || name == currentName || !isShowing(ctx)) return
         currentName = name
         buildAndNotify(ctx, currentIsVideo, name)
     }
@@ -95,8 +95,18 @@ object MissedCallNotifier {
         nm.notify(MISSED_NOTIFICATION_ID, builder.build())
     }
 
+    /** Steht die Verpasst-Benachrichtigung noch in der Leiste? */
+    private fun isShowing(ctx: Context): Boolean {
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        return try {
+            nm.activeNotifications.any { it.id == MISSED_NOTIFICATION_ID && it.packageName == ctx.packageName }
+        } catch (t: Throwable) {
+            Log.w(TAG, "activeNotifications failed", t)
+            false
+        }
+    }
+
     fun cancel(ctx: Context) {
-        showing = false
         currentIsVideo = false
         currentName = null
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
