@@ -31,7 +31,7 @@
   },
   "src/app/components/CloudScreen.tsx": {
     "react-hooks/exhaustive-deps": {
-      "count": 4
+      "count": 1
     }
   },
   "src/app/components/DashboardScreen.tsx": {
