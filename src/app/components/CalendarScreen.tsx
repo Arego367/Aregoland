@@ -1015,7 +1015,8 @@ function saveTimeBlocks(blocks: TimeBlock[]) {
   writeLocal(TIME_BLOCKS_KEY, JSON.stringify(indexed));
   // Gleicher Event-Name wie der Sync-Empfangspfad (calendar-sync.ts), damit die
   // offene Alltag-Ansicht Block-Pillen/Picker live nachzieht (5.58). Der
-  // CalendarScreen selbst hört nicht darauf — keine Schleife.
+  // CalendarScreen hört auch darauf, lädt aber nur neu und schreibt nicht —
+  // keine Schleife.
   window.dispatchEvent(new Event("aregoland-calendar-time-blocks-changed"));
 }
 
@@ -1723,6 +1724,16 @@ export default function CalendarScreen({
     const refresh = () => setLayers(loadLayers());
     window.addEventListener('aregoland-calendar-layers-changed', refresh);
     return () => window.removeEventListener('aregoland-calendar-layers-changed', refresh);
+  }, []);
+
+  // 3192: Zeitblöcke, die ein anderes Gerät angelegt, geändert oder gelöscht
+  // hat (calendar-sync.ts), sofort übernehmen. Sonst schriebe der nächste
+  // Speicher-Zug im Zeitblock-Editor die beim Öffnen geladene Liste zurück:
+  // fremde neue Blöcke verschwänden, gelöschte stünden wieder auf.
+  useEffect(() => {
+    const refresh = () => setTimeBlocks(loadTimeBlocks());
+    window.addEventListener('aregoland-calendar-time-blocks-changed', refresh);
+    return () => window.removeEventListener('aregoland-calendar-time-blocks-changed', refresh);
   }, []);
 
   // 1190 — Proposal-Outbox/Inbox auf storage-events reagieren lassen.
@@ -7133,6 +7144,37 @@ function SortableBlockItem({
   const [editColor, setEditColor] = useState(block.color ?? "blue");
   const [editBlockType, setEditBlockType] = useState<string>(effectiveBlockType(block));
 
+  // Beim Aufklappen frisch vom Block füllen (3192): der Block kann sich seit dem
+  // ersten Zeichnen geändert haben (anderes Gerät), und ein alter Feldstand
+  // überschriebe diese Änderung beim Speichern.
+  const seedFromBlock = () => {
+    setEditName(block.name);
+    setEditDays([...block.daysOfWeek]);
+    setEditStart(block.startTime);
+    setEditEnd(block.endTime);
+    setEditInterruptible(block.isInterruptible);
+    setEditBufferBefore(block.bufferBefore?.minutes?.toString() ?? "");
+    setEditBufferBeforeName(block.bufferBefore?.name ?? "");
+    setEditBufferAfter(block.bufferAfter?.minutes?.toString() ?? "");
+    setEditBufferAfterName(block.bufferAfter?.name ?? "");
+    setShowBuffer(!!(block.bufferBefore || block.bufferAfter));
+    setShowInterruptible(false);
+    setEditExceptions(block.exceptions ?? []);
+    setShowVacation((block.exceptions?.length ?? 0) > 0);
+    setPendingBlocks([]);
+    const dnd = block.doNotDisturb ?? { enabled: false, allowedContacts: [], notificationMode: 'silent' as const };
+    setEditDnd(dnd);
+    setShowDnd(dnd.enabled);
+    setEditReminders(block.reminders ?? []);
+    setShowReminders((block.reminders?.length ?? 0) > 0);
+    setEditColor(block.color ?? "blue");
+    setEditBlockType(effectiveBlockType(block));
+  };
+  const toggleExpanded = () => {
+    if (!expanded) seedFromBlock();
+    setExpanded(!expanded);
+  };
+
 
   // Blöcke laufen nicht über Mitternacht: Ende <= Beginn wäre nirgends aktiv
   // (Raster, Nicht-stören, Export) — darum gar nicht erst speicherbar.
@@ -7172,11 +7214,11 @@ function SortableBlockItem({
         aria-expanded={expanded}
         aria-label={expanded ? t('common.close') : t('common.edit')}
         className="flex items-center gap-2 p-3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        onClick={() => setExpanded(!expanded)}
+        onClick={toggleExpanded}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            setExpanded(!expanded);
+            toggleExpanded();
           }
         }}
       >
@@ -7695,7 +7737,10 @@ export function TimeBlockEditor({
   // Vollnamen für die Sprachausgabe: auf der Pille steht „Mo", vorgelesen wird
   // „Montag" (0.1.38 `shortLabel`).
   const WEEKDAYS_FULL_ADD = t('calendar.weekdaysFull', { returnObjects: true }) as string[];
-  const [editing, setEditing] = useState<TimeBlock[]>([...blocks]);
+  // Keine eigene Kopie (3192): jede Änderung wird sofort gespeichert, und
+  // `blocks` folgt dem Speicher — auch dem, was ein anderes Gerät schickt.
+  // Eine beim Öffnen gezogene Kopie schriebe fremde Änderungen wieder weg.
+  const editing = blocks;
 
   // Block-Typ-Katalog (eigene Typen + Overrides), lokal + P2P-synchronisiert.
   const [blockTypeCatalog, setBlockTypeCatalog] = useState<BlockTypeDef[]>(loadBlockTypeCatalog);
@@ -7775,7 +7820,6 @@ export function TimeBlockEditor({
       newBlock,
       ...addPendingBlocks.map((b, i) => ({ ...b, priority: editing.length + 1 + i })),
     ];
-    setEditing(next);
     onSave(next);
     setAddName(""); setAddDays([]); setAddStart("09:00"); setAddEnd("17:00");
     setAddInterruptible(false); setAddBufferBefore(""); setAddBufferBeforeName("");
@@ -7793,7 +7837,6 @@ export function TimeBlockEditor({
   const updateBlock = (updated: TimeBlock, created: TimeBlock[] = []) => {
     const base = editing.map((b) => b.id === updated.id ? updated : b);
     const next = [...base, ...created.map((b, i) => ({ ...b, priority: base.length + i }))];
-    setEditing(next);
     onSave(next);
   };
 
@@ -7803,13 +7846,11 @@ export function TimeBlockEditor({
     // (sie fällt auf „Block fällt aus" zurück), aber die Daten sollen sauber
     // bleiben. Löscht ein ANDERES Gerät den Block, greift nur der Rückfall.
     const next = stripSubstituteRefs(editing.filter((b) => b.id !== id), id);
-    setEditing(next);
     onSave(next);
   };
 
   const handleReorder = (from: number, to: number) => {
     const next = moveItem(editing, from, to);
-    setEditing(next);
     onSave(next);
   };
 
