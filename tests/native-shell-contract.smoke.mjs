@@ -20,6 +20,7 @@
 //    found", which the bundle reads as a missing command. The Android build
 //    reads the CSP, the plugin's Kotlin, resources and manifest and the shim
 //    from where they live, and the test shell stays beside the Tauri app.
+//    The iOS native_http_request carries NativeHttp.kt's guards (3198).
 //
 // Proof: tests/mutants/tests/native-shell-contract.smoke.mjs.patch removes the
 // top-window bar of the shim → red on 'a frame that is not the top window gets
@@ -268,6 +269,27 @@ warnPoint(gradle.includes('native/shared/ipc-shim.js'), 'the Android build embed
 warnPoint(/:app:checkNativeHttpGuard assembleDebug/.test(read('native/android/build-shell.sh'))
   && /mainClass\.set\("eu\.aregoland\.shell\.core\.NativeHttpGuardCheck"\)/.test(gradle),
   'the shell build runs the NativeHttp guard check before the APK (3041n)');
+// 3198: the iOS door carries the same guards as NativeHttp.kt (source only —
+// there is no Mac to compile it on yet).
+const iosHttp = read('native/ios/AregolandShell/NativeHttp.swift');
+warnPoint(/NativeHttp\.request\(/.test(swift) && !/URLSession\.shared/.test(swift),
+  'iOS native_http_request goes through the guarded NativeHttp.swift, not URLSession.shared');
+warnPoint(/for hop in 0\.\.\.maxRedirects \{\s*\n\s*try checkTarget\(current\)/.test(iosHttp)
+  && /willPerformHTTPRedirection[\s\S]*?completionHandler\(nil\)/.test(iosHttp)
+  && /static let maxRedirects = 10\b/.test(iosHttp),
+  'iOS follows redirects by hand (at most 10), checking every hop');
+warnPoint(/bare == "localhost" \|\| bare\.hasSuffix\("\.localhost"\)/.test(iosHttp)
+  && /addrs\.contains\(where: \{ ipRefused\(\$0\) \}\)/.test(iosHttp)
+  && /addr\[0\] == 127/.test(iosHttp) && /addr\[0\] == 169 && addr\[1\] == 254/.test(iosHttp)
+  && /addr\[0\] == 0xFE && \(addr\[1\] & 0xC0\) == 0x80/.test(iosHttp),
+  'iOS refuses localhost and any resolved loopback/link-local/unspecified/broadcast/multicast address');
+warnPoint(/fromScheme == "https" && toScheme != "https"/.test(iosHttp)
+  && /\["authorization", "cookie", "proxy-authorization"\]/.test(iosHttp)
+  && /currentHeaders = try headersForHop\(/.test(iosHttp),
+  'iOS refuses https→http hops and drops credentials on a hop to another origin');
+warnPoint(/static let responseMaxBytes: Int64 = 256 \* 1024 \* 1024/.test(iosHttp)
+  && /NativeHttp\.responseTooLarge\(Int64\(body\.count\)/.test(iosHttp),
+  'iOS caps the answer at 256 MiB while it streams in');
 warnPoint(/android:allowBackup="false"/.test(manifest) && /android:dataExtractionRules="@xml\/data_extraction_rules"/.test(manifest)
   && /android:networkSecurityConfig="@xml\/network_security_config"/.test(manifest),
   'the shell manifest carries allowBackup=false, the extraction rules and the pin set');

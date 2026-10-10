@@ -9,7 +9,7 @@ Xcode to open it would be unverified. It is made once, on the Mac, like this:
    product name `AregolandShell`, saved into this folder (`native/ios`).
    Bundle identifier: the one decided with the Apple account (Q3) — not a
    person's account (`Platforms.md`). Minimum iOS: 16.
-2. Delete the generated `ContentView.swift` and app file; add the five Swift files of
+2. Delete the generated `ContentView.swift` and app file; add the six Swift files of
    `AregolandShell/` to the target and set `Info.plist` as the target's
    Info.plist file.
 3. Build Phases → New Run Script Phase, before „Copy Bundle Resources":

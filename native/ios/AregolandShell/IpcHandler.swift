@@ -76,29 +76,15 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
-    /// Through URLSession, the platform stack. Same answers as the Rust command:
-    /// an HTTP error status resolves normally, a transport failure is a refusal.
+    /// The guards (target check, redirects by hand, the cap) live in
+    /// NativeHttp.swift (3198, card 0.91).
     private static func nativeHttp(_ request: [String: Any]) async throws -> [String: Any] {
-        guard let urlText = request["url"] as? String, let url = URL(string: urlText),
-              ["https", "http"].contains(url.scheme ?? "") else { throw CommandError("bad_url") }
-        var req = URLRequest(url: url)
-        req.httpMethod = (request["method"] as? String ?? "GET").uppercased()
-        for (name, value) in request["headers"] as? [String: String] ?? [:] where name.lowercased() != "content-length" {
-            req.setValue(value, forHTTPHeaderField: name)
-        }
-        if let b64 = request["bodyB64"] as? String, !b64.isEmpty { req.httpBody = try decode(b64) }
-        let (data, response): (Data, URLResponse)
-        do {
-            (data, response) = try await URLSession.shared.data(for: req)
-        } catch {
-            throw CommandError("request_failed: \(error.localizedDescription)")
-        }
-        guard let http = response as? HTTPURLResponse else { throw CommandError("request_failed: no HTTP response") }
-        var headers: [String: String] = [:]
-        for (name, value) in http.allHeaderFields {
-            if let n = name as? String, let v = value as? String { headers[n.lowercased()] = v }
-        }
-        return ["status": http.statusCode, "headers": headers, "bodyB64": data.base64EncodedString()]
+        guard let urlText = request["url"] as? String, let url = URL(string: urlText) else { throw CommandError("bad_url") }
+        var body: Data? = nil
+        if let b64 = request["bodyB64"] as? String, !b64.isEmpty { body = try decode(b64) }
+        let response = try await NativeHttp.request(method: request["method"] as? String ?? "GET", url: url,
+                                                    headers: request["headers"] as? [String: String] ?? [:], body: body)
+        return ["status": response.status, "headers": response.headers, "bodyB64": response.body.base64EncodedString()]
     }
 
     private static func str(_ args: [String: Any], _ name: String) throws -> String {
