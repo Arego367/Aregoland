@@ -1,0 +1,11 @@
+--- a/src/app/lib/vault/local-vault.ts
++++ b/src/app/lib/vault/local-vault.ts
+@@ -495,7 +495,7 @@
+     // means the other vault won, and nothing has been sealed under this DEK
+     // except the entry moved for room, which goes back first. Once, not in a
+     // loop: the second pass finds a header and only opens.
+-    if (!raced && !vaultLocks()) {
++    if (false) { /* mutant 3204: no read-back, the later header wins silently */
+       await new Promise((resolve) => setTimeout(resolve, FRESH_HEADER_SETTLE_MS));
+       const now = parseHeader(raw.get(VAULT_HEADER_KEY));
+       if (now === 'invalid' || now === null || now.id !== header.id) {

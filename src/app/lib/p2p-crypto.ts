@@ -1,14 +1,27 @@
 /**
- * P2P End-to-End Verschlüsselung
+ * P2P-Transportschicht (ECDH + AES-GCM) — NICHT die Ende-zu-Ende-Verschlüsselung
  *
  * Protokoll:
  *  1. Jede Session generiert ein ephemeres ECDH P-256 Schlüsselpaar
  *  2. Beide Seiten tauschen ihre ECDH Public Keys im SDP-Handshake aus
  *  3. Gemeinsamer AES-GCM-256 Session-Key wird per ECDH abgeleitet
- *  4. Alle DataChannel-Nachrichten werden mit AES-GCM verschlüsselt
+ *  4. Rahmen ohne Signal-Session werden mit AES-GCM verschlüsselt
  *
- * Forward Secrecy: Neue Schlüssel pro Session — alte Sessions bleiben sicher.
- * Server sieht niemals Klartext oder Session-Keys.
+ * Was diese Schicht NICHT leistet (3204, Audit P1-6): Die öffentlichen
+ * ECDH-Schlüssel reisen unsigniert über den Signaling-Server — der Server kann
+ * sich dazwischensetzen (server-vermittelter Schlüssel, kein ID-Beweis). Der
+ * rohe ECDH-Wert ist der AES-Schlüssel (kein KDF, keine Bindung an den
+ * Handshake, ein Schlüssel für beide Richtungen). Ende-zu-Ende geschützt ist
+ * erst die ID-gebundene Signal-Session (`p2p-manager.ts`, Card 4.18/4.44).
+ *
+ * Was trotzdem NUR über diese Schicht geht (`encryptForRelay`-Rückfall, solange
+ * keine Signal-Session steht): die Vorstellung `{t:'id'}` selbst — sie bringt
+ * die Signal-Session erst zustande und trägt Bündel, MLS-KeyPackages,
+ * Fähigkeiten und (wo erlaubt) den Anzeigenamen —, Quittungen und die
+ * Steuer-Signale (`CONTROL_SENDS` in `tests/content-send-fail-closed.smoke.mjs`);
+ * zwei davon tragen Namen: das Gruppen-Klingeln und die Frage nach dem
+ * Verlauf. Jeder Inhalt ist geriegelt (`chatFailClosed`), Anrufe auch
+ * (`sendCallSignal`). Card 4.18, „What still leaves on the ECDH layer alone“.
  */
 
 /** Ephemeres ECDH-Schlüsselpaar für diese Session */

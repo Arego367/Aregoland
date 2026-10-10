@@ -372,13 +372,24 @@ function isQuotaError(error: unknown): boolean {
   return error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED' || error.code === 22 || error.code === 1014;
 }
 
-async function withVaultLock<T>(fn: () => Promise<T>): Promise<T> {
+function vaultLocks(): LockManager | null {
   const locks = (globalThis.navigator as Navigator | undefined)?.locks;
-  if (locks && typeof locks.request === 'function') {
-    return locks.request(LOCK_NAME, { mode: 'exclusive' }, fn) as Promise<T>;
-  }
+  return locks && typeof locks.request === 'function' ? locks : null;
+}
+
+async function withVaultLock<T>(fn: () => Promise<T>): Promise<T> {
+  const locks = vaultLocks();
+  if (locks) return locks.request(LOCK_NAME, { mode: 'exclusive' }, fn) as Promise<T>;
   return fn();
 }
+
+/**
+ * Without Web Locks (Safari < 15.4, older WebViews) two tabs can both find no
+ * header and each create a vault; the later header write wins. How long a new
+ * vault waits before it reads its header back — a write in another tab reaches
+ * this one through the browser's own storage process, not at once (3204, P1-4).
+ */
+const FRESH_HEADER_SETTLE_MS = 250;
 
 async function openWithProviders(header: VaultHeader, providers: VaultProvider[]): Promise<{ dek: Uint8Array; provider: string; hardware: boolean } | null> {
   for (const provider of providers) {
@@ -428,7 +439,7 @@ export async function openDeviceVault(): Promise<VaultOpenResult> {
   return result;
 }
 
-async function openLocked(store: Storage): Promise<VaultOpenResult> {
+async function openLocked(store: Storage, raced = false): Promise<VaultOpenResult> {
   const raw = rawStorage(store);
   const providers = vaultProviders();
   const parsed = parseHeader(raw.get(VAULT_HEADER_KEY));
@@ -472,7 +483,27 @@ async function openLocked(store: Storage): Promise<VaultOpenResult> {
     view: new Map(), storedByName: new Map(), nameByStored: new Map(), keysCache: null,
   };
 
-  if (freshVault && !(await writeFreshHeader(v))) return { state: 'failed', reason: 'storage_full' };
+  if (freshVault) {
+    // Without Web Locks another tab may have created its vault while this one
+    // probed and built its slot: then that header is the vault, and this tab
+    // opens it instead of writing over it (3204, P1-4).
+    if (raw.get(VAULT_HEADER_KEY) !== null) return openLocked(store, true);
+    const written = await writeFreshHeader(v);
+    if (!written) return { state: 'failed', reason: 'storage_full' };
+    // Both tabs may have passed that check before either wrote. Read the
+    // header back once the other tab's write could have arrived; a foreign id
+    // means the other vault won, and nothing has been sealed under this DEK
+    // except the entry moved for room, which goes back first. Once, not in a
+    // loop: the second pass finds a header and only opens.
+    if (!raced && !vaultLocks()) {
+      await new Promise((resolve) => setTimeout(resolve, FRESH_HEADER_SETTLE_MS));
+      const now = parseHeader(raw.get(VAULT_HEADER_KEY));
+      if (now === 'invalid' || now === null || now.id !== header.id) {
+        if (written.moved) await undoFreshMove(v, written.moved);
+        return openLocked(store, true);
+      }
+    }
+  }
 
   // Sealed copies left by an interrupted move come back first.
   for (const [rawKey, rawValue] of await transitEntries()) {
@@ -530,19 +561,23 @@ function bytesToHex(bytes: Uint8Array): string {
   return s;
 }
 
+/** The plaintext entry a new vault sealed to make room for its header. */
+interface FreshMove { name: string; value: string; storedKey: string }
+
 /**
  * Write the header of a new vault. If the store is too full for it, the largest
  * plaintext entry is sealed first — its sealed form is smaller, so moving it
  * makes the room. Its sealed copy is committed to the transit store before the
- * plaintext is removed.
+ * plaintext is removed. `null` when the header could not be written; else
+ * which entry was moved for it, if one was.
  */
-async function writeFreshHeader(v: OpenVault): Promise<boolean> {
+async function writeFreshHeader(v: OpenVault): Promise<{ moved: FreshMove | null } | null> {
   const text = serializeHeader(v.header);
   try {
     v.raw.set(VAULT_HEADER_KEY, text);
-    return true;
+    return { moved: null };
   } catch (error) {
-    if (!isQuotaError(error)) return false;
+    if (!isQuotaError(error)) return null;
   }
   const candidates = v.raw.keys()
     .filter((k) => k !== VAULT_HEADER_KEY && !isPlainKey(k) && !k.startsWith(VAULT_ENTRY_PREFIX))
@@ -551,7 +586,7 @@ async function writeFreshHeader(v: OpenVault): Promise<boolean> {
   for (const [name, value] of candidates) {
     const storedKey = storedKeyFor(v, name);
     const sealed = sealEntry(v, storedKey, name, value);
-    if (!(await transitPut(storedKey, sealed))) return false;
+    if (!(await transitPut(storedKey, sealed))) return null;
     v.raw.remove(name);
     try {
       v.raw.set(VAULT_HEADER_KEY, text);
@@ -565,9 +600,31 @@ async function writeFreshHeader(v: OpenVault): Promise<boolean> {
       v.raw.set(storedKey, sealed);
       await transitDelete(storedKey);
     } catch { /* transit keeps it */ }
-    return true;
+    return { moved: { name, value, storedKey } };
   }
-  return false;
+  return null;
+}
+
+/**
+ * A new vault lost the race to another tab's: the entry it sealed for room is
+ * under a key nobody will hold, so its plaintext goes back where the winning
+ * vault's migration finds it. If the plaintext no longer fits, the sealed
+ * copies stay (kept, never deleted, as every unreadable entry).
+ */
+async function undoFreshMove(v: OpenVault, moved: FreshMove): Promise<void> {
+  if (v.raw.get(moved.name) === null) {
+    const sealed = v.raw.get(moved.storedKey);
+    try { v.raw.remove(moved.storedKey); } catch { /* nothing to free */ }
+    try {
+      v.raw.set(moved.name, moved.value);
+    } catch {
+      if (sealed !== null) { try { v.raw.set(moved.storedKey, sealed); } catch { /* transit holds it */ } }
+      return;
+    }
+  } else {
+    try { v.raw.remove(moved.storedKey); } catch { /* nothing to remove */ }
+  }
+  await transitDelete(moved.storedKey);
 }
 
 /**

@@ -31,6 +31,13 @@ import { sayBootStuck } from "./app/lib/boot-stuck-notice";
  */
 const demoRequested = new URLSearchParams(window.location.search).has("demo");
 
+/**
+ * How long the start may wait on the device before the start screen says it is
+ * not through. Longer than main-app's 8 s: the native restore of a full mirror
+ * runs inside it, and a slow device must not be told it is stuck.
+ */
+const BOOT_DEADLINE_MS = 15_000;
+
 /** The start chain itself; the IIFE below catches whatever it throws. */
 async function runBoot(): Promise<void> {
   if (demoRequested) {
@@ -49,6 +56,23 @@ async function runBoot(): Promise<void> {
   // ist (`app-instance.ts`). Zwei laufende Fenster überschrieben einander den
   // Speicher (gemessen: eine geschriebene Nachricht verschwand, L6).
   await claimAppInstance();
+  // 3204 (P1-5): from here on nothing waits for the person — only for this
+  // device (native restore, the vault's IndexedDB and Web Lock, the piece of
+  // main-app). Any of them can stay silent for good (an `indexedDB.open` that
+  // never fires, a lock a frozen tab holds), and the dead-man that says so
+  // lives in main-app, which then never loads. So the same notice is armed
+  // here, until main-app has armed its own. A start that comes through late
+  // still takes the screen away.
+  const deadline = setTimeout(sayBootStuck, BOOT_DEADLINE_MS);
+  try {
+    await bootOnStore();
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+
+/** Everything after the instance claim: restore, vault, IndexedDB, app. */
+async function bootOnStore(): Promise<void> {
   try {
     await restoreLocalStorageIfWiped();
   } catch {
