@@ -119,6 +119,12 @@ const CONTENT_SENDS = [
   // never read it. Replay: the welcome outbox (addWelcomePending) and
   // sendGroupCallKeyWithRetry (App.tsx).
   'sendMlsWelcome', 'sendGroupCallKey',
+  // 3207: names only over Signal. The group ring carries the caller's and the
+  // round's name and fails closed like a 1:1 call (454cn) — the caller repeats
+  // within the ring window and reports the failure (App.tsx `ringFailed`).
+  // The history question carries the asker's name; it waits as `restore-ask`
+  // and goes with the 'connected' flush after convergence (flushRestoreAsk).
+  'sendGroupCallRing', 'sendHistoryRestoreRequest',
 ];
 
 /**
@@ -131,11 +137,7 @@ const CONTROL_SENDS = [
   'sendDeliveryStateRequest', 'sendDeliveryState',
   'sendCalendarInviteCancel', 'sendTaskInviteRevoke', 'sendTaskListInviteRevoke',
   'sendRoomTaskRemove', 'sendMomentRevoke',
-  'sendGroupCallRing', 'sendGroupCallCancel',
-  // 901: die Frage nach dem gemeinsamen Verlauf — trägt nur IDs/Name/Zeit, also
-  // nichts, was drüben nicht schon liegt. Der Verlauf selbst geht erst nach dem
-  // „Ja" des Menschen raus, und der ist geriegelt (sendHistoryRestoreChunk).
-  'sendHistoryRestoreRequest',
+  'sendGroupCallCancel',
 ];
 
 /**

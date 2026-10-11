@@ -7317,7 +7317,8 @@
     "tooMany": "Anrufe gehen bis {{max}} Teilnehmer, du eingeschlossen — diese Runde ist größer.",
     "busy": "Es läuft schon ein Anruf. Beende ihn zuerst, dann geht der neue.",
     "callsDisabled": "Anrufe sind bei dir ausgeschaltet.",
-    "fallbackName": "Gruppe"
+    "fallbackName": "Gruppe",
+    "ringFailed": "Niemand ließ sich anklingeln: Die geschützte Verbindung zu den Geräten kam nicht zustande. Versuch es gleich noch einmal."
   },
   "securityGate": {
     "offlineTitle": "Keine Internet-Verbindung",

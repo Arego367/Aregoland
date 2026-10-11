@@ -5,6 +5,11 @@
 // announced (`nameWithheld`) and the receiver drops its cached one
 // (`storeLearnedIdentityKey(..., { dropName: true })`).
 //
+// 3207: names only over Signal. An introduction that leaves on the ECDH layer
+// alone carries no name and no `nameWithheld` (that would drop the peer's
+// cache); at convergence (`flushAfterSignalConverged`) it goes once more,
+// sealed, with the name per the rule above.
+//
 // Driven on the real P2PManager.sendIdHandshake with a fake open channel.
 //
 // Runs as:  npx tsx tests/id-handshake-name-visibility.smoke.mjs
@@ -55,16 +60,22 @@ const pair = (a, b) => [a, b].sort().join(":");
 
 const m = new P2PManager();
 m.encryptForRelay = async (_c, text) => text; // the payload is the measurement
-async function handshakeTo(roomId) {
+function lineTo(roomId, layer) {
   const sent = [];
   const c = {
     roomId,
     channel: { readyState: "open", send: (x) => sent.push(x) },
     sessionKey: {},
+    ...(layer === "signal" ? { signalSession: {} } : {}),
     identityPayload: JSON.stringify({ deviceId: ME, displayName: "Aras", publicKeyJwk: { kty: "EC" } }),
   };
+  return { c, sent, frames: () => sent.map((x) => JSON.parse(x)) };
+}
+/** The introduction over a converged (Signal-sealed) line. */
+async function handshakeTo(roomId) {
+  const { c, frames } = lineTo(roomId, "signal");
   await m.sendIdHandshake(c);
-  return sent.length ? JSON.parse(sent[0]) : null;
+  return frames()[0] ?? null;
 }
 
 // 1) allowed → name travels
@@ -102,6 +113,42 @@ storeLearnedIdentityKey(WORK, { kty: "EC", x: "1" }, undefined);
 ok("5 a frame without a name keeps the cache (presence key learning)", getLearnedIdentityName(WORK) === "Alter Name");
 storeLearnedIdentityKey(WORK, { kty: "EC", x: "1" }, undefined, { dropName: true });
 ok("5 a withheld name drops the cached one", getLearnedIdentityName(WORK) === undefined);
+
+// 6) 3207: over ECDH alone — no name, nothing said about it, owed for later
+setPersonal("custom", ["family"]);
+{
+  const line = lineTo(pair(ME, FAMILY), "ecdh");
+  await m.sendIdHandshake(line.c);
+  const first = line.frames()[0];
+  ok("6 the ECDH-only introduction to an allowed contact carries no name", !!first && first.displayName === undefined);
+  ok("6 …and no nameWithheld (the peer keeps the name it knows)", !!first && first.nameWithheld === undefined);
+  ok("6 …the rest still goes (key, capabilities)", !!first?.publicKeyJwk && first?.deliveryCapable === true);
+  ok("6 …and the name is owed", line.c.idNameOwed === true);
+  // Convergence: the session appears and the converge path resends.
+  m.conns.set(line.c.roomId, line.c);
+  line.c.signalSession = {};
+  m.flushAfterSignalConverged(line.c.roomId);
+  await new Promise((r) => setTimeout(r, 20));
+  const second = line.frames()[1];
+  ok("6 at convergence the sealed introduction follows with the name", second?.displayName === "Aras");
+  ok("6 …and nothing is owed any more", line.c.idNameOwed === false);
+  m.flushAfterSignalConverged(line.c.roomId);
+  await new Promise((r) => setTimeout(r, 20));
+  ok("6 a second convergence signal does not resend", line.frames().length === 2);
+  m.conns.delete(line.c.roomId);
+}
+{
+  // The converged introduction to a not-allowed contact stays withheld.
+  const line = lineTo(pair(ME, WORK), "ecdh");
+  await m.sendIdHandshake(line.c);
+  m.conns.set(line.c.roomId, line.c);
+  line.c.signalSession = {};
+  m.flushAfterSignalConverged(line.c.roomId);
+  await new Promise((r) => setTimeout(r, 20));
+  const second = line.frames()[1];
+  ok("6 the sealed one to a not-allowed contact still withholds", !!second && second.displayName === undefined && second.nameWithheld === true);
+  m.conns.delete(line.c.roomId);
+}
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");
 process.exit(failed ? 1 : 0);

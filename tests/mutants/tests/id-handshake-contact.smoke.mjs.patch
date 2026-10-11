@@ -1,7 +1,7 @@
 --- a/src/app/lib/p2p-manager.ts
 +++ b/src/app/lib/p2p-manager.ts
-@@ -5518,7 +5518,7 @@
-       // this call. It goes on without a name, never with a cached one.
+@@ -5582,7 +5582,7 @@
+       // reach the contact store — the Signal-sealed one after convergence does.
        const nameWithheld = info.nameWithheld === true;
        if (idSelfCertified && info.deviceId && (info.displayName || nameWithheld) && info.publicKeyJwk
 -        && introPeer !== null && introPeer === info.deviceId)

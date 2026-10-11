@@ -848,6 +848,10 @@ interface Conn {
    *  Ablauf der Wartezeit verloren. Beim Eintreffen des Stores wird die Leitung
    *  darum einmal neu aufgebaut (`loadSessionsForOpenConns`). */
   signalFrameLostBeforeStore?: boolean;
+  /** 3207: Die eigene Vorstellung ging über die ECDH-Schicht und darum ohne
+   *  Namen hinaus. Bei der Konvergenz auf Signal geht sie einmal neu — mit dem
+   *  Namen, soweit `idNameVisibleTo` ihn erlaubt (`flushAfterSignalConverged`). */
+  idNameOwed?: boolean;
   /** 896: Die schnelle Treppe ist durch — ab hier läuft die langsame
    *  Dauerschleife (RENEGOTIATE_IDLE_RETRY_MS). Ein echter neuer Anstoß
    *  (Erfolg, peer_joined, ensureFreshConnection) setzt sie zurück. */
@@ -3041,6 +3045,11 @@ export class P2PManager {
    * Nachrichten-/Handshake-Verarbeitung nicht zu unterbrechen.
    */
   private flushAfterSignalConverged(roomId: string): void {
+    // 3207: wer sich über ECDH ohne Namen vorgestellt hat, holt den Namen jetzt
+    // über die versiegelte Leitung nach (der Initiator hat das gerade selbst
+    // getan, dann steht der Merker schon auf false).
+    const c = this.conns.get(roomId);
+    if (c?.idNameOwed && c.signalSession) void this.sendIdHandshake(c);
     setTimeout(() => this.statusCb?.(roomId, 'connected', null), 0);
   }
 
@@ -3749,11 +3758,14 @@ export class P2PManager {
 
   /**
    * 901: Fragt beim Kontakt nach dem gemeinsamen Chat-Verlauf („neues Gerät,
-   * Verlauf weg"). Inhaltsfrei — die Entscheidung fällt drüben der Mensch.
+   * Verlauf weg"). Kein Verlauf, aber der eigene Name (`fromName`) — darum
+   * geriegelt wie Inhalt (3207): die Frage wartet lokal (`restore-ask`) und geht
+   * nach der Konvergenz mit dem 'connected'-Flush raus.
    */
   async sendHistoryRestoreRequest(roomId: string, msg: HistoryRestoreRequestMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'history_restore_request');
       c.channel.send(encrypted);
@@ -3920,12 +3932,18 @@ export class P2PManager {
     } catch { return false; }
   }
 
-  /** Klingelt ein Gerät für einen Gruppen-Anruf an (live-only, keine Outbox). */
+  /**
+   * Klingelt ein Gerät für einen Gruppen-Anruf an (live-only, keine Outbox).
+   * Trägt den Namen des Rufenden und der Runde — darum fail-closed wie ein
+   * 1:1-Anruf (454cn, 3207): auf einer ungeprüften Leitung geht es nicht raus,
+   * der Aufrufer wiederholt im Klingel-Fenster und meldet am Ende das Scheitern.
+   */
   async sendGroupCallRing(room: SendRoom, msg: GroupCallRingMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendGroupCallRing');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'group_call_ring');
       c.channel.send(encrypted);
@@ -5452,6 +5470,13 @@ export class P2PManager {
     const wsOpen = this.mux.isRoomJoined(c.roomId);
     if (!channelOpen && !wsOpen) return;
     if ((!c.sessionKey && !c.signalSession) || !c.identityPayload) return;
+    // 3207: the name travels only Signal-sealed. Decided here, before the first
+    // await, so the converge resend (`flushAfterSignalConverged`) sees whether
+    // this introduction already carries it. A session that appears between here
+    // and the encryption only sends a nameless frame over Signal — the merker
+    // stays set and the resend follows.
+    const overSignal = !!c.signalSession;
+    c.idNameOwed = !overSignal;
     try {
       // signalCapable + eigenes signiertes Live-Bundle (379e) in den
       // Identity-Payload einbetten. Das Bundle geht über die ECDH-Schicht
@@ -5474,7 +5499,14 @@ export class P2PManager {
       // rule as the profile share (`profileFieldsVisibleTo` → „personal"). A
       // blocked peer, or one whose category may not see personal data, gets no
       // name — and is told so, so it drops a name it cached earlier.
-      if (!(await this.idNameVisibleTo(c.roomId))) {
+      //
+      // 3207: over the ECDH layer alone the introduction carries no name at all
+      // and says nothing about it either (no `nameWithheld`: that would make
+      // the peer drop the name it knows). The receiver learns key and
+      // capabilities from it and waits for the sealed one to name the contact.
+      if (!overSignal) {
+        delete payload.displayName;
+      } else if (!(await this.idNameVisibleTo(c.roomId))) {
         delete payload.displayName;
         payload.nameWithheld = true;
       }
@@ -5546,6 +5578,8 @@ export class P2PManager {
       // 2943 (K MED 2): a peer that withholds its name from me still introduces
       // itself — contact, „Unbekannt" row and child-lock routing all hang on
       // this call. It goes on without a name, never with a cached one.
+      // 3207: an introduction with neither (the ECDH-only first one) does not
+      // reach the contact store — the Signal-sealed one after convergence does.
       const nameWithheld = info.nameWithheld === true;
       if (idSelfCertified && info.deviceId && (info.displayName || nameWithheld) && info.publicKeyJwk
         && introPeer !== null && introPeer === info.deviceId)

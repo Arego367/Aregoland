@@ -15,13 +15,15 @@
  * erst die ID-gebundene Signal-Session (`p2p-manager.ts`, Card 4.18/4.44).
  *
  * Was trotzdem NUR über diese Schicht geht (`encryptForRelay`-Rückfall, solange
- * keine Signal-Session steht): die Vorstellung `{t:'id'}` selbst — sie bringt
- * die Signal-Session erst zustande und trägt Bündel, MLS-KeyPackages,
- * Fähigkeiten und (wo erlaubt) den Anzeigenamen —, Quittungen und die
- * Steuer-Signale (`CONTROL_SENDS` in `tests/content-send-fail-closed.smoke.mjs`);
- * zwei davon tragen Namen: das Gruppen-Klingeln und die Frage nach dem
- * Verlauf. Jeder Inhalt ist geriegelt (`chatFailClosed`), Anrufe auch
- * (`sendCallSignal`). Card 4.18, „What still leaves on the ECDH layer alone“.
+ * keine Signal-Session steht): die erste Vorstellung `{t:'id'}` — OHNE Namen
+ * (3207); sie bringt die Signal-Session erst zustande und trägt Bündel,
+ * MLS-KeyPackages und Fähigkeiten, der Name folgt versiegelt nach der
+ * Konvergenz —, Quittungen, das Wiederaufnehmen einer Datei und die
+ * Steuer-Signale aus Kennungen und Zeiten (`CONTROL_SENDS` in
+ * `tests/content-send-fail-closed.smoke.mjs`). Kein Name geht über diese
+ * Schicht: jeder Inhalt ist geriegelt (`chatFailClosed`), das Gruppen-Klingeln
+ * und die Frage nach dem Verlauf auch, Anrufe ebenso (`sendCallSignal`).
+ * Card 4.18, „What still leaves on the ECDH layer alone“.
  */
 
 /** Ephemeres ECDH-Schlüsselpaar für diese Session */

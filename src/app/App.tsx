@@ -2743,6 +2743,21 @@ export default function App() {
     // gemessene Unterschied zum 1:1-Anruf, der allein den Anruf-Push schickt —
     // vorher stand er als zwei Zeilen Code in zwei Dateien.
     const wake = deliveryWakeChannels("group-call");
+    // 3207: the ring fails closed on a line that has not converged on Signal
+    // (like a 1:1 call, 454cn). When not one device could be rung within the
+    // window, the call would ring into nothing — it ends, and its reason stands
+    // where it was started.
+    let rang = false;
+    let gaveUp = 0;
+    const ringFailed = () => {
+      gaveUp += 1;
+      if (rang || gaveUp < ziele.length) return;
+      if (groupCallSpaceIdRef.current !== callSpaceId || groupCallJoinedRef.current.size > 0) return;
+      const late = groupCallLateReasonRef.current;
+      groupCallLateReasonRef.current = null;
+      late?.(i18n.t("groupCall.ringFailed"));
+      groupCallManagerRef.current?.leave();
+    };
     for (const ziel of ziele) {
       const rid = ziel.roomId;
       manager.connect(rid);
@@ -2752,9 +2767,10 @@ export default function App() {
       const tryRing = () => {
         if (groupCallSpaceIdRef.current !== callSpaceId) return; // aufgelegt
         void manager.sendGroupCallRing(ziel.room, { ...baseRing, ts: new Date().toISOString() }).then((sent) => {
-          if (sent) return;
+          if (sent) { rang = true; return; }
           attempts += 1;
           if (attempts < 10) setTimeout(tryRing, 3000);
+          else ringFailed();
         });
       };
       tryRing();
@@ -2836,31 +2852,46 @@ export default function App() {
       houseGuest: true,
     };
     const ringing = () => houseGuestRingsRef.current.includes(ring);
-    const wake = deliveryWakeChannels("group-call");
-    for (const ziel of ziele) {
-      manager.connect(ziel.roomId);
-      if (wake.callPush) void sendCallPush(me.deviceId, signingKey, ziel.deviceId, ziel.roomId, me.publicKeyJwk, invite.mediaType);
-      if (wake.wakeup) void sendWakeup(me.deviceId, signingKey, ziel.deviceId, me.publicKeyJwk, wake.wakeup);
-      let attempts = 0;
-      const tryRing = () => {
-        if (!ringing() || ring.joined.size > 0) return;
-        void manager.sendGroupCallRing(ziel.room, { ...baseRing, ts: new Date().toISOString() }).then((sent) => {
-          if (sent) return;
-          attempts += 1;
-          if (attempts < 10) setTimeout(tryRing, 3000);
-        });
-      };
-      tryRing();
-    }
-    // The ring window: after 35 s the native ring of every device that did
-    // not answer goes away; the seat stays until the call ends.
-    setTimeout(() => {
-      if (!ringing()) return;
+    const endRing = () => {
       cancelHouseGuestRing(ring, false);
       ring.fanout.close();
       houseGuestRingsRef.current = houseGuestRingsRef.current.filter((r) => r !== ring);
-    }, 35_000);
-    return null;
+    };
+    const wake = deliveryWakeChannels("group-call");
+    // 3207: the ring fails closed on a line that has not converged on Signal.
+    // The sheet waits for the first device that rang (null) — or, when every
+    // device gave up within the window, gets the reason instead of a guest
+    // ringing into nothing.
+    return new Promise<string | null>((resolve) => {
+      let gaveUp = 0;
+      let answered = false;
+      const answer = (reason: string | null) => { if (!answered) { answered = true; resolve(reason); } };
+      for (const ziel of ziele) {
+        manager.connect(ziel.roomId);
+        if (wake.callPush) void sendCallPush(me.deviceId, signingKey, ziel.deviceId, ziel.roomId, me.publicKeyJwk, invite.mediaType);
+        if (wake.wakeup) void sendWakeup(me.deviceId, signingKey, ziel.deviceId, me.publicKeyJwk, wake.wakeup);
+        let attempts = 0;
+        const tryRing = () => {
+          if (!ringing() || ring.joined.size > 0) { answer(null); return; }
+          void manager.sendGroupCallRing(ziel.room, { ...baseRing, ts: new Date().toISOString() }).then((sent) => {
+            if (sent) { answer(null); return; }
+            attempts += 1;
+            if (attempts < 10) { setTimeout(tryRing, 3000); return; }
+            gaveUp += 1;
+            if (gaveUp < ziele.length || answered) return;
+            if (ringing()) endRing();
+            answer(i18n.t("groupCall.ringFailed"));
+          });
+        };
+        tryRing();
+      }
+      // The ring window: after 35 s the native ring of every device that did
+      // not answer goes away; the seat stays until the call ends.
+      setTimeout(() => {
+        if (!ringing()) return;
+        endRing();
+      }, 35_000);
+    });
   }, [identity, manager, cancelHouseGuestRing]);
 
   useEffect(() => {
