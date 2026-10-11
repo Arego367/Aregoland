@@ -1,4 +1,5 @@
 import { clockStamp } from "@/app/lib/clock-format";
+import { createRingGiveUp } from "@/app/lib/group-ring-give-up";
 import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from "react";
 import { GROUP_CREATED_BY_APPROVAL_EVENT } from "@/app/lib/group-create-request";
 import { MotionConfig } from "@/app/components/ui/motion";
@@ -2747,17 +2748,15 @@ export default function App() {
     // (like a 1:1 call, 454cn). When not one device could be rung within the
     // window, the call would ring into nothing — it ends, and its reason stands
     // where it was started.
-    let rang = false;
-    let gaveUp = 0;
-    const ringFailed = () => {
-      gaveUp += 1;
-      if (rang || gaveUp < ziele.length) return;
+    // 3004z: a device with no line at all was rung by the push and may still
+    // join — only an unverified line counts as failed (group-ring-give-up.ts).
+    const ringGiveUp = createRingGiveUp(ziele.length, () => {
       if (groupCallSpaceIdRef.current !== callSpaceId || groupCallJoinedRef.current.size > 0) return;
       const late = groupCallLateReasonRef.current;
       groupCallLateReasonRef.current = null;
       late?.(i18n.t("groupCall.ringFailed"));
       groupCallManagerRef.current?.leave();
-    };
+    });
     for (const ziel of ziele) {
       const rid = ziel.roomId;
       manager.connect(rid);
@@ -2767,10 +2766,10 @@ export default function App() {
       const tryRing = () => {
         if (groupCallSpaceIdRef.current !== callSpaceId) return; // aufgelegt
         void manager.sendGroupCallRing(ziel.room, { ...baseRing, ts: new Date().toISOString() }).then((sent) => {
-          if (sent) { rang = true; return; }
+          if (sent) { ringGiveUp.rang(); return; }
           attempts += 1;
           if (attempts < 10) setTimeout(tryRing, 3000);
-          else ringFailed();
+          else ringGiveUp.gaveUp(manager.getCallChannelSecurity(rid));
         });
       };
       tryRing();
@@ -2863,9 +2862,14 @@ export default function App() {
     // device gave up within the window, gets the reason instead of a guest
     // ringing into nothing.
     return new Promise<string | null>((resolve) => {
-      let gaveUp = 0;
       let answered = false;
       const answer = (reason: string | null) => { if (!answered) { answered = true; resolve(reason); } };
+      // 3004z: as for a group ring — a device with no line was rung by the
+      // push; only unverified lines end the guest ring.
+      const ringGiveUp = createRingGiveUp(ziele.length, () => {
+        if (ringing()) endRing();
+        answer(i18n.t("groupCall.ringFailed"));
+      });
       for (const ziel of ziele) {
         manager.connect(ziel.roomId);
         if (wake.callPush) void sendCallPush(me.deviceId, signingKey, ziel.deviceId, ziel.roomId, me.publicKeyJwk, invite.mediaType);
@@ -2874,13 +2878,11 @@ export default function App() {
         const tryRing = () => {
           if (!ringing() || ring.joined.size > 0) { answer(null); return; }
           void manager.sendGroupCallRing(ziel.room, { ...baseRing, ts: new Date().toISOString() }).then((sent) => {
-            if (sent) { answer(null); return; }
+            if (sent) { ringGiveUp.rang(); answer(null); return; }
             attempts += 1;
             if (attempts < 10) { setTimeout(tryRing, 3000); return; }
-            gaveUp += 1;
-            if (gaveUp < ziele.length || answered) return;
-            if (ringing()) endRing();
-            answer(i18n.t("groupCall.ringFailed"));
+            if (answered) return;
+            ringGiveUp.gaveUp(manager.getCallChannelSecurity(ziel.roomId));
           });
         };
         tryRing();

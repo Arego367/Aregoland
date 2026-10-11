@@ -1,0 +1,12 @@
+diff --git a/src/app/lib/group-ring-give-up.ts b/src/app/lib/group-ring-give-up.ts
+--- a/src/app/lib/group-ring-give-up.ts
++++ b/src/app/lib/group-ring-give-up.ts
+@@ -28,7 +28,7 @@
+   return {
+     rang() { rang = true; },
+     gaveUp(security) {
+-      if (security !== "ecdh") return;
++      if (security === "signal") return;
+       failed += 1;
+       if (rang || done || failed < targets) return;
+       done = true;
