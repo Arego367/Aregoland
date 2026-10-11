@@ -132,6 +132,8 @@ export class Lookup {
 
   /** Zählt jede Änderung am Bestand — die React-Bindung hängt daran. */
   version = 0;
+  /** Zählt jeden `changeLanguage`-Aufruf — nur der jüngste darf umschalten. */
+  private changeGeneration = 0;
 
   async init(options: LookupInit = {}): Promise<void> {
     this.loader = options.load ?? null;
@@ -214,7 +216,7 @@ export class Lookup {
   }
 
   private rulesFor(language: string): Intl.PluralRules | null {
-    const code = language.split("-")[0] || "en";
+    const code = intlLocale(language);
     const cached = this.pluralRules.get(code);
     if (cached) return cached;
     try {
@@ -271,7 +273,7 @@ export class Lookup {
 
   /** Zahl in der Schreibweise der Sprache (1.234 vs. 1,234). */
   private formatNumber(value: number, language: string): string {
-    const code = language.split("-")[0] || "en";
+    const code = intlLocale(language);
     let formatter = this.numberFormats.get(code);
     if (!formatter) {
       try {
@@ -327,7 +329,11 @@ export class Lookup {
   }
 
   async changeLanguage(language: string): Promise<void> {
+    // Zwei schnelle Wahlen: es gilt die letzte, nicht die, deren Bündel zuletzt
+    // ankommt. Ein überholter Ladevorgang füllt nur noch den Speicher (P5-5).
+    const generation = ++this.changeGeneration;
     if (!this.store.has(language)) await this.fetch(language);
+    if (generation !== this.changeGeneration) return;
     this.language = language;
     this.version += 1;
     this.emit("languageChanged", language);
@@ -364,6 +370,19 @@ export class Lookup {
 }
 
 /** Eine eigene, unabhängige Instanz — für Prüfläufe, die mehrere vergleichen. */
+/**
+ * Welche `Intl`-Sprache zu einer App-Sprache gehört. Meist nur der Grund-Code —
+ * außer Portugiesisch: `pt.json` ist europäisches Portugiesisch („ecrã",
+ * „contacto"), `Intl` „pt" aber brasilianisches, und dort ist 0 Einzahl
+ * („0 mensagem"). In Portugal ist 0 Mehrzahl (P5-4, Aufgabe 3205).
+ */
+const INTL_LOCALE: Record<string, string> = { pt: "pt-PT" };
+
+function intlLocale(language: string): string {
+  const code = language.split("-")[0] || "en";
+  return INTL_LOCALE[code] ?? code;
+}
+
 export function createLookup(): Lookup {
   return new Lookup();
 }

@@ -125,6 +125,28 @@ gleich(geholt.join(","), "de,it", "…und eine schon geholte nicht noch einmal")
 await nachlader.reloadResources(["de"]);
 gleich(geholt.join(","), "de,it,de", "reloadResources schickt den Lader erneut los (zweiter Anlauf)");
 
+// ===== 8b. Zwei schnelle Wahlen: die letzte gilt (P5-5, Aufgabe 3205) ========
+// Französisch lädt noch, Deutsch liegt schon da — das spät ankommende Bündel
+// darf die Sprache nicht zurück auf Französisch drehen.
+const rennen = createLookup();
+let freigeben;
+await rennen.init({
+  lng: "de",
+  load: (code) => code === "fr" ? new Promise((r) => { freigeben = () => r(IT); }) : Promise.resolve(DE),
+});
+const langsam = rennen.changeLanguage("fr");
+await rennen.changeLanguage("de");
+freigeben();
+await langsam;
+gleich(rennen.language, "de", "die spätere Wahl gewinnt, nicht das spätere Bündel");
+ok(rennen.hasResourceBundle("fr"), "…das überholte Bündel liegt trotzdem im Speicher");
+
+// ===== 8c. Portugiesisch ist europäisch: 0 ist Mehrzahl (P5-4, Aufgabe 3205) =
+const pt = createLookup();
+await pt.init({ lng: "pt", resources: { pt: { translation: { msg_one: "{{count}} mensagem", msg_other: "{{count}} mensagens" } } } });
+gleich(pt.t("msg", { count: 0 }), "0 mensagens", "pt: 0 nimmt die Mehrzahl (pt-PT, nicht pt-BR)");
+gleich(pt.t("msg", { count: 1 }), "1 mensagem", "pt: 1 bleibt Einzahl");
+
 // ===== 9. Der ausgezeichnete Satz (Trans) ===================================
 setLookupForTests(werk);
 const markup = renderToStaticMarkup(

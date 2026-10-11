@@ -288,12 +288,14 @@ function usePointerGesture(
       window.addEventListener("pointermove", onPointerMove);
       window.addEventListener("pointerup", onPointerUp);
       window.addEventListener("pointercancel", onPointerCancel);
-      window.addEventListener("keydown", onKeyDown);
+      // Einfang-Phase: Esc beim Ziehen bricht nur das Ziehen ab — die Ebene
+      // (`overlay.tsx`) sieht `defaultPrevented` und lässt den Dialog stehen.
+      window.addEventListener("keydown", onKeyDown, true);
       listenersRef.current = () => {
         window.removeEventListener("pointermove", onPointerMove);
         window.removeEventListener("pointerup", onPointerUp);
         window.removeEventListener("pointercancel", onPointerCancel);
-        window.removeEventListener("keydown", onKeyDown);
+        window.removeEventListener("keydown", onKeyDown, true);
       };
 
       if (constraint.delay != null) {

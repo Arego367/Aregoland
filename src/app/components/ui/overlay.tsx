@@ -315,14 +315,39 @@ function topLayer(): OverlayLayer | undefined {
   return undefined;
 }
 
+/**
+ * Esc entscheidet die Ebene erst, wenn der Tastendruck durch ist: ein innerer
+ * Teil (die Vorschlagsliste eines Feldes, ein laufendes Ziehen) beansprucht Esc
+ * mit `preventDefault` und schließt nur sich selbst (P5-3, Aufgabe 3205). Der
+ * Abgriff am Dokument (Einfang-Phase) läuft vor allen anderen und merkt sich
+ * nur, welche Ebene oben lag; entschieden wird am Fenster (Aufstiegs-Phase,
+ * nach allen inneren Teilen) — oder gleich danach, wenn ein innerer Teil das
+ * Weiterlaufen angehalten hat, ohne Esc für sich zu beanspruchen.
+ */
+let pendingEscape: { event: KeyboardEvent; layer: OverlayLayer } | null = null;
+
+function settleEscape(event: KeyboardEvent): void {
+  const pending = pendingEscape;
+  if (!pending || pending.event !== event) return;
+  pendingEscape = null;
+  if (event.defaultPrevented) return;
+  if (!layerStack.includes(pending.layer) || pending.layer.shielded()) return;
+  event.preventDefault();
+  pending.layer.escape()?.();
+}
+
+function handleOverlayKeyLate(event: KeyboardEvent): void {
+  if (event.key === "Escape") settleEscape(event);
+}
+
 function handleOverlayKey(event: KeyboardEvent): void {
   const top = topLayer();
   if (!top) return;
 
   if (event.key === "Escape") {
     if (event.defaultPrevented) return;
-    event.preventDefault();
-    top.escape()?.();
+    pendingEscape = { event, layer: top };
+    setTimeout(() => settleEscape(event), 0);
     return;
   }
 
@@ -379,6 +404,7 @@ export function useOverlayLayer(
     layerStack.push(entry);
     if (!keysBound) {
       document.addEventListener("keydown", handleOverlayKey, true);
+      window.addEventListener("keydown", handleOverlayKeyLate);
       keysBound = true;
     }
     return () => {

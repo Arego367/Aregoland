@@ -207,12 +207,20 @@ function fillPlurals(lng: string, data: LocaleTree): void {
  * einem Update aber nicht mehr der ausgelieferte Text. Sobald das Netz da ist,
  * still nachziehen — `bindI18nStore: 'added'` lässt die Oberfläche neu malen.
  */
+/**
+ * Die Sprache, die gerade gewählt ist bzw. gewählt wird. Nur sie darf auf dem
+ * Gerät liegen bleiben und die anderen wegräumen: kommt das Bündel einer
+ * inzwischen überholten Wahl noch an, landet es nur im Speicher — sonst räumte
+ * es die wirklich gewählte Sprache vom Gerät (P5-5, Aufgabe 3205).
+ */
+let wantedLanguage = '';
+
 function refreshStaleLocale(lng: string): void {
   void (async () => {
     try {
       const fresh = await loadLocaleFromBundle(lng);
       fillPlurals(lng, fresh);
-      void keepLocaleOnDevice(lng, fresh);
+      if (lng === wantedLanguage) void keepLocaleOnDevice(lng, fresh);
       i18n.addResourceBundle(lng, withBootStrings(lng, fresh), true);
     } catch {
       // kein Netz — der alte Stand bleibt stehen, nächster Start versucht es wieder
@@ -238,8 +246,11 @@ async function loadLanguage(language: string): Promise<LocaleTree> {
   try {
     const loaded = await loadLocale(language);
     fillPlurals(language, loaded.data);
-    if (loaded.source === 'bundle') void keepLocaleOnDevice(language, loaded.data);
-    else void pruneOtherLocales(language);
+    // Eine überholte Wahl fasst das Gerät nicht an (`wantedLanguage`).
+    if (language === wantedLanguage) {
+      if (loaded.source === 'bundle') void keepLocaleOnDevice(language, loaded.data);
+      else void pruneOtherLocales(language);
+    }
     if (loaded.stale) refreshStaleLocale(language);
     failedLanguages.delete(language);
     return withBootStrings(language, loaded.data);
@@ -300,6 +311,7 @@ const i18n = new Lookup();
  * abwarten — sonst malt React einen Rahmen ohne Wortschatz.
  */
 const START_LANGUAGE = resolveInitialLanguage();
+wantedLanguage = START_LANGUAGE;
 
 export const i18nReady: Promise<unknown> = i18n.init({
   lng: START_LANGUAGE,
@@ -315,8 +327,15 @@ i18n.on('languageChanged', applyDocumentLanguage);
  * vorherige vom Gerät. Wirft, wenn die Sprache nicht zu holen ist; die
  * aufrufende Oberfläche sagt dann, dass es dafür einmal Internet braucht.
  */
+let languageGeneration = 0;
+
 export async function setLanguage(code: string): Promise<void> {
   if (!knowsLanguage(code)) throw new Error(`Unbekannte Sprache: ${code}`);
+  // Zwei schnelle Wahlen (Französisch lädt noch, Deutsch liegt schon da): die
+  // spätere gilt. Kommt das langsamere Bündel danach an, schreibt es weder die
+  // gemerkte Sprache noch räumt es die gewählte vom Gerät (P5-5, Aufgabe 3205).
+  const generation = ++languageGeneration;
+  wantedLanguage = code;
   if (failedLanguages.has(code)) {
     // Der letzte Versuch scheiterte. i18next hält die Sprache trotzdem für
     // geladen (sie trägt seither den Erst-Start-Wortschatz) und würde beim
@@ -326,12 +345,16 @@ export async function setLanguage(code: string): Promise<void> {
   }
   const previous = i18n.language;
   await i18n.changeLanguage(code);
+  if (generation !== languageGeneration) return;
   if (failedLanguages.has(code)) {
     // Die Sprache steht jetzt auf einem Bündel, das nur den Erst-Start-
     // Wortschatz trägt — die App stünde in Platzhaltern da. Also zurück auf die
     // vorherige Sprache (die liegt noch im Speicher, kein Netz nötig) und dann
     // erst melden, dass es nicht ging.
-    if (previous && previous !== code) await i18n.changeLanguage(previous).catch(() => {});
+    if (previous && previous !== code) {
+      wantedLanguage = previous;
+      await i18n.changeLanguage(previous).catch(() => {});
+    }
     throw new Error(`Sprache nicht verfügbar: ${code}`);
   }
   writeLocal(LANGUAGE_KEY, code);
