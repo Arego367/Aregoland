@@ -119,6 +119,18 @@ const base = {
   check("truncate leaves no invisible head", truncateSeriesBefore(z, "2026-10-06") === null);
 }
 
+// ── 3196: skipped days of a span split like exdates ────────────────────────
+{
+  const master = { ...base, date: "2026-10-05", endDate: "2026-10-07", rrule: "FREQ=WEEKLY;COUNT=6", skipDays: ["2026-10-06", "2026-10-20"] };
+  const { head, tail } = splitSeriesAt(master, "2026-10-19", { ...master, date: "2026-10-20", endDate: "2026-10-22" }, "n");
+  check("skipDays: head keeps those before the cut", eq(head.skipDays, ["2026-10-06"]), head.skipDays);
+  check("skipDays: tail moves those after the cut", eq(tail.skipDays, ["2026-10-21"]), tail.skipDays);
+  const changed = splitSeriesAt(master, "2026-10-19", { ...master, date: "2026-10-19", endDate: "2026-10-21", rrule: "FREQ=DAILY;COUNT=3", skipDays: undefined }, "n");
+  check("skipDays: changed rule keeps the cut occurrence's", eq(changed.tail.skipDays, ["2026-10-20"]), changed.tail.skipDays);
+  const h = truncateSeriesBefore(master, "2026-10-19");
+  check("skipDays: truncated head", eq(h.skipDays, ["2026-10-06"]), h.skipDays);
+}
+
 // ── series emptiness ───────────────────────────────────────────────────────
 {
   check("open series has occurrences", seriesHasOccurrences({ date: "2026-01-01", rrule: "FREQ=DAILY", exdates: ["2026-01-01"] }));

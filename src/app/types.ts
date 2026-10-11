@@ -178,7 +178,13 @@ export interface CalendarEvent {
   address?: string;    // Optional location — shown on a second row in the calendar list
   note?: string;
   rrule?: string;      // RFC 5545 RRULE string, e.g. "FREQ=WEEKLY;INTERVAL=1;COUNT=10"
-  exdates?: string[];  // Exception dates (YYYY-MM-DD) excluded from recurrence
+  exdates?: string[];  // Exception dates (YYYY-MM-DD) excluded from recurrence — a whole occurrence
+  /**
+   * Ausgefallene Tage einer Spanne (5.4.4, YYYY-MM-DD) — nur der Tag fällt aus,
+   * das Vorkommen bleibt (Audit P7-2). Getrennt von `exdates`: ein ausgefallener
+   * ERSTER Tag nahm dort das ganze Vorkommen mit.
+   */
+  skipDays?: string[];
   invitees?: EventInvitee[];  // Invited contacts with RSVP status
   organizerDeviceId?: string;  // Who created/owns this event
   /**

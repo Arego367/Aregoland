@@ -154,6 +154,11 @@ const cal = (body) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${body}\r\nEND:VCALENDA
     const starts = [...unfold(multi).matchAll(/DTSTART:(\d{8})/g)].map((m) => m[1]);
     check("multi-day window + weekly: per-day VEVENTs, exdated week skipped, no RRULE",
       eq(starts, ["20260302", "20260303", "20260304", "20260316", "20260317", "20260318"]) && !/RRULE/.test(multi), starts);
+    // 3196: a skipped FIRST day drops only that day, not the week.
+    const skip = build([{ ...base, endDate: "2026-03-04", spanMode: "daily", rrule: "FREQ=WEEKLY;BYDAY=MO", skipDays: ["2026-03-09"] }], { rangeStart: "2026-03-01", rangeEnd: "2026-03-15" });
+    const skipStarts = [...unfold(skip).matchAll(/DTSTART:(\d{8})/g)].map((m) => m[1]);
+    check("skipped first day of a weekly span: the rest of the week stays",
+      eq(skipStarts, ["20260302", "20260303", "20260304", "20260310", "20260311"]), skipStarts);
   }
 }
 

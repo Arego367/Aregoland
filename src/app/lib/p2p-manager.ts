@@ -1083,6 +1083,8 @@ export interface CalendarInviteMessage extends AckablePacket {
    */
   rrule?: string;
   exdates?: string[];
+  /** 3196: ausgefallene Tage einer Spanne — nur der Tag, nicht das Vorkommen. */
+  skipDays?: string[];
   endDate?: string;
   spanMode?: 'daily' | 'continuous';
   customDurationMinutes?: number;

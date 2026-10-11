@@ -153,12 +153,13 @@ export function isSpanWithinLimit(date: unknown, endDate: unknown, rrule?: unkno
 export function parseRecurrenceFields(o: Record<string, unknown>, date: string): {
   rrule?: string;
   exdates?: string[];
+  skipDays?: string[];
   endDate?: string;
   spanMode?: "daily" | "continuous";
   customDurationMinutes?: number;
 } | null {
   const out: {
-    rrule?: string; exdates?: string[]; endDate?: string;
+    rrule?: string; exdates?: string[]; skipDays?: string[]; endDate?: string;
     spanMode?: "daily" | "continuous"; customDurationMinutes?: number;
   } = {};
   if (o.rrule !== undefined && o.rrule !== null && o.rrule !== "") {
@@ -168,6 +169,11 @@ export function parseRecurrenceFields(o: Record<string, unknown>, date: string):
   if (o.exdates !== undefined && o.exdates !== null) {
     if (!Array.isArray(o.exdates) || o.exdates.length > EXDATES_MAX || !o.exdates.every(isYmd)) return null;
     if (o.exdates.length > 0) out.exdates = [...(o.exdates as string[])];
+  }
+  // 3196: ausgefallene Tage einer Spanne, getrennt von `exdates` — derselbe Rahmen.
+  if (o.skipDays !== undefined && o.skipDays !== null) {
+    if (!Array.isArray(o.skipDays) || o.skipDays.length > EXDATES_MAX || !o.skipDays.every(isYmd)) return null;
+    if (o.skipDays.length > 0) out.skipDays = [...(o.skipDays as string[])];
   }
   if (o.endDate !== undefined && o.endDate !== null && o.endDate !== "") {
     if (!isYmd(o.endDate) || o.endDate < date) return null;
@@ -359,7 +365,7 @@ export function parseEventAlternativeProposal(raw: unknown): EventAlternativePro
 export function parseResyncOwnEvent(raw: unknown): {
   eventId: string; title: string; date: string; startTime: string; duration: WireDuration;
   note?: string; address?: string; myStatus?: unknown;
-  rrule?: string; exdates?: string[]; endDate?: string;
+  rrule?: string; exdates?: string[]; skipDays?: string[]; endDate?: string;
   spanMode?: "daily" | "continuous"; customDurationMinutes?: number;
 } | null {
   const o = obj(raw);

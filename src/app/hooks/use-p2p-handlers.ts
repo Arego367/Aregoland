@@ -2169,6 +2169,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // 2944c #9: Serie, Spanne, freie Dauer.
         ...(invite.rrule ? { rrule: invite.rrule } : {}),
         ...(invite.exdates ? { exdates: invite.exdates } : {}),
+        ...(invite.skipDays ? { skipDays: invite.skipDays } : {}),
         ...(invite.endDate ? { endDate: invite.endDate } : {}),
         ...(invite.spanMode ? { spanMode: invite.spanMode } : {}),
         ...(invite.customDurationMinutes ? { customDurationMinutes: invite.customDurationMinutes } : {}),

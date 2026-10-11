@@ -145,7 +145,7 @@ export type SpanInput = Pick<CalendarEvent, "date" | "startTime" | "duration"> &
   Partial<Pick<CalendarEvent, "endDate" | "customDurationMinutes" | "spanMode">>;
 
 /** Spanne plus Wiederholung — was die Bereichs-Expansion braucht. */
-export type ExpandInput = SpanInput & Partial<Pick<CalendarEvent, "rrule" | "exdates">>;
+export type ExpandInput = SpanInput & Partial<Pick<CalendarEvent, "rrule" | "exdates" | "skipDays">>;
 
 /** Trägt der Termin ein End-Datum, das nach seinem Start-Datum liegt? */
 export function hasSpan(ev: Pick<CalendarEvent, "date" | "endDate">): boolean {
@@ -224,7 +224,7 @@ export function resolveSpan(ev: SpanInput, instanceDate?: string): ResolvedSpan 
  * Alle Tages-Stücke EINER Instanz, chronologisch. `instanceDate` ist das
  * Startdatum des Vorkommens (bei Serien aus `expandRecurrence`).
  *
- * Ausgefallene Tage (`exdates`, Card 5.5.1) sind hier bewusst NICHT gefiltert —
+ * Ausgefallene Tage (`skipDays`, Card 5.4.4) sind hier bewusst NICHT gefiltert —
  * das macht die Bereichs-Expansion, damit ein Aufrufer die volle Form der
  * Spanne sehen kann.
  */
@@ -283,17 +283,19 @@ export function eventSegments(ev: SpanInput, instanceDate?: string): DaySegment[
 /**
  * Alle Tages-Stücke eines Termins im Bereich [rangeStart, rangeEnd] —
  * Wiederholung (Card 5.5) und Spanne zusammen aufgelöst, ausgefallene Tage
- * (`exdates`) herausgefiltert.
+ * herausgefiltert.
  *
- * Der Filter greift auf den Tag des Stücks: fällt ein Tag mitten in einer
- * Spanne aus, verschwindet nur er, die Spanne bleibt bestehen (Card 5.25).
+ * Zwei Töpfe, zwei Bedeutungen (Audit P7-2): `exdates` nimmt ein ganzes
+ * VORKOMMEN heraus (`instanceStartsInRange`), `skipDays` nur einen TAG einer
+ * Spanne — fällt der erste Tag aus, bleiben die übrigen stehen (Card 5.25).
+ * Der Tages-Filter liest beide: vor 3196 lagen ausgefallene Tage in `exdates`.
  */
 export function expandEventSegments(
   ev: ExpandInput,
   rangeStart: string,
   rangeEnd: string,
 ): DaySegment[] {
-  const exSet = new Set(ev.exdates ?? []);
+  const exSet = skippedDaySet(ev);
   const out: DaySegment[] = [];
   for (const instanceDate of instanceStartsInRange(ev, rangeStart, rangeEnd)) {
     for (const seg of eventSegments(ev, instanceDate)) {
@@ -303,6 +305,70 @@ export function expandEventSegments(
     }
   }
   return out.sort((a, b) => (a.date === b.date ? a.startMin - b.startMin : a.date < b.date ? -1 : 1));
+}
+
+/**
+ * Die Tage, an denen ein Stück des Termins nicht erscheint: die ausgefallenen
+ * Tage (`skipDays`) und — Bestand von vor 3196 — die `exdates`.
+ */
+export function skippedDaySet(ev: Pick<ExpandInput, "exdates" | "skipDays">): Set<string> {
+  return new Set([...(ev.exdates ?? []), ...(ev.skipDays ?? [])]);
+}
+
+/**
+ * Die ausgefallenen Tage nach einem Verschieben um `delta` Tage (Audit P7-12):
+ * sie hängen an ihrem Tag der Spanne, nicht am Kalenderdatum — „Training 3.–7.,
+ * der 4. fällt aus" auf 4.–8. verschoben heißt: der 5. fällt aus.
+ */
+export function shiftSkipDays(skipDays: string[] | undefined, delta: number): string[] | undefined {
+  if (!skipDays || skipDays.length === 0) return undefined;
+  return delta === 0 ? skipDays : skipDays.map((d) => shiftDate(d, delta));
+}
+
+function sortedUnique(days: string[]): string[] | undefined {
+  return days.length > 0 ? [...new Set(days)].sort() : undefined;
+}
+
+/**
+ * Die ausgefallenen Tage EINES Vorkommens (Start `instanceDate`), auf `newDate`
+ * verschoben — für ein Vorkommen, das als eigener Termin weiterlebt („Nur
+ * dieser"). `exdates` innerhalb der Spanne nach ihrem ersten Tag sind Bestand
+ * von vor 3196 und zählen als ausgefallene Tage.
+ */
+export function occurrenceSkipDays(
+  master: ExpandInput,
+  instanceDate: string,
+  newDate: string,
+): string[] | undefined {
+  const span = resolveSpan(master, instanceDate);
+  if (span.dayCount <= 1) return undefined;
+  const inSpan = (d: string) => d >= span.startDate && d <= span.endDate;
+  const days = [
+    ...(master.skipDays ?? []).filter(inSpan),
+    ...(master.exdates ?? []).filter((d) => d > span.startDate && inSpan(d)),
+  ];
+  return shiftSkipDays(sortedUnique(days), daysBetween(instanceDate, newDate));
+}
+
+/**
+ * `after` (ein Termin nach Verschieben/Bearbeiten von `before`, ganze Serie
+ * bzw. Einzeltermin) mit seinen ausgefallenen Tagen am richtigen Ort (Audit
+ * P7-12): sie rücken um dieselbe Strecke wie der Anfang. Bei einem Einzeltermin
+ * werden `exdates` von vor 3196 zu `skipDays` und nur die Tage behalten, die
+ * noch in der Spanne liegen. Die `exdates` einer Serie (ganze Vorkommen) setzt
+ * der Aufrufer selbst.
+ */
+export function withMovedSkipDays<T extends ExpandInput>(before: ExpandInput, after: T): T {
+  const legacy = before.rrule ? [] : (before.exdates ?? []);
+  const shifted = shiftSkipDays(sortedUnique([...(before.skipDays ?? []), ...legacy]), daysBetween(before.date, after.date)) ?? [];
+  if (after.rrule) {
+    // Ein Einzeltermin, der zur Serie wird: seine alten `exdates` waren Tage,
+    // keine Vorkommen.
+    return { ...after, ...(before.rrule ? {} : { exdates: undefined }), skipDays: shifted.length > 0 ? shifted : undefined };
+  }
+  const span = resolveSpan(after);
+  const moved = span.dayCount > 1 ? shifted.filter((d) => d >= span.startDate && d <= span.endDate) : [];
+  return { ...after, exdates: undefined, skipDays: moved.length > 0 ? moved : undefined };
 }
 
 /**

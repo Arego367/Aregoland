@@ -19,7 +19,7 @@
 
 import type { CalendarEvent } from "@/app/types";
 import { expandRecurrence, parseRRule, truncateRRuleBefore } from "@/app/lib/rrule";
-import { daysBetween, expandEventSegments, shiftDate, type ExpandInput } from "@/app/lib/event-span";
+import { daysBetween, expandEventSegments, occurrenceSkipDays, shiftDate, type ExpandInput } from "@/app/lib/event-span";
 
 const WEEKDAY_CODES = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"] as const;
 
@@ -248,6 +248,12 @@ export function splitSeriesAt(
     ? (master.exdates ?? []).filter((d) => d > instanceDate).map((d) => shiftDate(d, delta))
     : [];
   const headExdates = (master.exdates ?? []).filter((d) => d < instanceDate);
+  // Skipped days (`skipDays`, 3196) split the same way. With a changed rule
+  // only those of the cut occurrence stay — the others belonged to
+  // occurrences that no longer exist as they were.
+  const tailSkipDays = continued
+    ? (master.skipDays ?? []).filter((d) => d >= instanceDate).map((d) => shiftDate(d, delta)).sort()
+    : (occurrenceSkipDays(master, instanceDate, edited.date) ?? []);
 
   const head: CalendarEvent | null = before === 0
     ? null
@@ -255,14 +261,22 @@ export function splitSeriesAt(
         ...master,
         rrule: truncateRRuleBefore(rule, instanceDate),
         exdates: headExdates.length > 0 ? headExdates : undefined,
+        skipDays: headSkipDays(master, instanceDate),
       };
   const tail: CalendarEvent = {
     ...edited,
     id: head ? newId : master.id,
     rrule: tailRule,
     exdates: tailExdates.length > 0 ? tailExdates.sort() : undefined,
+    skipDays: tailSkipDays.length > 0 ? tailSkipDays : undefined,
   };
   return { head, tail };
+}
+
+/** The skipped days (`skipDays`) that stay with a head cut before `instanceDate`. */
+function headSkipDays(master: CalendarEvent, instanceDate: string): string[] | undefined {
+  const days = (master.skipDays ?? []).filter((d) => d < instanceDate);
+  return days.length > 0 ? days : undefined;
 }
 
 /**
@@ -277,6 +291,7 @@ export function truncateSeriesBefore(master: CalendarEvent, instanceDate: string
     ...master,
     rrule: truncateRRuleBefore(rule, instanceDate),
     exdates: headExdates.length > 0 ? headExdates : undefined,
+    skipDays: headSkipDays(master, instanceDate),
   };
   return seriesHasOccurrences(head) ? head : null;
 }

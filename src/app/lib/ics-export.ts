@@ -21,7 +21,7 @@ import type {
 import type { SubscribedEvent } from "@/app/lib/calendar-subscriptions";
 import { expandRecurrence } from "@/app/lib/rrule";
 import {
-  resolveSpan, shiftDate, fromMinutes, toMinutes, durationMinutesOf, instanceStartsInRange,
+  resolveSpan, shiftDate, fromMinutes, toMinutes, durationMinutesOf, instanceStartsInRange, skippedDaySet,
 } from "@/app/lib/event-span";
 import { exceptionOn, resolveBlockOnDate } from "@/app/lib/block-substitute";
 
@@ -355,7 +355,8 @@ function buildEventVevent(
   // beim abgeschirmten Termin — im Export-Fenster in einzelne Tage aufgelöst.
   const span = resolveSpan(ev);
   const multiWindow = !span.continuous && span.dayCount > 1;
-  const exSet = new Set(ev.exdates ?? []);
+  // Ausgefallene Tage einer Spanne (`skipDays`, 3196; Bestand in `exdates`).
+  const exSet = skippedDaySet(ev);
   const plainUid = baseUid.replace(/@aregoland$/, "");
 
   if (ev.rrule && (shielded || multiWindow)) {

@@ -67,6 +67,10 @@ const invite = {
 };
 const pi = G.parseCalendarInvite(invite);
 ok(pi && pi.customDurationMinutes === 45 && pi.rrule === "FREQ=WEEKLY;BYDAY=MO" && pi.exdates?.length === 1, "V invite keeps series + custom duration (#9)");
+const withSkip = G.parseCalendarInvite({ ...invite, endDate: "2026-10-07", skipDays: ["2026-10-12"] });
+ok(withSkip && withSkip.skipDays?.[0] === "2026-10-12", "V invite keeps skipped span days (3196)");
+ok(G.parseCalendarInvite({ ...invite, skipDays: ["12.10.2026"] }) === null, "V invite with a malformed skipped day rejected");
+ok(G.parseCalendarInvite({ ...invite, skipDays: "2026-10-12" }) === null, "V invite with skipDays not a list rejected");
 ok(G.parseCalendarInvite({ ...invite, startTime: undefined }) === null, "V invite without startTime rejected");
 ok(G.parseCalendarInvite({ ...invite, date: "2026-02-31" }) === null, "V invite with 31.02. rejected");
 ok(G.parseCalendarInvite({ ...invite, startTime: "24:00" }) === null, "V invite with 24:00 rejected");

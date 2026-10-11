@@ -40,6 +40,8 @@ import {
   fromMinutes,
   MAX_SPAN_DAYS,
   expandEventDisplay,
+  occurrenceSkipDays,
+  withMovedSkipDays,
 } from "../src/app/lib/event-span.ts";
 
 let failed = 0;
@@ -383,6 +385,53 @@ eq(
   eventDatesInRange(mitAusfall, "2026-08-01", "2026-08-31"),
   ["2026-08-03", "2026-08-05"],
   "ausgefallener Tag verschwindet, die Spanne bleibt bestehen",
+);
+// 3196 (Audit P7-2): der ausgefallene Tag liegt in `skipDays`, nicht in
+// `exdates` — der ERSTE Tag eines Serien-Vorkommens nimmt das Vorkommen nicht mit.
+const wochenSpanne = { ...base, date: "2026-10-05", endDate: "2026-10-07", startTime: "09:00", duration: "1h", rrule: "FREQ=WEEKLY" };
+eq(
+  eventDatesInRange({ ...wochenSpanne, skipDays: ["2026-10-12"] }, "2026-10-12", "2026-10-18"),
+  ["2026-10-13", "2026-10-14"],
+  "erster Tag einer Serien-Spanne fällt aus: Di und Mi bleiben",
+);
+eq(
+  eventDatesInRange({ ...wochenSpanne, skipDays: ["2026-10-13"] }, "2026-10-12", "2026-10-18"),
+  ["2026-10-12", "2026-10-14"],
+  "mittlerer Tag einer Serien-Spanne fällt aus",
+);
+eq(
+  eventDatesInRange({ ...wochenSpanne, skipDays: ["2026-10-12"] }, "2026-10-05", "2026-10-11"),
+  ["2026-10-05", "2026-10-06", "2026-10-07"],
+  "die anderen Vorkommen bleiben unberührt",
+);
+eq(
+  eventDatesInRange({ ...wochenSpanne, exdates: ["2026-10-12"] }, "2026-10-12", "2026-10-18"),
+  [],
+  "exdates nimmt weiter das ganze Vorkommen heraus (Nur dieser löschen)",
+);
+eq(
+  occurrenceSkipDays({ ...wochenSpanne, skipDays: ["2026-10-06", "2026-10-13"] }, "2026-10-12", "2026-10-19"),
+  ["2026-10-20"],
+  "Nur dieser: die Ausfall-Tage DIESES Vorkommens wandern mit",
+);
+// 3196 (Audit P7-12): verschieben nimmt die ausgefallenen Tage mit.
+const training = { ...base, date: "2026-08-03", endDate: "2026-08-07", startTime: "18:00", duration: "1h", skipDays: ["2026-08-04"] };
+const verschoben = withMovedSkipDays(training, { ...training, date: "2026-08-04", endDate: "2026-08-08" });
+eq(verschoben.skipDays, ["2026-08-05"], "Training 3.–7. ohne den 4., auf 4.–8. verschoben: der 5. fällt aus");
+eq(
+  withMovedSkipDays({ ...training, skipDays: undefined, exdates: ["2026-08-04"] }, { ...training, skipDays: undefined, exdates: ["2026-08-04"], date: "2026-08-04", endDate: "2026-08-08" }),
+  { ...training, date: "2026-08-04", endDate: "2026-08-08", exdates: undefined, skipDays: ["2026-08-05"] },
+  "Bestand: exdates eines Einzeltermins werden zu skipDays und rücken mit",
+);
+eq(
+  withMovedSkipDays(training, { ...training, endDate: "2026-08-03" }).skipDays,
+  undefined,
+  "auf einen Tag gekürzt: kein ausgefallener Tag bleibt hängen",
+);
+eq(
+  withMovedSkipDays({ ...wochenSpanne, skipDays: ["2026-10-13"], exdates: ["2026-10-19"] }, { ...wochenSpanne, date: "2026-10-06", endDate: "2026-10-08", exdates: ["2026-10-19"] }),
+  { ...wochenSpanne, date: "2026-10-06", endDate: "2026-10-08", exdates: ["2026-10-19"], skipDays: ["2026-10-14"] },
+  "Serie: skipDays rücken, exdates setzt der Aufrufer",
 );
 
 // -- Zeitumstellung: die Spanne zählt Kalendertage, keine Stunden ------------

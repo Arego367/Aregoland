@@ -80,6 +80,7 @@ export interface ReceivedInvitation {
   /** 2944c #9: das Zeitfenster vollständig (siehe `CalendarInviteMessage`). */
   rrule?: string;
   exdates?: string[];
+  skipDays?: string[];
   endDate?: string;
   spanMode?: CalendarEvent["spanMode"];
   customDurationMinutes?: number;
@@ -314,6 +315,7 @@ export function invitationsToEvents(
       const span = {
         ...(inv.rrule ? { rrule: inv.rrule } : {}),
         ...(inv.exdates?.length ? { exdates: inv.exdates } : {}),
+        ...(inv.skipDays?.length ? { skipDays: inv.skipDays } : {}),
         ...(inv.endDate ? { endDate: inv.endDate } : {}),
         ...(inv.spanMode ? { spanMode: inv.spanMode } : {}),
         ...(inv.customDurationMinutes ? { customDurationMinutes: inv.customDurationMinutes } : {}),
@@ -946,6 +948,8 @@ export function buildCalendarInviteMessage(
     // auch zur Geblockt-Variante: sie zeigt ja genau das Zeitfenster.
     ...(ev.rrule ? { rrule: ev.rrule } : {}),
     ...(ev.rrule && ev.exdates?.length ? { exdates: ev.exdates } : {}),
+    // 3196: ausgefallene Tage einer Spanne reisen mit — mit oder ohne Serie.
+    ...(ev.endDate && ev.endDate > ev.date && ev.skipDays?.length ? { skipDays: ev.skipDays } : {}),
     ...(ev.endDate && ev.endDate > ev.date ? { endDate: ev.endDate } : {}),
     ...(ev.endDate && ev.endDate > ev.date && ev.spanMode ? { spanMode: ev.spanMode } : {}),
     ...(ev.duration === "custom" && ev.customDurationMinutes ? { customDurationMinutes: ev.customDurationMinutes } : {}),

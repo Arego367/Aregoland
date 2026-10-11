@@ -64,7 +64,7 @@ import {
   visibleYearRange,
   yearsForRows,
 } from "@/app/lib/calendar-grid";
-import { shiftDate, daysBetween, resolveSpan, eventSegments, expandEventSegments, expandEventDisplay, segmentToDisplayEvent, hasSpan, fromMinutes, MINUTES_PER_DAY, type DisplayEvent, type SpanInput } from "@/app/lib/event-span";
+import { shiftDate, daysBetween, resolveSpan, eventSegments, expandEventSegments, expandEventDisplay, segmentToDisplayEvent, hasSpan, fromMinutes, MINUTES_PER_DAY, occurrenceSkipDays, skippedDaySet, withMovedSkipDays, type DisplayEvent, type SpanInput } from "@/app/lib/event-span";
 import { blocksOnDate, resolveBlockOnDate, stripSubstituteRefs } from "@/app/lib/block-substitute";
 import { blockAtMinute, isBlockWindowValid } from "@/app/lib/block-dnd";
 import { parseBirthdayDE, birthdayDateInYear, birthdayAges, isValidDayMonth } from "@/app/lib/calendar-birthdays";
@@ -2602,6 +2602,7 @@ export default function CalendarScreen({
           id: generateId(),
           rrule: undefined,
           exdates: undefined,
+          skipDays: undefined,
           organizerDeviceId: ev.organizerDeviceId ?? myDeviceId,
         });
         commitEvents([...prev, standalone]);
@@ -2634,6 +2635,8 @@ export default function CalendarScreen({
             id: generateId(),
             rrule: undefined,
             exdates: undefined,
+            // Die ausgefallenen Tage DIESES Vorkommens wandern mit (3196).
+            skipDays: occurrenceSkipDays(master, instanceDate, ev.date),
             organizerDeviceId,
           });
           next.push(standalone);
@@ -2641,7 +2644,10 @@ export default function CalendarScreen({
         } else {
           // Das war das letzte sichtbare Vorkommen — dann wird die Serie selbst
           // zu diesem Termin (gleiche ID), statt als leere Hülle weiterzureisen.
-          next[idx] = stampUpdatedAt({ ...ev, id: master.id, rrule: undefined, exdates: undefined, organizerDeviceId });
+          next[idx] = stampUpdatedAt({
+            ...ev, id: master.id, rrule: undefined, exdates: undefined,
+            skipDays: occurrenceSkipDays(master, instanceDate, ev.date), organizerDeviceId,
+          });
           changed.push({ event: next[idx], before: master });
         }
       } else if (scope === 'future') {
@@ -2675,13 +2681,17 @@ export default function CalendarScreen({
 
     // scope === 'all' (Default für non-recurring & "Alle Termine der Serie")
     // 1079: updatedAt-Stempel als Last-Write-Wins-Anker für Multi-Device-Sync.
-    const eventWithOrganizer: CalendarEvent = stampUpdatedAt(
+    let eventWithOrganizer: CalendarEvent = stampUpdatedAt(
       ev.organizerDeviceId ? ev : { ...ev, organizerDeviceId: myDeviceId }
     );
 
     const prev = eventsRef.current;
-    const exists = prev.findIndex((e) => e.id === eventWithOrganizer.id);
+    const exists = prev.findIndex((e) => e.id === ev.id);
     const before = exists >= 0 ? prev[exists] : undefined;
+    // Ausgefallene Tage kommen vom gespeicherten Stand und rücken mit dem
+    // Anfang (Audit P7-12) — vorher blieben sie am alten Datum stehen, und
+    // nach dem Verschieben fiel ein anderer Tag aus.
+    if (before) eventWithOrganizer = withMovedSkipDays(before, eventWithOrganizer);
     commitEvents(exists >= 0
       ? prev.map((e, i) => (i === exists ? eventWithOrganizer : e))
       : [...prev, eventWithOrganizer]);
@@ -2803,18 +2813,26 @@ export default function CalendarScreen({
   /**
    * Einen einzelnen Tag einer Spanne (5.4.4) ausfallen lassen oder ihn wieder
    * aufnehmen. Die Spanne bleibt dabei bestehen — sie wird NICHT in zwei
-   * Termine zerschnitten. Dafür reicht der `exdates`-Topf, den Serien schon
-   * benutzen (5.5.1): die Expansion filtert Tages-Stücke genauso dagegen.
+   * Termine zerschnitten. Der Tag geht in `skipDays`, NICHT in `exdates`
+   * (Audit P7-2): `exdates` nimmt ein ganzes Vorkommen heraus, und der erste
+   * Tag einer Serien-Spanne war dort das Vorkommen selbst — samt allen
+   * übrigen Tagen, für alle Eingeladenen. Zurücknehmen räumt beide Töpfe:
+   * vor 3196 lagen ausgefallene Tage in `exdates`.
    */
   const setDayExcluded = useCallback((id: string, date: string, excluded: boolean) => {
     const prev = eventsRef.current;
     const idx = prev.findIndex((e) => e.id === id);
     if (idx < 0) return;
     const master = prev[idx];
-    const exdates = excluded
-      ? Array.from(new Set([...(master.exdates ?? []), date])).sort()
-      : (master.exdates ?? []).filter((d) => d !== date);
-    const updated = stampUpdatedAt({ ...master, exdates: exdates.length > 0 ? exdates : undefined });
+    const skipDays = excluded
+      ? Array.from(new Set([...(master.skipDays ?? []), date])).sort()
+      : (master.skipDays ?? []).filter((d) => d !== date);
+    const exdates = excluded ? (master.exdates ?? []) : (master.exdates ?? []).filter((d) => d !== date);
+    const updated = stampUpdatedAt({
+      ...master,
+      exdates: exdates.length > 0 ? exdates : undefined,
+      skipDays: skipDays.length > 0 ? skipDays : undefined,
+    });
     commitEvents(prev.map((e, i) => (i === idx ? updated : e)));
     // Erinnerungen neu planen: der ausgefallene Tag darf nicht mehr wecken,
     // ein wieder aufgenommener wieder.
@@ -4466,7 +4484,11 @@ export default function CalendarScreen({
               setDayExcluded(detailEvent.id, date, false);
               // Der Dialog bleibt offen, aber mit frischem Stand — sonst stünde
               // der wieder aufgenommene Tag weiter als ausgefallen darin.
-              setDetailEvent((prev) => (prev ? { ...prev, exdates: (prev.exdates ?? []).filter((d) => d !== date) } : prev));
+              setDetailEvent((prev) => (prev ? {
+                ...prev,
+                exdates: (prev.exdates ?? []).filter((d) => d !== date),
+                skipDays: (prev.skipDays ?? []).filter((d) => d !== date),
+              } : prev));
             }}
             onRsvp={(eventId, status) => {
               // Store + answer to the organizer (1988: one way for every answer).
@@ -6420,17 +6442,22 @@ export function EventDetailModal({
     : null;
   const spanHint = spanHintText(event, t);
   // Ausgefallene Tage (5.4.4): nur die aus DIESER Spanne — bei einer Serie
-  // gehören die exdates anderer Vorkommen nicht hierher.
+  // gehören die anderer Vorkommen nicht hierher. `exdates` zählen mit: vor
+  // 3196 lagen ausgefallene Tage dort.
+  const skipped = skippedDaySet(event);
   const skippedDays = span.dayCount > 1
-    ? (event.exdates ?? []).filter((d) => d >= span.startDate && d <= span.endDate).sort()
+    ? [...skipped].filter((d) => d >= span.startDate && d <= span.endDate).sort()
     : [];
   // Ausfallen lassen geht nur an einem Tag, der wirklich zur Spanne gehört, und
-  // nur bei eigenen Terminen (fremde/synthetische ändern wir nicht).
+  // nur bei eigenen Terminen (fremde/synthetische ändern wir nicht). Der letzte
+  // noch stehende Tag bleibt (3196): sonst stünde die Spanne nirgends mehr im
+  // Kalender, und ihr Zurücknehmen wäre nicht mehr zu erreichen.
   const canSkipDay = span.dayCount > 1
     && isOwn
     && displayDateStr >= span.startDate
     && displayDateStr <= span.endDate
-    && !(event.exdates ?? []).includes(displayDateStr);
+    && !skipped.has(displayDateStr)
+    && new Set(eventSegments(event, instanceStart).map((seg) => seg.date).filter((d) => !skipped.has(d))).size > 1;
   // Bestand, bei dem „Privat" die Einladung zurückhielt (1389): eine empfangene
   // Einladung („invite-…") trägt dieselben Felder und ist trotzdem nicht
   // gemeint — was bei MIR nie losging, kann nur mein eigener Termin sein.

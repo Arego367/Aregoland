@@ -72,6 +72,7 @@ export interface ResyncOwnEvent {
   /** 2944c #9: das Zeitfenster vollständig (Serie, Spanne, freie Dauer). */
   rrule?: string;
   exdates?: string[];
+  skipDays?: string[];
   endDate?: string;
   spanMode?: CalendarEvent["spanMode"];
   customDurationMinutes?: number;
@@ -150,6 +151,7 @@ export function buildCalendarResync(input: {
       myStatus: inv.myStatus,
       ...(inv.rrule ? { rrule: inv.rrule } : {}),
       ...(inv.exdates?.length ? { exdates: inv.exdates } : {}),
+      ...(inv.skipDays?.length ? { skipDays: inv.skipDays } : {}),
       ...(inv.endDate ? { endDate: inv.endDate } : {}),
       ...(inv.spanMode ? { spanMode: inv.spanMode } : {}),
       ...(inv.customDurationMinutes ? { customDurationMinutes: inv.customDurationMinutes } : {}),
@@ -233,6 +235,7 @@ export function applyResyncOwnEvents(input: {
       ...(item.address ? { address: item.address } : {}),
       ...(item.rrule ? { rrule: item.rrule } : {}),
       ...(item.exdates ? { exdates: item.exdates } : {}),
+      ...(item.skipDays ? { skipDays: item.skipDays } : {}),
       ...(item.endDate ? { endDate: item.endDate } : {}),
       ...(item.spanMode ? { spanMode: item.spanMode } : {}),
       ...(item.customDurationMinutes ? { customDurationMinutes: item.customDurationMinutes } : {}),
@@ -295,6 +298,7 @@ export function applyResyncInvites(input: {
       blocked: inv.blocked,
       ...(inv.rrule ? { rrule: inv.rrule } : {}),
       ...(inv.exdates ? { exdates: inv.exdates } : {}),
+      ...(inv.skipDays ? { skipDays: inv.skipDays } : {}),
       ...(inv.endDate ? { endDate: inv.endDate } : {}),
       ...(inv.spanMode ? { spanMode: inv.spanMode } : {}),
       ...(inv.customDurationMinutes ? { customDurationMinutes: inv.customDurationMinutes } : {}),
