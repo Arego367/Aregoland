@@ -2400,6 +2400,7 @@
     "childNicknameLockedByVerwalter": "Dein Verwalter hat die Spitzname-Änderung gesperrt.",
     "myVerwalter": "Meine Verwalter",
     "guardianRole": "Verwalter",
+    "guardianMissingHere": "Verwalter · fehlt auf diesem Gerät",
     "gdprExport": "Datenexport (DSGVO)",
     "gdprExportBtn": "Meine Daten exportieren",
     "gdprExportAction": "Exportieren",

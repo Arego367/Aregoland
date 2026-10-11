@@ -14,6 +14,7 @@ import { signData, isDeviceId } from "@/app/auth/crypto";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import { guardianName } from "@/app/lib/guardian-name";
 import { isGuardianDropShown } from "@/app/lib/guardian-drop";
+import { GUARDIAN_DROP_NOTE_EVENT } from "@/app/lib/guardian-drop-note";
 import {
   loadIncomingConsentRequests,
   grantChildLinkConsent,
@@ -908,6 +909,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // vergisst.
   // Geräte-ID des Verwalters — nie selbst anzeigen, nur über resolveSenderDisplayName (2822j).
   const parentLinked = getVerwalter()[0] ?? null;
+  const heldGuardians = new Set(getVerwalter());
   // „Verknüpft" also stands when the list is empty but the FSK level came from a
   // guardian (a second device before its sync). Not in the dropped-guardian
   // state (0.1.91): there the FSK record still says „parent", yet this device
@@ -1115,6 +1117,15 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     }, 150);
     return () => { cancelled = true; clearTimeout(timer); };
   }, [identity, familyRefreshBump]);
+
+  // 3212e (0.1.91): the drop note changes when a dropped guardian is scanned
+  // again (or dropped) — „Meine Verwalter" re-reads which of them this device holds.
+  const [, setDropNoteBump] = useState(0);
+  useEffect(() => {
+    const onDropNote = () => setDropNoteBump(v => v + 1);
+    window.addEventListener(GUARDIAN_DROP_NOTE_EVENT, onDropNote);
+    return () => window.removeEventListener(GUARDIAN_DROP_NOTE_EVENT, onDropNote);
+  }, []);
 
   // Aufgabe 79: Auf Server-Pushes anderer Verwalter-Geräte die Kinderliste
   // frisch aus der Server-Wahrheit (/whoami) nachladen — kein Client-Merge.
@@ -4302,14 +4313,18 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
             <div className="space-y-2">
               <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.myVerwalter')}</h3>
               <SettingsCard padding="none" className="divide-y divide-line">
-                {guardianNames.map(v => (
-                  childSelfDetermined ? (
+                {guardianNames.map(v => {
+                  // 3212e (0.1.91): the names come from the server; a guardian this
+                  // device holds no witnessed anchor for is missing here — the Kreis
+                  // card says so, and this row says the same instead of „Verwalter".
+                  const role = heldGuardians.has(v.id) ? t('settings.guardianRole') : t('settings.guardianMissingHere');
+                  return childSelfDetermined ? (
                     <ActionRow
                       key={v.id}
                       icon={<UserMinus size={16} aria-hidden="true" />}
                       iconTone="danger"
                       title={v.name}
-                      subtitle={t('settings.guardianRole')}
+                      subtitle={role}
                       actionLabel={t('settings.childRemoveGuardianAction')}
                       actionAriaLabel={t('settings.childRemoveGuardianAria', { name: v.name })}
                       actionVariant="danger"
@@ -4318,10 +4333,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   ) : (
                     <div key={v.id} className="p-4 flex items-center gap-3">
                       <div className="w-10 h-10 rounded-full bg-icon-blue-solid flex items-center justify-center text-white font-bold text-sm">{(v.name[0] || '?').toUpperCase()}</div>
-                      <div><div className="font-medium">{v.name}</div><div className="text-xs text-fg-muted">{t('settings.guardianRole')}</div></div>
+                      <div><div className="font-medium">{v.name}</div><div className="text-xs text-fg-muted">{role}</div></div>
                     </div>
-                  )
-                ))}
+                  );
+                })}
               </SettingsCard>
               {childSelfDetermined && (
                 <p className="text-[11px] text-fg-muted px-2 leading-relaxed">{t('settings.childRemoveGuardianHint')}</p>
