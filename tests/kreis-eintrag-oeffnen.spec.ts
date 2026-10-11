@@ -208,9 +208,53 @@ test('Einladung eines Gruppen-Mitglieds: Zeile antippen öffnet den Termin', asy
   // beweisen, dass genau dieser Eintrag aufgeschlagen wurde und nicht bloß
   // irgendein Tag. Ohne die Auflösung über `invitations` bliebe die Zeile stumm.
   await expect(page.getByText('Deine Antwort')).toBeVisible();
-  for (const knopf of ['Zusagen', 'Vielleicht', 'Absagen']) {
-    await expect(page.getByRole('button', { name: knopf, exact: true })).toBeVisible();
+  // 2842g: die Antwort ist eine Auswahl-Reihe (0.1.15). Vor der ersten Antwort
+  // leuchtet keine Pille, und die Zeile darunter sagt, was das heißt.
+  const reihe = page.getByRole('radiogroup', { name: 'Deine Antwort' });
+  for (const pille of ['Zusagen', 'Vielleicht', 'Absagen']) {
+    await expect(reihe.getByRole('radio', { name: pille, exact: true })).toHaveAttribute('aria-checked', 'false');
   }
+  await expect(page.getByText('Noch nicht geantwortet')).toBeVisible();
+});
+
+test('Eigene Antwort: die gewählte Pille leuchtet, nochmal tippen schickt nichts', async ({ page }) => {
+  await bootApp(page);
+  await seedGroup(page);
+  const tag = tagIn(4);
+  await page.evaluate(({ tag: t, kind }) => {
+    localStorage.setItem('aregoland_calendar_invitations', JSON.stringify([{
+      eventId: 'inv-2842-a', title: 'Elternabend', date: t, startTime: '19:00',
+      duration: '1h', organizerDeviceId: kind, organizerName: 'Emi',
+      myStatus: 'pending', receivedAt: new Date().toISOString(),
+    }]));
+  }, { tag, kind: KIND_ID });
+  await oeffneGruppenKarte(page);
+  await page.locator('button[aria-label="Termin Elternabend öffnen"]').click();
+
+  const reihe = page.getByRole('radiogroup', { name: 'Deine Antwort' });
+  const zusagen = reihe.getByRole('radio', { name: 'Zusagen', exact: true });
+  await zusagen.click();
+  await expect(zusagen).toHaveAttribute('aria-checked', 'true');
+  await expect(reihe.getByRole('radio', { name: 'Absagen', exact: true })).toHaveAttribute('aria-checked', 'false');
+  // Nie beide Zeilen: mit der Antwort weicht „Noch nicht geantwortet" der Sende-Zeile.
+  await expect(page.getByText('Noch nicht geantwortet')).toHaveCount(0);
+  await expect(page.locator('[data-sending-state]')).toHaveCount(1);
+
+  const gespeichert = () => page.evaluate(() =>
+    JSON.parse(localStorage.getItem('aregoland_calendar_invitations') ?? '[]')
+      .find((i: { eventId: string }) => i.eventId === 'inv-2842-a'));
+  const vorher = await gespeichert();
+  expect(vorher.myStatus).toBe('accepted');
+  // Die schon gewählte Pille noch einmal: eine Pille wählt, sie wiederholt
+  // nicht — keine zweite Antwort, kein neuer Zeitstempel.
+  await page.waitForTimeout(20);
+  await zusagen.click();
+  expect((await gespeichert()).updatedAt).toBe(vorher.updatedAt);
+
+  // Eine andere Pille antwortet neu.
+  await reihe.getByRole('radio', { name: 'Vielleicht', exact: true }).click();
+  await expect(reihe.getByRole('radio', { name: 'Vielleicht', exact: true })).toHaveAttribute('aria-checked', 'true');
+  expect((await gespeichert()).myStatus).toBe('maybe');
 });
 
 test('Aufgaben-Zeile öffnet den Aufgaben-Editor', async ({ page }) => {

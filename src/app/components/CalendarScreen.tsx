@@ -17,7 +17,7 @@ import {
 } from "@/app/lib/palette-color";
 import { useDraft } from "@/app/hooks/use-draft";
 import { useTranslation } from "@/i18n/react";
-import { ArrowLeft, CalendarRange, CalendarX2, RotateCcw, ChevronLeft, ChevronRight, X, Trash2, Edit2, Copy, Clock, CalendarPlus, Search, Repeat, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
+import { ArrowLeft, CalendarRange, CalendarX2, RotateCcw, ChevronLeft, ChevronRight, X, Trash2, Edit2, Copy, Clock, CalendarPlus, Search, Repeat, UserPlus, Check, XCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader, { FLUSH_EDGE, SCREEN_EDGE } from "./AppHeader";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
@@ -4444,6 +4444,7 @@ export default function CalendarScreen({
           <EventDetailModal
             event={detailEvent}
             instanceDate={detailInstanceDate}
+            myRsvp={invitations.find((i) => `invite-${i.eventId}` === detailEvent.id)?.myStatus}
             onClose={() => { setDetailEvent(null); setDetailInstanceDate(null); }}
             onEdit={() => {
               setEditingEvent(detailEvent);
@@ -6403,7 +6404,7 @@ function WithdrawnEventModal({ echo, onClose }: { echo: ShownEcho<EventEcho>; on
 
 export function EventDetailModal({
   event, instanceDate, onClose, onEdit, onDuplicate, onDelete, onRsvp, onKeepRevoked, onDeleteRevoked,
-  onSkipDay, onRestoreDay,
+  onSkipDay, onRestoreDay, myRsvp,
 }: {
   event: CalendarEvent;
   instanceDate?: string | null;
@@ -6412,6 +6413,8 @@ export function EventDetailModal({
   onDuplicate?: () => void;
   onDelete: (scope?: RecurrenceScope) => void;
   onRsvp?: (eventId: string, status: Exclude<InviteStatus, "pending">) => void;
+  /** 2842g: meine gespeicherte Antwort auf diese Einladung — die Pille, die leuchtet. */
+  myRsvp?: InviteStatus;
   /** 817h: „Behalten"/„Löschen" auf einer zurückgezogenen Einladung (Termin-Rückzug). */
   onKeepRevoked?: (eventId: string) => void;
   onDeleteRevoked?: (eventId: string) => void;
@@ -6658,21 +6661,33 @@ export function EventDetailModal({
         {event.id.startsWith("invite-") && onRsvp && !event.revoked && (
           <div className="mt-4">
             <p className="text-xs text-fg-muted font-bold mb-2">{t('calendar.yourResponse')}</p>
-            <div className="flex gap-2">
-              <Button variant="soft" tone="accent" size="sm" onClick={() => onRsvp(event.id.replace("invite-", ""), "accepted")} className="flex-1 text-xs">
-                <Check size={14} aria-hidden="true" /> {t('calendar.rsvpAccept')}
-              </Button>
-              <Button variant="soft" tone="warning" size="sm" onClick={() => onRsvp(event.id.replace("invite-", ""), "maybe")} className="flex-1 text-xs">
-                <HelpCircle size={14} aria-hidden="true" /> {t('calendar.rsvpMaybe')}
-              </Button>
-              <Button variant="soft" tone="danger" size="sm" onClick={() => onRsvp(event.id.replace("invite-", ""), "declined")} className="flex-1 text-xs">
-                <XCircle size={14} aria-hidden="true" /> {t('calendar.rsvpDecline')}
-              </Button>
-            </div>
-            {/* 1834 (0.1.68): EINE Zeile UNTER der Antwort-Reihe — der Zustand
-                meiner Antwort. Nichts an der einzelnen Möglichkeit; vor der
-                ersten Antwort steht gar keine Zeile. */}
-            <AnswerSendingLine eventId={event.id.replace("invite-", "")} organizerDeviceId={event.organizerDeviceId} />
+            {/* 2842g: eine aus wenigen → ChoicePills (0.1.15, „The invitee's own
+                answer is this row too"). Die gespeicherte Antwort leuchtet — auch die
+                Zusage, die „Annehmen" an der Teilen-Zustimmung schon geschickt hat
+                (1988). Ohne Farbton und Symbol: das Wort sagt, welche Antwort, die
+                Kante, dass sie gewählt ist. Die schon gewählte noch einmal antippen
+                schickt nichts — eine Pille wählt, sie wiederholt nicht. */}
+            <ChoicePills<Exclude<InviteStatus, "pending">>
+              ariaLabel={t('calendar.yourResponse')}
+              options={[
+                { value: "accepted", label: t('calendar.rsvpAccept') },
+                { value: "maybe", label: t('calendar.rsvpMaybe') },
+                { value: "declined", label: t('calendar.rsvpDecline') },
+              ]}
+              value={myRsvp && myRsvp !== "pending" ? myRsvp : null}
+              onChange={(status) => {
+                if (status === myRsvp) return;
+                onRsvp(event.id.replace("invite-", ""), status);
+              }}
+            />
+            {/* 1834 (0.1.68): EINE Zeile UNTER der Antwort-Reihe. Vor der ersten
+                Antwort sagt sie, was die Reihe ohne leuchtende Pille heißt; danach
+                ist sie der Zustand meiner Antwort. Nie beide. */}
+            {!myRsvp || myRsvp === "pending" ? (
+              <p className="mt-2 mb-1.5 text-xs text-fg-muted">{t('calendar.notAnsweredYet')}</p>
+            ) : (
+              <AnswerSendingLine eventId={event.id.replace("invite-", "")} organizerDeviceId={event.organizerDeviceId} />
+            )}
           </div>
         )}
 

@@ -3637,6 +3637,7 @@
     "answerInDelivery": "Antwort in Zustellung",
     "answerDelivered": "Antwort zugestellt",
     "answerNotDelivered": "Antwort nicht zugestellt",
+    "notAnsweredYet": "Noch nicht geantwortet",
     "changeInDelivery": "Änderung in Zustellung",
     "changeDelivered": "Änderung zugestellt",
     "changeNotDelivered": "Änderung nicht zugestellt",
