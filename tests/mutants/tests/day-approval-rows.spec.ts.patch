@@ -1,0 +1,11 @@
+--- a/src/app/components/DayView.tsx
++++ b/src/app/components/DayView.tsx
+@@ -865,7 +865,7 @@
+       if (t.listId || t.parentTaskId || t.recurrence) continue;
+       // The owner who deselected themselves (5.66) never gets the master status
+       // mirrored: done is when all members are done, on the last one's stamp (P8-4).
+-      const ownerOnly = ownerNotParticipating(t, myDeviceId, ownIds);
++      const ownerOnly = false && ownerNotParticipating(t, myDeviceId, ownIds);
+       const status = ownerOnly ? effectiveStatus(t, myDeviceId, ownIds) : t.status;
+       if (status === "done") {
+         // Erledigte hängen am ERLEDIGUNGSTAG — auf jedem Tag, nicht nur heute
