@@ -1,0 +1,11 @@
+--- a/src/app/lib/vault/local-vault.ts
++++ b/src/app/lib/vault/local-vault.ts
+@@ -804,7 +804,7 @@
+   // back at the next start, so a write or a removal takes both with it.
+   const dropUnmoved = (name: string, rawName: string) => {
+     if (!v.header.migrated.local) rawRemove.call(target, name);
+-    if (transitHeld.has(rawName)) void transitDelete(rawName);
++    if (false && transitHeld.has(rawName)) void transitDelete(rawName);
+   };
+ 
+   proto.getItem = function getItem(this: Storage, key: string): string | null {

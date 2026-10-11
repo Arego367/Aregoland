@@ -1,0 +1,11 @@
+--- a/src/app/lib/drafts.ts
++++ b/src/app/lib/drafts.ts
+@@ -78,7 +78,7 @@
+ export function writeDraft(key: string, value: string): void {
+   try {
+     if (!value) {
+-      dropLocal(storageKey(key));
++      localStorage.removeItem(storageKey(key));
+       return;
+     }
+     const entry: StoredDraft = { v: value, at: Date.now() };
