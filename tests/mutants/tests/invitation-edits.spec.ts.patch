@@ -1,0 +1,10 @@
+--- a/src/app/components/CalendarScreen.tsx
++++ b/src/app/components/CalendarScreen.tsx
+@@ -2593,6 +2593,7 @@
+       setEditingEvent(null);
+       setEditingInstanceDate(null);
+       if (idx < 0) {
++        return;
+         // Die Serie wurde inzwischen gelöscht (anderes Gerät, Audit P6-7) —
+         // das Getippte geht nicht stumm verloren: es wird ein einzelner Termin
+         // mit eigener ID (die alte trägt den Grabstein der Serie), und ein
