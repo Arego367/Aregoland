@@ -9,6 +9,9 @@
  * Eine Ausnahme: mein eigener Verwalter (ich = sein Kind) — von ihm geht alles
  * SOFORT rein, ohne Abfrage, auf jeder FSK-Stufe. Alle anderen Richtungen
  * (Kontakt→Kontakt, Kind→Verwalter, Geschwister untereinander) fragen.
+ * Eine zweite (3212j): was ein Mitglied einer Gruppe in deren Bereiche stellt
+ * (Pinnwand, Umfrage, „Wer bringt was", Stundenplan, Kosten, Budget) — die
+ * Gruppe beizutreten war die Zustimmung, wie bei Momenten.
  *
  * Kein Eigenbau je Feature: jedes teilbare Feature meldet nur EIN `apply`
  * (wie es das Geteilte nach der Annahme übernimmt) und EIN `isKnown` (kenne ich
@@ -26,6 +29,7 @@ import { isGuardianAnchored } from "@/app/lib/guardian-anchors";
 import { isSenderAccountBound, isSenderAccountProven } from "@/app/lib/task-invitations";
 import { isChildLocked, isChildAccount } from "@/app/lib/child-lock";
 import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
+import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { resolveKnownShareableName, resolvePeerLabel } from "@/app/lib/app-helpers";
 
 /** Feature-Kennung des Geteilten. */
@@ -304,6 +308,46 @@ export function isSenderMyGuardian(senderDeviceId: string, peerId: string | null
   return guardians.some((gid) => isGuardianAnchored(gid) && isSenderAccountProven(gid, peerId));
 }
 
+// ── Gruppen-Ausnahme (3212j) ─────────────────────────────────────────────────
+
+/**
+ * 3212j (CEO, 3212f b): the six group areas. Being in the group already was the
+ * consent — as for moments — so what a fellow member puts there does not ask.
+ * Shares between people (task, task_list, shopping_list, calendar) stay gated.
+ */
+const GROUP_AREA_KINDS: ReadonlySet<ShareKind> = new Set<ShareKind>(["pinboard", "poll", "bring_list", "timetable", "cost", "budget"]);
+
+/** The group a group-area payload belongs to — each kind carries it where its handler reads it. */
+function groupIdOfPayload(kind: ShareKind, payload: unknown): string | null {
+  const p = payload as {
+    items?: { entry?: { groupId?: unknown }; item?: { groupId?: unknown } }[];
+    list?: { groupId?: unknown }; poll?: { groupId?: unknown }; plan?: { groupId?: unknown };
+  } | null;
+  if (!p) return null;
+  const gid = kind === "pinboard" ? p.items?.[0]?.entry?.groupId
+    : kind === "cost" || kind === "budget" ? p.items?.[0]?.item?.groupId
+    : kind === "bring_list" ? p.list?.groupId
+    : kind === "poll" ? p.poll?.groupId
+    : kind === "timetable" ? p.plan?.groupId
+    : undefined;
+  return typeof gid === "string" && gid ? gid : null;
+}
+
+/**
+ * Is this a group-area share from a member of that group, as THIS device's
+ * member list says? The same member check the area handlers run
+ * (`isBringSenderMember` & co.): the sender's device, or a device proven to be
+ * of the same account.
+ */
+function isGroupAreaFromMember(kind: ShareKind, payload: unknown, fromDeviceId: string): boolean {
+  if (!GROUP_AREA_KINDS.has(kind)) return false;
+  const gid = groupIdOfPayload(kind, payload);
+  if (!gid) return false;
+  return loadGroupMembers(gid).some(
+    (m) => m.deviceId === fromDeviceId || isSenderAccountProven(m.deviceId, fromDeviceId),
+  );
+}
+
 // ── Das Gate ─────────────────────────────────────────────────────────────────
 
 export type GateResult = "apply" | "held" | "dropped";
@@ -316,7 +360,8 @@ const MAX_PENDING_TOTAL = 100;
  * Entscheidet beim Empfang, ob das Geteilte sofort übernommen (`apply`),
  * geparkt (`held`) oder still verworfen (`dropped`) wird.
  *
- * - `apply` — schon bekannt (Update auf Angenommenes) ODER vom eigenen Verwalter.
+ * - `apply` — schon bekannt (Update auf Angenommenes) ODER vom eigenen Verwalter
+ *   ODER (3212j) ein Gruppen-Bereich von einem Mitglied dieser Gruppe.
  * - `dropped` — schon einmal abgelehnt (Ablehn-Notiz) ODER gesperrtes Kind
  *   (FSK unter 12) von einem Nicht-Verwalter: ein gesperrtes Kind kann keine
  *   Abfrage beantworten und bekommt Geteiltes nur vom Verwalter (wie bei
@@ -357,6 +402,10 @@ export function gateIncomingShare(input: {
   if (isSenderMyGuardian(input.fromDeviceId, input.peerId)) return "apply";
   if (hasDeclined(id)) return "dropped";
   if (isChildLocked()) return "dropped";
+  // 3212j: a group area from a member of that group goes straight in — after the
+  // decline note (a no stays a no) and the child lock (a child under 12 gets
+  // shared things from its guardian only), and only for a proven sender.
+  if (senderProven && isGroupAreaFromMember(input.kind, input.payload, input.fromDeviceId)) return "apply";
 
   const list = loadPendingShares();
   const idx = list.findIndex((s) => s.id === id);
@@ -467,9 +516,13 @@ export function reconcilePendingShares(): void {
   const list = loadPendingShares();
   const keep: PendingShare[] = [];
   let changed = false;
+  const locked = isChildLocked();
   for (const s of list) {
     const handler = handlers.get(s.kind);
-    if (handler && handler.isKnown(s.payload)) {
+    // 3212j: a group area parked before the group exception, from a sender who is
+    // a member of that group now, is taken over like a known one — no toast, the
+    // question just goes. Its sender was line-checked when it was parked.
+    if (handler && (handler.isKnown(s.payload) || (!locked && isGroupAreaFromMember(s.kind, s.payload, s.fromDeviceId)))) {
       handler.apply(s.payload, s);
       changed = true;
     } else {

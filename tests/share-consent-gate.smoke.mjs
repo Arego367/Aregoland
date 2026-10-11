@@ -15,6 +15,12 @@
 //  3. Caps: at most 10 parked requests per sender and 100 in total; above that
 //     "dropped", the parked ones untouched. Only one in-app notice
 //     (PENDING_SHARE_ADDED_EVENT) per sender while something from him waits.
+//  4. (3212j) Group areas from a member of that group go straight in: proven
+//     sender + member in THIS device's `aregoland_group_members` -> "apply".
+//     A non-member, an unproven sender, a share between people (shopping list),
+//     a recorded decline and a locked child keep their old answer. A group area
+//     parked before is taken over by `reconcilePendingShares` once its sender
+//     is a member, without a notice.
 //
 // Run:  npx tsx tests/share-consent-gate.smoke.mjs
 
@@ -53,6 +59,8 @@ const {
   shareIdOf,
   PENDING_SHARE_ADDED_EVENT,
   PENDING_SHARES_KEY,
+  declinePendingShare,
+  reconcilePendingShares,
 } = await import("../src/app/lib/share-consent.ts");
 const { isSenderAccountProven } = await import("../src/app/lib/task-invitations.ts");
 const { handleIncomingDeviceRoster } = await import("../src/app/lib/device-roster-share.ts");
@@ -89,8 +97,9 @@ registerShareHandler("shopping_list", {
   apply: () => {},
   isKnown: (p) => KNOWN.has(p?.id),
 });
+const applied = [];
 registerShareHandler("poll", {
-  apply: () => {},
+  apply: (p) => { applied.push(p); },
   isKnown: () => false,
 });
 
@@ -176,6 +185,45 @@ gateIncomingShare({ kind: "poll", objectId: "N-A", fromDeviceId: A1, peerId: A1,
 gateIncomingShare({ kind: "poll", objectId: "N-B", fromDeviceId: A1, peerId: A1, title: "n", payload: {} });
 ok(notices().length === 2, `a second sender gets his own single notice (got ${notices().length})`);
 ok(notices()[0]?.detail?.fromDeviceId === "E1" && notices()[1]?.detail?.fromDeviceId === A1, "notices carry the first record of each sender");
+
+// ── 4. group areas from a member go straight in (3212j) ─────────────────────
+console.log("\n── 4. group areas from a group member need no consent (3212j) ──");
+const MEMBERS = "aregoland_group_members";
+const setMembers = (map) => localStorage.setItem(MEMBERS, JSON.stringify(map));
+const pollIn = (objectId, from, peer, groupId) =>
+  gateIncomingShare({ kind: "poll", objectId, fromDeviceId: from, peerId: peer, title: "q", payload: { poll: { id: objectId, groupId }, senderDeviceId: from } });
+resetPending();
+setMembers({ G1: [{ deviceId: "M1", role: "owner" }, { deviceId: A1, role: "member" }] });
+ok(pollIn("G1-a", A1, A1, "G1") === "apply", "poll in G1 from member A1 over A1 -> apply");
+ok(pollIn("G1-b", A2, A2, "G1") === "apply", "poll in G1 from A2, proven same account as member A1 -> apply");
+ok(pollIn("G1-c", "E1", "E1", "G1") === "held", "poll in G1 from non-member E1 -> held as before");
+ok(pollIn("G1-d", A1, "E1", "G1") === "held", "member id A1 claimed over unproven peer E1 -> held as before");
+ok(pollIn("G2-a", A1, A1, "G2") === "held", "poll in G2, where A1 is no member here -> held as before");
+ok(gateIncomingShare({ kind: "shopping_list", objectId: "L2", fromDeviceId: A1, peerId: A1, title: "List", payload: { id: "L2" } }) === "held",
+  "shopping list (a share between people) from a group member -> still held");
+ok(gateIncomingShare({ kind: "pinboard", objectId: "G1", fromDeviceId: A1, peerId: A1, title: "", payload: { items: [{ entry: { id: "e1", groupId: "G1" }, peerId: A1 }] } }) === "apply",
+  "pinboard of G1 from member A1 -> apply (payload shape of the pinboard handler)");
+resetPending();
+ok(pollIn("G1-x", "E1", "E1", "G1") === "held", "E1 parks poll G1-x");
+declinePendingShare(shareIdOf("poll", "G1-x"));
+ok(pollIn("G1-x", A1, A1, "G1") === "dropped", "a declined poll stays declined, also from a member");
+const ident = localStorage.getItem("aregoland_identity");
+localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: "M1", displayName: "Me", is_child: true }));
+ok(pollIn("G1-k", A1, A1, "G1") === "dropped", "locked child (level 0): poll from a member, not its guardian -> dropped as before");
+localStorage.setItem("aregoland_identity", ident);
+resetPending();
+setMembers({ G1: [{ deviceId: "M1", role: "owner" }] });
+ok(pollIn("G1-r", A1, A1, "G1") === "held", "A1 not yet a member -> poll G1-r parked");
+ok(pollIn("G1-s", "E1", "E1", "G1") === "held", "E1 (never a member) parks poll G1-s");
+setMembers({ G1: [{ deviceId: "M1", role: "owner" }, { deviceId: A1, role: "member" }] });
+applied.length = 0;
+events.length = 0;
+reconcilePendingShares();
+ok(applied.length === 1 && applied[0]?.poll?.id === "G1-r", "reconcile applies A1's parked poll once A1 is a member");
+ok(!getPendingShare(shareIdOf("poll", "G1-r")), "its question is gone");
+ok(!!getPendingShare(shareIdOf("poll", "G1-s")), "E1's question stays");
+ok(notices().length === 0, "reconcile shows no notice");
+localStorage.removeItem(MEMBERS);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
