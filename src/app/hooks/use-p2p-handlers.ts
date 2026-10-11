@@ -2174,6 +2174,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         ...(invite.endDate ? { endDate: invite.endDate } : {}),
         ...(invite.spanMode ? { spanMode: invite.spanMode } : {}),
         ...(invite.customDurationMinutes ? { customDurationMinutes: invite.customDurationMinutes } : {}),
+        ...(invite.splitFrom ? { splitFrom: invite.splitFrom } : {}),
       };
       // Zustimmung beim Teilen (864, CEO-Entscheidung 864d): eine Termin-Einladung eines
       // Nicht-Verwalters erscheint NICHT im Kalender, bevor sie angenommen ist — gleicher
@@ -2193,9 +2194,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // zweite Abfrage rein und behält meine Antwort auf die Serie; vorher fragte
       // „Mit dir geteilt" ein zweites Mal, und der Tag fehlte bis dahin.
       const seriesInvite = existingInvite ? undefined : seriesInvitationOf(invite.splitFrom, peerId);
-      const gate = seriesInvite
-        ? 'apply'
-        : gateIncomingShare({ kind: 'calendar', objectId: invite.eventId, fromDeviceId: invite.organizerDeviceId, peerId, title: invite.blocked ? '' : invite.title, payload: { invite: inviteRecord } });
+      // 3005t: the series shortcut runs INSIDE the consent gate — behind the
+      // decline note and the child lock, which it skipped before.
+      const gate = gateIncomingShare({ kind: 'calendar', objectId: invite.eventId, fromDeviceId: invite.organizerDeviceId, peerId, title: invite.blocked ? '' : invite.title, payload: { invite: inviteRecord }, seriesPiece: !!seriesInvite });
       if (gate === 'held') return FILED;
       if (gate === 'dropped') return neverFiled(
         'Diese Einladung ist hier schon einmal abgelehnt worden oder das Konto nimmt Geteiltes nur vom Verwalter an (`gateIncomingShare`). Dieselbe Einladung fiele beim zweiten Mal genauso.',

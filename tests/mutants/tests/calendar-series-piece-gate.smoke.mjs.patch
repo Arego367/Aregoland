@@ -1,0 +1,14 @@
+diff --git a/src/app/hooks/use-p2p-handlers.ts b/src/app/hooks/use-p2p-handlers.ts
+--- a/src/app/hooks/use-p2p-handlers.ts
++++ b/src/app/hooks/use-p2p-handlers.ts
+@@ -2196,7 +2196,9 @@
+       const seriesInvite = existingInvite ? undefined : seriesInvitationOf(invite.splitFrom, peerId);
+       // 3005t: the series shortcut runs INSIDE the consent gate — behind the
+       // decline note and the child lock, which it skipped before.
+-      const gate = gateIncomingShare({ kind: 'calendar', objectId: invite.eventId, fromDeviceId: invite.organizerDeviceId, peerId, title: invite.blocked ? '' : invite.title, payload: { invite: inviteRecord }, seriesPiece: !!seriesInvite });
++      const gate = seriesInvite
++        ? 'apply'
++        : gateIncomingShare({ kind: 'calendar', objectId: invite.eventId, fromDeviceId: invite.organizerDeviceId, peerId, title: invite.blocked ? '' : invite.title, payload: { invite: inviteRecord } });
+       if (gate === 'held') return FILED;
+       if (gate === 'dropped') return neverFiled(
+         'Diese Einladung ist hier schon einmal abgelehnt worden oder das Konto nimmt Geteiltes nur vom Verwalter an (`gateIncomingShare`). Dieselbe Einladung fiele beim zweiten Mal genauso.',

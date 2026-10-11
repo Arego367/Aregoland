@@ -93,6 +93,11 @@ export interface ReceivedInvitation {
    * View den Behalten/Löschen-Banner. Rein lokal; reist nur über den Geräte-Sync.
    */
   revoked?: RevokeState;
+  /**
+   * 3005t: the series this piece was split from (`splitFrom` of the wire
+   * form) — counted per series by {@link seriesInvitationOf}.
+   */
+  splitFrom?: string;
 }
 
 export function loadInvitations(): ReceivedInvitation[] {
@@ -189,10 +194,23 @@ export function updateRsvp(eventId: string, status: InviteStatus) {
  */
 export function seriesInvitationOf(splitFrom: string | undefined, peerId: string | null): ReceivedInvitation | undefined {
   if (!splitFrom || !peerId) return undefined;
-  return loadInvitations().find(
+  const all = loadInvitations();
+  const series = all.find(
     (i) => i.eventId === splitFrom && isSenderAccountProven(i.organizerDeviceId, peerId),
   );
+  // 3005t: `splitFrom` is the sender's word. Only a series this person really
+  // took up counts — answered „zugesagt"/„vielleicht", not pulled back by the
+  // organizer — and only for a bounded number of pieces: past that, a piece
+  // asks like any invitation. (The consent gate keeps the decline note and the
+  // child lock in front of it, `gateIncomingShare` `seriesPiece`.)
+  if (!series || series.revoked) return undefined;
+  if (series.myStatus !== "accepted" && series.myStatus !== "maybe") return undefined;
+  const pieces = all.filter((i) => i.splitFrom === series.eventId).length;
+  return pieces < MAX_SERIES_PIECES ? series : undefined;
 }
+
+/** 3005t: pieces of one series that go in without asking (see {@link seriesInvitationOf}). */
+export const MAX_SERIES_PIECES = 30;
 
 /**
  * 1988: answer a received invitation — store the answer AND hand it to the

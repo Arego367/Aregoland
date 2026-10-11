@@ -380,6 +380,12 @@ export function gateIncomingShare(input: {
   /** Konkreter Name (z.B. Listen-Titel); leer bei Tafel-Features. */
   title: string;
   payload: unknown;
+  /**
+   * 3005t: a piece split from a calendar series this person took up
+   * (`seriesInvitationOf`). It goes in without asking — but only after the
+   * decline note and the child lock, like a group area below.
+   */
+  seriesPiece?: boolean;
 }): GateResult {
   const handler = handlers.get(input.kind);
   const id = shareIdOf(input.kind, input.objectId);
@@ -406,6 +412,7 @@ export function gateIncomingShare(input: {
   // decline note (a no stays a no) and the child lock (a child under 12 gets
   // shared things from its guardian only), and only for a proven sender.
   if (senderProven && isGroupAreaFromMember(input.kind, input.payload, input.fromDeviceId)) return "apply";
+  if (senderProven && input.seriesPiece && input.kind === "calendar") return "apply";
 
   const list = loadPendingShares();
   const idx = list.findIndex((s) => s.id === id);
