@@ -2869,7 +2869,7 @@ export default function App() {
       const ringGiveUp = createRingGiveUp(ziele.length, () => {
         if (ringing()) endRing();
         answer(i18n.t("groupCall.ringFailed"));
-      });
+      }, () => answer(null)); // 3004ac: rung by the push only — the seat stays, the sheet settles
       for (const ziel of ziele) {
         manager.connect(ziel.roomId);
         if (wake.callPush) void sendCallPush(me.deviceId, signingKey, ziel.deviceId, ziel.roomId, me.publicKeyJwk, invite.mediaType);
@@ -2890,6 +2890,7 @@ export default function App() {
       // The ring window: after 35 s the native ring of every device that did
       // not answer goes away; the seat stays until the call ends.
       setTimeout(() => {
+        answer(null); // 3004ac: the sheet never waits past the ring window
         if (!ringing()) return;
         endRing();
       }, 35_000);

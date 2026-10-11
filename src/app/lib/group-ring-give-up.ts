@@ -21,18 +21,26 @@ export interface RingGiveUp {
   gaveUp(security: CallTransport): void;
 }
 
-export function createRingGiveUp(targets: number, onAllFailed: () => void): RingGiveUp {
+/**
+ * `onAllFailed` — every device's line stood unverified: the ring ends.
+ * `onPushOnly` (3004ac) — every device ran out of retries, and at least one had
+ * no line: nothing was rung over a line, but the push rang those devices and
+ * they may still join. A caller that waits for an answer (the house-call guest
+ * sheet) settles here instead of staying busy for good.
+ */
+export function createRingGiveUp(targets: number, onAllFailed: () => void, onPushOnly?: () => void): RingGiveUp {
   let rang = false;
   let failed = 0;
+  let outOfTries = 0;
   let done = false;
   return {
     rang() { rang = true; },
     gaveUp(security) {
-      if (security !== "ecdh") return;
-      failed += 1;
-      if (rang || done || failed < targets) return;
-      done = true;
-      onAllFailed();
+      outOfTries += 1;
+      if (security === "ecdh") failed += 1;
+      if (rang || done) return;
+      if (failed >= targets) { done = true; onAllFailed(); return; }
+      if (outOfTries >= targets) { done = true; onPushOnly?.(); }
     },
   };
 }
