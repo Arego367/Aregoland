@@ -15,6 +15,9 @@
 //   W   Rueckzug (2944ab): eine Gegenseite ohne `slotWithdrawCapable` bekommt
 //       NICHTS (sonst Chat-Text bei jedem Nachsenden) und der Eintrag geht;
 //       unbekannt bleibt er liegen; angesagt geht er hinaus.
+//   G   Gegenvorschlag (Audit P6-3): das Vorkommen einer Serie reist mit und
+//       wird geprueft; uebernehmbar nur der eigene Termin vom Eingeladenen, eine
+//       Serie nur mit einem Vorkommen, das es noch gibt.
 //
 // Laeuft als:  TZ=Europe/Berlin npx tsx tests/day-wire-guard.smoke.mjs
 
@@ -48,6 +51,7 @@ const CE = await import("../src/app/lib/calendar-events-store.ts");
 const CI = await import("../src/app/lib/calendar-invitations.ts");
 const CP = await import("../src/app/lib/calendar-proposals.ts");
 const TI = await import("../src/app/lib/task-invitations.ts");
+const CA = await import("../src/app/lib/calendar-conflict-actions.ts");
 
 let failed = 0;
 function ok(cond, label) {
@@ -88,6 +92,13 @@ ok(G.parseSlotResponse({ _t: "slot_response", requestId: "r1", responderDeviceId
 ok(G.parseSlotWithdraw({ _t: "slot_withdraw", requestId: "r1" }) === null, "V withdraw without requester rejected");
 ok(G.parseCalendarProposal({ _t: "calendar_proposal", proposalId: "p", childDeviceId: "c", title: 5, date: "2026-10-05", startTime: "10:00", duration: "1h" }) === null, "V proposal with non-text title rejected");
 ok(G.parseEventAlternativeProposal({ _t: "event_alternative_proposal", eventId: "e", proposalId: "p", fromDeviceId: "f", kind: "counter" }) === null, "V counter without date/time rejected");
+{
+  const counter = { _t: "event_alternative_proposal", eventId: "e", proposalId: "p", fromDeviceId: "f", kind: "counter", counterDate: "2026-10-21", counterStartTime: "10:00" };
+  ok(G.parseEventAlternativeProposal({ ...counter, occurrenceDate: "2026-10-20" })?.occurrenceDate === "2026-10-20", "G counter carries its occurrence date");
+  ok(G.parseEventAlternativeProposal({ ...counter, occurrenceDate: "20.10.2026" }) === null, "G counter with a bad occurrence date rejected");
+  const plain = G.parseEventAlternativeProposal(counter);
+  ok(plain !== null && !("occurrenceDate" in plain), "G counter without occurrence date still accepted (older senders)");
+}
 ok(G.parseResyncOwnEvent({ eventId: "e", date: "2026-10-05x", startTime: "10:00", duration: "1h" }) === null, "V resync event with bad date rejected (#21)");
 ok(G.parseResyncOwnEvent({ eventId: "e", date: "2026-10-05", startTime: "10:00", duration: "1h", title: "t" })?.title === "t", "V resync event ok");
 
@@ -175,6 +186,24 @@ ok(TI.isListPeer({ invitedBy: "owner", invitedMembers: [{ deviceId: "m" }] }, "m
   ok(unknown.sent === 0 && unknown.left === 1, "W unknown peer: nothing sent, entry kept for the next run");
   const fresh = await withdrawFlush(true);
   ok(fresh.sent === 1 && fresh.left === 1, "W capable peer: sent, entry waits for its receipt");
+}
+
+// ── G: Gegenvorschlag uebernehmen (Audit P6-3) ─────────────────────────────
+{
+  const series = { id: "ser", title: "Training", date: "2026-10-06", startTime: "18:00", duration: "1h", reminder: "none", color: "blue",
+    rrule: "FREQ=WEEKLY;BYDAY=TU", exdates: ["2026-10-13"], invitees: [{ deviceId: "mia", name: "Mia" }] };
+  const single = { id: "one", title: "Fest", date: "2026-10-20", endDate: "2026-10-22", startTime: "10:00", duration: "1h", reminder: "none", color: "blue",
+    invitees: [{ deviceId: "mia", name: "Mia" }] };
+  const prop = (over) => ({ proposalId: "p", eventId: "ser", fromDeviceId: "mia", fromName: "Mia", kind: "counter",
+    counterDate: "2026-10-21", counterStartTime: "18:00", receivedAt: "2026-10-11T10:00:00Z", ...over });
+  const evs = [series, single];
+  ok(CA.altApplyState(evs, prop({ occurrenceDate: "2026-10-20" })) === "ok", "G series with a live occurrence: applicable");
+  ok(CA.altApplyState(evs, prop({})) === "series", "G series without occurrence date: not applicable, says so");
+  ok(CA.altApplyState(evs, prop({ occurrenceDate: "2026-10-13" })) === "gone", "G series occurrence already skipped: gone");
+  ok(CA.altApplyState(evs, prop({ occurrenceDate: "2026-10-21" })) === "gone", "G a day that is no occurrence: gone");
+  ok(CA.altApplyState(evs, prop({ eventId: "one" })) === "ok", "G single event from its invitee: applicable");
+  ok(CA.altApplyState(evs, prop({ eventId: "one", fromDeviceId: "fremd" })) === "gone", "G single event from a non-invitee: gone");
+  ok(CA.altApplyState(evs, prop({ eventId: "nix" })) === "gone", "G unknown event: gone");
 }
 
 if (failed) { console.log(`\n${failed} Pruefung(en) ROT`); process.exit(1); }

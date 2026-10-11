@@ -9,6 +9,9 @@
  */
 import type { CalendarEvent } from "@/app/types";
 import { answerInvitation } from "@/app/lib/calendar-invitations";
+import { instanceStartsInRange } from "@/app/lib/event-span";
+import { isSenderAccountProven } from "@/app/lib/task-invitations";
+import type { ReceivedEventAlternativeProposal } from "@/app/lib/event-alternative-proposals";
 
 /** Which way a decline went — the invitation's answer, or the own appointment's decline to its invitees. */
 export type ConflictDeclineWay = "answer" | "to-invitees" | "none";
@@ -41,4 +44,27 @@ export function declineConflictEvent(
     return "to-invitees";
   }
   return "none";
+}
+
+/**
+ * Lässt sich ein empfangener Gegenvorschlag übernehmen? `ok`: der Termin ist
+ * mein eigener, der Absender ist sein Eingeladener (2944c #19) und — bei einer
+ * Serie — das Vorkommen gibt es noch. `series`: eine Serie, aber der Vorschlag
+ * sagt nicht, welches Vorkommen (Absender vor Audit P6-3). `gone`: der Termin
+ * oder das Vorkommen ist hier nicht (mehr), oder der Absender ist nicht dabei.
+ */
+export type AltApplyState = 'ok' | 'series' | 'gone';
+
+export function altApplyState(events: CalendarEvent[], prop: ReceivedEventAlternativeProposal): AltApplyState {
+  const ev = events.find((e) => e.id === prop.eventId);
+  if (!ev) return 'gone';
+  const fromInvitee = (ev.invitees ?? []).some(
+    (inv) => inv.deviceId === prop.fromDeviceId || isSenderAccountProven(inv.deviceId, prop.fromDeviceId),
+  );
+  if (!fromInvitee) return 'gone';
+  if (!ev.rrule) return 'ok';
+  if (!prop.occurrenceDate) return 'series';
+  return instanceStartsInRange(ev, prop.occurrenceDate, prop.occurrenceDate).includes(prop.occurrenceDate)
+    ? 'ok'
+    : 'gone';
 }

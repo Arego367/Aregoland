@@ -70,7 +70,7 @@ import { blockAtMinute, isBlockWindowValid } from "@/app/lib/block-dnd";
 import { parseBirthdayDE, birthdayDateInYear, birthdayAges, isValidDayMonth } from "@/app/lib/calendar-birthdays";
 import { scheduleReminder as scheduleSWReminder, cancelReminder, checkReminders, scheduleBirthdayReminder, cancelBirthdayReminder, scheduleBlockReminder, cancelBlockReminder, rescheduleAllTaskNudges } from "@/app/lib/reminder-scheduler";
 import { loadTasks, loadTaskLists, addTask, addTaskList, setListMembers } from "@/app/lib/tasks";
-import { declineConflictEvent } from "@/app/lib/calendar-conflict-actions";
+import { declineConflictEvent, altApplyState, type AltApplyState } from "@/app/lib/calendar-conflict-actions";
 import { loadInvitations, invitationsToEvents, answerInvitation, keepRevokedInvitation, deleteRevokedInvitation, uninvitedPersons, inviteTargets, shieldWhitelist, shieldWithheldDelivery, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import { contactPersonRows, onePerPerson, togglePerson } from "@/app/lib/person-picker";
@@ -166,7 +166,6 @@ import { CALENDAR_EVENTS_KEY as STORAGE_KEY, loadCalendarEvents } from "@/app/li
 import { occurrenceStartOf, seriesHasOccurrences, shiftRRuleAnchors, splitSeriesAt, truncateSeriesBefore } from "@/app/lib/rrule-split";
 import { compactWeekdays } from "@/app/lib/weekday-summary";
 import { generateId as generateRandomId } from "@/app/lib/random-id";
-import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { showAppToast } from "@/app/lib/app-toast";
 
 // ── Persistence ──────────────────────────────────────────────────────────────
@@ -1321,6 +1320,9 @@ function pickConflictTarget(c: EventConflict, myDeviceId: string | undefined): C
   return c.b;
 }
 
+/** Tage ab heute, über die der Konflikt-Detektor schaut (Audit P6-4). */
+const CONFLICT_WINDOW_DAYS = 90;
+
 // ── Component ────────────────────────────────────────────────────────────────
 
 type View = "month" | "days" | "alltag";
@@ -2028,10 +2030,33 @@ export default function CalendarScreen({
     const refresh = () => setAltProposals(loadAlternativeProposals());
     return subscribeAltProposalsChanged(refresh);
   }, []);
+  // Audit P6-2: offene Gegenvorschläge öffnen die Pille auch ohne eigenen
+  // Konflikt — das Modal ist ihr einziger Ort.
+  const openAltProposals = useMemo(() => altProposals.filter((p) => !p.resolved), [altProposals]);
+
+  // Audit P6-4: Konflikte über EIN festes Fenster ab heute, in jeder Ansicht
+  // dasselbe — nicht über den Bereich der Ansicht (der in Alltag am
+  // `selectedDate` hing, nicht am gezeigten Tag) und ohne die Einmal-Termine,
+  // die eventsMap jenseits des Bereichs an ihrem Tag führt (vergangene
+  // Überschneidungen standen sonst für immer in der Pille). Eigene Termine und
+  // nicht abgesagte Einladungen; Haus, Abos und Aufgaben belegen meine Zeit nicht.
+  const conflictFrom = toDateStr(new Date());
+  const conflictDays = useMemo(() => {
+    const to = shiftDate(conflictFrom, CONFLICT_WINDOW_DAYS - 1);
+    const m = new Map<string, DisplayEvent[]>();
+    for (const ev of [...events, ...invitationsToEvents(invitations)]) {
+      for (const seg of expandEventSegments(ev, conflictFrom, to)) {
+        const list = m.get(seg.date) ?? [];
+        list.push(segmentToDisplayEvent(ev, seg));
+        m.set(seg.date, list);
+      }
+    }
+    return m;
+  }, [events, invitations, conflictFrom]);
 
   const conflicts = useMemo<EventConflict[]>(() => {
     const all: EventConflict[] = [];
-    for (const [date, dayEvs] of eventsMap.entries()) {
+    for (const [date, dayEvs] of conflictDays.entries()) {
       if (dayEvs.length < 2) continue;
       const personal = dayEvs.filter((e) =>
         e.duration !== 'allday' &&
@@ -2060,7 +2085,7 @@ export default function CalendarScreen({
       }
     }
     return all;
-  }, [eventsMap, conflictDismissals]);
+  }, [conflictDays, conflictDismissals]);
 
   const conflictEventIds = useMemo(() => {
     const ids = new Set<string>();
@@ -3875,17 +3900,19 @@ export default function CalendarScreen({
       })()}
 
       {/* Konflikt-Pille (Welle D / 1080b) — über dem Tagesraster */}
-      {conflicts.length > 0 && (
+      {(conflicts.length > 0 || openAltProposals.length > 0) && (
         <Button
           variant="soft"
-          tone="danger"
+          tone={conflicts.length > 0 ? "danger" : "warning"}
           size="sm"
           onClick={() => setShowConflictModal(true)}
           className="mx-4 mb-2 justify-between"
         >
           <span className="text-xs font-bold flex items-center gap-2">
             <AlertTriangle size={14} aria-hidden="true" />
-            {t('calendar.conflictPill', { count: conflicts.length })}
+            {conflicts.length > 0
+              ? t('calendar.conflictPill', { count: conflicts.length })
+              : t('calendar.altPill', { count: openAltProposals.length })}
           </span>
           <ChevronRight className="rtl-mirror" size={14} aria-hidden="true" />
         </Button>
@@ -4303,7 +4330,8 @@ export default function CalendarScreen({
         {showConflictModal && (
           <ConflictModal
             conflicts={conflicts}
-            altProposals={altProposals.filter((p) => !p.resolved)}
+            altProposals={openAltProposals}
+            altApplyState={(prop) => altApplyState(eventsRef.current, prop)}
             onAccept={(c) => dismissConflict(c)}
             onIgnore={(c) => dismissConflict(c)}
             onDecline={(c, target) => {
@@ -4316,9 +4344,11 @@ export default function CalendarScreen({
             onPropose={(c, target, alt) => {
               const myDeviceId = loadIdentity()?.deviceId;
               const ev = target;
-              const targetDeviceId = (ev.organizerDeviceId && ev.organizerDeviceId !== myDeviceId)
+              // Audit P6-5: nur eine Einladung bekommt eine Alternative — an
+              // ihren Organizer. Den eigenen Termin verschiebt man selbst.
+              const targetDeviceId = ev.organizerDeviceId && ev.organizerDeviceId !== myDeviceId
                 ? ev.organizerDeviceId
-                : (ev.invitees ?? []).map((i) => i.deviceId).find((id) => id !== myDeviceId);
+                : undefined;
               if (targetDeviceId) {
                 window.dispatchEvent(new CustomEvent('aregoland-send-event-alternative-proposal', {
                   detail: {
@@ -4330,6 +4360,9 @@ export default function CalendarScreen({
                     counterDate: alt.date,
                     counterStartTime: alt.startTime,
                     counterDurationMinutes: alt.durationMinutes,
+                    // Audit P6-3: bei einer Serie das Vorkommen, um das der
+                    // Konflikt ging — der Organizer verschiebt nur dieses.
+                    ...(ev.rrule ? { occurrenceDate: (ev as DisplayEvent).segment?.instanceDate ?? ev.date } : {}),
                     note: alt.note,
                   },
                 }));
@@ -4337,34 +4370,37 @@ export default function CalendarScreen({
               dismissConflict(c);
             }}
             onApplyIncomingAlt={(prop) => {
-              // Organizer-Seite: Vorschlag eines Empfängers übernehmen → eigenen Termin verschieben.
-              if (prop.kind !== 'counter' || !prop.counterDate || !prop.counterStartTime) {
-                resolveAlternativeProposal(prop.proposalId);
+              // Organizer-Seite: Vorschlag eines Eingeladenen übernehmen → den
+              // eigenen Termin verschieben. Was nicht passt, bietet das Modal
+              // gar nicht an (`altApplyState`); hier dieselbe Frage am Stand.
+              const prev = eventsRef.current;
+              if (prop.kind !== 'counter' || !prop.counterDate || !prop.counterStartTime
+                || altApplyState(prev, prop) !== 'ok') {
                 return;
               }
-              // Nächster Stand aus dem aktuellen, speichern + setzen, DANN senden
-              // und planen — nicht im Updater (2944c #19: StrictMode schickte doppelt).
-              const prev = eventsRef.current;
-              const idx = prev.findIndex((e) => e.id === prop.eventId);
-              // 2944c #19: nur ein Vorschlag eines EINGELADENEN dieses Termins
-              // verschiebt ihn — wer die Termin-Kennung bloß kennt, nicht.
-              const fromInvitee = idx >= 0 && (prev[idx].invitees ?? []).some(
-                (inv) => inv.deviceId === prop.fromDeviceId || isSenderAccountProven(inv.deviceId, prop.fromDeviceId),
-              );
-              if (idx >= 0 && fromInvitee) {
-                const updated: CalendarEvent = stampUpdatedAt({
-                  ...prev[idx],
-                  date: prop.counterDate,
-                  startTime: prop.counterStartTime,
-                  ...(prop.counterDurationMinutes
-                    ? { duration: 'custom' as const, customDurationMinutes: prop.counterDurationMinutes }
-                    : {}),
-                });
-                commitEvents(prev.map((e, i) => (i === idx ? updated : e)));
-                broadcastEventUpsert(updated, 'update');
-                cancelReminder(updated.id).then(() => scheduleSWReminder(updated)).catch(() => {});
-                // Der Termin ist verschoben — alle Eingeladenen erfahren es.
-                dispatchInviteUpdate(updated, loadIdentity()?.deviceId);
+              const master = prev.find((e) => e.id === prop.eventId)!;
+              const moved: CalendarEvent = {
+                ...master,
+                date: prop.counterDate,
+                // Die Spanne wandert mit (Audit P6-3) — vorher blieb das
+                // Bis-Datum stehen und ein Mehrtages-Termin schrumpfte.
+                endDate: shiftEndDate(master, prop.counterDate),
+                startTime: prop.counterStartTime,
+                ...(prop.counterDurationMinutes
+                  ? { duration: 'custom' as const, customDurationMinutes: prop.counterDurationMinutes }
+                  : {}),
+              };
+              // Speichern, Sync, Erinnerung und die Eingeladenen laufen über
+              // den einen Speicher-Weg. Eine Serie verschiebt NUR das Vorkommen
+              // des Vorschlags (Audit P6-3: vorher rückte die ganze Serie, die
+              // früheren Vorkommen verschwanden für alle Eingeladenen).
+              if (master.rrule && prop.occurrenceDate) {
+                addOrUpdateEvent(
+                  { ...moved, rrule: undefined, exdates: undefined },
+                  { scope: 'one', instanceDate: prop.occurrenceDate, originalMasterId: master.id },
+                );
+              } else {
+                addOrUpdateEvent(moved);
               }
               resolveAlternativeProposal(prop.proposalId);
             }}
@@ -8647,6 +8683,7 @@ function BirthdayAddForm({
 function ConflictModal({
   conflicts,
   altProposals,
+  altApplyState,
   onAccept,
   onIgnore,
   onDecline,
@@ -8657,6 +8694,7 @@ function ConflictModal({
 }: {
   conflicts: EventConflict[];
   altProposals: ReceivedEventAlternativeProposal[];
+  altApplyState: (prop: ReceivedEventAlternativeProposal) => AltApplyState;
   onAccept: (c: EventConflict) => void;
   onIgnore: (c: EventConflict) => void;
   onDecline: (c: EventConflict, target: CalendarEvent) => void;
@@ -8717,7 +8755,9 @@ function ConflictModal({
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-base font-bold flex items-center gap-2 text-danger">
             <AlertTriangle size={18} />
-            {t('calendar.conflictModalTitle')}
+            {conflicts.length === 0 && altProposals.length > 0
+              ? t('calendar.altInboxTitle')
+              : t('calendar.conflictModalTitle')}
           </h2>
           <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('common.close')}><X size={18} aria-hidden="true" /></Button>
         </div>
@@ -8726,7 +8766,9 @@ function ConflictModal({
           <div className="mb-4">
             <div className="text-xs font-bold text-fg-muted uppercase mb-2">{t('calendar.altInboxTitle')}</div>
             <div className="space-y-2">
-              {altProposals.map((p) => (
+              {altProposals.map((p) => {
+                const applyState = p.kind === 'counter' ? altApplyState(p) : null;
+                return (
                 <div key={p.proposalId} className="rounded-xl bg-warning-soft border border-warning/30 p-3">
                   <div className="text-xs text-warning font-bold mb-1">
                     {p.kind === 'counter' ? t('calendar.altKindCounter') : t('calendar.altKindDecline')} — {pickerLabel(p.fromDeviceId, p.fromName)}
@@ -8738,8 +8780,14 @@ function ConflictModal({
                     </div>
                   )}
                   {p.note && <div className="text-xs text-fg-muted mt-1">{p.note}</div>}
+                  {applyState === 'series' && (
+                    <div className="text-xs text-fg-muted mt-1">{t('calendar.altSeriesHint')}</div>
+                  )}
+                  {applyState === 'gone' && (
+                    <div className="text-xs text-fg-muted mt-1">{t('calendar.altGoneHint')}</div>
+                  )}
                   <div className="flex gap-2 mt-2">
-                    {p.kind === 'counter' && (
+                    {applyState === 'ok' && (
                       <Button size="sm" onClick={() => onApplyIncomingAlt(p)} className="text-xs font-bold">
                         {t('calendar.altApply')}
                       </Button>
@@ -8754,7 +8802,8 @@ function ConflictModal({
                     </Button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -8774,6 +8823,9 @@ function ConflictModal({
             // Aktion auslöst (eingeladener Termin oder eigener mit Eingeladenen).
             // Sonst würden die Knöpfe nur still wegwischen.
             const hasActionableTarget = isActionableTarget(suggestedTarget, myDeviceId);
+            // Audit P6-5: „Alternative" nur auf einer Einladung — beim eigenen
+            // Termin ginge sie an einen Eingeladenen, der sie nicht übernehmen kann.
+            const canPropose = !!suggestedTarget.organizerDeviceId && suggestedTarget.organizerDeviceId !== myDeviceId;
             const proposeOpenFor = proposeFor?.key === c.key ? proposeFor.ev : null;
 
             return (
@@ -8806,7 +8858,7 @@ function ConflictModal({
                         {t('calendar.conflictActionDecline')}
                       </Button>
                     )}
-                    {hasActionableTarget && (
+                    {canPropose && (
                       <Button
                         size="sm"
                         onClick={() => openPropose(c, suggestedTarget)}

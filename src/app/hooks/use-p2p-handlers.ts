@@ -2505,6 +2505,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         counterDate: alt.counterDate,
         counterStartTime: alt.counterStartTime,
         counterDurationMinutes: alt.counterDurationMinutes,
+        occurrenceDate: alt.occurrenceDate,
         note: alt.note,
         receivedAt: new Date().toISOString(),
       });

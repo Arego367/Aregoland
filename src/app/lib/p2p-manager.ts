@@ -1207,6 +1207,12 @@ export interface EventAlternativeProposalMessage extends AckablePacket {
   counterDate?: string;        // YYYY-MM-DD — bei kind='counter'
   counterStartTime?: string;   // HH:mm — bei kind='counter'
   counterDurationMinutes?: number;
+  /**
+   * YYYY-MM-DD — bei einer Serie das Vorkommen, um das es geht (Audit P6-3).
+   * Ohne es weiß der Organizer nicht, welches Vorkommen er verschieben soll,
+   * und „Übernehmen" bleibt bei einer Serie aus.
+   */
+  occurrenceDate?: string;
   note?: string;
 }
 

@@ -448,6 +448,7 @@ export function useCalendarSyncOutbox(opts: {
         counterDate?: string;
         counterStartTime?: string;
         counterDurationMinutes?: number;
+        occurrenceDate?: string;
         note?: string;
       }>).detail;
       if (!detail?.targetDeviceId || !detail?.eventId || !detail?.proposalId) return;
@@ -467,6 +468,7 @@ export function useCalendarSyncOutbox(opts: {
         counterDate: detail.counterDate,
         counterStartTime: detail.counterStartTime,
         counterDurationMinutes: detail.counterDurationMinutes,
+        occurrenceDate: detail.occurrenceDate,
         note: detail.note,
         _ob: ackId,
       };

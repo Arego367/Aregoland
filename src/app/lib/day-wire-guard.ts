@@ -331,6 +331,7 @@ export function parseEventAlternativeProposal(raw: unknown): EventAlternativePro
   if (o.kind === "counter" && (!isYmd(o.counterDate) || !isHm(o.counterStartTime))) return null;
   if (o.counterDate !== undefined && o.counterDate !== null && !isYmd(o.counterDate)) return null;
   if (o.counterStartTime !== undefined && o.counterStartTime !== null && !isHm(o.counterStartTime)) return null;
+  if (o.occurrenceDate !== undefined && o.occurrenceDate !== null && !isYmd(o.occurrenceDate)) return null;
   const minutes = customMinutes(o.counterDurationMinutes);
   if (minutes === null) return null;
   return {
@@ -343,6 +344,7 @@ export function parseEventAlternativeProposal(raw: unknown): EventAlternativePro
     ...(isYmd(o.counterDate) ? { counterDate: o.counterDate } : {}),
     ...(isHm(o.counterStartTime) ? { counterStartTime: o.counterStartTime } : {}),
     ...(minutes !== undefined ? { counterDurationMinutes: minutes } : {}),
+    ...(isYmd(o.occurrenceDate) ? { occurrenceDate: o.occurrenceDate } : {}),
     ...(text(o.note, NOTE_MAX) ? { note: text(o.note, NOTE_MAX) } : {}),
   };
 }

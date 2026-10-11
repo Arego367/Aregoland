@@ -25,6 +25,8 @@ export interface ReceivedEventAlternativeProposal {
   counterDate?: string;
   counterStartTime?: string;
   counterDurationMinutes?: number;
+  /** Bei einer Serie: das Vorkommen, das der Vorschlag verschiebt (Audit P6-3). */
+  occurrenceDate?: string;
   note?: string;
   receivedAt: string;
   /** vom Organizer verbraucht (übernommen/ignoriert) */
