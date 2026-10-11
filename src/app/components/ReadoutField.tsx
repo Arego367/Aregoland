@@ -3,6 +3,7 @@ import { Check, Copy } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { cn } from "./ui/utils";
 import Button from "./Button";
+import InlineError from "./InlineError";
 
 // Der EINE Kasten für Text, in den NICHTS getippt wird (`0 App Module.md`
 // 0.1.46): fertiger Text zum Lesen, Markieren und Kopieren — Diagnose-
@@ -111,6 +112,10 @@ export default function ReadoutField({
   const boxId = id ?? `${autoId}-readout`;
   const labelId = `${autoId}-label`;
   const [copied, setCopied] = useState(false);
+  // A refused copy says so and how to go on, instead of a button that does
+  // nothing (3201, audit P4-4).
+  const [copyFailed, setCopyFailed] = useState(false);
+  const copyErrorId = `${autoId}-copy-error`;
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isEmpty = value === "";
@@ -123,8 +128,11 @@ export default function ReadoutField({
     } catch {
       // Zwischenablage gesperrt (unsicherer Kontext, verweigerte Erlaubnis) —
       // der Text steht sichtbar da und lässt sich von Hand markieren.
+      setCopied(false);
+      setCopyFailed(true);
       return;
     }
+    setCopyFailed(false);
     setCopied(true);
     if (copiedTimer.current) clearTimeout(copiedTimer.current);
     copiedTimer.current = setTimeout(() => setCopied(false), COPIED_MS);
@@ -148,6 +156,7 @@ export default function ReadoutField({
               size="sm"
               onClick={handleCopy}
               disabled={isEmpty}
+              aria-describedby={copyFailed ? copyErrorId : undefined}
               className="shrink-0"
             >
               {copied
@@ -157,6 +166,11 @@ export default function ReadoutField({
             </Button>
           )}
         </div>
+      )}
+      {copy && (
+        <InlineError id={copyErrorId} className="mb-1.5">
+          {copyFailed ? t("common.copyFailedByHand") : null}
+        </InlineError>
       )}
 
       {/* Der Kasten scrollt, also ist er selbst anfahrbar (WCAG 2.1.1) — sonst

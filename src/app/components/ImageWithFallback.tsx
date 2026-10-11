@@ -2,13 +2,17 @@ import React, { useState } from 'react'
 import { useTranslation } from '@/i18n/react'
 
 export function ImageWithFallback(props: React.ImgHTMLAttributes<HTMLImageElement>) {
-  const [didError, setDidError] = useState(false)
+  const { src, alt, style, className, ...rest } = props
+
+  // The error belongs to the source that failed, not to the component: a new
+  // `src` (a freshly picked group image, a reused avatar row) gets its own try
+  // instead of staying on the placeholder (3201, audit P3-4).
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const didError = failedSrc !== null && failedSrc === (src ?? '')
 
   const handleError = () => {
-    setDidError(true)
+    setFailedSrc(src ?? '')
   }
-
-  const { src, alt, style, className, ...rest } = props
 
   return didError ? (
     <ImagePlaceholder className={className} style={style} originalUrl={src} />

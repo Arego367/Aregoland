@@ -72,7 +72,7 @@ test.describe('Zahlen-Feld (0.1.31)', () => {
     // Für Hilfstechnik ein Textfeld mit Namen, KEIN `spinbutton`: Grenzen sagt
     // die Hilfszeile des Aufrufers, nicht das Feld.
     expect(await host.getByRole('spinbutton').count()).toBe(0);
-    expect(await host.getByRole('textbox').count()).toBe(4);
+    expect(await host.getByRole('textbox').count()).toBe(5);
 
     // Die Bildschirm-Tastatur richtet sich nach `decimal`.
     await expect(host.getByLabel('Betrag in Euro')).toHaveAttribute('inputmode', 'decimal');
@@ -240,7 +240,8 @@ test.describe('Dauer-Feld (0.1.18) auf dem Zahlen-Feld', () => {
   });
 
   test('Einheiten-Wechsel deutet die Zahl in der neuen Einheit', async ({ page }) => {
-    await page.locator(HOST).getByRole('radio', { name: 'Stunden', exact: true }).click();
+    await page.locator(HOST).getByRole('radiogroup', { name: 'Dauer — Einheit', exact: true })
+      .getByRole('radio', { name: 'Stunden', exact: true }).click();
     await expect(duration(page)).toHaveValue('30');
     // 30 Stunden, nicht 30 Minuten — die Zahl bleibt, die Einheit wechselt.
     expect(await fired(page)).toContain(`duration:${30 * 3_600_000}`);
@@ -254,5 +255,38 @@ test.describe('Dauer-Feld (0.1.18) auf dem Zahlen-Feld', () => {
 
     await expect(field).toHaveValue('1');
     expect(await fired(page)).toContain('duration:60000');
+  });
+
+  const cappedPills = (page: Page) =>
+    page.locator(HOST).getByRole('radiogroup', { name: 'Termin-Dauer — Einheit', exact: true });
+
+  // 3201 (audit P4-2): the field showed „30 Stunden" while 24 h were stored.
+  test('über der Obergrenze: Zeile nennt die Grenze, beim Verlassen steht der gespeicherte Wert', async ({ page }) => {
+    const field = page.locator(HOST).getByRole('textbox', { name: 'Termin-Dauer', exact: true });
+    await expect(field).toHaveValue('2');
+    await field.fill('30');
+    expect(await fired(page)).toContain(`capped:${24 * 3_600_000}`);
+    await expect(page.locator(HOST).getByText('Höchstens 24 Stunden', { exact: false })).toBeVisible();
+
+    await field.blur();
+    await expect(field).toHaveValue('24');
+    await expect(cappedPills(page).getByRole('radio', { name: 'Stunden', exact: true })).toHaveAttribute('aria-checked', 'true');
+
+    // Ein Wert innerhalb der Grenze nimmt die Zeile wieder weg.
+    await field.fill('3');
+    await expect(page.locator(HOST).getByText('Höchstens 24 Stunden', { exact: false })).toHaveCount(0);
+    expect(await fired(page)).toContain(`capped:${3 * 3_600_000}`);
+  });
+
+  test('Einheiten-Wechsel über die Grenze bringt den gespeicherten Wert sofort ins Feld', async ({ page }) => {
+    const field = page.locator(HOST).getByRole('textbox', { name: 'Termin-Dauer', exact: true });
+    await cappedPills(page).getByRole('radio', { name: 'Minuten', exact: true }).click();
+    await field.fill('2000');
+    await field.blur();
+    await expect(field).toHaveValue('1440');
+    await cappedPills(page).getByRole('radio', { name: 'Stunden', exact: true }).click();
+    // 1440 Stunden wären zu lang — es steht, was gespeichert ist.
+    await expect(field).toHaveValue('24');
+    expect((await fired(page)).at(-1)).toBe(`capped:${24 * 3_600_000}`);
   });
 });

@@ -64,7 +64,7 @@ export default function ChoicePills<V extends string>({
             aria-checked={active}
             disabled={disabled}
             onClick={() => onChange(opt.value)}
-            className={`flex-1 inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg border text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent${
+            className={`flex-1 inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg border text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
               disabled ? "cursor-not-allowed" : ""
             } ${
               active

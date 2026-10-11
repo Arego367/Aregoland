@@ -33,6 +33,9 @@ function Harness() {
   const [rate, setRate] = useState<number | null>(2.5);
   // Dauer (0.1.18): 30 Minuten, Mindestwert 1 Minute.
   const [durationMs, setDurationMs] = useState(30 * 60_000);
+  // Dauer mit Obergrenze wie die Termin-Dauer: Minuten/Stunden, höchstens
+  // 24 Stunden (3201, audit P4-2).
+  const [cappedMs, setCappedMs] = useState(2 * 3_600_000);
 
   return React.createElement(
     'div',
@@ -83,6 +86,18 @@ function Harness() {
       onChange: (ms: number) => {
         setDurationMs(ms);
         fired.push(`duration:${ms}`);
+      },
+    }),
+
+    React.createElement(DurationInput, {
+      key: 'capped',
+      ariaLabel: 'Termin-Dauer',
+      units: ['min', 'h'],
+      maxMs: 1440 * 60_000,
+      valueMs: cappedMs,
+      onChange: (ms: number) => {
+        setCappedMs(ms);
+        fired.push(`capped:${ms}`);
       },
     }),
 

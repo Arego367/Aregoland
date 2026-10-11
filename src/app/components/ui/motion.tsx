@@ -296,7 +296,10 @@ export function AnimatePresence({
 
   // Stelltafel je Kind: wer blendet aus, und wer wartet auf wen.
   const waitersRef = React.useRef(new Map<React.Key, { count: number }>());
-  const ctxCacheRef = React.useRef(new Map<string, PresenceValue>());
+  // Per key, so that `remove` drops a gone child's contexts with it — each one
+  // holds its entry and with it the child's element (3201, audit P4-5: every
+  // toast of a session stayed reachable).
+  const ctxCacheRef = React.useRef(new Map<React.Key, Map<string, PresenceValue>>());
 
   // 2958im: the last COMMITTED element per key. `rendered` only takes a new
   // element when the key set changes, so a child that kept its key holds the
@@ -311,6 +314,7 @@ export function AnimatePresence({
   const remove = React.useCallback((key: React.Key) => {
     waitersRef.current.delete(key);
     latestRef.current.delete(key);
+    ctxCacheRef.current.delete(key);
     setRendered((list) => list.filter((entry) => entry.key !== key));
   }, []);
 
@@ -339,8 +343,13 @@ export function AnimatePresence({
   const anyExiting = rendered.some((entry) => entry.exiting);
 
   const contextFor = (entry: Entry): PresenceValue => {
-    const id = `${String(entry.key)}|${entry.exiting}|${skipInitial}`;
-    const cached = ctxCacheRef.current.get(id);
+    const id = `${entry.exiting}|${skipInitial}`;
+    let perKey = ctxCacheRef.current.get(entry.key);
+    if (!perKey) {
+      perKey = new Map();
+      ctxCacheRef.current.set(entry.key, perKey);
+    }
+    const cached = perKey.get(id);
     if (cached) return cached;
     const value: PresenceValue = {
       isExiting: entry.exiting,
@@ -356,7 +365,7 @@ export function AnimatePresence({
       },
       onExited: () => remove(entry.key),
     };
-    ctxCacheRef.current.set(id, value);
+    perKey.set(id, value);
     return value;
   };
 
