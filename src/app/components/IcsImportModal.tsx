@@ -217,8 +217,10 @@ export default function IcsImportModal({ onImport, onClose, existingIds, blocked
                 return (
                   <button
                     key={ev.id}
+                    type="button"
                     onClick={() => toggle(ev.id)}
-                    className={`w-full flex items-center gap-3 p-3 rounded-xl transition-colors text-start ${
+                    aria-pressed={selected}
+                    className={`w-full min-h-[44px] flex items-center gap-3 p-3 rounded-xl transition-colors text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                       selected ? "bg-accent-soft ring-1 ring-accent" : "bg-surface hover:bg-surface-2"
                     }`}
                   >
