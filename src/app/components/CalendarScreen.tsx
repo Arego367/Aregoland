@@ -5009,8 +5009,8 @@ function reminderSummary(
   customMinutes: number | undefined,
   t: (key: string, opts?: Record<string, unknown>) => string,
 ): string {
-  if (reminder === "custom" && customMinutes) {
-    const { value, unit } = fromCustomReminderMinutes(customMinutes);
+  if (reminder === "custom") {
+    const { value, unit } = fromCustomReminderMinutes(customMinutes || 15);
     return t('calendar.customReminderValue', { value, unit: t(reminderUnitKey(unit)) });
   }
   const found = REMINDERS.find((r) => r.value === reminder);
@@ -5021,8 +5021,8 @@ function singleReminderLabel(
   r: EventReminder,
   t: (key: string, opts?: Record<string, unknown>) => string,
 ): string {
-  if (r.preset === 'custom' && r.customMinutes) {
-    const { value, unit } = fromCustomReminderMinutes(r.customMinutes);
+  if (r.preset === 'custom') {
+    const { value, unit } = fromCustomReminderMinutes(r.customMinutes || 15);
     return t('calendar.customReminderValue', { value, unit: t(reminderUnitKey(unit)) });
   }
   const found = REMINDERS.find((rem) => rem.value === r.preset);
@@ -5050,8 +5050,8 @@ function tbReminderSummary(
   if (reminders.length === 0) return t('calendar.remNone');
   if (reminders.length === 1) {
     const r = reminders[0];
-    if (r.preset === 'custom' && r.customMinutes) {
-      const { value, unit } = fromCustomReminderMinutes(r.customMinutes);
+    if (r.preset === 'custom') {
+      const { value, unit } = fromCustomReminderMinutes(r.customMinutes || 15);
       return t('calendar.customReminderValue', { value, unit: t(reminderUnitKey(unit)) });
     }
     return t(TB_REMINDER_LABELS[r.preset] ?? 'calendar.remNone');
@@ -5296,7 +5296,7 @@ export function EventFormModal({
   // stays as it is: rebuilding it from the fields would silently change the series.
   const rruleLocked = !!initial?.rrule && !isRRuleEditableInForm(initial.rrule);
   const initialFreq = (() => {
-    if (!initialParsed) return (defaults.recurrence ?? "none") as RecurrenceFreq | "none" | "custom";
+    if (!initialParsed) return defaults.recurrence ?? "none";
     if (initialParsed.interval > 1) return "custom" as const;
     return initialParsed.freq as RecurrenceFreq;
   })();
@@ -5480,7 +5480,7 @@ export function EventFormModal({
       customDurationMinutes: duration === 'custom' ? customDurationMinutes : undefined,
       reminder,
       customReminderMinutes: reminder === 'custom' ? toCustomReminderMinutes(customReminderValue, customReminderUnit) : undefined,
-      recurrence: recurrence === 'custom' ? 'none' : recurrence,
+      recurrence,
       customRecurrenceInterval: recurrence === 'custom' ? customRecInterval : undefined,
       customRecurrenceUnit: recurrence === 'custom' ? customRecUnit : undefined,
       color,
@@ -5494,14 +5494,9 @@ export function EventFormModal({
   const handleSaveLabel = () => {
     if (!labelText.trim()) return;
     const existing = labels.find((l) => l.name.toLowerCase() === labelText.trim().toLowerCase());
-    if (existing) {
-      // Update color of existing label
-      const stamped = stampUpdatedAt({ ...existing, color });
-      const updated = labels.map((l) => l.id === existing.id ? stamped : l);
-      setLabels(updated);
-      saveLabels(updated);
-      broadcastLabelUpsert(stamped, 'update');
-    } else {
+    // An existing label keeps its colour: one red „Sport" event must not re-colour
+    // the saved label on every device.
+    if (!existing) {
       const newLabel = stampUpdatedAt<CalendarLabel>({ id: generateId(), name: labelText.trim(), color });
       const updated = [...labels, newLabel];
       setLabels(updated);
@@ -5839,7 +5834,8 @@ export function EventFormModal({
                   value={r.preset}
                   onChange={(preset) => {
                     const next = [...eventReminders];
-                    next[idx] = { ...r, preset };
+                    // The number field shows 15 for an untouched „Eigene" — store it, or the reminder fires at the start.
+                    next[idx] = preset === 'custom' && !r.customMinutes ? { ...r, preset, customMinutes: 15 } : { ...r, preset };
                     setEventReminders(next);
                   }}
                   ariaLabel={t('calendar.reminder')}
@@ -6058,27 +6054,35 @@ export function EventFormModal({
             <div>
               <p className="text-xs text-fg-muted font-bold mb-1.5">{t('calendar.savedLabels')}</p>
               <div className="flex flex-wrap gap-1.5">
+                {/* Kein Knopf im Knopf: Auswählen und Löschen sind Geschwister
+                    in einem gemeinsamen Schildchen. */}
                 {labels.map((l) => (
-                  <button
+                  <span
                     key={l.id}
-                    onClick={() => handleSelectLabel(l)}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
+                    className={`inline-flex items-center rounded-full text-xs font-medium transition-colors ${
                       labelText === l.name ? "bg-surface-2 text-fg" : "bg-surface text-fg-muted hover:bg-surface-2"
                     }`}
                   >
-                    <span
-                      className={`w-2.5 h-2.5 rounded-full shrink-0 ${l.color.startsWith("#") ? "" : getColor(l.color).bg}`}
-                      style={l.color.startsWith("#") ? { backgroundColor: l.color } : undefined}
-                    />
-                    {l.name}
                     <button
-                      onClick={(e) => { e.stopPropagation(); handleDeleteLabel(l.id); }}
+                      type="button"
+                      onClick={() => handleSelectLabel(l)}
+                      className="inline-flex items-center gap-1.5 ps-2.5 pe-1 py-1"
+                    >
+                      <span
+                        className={`w-2.5 h-2.5 rounded-full shrink-0 ${l.color.startsWith("#") ? "" : getColor(l.color).bg}`}
+                        style={l.color.startsWith("#") ? { backgroundColor: l.color } : undefined}
+                      />
+                      {l.name}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteLabel(l.id)}
                       aria-label={t('common.delete')}
-                      className="ms-0.5 text-fg-muted hover:text-danger"
+                      className="pe-2.5 ps-0.5 py-1 text-fg-muted hover:text-danger"
                     >
                       <X size={10} aria-hidden="true" />
                     </button>
-                  </button>
+                  </span>
                 ))}
               </div>
             </div>
@@ -6963,6 +6967,11 @@ interface SubstituteDraft {
  * Bearbeiten-Form und Anlegen-Form teilen sich diese Box, damit beide Wege
  * gleich aussehen und gleich viel können.
  */
+/** A vacation range that ends before it starts matches no day — the block would not pause and nothing would say why. */
+function exceptionsValid(exceptions: TimeBlockException[]): boolean {
+  return exceptions.every((ex) => ex.endDate >= ex.startDate);
+}
+
 function VacationSection({
   exceptions,
   onChange,
@@ -7045,6 +7054,7 @@ function VacationSection({
                 label={t('calendar.exceptionTo')}
                 value={ex.endDate}
                 onChange={(next) => patch(ex.id, { endDate: next })}
+                error={ex.endDate < ex.startDate ? t('calendar.exceptionEndBeforeStart') : undefined}
               />
             </div>
 
@@ -7256,11 +7266,12 @@ function SortableBlockItem({
   // Blöcke laufen nicht über Mitternacht: Ende <= Beginn wäre nirgends aktiv
   // (Raster, Nicht-stören, Export) — darum gar nicht erst speicherbar.
   const editWindowValid = isBlockWindowValid(editStart, editEnd);
+  const editExceptionsValid = exceptionsValid(editExceptions);
 
   const saveEdit = () => {
     // Wochentage dürfen leer sein: ein Block, der nur als Ersatz einer
     // Unterbrechung dient (5.10.3), taucht von sich aus in keiner Woche auf.
-    if (!editName.trim() || !editWindowValid) return;
+    if (!editName.trim() || !editWindowValid || !editExceptionsValid) return;
     onUpdate({
       ...block,
       name: editName.trim(),
@@ -7271,7 +7282,8 @@ function SortableBlockItem({
       blockType: editBlockType,
       bufferBefore: editBufferBefore ? { minutes: parseInt(editBufferBefore), name: editBufferBeforeName.trim() || undefined } : undefined,
       bufferAfter: editBufferAfter ? { minutes: parseInt(editBufferAfter), name: editBufferAfterName.trim() || undefined } : undefined,
-      doNotDisturb: showDnd ? { ...editDnd, enabled: true } : undefined,
+      // Off keeps the contact list: folding the section away no longer drops it.
+      doNotDisturb: editDnd.enabled || (editDnd.allowedContacts?.length ?? 0) > 0 ? editDnd : undefined,
       reminders: editReminders.length > 0 ? editReminders : undefined,
       exceptions: editExceptions.length > 0 ? editExceptions : undefined,
       color: editColor,
@@ -7499,7 +7511,7 @@ function SortableBlockItem({
             variant="inline"
             title={t('calendar.vacationPill')}
             summary={editExceptions.length > 0 ? String(editExceptions.length) : undefined}
-            isOpen={showVacation}
+            isOpen={showVacation || !editExceptionsValid}
             onToggle={() => setShowVacation(!showVacation)}
             leading={<Palmtree size={14} aria-hidden="true" />}
           >
@@ -7521,12 +7533,16 @@ function SortableBlockItem({
           <CollapsibleSection
             variant="inline"
             title={t('calendar.dndLabel')}
-            summary={showDnd ? t('calendar.dndActive') : t('calendar.dndOff')}
+            summary={editDnd.enabled ? t('calendar.dndActive') : t('calendar.dndOff')}
             isOpen={showDnd}
-            onToggle={() => { setShowDnd(!showDnd); if (!showDnd) setEditDnd(prev => ({ ...prev, enabled: true })); }}
-            leading={showDnd ? <BellOff size={14} aria-hidden="true" /> : <Bell size={14} aria-hidden="true" />}
+            onToggle={() => setShowDnd(!showDnd)}
+            leading={editDnd.enabled ? <BellOff size={14} aria-hidden="true" /> : <Bell size={14} aria-hidden="true" />}
           >
-              <DndSettingsForm dnd={editDnd} onChange={setEditDnd} />
+              <div className="flex items-center justify-between">
+                <label className="text-sm text-fg-muted">{t('calendar.dndLabel')}</label>
+                <Toggle checked={editDnd.enabled} onChange={(enabled) => setEditDnd(prev => ({ ...prev, enabled }))} aria-label={t('calendar.dndLabel')} />
+              </div>
+              {editDnd.enabled && <DndSettingsForm dnd={editDnd} onChange={setEditDnd} />}
           </CollapsibleSection>
 
           {/* Erinnerungen — Aufklapper (0.1.36) */}
@@ -7545,7 +7561,7 @@ function SortableBlockItem({
                       value={r.preset}
                       onChange={(preset) => {
                         const next = [...editReminders];
-                        next[idx] = { ...r, preset };
+                        next[idx] = preset === 'custom' && !r.customMinutes ? { ...r, preset, customMinutes: 15 } : { ...r, preset };
                         setEditReminders(next);
                       }}
                       ariaLabel={t('calendar.reminder')}
@@ -7594,7 +7610,7 @@ function SortableBlockItem({
           <Button
             size="sm"
             onClick={saveEdit}
-            disabled={!editName.trim() || !editWindowValid}
+            disabled={!editName.trim() || !editWindowValid || !editExceptionsValid}
             block
             className="font-bold"
           >
@@ -7870,9 +7886,10 @@ export function TimeBlockEditor({
 
   // Wie beim Bearbeiten: Ende muss nach dem Beginn liegen (kein Lauf über Mitternacht).
   const addWindowValid = isBlockWindowValid(addStart, addEnd);
+  const addExceptionsValid = exceptionsValid(addExceptions);
 
   const addBlock = () => {
-    if (!addName.trim() || addDays.length === 0 || !addWindowValid) return;
+    if (!addName.trim() || addDays.length === 0 || !addWindowValid || !addExceptionsValid) return;
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const newBlock: TimeBlock = {
       id,
@@ -7885,7 +7902,7 @@ export function TimeBlockEditor({
       priority: editing.length,
       bufferBefore: addBufferBefore ? { minutes: parseInt(addBufferBefore), name: addBufferBeforeName.trim() || undefined } : undefined,
       bufferAfter: addBufferAfter ? { minutes: parseInt(addBufferAfter), name: addBufferAfterName.trim() || undefined } : undefined,
-      doNotDisturb: addShowDnd ? { ...addDnd, enabled: true } : undefined,
+      doNotDisturb: addDnd.enabled ? addDnd : undefined,
       reminders: addReminders.length > 0 ? addReminders : undefined,
       exceptions: addExceptions.length > 0 ? addExceptions : undefined,
       color: addColor,
@@ -8094,7 +8111,7 @@ export function TimeBlockEditor({
             variant="inline"
             title={t('calendar.vacationPill')}
             summary={addExceptions.length > 0 ? String(addExceptions.length) : undefined}
-            isOpen={addShowVacation}
+            isOpen={addShowVacation || !addExceptionsValid}
             onToggle={() => setAddShowVacation(!addShowVacation)}
             leading={<Palmtree size={14} aria-hidden="true" />}
           >
@@ -8115,12 +8132,16 @@ export function TimeBlockEditor({
           <CollapsibleSection
             variant="inline"
             title={t('calendar.dndLabel')}
-            summary={addShowDnd ? t('calendar.dndActive') : t('calendar.dndOff')}
+            summary={addDnd.enabled ? t('calendar.dndActive') : t('calendar.dndOff')}
             isOpen={addShowDnd}
-            onToggle={() => { setAddShowDnd(!addShowDnd); if (!addShowDnd) setAddDnd(prev => ({ ...prev, enabled: true })); }}
-            leading={addShowDnd ? <BellOff size={14} aria-hidden="true" /> : <Bell size={14} aria-hidden="true" />}
+            onToggle={() => setAddShowDnd(!addShowDnd)}
+            leading={addDnd.enabled ? <BellOff size={14} aria-hidden="true" /> : <Bell size={14} aria-hidden="true" />}
           >
-              <DndSettingsForm dnd={addDnd} onChange={setAddDnd} />
+              <div className="flex items-center justify-between">
+                <label className="text-sm text-fg-muted">{t('calendar.dndLabel')}</label>
+                <Toggle checked={addDnd.enabled} onChange={(enabled) => setAddDnd(prev => ({ ...prev, enabled }))} aria-label={t('calendar.dndLabel')} />
+              </div>
+              {addDnd.enabled && <DndSettingsForm dnd={addDnd} onChange={setAddDnd} />}
           </CollapsibleSection>
 
           {/* Erinnerungen — Aufklapper (0.1.36) */}
@@ -8139,7 +8160,7 @@ export function TimeBlockEditor({
                       value={r.preset}
                       onChange={(preset) => {
                         const next = [...addReminders];
-                        next[idx] = { ...r, preset };
+                        next[idx] = preset === 'custom' && !r.customMinutes ? { ...r, preset, customMinutes: 15 } : { ...r, preset };
                         setAddReminders(next);
                       }}
                       ariaLabel={t('calendar.reminder')}
@@ -8185,7 +8206,7 @@ export function TimeBlockEditor({
 
           <Button variant="secondary" block className="font-bold"
             onClick={() => { addBlock(); closeForm(); }}
-            disabled={!addName.trim() || addDays.length === 0 || !addWindowValid}>
+            disabled={!addName.trim() || addDays.length === 0 || !addWindowValid || !addExceptionsValid}>
             + {t('calendar.addTimeBlock')}
           </Button>
         </SettingsCard>
@@ -8276,6 +8297,11 @@ function BirthdayInlineForm({
     { value: 'custom', label: t('calendar.remCustom') },
   ];
 
+  // 29.02. in a year without it: say so under the field instead of a save that does nothing.
+  const dateParts = dateStr.split('-').map((p) => parseInt(p, 10));
+  const dateImpossible = dateParts.length === 3 && dateParts.every((n) => !isNaN(n))
+    && !isValidDayMonth(dateParts[2], dateParts[1], hasYear ? dateParts[0] : undefined);
+
   const handleSave = () => {
     if (!name.trim() || !dateStr) return;
     // Den HTML-Date-Wert ("YYYY-MM-DD") direkt zerlegen statt über `new Date`
@@ -8322,6 +8348,7 @@ function BirthdayInlineForm({
           ariaLabel={t('calendar.date')}
           value={dateStr}
           onChange={setDateStr}
+          error={dateImpossible ? t('calendar.bdDateImpossible') : undefined}
         />
       </div>
 
@@ -8368,7 +8395,8 @@ function BirthdayInlineForm({
             <div key={idx} className="flex items-center gap-2">
               <SelectField<BirthdayReminderPreset>
                 value={r.preset}
-                onChange={(preset) => setReminders(prev => prev.map((old, i) => i === idx ? { ...old, preset } : old))}
+                onChange={(preset) => setReminders(prev => prev.map((old, i) => i !== idx ? old
+                  : preset === 'custom' && !old.customMinutes ? { ...old, preset, customMinutes: 60 } : { ...old, preset }))}
                 ariaLabel={t('calendar.reminder')}
                 className="flex-1"
                 options={REMINDER_PRESETS.map(p => ({
@@ -8401,7 +8429,7 @@ function BirthdayInlineForm({
         </div>
       </div>
 
-      <Button block onClick={handleSave} disabled={!name.trim() || !dateStr}>
+      <Button block onClick={handleSave} disabled={!name.trim() || !dateStr || dateImpossible}>
         <Check size={16} aria-hidden="true" />
         {submitLabel}
       </Button>
@@ -9140,7 +9168,7 @@ function ProposalsInboxModal({ inbox, onApprove, onDecline, onClose }: Proposals
                   <span className="text-[11px] text-fg-muted shrink-0">{entry.date} {entry.startTime}</span>
                 </div>
                 <div className="text-xs text-fg-muted">
-                  {t('calendar.proposal.fromChild', { name: entry.childName ?? entry.childDeviceId })}
+                  {t('calendar.proposal.fromChild', { name: entry.childName || getChildDisplayName(entry.childDeviceId) })}
                 </div>
                 {entry.note && (
                   <p className="text-xs text-fg-muted bg-background rounded-lg p-2 border border-line">{entry.note}</p>

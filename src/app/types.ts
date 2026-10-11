@@ -230,7 +230,8 @@ export interface CalendarEventDefaults {
   customDurationMinutes?: number;
   reminder: CalendarEvent['reminder'];
   customReminderMinutes?: number;
-  recurrence: RecurrenceFreq | 'none';
+  /** 'custom' = every customRecurrenceInterval customRecurrenceUnit. */
+  recurrence: RecurrenceFreq | 'none' | 'custom';
   customRecurrenceInterval?: number;
   customRecurrenceUnit?: 'days' | 'weeks' | 'months' | 'years';
   color: string;

@@ -1,0 +1,12 @@
+diff --git a/src/app/lib/reminder-scheduler.ts b/src/app/lib/reminder-scheduler.ts
+--- a/src/app/lib/reminder-scheduler.ts
++++ b/src/app/lib/reminder-scheduler.ts
+@@ -64,7 +64,7 @@
+     case "30min": return 30;
+     case "1h": return 60;
+     // An untouched „Eigene" row carries no number: the form showed 15, so that is what it means.
+-    case "custom": return customMinutes || 15;
++    case "custom": return customMinutes ?? 0;
+     default: return 0;
+   }
+ }

@@ -63,7 +63,8 @@ function presetOffsetMinutes(preset: EventReminderPreset, customMinutes?: number
     case "10min": return 10;
     case "30min": return 30;
     case "1h": return 60;
-    case "custom": return customMinutes ?? 0;
+    // An untouched „Eigene" row carries no number: the form showed 15, so that is what it means.
+    case "custom": return customMinutes || 15;
     default: return 0;
   }
 }
@@ -324,7 +325,7 @@ function birthdayFireAt(occ: Date, preset: BirthdayReminderPreset, customMinutes
   switch (preset) {
     case '1day': return fireAtBefore(occ, 1, 0);
     case '1week': return fireAtBefore(occ, 7, 0);
-    case 'custom': return fireAtBefore(occ, 0, customMinutes ?? 0);
+    case 'custom': return fireAtBefore(occ, 0, customMinutes || 60);
     default: return occ.getTime();
   }
 }
@@ -387,7 +388,7 @@ function blockPresetMinutes(preset: TimeBlockReminderPreset, customMinutes?: num
     case '10min': return 10;
     case '30min': return 30;
     case '1h': return 60;
-    case 'custom': return customMinutes ?? 0;
+    case 'custom': return customMinutes || 15;
     default: return 0;
   }
 }
