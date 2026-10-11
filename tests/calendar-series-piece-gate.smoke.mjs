@@ -42,6 +42,8 @@ globalThis.dispatchEvent = () => true;
 
 const { gateIncomingShare, shareIdOf, declinePendingShare, PENDING_SHARES_KEY } = await import("../src/app/lib/share-consent.ts");
 const CI = await import("../src/app/lib/calendar-invitations.ts");
+const G = await import("../src/app/lib/day-wire-guard.ts");
+const { decideCalendarInviteGate } = await import("../src/app/lib/calendar-invite-gate.ts");
 const { readFileSync } = await import("node:fs");
 
 let failed = 0;
@@ -91,13 +93,50 @@ CI.saveInvitations(CI.loadInvitations().map((i) => (i.eventId === "ser" ? { ...i
 for (let n = 0; n < CI.MAX_SERIES_PIECES; n++) add(`piece-${n}`, { rrule: undefined, splitFrom: "ser" });
 ok(CI.seriesInvitationOf("ser", ORG) === undefined, `after ${CI.MAX_SERIES_PIECES} pieces a further one asks [core]`);
 
-// ── Wiring: the handler goes through the gate with the flag ────────────────
+// ── The handler's decision, driven with a wire invite (3005u) ─────────────
+// `onCalendarInvite` parses the packet (`parseCalendarInvite`) and asks
+// `decideCalendarInviteGate` — the same call runs here with the parsed form.
+localStorage.removeItem("aregoland_cal_invitations");
+for (const k of [...store.keys()]) if (k.includes("invitation")) store.delete(k);
+const wire = (over) => G.parseCalendarInvite({
+  _t: "calendar_invite", eventId: "x-1", title: "Party", date: "2026-11-10", startTime: "20:00",
+  duration: "1h", organizerDeviceId: ORG, organizerName: "Ola", ...over,
+});
+const decide = (inv, peerId = ORG) => decideCalendarInviteGate({
+  invite: inv, peerId, existingInvite: CI.loadInvitations().find((i) => i.eventId === inv.eventId), inviteRecord: { eventId: inv.eventId },
+});
+localStorage.removeItem(PENDING_SHARES_KEY);
+add("real-ser");
+CI.updateRsvp("real-ser", "accepted");
+
+const forgedUnknown = wire({ eventId: "f-1", splitFrom: "no-such-series" });
+ok(forgedUnknown?.splitFrom === "no-such-series", "the forged splitFrom survives parsing (it is only an id)");
+ok(decide(forgedUnknown).gate === "held", "forged splitFrom naming no series: asks like any invitation [core]");
+
+add("foreign-ser", { organizerDeviceId: "org-other" });
+CI.updateRsvp("foreign-ser", "accepted");
+ok(decide(wire({ eventId: "f-2", splitFrom: "foreign-ser" })).gate === "held", "splitFrom naming another organizer's series: asks [core]");
+
+add("pending-ser");
+ok(decide(wire({ eventId: "f-3", splitFrom: "pending-ser" })).gate === "held", "splitFrom naming a series I never answered: asks [core]");
+
+const legit = decide(wire({ eventId: "f-4", splitFrom: "real-ser" }));
+ok(legit.gate === "apply" && legit.seriesInvite?.eventId === "real-ser", "a real piece of an accepted series goes in and names the series");
+
+localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: "M1", displayName: "Me", is_child: true }));
+ok(decide(wire({ eventId: "f-5", splitFrom: "real-ser" })).gate === "dropped", "a locked child: even a real series piece from a non-guardian is dropped [core]");
+localStorage.setItem("aregoland_identity", ident);
+
+ok(decide(wire({ eventId: "f-6", splitFrom: "real-ser" }), "org-stranger").seriesInvite === undefined,
+  "a sender who is not the series' organizer gets no series");
+
+// ── Wiring: the handler asks exactly this function ─────────────────────────
 const src = readFileSync(new URL("../src/app/hooks/use-p2p-handlers.ts", import.meta.url), "utf8");
-const at = src.indexOf("const seriesInvite = existingInvite ? undefined : seriesInvitationOf(");
-const seg = src.slice(at, at + 1200);
-ok(at > 0 && /const gate = gateIncomingShare\(\{[^;]*seriesPiece: !!seriesInvite \}\);/.test(seg), "the invite handler asks the gate, with the series flag [core]");
-ok(!/seriesInvite\s*\?\s*'apply'/.test(seg), "no bypass around the gate is left");
-ok(/\.\.\.\(invite\.splitFrom \? \{ splitFrom: invite\.splitFrom \} : \{\}\)/.test(src), "the stored invitation keeps splitFrom (the piece count)");
+const at = src.indexOf("manager.onCalendarInvite(");
+const seg = src.slice(at, src.indexOf("manager.onCalendarInviteCancel(", at));
+ok(at > 0 && /const \{ gate, seriesInvite \} = decideCalendarInviteGate\(\{ invite, peerId, existingInvite, inviteRecord \}\);/.test(seg), "onCalendarInvite decides through decideCalendarInviteGate [core]");
+ok(!/seriesInvite\s*\?\s*'apply'/.test(seg) && !/gateIncomingShare\(/.test(seg), "no second gate call or bypass in the handler");
+ok(/\.\.\.\(invite\.splitFrom \? \{ splitFrom: invite\.splitFrom \} : \{\}\)/.test(seg), "the stored invitation keeps splitFrom (the piece count)");
 
 console.log(failed ? `\n${failed} failed` : "\nALL PASS");
 process.exit(failed ? 1 : 0);

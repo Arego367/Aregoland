@@ -87,7 +87,6 @@ import {
   answerInvitation,
   loadInvitations,
   updateRsvp,
-  seriesInvitationOf,
   handleCalendarInviteCancel,
   removeCalendarPendingByAckIds,
   sendingOfCalendarItem,
@@ -185,6 +184,7 @@ import { applyReceivedTimetablePlan, isTimetablePlanRefused, timetablePlanWaitsF
 import { applyReceivedCostItem, costItemRefusal, isCostItemCovered, isCostSenderMember, loadExpenses, loadSettlements, loadCostPending, removeCostPending } from "@/app/lib/cost-split";
 import { applyReceivedBudgetItem, isBudgetItemCovered, isBudgetItemMalformed, isBudgetSenderMember, budgetCount, listBudgetConfigs, loadBudgetPending, removeBudgetPending } from "@/app/lib/group-budget";
 import { gateIncomingShare, registerShareHandler, isSenderMyGuardian, getPendingShare, shareIdOf } from "@/app/lib/share-consent";
+import { decideCalendarInviteGate } from "@/app/lib/calendar-invite-gate";
 // 1988: the calendar handler of the share gate lives in its own module, so a gate
 // run can drive the real one without loading this hook.
 import "@/app/lib/calendar-share";
@@ -2193,10 +2193,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // Organisator DIESER Serie, an der Leitung belegt. Das Stück geht ohne
       // zweite Abfrage rein und behält meine Antwort auf die Serie; vorher fragte
       // „Mit dir geteilt" ein zweites Mal, und der Tag fehlte bis dahin.
-      const seriesInvite = existingInvite ? undefined : seriesInvitationOf(invite.splitFrom, peerId);
       // 3005t: the series shortcut runs INSIDE the consent gate — behind the
-      // decline note and the child lock, which it skipped before.
-      const gate = gateIncomingShare({ kind: 'calendar', objectId: invite.eventId, fromDeviceId: invite.organizerDeviceId, peerId, title: invite.blocked ? '' : invite.title, payload: { invite: inviteRecord }, seriesPiece: !!seriesInvite });
+      // decline note and the child lock, which it skipped before. 3005u: one
+      // function, so the smoke drives exactly this decision.
+      const { gate, seriesInvite } = decideCalendarInviteGate({ invite, peerId, existingInvite, inviteRecord });
       if (gate === 'held') return FILED;
       if (gate === 'dropped') return neverFiled(
         'Diese Einladung ist hier schon einmal abgelehnt worden oder das Konto nimmt Geteiltes nur vom Verwalter an (`gateIncomingShare`). Dieselbe Einladung fiele beim zweiten Mal genauso.',
