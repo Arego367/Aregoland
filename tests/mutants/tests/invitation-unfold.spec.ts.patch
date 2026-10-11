@@ -1,0 +1,11 @@
+--- a/src/app/components/CalendarScreen.tsx
++++ b/src/app/components/CalendarScreen.tsx
+@@ -1924,7 +1924,7 @@
+     // Merge received invitations (not declined). Sie tragen Serie und Spanne
+     // (2944c #9) und werden darum wie die Haus-Termine aufgefächert (3190).
+     for (const invEv of invitationsToEvents(invitations, (id) => keepDeclined.has(id))) {
+-      const segs = expandEventSegments(invEv, expansionRange.start, expansionRange.end);
++      const segs = expandEventSegments(invEv, expansionRange.start, expansionRange.end).slice(0, 1);
+       if (segs.length === 0 && !invEv.rrule) {
+         const list = m.get(invEv.date) ?? [];
+         list.push(invEv);
