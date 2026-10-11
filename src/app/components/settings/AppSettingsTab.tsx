@@ -1,8 +1,8 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "@/i18n/react";
 import { RefreshCw, Download, Info, Globe, PanelBottom, WifiOff } from "lucide-react";
 import { LANGUAGES } from "@/app/lib/languages";
-import { setLanguage, localeSize, rememberPendingLanguage, LANGUAGE_KEY } from "@/i18n/i18n";
+import i18n, { setLanguage, localeSize, rememberPendingLanguage, LANGUAGE_KEY } from "@/i18n/i18n";
 import { reloadWithTransition } from "@/app/lib/boot-splash";
 import { readLocal } from "@/app/lib/local-store";
 import { formatBytes } from "@/app/lib/storage-limit";
@@ -305,16 +305,27 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
   const [langBusy, setLangBusy] = useState(false);
   const [langFailed, setLangFailed] = useState<string | null>(null);
 
+  // Die Liste bleibt beim Laden wählbar: wer sich auf langsamer Leitung
+  // umentscheidet, tippt gleich die nächste Sprache — die spätere Wahl gilt
+  // (`setLanguage`, Card 0.31). Nur die jüngste Wahl stellt Ladebalken,
+  // Fehler und Auswahl; eine überholte meldet nichts mehr (3205d).
+  const langWahl = useRef(0);
   const applyLanguage = (code: string) => {
     const lang = LANGUAGES.find(l => l.code === code);
     if (!lang) return;
-    const vorher = selectedLang;
+    const wahl = ++langWahl.current;
     setSelectedLang(lang.code);
     setLangBusy(true);
     setLangFailed(null);
     void setLanguage(lang.code)
-      .catch(() => { setSelectedLang(vorher); setLangFailed(lang.code); })
-      .finally(() => setLangBusy(false));
+      .catch(() => {
+        if (wahl !== langWahl.current) return;
+        // `setLanguage` ist schon auf die Sprache davor zurück — die zeigt die
+        // Liste wieder (nicht ein Wert von vor einer überholten Wahl).
+        setSelectedLang(i18n.language);
+        setLangFailed(lang.code);
+      })
+      .finally(() => { if (wahl === langWahl.current) setLangBusy(false); });
   };
 
   const languageOptions = LANGUAGES.map(l => {
@@ -369,7 +380,7 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
                   value={selectedLang}
                   onChange={applyLanguage}
                   options={languageOptions}
-                  disabled={languageLocked || langBusy}
+                  disabled={languageLocked}
                 />
               </div>
               {langBusy && <ProgressBar form="indeterminate" label={t('settings.languageLoading')} />}

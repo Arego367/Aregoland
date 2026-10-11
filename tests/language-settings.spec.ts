@@ -92,3 +92,27 @@ test('Mit Netz wechselt die Seite die Sprache — samt Rückstand aus der Quelle
   // Bündel (Card 0.30, beim Bauen eingesetzt) — nicht als roher Schlüssel.
   await expect(page.locator(HOST).getByRole('radio', { checked: true })).toContainText('Auf diesem Gerät');
 });
+
+test('Zwei schnelle Wahlen: die spätere gilt — die Liste bleibt beim Laden wählbar', async ({ page }) => {
+  // Card 0.31 „Two quick choices" (3205d): Französisch lädt noch, man tippt
+  // Deutsch zurück. Vorher war die ganze Liste während des Ladens gesperrt —
+  // die zweite Wahl ging gar nicht, und das späte Bündel stellte auf Französisch.
+  await mount(page, 'de');
+  let freigeben: () => void = () => {};
+  const gehalten = new Promise<void>((resolve) => { freigeben = resolve; });
+  await page.route('**/locales/fr.json*', async (route) => { await gehalten; await route.continue(); });
+  await openLanguageCard(page);
+
+  const gruppe = page.locator(HOST).getByRole('radiogroup', { name: 'Sprache' });
+  await gruppe.getByRole('radio').filter({ hasText: 'Français' }).click();
+  await expect(page.locator(HOST).getByRole('progressbar')).toBeVisible();
+  // Kein `force`: die Wahl muss wirklich bedienbar sein.
+  await gruppe.getByRole('radio').filter({ hasText: 'Deutsch' }).click({ timeout: 2000 });
+  freigeben();
+  await page.waitForTimeout(1500);
+
+  await expect(page.locator(HOST).getByRole('radio', { checked: true })).toContainText('Deutsch');
+  expect(await page.evaluate(() => document.documentElement.lang)).toBe('de');
+  expect(await gewaehlteSprache(page)).toBe('de');
+  await expect(page.locator(HOST).getByRole('progressbar')).toHaveCount(0);
+});
