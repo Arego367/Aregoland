@@ -1088,6 +1088,11 @@ export interface CalendarInviteMessage extends AckablePacket {
   endDate?: string;
   spanMode?: 'daily' | 'continuous';
   customDurationMinutes?: number;
+  /**
+   * 3195f: die Serie, von der dieser Termin abgetrennt wurde (`CalendarEvent.splitFrom`).
+   * Ein Empfänger von vor 3195f kennt das Feld nicht und fragt wie bisher.
+   */
+  splitFrom?: string;
 }
 
 export interface CalendarRsvpMessage extends AckablePacket {

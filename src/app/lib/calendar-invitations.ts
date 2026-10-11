@@ -180,6 +180,21 @@ export function updateRsvp(eventId: string, status: InviteStatus) {
 }
 
 /**
+ * 3195f: die Serien-Einladung, von der ein ankommender Termin abgetrennt wurde
+ * (`splitFrom`) — nur wenn sie hier liegt und ihr GESPEICHERTER Organisator der
+ * belegte Absender an der Leitung ist (`peerId`). Dann hat dieser Mensch der
+ * Serie schon zugestimmt (oder abgesagt): das Stück braucht keine zweite
+ * „Mit dir geteilt"-Abfrage und übernimmt die Antwort. Wer bloß eine fremde
+ * Serien-Kennung in `splitFrom` schreibt, trifft hier nichts.
+ */
+export function seriesInvitationOf(splitFrom: string | undefined, peerId: string | null): ReceivedInvitation | undefined {
+  if (!splitFrom || !peerId) return undefined;
+  return loadInvitations().find(
+    (i) => i.eventId === splitFrom && isSenderAccountProven(i.organizerDeviceId, peerId),
+  );
+}
+
+/**
  * 1988: answer a received invitation — store the answer AND hand it to the
  * outbox for the organizer, in one move. `updateRsvp` alone only reaches my own
  * devices; an answer written without this left the organizer on „Ausstehend"
@@ -953,6 +968,8 @@ export function buildCalendarInviteMessage(
     ...(ev.endDate && ev.endDate > ev.date ? { endDate: ev.endDate } : {}),
     ...(ev.endDate && ev.endDate > ev.date && ev.spanMode ? { spanMode: ev.spanMode } : {}),
     ...(ev.duration === "custom" && ev.customDurationMinutes ? { customDurationMinutes: ev.customDurationMinutes } : {}),
+    // 3195f: abgetrennt von einer Serie, der der Empfänger schon zugestimmt hat.
+    ...(ev.splitFrom ? { splitFrom: ev.splitFrom } : {}),
   };
   if (blocked) return { ...base, title: "", blocked: true };
   return { ...base, title: ev.title, note: ev.note, address: ev.address };

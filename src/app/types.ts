@@ -185,6 +185,13 @@ export interface CalendarEvent {
    * ERSTER Tag nahm dort das ganze Vorkommen mit.
    */
   skipDays?: string[];
+  /**
+   * 3195f: die Serie, von der dieser Termin abgetrennt wurde („nur dieser" /
+   * „dieser und folgende" bekommen eine eigene ID). Reist in der Einladung mit:
+   * der Eingeladene hat der Serie schon zugestimmt — das abgetrennte Stück geht
+   * ohne zweite „Mit dir geteilt"-Abfrage rein und behält seine Antwort.
+   */
+  splitFrom?: string;
   invitees?: EventInvitee[];  // Invited contacts with RSVP status
   organizerDeviceId?: string;  // Who created/owns this event
   /**

@@ -201,6 +201,7 @@ export function parseCalendarInvite(raw: unknown): CalendarInviteMessage | null 
   if (!isYmd(o.date) || !isHm(o.startTime) || !isWireDuration(o.duration)) return null;
   if (o.blocked !== undefined && typeof o.blocked !== "boolean") return null;
   if (o.title !== undefined && o.title !== null && typeof o.title !== "string") return null;
+  if (o.splitFrom !== undefined && o.splitFrom !== null && !isWireId(o.splitFrom)) return null;
   const rec = parseRecurrenceFields(o, o.date);
   if (!rec) return null;
   const blocked = o.blocked === true;
@@ -219,6 +220,7 @@ export function parseCalendarInvite(raw: unknown): CalendarInviteMessage | null 
     }),
     ...(blocked ? { blocked: true } : {}),
     ...rec,
+    ...(isWireId(o.splitFrom) ? { splitFrom: o.splitFrom } : {}),
   };
 }
 

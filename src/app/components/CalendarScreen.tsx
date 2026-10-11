@@ -2638,6 +2638,8 @@ export default function CalendarScreen({
             // Die ausgefallenen Tage DIESES Vorkommens wandern mit (3196).
             skipDays: occurrenceSkipDays(master, instanceDate, ev.date),
             organizerDeviceId,
+            // 3195f: der Eingeladene kennt die Serie — keine zweite Abfrage.
+            splitFrom: master.id,
           });
           next.push(standalone);
           changed.push({ event: next[idx], before: master }, { event: standalone });
@@ -2658,7 +2660,7 @@ export default function CalendarScreen({
         const { head, tail } = splitSeriesAt(master, instanceDate, { ...ev, organizerDeviceId }, generateId());
         if (head) {
           next[idx] = stampUpdatedAt(head);
-          const newMaster = stampUpdatedAt(tail);
+          const newMaster = stampUpdatedAt({ ...tail, splitFrom: master.id });
           next.push(newMaster);
           changed.push({ event: next[idx], before: master }, { event: newMaster });
         } else {
@@ -8785,6 +8787,14 @@ function ConflictModal({
     setProposeFor(null);
   };
 
+  // 3195e: die Priorität in Worten — vorher stand der rohe Wert („flexible") da.
+  const priorityLabel = (ev: CalendarEvent) => {
+    const p = eventPriority(ev);
+    return p === 'fixed' ? t('calendar.priorityFixed')
+      : p === 'proposal' ? t('calendar.priorityProposal')
+      : t('calendar.priorityFlexible');
+  };
+
   const kindLabel = (k: ConflictKind) =>
     k === 'fixed_vs_fixed' ? t('calendar.conflictKindFixedFixed')
       : k === 'flexible_vs_flexible' ? t('calendar.conflictKindFlexFlex')
@@ -8889,11 +8899,11 @@ function ConflictModal({
                 <div className="text-sm text-fg">
                   <div className="flex justify-between gap-2">
                     <span className="font-semibold truncate">{c.a.title}</span>
-                    <span className="tabular-nums text-fg-muted text-xs shrink-0">{c.a.startTime} ({eventPriority(c.a)})</span>
+                    <span className="tabular-nums text-fg-muted text-xs shrink-0">{c.a.startTime} ({priorityLabel(c.a)})</span>
                   </div>
                   <div className="flex justify-between gap-2">
                     <span className="font-semibold truncate">{c.b.title}</span>
-                    <span className="tabular-nums text-fg-muted text-xs shrink-0">{c.b.startTime} ({eventPriority(c.b)})</span>
+                    <span className="tabular-nums text-fg-muted text-xs shrink-0">{c.b.startTime} ({priorityLabel(c.b)})</span>
                   </div>
                 </div>
                 <p className="text-[11px] text-fg-muted italic mt-2">{advice}</p>

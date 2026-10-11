@@ -3509,6 +3509,7 @@
     "priorityLabel": "Priorität",
     "priorityFixed": "Fest",
     "priorityFlexible": "Flexibel",
+    "priorityProposal": "Vorschlag",
     "priorityHint": "Die Reihenfolge bestimmt, welche Termine Vorrang haben.",
     "priorityAutoFixed": "Automatisch fest (Block)",
     "newEvent": "Neuer Termin",

@@ -87,6 +87,7 @@ import {
   answerInvitation,
   loadInvitations,
   updateRsvp,
+  seriesInvitationOf,
   handleCalendarInviteCancel,
   removeCalendarPendingByAckIds,
   sendingOfCalendarItem,
@@ -2186,7 +2187,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // die Entscheidung dieses Menschen (schon einmal abgelehnt) oder der
       // Kind-Schirm. Beide quittieren, keines von beiden käme durch ein
       // Nachsenden anders heraus.
-      const gate = gateIncomingShare({ kind: 'calendar', objectId: invite.eventId, fromDeviceId: invite.organizerDeviceId, peerId, title: invite.blocked ? '' : invite.title, payload: { invite: inviteRecord } });
+      // 3195f: von einer Serie abgetrennt („nur dieser", „dieser und folgende",
+      // ein übernommener Gegenvorschlag), der ich schon zugestimmt habe — vom
+      // Organisator DIESER Serie, an der Leitung belegt. Das Stück geht ohne
+      // zweite Abfrage rein und behält meine Antwort auf die Serie; vorher fragte
+      // „Mit dir geteilt" ein zweites Mal, und der Tag fehlte bis dahin.
+      const seriesInvite = existingInvite ? undefined : seriesInvitationOf(invite.splitFrom, peerId);
+      const gate = seriesInvite
+        ? 'apply'
+        : gateIncomingShare({ kind: 'calendar', objectId: invite.eventId, fromDeviceId: invite.organizerDeviceId, peerId, title: invite.blocked ? '' : invite.title, payload: { invite: inviteRecord } });
       if (gate === 'held') return FILED;
       if (gate === 'dropped') return neverFiled(
         'Diese Einladung ist hier schon einmal abgelehnt worden oder das Konto nimmt Geteiltes nur vom Verwalter an (`gateIncomingShare`). Dieselbe Einladung fiele beim zweiten Mal genauso.',
@@ -2214,6 +2223,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // keeps a re-sent invitation from sending a second answer.
       if (rec.myStatus === 'pending' && isSenderMyGuardian(invite.organizerDeviceId, peerId)) {
         answerInvitation(invite.eventId, 'accepted');
+      } else if (rec.myStatus === 'pending' && seriesInvite && seriesInvite.myStatus !== 'pending') {
+        // 3195f: die Antwort auf die Serie gilt auch für das abgetrennte Stück —
+        // nur hier und auf meinen Geräten: der Organisator hat sie beim Abtrennen
+        // schon mitgenommen, ein zweites Senden wäre ein Paket ohne Neuigkeit.
+        updateRsvp(invite.eventId, seriesInvite.myStatus);
       }
       // 1844: `addInvitation` legt ab — ausser gegen eine Lösch-Notiz
       // (Tombstone): dann hat dieser Mensch die Einladung weggeworfen, und ein

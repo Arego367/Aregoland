@@ -17,7 +17,8 @@
 //       unbekannt bleibt er liegen; angesagt geht er hinaus.
 //   G   Gegenvorschlag (Audit P6-3): das Vorkommen einer Serie reist mit und
 //       wird geprueft; uebernehmbar nur der eigene Termin vom Eingeladenen, eine
-//       Serie nur mit einem Vorkommen, das es noch gibt.
+//       Serie nur mit einem Vorkommen, das es noch gibt. Ein abgetrenntes
+//       Stueck nennt seine Serie (3195f), gefunden nur vom Organisator der Serie.
 //
 // Laeuft als:  TZ=Europe/Berlin npx tsx tests/day-wire-guard.smoke.mjs
 
@@ -190,6 +191,23 @@ ok(TI.isListPeer({ invitedBy: "owner", invitedMembers: [{ deviceId: "m" }] }, "m
   ok(unknown.sent === 0 && unknown.left === 1, "W unknown peer: nothing sent, entry kept for the next run");
   const fresh = await withdrawFlush(true);
   ok(fresh.sent === 1 && fresh.left === 1, "W capable peer: sent, entry waits for its receipt");
+}
+
+// ── G: abgetrenntes Stueck einer Serie (3195f) ─────────────────────────────
+{
+  ok(G.parseCalendarInvite({ ...invite, splitFrom: "ser-1" })?.splitFrom === "ser-1", "G invite carries the series it was split from");
+  ok(G.parseCalendarInvite({ ...invite, splitFrom: 42 }) === null, "G invite with a splitFrom that is no id rejected");
+  ok(!("splitFrom" in G.parseCalendarInvite(invite)), "G invite without splitFrom unchanged");
+  const piece = { id: "piece", title: "Training", date: "2026-11-18", startTime: "18:00", duration: "1h", reminder: "none", color: "blue",
+    organizerDeviceId: "org-split", splitFrom: "ser-split", invitees: [{ deviceId: "me", name: "Ich" }] };
+  ok(CI.buildCalendarInviteMessage(piece, "me", "Ola", "org-split").splitFrom === "ser-split", "G the invite of a split piece names its series");
+  CI.addInvitation({ eventId: "ser-split", title: "Training", date: "2026-11-03", startTime: "18:00", duration: "1h",
+    organizerDeviceId: "org-split", organizerName: "Ola", rrule: "FREQ=WEEKLY;BYDAY=TU" });
+  CI.updateRsvp("ser-split", "accepted");
+  ok(CI.seriesInvitationOf("ser-split", "org-split")?.myStatus === "accepted", "G the series invitation is found from its organizer, with my answer");
+  ok(CI.seriesInvitationOf("ser-split", "someone-else") === undefined, "G another sender naming the series finds nothing");
+  ok(CI.seriesInvitationOf("nope", "org-split") === undefined, "G an unknown series finds nothing");
+  ok(CI.seriesInvitationOf(undefined, "org-split") === undefined, "G no splitFrom, no series");
 }
 
 // ── G: Gegenvorschlag uebernehmen (Audit P6-3) ─────────────────────────────
