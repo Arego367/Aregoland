@@ -235,6 +235,11 @@ console.log("\n── Schlüsselwechsel ──");
     "E1b und ohne den passenden Schlüssel trägt sie nicht");
   ok(Array.isArray(FOUNDER_TRANSFER_APPROVAL_KEYS) && FOUNDER_TRANSFER_APPROVAL_KEYS.length >= 1,
     `E2 die ausgelieferte Liste ist nicht leer (${FOUNDER_TRANSFER_APPROVAL_KEYS.length})`);
+  // 2983f/3179: the key of 09.09.2026 was readable by root agents until 29.09.2026 and
+  // was dropped. A revert or a bad merge that brings it back must not pass green.
+  const BURNED = { x: "hQrF-RYj1GneozMJRjebV8nO1Pemmp6KGhOjGRAIZts", y: "QL7Ob_Blx-XgdxC9RGHPo-d3ntdcgTUxSmn19HpY4Do" };
+  ok(!FOUNDER_TRANSFER_APPROVAL_KEYS.some((k) => k.x === BURNED.x || k.y === BURNED.y),
+    "E3 der verbrannte Schlüssel vom 09.09.2026 steht nicht mehr in der Liste");
 }
 
 // ── Die Prüffunktion für sich ───────────────────────────────────────────────
