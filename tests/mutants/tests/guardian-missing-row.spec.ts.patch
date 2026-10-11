@@ -1,0 +1,11 @@
+--- a/src/app/components/settings/FamilyTab.tsx
++++ b/src/app/components/settings/FamilyTab.tsx
+@@ -909,7 +909,7 @@
+   // vergisst.
+   // Geräte-ID des Verwalters — nie selbst anzeigen, nur über resolveSenderDisplayName (2822j).
+   const parentLinked = getVerwalter()[0] ?? null;
+-  const heldGuardians = new Set(getVerwalter());
++  const heldGuardians = new Set(guardianNames.map(v => v.id));
+   // „Verknüpft" also stands when the list is empty but the FSK level came from a
+   // guardian (a second device before its sync). Not in the dropped-guardian
+   // state (0.1.91): there the FSK record still says „parent", yet this device
