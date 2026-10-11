@@ -276,7 +276,6 @@
     "tests/gate-classes-selftest.mjs": {"gate":"block","needs":"none","blob":"16192db2b38347261a8061758784b85ca3ccb581"},
     "tests/gate-coverage-guard-selftest.mjs": {"gate":"warn","needs":"none"},
     "tests/gate-coverage-guard.mjs": {"gate":"warn","needs":"none"},
-    "tests/gate-phase2-split-selftest.sh": {"gate":"warn","needs":"none"},
     "tests/gate-runs-selftest.sh": {"gate":"warn","needs":"none"},
     "tests/gate-selection-selftest.mjs": {"gate":"warn","needs":"none"},
     "tests/gate-space-sampler-selftest.sh": {"gate":"warn","needs":"none"},

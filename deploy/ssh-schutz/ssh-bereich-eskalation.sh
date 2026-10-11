@@ -49,7 +49,8 @@ GEDAECHTNIS_TAGE="${SSH_BEREICH_GEDAECHTNIS:-150}"
 # Bereiche, die NIE gesperrt werden duerfen — unsere eigenen Wege. Ein Fehler
 # hier sperrt uns selbst aus, und zwar dauerhaft und ohne Vorwarnung.
 EIGENE=(
-	"195.14.192.0/18"   # NetCologne-Einwahl — dahinter sitzt die KZ (wechselnde Adresse)
+	"2.29.2.145/32"     # CC (die KZ), feste Adresse seit 28.08.2026
+	"195.14.192.0/18"   # NetCologne-Einwahl — Aras' Anschluss (wechselnde Adresse)
 	"204.168.253.0/24"  # Bau-Server
 	"46.225.115.0/24"   # App-Server
 	"172.16.0.0/12"     # Docker-Bruecken

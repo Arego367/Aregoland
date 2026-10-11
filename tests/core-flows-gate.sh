@@ -1270,20 +1270,6 @@ node tests/gate-classes-selftest.mjs || phase0_rot $? $LINENO
 # in 2563, so it warns until CC promotes it (2457e).
 node tests/gate-selection-selftest.mjs || phase0_rot $? $LINENO
 
-# THE PHASE 2 SPLIT (2563aq): with GATE_PHASE2_WARN=nachher the specs that block
-# run in Phase 2, the warn specs after the delivery (scripts/gate-phase2-after.sh).
-# The self-test drives the class block and the Phase 2 section cut from this
-# file on a throwaway tree with a stand-in for `npx`. Mutant: the split keeps
-# the warn specs in the gate. New in 2563, so it warns until CC promotes it.
-bash tests/gate-phase2-split-selftest.sh || phase0_rot $? $LINENO
-
-# THE AFTER-DELIVERY JOB IS DROPPED WHEN SUPERSEDED (2563bk): a newer state is
-# queued, and the last job that ran is younger than the bound (6 h). The
-# self-test drives scripts/gate-after-delivery.sh on a throwaway git tree whose
-# origin/main moves. Mutant: the bound check dropped. New in 2563, so it warns
-# until CC promotes it.
-bash tests/gate-after-delivery-selftest.sh || phase0_rot $? $LINENO
-
 if [ "$GATE_NUR_PHASE0" = 1 ]; then
   # The bolt does not judge here: the static runs of phases 1, 1b and 1c join
   # its verdict below, after the lists they stand in are read (2457d). The EXIT
@@ -10285,30 +10271,6 @@ ABTASTER_PID=$!
 # Laufs und eine Frist, weil `timeout -k 60s 3600s` aus deploy.yml am Ende mit
 # SIGKILL schiesst und dann kein trap mehr laeuft.
 trap 'kill "$ABTASTER_PID" 2>/dev/null || true; gate_warnungen_ausgeben' EXIT
-
-# 2563aq — THE WARN SPECS DO NOT HOLD THE DELIVERY. A warn red never stops the
-# delivery (A28), yet the delivery waited for it: measured 26.09.2026, 66 % of
-# Phase 2's time (18 of 27 min, 874 of 1377 tests) was specs that only warn.
-# With GATE_PHASE2_WARN=nachher (deploy.yml) this pass runs only the specs that
-# block — what `gate_klasse` says, the file version included, so an unreadable
-# class file keeps everything here — and writes the warn specs, one per line,
-# to $GATE_PHASE2_NACHHER_DATEI. deploy.yml runs them after the delivery
-# (scripts/gate-phase2-after.sh, this same section cut from this file): their
-# results land in the same result file, a red one still warns whoever brought
-# it. Without the switch (by hand, the bolt) nothing changes.
-if [ "${GATE_PHASE2_WARN:-}" = nachher ]; then
-  pw_block=()
-  pw_warn=()
-  for spec in "${PLAYWRIGHT_TESTS[@]}"; do
-    if [ "$(gate_klasse "$spec")" = block ]; then pw_block+=("$spec"); else pw_warn+=("$spec"); fi
-  done
-  PLAYWRIGHT_TESTS=("${pw_block[@]}")
-  if [ -n "${GATE_PHASE2_NACHHER_DATEI:-}" ]; then
-    : > "$GATE_PHASE2_NACHHER_DATEI"
-    [ "${#pw_warn[@]}" -eq 0 ] || printf '%s\n' "${pw_warn[@]}" > "$GATE_PHASE2_NACHHER_DATEI"
-  fi
-  echo "   [phase2] ${#pw_block[@]} spec(s) that block run now; ${#pw_warn[@]} that only warn run after the delivery (${GATE_PHASE2_NACHHER_DATEI:-not written — no file named})."
-fi
 
 pw_rc=0
 if [ "${#PLAYWRIGHT_TESTS[@]}" -eq 0 ]; then

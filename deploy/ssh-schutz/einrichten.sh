@@ -4,7 +4,7 @@
 #   ssh-schutz-Ordner auf die Maschine legen, dann dort:
 #     einrichten.sh <quell-ordner> <adresse-der-kz>
 #   z.B.
-#     einrichten.sh /tmp/ssh-schutz 195.14.221.31
+#     einrichten.sh /tmp/ssh-schutz 2.29.2.145
 #
 # Richtet zwei Dinge ein, die verschiedene Aufgaben haben:
 #   * die eigene nftables-Tabelle `inet aregoland-ssh` — wirft ganze
@@ -30,9 +30,8 @@ Adresse der KZ fehlt oder sieht nicht wie eine IPv4-Adresse aus.
 
 Aufruf: einrichten.sh <quell-ordner> <adresse-der-kz>
 
-Die aktuelle Adresse steht in `Operations/Server.md`; abfragen laesst sie sich auf
-der KZ mit `curl -s https://api.ipify.org`. Sie ist eine Einwahl-Adresse und
-wechselt — nach einem Wechsel dieses Skript einfach erneut aufrufen.
+Die KZ ist CC und hat seit dem 28.08.2026 eine feste Adresse: 2.29.2.145
+(`Operations/Server.md`). Also: einrichten.sh <quell-ordner> 2.29.2.145
 HINT
 	exit 1
 fi

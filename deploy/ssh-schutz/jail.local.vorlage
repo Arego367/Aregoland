@@ -1,7 +1,7 @@
 # fail2ban-Jail fuer sshd — Vorlage fuer BEIDE Maschinen (Deckblatt 1359).
 #
 # `einrichten.sh` legt daraus `/etc/fail2ban/jail.local` an und ersetzt dabei
-# @KZ_ANSCHLUSS@ durch die Adresse, hinter der die KZ gerade sitzt.
+# @KZ_ANSCHLUSS@ durch die Adresse der KZ (CC, 2.29.2.145).
 #
 # WARUM DIESE DATEI IM REPO LIEGT: Ohne sie kaeme der Fehler bei jedem
 # Neuaufbau einer Maschine zurueck. In Debians Vorgabe steht `port = ssh`, und
@@ -19,13 +19,9 @@ maxretry = 5
 # Unsere eigenen Wege duerfen nie gesperrt werden — ab dem Moment, wo die
 # Sperre auf dem richtigen Port liegt, koennte sie sonst UNS treffen.
 #
-#   @KZ_ANSCHLUSS@   Anschluss, hinter dem die KZ sitzt. Sie misst jede Minute
-#                    beide Maschinen und zieht die Forgejo-Sicherungen. Die
-#                    Adresse ist eine Einwahl-Adresse und WECHSELT — nach einem
-#                    Wechsel steht hier eine veraltete. Sie schadet dann nicht
-#                    (die KZ meldet sich mit gueltigem Namen an und loest den
-#                    Filter gar nicht aus, siehe unten), aber die Ausnahme
-#                    greift auch nicht mehr.
+#   @KZ_ANSCHLUSS@   Die KZ (CC). Sie misst jede Minute beide Maschinen und
+#                    zieht die Forgejo-Sicherungen. Ihre Adresse ist seit dem
+#                    28.08.2026 fest: 2.29.2.145 (`Operations/Server.md`).
 #   204.168.253.41   Bau-Server — von dort laeuft der Deploy.
 #   46.225.115.51    App-Server — von dort kommt nachts die verschluesselte
 #                    Sicherung auf den Bau-Server.

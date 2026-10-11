@@ -908,7 +908,7 @@ jobs:
   # Wer den Job umbenennt, muss `JOB_HAND` in deploy-watchdog.py mitziehen.
   # 2869as — the job `gate-after-delivery` (warn specs and the mutant probe
   # after every delivery) is gone: no test script runs automatically any more
-  # (Aras 2869aq, 2608). scripts/gate-after-delivery.sh stays for a run by hand.
+  # (Aras 2869aq, 2608). Its scripts were deleted in 3206 (audit P5-7).
 
   deploy-manual:
     if: github.event_name == 'workflow_dispatch'

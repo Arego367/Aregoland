@@ -23,10 +23,10 @@
 //      blob — what CC reads to promote a test (2457e);
 //   G6 gate: a red warning point inside a green run ($GATE_WARNPUNKTE) comes
 //      out in the summary;
-//   P1 Phase 2: the red specs of a Playwright report are read by file;
-//   P2 the mutant probe (scripts/gate-mutant-probe.sh): a green warning run
-//      with a named mutant is run on it and recorded red, the tree is back
-//      as it was, and a patch that does not apply is recorded as such.
+//   P1 Phase 2: the red specs of a Playwright report are read by file.
+//
+// The mutant probe and its points P2/P3 (M5–M7) went with
+// scripts/gate-mutant-probe.sh (3206, audit P5-7: no job ran it since 2869as).
 //
 // MUTANTS (25.09.2026, each against the file named, restored after; healthy
 // green, each mutant red at its point):
@@ -34,9 +34,6 @@
 //   M2 aufloesen ignores the blob (a changed test keeps blocking) ...... R2 G3b
 //   M3 an unreadable file lets every red warn .......................... G4
 //   M4 gate_nach_lauf returns 0 for a red block run .................... G2 G4
-//   M5 the probe records a red mutant as green (scripts/…probe.sh) ..... P2
-//   M6 the probe skips every run (the „already red" set ignores the blob) P3
-//   M7 the key leaves the patch out (an edited mutant is never probed) .. P3
 //   M8 verwaist returns nothing (05.10.2026, 2912bb) ................... R5
 //   M9 a stale entry in this tree's tests/gate-classes.json .............. T1
 //
@@ -157,69 +154,6 @@ try {
     ],
   };
   ok(JSON.stringify(pwRot(bericht)) === JSON.stringify(["tests/x.spec.ts", "tests/z.spec.ts"]), "P1: the red specs are read by file, flaky is not red");
-
-  // ── the mutant probe ──
-  const Q = join(W, "probe");
-  mkdirSync(join(Q, "tests/mutants/tests"), { recursive: true });
-  mkdirSync(join(Q, "scripts"));
-  mkdirSync(join(Q, "src"));
-  copyFileSync(join(ROOT, "scripts/gate-mutant-probe.sh"), join(Q, "scripts/gate-mutant-probe.sh"));
-  const g = (...a) => spawnSync("git", ["-C", Q, "-c", "user.name=t", "-c", "user.email=t@t", ...a], { encoding: "utf8" });
-  g("init", "-q");
-  writeFileSync(join(Q, "src/x.txt"), "fine\n");
-  writeFileSync(join(Q, "tests/t.smoke.mjs"), 'import { readFileSync } from "node:fs";\nprocess.exit(readFileSync("src/x.txt", "utf8") === "fine\\n" ? 0 : 1);\n');
-  writeFileSync(join(Q, "tests/u.smoke.mjs"), "process.exit(0);\n");
-  g("add", "-A"); g("commit", "-qm", "base");
-  writeFileSync(join(Q, "src/x.txt"), "broken\n");
-  writeFileSync(join(Q, "tests/mutants/tests/t.smoke.mjs.patch"), g("diff").stdout);
-  g("checkout", "--", "src/x.txt");
-  writeFileSync(join(Q, "tests/mutants/tests/u.smoke.mjs.patch"), "--- a/src/nope.txt\n+++ b/src/nope.txt\n@@ -1 +1 @@\n-a\n+b\n");
-  const blobT = blobHash(readFileSync(join(Q, "tests/t.smoke.mjs")));
-  const erg = join(Q, "erg.jsonl");
-  writeFileSync(erg, [
-    { lauf: "tests/t.smoke.mjs", ergebnis: "gruen", klasse: "warn", blob: blobT, befehl: "node tests/t.smoke.mjs" },
-    { lauf: "tests/u.smoke.mjs", ergebnis: "gruen", klasse: "warn", blob: "b".repeat(40), befehl: "node tests/u.smoke.mjs" },
-    { lauf: "tests/v.smoke.mjs", ergebnis: "gruen", klasse: "block", blob: "c".repeat(40), befehl: "node tests/v.smoke.mjs" },
-  ].map((z) => JSON.stringify(z)).join("\n") + "\n");
-  const p = spawnSync("bash", [join(Q, "scripts/gate-mutant-probe.sh"), erg], { cwd: Q, encoding: "utf8" });
-  let mz = [];
-  try { mz = readFileSync(join(Q, "erg.mutants.jsonl"), "utf8").trim().split("\n").map((z) => JSON.parse(z)); } catch { /* none */ }
-  ok(p.status === 0, `P2: the probe ends 0 (${p.status})`);
-  ok(mz.find((z) => z.lauf === "tests/t.smoke.mjs")?.mutante === "rot" && mz.find((z) => z.lauf === "tests/t.smoke.mjs")?.blob === blobT,
-    "P2: the green warning run is red on its mutant, recorded with its blob");
-  ok(mz.find((z) => z.lauf === "tests/u.smoke.mjs")?.mutante === "passt-nicht", "P2: a patch that does not apply is recorded as such");
-  ok(!mz.some((z) => z.lauf === "tests/v.smoke.mjs"), "P2: a block run is not probed");
-  ok(g("status", "--porcelain", "--", "src").stdout.trim() === "" && readFileSync(join(Q, "src/x.txt"), "utf8") === "fine\n",
-    "P2: the tree is back as it was");
-
-  // P3 (2563aq) — once red is red: the next pass beside it does not probe the same blob again,
-  // and a changed test (another blob) is probed.
-  const erg2 = join(Q, "erg2.jsonl");
-  const blobNeu = "d".repeat(40);
-  writeFileSync(erg2, [
-    { lauf: "tests/t.smoke.mjs", ergebnis: "gruen", klasse: "warn", blob: blobT, befehl: "node tests/t.smoke.mjs" },
-  ].map((z) => JSON.stringify(z)).join("\n") + "\n");
-  const p2 = spawnSync("bash", [join(Q, "scripts/gate-mutant-probe.sh"), erg2], { cwd: Q, encoding: "utf8" });
-  let mz2 = [];
-  try { mz2 = readFileSync(join(Q, "erg2.mutants.jsonl"), "utf8").trim().split("\n").filter(Boolean).map((z) => JSON.parse(z)); } catch { /* none */ }
-  ok(p2.status === 0 && !mz2.some((z) => z.lauf === "tests/t.smoke.mjs") && /1 already red/.test(p2.stdout),
-    "P3: a blob already red on its mutant is not probed again");
-  const erg3 = join(Q, "erg3.jsonl");
-  writeFileSync(erg3, JSON.stringify({ lauf: "tests/t.smoke.mjs", ergebnis: "gruen", klasse: "warn", blob: blobNeu, befehl: "node tests/t.smoke.mjs" }) + "\n");
-  spawnSync("bash", [join(Q, "scripts/gate-mutant-probe.sh"), erg3], { cwd: Q, encoding: "utf8" });
-  let mz3 = [];
-  try { mz3 = readFileSync(join(Q, "erg3.mutants.jsonl"), "utf8").trim().split("\n").filter(Boolean).map((z) => JSON.parse(z)); } catch { /* none */ }
-  ok(mz3.find((z) => z.lauf === "tests/t.smoke.mjs")?.mutante === "rot", "P3: a changed test (another blob) is probed");
-  // 2563bc — an edited mutant (same test blob) is probed again: the key holds the patch too.
-  writeFileSync(join(Q, "src/x.txt"), "broken, otherwise\n");
-  writeFileSync(join(Q, "tests/mutants/tests/t.smoke.mjs.patch"), g("diff", "--", "src/x.txt").stdout);
-  g("checkout", "--", "src/x.txt");
-  const erg4 = join(Q, "erg4.jsonl");
-  writeFileSync(erg4, JSON.stringify({ lauf: "tests/t.smoke.mjs", ergebnis: "gruen", klasse: "warn", blob: blobT, befehl: "node tests/t.smoke.mjs" }) + "\n");
-  spawnSync("bash", [join(Q, "scripts/gate-mutant-probe.sh"), erg4], { cwd: Q, encoding: "utf8" });
-  let mz4 = [];
-  try { mz4 = readFileSync(join(Q, "erg4.mutants.jsonl"), "utf8").trim().split("\n").filter(Boolean).map((z) => JSON.parse(z)); } catch { /* none */ }
-  ok(mz4.find((z) => z.lauf === "tests/t.smoke.mjs")?.mutante === "rot", "P3: an edited mutant on the same test is probed again (2563bc)");
 } finally {
   rmSync(W, { recursive: true, force: true });
 }

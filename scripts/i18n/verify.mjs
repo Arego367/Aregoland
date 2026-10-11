@@ -1,5 +1,5 @@
 import fs from 'fs';
-import { DIR, flatten, deFlatOrdered, tokens, WORK } from "./lib.mjs";
+import { DIR, flatten, deFlatOrdered, tokens, WORK, isExtraPluralOf } from "./lib.mjs";
 const { flat: deFlat, keys: deKeys } = deFlatOrdered();
 const deKeySet = new Set(deKeys);
 const enFlat = flatten(JSON.parse(fs.readFileSync(`${DIR}/en.json`,'utf8')));
@@ -10,7 +10,7 @@ for(const lang of files){
   const flat = flatten(JSON.parse(fs.readFileSync(`${DIR}/${lang}.json`,'utf8')));
   const keys = new Set(Object.keys(flat));
   const missing = deKeys.filter(k=>!keys.has(k));
-  const dead = [...keys].filter(k=>!deKeySet.has(k));
+  const dead = [...keys].filter(k=>!deKeySet.has(k)&&!isExtraPluralOf(k, deKeySet));
   let tokMis=[], same=[], sameEn=[];
   for(const k of deKeys){
     if(!keys.has(k)) continue;

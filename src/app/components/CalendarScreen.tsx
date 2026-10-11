@@ -118,7 +118,6 @@ import SlotRequestManagerSheet from "./SlotRequestManagerSheet";
 import CookbookManager from "./CookbookManager";
 import ShoppingListManager from "./ShoppingListManager";
 import { EventsOverviewSheet, TasksOverviewSheet, ListsOverviewSheet } from "./CalendarOverviews";
-import CalendarPrioritiesModal from "./CalendarPrioritiesModal";
 import type { SlotCandidate, TaskInviteMessage, TaskListInviteMessage } from "@/app/lib/p2p-manager";
 import type { TaskInvitedMember, TaskList, TaskListInvitedMember, TaskStatus } from "@/app/types";
 import {
@@ -1574,7 +1573,6 @@ export default function CalendarScreen({
   // Deep-Link aus einer Gesamt-Liste in die DayView-Bearbeiten-Maske (842).
   const [pendingOpenTaskId, setPendingOpenTaskId] = useState<string | null>(null);
   const [pendingOpenListId, setPendingOpenListId] = useState<string | null>(null);
-  const [showCalendarPriorities, setShowCalendarPriorities] = useState(false);
   const isChild = useMemo(() => isChildAccount(), []);
   // 3023: Nur ein Kind UNTER 12 schlägt seine Termine dem Verwalter vor (1190).
   // Ab 12 legt es sie selbst an wie jeder andere, und nichts davon geht an
@@ -3039,7 +3037,7 @@ export default function CalendarScreen({
     showForm || showNewTask || showNewList || !!detailEvent || !!withdrawnDetail ||
     !!blockEditor || !!birthdayManager || showSlotRequestForm || !!activeSlotPicker ||
     showSlotRequestManager || showCookbook || showShopping || overview !== null ||
-    showCalendarPriorities || showProposalForm || showProposalInbox || showYearPicker ||
+    showProposalForm || showProposalInbox || showYearPicker ||
     showConflictModal;
   // Die Dialoge der Alltag-Ansicht meldet DayView selbst (2944b #14).
   const dayDialogOpenRef = useRef(false);
@@ -4299,15 +4297,6 @@ export default function CalendarScreen({
           />
         )}
       </AnimatePresence>
-
-      {/* 1080a — Kalender-Prioritäten */}
-      {showCalendarPriorities && (
-        <CalendarPrioritiesModal
-          layers={shownLayers}
-          subscriptions={subscriptions}
-          onClose={() => setShowCalendarPriorities(false)}
-        />
-      )}
 
       {/* Konflikt-Management Modal (Welle D / 1080b) */}
       <AnimatePresence>

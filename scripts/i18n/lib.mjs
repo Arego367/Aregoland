@@ -28,6 +28,15 @@ export function deFlatOrdered() {
   return { de, flat, keys: Object.keys(flat) };
 }
 
+// A plural form a language needs and de has no slot for (`_zero`, `_two`,
+// `_few`, `_many`; card 0.26): it belongs to a de key when de has the same base
+// with `_one` or `_other`. Such a key is not dead and must survive a rewrite.
+const EXTRA_PLURAL = /^(.*)_(zero|two|few|many)$/;
+export function isExtraPluralOf(key, deKeySet) {
+  const m = EXTRA_PLURAL.exec(key);
+  return !!m && (deKeySet.has(m[1] + '_one') || deKeySet.has(m[1] + '_other'));
+}
+
 export function setPath(root, dotted, value) {
   const parts = dotted.split('.');
   let o = root;

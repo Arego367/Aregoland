@@ -63,7 +63,7 @@ import {
   type DayCollapseDefault,
   type DayWidgetFilter,
 } from "@/app/lib/day-preferences";
-import { CalendarPrioritiesList } from "@/app/components/CalendarPrioritiesModal";
+import { CalendarPrioritiesList } from "@/app/components/CalendarPrioritiesList";
 import IcsImportModal from "@/app/components/IcsImportModal";
 import IcsExportModal from "@/app/components/IcsExportModal";
 import {

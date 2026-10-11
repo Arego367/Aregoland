@@ -2481,7 +2481,6 @@ export async function submitSpaceUrlRequest(data: {
   impressum_address: string;
   impressum_contact: string;
   anmerkung?: string;
-  version?: string;
   platform?: string;
 }, auth: SpaceOwnerAuth): Promise<{ ok: true; request_id: number } | { ok: false; error: string; reason?: UrlSlugReason }> {
   try {
@@ -2805,7 +2804,6 @@ export async function submitFounderTransferRequest(data: {
   email: string;
   begruendung: string;
   al_id?: string;
-  version?: string;
   platform?: string;
 }, auth: SpaceOwnerAuth): Promise<
   | { ok: true; request_id: number }

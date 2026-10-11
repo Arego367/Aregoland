@@ -1,5 +1,7 @@
 /**
- * CalendarPrioritiesModal — Drag-Sort-Liste der abonnierten Kalender-Layer.
+ * CalendarPrioritiesList — Drag-Sort-Liste der abonnierten Kalender-Layer,
+ * eingebettet in der Alltag-Unterseite der Einstellungen (2.4.30). Den Dialog
+ * drumherum gibt es nicht mehr: ihn öffnete nichts (3206, Audit P6-6).
  * Persistiert Reihenfolge in `aregoland_calendar_priorities` (lokal, kein Sync).
  *
  * Wirkt sich aus auf Konflikt-Highlight im Slot-Picker (1080a) — höher
@@ -8,20 +10,12 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { useTranslation } from "@/i18n/react";
-import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
-import { X, GripVertical } from "lucide-react";
+import { GripVertical } from "lucide-react";
 import { SortableList, useSortableItem, moveItem } from "@/app/components/ui/DragDrop";
-import Button from "@/app/components/Button";
 import { PALETTE_SOLID_CLASS, toPaletteTone } from "@/app/lib/palette-color";
 import { loadCalendarPriorities, saveCalendarPriorities } from "@/app/lib/slot-requests";
 import type { CalendarLayer } from "@/app/types";
 import type { CalendarSubscription } from "@/app/lib/calendar-subscriptions";
-
-interface CalendarPrioritiesModalProps {
-  layers: CalendarLayer[];
-  subscriptions: CalendarSubscription[];
-  onClose: () => void;
-}
 
 interface PriorityRow {
   key: string;
@@ -94,27 +88,6 @@ export function CalendarPrioritiesList({ layers, subscriptions }: { layers: Cale
         ))}
       </div>
     </SortableList>
-  );
-}
-
-export default function CalendarPrioritiesModal({ layers, subscriptions, onClose }: CalendarPrioritiesModalProps) {
-  const { t } = useTranslation();
-
-  return (
-    <CenteredDialog open onClose={onClose} padding="none">
-      <DialogTitle className="sr-only">{t("calendar.priorities.title")}</DialogTitle>
-      <div className="sticky top-0 bg-background backdrop-blur border-b border-line p-4 flex items-center justify-between">
-        <h2 className="text-base font-bold text-fg">{t("calendar.priorities.title")}</h2>
-        <Button variant="ghost" size="icon" onClick={onClose} aria-label={t("common.close")}>
-          <X size={18} aria-hidden="true" />
-        </Button>
-      </div>
-
-      <div className="p-4">
-        <p className="text-xs text-fg-muted leading-relaxed mb-4">{t("calendar.priorities.hint")}</p>
-        <CalendarPrioritiesList layers={layers} subscriptions={subscriptions} />
-      </div>
-    </CenteredDialog>
   );
 }
 

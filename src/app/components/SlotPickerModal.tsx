@@ -90,7 +90,7 @@ function timeToMinutes(t: string): number {
 
 /**
  * Ebenen-Schlüssel eines Termins für die Prioritäten (`sub:<spaceId>`, wie in
- * `CalendarPrioritiesModal`). Haus-Termine tragen die Haus-Kennung in ihrer ID
+ * `CalendarPrioritiesList`). Haus-Termine tragen die Haus-Kennung in ihrer ID
  * (`sub-<spaceId>-<postId>` / `space-<spaceId>-<postId>`) — die Haus-Kennung
  * selbst enthält Bindestriche (`space-<rand>-<marker>`, space-id.ts), darum wird
  * gegen die bekannten Ebenen der Prioritäten-Liste gesucht (längste passt), statt

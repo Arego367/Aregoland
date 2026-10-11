@@ -8555,7 +8555,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         email: ftEmail.trim(),
         begruendung: ftReason.trim(),
         al_id: loadAlId() ?? undefined,
-        version: window.__APP_VERSION ?? '',
         platform: /Mobi|Android/i.test(navigator.userAgent) ? 'Mobile' : 'Desktop',
       }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
       if (!ergebnis.ok) {
@@ -19173,7 +19172,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       impressum_address: impressumAddress,
                       impressum_contact: urlContact.trim(),
                       anmerkung: urlNotes.trim(),
-                      version: window.__APP_VERSION ?? '',
                       platform: /Mobi|Android/i.test(navigator.userAgent) ? 'Mobile' : 'Desktop',
                     }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                     if (result.ok) {

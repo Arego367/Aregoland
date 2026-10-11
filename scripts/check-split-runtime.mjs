@@ -10,6 +10,11 @@
  * Geprueft wird: kommt der erste Bildschirm, laesst sich jeder nachgeladene
  * Bildschirm oeffnen, und bleibt die Konsole dabei fehlerfrei.
  *
+ * Die Bildschirme werden in der Demo-Welt geoeffnet (`?demo=aras`): ohne Konto
+ * steht der Willkommen-Weg ueber allem, und jede Seite haette Text, egal welcher
+ * Bildschirm darunter liegt (3206, Audit P5-10). Als geoeffnet zaehlt nur, was
+ * die App selbst als Ort meldet (`data-screen`) und was kein Vollbild verdeckt.
+ *
  * Aufruf:  node scripts/check-split-runtime.mjs
  */
 import { createServer } from 'http';
@@ -28,7 +33,7 @@ const TYPES = {
 const server = createServer(async (req, res) => {
   const url = decodeURIComponent((req.url ?? '/').split('?')[0]);
   let file = path.join(DIST, url === '/' ? 'index.html' : url.replace(/^\/+/, ''));
-  if (!file.startsWith(DIST)) { res.writeHead(403).end(); return; }
+  if (file !== DIST && !file.startsWith(DIST + path.sep)) { res.writeHead(403).end(); return; }
   try {
     if ((await stat(file)).isDirectory()) file = path.join(file, 'index.html');
   } catch {
@@ -75,8 +80,12 @@ page.on('response', async (r) => {
   try { requested.set(p, (await r.body()).length); } catch { /* egal */ }
 });
 
+// Gewartet wird auf Text, nicht auf ein Element: unter #root stehen sofort
+// unsichtbare Huellen, und `waitForSelector` wartet auf ein SICHTBARES erstes.
+const hatText = () => (document.getElementById('root')?.innerText ?? '').trim().length > 0;
+
 await page.goto(base, { waitUntil: 'networkidle' });
-await page.waitForSelector('#root *', { timeout: 20_000 });
+await page.waitForFunction(hatText, null, { timeout: 20_000 });
 await page.waitForTimeout(1500);
 
 const text = await page.locator('#root').innerText().catch(() => '');
@@ -87,7 +96,10 @@ if (!text.trim()) fatal.push('Erster Bildschirm ist leer (#root ohne Text)');
 
 // Jeden nachladbaren Bildschirm oeffnen. Der Zustand `currentScreen` haengt an
 // React; von aussen erreichen wir ihn ueber den gemerkten Ort (ui-restore), den
-// die App beim Start anwendet — also je Bildschirm frisch laden.
+// die App beim Start anwendet — also je Bildschirm frisch laden. In der Demo
+// ersetzt die Trennung den Speicher durch einen leeren im Arbeitsspeicher
+// (`installDemoIsolation`); der Ort wird darum in genau diesen gelegt, im
+// Augenblick, in dem er eingesetzt wird.
 const screens = ['menschen', 'calendar', 'spaces', 'cloud', 'kreis', 'world', 'discover', 'diary', 'weather', 'money', 'settings', 'help', 'profile'];
 let ok = 0;
 for (const screen of screens) {
@@ -95,15 +107,29 @@ for (const screen of screens) {
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
   await p.addInitScript((s) => {
-    localStorage.setItem('aregoland_language', 'de');
-    localStorage.setItem('aregoland_last_spot', JSON.stringify({ screen: s, at: Date.now() }));
+    const define = Object.defineProperty;
+    Object.defineProperty = function (target, name, desc) {
+      if (target === window && name === 'localStorage' && typeof desc?.value?.setItem === 'function') {
+        desc.value.setItem('aregoland_last_spot', JSON.stringify({ screen: s, at: Date.now() }));
+      }
+      return define.call(this, target, name, desc);
+    };
   }, screen);
   try {
-    await p.goto(base, { waitUntil: 'domcontentloaded' });
-    await p.waitForSelector('#root *', { timeout: 20_000 });
+    await p.goto(`${base}/?demo=aras`, { waitUntil: 'domcontentloaded' });
+    await p.waitForFunction(
+      (s) => document.documentElement.dataset.screen === s && (document.getElementById('root')?.innerText ?? '').trim().length > 0,
+      screen, { timeout: 20_000 },
+    ).catch(() => {});
     await p.waitForTimeout(1200);
-    const body = (await p.locator('#root').innerText().catch(() => '')).trim();
+    const { ort, vollbild, body } = await p.evaluate(() => ({
+      ort: document.documentElement.dataset.screen ?? null,
+      vollbild: document.documentElement.dataset.vollbild ?? null,
+      body: (document.getElementById('root')?.innerText ?? '').trim(),
+    }));
     if (errs.length) fatal.push(`${screen}: ${errs[0]}`);
+    else if (ort !== screen) fatal.push(`${screen}: nicht geoeffnet — die App steht auf ${ort ?? 'keinem Ort'}`);
+    else if (vollbild) fatal.push(`${screen}: verdeckt (${vollbild})`);
     else if (!body) fatal.push(`${screen}: Bildschirm bleibt leer`);
     else ok++;
   } catch (e) {
@@ -126,7 +152,10 @@ console.log(`Bildschirme geoeffnet: ${ok}/${screens.length}`);
     .map((m) => m[1].replace(/^\/+/, '')));
   console.log(`\nOffline-Probe: nur die ${vorrat.size} Vorrats-Dateien werden ausgeliefert.`);
 
-  const p = await ctx.newPage();
+  // Ein eigener Kontext: im gemeinsamen haben die Seiten oben schon einen
+  // Service Worker angemeldet, und was der beantwortet, sieht `route` nie.
+  const offCtx = await browser.newContext();
+  const p = await offCtx.newPage();
   const errs = [];
   const abgewiesen = [];
   p.on('pageerror', (e) => errs.push(e.message));
@@ -145,11 +174,11 @@ console.log(`Bildschirme geoeffnet: ${ok}/${screens.length}`);
   await p.goto(base, { waitUntil: 'domcontentloaded' });
   let text = '';
   try {
-    await p.waitForSelector('#root *', { timeout: 20_000 });
+    await p.waitForFunction(hatText, null, { timeout: 20_000 });
     await p.waitForTimeout(2500);
     text = (await p.locator('#root').innerText().catch(() => '')).trim();
   } catch (e) { errs.push(e.message); }
-  await p.close();
+  await offCtx.close();
 
   console.log(`   abgewiesen: ${abgewiesen.length} Datei(en)${abgewiesen.length ? ' — z.B. ' + abgewiesen.slice(0, 4).join(', ') : ''}`);
   if (!text) fatal.push('Offline-Probe: der erste Bildschirm bleibt leer — der Vorrat reicht nicht zum Starten');

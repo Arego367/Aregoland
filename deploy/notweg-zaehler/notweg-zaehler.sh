@@ -5,7 +5,7 @@
 #
 # BEFEHLE
 #   notweg-zaehler.sh laden   Tabelle aus der Regel-Datei frisch laden
-#   notweg-zaehler.sh stand   Zaehlerstaende, wie AL sie liest
+#   notweg-zaehler.sh stand   Zaehlerstaende, wie CC sie liest
 #   notweg-zaehler.sh weg     Tabelle entfernen (nichts anderes wird angefasst)
 #
 # WAS GEZAEHLT WIRD, steht in der Regel-Datei; hier steht, was VOR dem Laden
@@ -20,15 +20,18 @@
 #   2. DIE BYTE-ZAEHLUNG DES KERNS. `ct bytes` liefert nur dann etwas, wenn
 #      net.netfilter.nf_conntrack_acct auf 1 steht — sonst ist jede Strecke
 #      „0 Bytes gross" und die Zahl „wirklich durchgereicht" bliebe fuer immer
-#      auf null. Der Schalter wird hier gesetzt und nach dem Laden nachgesehen.
+#      auf null. Der Schalter wird hier VOR dem Laden gesetzt und nachgesehen:
+#      steht er nicht, wird nichts geladen (3206, Audit P2-7 — vorher stand die
+#      Tabelle schon und zaehlte null Bytes, wenn die Pruefung danach scheiterte).
 #
 # EINEN ZAEHLER AENDERN heisst: Regel-Datei aendern (im Repo UND auf der
 # Maschine) und `laden` rufen. Denselben Umweg geht ssh-schutz.sh, aus
 # demselben Grund: die Datei IST der Stand.
 #
-# Nach dem Laden beginnen alle Zaehler bei null. Das ist kein Verlust — AL
+# Nach dem Laden beginnen alle Zaehler bei null. Das ist kein Verlust — CC
 # bucht den Zuwachs zwischen zwei Messungen und erkennt am Griff der Tabelle,
-# dass sie neu ist (server/betriebszahlen.ts).
+# dass sie neu ist (im CC-Repo: server/serverMonitor.ts `bucheNotweg`, die
+# Buchung in server/operatingData.ts).
 
 set -u
 
@@ -82,18 +85,18 @@ case "${1:-stand}" in
 laden)
 	[ -r "$NFT_DATEI" ] || fehler "$NFT_DATEI not readable"
 	ports_pruefen
+	acct_sicherstellen
 	nft -c -f "$NFT_DATEI" || fehler "rule file is broken — nothing loaded"
 	nft -f "$NFT_DATEI"    || fehler "loading failed"
 	# Nachsehen statt annehmen.
 	nft list table $TABELLE >/dev/null 2>&1 \
 		|| fehler "nft reported success but $TABELLE is not there — check by hand"
-	acct_sicherstellen
-	echo "Loaded. All counters start at zero; AL books the increase between two readings."
+	echo "Loaded. All counters start at zero; CC books the increase between two readings."
 	;;
 
 stand)
 	if ! nft list table $TABELLE >/dev/null 2>&1; then
-		echo "Table $TABELLE is NOT loaded — AL sees no numbers from the relay."
+		echo "Table $TABELLE is NOT loaded — CC sees no numbers from the relay."
 		exit 1
 	fi
 	nft list counters table $TABELLE | awk '/counter /{n=$2} /packets/{print n, $2, $4}'
