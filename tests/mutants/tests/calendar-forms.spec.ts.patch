@@ -1,0 +1,11 @@
+--- a/src/app/components/CalendarScreen.tsx
++++ b/src/app/components/CalendarScreen.tsx
+@@ -7300,7 +7300,7 @@
+       bufferBefore: editBufferBefore ? { minutes: parseInt(editBufferBefore), name: editBufferBeforeName.trim() || undefined } : undefined,
+       bufferAfter: editBufferAfter ? { minutes: parseInt(editBufferAfter), name: editBufferAfterName.trim() || undefined } : undefined,
+       // Off keeps the contact list: folding the section away no longer drops it.
+-      doNotDisturb: editDnd.enabled || (editDnd.allowedContacts?.length ?? 0) > 0 ? editDnd : undefined,
++      doNotDisturb: showDnd ? { ...editDnd, enabled: true } : undefined,
+       reminders: editReminders.length > 0 ? editReminders : undefined,
+       exceptions: editExceptions.length > 0 ? editExceptions : undefined,
+       color: editColor,
