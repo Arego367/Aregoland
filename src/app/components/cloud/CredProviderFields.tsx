@@ -13,6 +13,7 @@ import SelectField from '@/app/components/SelectField';
 import TextField from '@/app/components/TextField';
 import NumberField from '@/app/components/NumberField';
 import NoticeBox from '@/app/components/NoticeBox';
+import Badge from '@/app/components/Badge';
 import type { TFunction } from '@/i18n/lookup';
 import { inspectS3Endpoint, s3EndpointProblem } from '@/app/lib/s3-endpoint';
 import { WEBDAV_NATIVE_REQUIRED, needsInstalledApp } from '@/app/lib/cloud-storage-adapter';
@@ -52,6 +53,29 @@ export function providerDisplayName(provider: string): string {
     default:
       return provider;
   }
+}
+
+// 3227b (Leitbild 27): a provider whose storage we know to be outside the EU
+// says so openly wherever it is picked or listed. Only fixed providers belong
+// here — where an own S3/WebDAV/NextCloud server stands, the person chose
+// themselves, and we cannot know it.
+const OUTSIDE_EU_PROVIDERS: ReadonlySet<string> = new Set(['google-drive']);
+
+export function providerOutsideEu(provider: string): boolean {
+  return OUTSIDE_EU_PROVIDERS.has(provider);
+}
+
+/** „Außerhalb der EU" next to a provider name (0.1.39); nothing for the rest. */
+export function OutsideEuBadge({ provider, className }: { provider: string; className?: string }) {
+  const { t } = useTranslation();
+  if (!providerOutsideEu(provider)) return null;
+  return <Badge tone="warning" className={className}>{t('cloud.providers.outsideEu')}</Badge>;
+}
+
+/** The one sentence behind the badge (0.1.12) — where a provider is chosen. */
+export function OutsideEuNotice({ className }: { className?: string }) {
+  const { t } = useTranslation();
+  return <NoticeBox tone="warning" className={className}>{t('cloud.providers.outsideEuNote')}</NoticeBox>;
 }
 
 // Normalisiert die URL-Felder einer Cred-Provider-Config vor Test/Speichern:

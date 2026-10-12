@@ -39,7 +39,7 @@ import {
   type CloudProviderAccount, type CredProviderId,
 } from '@/app/lib/cloud-provider-api';
 import {
-  CredProviderFields, InstalledAppNotice, providerDisplayName, normalizeProviderConfig, providerConfigProblem, providerTestFailedText,
+  CredProviderFields, InstalledAppNotice, OutsideEuBadge, OutsideEuNotice, providerDisplayName, normalizeProviderConfig, providerConfigProblem, providerTestFailedText,
   CapacityInput, capacityToBytes, bytesToCapacity, formatStorage, type CapacityUnit,
   providerUrlProblem, providerUrlProblemText, normalizeNextcloudUrl,
 } from '@/app/components/cloud/CredProviderFields';
@@ -534,8 +534,11 @@ export function CloudProviderSettingsSheet({
                 <div className="flex items-center gap-2">
                   <Cloud size={16} className="text-icon-teal" aria-hidden="true" />
                   <div className="flex-1 min-w-0">
-                    <div className="text-fg text-sm font-medium truncate">
-                      {a.label || providerDisplayName(a.provider)}
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-fg text-sm font-medium truncate">
+                        {a.label || providerDisplayName(a.provider)}
+                      </span>
+                      <OutsideEuBadge provider={a.provider} className="shrink-0" />
                     </div>
                     <div className="text-xs text-fg-muted truncate">
                       {providerDisplayName(a.provider)}
@@ -699,6 +702,7 @@ export function CloudProviderSettingsSheet({
                   >
                     <ExternalLink size={16} aria-hidden="true" />
                     <span>Google Drive {accountsByProvider['google-drive']?.length ? `(${accountsByProvider['google-drive'].length})` : ''}</span>
+                    <OutsideEuBadge provider="google-drive" />
                   </button>
                 ) : null}
                 <button
@@ -723,6 +727,7 @@ export function CloudProviderSettingsSheet({
                   </button>
                 ))}
               </div>
+              {gdriveReady ? <OutsideEuNotice className="mt-3" /> : null}
               <button
                 type="button"
                 onClick={() => setAddState({ kind: 'idle' })}

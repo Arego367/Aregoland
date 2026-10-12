@@ -31,7 +31,7 @@ import RadioCardGroup from '@/app/components/RadioCardGroup';
 import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
 import { SortableList, useSortableItem } from '@/app/components/ui/DragDrop';
 import {
-  CredProviderFields, providerDisplayName, normalizeProviderConfig, providerConfigProblem, providerTestFailedText,
+  CredProviderFields, OutsideEuBadge, providerDisplayName, normalizeProviderConfig, providerConfigProblem, providerTestFailedText,
 } from '@/app/components/cloud/CredProviderFields';
 import { getRootFolder, pickRootFolder } from '@/app/lib/tauri-bridge';
 import { isDesktopShell } from '@/app/lib/desktop-updater';
@@ -409,6 +409,7 @@ export function ProviderChainSheet({
                                 <span className="ms-2 text-xs text-fg-muted align-middle">
                                   {providerDisplayName(entry.provider)}
                                 </span>
+                                <OutsideEuBadge provider={entry.provider} className="ms-2 align-middle" />
                               </>
                             );
                           }

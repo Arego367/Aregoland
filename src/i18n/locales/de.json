@@ -4558,6 +4558,8 @@
     },
     "providers": {
       "title": "Anbieter verwalten",
+      "outsideEu": "Außerhalb der EU",
+      "outsideEuNote": "Google Drive gehört Google, einem Unternehmen aus den USA. Wo deine Dateien dort liegen, bestimmt Google – auch außerhalb der EU. Lesen kann Google sie nicht: Aregoland verschlüsselt sie vor dem Hochladen.",
       "menuLabel": "Anbieter verwalten",
       "descriptionFor": "Reihenfolge der Speicher-Anbieter für „{{folder}}“. Beim Hochladen probiert Aregoland Anbieter 1, bei voll Anbieter 2, …",
       "dragHandle": "Anbieter Nr. {{position}} zum Sortieren ziehen",

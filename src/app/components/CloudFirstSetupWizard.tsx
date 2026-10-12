@@ -20,6 +20,7 @@ import { useCallback, useState } from 'react';
 import { useTranslation } from "@/i18n/react";
 import { CenteredDialog, DialogTitle, DialogDescription } from '@/app/components/ui/AppDialog';
 import LiveRegion from '@/app/components/LiveRegion';
+import { OutsideEuBadge, OutsideEuNotice } from '@/app/components/cloud/CredProviderFields';
 import {
   ChevronLeft, Cloud, ExternalLink, HardDrive, Loader2, Monitor, Server, X,
 } from 'lucide-react';
@@ -191,6 +192,7 @@ export function CloudFirstSetupWizard({
                     icon={<Cloud size={24} aria-hidden="true" className="text-warning" />}
                     title={t('cloud.firstSetup.gdriveChoice')}
                     hint={t('cloud.firstSetup.gdriveHint')}
+                    badge={<OutsideEuBadge provider="google-drive" />}
                     onClick={() => void handleGoogleDrive()}
                     disabled={!signingKey}
                   />
@@ -203,6 +205,7 @@ export function CloudFirstSetupWizard({
                   disabled={!signingKey}
                 />
               </div>
+              {gdriveReady ? <OutsideEuNotice className="mt-3" /> : null}
             </>
           )}
 
@@ -249,10 +252,11 @@ export function CloudFirstSetupWizard({
   );
 }
 
-function PathButton({ icon, title, hint, onClick, disabled, comingSoon, comingSoonLabel }: {
+function PathButton({ icon, title, hint, badge, onClick, disabled, comingSoon, comingSoonLabel }: {
   icon: React.ReactNode;
   title: string;
   hint: string;
+  badge?: React.ReactNode;
   onClick: () => void;
   disabled?: boolean;
   comingSoon?: boolean;
@@ -269,6 +273,7 @@ function PathButton({ icon, title, hint, onClick, disabled, comingSoon, comingSo
       <span className="flex-1 min-w-0">
         <span className="flex items-center gap-2 flex-wrap">
           <span className="block text-fg font-medium">{title}</span>
+          {badge}
           {comingSoon && comingSoonLabel ? (
             <span className="text-[10px] uppercase tracking-wide font-semibold text-warning bg-warning-soft border border-warning/30 rounded-full px-2 py-0.5">
               {comingSoonLabel}
