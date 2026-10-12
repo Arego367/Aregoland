@@ -380,6 +380,9 @@ export async function sendCrossOwnerCopy(args: {
   recipientPublicKeyJwk: JsonWebKey;
   spaceId: string;
   spaceName: string;       // Herkunfts-Haus-Name (Klartext)
+  /** Id der Haus-Datei, von der die Kopie stammt — die Lösch-Anfrage des
+   *  Empfängers (548f) nennt genau diese Datei beim Haus. */
+  sourceSpaceFileId: string;
   fileName: string;        // Klartext
   mimeType: string;
   plaintext: ArrayBuffer;
@@ -400,7 +403,7 @@ export async function sendCrossOwnerCopy(args: {
     recipientDeviceId: args.recipientDeviceId,
     recipientName: args.recipientName,
     spaceId: args.spaceId,
-    sourceSpaceFileId: `xown-${crypto.randomUUID()}`,
+    sourceSpaceFileId: args.sourceSpaceFileId,
     encName,
     encSourceSpaceName,
     mimeType: args.mimeType,

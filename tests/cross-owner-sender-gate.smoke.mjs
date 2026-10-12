@@ -211,7 +211,7 @@ expect('envelope house differs from body house: nothing stored',
 const recipient = await keyPair();
 const sendArgs = (bytes) => ({
   recipientDeviceId: 'devPatient', recipientName: 'Patient', recipientPublicKeyJwk: recipient.publicKeyJwk,
-  spaceId: SPACE, spaceName: 'Praxis', fileName: 'befund.pdf', mimeType: 'application/pdf', plaintext: bytes,
+  spaceId: SPACE, spaceName: 'Praxis', sourceSpaceFileId: 'hausdatei-1', fileName: 'befund.pdf', mimeType: 'application/pdf', plaintext: bytes,
 });
 async function waitOutbox(n = 1, ms = 4000) {
   const until = Date.now() + ms;

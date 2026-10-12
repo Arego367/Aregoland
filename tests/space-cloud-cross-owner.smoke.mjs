@@ -194,7 +194,7 @@ async function sendeUndAntworte(antwort) {
   const lauf = sendCrossOwnerCopy({
     recipientDeviceId: 'devPatient', recipientName: 'Patient',
     recipientPublicKeyJwk: empfaenger.publicKeyJwk,
-    spaceId: SPACE, spaceName: 'Praxis', fileName: 'befund.pdf',
+    spaceId: SPACE, spaceName: 'Praxis', sourceSpaceFileId: 'hausdatei-1', fileName: 'befund.pdf',
     mimeType: 'application/pdf', plaintext: new TextEncoder().encode('BEFUND').buffer,
   });
   // Der Auftrag liegt in der Outbox, BEVOR der Zustellversuch beginnt.
@@ -213,12 +213,14 @@ async function sendeUndAntworte(antwort) {
   const lauf = sendCrossOwnerCopy({
     recipientDeviceId: 'devPatient', recipientName: 'Patient',
     recipientPublicKeyJwk: empfaenger.publicKeyJwk,
-    spaceId: SPACE, spaceName: 'Praxis', fileName: 'befund.pdf',
+    spaceId: SPACE, spaceName: 'Praxis', sourceSpaceFileId: 'hausdatei-1', fileName: 'befund.pdf',
     mimeType: 'application/pdf', plaintext: new TextEncoder().encode('BEFUND').buffer,
   });
   const offen = await warteAufOutbox();
   expect('enqueue: der Auftrag liegt in der Outbox, bevor der Versuch ausgeht', offen.length, 1);
   expect('enqueue: Status pending', offen[0]?.status, 'pending');
+  // 3229b: die Kopie nennt die Haus-Datei, sonst trifft die Lösch-Anfrage nichts.
+  expect('enqueue: die Kopie nennt die Haus-Datei', offen[0]?.sourceSpaceFileId, 'hausdatei-1');
   await applyIncomingCrossOwnerDelivery(
     { kind: 'cross-owner-delivery', space_id: SPACE, deliveryId: offen[0].deliveryId, op: 'reject', reason: 'no_cloud' }, 'devPatient',
   );

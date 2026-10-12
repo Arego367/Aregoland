@@ -746,6 +746,7 @@ export default function SpaceCloudTab({
           recipientPublicKeyJwk: recipientInfo.public_key_jwk,
           spaceId,
           spaceName,
+          sourceSpaceFileId: upload.file_id,
           fileName: file.name,
           mimeType,
           plaintext,
