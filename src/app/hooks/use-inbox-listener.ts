@@ -150,6 +150,7 @@ import { readNotifSettings, resolveContactRequestName } from "@/app/lib/app-help
 import { onContactTargetOnline, flushContactOutbox, startContactRequestResends, stopContactRequestResends, learnPairedSignalBundle, onPairingAnswered, onPairPeerPresent } from "@/app/lib/contact-pairing";
 import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED, CONTACT_OUTBOX_EXPIRED, CONTACT_OUTBOX_DROPPED, type ContactOutboxItem } from "@/app/lib/contact-outbox";
 import { presenceWatchList } from "@/app/lib/presence-watch-list";
+import { HOUSE_MEMBER_WATCH_CHANGED } from "@/app/lib/house-member-watch";
 import { learnIdentityKeyFromPresence, getLearnedIdentityKey, isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { provenAccountAnchor, carriedAccountAnchor } from "@/app/lib/account-key-cert";
@@ -4653,6 +4654,9 @@ export function useInboxListener(args: InboxListenerArgs) {
       ws.send(JSON.stringify({ type: 'update_presence', hideOnlineStatus: true, ...presenceWatchList() }));
     };
     listenEarly(window, CONTACT_OUTBOX_CHANGED, onOutboxChanged, 'use-inbox-listener');
+    // 2802i: a house member to watch (house cloud open, cross-owner copy held)
+    // — same full list, the house named as the reason.
+    listenEarly(window, HOUSE_MEMBER_WATCH_CHANGED, onOutboxChanged, 'use-inbox-listener');
 
     // 1377f: Das Ziel sitzt im Paar-Raum mit mir → es hat mich als Kontakt.
     // Der Server sagt einem Absender ohne Grund nicht mehr, ob seine Kopplung
@@ -4717,6 +4721,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       window.removeEventListener('aregolandnative:user-unlocked', onUserUnlocked);
       window.removeEventListener(IDENTITY_REPROVE_EVENT, onReprove);
       window.removeEventListener(CONTACT_OUTBOX_CHANGED, onOutboxChanged);
+      window.removeEventListener(HOUSE_MEMBER_WATCH_CHANGED, onOutboxChanged);
       window.removeEventListener(PAIR_PEER_PRESENT_EVENT, onPairPeer);
       window.removeEventListener(PAIR_REFUSED_EVENT, onPairRefused);
       window.removeEventListener(CONTACT_OUTBOX_EXPIRED, onOutboxExpired);

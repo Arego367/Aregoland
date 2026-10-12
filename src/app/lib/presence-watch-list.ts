@@ -9,6 +9,7 @@ import { loadContacts } from "@/app/auth/contacts";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
 import { contactOutboxTargets, contactOutboxSpaces } from "@/app/lib/contact-outbox";
+import { houseMemberWatch } from "@/app/lib/house-member-watch";
 
 /**
  * 1377f (Regel 5) — Die Beobachtungs-Liste für `auth` UND `update_presence`,
@@ -25,14 +26,20 @@ import { contactOutboxTargets, contactOutboxSpaces } from "@/app/lib/contact-out
  *
  * `watchSpaces` nennt je Outbox-Ziel das Haus, aus dem die Anfrage kommt — der
  * Grund, den der Server prüft (1377f); der Server sucht Häuser nicht selbst.
+ *
+ * 2802i: house members who are no contacts come in the same way — with their
+ * house as the reason (`house-member-watch.ts`), after the outbox targets and
+ * before the contacts. Without them their key was never learned.
  */
 export function presenceWatchList(): { watchIds: string[]; watchSpaces: Record<string, string> } {
   const verwalter = getVerwalter();
+  const houseMembers = houseMemberWatch();
   const head = [...new Set([
     ...loadLinkedChildren().map((c) => c.childId),
     ...verwalter,
     ...verwalter.flatMap((g) => getContactDevices(g).map((d) => d.deviceId)),
     ...contactOutboxTargets(),
+    ...Object.keys(houseMembers),
   ])].filter(Boolean);
   const headSet = new Set(head);
   const contacts = [...new Set(loadContacts().map((c) => c.deviceId))].filter((id) => id && !headSet.has(id));
@@ -47,7 +54,7 @@ export function presenceWatchList(): { watchIds: string[]; watchSpaces: Record<s
     rotated = [...contacts.slice(start), ...contacts.slice(0, start)];
   }
   const watchIds = [...head, ...rotated];
-  return { watchIds, watchSpaces: contactOutboxSpaces() };
+  return { watchIds, watchSpaces: { ...houseMembers, ...contactOutboxSpaces() } };
 }
 
 /** 2943: what the server takes (see head comment) and the rotation offset. */

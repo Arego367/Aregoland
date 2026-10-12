@@ -52,6 +52,10 @@
 //       lange, wie der Absender sie höchstens hält. Geprüft ist das
 //       Gedächtnis; dass der Empfangs-Zweig in `use-inbox-listener.ts` es
 //       fragt, deckt dieser Lauf NICHT (der Zweig hängt am ganzen Hook).
+//   W15 (2802i) a house member who is no contact stands on the list with its
+//       house as the reason (`house-member-watch.ts`) — before the contacts,
+//       and gone again once its user drops it. Before, its key was never
+//       learned („Der Schlüssel dieses Mitglieds ist noch nicht bekannt").
 //
 // Prüft die ECHTEN Module (`contact-pairing.ts`, `contact-outbox.ts`); gestellt
 // sind nur `localStorage`, `fetch` und `window`.
@@ -109,6 +113,7 @@ const pairing = await import("../src/app/lib/contact-pairing.ts");
 const outbox = await import("../src/app/lib/contact-outbox.ts");
 const { storeLearnedIdentityKey } = await import("../src/app/lib/learned-identity-keys.ts");
 const { presenceWatchList } = await import("../src/app/lib/presence-watch-list.ts");
+const houseWatch = await import("../src/app/lib/house-member-watch.ts");
 const { LINKED_CHILDREN_KEY: LINKED_KEY } = await import("../src/app/lib/guardian-children.ts");
 const anfragen = await import("../src/app/lib/contact-requests.ts");
 
@@ -549,6 +554,35 @@ reset();
   ok(anfragen.isContactRequestDeclined(carla.deviceId, t0) === false, "W13 … und gilt nur für diesen Absender");
   ok(anfragen.CONTACT_REQUEST_DECLINED_MS >= outbox.CONTACT_OUTBOX_MAX_AGE_MS,
     "W13 das Gedächtnis hält mindestens so lange, wie der Absender die Anfrage hält");
+}
+
+// ── W15 ────────────────────────────────────────────────────────────────────
+reset();
+{
+  const kontakt = await makeDevice("Kontakt W15");
+  localStorage.setItem("aregoland_contacts", JSON.stringify([
+    { deviceId: kontakt.deviceId, displayName: "Kontakt", publicKeyJwk: kontakt.publicKeyJwk, addedAt: new Date().toISOString() },
+  ]));
+  const vorher = presenceWatchList();
+  ok(!vorher.watchIds.includes(carla.deviceId), "W15 Anker: ohne Nennung steht das Mitglied nicht auf der Liste");
+  const feuerVorher = events.filter((e) => e.type === houseWatch.HOUSE_MEMBER_WATCH_CHANGED).length;
+  houseWatch.setHouseMemberWatch("space-cloud:space-2802", () => ({ [carla.deviceId]: "space-2802" }));
+  ok(events.filter((e) => e.type === houseWatch.HOUSE_MEMBER_WATCH_CHANGED).length === feuerVorher + 1,
+    "W15 das Nennen löst ein neues update_presence aus (Ereignis)");
+  const { watchIds, watchSpaces } = presenceWatchList();
+  ok(watchIds.includes(carla.deviceId), "W15 das Haus-Mitglied (kein Kontakt) steht auf der Liste");
+  ok(watchSpaces[carla.deviceId] === "space-2802", "W15 … mit seinem Haus als Grund");
+  ok(watchIds.indexOf(carla.deviceId) < watchIds.indexOf(kontakt.deviceId), "W15 … vor den Kontakten");
+  houseWatch.setHouseMemberWatch("space-cloud:viele", () => Object.fromEntries(
+    Array.from({ length: 300 }, (_, n) => [`w15-${n}`, "space-viele"])));
+  const gross = presenceWatchList().watchIds.filter((id) => id.startsWith("w15-")).length;
+  ok(gross <= houseWatch.HOUSE_MEMBER_WATCH_MAX && presenceWatchList().watchIds.includes(kontakt.deviceId),
+    `W15 ein großes Haus nimmt höchstens ${houseWatch.HOUSE_MEMBER_WATCH_MAX} Plätze (${gross}), der Kontakt bleibt`);
+  houseWatch.setHouseMemberWatch("space-cloud:viele", null);
+  houseWatch.setHouseMemberWatch("space-cloud:space-2802", null);
+  const nachher = presenceWatchList();
+  ok(!nachher.watchIds.includes(carla.deviceId) && !nachher.watchSpaces[carla.deviceId],
+    "W15 Gegenseite: zurückgenommen ist es wieder weg");
 }
 
 console.log(failed === 0 ? "\nAlle Pruefungen gruen" : `\n${failed} Pruefung(en) rot`);

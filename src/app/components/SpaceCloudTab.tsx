@@ -108,6 +108,8 @@ import {
   loadDelegationPolicy, saveDelegationPolicy, clearDelegationPolicy,
 } from '@/app/lib/space-cloud-delegation-policy';
 import { sendCrossOwnerCopy } from '@/app/lib/cross-owner-delivery';
+import { setHouseMemberWatch, houseMemberWatchChanged } from '@/app/lib/house-member-watch';
+import { getLearnedIdentityKey } from '@/app/lib/learned-identity-keys';
 import {
   CloudFolderGalleryView, type GalleryFileItem,
 } from '@/app/components/CloudFolderGalleryView';
@@ -422,6 +424,20 @@ export default function SpaceCloudTab({
     [spaceMembers, actorDeviceId],
   );
 
+  // 2802i: a member who is no contact is learned only from a presence snapshot
+  // that names this house as the reason. While the house cloud is open, every
+  // possible recipient whose key is still missing stands on the watch list.
+  useEffect(() => {
+    if (!spaceId || recipientOptions.length === 0) return;
+    const owner = `space-cloud:${spaceId}`;
+    setHouseMemberWatch(owner, () => {
+      const out: Record<string, string> = {};
+      for (const m of recipientOptions) if (!getLearnedIdentityKey(m.deviceId)) out[m.deviceId] = spaceId;
+      return out;
+    });
+    return () => setHouseMemberWatch(owner, null);
+  }, [spaceId, recipientOptions]);
+
   // 418h: vorkommende Rollen im Haus (für die Freigabe-Auswahl „eine Rolle").
   const availableRoles = useMemo(() => {
     const set = new Set<string>();
@@ -668,6 +684,8 @@ export default function SpaceCloudTab({
       setError(t('spaceCloud.uploadNeedsFolder'));
       return;
     }
+    // 2802i: ask again — the member may have opened the house since.
+    houseMemberWatchChanged();
     setPickRecipientOpen(true);
   }, [currentParentId, t]);
   const handleRecipientPicked = useCallback((member: { deviceId: string; displayName: string }) => {

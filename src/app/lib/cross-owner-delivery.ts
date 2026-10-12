@@ -48,6 +48,7 @@ import { encryptForRecipient, encryptStringForRecipient, decryptStringFromSender
 import { storeIncomingCrossOwnerFile, hasOwnCloudInbox } from '@/app/lib/cloud-api';
 import { writeLocal, placeLocal, readLocal, localKey } from "@/app/lib/local-store";
 import { isSpaceMemberDevice, isRemovedFromSpace } from '@/app/lib/space-member-gate';
+import { setHouseMemberWatch, houseMemberWatchChanged } from '@/app/lib/house-member-watch';
 
 // ── Parameter ────────────────────────────────────────────────────────────────
 
@@ -311,7 +312,11 @@ function upsertOutbox(item: CrossOwnerOutboxItem): boolean {
     return false;
   }
   items.push(item);
-  return saveOutbox(items);
+  const saved = saveOutbox(items);
+  // 2802i: the recipient may be no contact — name it with its house, so its
+  // presence wakes the flush below.
+  if (saved) houseMemberWatchChanged();
+  return saved;
 }
 function removeOutbox(deliveryId: string): void {
   const items = loadOutbox();
@@ -334,6 +339,15 @@ async function loadOutboxBytes(item: CrossOwnerOutboxItem): Promise<Uint8Array |
 
 /** Offene Cross-Owner-Sendungen (für die Absender-Anzeige „noch nicht zustellbar"). */
 export function listCrossOwnerOutbox(): CrossOwnerOutboxItem[] { return loadOutbox(); }
+
+// 2802i: every recipient a copy still waits for stands on the presence watch
+// list with its house as the reason — a member who is no contact was never
+// watched, so its going online never flushed the copy.
+setHouseMemberWatch('cross-owner-outbox', () => {
+  const out: Record<string, string> = {};
+  for (const i of loadOutbox()) if (i.recipientDeviceId && i.spaceId) out[i.recipientDeviceId] = i.spaceId;
+  return out;
+});
 
 function loadReceived(): string[] {
   try { const raw = localStorage.getItem(RECEIVED_KEY); const a = raw ? JSON.parse(raw) : []; return Array.isArray(a) ? a : []; }
