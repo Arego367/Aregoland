@@ -1,0 +1,12 @@
+diff --git a/src/app/lib/cross-owner-delivery.ts b/src/app/lib/cross-owner-delivery.ts
+--- a/src/app/lib/cross-owner-delivery.ts
++++ b/src/app/lib/cross-owner-delivery.ts
+@@ -315,7 +315,7 @@
+   const saved = saveOutbox(items);
+   // 2802i: the recipient may be no contact — name it with its house, so its
+   // presence wakes the flush below.
+-  if (saved) houseMemberWatchChanged();
++  void saved;
+   return saved;
+ }
+ function removeOutbox(deliveryId: string): void {

@@ -1,0 +1,12 @@
+diff --git a/src/app/components/cloud/CredProviderFields.tsx b/src/app/components/cloud/CredProviderFields.tsx
+--- a/src/app/components/cloud/CredProviderFields.tsx
++++ b/src/app/components/cloud/CredProviderFields.tsx
+@@ -59,7 +59,7 @@
+ // says so openly wherever it is picked or listed. Only fixed providers belong
+ // here — where an own S3/WebDAV/NextCloud server stands, the person chose
+ // themselves, and we cannot know it.
+-const OUTSIDE_EU_PROVIDERS: ReadonlySet<string> = new Set(['google-drive']);
++const OUTSIDE_EU_PROVIDERS: ReadonlySet<string> = new Set(['googledrive']);
+ 
+ export function providerOutsideEu(provider: string): boolean {
+   return OUTSIDE_EU_PROVIDERS.has(provider);
