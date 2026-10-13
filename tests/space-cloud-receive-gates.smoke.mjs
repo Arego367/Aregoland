@@ -16,6 +16,7 @@
 //      claimed creator keeps that creator only with the creator's own creation
 //      proof (or a createdAt before the cut-off); otherwise it is credited to
 //      the signer — never hidden (2949ag).
+//   7. A room's folder assignment raises the house version, so it is pulled (3248b).
 //
 // Run:  npx tsx tests/space-cloud-receive-gates.smoke.mjs
 
@@ -426,6 +427,20 @@ console.log('\n── 3005c: creation proof on the receive path ──');
     'download: an entry filed under W1 without W1\'s creation proof is credited to its signer [core]');
   await deliverDl(await signed(w2, 'download', dl('dl-legacy', w1.deviceId, '2026-09-01T00:00:00.000Z')), w2);
   ok(creatorHere('download', 'dl-legacy') === w1.deviceId, 'download: a proof-less entry from before the cut-off keeps its creator');
+}
+
+// 7. 3248b: assigning a room's folder raises the house version — without it the
+//    version probe never made anyone pull, and the folder stayed on this device.
+{
+  const { setRoomCloudFolder } = await import('../src/app/lib/space-room-cloud.ts');
+  const { SpaceVersionStore } = await import('../src/app/lib/gossip.ts');
+  const before = SpaceVersionStore.get(SPACE)?.version ?? 0;
+  ok(setRoomCloudFolder(SPACE, 'room1', 'folder-3248'), 'room folder: the change is stored');
+  ok((SpaceVersionStore.get(SPACE)?.version ?? 0) === before + 1, 'room folder: the house version goes up [core]');
+  ok(setRoomCloudFolder(SPACE, 'room1', null), 'room folder: unassigning is stored');
+  ok((SpaceVersionStore.get(SPACE)?.version ?? 0) === before + 2, 'room folder: unassigning raises the house version too [core]');
+  ok(!setRoomCloudFolder(SPACE, 'room1', null), 'room folder: no change, no new version');
+  ok((SpaceVersionStore.get(SPACE)?.version ?? 0) === before + 2, 'room folder: an unchanged folder leaves the version alone');
 }
 
 console.log(failed ? `\n${failed} failed` : '\nall green');

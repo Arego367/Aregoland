@@ -26,6 +26,8 @@
 import { loadIdentity } from "@/app/auth/identity";
 import { loadSpaces, saveSpaces, type Room, type Space, memberHasDevice, memberRoleList } from "@/app/lib/spaces-domain";
 import { isSpaceMemberDevice } from "@/app/lib/space-member-gate";
+import { SpaceVersionStore } from "@/app/lib/gossip";
+import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import {
   readSpaceRecord,
   readSpaceRecords,
@@ -54,8 +56,7 @@ import {
 /**
  * Einem Raum einen (Top-Level-)Ordner der Haus-Wolke zuweisen oder die Zuordnung
  * lösen (`folderId === null`). Schreibt das `cloudFolderId`-Feld an den Raum und
- * speichert die Spaces — die Zuordnung propagiert über den bestehenden Raum-Sync
- * (Haus-Heartbeat, P2P). Gibt `true` zurück, wenn etwas geändert wurde.
+ * speichert die Spaces — dann Haus-Version hoch und Sync an alle Mitglieder (P2P). Gibt `true` zurück, wenn etwas geändert wurde.
  */
 export function setRoomCloudFolder(
   spaceId: string,
@@ -74,7 +75,19 @@ export function setRoomCloudFolder(
   // 2949r: stamped, so the change — an unset too — wins the merge everywhere.
   nextRooms[ri] = { ...nextRooms[ri], cloudFolderId: folderId ?? undefined, cloudFolderSetAt: new Date().toISOString() };
   spaces[si] = { ...spaces[si], rooms: nextRooms };
-  saveSpaces(spaces);
+  if (!saveSpaces(spaces)) return false;
+  // 3248b: a plain local save reached nobody — the house sync only carries a
+  // change that raised the house version. Raise it and push the house to every
+  // member now; whoever is offline pulls it on the next version probe.
+  const me = loadIdentity()?.deviceId;
+  if (me) {
+    const space = spaces[si];
+    const myRole = space.members.find((m) => memberHasDevice(m, me))?.role ?? "guest";
+    SpaceVersionStore.increment(spaceId, me, myRole);
+    for (const m of space.members) {
+      if (m.deviceId && m.deviceId !== me) void sendSpaceSyncTo(m.deviceId, space);
+    }
+  }
   return true;
 }
 
