@@ -2903,7 +2903,6 @@
     }
   },
   "spaceCloud": {
-    "noAccess": "Je hebt een rol in het huis nodig om de bestanden te zien. Vraag het de oprichter.",
     "noBridgeOnline": "Op dit moment is er geen apparaat van een beheerder online. Een bestand kan pas worden overgedragen zodra een apparaat van de oprichter of een beheerder online is.",
     "accessDeniedUpload": "Je mag in deze kamer geen bestanden uploaden.",
     "accessDeniedSee": "Je mag de bestanden in deze kamer niet bekijken.",

@@ -3459,7 +3459,6 @@
     }
   },
   "spaceCloud": {
-    "noAccess": "Ai nevoie de un rol în Spațiu ca să vezi fișierele. Întreabă Fondatorul.",
     "noBridgeOnline": "Chiar acum niciun dispozitiv de administrator nu este online. Un fișier poate fi transferat abia când un dispozitiv al Fondatorului sau al unui administrator este online.",
     "accessDeniedUpload": "Nu ai voie să încarci fișiere în această Cameră.",
     "accessDeniedSee": "Nu ai voie să vezi fișierele din această Cameră.",

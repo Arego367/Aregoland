@@ -2910,7 +2910,6 @@
     }
   },
   "spaceCloud": {
-    "noAccess": "Ahhoz, hogy lásd a fájlokat, szerepkörre van szükséged a térben. Kérdezd meg az alapítót.",
     "noBridgeOnline": "Jelenleg egyetlen kezelésre jogosult eszköz sincs online. Fájlt csak akkor lehet átvinni, ha az alapító vagy egy kezelési joggal rendelkező tag eszköze online van.",
     "accessDeniedUpload": "Ebben a szobában nem tölthetsz fel fájlokat.",
     "accessDeniedSee": "Ebben a szobában nem nézheted meg a fájlokat.",

@@ -2903,7 +2903,6 @@
     }
   },
   "spaceCloud": {
-    "noAccess": "Za ogled datotek potrebuješ vlogo v hiši. Vprašaj ustanovitelja.",
     "noBridgeOnline": "Trenutno nobena naprava upravitelja ni online. Datoteko je mogoče prenesti šele, ko je online naprava ustanovitelja ali upravitelja.",
     "accessDeniedUpload": "V tej sobi ne smeš nalagati datotek.",
     "accessDeniedSee": "Datotek v tej sobi ne smeš videti.",

@@ -2910,7 +2910,6 @@
     }
   },
   "spaceCloud": {
-    "noAccess": "Il te faut un rôle dans l'espace pour voir les fichiers. Demande au fondateur.",
     "noBridgeOnline": "Aucun appareil de tuteur n'est en ligne pour le moment. Un fichier ne peut être transféré que lorsqu'un appareil du fondateur ou d'un tuteur est en ligne.",
     "accessDeniedUpload": "Tu n'as pas le droit de charger des fichiers dans cette salle.",
     "accessDeniedSee": "Tu n'as pas le droit de voir les fichiers de cette salle.",

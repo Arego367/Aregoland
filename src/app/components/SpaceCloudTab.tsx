@@ -10,7 +10,8 @@
  * - Andere Rollen / Custom-Rollen: lesen + schreiben (Ordner anlegen,
  *   hochladen, eigene Datei löschen) — können fremde Inhalte nicht
  *   löschen.
- * - Gast (`guest`): nur lesen. Plus- und Mehr-Menü sind dann ausgeblendet.
+ * - Gast (`guest`): nur lesen. Plus- und Mehr-Menü sind dann ausgeblendet
+ *   (3248g: vorher sah er gar nichts).
  *
  * E2E-Verschlüsselung (1224a + 418g, Card 6.74):
  * - Hat der Raum eine MLS-Gruppe (Card 6.27, ab Schwelle ~1000 Mitglieder),
@@ -127,7 +128,6 @@ interface SpaceCloudTabProps {
   spaceName: string;
   actorDeviceId: string;
   signingKey: SigningKey | null;
-  canRead: boolean;
   canWrite: boolean;
   canDelete: boolean;
   /** 418y: Ist der Aktor der Haus-Gründer? Nur der Gründer kann gültige
@@ -227,7 +227,6 @@ export default function SpaceCloudTab({
   spaceName,
   actorDeviceId,
   signingKey,
-  canRead,
   canWrite,
   canDelete,
   isFounder = false,
@@ -1513,15 +1512,6 @@ export default function SpaceCloudTab({
       />
     );
   }, [fileMenuActions, canWrite, effectiveCanDelete, actorDeviceId, t]);
-
-  if (!canRead) {
-    return (
-      <div className="flex flex-col items-center justify-center py-12 text-center space-y-3 text-fg-muted">
-        <Cloud size={36} aria-hidden="true" className="opacity-40" />
-        <p className="text-sm max-w-xs leading-relaxed">{t('spaceCloud.noAccess')}</p>
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-3">

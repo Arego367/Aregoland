@@ -3064,7 +3064,6 @@
     }
   },
   "spaceCloud": {
-    "noAccess": "You need a role in the Space to see the files. Ask the Founder.",
     "noBridgeOnline": "No Guardian device is online right now. A file can only be transferred once a device of the Founder or a Guardian is online.",
     "accessDeniedUpload": "You are not allowed to upload files in this Room.",
     "accessDeniedSee": "You are not allowed to see the files in this Room.",

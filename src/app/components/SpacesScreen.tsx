@@ -1,4 +1,5 @@
 import { appLocale, formatClock } from "@/app/lib/clock-format";
+import { roleLabel } from "@/app/lib/space-access-notify";
 import { NO_NAME, wireName } from "@/app/lib/shareable-name";
 import { memberListMayCarryMyName } from "@/app/lib/shared-contact-profiles";
 import { useState, useMemo, useRef, useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from "react";
@@ -12519,8 +12520,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       //   * founder/admin → lesen + schreiben + alle löschen
                       //   * andere Rollen (member, custom)  → lesen + schreiben
                       //     (eigene Datei löschen via canDeleteEntry)
-                      //   * guest → nur lesen
-                      const cloudCanRead = myRole !== "guest";
+                      //   * guest → nur lesen (3248g: vorher sah er gar nichts;
+                      //     Karte 10.7 und die Empfänger-Gates lassen ihn lesen)
                       const cloudCanWrite = myRole !== "guest";
                       const cloudCanDelete = myRole === "founder" || myRole === "admin";
                       return (
@@ -12529,7 +12530,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           spaceName={selectedSpace.name}
                           actorDeviceId={identity.deviceId}
                           signingKey={getSigningKey(identity)}
-                          canRead={cloudCanRead}
                           canWrite={cloudCanWrite}
                           canDelete={cloudCanDelete}
                           isFounder={myRole === "founder"}
@@ -12564,7 +12564,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   const canWrite = ch.writeRoles.includes(r);
                                   return (
                                     <Badge key={String(r)} tone={roleBadgeTone(String(r), selectedSpace?.customRoles)}>
-                                      {String(r)} · {canWrite ? t('spaces.writeShort') : t('spaces.readShort')}
+                                      {roleLabel(String(r), t)} · {canWrite ? t('spaces.writeShort') : t('spaces.readShort')}
                                     </Badge>
                                   );
                                 })}
@@ -12769,7 +12769,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               const canWrite = ch.writeRoles.includes(r);
                               return (
                                 <Badge key={String(r)} tone={roleBadgeTone(String(r), selectedSpace?.customRoles)}>
-                                  {String(r)} · {canWrite ? t('spaces.writeShort') : t('spaces.readShort')}
+                                  {roleLabel(String(r), t)} · {canWrite ? t('spaces.writeShort') : t('spaces.readShort')}
                                 </Badge>
                               );
                             })}
@@ -14766,10 +14766,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     Rollen-Label + Lesen/Schreiben lokalisiert (Code=englisch, UI=i18n). */}
                                 {ch.readRoles.map(r => {
                                   const canWrite = ch.writeRoles.includes(r);
-                                  const label = r === "founder" ? t('spaces.role_founder')
-                                    : r === "admin" ? t('spaces.role_admin')
-                                    : r === "guest" ? t('spaces.role_guest')
-                                    : (selectedSpace.customRoles ?? []).find(cr => cr.name === r)?.name ?? String(r);
+                                  const label = roleLabel(String(r), t);
                                   return (
                                     <span key={String(r)} className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${canWrite ? "bg-accent-soft text-accent" : "bg-accent-soft text-accent"}`}>
                                       {label} · {canWrite ? t('spaces.channelBadge_write') : t('spaces.channelBadge_read')}

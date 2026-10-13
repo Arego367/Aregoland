@@ -2903,7 +2903,6 @@
     }
   },
   "spaceCloud": {
-    "noAccess": "Na zobrazenie súborov potrebuješ rolu v dome. Opýtaj sa zakladateľa.",
     "noBridgeOnline": "Momentálne nie je online žiadne zariadenie správcu. Súbor sa dá preniesť až vtedy, keď je online zariadenie zakladateľa alebo správcu.",
     "accessDeniedUpload": "V tejto miestnosti nesmieš nahrávať súbory.",
     "accessDeniedSee": "Nesmieš si pozrieť súbory v tejto miestnosti.",

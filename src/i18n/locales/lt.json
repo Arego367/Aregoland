@@ -2907,7 +2907,6 @@
     }
   },
   "spaceCloud": {
-    "noAccess": "Kad matytumėte failus, jums reikia rolės šioje erdvėje. Kreipkitės į įkūrėją.",
     "noBridgeOnline": "Šiuo metu neprisijungęs nė vienas tvarkytojo įrenginys. Failą bus galima perkelti tik tada, kai prisijungs įkūrėjo arba tvarkytojo įrenginys.",
     "accessDeniedUpload": "Šiame kambaryje jums neleidžiama įkelti failų.",
     "accessDeniedSee": "Šiame kambaryje jums neleidžiama peržiūrėti failų.",

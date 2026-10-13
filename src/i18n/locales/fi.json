@@ -2910,7 +2910,6 @@
     }
   },
   "spaceCloud": {
-    "noAccess": "Tarvitset roolin tilassa nähdäksesi tiedostot. Kysy perustajalta.",
     "noBridgeOnline": "Juuri nyt yhtään ylläpitäjän laitetta ei ole verkossa. Tiedosto voidaan siirtää vasta, kun perustajan tai ylläpitäjän laite on verkossa.",
     "accessDeniedUpload": "Et saa ladata tiedostoja ylös tähän huoneeseen.",
     "accessDeniedSee": "Et saa katsoa tämän huoneen tiedostoja.",

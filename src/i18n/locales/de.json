@@ -4686,7 +4686,6 @@
     "storageNotSavedBody": "Der Speicher dieses Geräts ist voll. Neue Ordner und Dateien, Änderungen und neu hinzugekommene Geräte werden gerade nicht vermerkt — sie fehlen beim nächsten Öffnen, und ein neues Gerät bekommt nichts von deinen anderen. Schaffe Platz, dann geht es weiter."
   },
   "spaceCloud": {
-    "noAccess": "Du brauchst eine Rolle im Haus, um die Dateien zu sehen. Frag den Gründer.",
     "noBridgeOnline": "Gerade ist kein Verwalter-Gerät online. Eine Datei kann erst übertragen werden, wenn ein Gerät des Gründers oder eines Verwalters online ist.",
     "purgeNeedsBridge": "Die Datei liegt beim Speicher des Hauses, und löschen kann sie nur ein Gerät, auf dem dieser Speicher eingerichtet ist (beim Gründer oder einem Verwalter). Lösche auf so einem Gerät — bis dahin bleibt alles, wie es ist.",
     "providerUnsupported": "Dieser Speicher-Anbieter wird in der Haus-Wolke nicht unterstützt. Es wurde nichts geändert.",

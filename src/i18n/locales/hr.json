@@ -2903,7 +2903,6 @@
     }
   },
   "spaceCloud": {
-    "noAccess": "Trebaš ulogu u kući da vidiš datoteke. Pitaj osnivača.",
     "noBridgeOnline": "Trenutačno nijedan uređaj administratora nije online. Datoteka se može prenijeti tek kada uređaj osnivača ili administratora bude online.",
     "accessDeniedUpload": "U ovoj sobi ne smiješ prenositi datoteke.",
     "accessDeniedSee": "Ne smiješ pregledavati datoteke u ovoj sobi.",

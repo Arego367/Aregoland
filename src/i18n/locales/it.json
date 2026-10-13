@@ -2910,7 +2910,6 @@
     }
   },
   "spaceCloud": {
-    "noAccess": "Ti serve un ruolo nello spazio per vedere i file. Chiedi al fondatore.",
     "noBridgeOnline": "Al momento nessun dispositivo di amministrazione è online. Un file può essere trasferito solo quando è online un dispositivo del fondatore o di un amministratore.",
     "accessDeniedUpload": "Non puoi caricare file in questa stanza.",
     "accessDeniedSee": "Non puoi vedere i file in questa stanza.",

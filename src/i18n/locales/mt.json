@@ -2910,7 +2910,6 @@
     }
   },
   "spaceCloud": {
-    "noAccess": "Għandek bżonn rwol fl-ispazju biex tara l-fajls. Staqsi lill-fundatur.",
     "noBridgeOnline": "Bħalissa m’hemm l-ebda apparat ta’ amministratur onlajn. Fajl jista’ jiġi trasferit biss meta jkun onlajn apparat tal-fundatur jew ta’ amministratur.",
     "accessDeniedUpload": "Ma tistax ittella’ fajls f’din il-kamra.",
     "accessDeniedSee": "Ma tistax tara l-fajls f’din il-kamra.",

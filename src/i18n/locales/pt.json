@@ -2910,7 +2910,6 @@
     }
   },
   "spaceCloud": {
-    "noAccess": "Precisas de uma função no espaço para ver os ficheiros. Pede ao Fundador.",
     "noBridgeOnline": "De momento não há nenhum dispositivo de gestor online. Um ficheiro só pode ser transferido quando um dispositivo do Fundador ou de um gestor estiver online.",
     "accessDeniedUpload": "Não podes carregar ficheiros nesta sala.",
     "accessDeniedSee": "Não podes ver os ficheiros nesta sala.",

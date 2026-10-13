@@ -2908,7 +2908,6 @@
     }
   },
   "spaceCloud": {
-    "noAccess": "Failide nägemiseks vajad majas rolli. Küsi asutajalt.",
     "noBridgeOnline": "Hetkel ei ole ühtegi eestkostja seadet võrgus. Faili saab üle kanda alles siis, kui võrgus on asutaja või mõne eestkostja seade.",
     "accessDeniedUpload": "Sul ei ole lubatud selles toas faile üles laadida.",
     "accessDeniedSee": "Sul ei ole lubatud selle toa faile vaadata.",

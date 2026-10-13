@@ -2903,7 +2903,6 @@
     }
   },
   "spaceCloud": {
-    "noAccess": "Potrzebujesz roli w domu, aby zobaczyć pliki. Zapytaj założyciela.",
     "noBridgeOnline": "Obecnie żadne urządzenie administratora nie jest online. Plik można przesłać dopiero, gdy urządzenie założyciela lub administratora będzie online.",
     "accessDeniedUpload": "Nie możesz przesyłać plików w tym pokoju.",
     "accessDeniedSee": "Nie możesz przeglądać plików w tym pokoju.",

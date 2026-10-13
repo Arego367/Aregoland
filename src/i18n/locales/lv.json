@@ -2907,7 +2907,6 @@
     }
   },
   "spaceCloud": {
-    "noAccess": "Tev vajag lomu mājā, lai redzētu failus. Prasi dibinātājam.",
     "noBridgeOnline": "Šobrīd tiešsaistē nav nevienas administratora ierīces. Failu var pārsūtīt tikai tad, kad tiešsaistē ir dibinātāja vai administratora ierīce.",
     "accessDeniedUpload": "Tev šajā istabā nav atļauts augšupielādēt failus.",
     "accessDeniedSee": "Tev šajā istabā nav atļauts skatīt failus.",

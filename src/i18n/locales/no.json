@@ -2903,7 +2903,6 @@
     }
   },
   "spaceCloud": {
-    "noAccess": "Du trenger en rolle i huset for å se filene. Spør grunnleggeren.",
     "noBridgeOnline": "Akkurat nå er ingen administrator-enhet online. En fil kan først overføres når en enhet som tilhører grunnleggeren eller en administrator er online.",
     "accessDeniedUpload": "Du har ikke lov til å laste opp filer i dette rommet.",
     "accessDeniedSee": "Du har ikke lov til å se filene i dette rommet.",

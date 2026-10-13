@@ -2910,7 +2910,6 @@
     }
   },
   "spaceCloud": {
-    "noAccess": "Necesitas un rol en el espacio para ver los archivos. Pregúntale al fundador.",
     "noBridgeOnline": "Ahora mismo no hay ningún dispositivo de un tutor en línea. Un archivo solo se puede transferir cuando esté en línea un dispositivo del fundador o de un tutor.",
     "accessDeniedUpload": "No puedes subir archivos en esta sala.",
     "accessDeniedSee": "No puedes ver los archivos de esta sala.",
