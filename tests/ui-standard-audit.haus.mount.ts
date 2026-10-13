@@ -369,7 +369,6 @@ export const CASES: AuditCases = {
         spaceName: 'Familie Wilkat',
         actorDeviceId: IDENTITY.deviceId,
         signingKey: null,
-        canRead: true,
         canWrite: true,
         canDelete: true,
         isFounder: true,

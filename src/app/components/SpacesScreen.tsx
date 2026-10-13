@@ -1,5 +1,6 @@
 import { appLocale, formatClock } from "@/app/lib/clock-format";
 import { roleLabel } from "@/app/lib/space-access-notify";
+import { houseCloudRights } from "@/app/lib/house-cloud-rights";
 import { NO_NAME, wireName } from "@/app/lib/shareable-name";
 import { memberListMayCarryMyName } from "@/app/lib/shared-contact-profiles";
 import { useState, useMemo, useRef, useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from "react";
@@ -12516,23 +12517,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     )}
                     {roomSubTab === "files" && identity && (() => {
                       // 1222d: Haus-Wolke. Berechtigungen aus der Rollen-Matrix
-                      // (Card 6.3). Phase-1-Mapping:
-                      //   * founder/admin → lesen + schreiben + alle löschen
-                      //   * andere Rollen (member, custom)  → lesen + schreiben
-                      //     (eigene Datei löschen via canDeleteEntry)
-                      //   * guest → nur lesen (3248g: vorher sah er gar nichts;
-                      //     Karte 10.7 und die Empfänger-Gates lassen ihn lesen)
-                      const cloudCanWrite = myRole !== "guest";
-                      const cloudCanDelete = myRole === "founder" || myRole === "admin";
+                      // (Card 6.3) — die Abbildung steht in house-cloud-rights.ts;
+                      // ein Gast liest (3248g), jede Rolle sieht den Tab.
                       return (
                         <SpaceCloudTab
                           spaceId={selectedSpace.id}
                           spaceName={selectedSpace.name}
                           actorDeviceId={identity.deviceId}
                           signingKey={getSigningKey(identity)}
-                          canWrite={cloudCanWrite}
-                          canDelete={cloudCanDelete}
-                          isFounder={myRole === "founder"}
+                          {...houseCloudRights(myRole)}
                           spaceMembers={(selectedSpace.members ?? []).map((m) => ({
                             deviceId: m.deviceId,
                             displayName: m.displayName,
