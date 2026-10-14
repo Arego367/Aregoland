@@ -746,8 +746,6 @@
     "sendingNotDelivered": "Nicht zugestellt",
     "sendingRetryAria": "In die Gruppe {{name}} erneut senden",
     "leaveStillSending": "Dein Gerät schickt den anderen noch, dass du nicht mehr dabei bist. Die Gruppe ist danach bei dir weg — du siehst dann nicht mehr, ob es angekommen ist.",
-    "childrenRowSubtitle_one": "{{count}} Kind · Taschengeld, Belohnung, Verwalten",
-    "childrenRowSubtitle_other": "{{count}} Kinder · Taschengeld, Belohnung, Verwalten",
     "plusGroup": "Gruppe",
     "plusGroupHint": "Leute wählen, Bereiche später einschalten",
     "plusGroupHintAsk": "Mit Erlaubnis von {{name}}",

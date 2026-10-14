@@ -2178,7 +2178,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             <KreisRowCard
               leading={<SectionTile icon={Baby} tone="green" />}
               title={t("kreis.childrenTitle")}
-              subtitle={t("kreis.childrenRowSubtitle", { count: snapshot.children.length })}
+              subtitle={t("kreis.childrenSummary", { count: snapshot.children.length })}
               onOpen={() => setKidsWindowOpen(true)}
             />
           ) : null}
