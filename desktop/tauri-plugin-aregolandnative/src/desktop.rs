@@ -244,13 +244,18 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
-    // 2949be: no key store on the desktop yet — the app keeps the mirror as
-    // before there (a step of its own builds the desktop key store).
-    pub fn mirror_seal(&self, _data_b64: String) -> crate::Result<MirrorBlob> {
-        Err(Error::Other("mirror_seal_unavailable".into()))
+    // 2949bi: Windows seals with DPAPI (bound to the Windows user profile);
+    // Linux answers `mirror_seal_unavailable` and the app keeps the mirror as
+    // before there (`mirror_seal.rs`).
+    pub fn mirror_seal(&self, data_b64: String) -> crate::Result<MirrorBlob> {
+        crate::mirror_seal::seal(&data_b64)
+            .map(|data_b64| MirrorBlob { data_b64 })
+            .map_err(Error::Other)
     }
 
-    pub fn mirror_open(&self, _data_b64: String) -> crate::Result<MirrorBlob> {
-        Err(Error::Other("mirror_seal_unavailable".into()))
+    pub fn mirror_open(&self, data_b64: String) -> crate::Result<MirrorBlob> {
+        crate::mirror_seal::open(&data_b64)
+            .map(|data_b64| MirrorBlob { data_b64 })
+            .map_err(Error::Other)
     }
 }

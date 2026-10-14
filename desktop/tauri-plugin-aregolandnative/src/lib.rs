@@ -42,6 +42,8 @@ mod models;
 
 #[cfg(desktop)]
 mod desktop;
+#[cfg(desktop)]
+mod mirror_seal;
 #[cfg(mobile)]
 mod mobile;
 

@@ -22,5 +22,11 @@ tauri = { version = "2" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+# 2949bi (Aras 2949bh/2949bo): Windows DPAPI for the sealed native mirror —
+# the key belongs to the Windows user profile. Microsoft's own bindings, Windows
+# only; already in the build indirectly (Cargo.lock), here directly.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Cryptography"] }
+
 [build-dependencies]
 tauri-plugin = { version = "2", features = ["build"] }
