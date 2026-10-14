@@ -85,8 +85,8 @@ async function seedAlleBereiche(): Promise<void> {
 export const CASES: AuditCases = {
   // ── Ansichten ─────────────────────────────────────────────────────────────
   /**
-   * Der Schirm, wie er aufschlaegt: die zugeklappte Gruppen-Karte und die
-   * zugeklappte Kinder-Karte. Bis 1172 war davon nichts gemessen — der Bereich
+   * Der Schirm, wie er aufschlaegt: die Gruppen-Zeile, die Kinder-Zeile und
+   * darunter die Anlege-Karten „+ Gruppe"/„+ Kind" (3110). Bis 1172 war davon nichts gemessen — der Bereich
    * kannte nur seine drei Portal-Faelle.
    */
   'kreis/uebersicht': {
@@ -96,7 +96,7 @@ export const CASES: AuditCases = {
     seed: seedGruppenChat,
   },
   /**
-   * Die aufgeklappte Gruppen-Karte mit ALLEN neun Bereichen — die inhaltlich
+   * Das Gruppen-Fenster (3110) mit ALLEN neun Bereichen als eigene Karten — die inhaltlich
    * reichste Ansicht des Moduls und die mit den meisten kleinen Knoepfen
    * (Anlegen, Ausblenden, Verwalten je Bereich).
    */
@@ -108,7 +108,7 @@ export const CASES: AuditCases = {
     seed: seedAlleBereiche,
   },
   /**
-   * Die aufgeklappte Kinder-Karte: je verknuepftem Kind die Taschengeld-Spur
+   * Das Kinder-Fenster (3110): je verknuepftem Kind die Taschengeld-Spur
    * und „Verwalten". Der Grund-Bestand bringt zwei Kinder mit.
    */
   'kreis/kinder-offen': {
@@ -136,7 +136,8 @@ export const CASES: AuditCases = {
   // ── Portal-Ebenen ─────────────────────────────────────────────────────────
   'kreis/gruppe-erstellen': {
     deck: '918',
-    open: ['[aria-label="Menü"]', '[role="menuitem"]:has-text("Gruppe erstellen")'],
+    // Seit 3110 die Karte „+ Gruppe" unter der Liste, nicht mehr das Kopf-Menü.
+    open: ['button[aria-label="Gruppe erstellen"]'],
     render: () => React.createElement(KreisScreen, { ...NAV, identity: IDENTITY } as never),
   },
   /**
@@ -151,8 +152,8 @@ export const CASES: AuditCases = {
    */
   'kreis/mitglied-zuweisen': {
     deck: '918',
-    // Erst die Gruppen-Karte aufklappen (sie startet zu), dann der Anlege-Knopf
-    // im Termin-Bereich — der steht sonst gar nicht im Baum.
+    // Erst das Gruppen-Fenster oeffnen (3110), dann der Anlege-Knopf im
+    // Termin-Bereich — der steht sonst gar nicht im Baum.
     open: ['button:has-text("Wandergruppe")', 'button[aria-label="Termin in Wandergruppe anlegen"]'],
     seed: async () => {
       await seedGruppenChat();

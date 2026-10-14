@@ -1,6 +1,6 @@
 import { appLocale } from "@/app/lib/clock-format";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "@/i18n/react";
 import {
   Award,
@@ -9,6 +9,7 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  ChevronRight,
   Circle,
   EyeOff,
   X,
@@ -22,9 +23,7 @@ import {
   LogOut,
   MessageCircle,
   Package,
-  Phone,
   Pin,
-  Video,
   PiggyBank,
   Play,
   Plus,
@@ -39,7 +38,6 @@ import {
   Wallet,
 } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
-import CollapsibleSection from "./CollapsibleSection";
 import SectionTile from "./SectionTile";
 import SettingRow from "./SettingRow";
 import { SortableList, useSortableItem, moveItem } from "@/app/components/ui/DragDrop";
@@ -421,7 +419,8 @@ const EMPTY_CIRCLE_GROUP_STATES: CircleGroupStates = { states: new Map(), nextCh
 
 export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onRetryInvite, onOpenGroupProfile, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onOpenFamily, onLinkGuardian, onStartGroupCall, onRemoveGroup, onGroupMetaUpdated, initialOpenGroupId = null, onInitialOpenGroupConsumed }: KreisScreenProps) {
   const { t } = useTranslation();
-  const [kinderOpen, setKinderOpen] = useState(false);
+  // 3110: „Kinder" / „Deine Familie" öffnet als eigenes Fenster.
+  const [kidsWindowOpen, setKidsWindowOpen] = useState(false);
 
   // Echte Menschen-Einträge (Personen zusammengefasst, Kind-Sperre gefiltert)
   // plus Personen-Index + Kontakt-IDs — als EIN Schnappschuss, neu geladen bei
@@ -1082,20 +1081,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     return map;
   }, [allGroups, identity, ownDeviceIds, personIndex, foldedDevicesOfPerson]);
 
-  // Der Kreis wird beim Verlassen abgebaut — seine offenen Karten sind danach
-  // weg. Kommt der Nutzer aus dem Alltag zurück, weil er dort einen Termin/eine
-  // Aufgabe/Liste dieser Gruppe angelegt hat, steht ihre Karte darum wieder
-  // offen: er sieht dasselbe wie vor dem Anlegen, nicht eine zugeklappte Liste.
-  const [groupOpen, setGroupOpen] = useState<Record<string, boolean>>(
-    () => (initialOpenGroupId ? { [initialOpenGroupId]: true } : {}),
-  );
-  // Die wieder geöffnete Karte gehört auch ins Bild — in einer längeren
-  // Gruppen-Liste läge sie sonst unter dem Rand und wirkte wie nicht offen.
-  const returnCardRef = useRef<HTMLDivElement | null>(null);
+  // 3110: Eine Gruppe öffnet als eigenes Fenster statt aufzuklappen. Der
+  // Kreis wird beim Verlassen abgebaut; kommt der Nutzer aus dem Alltag
+  // zurück, weil er dort einen Termin/eine Aufgabe/Liste dieser Gruppe
+  // angelegt hat, steht ihr Fenster darum wieder offen: er sieht dasselbe wie
+  // vor dem Anlegen, nicht die Liste.
+  const [openGroupId, setOpenGroupId] = useState<string | null>(initialOpenGroupId);
   useEffect(() => {
-    if (!initialOpenGroupId) return;
-    returnCardRef.current?.scrollIntoView({ block: "start" });
-    onInitialOpenGroupConsumed?.();
+    if (initialOpenGroupId) onInitialOpenGroupConsumed?.();
     // Nur beim Aufbau — die Vorbelegung gilt für genau diese eine Rückkehr.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1416,33 +1409,303 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     if (momentViewId && !snapshot.moments.some((m) => m.id === momentViewId)) setMomentView(null);
   }, [momentViewId, snapshot.moments]);
 
+  // 3110: Das Fenster einer Gruppe — der Weg in den Chat oben, darunter jeder
+  // sichtbare Bereich als eigene Karte, „Gruppe verwalten" als letzte Karte.
+  // Gibt es die Gruppe nicht mehr (entfernt, verlassen), schließt das Fenster
+  // von selbst und der Kreis steht wieder da.
+  const openGroup = openGroupId ? allGroups.find((c) => c.id === openGroupId) ?? null : null;
+  useEffect(() => {
+    if (openGroupId && !openGroup) setOpenGroupId(null);
+  }, [openGroupId, openGroup]);
+  const kidsWindowAvailable = snapshot.isChild || snapshot.children.length > 0;
+  useEffect(() => {
+    if (kidsWindowOpen && !kidsWindowAvailable) setKidsWindowOpen(false);
+  }, [kidsWindowOpen, kidsWindowAvailable]);
+  // „+ Gruppe" unter 12 nennt den Menschen, der Ja sagt — dieselbe Quelle wie
+  // der Hinweis in „Neue Gruppe" (1588).
+  const askGuardianName = snapshot.groupAdmission === "guardian" ? guardianName(null, getVerwalter()) : null;
+
+  const renderGroupWindow = (chat: PersistedChat): ReactNode => {
+    const gMoments = groupMomentsById[chat.id] ?? [];
+    const content = groupSharedById[chat.id] ?? { events: { items: [], more: 0 }, tasks: { items: [], more: 0 }, lists: { items: [], more: 0 }, total: 0 };
+    // Ein Bereich ist "aktiv", wenn dort etwas liegt — dann blendet
+    // der Auflöser ihn auch ohne Einschalten ein (Auto-Aktivität).
+    const activity: Partial<Record<GroupAreaKey, boolean>> = {
+      events: content.events.items.length > 0 || content.events.more > 0,
+      tasks: content.tasks.items.length > 0 || content.tasks.more > 0,
+      lists: content.lists.items.length > 0 || content.lists.more > 0,
+      moments: gMoments.length > 0,
+      pinboard: pinboardCount(chat.id) > 0,
+      bring: bringListCount(chat.id) > 0,
+      polls: pollCount(chat.id) > 0,
+      timetable: timetablePlanCount(chat.id) > 0,
+      costs: costCount(chat.id) > 0,
+      budget: budgetCount(chat.id) > 0,
+    };
+    const memberDevicesWithMe = Array.from(groupRecipientDevicesById[chat.id] ?? new Set<string>());
+    const removePinboard = (id: string) => announcePinboardEntry(removeOwnPinboardEntry(id), memberDevicesWithMe);
+    const announceBring = (list: BringList | null) => announceBringList(list, memberDevicesWithMe);
+    const announcePollTo = (p: Poll | null) => announcePoll(p, memberDevicesWithMe);
+    const announceTimetableTo = (p: TimetablePlan | null) => announceTimetablePlan(p, memberDevicesWithMe);
+    const announceCostTo = (kind: "expense" | "settlement", item: Expense | import("@/app/lib/cost-split").Settlement | null) =>
+      announceCostItem(kind, item, memberDevicesWithMe);
+    const visible = visibleGroupAreas(chat.id, activity);
+    const hideArea = (area: GroupAreaKey) => setGroupAreaHidden(chat.id, area, true);
+    // 0.1.78: what leaves the device is gone, what only concerns
+    // this device stays. Gone, not greyed — the sentence above the
+    // list explains their absence once.
+    const ended = endedGroupIds.has(chat.id);
+    const contribute = canContribute && !ended;
+    const sections: ReactNode[] = [];
+    for (const area of visible) {
+      if (area === "events") {
+        sections.push(
+          <GroupAreaExtras key="events" title={t("kreis.areaEvents")} icon={<CalendarDays size={13} aria-hidden="true" />}
+            rows={content.events.items.map((item) => <CircleEventRow key={item.key} item={item} onOpen={() => onOpenCalendar({ kind: "event", eventId: item.eventId, date: item.date })} />)}
+            moreCount={content.events.more} onOpenMore={() => onOpenCalendar(content.events.moreDate ? { kind: "day", date: content.events.moreDate } : undefined)}
+            addLabel={t("kreis.childAddEventShort")} addAria={t("kreis.groupAddEventAria", { name: chat.name })}
+            onAdd={ended ? undefined : () => setAssignTarget({ chat, kind: "event" })} onHide={() => hideArea("events")} groupName={chat.name} />,
+        );
+      } else if (area === "tasks") {
+        sections.push(
+          <GroupAreaExtras key="tasks" title={t("kreis.areaTasks")} icon={<ListTodo size={13} aria-hidden="true" />}
+            rows={content.tasks.items.map((item) => <CircleTaskRow key={item.key} item={item} onOpen={() => onOpenCalendar({ kind: "task", taskId: item.taskId, date: item.dueDate || undefined })} />)}
+            moreCount={content.tasks.more} onOpenMore={() => onOpenCalendar(content.tasks.moreDate ? { kind: "day", date: content.tasks.moreDate } : undefined)}
+            addLabel={t("kreis.childAddTaskShort")} addAria={t("kreis.groupAddTaskAria", { name: chat.name })}
+            onAdd={ended ? undefined : () => setAssignTarget({ chat, kind: "task" })} onHide={() => hideArea("tasks")} groupName={chat.name} />,
+        );
+      } else if (area === "lists") {
+        sections.push(
+          <GroupAreaExtras key="lists" title={t("kreis.areaLists")} icon={<ListChecks size={13} aria-hidden="true" />}
+            rows={content.lists.items.map((l) => <CircleListRow key={l.id} list={l} onOpen={() => onOpenCalendar({ kind: "list", listId: l.id })} />)}
+            moreCount={content.lists.more} onOpenMore={() => onOpenCalendar()}
+            addLabel={t("kreis.childAddListShort")} addAria={t("kreis.groupAddListAria", { name: chat.name })}
+            onAdd={ended ? undefined : () => setAssignTarget({ chat, kind: "list" })} onHide={() => hideArea("lists")} groupName={chat.name} />,
+        );
+      } else if (area === "moments") {
+        sections.push(
+          <GroupMomentsSection key="moments" moments={gMoments} likesBlocked={snapshot.likesBlocked}
+            onOpenMoment={(m) => setMomentView(m)}
+            canShare={contribute} onShare={() => setComposeGroup(chat)}
+            onHide={() => hideArea("moments")} groupName={chat.name} />,
+        );
+      } else if (area === "pinboard") {
+        sections.push(
+          <GroupPinboardSection key="pinboard" entries={loadPinboardEntries(chat.id)} myDeviceId={identity?.deviceId ?? ""}
+            ownDeviceIds={ownDeviceIds}
+            canAdd={contribute} onAdd={() => setComposePinboard(chat)} onRemove={ended ? undefined : removePinboard}
+            onHide={() => hideArea("pinboard")} groupName={chat.name} />,
+        );
+      } else if (area === "bring") {
+        sections.push(
+          <GroupBringSection key="bring" lists={loadBringLists(chat.id)}
+            myDeviceId={identity?.deviceId ?? ""} myName={ownShareableName()} ownDeviceIds={ownDeviceIds}
+            canAdd={contribute} readOnly={ended} onCreate={() => setComposeBring(chat)} onAnnounce={announceBring}
+            onHide={() => hideArea("bring")} groupName={chat.name} />,
+        );
+      } else if (area === "polls") {
+        sections.push(
+          <GroupPollSection key="polls" polls={loadPolls(chat.id)}
+            myDeviceId={identity?.deviceId ?? ""} myName={ownShareableName()} ownDeviceIds={ownDeviceIds}
+            canAdd={contribute} readOnly={ended} onCreate={() => setComposePoll(chat)} onAnnounce={announcePollTo}
+            onHide={() => hideArea("polls")} groupName={chat.name} />,
+        );
+      } else if (area === "timetable") {
+        sections.push(
+          <GroupTimetableSection key="timetable" groupId={chat.id} groupName={chat.name}
+            myDeviceId={identity?.deviceId ?? ""} ownDeviceIds={ownDeviceIds} memberDeviceIds={memberDevicesWithMe}
+            plans={loadTimetablePlans(chat.id)}
+            canEdit={contribute} onAnnounce={announceTimetableTo}
+            onHide={() => hideArea("timetable")} />,
+        );
+      } else if (area === "budget") {
+        sections.push(
+          <GroupBudgetSection key="budget" groupId={chat.id}
+            myDeviceId={identity?.deviceId ?? ""} readOnly={ended}
+            onConfigure={() => setBudgetConfigTarget({ groupId: chat.id, groupName: chat.name })}
+            onSpend={() => setBudgetSpendTarget({ groupId: chat.id, groupName: chat.name })}
+            onOpenLedger={() => setBudgetLedgerTarget({ groupId: chat.id, groupName: chat.name })}
+            onRemove={(entry) => announceBudgetForGroup(entry.groupId, "entry", removeBudgetExpense(entry.id, identity?.deviceId ?? ""))}
+            onHide={() => hideArea("budget")} groupName={chat.name} />,
+        );
+      } else if (area === "costs") {
+        sections.push(
+          <GroupCostSection key="costs" groupId={chat.id}
+            myDeviceId={identity?.deviceId ?? ""} ownDeviceIds={ownDeviceIds}
+            canAdd={contribute} readOnly={ended} onCreate={() => setComposeCost(chat)} onAnnounce={announceCostTo}
+            onHide={() => hideArea("costs")} groupName={chat.name} />,
+        );
+      }
+    }
+    const unread = chat.unreadCount;
+    return (
+      <>
+        <Button variant="primary" block onClick={() => onOpenGroupChat(chat)}>
+          <MessageCircle size={18} aria-hidden="true" />
+          {unread > 0 ? t("kreis.groupOpenChatUnread", { count: unread }) : t("kreis.groupOpenChat")}
+        </Button>
+        {/* Die Absage zum Gruppen-Anruf steht unter dem Weg in den Chat, die
+            Knöpfe dazu im Kopf. Der Bereich steht immer (1745), sonst bleibt
+            sie stumm. */}
+        <InlineError>{groupCallError?.chatId === chat.id ? groupCallError.text : null}</InlineError>
+        {sections.length > 0 ? (
+          sections.map((node, i) => (
+            // Jeder Bereich ist seine eigene Karte; seine Trennlinie nach oben
+            // gehörte zur aufgeklappten Gruppen-Karte und fällt hier weg.
+            <div key={isValidElement(node) && node.key != null ? node.key : i}
+              className="bg-surface border border-line rounded-2xl overflow-hidden *:border-t-0">
+              {node}
+            </div>
+          ))
+        ) : (
+          <div className="rounded-2xl bg-surface-2 border border-line px-4 py-8 text-center">
+            <p className="text-sm text-fg-muted">{t("kreis.groupWindowEmpty")}</p>
+          </div>
+        )}
+        <button type="button" onClick={() => setAreaManagerGroup(chat)}
+          aria-label={t("kreis.areaManageAria", { name: chat.name })}
+          className="w-full bg-surface border border-line rounded-2xl px-3 py-2.5 flex items-center justify-center gap-1.5 min-h-[44px] text-xs font-medium text-fg-muted hover:text-accent hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+          <Settings2 size={14} aria-hidden="true" /> {t("kreis.areaManage")}
+        </button>
+      </>
+    );
+  };
+
+  // Die drei Fenster des Kreises teilen Kopf-Menü und Rahmen; nur Titel,
+  // Zurück und (bei einer Gruppe) Anruf/Video unterscheiden sich.
+  const openGroupEnded = openGroup ? endedGroupIds.has(openGroup.id) : false;
+  const windowHeader = openGroup
+    ? { title: openGroup.name, onBack: () => setOpenGroupId(null) }
+    : kidsWindowOpen && kidsWindowAvailable
+      ? { title: snapshot.isChild ? t("kreis.childrenTitleOwn") : t("kreis.childrenTitle"), onBack: () => setKidsWindowOpen(false) }
+      : { title: t("kreis.title"), onBack };
+
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
       <AppHeader
-        title={t("kreis.title")}
-        onBack={onBack}
+        title={windowHeader.title}
+        onBack={windowHeader.onBack}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
-        actions={[
-          ...(canCreateGroup ? [{
-            id: "createGroup",
-            label: t("kreis.createGroup"),
-            icon: UsersRound,
-            onClick: () => setCreateGroupOpen(true),
-          }] : []),
-          ...(!snapshot.isChild ? [{
-            id: "addChild",
-            label: t("kreis.addChild"),
-            icon: Baby,
-            onClick: onAddChild,
-            separatorBefore: canCreateGroup,
-          }] : []),
-        ]}
+        callActions={openGroup && !openGroupEnded ? {
+          onAudio: () => startGroupCallForGroup(openGroup, "audio"),
+          onVideo: () => startGroupCallForGroup(openGroup, "video"),
+        } : undefined}
       />
 
-      <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
+      {openGroup ? (
+      <div key={`group-${openGroup.id}`} className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
+        <div className="max-w-2xl mx-auto space-y-3 pb-8">
+          {renderGroupWindow(openGroup)}
+        </div>
+      </div>
+      ) : kidsWindowOpen && kidsWindowAvailable ? (
+      <div key="kids" className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
+        <div className="max-w-2xl mx-auto space-y-3 pb-8">
+          {snapshot.isChild ? (
+            <div className="space-y-3">
+              {/* 1725 (Karte 0.1.91): Hat dieses Gerät einen Verwalter mangels
+                  Anker verworfen, steht hier der Grund und der Weg — an Stelle
+                  von „Noch keine Verwalter verknüpft.", nicht zusätzlich. Der
+                  Ansage-Bereich steht immer (0.1.64): die Karte erscheint und
+                  geht mitten in der Sitzung. Kein Knopf: der Weg ist
+                  „Elternteil verknüpfen" direkt darunter, der Text nennt ihn. */}
+              <LiveRegion tone="polite">
+                {snapshot.guardianDropped && (
+                  <StatusCard
+                    tone="warning"
+                    icon={<Unlink size={18} />}
+                    title={t("kreis.guardianDroppedTitle")}
+                    description={t("kreis.guardianDroppedText")}
+                  />
+                )}
+              </LiveRegion>
+              {!snapshot.guardianDropped && (
+                <p className="text-xs text-fg-muted">{t("kreis.childGuardiansHint")}</p>
+              )}
+              {snapshot.guardians.length === 0 ? (
+                !snapshot.guardianDropped && <p className="text-xs text-fg-muted">{t("kreis.guardiansEmpty")}</p>
+              ) : (
+                <div className="space-y-1">
+                  {snapshot.guardians.map((gid) => (
+                    <GuardianRow key={gid} deviceId={gid} onOpen={() => onOpenPersonChat(gid, resolveSenderDisplayName(gid))} />
+                  ))}
+                </div>
+              )}
+              {/* Kind-Einstieg in den Verwalter-Verknüpfungs-Flow (Scan + Code).
+                  Seit 609cm die Settings-„Familie"-Zeile entfiel, war dies für
+                  ein Kind sonst nicht mehr erreichbar (Support #84). */}
+              <AddEntryButton className="mt-2" onClick={onLinkGuardian} label={t("kreis.linkGuardian")} />
+              {identity && (
+                <div className="rounded-2xl bg-surface-2 border border-line overflow-hidden">
+                  <PocketMoneySection
+                    childId={identity.deviceId}
+                    childName={ownDisplayName()}
+                    canConfigure={false}
+                    onOpenLedger={() => identity && setPocketLedgerSheet({ childId: identity.deviceId, childName: ownDisplayName(), canCorrect: false })}
+                    onAction={(mode) => setPocketAction({ mode, childId: identity.deviceId, childName: ownDisplayName() })}
+                    onResolveRequest={handleResolveRequest}
+                    onConfirmReceived={handleConfirmReceived}
+                  />
+                  <FamilyRewardBlock childId={identity.deviceId} childName={ownDisplayName()} />
+                </div>
+              )}
+              {/* Gemeinsame Termine/Aufgaben/Listen und Momente laufen über eine
+                  ganz normale Gruppe (Aras 1039b) — es gibt keine automatisch
+                  gebildete Familien-Gruppe mehr. Steht unter dem Taschengeld (Karte 11.10). */}
+              <p className="text-xs text-fg-muted">{t("kreis.childFamilyHint")}</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="space-y-2">
+                {snapshot.children.map((child) => (
+                  <RealChildCard
+                    key={child.childId}
+                    child={child}
+                    onManage={() => onManageChildren(child.childId)}
+                    money={
+                      <PocketMoneySection
+                        childId={child.childId}
+                        childName={child.displayName}
+                        canConfigure
+                        unassignedHere={pocketUnassigned}
+                        onConfigure={() => setPocketSheet({ childId: child.childId, childName: child.displayName })}
+                        onOpenLedger={() => setPocketLedgerSheet({ childId: child.childId, childName: child.displayName, canCorrect: true })}
+                        onAction={(mode) => setPocketAction({ mode, childId: child.childId, childName: child.displayName })}
+                        onResolveRequest={handleResolveRequest}
+                        onConfirmReceived={handleConfirmReceived}
+                      />
+                    }
+                    reward={<FamilyRewardBlock childId={child.childId} childName={child.displayName} />}
+                  />
+                ))}
+              </div>
+              {/* Der normale Einstieg in „Familie & Kinder" (11.16). Bis hierher
+                  kam ein Verwalter nur über „Kind hinzufügen" im Kopf-Menü
+                  dorthin — also über eine Aktion, die den Verknüpfungs-QR
+                  aufschlägt, statt die Seite zu öffnen (Aras 1596). Der
+                  Einstieg kommt DAZU: „+ Kind" unter der Kreis-Liste (seit
+                  3110 dort statt im Kopf-Menü) und die „Verwalten"-Knöpfe je
+                  Kind bleiben, was sie sind.
+                  Ohne Vorauswahl — die Seite zeigt dann ihre Übersicht
+                  (offene Anfragen, Zustimmungen, Prüfspur, Datenausgabe),
+                  nicht ein einzelnes Kind. */}
+              <EntityCard
+                className="bg-surface-2"
+                icon={<UserCog size={22} aria-hidden="true" />}
+                tone="green"
+                title={t("settings.familyChildren")}
+                subtitle={t("kreis.familyManageHint")}
+                onClick={onOpenFamily}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+      ) : (
+      <div key="list" className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-2xl mx-auto space-y-3 pb-8">
 
           {/* Der Speicher dieses Geräts nimmt keine Momente mehr an (1381).
@@ -1885,152 +2148,16 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               );
             })}
           </LiveRegion>
-
           {/* Selbst-erstellte Gruppen — die Haupt-Ansicht des Kreises (Aras 609cx:
-              Social-Ecke für Gruppen). Jede Gruppe ist eine reiche, zuklappbare
-              Karte: Chat + Anruf/Video + gemeinsame Termine/Aufgaben/Listen +
-              Momente — alles bezogen auf die Mitglieder genau dieser Gruppe. */}
+              Social-Ecke für Gruppen). Jede Gruppe ist eine Zeilen-Karte; ein
+              Tippen öffnet ihr eigenes Fenster (3110) mit Chat, Anruf/Video und
+              ihren Bereichen — alles bezogen auf die Mitglieder genau dieser
+              Gruppe. */}
           {allGroups.length > 0 ? (
             <div className="space-y-2">
-              {allGroups.map((chat) => {
-                const gMoments = groupMomentsById[chat.id] ?? [];
-                const content = groupSharedById[chat.id] ?? { events: { items: [], more: 0 }, tasks: { items: [], more: 0 }, lists: { items: [], more: 0 }, total: 0 };
-                // Ein Bereich ist "aktiv", wenn dort etwas liegt — dann blendet
-                // der Auflöser ihn auch ohne Einschalten ein (Auto-Aktivität).
-                const activity: Partial<Record<GroupAreaKey, boolean>> = {
-                  events: content.events.items.length > 0 || content.events.more > 0,
-                  tasks: content.tasks.items.length > 0 || content.tasks.more > 0,
-                  lists: content.lists.items.length > 0 || content.lists.more > 0,
-                  moments: gMoments.length > 0,
-                  pinboard: pinboardCount(chat.id) > 0,
-                  bring: bringListCount(chat.id) > 0,
-                  polls: pollCount(chat.id) > 0,
-                  timetable: timetablePlanCount(chat.id) > 0,
-                  costs: costCount(chat.id) > 0,
-                  budget: budgetCount(chat.id) > 0,
-                };
-                const memberDevicesWithMe = Array.from(groupRecipientDevicesById[chat.id] ?? new Set<string>());
-                const removePinboard = (id: string) => announcePinboardEntry(removeOwnPinboardEntry(id), memberDevicesWithMe);
-                const announceBring = (list: BringList | null) => announceBringList(list, memberDevicesWithMe);
-                const announcePollTo = (p: Poll | null) => announcePoll(p, memberDevicesWithMe);
-                const announceTimetableTo = (p: TimetablePlan | null) => announceTimetablePlan(p, memberDevicesWithMe);
-                const announceCostTo = (kind: "expense" | "settlement", item: Expense | import("@/app/lib/cost-split").Settlement | null) =>
-                  announceCostItem(kind, item, memberDevicesWithMe);
-                const visible = visibleGroupAreas(chat.id, activity);
-                const hideArea = (area: GroupAreaKey) => setGroupAreaHidden(chat.id, area, true);
-                // 0.1.78: what leaves the device is gone, what only concerns
-                // this device stays. Gone, not greyed — the sentence above the
-                // list explains their absence once.
-                const ended = endedGroupIds.has(chat.id);
-                const contribute = canContribute && !ended;
-                const sections: ReactNode[] = [];
-                for (const area of visible) {
-                  if (area === "events") {
-                    sections.push(
-                      <GroupAreaExtras key="events" title={t("kreis.areaEvents")} icon={<CalendarDays size={13} aria-hidden="true" />}
-                        rows={content.events.items.map((item) => <CircleEventRow key={item.key} item={item} onOpen={() => onOpenCalendar({ kind: "event", eventId: item.eventId, date: item.date })} />)}
-                        moreCount={content.events.more} onOpenMore={() => onOpenCalendar(content.events.moreDate ? { kind: "day", date: content.events.moreDate } : undefined)}
-                        addLabel={t("kreis.childAddEventShort")} addAria={t("kreis.groupAddEventAria", { name: chat.name })}
-                        onAdd={ended ? undefined : () => setAssignTarget({ chat, kind: "event" })} onHide={() => hideArea("events")} groupName={chat.name} />,
-                    );
-                  } else if (area === "tasks") {
-                    sections.push(
-                      <GroupAreaExtras key="tasks" title={t("kreis.areaTasks")} icon={<ListTodo size={13} aria-hidden="true" />}
-                        rows={content.tasks.items.map((item) => <CircleTaskRow key={item.key} item={item} onOpen={() => onOpenCalendar({ kind: "task", taskId: item.taskId, date: item.dueDate || undefined })} />)}
-                        moreCount={content.tasks.more} onOpenMore={() => onOpenCalendar(content.tasks.moreDate ? { kind: "day", date: content.tasks.moreDate } : undefined)}
-                        addLabel={t("kreis.childAddTaskShort")} addAria={t("kreis.groupAddTaskAria", { name: chat.name })}
-                        onAdd={ended ? undefined : () => setAssignTarget({ chat, kind: "task" })} onHide={() => hideArea("tasks")} groupName={chat.name} />,
-                    );
-                  } else if (area === "lists") {
-                    sections.push(
-                      <GroupAreaExtras key="lists" title={t("kreis.areaLists")} icon={<ListChecks size={13} aria-hidden="true" />}
-                        rows={content.lists.items.map((l) => <CircleListRow key={l.id} list={l} onOpen={() => onOpenCalendar({ kind: "list", listId: l.id })} />)}
-                        moreCount={content.lists.more} onOpenMore={() => onOpenCalendar()}
-                        addLabel={t("kreis.childAddListShort")} addAria={t("kreis.groupAddListAria", { name: chat.name })}
-                        onAdd={ended ? undefined : () => setAssignTarget({ chat, kind: "list" })} onHide={() => hideArea("lists")} groupName={chat.name} />,
-                    );
-                  } else if (area === "moments") {
-                    sections.push(
-                      <GroupMomentsSection key="moments" moments={gMoments} likesBlocked={snapshot.likesBlocked}
-                        onOpenMoment={(m) => setMomentView(m)}
-                        canShare={contribute} onShare={() => setComposeGroup(chat)}
-                        onHide={() => hideArea("moments")} groupName={chat.name} />,
-                    );
-                  } else if (area === "pinboard") {
-                    sections.push(
-                      <GroupPinboardSection key="pinboard" entries={loadPinboardEntries(chat.id)} myDeviceId={identity?.deviceId ?? ""}
-                        ownDeviceIds={ownDeviceIds}
-                        canAdd={contribute} onAdd={() => setComposePinboard(chat)} onRemove={ended ? undefined : removePinboard}
-                        onHide={() => hideArea("pinboard")} groupName={chat.name} />,
-                    );
-                  } else if (area === "bring") {
-                    sections.push(
-                      <GroupBringSection key="bring" lists={loadBringLists(chat.id)}
-                        myDeviceId={identity?.deviceId ?? ""} myName={ownShareableName()} ownDeviceIds={ownDeviceIds}
-                        canAdd={contribute} readOnly={ended} onCreate={() => setComposeBring(chat)} onAnnounce={announceBring}
-                        onHide={() => hideArea("bring")} groupName={chat.name} />,
-                    );
-                  } else if (area === "polls") {
-                    sections.push(
-                      <GroupPollSection key="polls" polls={loadPolls(chat.id)}
-                        myDeviceId={identity?.deviceId ?? ""} myName={ownShareableName()} ownDeviceIds={ownDeviceIds}
-                        canAdd={contribute} readOnly={ended} onCreate={() => setComposePoll(chat)} onAnnounce={announcePollTo}
-                        onHide={() => hideArea("polls")} groupName={chat.name} />,
-                    );
-                  } else if (area === "timetable") {
-                    sections.push(
-                      <GroupTimetableSection key="timetable" groupId={chat.id} groupName={chat.name}
-                        myDeviceId={identity?.deviceId ?? ""} ownDeviceIds={ownDeviceIds} memberDeviceIds={memberDevicesWithMe}
-                        plans={loadTimetablePlans(chat.id)}
-                        canEdit={contribute} onAnnounce={announceTimetableTo}
-                        onHide={() => hideArea("timetable")} />,
-                    );
-                  } else if (area === "budget") {
-                    sections.push(
-                      <GroupBudgetSection key="budget" groupId={chat.id}
-                        myDeviceId={identity?.deviceId ?? ""} readOnly={ended}
-                        onConfigure={() => setBudgetConfigTarget({ groupId: chat.id, groupName: chat.name })}
-                        onSpend={() => setBudgetSpendTarget({ groupId: chat.id, groupName: chat.name })}
-                        onOpenLedger={() => setBudgetLedgerTarget({ groupId: chat.id, groupName: chat.name })}
-                        onRemove={(entry) => announceBudgetForGroup(entry.groupId, "entry", removeBudgetExpense(entry.id, identity?.deviceId ?? ""))}
-                        onHide={() => hideArea("budget")} groupName={chat.name} />,
-                    );
-                  } else if (area === "costs") {
-                    sections.push(
-                      <GroupCostSection key="costs" groupId={chat.id}
-                        myDeviceId={identity?.deviceId ?? ""} ownDeviceIds={ownDeviceIds}
-                        canAdd={contribute} readOnly={ended} onCreate={() => setComposeCost(chat)} onAnnounce={announceCostTo}
-                        onHide={() => hideArea("costs")} groupName={chat.name} />,
-                    );
-                  }
-                }
-                sections.push(
-                  <button key="__manage" type="button" onClick={() => setAreaManagerGroup(chat)}
-                    aria-label={t("kreis.areaManageAria", { name: chat.name })}
-                    className="w-full border-t border-line px-3 py-2.5 flex items-center justify-center gap-1.5 min-h-[44px] text-xs font-medium text-fg-muted hover:text-accent hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-                    <Settings2 size={14} aria-hidden="true" /> {t("kreis.areaManage")}
-                  </button>,
-                );
-                return (
-                  // Der Halter trägt nur die Marke für die Rückkehr aus dem
-                  // Alltag — an ihr findet der Kreis die Karte zum Ins-Bild-Holen.
-                  <div key={chat.id} ref={chat.id === initialOpenGroupId ? returnCardRef : undefined}>
-                    <GroupCard
-                      chat={chat}
-                      isOpen={groupOpen[chat.id] ?? false}
-                      onToggle={() => setGroupOpen((s) => ({ ...s, [chat.id]: !s[chat.id] }))}
-                      onOpenChat={() => onOpenGroupChat(chat)}
-                      onCall={ended ? undefined : (mediaType) => startGroupCallForGroup(chat, mediaType)}
-                      areas={<>
-                        {/* Die Absage zum Gruppen-Anruf steht an DIESER Gruppe.
-                            Der Bereich steht immer (1745), sonst bleibt sie stumm. */}
-                        <InlineError>{groupCallError?.chatId === chat.id ? groupCallError.text : null}</InlineError>
-                        {sections}
-                      </>}
-                    />
-                  </div>
-                );
-              })}
+              {allGroups.map((chat) => (
+                <GroupCard key={chat.id} chat={chat} onOpen={() => setOpenGroupId(chat.id)} />
+              ))}
             </div>
           ) : (
             <div className="rounded-2xl bg-surface-2 border border-line px-4 py-8 text-center">
@@ -2038,129 +2165,52 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             </div>
           )}
 
-          {/* Kinder — erscheint beim Verknüpfen eines Kindes. Karten echt aus
-              den verknüpften Kindern; ein Kind-Konto sieht seine Verwalter,
-              Chat = normaler 1:1-Chat (kein Safe-Space-Raum mehr). */}
+          {/* Kinder — erscheint beim Verknüpfen eines Kindes; ein Kind-Konto
+              sieht hier „Deine Familie" mit seinen Verwaltern. Eine Zeile wie
+              eine Gruppe, die ihr eigenes Fenster öffnet (3110). */}
           {snapshot.isChild ? (
-            <CollapsibleSection
-              variant="card"
+            <KreisRowCard
+              leading={<SectionTile icon={Baby} tone="green" />}
               title={t("kreis.childrenTitleOwn")}
-              leading={<SectionTile icon={Baby} tone="green" />}
-              isOpen={kinderOpen}
-              onToggle={() => setKinderOpen((v) => !v)}
-            >
-              <div className="p-4 space-y-3">
-                {/* 1725 (Karte 0.1.91): Hat dieses Gerät einen Verwalter mangels
-                    Anker verworfen, steht hier der Grund und der Weg — an Stelle
-                    von „Noch keine Verwalter verknüpft.", nicht zusätzlich. Der
-                    Ansage-Bereich steht immer (0.1.64): die Karte erscheint und
-                    geht mitten in der Sitzung. Kein Knopf: der Weg ist
-                    „Elternteil verknüpfen" direkt darunter, der Text nennt ihn. */}
-                <LiveRegion tone="polite">
-                  {snapshot.guardianDropped && (
-                    <StatusCard
-                      tone="warning"
-                      icon={<Unlink size={18} />}
-                      title={t("kreis.guardianDroppedTitle")}
-                      description={t("kreis.guardianDroppedText")}
-                    />
-                  )}
-                </LiveRegion>
-                {!snapshot.guardianDropped && (
-                  <p className="text-xs text-fg-muted">{t("kreis.childGuardiansHint")}</p>
-                )}
-                {snapshot.guardians.length === 0 ? (
-                  !snapshot.guardianDropped && <p className="text-xs text-fg-muted">{t("kreis.guardiansEmpty")}</p>
-                ) : (
-                  <div className="space-y-1">
-                    {snapshot.guardians.map((gid) => (
-                      <GuardianRow key={gid} deviceId={gid} onOpen={() => onOpenPersonChat(gid, resolveSenderDisplayName(gid))} />
-                    ))}
-                  </div>
-                )}
-                {/* Kind-Einstieg in den Verwalter-Verknüpfungs-Flow (Scan + Code).
-                    Seit 609cm die Settings-„Familie"-Zeile entfiel, war dies für
-                    ein Kind sonst nicht mehr erreichbar (Support #84). */}
-                <AddEntryButton className="mt-2" onClick={onLinkGuardian} label={t("kreis.linkGuardian")} />
-                {identity && (
-                  <div className="rounded-2xl bg-surface-2 border border-line overflow-hidden">
-                    <PocketMoneySection
-                      childId={identity.deviceId}
-                      childName={ownDisplayName()}
-                      canConfigure={false}
-                      onOpenLedger={() => identity && setPocketLedgerSheet({ childId: identity.deviceId, childName: ownDisplayName(), canCorrect: false })}
-                      onAction={(mode) => setPocketAction({ mode, childId: identity.deviceId, childName: ownDisplayName() })}
-                      onResolveRequest={handleResolveRequest}
-                      onConfirmReceived={handleConfirmReceived}
-                    />
-                    <FamilyRewardBlock childId={identity.deviceId} childName={ownDisplayName()} />
-                  </div>
-                )}
-                {/* Gemeinsame Termine/Aufgaben/Listen und Momente laufen über eine
-                    ganz normale Gruppe (Aras 1039b) — es gibt keine automatisch
-                    gebildete Familien-Gruppe mehr. Steht unter dem Taschengeld (Karte 11.10). */}
-                <p className="text-xs text-fg-muted">{t("kreis.childFamilyHint")}</p>
-              </div>
-            </CollapsibleSection>
+              onOpen={() => setKidsWindowOpen(true)}
+            />
           ) : snapshot.children.length > 0 ? (
-            <CollapsibleSection
-              variant="card"
-              title={t("kreis.childrenTitle")}
-              subtitle={t("kreis.childrenSummary", { count: snapshot.children.length })}
+            <KreisRowCard
               leading={<SectionTile icon={Baby} tone="green" />}
-              isOpen={kinderOpen}
-              onToggle={() => setKinderOpen((v) => !v)}
-            >
-              <div className="p-4 space-y-3">
-                {/* „Kinder"-Sub-Sektion: je Kind nur noch Taschengeld + „Verwalten".
-                    Chat, gemeinsame Termine/Aufgaben/Listen und Momente laufen über
-                    eine selbst angelegte Gruppe oben (Aras 1039b). */}
-                <p className="text-xs text-fg-muted">{t("kreis.childrenSubHint")}</p>
-                <div className="space-y-2">
-                  {snapshot.children.map((child) => (
-                    <RealChildCard
-                      key={child.childId}
-                      child={child}
-                      onManage={() => onManageChildren(child.childId)}
-                      money={
-                        <PocketMoneySection
-                          childId={child.childId}
-                          childName={child.displayName}
-                          canConfigure
-                          unassignedHere={pocketUnassigned}
-                          onConfigure={() => setPocketSheet({ childId: child.childId, childName: child.displayName })}
-                          onOpenLedger={() => setPocketLedgerSheet({ childId: child.childId, childName: child.displayName, canCorrect: true })}
-                          onAction={(mode) => setPocketAction({ mode, childId: child.childId, childName: child.displayName })}
-                          onResolveRequest={handleResolveRequest}
-                          onConfirmReceived={handleConfirmReceived}
-                        />
-                      }
-                      reward={<FamilyRewardBlock childId={child.childId} childName={child.displayName} />}
-                    />
-                  ))}
-                </div>
-                {/* Der normale Einstieg in „Familie & Kinder" (11.16). Bis hierher
-                    kam ein Verwalter nur über „Kind hinzufügen" im Kopf-Menü
-                    dorthin — also über eine Aktion, die den Verknüpfungs-QR
-                    aufschlägt, statt die Seite zu öffnen (Aras 1596). Der
-                    Einstieg kommt DAZU: „Kind hinzufügen" und die
-                    „Verwalten"-Knöpfe je Kind bleiben, was sie sind.
-                    Ohne Vorauswahl — die Seite zeigt dann ihre Übersicht
-                    (offene Anfragen, Zustimmungen, Prüfspur, Datenausgabe),
-                    nicht ein einzelnes Kind. */}
-                <EntityCard
-                  className="bg-surface-2"
-                  icon={<UserCog size={22} aria-hidden="true" />}
-                  tone="green"
-                  title={t("settings.familyChildren")}
-                  subtitle={t("kreis.familyManageHint")}
-                  onClick={onOpenFamily}
-                />
-              </div>
-            </CollapsibleSection>
+              title={t("kreis.childrenTitle")}
+              subtitle={t("kreis.childrenRowSubtitle", { count: snapshot.children.length })}
+              onOpen={() => setKidsWindowOpen(true)}
+            />
           ) : null}
+
+          {/* Die Anlege-Karten stehen UNTER dem, was sie ergänzen (0.1.49
+              `form="card"`) — vorher lagen beide Wege im Kopf-Menü. „+ Kind"
+              sieht ein Kind-Konto nie. */}
+          {canCreateGroup && (
+            <AddEntryButton
+              form="card"
+              label={t("kreis.plusGroup")}
+              ariaLabel={t("kreis.createGroup")}
+              hint={snapshot.groupAdmission === "guardian"
+                ? (askGuardianName
+                  ? t("kreis.plusGroupHintAsk", { name: askGuardianName })
+                  : t("kreis.plusGroupHintAskNoName"))
+                : t("kreis.plusGroupHint")}
+              onClick={() => setCreateGroupOpen(true)}
+            />
+          )}
+          {!snapshot.isChild && (
+            <AddEntryButton
+              form="card"
+              label={t("kreis.plusChild")}
+              ariaLabel={t("kreis.addChild")}
+              hint={t("kreis.plusChildHint")}
+              onClick={onAddChild}
+            />
+          )}
         </div>
       </div>
+      )}
 
       {/* Taschengeld: Einrichten/Ändern (Verwalter) + Voll-Verlauf (beide). */}
       {identity && (
@@ -5084,32 +5134,52 @@ function InitialBubble({ name, tone, size = "md" }: { name: string; tone: string
 
 /** Reiche Gruppen-Karte: zuklappbar; oben Chat/Anruf/Video, darunter die
  *  gemeinsamen Termine/Aufgaben/Listen (shared) und die Momente (moments). */
-function GroupCard({ chat, isOpen, onToggle, onOpenChat, onCall, areas }: {
-  chat: PersistedChat;
-  isOpen: boolean;
-  onToggle: () => void;
-  onOpenChat: () => void;
-  /** Absent when I am no longer a member (0.1.78) — then call and video are gone. */
-  onCall?: (mediaType: "audio" | "video") => void;
-  /** Die sichtbaren Bereiche dieser Gruppe (bereits geordnet + gefiltert). */
-  areas: ReactNode;
+/**
+ * Eine Zeile der Kreis-Liste (3110): Bild, Name, leise zweite Zeile, Pfeil
+ * nach rechts. Sie klappt nichts auf — ein Tippen öffnet das eigene Fenster
+ * (Gruppe, „Kinder"/„Deine Familie"). Dieselben Maße wie die geschlossene
+ * Karte davor, damit „+ Gruppe"/„+ Kind" (0.1.49 `form="card"`) darunter
+ * gleich hoch stehen.
+ */
+function KreisRowCard({ leading, title, subtitle, onOpen }: {
+  leading: ReactNode;
+  title: string;
+  subtitle?: string;
+  onOpen: () => void;
 }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="w-full flex items-center gap-3 p-3 min-h-[60px] text-start bg-surface rounded-2xl border border-line hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+    >
+      <span className="shrink-0">{leading}</span>
+      <span className="flex-1 min-w-0">
+        <span className="block font-medium text-fg truncate">{title}</span>
+        {subtitle && <span className="block text-xs text-fg-muted truncate">{subtitle}</span>}
+      </span>
+      <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
+    </button>
+  );
+}
+
+function GroupCard({ chat, onOpen }: { chat: PersistedChat; onOpen: () => void }) {
   const { t } = useTranslation();
   const unread = chat.unreadCount;
-  // Forgejo #98: Zugeklappt sagt die Karte den Stand doppelt — als Zähler-
-  // Schildchen an der Ecke des Bildchens (auf einen Blick sichtbar) UND als
-  // Text darunter. Farbe/Position allein trägt die Bedeutung nie (0.3), und
-  // der kleine graue Untertitel allein ging im Bild unter.
+  // Forgejo #98: Die Zeile sagt den Stand doppelt — als Zähler-Schildchen an
+  // der Ecke des Bildchens (auf einen Blick sichtbar) UND als Text darunter.
+  // Farbe/Position allein trägt die Bedeutung nie (0.3), und der kleine graue
+  // Untertitel allein ging im Bild unter.
   const subtitle = unread > 0 ? t("kreis.groupUnread", { count: unread }) : (chat.lastMessage || undefined);
   const avatarSrc = localImageSrc(chat.avatarUrl); // 2950f: no remote fetch from a wire value
   const avatar = avatarSrc
     ? <img src={avatarSrc} alt="" aria-hidden="true" className="w-9 h-9 rounded-full object-cover shrink-0" />
     : <InitialBubble name={chat.name} tone={toneForId(chat.id)} />;
   return (
-    <CollapsibleSection
-      variant="card"
+    <KreisRowCard
       title={chat.name}
       subtitle={subtitle}
+      onOpen={onOpen}
       leading={
         unread > 0 ? (
           <span className="relative inline-flex">
@@ -5124,38 +5194,7 @@ function GroupCard({ chat, isOpen, onToggle, onOpenChat, onCall, areas }: {
           </span>
         ) : avatar
       }
-      isOpen={isOpen}
-      onToggle={onToggle}
-    >
-      <div className="flex items-center gap-1.5 px-3 pt-3 pb-1">
-        <button
-          type="button"
-          onClick={onOpenChat}
-          className="flex-1 flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] rounded-xl bg-surface-2 border border-line text-xs font-medium text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <MessageCircle size={16} aria-hidden="true" /> {t("kreis.groupOpenChat")}
-        </button>
-        {onCall && (<>
-        <button
-          type="button"
-          onClick={() => onCall("audio")}
-          aria-label={t("kreis.callGroupAria")}
-          className="w-11 h-11 flex items-center justify-center rounded-full bg-surface-2 border border-line text-fg-muted hover:text-accent shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <Phone size={16} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          onClick={() => onCall("video")}
-          aria-label={t("kreis.videoGroupAria")}
-          className="w-11 h-11 flex items-center justify-center rounded-full bg-surface-2 border border-line text-fg-muted hover:text-accent shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <Video size={16} aria-hidden="true" />
-        </button>
-        </>)}
-      </div>
-      {areas}
-    </CollapsibleSection>
+    />
   );
 }
 

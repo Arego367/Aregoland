@@ -330,8 +330,8 @@ test.describe('Call-Button Zustand im ChatScreen', () => {
     // Ohne sie koennte „Knopf ist sichtbar" auch von irgendwo sonst kommen.
     //
     // Der Weg fuehrt ueber den KREIS, nicht ueber Menschen: dort stehen seit
-    // 1039h nur noch direkte Kontakte (Aras 1039e). Gruppen-Karte aufklappen →
-    // „Chat oeffnen". Faellt der Kreis-Weg weg, ist dieser Test rot — genau
+    // 1039h nur noch direkte Kontakte (Aras 1039e). Gruppen-Zeile antippen
+    // (eigenes Fenster, 3110) → „Chat oeffnen". Faellt der Kreis-Weg weg, ist dieser Test rot — genau
     // richtig, dann waere der Gruppen-Chat naemlich gar nicht mehr erreichbar.
     await openChatWithContact(page);
     // Zurueck auf die Startseite ueber den Kopf-Knopf: die Navigation ist

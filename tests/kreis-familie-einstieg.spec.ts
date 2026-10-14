@@ -247,7 +247,7 @@ test.describe('Familie & Kinder — normaler Einstieg im Kreis', () => {
     // Option in den QR springen lässt, stirbt an der Zeile darüber.
   });
 
-  test('Was bleibt: „Kind hinzufügen" im Kopf-Menü schlägt weiter den QR auf', async ({ page }) => {
+  test('Was bleibt: „+ Kind" unter der Kreis-Liste schlägt weiter den QR auf', async ({ page }) => {
     await bootApp(page);
     await seedChild(page);
     await page.goto('/');
@@ -259,16 +259,13 @@ test.describe('Familie & Kinder — normaler Einstieg im Kreis', () => {
     ).toBeVisible({ timeout: 45_000 });
 
     // Der QR-Zweig: derselbe Wortlaut, aber als ÜBERSCHRIFT über dem Code.
-    // Auch das Kopf-Menü fährt auf (0.1.33) — gleiche Bewegung, gleicher
-    // Umgang wie oben.
+    // Seit 3110 steht der Weg als Karte „+ Kind" unter der Liste (ihr
+    // Screenreader-Name ist „Kind hinzufügen"), nicht mehr im Kopf-Menü.
     await tippenBis(
-      async () => {
-        await page.getByRole('button', { name: 'Menü', exact: true }).click();
-        await page.getByRole('menuitem', { name: KIND_HINZU }).click({ timeout: 10_000 });
-      },
+      () => page.getByRole('button', { name: KIND_HINZU, exact: true }).click({ timeout: 10_000 }),
       () => expect(
         page.getByRole('heading', { name: KIND_HINZU, exact: true }),
-        'Der neue Einstieg darf den alten nicht ersetzen — der QR gehört weiter ins Kopf-Menü',
+        'Der neue Einstieg darf den alten nicht ersetzen — „+ Kind" schlägt weiter den QR auf',
       ).toBeVisible({ timeout: 5_000 }),
     );
   });

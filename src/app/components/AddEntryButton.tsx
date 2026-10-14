@@ -1,9 +1,9 @@
-import { forwardRef, type ButtonHTMLAttributes } from "react";
+import { forwardRef, useId, type ButtonHTMLAttributes } from "react";
 import { Plus, type LucideIcon } from "lucide-react";
 import { cn } from "./ui/utils";
 
 export type AddEntryButtonSize = "sm" | "md";
-export type AddEntryButtonForm = "row" | "drop";
+export type AddEntryButtonForm = "row" | "drop" | "card";
 
 interface AddEntryButtonProps
   extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "aria-label" | "children"> {
@@ -22,9 +22,13 @@ interface AddEntryButtonProps
    * `drop` ist die hohe Ablege-Fläche für einen Datei-Wurf — dieselbe
    * gestrichelte Karte, nur gestapelt, mit großem Symbol und Platz zum
    * Fallenlassen. `size` wirkt dort nicht.
+   * `card` ist die Anlege-Karte in einer Liste aus Karten: so hoch wie eine
+   * geschlossene Listen-Karte, gestrichelter Kreis mit „+" an der Stelle des
+   * Bildes, Aufschrift als Name, `hint` als leise zweite Zeile (3110).
+   * `size` wirkt dort nicht.
    */
   form?: AddEntryButtonForm;
-  /** Zweite, leisere Zeile unter der Aufschrift. Nur bei `form="drop"`. */
+  /** Zweite, leisere Zeile unter der Aufschrift. Nur bei `form="drop"` und `form="card"`. */
   hint?: string;
   /** Volle Breite. Default an; aus, wenn mehrere nebeneinander stehen. */
   block?: boolean;
@@ -52,6 +56,13 @@ const ICON_SIZE: Record<AddEntryButtonSize, number> = { sm: 14, md: 18 };
 const DROP = "flex-col min-h-[44px] px-6 py-10 text-sm rounded-2xl gap-2 border-2";
 const DROP_ICON = 32;
 
+// Die Anlege-Karte (3110, Aras: „genau so gleich groß wie die anderen
+// Gruppen"): dieselbe Höhe und Rundung wie eine geschlossene Listen-Karte,
+// linksbündig. Der Kreis sitzt dort, wo bei der Karte darüber das Bild sitzt.
+const CARD = "justify-start text-start min-h-[60px] px-3 py-3 rounded-2xl gap-3";
+const CARD_CIRCLE = "w-9 h-9 shrink-0 rounded-full border border-dashed border-accent flex items-center justify-center";
+const CARD_ICON = 18;
+
 /**
  * Der gestrichelte „+ hinzufügen"-Knopf — das Anlege-Muster (0.4) als Baustein.
  * Steht dauerhaft sichtbar unter dem Bereich, den er füllt, und öffnet direkt
@@ -73,6 +84,8 @@ const DROP_ICON = 32;
  * `form="drop"` ist dieselbe Karte als Ablege-Fläche (ICS-Einfuhr): gestapelt,
  * großes Symbol, optionale zweite Zeile. Den Zustand „Datei schwebt darüber"
  * setzt der Aufrufer per `className` — das weiß nur er.
+ *
+ * `form="card"` steht UNTER den Karten, die es ergänzt, nie darüber.
  */
 const AddEntryButton = forwardRef<HTMLButtonElement, AddEntryButtonProps>(
   function AddEntryButton(
@@ -91,6 +104,36 @@ const AddEntryButton = forwardRef<HTMLButtonElement, AddEntryButtonProps>(
     ref,
   ) {
     const drop = form === "drop";
+    const hintId = useId();
+    if (form === "card") {
+      return (
+        <button
+          ref={ref}
+          type={type ?? "button"}
+          aria-label={ariaLabel ?? label}
+          aria-describedby={hint ? hintId : undefined}
+          className={cn(
+            "flex items-center",
+            "border border-dashed border-line",
+            "hover:bg-accent-soft transition-colors",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+            "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent",
+            CARD,
+            block && "w-full",
+            className,
+          )}
+          {...rest}
+        >
+          <span className={cn(CARD_CIRCLE, "text-accent")} aria-hidden="true">
+            <Icon size={CARD_ICON} />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-[15px] font-semibold text-accent truncate">{label}</span>
+            {hint && <span id={hintId} className="block text-xs text-fg-muted truncate">{hint}</span>}
+          </span>
+        </button>
+      );
+    }
     return (
       <button
         ref={ref}

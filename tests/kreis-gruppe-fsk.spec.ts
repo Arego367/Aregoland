@@ -18,16 +18,17 @@ import { nimmFskWahl } from './fsk-choice-step';
  * (gemessen vom Tester in 1354a).
  *
  * Genau dieser Fall wird hier gefahren, und zwar am ECHTEN Weg: frisches Konto
- * anlegen (landet auf FSK 0, ohne Kind-Flag) → Kreis → Kopf-Menü. Ein Prüfstand
+ * anlegen (landet auf FSK 0, ohne Kind-Flag) → Kreis → „+ Gruppe" unter der
+ * Liste (seit 3110 dort statt im Kopf-Menü). Ein Prüfstand
  * mit gesetztem Speicher würde die Verwechslung nicht zeigen — sie steckt darin,
  * WELCHE Frage gestellt wird, nicht in einem Wert.
  *
  * Drei Zusicherungen:
  *
- *  1. Unter 12 fehlt der Eintrag GANZ (Katalog-Regel 1) — nicht abgeblendet,
- *     nicht mit „ab 12" beschriftet. Dass das Menü überhaupt steht, hält der
- *     Gegen-Anker „Kind hinzufügen" fest; ohne ihn wäre „nicht da" auch dann
- *     grün, wenn der Kreis gar nicht gerendert hätte.
+ *  1. Unter 12 fehlt die Karte GANZ (Katalog-Regel 1) — nicht abgeblendet,
+ *     nicht mit „ab 12" beschriftet. Dass die Liste überhaupt steht, hält der
+ *     Gegen-Anker „+ Kind" („Kind hinzufügen") fest; ohne ihn wäre „nicht da"
+ *     auch dann grün, wenn der Kreis gar nicht gerendert hätte.
  *  2. Auch der leere Zustand lädt nicht zum Anlegen ein — sonst zeigte ein Weg
  *     auf einen Eintrag, den es nicht gibt.
  *  3. Ab 12 steht der Eintrag da, und zwar SOFORT — ohne Neustart. Ohne diese
@@ -46,8 +47,9 @@ import { nimmFskWahl } from './fsk-choice-step';
  * Läuft als:  npx playwright test tests/kreis-gruppe-fsk.spec.ts
  */
 
+/** Der Screenreader-Name der Karte „+ Gruppe" (3110). */
 const EINTRAG = 'Gruppe erstellen';
-/** Gegen-Anker: steht IMMER im Kreis-Menü, auf jeder Stufe (keine Stufe im Katalog). */
+/** Gegen-Anker: „+ Kind" steht IMMER unter der Liste, auf jeder Stufe (keine Stufe im Katalog). */
 const ANKER = 'Kind hinzufügen';
 
 /** Frisches Konto anlegen und drin sein — FSK 0, ohne Kind-Flag (wie 1056m). */
@@ -66,13 +68,12 @@ async function openKreis(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Kreis' })).toBeVisible({ timeout: 15_000 });
 }
 
-/** Das Kopf-Menü liegt hinter dem Profil-Bild (AppHeader `actions`, 0.1.33). */
-async function openMenu(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Menü' }).click();
-  // Der Anker beweist, dass das Menü wirklich offen ist — sonst prüfte der
-  // Test die Abwesenheit von etwas, das in einem geschlossenen Menü ohnehin
-  // nicht dasteht.
-  await expect(page.getByRole('menuitem', { name: ANKER })).toBeVisible({ timeout: 10_000 });
+/** Die Anlege-Karten stehen unter der Kreis-Liste (0.1.49 `form="card"`, 3110). */
+async function waitForList(page: Page): Promise<void> {
+  // Der Anker beweist, dass die Liste wirklich steht — sonst prüfte der Test
+  // die Abwesenheit von etwas, das in einem leeren Schirm ohnehin nicht
+  // dasteht.
+  await expect(page.getByRole('button', { name: ANKER })).toBeVisible({ timeout: 10_000 });
 }
 
 test.describe('Gruppe anlegen = FSK 12', () => {
@@ -94,17 +95,16 @@ test.describe('Gruppe anlegen = FSK 12', () => {
       .toEqual({ level: 0, isChild: false });
 
     await openKreis(page);
-    await openMenu(page);
+    await waitForList(page);
 
-    // Regel 1: gar nicht da — weder als Eintrag noch als gesperrter Eintrag.
-    await expect(page.getByRole('menuitem', { name: EINTRAG })).toHaveCount(0);
-    await expect(page.getByText(EINTRAG)).toHaveCount(0);
+    // Regel 1: gar nicht da — weder als Karte noch als gesperrte Karte.
+    await expect(page.getByRole('button', { name: EINTRAG })).toHaveCount(0);
+    await expect(page.getByText('Leute wählen, Bereiche später einschalten')).toHaveCount(0);
 
-    await page.keyboard.press('Escape');
-    // Und der leere Zustand schickt niemanden zu einem Eintrag, den es nicht
-    // gibt („Tippe oben auf das Menü und erstelle eine").
+    // Und der leere Zustand schickt niemanden zu einer Karte, die es nicht
+    // gibt („Tippe unten auf „+ Gruppe“").
     const rumpf = await page.locator('body').innerText();
-    expect(rumpf).not.toContain('erstelle eine');
+    expect(rumpf).not.toContain('+ Gruppe');
   });
 
   test('Ab Stufe 12 steht der Eintrag da — ohne Neustart', async ({ page }) => {
@@ -121,7 +121,7 @@ test.describe('Gruppe anlegen = FSK 12', () => {
       });
     });
 
-    await openMenu(page);
-    await expect(page.getByRole('menuitem', { name: EINTRAG })).toBeVisible({ timeout: 10_000 });
+    await waitForList(page);
+    await expect(page.getByRole('button', { name: EINTRAG })).toBeVisible({ timeout: 10_000 });
   });
 });

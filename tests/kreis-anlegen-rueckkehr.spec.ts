@@ -28,13 +28,20 @@ import { test, expect, type Page, type Locator } from '@playwright/test';
 const HOST = '#rueckkehr-host';
 
 /**
- * Der Auf-/Zuklapper der Gruppen-Karte. Über `aria-expanded` gegriffen, nicht
- * über den Namen: steht die Karte offen, trägt auch ihr „Gruppe … verwalten"
- * den Gruppen-Namen — ein Namens-Treffer wäre dann doppeldeutig, und der Test
- * fiele ausgerechnet im geöffneten Zustand um, den er prüfen soll.
+ * Die Zeile der Gruppe in der Kreis-Liste (3110: sie öffnet ein eigenes
+ * Fenster, statt aufzuklappen).
  */
 function gruppenKarte(page: Page): Locator {
-  return page.locator(HOST).locator('button[aria-expanded]').filter({ hasText: 'Wandergruppe' });
+  return page.locator(HOST).getByRole('button').filter({ hasText: 'Wandergruppe' });
+}
+
+/**
+ * Das Fenster der Gruppe: ihr Name als Seiten-Titel im Kopf. Über die
+ * Überschrift gegriffen, nicht über einen Knopf mit dem Namen — im Fenster
+ * trägt auch „Gruppe … verwalten" den Gruppen-Namen.
+ */
+function gruppenFenster(page: Page, name = 'Wandergruppe'): Locator {
+  return page.getByRole('heading', { name });
 }
 
 /** Was die Aufbauten nach außen melden (siehe `.mount.ts`). */
@@ -140,17 +147,16 @@ test('Alltag direkt betreten → eine Maske dort wirft NICHT in den Kreis', asyn
 });
 
 // ── 4. Der Kreis nach der Rückkehr ─────────────────────────────────────────
-test('Kreis nach der Rückkehr → die Gruppen-Karte steht wieder offen', async ({ page }) => {
+test('Kreis nach der Rückkehr → das Gruppen-Fenster steht wieder offen', async ({ page }) => {
   await mount(page, 'mountKreisRueckkehr');
 
-  const karte = gruppenKarte(page);
-  await expect(karte).toHaveAttribute('aria-expanded', 'true');
-  // Der Inhalt der Karte hängt an derselben Bedingung — steht er da, ist sie
-  // wirklich aufgeklappt und nicht nur so beschriftet.
+  await expect(gruppenFenster(page)).toBeVisible();
+  // Der Inhalt des Fensters hängt an derselben Bedingung — steht er da, ist es
+  // wirklich offen und nicht nur so betitelt.
   await expect(page.locator(HOST).getByRole('button', { name: 'Chat öffnen' })).toBeVisible();
 
   // Die Vorbelegung gilt für genau diese eine Rückkehr und wird verbraucht;
-  // bliebe sie stehen, klappte die Karte bei jedem Gang in den Kreis auf.
+  // bliebe sie stehen, öffnete das Fenster bei jedem Gang in den Kreis.
   // Verglichen wird gegen die Kennung, die der Aufbau WIRKLICH benutzt hat: sie
   // ist gebunden und darum pro Lauf verschieden (siehe `.mount.ts`). Ein fest
   // hingeschriebenes 'group-1' wäre hier seit dem Gruppen-Umzug (1414) falsch.
@@ -162,12 +168,11 @@ test('Kreis nach der Rückkehr → die Gruppen-Karte steht wieder offen', async 
 });
 
 // ── 5. Gegenprobe: der Kreis im Regelfall ──────────────────────────────────
-test('Kreis normal betreten → alle Gruppen-Karten bleiben zu', async ({ page }) => {
+test('Kreis normal betreten → die Liste steht, kein Gruppen-Fenster', async ({ page }) => {
   await mount(page, 'mountKreisNormal');
 
-  const karte = gruppenKarte(page);
-  await expect(karte).toBeVisible();
-  await expect(karte).toHaveAttribute('aria-expanded', 'false');
+  await expect(gruppenKarte(page)).toBeVisible();
+  await expect(gruppenFenster(page)).toHaveCount(0);
   await expect(page.locator(HOST).getByRole('button', { name: 'Chat öffnen' })).toHaveCount(0);
 });
 
@@ -216,11 +221,11 @@ test('Ganzer Weg: aus der Gruppe angelegt → wieder in der Gruppe', async ({ pa
   await page.goto('/');
   await page.click('[data-testid="dashboard-tile-kreis"]');
 
-  // 1. Gruppen-Karte aufklappen.
-  const karte = page.locator('button[aria-expanded]').filter({ hasText: E2E_GRUPPE });
+  // 1. Gruppen-Fenster öffnen.
+  const karte = page.getByRole('button').filter({ hasText: E2E_GRUPPE });
   await expect(karte).toBeVisible();
   await karte.click();
-  await expect(karte).toHaveAttribute('aria-expanded', 'true');
+  await expect(gruppenFenster(page, E2E_GRUPPE)).toBeVisible();
 
   // 2. „+ Termin" in DIESER Gruppe → die Zuweisung geht auf.
   await page.locator(`button[aria-label="Termin in ${E2E_GRUPPE} anlegen"]`).click();
@@ -237,9 +242,8 @@ test('Ganzer Weg: aus der Gruppe angelegt → wieder in der Gruppe', async ({ pa
   // 4. Und der Nutzer steht wieder da, wo er losgegangen ist: im Kreis, auf
   //    seiner Gruppe — nicht im Alltag (1326a).
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  const karteZurueck = page.locator('button[aria-expanded]').filter({ hasText: E2E_GRUPPE });
-  await expect(karteZurueck).toBeVisible();
-  await expect(karteZurueck).toHaveAttribute('aria-expanded', 'true');
+  await expect(gruppenFenster(page, E2E_GRUPPE)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Chat öffnen' })).toBeVisible();
   // Der angelegte Termin steht in ihr — der Weg hat wirklich etwas angelegt und
   // nicht bloß eine Maske auf- und zugemacht.
   await expect(page.getByRole('button', { name: /Wanderung/ }).first()).toBeVisible();
