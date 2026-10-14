@@ -111,7 +111,7 @@ import ChildDeviceHoldsSection from "./ChildDeviceHoldsSection";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { CHILD_APPLIED_STORAGE_KEYS, CHILD_REPORT_STORAGE_KEYS, FAMILY_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import { useDeviceTrust } from "@/app/auth/device-trust";
-import { CenteredDialog, DialogTitle, DialogDescription } from "../ui/AppDialog";
+import { CenteredDialog, ConfirmDialog, DialogTitle, DialogDescription } from "../ui/AppDialog";
 import { LANGUAGES, languageName } from "@/app/lib/languages";
 import i18n from "@/i18n/i18n";
 import { buildDeviceCards } from "@/app/lib/device-directory";
@@ -3392,47 +3392,35 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
           </div>
         </CenteredDialog>
 
-        {/* 478: Freigabe eines Kontakts zurückziehen — Bestätigung */}
-        <CenteredDialog open={!!revokeReleaseTarget} onClose={() => { if (!revokeReleaseBusy) setRevokeReleaseTarget(null); }} size="sm" ariaLabel={t('settings.childRevokeDialogAria')}>
-          <div className="flex items-center gap-3 mb-1">
-            <div className="p-3 bg-danger-soft rounded-full text-danger shrink-0" aria-hidden="true"><UserMinus size={22} /></div>
-            <DialogTitle className="text-lg font-bold">{t('settings.childRevokeDialogTitle')}</DialogTitle>
-          </div>
-          <DialogDescription className="text-sm text-fg-muted mb-4">
-            {t('settings.childRevokeDialogDesc', { contact: revokeReleaseTarget?.name ?? '', name: childDisplayName })}
-          </DialogDescription>
-          <div className="flex flex-col gap-2">
-            <Button variant="danger" block disabled={revokeReleaseBusy}
-              onClick={() => { if (revokeReleaseTarget) void handleRevokeRelease(revokeReleaseTarget.deviceId); }}>
-              {revokeReleaseBusy ? t('settings.childRevokeBusy') : t('settings.childRevokeDialogTitle')}
-            </Button>
-            <Button variant="ghost" block disabled={revokeReleaseBusy} className="border border-line text-fg-muted"
-              onClick={() => setRevokeReleaseTarget(null)}>
-              {t('common.cancel')}
-            </Button>
-          </div>
-        </CenteredDialog>
+        {/* 478: Freigabe eines Kontakts zurückziehen — zweistufig (0.1.8, 3276). */}
+        <ConfirmDialog
+          open={!!revokeReleaseTarget}
+          onOpenChange={(o) => { if (!o && !revokeReleaseBusy) setRevokeReleaseTarget(null); }}
+          title={t('settings.childRevokeDialogTitle')}
+          description={t('settings.childRevokeDialogDesc', { contact: revokeReleaseTarget?.name ?? '', name: childDisplayName })}
+          confirmLabel={t('settings.childRevokeDialogTitle')}
+          cancelLabel={t('common.cancel')}
+          variant="delete"
+          finalDescription={t('settings.childRevokeFinal', { contact: revokeReleaseTarget?.name ?? '', name: childDisplayName })}
+          busy={revokeReleaseBusy}
+          closeOnConfirm={false}
+          onConfirm={() => { if (revokeReleaseTarget) void handleRevokeRelease(revokeReleaseTarget.deviceId); }}
+        />
 
-        {/* 2944c #20: Kalender-Freigabe zurücknehmen — Bestätigung */}
-        <CenteredDialog open={!!revokeCalendarTarget} onClose={() => { if (!revokeCalendarBusy) setRevokeCalendarTarget(null); }} size="sm" ariaLabel={t('settings.childCalendarSubRevokeDialogTitle')}>
-          <div className="flex items-center gap-3 mb-1">
-            <div className="p-3 bg-danger-soft rounded-full text-danger shrink-0" aria-hidden="true"><Calendar size={22} /></div>
-            <DialogTitle className="text-lg font-bold">{t('settings.childCalendarSubRevokeDialogTitle')}</DialogTitle>
-          </div>
-          <DialogDescription className="text-sm text-fg-muted mb-4">
-            {t('settings.childCalendarSubRevokeDialogDesc', { room: revokeCalendarTarget?.spaceName || t('settings.calendarRequestRoomFallback'), name: childDisplayName })}
-          </DialogDescription>
-          <div className="flex flex-col gap-2">
-            <Button variant="danger" block disabled={revokeCalendarBusy}
-              onClick={() => { if (revokeCalendarTarget) void handleRevokeCalendarSub(revokeCalendarTarget); }}>
-              {revokeCalendarBusy ? t('settings.childRevokeBusy') : t('settings.childCalendarSubRevoke')}
-            </Button>
-            <Button variant="ghost" block disabled={revokeCalendarBusy} className="border border-line text-fg-muted"
-              onClick={() => setRevokeCalendarTarget(null)}>
-              {t('common.cancel')}
-            </Button>
-          </div>
-        </CenteredDialog>
+        {/* 2944c #20: Kalender-Freigabe zurücknehmen — zweistufig (0.1.8, 3276). */}
+        <ConfirmDialog
+          open={!!revokeCalendarTarget}
+          onOpenChange={(o) => { if (!o && !revokeCalendarBusy) setRevokeCalendarTarget(null); }}
+          title={t('settings.childCalendarSubRevokeDialogTitle')}
+          description={t('settings.childCalendarSubRevokeDialogDesc', { room: revokeCalendarTarget?.spaceName || t('settings.calendarRequestRoomFallback'), name: childDisplayName })}
+          confirmLabel={t('settings.childCalendarSubRevoke')}
+          cancelLabel={t('common.cancel')}
+          variant="delete"
+          finalDescription={t('settings.childCalendarSubRevokeFinal', { room: revokeCalendarTarget?.spaceName || t('settings.calendarRequestRoomFallback'), name: childDisplayName })}
+          busy={revokeCalendarBusy}
+          closeOnConfirm={false}
+          onConfirm={() => { if (revokeCalendarTarget) void handleRevokeCalendarSub(revokeCalendarTarget); }}
+        />
 
         {/* Aufgabe 80: Start-Bildschirm wählen */}
         <CenteredDialog open={settingDialog === 'start_screen'} onClose={() => setSettingDialog(null)} size="sm" ariaLabel={t('settings.childStartScreenDialogAria')}>
@@ -3514,82 +3502,79 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
 
         {/* 1586: Den fremden Platz räumen — Bestätigung. Eigener Dialog neben dem
             Lösen darunter, weil es eine ANDERE Handlung ist: hier geht der andere,
-            dort gehe ich. */}
-        <CenteredDialog open={!!coGuardianTarget} onClose={() => { setCoGuardianTarget(null); setCoGuardianError(null); }} size="sm" ariaLabel={t('settings.coGuardianConfirmAria')}>
-          <DialogTitle className="text-lg font-bold mb-1">{t('settings.coGuardianConfirmTitle')}</DialogTitle>
-          <DialogDescription className="text-sm text-fg-muted mb-4">
-            {t('settings.coGuardianConfirmDesc', {
-              other: coGuardianTarget ? (resolveContactAlId(coGuardianTarget) ?? coGuardianTarget) : '',
-              name: childDisplayName,
-            })}
-          </DialogDescription>
-          <div className="flex gap-2 justify-end">
-            <Button variant="secondary" onClick={() => { setCoGuardianTarget(null); setCoGuardianError(null); }} disabled={coGuardianBusy}>{t('common.cancel')}</Button>
-            <Button
-              variant="danger"
-              onClick={() => { if (coGuardianTarget) void handleRemoveCoGuardian(coGuardianTarget); }}
-              disabled={coGuardianBusy || !trusted}
-              title={!trusted ? t('deviceTrust.actionLockedHint') : undefined}
-              aria-describedby={coGuardianError ? "platz-raeumen-absage" : undefined}
-            >{coGuardianBusy ? '...' : t('settings.coGuardianRemove')}</Button>
-          </div>
-          {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
-          <InlineError id="platz-raeumen-absage">{coGuardianError}</InlineError>
-        </CenteredDialog>
+            dort gehe ich. Zweistufig (0.1.8, 3276). */}
+        <ConfirmDialog
+          open={!!coGuardianTarget}
+          onOpenChange={(o) => { if (!o && !coGuardianBusy) { setCoGuardianTarget(null); setCoGuardianError(null); } }}
+          title={t('settings.coGuardianConfirmTitle')}
+          description={t('settings.coGuardianConfirmDesc', {
+            other: coGuardianTarget ? (resolveContactAlId(coGuardianTarget) ?? coGuardianTarget) : '',
+            name: childDisplayName,
+          })}
+          confirmLabel={t('settings.coGuardianRemove')}
+          cancelLabel={t('common.cancel')}
+          variant="delete"
+          finalDescription={t('settings.coGuardianFinal', {
+            other: coGuardianTarget ? (resolveContactAlId(coGuardianTarget) ?? coGuardianTarget) : '',
+            name: childDisplayName,
+          })}
+          busy={coGuardianBusy}
+          confirmDisabled={!trusted}
+          closeOnConfirm={false}
+          error={coGuardianError}
+          onConfirm={() => { if (coGuardianTarget) void handleRemoveCoGuardian(coGuardianTarget); }}
+        >
+          {!trusted && <p className="text-xs text-fg-muted">{t('deviceTrust.actionLockedHint')}</p>}
+        </ConfirmDialog>
 
-        {/* 417k: Verknüpfung lösen — Bestätigung */}
-        <CenteredDialog open={showUnlinkConfirm} onClose={() => setShowUnlinkConfirm(false)} size="sm" ariaLabel={t('settings.childUnlinkConfirmAria')}>
-          <DialogTitle className="text-lg font-bold mb-1">{t('settings.childUnlinkConfirmTitle')}</DialogTitle>
-          <DialogDescription className="text-sm text-fg-muted mb-4">
-            {t('settings.childUnlinkConfirmDesc', { name: childDisplayName })}
-          </DialogDescription>
+        {/* 417k: Verknüpfung lösen — zweistufig (0.1.8, 3276). */}
+        <ConfirmDialog
+          open={showUnlinkConfirm}
+          onOpenChange={(o) => { if (!o && !unlinking) { setShowUnlinkConfirm(false); setUnlinkError(null); } }}
+          title={t('settings.childUnlinkConfirmTitle')}
+          description={t('settings.childUnlinkConfirmDesc', { name: childDisplayName })}
+          confirmLabel={t('settings.childUnlinkTitle')}
+          cancelLabel={t('common.cancel')}
+          variant="delete"
+          finalDescription={t('settings.childUnlinkFinal', { name: childDisplayName })}
+          busy={unlinking}
+          confirmDisabled={!trusted}
+          closeOnConfirm={false}
+          error={unlinkError}
+          onConfirm={() => void handleUnlinkChild()}
+        >
           {/* 1586: Was ZURÜCKBLEIBT, steht vor dem Knopf. Wer löst und glaubt, das
               Kind sei danach frei, hat ein falsches Ja bekommen (**P16**) — in
               Wahrheit rückt der andere auf Platz 1 nach und das Kind bleibt allein
               bei ihm. */}
           {!!coGuardians?.length && (
-            <NoticeBox tone="warning" icon={<AlertTriangle size={16} aria-hidden="true" />} className="mb-4">
+            <NoticeBox tone="warning" icon={<AlertTriangle size={16} aria-hidden="true" />}>
               {t('settings.childUnlinkConfirmCoGuardian', {
                 other: resolveContactAlId(coGuardians[0]) ?? coGuardians[0],
                 name: childDisplayName,
               })}
             </NoticeBox>
           )}
-          <div className="flex gap-2 justify-end">
-            <Button variant="secondary" onClick={() => { setShowUnlinkConfirm(false); setUnlinkError(null); }} disabled={unlinking}>{t('common.cancel')}</Button>
-            <Button
-              variant="danger"
-              onClick={() => void handleUnlinkChild()}
-              disabled={unlinking || !trusted}
-              title={!trusted ? t('deviceTrust.actionLockedHint') : undefined}
-              aria-describedby={unlinkError ? "verknuepfung-absage" : undefined}
-            >{unlinking ? '...' : t('settings.childUnlinkTitle')}</Button>
-          </div>
-          {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
-          <InlineError id="verknuepfung-absage">{unlinkError}</InlineError>
-        </CenteredDialog>
+          {!trusted && <p className="text-xs text-fg-muted">{t('deviceTrust.actionLockedHint')}</p>}
+        </ConfirmDialog>
 
-        {/* 503c: Einzelnes Gerät entfernen — Bestätigung */}
-        <CenteredDialog open={!!removeDeviceTarget} onClose={() => setRemoveDeviceTarget(null)} size="sm" ariaLabel={t('settings.childDeviceRemoveConfirmAria')}>
-          <DialogTitle className="text-lg font-bold mb-1">{t('settings.childDeviceRemoveConfirmTitle')}</DialogTitle>
-          {/* 1347k: KEIN Einzel-Zweig mehr — bei nur einem Gerät ist der Knopf
-              gesperrt, dieser Dialog geht dort gar nicht auf. Ein Zweig, den
-              nichts mehr erreicht, verrottet. */}
-          <DialogDescription className="text-sm text-fg-muted mb-4">
-            {t('settings.childDeviceRemoveConfirmMulti', { device: removeDeviceTarget?.label ?? '', name: childDisplayName })}
-          </DialogDescription>
-          <div className="flex gap-2 justify-end">
-            <Button variant="secondary" onClick={() => { setRemoveDeviceTarget(null); setRemoveDeviceError(null); }} disabled={removingDevice}>{t('common.cancel')}</Button>
-            <Button
-              variant="danger"
-              onClick={() => { if (removeDeviceTarget) void handleRemoveDevice(removeDeviceTarget.deviceId); }}
-              disabled={removingDevice}
-              aria-describedby={removeDeviceError ? "geraet-weg-absage" : undefined}
-            >{removingDevice ? '...' : t('settings.childDeviceRemoveAction')}</Button>
-          </div>
-          {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
-          <InlineError id="geraet-weg-absage">{removeDeviceError}</InlineError>
-        </CenteredDialog>
+        {/* 503c: Einzelnes Gerät entfernen — zweistufig (0.1.8, 3276).
+            1347k: KEIN Einzel-Zweig mehr — bei nur einem Gerät ist der Knopf
+            gesperrt, dieser Dialog geht dort gar nicht auf. */}
+        <ConfirmDialog
+          open={!!removeDeviceTarget}
+          onOpenChange={(o) => { if (!o && !removingDevice) { setRemoveDeviceTarget(null); setRemoveDeviceError(null); } }}
+          title={t('settings.childDeviceRemoveConfirmTitle')}
+          description={t('settings.childDeviceRemoveConfirmMulti', { device: removeDeviceTarget?.label ?? '', name: childDisplayName })}
+          confirmLabel={t('settings.childDeviceRemoveAction')}
+          cancelLabel={t('common.cancel')}
+          variant="delete"
+          finalDescription={t('settings.childDeviceRemoveFinal', { device: removeDeviceTarget?.label ?? '', name: childDisplayName })}
+          busy={removingDevice}
+          closeOnConfirm={false}
+          error={removeDeviceError}
+          onConfirm={() => { if (removeDeviceTarget) void handleRemoveDevice(removeDeviceTarget.deviceId); }}
+        />
       </div>
     );
   }
@@ -4706,31 +4691,21 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
 
         </div>
 
-        {/* 987h: Verwalter selbst entfernen — endgültig, darum mit Rückfrage. */}
-        <CenteredDialog
+        {/* 987h: Verwalter selbst entfernen — endgültig, darum zweistufig (0.1.8, 3276). */}
+        <ConfirmDialog
           open={!!removeGuardianTarget}
-          onClose={() => { if (!removingGuardian) setRemoveGuardianTarget(null); }}
-          size="sm"
-          ariaLabel={t('settings.childRemoveGuardianConfirmAria')}
-        >
-          <DialogTitle className="text-lg font-bold mb-1">{t('settings.childRemoveGuardianConfirmTitle')}</DialogTitle>
-          <DialogDescription className="text-sm text-fg-muted mb-4">
-            {t('settings.childRemoveGuardianConfirmDesc', { name: removeGuardianTarget?.name ?? '' })}
-          </DialogDescription>
-          <div className="flex gap-2 justify-end">
-            <Button variant="secondary" onClick={() => { setRemoveGuardianTarget(null); setRemoveGuardianError(null); }} disabled={removingGuardian}>{t('common.cancel')}</Button>
-            <Button
-              variant="danger"
-              onClick={() => void handleRemoveGuardian()}
-              disabled={removingGuardian}
-              aria-describedby={removeGuardianError ? "verwalter-weg-absage" : undefined}
-            >
-              {removingGuardian ? '...' : t('settings.childRemoveGuardianAction')}
-            </Button>
-          </div>
-          {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
-          <InlineError id="verwalter-weg-absage">{removeGuardianError}</InlineError>
-        </CenteredDialog>
+          onOpenChange={(o) => { if (!o && !removingGuardian) { setRemoveGuardianTarget(null); setRemoveGuardianError(null); } }}
+          title={t('settings.childRemoveGuardianConfirmTitle')}
+          description={t('settings.childRemoveGuardianConfirmDesc', { name: removeGuardianTarget?.name ?? '' })}
+          confirmLabel={t('settings.childRemoveGuardianAction')}
+          cancelLabel={t('common.cancel')}
+          variant="delete"
+          finalDescription={t('settings.childRemoveGuardianFinal', { name: removeGuardianTarget?.name ?? '' })}
+          busy={removingGuardian}
+          closeOnConfirm={false}
+          error={removeGuardianError}
+          onConfirm={() => void handleRemoveGuardian()}
+        />
       </div>
     </div>
   );

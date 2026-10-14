@@ -57,6 +57,7 @@ import { createPortal } from 'react-dom';
 
 import { useTranslation } from '@/i18n/react';
 import LiveRegion from '../LiveRegion';
+import InlineError from '../InlineError';
 import { cn } from './utils';
 import {
   composeHandlers,
@@ -752,10 +753,17 @@ export interface ConfirmDialogProps {
    */
   closeOnConfirm?: boolean;
   /**
-   * Fehler der Bestätigung (z.B. `InlineError`). Steht unter dem Text in einem
-   * Ansage-Rahmen, der ab dem Öffnen dasteht (0.1.64) — in beiden Stufen.
+   * Absage der Bestätigung als Satz — steht als `InlineError` (0.1.56) unter
+   * dem Text, dessen Ansage-Rahmen ab dem Öffnen dasteht (0.1.64), in beiden
+   * Stufen. `null` = keine.
    */
-  error?: React.ReactNode;
+  error?: string | null;
+  /**
+   * Nur der Bestätigen-Knopf ist gesperrt (z.B. Gerät nicht bestätigt) —
+   * anders als `busy` bleibt „Abbrechen" frei. Den Grund sagt der Aufrufer im
+   * Inhalt (`children`).
+   */
+  confirmDisabled?: boolean;
   /** Wird gerufen wenn der Nutzer bestätigt — bei `delete` erst auf Stufe 2. */
   onConfirm: () => void;
   /** Optionaler Inhalt zwischen Beschreibung und Knöpfen (nur Stufe 1). */
@@ -812,7 +820,8 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
     finalLabel,
     busy = false,
     closeOnConfirm = true,
-    error,
+    error = null,
+    confirmDisabled = false,
     onConfirm,
     children,
     size = 'sm',
@@ -880,9 +889,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
   const action = (btn: React.ReactElement) => (closeOnConfirm
     ? <AlertDialogAction asChild>{btn}</AlertDialogAction>
     : btn);
-  const errorFrame = (
-    <LiveRegion tone="assertive" className="mt-3">{error}</LiveRegion>
-  );
+  const errorFrame = <InlineError>{error}</InlineError>;
 
   if (!twoStage) {
     // Aufgabe 434c: Knopf-Farben aus den Rollen — Akzent (Standard) bzw. Gefahr.
@@ -922,7 +929,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
           {action(
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || confirmDisabled}
               onClick={onConfirm}
               className={cn(CONFIRM_BTN, confirmBtnCls)}
             >
@@ -964,7 +971,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
             <button
               key="s1-delete"
               type="button"
-              disabled={busy}
+              disabled={busy || confirmDisabled}
               onClick={() => setStage(2)}
               className={cn(CONFIRM_BTN, DANGER_BTN_CLS)}
             >
@@ -978,7 +985,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
               <button
                 key="s2-yes"
                 type="button"
-                disabled={busy}
+                disabled={busy || confirmDisabled}
                 onClick={onConfirm}
                 className={cn(CONFIRM_BTN, DANGER_BTN_CLS)}
               >

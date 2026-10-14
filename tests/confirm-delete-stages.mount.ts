@@ -37,7 +37,7 @@ function Harness({ longText, failing }: { longText: boolean; failing: boolean })
       variant: 'delete',
       // `failing`: das Löschen scheitert — der Dialog bleibt offen und sagt es.
       closeOnConfirm: !failing,
-      error: error ? h('p', null, error) : null,
+      error,
       onConfirm: () => {
         if (failing) { setError('Das Löschen hat nicht geklappt.'); return; }
         setDeleted((n) => n + 1);

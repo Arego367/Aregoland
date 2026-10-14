@@ -3328,7 +3328,13 @@
     "localWipeIncomplete": "Nicht alles auf diesem Gerät ließ sich löschen — ein Teil wird gerade noch benutzt. Drück noch einmal auf „Daten auf diesem Gerät löschen“; hilft das nicht, schließ die App ganz und versuch es danach.",
     "cloudSyncAccessKnownToRemoved": "Dieser Zugang ist älter als das Entfernen deines letzten Geräts — das entfernte Gerät kennt ihn noch und kann damit in deinem Speicher löschen. Ersetze den Schlüssel bei deinem Anbieter und trag den neuen hier ein.",
     "photoBackupLegacyTitle": "Neue Aufnahmen automatisch in die Wolke",
-    "photoBackupLegacyDesc": "Früher eingeschaltet: jedes neue Foto und Video geht in deinen Ordner „Aufnahmen“. Heute übernimmt das dein Nest — hier kannst du es ausschalten."
+    "photoBackupLegacyDesc": "Früher eingeschaltet: jedes neue Foto und Video geht in deinen Ordner „Aufnahmen“. Heute übernimmt das dein Nest — hier kannst du es ausschalten.",
+    "childRevokeFinal": "{{contact}} und {{name}} können sich danach nicht mehr schreiben oder anrufen.",
+    "childCalendarSubRevokeFinal": "Die Termine von {{room}} sind danach aus dem Kalender von {{name}} weg.",
+    "coGuardianFinal": "{{other}} kann danach nichts mehr für {{name}} einstellen.",
+    "childUnlinkFinal": "{{name}} ist danach nicht mehr in deiner Familie. Neu verknüpfen geht jederzeit.",
+    "childDeviceRemoveFinal": "„{{device}}“ gehört danach nicht mehr zum Konto von {{name}}.",
+    "childRemoveGuardianFinal": "{{name}} ist danach nicht mehr dein Verwalter."
   },
   "startScreen": {
     "tilesTitle": "Dashboard-Kacheln",
