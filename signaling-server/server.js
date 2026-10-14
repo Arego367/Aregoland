@@ -7355,6 +7355,7 @@ async function verifyPushRequest(route, body, v2Fields, legacyData) {
   const jwk = body?.public_key_jwk && typeof body.public_key_jwk === 'object' ? body.public_key_jwk : null;
   const ok = await verifyIdentityOwnership(body.device_id, body.signature, data, jwk);
   if (!ok) return null;
+  if (!v2) noteLegacyForm(`push ${route}`);
   return v2 ? 'v2' : 'legacy';
 }
 
@@ -9440,6 +9441,11 @@ function spaceNeedsQrInvite(spaceId) {
 function proofField(req, name, legacy) {
   const h = req?.headers?.[`x-aregoland-${name}`];
   if (typeof h === 'string' && h.length > 0 && h.length <= 4096) return h;
+  // 2955br: counted once per request (on the signature), named by the route head.
+  if (legacy && name === 'signature') {
+    const head = String(req?.url ?? '').split('?')[0].split('/').slice(0, 2).join('/');
+    noteLegacyForm(`query-proof ${head}`);
+  }
   return legacy ?? null;
 }
 
@@ -12538,6 +12544,22 @@ async function verifyLineSessionProof(ws, msg, deviceId, purpose, frameKey) {
  * the production log — not when `main` has it.
  */
 let legacyWsAuthCount = 0;
+// 2955br: the same counter for the other old forms still accepted — a push or
+// call route signed without `sig_v: 2`, the /whoami owner proof in the query,
+// a signed GET's proof in the query instead of its headers. They go only once
+// the LIVE app has carried the new forms long enough and these lines read zero
+// on the production log (rule of 2955cs/2998). One line per kind and minute.
+const legacyFormCounts = new Map();
+const legacyFormLoggedAt = new Map();
+function noteLegacyForm(kind) {
+  const n = (legacyFormCounts.get(kind) ?? 0) + 1;
+  legacyFormCounts.set(kind, n);
+  const now = Date.now();
+  if (now - (legacyFormLoggedAt.get(kind) ?? 0) >= 60_000) {
+    legacyFormLoggedAt.set(kind, now);
+    console.log(`[2955br] legacy ${kind} accepted: ${n} since start`);
+  }
+}
 let legacyWsAuthLoggedAt = 0;
 async function verifyLegacyWsProof(msg, deviceId) {
   const sig = typeof msg.signature === 'string' ? msg.signature : null;
@@ -24685,6 +24707,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       } else {
         const qs = new URLSearchParams(whoamiMatch[2] || '');
         whoamiProof = { sig: qs.get('sig'), ts: qs.get('ts'), pubkey: qs.get('pubkey') };
+        if (whoamiProof.sig) noteLegacyForm('whoami-query-proof');
       }
       // 1137a: getombstonete IDs sofort als 410 — Client triggert Auto-Reset.
       if (isDeviceIdTombstoned(deviceId)) {

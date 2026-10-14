@@ -232,6 +232,15 @@ try {
     const r = await post('/push/wakeup', { device_id: c.id, target_device_id: c.id, kind: 'message', test: true, delay_ms: 20000, signature, timestamp, sig_v: 2, public_key_jwk: c.jwk });
     assertEq(r.status === 200 && r.json?.scheduled === true, true, '4d v2 self-test with delay scheduled');
   }
+  {
+    // 2955br: every accepted legacy form is counted in the log, so the drop can
+    // wait for a production log that reads zero (rule of 2955cs/2998).
+    await new Promise((r) => setTimeout(r, 200));
+    const out = childOutput.filter(([k]) => k === 'out').map(([, t]) => t).join('');
+    assertEq(/\[2955br\] legacy push push-cancel accepted: 1 since start/.test(out), true, '4e legacy cancel counted in the log');
+    assertEq(/\[2955br\] legacy push push-wakeup accepted: \d+ since start/.test(out), true, '4f legacy wake-up counted in the log');
+    assertEq(/\[2955br\] legacy push push-call/.test(out), false, '4g no line for a route that only saw v2');
+  }
 
   console.log('\nALL PASS');
 } catch (e) {
