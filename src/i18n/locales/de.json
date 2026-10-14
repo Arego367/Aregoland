@@ -1703,7 +1703,6 @@
     "resetAccountHint": "Konto und AL-ID werden gelöscht.",
     "resetConfirmTitle": "Konto wirklich löschen?",
     "resetConfirmDesc": "Dieser Schritt ist endgültig: dein Konto wird auf dem Server gelöscht und alle deine Geräte werden ausgeloggt. Eine Wiederherstellung ist danach nicht mehr möglich.",
-    "resetConfirmBtn": "Weiter",
     "resetConfirmFinalTitle": "Wirklich endgültig löschen?",
     "resetConfirmFinalDesc": "Letzte Warnung — danach gibt es kein Zurück. Bestätige nur, wenn du dein Aregoland-Konto vollständig auflösen willst.",
     "resetConfirmFinalBtn": "Ja, Konto endgültig löschen",
@@ -3334,7 +3333,11 @@
     "coGuardianFinal": "{{other}} kann danach nichts mehr für {{name}} einstellen.",
     "childUnlinkFinal": "{{name}} ist danach nicht mehr in deiner Familie. Neu verknüpfen geht jederzeit.",
     "childDeviceRemoveFinal": "„{{device}}“ gehört danach nicht mehr zum Konto von {{name}}.",
-    "childRemoveGuardianFinal": "{{name}} ist danach nicht mehr dein Verwalter."
+    "childRemoveGuardianFinal": "{{name}} ist danach nicht mehr dein Verwalter.",
+    "deleteProfileFinal": "Name, Bild und die anderen Angaben deines Profils sind danach auf allen deinen Geräten weg.",
+    "localDeleteFinal": "Chats, Kontakte und alles andere auf diesem Gerät sind danach weg — auch die anderen Profile hier.",
+    "localDeleteConfirmYes": "Ja, auf diesem Gerät löschen",
+    "profilesDeleteFinal": "„{{name}}“ ist danach weg, mit allem, was auf diesem Gerät dazu lag."
   },
   "startScreen": {
     "tilesTitle": "Dashboard-Kacheln",

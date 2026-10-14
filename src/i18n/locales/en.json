@@ -1892,7 +1892,6 @@
     "resetAccount": "Delete account",
     "resetAccountBtn": "Delete",
     "resetAccountHint": "Account and AL-ID are deleted.",
-    "resetConfirmBtn": "Continue",
     "resetConfirmDesc": "This step is final: your account is deleted on the server and all your devices are logged out. It cannot be restored afterwards.",
     "resetConfirmTitle": "Really delete the account?",
     "resetConfirmTransferWarn": "You are the founder of at least one house. If a founder transfer is running for it right now, it lapses with this deletion: it only takes effect once the new founder has accepted.",

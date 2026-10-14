@@ -1009,7 +1009,6 @@
     },
     "notifications": "Ilmoitukset",
     "privacy": "Tietosuoja ja turvallisuus",
-    "resetConfirmBtn": "Jatka",
     "resetConfirmFinalTitle": "Poistetaanko todella lopullisesti?",
     "resetConfirmFinalDesc": "Viimeinen varoitus — tämän jälkeen ei ole paluuta. Vahvista vain, jos haluat purkaa Aregoland-tilisi kokonaan.",
     "resetConfirmFinalBtn": "Kyllä, poista tili lopullisesti",

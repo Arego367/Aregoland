@@ -46,6 +46,7 @@ import {
   AlertDialogTitle,
   AlertDialogDescription,
   AlertDialogCancel,
+  ConfirmDialog,
 } from "@/app/components/ui/AppDialog";
 import Button from "../Button";
 import RescueBeforeWipeDialog from "./RescueBeforeWipeDialog";
@@ -110,37 +111,22 @@ export default function DataDeletionSection({ t, isOpen, onToggle, onResetAccoun
         </div>
       </CollapsibleSection>
 
-      <CenteredAlertDialog open={profilFrage} onOpenChange={setProfilFrage}>
-        <div className="flex justify-center mb-4">
-          <div className="bg-danger-soft p-4 rounded-2xl">
-            <Users size={32} className="text-danger" aria-hidden="true" />
-          </div>
-        </div>
-        <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">
-          {t('settings.deleteProfileConfirmTitle')}
-        </AlertDialogTitle>
-        <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-6">
-          {t('settings.deleteProfileConfirmDesc')}
-        </AlertDialogDescription>
-        <div className="flex flex-col gap-2">
-          <Button
-            variant="danger"
-            onClick={() => {
-              deleteOwnProfileData();
-              setProfilFrage(false);
-              setProfilGeloescht(true);
-            }}
-            block
-          >
-            {t('settings.deleteProfileBtn')}
-          </Button>
-          <AlertDialogCancel asChild>
-            <Button variant="secondary" block>
-              {t('common.cancel')}
-            </Button>
-          </AlertDialogCancel>
-        </div>
-      </CenteredAlertDialog>
+      {/* Zweistufig (0.1.8, 3276). */}
+      <ConfirmDialog
+        open={profilFrage}
+        onOpenChange={setProfilFrage}
+        title={t('settings.deleteProfileConfirmTitle')}
+        description={t('settings.deleteProfileConfirmDesc')}
+        confirmLabel={t('settings.deleteProfileBtn')}
+        cancelLabel={t('common.cancel')}
+        variant="delete"
+        finalDescription={t('settings.deleteProfileFinal')}
+        onConfirm={() => {
+          deleteOwnProfileData();
+          setProfilFrage(false);
+          setProfilGeloescht(true);
+        }}
+      />
     </>
   );
 }
@@ -187,7 +173,7 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => P
   // be kept. It has to stand BEFORE `deleteAccountOnServer`, not after: the
   // archive fetches a server part of its own (`/account/export`), and once the
   // account is gone there is nothing left to fetch.
-  const [step, setStep] = useState<'idle' | 'confirm1' | 'confirm2' | 'rescue' | 'deleting' | 'failed'>('idle');
+  const [step, setStep] = useState<'idle' | 'confirm' | 'rescue' | 'deleting' | 'failed'>('idle');
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [online, setOnline] = useState<boolean>(() => typeof navigator !== 'undefined' ? navigator.onLine : true);
   // 593a: Konto löschen ist eine kritische Aktion — nur auf EUDI-bestätigtem Gerät.
@@ -203,8 +189,10 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => P
   }, []);
 
   // `rescue` is a dialog of its own, so the confirmation dialog steps aside for
-  // it instead of standing open and empty behind it.
-  const open = step !== 'idle' && step !== 'rescue';
+  // it instead of standing open and empty behind it. 3276: the two asking
+  // steps are ONE ConfirmDialog with its two stages (0.1.8); this window only
+  // shows the run and a failure.
+  const open = step === 'deleting' || step === 'failed';
   // 2941f: no way out while the deletion runs — closing reset the state to
   // `idle` and the running call came back to a row that showed nothing.
   const setOpen = (next: boolean) => { if (!next && step !== 'deleting') { setStep('idle'); setErrorMsg(''); } };
@@ -232,8 +220,31 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => P
         actionVariant="danger"
         disabled={!online || !trusted}
         disabledHint={!trusted ? deviceLockedHint(t) : t('settings.resetOfflineHint')}
-        onAction={() => { if (online && trusted) setStep('confirm1'); }}
+        onAction={() => { if (online && trusted) setStep('confirm'); }}
       />
+
+      <ConfirmDialog
+        open={step === 'confirm'}
+        // „Ja" sets `rescue` first, and the dialog's own close follows in the
+        // same click — it may only reset a step that is still the question.
+        onOpenChange={(next) => { if (!next) setStep((cur) => (cur === 'confirm' ? 'idle' : cur)); }}
+        title={t(nurProfil ? 'settings.resetConfirmTitleProfile' : 'settings.resetConfirmTitle')}
+        description={nurProfil ? t('settings.resetConfirmDescProfile') : (
+          <>{t('settings.resetConfirmDesc')} {t('settings.resetConfirmProfilesToo')}</>
+        )}
+        confirmLabel={t('settings.resetAccountBtn')}
+        cancelLabel={t('common.cancel')}
+        variant="delete"
+        finalDescription={t(nurProfil ? 'settings.resetConfirmFinalDescProfile' : 'settings.resetConfirmFinalDesc')}
+        finalLabel={t(nurProfil ? 'settings.resetConfirmFinalBtnProfile' : 'settings.resetConfirmFinalBtn')}
+        onConfirm={() => setStep('rescue')}
+      >
+        {istGruender && (
+          <NoticeBox tone="warning">
+            {t('settings.resetConfirmTransferWarn')}
+          </NoticeBox>
+        )}
+      </ConfirmDialog>
 
       <CenteredAlertDialog open={open} onOpenChange={setOpen}>
         <div className="flex justify-center mb-4">
@@ -241,53 +252,6 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => P
             <Trash2 size={32} className="text-danger" />
           </div>
         </div>
-        {step === 'confirm1' && (
-          <>
-            <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">
-              {t(nurProfil ? 'settings.resetConfirmTitleProfile' : 'settings.resetConfirmTitle')}
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-6">
-              {nurProfil ? t('settings.resetConfirmDescProfile') : (
-                <>{t('settings.resetConfirmDesc')} {t('settings.resetConfirmProfilesToo')}</>
-              )}
-            </AlertDialogDescription>
-            {istGruender && (
-              <NoticeBox tone="warning" className="mb-6">
-                {t('settings.resetConfirmTransferWarn')}
-              </NoticeBox>
-            )}
-            <div className="flex flex-col gap-2">
-              <Button variant="danger" onClick={() => setStep('confirm2')} block>
-                {t('settings.resetConfirmBtn')}
-              </Button>
-              <AlertDialogCancel asChild>
-                <Button variant="secondary" block>
-                  {t('common.cancel')}
-                </Button>
-              </AlertDialogCancel>
-            </div>
-          </>
-        )}
-        {step === 'confirm2' && (
-          <>
-            <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">
-              {t('settings.resetConfirmFinalTitle')}
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-6">
-              {t(nurProfil ? 'settings.resetConfirmFinalDescProfile' : 'settings.resetConfirmFinalDesc')}
-            </AlertDialogDescription>
-            <div className="flex flex-col gap-2">
-              <Button variant="danger" onClick={() => setStep('rescue')} block>
-                {t(nurProfil ? 'settings.resetConfirmFinalBtnProfile' : 'settings.resetConfirmFinalBtn')}
-              </Button>
-              <AlertDialogCancel asChild>
-                <Button variant="secondary" block>
-                  {t('common.cancel')}
-                </Button>
-              </AlertDialogCancel>
-            </div>
-          </>
-        )}
         {step === 'deleting' && (
           <>
             <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">
@@ -374,46 +338,36 @@ function DeleteRowLocalDelete({ t }: { t: (key: string, opts?: Record<string, un
         onAction={() => setStep('confirm')}
       />
 
-      <CenteredAlertDialog open={step === 'confirm' || busy} onOpenChange={(next) => { if (!next && !busy) setStep('idle'); }}>
-        <div className="flex justify-center mb-4">
-          <div className="bg-warning-soft p-4 rounded-2xl">
-            <HardDrive size={32} className="text-warning" />
-          </div>
-        </div>
-        {!busy ? (
-          <>
-            <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">
-              {t('settings.localDeleteConfirmTitle')}
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-6">
-              {t('settings.localDeleteConfirmDesc')}
-            </AlertDialogDescription>
-            {otherProfiles > 0 && (
-              <NoticeBox tone="warning" className="mb-6">
-                {t('settings.localDeleteOtherProfilesRescue', { count: otherProfiles })}
-              </NoticeBox>
-            )}
-            <div className="flex flex-col gap-2">
-              <Button variant="warn" onClick={() => setStep('rescue')} block>
-                {t('settings.localDeleteConfirmBtn')}
-              </Button>
-              <AlertDialogCancel asChild>
-                <Button variant="secondary" block>
-                  {t('common.cancel')}
-                </Button>
-              </AlertDialogCancel>
-            </div>
-          </>
-        ) : (
-          <>
-            <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">
-              {t('settings.localDeleteRunning')}
-            </AlertDialogTitle>
-            <div className="flex justify-center py-4">
-              <Loader2 size={32} className="text-warning animate-spin" />
-            </div>
-          </>
+      {/* 3276: the question is a two-stage ConfirmDialog (0.1.8); the window
+          after the rescue step only shows the run. */}
+      <ConfirmDialog
+        open={step === 'confirm'}
+        // „Ja" sets `rescue` first, and the dialog's own close follows in the
+        // same click — it may only reset a step that is still the question.
+        onOpenChange={(next) => { if (!next) setStep((cur) => (cur === 'confirm' ? 'idle' : cur)); }}
+        title={t('settings.localDeleteConfirmTitle')}
+        description={t('settings.localDeleteConfirmDesc')}
+        confirmLabel={t('settings.localDeleteConfirmBtn')}
+        cancelLabel={t('common.cancel')}
+        variant="delete"
+        finalDescription={t('settings.localDeleteFinal')}
+        finalLabel={t('settings.localDeleteConfirmYes')}
+        onConfirm={() => setStep('rescue')}
+      >
+        {otherProfiles > 0 && (
+          <NoticeBox tone="warning">
+            {t('settings.localDeleteOtherProfilesRescue', { count: otherProfiles })}
+          </NoticeBox>
         )}
+      </ConfirmDialog>
+
+      <CenteredAlertDialog open={busy} onOpenChange={() => { /* no way out while it runs */ }}>
+        <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">
+          {t('settings.localDeleteRunning')}
+        </AlertDialogTitle>
+        <div className="flex justify-center py-4">
+          <Loader2 size={32} className="text-warning animate-spin" aria-hidden="true" />
+        </div>
       </CenteredAlertDialog>
 
       <RescueBeforeWipeDialog

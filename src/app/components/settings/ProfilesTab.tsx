@@ -15,12 +15,8 @@ import {
 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import {
-  CenteredAlertDialog,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogAction,
-  AlertDialogCancel,
   CenteredDialog,
+  ConfirmDialog,
   DialogTitle,
 } from "@/app/components/ui/AppDialog";
 import {
@@ -316,31 +312,20 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
         </div>
       </CenteredDialog>
 
-      {/* Löschen-Bestätigung — kontrolliert über deleteTarget (ActionRow-Auslöser). */}
-      <CenteredAlertDialog open={deleteTarget !== null} onOpenChange={(next) => { if (!next && !busy) setDeleteTarget(null); }}>
-        {deleteTarget && (
-          <>
-            <AlertDialogTitle className="text-lg font-bold text-fg mb-2">
-              {t('settings.profilesDeleteTitle', { name: deleteTarget.name })}
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-sm text-fg-muted leading-relaxed mb-4">
-              {t('settings.profilesDeleteDesc')}
-            </AlertDialogDescription>
-            <div className="flex gap-2">
-              <AlertDialogAction asChild>
-                <Button variant="danger" onClick={handleDelete} className="flex-1">
-                  {t('settings.profilesDeleteBtn')}
-                </Button>
-              </AlertDialogAction>
-              <AlertDialogCancel asChild>
-                <Button variant="secondary" className="flex-1 border border-line">
-                  {t('settings.profilesCancel')}
-                </Button>
-              </AlertDialogCancel>
-            </div>
-          </>
-        )}
-      </CenteredAlertDialog>
+      {/* Löschen-Bestätigung — kontrolliert über deleteTarget (ActionRow-Auslöser).
+          Zweistufig (0.1.8, 3276). */}
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(next) => { if (!next && !busy) setDeleteTarget(null); }}
+        title={t('settings.profilesDeleteTitle', { name: deleteTarget?.name ?? '' })}
+        description={t('settings.profilesDeleteDesc')}
+        confirmLabel={t('settings.profilesDeleteBtn')}
+        cancelLabel={t('settings.profilesCancel')}
+        variant="delete"
+        finalDescription={t('settings.profilesDeleteFinal', { name: deleteTarget?.name ?? '' })}
+        busy={busy}
+        onConfirm={handleDelete}
+      />
 
       {/* EUDI-Confirm-Dialog für Reaktivierung versteckter Profile (Sub d) */}
       <CenteredDialog
