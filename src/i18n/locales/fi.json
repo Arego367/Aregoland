@@ -1956,7 +1956,6 @@
     "createEvent": "Luo tapahtuma",
     "duplicate": "Monista",
     "copySuffix": "(kopio)",
-    "confirmDelete": "Haluatko varmasti poistaa?",
     "allDay": "Koko päivä",
     "atTime": "klo {{time}}",
     "moreEvents": "+{{count}} lisää",

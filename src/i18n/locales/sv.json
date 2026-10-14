@@ -1952,7 +1952,6 @@
     "createEvent": "Skapa möte",
     "duplicate": "Duplicera",
     "copySuffix": "(kopia)",
-    "confirmDelete": "Verkligen ta bort?",
     "allDay": "Heldag",
     "atTime": "kl. {{time}}",
     "moreEvents": "+{{count}} fler",

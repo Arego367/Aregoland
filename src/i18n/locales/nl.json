@@ -1952,7 +1952,6 @@
     "createEvent": "Afspraak aanmaken",
     "duplicate": "Dupliceren",
     "copySuffix": "(kopie)",
-    "confirmDelete": "Echt verwijderen?",
     "allDay": "Hele dag",
     "atTime": "{{time}} uur",
     "moreEvents": "+{{count}} meer",

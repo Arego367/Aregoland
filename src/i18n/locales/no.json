@@ -1952,7 +1952,6 @@
     "createEvent": "Opprett avtale",
     "duplicate": "Dupliser",
     "copySuffix": "(kopi)",
-    "confirmDelete": "Vil du virkelig fjerne?",
     "allDay": "Hele dagen",
     "atTime": "kl. {{time}}",
     "moreEvents": "+{{count}} flere",

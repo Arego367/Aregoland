@@ -1955,7 +1955,6 @@
     "createEvent": "Создать событие",
     "duplicate": "Дублировать",
     "copySuffix": "(копия)",
-    "confirmDelete": "Действительно удалить?",
     "allDay": "Весь день",
     "atTime": "{{time}} ч.",
     "moreEvents": "+{{count}} ещё",

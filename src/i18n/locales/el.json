@@ -1956,7 +1956,6 @@
     "createEvent": "Δημιουργία ραντεβού",
     "duplicate": "Δημιουργία αντιγράφου",
     "copySuffix": "(αντίγραφο)",
-    "confirmDelete": "Σίγουρα αφαίρεση;",
     "allDay": "Ολοήμερο",
     "atTime": "{{time}} η ώρα",
     "moreEvents": "+{{count}} ακόμη",

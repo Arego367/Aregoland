@@ -1952,7 +1952,6 @@
     "createEvent": "Ustvari termin",
     "duplicate": "Podvoji",
     "copySuffix": "(kopija)",
-    "confirmDelete": "Res odstraniš?",
     "allDay": "Celodnevno",
     "atTime": "ob {{time}}",
     "moreEvents": "+{{count}} več",

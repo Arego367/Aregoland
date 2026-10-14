@@ -1956,7 +1956,6 @@
     "createEvent": "Crear cita",
     "duplicate": "Duplicar",
     "copySuffix": "(copia)",
-    "confirmDelete": "¿Realmente eliminar?",
     "allDay": "Todo el día",
     "atTime": "{{time}} h",
     "moreEvents": "+{{count}} más",

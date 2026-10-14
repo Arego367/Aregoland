@@ -1955,7 +1955,6 @@
     "createEvent": "Izveidot notikumu",
     "duplicate": "Dublēt",
     "copySuffix": "(Kopija)",
-    "confirmDelete": "Tiešām noņemt?",
     "allDay": "Visa diena",
     "atTime": "plkst. {{time}}",
     "moreEvents": "+{{count}} vēl",

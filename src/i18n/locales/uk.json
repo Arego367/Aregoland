@@ -1955,7 +1955,6 @@
     "createEvent": "Створити подію",
     "duplicate": "Дублювати",
     "copySuffix": "(копія)",
-    "confirmDelete": "Справді видалити?",
     "allDay": "Весь день",
     "atTime": "{{time}} год",
     "moreEvents": "+{{count}} ще",

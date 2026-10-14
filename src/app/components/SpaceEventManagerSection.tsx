@@ -336,6 +336,8 @@ function SpaceEventRow({ event, canManage, formatDate, onSave, onDelete }: Space
       preview={preview}
       expandedContent={expanded}
       onDelete={canManage ? onDelete : undefined}
+      deleteTitle={t("spaces.spaceEventDeleteTitle", { title: event.title })}
+      deleteFinal={t("spaces.spaceEventDeleteFinal", { title: event.title })}
     />
   );
 }

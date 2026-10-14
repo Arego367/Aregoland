@@ -1956,7 +1956,6 @@
     "createEvent": "Crea appuntamento",
     "duplicate": "Duplica",
     "copySuffix": "(copia)",
-    "confirmDelete": "Eliminare davvero?",
     "allDay": "Tutto il giorno",
     "atTime": "ore {{time}}",
     "moreEvents": "+{{count}} altri",

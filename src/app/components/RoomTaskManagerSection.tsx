@@ -881,6 +881,8 @@ function RoomTaskRow({
       preview={preview}
       expandedContent={expanded}
       onDelete={onDelete}
+      deleteTitle={t("spaces.roomTaskDeleteTitle", { title: task.title })}
+      deleteFinal={t("spaces.roomTaskDeleteFinal", { title: task.title })}
     />
   );
 }

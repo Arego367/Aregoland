@@ -1952,7 +1952,6 @@
     "createEvent": "Vytvořit událost",
     "duplicate": "Duplikovat",
     "copySuffix": "(kopie)",
-    "confirmDelete": "Opravdu odstranit?",
     "allDay": "Celý den",
     "atTime": "{{time}} hod.",
     "moreEvents": "+{{count}} dalších",

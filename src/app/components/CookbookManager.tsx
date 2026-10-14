@@ -220,6 +220,8 @@ export default function CookbookManager({ onClose }: { onClose: () => void }) {
             entryId={`kochbuch:${r.id}`}
             preview={renderPreview(r)}
             onDelete={() => removeRecipe(r.id)}
+            deleteTitle={t("cookbook.deleteTitle", { name: r.name })}
+            deleteFinal={t("cookbook.deleteFinal", { name: r.name })}
             expandedContent={(close) => (
               <RecipeForm
                 initial={r}

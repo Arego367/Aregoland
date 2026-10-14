@@ -8681,6 +8681,8 @@ function BirthdayManagerSheet({
             preview={renderPreview(bd)}
             defaultOpen={bd.id === defaultOpenId}
             onDelete={() => onDelete(bd.id)}
+            deleteTitle={t('calendar.manager.birthdayDeleteTitle', { name: bd.name })}
+            deleteFinal={t('calendar.manager.birthdayDeleteFinal', { name: bd.name })}
             expandedContent={
               <BirthdayInlineForm
                 initial={bd}

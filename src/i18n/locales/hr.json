@@ -1952,7 +1952,6 @@
     "createEvent": "Stvori termin",
     "duplicate": "Dupliciraj",
     "copySuffix": "(kopija)",
-    "confirmDelete": "Zaista ukloniti?",
     "allDay": "Cijeli dan",
     "atTime": "{{time}} sati",
     "moreEvents": "+{{count}} više",

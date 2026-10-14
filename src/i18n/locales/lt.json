@@ -1955,7 +1955,6 @@
     "createEvent": "Sukurti įvykį",
     "duplicate": "Dubliuoti",
     "copySuffix": "(kopija)",
-    "confirmDelete": "Tikrai pašalinti?",
     "allDay": "Visa diena",
     "atTime": "{{time}} val.",
     "moreEvents": "+{{count}} daugiau",

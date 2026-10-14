@@ -257,6 +257,8 @@ export default function SlotRequestManagerSheet({
               entryId={`termin-anfrage-ein:${item.request.requestId}`}
               preview={<IncomingPreview request={item.request} />}
               onDelete={() => onRemoveIncoming(item.request.requestId)}
+              deleteTitle={t("calendar.slotRequestManager.deleteTitle")}
+              deleteFinal={t("calendar.slotRequestManager.deleteFinalIncoming")}
               expandedContent={
                 <IncomingDetails
                   request={item.request}
@@ -272,6 +274,8 @@ export default function SlotRequestManagerSheet({
               entryId={`termin-anfrage-aus:${item.entry.requestId}`}
               preview={<OutgoingPreview entry={item.entry} />}
               onDelete={() => onRemoveOutgoing(item.entry.requestId)}
+              deleteTitle={t("calendar.slotRequestManager.deleteTitle")}
+              deleteFinal={t("calendar.slotRequestManager.deleteFinalOutgoing")}
               expandedContent={
                 <OutgoingDetails
                   entry={item.entry}

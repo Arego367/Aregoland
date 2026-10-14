@@ -3441,7 +3441,9 @@
     "manager": {
       "birthdaysTitle": "Geburtstage",
       "birthdaysAdd": "Geburtstag hinzufügen",
-      "birthdaysEmpty": "Noch keine Geburtstage."
+      "birthdaysEmpty": "Noch keine Geburtstage.",
+      "birthdayDeleteTitle": "Geburtstag von {{name}} löschen?",
+      "birthdayDeleteFinal": "Der Geburtstag von {{name}} ist danach aus deinem Kalender weg."
     },
     "slotRequest": {
       "title": "Termin anfragen",
@@ -3488,7 +3490,10 @@
         "countered": "Gegenvorschlag:",
         "withdrawn": "Anfrage zurückgezogen.",
         "pending": ""
-      }
+      },
+      "deleteTitle": "Anfrage entfernen?",
+      "deleteFinalIncoming": "Die Anfrage ist danach aus deiner Liste weg.",
+      "deleteFinalOutgoing": "Deine Anfrage ist danach aus deiner Liste weg."
     },
     "slotPicker": {
       "title": "Termin-Vorschlag",
@@ -3577,7 +3582,6 @@
     "createEvent": "Termin erstellen",
     "duplicate": "Duplizieren",
     "copySuffix": "(Kopie)",
-    "confirmDelete": "Wirklich entfernen?",
     "allDay": "Ganztägig",
     "atTime": "{{time}} Uhr",
     "moreEvents": "+{{count}} weitere",
@@ -6603,7 +6607,13 @@
     "roleGrantNotYet": "Die Rolle wurde nicht vergeben: Deine Erlaubnis dazu ist auf diesem Gerät noch nicht angekommen. Versuch es noch einmal, sobald der Gründer online war.",
     "deleteFinalDesc": "Das Haus ist danach für alle geschlossen — kein Chat, kein Anruf, kein Beitreten mehr.",
     "customEmoji_confirmFinal": ":{{shortcode}}: ist danach aus diesem Haus weg, für alle.",
-    "nodesRevokeFinal": "„{{label}}“ gehört danach nicht mehr zu diesem Haus."
+    "nodesRevokeFinal": "„{{label}}“ gehört danach nicht mehr zu diesem Haus.",
+    "roomTaskDeleteTitle": "Aufgabe „{{title}}“ löschen?",
+    "roomTaskDeleteFinal": "Die Aufgabe „{{title}}“ ist danach weg.",
+    "spaceEventDeleteTitle": "Termin „{{title}}“ löschen?",
+    "spaceEventDeleteFinal": "„{{title}}“ ist danach aus diesem Haus weg.",
+    "memberRemoveTitle": "{{name}} aus dem Haus entfernen?",
+    "memberRemoveFinal": "{{name}} ist danach nicht mehr Mitglied dieses Hauses."
   },
   "childProfile": {
     "title": "Kinder-Profile"
@@ -7058,7 +7068,9 @@
     "ingredientAdd": "Zutat",
     "ingredientRemove": "Zutat entfernen",
     "ingredientCount_one": "{{count}} Zutat",
-    "ingredientCount": "{{count}} Zutaten"
+    "ingredientCount": "{{count}} Zutaten",
+    "deleteTitle": "Rezept „{{name}}“ löschen?",
+    "deleteFinal": "„{{name}}“ ist danach aus deinem Kochbuch weg."
   },
   "shopping": {
     "title": "Einkaufsliste",

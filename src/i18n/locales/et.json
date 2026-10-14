@@ -1956,7 +1956,6 @@
     "createEvent": "Loo sündmus",
     "duplicate": "Dubleeri",
     "copySuffix": "(Koopia)",
-    "confirmDelete": "Kas soovid tõesti eemaldada?",
     "allDay": "Terve päev",
     "atTime": "kell {{time}}",
     "moreEvents": "+{{count}} veel",

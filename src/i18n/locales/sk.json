@@ -1952,7 +1952,6 @@
     "createEvent": "Vytvoriť udalosť",
     "duplicate": "Duplikovať",
     "copySuffix": "(Kópia)",
-    "confirmDelete": "Naozaj odstrániť?",
     "allDay": "Celý deň",
     "atTime": "{{time}}",
     "moreEvents": "+{{count}} ďalších",

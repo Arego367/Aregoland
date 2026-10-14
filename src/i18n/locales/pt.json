@@ -1956,7 +1956,6 @@
     "createEvent": "Criar compromisso",
     "duplicate": "Duplicar",
     "copySuffix": "(Cópia)",
-    "confirmDelete": "Eliminar mesmo?",
     "allDay": "Dia inteiro",
     "atTime": "{{time}} h",
     "moreEvents": "+{{count}} mais",

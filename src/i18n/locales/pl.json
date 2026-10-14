@@ -1952,7 +1952,6 @@
     "createEvent": "Utwórz spotkanie",
     "duplicate": "Duplikuj",
     "copySuffix": "(Kopia)",
-    "confirmDelete": "Na pewno usunąć?",
     "allDay": "Cały dzień",
     "atTime": "{{time}}",
     "moreEvents": "+{{count}} więcej",

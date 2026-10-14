@@ -1956,7 +1956,6 @@
     "createEvent": "إنشاء موعد",
     "duplicate": "إنشاء نسخة",
     "copySuffix": "(نسخة)",
-    "confirmDelete": "هل تريد الإزالة حقاً؟",
     "allDay": "طوال اليوم",
     "atTime": "الساعة {{time}}",
     "moreEvents": "+{{count}} أخرى",

@@ -13250,6 +13250,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     preview={preview}
                     expandedContent={expanded}
                     onDelete={canRemove ? () => handleRemoveMember(member.deviceId) : undefined}
+                    deleteTitle={t('spaces.memberRemoveTitle', { name })}
+                    deleteFinal={t('spaces.memberRemoveFinal', { name })}
                   />
                 );
               };

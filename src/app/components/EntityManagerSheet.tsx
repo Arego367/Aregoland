@@ -7,7 +7,7 @@ import {
 } from "react";
 import { useTranslation } from "@/i18n/react";
 import { Trash2, X } from "lucide-react";
-import { BottomSheet, DialogTitle, type Layer } from "@/app/components/ui/AppDialog";
+import { BottomSheet, ConfirmDialog, DialogTitle, type Layer } from "@/app/components/ui/AppDialog";
 import CollapsibleSection from "./CollapsibleSection";
 import AddEntryButton from "./AddEntryButton";
 
@@ -102,40 +102,31 @@ export function EntityManagerSheet({
   );
 }
 
-// ── Der scharfe Zustand des Löschen-Knopfes ─────────────────────────────────
+// ── Die offene Lösch-Frage ──────────────────────────────────────────────────
 //
-// Er liegt bewusst NICHT im Zustand der Zeile, sondern hier daneben, und das
-// ist der Kern von 1292: Ein Merker, der mit der Zeile lebt, ist genau so lange
-// scharf, wie die LISTE die Zeile stehen lässt — und darüber entscheidet nicht
-// der Mensch, sondern der laufende Abgleich. Fällt die Zeile für einen Wimpern-
-// schlag aus dem Baum, ist die begonnene Bestätigung weg, ohne dass jemand
-// etwas sieht: der Knopf steht wieder grau da, der zweite Druck macht ihn nur
-// wieder scharf, und niemand wird je entfernt (P11, P14).
+// Seit 3276 fragt Löschen zweimal in einem Fenster (0.1.8) statt eines Knopfes,
+// der 3 s lang scharf steht. Dass die Frage offen ist, liegt aber weiter NICHT
+// im Zustand der Zeile, sondern hier daneben, und das ist der Kern von 1292:
+// Ein Merker, der mit der Zeile lebt, ist genau so lange da, wie die LISTE die
+// Zeile stehen lässt — und darüber entscheidet nicht der Mensch, sondern der
+// laufende Abgleich.
 //
-// Gemessen in 1292, Mitglieder-Liste eines Hauses, Knopf scharf gemacht und
-// dann je EIN Ereignis ausgelöst:
-//   * Abgleich ohne Änderung, alle 50 ms über 2,5 s → bleibt scharf (ein
-//     Neuzeichnen allein verliert nichts, entgegen der ersten Vermutung)
-//   * Liste umsortieren → bleibt scharf (der React-Schlüssel trägt)
+// Gemessen in 1292, Mitglieder-Liste eines Hauses, je EIN Ereignis:
+//   * Abgleich ohne Änderung, alle 50 ms über 2,5 s → bleibt (ein Neuzeichnen
+//     allein verliert nichts)
+//   * Liste umsortieren → bleibt (der React-Schlüssel trägt)
 //   * Rolle des Mitglieds kommt herein → Zeile wandert aus dem Wartebereich in
-//     die Hauptliste, wird dabei ab- und neu aufgebaut → SCHARF WEG
-//   * Mitglied fehlt im Abgleich für 80 ms und ist dann wieder da → SCHARF WEG
+//     die Hauptliste, wird dabei ab- und neu aufgebaut → WEG
+//   * Mitglied fehlt im Abgleich für 80 ms und ist dann wieder da → WEG
 // Die beiden letzten sind im Betrieb der Normalfall, nicht die Ausnahme.
 //
-// Der Riegel sitzt darum an der Stelle, an der es verlorenging: der Merker
-// hängt an der Kennung des EINTRAGS statt am Leben der Zeile. Eine längere
-// Frist wäre keine Lösung gewesen — sie hätte das Fenster nur vergrößert, in
-// dem es trotzdem passieren kann.
-//
-// Die 3 s laufen weiter, während die Zeile weg ist: die Uhr steht hier und
-// nicht in der Zeile. Kommt sie innerhalb der Frist zurück, ist der Knopf noch
-// scharf; kommt sie später, ist er abgelaufen — genau wie bei einer Zeile, die
-// die ganze Zeit dastand.
+// Der Merker hängt darum an der Kennung des EINTRAGS: baut die Liste die Zeile
+// neu auf, steht die Frage wieder da. Die Stufe darin beginnt dann wieder bei
+// 1 — das ist die sichere Richtung: an der Stelle, an der eben „Abbrechen"
+// stand, steht dann „Löschen", und das löscht noch nicht.
 
-const CONFIRM_MS = 3000;
-
-/** Kennung → laufende Uhr, die den scharfen Zustand wieder abräumt. */
-const armedTimers = new Map<string, ReturnType<typeof setTimeout>>();
+/** Kennungen, deren Lösch-Frage gerade offen ist. */
+const askingIds = new Set<string>();
 /** Kennung → wer neu gezeichnet werden will, wenn sich der Zustand ändert. */
 const armedWatchers = new Map<string, Set<() => void>>();
 
@@ -147,21 +138,16 @@ function notifyArmed(entryId: string): void {
 }
 
 function isArmed(entryId: string): boolean {
-  return armedTimers.has(entryId);
+  return askingIds.has(entryId);
 }
 
 function armDelete(entryId: string): void {
-  const running = armedTimers.get(entryId);
-  if (running !== undefined) clearTimeout(running);
-  armedTimers.set(entryId, setTimeout(() => disarmDelete(entryId), CONFIRM_MS));
+  askingIds.add(entryId);
   notifyArmed(entryId);
 }
 
 function disarmDelete(entryId: string): void {
-  const running = armedTimers.get(entryId);
-  if (running === undefined) return;
-  clearTimeout(running);
-  armedTimers.delete(entryId);
+  if (!askingIds.delete(entryId)) return;
   notifyArmed(entryId);
 }
 
@@ -190,10 +176,9 @@ function watchArmed(entryId: string, onChange: () => void): () => void {
 // können ihre eigene Row direkt im `children`-Slot rendern.
 //
 // Layout: optionales Drag-Handle links · `preview`-Slot (truncating) · Chevron
-// (klappt `expandedContent` inline auf) · Trash. Trash ist zweistufig wie in
-// EventDetailModal: erster Klick markiert die Bestätigung (rot pulsierend),
-// zweiter Klick löst `onDelete` aus; nach 3 s Inaktivität fällt der Zustand
-// zurück.
+// (klappt `expandedContent` inline auf) · Trash. Trash öffnet die zweistufige
+// Lösch-Frage (ConfirmDialog `variant="delete"`, 0.1.8, 3276); ihre Texte gibt
+// der Aufrufer mit `deleteTitle`/`deleteFinal`.
 
 export type EntityManagerRowProps = {
   preview: ReactNode;
@@ -219,6 +204,12 @@ export type EntityManagerRowProps = {
   expandedContent: ReactNode | ((close: () => void) => ReactNode);
   /** Wenn nicht gesetzt, wird kein Trash-Button gerendert (read-only Row). */
   onDelete?: () => void;
+  /** Titel der Lösch-Frage, mit dem Namen des Eintrags („„Spaghetti“ löschen?"). */
+  deleteTitle?: string;
+  /** Stufe 2: EIN Satz, was danach weg ist. */
+  deleteFinal?: string;
+  /** Text des Lösch-Knopfs in Stufe 1. Default „Entfernen". */
+  deleteLabel?: string;
   dragHandle?: ReactNode;
   defaultOpen?: boolean;
   className?: string;
@@ -230,6 +221,9 @@ export function EntityManagerRow({
   entryId,
   expandedContent,
   onDelete,
+  deleteTitle,
+  deleteFinal,
+  deleteLabel,
   dragHandle,
   defaultOpen = false,
   className,
@@ -254,13 +248,7 @@ export function EntityManagerRow({
 
   const handleDeleteClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!onDelete) return;
-    if (confirmingDelete) {
-      disarmDelete(entryId);
-      onDelete();
-    } else {
-      armDelete(entryId);
-    }
+    if (onDelete) armDelete(entryId);
   };
 
   // 0.1.36: Die Zeile lief bis 911 als zweiter Eigenbau des Aufklappers, weil
@@ -283,13 +271,9 @@ export function EntityManagerRow({
           <button
             type="button"
             onClick={handleDeleteClick}
-            aria-label={confirmingDelete ? t("calendar.confirmDelete") : t("common.delete")}
-            title={confirmingDelete ? t("calendar.confirmDelete") : t("common.delete")}
-            className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-              confirmingDelete
-                ? "bg-danger text-danger-fg motion-safe:animate-pulse"
-                : "text-fg-muted hover:text-danger"
-            }`}
+            aria-label={deleteLabel ?? t("common.delete")}
+            title={deleteLabel ?? t("common.delete")}
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent text-fg-muted hover:text-danger"
           >
             <Trash2 size={14} aria-hidden="true" />
           </button>
@@ -307,5 +291,27 @@ export function EntityManagerRow({
   // `style` traegt beim Umsortieren die Verschiebung der gezogenen Zeile. Das
   // ist Sache des Aufrufers, nicht des Aufklappers — darum ein Rahmen darum,
   // und nur wenn es wirklich eine gibt (sonst bleibt der DOM wie zuvor).
-  return style ? <div style={style}>{row}</div> : row;
+  // Die Frage steht NEBEN der Zeile, nicht in ihr: React reicht Klicks auch
+  // aus einem Portal an die Eltern weiter, und im Kopf der Zeile klappte jeder
+  // Klick im Fenster sie auf oder zu. `stacked`, weil die Zeile im Blatt steht.
+  const ask = onDelete ? (
+    <ConfirmDialog
+      open={confirmingDelete}
+      onOpenChange={(o) => { if (!o) disarmDelete(entryId); }}
+      layer="stacked"
+      title={deleteTitle ?? t("common.delete")}
+      confirmLabel={deleteLabel ?? t("common.delete")}
+      cancelLabel={t("common.cancel")}
+      variant="delete"
+      finalDescription={deleteFinal}
+      onConfirm={() => { disarmDelete(entryId); onDelete(); }}
+    />
+  ) : null;
+
+  return (
+    <>
+      {style ? <div style={style}>{row}</div> : row}
+      {ask}
+    </>
+  );
 }

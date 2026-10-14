@@ -2429,7 +2429,6 @@
     "createEvent": "Creează întâlnire",
     "duplicate": "Duplică",
     "copySuffix": "(Copie)",
-    "confirmDelete": "Chiar ștergi?",
     "allDay": "Toată ziua",
     "atTime": "ora {{time}}",
     "moreEvents": "+{{count}} altele",

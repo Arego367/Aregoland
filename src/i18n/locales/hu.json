@@ -1956,7 +1956,6 @@
     "createEvent": "Találkozó létrehozása",
     "duplicate": "Duplikálás",
     "copySuffix": "(másolat)",
-    "confirmDelete": "Biztosan eltávolítod?",
     "allDay": "Egész napos",
     "atTime": "{{time}} óra",
     "moreEvents": "+{{count}} további",

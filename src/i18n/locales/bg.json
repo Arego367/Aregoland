@@ -1952,7 +1952,6 @@
     "createEvent": "Създаване на събитие",
     "duplicate": "Дублиране",
     "copySuffix": "(копие)",
-    "confirmDelete": "Наистина ли искаш да премахнеш?",
     "allDay": "Целодневно",
     "atTime": "{{time}} ч.",
     "moreEvents": "+{{count}} още",
