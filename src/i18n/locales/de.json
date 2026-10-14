@@ -758,7 +758,8 @@
     "plusChildHint": "Dein Kind mit seinem Gerät verknüpfen",
     "groupOpenChatUnread_one": "Chat öffnen · {{count}} ungelesen",
     "groupOpenChatUnread_other": "Chat öffnen · {{count}} ungelesen",
-    "groupWindowEmpty": "Hier ist noch nichts eingeschaltet. Unter „Gruppe verwalten“ schaltest du ein, was ihr braucht."
+    "groupWindowEmpty": "Hier ist noch nichts eingeschaltet. Unter „Gruppe verwalten“ schaltest du ein, was ihr braucht.",
+    "groupGoneFinal": "„{{name}}“ ist danach von deinen Geräten weg, mit allem, was darin war."
   },
   "diary": {
     "title": "Tagebuch",
@@ -6986,7 +6987,11 @@
     "successorSuggested": "Vorschlag",
     "successorConfirm": "Übergeben und verlassen",
     "successorFailed": "Die Übergabe ließ sich auf diesem Gerät nicht unterschreiben. Gehst du ohne sie, verwaltet niemand die Gruppe weiter.",
-    "successorLeaveWithout": "Ohne Übergabe verlassen"
+    "successorLeaveWithout": "Ohne Übergabe verlassen",
+    "removeMemberFinal": "{{name}} ist danach nicht mehr in der Gruppe.",
+    "successorAskDesc": "{{name}} übernimmt die Gruppe. Danach ist sie bei dir entfernt — auf allen deinen Geräten, mit allem, was darin ist.",
+    "successorAskFinal": "Die Gruppe ist danach von deinen Geräten weg. Zurück kommst du nur, wenn dich jemand neu einlädt.",
+    "successorConfirmYes": "Ja, übergeben und verlassen"
   },
   "childLock": {
     "addContactTitle": "Geschütztes Konto",

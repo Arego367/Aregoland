@@ -5,15 +5,11 @@ import GroupIdentityEditor from "./GroupIdentityEditor";
 import { useTranslation } from "@/i18n/react";
 import {
   MessageCircle, Phone, Video, Check, X, UserPlus,
-  Users as UsersIcon, Crown, LogOut, Trash2, Copy,
+  Users as UsersIcon, Crown, LogOut, Copy,
 } from "lucide-react";
 import {
-  CenteredAlertDialog,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogAction,
-  AlertDialogCancel,
   AdaptiveSheet,
+  ConfirmDialog,
   DialogTitle,
 } from "@/app/components/ui/AppDialog";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
@@ -462,41 +458,27 @@ export default function GroupProfileScreen({
         onOpenChat={(m) => { setDetailMember(null); onOpenMember(m); }}
       />
 
-      {/* Mitglied entfernen — Confirm */}
-      <CenteredAlertDialog
+      {/* Mitglied entfernen — zweistufig (0.1.8, 3276). */}
+      <ConfirmDialog
         open={!!removeConfirm}
-        onOpenChange={(open) => !open && setRemoveConfirm(null)}
+        onOpenChange={(open) => { if (!open) setRemoveConfirm(null); }}
         size="md"
-      >
-        <AlertDialogTitle className="text-lg font-bold">{t("groupProfile.removeMemberTitle")}</AlertDialogTitle>
-        <AlertDialogDescription className="text-sm text-fg-muted mt-2">
-          {t("groupProfile.removeMemberDesc", { name: removeConfirm?.displayName ?? "" })}
-        </AlertDialogDescription>
-        <div className="flex gap-2 mt-6">
-          <AlertDialogCancel asChild>
-            <Button variant="secondary" className="flex-1">
-              {t("common.cancel")}
-            </Button>
-          </AlertDialogCancel>
-          <AlertDialogAction asChild>
-            <Button
-              variant="danger"
-              onClick={() => removeConfirm && handleRemoveMember(removeConfirm)}
-              className="flex-1"
-            >
-              <Trash2 size={16} aria-hidden="true" />
-              {t("groupProfile.removeMember")}
-            </Button>
-          </AlertDialogAction>
-        </div>
-      </CenteredAlertDialog>
+        title={t("groupProfile.removeMemberTitle")}
+        description={t("groupProfile.removeMemberDesc", { name: removeConfirm?.displayName ?? "" })}
+        confirmLabel={t("groupProfile.removeMember")}
+        cancelLabel={t("common.cancel")}
+        variant="delete"
+        finalDescription={t("groupProfile.removeMemberFinal", { name: removeConfirm?.displayName ?? "" })}
+        onConfirm={() => { if (removeConfirm) handleRemoveMember(removeConfirm); }}
+      />
 
-      {/* Gruppe verlassen — Confirm */}
-      <CenteredAlertDialog open={leaveConfirm} onOpenChange={setLeaveConfirm} size="md">
-        <AlertDialogTitle className="text-lg font-bold">
-          {membershipEnded ? t("kreis.groupRemoveTitle", { name: meta.name }) : t("groupProfile.leaveGroupTitle")}
-        </AlertDialogTitle>
-        <AlertDialogDescription className="text-sm text-fg-muted mt-2">
+      {/* Gruppe verlassen — zweistufig (0.1.8, 3276). */}
+      <ConfirmDialog
+        open={leaveConfirm}
+        onOpenChange={setLeaveConfirm}
+        size="md"
+        title={membershipEnded ? t("kreis.groupRemoveTitle", { name: meta.name }) : t("groupProfile.leaveGroupTitle")}
+        description={<>
           {membershipEnded ? t("groupProfile.leaveGroupDescEnded") : t("groupProfile.leaveGroupDesc")}
           {/* 2754 (0.1.68, 11.26): my leaving is the one Sendung without a
               place — with it the group goes, and the row above the group list
@@ -504,21 +486,13 @@ export default function GroupProfileScreen({
               does, nothing about the others, no deadline, no count. Not in the
               ended state: there nothing goes out. */}
           {!membershipEnded && <span className="block mt-2">{t("kreis.leaveStillSending")}</span>}
-        </AlertDialogDescription>
-        <div className="flex gap-2 mt-6">
-          <AlertDialogCancel asChild>
-            <Button variant="secondary" className="flex-1">
-              {t("common.cancel")}
-            </Button>
-          </AlertDialogCancel>
-          <AlertDialogAction asChild>
-            <Button variant="danger" onClick={() => handleLeave()} className="flex-1">
-              <LogOut size={16} aria-hidden="true" />
-              {membershipEnded ? t("kreis.groupRemove") : t("groupProfile.leaveGroup")}
-            </Button>
-          </AlertDialogAction>
-        </div>
-      </CenteredAlertDialog>
+        </>}
+        confirmLabel={membershipEnded ? t("kreis.groupRemove") : t("groupProfile.leaveGroup")}
+        cancelLabel={t("common.cancel")}
+        variant="delete"
+        finalDescription={t("kreis.groupGoneFinal", { name: meta.name })}
+        onConfirm={() => handleLeave()}
+      />
     </div>
   );
 }
@@ -755,9 +729,13 @@ function SuccessorPicker({ open, onClose, groupId, myDeviceId, onLeave }: Succes
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  // 3276: leaving asks twice (0.1.8) — the sheet's button opens the question,
+  // only its stage 2 signs and leaves.
+  const [askOpen, setAskOpen] = useState(false);
 
   useEffect(() => {
     if (!open) return;
+    setAskOpen(false);
     const suggested = defaultSuccessor(groupId, myDeviceId)?.deviceId ?? null;
     setCandidates(successorCandidates(groupId, myDeviceId));
     setSuggestedId(suggested);
@@ -831,10 +809,23 @@ function SuccessorPicker({ open, onClose, groupId, myDeviceId, onLeave }: Succes
         <p className="text-xs text-fg-muted">{t("kreis.leaveStillSending")}</p>
         {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
         <InlineError>{failed ? t("groupProfile.successorFailed") : null}</InlineError>
-        <Button variant="danger" block onClick={() => void handleConfirm()} disabled={!pickedId || busy}>
+        <Button variant="danger" block onClick={() => setAskOpen(true)} disabled={!pickedId || busy}>
           <LogOut size={16} aria-hidden="true" />
           {t("groupProfile.successorConfirm")}
         </Button>
+        <ConfirmDialog
+          open={askOpen}
+          onOpenChange={setAskOpen}
+          layer="stacked"
+          title={t("groupProfile.leaveGroupTitle")}
+          description={t("groupProfile.successorAskDesc", { name: candidates.find((m) => m.deviceId === pickedId)?.displayName ?? "" })}
+          confirmLabel={t("groupProfile.successorConfirm")}
+          cancelLabel={t("common.cancel")}
+          variant="delete"
+          finalDescription={t("groupProfile.successorAskFinal")}
+          finalLabel={t("groupProfile.successorConfirmYes")}
+          onConfirm={() => void handleConfirm()}
+        />
         {failed && (
           <Button variant="soft" tone="danger" block onClick={() => onLeave()}>
             {t("groupProfile.successorLeaveWithout")}

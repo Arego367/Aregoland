@@ -58,11 +58,6 @@ import {
   AdaptiveSheet,
   ConfirmDialog,
   DialogTitle,
-  CenteredAlertDialog,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogAction,
-  AlertDialogCancel,
 } from "./ui/AppDialog";
 import InlineError from "./InlineError";
 import LiveRegion from "./LiveRegion";
@@ -4909,29 +4904,26 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onOp
         </div>
       </div>
 
-      {/* Rückfrage — `layer="stacked"`, sonst läge sie unter dem Blatt. */}
-      <CenteredAlertDialog open={removeConfirm} onOpenChange={setRemoveConfirm} size="md" layer="stacked">
-        <AlertDialogTitle className="text-lg font-bold">
-          {t("kreis.groupRemoveTitle", { name: group.name })}
-        </AlertDialogTitle>
-        <AlertDialogDescription className="text-sm text-fg-muted mt-2">
+      {/* Rückfrage — `layer="stacked"`, sonst läge sie unter dem Blatt.
+          Zweistufig (0.1.8, 3276). */}
+      <ConfirmDialog
+        open={removeConfirm}
+        onOpenChange={setRemoveConfirm}
+        size="md"
+        layer="stacked"
+        title={t("kreis.groupRemoveTitle", { name: group.name })}
+        description={<>
           {membershipEnded ? t("kreis.groupRemoveDescEnded") : t("kreis.groupRemoveDesc")}
           {/* 2754 (0.1.68, 11.26): the leaving has no place for its state
               afterwards — the sentence stands before the act instead. */}
           {!membershipEnded && <span className="block mt-2">{t("kreis.leaveStillSending")}</span>}
-        </AlertDialogDescription>
-        <div className="flex gap-2 mt-6">
-          <AlertDialogCancel asChild>
-            <Button variant="secondary" className="flex-1">{t("common.cancel")}</Button>
-          </AlertDialogCancel>
-          <AlertDialogAction asChild>
-            <Button variant="danger" className="flex-1" onClick={() => { setRemoveConfirm(false); onRemoveGroup(); }}>
-              <LogOut size={16} aria-hidden="true" />
-              {t("kreis.groupRemove")}
-            </Button>
-          </AlertDialogAction>
-        </div>
-      </CenteredAlertDialog>
+        </>}
+        confirmLabel={t("kreis.groupRemove")}
+        cancelLabel={t("common.cancel")}
+        variant="delete"
+        finalDescription={t("kreis.groupGoneFinal", { name: group.name })}
+        onConfirm={() => { setRemoveConfirm(false); onRemoveGroup(); }}
+      />
     </AdaptiveSheet>
   );
 }

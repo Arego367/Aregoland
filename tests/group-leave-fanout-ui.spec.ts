@@ -177,7 +177,9 @@ test('1484 Kreis: Austritt verlaesst das Geraet (echter Klickpfad)', async ({ pa
   await page.getByRole('button', { name: 'Gruppe entfernen' }).first().click();
   const rueckfrage = page.getByRole('alertdialog');
   await expect(rueckfrage).toBeVisible();
-  await rueckfrage.getByRole('button', { name: 'Gruppe entfernen' }).click();
+  await rueckfrage.getByRole('button', { name: 'Gruppe entfernen', exact: true }).click();
+  // Zweistufig (0.1.8, 3276).
+  await rueckfrage.getByRole('button', { name: 'Ja, Gruppe entfernen', exact: true }).click();
   await expect(page.getByRole('button', { name: new RegExp(NAME) })).toHaveCount(0);
 
   // DER KERN: beide verbliebenen Mitglieder haben ein `left` in ihrer Outbox.
@@ -211,9 +213,14 @@ test('1484 Gruppen-Profil: Austritt verlaesst das Geraet (echter Klickpfad)', as
   expect(GID_JETZT).toBeTruthy();
   await expect(page.getByRole('button', { name: 'Gruppe verlassen' }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Gruppe verlassen' }).first().click();
+  // 2950n: wer die Gruppe verwaltet und andere bleiben, waehlt zuerst, wer sie
+  // uebernimmt — der vorgeschlagene steht schon gewaehlt. Dann fragt das
+  // Verlassen zweimal (0.1.8, 3276).
+  await page.getByRole('button', { name: 'Übergeben und verlassen', exact: true }).click();
   const rueckfrage = page.getByRole('alertdialog');
   await expect(rueckfrage).toBeVisible();
-  await rueckfrage.getByRole('button', { name: 'Gruppe verlassen' }).click();
+  await rueckfrage.getByRole('button', { name: 'Übergeben und verlassen', exact: true }).click();
+  await rueckfrage.getByRole('button', { name: 'Ja, übergeben und verlassen', exact: true }).click();
 
   await expect.poll(() => outbox(page, r1).then((q) => q.map((e) => e.key)), { timeout: 10_000 })
     .toContain(`left:${GID_JETZT}`);
@@ -248,7 +255,9 @@ test('1484 Rauswurf: der Entfernte bekommt sein Paket (echter Klickpfad)', async
   await page.getByRole('button', { name: 'Entfernen' }).first().click();
   const rueckfrage = page.getByRole('alertdialog');
   await expect(rueckfrage).toBeVisible();
-  await rueckfrage.getByRole('button', { name: 'Entfernen' }).click();
+  await rueckfrage.getByRole('button', { name: 'Entfernen', exact: true }).click();
+  // Zweistufig (0.1.8, 3276).
+  await rueckfrage.getByRole('button', { name: 'Ja, entfernen', exact: true }).click();
 
   // Der Entfernte selbst (M1) MUSS sein Paket bekommen — das war die zweite
   // Haelfte desselben Befunds.
@@ -314,7 +323,9 @@ test('1484 Gebundene Gruppe: die Gruenderin kommt raus (echte Krypto)', async ({
   await page.getByRole('button', { name: 'Gruppe entfernen' }).first().click();
   const rueckfrage = page.getByRole('alertdialog');
   await expect(rueckfrage).toBeVisible();
-  await rueckfrage.getByRole('button', { name: 'Gruppe entfernen' }).click();
+  await rueckfrage.getByRole('button', { name: 'Gruppe entfernen', exact: true }).click();
+  // Zweistufig (0.1.8, 3276).
+  await rueckfrage.getByRole('button', { name: 'Ja, Gruppe entfernen', exact: true }).click();
 
   await expect.poll(() => outbox(page, r1).then((q) => q.map((e) => e.key)), { timeout: 10_000 })
     .toContain(`left:${GID}`);
@@ -380,7 +391,9 @@ async function kreisAustritt(page: Page, GID: string, NAME: string): Promise<str
   await page.getByRole('button', { name: 'Gruppe entfernen' }).first().click();
   const rueckfrage = page.getByRole('alertdialog');
   await expect(rueckfrage).toBeVisible();
-  await rueckfrage.getByRole('button', { name: 'Gruppe entfernen' }).click();
+  await rueckfrage.getByRole('button', { name: 'Gruppe entfernen', exact: true }).click();
+  // Zweistufig (0.1.8, 3276).
+  await rueckfrage.getByRole('button', { name: 'Ja, Gruppe entfernen', exact: true }).click();
   await expect(page.getByRole('button', { name: new RegExp(NAME) })).toHaveCount(0);
   return r1;
 }
