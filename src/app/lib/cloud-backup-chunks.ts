@@ -237,6 +237,13 @@ export interface ChunkedUploadOptions {
   startAt?: number;
   /** Nach jedem bestätigten Stück: wie viele liegen jetzt oben. */
   onPart?: (done: number, total: number) => void;
+  /**
+   * 2949s: asked before every part. `true` stops the upload with
+   * `chunk_deferred` before the next part goes out — the device went onto
+   * mobile data in the middle of a large video. The parts already up stay;
+   * the next run resumes at `startAt`.
+   */
+  shouldPause?: () => boolean;
 }
 
 /**
@@ -287,6 +294,7 @@ export async function uploadChunkedBinary(
 
   for (let index = startAt; index < total; index++) {
     assertSameSecret();
+    if (opts.shouldPause?.()) throw new ChunkedBinaryError('chunk_deferred');
     const start = index * chunkSize;
     const slice = blob.slice(start, Math.min(start + chunkSize, size));
     const sealed = await deps.encrypt(encodeChunkPart(objectId, index, total, await slice.arrayBuffer()));

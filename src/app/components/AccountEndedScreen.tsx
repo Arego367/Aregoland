@@ -56,6 +56,7 @@
  */
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "@/i18n/react";
+import InlineError from "@/app/components/InlineError";
 import { UserX } from "lucide-react";
 import { useFocusTrap } from "@/app/hooks/use-focus-trap";
 import Button from "./Button";
@@ -79,6 +80,7 @@ export default function AccountEndedScreen() {
   const [exportOpen, setExportOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [wipeLeft, setWipeLeft] = useState(false);
   // 2941f: the re-check. `null` = not asked yet (or asking right now).
   const [checking, setChecking] = useState(false);
   const [checkResult, setCheckResult] = useState<"deleted" | "unknown" | null>(null);
@@ -104,11 +106,17 @@ export default function AccountEndedScreen() {
   const deleteLocally = async () => {
     setDeleting(true);
     setDeleteOpen(false);
+    let wiped = false;
     try {
-      await wipeLocalAccount();
+      wiped = await wipeLocalAccount();
     } catch {
       /* the reload starts clean anyway */
+      wiped = true;
     }
+    // 2949s: a file of the native mirror stayed — after the reload the shell
+    // would bring this account back, and the press would look like nothing
+    // happened. Say it under the button instead; pressing again wipes again.
+    if (!wiped) { setDeleting(false); setWipeLeft(true); return; }
     window.location.reload();
   };
 
@@ -176,6 +184,7 @@ export default function AccountEndedScreen() {
               <Button variant="danger" block disabled={deleting} onClick={() => setDeleteOpen(true)}>
                 {t("settings.accountEndedDelete")}
               </Button>
+              <InlineError>{wipeLeft ? t("settings.localWipeIncomplete") : null}</InlineError>
             </div>
 
             <p className="mt-4 text-xs text-fg-muted text-center leading-relaxed">

@@ -31,9 +31,10 @@ import {
   pushBytesToCloud,
   verifyCloudFingerprint,
   reportFileReplica,
+  ownCloudFileById,
   type CloudFile,
 } from '@/app/lib/cloud-api';
-import { getCachedFile, hasCachedFile, dropCachedFile } from '@/app/lib/cloud-file-cache';
+import { getCachedFile, hasCachedFile, dropCachedFile, listCachedFileEntries } from '@/app/lib/cloud-file-cache';
 import { decryptDownload } from '@/app/lib/cloud-crypto';
 import { planOffloadCleanup, type OffloadFileEntry, type OffloadCleanupPlan } from '@/app/lib/cloud-offload';
 
@@ -168,6 +169,47 @@ async function opensWithCurrentKeys(owner: string, file: CloudFile, bytes: Uint8
   } catch {
     return false;
   }
+}
+
+/**
+ * 2949s (J F7): May this device's cached copy of `fileId` go? The same chain as
+ * `cleanupOffload` without its upload: the file is in the index, its provider
+ * can be checked, it lies there, its fingerprint matches these bytes, and the
+ * keys that hold now open it. Anything else — keep it: the cache is a copy only
+ * once the upload went through, and an upload that never finished leaves the
+ * cache as the ONLY copy.
+ */
+export async function cloudCopyConfirmed(owner: string, fileId: string, signal?: AbortSignal): Promise<boolean> {
+  const file = ownCloudFileById(owner, fileId);
+  if (!file || !canVerifyCloudCopy(file)) return false;
+  const bytes = await loadCachedBytes(fileId);
+  if (!bytes) return true; // nothing cached any more — nothing to lose
+  try {
+    if (!(await fileExistsInCloud(file, signal))) return false;
+    if (!(await verifyCloudFingerprint(file, bytes, signal))) return false;
+  } catch {
+    return false;
+  }
+  return opensWithCurrentKeys(owner, file, bytes);
+}
+
+/**
+ * 2949s (J F7): empty this device's cache — but only what the cloud really
+ * holds (`cloudCopyConfirmed`). Returns how many entries went and how many
+ * stayed because they were not confirmed.
+ */
+export async function clearConfirmedOwnCache(owner: string): Promise<{ removed: number; kept: number }> {
+  let removed = 0;
+  let kept = 0;
+  for (const entry of await listCachedFileEntries()) {
+    if (await cloudCopyConfirmed(owner, entry.fileId)) {
+      await freeLocalCopy(owner, entry.fileId);
+      removed++;
+    } else {
+      kept++;
+    }
+  }
+  return { removed, kept };
 }
 
 /** Lädt die lokal gecachten (verschlüsselten) Bytes; null, wenn nicht (mehr) da. */

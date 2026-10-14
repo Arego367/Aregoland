@@ -104,6 +104,7 @@ import {
 import CloudDeviceBackupTab from '@/app/components/settings/CloudDeviceBackupTab';
 import AddNestCard from '@/app/components/settings/AddNestCard';
 import { lineDownReasonKeys } from "@/app/lib/signaling-line-state";
+import { formatBytes } from "@/app/lib/storage-limit";
 
 interface CloudScreenProps {
   onBack: () => void;
@@ -147,12 +148,7 @@ interface ListEntry {
   tags?: string[];
 }
 
-function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-}
+// 2949s: one byte formatter for the cloud (`formatBytes`, storage-limit.ts).
 
 // 1226b: Datum aus ISO-String in alltagsdeutsch — „erstellt am 18.05.2026".
 // Bei ungültigem Input gibt's leeren String, der Caller blendet die Zeile aus.

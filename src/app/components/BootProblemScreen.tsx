@@ -19,6 +19,7 @@
  */
 import { useRef, useState } from "react";
 import { useTranslation } from "@/i18n/react";
+import InlineError from "@/app/components/InlineError";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { useFocusTrap } from "@/app/hooks/use-focus-trap";
 import Button from "./Button";
@@ -79,6 +80,7 @@ export default function BootProblemScreen({ problem }: { problem: BootProblem })
   const [emergency, setEmergency] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [wipeLeft, setWipeLeft] = useState(false);
 
   // Off while the rescue dialog stands — it portals outside this surface and
   // brings its own trap (same reason as in `AccountEndedScreen`).
@@ -100,11 +102,17 @@ export default function BootProblemScreen({ problem }: { problem: BootProblem })
   const deleteLocally = async () => {
     setBusy(true);
     setDeleteOpen(false);
+    let wiped = false;
     try {
-      await wipeLocalAccount();
+      wiped = await wipeLocalAccount();
     } catch {
       /* the reload starts clean anyway */
+      wiped = true;
     }
+    // 2949s: a file of the native mirror stayed — after the reload the shell
+    // would bring this account back, and the press would look like nothing
+    // happened. Say it under the button instead; pressing again wipes again.
+    if (!wiped) { setBusy(false); setWipeLeft(true); return; }
     window.location.reload();
   };
 
@@ -152,6 +160,9 @@ export default function BootProblemScreen({ problem }: { problem: BootProblem })
                 <Button variant="danger" block disabled={busy} onClick={() => setDeleteOpen(true)}>
                   {t("settings.accountEndedDelete")}
                 </Button>
+              )}
+              {problem === "corrupt" && (
+                <InlineError>{wipeLeft ? t("settings.localWipeIncomplete") : null}</InlineError>
               )}
             </div>
 

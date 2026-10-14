@@ -1,0 +1,11 @@
+--- a/src/app/lib/cloud-backup-engine.ts
++++ b/src/app/lib/cloud-backup-engine.ts
+@@ -1522,7 +1522,7 @@
+       // package stayed in the cloud as „the newest", and a restore brought back
+       // what was deleted. Without an earlier upload, empty stays „nothing to do"
+       // (a fresh device must not overwrite anything with nothing).
+-      if (!collected && !(prev && prev.storageKey === storageKey)) { result.unchanged.push(item.category); continue; }
++      if (!collected) { result.unchanged.push(item.category); continue; }
+       const payload = collected ?? {};
+ 
+       const json = JSON.stringify(payload);

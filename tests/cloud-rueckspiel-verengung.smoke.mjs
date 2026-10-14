@@ -606,10 +606,10 @@ expect('Listing-Meta: ein Pfad, der kein Paket ist, wird nicht zu einem',
 // Zettel-Paket ANGENOMMEN wurde, was der gelungene Angriff gerade verhindert.
 const cloudZ = makeCloud(T_NACH);
 const zettelPaket = (fsk, wann, wer = 'geraet-Z') => new TextEncoder().encode(JSON.stringify({
-  aregoland_fsk: fsk,
+  aregoland_start_screen: fsk,
   __aregoland_backup_meta: { v: 1, writtenAt: wann, deviceId: wer, category: 'settings' },
 })).buffer;
-const ohneZettel = new TextEncoder().encode(JSON.stringify({ aregoland_fsk: '16' })).buffer;
+const ohneZettel = new TextEncoder().encode(JSON.stringify({ aregoland_start_screen: '16' })).buffer;
 cloudZ.objects.set(backupObjectKey('Backups', 'settings', 'geraet-Z'),
   { bytes: zettelPaket('6', '2026-09-07T00:05:00.000Z'), lastModified: cloudZ.tick() });
 cloudZ.objects.set(backupObjectKey('Backups', 'settings', 'geraet-boese'),
@@ -618,7 +618,7 @@ const storeZ = mapStore();
 const ctxZ = { deviceId: 'geraet-Y', alId: 'al-1', signingKey: {} };
 const nowZ = { t: Date.parse('2026-09-07T12:00:00.000Z') };
 const rZ1 = await runCloudRestore(depsFor(cloudZ, storeZ, ctxZ, nowZ), { respectScope: false, force: true });
-expect('frisches Gerät: die zettel-lose Beute setzt die FSK-Stufe NICHT', storeZ._get('aregoland_fsk'), '6');
+expect('frisches Gerät: die zettel-lose Beute setzt die FSK-Stufe NICHT', storeZ._get('aregoland_start_screen'), '6');
 ok('Anker: der ehrliche Stand kam dabei sehr wohl an', rZ1.restored.includes('settings'));
 
 // Und sie setzt sie auch beim vierten Anlauf nicht — der Vorgänger blieb hier über
@@ -627,14 +627,14 @@ for (let i = 0; i < 3; i++) {
   cloudZ.objects.set(backupObjectKey('Backups', 'settings', `geraet-boese-${i}`), { bytes: ohneZettel, lastModified: cloudZ.tick() });
   await runCloudRestore(depsFor(cloudZ, storeZ, ctxZ, nowZ), { respectScope: false, force: true });
 }
-expect('… auch nach drei weiteren Anläufen an frisch erfundenen Pfaden nicht', storeZ._get('aregoland_fsk'), '6');
+expect('… auch nach drei weiteren Anläufen an frisch erfundenen Pfaden nicht', storeZ._get('aregoland_start_screen'), '6');
 
 // Der Weg aus 1629u am selben Pfad: erst der echte Stand, dann die aufgehobene
 // Kopie darüber. Der Anbieter schenkt ihr einen frischen Stempel — und genau der
 // nimmt ihr jetzt die Berechtigung.
 cloudZ.objects.set(backupObjectKey('Backups', 'settings', 'geraet-Z'), { bytes: ohneZettel, lastModified: cloudZ.tick() });
 const rZ2 = await runCloudRestore(depsFor(cloudZ, storeZ, ctxZ, nowZ), { respectScope: false, force: true });
-expect('Wiedervorlage OHNE Zettel am eigenen Pfad dreht nichts zurück', storeZ._get('aregoland_fsk'), '6');
+expect('Wiedervorlage OHNE Zettel am eigenen Pfad dreht nichts zurück', storeZ._get('aregoland_start_screen'), '6');
 ok('… und die Kategorie gilt nicht als wiederhergestellt', !rZ2.restored.includes('settings'));
 
 // DER EHRLICHE FALL, gegen den das alles gemessen sein muss: der „PC verbrannt"-
@@ -642,13 +642,13 @@ ok('… und die Kategorie gilt nicht als wiederhergestellt', !rZ2.restored.inclu
 // Abweisung oben auch bei einem Riegel wahr, der schlicht alles ablehnt.
 const cloudAlt = makeCloud(T_VOR);
 cloudAlt.objects.set(backupObjectKey('Backups', 'settings', 'geraet-alt'),
-  { bytes: new TextEncoder().encode(JSON.stringify({ aregoland_fsk: '6' })).buffer, lastModified: cloudAlt.tick() });
+  { bytes: new TextEncoder().encode(JSON.stringify({ aregoland_start_screen: '6' })).buffer, lastModified: cloudAlt.tick() });
 cloudAlt.objects.set(backupObjectKey('Menschen', 'people', 'geraet-alt'),
   { bytes: new TextEncoder().encode(JSON.stringify({ aregoland_contacts: '["alt"]' })).buffer, lastModified: cloudAlt.tick() });
 const storeAlt = mapStore();
 const rAlt = await runCloudRestore(depsFor(cloudAlt, storeAlt, { deviceId: 'frisch', alId: 'al-1', signingKey: {} }, nowZ), { respectScope: false, force: true });
 expect('ehrlicher Alt-Tresor: beide Kategorien kommen an',
-  { fsk: storeAlt._get('aregoland_fsk'), kontakte: storeAlt._get('aregoland_contacts') }, { fsk: '6', kontakte: '["alt"]' });
+  { fsk: storeAlt._get('aregoland_start_screen'), kontakte: storeAlt._get('aregoland_contacts') }, { fsk: '6', kontakte: '["alt"]' });
 expect('… und nichts davon fällt aus', rAlt.failed, []);
 
 // RESTFLÄCHE, gemessen statt geglättet (P14): eine Kopie, die schon VOR dem Rollout
@@ -657,7 +657,7 @@ cloudAlt.objects.set(backupObjectKey('Backups', 'settings', 'geraet-kopie'),
   { bytes: ohneZettel, lastModified: '2026-08-25T00:00:00.000Z' });
 const storeRest = mapStore();
 await runCloudRestore(depsFor(cloudAlt, storeRest, { deviceId: 'frisch2', alId: 'al-1', signingKey: {} }, nowZ), { respectScope: false, force: true });
-expect('Restfläche: eine Kopie von VOR dem Rollout bleibt berechtigt', storeRest._get('aregoland_fsk'), '16');
+expect('Restfläche: eine Kopie von VOR dem Rollout bleibt berechtigt', storeRest._get('aregoland_start_screen'), '16');
 
 // Und die Grenze dieser Restfläche, die sie klein hält: überholen kann die alte
 // Kopie ein neueres ehrliches Paket NICHT — dafür müsste sie neu abgelegt werden,
@@ -667,7 +667,7 @@ cloudAlt.objects.set(backupObjectKey('Backups', 'settings', 'geraet-neu'),
   { bytes: zettelPaket('6', '2026-09-07T08:00:00.000Z', 'geraet-neu'), lastModified: '2026-09-07T08:01:00.000Z' });
 const storeHeil = mapStore();
 await runCloudRestore(depsFor(cloudAlt, storeHeil, { deviceId: 'frisch3', alId: 'al-1', signingKey: {} }, nowZ), { respectScope: false, force: true });
-expect('… und ein neuerer ehrlicher Stand überholt sie', storeHeil._get('aregoland_fsk'), '6');
+expect('… und ein neuerer ehrlicher Stand überholt sie', storeHeil._get('aregoland_start_screen'), '6');
 
 // DER PREIS, ausdrücklich gemessen: ein Gerät, das die neue Fassung noch nicht
 // geladen hat, trägt ab dem Rollout nichts mehr bei. Das ist hinzunehmen, weil es
@@ -738,11 +738,11 @@ cloudRaeum.objects.set(backupObjectKey('Backups', 'settings', 'geraet-entfernt')
   { bytes: ohneZettel, lastModified: '2026-08-20T00:00:00.000Z' });
 const storeRaeum = mapStore();
 await runCloudRestore(depsFor(cloudRaeum, storeRaeum, { deviceId: 'frisch7', alId: 'al-1', signingKey: {} }, nowZ), { respectScope: false, force: true });
-expect('Anker: solange das ehrliche Objekt daliegt, gilt sein Stand', storeRaeum._get('aregoland_fsk'), '6');
+expect('Anker: solange das ehrliche Objekt daliegt, gilt sein Stand', storeRaeum._get('aregoland_start_screen'), '6');
 cloudRaeum.objects.delete(pfadEhrlich); // der Angreifer schreibt nichts, er räumt nur
 const rRaeum = await runCloudRestore(depsFor(cloudRaeum, storeRaeum, { deviceId: 'frisch7', alId: 'al-1', signingKey: {} }, nowZ), { respectScope: false, force: true });
 expect('Restfläche: räumt der Angreifer das ehrliche Objekt weg, gewinnt die Vor-Rollout-Kopie',
-  storeRaeum._get('aregoland_fsk'), '16');
+  storeRaeum._get('aregoland_start_screen'), '16');
 ok('… und der Höchststand hält sie nicht auf — er steht unter `if (packet)`',
   rRaeum.restored.includes('settings'));
 // UND ES HÄNGT NICHT AM KNOPF. Ich hatte in 1629ae geschrieben, die Restflächen-
@@ -751,17 +751,17 @@ ok('… und der Höchststand hält sie nicht auf — er steht unter `if (packet)
 // nur stand die eine Hälfte der Aussage ohne Halt da. Jetzt nicht mehr: der
 // laufende Abgleich ist heute nirgends verdrahtet, aber wer ihn verdrahtet, muss
 // wissen, dass die Wiedervorlage auch dort durchkommt.
-const storeOhneForce = mapStore({ aregoland_fsk: '6' });
+const storeOhneForce = mapStore({ aregoland_start_screen: '6' });
 const rOhneForce = await runCloudRestore(depsFor(cloudRaeum, storeOhneForce, { deviceId: 'frisch7b', alId: 'al-1', signingKey: {} }, nowZ), { respectScope: false });
 expect('… und auch ohne `force` — es hängt nicht am Rettungs-Knopf',
-  storeOhneForce._get('aregoland_fsk'), '16');
+  storeOhneForce._get('aregoland_start_screen'), '16');
 // Gegenprobe: dieselbe Kopie mit FRISCHEM Anbieter-Stempel wird sehr wohl
 // abgewiesen. Der Riegel ist in Ordnung, er wird über den alten Stempel umgangen.
 cloudRaeum.objects.set(backupObjectKey('Backups', 'settings', 'geraet-entfernt'),
   { bytes: ohneZettel, lastModified: '2026-09-08T00:00:00.000Z' });
-const storeFrisch = mapStore({ aregoland_fsk: '6' });
+const storeFrisch = mapStore({ aregoland_start_screen: '6' });
 await runCloudRestore(depsFor(cloudRaeum, storeFrisch, { deviceId: 'frisch8', alId: 'al-1', signingKey: {} }, nowZ), { respectScope: false, force: true });
-expect('Gegenprobe: mit frischem Stempel greift der Riegel', storeFrisch._get('aregoland_fsk'), '6');
+expect('Gegenprobe: mit frischem Stempel greift der Riegel', storeFrisch._get('aregoland_start_screen'), '6');
 console.log('── Teil 4: der Lauf sagt, was er verworfen hat (P16, 1629q) ───────');
 
 // Ein verworfener Schlüssel fiel mit einem nackten `continue` heraus: der Aufrufer
@@ -781,6 +781,13 @@ const storeG = mapStore();
 const rG = await runCloudRestore(depsFor(cloud3, storeG, { deviceId: 'geraet-G', alId: 'al-1', signingKey: {} }, nowG), { respectScope: false, force: true });
 expect('Anker: der ehrliche Teil des Pakets liegt', storeG._get('aregoland_contacts'), '["ehrlich"]');
 expect('der Lauf sagt, was er verworfen hat', rG.dropped, [{ category: 'people', keys: ['aregoland_app_lock'] }]);
+
+// 2949s: Die Alters-Stufe führt der Server; ein Paket — auch ein altes eigenes,
+// das sie noch trägt — setzt sie nicht.
+const sFsk = mapStore({ aregoland_fsk: '6' });
+const rFsk = applyCategory(sFsk, { aregoland_language: 'de', aregoland_fsk: '18' });
+expect('die Alters-Stufe kommt aus keinem Paket', sFsk._get('aregoland_fsk'), '6');
+expect('… und der Lauf nennt sie verworfen', rFsk.dropped, ['aregoland_fsk']);
 
 console.log(failed ? '\nES GIBT ROTE PRUEFUNGEN' : '\nALLE TESTS GRÜN');
 process.exit(failed ? 1 : 0);

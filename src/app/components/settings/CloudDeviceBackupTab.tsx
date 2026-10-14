@@ -97,7 +97,7 @@ import { handOverSecretToNests, handoverRefusalKey, type NestHandoverResult } fr
 import InlineError from "../InlineError";
 import { getNestByteTransport } from "@/app/lib/nest/nest-byte-transport";
 import { ACCOUNT_PROOF_FP_EVENT, getAccountProofRecord, ownProofMatchesAccount } from "@/app/auth/account-proof-fp";
-import { clearOwnCache } from "@/app/lib/cloud-file-cache";
+import { clearConfirmedOwnCache } from "@/app/lib/cloud-offload-engine";
 import {
   setDeviceKeepMode,
   setOwnPrivacyOnly,
@@ -653,7 +653,9 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
       // fremdes Gerät zieht selbst nach, sobald es die Änderung sieht.
       await setDeviceKeepMode(cloudModeTarget.id, cloudModeTarget.nextMode === 'storage' ? 'keep' : 'preview');
       if (cloudModeTarget.id === ownDeviceId && cloudModeTarget.nextMode === 'mirror') {
-        try { await clearOwnCache(); } catch {}
+        // 2949s (J F7): only what the cloud really holds goes — a copy whose
+        // upload never finished is the only one and stays.
+        try { await clearConfirmedOwnCache(ownDeviceId); } catch {}
       }
       setCloudModeTarget(null);
       await refresh();

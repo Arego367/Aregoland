@@ -182,15 +182,15 @@ expect('Fall 2: der Knopf sagt es — ohne Neuladen, denn geschrieben wurde nich
 // FALL 3 — Vor-Rollout-Kopie, nachdem das ehrliche Objekt geräumt wurde (1629ac).
 const c3 = makeCloud();
 const pfadEhrlich = backupObjectKey('Backups', 'settings', 'geraet-Z');
-c3.objects.set(pfadEhrlich, { bytes: mitZettel({ aregoland_fsk: '6' }, '2026-09-07T08:00:00.000Z', 'geraet-Z', 'settings'), lastModified: '2026-09-07T08:01:00.000Z' });
-c3.objects.set(backupObjectKey('Backups', 'settings', 'geraet-entfernt'), { bytes: bytes({ aregoland_fsk: '16' }), lastModified: '2026-08-20T00:00:00.000Z' });
+c3.objects.set(pfadEhrlich, { bytes: mitZettel({ aregoland_start_screen: '6' }, '2026-09-07T08:00:00.000Z', 'geraet-Z', 'settings'), lastModified: '2026-09-07T08:01:00.000Z' });
+c3.objects.set(backupObjectKey('Backups', 'settings', 'geraet-entfernt'), { bytes: bytes({ aregoland_start_screen: '16' }), lastModified: '2026-08-20T00:00:00.000Z' });
 const s3 = mapStore();
 const r3a = await restore(c3, s3, 'geraet-Y');
 expect('Anker Fall 3: solange das ehrliche Objekt daliegt, gilt 6 — und nichts wird gemeldet',
-  { fsk: s3._get('aregoland_fsk'), shortfall: r3a.shortfall }, { fsk: '6', shortfall: [] });
+  { fsk: s3._get('aregoland_start_screen'), shortfall: r3a.shortfall }, { fsk: '6', shortfall: [] });
 c3.objects.delete(pfadEhrlich);
 const r3 = await restore(c3, s3, 'geraet-Y');
-expect('Anker Fall 3: nach dem Räumen gewinnt die Kopie, `failed` leer', { fsk: s3._get('aregoland_fsk'), failed: r3.failed }, { fsk: '16', failed: [] });
+expect('Anker Fall 3: nach dem Räumen gewinnt die Kopie, `failed` leer', { fsk: s3._get('aregoland_start_screen'), failed: r3.failed }, { fsk: '16', failed: [] });
 expect('Fall 3: der Lauf sagt, dass ein älterer Stand kam als der, den dieses Gerät schon hatte',
   r3.shortfall, [{ category: 'settings', got: 'earlier', causes: ['older_than_before'] }]);
 expect('Fall 3: der Knopf zeigt es unter „Mein Konto"',
@@ -279,7 +279,7 @@ console.log('── B: ein glatter Lauf meldet NICHTS ────────�
 const cG = makeCloud();
 const pfadG = backupObjectKey('Menschen', 'people', 'mein-pc');
 cG.objects.set(pfadG, { bytes: mitZettel({ aregoland_contacts: '["Anna","Bert","Cem"]' }, '2026-09-07T09:00:00.000Z', 'mein-pc', 'people'), lastModified: '2026-09-07T09:01:00.000Z' });
-cG.objects.set(backupObjectKey('Backups', 'settings', 'mein-pc'), { bytes: mitZettel({ aregoland_fsk: '6' }, '2026-09-07T09:00:00.000Z', 'mein-pc', 'settings'), lastModified: '2026-09-07T09:01:00.000Z' });
+cG.objects.set(backupObjectKey('Backups', 'settings', 'mein-pc'), { bytes: mitZettel({ aregoland_start_screen: '6' }, '2026-09-07T09:00:00.000Z', 'mein-pc', 'settings'), lastModified: '2026-09-07T09:01:00.000Z' });
 const sG = mapStore();
 const rG1 = await restore(cG, sG, 'mein-pc');
 expect('glatter Lauf: nichts gemeldet, der Knopf zeigt Fertig', { s: rG1.shortfall, k: cloudRestoreAnswer(rG1).kind }, { s: [], k: 'complete' });

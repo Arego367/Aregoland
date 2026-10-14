@@ -15,7 +15,7 @@
  * `cloud-backup-engine.ts`. Der Server sieht in keinem Pfad den Inhalt.
  */
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useEffect } from "react";
 import i18n from "@/i18n/i18n";
 import {
   Cloud, Check, Loader2, RefreshCcw, HardDrive, AlertTriangle, ShieldCheck,
@@ -38,7 +38,9 @@ import {
   isCloudBackupEnabled, setCloudBackupEnabled,
   listRestorableCategories, runCloudBackup, runCloudRestore,
 } from "@/app/lib/cloud-backup-engine";
-import { getBackupCloudAccess, setBackupCloudAccess, clearBackupCloudAccess } from "@/app/lib/cloud-access-sync";
+import { getBackupCloudAccess, setBackupCloudAccess, clearBackupCloudAccess, isBackupCloudAccessKnownToRemovedDevice } from "@/app/lib/cloud-access-sync";
+import { isPhotoBackupEnabledPref, setPhotoBackupEnabled } from "@/app/lib/photo-backup-manager";
+import { loadIdentity } from "@/app/auth/identity";
 import { isCellularAutoUploadAllowed, setCellularAutoUploadAllowed } from "@/app/lib/auto-upload-policy";
 import { isOnCellular, subscribeNetworkType } from "@/app/lib/network-type";
 import { isBackupTransferAvailable, isBackupTransferNetworkError } from "@/app/lib/cloud-backup-transfer";
@@ -208,7 +210,36 @@ function CloudSyncControls({ t }: { t: TFn }) {
     return () => window.removeEventListener(CLOUD_BACKUP_STATUS_EVENT, handler);
   }, []);
 
-  const keyReady = useMemo(() => isCloudBackupKeyAvailable(), []);
+  // 2949s: both can change while the page is open — the access arrives from
+  // another own device (cloud_access pot), the account anchor after a pairing.
+  // Read once, the switch stayed greyed out until the page was left.
+  const [keyReady, setKeyReady] = useState(() => isCloudBackupKeyAvailable());
+  const [accessKnownToRemoved, setAccessKnownToRemoved] = useState(() => isBackupCloudAccessKnownToRemovedDevice());
+  // 2949s: photo backup has had no switch since its card left (10.15) — an
+  // account that turned it on earlier kept it on for good. The way out stands
+  // here, only while it is on (or was on when the page opened).
+  const ownId = useState(() => loadIdentity())[0];
+  const [photoBackupOn, setPhotoBackupOn] = useState(() => !!ownId && isPhotoBackupEnabledPref(ownId.deviceId));
+  const [showPhotoBackup] = useState(() => !!ownId && isPhotoBackupEnabledPref(ownId.deviceId));
+  const togglePhotoBackup = async (next: boolean) => {
+    if (!ownId) return;
+    setPhotoBackupOn(next);
+    const r = await setPhotoBackupEnabled(ownId, next);
+    if (!r.ok) setPhotoBackupOn(isPhotoBackupEnabledPref(ownId.deviceId));
+  };
+  useEffect(() => {
+    const refresh = () => {
+      setHasAccess(!!getBackupCloudAccess());
+      setKeyReady(isCloudBackupKeyAvailable());
+      setAccessKnownToRemoved(isBackupCloudAccessKnownToRemovedDevice());
+    };
+    window.addEventListener('aregoland-backup-cloud-access-updated', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.removeEventListener('aregoland-backup-cloud-access-updated', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, []);
   const transferReady = hasAccess && isBackupTransferAvailable();
   const ready = keyReady && transferReady;
 
@@ -299,6 +330,14 @@ function CloudSyncControls({ t }: { t: TFn }) {
         {!ready && (
           <NoticeBox tone="info" icon={<AlertTriangle size={14} aria-hidden="true" />}>{t('settings.cloudSyncNotReady')}</NoticeBox>
         )}
+        {showPhotoBackup && (
+          <SettingRow
+            title={t('settings.photoBackupLegacyTitle')}
+            description={t('settings.photoBackupLegacyDesc')}
+            checked={photoBackupOn}
+            onChange={(next) => { void togglePhotoBackup(next); }}
+          />
+        )}
       </SettingsCard>
 
       <SettingsCard className="space-y-3">
@@ -315,6 +354,14 @@ function CloudSyncControls({ t }: { t: TFn }) {
             <div className="flex items-center gap-2 text-sm text-accent">
               <Check size={16} aria-hidden="true" /> {t('settings.cloudSyncAccessActive')}
             </div>
+            {/* 2949s: the access is older than the last device removal — the
+                removed device still knows it, and only the provider can
+                replace it (cloud-access-sync.ts). */}
+            {accessKnownToRemoved && (
+              <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>
+                {t('settings.cloudSyncAccessKnownToRemoved')}
+              </NoticeBox>
+            )}
             <Button variant="ghost" block onClick={handleClearAccess}>{t('settings.cloudSyncAccessClear')}</Button>
           </div>
         ) : showAccessForm ? (

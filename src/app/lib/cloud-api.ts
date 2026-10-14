@@ -1905,6 +1905,16 @@ export function listOffloadEligibleFiles(owner: string): CloudFile[] {
 }
 
 /**
+ * 2949s: one own file of the index by id (deleted and external ones: null) —
+ * for the checks before a cache copy may go (`cloudCopyConfirmed`).
+ */
+export function ownCloudFileById(owner: string, fileId: string): CloudFile | null {
+  const r = readRecords<CloudIndexFileRecord>('file').find((x) => x.id === fileId);
+  if (!r || r.deletedAt || r.externalUrl) return null;
+  return indexToFile(r, owner, readTagMap().get(r.id) ?? []);
+}
+
+/**
  * Liegt die Datei wirklich sicher beim Anbieter? Existenz-Prüfung über den
  * Direkt-Adapter (HEAD/PROPFIND/Drive-Suche) — KEIN Byte-Download. Grundlage des
  * Bereinigen-Loops (577d). Schritt E hängt darüber die Fingerabdruck-Prüfung.

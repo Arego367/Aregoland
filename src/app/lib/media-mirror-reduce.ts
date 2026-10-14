@@ -32,6 +32,7 @@
 
 import { loadIdentity, listLinkedDevices, resolveCloudDeviceMode } from "@/app/auth/identity";
 import { listOwnBinaryItemIdsInCloud } from "@/app/lib/cloud-backup-engine";
+import { cloudCopyConfirmed } from "@/app/lib/cloud-offload-engine";
 import {
   listChatMediaMeta,
   reduceChatMediaToPreview,
@@ -233,6 +234,9 @@ async function evictColdestCache(toFree: number): Promise<number> {
   let freed = 0;
   for (const entry of await listCachedFileEntries()) {
     if (freed >= toFree) break;
+    // 2949s (J F7): coldest first, but only what the cloud really holds —
+    // the same check as `cleanupOffload` (cloudCopyConfirmed).
+    if (!owner || !(await cloudCopyConfirmed(owner, entry.fileId))) continue;
     await dropCachedFile(entry.fileId);
     freed += entry.sizeBytes;
     if (owner) {

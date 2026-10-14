@@ -347,7 +347,11 @@ export async function listBackupObjects(
   const out: BackupObjectListing[] = [];
   let token: string | null = null;
   // Harte Obergrenze gegen Endlosschleife bei kaputtem Anbieter (1000 Objekte/Seite).
-  for (let page = 0; page < 100; page++) {
+  // 2949s (F9): bis hierher 100 Seiten, und danach kam die Liste STILL gekürzt
+  // zurück — wer viele Fotos sichert, dem fehlten beim Zurückholen die hinteren.
+  // Jetzt deutlich höher, und wer trotzdem anstößt, bekommt einen Fehler statt
+  // einer halben Liste.
+  for (let page = 0; page < LIST_MAX_PAGES; page++) {
     const params: Record<string, string> = { 'list-type': '2', prefix };
     if (token) params['continuation-token'] = token;
     const signed = await signS3Query(cfg, params, new Date());
@@ -358,10 +362,10 @@ export async function listBackupObjects(
     }
     const { objects, nextToken } = parseListObjectsXml(await res.text());
     out.push(...objects);
-    if (!nextToken) break;
+    if (!nextToken) return out;
     token = nextToken;
   }
-  return out;
+  throw new BackupTransferError('backup_transfer_s3_list_truncated');
 }
 
 /**
@@ -386,12 +390,23 @@ async function s3Fetch(url: string, init: RequestInit): Promise<Response> {
     return await nativeS3Fetch(url, init);
   }
   try {
-    return await fetch(url, init);
+    // 2949s (F9): the web path had no time limit — a provider that took the
+    // connection and then said nothing held the backup run (and with it the one
+    // lock every backup and restore goes through) for good.
+    return await fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(WEB_REQUEST_TIMEOUT_MS) });
   } catch (e) {
+    if (e instanceof Error && e.name === 'TimeoutError') {
+      throw new BackupTransferError('backup_transfer_timeout');
+    }
     const detail = e instanceof Error ? e.message : String(e);
     throw new BackupTransferError(`${BACKUP_TRANSFER_NETWORK_CODE}: ${detail}`);
   }
 }
+
+/** 2949s: one request of the web path (a package or one chunk) — generous for a slow line. */
+const WEB_REQUEST_TIMEOUT_MS = 5 * 60_000;
+/** 2949s: listing stops here — 1000 objects a page, a million objects. */
+const LIST_MAX_PAGES = 1000;
 
 /**
  * Führt die Anfrage über den nativen HTTP-Client aus und verpackt das Ergebnis in

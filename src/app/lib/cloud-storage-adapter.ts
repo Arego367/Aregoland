@@ -623,7 +623,10 @@ class GoogleDriveAdapter implements StorageAdapter {
   }
 
   async putWhole(key: string, body: Uint8Array, contentType: string, signal?: AbortSignal, cond?: ConditionalWrite): Promise<void> {
-    const existing = await this.findId(key, signal).catch(() => null);
+    // 2949s (2949h item 3): a failed lookup is not „not there". Swallowed, it
+    // created a second Drive file under the same key (the next lookup then
+    // picked either one), so the error goes up and the write is tried again.
+    const existing = await this.findId(key, signal);
     // Drive kennt kein If-None-Match — wir setzen die Bedingung selbst durch:
     // existiert das Objekt schon, melden wir 412 (= „schon da, überspringen", 577e).
     if (existing && cond?.ifNoneMatch) throw new StorageAdapterError('gdrive_precondition_exists', 412);
@@ -679,7 +682,9 @@ class GoogleDriveAdapter implements StorageAdapter {
   }
 
   async delete(key: string, signal?: AbortSignal): Promise<void> {
-    const id = await this.findId(key, signal).catch(() => null);
+    // 2949s: same here — a failed lookup reported „deleted" for a file that
+    // stayed. Only a lookup that answered „none" is a finished delete.
+    const id = await this.findId(key, signal);
     if (!id) return;
     const res = await httpSend('DELETE', `${DRIVE_BASE}/drive/v3/files/${id}`, {
       Authorization: `Bearer ${await this.token()}`,

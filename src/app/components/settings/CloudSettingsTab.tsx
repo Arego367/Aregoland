@@ -41,6 +41,7 @@ import LiveRegion from "../LiveRegion";
 import ActionRow from "../ActionRow";
 import ProgressBar, { type ProgressTone } from "../ProgressBar";
 import NumberField from "../NumberField";
+import { formatBytes } from "@/app/lib/storage-limit";
 
 type SettingsView = 'main' | 'devices-backup' | 'cloud-scope' | 'cloud-restore';
 
@@ -319,26 +320,8 @@ function estimateLocalStorageBytes(key: string): number {
   return v ? new Blob([v]).size : 0;
 }
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-// 489a: Größen-Formatierung bis TB für die Wolke-Statistik (Wolke-Daten gehen
-// schnell über MB hinaus). 1024er-Basis, konsistent zu `formatBytes`.
-function formatSize(bytes: number): string {
-  if (bytes <= 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let value = bytes;
-  let i = 0;
-  while (value >= 1024 && i < units.length - 1) {
-    value /= 1024;
-    i += 1;
-  }
-  const decimals = i === 0 || value >= 100 ? 0 : 1;
-  return `${value.toFixed(decimals)} ${units[i]}`;
-}
+// 2949s: one byte formatter for the cloud (`formatBytes`, storage-limit.ts) —
+// the two copies here differed at MB/TB.
 
 // 489a: Wolke-Statistik (Card 10.19). Gesamt-Größe + Datei-Anzahl, nach Typ
 // aufgeschlüsselt (Bilder/Videos/Rest), plus pro Top-Ordner dieselbe Aufteilung.
@@ -377,11 +360,11 @@ function CategoryBar({
       // Namen und „0 B", nur die Spur bleibt leer. `max` darf dabei nie 0 sein.
       max={Math.max(1, total)}
       title={title}
-      label={`${formatSize(total)} · ${t("cloud.stats.filesCount", { count: bucket.files })}`}
+      label={`${formatBytes(total)} · ${t("cloud.stats.filesCount", { count: bucket.files })}`}
       segments={STATS_CATEGORIES.map(({ key, labelKey, tone }) => ({
         value: bucket.categories[key].bytes,
         tone,
-        label: `${t(labelKey)}: ${formatSize(bucket.categories[key].bytes)}`,
+        label: `${t(labelKey)}: ${formatBytes(bucket.categories[key].bytes)}`,
       }))}
     />
   );
@@ -406,7 +389,7 @@ function CategoryRows({
             </span>
             <span className="text-fg-muted">
               <span>{t("cloud.stats.filesCount", { count: c.files })}</span>
-              <span className="font-mono ms-2">{formatSize(c.bytes)}</span>
+              <span className="font-mono ms-2">{formatBytes(c.bytes)}</span>
             </span>
           </div>
         );

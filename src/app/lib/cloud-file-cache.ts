@@ -182,37 +182,6 @@ export async function dropCachedFile(fileId: string): Promise<void> {
   }
 }
 
-/**
- * Räumt alle Einträge des aktuellen Owners — Aufruf wenn der Nutzer seinen
- * Wolke-Modus auf 'mirror' umstellt oder das Gerät aus dem EUDI-Verbund fliegt.
- */
-export async function clearOwnCache(): Promise<number> {
-  const owner = getOwner();
-  if (!owner) return 0;
-  const db = await openDb();
-  try {
-    return await new Promise<number>((resolve, reject) => {
-      const tx = db.transaction(STORE, 'readwrite');
-      const store = tx.objectStore(STORE);
-      const index = store.index('owner');
-      const req = index.openCursor(IDBKeyRange.only(owner));
-      let removed = 0;
-      req.onsuccess = () => {
-        const cursor = req.result;
-        if (cursor) {
-          cursor.delete();
-          removed++;
-          cursor.continue();
-        } else {
-          resolve(removed);
-        }
-      };
-      req.onerror = () => reject(req.error ?? new Error('cache_clear_failed'));
-    });
-  } finally {
-    db.close();
-  }
-}
 
 /**
  * Alle gecachten Dateien des Owners als {fileId, storedAt, sizeBytes} — KÄLTESTE

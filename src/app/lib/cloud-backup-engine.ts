@@ -94,6 +94,7 @@ import {
   chunkSizeFor,
   downloadChunkedBinary,
   uploadChunkedBinary,
+  ChunkedBinaryError,
 } from '@/app/lib/cloud-backup-chunks';
 import { encryptBackupBlob, decryptBackupBlob, isCloudBackupKeyAvailable, isLegacyEudiWindow } from '@/app/lib/cloud-crypto';
 import { shouldDeferAutoUpload } from '@/app/lib/auto-upload-policy';
@@ -123,8 +124,6 @@ interface CategorySource {
   keys: string[];
   /** Dynamische Präfixe — alle passenden Schlüssel werden mitgenommen. */
   prefixes?: string[];
-  /** Diese Kategorie betrifft DIESES Gerät (Einstellungen) — Info für die Doku. */
-  perDevice?: boolean;
 }
 
 // ── Binär-Quellen: die großen Sachen (Fotos, Sprachnotizen, Datei-Inhalte) ────
@@ -255,10 +254,9 @@ const CATEGORY_SOURCES: Record<CloudBackupCategoryId, CategorySource> = {
   spaces: { keys: ['aregoland_spaces', 'aregoland_spaces_order', 'aregoland_space_appearance', 'aregoland_space_custom_emojis', 'aregoland_space_image_refs', 'aregoland_deleted_spaces', 'aregoland_space_deaths', 'aregoland_space_versions', 'aregoland_pending_join_requests'] },
   world: { keys: ['aregoland_world_filters', 'aregoland_world_lists', 'aregoland_world_seen', 'aregoland_world_settings'] },
   settings: {
-    perDevice: true,
     keys: [
       'aregoland_language', 'aregoland_dark_mode', 'aregoland_start_screen',
-      'aregoland_tabs', 'aregoland_notifications', 'aregoland_privacy_visibility', 'aregoland_fsk',
+      'aregoland_tabs', 'aregoland_notifications', 'aregoland_privacy_visibility',
       'aregoland_child_profiles', 'aregoland_child_settings',
       // 1347h: das Kind-Geräte-Gedächtnis (child-device-aliases.ts) — ohne das
       // findet ein wiederhergestelltes Gerät den Bestand unter einer Kennung
@@ -945,7 +943,7 @@ export function chunkedBinaryObjectKey(
  * einzigen Riesen-Datei durch Zehntausende Stück-Objekte wühlen und ein Element
  * fiele hinten aus dem Seiten-Deckel heraus.
  */
-export function binaryObjectPrefix(folderName: string, category: string): string {
+function binaryObjectPrefix(folderName: string, category: string): string {
   return `${BINARY_ROOT_FOLDER_NAME}/${folderName}/${category}/`;
 }
 
@@ -1177,6 +1175,12 @@ const RESTORE_NEVER_KEYS = new Set([
   // dabei nichts: die Liste kommt beim nächsten Kontakt-Treffen ohnehin wieder,
   // beglaubigt.
   'aregoland_contact_device_rosters',
+  // 2949s: die Alters-Stufe ist ein SPIEGEL dessen, was der Server führt —
+  // gesetzt nur über `/whoami`, `auth_ok` und `account_fsk_synced`, nie von der
+  // App selbst. Ein zurückgespieltes Paket (auch ein altes eigenes) setzte sie
+  // bis zum nächsten Abgleich auf einen Stand, den der Server nicht kennt. Sie
+  // wird darum auch nicht mehr gesichert (Kategorie `settings`).
+  'aregoland_fsk',
 ]);
 const RESTORE_ACCOUNT_ONLY_KEYS = new Set(ACCOUNT_KEYS);
 
@@ -1510,13 +1514,19 @@ async function runCloudBackupExclusive(
   for (const item of items) {
     if (defer()) { result.deferred++; continue; }
     try {
-      const payload = collectCategory(deps.store, item.source);
-      if (!payload) { result.unchanged.push(item.category); continue; }
+      const collected = collectCategory(deps.store, item.source);
+      const storageKey = storageKeyFor(item.category, item.folderName, ctx.deviceId);
+      const prev = uploadState[item.category];
+      // 2949s: a category this device HAD uploaded and that is empty now (the
+      // person deleted the last entry) goes up empty — otherwise its last full
+      // package stayed in the cloud as „the newest", and a restore brought back
+      // what was deleted. Without an earlier upload, empty stays „nothing to do"
+      // (a fresh device must not overwrite anything with nothing).
+      if (!collected && !(prev && prev.storageKey === storageKey)) { result.unchanged.push(item.category); continue; }
+      const payload = collected ?? {};
 
       const json = JSON.stringify(payload);
       const hash = await hashString(json);
-      const storageKey = storageKeyFor(item.category, item.folderName, ctx.deviceId);
-      const prev = uploadState[item.category];
       if (prev && prev.hash === hash && prev.storageKey === storageKey) {
         result.unchanged.push(item.category);
         continue;
@@ -1837,6 +1847,7 @@ async function backupBinaryItems(
             { itemId: item.id, updatedAt: item.updatedAt, deviceId: ctx.deviceId },
             {
               startAt,
+              shouldPause: defer,
               onPart: (n) => {
                 started.pending!.done = n;
                 // Nicht nach JEDEM Stück auf die Platte: das Schreiben
@@ -1881,6 +1892,13 @@ async function backupBinaryItems(
           persist();
           await sweepStale(deps, known[item.id], result, persist, `${category}/${item.id}`);
         } catch (err) {
+          // 2949s: paused for mobile data mid-element — not a failure; the
+          // progress is stored, the next run on Wi-Fi resumes there.
+          if (err instanceof ChunkedBinaryError && err.message === 'chunk_deferred') {
+            persist();
+            result.deferred++;
+            continue;
+          }
           result.failed.push({
             category: `${category}/${item.id}`,
             error: err instanceof Error ? err.message : String(err),
