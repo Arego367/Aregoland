@@ -4335,8 +4335,6 @@
     "editorSave": "Gem",
     "editorCancel": "Annuller",
     "editorDelete": "Slet",
-    "editorDeleteConfirm": "Vil du virkelig slette?",
-    "editorDeleteConfirmSeries": "Slet hele serien?",
     "editorColor": "Farve (valgfri)",
     "editorColorNone": "Ingen farve",
     "editorReminder": "Påmindelse (valgfri)",

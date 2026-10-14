@@ -4342,8 +4342,6 @@
     "editorSave": "حفظ",
     "editorCancel": "إلغاء",
     "editorDelete": "حذف",
-    "editorDeleteConfirm": "هل تريد الحذف حقاً؟",
-    "editorDeleteConfirmSeries": "حذف السلسلة كاملة؟",
     "editorColor": "اللون (اختياري)",
     "editorColorNone": "بدون لون",
     "editorReminder": "تذكير (اختياري)",

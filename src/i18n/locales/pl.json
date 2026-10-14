@@ -4335,8 +4335,6 @@
     "editorSave": "Zapisz",
     "editorCancel": "Anuluj",
     "editorDelete": "Usuń",
-    "editorDeleteConfirm": "Na pewno usunąć?",
-    "editorDeleteConfirmSeries": "Usunąć całą serię?",
     "editorColor": "Kolor (opcjonalnie)",
     "editorColorNone": "Brak koloru",
     "editorReminder": "Przypomnienie (opcjonalnie)",

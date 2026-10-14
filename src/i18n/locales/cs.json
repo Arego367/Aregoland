@@ -4335,8 +4335,6 @@
     "editorSave": "Uložit",
     "editorCancel": "Zrušit",
     "editorDelete": "Odstranit",
-    "editorDeleteConfirm": "Opravdu odstranit?",
-    "editorDeleteConfirmSeries": "Odstranit celou sérii?",
     "editorColor": "Barva (volitelné)",
     "editorColorNone": "Žádná barva",
     "editorReminder": "Připomínka (volitelné)",

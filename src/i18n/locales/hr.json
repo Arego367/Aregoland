@@ -4335,8 +4335,6 @@
     "editorSave": "Spremi",
     "editorCancel": "Odustani",
     "editorDelete": "Izbriši",
-    "editorDeleteConfirm": "Stvarno izbrisati?",
-    "editorDeleteConfirmSeries": "Izbrisati cijelu seriju?",
     "editorColor": "Boja (neobavezno)",
     "editorColorNone": "Bez boje",
     "editorReminder": "Podsjetnik (neobavezno)",

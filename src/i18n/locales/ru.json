@@ -4339,8 +4339,6 @@
     "editorSave": "Сохранить",
     "editorCancel": "Отмена",
     "editorDelete": "Удалить",
-    "editorDeleteConfirm": "Действительно удалить?",
-    "editorDeleteConfirmSeries": "Удалить всю серию?",
     "editorColor": "Цвет (необязательно)",
     "editorColorNone": "Без цвета",
     "editorReminder": "Напоминание (необязательно)",

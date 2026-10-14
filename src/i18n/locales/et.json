@@ -4341,8 +4341,6 @@
     "editorSave": "Salvesta",
     "editorCancel": "Tühista",
     "editorDelete": "Kustuta",
-    "editorDeleteConfirm": "Kas kustutada?",
-    "editorDeleteConfirmSeries": "Kustutada kogu sari?",
     "editorColor": "Värv (valikuline)",
     "editorColorNone": "Värvi pole",
     "editorReminder": "Meeldetuletus (valikuline)",

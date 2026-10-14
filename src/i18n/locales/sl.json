@@ -4335,8 +4335,6 @@
     "editorSave": "Shrani",
     "editorCancel": "Prekliči",
     "editorDelete": "Izbriši",
-    "editorDeleteConfirm": "Res želiš izbrisati?",
-    "editorDeleteConfirmSeries": "Izbrišem celotno serijo?",
     "editorColor": "Barva (neobvezno)",
     "editorColorNone": "Brez barve",
     "editorReminder": "Opomnik (neobvezno)",

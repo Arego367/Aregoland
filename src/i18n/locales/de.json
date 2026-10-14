@@ -3929,7 +3929,11 @@
     "iconNameSun": "Sonne",
     "iconNameStar": "Stern",
     "storageFullTitle": "Termine und Aufgaben werden gerade nicht gespeichert",
-    "storageFullBody": "Der Speicher dieses Geräts ist voll. Was du jetzt einträgst, ist nach dem Schließen der App weg — und was dir jemand schickt, kommt gar nicht erst an. Schaffe Platz, dann geht es weiter."
+    "storageFullBody": "Der Speicher dieses Geräts ist voll. Was du jetzt einträgst, ist nach dem Schließen der App weg — und was dir jemand schickt, kommt gar nicht erst an. Schaffe Platz, dann geht es weiter.",
+    "deleteTitle": "Termin „{{title}}“ löschen?",
+    "deleteFinalOne": "Dieser Termin ist danach weg.",
+    "deleteFinalFuture": "Dieser und alle folgenden Termine der Serie sind danach weg.",
+    "deleteFinalAll": "Die ganze Serie ist danach weg."
   },
   "hausSettings": {
     "intro": "Pro Haus, in dem du Mitglied bist, stellst du hier deine persönlichen Optionen ein: ob das Haus in deiner Menschen-Liste auftaucht, wie du benachrichtigt wirst und – als Gründer oder Verwalter – ob dein Gerät beim Weiterleiten im Haus-Netzwerk hilft.",
@@ -7083,7 +7087,9 @@
     "shareAdd": "Person hinzufügen",
     "shareRemove": "{{name}} nicht mehr dabei",
     "shareNobody": "Noch mit niemandem geteilt.",
-    "shareNoContacts": "Du hast noch keine Kontakte zum Teilen."
+    "shareNoContacts": "Du hast noch keine Kontakte zum Teilen.",
+    "deleteTitle": "„{{name}}“ von der Liste nehmen?",
+    "deleteFinal": "„{{name}}“ ist danach von der Einkaufsliste weg."
   },
   "day": {
     "eventsTitle": "Termine",
@@ -7207,8 +7213,6 @@
     "editorSave": "Speichern",
     "editorCancel": "Abbrechen",
     "editorDelete": "Löschen",
-    "editorDeleteConfirm": "Wirklich löschen?",
-    "editorDeleteConfirmSeries": "Ganze Serie löschen?",
     "editorColor": "Farbe (optional)",
     "editorColorNone": "Keine Farbe",
     "editorReminder": "Erinnerung (optional)",
@@ -7347,7 +7351,14 @@
     "miniChatFallbackTitle": "Aufgabe",
     "taskDiscussionVerb": "kommentiert in {{title}}",
     "taskNotDelivered": "Nicht zugestellt",
-    "taskResendAria": "{{task}} erneut senden"
+    "taskResendAria": "{{task}} erneut senden",
+    "mealDeleteTitle": "„{{name}}“ entfernen?",
+    "mealDeleteFinal": "„{{name}}“ ist danach aus deinem Essensplan weg.",
+    "taskDeleteTitle": "Aufgabe „{{title}}“ löschen?",
+    "taskDeleteFinal": "Die Aufgabe ist danach weg.",
+    "taskDeleteFinalSeries": "Die ganze Serie dieser Aufgabe ist danach weg.",
+    "listDeleteTitle": "Liste „{{title}}“ löschen?",
+    "listDeleteFinal": "Die Liste ist danach weg."
   },
   "version": {
     "updateApplying": "Wird aktualisiert …",

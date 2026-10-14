@@ -74,3 +74,23 @@ test('Editing one occurrence of a series deleted meanwhile saves it as a single 
   expect(stored[0].rrule).toBeUndefined();
   expect(stored[0].id).not.toBe('own-3194-serie');
 });
+
+test('3276: deleting a series asks twice, the scope is chosen in stage 1', async ({ page }) => {
+  await mount(page);
+  await page.locator('#invitation-edits-host').getByText('Laufen').first().click();
+  await page.getByRole('button', { name: 'Entfernen' }).click();
+  const dlg = page.getByRole('alertdialog');
+  await expect(dlg.getByRole('radio', { name: 'Nur diesen Termin' })).toBeChecked();
+  await dlg.getByRole('radio', { name: 'Alle Termine der Serie' }).click();
+  await dlg.getByRole('button', { name: 'Entfernen', exact: true }).click();
+  await expect(dlg).toContainText('Die ganze Serie ist danach weg.');
+  // Ein zweiter Tipp auf dieselbe Stelle bricht ab — nichts ist weg.
+  await dlg.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(await call<unknown[]>(page, 'storedEvents')).toHaveLength(1);
+  await page.getByRole('button', { name: 'Entfernen' }).click();
+  await page.getByRole('alertdialog').getByRole('radio', { name: 'Alle Termine der Serie' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Entfernen', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Ja, entfernen', exact: true }).click();
+  await expect.poll(() => call<unknown[]>(page, 'storedEvents')).toHaveLength(0);
+});

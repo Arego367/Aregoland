@@ -4335,8 +4335,6 @@
     "editorSave": "Opslaan",
     "editorCancel": "Annuleren",
     "editorDelete": "Verwijderen",
-    "editorDeleteConfirm": "Echt verwijderen?",
-    "editorDeleteConfirmSeries": "Hele reeks verwijderen?",
     "editorColor": "Kleur (optioneel)",
     "editorColorNone": "Geen kleur",
     "editorReminder": "Herinnering (optioneel)",

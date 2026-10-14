@@ -4335,8 +4335,6 @@
     "editorSave": "Запазване",
     "editorCancel": "Отказ",
     "editorDelete": "Изтриване",
-    "editorDeleteConfirm": "Наистина ли да изтрия?",
-    "editorDeleteConfirmSeries": "Да се изтрие ли цялата поредица?",
     "editorColor": "Цвят (по избор)",
     "editorColorNone": "Без цвят",
     "editorReminder": "Напомняне (по избор)",

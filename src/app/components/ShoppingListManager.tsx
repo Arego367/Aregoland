@@ -15,10 +15,11 @@
  */
 
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { ShoppingCart, Check, PackageCheck, Trash2, X, Plus, Store, Users, UserPlus } from "lucide-react";
 import { EntityManagerSheet } from "./EntityManagerSheet";
+import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
 import TextField from "./TextField";
@@ -120,14 +121,8 @@ function ShoppingRow({
   myName: ShareableName;
 }) {
   const { t } = useTranslation();
+  // 3276: statt des 3-Sekunden-Scharfstellens fragt Löschen zweimal (0.1.8).
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const delTimer = useRef<number | null>(null);
-  useEffect(
-    () => () => {
-      if (delTimer.current) window.clearTimeout(delTimer.current);
-    },
-    [],
-  );
 
   const boughtList = buyers(item);
   const done = isBought(item);
@@ -148,21 +143,6 @@ function ShoppingRow({
 
   const toggleBought = () => setBought(item.id, { deviceId: myDeviceId, name: myName }, !iBought);
 
-  const handleDelete = () => {
-    if (confirmingDelete) {
-      if (delTimer.current) window.clearTimeout(delTimer.current);
-      delTimer.current = null;
-      setConfirmingDelete(false);
-      removeItem(item.id);
-    } else {
-      setConfirmingDelete(true);
-      if (delTimer.current) window.clearTimeout(delTimer.current);
-      delTimer.current = window.setTimeout(() => {
-        setConfirmingDelete(false);
-        delTimer.current = null;
-      }, 3000);
-    }
-  };
 
   const metaParts: string[] = [];
   if (item.amount) metaParts.push(item.amount);
@@ -221,15 +201,23 @@ function ShoppingRow({
       {item.origin === "manual" && (
         <button
           type="button"
-          onClick={handleDelete}
-          aria-label={confirmingDelete ? t("calendar.confirmDelete") : t("shopping.deleteItem")}
-          className={`shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-            confirmingDelete ? "bg-danger text-danger-fg animate-pulse" : "text-fg-muted hover:text-danger"
-          }`}
+          onClick={() => setConfirmingDelete(true)}
+          aria-label={t("shopping.deleteItem")}
+          className="shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent text-fg-muted hover:text-danger"
         >
           <Trash2 size={18} aria-hidden="true" />
         </button>
       )}
+      <ConfirmDialog
+        open={confirmingDelete}
+        onOpenChange={setConfirmingDelete}
+        title={t("shopping.deleteTitle", { name: item.name })}
+        confirmLabel={t("common.delete")}
+        cancelLabel={t("common.cancel")}
+        variant="delete"
+        finalDescription={t("shopping.deleteFinal", { name: item.name })}
+        onConfirm={() => removeItem(item.id)}
+      />
     </div>
   );
 }

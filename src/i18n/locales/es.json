@@ -4342,8 +4342,6 @@
     "editorSave": "Guardar",
     "editorCancel": "Cancelar",
     "editorDelete": "Borrar",
-    "editorDeleteConfirm": "¿Seguro que quieres borrar?",
-    "editorDeleteConfirmSeries": "¿Borrar toda la serie?",
     "editorColor": "Color (opcional)",
     "editorColorNone": "Sin color",
     "editorReminder": "Recordatorio (opcional)",

@@ -4342,8 +4342,6 @@
     "editorSave": "Αποθήκευση",
     "editorCancel": "Ακύρωση",
     "editorDelete": "Διαγραφή",
-    "editorDeleteConfirm": "Σίγουρα διαγραφή;",
-    "editorDeleteConfirmSeries": "Διαγραφή ολόκληρης της σειράς;",
     "editorColor": "Χρώμα (προαιρετικά)",
     "editorColorNone": "Χωρίς χρώμα",
     "editorReminder": "Υπενθύμιση (προαιρετικά)",

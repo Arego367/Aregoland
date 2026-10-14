@@ -4335,8 +4335,6 @@
     "editorSave": "Spara",
     "editorCancel": "Avbryt",
     "editorDelete": "Ta bort",
-    "editorDeleteConfirm": "Verkligen ta bort?",
-    "editorDeleteConfirmSeries": "Ta bort hela serien?",
     "editorColor": "Färg (valfritt)",
     "editorColorNone": "Ingen färg",
     "editorReminder": "Påminnelse (valfritt)",

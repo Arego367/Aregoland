@@ -4335,8 +4335,6 @@
     "editorSave": "Lagre",
     "editorCancel": "Avbryt",
     "editorDelete": "Slett",
-    "editorDeleteConfirm": "Vil du virkelig slette?",
-    "editorDeleteConfirmSeries": "Slette hele serien?",
     "editorColor": "Farge (valgfritt)",
     "editorColorNone": "Ingen farge",
     "editorReminder": "Påminnelse (valgfritt)",

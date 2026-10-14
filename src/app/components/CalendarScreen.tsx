@@ -44,7 +44,8 @@ import GuardianHiddenSpacesNotice from "./GuardianHiddenSpacesNotice";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
 import SettingsCard from "./SettingsCard";
-import { CenteredDialog, BottomSheet, FullScreenDialog, DialogTitle, OVERLAY_BG, type Layer } from "@/app/components/ui/AppDialog";
+import RadioCardGroup from "./RadioCardGroup";
+import { CenteredDialog, BottomSheet, ConfirmDialog, FullScreenDialog, DialogTitle, OVERLAY_BG, type Layer } from "@/app/components/ui/AppDialog";
 import Toggle, { ToggleTrack } from "@/app/components/Toggle";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import type { CalendarEvent, RecurrenceFreq, CalendarLayer, EventInvitee, InviteStatus, TimeBlock, TimeBlockType, BlockTypeDef, TimeBlockBuffer, TimeBlockReminder, TimeBlockException, CalendarLabel, CalendarEventDefaults, DoNotDisturbSettings, DndNotificationMode, Tab, Contact, CalendarBirthday, BirthdayReminder, BirthdayReminderPreset, EventReminder, EventReminderPreset } from "@/app/types";
@@ -6430,6 +6431,9 @@ export function EventDetailModal({
   // löschte ein Bestätigen dort die ganze Serie.
   const isSeriesInstance = !!(event.rrule && instanceDate);
   const [showConfirm, setShowConfirm] = useState(false);
+  // 3276: der Umfang einer Serie wird in Stufe 1 gewählt (0.1.8) — vorgewählt
+  // ist der kleinste, „nur diesen Termin".
+  const [deleteScope, setDeleteScope] = useState<RecurrenceScope>('one');
   // Bearbeiten/Löschen/Duplizieren nur am eigenen Termin (Audit P7-4): eine
   // empfangene Einladung, ein Haus- oder Abo-Termin liegt nicht in `events` —
   // Löschen fand nichts, Bearbeiten legte eine `invite-…`-Kopie bei mir an.
@@ -6711,63 +6715,47 @@ export function EventDetailModal({
             <Button variant="secondary" onClick={onEdit} className="flex-1 font-bold">
               <Edit2 size={16} /> {t('common.edit')}
             </Button>
-            {!showConfirm ? (
-              <Button
-                variant="soft"
-                tone="danger"
-                onClick={() => setShowConfirm(true)}
-                className="flex-1 font-bold"
-              >
-                <Trash2 size={16} aria-hidden="true" /> {t('common.delete')}
-              </Button>
-            ) : isSeriesInstance ? null : (
-              <Button variant="danger" onClick={() => onDelete()} className="flex-1 animate-pulse font-bold">
-                {t('calendar.confirmDelete')}
-              </Button>
-            )}
+            <Button
+              variant="soft"
+              tone="danger"
+              onClick={() => { setDeleteScope('one'); setShowConfirm(true); }}
+              className="flex-1 font-bold"
+            >
+              <Trash2 size={16} aria-hidden="true" /> {t('common.delete')}
+            </Button>
           </div>
         )}
 
-        {/* Serien-Lösch-Auswahl: Bei Instanz einer wiederkehrenden Serie den Scope vor dem Löschen wählen. */}
-        {isOwn && showConfirm && isSeriesInstance && (
-          <div className="mt-4 p-3 rounded-xl bg-surface border border-line">
-            <p className="text-xs font-bold text-fg-muted mb-2">{t('calendar.recurDeletePrompt')}</p>
-            <div className="flex flex-col gap-2">
-              <Button
-                variant="soft"
-                tone="danger"
-                size="sm"
-                onClick={() => onDelete('one')}
-                block
-                className="text-xs font-bold"
-              >
-                {t('calendar.recurScopeOne')}
-              </Button>
-              <Button
-                variant="soft"
-                tone="danger"
-                size="sm"
-                onClick={() => onDelete('future')}
-                block
-                className="text-xs font-bold"
-              >
-                {t('calendar.recurScopeFuture')}
-              </Button>
-              <Button variant="danger" size="sm" onClick={() => onDelete('all')} block className="text-xs font-bold">
-                {t('calendar.recurScopeAll')}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowConfirm(false)}
-                block
-                className="text-xs font-normal"
-              >
-                {t('common.cancel')}
-              </Button>
-            </div>
-          </div>
-        )}
+        {/* 3276: Löschen fragt zweimal (0.1.8). Bei einer Serien-Instanz steht
+            die Umfang-Wahl in Stufe 1, und Stufe 2 sagt, was danach weg ist. */}
+        <ConfirmDialog
+          open={isOwn && showConfirm}
+          onOpenChange={setShowConfirm}
+          layer="stacked"
+          title={t('calendar.deleteTitle', { title: event.title })}
+          description={isSeriesInstance ? t('calendar.recurDeletePrompt') : undefined}
+          confirmLabel={t('common.delete')}
+          cancelLabel={t('common.cancel')}
+          variant="delete"
+          finalDescription={!isSeriesInstance ? t('calendar.deleteFinalOne')
+            : deleteScope === 'future' ? t('calendar.deleteFinalFuture')
+            : deleteScope === 'all' ? t('calendar.deleteFinalAll')
+            : t('calendar.deleteFinalOne')}
+          onConfirm={() => { if (isSeriesInstance) onDelete(deleteScope); else onDelete(); }}
+        >
+          {isSeriesInstance && (
+            <RadioCardGroup<RecurrenceScope>
+              ariaLabel={t('calendar.recurDeletePrompt')}
+              options={[
+                { value: 'one', label: t('calendar.recurScopeOne') },
+                { value: 'future', label: t('calendar.recurScopeFuture') },
+                { value: 'all', label: t('calendar.recurScopeAll') },
+              ]}
+              value={deleteScope}
+              onChange={setDeleteScope}
+            />
+          )}
+        </ConfirmDialog>
       </motion.div>
     </motion.div>
   );

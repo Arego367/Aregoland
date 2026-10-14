@@ -17,7 +17,7 @@ import { useTranslation } from "@/i18n/react";
 import { resolvePeerLabel } from "@/app/lib/app-helpers";
 import { AnimatePresence, motion } from "@/app/components/ui/motion";
 import { X, Trash2, UserPlus, Lock, Users } from "lucide-react";
-import { BottomSheet, DialogTitle, type Layer } from "@/app/components/ui/AppDialog";
+import { BottomSheet, ConfirmDialog, DialogTitle, type Layer } from "@/app/components/ui/AppDialog";
 import Button from "./Button";
 import Badge from "./Badge";
 import MultiSelect from "./MultiSelect";
@@ -355,11 +355,6 @@ const TaskListEditorModal: FC<Props> = ({
           </div>
         )}
 
-        {initial && onDelete && !readOnly && confirmDelete && sharedMemberCount > 0 && (
-          <NoticeBox tone="warning" className="mt-4" icon={<Users size={16} aria-hidden="true" />}>
-            {t("day.editorListDeleteSharedHint")}
-          </NoticeBox>
-        )}
         {/* Nur-Lesen (fremde Liste): kein Fuß-Knopf, der bloß schließt (0.1.8) —
             geschlossen wird über das X im Kopf, Zurück, Esc oder Klick daneben. */}
         {!readOnly && (
@@ -372,19 +367,13 @@ const TaskListEditorModal: FC<Props> = ({
            aber beim Umbruch. Gleiche Form wie die Tagebuch-Fußzeile. */
         <div className="flex flex-wrap items-center gap-2 mt-6">
           {initial && onDelete && (
-            confirmDelete ? (
-              <Button variant="danger" onClick={onDelete}>
-                <Trash2 size={16} aria-hidden="true" /> {t("day.editorDeleteConfirm")}
-              </Button>
-            ) : (
-              <Button
-                variant="soft"
-                tone="danger"
-                onClick={() => setConfirmDelete(true)}
-              >
-                <Trash2 size={16} aria-hidden="true" /> {t("day.editorDelete")}
-              </Button>
-            )
+            <Button
+              variant="soft"
+              tone="danger"
+              onClick={() => setConfirmDelete(true)}
+            >
+              <Trash2 size={16} aria-hidden="true" /> {t("day.editorDelete")}
+            </Button>
           )}
           <div className="flex flex-wrap items-center justify-end gap-2 ms-auto">
             <Button variant="secondary" onClick={onClose} className="text-fg-muted">
@@ -397,6 +386,26 @@ const TaskListEditorModal: FC<Props> = ({
         </div>
         )}
       </div>
+      {/* 3276: Löschen fragt zweimal (0.1.8). */}
+      {initial && onDelete && (
+        <ConfirmDialog
+          open={confirmDelete}
+          onOpenChange={setConfirmDelete}
+          layer="stacked"
+          title={t("day.listDeleteTitle", { title: title.trim() || initial?.title || "" })}
+          confirmLabel={t("day.editorDelete")}
+          cancelLabel={t("common.cancel")}
+          variant="delete"
+          finalDescription={t("day.listDeleteFinal")}
+          onConfirm={onDelete}
+        >
+          {sharedMemberCount > 0 && (
+            <NoticeBox tone="warning" icon={<Users size={16} aria-hidden="true" />}>
+              {t("day.editorListDeleteSharedHint")}
+            </NoticeBox>
+          )}
+        </ConfirmDialog>
+      )}
     </BottomSheet>
   );
 };

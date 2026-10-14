@@ -25,6 +25,7 @@ import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { BIRTHDAYS_KEY } from "@/app/lib/calendar-keys";
 import { birthdayDateInYear } from "@/app/lib/calendar-birthdays";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import { useTranslation } from "@/i18n/react";
 import { AnimatePresence, motion } from "@/app/components/ui/motion";
 import {
@@ -1947,32 +1948,10 @@ function MealRow({
   onDelete: () => void;
 }) {
   const { t } = useTranslation();
+  // 3276: statt des 3-Sekunden-Scharfstellens fragt Löschen zweimal (0.1.8).
   const [confirming, setConfirming] = useState(false);
-  const timeoutRef = useRef<number | null>(null);
-  useEffect(
-    () => () => {
-      if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
-    },
-    [],
-  );
 
   const displayName = mealDisplayName(meal, recipes);
-
-  const handleDelete = () => {
-    if (confirming) {
-      if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
-      timeoutRef.current = null;
-      setConfirming(false);
-      onDelete();
-    } else {
-      setConfirming(true);
-      if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
-      timeoutRef.current = window.setTimeout(() => {
-        setConfirming(false);
-        timeoutRef.current = null;
-      }, 3000);
-    }
-  };
 
   return (
     <div className="flex items-center gap-3 px-4 py-3 bg-surface border border-line rounded-2xl">
@@ -1990,16 +1969,22 @@ function MealRow({
       </div>
       <button
         type="button"
-        onClick={handleDelete}
-        aria-label={confirming ? t("calendar.confirmDelete") : t("common.delete")}
-        className={`shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-          confirming
-            ? "bg-danger text-danger-fg animate-pulse"
-            : "text-fg-muted hover:text-danger"
-        }`}
+        onClick={() => setConfirming(true)}
+        aria-label={t("common.delete")}
+        className="shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent text-fg-muted hover:text-danger"
       >
         <Trash2 size={16} aria-hidden="true" />
       </button>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={t("day.mealDeleteTitle", { name: displayName })}
+        confirmLabel={t("common.delete")}
+        cancelLabel={t("common.cancel")}
+        variant="delete"
+        finalDescription={t("day.mealDeleteFinal", { name: displayName })}
+        onConfirm={onDelete}
+      />
     </div>
   );
 }

@@ -37,7 +37,7 @@ import {
   Users,
   Plus,
 } from "lucide-react";
-import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
+import { BottomSheet, ConfirmDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import type {
   Task,
   TaskList,
@@ -1430,11 +1430,6 @@ export default function TaskEditorModal({
           </p>
         )}
 
-        {initial && onDelete && !readOnly && confirmDelete && sharedMemberCount > 0 && (
-          <NoticeBox tone="warning" className="mt-4" icon={<Users size={16} aria-hidden="true" />}>
-            {t("day.editorTaskDeleteSharedHint")}
-          </NoticeBox>
-        )}
         {/* Nur-Lesen (fremde Aufgabe): kein Fuß-Knopf, der bloß schließt (0.1.8) —
             dafür ist das X im Kopf da. Die Zeile bleibt nur, wenn sie etwas trägt. */}
         {(!readOnly || (initial && onDelete)) && (
@@ -1444,20 +1439,13 @@ export default function TaskEditorModal({
            ersetzt, weil er beim Umbruch eine ganze Zeile für sich nähme. */
         <div className="flex flex-wrap items-center gap-2 mt-6">
           {initial && onDelete && (
-            confirmDelete ? (
-              <Button variant="danger" onClick={onDelete}>
-                <Trash2 size={16} aria-hidden="true" />{" "}
-                {t(initial?.recurrence ? "day.editorDeleteConfirmSeries" : "day.editorDeleteConfirm")}
-              </Button>
-            ) : (
-              <Button
-                variant="secondary"
-                onClick={() => setConfirmDelete(true)}
-                className="text-danger hover:bg-danger-soft"
-              >
-                <Trash2 size={16} aria-hidden="true" /> {t("day.editorDelete")}
-              </Button>
-            )
+            <Button
+              variant="secondary"
+              onClick={() => setConfirmDelete(true)}
+              className="text-danger hover:bg-danger-soft"
+            >
+              <Trash2 size={16} aria-hidden="true" /> {t("day.editorDelete")}
+            </Button>
           )}
           {!readOnly && (
             <div className="flex flex-wrap items-center justify-end gap-2 ms-auto">
@@ -1490,6 +1478,26 @@ export default function TaskEditorModal({
             }}
             onClose={() => setCreatingList(false)}
           />
+        )}
+        {/* 3276: Löschen fragt zweimal (0.1.8). */}
+        {initial && onDelete && (
+          <ConfirmDialog
+            open={confirmDelete}
+            onOpenChange={setConfirmDelete}
+            layer="stacked"
+            title={t("day.taskDeleteTitle", { title: title.trim() || initial?.title || "" })}
+            confirmLabel={t("day.editorDelete")}
+            cancelLabel={t("common.cancel")}
+            variant="delete"
+            finalDescription={t(initial?.recurrence ? "day.taskDeleteFinalSeries" : "day.taskDeleteFinal")}
+            onConfirm={onDelete}
+          >
+            {sharedMemberCount > 0 && (
+              <NoticeBox tone="warning" icon={<Users size={16} aria-hidden="true" />}>
+                {t("day.editorTaskDeleteSharedHint")}
+              </NoticeBox>
+            )}
+          </ConfirmDialog>
         )}
     </>
   );

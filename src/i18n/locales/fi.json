@@ -4342,8 +4342,6 @@
     "editorSave": "Tallenna",
     "editorCancel": "Peruuta",
     "editorDelete": "Poista",
-    "editorDeleteConfirm": "Poistetaanko varmasti?",
-    "editorDeleteConfirmSeries": "Poistetaanko koko sarja?",
     "editorColor": "Väri (valinnainen)",
     "editorColorNone": "Ei väriä",
     "editorReminder": "Muistutus (valinnainen)",

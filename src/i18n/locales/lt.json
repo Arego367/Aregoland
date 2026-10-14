@@ -4339,8 +4339,6 @@
     "editorSave": "Išsaugoti",
     "editorCancel": "Atšaukti",
     "editorDelete": "Pašalinti",
-    "editorDeleteConfirm": "Tikrai pašalinti?",
-    "editorDeleteConfirmSeries": "Pašalinti visą seriją?",
     "editorColor": "Spalva (neprivaloma)",
     "editorColorNone": "Nėra spalvos",
     "editorReminder": "Priminimas (neprivaloma)",

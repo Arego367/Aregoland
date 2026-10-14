@@ -4342,8 +4342,6 @@
     "editorSave": "Mentés",
     "editorCancel": "Mégse",
     "editorDelete": "Törlés",
-    "editorDeleteConfirm": "Biztosan törlöd?",
-    "editorDeleteConfirmSeries": "Törlöd az egész sorozatot?",
     "editorColor": "Szín (opcionális)",
     "editorColorNone": "Nincs szín",
     "editorReminder": "Emlékeztető (opcionális)",
