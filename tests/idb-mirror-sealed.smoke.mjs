@@ -11,7 +11,8 @@
 //   3. A shell without a key store (desktop, an older Android shell) keeps the
 //      plaintext `v:1` file as before; the start reads such a file unchanged.
 //   4. A key store that refuses for another reason: nothing is written (null),
-//      never the plaintext.
+//      never the plaintext — also when its text contains „not found" (4b);
+//      an older shell without the command keeps the plaintext (4c).
 //   5. Key store reset (`mirror_key_gone`): the file is deleted, the start gets
 //      `null` (no restore, no plaintext fallback, no crash).
 //   6. Any other refusal at the start throws — the restore counts as failed and
@@ -47,6 +48,8 @@ async function shell(cmd, args) {
   if (cmd === 'app_storage_delete') { deleted.push(args.storageKey); return null; }
   if (mode === 'none') throw 'mirror_seal_unavailable';
   if (mode === 'refuse') throw 'KeyStoreException: keystore busy';
+  if (mode === 'keyNotFound') throw 'java.security.UnrecoverableKeyException: Key not found';
+  if (mode === 'oldShell') throw `command ${cmd} not found`;
   if (cmd === 'plugin:aregolandnative|mirror_seal') {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, deviceKey, unb64(args.dataB64)));
@@ -93,6 +96,13 @@ ok('3 … and the start reads such a file unchanged', JSON.stringify(await openM
 
 mode = 'refuse';
 ok('4 a refusing key store writes nothing — never the plaintext', (await mirrorFileBody(DB, payload)) === null);
+
+// 2949bl: a key-store error that merely contains „not found" is a refusal, not
+// a shell without the command.
+mode = 'keyNotFound';
+ok('4b a key-store error „Key not found" writes nothing — never the plaintext', (await mirrorFileBody(DB, payload)) === null);
+mode = 'oldShell';
+ok('4c an older shell that does not know the command keeps the plaintext as before', (await mirrorFileBody(DB, payload)) === payload);
 
 mode = 'keystore';
 deviceKey = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); // key store reset

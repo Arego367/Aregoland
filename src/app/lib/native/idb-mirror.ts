@@ -158,7 +158,15 @@ export const MIRROR_SEALED_VERSION = 2;
 /** `true` when the shell has no key store for the mirror (stays plaintext there). */
 export function isMirrorSealUnavailable(err: unknown): boolean {
   const msg = typeof err === 'string' ? err : err instanceof Error ? err.message : String(err ?? '');
-  return /mirror_seal_unavailable|not found|not_supported/.test(msg);
+  // 2949bl: only the forms that say the COMMAND is unknown, and only for
+  // `mirror_seal` itself — Tauri's „Command mirror_seal not found" / „… not
+  // allowed", the Kotlin shell's „command plugin:aregolandnative|mirror_seal not
+  // found", the shim's „not_supported: …|mirror_seal". A key-store failure that
+  // merely contains „not found" (e.g. „Key not found") must not count: it would
+  // write the plaintext over a sealed file.
+  if (/mirror_seal_unavailable/.test(msg)) return true;
+  return /\bmirror_seal\b[^\n]*\bnot (?:found|allowed)\b/i.test(msg)
+    || /not_supported:[^\n]*\|mirror_seal\b/.test(msg);
 }
 
 /**
