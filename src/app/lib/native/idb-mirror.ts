@@ -39,6 +39,7 @@
  */
 
 import { appStorageDelete, appStorageList, appStoragePut, isAppStorageAvailable } from './app-storage';
+import { SIGNAL_STORE_DB, activeSignalIdentityId, signalDbIdentity, signalDbName } from '@/app/lib/signal/identity-scope';
 
 /** Schema-Beschreibung einer gespiegelten DB — MUSS zum openDb() des
  *  Quell-Moduls passen (DB_NAME/DB_VERSION/Stores dort sind die Wahrheit). */
@@ -83,6 +84,30 @@ export const IDB_MIRROR_DBS: MirroredDbSpec[] = [
     primaryStore: 'epochSecrets',
   },
 ];
+
+/**
+ * 3277: a separated profile's Signal store is `aregoland-signal.<identityId>`
+ * (`identity-scope.ts`) — the same schema as the main one, under its own name.
+ * Mirrored like it: the spec for any name of that family.
+ */
+export function mirrorSpecFor(dbName: string): MirroredDbSpec | undefined {
+  const fixed = IDB_MIRROR_DBS.find((s) => s.db === dbName);
+  if (fixed) return fixed;
+  if (!signalDbIdentity(SIGNAL_STORE_DB, dbName)) return undefined;
+  const signal = IDB_MIRROR_DBS.find((s) => s.db === SIGNAL_STORE_DB);
+  return signal ? { ...signal, db: dbName } : undefined;
+}
+
+/**
+ * The databases of THIS page: the fixed list plus the active identity's own
+ * Signal store. Another profile's store is mirrored while it is active and
+ * restored when it is active again (a switch reloads the page).
+ */
+export function mirroredDbSpecs(): MirroredDbSpec[] {
+  const identityId = activeSignalIdentityId();
+  const own = identityId ? mirrorSpecFor(signalDbName(SIGNAL_STORE_DB, identityId)) : undefined;
+  return own ? [...IDB_MIRROR_DBS, own] : IDB_MIRROR_DBS;
+}
 
 export const IDB_MIRROR_PREFIX = 'idb';
 const DUMP_DEBOUNCE_MS = 2_000;
@@ -288,7 +313,7 @@ async function flushDumps(): Promise<void> {
   const run = (async () => {
     for (const name of work) {
       if (silenced) return;
-      const spec = IDB_MIRROR_DBS.find((s) => s.db === name);
+      const spec = mirrorSpecFor(name);
       if (!spec) continue;
       try {
         await dumpDb(spec);
@@ -331,9 +356,35 @@ export function initIdbMirror(): void {
   // Voll-Abzug nach dem Boot-Trubel: Erst-Lauf füllt den Spiegel, spätere
   // heilen verpasste notify-Aufrufe.
   setTimeout(() => {
-    for (const spec of IDB_MIRROR_DBS) dirtyDbs.add(spec.db);
+    for (const spec of mirroredDbSpecs()) dirtyDbs.add(spec.db);
     void flushDumps();
   }, BOOT_FULL_DUMP_DELAY_MS);
+}
+
+/**
+ * 3277: the mirror file of ONE database, gone — an identity that left this
+ * device must not come back from the mirror at the next start. Browser: No-Op.
+ * `true` when no file lies there afterwards.
+ */
+export async function dropIdbMirrorFile(dbName: string): Promise<boolean> {
+  if (!isAppStorageAvailable()) return true;
+  dirtyDbs.delete(dbName);
+  try {
+    await appStorageDelete(idbMirrorFile(dbName));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 3277: the databases that have a mirror file (Browser: none). */
+export async function listIdbMirrorDbs(): Promise<string[]> {
+  if (!isAppStorageAvailable()) return [];
+  const files = await appStorageList(IDB_MIRROR_PREFIX);
+  const head = `${IDB_MIRROR_PREFIX}/`;
+  return files
+    .filter((f) => f.startsWith(head) && f.endsWith('.json'))
+    .map((f) => f.slice(head.length, -'.json'.length));
 }
 
 /**

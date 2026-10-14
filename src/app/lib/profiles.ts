@@ -600,6 +600,12 @@ export async function deleteProfile(
 
   // Lokalen Snapshot löschen
   dropProfileSnapshot(profileId);
+  // 3277: its own Signal store goes too (private identity key, sessions) —
+  // the main profile's are the unsuffixed ones. Best effort: what stays is
+  // swept at the next start.
+  void import("./signal/identity-sweep")
+    .then((m) => m.dropSignalIdentity(target.isSeparated ? profileId : null))
+    .catch(() => undefined);
 
   // Meta-Eintrag entfernen
   setProfilesMeta(profiles.filter(p => p.id !== profileId));

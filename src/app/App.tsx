@@ -1272,6 +1272,11 @@ export default function App() {
       // gelisteten sind der Normalfall, das gefundene ist der Ausnahmefall.
       const verwaiste = listOrphanProfileSnapshots();
       const zurWahl = [...profiles, ...verwaiste];
+      // 3277: Signal stores of profiles no longer on this device (deleted, or
+      // left after their own deletion — `leaveDeletedProfile`) go.
+      void import('./lib/signal/identity-sweep')
+        .then((m) => m.sweepLeftSignalIdentities(zurWahl.map((p) => p.id)))
+        .catch(() => undefined);
       if (zurWahl.length > 1) {
         setProfilePicker({ profiles: zurWahl, activeId: getActiveProfileId() });
       }

@@ -6,6 +6,8 @@
 // pro Gerät, Multi-Device-Sync (jedes Gerät führt eigenen MLS-State), UI-
 // Lock-Indikator, automatischer Switch ab Schwelle.
 
+import { activeSignalIdentityId } from '@/app/lib/signal/identity-scope';
+
 export type Mls = typeof import('ts-mls');
 
 /** Lädt die ts-mls-Library lazy. Vite liefert bei späteren Aufrufen den
@@ -121,14 +123,19 @@ export {
 
 // ── 1216: Cached registrationId-Helper für UI-Pfad ────────────────────────────────
 
-let cachedRegistrationId: number | null = null;
+// 3277: one cache entry per identity — each identity has its own Signal store
+// and so its own registrationId; a switch must never reuse another's.
+const cachedRegistrationIds = new Map<string, number>();
 
-/** Liefert die Aregoland-Geräte-Kennung (libsignal-`registrationId`).
- *  Erstaufruf lädt das Signal-Modul, weitere Aufrufe sind synchron. */
+/** Liefert die Aregoland-Geräte-Kennung (libsignal-`registrationId`) der
+ *  Identität dieser Seite. Erstaufruf lädt das Signal-Modul, weitere Aufrufe
+ *  sind synchron. */
 export async function getMlsRegistrationId(): Promise<number> {
-  if (cachedRegistrationId !== null) return cachedRegistrationId;
+  const identityId = activeSignalIdentityId();
+  const cached = cachedRegistrationIds.get(identityId ?? "");
+  if (cached !== undefined) return cached;
   const signal = await import("@/app/lib/signal");
-  const { registrationId } = await signal.initializeSignal();
-  cachedRegistrationId = registrationId;
-  return cachedRegistrationId;
+  const { registrationId } = await signal.initializeSignal(identityId);
+  cachedRegistrationIds.set(identityId ?? "", registrationId);
+  return registrationId;
 }

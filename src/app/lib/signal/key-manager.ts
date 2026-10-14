@@ -22,6 +22,7 @@ import { KeyHelper } from '@privacyresearch/libsignal-protocol-typescript';
 import type { KeyPairType, SignedPreKeyPairType } from '@privacyresearch/libsignal-protocol-typescript';
 import type { SignalStore } from './signal-store';
 import { signData, type SigningKey } from '@/app/auth/crypto';
+import { SIGNAL_META_DB, activeSignalIdentityId, signalDbName } from './identity-scope';
 
 // Exportiert, damit Tests den Wert direkt prüfen können (statt den Quelltext per
 // Suchmuster zu lesen); die Spec dazu fiel im Schnitt 2870a69d.
@@ -94,15 +95,19 @@ const SIGNED_PRE_KEYS_KEPT = 4;
 /** Upper bound of deletes per start, so a long backlog never stalls the boot. */
 const SIGNED_PRE_KEY_PRUNE_BATCH = 200;
 
-/** The memoised identity's „new" is acted on by the first run only (see initializeKeyManager). */
-let newIdentityTaken = false;
+/**
+ * The memoised identity's „new" is acted on by the first run only (see
+ * initializeKeyManager). 3277: per identity — the first run of profile B must
+ * not count as taken because profile A already ran.
+ */
+const newIdentityTaken = new Set<string>();
 
-const META_DB_NAME = 'aregoland-signal-meta';
 const META_DB_VERSION = 1;
 
-function openMetaDb(): Promise<IDBDatabase> {
+/** 3277: the meta belongs to the identity whose store it rotates (`identity-scope.ts`). */
+function openMetaDb(identityId: string | null): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(META_DB_NAME, META_DB_VERSION);
+    const req = indexedDB.open(signalDbName(SIGNAL_META_DB, identityId), META_DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains('meta')) {
@@ -114,8 +119,8 @@ function openMetaDb(): Promise<IDBDatabase> {
   });
 }
 
-async function getMeta(): Promise<KeyManagerMeta> {
-  const db = await openMetaDb();
+async function getMeta(identityId: string | null): Promise<KeyManagerMeta> {
+  const db = await openMetaDb(identityId);
   return new Promise((resolve, reject) => {
     const tx = db.transaction('meta', 'readonly');
     const req = tx.objectStore('meta').get('keyManagerMeta');
@@ -127,8 +132,8 @@ async function getMeta(): Promise<KeyManagerMeta> {
   });
 }
 
-async function saveMeta(meta: KeyManagerMeta): Promise<void> {
-  const db = await openMetaDb();
+async function saveMeta(identityId: string | null, meta: KeyManagerMeta): Promise<void> {
+  const db = await openMetaDb(identityId);
   return new Promise((resolve, reject) => {
     const tx = db.transaction('meta', 'readwrite');
     tx.objectStore('meta').put(meta, 'keyManagerMeta');
@@ -171,27 +176,32 @@ export interface KeyManagerResult {
  *
  * @param deviceId - Die Arego-ID des Nutzers
  * @param signingKey - Konto-Signatur-Backend (Software-JWK, Android-Keystore oder WebAuthn)
+ * @param identityId - 3277: whose Signal store (`identity-scope.ts`); default the page's own
  */
 export async function initializeKeyManager(
   deviceId: string,
   signingKey: SigningKey,
+  identityId: string | null = activeSignalIdentityId(),
 ): Promise<KeyManagerResult> {
   // 1. Identity laden oder generieren — 2943 (G MED 4): through the ONE
   // memoised `initializeSignal`, never a second store of its own. On a fresh
   // device two parallel generators each wrote their own identity; the bundle
   // could then carry a key the sessions do not use.
   const { initializeSignal } = await import('./index');
-  const identity = await initializeSignal();
+  const identity = await initializeSignal(identityId);
   const store = identity.store;
   const identityKeyPair: KeyPairType = identity.identityKeyPair;
   const registrationId: number = identity.registrationId;
   // The memoised identity says „new" for the whole session; only the first
   // key-manager run of the session may act on it (a second run — after a
   // linking that changed the device id, or a re-init — loads the same store).
-  const isNewIdentity = identity.isNewIdentity === true && !newIdentityTaken;
-  newIdentityTaken = true;
+  // 3277: „the same store" is the same IDENTITY's store; another identity
+  // (a separated profile) has its own key pair and its own meta.
+  const takenKey = identityId ?? '';
+  const isNewIdentity = identity.isNewIdentity === true && !newIdentityTaken.has(takenKey);
+  newIdentityTaken.add(takenKey);
 
-  const meta = await getMeta();
+  const meta = await getMeta(identityId);
 
   // 2. Signed Pre-Key: rotieren wenn nötig, keiner existiert, oder das gecachte
   // Bundle fehlt/unvollständig ist (z.B. Upgrade von einer Alt-Meta vor 379e —
@@ -254,7 +264,7 @@ export async function initializeKeyManager(
     }
   }
 
-  await saveMeta(meta);
+  await saveMeta(identityId, meta);
 
   return { store, identityKeyPair, registrationId, isNewIdentity, bundle };
 }

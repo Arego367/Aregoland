@@ -205,13 +205,13 @@ export async function restoreLocalStorageIfWiped(): Promise<void> {
 // geräumten Signal-DB still eine NEUE Identität (neue registrationId), und die
 // macht alle MLS-Records unauffindbar. Je DB: nur wenn sie fehlt oder ihr
 // Kern-Store leer ist UND der Spiegel eine Datei hat, wird sie komplett aus dem
-// Abzug wieder aufgebaut (Schema aus IDB_MIRROR_DBS — dieselbe Liste wie der
+// Abzug wieder aufgebaut (Schema aus mirroredDbSpecs — dieselbe Liste wie der
 // Abzug, kein Drift). Fehler setzen `window.__aregolandIdbRestoreFailed`; der
 // Abzug (idb-mirror.ts) bleibt dann die Sitzung stumm, damit frisch erzeugte
 // Ersatz-Schlüssel den alten, noch rettbaren Spiegel-Stand nicht überschreiben.
 
 import {
-  IDB_MIRROR_DBS,
+  mirroredDbSpecs,
   MIRROR_PLUGIN,
   MIRROR_SEALED_VERSION,
   decodeIdbValue,
@@ -326,7 +326,7 @@ export async function restoreIdbIfWiped(): Promise<void> {
   if (!(w.__TAURI_INTERNALS__ ?? w.__TAURI__)) return; // Browser/PWA
   try {
     const { invoke } = (await import("@tauri-apps/api/core")) as { invoke: InvokeFn };
-    for (const spec of IDB_MIRROR_DBS) {
+    for (const spec of mirroredDbSpecs()) {
       if (!(await dbNeedsRestore(spec))) continue;
       const bytes = await readStoreFile(invoke, idbMirrorFile(spec.db));
       if (bytes === null) continue; // kein Spiegel (Erstlauf oder bewusst geräumt)

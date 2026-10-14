@@ -17,8 +17,8 @@ import type {
 import { Direction } from '@privacyresearch/libsignal-protocol-typescript';
 import { notifyIdbMirror } from '@/app/lib/native/idb-mirror';
 import { getLearnedBundle } from './peer-bundle-store';
+import { SIGNAL_STORE_DB, signalDbName } from './identity-scope';
 
-const DB_NAME = 'aregoland-signal';
 const DB_VERSION = 1;
 
 const STORES = {
@@ -29,9 +29,9 @@ const STORES = {
   identityKeys: 'identitykeys',
 } as const;
 
-function openDb(): Promise<IDBDatabase> {
+function openDb(dbName: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    const req = indexedDB.open(dbName, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
       for (const name of Object.values(STORES)) {
@@ -45,8 +45,8 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
-function idbGet<T>(storeName: string, key: IDBValidKey): Promise<T | undefined> {
-  return openDb().then(
+function idbGet<T>(dbName: string, storeName: string, key: IDBValidKey): Promise<T | undefined> {
+  return openDb(dbName).then(
     (db) =>
       new Promise((resolve, reject) => {
         const tx = db.transaction(storeName, 'readonly');
@@ -57,8 +57,8 @@ function idbGet<T>(storeName: string, key: IDBValidKey): Promise<T | undefined> 
   );
 }
 
-function idbPut(storeName: string, key: IDBValidKey, value: unknown): Promise<void> {
-  return openDb().then(
+function idbPut(dbName: string, storeName: string, key: IDBValidKey, value: unknown): Promise<void> {
+  return openDb(dbName).then(
     (db) =>
       new Promise((resolve, reject) => {
         const tx = db.transaction(storeName, 'readwrite');
@@ -66,7 +66,7 @@ function idbPut(storeName: string, key: IDBValidKey, value: unknown): Promise<vo
         tx.oncomplete = () => {
           // Speicher-Umbau: Krypto-Bestand in die native Ablage spiegeln
           // (Browser: No-Op) — Signal-Verlust risse auch MLS mit (regId).
-          notifyIdbMirror(DB_NAME);
+          notifyIdbMirror(dbName);
           resolve();
         };
         tx.onerror = () => reject(tx.error);
@@ -74,14 +74,14 @@ function idbPut(storeName: string, key: IDBValidKey, value: unknown): Promise<vo
   );
 }
 
-function idbDelete(storeName: string, key: IDBValidKey): Promise<void> {
-  return openDb().then(
+function idbDelete(dbName: string, storeName: string, key: IDBValidKey): Promise<void> {
+  return openDb(dbName).then(
     (db) =>
       new Promise((resolve, reject) => {
         const tx = db.transaction(storeName, 'readwrite');
         tx.objectStore(storeName).delete(key);
         tx.oncomplete = () => {
-          notifyIdbMirror(DB_NAME); // Spiegel nachziehen (Browser: No-Op)
+          notifyIdbMirror(dbName); // Spiegel nachziehen (Browser: No-Op)
           resolve();
         };
         tx.onerror = () => reject(tx.error);
@@ -93,12 +93,21 @@ function idbDelete(storeName: string, key: IDBValidKey): Promise<void> {
  * IndexedDB-backed Signal Protocol Store.
  *
  * Verwendung:
- *   const store = new SignalStore();
+ *   const store = new SignalStore(identityId);
  *   await store.init(identityKeyPair, registrationId);
+ *
+ * 3277: one store per identity (`identity-scope.ts`) — `null` is the main
+ * identity's `aregoland-signal`, any other id its own database. Two identities
+ * never share a key pair, a registration id, a session or a trusted key.
  */
 export class SignalStore implements StorageType {
   private identityKeyPair: KeyPairType | undefined;
   private localRegistrationId: number | undefined;
+  private readonly dbName: string;
+
+  constructor(readonly identityId: string | null = null) {
+    this.dbName = signalDbName(SIGNAL_STORE_DB, identityId);
+  }
 
   /**
    * Initialisiert den Store mit einem bestehenden oder neuen IdentityKeyPair.
@@ -108,14 +117,14 @@ export class SignalStore implements StorageType {
   async init(keyPair: KeyPairType, registrationId: number): Promise<void> {
     this.identityKeyPair = keyPair;
     this.localRegistrationId = registrationId;
-    const db = await openDb();
+    const db = await openDb(this.dbName);
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORES.identity, 'readwrite');
       const os = tx.objectStore(STORES.identity);
       os.put(keyPair, 'identityKeyPair');
       os.put(registrationId, 'registrationId');
       tx.oncomplete = () => {
-        notifyIdbMirror(DB_NAME);
+        notifyIdbMirror(this.dbName);
         resolve();
       };
       tx.onerror = () => reject(tx.error);
@@ -125,8 +134,8 @@ export class SignalStore implements StorageType {
 
   /** Lädt gespeicherte Identität aus IndexedDB (falls vorhanden) */
   async loadFromStorage(): Promise<boolean> {
-    const keyPair = await idbGet<KeyPairType>(STORES.identity, 'identityKeyPair');
-    const regId = await idbGet<number>(STORES.identity, 'registrationId');
+    const keyPair = await idbGet<KeyPairType>(this.dbName, STORES.identity, 'identityKeyPair');
+    const regId = await idbGet<number>(this.dbName, STORES.identity, 'registrationId');
     if (keyPair && regId != null) {
       this.identityKeyPair = keyPair;
       this.localRegistrationId = regId;
@@ -173,8 +182,8 @@ export class SignalStore implements StorageType {
     if (!(await this.trusts(encodedAddress, publicKey))) {
       throw new Error('Identity key not bound to the sender id');
     }
-    const existing = await idbGet<ArrayBuffer>(STORES.identityKeys, encodedAddress);
-    await idbPut(STORES.identityKeys, encodedAddress, publicKey);
+    const existing = await idbGet<ArrayBuffer>(this.dbName, STORES.identityKeys, encodedAddress);
+    await idbPut(this.dbName, STORES.identityKeys, encodedAddress, publicKey);
     // 2943 (C4): a first-use grant is single use — spent by the save it allowed.
     this.firstUse.delete(addressNameOf(encodedAddress));
     // true = Identity hat sich geändert (Key Change)
@@ -188,8 +197,8 @@ export class SignalStore implements StorageType {
       bundleKey = (await getLearnedBundle(name))?.signalIdentityKey ?? null;
     } catch { bundleKey = null; }
     const stored =
-      (await idbGet<ArrayBuffer>(STORES.identityKeys, `${name}.1`)) ??
-      (await idbGet<ArrayBuffer>(STORES.identityKeys, name)) ??
+      (await idbGet<ArrayBuffer>(this.dbName, STORES.identityKeys, `${name}.1`)) ??
+      (await idbGet<ArrayBuffer>(this.dbName, STORES.identityKeys, name)) ??
       null;
     return decideIdentityTrust(identityKey, bundleKey, stored, firstUseAdmits(this.firstUse, addressOrName));
   }
@@ -214,35 +223,35 @@ export class SignalStore implements StorageType {
   }
 
   async loadPreKey(keyId: string | number): Promise<KeyPairType | undefined> {
-    return idbGet<KeyPairType>(STORES.prekeys, String(keyId));
+    return idbGet<KeyPairType>(this.dbName, STORES.prekeys, String(keyId));
   }
 
   async storePreKey(keyId: number | string, keyPair: KeyPairType): Promise<void> {
-    await idbPut(STORES.prekeys, String(keyId), keyPair);
+    await idbPut(this.dbName, STORES.prekeys, String(keyId), keyPair);
   }
 
   async removePreKey(keyId: number | string): Promise<void> {
-    await idbDelete(STORES.prekeys, String(keyId));
+    await idbDelete(this.dbName, STORES.prekeys, String(keyId));
   }
 
   async loadSignedPreKey(keyId: number | string): Promise<KeyPairType | undefined> {
-    return idbGet<KeyPairType>(STORES.signedPrekeys, String(keyId));
+    return idbGet<KeyPairType>(this.dbName, STORES.signedPrekeys, String(keyId));
   }
 
   async storeSignedPreKey(keyId: number | string, keyPair: KeyPairType): Promise<void> {
-    await idbPut(STORES.signedPrekeys, String(keyId), keyPair);
+    await idbPut(this.dbName, STORES.signedPrekeys, String(keyId), keyPair);
   }
 
   async removeSignedPreKey(keyId: number | string): Promise<void> {
-    await idbDelete(STORES.signedPrekeys, String(keyId));
+    await idbDelete(this.dbName, STORES.signedPrekeys, String(keyId));
   }
 
   async loadSession(encodedAddress: string): Promise<SessionRecordType | undefined> {
-    return idbGet<SessionRecordType>(STORES.sessions, encodedAddress);
+    return idbGet<SessionRecordType>(this.dbName, STORES.sessions, encodedAddress);
   }
 
   async storeSession(encodedAddress: string, record: SessionRecordType): Promise<void> {
-    await idbPut(STORES.sessions, encodedAddress, record);
+    await idbPut(this.dbName, STORES.sessions, encodedAddress, record);
   }
 
   /**
@@ -252,8 +261,8 @@ export class SignalStore implements StorageType {
   async removeSession(name: string): Promise<void> {
     const peer = addressNameOf(name);
     if (!peer) return;
-    await idbDelete(STORES.sessions, `${peer}.1`);
-    await idbDelete(STORES.sessions, peer);
+    await idbDelete(this.dbName, STORES.sessions, `${peer}.1`);
+    await idbDelete(this.dbName, STORES.sessions, peer);
   }
 }
 

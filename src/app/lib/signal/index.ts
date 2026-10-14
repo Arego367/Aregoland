@@ -15,9 +15,11 @@
 import { KeyHelper } from '@privacyresearch/libsignal-protocol-typescript';
 import type { KeyPairType } from '@privacyresearch/libsignal-protocol-typescript';
 import { SignalStore } from './signal-store';
+import { activeSignalIdentityId } from './identity-scope';
 
 export { SignalStore } from './signal-store';
 export { initializeKeyManager, canonicalBundleString } from './key-manager';
+export { activeSignalIdentityId } from './identity-scope';
 export type { KeyManagerResult, LocalSignalBundle } from './key-manager';
 export {
   storeLearnedBundle,
@@ -62,31 +64,42 @@ export interface SignalIdentity {
 // ist, schützt das Generieren-und-Schreiben keine Atomarität — nur Memoisierung des
 // Promise serialisiert die Aufrufe auf EINE Identität.
 //
+// 3277: one memo PER IDENTITY (`identity-scope.ts`). The single module-level
+// memo handed every caller the one identity of the page; with one store per
+// identity it would hand profile A's keys to profile B after a switch without
+// reload. Keyed by the identity id, a switch can never reuse another identity.
+//
 // Modul-Level ist sicher: Jeder Identitäts-Wipe (manueller Reset, Auto-Reset bei
 // account_deleted, „Lokal löschen") ruft danach window.location.reload() (App.tsx,
-// account-deletion.ts) — der Reload setzt diesen Modul-Zustand zurück. Es gibt
-// keinen In-App-Identitätswechsel ohne Reload, daher kann der Memo nicht veralten.
-let identityPromise: Promise<SignalIdentity> | null = null;
+// account-deletion.ts) — der Reload setzt diesen Modul-Zustand zurück.
+const identityPromises = new Map<string, Promise<SignalIdentity>>();
+
+/** Map key of the main identity (`null`) — no profile id is empty. */
+const memoKey = (identityId: string | null) => identityId ?? '';
 
 /**
  * Initialisiert Signal Protocol — lädt bestehende Identität aus IndexedDB
- * oder generiert eine neue. Memoisiert: alle (auch nebenläufigen) Aufrufe teilen
- * sich EINE Identität (siehe `identityPromise`-Kommentar).
+ * oder generiert eine neue. Memoisiert je Identität: alle (auch nebenläufigen)
+ * Aufrufe für dieselbe Identität teilen sich EINE (siehe Kommentar oben).
+ * Ohne Argument: die Identität dieser Seite (`activeSignalIdentityId`).
  */
-export function initializeSignal(): Promise<SignalIdentity> {
-  if (!identityPromise) {
-    identityPromise = doInitializeSignal().catch((err) => {
+export function initializeSignal(identityId: string | null = activeSignalIdentityId()): Promise<SignalIdentity> {
+  const key = memoKey(identityId);
+  let promise = identityPromises.get(key);
+  if (!promise) {
+    promise = doInitializeSignal(identityId).catch((err) => {
       // Bei Fehler den Memo freigeben, damit ein späterer Aufruf erneut versucht
       // (sonst klebte der Reject-Promise für die gesamte Sitzung fest).
-      identityPromise = null;
+      identityPromises.delete(key);
       throw err;
     });
+    identityPromises.set(key, promise);
   }
-  return identityPromise;
+  return promise;
 }
 
-async function doInitializeSignal(): Promise<SignalIdentity> {
-  const store = new SignalStore();
+async function doInitializeSignal(identityId: string | null): Promise<SignalIdentity> {
+  const store = new SignalStore(identityId);
 
   // Versuche bestehende Identität zu laden
   const loaded = await store.loadFromStorage();
