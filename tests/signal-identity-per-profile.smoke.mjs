@@ -18,6 +18,8 @@
 //   5. The native mirror knows the profile's store (dump + restore list).
 //   6. Deleting B drops its Signal databases; the sweep drops a store whose
 //      profile is gone and keeps every profile that still lies here.
+//   7. 3284: deleting a NON-separated profile while a separated one is active
+//      leaves the main identity's store alone — it is shared, not its own.
 //
 // Runs as:  npx tsx tests/signal-identity-per-profile.smoke.mjs
 
@@ -168,6 +170,16 @@ const swept = await sweepLeftSignalIdentities([main.deviceId]);
 ok(swept.includes("gone") && !dbNames.has(signalDbName("aregoland-signal", "gone")), "6: the sweep drops the store of a gone profile");
 ok(dbNames.has(signalDbName("aregoland-signal", "kept")), "6: the sweep keeps a store whose profile still has a snapshot here");
 ok(dbNames.has("aregoland-signal") && dbNames.has("aregoland-signal-meta"), "6: the main store is never swept");
+
+// 7. Active is a separated C; the main profile A (non-separated) is deleted.
+const c = await profiles.createSeparatedProfile("C", "hash", main);
+ok(activeSignalIdentityId() === c.id, "7: setup: the separated C is active");
+const cIdentity = JSON.parse(localStorage.getItem("aregoland_identity"));
+await profiles.deleteProfile(main.deviceId, "hash", cIdentity);
+await settle();
+ok(!profiles.listProfiles().some((p) => p.id === main.deviceId), "7: setup: A is deleted");
+ok(dbNames.has("aregoland-signal") && dbNames.has("aregoland-signal-meta"),
+  "7: deleting a non-separated profile keeps the main identity's store and meta");
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
 console.log("\nall checks passed");

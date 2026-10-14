@@ -600,12 +600,15 @@ export async function deleteProfile(
 
   // Lokalen Snapshot löschen
   dropProfileSnapshot(profileId);
-  // 3277: its own Signal store goes too (private identity key, sessions) —
-  // the main profile's are the unsuffixed ones. Best effort: what stays is
-  // swept at the next start.
-  void import("./signal/identity-sweep")
-    .then((m) => m.dropSignalIdentity(target.isSeparated ? profileId : null))
-    .catch(() => undefined);
+  // 3277: a separated profile's own Signal store goes too (private identity
+  // key, sessions). Best effort: what stays is swept at the next start.
+  // 3284: a non-separated profile has no store of its own — it runs under the
+  // main identity's unsuffixed one, which the profiles that remain still use.
+  if (target.isSeparated) {
+    void import("./signal/identity-sweep")
+      .then((m) => m.dropSignalIdentity(profileId))
+      .catch(() => undefined);
+  }
 
   // Meta-Eintrag entfernen
   setProfilesMeta(profiles.filter(p => p.id !== profileId));

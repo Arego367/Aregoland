@@ -32,11 +32,12 @@ function deleteDb(name: string): Promise<boolean> {
 }
 
 /**
- * Drop one identity's Signal store, meta and mirror file. Never the identity
- * this page runs under. `null` is the main identity's stores.
+ * Drop one separated identity's Signal store, meta and mirror file. Never the
+ * identity this page runs under, and never the main identity's unsuffixed
+ * stores (3284): every non-separated profile shares those.
  */
-export async function dropSignalIdentity(identityId: string | null): Promise<boolean> {
-  if (identityId === activeSignalIdentityId()) return false;
+export async function dropSignalIdentity(identityId: string): Promise<boolean> {
+  if (!identityId || identityId === activeSignalIdentityId()) return false;
   const store = signalDbName(SIGNAL_STORE_DB, identityId);
   const results = await Promise.all([
     deleteDb(store),
