@@ -599,6 +599,14 @@ export async function deleteProfile(
   }
 
   // Lokalen Snapshot löschen
+  dropProfileSnapshot(profileId);
+
+  // Meta-Eintrag entfernen
+  setProfilesMeta(profiles.filter(p => p.id !== profileId));
+}
+
+/** The put-away stand of a profile, gone for good. */
+function dropProfileSnapshot(profileId: string): void {
   const prefix = profileSnapshotPrefix(profileId);
   const toDelete: string[] = [];
   for (let i = 0; i < localStorage.length; i++) {
@@ -606,9 +614,39 @@ export async function deleteProfile(
     if (k && k.startsWith(prefix)) toDelete.push(k);
   }
   for (const k of toDelete) localStorage.removeItem(k);
+}
 
-  // Meta-Eintrag entfernen
-  setProfilesMeta(profiles.filter(p => p.id !== profileId));
+/** 3274: is the profile in the active namespace a separated one? */
+export function isActiveProfileSeparated(): boolean {
+  const activeId = getActiveProfileId();
+  return !!activeId && listProfiles().some((p) => p.id === activeId && p.isSeparated);
+}
+
+/**
+ * 3274: the server has deleted the ACTIVE profile — `/account/delete` from a
+ * separated profile deletes only that profile, the account and the other
+ * profiles stay. So this device must not wipe itself as for a whole account:
+ * it switches to another profile lying here (the main one first) through the
+ * one switch path, then the deleted profile's stand and list entry go.
+ *
+ * `"alone"`: no other profile lies on this device — the caller wipes as for a
+ * whole account, there is nothing else here to keep. Throws
+ * {@link PROFILE_STORAGE_FULL} when the switch does not land; then everything
+ * stays as it was and the deleted profile ends like any deleted account
+ * (2.4.27a) — nothing of the others is lost.
+ */
+export function leaveDeletedProfile(): "switched" | "alone" {
+  const activeId = getActiveProfileId();
+  if (!activeId) return "alone";
+  const hasSnapshot = (id: string) => localStorage.getItem(`${profileSnapshotPrefix(id)}aregoland_identity`) != null;
+  const candidates = [...listProfiles(), ...listOrphanProfileSnapshots()]
+    .filter((p) => p.id !== activeId && hasSnapshot(p.id));
+  const target = candidates.find((p) => !p.isSeparated) ?? candidates[0];
+  if (!target) return "alone";
+  switchProfile(target.id);
+  dropProfileSnapshot(activeId);
+  setProfilesMeta(listProfiles().filter((p) => p.id !== activeId));
+  return "switched";
 }
 
 /**

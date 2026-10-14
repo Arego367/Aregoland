@@ -15,9 +15,15 @@ import { clearIdbMirror } from '@/app/lib/native/idb-mirror';
 import { writeLocal, movedLocalKey } from "@/app/lib/local-store";
 import { askAccountTruth } from '@/app/lib/account-truth';
 import { nativeSetWeatherWidgetLocation } from '@/app/lib/native/bridge';
+import { isActiveProfileSeparated } from '@/app/lib/profiles';
+
+// 3274: `scope` — what the server deleted. From a separated profile only that
+// profile (`'profile'`); from the main profile the whole account with all its
+// profiles (`'account'`).
+export type DeleteAccountScope = 'account' | 'profile';
 
 export type DeleteAccountResult =
-  | { ok: true; deletedCount: number }
+  | { ok: true; deletedCount: number; scope: DeleteAccountScope }
   | { ok: false; error: string };
 
 // 2941f: Riegel „eine Löschung, die die Person gedrückt hat, läuft". Der Server
@@ -54,6 +60,7 @@ export function noteAccountDeletedPushDuringOwnWipe(): boolean {
 // Signiert mit dem privaten Schlüssel der eigenen Aregoland-ID und ruft
 // POST /account/delete auf. Der Server räumt dann alle Aregoland-IDs unter
 // dem gemeinsamen EUDI-Hash (oder nur die eine ID, wenn kein EUDI verknüpft).
+// 3274: aus einem abgespaltenen Profil nur dieses Profil — `scope` sagt es.
 //
 // 2941bj: `beforeSend` (the farewell) runs only once the deletion is as
 // certain as it can be before the request leaves: signed (a cancelled
@@ -83,8 +90,13 @@ export async function deleteAccountOnServer(
   }
   accountWipeInProgress = true;
   pushSeenDuringOwnWipe = false;
-  const result = await postAccountDelete(identity.deviceId, signature, timestamp);
-  if (result.ok || (await deletedAfterAll(result.error))) return { ok: true, deletedCount: result.ok ? result.deletedCount : 0 };
+  // 3274: what the profile list says this identity is — the fallback when the
+  // server's answer does not name the scope (a lost answer, an older server).
+  // Leaning to `'profile'` there keeps the other profiles on this device.
+  const localScope: DeleteAccountScope = isActiveProfileSeparated() ? 'profile' : 'account';
+  const result = await postAccountDelete(identity.deviceId, signature, timestamp, localScope);
+  if (result.ok) return result;
+  if (await deletedAfterAll(result.error)) return { ok: true, deletedCount: 0, scope: localScope };
   accountWipeInProgress = false;
   return result;
 }
@@ -114,7 +126,7 @@ async function serverAnswers(): Promise<boolean> {
   }
 }
 
-async function postAccountDelete(deviceId: string, signature: string, timestamp: string): Promise<DeleteAccountResult> {
+async function postAccountDelete(deviceId: string, signature: string, timestamp: string, localScope: DeleteAccountScope): Promise<DeleteAccountResult> {
   // 379e: Kein Pre-Key-Bundle mehr auf dem Server (der Server hält keinen
   // Schlüssel-Vorrat) — nichts vorab zu löschen. Der lokale Wipe entfernt das
   // gelernte Bundle und die eigene Signal-Identität ohnehin.
@@ -134,7 +146,8 @@ async function postAccountDelete(deviceId: string, signature: string, timestamp:
       return { ok: false, error };
     }
     const data = await resp.json();
-    return { ok: true, deletedCount: data?.deleted_count ?? 0 };
+    const scope: DeleteAccountScope = data?.scope === 'profile' || data?.scope === 'account' ? data.scope : localScope;
+    return { ok: true, deletedCount: data?.deleted_count ?? 0, scope };
   } catch (err) {
     return { ok: false, error: `network:${(err as Error).message}` };
   }

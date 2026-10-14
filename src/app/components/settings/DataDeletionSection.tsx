@@ -34,7 +34,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadSpaces } from "@/app/lib/spaces-domain";
-import { getActiveProfileId, listProfiles } from "@/app/lib/profiles";
+import { getActiveProfileId, listProfiles, isActiveProfileSeparated } from "@/app/lib/profiles";
 import NoticeBox from "../NoticeBox";
 import LiveRegion from "../LiveRegion";
 import { Check } from "lucide-react";
@@ -177,6 +177,11 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => P
     }
   }, []);
 
+  // 3274: inside a separated profile the row deletes only that profile (the
+  // server decides it, `/account/delete` → `scope: 'profile'`), so the texts
+  // say so. In the main profile they say the profiles go with the account.
+  const nurProfil = useMemo(() => isActiveProfileSeparated(), []);
+
   // 2099b: `rescue` sits between the last confirmation and the deletion — the
   // person has decided, and this is the last moment at which anything can still
   // be kept. It has to stand BEFORE `deleteAccountOnServer`, not after: the
@@ -221,7 +226,7 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => P
         icon={<Trash2 size={16} aria-hidden="true" />}
         iconTone="danger"
         title={t('settings.resetAccount')}
-        subtitle={t('settings.resetAccountHint')}
+        subtitle={t(nurProfil ? 'settings.resetProfileHint' : 'settings.resetAccountHint')}
         actionLabel={t('settings.resetAccountBtn')}
         actionAriaLabel={t('settings.resetAccount')}
         actionVariant="danger"
@@ -239,10 +244,12 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => P
         {step === 'confirm1' && (
           <>
             <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">
-              {t('settings.resetConfirmTitle')}
+              {t(nurProfil ? 'settings.resetConfirmTitleProfile' : 'settings.resetConfirmTitle')}
             </AlertDialogTitle>
             <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-6">
-              {t('settings.resetConfirmDesc')}
+              {nurProfil ? t('settings.resetConfirmDescProfile') : (
+                <>{t('settings.resetConfirmDesc')} {t('settings.resetConfirmProfilesToo')}</>
+              )}
             </AlertDialogDescription>
             {istGruender && (
               <NoticeBox tone="warning" className="mb-6">
@@ -267,11 +274,11 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => P
               {t('settings.resetConfirmFinalTitle')}
             </AlertDialogTitle>
             <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-6">
-              {t('settings.resetConfirmFinalDesc')}
+              {t(nurProfil ? 'settings.resetConfirmFinalDescProfile' : 'settings.resetConfirmFinalDesc')}
             </AlertDialogDescription>
             <div className="flex flex-col gap-2">
               <Button variant="danger" onClick={() => setStep('rescue')} block>
-                {t('settings.resetConfirmFinalBtn')}
+                {t(nurProfil ? 'settings.resetConfirmFinalBtnProfile' : 'settings.resetConfirmFinalBtn')}
               </Button>
               <AlertDialogCancel asChild>
                 <Button variant="secondary" block>

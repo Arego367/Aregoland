@@ -2748,6 +2748,22 @@ async function initDb() {
     console.warn('[1046] Verwalter-Bestand heilen fehlgeschlagen:', e?.message ?? e);
   }
 
+  // 3274 (D2): separated profile rows onto their account's stand — once, at
+  // start, for rows that ran apart before profiles followed their account.
+  // Idempotent: a row already in step is written with the same values.
+  try {
+    const profiles = db.exec(
+      `SELECT device_id FROM eudi_identity_link WHERE is_separated = 1 AND is_storage_device = 0`
+    );
+    let aligned = 0;
+    for (const [id] of (profiles.length ? profiles[0].values : [])) {
+      if (alignSeparatedProfileRow(id) !== null) aligned++;
+    }
+    if (aligned) console.log(`[3274] ${aligned} separated profile row(s) aligned to their account`);
+  } catch (e) {
+    console.warn('[3274] aligning separated profile rows failed:', e?.message ?? e);
+  }
+
   // 717 (Welle B): Die frühere Hauptgerät-Markierung (aregoland_main_device) ist
   // ABGESCHAFFT — das Hauptgerät wählt die App deterministisch selbst (ältestes
   // nicht-abgespaltenes Personen-Gerät, client-seitig aus der Geräte-Liste).
@@ -13462,6 +13478,14 @@ function getAccountFsk(deviceId) {
   let maxFsk = 0;
   const eudiHash = findEudiHashForDeviceId(deviceId);
   if (eudiHash) maxFsk = getAccountFskByEudiHash(eudiHash);
+  // 3274 (D2): a separated profile has the level of its person — read through
+  // the eudi_hash, never its own row (that is a copy; a level of its own would
+  // let a profile stand above or below the account). Only a profile with no
+  // account rows left under the anchor falls back to its own row.
+  const profileHash = eudiHash ? null : findSeparatedProfileHash(deviceId);
+  if (profileHash && getAccountGuardianRowIds(deviceId).some((id) => id !== deviceId)) {
+    return getAccountFskByEudiHash(profileHash);
+  }
   const own = db.exec(`SELECT fsk_stufe FROM user_auth WHERE device_id = ?`, [deviceId]);
   if (own.length && own[0].values.length && typeof own[0].values[0][0] === 'number') {
     maxFsk = Math.max(maxFsk, own[0].values[0][0]);
@@ -14296,8 +14320,9 @@ function inviteClaimHeldBy(claimedBy, callerId) {
  */
 function propagateFskToAccount(eudiHash, newFsk, originDeviceId) {
   if (!db || !eudiHash || ![6, 12, 16, 18].includes(newFsk)) return;
+  // 3274: the separated profiles too — the level belongs to the person.
   const linked = db.exec(
-    `SELECT device_id FROM eudi_identity_link WHERE eudi_hash = ? AND is_separated = 0`,
+    `SELECT device_id FROM eudi_identity_link WHERE eudi_hash = ?`,
     [eudiHash]
   );
   if (!linked.length || !linked[0].values.length) return;
@@ -14353,11 +14378,12 @@ function setVerifiedAccountFsk(deviceId, newFsk) {
   const guardians = [v1, v2].filter(Boolean);
 
   db.run(`UPDATE user_auth SET fsk_stufe = ? WHERE device_id = ?`, [newFsk, deviceId]);
-  const eudiHash = findEudiHashForDeviceId(deviceId);
+  // 3274: a proof given inside a separated profile lifts the person as well.
+  const eudiHash = findEudiHashForDeviceId(deviceId) ?? findSeparatedProfileHash(deviceId);
   if (eudiHash) propagateFskToAccount(eudiHash, newFsk, deviceId);
   // 2912v: the stage is verified from here on, on every row of the account.
   try {
-    const verifiedIds = getAccountGuardianRowIds(deviceId);
+    const verifiedIds = getPersonRowIds(deviceId);
     const ids = verifiedIds.length ? verifiedIds : [deviceId];
     db.run(`UPDATE user_auth SET fsk_self_chosen = 0 WHERE device_id IN (${ids.map(() => '?').join(',')})`, ids);
   } catch {}
@@ -14517,18 +14543,19 @@ function setSelfChosenAccountFsk(deviceId, newFsk) {
   // läse `getAccountFsk` (es nimmt das Maximum über alle Zeilen) nach einer
   // Herabstufung weiter die alte, höhere Stufe eines Zweitgeräts — die Senkung
   // wäre wirkungslos, und zwar still.
-  const eudiHash = findEudiHashForDeviceId(deviceId);
+  // 3274 (D2): the separated profiles are no longer left out — the level is
+  // the person's, set from the account or from inside a profile alike.
+  const eudiHash = findEudiHashForDeviceId(deviceId) ?? findSeparatedProfileHash(deviceId);
   if (eudiHash) {
     const linked = db.exec(
-      `SELECT device_id FROM eudi_identity_link WHERE eudi_hash = ? AND is_separated = 0`,
+      `SELECT device_id FROM eudi_identity_link WHERE eudi_hash = ?`,
       [eudiHash]
     );
     const payload = JSON.stringify({ type: 'account_fsk_synced', fsk_stufe: newFsk, self_set: true });
     for (const row of (linked.length ? linked[0].values : [])) {
       const id = row[0];
       // Ohne `WHERE fsk_stufe < ?` — anders als bei propagateFskToAccount ist das
-      // hier der ganze Zweck. Ein abgespaltenes Profil bleibt außen vor
-      // (is_separated = 0 oben), das ist sein Sinn.
+      // hier der ganze Zweck.
       db.run(`UPDATE user_auth SET fsk_stufe = ?, fsk_self_chosen = 1 WHERE device_id = ?`, [newFsk, id]);
       if (id === deviceId) continue; // hat den Wert schon lokal
       const sockets = onlineUsers.get(id);
@@ -14792,9 +14819,11 @@ function isGuardianMatch(requesterId, v1, v2) {
  * Zweitgerät weiter in seiner Familien-Liste.
  *
  * Konto heißt hier wie überall sonst: alle nicht-abgespaltenen Nicht-Speicher-
- * Geräte desselben `eudi_hash`. Ein abgespaltenes Profil (is_separated=1) ist
- * nach außen eine eigene Identität und behält seine eigene Verwalter-Zeile; ein
- * Speicher-Gerät (Nest) ist kein Mensch und trägt nie einen Verwalter.
+ * Geräte desselben `eudi_hash`. Ein Speicher-Gerät (Nest) ist kein Mensch und
+ * trägt nie einen Verwalter. Ein abgespaltenes Profil (is_separated=1) ist nach
+ * außen eine eigene Identität, aber derselbe Mensch (3274): es liest Verwalter
+ * und Stufe über den `eudi_hash` von diesen Zeilen, und seine eigene Zeile wird
+ * bei jedem Schreiben mitgezogen ({@link getPersonRowIds}).
  *
  * Die Reihenfolge ist bewusst UNABHÄNGIG vom fragenden Gerät (Anlege-Reihenfolge
  * des Verbunds statt „eigene Zeile zuerst") — sonst meldete `/whoami` demselben
@@ -14809,7 +14838,9 @@ function getAccountGuardianRowIds(deviceId) {
   const ids = [];
   const seen = new Set();
   if (db) {
-    const eudiHash = findEudiHashForDeviceId(deviceId);
+    // 3274 (D2): a separated profile reads through the eudi_hash of the person
+    // behind it — its own row is a copy that follows (see getPersonRowIds).
+    const eudiHash = findEudiHashForDeviceId(deviceId) ?? findSeparatedProfileHash(deviceId);
     if (eudiHash) {
       const rows = db.exec(
         `SELECT device_id FROM eudi_identity_link
@@ -14820,10 +14851,105 @@ function getAccountGuardianRowIds(deviceId) {
       if (rows.length) for (const [id] of rows[0].values) { if (!seen.has(id)) { seen.add(id); ids.push(id); } }
     }
   }
-  // Die eigene Zeile IMMER mit: ein Single-Device-Konto steht (noch) gar nicht in
-  // `eudi_identity_link`, und ein abgespaltenes Profil fällt oben absichtlich durch.
-  if (!seen.has(deviceId)) ids.push(deviceId);
+  // Die eigene Zeile mit, wenn sonst nichts da ist: ein Single-Device-Konto steht
+  // (noch) gar nicht in `eudi_identity_link`, und ein abgespaltenes Profil ohne
+  // Haupt-Zeilen unter seinem Anker hat nur sich. Ein Profil MIT Haupt-Zeilen
+  // zählt nicht mit (3274) — es stimmt nie über Verwalter oder Stufe ab.
+  if (!seen.has(deviceId) && (ids.length === 0 || !isSeparatedProfileRow(deviceId))) ids.push(deviceId);
   return ids;
+}
+
+/**
+ * 3274 (D2): the eudi_hash above a SEPARATED profile row. `findEudiHashForDeviceId`
+ * answers only for main rows (the cluster rule); age level and guardians belong
+ * to the person, so a profile row resolves them through this hash.
+ */
+function findSeparatedProfileHash(deviceId) {
+  if (!db || !deviceId) return null;
+  const rows = db.exec(
+    `SELECT eudi_hash FROM eudi_identity_link WHERE device_id = ? AND is_separated = 1 LIMIT 1`,
+    [deviceId]
+  );
+  return rows.length && rows[0].values.length ? rows[0].values[0][0] : null;
+}
+
+function isSeparatedProfileRow(deviceId) {
+  return findSeparatedProfileHash(deviceId) !== null;
+}
+
+/**
+ * 3274 (D2): every row of the PERSON — the account rows of
+ * {@link getAccountGuardianRowIds} plus the separated profile rows under the
+ * same eudi_hash (no storage devices). The write side: guardians, age level
+ * and child switches land on all of them, so a profile never runs apart from
+ * its account. Reads stay on the account rows.
+ */
+function getPersonRowIds(deviceId) {
+  const ids = getAccountGuardianRowIds(deviceId);
+  if (!db || !deviceId || ids.length === 0) return ids;
+  const eudiHash = findEudiHashForDeviceId(deviceId) ?? findSeparatedProfileHash(deviceId);
+  if (!eudiHash) return ids;
+  const rows = db.exec(
+    `SELECT device_id FROM eudi_identity_link
+      WHERE eudi_hash = ? AND is_separated = 1 AND is_storage_device = 0
+      ORDER BY created_at ASC, device_id ASC`,
+    [eudiHash]
+  );
+  const seen = new Set(ids);
+  if (rows.length) for (const [id] of rows[0].values) { if (!seen.has(id)) { seen.add(id); ids.push(id); } }
+  return ids;
+}
+
+/**
+ * 3274 (D2): bring ONE separated profile row onto its account's stand —
+ * guardians, age level (and whether it was self-chosen) and the child switches.
+ * Called when a profile is created or a device is marked separated, and once
+ * at start for the rows that ran apart before. Creates the `user_auth` row if
+ * it is missing (a new profile has none until its first login). Returns the
+ * guardians it copied (empty for an adult account), or null when the row has
+ * no account rows to follow.
+ */
+function alignSeparatedProfileRow(profileId) {
+  if (!db || !profileId) return null;
+  const eudiHash = findSeparatedProfileHash(profileId);
+  if (!eudiHash) return null;
+  const accountIds = getAccountGuardianRowIds(profileId).filter((id) => id !== profileId);
+  if (!accountIds.length) return null;
+  const { v1, v2, guardians } = getAccountGuardians(profileId);
+  const fsk = getAccountFskByEudiHash(eudiHash);
+  const ph = accountIds.map(() => '?').join(',');
+  const chosen = db.exec(
+    `SELECT MAX(fsk_self_chosen) FROM user_auth WHERE device_id IN (${ph}) AND fsk_stufe = ?`,
+    [...accountIds, fsk]
+  );
+  const fskSelfChosen = chosen.length && chosen[0].values.length && chosen[0].values[0][0] === 1 ? 1 : 0;
+  const exists = db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [profileId]);
+  if (!(exists.length && exists[0].values.length)) {
+    db.run(
+      `INSERT INTO user_auth (device_id, eudi_hash, fsk_stufe, letzter_heartbeat) VALUES (?, ?, 0, ?)`,
+      [profileId, eudiHash, new Date().toISOString()]
+    );
+  }
+  db.run(
+    `UPDATE user_auth SET guardian_1 = ?, guardian_2 = ?, fsk_stufe = ?, fsk_self_chosen = ? WHERE device_id = ?`,
+    [v1 ?? null, v2 ?? null, fsk, fskSelfChosen, profileId]
+  );
+  // The child switches: the strictest value over the account rows (the rule of
+  // evenAccountChildSwitches), written onto the profile row only.
+  const sw = db.exec(
+    `SELECT ${CHILD_SWITCH_COLUMNS.map((c) => `MIN(${c})`).join(', ')} FROM user_auth WHERE device_id IN (${ph})`,
+    accountIds
+  );
+  if (sw.length && sw[0].values.length) {
+    const cols = CHILD_SWITCH_COLUMNS.filter((_, i) => typeof sw[0].values[0][i] === 'number');
+    if (cols.length) {
+      db.run(
+        `UPDATE user_auth SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE device_id = ?`,
+        [...cols.map((c) => sw[0].values[0][CHILD_SWITCH_COLUMNS.indexOf(c)]), profileId]
+      );
+    }
+  }
+  return guardians;
 }
 
 /**
@@ -14930,7 +15056,8 @@ function filterGuardedDeviceIds(deviceIds) {
  */
 const ACCOUNT_GUARDIAN_EXTRA_COLUMNS = new Set(['fsk_stufe', 'nickname_self_edit']);
 function setAccountGuardians(deviceId, v1, v2, extra = null) {
-  const deviceIds = getAccountGuardianRowIds(deviceId);
+  // 3274: on every row of the person, the separated profiles included.
+  const deviceIds = getPersonRowIds(deviceId);
   if (!db || deviceIds.length === 0) return deviceIds;
   const extraCols = [];
   const extraVals = [];
@@ -14941,7 +15068,7 @@ function setAccountGuardians(deviceId, v1, v2, extra = null) {
   }
   const setClause = ['guardian_1 = ?', 'guardian_2 = ?', ...extraCols].join(', ');
   const setting = !!(v1 || v2);
-  const eudiHash = findEudiHashForDeviceId(deviceId);
+  const eudiHash = findEudiHashForDeviceId(deviceId) ?? findSeparatedProfileHash(deviceId);
   const now = new Date().toISOString();
   for (const id of deviceIds) {
     const exists = db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [id]);
@@ -15364,7 +15491,8 @@ const GUARDIAN_PAST_SELF_DETERMINATION = new Set(['rewards']);
 const GUARDIAN_REWARDS_PAYLOAD_MAX = 2048;
 
 function setAccountChildSwitches(childId, values) {
-  const deviceIds = getAccountGuardianRowIds(childId);
+  // 3274: the separated profiles of the child follow the account.
+  const deviceIds = getPersonRowIds(childId);
   if (!db || deviceIds.length === 0) return deviceIds;
   const cols = CHILD_SWITCH_COLUMNS.filter((c) => values[c] !== undefined);
   if (!cols.length) return deviceIds;
@@ -26088,7 +26216,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // stage live like at the self-set (`account_fsk_synced`); the child's
         // own device gets it with the delivery below. Guardian-set = not
         // self-chosen (fsk_self_chosen 0).
-        const childRows = getAccountGuardianRowIds(child_id);
+        // 3274: the child's separated profiles follow (getPersonRowIds).
+        const childRows = getPersonRowIds(child_id);
         const fskRowIds = childRows.length ? childRows : [String(child_id)];
         db.run(
           `UPDATE user_auth SET fsk_stufe = ?, fsk_self_chosen = 0 WHERE device_id IN (${fskRowIds.map(() => '?').join(',')})`,
@@ -29013,6 +29142,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
            WHERE eudi_hash = ? AND device_id = ?`,
           [now, normalized, target_device_id]
         );
+        // 3274 (D2): from now on the row follows its account — guardians, level
+        // and child switches come from the account rows, not from what the
+        // device carried before.
+        try { alignSeparatedProfileRow(target_device_id); } catch {}
         // 717: Keine Primär-Rolle mehr — nichts zu befördern.
         // Aufgabe 376a: Das eben abgespaltene Gerät trägt noch die (geteilte)
         // AL-ID des Hauptprofils — die muss weg, sonst wäre die Abspaltung nach
@@ -29107,6 +29240,19 @@ const server = createServer(guardHttpHandler(async (req, res) => {
            VALUES (?, ?, 1, ?, ?, ?, 1)`,
           [normalized, newId, name, now, now]
         );
+        // 3274 (D2): the new profile is the same person — it carries the
+        // account's guardians, level and child switches from its first second
+        // (before, it started at FSK 0 with no guardian, outside every child
+        // protection). Under 12 the guardians are told, with the notice a new
+        // device of the child sends (`child_linked`, /identity/link): their
+        // child list loads the profile. From 12 nothing goes out (3023); the
+        // list catches it up at their next login.
+        let profileGuardians = null;
+        try { profileGuardians = alignSeparatedProfileRow(newId); } catch {}
+        if (profileGuardians && profileGuardians.length && !isChildSelfDetermined(newId)) {
+          const notifyParent = JSON.stringify({ type: 'child_linked', child_id: newId, role: 'parent' });
+          for (const gId of profileGuardians) pushToGuardianDevices(gId, notifyParent);
+        }
       } else {
         res.writeHead(400); res.end(JSON.stringify({ error: 'invalid_action' })); return;
       }
@@ -29862,6 +30008,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // Signiert mit dem privaten Schlüssel der initiierenden Aregoland-ID.
   // Räumt alle Aregoland-IDs unter dem gemeinsamen EUDI-Hash; ohne EUDI nur die
   // initiierende ID. Identischer Code-Pfad wie Auto-Cleanup (1137c).
+  // 3274: aus einem abgespaltenen Profil nur dieses Profil (`scope: 'profile'`).
   if (req.method === 'POST' && req.url === '/account/delete') {
     try {
       const body = await readBody(req);
@@ -29897,9 +30044,19 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
         return;
       }
+      // 3274 (D1): from a separated profile only that profile goes. Before, the
+      // call collected every row under the eudi_hash — tapping „Konto löschen"
+      // inside a second profile erased the main account and all profiles. The
+      // whole account (all profiles with it) is deleted only from a main row.
+      if (isSeparatedProfileRow(device_id)) {
+        await purgeSingleDeviceId(device_id, { reason: 'manual' });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, deleted_count: 1, scope: 'profile' }));
+        return;
+      }
       const result = await deleteAccountForUser(device_id, { reason: 'manual' });
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, deleted_count: result.deleted_count }));
+      res.end(JSON.stringify({ ok: true, deleted_count: result.deleted_count, scope: 'account' }));
     } catch (err) {
       console.error('[Account-Delete] Fehler:', err.message);
       res.writeHead(500, { 'Content-Type': 'application/json' });
