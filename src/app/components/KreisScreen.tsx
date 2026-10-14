@@ -2752,8 +2752,10 @@ function PocketMoneySection({
               ))}
               {/* „Mehr zeigen" ist die leise Stufe (0.1.7): kein Akzent ohne
                    Fläche — auf dem Handy gibt es kein Überfahren, dort bliebe
-                   nackte blaue Schrift ohne erkennbaren Knopf. */}
-              <Button variant="ghost" size="sm" block onClick={onOpenLedger} className="justify-start">
+                   nackte blaue Schrift ohne erkennbaren Knopf. Die Zeile darf
+                   umbrechen: auf 390 px passt „(5 Buchungen)" schon im
+                   Deutschen nicht mehr, in sl/sk/el noch weniger (3272). */}
+              <Button variant="ghost" size="sm" block onClick={onOpenLedger} className="justify-start whitespace-normal text-left py-2">
                 {t("kreis.pocketLedgerAll", { count: rows.length })}
               </Button>
             </div>
