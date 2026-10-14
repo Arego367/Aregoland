@@ -1613,6 +1613,13 @@ async function initDb() {
   // founder — that a guardian consented is age information about a third party
   // (R4).
   try { db.run(`ALTER TABLE join_requests ADD COLUMN via_guardian INTEGER NOT NULL DEFAULT 0`); } catch {}
+  // 2952c: the requester's identity key and seal certificate, so the founder
+  // can seal the answer to a keystore/passkey device (which cannot open an
+  // envelope sealed to its identity key). Public, JSON text, checked for shape
+  // and size only (`joinKeyText`, `wellFormedSealCert`); the founder's app
+  // checks the key's fingerprint and the cert's signature. They go with the row.
+  try { db.run(`ALTER TABLE join_requests ADD COLUMN user_public_key_jwk TEXT DEFAULT NULL`); } catch {}
+  try { db.run(`ALTER TABLE join_requests ADD COLUMN user_seal_cert TEXT DEFAULT NULL`); } catch {}
   // 2952jl: the public people directory is gone (nobody should be findable by
   // strangers; contact sharing is the way in). Its table held real names, so it
   // is dropped on start — nothing below touches it any more.
@@ -3953,6 +3960,7 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
   // Eintrag entfällt). Der Tombstone verhindert Resurrection.
   try { onlineIdentityKeys.delete(deviceId); } catch {}
   try { lastProvenIdentityKeys.delete(deviceId); } catch {} // 2943 (B MED 12)
+  try { onlineSealCerts.delete(deviceId); forgetLastProvenSealCert(deviceId); } catch {} // 2952c
   try { db.run(`DELETE FROM push_tokens WHERE device_id = ?`, [deviceId]); } catch {}
   try { db.run(`DELETE FROM reminder_schedule WHERE device_id = ?`, [deviceId]); } catch {}
   try { db.run(`DELETE FROM reminder_sync_state WHERE device_id = ?`, [deviceId]); } catch {}
@@ -7990,6 +7998,7 @@ function genannteHaeuser(value, ids) {
 function presenceSnapshotFor(ids, askerId, raeume = null) {
   const statuses = {};
   const keys = {};
+  const sealCerts = {};
   const candidates = contactBanBlockerCandidates(askerId);
   const hatGrund = ids.length ? anwesenheitsGrundPruefer(askerId, ids, raeume) : () => false;
   for (const id of ids) {
@@ -8001,9 +8010,14 @@ function presenceSnapshotFor(ids, askerId, raeume = null) {
     if ((mayHaveBanned && isContactBanned(id, askerId)) || !hatGrund(id)) continue;
     if (online && !hiddenPresenceUsers.has(id)) statuses[id] = true;
     const k = getOnlineIdentityKey(id) || getLastProvenIdentityKey(id);
-    if (k) keys[id] = k;
+    if (k) {
+      keys[id] = k;
+      // 2952c: the seal cert only beside a key, from the same source as the key.
+      const c = getOnlineIdentityKey(id) ? onlineSealCerts.get(id) : lastProvenSealCerts.get(id)?.cert;
+      if (c) sealCerts[id] = c;
+    }
   }
-  return { statuses, keys };
+  return { statuses, keys, sealCerts };
 }
 
 // Authentifizierte Sessions — WebSocket-basiert, kein HTTP-Header nötig
@@ -8046,6 +8060,57 @@ function rememberProvenIdentityKey(deviceId, jwk) {
 }
 function getLastProvenIdentityKey(deviceId) {
   return lastProvenIdentityKeys.get(deviceId) || null;
+}
+
+// 2952c: the device's seal certificate (`device-seal-key.ts` in the app) — a
+// keystore/passkey device opens envelopes only with its software seal key,
+// and this cert is how a sender learns that key. It travels beside the
+// identity key: set ONLY on a proven login, dropped exactly where the key is
+// dropped, handed out only to askers that get the key (`presenceSnapshotFor`).
+// The server checks shape and size only and does NOT verify the signature —
+// receivers do (`verifySealCert`); a forged cert is ignored there and sealing
+// stays on the identity key. Public data, memory only.
+//
+// Size: an identity-form cert is ~300 bytes; the account form carries the
+// account key, a WebAuthn certificate and up to MAX_CARRIED_SUCCESSIONS (16)
+// succession records of ~500 bytes — about 11 KB honest worst case. 24 KB
+// leaves twice that and keeps a frame of 200 answered ids under 5 MB.
+const SEAL_CERT_MAX_BYTES = 24 * 1024;
+/** Shape check only; returns the cert (untouched) with its size, or null. */
+function wellFormedSealCert(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (Object.getPrototypeOf(raw) !== Object.prototype) return null;
+  if (!raw.jwk || typeof raw.jwk !== 'object' || Array.isArray(raw.jwk)) return null;
+  if (typeof raw.at !== 'number' || !Number.isFinite(raw.at)) return null;
+  if (typeof raw.sig !== 'string' || !raw.sig) return null;
+  let bytes;
+  try { bytes = Buffer.byteLength(JSON.stringify(raw), 'utf8'); } catch { return null; }
+  if (!(bytes <= SEAL_CERT_MAX_BYTES)) return null;
+  return { cert: raw, bytes };
+}
+const onlineSealCerts = new Map(); // deviceId → cert, falls with the last socket
+// Same pattern as `lastProvenIdentityKeys`, but also bounded by bytes: 100 000
+// certs of up to 24 KB would be 2.4 GB. Oldest out when either bound is hit.
+const LAST_PROVEN_SEAL_CERTS_MAX = 100_000;
+const LAST_PROVEN_SEAL_CERTS_MAX_BYTES = 64 * 1024 * 1024;
+const lastProvenSealCerts = new Map(); // deviceId → { cert, bytes }
+let lastProvenSealCertBytes = 0;
+function forgetLastProvenSealCert(deviceId) {
+  const prev = lastProvenSealCerts.get(deviceId);
+  if (!prev) return;
+  lastProvenSealCerts.delete(deviceId);
+  lastProvenSealCertBytes -= prev.bytes;
+}
+function rememberProvenSealCert(deviceId, checked) {
+  if (!deviceId || !checked) return;
+  onlineSealCerts.set(deviceId, checked.cert);
+  forgetLastProvenSealCert(deviceId);
+  while (lastProvenSealCerts.size && (lastProvenSealCerts.size >= LAST_PROVEN_SEAL_CERTS_MAX
+    || lastProvenSealCertBytes + checked.bytes > LAST_PROVEN_SEAL_CERTS_MAX_BYTES)) {
+    forgetLastProvenSealCert(lastProvenSealCerts.keys().next().value);
+  }
+  lastProvenSealCerts.set(deviceId, checked);
+  lastProvenSealCertBytes += checked.bytes;
 }
 
 // ── Session-Token (Aufgabe 240e, Audit 6.65 Befund B4) ───────────────────────
@@ -9241,6 +9306,7 @@ function releaseConnectionIdentity(ws, deviceId) {
       // 374: the live identity key hangs on the open connection — it falls with
       // the last socket of the device (no store).
       onlineIdentityKeys.delete(session.device_id);
+      onlineSealCerts.delete(session.device_id); // 2952c: falls with the key
     }
     wsSessions.delete(ws);
   }
@@ -11767,7 +11833,8 @@ const SITE_BLOCKS = new Map([
  * liegt darum so, dass alles zusammen hineinpasst; was ZU GROSS ist, faellt
  * einzeln weg (`joinBundleText`), und der Beitritt geht durch.
  */
-const JOIN_MAX_BODY_BYTES = 16_384;
+// 2952c: plus room for the requester's seal certificate (`SEAL_CERT_MAX_BYTES`).
+const JOIN_MAX_BODY_BYTES = 16_384 + SEAL_CERT_MAX_BYTES;
 const SITE_BLOCK_MAX_BODY_BYTES = 262_144;
 
 /**
@@ -14071,8 +14138,24 @@ function joinBundleValue(text) {
   if (typeof text !== 'string' || !text) return null;
   try { return JSON.parse(text); } catch { return null; }
 }
+/**
+ * 2952c: the requester's identity key as stored text — only a key whose
+ * fingerprint IS `userId` (self-certifying), so the row never names a foreign
+ * key. A public P-256 JWK is ~150 bytes; 1 KB is against junk only.
+ */
+const JOIN_KEY_MAX_BYTES = 1024;
+async function joinKeyText(userId, jwk) {
+  if (!jwk || typeof jwk !== 'object' || Array.isArray(jwk)) return null;
+  let text;
+  try { text = JSON.stringify(jwk); } catch { return null; }
+  if (!text || text.length > JOIN_KEY_MAX_BYTES) return null;
+  try {
+    if (!deviceIdSelfCertifies(await deriveDeviceIdFromJwk(jwk), userId)) return null;
+  } catch { return null; }
+  return text;
+}
 
-function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle, viaGuardian = false }) {
+function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle, userKey = null, userSealCert = null, viaGuardian = false }) {
   const now = new Date().toISOString();
   // 1220: Seit die Antwort liegen bleibt, kann hier eine BEANTWORTETE Zeile im
   // Weg stehen — und `UNIQUE(user_id, space_id)` + `INSERT OR IGNORE` hätten
@@ -14120,6 +14203,16 @@ function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle, vi
     INSERT OR IGNORE INTO join_requests (user_id, user_name, space_id, gruender_id, status, erstellt_am, sealed, user_bundle, via_guardian)
     VALUES (?, '', ?, ?, 'pending', ?, ?, ?, ?)
   `, [userId, spaceId, gruenderId, now, sealed ?? null, userBundle ?? null, via]);
+  // 2952c: key and seal cert on the pending row, also on a second knock to the
+  // same addressee (wakes nobody; a newer cert replaces an older one). The
+  // guardian path brings neither and leaves what lies there.
+  if (userKey) {
+    db.run(
+      `UPDATE join_requests SET user_public_key_jwk = ?, user_seal_cert = COALESCE(?, user_seal_cert)
+        WHERE user_id = ? AND space_id = ? AND status = 'pending'`,
+      [userKey, userSealCert ?? null, userId, spaceId],
+    );
+  }
 
   // Wenn Gründer online → sofort per WebSocket benachrichtigen
   const founderSockets = onlineUsers.get(gruenderId);
@@ -18647,7 +18740,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   if (req.method === 'POST' && req.url === '/join-request') {
     try {
       const body = await readBody(req, JOIN_MAX_BODY_BYTES);
-      const { user_id, space_id, gruender_id, sealed, signature, timestamp, user_public_key_jwk, user_bundle, invite_code } = JSON.parse(body);
+      const { user_id, space_id, gruender_id, sealed, signature, timestamp, user_public_key_jwk, user_seal_cert, user_bundle, invite_code } = JSON.parse(body);
       // 1291: das Pre-Key-Bündel des Anfragenden — opak, gedeckelt, ungeprüft.
       const joinBundle = joinBundleText(user_bundle);
       // 366u: optionaler verschlüsselter Namens-Blob (`enc:pw1:`) — der Server
@@ -18770,7 +18863,18 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'rate_limit' }));
         return;
       }
-      recordJoinRequest({ userId: user_id, spaceId: space_id, gruenderId: gruender_id, sealed: joinSealed, userBundle: joinBundle });
+      // 2952c: past the ownership check. The key is stored only if it is
+      // self-certifying for `user_id`, the cert only beside such a key and
+      // only if well-formed — the server does not verify its signature, the
+      // founder's app does (`learnSealCert`). Either one failing drops only
+      // that field; the request goes through as before.
+      const joinKey = await joinKeyText(String(user_id), user_public_key_jwk);
+      const joinSealCertChecked = joinKey ? wellFormedSealCert(user_seal_cert) : null;
+      const joinSealCert = joinSealCertChecked ? JSON.stringify(joinSealCertChecked.cert) : null;
+      recordJoinRequest({
+        userId: user_id, spaceId: space_id, gruenderId: gruender_id, sealed: joinSealed, userBundle: joinBundle,
+        userKey: joinKey, userSealCert: joinSealCert,
+      });
       // 2945: a single-use invite is used up by the request it opened, not by
       // the read (`GET /invite/:code` no longer deletes it). Only a code for
       // exactly this house and this addressee counts; an unknown or already
@@ -19012,6 +19116,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         if ('user_bundle' in r) {
           const parsed = joinBundleValue(r.user_bundle);
           if (parsed) r.user_bundle = parsed; else delete r.user_bundle;
+        }
+        // 2952c: same for the requester's key and seal cert — objects or absent.
+        for (const col of ['user_public_key_jwk', 'user_seal_cert']) {
+          if (!(col in r)) continue;
+          const parsed = joinBundleValue(r[col]);
+          if (parsed) r[col] = parsed; else delete r[col];
         }
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -33354,6 +33464,9 @@ wss.on('connection', (ws, req) => {
       if (authOwner && msg.publicKeyJwk) {
         setOnlineIdentityKey(deviceId, msg.publicKeyJwk);
         rememberProvenIdentityKey(deviceId, msg.publicKeyJwk); // 2943 (B MED 12)
+        // 2952c: shape and size only — receivers verify the signature.
+        const sealCert = wellFormedSealCert(msg.sealCert);
+        if (sealCert) rememberProvenSealCert(deviceId, sealCert);
         // Aufgabe 412 / 2952jl: The login writes no name anywhere — the server
         // holds no names (the public directory is gone). setOnlineIdentityKey
         // above stays: the live-proven key hangs only in memory on the open
@@ -33630,6 +33743,9 @@ wss.on('connection', (ws, req) => {
         // 374: Identitäts-Schlüssel der online beobachteten Ziele (live,
         // selbst-zertifizierend) — nur senden, wenn welche vorliegen.
         ...(presenceSnapshot && Object.keys(presenceSnapshot.keys).length ? { keys: presenceSnapshot.keys } : {}),
+        // 2952c: seal certs of exactly those ids, as a separate field — `keys`
+        // keeps its shape, so older apps read it unchanged.
+        ...(presenceSnapshot && Object.keys(presenceSnapshot.sealCerts).length ? { sealCerts: presenceSnapshot.sealCerts } : {}),
         // 240e: Session-Token an den Client — er schickt ihn als
         // `x-session-token` bei HTTP-Aufrufen mit, die seine Identität
         // unfälschbar brauchen (z.B. /space-sync für Soft-Block-/Bann-Durchsetzung).
@@ -33960,6 +34076,7 @@ wss.on('connection', (ws, req) => {
               type: 'presence_update',
               statuses: snap.statuses,
               ...(Object.keys(snap.keys).length ? { keys: snap.keys } : {}),
+              ...(Object.keys(snap.sealCerts).length ? { sealCerts: snap.sealCerts } : {}),
             }));
           });
         }
@@ -33984,6 +34101,7 @@ wss.on('connection', (ws, req) => {
             type: 'presence_update',
             statuses: snap.statuses,
             ...(Object.keys(snap.keys).length ? { keys: snap.keys } : {}),
+            ...(Object.keys(snap.sealCerts).length ? { sealCerts: snap.sealCerts } : {}),
           }));
         });
       }

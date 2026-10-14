@@ -13,7 +13,8 @@ import { getSessionToken } from '@/app/auth/session-token';
 import { loadAlId, loadIdentity } from '@/app/auth/identity';
 import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
 import { encryptStringForRecipient, decryptStringFromSender } from '@/app/lib/cross-owner-crypto';
-import { getLearnedIdentityKey, learnIdentityKeyFromPresence } from '@/app/lib/learned-identity-keys';
+import { getLearnedIdentityKey, learnIdentityKeyFromPresence, learnSealCert } from '@/app/lib/learned-identity-keys';
+import { getOwnSealCert } from '@/app/lib/device-seal-key';
 import { logDiag } from '@/app/lib/diagnostics';
 // 1097: Der Toten-Merker. Nur der Merker — der Transport der Todesnachricht liegt
 // in `space-death-sync.ts` und importiert seinerseits dieses Modul; `space-death.ts`
@@ -555,6 +556,11 @@ export interface JoinRequest {
   // weitergereicht hat. UNGEPRÜFT — geprüft wird es gegen `user_id` DIESER Zeile
   // (`learnPeerBundleOffer`), erst dann darf es etwas bewirken (**S17**).
   user_bundle?: unknown;
+  // 2952c: the requester's identity key and seal certificate as the server
+  // passed them on — UNCHECKED; `fetchJoinRequests` learns them only through
+  // the fingerprint check and `verifySealCert` against `user_id`.
+  user_public_key_jwk?: unknown;
+  user_seal_cert?: unknown;
   // 1101a: Öffentliche AL-ID des Anfragenden — die einzige Kennung, die der
   // Gründer zu sehen bekommt (die Geräte-ID steht nirgends mehr in der
   // Oberfläche). Sie steckt im verschlüsselten `sealed`-Blob, NICHT im
@@ -727,9 +733,13 @@ export async function sendJoinRequest(data: {
       { deviceId: data.user_id, publicKeyJwk: auth.publicKeyJwk },
       loadLocalSignalBundle(),
     );
+    // 2952c: on a keystore/passkey device the seal certificate goes along, so
+    // the founder seals the answer to the key this device can open.
+    const ownSealCert = getOwnSealCert();
     const body = JSON.stringify({
       ...stripJoinMeta(data), user_name: '', ...(sealed ? { sealed } : {}),
       signature, timestamp, user_public_key_jwk: auth.publicKeyJwk,
+      ...(ownSealCert ? { user_seal_cert: ownSealCert } : {}),
       ...(ownBundle ? { user_bundle: ownBundle } : {}),
       ...(data.inviteCode ? { invite_code: data.inviteCode } : {}),
     });
@@ -793,6 +803,15 @@ export async function fetchJoinRequests(
     if (!res.ok) return null;
     const data = await res.json();
     const requests: JoinRequest[] = data.requests ?? [];
+    // 2952c: learn the requester's key (fingerprint must be `user_id`) and then
+    // its seal certificate (signature checked inside) — before the answer is
+    // sealed (`respondJoinRequest` → `encryptStringForRecipient`).
+    for (const r of requests) {
+      const jwk = r.user_public_key_jwk;
+      if (!r.user_id || !jwk || typeof jwk !== 'object') continue;
+      if (!(await learnIdentityKeyFromPresence(r.user_id, jwk as JsonWebKey))) continue;
+      if (r.user_seal_cert) await learnSealCert(r.user_id, jwk as JsonWebKey, r.user_seal_cert);
+    }
     // 366u/374: verschlüsselte Namen entsiegeln — der Gründer ist der Empfänger.
     // Alt-Anfragen ohne `sealed` tragen den Namen weiter im `user_name`-Klartext.
     if (privateKeyJwk) {

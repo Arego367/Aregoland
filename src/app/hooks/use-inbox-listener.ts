@@ -151,7 +151,8 @@ import { onContactTargetOnline, flushContactOutbox, startContactRequestResends, 
 import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED, CONTACT_OUTBOX_EXPIRED, CONTACT_OUTBOX_DROPPED, type ContactOutboxItem } from "@/app/lib/contact-outbox";
 import { presenceWatchList } from "@/app/lib/presence-watch-list";
 import { HOUSE_MEMBER_WATCH_CHANGED } from "@/app/lib/house-member-watch";
-import { learnIdentityKeyFromPresence, getLearnedIdentityKey, isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
+import { learnIdentityKeyFromPresence, getLearnedIdentityKey, isKeySelfCertifying, learnPresenceKeyAndSealCert } from "@/app/lib/learned-identity-keys";
+import { getOwnSealCert } from "@/app/lib/device-seal-key";
 import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { provenAccountAnchor, carriedAccountAnchor } from "@/app/lib/account-key-cert";
 import { signalingWsUrl } from "@/app/lib/server-base";
@@ -398,6 +399,10 @@ export function useInboxListener(args: InboxListenerArgs) {
       const authProof = await getLineProof(ws, identity, 'auth', frameKeys.get(ws)?.hex ?? '');
       if (ws.readyState !== ws.OPEN) return;
       if (authProof) authSentProof.add(ws);
+      // 2952c: this device's seal certificate (keystore/passkey devices only),
+      // handed by the server to askers that get our key (`sealCerts`). Not
+      // covered by the line proof — receivers verify it on its own.
+      const ownSealCert = getOwnSealCert();
 
       ws.send(JSON.stringify({
         type: 'auth',
@@ -424,6 +429,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         ...presenceWatchList(),
         hideOnlineStatus: hideOnline,
         ...(authProof ?? {}),
+        ...(ownSealCert ? { sealCert: ownSealCert } : {}),
         // 1859: this connection's key for server-attested frames. Only in the
         // signed `auth`, over TLS, to the server — nobody else ever sees it.
         ...(frameKeys.get(ws) ? { frame_key: frameKeys.get(ws)!.hex } : {}),
@@ -1304,11 +1310,14 @@ export function useInboxListener(args: InboxListenerArgs) {
           if (identity) {
             const presenceKeys = (msg.keys && typeof msg.keys === 'object')
               ? (msg.keys as Record<string, JsonWebKey>) : {};
+            // 2952c: seal certificates beside the keys (same ids), checked on learning.
+            const presenceSealCerts = (msg.sealCerts && typeof msg.sealCerts === 'object')
+              ? (msg.sealCerts as Record<string, unknown>) : null;
             const hasPresenceKeys = Object.keys(presenceKeys).length > 0;
             const onlineStatuses = msg.statuses ?? {};
             void (async () => {
               for (const [id, jwk] of Object.entries(presenceKeys)) {
-                await learnIdentityKeyFromPresence(id, jwk);
+                await learnPresenceKeyAndSealCert(id, jwk, presenceSealCerts);
               }
               const outboxTargets = new Set(contactOutboxTargets());
               // 467b: Unter 469 ist der sichtbare Status IMMER null (alle versteckt).
@@ -1693,6 +1702,9 @@ export function useInboxListener(args: InboxListenerArgs) {
           const outboxTargets = new Set(contactOutboxTargets());
           const presenceKeys = (msg.keys && typeof msg.keys === 'object')
             ? (msg.keys as Record<string, JsonWebKey>) : null;
+          // 2952c: seal certificates beside the keys (same ids), checked on learning.
+          const presenceSealCerts = (msg.sealCerts && typeof msg.sealCerts === 'object')
+            ? (msg.sealCerts as Record<string, unknown>) : null;
           // 1377f: auch ohne Schlüssel und ohne Outbox — der Stand an die
           // Bridge-Warteschlange ist sonst veraltet (siehe auth_ok). Seit 1377f
           // ist jede `presence_update` die Antwort auf ein eigenes
@@ -1702,7 +1714,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             void (async () => {
               if (presenceKeys) {
                 for (const [id, jwk] of Object.entries(presenceKeys)) {
-                  await learnIdentityKeyFromPresence(id, jwk);
+                  await learnPresenceKeyAndSealCert(id, jwk, presenceSealCerts);
                 }
               }
               // 548l: Ein Haus-Mitglied geht online → offene Cross-Owner-Sendungen

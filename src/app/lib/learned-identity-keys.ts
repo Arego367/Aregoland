@@ -219,3 +219,23 @@ export async function learnIdentityKeyFromPresence(
   storeLearnedIdentityKey(deviceId, jwk, name);
   return true;
 }
+
+/**
+ * 2952c: a key from a presence answer (`keys`) together with the seal
+ * certificate the server sent beside it (`sealCerts`, same ids). The cert is
+ * read only as an own entry for exactly `deviceId`, and only after the key
+ * passed the fingerprint check; `learnSealCert` verifies its signature, so a
+ * cert for another id or a forged one changes nothing. Returns whether the
+ * key was learned.
+ */
+export async function learnPresenceKeyAndSealCert(
+  deviceId: string,
+  jwk: JsonWebKey,
+  sealCerts: Record<string, unknown> | null | undefined,
+): Promise<boolean> {
+  if (!(await learnIdentityKeyFromPresence(deviceId, jwk))) return false;
+  if (sealCerts && typeof sealCerts === 'object' && Object.hasOwn(sealCerts, deviceId)) {
+    await learnSealCert(deviceId, jwk, sealCerts[deviceId]);
+  }
+  return true;
+}

@@ -591,8 +591,12 @@ export const EXPORT_TABELLEN = {
     // `response_bundle` ist das des Gründers und fällt nach Maßstab 2 weg.
     // 2945ak: `via_guardian` — ob deine Anfrage über deinen Verwalter kam. Das
     // ist ein Merkmal DEINER Anfrage (der Gründer sieht es nie), also drin.
+    // 2952c: `user_public_key_jwk` and `user_seal_cert` are your own device's
+    // public key and seal certificate, sent with your request — like
+    // `user_bundle`, so in.
     spalten: ['id', 'user_id', 'user_name', 'space_id', 'status', 'erstellt_am',
-      'response_action', 'beantwortet_am', 'user_bundle', 'via_guardian'],
+      'response_action', 'beantwortet_am', 'user_bundle', 'via_guardian',
+      'user_public_key_jwk', 'user_seal_cert'],
     weggelassen: {
       gruender_id: 'Kennung eines anderen Menschen (der Gründer des Hauses). Welches Haus du angefragt hast, steht dabei.',
       sealed: 'Verschlüsselte Hülle — der Server kann sie nicht lesen.',

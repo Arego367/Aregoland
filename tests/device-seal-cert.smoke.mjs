@@ -24,6 +24,10 @@
 //      cert, swapped seal key, foreign account key, identity-domain payload →
 //      rejected); a rotated account key makes the own cert count as missing;
 //      without an account-key certificate nothing is issued.
+//   7. Presence answer (2952c): a `keys`/`sealCerts` pair learned through
+//      `learnPresenceKeyAndSealCert` makes `getSealingKey` return the seal key;
+//      a cert filed under the id but issued for another id, a cert only under
+//      another id, or a key that is not the id's own → nothing changes.
 //
 // Gegenproben (2952b, gemessen 05.10.2026), je danach zurück:
 //   `verifyAnyIdentitySignature`-Prüfung in `verifySealCert` raus → rot an
@@ -37,7 +41,7 @@ import { webcrypto } from "node:crypto";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
-const stores = { sender: new Map(), keystore: new Map(), passkey: new Map(), receiver: new Map() };
+const stores = { sender: new Map(), keystore: new Map(), passkey: new Map(), receiver: new Map(), presence: new Map() };
 let active = stores.sender;
 function useDevice(name) { active = stores[name]; }
 globalThis.localStorage = {
@@ -66,7 +70,7 @@ Object.defineProperty(globalThis, "navigator", {
 
 const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceId, signData } = await import("../src/app/auth/crypto.ts");
 const { ensureDeviceSealKey, ensureSealCert, getOpeningKey, canonicalSealJwk, verifySealCert, getOwnSealCert } = await import("../src/app/lib/device-seal-key.ts");
-const { learnSealCert, getSealingKey, storeLearnedIdentityKey } = await import("../src/app/lib/learned-identity-keys.ts");
+const { learnSealCert, getSealingKey, storeLearnedIdentityKey, learnPresenceKeyAndSealCert } = await import("../src/app/lib/learned-identity-keys.ts");
 const { encryptForRecipient, decryptFromSender } = await import("../src/app/lib/cross-owner-crypto.ts");
 
 let failed = 0;
@@ -235,6 +239,30 @@ const rotate = await createAccountKeySuccession("rotate", acct2, winner);
 ok(!(await verifySealCert(pk.deviceId, pk.publicKeyJwk, { ...pkCert3, lineage: [rotate] })), "a rotate (device removal) instead of a merge → rejected");
 const strangerMerge = await createAccountKeySuccession("merge", evilAcct, winner);
 ok(!(await verifySealCert(pk.deviceId, pk.publicKeyJwk, { ...pkCert3, lineage: [strangerMerge] })), "a merge from a key the device never certified → rejected");
+
+// 7. Presence answer: key + seal cert from the maps the server sends (2952c).
+{
+  const hw7 = await makeIdentity();
+  const seal7 = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const seal7Pub = await crypto.subtle.exportKey("jwk", seal7.publicKey);
+  const seal7Priv = await crypto.subtle.exportKey("jwk", seal7.privateKey);
+  const cert7 = await signCert(hw7.privateKeyJwk, hw7.deviceId, seal7Pub, t0);
+  const otherSeal = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const otherCert = await signCert(other.privateKeyJwk, other.deviceId, await crypto.subtle.exportKey("jwk", otherSeal.publicKey), t0);
+  useDevice("presence");
+  ok(!(await learnPresenceKeyAndSealCert(hw7.deviceId, other.publicKeyJwk, { [hw7.deviceId]: cert7 })), "presence: a key that is not the id's own → nothing learned");
+  ok(await learnPresenceKeyAndSealCert(hw7.deviceId, hw7.publicKeyJwk, { [other.deviceId]: otherCert }), "presence: key learned beside a cert for another id");
+  ok(getSealingKey(hw7.deviceId, hw7.publicKeyJwk) === hw7.publicKeyJwk, "presence: a cert for another id is ignored");
+  ok(await learnPresenceKeyAndSealCert(hw7.deviceId, hw7.publicKeyJwk, { [hw7.deviceId]: otherCert }), "presence: key learned beside a cert filed under it but issued for another id");
+  ok(getSealingKey(hw7.deviceId, hw7.publicKeyJwk) === hw7.publicKeyJwk, "presence: a cert issued for another id is ignored even under this id");
+  ok(await learnPresenceKeyAndSealCert(hw7.deviceId, hw7.publicKeyJwk, { [hw7.deviceId]: cert7, [other.deviceId]: otherCert }), "presence: key + own cert learned");
+  ok(canonicalSealJwk(getSealingKey(hw7.deviceId, hw7.publicKeyJwk)) === canonicalSealJwk(seal7Pub), "presence: sealing key = seal key");
+  ok(getSealingKey(other.deviceId, other.publicKeyJwk) === other.publicKeyJwk, "presence: the other id's cert was not learned on the way");
+  const env7 = await encryptForRecipient(hw7.deviceId, hw7.publicKeyJwk, new TextEncoder().encode("hallo").buffer);
+  let open7 = "";
+  try { open7 = new TextDecoder().decode(await decryptFromSender(seal7Priv, hw7.deviceId, env7)); } catch { /* stays empty */ }
+  ok(open7 === "hallo", "presence: the keystore device opens with its seal key");
+}
 
 if (failed) { console.error(`${failed} FAIL`); process.exit(1); }
 console.log("device-seal-cert: alles grün");
