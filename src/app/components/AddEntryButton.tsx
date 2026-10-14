@@ -128,8 +128,8 @@ const AddEntryButton = forwardRef<HTMLButtonElement, AddEntryButtonProps>(
             <Icon size={CARD_ICON} />
           </span>
           <span className="flex-1 min-w-0">
-            <span className="block text-[15px] font-semibold text-accent truncate">{label}</span>
-            {hint && <span id={hintId} className="block text-xs text-fg-muted truncate">{hint}</span>}
+            <span className="block font-medium text-accent truncate">{label}</span>
+            {hint && <span id={hintId} className="block text-xs text-fg-muted">{hint}</span>}
           </span>
         </button>
       );
