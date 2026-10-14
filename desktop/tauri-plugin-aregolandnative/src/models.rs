@@ -49,6 +49,13 @@ pub struct HardwareKeyResult {
     pub unlocked_device_required: Option<bool>,
 }
 
+/// 2949be: one blob of `mirror_seal` / `mirror_open`, standard Base64.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MirrorBlob {
+    pub data_b64: String,
+}
+
 /// Ergebnis von `sign_with_hardware_key` (Aufgabe 497o): raw IEEE-P1363-Signatur
 /// (64 B r||s) als Standard-Base64 — drop-in zum bestehenden Software-Pfad.
 #[derive(Debug, Clone, Serialize, Deserialize)]

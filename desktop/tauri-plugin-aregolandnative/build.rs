@@ -50,6 +50,9 @@ const COMMANDS: &[&str] = &[
     "register_listener",
     "remove_listener",
     "set_call_audio_mode",
+    // 2949be: the native IndexedDB mirror, sealed with an AndroidKeyStore key.
+    "mirror_seal",
+    "mirror_open",
 ];
 
 fn main() {

@@ -1,0 +1,110 @@
+// Smoke: the native IndexedDB mirror is sealed (2949be, CEO 2949bf option A).
+//
+// `mirrorFileBody` (src/app/lib/native/idb-mirror.ts) — what the dump writes —
+// and `openMirrorFile` (storage-mirror-boot.ts) — what the start opens — against
+// a stand-in shell that answers `plugin:aregolandnative|mirror_seal/open` like
+// MirrorSealKey.kt (a key per „device"; a reset key store = a new key).
+//
+//   1. With a key store the file is `{v:2, db, sealed}` and carries none of the
+//      plaintext (no session record, no key bytes readable).
+//   2. The start opens it to the same dump.
+//   3. A shell without a key store (desktop, an older Android shell) keeps the
+//      plaintext `v:1` file as before; the start reads such a file unchanged.
+//   4. A key store that refuses for another reason: nothing is written (null),
+//      never the plaintext.
+//   5. Key store reset (`mirror_key_gone`): the file is deleted, the start gets
+//      `null` (no restore, no plaintext fallback, no crash).
+//   6. Any other refusal at the start throws — the restore counts as failed and
+//      the file stays.
+//
+// Mutant (tests/mutants/tests/idb-mirror-sealed.smoke.mjs.patch): a refusing key
+// store falls back to the plaintext — 4 goes red.
+//
+// Runs as:  npx tsx tests/idb-mirror-sealed.smoke.mjs
+
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: 'https:', host: 'localhost', hostname: 'localhost', href: 'https://localhost/', origin: 'https://localhost' };
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+
+// The stand-in shell: AES-GCM under a per-„device" key, like MirrorSealKey.kt.
+let deviceKey = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+let mode = 'keystore'; // 'keystore' | 'none' | 'refuse'
+const deleted = [];
+const b64 = (u8) => Buffer.from(u8).toString('base64');
+const unb64 = (s) => new Uint8Array(Buffer.from(s, 'base64'));
+async function shell(cmd, args) {
+  if (cmd === 'app_storage_delete') { deleted.push(args.storageKey); return null; }
+  if (mode === 'none') throw 'mirror_seal_unavailable';
+  if (mode === 'refuse') throw 'KeyStoreException: keystore busy';
+  if (cmd === 'plugin:aregolandnative|mirror_seal') {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, deviceKey, unb64(args.dataB64)));
+    const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
+    return { dataB64: b64(out) };
+  }
+  if (cmd === 'plugin:aregolandnative|mirror_open') {
+    const blob = unb64(args.dataB64);
+    try {
+      const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: blob.subarray(0, 12) }, deviceKey, blob.subarray(12));
+      return { dataB64: b64(new Uint8Array(pt)) };
+    } catch {
+      throw 'java.lang.IllegalStateException: mirror_key_gone';
+    }
+  }
+  throw `command ${cmd} not found`;
+}
+globalThis.__TAURI_INTERNALS__ = { invoke: (cmd, args) => shell(cmd, args), transformCallback: () => 0 };
+
+const { mirrorFileBody } = await import('../src/app/lib/native/idb-mirror.ts');
+const { openMirrorFile } = await import('../src/app/lib/native/storage-mirror-boot.ts');
+const invoke = (cmd, args) => shell(cmd, args);
+
+let failed = false;
+const ok = (label, cond) => { console.log(`${cond ? '✓' : '✗'} ${label}`); if (!cond) failed = true; };
+
+const DB = 'aregoland-signal';
+const dump = { v: 1, db: DB, stores: { sessions: [{ k: 'peer-1', v: { record: 'SESSION-SECRET-BYTES' } }] } };
+const payload = JSON.stringify(dump);
+
+mode = 'keystore';
+const sealedBody = await mirrorFileBody(DB, payload);
+const sealedFile = JSON.parse(sealedBody ?? '{}');
+ok('1 with a key store the file is v:2 and sealed', sealedFile.v === 2 && sealedFile.db === DB && typeof sealedFile.sealed === 'string');
+ok('1 … and carries none of the plaintext', !sealedBody.includes('SESSION-SECRET') && !Buffer.from(sealedFile.sealed, 'base64').toString('latin1').includes('SESSION-SECRET'));
+
+const opened = await openMirrorFile(invoke, DB, sealedBody);
+ok('2 the start opens it to the same dump', JSON.stringify(opened) === payload);
+
+mode = 'none';
+const plainBody = await mirrorFileBody(DB, payload);
+ok('3 without a key store the file stays the v:1 plaintext', plainBody === payload);
+ok('3 … and the start reads such a file unchanged', JSON.stringify(await openMirrorFile(invoke, DB, plainBody)) === payload);
+
+mode = 'refuse';
+ok('4 a refusing key store writes nothing — never the plaintext', (await mirrorFileBody(DB, payload)) === null);
+
+mode = 'keystore';
+deviceKey = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); // key store reset
+deleted.length = 0;
+const afterReset = await openMirrorFile(invoke, DB, sealedBody);
+ok('5 key store reset: no restore', afterReset === null);
+ok('5 … and the file is dropped', deleted.includes(`idb/${DB}.json`));
+
+mode = 'refuse';
+let threw = false;
+try { await openMirrorFile(invoke, DB, sealedBody); } catch { threw = true; }
+ok('6 any other refusal at the start throws (the file stays)', threw);
+
+console.log(failed ? '\nES GIBT ROTE PRUEFUNGEN' : '\nidb-mirror-sealed: all green');
+process.exit(failed ? 1 : 0);

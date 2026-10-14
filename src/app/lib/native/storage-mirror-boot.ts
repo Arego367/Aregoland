@@ -212,6 +212,8 @@ export async function restoreLocalStorageIfWiped(): Promise<void> {
 
 import {
   IDB_MIRROR_DBS,
+  MIRROR_PLUGIN,
+  MIRROR_SEALED_VERSION,
   decodeIdbValue,
   idbMirrorFile,
   openExistingDb,
@@ -283,6 +285,41 @@ async function writeDbFromDump(
   }
 }
 
+type MirrorDump = {
+  v?: number;
+  db?: string;
+  stores?: Record<string, Array<{ k?: unknown; v: unknown }>>;
+  sealed?: string;
+};
+
+/**
+ * 2949be: a mirror file as written — `v:1` plaintext (before 2949be, or a
+ * shell without a key store) or `v:2` sealed with the key store
+ * (`MirrorSealKey.kt`). Sealed: opened here, BEFORE anything is restored.
+ * `mirror_key_gone` (the key store was reset, or another key sealed it) drops
+ * the file and returns `null` — the device starts as it did before there was
+ * a mirror, never on a plaintext fallback. Any other refusal throws: the
+ * restore counts as failed and the file stays for the next start.
+ */
+export async function openMirrorFile(invoke: InvokeFn, db: string, text: string): Promise<MirrorDump | null> {
+  const parsed = JSON.parse(text) as MirrorDump;
+  if (parsed?.v !== MIRROR_SEALED_VERSION) return parsed;
+  if (typeof parsed.sealed !== "string") return null;
+  let opened: { dataB64?: string } | null;
+  try {
+    opened = await invoke<{ dataB64?: string }>(`plugin:${MIRROR_PLUGIN}|mirror_open`, { dataB64: parsed.sealed });
+  } catch (err) {
+    const msg = typeof err === "string" ? err : err instanceof Error ? err.message : String(err ?? "");
+    if (/mirror_key_gone/.test(msg)) {
+      try { await invoke("app_storage_delete", { storageKey: idbMirrorFile(db) }); } catch { /* the next start drops it */ }
+      return null;
+    }
+    throw err;
+  }
+  if (typeof opened?.dataB64 !== "string") throw new Error("mirror_open_empty");
+  return JSON.parse(new TextDecoder().decode(base64ToBytes(opened.dataB64))) as MirrorDump;
+}
+
 export async function restoreIdbIfWiped(): Promise<void> {
   if (typeof window === "undefined" || typeof indexedDB === "undefined") return;
   const w = window as unknown as Record<string, unknown>;
@@ -293,11 +330,8 @@ export async function restoreIdbIfWiped(): Promise<void> {
       if (!(await dbNeedsRestore(spec))) continue;
       const bytes = await readStoreFile(invoke, idbMirrorFile(spec.db));
       if (bytes === null) continue; // kein Spiegel (Erstlauf oder bewusst geräumt)
-      const dump = JSON.parse(new TextDecoder().decode(bytes)) as {
-        v?: number;
-        db?: string;
-        stores?: Record<string, Array<{ k?: unknown; v: unknown }>>;
-      };
+      const dump = await openMirrorFile(invoke, spec.db, new TextDecoder().decode(bytes));
+      if (!dump) continue; // fallen gelassen: Schlüssel weg (siehe openMirrorFile)
       if (dump?.db !== spec.db || !dump.stores) continue; // fremde/kaputte Datei
       await writeDbFromDump(spec, dump.stores);
     }

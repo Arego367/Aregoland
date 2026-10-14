@@ -49,4 +49,6 @@ permissions = [
     "allow-register-listener",
     "allow-remove-listener",
     "allow-set-call-audio-mode",
+    "allow-mirror-seal",
+    "allow-mirror-open",
 ]

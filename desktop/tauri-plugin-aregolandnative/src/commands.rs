@@ -7,8 +7,8 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime};
 
 use crate::models::{
-    BatteryState, CallReadiness, HardwareKeyResult, LocationFix, MediaBytesResult, MediaRangeResult, SetRemindersResult,
-    ShellInfo, SignatureResult,
+    BatteryState, CallReadiness, HardwareKeyResult, LocationFix, MediaBytesResult, MediaRangeResult, MirrorBlob,
+    SetRemindersResult, ShellInfo, SignatureResult,
 };
 use crate::AregolandNativeExt;
 use crate::Result;
@@ -394,6 +394,21 @@ pub(crate) fn set_call_audio_mode<R: Runtime>(
     speaker: bool,
 ) -> Result<()> {
     app.aregolandnative().set_call_audio_mode(active, speaker)
+}
+
+/// 2949be: seals one native IndexedDB mirror file with the AndroidKeyStore key
+/// (`MirrorSealKey.kt`). Desktop: `mirror_seal_unavailable` — there the mirror
+/// stays as before until its own key store is built.
+#[tauri::command]
+pub(crate) fn mirror_seal<R: Runtime>(app: AppHandle<R>, data_b64: String) -> Result<MirrorBlob> {
+    app.aregolandnative().mirror_seal(data_b64)
+}
+
+/// 2949be: opens a sealed mirror file; the error `mirror_key_gone` means it never
+/// will on this device (key store reset) — the app then drops that file.
+#[tauri::command]
+pub(crate) fn mirror_open<R: Runtime>(app: AppHandle<R>, data_b64: String) -> Result<MirrorBlob> {
+    app.aregolandnative().mirror_open(data_b64)
 }
 
 /// Melder für ein natives Plugin-Ereignis anmelden (`addPluginListener` im JS).

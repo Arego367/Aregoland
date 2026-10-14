@@ -105,6 +105,12 @@ class SignHardwareKeyArgs {
     var dataB64: String? = null
 }
 
+/** 2949be: one blob for `mirror_seal` / `mirror_open`. */
+@InvokeArg
+class MirrorBlobArgs {
+    var dataB64: String? = null
+}
+
 @InvokeArg
 class EnablePhotoBackupArgs {
     var includeExisting: Boolean? = null
@@ -880,6 +886,34 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             invoke.resolve(ret)
         } catch (t: Throwable) {
             Log.w(TAG, "signWithHardwareKey failed", t)
+            invoke.reject(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    /** 2949be: seals a native mirror file with the AndroidKeyStore key: { dataB64 }. */
+    @Command
+    fun mirrorSeal(invoke: Invoke) {
+        val args = invoke.parseArgs(MirrorBlobArgs::class.java)
+        try {
+            val ret = JSObject()
+            ret.put("dataB64", MirrorSealKey.seal(args.dataB64 ?: ""))
+            invoke.resolve(ret)
+        } catch (t: Throwable) {
+            Log.w(TAG, "mirrorSeal failed", t)
+            invoke.reject(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    /** 2949be: opens a sealed mirror file: { dataB64 }; rejects `mirror_key_gone` when it never will. */
+    @Command
+    fun mirrorOpen(invoke: Invoke) {
+        val args = invoke.parseArgs(MirrorBlobArgs::class.java)
+        try {
+            val ret = JSObject()
+            ret.put("dataB64", MirrorSealKey.open(args.dataB64 ?: ""))
+            invoke.resolve(ret)
+        } catch (t: Throwable) {
+            Log.w(TAG, "mirrorOpen failed", t)
             invoke.reject(t.message ?: t.javaClass.simpleName)
         }
     }

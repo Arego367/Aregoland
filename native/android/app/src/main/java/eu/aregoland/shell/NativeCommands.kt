@@ -39,6 +39,7 @@ import eu.aregoland.plugin.nativebridge.CallContactsStore
 import eu.aregoland.plugin.nativebridge.CallDiagStore
 import eu.aregoland.plugin.nativebridge.CallForegroundService
 import eu.aregoland.plugin.nativebridge.HardwareKeyStore
+import eu.aregoland.plugin.nativebridge.MirrorSealKey
 import eu.aregoland.plugin.nativebridge.IncomingCallNotifier
 import eu.aregoland.plugin.nativebridge.MissedCallNotifier
 import eu.aregoland.plugin.nativebridge.NotifPrefsStore
@@ -285,6 +286,29 @@ class NativeCommands(private val activity: MainActivity, private val events: She
                 call.resolve(JSONObject().put("signatureBase64", sig))
             }
             "delete_hardware_key" -> call.resolve(HardwareKeyStore.delete(call.str("alias")))
+            // 2949be: the native IndexedDB mirror, sealed with an AndroidKeyStore key.
+            "mirror_seal" -> {
+                val out = try {
+                    MirrorSealKey.seal(call.str("dataB64"))
+                } catch (e: CommandError) {
+                    throw e
+                } catch (t: Throwable) {
+                    Log.w(TAG, "mirrorSeal failed", t)
+                    throw CommandError(t.message ?: t.javaClass.simpleName)
+                }
+                call.resolve(JSONObject().put("dataB64", out))
+            }
+            "mirror_open" -> {
+                val out = try {
+                    MirrorSealKey.open(call.str("dataB64"))
+                } catch (e: CommandError) {
+                    throw e
+                } catch (t: Throwable) {
+                    Log.w(TAG, "mirrorOpen failed", t)
+                    throw CommandError(t.message ?: t.javaClass.simpleName)
+                }
+                call.resolve(JSONObject().put("dataB64", out))
+            }
 
             "is_photo_backup_running" -> call.resolve(photoBackup.isRunning())
             "has_media_permissions" -> call.resolve(photoBackup.hasPermissions())

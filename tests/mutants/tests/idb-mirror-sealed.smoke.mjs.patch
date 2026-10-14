@@ -1,0 +1,11 @@
+--- a/src/app/lib/native/idb-mirror.ts
++++ b/src/app/lib/native/idb-mirror.ts
+@@ -168,7 +168,7 @@
+  */
+ export async function mirrorFileBody(db: string, payload: string): Promise<string | null> {
+   const sealed = await sealMirrorPayload(payload);
+-  if (sealed === 'failed') return null;
++  if (sealed === 'failed') return payload;
+   if (sealed === 'unavailable') return payload;
+   return JSON.stringify({ v: MIRROR_SEALED_VERSION, db, sealed });
+ }

@@ -16,8 +16,8 @@ use serde::de::DeserializeOwned;
 use tauri::{plugin::PluginApi, AppHandle, Runtime};
 
 use crate::models::{
-    BatteryState, CallReadiness, HardwareKeyResult, MediaBytesResult, MediaRangeResult, SetRemindersResult, ShellInfo,
-    SignatureResult,
+    BatteryState, CallReadiness, HardwareKeyResult, MediaBytesResult, MediaRangeResult, MirrorBlob, SetRemindersResult,
+    ShellInfo, SignatureResult,
 };
 use crate::Error;
 
@@ -242,5 +242,15 @@ impl<R: Runtime> AregolandNative<R> {
 
     pub fn set_call_audio_mode(&self, _active: bool, _speaker: bool) -> crate::Result<()> {
         Ok(())
+    }
+
+    // 2949be: no key store on the desktop yet — the app keeps the mirror as
+    // before there (a step of its own builds the desktop key store).
+    pub fn mirror_seal(&self, _data_b64: String) -> crate::Result<MirrorBlob> {
+        Err(Error::Other("mirror_seal_unavailable".into()))
+    }
+
+    pub fn mirror_open(&self, _data_b64: String) -> crate::Result<MirrorBlob> {
+        Err(Error::Other("mirror_seal_unavailable".into()))
     }
 }

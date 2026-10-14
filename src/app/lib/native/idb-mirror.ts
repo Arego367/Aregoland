@@ -137,6 +137,56 @@ export function decodeIdbValue(v: unknown): unknown {
   return v;
 }
 
+// ── Versiegeln (2949be, CEO 2949bf option A) ─────────────────────────────────
+//
+// The three files hold the Signal identity/sessions and the MLS state. Until
+// 2949be they lay as plaintext in the app's private storage — whoever got the
+// data folder (rooted phone, opened device) read the message keys. On a shell
+// with a key store (Android: `MirrorSealKey.kt`, AndroidKeyStore AES-256-GCM)
+// the file is now `{v:2, db, sealed}`; the start opens it before restoring
+// (`storage-mirror-boot.ts`). A shell without one answers
+// `mirror_seal_unavailable` (desktop, until its own step) or does not know the
+// command (an older Android shell with this bundle) — there the file stays as
+// before. A key store that refuses for any other reason writes nothing.
+
+/** The native plugin that holds the key (`plugin:aregolandnative|…`). */
+export const MIRROR_PLUGIN = 'aregolandnative';
+
+/** File form of a sealed mirror. */
+export const MIRROR_SEALED_VERSION = 2;
+
+/** `true` when the shell has no key store for the mirror (stays plaintext there). */
+export function isMirrorSealUnavailable(err: unknown): boolean {
+  const msg = typeof err === 'string' ? err : err instanceof Error ? err.message : String(err ?? '');
+  return /mirror_seal_unavailable|not found|not_supported/.test(msg);
+}
+
+/**
+ * What goes into the mirror file for `payload` (the `v:1` dump): sealed
+ * `{v:2, db, sealed}`, the plaintext itself where the shell has no key store,
+ * or `null` — write nothing.
+ */
+export async function mirrorFileBody(db: string, payload: string): Promise<string | null> {
+  const sealed = await sealMirrorPayload(payload);
+  if (sealed === 'failed') return null;
+  if (sealed === 'unavailable') return payload;
+  return JSON.stringify({ v: MIRROR_SEALED_VERSION, db, sealed });
+}
+
+async function sealMirrorPayload(payload: string): Promise<string | 'unavailable' | 'failed'> {
+  try {
+    // Tauri's own invoke, not `bridge.ts`: this module stays as light as the
+    // start code that imports it (storage-mirror-boot.ts).
+    const { invoke } = await import('@tauri-apps/api/core');
+    const r = await invoke<{ dataB64?: string }>(`plugin:${MIRROR_PLUGIN}|mirror_seal`, {
+      dataB64: bytesToB64(new TextEncoder().encode(payload)),
+    });
+    return typeof r?.dataB64 === 'string' && r.dataB64 ? r.dataB64 : 'failed';
+  } catch (err) {
+    return isMirrorSealUnavailable(err) ? 'unavailable' : 'failed';
+  }
+}
+
 // ── Abzug (Dump) ──────────────────────────────────────────────────────────────
 
 let installed = false;
@@ -211,7 +261,12 @@ async function dumpDb(spec: MirroredDbSpec): Promise<void> {
       stores[s.name] = await storeRows(db, s.name);
     }
     const payload = JSON.stringify({ v: 1, db: spec.db, stores });
-    await appStoragePut(idbMirrorFile(spec.db), new TextEncoder().encode(payload));
+    const file = await mirrorFileBody(spec.db, payload);
+    // 2949be: sealing failed on a device that has the key store — write
+    // NOTHING (never the plaintext); the file there stays as it was and the
+    // next occasion tries again.
+    if (file === null) throw new Error('idb_mirror_seal_failed');
+    await appStoragePut(idbMirrorFile(spec.db), new TextEncoder().encode(file));
   } finally {
     db.close();
   }

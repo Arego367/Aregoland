@@ -12,7 +12,7 @@ use tauri::{
 
 use crate::models::{
     BatteryState, BoolResult, CallReadiness, FcmTokenResult, HardwareKeyResult, LocationFix,
-    MediaBytesResult, MediaRangeResult, SetRemindersResult, ShellInfo, SignatureResult,
+    MediaBytesResult, MediaRangeResult, MirrorBlob, SetRemindersResult, ShellInfo, SignatureResult,
 };
 
 #[cfg(target_os = "android")]
@@ -466,6 +466,18 @@ impl<R: Runtime> AregolandNative<R> {
             CallAudioModePayload { active, speaker },
         )?;
         Ok(())
+    }
+
+    // ── 2949be: sealed native mirror ─────────────────────────────────────────
+
+    pub fn mirror_seal(&self, data_b64: String) -> crate::Result<MirrorBlob> {
+        let r: MirrorBlob = self.0.run_mobile_plugin("mirrorSeal", MirrorBlob { data_b64 })?;
+        Ok(r)
+    }
+
+    pub fn mirror_open(&self, data_b64: String) -> crate::Result<MirrorBlob> {
+        let r: MirrorBlob = self.0.run_mobile_plugin("mirrorOpen", MirrorBlob { data_b64 })?;
+        Ok(r)
     }
 
     /// Melder anmelden. Die Nutzlast geht 1:1 an die `registerListener`-Methode
