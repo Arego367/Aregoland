@@ -1,0 +1,16 @@
+--- a/signaling-server/server.js	2026-10-14 08:03:28.078291270 +0200
++++ b/signaling-server/server.js	2026-10-14 08:03:28.121293434 +0200
+@@ -34122,6 +34122,13 @@
+     // direkt ans Verwalter-Gerät (guardian_delivery_ack), das daraufhin die lokal
+     // gehaltene Zustellung löscht.
+ 
++    if (msg.type === 'child_profile_self_edit') {
++      const session = wsSessions.get(ws);
++      if (!session?.auth_owner) return;
++      const payload = JSON.stringify({ type: 'child_profile_self_edit', child_id: session.device_id, profile: msg.profile || {} });
++      for (const parentId of getAccountGuardians(session.device_id).guardians) pushToGuardianDevices(parentId, payload, undefined, { attest: true });
++      return;
++    }
+     // 2941cl: the child's plaintext `child_profile_self_edit` frame is gone.
+     // Since 2941t the child sends its own edit sealed through `guardian_relay`,
+     // and a guardian app since then drops a plaintext frame without `profile.alId`

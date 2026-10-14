@@ -31869,8 +31869,6 @@ function holdsCallSeat(call, session, ws) {
 // app line carries one mux line with its pair/inbox/house rooms; the numbers
 // stand far above that and only bite a pump.
 const WS_ROOMS_PER_LINE_MAX = 256;
-// 2912v: bounds of `child_profile_self_edit`.
-const CHILD_SELF_EDIT_NICKNAME_MAX = 100;
 const WS_FRAMES_BURST = 1000;      // bucket size
 const WS_FRAMES_PER_SECOND = 100;  // refill rate
 function takeWsFrameToken(ws) {
@@ -33575,7 +33573,7 @@ wss.on('connection', (ws, req) => {
       // 2943 (MED 11): the session no longer carries `is_child`/`guardians`.
       // Frozen at `auth`, a guardian removed meanwhile kept receiving the child's
       // reports until the line reconnected. The handlers that act in a child's
-      // name (`guardian_relay`, `child_profile_self_edit`) read the guardians
+      // name (`guardian_relay`) read the guardians
       // per frame (`getAccountGuardians`), behind `auth_owner` as before (1314).
 
       // Aufgabe 287: Sensible Felder (is_child, guardians, linked_children inkl.
@@ -34019,7 +34017,7 @@ wss.on('connection', (ws, req) => {
     // approve-contact-Pfad (4.9/297) kommt nie ein Kontakt beim Kind durch.
     if (msg.type === 'guardian_relay') {
       const session = wsSessions.get(ws);
-      // 1314: only a PROVEN session — same line as at `child_profile_self_edit`. The
+      // 1314: only a PROVEN session (the child's plaintext self edit went in 2941cl). The
       // envelope stays sealed either way (812), but `child_id` and the fact that
       // this child is reporting something lie open, and a claimed session must not
       // put them in front of a stranger's guardians.
@@ -34124,54 +34122,12 @@ wss.on('connection', (ws, req) => {
     // direkt ans Verwalter-Gerät (guardian_delivery_ack), das daraufhin die lokal
     // gehaltene Zustellung löscht.
 
-    // ── Kind sendet erlaubte Profiländerungen (Self-Edit) ────────────────────
-    if (msg.type === 'child_profile_self_edit') {
-      const session = wsSessions.get(ws);
-      // 1859: only a PROVEN session — the frame goes out attested (see above).
-      if (!session?.auth_owner) return;
-      // 2943 (MED 11): the guardians as they stand now (see `guardian_relay`).
-      const selfEditGuardians = getAccountGuardians(session.device_id).guardians;
-      if (!selfEditGuardians.length) return;
-      // 3023 (Aras 3022 Q27): ab 12 geht nichts über das Kind an seine
-      // Verwalter. Die App schickt diesen Klartext-Rahmen seit 2941 nicht mehr;
-      // eine ältere tut es noch.
-      if (isChildSelfDetermined(session.device_id)) return;
-
-      // FSK prüfen für Berechtigungen
-      // 2941bz: the level is the ACCOUNT's (getAccountFsk, the highest over the
-      // child's linked devices) — the device's own row could lag behind, and a
-      // missing row counted as 6.
-      const fskLevel = getAccountFsk(session.device_id);
-      const fskRows = db.exec(`SELECT nickname_self_edit FROM user_auth WHERE device_id = ?`, [session.device_id]);
-      const nickSelfEditRaw = fskRows.length && fskRows[0].values.length ? fskRows[0].values[0][0] : 0;
-
-      // Nur erlaubte Felder durchlassen
-      // 2912v: checked here too — type and size (they went on raw, up to the
-      // frame limit), and the nickname only while the guardian lets the child
-      // edit it (`nickname_self_edit`, effective value). Before, that switch
-      // held only in the guardian's client.
-      const nicknameOk = effectiveChildSwitches(session.device_id, nickSelfEditRaw, 1, undefined).nickname_self_edit;
-      const nick = msg.profile?.nickname;
-      const allowed = {};
-      if (nicknameOk && typeof nick === 'string' && nick.length <= CHILD_SELF_EDIT_NICKNAME_MAX) allowed.nickname = nick;
-      // 3023: the lists (social links, contact entries) went on from 16 — no
-      // longer: from 12 nothing about the child reaches its guardians (above).
-      if (Object.keys(allowed).length === 0) return;
-
-      const payload = JSON.stringify({
-        type: 'child_profile_self_edit',
-        child_id: session.device_id,
-        profile: allowed,
-        fsk_stufe: fskLevel,
-      });
-
-      // An alle Verwalter senden — Aufgabe 79 (Sub b): inkl. ALLER verknüpften
-      // Geräte jedes Verwalters, nicht nur der einen gespeicherten ID.
-      for (const parentId of selfEditGuardians) {
-        pushToGuardianDevices(parentId, payload, undefined, { attest: true });
-      }
-      return;
-    }
+    // 2941cl: the child's plaintext `child_profile_self_edit` frame is gone.
+    // Since 2941t the child sends its own edit sealed through `guardian_relay`,
+    // and a guardian app since then drops a plaintext frame without `profile.alId`
+    // — live carried that app (8497109) when this went. A frame of that type from
+    // a client now reaches nobody (no handler). The type itself stays the
+    // server's own word for the AL-ID notice (`notifyGuardiansOfAlIdChange`).
 
     // ── 1859: family contact handover (`contact_reverse`) ─────────────────────
     //

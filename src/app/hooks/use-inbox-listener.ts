@@ -2080,7 +2080,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         // darf der Grund nicht heraus, ist die Sache nicht da). Der Server
         // schickt die beiden Nachrichten seit 1197 nicht mehr.
 
-        // Verwalter: Kind hat eigene Felder bearbeitet (Nickname, Social Media ab FSK 16)
+        // Verwalter: der AL-ID-Hinweis des Servers über ein Kind (`notifyGuardiansOfAlIdChange`).
+        // 2941cl: den Klartext-Rahmen des Kindes leitet der Server nicht mehr weiter.
         if (msg.type === 'child_profile_self_edit' && msg.child_id && msg.profile) {
           child.handleChildProfileSelfEdit(msg);
           return;

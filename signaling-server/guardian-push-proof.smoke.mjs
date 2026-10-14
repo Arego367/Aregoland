@@ -181,17 +181,19 @@ try {
   assertEq(echterVerwalter.zahl('child_linked'), 1,
     'H3 Gegenprobe: der echte Verwalter erfährt es');
 
-  // ── H4 `child_profile_self_edit` — Kind-Kennung, Profil UND Stufe ──────────
-  // 2912v: the server honours `nickname_self_edit` now — the guardian lets the
-  // child edit its nickname first, else nothing goes out at all.
+  // ── H4 `child_profile_self_edit` — 2941cl: kein Klartext-Weg mehr ─────────
+  // Das Kind schickt seine Änderung seit 2941t versiegelt (`guardian_relay`);
+  // der Klartext-Rahmen hat keinen Empfänger mehr — weder der behauptete noch
+  // der echte Verwalter bekommt Kind-Kennung oder Stufe. Dass beide Leitungen
+  // leben, zeigt H3 eben (Gegenprobe dort).
   assertEq((await post('/child-settings', await signChildSettings(verwalter, kind.id, { nickname_self_edit: true }))).status, 200,
     'H4 Aufbau: Verwalter gibt den Spitznamen frei');
   echtesKind.send({ type: 'child_profile_self_edit', profile: { nickname: 'Fuchs' } });
   await settle();
   assertEq(falscherVerwalter.zahl('child_profile_self_edit'), 0,
     'H4 die behauptete Verwalter-Kennung bekommt weder Kind-Kennung noch Stufe');
-  assertEq(echterVerwalter.zahl('child_profile_self_edit'), 1,
-    'H4 Gegenprobe: der echte Verwalter bekommt die Änderung');
+  assertEq(echterVerwalter.zahl('child_profile_self_edit'), 0,
+    'H4 auch der echte Verwalter nicht: der Klartext-Weg ist ausgebaut (2941cl)');
 
   for (const l of [echtesKind, falschesKind, echterVerwalter, falscherVerwalter]) l.close();
   console.log('\nOK — was über ein Kind spricht, geht nur an eine nachgewiesene Sitzung.');

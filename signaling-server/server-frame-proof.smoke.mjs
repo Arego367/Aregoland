@@ -20,9 +20,10 @@
 //  C  Child profile (`child_profile_sync`, server form). Only a PROVEN guardian
 //     reaches the child; a stranger and an unproven claim of the guardian's id
 //     reach nothing.
-//  D  `child_profile_self_edit` from the proven child reaches the guardian
-//     attested, an unproven claim of the child's id does not; `POST
-//     /child-profile` no longer exists.
+//  D  2941cl: the child's plaintext `child_profile_self_edit` reaches nobody
+//     any more, not even from the proven child with the switch on (it goes
+//     sealed through `guardian_relay` since 2941t); `POST /child-profile` no
+//     longer exists. The guardian's line is shown alive by B on the same socket.
 //
 // Each "nothing arrived" is paired with a "this arrived" on the same socket in
 // the same run, so a dead socket cannot pass as a closed door.
@@ -267,28 +268,14 @@ try {
   // ── D: self edit, removed endpoint ─────────────────────────────────────
   console.log('— D child_profile_self_edit');
   {
-    // 2943: the nickname goes on only while the guardian's switch allows it
-    // (`nickname_self_edit`, or from 12 on) — before, the switch held only in
-    // the guardian's client.
-    const m0 = G.mark();
-    C.send({ type: 'child_profile_self_edit', profile: { nickname: 'Verboten' } });
-    await sleep(400);
-    check('D0 with the switch off the nickname reaches nobody', G.since(m0, 'child_profile_self_edit').length === 0);
+    // 2941cl: the handler is gone. Even the proven child with the guardian's
+    // switch on reaches nobody with the plaintext frame.
     const sw = await post('/child-settings', await signChildSettings(guardian, kid.id, { nickname_self_edit: true }));
-    check('D0b the guardian switches nickname editing on', sw.status === 200, `status ${sw.status}`);
+    check('D0 the guardian switches nickname editing on', sw.status === 200, `status ${sw.status}`);
     const mg = G.mark();
     C.send({ type: 'child_profile_self_edit', profile: { nickname: 'Lini' } });
     await sleep(400);
-    const got = G.since(mg, 'child_profile_self_edit');
-    check('D1 the proven child reaches its guardian attested', got.length === 1 && verifies(got[0], G.key) && JSON.parse(got[0]).child_id === kid.id);
-    const mg2 = G.mark();
-    const claim = await new Line(kid, { proven: false }).open(); lines.push(claim);
-    claim.send({ type: 'child_profile_self_edit', profile: { nickname: 'Fremd' } });
-    C.send({ type: 'child_profile_self_edit', profile: { nickname: 'Lini2' } });
-    await sleep(400);
-    const got2 = G.since(mg2, 'child_profile_self_edit');
-    check('D3 an unproven claim of the child\'s id reaches nothing (only the real edit arrives)',
-      got2.length === 1 && JSON.parse(got2[0]).profile?.nickname === 'Lini2', `got ${got2.length}`);
+    check('D1 the plaintext self edit of the proven child reaches nobody (2941cl)', G.since(mg, 'child_profile_self_edit').length === 0);
     const gone = await post('/child-profile', { child_id: kid.id, parent_id: guardian.id, firstName: 'X' });
     check('D2 POST /child-profile no longer exists', gone.status === 404, `status ${gone.status}`);
   }

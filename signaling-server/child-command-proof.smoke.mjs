@@ -26,7 +26,8 @@
 // hält also dieser Riegel auf und nicht der aus 1247.
 //   H1 `child_action_request` von einer behaupteten Kind-Sitzung
 //   H2 `guardian_relay` von einer behaupteten Kind-Sitzung
-//   H3 `child_profile_self_edit` von einer behaupteten Kind-Sitzung (1859)
+//   H3 `child_profile_self_edit` — 2941cl: der Klartext-Zweig ist ausgebaut,
+//      auch das echte Kind erreicht damit niemanden (Gegenprobe: H2)
 //   H4 `child_action_response` von einer behaupteten Verwalter-Sitzung
 //   H5 `child_action_response` von einem NACHGEWIESENEN Fremden — der Nachweis
 //      allein genügt nicht, die Verwalterschaft wird eigens gefragt
@@ -41,7 +42,6 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import { makeIdentity, makeChildIdentity, signChildLink, signWsAuth, signChildSettings } from './test-child-identity.mjs';
-import Database from 'better-sqlite3';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -155,40 +155,20 @@ try {
     'H2 Gegenprobe: das echte Kind bekommt sie');
 
   // ── H3 `child_profile_self_edit` ───────────────────────────────────────────
+  // 2941cl: the plaintext branch is gone (the child sends sealed through
+  // `guardian_relay` since 2941t). Neither a claimed nor the real child reaches
+  // the guardian with it, switch on or off; H2 just above shows the same two
+  // lines alive.
   falschesKind.send({ type: 'child_profile_self_edit', profile: { nickname: 'Erfunden' } });
   await settle();
   assertEq(empfVerwalter.zahl('child_profile_self_edit'), 0,
     'H3 die behauptete Kind-Sitzung ändert nichts im Namen des Kindes');
-  // 2912v: the server also honours the guardian's switch now — with
-  // `nickname_self_edit` off (the default) even the real child's nickname stops.
-  empfKind.send({ type: 'child_profile_self_edit', profile: { nickname: 'Echt' } });
-  await settle();
-  assertEq(empfVerwalter.zahl('child_profile_self_edit'), 0,
-    'H3 Spitzname aus: auch das echte Kind ändert ihn nicht (2912v)');
   assertEq((await post('/child-settings', await signChildSettings(verwalter, kind.id, { nickname_self_edit: true }))).status, 200,
     'H3 Aufbau: Verwalter gibt den Spitznamen frei');
   empfKind.send({ type: 'child_profile_self_edit', profile: { nickname: 'Echt' } });
   await settle();
-  assertEq(empfVerwalter.zahl('child_profile_self_edit'), 1,
-    'H3 Gegenprobe: das echte Kind kommt durch');
-
-  // 3023 (Aras 3022 Q27): from 12 on (the ACCOUNT's level) nothing about the
-  // child reaches its guardians — neither the nickname nor the lists that used
-  // to go on from 16 (2941bz). The level straight in the server's truth (the
-  // login only reads it, 1056b).
-  for (const stufe of [12, 16]) {
-    {
-      const sdb = new Database(TEST_DB);
-      sdb.pragma('journal_mode = WAL');
-      try { sdb.prepare(`UPDATE user_auth SET fsk_stufe = ? WHERE device_id = ?`).run(stufe, kind.id); } finally { sdb.close(); }
-    }
-    const vorher = empfVerwalter.zahl('child_profile_self_edit');
-    const link = (i) => ({ platform: 'web', url: `https://example.org/${i}` });
-    empfKind.send({ type: 'child_profile_self_edit', profile: { nickname: 'Echt', socialLinks: [link(1), link(2), link(3)] } });
-    await settle();
-    assertEq(empfVerwalter.zahl('child_profile_self_edit'), vorher,
-      `H3b ab 12: bei Stufe ${stufe} erfährt der Verwalter nichts (3023)`);
-  }
+  assertEq(empfVerwalter.zahl('child_profile_self_edit'), 0,
+    'H3 auch das echte Kind nicht: der Klartext-Zweig ist ausgebaut (2941cl)');
 
   // ── H4/H5 `child_action_response` ──────────────────────────────────────────
   falscherVerwalter.send({ type: 'child_action_response', child_id: kind.id, approved: true, action: 'kontakt' });
