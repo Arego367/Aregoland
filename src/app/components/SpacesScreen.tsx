@@ -1466,7 +1466,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // `"edit"` → Bearbeiten. (Raum-Erstellung läuft seit 1195c inline im
   // CreateRoomSheet — kein separater "room"-Branch mehr.)
   const [pendingCreateChannel, setPendingCreateChannel] = useState<null | "create" | "edit">(null);
-  const [deleteStep, setDeleteStep] = useState(0); // 0=none, 1=confirm, 2=transfer, 3=final
+  const [deleteStep, setDeleteStep] = useState(0); // 0=none, 1=the two-stage question (3276)
 
   // ── 1714: Die eigene Altersfreigabe des Hauses (Entwurf: Haus-Stufe-1714) ──
   //
@@ -14473,58 +14473,46 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     </div>
                   )}
 
-                  {/* Lösch-Bestätigung als Inline-Bereich (oben sichtbar) */}
-                  {deleteEmojiId && canSeeSection("emoji") && (() => {
-                    const target = customEmojis.find(e => e.id === deleteEmojiId);
-                    if (!target) return null;
+                  {/* Emoji löschen — zweistufig (0.1.8, 3276); die Vorschau steht in Stufe 1. */}
+                  {canSeeSection("emoji") && (() => {
+                    const target = deleteEmojiId ? customEmojis.find(e => e.id === deleteEmojiId) : undefined;
                     return (
-                      <div className="bg-danger-soft border border-danger/30 rounded-2xl p-3 space-y-2">
-                        <div className="flex items-center gap-3">
-                          <img src={target.imageData} alt={target.shortcode} className="w-10 h-10 object-contain" />
-                          <div className="flex-1 text-xs">
-                            <p className="font-semibold text-danger">{t('spaces.customEmoji_confirmTitle')}</p>
-                            <p className="text-danger">:{target.shortcode}:</p>
-                          </div>
-                        </div>
-                        <div className="flex gap-2">
-                          <Button
-                            variant="danger"
-                            size="sm"
-                            onClick={() => {
-                              if (!deleteCustomEmoji(selectedSpace.id, target.id)) {
-                                setEmojiSyncError(t('spaces.customEmoji_deleteFailed'));
-                                setDeleteEmojiId(null);
-                                return;
-                              }
-                              setDeleteEmojiId(null);
-                              // 814: Bündel im Objekt-Speicher nachziehen — letzte
-                              // Löschung räumt die Ref ganz weg, sonst neues Bündel
-                              // hochladen und erst dann den Sync bumpen.
-                              const remaining = loadCustomEmojis(selectedSpace.id);
-                              if (remaining.length === 0) {
-                                dropEmojiBundleRef(selectedSpace.id, identity?.deviceId ?? '');
-                                updateSpace(selectedSpace);
-                              } else {
-                                uploadEmojiBundle(selectedSpace.id, remaining, identity?.deviceId ?? '')
-                                  .then(() => updateSpace(latestStoredSpace(selectedSpace)))
-                                  .catch(() => setEmojiSyncError(t('spaces.customEmoji_uploadFailed')));
-                              }
-                              // Kein Erfolgs-Toast: das Emoji ist aus der Liste weg.
-                            }}
-                            className="flex-1 text-xs"
-                          >
-                            {t('spaces.customEmoji_confirmDelete')}
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => setDeleteEmojiId(null)}
-                            className="text-fg-muted text-xs"
-                          >
-                            {t('common.cancel')}
-                          </Button>
-                        </div>
-                      </div>
+                      <ConfirmDialog
+                        open={!!target}
+                        onOpenChange={(o) => { if (!o) setDeleteEmojiId(null); }}
+                        title={t('spaces.customEmoji_confirmTitle')}
+                        description={target ? `:${target.shortcode}:` : ''}
+                        confirmLabel={t('spaces.customEmoji_confirmDelete')}
+                        cancelLabel={t('common.cancel')}
+                        variant="delete"
+                        finalDescription={t('spaces.customEmoji_confirmFinal', { shortcode: target?.shortcode ?? '' })}
+                        onConfirm={() => {
+                          if (!target) return;
+                          if (!deleteCustomEmoji(selectedSpace.id, target.id)) {
+                            setEmojiSyncError(t('spaces.customEmoji_deleteFailed'));
+                            setDeleteEmojiId(null);
+                            return;
+                          }
+                          setDeleteEmojiId(null);
+                          // 814: Bündel im Objekt-Speicher nachziehen — letzte
+                          // Löschung räumt die Ref ganz weg, sonst neues Bündel
+                          // hochladen und erst dann den Sync bumpen.
+                          const remaining = loadCustomEmojis(selectedSpace.id);
+                          if (remaining.length === 0) {
+                            dropEmojiBundleRef(selectedSpace.id, identity?.deviceId ?? '');
+                            updateSpace(selectedSpace);
+                          } else {
+                            uploadEmojiBundle(selectedSpace.id, remaining, identity?.deviceId ?? '')
+                              .then(() => updateSpace(latestStoredSpace(selectedSpace)))
+                              .catch(() => setEmojiSyncError(t('spaces.customEmoji_uploadFailed')));
+                          }
+                          // Kein Erfolgs-Toast: das Emoji ist aus der Liste weg.
+                        }}
+                      >
+                        {target && (
+                          <img src={target.imageData} alt={target.shortcode} className="w-12 h-12 object-contain" />
+                        )}
+                      </ConfirmDialog>
                     );
                   })()}
 
@@ -16842,69 +16830,46 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       und inkonsistent mit den Geschwister-Sektionen. */}
                   {myRole === "founder" && (
                   <div className="p-3">
-                    {deleteStep === 0 && (
-                      <Button
-                        variant="soft"
-                        tone="danger"
-                        block
-                        onClick={() => setDeleteStep(1)}
-                      >
-                        <Trash2 size={18}  aria-hidden="true" />
-                        {t('spaces.deleteSpace')}
-                      </Button>
-                    )}
-
-                    {/* Schritt 1: Bestätigung */}
-                    {deleteStep === 1 && (
-                      <div className="bg-danger-soft border border-danger/30 rounded-xl p-4 space-y-3">
-                        <p className="text-sm font-bold text-danger">{t('spaces.deleteConfirmTitle')}</p>
-                        <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.deleteConfirmDesc')}</p>
-                        <div className="flex gap-2">
-                          <Button variant="danger" size="sm" onClick={() => setDeleteStep(2)} className="flex-1 text-xs font-medium">{t('spaces.deleteYes')}</Button>
-                          <Button variant="secondary" size="sm" onClick={() => setDeleteStep(0)} className="flex-1 text-fg-muted text-xs font-medium">{t('common.cancel')}</Button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Schritt 2: Übertragen? */}
-                    {deleteStep === 2 && (
-                      <div className="bg-warning-soft border border-warning/30 rounded-xl p-4 space-y-3">
-                        <p className="text-sm font-bold text-warning">{t('spaces.deleteTransferTitle')}</p>
-                        <div className="flex gap-2">
-                          <Button size="sm" onClick={() => {
+                    <Button
+                      variant="soft"
+                      tone="danger"
+                      block
+                      onClick={() => { setDeleteError(null); setDeleteStep(1); }}
+                    >
+                      <Trash2 size={18}  aria-hidden="true" />
+                      {t('spaces.deleteSpace')}
+                    </Button>
+                    {/* 3276: zweistufig wie jede Lösch-Frage (0.1.8). Das Angebot,
+                        lieber zu übertragen, steht in Stufe 1 — 1617: „Ja,
+                        übertragen" führt an die STELLE, an der das geht, den
+                        Antrag (0.1.20: ein Hinweis führt an seine Stelle). */}
+                    <ConfirmDialog
+                      open={deleteStep === 1}
+                      onOpenChange={(o) => { if (!o) { setDeleteStep(0); setDeleteError(null); } }}
+                      title={t('spaces.deleteConfirmTitle')}
+                      description={t('spaces.deleteConfirmDesc')}
+                      confirmLabel={t('spaces.deleteSpace')}
+                      cancelLabel={t('common.cancel')}
+                      variant="delete"
+                      finalDescription={t('spaces.deleteFinalDesc')}
+                      closeOnConfirm={false}
+                      error={deleteError}
+                      onConfirm={() => { void handleDeleteSpace(selectedSpace.id); }}
+                    >
+                      <div className="rounded-xl bg-surface-2 p-3 space-y-2">
+                        <p className="text-sm text-fg">{t('spaces.deleteTransferTitle')}</p>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
                             setDeleteStep(0);
-                            // 1617: „Ja, übertragen" führt jetzt an die STELLE, an
-                            // der das geht — den Antrag. Der Knopf schloss vorher
-                            // nur den Löschen-Ablauf und setzte ein Auswahlfeld
-                            // zurück, das der Mensch danach selbst suchen musste;
-                            // seit die Selbst-Übergabe weg ist, gäbe es dort auch
-                            // nichts mehr zu finden (0.1.20: ein Hinweis führt an
-                            // seine Stelle).
                             if (myRole === "founder") setSettingsOpen({ founderHandover: true });
-                          }} variant="warn" className="flex-1 text-xs font-medium">{t('spaces.deleteTransferYes')}</Button>
-                          <Button variant="secondary" size="sm" onClick={() => setDeleteStep(3)} className="flex-1 text-fg-muted text-xs font-medium">{t('spaces.deleteTransferNo')}</Button>
-                        </div>
+                          }}
+                        >
+                          {t('spaces.deleteTransferYes')}
+                        </Button>
                       </div>
-                    )}
-
-                    {/* Schritt 3: Endgültig */}
-                    {deleteStep === 3 && (
-                      <div className="bg-danger-soft border border-danger/30 rounded-xl p-4 space-y-3">
-                        <p className="text-sm font-bold text-danger">{t('spaces.deleteFinalTitle')}</p>
-                        <div className="flex gap-2">
-                          <Button
-                            variant="danger"
-                            size="sm"
-                            onClick={() => { void handleDeleteSpace(selectedSpace.id); }}
-                            className="flex-1 text-xs font-medium"
-                            aria-describedby={deleteError ? "schliessen-absage" : undefined}
-                          >{t('spaces.deleteFinalConfirm')}</Button>
-                          <Button variant="secondary" size="sm" onClick={() => { setDeleteStep(0); setDeleteError(null); }} className="flex-1 text-fg-muted text-xs font-medium">{t('common.cancel')}</Button>
-                        </div>
-                        {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
-                        <InlineError id="schliessen-absage">{deleteError}</InlineError>
-                      </div>
-                    )}
+                    </ConfirmDialog>
                   </div>
                   )}
                     </div>
@@ -19437,50 +19402,44 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           const node = spaceNodes.find(n => n.id === revokeNodeId);
           const labelText = node?.label || t('spaces.nodesUnnamed');
           return (
-            <AdaptiveSheet open onClose={() => { setRevokeNodeId(null); setRevokeNodeError(null); }} dismissable={!revokeNodeBusy} size="md" className="space-y-4">
-                <DialogTitle className="text-lg font-bold text-fg">{t('spaces.nodesRevokeTitle')}</DialogTitle>
-                <p className="text-sm text-fg-muted">{t('spaces.nodesRevokeBody', { label: labelText })}</p>
-                <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.nodesRevokeBodyDetails')}</p>
-                <div className="flex gap-2 pt-2 border-t border-line">
-                  <Button
-                    variant="secondary"
-                    disabled={revokeNodeBusy}
-                    onClick={() => { setRevokeNodeId(null); setRevokeNodeError(null); }}
-                    className="flex-1 text-fg-muted"
-                  >
-                    {t('common.cancel')}
-                  </Button>
-                  <Button
-                    variant="danger"
-                    disabled={revokeNodeBusy || !identity}
-                    onClick={async () => {
-                      if (!identity || !revokeNodeId) return;
-                      setRevokeNodeBusy(true);
-                      const ok = await revokeSpaceNode(revokeNodeId, identity.deviceId, getSigningKey(identity));
-                      setRevokeNodeBusy(false);
-                      if (ok) {
-                        // 2702x: a removed node moderates no more — the founder's
-                        // grant is switched off with it (`setWishNode` refuses anyone but the founder).
-                        const grant = wishNodeGrant(selectedSpace.id, revokeNodeId);
-                        if (grant?.moderates) {
-                          void setWishNode(selectedSpace.id, { nodeId: grant.nodeId, nodeKeyJwk: grant.nodeKeyJwk, label: grant.label, moderates: false });
-                        }
-                        // Kein Erfolgs-Toast: der Knoten ist aus der Liste weg.
-                        setRevokeNodeError(null);
-                        setRevokeNodeId(null);
-                      } else {
-                        setRevokeNodeError(t('spaces.nodesErrorNetwork'));
-                      }
-                    }}
-                    className="flex-1"
-                    aria-describedby={revokeNodeError ? "knoten-weg-absage" : undefined}
-                  >
-                    {revokeNodeBusy ? t('spaces.nodesRevoking') : t('spaces.nodesRevokeConfirm')}
-                  </Button>
-                </div>
-                {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
-                <InlineError id="knoten-weg-absage">{revokeNodeError}</InlineError>
-            </AdaptiveSheet>
+            // 3276: zweistufig wie jede Lösch-Frage (0.1.8).
+            <ConfirmDialog
+              open
+              onOpenChange={(o) => { if (!o && !revokeNodeBusy) { setRevokeNodeId(null); setRevokeNodeError(null); } }}
+              size="md"
+              title={t('spaces.nodesRevokeTitle')}
+              description={<>
+                {t('spaces.nodesRevokeBody', { label: labelText })}
+                <span className="block mt-2 text-xs">{t('spaces.nodesRevokeBodyDetails')}</span>
+              </>}
+              confirmLabel={t('spaces.nodesRevokeConfirm')}
+              cancelLabel={t('common.cancel')}
+              variant="delete"
+              finalDescription={t('spaces.nodesRevokeFinal', { label: labelText })}
+              busy={revokeNodeBusy}
+              confirmDisabled={!identity}
+              closeOnConfirm={false}
+              error={revokeNodeError}
+              onConfirm={async () => {
+                if (!identity || !revokeNodeId) return;
+                setRevokeNodeBusy(true);
+                const ok = await revokeSpaceNode(revokeNodeId, identity.deviceId, getSigningKey(identity));
+                setRevokeNodeBusy(false);
+                if (ok) {
+                  // 2702x: a removed node moderates no more — the founder's
+                  // grant is switched off with it (`setWishNode` refuses anyone but the founder).
+                  const grant = wishNodeGrant(selectedSpace.id, revokeNodeId);
+                  if (grant?.moderates) {
+                    void setWishNode(selectedSpace.id, { nodeId: grant.nodeId, nodeKeyJwk: grant.nodeKeyJwk, label: grant.label, moderates: false });
+                  }
+                  // Kein Erfolgs-Toast: der Knoten ist aus der Liste weg.
+                  setRevokeNodeError(null);
+                  setRevokeNodeId(null);
+                } else {
+                  setRevokeNodeError(t('spaces.nodesErrorNetwork'));
+                }
+              }}
+            />
           );
         })()}
       </>

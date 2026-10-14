@@ -8,7 +8,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { AdaptiveSheet, DialogTitle } from "@/app/components/ui/AppDialog";
+import { AdaptiveSheet, ConfirmDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import CollapsibleSection from "./CollapsibleSection";
 import TextField from "./TextField";
 import NumberField from "./NumberField";
@@ -307,7 +307,7 @@ export default function RoomTaskTemplatesSection({
                     {t("spaces.taskTemplates.edit")}
                   </Button>
                 )}
-                {canManage && confirmDeleteId !== tpl.id && (
+                {canManage && (
                   <Button
                     variant="secondary"
                     size="icon"
@@ -317,26 +317,6 @@ export default function RoomTaskTemplatesSection({
                   >
                     <Trash2 size={14} aria-hidden="true" />
                   </Button>
-                )}
-                {canManage && confirmDeleteId === tpl.id && (
-                  <>
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      onClick={() => handleConfirmDelete(tpl.id)}
-                      className="text-xs"
-                    >
-                      {t("spaces.taskTemplates.confirmDelete")}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => setConfirmDeleteId(null)}
-                      className="bg-surface-2 hover:bg-surface-2 text-fg-muted text-xs font-normal"
-                    >
-                      {t("common.cancel")}
-                    </Button>
-                  </>
                 )}
               </div>
             </div>
@@ -360,6 +340,19 @@ export default function RoomTaskTemplatesSection({
               isEditing={editingTemplateId !== null}
             />
           )}
+
+          {/* 3276: Löschen fragt zweimal (0.1.8). */}
+          <ConfirmDialog
+            open={confirmDeleteId !== null}
+            onOpenChange={(o) => { if (!o) setConfirmDeleteId(null); }}
+            title={t("spaces.taskTemplates.deleteTitle", { name: templates.find((tt) => tt.id === confirmDeleteId)?.name ?? "" })}
+            description={t("spaces.taskTemplates.deleteDesc")}
+            confirmLabel={t("spaces.taskTemplates.delete")}
+            cancelLabel={t("common.cancel")}
+            variant="delete"
+            finalDescription={t("spaces.taskTemplates.deleteFinal", { name: templates.find((tt) => tt.id === confirmDeleteId)?.name ?? "" })}
+            onConfirm={() => { if (confirmDeleteId) handleConfirmDelete(confirmDeleteId); }}
+          />
 
           {applyingTemplateId && (
             <ApplySheet

@@ -5507,7 +5507,6 @@
       "edit": "Bearbeiten",
       "apply": "Anwenden",
       "delete": "Löschen",
-      "confirmDelete": "Wirklich löschen",
       "saveNew": "Vorlage speichern",
       "saveEdit": "Änderungen speichern",
       "name": "Name",
@@ -5533,7 +5532,10 @@
       "assignmentNoneNote": "Diese Aufgabe wird ohne Zuweisung erstellt — kannst du nachträglich vergeben.",
       "applyConfirm": "Jetzt anwenden",
       "applied_one": "{{count}} Aufgabe aus Vorlage erstellt.",
-      "applied_other": "{{count}} Aufgaben aus Vorlage erstellt."
+      "applied_other": "{{count}} Aufgaben aus Vorlage erstellt.",
+      "deleteTitle": "Vorlage „{{name}}“ löschen?",
+      "deleteDesc": "Aufgaben, die schon daraus angelegt sind, bleiben.",
+      "deleteFinal": "Die Vorlage „{{name}}“ ist danach weg."
     },
     "inviteMember": "Mitglied einladen",
     "inviteAs": "Einladen als",
@@ -5985,7 +5987,6 @@
     "nodesRevokeBody": "Soll „{{label}}“ wirklich entfernt werden?",
     "nodesRevokeBodyDetails": "Der Knoten verliert sofort den Zugriff auf das Haus. Du kannst ihn später wieder neu verbinden, indem du ihn neu startest und den neuen Token einfügst.",
     "nodesRevokeConfirm": "Entfernen",
-    "nodesRevoking": "Wird entfernt…",
     "nodesErrorTokenNotFound": "Diesen Token kennen wir nicht. Hast du ihn vollständig eingefügt?",
     "nodesErrorTokenUsed": "Dieser Token wurde bereits verwendet. Starte den Knoten neu, um einen neuen Token zu erhalten.",
     "nodesErrorTokenExpired": "Der Token ist abgelaufen. Starte den Knoten neu, um einen neuen Token zu erhalten.",
@@ -6006,12 +6007,8 @@
     "founderGoneDissolveDesc": "Das Haus verschwindet zusammen mit deinem Konto.",
     "deleteConfirmTitle": "Möchtest du dieses Haus wirklich löschen?",
     "deleteConfirmDesc": "Das Haus wird geschlossen – bei allen. Danach geht darin nichts mehr: kein Chat, kein Anruf, kein Beitreten. Was schon auf einem Gerät liegt, bleibt dort lesbar, bis es jeder selbst löscht.",
-    "deleteYes": "Ja, löschen",
     "deleteTransferTitle": "Möchtest du das Haus lieber an ein anderes Mitglied übertragen?",
     "deleteTransferYes": "Ja, übertragen",
-    "deleteTransferNo": "Nein, endgültig löschen",
-    "deleteFinalTitle": "Ich verstehe: das Haus wird für alle geschlossen",
-    "deleteFinalConfirm": "Endgültig löschen",
     "deadTitle": "Dieses Haus ist geschlossen",
     "deadDesc": "Der Gründer hat das Haus beendet. Chat, Anrufe, Beitreten – hier geht nichts mehr.",
     "deadKeepHint": "Was schon auf deinem Gerät liegt, kannst du weiter lesen. Es bleibt, bis du es selbst löschst.",
@@ -6599,7 +6596,10 @@
     "founderGoneListLabel": "Wird gelöscht",
     "featuresSection_confirmTitle": "„{{feature}}“ ausschalten?",
     "featuresSection_confirmOff": "Ausschalten",
-    "roleGrantNotYet": "Die Rolle wurde nicht vergeben: Deine Erlaubnis dazu ist auf diesem Gerät noch nicht angekommen. Versuch es noch einmal, sobald der Gründer online war."
+    "roleGrantNotYet": "Die Rolle wurde nicht vergeben: Deine Erlaubnis dazu ist auf diesem Gerät noch nicht angekommen. Versuch es noch einmal, sobald der Gründer online war.",
+    "deleteFinalDesc": "Das Haus ist danach für alle geschlossen — kein Chat, kein Anruf, kein Beitreten mehr.",
+    "customEmoji_confirmFinal": ":{{shortcode}}: ist danach aus diesem Haus weg, für alle.",
+    "nodesRevokeFinal": "„{{label}}“ gehört danach nicht mehr zu diesem Haus."
   },
   "childProfile": {
     "title": "Kinder-Profile"
