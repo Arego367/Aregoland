@@ -1,0 +1,13 @@
+diff --git a/src/app/components/KreisScreen.tsx b/src/app/components/KreisScreen.tsx
+index fffcb1bc..4322a57a 100644
+--- a/src/app/components/KreisScreen.tsx
++++ b/src/app/components/KreisScreen.tsx
+@@ -2750,7 +2750,7 @@ function PocketMoneySection({
+                    nackte blaue Schrift ohne erkennbaren Knopf. Die Zeile darf
+                    umbrechen: auf 390 px passt „(5 Buchungen)" schon im
+                    Deutschen nicht mehr, in sl/sk/el noch weniger (3272). */}
+-              <Button variant="ghost" size="sm" block onClick={onOpenLedger} className="justify-start whitespace-normal text-left py-2">
++              <Button variant="ghost" size="sm" block onClick={onOpenLedger} className="justify-start">
+                 {t("kreis.pocketLedgerAll", { count: rows.length })}
+               </Button>
+             </div>

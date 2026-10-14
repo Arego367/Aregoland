@@ -1,0 +1,12 @@
+diff --git a/src/app/components/SpacesScreen.tsx b/src/app/components/SpacesScreen.tsx
+index dc70e2f9..b7a93d4e 100644
+--- a/src/app/components/SpacesScreen.tsx
++++ b/src/app/components/SpacesScreen.tsx
+@@ -16861,7 +16861,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
+                       cancelLabel={t('common.cancel')}
+                       variant="delete"
+                       finalDescription={t('spaces.deleteFinalDesc')}
+-                      closeOnConfirm={false}
+                       error={deleteError}
+                       onConfirm={() => { void handleDeleteSpace(selectedSpace.id); }}
+                     >
