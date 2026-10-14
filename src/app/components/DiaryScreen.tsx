@@ -1156,6 +1156,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         onConfirm={() => { if (confirmDeleteId) void handleDelete(confirmDeleteId); }}
       />
 
+      {/* delete-confirm-ok: Wechseln verwirft nur einen ungespeicherten Entwurf; eine Stufe (CEO 3276d) */}
       <ConfirmDialog
         open={confirmSwitch !== null}
         onOpenChange={(open) => { if (!open) setConfirmSwitch(null); }}

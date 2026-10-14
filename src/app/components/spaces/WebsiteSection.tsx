@@ -609,6 +609,7 @@ export default function WebsiteSection({
           wirklich passiert — nicht „gelöscht": die Adresse bleibt ein halbes
           Jahr für den Gründer reserviert, und der Weg zurück ist derselbe eine
           Druck wie bei einer ausgelaufenen Seite. */}
+      {/* delete-confirm-ok: die Adresse bleibt ein halbes Jahr reserviert, ein Druck holt sie zurück */}
       <ConfirmDialog
         open={frageAbgeben}
         onOpenChange={(offen: boolean) => { if (!offen) setFrageAbgeben(false); }}
@@ -657,6 +658,7 @@ export default function WebsiteSection({
           folgenlos: stand die Adresse im Netz, ist sie sofort weg, und der
           Beleg für den nächsten Anlauf ist ein anderer. Darum eine Frage davor
           — und eine, die sagt, was wirklich passiert. */}
+      {/* delete-confirm-ok: Abnehmen ist umkehrbar, neu eintragen geht jederzeit */}
       <ConfirmDialog
         open={!!frageAbnehmen}
         onOpenChange={(offen: boolean) => { if (!offen) setFrageAbnehmen(null); }}
@@ -687,6 +689,7 @@ export default function WebsiteSection({
       {/* Der kanonische Bestätigungs-Dialog (0.1.8), kein Eigenbau: Titel,
           Beschreibung, zwei Knöpfe — und die Feld-Liste als `children`
           dazwischen, genau dafür ist der Schlitz da. */}
+      {/* delete-confirm-ok: Verstecken oder öffentlich schalten löscht nichts */}
       <ConfirmDialog
         open={!!frage}
         onOpenChange={(offen: boolean) => { if (!offen) setFrage(null); }}

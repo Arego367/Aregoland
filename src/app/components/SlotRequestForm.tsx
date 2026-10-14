@@ -149,6 +149,7 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
   }, [presetRecipient]);
 
   return (
+    // delete-confirm-ok: nimmt einen Vorschlag aus dem noch nicht gesendeten Formular, gespeichert ist nichts
     <CenteredDialog open onClose={onClose} padding="none">
       <DialogTitle className="sr-only">{t("calendar.slotRequest.title")}</DialogTitle>
           <div className="sticky top-0 bg-background backdrop-blur border-b border-line p-4 flex items-center justify-between">

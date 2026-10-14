@@ -24,7 +24,7 @@ schritt() { echo "[build-start] $*"; }
 # server, and a shared fixed log name would show the other run's tail.
 DATEN=$(mktemp -d "${TMPDIR:-/tmp}/build-start-XXXXXX") || exit 2
 
-schritt "build: pnpm build (generate, tsc --noEmit, vite build)"
+schritt "build: pnpm build (generate, delete-confirm check, tsc --noEmit, vite build)"
 if ! pnpm build > "$DATEN/build.log" 2>&1; then
   schritt "RED — the app does not build. Its last lines:"
   tail -n 40 "$DATEN/build.log"

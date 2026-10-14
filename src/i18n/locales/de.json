@@ -6613,7 +6613,11 @@
     "spaceEventDeleteTitle": "Termin „{{title}}“ löschen?",
     "spaceEventDeleteFinal": "„{{title}}“ ist danach aus diesem Haus weg.",
     "memberRemoveTitle": "{{name}} aus dem Haus entfernen?",
-    "memberRemoveFinal": "{{name}} ist danach nicht mehr Mitglied dieses Hauses."
+    "memberRemoveFinal": "{{name}} ist danach nicht mehr Mitglied dieses Hauses.",
+    "schoolHolidayDeleteTitle": "„{{title}}“ löschen?",
+    "schoolHolidayDeleteFinal": "„{{title}}“ ist danach aus diesem Haus weg, für alle.",
+    "timetableDeleteTitle": "„{{subject}}“ aus dem Stundenplan löschen?",
+    "timetableDeleteFinal": "„{{subject}}“ ist danach aus dem Stundenplan weg, für alle."
   },
   "childProfile": {
     "title": "Kinder-Profile"

@@ -3140,6 +3140,7 @@ function PocketCorrectionSheet({
     onClose();
   };
   return (
+    // delete-confirm-ok: Streichen bucht eine Korrektur, die alte Buchung bleibt im Kassenbuch stehen
     <AdaptiveSheet open={target !== null} onClose={onClose} size="md">
       {target && (
         <div className="space-y-4">

@@ -6,7 +6,7 @@
   "packageManager": "pnpm@10.33.2",
   "scripts": {
     "generate": "tsx scripts/gen-locales.ts && tsx scripts/gen-bedienung-index.ts",
-    "build": "pnpm generate && tsc --noEmit && vite build",
+    "build": "pnpm generate && node scripts/check-delete-confirm.mjs && tsc --noEmit && vite build",
     "dev": "vite",
     "lint": "pnpm generate && eslint .",
     "typecheck": "pnpm generate && tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/typecheck.tsbuildinfo",

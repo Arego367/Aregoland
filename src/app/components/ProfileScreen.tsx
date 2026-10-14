@@ -987,6 +987,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
             „Abbrechen" auf dem Handy oben steht und der Daumen nicht
             versehentlich wechselt.
           */}
+          {/* delete-confirm-ok: die AL-ID wechseln löscht nichts; eine Stufe (CEO 3276d) */}
           <ConfirmDialog
             open={showIdChange}
             onOpenChange={setShowIdChange}

@@ -851,6 +851,7 @@ export default function SecuritySettingsTab({
         )}
       </CenteredDialog>
 
+      {/* delete-confirm-ok: sperrt dieses Gerät, das Entsperr-Geheimnis öffnet es wieder; gelöscht wird nichts */}
       <CenteredAlertDialog open={lockConfirmOpen} onOpenChange={setLockConfirmOpen}>
         <div className="flex justify-center mb-4">
           <div className="bg-danger-soft p-4 rounded-2xl">

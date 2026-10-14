@@ -1846,6 +1846,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [dayPlanChildId, setDayPlanChildId] = useState<string | null>(null);
   const [showHolidayForm, setShowHolidayForm] = useState(false);
   const [editingHoliday, setEditingHoliday] = useState<import("@/app/types").SchoolHoliday | null>(null);
+  // 3276: Löschen in den Editor-Blättern fragt zweimal (0.1.8) — vorher löschte
+  // der Mülleimer dort mit einem Druck.
+  const [askDeleteHoliday, setAskDeleteHoliday] = useState(false);
+  const [askDeleteTimetable, setAskDeleteTimetable] = useState(false);
   const [hdTitle, setHdTitle] = useState("");
   const [hdStart, setHdStart] = useState("");
   const [hdEnd, setHdEnd] = useState("");
@@ -15204,6 +15208,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         })}
                       </div>
                       <InlineError id="visibility-absage" className="mt-2">{visibilityError}</InlineError>
+                      {/* delete-confirm-ok: Verstecken löscht nichts, ein Druck macht das Haus wieder sichtbar */}
                       <ConfirmDialog
                         open={visTakesSiteAsk !== null}
                         onOpenChange={(o) => { if (!o) setVisTakesSiteAsk(null); }}
@@ -15668,6 +15673,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             {caldavRegenerated ? t('spaces.caldavFeedRegenerated') : t('spaces.caldavFeedRegenerate')}
                           </Button>
                           {/* Die alte Adresse hört auf zu gehen — vorher gefragt. */}
+                          {/* delete-confirm-ok: neue Feed-Adresse: die alte hört auf, gelöscht wird nichts (CEO 3276d) */}
                           <ConfirmDialog
                             open={caldavAsk === 'regenerate'}
                             onOpenChange={(o) => { if (!o) setCaldavAsk(null); }}
@@ -15708,6 +15714,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           {t('spaces.caldavFeedDisable')}
                         </Button>
                         {/* Abschalten leert fremde Abos — vorher gefragt. */}
+                        {/* delete-confirm-ok: Feed abschalten beendet Abos, löscht keine Termine (CEO 3276d) */}
                         <ConfirmDialog
                           open={caldavAsk === 'disable'}
                           onOpenChange={(o) => { if (!o) setCaldavAsk(null); }}
@@ -17318,7 +17325,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   {editingHoliday && (
                                     <Button
                                       size="sm"
-                                      onClick={() => { deleteHoliday(editingHoliday.id); updateSpace(selectedSpace); setShowHolidayForm(false); }}
+                                      onClick={() => setAskDeleteHoliday(true)}
                                       variant="soft"
                                       tone="danger"
                                       className="text-xs"
@@ -17334,6 +17341,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     {editingHoliday ? t('common.save') : t('spaces.schoolHolidayAdd')}
                                   </Button>
                                 </div>
+                                {editingHoliday && (
+                                  <ConfirmDialog
+                                    open={askDeleteHoliday}
+                                    onOpenChange={setAskDeleteHoliday}
+                                    layer="stacked"
+                                    title={t('spaces.schoolHolidayDeleteTitle', { title: editingHoliday.title })}
+                                    confirmLabel={t('common.delete')}
+                                    cancelLabel={t('common.cancel')}
+                                    variant="delete"
+                                    finalDescription={t('spaces.schoolHolidayDeleteFinal', { title: editingHoliday.title })}
+                                    onConfirm={() => { setAskDeleteHoliday(false); deleteHoliday(editingHoliday.id); updateSpace(selectedSpace); setShowHolidayForm(false); }}
+                                  />
+                                )}
                           </AdaptiveSheet>
                         )}
                       </>
@@ -17736,7 +17756,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             {editingEntry && (
                               <Button
                                 size="sm"
-                                onClick={() => handleDelete(editingEntry.id)}
+                                onClick={() => setAskDeleteTimetable(true)}
                                 variant="soft"
                                 tone="danger"
                                 className="text-xs"
@@ -17757,6 +17777,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               {editingEntry ? t('common.save') : t('spaces.timetableAddEntry')}
                             </Button>
                           </div>
+                          {editingEntry && (
+                            <ConfirmDialog
+                              open={askDeleteTimetable}
+                              onOpenChange={setAskDeleteTimetable}
+                              layer="stacked"
+                              title={t('spaces.timetableDeleteTitle', { subject: editingEntry.subject })}
+                              confirmLabel={t('common.delete')}
+                              cancelLabel={t('common.cancel')}
+                              variant="delete"
+                              finalDescription={t('spaces.timetableDeleteFinal', { subject: editingEntry.subject })}
+                              onConfirm={() => { setAskDeleteTimetable(false); handleDelete(editingEntry.id); }}
+                            />
+                          )}
                       </AdaptiveSheet>
                     )}
                 </div>
@@ -18377,6 +18410,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         const requests = myTemplateRequests[inboxTemplate.id] ?? [];
         const freeSlots = inboxTemplate.slots.filter(s => s.status === "free");
         return (
+          // delete-confirm-ok: Buchungs-Posteingang: eine Anfrage ablehnen, nichts Gespeichertes geht
           <AdaptiveSheet open onClose={() => setShowRequestInbox(false)} size="md" className="space-y-4">
             <div className="flex items-center justify-between">
               <DialogTitle className="text-base font-bold text-fg flex items-center gap-2">
@@ -18763,6 +18797,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
       {/* ── 1176: SOFT-BLOCK-SHEET — Scope/Dauer/Begründung ── */}
         {softBlockSheet && (
+          // delete-confirm-ok: Moderations-Formular (Sperre mit Dauer und Grund), keine Lösch-Frage
           <AdaptiveSheet open onClose={() => { setSoftBlockSheet(null); setSoftBlockSuggestion(null); }} layer="stacked" size="md" className="space-y-4">
               <div className="flex items-center justify-between">
                 <DialogTitle className="text-lg font-bold text-fg flex items-center gap-2">

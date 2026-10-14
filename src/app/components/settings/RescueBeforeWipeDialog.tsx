@@ -179,6 +179,7 @@ export default function RescueBeforeWipeDialog({ open, onProceed, onCancel, laye
 
   return (
     <>
+      {/* delete-confirm-ok: Rettungs-Angebot nach der zweistufigen Frage, selbst keine Lösch-Frage */}
       <CenteredAlertDialog open={open} onOpenChange={(next) => { if (!next) onCancel(); }} layer={layer}>
         <div className="flex justify-center mb-4">
           <div className="bg-accent-soft p-4 rounded-2xl">

@@ -758,6 +758,7 @@ function SuccessorPicker({ open, onClose, groupId, myDeviceId, onLeave }: Succes
   };
 
   return (
+    // delete-confirm-ok: „Ohne Übergabe verlassen" kommt erst nach dem zweistufigen Ja, wenn das Signieren scheiterte
     <AdaptiveSheet
       open={open}
       onClose={onClose}

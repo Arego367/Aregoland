@@ -147,6 +147,7 @@ export function LinkSafetyWarningDialog({
   const host = hostOfUrl(href) ?? href;
 
   return (
+    // delete-confirm-ok: warnt vor einer riskanten Adresse; „Trotzdem öffnen" löscht nichts
     <CenteredAlertDialog open={open} onOpenChange={onOpenChange}>
       <div className="flex justify-center mb-4">
         <div className="bg-danger-soft p-4 rounded-2xl">

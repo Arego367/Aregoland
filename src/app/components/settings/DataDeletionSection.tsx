@@ -246,6 +246,7 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => P
         )}
       </ConfirmDialog>
 
+      {/* delete-confirm-ok: zeigt nur den Lauf und ein Scheitern; „Erneut versuchen" nach dem zweistufigen Ja */}
       <CenteredAlertDialog open={open} onOpenChange={setOpen}>
         <div className="flex justify-center mb-4">
           <div className="bg-danger-soft p-4 rounded-2xl">

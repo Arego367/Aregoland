@@ -1381,6 +1381,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
         const isOwn = removeTarget === ownDeviceId;
         const busy = busyId === removeTarget;
         return (
+          // delete-confirm-ok: eigenes Gerät: die Entsperr-Bestätigung danach IST die zweite Stufe
           <ConfirmDialog
             open={removeTarget !== null}
             onOpenChange={(next) => { if (next) return; if (busy) return; setRemoveTarget(null); }}
@@ -1417,6 +1418,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
           Werts geben kann.
           Bausteine: CenteredAlertDialog + TextField + Button (0 App Module.md),
           derselbe Weg wie im Sperrbildschirm. */}
+      {/* delete-confirm-ok: zweite Stufe zum eigenen Gerät, mit Entsperr-Wert statt Knopf-Tausch */}
       <CenteredAlertDialog
         open={selfRemoveConfirm}
         onOpenChange={(next) => { if (next) return; if (busyId === ownDeviceId) return; setSelfRemoveConfirm(false); }}
