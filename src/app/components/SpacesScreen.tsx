@@ -2929,6 +2929,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [spaceCallIsScreenSharing, setSpaceCallIsScreenSharing] = useState(false);
   const [spaceCallModeratorIds, setSpaceCallModeratorIds] = useState<string[]>([]);
   const [spaceCallReconnecting, setSpaceCallReconnecting] = useState(false);
+  // 3278: Knoten-SFU weg, zu viele fuers Mesh — der Anruf steht ohne Medien.
+  const [spaceCallSfuStranded, setSpaceCallSfuStranded] = useState(false);
   const spaceCallManagerRef = useRef<SpaceCallManager | null>(null);
   const [showAddParticipant, setShowAddParticipant] = useState(false);
   /**
@@ -3087,6 +3089,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       },
       onModeratorsChange: setSpaceCallModeratorIds,
       onReconnectingChange: setSpaceCallReconnecting,
+      onSfuStrandedChange: setSpaceCallSfuStranded,
       onKicked: () => {
         // Ereignis von woanders (ein Moderator hat gehandelt) — bleibt Toast
         // und läuft jetzt direkt über den Baustein statt über die Prop, die
@@ -3383,6 +3386,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const handleLeaveSpaceCall = useCallback(() => {
     spaceCallManagerRef.current?.leave();
   }, []);
+
+  // 3278: Neu beitreten, wenn der Knoten weg ist und das Mesh nicht traegt —
+  // derselbe Beitritt wie vom Knopf, mit dem Medien-Typ des laufenden Anrufs.
+  const handleRejoinSpaceCall = useCallback(async () => {
+    const mgr = spaceCallManagerRef.current;
+    if (!mgr || !selectedSpace || spaceCallSpaceIdRef.current !== selectedSpace.id) return;
+    await mgr.leave();
+    void handleJoinSpaceCall(spaceCallMediaType);
+  }, [selectedSpace, spaceCallMediaType, handleJoinSpaceCall]);
 
   const getSpaceCallDisplayName = useCallback((deviceId: string) => {
     // 1101a: Die Geräte-ID (auch ihr Anfang) steht nirgends mehr in der
@@ -10636,6 +10648,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           localScreenStream={spaceCallLocalScreenStream}
           isScreenSharing={spaceCallIsScreenSharing}
           reconnecting={spaceCallReconnecting}
+          sfuStranded={spaceCallSfuStranded}
+          onRejoin={handleRejoinSpaceCall}
           moderatorIds={spaceCallModeratorIds}
           myDeviceId={identity.deviceId}
           getDisplayName={getSpaceCallDisplayName}

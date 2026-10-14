@@ -21,13 +21,14 @@ import { loadFsk } from '@/app/auth/fsk';
 import { showCallerName } from '@/app/lib/notif-content';
 import { setCallAnnouncement } from '@/app/lib/call-announcement';
 import { isNativeShell, nativeSetCallAudioMode } from '@/app/lib/native/bridge';
-import { SpaceCallManager } from '@/app/lib/space-call-manager';
+import { SpaceCallManager, MESH_PARTICIPANT_CAP } from '@/app/lib/space-call-manager';
 import Button from './Button';
 import Badge from './Badge';
 import CallControlButton from './CallControlButton';
 import { MediaScrim, MediaLabel, MEDIA_SURFACE } from './MediaOverlay';
 import InlineError from "@/app/components/InlineError";
 import LiveRegion from "@/app/components/LiveRegion";
+import StatusCard from "@/app/components/StatusCard";
 import type {
   SpaceCallState, SpaceCallParticipant, CallMediaType,
 } from '@/app/lib/space-call-manager';
@@ -53,6 +54,13 @@ interface SpaceCallOverlayProps {
    * wer im Anruf ist, schaut auf das Bild, nicht auf den Bildschirmrand.
    */
   callError?: string | null;
+  /**
+   * 3278: Die SFU des Hauses ist weg und es sind mehr da, als das Mesh traegt
+   * (`onSfuStrandedChange`) — der Anruf steht ohne Bild und Ton. Die Karte sagt
+   * es und bietet `onRejoin` an.
+   */
+  sfuStranded?: boolean;
+  onRejoin?: () => void;
   /** Callback: Teilnehmer-Anzeigename ermitteln */
   getDisplayName: (deviceId: string) => string;
   onLeave: () => void;
@@ -352,6 +360,7 @@ export default function SpaceCallOverlay({
   participants, localStream, localScreenStream, moderatorIds, myDeviceId, isScreenSharing,
   callError = null,
   reconnecting = false,
+  sfuStranded = false, onRejoin,
   getDisplayName, onLeave, onToggleMic, onToggleCamera,
   onSwitchCamera, onToggleScreenShare, onMuteRemote, onKick, guestIds, asGuest,
   onAddParticipant,
@@ -596,6 +605,25 @@ export default function SpaceCallOverlay({
           <InlineError className="mt-0">{callError}</InlineError>
         </div>
       </div>
+
+      {/* 3278: Knoten weg, zu viele fuers Mesh — Zustand mit dem Knopf, der ihn
+          loest (0.1.13). Kommt waehrend des Anrufs dazu, darum im Ansage-Bereich
+          (0.1.64); auf dem Anruf-Bild in eigener Flaeche wie die Absage darueber. */}
+      <LiveRegion tone="polite" className="absolute top-48 inset-x-0 z-30 flex justify-center px-4">
+        {sfuStranded && (
+          <div className="max-w-md w-full rounded-2xl bg-surface shadow-lg">
+            <StatusCard
+              tone="warning"
+              icon={<WifiOff size={18} aria-hidden="true" />}
+              title={t('spaceCall.sfuLostTitle')}
+              description={t('spaceCall.sfuLostBody', { cap: MESH_PARTICIPANT_CAP, count: totalParticipants })}
+              action={onRejoin ? (
+                <Button size="sm" variant="secondary" onClick={onRejoin}>{t('spaceCall.sfuLostRejoin')}</Button>
+              ) : undefined}
+            />
+          </div>
+        )}
+      </LiveRegion>
 
       {/* Screen Share: prominente Position (grosses Fenster) */}
       {activeScreenShare && (

@@ -8257,6 +8257,9 @@ echo "Phase 1c green (${DAEMON_RUN} daemon smokes run)."
   # ^ tests/call-2ctx-e2e.spec.ts
   # ^ tests/group-call-seal.spec.ts
   # ^ tests/space-call-reconnect.spec.ts
+  # ANRUF — die Knoten-SFU faellt mitten im Anruf weg (3278): zurueck aufs Mesh
+  #         bis 8, darueber die Karte mit „Neu beitreten". Ohne echte SFU.
+  # ^ tests/space-call-sfu-lost.spec.ts
   # ANRUF + CHAT — die Wiederbelebungs-Treppe an ECHTEN Verbindungen (zwei Browser-
   # Kontexte, echter Signaling-Server-Subprozess, echtes WebRTC). Der Smoke-Test in
   # Phase 1 prueft den TAKT, dieser hier prueft, dass der P2PManager ihn wirklich

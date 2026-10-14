@@ -98,6 +98,12 @@ export interface LiveKitCallbacks {
   onParticipantScreenShare: (identity: string, stream: MediaStream | null) => void;
   /** Teilnehmer hat die SFU verlassen. */
   onParticipantLeft: (identity: string) => void;
+  /**
+   * 3278: Die SFU ist weg, ohne dass wir getrennt haben (Container gestoppt,
+   * Knoten weg, LiveKits eigene Wiederverbindung aufgegeben). Ein bewusstes
+   * `disconnect()` meldet sich hier nicht.
+   */
+  onLost?: () => void;
 }
 
 export class LiveKitManager {
@@ -154,8 +160,13 @@ export class LiveKitManager {
       room.on(RoomEvent.Reconnecting, () => this.setStatus('reconnecting'));
       room.on(RoomEvent.Reconnected, () => this.setStatus('connected'));
       room.on(RoomEvent.Disconnected, () => {
+        // 3278: `disconnect()` nimmt `this.room` vorher weg — steht der Raum
+        // hier noch, hat nicht der Call getrennt, sondern die SFU ist weg.
+        const lost = this.room === room;
+        if (lost) this.room = null;
         this.clearAllStreams();
         this.setStatus('disconnected');
+        if (lost) this.callbacks.onLost?.();
       });
       room.on(RoomEvent.TrackSubscribed, (track, pub, participant) =>
         this.handleTrackSubscribed(track, pub, participant),
@@ -235,9 +246,11 @@ export class LiveKitManager {
 
   /** Verbindung sauber trennen. */
   disconnect(): void {
-    if (this.room) {
-      try { this.room.disconnect(); } catch { /* ok */ }
-      this.room = null;
+    const room = this.room;
+    // Erst loslassen, dann trennen: ihr `Disconnected` ist dann kein Verlust (3278).
+    this.room = null;
+    if (room) {
+      try { room.disconnect(); } catch { /* ok */ }
     }
     this.keyProvider = null;
     this.screenPublication = null;

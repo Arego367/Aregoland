@@ -88,6 +88,12 @@ export type CallMediaType = 'audio' | 'video';
 const DEFAULT_SFU_THRESHOLD = 6;
 /** Timeout fuer eine SFU-Token-Anfrage an den eigenen Knoten. */
 const SFU_TOKEN_TIMEOUT_MS = 10_000;
+/**
+ * 3278: So viele traegt das Mesh — der Server-Cap ohne SFU
+ * (MAX_SPACE_CALL_PARTICIPANTS). Faellt die SFU mitten im Call weg, geht der
+ * Call nur bis hierher zurueck aufs Mesh; ein 9er-Mesh rauscht ab.
+ */
+export const MESH_PARTICIPANT_CAP = 8;
 
 /**
  * 3005j: how long a sealed SDP/ICE waits for the key that opens it. A rejoin's
@@ -185,6 +191,14 @@ export interface SpaceCallCallbacks {
    * marks them „Gast"; the guest's own device marks the others it sees.
    */
   onGuestsChange?: (guestIds: string[]) => void;
+  /**
+   * 3278: Die SFU ist mitten im Call weggefallen und es sind mehr Teilnehmer
+   * da, als das Mesh traegt — `true`: ohne Bild und Ton, die Oberflaeche sagt
+   * es und bietet den Neu-Beitritt an. `false`: genug sind gegangen, das Mesh
+   * steht (oder der Call ist zu Ende). Passt der Call ins Mesh, kommt nichts —
+   * er laeuft dort einfach weiter.
+   */
+  onSfuStrandedChange?: (stranded: boolean) => void;
 }
 
 /** 2956: The answer to a guest admission (`admitGuest`). */
@@ -266,6 +280,12 @@ export class SpaceCallManager {
   private sfuTokenWaiters = new Map<string, { resolve: (v: { url: string; token: string }) => void; reject: (e: Error) => void }>();
   /** Schuetzt vor parallelen/ueberlappenden Moduswechseln. */
   private sfuTransitioning = false;
+  /** 3278: Die SFU dieses Calls ist weggefallen oder war beim Wechsel nicht zu erreichen. */
+  private sfuLost = false;
+  /** 3278: Seit dem Verlust steht das Mesh noch aus. */
+  private meshOwed = false;
+  /** 3278: SFU weg und zu viele fuers Mesh — der Call steht ohne Medien. */
+  private sfuStranded = false;
 
   // Signaling-Reconnect (Server-Neustart überleben)
   private reconnecting = false;
@@ -350,9 +370,10 @@ export class SpaceCallManager {
   }
 
   getParticipants(): SpaceCallParticipant[] {
-    if (this.mode === 'sfu') {
+    if (this.mode === 'sfu' || this.sfuStranded) {
       // Im SFU-Modus gibt es keine Mesh-PCs — die Teilnehmer-Liste kommt aus dem
       // Server-Roster, die Streams vom LiveKitManager (deviceId = LiveKit-identity).
+      // 3278: ebenso ohne SFU und ohne Mesh — alle bleiben sichtbar, ohne Bild.
       return Array.from(this.participantIds)
         .filter(id => id !== this.myDeviceId)
         .map(id => ({
@@ -725,7 +746,9 @@ export class SpaceCallManager {
     // 529: SFU-Eckdaten vom Server uebernehmen. `sfuAvailable` ist nur true, wenn
     // ein SFU-Knoten DIESES Hauses online ist; die Schwelle gibt der Server vor.
     this.participantIds = new Set(participants);
-    this.sfuAvailable = !!msg.sfuAvailable;
+    // 3278: eine mitten im Call weggefallene SFU bleibt fuer diesen Call weg —
+    // auch wenn der Server ihren Knoten nach einem Re-Join noch meldet.
+    this.sfuAvailable = !this.sfuLost && !!msg.sfuAvailable;
     this.sfuThreshold = typeof msg.sfuThreshold === 'number' ? msg.sfuThreshold : DEFAULT_SFU_THRESHOLD;
     this.sfuUrl = typeof msg.sfuUrl === 'string' ? msg.sfuUrl : null;
 
@@ -752,14 +775,19 @@ export class SpaceCallManager {
     // Mesh nur aufbauen, wenn wir (noch) NICHT in den SFU-Modus gehoeren — so
     // bauen wir bei einem grossen Call nicht erst Mesh-PCs auf, die `reconcileMode`
     // sofort wieder abreissen wuerde.
-    if (this.mode === 'mesh' && !this.desiredSfu()) {
+    if (this.mode === 'mesh' && !this.desiredSfu() && !this.sfuStranded) {
       // Mesh-Verbindungen aufbauen. Peers mit einer noch offenen (Neustart-
       // überlebenden) Verbindung überspringen — sonst würden wir das laufende
       // P2P-Mesh unnötig neu aushandeln. Für fehlende Peers gilt die
       // deterministische Initiator-Regel (siehe `shouldInitiateTo`).
-      for (const peerId of others) {
-        if (this.meshPeers.has(peerId)) continue;
-        if (this.shouldInitiateTo(peerId)) await this.createMeshOffer(peerId);
+      if (!this.meshCarries()) {
+        // 3278: nach einem SFU-Verlust nur bis 8 — das Fehlende holt `reconcileMode`.
+        this.meshOwed = true;
+      } else {
+        for (const peerId of others) {
+          if (this.meshPeers.has(peerId)) continue;
+          if (this.shouldInitiateTo(peerId)) await this.createMeshOffer(peerId);
+        }
       }
     } else if (this.mode === 'sfu') {
       // Schon im SFU-Modus (z.B. nach Signaling-Reconnect): die LiveKit-Verbindung
@@ -796,11 +824,15 @@ export class SpaceCallManager {
       catch (err) { console.warn('[SpaceCallManager] Sender-Key-Verteilung an Neu-Peer fehlgeschlagen', err); }
     }
 
-    if (this.mode === 'mesh' && !this.desiredSfu()) {
+    if (this.mode === 'mesh' && !this.desiredSfu() && !this.sfuStranded) {
       // Mesh-Aufbau symmetrisch zur `handleJoined`-Regel: wenn unsere Arego-ID
       // kleiner ist, bieten wir dem Neuzugang an; sonst warten wir auf dessen
       // Offer (kommt über space_call_sdp). So entsteht pro Paar genau ein Offer.
-      if (peerId !== this.myDeviceId && !this.meshPeers.has(peerId) && this.shouldInitiateTo(peerId)) {
+      if (!this.meshCarries()) {
+        // 3278: nach einem SFU-Verlust traegt das Mesh keinen Neunten — der
+        // Neue bekommt sein Mesh, sobald einer gegangen ist (`reconcileMode`).
+        this.meshOwed = true;
+      } else if (peerId !== this.myDeviceId && !this.meshPeers.has(peerId) && this.shouldInitiateTo(peerId)) {
         await this.createMeshOffer(peerId);
       }
     } else if (this.mode === 'sfu' && peerId !== this.myDeviceId) {
@@ -880,6 +912,39 @@ export class SpaceCallManager {
     const wantSfu = this.desiredSfu();
     if (wantSfu && this.mode === 'mesh') void this.switchToSfu();
     else if (!wantSfu && this.mode === 'sfu') void this.switchToMesh();
+    // 3278: das Mesh nach einem SFU-Verlust — sofort, oder sobald genug gegangen sind.
+    else if (this.meshOwed && this.participantIds.size <= MESH_PARTICIPANT_CAP) void this.switchToMesh();
+  }
+
+  /**
+   * 3278: Die SFU ist mitten im Call weg (LiveKit `Disconnected`, ohne dass wir
+   * getrennt haben). Nicht wieder auf sie wechseln — `sfuAvailable` faellt fuer
+   * diesen Call — und zurueck aufs Mesh; `switchToMesh` entscheidet, ob es traegt.
+   * Laeuft gerade ein Wechsel, zieht dessen `finally` den Modus nach.
+   */
+  private handleSfuLost(livekit: LiveKitManager): void {
+    if (this.livekit !== livekit || this.state !== 'active' || this.shuttingDown) return;
+    console.warn('[SpaceCallManager] SFU mitten im Call weg — zurueck aufs Mesh (Teilnehmer:', this.participantIds.size, ')');
+    this.markSfuLost();
+    this.reconcileMode();
+  }
+
+  /** 3278: Traegt das Mesh die Teilnehmerzahl? Ohne SFU-Verlust gilt die Schwelle wie bisher. */
+  private meshCarries(): boolean {
+    return !this.sfuLost || this.participantIds.size <= MESH_PARTICIPANT_CAP;
+  }
+
+  /** 3278: Diese SFU nicht wieder versuchen; das Mesh steht aus. */
+  private markSfuLost(): void {
+    this.sfuLost = true;
+    this.sfuAvailable = false;
+    this.meshOwed = true;
+  }
+
+  private setSfuStranded(stranded: boolean): void {
+    if (this.sfuStranded === stranded) return;
+    this.sfuStranded = stranded;
+    this.callbacks.onSfuStrandedChange?.(stranded);
   }
 
   /**
@@ -920,6 +985,7 @@ export class SpaceCallManager {
           this.sfuRemoteStreams.delete(identity);
           this.emitParticipants();
         },
+        onLost: () => { if (livekit) this.handleSfuLost(livekit); },
       });
 
       await livekit.connect(url, token);
@@ -963,6 +1029,13 @@ export class SpaceCallManager {
       try { livekit?.disconnect(); } catch { /* ok */ }
       if (this.livekit === livekit) this.livekit = null;
       if (this.mode === 'sfu') this.mode = 'mesh';
+      // 3278: Ueber der Schwelle baut niemand das Mesh zu den Neuen — das holt
+      // `reconcileMode` im `finally` nach, statt den Call halb stehen zu lassen.
+      // Traegt es die Zahl nicht, steht der Call ohne Medien und sagt es.
+      if (this.state === 'active' && !this.shuttingDown) {
+        this.markSfuLost();
+        if (!this.meshCarries()) { this.setSfuStranded(true); this.emitParticipants(); }
+      }
     } finally {
       this.sfuTransitioning = false;
       // Hat sich das Roster waehrend des Wechsels geaendert, jetzt nachziehen.
@@ -973,10 +1046,13 @@ export class SpaceCallManager {
   /**
    * SFU → Mesh: LiveKit trennen und das 8er-Mesh zu den verbliebenen Teilnehmern
    * neu aufbauen (deterministische Initiator-Regel). Greift, wenn die
-   * Teilnehmerzahl wieder auf/unter die Schwelle faellt.
+   * Teilnehmerzahl wieder auf/unter die Schwelle faellt — und wenn die SFU
+   * mitten im Call wegfaellt (3278): dann nur bis `MESH_PARTICIPANT_CAP`,
+   * darueber bleibt der Call ohne Medien stehen (`sfuStranded`), bis genug
+   * gegangen sind.
    */
   private async switchToMesh(): Promise<void> {
-    if (this.mode === 'mesh' || this.sfuTransitioning) return;
+    if ((this.mode === 'mesh' && !this.meshOwed) || this.sfuTransitioning) return;
     this.sfuTransitioning = true;
     try {
       try { this.livekit?.disconnect(); } catch { /* ok */ }
@@ -984,9 +1060,19 @@ export class SpaceCallManager {
       this.sfuRemoteStreams.clear();
       // SFU-Remote-Screen-Streams verwerfen — ihre Tracks sind mit dem Disconnect
       // tot; das Mesh fuellt `remoteScreenStreams` bei Bedarf neu (sonst bliebe
-      // ein eingefrorenes Screen-Bild stehen).
-      this.remoteScreenStreams.clear();
+      // ein eingefrorenes Screen-Bild stehen). Holt ein laufendes Mesh nur
+      // Fehlende nach (3278), bleiben seine Screen-Streams stehen.
+      if (this.mode === 'sfu') this.remoteScreenStreams.clear();
       this.mode = 'mesh';
+
+      if (!this.meshCarries()) {
+        console.warn('[SpaceCallManager] SFU weg, zu viele fuers Mesh (Teilnehmer:', this.participantIds.size, ')');
+        this.setSfuStranded(true);
+        this.emitParticipants();
+        return;
+      }
+      this.meshOwed = false;
+      this.setSfuStranded(false);
 
       const others = Array.from(this.participantIds).filter(id => id !== this.myDeviceId);
       if (this.e2ee && others.length > 0) {
@@ -1850,6 +1936,9 @@ export class SpaceCallManager {
     this.sfuTokenWaiters.clear();
     this.sfuTransitioning = false;
     this.mode = 'mesh';
+    this.sfuLost = false;
+    this.meshOwed = false;
+    this.setSfuStranded(false);
     this.sfuAvailable = false;
     this.sfuThreshold = DEFAULT_SFU_THRESHOLD;
     this.sfuUrl = null;

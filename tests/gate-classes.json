@@ -430,6 +430,7 @@
     "tests/space-anchor-notice.spec.ts": {"gate":"block","needs":"browser","blob":"c13852674289fafc4aaa1041a2cfbe0fb0a5c512"},
     "tests/space-bundle-exchange.smoke.mjs": {"gate":"block","needs":"none","blob":"1600913c21d95cadc07c09eb8613cd4d6d3109aa"},
     "tests/space-call-reconnect.spec.ts": {"gate":"warn","needs":"browser"},
+    "tests/space-call-sfu-lost.spec.ts": {"gate":"warn","needs":"browser"},
     "tests/space-chat-e2e-strict.smoke.mjs": {"gate":"block","needs":"none","blob":"26f52882de8d5007ca7ea7ad745b602d66b28608"},
     "tests/space-cloud-cross-owner.smoke.mjs": {"gate":"block","needs":"none","blob":"84ae7b79594d5d00ba8380125d43f68a9a635033"},
     "tests/space-discover-card.spec.ts": {"gate":"warn","needs":"browser"},
