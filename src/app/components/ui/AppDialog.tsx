@@ -52,10 +52,11 @@
  * solange keine Tastatur offen ist — ohne Tastatur ändert sich also nichts.
  */
 import * as React from 'react';
-import { X as XIcon } from 'lucide-react';
+import { Trash2, Undo2, X as XIcon } from 'lucide-react';
 import { createPortal } from 'react-dom';
 
 import { useTranslation } from '@/i18n/react';
+import LiveRegion from '../LiveRegion';
 import { cn } from './utils';
 import {
   composeHandlers,
@@ -721,21 +722,72 @@ export interface ConfirmDialogProps {
   confirmLabel: string;
   /** Text für den Abbrechen-Knopf. Default „Abbrechen". */
   cancelLabel?: string;
-  /** Variant des Bestätigen-Knopfs. `destructive` = rot. */
-  variant?: 'default' | 'destructive';
+  /**
+   * Variant des Bestätigen-Knopfs. `destructive` = rot, eine Stufe — für
+   * Gefährliches, das nichts löscht (ID wechseln, verstecken). `delete` = rot
+   * UND zweistufig: JEDE Lösch-, Entfernen-, Verlassen-, Leeren-Frage (0.1.8,
+   * 3276). Der rote Knopf löscht dort noch nicht, er dreht dasselbe Fenster
+   * auf Stufe 2 „Bist du sicher?".
+   */
+  variant?: 'default' | 'destructive' | 'delete';
+  /** Stufe 2 (nur `delete`): Titel. Default „Bist du sicher?". */
+  finalTitle?: React.ReactNode;
+  /**
+   * Stufe 2 (nur `delete`): EIN Satz, was danach weg ist. Default
+   * „Das lässt sich nicht rückgängig machen."
+   */
+  finalDescription?: React.ReactNode;
+  /**
+   * Stufe 2 (nur `delete`): Text des roten Knopfs. Default „Ja, " vor
+   * `confirmLabel` — ein einzelnes Wort klein („Löschen" → „Ja, löschen"),
+   * mehrere Wörter so wie sie stehen („Profil löschen" → „Ja, Profil löschen").
+   */
+  finalLabel?: string;
   /** Bestätigen ist gerade gesperrt (z.B. weil Backend lädt). */
   busy?: boolean;
-  /** Wird gerufen wenn der Nutzer bestätigt. */
+  /** Wird gerufen wenn der Nutzer bestätigt — bei `delete` erst auf Stufe 2. */
   onConfirm: () => void;
-  /** Optionaler Inhalt zwischen Beschreibung und Knöpfen. */
+  /** Optionaler Inhalt zwischen Beschreibung und Knöpfen (nur Stufe 1). */
   children?: React.ReactNode;
   size?: Size;
   layer?: Layer;
 }
 
+const CONFIRM_BTN = 'min-h-[44px] px-4 py-2 rounded-xl text-sm font-medium inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 disabled:opacity-50';
+const CANCEL_BTN_CLS = 'bg-surface-2 text-fg hover:brightness-110 focus-visible:ring-fg-muted';
+const DANGER_BTN_CLS = 'bg-danger text-danger-fg hover:brightness-110 focus-visible:ring-danger';
+const SAFE_BTN_CLS = 'bg-safe text-safe-fg hover:brightness-110 focus-visible:ring-safe';
+const GLYPH = 'w-4 h-4 shrink-0';
+
+/** „Löschen" → „löschen", „Profil löschen" bleibt — Hauptwörter behalten ihr Großes. */
+function finalVerb(label: string): string {
+  const trimmed = label.trim();
+  if (/\s/.test(trimmed)) return trimmed;
+  return trimmed.charAt(0).toLocaleLowerCase() + trimmed.slice(1);
+}
+
 /**
  * Standard-Bestätigungs-Dialog — Titel + Beschreibung + zwei Knöpfe.
  * Convenience-Wrapper über {@link CenteredAlertDialog}.
+ *
+ * **Löschen fragt zweimal, und die Knöpfe tauschen den Platz (0.1.8, Aras
+ * 3217at, gebaut 3276).** Bei `delete` löscht der rote Knopf nicht, er
+ * dreht DASSELBE Fenster auf Stufe 2. Dort steht „Ja, löschen" oben (rot,
+ * Mülleimer) und „Abbrechen" unten — genau auf den Bildpunkten, wo eben
+ * „Löschen" stand — in der Rolle `safe` (grün) mit dem Zurück-Pfeil. Ein
+ * versehentlicher Doppel-Tipp bricht also ab, statt zu löschen.
+ *
+ * Was das trägt, steht hier im Bau, nicht in den Aufrufern:
+ *   - **Eine feste Höhe über beide Stufen.** Beide Text-Stufen liegen im
+ *     selben Gitter-Feld übereinander, die nicht gezeigte nur `invisible` —
+ *     die Karte ist also so hoch wie die höhere der beiden und schrumpft beim
+ *     Wechsel nicht. Sonst rückte der untere Knopf (zentrierte Karte!).
+ *   - **Feste Knopf-Felder.** Handy: zwei Zeilen, Desktop: zwei gleich breite
+ *     Spalten. Wie lang die Aufschrift ist, verschiebt die Stelle nicht.
+ *   - **Ansage und Fokus.** Der Wechsel wird über eine `aria-live`-Zeile
+ *     angesagt, und der Fokus steht danach auf dem unteren Knopf, der jetzt
+ *     „Abbrechen" heißt — ein zweites Enter bricht ab.
+ *   - **Nie Farbe allein.** Jeder Knopf der Lösch-Frage trägt Wort UND Zeichen.
  */
 export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
   const {
@@ -744,65 +796,186 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
     confirmLabel,
     cancelLabel,
     variant = 'default',
+    finalTitle,
+    finalDescription,
+    finalLabel,
     busy = false,
     onConfirm,
     children,
     size = 'sm',
     layer = 'base',
   } = props;
+  const { t } = useTranslation();
+  const twoStage = variant === 'delete';
+  const cancelText = cancelLabel ?? t('common.cancel');
 
-  // Aufgabe 434c: Knopf-Farben aus den Rollen — Akzent (Standard) bzw. Gefahr.
-  const confirmBtnCls = variant === 'destructive'
-    ? 'bg-danger text-danger-fg hover:brightness-110 focus-visible:ring-danger'
-    : 'bg-accent text-accent-fg hover:brightness-110 focus-visible:ring-accent';
+  // Jedes Öffnen beginnt auf Stufe 1 — zurückgesetzt im Rendern, nicht im
+  // Effekt, sonst stünde beim Öffnen einen Frame lang noch Stufe 2 da.
+  const [stage, setStage] = React.useState<1 | 2>(1);
+  const [wasOpen, setWasOpen] = React.useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open && stage !== 1) setStage(1);
+  }
 
-  return (
-    <CenteredAlertDialog open={open} onOpenChange={onOpenChange} size={size} layer={layer}>
-      <AlertDialogTitle className="text-lg font-bold text-fg mb-2">
-        {title}
-      </AlertDialogTitle>
-      {description != null && (
+  const safeRef = React.useRef<HTMLButtonElement | null>(null);
+  React.useLayoutEffect(() => {
+    if (stage === 2) safeRef.current?.focus();
+  }, [stage]);
+
+  const sureTitle = finalTitle ?? t('common.confirmSureTitle');
+  const sureBody = finalDescription ?? t('common.confirmSureBody');
+  const yesLabel = finalLabel ?? t('common.confirmYes', { action: finalVerb(confirmLabel) });
+
+  // Der Name des Fensters und sein Satz folgen der Stufe; die andere Stufe
+  // steht nur als Platzhalter für die Höhe da (unsichtbar, nicht vorgelesen).
+  const stageOne = (live: boolean) => (
+    <div className={cn('[grid-area:1/1]', !live && 'invisible')} aria-hidden={live ? undefined : true}>
+      {live ? (
+        <AlertDialogTitle className="text-lg font-bold text-fg mb-2">{title}</AlertDialogTitle>
+      ) : (
+        <div className="text-lg font-bold text-fg mb-2">{title}</div>
+      )}
+      {description != null && (live ? (
         <AlertDialogDescription className="text-sm text-fg-muted mb-5 leading-relaxed">
           {description}
         </AlertDialogDescription>
-      )}
+      ) : (
+        <div className="text-sm text-fg-muted mb-5 leading-relaxed">{description}</div>
+      ))}
       {children}
+    </div>
+  );
+  const stageTwo = (live: boolean) => (
+    <div className={cn('[grid-area:1/1]', !live && 'invisible')} aria-hidden={live ? undefined : true}>
+      {live ? (
+        <AlertDialogTitle className="text-lg font-bold text-fg mb-2">{sureTitle}</AlertDialogTitle>
+      ) : (
+        <div className="text-lg font-bold text-fg mb-2">{sureTitle}</div>
+      )}
+      {live ? (
+        <AlertDialogDescription className="text-sm text-fg-muted mb-5 leading-relaxed">
+          {sureBody}
+        </AlertDialogDescription>
+      ) : (
+        <div className="text-sm text-fg-muted mb-5 leading-relaxed">{sureBody}</div>
+      )}
+    </div>
+  );
+
+  if (!twoStage) {
+    // Aufgabe 434c: Knopf-Farben aus den Rollen — Akzent (Standard) bzw. Gefahr.
+    const confirmBtnCls = variant === 'destructive' ? DANGER_BTN_CLS
+      : 'bg-accent text-accent-fg hover:brightness-110 focus-visible:ring-accent';
+    return (
+      <CenteredAlertDialog open={open} onOpenChange={onOpenChange} size={size} layer={layer}>
+        <AlertDialogTitle className="text-lg font-bold text-fg mb-2">
+          {title}
+        </AlertDialogTitle>
+        {description != null && (
+          <AlertDialogDescription className="text-sm text-fg-muted mb-5 leading-relaxed">
+            {description}
+          </AlertDialogDescription>
+        )}
+        {children}
+        {/*
+          Mobile-Stack-Reihenfolge richtet sich nach der Variante:
+          - `destructive`: `flex-col` → Abbrechen oben, gefährlicher Knopf unten.
+            Daumen landet auf Handy zuerst auf dem oberen Knopf; bei roten Aktionen
+            soll das nicht die destruktive sein (Tester-Audit aus Aufgabe 1359).
+          - sonst: `flex-col-reverse` → primärer Knopf oben (Standard-Stack-Reihenfolge
+            für Bestätigen/Weiter, wo der Daumen den Hauptpfad treffen soll).
+          Desktop (`sm:flex-row sm:justify-end`) bleibt für beide Varianten gleich:
+          Abbrechen links, Aktion rechts.
+        */}
+        <div className={cn(
+          'flex sm:flex-row sm:justify-end gap-2 mt-5',
+          variant === 'destructive' ? 'flex-col' : 'flex-col-reverse',
+        )}>
+          <AlertDialogCancel asChild>
+            <button type="button" disabled={busy} className={cn(CONFIRM_BTN, CANCEL_BTN_CLS)}>
+              {cancelText}
+            </button>
+          </AlertDialogCancel>
+          <AlertDialogAction asChild>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onConfirm}
+              className={cn(CONFIRM_BTN, confirmBtnCls)}
+            >
+              {confirmLabel}
+            </button>
+          </AlertDialogAction>
+        </div>
+      </CenteredAlertDialog>
+    );
+  }
+
+  return (
+    <CenteredAlertDialog open={open} onOpenChange={onOpenChange} size={size} layer={layer}>
+      <div className="grid" data-confirm-stage={stage}>
+        {stageOne(stage === 1)}
+        {stageTwo(stage === 2)}
+      </div>
+      {/* Die Ansage-Zeile steht ab dem Öffnen da, nur ihr Inhalt kommt mit
+          Stufe 2 (0.1.64) — höflich, damit sie die Ansage des Fokus-Knopfs
+          „Abbrechen" nicht abschneidet. */}
+      <LiveRegion tone="polite" className="sr-only">
+        {stage === 2 && <span>{sureTitle} {sureBody}</span>}
+      </LiveRegion>
       {/*
-        Mobile-Stack-Reihenfolge richtet sich nach der Variante:
-        - `destructive`: `flex-col` → Abbrechen oben, gefährlicher Knopf unten.
-          Daumen landet auf Handy zuerst auf dem oberen Knopf; bei roten Aktionen
-          soll das nicht die destruktive sein (Tester-Audit aus Aufgabe 1359).
-        - sonst: `flex-col-reverse` → primärer Knopf oben (Standard-Stack-Reihenfolge
-          für Bestätigen/Weiter, wo der Daumen den Hauptpfad treffen soll).
-        Desktop (`sm:flex-row sm:justify-end`) bleibt für beide Varianten gleich:
-        Abbrechen links, Aktion rechts.
+        Feste Felder: Handy zwei Zeilen, Desktop zwei gleich breite Spalten.
+        Stufe 1: Abbrechen | Löschen. Stufe 2: Ja, löschen | Abbrechen (grün).
+        Das zweite Feld (unten bzw. rechts) ist die Stelle, auf der ein
+        Doppel-Tipp landet — in Stufe 2 steht dort der Ausgang.
       */}
-      <div className={cn(
-        'flex sm:flex-row sm:justify-end gap-2 mt-5',
-        variant === 'destructive' ? 'flex-col' : 'flex-col-reverse',
-      )}>
-        <AlertDialogCancel asChild>
-          <button
-            type="button"
-            disabled={busy}
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-surface-2 text-fg hover:brightness-110 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fg-muted disabled:opacity-50"
-          >
-            {cancelLabel ?? 'Abbrechen'}
-          </button>
-        </AlertDialogCancel>
-        <AlertDialogAction asChild>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onConfirm}
-            className={cn(
-              'min-h-[44px] px-4 py-2 rounded-xl text-sm font-medium focus-visible:outline-none focus-visible:ring-2 disabled:opacity-50',
-              confirmBtnCls,
-            )}
-          >
-            {confirmLabel}
-          </button>
-        </AlertDialogAction>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-5">
+        {stage === 1 ? (
+          <>
+            <AlertDialogCancel asChild>
+              <button key="s1-cancel" type="button" disabled={busy} className={cn(CONFIRM_BTN, CANCEL_BTN_CLS)}>
+                {cancelText}
+              </button>
+            </AlertDialogCancel>
+            <button
+              key="s1-delete"
+              type="button"
+              disabled={busy}
+              onClick={() => setStage(2)}
+              className={cn(CONFIRM_BTN, DANGER_BTN_CLS)}
+            >
+              <Trash2 className={GLYPH} aria-hidden="true" />
+              {confirmLabel}
+            </button>
+          </>
+        ) : (
+          <>
+            <AlertDialogAction asChild>
+              <button
+                key="s2-yes"
+                type="button"
+                disabled={busy}
+                onClick={onConfirm}
+                className={cn(CONFIRM_BTN, DANGER_BTN_CLS)}
+              >
+                <Trash2 className={GLYPH} aria-hidden="true" />
+                {yesLabel}
+              </button>
+            </AlertDialogAction>
+            <AlertDialogCancel asChild>
+              <button
+                key="s2-cancel"
+                ref={safeRef}
+                type="button"
+                className={cn(CONFIRM_BTN, SAFE_BTN_CLS)}
+              >
+                <Undo2 className={GLYPH} aria-hidden="true" />
+                {cancelText}
+              </button>
+            </AlertDialogCancel>
+          </>
+        )}
       </div>
     </CenteredAlertDialog>
   );

@@ -1921,8 +1921,10 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         confirmLabel={deleteAsk?.kind === 'purge' ? t('cloud.trash.purge')
           : deleteAsk?.kind === 'emptyTrash' ? t('cloud.trash.emptyAll')
           : t('cloud.delete')}
+        // „Endgültig löschen" → „Ja, Endgültig löschen" läse falsch (0.1.8).
+        finalLabel={deleteAsk?.kind === 'purge' || deleteAsk?.kind === 'emptyTrash' ? t('common.confirmYesDelete') : undefined}
         cancelLabel={t('common.cancel')}
-        variant="destructive"
+        variant="delete"
         onConfirm={() => {
           const ask = deleteAsk;
           setDeleteAsk(null);

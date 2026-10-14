@@ -110,6 +110,8 @@ test('2951c: deleting another entry in the reader leaves the open draft alone', 
   await page.locator('[aria-label^="Eintrag von"]').first().click();
   await page.getByRole('dialog').getByRole('button', { name: 'Löschen', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Löschen', exact: true }).click();
+  // Löschen fragt zweimal (0.1.8, 3276).
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Ja, löschen', exact: true }).click();
 
   await expect(page.locator('[aria-label^="Eintrag von"]')).toHaveCount(0);
   await expect(page.locator(AREA)).toHaveValue('Mein Entwurf.');

@@ -1152,7 +1152,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         description={t("diary.deleteConfirmBody")}
         confirmLabel={t("diary.delete")}
         cancelLabel={t("common.cancel")}
-        variant="destructive"
+        variant="delete"
         onConfirm={() => { if (confirmDeleteId) void handleDelete(confirmDeleteId); }}
       />
 

@@ -239,6 +239,18 @@
   --warning:     oklch(calc(0.48 + var(--ink) * 0.28) var(--warning-c) var(--warning-h));
   --warning-fg:  oklch(calc(0.98 - var(--ink) * 0.86) 0 0);
   --warning-soft: color-mix(in oklab, var(--warning) 18%, transparent);
+
+  /* Sicher (Grün 150) — Aras 3217at, gebaut 3276. EINE Verwendung: das
+     „Abbrechen" auf Stufe 2 einer Lösch-Frage (ConfirmDialog, 0.1.8), wo es
+     „hier geht es raus" sagt. Funktions-Rolle, kein Paletten-Grün — ein Knopf
+     nimmt nie einen Paletten-Ton (0.1.7). Die Helligkeiten sind die der
+     grünen Akzent-Zeile (0.1.2: hell 0.45 · dunkel 0.69, dort AA gemessen),
+     Sättigung wie der Akzent. Wort und Zeichen stehen immer mit dabei. */
+  --safe-c: 0.15;
+  --safe-h: 150;
+  --safe:     oklch(calc(0.45 + var(--ink) * 0.24) var(--safe-c) var(--safe-h));
+  --safe-fg:  oklch(calc(0.98 - var(--ink) * 0.86) 0 0);
+  --safe-soft: color-mix(in oklab, var(--safe) 16%, transparent);
 }
 
 /* ----------------------------------------------------------------------------
@@ -358,6 +370,9 @@
   --color-warning: var(--warning);
   --color-warning-fg: var(--warning-fg);
   --color-warning-soft: var(--warning-soft);
+  --color-safe: var(--safe);
+  --color-safe-fg: var(--safe-fg);
+  --color-safe-soft: var(--safe-soft);
 
   /* Icon-Palette (434b) → text-icon-blue, bg-icon-blue-soft, bg-icon-blue-solid,
      ring-icon-blue … Konsumiert über module-colors.ts; Glyphen bleiben fest. */

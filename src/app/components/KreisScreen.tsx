@@ -2453,7 +2453,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         description={moderateConfirm ? t("kreis.momentModerateConfirmBody", { author: momentAuthorLabel(moderateConfirm.authorDeviceId, moderateConfirm.authorName) }) : ""}
         confirmLabel={t("kreis.memberRemoveAction")}
         cancelLabel={t("common.cancel")}
-        variant="destructive"
+        variant="delete"
         onConfirm={() => {
           // Ging es nicht, bleibt die Vollansicht mit ihrer Absage offen — sonst
           // stünde der Moment nach dem Schließen unverändert da und niemand

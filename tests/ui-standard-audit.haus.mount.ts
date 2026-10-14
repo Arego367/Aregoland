@@ -411,8 +411,9 @@ export const CASES: AuditCases = {
   },
   'haus/raum-loeschen-doppelt': {
     deck: '911',
-    // Wie oben, plus „Weiter" — Stufe 2 kommt nur, wenn Unter-Raeume dranhaengen.
-    open: ['button:has-text("Wohnzimmer")', 'button:has-text("Raum löschen")', 'button:has-text("Weiter")'],
+    // Wie oben, plus „Löschen" im Dialog — Stufe 2 „Bist du sicher?" mit dem
+    // gruenen „Abbrechen" (Rolle `safe`, 0.1.8/3276) und der Unter-Raum-Zahl.
+    open: ['button:has-text("Wohnzimmer")', 'button:has-text("Raum löschen")', '[role="alertdialog"] button:has-text("Löschen")'],
     render: () => spacesScreen({ spaceId: 'space-1', tab: 'chats' }),
     seed: () => localStorage.setItem('aregoland_spaces', JSON.stringify([SPACE_WITH_SUBROOM])),
   },

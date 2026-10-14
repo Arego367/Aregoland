@@ -2430,8 +2430,10 @@ export default function SpaceCloudTab({
         confirmLabel={deleteAsk?.kind === 'purge' ? t('spaceCloud.trash.purge')
           : deleteAsk?.kind === 'emptyTrash' ? t('spaceCloud.trash.emptyAll')
           : t('spaceCloud.delete')}
+        // „Endgültig löschen" → „Ja, Endgültig löschen" läse falsch (0.1.8).
+        finalLabel={deleteAsk?.kind === 'purge' || deleteAsk?.kind === 'emptyTrash' ? t('common.confirmYesDelete') : undefined}
         cancelLabel={t('common.cancel')}
-        variant="destructive"
+        variant="delete"
         onConfirm={() => {
           const ask = deleteAsk;
           setDeleteAsk(null);

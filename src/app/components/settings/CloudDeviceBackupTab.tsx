@@ -1398,7 +1398,9 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
             // als wäre danach alles weg.
             confirmLabel={isOwn ? t('settings.deviceRemoveSelfNext') : t('settings.deviceRemove')}
             cancelLabel={t('common.cancel')}
-            variant="destructive"
+            // 3276: Beim eigenen Gerät IST die Entsperr-Bestätigung die zweite
+            // Stufe — eine dritte davor wäre keine Sicherung, nur ein Tipp mehr.
+            variant={isOwn ? 'destructive' : 'delete'}
             busy={busy}
             onConfirm={() => { if (td) removeDevice(td); setRemoveTarget(null); }}
           />

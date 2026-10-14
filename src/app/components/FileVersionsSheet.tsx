@@ -305,7 +305,7 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
         description={ask?.kind === 'restore' ? t('cloud.versions.confirmRestore') : t('cloud.versions.confirmDelete')}
         confirmLabel={ask?.kind === 'restore' ? t('cloud.versions.restore') : t('cloud.delete')}
         cancelLabel={t('common.cancel')}
-        variant={ask?.kind === 'restore' ? 'default' : 'destructive'}
+        variant={ask?.kind === 'restore' ? 'default' : 'delete'}
         onConfirm={() => {
           const a = ask;
           setAsk(null);

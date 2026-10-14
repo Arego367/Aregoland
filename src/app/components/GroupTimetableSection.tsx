@@ -365,7 +365,7 @@ function PlanBlatt({ plan, canRemove, onClose, onRename, onRemove }: {
         description={t("kreis.timetablePlanRemoveConfirmBody")}
         confirmLabel={t("kreis.timetablePlanRemove")}
         cancelLabel={t("common.cancel")}
-        variant="destructive"
+        variant="delete"
         onConfirm={() => {
           setRueckfrage(false);
           if (onRemove()) onClose();

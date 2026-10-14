@@ -868,7 +868,7 @@ export function CloudProviderSettingsSheet({
       description={deleteQuestion}
       confirmLabel={t('cloud.providers.deleteAccountAction')}
       cancelLabel={t('common.cancel')}
-      variant="destructive"
+      variant="delete"
       onConfirm={() => {
         const id = deleteAskId;
         setDeleteAskId(null);

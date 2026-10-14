@@ -457,7 +457,7 @@ export default function WorldFilterEditor({
         description={t("world.filterEditorDeleteConfirmBody", { name: draft.name })}
         confirmLabel={t("world.filterEditorDelete")}
         cancelLabel={t("common.cancel")}
-        variant="destructive"
+        variant="delete"
         onConfirm={handleDelete}
         layer="stacked"
       />

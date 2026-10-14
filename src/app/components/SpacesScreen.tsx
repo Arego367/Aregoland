@@ -1427,15 +1427,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [roomMemberIds, setRoomMemberIds] = useState<Set<string>>(new Set());
   const [openRoom, setOpenRoom] = useState<Room | null>(null);
   // 180e: Raum-Lösch-Bestätigung. deleteRoomId = Raum, der gerade zum Löschen
-  // ansteht (null = kein Dialog offen). Stage 2 ist die Doppel-Bestätigung,
-  // die nur erscheint, wenn Unter-Räume mitkaskadieren.
+  // ansteht (null = kein Dialog offen). Die zweite Stufe bringt seit 3276 der
+  // ConfirmDialog selbst mit (0.1.8) — hängen Unter-Räume dran, nennt sie die
+  // Anzahl.
   const [deleteRoomId, setDeleteRoomId] = useState<string | null>(null);
-  const [deleteRoomStage, setDeleteRoomStage] = useState<1 | 2>(1);
-  // Der Bestätigen-Knopf schließt seinen Dialog automatisch. Beim Wechsel von
-  // Stufe 1 → 2 würde dieses Auto-Schließen sonst auch deleteRoomId leeren und
-  // Stufe 2 nie zeigen. Die Ref hält den Ziel-Stand synchron im Click-Event, so
-  // dass onOpenChange unterscheiden kann: echtes Abbrechen vs. Stufen-Wechsel.
-  const deleteRoomStageRef = useRef<1 | 2>(1);
   // Aufgabe 1195b: Eltern-Raum für rekursive Verschachtelung. null = direkt
   // unterm Haus. UI-Setter folgt in 1195c (Sub a3). Bis dahin nur über
   // programmatische API (createRoomInSpace).
@@ -8775,13 +8770,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   };
 
   // 180e: Raum-Löschen ist kaskadierend und nicht umkehrbar — deshalb nie mit
-  // einem Tipp. Der Knopf öffnet eine Sicherheitsabfrage (requestDeleteRoom);
-  // hängen Unter-Räume dran, kommt eine bewusst deutliche Doppel-Bestätigung
-  // (stage 2). performDeleteRoom führt die eigentliche Kaskade aus.
+  // einem Tipp. Der Knopf öffnet eine Sicherheitsabfrage (requestDeleteRoom),
+  // die wie jede Lösch-Frage zweistufig ist (0.1.8); hängen Unter-Räume dran,
+  // nennt Stufe 2 ihre Anzahl. performDeleteRoom führt die Kaskade aus.
   const requestDeleteRoom = (roomId: string) => {
     setDeleteRoomId(roomId);
-    setDeleteRoomStage(1);
-    deleteRoomStageRef.current = 1;
   };
   const performDeleteRoom = (roomId: string) => {
     if (!selectedSpace) return;
@@ -8813,8 +8806,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
     if (openRoom && toRemove.has(openRoom.id)) setOpenRoom(null);
     setDeleteRoomId(null);
-    setDeleteRoomStage(1);
-    deleteRoomStageRef.current = 1;
   };
 
   const renderHeader = (title: string, backAction: () => void, action?: { label: string; onClick: () => void }) => (
@@ -14746,7 +14737,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   description={t('spaces.chatDeleteConfirmBody')}
                                   confirmLabel={t('common.delete')}
                                   cancelLabel={t('common.cancel')}
-                                  variant="destructive"
+                                  variant="delete"
                                   onConfirm={() => {
                                     setConfirmDeleteChannelId(null);
                                     handleDeleteChannel(ch.id);
@@ -14887,7 +14878,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   description={t('spaces.roleDeleteConfirmBody', { name: cr.name })}
                                   confirmLabel={t('common.delete')}
                                   cancelLabel={t('common.cancel')}
-                                  variant="destructive"
+                                  variant="delete"
                                   onConfirm={() => {
                                   setConfirmDeleteRoleId(null);
                                   // Rolle löschen: betroffene Mitglieder auf "guest"
@@ -18587,48 +18578,30 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       )}
 
             {/* ── 180e: RAUM LÖSCHEN — Sicherheitsabfrage (Modul 6.2) ──
-          Stufe 1: einfache Bestätigung. Hängen Unter-Räume dran, nennt sie die
-          Anzahl und „Weiter\" führt zu Stufe 2 (Doppel-Bestätigung „Willst du es
-          wirklich?\"). Ohne Unter-Räume löscht Stufe 1 direkt. */}
+          Zweistufig wie jede Lösch-Frage (0.1.8). Hängen Unter-Räume dran,
+          nennen beide Stufen die Anzahl. */}
       {(() => {
         if (!selectedSpace || deleteRoomId === null) return null;
         const rooms = selectedSpace.rooms ?? [];
         const subCount = getRoomDescendants(rooms, deleteRoomId).length;
         const roomName = rooms.find(r => r.id === deleteRoomId)?.name ?? "";
         const hasSubs = subCount > 0;
-        const close = () => { setDeleteRoomId(null); setDeleteRoomStage(1); deleteRoomStageRef.current = 1; };
         return (
-          <>
-            {/* Stufe 1 — Bestätigung (mit Unter-Raum-Anzahl, falls vorhanden). */}
-            <ConfirmDialog
-              open={deleteRoomStage === 1}
-              // Beim Wechsel auf Stufe 2 hat onConfirm die Ref schon auf 2 gesetzt
-              // (läuft vor dem Auto-Schließen) — dann NICHT schließen.
-              onOpenChange={(o) => { if (!o && deleteRoomStageRef.current === 1) close(); }}
-              title={t("spaces.deleteRoomConfirmTitle")}
-              description={hasSubs
-                ? t("spaces.deleteRoomConfirmBodyWithSubs", { name: roomName, count: subCount })
-                : t("spaces.deleteRoomConfirmBody", { name: roomName })}
-              confirmLabel={hasSubs ? t("spaces.deleteRoomContinue") : t("spaces.deleteRoomConfirm")}
-              cancelLabel={t("common.cancel")}
-              variant="destructive"
-              onConfirm={() => {
-                if (hasSubs) { deleteRoomStageRef.current = 2; setDeleteRoomStage(2); }
-                else performDeleteRoom(deleteRoomId);
-              }}
-            />
-            {/* Stufe 2 — Doppel-Bestätigung, nur bei Unter-Räumen. */}
-            <ConfirmDialog
-              open={deleteRoomStage === 2}
-              onOpenChange={(o) => { if (!o) close(); }}
-              title={t("spaces.deleteRoomDoubleConfirmTitle")}
-              description={t("spaces.deleteRoomDoubleConfirmBody", { name: roomName, count: subCount })}
-              confirmLabel={t("spaces.deleteRoomConfirmFinal")}
-              cancelLabel={t("common.cancel")}
-              variant="destructive"
-              onConfirm={() => performDeleteRoom(deleteRoomId)}
-            />
-          </>
+          <ConfirmDialog
+            open
+            onOpenChange={(o) => { if (!o) setDeleteRoomId(null); }}
+            title={t("spaces.deleteRoomConfirmTitle")}
+            description={hasSubs
+              ? t("spaces.deleteRoomConfirmBodyWithSubs", { name: roomName, count: subCount })
+              : t("spaces.deleteRoomConfirmBody", { name: roomName })}
+            confirmLabel={t("spaces.deleteRoomConfirm")}
+            cancelLabel={t("common.cancel")}
+            variant="delete"
+            finalDescription={hasSubs
+              ? t("spaces.deleteRoomDoubleConfirmBody", { name: roomName, count: subCount })
+              : undefined}
+            onConfirm={() => performDeleteRoom(deleteRoomId)}
+          />
         );
       })()}
 
@@ -18642,7 +18615,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         description={t("spaces.bookingDeleteConfirmBody", { title: spaceBookingTemplates.find(tp => tp.id === deleteTemplateId)?.title ?? "" })}
         confirmLabel={t("spaces.bookingDeleteTemplate")}
         cancelLabel={t("common.cancel")}
-        variant="destructive"
+        variant="delete"
         onConfirm={confirmDeleteTemplate}
       />
 

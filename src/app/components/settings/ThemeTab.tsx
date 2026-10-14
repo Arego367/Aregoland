@@ -1103,7 +1103,7 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
         description={deleteTarget ? t("settings.themeDeleteDesc", { name: deleteTarget.name }) : ""}
         confirmLabel={t("settings.themeDeleteConfirm")}
         cancelLabel={t("settings.cancel")}
-        variant="destructive"
+        variant="delete"
         onConfirm={handleDeleteTheme}
       />
     </>

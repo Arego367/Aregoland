@@ -239,7 +239,7 @@ export default function WorldListEditor({
         description={t("world.listEditorDeleteConfirmBody", { name: draft.name })}
         confirmLabel={t("world.listEditorDelete")}
         cancelLabel={t("common.cancel")}
-        variant="destructive"
+        variant="delete"
         onConfirm={handleDelete}
         layer="stacked"
       />
