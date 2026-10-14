@@ -16,6 +16,9 @@
 //   3. K self-sets 6 → S1/S2 follow; S1 self-sets 16 → K follows (one level).
 //   4. V unlinks K → the guardian is gone on S1/S2 too.
 //   5. Start-up pass: a profile row that ran apart is aligned again (restart).
+//   5b. 3274c: K deletes profile S3 from the main profile (`/identity/unlink`,
+//       „Profil löschen") → S3 is purged whole: rows, AL-ID, tombstone; a
+//       retry answers `target_not_linked`.
 //   6. D1: S1 deletes → only S1 (scope 'profile'); K and S2 stay.
 //   7. D1: K deletes → K and S2 gone (scope 'account').
 //
@@ -31,7 +34,7 @@ import { dirname, resolve } from 'path';
 import Database from 'better-sqlite3';
 import {
   makeIdentity, signEudiRegister, signChildLink, signChildUnlink, signIdentitySeparate,
-  signAccountDelete, signFskSelfSet, signWsAuth,
+  signAccountDelete, signFskSelfSet, signWsAuth, signIdentityUnlink,
 } from './test-child-identity.mjs';
 import { WebSocket } from './websocket-client.js';
 import { smokePort } from './test-port.mjs';
@@ -129,6 +132,7 @@ try {
   const K = await makeIdentity();
   const S1 = await makeIdentity();
   const S2 = await makeIdentity();
+  const S3 = await makeIdentity();
 
   devV = await new Device(V).connect(18);
   assertEq((await post('/eudi/register', await signEudiRegister(K, HASH))).status, 200, 'setup: K registers the anchor');
@@ -142,6 +146,7 @@ try {
   devV.events.length = 0;
   assertEq((await post('/identity/separate', await signIdentitySeparate(K, HASH, 'create', S1, { device_name: 'S1' }))).status, 200, '1 S1 created');
   assertEq((await post('/identity/separate', await signIdentitySeparate(K, HASH, 'create', S2, { device_name: 'S2' }))).status, 200, '1 S2 created');
+  assertEq((await post('/identity/separate', await signIdentitySeparate(K, HASH, 'create', S3, { device_name: 'S3' }))).status, 200, '1 S3 created');
   assertEq(row(S1.id)?.guardian_1, V.id, '1 S1 carries the guardian');
   assertEq(row(S1.id)?.fsk_stufe, 18, '1 S1 carries the account level');
   assertEq(row(S1.id)?.fsk_self_chosen, 1, '1 S1 level is marked self-chosen like the account');
@@ -171,6 +176,22 @@ try {
   await waitForReady();
   assertEq(row(S2.id)?.fsk_stufe, 16, '5 S2 back on the account level');
   assertEq(row(S2.id)?.guardian_1 ?? null, null, '5 S2 drops a guardian the account does not have');
+
+  console.log('--- 5b: deleting a profile from the main profile purges it whole ---');
+  const devS3 = await new Device(S3).connect(0);
+  devS3.disconnect();
+  const alIdOf = (id) => withDb((s) => s.prepare(`SELECT al_id FROM al_id_registry WHERE device_id = ?`).get(id))?.al_id ?? null;
+  assertEq(typeof alIdOf(S3.id), 'string', '5b setup: S3 holds an AL-ID after its login');
+  const un = await post('/identity/unlink', await signIdentityUnlink(K, HASH, S3.id, { public_key_jwk: K.jwk }));
+  assertEq(un.status, 200, '5b unlink of S3 accepted');
+  assertEq(un.json?.purged, true, '5b S3 purged');
+  assertEq(tombstoned(S3.id), true, '5b S3 tombstoned');
+  assertEq(linked(S3.id), false, '5b S3 link row gone');
+  assertEq(row(S3.id), null, '5b S3 user_auth row gone');
+  assertEq(alIdOf(S3.id), null, '5b S3 AL-ID freed');
+  assertEq(linked(K.id) && !tombstoned(K.id), true, '5b the main account stays');
+  const again = await post('/identity/unlink', await signIdentityUnlink(K, HASH, S3.id, { public_key_jwk: K.jwk }));
+  assertEq(again.json?.error, 'target_not_linked', '5b a retry answers target_not_linked');
 
   console.log('--- 6: D1 — deleting from a profile deletes only the profile ---');
   const d1 = await post('/account/delete', await signAccountDelete(S1, { public_key_jwk: S1.jwk }));

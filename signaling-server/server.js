@@ -28504,6 +28504,21 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'target_not_linked' }));
         return;
       }
+      // 3274c: a separated profile is not a device that leaves the account but
+      // an identity that ends — „Profil löschen" in the Profiles tab (and the
+      // take-back of a half-made profile) land here. Dropping only the link row
+      // left its `user_auth` row and its AL-ID behind: an anchorless identity
+      // whose AL-ID stayed taken until the 180-day clean-up, with no tombstone.
+      // It goes the way of the D1 path (`/account/delete` from inside the
+      // profile): purged whole — rows, AL-ID, tombstone, open sockets. A retry
+      // finds no link row and answers `target_not_linked`, which the app takes
+      // as done.
+      if (isSeparatedProfileRow(target_device_id)) {
+        await purgeSingleDeviceId(target_device_id, { reason: 'manual' });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, purged: true, linked_identities: listClusterForCaller(normalized, device_id) }));
+        return;
+      }
       db.run(
         `DELETE FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ?`,
         [normalized, target_device_id]
