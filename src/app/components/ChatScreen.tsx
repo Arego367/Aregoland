@@ -9,13 +9,8 @@ import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { ShieldedContext } from "@/app/components/ui/overlay";
 import AppMenu, { AppContextMenu } from "./AppMenu";
-import {
-  CenteredAlertDialog,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogAction,
-  AlertDialogCancel,
-} from "@/app/components/ui/AppDialog";
+import { ConfirmDialog } from "@/app/components/ui/AppDialog";
+import RadioCardGroup from "./RadioCardGroup";
 import { loadHistory, saveHistory, clearChatLocal, isPersistableRoom, type StoredMessage } from "@/app/lib/chats";
 import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import { externalizeMedia, hasMedia } from "@/app/lib/chat-media";
@@ -780,6 +775,9 @@ export default function ChatScreen({
   const [editingMessageId, setEditingMessageId, clearEditingDraft] =
     useDraft(roomId ? `chat-editing:${roomId}` : null);
   const [isClearDialogOpen, setIsClearDialogOpen] = useState(false);
+  // 3276: „nur bei mir" oder „für beide" — jedes Öffnen beginnt bei „nur bei mir".
+  const [clearScope, setClearScope] = useState<'local' | 'both'>('local');
+  const openClearDialog = () => { setClearScope('local'); setIsClearDialogOpen(true); };
 
   // ── 901: Chat-Rückholung ──────────────────────────────────────────────────
   //
@@ -2539,7 +2537,7 @@ export default function ChatScreen({
             label: t('chat.menu.clearHistory'),
             icon: Trash2,
             danger: true,
-            onClick: () => setIsClearDialogOpen(true),
+            onClick: () => openClearDialog(),
             separatorBefore: true,
           },
           ...(!isGroup && !isBlocked(chatId)
@@ -3240,60 +3238,55 @@ export default function ChatScreen({
       document.body,
       )}
 
-      {/* Clear Chat Dialog */}
-      <CenteredAlertDialog open={isClearDialogOpen} onOpenChange={setIsClearDialogOpen}>
-        <div className="flex flex-col gap-4">
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-danger-soft rounded-full text-danger"><Trash2 size={24} aria-hidden="true" /></div>
-            <div>
-              <AlertDialogTitle className="text-lg font-semibold text-fg">{t('chat.clearDialog.title')}</AlertDialogTitle>
-              <AlertDialogDescription className="text-sm text-fg-muted mt-1">{t('chat.clearDialog.desc')}</AlertDialogDescription>
-            </div>
-          </div>
-          <div className="flex flex-col gap-2 mt-2">
-            <AlertDialogAction asChild>
-              <Button variant="secondary" onClick={handleClearLocal} block>{t('chat.clearDialog.localOnly')}</Button>
-            </AlertDialogAction>
-            {/* „Für beide" nur im Pair-Room: das Lösch-Signal geht über dessen
-                einen DataChannel an genau ein Gegenüber. Eine Gruppe hat keins,
-                der Knopf verspräche dort etwas, das nie passiert. Bedingung ist
-                bewusst `isPairRoom` und nicht `!isGroup` — dieselbe Prüfung, an
-                der auch `handleClearForBoth` hängt, sodass der Knopf genau dann
-                sichtbar ist, wenn er wirkt. Übrig bleibt „Nur lokal löschen",
-                und das sagt die Wahrheit. */}
-            {isPairRoom(roomId) && (
-              <AlertDialogAction asChild>
-                <Button variant="danger" onClick={handleClearForBoth} block>{t('chat.actions.deleteForBoth')}</Button>
-              </AlertDialogAction>
-            )}
-            <AlertDialogCancel asChild>
-              <Button variant="ghost" block className="border border-line">{t('common.cancel')}</Button>
-            </AlertDialogCancel>
-          </div>
-        </div>
-      </CenteredAlertDialog>
+      {/* Chatverlauf löschen — zweistufig (0.1.8, 3276). „Für beide" nur im
+          Pair-Room: das Lösch-Signal geht über dessen einen DataChannel an genau
+          ein Gegenüber. Eine Gruppe hat keins, die Wahl verspräche dort etwas,
+          das nie passiert. Bedingung ist bewusst `isPairRoom` und nicht
+          `!isGroup` — dieselbe Prüfung, an der auch `handleClearForBoth` hängt.
+          Ohne Gegenüber bleibt nur „lokal", und dann steht keine Wahl da. */}
+      <ConfirmDialog
+        open={isClearDialogOpen}
+        onOpenChange={setIsClearDialogOpen}
+        title={t('chat.clearDialog.title')}
+        description={t('chat.clearDialog.desc')}
+        confirmLabel={t('chat.clearDialog.confirm')}
+        cancelLabel={t('common.cancel')}
+        variant="delete"
+        finalDescription={clearScope === 'both' && isPairRoom(roomId)
+          ? t('chat.clearDialog.finalBoth')
+          : t('chat.clearDialog.finalLocal')}
+        onConfirm={() => {
+          if (clearScope === 'both' && isPairRoom(roomId)) handleClearForBoth();
+          else handleClearLocal();
+        }}
+      >
+        {isPairRoom(roomId) && (
+          <RadioCardGroup<'local' | 'both'>
+            ariaLabel={t('chat.clearDialog.title')}
+            options={[
+              { value: 'local', label: t('chat.clearDialog.localOnly') },
+              { value: 'both', label: t('chat.actions.deleteForBoth') },
+            ]}
+            value={clearScope}
+            onChange={setClearScope}
+          />
+        )}
+      </ConfirmDialog>
 
       {/* Forgejo #24: „Konto löschen" — Eintrag samt aller alten Geräte-IDs dieser
-          Person restlos von diesem Gerät tilgen (kein Block, echtes Löschen). */}
-      <CenteredAlertDialog open={isDeleteContactDialogOpen} onOpenChange={setIsDeleteContactDialogOpen}>
-        <div className="flex flex-col gap-4">
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-danger-soft rounded-full text-danger"><Trash2 size={24} aria-hidden="true" /></div>
-            <div>
-              <AlertDialogTitle className="text-lg font-semibold text-fg">{t('chat.deleteContactDialog.title')}</AlertDialogTitle>
-              <AlertDialogDescription className="text-sm text-fg-muted mt-1">{t('chat.deleteContactDialog.desc')}</AlertDialogDescription>
-            </div>
-          </div>
-          <div className="flex flex-col gap-2 mt-2">
-            <AlertDialogAction asChild>
-              <Button variant="danger" onClick={() => { setIsDeleteContactDialogOpen(false); onDeleteContact?.(chatId); }} block>{t('chat.deleteContactDialog.confirm')}</Button>
-            </AlertDialogAction>
-            <AlertDialogCancel asChild>
-              <Button variant="ghost" block className="border border-line">{t('common.cancel')}</Button>
-            </AlertDialogCancel>
-          </div>
-        </div>
-      </CenteredAlertDialog>
+          Person restlos von diesem Gerät tilgen (kein Block, echtes Löschen).
+          Zweistufig (0.1.8, 3276). */}
+      <ConfirmDialog
+        open={isDeleteContactDialogOpen}
+        onOpenChange={setIsDeleteContactDialogOpen}
+        title={t('chat.deleteContactDialog.title')}
+        description={t('chat.deleteContactDialog.desc')}
+        confirmLabel={t('chat.deleteContactDialog.confirm')}
+        cancelLabel={t('common.cancel')}
+        variant="delete"
+        finalDescription={t('chat.deleteContactDialog.final')}
+        onConfirm={() => { setIsDeleteContactDialogOpen(false); onDeleteContact?.(chatId); }}
+      />
 
       {/* Kontakt-Detail Modal */}
       {showContactDetail && contactDetailData && (

@@ -745,6 +745,17 @@ export interface ConfirmDialogProps {
   finalLabel?: string;
   /** Bestätigen ist gerade gesperrt (z.B. weil Backend lädt). */
   busy?: boolean;
+  /**
+   * Schließt der Bestätigen-Knopf den Dialog selbst? Default ja. `false` für
+   * Löschen, die erst noch laufen und scheitern können: dann schließt der
+   * Aufrufer nach dem Erfolg selbst, und ein Fehler steht in `error`.
+   */
+  closeOnConfirm?: boolean;
+  /**
+   * Fehler der Bestätigung (z.B. `InlineError`). Steht unter dem Text in einem
+   * Ansage-Rahmen, der ab dem Öffnen dasteht (0.1.64) — in beiden Stufen.
+   */
+  error?: React.ReactNode;
   /** Wird gerufen wenn der Nutzer bestätigt — bei `delete` erst auf Stufe 2. */
   onConfirm: () => void;
   /** Optionaler Inhalt zwischen Beschreibung und Knöpfen (nur Stufe 1). */
@@ -800,6 +811,8 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
     finalDescription,
     finalLabel,
     busy = false,
+    closeOnConfirm = true,
+    error,
     onConfirm,
     children,
     size = 'sm',
@@ -863,6 +876,14 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
     </div>
   );
 
+  // Der Bestätigen-Knopf schließt nur, wenn der Aufrufer das so will.
+  const action = (btn: React.ReactElement) => (closeOnConfirm
+    ? <AlertDialogAction asChild>{btn}</AlertDialogAction>
+    : btn);
+  const errorFrame = (
+    <LiveRegion tone="assertive" className="mt-3">{error}</LiveRegion>
+  );
+
   if (!twoStage) {
     // Aufgabe 434c: Knopf-Farben aus den Rollen — Akzent (Standard) bzw. Gefahr.
     const confirmBtnCls = variant === 'destructive' ? DANGER_BTN_CLS
@@ -878,6 +899,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
           </AlertDialogDescription>
         )}
         {children}
+        {errorFrame}
         {/*
           Mobile-Stack-Reihenfolge richtet sich nach der Variante:
           - `destructive`: `flex-col` → Abbrechen oben, gefährlicher Knopf unten.
@@ -897,7 +919,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
               {cancelText}
             </button>
           </AlertDialogCancel>
-          <AlertDialogAction asChild>
+          {action(
             <button
               type="button"
               disabled={busy}
@@ -905,8 +927,8 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
               className={cn(CONFIRM_BTN, confirmBtnCls)}
             >
               {confirmLabel}
-            </button>
-          </AlertDialogAction>
+            </button>,
+          )}
         </div>
       </CenteredAlertDialog>
     );
@@ -921,6 +943,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
       {/* Die Ansage-Zeile steht ab dem Öffnen da, nur ihr Inhalt kommt mit
           Stufe 2 (0.1.64) — höflich, damit sie die Ansage des Fokus-Knopfs
           „Abbrechen" nicht abschneidet. */}
+      {errorFrame}
       <LiveRegion tone="polite" className="sr-only">
         {stage === 2 && <span>{sureTitle} {sureBody}</span>}
       </LiveRegion>
@@ -951,7 +974,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
           </>
         ) : (
           <>
-            <AlertDialogAction asChild>
+            {action(
               <button
                 key="s2-yes"
                 type="button"
@@ -961,8 +984,8 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
               >
                 <Trash2 className={GLYPH} aria-hidden="true" />
                 {yesLabel}
-              </button>
-            </AlertDialogAction>
+              </button>,
+            )}
             <AlertDialogCancel asChild>
               <button
                 key="s2-cancel"

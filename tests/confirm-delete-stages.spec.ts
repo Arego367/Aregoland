@@ -13,16 +13,17 @@ import { test, expect, type Page } from '@playwright/test';
  *   - ein Doppel-Klick auf „Löschen" bricht ab, nichts ist gelöscht
  *   - der Fokus steht danach auf „Abbrechen"; Enter bricht ab
  *   - „Ja, löschen" löscht genau einmal; neues Öffnen beginnt wieder auf Stufe 1
+ *   - mit `closeOnConfirm={false}` bleibt er nach einem Fehler offen und zeigt ihn
  *
  * Läuft über die baseURL gegen den Dev-Server DIESES Arbeitsordners.
  */
 
-async function mount(page: Page, longText = false): Promise<void> {
+async function mount(page: Page, longText = false, failing = false): Promise<void> {
   await page.goto('/');
-  await page.evaluate(async (long) => {
+  await page.evaluate(async ([long, fail]) => {
     const m = await import('/tests/confirm-delete-stages.mount.ts');
-    await m.mountConfirmDeleteStages(long);
-  }, longText);
+    await m.mountConfirmDeleteStages(long, fail);
+  }, [longText, failing] as const);
   await page.getByRole('alertdialog').waitFor();
 }
 
@@ -62,7 +63,7 @@ test('Fokus steht auf „Abbrechen", Enter bricht ab', async ({ page }) => {
   await button(page, 'Löschen').focus();
   await page.keyboard.press('Enter');
   await expect(button(page, 'Abbrechen')).toBeFocused();
-  await expect(dialog(page).locator('[data-live-region]')).toContainText('Bist du sicher?');
+  await expect(dialog(page).locator('[data-live-region][role="status"]')).toContainText('Bist du sicher?');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('dialog-state')).toHaveText('zu');
   await expect(page.getByTestId('deleted')).toHaveText('0');
@@ -77,4 +78,13 @@ test('„Ja, löschen" löscht einmal, neues Öffnen beginnt auf Stufe 1', async
   await page.getByTestId('reopen').click();
   await expect(button(page, 'Löschen')).toBeVisible();
   await expect(dialog(page)).toContainText('Liste löschen?');
+});
+
+test('closeOnConfirm=false: ein gescheitertes Löschen lässt den Dialog offen und sagt es', async ({ page }) => {
+  await mount(page, false, true);
+  await button(page, 'Löschen').click();
+  await button(page, 'Ja, löschen').click();
+  await expect(page.getByTestId('dialog-state')).toHaveText('offen');
+  await expect(dialog(page).getByRole('alert')).toHaveText('Das Löschen hat nicht geklappt.');
+  await expect(button(page, 'Abbrechen')).toBeVisible();
 });

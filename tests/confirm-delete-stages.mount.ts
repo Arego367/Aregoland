@@ -16,9 +16,10 @@ export const HOST_ID = 'confirm-delete-stages-host';
 
 const h = React.createElement;
 
-function Harness({ longText }: { longText: boolean }) {
+function Harness({ longText, failing }: { longText: boolean; failing: boolean }) {
   const [open, setOpen] = useState(true);
   const [deleted, setDeleted] = useState(0);
+  const [error, setError] = useState<string | null>(null);
   return h(
     'div',
     null,
@@ -34,12 +35,18 @@ function Harness({ longText }: { longText: boolean }) {
         : 'Die Liste wird entfernt.',
       confirmLabel: 'Löschen',
       variant: 'delete',
-      onConfirm: () => setDeleted((n) => n + 1),
+      // `failing`: das Löschen scheitert — der Dialog bleibt offen und sagt es.
+      closeOnConfirm: !failing,
+      error: error ? h('p', null, error) : null,
+      onConfirm: () => {
+        if (failing) { setError('Das Löschen hat nicht geklappt.'); return; }
+        setDeleted((n) => n + 1);
+      },
     }),
   );
 }
 
-export async function mountConfirmDeleteStages(longText: boolean): Promise<void> {
+export async function mountConfirmDeleteStages(longText: boolean, failing = false): Promise<void> {
   await i18n.changeLanguage('de');
   // Gemessen werden Lage und Größe der Knöpfe — erst mit dem App-Stil rendern.
   await import('@/styles/index.css');
@@ -52,6 +59,6 @@ export async function mountConfirmDeleteStages(longText: boolean): Promise<void>
   const host = document.createElement('div');
   host.id = HOST_ID;
   document.body.appendChild(host);
-  createRoot(host).render(h(Harness, { longText }));
+  createRoot(host).render(h(Harness, { longText, failing }));
   await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 120)));
 }

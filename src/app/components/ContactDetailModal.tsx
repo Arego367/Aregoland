@@ -8,9 +8,10 @@ import {
   AlertDialogDescription,
   AlertDialogAction,
   AlertDialogCancel,
+  ConfirmDialog,
 } from "@/app/components/ui/AppDialog";
 import {
-  X, MessageCircle, Phone, PhoneOff, Video, Calendar, Mail, MapPin,
+  X, MessageCircle, Phone, Video, Calendar, Mail, MapPin,
   Users, User, Shield, Crown, ListPlus, Check, Trash2, Ban, Copy, Pencil, Lock, Baby, Loader2, Share2, Unlink
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
@@ -910,75 +911,37 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
             )}
           </div>
 
-      {/* 454i: Anruf-Freigabe-Widerruf bestätigen */}
-      <CenteredAlertDialog open={!!revokeTarget} onOpenChange={(o) => { if (!o) setRevokeTarget(null); }} layer="stacked">
-        <div className="flex flex-col gap-4">
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-danger-soft rounded-full text-danger"><PhoneOff size={24} aria-hidden="true" /></div>
-            <div>
-              <AlertDialogTitle className="text-lg font-semibold text-fg">
-                {t('contactDetail.revokeAtChildConfirmTitle')}
-              </AlertDialogTitle>
-              <AlertDialogDescription className="text-sm text-fg-muted mt-1">
-                {t('contactDetail.revokeAtChildConfirmBody', { contact: sharedName, child: revokeTarget?.name ?? '' })}
-              </AlertDialogDescription>
-            </div>
-          </div>
-          <div className="flex flex-col gap-2 mt-2">
-            <AlertDialogAction asChild>
-              <Button
-                variant="danger"
-                block
-                onClick={() => { if (revokeTarget) handleRevokeAtChild(revokeTarget.childId); }}
-              >
-                {t('contactDetail.revokeAtChildAction')}
-              </Button>
-            </AlertDialogAction>
-            <AlertDialogCancel asChild>
-              <Button variant="ghost" block className="border border-line text-fg-muted">
-                {t('common.cancel')}
-              </Button>
-            </AlertDialogCancel>
-          </div>
-        </div>
-      </CenteredAlertDialog>
+      {/* 454i: Anruf-Freigabe-Widerruf bestätigen — zweistufig (0.1.8, 3276). */}
+      <ConfirmDialog
+        open={!!revokeTarget}
+        onOpenChange={(o) => { if (!o) setRevokeTarget(null); }}
+        layer="stacked"
+        title={t('contactDetail.revokeAtChildConfirmTitle')}
+        description={t('contactDetail.revokeAtChildConfirmBody', { contact: sharedName, child: revokeTarget?.name ?? '' })}
+        confirmLabel={t('contactDetail.revokeAtChildAction')}
+        cancelLabel={t('common.cancel')}
+        variant="delete"
+        finalDescription={t('contactDetail.revokeAtChildConfirmFinal', { contact: sharedName, child: revokeTarget?.name ?? '' })}
+        onConfirm={() => { if (revokeTarget) handleRevokeAtChild(revokeTarget.childId); }}
+      />
 
-      {/* Bestätigungsdialog */}
-      <CenteredAlertDialog open={showRemoveConfirm} onOpenChange={setShowRemoveConfirm} layer="stacked">
-        <div className="flex flex-col gap-4">
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-danger-soft rounded-full text-danger"><Trash2 size={24} /></div>
-            <div>
-              <AlertDialogTitle className="text-lg font-semibold text-fg">
-                {t('people.removeConfirmTitle', { name: sharedName })}
-              </AlertDialogTitle>
-              <AlertDialogDescription className="text-sm text-fg-muted mt-1">
-                {t('people.removeConfirmDesc')}
-              </AlertDialogDescription>
-            </div>
-          </div>
-          <div className="flex flex-col gap-2 mt-2">
-            <AlertDialogAction asChild>
-              <Button
-                variant="danger"
-                onClick={() => {
-                  onRemoveContact?.(contact.id);
-                  setShowRemoveConfirm(false);
-                  onClose();
-                }}
-                block
-              >
-                {t('common.delete')}
-              </Button>
-            </AlertDialogAction>
-            <AlertDialogCancel asChild>
-              <Button variant="ghost" block className="border border-line text-fg-muted">
-                {t('common.cancel')}
-              </Button>
-            </AlertDialogCancel>
-          </div>
-        </div>
-      </CenteredAlertDialog>
+      {/* Kontakt entfernen — zweistufig (0.1.8, 3276). */}
+      <ConfirmDialog
+        open={showRemoveConfirm}
+        onOpenChange={setShowRemoveConfirm}
+        layer="stacked"
+        title={t('people.removeConfirmTitle', { name: sharedName })}
+        description={t('people.removeConfirmDesc')}
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
+        variant="delete"
+        finalDescription={t('people.removeConfirmFinal', { name: sharedName })}
+        onConfirm={() => {
+          onRemoveContact?.(contact.id);
+          setShowRemoveConfirm(false);
+          onClose();
+        }}
+      />
 
       {/* 81: „Beim Kind einfügen" — Kind-Auswahl + Erfolgs-/Fehler-Zustand. */}
       <CenteredAlertDialog open={insertOpen} onOpenChange={(o) => { setInsertOpen(o); if (!o) { setInsertDoneChild(null); setInsertFailed(false); } }} layer="stacked">

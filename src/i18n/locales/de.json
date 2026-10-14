@@ -1233,12 +1233,16 @@
       "doneBoth": "Der Verlauf ist bei euch beiden gelöscht.",
       "donePending": "Bei dir ist der Verlauf gelöscht. Beim Gegenüber wird er gelöscht, sobald es wieder online ist.",
       "doneLocalOnly": "Bei dir ist der Verlauf gelöscht — beim Gegenüber steht er noch. Das lag an der Verbindung, nicht an dir; bei der nächsten Gelegenheit kannst du es erneut versuchen.",
-      "localOnly": "Nur lokal löschen"
+      "localOnly": "Nur lokal löschen",
+      "confirm": "Löschen",
+      "finalLocal": "Alle Nachrichten dieses Chats sind danach auf diesem Gerät weg.",
+      "finalBoth": "Alle Nachrichten dieses Chats sind danach bei dir und beim Gegenüber weg."
     },
     "deleteContactDialog": {
       "title": "Kontakt löschen?",
       "desc": "Dieser Eintrag wird mit allen seinen alten Geräte-Kennungen, dem Chatverlauf und dem Anrufverlauf von deinen Geräten entfernt. Diese Aktion kann nicht rückgängig gemacht werden.",
-      "confirm": "Löschen"
+      "confirm": "Löschen",
+      "final": "Der Kontakt, euer Chatverlauf und der Anrufverlauf sind danach von deinen Geräten weg."
     },
     "camera": {
       "capture": "Foto aufnehmen",
@@ -1280,6 +1284,7 @@
     "removeContact": "Kontakt entfernen",
     "blockContact": "Blockieren",
     "removeConfirmTitle": "{{name}} entfernen?",
+    "removeConfirmFinal": "{{name}} ist danach von deinen Geräten weg, euer Chat- und Anrufverlauf auf diesem Gerät auch.",
     "removeConfirmDesc": "Der Kontakt verschwindet von deinen Geräten. Auf diesem Gerät werden dabei auch euer Chatverlauf und der Anrufverlauf gelöscht — das lässt sich nicht rückgängig machen. Bei der anderen Person ändert sich nichts, sie erfährt es auch nicht. Willst du wieder chatten, füge sie einfach erneut hinzu."
   },
   "addContact": {
@@ -1361,6 +1366,7 @@
     "revokeAtChildAllowed": "{{contact}} darf anrufen",
     "revokeAtChildHint": "Du hast diesem Kontakt erlaubt, dein Kind anzurufen. Hier kannst du die Erlaubnis wieder zurücknehmen.",
     "revokeAtChildAction": "Freigabe zurücknehmen",
+    "revokeAtChildConfirmFinal": "Danach kommt kein Anruf von {{contact}} bei {{child}} mehr durch.",
     "revokeAtChildActionShort": "Zurücknehmen",
     "revokeAtChildActionFor": "Freigabe für {{child}} zurücknehmen",
     "revokeAtChildConfirmTitle": "Freigabe zurücknehmen?",

@@ -194,7 +194,7 @@ test.describe('Gruppen-Chat-Verlauf', () => {
     expect(res.pair.map((s) => s.id)).toEqual(['bob-1']);
   });
 
-  test('„Nur lokal löschen" räumt den Gruppen-Verlauf wirklich weg', async ({ page }) => {
+  test('Löschen in der Gruppe räumt den Verlauf wirklich weg', async ({ page }) => {
     const before = await M(page)(async (room) => {
       const m = (window as never as { M: typeof Mount }).M;
       m.seedStored(room, [
@@ -206,8 +206,11 @@ test.describe('Gruppen-Chat-Verlauf', () => {
     expect(before).toBe(1);
 
     await openClearDialog(page);
-    await page.getByRole('button', { name: 'Nur lokal löschen' }).click();
-    await expect(page.getByRole('button', { name: 'Nur lokal löschen' })).toBeHidden();
+    // Zweistufig (0.1.8, 3276): „Löschen", dann „Ja, löschen".
+    const dlg = page.getByRole('alertdialog');
+    await dlg.getByRole('button', { name: 'Löschen', exact: true }).click();
+    await dlg.getByRole('button', { name: 'Ja, löschen', exact: true }).click();
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
 
     const after = await M(page)((room) => {
       const m = (window as never as { M: typeof Mount }).M;
@@ -222,15 +225,15 @@ test.describe('Gruppen-Chat-Verlauf', () => {
     expect(after).toBe(0);
   });
 
-  test('„Für beide löschen" gibt es nur im 1:1, nicht in der Gruppe', async ({ page }) => {
+  test('Die Wahl „Für beide löschen" gibt es nur im 1:1, nicht in der Gruppe', async ({ page }) => {
     await M(page)(async (room) => {
       await (window as never as { M: typeof Mount }).M.mountChat(room, true);
     }, GROUP_ROOM);
     await openClearDialog(page);
     // Eine Gruppe hat kein einzelnes Gegenüber, an das das Lösch-Signal ginge —
-    // der Knopf versprach dort etwas, das nie passierte.
-    await expect(page.getByRole('button', { name: 'Für beide löschen' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Nur lokal löschen' })).toBeVisible();
+    // die Wahl versprach dort etwas, das nie passierte.
+    await expect(page.getByRole('radio', { name: 'Für beide löschen' })).toHaveCount(0);
+    await expect(page.getByRole('alertdialog').getByRole('button', { name: 'Löschen', exact: true })).toBeVisible();
 
     await M(page)(async (room) => {
       const m = (window as never as { M: typeof Mount }).M;
@@ -238,6 +241,7 @@ test.describe('Gruppen-Chat-Verlauf', () => {
       await m.mountChat(room, false);
     }, PAIR_ROOM);
     await openClearDialog(page);
-    await expect(page.getByRole('button', { name: 'Für beide löschen' })).toBeVisible();
+    await expect(page.getByRole('radio', { name: 'Für beide löschen' })).toBeVisible();
+    await expect(page.getByRole('radio', { name: 'Nur lokal löschen' })).toBeChecked();
   });
 });
