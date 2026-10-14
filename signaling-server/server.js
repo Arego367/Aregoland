@@ -19713,8 +19713,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // (bzw. über einen haus-weiten Knoten, falls einer online ist, siehe unten).
       if (!delivered) wakeupTargetDevices(target_user_id);
 
-      // Aufgabe 1217 Sub d (Card 6.73): Haus-weite Knoten halten den Voll-
-      // Snapshot des Spaces für Replay an offline Mitglieder. Scoped Knoten
+      // Aufgabe 1217 Sub d (Card 6.73): Haus-weite Knoten bekommen eine Kopie
+      // des Voll-Snapshots (abgelegt, nicht zurückgespielt, 3279). Scoped Knoten
       // bekommen den Voll-Sync NICHT — sie würden sonst Mitglieder/Aufgaben
       // sehen, die ihren Räumen nicht zugewiesen sind (Disney-Privacy).
       if (spaceId) {
@@ -35049,11 +35049,10 @@ wss.on('connection', (ws, req) => {
     };
 
     // Aufgabe 1217 Sub d (Card 6.73): Knoten-Fan-Out. Knoten sind keine
-    // Raum-Peers — sie werden serverseitig zusätzlich beliefert. Reihenfolge
-    // im Spec: Knoten (Vorrang) → Helfer-Geräte → Inbox-Relay (24h-Puffer).
-    // Wenn mindestens ein Knoten geliefert wurde, entfällt das 24h-Puffern
-    // für space-chat:/space-meta: — der Knoten hält den Verkehr und kann
-    // ihn an offline Mitglieder ausspielen (Card 6.24/6.27).
+    // Raum-Peers — sie bekommen eine Kopie zusätzlich; die Raum-Peers unten
+    // beliefert der Server trotzdem selbst. Nur space-chat:/space-meta: —
+    // space-mls: geht an keinen Knoten. Der Knoten legt die Kopie ab und
+    // spielt sie an niemanden zurück (3279, Card 6.73 „What a node does today").
     let nodeDelivered = 0;
     if (relayRoom.startsWith('space-chat:') || relayRoom.startsWith('space-meta:')) {
       const nodeSockets = getScopedNodeSocketsForWsRoom(relayRoom);
@@ -35064,12 +35063,9 @@ wss.on('connection', (ws, req) => {
       }
       // Aufgabe 50/54 (Card 2.4.22): Helfer-Geräte sind ein zusätzlicher
       // Live-Relay — sie springen nur ein, wenn kein Knoten den Verkehr
-      // genommen hat (Reihenfolge Knoten → Helfer → Inbox) und beschleunigen
-      // die Zustellung an online Mitglieder. Sie unterdrücken das
-      // 24h-Inbox-Puffern NICHT (Aufgabe 54): ein Helfer ist ein flüchtiges
-      // Mitglieds-Gerät (Puffer nur im RAM, kein Pull-Catch-up), also kein
-      // Ersatz für die zuverlässige Server-Inbox. Nur ein persistenter Knoten
-      // (Card 6.24/6.27) darf das Puffern ersetzen.
+      // genommen hat (Reihenfolge Knoten → Helfer) und beschleunigen die
+      // Zustellung an online Mitglieder. Einen Server-Puffer gibt es nicht
+      // mehr (379a); wer offline war, holt per P2P-Schnappschuss nach.
       if (nodeDelivered === 0) {
         const spaceId = parseSpaceIdFromWsRoom(relayRoom);
         const helperSockets = getHelperSocketsForSpace(spaceId, ws);
