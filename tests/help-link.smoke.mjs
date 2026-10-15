@@ -259,10 +259,11 @@ for (const p of sources) {
     // and never runs into nothing — a heading the bundled manual lacks opens the
     // file at the top, an unknown file the chapter list. Only exactly this
     // source and exactly the answer's field are let through.
-    if (rel === path.join("src", "app", "components", "SupportWindowTab.tsx")) {
+    // 3295m: the answer card moved from the support window into the request's thread.
+    if (rel === path.join("src", "app", "components", "SupportThreadTab.tsx")) {
       warnPoint(
         /file=\{ticket\.answer\.section\.file\}/.test(tag) && /section=\{ticket\.answer\.section\.heading\}/.test(tag),
-        `${rel}: the support window's help link takes its target only from the answer's manual section (2729ap)`,
+        `${rel}: the support thread's help link takes its target only from the answer's manual section (2729ap)`,
       );
       continue;
     }

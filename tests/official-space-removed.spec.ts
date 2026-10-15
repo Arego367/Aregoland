@@ -87,10 +87,15 @@ test.describe('Was am Sonder-Raum hing, hat jetzt einen gewöhnlichen Platz', ()
     expect(box.height).toBeGreaterThanOrEqual(44);
     expect(box.width).toBeGreaterThanOrEqual(44);
 
-    // R5: Der Fokus ist zu sehen, bevor man klickt.
+    // R5: Der Fokus ist zu sehen, bevor man klickt — als Umriss oder, seit die
+    // Hilfe-Zeilen die Listen-Zeile `ListRow` sind (3295m), als ihr Ring
+    // (`ring-2`, ein Schatten).
     await eintrag.focus();
-    const ring = await eintrag.evaluate((el) => getComputedStyle(el).outlineStyle);
-    expect(ring === 'none' ? '' : ring).not.toBe('');
+    const ring = await eintrag.evaluate((el) => {
+      const st = getComputedStyle(el);
+      return st.outlineStyle !== 'none' ? st.outlineStyle : st.boxShadow !== 'none' ? st.boxShadow : '';
+    });
+    expect(ring).not.toBe('');
 
     await eintrag.click();
     // Erster und letzter Abschnitt der Erklärung — der Text ist wirklich da,

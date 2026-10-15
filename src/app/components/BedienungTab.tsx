@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { BookOpen, ChevronRight } from "lucide-react";
-import bedienungIndexAlle, { loadBedienungBody } from "../data/bedienung-index.generated";
-import { mayReadBedienung, FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
+import { bedienungTreffer, useBedienungBodies, useBedienungIndex } from "@/app/hooks/use-bedienung";
 import { HELP_TARGET_EVENT, type HelpTarget } from "@/app/lib/help-target";
 import { sectionAnchor } from "@/app/lib/text-format";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
@@ -34,22 +33,9 @@ export default function BedienungTab({ onBack, initialFile, initialSection, onIn
   // Kapitel eines gestuften Moduls ist unter der Stufe GAR NICHT erreichbar.
   // Gefiltert wird EINMAL an der Quelle, nicht an jeder Lesestelle: darunter
   // hängen die Liste, die Suche, der Deep-Link, der Sprung-Verweis (0.1.34) und
-  // das Auflösen der offenen Datei. Käme ein sechster Leser dazu, wäre er von
-  // selbst mit gegated — an fünf einzelnen Filtern hätte man ihn vergessen.
-  const [fskTick, setFskTick] = useState(0);
-  useEffect(() => {
-    const apply = () => setFskTick((n) => n + 1);
-    window.addEventListener(FSK_UPDATED_EVENT, apply);
-    window.addEventListener("storage", apply);
-    return () => {
-      window.removeEventListener(FSK_UPDATED_EVENT, apply);
-      window.removeEventListener("storage", apply);
-    };
-  }, []);
-  const bedienungIndex = useMemo(
-    () => bedienungIndexAlle.filter((e) => mayReadBedienung(e.file)),
-    [fskTick],
-  );
+  // das Auflösen der offenen Datei. Seit 3295m steht die Quelle in
+  // use-bedienung.ts — auch die Suche der Hilfe-Seite liest dort.
+  const bedienungIndex = useBedienungIndex();
 
   // Deep-Link: Sub f 1137f. Externer Aufruf (Hilfe-Verweis 0.1.34, „Mehr Infos"
   // in der Gefahrenzone) setzt eine Datei vor — wir springen direkt in den
@@ -91,24 +77,16 @@ export default function BedienungTab({ onBack, initialFile, initialSection, onIn
   // aller freigegebenen Kapitel. Geholt wird nur aus `bedienungIndex`, also nur
   // was die Stufe hergibt; `loadBedienungBody` prüft die Stufe ein zweites Mal.
   // Ein Kapitel über der Stufe kommt damit gar nicht erst aufs Gerät.
-  const [bodies, setBodies] = useState<Record<string, string>>({});
-  const [failed, setFailed] = useState<Record<string, true>>({});
   const searching = query.trim() !== "";
-  useEffect(() => {
-    const wanted = searching ? bedienungIndex.map((e) => e.file) : active ? [active.file] : [];
-    let alive = true;
-    for (const file of wanted) {
-      if (file in bodies || failed[file]) continue;
-      loadBedienungBody(file).then(
-        (body) => { if (alive) setBodies((b) => ({ ...b, [file]: body })); },
-        () => { if (alive) setFailed((f) => ({ ...f, [file]: true })); },
-      );
-    }
-    return () => { alive = false; };
-  }, [searching, active, bedienungIndex, bodies, failed]);
+  const wanted = useMemo(
+    () => (searching ? bedienungIndex.map((e) => e.file) : active ? [active.file] : []),
+    [searching, active, bedienungIndex],
+  );
+  const { bodies, failed, retry } = useBedienungBodies(bedienungIndex, wanted);
   // Ein gescheitertes Laden darf beim nächsten Öffnen neu versuchen.
   useEffect(() => {
-    if (!activeFile) setFailed({});
+    if (!activeFile) retry();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeFile]);
   const activeBody = active ? bodies[active.file] : undefined;
 
@@ -136,13 +114,7 @@ export default function BedienungTab({ onBack, initialFile, initialSection, onIn
     });
   }, [active, activeBody, jumpTo]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return bedienungIndex;
-    return bedienungIndex.filter(
-      (e) => e.title.toLowerCase().includes(q) || (bodies[e.file] ?? "").toLowerCase().includes(q),
-    );
-  }, [query, bedienungIndex, bodies]);
+  const filtered = useMemo(() => bedienungTreffer(bedienungIndex, bodies, query), [query, bedienungIndex, bodies]);
 
   if (active) {
     return (

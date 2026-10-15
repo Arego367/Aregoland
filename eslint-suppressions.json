@@ -14,11 +14,6 @@
       "count": 2
     }
   },
-  "src/app/components/BedienungTab.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "src/app/components/CalendarScreen.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 6

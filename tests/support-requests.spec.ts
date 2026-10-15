@@ -1,0 +1,113 @@
+import { test, expect, type Page } from '@playwright/test';
+
+/**
+ * Das Hilfe-Fenster mit seinen Anliegen (3295m, Entwurf Hilfe-Fenster-3295,
+ * Variante C; Karte 2.3/2.3.9).
+ *
+ * Aras (3295d): er sah nur sein altes Anliegen und konnte kein neues beginnen,
+ * und die Liste der alten war weg. Geprüft im echten Aufbau: das Menü zeigt
+ * „Meine Anliegen" mit den letzten zwei und „Alle Anliegen (n)", die Liste
+ * trennt Offen und Erledigt, ein Faden wird gelesen, „Ja, erledigt" schließt
+ * ihn, „Aus der Liste entfernen" fragt zweimal, und eine neue Antwort vom
+ * Server landet als ungelesen am richtigen Anliegen. Der Server ist durch
+ * `page.route` ersetzt.
+ */
+
+test.use({ viewport: { width: 390, height: 800 } });
+
+const T = (n: string) => n.repeat(32);
+const now = Date.now();
+const TICKETS = [
+  { ticket: T('1'), text: 'Wie ändere ich die Schriftgröße?', sentAt: now - 3 * 86_400_000, doneAt: now - 3 * 86_400_000 + 60_000,
+    answer: { text: 'Unter Mein Konto → Erscheinungsbild.', video: null, answeredAt: now - 3 * 86_400_000 + 30_000 } },
+  { ticket: T('2'), text: 'Geburtstage stehen doppelt\nSeit gestern sehe ich jeden zweimal.', sentAt: now - 86_400_000,
+    answer: { text: 'Ein Mensch ist zweimal verknüpft.', video: null, answeredAt: now - 80_000_000 }, unread: true },
+  { ticket: T('3'), text: 'Diagnose lässt sich nicht senden', sentAt: now - 60_000, diag: true },
+];
+
+async function openHelp(page: Page, tickets: unknown[]): Promise<void> {
+  await page.route('**/support/answers', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"answers":[]}' }));
+  await page.goto('/');
+  await page.waitForSelector('[data-testid="dashboard-tile-diary"]', { timeout: 60_000 });
+  await page.evaluate((list) => {
+    localStorage.setItem('aregoland_fsk', JSON.stringify({
+      level: 18, verified: true, verifiedAt: new Date().toISOString(), method: 'eudi', eudiHash: 'support-requests-test',
+    }));
+    localStorage.setItem('aregoland_session_token', 'support-requests-test');
+    localStorage.setItem('aregoland_support_tickets', JSON.stringify(list));
+  }, tickets);
+  await page.reload();
+  await page.waitForSelector('[data-testid="dashboard-tile-diary"]', { timeout: 30_000 });
+  await page.click('[aria-label="Menü"]');
+  await page.getByText('Hilfe', { exact: true }).last().click();
+  await expect(page.getByText('Wie können wir helfen?')).toBeVisible();
+}
+
+test('das Menü zeigt die letzten zwei Anliegen, die Liste trennt Offen und Erledigt', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openHelp(page, TICKETS);
+  await expect(page.getByRole('heading', { name: 'Meine Anliegen' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Diagnose lässt sich nicht senden/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Geburtstage stehen doppelt/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Schriftgröße/ })).toHaveCount(0);
+  await page.getByRole('button', { name: /Alle Anliegen \(3\)/ }).click();
+
+  await expect(page.getByRole('heading', { name: 'Offen' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Erledigt' })).toBeVisible();
+  await expect(page.getByText(/Wartet auf Antwort · seit heute/)).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Neue Antwort' })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /Schriftgröße/ })).toBeVisible();
+});
+
+test('ein Faden wird gelesen, „Ja, erledigt" schließt ihn', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openHelp(page, TICKETS);
+  await page.getByRole('button', { name: /Geburtstage stehen doppelt/ }).click();
+  await expect(page.getByText('Ein Mensch ist zweimal verknüpft.')).toBeVisible();
+  await expect(page.getByText('Beantwortet', { exact: true })).toBeVisible();
+  await expect(page.getByText('Hat dir das geholfen?')).toBeVisible();
+  await page.getByRole('button', { name: 'Ja, erledigt' }).click();
+  await expect(page.getByText(/Dieses Anliegen kannst du nur noch lesen\./)).toBeVisible();
+  await expect(page.getByText('Hat dir das geholfen?')).toHaveCount(0);
+
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_support_tickets') ?? '[]'));
+  const t2 = stored.find((x: { ticket: string }) => x.ticket === '2'.repeat(32));
+  expect(t2.unread).toBeFalsy();
+  expect(typeof t2.doneAt).toBe('number');
+});
+
+test('„Aus der Liste entfernen" fragt zweimal, und eine späte Antwort bleibt draußen', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openHelp(page, TICKETS);
+  await page.getByRole('button', { name: /Diagnose lässt sich nicht senden/ }).click();
+  await expect(page.getByText('Wartet auf Antwort', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Aus der Liste entfernen' }).click();
+  await expect(page.getByText('Anliegen entfernen?')).toBeVisible();
+  await page.getByRole('button', { name: 'Entfernen', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Bist du sicher?' })).toBeVisible();
+  await page.getByRole('button', { name: /Ja, entfernen/ }).click();
+  await expect(page.getByText('Wie können wir helfen?')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Diagnose lässt sich nicht senden/ })).toHaveCount(0);
+
+  // Die Antwort auf das entfernte Anliegen kommt doch noch — sie taucht nicht wieder auf.
+  await page.unroute('**/support/answers');
+  await page.route('**/support/answers', (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ answers: [{ ticket: '3'.repeat(32), text: 'Späte Antwort', answered_at: Date.now() }] }),
+  }));
+  await page.route('**/support/answers/ack', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }));
+  await page.getByRole('button', { name: /Alle Anliegen|Geburtstage/ }).first().click();
+  await page.waitForTimeout(500);
+  await expect(page.getByText('Späte Antwort')).toHaveCount(0);
+  await expect(page.getByText('Auf einem anderen Gerät gefragt')).toHaveCount(0);
+});
+
+test('ein neues Gerät: kein „Meine Anliegen", die Liste sagt warum', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openHelp(page, []);
+  await expect(page.getByRole('heading', { name: 'Meine Anliegen' })).toHaveCount(0);
+  await expect(page.getByText('Selbst nachsehen')).toBeVisible();
+  await expect(page.getByText('Für den Support')).toBeVisible();
+  await expect(page.getByText('Rechtliches')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Notfall/ })).toBeVisible();
+});

@@ -1,7 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 
 /**
- * „Diagnose mitsenden" im Support-Fenster (3295, Karte 2.3.9).
+ * „Diagnose mitsenden" beim neuen Anliegen (3295, Karte 2.3.9; seit 3295m
+ * eine eigene Seite „Neues Anliegen").
  *
  * Aras konnte mit einem Support-Anliegen keine Diagnose-Daten senden: das
  * Fenster nahm nur Bilder und PDF. Geprüft im echten Aufbau, weil es an drei
@@ -31,7 +32,7 @@ async function openSupport(page: Page, seed: Record<string, string>): Promise<vo
   await page.waitForSelector('[data-testid="dashboard-tile-diary"]', { timeout: 30_000 });
   await page.click('[aria-label="Menü"]');
   await page.getByText('Hilfe', { exact: true }).last().click();
-  await page.getByText('Support', { exact: true }).first().click();
+  await page.getByRole('button', { name: 'Neues Anliegen' }).first().click();
   await expect(page.getByRole('switch', { name: SWITCH })).toBeVisible();
 }
 
@@ -63,16 +64,21 @@ test('eingeschaltet geht der Mitschnitt mit genau dieser Nachricht, danach ist d
   await sw.click();
   await expect(page.getByText('2 aufgezeichnete Einträge gehen als Datei mit — nur bei dieser Nachricht.')).toBeVisible();
 
-  await page.getByLabel('Deine Nachricht').fill('Mit Diagnose');
+  await page.getByLabel('Dein Anliegen').fill('Mit Diagnose');
   await page.getByRole('button', { name: 'Senden' }).click();
-  await expect(page.getByText('Mit Diagnose', { exact: true })).toBeVisible();
+  // Der Faden des neuen Anliegens: die Nachricht mit dem Chip „Diagnose".
+  await expect(page.getByText('Angekommen. Die Antwort kommt hierher.')).toBeVisible();
+  await expect(page.getByText('Diagnose', { exact: true })).toBeVisible();
   expect(bodies[0].diagnostics).toContain('Aregoland — Verbindung');
   expect(bodies[0].diagnostics).toContain('ws open');
-  await expect(sw).toHaveAttribute('aria-checked', 'false');
 
-  // Die nächste Nachricht geht ohne — der Schalter gilt nur für eine.
-  await page.getByLabel('Deine Nachricht').fill('Ohne Diagnose');
+  // Das nächste Anliegen beginnt leer und ohne Diagnose — der Schalter gilt nur für eines.
+  await page.getByRole('button', { name: 'Zurück' }).first().click();
+  await page.getByRole('button', { name: 'Neues Anliegen' }).first().click();
+  await expect(page.getByLabel('Dein Anliegen')).toHaveValue('');
+  await expect(page.getByRole('switch', { name: SWITCH })).toHaveAttribute('aria-checked', 'false');
+  await page.getByLabel('Dein Anliegen').fill('Ohne Diagnose');
   await page.getByRole('button', { name: 'Senden' }).click();
-  await expect(page.getByText('Ohne Diagnose', { exact: true })).toBeVisible();
+  await expect(page.getByText('Angekommen. Die Antwort kommt hierher.')).toBeVisible();
   expect(bodies[1].diagnostics).toBeUndefined();
 });
