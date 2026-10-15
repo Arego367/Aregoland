@@ -56,6 +56,7 @@
  * ({@link ANSWER_THROTTLE_MS}).
  */
 
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import {
   purgeSpaceOnServer,
   sendSpaceSync,
@@ -329,11 +330,13 @@ export async function flushSpacePurges(
   opts: { onlySpaceId?: string; interactive?: boolean } = {},
 ): Promise<Map<string, SpacePurgeOutcome>> {
   const out = new Map<string, SpacePurgeOutcome>();
-  const identity = loadIdentity();
-  if (!identity) return out;
-  if (!opts.interactive && requiresTouchToSign(identity)) return out;
+  if (!loadIdentity()) return out;
   for (const spaceId of pendingSpacePurges()) {
     if (opts.onlySpaceId && spaceId !== opts.onlySpaceId) continue;
+    // 3301 (H1): the founder closes under the identity this Haus knows.
+    const identity = hausIdentity(spaceId);
+    if (!identity) continue;
+    if (!opts.interactive && requiresTouchToSign(identity)) continue;
     const death = getSpaceDeath(spaceId);
     if (!death || (death.founder_id !== identity.deviceId && !isClosedHere(spaceId))) {
       clearPurgePending(spaceId);

@@ -59,7 +59,8 @@
  * house call reveals is therefore no more than that — measured, not assumed.
  */
 
-import { getSigningKey, loadIdentity } from '@/app/auth/identity';
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
+import { getSigningKey } from '@/app/auth/identity';
 import { SPACE_WAKE_BUDGET, freeSpaceWakeSlots, sendWakeup } from '@/app/lib/signal/push-wakeup';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
 import {
@@ -423,7 +424,7 @@ const WAKE_PREF_DIRECT_FANOUT_MAX = 50;
  */
 export function publishSpaceWakePref(spaceId: string, wake: SpaceWakePref): void {
   if (!spaceId) return;
-  const myId = loadIdentity()?.deviceId;
+  const myId = hausIdentity(spaceId)?.deviceId;
   if (!myId) return;
   // 1221: Der Wunsch gehört der PERSON. Stelle ich am PC „stumm", muss er in den
   // Roster-Eintrag MEINES Mitglieds — sonst schriebe mein Zweitgerät an einen
@@ -477,7 +478,7 @@ function directFanoutTargets(space: Space | undefined, myId: string): string[] {
  */
 export function reassertSpaceWakePref(spaceId: string, localPref: SpaceWakePref): void {
   if (!spaceId) return;
-  const myId = loadIdentity()?.deviceId;
+  const myId = hausIdentity(spaceId)?.deviceId;
   if (!myId) return;
   const space = readRawSpaces().find(s => s?.id === spaceId);
   const me = (space?.members ?? []).find(m => m && memberHasDevice(m, myId));
@@ -512,7 +513,7 @@ export function applyIncomingWakePref(payload: SpaceWakePrefMessage, senderDevic
     const claimed = (claimSpace?.members ?? []).find(m => m?.deviceId === payload.device_id);
     if (!claimed || !memberHasDevice(claimed, senderDeviceId)) return;
   }
-  const myId = loadIdentity()?.deviceId;
+  const myId = hausIdentity(payload.space_id)?.deviceId;
   // Den EIGENEN Wunsch nie von außen setzen lassen. Er kann hier nur ankommen,
   // wenn ein Zweitgerät mit derselben Geräte-ID sendet (gibt es nicht) oder
   // jemand die Absender-Prüfung ausgehebelt hat — beides kein Grund, die

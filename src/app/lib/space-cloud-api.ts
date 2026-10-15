@@ -18,8 +18,9 @@
  * Rollen-/Mitglieder-Filter läuft client-seitig (`SpacesScreen.tsx`); der
  * Server speichert keine Space-Membership.
  */
+import { hausDeviceId } from '@/app/lib/identities/haus-identity';
 import type { SigningKey } from '@/app/auth/crypto';
-import { loadIdentity } from '@/app/auth/identity';
+
 import type { DelegationGrant } from '@/app/lib/space-cloud-delegation';
 import {
   captureSpaceProviderChainSecretsLocal,
@@ -936,7 +937,7 @@ function withSpaceDesktopSlotBinding(
   const bound = resolveDesktopSlotBinding({
     incoming: desktopSlotDeviceId(config),
     existing,
-    myDeviceId: myDeviceId(),
+    myDeviceId: myDeviceId(spaceId),
     isDesktopShell: isDesktopShell(),
   });
   return bound ? { ...(config ?? {}), [DESKTOP_SLOT_DEVICE_FIELD]: bound } : config;
@@ -1043,8 +1044,9 @@ function isProviderFullStatusSpace(status: number): boolean {
 // Adapter, der Aufrufer fällt graceful auf den Server-Proxy zurück (bis A6b),
 // bzw. später aufs Member→Brücke-Relay (eigener Folge-Schritt). Kein Geheimnis
 // verlässt je das Gerät.
-function myDeviceId(): string {
-  return loadIdentity()?.deviceId ?? '';
+/** 3301 (H1): this device's id in that Haus (its Haus identity). */
+function myDeviceId(spaceId: string): string {
+  return hausDeviceId(spaceId) ?? '';
 }
 
 function buildSpaceDirectAdapter(
@@ -1063,7 +1065,7 @@ function buildSpaceDirectAdapter(
   if (!fullConfig) return null; // dieses Gerät ist keine Brücke
   // „Eigener PC": den Ordner hat nur der gebundene PC. Jede andere Brücke (auch
   // eine mit Desktop-Hülle) hält hier zwar den Slot, aber nicht die Bytes.
-  if (provider === 'aregoland-desktop' && !isDesktopSlotForDevice(fullConfig, myDeviceId())) return null;
+  if (provider === 'aregoland-desktop' && !isDesktopSlotForDevice(fullConfig, myDeviceId(spaceId))) return null;
   try {
     return resolveStorageAdapter(provider, fullConfig);
   } catch {

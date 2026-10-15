@@ -62,7 +62,8 @@
  * `backfillOwnWriteProofs` reicht ihn nach, sobald wieder unterschrieben wird.
  */
 
-import { loadIdentity } from "@/app/auth/identity";
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
+
 import { loadSpaces, memberHasDevice } from "@/app/lib/spaces-domain";
 import { sendSpaceSync } from "@/app/lib/spaces-api";
 import {
@@ -548,7 +549,7 @@ export function internalRemoveSpaceRecord(
 function spaceRecipients(spaceId: string): string[] {
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space) return [];
-  const me = loadIdentity()?.deviceId ?? '';
+  const me = hausIdentity(spaceId)?.deviceId ?? '';
   const ids = new Set<string>();
   for (const m of space.members) if (m.deviceId) ids.add(m.deviceId);
   if (space.founderId) ids.add(space.founderId);
@@ -765,7 +766,7 @@ function yieldToUi(): Promise<void> {
  * öffnen, bekommen nie einen Nachweis.
  */
 export async function backfillOwnWriteProofs(spaceId: string): Promise<number> {
-  const me = loadIdentity()?.deviceId ?? '';
+  const me = hausIdentity(spaceId)?.deviceId ?? '';
   if (!me || !spaceId) return 0;
   // Das Haus-Öffnen kann den Effekt mehrfach feuern; zwei Durchläufe am selben
   // Haus täten dieselbe Krypto-Arbeit doppelt (schaden würden sie nicht —
@@ -995,7 +996,7 @@ function pruneTombstoned(): void {
  * merged per LWW). Ersetzt den früheren Server-Abruf. Fire-and-forget.
  */
 export function requestSpaceCloudIndex(spaceId: string): void {
-  const me = loadIdentity()?.deviceId ?? '';
+  const me = hausIdentity(spaceId)?.deviceId ?? '';
   if (!me) return;
   broadcastToSpace(spaceId, {
     kind: 'space-cloud-index',
@@ -1310,7 +1311,7 @@ export async function applyIncomingSpaceCloudIndex(
       // im Paket genannte Adresse (`requester_id`, nur noch Bestands-Feld) —
       // sonst ließe ein Mitglied den ganzen Haus-Index an ein beliebiges,
       // haus-fremdes Gerät schicken.
-      if (sender !== (loadIdentity()?.deviceId ?? '')) {
+      if (sender !== (hausIdentity(spaceId)?.deviceId ?? '')) {
         for (const snap of buildSpaceSnapshots(spaceId)) {
           await sendSpaceSync(sender, snap).catch(() => {});
         }

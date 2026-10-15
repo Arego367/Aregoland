@@ -5,6 +5,7 @@
 //
 // `migrateSpaceFeaturesV1` läuft beim Modul-Load (einmalig pro Tab/Session).
 
+import { ownIdentityForDevice } from '@/app/lib/identities/haus-identity';
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { Home, School, Heart, Briefcase, Landmark, Globe, Wrench } from "lucide-react";
 import i18n from "@/i18n/i18n";
@@ -2410,6 +2411,11 @@ export function memberBundleField(
     const own = ownBundleOffer(me, loadLocalSignalBundle());
     return own ? { signalBundle: own } : {};
   }
+  // 3301 (H1): my entry under a FURTHER identity (a profile in this Haus): the
+  // main identity's bundle must never stand there — that would link the two.
+  // Its own bundle comes with its own Signal store (3301 H2); until then the
+  // field stays off, and receivers wait for the meta line as with any member.
+  if (ownIdentityForDevice(m.deviceId)) return {};
   return m.signalBundle ? { signalBundle: m.signalBundle } : {};
 }
 
@@ -2667,6 +2673,9 @@ export function memberNameInfo(
   if (nick) return putCachedName(cacheKey, { name: nick, known: true });
   // `isDeviceId` filtert den ID-als-Name-Fall.
   if (own && !isDeviceId(own)) return putCachedName(cacheKey, { name: own, known: true });
+  // 3301 (H1): my own entry under a profile carries that profile's nickname.
+  const ownAs = ownIdentityForDevice(member.deviceId);
+  if (ownAs && ownAs.deviceId !== loadIdentity()?.deviceId) return putCachedName(cacheKey, { name: ownAs.displayName, known: true });
   const resolved = resolveKnownMemberName(member.deviceId, loadIdentity()?.deviceId ?? "");
   // Kennt die App den Menschen nirgends (kein Kontakt, kein geteiltes Profil,
   // kein Chat), ist die im Roster mitgereiste AL-ID die letzte lesbare Auskunft

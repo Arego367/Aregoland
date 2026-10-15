@@ -27,6 +27,7 @@
  * EAA-Konformität: aria-Labels, Tastatur-Navigation, 44 px Touch-Ziele,
  * Fokus-Ringe — wie `CloudScreen.tsx`.
  */
+import { hausIdentity } from "@/app/lib/identities/haus-identity";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from "@/i18n/react";
 import {
@@ -99,7 +100,7 @@ import { requestSpaceFolderProviderSecrets, revokeStaleBridges } from '@/app/lib
 import { CAP_MANAGE, DEFAULT_TTL_DAYS } from '@/app/lib/space-cloud-delegation';
 import { loadUsableDelegation } from '@/app/lib/space-cloud-delegation-cache';
 import { distributeDelegation, requestSpaceCloudDelegation, DELEGATIONS_CHANGED_EVENT } from '@/app/lib/space-cloud-delegation-sync';
-import { loadIdentity } from '@/app/auth/identity';
+
 import { resolvePeerLabel } from "@/app/lib/app-helpers";
 import {
   loadFolderSharePolicy, saveFolderSharePolicy, clearFolderSharePolicy,
@@ -503,7 +504,7 @@ export default function SpaceCloudTab({
   }, []);
   useEffect(() => {
     if (!spaceId || !actorDeviceId || !signingKey) return;
-    const identity = loadIdentity();
+    const identity = hausIdentity(spaceId);
     // 2952: what comes back is opened with `getOpeningKey` (the seal key on a
     // keystore/passkey device), so that device asks too.
     if (!getOpeningKey(identity)) return;
@@ -581,7 +582,7 @@ export default function SpaceCloudTab({
     if (renewRef.current === spaceId) return; // schon erneuert für diesen Raum
     const policy = loadDelegationPolicy(spaceId);
     if (!policy || policy.roles.length === 0) return;
-    const identity = loadIdentity();
+    const identity = hausIdentity(spaceId);
     if (!identity?.publicKeyJwk) return;
     const founderPublicKeyJwk = identity.publicKeyJwk;
     const targets = spaceMembers
@@ -1283,7 +1284,7 @@ export default function SpaceCloudTab({
 
   const handleDelegationSave = useCallback(async () => {
     if (!signingKey) return;
-    const identity = loadIdentity();
+    const identity = hausIdentity(spaceId);
     if (!identity?.publicKeyJwk) return;
     const founderPublicKeyJwk = identity.publicKeyJwk;
     const roles = Array.from(delegationRoles);

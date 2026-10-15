@@ -28,8 +28,9 @@
 // keine Server-Byte-Proxy-Dauerlösung). Der Aufrufer (space-cloud-api) nutzt den
 // Server-Proxy bis A6b nur noch als gracefulen Notnagel, nicht als Dauerbetrieb.
 
+import { hausDeviceId } from '@/app/lib/identities/haus-identity';
 import { sendSpaceSync, type SpaceSyncResult } from '@/app/lib/spaces-api';
-import { loadIdentity } from '@/app/auth/identity';
+
 import {
   listBridgeDeviceIds,
   getSpaceFolderProviderFullConfig,
@@ -265,13 +266,14 @@ async function sendSeq(target: string, msg: SpaceCloudRelayMessage): Promise<voi
   if (!r.ok) throw new Error(`relay_frame_${r.reason ?? 'failed'}${r.status ? `_${r.status}` : ''}`);
 }
 
-function myDeviceId(): string {
-  return loadIdentity()?.deviceId ?? '';
+/** 3301 (H1): this device's id in that Haus (its Haus identity). */
+function myDeviceId(spaceId: string): string {
+  return hausDeviceId(spaceId) ?? '';
 }
 
 /** Brücken-Geräte eines Hauses ohne das eigene Gerät. */
 function otherBridges(spaceId: string): string[] {
-  const me = myDeviceId();
+  const me = myDeviceId(spaceId);
   return listBridgeDeviceIds(spaceId).filter((d) => d && d !== me);
 }
 
@@ -296,7 +298,7 @@ function bridgeAdapter(
   if (!fullConfig) return null; // dieses Gerät ist keine Brücke (kein Geheimnis)
   // „Eigener PC": nur der gebundene PC hält den Ordner — eine andere Brücke darf
   // für diesen Slot nicht einspringen (sie schriebe in ihren eigenen Ordner).
-  if (provider === 'aregoland-desktop' && !isDesktopSlotForDevice(fullConfig, myDeviceId())) return null;
+  if (provider === 'aregoland-desktop' && !isDesktopSlotForDevice(fullConfig, myDeviceId(spaceId))) return null;
   try {
     return resolveStorageAdapter(provider, fullConfig);
   } catch {
@@ -859,7 +861,7 @@ export async function applyIncomingSpaceCloudRelay(
   msg: SpaceCloudRelayMessage,
   envelope: SpaceCloudRelayEnvelope,
 ): Promise<void> {
-  const me = myDeviceId();
+  const me = myDeviceId(envelope?.spaceId ?? '');
   const senderDeviceId = (envelope?.senderDeviceId ?? '').trim();
   if (!senderDeviceId || senderDeviceId === me) return;
   if (!msg || !envelope?.spaceId || msg.space_id !== envelope.spaceId) return;

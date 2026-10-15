@@ -1,4 +1,5 @@
 import { appLocale, formatClock } from "@/app/lib/clock-format";
+import { hausIdentity, isMeInHaus, hausSessionToken } from "@/app/lib/identities/haus-identity";
 import { roleLabel } from "@/app/lib/space-access-notify";
 import { houseCloudRights } from "@/app/lib/house-cloud-rights";
 import { NO_NAME, wireName } from "@/app/lib/shareable-name";
@@ -24,7 +25,7 @@ import {
 import { useTranslation } from "@/i18n/react";
 import { listenLatchReasonKeys } from "@/app/lib/listen-latch";
 import { useListenLatchFailure } from "@/app/hooks/use-listen-latch-failure";
-import { loadIdentity, isChildAccount, loadAlId, type LinkedChild } from "@/app/auth/identity";
+import { loadIdentity, isChildAccount, loadAlId, type LinkedChild, type UserIdentity } from "@/app/auth/identity";
 import { loadFsk, normalizeFskLevels, fskLevelsFloor, fskLevelAllowed, FSK_LEVELS, type FskLevel } from "@/app/auth/fsk";
 import { LANGUAGES } from "@/app/lib/languages";
 import CrisisHelpCard from "./CrisisHelpCard";
@@ -904,7 +905,15 @@ const CHANNEL_RECONNECT_CAP_MS = 60_000;
 
 export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, deepLink, onDeepLinkConsumed, onOpenTaskDiscussion, initialInvite, onInviteConsumed }: SpacesScreenProps) {
   const { t } = useTranslation();
-  const identity = useMemo(() => loadIdentity(), []);
+  // 3301 (H1): the page's own identity — and „me in a Haus" per Haus. A Haus
+  // bound to a profile knows this person under that profile (its key, id and
+  // name); every Haus question below asks `meIn(<that Haus>)`, and `identity`
+  // (further down) is me in the OPEN Haus.
+  const pageIdentity = useMemo(() => loadIdentity(), []);
+  const meIn = useCallback(
+    (spaceId: string | null | undefined): UserIdentity | null => hausIdentity(spaceId) ?? pageIdentity,
+    [pageIdentity],
+  );
   // 223b: FSK live halten — saveFsk feuert `aregoland-fsk-updated`. Sonst bleiben
   // Erstellen-Gate (canCreateSpace) und Raum-FSK-Filter (passesFsk) auf dem
   // Mount-Wert hängen, bis die Ansicht neu lädt.
@@ -938,12 +947,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // that removal has run.
   const loadAdmittedSpaces = useCallback(() => {
     const ownLevel = ownFskLevel();
-    return loadSpaces().filter(s => !storedSpaceFailsOwnFsk(s, identity?.deviceId, ownLevel));
-  }, [identity?.deviceId]);
+    return loadSpaces().filter(s => !storedSpaceFailsOwnFsk(s, pageIdentity?.deviceId, ownLevel));
+  }, [pageIdentity?.deviceId]);
   const [spaces, setSpaces] = useState<Space[]>(() => applyOrder(loadAdmittedSpaces()));
   useEffect(() => {
-    void purgeSpacesAboveOwnFsk(identity?.deviceId).catch(() => {});
-  }, [identity?.deviceId, userFsk?.level]);
+    void purgeSpacesAboveOwnFsk(pageIdentity?.deviceId).catch(() => {});
+  }, [pageIdentity?.deviceId, userFsk?.level]);
   // Functional `setSpaces` updaters stay pure: they only mark what has to be
   // written, and the write (with its synchronous "spaces changed" event, which
   // sets state again) happens after the commit, on the committed list.
@@ -958,9 +967,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // 2096 (card 0.1.90): the spaces this founder closed whose close is not over
   // there yet. They keep a row until every member acknowledged and the server
   // teardown went through; the death book announces every change.
-  const [closing, setClosing] = useState<ClosingSpace[]>(() => closingSpaces(identity?.deviceId));
+  const [closing, setClosing] = useState<ClosingSpace[]>(() => closingSpaces(pageIdentity?.deviceId));
   useEffect(() => {
-    const refresh = () => setClosing(closingSpaces(identity?.deviceId));
+    const refresh = () => setClosing(closingSpaces(pageIdentity?.deviceId));
     refresh();
     window.addEventListener(SPACE_DEATHS_CHANGED_EVENT, refresh);
     window.addEventListener("storage", refresh);
@@ -968,7 +977,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       window.removeEventListener(SPACE_DEATHS_CHANGED_EVENT, refresh);
       window.removeEventListener("storage", refresh);
     };
-  }, [identity?.deviceId]);
+  }, [pageIdentity?.deviceId]);
   // 681: Die Antwort auf einen Versions-Sync kommt versiegelt über den
   // Inbox-Pfad an (use-inbox-listener `space_sync`), der nur localStorage
   // schreibt + `notifySpacesChanged` feuert — nicht mehr über den früheren
@@ -1026,6 +1035,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // kann der Gründer einzelne Toggle umlegen.
   const [selectedFeatures, setSelectedFeatures] = useState<SpaceFeatures>(() => ({ ...ALL_FEATURES_OFF }));
   const [selectedSpace, setSelectedSpace] = useState<Space | null>(null);
+  // 3301 (H1): me in the OPEN Haus (its profile when bound, else the page's identity).
+  const identity = useMemo(() => meIn(selectedSpace?.id), [meIn, selectedSpace?.id]);
 
   // Haus-Look (0.1.54 / 6.86): gilt, solange die Haus-Ansicht offen ist — und
   // damit für alles darunter (Übersicht, Räume, Chats, Aufgaben). Verlassen,
@@ -2390,6 +2401,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // bleibt liegen und wird weiter versucht (**P16**) — das geht nur, wenn es
   // einen Weg gibt, der sich noch einmal gehen lässt.
   const syncSpaceAnchor = useCallback(async (spaceId: string, spaceName?: string): Promise<SpaceAnchorResult | null> => {
+    // 3301 (H1): the anchor of THIS Haus, under the identity it knows me as.
+    const identity = meIn(spaceId);
     if (!identity) return null;
     // 2945: an identity that cannot sign anchors nothing (and must not throw
     // out of the mount loop, which would skip the remaining founder houses).
@@ -2465,23 +2478,23 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     });
     return result;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [identity?.deviceId]);
+  }, [meIn]);
 
   // Beim Mount jedes eigene Haus einmal ankern. Nacheinander, nicht parallel:
   // es ist ein Hintergrund-Abgleich, kein Wartevorgang, und ein Schwall
   // gleichzeitiger Aufrufe bringt niemandem etwas.
   useEffect(() => {
-    if (!identity) return;
+    if (!pageIdentity) return;
     let cancelled = false;
     (async () => {
-      for (const space of spaces.filter(s => s.founderId === identity.deviceId)) {
+      for (const space of spaces.filter(s => s.founderId === meIn(s.id)?.deviceId)) {
         if (cancelled) return;
         await syncSpaceAnchor(space.id, space.name);
       }
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [identity?.deviceId, syncSpaceAnchor]);
+  }, [pageIdentity?.deviceId, syncSpaceAnchor]);
 
   // Die Häuser, deren Anker nicht durchging. Ein ZUSTAND, kein Ereignis: er
   // steht am Haus und bleibt, bis er wirklich behoben ist (0.1.13, **P14**).
@@ -2519,7 +2532,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return () => { standzeitUnmounted.current = true; };
   }, []);
   useEffect(() => {
-    if (!identity?.deviceId || spaces.length === 0) return;
+    if (!pageIdentity?.deviceId || spaces.length === 0) return;
     const offen = spaces.filter(sp => !standzeitGeprueft.current.has(sp.id));
     if (offen.length === 0) return;
     for (const sp of offen) standzeitGeprueft.current.add(sp.id);
@@ -2535,7 +2548,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [identity?.deviceId, spaces.map(sp => sp.id).join("|")]);
+  }, [pageIdentity?.deviceId, spaces.map(sp => sp.id).join("|")]);
 
   // Welche gerade laufen — nur damit der Knopf nicht zweimal gedrückt wird.
   const [anchorRetrying, setAnchorRetrying] = useState<Set<string>>(new Set());
@@ -2565,7 +2578,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // wenn WIR den Anker freigeben (der Weg, den der Hinweis nennt), soll das Haus
   // von allein wieder in Ordnung kommen, statt auf einen Neustart zu warten.
   useEffect(() => {
-    if (!identity) return;
+    if (!pageIdentity) return;
     let laufend = false;
     const wiederholen = async () => {
       if (laufend) return; // kein Stapel paralleler Läufe
@@ -2573,7 +2586,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       try {
         for (const offen of loadSpaceAnchorFailures()) {
           const space = spacesRef.current.find(s => s.id === offen.spaceId);
-          if (!space || space.founderId !== identity.deviceId) continue;
+          if (!space || space.founderId !== meIn(space.id)?.deviceId) continue;
           // In einem toten Haus ist der Anker gegenstandslos — die Karte ist
           // dort ohnehin ausgeblendet. Weiter dagegen zu klopfen wäre Lärm für
           // etwas, an dem niemand mehr etwas ändern kann (**P13**).
@@ -2586,7 +2599,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     window.addEventListener("online", wiederholen);
     return () => { clearInterval(takt); window.removeEventListener("online", wiederholen); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [identity?.deviceId, syncSpaceAnchor]);
+  }, [pageIdentity?.deviceId, syncSpaceAnchor]);
 
   // 1168 Sub c: Beim Öffnen eines Raums den Server-Pay-Stand neu laden, damit
   // Mitglieder den aktuellen Sperr-Status sehen (auch ohne erneute Sync via
@@ -2875,6 +2888,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         for (const s of list) {
           if (s.visibility !== "public") continue;
           // Aufgabe 155b: nur der Gründer darf den Feed signiert ersetzen.
+          // 3301 (H1): the founder as THIS Haus knows me.
+          const identity = meIn(s.id);
           if (!identity || s.founderId !== identity.deviceId) continue;
           const events = (s.posts ?? [])
             .filter((p: SpacePost) => p.badge === "event" && p.eventDate)
@@ -2896,7 +2911,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     };
     const timer = setTimeout(seed, 1500);
     return () => clearTimeout(timer);
-  }, [identity]);
+  }, [meIn]);
 
   // Beitrittsanfragen
   const [pendingRequests, setPendingRequests] = useState<PendingJoinRequest[]>(() => loadPendingRequests());
@@ -3112,7 +3127,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       onScreenShareChange: (sharing, deviceId) => {
         // Eigener Screen-Share treibt das Local-Stream-Bild im Overlay,
         // Fremd-Share aktualisiert nur die Teilnehmer-Liste (Manager-Callback).
-        if (deviceId === identity?.deviceId) {
+        // 3301 (H1): me as the call's Haus knows me.
+        if (isMeInHaus(spaceCallSpaceIdRef.current, deviceId)) {
           setSpaceCallIsScreenSharing(sharing);
           setSpaceCallLocalScreenStream(sharing ? spaceCallManagerRef.current?.getScreenStream() ?? null : null);
         }
@@ -3254,6 +3270,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
    * Channel war nur der Vorreiter.
    */
   const buildCallE2EE = useCallback((spaceId: string): SpaceCallE2EE | undefined => {
+    // 3301 (H1): the call's keys travel under the identity this Haus knows me as.
+    const identity = meIn(spaceId);
     if (!identity) return undefined;
     const callChannelId = houseCallChannelId(spaceId);
     // 3005: a new key per call — a guest of an earlier call keeps the key it
@@ -3325,7 +3343,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       },
       subscribeKeyChanges: (handler) => subscribeSenderKeysChanged((changedChannelId) => handler(changedChannelId)),
     };
-  }, [identity]);
+  }, [meIn]);
 
   // 202g: Eigentums-Nachweis-Provider für die Call-WS-auth. Der Manager ruft ihn
   // pro Socket-Öffnung (auch beim Reconnect). 2955bq: the app's one session
@@ -3360,7 +3378,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // Aufruf IMMER ein 404 — die Kinderschutz-Vorschau wäre damit still tot,
         // und der Riegel am Beitritt müsste allein tragen (was er auch täte,
         // aber erst NACH dem Aufbau, also ohne den Hinweis am Bildschirm).
-        const callInfoToken = getSessionToken();
+        const callInfoToken = hausSessionToken(selectedSpace.id); // 3301 (H1)
         const res = await fetch(apiUrl(`/space-call/${encodeURIComponent(selectedSpace.id)}/info`),
           callInfoToken ? { headers: { 'x-session-token': callInfoToken } } : undefined);
         if (res.ok) {
@@ -3497,18 +3515,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // settings never reached the search before; `maybeHeartbeat` sends a changed
   // listing at once.
   const ownListingSignature = useMemo(() => spaces
-    .filter((s) => (s.visibility ?? "private") === "public" && s.founderId === identity?.deviceId)
+    .filter((s) => (s.visibility ?? "private") === "public" && s.founderId === meIn(s.id)?.deviceId)
     .map((s) => JSON.stringify([s.id, s.name, s.description, s.tags ?? [], s.fsk, s.joinIdentityRequirement ?? '']))
-    .join('\n'), [spaces, identity?.deviceId]);
+    .join('\n'), [spaces, meIn]);
   useEffect(() => {
-    if (!identity) return;
+    if (!pageIdentity) return;
+    // 3301 (H1): each own public house beats under the identity it knows me as.
     const meine = spaces.filter(
-      (s) => (s.visibility ?? "private") === "public" && s.founderId === identity.deviceId,
+      (s) => (s.visibility ?? "private") === "public" && s.founderId === meIn(s.id)?.deviceId,
     );
-    // 2945: no throw out of the effect for an identity that cannot sign.
-    const heartbeatAuth = meine.length > 0 ? tryOwnerAuth(identity) : null;
-    if (!heartbeatAuth) return;
     for (const haus of meine) {
+      const identity = meIn(haus.id);
+      // 2945: no throw out of the effect for an identity that cannot sign.
+      const heartbeatAuth = identity ? tryOwnerAuth(identity) : null;
+      if (!identity || !heartbeatAuth) continue;
       maybeHeartbeat({
         space_id: haus.id,
         name: haus.name,
@@ -3525,7 +3545,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [identity?.deviceId, spaces.length, ownListingSignature]);
+  }, [pageIdentity?.deviceId, spaces.length, ownListingSignature]);
 
   // Der frühere, an das GEÖFFNETE Haus gebundene Heartbeat — er bleibt für den
   // Nachzug von AL-H-ID und Stufen-Menge stehen (die braucht nur das Haus, das
@@ -3712,15 +3732,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Sagt er nichts (kein Netz, Nachweis abgelehnt), bleibt alles wie es war: eine
   // abgerissene Verbindung erklärt keine wartende Anfrage für beendet.
   useEffect(() => {
-    if (view !== "discover" || !identity) return;
+    if (view !== "discover" || !pageIdentity) return;
     let cancelled = false;
-    const reconcileKey = trySigningKey(identity);
-    if (!reconcileKey) return;
-    reconcilePendingRequests(identity.deviceId, reconcileKey, identity.publicKeyJwk)
-      .then(next => { if (!cancelled && next) setPendingRequests(next); })
-      .catch(() => { /* nichts erfahren → Anzeige bleibt, wie sie ist */ });
+    // 3301 (H1): each request was asked under the identity its house knows me
+    // as — reconciled per identity, each with its own key, only its own houses.
+    const groups = new Map<string, { identity: UserIdentity; spaceIds: Set<string> }>();
+    for (const r of loadPendingRequests()) {
+      const asWho = meIn(r.space_id);
+      if (!asWho) continue;
+      const g = groups.get(asWho.deviceId) ?? { identity: asWho, spaceIds: new Set<string>() };
+      g.spaceIds.add(r.space_id);
+      groups.set(asWho.deviceId, g);
+    }
+    (async () => {
+      for (const { identity, spaceIds } of groups.values()) {
+        const reconcileKey = trySigningKey(identity);
+        if (!reconcileKey) continue;
+        const next = await reconcilePendingRequests(identity.deviceId, reconcileKey, identity.publicKeyJwk, spaceIds).catch(() => null);
+        if (!cancelled && next) setPendingRequests(next);
+      }
+    })();
     return () => { cancelled = true; };
-  }, [view, identity?.deviceId]);
+  }, [view, pageIdentity?.deviceId, meIn]);
 
   const processInvitePayload = useCallback((encoded: string): boolean => {
     try {
@@ -3789,7 +3822,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // eingetippte volle Name ('fullName') verschlüsselt mit. Der Prüfgrad ist heute
   // immer 'self' (selbst angegeben) — der EUDI-geprüfte Pfad dockt später daran an.
   const submitPendingJoin = useCallback(async () => {
-    if (!pendingJoin || !identity) return;
+    if (!pendingJoin) return;
+    // 3301 (H1): the join goes out under the identity bound to this house
+    // (3301 U3 binds it before the join); without a binding, the page's.
+    const identity = meIn(pendingJoin.spaceId);
+    if (!identity) return;
     const { spaceId, spaceName, founderId, requirement, inviteCode, needsGuardian } = pendingJoin;
     let user_name = "";
     let name_kind: 'none' | 'displayName' | 'fullName' = 'displayName';
@@ -3922,7 +3959,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         t('spaces.joinFailedServer', { code: versuch.code ?? '' })
       );
     }
-  }, [pendingJoin, identity, joinFullNameInput, t, joinGate]);
+  }, [pendingJoin, meIn, joinFullNameInput, t, joinGate]);
 
   /**
    * 1515: Das Kind nimmt seine eigene Bitte an die Verwalter zurück. Danach
@@ -4147,8 +4184,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Der Preis ist nichts: der Takt läuft alle 5 Minuten weiter, der Heartbeat
   // ohnehin nur alle 6 Stunden. Es verschiebt die erste Auffrischung um <= 2 min.
   useEffect(() => {
-    if (!identity) return;
-    const myId = identity.deviceId;
+    if (!pageIdentity) return;
+    // 3301 (H1): „me" per Haus — the founder there may be one of my profiles.
+    const myIdIn = (spaceId: string) => meIn(spaceId)?.deviceId ?? "";
     const HEARTBEAT_STARTUP_DELAY_MS = 2 * 60 * 1000;
     const mountedAt = Date.now();
     const tick = () => {
@@ -4158,7 +4196,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       let mutated = false;
       const startklar = now - mountedAt >= HEARTBEAT_STARTUP_DELAY_MS;
       const next: Space[] = current.map(space => {
-        if (space.founderId !== myId) return space;
+        if (space.founderId !== myIdIn(space.id)) return space;
         if (!startklar) return space;
         const lastTs = space.founderLastSeen ? new Date(space.founderLastSeen).getTime() : 0;
         if (now - lastTs < HEARTBEAT_REFRESH_MS) return space;
@@ -4174,15 +4212,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // Der try/catch ist Absicht: `getSigningKey` wirft bei einer unvollständigen
       // Identität. Das darf den Takt NICHT abbrechen — sonst risse der Abgleich
       // den Gründer-Heartbeat gleich mit.
-      try {
-        const anchorAuth = { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
-        for (const sp of next) {
-          if (sp.founderId !== myId) continue;
+      for (const sp of next) {
+        const identity = meIn(sp.id);
+        if (!identity || sp.founderId !== identity.deviceId) continue;
+        try {
+          const anchorAuth = { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
           maybeMirrorFounderGoneAction(
-            sp.id, myId, normalizeFounderGoneAction(sp.founderGoneAction), anchorAuth,
+            sp.id, identity.deviceId, normalizeFounderGoneAction(sp.founderGoneAction), anchorAuth,
           ).catch(() => {});
-        }
-      } catch { /* ohne Signier-Schlüssel kein Abgleich — der Takt läuft weiter */ }
+        } catch { /* ohne Signier-Schlüssel kein Abgleich — der Takt läuft weiter */ }
+      }
       if (!mutated) return;
       saveSpaces(next);
       setSpaces(next);
@@ -4190,6 +4229,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       for (let i = 0; i < next.length; i++) {
         if (next[i] !== current[i]) {
           const sp = next[i];
+          const myId = myIdIn(sp.id);
           const newMeta = SpaceVersionStore.increment(sp.id, myId, sp.members.find(m => memberHasDevice(m, myId))?.role ?? "guest");
           if (metaWsRef.current?.readyState === WebSocket.OPEN) {
             try { metaWsRef.current.send(JSON.stringify({ type: "space-version-probe", spaceId: sp.id, ...newMeta, responderId: myId })); } catch { /* ignore */ }
@@ -4205,7 +4245,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     tick();
     const handle = setInterval(tick, 5 * 60 * 1000);
     return () => clearInterval(handle);
-  }, [identity]);
+  }, [pageIdentity, meIn]);
 
   // 863: Bestands-Migration (nur Gründer). Für jedes ELEVIERTE Mitglied (nicht
   // guest, nicht der Gründer) OHNE gültigen Rollen-Grant einen touch-frei
@@ -4217,6 +4257,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // (Mitglieder mit Grant fallen raus → der spaces-Effekt läuft nicht endlos). Die
   // Grants reisen mit dem nächsten Sync/Sync-Request zu den Mitgliedern.
   const backfillRoleGrants = async (spaceId: string) => {
+    // 3301 (H1): founder as THIS Haus knows me.
+    const identity = meIn(spaceId);
     if (!identity) return;
     const sp = loadSpaces().find(s => s.id === spaceId);
     if (!sp || sp.founderId !== identity.deviceId) return;
@@ -4262,6 +4304,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Signatur und löst damit gerade einen frischen, voll geprüften Lauf aus. Die
   // Zeit-Komponente (Ablauf/Erneuerung) deckt der Tages-Anteil ab.
   const maintainRoleDelegations = async (spaceId: string) => {
+    // 3301 (H1): founder as THIS Haus knows me.
+    const identity = meIn(spaceId);
     if (!identity) return;
     const sp = loadSpaces().find(s => s.id === spaceId);
     if (!sp || sp.founderId !== identity.deviceId) return;
@@ -4372,6 +4416,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // nach. Idempotent (`roleMatrixIsCurrent` ist danach true) — der spaces-Effekt
   // läuft also nicht endlos.
   const maintainRoleMatrix = async (spaceId: string) => {
+    // 3301 (H1): founder as THIS Haus knows me.
+    const identity = meIn(spaceId);
     if (!identity) return;
     const sp = loadSpaces().find(s => s.id === spaceId);
     if (!sp || sp.founderId !== identity.deviceId) return;
@@ -4413,6 +4459,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // am Haus, kein Haus-Ereignis — beim Empfänger läuft er am Versions-Gate
   // vorbei (`use-inbox-listener`, wie die Rollen-Vollmachten).
   const maintainSpaceAlIdGrant = async (spaceId: string) => {
+    // 3301 (H1): founder as THIS Haus knows me.
+    const identity = meIn(spaceId);
     if (!identity) return;
     const sp = loadSpaces().find(s => s.id === spaceId);
     if (!sp || sp.founderId !== identity.deviceId) return;
@@ -4462,6 +4510,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // nicht endlos. Kein Versions-Bump: der Nachweis ist eine Randnotiz am Haus,
   // kein Haus-Ereignis — beim Empfänger läuft er am Versions-Gate vorbei.
   const maintainSpaceFskGrant = async (spaceId: string) => {
+    // 3301 (H1): founder as THIS Haus knows me.
+    const identity = meIn(spaceId);
     if (!identity) return;
     const sp = loadSpaces().find(s => s.id === spaceId);
     if (!sp || sp.founderId !== identity.deviceId) return;
@@ -4498,9 +4548,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // in-flight-Guard gegen parallele Doppel-Uploads (dieser Effekt feuert bei
   // jeder spaces-Änderung). Die Ref reist mit dem nächsten Sync zu den Mitgliedern.
   useEffect(() => {
-    const myId = identity?.deviceId;
-    if (!myId) return;
+    if (!pageIdentity?.deviceId) return;
     for (const sp of spaces) {
+      // 3301 (H1): me as THIS Haus knows me.
+      const myId = meIn(sp.id)?.deviceId;
+      if (!myId) continue;
       void ensureSpaceImagesLoaded(sp.id, myId);
       if (sp.founderId === myId) {
         void migrateLocalImagesToRefs(sp.id, myId);
@@ -4511,7 +4563,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         void maintainSpaceFskGrant(sp.id);
       }
     }
-  }, [spaces, identity]);
+  }, [spaces, pageIdentity, meIn]);
 
   // Aufgabe 1170b: Klick auf Vorlagen-Kachel → klappt die Aktions-Buttons aus
   // (statt direkt in die Create-Form). Custom-Vorlage springt direkt in die
@@ -4588,7 +4640,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const filteredSpaces = useMemo(() => {
     let result = [...spaces];
     const myLevel = userFsk?.level ?? 0;
-    const myId = identity?.deviceId;
+    // 3301 (H1): me per Haus (its profile when bound).
+    const myIdIn = (s: Space) => meIn(s.id)?.deviceId;
 
     // 441j: Mitgliedschaft schlägt den Inhalts-FSK-Filter nur noch NACH OBEN
     // (ein Erwachsener im Kinder-Haus bleibt). 2945t: unter der niedrigsten
@@ -4597,7 +4650,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Der Gründer ist davon ausgenommen.
     // Nicht-Mitglieder (öffentliche Räume in der Such-Discovery unten, offenes
     // Discover-Listing) bleiben streng nach eigener Stufe gefiltert — keine Anhebung.
-    const isMember = (s: Space) => !!(myId && s.members.some(m => memberHasDevice(m, myId)));
+    const isMember = (s: Space) => { const myId = myIdIn(s); return !!(myId && s.members.some(m => memberHasDevice(m, myId))); };
     // 1140: „steht meine Stufe in der Menge" statt „ist sie hoch genug". Für
     // jede heute mögliche (nach oben geschlossene) Menge dasselbe Ergebnis.
     const passesFsk = (s: Space) => isMember(s) || fskLevelAllowed(spaceFskLevels(s), myLevel);
@@ -4614,7 +4667,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // 2945t: what fails the level is not read into the list at all (and
         // the purge effect above removes it from the device).
         const ownLevel = ownFskLevel();
-        const publicExtras = allStored.filter(s => !myIds.has(s.id) && (s.visibility ?? "private") === "public" && !storedSpaceFailsOwnFsk(s, myId, ownLevel) && passesFsk(s));
+        const publicExtras = allStored.filter(s => !myIds.has(s.id) && (s.visibility ?? "private") === "public" && !storedSpaceFailsOwnFsk(s, pageIdentity?.deviceId, ownLevel) && passesFsk(s));
         result = [...result, ...publicExtras];
       } catch { /* ignore */ }
     }
@@ -4645,6 +4698,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // createdAt, wenn kein eigener Datensatz vorliegt (z.B. öffentlich
         // entdeckte Räume, in denen man noch kein Mitglied ist).
         const ownJoinedAt = (s: Space) => {
+          const myId = myIdIn(s);
           const me = myId ? s.members.find(m => memberHasDevice(m, myId)) : undefined;
           return new Date(me?.joinedAt ?? s.createdAt).getTime();
         };
@@ -4657,13 +4711,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         break;
     }
     return rest;
-  }, [spaces, searchQuery, filterTag, sortMode, userFsk, identity]);
+  }, [spaces, searchQuery, filterTag, sortMode, userFsk, meIn, pageIdentity]);
 
   // Lists a house in the public directory ("In der Suche zu finden") and, only
   // once the server agreed, marks it public (synced to all members) with the
   // AL-H-ID and age levels the server hands back. One path for the settings
   // switch and for a house created with the feature on.
   const publishSpaceListing = async (space: Space): Promise<"ok" | "identity" | "failed"> => {
+    const identity = meIn(space.id); // 3301 (H1)
     const visAuth = identity ? tryOwnerAuth(identity) : null;
     if (!identity || !visAuth) return "identity";
     const reg = await registerPublicSpace({
@@ -4696,6 +4751,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // The settings switch "Sichtbarkeit". `takeSite`: the house's web page goes
   // offline with it (the founder confirmed that before).
   const applyVisibility = async (space: Space, target: "public" | "private", takeSite: boolean) => {
+    const identity = meIn(space.id); // 3301 (H1)
     setVisibilityError(null);
     if (takeSite) {
       // Erst die Seite schlafen legen, DANN die
@@ -4729,6 +4785,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   };
 
   const handleCreateSpace = async () => {
+    // 3301 (H1): a new Haus is founded under the page's identity.
+    const identity = pageIdentity;
     if (!name.trim() || !selectedTemplate || !identity) return;
     // A second tap while the ID is being derived would create a second house
     // and, writing from the same stale list, drop one of them locally.
@@ -4743,6 +4801,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
   };
   const createSpaceNow = async () => {
+    // 3301 (H1): a new Haus is founded under the page's identity.
+    const identity = pageIdentity;
     if (!name.trim() || !selectedTemplate || !identity) return;
     const tmpl = getTemplate(selectedTemplate);
     // Die Kennung trägt ihren Gründer in sich (`space-id.ts`). Vorher stand hier
@@ -4949,6 +5009,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const updateSpace = (updated: Space, opts?: { keepSelection?: boolean }) => {
     if (!persistSpace(updated, opts)) return;
+    const identity = meIn(updated.id); // 3301 (H1)
     // Gossip: Version inkrementieren + Probe broadcasten
     if (identity) {
       const myRole = updated.members.find(m => memberHasDevice(m, identity.deviceId))?.role ?? "guest";
@@ -4971,6 +5032,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // (einmaliger Beglaubigungs-Touch auf Fingerabdruck-Konten). Liefert die (evtl.
   // mit Grant angereicherte) Mitglieder-Liste — schlägt das Signieren fehl, unverändert.
   const attachRoleGrant = async (space: Space, members: SpaceMember[], deviceId: string): Promise<SpaceMember[]> => {
+    const identity = meIn(space.id); // 3301 (H1)
     if (!identity) return members;
     const target = members.find(m => m.deviceId === deviceId);
     if (!target) return members;
@@ -4997,6 +5059,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // keeps the old role, and his screen showed one nobody else has.
   // `attachRoleGrant` returns the same list when it signed nothing.
   const delegateGrantMissing = (space: Space, before: SpaceMember[], after: SpaceMember[], deviceId: string) => {
+    const identity = meIn(space.id); // 3301 (H1)
     if (!identity || identity.deviceId === space.founderId || before !== after) return false;
     setMemberActionError({ deviceId, text: t('spaces.roleGrantNotYet') });
     setOrganigramError(t('spaces.roleGrantNotYet'));
@@ -5018,7 +5081,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // forward while adding/removing another role — is refused on every receiver
   // (`verifyRoleGrant`), so it is neither offered nor written here.
   const delegateRolesBlocked = (space: Space, nextRoles: readonly string[]) =>
-    !!identity && identity.deviceId !== space.founderId
+    !!meIn(space.id) && meIn(space.id)!.deviceId !== space.founderId
     && roleGrantCarriesFounderOnly(nextRoles, founderOnlyRoleNames(space));
   // Roles a non-founder may offer (the member's current role stays listed).
   const offerableRole = (space: Space, role: string, currentRole?: string) =>
@@ -5633,6 +5696,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     removedDeviceIds: readonly string[],
     membersAfter: readonly SpaceMember[],
   ) => {
+    const identity = meIn(space.id); // 3301 (H1)
     if (!identity?.deviceId || !space.founderId) return;
     const myMember = space.members.find(m => memberHasDevice(m, identity.deviceId));
     const myGrant = myMember?.roleGrant ?? null;
@@ -5845,6 +5909,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   };
 
   const registerInviteToRegistry = async (space: Space, role: SpaceRole, ttlMs: number) => {
+    const identity = meIn(space.id); // 3301 (H1)
     if (!identity) return;
     setInviteCodeLoading(true);
     setInviteShortCode("");
@@ -6014,6 +6079,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // an den Server. Wird nach Post-Create/Edit/Delete von Event-Posts aufgerufen.
   const maybeBroadcastSpaceCalendar = useCallback((space: Space) => {
     if (space.visibility !== "public") return;
+    const identity = meIn(space.id); // 3301 (H1)
     // Aufgabe 155b: nur der Gründer darf den Feed signiert ersetzen.
     if (!identity || space.founderId !== identity.deviceId) return;
     const events = (space.posts ?? [])
@@ -6030,7 +6096,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         public: !!p.public,
       }));
     broadcastSpaceCalendar(space.id, events, identity).catch(() => {});
-  }, [identity]);
+  }, [meIn]);
 
   // 213g: Reagieren-Recht (Liken/Kommentieren/Zusagen). Default (kein
   // `restrictReactions`) = jeder mit Identität, der den Beitrag sieht, darf
@@ -6229,6 +6295,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // 3305: der Gründer ist die PERSON — auf seinem weiteren Gerät (der PC zum
     // Handy) zeigt die Oberfläche denselben Knopf, und dort brach das Schließen
     // hier still ab. Jetzt schließt auch dieses Gerät, im Namen des Gründers.
+    const identity = space ? meIn(space.id) : null; // 3301 (H1)
     if (!space || !identity) return;
     const founderMember = space.members.find(m => m.deviceId === space.founderId);
     const onFounderDevice = space.founderId === identity.deviceId;
@@ -6324,6 +6391,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const connectToChannel = useCallback((channel: SpaceChannel) => {
     closeChannelLine();
+    // 3301 (H1): the chat line of a Haus logs in, signs and reads as the
+    // identity this Haus knows me as.
+    const identity = meIn(channel.spaceId);
     // 1097: In einem toten Haus wird nicht mehr geredet. Wir betreten den
     // Chat-Raum gar nicht erst — damit kann weder etwas hinaus (der Sende-Weg
     // braucht die offene Verbindung) noch etwas herein. Der Verlauf bleibt
@@ -7248,7 +7318,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         members: selectedSpace.members,
       }).catch(err => console.warn("[sender-keys] reconcile on channel open failed", err));
     }
-  }, [selectedSpace, identity, closeChannelLine]);
+  }, [selectedSpace, meIn, closeChannelLine]);
 
   // 1175c: Wenn dieses Geraet auf Hauptgeraet gewechselt wird (oder neu als
   // Hauptgeraet markiert wird), rotieren wir die Sender-Keys aller offenen
@@ -7259,10 +7329,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const handler = () => {
       // 1221: kein Hauptgeraet-Tor mehr — jedes Geraet ist Key-Originator fuer die
       // Kanaele, die es lesen darf (sonst kann ein Zweitgeraet nicht mitreden).
-      if (!identity) return;
+      if (!pageIdentity) return;
       for (const space of spaces) {
+        const myDeviceId = meIn(space.id)?.deviceId; // 3301 (H1)
+        if (!myDeviceId) continue;
         reconcileSpaceSenderKeys({
-          myDeviceId: identity.deviceId,
+          myDeviceId,
           spaceId: space.id,
           channels: space.channels,
           members: space.members,
@@ -7272,7 +7344,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     };
     window.addEventListener("aregoland-main-device-changed", handler);
     return () => window.removeEventListener("aregoland-main-device-changed", handler);
-  }, [identity, spaces]);
+  }, [pageIdentity, meIn, spaces]);
 
   // 182k (Weg C, Teil 1): Der Gründer veröffentlicht pro beschränktem Kanal die
   // Lese-Allowlist an den Server (`/space-channel-acl`). Der Server gated damit
@@ -7304,10 +7376,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (aclRetryTimerRef.current != null) clearTimeout(aclRetryTimerRef.current);
   }, []);
   useEffect(() => {
-    if (!identity?.isMainDevice) return;
-    const auth = { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
+    if (!pageIdentity) return;
     for (const space of spaces) {
+      // 3301 (H1): the founder's main device AS THIS HAUS KNOWS ME publishes.
+      const identity = meIn(space.id);
+      if (!identity?.isMainDevice) continue;
       if (space.founderId !== identity.deviceId) continue;
+      let auth: { signingKey: ReturnType<typeof getSigningKey>; publicKeyJwk: JsonWebKey };
+      try { auth = { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }; } catch { continue; }
       // 202g: zusätzlich zur Kanal-ACL die haus-weite Call-Beitritts-Allowlist
       // (alle Mitglieder) mitpublizieren — der Server gated den space-call-Join
       // dagegen. Eine einzige signierte Publikation (der Server ersetzt atomar
@@ -7358,7 +7434,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         }
       });
     }
-  }, [identity, spaces, aclRetryTick]);
+  }, [pageIdentity, meIn, spaces, aclRetryTick]);
 
   // 1216: Automatischer Switch auf MLS, sobald der Raum die konfigurierte
   // Schwelle erreicht (Foundation 1215 hat die Decision; Voll-Impl 1216
@@ -7378,9 +7454,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // re-rendert dann mit gesetztem 'mls' und überspringt den Raum.
   const mlsBootstrapInFlightRef = useRef<Set<string>>(new Set());
   useEffect(() => {
-    if (!identity?.isMainDevice) return;
+    if (!pageIdentity) return;
     for (const space of spaces) {
-      if (space.founderId !== identity.deviceId) continue;
+      // 3301 (H1): the founder's main device as THIS Haus knows me.
+        const identity = meIn(space.id);
+        if (!identity?.isMainDevice || space.founderId !== identity.deviceId) continue;
       if (space.encryptionProtocol === 'mls') continue;
       if (mlsBootstrapInFlightRef.current.has(space.id)) continue;
       mlsBootstrapInFlightRef.current.add(space.id);
@@ -7403,7 +7481,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         mlsBootstrapInFlightRef.current.delete(space.id);
       });
     }
-  }, [identity, spaces]);
+  }, [pageIdentity, meIn, spaces]);
 
   // 340c: Spät hinzukommende Geräte eines Mitglieds nachträglich in die
   // bestehende MLS-Gruppe aufnehmen. Verbindet ein Mitglied ein Zweitgerät
@@ -7414,11 +7492,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // dem Gründer-Hauptgerät (Single-Writer wie der Switch); der Abgleich selbst
   // ist ein No-Op, wenn keine Geräte fehlen.
   useEffect(() => {
-    if (!identity?.isMainDevice) return;
+    if (!pageIdentity) return;
     let cancelled = false;
     const reconcile = () => {
       for (const space of spaces) {
-        if (space.founderId !== identity.deviceId) continue;
+        // 3301 (H1): the founder's main device as THIS Haus knows me.
+        const identity = meIn(space.id);
+        if (!identity?.isMainDevice || space.founderId !== identity.deviceId) continue;
         if (space.encryptionProtocol !== 'mls') continue;
         reconcileMlsMembershipForSpace({ space, identity }).then(result => {
           if (cancelled || !result.triggered) return;
@@ -7431,7 +7511,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     reconcile();
     const handle = window.setInterval(reconcile, 3 * 60 * 1000);
     return () => { cancelled = true; clearInterval(handle); };
-  }, [identity, spaces]);
+  }, [pageIdentity, meIn, spaces]);
 
   // ── Space-Meta WebSocket (Version-Sync, unabhängig vom Chat-Channel) ──
 
@@ -7449,6 +7529,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const connectSpaceMeta = useCallback((spaceId: string) => {
     closeSpaceMeta();
+    // 3301 (H1): the meta line of a Haus logs in and speaks as the identity
+    // this Haus knows me as.
+    const identity = meIn(spaceId);
     // 1097: Ein totes Haus gleicht sich mit niemandem mehr ab — weder Versionen
     // noch Stände. Der Meta-Raum wird gar nicht erst betreten.
     if (isSpaceDead(spaceId)) return;
@@ -7674,7 +7757,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // **P14**: Solange sie weg ist, steht es im Haus (siehe Kasten im Detail).
       onStateChange: (zustand) => setMetaLineDown(zustand === "down"),
     });
-  }, [identity, closeSpaceMeta]);
+  }, [meIn, closeSpaceMeta]);
 
   // Cleanup WebSocket on unmount
   useEffect(() => {
@@ -7959,6 +8042,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // suspended house (1168c) and everyone in a dead one (1097). The detail view
   // reads its `spaceContentBlocked` from here, so the two cannot drift apart.
   function spaceContentBlockedFor(space: Space): boolean {
+    const identity = meIn(space.id); // 3301 (H1)
     const payStatus = effectiveSpacePayStatus(ensureSpacePayState(space));
     const myRole = space.members.find(m => memberHasDevice(m, identity?.deviceId))?.role ?? "guest";
     const payMemberBlocked = myRole !== "founder"
@@ -8994,6 +9078,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // then anchor, then subscription. Which FORM each state gets (line or chip)
   // lives in `SPACE_TILE_STATES`.
   const spaceTileStateOf = (space: Space): SpaceTileStateKind | null => {
+    const identity = meIn(space.id); // 3301 (H1)
     // 1097: a closed house is recognisable in the list at once — otherwise one
     // taps it and wonders why nothing works any more.
     if (isSpaceDead(space.id)) return "dead";
@@ -9139,7 +9224,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const renderClosingRow = (c: ClosingSpace) => (
     <ClosingSpaceRow
       space={c}
-      touchTeardown={c.teardownOwed && requiresTouchToSign(identity)}
+      touchTeardown={c.teardownOwed && requiresTouchToSign(meIn(c.spaceId))}
       onTeardown={async () => { await flushSpacePurges({ onlySpaceId: c.spaceId, interactive: true }); }}
       onHide={() => hideClosingSpace(c.spaceId)}
     />
@@ -9743,7 +9828,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               // 1198 (**P14**): Ohne Identität führt der Knopf
                               // nirgendwohin — dann steht wenigstens da, warum.
                               // Vorher kehrte er stumm zurück.
-                              if (!identity) {
+                              if (!meIn(ps.space_id)) {
                                 setDiscoverError({ spaceId: ps.space_id, text: t('spaces.joinNoIdentity') });
                                 return;
                               }
@@ -13263,6 +13348,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           disabled={contactRequested.has(member.deviceId)}
                           onClick={async () => {
                             if (!identity) return;
+                            // 3301 (H1): from a Haus that knows me under a
+                            // profile, a request under the page's identity would
+                            // link the two outward. Writing privately under the
+                            // Haus identity comes with its own inbox (3301 H4);
+                            // until then no request leaves from such a Haus.
+                            if (identity.deviceId !== pageIdentity?.deviceId) return;
                             setMemberActionError(null);
                             // 1377f: das Haus mitnennen — es ist der Grund, den der
                             // Server prüft (beide sind darin); ohne ihn gäbe er die

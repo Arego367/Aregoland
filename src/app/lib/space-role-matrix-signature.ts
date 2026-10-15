@@ -50,9 +50,10 @@
  * `SpacesScreen`), damit er weiter zu neuen/frischen Geräten propagiert.
  */
 
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-import { loadIdentity } from "@/app/auth/identity";
+
 import {
   CAP_ASSIGN_ROLES,
   delegationAllowsAt,
@@ -402,7 +403,7 @@ export async function createRoleMatrixGrant(args: {
   /** 2912am: admin rights the founder switched on ({@link ROLE_MATRIX_ADMIN_FLAGS}). */
   admin?: readonly string[];
 }): Promise<RoleMatrixGrant | null> {
-  const identity = loadIdentity();
+  const identity = hausIdentity(args.spaceId);
   const accountKeyJwk = getAccountPublicKeyJwk();
   if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
   if (!args.spaceId || !args.founderId) return null;
@@ -569,7 +570,7 @@ export async function signSpaceRoleMatrix(
     admin?: readonly string[];
   },
 ): Promise<RoleMatrixGrant | null> {
-  const me = loadIdentity()?.deviceId ?? "";
+  const me = hausIdentity(space?.id)?.deviceId ?? "";
   if (!space?.id || !space.founderId || !me) return null;
   const now = typeof opts?.now === "number" ? opts.now : Date.now();
   const signer = await resolveRoleMatrixSigner({

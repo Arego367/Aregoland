@@ -53,9 +53,10 @@
  * importieren muss (Import-Ring, wie bei `space-death.ts`).
  */
 
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-import { loadIdentity } from "@/app/auth/identity";
+
 import { verifyRoleGrant, type RoleGrant } from "@/app/lib/space-role-signature";
 import { findSpaceMember, memberRoleList, type CustomRole, type SpaceMember } from "@/app/lib/spaces-domain";
 
@@ -138,7 +139,7 @@ export async function createSpaceRemoval(args: {
   allowTouch?: boolean;
   now?: number;
 }): Promise<SpaceRemoval | null> {
-  const identity = loadIdentity();
+  const identity = hausIdentity(args.spaceId);
   const accountKeyJwk = getAccountPublicKeyJwk();
   if (!identity?.deviceId || !identity.publicKeyJwk || !accountKeyJwk) return null;
   if (!args.spaceId || !args.removedDeviceId || !args.founderId) return null;

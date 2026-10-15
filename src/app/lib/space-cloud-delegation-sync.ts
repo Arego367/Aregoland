@@ -40,8 +40,9 @@
  * Technik wie das Ordner-Schlüssel-Wrapping. Der Empfänger entpackt mit seinem
  * Private-Key und cached den Grant lokal (`space-cloud-delegation-cache.ts`).
  */
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import type { SigningKey } from '@/app/auth/crypto';
-import { getSigningKey, loadIdentity } from '@/app/auth/identity';
+import { getSigningKey } from '@/app/auth/identity';
 import {
   createDelegationGrant,
   verifyDelegationGrant,
@@ -295,7 +296,7 @@ export async function applyIncomingCloudDelegation(
  * gerade offline, folgt der Catch-up beim nächsten Öffnen.
  */
 export async function requestSpaceCloudDelegation(spaceId: string): Promise<void> {
-  const me = loadIdentity()?.deviceId ?? '';
+  const me = hausIdentity(spaceId)?.deviceId ?? '';
   if (!me) return;
   const space = loadSpaces().find((s) => s.id === spaceId);
   const founderId = space?.founderId;
@@ -346,7 +347,7 @@ async function respondToDelegationRequest(
   if (lastAnswered.size > 500) lastAnswered.clear();
   lastAnswered.set(throttleKey, now);
 
-  const identity = loadIdentity();
+  const identity = hausIdentity(spaceId);
   if (!identity?.publicKeyJwk) return;
   let signingKey: SigningKey;
   try {

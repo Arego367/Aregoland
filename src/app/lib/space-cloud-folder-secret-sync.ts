@@ -38,6 +38,7 @@
  * + Lösch-Notizen (Tombstones, Aufgabe 370).
  */
 
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { extractProviderSecrets, FOLDER_PROVIDER_SECRET_FIELDS } from '@/app/lib/cloud-folder-secret-sync';
 import { encryptForRecipient, decryptFromSender } from '@/app/lib/cross-owner-crypto';
 import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
@@ -45,7 +46,7 @@ import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { loadSpaces, memberHasDevice, memberRoleList, type Space } from '@/app/lib/spaces-domain';
 import { isSpaceMemberDevice } from '@/app/lib/space-member-gate';
 import { loadDelegationPolicy, saveDelegationPolicy, type DelegationPolicy } from '@/app/lib/space-cloud-delegation-policy';
-import { loadIdentity } from '@/app/auth/identity';
+
 import { CAP_MANAGE } from '@/app/lib/space-cloud-delegation';
 import { loadUsableDelegation } from '@/app/lib/space-cloud-delegation-cache';
 import {
@@ -804,7 +805,7 @@ export async function revokeStaleBridges(spaceId: string, myDeviceId: string): P
  * einzige Antworter). Idempotent: trifft die Antwort ein, mergt sie per LWW.
  */
 export async function requestSpaceFolderProviderSecrets(spaceId: string): Promise<void> {
-  const me = loadIdentity()?.deviceId ?? '';
+  const me = hausIdentity(spaceId)?.deviceId ?? '';
   if (!me) return;
   const space = loadSpaces().find((s) => s.id === spaceId);
   const founderId = space?.founderId;

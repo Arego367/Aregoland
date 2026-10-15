@@ -22,7 +22,8 @@
  * Vorgabewert, der etwas einschaltet (**P16**).
  */
 
-import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
+import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { loadSpaces } from "@/app/lib/spaces-domain";
 import { signalingBaseUrl } from "@/app/lib/signal/base-url";
@@ -189,7 +190,7 @@ export async function publishSiteBlock(
   enabled: boolean,
   payload: SiteBlockPayload,
 ): Promise<SitePublishFehler> {
-  const identity = loadIdentity();
+  const identity = hausIdentity(spaceId);
   if (!identity) return { ok: false, code: "no_account" };
   if (!amFounder(spaceId, identity)) {
     return { ok: false, code: "block_not_founder" };
@@ -304,7 +305,7 @@ export async function fetchSiteBlocks(
   impressumSnapshot: SiteBlockPayload;
   adressen: HausAdresse[];
 } | null> {
-  const identity = loadIdentity();
+  const identity = hausIdentity(spaceId);
   if (!identity) return null;
   const base = signalingBaseUrl();
   if (!base) return null;
@@ -383,7 +384,7 @@ export async function fetchSiteBlocks(
 export async function activateSite(
   spaceId: string,
 ): Promise<{ ok: true; slug: string } | SitePublishError> {
-  const identity = loadIdentity();
+  const identity = hausIdentity(spaceId);
   if (!identity) return { ok: false, code: "no_account" };
   const base = signalingBaseUrl();
   if (!base) return { ok: false, code: "no_server" };
@@ -445,7 +446,7 @@ export async function renewSite(
   | { ok: true; laeuftBis?: string; aufgeweckt?: boolean; abgegeben?: boolean }
   | SitePublishError
 > {
-  const identity = loadIdentity();
+  const identity = hausIdentity(spaceId);
   if (!identity) return { ok: false, code: "no_account" };
   const base = signalingBaseUrl();
   if (!base) return { ok: false, code: "no_server" };
@@ -558,7 +559,7 @@ async function eigeneAdressenRuf(
   /** Beim Auflisten leer — der Server liest dort ebenfalls den leeren String. */
   domain = "",
 ): Promise<EigeneAdressenAntwort> {
-  const identity = loadIdentity();
+  const identity = hausIdentity(spaceId);
   if (!identity) return { ok: false, code: "no_account" };
   const base = signalingBaseUrl();
   if (!base) return { ok: false, code: "no_server" };

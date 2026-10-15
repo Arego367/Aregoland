@@ -55,6 +55,7 @@
  * `space-room-rights-signature.ts`.
  */
 
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import {
   verifyFounderTransferApproval,
@@ -62,7 +63,7 @@ import {
   type ApprovalPublicKey,
 } from "@/app/lib/founder-transfer-approval";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-import { loadIdentity } from "@/app/auth/identity";
+
 import {
   primaryRole,
   memberRoleList,
@@ -186,7 +187,7 @@ export async function createRoleDelegation(args: {
   allowTouch?: boolean;
   now?: number;
 }): Promise<RoleDelegation | null> {
-  const identity = loadIdentity();
+  const identity = hausIdentity(args.spaceId);
   const accountKeyJwk = getAccountPublicKeyJwk();
   if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
   if (!args.delegateDeviceId || args.delegateDeviceId === identity.deviceId) return null;
@@ -566,7 +567,7 @@ export async function createRoleGrant(args: {
    */
   delegation?: RoleDelegation | null;
 }): Promise<RoleGrant | null> {
-  const identity = loadIdentity();
+  const identity = hausIdentity(args.spaceId);
   const accountKeyJwk = getAccountPublicKeyJwk();
   if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
   const del = args.delegation ?? null;
@@ -764,7 +765,7 @@ export async function createFounderTransfer(args: {
   allowTouch?: boolean;
   now?: number;
 }): Promise<FounderTransfer | null> {
-  const identity = loadIdentity();
+  const identity = hausIdentity(args.spaceId);
   const accountKeyJwk = getAccountPublicKeyJwk();
   if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
   const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false });

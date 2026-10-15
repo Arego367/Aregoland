@@ -401,6 +401,8 @@ ok(!altKick.members.some(m => m.deviceId === MEMBER),
   const scope = {
     admitSpaceSync: spy("admitSpaceSync", admitSpaceSync, log),
     admitInboxMessage: () => ({ pass: true }),
+    // 3301 (F6): no frame here is another own identity's.
+    routeIdentityFrame: () => false,
     spaceSyncApplyChain: Promise.resolve(),
     readLocal: (k) => (k === "aregoland_spaces" ? JSON.stringify(lokal) : null),
     identity: { deviceId: ME },

@@ -17,10 +17,11 @@
  * signature from one procedure cannot be read as one of the other.
  */
 
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { verifyData } from "@/app/auth/crypto";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-import { loadIdentity } from "@/app/auth/identity";
+
 import { canonicalValue } from "@/app/lib/space-cloud-index-write-signature";
 import type { WishKind, WishRecord } from "@/app/lib/space-wishes";
 
@@ -83,7 +84,7 @@ export function wishWriteCanonical(
  * No fingerprint window: voting is an ordinary tap.
  */
 export async function createWishWriteProof(kind: WishKind, record: WishRecord): Promise<WishWriteProof | null> {
-  const identity = loadIdentity();
+  const identity = hausIdentity(record?.spaceId);
   const accountKeyJwk = getAccountPublicKeyJwk();
   if (!identity?.deviceId || !identity.publicKeyJwk || !accountKeyJwk) return null;
   if (!record?.spaceId || !record.id) return null;

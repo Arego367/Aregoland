@@ -214,6 +214,8 @@ console.log("\n── Empfangs-Pfad, gefahren ──");
       ...real,
       ...override,
       admitInboxMessage: () => ({ pass: true }),
+      // 3301 (F6): no frame here is another own identity's.
+      routeIdentityFrame: () => false,
       spaceSyncApplyChain: Promise.resolve(),
       readLocal: (k) => (k === SPACES_KEY ? JSON.stringify(lokal()) : null),
       writeLocal: (k, v) => { writes.push([k, v]); },

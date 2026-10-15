@@ -37,9 +37,10 @@
  * zu brechen.
  */
 
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-import { loadIdentity } from "@/app/auth/identity";
+
 import {
   CAP_ASSIGN_ROOM_RIGHTS,
   delegationAllowsAt,
@@ -146,7 +147,7 @@ export async function createRoomRightsGrant(args: {
   delegation?: RoleDelegation | null;
   allowTouch?: boolean;
 }): Promise<RoomRightsGrant | null> {
-  const identity = loadIdentity();
+  const identity = hausIdentity(args.spaceId);
   const accountKeyJwk = getAccountPublicKeyJwk();
   if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
   if (!args.spaceId || !args.roomId || !args.targetDeviceId || !args.founderId) return null;

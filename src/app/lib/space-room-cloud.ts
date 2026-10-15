@@ -23,7 +23,8 @@
  * immer durch; jeder andere muss aktuelles Mitglied des Hauses sein.
  */
 
-import { loadIdentity } from "@/app/auth/identity";
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
+
 import { loadSpaces, saveSpaces, type Room, type Space, memberHasDevice, memberRoleList } from "@/app/lib/spaces-domain";
 import { isSpaceMemberDevice } from "@/app/lib/space-member-gate";
 import { SpaceVersionStore } from "@/app/lib/gossip";
@@ -79,7 +80,7 @@ export function setRoomCloudFolder(
   // 3248b: a plain local save reached nobody — the house sync only carries a
   // change that raised the house version. Raise it and push the house to every
   // member now; whoever is offline pulls it on the next version probe.
-  const me = loadIdentity()?.deviceId;
+  const me = hausIdentity(spaceId)?.deviceId;
   if (me) {
     const space = spaces[si];
     const myRole = space.members.find((m) => memberHasDevice(m, me))?.role ?? "guest";
@@ -234,7 +235,7 @@ export function evaluateRoomCloudAccess(
   op: RoomCloudOp,
   requesterDeviceId?: string | null,
 ): RoomCloudAccessResult {
-  const me = loadIdentity()?.deviceId ?? '';
+  const me = hausIdentity(spaceId)?.deviceId ?? '';
   const requester = (requesterDeviceId ?? '').trim();
   if (!requester || requester === me) {
     return { allowed: true, reason: 'self', roomId: resolveRoomForFolder(spaceId, folderId) };
@@ -280,7 +281,7 @@ export function evaluateRoomAccess(
   op: RoomCloudOp,
   requesterDeviceId?: string | null,
 ): boolean {
-  const me = loadIdentity()?.deviceId ?? '';
+  const me = hausIdentity(spaceId)?.deviceId ?? '';
   const requester = (requesterDeviceId ?? '').trim();
   if (!requester || requester === me) return true;
   if (!isSpaceMemberDevice(spaceId, requester)) return false;

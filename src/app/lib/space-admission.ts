@@ -13,7 +13,8 @@
  * ban catches us, or no line. The SFU request then goes without one and the
  * node refuses it — the call stays in the mesh, as for `sfu_unavailable`.
  */
-import { getSessionToken } from '@/app/auth/session-token';
+import { hausSessionToken } from '@/app/lib/identities/haus-identity';
+
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 
@@ -49,7 +50,7 @@ export async function spaceAdmissionTicket(spaceId: string, nowMs: number = Date
   const running = pending.get(spaceId);
   if (running) return running;
   const ask = (async () => {
-    const token = getSessionToken();
+    const token = hausSessionToken(spaceId) /* 3301 (H1) */;
     if (!token) return null;
     try {
       const res = await fetch(`${BASE}/space-admission`, {

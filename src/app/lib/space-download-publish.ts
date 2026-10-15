@@ -37,7 +37,8 @@
  * laden ist.
  */
 
-import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
+import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { loadSpaces } from "@/app/lib/spaces-domain";
 import { signalingBaseUrl } from "@/app/lib/signal/base-url";
@@ -176,7 +177,7 @@ function toWire(entry: SpaceIndexDownloadRecord): PublicDownloadWire {
  * Eintrag, dessen Siegel nicht besteht, geht nicht hinaus.
  */
 export async function broadcastPublicDownloads(spaceId: string): Promise<boolean> {
-  const identity = loadIdentity();
+  const identity = hausIdentity(spaceId);
   if (!identity || !amFounder(spaceId, identity)) return false;
   const base = signalingBaseUrl();
   if (!base) return false;

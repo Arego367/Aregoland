@@ -21,7 +21,8 @@
  * is `space-wishes.ts`'s business (no import back, no cycle).
  */
 
-import { getSessionToken } from "@/app/auth/session-token";
+import { hausSessionToken } from '@/app/lib/identities/haus-identity';
+
 import { decryptFromSender, encryptForRecipient } from "@/app/lib/cross-owner-crypto";
 import { getOpeningKey } from "@/app/lib/device-seal-key";
 import { postSealedToNode } from "@/app/lib/space-nodes";
@@ -53,7 +54,7 @@ export async function sealForNode(nodeId: string, nodeKeyJwk: JsonWebKey, payloa
  */
 export async function postToNode(spaceId: string, node: { nodeId: string; nodeKeyJwk: JsonWebKey }, payload: unknown): Promise<boolean> {
   try {
-    const token = getSessionToken();
+    const token = hausSessionToken(spaceId) /* 3301 (H1) */;
     if (!token) return false;
     const enc = await sealForNode(node.nodeId, node.nodeKeyJwk, payload);
     return await postSealedToNode(spaceId, node.nodeId, enc, token);

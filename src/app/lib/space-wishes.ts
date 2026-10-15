@@ -71,7 +71,8 @@
  * area, which is where it leads; the wake-up call goes out here.
  */
 
-import { loadIdentity } from "@/app/auth/identity";
+import { hausIdentity, ownIdentityForDevice } from '@/app/lib/identities/haus-identity';
+
 import { findSpaceMember, loadSpaces, memberDisplayName, memberRoleList, type Space } from "@/app/lib/spaces-domain";
 import { getLearnedIdentityKey, getSealingKey } from "@/app/lib/learned-identity-keys";
 import { getOwnSealCert } from "@/app/lib/device-seal-key";
@@ -605,7 +606,7 @@ export function isSpaceWishesMessage(payload: unknown): payload is SpaceWishesMe
 
 /** Every member device of the house except this one — the founder included. */
 function recipients(space: Space): string[] {
-  const me = loadIdentity()?.deviceId ?? "";
+  const me = hausIdentity(space.id)?.deviceId ?? "";
   const ids = new Set<string>();
   for (const m of space.members ?? []) {
     if (m.deviceId) ids.add(m.deviceId);
@@ -684,7 +685,7 @@ export function requestSpaceWishes(spaceId: string): void {
   if (!space) return;
   const message: SpaceWishesMessage = { kind: "space-wishes", op: "request", space_id: spaceId, ts: new Date().toISOString() };
   broadcast(space, message);
-  const iAmFounder = !!space.founderId && wishMemberIdOf(space, loadIdentity()?.deviceId ?? "") === space.founderId;
+  const iAmFounder = !!space.founderId && wishMemberIdOf(space, hausIdentity(spaceId)?.deviceId ?? "") === space.founderId;
   for (const node of activeWishNodes(space)) {
     void postToNode(spaceId, node, message);
     if (iAmFounder) void pushWishesToNode(space, node);
@@ -724,7 +725,8 @@ export interface WishNodeRosterMessage {
  * writes still reaches it through the other members' snapshots.
  */
 function sealKeyFor(deviceId: string, proven: JsonWebKey | null | undefined): JsonWebKey | null {
-  const me = loadIdentity();
+  // 3301 (H1): any own identity (a Haus may know this device under a profile).
+  const me = ownIdentityForDevice(deviceId);
   if (me?.deviceId === deviceId) {
     if (me.privateKeyJwk && me.publicKeyJwk) return me.publicKeyJwk;
     return getOwnSealCert()?.jwk ?? null;
@@ -760,7 +762,7 @@ export function wishNodeRoster(space: Space): WishNodeRosterMember[] {
  * when the founder switches the node on and whenever he opens the Wünsche.
  */
 export async function pushWishesToNode(space: Space, node: { nodeId: string; nodeKeyJwk: JsonWebKey }): Promise<void> {
-  if (!space.founderId || wishMemberIdOf(space, loadIdentity()?.deviceId ?? "") !== space.founderId) return;
+  if (!space.founderId || wishMemberIdOf(space, hausIdentity(space.id)?.deviceId ?? "") !== space.founderId) return;
   const roster: WishNodeRosterMessage = {
     kind: "space-wishes", op: "roster", space_id: space.id, founder_id: space.founderId,
     members: wishNodeRoster(space), ts: new Date().toISOString(),
@@ -786,7 +788,7 @@ export async function applyIncomingNodeWishes(frame: { space_id?: unknown; node_
     await answerSwitchedOffNode(space, nodeId, frame.enc);
     return;
   }
-  const payload = await openFromNode(frame.enc, loadIdentity());
+  const payload = await openFromNode(frame.enc, hausIdentity(spaceId));
   if (!isSpaceWishesMessage(payload)) return;
   await applyIncomingSpaceWishes(payload, { spaceId, senderDeviceId: nodeId });
 }
@@ -800,8 +802,8 @@ export async function applyIncomingNodeWishes(frame: { space_id?: unknown; node_
 async function answerSwitchedOffNode(space: Space, nodeId: string, enc: unknown): Promise<void> {
   const g = wishNodeGrant(space.id, nodeId);
   if (!g || g.moderates || !g.writeProof || !space.founderId || g.byId !== space.founderId) return;
-  if (wishMemberIdOf(space, loadIdentity()?.deviceId ?? "") !== space.founderId) return;
-  const payload = await openFromNode(enc, loadIdentity());
+  if (wishMemberIdOf(space, hausIdentity(space.id)?.deviceId ?? "") !== space.founderId) return;
+  const payload = await openFromNode(enc, hausIdentity(space.id));
   if (!isSpaceWishesMessage(payload) || payload.op !== "request" || payload.space_id !== space.id) return;
   const snap: SpaceWishesSnapshotMessage = { kind: "space-wishes", op: "snapshot", space_id: space.id, records: { node: [g] }, ts: new Date().toISOString() };
   await postToNode(space.id, g, snap);
@@ -826,7 +828,7 @@ async function applyIncomingRecord(space: Space, kind: WishKind, rec: unknown, n
   if (!proof) return false;
   if (!mayWriteWishRecord(space, kind, rec, proof.signer_id)) return false;
   // A private record that reached a device which may not hold it is dropped.
-  if (!mayHoldWishRecord(space, kind, rec, loadIdentity()?.deviceId ?? "")) return false;
+  if (!mayHoldWishRecord(space, kind, rec, hausIdentity(space.id)?.deviceId ?? "")) return false;
   if (refusedByLock(space, kind, rec, proof.signer_id, senderDeviceId, now)) return false;
   const before = kind === "verdict" ? readWishRecords<WishVerdict>("verdict", space.id).find((v) => v.id === rec.id)?.status : undefined;
   if (!storeRecord(kind, rec)) return false;
@@ -853,7 +855,7 @@ async function verifyAnyWishProof(space: Space, kind: WishKind, rec: WishRecord,
 
 /** A NEW status reaches its author and its voters as a notice on this device (6.135) — live and fresh only. */
 function noticeAnswer(space: Space, v: WishVerdict): void {
-  const me = wishMemberIdOf(space, loadIdentity()?.deviceId ?? "");
+  const me = wishMemberIdOf(space, hausIdentity(space.id)?.deviceId ?? "");
   if (!me || v.byId === me) return;
   const item = readWishRecords<WishEntry | WishPoint>(v.itemKind, space.id).find((r) => r.id === v.itemId);
   if (!item) return;
@@ -905,7 +907,7 @@ export async function applyIncomingSpaceWishes(message: SpaceWishesMessage, enve
         // 2702x: a moderating node asks — answered over its sealed way.
         const node = activeWishNode(space, sender);
         if (node) for (const snap of buildWishSnapshots(spaceId, sender)) await postToNode(spaceId, node, snap);
-      } else if (sender !== (loadIdentity()?.deviceId ?? "")) {
+      } else if (sender !== (hausIdentity(spaceId)?.deviceId ?? "")) {
         for (const snap of buildWishSnapshots(spaceId, sender)) await sendSpaceSync(sender, snap).catch(() => {});
       }
       return;
@@ -956,7 +958,7 @@ async function writeOwn(spaceId: string, kind: WishKind, build: (space: Space, m
   // 2702x: the founder's word on a node stays writable with the area off —
   // renaming or removing a node must reach its grant either way.
   if (space.features?.wishes !== true && kind !== "node") return { ok: false, reason: "feature-off" };
-  const me = loadIdentity()?.deviceId ?? "";
+  const me = hausIdentity(spaceId)?.deviceId ?? "";
   const memberId = wishMemberIdOf(space, me);
   if (!memberId) return { ok: false, reason: "not-member" };
   if (LOCKED_KINDS.has(kind)) {
@@ -1029,7 +1031,7 @@ export function addWishComment(spaceId: string, wishId: string, text: string): P
 /** The own ballot of this house, or null. */
 export function ownBallot(spaceId: string): WishBallot | null {
   const space = loadSpaces().find((s) => s.id === spaceId);
-  const memberId = space ? wishMemberIdOf(space, loadIdentity()?.deviceId ?? "") : null;
+  const memberId = space ? wishMemberIdOf(space, hausIdentity(spaceId)?.deviceId ?? "") : null;
   if (!memberId) return null;
   return readWishRecords<WishBallot>("ballot", spaceId).find((b) => b.voterId === memberId) ?? null;
 }
@@ -1081,7 +1083,7 @@ export async function setWishVerdicts(
   // content-free like every house wake-up; the answer itself travels in the sync.
   const sent = out.flatMap((r) => (r.ok && r.record.writeProof ? [(r.record as WishVerdict).itemId] : []));
   const space = loadSpaces().find((s) => s.id === spaceId);
-  const identity = loadIdentity();
+  const identity = hausIdentity(spaceId);
   if (sent.length > 0 && space && identity?.deviceId && identity.publicKeyJwk) {
     const me = wishMemberIdOf(space, identity.deviceId);
     wakeSpaceMembers({ deviceId: identity.deviceId, publicKeyJwk: identity.publicKeyJwk }, space,
@@ -1280,7 +1282,7 @@ export function liftWishLock(spaceId: string, personId: string): Promise<WishWri
  */
 export function ownWishLockNotice(spaceId: string, now = Date.now()): { until: string; reason: string | null; points: number } | null {
   const space = loadSpaces().find((s) => s.id === spaceId);
-  const memberId = space ? wishMemberIdOf(space, loadIdentity()?.deviceId ?? "") : null;
+  const memberId = space ? wishMemberIdOf(space, hausIdentity(spaceId)?.deviceId ?? "") : null;
   if (!memberId) return null;
   const lock = activeWishLock(spaceId, memberId, now);
   if (!lock) return null;

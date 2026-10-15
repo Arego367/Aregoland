@@ -48,9 +48,10 @@
  * Tausch nicht dauerhaft aussperrt.
  */
 
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-import { loadIdentity, normalizeAlId } from "@/app/auth/identity";
+import { normalizeAlId } from "@/app/auth/identity";
 
 /**
  * Toleranz gegen Uhren-Versatz für Stempel aus der ZUKUNFT — wie bei der
@@ -150,7 +151,7 @@ export async function createSpaceAlIdGrant(args: {
   issuedAt?: number;
   allowTouch?: boolean;
 }): Promise<SpaceAlIdGrant | null> {
-  const identity = loadIdentity();
+  const identity = hausIdentity(args.spaceId);
   const accountKeyJwk = getAccountPublicKeyJwk();
   if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
   if (!args.spaceId || !args.founderId) return null;

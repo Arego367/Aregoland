@@ -37,7 +37,8 @@
  * gekappt (`clampMemberStamps`).
  */
 
-import { loadIdentity } from '@/app/auth/identity';
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
+
 import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { memberHasDevice, SPACES_KEY, type Space, type SpaceMember } from '@/app/lib/spaces-domain';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
@@ -208,7 +209,7 @@ function rollBackLastSeen(spaceId: string, memberId: string, stamp: string, prev
 export function markSpaceVisited(spaceId: string): MarkVisitedResult {
   const nothing: MarkVisitedResult = { stamped: false, announcedTo: null };
   if (!spaceId) return nothing;
-  const myId = loadIdentity()?.deviceId;
+  const myId = hausIdentity(spaceId)?.deviceId;
   if (!myId) return nothing;
 
   const spaces = readRawSpaces();

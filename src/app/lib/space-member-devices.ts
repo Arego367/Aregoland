@@ -47,7 +47,8 @@
  * landet beim alten Verhalten (Ein-Geräte-Mitglied) und verliert nichts.
  */
 
-import { loadIdentity } from "@/app/auth/identity";
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
+
 import { readOwnClusterDevices } from "@/app/auth/identity";
 import { getAccountKeyLineage, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { absorbAccountKeySuccessions, isAccountKeyRetired, type AccountKeySuccession } from "@/app/lib/account-key-lineage";
@@ -343,7 +344,7 @@ export async function buildOwnMemberDevices(
   spaceId: string,
   opts?: { allowTouch?: boolean },
 ): Promise<OwnMemberDevicesResult> {
-  const identity = loadIdentity();
+  const identity = hausIdentity(spaceId);
   if (!identity || !spaceId) return { status: "unknown" };
   const memberId = identity.deviceId;
   const accountKeyJwk = getAccountPublicKeyJwk();

@@ -5,13 +5,14 @@
  * Nginx proxied /spaces → 127.0.0.1:3001/spaces (wie /code).
  */
 
+import { hausIdentity, hausSessionToken } from '@/app/lib/identities/haus-identity';
 import { proofHeaders } from '@/app/lib/proof-headers';
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { normalizeFskLevels, type FskLevel } from '@/app/auth/fsk';
 import { getSessionToken } from '@/app/auth/session-token';
 import { spaceBanNoticeFrom, type SpaceBanNotice } from '@/app/lib/space-bans';
-import { loadAlId, loadIdentity } from '@/app/auth/identity';
+import { loadAlId } from '@/app/auth/identity';
 import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
 import { encryptStringForRecipient, decryptStringFromSender } from '@/app/lib/cross-owner-crypto';
 import { getLearnedIdentityKey, learnIdentityKeyFromPresence, learnSealCert } from '@/app/lib/learned-identity-keys';
@@ -42,8 +43,9 @@ const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
  * unverändert erlaubt — sie bekommt dann eben nichts; ein Abbruch hier wäre nur
  * eine zweite Stelle, die dasselbe entscheidet.
  */
-function spaceReadHeaders(): Record<string, string> {
-  const token = getSessionToken();
+function spaceReadHeaders(spaceId?: string): Record<string, string> {
+  // 3301 (H1): a Haus read goes out as the identity that Haus knows me as.
+  const token = spaceId ? hausSessionToken(spaceId) : getSessionToken();
   return token ? { 'x-session-token': token } : {};
 }
 
@@ -753,7 +755,7 @@ export async function sendJoinRequest(data: {
     // Anfragenden die des Hauses nicht erreicht. Er prüft die `user_id` aus dem
     // Body und — wenn ein Ausweis vorliegt — zusätzlich die Token-Identität, damit
     // ein angemeldetes Konto sich nicht hinter einer fremden ID versteckt.
-    const joinToken = getSessionToken();
+    const joinToken = hausSessionToken(data.space_id); // 3301 (H1)
     const res = await fetch(`${BASE}/join-request`, {
       method: 'POST',
       headers: joinToken ? { ...JSON_HEADERS, 'x-session-token': joinToken } : JSON_HEADERS,
@@ -1269,6 +1271,11 @@ export async function reconcilePendingRequests(
   userId: string,
   signingKey: SigningKey,
   publicKeyJwk: JsonWebKey,
+  /**
+   * 3301 (H1): only the requests of these houses — the ones asked under THIS
+   * identity. A request made under another identity is not this one's to close.
+   */
+  onlySpaceIds?: ReadonlySet<string>,
 ): Promise<PendingJoinRequest[] | null> {
   const list = loadPendingRequests();
   if (!list.length) return list;
@@ -1282,6 +1289,7 @@ export async function reconcilePendingRequests(
   const open = new Set([...stand.openIds, ...stand.responses.map(r => r.space_id)]);
   let changed = false;
   const next = list.map(r => {
+    if (onlySpaceIds && !onlySpaceIds.has(r.space_id)) return r;
     if (open.has(r.space_id)) {
       if (!r.closed_at) return r;
       // Wieder offen (eine erneute Anfrage kam durch, während die alte Marke
@@ -1769,13 +1777,13 @@ export async function sendSpaceSync<T extends { space_id: string }>(
     // war frei fälschbar und konnte weggelassen werden, um die Soft-Block-/Bann-
     // Durchsetzung zu umgehen — der Server verlangt jetzt den Token (fail-closed).
     const headers: Record<string, string> = { ...JSON_HEADERS };
-    const token = getSessionToken();
+    const token = hausSessionToken(payload.space_id); // 3301 (H1): the Haus identity's bearer
     if (token) headers['x-session-token'] = token;
 
     // 366c: Hausstand E2E verschlüsseln (analog Buchungs-/Abwesenheits-Relay).
     // Der Server bekommt nur den opaken `enc`-Envelope + `space_id` (Routing und
     // Sperr-/Bann-/Soft-Block-Enforcement) zu sehen, nie den Klartext-Payload.
-    const myId = loadIdentity()?.deviceId ?? '';
+    const myId = hausIdentity(payload.space_id)?.deviceId ?? '';
     // 1221: Dasselbe Paket an die weiteren Geräte dieses Mitglieds. Nebenher und
     // ohne den Rückgabewert zu berühren — der beschreibt weiter GENAU das
     // adressierte Gerät, damit kein Aufrufer seine Bedeutung ändert. Jedes Gerät
@@ -1860,8 +1868,8 @@ export async function sendSpaceSync<T extends { space_id: string }>(
 export async function requestSpaceSyncFromFounder(spaceId: string, founderId: string): Promise<boolean> {
   try {
     if (!spaceId || !founderId || isSpaceDead(spaceId)) return false;
-    const requesterId = loadIdentity()?.deviceId ?? '';
-    const token = getSessionToken();
+    const requesterId = hausIdentity(spaceId)?.deviceId ?? '';
+    const token = hausSessionToken(spaceId); // 3301 (H1)
     if (!requesterId || !token || requesterId === founderId) return false;
     const res = await fetch(`${BASE}/space-sync-request`, {
       method: 'POST',
@@ -2130,7 +2138,7 @@ export async function initSpaceSubscription(
 /** Aktuelle Pay-Daten eines Raums lesen (für Mitglieder + Gründer). */
 export async function fetchSpaceSubscription(spaceId: string): Promise<SpaceSubscriptionState | null> {
   try {
-    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscription`, { headers: spaceReadHeaders() });
+    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscription`, { headers: spaceReadHeaders(spaceId) });
     if (!res.ok) return null;
     return parseSpaceSubscriptionState(await res.json(), spaceId);
   } catch {
@@ -2229,7 +2237,7 @@ export async function publishSpaceChannelAcl(
     // der Token gerade (WS-Auth noch nicht durch), scheitert ein großer Push
     // mit 413 und die 60-s-Wiederholung (SpacesScreen) holt ihn nach.
     const headers: Record<string, string> = { ...JSON_HEADERS };
-    const token = getSessionToken();
+    const token = hausSessionToken(spaceId); // 3301 (H1)
     if (token) headers['x-session-token'] = token;
     const res = await fetch(`${BASE}/space-channel-acl`, {
       method: 'POST',
@@ -2446,7 +2454,7 @@ export interface SpaceUrlActive {
 
 export async function fetchSpaceUrlActive(spaceId: string): Promise<SpaceUrlActive> {
   try {
-    const res = await fetch(`${BASE}/space-url-active/${encodeURIComponent(spaceId)}`, { headers: spaceReadHeaders() });
+    const res = await fetch(`${BASE}/space-url-active/${encodeURIComponent(spaceId)}`, { headers: spaceReadHeaders(spaceId) });
     if (!res.ok) return { active: false };
     const j: unknown = await res.json();
     if (!j || typeof j !== 'object') return { active: false };
@@ -2483,7 +2491,7 @@ export async function checkUrlSlugAvailable(slug: string): Promise<{ available: 
 /** Lädt den aktuellen URL-Antrag-Status für einen Raum (oder null). */
 export async function fetchSpaceUrlRequest(spaceId: string): Promise<SpaceUrlRequest | null> {
   try {
-    const res = await fetch(`${BASE}/space-url-request?space_id=${encodeURIComponent(spaceId)}`, { headers: spaceReadHeaders() });
+    const res = await fetch(`${BASE}/space-url-request?space_id=${encodeURIComponent(spaceId)}`, { headers: spaceReadHeaders(spaceId) });
     if (!res.ok) return null;
     const data: unknown = await res.json();
     return parseSpaceUrlRequest(data && typeof data === 'object' ? (data as { request?: unknown }).request : null);
@@ -2806,7 +2814,7 @@ export interface FounderTransferRequest {
 export async function fetchFounderTransfer(spaceId: string): Promise<FounderTransferRequest | null> {
   try {
     const res = await fetch(`${BASE}/space-founder-transfer?space_id=${encodeURIComponent(spaceId)}`, {
-      headers: spaceReadHeaders(),
+      headers: spaceReadHeaders(spaceId),
     });
     if (!res.ok) return null;
     const data = await res.json();

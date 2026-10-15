@@ -38,7 +38,8 @@
  * dem, wofür es Aregoland gibt. Wer trotzdem befristen will, gibt eine Frist an.
  */
 
-import { loadIdentity } from "@/app/auth/identity";
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
+
 import { loadSpaces, memberHasDevice } from "@/app/lib/spaces-domain";
 import { sendSpaceSync } from "@/app/lib/spaces-api";
 import { ensureAccountKey, findOwnAccountKeyByFingerprint, getAccountKeyLineage, getAccountPublicKeyJwk } from "@/app/lib/account-key";
@@ -464,7 +465,7 @@ export async function distributeDownloadEntitlements(
   entryId: string,
 ): Promise<DistributeEntitlementResult> {
   const out: DistributeEntitlementResult = { delivered: [], pendingAccountUnknown: [] };
-  const me = loadIdentity()?.deviceId ?? '';
+  const me = hausIdentity(spaceId)?.deviceId ?? '';
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!me || !space?.founderId) return out;
   const signer = await resolveSpaceDownloadSigner({
@@ -583,7 +584,7 @@ function rememberAccountKey(entry: KnownAccountKey): void {
  */
 export async function requestDownloadEntitlements(spaceId: string): Promise<void> {
   const space = loadSpaces().find((s) => s.id === spaceId);
-  const me = loadIdentity()?.deviceId ?? '';
+  const me = hausIdentity(spaceId)?.deviceId ?? '';
   if (!space?.founderId || !me) return;
   const account = await ensureAccountKey();
   const pub = account?.publicKeyJwk ?? getAccountPublicKeyJwk();
@@ -592,7 +593,7 @@ export async function requestDownloadEntitlements(spaceId: string): Promise<void
   if (!accountId) return;
   const cert = await ensureAccountKeyCert({ allowTouch: false });
   if (!cert) return;
-  const identity = loadIdentity();
+  const identity = hausIdentity(spaceId);
   if (!identity?.publicKeyJwk) return;
   const ts = nowIso();
   const account_signature = await signWithAccountKey(requestCanonical(spaceId, accountId, ts));
@@ -691,7 +692,7 @@ async function respondToEntitlementRequest(
   spaceId: string,
   sender: string,
 ): Promise<void> {
-  const me = loadIdentity()?.deviceId ?? '';
+  const me = hausIdentity(spaceId)?.deviceId ?? '';
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!me || !space?.founderId) return;
   const signer = await resolveSpaceDownloadSigner({

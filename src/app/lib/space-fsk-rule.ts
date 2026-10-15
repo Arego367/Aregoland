@@ -8,10 +8,13 @@ import { loadFsk, fskLevelAllowed } from "@/app/auth/fsk";
 import { loadFskLevel } from "@/app/lib/child-lock";
 import { spaceFskLevels, memberHasDevice, type Space, type MemberDeviceRef } from "@/app/lib/spaces-domain";
 import { getAccountRoster } from "@/app/lib/account-devices";
+import { hausDeviceId } from "@/app/lib/identities/haus-identity";
 
 /** What the rule reads of a house — a member only as far as its devices go. */
 export type FskSpace = Partial<Pick<Space, "fsk" | "fskLevels" | "visibility">> & {
   members?: readonly MemberDeviceRef[];
+  /** 3301 (H1): with the id, „mine" also counts the identity this Haus knows me as. */
+  id?: string;
 };
 
 /** This device plus every device of the own account this device knows. */
@@ -39,6 +42,9 @@ export function storedSpaceFailsOwnFsk(
   if (ownLevel === null || !myDeviceId) return false;
   if ((space.visibility ?? "private") !== "public") return false;
   const mine = ownAccountIds(myDeviceId);
+  // 3301 (H1): a house I am in under a profile is mine too.
+  const asHaus = space.id ? hausDeviceId(space.id) : null;
+  if (asHaus) mine.add(asHaus);
   if ((space.members ?? []).some(m => [...mine].some(id => memberHasDevice(m, id)))) return false;
   return !fskLevelAllowed(spaceFskLevels({ fsk: space.fsk ?? 18, fskLevels: space.fskLevels }), ownLevel);
 }

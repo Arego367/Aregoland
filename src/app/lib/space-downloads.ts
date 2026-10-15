@@ -64,7 +64,8 @@
  * Stücke steht in `space-download-chunks.ts`.
  */
 
-import { loadIdentity } from "@/app/auth/identity";
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
+
 import { loadSpaces, type Space, memberHasDevice } from "@/app/lib/spaces-domain";
 import { canAccessRoom } from "@/app/lib/room-membership";
 import {
@@ -771,7 +772,7 @@ export async function sealSpaceDownload(
   entry: SpaceIndexDownloadRecord,
   opts?: { allowTouch?: boolean },
 ): Promise<SpaceDownloadSeal | null> {
-  const me = loadIdentity()?.deviceId ?? '';
+  const me = hausIdentity(entry.spaceId)?.deviceId ?? '';
   const space = loadSpaces().find((s) => s.id === entry.spaceId);
   if (!me || !space?.founderId) return null;
   const signer = await resolveSpaceDownloadSigner({
@@ -821,8 +822,8 @@ export async function setSpaceDownloadPublic(
   entryId: string,
   publicListed: boolean,
 ): Promise<SpaceIndexDownloadRecord | null> {
-  const me = loadIdentity()?.deviceId ?? '';
   const entry = getSpaceDownload(entryId);
+  const me = entry ? hausIdentity(entry.spaceId)?.deviceId ?? '' : '';
   if (!entry || !me) return null;
   if (!mayListPublicly(entry.spaceId, me)) return null;
   if (publicListed && entry.access !== 'open') return null;

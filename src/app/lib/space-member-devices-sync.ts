@@ -23,6 +23,7 @@
  * App-Start selbst zu (Fan-Out-Grenzen, Card 6.23).
  */
 
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { loadIdentity } from "@/app/auth/identity";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
@@ -116,7 +117,7 @@ async function reconcileForSpaceNow(
   spaceId: string,
   opts?: { allowTouch?: boolean },
 ): Promise<boolean> {
-  const myId = loadIdentity()?.deviceId;
+  const myId = hausIdentity(spaceId)?.deviceId;
   if (!myId || !spaceId) return false;
   // Ein geschlossenes Haus sendet nichts mehr (1097) — und braucht auch keinen
   // frischen Beweis.
@@ -197,13 +198,14 @@ function attachOwnLineage(space: Space, myId: string, me: SpaceMember): boolean 
  * Ein-Geräte-Mitglied, bis ein gültiger Beweis ankommt.
  */
 export async function dropRetiredMemberDevices(): Promise<number> {
-  const myId = loadIdentity()?.deviceId;
   // Phase 1 (async): decide which proofs fall, from a snapshot. Remembered by
   // house + member + the exact proof object's key, so phase 2 only touches a
   // proof that is still the one that was judged.
   const retiredKeys = new Set<string>();
   const keyOf = (jwk: JsonWebKey | undefined): string => (jwk ? JSON.stringify([jwk.kty, jwk.crv, jwk.x, jwk.y]) : "");
   for (const space of readRawSpaces()) {
+    // 3301 (H1): „me" in THIS Haus — its own identity there.
+    const myId = hausIdentity(space?.id)?.deviceId;
     for (const m of space?.members ?? []) {
       const key = m?.memberDevices?.accountKeyJwk;
       if (m?.deviceId !== myId && key && await isAccountKeyRetired(key)) {

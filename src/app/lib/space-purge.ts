@@ -35,6 +35,7 @@
  * werden, das wir nicht halten können.
  */
 
+import { leaveHausBinding } from '@/app/lib/identities/haus-identity';
 import { deleteChatMedia } from "@/app/lib/chat-media";
 import { forgetSpaceSubscription } from "@/app/lib/calendar-subscriptions";
 import { clearSpaceImageRefs } from "@/app/lib/space-image-refs";
@@ -393,6 +394,10 @@ export async function purgeSpaceData(
   //    nachzieht (`saveSpaces` meldet die Änderung) und nichts mehr nachlädt.
   const remaining = spaces.filter(s => s.id !== spaceId);
   if (remaining.length !== spaces.length) saveSpaces(remaining);
+  // 3301 (H1/F7): the Haus is gone from this device — left, removed, closed or
+  // above the own level. Its binding goes; a profile left without any Haus
+  // notes the day (`leftAt`) and stays until the person deletes it.
+  leaveHausBinding(spaceId);
 
   const order = readJson<string[]>("aregoland_spaces_order", []);
   if (Array.isArray(order) && order.includes(spaceId)) {

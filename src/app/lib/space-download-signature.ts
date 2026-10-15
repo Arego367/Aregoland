@@ -47,10 +47,11 @@
  * Fragen; keines ersetzt das andere.
  */
 
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
-import { loadIdentity } from "@/app/auth/identity";
+
 import {
   CAP_ASSIGN_ROOM_RIGHTS,
   delegationAllowsAt,
@@ -196,7 +197,7 @@ export async function createSpaceDownloadSeal(args: {
   delegation?: RoleDelegation | null;
   allowTouch?: boolean;
 }): Promise<SpaceDownloadSeal | null> {
-  const identity = loadIdentity();
+  const identity = hausIdentity(args.spaceId);
   const accountKeyJwk = getAccountPublicKeyJwk();
   if (!identity?.deviceId || !identity.publicKeyJwk || !accountKeyJwk) return null;
   if (!args.spaceId || !args.entryId || !args.founderId) return null;
@@ -394,7 +395,7 @@ export async function createSpaceDownloadEntitlement(args: {
   delegation?: RoleDelegation | null;
   allowTouch?: boolean;
 }): Promise<SpaceDownloadEntitlement | null> {
-  const identity = loadIdentity();
+  const identity = hausIdentity(args.spaceId);
   const accountKeyJwk = getAccountPublicKeyJwk();
   if (!identity?.deviceId || !identity.publicKeyJwk || !accountKeyJwk) return null;
   if (!args.spaceId || !args.entryId || !args.founderId) return null;

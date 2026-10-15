@@ -38,6 +38,7 @@
  * (`space-cloud-folder-key-cache.ts`, analog MLS-Epoch-Cache). Schritt 3 zieht
  * daraus beim Up-/Download den passenden Schlüssel.
  */
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import {
   wrapFolderKeyForRecipient,
   unwrapFolderKey,
@@ -54,7 +55,7 @@ import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { loadSpaces, memberRoleList, memberHasDevice } from '@/app/lib/spaces-domain';
 import { isSpaceMemberDevice } from '@/app/lib/space-member-gate';
-import { loadIdentity } from '@/app/auth/identity';
+
 import {
   loadFolderSharePolicy,
   folderRestrictedForForwarding,
@@ -406,7 +407,7 @@ export async function applyIncomingCloudFolderKey(
  * Verteiler gerade offline, folgt der Catch-up beim nächsten Öffnen.
  */
 export async function requestSpaceCloudFolderKeys(spaceId: string): Promise<void> {
-  const me = loadIdentity()?.deviceId ?? '';
+  const me = hausIdentity(spaceId)?.deviceId ?? '';
   if (!me) return;
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space) return;

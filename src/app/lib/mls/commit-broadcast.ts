@@ -45,10 +45,12 @@
 // Schlüssel-Verteilung still. `loadIdentity()` ist dieselbe eine Identität des
 // Geräts und in `src/app/lib/` der übliche Weg; der Eigentums-Nachweis wird
 // ohnehin modulweit gemerkt, kostet also keine zweite Unterschrift.
+// 3301 (H1): seit es Haus-Identitäten gibt, ist es `hausIdentity(spaceId)` —
+// die Identität, unter der DIESES Haus mich kennt (ohne Bindung dieselbe).
 
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { bytesToBase64 } from './group-store';
 import { signalingWsUrl } from '@/app/lib/server-base';
-import { loadIdentity } from '@/app/auth/identity';
 import { attachSpaceSocketAuth } from '@/app/lib/space-socket-auth';
 import { type WiederverbindePlan } from '@/app/lib/reconnect-plan';
 import { keepSocketOpen } from '@/app/lib/persistent-socket';
@@ -127,7 +129,8 @@ export function subscribeMlsBroadcast(opts: MlsBroadcastSubscribeOptions): MlsBr
   // Leitung und `onReady` fällt aus; der Aufrufer hängt seinen Neuversuch an das
   // `close`-Ereignis (`use-mls-commit-receiver.ts`), die Gruppe bleibt also nicht
   // still stehen.
-  const authPruefer = attachSpaceSocketAuth(ws, loadIdentity(), () => {
+  // 3301 (H1): the MLS line of a Haus logs in as the identity that Haus knows me as.
+  const authPruefer = attachSpaceSocketAuth(ws, hausIdentity(opts.spaceId), () => {
     try {
       ws.send(JSON.stringify({ type: 'join', roomId: roomId(opts.spaceId) }));
     } catch (err) {
@@ -320,7 +323,8 @@ export async function publishMlsBroadcast(args: {
       try { ws.close(); } catch { /* */ }
       if (err) reject(err); else resolve();
     };
-    const authPruefer = attachSpaceSocketAuth(ws, loadIdentity(), () => {
+    // 3301 (H1): as the identity that Haus knows me as.
+    const authPruefer = attachSpaceSocketAuth(ws, hausIdentity(args.spaceId), () => {
       try {
         ws.send(JSON.stringify({ type: 'join', roomId: roomId(args.spaceId) }));
         ws.send(JSON.stringify({ ...args.message, ack }));

@@ -151,6 +151,8 @@ ok(alt.members.find(m => m.deviceId === "N")?.is_child === undefined, "old-sende
     const calls = { writes: 0, syncs: [], toasts: [], respond: 0 };
     const scope = {
       admitInboxMessage: () => ({ pass: true }),
+      // 3301 (F6): no frame here is another own identity's.
+      routeIdentityFrame: () => false,
       identity: { deviceId: ME, displayName: "Gründerin", publicKeyJwk: {}, privateKeyJwk: {} },
       istEigenesHausAlsGruender: (id, me) => id === SPACE && me === ME,
       isSpaceDead: () => false,

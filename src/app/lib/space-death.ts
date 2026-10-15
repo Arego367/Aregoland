@@ -54,10 +54,11 @@
  * entstünde ein Import-Ring).
  */
 
+import { hausDeviceId, hausIdentity } from '@/app/lib/identities/haus-identity';
 import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { accountPublicKeyMatches, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import type { SpaceMemberDevices } from "@/app/lib/spaces-domain";
-import { loadIdentity } from "@/app/auth/identity";
+
 import { placeLocal, readLocal, localKey, type LocalPlacement } from "@/app/lib/local-store";
 
 /** localStorage-Schlüssel des Toten-Buchs (Haus-ID → Todesnachweis). */
@@ -139,7 +140,7 @@ export async function createSpaceDeath(args: {
   /** The founder member's device proof; needed when this device is not `founderId`. */
   founderDevices?: SpaceMemberDevices;
 }): Promise<SpaceDeath | null> {
-  const identity = loadIdentity();
+  const identity = hausIdentity(args.spaceId);
   const accountKeyJwk = getAccountPublicKeyJwk();
   if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
   if (!args.spaceId) return null;
@@ -620,7 +621,8 @@ export function closingSpaces(myDeviceId: string | undefined | null): ClosingSpa
   if (!myDeviceId) return [];
   const out: ClosingSpace[] = [];
   for (const [spaceId, rec] of Object.entries(loadRecords())) {
-    if ((rec.death.founder_id !== myDeviceId && !rec.closedHere) || rec.hidden) continue;
+    // 3301 (H1): the founder as this Haus knew me (a profile, or the main identity).
+    if ((rec.death.founder_id !== (hausDeviceId(spaceId) ?? myDeviceId) && !rec.closedHere) || rec.hidden) continue;
     const delivering = !!rec.pending?.length;
     const teardownOwed = rec.purgePending === true;
     if (!delivering && !teardownOwed) continue;

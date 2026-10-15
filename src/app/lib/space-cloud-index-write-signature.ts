@@ -37,9 +37,10 @@
  * zusätzliche Behauptung wäre nur ein Weg am Raum-Gate vorbei.
  */
 
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-import { loadIdentity } from "@/app/auth/identity";
+
 import type { SpaceIndexKind, SpaceIndexRecord } from "@/app/lib/space-cloud-index-sync";
 
 /**
@@ -127,7 +128,7 @@ export async function createSpaceIndexWriteProof(args: {
   record: SpaceIndexRecord;
   allowTouch?: boolean;
 }): Promise<SpaceIndexWriteProof | null> {
-  const identity = loadIdentity();
+  const identity = hausIdentity(args.record.spaceId);
   const accountKeyJwk = getAccountPublicKeyJwk();
   if (!identity?.deviceId || !identity.publicKeyJwk || !accountKeyJwk) return null;
   const rec = args.record;
@@ -267,7 +268,7 @@ export async function createSpaceIndexCreateProof(args: {
   record: SpaceIndexRecord;
 }): Promise<SpaceIndexCreateProof | null> {
   if (!SELF_CREATED_KINDS.includes(args.kind)) return null;
-  const identity = loadIdentity();
+  const identity = hausIdentity(args.record.spaceId);
   const accountKeyJwk = getAccountPublicKeyJwk();
   if (!identity?.deviceId || !identity.publicKeyJwk || !accountKeyJwk) return null;
   const rec = args.record as SpaceIndexRecord & { createdByDeviceId?: unknown; createdAt?: unknown };

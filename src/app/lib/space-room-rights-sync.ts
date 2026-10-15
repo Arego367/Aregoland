@@ -46,7 +46,8 @@
  * global eindeutig) — der Tombstone-Topf ist daher global.
  */
 
-import { loadIdentity } from "@/app/auth/identity";
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
+
 import { loadSpaces } from "@/app/lib/spaces-domain";
 import { isSpaceMemberDevice } from "@/app/lib/space-member-gate";
 import { sendSpaceSync } from "@/app/lib/spaces-api";
@@ -375,7 +376,7 @@ function internalRemoveRecord(id: string, deletedAtMs = Date.now()): boolean {
 function spaceRecipients(spaceId: string): string[] {
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space) return [];
-  const me = loadIdentity()?.deviceId ?? '';
+  const me = hausIdentity(spaceId)?.deviceId ?? '';
   const ids = new Set<string>();
   for (const m of space.members) if (m.deviceId) ids.add(m.deviceId);
   if (space.founderId) ids.add(space.founderId);
@@ -445,7 +446,7 @@ function spaceAuthority(spaceId: string): SpaceAuthority | null {
  */
 export async function mayAssignRoomRights(spaceId: string): Promise<boolean> {
   const auth = spaceAuthority(spaceId);
-  const me = loadIdentity()?.deviceId ?? '';
+  const me = hausIdentity(spaceId)?.deviceId ?? '';
   if (!auth || !me) return false;
   const signer = await resolveRoomRightsSigner({
     spaceId, founderId: auth.founderId, roleDelegations: auth.roleDelegationsRaw, myDeviceId: me,
@@ -473,7 +474,7 @@ export async function setMemberRoomRights(
   rights: RoomCloudRights,
 ): Promise<RoomCloudRightRecord | null> {
   const auth = spaceAuthority(spaceId);
-  const me = loadIdentity()?.deviceId ?? '';
+  const me = hausIdentity(spaceId)?.deviceId ?? '';
   if (!auth || !me) return null;
   const signer = await resolveRoomRightsSigner({
     spaceId, founderId: auth.founderId, roleDelegations: auth.roleDelegationsRaw, myDeviceId: me,
@@ -527,7 +528,7 @@ export async function removeMemberRoomRights(
   memberDeviceId: string,
 ): Promise<boolean> {
   const auth = spaceAuthority(spaceId);
-  const me = loadIdentity()?.deviceId ?? '';
+  const me = hausIdentity(spaceId)?.deviceId ?? '';
   if (!auth || !me) return false;
   const signer = await resolveRoomRightsSigner({
     spaceId, founderId: auth.founderId, roleDelegations: auth.roleDelegationsRaw, myDeviceId: me,
@@ -571,7 +572,7 @@ export async function removeMemberRoomRights(
  */
 export async function backfillRoomRightsGrants(spaceId: string): Promise<number> {
   const auth = spaceAuthority(spaceId);
-  const me = loadIdentity()?.deviceId ?? '';
+  const me = hausIdentity(spaceId)?.deviceId ?? '';
   if (!auth || !me || me !== auth.founderId) return 0;
   const pending = safeRead().filter((r) => r.spaceId === spaceId && !r.grant);
   if (pending.length === 0) return 0;
@@ -664,7 +665,7 @@ function pruneTombstoned(): void {
  * Empfänger). Fire-and-forget.
  */
 export function requestRoomRights(spaceId: string): void {
-  const me = loadIdentity()?.deviceId ?? '';
+  const me = hausIdentity(spaceId)?.deviceId ?? '';
   if (!me) return;
   broadcastToSpace(spaceId, {
     kind: 'space-room-rights',
@@ -802,7 +803,7 @@ export async function applyIncomingRoomRights(
       // sonst liesse ein Anfragender die ganzen Raum-Rechte an ein beliebiges,
       // haus-fremdes Gerät schicken, das er nicht einmal selbst lesen können
       // muss. Wortgleich zum Wolke-Index (`space-cloud-index-sync.ts`).
-      if (sender !== (loadIdentity()?.deviceId ?? '')) {
+      if (sender !== (hausIdentity(spaceId)?.deviceId ?? '')) {
         // Vor dem Antworten Bestände nachbeglaubigen (nur auf dem Gründer-Gerät
         // wirksam) — sonst propagierten vor-898-Rechte nie wieder.
         await backfillRoomRightsGrants(spaceId).catch(() => 0);

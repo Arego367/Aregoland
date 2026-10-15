@@ -34,10 +34,11 @@
  * restriction is not signed (an admin's, or before the first publication).
  */
 
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { writeLocal, readLocal, dropLocal, localKeyFamily, listLocalKeys, type LocalKey } from "@/app/lib/local-store";
 import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-import { loadIdentity } from "@/app/auth/identity";
+
 import { loadSpaces, saveSpaces } from "@/app/lib/spaces-domain";
 
 export interface FolderSharePolicy {
@@ -177,7 +178,7 @@ export async function createSignedFolderSharePolicy(args: {
   issuedAt?: number;
   allowTouch?: boolean;
 }): Promise<SignedFolderSharePolicy | null> {
-  const identity = loadIdentity();
+  const identity = hausIdentity(args.spaceId);
   const accountKeyJwk = getAccountPublicKeyJwk();
   if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
   if (!args.spaceId || !args.folderId || args.folderId.length > MAX_POLICY_ID_CHARS) return null;
@@ -398,7 +399,7 @@ export function publishFolderSharePolicy(spaceId: string, folderId: string): Pro
 }
 
 async function publishOnce(spaceId: string, folderId: string): Promise<SignedFolderSharePolicy | null> {
-  const me = loadIdentity()?.deviceId;
+  const me = hausIdentity(spaceId)?.deviceId;
   if (!me || !spaceId || !folderId) return null;
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space || space.founderId !== me) return null;
@@ -435,7 +436,7 @@ async function publishOnce(spaceId: string, folderId: string): Promise<SignedFol
  * here is exactly the case the signed policy protects (marker lost).
  */
 export async function publishFolderSharePoliciesForSpace(spaceId: string): Promise<void> {
-  const me = loadIdentity()?.deviceId;
+  const me = hausIdentity(spaceId)?.deviceId;
   if (!me) return;
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space || space.founderId !== me) return;

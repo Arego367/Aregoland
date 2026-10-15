@@ -43,7 +43,8 @@
  * WAS DAS NICHT IST: ein Schutz gegen einen übernommenen Server (**S9**).
  */
 
-import { getSessionToken } from "@/app/auth/session-token";
+import { hausSessionToken } from '@/app/lib/identities/haus-identity';
+
 import { signalingBaseUrl } from "@/app/lib/signal/base-url";
 
 /**
@@ -76,7 +77,7 @@ export async function askSpaceStanding(spaceId: string): Promise<SpaceStanding> 
     if (!spaceId) return { status: 'unknown' };
     // Ohne Sitzung gar nicht erst fragen: die Antwort wäre 401, und die ist
     // `unknown` — aber so steht der Grund im Code statt in einer Statuszahl.
-    const token = getSessionToken();
+    const token = hausSessionToken(spaceId) /* 3301 (H1) */;
     if (!token) return { status: 'unknown' };
     const r = await fetch(`${serverBase()}/spaces/${encodeURIComponent(spaceId)}/subscription`, {
       headers: { 'x-session-token': token },

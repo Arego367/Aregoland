@@ -39,7 +39,8 @@
  * richtiggestellt.
  */
 
-import { loadAlId, loadIdentity, normalizeAlId } from '@/app/auth/identity';
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
+import { loadAlId, normalizeAlId } from '@/app/auth/identity';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { SPACES_KEY, memberHasDevice, type Space, type SpaceMember } from '@/app/lib/spaces-domain';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
@@ -236,7 +237,7 @@ function rollBackAlIdStamp(
 export function publishSpaceAlId(spaceId: string): PublishAlIdResult {
   const nothing: PublishAlIdResult = { stamped: false, announcedTo: null };
   if (!spaceId) return nothing;
-  const myId = loadIdentity()?.deviceId;
+  const myId = hausIdentity(spaceId)?.deviceId;
   if (!myId) return nothing;
   // Konto war noch nie online → noch keine AL-ID vergeben. Dann gibt es nichts
   // zu melden; das nächste Öffnen nach der Vergabe holt es nach.
@@ -297,7 +298,7 @@ export function applyIncomingMemberAlId(payload: SpaceMemberAlIdMessage, senderD
   if (typeof payload.al_id_at !== 'string' || !Date.parse(payload.al_id_at)) return;
   const alId = normalizeAlId(payload.al_id);
   if (!alId) return;
-  const myId = loadIdentity()?.deviceId;
+  const myId = hausIdentity(payload.space_id)?.deviceId;
   if (myId && senderDeviceId === myId) return;
   if (!applyAlId(payload.space_id, senderDeviceId, alId, payload.al_id_at, { refuseDuplicate: true })) return;
   // 1246: Ist der Absender zugleich ein Kontakt, wandert die Kennung von hier in

@@ -43,9 +43,10 @@
  * per Hand geprüften Boden an).
  */
 
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-import { loadIdentity } from "@/app/auth/identity";
+
 import { FSK_LEVELS, fskLevelsFromFloor, normalizeFskLevels, type FskLevel } from "@/app/auth/fsk";
 
 /**
@@ -150,7 +151,7 @@ export async function createSpaceFskGrant(args: {
   issuedAt?: number;
   allowTouch?: boolean;
 }): Promise<SpaceFskGrant | null> {
-  const identity = loadIdentity();
+  const identity = hausIdentity(args.spaceId);
   const accountKeyJwk = getAccountPublicKeyJwk();
   if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
   if (!args.spaceId || !args.founderId) return null;

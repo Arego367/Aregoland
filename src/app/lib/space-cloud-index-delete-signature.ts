@@ -32,9 +32,10 @@
  * (`isResurrection` vergleicht gegen genau diesen Stempel).
  */
 
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-import { loadIdentity } from "@/app/auth/identity";
+
 import type { SpaceIndexKind } from "@/app/lib/space-cloud-index-sync";
 
 /**
@@ -109,7 +110,7 @@ export async function createSpaceIndexDeleteProof(args: {
   deletedAt: string;
   allowTouch?: boolean;
 }): Promise<SpaceIndexDeleteProof | null> {
-  const identity = loadIdentity();
+  const identity = hausIdentity(args.spaceId);
   const accountKeyJwk = getAccountPublicKeyJwk();
   if (!identity?.deviceId || !identity.publicKeyJwk || !accountKeyJwk) return null;
   if (!args.spaceId || !args.kind || !args.recordId) return null;
