@@ -49,6 +49,7 @@ import { storeIncomingCrossOwnerFile, hasOwnCloudInbox } from '@/app/lib/cloud-a
 import { writeLocal, placeLocal, readLocal, localKey } from "@/app/lib/local-store";
 import { isSpaceMemberDevice, isRemovedFromSpace } from '@/app/lib/space-member-gate';
 import { setHouseMemberWatch, houseMemberWatchChanged } from '@/app/lib/house-member-watch';
+import { getOpeningKey } from '@/app/lib/device-seal-key';
 
 // ── Parameter ────────────────────────────────────────────────────────────────
 
@@ -747,7 +748,8 @@ async function finalizeReceive(st: ReceiverTransfer, sender: string): Promise<vo
   const reply = (op: 'ack') => send(sender, { kind: 'cross-owner-delivery', space_id: st.spaceId, deliveryId, op });
   const replyFail = (error: string) => send(sender, { kind: 'cross-owner-delivery', space_id: st.spaceId, deliveryId, op: 'fail', error });
   try {
-    if (!id?.deviceId || !id.privateKeyJwk) { replyFail('no_identity'); return; }
+    const openingKey = getOpeningKey(id);
+    if (!id?.deviceId || !openingKey) { replyFail('no_identity'); return; }
     // Die Haus-Grenze noch einmal — der Absender kann WÄHREND der Übertragung
     // entfernt worden sein.
     if (!senderSharesSpace(st.spaceId, sender, id.deviceId)) return;
@@ -763,7 +765,7 @@ async function finalizeReceive(st: ReceiverTransfer, sender: string): Promise<vo
     // Den Namen mit eigenem Private-Key entschlüsseln (Klartext landet nur
     // lokal im eigenen Index). Das Herkunfts-Etikett kommt aus dem eigenen
     // Haus-Stand (2949), nicht aus der Sendung.
-    const name = (await decryptStringFromSender(id.privateKeyJwk, id.deviceId, st.meta.encName)).slice(0, 1024);
+    const name = (await decryptStringFromSender(openingKey, id.deviceId, st.meta.encName)).slice(0, 1024);
     const stored = await storeIncomingCrossOwnerFile(id.deviceId, {
       name, mimeType: st.meta.mimeType, blob,
       sourceSpaceId: st.spaceId, sourceSpaceFileId: st.meta.sourceSpaceFileId,

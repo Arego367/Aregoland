@@ -72,6 +72,7 @@ import { removeSpaceJoinWish, hasAboveLevelSpaceJoinWish } from "@/app/lib/space
 import { savePendingRequest } from "@/app/lib/spaces-api";
 import { localWriteRejections, writeLocal } from "@/app/lib/local-store";
 import { PROFILE_KEY } from "@/app/lib/own-profile-sync";
+import { getOpeningKey } from "@/app/lib/device-seal-key";
 
 /**
  * 297 / 374c / 467: Holt den Public-Key eines Verwalters für die Signaturprüfung.
@@ -408,9 +409,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // „Unbekannt" — `menschen.ts`, `resolveKnownSenderName`). Gleiche Regel wie
     // beim Auto-Freigeben eines eigenen Verwalter-Geräts weiter unten.
     let displayName = '';
-    if (encName && identity.privateKeyJwk) {
+    const openingKey = getOpeningKey(identity);
+    if (encName && openingKey) {
       try {
-        const dec = await decryptGuardianSettingPayload(identity.privateKeyJwk, identity.deviceId, encName);
+        const dec = await decryptGuardianSettingPayload(openingKey, identity.deviceId, encName);
         if (dec) displayName = dec;
       } catch { /* Entschlüsselung fehlgeschlagen → Kontakt-ID */ }
     }
@@ -914,11 +916,12 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       console.warn('[1301d] child_profile_sync ohne verschlossenes Profil verworfen');
       return;
     }
-    if (!identity.privateKeyJwk) return;
+    const openingKey = getOpeningKey(identity);
+    if (!openingKey) return;
     let profile: any;
     try {
       const json = await decryptGuardianSettingPayload(
-        identity.privateKeyJwk, identity.deviceId, msg.encrypted_profile,
+        openingKey, identity.deviceId, msg.encrypted_profile,
       );
       profile = JSON.parse(json);
     } catch {
@@ -1188,9 +1191,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // ankommen (**P14**).
       let name: string | null = null;
       const encName = typeof msg.display_name_encrypted === 'string' ? msg.display_name_encrypted : '';
-      if (encName && identity.privateKeyJwk) {
+      const openingKey = getOpeningKey(identity);
+      if (encName && openingKey) {
         try {
-          const dec = await decryptGuardianSettingPayload(identity.privateKeyJwk, identity.deviceId, encName);
+          const dec = await decryptGuardianSettingPayload(openingKey, identity.deviceId, encName);
           if (dec) name = dec;
         } catch { /* ohne Namen — siehe unten */ }
       }
@@ -1310,11 +1314,12 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // Aufgabe 154f: payload_encrypted ist echt E2E-verschlüsselt — lokal mit dem
     // eigenen Private-Key entschlüsseln, bevor die Einstellung angewendet wird.
     function uebernimmEinstellung() {
-    if (identity?.privateKeyJwk) {
+    const openingKey = getOpeningKey(identity);
+    if (identity && openingKey) {
       // 989: `guardianId` wandert mit — bei echter Übernahme wird gemerkt, WER
       // die Kategorie gesetzt hat. Daraus baut die Einstellungs-Seite beim Kind
       // den Sperr-Hinweis mit dem Namen aus dem lokalen Kontakt-Eintrag.
-      void applyGuardianSettingEncrypted(kategorie, payload, identity.privateKeyJwk, identity.deviceId, guardianId)
+      void applyGuardianSettingEncrypted(kategorie, payload, openingKey, identity.deviceId, guardianId)
         .then((result) => {
           // 483h: Erst NACH erfolgreicher Übernahme dem Verwalter quittieren
           // (signiert) → er löscht die gehaltene Zustellung. Kein Server-Puffer mehr.
@@ -1347,9 +1352,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           // 1707: Was wirklich übernommen wurde, bekommt jeder Verwalter zu
           // sehen. Ein ignorierter Auftrag (ab 12 entscheidet das Kind) nicht —
           // er gilt hier nicht.
-          if (result.applied && !result.ignored && identity?.privateKeyJwk) {
-            const priv = identity.privateKeyJwk;
-            void decryptGuardianSettingPayload(priv, identity.deviceId, payload)
+          if (result.applied && !result.ignored && identity) {
+            void decryptGuardianSettingPayload(openingKey, identity.deviceId, payload)
               .then((klartext) => recordGuardianSetting(kategorie, klartext, tsVerw))
               .catch(() => { /* bereits übernommen; die Rückmeldung fehlt nur für diese Kategorie */ });
           }
@@ -1871,9 +1875,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // Verwalter). Lokal entschlüsseln; bei Fehler/Fehlen bleibt die Raum-ID stehen.
     // KEIN Klartext-Rückfall mehr (nicht von der Signatur gedeckt, siehe oben).
     let spaceName = spaceId;
-    if (encName && identity.privateKeyJwk) {
+    const openingKey = getOpeningKey(identity);
+    if (encName && openingKey) {
       try {
-        const dec = await decryptGuardianSettingPayload(identity.privateKeyJwk, identity.deviceId, encName);
+        const dec = await decryptGuardianSettingPayload(openingKey, identity.deviceId, encName);
         if (dec) spaceName = dec;
       } catch { /* Raum-ID als Rückfall */ }
     }
@@ -2020,9 +2025,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // entschlüsseln; bei Fehler/Fehlen bleibt die Haus-ID stehen. KEIN
     // Klartext-Rückfall (nicht von der Signatur gedeckt).
     let spaceName = spaceId;
-    if (encName && identity.privateKeyJwk) {
+    const openingKey = getOpeningKey(identity);
+    if (encName && openingKey) {
       try {
-        const dec = await decryptGuardianSettingPayload(identity.privateKeyJwk, identity.deviceId, encName);
+        const dec = await decryptGuardianSettingPayload(openingKey, identity.deviceId, encName);
         if (dec) spaceName = dec;
       } catch { /* Haus-ID als Rückfall */ }
     }

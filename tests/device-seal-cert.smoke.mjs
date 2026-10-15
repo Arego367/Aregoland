@@ -28,6 +28,10 @@
 //      `learnPresenceKeyAndSealCert` makes `getSealingKey` return the seal key;
 //      a cert filed under the id but issued for another id, a cert only under
 //      another id, or a key that is not the id's own → nothing changes.
+//   8. Held openers: a guardian setting, a sealed name and a wrapped house
+//      folder key sealed to a keystore device open with `getOpeningKey`; and no
+//      opener in the app hands the identity's `privateKeyJwk` to a decrypt any
+//      more (source guard over the switched paths).
 //
 // Gegenproben (2952b, gemessen 05.10.2026), je danach zurück:
 //   `verifyAnyIdentitySignature`-Prüfung in `verifySealCert` raus → rot an
@@ -262,6 +266,40 @@ ok(!(await verifySealCert(pk.deviceId, pk.publicKeyJwk, { ...pkCert3, lineage: [
   let open7 = "";
   try { open7 = new TextDecoder().decode(await decryptFromSender(seal7Priv, hw7.deviceId, env7)); } catch { /* stays empty */ }
   ok(open7 === "hallo", "presence: the keystore device opens with its seal key");
+}
+
+// 8. Held openers (2952b): every path seals through `encryptForRecipient`, so
+//    the keystore device opens each with its seal key.
+{
+  const { encryptGuardianSettingPayload, decryptGuardianSettingPayload } = await import("../src/app/lib/guardian-settings-crypto.ts");
+  const { encryptStringForRecipient, decryptStringFromSender } = await import("../src/app/lib/cross-owner-crypto.ts");
+  const { wrapFolderKeyForRecipient, unwrapFolderKey } = await import("../src/app/lib/space-cloud-folder-key.ts");
+  useDevice("sender");
+  // Part 4 left the sender on a test seal key; the device's own one again, newer.
+  ok(await learnSealCert(hw.deviceId, hw.publicKeyJwk, await signCert(hw.privateKeyJwk, hw.deviceId, seal.publicKeyJwk, t0 + 2)), "held opener: the device's seal key learned again");
+  const setting = await encryptGuardianSettingPayload(hw.deviceId, hw.publicKeyJwk, '{"fsk":12}');
+  const name = await encryptStringForRecipient(hw.deviceId, hw.publicKeyJwk, "Mia");
+  const folderKey = { keyId: "k8", keyBytes: crypto.getRandomValues(new Uint8Array(32)) };
+  const wrapped = await wrapFolderKeyForRecipient(folderKey, hw.deviceId, hw.publicKeyJwk);
+  useDevice("keystore");
+  const key8 = getOpeningKey(hwIdentity);
+  ok(await decryptGuardianSettingPayload(key8, hw.deviceId, setting).then((t) => t === '{"fsk":12}', () => false), "held opener: guardian setting opens on the keystore device");
+  ok(await decryptStringFromSender(key8, hw.deviceId, name).then((t) => t === "Mia", () => false), "held opener: sealed name opens on the keystore device");
+  ok(await unwrapFolderKey(wrapped, key8, hw.deviceId).then((k) => k.keyBytes.every((b, i) => b === folderKey.keyBytes[i]), () => false), "held opener: house folder key opens on the keystore device");
+
+  const { readFileSync } = await import("node:fs");
+  const files = [
+    "src/app/hooks/use-inbox-listener.ts", "src/app/hooks/use-child-actions.ts",
+    "src/app/lib/cross-owner-delivery.ts", "src/app/components/SpacesScreen.tsx",
+    "src/app/components/SpaceCloudTab.tsx",
+  ];
+  const leftovers = [];
+  for (const f of files) {
+    readFileSync(new URL(`../${f}`, import.meta.url), "utf8").split("\n").forEach((line, i) => {
+      if (/\b(identity|id)\??\.privateKeyJwk\b/.test(line)) leftovers.push(`${f}:${i + 1}`);
+    });
+  }
+  ok(leftovers.length === 0, `held opener: no identity privateKeyJwk left in the switched paths${leftovers.length ? " — " + leftovers.join(", ") : ""}`);
 }
 
 if (failed) { console.error(`${failed} FAIL`); process.exit(1); }

@@ -243,8 +243,8 @@ export async function distributeDelegation(args: {
  * Empfänger-Pfad (Live + Anfrage). Entpackt einen über die Haus-Sync
  * zugestellten Grant und cached ihn lokal; eine Catch-up-Anfrage
  * (`op:'request'`) wird stattdessen beantwortet (`respondToDelegationRequest`).
- * `myPrivateKeyJwk` ist der eigene P-256-Identitäts-Schlüssel
- * (`identity.privateKeyJwk`). Der Grant wird nur abgelegt, wenn er für das
+ * `myPrivateKeyJwk` is the own opening key (`getOpeningKey(identity)`: the
+ * identity key, or the seal key on a keystore/passkey device). Der Grant wird nur abgelegt, wenn er für das
  * eigene Gerät und den Raum der Nachricht ausgestellt ist UND vom lokal bekannten
  * Gründer des Hauses stammt (`verifyDelegationGrant`, S17) — wer die Nachricht
  * geschickt hat, zählt nicht, nur wessen Signatur sie trägt. Ohne diese Prüfung

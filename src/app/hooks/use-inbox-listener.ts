@@ -152,7 +152,7 @@ import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED, CONTACT_OUTBOX_EXPIRED, C
 import { presenceWatchList } from "@/app/lib/presence-watch-list";
 import { HOUSE_MEMBER_WATCH_CHANGED } from "@/app/lib/house-member-watch";
 import { learnIdentityKeyFromPresence, getLearnedIdentityKey, isKeySelfCertifying, learnPresenceKeyAndSealCert } from "@/app/lib/learned-identity-keys";
-import { getOwnSealCert } from "@/app/lib/device-seal-key";
+import { getOwnSealCert, getOpeningKey } from "@/app/lib/device-seal-key";
 import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { provenAccountAnchor, carriedAccountAnchor } from "@/app/lib/account-key-cert";
 import { signalingWsUrl } from "@/app/lib/server-base";
@@ -769,10 +769,11 @@ export function useInboxListener(args: InboxListenerArgs) {
       let rSpaceName = '';
       let rSpaceDescription = '';
       let rGruenderName = '';
-      if (respSealed && identity?.privateKeyJwk) {
+      const openingKey = getOpeningKey(identity);
+      if (respSealed && openingKey) {
         try {
           const json = await decryptStringFromSender(
-            identity.privateKeyJwk, identity.deviceId, respSealed,
+            openingKey, identity.deviceId, respSealed,
           );
           const parsed = JSON.parse(json) as { space_name?: unknown; space_description?: unknown; gruender_name?: unknown };
           if (typeof parsed.space_name === 'string' && parsed.space_name) rSpaceName = parsed.space_name;
@@ -2380,7 +2381,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           void (async () => {
           if (!identity) return;
           const serverRows = await fetchJoinRequests(
-            identity.deviceId, getSigningKey(identity), identity.publicKeyJwk, identity.privateKeyJwk,
+            identity.deviceId, getSigningKey(identity), identity.publicKeyJwk, getOpeningKey(identity) ?? undefined,
           );
           // `null` = the list could not be read (offline, refused) → no card.
           const reqRow = (serverRows ?? []).find(r => r.user_id === reqUserId && r.space_id === reqSpaceId && r.status === 'pending');
@@ -2850,8 +2851,9 @@ export function useInboxListener(args: InboxListenerArgs) {
             // (`op:'request'`, Ersatz der Server-Blob-Ablage) beantwortet der
             // Verteiler im selben Handler (Gating im Sync-Modul).
             if (isCloudFolderKeyMessage(payload)) {
-              if (id.privateKeyJwk) {
-                applyIncomingCloudFolderKey(payload, myId, id.privateKeyJwk, { spaceId: encSpaceId, senderDeviceId: encSender }).catch(() => {});
+              const openingKey = getOpeningKey(id);
+              if (openingKey) {
+                applyIncomingCloudFolderKey(payload, myId, openingKey, { spaceId: encSpaceId, senderDeviceId: encSender }).catch(() => {});
               }
               return;
             }
@@ -2860,8 +2862,9 @@ export function useInboxListener(args: InboxListenerArgs) {
             // Eine Nachweis-Anfrage (`op:'request'`) beantwortet der Gründer im
             // selben Handler (Gating gegen seinen Rechte-Merker im Sync-Modul).
             if (isCloudDelegationMessage(payload)) {
-              if (id.privateKeyJwk) {
-                applyIncomingCloudDelegation(payload, myId, id.privateKeyJwk, { spaceId: encSpaceId, senderDeviceId: encSender }).catch(() => {});
+              const openingKey = getOpeningKey(id);
+              if (openingKey) {
+                applyIncomingCloudDelegation(payload, myId, openingKey, { spaceId: encSpaceId, senderDeviceId: encSender }).catch(() => {});
               }
               return;
             }
@@ -2898,8 +2901,9 @@ export function useInboxListener(args: InboxListenerArgs) {
             // Envelope — NUR an Brücken-Geräte (Gründer + CAP_MANAGE-Verwalter), ECIES
             // für genau den Empfänger verpackt. Entpacken + lokal ablegen, kein Merge.
             if (isSpaceFolderProviderSecretMessage(payload)) {
-              if (id.privateKeyJwk) {
-                applyIncomingSpaceFolderProviderSecret(payload, myId, id.privateKeyJwk, { spaceId: encSpaceId, senderDeviceId: encSender }).catch(() => {});
+              const openingKey = getOpeningKey(id);
+              if (openingKey) {
+                applyIncomingSpaceFolderProviderSecret(payload, myId, openingKey, { spaceId: encSpaceId, senderDeviceId: encSender }).catch(() => {});
               }
               return;
             }
@@ -4099,10 +4103,11 @@ export function useInboxListener(args: InboxListenerArgs) {
             let alId = p.al_id;
             // 1859: the proof of a redeemed code travels in the same sealed part.
             let pairingProofRaw: unknown = null;
-            if (symSealed && identity?.privateKeyJwk) {
+            const openingKey = getOpeningKey(identity);
+            if (symSealed && openingKey) {
               try {
                 const json = await decryptStringFromSender(
-                  identity.privateKeyJwk, identity.deviceId, symSealed,
+                  openingKey, identity.deviceId, symSealed,
                 );
                 const parsed = JSON.parse(json) as { displayName?: unknown; al_id?: unknown; pairing_proof?: unknown };
                 if (typeof parsed.displayName === 'string' && parsed.displayName) displayName = parsed.displayName;
@@ -4219,10 +4224,11 @@ export function useInboxListener(args: InboxListenerArgs) {
             }
             let displayName = p.displayName;
             let alId = p.al_id;
-            if (reqSealed && identity?.privateKeyJwk) {
+            const openingKey = getOpeningKey(identity);
+            if (reqSealed && openingKey) {
               try {
                 const json = await decryptStringFromSender(
-                  identity.privateKeyJwk, identity.deviceId, reqSealed,
+                  openingKey, identity.deviceId, reqSealed,
                 );
                 const parsed = JSON.parse(json) as { displayName?: unknown; al_id?: unknown };
                 if (typeof parsed.displayName === 'string' && parsed.displayName) displayName = parsed.displayName;
@@ -4285,10 +4291,11 @@ export function useInboxListener(args: InboxListenerArgs) {
             let recKey: unknown = null;
             let recAlId: string | null = null;
 
-            if (sealed && identity?.privateKeyJwk) {
+            const openingKey = getOpeningKey(identity);
+            if (sealed && openingKey) {
               try {
                 const json = await decryptStringFromSender(
-                  identity.privateKeyJwk, identity.deviceId, sealed,
+                  openingKey, identity.deviceId, sealed,
                 );
                 const parsed = JSON.parse(json) as {
                   fromDisplayName?: unknown; recId?: unknown; recName?: unknown; recKey?: unknown; recAlId?: unknown;

@@ -377,6 +377,7 @@ import { signalingWsUrl, apiUrl } from "@/app/lib/server-base";
 import { writeLocal } from "@/app/lib/local-store";
 import { spaceTilesKey } from "@/app/lib/space-tiles";
 import { withPickedFileMime } from "@/app/lib/picked-file-type";
+import { getOpeningKey } from "@/app/lib/device-seal-key";
 import i18n, { knowsLanguage, deviceLanguage } from "@/i18n/i18n";
 
 /**
@@ -3611,9 +3612,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     let leseSeq = 0;
     // 366u: privateKeyJwk mitgeben, damit fetchJoinRequests die verschlüsselten
     // Anfrager-Namen (`enc:pw1:`) entsiegelt — der Gründer ist der Empfänger.
+    // 2952: the opening key — the seal key on a keystore/passkey device.
     const lesen = () => {
       const seq = ++leseSeq;
-      fetchJoinRequests(identity.deviceId, joinSigningKey, identity.publicKeyJwk, identity.privateKeyJwk)
+      fetchJoinRequests(identity.deviceId, joinSigningKey, identity.publicKeyJwk, getOpeningKey(identity) ?? undefined)
         // 2945: a failed read (offline, 5xx, cancelled prompt) answers no list
         // and keeps the one shown — a false "no requests" is the expensive outcome.
         .then(list => { if (!cancelled && seq === leseSeq && list) setJoinRequests(list); })

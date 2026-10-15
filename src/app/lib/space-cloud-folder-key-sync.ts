@@ -340,8 +340,8 @@ export async function redistributeFolderKeysToMember(args: {
  * Empfänger-Pfad (Live + Anfrage). Entpackt einen über die Haus-Sync
  * zugestellten Ordner-Schlüssel und cached ihn lokal; eine Catch-up-Anfrage
  * (`op:'request'`) wird stattdessen beantwortet (`respondToFolderKeyRequest`).
- * `myPrivateKeyJwk` ist der eigene P-256-Identitäts-Schlüssel
- * (`identity.privateKeyJwk`).
+ * `myPrivateKeyJwk` is the own opening key (`getOpeningKey(identity)`: the
+ * identity key, or the seal key on a keystore/passkey device).
  */
 export async function applyIncomingCloudFolderKey(
   message: CloudFolderKeySyncMessage,

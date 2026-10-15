@@ -232,6 +232,8 @@ const rec = (log, name, ret) => (...args) => { log.push([name, ...args]); return
       trySigningKey: () => "key",
       joinRequestsReloadRef: reloadRef,
       fetchJoinRequests: rec(log, "fetch", () => new Promise((resolve) => replies.push(resolve))),
+      // 2952: the founder opens sealed requester names with the opening key.
+      getOpeningKey: (id) => id?.privateKeyJwk ?? null,
       setJoinRequests: rec(log, "set"),
       window: { setInterval: (fn, t) => { env.tick = fn; env.tickMs = t; return 77; } },
       clearInterval: rec(log, "clearInterval"),

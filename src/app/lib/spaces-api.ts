@@ -789,7 +789,7 @@ export async function fetchJoinRequests(
   gruenderId: string,
   signingKey: SigningKey,
   publicKeyJwk: JsonWebKey,
-  privateKeyJwk?: JsonWebKey,
+  openingKey?: JsonWebKey,
 ): Promise<JoinRequest[] | null> {
   try {
     const ts = Date.now();
@@ -814,11 +814,11 @@ export async function fetchJoinRequests(
     }
     // 366u/374: verschlüsselte Namen entsiegeln — der Gründer ist der Empfänger.
     // Alt-Anfragen ohne `sealed` tragen den Namen weiter im `user_name`-Klartext.
-    if (privateKeyJwk) {
+    if (openingKey) {
       for (const r of requests) {
         if (typeof r.sealed === 'string' && r.sealed) {
           try {
-            const json = await decryptStringFromSender(privateKeyJwk, gruenderId, r.sealed);
+            const json = await decryptStringFromSender(openingKey, gruenderId, r.sealed);
             const parsed = JSON.parse(json) as { displayName?: unknown; name_kind?: unknown; name_verification?: unknown; al_id?: unknown };
             if (typeof parsed.displayName === 'string' && parsed.displayName) r.user_name = parsed.displayName;
             // Aufgabe 415: Art + Prüfgrad mitlesen, damit die Gründer-UI „voller

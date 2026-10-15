@@ -115,6 +115,7 @@ import {
   CloudFolderGalleryView, type GalleryFileItem,
 } from '@/app/components/CloudFolderGalleryView';
 import RoomCloudRightsSheet from '@/app/components/RoomCloudRightsSheet';
+import { getOpeningKey } from '@/app/lib/device-seal-key';
 import {
   type CloudFolderMode, resolveFolderMode, saveFolderModeOverride,
 } from '@/app/lib/cloud-folder-mode';
@@ -503,7 +504,9 @@ export default function SpaceCloudTab({
   useEffect(() => {
     if (!spaceId || !actorDeviceId || !signingKey) return;
     const identity = loadIdentity();
-    if (!identity?.privateKeyJwk) return;
+    // 2952: what comes back is opened with `getOpeningKey` (the seal key on a
+    // keystore/passkey device), so that device asks too.
+    if (!getOpeningKey(identity)) return;
     // 524a A5: den Haus-Wolke-Metadaten-Index P2P von den Mitgliedern nachfragen
     // (Catch-up beim Öffnen / nach Beitritt). Eintreffende Schnappschüsse mergen
     // per LWW und feuern die Reaktivitäts-Events, die `reload` neu lesen lassen.
