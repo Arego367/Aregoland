@@ -60,13 +60,15 @@ export function setIdentitySessionToken(identityId: string, token: string): void
  * 3301 (H3): the frame types an identity's instance of the inbox handler runs —
  * the Haus branches. Child, guardian, contact, device, nest and account frames
  * are the page's alone; a further identity's AL-ID change and end are asked of
- * the server as that identity (`use-inbox-listener.ts`). 1:1 frames under a
- * Haus identity come with 3301 H4.
+ * the server as that identity (`use-inbox-listener.ts`). Since 3301 H4d also
+ * the contact request to it and the pairing that answers it.
  */
 export const IDENTITY_INBOX_TYPES: ReadonlySet<unknown> = new Set([
   'space_sync', 'space_sync_enc', 'space_sync_request', 'space_sender_key_share', 'space_url_status',
   'space_node_registered', 'space_node_revoked', 'space_grace_expired', 'space_founder_transfer',
   'space_founder_gone', 'node_wishes', 'join_request', 'join_response',
+  // 3301 (H4d): 1:1 under the identity — a request to it, a pairing answering it.
+  'contact_request', 'sym_pairing',
 ]);
 
 /** The line and the attested sender a frame for another identity came with. */

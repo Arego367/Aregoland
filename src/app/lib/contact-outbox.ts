@@ -86,6 +86,13 @@ export interface ContactOutboxItem {
   /** 1377f: Kontakt-Anfrage aus einem Haus (Mitglieder-Liste) — das Haus ist
    *  der Grund, den der Server prüfen kann (beide sind darin). */
   spaceId?: string;
+  /**
+   * 3301 (H4d): the job is sent AS this further own identity (a profile asking
+   * from its Haus) — its key signs, its name is sealed, its line hears the
+   * answer. Absent = the page's identity. The same target may wait for the page
+   * and for a profile at once: two jobs.
+   */
+  fromIdentityId?: string;
   /** Unix-ms, wann der Auftrag ZUERST eingereiht wurde. Ein erneutes Einreihen
    *  desselben Auftrags lässt ihn stehen — sonst liefe die Frist nie ab. */
   queuedAt: number;
@@ -210,9 +217,19 @@ function save(items: ContactOutboxItem[]): void {
  *  auslösen — feuerte jede Wiederholung wieder das Ereignis, liefe das im
  *  Kreis (gelesen vom Prüf-Helfer zu 1377f). Neue Felder (etwa der Schlüssel
  *  einer Empfehlung) werden trotzdem übernommen. */
+/** 3301 (H4d): one job per kind, target and asking identity (absent = the page). */
+function isJob(i: ContactOutboxItem, kind: ContactOutboxKind, targetDeviceId: string, fromIdentityId?: string): boolean {
+  return i.kind === kind && i.targetDeviceId === targetDeviceId && (i.fromIdentityId ?? '') === (fromIdentityId ?? '');
+}
+
+/** 3301 (H4d): the key a job is planned under — its target, for a profile's job `<target>@<identity>`. */
+export function contactOutboxJobKey(i: Pick<ContactOutboxItem, 'targetDeviceId' | 'fromIdentityId'>): string {
+  return i.fromIdentityId ? `${i.targetDeviceId}@${i.fromIdentityId}` : i.targetDeviceId;
+}
+
 export function addContactOutbox(item: ContactOutboxItem): void {
   const all = loadContactOutbox();
-  const existing = all.find((i) => i.kind === item.kind && i.targetDeviceId === item.targetDeviceId);
+  const existing = all.find((i) => isJob(i, item.kind, item.targetDeviceId, item.fromIdentityId));
   const items = all.filter((i) => i !== existing);
   // 1874: Die Frist wird beim ERSTEN Einreihen gestempelt und danach nie
   // verlängert — genau wie `queuedAt`. Eine Frist, die ein zweites Einreihen
@@ -240,9 +257,9 @@ export function addContactOutbox(item: ContactOutboxItem): void {
  * hier, an der einen Stelle, die den Weckruf freigibt, statt an jedem Aufrufer
  * (**S12**). Wecken ist Versuchen.
  */
-export function claimContactOutboxWake(kind: ContactOutboxKind, targetDeviceId: string, now = Date.now()): boolean {
+export function claimContactOutboxWake(kind: ContactOutboxKind, targetDeviceId: string, now = Date.now(), fromIdentityId?: string): boolean {
   const items = loadContactOutbox();
-  const item = items.find((i) => i.kind === kind && i.targetDeviceId === targetDeviceId);
+  const item = items.find((i) => isJob(i, kind, targetDeviceId, fromIdentityId));
   if (item && tryingEnded(item.triesUntil, now)) return false;
   if (!item) return true;
   if (item.wokeAt && now - item.wokeAt < CONTACT_OUTBOX_WAKE_GAP_MS) return false;
@@ -306,9 +323,9 @@ export function setContactOutboxDeadlines(target?: string, until?: number, now =
  * der Knopf meldete Erfolg, und nichts ging je wieder hinaus. Wiederholungen aus
  * dem Drain rufen das NICHT — sonst liefe keine Frist je ab (**P16**).
  */
-export function restartContactOutboxTries(kind: ContactOutboxKind, targetDeviceId: string, now = Date.now()): void {
+export function restartContactOutboxTries(kind: ContactOutboxKind, targetDeviceId: string, now = Date.now(), fromIdentityId?: string): void {
   const items = loadContactOutbox();
-  const item = items.find((i) => i.kind === kind && i.targetDeviceId === targetDeviceId);
+  const item = items.find((i) => isJob(i, kind, targetDeviceId, fromIdentityId));
   if (!item) return;
   item.triesUntil = now + CONTACT_OUTBOX_MAX_AGE_MS;
   delete item.toldAt;
@@ -329,22 +346,23 @@ export function contactOutboxSpaces(): Record<string, string> {
   const out: Record<string, string> = {};
   // 1874: nur LAUFENDE Aufträge. Ein beendeter bleibt liegen, aber sein Ziel
   // wird nicht mehr beobachtet — Beobachten ist Versuchen.
-  for (const i of laufendeContactOutbox()) if (i.spaceId && !out[i.targetDeviceId]) out[i.targetDeviceId] = i.spaceId;
+  // 3301 (H4d): a profile's job is no reason of the page's line.
+  for (const i of laufendeContactOutbox()) if (!i.fromIdentityId && i.spaceId && !out[i.targetDeviceId]) out[i.targetDeviceId] = i.spaceId;
   return out;
 }
 
-export function removeContactOutbox(kind: ContactOutboxKind, targetDeviceId: string): void {
+export function removeContactOutbox(kind: ContactOutboxKind, targetDeviceId: string, fromIdentityId?: string): void {
   const items = loadContactOutbox();
-  const next = items.filter((i) => !(i.kind === kind && i.targetDeviceId === targetDeviceId));
+  const next = items.filter((i) => !isJob(i, kind, targetDeviceId, fromIdentityId));
   if (next.length !== items.length) {
     save(next);
     emitChanged();
   }
 }
 
-/** Alle offenen Aufträge an ein bestimmtes Ziel. */
-export function getContactOutboxForTarget(targetDeviceId: string): ContactOutboxItem[] {
-  return loadContactOutbox().filter((i) => i.targetDeviceId === targetDeviceId);
+/** Alle offenen Aufträge an ein bestimmtes Ziel — 3301 (H4d): of the page, or of one further identity. */
+export function getContactOutboxForTarget(targetDeviceId: string, fromIdentityId?: string): ContactOutboxItem[] {
+  return loadContactOutbox().filter((i) => i.targetDeviceId === targetDeviceId && (i.fromIdentityId ?? '') === (fromIdentityId ?? ''));
 }
 
 /** Eindeutige Ziel-IDs — für die Presence-Watch-Liste (`watchIds`), damit der
@@ -352,5 +370,6 @@ export function getContactOutboxForTarget(targetDeviceId: string): ContactOutbox
 export function contactOutboxTargets(): string[] {
   // 1874: dasselbe hier — wessen Versuchen vorbei ist, dessen Ziel steht nicht
   // mehr in der Anwesenheits-Liste und löst keinen Weckruf mehr aus.
-  return [...new Set(laufendeContactOutbox().map((i) => i.targetDeviceId))];
+  // 3301 (H4d): the page's line watches only the page's targets.
+  return [...new Set(laufendeContactOutbox().filter((i) => !i.fromIdentityId).map((i) => i.targetDeviceId))];
 }

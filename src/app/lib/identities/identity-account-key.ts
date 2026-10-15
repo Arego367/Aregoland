@@ -118,6 +118,34 @@ export async function ensureIdentityAccountKeyCert(identityId: string): Promise<
   }
 }
 
+/**
+ * 3301 (H4d): the identity's account key signs this device's id for it — the
+ * second half of the anchor a contact binds (`provenAccountAnchor`). Kept in
+ * the key store so the (synchronous) share payload can carry it.
+ */
+export function identityDeviceBindingSig(identityId: string): string | null {
+  const keys = readIdentityKeys(identityId);
+  const pub = canonicalPub(keys?.accountKey?.publicKeyJwk);
+  return pub && keys?.deviceBinding?.pub === pub ? keys.deviceBinding.sig : null;
+}
+
+export async function ensureIdentityDeviceBinding(identityId: string): Promise<string | null> {
+  const existing = identityDeviceBindingSig(identityId);
+  if (existing) return existing;
+  const key = await ensureIdentityAccountKey(identityId);
+  const keys = readIdentityKeys(identityId);
+  if (!key || !keys) return null;
+  try {
+    const { accountDeviceBindingPayload } = await import('@/app/lib/account-key-cert');
+    const sig = await signData({ keyType: 'jwk', privateKeyJwk: key.privateKeyJwk }, accountDeviceBindingPayload(keys.deviceId));
+    const now = readIdentityKeys(identityId);
+    if (!now || canonicalPub(now.accountKey?.publicKeyJwk) !== canonicalPub(key.publicKeyJwk)) return null;
+    return writeIdentityKeys({ ...now, deviceBinding: { pub: canonicalPub(key.publicKeyJwk), sig } }) ? sig : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The siblings' certs of the identity's CURRENT account key (for the member-device proof). */
 export function identitySiblingCerts(identityId: string): IdentitySiblingCert[] {
   const keys = readIdentityKeys(identityId);
@@ -253,6 +281,7 @@ export async function takeIdentityAccountKeyGift(gift: IdentityAccountKeyGift): 
     siblingCerts: (keys.siblingCerts ?? []).filter((c) => c.pub === pub),
   })) return false;
   changed();
+  await ensureIdentityDeviceBinding(gift.identityId);
   await announceIdentityAccount(gift.identityId);
   return true;
 }

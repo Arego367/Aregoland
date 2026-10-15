@@ -43,8 +43,9 @@ export function prepareIdentitySignal(identityId: string): Promise<boolean> {
     await replenishHandshakeKeyPackages(keys.deviceId);
     // 3301 (H2b): its account key and this device's cert of it, and a hello to
     // the identity's other devices so they agree on one key and learn the cert.
-    const { ensureIdentityAccountKeyCert, announceIdentityAccount } = await import('./identity-account-key');
+    const { ensureIdentityAccountKeyCert, ensureIdentityDeviceBinding, announceIdentityAccount } = await import('./identity-account-key');
     await ensureIdentityAccountKeyCert(identityId);
+    await ensureIdentityDeviceBinding(identityId); // 3301 (H4d): the anchor its contacts bind
     await announceIdentityAccount(identityId);
     done.add(identityId);
     return result.bundle !== null;

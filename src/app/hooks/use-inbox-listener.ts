@@ -35,7 +35,7 @@ import { maybeCheckSuspension } from "@/app/auth/device-suspension";
 import { loadFsk, applyAccountFsk, applySyncedAccountFsk, relockAfterGuardianLoss, fskLevelsFloor } from "@/app/auth/fsk";
 import { decodePayload, deriveRoomId, type ContactSharePayload } from "@/app/auth/share";
 import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updateContactDisplayName } from "@/app/auth/contacts";
-import { savePersistedChat, loadPersistedChats, getContactStatus, type ContactStatus } from "@/app/lib/chats";
+import { savePersistedChat, loadPersistedChats, getContactStatus, identityChatRowFor, type ContactStatus } from "@/app/lib/chats";
 import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
 import { isSenderKeyAskMessage, answerSenderKeyAsk } from "@/app/lib/sender-key-ask";
 import { saveLinkedChildrenFromServer, reapplyChildOwnNamesToCache, isMyChild } from "@/app/lib/guardian-children";
@@ -43,7 +43,8 @@ import { dropMirrorsOfUnlinkedChildren } from "@/app/lib/guardian-mirror";
 import { handleChildGuardianState, handleGuardianPullChildState, pullChildGuardianStates, scheduleChildGuardianStateSend } from "@/app/lib/child-guardian-state";
 import { syncAuditRebindFromState, dropUnreachableAuditOrphans } from "@/app/lib/guardian-audit-notify";
 import { isChildLocked, markVerwalterApproved, isChildAccount } from "@/app/lib/child-lock";
-import { addContactRequest, removeContactRequest, getContactRequest, isContactRequestDeclined } from "@/app/lib/contact-requests";
+import { addContactRequest, removeContactRequest, getContactRequest, isContactRequestDeclined, contactRequestEntryId } from "@/app/lib/contact-requests";
+import { findIdentityContact, saveIdentityContact } from "@/app/lib/identities/identity-contacts";
 import { shouldDropContactRequestFrom } from "@/app/lib/menschen-unknown";
 import { addContactShare, removeContactShare } from "@/app/lib/contact-shares";
 import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
@@ -617,14 +618,16 @@ export function useInboxListener(args: InboxListenerArgs) {
       // Kind das Echo (die Gegenseite schickt nach dem beidseitigen
       // Verbinden ihrerseits eine Kontakt-Anfrage zurück) erneut an seine
       // Verwalter — eine Doppel-Anfrage in der Verwalter-Inbox.
-      if (getContactStatus(p.deviceId) === 'mutual') return;
+      // 3301 (H4d): a request to a profile is judged by the profile's contacts.
+      if (furtherId ? !!findIdentityContact(furtherId, p.deviceId) : getContactStatus(p.deviceId) === 'mutual') return;
+      const anfrageId = contactRequestEntryId({ deviceId: p.deviceId, ...(furtherId ? { identityId: furtherId } : {}) });
       // 1377f: Ohne Grund für das Paar hält die App des Absenders eine
       // Anfrage bis zu 30 Tage und schickt sie einmal am Tag wieder — sie
       // erfährt ja nicht, ob sie ankam (und soll auch nicht erfahren, ob sie
       // abgelehnt wurde, P9). Eine hier abgelehnte Anfrage wird darum still
       // übergangen, und eine schon wartende nicht noch einmal gemeldet.
-      if (isContactRequestDeclined(p.deviceId)) return;
-      const anfrageWartetSchon = !!getContactRequest(p.deviceId);
+      if (isContactRequestDeclined(anfrageId)) return;
+      const anfrageWartetSchon = !!getContactRequest(anfrageId);
 
       // FSK-Treppe (343d / 437i): Auf Kind-Konten richtet sich die eingehende
       // Anfrage nach der FSK-Stufe.
@@ -672,6 +675,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Aufgezählt wird in `carriedAccountAnchor` und nicht hier: von
         // Hand aufgezählt sieht ein halber Nachweis vollständig aus.
         ...carriedAccountAnchor(p),
+        // 3301 (H4d): asked of a profile — answered as it.
+        ...(furtherId ? { identityId: furtherId } : {}),
       });
       setContactsVersion((v) => v + 1);
       setChatListVersion((v) => v + 1);
@@ -684,7 +689,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       setToast({
         text: i18n.t('contactRequest.incomingToast', { name: reqName }),
         type: 'info',
-        onClick: () => openContactRequest(p.deviceId),
+        onClick: () => openContactRequest(anfrageId),
       });
       if (readNotifSettings().push) {
         postAppNotification(i18n.t('contactRequest.notificationTitle'), {
@@ -4165,8 +4170,9 @@ export function useInboxListener(args: InboxListenerArgs) {
             // through (block, "no requests from strangers").
             const evidence = identity ? await judgePairing(p.deviceId, identity.deviceId, pairingProofRaw) : 'none';
             if (evidence === 'none') {
-              const known = loadContacts().some((c) => c.deviceId === p.deviceId)
-                && getContactStatus(p.deviceId) !== 'removed';
+              const known = furtherId
+                ? !!findIdentityContact(furtherId, p.deviceId)
+                : loadContacts().some((c) => c.deviceId === p.deviceId) && getContactStatus(p.deviceId) !== 'removed';
               if (known) {
                 console.warn('[1859] sym_pairing ohne Nachweis von einem Kontakt — nichts geändert');
                 return;
@@ -4179,11 +4185,39 @@ export function useInboxListener(args: InboxListenerArgs) {
               return;
             }
 
-            const alreadyMutual = getContactStatus(p.deviceId) === 'mutual';
+            const alreadyMutual = furtherId
+              ? !!findIdentityContact(furtherId, p.deviceId)
+              : getContactStatus(p.deviceId) === 'mutual';
 
             // 343a: Eine etwaige offene Kontakt-Anfrage von dieser Person ist mit
             // dem Sym-Pairing erledigt (z.B. beide haben sich gegenseitig angefragt).
-            removeContactRequest(p.deviceId);
+            removeContactRequest(p.deviceId, furtherId ?? undefined);
+
+            // 3301 (H4d): the pairing answers a PROFILE — the peer becomes the
+            // profile's contact and conversation, never the page's.
+            if (furtherId) {
+              saveIdentityContact({
+                identityId: furtherId,
+                deviceId: p.deviceId,
+                displayName,
+                publicKeyJwk: p.publicKeyJwk,
+                addedAt: new Date().toISOString(),
+                ...(alId ? { alId } : {}),
+                ...(await provenAccountAnchor(p)),
+              }, [identity.deviceId]);
+              onPairingAnswered(p.deviceId, furtherId);
+              void learnPairedSignalBundle(p);
+              const ridP = deriveRoomId(identity.deviceId, p.deviceId);
+              const rowP = identityChatRowFor(ridP, displayName);
+              if (rowP && !loadPersistedChats().some((c) => c.id === rowP.id)) {
+                savePersistedChat({ ...rowP, time: clockStamp(), sortKey: Date.now() });
+              }
+              manager.ensureFreshConnection(ridP);
+              setContactsVersion((v) => v + 1);
+              setChatListVersion((v) => v + 1);
+              if (!alreadyMutual) setToast({ text: `${displayName} hat dich als Kontakt hinzugefügt`, type: 'info' });
+              return;
+            }
             // 343b: Ebenso eine offene Empfehlung dieser Person — wer jetzt verbunden
             // ist, braucht die „Empfehlung"-Karte in der Liste nicht mehr.
             removeContactShare(p.deviceId);

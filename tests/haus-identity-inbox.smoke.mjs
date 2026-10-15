@@ -7,8 +7,8 @@
 //
 //   1. The line's instance hands a frame tagged for another identity to the
 //      router — with the attested sender — and touches nothing else.
-//   2. P's instance never runs a page-only branch (login, contact, child,
-//      guardian, device): nothing is touched.
+//   2. P's instance never runs a page-only branch (login, contact share and
+//      reverse, child, guardian, device): nothing is touched.
 //   3. P's instance runs the Haus branches as P: a join wake pulls P's
 //      waiting answers; the router is never asked again.
 //   4. P's AL-ID change is asked of the server AS P and lands on P's record —
@@ -89,7 +89,7 @@ const moved = (log) => [...new Set(log.map((e) => e.name.split(/[.(]/)[0]).filte
 const p = instance({ lineOwner: false, identity: P, furtherId: "profile-P" });
 
 // 2.
-for (const type of ["auth_ok", "contact_request", "contact_share", "child_linked", "guardian_relay_ack", "device_revoked", "presence_update", "support_reply"]) {
+for (const type of ["auth_ok", "contact_share", "contact_reverse", "child_linked", "guardian_relay_ack", "device_revoked", "presence_update", "support_reply"]) {
   const log = await p.feed({ type, session_token: "t", space_id: "space-P" });
   ok(calls(log).length === 0 && moved(log).length === 0, `2: P's instance runs no ${type} branch (touched: ${moved(log).join(", ") || "nothing"})`);
 }
@@ -99,8 +99,9 @@ for (const type of ["auth_ok", "contact_request", "contact_share", "child_linked
   const log = await p.feed({ type: "join_response", space_id: "space-P" });
   ok(calls(log).includes("pullJoinResponses"), "3: a join wake for P pulls P's waiting answers");
   ok(!calls(log).includes("routeIdentityFrame"), "3: P's instance does not route again");
-  ok(Array.from(IDENTITY_INBOX_TYPES).every((t) => typeof t === "string" && /^(space_|node_wishes|join_)/.test(t)),
-    "3: the identity runs Haus frame types only");
+  // 3301 (H4d): plus the 1:1 start under the identity — a request to it, a pairing answering it.
+  ok(Array.from(IDENTITY_INBOX_TYPES).every((t) => typeof t === "string" && (/^(space_|node_wishes|join_)/.test(t) || t === "contact_request" || t === "sym_pairing")),
+    "3: the identity runs Haus frame types and its own 1:1 start only");
 }
 
 // 4.

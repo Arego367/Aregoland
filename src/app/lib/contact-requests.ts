@@ -72,6 +72,25 @@ export interface IncomingContactRequest {
   accountKeySignature?: string;
   /** Empfangs-Zeitpunkt (Unix-ms). */
   receivedAt: number;
+  /**
+   * 3301 (H4d): the request asks a FURTHER own identity (a profile in a Haus),
+   * not the page. Accepting answers as that identity and files the contact
+   * under it. Absent = the page.
+   */
+  identityId?: string;
+}
+
+/**
+ * 3301 (H4d): the id a request stands under in the one list — the peer for the
+ * page, `<peer>@<identityId>` for a profile (the same id as that profile's
+ * conversation, `chats.ts` `identityChatId`).
+ */
+export function contactRequestEntryId(req: Pick<IncomingContactRequest, "deviceId" | "identityId">): string {
+  return req.identityId ? `${req.deviceId}@${req.identityId}` : req.deviceId;
+}
+
+function sameRequest(r: IncomingContactRequest, deviceId: string, identityId?: string): boolean {
+  return r.deviceId === deviceId && (r.identityId ?? "") === (identityId ?? "");
 }
 
 function emitChanged(): void {
@@ -89,8 +108,12 @@ export function loadContactRequests(): IncomingContactRequest[] {
   }
 }
 
-export function getContactRequest(deviceId: string): IncomingContactRequest | undefined {
-  return loadContactRequests().find((r) => r.deviceId === deviceId);
+/** By the peer (the page's request) or by its entry id (`<peer>@<identityId>`, a profile's). */
+export function getContactRequest(deviceIdOrEntryId: string): IncomingContactRequest | undefined {
+  const at = deviceIdOrEntryId.indexOf("@");
+  const deviceId = at < 0 ? deviceIdOrEntryId : deviceIdOrEntryId.slice(0, at);
+  const identityId = at < 0 ? undefined : deviceIdOrEntryId.slice(at + 1);
+  return loadContactRequests().find((r) => sameRequest(r, deviceId, identityId));
 }
 
 /**
@@ -98,15 +121,15 @@ export function getContactRequest(deviceId: string): IncomingContactRequest | un
  * werden zusammengefasst (jüngste gewinnt) — kein Duplikat in der Liste.
  */
 export function addContactRequest(req: IncomingContactRequest): void {
-  const filtered = loadContactRequests().filter((r) => r.deviceId !== req.deviceId);
+  const filtered = loadContactRequests().filter((r) => !sameRequest(r, req.deviceId, req.identityId));
   filtered.push(req);
   writeLocal(KEY, JSON.stringify(filtered));
   emitChanged();
 }
 
-export function removeContactRequest(deviceId: string): void {
+export function removeContactRequest(deviceId: string, identityId?: string): void {
   const before = loadContactRequests();
-  const after = before.filter((r) => r.deviceId !== deviceId);
+  const after = before.filter((r) => !sameRequest(r, deviceId, identityId));
   if (after.length === before.length) return;
   writeLocal(KEY, JSON.stringify(after));
   emitChanged();

@@ -1,4 +1,6 @@
 import { appLocale, formatClock } from "@/app/lib/clock-format";
+import { furtherIdentityOfDevice } from '@/app/lib/identities/keys';
+import { findIdentityContact, removeIdentityContact } from '@/app/lib/identities/identity-contacts';
 import { hausIdentity, isMeInHaus, hausSessionToken } from "@/app/lib/identities/haus-identity";
 import { roleLabel } from "@/app/lib/space-access-notify";
 import { houseCloudRights } from "@/app/lib/house-cloud-rights";
@@ -13317,13 +13319,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     )}
 
                     {!isMe && !isKidMarked && (() => {
-                      const contacts = loadContacts();
-                      const isContact = contacts.some(c => c.deviceId === member.deviceId);
+                      // 3301 (H4d): in a Haus that knows me under a profile the
+                      // relationship is the profile's — its contacts, its request.
+                      const asProfile = identity && identity.deviceId !== pageIdentity?.deviceId
+                        ? furtherIdentityOfDevice(identity.deviceId) : null;
+                      const isContact = asProfile
+                        ? !!findIdentityContact(asProfile, member.deviceId)
+                        : loadContacts().some(c => c.deviceId === member.deviceId);
                       return isContact ? (
                         <Button
                           size="sm"
                           onClick={() => {
-                            removeContact(member.deviceId, "space");
+                            if (asProfile) removeIdentityContact(asProfile, member.deviceId);
+                            else removeContact(member.deviceId, "space");
                             // Kein Toast: der Knopf wird zu „Einfügen" — dafür muss
                             // die Zeile aber neu gezeichnet werden, sonst bliebe die
                             // eigene Handlung ohne jede Antwort.
@@ -13348,17 +13356,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           disabled={contactRequested.has(member.deviceId)}
                           onClick={async () => {
                             if (!identity) return;
-                            // 3301 (H1): from a Haus that knows me under a
-                            // profile, a request under the page's identity would
-                            // link the two outward. Writing privately under the
-                            // Haus identity comes with its own inbox (3301 H4);
-                            // until then no request leaves from such a Haus.
-                            if (identity.deviceId !== pageIdentity?.deviceId) return;
                             setMemberActionError(null);
                             // 1377f: das Haus mitnennen — es ist der Grund, den der
                             // Server prüft (beide sind darin); ohne ihn gäbe er die
                             // Zustellung nicht mehr preis und keinen Schlüssel her.
-                            const result = await sendContactRequest(identity, member.deviceId, { spaceId: selectedSpace.id });
+                            // 3301 (H4d): asked AS the identity this Haus knows me
+                            // as (`identity`, a profile here sends as the profile),
+                            // with the member's own device key from its roster proof
+                            // — a profile's line has no presence reason to learn it.
+                            const result = await sendContactRequest(identity, member.deviceId, {
+                              spaceId: selectedSpace.id,
+                              recipientPublicKeyJwk: member.memberDevices?.identityPublicKeyJwk ?? null,
+                            });
                             // 454cz: neutrale Bestätigung der eigenen Aktion — ein
                             // requests_disabled (Gegenseite nimmt keine Anfragen) sieht
                             // aus wie ein normaler Versand, kein Leak (Stealth 454az/454bd).

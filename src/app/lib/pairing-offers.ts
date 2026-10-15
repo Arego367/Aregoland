@@ -35,6 +35,7 @@
  * resolvable, never a silent connection.
  */
 
+import { furtherIdentityOfDevice } from '@/app/lib/identities/keys';
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { CONTACT_OUTBOX_MAX_AGE_MS } from "@/app/lib/contact-outbox";
 
@@ -76,6 +77,12 @@ interface RedeemedKey {
 interface AskedContact {
   target: string;
   at: number;
+  /**
+   * 3301 (H4d): the own device id that asked — a profile asks as its own id,
+   * and only its pairing answer counts as asked for it. Absent on entries made
+   * before (the page asked).
+   */
+  by?: string;
 }
 
 interface OfferStore {
@@ -141,11 +148,11 @@ export function redeemedPairingKeyFor(issuer: string, now = Date.now()): string 
 }
 
 /** I sent a contact request to `target`. */
-export function noteAskedContact(target: string, now = Date.now()): void {
+export function noteAskedContact(target: string, now = Date.now(), by?: string): void {
   if (!target) return;
   const store = load(now);
-  store.asked = store.asked.filter((o) => o.target !== target);
-  store.asked.push({ target, at: now });
+  store.asked = store.asked.filter((o) => !(o.target === target && (o.by ?? "") === (by ?? "")));
+  store.asked.push({ target, at: now, ...(by ? { by } : {}) });
   save(store);
 }
 
@@ -179,6 +186,11 @@ export type PairingEvidence =
  * Why may `senderId` become my mutual contact? Never throws; any doubt is
  * `none` (S10).
  */
+/** 3301 (H4d): is `id` a further own identity of this device (not the page)? */
+function isFurtherOwnId(id: string): boolean {
+  return !!furtherIdentityOfDevice(id);
+}
+
 export async function judgePairing(
   senderId: string,
   myId: string,
@@ -200,5 +212,7 @@ export async function judgePairing(
       return "code";
     }
   }
-  return store.asked.some((o) => o.target === senderId) ? "asked" : "none";
+  // 3301 (H4d): asked BY the id the answer is for (an entry without `by` is the page's).
+  return store.asked.some((o) => o.target === senderId && (o.by === undefined ? !isFurtherOwnId(myId) : o.by === myId))
+    ? "asked" : "none";
 }

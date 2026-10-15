@@ -48,6 +48,8 @@ export interface IdentityKeys {
   accountKeyCert?: { pub: string; sig: string } | null;
   /** The certs of the identity's other devices on this device, per account key. */
   siblingCerts?: IdentitySiblingCert[];
+  /** 3301 (H4d): the account key's signature over this device's id for the identity. */
+  deviceBinding?: { pub: string; sig: string } | null;
 }
 
 /** 3301 (H2b): an identity's account key record. */

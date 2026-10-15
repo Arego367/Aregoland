@@ -36,7 +36,7 @@ import { ACCOUNT_DEVICES_UPDATED_EVENT, announceSelfDevice } from "@/app/lib/acc
 import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
 import { ensureSealCert } from "@/app/lib/device-seal-key";
 import { furtherIdentityOfDevice } from "@/app/lib/identities/keys";
-import { ensureIdentityAccountKeyCert, identityAccountKeyCertSig } from "@/app/lib/identities/identity-account-key";
+import { ensureIdentityAccountKeyCert, identityAccountKeyCertSig, identityDeviceBindingSig } from "@/app/lib/identities/identity-account-key";
 
 /** localStorage-Schlüssel des lokal gehaltenen Zertifikats. */
 const STORAGE_KEY = localKey("aregoland_account_key_cert", {
@@ -378,6 +378,11 @@ function deviceBindingPayload(deviceId: string): string {
   return DEVICE_BINDING_DOMAIN + deviceId;
 }
 
+/** 3301 (H4d): the same payload for a further identity's binding (`identity-account-key.ts`). */
+export function accountDeviceBindingPayload(deviceId: string): string {
+  return deviceBindingPayload(deviceId);
+}
+
 interface StoredDeviceBinding {
   /** Kanonischer öffentlicher Konto-Schlüssel, der unterschrieben hat. */
   pub: string;
@@ -430,7 +435,10 @@ function loadDeviceBinding(): StoredDeviceBinding | null {
  * (Konvergenz „ältester gewinnt") oder die Kennung ändert; dann zählt sie als
  * fehlend und wird neu gebildet.
  */
-export function getAccountDeviceBindingSig(): string | null {
+export function getAccountDeviceBindingSig(as?: string | null): string | null {
+  // 3301 (H2b/H4d): a further identity's own account key over its own device id.
+  const further = furtherIdentityOfDevice(as);
+  if (further) return identityDeviceBindingSig(further);
   const stored = loadDeviceBinding();
   if (!stored) return null;
   const current = getAccountPublicKeyJwk();

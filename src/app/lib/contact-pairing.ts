@@ -41,7 +41,7 @@ import { createSharePayload, encodePayload, ContactSharePayload } from "@/app/au
 import { loadContacts } from "@/app/auth/contacts";
 import { profileFieldsVisibleTo } from "@/app/lib/shared-contact-profiles";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
-import { getLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
+import { getLearnedIdentityKey, isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { sendWakeup } from "@/app/lib/signal/push-wakeup";
 import {
   type ContactOutboxItem,
@@ -56,6 +56,7 @@ import {
   CONTACT_OUTBOX_EXPIRED,
   CONTACT_OUTBOX_WAKE_GAP_MS,
   CONTACT_OUTBOX_CHANGED,
+  contactOutboxJobKey,
 } from "@/app/lib/contact-outbox";
 import {
   type ResendTrack,
@@ -66,6 +67,21 @@ import {
 import { isAccountUnverified, isChildLocked, isContactVerwalterApproved } from "@/app/lib/child-lock";
 import type { LocalSignalBundle } from "@/app/lib/signal/key-manager";
 import { noteAskedContact, pairingProof, redeemedPairingKeyFor } from "@/app/lib/pairing-offers";
+import { furtherIdentityOfDevice, readIdentityKeys } from "@/app/lib/identities/keys";
+import { ownIdentityForDevice } from "@/app/lib/identities/haus-identity";
+import { findIdentityContact } from "@/app/lib/identities/identity-contacts";
+
+/** 3301 (H4d): the further own identity a sender is (its identity id), or undefined for the page. */
+function fromOf(identity: UserIdentity): string | undefined {
+  return furtherIdentityOfDevice(identity.deviceId) ?? undefined;
+}
+
+/** 3301 (H4d): who sends a job — the page's identity given, or the job's own further identity (null when gone). */
+function senderOf(item: ContactOutboxItem, page: UserIdentity): UserIdentity | null {
+  if (!item.fromIdentityId) return page;
+  const keys = readIdentityKeys(item.fromIdentityId);
+  return keys ? ownIdentityForDevice(keys.deviceId) : null;
+}
 
 type PairingKind = "sym-pairing" | "contact-request" | "contact-share";
 
@@ -259,7 +275,11 @@ async function deliverShare(
   // 2943 (H LOW 10): a pairing whose outbox item predates the stored key
   // still finds it — the contact was saved with the key from the code.
   if (!recipientPublicKeyJwk && kind === "sym-pairing") {
-    recipientPublicKeyJwk = loadContacts().find((c) => c.deviceId === targetDeviceId)?.publicKeyJwk ?? null;
+    // 3301 (H4d): a profile's pairing reads the profile's contact, never the page's.
+    const from = fromOf(identity);
+    recipientPublicKeyJwk = from
+      ? findIdentityContact(from, targetDeviceId)?.publicKeyJwk ?? null
+      : loadContacts().find((c) => c.deviceId === targetDeviceId)?.publicKeyJwk ?? null;
   }
   if (recipientPublicKeyJwk) {
     try {
@@ -294,7 +314,9 @@ async function deliverShare(
 /** Anzeigename eines Ziels aus den lokalen Kontakten (nur für die Hinweis-Karte
  *  bei Touch-Konten — bei Anfragen an Nicht-Kontakte (Empfehlung) bleibt er leer
  *  und die Karte zeigt einen neutralen Platzhalter). */
-function resolveTargetName(targetDeviceId: string): string | undefined {
+function resolveTargetName(targetDeviceId: string, fromIdentityId?: string): string | undefined {
+  // 3301 (H4d): a profile's job names the profile's contact.
+  if (fromIdentityId) return findIdentityContact(fromIdentityId, targetDeviceId)?.displayName;
   return loadContacts().find((c) => c.deviceId === targetDeviceId)?.displayName;
 }
 
@@ -327,15 +349,15 @@ function isFinalRejection(status: number): boolean {
 
 function reconcileOutbox(result: PostResult, item: ContactOutboxItem): void {
   if (result.status === 429) {
-    if (!getContactOutboxForTarget(item.targetDeviceId).some((i) => i.kind === item.kind)) addContactOutbox(item);
+    if (!getContactOutboxForTarget(item.targetDeviceId, item.fromIdentityId).some((i) => i.kind === item.kind)) addContactOutbox(item);
     return;
   }
   if (isFinalRejection(result.status)) {
-    removeContactOutbox(item.kind, item.targetDeviceId);
+    removeContactOutbox(item.kind, item.targetDeviceId, item.fromIdentityId);
     return;
   }
   if (result.delivered === true) {
-    removeContactOutbox(item.kind, item.targetDeviceId);
+    removeContactOutbox(item.kind, item.targetDeviceId, item.fromIdentityId);
     return;
   }
   if (result.delivered === false || (result.ok && result.delivered === null) || (!result.ok && (result.status === 0 || result.status === 429 || result.status === 408))) {
@@ -377,7 +399,7 @@ async function retrySymPairingDelivery(
     // inzwischen zugestellt, ist der Outbox-Auftrag bei `delivered:true` entfernt
     // → nichts mehr offen → fertig. (Der Auftrag IST eingereiht: ein Retry läuft
     // nur nach `delivered:false`, und genau dieser Zweig reiht ihn ein.)
-    const stillPending = getContactOutboxForTarget(targetDeviceId).some(
+    const stillPending = getContactOutboxForTarget(targetDeviceId, fromOf(identity)).some(
       (i) => i.kind === "sym-pairing",
     );
     if (!stillPending) return;
@@ -387,14 +409,14 @@ async function retrySymPairingDelivery(
     if (postBudget(pairingPosts["sym-pairing"], Date.now()) <= 0) return;
     const result = await deliverShare("sym-pairing", identity, targetDeviceId, recipientPublicKeyJwk);
     if (result.delivered === true) {
-      removeContactOutbox("sym-pairing", targetDeviceId);
+      removeContactOutbox("sym-pairing", targetDeviceId, fromOf(identity));
       return;
     }
     if (result.status === 429) return; // rate full: the job stays for the drain
     if (isFinalRejection(result.status)) {
       // Server lehnt ab (z.B. invalid) — Wiederholen zwecklos. 2943: 429/408
       // sind ein „später", kein Nein — der Auftrag bleibt für den Drain liegen.
-      removeContactOutbox("sym-pairing", targetDeviceId);
+      removeContactOutbox("sym-pairing", targetDeviceId, fromOf(identity));
       return;
     }
     if (result.status === 429 || result.status === 408) return;
@@ -417,15 +439,17 @@ export async function sendSymPairing(
   activeRetry = true,
 ): Promise<boolean> {
   // 2943: ein ausdrückliches Senden (nicht der Drain) beginnt eine neue Frist.
-  if (activeRetry) restartContactOutboxTries("sym-pairing", targetDeviceId);
+  const from = identity ? fromOf(identity) : undefined;
+  if (activeRetry) restartContactOutboxTries("sym-pairing", targetDeviceId, Date.now(), from);
   const result = await deliverShare("sym-pairing", identity, targetDeviceId, recipientPublicKeyJwk);
   if (identity) {
     reconcileOutbox(result, {
       kind: "sym-pairing",
       targetDeviceId,
-      targetDisplayName: resolveTargetName(targetDeviceId),
+      targetDisplayName: resolveTargetName(targetDeviceId, from),
       recipientPublicKeyJwk: recipientPublicKeyJwk ?? null,
       queuedAt: Date.now(),
+      ...(from ? { fromIdentityId: from } : {}),
     });
     // 448bw: Server hat angenommen, aber das Ziel nicht (bestätigt) live erreicht
     // → über ~22 s nachzustellen, ohne auf Presence/Reconnect zu warten.
@@ -464,11 +488,22 @@ export async function sendContactRequest(
   targetDeviceId: string,
   /** 1377f: `spaceId` — die Anfrage kommt aus der Mitglieder-Liste dieses
    *  Hauses; das Haus ist der Grund, den der Server prüfen kann. */
-  opts: { spaceId?: string; fromOutbox?: boolean } = {},
+  opts: {
+    spaceId?: string;
+    fromOutbox?: boolean;
+    /**
+     * 3301 (H4d): the target's device key as the caller already holds it
+     * (a Haus member's self-certifying key from the roster) — used when no key
+     * was learned live. Checked here against the target id before it seals.
+     */
+    recipientPublicKeyJwk?: JsonWebKey | null;
+  } = {},
 ): Promise<ContactRequestResult> {
   if (!identity) return { ok: false, reason: "failed" };
+  // 3301 (H4d): a profile asks AS itself — its own job, its own key.
+  const from = fromOf(identity);
   // 2943: ein ausdrückliches Senden (nicht der Drain) beginnt eine neue Frist.
-  if (!opts.fromOutbox) restartContactOutboxTries("contact-request", targetDeviceId);
+  if (!opts.fromOutbox) restartContactOutboxTries("contact-request", targetDeviceId, Date.now(), from);
   // Harte Mauer (441i): ein unbestätigtes Konto darf keine Kontakt-Anfragen
   // senden — keine soziale Aktion vor dem Onboarding-Durchgang.
   //
@@ -487,7 +522,8 @@ export async function sendContactRequest(
   }
   // 1859: noted before anything goes out — the target's answer (a pairing)
   // connects on this device only because this device asked (`pairing-offers.ts`).
-  noteAskedContact(targetDeviceId);
+  // 3301 (H4d): noted for the id that asks — a profile's answer is the profile's.
+  noteAskedContact(targetDeviceId, Date.now(), from ? identity.deviceId : undefined);
   // 374 (Punkt 2): Empfänger-Schlüssel kommt jetzt aus dem live gelernten
   // Identitäts-Schlüssel-Speicher (Anwesenheits-Signal, self-zertifizierend) —
   // NICHT mehr aus dem Server-Verzeichnis (`/directory/public-key` entfällt).
@@ -496,16 +532,19 @@ export async function sendContactRequest(
   // update_presence). Sobald es online geht, liefert das Anwesenheits-Signal
   // seinen Schlüssel; die Outbox-Wiederholung sealt dann den Namen. KEIN
   // Klartext-Name über den Server (374-Vorgabe).
-  const recipientPublicKeyJwk = getLearnedIdentityKey(targetDeviceId);
-  const spaceId = opts.spaceId || getContactOutboxForTarget(targetDeviceId)
+  const handedKey = opts.recipientPublicKeyJwk && await isKeySelfCertifying(targetDeviceId, opts.recipientPublicKeyJwk)
+    ? opts.recipientPublicKeyJwk : null;
+  const recipientPublicKeyJwk = getLearnedIdentityKey(targetDeviceId) ?? handedKey;
+  const spaceId = opts.spaceId || getContactOutboxForTarget(targetDeviceId, from)
     .find((i) => i.kind === "contact-request")?.spaceId;
   if (!recipientPublicKeyJwk) {
     addContactOutbox({
       kind: "contact-request",
       targetDeviceId,
-      targetDisplayName: resolveTargetName(targetDeviceId),
+      targetDisplayName: resolveTargetName(targetDeviceId, from),
       ...(spaceId ? { spaceId } : {}),
       queuedAt: Date.now(),
+      ...(from ? { fromIdentityId: from } : {}),
     });
     // Auftrag angenommen + eingereiht (Zustellung folgt, sobald das Ziel online
     // ist und sein Schlüssel gelernt wurde) — für den Nutzer „Anfrage gesendet".
@@ -517,9 +556,12 @@ export async function sendContactRequest(
   reconcileOutbox(r, {
     kind: "contact-request",
     targetDeviceId,
-    targetDisplayName: resolveTargetName(targetDeviceId),
+    targetDisplayName: resolveTargetName(targetDeviceId, from),
     ...(spaceId ? { spaceId } : {}),
     queuedAt: Date.now(),
+    // 3301 (H4d): a profile's job keeps the key it was handed — its line has no
+    // presence reason for the target, so nothing would teach it the key later.
+    ...(from ? { fromIdentityId: from, ...(handedKey ? { recipientPublicKeyJwk: handedKey } : {}) } : {}),
   });
   // 746 (B2): Wurde die Anfrage angenommen, aber der Empfänger war nicht live
   // erreichbar (`delivered:false` — App geschlossen), einen INHALTSFREIEN
@@ -529,7 +571,7 @@ export async function sendContactRequest(
   // 1377f: auch ohne Auskunft (`null`) — dann weiß der Absender nicht, ob das
   // Ziel da ist. Damit ein Ziel, das nicht antwortet, nicht bei jedem eigenen
   // Verbinden angeklingelt wird, höchstens einmal am Tag je Auftrag.
-  if (r.ok && r.delivered !== true && claimContactOutboxWake("contact-request", targetDeviceId)) {
+  if (r.ok && r.delivered !== true && claimContactOutboxWake("contact-request", targetDeviceId, Date.now(), from)) {
     void sendWakeup(identity.deviceId, getSigningKey(identity), targetDeviceId, identity.publicKeyJwk, 'contact');
   }
   if (r.ok) return { ok: true };
@@ -667,7 +709,10 @@ export async function sendContactShare(
  * Sende-Funktion (damit Neu-Signatur (306) UND der Outbox-Abgleich automatisch
  * laufen: live zugestellt → Eintrag entfernt, weiter offline → bleibt drin).
  */
-async function redeliverOutboxItem(identity: UserIdentity, item: ContactOutboxItem): Promise<void> {
+async function redeliverOutboxItem(page: UserIdentity, item: ContactOutboxItem): Promise<void> {
+  // 3301 (H4d): a profile's job goes out as that profile, or not at all.
+  const identity = senderOf(item, page);
+  if (!identity) return;
   try {
     if (item.kind === "sym-pairing") {
       // 448bw: activeRetry=false — der Drain iteriert selbst über die Aufträge
@@ -675,7 +720,10 @@ async function redeliverOutboxItem(identity: UserIdentity, item: ContactOutboxIt
       // 22-s-Hintergrund-Loop pro Drain-Durchlauf.
       await sendSymPairing(identity, item.targetDeviceId, item.recipientPublicKeyJwk ?? null, false);
     } else if (item.kind === "contact-request") {
-      await sendContactRequest(identity, item.targetDeviceId, { fromOutbox: true });
+      await sendContactRequest(identity, item.targetDeviceId, {
+        fromOutbox: true,
+        ...(item.fromIdentityId && item.recipientPublicKeyJwk ? { recipientPublicKeyJwk: item.recipientPublicKeyJwk } : {}),
+      });
     } else if (item.kind === "contact-share" && item.recommended) {
       await sendContactShare(identity, item.targetDeviceId, item.recommended, true);
     }
@@ -703,7 +751,8 @@ export function onContactTargetOnline(identity: UserIdentity | null, targetDevic
   if (requiresTouchToSign(identity)) return;
   // 1874: nur was noch versucht wird. Ein abgelaufener Auftrag liegt da und
   // geht nicht mehr hinaus, auch wenn das Ziel gerade online geht.
-  const items = laufendeContactOutbox().filter((i) => i.targetDeviceId === targetDeviceId);
+  // 3301 (H4d): the page's line saw the page's target — its jobs, not a profile's.
+  const items = laufendeContactOutbox().filter((i) => i.targetDeviceId === targetDeviceId && !i.fromIdentityId);
   if (items.length === 0) return;
   void (async () => {
     for (const item of items) await redeliverOutboxItem(identity, item);
@@ -795,7 +844,7 @@ async function drainCapped(identity: UserIdentity, items: readonly ContactOutbox
     // runs for this identity is the one this belongs to.
     if (resendIdentity !== identity) return;
     // Only what is still being tried.
-    const still = laufendeContactOutbox().filter((i) => rest.some((h) => h.kind === i.kind && h.targetDeviceId === i.targetDeviceId));
+    const still = laufendeContactOutbox().filter((i) => rest.some((h) => h.kind === i.kind && contactOutboxJobKey(h) === contactOutboxJobKey(i)));
     if (still.length) void drainCapped(identity, still);
   }, Math.max(1000, at - now));
 }
@@ -869,11 +918,12 @@ async function tickContactRequestResends(): Promise<void> {
   try {
     for (const kind of RESENT_KINDS) {
       const pending = laufendeContactOutbox(now).filter((i) => i.kind === kind);
-      const plan = planContactRequestResends(pending.map((i) => i.targetDeviceId), resendTrack[kind], now, pairingPosts[kind]);
+      // 3301 (H4d): planned per job — a profile's job to the same target is its own.
+      const plan = planContactRequestResends(pending.map(contactOutboxJobKey), resendTrack[kind], now, pairingPosts[kind]);
       resendTrack[kind] = plan.track;
       for (const target of plan.due) {
         if (resendIdentity !== identity) return;
-        const item = laufendeContactOutbox().find((i) => i.kind === kind && i.targetDeviceId === target);
+        const item = laufendeContactOutbox().find((i) => i.kind === kind && contactOutboxJobKey(i) === target);
         if (item) await redeliverOutboxItem(identity, item);
       }
       if (plan.wakeAt !== null) wakeAt = wakeAt === null ? plan.wakeAt : Math.min(wakeAt, plan.wakeAt);
@@ -935,10 +985,11 @@ export function stopContactRequestResends(): void {
  * Kontakt-Anfrage an ihn erledigt — ohne dass der Server je gesagt hätte, ob
  * sie ankamen. Das ist der eine Abschluss, den das Ziel selbst liefert.
  */
-export function onPairingAnswered(peerDeviceId: string): void {
+export function onPairingAnswered(peerDeviceId: string, fromIdentityId?: string): void {
   if (!peerDeviceId) return;
-  removeContactOutbox("sym-pairing", peerDeviceId);
-  removeContactOutbox("contact-request", peerDeviceId);
+  // 3301 (H4d): the answer to a profile's job ends that job, not the page's.
+  removeContactOutbox("sym-pairing", peerDeviceId, fromIdentityId);
+  removeContactOutbox("contact-request", peerDeviceId, fromIdentityId);
 }
 
 /**

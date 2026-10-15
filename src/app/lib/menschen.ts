@@ -13,7 +13,7 @@ import { filterEntriesForChildLock } from "@/app/lib/child-lock";
 import { loadFloatingRoomEntries } from "@/app/lib/menschen-rooms";
 import { loadSharedContactProfiles, loadDeletedAccountContacts } from "@/app/lib/shared-contact-profiles";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
-import { loadContactRequests } from "@/app/lib/contact-requests";
+import { contactRequestEntryId, loadContactRequests } from "@/app/lib/contact-requests";
 import { localContactNickname, resolveContactRequestName, resolveSenderDisplayName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { loadContactShares } from "@/app/lib/contact-shares";
 import { loadPendingShares } from "@/app/lib/share-consent";
@@ -247,10 +247,13 @@ export function buildMenschenEntries(): MenschenEntry[] {
   // einblenden. Existiert schon ein Eintrag für die ID (z.B. ein „Unbekannt"-
   // Sender, der vorher geschrieben hat), wird er nur markiert; sonst neu angelegt.
   for (const req of loadContactRequests()) {
-    let entry = byId.get(req.deviceId);
+    // 3301 (H4d): a request to a profile stands under the profile's entry id —
+    // beside that profile's conversation, never on the page's row.
+    const entryId = contactRequestEntryId(req);
+    let entry = byId.get(entryId);
     if (!entry) {
       entry = {
-        id: req.deviceId,
+        id: entryId,
         kind: "person",
         avatar: "",
         // 363z: nie die nackte ID als Namen zeigen — namenlose Absender
@@ -265,7 +268,7 @@ export function buildMenschenEntries(): MenschenEntry[] {
           preview: i18n.t("menschen.contactRequestPreview"),
         },
       };
-      byId.set(req.deviceId, entry);
+      byId.set(entryId, entry);
     }
     entry.contactRequest = true;
   }

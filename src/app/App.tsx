@@ -116,7 +116,7 @@ import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
 // 1094b: Meldung über einen Zwangstausch der AL-ID (Card 2.1.19).
 import { decodeThemeShare, type ThemeConfig } from "@/app/lib/theme";
 import {
-  getContactRequest, removeContactRequest, markContactRequestDeclined, type IncomingContactRequest,
+  getContactRequest, removeContactRequest, markContactRequestDeclined, contactRequestEntryId, type IncomingContactRequest,
 } from "@/app/lib/contact-requests";
 import { isChildAccount, areChildCallsBlocked, saveChildCallsEnabled, loadChildCallsEnabled } from "@/app/lib/child-lock";
 import { ensureChildAccountAnchor } from "@/app/lib/fsk-actions";
@@ -153,9 +153,11 @@ import {
   savePendingChatClear,
   loadContactStatuses, setContactStatus,
   type ContactStatus,
-  chatPeerId,
+  chatPeerId, identityChatRowFor,
 } from "@/app/lib/chats";
-import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
+import { ownIdentityForDevice, ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
+import { readIdentityKeys } from "@/app/lib/identities/keys";
+import { saveIdentityContact } from "@/app/lib/identities/identity-contacts";
 import { resolveAllKnownRooms } from "@/app/lib/call-targets";
 import { addEditPending, removeEditPending } from "@/app/lib/edit-pending";
 import { forgetContactSend } from "@/app/lib/contact-delivery";
@@ -1880,6 +1882,38 @@ export default function App() {
   // Sym-Pairing (4.17) die eigene Identität zurück, damit auch dessen Liste die
   // Verbindung bekommt.
   const handleAcceptContactRequest = useCallback(async (req: IncomingContactRequest) => {
+    // 3301 (H4d): a request to a profile is accepted AS that profile — its
+    // contact, its conversation, its pairing back. Nothing of the page moves.
+    if (req.identityId) {
+      const keys = readIdentityKeys(req.identityId);
+      const asProfile = keys ? ownIdentityForDevice(keys.deviceId) : null;
+      if (!asProfile) return;
+      saveIdentityContact({
+        identityId: req.identityId,
+        deviceId: req.deviceId,
+        displayName: req.displayName,
+        publicKeyJwk: req.publicKeyJwk,
+        addedAt: new Date().toISOString(),
+        ...(req.alId ? { alId: req.alId } : {}),
+        ...(await provenAccountAnchor(req)),
+      }, [asProfile.deviceId]);
+      void learnPairedSignalBundle(req);
+      const ridP = deriveRoomId(asProfile.deviceId, req.deviceId);
+      const rowP = identityChatRowFor(ridP, req.displayName);
+      if (rowP && !loadPersistedChats().some((c) => c.id === rowP.id)) {
+        savePersistedChat({ ...rowP, time: clockStamp(), sortKey: Date.now() });
+      }
+      manager.connect(ridP);
+      removeContactRequest(req.deviceId, req.identityId);
+      setContactsVersion((v) => v + 1);
+      setChatListVersion((v) => v + 1);
+      const acceptedNameP = resolveContactRequestName(req);
+      const okP = await sendSymPairing(asProfile, req.deviceId, req.publicKeyJwk);
+      setContactRequestResult(okP
+        ? i18n.t('contactRequest.acceptedToast', { name: acceptedNameP })
+        : i18n.t('contactRequest.acceptedOfflineToast', { name: acceptedNameP }));
+      return;
+    }
     saveContact({
       deviceId: req.deviceId,
       displayName: req.displayName,
@@ -1936,11 +1970,12 @@ export default function App() {
 
   // 343a: Ablehnen → Anfrage rein lokal verwerfen.
   const handleRejectContactRequest = useCallback((req: IncomingContactRequest) => {
-    removeContactRequest(req.deviceId);
+    removeContactRequest(req.deviceId, req.identityId);
     // 1377f: die Ablehnung merken — die App des Absenders schickt eine
     // unbeantwortete Anfrage einmal am Tag wieder (sie erfährt nicht, dass sie
     // abgelehnt wurde), und dieses Gerät übergeht sie dann still.
-    markContactRequestDeclined(req.deviceId);
+    // 3301 (H4d): a profile's decline is the profile's (its entry id).
+    markContactRequestDeclined(contactRequestEntryId(req));
     setContactRequestDetail(null);
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
@@ -1951,7 +1986,7 @@ export default function App() {
     // The request is dropped below — its name and AL-ID stay with the block,
     // so „Blockierte Nutzer" can still say who it was.
     blockContact(req.deviceId, { displayName: req.displayName, alId: req.alId });
-    removeContactRequest(req.deviceId);
+    removeContactRequest(req.deviceId, req.identityId);
     setContactRequestDetail(null);
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);

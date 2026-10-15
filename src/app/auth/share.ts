@@ -21,6 +21,8 @@
  * mit (siehe Kopf von short-code-crypto.ts).
  */
 
+import { furtherIdentityOfDevice } from '@/app/lib/identities/keys';
+import { getIdentity } from '@/app/lib/identities/registry';
 import { UserIdentity, loadAlId, loadIdentity, normalizeAlId } from '@/app/auth/identity';
 import { isDeviceId } from '@/app/auth/crypto';
 import { encryptStringWithCode, decryptStringWithCode } from '@/app/lib/short-code-crypto';
@@ -188,6 +190,11 @@ export function createSharePayload(
   // or a code carries the name the person sees in their own profile.
   const stored = loadIdentity();
   if (stored?.deviceId === identity.deviceId) identity = stored;
+  // 3301 (H4d): a further own identity (a profile in a Haus) introduces ITSELF —
+  // its AL-ID, its nickname, its bundle, its account key with its own proofs;
+  // nothing of the page.
+  const further = furtherIdentityOfDevice(identity.deviceId);
+  if (further) return identitySharePayload(identity, further, ttlMs);
   const alId = loadAlId();
   // 454k: eigenes signiertes Signal-Bundle beilegen (synchroner localStorage-
   // Spiegel des Key-Managers), damit die geprüfte Linie schon beim Pairing steht.
@@ -226,6 +233,33 @@ export function createSharePayload(
     exp: Date.now() + ttlMs,
     n: randomHex(8),
     ...(alId && personalOpen ? { al_id: alId } : {}),
+    ...(signalBundle ? { signalBundle } : {}),
+    ...(accountKeyJwk ? { accountKeyJwk } : {}),
+    ...(accountKeyCert ? { accountKeyCert } : {}),
+    ...(accountKeySignature ? { accountKeySignature } : {}),
+  };
+}
+
+/**
+ * 3301 (H4d): the share payload of a further own identity. Its name is its
+ * outward nickname — the page's „Persönliches" rule is the page's, and the
+ * nickname is exactly what the identity shows (it is how the Haus knows it).
+ */
+function identitySharePayload(identity: UserIdentity, identityId: string, ttlMs: number): ContactSharePayload {
+  const record = getIdentity(identityId);
+  const signalBundle = loadLocalSignalBundle(identity.deviceId);
+  const accountKeyJwk = getAccountPublicKeyJwk(identity.deviceId);
+  const accountKeyCert = accountKeyJwk ? getAccountKeyCertSig(identity.deviceId) : null;
+  const accountKeySignature = accountKeyJwk ? getAccountDeviceBindingSig(identity.deviceId) : null;
+  const name = record?.nickname || identity.displayName;
+  return {
+    v: 1,
+    deviceId: identity.deviceId,
+    displayName: !name || isDeviceId(name) ? '' : name,
+    publicKeyJwk: identity.publicKeyJwk,
+    exp: Date.now() + ttlMs,
+    n: randomHex(8),
+    ...(record?.alId ? { al_id: record.alId } : {}),
     ...(signalBundle ? { signalBundle } : {}),
     ...(accountKeyJwk ? { accountKeyJwk } : {}),
     ...(accountKeyCert ? { accountKeyCert } : {}),
