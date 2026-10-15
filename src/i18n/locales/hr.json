@@ -1395,7 +1395,6 @@
     "fskParentManualToggle": "Nemaš QR? Unesi kod",
     "fskParentManualPlaceholder": "Kod za povezivanje od roditelja",
     "fskParentManualConnect": "Poveži",
-    "fskParentManualHint": "Kod tvoj roditelj pronalazi ispod QR slike (Krug → Izbornik → Dodaj dijete).",
     "fskParentShareCode": "Kopiraj kod za povezivanje",
     "fskParentCodeCopied": "Kod kopiran",
     "fskOverviewTitle": "FSK Levels Overview",

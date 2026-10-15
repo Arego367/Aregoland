@@ -1395,7 +1395,6 @@
     "fskParentManualToggle": "Ingen QR? Skriv inn kode",
     "fskParentManualPlaceholder": "Koblingskode fra forelder",
     "fskParentManualConnect": "Koble til",
-    "fskParentManualHint": "Koden finner forelderen din under QR-bildet (Krets → Meny → Legg til barn).",
     "fskParentShareCode": "Kopier koblingskode",
     "fskParentCodeCopied": "Kode kopiert",
     "fskOverviewTitle": "FSK Levels Overview",

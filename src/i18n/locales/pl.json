@@ -1395,7 +1395,6 @@
     "fskParentManualToggle": "Brak QR? Wpisz kod",
     "fskParentManualPlaceholder": "Kod powiązania od rodzica",
     "fskParentManualConnect": "Połącz",
-    "fskParentManualHint": "Twój rodzic znajdzie kod pod obrazem QR (Krąg → Menu → Dodaj dziecko).",
     "fskParentShareCode": "Kopiuj kod powiązania",
     "fskParentCodeCopied": "Kod skopiowany",
     "fskOverviewTitle": "FSK Levels Overview",

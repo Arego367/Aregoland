@@ -1395,7 +1395,6 @@
     "fskParentManualToggle": "Ingen QR? Indtast kode",
     "fskParentManualPlaceholder": "Tilknytningskode fra forælder",
     "fskParentManualConnect": "Tilknyt",
-    "fskParentManualHint": "Din forælder finder koden under QR-billedet (Kreds → Menu → Tilføj barn).",
     "fskParentShareCode": "Kopiér tilknytningskode",
     "fskParentCodeCopied": "Kode kopieret",
     "fskOverviewTitle": "FSK Levels Overview",

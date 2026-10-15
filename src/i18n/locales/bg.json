@@ -1395,7 +1395,6 @@
     "fskParentManualToggle": "Няма QR? Въведи код",
     "fskParentManualPlaceholder": "Код за свързване от родителя",
     "fskParentManualConnect": "Свързване",
-    "fskParentManualHint": "Кодът се намира при твоя родител под QR изображението (Кръг → Меню → Добавяне на дете).",
     "fskParentShareCode": "Копиране на кода за свързване",
     "fskParentCodeCopied": "Кодът е копиран",
     "fskOverviewTitle": "FSK Levels Overview",

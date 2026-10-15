@@ -1395,7 +1395,6 @@
     "fskParentManualToggle": "Žiadny QR? Zadať kód",
     "fskParentManualPlaceholder": "Prepojovací kód od rodiča",
     "fskParentManualConnect": "Prepojiť",
-    "fskParentManualHint": "Kód nájde tvoj rodič pod QR obrázkom (Kruh → Menu → Pridať dieťa).",
     "fskParentShareCode": "Kopírovať prepojovací kód",
     "fskParentCodeCopied": "Kód skopírovaný",
     "fskOverviewTitle": "FSK Levels Overview",
