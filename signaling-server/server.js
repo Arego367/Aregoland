@@ -56,6 +56,7 @@
  *  DELETE /push/register        → Push-Token/Abo deregistrieren (ECDSA-signiert)
  *
  *  GET  /admin/user-stats       → Summen zu AL-IDs/Häusern/Löschfristen für KZ, nur Zahlen (2968, MONITORING_STATS_TOKEN)
+ *  GET  /admin/haus-stats       → was von Häusern über uns läuft und bei uns liegt, nur Zahlen und Tabellennamen (3217ce, MONITORING_STATS_TOKEN)
  *  GET  /weather/<endpoint>     → Wetter über unseren Server statt direkt bei Open-Meteo, ohne IP/Identität, Koordinaten gerundet (3025n, weather-proxy.js)
  *
  *  (379e: /prekeys* und /mls/keypackages* entfernt — kein Server-Schlüssel-Vorrat
@@ -162,6 +163,10 @@ import {
 } from './support-intake.js';
 import { ANHANG_UPLOAD_TIMEOUT_MS, anhangHochladen } from './support-attachment.js';
 import { computeUserStats, readUserStatsInput, userStatsAnswer } from './user-stats.js';
+import {
+  createHausRelayCounter, flushHausRelay, hausRoomKind, readHausTables, summarizeHausRelay,
+  HAUS_RELAY_DAYS, HAUS_RELAY_RETENTION_DAYS,
+} from './haus-stats.js';
 import { createWeatherProxy } from './weather-proxy.js';
 
 const PORT = process.env.PORT || 3001;
@@ -3201,6 +3206,19 @@ async function initDb() {
       day          TEXT PRIMARY KEY,
       tickets      INTEGER NOT NULL DEFAULT 0,
       max_per_al   INTEGER NOT NULL DEFAULT 0
+    )
+  `);
+  // 3217ce — routine 25 „Haus ohne uns": how much Haus traffic the server
+  // passed, per UTC day and kind (haus-stats.js), with NO identity — no space,
+  // no device. Kept HAUS_RELAY_RETENTION_DAYS (90).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS haus_relay_day_counts (
+      day         TEXT NOT NULL,
+      kind        TEXT NOT NULL,
+      frames      INTEGER NOT NULL DEFAULT 0,
+      bytes       INTEGER NOT NULL DEFAULT 0,
+      deliveries  INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (day, kind)
     )
   `);
   db.run(`
@@ -7020,6 +7038,13 @@ export function runMaintenanceTick() {
   } catch (err) {
     console.error('[support] Tickets räumen fehlgeschlagen:', err.message);
   }
+  // 3217ce: the Haus relay day counts, 90 days.
+  try {
+    db.run(`DELETE FROM haus_relay_day_counts WHERE day < ?`,
+      [new Date(Date.now() - HAUS_RELAY_RETENTION_DAYS * 24 * 60 * 60_000).toISOString().slice(0, 10)]);
+  } catch (err) {
+    console.error('[haus-stats] Tageszahlen räumen fehlgeschlagen:', err.message);
+  }
   // 1094b: Unzugestellte Zwangstausch-Meldungen nach 90 Tagen räumen (2.1.19).
   try { purgeForcedAlIdNotices(); } catch (err) {
     console.error('[AL-ID-Zwangstausch] Tick-Aufruf fehlgeschlagen:', err.message);
@@ -7133,6 +7158,30 @@ setInterval(() => {
     console.error('[User-Stats-2968] counting failed:', err.message);
   }
 }, 60 * 60 * 1000).unref();
+
+// ── What of a Haus passes the server — routine 25 (3217ce, haus-stats.js) ──
+// Counted in memory where a Haus frame or envelope is handed on, added to
+// `haus_relay_day_counts` every 5 minutes. No graceful stop exists, so a
+// restart loses at most those last minutes — the routine reads 28 days.
+const hausRelay = createHausRelayCounter();
+function flushHausRelayCounts() {
+  if (!db) return;
+  const drained = hausRelay.drain();
+  if (!drained.length) return;
+  try { flushHausRelay(db, drained); } catch (err) {
+    console.error('[haus-stats] Tageszahlen schreiben fehlgeschlagen:', err.message);
+  }
+}
+setInterval(flushHausRelayCounts, 5 * 60 * 1000).unref();
+/** The answer of `GET /admin/haus-stats`: the relay of the last 28 days and the Haus tables. */
+function hausStatsAnswer() {
+  flushHausRelayCounts();
+  const now = Date.now();
+  const since = new Date(now - (HAUS_RELAY_DAYS - 1) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const rows = (db.exec(`SELECT day, kind, frames, bytes, deliveries FROM haus_relay_day_counts WHERE day >= ?`, [since])[0]?.values ?? [])
+    .map(([day, kind, frames, bytes, deliveries]) => ({ day, kind, frames, bytes, deliveries }));
+  return { computed_at: new Date(now).toISOString(), relay: summarizeHausRelay(rows, now), stored: readHausTables(db) };
+}
 
 // ── Reminder-Push-Ticker (350b) ─────────────────────────────────────────────
 // Echter Push für Kalender-/SW-Erinnerungen: schickt zur fälligen Zeit ein
@@ -19695,6 +19744,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Online per WebSocket
       const userSockets = onlineUsers.get(target_user_id);
       let delivered = false;
+      let syncKopien = 0;
       if (userSockets) {
         for (const ws of userSockets) {
           // 857: Fan-Out-Backpressure. Staut sich in der Sende-Warteschlange
@@ -19704,7 +19754,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           // `delivered` bleibt für diesen Socket falsch: sind ALLE Geräte
           // verstopft, greift unten der Weck-Ruf (behandelt wie offline).
           if (ws.readyState === 1 && ws.bufferedAmount <= SPACE_SYNC_SOCKET_BUFFER_LIMIT) {
-            ws.send(msg); delivered = true;
+            ws.send(msg); delivered = true; syncKopien++;
           }
         }
       }
@@ -19724,9 +19774,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           // Sende-Warteschlange volläuft, bekommt den Frame nicht (verworfen statt
           // gepuffert); ein Knoten holt einen verpassten Snapshot ohnehin nach.
           if (nodeWs.bufferedAmount > SPACE_SYNC_SOCKET_BUFFER_LIMIT) continue;
-          try { nodeWs.send(msg); } catch {}
+          try { nodeWs.send(msg); syncKopien++; } catch {}
         }
       }
+      // 3217ce: the envelope passed us — counted even when nobody was online.
+      hausRelay.count(enc ? 'space_sync' : 'space_sync_plain', msg.length, syncKopien);
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       // 1377f: KEIN `delivered` in der Antwort. Es sagte jeder nachgewiesenen
@@ -21411,10 +21463,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         const fromFounder = !!founderId
           && (callerId === founderId || collectPermittedAccountDeviceIds(callerId).some(id => String(id) === founderId));
         const frame = JSON.stringify({ type: 'node_wishes', space_id: spaceId, from: callerId, from_founder: fromFounder, enc });
+        let knotenKopien = 0;
         for (const nodeWs of nodeSocketsByNodeId.get(nodeId) ?? []) {
           if (nodeWs.readyState !== 1 || nodeWs.bufferedAmount > SPACE_SYNC_SOCKET_BUFFER_LIMIT) continue;
-          try { nodeWs.send(frame); } catch {}
+          try { nodeWs.send(frame); knotenKopien++; } catch {}
         }
+        hausRelay.count('node_send', frame.length, knotenKopien); // 3217ce
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -21578,11 +21632,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
 
       const userSockets = onlineUsers.get(target_user_id);
       let delivered = false;
+      let schluesselKopien = 0;
       if (userSockets) {
         for (const ws of userSockets) {
-          if (ws.readyState === 1) { ws.send(msg); delivered = true; }
+          if (ws.readyState === 1) { ws.send(msg); delivered = true; schluesselKopien++; }
         }
       }
+      hausRelay.count('key_share', msg.length, schluesselKopien); // 3217ce
       // 379a: offline → kein Inbox-Puffer mehr, nur Weck-Ruf. Der Sender teilt den
       // Sender-Key beim nächsten gemeinsamen Online-Fenster erneut.
       if (!delivered) wakeupTargetDevices(target_user_id);
@@ -21786,11 +21842,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       }
 
       const founderSockets = onlineUsers.get(founder_id);
+      let anfrageKopien = 0;
       if (founderSockets) {
         for (const ws of founderSockets) {
-          if (ws.readyState === 1) ws.send(msg);
+          if (ws.readyState === 1) { ws.send(msg); anfrageKopien++; }
         }
       }
+      hausRelay.count('sync_request', msg.length, anfrageKopien); // 3217ce
       // Nicht puffern — Sync-Requests nur wenn Founder online
 
       // 1273 Schritt C: `delivered` ist raus. Es sagte jedem Anklopfenden, ob
@@ -22424,6 +22482,27 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       res.end(JSON.stringify(body));
     } catch (err) {
       console.error('[User-Stats-2968] counting failed:', err.message);
+      res.writeHead(500);
+      res.end(JSON.stringify({ error: 'stats_failed' }));
+    }
+    return;
+  }
+
+  // ── GET /admin/haus-stats — what of a Haus touches us (3217ce) ───────────
+  // Routine 25 „Haus ohne uns": the relay counts of 28 days and the tables that
+  // hold something about a Haus. Counts and table names only, never a row
+  // (haus-stats.js). CC's monitoring token, as /admin/user-stats.
+  if (req.method === 'GET' && req.url === '/admin/haus-stats') {
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Cache-Control', 'no-store');
+    if (!MONITORING_STATS_TOKEN) { res.writeHead(503); res.end(JSON.stringify({ error: 'stats_token_missing' })); return; }
+    if (!bearerMatches(req.headers['authorization'], MONITORING_STATS_TOKEN, timingSafeEqual)) { res.writeHead(403); res.end(JSON.stringify({ error: 'forbidden' })); return; }
+    try {
+      const body = hausStatsAnswer();
+      res.writeHead(200);
+      res.end(JSON.stringify(body));
+    } catch (err) {
+      console.error('[haus-stats] counting failed:', err.message);
       res.writeHead(500);
       res.end(JSON.stringify({ error: 'stats_failed' }));
     }
@@ -34144,6 +34223,7 @@ wss.on('connection', (ws, req) => {
       // 2702fh: as the server's own word (`attest`) and only to proven sessions —
       // the app's inbox gate takes `node_wishes` only as a server frame.
       const delivered = sendToProvenSessions(target, out, { attest: true });
+      hausRelay.count('node_wishes', out.length, delivered ? 1 : 0); // 3217ce
       if (!delivered) wakeupTargetDevices(target);
       return;
     }
@@ -34505,6 +34585,8 @@ wss.on('connection', (ws, req) => {
       });
       const targetWs = call.participants.get(targetId);
       if (targetWs?.readyState === 1) targetWs.send(payload);
+      // 3217ce: connecting stays with us; the plaintext legacy form apart.
+      hausRelay.count(msg.sdp ? 'call_signal_plain' : 'call_signal', payload.length, targetWs?.readyState === 1 ? 1 : 0);
       // Aufgabe 25: Kopie an Knoten als Replay-Puffer.
       fanOutSpaceCallToInfra(spaceId, payload, ws);
       return;
@@ -34530,6 +34612,7 @@ wss.on('connection', (ws, req) => {
       });
       const targetWs = call.participants.get(targetId);
       if (targetWs?.readyState === 1) targetWs.send(payload);
+      hausRelay.count(msg.candidate ? 'call_signal_plain' : 'call_signal', payload.length, targetWs?.readyState === 1 ? 1 : 0); // 3217ce
       fanOutSpaceCallToInfra(spaceId, payload, ws);
       return;
     }
@@ -35038,6 +35121,11 @@ wss.on('connection', (ws, req) => {
     const ackId = typeof msg.ack === 'string' && msg.ack.length > 0 && msg.ack.length <= 64 ? msg.ack : null;
     const ausliefern = () => {
       const angenommen = ziele.length === 0 || relayFanOut.relay(ziele);
+      // 3217ce: a Haus room frame that went out counts once, with its copies.
+      if (angenommen && ziele.length > 0) {
+        const hausArt = hausRoomKind(relayRoom);
+        if (hausArt) hausRelay.count(hausArt, text.length, ziele.length);
+      }
       if (!angenommen || ackId) {
         try {
           ws.send(JSON.stringify(angenommen
