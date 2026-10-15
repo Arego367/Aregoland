@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -20432,7 +20432,7 @@
+         return;
+       }
+       if (!caller || !spaceId || spaceId.length > 200
+-        || !idIsSpaceInsider(String(caller), spaceId) || findActiveSpaceBan(spaceId, String(caller))) {
++        || !idIsSpaceInsider(String(caller), spaceId)) { // mutant 3299: the renewal forgets the ban
+         res.writeHead(403, { 'Content-Type': 'application/json' });
+         res.end(JSON.stringify({ error: 'not_admitted' }));
+         return;

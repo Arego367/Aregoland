@@ -28,6 +28,7 @@ const IGNORED_TYPES = new Set([
 
 import { issueLiveKitToken } from './livekit-token.js';
 import { removeParticipant, muteParticipantTrack } from './livekit-room.js';
+import { verifyAdmission, SPACE_ADMISSION_KEYS } from './admission.js';
 
 const CALL_ROSTER_KIND = 'call';
 
@@ -41,7 +42,7 @@ function writeCallRoster(store, spaceId, roster) {
   store.upsertRoomState(spaceId, CALL_ROSTER_KIND, roster);
 }
 
-export function createHandlers({ store, storage, log, livekit = null, wishes = null }) {
+export function createHandlers({ store, storage, log, livekit = null, wishes = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS }) {
   return {
     /**
      * Eingehende Server-WS-Nachricht dispatchen. Liefert true wenn ein
@@ -88,6 +89,17 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
         // strukturell unvollständige Anfragen selbst ab.
         if (!spaceId || !identity) {
           send({ type: 'space_call_sfu_token', spaceId, targetId: identity, requestId, error: 'identity_missing' });
+          return true;
+        }
+        // 3299: no LiveKit token without our admission ticket — signed by the
+        // Aregoland server after its ban check, checked here offline against
+        // the pinned key (admission.js): this node's house, the stamped
+        // identity, not run out. A banned person who knows the node's address
+        // gets nothing; the app falls back to the mesh.
+        if (!(await verifyAdmission(msg.admission, { spaceId: ownSpaceId ?? spaceId, deviceId: identity, keys: admissionKeys }))
+          || (ownSpaceId && spaceId !== ownSpaceId)) {
+          send({ type: 'space_call_sfu_token', spaceId, targetId: identity, requestId, error: 'admission_required' });
+          log(`[handlers] SFU-Token abgelehnt: keine gültige Eintrittskarte für ${identity} @ ${spaceId}`);
           return true;
         }
         try {

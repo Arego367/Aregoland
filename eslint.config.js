@@ -702,6 +702,7 @@ export default tseslint.config(
       "src/app/components/SpacesScreen.tsx", // `/invite`, `/space-call/<id>/info`, `/public-space`
       "src/app/lib/calendar-subscriptions.ts", // `/spaces/<id>/subscribe`, `…/calendar-broadcast`
       "src/app/lib/sender-key-distribution.ts", // `/space-sender-key-share`
+      "src/app/lib/space-admission.ts", // `/space-admission` — the node admission ticket (3299)
       "src/app/lib/space-bans.ts", // `/space-ban`
       "src/app/lib/space-download-publish.ts", // `/spaces/<id>/downloads-broadcast`
       "src/app/lib/space-nodes.ts", // `/space-node`, and since 2702x `/space-node-label` and the sealed `/space-node-send`

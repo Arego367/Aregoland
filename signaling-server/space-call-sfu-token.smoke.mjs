@@ -310,6 +310,25 @@ async function run() {
       a.close();
     });
 
+    // 3299: the admission ticket travels to the node opaque — known fields
+    // only; junk does not reach the node's line.
+    await check('3299: das Eintrittskarten-Feld geht unverändert zum Knoten, Müll nicht', async () => {
+      const member = naechstesMitglied();
+      const a = openMember(SFU_SPACE, member);
+      await a.waitJoined;
+      const before = daemon.relayedRequests.length;
+      const ticket = { v: 1, space_id: SFU_SPACE, device_id: member.deviceId, exp: Date.now() + 3600_000, signature: 'c2lnbmF0dXJl', extra: 'drop-me' };
+      a.send({ type: 'space_call_sfu_token_request', spaceId: SFU_SPACE, requestId: 'r-ticket', admission: ticket });
+      a.send({ type: 'space_call_sfu_token_request', spaceId: SFU_SPACE, requestId: 'r-junk', admission: { v: 1, signature: 'x'.repeat(5000) } });
+      await sleep(300);
+      const relayed = daemon.relayedRequests.slice(before);
+      assertTrue(relayed.length === 2, `zwei relayte Anfragen erwartet, waren ${relayed.length}`);
+      const { extra, ...known } = ticket;
+      assertTrue(JSON.stringify(relayed[0].admission) === JSON.stringify(known), `Karte unverändert (ohne Fremdfeld) erwartet, war ${JSON.stringify(relayed[0].admission)}`);
+      assertTrue(!('admission' in relayed[1]), 'Müll darf den Knoten nicht erreichen');
+      a.close();
+    });
+
     // ── 5a. Mit SFU-Knoten: Call darf über 8 wachsen ────────────────────────
     await check('mit SFU-Knoten: 9. Joiner wird aufgenommen (Cap > 8)', async () => {
       const members = [];

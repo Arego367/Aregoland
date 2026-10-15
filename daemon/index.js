@@ -82,7 +82,7 @@ async function main() {
   }) : null;
   const wishesSocket = wishes ? await startWishesSocket({ dataDir: cfg.dataDir, wishes, log }) : null;
 
-  const handlers = createHandlers({ store, storage, log, livekit: cfg.livekit, wishes });
+  const handlers = createHandlers({ store, storage, log, livekit: cfg.livekit, wishes, spaceId: pairing.space_id });
 
   const wsClient = createWsClient({
     wsUrl: cfg.wsUrl,

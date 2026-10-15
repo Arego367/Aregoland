@@ -119,6 +119,7 @@ import { WebSocketServer, PreparedFrame, FanOutBudget, ReceiveBudget } from './w
 import { readFileSync, existsSync, statSync } from 'fs';
 import { openDb } from './db.js';
 import { signiereFreigabe } from './transfer-approval.js';
+import { signAdmission, admissionForRelay } from './space-admission.js';
 import { attestFrame, readFrameKey } from './server-frame-proof.js';
 import {
   testConnection as testStorage,
@@ -5573,6 +5574,10 @@ const softBlockSetRateLimit = new Map(); // callerId → [timestamp, ...]
 // 2912v: POST /join-request per requester.
 const JOIN_REQUESTS_PER_MINUTE = 10;
 const joinRequestRateLimit = new Map(); // userId → [timestamp, ...]
+// 3299: admission tickets per proven caller — a ticket lives an hour, so a
+// device asks a few times a call at most.
+const admissionRateLimit = new Map(); // deviceId → [timestamp, ...]
+const ADMISSIONS_PER_MINUTE = 20;
 // 2912v: open invite codes per issuer (POST /invite).
 const INVITE_OPEN_CODES_MAX = 500;
 // 2912v: POST /space-sync-request per requester.
@@ -20404,6 +20409,50 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // /space-bans-for-user THAT and where, until when and the house's contact
   // for objections — never `id` or who (spaceBanRowForAffected).
 
+  // ── 3299: the admission ticket for a Haus with a node ──────────────────────
+  //
+  // `POST /space-admission` (proven session, body `{space_id}`): a member of the
+  // house (`idIsSpaceInsider` — founder or on the founder-published list) whom
+  // no live house ban catches (`findActiveSpaceBan`, over all profiles) gets a
+  // ticket signed by us (`space-admission.js`, one hour). The node checks it
+  // offline before it hands out an SFU token (`daemon/admission.js`). Every no
+  // — not signed in, no member, banned — is ONE answer, 403 `not_admitted`, so
+  // the route says nothing about the house; no key (dev) is 503
+  // `admission_key_missing`. Nothing is stored: a renewal is asking again, and
+  // a ban set since is refused here.
+  if (req.method === 'POST' && req.url === '/space-admission') {
+    try {
+      const caller = provenCallerFromSession(req);
+      const body = await readBody(req, 2048).catch(() => '');
+      let spaceId = '';
+      try { spaceId = String(JSON.parse(body || '{}').space_id ?? ''); } catch {}
+      if (caller && !takeRateSlot(admissionRateLimit, String(caller), ADMISSIONS_PER_MINUTE, 60_000)) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
+      if (!caller || !spaceId || spaceId.length > 200
+        || !idIsSpaceInsider(String(caller), spaceId) || findActiveSpaceBan(spaceId, String(caller))) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_admitted' }));
+        return;
+      }
+      const ticket = await signAdmission({ space_id: spaceId, device_id: String(caller) });
+      if (!ticket) {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'admission_key_missing' }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ticket }));
+    } catch (err) {
+      console.error('[Einlass-3299] POST /space-admission fehlgeschlagen:', err?.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
   if (req.method === 'POST' && req.url === '/space-ban') {
     try {
       const callerId = req.headers['x-aregoland-id'];
@@ -35007,11 +35056,15 @@ wss.on('connection', (ws, req) => {
 
       // Server-gestempelte Anfrage gezielt an die SFU-Knoten des Space relayen
       // (nur Knoten mit SFU-Inserat — ein Nicht-SFU-Knoten würde nur absagen).
+      // 3299: the client's admission ticket goes along opaque (known fields
+      // only); the NODE checks it against our pinned key, not we here.
+      const admission = admissionForRelay(msg.admission);
       const relayText = JSON.stringify({
         type: 'space_call_sfu_token_request',
         spaceId,
         identity, // server-verifiziert
         requestId,
+        ...(admission ? { admission } : {}),
       });
       const delivered = relayToSpaceSfuNodes(spaceId, relayText);
       if (delivered === 0) {

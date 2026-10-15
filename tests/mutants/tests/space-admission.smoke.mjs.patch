@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-admission.ts
++++ b/src/app/lib/space-admission.ts
+@@ -45,7 +45,7 @@
+ export async function spaceAdmissionTicket(spaceId: string, nowMs: number = Date.now()): Promise<SpaceAdmissionTicket | null> {
+   if (!spaceId) return null;
+   const held = cache.get(spaceId);
+-  if (held && held.exp - RENEW_BEFORE_MS > nowMs) return held;
++  if (held && held.exp > nowMs) return held; // mutant 3299: no renewal before the end
+   const running = pending.get(spaceId);
+   if (running) return running;
+   const ask = (async () => {

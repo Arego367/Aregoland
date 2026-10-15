@@ -24,6 +24,7 @@
  */
 
 import { MediaStreamManager, MediaAcquireCancelledError } from '@/app/lib/media-stream-manager';
+import { spaceAdmissionTicket } from '@/app/lib/space-admission';
 import { logDiag } from '@/app/lib/diagnostics';
 import { buildIceServers } from '@/app/lib/p2p-manager';
 import type { LiveKitManager } from '@/app/lib/livekit-manager';
@@ -1118,7 +1119,11 @@ export class SpaceCallManager {
    * Anfrage an die Haus-Knoten relayt und die `identity` server-seitig stempelt).
    * Loest mit `{url, token}` oder verwirft bei Absage/Timeout.
    */
-  private requestSfuToken(): Promise<{ url: string; token: string }> {
+  private async requestSfuToken(): Promise<{ url: string; token: string }> {
+    // 3299: the node wants our admission ticket (signed after the ban check,
+    // checked offline by the node). Without one the request still goes — the
+    // node refuses it, and we stay in the mesh.
+    const admission = this.spaceId ? await spaceAdmissionTicket(this.spaceId) : null;
     return new Promise((resolve, reject) => {
       const requestId = `sfu-${this.myDeviceId ?? 'x'}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const timer = setTimeout(() => {
@@ -1129,7 +1134,7 @@ export class SpaceCallManager {
         resolve: (v) => { clearTimeout(timer); resolve(v); },
         reject: (e) => { clearTimeout(timer); reject(e); },
       });
-      this.wsSend({ type: 'space_call_sfu_token_request', spaceId: this.spaceId, requestId });
+      this.wsSend({ type: 'space_call_sfu_token_request', spaceId: this.spaceId, requestId, ...(admission ? { admission } : {}) });
     });
   }
 

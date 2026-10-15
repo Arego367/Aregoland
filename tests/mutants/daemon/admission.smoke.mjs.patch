@@ -1,0 +1,11 @@
+--- a/daemon/admission.js
++++ b/daemon/admission.js
+@@ -39,7 +39,7 @@
+   const { v, space_id, device_id, exp, signature } = ticket;
+   if (v !== 1 || typeof signature !== 'string' || !signature) return false;
+   if (!spaceId || space_id !== spaceId) return false;
+-  if (!deviceId || device_id !== deviceId) return false;
++  // mutant 3299: any device may use another's ticket
+   if (!Number.isFinite(exp) || exp <= nowMs) return false;
+   let sig;
+   try { sig = Uint8Array.from(Buffer.from(signature, 'base64')); } catch { return false; }
