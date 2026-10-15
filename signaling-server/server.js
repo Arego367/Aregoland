@@ -30926,7 +30926,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       if (!existing.length || !existing[0].values.length) {
         res.writeHead(404); res.end(); return;
       }
-      if (existing[0].values[0][0] !== gruender_id) {
+      // 3305: also from the founder's other device — the fallback of a close
+      // made there (see the purge route below).
+      if (existing[0].values[0][0] !== gruender_id && !idIsSpaceFounderAccount(gruender_id, spaceId)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'Nur der Gründer darf den Eintrag entfernen' }));
         return;
@@ -31014,7 +31016,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'unknown_space' }));
         return;
       }
-      if (founderId !== gruender_id) {
+      // 3305: the founder is the account — their other device (the PC beside
+      // the phone) closes the house too, proven by its own signature above.
+      if (founderId !== gruender_id && !idIsSpaceFounderAccount(gruender_id, spaceId)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'Nur der Gründer darf sein Haus abbauen' }));
         return;

@@ -284,6 +284,28 @@ db.run(
 // Ein Fremder, der versucht, ein Haus abzubauen, das ihm nicht gehört.
 const fremderGruender = await makeIdentity();
 
+// 3305: Ein Haus, das sein Gründer vom ZWEITGERÄT schließt (der PC neben dem
+// Handy, beide unter demselben Konto). Das Haus ist auf dem Handy entstanden;
+// der Abbau kommt vom PC, mit dessen eigener Unterschrift. Ein abgespaltenes
+// Geschwister zählt nicht (`idIsSpaceFounderAccount`, eng aufgelöst).
+const PC_HAUS = 'haus_schliess_pc';
+const pcGruenderHandy = await makeIdentity();
+const pcGruenderPc = await makeIdentity();
+const pcAbgespalten = await makeIdentity();
+for (const id of [pcGruenderHandy.id, pcGruenderPc.id, pcAbgespalten.id]) seedAuth(id, 1 * D, null);
+seedLink('konto_3305', pcGruenderHandy.id);
+seedLink('konto_3305', pcGruenderPc.id);
+db.run(
+  `INSERT INTO eudi_identity_link (eudi_hash, device_id, is_separated, created_at, last_seen_at)
+   VALUES (?, ?, 1, ?, ?)`,
+  ['konto_3305', pcAbgespalten.id, NOW_ISO, NOW_ISO]
+);
+db.run(
+  `INSERT INTO space_subscriptions (space_id, gruender_id, pay_status, founder_gone_action, created_at, updated_at)
+   VALUES (?, ?, 'active', 'transfer', ?, ?)`,
+  [PC_HAUS, pcGruenderHandy.id, NOW_ISO, NOW_ISO]
+);
+
 // 30 Tage ohne Lebenszeichen: der Wartungs-Tick nimmt NUR den Verzeichnis-Eintrag
 // weg (INACTIVITY_DAYS). Das Haus selbst lebt P2P weiter.
 seedSpace(SCHLAF_HAUS, 'Haus Schlaf', FREMD, iso(40 * D));
@@ -571,6 +593,13 @@ expect(alIdRows().has(DECOY), 'unverändert: fremdes, lebendes Haus bleibt');
 // Zweiter Aufruf: der Server kennt das Haus nicht mehr, also 404 statt 200 —
 // und er reißt vor allem nichts Fremdes mit.
 expect(await purgeCall(SCHLIESS_HAUS, gruender) === 404, 'zweiter Abbau desselben Hauses: 404');
+
+// 3305: vom Zweitgerät des Gründers — ein abgespaltenes Geschwister nicht.
+expect(await purgeCall(PC_HAUS, pcAbgespalten) === 403, 'abgespaltenes Geschwister des Gründers: 403');
+expect(subRows().has(PC_HAUS), 'nach dem abgewiesenen Versuch steht das Haus noch');
+expect(await purgeCall(PC_HAUS, pcGruenderPc) === 200, 'Gründer vom Zweitgerät baut sein Haus ab: 200');
+await new Promise((r) => setTimeout(r, 300));
+expect(!subRows().has(PC_HAUS), 'vom Zweitgerät geschlossen: Anker-/Abo-Zeile weg');
 
 const zweiterLauf = await runAutoCleanup1137c();
 expect(zweiterLauf.deleted === 0, 'zweiter Lauf: nichts mehr zu löschen (Idempotenz)');

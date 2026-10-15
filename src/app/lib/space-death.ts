@@ -55,7 +55,8 @@
  */
 
 import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
-import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
+import { accountPublicKeyMatches, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
+import type { SpaceMemberDevices } from "@/app/lib/spaces-domain";
 import { loadIdentity } from "@/app/auth/identity";
 import { placeLocal, readLocal, localKey, type LocalPlacement } from "@/app/lib/local-store";
 
@@ -117,33 +118,62 @@ export function spaceDeathCanonical(
  *
  * Liefert null, wenn nicht unterschrieben werden kann (kein Konto-Schlüssel,
  * kein Zertifikat, Touch abgebrochen). Der Aufrufer löscht dann NICHT.
+ *
+ * 3305: FROM THE FOUNDER'S OTHER DEVICE. The founder is a person, not the one
+ * device that made the house: a PC linked to the same account shows the
+ * founder's controls, and closing has to work there too. That device signs
+ * with the account key it shares with the founder device, and it carries the
+ * founder device's own link to that key — the device key and certificate from
+ * the account-signed device proof in the roster (`founderDevices`, 1221k).
+ * The proof is then the same as if the founder device had signed: `founder_id`
+ * stays the founder, and {@link verifySpaceDeath} needs no second path. Only a
+ * device the proof lists may do this, and only while the proof names the
+ * account key this device holds now; otherwise null, the caller does not close.
  */
 export async function createSpaceDeath(args: {
   spaceId: string;
   allowTouch?: boolean;
   now?: number;
+  /** The founder of the space, as the local space record knows it. */
+  founderId?: string;
+  /** The founder member's device proof; needed when this device is not `founderId`. */
+  founderDevices?: SpaceMemberDevices;
 }): Promise<SpaceDeath | null> {
   const identity = loadIdentity();
   const accountKeyJwk = getAccountPublicKeyJwk();
   if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
   if (!args.spaceId) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? true });
+  const founderId = args.founderId ?? identity.deviceId;
+  const onFounderDevice = founderId === identity.deviceId;
+  const proof = args.founderDevices;
+  if (!onFounderDevice) {
+    if (!proof?.devices?.some((d) => d?.deviceId === identity.deviceId)) return null;
+    if (!accountPublicKeyMatches(proof.accountKeyJwk, accountKeyJwk)) return null;
+    if (!proof.identityPublicKeyJwk || !proof.accountKeyCert) return null;
+  }
+  const cert = onFounderDevice
+    ? await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? true })
+    : proof!.accountKeyCert;
   if (!cert) return null;
   const base = {
     space_id: args.spaceId,
-    founder_id: identity.deviceId,
+    founder_id: founderId,
     died_at: typeof args.now === "number" ? args.now : Date.now(),
   };
   const account_signature = await signWithAccountKey(spaceDeathCanonical(base));
   if (!account_signature) return null;
-  return {
+  const death: SpaceDeath = {
     v: 1,
     ...base,
-    founder_identity_public_key_jwk: identity.publicKeyJwk,
+    founder_identity_public_key_jwk: onFounderDevice ? identity.publicKeyJwk : proof!.identityPublicKeyJwk,
     founder_account_key_jwk: accountKeyJwk,
     founder_account_key_cert: cert,
     account_signature,
   };
+  // From the other device the parts come from two places; the members accept
+  // only what checks, so this device checks it before anything goes out.
+  if (!onFounderDevice && !(await verifySpaceDeath(death, { spaceId: args.spaceId, founderId }))) return null;
+  return death;
 }
 
 /**
@@ -230,6 +260,12 @@ interface DeathRecord {
    */
   closedName?: string;
   listIndex?: number;
+  /**
+   * 3305: this device made the close. The founder's other device signs in the
+   * founder's name (`founder_id` is not its own id), so the row needs its own
+   * mark of where the close was made.
+   */
+  closedHere?: true;
   /** „Aus meiner Liste entfernen": hides the row. Outbox and teardown keep running. */
   hidden?: true;
 }
@@ -318,6 +354,7 @@ function parseBook(raw: string | null): DeathBook {
         ? { closedName: r.closedName.trim().slice(0, 200) } : {}),
       ...(Number.isInteger(r.listIndex) && (r.listIndex as number) >= 0
         ? { listIndex: r.listIndex } : {}),
+      ...(r.closedHere === true ? { closedHere: true as const } : {}),
       ...(r.hidden === true ? { hidden: true as const } : {}),
     };
   }
@@ -545,10 +582,15 @@ export function rememberClosedSpace(spaceId: string, name: string, listIndex: nu
   const records = loadRecords();
   const rec = records[spaceId];
   if (!rec) return;
-  const next: DeathRecord = { ...rec };
+  const next: DeathRecord = { ...rec, closedHere: true };
   if (name.trim()) next.closedName = name.trim().slice(0, 200);
   if (Number.isInteger(listIndex) && listIndex >= 0) next.listIndex = listIndex;
   saveRecords({ ...records, [spaceId]: next });
+}
+
+/** 3305: was the close of this space made on this device? */
+export function isClosedHere(spaceId: string): boolean {
+  return loadRecords()[spaceId]?.closedHere === true;
 }
 
 /** Hides the row. Stops nothing: the outbox and the owed teardown go on. */
@@ -578,7 +620,7 @@ export function closingSpaces(myDeviceId: string | undefined | null): ClosingSpa
   if (!myDeviceId) return [];
   const out: ClosingSpace[] = [];
   for (const [spaceId, rec] of Object.entries(loadRecords())) {
-    if (rec.death.founder_id !== myDeviceId || rec.hidden) continue;
+    if ((rec.death.founder_id !== myDeviceId && !rec.closedHere) || rec.hidden) continue;
     const delivering = !!rec.pending?.length;
     const teardownOwed = rec.purgePending === true;
     if (!delivering && !teardownOwed) continue;

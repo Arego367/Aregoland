@@ -19,6 +19,13 @@ import { waitForAppCss } from './stable-box';
  * stands: `signWithAccountKey` then answers null and `createSpaceDeath` has
  * no proof (`spaces.deleteSignFailed`).
  *
+ * 3305: the same close from the founder's OTHER device (the Windows app beside
+ * the phone). Before, the button stood there and „Ja, Haus löschen" ended
+ * silently: `handleDeleteSpace` let only the founder's own device id through.
+ * Now that device signs in the founder's name, and the proof it leaves checks
+ * against the founder exactly as the members check it. A device whose proof
+ * names another account key is refused with its own text.
+ *
  * Measured mutant, red on the failed-close case only: `closeOnConfirm={false}`
  * dropped from the house question (tests/mutants/tests/house-delete-stages.spec.ts.patch).
  *
@@ -111,4 +118,41 @@ test('template bin: „Ja, löschen" takes the template', async ({ page }) => {
   await dialog(page).getByRole('button', { name: 'Ja, löschen', exact: true }).click();
   await expect(dialog(page)).toHaveCount(0);
   await expect(page.getByText('Wochen-Putzplan')).toHaveCount(0);
+});
+
+const closeFromHere = async (page: Page) => {
+  await toStageTwo(page);
+  await dialog(page).getByRole('button', { name: 'Ja, Haus löschen', exact: true }).click();
+};
+
+test('Haus löschen on the founder\'s other device: the house is closed for everyone', async ({ page }) => {
+  await mount(page, 'haus-einstellungen-zweitgeraet');
+  await closeFromHere(page);
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByText('Haus geschlossen')).toBeVisible();
+  // The proof names the founder, not this device, and holds against the founder
+  // the way every member checks it.
+  const proof = await page.evaluate(async () => {
+    const m = await import(/* @vite-ignore */ '/src/app/lib/space-death.ts');
+    const death = m.getSpaceDeath('space-1');
+    const founderId = localStorage.getItem('test_3305_founder_id') ?? '';
+    return {
+      founderMatches: death?.founder_id === founderId,
+      holds: await m.verifySpaceDeath(death, { spaceId: 'space-1', founderId }),
+    };
+  });
+  expect(proof).toEqual({ founderMatches: true, holds: true });
+});
+
+test('Haus löschen on the other device: a proof for another account key is refused', async ({ page }) => {
+  await mount(page, 'haus-einstellungen-zweitgeraet-fremder-schluessel');
+  await closeFromHere(page);
+  const d = dialog(page);
+  await expect(d).toContainText('Von diesem Gerät lässt sich das Haus gerade nicht schließen');
+  expect(await spacesStored(page)).toContain('space-1');
+  const dead = await page.evaluate(async () => {
+    const m = await import(/* @vite-ignore */ '/src/app/lib/space-death.ts');
+    return m.isSpaceDead('space-1');
+  });
+  expect(dead).toBe(false);
 });

@@ -68,6 +68,7 @@ import {
   clearDeathPending,
   clearPurgePending,
   getSpaceDeath,
+  isClosedHere,
   pendingSpacePurges,
   isSpaceDead,
   markDeathForwarded,
@@ -316,7 +317,10 @@ export async function flushSpaceDeaths(onlySpaceId?: string): Promise<void> {
  * retries it until an interactive place exists for it.
  *
  * Only the founder's own closes are held. A member who learned the death has
- * nothing to tear down, and the server would refuse it anyway.
+ * nothing to tear down, and the server would refuse it anyway. 3305: the
+ * founder's other device closes in the founder's name, so a close made on
+ * this device (`isClosedHere`) is ours too; the server accepts the founder's
+ * account (`idIsSpaceFounderAccount`).
  *
  * Returns the outcome per space, so the close can fall back to the directory
  * exit when the teardown did not arrive.
@@ -331,7 +335,7 @@ export async function flushSpacePurges(
   for (const spaceId of pendingSpacePurges()) {
     if (opts.onlySpaceId && spaceId !== opts.onlySpaceId) continue;
     const death = getSpaceDeath(spaceId);
-    if (!death || death.founder_id !== identity.deviceId) {
+    if (!death || (death.founder_id !== identity.deviceId && !isClosedHere(spaceId))) {
       clearPurgePending(spaceId);
       continue;
     }

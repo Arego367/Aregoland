@@ -6226,10 +6226,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const space = spaces.find(s => s.id === id);
     // Nur der Gründer schließt. Die Oberfläche zeigt den Knopf ohnehin nur ihm;
     // der Riegel steht hier trotzdem, weil das Schließen unwiderruflich ist.
-    if (!space || !identity || space.founderId !== identity.deviceId) return;
+    // 3305: der Gründer ist die PERSON — auf seinem weiteren Gerät (der PC zum
+    // Handy) zeigt die Oberfläche denselben Knopf, und dort brach das Schließen
+    // hier still ab. Jetzt schließt auch dieses Gerät, im Namen des Gründers.
+    if (!space || !identity) return;
+    const founderMember = space.members.find(m => m.deviceId === space.founderId);
+    const onFounderDevice = space.founderId === identity.deviceId;
+    if (!onFounderDevice && !(founderMember && memberHasDevice(founderMember, identity.deviceId))) return;
     setDeleteError(null);
-    const death = await createSpaceDeath({ spaceId: id, allowTouch: true });
-    if (!death) { setDeleteError(t('spaces.deleteSignFailed')); return; }
+    const death = await createSpaceDeath({
+      spaceId: id,
+      allowTouch: true,
+      founderId: space.founderId,
+      founderDevices: founderMember?.memberDevices,
+    });
+    if (!death) {
+      setDeleteError(t(onFounderDevice ? 'spaces.deleteSignFailed' : 'spaces.deleteSignFailedOtherDevice'));
+      return;
+    }
     recordSpaceDeath(death);
     // The death proof must be on this device before anything goes out: a full
     // store would broadcast a close that this device itself does not hold.

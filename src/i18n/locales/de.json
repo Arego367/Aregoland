@@ -5947,6 +5947,7 @@
     "awaitingFounderListLabel": "Noch nicht vollständig",
     "awaitingFounderBanner": "Dieses Haus ist noch nicht vollständig — Mitglieder, Kanäle und Inhalte fehlen. Es wird vervollständigt, sobald der Gründer das nächste Mal online ist. Du musst nichts tun.",
     "deleteSignFailed": "Das Haus konnte nicht geschlossen werden – bitte noch einmal bestätigen.",
+    "deleteSignFailedOtherDevice": "Von diesem Gerät lässt sich das Haus gerade nicht schließen: Der Nachweis, dass es zu deinem Konto gehört, ist hier noch nicht angekommen. Öffne Aregoland kurz auf dem Gerät, mit dem du das Haus gegründet hast, und versuch es dann noch einmal.",
     "deleteStoreFailed": "Das Haus konnte nicht geschlossen werden, weil der Speicher dieses Geräts voll ist. Gib etwas Speicher frei und versuch es noch einmal.",
     "fullAccess": "Voller Zugriff",
     "founderHint": "Alles inklusive Haus löschen und Gründer-Rechte übertragen.",

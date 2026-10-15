@@ -8,8 +8,59 @@ import React from 'react';
 
 import RoomTaskTemplatesSection from '@/app/components/RoomTaskTemplatesSection';
 import SpacesScreen from '@/app/components/SpacesScreen';
+import { deriveDeviceIdFromJwk, exportKeyPairAsJWK, generateIdentityKeyPair, signData } from '@/app/auth/crypto';
+import { ensureAccountKey, getAccountPublicKeyJwk } from '@/app/lib/account-key';
 
-import { IDENTITY, makeCaseApi, NAV, NOOP, type AuditCases } from './ui-standard-audit.base';
+import { IDENTITY, makeCaseApi, NAV, NOOP, SPACE, type AuditCases } from './ui-standard-audit.base';
+
+/**
+ * 3305: the same house, but made on the founder's OTHER device — this one is
+ * the PC beside it. The founder member is a fresh device key whose id is its
+ * fingerprint; it vouches for the account key this device holds too, and its
+ * account-signed device proof lists this device (1221k). `foreignAccountKey`
+ * makes the proof name another account key: the case where this device cannot
+ * sign in the founder's name.
+ *
+ * The certificate is built the way `account-key-cert.ts` builds it
+ * (`certPayload`: domain + the canonical public account key).
+ */
+async function seedFounderOnOtherDevice(foreignAccountKey: boolean): Promise<void> {
+  await ensureAccountKey();
+  const ownAccountKey = getAccountPublicKeyJwk();
+  if (!ownAccountKey) throw new Error('test: no account key');
+  const accountKey = foreignAccountKey
+    ? (await exportKeyPairAsJWK(await generateIdentityKeyPair())).publicKeyJwk
+    : ownAccountKey;
+  const certPayload = (jwk: JsonWebKey) =>
+    'aregoland-account-key-cert:v1:' + JSON.stringify({ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y });
+  const founder = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+  const founderId = await deriveDeviceIdFromJwk(founder.publicKeyJwk);
+  const sign = (privateKeyJwk: JsonWebKey, data: string) =>
+    signData({ keyType: 'jwk', privateKeyJwk } as never, data);
+  const memberDevices = {
+    devices: [{
+      deviceId: IDENTITY.deviceId,
+      publicKeyJwk: IDENTITY.publicKeyJwk,
+      accountKeyCert: await sign(IDENTITY.privateKeyJwk!, certPayload(accountKey)),
+    }],
+    issuedAt: '2026-01-02T08:00:00.000Z',
+    identityPublicKeyJwk: founder.publicKeyJwk,
+    accountKeyJwk: accountKey,
+    accountKeyCert: await sign(founder.privateKeyJwk, certPayload(accountKey)),
+    sig: 'not-checked-here',
+  };
+  const space = {
+    ...SPACE,
+    founderId,
+    members: SPACE.members.map((m) =>
+      m.deviceId === IDENTITY.deviceId ? { ...m, deviceId: founderId, memberDevices } : m),
+  };
+  localStorage.setItem('aregoland_spaces', JSON.stringify([space]));
+  localStorage.setItem('test_3305_founder_id', founderId);
+}
+
+const settingsScreen = () =>
+  React.createElement(SpacesScreen, { ...NAV, deepLink: { spaceId: 'space-1', tab: 'settings' }, onShowToast: NOOP } as never);
 
 const CASES: AuditCases = {
   /** The settings page of the house, me as founder — the delete button stands at its foot. */
@@ -18,6 +69,20 @@ const CASES: AuditCases = {
     modus: 'ansicht',
     render: () =>
       React.createElement(SpacesScreen, { ...NAV, deepLink: { spaceId: 'space-1', tab: 'settings' }, onShowToast: NOOP } as never),
+  },
+  /** 3305: the settings page on the founder's other device (the PC beside the phone). */
+  'haus-einstellungen-zweitgeraet': {
+    deck: '3305',
+    modus: 'ansicht',
+    seed: () => seedFounderOnOtherDevice(false),
+    render: settingsScreen,
+  },
+  /** 3305: the same, but the founder's device proof names another account key. */
+  'haus-einstellungen-zweitgeraet-fremder-schluessel': {
+    deck: '3305',
+    modus: 'ansicht',
+    seed: () => seedFounderOnOtherDevice(true),
+    render: settingsScreen,
   },
   /** The template section with one template, may manage. */
   'vorlagen': {
