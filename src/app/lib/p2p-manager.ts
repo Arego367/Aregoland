@@ -61,6 +61,9 @@ import { isUnknownSender, shouldDropFromUnknown, shouldDropIncomingFrom } from '
 import { isVouchedGroupCoMember, isGroupTraffic } from '@/app/lib/menschen-group-members';
 import { absorbGroupActorProof, groupPacketJson, isProvenKinship } from '@/app/lib/group-actor-proof';
 import { loadIdentity } from '@/app/auth/identity';
+import { ownIdentityForRoom } from '@/app/lib/identities/haus-identity';
+import { IDENTITY_MLS_POOL_PREFIX, furtherIdentityOfDevice } from '@/app/lib/identities/keys';
+import { loadLocalSignalBundle } from '@/app/lib/signal/local-bundle-mirror';
 import { getSessionToken, SESSION_TOKEN_CHANGED_EVENT } from '@/app/auth/session-token';
 import { readLocal } from '@/app/lib/local-store';
 import { admitSendRoom, sendRoomKind, type SendRoom } from '@/app/lib/send-room';
@@ -838,6 +841,12 @@ interface Conn {
   status: P2PStatus;
   error: string | null;
   identityPayload?: string;
+  /**
+   * 3301 (H4b): this side of the pair room is a FURTHER own identity (a profile
+   * talking 1:1 under its Haus identity) — its own payload, Signal store and
+   * bundle. Absent = the page's identity, as always.
+   */
+  own?: OwnSide;
   destroyed: boolean;
   /** 680: geplanter Wiederaufbau der WebRTC-Schicht bei lebendem Signaling —
    *  siehe RENEGOTIATE_DELAYS_MS und scheduleRenegotiate(). */
@@ -1030,9 +1039,19 @@ type HistoryReceiptResult = HistoryVerdict | Promise<HistoryVerdict>;
  * `app-helpers.ts`): ich und das bekannte Gerät des Kontakts, zu dem das
  * sendende Gerät laut seiner Geräte-Liste gehört.
  */
+/** 3301 (H4b): the further own identity on one side of a connection. */
+interface OwnSide {
+  identityId: string;
+  deviceId: string;
+  /** Its Signal store — null until loaded (`ready`). */
+  store: SignalStore | null;
+  bundle: LocalSignalBundle | null;
+  ready: Promise<void>;
+}
+
 function isPairHistoryRoomOf(transportRoomId: string, room: string): boolean {
   if (room === transportRoomId) return true;
-  const me = loadIdentity()?.deviceId;
+  const me = ownIdentityForRoom(transportRoomId)?.deviceId;
   if (!me) return false;
   const peer = transportRoomId.split(':').find((p) => p !== me);
   const contact = peer ? findContactByDevice(peer) : null;
@@ -1042,7 +1061,8 @@ function isPairHistoryRoomOf(transportRoomId: string, room: string): boolean {
 }
 type MessageCb = (roomId: string, msg: P2PIncomingMessage) => HistoryReceiptResult;
 type StatusCb  = (roomId: string, status: P2PStatus, error: string | null) => void;
-type ContactCb = (info: P2PIdentityInfo) => void;
+/** 3301 (H4b): with the room it came in — its own side says whose contact it is. */
+type ContactCb = (info: P2PIdentityInfo, roomId?: string) => void;
 type CallSignalCb = (roomId: string, signal: CallSignal) => void;
 type GroupMessageCb = (roomId: string, msg: P2PIncomingGroupMessage) => HistoryReceiptResult;
 type GroupEventCb = (roomId: string, evt: P2PGroupEvent) => ReceiptResult;
@@ -2414,7 +2434,7 @@ export class P2PManager {
     const parts = roomId.split(':');
     if (parts.length !== 2) return false;
     let me: string | undefined;
-    try { me = loadIdentity()?.deviceId; } catch { me = undefined; }
+    try { me = ownIdentityForRoom(roomId)?.deviceId; } catch { me = undefined; }
     return !!me && parts[0] === me;
   }
 
@@ -2476,7 +2496,7 @@ export class P2PManager {
     const parts = c.roomId.split(':');
     if (parts.length !== 2) return;
     let me: string | undefined;
-    try { me = loadIdentity()?.deviceId; } catch { me = undefined; }
+    try { me = ownIdentityForRoom(c.roomId)?.deviceId; } catch { me = undefined; }
     if (!me || (parts[0] !== me && parts[1] !== me)) return;
     // 896: In der Dauerschleife gilt der lange Takt, sonst die schnelle Treppe.
     const delay = renegotiateDelayMs({ attempts: c.renegotiateAttempts, slow: !!c.renegotiateSlow });
@@ -2717,7 +2737,43 @@ export class P2PManager {
 
   setIdentityPayload(payload: string | undefined) {
     this.globalIdentityPayload = payload;
-    for (const conn of this.conns.values()) conn.identityPayload = payload;
+    // 3301 (H4b): a further identity's connection keeps its own.
+    for (const conn of this.conns.values()) if (!conn.own) conn.identityPayload = payload;
+  }
+
+  /** 3301 (H4b): the Signal store of THIS side of the connection. */
+  private storeOf(c: Conn): SignalStore | null {
+    return c.own ? c.own.store : this.signalStore;
+  }
+
+  /** 3301 (H4b): the signed bundle of THIS side of the connection. */
+  private bundleOf(c: Conn): LocalSignalBundle | null {
+    return c.own ? c.own.bundle : this.localSignalBundle;
+  }
+
+  /**
+   * 3301 (H4b): which own identity a new connection runs as — the further one
+   * on its side of the pair room, with its payload, store and bundle; null for
+   * the page's (then the page's store and payload, as always).
+   */
+  private ownSideFor(roomId: string): { own: OwnSide; payload: string } | null {
+    const me = ownIdentityForRoom(roomId);
+    const page = loadIdentity();
+    if (!me || !page || me.deviceId === page.deviceId) return null;
+    const identityId = furtherIdentityOfDevice(me.deviceId);
+    if (!identityId) return null;
+    const own: OwnSide = {
+      identityId, deviceId: me.deviceId, store: null,
+      bundle: loadLocalSignalBundle(me.deviceId), ready: Promise.resolve(),
+    };
+    own.ready = import('@/app/lib/signal')
+      .then((signal) => signal.initializeSignal(identityId))
+      .then((sig) => { own.store = sig.store; })
+      .catch((err) => console.warn('[P2P] Signal store of a further identity not ready', err));
+    return {
+      own,
+      payload: JSON.stringify({ deviceId: me.deviceId, displayName: me.displayName || me.deviceId, publicKeyJwk: me.publicKeyJwk }),
+    };
   }
 
   /** Setzt den Signal Store für X3DH-fähige Verbindungen */
@@ -2809,7 +2865,7 @@ export class P2PManager {
   private async reanchorSignal(c: Conn, peer: string): Promise<'rebuilt' | 'kept'> {
     c.signalSession = null;
     c.sessionLoadMissAt = undefined;
-    try { await this.signalStore?.removeSession(peer); } catch { /* the trust rule still refuses the old key */ }
+    try { await this.storeOf(c)?.removeSession(peer); } catch { /* the trust rule still refuses the old key */ }
     // A load that was in flight before the drop may have revived the old record.
     c.signalSession = null;
     if (c.signalProven !== true) return 'kept';
@@ -2863,7 +2919,8 @@ export class P2PManager {
     const parts = roomId.split(':');
     if (parts.length !== 2) return null;
     let me: string | undefined;
-    try { me = loadIdentity()?.deviceId; } catch { me = undefined; }
+    // 3301 (H4b): the own identity on this side of the room (page or profile).
+    try { me = ownIdentityForRoom(roomId)?.deviceId; } catch { me = undefined; }
     if (!me) return null;
     if (parts[0] === me) return parts[1] || null;
     if (parts[1] === me) return parts[0] || null;
@@ -2907,7 +2964,10 @@ export class P2PManager {
    * Idempotent; parallele Aufrufer teilen sich über c.sessionLoad eine Abfrage.
    */
   private ensureSignalSessionLoaded(c: Conn): Promise<void> {
-    if (c.signalSession || !this.signalStore) return Promise.resolve();
+    // 3301 (H4b): a further identity's store loads with the connection.
+    if (c.own && !c.own.store) return c.own.ready.then(() => (c.own?.store ? this.ensureSignalSessionLoaded(c) : undefined));
+    const store = this.storeOf(c);
+    if (c.signalSession || !store) return Promise.resolve();
     // Negativ-Cache: Der letzte Lookup fand nichts → nicht bei jedem 400-ms-
     // Flush-Retry erneut IndexedDB anfragen (session-loses Fan-out-Ziel).
     if (c.sessionLoadMissAt && Date.now() - c.sessionLoadMissAt < 3_000) return Promise.resolve();
@@ -2917,8 +2977,8 @@ export class P2PManager {
       c.sessionLoad = (async () => {
         try {
           const { hasSignalSession, getSessionCipher } = await import('@/app/lib/signal/session-manager');
-          if (!c.signalSession && !c.destroyed && (await hasSignalSession(this.signalStore!, peer))) {
-            c.signalSession = getSessionCipher(this.signalStore!, peer);
+          if (!c.signalSession && !c.destroyed && (await hasSignalSession(store, peer))) {
+            c.signalSession = getSessionCipher(store, peer);
             console.debug(`[P2P] Signal-Session früh aus Store geladen (${c.roomId})`);
           }
           if (!c.signalSession) c.sessionLoadMissAt = Date.now();
@@ -4377,7 +4437,7 @@ export class P2PManager {
     // `computeCallContactsPayload`). Diese Zeile hier deckt die SIGNALE ab, nicht
     // den Weckruf davor.
     try {
-      const me = loadIdentity();
+      const me = ownIdentityForRoom(c.roomId);
       if (me?.deviceId && c.roomId.includes(':')) {
         const peerId = c.roomId.split(':').find((p) => p !== me.deviceId);
         if (peerId && shouldDropIncomingFrom(peerId)) {
@@ -4617,7 +4677,7 @@ export class P2PManager {
   private isBlockedRoom(roomId: string): boolean {
     try {
       if (!roomId.includes(':')) return false;
-      const me = loadIdentity()?.deviceId;
+      const me = ownIdentityForRoom(roomId)?.deviceId;
       if (!me) return false;
       const peerId = roomId.split(':').find(p => p !== me);
       return !!peerId && isBlocked(peerId);
@@ -4754,13 +4814,17 @@ export class P2PManager {
    */
   private async deriveResponderSession(c: Conn): Promise<void> {
     if (c.signalSession) return;
+    // 3301 (H4b): a further identity's store comes with the connection.
+    if (c.own && !c.own.store) await c.own.ready;
     // 1852: kam der Rahmen vor dem Store, auf ihn warten statt ihn zu verlieren.
-    if (!this.signalStore) {
+    if (!c.own && !this.signalStore) {
       await this.waitForSignalStore();
       // Abgelaufen: der Rahmen ist nicht zu lesen. Merken, damit der Store bei
       // seiner Ankunft die Leitung neu aufbaut (`rebuildForLostIntroduction`).
       if (!this.signalStore) { c.signalFrameLostBeforeStore = true; return; }
     }
+    const store = this.storeOf(c);
+    if (!store) return;
     if (c.signalSession) return;
     const peer = this.peerForRoom(c.roomId);
     if (!peer) return;
@@ -4768,8 +4832,8 @@ export class P2PManager {
     // 2943: this Signal frame came over the live channel of the pair-room
     // peer. If that peer never could sign a bundle, its first key may be taken
     // here (and only here) — the inbox paths stay bound to a verified bundle.
-    this.signalStore.allowFirstUseFor(peer);
-    c.signalSession = getSessionCipher(this.signalStore, peer);
+    store.allowFirstUseFor(peer);
+    c.signalSession = getSessionCipher(store, peer);
     // 449d: Beleg, dass der Responder aus der eingehenden Signal-Nachricht
     // konvergiert (statt auf ECDH zu bleiben).
     console.debug(`[P2P] Signal-Session als Responder aus eingehender Signal-Nachricht abgeleitet (${c.roomId})`);
@@ -4837,6 +4901,8 @@ export class P2PManager {
   /** Verbindung für einen Room starten (idempotent) */
   connect(roomId: string) {
     if (this.conns.has(roomId)) return;
+    // 3301 (H4b): a room of a further own identity runs as that identity.
+    const side = this.ownSideFor(roomId);
     const conn: Conn = {
       roomId,
       pc: null,
@@ -4845,11 +4911,19 @@ export class P2PManager {
       signalSession: null,
       status: 'connecting',
       error: null,
-      identityPayload: this.globalIdentityPayload,
+      identityPayload: side ? side.payload : this.globalIdentityPayload,
+      ...(side ? { own: side.own } : {}),
       destroyed: false,
       renegotiateAttempts: 0,
     };
     this.conns.set(roomId, conn);
+    // 3301 (H4b): once the further identity's store is there, an open channel
+    // still on ECDH says its id again — now with that identity's bundle.
+    if (conn.own) {
+      void conn.own.ready.then(() => {
+        if (!conn.destroyed && conn.channel?.readyState === 'open' && !conn.signalSession) void this.sendIdHandshake(conn);
+      });
+    }
     // Anruf-Schnellstart: persistierte Signal-Session parallel zum Leitungs-Join
     // laden — ein per call_relay eintreffendes Offer ist dann ab dem ersten Join
     // entschlüsselbar, ohne den WebRTC-/id-Handshake abzuwarten (war in boot()).
@@ -5207,10 +5281,11 @@ export class P2PManager {
     // Schnellstart-Frühladen (boot/call_relay), i.d.R. hier schon ein No-Op.
     if (!c.signalSession) await this.ensureSignalSessionLoaded(c);
     if (superseded()) return;
-    if (this.signalStore && peerDeviceId && !c.signalSession && isInitiator) {
+    const ownStore = this.storeOf(c);
+    if (ownStore && peerDeviceId && !c.signalSession && isInitiator) {
       try {
         const { establishSession } = await import('@/app/lib/signal/session-manager');
-        const session = await establishSession(this.signalStore, peerDeviceId);
+        const session = await establishSession(ownStore, peerDeviceId);
         if (session) {
           c.signalSession = session;
           console.debug(`[P2P] Signal-Session als Initiator aus gelerntem Bundle aufgebaut (${c.roomId})`);
@@ -5288,7 +5363,7 @@ export class P2PManager {
         ek: myPubJwk,
         // 379e: signalCapable = „ich kann Signal" (Store da), nicht „Session steht".
         // Die Session baut der Initiator aus dem im id-Handshake empfangenen Bundle.
-        signalCapable: !!this.signalStore,
+        signalCapable: !!this.storeOf(c),
       });
     } else if (offerMsg) {
       // 379e: Responder baut die Session NICHT vorab — sonst würde encryptForConn
@@ -5312,7 +5387,7 @@ export class P2PManager {
         sdp: answer.sdp,
         ek: myPubJwk,
         // 379e: Capability (Store da), nicht Session-Zustand — siehe offer.
-        signalCapable: !!this.signalStore,
+        signalCapable: !!this.storeOf(c),
       });
       // 538/550y: Der ECDH-`sessionKey` steht jetzt (Responder). Den id-Handshake
       // (mit eigenem Bundle) sofort anstoßen — öffnet der DataChannel cross-Netz
@@ -5389,7 +5464,7 @@ export class P2PManager {
       // (oder eine bestehende Signal-Session) verschlüsselt raus; die
       // Gegenseite prüft es self-zertifizierend gegen die Geräte-ID.
       const payload = JSON.parse(c.identityPayload);
-      payload.signalCapable = !!this.signalStore;
+      payload.signalCapable = !!this.storeOf(c);
       payload.deliveryCapable = true; // 802 (4.77): Empfangs-Bestätigung verstanden
       payload.haveCapable = true; // 1816 (Card 0.69): Nachfrage vor dem Nachsenden verstanden
       payload.groupAckCapable = true; // 1758: Kreis-Inhalte werden quittiert
@@ -5399,7 +5474,9 @@ export class P2PManager {
       payload.planAckCapable = true; // 1975: Termin-, Freigabe- und Familien-Sorten werden quittiert
       payload.spreadAckCapable = true; // 1818 (Card 0.81): Quittung mit Weitergabe-Aussage gelesen
       payload.attachmentAckCapable = true; // 2950q: Kreis-Anhänge werden quittiert, wenn sie liegen
-      if (this.localSignalBundle) payload.signalBundle = this.localSignalBundle;
+      // 3301 (H4b): the bundle of the identity this side runs as.
+      const ownBundle = this.bundleOf(c);
+      if (ownBundle) payload.signalBundle = ownBundle;
       // 2943 (K MED 2 / Aras 2943t): the name travels per recipient, by the same
       // rule as the profile share (`profileFieldsVisibleTo` → „personal"). A
       // blocked peer, or one whose category may not see personal data, gets no
@@ -5411,6 +5488,9 @@ export class P2PManager {
       // capabilities from it and waits for the sealed one to name the contact.
       if (!overSignal) {
         delete payload.displayName;
+      } else if (c.own) {
+        // 3301 (H4b): a further identity's name IS its outward nickname — the
+        // name the Haus knows it by; the page's privacy rules are not its.
       } else if (!(await this.idNameVisibleTo(c.roomId))) {
         delete payload.displayName;
         payload.nameWithheld = true;
@@ -5421,14 +5501,15 @@ export class P2PManager {
       // nacheinander beitreten kann. `mlsKeyPackage` (Einzelwert) bleibt für
       // alte Clients während des Rollouts gesetzt.
       try {
-        const rawPool = readLocal('aregoland_mls_handshake_pool');
+        // 3301 (H4b): the key packages of the identity this side runs as.
+        const rawPool = readLocal(c.own ? IDENTITY_MLS_POOL_PREFIX + c.own.identityId : 'aregoland_mls_handshake_pool');
         const pool = rawPool ? (JSON.parse(rawPool) as unknown) : null;
         if (Array.isArray(pool) && pool.length) {
           payload.mlsKeyPackages = pool;
           payload.mlsKeyPackage = pool[0];
         } else {
           // Migrationsfenster: noch nicht in den Pool überführter Einzel-Key.
-          const legacy = readLocal('aregoland_mls_handshake_keypackage');
+          const legacy = c.own ? null : readLocal('aregoland_mls_handshake_keypackage');
           if (legacy) { payload.mlsKeyPackages = [legacy]; payload.mlsKeyPackage = legacy; }
         }
       } catch { /* kein localStorage */ }
@@ -5488,7 +5569,7 @@ export class P2PManager {
       const nameWithheld = info.nameWithheld === true;
       if (idSelfCertified && info.deviceId && (info.displayName || nameWithheld) && info.publicKeyJwk
         && introPeer !== null && introPeer === info.deviceId)
-        this.contactCb?.(nameWithheld ? { ...info, displayName: NO_NAME } : info);
+        this.contactCb?.(nameWithheld ? { ...info, displayName: NO_NAME } : info, c.roomId);
       // 374-A: den öffentlichen P-256-Identitäts-Schlüssel der Gegenseite
       // lokal lernen (auch wenn sie KEIN Kontakt ist) — die Cross-Owner-
       // Cloud braucht ihn, um eine Datei verschlüsselt für ein Haus-
@@ -5535,7 +5616,7 @@ export class P2PManager {
       // 379e: Live-Pre-Key-Bundle der Gegenseite prüfen + lernen. Nur, wenn
       // die behauptete Geräte-ID auch die erwartete Pair-Room-Gegenseite ist;
       // die Prüfung selbst bindet das Bundle self-zertifizierend an die ID.
-      if (info.signalBundle && info.deviceId && info.publicKeyJwk && this.signalStore) {
+      if (info.signalBundle && info.deviceId && info.publicKeyJwk && this.storeOf(c)) {
         const peerId = this.peerForRoom(c.roomId) || info.deviceId;
         if (peerId === info.deviceId) {
           try {
@@ -5567,7 +5648,7 @@ export class P2PManager {
             // seine Session lazy aus genau dieser Nachricht ab.
             if (verified && c.isInitiator && !c.signalSession) {
               const { establishSessionFromBundle } = await import('@/app/lib/signal/session-manager');
-              const session = await establishSessionFromBundle(this.signalStore, info.deviceId, verified);
+              const session = await establishSessionFromBundle(this.storeOf(c)!, info.deviceId, verified);
               if (session) {
                 c.signalSession = session;
                 console.debug(`[P2P] Signal-Session als Initiator aus Live-Bundle aufgebaut (${c.roomId}) — id erneut über Signal senden, damit der Responder konvergiert`);
@@ -5915,7 +5996,7 @@ export class P2PManager {
       // Nicht-Gruppen-Pakete fallenlässt (Gruppen-Pakete kommen durch).
       let dropUnknownNonGroup = false;
       try {
-        const me = loadIdentity();
+        const me = ownIdentityForRoom(c.roomId);
         if (me?.deviceId && c.roomId.includes(':')) {
           const parts = c.roomId.split(':');
           const peerId = parts.find((p) => p !== me.deviceId);

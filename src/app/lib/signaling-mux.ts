@@ -38,6 +38,7 @@
  * `getSignalingMux()` — beide öffnen keine eigenen Sockets mehr.
  */
 
+import { ownIdentityForRoom } from '@/app/lib/identities/haus-identity';
 import { logDiag } from '@/app/lib/diagnostics';
 import { signalingWsUrl } from '@/app/lib/server-base';
 import { loadIdentity } from '@/app/auth/identity';
@@ -587,7 +588,10 @@ export class SignalingMux {
     const ws = this.ws;
     // 2955bq: bound to THIS line (its nonce, `getLineProof`). The nonce is
     // asked once per line; the join wave shares it.
-    void getLineProof(ws, loadIdentity(), 'join').then((proof) => {
+    // 3301 (H4b): a pair room of a further own identity (a profile's 1:1) is
+    // joined as that identity, proven with its key — the server keeps it beside
+    // the line's own id (H4a).
+    void getLineProof(ws, ownIdentityForRoom(roomId) ?? loadIdentity(), 'join').then((proof) => {
       // Zwischen dem Anfordern und dem Senden liegt eine Unterschrift; die
       // Leitung kann in der Zeit gewechselt oder zugegangen sein. Dann NICHT
       // senden — `onopen` des Nachfolgers holt den Join ohnehin nach.

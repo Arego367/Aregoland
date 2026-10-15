@@ -4590,7 +4590,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     });
 
     // Kontakt-Austausch über DataChannel — Status prüfen
-    manager.onContactDiscovered((info) => {
+    manager.onContactDiscovered((info, roomId) => {
+      // 3301 (H4b): a peer met under a FURTHER own identity (a profile's 1:1) is
+      // never filed as the page's contact — it belongs to that identity.
+      const meHere = roomId ? ownIdentityForRoom(roomId) : null;
+      if (meHere && meHere.deviceId !== loadIdentity()?.deviceId) return;
       const status = getContactStatus(info.deviceId);
       if (status === 'removed') return;
 

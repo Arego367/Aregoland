@@ -38,6 +38,8 @@ const procText = proc.text.split(IMPORT_LEARNED).join("__learned()");
 const learnedCalls = [];
 const scope = {
   loadIdentity: () => ({ deviceId: ME }),
+  // 3301 (H4b): the own identity on this side of a room — here always the page.
+  ownIdentityForRoom: () => ({ deviceId: ME }),
   diagShortId: (s) => String(s).slice(0, 6),
   NO_NAME: "", // shareable-name.ts
   __learned: async () => ({
@@ -55,6 +57,7 @@ async function run(roomId, info) {
     contactCb: (i) => seen.push(i),
     haveCapWaiters: new Map(),
     signalStore: null,
+    storeOf: () => null, // 3301 (H4b)
   };
   const c = { roomId };
   await processIdFrame.call(self, c, JSON.stringify(info));
