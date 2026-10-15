@@ -812,24 +812,46 @@ export async function deleteProfile(
     throw new Error("server_unlink_failed");
   }
 
+  forgetProfileHere(profileId, target.isSeparated);
+  // 3301 (F7): the person's other own devices drop it too (the identity list
+  // carries the removal; a device that misses it learns it at its next line).
+  if (target.isSeparated) {
+    void import("./identities/identity-list-sync")
+      .then((m) => m.announceIdentityRemoved(profileId))
+      .catch(() => undefined);
+  }
+}
+
+/**
+ * Everything of one profile on THIS device goes: its put-away stand, its list
+ * entry, its identity record and bindings, its keys, its session token, a
+ * pending join and — for a separated profile — its Signal store. Never the
+ * active profile (that one leaves through {@link leaveDeletedProfile}).
+ * 3301 (F7): the one local half of „a profile ends", for the delete here and
+ * for a deletion learned from another own device or from the server.
+ */
+export function forgetProfileHere(profileId: string, separated = true): void {
+  if (!profileId || profileId === getActiveProfileId()) return;
   // Lokalen Snapshot löschen
   dropProfileSnapshot(profileId);
   // 3301: its identity and every binding to it go — before the Signal store,
   // which the sweep keeps while the registry still names it.
   forgetIdentity(profileId);
   dropIdentityKeys(profileId);
+  dropLocal(`aregoland_identity_session_token_${profileId}`);
+  // A pending join for it is dropped by the join itself (only listed
+  // identities stay pending, `askForMissingIdentities`).
   // 3277: a separated profile's own Signal store goes too (private identity
   // key, sessions). Best effort: what stays is swept at the next start.
   // 3284: a non-separated profile has no store of its own — it runs under the
   // main identity's unsuffixed one, which the profiles that remain still use.
-  if (target.isSeparated) {
+  if (separated) {
     void import("./signal/identity-sweep")
       .then((m) => m.dropSignalIdentity(profileId))
       .catch(() => undefined);
   }
-
   // Meta-Eintrag entfernen
-  setProfilesMeta(profiles.filter(p => p.id !== profileId));
+  setProfilesMeta(listProfiles().filter(p => p.id !== profileId));
 }
 
 /** The put-away stand of a profile, gone for good. */

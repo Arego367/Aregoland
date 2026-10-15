@@ -223,6 +223,22 @@ try {
     finally { db.close(); }
   })();
   ok(reg.status === 200 && holders === [KA.id, p.deviceId, h.deviceId].sort().join(","), "7: the server takes the app's proofs — one channel, three identities");
+
+  // 8. 3301 (F7): A deletes P — the server ends P on BOTH devices, B drops its half.
+  on("A");
+  await profiles.deleteProfile(p.id, HASH, mainA);
+  const rowsLeft = (() => {
+    const db = new Database(TEST_DB, { readonly: true });
+    try { return db.prepare(`SELECT COUNT(*) AS n FROM eudi_identity_link WHERE profile_root = ?`).get(p.id).n; }
+    finally { db.close(); }
+  })();
+  ok(rowsLeft === 0, "8: deleting P on A ends P's rows on both devices");
+  ok(!keysStore.readIdentityKeys(p.id) && !registry.getIdentity(p.id), "8: A dropped P locally");
+  on("B");
+  ok(listSync.applyOwnIdentityRemoved(p.id), "8: B takes the removal from the identity list");
+  await new Promise((r) => setTimeout(r, 50));
+  ok(!keysStore.readIdentityKeys(p.id) && !registry.getIdentity(p.id) && !profiles.listProfiles().some((x) => x.id === p.id)
+    && localStorage.getItem(`__p_${p.id}__aregoland_identity`) === null, "8: B dropped keys, record, list entry and stand");
 } catch (e) {
   failed++;
   console.error(e?.stack || e);

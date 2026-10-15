@@ -170,6 +170,15 @@ localStorage.setItem("aregoland_identities", JSON.stringify(raw.filter((r) => r.
 ok(identityFor({ kind: "haus", ref: "space-1" }) === null, "3: a binding to an identity no longer here → main");
 localStorage.setItem("aregoland_identities", JSON.stringify(raw));
 
+// 3301 (F7): leaving the last place notes the day; using it again clears it.
+registry.bindIdentity(b.id, "haus", "space-9");
+registry.unbindIdentity("haus", "space-1");
+ok(registry.leaveBinding("haus", "space-9") && typeof registry.getIdentity(b.id)?.leftAt === "string"
+  && !registry.bindingFor("haus", "space-9"), "7: leaving its last place notes the day, the binding goes");
+ok(!!registry.getIdentity(b.id), "7: the identity itself stays");
+registry.bindIdentity(b.id, "haus", "space-10");
+ok(registry.getIdentity(b.id)?.leftAt === null, "7: bound again, it is no longer left");
+
 // 6. Delete B; the sweep keeps what the registry names.
 await initializeSignal(OLD);
 await profiles.deleteProfile(b.id, "hash", main);

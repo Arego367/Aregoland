@@ -38,6 +38,12 @@ export interface IdentityRecord {
   hidden: boolean;
   /** 3301 (F3): when the record or its bindings last changed — the list travels LWW. */
   updatedAt: string;
+  /**
+   * 3301 (F7): when the identity lost its last place (left or removed from its
+   * Haus) — the profile stays until the person deletes it; „Brauchst du dieses
+   * Profil noch?" asks 6 months after this (3301t). null while it is in use.
+   */
+  leftAt?: string | null;
 }
 
 export interface IdentityBinding {
@@ -88,6 +94,7 @@ export function listIdentities(): IdentityRecord[] {
     createdAt: typeof r.createdAt === 'string' ? r.createdAt : '',
     hidden: r.hidden === true,
     updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : '',
+    leftAt: typeof r.leftAt === 'string' && r.leftAt ? r.leftAt : null,
   }));
 }
 
@@ -153,7 +160,9 @@ export function bindIdentity(identityId: string, kind: string, ref: string): boo
   const rest = listBindings().filter((b) => !(b.kind === kind && b.ref === ref));
   if (!writeLocalList(IDENTITY_BINDINGS_KEY, [...rest, { identityId, kind, ref }])) return false;
   // The bindings travel inside their identity's entry — both entries changed.
-  touchIdentity(identityId);
+  // 3301 (F7): an identity in use again is no longer „left".
+  const self = getIdentity(identityId);
+  if (self) putIdentity({ ...self, leftAt: null });
   if (before && before.identityId !== identityId) touchIdentity(before.identityId);
   return true;
 }
@@ -181,6 +190,22 @@ export function replaceBindingsOf(identityId: string, incoming: { kind: string; 
   const ok = writeLocalList(IDENTITY_BINDINGS_KEY, next);
   if (ok) changed();
   return ok;
+}
+
+/**
+ * 3301 (F7): the person left the place, or was removed from it — the binding
+ * goes, and an identity left without any place notes the day (`leftAt`). The
+ * identity itself stays until the person deletes it; nothing is deleted here.
+ */
+export function leaveBinding(kind: string, ref: string): boolean {
+  const before = bindingFor(kind, ref);
+  if (!unbindIdentity(kind, ref)) return false;
+  if (!before) return true;
+  const own = getIdentity(before.identityId);
+  if (own && !listBindings().some((b) => b.identityId === own.id)) {
+    return putIdentity({ ...own, leftAt: new Date().toISOString() });
+  }
+  return true;
 }
 
 /** The place goes back to the main identity. */

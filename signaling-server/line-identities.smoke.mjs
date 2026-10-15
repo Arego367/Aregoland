@@ -121,7 +121,7 @@ try {
 
   console.log('--- 2: refusals ---');
   ok((await proveIdentity(k, S))?.error === 'not_own', '2b a stranger is not taken');
-  ok((await proveIdentity(k, X))?.error === 'not_own', '2c an id under no anchor is not taken');
+  ok((await proveIdentity(k, X))?.error === 'unknown_identity', '2c an id with no row is answered unknown_identity');
   const wrongKey = await proveIdentity(k, P, { signer: K });
   ok(wrongKey?.error === 'invalid_proof', '2d a proof by another key is refused');
   {

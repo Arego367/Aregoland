@@ -14,8 +14,8 @@
 //      per profile; the account cannot wish the profile's AL-ID (taken).
 //   6. Start-up: a separated row from before 3301 gets its root and an anchor
 //      from the AL-ID it carries — nothing changes for it.
-//   7. The anchor goes with the profile's last device; the account deletion
-//      takes every profile anchor of the person.
+//   7. Deleting from inside a profile ends the whole profile and its anchor;
+//      the account deletion takes every profile anchor of the person.
 //
 // Run: node signaling-server/profile-cluster.smoke.mjs
 
@@ -190,9 +190,11 @@ try {
   assertEq(alIdOf(X.id), 'AL-OLDPROF', '6 nothing changed for it');
 
   console.log('--- 7: the anchor goes with the profile ---');
-  assertEq((await post('/account/delete', await signAccountDelete(D2, { public_key_jwk: D2.jwk }))).status, 200, '7 D2 deleted');
-  assertEq(anchorOf(S1.id)?.al_id, newAl, '7 the anchor stays while S1 is left');
-  assertEq((await post('/account/delete', await signAccountDelete(S1, { public_key_jwk: S1.jwk }))).status, 200, '7 S1 deleted');
+  // 3301 (F7): deleting from inside a profile ends the WHOLE profile.
+  const delP = await post('/account/delete', await signAccountDelete(D2, { public_key_jwk: D2.jwk }));
+  assertEq(delP.status, 200, '7 deleted from D2');
+  assertEq(delP.json?.deleted_count, 2, '7 both devices of the profile went');
+  assertEq(rootOf(S1.id), null, '7 S1 went with it');
   assertEq(anchorOf(S1.id), null, '7 the anchor goes with the last device');
   await login(S2);
   assertEq(!!anchorOf(S2.id), true, 'setup: S2 has an anchor');

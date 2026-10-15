@@ -2351,6 +2351,21 @@ export async function linkDeviceIntoProfile(p: {
    */
   recoveryProof?: { signature: string };
 }): Promise<string | null> {
+  // 3301 (F7): the main identity of THIS install signs that it carries the new
+  // profile row — the row then leaves the account with this device. Left out
+  // on a WebAuthn key (it would ask for a touch in the background).
+  let carrierProof: { device_id: string; public_key_jwk: JsonWebKey; signature: string } | undefined;
+  const main = loadIdentity();
+  if (main && main.deviceId !== p.deviceId && main.keyType !== 'webauthn') {
+    try {
+      carrierProof = {
+        device_id: main.deviceId,
+        public_key_jwk: main.publicKeyJwk,
+        signature: await signData(getSigningKey(main),
+          main.deviceId + 'identity_profile_carrier' + p.deviceId + p.eudiHash + p.profileRoot + p.timestamp),
+      };
+    } catch { carrierProof = undefined; }
+  }
   const signature = await signData({ keyType: 'jwk', privateKeyJwk: p.privateKeyJwk }, p.deviceId + 'identity_link' + p.eudiHash + p.timestamp);
   const resp = await fetch('/identity/link', {
     method: 'POST',
@@ -2365,6 +2380,7 @@ export async function linkDeviceIntoProfile(p: {
       profile_root: p.profileRoot,
       ...(p.proof ? { profile_proof: p.proof } : {}),
       ...(p.recoveryProof ? { profile_recovery_proof: p.recoveryProof } : {}),
+      ...(carrierProof ? { carrier_proof: carrierProof } : {}),
     }),
   });
   if (!resp.ok) throw new Error('profile_link_failed');

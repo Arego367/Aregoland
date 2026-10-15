@@ -94,7 +94,10 @@ function carried(identityId: string): boolean {
  */
 export async function askForMissingIdentities(now = Date.now()): Promise<number> {
   if (!onMainIdentity()) return 0;
-  let pending = readPending().filter((p) => !carried(p.identityId));
+  // 3301 (F7): pending only for identities still listed and not carried here —
+  // a deleted identity's key pair goes.
+  const listed = new Set(listIdentities().map((r) => r.id));
+  let pending = readPending().filter((p) => listed.has(p.identityId) && !carried(p.identityId));
   let asked = 0;
   for (const record of listIdentities()) {
     if (record.hidden || carried(record.id)) continue;

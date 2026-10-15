@@ -115,6 +115,11 @@ export function routeIdentityFrame(ws: WebSocket, msg: Record<string, unknown> |
     // Only the answer to a proof THIS line sent and still waits for counts.
     if (!identityId) return true;
     waiting!.delete(deviceId);
+    // 3301 (F7): the server knows no row for it any more — the identity was
+    // deleted on another device; its local half goes here too.
+    if (msg.type === 'auth_identity_error' && msg.error === 'unknown_identity') {
+      void import('@/app/lib/profiles').then((m) => m.forgetProfileHere(identityId)).catch(() => undefined);
+    }
     if (msg.type === 'auth_identity_ok') {
       if (typeof msg.session_token === 'string' && msg.session_token) {
         writeLocal(tokenKey(identityId), msg.session_token);

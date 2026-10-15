@@ -8,9 +8,13 @@
  * device that carries only some profile must not learn the others from it.
  *
  * Hidden identities (2.7.4) never travel by themselves (CEO 3301e): they are
- * neither sent nor taken over a hidden entry here. Removal does not travel
- * through this pot — deleting an identity on all own devices is its own path
- * (3301 F7).
+ * neither sent nor taken over a hidden entry here.
+ *
+ * 3301 (F7): a removal travels — the profile was deleted on the server
+ * (`deleteProfile`), and every own device drops its local half of it
+ * (`forgetProfileHere`). A device that misses the removal (offline, or the
+ * identity was hidden and never in this list) learns it at its next line: the
+ * server answers `unknown_identity` (`inbox-identities.ts`).
  *
  * An entry for an identity this device does not carry yet is the cue for the
  * join (`identity-join.ts`): this device makes its own key for it and asks an
@@ -18,7 +22,7 @@
  */
 
 import { activeSignalIdentityId } from '@/app/lib/signal/identity-scope';
-import { definePot, registerSyncPot, syncUpsert } from '@/app/lib/sync-engine';
+import { definePot, registerSyncPot, syncRemove, syncUpsert } from '@/app/lib/sync-engine';
 import {
   IDENTITIES_CHANGED_EVENT, getIdentity, listBindings, listIdentities, putIdentity, replaceBindingsOf,
   type IdentityRecord,
@@ -32,6 +36,8 @@ export interface OwnIdentityItem {
   createdAt: string;
   updatedAt: string;
   bindings: { kind: string; ref: string }[];
+  /** 3301 (F7): when it lost its last place (null while in use). */
+  leftAt?: string | null;
 }
 
 export const POT_OWN_IDENTITIES = definePot<OwnIdentityItem>('own_identities');
@@ -50,6 +56,7 @@ export function toOwnIdentityItem(record: IdentityRecord): OwnIdentityItem {
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     bindings: listBindings().filter((b) => b.identityId === record.id).map(({ kind, ref }) => ({ kind, ref })),
+    leftAt: record.leftAt ?? null,
   };
 }
 
@@ -88,6 +95,7 @@ export function applyOwnIdentityItem(item: unknown): boolean {
       createdAt: typeof item.createdAt === 'string' && item.createdAt ? item.createdAt : before?.createdAt ?? item.updatedAt,
       hidden: false,
       updatedAt: item.updatedAt,
+      leftAt: typeof item.leftAt === 'string' && item.leftAt ? item.leftAt : null,
     }, { keepStamp: true });
     if (!ok) return false;
     replaceBindingsOf(item.id, item.bindings);
@@ -106,6 +114,18 @@ export function readOwnIdentityItems(): OwnIdentityItem[] {
   return listIdentities().filter((r) => !r.hidden).map(toOwnIdentityItem);
 }
 
+/** Announce to the own devices that this identity ended (after the server purge). */
+export function announceIdentityRemoved(id: string): void {
+  if (id) syncRemove(POT_OWN_IDENTITIES as unknown as Parameters<typeof syncRemove>[0], id);
+}
+
+/** Another own device deleted the identity: drop it here too (never the active one). */
+export function applyOwnIdentityRemoved(id: string): boolean {
+  if (!id || !onMainIdentity() || !getIdentity(id)) return false;
+  void import('@/app/lib/profiles').then((m) => m.forgetProfileHere(id)).catch(() => undefined);
+  return true;
+}
+
 let wired = false;
 
 export function initIdentityListSync(): void {
@@ -116,8 +136,7 @@ export function initIdentityListSync(): void {
     idOf: (item) => item.id,
     updatedAtOf: (item) => item.updatedAt,
     applyUpsert: (item) => applyOwnIdentityItem(item),
-    // Removal is 3301 F7's own path, never a side effect of this list.
-    applyRemove: () => false,
+    applyRemove: (id) => applyOwnIdentityRemoved(id),
     readState: readOwnIdentityItems,
     accept: () => onMainIdentity(),
   });

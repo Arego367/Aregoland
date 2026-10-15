@@ -153,7 +153,7 @@ export const EXPORT_TABELLEN = {
       : { sql: `eudi_hash = ? AND is_separated = 0`, params: [ctx.anker] }),
     spalten: ['device_id', 'is_separated', 'device_name', 'created_at', 'last_seen_at',
       'attestation', 'key_material', 'attestation_verified', 'hardware_security_level',
-      'cloud_device_mode', 'is_storage_device', 'eudi_verified', 'profile_root'],
+      'cloud_device_mode', 'is_storage_device', 'eudi_verified', 'profile_root', 'carrier_device_id'],
     weggelassen: { eudi_hash: 'EUDI-Anker — Kategorie statt Wert, siehe EUDI_KATEGORIE.' },
   },
   push_tokens: {

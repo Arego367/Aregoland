@@ -2557,6 +2557,12 @@ async function initDb() {
   // used for (no kind column, Aras 3217co).
   try { db.run(`ALTER TABLE eudi_identity_link ADD COLUMN profile_root TEXT DEFAULT NULL`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_eudi_identity_link_profile ON eudi_identity_link(eudi_hash, profile_root)`); } catch {}
+  // 3301 (F7): the MAIN device that carries this profile row on the same install
+  // (set when the row is made, with that device's signature). When the main
+  // device leaves the account, the profile rows it carried leave with it — the
+  // install is gone, nothing could still use them. NULL on main rows and on
+  // profile rows from before 3301 (a profile then had one device only).
+  try { db.run(`ALTER TABLE eudi_identity_link ADD COLUMN carrier_device_id TEXT DEFAULT NULL`); } catch {}
   // A separated row from before 3301 was a one-device profile: it is its own root.
   try { db.run(`UPDATE eudi_identity_link SET profile_root = device_id WHERE is_separated = 1 AND profile_root IS NULL`); } catch {}
 
@@ -4133,8 +4139,13 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
   const purgeBanAnchors = banAnchorsForDevice(deviceId);
   // 3301 (F2): the profile this row belongs to — its anchor goes with its last device.
   const purgeProfile = findProfileOfDevice(deviceId);
+  // 3301 (F7): the profile rows this (main) device carried on its install.
+  const carried = purgeProfile ? [] : profileRowsCarriedBy(deviceId);
   try { db.run(`DELETE FROM eudi_identity_link WHERE device_id = ?`, [deviceId]); } catch {}
   if (purgeProfile) dropProfileAnchorIfEmpty(purgeProfile.eudiHash, purgeProfile.profileRoot);
+  for (const id of carried) {
+    try { await purgeSingleDeviceId(id, { reason }); } catch {}
+  }
   // Aufgabe 1175b: Hauptgerät-Marker mit weg, falls vorhanden.
   // 483h/483l: guardian_settings_sync und pending_child_sync sind ausgebaut — beim
   // Konto-Reset nichts mehr zu löschen (keine Verwalter→Kind-Server-Puffer mehr).
@@ -15371,6 +15382,39 @@ function resolvePersonAnchorAlId(deviceId) {
  * 3301 (F2): a profile cluster has lost a device — when none is left, its
  * anchor goes (the profile is gone; R6). Called after a link row was removed.
  */
+/**
+ * 3301 (F7): an identity (separated profile) ends — every device row of its
+ * cluster is purged (rows, AL-ID, push tokens, session tokens, tombstone), and
+ * its anchor goes with the last one. Returns how many ids went.
+ */
+async function deleteProfileCluster(deviceId, { reason = 'manual' } = {}) {
+  const profile = findProfileOfDevice(deviceId);
+  if (!profile) return 0;
+  const ids = listProfileDeviceIds(profile.eudiHash, profile.profileRoot, { storage: true });
+  for (const id of ids) await purgeSingleDeviceId(id, { reason });
+  dropProfileAnchorIfEmpty(profile.eudiHash, profile.profileRoot);
+  return ids.length;
+}
+
+/** 3301 (F7): the profile rows a main device carries on its install. */
+function profileRowsCarriedBy(mainDeviceId) {
+  if (!db || !mainDeviceId) return [];
+  const r = db.exec(
+    `SELECT device_id FROM eudi_identity_link WHERE is_separated = 1 AND carrier_device_id = ?`, [mainDeviceId]);
+  return r.length ? r[0].values.map(([id]) => id) : [];
+}
+
+/**
+ * 3301 (F7): a main device left its account (removed, or purged) — the profile
+ * rows on its install go with it; each profile keeps its other devices, and
+ * one left without any loses its anchor (`dropProfileAnchorIfEmpty`).
+ */
+async function purgeCarriedProfileRows(mainDeviceId, { reason = 'manual' } = {}) {
+  for (const id of profileRowsCarriedBy(mainDeviceId)) {
+    await purgeSingleDeviceId(id, { reason });
+  }
+}
+
 function dropProfileAnchorIfEmpty(eudiHash, profileRoot) {
   if (!db || !eudiHash || !profileRoot) return;
   if (listProfileDeviceIds(eudiHash, profileRoot, { storage: true }).length) return;
@@ -28944,7 +28988,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   if (req.method === 'POST' && req.url === '/identity/link') {
     try {
       const body = await readBody(req);
-      const { eudi_hash, device_id, device_name, attestation, attestation_chain, key_material, hardware_security_level, signature, timestamp, public_key_jwk, role, hold_claim, profile_root, profile_proof, profile_recovery_proof } = JSON.parse(body);
+      const { eudi_hash, device_id, device_name, attestation, attestation_chain, key_material, hardware_security_level, signature, timestamp, public_key_jwk, role, hold_claim, profile_root, profile_proof, profile_recovery_proof, carrier_proof } = JSON.parse(body);
       // 611d: role:'storage' kennzeichnet ein reines Speicher-Gerät (Nest) schon
       // im /identity/link selbst — siehe Insert-Pfad unten. Jeder andere/fehlende
       // Wert = normales Personen-Gerät (unverändertes Verhalten).
@@ -29170,13 +29214,26 @@ const server = createServer(guardHttpHandler(async (req, res) => {
             return;
           }
           const name = typeof device_name === 'string' ? device_name.slice(0, 80) : null;
+          // 3301 (F7): the main device of the same install, when it signs
+          // `<carrier>identity_profile_carrier<new id><hash><root><ts>` — the
+          // row then leaves the account with that device. Optional.
+          let carrier = null;
+          if (carrier_proof && typeof carrier_proof === 'object' && typeof carrier_proof.signature === 'string') {
+            const cid = sanitizeId(carrier_proof.device_id);
+            if (cid && isLinkedUnderEudi(normalized, cid)
+              && !(await suppliedKeyAnchorError(cid, carrier_proof.public_key_jwk))
+              && await verifyIdentityOwnership(cid, carrier_proof.signature,
+                cid + 'identity_profile_carrier' + id + normalized + root + timestamp, carrier_proof.public_key_jwk)) {
+              carrier = cid;
+            }
+          }
           // Vouched for by a device of the profile, which is itself verified
           // the way every profile row is (593a: a profile starts verified).
           db.run(
             `INSERT INTO eudi_identity_link
-               (eudi_hash, device_id, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level, eudi_verified, cloud_device_mode, is_storage_device, profile_root)
-             VALUES (?, ?, 1, ?, ?, ?, NULL, ?, ?, ?, 1, NULL, 0, ?)`,
-            [normalized, id, name, now, now, keyMaterialValue, attestationVerified, securityLevelValue, root]
+               (eudi_hash, device_id, is_separated, device_name, created_at, last_seen_at, attestation, key_material, attestation_verified, hardware_security_level, eudi_verified, cloud_device_mode, is_storage_device, profile_root, carrier_device_id)
+             VALUES (?, ?, 1, ?, ?, ?, NULL, ?, ?, ?, 1, NULL, 0, ?, ?)`,
+            [normalized, id, name, now, now, keyMaterialValue, attestationVerified, securityLevelValue, root, carrier]
           );
           const userRow = db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [id]);
           if (userRow.length && userRow[0].values.length) {
@@ -29445,10 +29502,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // profile): purged whole — rows, AL-ID, tombstone, open sockets. A retry
       // finds no link row and answers `target_not_linked`, which the app takes
       // as done.
+      // 3301 (F7): the WHOLE profile ends — every device that carries it.
       if (isSeparatedProfileRow(target_device_id)) {
-        await purgeSingleDeviceId(target_device_id, { reason: 'manual' });
+        const purged = await deleteProfileCluster(target_device_id, { reason: 'manual' });
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true, purged: true, linked_identities: listClusterForCaller(normalized, device_id) }));
+        res.end(JSON.stringify({ ok: true, purged: true, purged_count: purged, linked_identities: listClusterForCaller(normalized, device_id) }));
         return;
       }
       db.run(
@@ -29489,6 +29547,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           [normalized, target_device_id, new Date().toISOString()]
         );
       }
+      // 3301 (F7): the profiles on the removed device's install go with it.
+      await purgeCarriedProfileRows(target_device_id, { reason: 'manual' });
       // 1171: nur der Cluster des (signiert nachgewiesenen) Aufrufers. Hat er
       // sich selbst entlinkt, ist er nicht mehr drin und bekommt eine leere
       // Liste — richtig so: er steht dem Konto ab jetzt nicht mehr vor (2.7.14).
@@ -30187,9 +30247,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // 3301 (F2): the profile's first device is its root (`profile_root`).
         db.run(
           `INSERT INTO eudi_identity_link
-             (eudi_hash, device_id, is_separated, device_name, created_at, last_seen_at, eudi_verified, profile_root)
-           VALUES (?, ?, 1, ?, ?, ?, 1, ?)`,
-          [normalized, newId, name, now, now, newId]
+             (eudi_hash, device_id, is_separated, device_name, created_at, last_seen_at, eudi_verified, profile_root, carrier_device_id)
+           VALUES (?, ?, 1, ?, ?, ?, 1, ?, ?)`,
+          [normalized, newId, name, now, now, newId, device_id]
         );
         // 3274 (D2): the new profile is the same person — it carries the
         // account's guardians, level and child switches from its first second
@@ -31048,10 +31108,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // call collected every row under the eudi_hash — tapping „Konto löschen"
       // inside a second profile erased the main account and all profiles. The
       // whole account (all profiles with it) is deleted only from a main row.
+      // 3301 (F7): … and that profile on every device that carries it.
       if (isSeparatedProfileRow(device_id)) {
-        await purgeSingleDeviceId(device_id, { reason: 'manual' });
+        const deleted = await deleteProfileCluster(device_id, { reason: 'manual' });
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true, deleted_count: 1, scope: 'profile' }));
+        res.end(JSON.stringify({ ok: true, deleted_count: deleted, scope: 'profile' }));
         return;
       }
       const result = await deleteAccountForUser(device_id, { reason: 'manual' });
@@ -34552,8 +34613,20 @@ wss.on('connection', (ws, req) => {
         reply('auth_identity_error', { error: 'too_many' });
         return;
       }
+      // 3301 (F7): three answers the app reads apart — the line has no anchor
+      // (nothing to say about the identity), the identity has no row any more
+      // (it was deleted: the app drops it here too), or it is someone else's.
       const anchor = personAnchorOf(session.device_id);
-      if (!anchor || personAnchorOf(id) !== anchor) {
+      if (!anchor) {
+        reply('auth_identity_error', { error: 'no_anchor' });
+        return;
+      }
+      const idAnchor = personAnchorOf(id);
+      if (idAnchor === null) {
+        reply('auth_identity_error', { error: 'unknown_identity' });
+        return;
+      }
+      if (idAnchor !== anchor) {
         reply('auth_identity_error', { error: 'not_own' });
         return;
       }
