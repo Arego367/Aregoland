@@ -78,6 +78,42 @@ export interface RecoveryVault {
   guardian_ids: string[];
   /** ISO-Zeit der Hinterlegung (reine Anzeige). */
   created_at: string;
+  /**
+   * 3301 (F4): the person's own identities (separated profiles), so a lost
+   * phone takes none with it. Optional: an older app reads the vault without it,
+   * a vault without identities stays byte for byte what it was.
+   */
+  identities?: VaultIdentity[];
+}
+
+/** 3301 (F4): one identity in the vault — enough to sign a new device back in. */
+export interface VaultIdentity {
+  /** The identity id (= its profile id, the same on every device). */
+  id: string;
+  /** Its cluster on the server (`profile_root`). */
+  profile_root: string;
+  /** The identity's account secret. */
+  account_secret: string;
+  /** Private half of the identity's recovery key (its public half is on the server). */
+  recovery_jwk: JsonWebKey;
+  nickname: string;
+  created_at: string;
+  hidden: boolean;
+}
+
+function readVaultIdentities(raw: unknown): VaultIdentity[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((i): i is VaultIdentity => {
+    const v = i as Partial<VaultIdentity> | null;
+    return !!v && typeof v.id === "string" && !!v.id && typeof v.profile_root === "string" && !!v.profile_root
+      && typeof v.account_secret === "string" && !!v.account_secret
+      && !!v.recovery_jwk && typeof v.recovery_jwk === "object";
+  }).map((v) => ({
+    id: v.id, profile_root: v.profile_root, account_secret: v.account_secret, recovery_jwk: v.recovery_jwk,
+    nickname: typeof v.nickname === "string" ? v.nickname : "",
+    created_at: typeof v.created_at === "string" ? v.created_at : "",
+    hidden: v.hidden === true,
+  }));
 }
 
 /** Zwei getrennte Werte aus EINEM Nachweis — Marke fürs Nest, Schlüssel für uns. */
@@ -301,6 +337,7 @@ export async function openSealedRecoveryVault(
       ? obj.guardian_ids.filter((g): g is string => typeof g === "string" && g.length > 0)
       : [],
     created_at: typeof obj.created_at === "string" ? obj.created_at : "",
+    ...(Array.isArray(obj.identities) ? { identities: readVaultIdentities(obj.identities) } : {}),
   };
 }
 
@@ -329,7 +366,13 @@ export async function eudiProofFingerprint(proof: EudiProof): Promise<string> {
  * aber ein Geheimnis, mit dem nichts Neues mehr lesbar ist.
  */
 export async function recoveryVaultFingerprint(vault: RecoveryVault): Promise<string> {
-  const material = `${vault.eudi_hash}|${vault.account_secret}|${[...vault.guardian_ids].sort().join(",")}`;
+  // 3301 (F4): the identities count only when there are any — a vault without
+  // them keeps the fingerprint it always had (no needless deposit after an update).
+  const identities = vault.identities?.length
+    ? `|${[...vault.identities].sort((a, b) => a.id.localeCompare(b.id))
+      .map((i) => `${i.id}:${i.profile_root}:${i.account_secret}:${String(i.recovery_jwk.d ?? "")}:${i.hidden ? 1 : 0}`).join(",")}`
+    : "";
+  const material = `${vault.eudi_hash}|${vault.account_secret}|${[...vault.guardian_ids].sort().join(",")}${identities}`;
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(material) as BufferSource);
   const view = new Uint8Array(digest);
   let hex = "";

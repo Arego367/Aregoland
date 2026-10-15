@@ -2289,6 +2289,45 @@ export interface OwnClusterSnapshot {
 }
 
 /**
+ * 3301 (F4): set the PUBLIC half of an own identity's recovery key on the
+ * server, signed by this device's key under the identity over
+ * `<id>profile_recovery_key<root><x>.<y><ts>`. First wins: `"set"` when this
+ * key is now the profile's, `"taken"` when another one was set before (its
+ * private half then comes from a sibling), `"failed"` otherwise.
+ */
+export async function registerProfileRecoveryKey(p: {
+  deviceId: string;
+  publicKeyJwk: JsonWebKey;
+  privateKeyJwk: JsonWebKey;
+  profileRoot: string;
+  recoveryPublicJwk: JsonWebKey;
+}): Promise<'set' | 'taken' | 'failed'> {
+  const timestamp = new Date().toISOString();
+  const { x, y } = p.recoveryPublicJwk;
+  if (!x || !y) return 'failed';
+  try {
+    const signature = await signData({ keyType: 'jwk', privateKeyJwk: p.privateKeyJwk },
+      p.deviceId + 'profile_recovery_key' + p.profileRoot + x + '.' + y + timestamp);
+    const resp = await fetch('/identity/profile-recovery-key', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        device_id: p.deviceId,
+        public_key_jwk: p.publicKeyJwk,
+        signature,
+        timestamp,
+        recovery_jwk: { kty: 'EC', crv: 'P-256', x, y },
+      }),
+    });
+    if (resp.ok) return 'set';
+    const err = await resp.json().catch(() => null) as { error?: unknown } | null;
+    return err?.error === 'recovery_key_set' ? 'taken' : 'failed';
+  } catch {
+    return 'failed';
+  }
+}
+
+/**
  * 3301 (F3): link THIS device into an own identity's cluster (a separated
  * profile) with the key this device made for it. `proof` is the signature of
  * a device that already carries the identity over
@@ -2304,7 +2343,13 @@ export async function linkDeviceIntoProfile(p: {
   eudiHash: string;
   profileRoot: string;
   timestamp: string;
-  proof: { device_id: string; public_key_jwk: JsonWebKey; signature: string };
+  /** A device of the profile vouches (F3) … */
+  proof?: { device_id: string; public_key_jwk: JsonWebKey; signature: string };
+  /**
+   * … or, when none is left, the profile's recovery key from the Nest vault
+   * (F4): its signature over `identity_link_profile_recover<this id><hash><root><ts>`.
+   */
+  recoveryProof?: { signature: string };
 }): Promise<string | null> {
   const signature = await signData({ keyType: 'jwk', privateKeyJwk: p.privateKeyJwk }, p.deviceId + 'identity_link' + p.eudiHash + p.timestamp);
   const resp = await fetch('/identity/link', {
@@ -2318,7 +2363,8 @@ export async function linkDeviceIntoProfile(p: {
       timestamp: p.timestamp,
       key_material: 'software',
       profile_root: p.profileRoot,
-      profile_proof: p.proof,
+      ...(p.proof ? { profile_proof: p.proof } : {}),
+      ...(p.recoveryProof ? { profile_recovery_proof: p.recoveryProof } : {}),
     }),
   });
   if (!resp.ok) throw new Error('profile_link_failed');

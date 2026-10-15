@@ -25,6 +25,8 @@
  * er beim Einrichten des Nests eingetippt hat.
  */
 
+import { activeSignalIdentityId } from "@/app/lib/signal/identity-scope";
+import { identitiesForVault } from "@/app/lib/identities/identity-recovery";
 import { getEudiHash, getVerwalter } from "@/app/auth/identity";
 import { isChildAccount } from "@/app/lib/child-lock";
 import { getAccountSecret } from "@/app/auth/account-secret";
@@ -114,9 +116,14 @@ export interface RecoveryFetchResult {
  * einen Tresor hinterlegt, mit dem sich später nichts entschlüsseln lässt.
  */
 export function buildRecoveryVault(): RecoveryVault | null {
+  // 3301 (F4): the vault is the ACCOUNT's — built only while the main identity
+  // runs here. With a separated profile active, the plain keys hold that
+  // profile's secret, which must never stand in the account's place.
+  if (activeSignalIdentityId() !== null) return null;
   const eudiHash = getEudiHash();
   const accountSecret = getAccountSecret();
   if (!eudiHash || !accountSecret) return null;
+  const identities = identitiesForVault();
   return {
     v: 1,
     eudi_hash: eudiHash,
@@ -124,6 +131,8 @@ export function buildRecoveryVault(): RecoveryVault | null {
     // 876: Nur beim Kind-Konto mitgeben — bei einem Erwachsenen ist die Liste leer.
     guardian_ids: isChildAccount() ? getVerwalter() : [],
     created_at: new Date().toISOString(),
+    // 3301 (F4): the person's identities, so a lost phone takes none of them.
+    ...(identities.length ? { identities } : {}),
   };
 }
 

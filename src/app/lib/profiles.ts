@@ -669,6 +669,8 @@ export function placeJoinedProfile(p: {
   accountSecret: string;
   nickname: string;
   createdAt: string;
+  /** 3301 (F4): a hidden identity restored from the vault comes back hidden. */
+  hidden?: boolean;
 }): boolean {
   const profiles = listProfiles();
   if (profiles.some((x) => x.id === p.identityId) || p.identityId === getActiveProfileId()) return false;
@@ -677,7 +679,7 @@ export function placeJoinedProfile(p: {
     name: p.nickname || "Profil",
     deviceId: p.deviceId,
     isSeparated: true,
-    isHidden: false,
+    isHidden: p.hidden === true,
     createdAt: p.createdAt || new Date().toISOString(),
   };
   const identity = {

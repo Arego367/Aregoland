@@ -1796,6 +1796,12 @@ async function initDb() {
     )
   `);
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_profile_anchor_hash ON al_id_profile_anchor(eudi_hash)`); } catch {}
+  // 3301 (F4): the PUBLIC half of the profile's recovery key. Its private half
+  // lies only on the person's own devices and, sealed, in their Nest vault: with
+  // it a new device signs itself back into the profile after every device of
+  // the profile is lost (`/identity/link`, `profile_recovery_proof`). Set once
+  // by a device of the profile (`/identity/profile-recovery-key`).
+  try { db.run(`ALTER TABLE al_id_profile_anchor ADD COLUMN recovery_jwk TEXT DEFAULT NULL`); } catch {}
   dropStaleCanonIndex('idx_al_id_profile_anchor_canon');
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_profile_anchor_canon ON al_id_profile_anchor(${alIdCanonSql('al_id')})`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_profile_anchor_al_id ON al_id_profile_anchor(al_id)`); } catch {}
@@ -28878,7 +28884,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   if (req.method === 'POST' && req.url === '/identity/link') {
     try {
       const body = await readBody(req);
-      const { eudi_hash, device_id, device_name, attestation, attestation_chain, key_material, hardware_security_level, signature, timestamp, public_key_jwk, role, hold_claim, profile_root, profile_proof } = JSON.parse(body);
+      const { eudi_hash, device_id, device_name, attestation, attestation_chain, key_material, hardware_security_level, signature, timestamp, public_key_jwk, role, hold_claim, profile_root, profile_proof, profile_recovery_proof } = JSON.parse(body);
       // 611d: role:'storage' kennzeichnet ein reines Speicher-Gerät (Nest) schon
       // im /identity/link selbst — siehe Insert-Pfad unten. Jeder andere/fehlende
       // Wert = normales Personen-Gerät (unverändertes Verhalten).
@@ -29067,7 +29073,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           const root = typeof profile_root === 'string' ? sanitizeId(profile_root) : null;
           const voucherId = profile_proof && typeof profile_proof === 'object' ? sanitizeId(profile_proof.device_id) : null;
           const voucherProfile = voucherId ? findProfileOfDevice(voucherId) : null;
-          const vouched = !!root && !!voucherProfile
+          let vouched = !!root && !!voucherProfile
             && voucherProfile.eudiHash === normalized && voucherProfile.profileRoot === root
             && !(await suppliedKeyAnchorError(voucherId, profile_proof.public_key_jwk))
             && await verifyIdentityOwnership(
@@ -29075,6 +29081,22 @@ const server = createServer(guardHttpHandler(async (req, res) => {
               voucherId + 'identity_link_profile' + id + normalized + root + timestamp,
               profile_proof.public_key_jwk,
             );
+          // 3301 (F4): or the profile's recovery key — the way back when no
+          // device of the profile is left. Its private half comes from the
+          // person's Nest vault, opened with the EUDI proof; the anchor alone
+          // (which the main devices know) still opens nothing.
+          if (!vouched && root && profile_recovery_proof && typeof profile_recovery_proof.signature === 'string') {
+            const rk = db.exec(
+              `SELECT recovery_jwk FROM al_id_profile_anchor WHERE profile_root = ? AND eudi_hash = ?`, [root, normalized]);
+            const jwkText = rk.length && rk[0].values.length ? rk[0].values[0][0] : null;
+            if (jwkText) {
+              try {
+                vouched = await verifyEcdsaSignatureWithJwk(
+                  JSON.parse(jwkText), profile_recovery_proof.signature,
+                  'identity_link_profile_recover' + id + normalized + root + timestamp);
+              } catch { vouched = false; }
+            }
+          }
           if (!vouched) {
             res.writeHead(403, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({ error: 'profile_proof_required' }));
@@ -30130,6 +30152,55 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Konto, und der Client führt seine Profil-Liste ohnehin rein lokal (2.7.3).
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, linked_identities: listClusterForCaller(normalized, device_id) }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /identity/profile-recovery-key — 3301 (F4) ─────────────────────────
+  // Body: { device_id, signature, timestamp, public_key_jwk?, recovery_jwk }.
+  // A device of a separated profile sets the PUBLIC half of the profile's
+  // recovery key, once (first wins). Signed by that device over
+  // `<device_id>profile_recovery_key<root><x>.<y><ts>`. The private half never
+  // comes here: it lives on the person's own devices and sealed in their Nest
+  // vault, and lets a new device back into the profile when none of its devices
+  // is left (`/identity/link` with `profile_recovery_proof`).
+  if (req.method === 'POST' && req.url === '/identity/profile-recovery-key') {
+    try {
+      const { device_id, signature, timestamp, public_key_jwk, recovery_jwk } = JSON.parse(await readBody(req));
+      const profile = device_id ? findProfileOfDevice(device_id) : null;
+      const jwk = recovery_jwk && typeof recovery_jwk === 'object' ? recovery_jwk : null;
+      const formOk = !!jwk && jwk.kty === 'EC' && jwk.crv === 'P-256'
+        && typeof jwk.x === 'string' && typeof jwk.y === 'string' && jwk.d === undefined;
+      if (!profile || !formOk || !signature || !isTimestampFresh(timestamp)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_request' }));
+        return;
+      }
+      if (await suppliedKeyAnchorError(device_id, public_key_jwk)
+        || !await verifyIdentityOwnership(device_id, signature,
+          device_id + 'profile_recovery_key' + profile.profileRoot + jwk.x + '.' + jwk.y + timestamp, public_key_jwk)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // The anchor holds the key; a profile that never logged in gets it now.
+      assignAlIdIfAbsent(device_id, 'person');
+      const stored = JSON.stringify({ kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y });
+      db.run(
+        `UPDATE al_id_profile_anchor SET recovery_jwk = ? WHERE profile_root = ? AND recovery_jwk IS NULL`,
+        [stored, profile.profileRoot]
+      );
+      const now = db.exec(`SELECT recovery_jwk FROM al_id_profile_anchor WHERE profile_root = ?`, [profile.profileRoot]);
+      const held = now.length && now[0].values.length ? now[0].values[0][0] : null;
+      if (held !== stored) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: held ? 'recovery_key_set' : 'no_anchor' }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
     } catch {
       res.writeHead(400); res.end();
     }

@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect, useId } from "react";
+import { restoreIdentitiesFromVault } from "@/app/lib/identities/identity-recovery";
 import DeviceHoldWaitingNotice from "./DeviceHoldWaitingNotice";
 import { useTranslation } from "@/i18n/react";
 import { ArrowLeft, Plus, ChevronRight, Smartphone, Loader2, ScrollText, Check, LifeBuoy, Info } from "lucide-react";
@@ -624,6 +625,12 @@ export default function OnboardingScreen({ onComplete }: Props) {
       // der Kopplungs-Weg daneben verankert seit 876 ebenfalls vorher.
       for (const gid of vault.guardian_ids) addGuardianAnchor(gid);
       await addThisDeviceToEudi(vault.eudi_hash, recovered.existing, defaultDeviceName());
+      // 3301 (F4): the person's own profiles come back with the account — each
+      // signed into its cluster with its recovery key from the vault. One that
+      // the server refuses stays out; the account is back either way.
+      if (vault.identities?.length) {
+        try { await restoreIdentitiesFromVault(vault.identities, vault.eudi_hash); } catch { /* the account stands */ }
+      }
       // Adresse des Nests übernehmen — von dort zieht das Gerät gleich seine
       // Daten (Abgleich-Speicher + Byte-Rückholweg).
       const transport = getNestByteTransport();

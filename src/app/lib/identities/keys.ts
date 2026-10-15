@@ -30,6 +30,13 @@ export interface IdentityKeys {
   profileRoot: string;
   /** The identity's account secret; null until it has one. */
   accountSecret: string | null;
+  /**
+   * 3301 (F4): the identity's recovery key pair — the same on all its devices;
+   * the public half is on the server, the private half goes sealed into the
+   * person's Nest vault. Absent until set.
+   */
+  recoveryPublicJwk?: JsonWebKey | null;
+  recoveryPrivateJwk?: JsonWebKey | null;
 }
 
 /** Prefix of the family — `profiles.ts` keeps it out of a profile's put-away stand. */
@@ -55,7 +62,13 @@ export function readIdentityKeys(identityId: string): IdentityKeys | null {
   try {
     const parsed = JSON.parse(readLocal(IDENTITY_KEYS_PREFIX + identityId) ?? 'null') as unknown;
     if (!isKeys(parsed, identityId)) return null;
-    return { ...parsed, accountSecret: typeof parsed.accountSecret === 'string' && parsed.accountSecret ? parsed.accountSecret : null };
+    const jwk = (v: unknown): JsonWebKey | null => (v && typeof v === 'object' ? v as JsonWebKey : null);
+    return {
+      ...parsed,
+      accountSecret: typeof parsed.accountSecret === 'string' && parsed.accountSecret ? parsed.accountSecret : null,
+      recoveryPublicJwk: jwk(parsed.recoveryPublicJwk),
+      recoveryPrivateJwk: jwk(parsed.recoveryPrivateJwk),
+    };
   } catch {
     return null;
   }
@@ -68,4 +81,16 @@ export function writeIdentityKeys(keys: IdentityKeys): boolean {
 
 export function dropIdentityKeys(identityId: string): void {
   if (identityId) dropLocal(IDENTITY_KEYS_PREFIX + identityId);
+}
+
+/** Every identity this device holds keys for (the ids). */
+export function listIdentityKeyIds(): string[] {
+  const ids: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(IDENTITY_KEYS_PREFIX) && k.length > IDENTITY_KEYS_PREFIX.length) ids.push(k.slice(IDENTITY_KEYS_PREFIX.length));
+    }
+  } catch { /* storage not readable — nothing listed */ }
+  return ids;
 }

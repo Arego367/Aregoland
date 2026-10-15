@@ -271,7 +271,10 @@ export const EXPORT_TABELLEN = {
     beschreibung: 'Die AL-ID dieses Profils (gilt über alle Geräte des Profils).',
     wo: (ctx) => ({ sql: `profile_root = ?`, params: ctx.profil ? [ctx.profil.root] : [] }),
     spalten: ['profile_root', 'al_id', 'seq', 'created_at', 'changed_at', 'forced_word', 'forced_at', 'forced_kind'],
-    weggelassen: { eudi_hash: 'EUDI-Anker — Kategorie statt Wert, siehe EUDI_KATEGORIE.' },
+    weggelassen: {
+      eudi_hash: 'EUDI-Anker — Kategorie statt Wert, siehe EUDI_KATEGORIE.',
+      recovery_jwk: 'Öffentlicher Wiederherstellungs-Schlüssel des Profils (3301) — ein technischer Prüfwert, sagt nichts über den Menschen.',
+    },
   },
   // 2729x — the support window's tickets: which ticket is yours and the reply
   // waiting for you. Your own text is not here (it lies in the private support

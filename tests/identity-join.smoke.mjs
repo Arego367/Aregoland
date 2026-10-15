@@ -84,6 +84,7 @@ const registry = await import("../src/app/lib/identities/registry.ts");
 const keysStore = await import("../src/app/lib/identities/keys.ts");
 const listSync = await import("../src/app/lib/identities/identity-list-sync.ts");
 const join = await import("../src/app/lib/identities/identity-join.ts");
+const recovery = await import("../src/app/lib/identities/identity-recovery.ts");
 const { getDeviceSync } = await import("../src/app/lib/device-sync.ts");
 
 // The device sync between A and B: events are caught and handed over by hand.
@@ -158,6 +159,11 @@ try {
 
   // 3.
   on("A");
+  // 3301 (F4): P has a recovery key on A — the grant carries it to B.
+  localStorage.setItem(`__p_${p.id}__aregoland_account_secret`, "secret-P");
+  profiles.syncIdentityRegistry();
+  ok(await recovery.ensureRecoveryKeys() === 1, "3: setup: P's recovery key set on A");
+  const aRecoveryD = keysStore.readIdentityKeys(p.id)?.recoveryPrivateJwk?.d;
   const grant = await join.grantJoin(request.event.payload, "device-B");
   const grantEv = take("identity_join", "grant");
   ok(!!grant && grantEv?.to === "device-B", "3: A grants it, live to B only");
@@ -170,6 +176,8 @@ try {
   const bKeys = keysStore.readIdentityKeys(p.id);
   ok(!!bKeys && bKeys.deviceId === request.event.payload.deviceId && bKeys.accountSecret === secretA && bKeys.profileRoot === p.id,
     "3: B keeps its own key, the same secret and root");
+  ok(!!bKeys.recoveryPrivateJwk?.d && bKeys.recoveryPrivateJwk.d === aRecoveryD,
+    "3: and the profile's recovery key, sealed in the grant");
   const bMeta = profiles.listProfiles().find((x) => x.id === p.id);
   ok(!!bMeta && bMeta.isSeparated && bMeta.deviceId === bKeys.deviceId, "3: P is a switchable profile on B");
   ok(localStorage.getItem(`__p_${p.id}__aregoland_account_secret`) === secretA

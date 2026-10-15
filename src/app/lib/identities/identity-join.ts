@@ -70,6 +70,8 @@ interface JoinGrant {
   timestamp: string;
   proof: { device_id: string; public_key_jwk: JsonWebKey; signature: string };
   sealed: string;
+  /** 3301 (F4): the identity's recovery key (private JWK as JSON), sealed like the secret. */
+  sealedRecovery?: string;
 }
 
 function readPending(): PendingJoin[] {
@@ -133,6 +135,9 @@ export async function grantJoin(request: JoinRequest, fromDeviceId: string): Pro
     keys.deviceId + 'identity_link_profile' + request.deviceId + keys.eudiHash + keys.profileRoot + timestamp,
   );
   const sealed = await encryptStringForRecipient(request.deviceId, request.publicKeyJwk, secret);
+  const sealedRecovery = keys.recoveryPrivateJwk
+    ? await encryptStringForRecipient(request.deviceId, request.publicKeyJwk, JSON.stringify(keys.recoveryPrivateJwk))
+    : undefined;
   const grant: JoinGrant = {
     kind: 'grant',
     identityId: request.identityId,
@@ -142,6 +147,7 @@ export async function grantJoin(request: JoinRequest, fromDeviceId: string): Pro
     timestamp,
     proof: { device_id: keys.deviceId, public_key_jwk: keys.publicKeyJwk, signature },
     sealed,
+    ...(sealedRecovery ? { sealedRecovery } : {}),
   };
   getDeviceSync().sendEventTo(fromDeviceId, { type: 'identity_join', payload: grant, ts: timestamp });
   return grant;
@@ -177,6 +183,14 @@ export async function completeJoin(grant: JoinGrant): Promise<boolean> {
     return false;
   }
   const record = getIdentity(grant.identityId);
+  // 3301 (F4): the identity's recovery key, when the granting device has one.
+  let recoveryPrivateJwk: JsonWebKey | null = null;
+  if (grant.sealedRecovery) {
+    try {
+      const parsed = JSON.parse(await decryptStringFromSender(own.privateKeyJwk, own.deviceId, grant.sealedRecovery)) as JsonWebKey;
+      if (parsed && typeof parsed === 'object' && parsed.d && parsed.x && parsed.y) recoveryPrivateJwk = parsed;
+    } catch { recoveryPrivateJwk = null; }
+  }
   if (!writeIdentityKeys({
     identityId: grant.identityId,
     deviceId: own.deviceId,
@@ -185,6 +199,8 @@ export async function completeJoin(grant: JoinGrant): Promise<boolean> {
     eudiHash: grant.eudiHash,
     profileRoot: grant.profileRoot,
     accountSecret: secret,
+    recoveryPrivateJwk,
+    recoveryPublicJwk: recoveryPrivateJwk ? { kty: 'EC', crv: 'P-256', x: recoveryPrivateJwk.x, y: recoveryPrivateJwk.y } : null,
   })) return false;
   placeJoinedProfile({
     identityId: grant.identityId,
