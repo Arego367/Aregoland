@@ -779,6 +779,67 @@ export function syncValueChanged(pot: SyncValuePot): void {
   syncUpsert(pot as unknown as SyncPot<ValueItem>, { id: VALUE_ID, value, updatedAt });
 }
 
+/**
+ * 3301 (H5d): what every pot holds right now (`id` → serialized item), as the
+ * "before" of a bulk write that did NOT go through the pots — a profile's
+ * put-away stand merging into the one view (`identities/profile-merge.ts`).
+ */
+export function snapshotPots(): Map<string, Map<string, string>> {
+  const snap = new Map<string, Map<string, string>>();
+  for (const [pot, spec] of values) {
+    snap.set(pot, new Map([[VALUE_ID, serialize(spec.read())]]));
+  }
+  for (const [pot, spec] of pots) {
+    if (values.has(pot)) continue;
+    const items = new Map<string, string>();
+    try {
+      for (const item of spec.readState()) {
+        const id = spec.idOf(item);
+        if (id) items.set(id, serialize(item));
+      }
+    } catch { /* a pot that cannot read now counts as empty */ }
+    snap.set(pot, items);
+  }
+  return snap;
+}
+
+/**
+ * 3301 (H5d): announce what a bulk write changed since `before` — each new or
+ * changed item as an ordinary change (history + send), so it travels to the
+ * person's other devices like one made by hand, in the delta as well as live.
+ *
+ * A merged item the person had DELETED here (a tombstone not older than the
+ * item) stays deleted: it is taken out again and not announced — a stand put
+ * away before the deletion must not bring it back. A value pot goes through
+ * {@link syncValueChanged} (its stamp and its echo guard).
+ */
+export function announcePotChanges(before: Map<string, Map<string, string>>): { announced: number; keptDeleted: number } {
+  let announced = 0;
+  let keptDeleted = 0;
+  for (const [pot, spec] of values) {
+    if (before.get(pot)?.get(VALUE_ID) === serialize(spec.read())) continue;
+    syncValueChanged(spec.pot);
+    announced++;
+  }
+  for (const [pot, spec] of pots) {
+    if (values.has(pot)) continue;
+    const was = before.get(pot) ?? new Map<string, string>();
+    let items: unknown[];
+    try { items = spec.readState(); } catch { continue; }
+    for (const item of items) {
+      const id = spec.idOf(item);
+      if (!id || was.get(id) === serialize(item)) continue;
+      if (!was.has(id) && isResurrection(pot, id, tsMs(spec.updatedAtOf(item)))) {
+        if (spec.applyRemove(id)) keptDeleted++;
+        continue;
+      }
+      syncUpsert(pot as SyncPot<unknown>, item);
+      announced++;
+    }
+  }
+  return { announced, keptDeleted };
+}
+
 // ── Wert-Töpfe (Singletons) — intern als Topf mit fester ID ──────────────────
 
 const VALUE_ID = "v";

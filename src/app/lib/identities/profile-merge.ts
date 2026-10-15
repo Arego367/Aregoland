@@ -16,8 +16,17 @@
  *    identity's record and key store (`syncIdentityRegistry`); what has no
  *    place there, and every setting, is KEPT ASIDE (`aregoland_profile_kept_<id>`)
  *    — nothing is lost, nothing overwrites the page;
- *  - shared items (H5c, rule A) and the person's own data (H5d) follow in their
- *    own parts and stay in the stand until then.
+ *  - the person's own, unshared data (calendar, diary, recipes, world, weather,
+ *    passwords, cloud index, …) merge plainly into the main stores (H5d);
+ *  - shared items (H5c, rule A) follow in their own part and stay in the
+ *    stand until then.
+ *
+ * WHAT IS MERGED TRAVELS: the write goes past the pots, so the pots are read
+ * before and after, and every new or changed item is announced through the
+ * sync engine like a change made by hand (`announcePotChanges`) — the
+ * person's other devices get it in the delta and live, not only at the next
+ * full exchange. An item the person deleted here after the stand was put away
+ * stays deleted.
  *
  * MOVE, NOT COPY: a key leaves the stand once it is merged or kept aside — the
  * stand shrinks to what is not merged yet, so a run never doubles anything and
@@ -45,6 +54,9 @@ export interface StandMergeReport {
   converted: string[];
   keptAside: string[];
   left: string[];
+  /** Items announced to the person's other devices (H5d), and merged items that stay deleted. */
+  announced: number;
+  keptDeleted: number;
 }
 
 function standPrefix(profileId: string): string {
@@ -251,7 +263,7 @@ export async function mergeStand(
   profileId: string,
   { separated, classes }: { separated: boolean; classes: ReadonlySet<StandKeyClass> },
 ): Promise<StandMergeReport> {
-  const report: StandMergeReport = { profileId, merged: [], converted: [], keptAside: [], left: [] };
+  const report: StandMergeReport = { profileId, merged: [], converted: [], keptAside: [], left: [], announced: 0, keptDeleted: 0 };
   const deviceId = parse<{ deviceId?: string }>(readStand(profileId, 'aregoland_identity'), {}).deviceId
     ?? readIdentityKeys(profileId)?.deviceId ?? '';
   const stand: SeparatedStand = { profileId, deviceId };
@@ -263,6 +275,10 @@ export async function mergeStand(
   // The Häuser first: their data below land with the binding already there.
   const spacesRaw = readStand(profileId, 'aregoland_spaces');
   if (separated && spacesRaw && classes.has('union')) bindStandHaeuser(stand, spacesRaw);
+
+  // What the pots hold before: whatever the merge adds travels afterwards.
+  const { snapshotPots, announcePotChanges } = await import('@/app/lib/sync-engine');
+  const before = snapshotPots();
 
   // Contacts before the keys they carry (their categories ride along).
   const order = standKeyNames(profileId).sort((a, b) => Number(b === 'aregoland_contacts') - Number(a === 'aregoland_contacts'));
@@ -287,5 +303,8 @@ export async function mergeStand(
     if (done) dropStand(profileId, key);
     else report.left.push(key);
   }
+  // Merged plainly into the main stores, so they travel on the main channel
+  // like any change made here (H5d) — a deleted item stays deleted.
+  Object.assign(report, announcePotChanges(before));
   return report;
 }
