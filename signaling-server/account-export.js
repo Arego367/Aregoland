@@ -662,7 +662,7 @@ export const EXPORT_TABELLEN = {
 
   // ── Nur als Kategorie: die Sperren (Aras 1142m) ──────────────────────────
   aregoland_soft_blocks: { nur_kategorie: 'Sperren — siehe SPERREN_KATEGORIE.' },
-  aregoland_space_bans: { nur_kategorie: 'Sperren — siehe SPERREN_KATEGORIE.' },
+  space_bans: { nur_kategorie: 'Sperren — siehe SPERREN_KATEGORIE.' },
   aregoland_contact_bans: { nur_kategorie: 'Sperren — siehe SPERREN_KATEGORIE.' },
   // 1162g: Gehört zur Durchsetzung derselben Sperren und wird darum genauso
   // behandelt. Die Zeile hält fest, dass ein Gerät einen Anker verlassen hat,

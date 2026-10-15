@@ -53,6 +53,7 @@ import { WebSocket } from './websocket-client.js';
 import { makeIdentity, online, lineProof } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import { banInDb } from './test-space-ban.mjs';
 import {
   gebundeneHausKennung, signiere, verankereHaus, publiziereAnwesenheitsListe,
 } from './test-space-anchor.mjs';
@@ -437,8 +438,7 @@ db.run(`INSERT OR REPLACE INTO eudi_identity_link (eudi_hash, device_id, is_sepa
 
   // Ein Mitglied sagt einem zu, der zwischen Anfrage und Zusage gebannt wurde.
   aufbau(await anfrage(gebanntNeu, HAUS, gruender) === 200, 'K6: die Anfrage des später Gebannten steht');
-  db.run(`INSERT INTO aregoland_space_bans (id, space_id, device_id, reason, set_by, set_at, status)
-          VALUES (?, ?, ?, '', ?, ?, 'active')`, ['ban-1670', HAUS, gebanntNeu.id, gruender.id, new Date().toISOString()]);
+  banInDb(db, { id: 'ban-1670', spaceId: HAUS, deviceId: gebanntNeu.id });
   const zuGebannt = await zusage(gruender, gebanntNeu, HAUS);
   expect(zuGebannt === 403, `K6 die Zusage an einen inzwischen Gebannten wird abgewiesen (HTTP ${zuGebannt})`);
   const zeile = db.exec(`SELECT reader_ids FROM space_channel_acl WHERE space_id = ? AND channel_id = '__call__'`, [HAUS]);

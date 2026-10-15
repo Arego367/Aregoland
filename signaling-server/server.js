@@ -3030,30 +3030,36 @@ async function initDb() {
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_soft_blocks_aregoland ON aregoland_soft_blocks(device_id, status)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_soft_blocks_scope ON aregoland_soft_blocks(device_id, scope, scope_target, status)`); } catch {}
 
-  // Aufgabe 1208: Permanenter Haus-Bann (Stufe darüber). Eine Aregoland-ID wird
-  // dauerhaft aus einem konkreten Space ausgesperrt. Server löst den EUDI-Hash
-  // (aus eudi_identity_link oder dem Legacy-Feld user_auth.eudi_hash) beim
-  // Setzen auf und persistiert ihn parallel — damit ein abgespaltenes Zweit-
-  // Profil derselben Person ebenfalls greift. Das Haus/UI sieht den eudi_hash
-  // niemals; alle GET-Responses filtern das Feld heraus. Statusmaschine:
-  // 'active' → 'revoked' (Admin-Aktion). Kein Ablauf (Permanent-Bann).
+  // 3299 (Aras 3217 Q113): the house ban is ONE slim list per house. The house
+  // names a profile; we resolve it to its account anchor and keep only the
+  // anchor — so the ban holds for every profile of that person, and the house
+  // never learns the others. Per row: the house, the anchor, since when, until
+  // when (NULL = open-ended). NO reason (the house sends none, we keep none),
+  // NO device id, NO setter, NO name. Two more columns, both for the house's
+  // own use: `id` (opaque, so the house can lift its ban) and
+  // `objection_contact` (the house's own address for objections, which the
+  // banned person reads in the notice — point 4; empty = the house gave none).
+  // A lifted ban is deleted, an expired one counts as gone and is deleted by
+  // the maintenance tick: there is no `status`.
+  //
+  // It replaces `aregoland_space_bans` (1208: device, anchor, plaintext reason,
+  // setter, status). The live rows move over once at start: their anchor (or,
+  // where the row had none, the target device's anchor of today) becomes the
+  // row; a row whose device has no anchor at all cannot be held any more and
+  // is dropped with a count in the log. Then the old table goes.
   db.run(`
-    CREATE TABLE IF NOT EXISTS aregoland_space_bans (
-      id            TEXT PRIMARY KEY,
-      space_id      TEXT NOT NULL,
-      device_id  TEXT NOT NULL,
-      eudi_hash     TEXT,
-      reason        TEXT NOT NULL DEFAULT '',
-      set_by        TEXT NOT NULL,
-      set_at        TEXT NOT NULL,
-      status        TEXT NOT NULL DEFAULT 'active',
-      revoked_at    TEXT,
-      revoked_by    TEXT
+    CREATE TABLE IF NOT EXISTS space_bans (
+      id                TEXT PRIMARY KEY,
+      space_id          TEXT NOT NULL,
+      eudi_hash         TEXT NOT NULL,
+      banned_since      TEXT NOT NULL,
+      banned_until      TEXT,
+      objection_contact TEXT NOT NULL DEFAULT ''
     )
   `);
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_bans_space ON aregoland_space_bans(space_id, status)`); } catch {}
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_bans_aid ON aregoland_space_bans(device_id, status)`); } catch {}
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_bans_eudi ON aregoland_space_bans(eudi_hash, space_id, status)`); } catch {}
+  try { db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_space_bans_house_anchor ON space_bans(space_id, eudi_hash)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_bans_anchor ON space_bans(eudi_hash)`); } catch {}
+  migrateOldSpaceBans();
 
   // Aufgabe 418b: Persönlicher Kontakt-Block auf EUDI-Hash-Ebene. Spiegelbild zum
   // Haus-Bann (aregoland_space_bans), nur ohne Space: blockt EIN Nutzer (blocker_id)
@@ -3907,7 +3913,7 @@ export function purgeSpaceBoundRows(spaceId) {
   // Haus-Bann-Liste. Sie ist eine Entscheidung über einen Menschen und hat
   // deshalb ihre eigene Sechs-Monats-Frist (1018d) — aber ohne das Haus, für das
   // sie gilt, hat sie überhaupt keinen Zweck mehr und geht sofort.
-  try { db.run(`DELETE FROM aregoland_space_bans WHERE space_id = ?`, [sid]); } catch {}
+  try { db.run(`DELETE FROM space_bans WHERE space_id = ?`, [sid]); } catch {}
   // 2912v: soft blocks are house-bound too (both scopes name the house in
   // `scope_target`), and so are the invite codes: after the house is gone a
   // code must not resolve to its id, founder and sealed name any more. The code
@@ -4013,6 +4019,9 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
       holdAnchor ? [deviceId, deviceId, deviceId, holdAnchor] : [deviceId, deviceId, deviceId]
     );
   } catch {}
+  // 3299: the anchors a house ban may hold against this account — read before
+  // the link row goes (see the house-ban line further down).
+  const purgeBanAnchors = banAnchorsForDevice(deviceId);
   try { db.run(`DELETE FROM eudi_identity_link WHERE device_id = ?`, [deviceId]); } catch {}
   // Aufgabe 1175b: Hauptgerät-Marker mit weg, falls vorhanden.
   // 483h/483l: guardian_settings_sync und pending_child_sync sind ausgebaut — beim
@@ -4247,7 +4256,11 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
   // 1018d: Zeit-Sperre und Haus-Bann gegen dieses Konto. Auch hier gilt: das
   // gesperrte Konto existiert nicht mehr, es gibt nichts mehr auszusperren.
   try { db.run(`DELETE FROM aregoland_soft_blocks WHERE device_id = ?`, [deviceId]); } catch {}
-  try { db.run(`DELETE FROM aregoland_space_bans WHERE device_id = ?`, [deviceId]); } catch {}
+  // 3299: the slim house ban names no device, only the person's anchor. It
+  // goes when no other device of the person is left under that anchor — the
+  // same moment the old per-device row went for a one-device account. A person
+  // who keeps another device keeps the ban.
+  dropSpaceBansOfGoneAnchors(purgeBanAnchors, deviceId);
   // 1018c: Raum-Adress-Anträge dieses Gründers. Der haus-gebundene Abbau oben
   // erwischt sie über die `space_id`; diese Zeile fängt den Fall, dass der Server
   // das zugehörige Haus gar nicht (mehr) kennt — der Antrag trägt bei
@@ -5366,15 +5379,15 @@ export function runRetentionSweep1018() {
   } catch (err) {
     console.error('[Retention-1018] Soft-Blocks räumen fehlgeschlagen:', err.message);
   }
-  // Haus-Bann und Kontakt-Sperre kennen kein `expires_at` — sie gelten, bis
-  // jemand sie aufhebt. Nur die aufgehobenen haben also überhaupt einen
-  // Startpunkt; eine aktive Sperre bleibt so lange, wie sie jemanden schützt.
-  // (Ihr zweiter Ausgang ist die Lösch-Kette: der Haus-Bann fällt mit dem Haus,
-  // die Kontakt-Sperre mit einem der beiden Konten.)
+  // 3299: a house ban is deleted when it is lifted, and when its end has come —
+  // here. An open-ended one stays as long as it protects the house. (Its other
+  // ways out are the delete chain: it falls with the house, and with the last
+  // device under the person's anchor.) The contact ban knows no `expires_at`:
+  // only the lifted ones have a starting point.
   try {
     db.run(
-      `DELETE FROM aregoland_space_bans WHERE revoked_at IS NOT NULL AND revoked_at < ?`,
-      [decisionCutoff]
+      `DELETE FROM space_bans WHERE banned_until IS NOT NULL AND banned_until <= ?`,
+      [new Date(nowMs).toISOString()]
     );
   } catch (err) {
     console.error('[Retention-1018] Haus-Banns räumen fehlgeschlagen:', err.message);
@@ -5736,109 +5749,201 @@ async function verifyNodeSignature(nodeId, signature, dataToVerify) {
   }
 }
 
-// ── Aufgabe 1208: Permanenter Haus-Bann ─────────────────────────────────────
+// ── House ban (1208, slim since 3299) ──────────────────────────────────────
 //
-// EUDI-Hash-Auflösung über findEudiHashForCleanup (Zeile ~651) — die zieht
-// den Hash auch für abgespaltene Profile (is_separated=1), genau der Pfad
-// den dieser Bann gegen Zweit-Profile braucht. findEudiHashForDeviceId
-// filtert is_separated=0 und ist hier deshalb FALSCH.
+// The anchor comes from `findEudiHashForCleanup` at set time — it also pulls
+// split-off profiles (is_separated=1), which is the path a ban against second
+// profiles needs. `findEudiHashForDeviceId` filters is_separated=0 and is WRONG
+// here. A ban is matched against EVERY anchor a device is caught under
+// (`banAnchorsForDevice`: the one it hangs under now and the one it carried
+// away on unlinking), so one check covers all profiles of the person.
+
+const SPACE_BAN_COLS = 'id, space_id, eudi_hash, banned_since, banned_until, objection_contact';
+const SPACE_BAN_CONTACT_MAX = 200;
+
+// Only the rows that hold now: open-ended, or their end still ahead.
+const SPACE_BAN_LIVE = '(banned_until IS NULL OR banned_until > ?)';
 
 function spaceBanRowToPublic(row) {
-  // Bewusst OHNE eudi_hash — das Haus/UI sieht den Hash niemals. Server-interne
-  // Aufrufer können direkt auf row[3] zugreifen, wenn sie ihn brauchen.
+  // Deliberately WITHOUT eudi_hash — the house/UI never sees the anchor.
   return {
     id: row[0],
     space_id: row[1],
-    device_id: row[2],
-    reason: row[4] ?? '',
-    set_by: row[5],
-    set_at: row[6],
-    status: row[7],
-    revoked_at: row[8] ?? null,
-    revoked_by: row[9] ?? null,
+    banned_since: row[3],
+    banned_until: row[4] ?? null,
+    objection_contact: row[5] ?? '',
   };
 }
 
-// 1286: Was der Betroffene über seinen eigenen Bann erfährt — dass und wo er
-// gilt, seit wann und mit welcher Begründung. Ohne `id` (sie zeigte auf die
-// Zeile), ohne `set_by`, ohne Geräte-Kennung (bei einem Spiegel-Treffer wäre es
-// die des anderen Profils).
+// What the banned person learns (Aras 3217 Q113 point 3/4): THAT the ban holds
+// here, until when, and where the house takes objections. No reason (there is
+// none), no setter, no row id, no device.
 function spaceBanRowForAffected(ban) {
-  return { space_id: ban.space_id, reason: ban.reason, set_at: ban.set_at, status: ban.status };
+  return {
+    space_id: ban.space_id,
+    banned_since: ban.banned_since,
+    banned_until: ban.banned_until ?? null,
+    objection_contact: ban.objection_contact || null,
+  };
 }
 
-// Aktive Banns für ein Space — sortiert nach Setz-Zeit (jüngste zuerst).
-function listSpaceBansForSpace(spaceId, { includeRevoked = false } = {}) {
+/**
+ * The answer at a door the banned person knocks on (invite lookup, join
+ * request): `space_banned` with the end and the house's contact for objections.
+ * One shape for every door, so the app builds one notice from it.
+ */
+function spaceBanRefusal(ban) {
+  return {
+    error: 'space_banned',
+    space_id: ban.space_id,
+    banned_until: ban.banned_until ?? null,
+    objection_contact: ban.objection_contact || null,
+  };
+}
+
+/**
+ * 3299: the rows of `aregoland_space_bans` (1208) move into `space_bans` once.
+ * Only active rows; the anchor is the row's own, else the target device's of
+ * today. Without either there is nothing the slim list can hold — that row is
+ * dropped and counted. A second row for the same person in the same house
+ * keeps the first (INSERT OR IGNORE on the unique index). Runs on every start
+ * and finds nothing once the old table is gone.
+ */
+function migrateOldSpaceBans() {
+  let old;
+  try {
+    old = db.exec(`SELECT id, space_id, device_id, eudi_hash, set_at FROM aregoland_space_bans WHERE status = 'active'`);
+  } catch {
+    return; // no old table
+  }
+  let moved = 0;
+  let dropped = 0;
+  for (const [id, spaceId, deviceId, hash, setAt] of old[0]?.values ?? []) {
+    const anchor = hash || findEudiHashForCleanup(String(deviceId));
+    if (!anchor) { dropped += 1; continue; }
+    try {
+      db.run(
+        `INSERT OR IGNORE INTO space_bans (id, space_id, eudi_hash, banned_since, banned_until, objection_contact)
+         VALUES (?, ?, ?, ?, NULL, '')`,
+        [String(id), String(spaceId), String(anchor), String(setAt || new Date().toISOString())]
+      );
+      moved += 1;
+    } catch { dropped += 1; }
+  }
+  try { db.run(`DROP TABLE IF EXISTS aregoland_space_bans`); } catch {}
+  if (moved || dropped) {
+    console.log(`[Haus-Bann-3299] alte Bann-Liste übernommen: ${moved} Zeilen, ${dropped} ohne Anker verworfen`);
+  }
+}
+
+// The live bans of a house, newest first.
+function listSpaceBansForSpace(spaceId) {
   if (!db || !spaceId) return [];
-  const sql = includeRevoked
-    ? `SELECT id, space_id, device_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
-       FROM aregoland_space_bans WHERE space_id = ? ORDER BY set_at DESC`
-    : `SELECT id, space_id, device_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
-       FROM aregoland_space_bans WHERE space_id = ? AND status = 'active' ORDER BY set_at DESC`;
-  const res = db.exec(sql, [spaceId]);
-  if (!res.length) return [];
-  return res[0].values.map(spaceBanRowToPublic);
+  try {
+    const res = db.exec(
+      `SELECT ${SPACE_BAN_COLS} FROM space_bans WHERE space_id = ? AND ${SPACE_BAN_LIVE} ORDER BY banned_since DESC`,
+      [spaceId, new Date().toISOString()]
+    );
+    return (res[0]?.values ?? []).map(spaceBanRowToPublic);
+  } catch {
+    return [];
+  }
 }
 
-// Aktive Banns für eine Aregoland-ID — sowohl direkt als auch über EUDI-Hash
-// gespiegelt. Nutzt der Betroffene für seine „Aktive Sperren"-Sektion.
+// The live bans that catch this device, over all its anchors (see above).
 function listSpaceBansForUser(deviceId) {
   if (!db || !deviceId) return [];
   const collected = new Map();
-  try {
-    const direct = db.exec(
-      `SELECT id, space_id, device_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
-       FROM aregoland_space_bans WHERE device_id = ? AND status = 'active'`,
-      [deviceId]
-    );
-    if (direct.length) for (const r of direct[0].values) collected.set(r[0], r);
-  } catch {}
-  // 1162k: BEIDE Anker (siehe `banAnchorsForDevice`) — sonst sähe ein Gerät,
-  // das seinen Anker verlassen hat, seinen eigenen Bann nicht mehr in „Aktive
-  // Sperren" stehen, obwohl er greift.
+  const now = new Date().toISOString();
   for (const eudiHash of banAnchorsForDevice(deviceId)) {
     try {
-      const viaHash = db.exec(
-        `SELECT id, space_id, device_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
-         FROM aregoland_space_bans WHERE eudi_hash = ? AND status = 'active'`,
-        [eudiHash]
+      const res = db.exec(
+        `SELECT ${SPACE_BAN_COLS} FROM space_bans WHERE eudi_hash = ? AND ${SPACE_BAN_LIVE}`,
+        [eudiHash, now]
       );
-      if (viaHash.length) for (const r of viaHash[0].values) collected.set(r[0], r);
+      for (const r of res[0]?.values ?? []) collected.set(r[0], r);
     } catch {}
   }
   return Array.from(collected.values())
-    .sort((a, b) => String(b[6] ?? '').localeCompare(String(a[6] ?? '')))
+    .sort((a, b) => String(b[3] ?? '').localeCompare(String(a[3] ?? '')))
     .map(spaceBanRowToPublic);
 }
 
-// Prüft, ob für einen User in einem konkreten Space ein aktiver Bann existiert
-// — entweder direkt über die Aregoland-ID oder gespiegelt über den EUDI-Hash
-// (Zweit-Profil-Schutz). Liefert das Bann-Objekt oder null. Public-Variante
-// ohne eudi_hash im Return-Wert.
+/**
+ * The live ban of this house that catches this device, or null — over every
+ * anchor the device is caught under, so a split-off or second profile of the
+ * person is caught too. A device without any anchor is caught by nothing:
+ * the slim list holds no device ids (3299).
+ */
 function findActiveSpaceBan(spaceId, deviceId) {
   if (!db || !spaceId || !deviceId) return null;
-  try {
-    const direct = db.exec(
-      `SELECT id, space_id, device_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
-       FROM aregoland_space_bans WHERE space_id = ? AND device_id = ? AND status = 'active' LIMIT 1`,
-      [spaceId, deviceId]
-    );
-    if (direct.length && direct[0].values.length) return spaceBanRowToPublic(direct[0].values[0]);
-  } catch {}
-  // 1162k: BEIDE Anker — der jetzige und der mitgenommene. Stand hier vorher nur
-  // `findEudiHashForCleanup`, kam ein ankerloses Gerät mit `null` durch und der
-  // Spiegel fiel ganz aus. Das ist der Riegel bei Beitritt, Anruf und Nachricht.
-  for (const eudiHash of banAnchorsForDevice(deviceId)) {
+  const now = new Date().toISOString();
+  for (const eudiHash of banAnchorsForDevice(String(deviceId))) {
     try {
-      const viaHash = db.exec(
-        `SELECT id, space_id, device_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
-         FROM aregoland_space_bans WHERE space_id = ? AND eudi_hash = ? AND status = 'active' LIMIT 1`,
-        [spaceId, eudiHash]
+      const res = db.exec(
+        `SELECT ${SPACE_BAN_COLS} FROM space_bans WHERE space_id = ? AND eudi_hash = ? AND ${SPACE_BAN_LIVE} LIMIT 1`,
+        [String(spaceId), eudiHash, now]
       );
-      if (viaHash.length && viaHash[0].values.length) return spaceBanRowToPublic(viaHash[0].values[0]);
+      if (res[0]?.values?.length) return spaceBanRowToPublic(res[0].values[0]);
     } catch {}
   }
   return null;
+}
+
+/**
+ * 3299: every house in which a live ban catches this device, as a map
+ * space_id → ban. One query per anchor instead of one per house — the
+ * directory asks this for up to 200 houses at once.
+ */
+function spaceBansCatchingDevice(deviceId) {
+  const out = new Map();
+  for (const ban of listSpaceBansForUser(deviceId)) {
+    if (!out.has(ban.space_id)) out.set(ban.space_id, ban);
+  }
+  return out;
+}
+
+/**
+ * 3299: drop the house bans held against these anchors once no device but
+ * `goneDeviceId` is left under them (account deletion). An anchor still named
+ * by another device — linked, legacy field, or carried away on unlinking —
+ * keeps its bans.
+ */
+function dropSpaceBansOfGoneAnchors(anchors, goneDeviceId) {
+  if (!db || !Array.isArray(anchors)) return;
+  for (const hash of anchors) {
+    if (!hash) continue;
+    try {
+      const held = db.exec(
+        `SELECT 1 FROM eudi_identity_link WHERE eudi_hash = ? AND device_id != ?
+         UNION ALL SELECT 1 FROM user_auth WHERE eudi_hash = ? AND device_id != ?
+         UNION ALL SELECT 1 FROM device_ban_anchor_carry WHERE eudi_hash = ? AND device_id != ?
+         LIMIT 1`,
+        [hash, goneDeviceId, hash, goneDeviceId, hash, goneDeviceId]
+      );
+      if (held[0]?.values?.length) continue;
+      db.run(`DELETE FROM space_bans WHERE eudi_hash = ?`, [hash]);
+    } catch {}
+  }
+}
+
+/**
+ * 3299: the end a house chose for its ban. `null`/'' = open-ended. Anything
+ * else must be a date ahead of now and within 100 years; a wrong value is
+ * refused, never silently made open-ended (that would ban longer than asked).
+ */
+function parseSpaceBanUntil(raw, nowMs = Date.now()) {
+  if (raw === undefined || raw === null || raw === '') return { ok: true, until: null };
+  if (typeof raw !== 'string' || raw.length > 40) return { ok: false };
+  const ms = Date.parse(raw);
+  if (!Number.isFinite(ms) || ms <= nowMs || ms > nowMs + 100 * 365 * 24 * 60 * 60 * 1000) return { ok: false };
+  return { ok: true, until: new Date(ms).toISOString() };
+}
+
+/** 3299: the house's contact for objections — trimmed, capped, one line. */
+function cleanObjectionContact(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/[\r\n\t]+/g, ' ').trim().slice(0, SPACE_BAN_CONTACT_MAX);
 }
 
 /**
@@ -5998,13 +6103,8 @@ function isContactBanned(recipientId, senderId) {
 function activeBanAnchorsForTarget(deviceId) {
   const anchors = [];
   if (!db || !deviceId) return anchors;
-  try {
-    const rows = db.exec(
-      `SELECT eudi_hash FROM aregoland_space_bans WHERE device_id = ? AND status = 'active'`,
-      [deviceId]
-    );
-    if (rows.length) for (const [hash] of rows[0].values) anchors.push(hash || null);
-  } catch {}
+  // 3299: the house ban names no device any more — for it, the anchor the
+  // device carried away (`carriedBanAnchor`, read by the caller) is the trace.
   try {
     const rows = db.exec(
       `SELECT target_eudi_hash FROM aregoland_contact_bans WHERE target_id = ? AND status = 'active'`,
@@ -6024,7 +6124,7 @@ function anchorHasActiveBan(hash) {
   if (!db || !hash) return false;
   try {
     const rows = db.exec(
-      `SELECT 1 FROM aregoland_space_bans WHERE eudi_hash = ? AND status = 'active' LIMIT 1`, [hash]
+      `SELECT 1 FROM space_bans WHERE eudi_hash = ? AND ${SPACE_BAN_LIVE} LIMIT 1`, [hash, new Date().toISOString()]
     );
     if (rows.length && rows[0].values.length) return true;
   } catch {}
@@ -6141,13 +6241,8 @@ function anchorChangeBlockedByBan(deviceId, newHash) {
  */
 function mirrorAnchorIntoActiveBans(deviceId, hash) {
   if (!db || !deviceId || !hash) return;
-  try {
-    db.run(
-      `UPDATE aregoland_space_bans SET eudi_hash = ?
-        WHERE device_id = ? AND status = 'active' AND (eudi_hash IS NULL OR eudi_hash = '')`,
-      [hash, deviceId]
-    );
-  } catch {}
+  // 3299: the house ban is not in here any more — it is set on an anchor and
+  // never without one, so it has nothing to fill in.
   try {
     db.run(
       `UPDATE aregoland_contact_bans SET target_eudi_hash = ?
@@ -6948,8 +7043,9 @@ export function runMaintenanceTick() {
   try {
     db.run(
       `DELETE FROM device_ban_anchor_carry
-        WHERE eudi_hash NOT IN (SELECT eudi_hash FROM aregoland_space_bans WHERE eudi_hash IS NOT NULL AND status = 'active')
-          AND eudi_hash NOT IN (SELECT target_eudi_hash FROM aregoland_contact_bans WHERE target_eudi_hash IS NOT NULL AND status = 'active')`
+        WHERE eudi_hash NOT IN (SELECT eudi_hash FROM space_bans WHERE banned_until IS NULL OR banned_until > ?)
+          AND eudi_hash NOT IN (SELECT target_eudi_hash FROM aregoland_contact_bans WHERE target_eudi_hash IS NOT NULL AND status = 'active')`,
+      [new Date().toISOString()]
     );
   } catch {}
   // ── Invite-Registry: gelöscht wird am Ablauf des CODES, nicht am Schweigen
@@ -18910,6 +19006,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       //    Menge ist das dasselbe Ergebnis wie das frühere `<=`.
       //  - **Wunsch** (Oberfläche, `max_fsk`): darf nur verschärfen und arbeitet
       //    weiter auf der Untergrenze — „zeig mir nur Häuser bis 6".
+      // 3299: the houses that ban the caller (over all his profiles) stay in
+      // the list, marked: the banned person is told the fact where he looks
+      // for the house — `ban: {banned_until, objection_contact}` — and the app
+      // shows the notice instead of „Beitreten". One query per anchor.
+      const callerBans = spaceBansCatchingDevice(provenCallerFromSession(req));
       const spaces = [];
       while (stmt.step()) {
         const row = stmt.getAsObject();
@@ -18917,12 +19018,14 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         if (!fskLevelAllowed(levels, accountFskCap)) continue;
         const clampedFsk = fskLevelsFloor(levels);
         if (requestedFskCap !== null && clampedFsk > requestedFskCap) continue;
+        const rowBan = callerBans.get(row.space_id);
         spaces.push({
           ...row,
           fsk: clampedFsk,
           fsk_levels: levels,
           tags: JSON.parse(row.tags || '[]'),
           oeffentlich: !!row.oeffentlich,
+          ...(rowBan ? { ban: { banned_until: rowBan.banned_until ?? null, objection_contact: rowBan.objection_contact || null } } : {}),
         });
       }
       stmt.free();
@@ -19045,13 +19148,19 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         }
       }
 
-      // Aufgabe 1208: Permanent-Bann verhindert Beitrittsanfragen für diesen
-      // Raum. EUDI-Hash-Match deckt auch ein abgespaltenes Zweit-Profil ab.
-      const joinBan = findActiveSpaceBan(space_id, user_id);
-      if (joinBan) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_banned', space_id }));
-        return;
+      // 1208/3299: a house ban stops the join request — over every profile of
+      // the person (anchor match), for the body's id and the session's. The
+      // answer SAYS it (Aras 3217 Q113: the fact, until when, where the house
+      // takes objections — no reason, no setter).
+      {
+        const joinSessionId = resolveSessionToken(req.headers['x-session-token'])?.deviceId;
+        const joinBan = findActiveSpaceBan(space_id, user_id)
+          || (joinSessionId && joinSessionId !== user_id ? findActiveSpaceBan(space_id, joinSessionId) : null);
+        if (joinBan) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(spaceBanRefusal(joinBan)));
+          return;
+        }
       }
       // 2912v: a per-requester pot — every row is a live `join_request` frame
       // to someone, and a signed requester could address any number of them.
@@ -19620,11 +19729,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         const ban = findActiveSpaceBan(spaceId, callerId);
         if (ban) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({
-            error: 'space_banned',
-            space_id: ban.space_id,
-            set_at: ban.set_at,
-          }));
+          res.end(JSON.stringify(spaceBanRefusal(ban)));
           return;
         }
       }
@@ -20211,36 +20316,25 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     return;
   }
 
-  // ── Aufgabe 1208: Permanent-Bann-Endpoints (Haus-Hausrecht auf EUDI-Ebene) ─
+  // ── House ban endpoints (1208, slim since 3299) ─────────────────────────────
   //
-  // Der Server ist die EUDI-Wand davor — das Haus/UI sieht den eudi_hash
-  // niemals. Beim Setzen löst der Server den Hash über findEudiHashForCleanup
-  // auf (NICHT findEudiHashForDeviceId — siehe Begründung am Aufruf weiter
-  // unten) und persistiert ihn parallel zur Aregoland-ID. Beim Beitritts-Check
-  // schlägt findActiveSpaceBan sowohl direkt als auch über den Hash an, sodass
-  // ein abgespaltenes Zweit-Profil derselben Person ebenfalls aus dem Raum
-  // ausgesperrt bleibt.
+  // The house names a PROFILE; the server resolves it to the person's anchor
+  // (`findEudiHashForCleanup`, not `findEudiHashForDeviceId` — see the call)
+  // and keeps only the slim row (`space_bans`). The ban then catches every
+  // profile of the person (`findActiveSpaceBan` over `banAnchorsForDevice`);
+  // the house never sees the anchor or the other profiles. No reason, no
+  // setter: the signature proves who sets at that moment and is not stored.
   //
-  // Auth (Aufgabe 246b, Audit 6.71): identisch zum Soft-Block-Pfad (240b/B1/B2).
-  // Der Aufrufer weist sich kryptografisch aus — x-aregoland-id-Header ==
-  // set_by/revoked_by, plus ECDSA-P-256-Signatur über eine kanonische
-  // Zeichenkette mit Zeitstempel (Skew ±60 s), geprüft via
-  // verifyIdentityOwnership. Vorher war set_by ein frei wählbares Feld und die
-  // Endpoints völlig offen, sodass JEDER anonym fremde Nutzer aus jedem Haus
-  // dauerhaft sperren/freigeben oder die Bann-Listen abgreifen konnte. Eine
-  // echte Founder/Admin-Rollen-Prüfung kann der Server NICHT leisten — er führt
-  // bewusst kein Mitglieder-Roster (Server-weiß-wenig-Prinzip). Die Signatur
-  // bindet den Eintrag aber unfälschbar an eine echte Identität (belastbarer
-  // set_by-Audit-Trail, kein anonymer Massen-Missbrauch).
-  //
-  // 1286: Die Signatur belegt nur, dass der Anrufer SEINE ID besitzt — nicht,
-  // dass er im Haus etwas darf. Setzen, Aufheben und die Haus-Liste stehen
-  // darum allein dem GRÜNDER offen, gelesen aus dem, was der Server über das
-  // Haus festhält (`getSpaceFounderId`, S17), nie aus dem Aufruf. Admin- oder
-  // Moderator-Rollen kennt der Server nicht (kein Roster, die Delegation lebt
-  // nur im Client, 418v) — sie bekommen 403 `not_space_founder`. Kein bekannter
-  // Gründer = niemand. Der Betroffene sieht bei /space-bans-for-user DASS und
-  // wo er gebannt ist, aber weder `id` noch `set_by` (spaceBanRowForAffected).
+  // Auth (246b, audit 6.71): `x-aregoland-id` == set_by/revoked_by, plus an
+  // ECDSA P-256 signature over a canonical string with a timestamp (skew
+  // ±60 s), checked via verifyIdentityOwnership. 1286/2912am: the signature
+  // proves only the caller's own id; setting and lifting are for the founder
+  // (read from what the server holds about the house, never from the call) or
+  // a holder of „Sperren und bannen" on the founder-published list
+  // (`mayModerateSpace`, fail-closed) — everyone else 403 `not_space_founder`.
+  // The house list is for the founder only. The banned person reads at
+  // /space-bans-for-user THAT and where, until when and the house's contact
+  // for objections — never `id` or who (spaceBanRowForAffected).
 
   if (req.method === 'POST' && req.url === '/space-ban') {
     try {
@@ -20252,7 +20346,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       }
       const body = await readBody(req);
       const parsed = JSON.parse(body || '{}');
-      const { space_id, device_id, reason, set_by, signature, timestamp, set_by_public_key_jwk } = parsed;
+      const { space_id, device_id, reason, until, objection_contact, set_by, signature, timestamp, set_by_public_key_jwk } = parsed;
       if (!space_id || !device_id || !set_by) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'space_id, device_id, set_by erforderlich' }));
@@ -20280,12 +20374,24 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_skew' }));
         return;
       }
-      // 2945: `reason` is under the signature (v2, URI-encoded). The old
-      // canonical without it is still accepted for clients from before —
-      // BACKWARD COMPATIBILITY, remove the fallback once clients are updated.
+      // 3299: v3 signs the end and the contact for objections; there is no
+      // reason any more. v2 (2945, with a reason) and the form before it are
+      // still accepted for the clients live still runs — BACKWARD
+      // COMPATIBILITY, remove once those are out. From them the ban is
+      // open-ended without a contact, and the reason they send is NOT kept.
+      const banUntil = parseSpaceBanUntil(until);
+      if (!banUntil.ok) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'until_invalid' }));
+        return;
+      }
+      const banContact = cleanObjectionContact(objection_contact);
+      const canonicalV3 = `space-ban-set:v3|${callerId}|${space_id}|${device_id}|${typeof until === 'string' ? until : ''}|${encodeURIComponent(typeof objection_contact === 'string' ? objection_contact : '')}|${timestamp}`;
       const canonical = `space-ban-set:v2|${callerId}|${space_id}|${device_id}|${encodeURIComponent(String(reason ?? ''))}|${timestamp}`;
       const legacyCanonical = `space-ban-set|${callerId}|${space_id}|${device_id}|${timestamp}`;
-      const sigOk = await verifyIdentityOwnership(String(callerId), String(signature), canonical, set_by_public_key_jwk)
+      const v3Ok = await verifyIdentityOwnership(String(callerId), String(signature), canonicalV3, set_by_public_key_jwk);
+      const sigOk = v3Ok
+        || await verifyIdentityOwnership(String(callerId), String(signature), canonical, set_by_public_key_jwk)
         || await verifyIdentityOwnership(String(callerId), String(signature), legacyCanonical, set_by_public_key_jwk);
       if (!sigOk) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -20306,45 +20412,55 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'target_is_founder' }));
         return;
       }
-      // Doppel-Bann verhindern — gibt es schon einen aktiven Bann für diese
-      // ID in diesem Space, einfach den vorhandenen zurückgeben.
-      const existing = findActiveSpaceBan(String(space_id), String(device_id));
-      if (existing) {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true, ban: existing, already_active: true }));
+      // 3299: the ban is set on the PERSON — the named profile's anchor
+      // (`findEudiHashForCleanup`, so a split-off profile resolves too). The
+      // device id is used for this lookup and never stored. A profile without
+      // an anchor cannot be banned: the list holds no device ids, and a row
+      // without its anchor would catch nobody. The house gets that answer
+      // instead of a ban that does nothing.
+      const eudiHash = findEudiHashForCleanup(String(device_id));
+      if (!eudiHash) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'target_no_anchor' }));
         return;
       }
-      // findEudiHashForCleanup statt findEudiHashForDeviceId, damit auch
-      // abgespaltene Profile (is_separated=1) ihren Hash mitgeben — sonst
-      // würde der Bann ein abgespaltenes Zweit-Profil nicht erfassen, was
-      // genau der Zweck der Aufgabe verfehlen würde.
-      const eudiHash = findEudiHashForCleanup(String(device_id));
-      const id = `sban-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      const banEnd = v3Ok ? banUntil.until : null;
+      const contact = v3Ok ? banContact : '';
       const now = new Date().toISOString();
-      db.run(
-        `INSERT INTO aregoland_space_bans (id, space_id, device_id, eudi_hash, reason, set_by, set_at, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'active')`,
-        [id, String(space_id), String(device_id), eudiHash ?? null, String(reason ?? ''), String(set_by), now]
+      // One row per person and house. Banning again replaces the end and the
+      // contact (the house's newest decision) and keeps `banned_since`.
+      const existing = db.exec(
+        `SELECT id, banned_since FROM space_bans WHERE space_id = ? AND eudi_hash = ?`,
+        [String(space_id), eudiHash]
       );
-      // 1197: KEIN Push an den Betroffenen mehr. Er versorgte die „Aktive
-      // Sperren"-Anzeige, und die ist weg: wer dauerhaft ausgesperrt ist, soll
-      // das Haus nicht mehr sehen, statt es gesperrt zu sehen. Ein Live-Hinweis
-      // im Moment des Bannens wäre das genaue Gegenteil davon. Der Bann selbst
-      // bleibt unverändert wirksam — er wird nur nicht mehr angesagt.
+      let id;
+      let since;
+      if (existing[0]?.values?.length) {
+        [id, since] = existing[0].values[0];
+        // An expired row is a new ban: its start is now.
+        const old = db.exec(`SELECT banned_until FROM space_bans WHERE id = ?`, [id]);
+        const oldUntil = old[0]?.values?.[0]?.[0] ?? null;
+        if (oldUntil && oldUntil <= now) since = now;
+        db.run(
+          `UPDATE space_bans SET banned_since = ?, banned_until = ?, objection_contact = ? WHERE id = ?`,
+          [since, banEnd, contact, id]
+        );
+      } else {
+        id = `sban-${randomUUID()}`;
+        since = now;
+        db.run(
+          `INSERT INTO space_bans (id, space_id, eudi_hash, banned_since, banned_until, objection_contact)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [id, String(space_id), eudiHash, since, banEnd, contact]
+        );
+      }
+      // 1197: no push to the banned person at the moment of banning. What he
+      // learns, he learns where he looks for the house (3299: invite lookup,
+      // directory, join request — `spaceBanRefusal`).
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         ok: true,
-        ban: {
-          id,
-          space_id: String(space_id),
-          device_id: String(device_id),
-          reason: String(reason ?? ''),
-          set_by: String(set_by),
-          set_at: now,
-          status: 'active',
-          revoked_at: null,
-          revoked_by: null,
-        },
+        ban: { id, space_id: String(space_id), banned_since: since, banned_until: banEnd, objection_contact: contact },
       }));
     } catch (err) {
       console.error('[Space-Ban-1208] POST /space-ban fehlgeschlagen:', err.message);
@@ -20394,11 +20510,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // Volle Bann-Liste (inkl. reason) nur an den Betroffenen selbst — die
-      // „Aktive Sperren"-Sektion in den Einstellungen. Sonst leere Liste.
-      // 1286: ohne `id` und `set_by` — der Betroffene soll wissen, DASS er
-      // gebannt ist, nicht wer es war, und nichts in der Hand halten, das auf
-      // eine Bann-Zeile zeigt.
+      // Only to the banned person himself, otherwise an empty list. 1286/3299:
+      // what he may know — THAT and where, until when, the house's contact for
+      // objections — never who it was, and nothing that points at the row.
       const bans = String(callerId) === String(deviceId)
         ? listSpaceBansForUser(deviceId).map(spaceBanRowForAffected)
         : [];
@@ -20456,8 +20570,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_space_founder' }));
         return;
       }
-      const includeRevoked = url.searchParams.get('include_revoked') === '1';
-      const bans = listSpaceBansForSpace(spaceId, { includeRevoked });
+      // 3299: a lifted ban is deleted, so there are only live ones to list
+      // (`include_revoked` from old clients changes nothing).
+      const bans = listSpaceBansForSpace(spaceId);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ bans }));
     } catch (err) {
@@ -20514,50 +20629,24 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      const rows = db.exec(
-        `SELECT space_id, device_id, status FROM aregoland_space_bans WHERE id = ?`,
-        [id]
-      );
+      const rows = db.exec(`SELECT space_id FROM space_bans WHERE id = ?`, [id]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_found' }));
         return;
       }
-      const [spaceId, , status] = rows[0].values[0];
-      // Vor dem Status: wer nicht moderieren darf, erfährt über diese Zeile nichts.
-      // 2912am: Gründer oder Träger des Rechts (`mayModerateSpace`).
-      const asModerator = !isSpaceFounderActor(spaceId, String(callerId));
+      const [spaceId] = rows[0].values[0];
+      // Before anything else: who may not moderate learns nothing about the row.
+      // 2912am: the founder or a holder of the right (`mayModerateSpace`).
       if (!mayModerateSpace(spaceId, String(callerId))) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_space_founder' }));
         return;
       }
-      if (status !== 'active') {
-        res.writeHead(409, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_active', status }));
-        return;
-      }
+      // 3299: lifting deletes the row — the list keeps no lifted bans.
+      db.run(`DELETE FROM space_bans WHERE id = ? AND space_id = ?`, [id, spaceId]);
       const now = new Date().toISOString();
-      // Dieselbe Gründer-Frage wie `getSpaceFounderId` (Verzeichnis vor Anker,
-      // leer zählt nicht), hier in SQL an die Zeile gebunden. 2912am: ein
-      // Träger des Rechts (oben `mayModerateSpace`) kommt über das Flag durch.
-      db.run(
-        `UPDATE aregoland_space_bans SET status = 'revoked', revoked_at = ?, revoked_by = ?
-         WHERE id = ? AND status = 'active'
-           AND (? = 1 OR ? = COALESCE(
-             NULLIF((SELECT gruender_id FROM public_spaces WHERE space_id = aregoland_space_bans.space_id), ''),
-             NULLIF((SELECT gruender_id FROM space_subscriptions WHERE space_id = aregoland_space_bans.space_id), '')))`,
-        [now, String(revokedBy), id, asModerator ? 1 : 0, String(callerId)]
-      );
-      const after = db.exec(`SELECT status FROM aregoland_space_bans WHERE id = ?`, [id]);
-      if (!after.length || after[0].values[0]?.[0] !== 'revoked') {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_founder' }));
-        return;
-      }
-      // 1197: Auch der Widerruf wird dem Betroffenen nicht angesagt — er hätte
-      // ihm rückwirkend verraten, dass es überhaupt einen Bann gab. Das Haus
-      // taucht bei ihm wieder auf, sobald er ihm erneut beitritt.
+      // 1197: the lift is not announced to the banned person either.
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, id, status: 'revoked', revoked_at: now }));
     } catch (err) {
@@ -22061,6 +22150,20 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           return;
         }
         inviteNeedsGuardian = true;
+      }
+      // 3299: a house ban, over every profile of the person. Placed after the
+      // gates that answer „unknown code" (a caller they turn away learns
+      // nothing, banned or not) and before a single-use code is claimed (a
+      // banned reader must not use it up for someone else). The answer says
+      // the ban, its end and the house's contact for objections — and nothing
+      // of the house beyond its id, which the banned person knows.
+      {
+        const inviteBan = findActiveSpaceBan(String(r[0]), String(inviteCaller));
+        if (inviteBan) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(spaceBanRefusal(inviteBan)));
+          return;
+        }
       }
       // 366u: den verschlüsselten Namens-Blob mitgeben, falls vorhanden — der
       // Einlöser leitet den Schlüssel aus dem Code ab und entsiegelt Haus-/

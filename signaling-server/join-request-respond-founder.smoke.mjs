@@ -28,6 +28,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { makeIdentity, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import { banInDb } from './test-space-ban.mjs';
 import {
   gebundeneHausKennung, signiere, verankereHaus, publiziereAnwesenheitsListe,
 } from './test-space-anchor.mjs';
@@ -200,8 +201,7 @@ async function bis(bedingung, frist = 4000) {
 
 // ══ R4 — approval re-checks the applicant ═══════════════════════════════
 {
-  db.run(`INSERT INTO aregoland_space_bans (id, space_id, device_id, reason, set_by, set_at, status)
-          VALUES (?, ?, ?, '', ?, ?, 'active')`, ['ban-2945', HAUS, neuE.id, gruender.id, new Date().toISOString()]);
+  banInDb(db, { id: 'ban-2945', spaceId: HAUS, deviceId: neuE.id });
   const b = await antwort(gruender, neuE);
   expect(b.status === 403 && b.body.error === 'space_banned', `R4 approving a since-banned applicant is refused (HTTP ${b.status} ${b.body.error ?? ''})`);
   expect(zeile(neuE)?.status === 'pending', 'R4 the refused approval leaves the row pending');

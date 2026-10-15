@@ -23,6 +23,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { makeIdentity, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import { banInDb } from './test-space-ban.mjs';
 import {
   gebundeneHausKennung, signiere, verankereHaus, publiziereAnwesenheitsListe,
 } from './test-space-anchor.mjs';
@@ -84,8 +85,7 @@ const HAUS = gebundeneHausKennung(gruender.id, '2945j-rta');
 await verankereHaus(BASE, HAUS, gruender.id, { privateKey: gruender.priv, publicKeyJwk: gruender.jwk });
 await publiziereAnwesenheitsListe(BASE, HAUS, gruender.id, { privateKey: gruender.priv, publicKeyJwk: gruender.jwk },
   [alice.id, bob.id, gebannt.id]);
-db.run(`INSERT INTO aregoland_space_bans (id, space_id, device_id, reason, set_by, set_at, status)
-        VALUES (?, ?, ?, '', ?, ?, 'active')`, ['ban-2945j', HAUS, gebannt.id, gruender.id, new Date().toISOString()]);
+banInDb(db, { id: 'ban-2945j', spaceId: HAUS, deviceId: gebannt.id });
 
 async function call(action, wer, body, { sign = true, subject = null, token = false } = {}) {
   const headers = { ...JSON_H, 'X-Aregoland-Id': wer.id };

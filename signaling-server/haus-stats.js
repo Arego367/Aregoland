@@ -14,8 +14,8 @@
 //     devices stays with us (3217cb); its plaintext legacy form is its own
 //     kind, because there the server reads an IP.
 //   * STORED — which tables hold something about a Haus, each in one of the
-//     four kinds the Leitbild allows (Haus number, directory entry, invitation,
-//     public page) or `beyond`, with its columns and row count. A table with a
+//     five kinds the Leitbild allows (Haus number, directory entry, invitation,
+//     public page, and since 3299 the ban list) or `beyond`, with its columns and row count. A table with a
 //     `space_id` column that nobody classified here stands as `unclassified`,
 //     so a new one shows itself instead of hiding.
 //
@@ -136,7 +136,7 @@ export const HAUS_TABLES = Object.freeze({
   space_subscriptions: { kind: 'beyond', why: 'founder anchor and pay state, private houses too' },
   space_channel_acl: { kind: 'beyond', why: 'reader lists per room: in effect the member roster' },
   join_requests: { kind: 'beyond', why: 'join requests (body sealed) with ids and status' },
-  aregoland_space_bans: { kind: 'beyond', why: 'bans with a plaintext reason' },
+  space_bans: { kind: 'ban', why: 'the ban list: house, anchor, since, until, the house\'s contact for objections (3299)' },
   aregoland_soft_blocks: { kind: 'beyond', count: `scope LIKE 'space-%'`, why: 'house blocks with a plaintext reason' },
   room_task_attachment_owners: { kind: 'beyond', why: 'owners of encrypted room-task attachments in our storage' },
   space_nodes: { kind: 'beyond', why: 'the nodes of a Haus' },
@@ -147,8 +147,12 @@ export const HAUS_TABLES = Object.freeze({
   space_own_fsk: { kind: 'beyond', why: 'age levels a Haus set itself' },
 });
 
-/** The kinds the Leitbild allows; everything else is more than it allows. */
-export const HAUS_ALLOWED_KINDS = Object.freeze(['number', 'directory', 'invite', 'public_page']);
+/**
+ * The kinds the Leitbild allows; everything else is more than it allows.
+ * `ban` (Aras 3217 Q113): the one ban list per Haus — whom the Haus keeps out
+ * can only be checked where the Haus is found, and that is with us.
+ */
+export const HAUS_ALLOWED_KINDS = Object.freeze(['number', 'directory', 'invite', 'public_page', 'ban']);
 
 /**
  * PURE: `schema` is `{ table: [columns] }`, `rows` is `{ table: count }`.

@@ -393,6 +393,11 @@ async function run() {
         `INSERT INTO space_subscriptions (space_id, gruender_id, created_at, updated_at) VALUES (?, ?, ?, ?)
          ON CONFLICT(space_id) DO UPDATE SET gruender_id = excluded.gruender_id, updated_at = excluded.updated_at`,
       ).run(SPACE_ID, SENDER, now, now);
+      // 3299: a ban is set on the person's anchor — the target gets the one
+      // every app device registers at start.
+      raw.prepare(
+        `INSERT OR IGNORE INTO eudi_identity_link (eudi_hash, device_id, created_at, last_seen_at) VALUES (?, ?, ?, ?)`,
+      ).run('a'.repeat(64), TARGET, now, now);
     } finally { raw.close(); }
     const ts = Date.now();
     const signature = await signWithDaemonKey(senderIdentity.privateKey, `space-ban-set|${SENDER}|${SPACE_ID}|${TARGET}|${ts}`);

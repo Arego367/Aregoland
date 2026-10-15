@@ -11,7 +11,7 @@ import type { Space } from "@/app/lib/spaces-domain";
 import type { UserIdentity } from "@/app/auth/identity";
 import type { SpaceReport } from "@/app/lib/spaces-api";
 import type { SoftBlock } from "@/app/lib/soft-blocks";
-import type { SpaceBan } from "@/app/lib/space-bans";
+import { formatSpaceBanDay, type SpaceBan } from "@/app/lib/space-bans";
 import { memberDisplayName, isReportSeen } from "@/app/lib/spaces-domain";
 import { formatBlockExpiry } from "@/app/lib/soft-blocks";
 import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
@@ -170,7 +170,9 @@ export default function ReportsTab({
               {t('spaces.permanentBanStatusLabel')}
             </div>
             <div className="text-[11px] text-fg-muted">
-              {t('spaces.permanentBanStatusBody')}
+              {attachedBan.banned_until
+                ? t('spaces.permanentBanStatusBodyUntil', { date: formatSpaceBanDay(attachedBan.banned_until) })
+                : t('spaces.permanentBanStatusBody')}
             </div>
             {canSetSoftBlock && (
               <Button

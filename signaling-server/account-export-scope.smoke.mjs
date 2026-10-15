@@ -192,9 +192,9 @@ try {
     s.prepare(`INSERT INTO aregoland_contact_bans (blocker_id, blocker_eudi_hash, target_id, target_eudi_hash, set_at, status)
                VALUES (?, ?, ?, ?, ?, 'active')`)
       .run(fremder.id, FREMD_ANKER, ich.id, ANKER, new Date().toISOString());
-    s.prepare(`INSERT INTO aregoland_space_bans (space_id, device_id, eudi_hash, reason, set_by, set_at, status)
-               VALUES ('haus-1', ?, ?, 'Bann-Grund-XYZ', ?, ?, 'active')`)
-      .run(ich.id, ANKER, fremder.id, new Date().toISOString());
+    s.prepare(`INSERT INTO space_bans (id, space_id, eudi_hash, banned_since, banned_until, objection_contact)
+               VALUES ('bann-1', 'haus-1', ?, ?, NULL, 'Einwand-Kontakt-XYZ')`)
+      .run(ANKER, new Date().toISOString());
   });
   const gesperrt = await exportAccount(ich);
   assertEq(gesperrt.status, 200, '5a Export als Gesperrter → 200');
@@ -205,7 +205,7 @@ try {
     '5c die GANZE Antwort ist unverändert — auch kein neues Feld, kein Zähler');
   const rohGesperrt = JSON.stringify(gesperrt.json);
   assertEq(rohGesperrt.includes('Testgrund-XYZ'), false, '5d kein Sperr-Grund in der Antwort');
-  assertEq(rohGesperrt.includes('Bann-Grund-XYZ'), false, '5e kein Bann-Grund in der Antwort');
+  assertEq(rohGesperrt.includes('Einwand-Kontakt-XYZ'), false, '5e kein Haus-Bann-Inhalt in der Antwort');
   assertEq(rohGesperrt.includes(fremder.id), false, '5f nicht, wer gesperrt hat');
 
   // ── 6) Eine Zeile des Kontos steht drin (Stichprobe Push-Anmeldung) ─────

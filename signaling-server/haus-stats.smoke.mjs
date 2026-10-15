@@ -4,7 +4,7 @@
 //   * the pure parts on fixed input: the counter (kinds, bytes, copies, an
 //     unknown kind ignored, drain empties it), the 28-day sum (content apart
 //     from connecting, an old day left out), the table classification (the
-//     four allowed kinds, `beyond`, and an unlisted `space_id` table as
+//     five allowed kinds (`ban` since 3299), `beyond`, and an unlisted `space_id` table as
 //     `unclassified`);
 //   * a REAL server with a throwaway database: `GET /admin/haus-stats` answers
 //     403 without CC's token, 200 with it; one sealed `/space-sync` shows up as
@@ -93,12 +93,14 @@ await check('tables: allowed kinds, beyond, an unlisted space_id table is unclas
     space_channel_acl: ['space_id', 'channel_id', 'reader_ids'],
     al_id_registry: ['device_id', 'al_id', 'kind'],
     brand_new_table: ['space_id', 'secret'],
+    space_bans: ['id', 'space_id', 'eudi_hash', 'banned_since', 'banned_until', 'objection_contact'],
     user_auth: ['device_id', 'fsk_stufe'],
-  }, { public_spaces: 2, space_channel_acl: 0, al_id_registry: 1, brand_new_table: 4 });
+  }, { public_spaces: 2, space_channel_acl: 0, al_id_registry: 1, brand_new_table: 4, space_bans: 3 });
   eq(r.tables.map(t => [t.table, t.kind, t.allowed, t.rows]), [
     ['al_id_registry', 'number', true, 1],
     ['brand_new_table', 'unclassified', false, 4],
     ['public_spaces', 'directory', true, 2],
+    ['space_bans', 'ban', true, 3],
     ['space_channel_acl', 'beyond', false, 0],
   ], 'lines');
   eq([r.beyond_tables, r.beyond_with_rows], [2, 1], 'beyond counts');
@@ -183,7 +185,9 @@ try {
     const acl = d.stored.tables.find(t => t.table === 'space_channel_acl');
     eq([acl.kind, acl.allowed], ['beyond', false], 'reader lists are beyond');
     const dir = d.stored.tables.find(t => t.table === 'public_spaces');
-    eq([dir.kind, dir.allowed], ['directory', true], 'directory is allowed');
+    eq([dir.kind, dir.allowed], ['directory', true], 'directory is allowed');    const ban = d.stored.tables.find(t => t.table === 'space_bans');
+    eq([ban.kind, ban.allowed], ['ban', true], 'the ban list is allowed (3299)');
+    eq(ban.columns, ['id', 'space_id', 'eudi_hash', 'banned_since', 'banned_until', 'objection_contact'], 'the ban list holds no reason, device or setter');
   });
 } catch (err) {
   fail++;

@@ -1,19 +1,25 @@
 /**
- * Aregoland — Permanent-Bann-Helper (Aufgabe 1208, Haus-Hausrecht auf EUDI-Ebene)
+ * Aregoland — house ban (1208; since 3299 a ban on the PERSON, Aras 3217 Q113)
  *
- * Permanente Aussperrung einer Aregoland-ID aus einem konkreten Space.
- * Setzer ist der Gründer des Hauses (1286: der Server prüft das gegen den
- * Gründer, den er festhält), Trigger ist eine Meldung im Meldungen-Tab
- * (siehe Card 6.63 + 6.65). Der Server löst beim Setzen den EUDI-Hash auf
- * und persistiert ihn parallel — damit ein abgespaltenes Zweit-Profil der
- * gleichen Person den Bann ebenfalls trifft. Das Haus/UI sieht den eudi_hash
- * niemals: Server-Responses filtern das Feld heraus.
+ * The house names one profile; the server resolves it to the person's account
+ * anchor and keeps only that — so the ban holds for every profile of that
+ * person, and the house never learns the others. The founder or a holder of
+ * „Sperren und bannen" sets it from a report (cards 6.63, 6.65, 6.71). No
+ * reason, ever. The house chooses the end (open-ended, or until a date) and
+ * may leave its own contact for objections.
  *
- * Wirkt nur in dem einen Space — plattformweit ist die Person weiter normal
- * nutzbar. Ein App-weiter EUDI-Bann gibt es nur auf Gerichtsbeschluss und
- * läuft NICHT über diesen Pfad.
+ * The banned person is told the fact where he looks for the house (search,
+ * invite, join request): `spaceBanNoticeText` below builds the one notice for
+ * all three places. No reason, no setter.
+ *
+ * Effective only in this one house. The honest limit stays in the setter's
+ * sheet: the anchor is a random number this app makes, so a fresh install
+ * escapes the ban — until the state EUDI wallet gives one stable anchor per
+ * person.
  */
+import type { TFunction } from '@/i18n/lookup';
 import { proofHeaders } from '@/app/lib/proof-headers';
+import { appLocale } from '@/app/lib/clock-format';
 import { signData, type SigningKey } from '@/app/auth/crypto';
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
@@ -34,43 +40,56 @@ export interface SpaceBanAuth {
   publicKeyJwk: JsonWebKey;
 }
 
+/** A ban as the house sees it (3299): no device, no anchor, no reason. */
 export interface SpaceBan {
   id: string;
   space_id: string;
-  device_id: string;
-  reason: string;
-  set_by: string;
-  set_at: string;
-  status: 'active' | 'revoked';
-  revoked_at?: string | null;
-  revoked_by?: string | null;
+  banned_since: string;
+  /** ISO end; `null` = open-ended. */
+  banned_until: string | null;
+  /** The house's own contact for objections; '' = none given. */
+  objection_contact: string;
 }
 
 /**
- * Was der Betroffene über seinen eigenen Bann erfährt (1286): dass und wo er
- * gilt — ohne `id` und ohne `set_by`.
+ * What the banned person learns (1286/3299): THAT and where, until when, and
+ * where the house takes objections — no `id`, no setter.
  */
 export interface SpaceBanForAffected {
   space_id: string;
-  reason: string;
-  set_at: string;
-  status: 'active';
+  banned_since: string;
+  banned_until: string | null;
+  objection_contact: string | null;
 }
 
-/** Warum eine Bann-Aktion nicht ging: nicht der Gründer, oder sonst etwas. */
-export type SpaceBanFailure = 'not_space_founder' | 'failed';
+/** Why a ban action did not go through. */
+export type SpaceBanFailure = 'not_space_founder' | 'target_no_anchor' | 'failed';
 
 async function failureOf(res: Response): Promise<SpaceBanFailure> {
-  if (res.status !== 403) return 'failed';
+  if (res.status !== 403 && res.status !== 409) return 'failed';
   const data = await res.json().catch(() => null) as { error?: string } | null;
-  return data?.error === 'not_space_founder' ? 'not_space_founder' : 'failed';
+  if (res.status === 403 && data?.error === 'not_space_founder') return 'not_space_founder';
+  if (res.status === 409 && data?.error === 'target_no_anchor') return 'target_no_anchor';
+  return 'failed';
 }
 
 export interface SetSpaceBanInput {
   space_id: string;
   device_id: string;
-  reason?: string;
+  /** ISO end, or `null` for open-ended. */
+  until: string | null;
+  /** The house's contact for objections (text or AL-ID); '' = none. */
+  objection_contact: string;
   set_by: string;
+}
+
+/**
+ * The signed string of a ban (v3, 3299) — **word for word as in
+ * `signaling-server/server.js` POST /space-ban**. The end goes in as sent
+ * ('' = open-ended), the contact URI-encoded.
+ */
+export function spaceBanSetCanonical(callerId: string, input: SetSpaceBanInput, timestamp: number): string {
+  return `space-ban-set:v3|${callerId}|${input.space_id}|${input.device_id}|${input.until ?? ''}|${encodeURIComponent(input.objection_contact)}|${timestamp}`;
 }
 
 /**
@@ -84,13 +103,18 @@ export async function setSpaceBan(
 ): Promise<{ ban: SpaceBan } | { error: SpaceBanFailure }> {
   try {
     const timestamp = Date.now();
-    // 2945: reason is under the signature (v2, URI-encoded).
-    const canonical = `space-ban-set:v2|${auth.callerId}|${input.space_id}|${input.device_id}|${encodeURIComponent(String(input.reason ?? ''))}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
+    const signature = await signData(auth.signingKey, spaceBanSetCanonical(auth.callerId, input, timestamp));
     const res = await fetch(`${BASE}/space-ban`, {
       method: 'POST',
       headers: { ...JSON_HEADERS, 'x-aregoland-id': auth.callerId },
-      body: JSON.stringify({ ...input, signature, timestamp, set_by_public_key_jwk: auth.publicKeyJwk }),
+      body: JSON.stringify({
+        space_id: input.space_id,
+        device_id: input.device_id,
+        until: input.until ?? '',
+        objection_contact: input.objection_contact,
+        set_by: input.set_by,
+        signature, timestamp, set_by_public_key_jwk: auth.publicKeyJwk,
+      }),
     });
     if (!res.ok) return { error: await failureOf(res) };
     const data = await res.json();
@@ -101,8 +125,9 @@ export async function setSpaceBan(
 }
 
 /**
- * Aktive Banns für ein Space (Gründer-Sicht). Signierte Abfrage (246b); der
- * Server gibt die Liste nur dem Gründer heraus (1286).
+ * Live bans of a house (founder view). Signed query (246b); the server gives
+ * the list to the founder only (1286). 3299: lifted bans are deleted, so
+ * `includeRevoked` changes nothing any more.
  *
  * 2945: `null` heißt „nicht abrufbar" (Netz, Signatur, Server-Absage, kaputte
  * Antwort) — und ist damit etwas anderes als `[]` „es gibt keine". Vorher kam
@@ -184,17 +209,44 @@ export async function revokeSpaceBan(
   }
 }
 
-/** Liefert den aktiven Bann für einen User in einem Space (oder null). */
-export function findActiveSpaceBan(
-  bans: SpaceBan[],
-  spaceId: string,
-  deviceId: string,
-): SpaceBan | null {
-  for (const b of bans) {
-    if (b.status !== 'active') continue;
-    if (b.space_id !== spaceId) continue;
-    if (b.device_id !== deviceId) continue;
-    return b;
-  }
-  return null;
+/**
+ * 3299: the notice a banned person gets where he looks for the house — the
+ * invite lookup, the join request (403 `space_banned`) and the directory
+ * (`ban` on the row) carry the same two fields. `null` = this answer is no
+ * ban notice.
+ */
+export interface SpaceBanNotice {
+  bannedUntil: string | null;
+  objectionContact: string | null;
+}
+
+export function spaceBanNoticeFrom(data: unknown): SpaceBanNotice | null {
+  if (!data || typeof data !== 'object') return null;
+  const d = data as { error?: unknown; banned_until?: unknown; objection_contact?: unknown };
+  if (d.error !== undefined && d.error !== 'space_banned') return null;
+  const until = typeof d.banned_until === 'string' && Number.isFinite(Date.parse(d.banned_until)) ? d.banned_until : null;
+  const contact = typeof d.objection_contact === 'string' && d.objection_contact.trim() ? d.objection_contact.trim() : null;
+  return { bannedUntil: until, objectionContact: contact };
+}
+
+/** The day a ban ends, in the app language (0.1.84). */
+export function formatSpaceBanDay(iso: string): string {
+  return new Date(iso).toLocaleDateString(appLocale(), { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+/**
+ * The words of the notice (Aras 3217 Q113 point 3/4): the fact, the end if
+ * there is one, and where objections go — the house's own contact, or, if it
+ * gave none, that the house can be reached by its own contact. No reason, no
+ * name of who banned. We do not judge and run no appeal, so the sentence
+ * sends the reader to the house, not to us.
+ */
+export function spaceBanNoticeText(t: TFunction, notice: SpaceBanNotice): string {
+  const fact = notice.bannedUntil
+    ? t('spaces.banNoticeUntil', { date: formatSpaceBanDay(notice.bannedUntil) })
+    : t('spaces.banNotice');
+  const objection = notice.objectionContact
+    ? t('spaces.banNoticeContact', { contact: notice.objectionContact })
+    : t('spaces.banNoticeNoContact');
+  return `${fact} ${objection}`;
 }

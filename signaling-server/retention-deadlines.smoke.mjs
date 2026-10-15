@@ -88,9 +88,9 @@ const seedSpaceRows = (sid, founder) => {
     [`TOKEN-${sid}`, ago(30), ago(29), `KNOTEN-${sid}`]
   );
   db.run(
-    `INSERT INTO aregoland_space_bans (space_id, id, device_id, reason, set_by, set_at, status)
-     VALUES (?, ?, 'AL-BOESE', '', ?, ?, 'active')`,
-    [sid, `BANN-${sid}`, founder, ago(5)]
+    `INSERT INTO space_bans (space_id, id, eudi_hash, banned_since, banned_until)
+     VALUES (?, ?, 'ANKER-BOESE', ?, NULL)`,
+    [sid, `BANN-${sid}`, ago(5)]
   );
   db.run(
     `INSERT INTO space_url_requests
@@ -136,7 +136,7 @@ const CHAIN_TABLES = [
   ['join_requests', 'Beitritts-Anfrage'],
   ['space_channel_acl', 'Kanal-Lesekreis'],
   ['space_nodes', 'Haus-Knoten'],
-  ['aregoland_space_bans', 'Haus-Bann'],
+  ['space_bans', 'Haus-Bann'],
   ['space_url_requests', 'Raum-Adress-Antrag (Impressum!)'],
   ['public_space_urls', 'vergebene Raum-Adresse'],
   ['calendar_subscriptions', 'Kalender-Abo'],
@@ -231,21 +231,22 @@ db.run(
   [ago(89), ago(88)]
 );
 
-// — Haus-Banns — (an einem Haus, das der Sweep nicht anfasst)
+// — Haus-Banns — (an einem Haus, das der Sweep nicht anfasst). 3299: a lifted
+// ban is deleted at once; what the sweep decides is the end the house chose.
 db.run(
-  `INSERT INTO aregoland_space_bans (id, space_id, device_id, reason, set_by, set_at, status)
-   VALUES ('BANN-AKTIV', 'HAUS-LEBT', 'AL-B', '', 'AL-MOD', ?, 'active')`,
+  `INSERT INTO space_bans (id, space_id, eudi_hash, banned_since, banned_until)
+   VALUES ('BANN-AKTIV', 'HAUS-LEBT', 'ANKER-B', ?, NULL)`,
   [ago(900)]
 );
 db.run(
-  `INSERT INTO aregoland_space_bans (id, space_id, device_id, reason, set_by, set_at, status, revoked_at)
-   VALUES ('BANN-170', 'HAUS-LEBT', 'AL-B', '', 'AL-MOD', ?, 'revoked', ?)`,
-  [ago(300), ago(170)]
+  `INSERT INTO space_bans (id, space_id, eudi_hash, banned_since, banned_until)
+   VALUES ('BANN-BIS-MORGEN', 'HAUS-LEBT', 'ANKER-C', ?, ?)`,
+  [ago(300), ago(-1)]
 );
 db.run(
-  `INSERT INTO aregoland_space_bans (id, space_id, device_id, reason, set_by, set_at, status, revoked_at)
-   VALUES ('BANN-200', 'HAUS-LEBT', 'AL-B', '', 'AL-MOD', ?, 'revoked', ?)`,
-  [ago(300), ago(200)]
+  `INSERT INTO space_bans (id, space_id, eudi_hash, banned_since, banned_until)
+   VALUES ('BANN-ABGELAUFEN', 'HAUS-LEBT', 'ANKER-D', ?, ?)`,
+  [ago(300), ago(1)]
 );
 
 // — Kontakt-Sperren —
@@ -361,9 +362,9 @@ expect(
   'Zeit-Sperre im 90-Tage-Eskalationsfenster: bleibt (sonst fällt die Stufen-Leiter still zurück)',
 );
 
-expect(alive('aregoland_space_bans', 'id', 'BANN-AKTIV'), 'Haus-Bann, aktiv: bleibt');
-expect(alive('aregoland_space_bans', 'id', 'BANN-170'), 'Haus-Bann, 170 Tage aufgehoben: bleibt');
-expect(!alive('aregoland_space_bans', 'id', 'BANN-200'), 'Haus-Bann, 200 Tage aufgehoben: weg');
+expect(alive('space_bans', 'id', 'BANN-AKTIV'), 'Haus-Bann, unbefristet: bleibt');
+expect(alive('space_bans', 'id', 'BANN-BIS-MORGEN'), 'Haus-Bann, endet morgen: bleibt');
+expect(!alive('space_bans', 'id', 'BANN-ABGELAUFEN'), 'Haus-Bann, Ende vorbei: weg');
 
 expect(alive('aregoland_contact_bans', 'id', 'KB-AKTIV'), 'Kontakt-Sperre, aktiv: bleibt');
 expect(alive('aregoland_contact_bans', 'id', 'KB-170'), 'Kontakt-Sperre, 170 Tage aufgehoben: bleibt');

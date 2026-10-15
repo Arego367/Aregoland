@@ -10,6 +10,7 @@ import type { ShareableName } from "@/app/lib/shareable-name";
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { normalizeFskLevels, type FskLevel } from '@/app/auth/fsk';
 import { getSessionToken } from '@/app/auth/session-token';
+import { spaceBanNoticeFrom, type SpaceBanNotice } from '@/app/lib/space-bans';
 import { loadAlId, loadIdentity } from '@/app/auth/identity';
 import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
 import { encryptStringForRecipient, decryptStringFromSender } from '@/app/lib/cross-owner-crypto';
@@ -74,6 +75,9 @@ export interface PublicSpace {
   // Beitritt sieht, welche Angabe der Gründer verlangt. Fehlend (Alt-Eintrag vor
   // dem Deploy) → der Client behandelt es als 'displayName' (heutiges Verhalten).
   join_identity?: import('./spaces-domain').JoinIdentityRequirement;
+  // 3299: set only when this house bans the asking person (over all his
+  // profiles) — the row then shows the notice instead of „Beitreten".
+  ban?: { banned_until: string | null; objection_contact: string | null };
 }
 
 // Aufgabe 193b (Audit 6.15): Die gründer-seitigen Schreib-Endpoints am
@@ -683,8 +687,10 @@ export type JoinRequestResult =
         | 'declined'        // das Haus nimmt die Anfrage nicht an
         | 'identity'        // das Gerät konnte sich nicht ausweisen
         | 'offline'         // die Anfrage ist gar nicht erst rausgegangen
+        | 'banned'          // 3299: the house banned this person — `notice` says until when and where objections go
         | 'server';         // liegt an uns
       code?: string;
+      notice?: SpaceBanNotice;
     };
 
 export async function sendJoinRequest(data: {
@@ -760,12 +766,17 @@ export async function sendJoinRequest(data: {
     // nicht" ohne Grund ist keine Antwort (**P14**), darum reicht der Aufruf den
     // Grund nach oben durch.
     const fehler = await res.json().catch(() => ({})) as { error?: string };
+    // 3299 (Aras 3217 Q113): a ban is SAID — the fact, its end, the house's
+    // contact for objections. It no longer hides behind „declined".
+    if (res.status === 403 && fehler.error === 'space_banned') {
+      return { ok: false, reason: 'banned', notice: spaceBanNoticeFrom(fehler) ?? { bannedUntil: null, objectionContact: null } };
+    }
     if (fehler.error === 'join_needs_guardian') return { ok: false, reason: 'needs_guardian' };
     if (fehler.error === 'join_no_guardian') return { ok: false, reason: 'no_guardian' };
     // Die Stufen-Absage (`fsk_zu_niedrig`) nennt der Server bewusst nicht beim
     // Namen — weder dem Betroffenen („du bist zu jung") noch dem Gründer (R4).
-    // Das gilt hier weiter: sie fällt mit Bann und Sperre in EINE Absage, die
-    // sagt, dass das Haus nicht aufmacht, und nichts über die Person verrät.
+    // Das gilt hier weiter: sie fällt mit der Sperre in EINE Absage, die sagt,
+    // dass das Haus nicht aufmacht, und nichts über die Person verrät.
     if (res.status === 403) return { ok: false, reason: 'declined' };
     if (res.status === 401) return { ok: false, reason: 'identity' };
     return { ok: false, reason: 'server', code: String(res.status) };

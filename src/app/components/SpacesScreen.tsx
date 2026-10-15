@@ -91,7 +91,7 @@ import { adoptRosterAlIdsIntoContacts } from "@/app/lib/space-roster-contact-al-
 import { collectCleanupCandidates, applyMemberCleanup, CLEANUP_THRESHOLD_DAYS, type CleanupAction, type CleanupThresholdDays } from "@/app/lib/space-member-cleanup";
 import { effectiveSpacePayStatus, ensureSpacePayState, makeInitialSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, type SpacePayStatus } from "@/app/auth/space-subscription";
 import { setSoftBlock, listSoftBlocks, revokeSoftBlock, loadBlocksSetFromReports, saveBlocksSetFromReports, findActiveBlock as findActiveSoftBlock, formatBlockExpiry, type SoftBlock, type SoftBlockScope, type SoftBlockSuggestion } from "@/app/lib/soft-blocks";
-import { setSpaceBan, revokeSpaceBan, type SpaceBan } from "@/app/lib/space-bans";
+import { setSpaceBan, revokeSpaceBan, spaceBanNoticeFrom, spaceBanNoticeText, type SpaceBan } from "@/app/lib/space-bans";
 import { listSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type SpaceNode } from "@/app/lib/space-nodes";
 import { computeHelperAcl } from "@/app/lib/space-helper";
 import { toDateStr, parseDate } from "@/app/lib/calendar-grid";
@@ -1802,7 +1802,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // 1208: Permanent-Bann — parallel zum Soft-Block-Flow.
   const [permanentBanBagatelle, setPermanentBanBagatelle] = useState<{ report: SpaceReport } | null>(null);
   const [permanentBanSheet, setPermanentBanSheet] = useState<{ report: SpaceReport; targetId: string } | null>(null);
-  const [permanentBanReason, setPermanentBanReason] = useState<string>("");
+  // 3299: the house's ban settings — how long (open-ended or until a day,
+  // `YYYY-MM-DD` from the date field) and its own contact for objections.
+  // There is no reason field: the house sends none (Aras 3217 Q113).
+  const [permanentBanDuration, setPermanentBanDuration] = useState<"open" | "until">("open");
+  const [permanentBanUntilDay, setPermanentBanUntilDay] = useState<string>("");
+  const [permanentBanContact, setPermanentBanContact] = useState<string>("");
   const [permanentBansByReport, setPermanentBansByReport] = useState<Record<string, SpaceBan>>({});
   const [spacePermanentBans, setSpacePermanentBans] = useState<Record<string, SpaceBan[]>>({});
   // Pro Raum die Blocks aller Mitglieder cachen (für den Status der Meldungen).
@@ -3906,6 +3911,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // geschlossenen Haus, einer Ablehnung und einem Ausfall bei uns gleich
       // dreimal ins Leere läuft.
       setJoinError(
+        // 3299: a ban is said as it is — the fact, the end, where objections go.
+        versuch.reason === 'banned' ? spaceBanNoticeText(t, versuch.notice ?? { bannedUntil: null, objectionContact: null }) :
         versuch.reason === 'space_closed' ? t('spaces.joinFailedClosed') :
         versuch.reason === 'no_guardian' ? t(spaceJoinBlockedKey()) :
         versuch.reason === 'needs_guardian' ? t('spaces.joinFailedNeedsGuardian') :
@@ -3955,6 +3962,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const res = await fetch(apiUrl(`/invite/${encodeURIComponent(clean)}`), inviteToken ? { headers: { 'x-session-token': inviteToken } } : undefined);
       if (!res.ok) {
         if (res.status === 404) refuseInvite(t('spaces.inviteCodeInvalid'));
+        // 3299: the house banned this person — the code is good, the way in is
+        // not. Said as the notice, and handled (true), so no „Code ungültig"
+        // is written over it.
+        if (res.status === 403) {
+          const notice = spaceBanNoticeFrom(await res.json().catch(() => null));
+          if (notice) { refuseInvite(spaceBanNoticeText(t, notice)); return true; }
+        }
         return false;
       }
       const data = await res.json();
@@ -5518,7 +5532,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
     setModerationError(null);
     setPermanentBanError(null);
-    setPermanentBanReason("");
+    setPermanentBanDuration("open");
+    setPermanentBanUntilDay("");
+    // The contact stays as typed last in this session — a house gives the same
+    // one each time.
     setPermanentBanSheet({ report, targetId: targetUser });
   };
 
@@ -5528,6 +5545,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!permanentBanSheet || !selectedSpace || !identity) return;
     setPermanentBanError(null);
     const { report, targetId } = permanentBanSheet;
+    // 3299: „bis" means to the end of the chosen day on this device's clock.
+    let until: string | null = null;
+    if (permanentBanDuration === "until") {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(permanentBanUntilDay);
+      const end = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59, 999) : null;
+      if (!end || Number.isNaN(end.getTime()) || end.getTime() <= Date.now()) {
+        setPermanentBanError(t('spaces.permanentBanUntilInvalid'));
+        return;
+      }
+      until = end.toISOString();
+    }
     const banOwner = tryOwnerAuth(identity);
     if (!banOwner) {
       setPermanentBanError(t('spaces.joinFailedIdentity'));
@@ -5536,11 +5564,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const result = await setSpaceBan({
       space_id: selectedSpace.id,
       device_id: targetId,
-      reason: permanentBanReason.trim(),
+      until,
+      objection_contact: permanentBanContact.replace(/\s+/g, " ").trim(),
       set_by: identity.deviceId,
     }, { callerId: identity.deviceId, ...banOwner });
     if ('error' in result) {
-      setPermanentBanError(t(result.error === 'not_space_founder' ? 'spaces.permanentBanNoRight' : 'spaces.permanentBanFailed'));
+      setPermanentBanError(t(
+        result.error === 'not_space_founder' ? 'spaces.permanentBanNoRight'
+          : result.error === 'target_no_anchor' ? 'spaces.permanentBanNoAnchor'
+          : 'spaces.permanentBanFailed',
+      ));
       return;
     }
     const { ban } = result;
@@ -9580,6 +9613,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   // sie zurückgezogen, steht er wieder ganz normal da — bis 1515
                   // sperrte ihn jede Bitte für immer aus.
                   const requestClosed = !alreadyJoined && !requestOpen && wishState === 'none' && !!ownRequest?.closed_at;
+                  // 3299: this house bans me (over all my profiles) — the row
+                  // says so in place of „Beitreten" (Aras 3217 Q113).
+                  const banNotice = !alreadyJoined && ps.ban ? spaceBanNoticeFrom(ps.ban) : null;
                   // 1207: umbrechende Reihe statt starrer Spalten. Die Knopf-
                   // Spalte rechts ist `shrink-0` und `Button` bringt
                   // `whitespace-nowrap` mit — auf einem Handy-Schirm nahm ihr
@@ -9647,6 +9683,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <div className="flex flex-col items-end gap-1.5 shrink-0 ms-auto">
                         {alreadyJoined ? (
                           <Badge tone="accent">{t('spaces.discoverJoined')}</Badge>
+                        ) : banNotice ? (
+                          <Badge tone="danger">{t('spaces.discoverBanned')}</Badge>
                         ) : requestOpen ? (
                           <Badge tone="warning">{t('spaces.discoverRequested')}</Badge>
                         ) : waitingGuardian ? (
@@ -9772,6 +9810,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           jemand ihn liest (Aras, 1138b). Eigene volle Zeile
                           (`w-full` in der umbrechenden Reihe, 1207) statt in die
                           schmale Knopf-Spalte gequetscht. */}
+                      {banNotice && (
+                        <NoticeBox
+                          tone="danger"
+                          icon={<Ban size={14} aria-hidden="true" />}
+                          className="w-full"
+                        >
+                          {spaceBanNoticeText(t, banNotice)}
+                        </NoticeBox>
+                      )}
                       {requestClosed && (
                         <NoticeBox
                           tone="warning"
@@ -18888,7 +18935,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <Ban size={20} className="text-danger shrink-0"  aria-hidden="true" />
                 <DialogTitle className="text-lg font-bold text-fg">{t('spaces.permanentBanBagatelleTitle')}</DialogTitle>
               </div>
-              <p className="text-sm text-fg-muted leading-relaxed">{t('spaces.permanentBanBagatelleBody')}</p>
+              <p className="text-sm text-fg-muted leading-relaxed">{t('spaces.permanentBanBagatelleBodyPerson')}</p>
               <div className="bg-warning-soft border border-warning/30 rounded-lg p-3 space-y-1">
                 <div className="text-[10px] uppercase tracking-wider text-warning font-bold">{t('spaces.softBlockBagatelleNo')}</div>
                 <div className="text-xs text-fg-muted">{t('spaces.softBlockBagatelleNoList')}</div>
@@ -18902,7 +18949,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   onClick={() => permanentBanBagatelle && handleProceedToPermanentBanSheet(permanentBanBagatelle.report)}
                   block
                   className="bg-danger hover:bg-danger focus-visible:ring-danger font-bold"
-                >{t('spaces.permanentBanBagatelleContinue')}</Button>
+                >{t('spaces.permanentBanBagatelleGo')}</Button>
                 <Button variant="secondary" onClick={() => setPermanentBanBagatelle(null)} block className="text-fg-muted">{t('spaces.softBlockBagatelleAbort')}</Button>
               </div>
           </AdaptiveSheet>
@@ -18924,17 +18971,42 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               </div>
 
               <div className="bg-danger-soft border border-danger/30 rounded-xl px-3 py-2">
-                <div className="text-xs text-fg-muted leading-relaxed">{t('spaces.permanentBanSheetHint')}</div>
+                <div className="text-xs text-fg-muted leading-relaxed">{t('spaces.permanentBanSheetHintPerson')}</div>
               </div>
 
+              {/* 3299: how long — two fixed choices with an explanation, so the
+                  choice cards (0.1.16); the day only when „bis" is chosen. */}
+              <div>
+                <label className="text-[10px] text-fg-muted mb-1.5 block uppercase tracking-wider">{t('spaces.permanentBanDurationLabel')}</label>
+                <RadioCardGroup<"open" | "until">
+                  options={[
+                    { value: "open", label: t('spaces.permanentBanDurationOpen'), description: t('spaces.permanentBanDurationOpenDesc') },
+                    { value: "until", label: t('spaces.permanentBanDurationUntil'), description: t('spaces.permanentBanDurationUntilDesc') },
+                  ]}
+                  value={permanentBanDuration}
+                  onChange={setPermanentBanDuration}
+                  ariaLabel={t('spaces.permanentBanDurationLabel')}
+                />
+              </div>
+              {permanentBanDuration === "until" && (
+                <TextField
+                  form="date"
+                  value={permanentBanUntilDay}
+                  onChange={setPermanentBanUntilDay}
+                  label={t('spaces.permanentBanUntilLabel')}
+                  size="sm"
+                />
+              )}
+
+              {/* 3299: where the banned person can object — the house's own
+                  contact; we do not judge and run no appeal. */}
               <TextField
-                form="multiline"
-                value={permanentBanReason}
-                onChange={setPermanentBanReason}
-                label={t('spaces.permanentBanReasonLabel')}
-                placeholder={t('spaces.permanentBanReasonPlaceholder')}
-                rows={3}
-                maxLength={500}
+                value={permanentBanContact}
+                onChange={setPermanentBanContact}
+                label={t('spaces.permanentBanContactLabel')}
+                placeholder={t('spaces.permanentBanContactPlaceholder')}
+                hint={t('spaces.permanentBanContactHint')}
+                maxLength={200}
                 size="sm"
               />
 
@@ -18944,7 +19016,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   onClick={handleSubmitPermanentBan}
                   className="flex-1 bg-danger hover:bg-danger focus-visible:ring-danger font-bold"
                   aria-describedby={permanentBanError ? "permanentban-absage" : undefined}
-                >{t('spaces.permanentBanConfirm')}</Button>
+                >{t('spaces.permanentBanConfirmSet')}</Button>
               </div>
               {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
               <InlineError id="permanentban-absage">{permanentBanError}</InlineError>

@@ -1,0 +1,12 @@
+--- a/src/app/lib/space-bans.ts
++++ b/src/app/lib/space-bans.ts
+@@ -245,8 +245,6 @@
+   const fact = notice.bannedUntil
+     ? t('spaces.banNoticeUntil', { date: formatSpaceBanDay(notice.bannedUntil) })
+     : t('spaces.banNotice');
+-  const objection = notice.objectionContact
+-    ? t('spaces.banNoticeContact', { contact: notice.objectionContact })
+-    : t('spaces.banNoticeNoContact');
++  const objection = t('spaces.banNoticeNoContact'); // mutant 3299: the house's contact is never shown
+   return `${fact} ${objection}`;
+ }

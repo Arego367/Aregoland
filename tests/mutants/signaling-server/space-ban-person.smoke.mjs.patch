@@ -1,0 +1,11 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -22158,7 +22158,7 @@
+       // the ban, its end and the house's contact for objections — and nothing
+       // of the house beyond its id, which the banned person knows.
+       {
+-        const inviteBan = findActiveSpaceBan(String(r[0]), String(inviteCaller));
++        const inviteBan = null; // mutant 3299: the invite lookup forgets the ban
+         if (inviteBan) {
+           res.writeHead(403, { 'Content-Type': 'application/json' });
+           res.end(JSON.stringify(spaceBanRefusal(inviteBan)));

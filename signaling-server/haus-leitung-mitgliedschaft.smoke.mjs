@@ -58,6 +58,7 @@ import { WebSocket } from './websocket-client.js';
 import { makeIdentity, online, lineProof } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import { banInDb, liftBanInDb } from './test-space-ban.mjs';
 import { gebundeneHausKennung } from './test-space-anchor.mjs';
 
 const { subtle } = webcrypto;
@@ -295,11 +296,7 @@ linkEin('hash-mitglied-1535', mitgliedZweit.id);
 
 // Dauerhafter Haus-Bann — der Gebannte steht dabei WEITER in der Liste. Sonst
 // wäre nicht zu sehen, ob ihn der Bann draußen hält oder bloß die fehlende Liste.
-db.run(
-  `INSERT INTO aregoland_space_bans (id, space_id, device_id, reason, set_by, set_at, status)
-   VALUES (?, ?, ?, '', ?, ?, 'active')`,
-  ['ban-1535', HAUS, gebannt.id, gruender.id, new Date().toISOString()],
-);
+banInDb(db, { id: 'ban-1535', spaceId: HAUS, deviceId: gebannt.id });
 
 const knoten = await knotenKoppeln({ spaceId: HAUS, label: '1535-haus-weit' });
 
@@ -454,16 +451,12 @@ for (const [name, wer] of [['Gründer-Zweitgerät', gruenderZweit], ['Mitglied-Z
   // Und der Bann wirkt genauso auf die offene Leitung — er sperrte bis 1535 nur
   // den NEUEN Beitritt (gemessen: `version: 100` kam nach dem Bann noch an).
   const eingangVorBann = eingangM2.length;
-  db.run(
-    `INSERT INTO aregoland_space_bans (id, space_id, device_id, reason, set_by, set_at, status)
-     VALUES (?, ?, ?, '', ?, ?, 'active')`,
-    ['ban-1535-live', HAUS, mitglied.id, gruender.id, new Date().toISOString()],
-  );
+  banInDb(db, { id: 'ban-1535-live', spaceId: HAUS, deviceId: mitglied.id });
   g.ws.send(probe(101));
   await warte(400);
   expect(!eingangM2.slice(eingangVorBann).some(x => x.type === 'space-version-probe'),
     'H2 WIDERRUF per Bann: wer sitzt, bleibt NICHT sitzen');
-  db.run(`UPDATE aregoland_space_bans SET status = 'lifted' WHERE id = ?`, ['ban-1535-live']);
+  liftBanInDb(db, 'ban-1535-live');
 
   for (const s of [g, m, m2]) { try { s.ws.close(); } catch {} }
   await warte(200);

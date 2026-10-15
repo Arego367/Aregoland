@@ -279,8 +279,21 @@ async function run() {
     recordFounder(haus, founder.id);
     const bad = await setBan(founder, haus, strangerB.id, { v2: true, reason: 'other | text', signedReason: 'Smoke' });
     assertEq(bad.status, 401, 'v2 with a reason other than the signed one');
+    // 3299: the ban is set on the person's anchor — a profile without one
+    // cannot be banned, and the house is told so.
+    const noAnchor = await setBan(founder, haus, strangerB.id, { v2: true, reason: 'a | b ä' });
+    assertEq(noAnchor.status, 409, 'v2 against a profile without an anchor');
+    assertEq(noAnchor.data.error, 'target_no_anchor', 'Fehlercode');
+    const reg = await fetch(`${BASE}/eudi/register`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(await signEudiRegister(strangerB, Buffer.from(webcrypto.getRandomValues(new Uint8Array(32))).toString('hex'))),
+    });
+    assertEq(reg.status, 200, 'anchor for B');
     const ok = await setBan(founder, haus, strangerB.id, { v2: true, reason: 'a | b ä' });
     assertEq(ok.status, 200, 'v2 with the signed reason');
+    // 3299: an old client's reason is accepted under its signature but not kept.
+    if ('reason' in ok.data.ban) throw new Error('reason in the answer');
+    assertEq(ok.data.ban.banned_until, null, 'old client: open-ended');
   });
 
   await check('10. 2945: soft-block v2 signs reason and duration_days', async () => {

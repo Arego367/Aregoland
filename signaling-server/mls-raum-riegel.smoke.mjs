@@ -75,6 +75,7 @@ import { WebSocket } from './websocket-client.js';
 import { makeIdentity, online, lineProof } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import { banInDb } from './test-space-ban.mjs';
 import { gebundeneHausKennung } from './test-space-anchor.mjs';
 
 const { subtle } = webcrypto;
@@ -258,11 +259,7 @@ await hausAnlegen(HAUS_A, gruenderA, [gruenderA, mitglied]);
 await hausAnlegen(HAUS_B, gruenderB, [gruenderB]);
 
 // Dauerhafter Haus-Bann gegen HAUS_A.
-db.run(
-  `INSERT INTO aregoland_space_bans (id, space_id, device_id, reason, set_by, set_at, status)
-   VALUES (?, ?, ?, '', ?, ?, 'active')`,
-  ['ban-1521d', HAUS_A, gebannt.id, gruenderA.id, new Date().toISOString()],
-);
+banInDb(db, { id: 'ban-1521d', spaceId: HAUS_A, deviceId: gebannt.id });
 
 const knotenA      = await knotenKoppeln({ spaceId: HAUS_A, gruender: gruenderA, label: 'a-haus-weit' });
 const knotenAScope = await knotenKoppeln({ spaceId: HAUS_A, gruender: gruenderA, scoped_rooms: [KANAL], label: 'a-zuschnitt' });
