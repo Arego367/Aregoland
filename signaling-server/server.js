@@ -8262,7 +8262,8 @@ function anwesenheitsGrundPruefer(askerId, ids, raeume = null) {
     if (!zielHex) return false;
     const room = rooms.get([frager, ziel].sort().join(':'));
     if (!room) return false;
-    for (const peer of room) if (peer.readyState === 1 && leitungsKennung(peer) === zielHex) return true;
+    const raumName = [frager, ziel].sort().join(':');
+    for (const peer of room) if (peer.readyState === 1 && leitungsKennung(peer, raumName) === zielHex) return true;
     return false;
   };
   return (zielId) => {
@@ -8973,8 +8974,18 @@ function sichtbareRaumAnwesende(room, roomId) {
 // `leave`, Verbindungsende): wer sie an einer Stelle vergisst, hat den Melder
 // an der anderen wieder offen.
 
-/** Die nachgewiesene Kennung einer Leitung (Hex), oder null. */
-function leitungsKennung(ws) {
+/**
+ * Die nachgewiesene Kennung einer Leitung (Hex), oder null.
+ *
+ * 3301 (H4a): with `roomId` of a pair room, the device the line sits there
+ * for (`_pairSeats`) — one shared line may sit in pair rooms as several own
+ * identities of the person (a profile's 1:1 conversations).
+ */
+function leitungsKennung(ws, roomId) {
+  if (roomId && ws._pairSeats) {
+    const seat = ws._pairSeats.get(roomId);
+    if (seat) return seat;
+  }
   const session = wsSessions.get(ws);
   const id = ws._provenJoinId || (session && session.auth_owner ? session.device_id : null);
   return id ? deviceIdHex(id) : null;
@@ -9045,7 +9056,7 @@ function meldeSperreImRaum(blockerId, blockerEudi) {
     if (!sicht) continue;
     for (const ws of room) {
       if (ws.readyState !== 1) continue;
-      const kennung = leitungsKennung(ws);
+      const kennung = leitungsKennung(ws, roomId);
       if (kennung === null || !mitglieder.includes(kennung)) continue;
       const eigene = sicht.sichtFuer(ws) ?? [];
       try {
@@ -9080,21 +9091,21 @@ function meldeAufhebungImRaum(blockerId, blockerEudi, targetId, targetEudi) {
     if (!sicht) continue;
     const linien = [...room].filter((ws) => {
       if (ws.readyState !== 1) return false;
-      const kennung = leitungsKennung(ws);
+      const kennung = leitungsKennung(ws, roomId);
       return kennung !== null && mitglieder.includes(kennung);
     });
     for (const ws of linien) {
       const eigene = sicht.sichtFuer(ws) ?? [];
-      const eigen = leitungsKennung(ws);
-      const gegenseite = eigene.some((p) => p !== ws && leitungsKennung(p) !== null && leitungsKennung(p) !== eigen);
+      const eigen = leitungsKennung(ws, roomId);
+      const gegenseite = eigene.some((p) => p !== ws && leitungsKennung(p, roomId) !== null && leitungsKennung(p, roomId) !== eigen);
       try {
         ws.send(JSON.stringify({ type: 'joined', peers: eigene.length, room: roomId, gegenseite }));
       } catch { /* line gone — its next join asks again */ }
     }
-    const kennungen = [...new Set(linien.map((ws) => leitungsKennung(ws)))].sort();
+    const kennungen = [...new Set(linien.map((ws) => leitungsKennung(ws, roomId)))].sort();
     if (kennungen.length < 2) continue;
     for (const ws of linien) {
-      if (leitungsKennung(ws) !== kennungen[0]) continue;
+      if (leitungsKennung(ws, roomId) !== kennungen[0]) continue;
       const eigene = sicht.sichtFuer(ws) ?? [];
       try {
         ws.send(JSON.stringify({ type: 'peer_joined', peers: eigene.length, room: roomId, gegenseite: true }));
@@ -9126,8 +9137,8 @@ function raumAnwesenheit(room, roomId) {
   const getrennt = paarRaumGesperrt(roomId);
   const gleicheSeite = (x, y) => {
     if (!getrennt || x === y) return true;
-    const kx = leitungsKennung(x);
-    return kx !== null && kx === leitungsKennung(y);
+    const kx = leitungsKennung(x, roomId);
+    return kx !== null && kx === leitungsKennung(y, roomId);
   };
   return {
     basis,
@@ -11167,20 +11178,29 @@ function sendToProvenSessions(deviceId, payload, opts = {}) {
   }
   // 3301 (F6): lines carrying this id as a further identity get the frame
   // tagged with it — never as if it were the line's own.
-  const extra = identityLines.get(deviceId);
-  if (extra && extra.size) {
-    let tagged = null;
-    try { tagged = JSON.stringify({ ...JSON.parse(payload), for_identity: deviceId }); } catch { tagged = null; }
-    if (tagged) {
-      for (const ws of extra) {
-        if (ws.readyState !== 1) continue;
-        const session = wsSessions.get(ws);
-        if (!session || !session.auth_owner || !session.identities?.has(deviceId)) continue;
-        try { ws.send(opts.attest ? attestedFor(ws, tagged) : tagged); delivered = true; } catch {}
-      }
-    }
-  }
+  if (sendToIdentityLines(deviceId, payload, opts) > 0) delivered = true;
   return delivered;
+}
+
+/**
+ * 3301 (F6/H4a): the lines that carry `deviceId` as a further identity
+ * (`auth_identity`) get `payload` tagged `for_identity` — the app hands it to
+ * that identity, never to the line's own. Returns how many lines got it.
+ */
+function sendToIdentityLines(deviceId, payload, opts = {}) {
+  const extra = identityLines.get(deviceId);
+  if (!extra || !extra.size) return 0;
+  let tagged = null;
+  try { tagged = JSON.stringify({ ...JSON.parse(payload), for_identity: deviceId }); } catch { tagged = null; }
+  if (!tagged) return 0;
+  let sent = 0;
+  for (const ws of extra) {
+    if (ws.readyState !== 1) continue;
+    const session = wsSessions.get(ws);
+    if (!session || !session.auth_owner || !session.identities?.has(deviceId)) continue;
+    try { ws.send(opts.attest ? attestedFor(ws, tagged) : tagged); sent++; } catch {}
+  }
+  return sent;
 }
 
 /**
@@ -12013,6 +12033,8 @@ function deliverLiveOnly(targetDeviceId, raw, opts = {}) {
       }
     }
   }
+  // 3301 (H4a): the target as a further identity of a line (a profile's 1:1).
+  delivered += sendToIdentityLines(targetDeviceId, text, opts);
   if (delivered > 0) {
     return { delivered: true, buffered: false, viaFallback: false };
   }
@@ -12026,6 +12048,12 @@ function deliverLiveOnly(targetDeviceId, raw, opts = {}) {
     if (delivered > 0) {
       return { delivered: true, buffered: false, viaFallback: true };
     }
+  }
+  // 3301 (H4a): another device of the target's profile, carried as a further
+  // identity on its line — tagged with ITS id, the identity that line proved.
+  for (const sibling of linkedFallbackIds(targetDeviceId)) {
+    delivered += sendToIdentityLines(sibling, text, opts);
+    if (delivered > 0) return { delivered: true, buffered: false, viaFallback: true };
   }
   return { delivered: false, buffered: false, viaFallback: false };
 }
@@ -12964,15 +12992,23 @@ async function verifyLegacyWsProof(msg, deviceId) {
 
 async function provenJoinDeviceId(ws, msg) {
   const session = wsSessions.get(ws);
+  const claimed = typeof msg.deviceId === 'string' ? msg.deviceId.slice(0, 64) : '';
+  const claimedHex = deviceIdHex(claimed);
   if (session && session.auth_owner && session.device_id) {
+    // 3301 (H4a): a further identity proven on this line (`auth_identity`)
+    // joins its pair rooms as itself.
+    if (claimed && claimedHex !== deviceIdHex(session.device_id) && session.identities) {
+      for (const id of session.identities.keys()) if (deviceIdHex(id) === claimedHex) return id;
+    }
     ws._provenJoinId = session.device_id;
     return session.device_id;
   }
-  const claimed = typeof msg.deviceId === 'string' ? msg.deviceId.slice(0, 64) : '';
-  const claimedHex = deviceIdHex(claimed);
   if (ws._provenJoinId && (!claimed || claimedHex === deviceIdHex(ws._provenJoinId))) {
     return ws._provenJoinId;
   }
+  // 3301 (H4a): a further own identity already proven on this (shared) line.
+  const weitere = claimed ? ws._provenJoinIds?.get(claimedHex) : undefined;
+  if (weitere) return weitere;
   // Laeuft fuer DIESE Kennung auf dieser Leitung schon eine Pruefung? Dann deren
   // Ergebnis abwarten, statt ein zweites Mal zu rechnen.
   //
@@ -13004,6 +13040,13 @@ async function provenJoinDeviceId(ws, msg) {
       if (!ok) return null;
     } catch {
       return null;
+    }
+    // 3301 (H4a): a separated profile's id is a FURTHER identity of the person
+    // on this shared line — kept beside the line's own, never in its place:
+    // the line's own id stays what account rooms, presence and inbox seats read.
+    if (ws._provenJoinId && findProfileOfDevice(claimed)) {
+      (ws._provenJoinIds ??= new Map()).set(claimedHex, claimed);
+      return claimed;
     }
     ws._provenJoinId = claimed;
     inboxPlaetzeNachNachweis(ws); // 1822
@@ -13045,6 +13088,7 @@ function socketProvesDeviceId(ws, deviceId) {
   if (session && session.auth_owner && session.identities) {
     for (const id of session.identities.keys()) if (deviceIdHex(id) === want) return true;
   }
+  if (ws._provenJoinIds?.has(want)) return true; // 3301 (H4a)
   return !!ws._provenJoinId && deviceIdHex(ws._provenJoinId) === want;
 }
 
@@ -14945,22 +14989,26 @@ function setSelfChosenAccountFsk(deviceId, newFsk) {
  * — als Fallback wenn das eigentliche Ziel-Gerät offline ist.
  * Empfangs-Gerät übernimmt P2P-Distribution an alle anderen verknüpften Geräte.
  */
-function getOnlineLinkedFallbackSockets(targetDeviceId) {
-  if (!db || !targetDeviceId) return null;
+/** The other devices of the target's cluster (its account's, or its profile's). */
+function linkedFallbackIds(targetDeviceId) {
+  if (!db || !targetDeviceId) return [];
   const eudiHash = findEudiHashForDeviceId(targetDeviceId);
-  let ids;
   if (eudiHash) {
     const linked = db.exec(
       `SELECT device_id FROM eudi_identity_link
        WHERE eudi_hash = ? AND is_separated = 0 AND device_id != ?`,
       [eudiHash, targetDeviceId]
     );
-    ids = linked.length ? linked[0].values.map(([id]) => id) : [];
-  } else {
-    // 3301 (F2): a profile device falls back onto another device of its profile.
-    const profile = findProfileOfDevice(targetDeviceId);
-    ids = profile ? listProfileDeviceIds(profile.eudiHash, profile.profileRoot).filter((id) => id !== targetDeviceId) : [];
+    return linked.length ? linked[0].values.map(([id]) => id) : [];
   }
+  // 3301 (F2): a profile device falls back onto another device of its profile.
+  const profile = findProfileOfDevice(targetDeviceId);
+  return profile ? listProfileDeviceIds(profile.eudiHash, profile.profileRoot).filter((id) => id !== targetDeviceId) : [];
+}
+
+function getOnlineLinkedFallbackSockets(targetDeviceId) {
+  if (!db || !targetDeviceId) return null;
+  const ids = linkedFallbackIds(targetDeviceId);
   if (!ids.length) return null;
   for (const id of ids) {
     const sockets = onlineUsers.get(id);
@@ -34532,8 +34580,8 @@ wss.on('connection', (ws, req) => {
       // was `peers` nicht schon trägt, nur ohne die eigenen Leitungen.
       const paarRaum = pairRoomMembers(joinRoomId) !== null;
       const gegenseiteIn = (liste, betrachter) => {
-        const eigen = leitungsKennung(betrachter);
-        return liste.some((p) => p !== betrachter && leitungsKennung(p) !== null && leitungsKennung(p) !== eigen);
+        const eigen = leitungsKennung(betrachter, joinRoomId);
+        return liste.some((p) => p !== betrachter && leitungsKennung(p, joinRoomId) !== null && leitungsKennung(p, joinRoomId) !== eigen);
       };
       // 1831: DAS NEIN BEIM VERBINDUNGSAUFBAU. Ist der Paar-Raum durch eine
       // Sperre getrennt, sagt der Server es der Leitung — und ihr Gerät hoert
@@ -34561,7 +34609,7 @@ wss.on('connection', (ws, req) => {
       // Das Feld sagt NICHT, wer gesperrt hat und nicht warum — nur, dass diese
       // Leitung nichts hinueberbringt. Beide Seiten bekommen es, denn fuer beide
       // stimmt es; welche Seite die sperrende ist, steht nicht darin.
-      const meineKennung = paarRaum ? leitungsKennung(ws) : null;
+      const meineKennung = paarRaum ? leitungsKennung(ws, joinRoomId) : null;
       const abgewiesen = paarRaum
         && meineKennung !== null
         && (pairRoomMembers(joinRoomId) ?? []).includes(meineKennung)
@@ -34582,7 +34630,7 @@ wss.on('connection', (ws, req) => {
           if (!seine || !sicht.sieht(peer, ws)) continue;
           peer.send(JSON.stringify({
             type: 'peer_joined', peers: seine.length, room: joinRoomId,
-            ...(paarRaum ? { gegenseite: leitungsKennung(ws) !== null && leitungsKennung(ws) !== leitungsKennung(peer) } : {}),
+            ...(paarRaum ? { gegenseite: leitungsKennung(ws, joinRoomId) !== null && leitungsKennung(ws, joinRoomId) !== leitungsKennung(peer, joinRoomId) } : {}),
           }));
         }
       }
@@ -36344,7 +36392,7 @@ wss.on('connection', (ws, req) => {
     // sonst wäre die Antwort der anderen Seite (WebRTC-Answer, ICE) dieselbe
     // Anwesenheits-Auskunft, die `raumAnwesenheit` gerade verschweigt.
     const paarGetrennt = paarRaumGesperrt(relayRoom);
-    const absenderKennung = paarGetrennt ? leitungsKennung(ws) : null;
+    const absenderKennung = paarGetrennt ? leitungsKennung(ws, relayRoom) : null;
     // 2107: a `resync-tree` at `space-mls:` is the answer to ONE device's
     // `resync-request` and names it (`targetDeviceId`, cleartext in the frame
     // like `senderDeviceId`); every other device drops it unread
@@ -36363,7 +36411,7 @@ wss.on('connection', (ws, req) => {
         if (pruefeKnoten && !nodeSocketMayReceiveWsRoom(peer, relayRoom)) continue;
         if (empfaengerDarf && !empfaengerDarf(peer)) continue;
         if (inboxZiel !== null && !socketProvesDeviceId(peer, inboxZiel)) continue;
-        if (paarGetrennt && (absenderKennung === null || leitungsKennung(peer) !== absenderKennung)) continue;
+        if (paarGetrennt && (absenderKennung === null || leitungsKennung(peer, relayRoom) !== absenderKennung)) continue;
         if (mlsZiel !== undefined && (mlsZiel === null || leitungsKennung(peer) !== mlsZiel)) continue;
         // 2107: framed once per text, not once per recipient (`PreparedFrame`).
         // 2298: collected here, sent by `ausliefern()` through the budget.
