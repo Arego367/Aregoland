@@ -1,6 +1,7 @@
 import { listenEarly } from "@/app/lib/early-events";
 import { useEffect, useRef } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
+import { hausDeviceId } from "@/app/lib/identities/haus-identity";
 import {
   subscribeMlsBroadcastPersistent,
   publishMlsBroadcast,
@@ -12,6 +13,7 @@ import {
   listMlsGroupRecords,
   deleteMlsGroupRecord,
   MLS_GROUPS_CHANGED_EVENT,
+  getMlsRegistrationId,
   type MlsBroadcastMessage,
   type MlsBroadcastPersistentSubscription,
 } from "@/app/lib/mls";
@@ -88,6 +90,8 @@ const RESYNC_RESPOND_DEBOUNCE_MS = 5_000;
 interface SpaceMlsEntry {
   spaceId: string;
   registrationId: number;
+  /** 3301 (H2): who this device is in that Haus (its own identity there). */
+  myDeviceId: string;
   sub: MlsBroadcastPersistentSubscription | null;
   /** Bewusst abgebaut — kein Reconnect mehr. */
   closed: boolean;
@@ -175,7 +179,7 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
         // antworten.
         epoch: localEpoch,
         senderRegistrationId: entry.registrationId,
-        senderDeviceId: myDeviceId,
+        senderDeviceId: entry.myDeviceId,
       };
       try {
         await publishMlsBroadcast({ spaceId: entry.spaceId, message });
@@ -245,7 +249,7 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
         msg: gi.groupInfo, // GroupInfo bereits Base64 (mls_group_info-Envelope)
         epoch: gi.epoch,
         senderRegistrationId: entry.registrationId,
-        senderDeviceId: myDeviceId,
+        senderDeviceId: entry.myDeviceId,
         targetDeviceId: msg.senderDeviceId,
       };
       try {
@@ -287,7 +291,7 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
               mlsMessageBytes: res.commitBytes,
               epoch: res.newEpoch,
               senderRegistrationId: entry.registrationId,
-              senderDeviceId: myDeviceId,
+              senderDeviceId: entry.myDeviceId,
             }),
           });
           entry.resyncPending = false; // aufgeschlossen
@@ -318,7 +322,7 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
       // spiegelt sie an alle Raum-Sockets inkl. dieses Dauer-Subscribers zurück,
       // darum ist der Filter zwingend. Alle Pfade laufen durch entry.queue, damit
       // Group-State-Mutationen eines Raums streng nacheinander passieren.
-      if (msg.senderDeviceId === myDeviceId) return;
+      if (msg.senderDeviceId === entry.myDeviceId) return;
       if (msg.kind === "commit") {
         entry.queue = entry.queue.then(async () => {
           if (entry.closed) return;
@@ -331,7 +335,7 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
         });
       } else if (msg.kind === "resync-tree") {
         // Nur der adressierte Anfrager verarbeitet die Tree-Antwort.
-        if (msg.targetDeviceId !== myDeviceId) return;
+        if (msg.targetDeviceId !== entry.myDeviceId) return;
         entry.queue = entry.queue.then(async () => {
           if (entry.closed) return;
           await applyResyncTree(entry, msg);
@@ -365,8 +369,16 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
         }
         if (!active) return;
 
+        // 3301 (H2): a Haus runs its group on the Signal store of the identity
+        // this device is in that Haus — only that identity's record counts
+        // (a record under another registration is not this Haus's member).
         const desired = new Map<string, number>();
-        for (const r of records) desired.set(r.spaceId, r.registrationId);
+        for (const r of records) {
+          try {
+            if (r.registrationId === await getMlsRegistrationId(r.spaceId)) desired.set(r.spaceId, r.registrationId);
+          } catch { /* Signal store not ready — the next tick asks again */ }
+        }
+        if (!active) return;
 
         // Weggefallene Räume (lokaler State gelöscht) abbauen.
         for (const [spaceId, entry] of subs) {
@@ -382,6 +394,7 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
           const entry: SpaceMlsEntry = {
             spaceId,
             registrationId,
+            myDeviceId: hausDeviceId(spaceId) ?? myDeviceId,
             sub: null,
             closed: false,
             queue: Promise.resolve(),

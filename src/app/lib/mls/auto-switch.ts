@@ -401,7 +401,9 @@ export async function runMlsBootstrapForSpace(args: {
     return { triggered: false, reason: 'not_eligible' };
   }
   const signal = await import('@/app/lib/signal');
-  const { store, registrationId } = await signal.initializeSignal();
+  // 3301 (H2): the store of the identity this device is in that Haus.
+  const { hausSignalScope } = await import('@/app/lib/identities/haus-identity');
+  const { store, registrationId } = await signal.initializeSignal(hausSignalScope(args.space.id));
   const identityKeyPair = await store.getIdentityKeyPair();
   if (!identityKeyPair) return { triggered: false, reason: 'no_identity_key' };
   const identityKeyBytes = new Uint8Array(identityKeyPair.pubKey as ArrayBuffer);
@@ -448,7 +450,8 @@ export async function reconcileMlsMembershipForSpace(args: {
   reconcileInFlight.add(args.space.id);
   try {
     const signal = await import('@/app/lib/signal');
-    const { registrationId } = await signal.initializeSignal();
+    const { hausSignalScope } = await import('@/app/lib/identities/haus-identity');
+    const { registrationId } = await signal.initializeSignal(hausSignalScope(args.space.id));
     return await reconcileMlsMembership({
       myDeviceId: args.identity.deviceId,
       registrationId: registrationId,

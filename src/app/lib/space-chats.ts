@@ -1189,7 +1189,7 @@ export async function buildBackfillWire(args: {
     if (!full) return null;
     if (mlsSpaceId) {
       const { getMlsRegistrationId } = await import("./mls");
-      const registrationId = await getMlsRegistrationId();
+      const registrationId = await getMlsRegistrationId(mlsSpaceId);
       return await encryptSpaceChatMessageMls({ msg: full, spaceId: mlsSpaceId, registrationId });
     }
     const keyBase64 = ownDeviceId && full.authorId === ownDeviceId

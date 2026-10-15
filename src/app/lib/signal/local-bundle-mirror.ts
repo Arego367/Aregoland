@@ -15,7 +15,8 @@
  */
 
 import type { LocalSignalBundle } from "./key-manager";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, localKey, localKeyFamily, readLocal, dropLocal } from "@/app/lib/local-store";
+import { IDENTITY_SIGNAL_BUNDLE_PREFIX, furtherIdentityOfDevice } from "@/app/lib/identities/keys";
 
 const KEY = localKey("aregoland_local_signal_bundle", {
   stays: "cache",
@@ -32,13 +33,35 @@ export function saveLocalSignalBundle(bundle: LocalSignalBundle | null): void {
   }
 }
 
-/** Liest den gespiegelten eigenen Bundle-Stand (oder `null`). */
-export function loadLocalSignalBundle(): LocalSignalBundle | null {
+// 3301 (H2): a further identity of this device (a profile in a Haus) has its
+// own Signal store and so its own bundle, signed with its own key. It is offered
+// wherever that identity stands (its Haus roster entry, the Haus bundle line) —
+// never the page's bundle under the identity's name, and never the other way.
+const identityBundleKey = localKeyFamily(IDENTITY_SIGNAL_BUNDLE_PREFIX, {
+  stays: "cache",
+  why: "Synchron lesbarer Spiegel des Signal-Bündels einer weiteren eigenen Identität; die Quelle bleibt deren IndexedDB.",
+});
+
+/** Spiegelt das Bundle einer weiteren eigenen Identität (oder löscht es bei `null`). */
+export function saveIdentitySignalBundle(identityId: string, bundle: LocalSignalBundle | null): void {
+  if (!identityId) return;
+  if (bundle) writeLocal(identityBundleKey(identityId), JSON.stringify(bundle));
+  else dropLocal(IDENTITY_SIGNAL_BUNDLE_PREFIX + identityId);
+}
+
+/**
+ * Liest den gespiegelten eigenen Bundle-Stand (oder `null`). 3301 (H2): with
+ * `deviceId`, the bundle of the own identity standing under that id — the
+ * page's, or a further identity's; `null` for an id that is not mine.
+ */
+export function loadLocalSignalBundle(deviceId?: string | null): LocalSignalBundle | null {
+  const further = deviceId ? furtherIdentityOfDevice(deviceId) : null;
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = further ? readLocal(IDENTITY_SIGNAL_BUNDLE_PREFIX + further) : localStorage.getItem(KEY);
     if (!raw) return null;
     const b = JSON.parse(raw) as LocalSignalBundle;
-    return b && b.v === 1 ? b : null;
+    if (!b || b.v !== 1) return null;
+    return deviceId && b.deviceId !== deviceId ? null : b;
   } catch {
     return null;
   }

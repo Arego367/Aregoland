@@ -409,7 +409,7 @@ const SPACE = "space-1291f";
   const screen = read("../src/app/components/SpacesScreen.tsx");
   warnPoint(/learnPeerBundleOffer\(req\.user_id, req\.user_bundle\)/.test(screen),
      "the members tab learns it on approval too (the founder's other way in)");
-  warnPoint(/bundle: ownBundleOffer\(identity, loadLocalSignalBundle\(\)\)/.test(screen),
+  warnPoint(/bundle: ownBundleOffer\(identity, loadLocalSignalBundle\(identity\?\.deviceId\)\)/.test(screen),
      "a child under 12 sends its bundle along to its guardian");
 
   const approval = read("../src/app/lib/space-join-approval.ts");

@@ -15,7 +15,8 @@
 
 import { loadMls } from './index';
 import { bytesToBase64 } from './group-store';
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, localKey, localKeyFamily } from "@/app/lib/local-store";
+import { IDENTITY_MLS_POOL_PREFIX, furtherIdentityOfDevice } from "@/app/lib/identities/keys";
 
 /** Wie viele KeyPackages das Gerät auf einmal erzeugt (lokaler Vorrat). */
 export const KEY_PACKAGE_BATCH_SIZE = 20;
@@ -168,36 +169,65 @@ const LEARNED_KP_KEY = localKey("aregoland_mls_learned_keypackages", {
   why: "Gelernte MLS-Pakete fremder Geräte; jeder neue Handschlag füllt sie wieder auf.",
 });
 
-function readHandshakePool(): string[] {
+// 3301 (H2): a further identity of this device (a profile in a Haus) offers
+// its OWN pool — its key packages name its device id (the MLS credential). One
+// pool for both would put packages of two names side by side wherever one of
+// them is offered. The page's identity keeps the pool it always had.
+const identityPoolKey = localKeyFamily(IDENTITY_MLS_POOL_PREFIX, {
+  stays: "secret",
+  why: "Öffentliche Hälften der MLS-Pakete einer weiteren eigenen Identität, nur mit den privaten Hälften dieses Geräts nutzbar.",
+});
+
+/** The pool key for the own device id `deviceId` (omitted = the page's). */
+function poolKeyFor(deviceId?: string): typeof HANDSHAKE_POOL_KEY {
+  const further = furtherIdentityOfDevice(deviceId);
+  return further ? identityPoolKey(further) : HANDSHAKE_POOL_KEY;
+}
+
+function readHandshakePool(deviceId?: string): string[] {
   try {
-    const raw = localStorage.getItem(HANDSHAKE_POOL_KEY);
+    const key = poolKeyFor(deviceId);
+    const raw = localStorage.getItem(key);
     if (raw) {
       const arr = JSON.parse(raw) as unknown;
       if (Array.isArray(arr)) return arr.filter((x): x is string => typeof x === 'string' && !!x);
     }
     // Migration vom Einzel-KP (379e → 381): vorhandenes gecachtes KeyPackage
     // einmalig als Pool-Startwert übernehmen.
+    if (key !== HANDSHAKE_POOL_KEY) return [];
     const legacy = localStorage.getItem(LEGACY_HANDSHAKE_KP_KEY);
     if (legacy) return [legacy];
   } catch { /* quota/none */ }
   return [];
 }
 
-function writeHandshakePool(pool: string[]): void {
-  writeLocal(HANDSHAKE_POOL_KEY, JSON.stringify(pool));
+function writeHandshakePool(pool: string[], deviceId?: string): void {
+  writeLocal(poolKeyFor(deviceId), JSON.stringify(pool));
 }
 
+/** Out of every own pool — a private half is spent once, whoever offered it. */
 function pruneFromHandshakePool(encodedPublic: string): void {
   const pool = readHandshakePool();
   const next = pool.filter(p => p !== encodedPublic);
   if (next.length !== pool.length) writeHandshakePool(next);
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith(IDENTITY_MLS_POOL_PREFIX)) continue;
+      const pool = JSON.parse(localStorage.getItem(k) ?? "[]") as unknown;
+      if (Array.isArray(pool) && pool.includes(encodedPublic)) {
+        const next = pool.filter(p => p !== encodedPublic);
+        writeLocal(identityPoolKey(k.slice(IDENTITY_MLS_POOL_PREFIX.length)), JSON.stringify(next));
+      }
+    }
+  } catch { /* storage not readable — the pool filter drops it on the next read */ }
 }
 
 /** Liefert den aktuell gecachten Handshake-Pool synchron (öffentliche
  *  KeyPackages, Wire-Form Base64), gefiltert auf solche mit noch vorhandener
  *  privater Hälfte — für den id-Handshake-Versand, ohne WASM. */
-export function getHandshakeKeyPackages(): string[] {
-  return readHandshakePool().filter(p => peekPrivatePackage(p) !== null);
+export function getHandshakeKeyPackages(deviceId?: string): string[] {
+  return readHandshakePool(deviceId).filter(p => peekPrivatePackage(p) !== null);
 }
 
 /** Stellt sicher, dass der Handshake-Pool HANDSHAKE_POOL_TARGET unverbrauchte
@@ -208,14 +238,15 @@ export function getHandshakeKeyPackages(): string[] {
 export async function replenishHandshakeKeyPackages(identity: string): Promise<string[]> {
   // Verbrauchte oder verwaiste Einträge entfernen — eine private Hälfte MUSS
   // existieren, sonst kann das Gerät den Beitritt mit diesem KP nicht abschließen.
-  let pool = readHandshakePool().filter(p => peekPrivatePackage(p) !== null);
+  // 3301 (H2): `identity` is the own device id the packages name — its pool.
+  let pool = readHandshakePool(identity).filter(p => peekPrivatePackage(p) !== null);
   const missing = HANDSHAKE_POOL_TARGET - pool.length;
   if (missing > 0) {
     const batch = await generateKeyPackageBatch(identity, missing);
     storePrivatePackages(batch);
     pool = pool.concat(batch.map(b => b.encodedPublic));
   }
-  writeHandshakePool(pool);
+  writeHandshakePool(pool, identity);
   // Legacy-Einzel-Key aufräumen, falls noch vorhanden (einmalige Migration).
   try { localStorage.removeItem(LEGACY_HANDSHAKE_KP_KEY); } catch { /* egal */ }
   return pool;

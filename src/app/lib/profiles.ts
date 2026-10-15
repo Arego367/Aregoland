@@ -25,7 +25,7 @@ import {
   IDENTITIES_KEY_NAME, IDENTITY_BINDINGS_KEY_NAME, forgetIdentity, getIdentity, putIdentity, updateIdentity,
   type IdentityRecord,
 } from "@/app/lib/identities/registry";
-import { IDENTITY_KEYS_PREFIX, dropIdentityKeys, readIdentityKeys, writeIdentityKeys } from "@/app/lib/identities/keys";
+import { IDENTITY_DEVICE_PREFIXES, dropIdentityKeys, readIdentityKeys, writeIdentityKeys } from "@/app/lib/identities/keys";
 
 const PROFILES_KEY = localKey("aregoland_profiles", {
   stays: "device",
@@ -300,8 +300,8 @@ export function syncIdentityRegistry(): void {
 function isProfileScopedKey(key: string): boolean {
   if (!key.startsWith("aregoland_")) return false;
   if (NON_PROFILE_SCOPED_KEYS.has(key)) return false;
-  // 3301 (F3): the identity key store belongs to the device, not to a profile's stand.
-  if (key.startsWith(IDENTITY_KEYS_PREFIX)) return false;
+  // 3301 (F3/H2): the identity stores belong to the device, not to a profile's stand.
+  if (IDENTITY_DEVICE_PREFIXES.some((prefix) => key.startsWith(prefix))) return false;
   return true;
 }
 

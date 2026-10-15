@@ -29,7 +29,7 @@ import { logDiag } from '@/app/lib/diagnostics';
 import { buildIceServers } from '@/app/lib/p2p-manager';
 import type { LiveKitManager } from '@/app/lib/livekit-manager';
 import { signalingWsUrl } from '@/app/lib/server-base';
-import { setSessionToken } from '@/app/auth/session-token';
+import { keepSessionTokenOf } from '@/app/lib/identities/haus-identity';
 import { loadFskLevel } from '@/app/lib/child-lock';
 
 // ── 448bs: SDP/ICE versiegeln (Server sieht keine Verbindungsdaten) ───────────
@@ -605,8 +605,10 @@ export class SpaceCallManager {
         // Ablauf-Moment ließe die Geräte-Liste bis zu deren nächstem
         // Neuaufbau auf 401 laufen. `auth_ok` einer unbewiesenen Sitzung
         // trägt gar kein Token-Feld — dann bleibt der gespeicherte stehen.
+        // 3301 (H2): the line is logged in as the identity this device is in
+        // the Haus — a profile's token goes to its own slot, never the page's.
         if (typeof msg.session_token === 'string' && msg.session_token) {
-          setSessionToken(msg.session_token);
+          keepSessionTokenOf(this.myDeviceId, msg.session_token);
         }
         if (ws.readyState === ws.OPEN) {
           ws.send(JSON.stringify({

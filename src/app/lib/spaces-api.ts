@@ -739,7 +739,7 @@ export async function sendJoinRequest(data: {
     // läuft wie bisher über die Meta-Leitung.
     const ownBundle = ownBundleOffer(
       { deviceId: data.user_id, publicKeyJwk: auth.publicKeyJwk },
-      loadLocalSignalBundle(),
+      loadLocalSignalBundle(data.user_id),
     );
     // 2952c: on a keystore/passkey device the seal certificate goes along, so
     // the founder seals the answer to the key this device can open.
@@ -898,7 +898,7 @@ export async function respondJoinRequest(data: {
     // wer abgelehnt wurde, fragt oft noch einmal an.
     const ownBundle = ownBundleOffer(
       { deviceId: data.gruender_id, publicKeyJwk: auth.publicKeyJwk },
-      loadLocalSignalBundle(),
+      loadLocalSignalBundle(data.gruender_id),
     );
     // 2912w: an explicit whitelist instead of `...data` — a reject used to carry
     // the house name in clear, and the template went in clear on approve (the

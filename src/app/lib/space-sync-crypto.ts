@@ -64,6 +64,16 @@ function bytesToBase64(bytes: Uint8Array): string {
 }
 
 /**
+ * 3301 (H2): the Signal store of the own identity `myDeviceId` names — a Haus
+ * that knows the person under a further identity talks on that identity's
+ * store. An id that is not mine falls back to the page's store, as before.
+ */
+async function storeScopeOf(myDeviceId: string): Promise<string | null> {
+  const { signalStoreScope } = await import("@/app/lib/identities/haus-identity");
+  return signalStoreScope(myDeviceId);
+}
+
+/**
  * Sender-Pfad: verschlüsselt `payload` für `targetUserId` über die
  * 1:1-libsignal-Session. Gibt `null` zurück, wenn keine Session aufgebaut werden
  * kann (Ziel hat kein Pre-Key-Bundle veröffentlicht) oder das Signal-Modul nicht
@@ -78,7 +88,7 @@ export async function encryptSpaceSync<T extends SpaceSyncWire = SpaceSyncPayloa
   if (!myDeviceId || !targetUserId || targetUserId === myDeviceId) return null;
   try {
     const signal = await loadSignal();
-    const identity = await signal.initializeSignal();
+    const identity = await signal.initializeSignal(await storeScopeOf(myDeviceId));
     // Bestehende Session wiederverwenden — Haus-Mitglieder teilen i.d.R. schon
     // eine Session aus der Sender-Key-Verteilung; sonst X3DH aufbauen.
     let session = signal.getSessionCipher(identity.store, targetUserId, 1);
@@ -142,7 +152,7 @@ export async function decryptSpaceSync<T extends SpaceSyncWire = SpaceSyncPayloa
         return null;
       }
     }
-    const identity = await signal.initializeSignal();
+    const identity = await signal.initializeSignal(await storeScopeOf(myDeviceId));
     const session = signal.getSessionCipher(identity.store, senderId, 1);
     const json = await signal.signalDecrypt(session, {
       type: signalMessage.type,

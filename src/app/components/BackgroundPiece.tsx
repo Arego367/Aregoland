@@ -298,6 +298,11 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
           .then(({ saveLocalSignalBundle }) => saveLocalSignalBundle(result.bundle))
           .catch((err) => console.warn('[App] Signal-Bundle-Spiegel nicht ladbar:', err));
         console.log('[App] Signal Key-Manager initialisiert', result.isNewIdentity ? '(neue Identität)' : '(geladen)');
+        // 3301 (H2): every further identity on this device (a profile in a
+        // Haus) gets its own key manager, bundle and MLS pool the same way.
+        void import('@/app/lib/identities/identity-signal')
+          .then(({ initIdentitySignal }) => initIdentitySignal())
+          .catch((err) => console.warn('[App] Identitäts-Schlüssel nicht ladbar:', err));
       } catch (err) {
         // Deckt jetzt AUCH den Fall ab, dass das Krypto-Stück selbst nicht kommt
         // (kein Netz beim Kaltstart, oder nach einem Update ist der alte

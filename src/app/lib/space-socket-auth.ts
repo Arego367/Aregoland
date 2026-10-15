@@ -34,7 +34,7 @@
 
 import type { UserIdentity } from '@/app/auth/identity';
 import { getLineProof, resetOwnershipProof } from '@/app/auth/ownership-proof';
-import { setSessionToken } from '@/app/auth/session-token';
+import { keepSessionTokenOf } from '@/app/lib/identities/haus-identity';
 
 // Der zwischengespeicherte Eigentums-Nachweis liegt seit 1378 in
 // `@/app/auth/ownership-proof` — einmal für die ganze App statt einmal je
@@ -151,7 +151,9 @@ export function attachSpaceSocketAuth(
       // Anruf-Weg, 1171e): ein Gerät hält mehrere Leitungen, und der Server gibt
       // allen denselben Token. Wer als Erster nach dem Ablauf des alten anmeldet,
       // bringt den neuen mit.
-      if (typeof msg.session_token === 'string' && msg.session_token) setSessionToken(msg.session_token);
+      // 3301 (H2): the line is logged in as the identity this device is in the
+      // Haus — a profile's token goes to its own slot, never the page's.
+      if (typeof msg.session_token === 'string' && msg.session_token) keepSessionTokenOf(identity.deviceId, msg.session_token);
       if (!ready) { ready = true; onReady(); }
       return true;
     }

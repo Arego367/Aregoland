@@ -127,7 +127,14 @@ export async function handleIncomingWelcome(
 async function joinWelcome(inner: MlsWelcomeInner, myDeviceId: string): Promise<boolean> {
   try {
     const signal = await import('@/app/lib/signal');
-    const { registrationId } = await signal.initializeSignal();
+    // 3301 (H2): the group runs on the store of the identity this device is in
+    // that Haus — and only that identity may take the Welcome.
+    const { hausSignalScope, hausDeviceId } = await import('@/app/lib/identities/haus-identity');
+    if (myDeviceId !== hausDeviceId(inner.spaceId)) {
+      console.warn('[mls/welcome] welcome for another identity of this device ignored', inner.spaceId);
+      return false;
+    }
+    const { registrationId } = await signal.initializeSignal(hausSignalScope(inner.spaceId));
     // Dynamischer Import bricht den statischen Zyklus index ↔ group-manager.
     const { joinFromWelcome, hasGroupForSpace } = await import('./group-manager');
     // Idempotent: schon Mitglied (Welcome doppelt zugestellt / veraltete Epoch)

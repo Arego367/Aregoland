@@ -42,8 +42,8 @@ const PROOF_MAX_AGE_MS = 4 * 60 * 1000;
  * Antippen käme nie.
  */
 export function resetOwnershipProof(): void {
-  sessionCached = null;
-  sessionInFlight = null;
+  sessionCached.clear();
+  sessionInFlight.clear();
   sessionGeneration++;
 }
 
@@ -106,16 +106,19 @@ function sessionKeyOfThisRun(): Promise<{ key: CryptoKey; jwk: JsonWebKey }> {
   return sessionKeyPair;
 }
 
-let sessionCached: SessionProof | null = null;
-let sessionInFlight: { deviceId: string; run: Promise<SessionProof | null> } | null = null;
+// 3301 (H2): one entry per own identity (device id). A Haus line logs in as
+// the identity the Haus knows (a profile), the inbox line as the page's — one
+// slot for both made each evict the other and cost a fresh signature per line.
+const sessionCached = new Map<string, SessionProof>();
+const sessionInFlight = new Map<string, { deviceId: string; run: Promise<SessionProof | null> }>();
 let sessionGeneration = 0;
 
 /** The identity's signature over this run's session key — cached, one touch per four minutes. */
 async function getSessionProof(identity: UserIdentity): Promise<SessionProof | null> {
-  const fresh = sessionCached && sessionCached.deviceId === identity.deviceId
-    && Math.abs(Date.now() - Number(sessionCached.timestamp)) <= PROOF_MAX_AGE_MS;
-  if (fresh) return sessionCached;
-  if (sessionInFlight && sessionInFlight.deviceId === identity.deviceId) return sessionInFlight.run;
+  const cached = sessionCached.get(identity.deviceId);
+  if (cached && Math.abs(Date.now() - Number(cached.timestamp)) <= PROOF_MAX_AGE_MS) return cached;
+  const flying = sessionInFlight.get(identity.deviceId);
+  if (flying) return flying.run;
   const myGeneration = sessionGeneration;
   const deviceId = identity.deviceId;
   const entry: { deviceId: string; run: Promise<SessionProof | null> } = { deviceId, run: Promise.resolve(null) };
@@ -129,18 +132,18 @@ async function getSessionProof(identity: UserIdentity): Promise<SessionProof | n
         deviceId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp,
         sessionJwk: session.jwk, sessionKey: session.key,
       };
-      if (myGeneration === sessionGeneration) sessionCached = proof;
+      if (myGeneration === sessionGeneration) sessionCached.set(deviceId, proof);
       return proof;
     } catch (err) {
       console.warn('[ownership-proof] session key could not be signed', err);
       return null;
     } finally {
-      if (sessionInFlight === entry) sessionInFlight = null;
+      if (sessionInFlight.get(deviceId) === entry) sessionInFlight.delete(deviceId);
     }
   })();
   // Already settled (failed before the first await)? Then `finally` has run.
-  sessionInFlight = entry;
-  void entry.run.then(() => { if (sessionInFlight === entry) sessionInFlight = null; });
+  sessionInFlight.set(deviceId, entry);
+  void entry.run.then(() => { if (sessionInFlight.get(deviceId) === entry) sessionInFlight.delete(deviceId); });
   return entry.run;
 }
 

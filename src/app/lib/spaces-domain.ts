@@ -2406,16 +2406,14 @@ export function syncPayloadForRecipient(
 export function memberBundleField(
   m: Pick<SpaceMember, "deviceId" | "signalBundle">,
 ): { signalBundle?: SpaceMemberBundle } {
-  const me = loadIdentity();
-  if (me && m.deviceId === me.deviceId) {
-    const own = ownBundleOffer(me, loadLocalSignalBundle());
+  // 3301 (H1/H2): my entry — under the page's identity or a FURTHER one (a
+  // profile in this Haus) — carries the bundle of exactly that identity's own
+  // Signal store; the page's bundle never stands under a profile's name.
+  const me = ownIdentityForDevice(m.deviceId);
+  if (me) {
+    const own = ownBundleOffer(me, loadLocalSignalBundle(m.deviceId));
     return own ? { signalBundle: own } : {};
   }
-  // 3301 (H1): my entry under a FURTHER identity (a profile in this Haus): the
-  // main identity's bundle must never stand there — that would link the two.
-  // Its own bundle comes with its own Signal store (3301 H2); until then the
-  // field stays off, and receivers wait for the meta line as with any member.
-  if (ownIdentityForDevice(m.deviceId)) return {};
   return m.signalBundle ? { signalBundle: m.signalBundle } : {};
 }
 

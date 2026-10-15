@@ -131,12 +131,12 @@ ok(dbNames.has(signalDbName("aregoland-signal", b.id)) && dbNames.has(signalDbNa
   "2: B has its own aregoland-signal.<id> / -meta.<id>");
 
 // 3. No reload between switches: the per-identity memo must not hand one profile the other's key.
-const regB = await getMlsRegistrationId();
+const regB = await getMlsRegistrationId("space-3277");
 ok(regB === bb.registrationId, "3: MLS reads B's registration id while B is active");
 profiles.switchProfile(main.deviceId);
 const a2 = await initializeKeyManager(main.deviceId, { privateKeyJwk });
 ok(a2.bundle.signalIdentityKey === a.bundle.signalIdentityKey && !a2.isNewIdentity, "3: back on A — A's own key, not a new one");
-ok(await getMlsRegistrationId() === a.registrationId, "3: MLS reads A's registration id after the switch");
+ok(await getMlsRegistrationId("space-3277") === a.registrationId, "3: MLS reads A's registration id after the switch");
 profiles.switchProfile(b.id);
 const b2 = await initializeKeyManager(b.deviceId, { privateKeyJwk: bIdentity.privateKeyJwk });
 ok(b2.bundle.signalIdentityKey === bb.bundle.signalIdentityKey && !b2.isNewIdentity, "3: back on B — B's own key again");

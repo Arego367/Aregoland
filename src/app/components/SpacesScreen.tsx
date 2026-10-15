@@ -1410,7 +1410,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     let cancelled = false;
     void (async () => {
       try {
-        const registrationId = await getMlsRegistrationId();
+        const registrationId = await getMlsRegistrationId(mlsWaitingSpaceId);
         const has = await hasGroupForSpace(mlsWaitingSpaceId, registrationId);
         if (!cancelled) setMlsLeafPending(!has);
       } catch {
@@ -3884,7 +3884,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // Verwalter reicht es durch, geprüft wird es beim Gründer.
       const asked = requestSpaceJoinApproval({
         spaceId, spaceName, gruenderId: founderId, sealed,
-        bundle: ownBundleOffer(identity, loadLocalSignalBundle()) ?? undefined,
+        bundle: ownBundleOffer(identity, loadLocalSignalBundle(identity?.deviceId)) ?? undefined,
         // 2945ao: the guardian's card says when the house is above my level.
         ...(needsGuardian ? { aboveLevel: true } : {}),
       });
@@ -6618,7 +6618,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           let workMsg = msg;
           if (msg.mls && selectedSpaceRef.current) {
             try {
-              const registrationId = await getMlsRegistrationId();
+              const registrationId = await getMlsRegistrationId(selectedSpaceRef.current.id);
               const { msg: decoded, result } = await decryptSpaceChatMessageMls({ msg, spaceId: selectedSpaceRef.current.id, registrationId });
               if (result === 'decrypted') {
                 workMsg = decoded;
@@ -6791,7 +6791,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   ? selectedSpaceRef.current.id
                   : null;
                 mlsReady = mlsSpaceId
-                  ? await hasGroupForSpace(mlsSpaceId, await getMlsRegistrationId())
+                  ? await hasGroupForSpace(mlsSpaceId, await getMlsRegistrationId(mlsSpaceId))
                   : false;
               } catch {
                 mlsReady = false;
@@ -7565,7 +7565,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // account without a gesture) this stays silent; the next app start has one.
         const sendOwnBundle = (reply: boolean) => {
           if (ws.readyState !== WebSocket.OPEN) return;
-          const frame = buildSpaceBundleFrame(spaceId, identity, loadLocalSignalBundle(), reply);
+          const frame = buildSpaceBundleFrame(spaceId, identity, loadLocalSignalBundle(identity?.deviceId), reply);
           if (!frame) return;
           try { ws.send(JSON.stringify(frame)); } catch { /* line gone — the next join says it again */ }
         };
@@ -8156,7 +8156,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (selectedSpace && getActiveEncryptionMode(selectedSpace) === 'mls') {
       // 1216: Raum ist auf MLS gelockt — Application-Message statt Sender-Key.
       try {
-        const registrationId = await getMlsRegistrationId();
+        const registrationId = await getMlsRegistrationId(selectedSpace.id);
         wire = await encryptSpaceChatMessageMls({ msg: signed, spaceId: selectedSpace.id, registrationId });
       } catch (err) {
         // 204d: fail-closed — kein Klartext-Versand in einem MLS-Raum.

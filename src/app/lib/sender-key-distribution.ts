@@ -43,8 +43,8 @@ import {
   generateSenderKeyBase64,
   signData,
 } from '@/app/auth/crypto';
-import { loadIdentity, getSigningKey, requiresTouchToSign } from '@/app/auth/identity';
-import { getSessionToken } from '@/app/auth/session-token';
+import { getSigningKey, requiresTouchToSign } from '@/app/auth/identity';
+import { hausSessionToken, ownIdentityForDevice, signalStoreScope } from '@/app/lib/identities/haus-identity';
 import {
   loadOwnSenderKey,
   saveOwnSenderKey,
@@ -143,8 +143,10 @@ export async function buildSenderKeyShareProof(
   spaceId: string, senderDeviceId: string, targetUserId: string,
 ): Promise<Record<string, unknown>> {
   try {
-    const identity = loadIdentity();
-    if (!identity || identity.deviceId !== senderDeviceId) return {};
+    // 3301 (H2): signed by the own identity the sender id names (a profile in
+    // a Haus signs as itself, never with the main key).
+    const identity = ownIdentityForDevice(senderDeviceId);
+    if (!identity) return {};
     if (requiresTouchToSign(identity)) return {};
     const timestamp = Date.now();
     // `?? ''` muss auf BEIDEN Seiten stehen. Der Server rechnet mit
@@ -192,7 +194,8 @@ export async function distributeOwnSenderKey(args: {
     return result;
   }
 
-  const identity = await signal.initializeSignal();
+  // 3301 (H2): sessions of the identity this device is in that Haus.
+  const identity = await signal.initializeSignal(signalStoreScope(args.myDeviceId));
 
   const inner: WireShareInner = {
     v: 1,
@@ -240,7 +243,7 @@ export async function distributeOwnSenderKey(args: {
         args.spaceId, args.myDeviceId, target,
       );
       const shareHeaders: Record<string, string> = { ...JSON_HEADERS };
-      const shareToken = getSessionToken();
+      const shareToken = hausSessionToken(args.spaceId);
       if (shareToken) shareHeaders['x-session-token'] = shareToken;
       const res = await fetch(`${SIGNALING_BASE_URL}/space-sender-key-share`, {
         method: 'POST',
@@ -477,7 +480,7 @@ export async function handleIncomingSenderKeyShare(
   if (!envelope.signal_message) return false;
   try {
     const signal = await loadSignal();
-    const identity = await signal.initializeSignal();
+    const identity = await signal.initializeSignal(signalStoreScope(myDeviceId));
     const session = signal.getSessionCipher(identity.store, envelope.sender_device_id, 1);
     const innerJson = await signal.signalDecrypt(session, envelope.signal_message);
     const inner = JSON.parse(innerJson) as WireShareInner;

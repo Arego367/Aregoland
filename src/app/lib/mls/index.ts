@@ -6,8 +6,6 @@
 // pro Gerät, Multi-Device-Sync (jedes Gerät führt eigenen MLS-State), UI-
 // Lock-Indikator, automatischer Switch ab Schwelle.
 
-import { identityFor } from '@/app/lib/identities/resolver';
-
 export type Mls = typeof import('ts-mls');
 
 /** Lädt die ts-mls-Library lazy. Vite liefert bei späteren Aufrufen den
@@ -128,10 +126,16 @@ export {
 const cachedRegistrationIds = new Map<string, number>();
 
 /** Liefert die Aregoland-Geräte-Kennung (libsignal-`registrationId`) der
- *  Identität dieser Seite. Erstaufruf lädt das Signal-Modul, weitere Aufrufe
- *  sind synchron. */
-export async function getMlsRegistrationId(): Promise<number> {
-  const identityId = identityFor();
+ *  Identität, unter der dieses Gerät im Haus steht. Erstaufruf lädt das
+ *  Signal-Modul, weitere Aufrufe sind synchron.
+ *
+ *  3301 (H2): per Haus — a person in a Haus under a further identity runs that
+ *  Haus's MLS group on the identity's own Signal store. The registration id
+ *  names the group's local state and goes out with every commit
+ *  (`senderRegistrationId`); the main identity's id there would link the two. */
+export async function getMlsRegistrationId(spaceId: string): Promise<number> {
+  const { hausSignalScope } = await import("@/app/lib/identities/haus-identity");
+  const identityId = hausSignalScope(spaceId);
   const cached = cachedRegistrationIds.get(identityId ?? "");
   if (cached !== undefined) return cached;
   const signal = await import("@/app/lib/signal");

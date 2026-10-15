@@ -17,6 +17,7 @@
  */
 
 import { dropLocal, localKeyFamily, readLocal, writeLocal } from '@/app/lib/local-store';
+import { activeSignalIdentityId } from '@/app/lib/signal/identity-scope';
 
 export interface IdentityKeys {
   identityId: string;
@@ -79,8 +80,37 @@ export function writeIdentityKeys(keys: IdentityKeys): boolean {
   return writeLocal(identityKeysKey(keys.identityId), JSON.stringify(keys));
 }
 
+/**
+ * 3301 (H2): what a further identity keeps on this device beside its keys — its
+ * MLS key-package pool (`mls/key-package.ts`) and the mirror of its signed
+ * Signal bundle (`signal/local-bundle-mirror.ts`). Device stores like the keys:
+ * outside every profile's put-away stand, gone with the keys.
+ */
+export const IDENTITY_MLS_POOL_PREFIX = 'aregoland_identity_mls_pool_';
+/** 3301 (F6): the session token the server issues a further identity (`inbox-identities.ts`). */
+export const IDENTITY_SESSION_TOKEN_PREFIX = 'aregoland_identity_session_token_';
+export const IDENTITY_SIGNAL_BUNDLE_PREFIX = 'aregoland_identity_signal_bundle_';
+/** Every per-identity device family (`profiles.ts` keeps them out of a put-away stand). */
+export const IDENTITY_DEVICE_PREFIXES: readonly string[] = [
+  IDENTITY_KEYS_PREFIX, IDENTITY_MLS_POOL_PREFIX, IDENTITY_SIGNAL_BUNDLE_PREFIX, IDENTITY_SESSION_TOKEN_PREFIX,
+];
+
 export function dropIdentityKeys(identityId: string): void {
-  if (identityId) dropLocal(IDENTITY_KEYS_PREFIX + identityId);
+  if (!identityId) return;
+  for (const prefix of IDENTITY_DEVICE_PREFIXES) dropLocal(prefix + identityId);
+}
+
+/**
+ * 3301 (H2): the FURTHER identity this device stands under `deviceId` — never
+ * the page's own (that one keeps the plain keys it always had) — or null.
+ */
+export function furtherIdentityOfDevice(deviceId: string | null | undefined): string | null {
+  if (!deviceId) return null;
+  const active = activeSignalIdentityId();
+  for (const id of listIdentityKeyIds()) {
+    if (id !== active && readIdentityKeys(id)?.deviceId === deviceId) return id;
+  }
+  return null;
 }
 
 /** Every identity this device holds keys for (the ids). */

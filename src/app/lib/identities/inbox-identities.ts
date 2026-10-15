@@ -34,9 +34,9 @@
 import { getIdentityLineProof } from '@/app/auth/ownership-proof';
 import { localKeyFamily, readLocal, writeLocal } from '@/app/lib/local-store';
 import { activeSignalIdentityId } from '@/app/lib/signal/identity-scope';
-import { listIdentityKeyIds, readIdentityKeys } from './keys';
+import { IDENTITY_SESSION_TOKEN_PREFIX, listIdentityKeyIds, readIdentityKeys } from './keys';
 
-const TOKEN_PREFIX = 'aregoland_identity_session_token_';
+const TOKEN_PREFIX = IDENTITY_SESSION_TOKEN_PREFIX;
 const tokenKey = localKeyFamily(TOKEN_PREFIX, {
   stays: 'device',
   why: 'Sitzungs-Token, das der Server einer weiteren eigenen Identität auf der Leitung dieses Geräts ausstellt.',
@@ -45,6 +45,14 @@ const tokenKey = localKeyFamily(TOKEN_PREFIX, {
 /** The session token of a further identity (by its identity id), or null. */
 export function getIdentitySessionToken(identityId: string): string | null {
   return identityId ? readLocal(TOKEN_PREFIX + identityId) : null;
+}
+
+/**
+ * 3301 (H2): keep a further identity's token that came on ANOTHER line of it
+ * (a Haus call line logged in as that identity) — never into the page's slot.
+ */
+export function setIdentitySessionToken(identityId: string, token: string): void {
+  if (identityId && token) writeLocal(tokenKey(identityId), token);
 }
 
 /** What a frame for another identity is handed to. */

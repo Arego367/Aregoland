@@ -255,8 +255,9 @@ export interface SealContext {
 
 async function mlsRegistration(ctx: SealContext): Promise<number> {
   if (typeof ctx.registrationId === "number") return ctx.registrationId;
+  if (!ctx.mlsSpaceId) throw new Error("space_chat_files_no_mls_space");
   const mls = await import("./mls");
-  return mls.getMlsRegistrationId();
+  return mls.getMlsRegistrationId(ctx.mlsSpaceId);
 }
 
 /**

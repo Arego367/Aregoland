@@ -171,7 +171,7 @@ ok(await magicOf(oldSf) === 'SFv1', 'the old form is SFv1');
 ok(await text(await dl({ raw: oldSf, fileId: 'anything' })) === 'Hausordnung, Fassung 3', 'an old SFv1 body still decrypts');
 
 // ── 2. MLS path (big house) ─────────────────────────────────────────────────
-const registrationId = await getMlsRegistrationId();
+const registrationId = await getMlsRegistrationId(BIG);
 await saveMlsGroupRecord({ spaceId: BIG, registrationId, epoch: 7, encodedState: '', encodedKeyPackage: '', memberCount: 40 });
 const exporterSecret = crypto.getRandomValues(new Uint8Array(32));
 await cacheEpochSecret({ spaceId: BIG, epoch: 7, exporterSecret, ciphersuiteName: DEFAULT_MLS_CIPHERSUITE_NAME });

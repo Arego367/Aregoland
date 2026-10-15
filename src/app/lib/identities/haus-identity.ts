@@ -16,12 +16,12 @@
  */
 
 import { loadIdentity, type UserIdentity } from '@/app/auth/identity';
-import { getSessionToken } from '@/app/auth/session-token';
+import { getSessionToken, setSessionToken } from '@/app/auth/session-token';
 import { activeSignalIdentityId } from '@/app/lib/signal/identity-scope';
 import { identityFor } from './resolver';
 import { getIdentity, leaveBinding } from './registry';
-import { listIdentityKeyIds, readIdentityKeys } from './keys';
-import { getIdentitySessionToken } from './inbox-identities';
+import { furtherIdentityOfDevice, listIdentityKeyIds, readIdentityKeys } from './keys';
+import { getIdentitySessionToken, setIdentitySessionToken } from './inbox-identities';
 
 /** The binding kind of a Haus (free string, device only). */
 export const HAUS_KIND = 'haus';
@@ -59,6 +59,38 @@ export function hausDeviceId(spaceId: string | null | undefined): string | null 
   return hausIdentity(spaceId)?.deviceId ?? null;
 }
 
+/**
+ * 3301 (H2): whose Signal store (`signal/identity-scope.ts`) stands behind an
+ * own device id — the page's scope for the page's device, the identity's id for
+ * a further identity on this device, `undefined` when the id is not mine.
+ * Everything a Haus encrypts, decrypts, signs into MLS or offers as a bundle
+ * runs on the store of the identity it knows the person as; one store across
+ * two identities would hand out the same Signal identity key and registration
+ * id under both names and link them.
+ */
+export function signalScopeOfDevice(deviceId: string | null | undefined): string | null | undefined {
+  if (!deviceId) return undefined;
+  if (loadIdentity()?.deviceId === deviceId) return activeSignalIdentityId();
+  for (const id of listIdentityKeyIds()) {
+    if (readIdentityKeys(id)?.deviceId === deviceId) return id;
+  }
+  return undefined;
+}
+
+/**
+ * 3301 (H2): the store to talk on as the own device `deviceId` — its identity's,
+ * or the page's when the id is not mine (as before 3301).
+ */
+export function signalStoreScope(deviceId: string | null | undefined): string | null {
+  const scope = signalScopeOfDevice(deviceId);
+  return scope === undefined ? activeSignalIdentityId() : scope;
+}
+
+/** 3301 (H2): the Signal store scope a Haus uses (see {@link signalScopeOfDevice}). */
+export function hausSignalScope(spaceId: string | null | undefined): string | null {
+  return signalStoreScope(hausDeviceId(spaceId));
+}
+
 /** Is `deviceId` THIS device in that Haus? */
 export function isMeInHaus(spaceId: string | null | undefined, deviceId: string | null | undefined): boolean {
   return !!deviceId && deviceId === hausDeviceId(spaceId);
@@ -74,6 +106,18 @@ export function hausSessionToken(spaceId: string | null | undefined): string | n
     if (id && id !== activeSignalIdentityId() && readIdentityKeys(id)) return getIdentitySessionToken(id);
   }
   return getSessionToken();
+}
+
+/**
+ * 3301 (H2): a line logged in as the own device `deviceId` (a Haus call line)
+ * got a session token: it is that identity's — a further identity's token goes
+ * to its own slot and never overwrites the page's (which every main route uses).
+ */
+export function keepSessionTokenOf(deviceId: string | null | undefined, token: string): void {
+  if (!deviceId || !token) return;
+  const further = furtherIdentityOfDevice(deviceId);
+  if (further) setIdentitySessionToken(further, token);
+  else if (loadIdentity()?.deviceId === deviceId) setSessionToken(token);
 }
 
 /**

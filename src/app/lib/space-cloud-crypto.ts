@@ -184,7 +184,7 @@ export async function hasSpaceCloudKey(spaceId: string): Promise<boolean> {
   // store or a failing Signal start used to read as `false` too, and the upload
   // then silently minted a folder key in a large house (a different encryption
   // path than the house uses). Such an error now reaches the caller.
-  const registrationId = await getMlsRegistrationId();
+  const registrationId = await getMlsRegistrationId(spaceId);
   const rec = await loadMlsGroupRecord(spaceId, registrationId);
   return rec != null;
 }
@@ -199,7 +199,7 @@ export async function encryptSpaceFileForUpload(
   plaintext: ArrayBuffer,
   bind: SpaceCloudBinding,
 ): Promise<{ blob: Blob; epoch: number }> {
-  const registrationId = await getMlsRegistrationId();
+  const registrationId = await getMlsRegistrationId(spaceId);
   const rec = await loadMlsGroupRecord(spaceId, registrationId);
   if (!rec) throw new Error('space_cloud_crypto_no_mls_group');
   const epoch = rec.epoch;
@@ -308,7 +308,7 @@ export function isEncryptedSpaceCloudName(stored: string): boolean {
 }
 
 export async function encryptSpaceCloudName(spaceId: string, name: string, bind: SpaceCloudBinding): Promise<string> {
-  const registrationId = await getMlsRegistrationId();
+  const registrationId = await getMlsRegistrationId(spaceId);
   const rec = await loadMlsGroupRecord(spaceId, registrationId);
   if (!rec) {
     // 418m: Kleiner Raum ohne MLS → Space-Namens-Schlüssel (fn1). Der Aufrufer
