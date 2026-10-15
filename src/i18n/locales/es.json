@@ -3002,8 +3002,6 @@
     "descriptionLabel": "Descripción",
     "descPlaceholder": "¿De qué trata este espacio?",
     "chooseTemplate": "Elegir plantilla",
-    "tmpl_family": "Familia",
-    "tmplDesc_family": "Privado, todos se ven, calendario compartido",
     "tmpl_school": "Escuela",
     "tmplDesc_school": "Profesores, padres e hijos, deberes, citas",
     "tmpl_club": "Club / Deporte",

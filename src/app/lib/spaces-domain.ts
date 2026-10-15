@@ -3777,6 +3777,11 @@ export const TEMPLATES: {
   },
 ];
 
+// 3306: houses are for organisations — family and friends belong in the
+// circle. „family" stays in TEMPLATES only so houses made from it before keep
+// their look and defaults; the picker offers this list.
+export const OFFERED_TEMPLATES = TEMPLATES.filter((t) => t.id !== "family");
+
 export function getTemplate(id: SpaceTemplate) {
   return TEMPLATES.find(t => t.id === id) ?? TEMPLATES[TEMPLATES.length - 1];
 }

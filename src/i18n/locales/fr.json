@@ -3002,8 +3002,6 @@
     "descriptionLabel": "Description",
     "descPlaceholder": "De quoi parle cet espace ?",
     "chooseTemplate": "Modèle",
-    "tmpl_family": "Famille",
-    "tmplDesc_family": "Privé, tout le monde se voit, calendrier partagé",
     "tmpl_school": "École",
     "tmplDesc_school": "Enseignants, parents et enfants, devoirs, rendez-vous",
     "tmpl_club": "Association / Sport",

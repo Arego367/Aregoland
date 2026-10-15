@@ -2997,8 +2997,6 @@
     "descriptionLabel": "Beskrivelse",
     "descPlaceholder": "Hva handler dette Space om?",
     "chooseTemplate": "Velg mal",
-    "tmpl_family": "Familie",
-    "tmplDesc_family": "Privat, alle ser alle, delt kalender",
     "tmpl_school": "Skole",
     "tmplDesc_school": "Lærere, foreldre og barn, lekser, avtaler",
     "tmpl_club": "Klubb / Sport",

@@ -3156,8 +3156,6 @@
     "descriptionLabel": "Description",
     "descPlaceholder": "What is this Space about?",
     "chooseTemplate": "Choose template",
-    "tmpl_family": "Family",
-    "tmplDesc_family": "Private, everyone sees everyone, shared calendar",
     "tmpl_school": "School",
     "tmplDesc_school": "Teachers, parents & children, homework, events",
     "tmpl_club": "Club / Sports",

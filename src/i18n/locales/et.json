@@ -3001,8 +3001,6 @@
     "descriptionLabel": "Kirjeldus",
     "descPlaceholder": "Millest see maja räägib?",
     "chooseTemplate": "Vali mall",
-    "tmpl_family": "Perekond",
-    "tmplDesc_family": "Privaatne, kõik näevad kõiki, jagatud kalender",
     "tmpl_school": "Kool",
     "tmplDesc_school": "Õpetajad, vanemad ja lapsed, kodutööd, kohtumised",
     "tmpl_club": "Selts / Sport",

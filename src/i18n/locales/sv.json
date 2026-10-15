@@ -2997,8 +2997,6 @@
     "descriptionLabel": "Beskrivning",
     "descPlaceholder": "Vad handlar denna Space om?",
     "chooseTemplate": "Välj mall",
-    "tmpl_family": "Familj",
-    "tmplDesc_family": "Privat, alla ser alla, delad kalender",
     "tmpl_school": "Skola",
     "tmplDesc_school": "Lärare, föräldrar & barn, läxor, möten",
     "tmpl_club": "Förening / Sport",

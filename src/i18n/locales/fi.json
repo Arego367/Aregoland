@@ -3002,8 +3002,6 @@
     "descriptionLabel": "Kuvaus",
     "descPlaceholder": "Mistä tämä tila kertoo?",
     "chooseTemplate": "Valitse malli",
-    "tmpl_family": "Perhe",
-    "tmplDesc_family": "Yksityinen, kaikki näkevät kaikki, jaettu kalenteri",
     "tmpl_school": "Koulu",
     "tmplDesc_school": "Opettajat, vanhemmat ja lapset, läksyt, tapaamiset",
     "tmpl_club": "Yhdistys / Urheilu",
