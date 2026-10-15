@@ -18972,6 +18972,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               <div className="bg-danger-soft border border-danger/30 rounded-xl px-3 py-2">
                 <div className="text-xs text-fg-muted leading-relaxed">{t('spaces.permanentBanSheetHintPerson')}</div>
+                {/* 3299j: the honest limit on a paragraph of its own (designer). */}
+                <p className="text-xs text-fg-muted leading-relaxed mt-1.5">{t('spaces.permanentBanSheetHintLimit')}</p>
               </div>
 
               {/* 3299: how long — two fixed choices with an explanation, so the

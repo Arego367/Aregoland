@@ -53,10 +53,10 @@ eq(spaceBanNoticeText(t, { bannedUntil: new Date(2026, 11, 31, 23, 59).toISOStri
 // ── The texts ────────────────────────────────────────────────────────────────
 const de = JSON.parse(readFileSync("src/i18n/locales/de.json", "utf8")).spaces;
 for (const k of ["banNotice", "banNoticeUntil", "banNoticeContact", "banNoticeNoContact", "discoverBanned",
-  "permanentBanDurationOpen", "permanentBanDurationUntil", "permanentBanContactLabel", "permanentBanSheetHintPerson", "permanentBanNoAnchor"]) {
+  "permanentBanDurationOpen", "permanentBanDurationUntil", "permanentBanContactLabel", "permanentBanSheetHintPerson", "permanentBanSheetHintLimit", "permanentBanNoAnchor"]) {
   ok(typeof de[k] === "string" && de[k].length > 0, `de has spaces.${k}`);
 }
-ok(/Ehrliche Grenze/.test(de.permanentBanSheetHintPerson), "the setter's sheet names the honest limit");
+ok(/^Ehrliche Grenze:/.test(de.permanentBanSheetHintLimit), "the setter's sheet names the honest limit");
 const gone = ["permanentBanReasonLabel", "permanentBanReasonPlaceholder", "permanentBanBagatelleBody", "permanentBanBagatelleContinue", "permanentBanSheetHint", "permanentBanConfirm"];
 for (const f of readdirSync("src/i18n/locales").filter((n) => n.endsWith(".json"))) {
   const sp = JSON.parse(readFileSync(`src/i18n/locales/${f}`, "utf8")).spaces ?? {};
