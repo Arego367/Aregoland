@@ -1,0 +1,10 @@
+--- a/src/app/lib/fsk-catalog.ts
++++ b/src/app/lib/fsk-catalog.ts
+@@ -199,7 +199,6 @@
+   "10": "tile:cloud",
+   "11": "tile:kreis",
+   "12": "tile:diary",
+-  "13": "tile:passwords",
+ };
+ 
+ /**
