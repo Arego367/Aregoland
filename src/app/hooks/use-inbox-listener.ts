@@ -122,6 +122,7 @@ import { computeBestMemberBundles, applyMemberBundles } from "@/app/lib/space-me
 import { learnPeerBundleOffer } from "@/app/lib/space-bundle-exchange";
 import { admitSpaceSync } from "@/app/lib/space-sync-admission";
 import { admitInboxMessage, type InboxProofContext } from "@/app/lib/inbox-sender-proof";
+import { proveIdentitiesOnLine, routeIdentityFrame } from "@/app/lib/identities/inbox-identities";
 import { createFrameKey, importFrameKey, isServerFrame, splitServerFrame } from "@/app/lib/server-frame-proof";
 import { DEVICE_ADD_ACK_EVENT, deviceAddAckDetail } from "@/app/lib/device-pairing";
 import { judgePairing } from "@/app/lib/pairing-offers";
@@ -966,6 +967,11 @@ export function useInboxListener(args: InboxListenerArgs) {
         // `auth.serverFrame` (1859): gesetzt allein von `ws.onmessage`, nach
         // gerechneter Beglaubigung — ein weitergereichter innerer Rahmen hat sie nie.
         if (!admitInboxMessage(msg?.type, auth).pass) return;
+        // 3301 (F6): a frame for ANOTHER own identity on this line (tagged by
+        // the server with its room or `for_identity`) never reaches the
+        // branches below — they are the main identity's. It goes to that
+        // identity's handler, or nowhere (`identities/inbox-identities.ts`).
+        if (routeIdentityFrame(ws, msg, identity.deviceId)) return;
 
         // Auth-Handshake Antwort
         if (msg.type === 'auth_ok') {
@@ -992,6 +998,8 @@ export function useInboxListener(args: InboxListenerArgs) {
             // 2729x: an answer from the support may have waited for this login.
             void checkSupportAnswers();
           }
+          // 3301 (F6): the further identities of this device on the same line.
+          if (msg.proven !== false) void proveIdentitiesOnLine(ws, identity.deviceId).catch(() => 0);
           // Aufgabe 376q: öffentliche AL-ID aus dem auth_ok lokal spiegeln. Deckt
           // den Erst-Start eines frischen Kontos ab, bei dem der Boot-`/whoami`
           // noch vor der Server-Registrierung feuerte (404) und die AL-ID daher

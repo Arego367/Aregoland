@@ -8344,6 +8344,14 @@ function presenceSnapshotFor(ids, askerId, raeume = null) {
 
 // Authentifizierte Sessions — WebSocket-basiert, kein HTTP-Header nötig
 const wsSessions       = new Map(); // WebSocket → { device_id, fsk_stufe }
+// 3301 (F6): the person's FURTHER identities proven on a line (`auth_identity`,
+// separated profiles) — id → Set<WebSocket>. Deliberately NOT in `onlineUsers`:
+// that table feeds presence and every untagged server push, and a profile's
+// frames must never land in the main identity's handlers. Only two ways reach
+// these lines, both tagged with the identity: the inbox room relay (`room`)
+// and `sendToProvenSessions` (`for_identity`).
+const identityLines = new Map();
+const LINE_IDENTITIES_MAX = 32;
 // 2912v: `sessionsByDeviceId` (written, never read) and the desktop session
 // registry (`desktopSessions`, no reader since 958c) are gone.
 
@@ -9611,6 +9619,13 @@ setInterval(() => {
  */
 function releaseConnectionIdentity(ws, deviceId) {
   const session = wsSessions.get(ws);
+  // 3301 (F6): the further identities of this line go with it.
+  if (session?.identities) {
+    for (const id of session.identities.keys()) {
+      const lines = identityLines.get(id);
+      if (lines) { lines.delete(ws); if (lines.size === 0) identityLines.delete(id); }
+    }
+  }
   if (deviceId) {
     const wasHidden = hiddenPresenceUsers.has(deviceId);
     const sockets = onlineUsers.get(deviceId);
@@ -11130,14 +11145,27 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
  * brauchen.
  */
 function sendToProvenSessions(deviceId, payload, opts = {}) {
-  const sockets = onlineUsers.get(deviceId);
-  if (!sockets) return false;
   let delivered = false;
-  for (const ws of sockets) {
+  for (const ws of onlineUsers.get(deviceId) ?? []) {
     if (ws.readyState !== 1) continue;
     const session = wsSessions.get(ws);
     if (!session || !session.auth_owner || session.device_id !== deviceId) continue;
     try { ws.send(opts.attest ? attestedFor(ws, payload) : payload); delivered = true; } catch {}
+  }
+  // 3301 (F6): lines carrying this id as a further identity get the frame
+  // tagged with it — never as if it were the line's own.
+  const extra = identityLines.get(deviceId);
+  if (extra && extra.size) {
+    let tagged = null;
+    try { tagged = JSON.stringify({ ...JSON.parse(payload), for_identity: deviceId }); } catch { tagged = null; }
+    if (tagged) {
+      for (const ws of extra) {
+        if (ws.readyState !== 1) continue;
+        const session = wsSessions.get(ws);
+        if (!session || !session.auth_owner || !session.identities?.has(deviceId)) continue;
+        try { ws.send(opts.attest ? attestedFor(ws, tagged) : tagged); delivered = true; } catch {}
+      }
+    }
   }
   return delivered;
 }
@@ -13000,6 +13028,10 @@ function socketProvesDeviceId(ws, deviceId) {
   if (!want) return false;
   const session = wsSessions.get(ws);
   if (session && session.auth_owner && deviceIdHex(session.device_id) === want) return true;
+  // 3301 (F6): a further identity proven on this line (`auth_identity`).
+  if (session && session.auth_owner && session.identities) {
+    for (const id of session.identities.keys()) if (deviceIdHex(id) === want) return true;
+  }
   return !!ws._provenJoinId && deviceIdHex(ws._provenJoinId) === want;
 }
 
@@ -33274,6 +33306,8 @@ const RELAY_SERVER_ONLY_TYPES = new Set([
   'space_node_registered', 'space_node_revoked', 'space_founder_transfer',
   // 2702fh — a moderating node's sealed Wünsche packet: built only by the node_wishes_send handler.
   'node_wishes',
+  // 3301 (F6): the answers to a second identity's proof on a line.
+  'auth_identity_ok', 'auth_identity_error',
 ]);
 
 function refillBucket(ws, key, burst, perSecond, now) {
@@ -34498,6 +34532,58 @@ wss.on('connection', (ws, req) => {
     }
 
     // ── Auth Handshake — zentrale Authentifizierung beim Connect ────────────
+    // ── 3301 (F6): a further identity of the same person on this line ──────
+    // `{type:'auth_identity', deviceId, publicKeyJwk, auth_v:3, …line proof}`
+    // after the line's own proven `auth`. The proof is the line-bound session
+    // proof of `auth` with the purpose `auth-identity`, signed by THAT
+    // identity's key; the identity must stand under the same EUDI anchor
+    // (main row or profile row). It gets its own session token and can be
+    // reached on this line only through its inbox room and tagged server
+    // frames (`identityLines`). At most LINE_IDENTITIES_MAX per line.
+    if (msg.type === 'auth_identity') {
+      const session = wsSessions.get(ws);
+      const id = String(msg.deviceId ?? '').slice(0, 64);
+      const reply = (type, extra) => { try { ws.send(JSON.stringify({ type, device_id: id, ...extra })); } catch {} };
+      if (!session || !session.auth_owner || !id || id === session.device_id) {
+        reply('auth_identity_error', { error: 'no_proven_line' });
+        return;
+      }
+      if (!session.identities?.has(id) && (session.identities?.size ?? 0) >= LINE_IDENTITIES_MAX) {
+        reply('auth_identity_error', { error: 'too_many' });
+        return;
+      }
+      const anchor = personAnchorOf(session.device_id);
+      if (!anchor || personAnchorOf(id) !== anchor) {
+        reply('auth_identity_error', { error: 'not_own' });
+        return;
+      }
+      const proven = msg.auth_v === 3 && await verifyLineSessionProof(ws, msg, id, 'auth-identity', '');
+      // The line may have closed or re-authenticated during the check.
+      if (ws.readyState !== 1 || wsSessions.get(ws) !== session) return;
+      if (!proven) {
+        reply('auth_identity_error', { error: 'invalid_proof' });
+        return;
+      }
+      if (!session.identities) session.identities = new Map();
+      const token = issueSessionToken(id, true);
+      session.identities.set(id, { token });
+      let lines = identityLines.get(id);
+      if (!lines) { lines = new Set(); identityLines.set(id, lines); }
+      lines.add(ws);
+      db.run(`
+        INSERT INTO user_auth (device_id, letzter_heartbeat) VALUES (?, ?)
+        ON CONFLICT(device_id) DO UPDATE SET letzter_heartbeat = excluded.letzter_heartbeat
+      `, [id, new Date().toISOString()]);
+      const profileOfId = findProfileOfDevice(id);
+      if (profileOfId) touchIdentityLastSeen(profileOfId.eudiHash, id);
+      if (msg.publicKeyJwk && typeof msg.publicKeyJwk === 'object') rememberProvenIdentityKey(id, msg.publicKeyJwk);
+      const alId = assignAlIdIfAbsent(id, 'person');
+      // An inbox room of this identity joined before the proof takes its seat now.
+      inboxPlaetzeNachNachweis(ws);
+      reply('auth_identity_ok', { session_token: token, al_id: alId });
+      return;
+    }
+
     if (msg.type === 'auth') {
       const deviceId = String(msg.deviceId ?? '').slice(0, 64);
       if (!deviceId) {
@@ -36189,7 +36275,11 @@ wss.on('connection', (ws, req) => {
         if (mlsZiel !== undefined && (mlsZiel === null || leitungsKennung(peer) !== mlsZiel)) continue;
         // 2107: framed once per text, not once per recipient (`PreparedFrame`).
         // 2298: collected here, sent by `ausliefern()` through the budget.
-        if (!hasRoomTag && peer._isMux) {
+        // 3301 (F6): an inbox frame for a FURTHER identity of the line always
+        // names its room, so the app never reads it as the line's own.
+        const weitereIdentitaet = inboxZiel !== null && !hasRoomTag && !peer._isMux
+          && deviceIdHex(wsSessions.get(peer)?.device_id ?? peer._provenJoinId ?? '') !== deviceIdHex(inboxZiel);
+        if (!hasRoomTag && (peer._isMux || weitereIdentitaet)) {
           if (taggedText === null) taggedText = JSON.stringify({ ...msg, room: relayRoom });
           if (taggedFrame === null) taggedFrame = new PreparedFrame(taggedText);
           ziele.push({ peer, frame: taggedFrame });

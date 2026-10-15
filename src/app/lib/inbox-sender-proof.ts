@@ -131,6 +131,17 @@ export const INBOX_SENDER_PROOF = {
     why: 'Die drei Teilwege, die eine Aussage aus dem Rumpf nahmen — Stufe, AL-ID und der Zwangstausch-Grund —, holen sie jetzt über den zweiten Kanal. Alles andere (is_child, guardians, linked_children, session_token, family_contacts) gilt nur als ANTWORT auf das eigene auth dieser Leitung: genau ein auth_ok je gesendetem auth, und der Server nimmt den Inbox-Platz im selben Schritt, in dem er antwortet — ein hineinrelaytes auth_ok kommt immer danach und findet den Platz verbraucht (2943). Der Server weist den Typ auf dem Relay zusätzlich ab.',
     where: 'authAnswerOpen in use-inbox-listener.ts (2943 C1); askAccountTruth (account-truth.ts, 1301b; Zwangstausch-Grund seit 2941h) für Stufe, AL-ID und al_id_forced; der 834-Anker für is_child/guardians; isKeySelfCertifying für die family_contacts-Schlüssel',
   },
+  // 3301 (F6): the answer to a further identity's proof on this line.
+  auth_identity_ok: {
+    kind: 'branch-verifies',
+    why: 'Gilt nur als ANTWORT auf ein auth_identity, das genau diese Leitung für genau diese Kennung geschickt hat und noch erwartet; alles andere wird verworfen. Der Server weist den Typ auf dem Relay zusätzlich ab (RELAY_SERVER_ONLY_TYPES).',
+    where: 'routeIdentityFrame (identities/inbox-identities.ts), erwartete Antworten je Leitung',
+  },
+  auth_identity_error: {
+    kind: 'branch-verifies',
+    why: 'Wie auth_identity_ok: nur die erwartete Antwort dieser Leitung zählt, und sie ändert nichts außer dem Erwartungs-Eintrag.',
+    where: 'routeIdentityFrame (identities/inbox-identities.ts)',
+  },
   auth_error: {
     kind: 'branch-verifies',
     why: 'Der Lösch-Weg löst nichts mehr aus, sondern fragt den Server mit Eigentümer-Nachweis; jede Unsicherheit lässt alles, wie es ist.',

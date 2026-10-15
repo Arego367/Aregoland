@@ -235,3 +235,39 @@ export async function getLineProof(
   }
   return null;
 }
+
+/**
+ * 3301 (F6): the proof of a FURTHER own identity on a line that already proved
+ * its own (`auth_identity`). Same two steps as {@link getLineProof} — the
+ * identity signs this run's session key, the session key signs the line's
+ * nonce — with the purpose `auth-identity`. The identity's key is a software
+ * key from the identity key store (`identities/keys.ts`); it is signed fresh
+ * each time, nothing is cached beside the main identity's proof.
+ */
+export async function getIdentityLineProof(
+  ws: WebSocket,
+  identity: { deviceId: string; publicKeyJwk: JsonWebKey; privateKeyJwk: JsonWebKey },
+): Promise<LineProofFields | null> {
+  const nonce = await lineNonce(ws);
+  if (!nonce || !identity.deviceId) return null;
+  try {
+    const session = await sessionKeyOfThisRun();
+    const timestamp = Date.now().toString();
+    const signature = await signData({ keyType: 'jwk', privateKeyJwk: identity.privateKeyJwk },
+      `aregoland/ws-session/v1|${identity.deviceId}|${session.jwk.x}|${session.jwk.y}|${timestamp}`);
+    const data = `aregoland/ws-bind/v1|${identity.deviceId}|${nonce}|auth-identity|`;
+    const binding = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, session.key, new TextEncoder().encode(data));
+    return {
+      deviceId: identity.deviceId,
+      publicKeyJwk: identity.publicKeyJwk,
+      signature,
+      timestamp,
+      auth_v: 3,
+      session_jwk: session.jwk,
+      binding: bytesToBase64(new Uint8Array(binding)),
+    };
+  } catch (err) {
+    console.warn('[ownership-proof] identity line proof could not be signed', err);
+    return null;
+  }
+}
