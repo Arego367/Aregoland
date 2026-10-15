@@ -7,6 +7,7 @@ import { backfillContactChats, CONTACT_LINKED_EVENT } from "@/app/lib/contact-li
 import { loadPersistedChats } from "@/app/lib/chats";
 import { isGroupId, subscribeGroupMembersChanged } from "@/app/lib/menschen-group-members";
 import { groupMemberRoomIds } from "@/app/lib/group-member-rooms";
+import { kreisDeviceId } from "@/app/lib/identities/kreis-identity";
 import { isChildAccount } from "@/app/lib/child-lock";
 import { staggerConnects, type ConnectStagger } from "@/app/lib/connect-stagger";
 import { useP2PHandlers } from "@/app/hooks/use-p2p-handlers";
@@ -228,7 +229,9 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
         } else if (chat.isGroup && me && isGroupId(chat.roomId)) {
           // 1188: Gruppen-Chat — pro Mitglied (außer mir) die Pair-Room aufmachen,
           // damit eingehende Gruppen-Nachrichten live ankommen.
-          roomIds.push(...groupMemberRoomIds(chat.roomId, me.deviceId));
+          // 3301 (H5c): from the identity the group knows (a profile's rooms).
+          const self = kreisDeviceId(chat.roomId);
+          if (self) roomIds.push(...groupMemberRoomIds(chat.roomId, self));
         }
       }
       coldStagger = staggerConnects(roomIds, (roomId) => manager.connect(roomId));
@@ -268,9 +271,10 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
     const watchQueued = new Set<string>();
     const stopGroupMembersWatch = subscribeGroupMembersChanged((groupId) => {
       if (connectsCancelled || !connectsStarted || !groupId) return;
-      const me = identity ?? loadIdentity();
-      if (!me) return;
-      const fresh = groupMemberRoomIds(groupId, me.deviceId)
+      // 3301 (H5c): the rooms of the identity the group knows.
+      const self = kreisDeviceId(groupId);
+      if (!self) return;
+      const fresh = groupMemberRoomIds(groupId, self)
         .filter((roomId) => !manager.hasConnection(roomId) && !watchQueued.has(roomId));
       if (fresh.length === 0) return;
       for (const roomId of fresh) watchQueued.add(roomId);

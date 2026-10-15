@@ -342,7 +342,7 @@ const evtOf = (gid, action, extra = {}) => ({
 
   const huelleAnfang = appSrc.indexOf("const sendGroupEventToMembers = useCallback(");
   ok(huelleAnfang !== -1, "Anker-Gegenprobe: die Huelle steht in App.tsx");
-  const huelle = appSrc.slice(huelleAnfang, appSrc.indexOf("}, [identity, dispatchGroupEvent]);", huelleAnfang));
+  const huelle = appSrc.slice(huelleAnfang, appSrc.indexOf("}, [dispatchGroupEvent]);", huelleAnfang));
   ok(huelle.includes("fanoutToMembers("), "Anker-Gegenprobe: die Huelle ruft den echten Fanout");
   ok(!huelle.includes("await") && !huelle.includes("useCallback(async"),
     "Anker: die Huelle in App.tsx ist ebenfalls ohne `await` und nicht `async`");

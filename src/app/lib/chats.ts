@@ -24,6 +24,7 @@ import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
 import { furtherIdentityOfDevice } from "@/app/lib/identities/keys";
 import { findIdentityContact } from "@/app/lib/identities/identity-contacts";
 import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
+import { kreisIdentityId } from "@/app/lib/identities/kreis-identity";
 import { loadContacts } from "@/app/auth/contacts";
 
 // ── Chat-Liste ────────────────────────────────────────────────────────────────
@@ -124,10 +125,14 @@ export function savePersistedChat(chat: PersistedChat): boolean {
   if (groupRemovedByMe(chat.id)) return true;
   const all = loadPersistedChats();
   const idx = all.findIndex((c) => c.id === chat.id);
+  // 3301 (H5c): a group row carries the own identity the group knows, from its
+  // member list — the tag outlives my entry when I am taken out, so the group
+  // never falls back to the page (`kreisIdentity`).
+  const tag = chat.isGroup && !chat.identityId && !all[idx]?.identityId ? kreisIdentityId(chat.id) : null;
   if (idx >= 0) {
-    all[idx] = { ...all[idx], name: chat.name, avatarUrl: chat.avatarUrl, roomId: chat.roomId };
+    all[idx] = { ...all[idx], name: chat.name, avatarUrl: chat.avatarUrl, roomId: chat.roomId, ...(tag ? { identityId: tag } : {}) };
   } else {
-    all.unshift(chat);
+    all.unshift(tag ? { ...chat, identityId: tag } : chat);
   }
   return writeLocal(CHATS_KEY, JSON.stringify(all));
 }
@@ -352,7 +357,8 @@ export function getTotalUnread(): number {
  * 1:1-Chats ({@link getTotalUnread}). Zusammen ergeben sie wieder alles.
  */
 export function getGroupUnread(): number {
-  return loadPersistedChats().reduce((sum, c) => (c.isGroup ? sum + c.unreadCount : sum), 0);
+  // 3301 (H5c): nor a hidden identity's group — it is not in the Kreis list.
+  return loadPersistedChats().reduce((sum, c) => (c.isGroup && !isHiddenConversation(c) ? sum + c.unreadCount : sum), 0);
 }
 
 // ── Nachrichtenverlauf ────────────────────────────────────────────────────────

@@ -26,7 +26,8 @@ import {
   dispatchSenderKeysChanged, subscribeSenderKeysChanged,
   type OwnSenderKey,
 } from "@/app/lib/sender-keys";
-import { ownShareableName } from "@/app/lib/app-helpers";
+import { ownShareableName, ownShareableNameAs } from "@/app/lib/app-helpers";
+import { furtherIdentityOfDevice } from "@/app/lib/identities/keys";
 import { NO_NAME } from "@/app/lib/shareable-name";
 import { memberListMayCarryMyName } from "@/app/lib/shared-contact-profiles";
 import { fileOrParkHouseCallKey, rememberCallPeerName } from "@/app/lib/house-call-guest";
@@ -102,7 +103,9 @@ export function buildGroupCallE2EE(
         // 3005 (security review, 87104f61): but only to a peer who may see
         // my „Persönliche Daten" (the profile rule, per peer); else none, and
         // he resolves me like anybody without one.
-        senderName: memberListMayCarryMyName([peerId]) ? ownShareableName() : NO_NAME,
+        // 3301 (H5c): as a profile its nickname — the name it is in that group.
+        senderName: furtherIdentityOfDevice(myDeviceId) ? ownShareableNameAs(myDeviceId)
+          : memberListMayCarryMyName([peerId]) ? ownShareableName() : NO_NAME,
       });
     }
   };

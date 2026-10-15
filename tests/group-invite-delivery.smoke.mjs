@@ -161,6 +161,9 @@ const absenderTeile = {
   waker: () => ({}),
   buildGroupRecipients: helfer.buildGroupRecipients,
   ownShareableName: helfer.ownShareableName,
+  ownShareableNameAs: helfer.ownShareableNameAs,
+  // 3301 (H5c): the group is announced as the identity it knows (here the page).
+  kreisIdentity: (await import("../src/app/lib/identities/kreis-identity.ts")).kreisIdentity,
   refreshOwnFounderProof: gruppen.refreshOwnFounderProof,
   loadGroupMembers: gruppen.loadGroupMembers,
   groupWireMeta: gruppen.groupWireMeta,
@@ -235,6 +238,7 @@ const empfange = baue(empfangsQuelle, {
   getPeerIdFromRoomId: helfer.getPeerIdFromRoomId,
   resolveGroupSenderName: helfer.resolveGroupSenderName,
   ownShareableName: helfer.ownShareableName,
+  ownShareableNameAs: helfer.ownShareableNameAs,
   // 1758m: the handler answers with a receipt verdict (1844) — its reasons live in `receipt-verdict.ts`.
   ...(await import("../src/app/lib/receipt-verdict.ts")),
   NO_NAME, isSenderAccountBound, isSenderAccountProven, isSenderProvenByActorProof,

@@ -8,7 +8,8 @@
  *
  *  1. ITS TAGGED DATA NEVER TRAVEL BY THEMSELVES. Every entry that names the
  *     identity — its id, one of its device ids, its AL-ID, a Haus bound to it
- *     (chat rows `<peer>@<id>`, call log rows, its Häuser and their data) —
+ *     (chat rows `<peer>@<id>`, call log rows, its Häuser and Kreis groups
+ *     with their data) —
  *     stays out of every send to the person's other devices
  *     (`setHomeItemMatcher` in `sync-engine.ts`). When it is shown again, its
  *     entries are announced afresh and travel from then on.
@@ -21,8 +22,23 @@
  * Read on every call (no cache): hiding and showing take effect at once.
  */
 
+import { readLocal } from '@/app/lib/local-store';
 import { bindingFor, listBindings, listIdentities, type IdentityRecord } from './registry';
 import { readIdentityKeys } from './keys';
+
+/** The Kreis groups whose member list names one of these identities' devices (raw read, H5c). */
+function groupsOf(records: IdentityRecord[]): string[] {
+  const devices = new Set(records.flatMap((r) => [...r.deviceIds, readIdentityKeys(r.id)?.deviceId ?? '']).filter(Boolean));
+  if (devices.size === 0) return [];
+  try {
+    const all = JSON.parse(readLocal('aregoland_group_members') ?? '{}') as Record<string, Array<{ deviceId?: unknown }>>;
+    return Object.entries(all ?? {})
+      .filter(([, list]) => Array.isArray(list) && list.some((m) => typeof m?.deviceId === 'string' && devices.has(m.deviceId)))
+      .map(([groupId]) => groupId);
+  } catch {
+    return [];
+  }
+}
 
 function hiddenRecords(): IdentityRecord[] {
   return listIdentities().filter((r) => r.hidden);
@@ -45,6 +61,8 @@ function markersOf(record: IdentityRecord, bindings = listBindings()): string[] 
   if (keysDevice) out.add(keysDevice);
   if (record.alId) out.add(record.alId);
   for (const b of bindings) if (b.identityId === record.id) out.add(b.ref);
+  // Its Kreis groups (H5c): their content carries the group id.
+  for (const g of groupsOf([record])) out.add(g);
   // Short strings could stand anywhere; every real marker is long.
   return [...out].filter((m) => m.length >= 8);
 }
@@ -75,5 +93,7 @@ export function isHiddenConversation(row: { identityId?: string; id?: string; sp
     const b = bindingFor('haus', row.spaceId);
     if (b && hidden.has(b.identityId)) return true;
   }
+  // A Kreis group whose member is a hidden identity (a row from before its tag).
+  if (row.id && groupsOf(hiddenRecords()).includes(row.id)) return true;
   return false;
 }

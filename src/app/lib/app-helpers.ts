@@ -20,6 +20,8 @@ import i18n from "@/i18n/i18n";
 import { NO_NAME, wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { defaultPushEnabled } from "@/app/lib/notif-settings";
 import { readLocal } from "@/app/lib/local-store";
+import { furtherIdentityOfDevice } from "@/app/lib/identities/keys";
+import { getIdentity } from "@/app/lib/identities/registry";
 
 export function readNotifSettings() {
   try {
@@ -174,6 +176,19 @@ export function ownDisplayName(): string {
  */
 export function ownShareableName(): ShareableName {
   return ownKnownDisplayName() ?? NO_NAME;
+}
+
+/**
+ * 3301 (H5c): the name to send AS the own device `deviceId` — a further
+ * identity's (a profile's) nickname, never the page's name; the page's own
+ * {@link ownShareableName} for the page's device or none given.
+ */
+export function ownShareableNameAs(deviceId: string | null | undefined): ShareableName {
+  const further = furtherIdentityOfDevice(deviceId);
+  if (!further) return ownShareableName();
+  // The nickname the person gave the profile — read like a name from the wire.
+  const nick = getIdentity(further)?.nickname?.trim();
+  return nick && !isDeviceId(nick) ? wireName(nick) : NO_NAME;
 }
 
 /** Wie {@link ownDisplayName}, aber `null` statt Platzhalter, wenn nichts bekannt ist. */

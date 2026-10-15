@@ -82,7 +82,8 @@ import {
 import { getAccountKeyLineage, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { ensureAccountKeyCert, verifyAccountKeyCertificate } from "@/app/lib/account-key-cert";
 import { getAccountRoster } from "@/app/lib/account-devices";
-import { loadIdentity } from "@/app/auth/identity";
+import { kreisDeviceId, kreisIdentity, kreisIdentityId } from "@/app/lib/identities/kreis-identity";
+import { identitySiblingCerts } from "@/app/lib/identities/identity-account-key";
 import { NO_NAME } from "@/app/lib/shareable-name";
 import { loadLinkedChildPersons } from "@/app/lib/guardian-children";
 
@@ -118,8 +119,11 @@ function iAmInList(members: ReadonlyArray<GroupMember>, myDeviceId: string): boo
  */
 export async function groupOwnership(
   groupId: string,
-  myDeviceId: string,
+  pageDeviceId: string,
 ): Promise<GroupOwnership> {
+  // 3301 (H5c): asked as the group's own identity — in a profile's group the
+  // profile's device is „me", whatever the caller holds (it holds the page's).
+  const myDeviceId = groupId ? (kreisDeviceId(groupId) ?? "") : pageDeviceId;
   if (!groupId || !myDeviceId) return { mine: false, reason: "someone-else" };
 
   // (1) Gebundene Kennung: der Anker entscheidet allein. Die Mitglieder-Liste
@@ -220,7 +224,9 @@ function isMine(deviceId: string, myDeviceId: string): boolean {
 
 /** Members who could take over — everybody in the list who is not me. */
 export function successorCandidates(groupId: string, myDeviceId: string): GroupMember[] {
-  return loadGroupMembers(groupId).filter((m) => !isMine(m.deviceId, myDeviceId));
+  // 3301 (H5c): „me" is the group's own identity (a profile's entry is not a successor of mine).
+  const me = kreisDeviceId(groupId) ?? myDeviceId;
+  return loadGroupMembers(groupId).filter((m) => !isMine(m.deviceId, me));
 }
 
 /**
@@ -231,8 +237,9 @@ export function successorCandidates(groupId: string, myDeviceId: string): GroupM
  */
 export function defaultSuccessor(groupId: string, myDeviceId: string): GroupMember | null {
   const childDevices = new Set(loadLinkedChildPersons().flatMap((c) => c.deviceIds));
+  const me = kreisDeviceId(groupId) ?? myDeviceId; // 3301 (H5c), as above
   return pickDefaultSuccessor(loadGroupMembers(groupId), {
-    isLeaving: (id) => isMine(id, myDeviceId),
+    isLeaving: (id) => isMine(id, me),
     isKnownChild: (id) => childDevices.has(id),
   });
 }
@@ -248,14 +255,20 @@ export function defaultSuccessor(groupId: string, myDeviceId: string): GroupMemb
  */
 export async function buildOwnerHandover(
   groupId: string,
-  myDeviceId: string,
+  _pageDeviceId: string,
   successorId: string,
 ): Promise<GroupOwnerHandover[] | null> {
+  // 3301 (H5c): handed over as the group's own identity, with its account key —
+  // never the page's (the caller holds the page's id).
+  const myDeviceId = kreisDeviceId(groupId) ?? "";
+  if (!myDeviceId) return null;
+  const as = myDeviceId;
+  const further = kreisIdentityId(groupId);
   const meta = loadGroupMeta(groupId);
   const members = loadGroupMembers(groupId);
   if (!meta || !successorId || isMine(successorId, myDeviceId)) return null;
   if (!members.some((m) => m.deviceId === successorId)) return null;
-  const accountKeyJwk = getAccountPublicKeyJwk();
+  const accountKeyJwk = getAccountPublicKeyJwk(as);
   if (!accountKeyJwk) return null;
 
   const anchor = founderAnchorOf(groupId);
@@ -268,7 +281,7 @@ export async function buildOwnerHandover(
       fromId = handoverTip(chain)!;
       if (!isMine(fromId, myDeviceId)) return null;
     } else {
-      if (!meta.founderProof || !(await isOwnAnchor(anchor))) return null;
+      if (!meta.founderProof || !(await isOwnAnchor(anchor, as))) return null;
       fromId = meta.founderProof.founder_member_id;
     }
   } else {
@@ -289,17 +302,22 @@ export async function buildOwnerHandover(
   const anchorRoute = !!anchor && prior.length === 0;
   let route: Partial<GroupOwnerHandover> = {};
   if (anchorRoute) {
-    const lineage = getAccountKeyLineage();
+    const lineage = getAccountKeyLineage(as);
     route = lineage.length ? { account_key_lineage: lineage } : {};
   } else {
     // The device of my owner entry certified this account key — this device
     // itself, or another of my devices (account roster, as `buildGroupActorProof`).
-    const me = loadIdentity();
+    const me = kreisIdentity(groupId);
     let identityPublicKeyJwk: JsonWebKey | undefined;
     let cert: string | null | undefined;
     if (me?.deviceId === fromId) {
       identityPublicKeyJwk = me.publicKeyJwk;
-      cert = await ensureAccountKeyCert({ allowTouch: false });
+      cert = await ensureAccountKeyCert({ allowTouch: false }, as);
+    } else if (further) {
+      // 3301 (H5c): another device of the profile — its sibling cert.
+      const c = identitySiblingCerts(further).find((x) => x.deviceId === fromId);
+      identityPublicKeyJwk = c?.publicKeyJwk;
+      cert = c?.cert;
     } else {
       const d = getAccountRoster().find((x) => x.deviceId === fromId);
       identityPublicKeyJwk = d?.publicKeyJwk;
@@ -312,7 +330,7 @@ export async function buildOwnerHandover(
     }))) return null;
     route = { from_identity_public_key_jwk: identityPublicKeyJwk, from_account_key_cert: cert };
   }
-  const sig = await signWithAccountKey(ownerHandoverCanonical(core));
+  const sig = await signWithAccountKey(ownerHandoverCanonical(core), as);
   if (!sig) return null;
   return [...prior, { v: 1, ...core, account_key_jwk: accountKeyJwk, ...route, sig }];
 }

@@ -228,6 +228,7 @@ import {
   resolveKnownShareableName,
   resolveGroupSenderName,
   ownShareableName,
+  ownShareableNameAs,
   hasLocalRowFor,
 } from "@/app/lib/app-helpers";
 import type { AppToastInfo } from "@/app/components/AppToast";
@@ -1567,7 +1568,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                   msgId: item.msgId,
                   text: item.text,
                   senderDeviceId: flushMe.deviceId,
-                  senderName: ownShareableName(),
+                  senderName: ownShareableNameAs(flushMe.deviceId),
                   perMemberRoomIds: [{ deviceId: flushPeerId, room: raum }],
                   groupMeta: groupWireMeta(item.groupId!),
                   members,
@@ -1670,7 +1671,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (pendingFiles.length > 0) {
           // 664: Einträge mit `groupId` sind Gruppen-Dateien — Flush über
           // sendGroupFile mit Einzel-Ziel (analog zum Gruppen-Text oben).
-          const fileMe = loadIdentity();
+          // 3301 (H5c): the identity on this side of the room (a profile's group file as the profile).
+          const fileMe = ownIdentityForRoom(roomId);
           const filePeerId = getPeerIdFromRoomId(roomId, fileMe?.deviceId);
           const fileDeliveredGroup: Array<{ msgId: string; groupId: string }> = [];
           const fileRemoveNow: string[] = [];    // 802: 1:1 an Alt-Peer (quittiert Dateien nie) → gesendet = raus
@@ -1720,7 +1722,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                   fileName: f.fileName,
                   fileMime: f.fileMime,
                   senderDeviceId: fileMe.deviceId,
-                  senderName: ownShareableName(),
+                  senderName: ownShareableNameAs(fileMe.deviceId),
                   perMemberRoomIds: [{ deviceId: filePeerId, room: raum }],
                   groupMeta: groupWireMeta(f.groupId!),
                   members,
@@ -3362,13 +3364,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
       if (verdict.kind !== 'reject' && Array.isArray(msg.members) && mirrorEmpty) {
         upsertGroupMirror({
-          groupId: msg.groupId, members: msg.members, verdict, me: { deviceId: me.deviceId, displayName: ownShareableName() },
+          groupId: msg.groupId, members: msg.members, verdict, me: { deviceId: me.deviceId, displayName: ownShareableNameAs(me.deviceId) },
           isSenderEntry: (id) => id === msg.senderDeviceId || isSenderProvenByActorProof(id, msg.senderDeviceId), // 2950e
         });
       } else if (verdict.kind === 'accept' && verdict.heals && Array.isArray(msg.members)) {
         // Der weitergereichte Nachweis heilt auch hier — beglaubigt und neuer
         // als das, was zuletzt hier angenommen wurde.
-        healGroupMirror({ groupId: msg.groupId, members: msg.members, verdict, me: { deviceId: me.deviceId, displayName: ownShareableName() } });
+        healGroupMirror({ groupId: msg.groupId, members: msg.members, verdict, me: { deviceId: me.deviceId, displayName: ownShareableNameAs(me.deviceId) } });
       }
 
       // 63a-Fallback: Name aus eingehender Nachricht nachführen, falls der
@@ -3508,7 +3510,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // 1:1-Toast und die System-Benachrichtigung (effectiveChatPreviewLevel):
         // none = generisch, sender = Gruppe + Absender (kein Inhalt),
         // full = Gruppe + Absender + Vorschau. Vorher immer voll.
-        const groupPreviewLevel = effectiveChatPreviewLevel();
+        // 3301 (H5b/H5c): a hidden identity's group is not in the Kreis — its
+        // notice says no name, no preview, no group, and leads nowhere.
+        const hiddenGroup = isHiddenConversation({ id: groupRoomId, identityId: loadPersistedChats().find((c) => c.id === groupRoomId)?.identityId });
+        const groupPreviewLevel = hiddenGroup ? 'none' : effectiveChatPreviewLevel();
         // 873g: Gruppen-Toast folgt jetzt decideNotif (Master + Kategorie + Stumm),
         // vorher ungegated (873 G1). Datei → 'files'-Schalter, sonst 'messages'.
         const groupIsFile = msg.type === 'file';
@@ -3534,7 +3539,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // dieser Liste bliebe die Vormerkung liegen und die Gruppe ginge nicht
         // auf, obwohl der Nutzer genau dafür getippt hat.
         const groupCanOpenNow =
-          !!groupDecision.show &&
+          !hiddenGroup && !!groupDecision.show &&
           (currentScreenRef.current === 'menschen' ||
             currentScreenRef.current === 'dashboard' ||
             currentScreenRef.current === 'kreis');
@@ -3546,7 +3551,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           if (groupDecision.show) setToast({
             text: groupToastText,
             type: 'info',
-            onClick: openThisGroup,
+            ...(hiddenGroup ? {} : { onClick: openThisGroup }),
           });
           // Forgejo #98: Der Gruppen-Empfang hatte NUR den flüchtigen Hinweis —
           // keine Meldung der Hülle und keine System-Benachrichtigung, anders als
@@ -3580,16 +3585,16 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               groupIsFile ? 'file' : 'message',
               groupNotifTitle,
               groupNotifBody,
-              encodeNotificationTarget(targetForChat(groupRoomId)),
+              hiddenGroup ? undefined : encodeNotificationTarget(targetForChat(groupRoomId)),
             );
           }
           if (groupDecision.show && !appIsInForeground()) {
             postAppNotification(groupNotifTitle, {
               body: groupNotifBody,
               icon: '/favicon.ico',
-              tag: `aregoland-msg-${groupRoomId}`,
+              tag: hiddenGroup ? 'aregoland-msg' : `aregoland-msg-${groupRoomId}`,
               silent: !groupDecision.sound,
-            }, targetForChat(groupRoomId));
+            }, hiddenGroup ? null : targetForChat(groupRoomId));
           }
           if (groupDecision.vibrate && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
             navigator.vibrate([200]);
@@ -3934,7 +3939,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (isMove) followGroupMove(movedFrom, evt.groupId);
         if (loadGroupMembers(evt.groupId).length === 0) {
           upsertGroupMirror({
-            groupId: evt.groupId, members: announced, verdict, me: { deviceId: me.deviceId, displayName: ownShareableName() },
+            groupId: evt.groupId, members: announced, verdict, me: { deviceId: me.deviceId, displayName: ownShareableNameAs(me.deviceId) },
             isSenderEntry: (id) => id === evt.senderDeviceId || isSenderProvenByActorProof(id, evt.senderDeviceId), // 2950e
           });
         } else if (verdict.kind === 'accept' && verdict.heals) {
@@ -3943,7 +3948,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // für immer stehen — die echte Gründerin steht darin gar nicht und
           // käme über den Rollen-Weg (`senderPrivileged`) nie wieder hinein.
           // Der Chat-Verlauf hängt an der Kennung und bleibt unberührt.
-          healGroupMirror({ groupId: evt.groupId, members: announced, verdict, me: { deviceId: me.deviceId, displayName: ownShareableName() } });
+          healGroupMirror({ groupId: evt.groupId, members: announced, verdict, me: { deviceId: me.deviceId, displayName: ownShareableNameAs(me.deviceId) } });
         } else if (senderPrivileged) {
           // Re-Add-Heilung: der Empfänger kennt die Gruppe schon — z.B. wurde
           // er entfernt und wieder hinzugefügt, dann fehlt im nicht-leeren

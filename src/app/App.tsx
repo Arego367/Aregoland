@@ -159,6 +159,7 @@ import {
 import { ownIdentityForDevice, ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
 import { readIdentityKeys } from "@/app/lib/identities/keys";
 import { saveIdentityContact } from "@/app/lib/identities/identity-contacts";
+import { kreisDeviceId, kreisIdentity, kreisIdentityId } from "@/app/lib/identities/kreis-identity";
 import { resolveAllKnownRooms } from "@/app/lib/call-targets";
 import { addEditPending, removeEditPending } from "@/app/lib/edit-pending";
 import { forgetContactSend } from "@/app/lib/contact-delivery";
@@ -234,7 +235,7 @@ import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manag
 import { sendWakeup, sendCallRejectPush, sendCallAcceptPush, sendCallPush, sendCallCancelPush } from "@/app/lib/signal/push-wakeup";
 import { defaultRejectTemplate } from "@/app/lib/reject-templates";
 
-import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId, resolveSenderDisplayName, resolveShareableSenderName, ownShareableName, resolvePeerLabel } from "@/app/lib/app-helpers";
+import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId, resolveSenderDisplayName, resolveShareableSenderName, ownShareableName, ownShareableNameAs, resolvePeerLabel } from "@/app/lib/app-helpers";
 import {
   setActiveHouseCall, callPeerName, forgetCallPeerNames, registerCallKeySender,
   registerHouseCallGuestInviter, subscribeHouseCallRoster, noteHouseCallLinePeers, type GuestInvite,
@@ -2165,10 +2166,11 @@ export default function App() {
   // abräumt. Ein `await` an dieser Stelle nähme dem Riegel die Wirkung.
   // Begründung und Messung: `group-fanout.ts`.
   const sendGroupEventToMembers = useCallback((groupId: string, partial: GroupEventPartial): Promise<void> => {
-    const me = identity ?? loadIdentity();
+    // 3301 (H5c): as the own identity the group knows (a profile's group as the profile).
+    const me = kreisIdentity(groupId);
     if (!me) return Promise.resolve();
-    return fanoutToMembers({ deviceId: me.deviceId, displayName: ownShareableName() }, groupId, partial, (evt, recipients) => dispatchGroupEvent(me, evt, recipients));
-  }, [identity, dispatchGroupEvent]);
+    return fanoutToMembers({ deviceId: me.deviceId, displayName: ownShareableNameAs(me.deviceId) }, groupId, partial, (evt, recipients) => dispatchGroupEvent(me, evt, recipients));
+  }, [dispatchGroupEvent]);
 
   // The owner changed the group's name or picture — in the group profile or in
   // „Gruppe verwalten" (2950s). The chat row follows, the members get
@@ -2205,7 +2207,8 @@ export default function App() {
   // Identität ist sie es nicht; ohne Empfänger gibt es niemanden, dem sie
   // fehlen könnte, und dann ist nichts zu tun ein voller Erfolg.
   const announceNewGroup = useCallback(async (groupId: string, movedFrom?: string): Promise<boolean> => {
-    const me = identity ?? loadIdentity();
+    // 3301 (H5c): announced as the identity the group knows (a move is the page's only).
+    const me = kreisIdentity(groupId);
     if (!me) return false;
     await refreshOwnFounderProof(groupId); // 1380, wie oben: Nachweis deckt die gesendete Liste
     const members = loadGroupMembers(groupId);
@@ -2237,7 +2240,7 @@ export default function App() {
         role: m.role,
       })),
       senderDeviceId: me.deviceId,
-      senderName: ownShareableName(),
+      senderName: ownShareableNameAs(me.deviceId),
       ts: new Date().toISOString(),
     };
     // 1950: Das Ergebnis wird FESTGEHALTEN, nicht nur zurückgegeben. Der
@@ -2248,7 +2251,7 @@ export default function App() {
     const versorgt = await dispatchGroupEvent(me, evt, recipients);
     noteGroupInviteResult(groupId, versorgt);
     return versorgt;
-  }, [identity, dispatchGroupEvent]);
+  }, [dispatchGroupEvent]);
 
   // 1414: Der Gruppen-Umzug beim Start — Bestandsgruppen, in denen ich die
   // Gründerin bin, bekommen eine an mein Konto gebundene Kennung. Der Umzug
@@ -2466,6 +2469,9 @@ export default function App() {
   const [groupCallGuestIds, setGroupCallGuestIds] = useState<string[]>([]);
   const groupCallManagerRef = useRef<SpaceCallManager | null>(null);
   const groupCallSpaceIdRef = useRef<string | null>(null);
+  // 3301 (H5c): the own identity this group call runs as — a profile's Kreis
+  // group calls as the profile (its rooms, key, line proof); null = the page.
+  const groupCallSelfRef = useRef<UserIdentity | null>(null);
   /**
    * Vom Initiator geklingelte ZIELE — für das cancel an Nie-Beigetretene.
    *
@@ -2507,7 +2513,7 @@ export default function App() {
         // flüchtigen Call-Schlüssel lokal wegräumen.
         const callSpaceId = groupCallSpaceIdRef.current;
         if (callSpaceId) {
-          const me = loadIdentity();
+          const me = groupCallSelfRef.current ?? loadIdentity();
           if (me && groupCallRungRef.current.length > 0) {
             const joined = groupCallJoinedRef.current;
             const signingKey = getSigningKey(me);
@@ -2526,6 +2532,7 @@ export default function App() {
           cleanupGroupCallKeys(callSpaceId);
         }
         groupCallSpaceIdRef.current = null;
+        groupCallSelfRef.current = null;
         // 2956: a guest's house call is over — its keys went above, the names
         // and the guest line go now. Group calls used the same names.
         if (groupCallAsHouseGuestRef.current) setActiveHouseCall(null);
@@ -2561,7 +2568,7 @@ export default function App() {
         // einer weiteren, ginge ein Abbruch an ein Gerät hinaus, das nie
         // geklingelt hat (S13). Der Riegel darunter hält ohnehin: abgebrochen
         // wird nur, was in `groupCallRungRef` steht.
-        const me = loadIdentity();
+        const me = groupCallSelfRef.current ?? loadIdentity();
         if (!me || groupCallRungRef.current.length === 0) return;
         const signingKey = getSigningKey(me);
         const index = buildDeliveryIndex();
@@ -2617,8 +2624,8 @@ export default function App() {
   }, []);
 
   // Eigentums-Nachweis für die Call-WS-auth (wie beim Haus-Call).
-  const groupCallAuthProvider = useCallback(() => {
-    const me = identity ?? loadIdentity();
+  const groupCallAuthProvider = useCallback((self?: UserIdentity | null) => {
+    const me = self ?? identity ?? loadIdentity();
     if (!me) return undefined;
     // 2955bq: the app's one session proof bound to this call line.
     return (ws: WebSocket) => getLineProof(ws, me, 'auth').catch(() => null) as Promise<Record<string, unknown> | null>;
@@ -2631,7 +2638,9 @@ export default function App() {
   // 2956: the same path carries a house member's key to a guest in his house
   // call (`sendCallKeyToGuest`) — `stillActive` says whose call it is.
   const sendCallKeyWithRetry = useCallback((peerDeviceId: string, msg: GroupCallKeyMessage, stillActive: () => boolean) => {
-    const me = identity ?? loadIdentity();
+    // 3301 (H5c): the key of a group call goes as the identity the call runs as.
+    const ownCall = !!groupCallSpaceIdRef.current && msg.channelId === `call:${groupCallSpaceIdRef.current}`;
+    const me = (ownCall ? groupCallSelfRef.current : null) ?? identity ?? loadIdentity();
     if (!me) return;
     const rid = deriveRoomId(me.deviceId, peerDeviceId);
     let attempts = 0;
@@ -2662,8 +2671,8 @@ export default function App() {
   // Rückgabe: `null` = läuft, sonst der GRUND, warum nicht. Wer den Beitritt
   // ausgelöst hat, zeigt ihn an seiner Stelle — die Bibliothek blendet nichts
   // mehr selbst ein (`0 App Module.md` 0.1.56).
-  const beginGroupCall = useCallback((args: { callSpaceId: string; memberDeviceIds: string[]; contextName: string; mediaType: CallMediaType; houseGuest?: boolean }): string | null => {
-    const me = identity ?? loadIdentity();
+  const beginGroupCall = useCallback((args: { callSpaceId: string; memberDeviceIds: string[]; contextName: string; mediaType: CallMediaType; houseGuest?: boolean; self?: UserIdentity | null }): string | null => {
+    const me = args.self ?? identity ?? loadIdentity();
     const mgr = groupCallManagerRef.current;
     if (!me || !mgr || mgr.getState() !== "idle") return i18n.t("groupCall.busy");
     // 786: Kind-Gate am gemeinsamen Beitritt — deckt BEIDE Wege ab. Das ANNEHMEN
@@ -2673,6 +2682,7 @@ export default function App() {
     const refusal = groupCallRefusal();
     if (refusal) return refusal;
     groupCallSpaceIdRef.current = args.callSpaceId;
+    groupCallSelfRef.current = args.self ?? null;
     groupCallJoinedRef.current = new Set([me.deviceId]);
     setGroupCallName(args.contextName);
     setGroupCallMediaType(args.mediaType);
@@ -2697,7 +2707,7 @@ export default function App() {
     }
     const e2ee = buildGroupCallE2EE(args.callSpaceId, me.deviceId, sendGroupCallKeyWithRetry);
     if (houseGuest) {
-      void mgr.join(args.callSpaceId, me.deviceId, args.mediaType, e2ee, groupCallAuthProvider());
+      void mgr.join(args.callSpaceId, me.deviceId, args.mediaType, e2ee, groupCallAuthProvider(me));
       return null;
     }
     const allow = Array.from(new Set([...args.memberDeviceIds, me.deviceId]));
@@ -2705,7 +2715,7 @@ export default function App() {
     // soll sofort losgehen, nicht erst nach Signaling-Handshake. Scheitert der
     // Join (Mikro verweigert, Netz), räumt der idle-Pfad die schon
     // angeklingelten Geräte über cancel + cancel-Push automatisch ab.
-    void mgr.join(args.callSpaceId, me.deviceId, args.mediaType, e2ee, groupCallAuthProvider(), { allowedDeviceIds: allow });
+    void mgr.join(args.callSpaceId, me.deviceId, args.mediaType, e2ee, groupCallAuthProvider(me), { allowedDeviceIds: allow });
     return null;
   }, [identity, groupCallAuthProvider, sendGroupCallKeyWithRetry]);
 
@@ -2720,8 +2730,11 @@ export default function App() {
    * nichts selbst. Endet der Anruf erst während des Wartens (der Empfang stellt
    * sich als ausgefallen heraus), geht der Grund an `onLateReason`.
    */
-  const startGroupCall = useCallback((args: { memberDeviceIds: string[]; contextName: string; mediaType: CallMediaType }, onLateReason?: (reason: string) => void): string | null => {
-    const me = identity ?? loadIdentity();
+  const startGroupCall = useCallback((args: { memberDeviceIds: string[]; contextName: string; mediaType: CallMediaType; groupId?: string }, onLateReason?: (reason: string) => void): string | null => {
+    // 3301 (H5c): a Kreis group's call rings as the identity the group knows.
+    const self = args.groupId ? kreisIdentity(args.groupId) : null;
+    if (args.groupId && !self) return i18n.t("groupCall.busy");
+    const me = self ?? identity ?? loadIdentity();
     if (!me) return i18n.t("groupCall.busy");
     if (args.memberDeviceIds.length > MAX_GROUP_CALL_MEMBERS) {
       return i18n.t("groupCall.tooMany", { max: MAX_GROUP_CALL_MEMBERS });
@@ -2765,7 +2778,7 @@ export default function App() {
     if (ziele.length === 0) { klingelFanout.close(); return null; }
     const callSpaceId = generateGroupCallSpaceId();
     const allDeviceIds = [...ziele.map((t) => t.deviceId), me.deviceId];
-    const abgelehnt = beginGroupCall({ callSpaceId, memberDeviceIds: allDeviceIds, contextName: args.contextName, mediaType: args.mediaType });
+    const abgelehnt = beginGroupCall({ callSpaceId, memberDeviceIds: allDeviceIds, contextName: args.contextName, mediaType: args.mediaType, self });
     if (abgelehnt) { klingelFanout.close(); return abgelehnt; }
     groupCallLateReasonRef.current = onLateReason ?? null;
     groupCallFanoutRef.current?.close();
@@ -2777,7 +2790,7 @@ export default function App() {
       callSpaceId,
       callType: args.mediaType,
       senderDeviceId: me.deviceId,
-      senderName: ownShareableName(),
+      senderName: ownShareableNameAs(me.deviceId),
       contextName: args.contextName,
       memberDeviceIds: allDeviceIds,
     };
@@ -3119,12 +3132,16 @@ export default function App() {
     const me = identity ?? loadIdentity();
     if (!me) return false;
     if (data.isGroup && isGroupId(data.roomId)) {
+      // 3301 (H5c): a group is spoken to as the own identity it knows — its
+      // device, key, room and nickname; none of this device may, nothing goes.
+      const speaker = kreisIdentity(data.roomId);
+      if (!speaker) return false;
       // 2786e: taken out of the circle (0.1.78) — nothing goes out, whatever
       // the screen shows. The composer is gone there; this is the layer below.
-      if (groupMembershipEnded(data.roomId, me.deviceId)) return false;
+      if (groupMembershipEnded(data.roomId, speaker.deviceId)) return false;
       // 1188: Gruppen-Fanout über die jeweiligen 1:1-Pair-Rooms.
       const members = loadGroupMembers(data.roomId);
-      const recipients = buildGroupRecipients(me.deviceId, members);
+      const recipients = buildGroupRecipients(speaker.deviceId, members);
       if (recipients.length === 0) return 'delivered'; // niemand außer mir
       // 1661 (Schritt D): durch die Zustell-Tür, Zeile `group-message`.
       // Verhalten unverändert — die Zeile sagt, was hier stand: `anchor-only`
@@ -3145,8 +3162,8 @@ export default function App() {
         groupId: data.roomId,
         msgId,
         text,
-        senderDeviceId: me.deviceId,
-        senderName: ownShareableName(),
+        senderDeviceId: speaker.deviceId,
+        senderName: ownShareableNameAs(speaker.deviceId),
         groupMeta: groupWireMeta(data.roomId),
         members,
         sentAt,
@@ -3159,7 +3176,7 @@ export default function App() {
       // 1758h: `clearedBy: "ack-if-acknowledged"`. A member whose app does not
       // acknowledge circle content is parked upfront like everyone else, and
       // the door clears its entry again once the line took the bytes (`unpark`).
-      const out = await deliver("group-message", { fromDeviceId: me.deviceId, anchors: recipients.map((r) => r.deviceId), receiptId: msgId }, {
+      const out = await deliver("group-message", { fromDeviceId: speaker.deviceId, anchors: recipients.map((r) => r.deviceId), receiptId: msgId }, {
         acknowledges: (t) => manager.peerSupportsGroupAck(t.roomId),
         send: async (t) => {
           const r = await manager.sendGroupText({ ...gruppe, perMemberRoomIds: [{ deviceId: t.deviceId, room: t.room }] });
@@ -3167,7 +3184,7 @@ export default function App() {
         },
         park: (t) => savePendingMessage(t.roomId, msgId, text, data.roomId, undefined, sentAt),
         unpark: (t) => { removePendingMessages(t.roomId, [msgId]); },
-        wake: (t, how) => sendDeliveryWake(waker(me), t, how),
+        wake: (t, how) => sendDeliveryWake(waker(speaker), t, how),
       });
       markCircleSendAwayIfNothingLies(data.roomId, msgId, out);
       return out.delivered ? 'delivered' : 'pending';
@@ -3206,9 +3223,13 @@ export default function App() {
     const me = identity ?? loadIdentity();
     if (!me) return false;
     if (data.isGroup && isGroupId(data.roomId)) {
-      if (groupMembershipEnded(data.roomId, me.deviceId)) return false; // 2786e, as for text
+      // 3301 (H5c): a group is spoken to as the own identity it knows — its
+      // device, key, room and nickname; none of this device may, nothing goes.
+      const speaker = kreisIdentity(data.roomId);
+      if (!speaker) return false;
+      if (groupMembershipEnded(data.roomId, speaker.deviceId)) return false; // 2786e, as for text
       const members = loadGroupMembers(data.roomId);
-      const recipients = buildGroupRecipients(me.deviceId, members);
+      const recipients = buildGroupRecipients(speaker.deviceId, members);
       if (recipients.length === 0) return true;
       // 1661 (Schritt D): durch die Zustell-Tür, Zeile `group-file`. Sie WAR die
       // einzige Sorte, die auf dem eigenen Zweitgerät überhaupt keinen Weg hatte
@@ -3231,8 +3252,8 @@ export default function App() {
         fileData: blobFuerGruppe,
         fileName,
         fileMime,
-        senderDeviceId: me.deviceId,
-        senderName: ownShareableName(),
+        senderDeviceId: speaker.deviceId,
+        senderName: ownShareableNameAs(speaker.deviceId),
         groupMeta: groupWireMeta(data.roomId),
         members,
         sentAt,
@@ -3256,7 +3277,7 @@ export default function App() {
       // Wiederverbinden komplett neu hinaus. Das ist die Spalte
       // `clearedBy: "ack-if-acknowledged"`, dieselbe wie bei der 1:1-Datei.
       const kreisQuittiert = (t: DeliveryTarget) => !!geparkt && manager.peerSupportsGroupAck(t.roomId);
-      const out = await deliver("group-file", { fromDeviceId: me.deviceId, anchors: recipients.map((r) => r.deviceId), receiptId: msgId }, {
+      const out = await deliver("group-file", { fromDeviceId: speaker.deviceId, anchors: recipients.map((r) => r.deviceId), receiptId: msgId }, {
         acknowledges: kreisQuittiert,
         send: async (t) => {
           const r = await manager.sendGroupFile({ ...gruppe, perMemberRoomIds: [{ deviceId: t.deviceId, room: t.room }] });
@@ -3270,7 +3291,7 @@ export default function App() {
           return true;
         },
         unpark: async (t) => { await removePendingFiles(t.roomId, [msgId]); },
-        wake: (t, how) => sendDeliveryWake(waker(me), t, how),
+        wake: (t, how) => sendDeliveryWake(waker(speaker), t, how),
       });
       markCircleSendAwayIfNothingLies(data.roomId, msgId, out);
       return out.delivered;
@@ -3387,6 +3408,8 @@ export default function App() {
         contextName: gc.contextName,
         mediaType: anruf.callType,
         houseGuest: gc.houseGuest === true,
+        // 3301 (H5c): answered as the identity the ring came to (its room).
+        self: ownIdentityForRoom(anruf.roomId),
       });
       if (grund) {
         // Das Banner bleibt STEHEN und trägt den Grund unter seinen Knöpfen
@@ -4452,6 +4475,7 @@ export default function App() {
                 memberDeviceIds: members.map((m) => m.deviceId),
                 contextName: activeChatData.name,
                 mediaType: type,
+                groupId: activeChatData.id,
               }, onLateReason);
             }}
             onBack={() => setCurrentScreen("menschen")}
@@ -4651,7 +4675,7 @@ export default function App() {
         {screenOpen && currentScreen === "groupProfile" && groupProfileData && identity && (
           <GroupProfileScreen
             groupId={groupProfileData.groupId}
-            myDeviceId={identity.deviceId}
+            myDeviceId={kreisDeviceId(groupProfileData.groupId) ?? identity.deviceId}
             onBack={() => setCurrentScreen(groupProfileData.from ?? "menschen")}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
@@ -4689,11 +4713,31 @@ export default function App() {
                 memberDeviceIds: members.map((m) => m.deviceId),
                 contextName: meta?.name ?? i18n.t("groupCall.fallbackName"),
                 mediaType: type,
+                groupId: gid,
               }, onLateReason);
             }}
             onOpenMember={(member) => {
               // 1:1-Chat dieses Mitglieds öffnen.
               if (!identity) return;
+              // 3301 (H5c): in a profile's group the member knows the profile —
+              // its conversation with them, never the page's.
+              const gIdentity = kreisIdentityId(groupProfileData.groupId);
+              const gMe = kreisIdentity(groupProfileData.groupId);
+              if (gIdentity && gMe) {
+                const room = deriveRoomId(gMe.deviceId, member.deviceId);
+                const row = loadPersistedChats().find((c) => c.roomId === room && c.identityId === gIdentity)
+                  ?? identityChatRowFor(room, member.displayName);
+                if (!row) return;
+                if (!loadPersistedChats().some((c) => c.id === row.id)) {
+                  savePersistedChat({ ...row, avatarUrl: member.avatar ?? '', time: clockStamp(), sortKey: Date.now() });
+                }
+                openChat(row.id, {
+                  id: row.id, name: row.name || member.displayName, avatarUrl: row.avatarUrl || member.avatar || '',
+                  isGroup: false, roomId: room, identityId: gIdentity, peerId: member.deviceId,
+                });
+                return;
+              }
+              if (!kreisIdentity(groupProfileData.groupId)) return; // a profile's group without its keys here
               const rid = deriveRoomId(identity.deviceId, member.deviceId);
               const persisted = loadPersistedChats().find((c) => c.id === member.deviceId);
               if (persisted) {
@@ -4730,7 +4774,7 @@ export default function App() {
               });
             }}
             onMemberRemoved={(deviceId, ownerHandover) => {
-              const me = identity;
+              const me = kreisIdentity(groupProfileData.groupId);
               const isSelf = !!me && deviceId === me.deviceId;
               void sendGroupEventToMembers(groupProfileData.groupId, {
                 action: isSelf ? 'left' : 'member_removed',
@@ -4883,7 +4927,8 @@ export default function App() {
               // teardown, which takes meta and members away. If it cannot be
               // signed, the group goes as before: without an owner.
               void (async () => {
-                const me = identity ?? loadIdentity();
+                // 3301 (H5c): the identity the group knows — read before the teardown.
+                const me = kreisIdentity(groupId);
                 let ownerHandover: Awaited<ReturnType<typeof buildOwnerHandover>> = null;
                 if (me && (await groupOwnership(groupId, me.deviceId)).mine) {
                   const next = defaultSuccessor(groupId, me.deviceId);

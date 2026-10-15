@@ -38,6 +38,7 @@ import { clearDoneGroupInvitationsWhere } from "@/app/lib/group-invitation-done"
 import { loadPersistedChats, savePersistedChat, removePersistedChat } from "@/app/lib/chats";
 import { readLocal, writeLocal, localKey, type LocalKey } from "@/app/lib/local-store";
 import { getAccountPublicKeyJwk } from "@/app/lib/account-key";
+import { kreisDeviceId } from "@/app/lib/identities/kreis-identity";
 import { ACCOUNT_DEVICES_UPDATED_EVENT, getAccountRoster } from "@/app/lib/account-devices";
 
 /**
@@ -938,7 +939,8 @@ export async function refreshOwnFounderProof(
   // (die Gründerin hat ein Gerät entfernt, der alte ist abgelöst), muss er neu
   // ausgestellt werden — sonst reist ein Nachweis weiter, den jeder Empfänger
   // verwirft, der die Ablösung kennt.
-  const current = getAccountPublicKeyJwk();
+  // 3301 (H5c): the key of the group's own identity (a profile's group: its own).
+  const current = getAccountPublicKeyJwk(kreisDeviceId(groupId));
   const sameKey = !!current && !!meta.founderProof
     && JSON.stringify({ x: meta.founderProof.founder_account_key_jwk?.x, y: meta.founderProof.founder_account_key_jwk?.y })
       === JSON.stringify({ x: current.x, y: current.y });
@@ -1187,7 +1189,8 @@ export async function createGroup(args: {
   // (no account key yet), pinned by tests/group-founder-binding.smoke.mjs 1c
   // and relied on by tests/group-device-sync.smoke.mjs. Refusing here needs
   // that decision changed first.
-  const id = await generateBoundGroupId() ?? generateGroupId();
+  // 3301 (H5c): bound to the founder's own account key — a profile founds as itself.
+  const id = await generateBoundGroupId(args.owner.deviceId) ?? generateGroupId();
   const meta: GroupMeta = {
     id,
     name: args.name,

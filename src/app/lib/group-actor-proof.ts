@@ -85,7 +85,8 @@
 
 import { deriveDeviceIdFromJwk, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
-import { loadIdentity } from "@/app/auth/identity";
+import { kreisIdentity, kreisIdentityId } from "@/app/lib/identities/kreis-identity";
+import { identitySiblingCerts } from "@/app/lib/identities/identity-account-key";
 import { getAccountKeyLineage, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import {
   ACCOUNT_KEY_LINEAGE_CHANGED_EVENT,
@@ -194,20 +195,28 @@ export function resetGroupActorProofCacheForTests(): void {
  */
 export async function buildGroupActorProof(groupId: string): Promise<GroupActorProof | null> {
   if (!groupId) return null;
-  const me = loadIdentity();
+  // 3301 (H5c): the group's own identity — a profile's group is proven with the
+  // profile's account key and its devices, never the page's.
+  const me = kreisIdentity(groupId);
   if (!me?.deviceId) return null;
+  const as = me.deviceId;
+  const further = kreisIdentityId(groupId);
   const members = loadGroupMembers(groupId);
   if (members.length === 0) return null;
   // Steht dieses Gerät selbst drin, ist nichts zu belegen.
   if (members.some((m) => m.deviceId === me.deviceId)) return null;
 
-  const accountKeyJwk = getAccountPublicKeyJwk();
+  const accountKeyJwk = getAccountPublicKeyJwk(as);
   if (!accountKeyJwk) return null;
   // WELCHER Eintrag bin ich? Nur ein Gerät, dessen Schlüssel UND Beglaubigung
   // hier vorliegen, kann belegt werden — die Konto-Geräte-Liste trägt beides
   // (`account-devices.ts`, 1221k). Ein Gerät ohne beides ergäbe einen Beleg, den
-  // jeder Empfänger verwirft.
-  const byId = new Map(getAccountRoster().map((d) => [d.deviceId, d]));
+  // jeder Empfänger verwirft. 3301: für ein Profil die Geschwister seiner
+  // Identität mit ihren Beglaubigungen (`identitySiblingCerts`).
+  const roster = further
+    ? identitySiblingCerts(further).map((c) => ({ deviceId: c.deviceId, publicKeyJwk: c.publicKeyJwk, accountKeyCert: c.cert }))
+    : getAccountRoster();
+  const byId = new Map(roster.map((d) => [d.deviceId, d]));
   let memberId = "";
   let identityPublicKeyJwk: JsonWebKey | undefined;
   let accountKeyCert: string | undefined;
@@ -268,9 +277,9 @@ export async function buildGroupActorProof(groupId: string): Promise<GroupActorP
   // bleibt dabei, was es ist — die Beglaubigung ist die dieses Geräts, nur der
   // Schlüssel, über den sie lautet, ist der Vorgänger. Nach einem WECHSEL beim
   // Entfernen (`rotate`) bleibt es beim Preis oben.
-  const lineage = getAccountKeyLineage();
-  const actorAccountKeyCert = await ensureAccountKeyCert({ allowTouch: false })
-    ?? await getActorAccountKeyCertSig(lineage);
+  const lineage = getAccountKeyLineage(as);
+  const actorAccountKeyCert = await ensureAccountKeyCert({ allowTouch: false }, as)
+    ?? (further ? null : await getActorAccountKeyCertSig(lineage));
   if (!actorAccountKeyCert) return null;
 
   const cacheKey = [
@@ -292,7 +301,7 @@ export async function buildGroupActorProof(groupId: string): Promise<GroupActorP
     accountKeyCert: actorAccountKeyCert, lineage,
   }))) return null;
 
-  const sig = await signWithAccountKey(actorCanonical(groupId, memberId, me.deviceId));
+  const sig = await signWithAccountKey(actorCanonical(groupId, memberId, me.deviceId), as);
   if (!sig) return null;
   const proof: GroupActorProof = {
     v: 1, groupId, memberId, identityPublicKeyJwk, accountKeyJwk, accountKeyCert,
@@ -393,22 +402,24 @@ const founderBuildCache = new Map<string, FounderActorProof>();
 export async function buildFounderActorProof(groupId: string): Promise<FounderActorProof | null> {
   const anchor = groupId ? founderAnchorOf(groupId) : null;
   if (!anchor) return null;
-  const me = loadIdentity();
+  // 3301 (H5c): the group's own identity, as in the proof above.
+  const me = kreisIdentity(groupId);
   if (!me?.deviceId || !me.publicKeyJwk) return null;
-  const accountKeyJwk = getAccountPublicKeyJwk();
+  const as = me.deviceId;
+  const accountKeyJwk = getAccountPublicKeyJwk(as);
   if (!accountKeyJwk) return null;
-  if (!(await isOwnAnchor(anchor))) return null;
+  if (!(await isOwnAnchor(anchor, as))) return null;
   // 1622: nach einem Zusammenlaufen die alt-gebundene, wie beim Beleg darüber.
-  const lineage = getAccountKeyLineage();
-  const actorAccountKeyCert = await ensureAccountKeyCert({ allowTouch: false })
-    ?? await getActorAccountKeyCertSig(lineage);
+  const lineage = getAccountKeyLineage(as);
+  const actorAccountKeyCert = await ensureAccountKeyCert({ allowTouch: false }, as)
+    ?? (kreisIdentityId(groupId) ? null : await getActorAccountKeyCertSig(lineage));
   if (!actorAccountKeyCert) return null;
 
   const cacheKey = [groupId, me.deviceId, actorAccountKeyCert, JSON.stringify(accountKeyJwk)].join("\u0000");
   const cached = founderBuildCache.get(cacheKey);
   if (cached) return cached;
 
-  const sig = await signWithAccountKey(founderActorCanonical(groupId, me.deviceId));
+  const sig = await signWithAccountKey(founderActorCanonical(groupId, me.deviceId), as);
   if (!sig) return null;
   const proof: FounderActorProof = {
     v: 1, groupId, accountKeyJwk, actorIdentityPublicKeyJwk: me.publicKeyJwk, actorAccountKeyCert, sig,
@@ -550,10 +561,11 @@ export type FounderActorReadiness =
 export async function primeOwnFounderActor(groupId: string): Promise<FounderActorReadiness> {
   const anchor = groupId ? founderAnchorOf(groupId) : null;
   if (!anchor) return "not-mine";
-  if (!(await isOwnAnchor(anchor))) return "not-mine";
-  if (loadGroupMembers(groupId).length === 0) return "group-unknown";
-  const me = loadIdentity();
+  // 3301 (H5c): asked as the group's own identity.
+  const me = kreisIdentity(groupId);
   if (!me?.deviceId) return "unprovable";
+  if (!(await isOwnAnchor(anchor, me.deviceId))) return "not-mine";
+  if (loadGroupMembers(groupId).length === 0) return "group-unknown";
   // Vor der Beglaubigungs-Frage: einem alten Gerät hülfe die Geste nicht.
   // 1949: the canonical answer. The raw comparison that stood here called a
   // stock device „old" merely because its id carries the same 96 bits in `AC-`
@@ -563,7 +575,7 @@ export async function primeOwnFounderActor(groupId: string): Promise<FounderActo
   const proof = await buildFounderActorProof(groupId);
   if (proof) await absorbFounderActorProof(proof);
   if (isProvenFounderActor(groupId, me.deviceId)) return "ok";
-  return getAccountKeyCertSig() ? "unprovable" : "needs-cert";
+  return getAccountKeyCertSig(me.deviceId) ? "unprovable" : "needs-cert";
 }
 
 // ── Der Speicher: belegte Konto-Zugehörigkeit ────────────────────────────────

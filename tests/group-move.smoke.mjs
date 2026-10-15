@@ -827,7 +827,8 @@ ok(currentGroupId("") === "", "und ohne Merker gibt es nichts aufzulösen");
 // Der entscheidende Unterschied zum Anker: passt der Schnitt nicht mehr, WIRFT
 // dieser Lauf. Ein Anker, dessen Wortlaut nicht mehr passt, wird still grün.
 const ts = (await import("typescript")).default;
-const { getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName } = await import("../src/app/lib/app-helpers.ts");
+const { getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName, ownShareableNameAs } = await import("../src/app/lib/app-helpers.ts");
+const { kreisIdentity } = await import("../src/app/lib/identities/kreis-identity.ts");
 const { NO_NAME } = await import("../src/app/lib/shareable-name.ts");
 const { loadIdentity } = await import("../src/app/auth/identity.ts");
 const { ownIdentityForRoom } = await import("../src/app/lib/identities/haus-identity.ts");
@@ -868,7 +869,7 @@ const empfangsBausteine = {
   parkGroupInvitation,
   // 1758m: the handler answers with a receipt verdict (1844) — its reasons live in `receipt-verdict.ts`.
   ...(await import("../src/app/lib/receipt-verdict.ts")),
-  loadIdentity, ownIdentityForRoom, getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName, NO_NAME, isSenderAccountBound, isSenderAccountProven,
+  loadIdentity, ownIdentityForRoom, getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName, ownShareableNameAs, NO_NAME, isSenderAccountBound, isSenderAccountProven,
   isSenderProvenByActorProof, decideNotif,
   followGroupMove, mayAnnounceGroupMove,
   // 2950n: the `left` of the owner takes the handover chain in.
@@ -2332,11 +2333,13 @@ let kDraht = [];
 const kAnkuendigen = new Function(
   "identity", "loadIdentity", "refreshOwnFounderProof", "loadGroupMembers", "buildGroupRecipients",
   "buildGroupMoveProof", "groupWireMeta", "ownShareableName", "noteGroupInviteResult", "dispatchGroupEvent",
+  "kreisIdentity", "ownShareableNameAs",
   "return " + ts.transpileModule("(" + kAnkuendigungsQuelle + ")", { compilerOptions: { target: ts.ScriptTarget.ES2020 } })
     .outputText.replace(/^"use strict";\s*/, "").replace(/;\s*$/, "") + ";",
 )(null, loadIdentity, kRefreshProof, loadGroupMembers, buildGroupRecipients,
   buildGroupMoveProof, kWireMeta, ownShareableName, noteGroupInviteResult,
-  async (_me, evt, empf) => { kDraht.push({ evt, empf }); return true; });
+  async (_me, evt, empf) => { kDraht.push({ evt, empf }); return true; },
+  kreisIdentity, ownShareableNameAs);
 buehne(typeof kAnkuendigen === "function", "8n: und ließ sich übersetzen und bauen");
 
 const K_KONTO = await neuesKonto();

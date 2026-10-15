@@ -79,7 +79,7 @@ const raumModul = await import("../src/app/lib/room-id.ts");
 const ankerModul = await import("../src/app/lib/group-founder-binding.ts");
 const entferntModul = await import("../src/app/lib/group-removal.ts");
 const { followGroupMove, mayAnnounceGroupMove } = await import("../src/app/lib/group-move.ts");
-const { getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName } = await import("../src/app/lib/app-helpers.ts");
+const { getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName, ownShareableNameAs } = await import("../src/app/lib/app-helpers.ts");
 const { NO_NAME } = await import("../src/app/lib/shareable-name.ts");
 const { loadIdentity } = await import("../src/app/auth/identity.ts");
 const { ownIdentityForRoom } = await import("../src/app/lib/identities/haus-identity.ts");
@@ -169,7 +169,7 @@ const bausteine = {
   parkGroupInvitation,
   // 1758m: the handler answers with a receipt verdict (1844) — its reasons live in `receipt-verdict.ts`.
   ...(await import("../src/app/lib/receipt-verdict.ts")),
-  loadIdentity, ownIdentityForRoom, getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName, NO_NAME, isSenderAccountBound, isSenderAccountProven,
+  loadIdentity, ownIdentityForRoom, getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName, ownShareableNameAs, NO_NAME, isSenderAccountBound, isSenderAccountProven,
   isSenderProvenByActorProof, decideNotif, followGroupMove, mayAnnounceGroupMove,
   setToast: () => {},
   setChatListVersion: () => {},

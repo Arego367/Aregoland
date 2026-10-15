@@ -111,6 +111,7 @@ import {
 import { getFamilyRound, FAMILY_ROUND_EVENT } from "@/app/lib/family-round";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { groupOwnership } from "@/app/lib/group-ownership";
+import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
 import { primeOwnFounderActor } from "@/app/lib/group-actor-proof";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { familyRewardBalance, todayLocalDay as familyRewardToday, FAMILY_REWARD_EVENT } from "@/app/lib/family-rewards";
@@ -370,7 +371,7 @@ interface KreisScreenProps {
    * während des Wartens, kommt der Grund über `onLateReason` (1966ae).
    */
   onStartGroupCall: (
-    args: { memberDeviceIds: string[]; contextName: string; mediaType: "audio" | "video" },
+    args: { memberDeviceIds: string[]; contextName: string; mediaType: "audio" | "video"; groupId?: string },
     onLateReason: (reason: string) => void,
   ) => string | null;
   /** „Gruppe entfernen" (11.26): `left`-Event an die Mitglieder + die eine
@@ -387,7 +388,8 @@ interface KreisScreenProps {
  * Gruppe aus dem Kreis verschwinden lassen.
  */
 function loadKreisGroupChats(): PersistedChat[] {
-  return loadPersistedChats().filter((c) => c.isGroup);
+  // 3301 (H5c): a hidden identity's groups stay out until it is shown again (CEO 3301t).
+  return loadPersistedChats().filter((c) => c.isGroup && !isHiddenConversation(c));
 }
 
 /**
@@ -705,8 +707,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // 0.1.78: the groups I was taken out of. Read with the snapshot, which
   // re-reads on every group change — the state arrives from outside.
   const endedGroupIds = useMemo(
-    () => new Set(allGroups.filter((c) => groupMembershipEnded(c.id, identity?.deviceId)).map((c) => c.id)),
-    [allGroups, identity],
+    // 3301 (H5c): asked as the identity each group knows (its default).
+    () => new Set(allGroups.filter((c) => groupMembershipEnded(c.id)).map((c) => c.id)),
+    [allGroups],
   );
 
 
@@ -1124,7 +1127,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     // (`0 App Module.md` 0.1.56).
     const showReason = (text: string) => setGroupCallError({ chatId: chat.id, text });
     const reason = onStartGroupCall(
-      { memberDeviceIds: members.map((m) => m.deviceId), contextName: chat.name, mediaType },
+      { memberDeviceIds: members.map((m) => m.deviceId), contextName: chat.name, mediaType, groupId: chat.id },
       showReason,
     );
     setGroupCallError(reason ? { chatId: chat.id, text: reason } : null);

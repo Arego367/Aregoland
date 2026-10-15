@@ -80,6 +80,7 @@ import {
 } from "@/app/lib/account-key-lineage";
 import { BOUND_GROUP_ROOM_PREFIX, boundGroupBody, isBoundGroupId } from "@/app/lib/room-id";
 import { handoverTip, verifyOwnerHandoverChain, type GroupOwnerHandover } from "@/app/lib/group-owner-handover";
+import { kreisDeviceId } from "@/app/lib/identities/kreis-identity";
 
 /** Länge des Anker-Teils in der Kennung (24 Hex = 96 Bit, wie eine Arego-ID). */
 export const FOUNDER_ANCHOR_HEX = 24;
@@ -176,8 +177,9 @@ export function founderAnchorOf(groupId: string): string | null {
  * seinen Erst-Schnappschuss noch erwartet (`account-key.ts`): dort einen
  * Wegwerf-Schlüssel zu erzeugen wäre schlimmer als eine ungebundene Gruppe.
  */
-export async function generateBoundGroupId(): Promise<string | null> {
-  const anchor = await accountKeyAnchor(getAccountPublicKeyJwk());
+export async function generateBoundGroupId(as?: string | null): Promise<string | null> {
+  // 3301 (H5c): `as` = the own device id founding it (a profile's own account key).
+  const anchor = await accountKeyAnchor(getAccountPublicKeyJwk(as));
   if (anchor.length !== FOUNDER_ANCHOR_HEX) return null;
   const random = crypto.getRandomValues(new Uint8Array(GROUP_RANDOM_HEX / 2));
   const hex = Array.from(random, (b) => b.toString(16).padStart(2, "0")).join("");
@@ -246,11 +248,16 @@ export async function deriveBoundGroupIdFor(oldGroupId: string): Promise<string 
   return `${BOUND_GROUP_ROOM_PREFIX}${anchor}${hex}`;
 }
 
-/** Gehört die gebundene Gruppe dem Konto DIESES Geräts? */
+/**
+ * Gehört die gebundene Gruppe dem Konto DIESES Geräts? 3301 (H5c): dem Konto der
+ * eigenen Identität, als die die Gruppe mich kennt (`kreisIdentity`).
+ */
 export async function isMyBoundGroup(groupId: string): Promise<boolean> {
   const anchor = founderAnchorOf(groupId);
   if (!anchor) return false;
-  return isOwnAnchor(anchor);
+  const as = kreisDeviceId(groupId);
+  if (!as) return false;
+  return isOwnAnchor(anchor, as);
 }
 
 /**
@@ -259,10 +266,11 @@ export async function isMyBoundGroup(groupId: string): Promise<boolean> {
  * Ablösungen: dort kann ein Gegen-Wechsel des entfernten Geräts stehen, der den
  * Anker mehrdeutig macht, und die eigene Gruppe bliebe trotzdem die eigene.
  */
-export async function isOwnAnchor(anchor: string): Promise<boolean> {
+export async function isOwnAnchor(anchor: string, as?: string | null): Promise<boolean> {
   if (!anchor) return false;
-  if (anchor === await accountKeyAnchor(getAccountPublicKeyJwk())) return true;
-  for (const r of getAccountKeyLineage()) {
+  // 3301 (H5c): `as` = the own device id asking (a profile's own account key).
+  if (anchor === await accountKeyAnchor(getAccountPublicKeyJwk(as))) return true;
+  for (const r of getAccountKeyLineage(as)) {
     if (anchor === await accountKeyAnchor(r.prev)) return true;
   }
   return false;
@@ -342,18 +350,21 @@ export async function buildGroupFounderProof(args: {
 }): Promise<GroupFounderProof | null> {
   const anchor = founderAnchorOf(args.groupId);
   if (!anchor || !args.founderMemberId) return null;
-  const publicKeyJwk = getAccountPublicKeyJwk();
+  // 3301 (H5c): signed as the group's own identity (a profile's group by its key).
+  const as = kreisDeviceId(args.groupId);
+  if (!as) return null;
+  const publicKeyJwk = getAccountPublicKeyJwk(as);
   if (!publicKeyJwk) return null;
-  if (!(await isOwnAnchor(anchor))) return null;
+  if (!(await isOwnAnchor(anchor, as))) return null;
   const core = {
     group_id: args.groupId,
     founder_member_id: args.founderMemberId,
     members_digest: await membersDigest(args.members),
     issued_at: args.issuedAt ?? Date.now(),
   };
-  const signature = await signWithAccountKey(groupFounderCanonical(core));
+  const signature = await signWithAccountKey(groupFounderCanonical(core), as);
   if (!signature) return null;
-  const lineage = getAccountKeyLineage();
+  const lineage = getAccountKeyLineage(as);
   return {
     v: 1,
     ...core,

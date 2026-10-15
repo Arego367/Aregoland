@@ -85,6 +85,7 @@ import {
 } from "@/app/lib/menschen-group-members";
 import { deriveBoundGroupIdFor } from "@/app/lib/group-founder-binding";
 import { groupOwnership, namesForeignOwner } from "@/app/lib/group-ownership";
+import { kreisDeviceId, kreisIdentityId } from "@/app/lib/identities/kreis-identity";
 import {
   allGroupMoves,
   beginGroupMove,
@@ -741,6 +742,9 @@ async function ownUnboundGroupIds(myDeviceId: string): Promise<string[]> {
     // Eine System-Gruppe (geschützter Raum) wird nicht umgezogen, sondern
     // abgebaut (`safe-space.ts`). Ein Umzug hielte sie nur am Leben.
     if (loadGroupMeta(id)?.system) continue;
+    // 3301 (H5c): a profile's group never moves — the new id is derived from
+    // the PAGE's account key and would tie the profile's group to the page.
+    if (kreisIdentityId(id) !== null || kreisDeviceId(id) === null) continue;
     // Konto-weit: der Anker-Zweig greift bei einer alten Kennung nie (sie trägt
     // keinen), es bleibt der Mitglieds-Eintrag gegen die Geräte MEINES Kontos.
     if (!(await groupOwnership(id, myDeviceId)).mine) continue;

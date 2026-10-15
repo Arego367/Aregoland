@@ -29,6 +29,7 @@
  * then drops the mark, so a later `device-gone` is never read as a removal.
  */
 import { loadIdentity } from "@/app/auth/identity";
+import { kreisDeviceId } from "@/app/lib/identities/kreis-identity";
 import {
   loadGroupMembers,
   loadGroupMeta,
@@ -52,7 +53,8 @@ export function isMyGroupEntry(entryDeviceId: string, myDeviceId: string): boole
 /** Am I no longer a member of this group? `myDeviceId` defaults to this device. */
 export function groupMembershipEnded(groupId: string, myDeviceId?: string): boolean {
   if (!groupId) return false;
-  const me = myDeviceId ?? loadIdentity()?.deviceId;
+  // 3301 (H5c): by default the identity the group knows (a profile's group: the profile).
+  const me = myDeviceId ?? kreisDeviceId(groupId) ?? loadIdentity()?.deviceId;
   if (!me) return false;
   if (!loadGroupMeta(groupId)?.membershipEndedAt) return false;
   return !loadGroupMembers(groupId).some((m) => isMyGroupEntry(m.deviceId, me));
@@ -95,7 +97,7 @@ export function endMyGroupMembership(groupId: string, entryDeviceId: string): vo
  */
 export function settleGroupMembershipEnded(groupId: string, myDeviceId?: string): boolean {
   if (!groupId || !loadGroupMeta(groupId)?.membershipEndedAt) return false;
-  const me = myDeviceId ?? loadIdentity()?.deviceId;
+  const me = myDeviceId ?? kreisDeviceId(groupId) ?? loadIdentity()?.deviceId;
   if (!me) return false;
   if (!loadGroupMembers(groupId).some((m) => isMyGroupEntry(m.deviceId, me))) return false;
   return setGroupMembershipEnded(groupId, false);

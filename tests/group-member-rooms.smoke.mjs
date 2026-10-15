@@ -87,6 +87,8 @@ const scope = {
   connectsStarted: false,
   identity: { deviceId: ME },
   loadIdentity: () => ({ deviceId: ME }),
+  // 3301 (H5c): the rooms of the identity the group knows — here the page.
+  kreisDeviceId: () => ME,
   groupMemberRoomIds,
   staggerConnects,
   watchStaggers: [],
@@ -139,7 +141,7 @@ stop();
 
 // ── 4. the start reads the same rule ─────────────────────────────────────────
 const bg = code("src/app/components/BackgroundPiece.tsx");
-ok(/roomIds\.push\(\.\.\.groupMemberRoomIds\(chat\.roomId, me\.deviceId\)\)/.test(bg),
+ok(/roomIds\.push\(\.\.\.groupMemberRoomIds\(chat\.roomId, self\)\)/.test(bg) && /const self = kreisDeviceId\(chat\.roomId\)/.test(bg),
   "4 the cold start opens the group rooms through groupMemberRoomIds too");
 
 console.log(failed ? `\n${failed} failed` : "\nAll checks passed.");
