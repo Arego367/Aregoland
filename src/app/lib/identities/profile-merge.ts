@@ -18,8 +18,10 @@
  *    — nothing is lost, nothing overwrites the page;
  *  - the person's own, unshared data (calendar, diary, recipes, world, weather,
  *    passwords, cloud index, …) merge plainly into the main stores (H5d);
- *  - shared items (H5c, rule A) follow in their own part and stay in the
- *    stand until then.
+ *  - shared items (H5c, rule A) stay the profile's and keep working as it:
+ *    groups, their content, tasks and lists merge beside the page's (their
+ *    data name the profile), received invitations learn the identity they
+ *    came to, its shopping list becomes its own list (`convertShared`).
  *
  * WHAT IS MERGED TRAVELS: the write goes past the pots, so the pots are read
  * before and after, and every new or changed item is announced through the
@@ -139,7 +141,7 @@ function pair(a: string, b: string): string {
 }
 
 /** Convert one relation key of a separated profile. `true` = it is handled (the stand key may go). */
-async function convertRelation(stand: SeparatedStand, key: string, raw: string): Promise<boolean> {
+async function convertRelation(stand: SeparatedStand, key: string, raw: string, classes: ReadonlySet<StandKeyClass>): Promise<boolean> {
   const { profileId: id, deviceId: dev } = stand;
   switch (key) {
     case 'aregoland_contacts': {
@@ -175,7 +177,7 @@ async function convertRelation(stand: SeparatedStand, key: string, raw: string):
       const have = new Set(loadPersistedChats().map((c) => c.id));
       for (const row of rows) {
         if (!row || typeof row.id !== 'string') continue;
-        if (row.isGroup) { groups.push(row); continue; } // the Kreis is H5c
+        if (row.isGroup) { groups.push(row); continue; } // the Kreis: with the shared part (H5c)
         const peer = row.id;
         const chatId = identityChatId(id, peer);
         if (have.has(chatId)) continue;
@@ -188,7 +190,23 @@ async function convertRelation(stand: SeparatedStand, key: string, raw: string):
           roomId: typeof row.roomId === 'string' && row.roomId.includes(dev) ? row.roomId : pair(dev, peer),
         });
       }
-      // The Kreis rows wait in the stand for H5c.
+      // The Kreis rows: with the shared part they become the profile's groups
+      // (tagged — the group then speaks as the profile, `kreisIdentity`);
+      // without it they wait in the stand.
+      if (groups.length && classes.has('shared')) {
+        for (const row of groups) {
+          if (have.has(String(row.id))) continue;
+          savePersistedChat({
+            id: String(row.id), identityId: id,
+            name: String(row.name ?? ''), avatarUrl: String(row.avatarUrl ?? ''), isGroup: true,
+            lastMessage: String(row.lastMessage ?? ''), time: String(row.time ?? ''),
+            sortKey: typeof row.sortKey === 'number' ? row.sortKey : 0,
+            unreadCount: typeof row.unreadCount === 'number' ? row.unreadCount : 0,
+            roomId: typeof row.roomId === 'string' ? row.roomId : String(row.id),
+          });
+        }
+        return true;
+      }
       if (groups.length) {
         writeLocal(movedLocalKey(standPrefix(id) + key), JSON.stringify(groups));
         return false;
@@ -247,6 +265,45 @@ async function convertRelation(stand: SeparatedStand, key: string, raw: string):
   }
 }
 
+// ── Shared items (H5c, rule A) ──────────────────────────────────────────────
+
+const SHOPPING_KEYS: Record<string, 'items' | 'members' | 'pantry'> = {
+  aregoland_shopping_items: 'items', aregoland_shopping_members: 'members', aregoland_shopping_pantry: 'pantry',
+};
+
+/**
+ * One shared key of a separated profile. Rule A: what the profile shared stays
+ * the profile's and keeps working AS the profile — and it does by its data
+ * alone: group lists name the profile's device (`kreisIdentity`), tasks and
+ * lists name it as organizer or member (`itemSpeaker`), so they merge
+ * structurally beside the page's. Two need more:
+ *  - invitations it RECEIVED learn the identity they came to (`toDeviceId`),
+ *    so the answer goes back as the profile;
+ *  - its household shopping list becomes ITS list (`scope`), never part of
+ *    the page's — one roster would link the two.
+ */
+async function convertShared(stand: SeparatedStand, key: string, raw: string): Promise<boolean> {
+  const { profileId: id, deviceId: dev } = stand;
+  const part = SHOPPING_KEYS[key];
+  if (part) {
+    const target = `${SHOPPING_ID_PREFIX[part]}${id}`;
+    const { raw: next, conflict } = unionValues(readLocal(target), raw);
+    if (!writeLocal(movedLocalKey(target), next)) return false;
+    return !conflict || keepAside(id, key, raw);
+  }
+  if (key === 'aregoland_calendar_invitations') {
+    const list = parse<Array<Record<string, unknown>>>(raw, []);
+    const tagged = list.map((inv) => (inv && typeof inv === 'object' && !inv.toDeviceId ? { ...inv, toDeviceId: dev } : inv));
+    return unionInto(id, key, JSON.stringify(tagged)) !== 'failed';
+  }
+  return unionInto(id, key, raw) !== 'failed';
+}
+
+/** Where a profile's own household list lies (`shopping-list.ts`, scope = identity). */
+const SHOPPING_ID_PREFIX = {
+  items: 'aregoland_shopping_items_id_', members: 'aregoland_shopping_members_id_', pantry: 'aregoland_shopping_pantry_id_',
+} as const;
+
 /** The Häuser of a stand: bound to the identity before their data merge. */
 function bindStandHaeuser(stand: SeparatedStand, raw: string): void {
   for (const space of parse<Array<{ id?: unknown }>>(raw, [])) {
@@ -280,8 +337,10 @@ export async function mergeStand(
   const { snapshotPots, announcePotChanges } = await import('@/app/lib/sync-engine');
   const before = snapshotPots();
 
-  // Contacts before the keys they carry (their categories ride along).
-  const order = standKeyNames(profileId).sort((a, b) => Number(b === 'aregoland_contacts') - Number(a === 'aregoland_contacts'));
+  // Contacts before the keys they carry (their categories ride along); the
+  // shared part before the chat rows (a Kreis row finds its members there).
+  const rank = (k: string) => (k === 'aregoland_contacts' ? 0 : classifyStandKey(k) === 'shared' ? 1 : 2);
+  const order = standKeyNames(profileId).sort((a, b) => rank(a) - rank(b));
   for (const key of order) {
     const raw = readStand(profileId, key);
     if (raw === null) continue;
@@ -292,7 +351,10 @@ export async function mergeStand(
       done = keepAside(profileId, key, raw);
       if (done) report.keptAside.push(key);
     } else if (cls === 'relation' && separated) {
-      done = await convertRelation(stand, key, raw);
+      done = await convertRelation(stand, key, raw, classes);
+      if (done) report.converted.push(key);
+    } else if (cls === 'shared' && separated) {
+      done = await convertShared(stand, key, raw);
       if (done) report.converted.push(key);
     } else {
       const out = unionInto(profileId, key, raw);
