@@ -1,0 +1,106 @@
+import { test, expect, type Page } from '@playwright/test';
+
+/**
+ * Der Passwort-Tresor (597, `Tresor-597.html`) an der echt gerenderten Oberfläche.
+ *
+ * Geprüft wird:
+ *   - Liste: Filter mit Anzahl, Suche, der laufende Code in der Zeile
+ *   - Eintrag: Passwort verborgen, Auge zeigt es; der große Code ist DERSELBE,
+ *     den RFC 6238 für diesen Schlüssel jetzt ergibt
+ *   - Formular: Name ist Pflicht (Absage am Feld), Würfeln trägt ein sichtbares
+ *     Passwort ein, Speichern legt ab
+ *   - Schlüssel eintippen: Leerzeichen egal, ein falsches Zeichen wird abgesagt
+ *   - Löschen fragt zweimal
+ */
+
+const MODUL = '/tests/passwords-screen.mount.ts';
+
+async function mount(page: Page): Promise<void> {
+  await page.goto('/');
+  await page.evaluate(async (m) => {
+    const mod = await import(m);
+    await mod.mountPasswords();
+  }, MODUL);
+}
+
+const host = (page: Page) => page.locator('#passwords-host');
+
+test.describe('Tresor', () => {
+  test('Liste: Filter, Suche, Code in der Zeile', async ({ page }) => {
+    await mount(page);
+    await expect(host(page).getByRole('radio', { name: 'Alle · 2' })).toBeChecked();
+    await expect(host(page).getByRole('radio', { name: 'Passwörter · 2' })).toBeVisible();
+    await host(page).getByRole('radio', { name: '2FA-Codes · 1' }).click();
+    await expect(host(page).locator('li')).toHaveCount(1);
+    await expect(host(page).locator('li')).toContainText('GitHub');
+    await host(page).getByRole('radio', { name: 'Alle · 2' }).click();
+    await host(page).getByRole('searchbox').fill('sparkasse.de');
+    await expect(host(page).locator('li')).toHaveCount(1);
+    await expect(host(page).locator('li')).toContainText('Sparkasse');
+    await host(page).getByRole('searchbox').fill('gibtsnicht');
+    await expect(host(page).getByText('Nichts gefunden für „gibtsnicht“.')).toBeVisible();
+    await host(page).getByRole('searchbox').fill('');
+    await expect(host(page).getByRole('button', { name: /^Code für GitHub kopieren: / })).toBeVisible();
+  });
+
+  test('Eintrag: Passwort verborgen, Code stimmt mit RFC 6238', async ({ page }) => {
+    await mount(page);
+    await host(page).getByRole('button', { name: /^GitHub/ }).first().click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('v9#Qe2!mTz7Lr4xW')).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Passwort anzeigen' }).click();
+    await expect(dialog.getByText('v9#Qe2!mTz7Lr4xW')).toBeVisible();
+    const group = dialog.getByRole('group', { name: '2FA-Code für GitHub' });
+    await expect(group).toContainText(/noch \d+ s/);
+    const shown = (await group.locator('p').first().locator('[aria-hidden="true"]').textContent())?.replace(/\s/g, '');
+    const want = await page.evaluate(async (m) => (await import(m)).expectedCode(), MODUL);
+    // Am Rand eines 30-s-Fensters kann der Code gerade gewechselt haben.
+    const again = await page.evaluate(async (m) => (await import(m)).expectedCode(), MODUL);
+    expect([want, again]).toContain(shown);
+  });
+
+  test('Formular: Name Pflicht, Würfeln, Speichern', async ({ page }) => {
+    await mount(page);
+    await host(page).getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: /Neues Passwort/ }).click();
+    const form = page.getByRole('dialog', { name: 'Neuer Eintrag' });
+    await form.getByRole('button', { name: 'Speichern' }).click();
+    await expect(form.getByText('Gib dem Eintrag einen Namen.')).toBeVisible();
+    await form.getByLabel('Name', { exact: true }).fill('Posteo');
+    await form.getByRole('button', { name: 'Passwort würfeln' }).click();
+    await page.getByRole('button', { name: 'Übernehmen' }).click();
+    const pw = form.getByLabel('Passwort', { exact: true });
+    await expect(pw).toHaveAttribute('type', 'text');
+    expect((await pw.inputValue()).length).toBe(20);
+    await form.getByRole('button', { name: 'Speichern' }).click();
+    const names = await page.evaluate(async (m) => (await import(m)).names(), MODUL);
+    expect(names).toEqual(['GitHub', 'Posteo', 'Sparkasse']);
+  });
+
+  test('Schlüssel eintippen: Leerzeichen egal, falsches Zeichen abgesagt', async ({ page }) => {
+    await mount(page);
+    await host(page).getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('button', { name: /Schlüssel eintippen/ }).click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByLabel('Dienst').fill('Hetzner');
+    await sheet.getByLabel('Schlüssel').fill('JBSW Y3DP EHPK 3PX1');
+    await sheet.getByRole('button', { name: 'Speichern' }).click();
+    await expect(sheet.getByText(/kein gültiger Schlüssel/)).toBeVisible();
+    await sheet.getByLabel('Schlüssel').fill('jbsw y3dp ehpk 3pxp');
+    await sheet.getByRole('button', { name: 'Speichern' }).click();
+    await expect(host(page).getByRole('radio', { name: '2FA-Codes · 2' })).toBeVisible();
+  });
+
+  test('Löschen fragt zweimal', async ({ page }) => {
+    await mount(page);
+    await host(page).getByRole('button', { name: /^Sparkasse/ }).first().click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Bearbeiten' }).click();
+    const form = page.getByRole('dialog', { name: 'Eintrag bearbeiten' });
+    await form.getByRole('button', { name: 'Löschen' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Löschen' }).click();
+    const names1 = await page.evaluate(async (m) => (await import(m)).names(), MODUL);
+    expect(names1).toEqual(['GitHub', 'Sparkasse']);
+    await page.getByRole('alertdialog').getByRole('button', { name: /löschen/i }).last().click();
+    await expect.poll(async () => page.evaluate(async (m) => (await import(m)).names(), MODUL)).toEqual(['GitHub']);
+  });
+});

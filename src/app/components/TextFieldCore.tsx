@@ -262,6 +262,12 @@ interface TextFieldBaseProps {
   autoCapitalize?: "off" | "none" | "on" | "sentences" | "words" | "characters";
   autoCorrect?: "on" | "off";
   maxLength?: number;
+  /**
+   * Nur Form `password`: das Feld steht beim Einhängen schon sichtbar da —
+   * etwa gleich nach „Passwort würfeln", wo der Mensch den neuen Wert sehen
+   * soll (597). Das Auge schaltet danach wie immer.
+   */
+  defaultRevealed?: boolean;
   name?: string;
   onFocus?: FocusEventHandler<TextFieldElement>;
   onBlur?: FocusEventHandler<TextFieldElement>;
@@ -444,6 +450,7 @@ export const TextFieldCore = forwardRef<TextFieldElement, TextFieldCoreProps>(fu
     autoCorrect,
     charwise,
     maxLength,
+    defaultRevealed = false,
     name,
     onFocus,
     onBlur,
@@ -462,7 +469,7 @@ export const TextFieldCore = forwardRef<TextFieldElement, TextFieldCoreProps>(fu
   const hintId = `${autoId}-hint`;
   const errorId = `${autoId}-error`;
   const innerRef = useRef<TextFieldElement | null>(null);
-  const [revealed, setRevealed] = useState(false);
+  const [revealed, setRevealed] = useState(defaultRevealed);
 
   const setRefs = useCallback(
     (node: TextFieldElement | null) => {

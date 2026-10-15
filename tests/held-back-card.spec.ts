@@ -59,7 +59,7 @@ test.describe('Was beim Verbinden draußen blieb', () => {
   test('hält die Wahl nichts fest, steht keine Karte', async ({ page }) => {
     await mount(page, {
       siblings: ['Altes Handy'],
-      groups: ['people', 'chats', 'calendar', 'tasks', 'diary', 'money', 'cloud', 'world', 'circles', 'other'],
+      groups: ['people', 'chats', 'calendar', 'tasks', 'diary', 'passwords', 'money', 'cloud', 'world', 'circles', 'other'],
       days: null,
     });
     await expect(host(page).getByText('Beim Verbinden zurückgelassen')).toHaveCount(0);
@@ -99,7 +99,7 @@ test.describe('Was beim Verbinden draußen blieb', () => {
 
   test('„Alles" in Kraft: die Zeitraum-Reihe fällt samt Überschrift weg', async ({ page }) => {
     await mount(page, { siblings: [], groups: ['people', 'chats'], days: null });
-    await expect(host(page).locator('li')).toHaveCount(8);
+    await expect(host(page).locator('li')).toHaveCount(9);
     await host(page).getByRole('button', { name: 'Holen' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByText('Wie weit zurück?')).toHaveCount(0);
@@ -109,7 +109,7 @@ test.describe('Was beim Verbinden draußen blieb', () => {
   });
 
   test('Holen: die Zeile ist unterwegs, danach räumt die Karte sich auf', async ({ page }) => {
-    await mount(page, { siblings: ['Altes Handy'], groups: ['people', 'chats', 'calendar', 'tasks', 'money', 'cloud', 'world', 'circles', 'other'], days: null });
+    await mount(page, { siblings: ['Altes Handy'], groups: ['people', 'chats', 'calendar', 'tasks', 'passwords', 'money', 'cloud', 'world', 'circles', 'other'], days: null });
     // Nur das Tagebuch blieb draußen.
     await expect(host(page).locator('li')).toHaveCount(1);
     await host(page).getByRole('button', { name: 'Holen' }).click();
@@ -131,7 +131,7 @@ test.describe('Was beim Verbinden draußen blieb', () => {
   test('0.1.71 auf der Teilmenge: kein Ton doppelt nebeneinander, wo es anders geht', async ({ page }) => {
     // Übrig: Menschen (pink), Tagebuch (pink), Taschengeld (grün) — in der
     // Reihenfolge der Frage stünden die beiden pinken nebeneinander.
-    await mount(page, { siblings: [], groups: ['chats', 'calendar', 'tasks', 'cloud', 'world', 'circles', 'other'], days: null });
+    await mount(page, { siblings: [], groups: ['chats', 'calendar', 'tasks', 'passwords', 'cloud', 'world', 'circles', 'other'], days: null });
     const titles = await host(page).locator('li .text-sm').allTextContents();
     expect(titles).toEqual(['Menschen', 'Taschengeld', 'Tagebuch']);
   });

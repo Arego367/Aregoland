@@ -188,6 +188,13 @@ const EXPORT_KEYS: { category: string; keys: string[]; prefix?: string }[] = [
     keys: ["aregoland_diary_entries", "aregoland_diary_settings"],
   },
   {
+    // 597: Passwort-Tresor — Passwörter, Notizen und 2FA-Schlüssel. Sie gehören
+    // dem Menschen wie alles andere hier; ohne sie könnte er den Tresor nicht
+    // mitnehmen. Wo das Archiv danach liegt, entscheidet er.
+    category: "tresor",
+    keys: ["aregoland_passwords"],
+  },
+  {
     // 1726: Kreis — die Momente dieses Menschen.
     category: "kreis",
     keys: ["aregoland_moments"],
@@ -1342,6 +1349,7 @@ const GDPR_KEY_MAP: Record<string, string[]> = {
   // Antworten wären zwei Wahrheiten.
   aufgaben: ['aregoland_tasks', 'aregoland_task_lists'],
   tagebuch: ['aregoland_diary_entries', 'aregoland_diary_settings'],
+  tresor: ['aregoland_passwords'],
   kreis: ['aregoland_moments'],
   taschengeld: [
     'aregoland_pocket_money_config', 'aregoland_pocket_money_ledger', 'aregoland_pocket_money_requests',

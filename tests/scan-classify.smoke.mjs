@@ -213,6 +213,12 @@ console.log("5) Ein Stempel, eine Bedeutung — AG1c ist der Kurzcode");
 // ── 6) Was fremd ist, bleibt fremd ──────────────────────────────────────────
 console.log("6) Kein Fehlalarm nach unten");
 await istTyp("gewöhnliche Web-Adresse", "https://example.org/", "link");
+// 597: 2FA-Codes — beide Schemata, auch großgeschrieben; eine Web-Adresse mit
+// „otpauth" im Pfad bleibt eine Web-Adresse.
+await istTyp("2FA-Code eines Dienstes", "otpauth://totp/GitHub:me?secret=JBSWY3DPEHPK3PXP&issuer=GitHub", "otp");
+await istTyp("Google-Umzug", "otpauth-migration://offline?data=CgA%3D", "otp");
+await istTyp("2FA-Code großgeschrieben", "OTPAUTH://TOTP/X?SECRET=JBSWY3DPEHPK3PXP", "otp");
+await istTyp("Web-Adresse mit otpauth im Pfad", "https://example.org/otpauth://x", "link");
 await istTyp("blanker Text", "Hallo Welt", "unknown");
 await istTyp("leerer Scan", "   ", "unknown");
 await istTyp("fremdes base64 ohne bekannte Form", Buffer.from(JSON.stringify({ irgendwas: 1 })).toString("base64"), "unknown");
@@ -228,9 +234,9 @@ await istTyp("kleingeschriebenes Wort aus Code-Zeichen", "garden", "unknown");
 
 // ── Jede Sorte hat einen Namen ──────────────────────────────────────────────
 console.log("7) Jeder Typ hat einen Namen, den eine fremde Stelle aussprechen kann");
-for (const typ of ["device", "contact", "child-link", "space-invite", "theme", "payment", "recovery", "link", "unknown"]) {
+for (const typ of ["device", "contact", "child-link", "space-invite", "theme", "payment", "recovery", "link", "otp", "unknown"]) {
   const key = scanKindLabelKey(typ);
-  pruefe(`  ${typ} → ${key}`, typeof key === "string" && key.startsWith("scan.kind"));
+  pruefe(`  ${typ} → ${key}`, typeof key === "string" && key.startsWith("scan.kind") && (typ === "unknown" || key !== "scan.kindUnknown"));
 }
 
 console.log(fehler === 0 ? "\nPASS: ein Leser, alle Sorten." : `\nFAIL: ${fehler} Prüfung(en) gefallen.`);

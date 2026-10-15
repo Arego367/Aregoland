@@ -67,6 +67,14 @@ export type ScanResult =
   | { type: "payment"; transfer: EpcTransfer }
   | { type: "link"; url: string }
   /**
+   * 597: A 2FA code — `otpauth://` (one account, shown by a service when 2FA
+   * is switched on) or `otpauth-migration://` (Google Authenticator's
+   * transfer). `raw` carries the secret: only the vault reads it
+   * (`lib/passwords/otpauth.ts`); everywhere else the kind is named, never
+   * the content shown.
+   */
+  | { type: "otp"; raw: string }
+  /**
    * 1349e: Ein abgewiesener eigener Code ist NICHT dasselbe wie ein fremder.
    * Vorher wurde beides zu „unknown" samt Roh-Text — der Mensch sah
    * `AG1c:AB2CD3` auf dem Schirm und keinen Grund (**P14**, Befund 1349d).
@@ -178,10 +186,13 @@ function classifyScan(raw: string): ScanResult {
     if (config) return { type: "theme", config, raw: trimmed };
   }
 
-  // 5. Web-Adresse
+  // 5. 2FA-Code (597) — ein eigenes Schema, überschneidet sich mit nichts davor.
+  if (/^otpauth(-migration)?:\/\//i.test(trimmed)) return { type: "otp", raw: trimmed };
+
+  // 6. Web-Adresse
   if (/^https?:\/\//i.test(trimmed)) return { type: "link", url: trimmed };
 
-  // 6. Alles andere
+  // 7. Alles andere
   return { type: "unknown", raw: trimmed };
 }
 
@@ -263,6 +274,7 @@ export function scanKindLabelKey(type: ScanKind): string {
     case "payment":       return "scan.kindPayment";
     case "recovery":      return "scan.kindRecovery";
     case "link":          return "scan.kindLink";
+    case "otp":           return "scan.kindOtp";
     default:              return "scan.kindUnknown";
   }
 }

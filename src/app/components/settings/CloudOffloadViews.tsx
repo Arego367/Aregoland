@@ -19,7 +19,7 @@ import { useState, useEffect } from "react";
 import i18n from "@/i18n/i18n";
 import {
   Cloud, Check, Loader2, RefreshCcw, HardDrive, AlertTriangle, ShieldCheck,
-  Upload, Download, Users, Calendar, BookHeart, LayoutGrid, Globe, Euro, UserCog,
+  Upload, Download, Users, Calendar, BookHeart, LayoutGrid, Globe, Euro, UserCog, Vault,
   type LucideIcon,
 } from "lucide-react";
 import CircleOfPeople from "../icons/CircleOfPeople";
@@ -458,6 +458,7 @@ const SCOPE_TILE_META: Record<CloudBackupTileId, { icon: LucideIcon; tone: Secti
   world: { icon: Globe, tone: 'cyan' },
   money: { icon: Euro, tone: 'green' },
   cloud: { icon: Cloud, tone: 'blue' },
+  passwords: { icon: Vault, tone: 'indigo' },
 };
 
 /**

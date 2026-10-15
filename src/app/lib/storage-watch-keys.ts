@@ -30,6 +30,7 @@ import { GUARDIAN_RELAY_STORE_KEY } from "@/app/lib/guardian-relay-outbox";
 import { PENDING_SHARES_KEY } from "@/app/lib/share-consent";
 import { TASKS_KEY, TASK_LISTS_KEY } from "@/app/lib/tasks";
 import { RECIPES_KEY } from "@/app/lib/recipes";
+import { PASSWORDS_KEY } from "@/app/lib/passwords/entries";
 import { MEAL_PLAN_KEY } from "@/app/lib/meal-plan";
 import { SHOPPING_ITEMS_KEY, SHOPPING_PANTRY_KEY, SHOPPING_MEMBERS_KEY } from "@/app/lib/shopping-list";
 import { WEEK_PLAN_HANDLED_KEY } from "@/app/lib/week-plan";
@@ -172,6 +173,9 @@ export const CLOUD_BACKUP_STORAGE_KEYS = [
  * aus, ohne zu liegen.
  */
 export const DIARY_STORAGE_KEYS = [DIARY_ENTRIES_KEY, DIARY_SETTINGS_KEY];
+
+/** Passwort-Tresor (597): die Einträge mit Passwörtern und 2FA-Schlüsseln. */
+export const PASSWORDS_STORAGE_KEYS = [PASSWORDS_KEY];
 
 /**
  * Haus und Gruppen: die Warteschlangen für abwesende Mitglieder. Je Raum ein

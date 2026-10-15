@@ -46,7 +46,8 @@ export type CloudBackupCategoryId =
   | 'spaceChatMedia'
   | 'kreis'
   | 'diary'
-  | 'pocketMoney';
+  | 'pocketMoney'
+  | 'passwords';
 
 /** Die Kacheln der App — eine Zeile je Kachel im Sicherungs-Umfang. */
 export type CloudBackupTileId =
@@ -58,7 +59,8 @@ export type CloudBackupTileId =
   | 'community'
   | 'world'
   | 'money'
-  | 'cloud';
+  | 'cloud'
+  | 'passwords';
 
 /**
  * Was der Nutzer je Kachel wählt.
@@ -152,6 +154,8 @@ export const CLOUD_BACKUP_TILES: CloudBackupTileDef[] = [
     categories: ['pocketMoney'], default: ON },
   { id: 'cloud', labelKey: 'cloudScopeTileCloud', descKey: 'cloudScopeTileCloudDesc',
     categories: ['cloudFiles'], default: ON },
+  { id: 'passwords', labelKey: 'cloudScopeTilePasswords', descKey: 'cloudScopeTilePasswordsDesc',
+    categories: ['passwords'], default: ON },
 ];
 
 /**

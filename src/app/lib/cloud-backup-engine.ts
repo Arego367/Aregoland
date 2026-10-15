@@ -295,6 +295,9 @@ const CATEGORY_SOURCES: Record<CloudBackupCategoryId, CategorySource> = {
   // und Sprachnotizen liegen in der IndexedDB und kommen über die Binär-Quelle
   // derselben Kategorie mit (`diaryBinarySource`, angemeldet in `cloud-backup-sources`).
   diary: { keys: ['aregoland_diary_entries', 'aregoland_diary_settings'] },
+  // Passwort-Tresor (597): Passwörter und 2FA-Schlüssel — ohne sie käme nach
+  // einem verlorenen Gerät niemand mehr bei seinen Diensten rein.
+  passwords: { keys: ['aregoland_passwords'] },
   // Taschengeld: Einstellung (Betrag/Rhythmus), Kassenbuch und offene Anfragen.
   // `aregoland_pocket_money_pending_*` ist bewusst NICHT dabei: das ist die
   // Outbox noch nicht zugestellter P2P-Pakete — sie gehört dem Sende-Weg, nicht
@@ -338,6 +341,7 @@ const CATEGORY_FOLDER: Record<CloudBackupCategoryId, string> = {
   kreis: 'Kreis',
   diary: 'Tagebuch',
   pocketMoney: 'Kreis',
+  passwords: 'Tresor',
   chats: 'Chats',
   chatMedia: 'Chats',
   spaceChats: 'Haus',

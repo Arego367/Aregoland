@@ -20,6 +20,7 @@ import {
   Package,
   PiggyBank,
   Users,
+  Vault,
 } from "lucide-react";
 import CircleOfPeople from "@/app/components/icons/CircleOfPeople";
 
@@ -31,6 +32,7 @@ export const GROUP_LOOK: Record<string, { icon: typeof Users; tone: RestoreTone;
   calendar: { icon: CalendarDays, tone: "violet" },
   tasks: { icon: CheckSquare, tone: "amber", hint: true },
   diary: { icon: NotebookPen, tone: "pink" },
+  passwords: { icon: Vault, tone: "indigo" },
   money: { icon: PiggyBank, tone: "green" },
   cloud: { icon: Cloud, tone: "cyan" },
   world: { icon: Globe2, tone: "teal" },
