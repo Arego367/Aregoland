@@ -199,6 +199,7 @@ const BEDIENUNG_MODUL_MERKMAL: Record<string, string> = {
   "10": "tile:cloud",
   "11": "tile:kreis",
   "12": "tile:diary",
+  "13": "tile:passwords",
 };
 
 /**
