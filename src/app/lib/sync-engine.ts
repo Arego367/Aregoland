@@ -63,6 +63,7 @@ import {
 import { clampFutureMs } from "@/app/lib/device-sync-clock";
 import { dropLocal, localWriteFailure, localWriteRejections, readLocal, readLocalList, writeLocal, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 import { getOwnDeviceName } from "@/app/auth/identity";
+import { hiddenItemMatcher } from "@/app/lib/identities/hidden-identities";
 import { logDiag } from "@/app/lib/diagnostics";
 import {
   activeRestoreFilter,
@@ -238,6 +239,44 @@ export function setPotEmitFilter(filter: (pot: string) => boolean): void {
 function isPotSuppressed(pot: string): boolean {
   if (!potEmitSuppressed) return false;
   try { return potEmitSuppressed(pot); } catch { return false; }
+}
+
+/**
+ * 3301 (H5b): the ITEM-level counterpart — an entry that stays on this device
+ * whatever pot it lies in. A hidden identity's tagged data (its conversations,
+ * its call log rows, its Häuser) never travel to the person's other devices by
+ * themselves (2.7.4, CEO 3301ag). The identities layer knows what is hidden
+ * (`identities/hidden-identities.ts`); the engine asks it ONCE per send or
+ * answer and gets a matcher over an entry's id and content — or `null` while
+ * nothing is hidden (then nothing is checked at all).
+ *
+ * Applied at every exit to the person's devices: a live change, a resend, a
+ * removal, the full and the delta answer, and the Nest hub's export. The change
+ * is still written into the history: when the identity is shown again, its
+ * entries are announced afresh (`announcePotItemsWhere`).
+ *
+ * Asked directly, not set at boot: a forgotten wiring would send what hidden
+ * keeps.
+ */
+/** The deletion notes of `potNames` without those whose id stays here (3301 H5b). */
+function travellingTombstones(potNames: string[], home: ReturnType<typeof homeMatcher>): ReturnType<typeof exportTombstones> {
+  const all = exportTombstones(potNames);
+  if (!home) return all;
+  const out: ReturnType<typeof exportTombstones> = {};
+  for (const [pot, set] of Object.entries(all)) {
+    const kept = Object.fromEntries(Object.entries(set).filter(([id]) => !home(pot, id)));
+    if (Object.keys(kept).length) out[pot] = kept;
+  }
+  return out;
+}
+
+/** The matcher for one send/answer, or null when every entry may travel. */
+function homeMatcher(): ((pot: string, id: string, item?: unknown) => boolean) | null {
+  let m: ((text: string) => boolean) | null;
+  try { m = hiddenItemMatcher(); } catch { return null; }
+  if (!m) return null;
+  const match = m;
+  return (_pot, id, item) => match(id) || (item !== undefined && match(serialize(item)));
 }
 
 /**
@@ -677,6 +716,8 @@ export function syncUpsert<T>(pot: SyncPot<T>, item: T): void {
   // Legitimes Wieder-Anlegen überholt eine alte Lösch-Notiz.
   clearTombstone(pot, id);
   recordHistory(pot, id, getOwnDeviceName());
+  // 3301 (H5b): a hidden identity's entry is kept here (the history has it).
+  if (homeMatcher()?.(pot, id, item)) return;
   const updatedAt = spec.updatedAtOf(item) || nowIso();
   const event: DeviceSyncEvent = {
     type: "sync_change",
@@ -715,6 +756,7 @@ export function syncResend<T>(pot: SyncPot<T>, item: T): void {
   if (!spec) return missingPot("syncResend", pot);
   const id = spec.idOf(item);
   if (!id) return;
+  if (homeMatcher()?.(pot, id, item)) return; // 3301 (H5b)
   const event: DeviceSyncEvent = {
     type: "sync_change",
     pot,
@@ -741,6 +783,7 @@ export function syncRemove(pot: SyncPot<unknown>, id: string, deletedAtMs: numbe
   if (!id) return;
   markTombstone(pot, id, deletedAtMs);
   recordHistory(pot, id, getOwnDeviceName(), deletedAtMs);
+  if (homeMatcher()?.(pot, id)) return; // 3301 (H5b): even the id would tell
   getDeviceSync()
     .broadcast({
       type: "sync_change",
@@ -838,6 +881,29 @@ export function announcePotChanges(before: Map<string, Map<string, string>>): { 
     }
   }
   return { announced, keptDeleted };
+}
+
+/**
+ * 3301 (H5b): announce every entry that `match` names (by id or content) as a
+ * fresh change — for entries that were kept home while their identity was
+ * hidden and may travel now that it is shown again. Their old changes lie
+ * behind every device's pointer; without a new history line they would only
+ * reach the others at the next full exchange.
+ */
+export function announcePotItemsWhere(match: (text: string) => boolean): number {
+  let announced = 0;
+  for (const [pot, spec] of pots) {
+    if (values.has(pot)) continue;
+    let items: unknown[];
+    try { items = spec.readState(); } catch { continue; }
+    for (const item of items) {
+      const id = spec.idOf(item);
+      if (!id || !(match(id) || match(serialize(item)))) continue;
+      syncUpsert(pot as SyncPot<unknown>, item);
+      announced++;
+    }
+  }
+  return announced;
 }
 
 // ── Wert-Töpfe (Singletons) — intern als Topf mit fester ID ──────────────────
@@ -1108,6 +1174,7 @@ export function buildFullState(
   const state: Record<string, unknown[]> = {};
   const changedAt: Record<string, Record<string, number>> = {};
   const potNames: string[] = [];
+  const home = homeMatcher();
   for (const [pot, spec] of pots) {
     if (potFilter && !potFilter(pot)) continue;
     if (isPotSuppressed(pot)) continue; // Nest `only-this`: Bestand bleibt lokal
@@ -1117,6 +1184,7 @@ export function buildFullState(
       const id = spec.idOf(item);
       const at = id ? changedAtOf(pot, id) : undefined;
       if (restore && filterDropsEntry(restore, pot, at, "full")) continue;
+      if (home?.(pot, id, item)) continue; // 3301 (H5b)
       items.push(item);
       if (id && at !== undefined) (changedAt[pot] ??= {})[id] = at;
     }
@@ -1128,7 +1196,7 @@ export function buildFullState(
     maxSeq: loadHistory().seq,
     pots: state,
     changedAt,
-    tombstones: exportTombstones(potNames),
+    tombstones: travellingTombstones(potNames, home),
     ts: nowIso(),
   };
 }
@@ -1243,16 +1311,18 @@ export function exportChangesSince(since: number | null): {
   const h = loadHistory();
   const changes: NestChangeEntry[] = [];
   const full = since === null || since < h.start;
+  const home = homeMatcher();
   if (full) {
     for (const [pot, spec] of pots) {
       if (isPotSuppressed(pot)) continue;
       for (const item of spec.readState()) {
         const id = spec.idOf(item);
         if (!id) continue;
+        if (home?.(pot, id, item)) continue; // 3301 (H5b)
         const entry = h.entries[historyKey(pot, id)];
         changes.push({ pot, id, op: "upsert", updatedAt: spec.updatedAtOf(item) || "", origin: entry?.o, item });
       }
-      const tombs = exportTombstones([pot])[pot] ?? {};
+      const tombs = travellingTombstones([pot], home)[pot] ?? {};
       for (const [id, at] of Object.entries(tombs)) {
         changes.push({ pot, id, op: "remove", updatedAt: new Date(at).toISOString(), deletedAt: at });
       }
@@ -1268,7 +1338,9 @@ export function exportChangesSince(since: number | null): {
     const id = key.slice(sep + 1);
     const spec = pots.get(pot);
     if (!spec || isPotSuppressed(pot)) continue;
+    if (home?.(pot, id)) continue; // 3301 (H5b)
     const item = itemFor(pot, spec, id);
+    if (home && item !== undefined && home(pot, id, item)) continue;
     if (item !== undefined) {
       changes.push({ pot, id, op: "upsert", updatedAt: spec.updatedAtOf(item) || "", origin: entry.o, item });
       continue;
@@ -1289,6 +1361,7 @@ function buildStateSince(since: number | null, restore?: RestoreFilter | null): 
   const removes: Record<string, { id: string; at: number }[]> = {};
   const touchedPots = new Set<string>();
   const itemFor = makePotIndex();
+  const home = homeMatcher();
   for (const [key, entry] of Object.entries(h.entries)) {
     if (entry.s <= since) continue;
     const sep = key.indexOf("\u0000");
@@ -1298,8 +1371,10 @@ function buildStateSince(since: number | null, restore?: RestoreFilter | null): 
     const spec = pots.get(pot);
     if (!spec) continue;
     if (isPotSuppressed(pot)) continue; // Nest `only-this`: Bestand bleibt lokal
-    touchedPots.add(pot);
+    if (home?.(pot, id)) continue; // 3301 (H5b)
     const item = itemFor(pot, spec, id);
+    if (home && item !== undefined && home(pot, id, item)) continue;
+    touchedPots.add(pot);
     if (item !== undefined) {
       (state[pot] ??= []).push(item);
       (changedAt[pot] ??= {})[id] = entry.c ?? entry.s;
@@ -1316,7 +1391,7 @@ function buildStateSince(since: number | null, restore?: RestoreFilter | null): 
     pots: state,
     changedAt,
     removes,
-    tombstones: exportTombstones([...touchedPots]),
+    tombstones: travellingTombstones([...touchedPots], home),
     ts: nowIso(),
   };
 }

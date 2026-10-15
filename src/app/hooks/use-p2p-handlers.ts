@@ -170,6 +170,7 @@ import {
 } from "@/app/lib/group-message-guard";
 import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
 import { findIdentityContact } from "@/app/lib/identities/identity-contacts";
+import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
 import { applyIncomingGroupCallKey, isGroupCallSpaceId } from "@/app/lib/group-call";
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
 import { applyReceivedFamilyReward, loadFamilyAwards } from "@/app/lib/family-rewards";
@@ -800,7 +801,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // (resolveSenderDisplayName / msg-Vorschau), nie über Push.
           // 459h: WIRKSAME Stufe (FSK-18-Gate) — ein nicht-FSK-18-Konto bleibt hart
           // auf 'none', selbst wenn lokal eine höhere Stufe gespeichert wäre.
-          const previewLevel = effectiveChatPreviewLevel();
+          // 3301 (H5b): a hidden identity's conversation is not in the Post —
+          // its notice says no name, no preview, no tag, and leads nowhere
+          // (CEO 3301t), until it is shown again with the unlock secret.
+          const hiddenChat = !!chat && isHiddenConversation(chat);
+          const previewLevel = hiddenChat ? 'none' : effectiveChatPreviewLevel();
           // 873g: generischer Fallback ist für Dateien „Neue Datei" statt „Neue
           // Nachricht" (bei Vorschau-Stufe 'none' das Einzige, was erscheint).
           const genericTitle = isFileMsg ? i18n.t('settings.notifContentGenericFileTitle') : i18n.t('settings.notifContentGenericTitle');
@@ -808,7 +813,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           const previewTitle = previewLevel !== 'none' ? name : genericTitle;
           const previewBody = previewLevel === 'full' ? preview : genericBody;
           // 448bd: Tippen auf den Toast öffnet direkt den passenden Chat.
-          const openThisChat = chat
+          const openThisChat = chat && !hiddenChat
             ? () => {
                 openChatRef.current?.(chat.id, {
                   id: chat.id,
@@ -884,7 +889,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                 isFileMsg ? 'file' : 'message',
                 previewTitle,
                 previewLevel === 'full' ? previewBody : undefined,
-                chatId ? encodeNotificationTarget(targetForChat(chatId)) : undefined,
+                chatId && !hiddenChat ? encodeNotificationTarget(targetForChat(chatId)) : undefined,
               );
             }
             // 955: dito — bei offener App genügt der Hinweis in der App.
@@ -892,9 +897,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               postAppNotification(previewTitle, {
                 body: previewBody,
                 icon: '/favicon.ico',
-                tag: `aregoland-msg-${chatId}`,
+                tag: hiddenChat ? 'aregoland-msg' : `aregoland-msg-${chatId}`,
                 silent: !decision.sound,
-              }, targetForChat(chatId));
+              }, hiddenChat ? null : targetForChat(chatId));
             }
             if (decision.vibrate && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
               navigator.vibrate([200]);

@@ -14,6 +14,7 @@ import { loadFloatingRoomEntries } from "@/app/lib/menschen-rooms";
 import { loadSharedContactProfiles, loadDeletedAccountContacts } from "@/app/lib/shared-contact-profiles";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { contactRequestEntryId, loadContactRequests } from "@/app/lib/contact-requests";
+import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
 import { localContactNickname, resolveContactRequestName, resolveSenderDisplayName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { loadContactShares } from "@/app/lib/contact-shares";
 import { loadPendingShares } from "@/app/lib/share-consent";
@@ -383,6 +384,11 @@ export function buildMenschenEntries(): MenschenEntry[] {
   const meId = loadIdentity()?.deviceId;
   if (meId) ownIds.add(meId);
   for (const id of ownIds) byId.delete(id);
+
+  // 3301 (H5b): a hidden identity's conversations, calls and requests stay out
+  // of the Post until it is shown again with the unlock secret (CEO 3301t) —
+  // all of them stand under `<peer>@<identity>`.
+  for (const id of [...byId.keys()]) if (isHiddenConversation({ id })) byId.delete(id);
 
   // 539a: Eine vor dem Empfangs-Fix als roher Chat-Text durchgeschlagene interne
   // Steuer-Nachricht (z.B. `{"_t":"device_roster",…}`) nie als Vorschau zeigen.

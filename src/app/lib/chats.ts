@@ -23,6 +23,7 @@ import { loadIdentity } from "@/app/auth/identity";
 import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
 import { furtherIdentityOfDevice } from "@/app/lib/identities/keys";
 import { findIdentityContact } from "@/app/lib/identities/identity-contacts";
+import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
 import { loadContacts } from "@/app/auth/contacts";
 
 // ── Chat-Liste ────────────────────────────────────────────────────────────────
@@ -340,7 +341,8 @@ export function getTotalUnread(): number {
   // darf ihr Zähler auch nicht an der Menschen-Kachel hängen — er meldete sonst
   // Nachrichten, die unter Menschen gar nicht auffindbar sind. Die Gruppen zählt
   // {@link getGroupUnread} an der Kreis-Kachel.
-  return loadPersistedChats().reduce((sum, c) => (c.isGroup ? sum : sum + c.unreadCount), 0);
+  // 3301 (H5b): nor a hidden identity's — the tile counts what the list shows.
+  return loadPersistedChats().reduce((sum, c) => (c.isGroup || isHiddenConversation(c) ? sum : sum + c.unreadCount), 0);
 }
 
 /**

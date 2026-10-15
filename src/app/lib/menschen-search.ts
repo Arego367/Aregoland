@@ -4,6 +4,7 @@ import { formatClock, formatDate } from "@/app/lib/clock-format";
 import { readLocal } from "@/app/lib/local-store";
 import type { MenschenEntry } from "@/app/lib/menschen";
 import { loadPersistedChats, isPersistableRoom } from "@/app/lib/chats";
+import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
 import { loadCallLog, type CallLogEntry } from "@/app/lib/calls";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { isBlocked } from "@/app/auth/contacts";
@@ -137,6 +138,8 @@ export function searchMenschen(query: string, visibleEntries: MenschenEntry[]): 
   const messages: MessageHit[] = [];
   const persistedChats = loadPersistedChats();
   for (const chat of persistedChats) {
+    // 3301 (H5b): a hidden identity's conversation is not searched either.
+    if (isHiddenConversation(chat)) continue;
     const rowId = chat.isGroup ? (visibleIds.has(chat.id) ? chat.id : null) : visibleRowOf(chat.id);
     if (!rowId) continue;
     const history = loadDirectHistory(chat.roomId);
@@ -197,6 +200,7 @@ export function searchMenschen(query: string, visibleEntries: MenschenEntry[]): 
     // 2943 (K7): a call hit obeys the same filters as the list — tab, child
     // lock, blocked. Tapping it starts a chat; for someone the list hides
     // (blocked, filtered out) that would bring them back through the side door.
+    if (isHiddenConversation({ id: c.contactId })) continue; // 3301 (H5b)
     if (!visibleRowOf(c.contactId) || isBlocked(c.contactId)) continue;
     if (callMatches(c, needle)) calls.push({ call: c });
   }

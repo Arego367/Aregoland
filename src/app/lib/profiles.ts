@@ -966,5 +966,17 @@ export function setProfileHidden(profileId: string, hidden: boolean): void {
   // Profil nach verlorener Liste als sichtbares zurück (siehe `orphanMetaFor`).
   mirrorMetaIntoSnapshot(profiles[idx]);
   // 3301: hidden mode is a property of the identity (it does not travel).
+  const wasHidden = getIdentity(profileId)?.hidden === true;
   updateIdentity(profileId, { hidden });
+  // 3301 (H5b): shown again — what it kept home travels from now on. Its old
+  // changes lie behind every device's pointer, so they are announced afresh.
+  const record = getIdentity(profileId);
+  if (wasHidden && !hidden && record) {
+    void Promise.all([import('./sync-engine'), import('./identities/hidden-identities')])
+      .then(([engine, h]) => {
+        const match = h.identityMatcher([record]);
+        if (match) engine.announcePotItemsWhere(match);
+      })
+      .catch(() => undefined);
+  }
 }
