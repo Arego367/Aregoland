@@ -69,7 +69,7 @@ const SPACE_WITH_SUBROOM = {
 
 /**
  * Ein Haus mit einer offenen MELDUNG im Posteingang — Grundlage der vier
- * Moderations-Faelle (Soft-Block und Permanent-Bann, je Bagatell-Hinweis und
+ * Moderations-Faelle (Soft-Block und Haus-Sperre, je Bagatell-Hinweis und
  * Blatt dahinter).
  *
  * `targetRoleId` muss die EIGENE Rolle sein: der Melde-Posteingang zeigt nur,
@@ -551,13 +551,13 @@ export const CASES: AuditCases = {
   },
   'haus/bann-hinweis': {
     deck: '911',
-    open: ['button:has-text("Permanent-Bann")'],
+    open: ['button:has-text("Haus-Sperre")'],
     render: () => spacesScreen({ spaceId: 'space-1', tab: 'reports' }),
     seed: () => localStorage.setItem('aregoland_spaces', JSON.stringify([SPACE_WITH_REPORT])),
   },
   'haus/bann-blatt': {
     deck: '911',
-    open: ['button:has-text("Permanent-Bann")', 'button:has-text("Ja, dauerhaft sperren")'],
+    open: ['button:has-text("Haus-Sperre")', 'button:has-text("Ja, weiter")'],
     render: () => spacesScreen({ spaceId: 'space-1', tab: 'reports' }),
     seed: () => localStorage.setItem('aregoland_spaces', JSON.stringify([SPACE_WITH_REPORT])),
   },
