@@ -8,13 +8,15 @@
 import { useTranslation } from "@/i18n/react";
 import ListRow from "./ListRow";
 import StatusDot from "./StatusDot";
-import { supportTicketStatus, supportTicketTitle, supportWhen, type SupportTicket } from "@/app/lib/support-tickets";
+import {
+  latestSupportAnswer, supportTicketStatus, supportTicketTitle, supportWaitingSince, supportWhen, type SupportTicket,
+} from "@/app/lib/support-tickets";
 
 function supportStatusLine(t: (k: string, o?: Record<string, unknown>) => string, ticket: SupportTicket): string {
   const status = supportTicketStatus(ticket);
   if (status === "done") return t("help.requestDoneAt", { when: supportWhen(ticket.doneAt!) });
-  if (status === "answered") return t("help.requestAnsweredAt", { when: supportWhen(ticket.answer!.answeredAt) });
-  return t("help.requestWaitingSince", { when: supportWhen(ticket.sentAt) });
+  if (status === "answered") return t("help.requestAnsweredAt", { when: supportWhen(latestSupportAnswer(ticket)!.answeredAt) });
+  return t("help.requestWaitingSince", { when: supportWhen(supportWaitingSince(ticket)) });
 }
 
 export default function SupportRequestRow({ ticket, onOpen }: { ticket: SupportTicket; onOpen: () => void }) {

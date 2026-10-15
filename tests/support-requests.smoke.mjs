@@ -20,7 +20,7 @@ globalThis.CustomEvent ??= class extends Event { constructor(t, o) { super(t); t
 
 const {
   mergeAnswers, supportTicketStatus, supportTicketTitle, recordSupportTicket, loadSupportTickets,
-  hideSupportTicket, markSupportTicketDone, markSupportTicketRead,
+  hideSupportTicket, markSupportTicketDone, markSupportTicketRead, recordSupportFollowup, latestSupportAnswer, supportWaitingSince,
 } = await import("../src/app/lib/support-tickets.ts");
 const { bedienungTreffer, bedienungVorschlaege } = await import("../src/app/hooks/use-bedienung.ts");
 
@@ -51,10 +51,28 @@ check("anderswo gefragt: kein Titel", supportTicketTitle({ ticket: T(1), text: n
   check("dieselbe Antwort noch einmal ist nicht neu", again.neu === 0);
 }
 
+// ── 3295n: die Nachfrage im selben Anliegen ────────────────────────────────
+{
+  const erste = { ...answer(T(5), "Erste"), answeredAt: 10 };
+  const base = [{ ticket: T(5), text: "Frage", sentAt: 1, answer: erste, followups: [{ text: "Hilft nicht", sentAt: 20 }] }];
+  check("eine offene Nachfrage: das Anliegen wartet wieder", supportTicketStatus(base[0]) === "waiting" && supportWaitingSince(base[0]) === 20);
+  const zweite = { ...answer(T(5), "Zweite"), answeredAt: 30 };
+  const r = mergeAnswers(base, [erste, zweite]);
+  const t5 = r.list[0];
+  check("die erste Antwort noch einmal ändert nichts", t5.answer.text === "Erste");
+  check("die neue Antwort landet bei der Nachfrage, ungelesen", t5.followups[0].answer?.text === "Zweite" && t5.unread === true && r.neuTickets.join() === T(5));
+  check("danach: beantwortet, die neueste Antwort ist die zweite", supportTicketStatus(t5) === "answered" && latestSupportAnswer(t5).text === "Zweite");
+  check("ohne offene Nachfrage überschreibt eine dritte nichts als neu", mergeAnswers(r.list, [zweite]).neu === 0);
+}
+
 // ── Auf dem Gerät ───────────────────────────────────────────────────────────
 recordSupportTicket(T(4), "Erste Zeile\nRest", { files: ["a.png"], diag: true, filesMissing: 1 });
 let t4 = loadSupportTickets().find((t) => t.ticket === T(4));
 check("aufgezeichnet mit Dateien, Diagnose und Fehlendem", t4 && t4.diag === true && t4.files[0] === "a.png" && t4.filesMissing === 1);
+recordSupportTicket(T(4), "Erste Zeile\nRest", { files: ["a.png"], diag: true, filesMissing: 1, issue: 12 });
+recordSupportFollowup(T(4), "Nachfrage", 50);
+const mitNachfrage = loadSupportTickets().find((t) => t.ticket === T(4));
+check("die Nachfrage steht am Anliegen, mit seinem Issue", mitNachfrage.issue === 12 && mitNachfrage.followups[0].text === "Nachfrage" && supportTicketStatus(mitNachfrage) === "waiting");
 markSupportTicketDone(T(4), 77);
 t4 = loadSupportTickets().find((t) => t.ticket === T(4));
 check("erledigt trägt seine Zeit", t4.doneAt === 77 && supportTicketStatus(t4) === "done");

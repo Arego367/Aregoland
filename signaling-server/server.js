@@ -163,6 +163,7 @@ import {
   SUPPORT_DIAG_AUTO_BODY_MAX_BYTES, SUPPORT_DIAG_AUTO_LIMITS, SUPPORT_DIAG_AUTO_TITLE, SUPPORT_DIAG_NAME,
   bearerMatches, createSupportIssue, isTicketId, newTicketId, readSupportPayload, readSupportReply, readSupportRequestId,
   ticketIdForRequest, readDiagnosticsReport, diagnosticsReportBody, diagnosticsDeviceTag,
+  createSupportComment, issueCarriesTicket, readSupportFollowup, supportFollowupBody,
 } from './support-intake.js';
 import { ANHANG_UPLOAD_TIMEOUT_MS, anhangHochladen } from './support-attachment.js';
 import { computeUserStats, readUserStatsInput, userStatsAnswer } from './user-stats.js';
@@ -3286,6 +3287,14 @@ async function initDb() {
              WHERE device_id IS NULL`);
   } catch {}
   db.run(`CREATE INDEX IF NOT EXISTS idx_support_tickets_device ON support_tickets(device_id)`);
+  // 3295n — the follow-up in the same request: the issue the ticket stands on
+  // (a follow-up becomes a comment there), whether the row was laid anew by a
+  // follow-up after the first one was gone (`revived`: not a new request, so
+  // the daily cap does not count it), and the id of the last follow-up sent
+  // (a retry of the same one writes no second comment).
+  try { db.run(`ALTER TABLE support_tickets ADD COLUMN issue INTEGER`); } catch {}
+  try { db.run(`ALTER TABLE support_tickets ADD COLUMN revived INTEGER`); } catch {}
+  try { db.run(`ALTER TABLE support_tickets ADD COLUMN followup_req TEXT`); } catch {}
   // 2729aa — numbers for the support routine, with NO identity: per UTC day the
   // count of tickets and the most one AL-ID sent that day. Kept 90 days.
   db.run(`
@@ -22713,9 +22722,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     const ticket = requestId ? ticketIdForRequest(nodeCreateHash, alId, requestId) : newTicketId(nodeRandomBytes);
     const owners = supportOwnerDevices(deviceId);
     if (requestId) {
-      const stood = db.exec(`SELECT ticket, attachments_missing FROM support_tickets WHERE ticket = ? AND ${owners.sql}`, [ticket, ...owners.params]);
+      const stood = db.exec(`SELECT ticket, attachments_missing, issue FROM support_tickets WHERE ticket = ? AND ${owners.sql}`, [ticket, ...owners.params]);
       if (stood[0]?.values.length) {
-        return refuseFree(200, { ok: true, ticket, attachmentsMissing: stood[0].values[0][1] ?? 0 });
+        return refuseFree(200, { ok: true, ticket, attachmentsMissing: stood[0].values[0][1] ?? 0, issue: stood[0].values[0][2] ?? null });
       }
       const running = supportInFlight.get(ticket);
       if (running) {
@@ -22725,7 +22734,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     }
     {
       const since = Date.now() - 24 * 60 * 60_000;
-      const today = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE ${owners.sql} AND created_at >= ?`, [...owners.params, since]);
+      // 3295n: a row a follow-up laid anew is no request of today.
+      const today = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE ${owners.sql} AND created_at >= ? AND COALESCE(revived, 0) = 0`, [...owners.params, since]);
       if ((today[0]?.values[0][0] ?? 0) >= SUPPORT_TICKET_LIMITS.perDay) return refuseFree(429, { error: 'ticket_daily_limit' });
       const open = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE ${owners.sql} AND answered_at IS NULL`, owners.params);
       if ((open[0]?.values[0][0] ?? 0) >= SUPPORT_TICKET_LIMITS.open) return refuseFree(429, { error: 'ticket_open_limit' });
@@ -22775,10 +22785,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // timeout during the uploads must neither lose the reply path nor let a
       // retry open a second issue.
       try {
-        db.run(`INSERT INTO support_tickets (ticket, al_id, device_id, created_at) VALUES (?, ?, ?, ?)`, [ticket, alId, deviceId, Date.now()]);
+        db.run(`INSERT INTO support_tickets (ticket, al_id, device_id, created_at, issue) VALUES (?, ?, ?, ?, ?)`, [ticket, alId, deviceId, Date.now(), made.number]);
         // 2729aa — the day's numbers, without the AL-ID: how many, and the most from one person today.
         const day = new Date().toISOString().slice(0, 10);
-        const heute = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE ${owners.sql} AND created_at >= ?`, [...owners.params, Date.parse(`${day}T00:00:00Z`)]);
+        const heute = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE ${owners.sql} AND created_at >= ? AND COALESCE(revived, 0) = 0`, [...owners.params, Date.parse(`${day}T00:00:00Z`)]);
         const n = heute[0]?.values[0][0] ?? 1;
         db.run(`INSERT INTO support_day_counts (day, tickets, max_per_al) VALUES (?, 1, ?)
                 ON CONFLICT(day) DO UPDATE SET tickets = tickets + 1, max_per_al = MAX(max_per_al, excluded.max_per_al)`, [day, n]);
@@ -22806,7 +22816,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         try { db.run(`UPDATE support_tickets SET attachments_missing = ? WHERE ticket = ?`, [attachmentsMissing, ticket]); } catch {}
       }
       console.log(`[support] issue #${made.number ?? '?'} created`);
-      return { status: 200, body: { ok: true, ticket, attachmentsMissing } };
+      return { status: 200, body: { ok: true, ticket, attachmentsMissing, issue: made.number } };
     };
     const key = requestId ? ticket : null;
     const running = handle();
@@ -22885,6 +22895,98 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     // the device's next report comes tomorrow as usual.
     if (!up.ok) console.warn(`[diagnose-auto] issue #${made.number ?? '?'}: ${SUPPORT_DIAG_NAME} not stored`);
     else console.log(`[diagnose-auto] issue #${made.number} created`);
+    return reply(200, { ok: true });
+  }
+
+  // ── POST /support/followup — „Nein, nachfragen" in the same request (3295n) ─
+  // Body `{ ticket, issue, text }`, header `x-support-request` (the follow-up's
+  // own id: a retry writes no second comment). The follow-up becomes a comment
+  // on the request's issue, and the ticket waits for an answer again — the
+  // next release reaches the same thread in the app.
+  //
+  // Whose request: while the ticket's row stands, the proven caller's account
+  // devices (2912ab). After it went (24 h after its answer was fetched), the
+  // ticket and its issue are the proof — 128 random bits only the sending
+  // device ever held, checked against the issue's own `Ticket:` line — and the
+  // row is laid anew for the caller (`revived`).
+  //
+  // Limits: the device brakes and the global one as for a message, and the
+  // ten unanswered (a follow-up waits like a request); NOT the three a day —
+  // it is no new request (3295n, said to Aras).
+  if (req.method === 'POST' && req.url === '/support/followup') {
+    const reply = (status, body) => {
+      if (!req.complete) req.resume();
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    const deviceId = provenCallerFromSession(req);
+    if (!deviceId) return reply(401, { error: 'session_required' });
+    const ipSlot = takeRateSlot(supportIpRateLimit, callerIp(req), SUPPORT_LIMITS.perIp.max, SUPPORT_LIMITS.perIp.windowMs);
+    if (!ipSlot) return reply(429, { error: 'rate_limited' });
+    const refuseFree = (status, body) => { ipSlot.release(); return reply(status, body); };
+    if (!SUPPORT_INTAKE_TOKEN) return refuseFree(503, { error: 'support_not_configured' });
+    const alId = currentAlId(deviceId, 'person');
+    if (!alId) return refuseFree(403, { error: 'no_al_id' });
+    const requestId = readSupportRequestId(req.headers['x-support-request']);
+    if (!requestId) return refuseFree(400, { error: 'invalid_request_id' });
+    let payload;
+    try { payload = JSON.parse(await readBody(req, 64 * 1024)); } catch { return reply(400, { error: 'invalid_json' }); }
+    const read = readSupportFollowup(payload);
+    if (!read.ok) return reply(400, { error: read.error });
+    const { ticket, issue, text } = read.value;
+    const owners = supportOwnerDevices(deviceId);
+    const row = db.exec(`SELECT answered_at, followup_req, issue FROM support_tickets WHERE ticket = ? AND ${owners.sql}`, [ticket, ...owners.params])[0]?.values[0] ?? null;
+    if (row && row[1] === requestId) return refuseFree(200, { ok: true });
+    if (row && row[0] === null) return refuseFree(409, { error: 'followup_waiting' });
+    if (row && row[2] !== null && row[2] !== issue) return refuseFree(404, { error: 'followup_unknown' });
+    if (!row) {
+      // Another account's live row under this ticket is never taken over.
+      const fremd = db.exec(`SELECT 1 FROM support_tickets WHERE ticket = ?`, [ticket])[0]?.values.length;
+      if (fremd) return refuseFree(404, { error: 'followup_unknown' });
+    }
+    const open = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE ${owners.sql} AND answered_at IS NULL`, owners.params);
+    if ((open[0]?.values[0][0] ?? 0) >= SUPPORT_TICKET_LIMITS.open) return refuseFree(429, { error: 'ticket_open_limit' });
+    const slots = [];
+    for (const [map, key, lim] of [
+      [supportDeviceRateLimit, deviceId, SUPPORT_LIMITS.perDevice],
+      [supportDeviceDayRateLimit, deviceId, SUPPORT_LIMITS.perDeviceDay],
+      [supportGlobalRateLimit, 'all', SUPPORT_LIMITS.global],
+    ]) {
+      const slot = takeRateSlot(map, key, lim.max, lim.windowMs);
+      if (!slot) {
+        for (const x of slots) x.release();
+        return refuseFree(429, { error: 'rate_limited' });
+      }
+      slots.push(slot);
+    }
+    const refuse = (status, body) => { for (const x of slots) x.release(); return reply(status, body); };
+    if (!row) {
+      const carries = await issueCarriesTicket({
+        base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: SUPPORT_INTAKE_TOKEN, issue, ticket,
+      });
+      if (carries === null) return refuse(502, { error: 'support_unreachable' });
+      if (!carries) return refuse(404, { error: 'followup_unknown' });
+    }
+    const made = await createSupportComment({
+      base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: SUPPORT_INTAKE_TOKEN, issue,
+      body: supportFollowupBody({ text, ticket }), timeoutMs: 30_000,
+    });
+    if (!made.ok) {
+      console.warn(`[support] follow-up not written: ${made.error}`);
+      return refuse(502, { error: made.error });
+    }
+    try {
+      if (row) {
+        db.run(`UPDATE support_tickets SET answered_at = NULL, reply_text = NULL, reply_video = NULL, reply_section = NULL,
+                  acked_at = NULL, followup_req = ?, issue = ? WHERE ticket = ?`, [requestId, issue, ticket]);
+      } else {
+        db.run(`INSERT INTO support_tickets (ticket, al_id, device_id, created_at, issue, revived, followup_req)
+                VALUES (?, ?, ?, ?, ?, 1, ?)`, [ticket, alId, deviceId, Date.now(), issue, requestId]);
+      }
+    } catch (e) {
+      console.error(`[support] follow-up row not stored for issue #${issue}: ${e?.message || e}`);
+    }
+    console.log(`[support] follow-up on issue #${issue}`);
     return reply(200, { ok: true });
   }
 

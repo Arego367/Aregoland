@@ -343,3 +343,76 @@ export async function createSupportIssue({
   try { issue = await res.json(); } catch { /* the issue stands; its number is only for the log */ }
   return { ok: true, number: Number.isInteger(issue?.number) ? issue.number : null };
 }
+
+// ── The follow-up (3295n) ──────────────────────────────────────────────────
+//
+// Aras chose (3295k): „Nein, nachfragen" under an answer writes into the SAME
+// request. On Forgejo that is a comment on the request's issue; the ticket
+// stays the same, so the next released answer reaches the same thread in the
+// app. The comment is built like the issue: the text fenced first (CC reads it
+// by its fence, `textAusIssue`), then one marker line CC finds it by.
+
+/** The marker line of a follow-up comment — `Nachfrage zu Ticket: <ticket>` (CC reads it). */
+export const SUPPORT_FOLLOWUP_MARK = 'Nachfrage zu Ticket:';
+
+export function supportFollowupBody({ text, ticket }) {
+  const f = fenceFor(text);
+  return `${f}text\n${text}\n${f}\n\n${SUPPORT_FOLLOWUP_MARK} ${ticket}\n`;
+}
+
+/**
+ * `{ ticket, issue, text }` into what may become a follow-up, or the code the
+ * app shows a sentence for. The text is cleaned like a message's.
+ */
+export function readSupportFollowup(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { ok: false, error: 'invalid_json' };
+  if (!isTicketId(payload.ticket)) return { ok: false, error: 'ticket_invalid' };
+  if (!Number.isInteger(payload.issue) || payload.issue < 1) return { ok: false, error: 'issue_invalid' };
+  const read = readSupportPayload({ text: payload.text });
+  if (!read.ok) return read;
+  return { ok: true, value: { ticket: payload.ticket, issue: payload.issue, text: read.value.text } };
+}
+
+/**
+ * Does this issue carry this ticket? Asked when the ticket's row at signaling
+ * is gone (24 h after its answer was fetched): the ticket — 128 random bits
+ * only the sending device ever held — together with its issue is the proof
+ * that the caller wrote it. `true`, `false`, or `null` when Forgejo did not answer.
+ */
+export async function issueCarriesTicket({ base, repo, token, issue, ticket, fetchFn = fetch, timeoutMs = 15_000 }) {
+  if (!token || !repo) return null;
+  let res;
+  try {
+    res = await fetchFn(`${base}/api/v1/repos/${repo}/issues/${issue}`, {
+      headers: { Authorization: `token ${token}`, Accept: 'application/json' },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch {
+    return null;
+  }
+  if (res.status === 404) return false;
+  if (!res.ok) return null;
+  let body = '';
+  try { body = String((await res.json())?.body ?? ''); } catch { return null; }
+  return body.split('\n').includes(`Ticket: ${ticket}`);
+}
+
+/** Writes the follow-up as a comment on the issue. `{ ok: true, id }` or `{ ok: false, error }`. */
+export async function createSupportComment({ base, repo, token, issue, body, fetchFn = fetch, timeoutMs = 15_000 }) {
+  if (!token || !repo) return { ok: false, error: 'support_not_configured' };
+  let res;
+  try {
+    res = await fetchFn(`${base}/api/v1/repos/${repo}/issues/${issue}/comments`, {
+      method: 'POST',
+      headers: { Authorization: `token ${token}`, Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch {
+    return { ok: false, error: 'support_unreachable' };
+  }
+  if (!res.ok) return { ok: false, error: 'support_unreachable' };
+  let c = null;
+  try { c = await res.json(); } catch { /* the comment stands */ }
+  return { ok: true, id: Number.isInteger(c?.id) ? c.id : null };
+}

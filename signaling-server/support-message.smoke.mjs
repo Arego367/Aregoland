@@ -61,6 +61,9 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
 // ── The fake Forgejo ───────────────────────────────────────────────────────
 const received = [];
 const assets = [];
+// 3295n — the issues as created (to answer a GET), and the follow-up comments.
+const issues = new Map();
+const comments = [];
 let forgejoStatus = 201;
 let assetStatus = 201;
 let assetDelayMs = 0;
@@ -77,7 +80,22 @@ const forgejo = createServer((req, res) => {
       }, assetDelayMs);
       return;
     }
+    const one = /\/issues\/(\d+)$/.exec(req.url);
+    if (req.method === 'GET' && one) {
+      const it = issues.get(Number(one[1]));
+      res.writeHead(it ? 200 : 404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(it ? { number: Number(one[1]), body: it.body } : {}));
+      return;
+    }
+    const com = /\/issues\/(\d+)\/comments$/.exec(req.url);
+    if (req.method === 'POST' && com) {
+      comments.push({ issue: Number(com[1]), auth: req.headers.authorization, body: JSON.parse(buf.toString('utf8')).body });
+      res.writeHead(forgejoStatus, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ id: 9000 + comments.length }));
+      return;
+    }
     received.push({ method: req.method, url: req.url, auth: req.headers.authorization, raw: buf.toString('utf8') });
+    if (forgejoStatus < 300) try { issues.set(received.length, JSON.parse(buf.toString('utf8'))); } catch {}
     res.writeHead(forgejoStatus, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ number: received.length }));
   });
@@ -558,6 +576,77 @@ try {
     truthy(heute && heute.tickets >= 4 && heute.max_per_al === 3, `today: ${JSON.stringify(d)}`);
     truthy(Number.isInteger(d.unanswered), 'unanswered');
     truthy(!raw.includes(alIds[a.id]) && !raw.includes(alIds[b.id]) && !raw.includes(a.id), 'an identity in the stats');
+  });
+
+  // ── 3295n: the follow-up in the same request ─────────────────────────────
+  const followUp = (who, body, ip, requestId) => fetch(`${BASE}/support/followup`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json', 'x-real-ip': ip,
+      ...(who ? { 'x-session-token': tokens[who.id] } : {}),
+      ...(requestId ? { 'x-support-request': requestId } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  const rid = (n) => String(n).padStart(32, '0');
+  const g = await makeIdentity();
+  const h = await makeIdentity();
+  await bring(g);
+  await bring(h);
+
+  await check('a message names its issue; a follow-up goes onto that issue under the same ticket (3295n)', async () => {
+    const r = await send(g, { text: 'Erste Frage' }, '10.0.5.1');
+    eq(r.status, 200, 'g sends');
+    const { ticket, issue } = await r.json();
+    truthy(Number.isInteger(issue) && issues.get(issue)?.body.includes(`Ticket: ${ticket}`), `issue ${issue}`);
+    eq((await followUp(g, { ticket, issue, text: 'zu früh' }, '10.0.5.2', rid(1))).status, 409, 'no follow-up before the answer');
+    eq((await handOver({ ticket, text: 'Erste Antwort' })).status, 200, 'answered');
+    eq((await ack(g, [ticket])).status, 200, 'fetched');
+
+    eq((await followUp(g, { ticket, issue, text: 'Hilft nicht' }, '10.0.5.3')).status, 400, 'without a request id');
+    eq((await followUp(h, { ticket, issue, text: 'fremd' }, '10.0.5.4', rid(2))).status, 404, 'another person\'s ticket');
+    eq((await followUp(g, { ticket, issue: issue + 1, text: 'falsch' }, '10.0.5.5', rid(3))).status, 404, 'the wrong issue');
+    const before = received.length;
+    const f = await followUp(g, { ticket, issue, text: 'Hilft nicht @aras #1\n```' }, '10.0.5.6', rid(4));
+    eq(f.status, 200, 'follow-up');
+    eq(received.length, before, 'no new issue');
+    const c = comments.at(-1);
+    truthy(c.issue === issue && c.auth === `token ${TOKEN}`, `comment on ${c.issue}`);
+    truthy(c.body.startsWith('````text\nHilft nicht @aras #1\n```\n````\n') && c.body.includes(`\nNachfrage zu Ticket: ${ticket}\n`), `comment body: ${c.body}`);
+    truthy(!c.body.includes(g.id) && !c.body.includes(alIds[g.id]), 'an identity in the comment');
+
+    const n = comments.length;
+    eq((await followUp(g, { ticket, issue, text: 'Hilft nicht @aras #1\n```' }, '10.0.5.7', rid(4))).status, 200, 'the same follow-up again');
+    eq(comments.length, n, 'no second comment for a retry');
+    eq((await followUp(g, { ticket, issue, text: 'noch was' }, '10.0.5.8', rid(5))).status, 409, 'a second one while it waits');
+    eq((await handOver({ ticket, text: 'Zweite Antwort' })).status, 200, 'the ticket takes a reply again');
+    eq((await answers(g)).answers?.[0]?.text, 'Zweite Antwort', 'the second answer is listed under the same ticket');
+  });
+
+  await check('after the row is gone, the ticket and its issue prove the request; the cap of three a day stays untouched (3295n)', async () => {
+    const r = await send(h, { text: 'Frage von h' }, '10.0.6.1');
+    const { ticket, issue } = await r.json();
+    const sdb = new Database(TEST_DB);
+    try { sdb.prepare(`DELETE FROM support_tickets WHERE ticket = ?`).run(ticket); } finally { sdb.close(); }
+    eq((await followUp(h, { ticket: 'e'.repeat(32), issue, text: 'geraten' }, '10.0.6.2', rid(6))).status, 404, 'a guessed ticket');
+    const f = await followUp(h, { ticket, issue, text: 'Später nachgefragt' }, '10.0.6.3', rid(7));
+    eq(f.status, 200, 'follow-up without the row');
+    const sdb2 = new Database(TEST_DB);
+    try {
+      const row = sdb2.prepare(`SELECT revived, issue, answered_at, device_id FROM support_tickets WHERE ticket = ?`).get(ticket);
+      truthy(row && row.revived === 1 && row.issue === issue && row.answered_at === null && row.device_id === h.id, `row: ${JSON.stringify(row)}`);
+    } finally { sdb2.close(); }
+    // Two requests of today stand (the first, and one laid here), plus the
+    // revived row: a third request must still go — it would be 429
+    // ticket_daily_limit if the revived row counted. One send only, so the
+    // device brake (3 per 10 minutes) does not decide it.
+    const sdb3 = new Database(TEST_DB);
+    try {
+      sdb3.prepare(`INSERT INTO support_tickets (ticket, al_id, device_id, created_at, answered_at) VALUES (?, ?, ?, ?, ?)`)
+        .run('d'.repeat(32), alIds[h.id], h.id, Date.now(), Date.now());
+    } finally { sdb3.close(); }
+    const third = await send(h, { text: 'dritte' }, '10.0.6.5');
+    eq(third.status, 200, `h: the third request of the day — the revived row did not count (${JSON.stringify(await third.clone().json())})`);
   });
 
   await check('the old support chat paths are gone (404)', async () => {

@@ -111,3 +111,50 @@ test('ein neues Gerät: kein „Meine Anliegen", die Liste sagt warum', async ({
   await expect(page.getByText('Rechtliches')).toBeVisible();
   await expect(page.getByRole('button', { name: /Notfall/ })).toBeVisible();
 });
+
+test('„Nein, nachfragen" schreibt ins selbe Anliegen, es wartet wieder (3295n)', async ({ page }) => {
+  test.setTimeout(120_000);
+  const mitIssue = TICKETS.map((x) => (x.ticket === T('2') ? { ...x, issue: 42 } : x));
+  await openHelp(page, mitIssue);
+  const bodies: Array<{ ticket?: string; issue?: number; text?: string }> = [];
+  const ids: string[] = [];
+  await page.route('**/support/followup', async (route) => {
+    bodies.push(JSON.parse(route.request().postData() ?? '{}'));
+    ids.push(route.request().headers()['x-support-request'] ?? '');
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
+  });
+  await page.getByRole('button', { name: /Geburtstage stehen doppelt/ }).click();
+  await page.getByRole('button', { name: 'Nein, nachfragen' }).click();
+  await page.getByLabel('Nachfrage').fill('Ich habe nur einen Kontakt, trotzdem doppelt.');
+  await page.getByRole('button', { name: 'Senden' }).click();
+
+  await expect(page.getByText('Ich habe nur einen Kontakt, trotzdem doppelt.')).toBeVisible();
+  await expect(page.getByText(/^Nachgefragt · heute/)).toBeVisible();
+  await expect(page.getByText('Wartet auf Antwort', { exact: true })).toBeVisible();
+  await expect(page.getByText('Hat dir das geholfen?')).toHaveCount(0);
+  expect(bodies[0]).toEqual({ ticket: T('2'), issue: 42, text: 'Ich habe nur einen Kontakt, trotzdem doppelt.' });
+  expect(ids[0]).toMatch(/^[0-9a-f]{32}$/);
+
+  // Die Antwort darauf kommt — sie steht unter der Nachfrage, das Anliegen ist wieder beantwortet.
+  await page.unroute('**/support/answers');
+  // The server lists the same answer with the same time until it is confirmed.
+  const answeredAt = Date.now();
+  await page.route('**/support/answers', (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ answers: [{ ticket: T('2'), text: 'Dann liegt es am Kalender-Abo.', answered_at: answeredAt }] }),
+  }));
+  await page.route('**/support/answers/ack', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }));
+  await page.getByRole('button', { name: 'Zurück' }).first().click();
+  await page.getByRole('button', { name: /Geburtstage stehen doppelt/ }).click();
+  await expect(page.getByText('Dann liegt es am Kalender-Abo.')).toBeVisible();
+  await expect(page.getByText('Ein Mensch ist zweimal verknüpft.')).toBeVisible();
+  await expect(page.getByText('Beantwortet', { exact: true })).toBeVisible();
+});
+
+test('ein Anliegen ohne Issue (vor 3295n) fragt mit einem neuen Anliegen nach', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openHelp(page, TICKETS);
+  await page.getByRole('button', { name: /Geburtstage stehen doppelt/ }).click();
+  await page.getByRole('button', { name: 'Nein, nachfragen' }).click();
+  await expect(page.getByLabel('Dein Anliegen')).toHaveValue('');
+});

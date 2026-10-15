@@ -59,13 +59,38 @@ export const SUPPORT_FILES_MAX = 10;
  *   `file-type`   — an attachment is no image or PDF (2729bc);
  *   `file-too-large` — one attachment over 10 MB;
  *   `files-too-large` — all attachments together over 25 MB, or more than ten;
- *   `file-broken` — an attachment could not be read.
+ *   `file-broken` — an attachment could not be read;
+ *   `followup-gone` — 3295n: the request is unknown to the server (no
+ *                   longer on its issue) — a new request is the way;
+ *   `followup-waiting` — 3295n: a follow-up to it already waits for an answer.
  */
 export type SupportSendFailure =
   | "too-long" | "rate-limited" | "daily-limit" | "open-limit" | "no-session" | "offline" | "unavailable"
-  | "file-type" | "file-too-large" | "files-too-large" | "file-broken";
-/** `filesMissing`: attachments the server could not store — the message itself arrived. */
-export type SupportSendResult = { ok: true; ticket: string | null; filesMissing: number } | { ok: false; reason: SupportSendFailure };
+  | "file-type" | "file-too-large" | "files-too-large" | "file-broken" | "followup-gone" | "followup-waiting";
+/** The sentence of each refusal (0.1.56) — the new request and the follow-up say the same. */
+export const SUPPORT_FAILURE_KEY: Record<Exclude<SupportSendFailure, "too-long">, string> = {
+  "rate-limited": "help.supportWindowRateLimited",
+  "daily-limit": "help.supportWindowDailyLimit",
+  "open-limit": "help.supportWindowOpenLimit",
+  "no-session": "help.supportWindowNoSession",
+  offline: "help.supportWindowOffline",
+  unavailable: "help.supportWindowUnavailable",
+  "file-type": "help.supportWindowFileType",
+  "file-too-large": "help.supportWindowFileTooLarge",
+  "files-too-large": "help.supportWindowFilesTooLarge",
+  "file-broken": "help.supportWindowFileBroken",
+  "followup-gone": "help.followupGone",
+  "followup-waiting": "help.followupWaiting",
+};
+
+/**
+ * `filesMissing`: attachments the server could not store — the message itself
+ * arrived. `issue` (3295n): the Forgejo issue the request stands on — a
+ * follow-up goes there; `null` from an older server.
+ */
+export type SupportSendResult =
+  | { ok: true; ticket: string | null; filesMissing: number; issue: number | null }
+  | { ok: false; reason: SupportSendFailure };
 
 /** Which attachments may not go — checked before anything is read or sent. */
 export function checkSupportFiles(files: ReadonlyArray<{ type: string; size: number }>): SupportSendFailure | null {
@@ -87,14 +112,20 @@ async function base64Of(file: Blob): Promise<string> {
 }
 
 /** The server's answer as a result — exported so the mapping can be checked without a network. */
-export function supportResultFromResponse(status: number, error: unknown, ticket?: unknown, missing?: unknown): SupportSendResult {
+export function supportResultFromResponse(
+  status: number, error: unknown, ticket?: unknown, missing?: unknown, issue?: unknown,
+): SupportSendResult {
   if (status >= 200 && status < 300) {
     return {
       ok: true,
       ticket: typeof ticket === "string" && /^[0-9a-f]{32}$/.test(ticket) ? ticket : null,
       filesMissing: typeof missing === "number" && Number.isInteger(missing) && missing > 0 ? missing : 0,
+      issue: typeof issue === "number" && Number.isInteger(issue) && issue > 0 ? issue : null,
     };
   }
+  if (error === "followup_unknown" || error === "ticket_invalid" || error === "issue_invalid") return { ok: false, reason: "followup-gone" };
+  // A follow-up already waits (sent from another device of the same person): it is on us to answer.
+  if (error === "followup_waiting") return { ok: false, reason: "followup-waiting" };
   if (error === "attachment_type") return { ok: false, reason: "file-type" };
   if (error === "attachment_too_large") return { ok: false, reason: "file-too-large" };
   if (error === "attachments_too_large" || error === "attachments_too_many") return { ok: false, reason: "files-too-large" };
@@ -159,6 +190,33 @@ export async function sendSupportMessage(
   } catch {
     return { ok: false, reason: "offline" };
   }
-  const body = (await res.json().catch(() => null)) as { error?: unknown; ticket?: unknown; attachmentsMissing?: unknown } | null;
-  return supportResultFromResponse(res.status, body?.error, body?.ticket, body?.attachmentsMissing);
+  const body = (await res.json().catch(() => null)) as { error?: unknown; ticket?: unknown; attachmentsMissing?: unknown; issue?: unknown } | null;
+  return supportResultFromResponse(res.status, body?.error, body?.ticket, body?.attachmentsMissing, body?.issue);
+}
+
+/**
+ * 3295n — „Nein, nachfragen": the follow-up goes into the SAME request — a
+ * comment on its issue, under its ticket (`POST /support/followup`). The same
+ * follow-up retried keeps its `requestId`, so the server writes one comment.
+ */
+export async function sendSupportFollowup(
+  ticket: string, issue: number, text: string, requestId: string = newSupportRequestId(),
+): Promise<{ ok: true } | { ok: false; reason: SupportSendFailure }> {
+  const token = getSessionToken();
+  if (!token) return { ok: false, reason: "no-session" };
+  if (text.trim().length > SUPPORT_TEXT_MAX) return { ok: false, reason: "too-long" };
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/support/followup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-session-token": token, "x-support-request": requestId },
+      body: JSON.stringify({ ticket, issue, text }),
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch {
+    return { ok: false, reason: "offline" };
+  }
+  const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+  const r = supportResultFromResponse(res.status, body?.error);
+  return r.ok ? { ok: true } : r;
 }

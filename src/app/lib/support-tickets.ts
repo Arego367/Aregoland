@@ -69,12 +69,39 @@ export interface SupportTicket {
   doneAt?: number;
   /** 3295m — taken out of the list; kept so a late answer is not shown either. */
   hidden?: boolean;
+  /** 3295n — the Forgejo issue the request stands on; a follow-up goes there. */
+  issue?: number;
+  /** 3295n — „Nein, nachfragen": the follow-ups in the same request, each with its answer once it came. */
+  followups?: SupportFollowup[];
+}
+
+export interface SupportFollowup {
+  text: string;
+  sentAt: number;
+  answer?: SupportAnswer;
+}
+
+/** The follow-up still waiting for its answer, if any. */
+function pendingFollowup(t: SupportTicket): SupportFollowup | null {
+  const last = t.followups?.at(-1);
+  return last && !last.answer ? last : null;
+}
+
+/** 3295n — the newest answer of the request (the first one, or a follow-up's). */
+export function latestSupportAnswer(t: SupportTicket): SupportAnswer | null {
+  return [...(t.followups ?? [])].reverse().find((f) => f.answer)?.answer ?? t.answer ?? null;
+}
+
+/** 3295n — since when the request waits: its own sending, or its waiting follow-up's. */
+export function supportWaitingSince(t: SupportTicket): number {
+  return pendingFollowup(t)?.sentAt ?? t.sentAt;
 }
 
 export type SupportTicketStatus = "waiting" | "answered" | "done";
 
 export function supportTicketStatus(t: SupportTicket): SupportTicketStatus {
   if (t.doneAt) return "done";
+  if (pendingFollowup(t)) return "waiting";
   return t.answer ? "answered" : "waiting";
 }
 
@@ -111,14 +138,20 @@ function save(list: SupportTicket[]): void {
 
 /** A message went out and has its ticket. */
 export function recordSupportTicket(
-  ticket: string, text: string, opts: { files?: string[]; diag?: boolean; filesMissing?: number } = {},
+  ticket: string, text: string, opts: { files?: string[]; diag?: boolean; filesMissing?: number; issue?: number | null } = {},
 ): void {
-  const { files = [], diag = false, filesMissing = 0 } = opts;
+  const { files = [], diag = false, filesMissing = 0, issue = null } = opts;
   const rest = loadAllSupportTickets().filter((t) => t.ticket !== ticket);
   save([...rest, {
     ticket, text, sentAt: Date.now(),
     ...(files.length ? { files } : {}), ...(diag ? { diag } : {}), ...(filesMissing ? { filesMissing } : {}),
+    ...(issue ? { issue } : {}),
   }]);
+}
+
+/** 3295n — a follow-up went out in this request: it waits again. */
+export function recordSupportFollowup(ticket: string, text: string, at = Date.now()): void {
+  change(ticket, (t) => ({ ...t, followups: [...(t.followups ?? []), { text, sentAt: at }], unread: false }));
 }
 
 function change(ticket: string, edit: (t: SupportTicket) => SupportTicket): void {
@@ -198,11 +231,20 @@ export function mergeAnswers(
     const hit = next.find((t) => t.ticket === a.ticket);
     if (hit?.hidden) continue;
     if (hit) {
-      if (!hit.answer) {
+      // 3295n — an answer already stored (fetched twice before its receipt) changes nothing.
+      const known = [hit.answer, ...(hit.followups ?? []).map((f) => f.answer)]
+        .some((x) => x && x.answeredAt === answer.answeredAt && x.text === answer.text);
+      if (known) continue;
+      const pending = pendingFollowup(hit);
+      if (!hit.answer || pending) {
         neuTickets.push(a.ticket);
         hit.unread = true;
       }
-      hit.answer = answer;
+      if (pending) {
+        hit.followups = hit.followups!.map((f) => (f === pending ? { ...f, answer } : f));
+      } else {
+        hit.answer = answer;
+      }
     } else {
       next.push({ ticket: a.ticket, text: null, sentAt: a.answeredAt, answer, unread: true });
       neuTickets.push(a.ticket);

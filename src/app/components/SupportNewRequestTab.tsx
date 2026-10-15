@@ -31,7 +31,7 @@ import SettingRow from "./SettingRow";
 import SettingsCard from "./SettingsCard";
 import TextField from "./TextField";
 import {
-  SUPPORT_FILE_TYPES, SUPPORT_TEXT_MAX, checkSupportFiles, newSupportRequestId, sendSupportMessage, type SupportSendFailure,
+  SUPPORT_FAILURE_KEY, SUPPORT_FILE_TYPES, SUPPORT_TEXT_MAX, checkSupportFiles, newSupportRequestId, sendSupportMessage, type SupportSendFailure,
 } from "@/app/lib/support-message";
 import { recordSupportTicket } from "@/app/lib/support-tickets";
 import { buildSupportDiagnostics, supportDiagnosticsCount } from "@/app/lib/support-diagnostics";
@@ -49,18 +49,6 @@ interface SupportNewRequestTabProps {
   onOpenHelp?: () => void;
 }
 
-const SUPPORT_FAILURE_KEY: Record<Exclude<SupportSendFailure, "too-long">, string> = {
-  "rate-limited": "help.supportWindowRateLimited",
-  "daily-limit": "help.supportWindowDailyLimit",
-  "open-limit": "help.supportWindowOpenLimit",
-  "no-session": "help.supportWindowNoSession",
-  offline: "help.supportWindowOffline",
-  unavailable: "help.supportWindowUnavailable",
-  "file-type": "help.supportWindowFileType",
-  "file-too-large": "help.supportWindowFileTooLarge",
-  "files-too-large": "help.supportWindowFilesTooLarge",
-  "file-broken": "help.supportWindowFileBroken",
-};
 
 export default function SupportNewRequestTab({
   onBack, onSent, onOpenChapter, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp,
@@ -127,7 +115,7 @@ export default function SupportNewRequestTab({
     const ticket = result.ticket ?? `local-${attempt.current.id}`;
     attempt.current = null;
     recordSupportTicket(ticket, message, {
-      files: files.map((f) => f.name), diag: !!diagnostics, filesMissing: result.filesMissing,
+      files: files.map((f) => f.name), diag: !!diagnostics, filesMissing: result.filesMissing, issue: result.issue,
     });
     onSent(ticket);
   };
