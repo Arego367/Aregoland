@@ -10,6 +10,8 @@
 //  2. Fail-closed: POST /space-sync ohne Session-Token → 401 (240e bleibt).
 //  3. Legacy-Klartext-Pfad (Alt-Clients vor 366c): POST mit `payload` wird
 //     weiter als `type:'space_sync'` mit Mitgliederliste relayt (Abwärtskompat).
+//  3d. 3298: the plaintext path is no child oracle — members pass as sent,
+//     no `is_child` added or dropped from the server's records.
 //  4. Bad request: weder `payload` noch `enc` → 400.
 //  3b/3c/8. 1294: fester Typ (ein `type` im Payload schreibt den Umschlag nicht
 //     um), `space_id` Pflicht, und ein gebanntes Ziel bekommt nichts.
@@ -241,6 +243,46 @@ async function run() {
       body: JSON.stringify(body),
     });
     assertEq(res.status, 400, `1294: ${label} → 400`);
+  }
+
+  // — 3d. 3298: No child oracle. The caller addresses ITSELF with a made-up
+  // house and lists ids of strangers — before, the server looked each one up
+  // and wrote `is_child` into the members it handed back. Now the plaintext
+  // path passes the members through as sent: no flag added for a child, none
+  // dropped for an adult (dropping would answer the same question).
+  {
+    const STRANGER_CHILD = 'stranger-child-3298';
+    const STRANGER_ADULT = 'stranger-adult-3298';
+    const raw = new Database(TEST_DB);
+    try {
+      raw.pragma('busy_timeout = 5000');
+      const now = new Date().toISOString();
+      const put = raw.prepare(
+        `INSERT INTO user_auth (device_id, fsk_stufe, guardian_1, letzter_heartbeat) VALUES (?, ?, ?, ?)`,
+      );
+      put.run(STRANGER_CHILD, 12, 'some-guardian-3298', now);
+      put.run(STRANGER_ADULT, 18, null, now);
+    } finally { raw.close(); }
+    received = collectMessages(senderWs, 600);
+    res = await fetch(`${BASE}/space-sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken },
+      body: JSON.stringify({
+        target_user_id: SENDER,
+        payload: {
+          ...legacyPayload,
+          space_id: 'sp-made-up-3298',
+          members: [{ deviceId: STRANGER_CHILD }, { deviceId: STRANGER_ADULT, is_child: true }],
+        },
+      }),
+    });
+    assertEq(res.status, 200, '3298: self-addressed legacy sync — status');
+    msgs = await received;
+    const own = msgs.find((m) => m.type === 'space_sync' && m.space_id === 'sp-made-up-3298');
+    assertTrue(!!own, '3298: the caller got its own sync back');
+    const byId = Object.fromEntries(own.members.map((m) => [m.deviceId, m]));
+    assertTrue(byId[STRANGER_CHILD].is_child === undefined, '3298: no is_child added for a stranger child');
+    assertTrue(byId[STRANGER_ADULT].is_child === true, '3298: the sent is_child of a stranger adult stays as sent');
   }
 
   // — 4. Bad request: weder payload noch enc —

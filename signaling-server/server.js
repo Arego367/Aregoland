@@ -19686,55 +19686,14 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       if (enc) {
         msg = JSON.stringify({ type: 'space_sync_enc', space_id: spaceId, enc });
       } else {
-      // 4.11: is_child-Propagation (NUR Legacy-Klartext-Pfad). Für jedes Member im
-      // Payload den FSK-Status nachschlagen — Kinder sind FSK 6/12 (haben mindestens
-      // einen Verwalter eingetragen). Nicht-Kinder bekommen das Flag explizit
-      // entfernt, damit ein stale Wert aus älteren Senderdaten nicht
-      // durchrutscht. Bei Server-Fehlern bleibt das Flag bestehen — der
-      // Read-Side-ODER aus 4.10 schützt weiter über die Eltern-Markierung.
-      if (Array.isArray(payload.members) && payload.members.length > 0) {
-        const memberIds = payload.members
-          .map(m => m && typeof m.deviceId === 'string' ? m.deviceId : null)
-          .filter(Boolean);
-        if (memberIds.length > 0) {
-          try {
-            const placeholders = memberIds.map(() => '?').join(',');
-            const rows = db.exec(
-              `SELECT device_id, fsk_stufe
-               FROM user_auth WHERE device_id IN (${placeholders})`,
-              memberIds
-            );
-            // 1046: „hat einen Verwalter" kontoweit — ein Kind-Zweitgerät ohne
-            // eigenen Eintrag galt sonst als Nicht-Kind.
-            const guardedSet = filterGuardedDeviceIds(memberIds);
-            const childSet = new Set(guardedSet);
-            if (rows.length && rows[0].values.length) {
-              for (const r of rows[0].values) {
-                const [aid, fsk] = r;
-                // Kind = eingetragener Verwalter ODER FSK genau 6/12.
-                // fsk-0 (DB-Default unverifizierter Konten) darf NICHT per
-                // FSK als Kind gelten — sonst werden unverifizierte
-                // Erwachsene fälschlich als geschütztes Kind klassifiziert.
-                if (fsk === 6 || fsk === 12) {
-                  childSet.add(aid);
-                }
-              }
-            }
-            payload.members = payload.members.map(m => {
-              if (!m || typeof m.deviceId !== 'string') return m;
-              if (childSet.has(m.deviceId)) {
-                return { ...m, is_child: true };
-              }
-              const { is_child: _drop, ...rest } = m;
-              return rest;
-            });
-          } catch {
-            // Server-Lookup fehlgeschlagen — Payload unverändert weitergeben.
-            // Read-Side-ODER greift trotzdem über Eltern-Markierung.
-          }
-        }
-      }
-
+        // 3298: No `is_child` lookup on this path any more. It enriched the
+        // members of a plaintext payload from the server's records — and since
+        // the route asks no membership, a caller addressing itself with a
+        // made-up house and any ids got back who is a child, past the shared-
+        // house limit of `/is-child/lookup` (2945). The members pass as sent,
+        // like on the `enc` path: nothing added, nothing dropped (dropping a
+        // flag from an adult answers the same question). The receiver fills
+        // the flag over `/is-child/lookup`; no current app sends plaintext.
         // 1294: `type` NACH dem Spread — sonst gewann ein `type` im Payload des
         // Aufrufers, und der Endpunkt stellte jede beliebige Nachrichtenart zu
         // (gemessen mit `join_response`), die `use-inbox-listener.ts` kennt.

@@ -260,9 +260,10 @@ export interface SpaceMember {
   lastTaskDoneDay?: string;
   /**
    * 4.11: Server-propagierter Kind-Flag (`true` für FSK 6/12-Konten,
-   * `false`/`undefined` sonst). Vom `/space-sync`-Handler serverseitig
-   * angereichert; Sender muss nichts mitschicken. Bestandsdaten ohne Flag
-   * werden vom Backfill-useEffect bei App-Start nachgezogen.
+   * `false`/`undefined` sonst). Der Empfänger holt es nach jedem Sync über
+   * `/is-child/lookup` (`enrichSpaceIsChild`); der Server reichert den Sync
+   * nicht mehr an (3298). Bestandsdaten ohne Flag zieht der Backfill-useEffect
+   * bei App-Start nach.
    */
   is_child?: boolean;
   /**
